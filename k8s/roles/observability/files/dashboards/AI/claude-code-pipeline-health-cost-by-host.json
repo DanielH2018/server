@@ -199,6 +199,10 @@
       "description": "Sums cost_usd over every api_request event in the dashboard's time range. An API-equivalent estimate, not an invoice, on a subscription plan. The collector stamps node on each log record, so events from before that stamp shipped group under an empty node.",
       "fieldConfig": {
         "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
           "decimals": 2,
           "unit": "currencyUSD"
         },
@@ -311,7 +315,8 @@
             "stacking": {
               "mode": "normal"
             }
-          }
+          },
+          "noValue": "No API errors in this range"
         },
         "overrides": []
       },
@@ -346,7 +351,8 @@
             "stacking": {
               "mode": "normal"
             }
-          }
+          },
+          "noValue": "No API errors in this range"
         },
         "overrides": []
       },

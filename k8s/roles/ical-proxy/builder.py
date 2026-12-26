@@ -22,6 +22,7 @@ def deployment(ctx: Context) -> Manifest:
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": 5000}],
         "env": [
+            {"name": "TZ", "value": ctx["tz"]},
             {"name": "REFRESH_INTERVAL", "value": "900"},
             {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
         ],

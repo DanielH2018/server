@@ -74,7 +74,7 @@ SYSLOG_LEVEL_ROW = Census(
     min_matches=30,
     must_find=frozenset(
         {
-            "hosts/components/renovate-notify/templates/homelab-renovate-notify.service.j2",
+            "hosts/components/renovate-agent/templates/homelab-renovate-agent.service.j2",
             "hosts/packages/homelab-updater/units/homelab-updater.service",
             "hosts/components/reconcile/units/homelab-reconcile.service",
         }

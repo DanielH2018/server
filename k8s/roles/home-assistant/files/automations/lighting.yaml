@@ -184,7 +184,7 @@
                   target:
                     entity_id: timer.bedroom_light_dial
               else:
-                # A voice or app change leaves the accumulator stale, so re-seed it from the live fan
+                # An app change leaves the accumulator stale, so re-seed it from the live fan
                 # after a quiet spell. 30 s outlasts the ~6 s DREO ack, so a burst never re-seeds itself.
                 - if: >-
                     {% set last = state_attr('script.bedroom_fan_nudge', 'last_triggered') %}
@@ -229,44 +229,6 @@
       data:
         reason: "presence"
 
-# Mutually exclusive with presence_on (lux gate inverted); a ~1s blip cannot satisfy its `below:
-# 90 for: 30s`.
-- id: bedroom_presence_blip
-  alias: Bedroom presence blip too bright
-  description: Soft acknowledgement flash when presence is detected on arrival but the lux gate blocks auto-on; never in sleep mode.
-  mode: single
-  trigger:
-    - platform: state
-      entity_id: binary_sensor.aqara_fp300_presence
-      to: "on"
-  condition:
-    # The FP300 loses a still sleeper, and finding them again reads as an arrival.
-    - condition: state
-      entity_id: input_boolean.bedroom_sleep_mode
-      state: "off"
-    # Didn't deliberately kill the lights.
-    - condition: state
-      entity_id: input_boolean.bedroom_manual_off
-      state: "off"
-    # Never blip an empty house on an FP300 radar false-positive.
-    - condition: state
-      entity_id: person.daniel
-      state: "home"
-    # Still actually occupied.
-    - condition: state
-      entity_id: binary_sensor.aqara_fp300_presence
-      state: "on"
-    # INVERTED lux gate: auto-on is BLOCKED (too bright) — the whole reason to blip instead of light up.
-    - condition: state
-      entity_id: binary_sensor.bedroom_auto_light_allowed
-      state: "off"
-    # Only "won't turn on" makes sense when the lights are currently off.
-    - condition: state
-      entity_id: light.bedroom_lights
-      state: "off"
-  action:
-    - service: script.bedroom_blip
-
 # Not during the wake ramp: the FP300 drops a motionless sleeper, so a 5-min 'empty' is false.
 # bedroom_wake_ramp turns off the lights of a room left during the ramp, 30 min after it.
 - id: bedroom_absence_off
@@ -290,7 +252,7 @@
 # the bulbs drive.
 - id: bedroom_manual_light_detect
   alias: Bedroom manual light detect
-  description: A hand/voice/dashboard turn-off of the bedroom lights engages the manual-off override (so presence won't re-light it); a manual turn-on clears it.
+  description: An app or dashboard turn-off of the bedroom lights engages the manual-off override (so presence won't re-light it); a manual turn-on clears it.
   mode: queued
   max: 10
   trigger:
@@ -327,7 +289,7 @@
 - id: bedroom_wake_hand_level_detect
   alias: Bedroom wake hand level detect
   description: >-
-    A light level set by voice, a scene or the dashboard during the wake ramp wins over it; a dimmer one
+    A light level set by the app, a scene or the dashboard during the wake ramp wins over it; a dimmer one
     stops the wake light for that morning. Any light asked for that way after a Sleep tap stays on.
   mode: queued
   max: 10
@@ -359,14 +321,16 @@
           data:
             level: "{{ level }}"
 
-# Color only, so no lux feedback loop; 'auto' = live color within ~150K of the expected_color_temp.
+# Color only, so no lux feedback loop. Every run is one radio command to each of the three bulbs, so a
+# tick whose color has not really moved sends nothing (color_step_due). The transition fills the 15 min
+# between two ticks, so the color glides.
 - id: bedroom_color_track
   alias: Bedroom color tracking
-  description: While in auto, slowly follow Adaptive Lighting's sun-curve color without touching brightness.
+  description: While in auto, follow Adaptive Lighting's sun-curve color every 15 minutes, when it has moved, without touching brightness.
   mode: single
   trigger:
     - platform: time_pattern
-      minutes: "/5"
+      minutes: "/15"
   condition:
     - condition: state
       entity_id: light.bedroom_lights
@@ -390,44 +354,49 @@
     - condition: template
       value_template: "{{ state_attr('light.bedroom_lights', 'color_mode') == 'color_temp' }}"
     # Not while AL drives the color: a write here would mark the color manual and pause AL. The list
-    # holds member bulbs, not the group, so count it.
+    # holds light.bedroom_bulbs, not light.bedroom_lights, so count it.
     - condition: template
       value_template: "{{ (state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control_color') or []) | count > 0 }}"
     # A bulb whose "off" reply was lost still reads on in an empty room, and a write here lights it.
     # `not off`, so an unavailable FP300 does not stop tracking.
     - condition: template
       value_template: "{{ not is_state('binary_sensor.aqara_fp300_presence', 'off') }}"
-    # Still "auto": live color within ~150K of what the auto path last set (else a manual color is active).
+    # Still "auto": live color within 250K of what the auto path last set (else a manual color is active).
+    # The steepest 15 min of the winter curve move about 245K, so the color still counts as auto when all
+    # three bulbs missed the last command.
     - condition: template
       value_template: >-
         {{ (state_attr('light.bedroom_lights', 'color_temp_kelvin') | int(0)
-            - states('input_number.bedroom_light_expected_color_temp') | int(0)) | abs <= 150 }}
+            - states('input_number.bedroom_light_expected_color_temp') | int(0)) | abs <= 250 }}
+    - condition: template
+      value_template: >-
+        {% from 'lighting.jinja' import color_step_due %}
+        {{ color_step_due(state_attr('switch.bedroom_adaptive_lighting_bedroom', 'color_temp_kelvin'),
+             expand(state_attr('light.bedroom_bulbs', 'entity_id'))) }}
   action:
     - variables:
-        al_ct: "{{ state_attr('switch.bedroom_adaptive_lighting_bedroom', 'color_temp_kelvin') | int(0) }}"
-    # Skip if AL's color is unreadable (0) — don't slam the lights to a bogus value.
-    - condition: template
-      value_template: "{{ al_ct > 0 }}"
+        al_ct: "{{ state_attr('switch.bedroom_adaptive_lighting_bedroom', 'color_temp_kelvin') | int }}"
     - service: light.turn_on
       target:
         entity_id: light.bedroom_lights
       data:
         color_temp_kelvin: "{{ al_ct }}"
-        transition: 290
+        transition: 890
     - service: input_number.set_value
       target:
         entity_id: input_number.bedroom_light_expected_color_temp
       data:
         value: "{{ al_ct }}"
 
-# Zigbee2MQTT publishes no state when a bulb's reply to "off" is lost, so HA keeps the bulb `on`.
+# No bulb answers a group command, and Zigbee2MQTT shows them all off as soon as it sends one, so HA cannot
+# tell that a bulb missed it. This sends "off" once more whatever HA shows, asks each bulb, and goes on
+# while one answers that it is on.
 # Triggers on the service call itself, so every caller that turns off the group is covered. A resend
-# names bulbs and never the group, so it does not start another run. A turn_on of a bulb while retries
-# run starts a run too, and `mode: restart` then drops them.
-# It resends rather than reads back, because the read-back can be lost on the same route.
+# names light.bedroom_bulbs and never light.bedroom_lights, so it does not start another run. Any turn_on
+# while this runs starts a run too, and `mode: restart` then drops the resends.
 - id: bedroom_lights_off_retry
   alias: Bedroom lights off retry
-  description: After the bedroom lights are turned off, send "off" again to each bulb that still reads on, for up to 2 minutes or until a newer light command.
+  description: After the bedroom lights are turned off, send "off" once more and ask each bulb. While one answers that it is on, repeat for up to 2 minutes or until a newer light command.
   mode: restart
   trigger:
     - platform: event
@@ -449,27 +418,43 @@
         {% set sent_to = [ids] if ids is string else ids | list %}
         {% set group = 'light.bedroom_lights' %}
         {{ group in sent_to if trigger.id == 'off'
-           else ([group] + state_attr(group, 'entity_id') | list) | select('in', sent_to) | list | count > 0
+           else ([group, 'light.bedroom_bulbs'] + state_attr('light.bedroom_bulbs', 'entity_id') | list)
+                | select('in', sent_to) | list | count > 0
                 and state_attr('automation.bedroom_lights_off_retry', 'current') | int(0) > 0 }}
   action:
     - condition: template
       value_template: "{{ trigger.id == 'off' }}"
-    # Zigbee2MQTT waits up to 10 s for a bulb's reply.
     - delay: "00:00:10"
-    # The group turns off under this run's context, which has no user_id, so bedroom_manual_light_detect
-    # misses a voice or dashboard "off" whose reply was lost.
+    # Zigbee2MQTT could not send the first "off". The group turns off under this run's context, which has no
+    # user_id, so bedroom_manual_light_detect misses an app or dashboard "off".
     - if: "{{ trigger.event.context.user_id is not none and is_state('light.bedroom_lights', 'on') }}"
       then:
         - service: input_boolean.turn_on
           target:
             entity_id: input_boolean.bedroom_manual_off
     - repeat:
-        while: "{{ repeat.index <= 11 and is_state('light.bedroom_lights', 'on') }}"
         sequence:
           - service: light.turn_off
             target:
-              entity_id: "{{ expand(state_attr('light.bedroom_lights', 'entity_id')) | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}"
+              entity_id: light.bedroom_bulbs
+          - repeat:
+              for_each: "{{ state_attr('light.bedroom_bulbs', 'entity_id') }}"
+              sequence:
+                - service: mqtt.publish
+                  data:
+                    topic: "zigbee2mqtt/{{ repeat.item.split('.')[1] }}/get"
+                    payload: '{"state": ""}'
           - delay: "00:00:10"
+          - if: "{{ is_state('light.bedroom_lights', 'on') }}"
+            then:
+              - service: system_log.write
+                data:
+                  level: info
+                  logger: bedroom.bulb_check
+                  message: >-
+                    Bulb still on after two offs: {{ expand(state_attr('light.bedroom_bulbs', 'entity_id'))
+                      | selectattr('state', 'eq', 'on') | map(attribute='attributes.friendly_name') | join(', ') }}
+        until: "{{ repeat.index >= 11 or is_state('light.bedroom_lights', 'off') }}"
 
 # The light group ignores an unavailable member, so a bulb that missed a command shows no mismatch.
 # It copies only peers that stayed reachable, so it lights nothing in a dark room.
@@ -499,7 +484,7 @@
         peers: >-
           {% from 'lighting.jinja' import peer_was_settled %}
           {% set ns = namespace(ids=[]) %}
-          {% for p in expand(state_attr('light.bedroom_lights', 'entity_id')) if p.entity_id != trigger.entity_id and p.state in ['on', 'off'] %}
+          {% for p in expand(state_attr('light.bedroom_bulbs', 'entity_id')) if p.entity_id != trigger.entity_id and p.state in ['on', 'off'] %}
           {% if peer_was_settled(as_timestamp(p.last_changed), as_timestamp(trigger.to_state.last_changed)) | bool %}
           {% set ns.ids = ns.ids + [p.entity_id] %}
           {% endif %}
@@ -510,7 +495,7 @@
     # A delay, not `for:` on the trigger: the bulb returns with its old state, and a correction from
     # Zigbee2MQTT would cancel the `for:`. It also drops a bulb that went away again.
     - delay: "00:00:05"
-    # A peer's state is the last command HA sent it when Zigbee2MQTT lost the bulb's ack, so read
+    # A peer's state is the last command sent to the group, whether or not the bulb obeyed, so read
     # each peer back from the bulb before copying it. Zigbee2MQTT takes the IEEE address as topic.
     - repeat:
         for_each: "{{ peers }}"
@@ -559,23 +544,41 @@
           {{ repeat.index >= 6
              or states(trigger.entity_id) not in ['on', 'off']
              or (copy_from != '' and bulbs_in_step(states[copy_from], states[trigger.entity_id]) | bool) }}
-    # The turn_on above marks this bulb manually controlled in AL. Give it the same owner as its
-    # peers, or AL keeps moving them and leaves this one behind.
+
+# HA shows what Zigbee2MQTT last assumed of a bulb, so only a read finds one that missed a command. The log
+# lines are what docs/services/zigbee2mqtt-bulb-routes.md counts. 14:30 and 44:30 are the end of a color fade.
+- id: bedroom_bulb_check
+  alias: Bedroom bulb check
+  description: Twice an hour while the bedroom lights are on, ask each bulb what it really shows, and log whether the three agree.
+  mode: single
+  trigger:
+    - platform: time_pattern
+      minutes: 14
+      seconds: 30
+    - platform: time_pattern
+      minutes: 44
+      seconds: 30
+  condition:
+    - condition: state
+      entity_id: light.bedroom_lights
+      state: "on"
+  action:
     - variables:
-        copy_from: "{% from 'lighting.jinja' import bulb_to_copy %}{{ bulb_to_copy(expand(peers)) }}"
-    - if: >-
-        {{ copy_from != '' and is_state(copy_from, 'on') and is_state(trigger.entity_id, 'on')
-           and is_state('switch.bedroom_adaptive_lighting_bedroom', 'on') }}
-      then:
-        - service: adaptive_lighting.set_manual_control
-          data:
-            entity_id: switch.bedroom_adaptive_lighting_bedroom
-            lights: "{{ trigger.entity_id }}"
-            manual_control: >-
-              {% from 'lighting.jinja' import manual_control_mode %}
-              {{ manual_control_mode(
-                   copy_from in (state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control_brightness') or []),
-                   copy_from in (state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control_color') or [])) }}
+        bulbs: "{{ state_attr('light.bedroom_bulbs', 'entity_id') }}"
+    - repeat:
+        for_each: "{{ bulbs }}"
+        sequence:
+          - service: mqtt.publish
+            data:
+              topic: "zigbee2mqtt/{{ repeat.item.split('.')[1] }}/get"
+              payload: '{"state": "", "brightness": "", "color_temp": ""}'
+    # Zigbee2MQTT waits up to 10 s for a bulb's reply.
+    - delay: "00:00:15"
+    - service: system_log.write
+      data:
+        level: info
+        logger: bedroom.bulb_check
+        message: "{% from 'lighting.jinja' import bulb_check %}Bulb check: {{ bulb_check(expand(bulbs)) }}"
 
 # AL keeps `manual_control` in memory and adapts every lit bulb as it loads, before any automation can
 # run. So configuration.yaml loads it with `only_once: true`, which holds that back, and this turns it
@@ -609,26 +612,18 @@
   action:
     - if: "{{ trigger.id == 'loaded' }}"
       then:
-        # Named here, because the group has no `entity_id` until a bulb reports.
-        - variables:
-            bulbs:
-              - light.0x001788010ff4ac53
-              - light.0x001788010ff46108
-              - light.0x001788010ff47ed0
-        # The bulbs report over MQTT some seconds after start.
-        - wait_template: "{{ expand(bulbs) | rejectattr('state', 'in', ['on', 'off']) | list | count == 0 }}"
+        # Zigbee2MQTT reports the group over MQTT some seconds after start.
+        - wait_template: "{{ states('light.bedroom_bulbs') in ['on', 'off'] }}"
           timeout: "00:01:00"
-        # Not a bulb that is off: AL keeps the pause through its next turn-on.
-        - variables:
-            to_pause: >-
-              {{ expand(bulbs) | rejectattr('state', 'eq', 'off') | map(attribute='entity_id')
-                 | select('in', states('input_text.bedroom_al_paused_bulbs').split(',')) | list }}
-        - if: "{{ to_pause | count > 0 }}"
+        # Not while the lights are off: AL keeps the pause through their next turn-on.
+        - if: >-
+            {{ states('light.bedroom_bulbs') != 'off'
+               and 'light.bedroom_bulbs' in states('input_text.bedroom_al_paused_bulbs') }}
           then:
             - service: adaptive_lighting.set_manual_control
               data:
                 entity_id: switch.bedroom_adaptive_lighting_bedroom
-                lights: "{{ to_pause }}"
+                lights: light.bedroom_bulbs
                 manual_control: true
         - service: adaptive_lighting.change_switch_settings
           target:

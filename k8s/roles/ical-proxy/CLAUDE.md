@@ -52,6 +52,9 @@ calendars, one feed each, for the Homepage calendar widget. See repo-root `CLAUD
   `STALE_AFTER_INTERVALS` times `REFRESH_INTERVAL` without a successful refresh
   (`k8s/roles/ical-proxy/files/ical_proxy.py:stale_feeds`). The `blackbox-extra` job probes
   `/health`, so a stale feed fires `ExtraProbeFailed`.
+- **An Obsidian task with no date is served as due today, all day.** Homepage otherwise puts it
+  at the minute the page loads (`k8s/roles/ical-proxy/files/ical_proxy.py:process_obsidian_ics`). `TZ` in
+  `k8s/roles/ical-proxy/builder.py:deployment` decides which day that is.
 - To change the image, edit `templates/Dockerfile.j2` or the app and merge. The next
   promotion builds the new content tag and rolls the pod.
 

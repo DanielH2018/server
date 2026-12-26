@@ -116,7 +116,7 @@ testpaths = [                        # single source of truth for WHAT runs
   "k8s/roles/*/tests",       # every k8s role's own logic tests
   "k8s/roles/home-assistant/simulator/tests",
   ".claude/hooks",
-  "scripts",                         # closes the smoke_extract CI gap
+  "scripts",
   "evals",                                         # homelab eval-case schema validation
   "hosts/lib/tests",                               # the scripts the host packages ship
   "hosts/tests",                                   # guards over the host packages and components
@@ -140,7 +140,7 @@ markers = [
 ]
 # hosts/lib: host_lib is the module the host components' scripts share, shipped beside them in
 # each host package — on pythonpath so the
-# import-tested renovate_notify.py + test_host_lib.py resolve it in CI. scripts: the k8s manifest
+# import-tested component scripts and test_host_lib.py resolve it in CI. scripts: the k8s manifest
 # tests import the render guards from there — _k8s_render.py did it with a sys.path insert, which
 # only worked for modules importing _k8s_render first.
 # monitor-bridge/files: bridge/common.py is the same cross-role pattern as host_lib.py, staged
@@ -161,16 +161,15 @@ pythonpath = [
   # tests/services/crowdsec imports crowdsec_verify.py by bare name, which otherwise resolves only
   # when a crowdsec role test collected first.
   "k8s/roles/crowdsec/files",
-  # vault-mcp's image ships homelab-mcp's safe_reads.py beside vault_server.py, so its tests
-  # import it from here.
+  # vault-mcp's image ships homelab-mcp's safe_reads.py and refusing_server.py beside
+  # vault_server.py, so its tests import them from here.
   "k8s/roles/homelab-mcp/files",
   "k8s/roles/home-assistant/simulator",
   "scripts/renderer/job_files",
   "hosts/components/claude-code/files",
-  # The same for the renovate-agent, renovate-notify, mkv-attachment-repair, hypervisor and
+  # The same for the renovate-agent, github-checks, mkv-attachment-repair, hypervisor and
   # worktree-holders components.
   "hosts/components/renovate-agent/files",
-  "hosts/components/renovate-notify/files",
   "hosts/components/github-checks/files",
   "hosts/components/mkv-attachment-repair/files",
   "hosts/components/hypervisor/files",
@@ -568,7 +567,6 @@ extraPaths = [
   ".claude/hooks",
   "k8s/roles/autofix-bridge/files",
   "k8s/roles/configarr/files",
-  "k8s/roles/bazarr/files",
   "k8s/roles/qbittorrent/files",
   "k8s/roles/pihole/files",
   "k8s/roles/lidarr/files",
@@ -584,7 +582,6 @@ extraPaths = [
   "k8s/roles/zot/files",
   "hosts/components/k3s-host-checks/files",
   "hosts/components/hypervisor/files",
-  "hosts/components/renovate-notify/files",
   "hosts/components/renovate-agent/files",
   "hosts/components/claude-code/files",
   "k8s/roles/home-assistant/files",

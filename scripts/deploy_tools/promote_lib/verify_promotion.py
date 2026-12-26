@@ -113,7 +113,11 @@ from deploy_tools.promote_lib.flux_status import (
     StatusState,
     flux_states,
 )
-from deploy_tools.promote_lib.verify_handoff import read_handoff, read_recorded
+from deploy_tools.promote_lib.verify_handoff import (
+    read_handoff,
+    read_last_good,
+    read_recorded,
+)
 
 # Re-exported, as `verify.write_handoff`, for `promote.py`'s `hand_off`.
 from deploy_tools.promote_lib.verify_handoff import write_handoff as write_handoff
@@ -234,11 +238,19 @@ class Expected:
     storage_rollout_s: int = 0
 
 
-def expected_set(target: dict[str, bytes], prod: dict[str, bytes] | None) -> Expected:
+def expected_set(
+    target: dict[str, bytes],
+    prod: dict[str, bytes] | None,
+    last_good: dict[str, bytes] | None = None,
+) -> Expected:
     """T's changed set against `prod`, from the two bundles, plus `ROOT`.
 
     A bundle with no `digests.json`, published before D2.6b, counts as every name changed,
     and so does a first run with no `prod`.
+
+    `last_good` is `last-good`'s bundle when it is not `prod`'s, as after a hold that left
+    `prod` on a failed revision. The soak judges every name T changes against `last-good`, so
+    those names count in `timeout_s` and in nothing else.
 
     Raises:
         ValueError: a Kustomization's duration is unreadable, or its `dependsOn` names one
@@ -250,11 +262,16 @@ def expected_set(target: dict[str, bytes], prod: dict[str, bytes] | None) -> Exp
     old = bundle_digests(prod) if prod is not None else None
     found = changed_set(bundle_digests(target), old, depends_on, suspended)
     grace = storage_rollout.grace_s(docs, found.names)
+    judged = found.names
+    if last_good is not None:
+        judged |= changed_set(
+            bundle_digests(target), bundle_digests(last_good), depends_on, suspended
+        ).names
     return Expected(
         names=found.names | {ROOT},
         dependents=found.names - found.direct,
         widened=found.widened,
-        timeout_s=promote_timeout(docs, found.names),
+        timeout_s=promote_timeout(docs, judged),
         storage_grace_s=grace,
         storage_rollout_s=storage_rollout.rollout_s(docs, grace),
     )
@@ -513,7 +530,7 @@ def run(
         return USAGE_ERROR
     try:
         prod, target = read_handoff(args.bundle_dir)
-        expected = expected_set(target, prod)
+        expected = expected_set(target, prod, read_last_good(args.bundle_dir))
         recorded = read_recorded(args.bundle_dir)
     except (OSError, ValueError, yaml.YAMLError) as err:
         error(f"verify: the bundles decide handed on: {err}")

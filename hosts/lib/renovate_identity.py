@@ -7,8 +7,7 @@ login is reserved to its app, so either spelling identifies Renovate and nothing
 
 The renovate-agent lander merges what `is_renovate` admits, so this module is on the
 lander's approval list (`hosts/components/claude-code/templates/claude-land-approval-paths.j2`).
-A pull request arrives in the same two dialects: `gh`'s JSON (`author`, `headRefName`) and
-REST's (`user`, `head.ref`). `RenovatePR` parses either into one value where the payload is
+`RenovatePR` parses `gh`'s JSON (`author`, `headRefName`) into one value where the payload is
 read, so no caller walks the dict for the author or the branch.
 """
 
@@ -55,31 +54,19 @@ class RenovatePR:
     head_ref: str
 
     @classmethod
-    def _parse(cls, number: object, author: object, head_ref: object) -> "RenovatePR":
-        if type(number) is not int or not isinstance(head_ref, str):
-            raise PayloadError(f"number {number!r} or head branch {head_ref!r}")
-        name = login(author if isinstance(author, dict) else None)
-        return cls(number, name if isinstance(name, str) else None, head_ref)
-
-    @classmethod
     def from_gh(cls, pr: dict) -> "RenovatePR":
         """One `gh pr list|view --json number,author,headRefName` object.
 
         Raises:
           PayloadError: `number` is not an integer or `headRefName` is not a string.
         """
-        return cls._parse(pr.get("number"), pr.get("author"), pr.get("headRefName"))
-
-    @classmethod
-    def from_rest(cls, pr: dict) -> "RenovatePR":
-        """One REST `pulls` object.
-
-        Raises:
-          PayloadError: `number` is not an integer or `head.ref` is not a string.
-        """
-        head = pr.get("head")
-        ref = head.get("ref") if isinstance(head, dict) else None
-        return cls._parse(pr.get("number"), pr.get("user"), ref)
+        number, author, head_ref = (
+            pr.get(field) for field in ("number", "author", "headRefName")
+        )
+        if type(number) is not int or not isinstance(head_ref, str):
+            raise PayloadError(f"number {number!r} or head branch {head_ref!r}")
+        name = login(author if isinstance(author, dict) else None)
+        return cls(number, name if isinstance(name, str) else None, head_ref)
 
     @property
     def is_renovate(self) -> bool:

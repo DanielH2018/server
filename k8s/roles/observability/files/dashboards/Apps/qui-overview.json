@@ -816,6 +816,7 @@
           "color": {
             "mode": "palette-classic"
           },
+          "noValue": "No torrents loaded",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -879,6 +880,7 @@
           "color": {
             "mode": "palette-classic"
           },
+          "noValue": "No torrents loaded",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -943,6 +945,7 @@
             "mode": "thresholds"
           },
           "decimals": 2,
+          "noValue": "No torrents loaded",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -1024,6 +1027,7 @@
             },
             "inspect": false
           },
+          "noValue": "No torrents loaded",
           "thresholds": {
             "mode": "absolute",
             "steps": [

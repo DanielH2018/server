@@ -127,18 +127,6 @@ def dependents(name: str) -> Reader:
     )
 
 
-def soak_plus_grace(name: str) -> Reader:
-    def read(module: _Path) -> str:
-        soak = module_constant(module, name)
-        days = one(soak.values(), name) if isinstance(soak, dict) else soak
-        grace = module_constant(module, "PENDING_GRACE_DAYS")
-        if not isinstance(days, int | str) or not isinstance(grace, int):
-            raise ValueError(f"{name}: expected a day count and an integer grace")
-        return str(int(days) + grace)
-
-    return read
-
-
 def staged_paths(script: str) -> list[str]:
     """The paths the docs-refresh cron's one `git add` command names.
 

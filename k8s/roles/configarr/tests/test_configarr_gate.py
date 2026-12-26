@@ -188,14 +188,15 @@ def test_the_gate_passes_the_job_census(rendered):
 def test_a_second_sync_reports_no_change(rendered):
     # fact: k8s/roles/configarr/CLAUDE.md#How the role runs: a nightly CronJob, a gate Job per revision, and the alert rules that judge the sync
     config = _config(rendered)
-    # Non-vacuity: the render carries the four local definitions and both instances.
-    assert len(config["customFormatDefinitions"]) == 4
+    # Non-vacuity: the render carries the local and hand-made definitions and both instances.
+    names = {d["name"] for d in config["customFormatDefinitions"]}
+    assert {"Raw TV Recordings", "Anime Profile 1_1_0", "Anime Profile 2_2_49"} <= names
     assert set(config["sonarr"]) == {"series"} and set(config["radarr"]) == {"movies"}
     assert nonconvergent(config) == []
 
 
 def test_every_synced_profile_rejects_the_fake_remux_groups(rendered):
-    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages four local CFs, every Sonarr profile's sizes and the Anime profile's shape
+    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages the Anime profile's formats and shape and every Sonarr profile's sizes
     config = _config(rendered)
     scored = {
         (arr, target["name"], target["score"])
@@ -211,10 +212,92 @@ def test_every_synced_profile_rejects_the_fake_remux_groups(rendered):
     }
 
 
+# Release names Sonarr grabbed, except the punctuation-stripped and subtitled-capture ones.
+_RAW_TV = (
+    "[shincaps] Chitose-kun wa Ramune Bin no Naka  - 21 (AT-X 1440x1080 MPEG2 AAC)",
+    "[shincaps] Chitose-kun wa Ramune Bin no Naka  - 22 (AT-X 1440x1080 MPEG2 AAC)",
+    "[shincaps] Chitose-kun wa Ramune Bin no Naka  - 23 (AT-X 1440x1080 MPEG2 AAC)",
+    "[shincaps] Chitose-kun wa Ramune Bin no Naka  - 24 (AT-X 1440x1080 MPEG2 AAC)",
+    "[NanakoRaws] Kusuriya no Hitorigoto S2E08 (NTV 1920x1080 x265 AAC)",
+    "shincaps Chitose kun wa Ramune Bin no Naka 21 AT X 1440x1080 MPEG 2 AAC",
+)
+_NOT_RAW_TV = (
+    "[SubsPlease] Chitose kun wa Ramune Bin no Naka  21 (1080p) [01D1B0BC]",
+    "[AnoZu] Chitose Is in the Ramune Bottle S01E22 1080p CR WEB-DL AAC 2.0 H.264",
+    "[Unfucked] Chitose Is in the Ramune Bottle  - S01E23 (1080p CR WEB-DL AVC AAC 2.0)"
+    " [Multi-Subs]",
+    "[SubsPlease] Chitose-kun wa Ramune Bin no Naka  - 24 (1080p) [9F897A82]",
+    "[Erai-raws] Kusuriya no Hitorigoto 3rd Season - 09 [1080p CR WEB-DL AVC AAC]"
+    "[MultiSub]",
+    "[Group] Chitose-kun wa Ramune Bin no Naka - 21 (AT-X 1440x1080 HEVC AAC) [MultiSub]",
+)
+
+
+def test_a_raw_tv_recording_is_rejected_and_a_subtitled_release_is_not(rendered):
+    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages the Anime profile's formats and shape and every Sonarr profile's sizes
+    config = _config(rendered)
+    [definition] = [
+        d
+        for d in config["customFormatDefinitions"]
+        if d["trash_id"] == "local-raw-tv-recordings"
+    ]
+    specs = definition["specifications"]
+    # Both required, so Sonarr ANDs them: without that the negated one matches on its own.
+    assert [s["required"] for s in specs] == [True, True]
+
+    def matches(title: str) -> bool:
+        return all(
+            bool(re.search(s["fields"]["value"], title, re.IGNORECASE)) != s["negate"]
+            for s in specs
+        )
+
+    assert [t for t in _RAW_TV if not matches(t)] == []
+    assert [t for t in _NOT_RAW_TV if matches(t)] == []
+    scored = {
+        (target["name"], target["score"])
+        for entry in config["sonarr"]["series"]["custom_formats"]
+        if "local-raw-tv-recordings" in entry["trash_ids"]
+        for target in entry["assign_scores_to"]
+    }
+    assert scored == {("Anime", -10000), ("WEB-1080p", -10000)}
+
+
+# A group's name leads a release in brackets, or ends one after a hyphen. The bracketed Pixel
+# name and every kept name are real releases; the others put a blocked group in the other place.
+_BLOCKED_GROUPS = (
+    "[Pixel] Isekai Shokudou | Restaurant to Another World S01 [Dual Audio 10bit BD1080p]"
+    "[HEVC-x265]",
+    "Isekai Shokudou S01E01 1080p BluRay x265-Pixel",
+    "[EDGE] Isekai Shokudou - 01 [1080p][HEVC]",
+    "Isekai Shokudou S01E01 1080p BluRay x265-EDGE",
+    "[Ranger] Isekai Shokudou - 01 [1080p][HEVC]",
+    "Isekai Shokudou S01E01 1080p BluRay x265-Ranger",
+)
+_KEPT_GROUPS = (
+    "[Pixel-Fansub]_No_Game_No_Life_01_VOSTFR_ S01 [1920x1080]_[2B27EFDD].mp4",
+    "[Anime-Koi] Dansai Bunri no Crime Edge  - 01 [h264-720p][DC257A3D].mkv",
+    "[Anime Land] The Shadow's Edge (2025) (BDRip 1080p HEVC HDR10 EAC3 Atmos) CHINESE"
+    " [3746D529].mkv",
+    "[SubsPlease] Chitose-kun wa Ramune Bin no Naka  - 24 (1080p) [9F897A82]",
+)
+
+
+def test_a_blocked_group_is_caught_in_both_spellings_and_a_title_word_is_not(rendered):
+    [definition] = [
+        d
+        for d in _config(rendered)["customFormatDefinitions"]
+        if d["trash_id"] == "local-anime-profile-2_2_40"
+    ]
+    [spec] = definition["specifications"]
+    pattern = re.compile(spec["fields"]["value"], re.IGNORECASE)
+    assert [t for t in _BLOCKED_GROUPS if not pattern.search(t)] == []
+    assert [t for t in _KEPT_GROUPS if pattern.search(t)] == []
+
+
 def test_sonarr_sizes_come_from_the_series_preset_and_anime_from_the_anime_preset(
     rendered,
 ):
-    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages four local CFs, every Sonarr profile's sizes and the Anime profile's shape
+    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages the Anime profile's formats and shape and every Sonarr profile's sizes
     series = _config(rendered)["sonarr"]["series"]
     assert series["quality_definition"] == {"type": "series"}
     profiles = series.get("quality_profiles") or []
@@ -247,10 +330,11 @@ def _config_qualities(items: list[dict]) -> list[dict]:
 
 
 def test_the_anime_entry_restates_the_baseline_profile(rendered):
-    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages four local CFs, every Sonarr profile's sizes and the Anime profile's shape
+    # fact: k8s/roles/configarr/CLAUDE.md#Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages the Anime profile's formats and shape and every Sonarr profile's sizes
+    config = _config(rendered)
     [anime] = [
         p
-        for p in _config(rendered)["sonarr"]["series"]["quality_profiles"]
+        for p in config["sonarr"]["series"]["quality_profiles"]
         if p["name"] == "Anime"
     ]
     path = K8S_ROLES / TAG / "files" / "baseline" / "anime-profile.json"
@@ -265,8 +349,22 @@ def test_the_anime_entry_restates_the_baseline_profile(rendered):
         "until_quality": cutoff_names[baseline["cutoff"]],
         "until_score": baseline["cutoffFormatScore"],
     }
-    # The bespoke scores the config does not name must survive every sync.
+    assert anime["min_format_score"] == baseline["minFormatScore"]
+    # A score the config does not name must survive every sync.
     assert anime["reset_unmatched_scores"] == {"enabled": False}
+    names = {d["trash_id"]: d["name"] for d in config["customFormatDefinitions"]}
+    scored = {
+        names[trash_id]: target["score"]
+        for entry in config["sonarr"]["series"]["custom_formats"]
+        for trash_id in entry["trash_ids"]
+        for target in entry["assign_scores_to"]
+        if target["name"] == "Anime"
+    }
+    assert scored == {
+        f["name"]: f["score"]
+        for f in baseline["formatItems"]
+        if f["score"] or f["name"].startswith("Anime Profile ")
+    }
 
 
 def test_a_custom_format_defined_twice_is_flagged(rendered):

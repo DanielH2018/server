@@ -45,9 +45,10 @@ def test_an_armed_role_takes_the_shared_defaults_and_labels_every_document(stubs
         "deployment.yaml",
         "ingressroute.yaml",
         "kustomization.yaml",
+        "networkpolicy.yaml",
         "service.yaml",
     ]
-    for name in ("deployment.yaml", "ingressroute.yaml", "service.yaml"):
+    for name in sorted(rendered.files.keys() - {cluster.KUSTOMIZATION}):
         labels = _labels(rendered.files[name])
         assert labels and set(labels) == {"littlelink"}, name
     kinds = {doc["kind"] for doc in _docs(rendered.files["ingressroute.yaml"])}

@@ -53,7 +53,7 @@
               },
               {
                 "color": "red",
-                "value": 88
+                "value": 90
               }
             ]
           },
@@ -183,23 +183,11 @@
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "thresholds"
+            "fixedColor": "blue",
+            "mode": "fixed"
           },
           "decimals": 0,
           "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 1
-              }
-            ]
-          },
           "unit": "short"
         },
         "overrides": []
@@ -427,7 +415,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "Every NVMe sensor: the Composite reading (temp1) and the drive's internal sensors. daniel-box's temp3 reports a flat 79.85 C whatever the drive does, so it is not a real reading.",
+      "description": "Every NVMe sensor: the Composite reading (temp1) and the drive's internal sensors. daniel-box's temp3 is left out: it reports a flat 79.85 C whatever the drive does.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -509,7 +497,7 @@
             "uid": "EGdsQqhVk"
           },
           "editorMode": "code",
-          "expr": "node_hwmon_temp_celsius{instance=~\"$instance\"} * on (instance, chip) group_left (chip_name) node_hwmon_chip_names{chip_name=\"nvme\"}",
+          "expr": "node_hwmon_temp_celsius{instance=~\"$instance\"} * on (instance, chip) group_left (chip_name) node_hwmon_chip_names{chip_name=\"nvme\"} unless on (instance, chip, sensor) node_hwmon_temp_celsius{instance=\"daniel-box\",chip=\"nvme_nvme0\",sensor=\"temp3\"}",
           "instant": false,
           "legendFormat": "{{instance}} {{sensor}}",
           "range": true,
@@ -524,7 +512,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "Raw hwmon output with no join, so this panel keeps rendering even if node_hwmon_chip_names disappears. daniel-box's acpitz sensor reports a flat 20 C and is not a real reading — use its k10temp chip instead.",
+      "description": "Raw hwmon output with no join, so this panel keeps rendering even if node_hwmon_chip_names disappears. Two of daniel-box's sensors are left out because they never move: the acpitz chip (thermal_zone0) at 20 C and the NVMe drive's temp3 at 79.85 C.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -606,7 +594,7 @@
             "uid": "EGdsQqhVk"
           },
           "editorMode": "code",
-          "expr": "node_hwmon_temp_celsius{instance=~\"$instance\"}",
+          "expr": "node_hwmon_temp_celsius{instance=~\"$instance\"} unless node_hwmon_temp_celsius{instance=\"daniel-box\",chip=\"nvme_nvme0\",sensor=\"temp3\"} unless node_hwmon_temp_celsius{instance=\"daniel-box\",chip=\"thermal_thermal_zone0\"}",
           "instant": false,
           "legendFormat": "{{instance}} / {{chip}} / {{sensor}}",
           "range": true,
@@ -886,7 +874,7 @@
             "uid": "EGdsQqhVk"
           },
           "editorMode": "code",
-          "expr": "node_hwmon_temp_celsius{instance=~\"$instance\"}",
+          "expr": "node_hwmon_temp_celsius{instance=~\"$instance\"} unless node_hwmon_temp_celsius{instance=\"daniel-box\",chip=\"nvme_nvme0\",sensor=\"temp3\"} unless node_hwmon_temp_celsius{instance=\"daniel-box\",chip=\"thermal_thermal_zone0\"}",
           "format": "table",
           "instant": true,
           "legendFormat": "",

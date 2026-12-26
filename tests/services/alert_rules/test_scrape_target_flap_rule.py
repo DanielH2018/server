@@ -3,14 +3,13 @@
 `ScrapeTargetDown` holds each series at `up == 0` for 10 minutes, so a target that fails for 1
 to 4 minutes at a time never fires it. Kuma's Cluster Scrape Targets tile paged that case
 because it kept one streak for the whole check, and A3's Cutover-a deletes the tile. The flap
-arm is a rule in `files/rules/scrape-targets.yaml` that reads a range of `up`, such as
-`avg_over_time(up[30m]) < 0.7`, with a `for:` hold.
+arm, `ScrapeTargetFlapping` in `files/rules/scrape-targets.yaml`, reads a range of `up` with a
+`for:` hold.
 
-This module finds the arm by its range selector over `up`, not by name or function, and holds:
-it carries the per-role `service` literals `ScrapeTargetDown` carries, and its promtool test
-has a case that fires on an alternating series ScrapeTargetDown misses and a case that stays
-quiet on a single rollout gap. The pytest shards install no promtool, so this reads the test
-file's cases; the validate-alert-rules hook runs them.
+This module holds: the arm mutes and maps its targets as `ScrapeTargetDown` does, and its
+promtool test has a case that fires on an alternating series ScrapeTargetDown misses and a case
+that stays quiet on a single rollout gap. The pytest shards install no promtool, so this reads
+the test file's cases; the validate-alert-rules hook runs them.
 
 Run: uv run pytest tests/services/alert_rules/test_scrape_target_flap_rule.py
 """
@@ -18,14 +17,13 @@ Run: uv run pytest tests/services/alert_rules/test_scrape_target_flap_rule.py
 import re
 
 from _helpers import K8S_ROLES
+from _scrape_jobs import MAPPING
+from _scrape_jobs import SCRAPE_RULES as RULES
+from _scrape_jobs import scrape_rules as rules
 from lib import yaml_fast
 from lib.json_types import as_object
 
 TESTS = K8S_ROLES / "observability" / "tests" / "rules" / "scrape-targets.test.yaml"
-RULES = K8S_ROLES / "observability" / "files" / "rules" / "scrape-targets.yaml"
-# `up` followed by an optional label matcher and then a range: `up[30m]`, `up{job="x"}[30m]`.
-UP_RANGE = re.compile(r"\bup(\{[^}]*\})?\[")
-JOB_MATCHER = re.compile(r'job(=~|=|!~)"([^"]+)"')
 DURATION = re.compile(r"(\d+)(ms|s|m|h|d|w|y)")
 SECONDS = {
     "ms": 0.001,
@@ -39,15 +37,8 @@ SECONDS = {
 EXPANDING = re.compile(r"^(-?[\d.e+]+)([+-][\d.e+]+)?x(\d+)$")
 
 
-def rules() -> list[dict]:
-    doc: dict = as_object(yaml_fast.safe_load(RULES.read_text()), RULES.name)
-    [group] = doc["groups"]
-    return group["rules"]
-
-
 def flap_rules() -> list[dict]:
-    """The alerting rules whose expression reads a range of `up`."""
-    return [r for r in rules() if "alert" in r and UP_RANGE.search(str(r["expr"]))]
+    return [r for r in rules() if r.get("alert") == "ScrapeTargetFlapping"]
 
 
 def seconds(duration: str) -> float:
@@ -106,35 +97,26 @@ def flap_checks(case: dict, names: set[str]) -> list[dict]:
 
 def test_scrape_targets_carry_a_flap_arm_with_a_hold():
     found = flap_rules()
-    assert found, f"no alerting rule in {RULES.name} reads a range of up"
+    assert found, f"{RULES.name} holds no ScrapeTargetFlapping"
     assert all(seconds(r.get("for", "0s")) > 0 for r in found), [
         (r["alert"], r.get("for")) for r in found
     ]
 
 
-def test_the_flap_arm_carries_scrape_target_downs_service_per_job():
-    found = flap_rules()
-    assert found, f"no alerting rule in {RULES.name} reads a range of up"
-    down = [r for r in rules() if r.get("alert") == "ScrapeTargetDown"]
-    assert {r["labels"]["service"] for r in found} == {
-        r["labels"]["service"] for r in down
+def test_the_flap_arm_mutes_and_maps_its_targets_as_scrape_target_down_does():
+    """Everything after the condition is one text: the parked-game mute and the service join."""
+    tails = {
+        r["alert"]: str(r["expr"]).split(" unless on(job)", 1)[1]
+        for r in rules()
+        if r.get("alert") in ("ScrapeTargetDown", "ScrapeTargetFlapping")
     }
-
-    def by_job(rule_list: list[dict]) -> dict[str, str]:
-        mapped: dict[str, str] = {}
-        for rule in rule_list:
-            for op, jobs in JOB_MATCHER.findall(str(rule["expr"])):
-                if op != "!~":
-                    for job in jobs.split("|"):
-                        mapped[job] = rule["labels"]["service"]
-        return mapped
-
-    assert by_job(found) == by_job(down)
+    assert MAPPING in tails["ScrapeTargetDown"]
+    assert tails["ScrapeTargetFlapping"] == tails["ScrapeTargetDown"]
 
 
 def test_a_promtool_case_fires_the_flap_arm_on_a_flap_scrape_target_down_misses():
     found = flap_rules()
-    assert found, f"no alerting rule in {RULES.name} reads a range of up"
+    assert found, f"{RULES.name} holds no ScrapeTargetFlapping"
     names = {r["alert"] for r in found}
     hold = min(
         seconds(r["for"]) for r in rules() if r.get("alert") == "ScrapeTargetDown"
@@ -158,7 +140,7 @@ def test_a_promtool_case_fires_the_flap_arm_on_a_flap_scrape_target_down_misses(
 
 def test_a_promtool_case_keeps_the_flap_arm_quiet_on_one_rollout_gap():
     found = flap_rules()
-    assert found, f"no alerting rule in {RULES.name} reads a range of up"
+    assert found, f"{RULES.name} holds no ScrapeTargetFlapping"
     names = {r["alert"] for r in found}
     hold = min(
         seconds(r["for"]) for r in rules() if r.get("alert") == "ScrapeTargetDown"
@@ -198,7 +180,7 @@ def test_a_promtool_case_keeps_the_flap_arm_quiet_after_a_gap_as_long_as_the_hol
     10 minutes or more after it ends. That is where a single gap's recovery tail still holds
     the 30-minute average under 0.7, so a guard that ends at the gap cannot see it."""
     names = {r["alert"] for r in flap_rules()}
-    assert names, f"no alerting rule in {RULES.name} reads a range of up"
+    assert names, f"{RULES.name} holds no ScrapeTargetFlapping"
     hold = min(
         seconds(r["for"]) for r in rules() if r.get("alert") == "ScrapeTargetDown"
     )
@@ -235,7 +217,7 @@ def test_a_promtool_case_keeps_the_flap_arm_quiet_on_a_missed_scrape_after_an_ou
     with the flap arm quiet after the second run ends. The outage and the miss are two
     resets, so only the arm that reads the outage's all-failed window holds the page back."""
     names = {r["alert"] for r in flap_rules()}
-    assert names, f"no alerting rule in {RULES.name} reads a range of up"
+    assert names, f"{RULES.name} holds no ScrapeTargetFlapping"
     hold = min(
         seconds(r["for"]) for r in rules() if r.get("alert") == "ScrapeTargetDown"
     )

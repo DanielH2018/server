@@ -303,7 +303,6 @@ def test_the_live_tree_classifies_the_names_we_already_know(live_verdicts):
         "render_templates.py": "gate",
         "validate_ha_config.py": "gate",
         "grafana_dashboard_uids.py": "gate",
-        "smoke_extract.py": "gate",
         # 'scheduled' outranks 'gate' in _PRECEDENCE; the Loki route witness's timer invokes
         # `probe.py loki-labels`.
         "probe.py": "scheduled",

@@ -21,9 +21,9 @@ JOURNALD_DEST = "/etc/systemd/journald.conf.d/50-homelab.conf"
 FILTER_DEST = "/etc/rsyslog.d/49-homelab-info-filter.conf"
 FILTER_COMPONENT = "rsyslog-filter"
 
-# kern and mail do NOT arrive through journald (rsyslog reads kernel messages via imklog; postfix
-# writes its own socket), so dropping their info would remove lines from kern.log and mail.log.
-MUST_BE_EXEMPT = {"auth", "authpriv", "kern", "mail"}
+# kern does NOT arrive through journald (rsyslog reads kernel messages via imklog), so dropping its
+# info would remove lines from kern.log.
+MUST_BE_EXEMPT = {"auth", "authpriv", "kern"}
 
 
 def lists_the_filter(host: str) -> bool:
@@ -99,9 +99,8 @@ def test_filter_exempts_every_facility_that_bypasses_journald(host: str):
     missing = MUST_BE_EXEMPT - exempted_facilities(filter_text(host))
     assert not missing, (
         f"the filter would discard info for {sorted(missing)}. auth/authpriv carry the records "
-        "this exists to deliver; kern and mail reach rsyslog directly (imklog, postfix's own "
-        "socket) rather than through journald, so discarding them removes lines that are "
-        "present today."
+        "this exists to deliver; kern reaches rsyslog directly (imklog) rather than through "
+        "journald, so discarding it removes lines from kern.log."
     )
 
 

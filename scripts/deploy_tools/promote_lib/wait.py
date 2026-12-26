@@ -130,9 +130,9 @@ POLL_S = 30
 # `land-wait` gives up at twice it, the second half covering `promote.yml`'s `render` and `publish`;
 # test_promote_land_wait_deadline.py pins it to `chained_timeout.promote_timeout`.
 _TAGS_S = 10 * 60 + REQUEUE_DEPENDENCY_S + 10 * 60 + 10 * 60 + OCI_INTERVAL_S + 2 * 60
-# W is 210s: `IngressProbeFailedCritical` pages at `for: 2m` for every tag, so W = max(stabilise, 2m)
-# + 90s scrape-and-eval.
-PROMOTE_TIMEOUT_S = _TAGS_S + 210 + 2 * 60 + OCI_INTERVAL_S + 2 * 60
+# 210 is the soak's longest wait: `IngressProbeFailedCritical` can fire for every tag and pages at
+# `for: 2m`, so a soak that finds it pending waits 2m + 90s scrape-and-eval. W alone is 90s.
+PROMOTE_TIMEOUT_S = _TAGS_S + 210 + 2 * 60
 LAND_WAIT_TIMEOUT_S = 2 * PROMOTE_TIMEOUT_S
 
 # How long M's `decide` waits on an earlier commit's verification before it gives up as
@@ -586,9 +586,10 @@ def land_wait(
 
 
 def soak_deadline_s(items: list[dict]) -> int:
-    """Twice `verify`'s wait on `soak`: its listed `timeout`, the interval and `retryInterval`.
+    """Twice the soak's listed `timeout`, plus the interval and `retryInterval`.
 
-    0 when `soak` is not listed or its `timeout` is unreadable, so the constant stands.
+    `verify` never waits longer than that sum, whichever names R changes, so this bounds a
+    wait that holds no bundle to size it from. 0 when `soak` is not listed or its `timeout` is unreadable, so the constant stands.
     """
     spec = next((i.get("spec") or {} for i in items if _name(i) == SOAK), {})
     try:

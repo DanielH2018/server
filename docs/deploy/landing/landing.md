@@ -211,7 +211,7 @@ daniel-server holds it through an ssh session, so the rule covers both hosts and
 - Under `LAND_HANDOFF_UNIT` the lander unit's `land.sh` takes the lock, not the caller's.
   The caller reports the unit's `refused` as its own.
 - A refused start writes no annotation and no verdict record, because the live landing
-  writes the PR's. The fan-out server lander logs it as `another landing has it`, and a
+  writes the PR's. A
   review batch ends `parked` without resuming its agent
   (`scripts/dev/fanout_lib/land_result.py:another_has_it`).
 
@@ -244,8 +244,7 @@ A batch leaves out a draft these rules bar, and inside the window it leaves out 
 draft, because the holder merges its members before any of them holds a slot. A k8s PR
 can still pass while another landing is between its merge and its step 1, because the rule
 counts slots only. When daniel-box does not answer, the slots are on the landing's own host.
-The fan-out server lander starts a PR again on
-its next run when its last landing ended this way, after every PR it has not started. A
+A
 lander unit has no retry, so the refusal pages through its unit.
 
 **A PR whose commit must deploy alone does not hold other PRs back.** It takes the turn in
@@ -401,21 +400,6 @@ jobs. Every landing that merges its PR directly takes the turn.
   drafts wait in the line for the next holder to stack. Otherwise each of them prints `a
   batch that tested PR #N was not green; it lands alone`, leaves the line and gets a run of
   its own.
-- One waiting draft at a time starts its batch's run before its turn, under the `next`
-  grant (`land_lib/core/queue_machine.py:schedule`, `land_lib/next_grant.py`). The holder
-  of the turn writes the commit its run tests beside the line, and the oldest draft outside
-  the holder's batch stacks its own batch on that commit, while the run fits under GitHub's
-  20-job cap. Its log prints `holding the next grant: started the run of #N ... before the
-  turn`. It merges nothing until it holds the turn. Then it prints `keeping the run` when
-  master holds the tree the run was stacked on, and merges its batch. Otherwise it prints
-  `the run PR #N started before its turn stands for nothing: ...; cancelling the run, and
-  the batch is stacked again`, and forms its batch on master as any holder does. When the holder's batch turns
-  red first, the waiting draft prints `... stands for nothing: the landing that holds the
-  turn tests <commit>, not <commit>; cancelling the run and giving the next grant up` on
-  its next poll, before its turn. `LAND_BATCH=0` turns this off
-  with batches. To see who holds the grant, read
-  `/run/lock/homelab-land-line/tip.<uid>` and `/proc/locks` on daniel-box; the deploy UI
-  does not show it ([#10743](https://github.com/DanielH2018/server/issues/10743)).
 - A draft that waits in line runs no tests on daniel-box. A trial from 2026-12-04 to
   2026-12-24 did that, and it flagged about 5% of the landings that failed in CI
   (`docs/deploy/landing/landing-architecture.md`, *Tried and removed: a waiting draft's tests
@@ -556,7 +540,7 @@ at most one run of each kind.
 
 **A check left pending under a completed workflow run ends the wait at `merge-timeout`.**
 GitHub can leave a job `queued` with no runner after its workflow run reads `completed`. PR
-#7975's required `pull + boot changed images` check did this on 2026-11-11. GitHub refused
+#7975's required image check, deleted since, did this on 2026-11-11. GitHub refused
 every direct merge, and the landing waited about 75 minutes towards `merge-timeout` (#7996).
 
 - `gh run rerun` refuses a completed run, and a `workflow_dispatch` run does not replace the
@@ -1141,9 +1125,10 @@ was, and each one leaves a different state:
 - `soak-failed`: Flux applied revision R and R's soak then failed, so the change is
   live and `promote`'s verify holds it.
 - `reconcile-held`: a host the landing waited on reads `homelab_host_reconcile_ok` 0. Its failed
-  reconcile holds every update, the package of this merge included, until the operator fixes the
-  cause and runs the `homelab-updater --clear-hold` command the detail names (*Waiting for a
-  host to apply its package*).
+  reconcile holds the host with this merge installed, or the host was held on an older version and
+  this merge did not end the hold. A PR whose host package reconciles ends it, and so does the
+  `homelab-updater --clear-hold` command the detail names (*Waiting for a host to apply its
+  package*).
 
 ## The health gate
 
@@ -1256,7 +1241,7 @@ soak never reads. Its probe half requires a fresh `probe_success` of 1 for each 
 and the soak sees only a home-critical route's probe, once `IngressProbeFailedCritical` fires.
 A warning-tier route's `IngressProbeFailed` is a warning, which the soak ignores. The gate also
 reads a CronJob's last run. The soak reads pod restarts, and critical or `verify="true"` alerts,
-in the services R changed (`scripts/renderer/job_files/flux_soak.py:judge_alerts`).
+in the services R changed (`scripts/renderer/job_files/flux_soak.py:gated_alerts`).
 
 A measurement over 2026-11-21 to 2026-12-21 decided it (#12775). The source is the `landing`
 annotations both k3s hosts write to Loki, which cover both hosts for the whole window. Each
@@ -1311,7 +1296,7 @@ One thing sits in the position of needing a hand:
   landing ends `settled`. The landing compares each changed file's ciphertext across the PR's own
   range, without decrypting, and names what is left
   (`scripts/secrets_mgmt/consumers.py:unapplied_keys`). That is a secret with a copy in
-  `scripts/secrets_mgmt/consumers.py:OUTSIDE_THE_TREE`, such as Bazarr's API keys, and a secret
+  `scripts/secrets_mgmt/consumers.py:OUTSIDE_THE_TREE`, such as the *arr API keys Prowlarr stores, and a secret
   no file reads. It reads the readers at the merge commit, so one that another PR merged first
   counts. Without a readable range the landing names no secret and ends `needs-manual-apply`. Run
   `uv run python scripts/secrets_mgmt/secret_rotation.py consumers <secret>` for who reads it.
@@ -1344,12 +1329,17 @@ host it did not wait on.
 Step 5, `host_wait.wait_for_hosts`, queries Prometheus on loopback and then on the ClusterIP.
 A host settles when `homelab_host_applied_info` equals or descends from the merge commit and
 `homelab_host_reconcile_ok` is 1. A host the merge reaches only through a shared package settles
-on `homelab_package_installed_info` instead, which `homelab-updater` writes for each other
+on `homelab_package_installed_info` instead, which `homelab-updater` writes for each
 `homelab-*` package `dpkg` holds: each such package's `sha` must equal or descend from the merge.
 The builder rebuilds only the packages whose render changed, so the host package's applied
-version stays at an ancestor, and a landing that read it ended `deferred` on every host (#12000). A `homelab_host_reconcile_ok` of 0 ends the landing
-`deploy-failed` with cause `reconcile-held` and `next=operator`, and names the host's
-`homelab-updater --clear-hold` command. The step queries
+version stays at an ancestor, and a landing that read it ended `deferred` on every host (#12000).
+
+A `homelab_host_reconcile_ok` of 0 ends the landing `deploy-failed` with cause `reconcile-held`
+and `next=operator`, and names the host's `homelab-updater --clear-hold` command. It ends at once
+when the installed host package covers the merge, or when the merge reaches the host only through
+a shared package. A host held on an older version of its package tries this merge once
+(`docs/deploy/host-packages.md`, *What a held host still installs*), so the landing waits for that
+try up to the host's deadline. The step queries
 once before it waits, so a host that already settled never delays the landing.
 
 It ends `deferred` in three cases:
@@ -1483,7 +1473,7 @@ uv run python scripts/diagnostics/probe.py loki-query '{job="syslog"} |= "event=
 A landing that reads a `DEPLOY_HOLD` barring k8s PRs writes
 `event=land_hold pr=<n> at=<epoch seconds> hold=<why>` at each such read, for its own PR or
 for a draft it would stack. No transition line names that bar, though it refuses a landing
-in its turn, withholds the `next` grant and leaves a draft out of a batch.
+in its turn and leaves a draft out of a batch.
 
 A usage error annotates nothing. argparse raises before a `Landing` or a `Ledger` exists, so the
 only line it could write is `pr=unknown verdict=aborted` — a row meaning "you typed the command

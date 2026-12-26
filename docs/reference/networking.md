@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/networking.py
-generated_at: 2026-12-25 23:20 UTC
-generated_sha: d0efd3e69
+generated_at: 2026-12-26 00:09 UTC
+generated_sha: 34b382c86
 ---
 
 !!! warning "Generated file — do not edit"
@@ -16,7 +16,7 @@ The route each service answers on, where it is reachable from, and the middlewar
 
 ## Routes
 
-42 routed k8s service(s).
+41 routed k8s service(s).
 
 !!! note "The domain is filled in by your browser"
     A route answers on the LAN name, the public name or both, and a static page cannot know which one you are on, so the generator writes `<domain>`. On the docs site the routes below become links, built from the domain of the URL you are reading this on — so you get LAN links on the LAN name and public links on the public one.
@@ -29,7 +29,6 @@ The route each service answers on, where it is reachable from, and the middlewar
 | airflow | daniel-box | <span class="fqdn" data-host="airflow">airflow.&lt;domain&gt;</span> · <span class="fqdn" data-host="airflow.local">airflow.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia` |
 | artifacts | daniel-box | <span class="fqdn" data-host="artifacts">artifacts.&lt;domain&gt;</span> · <span class="fqdn" data-host="artifacts.local">artifacts.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia` |
 | authelia | daniel-box | <span class="fqdn" data-host="auth">auth.&lt;domain&gt;</span> · <span class="fqdn" data-host="auth.local">auth.local.&lt;domain&gt;</span> | LAN + public | `rate-limit` |
-| bazarr | daniel-box | <span class="fqdn" data-host="bazarr.local">bazarr.local.&lt;domain&gt;</span> (LAN only) | LAN only | `rate-limit`, `authelia` |
 | bento-pdf | daniel-box | <span class="fqdn" data-host="bento-pdf.local">bento-pdf.local.&lt;domain&gt;</span> (LAN only) | LAN only | `rate-limit`, `authelia` |
 | code-server | daniel-box | <span class="fqdn" data-host="code-server">code-server.&lt;domain&gt;</span> · <span class="fqdn" data-host="code-server.local">code-server.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia` |
 | deploy-ui | daniel-box | <span class="fqdn" data-host="deploy">deploy.&lt;domain&gt;</span> · <span class="fqdn" data-host="deploy.local">deploy.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia`, `deploy-ui-key@file` |
@@ -55,7 +54,7 @@ The route each service answers on, where it is reachable from, and the middlewar
 | peanut | daniel-box | <span class="fqdn" data-host="peanut.local">peanut.local.&lt;domain&gt;</span> (LAN only) | LAN only | `rate-limit`, `authelia` |
 | pihole | daniel-box | <span class="fqdn" data-host="pihole.local">pihole.local.&lt;domain&gt;</span> (LAN only) | LAN only | `rate-limit`, `authelia` |
 | prowlarr | daniel-box | <span class="fqdn" data-host="prowlarr.local">prowlarr.local.&lt;domain&gt;</span> (LAN only) | LAN only | `rate-limit`, `authelia` |
-| qbittorrent | daniel-box | <span class="fqdn" data-host="qbittorrent">qbittorrent.&lt;domain&gt;</span> · <span class="fqdn" data-host="qbittorrent.local">qbittorrent.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia` |
+| qbittorrent | daniel-box | <span class="fqdn" data-host="qbittorrent.local">qbittorrent.local.&lt;domain&gt;</span> (LAN only) | LAN only | `rate-limit`, `authelia` |
 | qui | daniel-box | <span class="fqdn" data-host="qui">qui.&lt;domain&gt;</span> · <span class="fqdn" data-host="qui.local">qui.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia` |
 | radarr | daniel-box | <span class="fqdn" data-host="radarr">radarr.&lt;domain&gt;</span> · <span class="fqdn" data-host="radarr.local">radarr.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia` |
 | slskd | daniel-box | <span class="fqdn" data-host="slskd.local">slskd.local.&lt;domain&gt;</span> (LAN only) | LAN only | `rate-limit`, `authelia` |

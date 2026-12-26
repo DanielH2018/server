@@ -193,7 +193,8 @@ def pihole(ctx: Context) -> Manifest:
         "envFrom": [{"secretRef": {"name": "pihole-env"}}],
         # Root by image design: start.sh sets file caps (SETFCAP) and chowns /etc/pihole
         # before dropping. No NET_RAW: that was for DHCP raw sockets and this pod is
-        # DNS-only.
+        # DNS-only. KILL lets start.sh signal FTL, which runs as pihole: without it the pod runs
+        # out its whole grace and FTL is killed with its query database open.
         "securityContext": workload.hardened_security_context(
             writable_root=(
                 "start.sh exits when setcap cannot write /usr/bin/pihole-FTL, and the operator"
@@ -202,6 +203,7 @@ def pihole(ctx: Context) -> Manifest:
             add=[
                 "CHOWN",
                 "DAC_OVERRIDE",
+                "KILL",
                 "NET_ADMIN",
                 "NET_BIND_SERVICE",
                 "SETFCAP",

@@ -1,7 +1,7 @@
-# zigbee2mqtt — Zigbee coordinator bridge (SLZB-06M → MQTT)
+# zigbee2mqtt — Zigbee coordinator bridge (SLZB-06MU → MQTT)
 
 Zigbee2MQTT 2.x (the image key in `k8s/roles/zigbee2mqtt/defaults/main.yml`) bridging the
-network-attached SLZB-06M coordinator into MQTT/Home Assistant.
+network-attached SLZB-06MU coordinator into MQTT/Home Assistant.
 See repo-root `CLAUDE.md` for shared conventions.
 
 ## At a glance
@@ -18,7 +18,7 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **Port:** 8080 · reaches the coordinator at `tcp://{{ slzb_ip }}:6638`, broker at the
   in-cluster `mosquitto` Service name
 - Its Kustomization depends on mosquitto's. The Deployment is `Recreate`
-  and the SLZB-06M coordinator accepts one client, so a change that rolls the pod drops every
+  and the SLZB-06MU coordinator accepts one client, so a change that rolls the pod drops every
   Zigbee device from MQTT until the new pod connects.
 - **The `zigbee2mqtt-snapshot` Job snapshots `zigbee2mqtt-data` before each revision applies**.
   The zigbee2mqtt Kustomization depends on `zigbee2mqtt-snapshot`, so a revision
@@ -39,7 +39,7 @@ See repo-root `CLAUDE.md` for shared conventions.
 
 ## Notable
 
-- **Network coordinator, not USB.** The SLZB-06M is reached as `serial.port: tcp://<ip>:6638`,
+- **Network coordinator, not USB.** The SLZB-06MU is reached as `serial.port: tcp://<ip>:6638`,
   `adapter: ember` (Silabs EFR32 EmberZNet). The pod needs no host network and no device mapping.
 - **`configuration.yaml` is templated** (`data/configuration.yaml`) and is the source
   of truth — overwritten on deploy. The **Zigbee network identity is pinned**
@@ -55,6 +55,13 @@ See repo-root `CLAUDE.md` for shared conventions.
   **Per-device settings** (exposed as HA number/select entities) are also Z2M-owned device state —
   e.g. the FP300 presence tuning (`presence_detection_options`/`motion_sensitivity`/`absence_delay_timer`,
   see `k8s/roles/home-assistant/docs/lighting-and-presence.md`). Re-apply via `zigbee2mqtt/<name>/set` after a re-pair.
+- **The group `Bedroom Bulbs` carries every command to the bedroom lights.** It holds `Lamp`,
+  `Left Light` and `Right Light`, and Home Assistant's `light.bedroom_lights` has it as its only member
+  (`k8s/roles/home-assistant/files/configuration.yaml`). `groups.yaml` keeps it, and each bulb keeps its own
+  membership, so a re-paired bulb must be added again. To make it, use *Groups* in the Z2M UI, or publish
+  `{"friendly_name":"Bedroom Bulbs"}` to `zigbee2mqtt/bridge/request/group/add` and then
+  `{"group":"Bedroom Bulbs","device":"<name>"}` to `zigbee2mqtt/bridge/request/group/members/add` for each
+  bulb. Each add needs the bulb's reply, so repeat one whose answer is not `"status":"ok"`.
 - **Renaming a device keeps its HA entity_ids (sticky, IEEE-based unique_id) but MOVES its raw MQTT
   topic** to `zigbee2mqtt/<new name>`. So a rename is zero-cascade for entities
   referenced by `entity_id` (e.g. the bulbs in the `light.bedroom_lights` group, the Tap Dial's
@@ -124,8 +131,7 @@ The SLZB's own API reported this on 2026-11-14, from `http://<slzb_ip>/ha_info`:
 Zigbee2MQTT logs the radio's own version at each start. On 2026-12-20 it read EmberZNet
 `8.0.2 [GA]` build 397, EZSP protocol version 14.
 
-The device reports itself as an SLZB-06MU, although this doc calls it the SLZB-06M. The
-`zb_version` field is a build date, not an EmberZNet version. The ember adapter refuses a radio
+The `zb_version` field is a build date, not an EmberZNet version. The ember adapter refuses a radio
 whose EZSP version is outside 13 to 19, the `EZSP_MIN_PROTOCOL_VERSION` and
 `EZSP_PROTOCOL_VERSION` constants in zigbee-herdsman's [`ezsp/consts.ts`][herdsman-consts].
 Re-read the API and the `Coordinator firmware version` log line after any firmware update, and

@@ -560,8 +560,7 @@ types it, in every directory. A
 
 - **Caps render for both users.** The component ships the login-slice cap for the operator's
   user ID 1000 while `claude_code_login_uids` names it. Each host's `package.yml` ships the same
-  cap for the agent's user ID, which it declares as a literal: 995 on daniel-server, 996 on
-  daniel-box. The pytest fan-out cap is one `/usr/lib/environment.d` file that every user
+  cap for the agent's user ID, which it declares as a literal: 900 on both hosts. The pytest fan-out cap is one `/usr/lib/environment.d` file that every user
   manager reads. Sessions started as either account carry the same `MemoryHigh`,
   `MemorySwapMax` and `PYTEST_XDIST_AUTO_NUM_WORKERS` as `claude-rc.service`, under the fleet
   bound on `user.slice`.
@@ -610,7 +609,7 @@ restarting, and leaves a report to read later. The four rulings:
 - **The budget** is 6 runs a day, $3 to diagnose and $25 to fix. One run goes at a time, and a
   storm of monitors going down together gets one run.
 
-`hosts/components/claude-code/CLAUDE.md` holds the operating contracts for `claude-triage@` and
+`docs/claude/sessions/claude-code-host-units.md` holds the operating contracts for `claude-triage@` and
 `homelab-claude-restart@`: scope, identity, mode, authoritative sources, abort valves, evidence
 and the next-run review, each tied to its test. This section holds the design, the operator's rulings and the
 operator's drills. Where the two overlap, the contract is the one to change.
@@ -626,7 +625,7 @@ The build runs in slices, and each slice is exercised before the next starts:
 | 2 | The polling timer, first in a shadow mode that only logs what it would start | Built, and armed; see [The poller](#the-poller) |
 | 3 | The `claude-restart@` broker and its allowlist | Built. The allowlist holds `docs`, and a triage run asks for a restart through its result, which the runner hands to the broker; see [The restart allowlist](#the-restart-allowlist). |
 | 4 | A fix phase that opens a PR and lands it through `homelab-claude-land@` | Planned. It needs a visible agent account (#5126). |
-| 5 | A weekly summary | Planned. The Kuma alive push it also planned is dropped, because M6 retired Kuma and `ClaudeTriagePollNotReporting` already pages a poller that stopped. |
+| 5 | A weekly summary | Removed: the operator ruled on 2026-12-25 that the Monday Discord message goes. The Kuma alive push it also planned is dropped, because M6 retired Kuma and `ClaudeTriagePollNotReporting` already pages a poller that stopped. |
 
 ### The triage run
 
@@ -684,6 +683,12 @@ switches it on, and it installs only while `claude_code_agent_user_enabled` is a
   The page is `claude-triage-report-alert@<episode>:<state>.service`, which holds the webhook. A
   polkit rule lets the controller start the page, the run and the session unit, in fixed shapes
   only. A run that crashes pages through `OnFailure=homelab-alert@%n.service`.
+- **The page says what the run found.** It names the alert, the cause and the suggested fix,
+  each cut to a fixed length, and links that episode's report. A run with no diagnosis says so
+  and links the report. The report unit reads the run's record as root and builds the link
+  from the root-owned config. Each field the session wrote is a code span, so Discord renders
+  no link and no mention in it. When the record cannot be read, the page is a plain message
+  that gives the report's folder and the record's path.
 - **The caps are pinned** as literals in the role's `templates/claude-triage-pins.j2`, which
   every triage template imports, the same way `claude-land-pins.j2` pins the landing settings.
   No inventory value reaches them.
@@ -904,8 +909,8 @@ low-confidence diagnosis, or for a name off the list, starts nothing, and the re
 which. The runner waits for the broker inside the run's wall clock, then reads the verdict
 line. The broker replaces `/var/lib/claude-restart/verdict` on every start, so the runner
 takes the line only when the file changed during its request and the line names the same
-workload; otherwise the record reads `verdict=unknown`. The record, the report and the
-weekly summary carry the verdict. A run's state and its page are unchanged, because the
+workload; otherwise the record reads `verdict=unknown`. The record and the report
+carry the verdict. A run's state and its page are unchanged, because the
 broker posts every restart to Discord itself.
 
 A caller of the broker can restart each listed Deployment once a day, and three a day in

@@ -3,7 +3,6 @@
 # moving a pin, regenerate it with `renovate_extract.py write <report>`.
 # manager	file	depName	datasource	digest	packageName
 dockerfile	k8s/roles/airflow/templates/Dockerfile.j2	apache/airflow	docker	digest	-
-dockerfile	k8s/roles/bazarr/templates/Dockerfile.j2	lscr.io/linuxserver/bazarr	docker	digest	-
 dockerfile	k8s/roles/code-server/templates/Dockerfile.j2	lscr.io/linuxserver/code-server	docker	digest	-
 dockerfile	k8s/roles/crowdsec/templates/Dockerfile.j2	crowdsecurity/crowdsec	docker	digest	-
 dockerfile	k8s/roles/home-assistant/templates/Dockerfile.j2	lscr.io/linuxserver/homeassistant	docker	digest	-
@@ -75,7 +74,7 @@ regex	k8s/roles/airflow/templates/Dockerfile.j2	apache-airflow	pypi	-	-
 regex	k8s/roles/artifacts/defaults/main.yml	ghcr.io/danielh2018/artifact-server	docker	digest	-
 regex	k8s/roles/authelia/defaults/main.yml	authelia/authelia	docker	digest	-
 regex	k8s/roles/authelia/defaults/main.yml	redis	docker	digest	-
-regex	k8s/roles/bento-pdf/defaults/main.yml	ghcr.io/alam00000/bentopdf	docker	digest	-
+regex	k8s/roles/bento-pdf/defaults/main.yml	ghcr.io/alam00000/bentopdf-simple	docker	digest	-
 regex	k8s/roles/blackbox-exporter/defaults/main.yml	prom/blackbox-exporter	docker	digest	-
 regex	k8s/roles/cloudflare-ddns/defaults/main.yml	favonia/cloudflare-ddns	docker	digest	-
 regex	k8s/roles/code-server/defaults/main.yml	node	node-version	-	-
@@ -103,13 +102,9 @@ regex	k8s/roles/homelab-mcp/templates/Dockerfile.j2	httpx	pypi	-	-
 regex	k8s/roles/homelab-mcp/templates/Dockerfile.j2	mcp	pypi	-	-
 regex	k8s/roles/homelab-mcp/templates/Dockerfile.j2	uvicorn	pypi	-	-
 regex	k8s/roles/homepage/defaults/main.yml	ghcr.io/gethomepage/homepage	docker	digest	-
-regex	k8s/roles/jellyfin/defaults/main.yml	danieladov/jellyfin-plugin-mergeversions	github-releases	-	-
-regex	k8s/roles/jellyfin/defaults/main.yml	danieladov/jellyfin-plugin-mergeversions	github-releases	-	-
 regex	k8s/roles/jellyfin/defaults/main.yml	intro-skipper/intro-skipper	github-releases	-	-
 regex	k8s/roles/jellyfin/defaults/main.yml	intro-skipper/intro-skipper	github-releases	-	-
 regex	k8s/roles/jellyfin/defaults/main.yml	intro-skipper/intro-skipper	github-releases	-	-
-regex	k8s/roles/jellyfin/defaults/main.yml	jellyfin/jellyfin-plugin-webhook	github-releases	-	-
-regex	k8s/roles/jellyfin/defaults/main.yml	jellyfin/jellyfin-plugin-webhook	github-releases	-	-
 regex	k8s/roles/jellyfin/defaults/main.yml	lscr.io/linuxserver/jellyfin	docker	digest	-
 regex	k8s/roles/jellyfin/defaults/main.yml	vosmiic/jellyfin-ani-sync	github-releases	-	-
 regex	k8s/roles/jellyfin/defaults/main.yml	vosmiic/jellyfin-ani-sync	github-releases	-	-

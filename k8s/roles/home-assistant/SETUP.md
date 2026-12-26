@@ -22,8 +22,8 @@ Nothing applies it by hand.
 - **A bedtime routine** sets the room up for sleep; **home/away** turns everything off when you
   leave; an **occupancy tripwire** alerts if someone's in the bedroom while you're out.
 - **Alerts** (air quality, battery, humidity, sensor-offline) all flow through one notification
-  layer that respects Do-Not-Disturb and can pierce it for genuinely critical conditions, mirror to
-  your watch, and offer one-tap action buttons.
+  layer that respects Do-Not-Disturb, can pierce it for genuinely critical conditions, and mirrors to
+  your watch.
 
 ---
 
@@ -31,7 +31,7 @@ Nothing applies it by hand.
 
 | Device / source | HA integration | Key entities |
 |---|---|---|
-| 3× Hue color bulbs (Lamp, Left Light, Right Light) | Zigbee2MQTT | grouped as `light.bedroom_lights` |
+| 3× Hue color bulbs (Lamp, Left Light, Right Light) | Zigbee2MQTT | in the Zigbee group `Bedroom Bulbs`, shown as `light.bedroom_lights` |
 | Hue Tap Dial (RDM002) | Zigbee2MQTT (raw topic `zigbee2mqtt/Tap Dial`) | `sensor.0x001788010f0ccda4_battery` |
 | Aqara FP300 presence sensor | Zigbee2MQTT | `binary_sensor.aqara_fp300_presence` / `_pir_detection`, `sensor.aqara_fp300_{illuminance,temperature,humidity,battery,target_distance}` |
 | Aqara T1 light sensor (GZCGQ11LM) | Zigbee2MQTT (Z2M name `Aqara T1`) | `sensor.aqara_t1_{illuminance,battery,voltage}`, `number.aqara_t1_detection_period` — drives the auto-light lux gate (`< 90` lux) since 2026-09-01 |
@@ -51,7 +51,8 @@ These are **not** captured by `deploy.yml` — they're device/app/UI state:
    (a full HA restart loads them; the deploy does that). `configuration.yaml` declares the
    `adaptive_lighting:` block.
 2. **Zigbee** — pair the bulbs, Tap Dial, and FP300 in the Z2M UI; name them (Lamp / Left Light /
-   Right Light / Tap Dial / Aqara FP300 / Aqara T1). Z2M `availability:` is enabled in the role.
+   Right Light / Tap Dial / Aqara FP300 / Aqara T1). Put the three bulbs in a Z2M group named
+   `Bedroom Bulbs`. Z2M `availability:` is enabled in the role.
    Then re-apply the device settings in the *Zigbee device settings* table of
    [`docs/lighting-and-presence.md`](docs/lighting-and-presence.md).
 3. **Companion apps** (Manage sensors → enable, grant the prompted permission): the phone needs
@@ -79,7 +80,7 @@ one convention that breaks edits") covers the rest, including why HA Jinja can't
 
 The one exception is `templates/config/secrets.yaml.j2` — the only genuinely Jinja-templated
 config file, rendered into the role's Secret, feeding the rest of the
-config through HA's native `!secret` indirection (see §10c).
+config through HA's native `!secret` indirection.
 
 ---
 
@@ -132,7 +133,6 @@ of use:
   morning, and a brighter level holds until the ramp passes it.
 - **Do Not Disturb** (watch) → routine alerts go silent; critical ones pierce (if you set the
   channel override).
-- **Notification buttons** — Boost fan (air quality), Turn back on (away), Start now (bedtime).
 
 ---
 
@@ -140,7 +140,7 @@ of use:
 
 | Severity | Behavior | Examples |
 |---|---|---|
-| **Routine** | silent while "quiet" (DND or sleep mode), normal otherwise; phone only | battery, humidity, moderate air quality (not VOC, which alerts only when severe), sensor-offline recovery, away |
+| **Routine** | silent while "quiet" (DND or sleep mode), normal otherwise; phone only | battery, humidity, moderate air quality (not CO2 or VOC, which alert only when severe), sensor-offline recovery, away |
 | **Watch** | also buzzes the Pixel Watch | sensor-offline, any air-quality bad |
 | **Critical (`pierce`)** | high-importance "Bedroom critical" channel — sounds through DND | **severe** air quality, the occupancy tripwire |
 
@@ -163,7 +163,6 @@ All set per-category in `bedroom_threshold_alert`'s `cfg` map or per-call to `be
 | How long an empty room stays lit after the wake (30 min) | `wake_absence_due` macro in `custom_templates/lighting.jinja`, and `an_empty_room_goes_dark` in `simulator/bedroom/promises/lights.py` |
 | Bedtime fade length (30 min) | `transition:` on the `scene.turn_on` in `bedroom_bedtime` (`scripts/wake-and-sleep.yaml`) |
 | Away timings (10 / 30 min) | `bedroom_away` trigger `for:` |
-| Bedtime prompt time (wind-down: alarm − 9h, or 20:00 on a night with no wind-down of its own) | `sensor.bedroom_winddown_start` (`templates.yaml`) and `fallback_prompt_due` (`custom_templates/lighting.jinja`), consumed by `bedroom_bedtime_prompt` |
 | FP300 presence drop-out (desk-sitting), or any FP300 / T1 / Tap Dial device setting | Z2M **device settings** (not git): the *Zigbee device settings* table in [`docs/lighting-and-presence.md`](docs/lighting-and-presence.md) lists every value; set one with the `z2m-device-setting` skill (FP300 presence: mmwave / high / 60 s) |
 | Which alerts are critical / watch | `cfg` map in `bedroom_threshold_alert`; flags on `bedroom_notify` calls |
 
@@ -172,98 +171,13 @@ data volume (a Longhorn PVC backed up daily to R2, not git) — re-apply after a
 
 ---
 
-## 10. Google Nest Hub Max — voice control
+## 10. The Nest Hub Max keeps a fixed IP
 
-**Voice control** ("Hey Google, turn on the bedroom lights") is self-hosted (no Nabu Casa). It
-uses HA's **manual `google_assistant`** integration → your own Google Cloud project pointed at
-HA's existing public HTTPS endpoint. Authelia is already off for HA, so no per-path bypass is
-needed.
-
-### 10a. The Hub Max keeps a fixed IP
-Voice control does not need it. `hosts/components/pi-power-wake` pings the Hub at `10.0.0.136` to
-learn that mains power is back, so its address never moves. Reserve a DHCP lease for the Hub Max's
+`hosts/components/pi-power-wake` pings the Hub at `10.0.0.136` to learn that mains power is back, so
+its address never moves and the Hub stays plugged in. Reserve a DHCP lease for the Hub Max's
 MAC (home router, or — if Pi-hole serves DHCP — a `dhcp-host=<MAC>,<IP>` line in
 `k8s/roles/pihole/templates/config/pihole-dnsmasq.conf.j2`). Find the MAC in the Google Home app
 (device → Settings → Technical information) or the router's lease table.
 
-### 10b. Voice control — Google-side (one-time clickops; not captured by `deploy.yml`)
-Google's console UI shifts often — the HA docs are authoritative:
-<https://www.home-assistant.io/integrations/google_assistant/>. **This is the smart-home /
-cloud-to-cloud path** (HomeGraph device control) — NOT "Conversational Actions" (those were sunset
-June 2023, <https://developers.google.com/assistant/ca-sunset>; smart-home Actions are explicitly
-unaffected). Google has since **moved smart-home dev off the legacy Actions console** to the Google
-Home Developer Console — use that. Repo-specific values:
-
-1. **Create a project** at <https://console.home.google.com/projects> (the **Google Home Developer
-   Console**) → "Create project" → note the **Project ID**.
-2. **Add a Cloud-to-cloud integration → fulfillment URL:**
-   `https://home-assistant.daniel-hunter.com/api/google_assistant`
-3. **Account linking** (OAuth; HA *is* the auth provider):
-   - Authorization URL: `https://home-assistant.daniel-hunter.com/auth/authorize`
-   - Token URL: `https://home-assistant.daniel-hunter.com/auth/token`
-   - Client ID: `https://oauth-redirect.googleusercontent.com/r/<PROJECT_ID>`
-   - Client secret: any non-empty string (HA ignores it); Scopes: `email` (dummy)
-4. **Google Cloud Console → enable the HomeGraph API** → create a **service account**, download
-   its **JSON key** → also create an **API key** (used by `google_assistant.request_sync`).
-5. **Test** the Action, then in the **Google Home app** → *Works with Google* → link
-   `[test] <action name>`. Re-sync anytime with "Hey Google, sync my devices" or the
-   `google_assistant.request_sync` service.
-
-> Hand off three things from the above: the **Project ID**, the **service-account JSON**, and the
-> **HomeGraph API key**. They become the SOPS secrets below.
-
-### 10c. Voice control — repo-side — IMPLEMENTED (2026-06-21)
-**Key constraint:** `configuration.yaml` is copied verbatim — it must contain **no** Jinja
-`{{ }}` (the `validate-ha-config` hook rejects it). So all templated/secret values go through HA's
-native `!secret` indirection backed by a rendered `secrets.yaml`, except the multi-line
-service account, which `configuration.yaml` reads with `!include` from a file the init container
-installs.
-
-1. **Two SOPS secrets.** `google_assistant_service_account` holds the whole downloaded JSON
-   key, and `google_assistant_project_id` the project id. `docs/deploy/secret-rotation.md`,
-   *Storing a value from a prompt*, shows how to store each. Both are registered in
-   `secrets/secret_rotation.yml`, tier `assisted`.
-   No `api_key` (skipped — `request_sync` works via the service account) and no `secure_devices_pin`
-   (no locks/covers exposed).
-2. **The JSON key has a Secret of its own.** `builder.py:google_sa_secret` writes
-   Secret `home-assistant-google-sa`, and the init container installs it as
-   `config/google_service_account.json`, mode 600. It is multi-line, so a Flux placeholder
-   cannot carry it (target slice R2). **`templates/config/secrets.yaml.j2`** (rendered
-   into the role's Secret → `config/secrets.yaml`, mode 600) carries `google_assistant_project_id`,
-   plus `external_url` / `internal_url` (these need the `domain` var, which is why they can't
-   live in configuration.yaml).
-3. **`configuration.yaml`** reads the project id via `!secret` and the JSON via `!include`
-   (curated exposure — `expose_by_default` off, so ONLY entities flagged `expose: true` are
-   visible to Google):
-   ```yaml
-   google_assistant:
-     project_id: !secret google_assistant_project_id
-     service_account: !include google_service_account.json
-     report_state: true
-     expose_by_default: false
-     entity_config:
-       light.bedroom_lights: {name: Bedroom Lights, expose: true}
-       fan.tower_fan: {name: Bedroom Fan, expose: true}
-   ```
-   Both files are already carried by the role's ConfigMap/Secret, so editing them rolls the pod
-   on the next deploy. Deploy: `ha-edit-automation` step 5.
-4. **Finish in the Google Home app:** link the `[test] <action>` (§10b step 5), then say
-   "Hey Google, sync my devices". Expose another device later = one more `entity_config` entry with
-   `expose: true`, redeploy, resync.
-
-### 10d. Verify
-- `uv run python scripts/home_assistant/validate_ha_config.py` passes; deploy with `ha-edit-automation` step 5 (gates on health).
-- `scripts/diagnostics/probe.py ha get error_log` shows no `google_assistant` setup errors (it loads with no
-  entities — it's cloud-fulfillment).
-- Voice: "Hey Google, turn on the bedroom lights" toggles `light.bedroom_lights`.
-- A `Request for https://homegraph.googleapis.com/v1/devices:requestSync failed: 500` line about
-  one second after `Starting Home Assistant` is expected on about half of the starts in a fresh pod.
-  It comes from the integration's own sync at start. The likeliest cause is that HomeGraph calls
-  HA back at `/api/google_assistant` before the readiness probe has passed, and the probe has a
-  30 s initial delay. In-place HA restarts, where the pod stays Ready, have never logged it. The automation
-  `google_assistant_resync_after_start` (`files/automations/system.yaml`) repeats the sync 90 s
-  after start through `google_assistant.reload`, which is the only call that syncs every linked
-  account without a user context.
-- The same line about 90 s after `Starting Home Assistant` means the resync failed too, so the
-  cause is not start-up timing. Check the service account and the HomeGraph API in the Google
-  Cloud console; that step is the operator's.
+Home Assistant is not linked to Google, so the Hub does not control the lights or the fan by voice
+(operator, 2026-12-25).

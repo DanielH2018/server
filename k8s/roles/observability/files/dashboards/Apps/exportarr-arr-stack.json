@@ -118,7 +118,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sonarr_system_status",
+          "expr": "max without (instance) (sonarr_system_status)",
           "legendFormat": "sonarr",
           "refId": "A"
         },
@@ -127,7 +127,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "radarr_system_status",
+          "expr": "max without (instance) (radarr_system_status)",
           "legendFormat": "radarr",
           "refId": "B"
         },
@@ -136,7 +136,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "prowlarr_system_status",
+          "expr": "max without (instance) (prowlarr_system_status)",
           "legendFormat": "prowlarr",
           "refId": "C"
         }
@@ -258,7 +258,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "prowlarr_indexer_enabled_total",
+          "expr": "max without (instance) (prowlarr_indexer_enabled_total)",
           "legendFormat": "enabled",
           "refId": "A"
         },
@@ -267,7 +267,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "prowlarr_indexer_total",
+          "expr": "max without (instance) (prowlarr_indexer_total)",
           "legendFormat": "configured",
           "refId": "B"
         }
@@ -304,7 +304,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sonarr_episode_missing_total",
+          "expr": "max without (instance) (sonarr_episode_missing_total)",
           "legendFormat": "sonarr episodes",
           "refId": "A"
         },
@@ -313,7 +313,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "radarr_movie_missing_total",
+          "expr": "max without (instance) (radarr_movie_missing_total)",
           "legendFormat": "radarr movies",
           "refId": "B"
         }
@@ -351,7 +351,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sonarr_episode_cutoff_unmet_total",
+          "expr": "max without (instance) (sonarr_episode_cutoff_unmet_total)",
           "legendFormat": "sonarr episodes",
           "refId": "A"
         },
@@ -360,7 +360,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "radarr_movie_cutoff_unmet_total",
+          "expr": "max without (instance) (radarr_movie_cutoff_unmet_total)",
           "legendFormat": "radarr movies",
           "refId": "B"
         }
@@ -397,7 +397,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "radarr_movie_wanted_total",
+          "expr": "max without (instance) (radarr_movie_wanted_total)",
           "legendFormat": "wanted",
           "refId": "A"
         },
@@ -406,7 +406,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "radarr_movie_monitored_total",
+          "expr": "max without (instance) (radarr_movie_monitored_total)",
           "legendFormat": "monitored",
           "refId": "B"
         }
@@ -443,7 +443,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sonarr_series_total",
+          "expr": "max without (instance) (sonarr_series_total)",
           "legendFormat": "sonarr series",
           "refId": "A"
         },
@@ -452,7 +452,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sonarr_episode_downloaded_total",
+          "expr": "max without (instance) (sonarr_episode_downloaded_total)",
           "legendFormat": "sonarr episodes downloaded",
           "refId": "B"
         },
@@ -461,7 +461,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "radarr_movie_downloaded_total",
+          "expr": "max without (instance) (radarr_movie_downloaded_total)",
           "legendFormat": "radarr movies downloaded",
           "refId": "C"
         }
@@ -498,7 +498,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sonarr_series_filesize_bytes",
+          "expr": "max without (instance) (sonarr_series_filesize_bytes)",
           "legendFormat": "sonarr",
           "refId": "A"
         },
@@ -507,7 +507,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "radarr_movie_filesize_total",
+          "expr": "max without (instance) (radarr_movie_filesize_total)",
           "legendFormat": "radarr",
           "refId": "B"
         }
@@ -544,7 +544,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sonarr_rootfolder_freespace_bytes",
+          "expr": "max without (instance) (sonarr_rootfolder_freespace_bytes)",
           "legendFormat": "sonarr {{path}}",
           "refId": "A"
         },
@@ -553,7 +553,7 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "radarr_rootfolder_freespace_bytes",
+          "expr": "max without (instance) (radarr_rootfolder_freespace_bytes)",
           "legendFormat": "radarr {{path}}",
           "refId": "B"
         }
@@ -652,7 +652,8 @@
       "description": "Every open health issue across the three apps, carrying the app's own message and wiki link.",
       "fieldConfig": {
         "defaults": {
-          "custom": {}
+          "custom": {},
+          "noValue": "No open issue"
         },
         "overrides": []
       },
@@ -672,13 +673,38 @@
             "type": "prometheus",
             "uid": "EGdsQqhVk"
           },
-          "expr": "sonarr_system_health_issues or radarr_system_health_issues or prowlarr_system_health_issues",
+          "expr": "max without (instance, job, url) (sonarr_system_health_issues or radarr_system_health_issues or prowlarr_system_health_issues) > 0",
           "format": "table",
           "instant": true,
           "refId": "A"
         }
       ],
       "title": "Open health issues, in full",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true
+            },
+            "indexByName": {
+              "arr": 0,
+              "message": 1,
+              "source": 3,
+              "type": 2,
+              "wikiurl": 4
+            },
+            "renameByName": {
+              "arr": "App",
+              "message": "Message",
+              "source": "Source",
+              "type": "Type",
+              "wikiurl": "Wiki page"
+            }
+          }
+        }
+      ],
       "type": "table"
     },
     {

@@ -126,7 +126,6 @@ _SECRET_ENV = {
     "N8N_API_KEY": "sentinel-n8n-key",
     "SONARR_API_KEY": "sentinel-sonarr-key",
     "RADARR_API_KEY": "sentinel-radarr-key",
-    "BAZARR_API_KEY": "sentinel-bazarr-key",
     "PROWLARR_API_KEY": "sentinel-prowlarr-key",
     "DEPLOY_PIPELINE_GITHUB_TOKEN": "sentinel-deploy-pipeline-token",
 }

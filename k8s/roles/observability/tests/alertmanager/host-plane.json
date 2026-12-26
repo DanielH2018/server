@@ -1,5 +1,5 @@
 {
-  "receiver": "discord",
+  "receiver": "discord-warnings",
   "status": "firing",
   "groupLabels": {"alertname": "RkhunterScanFailed"},
   "commonLabels": {"alertname": "RkhunterScanFailed", "check": "rkhunter-check", "escalate": "false", "severity": "warning"},

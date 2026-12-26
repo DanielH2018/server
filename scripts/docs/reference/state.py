@@ -27,7 +27,7 @@ an interval we cannot state" is not a claim this page makes.
 
 CADENCE comes from a loop's packaged timer (`package_timers.cadence_minutes`), or from
 crons.cadence_minutes() over a schedule this module reads itself, or from a hardcoded value
-read once from the role that defines the timer (renovate-agent, renovate-notify), cited in a
+read once from the role that defines the timer (renovate-agent), cited in a
 comment at each constant. The Longhorn restore drill's schedule is one variable of its role's
 defaults, so this reads that and feeds it to cadence_minutes().
 
@@ -83,8 +83,8 @@ def _epoch_marker(state_dir: Path, filename: str, outcome_ok: str) -> LoopRun:
     """Read `<state_dir>/<filename>` as a bare unix-epoch marker.
 
     Shared by every loop whose state file is nothing but `str(time.time())` or
-    `date +%s` -- renovate-agent, renovate-notify, and the Longhorn restore
-    drill all write exactly that.
+    `date +%s` -- renovate-agent and the Longhorn restore
+    drill both write exactly that.
     """
     if not state_dir.is_dir():
         return LoopRun(None, "state directory not reachable from here", unreadable=True)
@@ -107,21 +107,6 @@ def renovate_agent_run(
     (hosts/components/renovate-agent/component.yml).
     """
     return _epoch_marker(state_dir, "last_run", "session completed")
-
-
-def renovate_notify_run(state_dir: Path = Path("/var/lib/renovate-notify")) -> LoopRun:
-    """The daily Renovate dashboard digest.
-
-    Cadence: the `renovate-notify` check's `on_calendar`
-    (hosts/components/renovate-notify/component.yml).
-    """
-    base = _epoch_marker(state_dir, "last_run", "checked, nothing new to notify")
-    if base.last_run is None:
-        return base
-    fingerprint_path = state_dir / "last_notified"
-    if fingerprint_path.is_file() and fingerprint_path.read_text().strip():
-        return LoopRun(base.last_run, "notified")
-    return base
 
 
 def docs_refresh_run(build_info: Path = _DOCS_SITE_BUILD_INFO) -> LoopRun:
@@ -248,7 +233,6 @@ def _loops(tools: Tools = DEFAULT_TOOLS) -> list[tuple[str, LoopRun, float | Non
     longhorn_default = _default_var("k3s_longhorn_restore_drill_cron", DRILL_DEFAULTS)
     return [
         ("renovate-agent", renovate_agent_run(), 1440.0),
-        ("renovate-notify", renovate_notify_run(), 1440.0),
         (
             "docs-refresh",
             docs_refresh_run(),

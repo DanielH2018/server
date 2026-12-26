@@ -56,12 +56,13 @@ KNOWN_CROWDSEC_BOARDS = frozenset(
     }
 )
 
-# Acquisition counters this deployment cannot emit.
+# Counters this deployment cannot emit.
 UNEMITTED_METRICS = frozenset(
     {
         "cs_journalctlsource_hits_total",
         "cs_syslogsource_hits_total",
         "cs_cloudwatch_stream_hits_total",
+        "cs_bucket_created_total",
     }
 )
 

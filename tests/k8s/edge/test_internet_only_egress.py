@@ -1,4 +1,4 @@
-"""The pods that load outside content reach the internet and DNS, and no private address.
+"""The pods fenced to the internet reach it and DNS, and no private address.
 
 `edge.internet_only_egress` renders the policy. The rendered set is read, not the function's
 return, so a role that stops staging its file fails here.
@@ -10,7 +10,15 @@ import pytest
 from _k8s_render import host_context, rendered_docs
 
 # app -> the in-namespace apps it dials, by pod port
-FENCED = {"karakeep-chrome": {}, "n8n-runners": {"n8n": 5679}}
+FENCED = {
+    "jellyfin": {},
+    "karakeep": {"karakeep-chrome": 9222, "karakeep-meilisearch": 7700},
+    "karakeep-chrome": {},
+    "littlelink": {},
+    "livesync": {},
+    "n8n-runners": {"n8n": 5679},
+    "navidrome": {},
+}
 
 
 @pytest.fixture(scope="module")

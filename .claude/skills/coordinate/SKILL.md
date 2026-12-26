@@ -89,7 +89,7 @@ findings` wait. A running session does not re-read a skill on its own.
 **A sub-coordinator that died is restarted, not cleaned up.** To see which project has no
 live session, run `uv run python .claude/hooks/session-health.py --sessions`. It prints one
 line per such project with its branch, its worktree and the batches that wait on it
-(`scripts/dev/fanout_lib/coordinators.py:projects`). The server lander pages the operator
+(`scripts/dev/fanout_lib/coordinators.py:projects`). The ruling timer on daniel-box pages the operator
 for a project that also holds a waiting batch, so the page is the usual way a death is
 noticed. Start a session in the same
 worktree with the same milestone title, and quote in its brief the same operator words the
@@ -207,18 +207,14 @@ Land and re-land **only the PRs of your own runs**, without asking, inside `CLAU
 *When to wait*. A review batch lands its own draft on either host, so most PRs need nothing
 from you. `place status` names the ones that do.
 
-- **Never land a PR the server lander qualifies** (`docs/claude/sessions/issue-claiming-and-fanout.md`,
-  *Who lands a daniel-server batch's PR*).
-- **A PR the lander's rule held** reads `needs-input: the server lander will not land #N`
-  in `place status`, with the next step and the lander's ruling. An operator step goes
-  under `asks:`, and you land that PR only after the operator rules. Its ruling can end
-  `(also held: <reason>)`, which never makes the PR yours before then
-  (`scripts/dev/fanout_lib/operator_hold.py:first`). Every other such PR is yours to land, by the step the line names: one held
-  for the lander's own surface, which is a draft with no CI until your `land.sh` marks it
-  ready, one whose head moved since the review, and one whose CI
-  gate did not pass. `done (awaiting the server lander:
-  <ruling>)` is the lander's to clear. After 30 minutes with no landing started, it reads
-  `needs-input: the server lander has not taken #N`, and the PR is yours.
+- **A daniel-server PR its own batch did not land is yours**
+  (`docs/claude/sessions/issue-claiming-and-fanout.md`, *Who lands a daniel-server batch's PR*). It reads
+  `needs-input: #N is not landed` in `place status`, with the next step and the ruling a timer
+  on daniel-box made. An operator step goes under `asks:`, and you land that PR only after the
+  operator rules. Its ruling can end `(also held: <reason>)`, which never makes the PR yours
+  before then (`scripts/dev/fanout_lib/operator_hold.py:first`). Land every other such PR with
+  `land.sh`, by the step the line names. A PR held for the landing code's own surface is a
+  draft with no CI until your `land.sh` marks it ready.
 - **A batch ending `needs-input: the review did not complete` is yours, on either host.** Its
   PR is a draft with no CI. Push the worktree first when the line says to, review the diff
   at the head it names, then run the `land.sh` command it gives. If you find a defect, do
@@ -242,8 +238,8 @@ from you. `place status` names the ones that do.
   `needs-input: PR #N conflicts with master`, whose PR conflicted before CI ran and has no
   landing. Run `uv run python scripts/dev/fanout.py place resume <run-id> <batch>` from
   this session, then `cc-wait fanout <run-id>`. It restarts the batch's implementer to
-  rebase, has a fresh reviewer read the resolution, and lands the PR. A PR the
-  lander's rule holds ends `needs-input: the conflict resolution of <PR> passed its
+  rebase, has a fresh reviewer read the resolution, and lands the PR. A PR
+  `scripts/dev/fanout_lib/own_surface.py:pr_problems` holds ends `needs-input: the conflict resolution of <PR> passed its
   review`: land it with the `land.sh` command that line names. With a question for the
   operator open, the line reads `needs-input: pass its operator step to the operator` and
   names no command: put it under `asks:`. A refusal
@@ -257,8 +253,7 @@ from you. `place status` names the ones that do.
   has merged since the hold, ask for that dispatch under `asks:` before re-landing
   (`docs/deploy/landing/landing.md`, *A PR that merged behind a hold*).
 
-Done when: every PR of your runs is `landed`, waiting on the server lander, or named in the
-recap with its reason.
+Done when: every PR of your runs is `landed` or named in the recap with its reason.
 
 ## Placement
 

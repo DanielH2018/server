@@ -28,9 +28,18 @@
         "uid": "EGdsQqhVk"
       },
       "description": "Cumulative CLI sessions since the collector started.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          }
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 4,
-        "w": 4,
+        "w": 8,
         "x": 0,
         "y": 0
       },
@@ -51,7 +60,7 @@
           "refId": "A"
         }
       ],
-      "title": "Sessions",
+      "title": "Sessions since collector start",
       "type": "stat"
     },
     {
@@ -61,14 +70,18 @@
       },
       "fieldConfig": {
         "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
           "unit": "s"
         },
         "overrides": []
       },
       "gridPos": {
         "h": 4,
-        "w": 4,
-        "x": 4,
+        "w": 8,
+        "x": 8,
         "y": 0
       },
       "id": 2,
@@ -88,7 +101,7 @@
           "refId": "A"
         }
       ],
-      "title": "Active time",
+      "title": "Active time since collector start",
       "type": "stat"
     },
     {
@@ -99,6 +112,10 @@
       "description": "Sums cost_usd over every api_request event in the dashboard's time range. An API-equivalent estimate, not an invoice, on a subscription plan.",
       "fieldConfig": {
         "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
           "decimals": 2,
           "noValue": "0",
           "unit": "currencyUSD"
@@ -107,9 +124,9 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 4,
-        "x": 8,
-        "y": 0
+        "w": 8,
+        "x": 16,
+        "y": 4
       },
       "id": 3,
       "options": {
@@ -137,10 +154,19 @@
         "uid": "EGdsQqhVk"
       },
       "description": "Populates once code is edited in a session.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          }
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 4,
-        "w": 4,
-        "x": 12,
+        "w": 8,
+        "x": 16,
         "y": 0
       },
       "id": 4,
@@ -160,7 +186,7 @@
           "refId": "A"
         }
       ],
-      "title": "Lines of code changed",
+      "title": "Lines changed since collector start",
       "type": "stat"
     },
     {
@@ -169,11 +195,20 @@
         "uid": "EGdsQqhVk"
       },
       "description": "Populates on git commits made via Claude Code.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          }
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 4,
-        "w": 4,
-        "x": 16,
-        "y": 0
+        "w": 8,
+        "x": 0,
+        "y": 4
       },
       "id": 5,
       "options": {
@@ -192,7 +227,7 @@
           "refId": "A"
         }
       ],
-      "title": "Commits",
+      "title": "Commits since collector start",
       "type": "stat"
     },
     {
@@ -201,11 +236,20 @@
         "uid": "EGdsQqhVk"
       },
       "description": "Populates on PRs created via Claude Code.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          }
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 4,
-        "w": 4,
-        "x": 20,
-        "y": 0
+        "w": 8,
+        "x": 8,
+        "y": 4
       },
       "id": 6,
       "options": {
@@ -224,7 +268,7 @@
           "refId": "A"
         }
       ],
-      "title": "Pull requests",
+      "title": "Pull requests since collector start",
       "type": "stat"
     },
     {
@@ -248,7 +292,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 4
+        "y": 8
       },
       "id": 7,
       "targets": [
@@ -284,7 +328,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 4
+        "y": 8
       },
       "id": 8,
       "targets": [
@@ -317,7 +361,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 12
+        "y": 16
       },
       "id": 9,
       "targets": [
@@ -329,7 +373,7 @@
           "refId": "A"
         }
       ],
-      "title": "Cumulative tokens by type",
+      "title": "Cumulative tokens by type since the collector started",
       "type": "timeseries"
     },
     {
@@ -340,6 +384,10 @@
       "description": "Sums cost_usd over every api_request event in the dashboard's time range. An API-equivalent estimate, not an invoice, on a subscription plan.",
       "fieldConfig": {
         "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
           "decimals": 2,
           "unit": "currencyUSD"
         },
@@ -349,7 +397,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 12
+        "y": 16
       },
       "id": 10,
       "options": {
@@ -381,7 +429,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 20
+        "y": 24
       },
       "id": 12,
       "panels": [],
@@ -398,7 +446,7 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 21
+        "y": 25
       },
       "id": 13,
       "targets": [
@@ -433,7 +481,7 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 21
+        "y": 25
       },
       "id": 14,
       "targets": [
@@ -453,7 +501,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 30
+        "y": 34
       },
       "id": 15,
       "panels": [],
@@ -481,7 +529,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 31
+        "y": 35
       },
       "id": 16,
       "targets": [
@@ -514,7 +562,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 31
+        "y": 35
       },
       "id": 17,
       "targets": [
@@ -550,7 +598,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 31
+        "y": 35
       },
       "id": 18,
       "targets": [
@@ -570,7 +618,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 39
+        "y": 43
       },
       "id": 19,
       "panels": [],
@@ -599,7 +647,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 40
+        "y": 44
       },
       "id": 20,
       "targets": [
@@ -633,7 +681,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 40
+        "y": 44
       },
       "id": 21,
       "targets": [
@@ -653,7 +701,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 48
+        "y": 52
       },
       "id": 22,
       "panels": [],
@@ -665,9 +713,13 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Sums cost_usd over every api_request event in the dashboard's time range. An API-equivalent estimate, not an invoice, on a subscription plan. Splits spend between interactive use and automation. The bar named Value #A holds the events that carry no entrypoint.",
+      "description": "Sums cost_usd over every api_request event in the dashboard's time range. An API-equivalent estimate, not an invoice, on a subscription plan. Splits spend between interactive use and automation. The bar named unlabelled holds the events that carry no entrypoint.",
       "fieldConfig": {
         "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
           "decimals": 2,
           "unit": "currencyUSD"
         },
@@ -677,7 +729,7 @@
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 49
+        "y": 53
       },
       "id": 23,
       "options": {
@@ -694,7 +746,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (app_entrypoint) (sum_over_time({service_name=~\"claude-code.*\"} | event_name=`api_request` | unwrap cost_usd [$__range]))",
+          "expr": "label_replace(sum by (app_entrypoint) (sum_over_time({service_name=~\"claude-code.*\"} | event_name=`api_request` | unwrap cost_usd [$__range])), \"app_entrypoint\", \"unlabelled\", \"app_entrypoint\", \"^$\")",
           "legendFormat": "{{app_entrypoint}}",
           "queryType": "instant",
           "refId": "A"
@@ -725,7 +777,7 @@
         "h": 7,
         "w": 8,
         "x": 8,
-        "y": 49
+        "y": 53
       },
       "id": 24,
       "targets": [
@@ -758,7 +810,7 @@
         "h": 7,
         "w": 8,
         "x": 16,
-        "y": 49
+        "y": 53
       },
       "id": 25,
       "targets": [
@@ -770,7 +822,7 @@
           "refId": "A"
         }
       ],
-      "title": "Code edit decisions",
+      "title": "Code edit decisions since the collector started",
       "type": "timeseries"
     },
     {
@@ -794,7 +846,7 @@
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 56
+        "y": 60
       },
       "id": 26,
       "targets": [
@@ -829,7 +881,7 @@
         "h": 7,
         "w": 8,
         "x": 8,
-        "y": 56
+        "y": 60
       },
       "id": 27,
       "targets": [
@@ -864,7 +916,7 @@
         "h": 7,
         "w": 8,
         "x": 16,
-        "y": 56
+        "y": 60
       },
       "id": 28,
       "targets": [
@@ -884,7 +936,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 63
+        "y": 67
       },
       "id": 29,
       "panels": [],
@@ -901,7 +953,7 @@
         "h": 12,
         "w": 24,
         "x": 0,
-        "y": 64
+        "y": 68
       },
       "id": 30,
       "options": {
@@ -930,7 +982,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 76
+        "y": 80
       },
       "id": 11,
       "options": {
@@ -956,7 +1008,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 86
+        "y": 90
       },
       "id": 31,
       "panels": [],
@@ -985,7 +1037,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 87
+        "y": 91
       },
       "id": 32,
       "targets": [
@@ -1021,7 +1073,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 87
+        "y": 91
       },
       "id": 33,
       "targets": [
@@ -1045,7 +1097,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 95
+        "y": 99
       },
       "id": 34,
       "options": {
@@ -1088,7 +1140,7 @@
       "type": "table"
     }
   ],
-  "refresh": "30s",
+  "refresh": "5m",
   "schemaVersion": 39,
   "tags": [
     "claude-code",

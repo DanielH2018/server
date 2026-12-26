@@ -4,6 +4,7 @@ actuators:
   - light.0x001788010ff46108
   - light.0x001788010ff47ed0
   - light.0x001788010ff4ac53
+  - light.bedroom_bulbs
   - light.bedroom_lights
 cells:
   bedroom_al_paused_bulbs:
@@ -59,12 +60,6 @@ dynamic_writes:
     - '{{ [''input_datetime.bedroom_wake_hand_level''] + ([''input_datetime.bedroom_wake_released'']
       if dims else []) }}'
 writes:
-  automation.bedroom_arrive_home:
-    - script.bedroom_run_scenario
-  automation.bedroom_away:
-    - script.bedroom_run_scenario
-  automation.bedroom_flush_held_notifications:
-    - script.bedroom_run_scenario
   fan.tower_fan:
     - automation.bedroom_fan_startup_reconcile
     - automation.bedroom_tap_dial_control
@@ -78,21 +73,17 @@ writes:
     - script.bedroom_clear_overrides
     - script.bedroom_fan_end_old_off
     - script.bedroom_fan_nudge
-    - script.bedroom_fan_set
-    - script.bedroom_run_scenario
   input_boolean.bedroom_manual_off:
     - automation.bedroom_lights_off_retry
     - automation.bedroom_manual_light_detect
     - automation.bedroom_tap_dial_control
     - script.bedroom_clear_overrides
-    - script.bedroom_run_scenario
     - script.bedroom_wake_hand_level
   input_boolean.bedroom_sleep_mode:
     - automation.bedroom_tap_dial_control
     - script.bedroom_bedtime
     - script.bedroom_clear_overrides
     - script.bedroom_exit_sleep
-    - script.bedroom_run_scenario
   input_datetime.bedroom_last_wake:
     - automation.bedroom_fallback_wake_no_watch_alarm
     - automation.bedroom_wake_ramp
@@ -113,10 +104,6 @@ writes:
     - automation.bedroom_color_tracking
     - script.bedroom_apply_wake
     - script.bedroom_set_natural_brightness
-  input_select.bedroom_test_scenario:
-    - script.bedroom_run_scenario
-  input_select.bedroom_test_speed:
-    - script.bedroom_run_scenario
   input_text.bedroom_al_paused_bulbs:
     - automation.bedroom_keep_al_pause_across_restarts
   input_text.bedroom_fan_off_held_until:
@@ -127,8 +114,9 @@ writes:
     - automation.bedroom_bulb_rejoin_sync
   light.0x001788010ff4ac53:
     - automation.bedroom_bulb_rejoin_sync
+  light.bedroom_bulbs:
+    - automation.bedroom_lights_off_retry
   light.bedroom_lights:
-    - automation.bedroom_bulb_rejoin_sync
     - automation.bedroom_color_tracking
     - automation.bedroom_lights_off_retry
     - automation.bedroom_tap_dial_control
@@ -139,8 +127,6 @@ writes:
     - script.bedroom_bedtime
     - script.bedroom_blip
     - script.bedroom_lights_set
-    - script.bedroom_preview_wake
-    - script.bedroom_run_scenario
     - script.bedroom_set_natural_brightness
   script.bedroom_fan_nudge:
     - automation.bedroom_tap_dial_control
@@ -153,16 +139,11 @@ writes:
     - script.bedroom_bedtime
     - script.bedroom_clear_overrides
     - script.bedroom_exit_sleep
-    - script.bedroom_run_scenario
-  switch.air_purifier:
-    - automation.bedroom_air_purifier_presence
   switch.bedroom_adaptive_lighting_bedroom:
-    - automation.bedroom_bulb_rejoin_sync
     - automation.bedroom_keep_al_pause_across_restarts
     - automation.bedroom_wake_ramp
     - script.bedroom_alert_pulse
     - script.bedroom_bedtime
     - script.bedroom_clear_overrides
-    - script.bedroom_run_scenario
   timer.bedroom_light_dial:
     - automation.bedroom_tap_dial_control

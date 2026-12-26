@@ -105,8 +105,9 @@ plugins:
         qbittorrent-vpn-and-prefs.md: services/media/qbittorrent-vpn-and-prefs.md
         game-stats-internals.md: services/games/game-stats-internals.md
         valheim-modding.md: services/games/valheim-modding.md
-        renovate-notify-internals.md: repo/renovate/renovate-notify-internals.md
-        services/renovate/renovate-notify-internals.md: repo/renovate/renovate-notify-internals.md
+        renovate-notify-internals.md: repo/renovate/renovate-agent-bounds-and-digest.md
+        services/renovate/renovate-notify-internals.md: repo/renovate/renovate-agent-bounds-and-digest.md
+        repo/renovate/renovate-notify-internals.md: repo/renovate/renovate-agent-bounds-and-digest.md
         renovate-agent-bounds-and-digest.md: repo/renovate/renovate-agent-bounds-and-digest.md
         services/renovate/renovate-agent-bounds-and-digest.md: repo/renovate/renovate-agent-bounds-and-digest.md
         break-glass.md: recovery/break-glass.md
@@ -296,6 +297,7 @@ nav:
       - Landing:
           - Landing a merged PR: deploy/landing/landing.md
           - Landing architecture: deploy/landing/landing-architecture.md
+          - The deploy page: deploy/landing/deploy-page.md
       - CI:
           - CI throughput: deploy/ci/ci-throughput.md
           - GitHub API quota: deploy/ci/github-quota.md
@@ -337,7 +339,6 @@ nav:
       - Repo size: reference/size.md
       - Doc freshness: reference/freshness.md
       - Renovate:
-          - renovate-notify internals: repo/renovate/renovate-notify-internals.md
           - renovate-agent bounds and digest: repo/renovate/renovate-agent-bounds-and-digest.md
   - Claude Tooling:
       - Claude tooling reference: claude/claude-tooling.md
@@ -346,6 +347,7 @@ nav:
       - Sessions and Fan-out:
           - Issue claiming and fan-out: claude/sessions/issue-claiming-and-fanout.md
           - Claude as its own UNIX user: claude/sessions/claude-agent-user.md
+          - Claude Code host units: claude/sessions/claude-code-host-units.md
           - claude-rc caps: claude/sessions/claude-code-rc-caps.md
           - Claude memory store copy: claude/sessions/claude-memory-sync.md
       - Review:

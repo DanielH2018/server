@@ -3,7 +3,7 @@
 With `adapt_only_on_bare_turn_on`, a turn-on that names only one of the two pauses Adaptive Lighting
 for both, and the bulb keeps its last value for the other. So every script and scene names both.
 
-The red alert flash names both too, so afterwards each bulb gets back the owner it had before:
+The red alert flash names both too, so afterwards the lights get back the owner they had before:
 Adaptive Lighting or a person.
 """
 
@@ -12,8 +12,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from fake_home import AL, LAMP, LEFT, OFF, RIGHT, FakeHome, automation
-from jinja_harness import render_template
+from fake_home import AL, BULB_GROUP, OFF, FakeHome, automation
 
 FILES = Path(__file__).resolve().parents[2] / "files"
 LIGHTS = "light.bedroom_lights"
@@ -61,20 +60,11 @@ def _group_members() -> list[str]:
     return group["entities"]
 
 
-def test_adaptive_lighting_names_the_bulbs_of_the_group():
-    """AL cannot expand an unavailable group, and forgets the pause of the bulbs it drops."""
-    assert _adaptive_lighting()["lights"] == _group_members()
-
-
-def test_the_pause_record_names_the_bulbs_of_the_group():
-    persist = automation("lighting.yaml", "bedroom_al_pause_persist")
-    (loaded,) = [step for step in persist["action"] if "if" in step]
-    (bulbs,) = [
-        step["variables"]["bulbs"]
-        for step in loaded["then"]
-        if "bulbs" in step.get("variables", {})
-    ]
-    assert bulbs == _group_members()
+def test_adaptive_lighting_drives_the_light_that_the_group_commands():
+    """AL sees a command only when it names a light on its own list."""
+    bedroom = _adaptive_lighting()
+    assert bedroom["lights"] == _group_members() == [BULB_GROUP]
+    assert bedroom["expand_light_groups"] is False
 
 
 def test_every_scripted_turn_on_names_brightness_and_color():
@@ -111,35 +101,17 @@ def test_a_scene_level_in_percent_is_flagged():
 
 
 @pytest.mark.parametrize(
-    ("manual_color", "expected"), [(["light.lamp"], True), ([], False), (None, False)]
+    ("manual_color", "expected"), [([BULB_GROUP], True), ([], False), (None, False)]
 )
 def test_color_tracking_runs_only_while_adaptive_lighting_is_paused(
     manual_color, expected
 ):
-    automations = yaml.safe_load((FILES / "automations" / "lighting.yaml").read_text())
-    (track,) = [a for a in automations if a["id"] == "bedroom_color_track"]
-    attributes = {
-        ("switch.bedroom_adaptive_lighting_bedroom", "manual_control_color"): (
-            manual_color
-        ),
-        (LIGHTS, "color_mode"): "color_temp",
-        (LIGHTS, "color_temp_kelvin"): 2250,
-    }
-    templates = [
-        c["value_template"]
-        for c in track["condition"]
-        if c["condition"] == "template" and "now()" not in c["value_template"]
-    ]
-    rendered = {
-        render_template(
-            template,
-            is_state=lambda entity_id, state: False,
-            states={"input_number.bedroom_light_expected_color_temp": "2200"}.get,
-            state_attr=lambda entity_id, name: attributes[(entity_id, name)],
-        )
-        for template in templates
-    }
-    assert (rendered == {"True"}) is expected
+    home = FakeHome(NOON)
+    home.light(brightness_pct=45, color_mode="color_temp", color_temp_kelvin=2700)
+    home.attributes[(AL, "color_temp_kelvin")] = 2900
+    home.attributes[(AL, "manual_control_color")] = manual_color
+    track = automation("lighting.yaml", "bedroom_color_track")
+    assert home.run_automation(track) is expected
 
 
 SLEEP_SWITCH = "switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom"
@@ -166,7 +138,7 @@ AXES = ("manual_control_brightness", "manual_control_color")
 
 
 class FlashedRoom(FakeHome):
-    """A lit room with Adaptive Lighting's two lists of bulbs that a person has set."""
+    """A lit room with Adaptive Lighting's two lists of lights that a person has set."""
 
     def __init__(self, brightness: list[str], color: list[str], switch: str = "on"):
         super().__init__(NOON)
@@ -175,8 +147,8 @@ class FlashedRoom(FakeHome):
         self._set_by_hand(brightness, color)
 
     def _set_by_hand(self, brightness: list[str], color: list[str]) -> None:
-        for axis, bulbs in zip(AXES, (brightness, color), strict=True):
-            self.attributes[(AL, axis)] = [b for b in self.bulbs if b in bulbs]
+        for axis, lights in zip(AXES, (brightness, color), strict=True):
+            self.attributes[(AL, axis)] = lights
 
     def by_hand(self) -> tuple[list[str], list[str]]:
         brightness, color = (self.attributes[(AL, axis)] for axis in AXES)
@@ -185,7 +157,7 @@ class FlashedRoom(FakeHome):
     def light_command(self, name: str, data: dict, user_id: str | None = None) -> None:
         super().light_command(name, data, user_id)
         if name == "turn_on":
-            self._set_by_hand(list(self.bulbs), list(self.bulbs))
+            self._set_by_hand([BULB_GROUP], [BULB_GROUP])
 
     def call(self, service: str, data: dict) -> None:
         super().call(service, data)
@@ -193,23 +165,20 @@ class FlashedRoom(FakeHome):
             axes = {True: "bc", "true": "bc", "brightness": "b", "color": "c"}
             owned = axes.get(data["manual_control"], "")
             brightness, color = (
-                {*bulbs} - {data["lights"]}
-                | ({data["lights"]} if axis in owned else set())
-                for axis, bulbs in zip("bc", self.by_hand(), strict=True)
+                [data["lights"]] if axis in owned else [] for axis in "bc"
             )
-            self._set_by_hand([*brightness], [*color])
+            self._set_by_hand(brightness, color)
 
 
 @pytest.mark.parametrize(
     ("brightness", "color"),
     [
         pytest.param([], [], id="Adaptive Lighting drives them"),
-        pytest.param([RIGHT, LAMP, LEFT], [RIGHT, LAMP, LEFT], id="set by hand"),
-        pytest.param([LAMP], [LAMP], id="one bulb set by hand"),
-        pytest.param([], [LAMP], id="one bulb's color set by hand"),
+        pytest.param([BULB_GROUP], [BULB_GROUP], id="set by hand"),
+        pytest.param([], [BULB_GROUP], id="color set by hand"),
     ],
 )
-def test_each_bulb_keeps_its_owner_through_the_red_alert_flash(brightness, color):
+def test_the_lights_keep_their_owner_through_the_red_alert_flash(brightness, color):
     room = FlashedRoom(brightness, color)
     room.run_script("bedroom_alert_pulse")
     assert "scene.turn_on" in [service for service, _ in room.calls]
@@ -223,13 +192,8 @@ def test_nothing_is_handed_to_an_adaptive_lighting_that_is_switched_off():
     assert "adaptive_lighting.set_manual_control" not in [s for s, _ in room.calls]
 
 
-def test_a_bulb_that_went_off_is_left_alone():
+def test_lights_that_went_off_are_left_alone():
     room = FlashedRoom([], [])
-    room.on_sleep = lambda: room.bulbs.update({LEFT: OFF})
+    room.on_sleep = lambda: room.bulbs.update(dict.fromkeys(room.bulbs, OFF))
     room.run_script("bedroom_alert_pulse")
-    given_back = [
-        data["lights"]
-        for service, data in room.calls
-        if service == "adaptive_lighting.set_manual_control"
-    ]
-    assert given_back == [RIGHT, LAMP]
+    assert "adaptive_lighting.set_manual_control" not in [s for s, _ in room.calls]

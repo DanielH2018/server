@@ -86,7 +86,8 @@ class Cause(StrEnum):
     only: that stop writes no annotation, so the board never counts it.
 
     `reconcile-held` rides beside `deploy-failed` from the host wait, when a host it waits on
-    reads `homelab_host_reconcile_ok` 0: the failed reconcile holds every update until the
+    reads `homelab_host_reconcile_ok` 0 with this merge installed, or by the wait's end: the
+    failed reconcile holds the host until a newer version of its package reconciles, or the
     operator runs the detail's `homelab-updater --clear-hold`, which needs root.
 
     `updater-not-due` rides beside `deferred` from the host wait, when a host's updater timer

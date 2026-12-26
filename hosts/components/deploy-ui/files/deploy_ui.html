@@ -83,10 +83,10 @@ meter::-moz-meter-bar{border-radius:999px;background:var(--green)}meter:-moz-met
 .lane{background:var(--base);border:1px solid var(--line);border-radius:var(--r-s);padding:10px 10px 8px}
 .lane h3{margin:0 2px 6px;font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--mute);text-transform:uppercase}
 .st{font-size:12px;color:var(--mute);margin:4px 2px 2px}.st.busy{color:var(--text);font-weight:600}
-/* A card's dot carries what its left edge used to: who holds the turn, who is next, how a landing ended. */
+/* A card's dot carries what its left edge used to: who holds the turn, how a landing ended. */
 .card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-s);padding:7px 10px 7px 26px;margin:4px 0 6px;font-size:13px;overflow-wrap:anywhere;--dot:var(--blue)}
 .card::before{content:"";position:absolute;left:10px;top:13px;width:8px;height:8px;border-radius:50%;background:var(--dot)}
-.card.turn,.card.tone-ok{--dot:var(--green)}.card.ahead,.card.tone-warn{--dot:var(--yellow)}.card.dead,.card.tone-bad{--dot:var(--red)}.card.tone-none{--dot:var(--mute)}
+.card.turn,.card.tone-ok{--dot:var(--green)}.card.tone-warn{--dot:var(--yellow)}.card.dead,.card.tone-bad{--dot:var(--red)}.card.tone-none{--dot:var(--mute)}
 .card[class*=tone-]{border-color:var(--line)}.card.turn{border-color:color-mix(in srgb,var(--green) 50%,transparent)}.card.dead,.card.unknown{opacity:.7}
 .batch{border:1px dashed var(--surface1);border-radius:var(--r-s);padding:6px 8px 2px;margin:4px 0 6px}
 .runs{margin:14px 0 0;border-top:1px solid var(--line);padding-top:12px}.runs summary{cursor:pointer;font-weight:600;font-size:14px}.runs[open] summary{margin-bottom:8px}
@@ -146,9 +146,20 @@ const changeName=c=>c.pr?prLink(c.pr):'batch '+esc(c.batch.id);
 const word=(s,parts)=>{const w=String(s).replace(/\b(?:ci|pr)\b/gi,m=>m.toUpperCase());return esc(parts?w.replace(/-([a-z])/g,(_,c)=>'-'+c.toUpperCase()):w);};
 const ago=t=>{const s=Math.max(0,Date.now()/1000-t);return s<90?`${Math.round(s)}s ago`:s<5400?`${Math.round(s/60)}m ago`:`${Math.round(s/3600)}h ago`;};
 let running=new Set();
+// Authelia answers a signed-out request with a redirect or a 401; an outage does neither. The page then
+// reloads into the sign-in page, once: the mark outlives the reload, and an answer from the daemon clears it.
+const SIGN_IN_KEY='deploy-ui:sign-in';
+let signedOut=false;
+function signInOnce(){try{if(sessionStorage.getItem(SIGN_IN_KEY))return;sessionStorage.setItem(SIGN_IN_KEY,'1');}catch(e){return;}location.reload();}
+// Every request goes through here. A signed-out one throws, because a redirect's status of 0 would read as success.
+async function ask(path,init){const r=await fetch(path,{...init,redirect:'manual'});
+  signedOut=r.type==='opaqueredirect'||r.status===401;
+  if(signedOut){signInOnce();throw new Error('signed out');}
+  if(r.ok)try{sessionStorage.removeItem(SIGN_IN_KEY);}catch(e){}
+  return r;}
 // A write with no answer may still have been carried out, so the message says only that none came, and nothing retries it.
 async function post(path,payload){const m=document.getElementById('msg');
-  try{const r=await fetch(path,{method:'POST',headers:H,body:JSON.stringify(payload)});const t=await r.text();
+  try{const r=await ask(path,{method:'POST',headers:H,body:JSON.stringify(payload)});const t=await r.text();
     m.textContent=said(r.status,t);m.className=r.status<300?'':'unavail';}
   catch(e){m.textContent=`no answer: ${e}`;m.className='unavail';}
   refresh();}
@@ -159,7 +170,7 @@ function cancelRun(pid,pr){if(confirm(`cancel the landing of #${pr}?`))post('/ap
 // A row the daemon marks dismissable carries dismiss; a dismissed one says when and carries restore.
 const dismissCtl=c=>c.dismissed_at!=null?`<span class="mute">dismissed ${ago(c.dismissed_at)}</span> <button class="plain" data-k="${esc(c.dismiss)}" onclick="post('/api/restore',{landing:this.dataset.k})">restore</button>`
   :c.dismiss?`<button class="plain" data-k="${esc(c.dismiss)}" onclick="post('/api/dismiss',{landing:this.dataset.k})">dismiss</button>`:'';
-async function panel(id,path,render){const el=document.getElementById(id);try{const r=await fetch(path);const b=await r.json();
+async function panel(id,path,render){const el=document.getElementById(id);try{const r=await ask(path);const b=await r.json();
   el.innerHTML=b.unavailable?`<span class="unavail">unavailable: ${esc(b.unavailable)}</span>`:render(b);}catch(e){el.innerHTML=`<span class="unavail">unavailable: ${esc(e)}</span>`;}}
 const base=p=>p.split('/').pop();
 let landRuns=[];
@@ -182,10 +193,7 @@ function gateGauges(g){if(!g)return '';
   return gate('deploy hold',h&&h.active,h?(h.active?`<span class="unavail">held ${dur(h.age_s)}</span>`:'none'):'',g.hold_unavailable)
     +gate('master CI',c&&c.tone!=='ok',c?`<span class="chip tone-${esc(c.tone)}">${esc(c.state)}</span>${c.url?` <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.sha)}</a>`:''}`:'',g.master_ci_unavailable);}
 function gauges(t,holder,g){const lock=(name,held,pr)=>`<div class="gauge${held?' on':''}"><span class="mute">${name}</span><b>${held?(pr?prLink(pr):'held'):'free'}</b></div>`;
-  return `<div class="gauges">${lock('landing turn',t.turn_held,holder&&holder.pr)}${lock('next grant',t.next.held,t.next.pr)}<div class="gauge${t.slots.used?' on':''}"><span class="mute">slots</span>${capped(t.slots.used,t.slots.of,'in use')}${capMeter(t.slots.used,t.slots.of)}</div>${jobsGauge(t.jobs)}${gateGauges(g)}</div>`;}
-// The CI jobs a landing asking for the next grant last counted; it writes no count while none asks,
-// so a stale count is no alarm: it reads muted, with its age and no bar.
-const jobsGauge=j=>`<div class="gauge${j&&!j.stale&&j.running?' on':''}" title="CI jobs queued or running${j?`, against the cap of ${j.of}`:''}"><span class="mute">CI</span>${!j?'<b>not counted</b>':j.stale?`<b class="mute">${j.running}/${j.of} jobs</b><span class="mute">read ${ago(j.read_at)}</span>`:capped(j.running,j.of,'jobs')+capMeter(j.running,j.of)}</div>`;
+  return `<div class="gauges">${lock('landing turn',t.turn_held,holder&&holder.pr)}<div class="gauge${t.slots.used?' on':''}"><span class="mute">slots</span>${capped(t.slots.used,t.slots.of,'in use')}${capMeter(t.slots.used,t.slots.of)}</div>${gateGauges(g)}</div>`;}
 // One lane per live stage the daemon sends, one row per state, a card per landing in that state.
 // The holder's batch members show inside its card's group; a state no stage names gets a lane.
 let lastInflight=null;
@@ -194,9 +202,8 @@ function pipeline(b){if(!b.turn)return '';const live=b.landings,t=b.turn,holder=
   const staged=new Set(b.stages.flatMap(s=>s.states.map(x=>x.state)));
   const other=[...new Map(live.filter(l=>!staged.has(l.state)).map(l=>[l.state,{state:l.state,label:l.label}])).values()];
   const lanes=[...b.stages.filter(s=>s.live),...(other.length?[{name:'other',states:other}]:[])];
-  const card=l=>{const cls=l.alive===false?'dead':l.alive===null?'unknown':l.queue==='turn'?'turn':l.pr===t.next.pr?'ahead':'';
-    const behind=l.pr===t.next.pr&&holder&&holder.pr!==l.pr?` · run in flight behind ${prLink(holder.pr)}`:'';
-    return `<div class="card ${cls}${folded.has('pr:'+l.pr)?' mini':''}">${foldBtn('pr:'+l.pr)}${prLink(l.pr)}<span class="rest">${l.title?` <span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)} · ${aged(l.state,l.in_state_s)}</span>${prog(l.progress)+why(l.reason)}<br><span class="cap">${inBatch(l)?word(l.label)+' · ':''}${queueWord(l)}${behind}</span></span></div>`;};
+  const card=l=>{const cls=l.alive===false?'dead':l.alive===null?'unknown':l.queue==='turn'?'turn':'';
+    return `<div class="card ${cls}${folded.has('pr:'+l.pr)?' mini':''}">${foldBtn('pr:'+l.pr)}${prLink(l.pr)}<span class="rest">${l.title?` <span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)} · ${aged(l.state,l.in_state_s)}</span>${prog(l.progress)+why(l.reason)}<br><span class="cap">${inBatch(l)?word(l.label)+' · ':''}${queueWord(l)}</span></span></div>`;};
   const group=l=>holder&&l.pr===holder.pr&&t.batch?`<div class="batch"><span class="mute">batch ${t.batch.prs.map(prLink).join(' ')}</span>${card(l)}${live.filter(inBatch).map(card).join('')}</div>`:card(l);
   const row=s=>{const c=live.filter(l=>l.state===s.state&&!inBatch(l)).map(group).join('');
     return c?`<div class="st busy">${esc(s.label)}</div>${c}`:'';};
@@ -323,7 +330,7 @@ function changes(b){lastChanges=b;chgRead=true;chgOk=true;
     +`<p class="mute">${rows.length} of ${b.changes.length} shown${hid?` · ${chg.finished?'':hid+' finished hidden '}<button class="plain" onclick="setChg({finished:${!chg.finished}})">${chg.finished?'hide the '+hid+' finished':'show'}</button>`:''}${set?' <button class="plain" onclick="clearChg()">clear filters and sort</button>':''}</p>`;
   return notes+bar+`<div class="tabs end"><span class="mute">rows</span><button class="plain" onclick="setFolds(chgShown,false)">expand all</button><button class="plain" onclick="setFolds(chgShown,true)">minimize all</button></div><table><tr>${th('change','change')}${th('stage','stage')}<th>state</th>${th('in_state','in state')}<th>waits on</th><th>batch</th><th></th></tr>`+rows.map(c=>`<tr${folded.has('chg:'+c.key)?' class="mini"':''}><td class="w">${changeName(c)}<div class="rest">${c.title?`<span class="mute">${esc(c.title)}</span><br>`:''}${c.branch?`<code>${esc(c.branch)}</code>`:''}</div></td><td class="t">${esc(c.stage)}</td><td>${stateWord(c)}</td><td class="t">${c.in_state_s==null?'':aged(c.state,c.in_state_s)}</td><td data-l="waits on"><div class="rest">${waitsOn(c.waits_on)}</div></td><td data-l="batch"><div class="rest">${c.batch?`<span title="${esc(c.batch.host)}${c.batch.state?' · '+esc(c.batch.state):''}">${esc(c.batch.id)}</span>`:''}</div></td><td class="t"><span class="rest">${dismissCtl(c)} </span>${foldBtn('chg:'+c.key)}</td></tr>`).join('')+'</table>';}
 
-// The landing viewer keeps its own state and its own 2-second poll, so the 10-second panel
+// The landing viewer keeps its own state and its own 2-second poll, so the panel
 // refresh never redraws it, and it keeps showing a landing after its in-flight row is gone.
 const FOLD=240;
 let view={name:null,size:'',data:null,raw:false,follow:true,open:{},unfold:{},err:''};
@@ -341,7 +348,7 @@ document.addEventListener('keydown',e=>{if(!view.name||e.ctrlKey||e.metaKey||e.a
   if(e.key!=='['&&e.key!==']')return;const t=tabList();if(t.length<2)return;
   const i=t.findIndex(r=>r.name===view.name);openLog(t[(i+(e.key===']'?1:t.length-1))%t.length].name,false);});
 async function pollLog(){if(!view.name)return;const name=view.name;
-  try{const r=await fetch(`/api/log?name=${encodeURIComponent(name)}&size=${view.size}`);const b=await r.json();
+  try{const r=await ask(`/api/log?name=${encodeURIComponent(name)}&size=${view.size}`);const b=await r.json();
     if(name!==view.name)return;
     if(b.unavailable){view.err=b.unavailable;}else if(!b.unchanged){view.err='';view.data=b;view.size=b.size;}
   }catch(e){view.err=String(e);}
@@ -407,23 +414,30 @@ async function pollConsole(){if(!consoleGame)return;const old=document.getElemen
   await panel('conbody',`/api/game-console?game=${encodeURIComponent(consoleGame)}`,consoleView);
   const el=document.getElementById('conlines');if(el&&atBottom)el.scrollTop=el.scrollHeight;}
 // The page in one line: what is in flight, what needs someone, the two gates, and the age of the
-// queue read. A read older than STALE_S says so, because a stalled poll otherwise looks like a quiet queue.
-const STALE_S=30;
+// queue read. A read older than three refreshes says so, because a stalled poll otherwise looks like a quiet queue.
+const BUSY_S=10,IDLE_S=60;
+// Whether the page asks only once every IDLE_S: no landing runs or waits, or the person is signed out.
+// A queue that was not read is not idle, and queueLost says the latest read of it failed.
+let queueLost=false;
+const idle=b=>signedOut||!queueLost&&!!b&&!b.landings_unavailable&&!b.landings_lagging&&!b.landings.some(l=>l.alive!==false)&&!b.runs.some(r=>r.kind==='land');
 const since=s=>s<90?`${Math.round(s)}s`:dur(s);
 function statusLine(b,c,age){if(!b||age==null)return '<span class="mute">reading the queue</span>';
-  const n=b.landings.length,need=c?c.changes.filter(x=>x.needs_action).length:0,g=b.gates,h=g&&g.hold,ci=g&&g.master_ci;
+  const n=b.landings.length,need=c?c.changes.filter(x=>x.needs_action).length:0,g=b.gates,h=g&&g.hold,ci=g&&g.master_ci,stale=3*(idle(b)?IDLE_S:BUSY_S);
   return [b.landings_unavailable?'<a href="#inflight" class="unavail">queue not read</a>':b.landings_lagging?'<a href="#inflight" class="warn-text">queue not read</a>':`<a href="#inflight"><b>${n}</b> ${n===1?'landing':'landings'} in flight</a>`,
     need?`<a href="#attention" class="unavail"><b>${need}</b> ${need===1?'needs':'need'} attention</a>`:!c||unread(c).length?'<a href="#attention" class="warn-text">attention not read</a>':'<span class="mute">none need attention</span>',
     h?(h.active?`<span class="unavail">deploy held ${dur(h.age_s)}</span>`:'<span class="mute">no deploy hold</span>'):g?'<span class="warn-text">hold not read</span>':'',
     ci?`<span>master CI <span class="chip tone-${esc(ci.tone)}">${esc(ci.state)}</span></span>`:g?'<span class="warn-text">master CI not read</span>':'',
     '<span class="grow"></span>',
-    `<span class="live${age>=2*STALE_S?' unavail':age>=STALE_S?' warn-text':''}">${age>=STALE_S?'stale, read':'updated'} ${since(age)} ago</span>`].join('');}
+    `<span class="live${age>=2*stale?' unavail':age>=stale?' warn-text':''}">${age>=stale?'stale, read':'updated'} ${since(age)} ago</span>`].join('');}
 let readAt=null,statusShown='';
 function renderStatus(){const h=statusLine(lastInflight,chgOk?lastChanges:null,readAt==null?null:Date.now()/1000-readAt);
   if(h!==statusShown){statusShown=h;document.getElementById('status').innerHTML=h;}}
-function refresh(){panel('games','/api/games',gameServers);pollConsole();panel('inflight','/api/inflight',b=>{readAt=Date.now()/1000;return inflight(b);}).then(()=>{finRead=false;return panel('landings','/api/landings',landings);}).then(()=>{if(!finRead)document.getElementById('finCount').innerHTML='<span class="unavail">not read</span>';});chgRead=false;panel('changes','/api/changes',changes).then(()=>{if(!chgRead){chgOk=false;document.getElementById('attention').innerHTML='<p class="unavail">what needs attention is unknown: the Changes read failed</p>';}});}
+let askedAt=0;
+function refresh(){askedAt=Date.now();let read=false;panel('games','/api/games',gameServers);pollConsole();panel('inflight','/api/inflight',b=>{read=true;readAt=Date.now()/1000;return inflight(b);}).then(()=>{queueLost=!read;pollLog();finRead=false;return panel('landings','/api/landings',landings);}).then(()=>{if(!finRead)document.getElementById('finCount').innerHTML='<span class="unavail">not read</span>';});chgRead=false;panel('changes','/api/changes',changes).then(()=>{if(!chgRead){chgOk=false;document.getElementById('attention').innerHTML='<p class="unavail">what needs attention is unknown: the Changes read failed</p>';}});}
 [...folded].filter(isSection).forEach(showSection);
 function fromHash(){const m=location.hash.match(/^#log\/(.+)$/);if(m&&decodeURIComponent(m[1])!==view.name)openLog(decodeURIComponent(m[1]));}
 window.addEventListener('hashchange',fromHash);fromHash();
-refresh();renderStatus();setInterval(refresh,10000);setInterval(renderStatus,1000);setInterval(pollLog,2000);
+// Half a tick of slack, or a timer that fires early would stretch the idle gap by a whole tick.
+const refreshDue=()=>{if(!idle(lastInflight)||Date.now()-askedAt>=(IDLE_S-BUSY_S/2)*1000)refresh();};
+refresh();renderStatus();setInterval(refreshDue,BUSY_S*1000);setInterval(renderStatus,1000);setInterval(()=>{if(!idle(lastInflight))pollLog();},2000);
 </script></main></body></html>

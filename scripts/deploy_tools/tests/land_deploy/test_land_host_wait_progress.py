@@ -17,7 +17,7 @@ from test_land_host_wait import MERGE, _at, _git, _pi, _prom, _series
 def test_the_state_record_counts_the_hosts_applied_of_the_hosts_waited_for():
     stale, _ = _prom(_series(sha="c" * 12))
     fresh, _ = _prom(_series())
-    answers = iter([stale] * 3 + [fresh] * 3)
+    answers = iter([stale] * 4 + [fresh] * 4)
     ln, calls = make_landing()
     ln.transitions.enter(State.HOST_WAIT)
     times = iter([_at(12, 0), _at(12, 1)])

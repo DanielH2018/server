@@ -304,8 +304,6 @@ def _renovate_bounds() -> tuple[str, list[str]]:
 _PLUGIN_NAMES = {
     "anisync": "Ani-Sync",
     "introskipper": "Intro Skipper",
-    "webhook": "Webhook",
-    "mergeversions": "Merge Versions",
 }
 _PLUGIN_VERSION = re.compile(r"^jellyfin_k8s_(\w+?)_version$")
 

@@ -114,10 +114,15 @@ def test_greedy_scheduling_never_finishes_past_the_queueing_bound(seed):
         assert _greedy_makespan(timeouts, concurrent) <= bound
 
 
-def test_a_changed_soak_longer_than_the_chain_sets_the_budget():
-    """`soak` has no edges, so its timeout is a term beside the chain, never added to it."""
-    bundle = docs(ks("a"), ks("soak", timeout="60m"))
-    assert ct.promote_timeout(bundle, {"a", "soak"}) == 60 * 60 + TAIL
+def test_a_slow_tag_t_leaves_alone_does_not_lengthen_the_wait_on_a_quick_one():
+    """The soak's `timeout` is sized for `slow`'s 2h, and T changes only `quick`."""
+    others = [ks("quick"), ks("slow", timeout="2h")]
+    judging = 17 * 60
+    soak = ks("soak", timeout=f"{ct.promote_timeout(docs(*others)) + judging}s")
+    bundle = docs(*others, soak)
+    alone = TEN_M + TEN_M + TAIL
+    assert ct.promote_timeout(bundle, {"quick", "soak"}) == alone + judging
+    assert ct.promote_timeout(bundle, {"slow", "soak"}) > 2 * 60 * 60 + judging
 
 
 def test_a_changed_soak_shorter_than_the_chain_takes_no_place_in_the_queue():

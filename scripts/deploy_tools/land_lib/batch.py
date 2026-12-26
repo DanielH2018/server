@@ -16,29 +16,8 @@ pushes nothing and the same code serves both hosts. A merge commit there has two
 a squash merge has one, and both make the same tree.
 
 `batch_stack.py` stacks the branch, opens the batch's pull request and waits for its run.
-`batch_ahead.py` starts and keeps the run a waiting draft starts under the `next` grant.
 `batch_members.py` says what a member is and chooses the members. A member merges under its
 PR's title, whatever `--subject` its own landing was given.
-
-A run can start before the turn. The landing that holds the turn publishes the commit its
-run tests beside the line (`next_grant.py`): its batch's tip, or its own PR's head once
-master's tip is that head's ancestor (`stale_base.update_for_run`). One waiting draft at a
-time holds the `next` grant (`batch_ahead.start_ahead`), stacks its own batch on that commit and opens
-its pull request, so its run overlaps the holder's run and merges. It merges nothing under the grant. While it waits,
-it reads the holder's record on each poll. A record that reads `next_grant.RED` or names
-another commit means the batch ahead never reaches master. The holder writes `RED` when its
-batch turns red, and replaces it with its own head when it publishes the commit its own run
-tests. The landing then cancels its run, drops the branch and gives the grant up
-(`batch_ahead._drop_ahead`). A record that names no commit keeps the run, because a holder writes none
-when it gives the turn up after its merges. Once it holds
-the turn, `queue_machine.schedule` keeps that run only while master's tip holds the tree the run
-was stacked on, which is so once every PR of the batch ahead has merged and nothing else
-has (`batch_ahead._kept`). The batch then merges on that master commit as any batch does. Otherwise the
-run stands for nothing: a red batch ahead, a member of it that did not merge and a merge
-from outside the turn each leave master with another tree, and the landing cancels the run
-and stacks its batch again on the master of its turn. A landing that goes on without the
-turn cancels the run too. A kept run is never cancelled: its gate job can still be queued
-when its run reads green, and that job writes the members' tested-tree records.
 
 What the label must never do. A labelled run on a head that carries a record skips every
 job, and it compares no tree. So a PR is labelled only by the landing that is about to merge
@@ -83,24 +62,14 @@ up to `batch_members.MEMBER_TIMEOUT_S` each, so a batch adds nothing to what `LA
 member that would not fit lands alone.
 """
 
-from collections.abc import Callable
-from functools import partial
-
 from deploy_tools.land_lib import batch_github as hub
 from deploy_tools.land_lib import (
     gh_read,
     line,
     merge,
-    next_grant,
     slots,
     stale_base,
     turn,
-)
-from deploy_tools.land_lib.batch_ahead import (
-    _discard_ahead,
-    _kept,
-    refuse_conflict,
-    start_ahead,
 )
 from deploy_tools.land_lib.batch_members import (
     MEMBER_TIMEOUT_S,
@@ -109,11 +78,9 @@ from deploy_tools.land_lib.batch_members import (
     answer,
     choose,
 )
-from deploy_tools.land_lib.batch_stack import _TURN_LOST, _open, _test
-from deploy_tools.land_lib.core.queue_state import Place
+from deploy_tools.land_lib.batch_stack import _TURN_LOST, _open, _test, publish
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.outcome import Outcome, Verdict, say
-from lib.progress import OnChange
 
 
 def form(ln: Landing, head: str) -> int:
@@ -234,11 +201,6 @@ def _merge_members(ln: Landing) -> None:
         before = member.ln
 
 
-def _say_withheld(why: str) -> None:
-    if why:
-        say(why)
-
-
 def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
     """`take_turn`, forming the batch once the landing holds the turn for a draft.
 
@@ -248,79 +210,32 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
     later ask returns its own seconds in line alone: `merge.await_merge` reads any seconds as
     a wait it must poll again after, so repeating the run's would keep a green head from its
     merge.
-
-    While that draft waits for the turn, the landing asks for the `next` grant
-    (`start_ahead`), and says why it holds none each time that reason changes. A draft whose
-    head did not merge onto the holder's commit under the grant ends `merge-conflict` before
-    its turn once master holds that commit's tree (`refuse_conflict`). The same check runs
-    again as the turn's first step, before the branch update, for a holder that freed the
-    turn between a poll's read of master and its try of the lock. Once it holds the turn it keeps the run it started under the grant, or
-    forms its batch then (`_kept`), and a run it does not keep loses its branch and its CI
-    runs.
     """
 
     def take(draft: str) -> tuple[bool, int]:
         batches = bool(draft) and ln.opts.batch and not ln.lands_alone
-        withheld = OnChange(_say_withheld)
         batched = 0
-
-        def ask(
-            me: Place, others: tuple[Place, ...]
-        ) -> tuple[Callable[[], None] | None, str]:
-            release, why = start_ahead(ln, me, others)
-            why = why and f"no next grant: {why}"
-            withheld(why)
-            return release, why
-
-        ln.start_ahead = ask if batches else None
-        try:
-            in_turn, waited = take_turn(draft)
-        finally:
-            # A later wait for the turn, after a step out of it, starts no run.
-            ln.start_ahead = None
-        try:
-            if in_turn and draft:
-                # The holder may have freed the turn after this poll's check read master.
-                refuse_conflict(ln, draft)
-                # The tip the last holder published is not this landing's.
-                next_grant.publish(ln, turn.line_of(ln), None)
-                # Before the draft's run, so a PR its merge would be refused spends no run.
-                slots.refuse_before_merge(ln, draft)
-                # A rate-limit wait in those rules can end without the turn (`turn.held`).
-                in_turn = ln.holds_turn()
-            if in_turn and batches and not ln.lands_alone:
-                try:
-                    kept = _kept(ln, draft)
-                    batched = form(ln, draft) if kept is None else kept
-                    ln.batched_s = batched
-                except turn.HandOver:
-                    raise
-                except Exception as exc:
-                    # DECIDED: a batch never fails the landing that forms it.
-                    say(
-                        f"the landing batch failed ({exc!r}); PR #{ln.opts.pr} lands alone"
-                    )
-                    ln.tested_on, ln.batch = "", []
-                in_turn = ln.holds_turn()
-        finally:
-            # `_kept` takes every run it settles, so a run left here was never kept.
-            _discard_ahead(ln, cancel=True)
+        in_turn, waited = take_turn(draft)
+        if in_turn and draft:
+            # A landing of this PR that died in the turn left its batch named.
+            publish(ln)
+            # Before the draft's run, so a PR its merge would be refused spends no run.
+            slots.refuse_before_merge(ln, draft)
+            # A rate-limit wait in those rules can end without the turn (`turn.held`).
+            in_turn = ln.holds_turn()
+        if in_turn and batches and not ln.lands_alone:
+            try:
+                batched = ln.batched_s = form(ln, draft)
+            except turn.HandOver:
+                raise
+            except Exception as exc:
+                # DECIDED: a batch never fails the landing that forms it.
+                say(f"the landing batch failed ({exc!r}); PR #{ln.opts.pr} lands alone")
+                ln.tested_on, ln.batch = "", []
+            in_turn = ln.holds_turn()
         return in_turn, waited + batched
 
-    ln.announce_run = partial(_announce, ln)
-    ln.refuse_before_turn = partial(refuse_conflict, ln)
     return take
-
-
-def _announce(ln: Landing, head: str) -> None:
-    """Publish `head` as the commit this landing's own run tests, while it holds the turn.
-
-    `head` is the PR's head once master's tip is its ancestor, by the turn's branch update
-    or without one, so its tree is the tree master holds once the PR has merged.
-    """
-    if ln.holds_turn():
-        tip = next_grant.Tip(head, (ln.opts.pr,))
-        next_grant.publish(ln, turn.line_of(ln), tip)
 
 
 def land(ln: Landing, take_turn: merge.TakeTurn) -> None:
@@ -342,7 +257,7 @@ def land(ln: Landing, take_turn: merge.TakeTurn) -> None:
             # DECIDED: the same. This landing's own PR has merged, and its deploy comes next.
             say(f"the landing batch ended early ({exc!r}); its other PRs land alone")
     finally:
-        # Whatever this landing published stands for nothing once it gives the turn up.
+        # The batch this landing named stands for nothing once it gives the turn up.
         if ln.holds_turn():
-            next_grant.publish(ln, turn.line_of(ln), None)
+            publish(ln)
             say("giving the landing turn up", at=ln.tools.now())

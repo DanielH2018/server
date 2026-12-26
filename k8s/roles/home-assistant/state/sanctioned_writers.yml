@@ -2,7 +2,8 @@
 # `module` = the mediator + its delegated primitives; `exemptions` = declared special-purpose
 # writers (manual surface / transient effects / narrow drift / boot recovery). CI fails if the
 # DERIVED writer set of an actuator (from derived_state.yml) is not a subset of module ∪ exemptions.
-# A write to one member bulb counts as a write to the group.
+# A write to light.bedroom_bulbs, the group's member, counts as a write to the group. A write to one bulb does
+# not, so each bulb has its own row.
 light.bedroom_lights:
   module:
     - script.bedroom_lights_set
@@ -16,10 +17,21 @@ light.bedroom_lights:
     - script.bedroom_blip
     - script.bedroom_alert_pulse
     - automation.bedroom_color_tracking
-    - automation.bedroom_bulb_rejoin_sync
     - automation.bedroom_lights_off_retry
-    - script.bedroom_preview_wake
-    - script.bedroom_run_scenario
+light.bedroom_bulbs:
+  module: []
+  exemptions:
+    - automation.bedroom_lights_off_retry
+light.0x001788010ff4ac53:
+  module: []
+  exemptions: &one_bulb
+    - automation.bedroom_bulb_rejoin_sync
+light.0x001788010ff46108:
+  module: []
+  exemptions: *one_bulb
+light.0x001788010ff47ed0:
+  module: []
+  exemptions: *one_bulb
 fan.tower_fan:
   module:
     - script.bedroom_fan_set
@@ -28,10 +40,3 @@ fan.tower_fan:
   exemptions:
     - automation.bedroom_fan_startup_reconcile
     - automation.bedroom_tap_dial_control
-# The air-purifier plug has no mediator script — bedroom_air_purifier_presence drives switch.turn_on/
-# off directly by design (its own comment says so). Listed here so the single-writer CI tripwire still
-# fails if a SECOND automation/script later writes it, the same guard lights/fan get.
-switch.air_purifier:
-  module:
-    - automation.bedroom_air_purifier_presence
-  exemptions: []

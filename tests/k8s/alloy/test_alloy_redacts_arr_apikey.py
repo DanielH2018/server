@@ -41,9 +41,8 @@ def test_the_torznab_apikey_is_redacted(app: str) -> None:
     assert "apikey=<redacted>" in out
 
 
-@pytest.mark.parametrize("app", ["prowlarr", "bazarr"])
-def test_the_apikey_is_redacted_for_prowlarr_and_bazarr(app: str) -> None:
-    out = ship(app, _torznab_line(app))
+def test_the_apikey_is_redacted_for_prowlarr() -> None:
+    out = ship("prowlarr", _torznab_line("prowlarr"))
     assert KEY not in out
 
 

@@ -48,7 +48,7 @@ def _render_texts(overrides: dict | None = None, *, only: frozenset[str] | None 
 
     `overrides` go on top of each role's context, for a guard that sets a value the inventory
     does not hold, and `only` keeps the named roles. Each entry carries its file name, such as
-    `deployment.yaml` or `claim-bazarr-config.yaml`. Raises `RenderError` on a render failure
+    `deployment.yaml` or `claim-sonarr-config.yaml`. Raises `RenderError` on a render failure
     rather than skipping it — a role that stopped rendering would otherwise quietly drop out of
     every guard built on this.
     """

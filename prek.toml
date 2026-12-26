@@ -338,18 +338,17 @@ files = '''(?x)^(
   | \.claude/skills/worktree-cleanup/SKILL\.md
   | k8s/services\.yml
   | docs/claude/claude-tooling\.md
+  | docs/claude/sessions/claude-code-host-units\.md
   | docs/deploy/deploying\.md
+  | docs/deploy/landing/deploy-page\.md
   | docs/services/media/configarr-anime-profile\.md
-  | hosts/components/claude-code/CLAUDE\.md
   | hosts/components/claude-code/component\.yml
   | hosts/components/claude-code/defaults/main\.yml
   | hosts/components/claude-code/templates/claude-triage-pins\.j2
   | hosts/components/claude-code/templates/sync-artifacts\.sh\.j2
   | hosts/components/claude-code/units/homelab-claude-triage-poll-alert\.service
-  | hosts/components/deploy-ui/CLAUDE\.md
   | hosts/components/deploy-ui/files/deploy_ui\.html
   | hosts/components/docs-refresh/templates/docs-refresh\.sh\.j2
-  | hosts/components/renovate-notify/files/pending_logic\.py
   | hosts/components/worktree-sweep/units/homelab-worktree-sweep\.timer
   | hosts/daniel-box/vars\.yml
   | k8s/roles/autofix-bridge/CLAUDE\.md

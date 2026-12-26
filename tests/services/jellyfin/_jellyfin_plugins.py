@@ -31,8 +31,6 @@ DEPLOYMENT = "deployment.yaml"
 INSTALLERS = (
     "install-ani-sync",
     "install-intro-skipper",
-    "install-webhook",
-    "install-merge-versions",
 )
 
 SWEEP = "sweep-unlisted-plugins"

@@ -27,6 +27,8 @@ ImportCredential=games_panel_token
 ExecStart=/usr/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} {{ deploy_ui_dir }}/deploy_ui.py
 Restart=on-failure
 RestartSec=5
+# `uv run` exits 143 when systemd stops the unit.
+SuccessExitStatus=143
 SyslogLevel=notice
 # Without it, journald and syslog tag every line `uv`, the ExecStart binary.
 SyslogIdentifier=deploy-ui

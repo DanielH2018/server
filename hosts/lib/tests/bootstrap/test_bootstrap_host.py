@@ -73,7 +73,9 @@ def test_the_named_host_gets_the_keyring_the_source_and_both_packages(host):
     assert "-o Dir::Etc::sourceparts=-" in update
     assert "-o APT::Get::List-Cleanup=0" in update
     assert tools == "install -y homelab-tools"
-    assert install == "install -y homelab-updater homelab-daniel-pi"
+    assert install == (
+        "install -y --no-install-recommends homelab-updater homelab-daniel-pi"
+    )
     assert "tmpfiles --create" in host.commands()
 
 

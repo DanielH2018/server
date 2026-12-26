@@ -28,7 +28,8 @@ Generated from the real automations/scripts/config. The *why* (runtime traps, fe
 - **`light.0x001788010ff46108`** ← `automation.bedroom_bulb_rejoin_sync`
 - **`light.0x001788010ff47ed0`** ← `automation.bedroom_bulb_rejoin_sync`
 - **`light.0x001788010ff4ac53`** ← `automation.bedroom_bulb_rejoin_sync`
-- **`light.bedroom_lights`** ← `automation.bedroom_bulb_rejoin_sync`, `automation.bedroom_color_tracking`, `automation.bedroom_lights_off_retry`, `automation.bedroom_tap_dial_control`, `script.bedroom_alert_pulse`, `script.bedroom_apply_natural`, `script.bedroom_apply_natural_gated`, `script.bedroom_apply_wake`, `script.bedroom_bedtime`, `script.bedroom_blip`, `script.bedroom_lights_set`, `script.bedroom_preview_wake`, `script.bedroom_run_scenario`, `script.bedroom_set_natural_brightness`
+- **`light.bedroom_bulbs`** ← `automation.bedroom_lights_off_retry`
+- **`light.bedroom_lights`** ← `automation.bedroom_color_tracking`, `automation.bedroom_lights_off_retry`, `automation.bedroom_tap_dial_control`, `script.bedroom_alert_pulse`, `script.bedroom_apply_natural`, `script.bedroom_apply_natural_gated`, `script.bedroom_apply_wake`, `script.bedroom_bedtime`, `script.bedroom_blip`, `script.bedroom_lights_set`, `script.bedroom_set_natural_brightness`
 
 ## Unresolved (templated) write targets
 

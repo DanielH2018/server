@@ -120,14 +120,6 @@
    and (may_light | bool or lights_off | bool) }}
 {%- endmacro -%}
 
-{# Whether the 20:00 bedtime prompt fires. winddown_ts is sensor.bedroom_winddown_start in epoch
-   seconds, or none without an alarm. The prompt stays quiet only when tonight's own wind-down is still
-   ahead. That one is at most 6 h after 20:00, and can fall past midnight (a 09:30 alarm gives 00:30),
-   so a calendar-date test would prompt twice. A later night's is at least 22 h ahead. #}
-{%- macro fallback_prompt_due(winddown_ts, now_ts) -%}
-{{ not 0 <= winddown_ts | float(0) - now_ts | float < 12 * 3600 }}
-{%- endmacro -%}
-
 {# Wake-ramp brightness %: a long gentle dawn that STAYS DIM through the alarm and the ~20 min after,
    then climbs steeply in the last stretch, so that Adaptive Lighting takes over from a bright room at
    window end (in_wake_window ends before e=45, so the last frame is 92%). Three segments: 1% at window start (e=0) -> a low mid at the alarm (e=15)
@@ -279,6 +271,17 @@ noop
 {{ (presence | bool) and not (manual_off | bool) and not (light_on | bool) }}
 {%- endmacro -%}
 
+{# Whether the bulbs need a new color command: Adaptive Lighting's color `target_k` is 50 K or more from
+   the color temperature some bulb (HA state objects) shows. A bulb that missed the last command still
+   shows the old color, so it counts. 50 K is above the mired rounding, about 10 K at 4500 K. A bulb
+   that is off or in another color mode has no temperature to compare. An unreadable target is never
+   due. #}
+{%- macro color_step_due(target_k, bulbs) -%}
+{%- set target = target_k | int(0) -%}
+{%- set shown = bulbs | map(attribute='attributes.color_temp_kelvin') | select('number') | list -%}
+{{ target > 0 and shown | count > 0 and [target - shown | min, shown | max - target] | max >= 50 }}
+{%- endmacro -%}
+
 {# Whether two bulbs (HA state objects) show the same light. Both off is in step. Both on needs the
    same color mode, and brightness and color within a tolerance that absorbs Zigbee's mired and
    8-bit rounding. A bulb that is on without a brightness or a color to compare is never in step,
@@ -317,6 +320,21 @@ False
 {%- endif -%}
 {%- endfor -%}
 {{ live[0].entity_id if ns.agree else '' }}
+{%- endmacro -%}
+
+{# What a check of the bulbs (HA state objects) found: "in step", or what each bulb shows. An unreachable
+   bulb is not compared. #}
+{%- macro bulb_check(bulbs) -%}
+{%- if bulb_to_copy(bulbs) != '' -%}
+in step
+{%- else -%}
+out of step:
+{%- for b in bulbs %} {{ b.attributes.friendly_name }} {{ b.state }}
+{%- if b.state == 'on' %} {{ b.attributes.brightness }} {{ b.attributes.color_temp_kelvin or b.attributes.xy_color }}
+{%- endif -%}
+{{ '' if loop.last else ',' }}
+{%- endfor -%}
+{%- endif -%}
 {%- endmacro -%}
 
 {# Whether a peer had held its state for 30 s when the bulb rejoined (both epoch seconds). A

@@ -430,16 +430,16 @@ def test_yaml_added_to_the_deploy_ui_daemon_turns_the_walk_red(tmp_path):
 
 
 def test_an_install_directory_resolves_only_what_its_role_ships(tmp_path):
-    # sonarr_verify sits in the tree's role files, but renovate-notify's install does not
+    # sonarr_verify sits in the tree's role files, but renovate-agent's install does not
     # ship it.
     checker = _checker()
     module = tmp_path / "importer.py"
-    module.write_text("import notify_logic\nimport host_lib\n", encoding="utf-8")
-    dirs = [_install("/usr/lib/homelab/renovate-notify"), _install("/usr/lib/homelab")]
+    module.write_text("import agent_logic\nimport host_lib\n", encoding="utf-8")
+    dirs = [_install("/usr/lib/homelab/renovate-agent"), _install("/usr/lib/homelab")]
     assert checker.walk(module, dirs) == []
     unshipped = tmp_path / "unshipped.py"
     unshipped.write_text("import sonarr_verify\n", encoding="utf-8")
-    assert checker.walk(unshipped, [_install("/usr/lib/homelab/renovate-notify")]) == [
+    assert checker.walk(unshipped, [_install("/usr/lib/homelab/renovate-agent")]) == [
         "sonarr_verify"
     ]
 

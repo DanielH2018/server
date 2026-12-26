@@ -207,6 +207,15 @@ start waits for a signer still running and never rewrites `staged/` under it.
   fresh directory under `repo/.snapshots/`, and one rename of a symlink points `repo/dists` at
   it. Every published file is 0644 and every directory 0755, because
   `homelab-apt-repo.service` is a `DynamicUser` that reads through the other bits.
+- **The index cache.** `apt-ftparchive` keeps each pool file's index row in
+  `/var/lib/homelab-signer/index-cache.db`, so a publish reads only the packages it adds. Only
+  the signer writes the file, and `homelab-apt-repo.service` does not serve it. The tool does not
+  detect a damaged cache, so the signer records the file's SHA-256 in `state.json` and deletes a
+  cache that does not match
+  (`hosts/lib/tests/package_builder/test_repo_signer.py::test_a_damaged_cache_never_reaches_the_index`).
+  When a run with the cache fails, the signer deletes the cache and indexes without it
+  (`hosts/lib/tests/package_builder/test_repo_signer.py::test_a_cached_run_that_fails_falls_back_to_an_uncached_one`).
+  A run without a cache reads the whole pool.
 - **The daily re-sign.** With nothing staged, the signer re-signs the unchanged tree once the
   published `Release`'s `Date` is 24 hours old, or once `archive-key.fpr` names a key other
   than the one that signed it.

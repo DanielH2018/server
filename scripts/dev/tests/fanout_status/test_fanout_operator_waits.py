@@ -58,10 +58,6 @@ def _gauge(tmp_path, server, prs, box=(), ssh=None, issues=_no_issues):
     b = Boundaries(
         tools=tools,
         open_prs=lambda: prs,
-        prepare=lambda *a: tmp_path,
-        start=lambda *a: subprocess.CompletedProcess([], 0, "", ""),
-        release=lambda *a: None,
-        running=lambda n: False,
         local_records=lambda: list(box),
         open_issues=issues,
         clock=lambda: NOW,
@@ -70,9 +66,7 @@ def _gauge(tmp_path, server, prs, box=(), ssh=None, issues=_no_issues):
     gauge = tmp_path / "textfile" / "fanout_operator_waits.prom"
     gauge.parent.mkdir(exist_ok=True)
     lines = []
-    autoland.run(
-        b, tmp_path / "primary", tmp_path / "state", out=lines.append, gauge=gauge
-    )
+    autoland.run(b, tmp_path / "state", out=lines.append, gauge=gauge)
     return gauge, "\n".join(lines)
 
 
@@ -104,9 +98,8 @@ def test_every_waiting_reason_is_named_by_the_text_problems_returns():
         assert operator_waits.reason_of(autoland.problems(rec, pr)) == reason, reason
 
 
-def test_a_reason_that_waits_on_the_pipeline_is_not_counted():
+def test_a_ruling_with_no_named_reason_is_not_counted():
     for rec, pr in (
-        (_record(), _pr(isDraft=True)),
         (_record(head=""), _pr()),
         (_record(), _pr()),
     ):
@@ -166,7 +159,7 @@ def test_a_dry_run_writes_no_gauge(tmp_path):
         tools=tools, open_prs=lambda: [], local_records=list, open_issues=list
     )
     gauge = tmp_path / "fanout_operator_waits.prom"
-    autoland.run(b, tmp_path, tmp_path, dry_run=True, out=lambda _: None, gauge=gauge)
+    autoland.run(b, tmp_path, dry_run=True, out=lambda _: None, gauge=gauge)
     assert not gauge.exists()
 
 

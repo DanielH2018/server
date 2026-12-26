@@ -132,9 +132,8 @@ def refuse_stale_code(ln: Landing) -> None:
     """Move the grading to master's landing code when land.py's checkout lacks a change to it.
 
     The base is the merge commit's first parent: master as it stood before this PR. The PR's
-    own changes are left out because the landers that ship PRs run from checkouts made before
-    the merge: autoland's (`fanout_lib/autoland.py:prepare_checkout`) and the lander unit's,
-    the primary. Against the merge itself, every PR editing landing code would be stale there.
+    own changes are left out because the lander units that ship PRs run from a checkout made
+    before the merge, the primary. Against the merge itself, every PR editing landing code would be stale there.
     The cost: such a PR that also moves a layout is not caught landing from an older checkout.
     A rebase merge of a PR that edits landing code puts its earlier commits in the base and is
     stale too; land.sh squash-merges.

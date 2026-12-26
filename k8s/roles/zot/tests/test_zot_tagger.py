@@ -197,8 +197,8 @@ def run(kube, zot, new_per_run=10):
     [
         ("ghcr.io/danielh2018/nut:sha-1", ("ghcr/danielh2018/nut", "sha-1", None)),
         (
-            f"lscr.io/linuxserver/bazarr:v1@{digest(1)}",
-            ("lscr/linuxserver/bazarr", "v1", digest(1)),
+            f"lscr.io/linuxserver/freshrss:v1@{digest(1)}",
+            ("lscr/linuxserver/freshrss", "v1", digest(1)),
         ),
         (
             f"docker.io/library/redis@{digest(2)}",
@@ -259,10 +259,10 @@ def test_a_tag_with_no_pod_resolves_through_zot():
 
 
 def test_a_second_run_pushes_nothing():
-    repo = "lscr/linuxserver/bazarr"
+    repo = "lscr/linuxserver/freshrss"
     zot = FakeZot()
     zot.hold(repo, digest(40))
-    kube = FakeKube(others=[deployment(f"lscr.io/linuxserver/bazarr@{digest(40)}")])
+    kube = FakeKube(others=[deployment(f"lscr.io/linuxserver/freshrss@{digest(40)}")])
     assert run(kube, zot) == 0
     zot.calls.clear()
     assert run(kube, zot) == 0
@@ -386,10 +386,10 @@ def test_refs_past_an_upstreams_cap_wait_and_their_repository_is_not_swept(capsy
 
 
 def test_a_run_waits_for_zots_v2_to_answer_before_it_tags():
-    repo = "lscr/linuxserver/bazarr"
+    repo = "lscr/linuxserver/freshrss"
     zot = FakeZot(down=3)
     zot.hold(repo, digest(100))
-    kube = FakeKube(others=[deployment(f"lscr.io/linuxserver/bazarr@{digest(100)}")])
+    kube = FakeKube(others=[deployment(f"lscr.io/linuxserver/freshrss@{digest(100)}")])
     assert run(kube, zot) == 0
     assert zot.calls[:4] == [("GET", "/v2/")] * 4
     assert zot.tags(repo) == [keep(100)]
@@ -397,7 +397,7 @@ def test_a_run_waits_for_zots_v2_to_answer_before_it_tags():
 
 def test_a_zot_whose_v2_never_answers_fails_the_run_before_the_cluster_is_read(capsys):
     zot = FakeZot(down=None)
-    kube = FakeKube(others=[deployment(f"lscr.io/linuxserver/bazarr@{digest(101)}")])
+    kube = FakeKube(others=[deployment(f"lscr.io/linuxserver/freshrss@{digest(101)}")])
     assert run(kube, zot) == 1
     assert kube.calls == []
     assert set(zot.calls) == {("GET", "/v2/")}

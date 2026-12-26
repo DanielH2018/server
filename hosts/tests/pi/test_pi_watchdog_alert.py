@@ -1,4 +1,4 @@
-"""An alert fires while daniel-pi's watchdog.service is stopped, and resolves once it is active.
+"""An alert fires while daniel-pi's watchdog.service is stopped, and for a day after it reboots the board.
 
 Each test starts from the shipped rule that names the unit and follows it to what feeds it, so the
 rule and its source cannot drift apart. The pytest shards install no promtool, so the fire and
@@ -10,6 +10,7 @@ Run: uv run pytest hosts/tests/pi/test_pi_watchdog_alert.py
 """
 
 import re
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -24,11 +25,13 @@ OBSERVABILITY = K8S_ROLES / "observability"
 UNITS = "/usr/lib/systemd/system"
 TEXTFILE_DIR = "/var/lib/node-exporter-textfile"
 HEALTH_LOG_DIR = "/var/log/pi-health"
+STATE_DIR = "/var/lib/pi-health"
 SECONDS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 # homelab-ups-watchdog.service is the UPS secondary check, and `Watchdog` is Prometheus's own alert.
 UNIT = re.compile(r"(?<![\w.-])watchdog\.service\b")
 STATE_ARM_EXCLUDES = ("absent_over_time", "time()")
 STOPPED = ["inactive", "failed"]
+NOW = datetime(2026, 12, 26, 12, tzinfo=UTC)
 
 # The real systemctl would read this machine's units; every other unit reads active.
 SYSTEMCTL_STUB = """\
@@ -58,6 +61,13 @@ case "$args" in
     [ "$state" = active ] || exit 3
     ;;
 esac
+"""
+
+# The producer reads the time as `date +%s`; every other call reaches the real date.
+DATE_STUB = f"""\
+#!/bin/sh
+[ "$*" = +%s ] && exec echo {int(NOW.timestamp())}
+exec /usr/bin/date "$@"
 """
 
 
@@ -179,17 +189,20 @@ def _reported_success(
     logs = tmp_path / "log"
     textfiles.mkdir()
     logs.mkdir()
+    state_dir = tmp_path / "state"
+    state_dir.mkdir(exist_ok=True)
     text = package.files[_producer(package, check)][0].decode()
     for real, repointed in (
         (REAL_CHECK_LIB, str(ROLE_CHECK_LIB)),
         (TEXTFILE_DIR, str(textfiles)),
         (HEALTH_LOG_DIR, str(logs)),
+        (STATE_DIR, str(state_dir)),
     ):
         text = text.replace(real, repointed)
     script = write_exec(tmp_path / "producer", text)
     result = run(
         ["bash", str(script)],
-        stub_bin=fake_bin(tmp_path / "bin", systemctl=SYSTEMCTL_STUB),
+        stub_bin=fake_bin(tmp_path / "bin", systemctl=SYSTEMCTL_STUB, date=DATE_STUB),
         env={
             "PATH": "/usr/bin:/bin",
             "STUB_WATCHDOG_STATE": state,
@@ -269,6 +282,42 @@ def test_the_rules_source_reports_a_stopped_unit(package, state, tmp_path):
 
 def test_the_rules_source_reports_an_active_unit(package, tmp_path):
     _assert_source_reports(package, "active", 1, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("hours_ago", "expected"), [(1, 0), (25, 1)], ids=["last-day", "older"]
+)
+def test_the_daemons_reboot_reason_is_reported_for_a_day(
+    package, hours_ago, expected, tmp_path
+):
+    # The unit's own command writes the file, so the test holds its path and format to the reader's.
+    logged = NOW - timedelta(hours=hours_ago)
+    line = (
+        f"{logged.isoformat(timespec='seconds')} daniel-pi watchdog[553]: "
+        "shutting down the system because of error 24 = 'Too many open files'"
+    )
+    assert "homelab-pi-watchdog-log.service" in package.enable_links()
+    unit = package.files[f"{UNITS}/homelab-pi-watchdog-log.service"][0].decode()
+    [command] = re.findall(r"^ExecStart=/bin/sh -c '(.+)'$", unit, re.M)
+    (tmp_path / "state").mkdir()
+    followed = run(
+        [
+            "sh",
+            "-c",
+            command.replace("/usr/bin/journalctl", "journalctl").replace(
+                STATE_DIR, str(tmp_path / "state")
+            ),
+        ],
+        stub_bin=fake_bin(
+            tmp_path / "journal", journalctl=f"cat <<'EOF'\n{line}\nEOF\n"
+        ),
+        env={"PATH": "/usr/bin:/bin"},
+    )
+    assert followed.returncode == 0, followed.stderr
+
+    _assert_source_reports(package, "active", expected, tmp_path)
+    health_log = (tmp_path / "log" / "health.log").read_text()
+    assert (line in health_log) == (expected == 0)
 
 
 def test_an_enabled_timer_keeps_the_source_fresh(package):

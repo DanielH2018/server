@@ -392,9 +392,19 @@ def test_a_label_that_is_not_lowercase_hex_is_not_settled_and_git_is_never_calle
     assert calls == []
 
 
-def _series(sha: str = MERGE[:12], ok: str = "1", success: str = "1760700000"):
+def _series(
+    sha: str = MERGE[:12],
+    ok: str = "1",
+    success: str = "1760700000",
+    installed: str | None = None,
+):
+    """daniel-pi's series; `installed` is the host package's, absent on an older updater."""
     labels = {"host": "daniel-pi"}
+    package = labels | {"package": "homelab-daniel-pi", "sha": installed}
     return {
+        host_wait.INSTALLED: [{"metric": package, "value": [0, "1"]}]
+        if installed
+        else [],
         host_wait.APPLIED: [{"metric": labels | {"sha": sha}, "value": [0, "1"]}],
         host_wait.RECONCILE_OK: [{"metric": labels, "value": [0, ok]}],
         host_wait.LAST_SUCCESS: [{"metric": labels, "value": [0, success]}],
@@ -433,6 +443,38 @@ def test_a_held_host_ends_deploy_failed_naming_the_clear_hold_command():
     assert "sudo /usr/lib/homelab/homelab-updater --clear-hold" in outcome.detail
 
 
+def test_a_host_held_with_the_merge_installed_ends_deploy_failed_at_once():
+    fetch, _ = _prom(_series(sha="c" * 12, ok="0", installed=MERGE[:12]))
+    outcome, sleeps = _wait(_pi(), fetch, [_at(12, 0)])
+    assert outcome and outcome.verdict == "deploy-failed"
+    assert sleeps == []
+
+
+def test_a_host_held_on_an_older_version_waits_for_its_one_try_at_the_merge():
+    held, _ = _prom(_series(sha="c" * 12, ok="0", installed="d" * 12))
+    fresh, _ = _prom(_series(installed=MERGE[:12]))
+    answers = iter([held] * 4 + [fresh] * 4)
+    outcome, sleeps = _wait(
+        _pi(), lambda url, timeout: next(answers)(url, timeout), [_at(12, 0)]
+    )
+    assert outcome is None and len(sleeps) == 1
+
+
+def test_a_host_still_held_past_its_deadline_ends_deploy_failed():
+    held, _ = _prom(_series(sha="c" * 12, ok="0", installed="d" * 12))
+    outcome, sleeps = _wait(_pi(), held, [_at(12, 0), _at(13, 0)])
+    assert outcome and outcome.verdict == "deploy-failed"
+    assert len(sleeps) == 1
+
+
+def test_a_held_host_the_merge_reaches_through_a_shared_package_is_stuck():
+    target = replace(_pi(), via=frozenset({"homelab-tools"}))
+    fetch, _ = _prom(_series(sha="c" * 12, ok="0", installed="d" * 12))
+    outcome, sleeps = _wait(target, fetch, [_at(12, 0)])
+    assert outcome and outcome.verdict == "deploy-failed"
+    assert sleeps == []
+
+
 def test_a_first_parent_with_no_enable_link_ends_deferred_naming_the_start_command():
     fetch, _ = _prom(_series(sha="c" * 12))
     outcome, sleeps = _wait(_pi(armed=False), fetch, [_at(12, 0)])
@@ -445,7 +487,7 @@ def test_a_first_parent_with_no_enable_link_ends_deferred_naming_the_start_comma
 def test_a_mid_day_merge_waits_until_the_host_applies_printing_its_wait_once(capsys):
     stale, _ = _prom(_series(sha="c" * 12))
     fresh, _ = _prom(_series())
-    answers = iter([stale] * 9 + [fresh] * 3)
+    answers = iter([stale] * 12 + [fresh] * 4)
     outcome, sleeps = _wait(
         _pi(),
         lambda url, timeout: next(answers)(url, timeout),
@@ -483,7 +525,7 @@ def test_a_mid_day_merge_on_the_pi_with_its_poll_armed_waits_until_the_host_appl
     target = host_wait._target("daniel-pi", tree, REPO)
     stale, _ = _prom(_series(sha="c" * 12))
     fresh, _ = _prom(_series())
-    answers = iter([stale] * 3 + [fresh] * 3)
+    answers = iter([stale] * 4 + [fresh] * 4)
     outcome, sleeps = _wait(
         target,
         lambda url, timeout: next(answers)(url, timeout),
@@ -504,7 +546,7 @@ def test_a_host_unsettled_past_its_deadline_ends_deferred_with_its_last_success(
 def test_the_deadline_counts_fires_from_the_first_query_not_from_the_merge():
     stale, _ = _prom(_series(sha="c" * 12))
     fresh, _ = _prom(_series())
-    answers = iter([stale] * 6 + [fresh] * 3)
+    answers = iter([stale] * 8 + [fresh] * 4)
     outcome, sleeps = _wait(
         _pi(),
         lambda url, timeout: next(answers)(url, timeout),
@@ -516,7 +558,7 @@ def test_the_deadline_counts_fires_from_the_first_query_not_from_the_merge():
 def test_an_unreachable_prometheus_is_not_settled_and_keeps_waiting():
     down, _ = _prom(loopback=REFUSED, cluster=REFUSED)
     up, _ = _prom(_series())
-    answers = iter([down, down] + [up] * 3)
+    answers = iter([down, down] + [up] * 4)
     outcome, sleeps = _wait(
         _pi(),
         lambda url, timeout: next(answers)(url, timeout),

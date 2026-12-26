@@ -57,7 +57,7 @@ and the bedtime/wake routines that drive them.
   after any HA restart, deliberately sidestepping the stale-override-restore trap below.
 - **The fan step reads an accumulator, re-seeded after a quiet spell.** The nudge drives off the
   `input_number.bedroom_fan_expected_level` accumulator, not the laggy DREO cloud percentage, so
-  rapid turns accumulate. A voice, app or remote change sets fan-manual but leaves the
+  rapid turns accumulate. An app or remote change sets fan-manual but leaves the
   accumulator stale. So the first turn after 30 s without a nudge re-seeds it from the live fan
   level; 30 s outlasts the ~6 s DREO ack, so a burst never re-seeds from its own echo. A turn
   engages `bedroom_fan_manual` and ignores the night/sleep caps — you are in control until a B4
@@ -97,28 +97,19 @@ and the bedtime/wake routines that drive them.
   restart.
 
 ## Presence, adaptive lighting and the mediator
-- **Too-bright arrival blip (since 2026-06-19).** `automation.bedroom_presence_blip_too_bright` is a
-  sibling of `bedroom_presence_on`: same arrival edge (`binary_sensor.aqara_fp300_presence` -> on),
-  but the lux gate is **inverted** (`binary_sensor.bedroom_auto_light_allowed` == off) plus
-  `manual_off` off, `bedroom_sleep_mode` off, `person home`, and lights off. Sleep mode is there because
-  the FP300 loses a still sleeper, and finding them again reads as an arrival. When you walk in but it's too bright to
-  auto-light, it calls `script.bedroom_blip` (off -> 15% warm 2700K ~1s -> off) so you get an
-  acknowledgement instead of silence. `bedroom_blip` is the inverse of `bedroom_alert_pulse` — it
-  needs NO `scene.create` snapshot because it only runs with the lights already off, so a plain
-  `turn_off` restores the known state. No feedback loop: it fires only at T1 illuminance >= 90 (bright
-  ambient), and a ~1s blip can't satisfy `presence_on`'s `below: 90 for: 30s`. No cooldown initially;
-  add a trigger `for:` debounce if presence flapping makes it chatty.
-  **Tap Dial button-1 HOLD blips too (since 2026-06-20).** The "reset to auto" branch in
-  `bedroom_tap_dial_control` calls the SAME `script.bedroom_blip` when its lux-gated apply
-  (`script.bedroom_apply_natural_gated`) leaves the lights off — i.e. `bedroom_auto_light_allowed` ==
-  off (too bright) AND the sun is up AND the lights were already off before the reset (a `was_off` snapshot
-  taken before the apply, so a reset that turns an already-on light off doesn't double-up the visible
-  feedback with a blip). Same too-bright acknowledgement as the arrival blip, but button-driven (not
-  lux-driven), so there is no feedback-loop concern at all.
+- **A bright room stays off, and only a button gets an answer.** Someone who walks into a room at or
+  above the lux gate gets no light and no flash (operator, 2026-12-25). The Tap Dial button-1 HOLD
+  still flashes. The "reset to auto" branch in `bedroom_tap_dial_control` calls `script.bedroom_blip`
+  (off -> 15% warm 2700K ~1s -> off) when its lux-gated apply (`script.bedroom_apply_natural_gated`)
+  leaves the lights off: `bedroom_auto_light_allowed` == off (too bright), the sun is up, and the
+  lights were already off before the reset. `was_off` is a snapshot taken before the apply, so a reset
+  that turns a lit light off does not flash as well. `bedroom_blip` is the inverse of
+  `bedroom_alert_pulse`: it needs no `scene.create` snapshot, because it only runs with the lights
+  already off, and a plain `turn_off` restores the known state.
   **Sun-aware HOLD reset (since 2026-06-21).** `script.bedroom_apply_natural_gated` now lights when the
   lux gate allows **OR `sun.sun` is `below_horizon`** (no longer lux-only). Root cause it fixes: the FP300
   illuminance LAGS ~100 s after the bulbs switch off (sleepy `light_sampling: low` sensor — see the
-  feedback-loop caveat above), so right after a manual/voice off the gate read "bright" and the HOLD reset
+  feedback-loop caveat above), so right after a manual off the gate read "bright" and the HOLD reset
   just blipped; you had to HOLD a SECOND time once the sensor caught up (confirmed live via history:
   illuminance held 553 for ~100 s, lights came on only once it dropped < 50). At night a stale-bright
   reading is physically impossible, so sun-below-horizon makes one HOLD light reliably; by day live lux
@@ -127,11 +118,6 @@ and the bedtime/wake routines that drive them.
   so the reset can't both light and blip. A `light_sampling: high` write to shrink the lag was attempted
   but did NOT land (sleepy-device downlink not accepted — the FP300 kept reporting `low`); the sun term is
   the deterministic, git-managed fix and doesn't depend on it.
-  **`script.bedroom_blip` is the SINGLE source of truth for the blip flash** (off -> 15% warm 2700K ->
-  off). Both the arrival automation AND this Button 1 HOLD branch reference that one script — never
-  re-roll an inline flash — so the acknowledgement is identical by construction and can't drift. Any
-  future "the lights stayed off on purpose, acknowledge it" feedback should call `script.bedroom_blip`
-  too (it requires the lights already off — no snapshot; each caller must enforce that precondition).
   **Verification gotcha:** an automation's `entity_id` derives from its `alias` (slugified) at
   first creation, NOT its `id` — so `bedroom_fan_temperature` (id) is
   `automation.bedroom_fan_temperature_control` (alias) in the state machine / recorder DB. Query by
@@ -168,41 +154,57 @@ and the bedtime/wake routines that drive them.
   marks the bulbs manually controlled. AL then leaves them alone until they turn off or the wake
   ramp releases them. Without the option, AL replaces both values on every turn-on from off.
   - **A script or a scene names both brightness and color.** Naming one pauses AL for both, so the
-    bulb keeps its last value for the other. A voice command such as "set the bedroom lights to 50%"
-    from off therefore comes on at 50% in the last color.
-  - **A bare turn-on gets AL's level.** "Turn on the bedroom lights" by voice or from the dashboard
+    bulb keeps its last value for the other. A 50% set in the app from off therefore comes on at 50%
+    in the last color.
+  - **A bare turn-on gets AL's level.** A plain "on" from the app or the dashboard
     gives about 100% by day and 1% while AL's sleep switch is on.
   - **`bedroom_color_track` writes only while AL is paused for color.** It reads
     `manual_control_color`, because its own write would pause an AL that is driving the lights.
+  - **`bedroom_color_track` sends only when the color has moved.** It looks every 15 min and writes
+    when AL's color is 50 K or more from what some bulb shows (`color_step_due`), so it sends nothing
+    after sunset or around midday (operator, 2026-12-25: every write is a radio command).
+    Each write fades over 890 s, so the color is at most one 15-minute step behind the sun. A bulb
+    that `bedroom_bulb_check` finds behind the others gets the next one.
   - **After a hand dim, AL is paused for color too.** The color then stays where it was until the
     lights turn off, unless a script had set it.
-  - **The red alert flash keeps each bulb's owner.** The flash and the restore pause AL for every bulb.
-    `script.bedroom_alert_pulse` reads both pause lists first, and gives each lit bulb its old setting
-    1 s after the restore.
-  - **AL's `lights` names the three bulbs, not the group.** An unavailable group has no members, so AL
-    would drop the bulbs in a Zigbee outage and forget which ones a person had set.
+  - **The red alert flash keeps the lights' owner.** The flash and the restore pause AL.
+    `script.bedroom_alert_pulse` reads both pause lists first, and gives lights that are still on their
+    old setting 1 s after the restore.
+  - **AL drives `light.bedroom_bulbs` as one light.** `expand_light_groups: false` stops it from
+    commanding each bulb. AL sees a command only when it names a light on its own list, and no command
+    names a bulb.
 - **Lights keep their owner through an HA restart (`bedroom_al_pause_persist`).** AL keeps its pause
   list in memory only, and adapts every lit bulb as it loads.
-  - **The record.** `input_text.bedroom_al_paused_bulbs` lists the bulbs AL is paused for. The
+  - **The record.** `input_text.bedroom_al_paused_bulbs` holds `light.bedroom_bulbs` while AL is paused. The
     automation calls `homeassistant.save_persistent_states` after each change, because HA otherwise
     saves helpers every 15 min and the pod never stops cleanly.
   - **The load.** AL loads with `only_once: true`, so it adapts nothing by itself. The automation
-    waits up to 60 s for the bulbs to report. It names them itself, because the group has no members
-    until one reports. Then it pauses AL for each recorded bulb that is not off, and
-    sets `only_once: false`. AL adapts the bulbs it still owns at that moment. A reload of the
+    waits up to 60 s for Zigbee2MQTT to report the lights. It pauses AL again when the record says so
+    and the lights are not off, and sets `only_once: false`. AL adapts lights it owns at that moment. A reload of the
     AL integration alone takes the same path.
   - **What it does not restore.** The record does not say which of brightness and color was paused,
     so a bulb that was paused for one comes back paused for both.
-- **A lost "off" is sent again (`bedroom_lights_off_retry`).** When a bulb's reply to "off" is lost,
-  Zigbee2MQTT publishes no state and HA keeps the bulb `on`, so the group stays `on` too.
-  - **What it does.** 10 s after the group is turned off, it sends "off" again to each bulb that
-    still reads `on`. It repeats every 10 s, for up to 2 min.
+- **One radio message reaches all three bulbs.** The only member of `light.bedroom_lights` is
+  `light.bedroom_bulbs`, Zigbee2MQTT's group `Bedroom Bulbs`, so every script, the app and Adaptive
+  Lighting send one command for the three. The level, the color and the transition are those a bulb
+  would have been sent.
+  - **No bulb answers.** Zigbee2MQTT shows all three as changed once the message is out, so a bulb that
+    missed it looks right in HA until something asks it. `bedroom_bulb_check` asks twice an hour, and
+    `bedroom_lights_off_retry` asks after each "off".
+  - **After a bulb answers, the group copies it.** `light.bedroom_lights` then shows that bulb's level
+    and color, not the mean of the three. It reads `off` only when all three do.
+  - **The group lives in Zigbee2MQTT, not in git.** `k8s/roles/zigbee2mqtt/CLAUDE.md` has how to make it
+    again. Without it, `light.bedroom_lights` is unavailable and no automation lights the room.
+- **An "off" is sent again (`bedroom_lights_off_retry`).** A bulb that missed the "off" stays lit while
+  HA reads all three off.
+  - **What it does.** 10 s after the group is turned off, it sends "off" once more whatever HA shows,
+    and asks each bulb for its state. While one answers `on`, it repeats every 10 s, for up to 2 min.
   - **What starts it.** A `light.turn_off` call that names `light.bedroom_lights`. The mediator, the
-    blip, the Tap Dial, voice and the dashboard all send one, so a new caller needs no change. An
+    blip, the Tap Dial, the app and the dashboard all send one, so a new caller needs no change. An
     "off" sent to an area, or a `light.toggle`, does not start it.
   - **What stops it.** Any `light.turn_on` of the group or of a bulb.
-  - **It sets manual-off for a person's lost "off".** `bedroom_manual_light_detect` needs a `user_id`,
-    and the resend carries none.
+  - **It sets manual-off when Zigbee2MQTT could not send a person's "off".** `bedroom_manual_light_detect`
+    needs a `user_id`, and the resend carries none.
   - **`bedroom_color_track` does not write while the FP300 reads `off`,** so a bulb that is still
     falsely `on` after the last retry is not relit in an empty room.
   - **An arrival still lights the room.** When the reply stays lost past the retries, the group reads
@@ -216,8 +218,7 @@ and the bedtime/wake routines that drive them.
   level set by hand (*A level set by hand wins over the wake light* below); `natural`/`off` are
   pass-through (the caller pre-gates). The mediator DELEGATES to the existing
   primitives (`apply_natural`/`apply_wake`/`light.turn_off`) — it does not reimplement them.
-  `bedroom_fan_set` is `auto`→`apply_fan` / `boost`→max+override (arms `expected_level=9`) /
-  `off`→arms `expected_level=0`, then `fan.turn_off`. **The manual Tap Dial is a DECLARED EXEMPTION** (writes directly, by design —
+  `bedroom_fan_set` is `auto`→`apply_fan` / `off`→arms `expected_level=0`, then `fan.turn_off`. **The manual Tap Dial is a DECLARED EXEMPTION** (writes directly, by design —
   intentional/ungated, and its brightness dial is a latency-sensitive relative step), as are
   `apply_natural_gated`, `bedroom_blip`, `bedroom_alert_pulse`, `bedroom_color_tracking`,
   `bedroom_bulb_rejoin_sync`, `bedroom_lights_off_retry`, and `bedroom_fan_startup_reconcile`. The allowed writer set is enforced **HARD** by the
@@ -230,14 +231,17 @@ and the bedtime/wake routines that drive them.
   `reason` from the declared vocabulary (`MEDIATOR_REASONS`) — a missing/typo'd reason or the
   unquoted-`off`→YAML-`false` no-op fails CI. Add a new reason to `MEDIATOR_REASONS` when you add
   one to the mediator.
+- **The bulbs are asked what they really show twice an hour (`bedroom_bulb_check`).** Home Assistant
+  shows what Zigbee2MQTT last assumed of a bulb, so a bulb that missed a command can look right. The
+  check reads all three while the lights are on and writes one log line, and it changes no light.
+  `docs/services/zigbee2mqtt-bulb-routes.md` counts the lines.
 - **A bulb that rejoins Zigbee copies the bulbs that stayed (`bedroom_bulb_rejoin_sync`).** A bulb
   misses every command sent while it is off the mesh, and `light.bedroom_lights` shows no mismatch,
   because the group ignores an unavailable member. When one bulb comes back, the automation waits
   5 s, then writes the other bulbs' state, brightness and color to that bulb only. It retries for up
   to about 35 s until the bulb matches.
-  - **It reads the peers back first.** A command can reach a bulb while its acknowledgement is lost
-    on a broken return route. Zigbee2MQTT then logs `Delivery failed` and publishes no state, so HA
-    keeps the state from before the command. Before the copy, the automation publishes a `get` to
+  - **It reads the peers back first.** HA shows a peer as the last group command left it, whether or not
+    the peer obeyed. Before the copy, the automation publishes a `get` to
     `zigbee2mqtt/<ieee>/get` for each peer and waits 3 s for the bulbs' own reports. On 2026-12-18
     the peers read `off` in HA while lit, and the sync turned the returning bulb off. A peer whose
     read-back is also lost still holds its stale state.
@@ -250,21 +254,19 @@ and the bedtime/wake routines that drive them.
     wins.
   - **Home Assistant restart.** A bulb still away when HA starts is repaired on its return, through
     `unknown`. A bulb that returns while HA is down is not repaired.
-  - **Other automations.** `bedroom_color_track` parks while one bulb is off-color, because the group
-    averages its members, and resumes once the bulb matches. `bedroom_presence_on` does nothing while
+  - **Other automations.** `bedroom_presence_on` does nothing while
     a stale bulb holds the group `on`, so an arrival in the seconds before the sync turns that bulb
     off leaves the room dark. `bedroom_absence_off` writes the group, and the sync then copies `off`.
-  - **Adaptive Lighting.** The write marks the bulb manually controlled, so the last step gives it the
-    same `manual_control` setting as its peers. Otherwise AL would keep moving them and not it.
+  - **Adaptive Lighting.** AL drives the group, so a write to one bulb does not pause it.
 - **`files/scripts/lighting.yaml` — the "natural lighting state" dispatcher (shipped verbatim, like
   automations/scenes; wired via `script: !include_dir_merge_named scripts/`; an edit rolls the pod).**
   `script.bedroom_apply_natural` sets the bedroom group to what it would be with no manual
   intervention RIGHT NOW: an ordered `choose:` of time-based **exceptions** (brightness overrides
   on AL's natural color) with **AL color + ambient-fill brightness (`natural_brightness(hour,
   illuminance)` macro) as `default:`**. The `ambient_lux` macro gives it 0 lx while the lights are above
-  the nightlight and for 2 min after they go off, because the FP300 then reads the lamps and not the day. AL is a color source at turn-on; the per-minute
-  `automation.bedroom_color_tracking` (id `bedroom_color_track`) slow-drifts color toward AL every
-  5 min while in auto so brightness sticks but color follows the sun (see item 5b in the brief).
+  the nightlight and for 2 min after they go off, because the FP300 then reads the lamps and not the day. AL is a color source at turn-on;
+  `automation.bedroom_color_tracking` (id `bedroom_color_track`) moves the color toward AL every
+  15 min while in auto, so brightness sticks but color follows the sun.
   The FIRST exception is the night-time dim nightlight (`scene.bedroom_nightlight`) when
   `bedroom_sleep_mode` is on OR it's 00:00–05:00 — so a presence re-trigger doesn't blast
   you (it wins over the wake ramp; at wake time sleep_mode is cleared and hour≥5, so it's false).
@@ -365,19 +367,18 @@ and the bedtime/wake routines that drive them.
   broker answers after a restart.
 
 ## Manual override, bedtime and wake
-- **Manual light detect (since 2026-06-21).** `automation.bedroom_manual_light_detect` makes a
-  hand/voice/dashboard turn-off of `light.bedroom_lights` engage `input_boolean.bedroom_manual_off`
+- **Manual light detect (since 2026-06-21).** `automation.bedroom_manual_light_detect` makes an
+  app or dashboard turn-off of `light.bedroom_lights` engage `input_boolean.bedroom_manual_off`
   (and a manual turn-on clear it) — the SAME override the Tap Dial's power button sets. Without it, an
   external "off" was re-lit ~30s later by `bedroom_presence_on`'s dusk-lux trigger: the bulbs going
   dark drop the FP300 illuminance below the gate (the documented lights-dominate-illuminance feedback
-  loop), and only the Tap Dial — not Google Assistant / the dashboard tile / the app — had been
-  engaging manual-off. Confirmed live via the logbook (voice `google_assistant_command` OnOff-off →
+  loop), and only the Tap Dial — not the dashboard tile / the app — had been
+  engaging manual-off. Confirmed live via the logbook (an off by voice →
   `presence_on` numeric-state relight 36s later). It counts a change as manual only when
-  **`trigger.to_state.context.user_id is not none`**. Google Assistant, the dashboard and the
+  **`context.user_id is not none`**. The dashboard and the
   companion app set a `user_id`; none of the automations do. `parent_id is none` cannot tell the
   two apart: an automation started by an MQTT, time or time_pattern trigger runs in a root
-  context, so every Tap Dial and wake-ramp write also has no `parent_id` (#8384). The same
-  `user_id` gate guards `bedroom_sleep_mode_fan`. The known miss is a light change made outside HA
+  context, so every Tap Dial and wake-ramp write also has no `parent_id` (#8384). The known miss is a light change made outside HA
   (the Z2M frontend, a direct Zigbee bind), which carries no `user_id`; no such bind exists.
   `bedroom_fan_manual_detect` keeps its `parent_id` test, because the DREO RF remote has no
   `user_id` and its expected-level check covers the self-echo. A `from_state` unavailable/unknown
@@ -395,7 +396,7 @@ and the bedtime/wake routines that drive them.
   **A B2 press fades in 20 s and ends dark** (`lights_out`; the operator asked for one press on
   2026-12-23). `script.bedroom_lights_out` waits out the fade, then sends a plain "off" through the
   mediator. Only a person's choice of a light cancels the "off": a hold that lights the amber, button 1,
-  the light dial, voice, a scene. An automation's write does not, so the room still ends dark after a red
+  the light dial, the app, a scene. An automation's write does not, so the room still ends dark after a red
   alert flash or the repair of a bulb that rejoins Zigbee. A flash that was running at the press puts the
   old level back until the "off". The watch's Bedtime mode starts no fade of its own during the wait. A press
   just after the watch's Bedtime mode restarts the routine, so it still ends dark.
@@ -409,7 +410,7 @@ and the bedtime/wake routines that drive them.
   mid-fade. The bulb does the
   brightness+color ramp internally (single Zigbee command, ZCL caps ~6553s), so an HA/Z2M restart
   mid-fade doesn't abort it — only a bulb power-cycle would. Triggered by `automation.bedroom_bedtime`
-  off `binary_sensor.pixel_watch_3_bedtime_mode` → on (gated `person.daniel == home`), off the bedtime prompt's button, and off a **Tap
+  off `binary_sensor.pixel_watch_3_bedtime_mode` → on (gated `person.daniel == home`), and off a **Tap
   Dial button-2 (Sleep) press** (`bedroom_tap_dial_control`). **Charging is deliberately
   NOT a trigger** (operator charges in-room). **Fan stays temperature-responsive, just bounded to a
   seasonal band:** when `bedroom_sleep_mode` is on, `bedroom_apply_fan`/`fan_target_level` apply an
@@ -475,7 +476,7 @@ and the bedtime/wake routines that drive them.
   level stops the wake light for that morning, as "off" does, and that a brighter one holds until the
   ramp passes it. The watch's alarm is not affected.
   - **What counts as a hand.** `bedroom_wake_hand_level_detect` hears each `light.turn_on` of the group
-    that carries a `user_id`: voice, the dashboard, a scene. The Tap Dial's writes carry none, so its
+    that carries a `user_id`: the app, the dashboard, a scene. The Tap Dial's writes carry none, so its
     light dial, B2 press and B2 hold call `script.bedroom_wake_hand_level` themselves. A new control
     that writes a level from an automation has to call it too.
   - **A lost Zigbee reply cannot stop the ramp.** The script records what the person asked for
@@ -510,9 +511,8 @@ and the bedtime/wake routines that drive them.
   45 min after the wake anchor. `bedroom_auto_light_allowed`,
   `bedroom_absence_off` and `bedroom_color_track` read the sensor,
   so a fallback morning no longer lets absence-off cut the ramp (#8383).
-  `bedroom_purifier_hold` calls `wake_elapsed` inline instead: the sensor turns on only at its
-  minute refresh, and the alarm reset clears sleep mode at the alarm second, so reading it would
-  drop the hold for an instant. `bedroom_apply_natural` calls it inline for the same reason.
+  `bedroom_apply_natural` calls `wake_elapsed` inline instead: the sensor turns on only at its
+  minute refresh, and the alarm reset clears sleep mode at the alarm second.
 - **HISTORY — the wake ramp stopped reading sleep quality on 2026-08-16.** The short-night
   softening and the "you slept N h" note were removed: their only source, `sensor.pixel_9_pro_sleep_duration`, no
   longer exists on either device. The `wake_brightness` comment in `custom_templates/lighting.jinja`
@@ -522,7 +522,8 @@ and the bedtime/wake routines that drive them.
 
 Zigbee2MQTT keeps each device's settings on the device and in its own data volume, not in
 git, so a re-pair resets them. These tables are the intended setting set for the bedroom's
-battery devices and the desk surge strip. To restore it after a re-pair, apply each row marked *re-apply* with
+battery devices, the desk surge strip and the air purifier's plug. To restore it after a re-pair,
+apply each row marked *re-apply* with
 `scripts/z2m/set_device_option.sh '<device>' <key> <value>`, top to bottom, as the
 `z2m-device-setting` skill describes. A row marked *skip* is not re-applied.
 
@@ -586,6 +587,15 @@ it in `devices.yaml`, so a re-pair drops it too. Apply it with
 | Key | Value | Status | Action | Why |
 |---|---|---|---|---|
 | `availability` | `{"timeout": 150}` | applied | apply with `--options` | Minutes. The dial checks in about every 124 minutes, so the global 60-minute `availability.passive.timeout` reads it offline for about an hour of each cycle. 150 clears one check-in with margin. The global value stays at 60, because `bedroom_sensor_offline_alert` relies on it to catch an FP300 dropout. |
+
+### Air Purifier
+
+The purifier's plug is a Third Reality 3RSP02028BZ. It takes `off`, `previous` or `on` as the state it
+powers up in.
+
+| Key | Value | Status | Action | Why |
+|---|---|---|---|---|
+| `power_on_behavior` | `on` | deliberate | re-apply | No automation turns the plug on, so a power cut must not leave the purifier off. |
 
 ### Desk Surge Protector Strip
 

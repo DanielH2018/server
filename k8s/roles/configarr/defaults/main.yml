@@ -39,3 +39,63 @@ configarr_k8s_cpu_limit: "500m"
 configarr_k8s_mem_limit: 256Mi
 configarr_k8s_cpu_request: "50m"
 configarr_k8s_mem_request: 16Mi
+
+# The operator's hand-made anime formats: every custom format named "Anime Profile <id>" in
+# Sonarr, each one release-title pattern, with its score in the Anime profile. The template
+# turns a row into a definition and a score, so an edit in Sonarr reverts on the next sync.
+# `rename: true` also puts the format's name in a renamed file. YAML single quotes keep a
+# pattern's backslashes as they are.
+configarr_k8s_anime_formats:
+  - {id: "1_1_0", score: 500, rename: true, pattern: '(multi[ ._-]?audio)'}
+  - {id: "1_1_1", score: 100, rename: true, pattern: '(uncut|unrated|uncensored|\b(AT[-_. ]?X)\b)'}
+  - {id: "1_1_2", score: 0, rename: true, pattern: '(dual[ ._-]?audio)'}
+  - {id: "2_2_0", score: 4000, pattern: '(deanzel|\bZR\b|\bCTR\b|\bSCY\b|\bMK\b|TTGA)'}
+  - {id: "2_2_1", score: 4000, pattern: '(\bShir\b|LostYears|BluDragon|KAWAiREMUX)'}
+  - {id: "2_2_2", score: 4000, pattern: '(\bAC\b|ShadyCrab|Rasetsu|Raizel|Dragon-Releases)'}
+  - {id: "2_2_3", score: 4000, pattern: '(\[Spark\]|-Spark\b|\bREVO\b|\bSRLS\b|ANThELIa)'}
+  - {id: "2_2_4", score: 4000, pattern: '(\[Vanilla\]|-Vanilla\b|\bAP\b)'}
+  - {id: "2_2_5", score: 3750, pattern: '(E[.-]N[.-]D)'}
+  - {id: "2_2_6", score: 3500, pattern: '(\bHAiKU\b|Exiled-Destiny|\b(E-D)\b|Koten[ ._-]Gars)'}
+  - {id: "2_2_7", score: 3500, pattern: '(\[GHOST\]|-GHOST\b|\[NPC\]|-NPC\b|\bCBM\b)'}
+  - {id: "2_2_8", score: 3500, pattern: '(\bKH\b|\bCBT\b|\[naiyas\]|-naiyas\b|ShowY|Kametsu|\bPn8\b|Hark0N)'}
+  - {id: "2_2_9", score: 3000, pattern: '(MKVULTRA|iAHD|ANiHLS)'}
+  - {id: "2_2_10", score: 3000, pattern: '(\bBMF\b|\[STRiFE\]|-STRiFE\b)'}
+  - {id: "2_2_11", score: 3000, pattern: '(\bDHD\b|RedBlade|TENEIGHTY|WaLMaRT)'}
+  - {id: "2_2_12", score: 2500, pattern: '(\bRH\b|\[Prof\]|-Prof\b)'}
+  - {id: "2_2_13", score: 2500, pattern: '(\[YURASUKA\]|-YURASUKA\b|karios|Arukoru)'}
+  - {id: "2_2_14", score: 2000, pattern: '(DragsterPS)'}
+  - {id: "2_2_15", score: 1500, pattern: '(xPearse|\bMCR\b|\bKS\b|KiyoshiStar)'}
+  - {id: "2_2_16", score: 1000, pattern: '(\b(A-L)\b)'}
+  - {id: "2_2_17", score: 501, pattern: 'dual[ ._-]?audio|EN\+JA|JA\+EN'}
+  - {id: "2_2_18", score: 300, pattern: '(Erai-raws|KAN3D2M)'}
+  - {id: "2_2_19", score: 250, pattern: '(HorribleSubs|SubsPlease|SallySubs)'}
+  - {id: "2_2_20", score: 200, pattern: '(\[meta\]|-meta\b|BlueLobster)'}
+  - {id: "2_2_21", score: 200, pattern: '(\[Mysteria\]|-Mysteria\b|Asenshi)'}
+  - {id: "2_2_22", score: 150, pattern: '(\bGJM\b|kBaraka)'}
+  - {id: "2_2_23", score: 100, pattern: '\b(?:(Blu-?Ray|BDMux|BD(?!$))|(B[DR]Rip))(?:\b|$|[ .])/ix'}
+  - {id: "2_2_24", score: 100, pattern: '(\bCH\b|\bFFF\b|Licca|Soldado|SNSbu)'}
+  - {id: "2_2_25", score: 100, pattern: '(Coalgirls|BlurayDesuYo|DameDesuYo|\bPAS\b)'}
+  - {id: "2_2_26", score: 50, pattern: '(\[Orphan\]|-Orphan\b|\[Yabai\]|-Yabai\b|\bNii-sama\b)'}
+  - {id: "2_2_27", score: 50, pattern: '(\[Doki\]|-Doki\b|\[Chihiro\]|-Chihiro\b|Final8)'}
+  - {id: "2_2_28", score: 50, pattern: '(\[tenshi\]|-tenshi\b|SHiN-gx)'}
+  - {id: "2_2_29", score: 25, pattern: '(AkihitoSubs|\bASW\b|Commie)'}
+  - {id: "2_2_30", score: 15, pattern: '\b(WEB[-_. ]?DL|WebHD|[. ]WEB[. ](?:[xh]26[45]|DDP?5[. ]1)|[. ](?-i:WEB)$|\d+0p(?:WEB-DLMux|\b\s\/\sWEB\s\/\s\b))/ix'}
+  - {id: "2_2_31", score: 10, pattern: '(Web-?Rip|WEBMux)/ix'}
+  - {id: "2_2_32", score: 5, pattern: '\b(?:(1080p|1920x1080|1440p|FHD|1080i|4kto1080p))\b'}
+  - {id: "2_2_33", score: 3, pattern: '\d(v4)\b'}
+  - {id: "2_2_34", score: 2, pattern: '\d(v3)\b'}
+  - {id: "2_2_35", score: 1, pattern: '(10.?bit|hi10p)'}
+  - {id: "2_2_36", score: 1, pattern: '\d(v2)\b'}
+  - {id: "2_2_37", score: -10000, pattern: '(\[Judas\]|-Judas|\[Cleo\]|-Cleo)'}
+  - {id: "2_2_38", score: -10000, pattern: '(AnimeRG|bonkai77|URANiME)'}
+  - {id: "2_2_39", score: -15000, pattern: '(\[Harunatsu\]|-Harunatsu\b)'}
+  - {id: "2_2_40", score: -15000, pattern: '(\[Pixel\]|-Pixel\b|\[EDGE\]|-EDGE\b|\[Ranger\]|-Ranger\b)'}
+  - {id: "2_2_41", score: -15000, pattern: '(SpaceFish|DeadFish|\bDB\b|Man\.K|\bHR\b)'}
+  - {id: "2_2_42", score: -15000, pattern: '(BakedFish|N[eo][wo]b[ ._-]?Subs|\bAnime[ .]Time\b)'}
+  - {id: "2_2_43", score: -15000, pattern: '(AnimeKaizoku|\[Kaizoku\]|-Kaizoku\b|\bCBB\b|phazer11)'}
+  - {id: "2_2_44", score: -15000, pattern: '(iPUNISHER|MiniTheatre|MiniFreeza|Mr\.Deadpool)'}
+  - {id: "2_2_45", score: -15000, pattern: '(NemDiggers|Project-gxs|youshikibi)'}
+  - {id: "2_2_46", score: -15000, pattern: '(\bMD\b|Pog42|mdcx)'}
+  - {id: "2_2_47", score: -15000, pattern: '(A-Destiny|TOPKEK|\bUwU\b|DARKFLiX)'}
+  - {id: "2_2_48", score: -15000, pattern: '(\[Maximus\]|-Maximus\b|\[224\]|-224\b)'}
+  - {id: "2_2_49", score: -15000, pattern: '(\[Davinci\]|-Davinci\b)'}

@@ -330,16 +330,6 @@ apart. A journal that `journalctl` hides from a user outside `adm` and `systemd-
 exits 75 rather than reading as a unit that never ran. `--dry-run` prints the command and the plan it
 would send.
 
-`lander [--pr N] [--since 6h]` reports the daniel-server batch lander on daniel-box
-(`probe_lib/lander.py`). It prints the newest pass with its `eligible` or `ineligible` line
-per PR, each landing the lander started with its exit code and `VERDICT:` line, and every
-other PR a pass in the window named, with the newest line about it. The verdict is about the
-lander, not the PRs. It exits 1 when the unit is not installed, when its newest run failed,
-when no pass ran within two timer periods plus `TimeoutStartSec`, or when the newest pass
-could not read daniel-server or GitHub. The landing logs sit under the operator's home. The
-agent user cannot list them, so that section says unreadable and the verdict stands on the
-journal alone.
-
 `builder [-n 5] [--since 24h]` reports the host-package builder on daniel-box
 (`probe_lib/builder.py`). It prints the reason and commit from `homelab_builder.prom`, the age
 of the last fetch, every version `homelab_repo.prom` says the repository serves, the newest
@@ -463,7 +453,7 @@ substring like `FreshRSS` also matches `Login · FreshRSS` and scores a broken a
 
 **The title is read back after the page settles, not taken from the navigate report.** A
 single-page app can pass through a title of its own before applying its configured one —
-homepage momentarily reads `Homepage` before `My Awesome Homepage` — and the report captures
+homepage momentarily reads `Homepage` before `Home` — and the report captures
 whichever moment load-complete caught. A single read fails a service whose title is correct
 half a second later, and looks like a rename.
 
@@ -887,8 +877,10 @@ at the `&`, which would turn a redirect the classifier allows into a background 
 ### `inject-nested-docs` (a `bash-pretool` arm)
 
 It *adds context* and never makes a decision. A role's `CLAUDE.md` and a `.claude/rules/*.md`
-load only when Read/Edit/Write touches a matching path. A `cat`/`sed -n` through Bash — the form
-auto mode instructs — loads neither (#2125). `.claude/hooks/inject-nested-docs.py` reads the paths a
+load when Read/Edit/Write touches a matching path, and since Claude Code 2.1.293 when a Bash
+command is one `cat`, `head`, `tail`, `sed -n` or `grep` of one file. Any other Bash command loads
+neither (#2125), such as a compound line or a read of several files. After a single-file read the doc
+can therefore arrive twice, once from each. `.claude/hooks/inject-nested-docs.py` reads the paths a
 command names, returns each ancestor `CLAUDE.md` and matching rule as `additionalContext` once
 per session, and once more after a compaction. It logs the row to
 `.claude/logs/instructions.log` as `bash_path_match` so the same log grades it. Every checkout writes that log in the primary checkout, because a log in a

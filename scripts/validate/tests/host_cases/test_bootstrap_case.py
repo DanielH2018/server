@@ -464,7 +464,7 @@ REPO_CALLS = (
     "update --error-on=any -o Dir::Etc::sourcelist=sources.list.d/homelab.sources"
     " -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0\n"
     "install -y homelab-tools\n"
-    "install -y homelab-updater homelab-daniel-pi\n"
+    "install -y --no-install-recommends homelab-updater homelab-daniel-pi\n"
 )
 REPO_SIMULATION = (
     "".join(

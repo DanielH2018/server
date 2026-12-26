@@ -63,11 +63,8 @@ in order (`land_lib/batch.py`). Your landing then prints `the landing that holds
 merged PR #N with its own` and goes on to the deploy and its verdict as usual. If that
 batch's run was red and the holder's own PR then passed alone, it prints `a batch that
 tested PR #N was not green; it lands alone` and gets a run of its own. When the holder's own
-PR was the red one, your landing waits on in the line. Neither is a fault. A waiting
-landing may also print `holding the next grant: started the run of #N ... before the turn`:
-it started its batch's CI run early, stacked on the holder's, and merges nothing until its
-own turn (`land_lib/next_grant.py`). `LAND_BATCH=0` stops one landing forming a
-batch.
+PR was the red one, your landing waits on in the line. Neither is a fault. `LAND_BATCH=0`
+stops one landing forming a batch.
 
 `cc-wait` waits at most 570s per run. Exit 75 means the landing is still running: re-run only
 `cc-wait land <n>`, never `land.sh`. A second `land.sh` for a PR whose landing is live ends
@@ -181,8 +178,9 @@ same blockers and exits 1 while one holds. It ends 1 as
 `gh-unauthenticated` when `gh` has no login, which needs the operator, not a retry. Cause
 `soak-failed` means the soak Job failed on the promoted revision, which `verify` holds next:
 report the services the printed `kubectl` command names, and stop. Cause `reconcile-held`
-means a host's failed reconcile holds its updates, and its `--clear-hold` needs root: report
-the host and the command the detail names, and stop. A
+means a host's failed reconcile holds its updates. When this PR's host package is the fault, land
+the fix: a held host installs a newer host package by itself, once per version. Otherwise report
+the host and the `--clear-hold` command the detail names, which needs root, and stop. A
 `nothing-to-deploy` whose detail says a tag "is suspended" means Flux applies nothing for that
 tag until a PR removes its `flux_suspend`; the suspend PR itself ends this way. The same wait on a
 PR that also owes a plane ends `needs-manual-apply`, and one that changes a host package goes

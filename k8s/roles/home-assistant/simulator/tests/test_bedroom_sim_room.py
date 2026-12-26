@@ -4,7 +4,15 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 import pytest
-from bedroom.room import BULB_ACK, BULBS, NEXT_ALARM, PRESENCE, TRACKER, Room
+from bedroom.room import (
+    BULB_ACK,
+    BULB_GROUP,
+    BULBS,
+    NEXT_ALARM,
+    PRESENCE,
+    TRACKER,
+    Room,
+)
 
 BULB = BULBS[0]
 
@@ -50,6 +58,21 @@ def test_a_bulb_fades_while_its_report_gives_the_end_state(house: House):
     house.wait(30)
     assert house.room.bulbs[BULB].level_at(house.now) == pytest.approx(150)
     assert house.bulbs[BULB]["brightness"] == 100
+
+
+def test_a_bulb_that_misses_a_group_command_reads_as_if_it_obeyed_until_asked(
+    house: House,
+):
+    house.room.command_group({"state": "ON", "brightness": 200})
+    house.wait(1)
+    house.room.fault(f"lost-command:{BULB}", 5)
+    house.room.command_group({"state": "OFF"})
+    house.wait(1)
+    assert house.room.bulbs[BULB].on
+    assert {report["state"] for report in house.bulbs.values()} == {"off"}
+    house.room.on_publish(f"zigbee2mqtt/{BULB.removeprefix('light.')}/get", "{}")
+    house.wait(1)
+    assert house.bulbs[BULB]["state"] == house.bulbs[BULB_GROUP]["state"] == "on"
 
 
 def test_a_lost_reply_leaves_home_assistant_with_the_old_state(house: House):

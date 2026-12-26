@@ -93,7 +93,44 @@
             ]
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "App"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Minutes"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Problem"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 190
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 9,
@@ -136,10 +173,10 @@
               "Time": true
             },
             "indexByName": {
-              "Value": 3,
+              "Value": 1,
               "arr": 0,
-              "message": 1,
-              "source": 2
+              "message": 2,
+              "source": 3
             },
             "renameByName": {
               "Value": "Minutes",

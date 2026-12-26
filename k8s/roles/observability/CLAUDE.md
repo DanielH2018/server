@@ -51,20 +51,22 @@ An alert stops at the first route it matches
 An inhibit on a warning needs a copy in `templates/config/alertmanager.yml.j2`
 (`tests/services/alertmanager/test_warning_escalation_exemptions.py`).
 
-## A warning posts to Discord only if it fires for longer than 15 minutes
+## A warning posts to Discord only if it fires for longer than 15 minutes, and never that it cleared
 
 Make a rule that reports one event critical, or give it a window well over that wait
 (`tests/services/alertmanager/test_alertmanager_grouping.py::test_a_warning_waits_fifteen_minutes_before_its_first_message`).
+A new route for a non-critical alert takes the `discord-warnings` receiver
+(`tests/services/alertmanager/test_alertmanager_routing.py::test_only_a_critical_posts_that_it_cleared`).
 
 ## A new host is one host-table entry: edit `files/rule-tables/`, run the generator, commit both
 
 Run `scripts/dev/gen_host_rules.py`, never a hand edit of the rule files
 (`scripts/dev/tests/repo_tools/test_gen_host_rules.py::test_the_committed_rule_files_are_the_render_of_their_tables_is_clean`).
 
-## A new scrape job needs a line in exactly one `ScrapeTargetDown` rule
+## A new scrape job needs its owner in `homelab:scrape_job_service:info`
 
-Add the job to one rule in `files/rules/scrape-targets.yaml` and to its flapping twin
-(`tests/services/alert_rules/test_scrape_target_rule_jobs.py`).
+Add the job to one line of that rule in `files/rules/scrape-targets.yaml`; `ScrapeTargetDown` and
+`ScrapeTargetFlapping` both read it (`tests/services/alert_rules/test_scrape_target_rule_jobs.py`).
 
 ## `HostCheckOverdue` is the backstop, and a new host check needs a `checks:` entry
 
@@ -82,7 +84,7 @@ A new file in `files/rules/` needs a promtool test in `tests/rules/` and an
 
 Do not add one; see the table header's `DECIDED:` marker.
 
-## A new routed entry rolls Prometheus, because `blackbox-ingress` renders one target per entry
+## A new routed entry reloads Prometheus, because `blackbox-ingress` renders one target per entry
 
 An entry opts out with `probe: false` (`tests/services/scraping/test_blackbox_ingress_targets.py`).
 
@@ -143,7 +145,8 @@ applies the whole object.
 ## One config change, one restart
 
 Each workload carries its own trigger. A
-ConfigMap edit rolls its own pod: the builder hashes the ConfigMap body into that pod template
+ConfigMap edit rolls its own pod, except where the reader re-reads the mount (below): the builder
+hashes the ConfigMap body into that pod template
 as `checksum/config` (`k8s/roles/observability/builder_lib/common.py:_checksum`). A Secret edit rolls
 through the renderer's restart annotation, which hashes the Secrets a pod template
 names without putting their bytes in the annotation. prometheus reads the
@@ -161,20 +164,28 @@ and the initContainer writes the new password. grafana is `Recreate`, so no serv
 SQLite file while the CLI runs. The renderer's restart annotation rolls grafana when the
 Secret changes.
 
-Two kinds of ConfigMap carry no hash. Prometheus mounts `prometheus-rules`
-as a directory and runs with `--config.auto-reload`, so a rule edit reloads in place and never
-rolls the `Recreate` pod
-(`k8s/roles/observability/builder_lib/metrics.py:DECIDED: rules reload in place`).
+Three kinds of ConfigMap carry no hash. Prometheus mounts `prometheus-config` and
+`prometheus-rules` as directories and runs with `--config.auto-reload`, so an edit to either
+reloads in place and never rolls the `Recreate` pod
+(`k8s/roles/observability/builder_lib/metrics.py:DECIDED: the config and the rules reload in place`).
 Grafana's file provisioner re-reads the dashboard ConfigMaps from their mounts every 30
 seconds, so a board edit rolls nothing either. The renderer's
 restart annotation hashes the ConfigMaps a pod mounts, but it skips every name in
 `scripts/renderer/renderer_lib/restart.py:RELOADED_IN_PLACE`. Without that list, a board edit
-would restart the `Recreate` grafana pod, and a rule edit would restart Prometheus.
-`scripts/renderer/tests/manifests/test_renderer_restart_fleet.py::test_a_board_or_rule_edit_moves_no_restart_value`
+would restart the `Recreate` grafana pod, and a config or rule edit would restart Prometheus.
+`scripts/renderer/tests/manifests/test_renderer_restart_fleet.py::test_a_board_rule_or_scrape_config_edit_moves_no_restart_value`
 renders the role and holds both values still across such an edit.
 
+**`observability-verify` proves a config edit loaded.** A config Prometheus refuses leaves the
+pod Ready on the old one. The builder writes a digest of `prometheus.yml` into a relabel rule
+that matches no metric, and the Job waits until the running config holds it and the last reload
+succeeded, then fails the deploy
+(`k8s/roles/observability/tests/test_observability_verify.py::test_a_config_that_never_loads_fails`).
+A rule-file edit renames no Job, so `PrometheusRuleReloadFailed` alone reports a rule file that
+does not load.
+
 **Widen the hash when you add a `data:` key.** Every `_checksum` call but Grafana's hashes ONE
-key's body, so a second key in the `prometheus-config` ConfigMap lands outside the hash and the
+key's body, so a second key in the `loki-config` ConfigMap lands outside the hash and the
 pod never rolls.
 `tests/services/scraping/test_observability_config_rolls_one_workload.py` guards the three ways
 this goes QUIET.
@@ -187,10 +198,10 @@ The `validate-alert-rules` hook runs `otelcol-contrib validate`, at the tag of
 not the DaemonSet.
 
 The `observability-verify` Job reads the pin back from the live DaemonSet and fails without it.
-It is `k8s/roles/observability/builder.py:verify`, which digests the collector's documents and runs `files/observability_verify.py` with `get` on the
-`otel-collector` DaemonSet and no other grant.
-`k8s/roles/observability/tests/test_observability_verify.py` renders it through the
-Job census and fails it on the collector render with its `hostIP` removed.
+It is `k8s/roles/observability/builder.py:verify`, which digests the collector's documents and
+runs `files/observability_verify.py` with `get` on the `otel-collector` DaemonSet and no other
+grant. `k8s/roles/observability/tests/test_observability_verify.py` renders it through the Job
+census and fails it on the collector render with its `hostIP` removed.
 
 ## Loki, Prometheus and Tempo bind loopback hostPorts, and Tempo's 4317 skips the pin
 

@@ -82,27 +82,6 @@ checks each gate suppresses.
   In the 7 days to 2026-12-02 an `importBlocked` exclusion made the alert fire 16 times
   (#10835). autofix-bridge leaves a hold-only item alone too, through the same
   `bridge/common.py:only_title_holds` predicate.)
-- **`bazarr`** (bazarr's `/api/system/status` + `/api/system/health` over `media`: `down`
-  when a peer version field is present-but-empty, or when bazarr self-reports a health issue.
-  **Bazarr is the *arr with no exporter, and that is the whole point.** It holds its OWN copies of
-  Sonarr's and Radarr's API keys, in its config on the `bazarr-config` PVC and entered through its
-  UI, so no template carries them and no deploy updates them. The 2026-08-29 key rotation
-  swept the eight templated consumers and missed bazarr, which reconnect-looped, leaked to its 1Gi
-  cap and was OOM-killed, and the only signal was the `k3s Container OOM` tile (now `ContainerOOMKilled`), which clears one
-  hour after the kill. Sonarr's and Radarr's own stale keys surface immediately as failing
-  exportarr scrapes, and bazarr had nothing.
-  The peer-version fields are the detector: bazarr fills `sonarr_version`/`radarr_version` by
-  calling each app with its stored key, so an empty one is a rejected key seen from outside. An
-  **absent** field is ignored, because bazarr omits it when that integration is switched off and
-  alerting there would page forever. The header is `X-API-KEY`, not the `X-Api-Key` that
-  sonarr/radarr take. Empty `BAZARR_API_KEY` disables the check (stays up). An unreachable bazarr
-  surfaces via `_evaluate`, which is also how the 401 from a stale `bazarr_api_key` in SOPS shows
-  up. Pure `bazarr_problems()` is unit-tested both ways.
-  **Not an exportarr sidecar, deliberately.** exportarr speaks bazarr, but at the pinned v2.3.0 its
-  collector always runs the full episode-subtitle walk (upstream measures it in "tens of
-  seconds," spent *inside* bazarr), and v2.3.0 predates the overlapping-collection skip upstream
-  added for that drainage (their #380). These two endpoints measured 2-7 ms and 477+13 bytes on
-  2026-08-29.)
 - **`prowlarr_indexers`** (Prowlarr's `/api/v1/indexerstatus` + `/api/v1/indexer` over `media`,
   `X-Api-Key`. `down` only when an indexer has been failing ≥ `PROWLARR_INDEXER_MIN_DOWN_MIN` (1
   week = 10080 min: only a genuinely long outage pages, and short flaps are noise), measured from
@@ -112,7 +91,7 @@ checks each gate suppresses.
   backoff. It is age-based, not consecutive-cycle, so it survives a bridge redeploy mid-outage.
   Empty `PROWLARR_API_KEY` disables the check (stays up). A null or unparseable `initialFailure`
   is skipped. An unreachable Prowlarr surfaces as `down` through `_evaluate` (the
-  `check_n8n`/`check_bazarr` convention, no grace). The `ArrHealthFailing`
+  `check_n8n` convention, no grace). The `ArrHealthFailing`
   rule pages when every indexer is down.
   `PROWLARR_INDEXER_IGNORE` (comma-separated names, case-insensitive) drops chronically flaky
   public trackers from the offender list. It is set to `The Pirate Bay,1337x`, because their
@@ -427,8 +406,8 @@ checks each gate suppresses.
   the post-boot transient the grace covered plus the outage it never could. Empty `WAN_PROBE_URLS` disables the gate.)
 - **`discord`** (GET-verifies **both** Discord notification webhooks: Alertmanager's
   `monitor_discord_webhook_url`, and `discord_alert_webhook`, which delivers the
-  `gitops-deploy` rollback alert AND every `renovate_notify` digest (the Renovate Notifier — Alive
-  marker greens even when the POST fails). The GitOps/Renovate webhook has no Alertmanager
+  `gitops-deploy` rollback alert AND every Renovate agent digest (the `renovate-agent`
+  verdict stays green even when the POST fails). The GitOps/Renovate webhook has no Alertmanager
   backstop. `down` if ANY is invalid, naming which; each empty URL is skipped. A
   rotated, revoked or deleted webhook makes those alerts fail silently while every other check
   stays green. No other monitor, not even the off-box UptimeRobot host dead-man, exercises this delivery
@@ -484,7 +463,7 @@ TLS Cert Expiry, Traefik 5xx, Traefik Latency, Traefik 404 Flood and Traefik 421
 retired into the `edge` rule group in observability, and their tiles, rows and env keys are
 gone. The thresholds a literal test once pinned carry `DECIDED:` markers on their rules in
 `k8s/roles/observability/files/rules/edge.yaml`. The markers at
-`TraefikBackendSlow` cover the exempt stream services, bazarr and prowlarr staying measured,
+`TraefikBackendSlow` cover the exempt stream services, prowlarr staying measured,
 jellyfin staying measured (#6649) and the 5-of-10-minute latency count.
 k3s Container Restarts, k3s Container OOM and k3s CPU Throttling (M6 batch A2) retired into the
 `container-checks` rule group in observability, and their tiles, rows, streak counters and env

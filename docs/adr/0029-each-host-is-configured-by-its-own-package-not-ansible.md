@@ -174,7 +174,8 @@ because every open branch conflicts with it.
   next published version. A change that republishes several hosts reaches a canary host
   first.
 - **A failing `postinst` wedges every apt run on that host,** unattended-upgrades included.
-  The updater holds the host, and the way out needs root, so it is operator-only.
+  The updater holds the host. A newer host package ends the hold when it reconciles, and is
+  tried once. Every other way out needs root, so it is operator-only.
   `docs/deploy/host-packages.md` has the procedure.
 - **The signing key is root-equivalent on every host,** so only the LAN builder holds it.
   A compromised merge path reaches every host, the Pi included, as ADR-0021 records.

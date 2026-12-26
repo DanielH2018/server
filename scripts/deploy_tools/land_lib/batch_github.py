@@ -1,9 +1,8 @@
 """The calls a landing batch makes to GitHub: its branch, its run, its label.
 
-`batch.py`, `batch_stack.py` and `batch_ahead.py` decide what a batch holds and when each PR
-merges. This module is how they reach
-GitHub for that: it builds the `queue/<PR>` branch one `merges` call a head, waits for the
-branch's CI run, and sets and removes the label under which a PR's own run stands in for the
+`batch.py` and `batch_stack.py` decide what a batch holds and when each PR merges. This
+module is how they reach GitHub for that: it builds the `queue/<PR>` branch one `merges`
+call a head, waits for the branch's CI run, and sets and removes the label under which a PR's own run stands in for the
 batch's. Every call goes through the landing's `Tools`, so the landing pushes nothing and the
 same code serves both hosts.
 """
@@ -15,7 +14,7 @@ from deploy_tools.land_lib.landing import BRANCH, Landing
 from deploy_tools.land_lib.outcome import say
 from deploy_tools.land_lib.transitions import CHECKS
 from lib.exit_codes import CI_GREEN, CI_PENDING, CI_RED
-from lib.json_types import JsonValue, as_list, as_object
+from lib.json_types import JsonValue, as_object
 
 # The label a member carries while its own run stands in for the batch's (`ci.yml`'s `prove`).
 LABEL = "landing-batch"
@@ -70,33 +69,6 @@ def drop_branch(ln: Landing, branch: str, may_be_gone: bool = False) -> None:
             )
 
 
-def cancel_runs(ln: Landing, commit: str) -> None:
-    """Cancel each CI run on `commit` that has not completed.
-
-    GitHub documents no cancel of a run when its pull request closes or its branch is
-    deleted, so the landing cancels the run itself to free its runners. A cancelled run reads as no verdict for `commit`, never as red
-    (`ci_verdict._CI_NO_VERDICT_CONCLUSIONS`). A run that completes before its cancel is
-    left as it ended, and a cancel GitHub refuses is said: the run then ends by itself.
-    """
-    try:
-        live = api(
-            ln,
-            "GET",
-            f"actions/runs?head_sha={commit}&per_page=100",
-            jq='[.workflow_runs[] | select(.status != "completed") | .id]',
-        )
-        for run in as_list(live, "gh api actions/runs"):
-            try:
-                api(ln, "POST", f"actions/runs/{run}/cancel")
-            except subprocess.CalledProcessError as exc:
-                if "HTTP 409" not in (exc.stderr or ""):
-                    raise
-    except GH_FAILED as exc:
-        say(
-            f"could not cancel the CI runs on {commit[:8]} ({exc}); they run to their end"
-        )
-
-
 def master_tip(ln: Landing) -> str:
     """The commit at master's tip."""
     ref = ln.read(
@@ -104,22 +76,6 @@ def master_tip(ln: Landing) -> str:
         "gh api git/ref",
     )
     return str(as_object(ref, BRANCH).get("sha") or "")
-
-
-def master_tree(ln: Landing) -> tuple[str, str]:
-    """The commit at master's tip and that commit's tree, from one read."""
-    got = ln.read(
-        lambda: api(ln, "GET", f"commits/{BRANCH}", jq="{sha, tree: .commit.tree.sha}"),
-        "gh api commits",
-    )
-    tip = as_object(got, BRANCH)
-    return str(tip.get("sha") or ""), str(tip.get("tree") or "")
-
-
-def tree_of(ln: Landing, commit: str) -> str:
-    """The tree of `commit`."""
-    got = api(ln, "GET", f"git/commits/{commit}", jq="{tree: .tree.sha}")
-    return str(as_object(got, "a commit").get("tree") or "")
 
 
 def merges_onto(ln: Landing, branch: str, base: str, head: str) -> bool:

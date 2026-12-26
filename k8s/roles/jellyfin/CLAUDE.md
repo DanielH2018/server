@@ -18,8 +18,8 @@ and the decisions behind them.
 
 ## Raise a plugin and the Jellyfin image together; the newest plugin release is routinely the wrong one
 
-- **The image is pinned in lockstep with the `targetAbi` of every installed plugin** — ani-sync,
-  Intro Skipper, Webhook and Merge Versions. **Raise a plugin and the image together,
+- **The image is pinned in lockstep with the `targetAbi` of both installed plugins** — ani-sync
+  and Intro Skipper. **Raise a plugin and the image together,
   never one alone**, and **each addition TIGHTENS the pin**: the constraint is `max` over the declared
   `targetAbi` values. The `jellyfin-*` rows of
   `tests/repo/_config_file_rows.py:CONFIG_FILE_ROWS` derive the floor from `defaults/main.yml`
@@ -44,8 +44,8 @@ and the decisions behind them.
 - **No Jellyfin plugin deletes media.** Maintainerr is the only thing that deletes library media
   (`k8s/roles/maintainerr/CLAUDE.md`); the operator removed Media Cleaner, which did the same
   job, on 2026-12-17. Adding a deleting plugin back is a decision.
-- **Plugin configuration is dashboard state on the PVC and stays there** — Webhook's destination
-  lives under `/config/data/plugins/configurations/`, and the sweep leaves a removed plugin's
+- **Plugin configuration is dashboard state on the PVC and stays there** — it
+  lives in the plugins directory under `configurations/`, and the sweep leaves a removed plugin's
   settings there. Pinning changes the version, not what it points at.
   Jellyfin's transcoding settings, its encoding.xml on the volume, are dashboard state too. The docs page,
   *Transcoding settings*, is their only copy off the volume.
@@ -55,7 +55,7 @@ and the decisions behind them.
   the set the installers write.
 - **Each installer holds its own version on every start**, outside the `already
   installed` branch a restart takes, and `autoUpdate: false` goes into the plugin's `meta.json`.
-  `tests/services/jellyfin/test_jellyfin_plugin_pins_hold_across_a_restart.py` runs all four
+  `tests/services/jellyfin/test_jellyfin_plugin_pins_hold_across_a_restart.py` runs both
   installers against a seeded directory.
 - **Read the live plugin census from the pod's log**; the docs page says how.
 
@@ -130,6 +130,12 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
   the `usermod` that applies `PUID`, so jellyfin would run as uid 911. Its database and the
   cast photos on `media-data` belong to uid 1000, and `init-jellyfin-config` re-owns
   `/config/data/plugins` to uid 911, which locks out the installers on the next start.
+- **The pod reaches the internet and DNS, and no private address**, through the `jellyfin-egress`
+  policy
+  (`tests/k8s/edge/test_internet_only_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
+  Metadata, artwork, the plugin downloads and Ani-Sync are all on the internet. A Live TV tuner or
+  a plugin that dials a LAN address therefore fails until the policy admits it
+  (`scripts/renderer/builders/edge.py:internet_only_egress`).
 - SSDP/DLNA discovery is deliberately unsupported: MetalLB's L2 mode does not carry multicast,
   so this pod stays off `hostNetwork`.
 - **`k8s/roles/jellyfin/builder.py:verify` writes jellyfin's two Jobs**, which the renderer emits into

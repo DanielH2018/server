@@ -150,13 +150,6 @@ class Trace:
             0,
         )
 
-    def plug(self) -> Steps[bool]:
-        """Whether the purifier's plug is really on."""
-        rows = self.entries("plug")
-        return self._steps(
-            "plug", lambda: [(at, bool(d["on"])) for at, d in rows], False
-        )
-
     def reading(self, entity: str, before: str = "") -> Steps[str]:
         """What a sensor really measures, whether or not it reached Home Assistant."""
         rows = self.entries("reading", entity=entity)

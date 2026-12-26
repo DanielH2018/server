@@ -29,14 +29,13 @@ from renderer.renderer_lib.sops_entries import (
     sops_manifest_entries,
 )
 
-HA = "home-assistant"
-ENTRY = "google-sa-secret.yaml"
-GA = "google_assistant_service_account"
+ROLE = "qbittorrent"
+ENTRY = "mullvad-account-secret.yaml"
+ACCOUNT = "mullvad_account"
 
 # Each role's one entry, and a secret its Secret holds.
 ENTRIES = {
-    HA: (ENTRY, GA),
-    "qbittorrent": ("mullvad-account-secret.yaml", "mullvad_account"),
+    ROLE: (ENTRY, ACCOUNT),
     "authelia": ("oidc-jwk-secret.yaml", "authelia_oidc_rsa_key_content"),
     "flux": ("github-status-secret.yaml", "flux_github_app_private_key"),
     "vault-mcp": ("passphrase-secret.yaml", "livesync_e2ee_passphrase"),
@@ -53,7 +52,7 @@ def _secret(**fields: str) -> str:
 
 def _check(entries: dict[str, str | None]) -> list[str]:
     render = PlaceholderRender([], {}, {}, {"fixture": entries})
-    return sops_manifest_entries(render, {GA})
+    return sops_manifest_entries(render, {ACCOUNT})
 
 
 def test_the_real_tree_holds_one_entry_per_role_is_clean():
@@ -107,7 +106,10 @@ def test_a_live_kustomization_decrypts_the_secret_it_generates(tmp_path, role):
 
 
 def test_an_entry_of_one_secret_of_whole_secrets_is_clean():
-    assert _check({"a-secret.yaml": _secret(a=sentinel(GA), b=sentinel(GA))}) == []
+    assert (
+        _check({"a-secret.yaml": _secret(a=sentinel(ACCOUNT), b=sentinel(ACCOUNT))})
+        == []
+    )
 
 
 def _is_flagged(text: str, message: str) -> None:
@@ -118,14 +120,15 @@ def _is_flagged(text: str, message: str) -> None:
 
 def test_an_entry_naming_a_secret_with_no_whole_file_is_flagged():
     _is_flagged(
-        _secret(a=sentinel(GA), b=sentinel("fixture_token")),
+        _secret(a=sentinel(ACCOUNT), b=sentinel("fixture_token")),
         "names fixture_token, which has no .sops.bin file; `secret.py set fixture_token` "
         "writes one",
     )
 
 
 @pytest.mark.parametrize(
-    "value", ["plain", f"user:{sentinel(GA)}", sentinel(GA) + sentinel(GA)]
+    "value",
+    ["plain", f"user:{sentinel(ACCOUNT)}", sentinel(ACCOUNT) + sentinel(ACCOUNT)],
 )
 def test_a_field_that_is_not_one_whole_secret_is_flagged(value):
     _is_flagged(_secret(a=value), "field a is not the whole value of one secret")
@@ -133,12 +136,12 @@ def test_a_field_that_is_not_one_whole_secret_is_flagged(value):
 
 @pytest.mark.parametrize("ending", ["json", "yaml", "yml", "env", "ini"])
 def test_a_field_flux_would_decrypt_in_another_format_is_flagged(ending):
-    [problem] = _check({"a.yaml": _secret(**{f"key.{ending}": sentinel(GA)})})
+    [problem] = _check({"a.yaml": _secret(**{f"key.{ending}": sentinel(ACCOUNT)})})
     assert f"field key.{ending} ends like a file" in problem
 
 
 def test_an_entry_rendering_two_documents_is_flagged():
-    one = _secret(a=sentinel(GA))
+    one = _secret(a=sentinel(ACCOUNT))
     _is_flagged(
         one + one,
         "renders 2 documents of kinds ['Secret', 'Secret']; an entry renders exactly one "
@@ -147,7 +150,7 @@ def test_an_entry_rendering_two_documents_is_flagged():
 
 
 def test_an_entry_rendering_a_configmap_is_flagged():
-    text = _secret(a=sentinel(GA)).replace("kind: Secret", "kind: ConfigMap")
+    text = _secret(a=sentinel(ACCOUNT)).replace("kind: Secret", "kind: ConfigMap")
     assert "renders 1 documents of kinds ['ConfigMap']" in _check({"a.yaml": text})[0]
 
 
@@ -165,27 +168,25 @@ def test_a_placeholder_render_with_a_wrong_entry_exits_1(tmp_path, capsys):
         )
 
     out = tmp_path / "out"
-    assert homelab_render.cluster(out, [HA], None, render) == 1
-    assert (
-        "sops-manifest-entries: home-assistant/secret.yaml" in capsys.readouterr().err
-    )
+    assert homelab_render.cluster(out, [ROLE], None, render) == 1
+    assert "sops-manifest-entries: qbittorrent/secret.yaml" in capsys.readouterr().err
     assert not out.exists()
 
 
 def _attach(tmp_path, text: str) -> RenderedTag:
     verify = {"job.yaml": "kind: Job\n", KUSTOMIZATION: "resources: [job.yaml]\n"}
     files = {"a.yaml": "kind: Service\n", KUSTOMIZATION: "resources: [a.yaml]\n"}
-    tag = RenderedTag(HA, files, {VERIFY: verify})
-    (attached,) = attach_secret_files([tag], {HA: {ENTRY: text}}, [HA], tmp_path)
+    tag = RenderedTag(ROLE, files, {VERIFY: verify})
+    (attached,) = attach_secret_files([tag], {ROLE: {ENTRY: text}}, [ROLE], tmp_path)
     assert attached.kinds[VERIFY] == verify
     return attached
 
 
 def test_the_generator_makes_the_secret_the_entry_described(tmp_path):
     (tmp_path / secret_store.VALUES_NAME).mkdir()
-    secret_store.whole_file(GA, tmp_path).write_text("ciphertext\n")
-    attached = _attach(tmp_path, _secret(b=sentinel(GA), a=sentinel(GA)))
-    assert attached.files[f"{GA}.sops.bin"] == "ciphertext\n"
+    secret_store.whole_file(ACCOUNT, tmp_path).write_text("ciphertext\n")
+    attached = _attach(tmp_path, _secret(b=sentinel(ACCOUNT), a=sentinel(ACCOUNT)))
+    assert attached.files[f"{ACCOUNT}.sops.bin"] == "ciphertext\n"
     index = as_object(yaml_fast.safe_load(attached.files[KUSTOMIZATION]), KUSTOMIZATION)
     assert index["resources"] == ["a.yaml"]
     assert index["secretGenerator"] == [
@@ -193,12 +194,12 @@ def test_the_generator_makes_the_secret_the_entry_described(tmp_path):
             "name": "x",
             "namespace": "ns",
             "type": "Opaque",
-            "files": [f"a={GA}.sops.bin", f"b={GA}.sops.bin"],
+            "files": [f"a={ACCOUNT}.sops.bin", f"b={ACCOUNT}.sops.bin"],
             "options": {"disableNameSuffixHash": True, "labels": {"app": "fixture"}},
         }
     ]
 
 
 def test_a_missing_encrypted_file_is_refused(tmp_path):
-    with pytest.raises(RenderRefused, match=f"secret.py set {GA}"):
-        _attach(tmp_path, _secret(a=sentinel(GA)))
+    with pytest.raises(RenderRefused, match=f"secret.py set {ACCOUNT}"):
+        _attach(tmp_path, _secret(a=sentinel(ACCOUNT)))

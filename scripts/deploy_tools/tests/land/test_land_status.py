@@ -17,13 +17,11 @@ import pytest
 from deploy_tools import land
 from deploy_tools.land_lib import (
     line,
-    next_grant,
     lock_files,
     slots,
     land_status,
     turn,
 )
-from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.outcome import (
     HINTS,
@@ -77,7 +75,7 @@ def _gone_pid() -> int:
 def test_landings_of_both_hosts_carry_state_progress_and_queue_is_clean(
     lock_dir, records, hold
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     holder = _landing(
         records,
         "101",
@@ -134,7 +132,7 @@ def test_landings_of_both_hosts_carry_state_progress_and_queue_is_clean(
 def test_a_stepped_out_landings_row_names_what_it_gave_the_turn_back_for_is_clean(
     lock_dir, records
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     reason = "to wait up to 60s for GitHub's core quota to reset"
     _landing(records, "40", "daniel-box", [(State.HOLDING, NOW - 90)]).enter(
         State.YIELDED, reason
@@ -152,7 +150,7 @@ def test_a_stepped_out_landings_row_names_what_it_gave_the_turn_back_for_is_clea
 def test_waiting_landings_rank_by_when_they_queued_then_the_stepped_out_is_clean(
     lock_dir, records
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     _landing(records, "30", "daniel-box", [(State.QUEUED, NOW - 10)])
     _landing(records, "10", "daniel-box", [(State.QUEUED, NOW - 50)])
     _landing(
@@ -171,18 +169,16 @@ def test_waiting_landings_rank_by_when_they_queued_then_the_stepped_out_is_clean
 
 
 def test_waiting_landings_rank_by_their_ticket_in_the_line_is_clean(lock_dir, records):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     _landing(records, "10", "daniel-box", [(State.QUEUED, NOW - 50)])
     _landing(records, "20", "daniel-box", [(State.QUEUED, NOW - 30)])
-    _landing(
-        records, "30", "daniel-box", [(State.QUEUED, NOW - 10), (State.AHEAD, NOW - 5)]
-    )
+    _landing(records, "30", "daniel-box", [(State.QUEUED, NOW - 10)])
     # 10 stepped out and came back, so it entered `queued` first but holds the newest ticket.
     the_line = line.here(records)
     for pr, asked in (("10", NOW - 20), ("20", NOW - 40), ("30", NOW - 60)):
         the_line("join", pr, line.NO_HEAD, str(int(asked * 1e9)))
     assert [(r["pr"], r["state"], r["position"]) for r in _rows(lock_dir)] == [
-        ("30", "ahead", 1),
+        ("30", "queued", 1),
         ("20", "queued", 2),
         ("10", "queued", 3),
     ]
@@ -191,7 +187,7 @@ def test_waiting_landings_rank_by_their_ticket_in_the_line_is_clean(lock_dir, re
 def test_a_landing_whose_process_is_gone_here_leaves_the_queue_is_flagged(
     lock_dir, records
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     _landing(records, "50", "daniel-box", [(State.QUEUED, NOW - 100)])
     [live] = _rows(lock_dir)
     assert (live["alive"], live["queue"], live["position"]) == (True, "waiting", 1)
@@ -204,7 +200,7 @@ def test_a_landing_whose_process_is_gone_here_leaves_the_queue_is_flagged(
 def test_a_landing_on_another_host_without_its_pr_lock_is_unknown_not_dead_is_flagged(
     lock_dir, records, hold
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     _landing(records, "55", "daniel-server", [(State.HOLDING, NOW - 100)])
     _landing(records, "56", "daniel-box", [(State.QUEUED, NOW - 50)])
     assert [
@@ -223,7 +219,7 @@ def test_a_landing_on_another_host_without_its_pr_lock_is_unknown_not_dead_is_fl
 def test_the_newest_record_of_a_pr_wins_and_a_verdict_leaves_the_queue_is_flagged(
     lock_dir, records
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     writer = _landing(records, "70", "daniel-server", [(State.QUEUED, NOW - 100)])
     mine = records / f"70.{os.getuid()}.state"
     older = json.loads(mine.read_text())
@@ -244,7 +240,7 @@ def test_the_newest_record_of_a_pr_wins_and_a_verdict_leaves_the_queue_is_flagge
 def test_an_unreadable_record_is_named_and_the_others_still_show_is_flagged(
     lock_dir, records
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     _landing(records, "11", "daniel-server", [(State.QUEUED, NOW - 30)])
     hidden = records / "12.4242.state"
     hidden.write_text("{}")
@@ -259,7 +255,7 @@ def test_an_unreadable_record_is_named_and_the_others_still_show_is_flagged(
 def test_a_link_a_fifo_or_undecodable_bytes_at_a_records_name_is_skipped_is_flagged(
     lock_dir, records
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     _landing(records, "11", "daniel-box", [(State.QUEUED, NOW - 30)])
     elsewhere = lock_dir / "elsewhere.json"
     record = json.loads((records / f"11.{os.getuid()}.state").read_text())
@@ -274,24 +270,24 @@ def test_a_link_a_fifo_or_undecodable_bytes_at_a_records_name_is_skipped_is_flag
 
 
 def test_every_landing_state_has_a_label_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     assert set(land_status.LABELS) == set(State)
 
 
 def test_every_landing_state_is_in_exactly_one_stage_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     staged = [s for _, members in land_status.STAGES for s in members]
     assert sorted(staged) == sorted(State)
 
 
 def test_a_state_this_code_does_not_know_reads_by_its_raw_name_is_flagged():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     assert land_status.label("a-newer-state") == "a-newer-state"
 
 
 def test_every_verdict_has_a_hint_and_every_next_action_a_label_is_clean(lock_dir):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing logs
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
+    # fact: docs/deploy/landing/deploy-page.md#Landing logs
+    # fact: docs/deploy/landing/deploy-page.md#Changes
     assert set(HINTS) == set(Verdict)
     assert {tone for tone, _ in HINTS.values()} <= {"ok", "none", "warn", "bad"}
     assert set(NEXT_LABELS) == set(Next)
@@ -305,75 +301,52 @@ def test_every_verdict_has_a_hint_and_every_next_action_a_label_is_clean(lock_di
 
 
 def test_turn_locks_count_the_slots_in_use_is_clean(lock_dir, hold):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     hold(*slots.SLOT_NAMES[:2])
-    assert asdict(land_status.turn_locks(lock_dir, [], NOW)) == {
+    assert asdict(land_status.turn_locks(lock_dir, [])) == {
         "turn_held": False,
         "slots": {"used": 2, "of": len(slots.SLOT_NAMES)},
-        "next": {"held": False, "pr": ""},
         "batch": None,
-        "jobs": None,
     }
 
 
-def _jobs_written(records, count: str, at: float) -> dict:
-    """The `turn.jobs` read after a landing wrote `count` beside the line at epoch `at`."""
-    line.here(records)("jobs", count)
-    os.utime(records / f"jobs.{os.getuid()}", (at, at))
-    return _printed(records.parent)["turn"]["jobs"]
-
-
-def test_the_ci_jobs_in_flight_are_the_newest_count_against_the_cap_is_clean(records):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    assert _jobs_written(records, "13", NOW - 30) == {
-        "running": 13,
-        "of": queue_machine.JOB_CAP,
-        "read_at": NOW - 30,
-        "stale": False,
-    }
-
-
-def test_a_ci_jobs_count_older_than_the_lines_freshness_reads_stale_is_flagged(
-    records,
-):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    got = _jobs_written(records, "13", NOW - line.FRESH_S - 1)
-    assert (got["running"], got["stale"]) == (13, True)
-
-
-def _pipeline(lock_dir, records, hold, held_names, tip=("101", "a" * 40, "101", "7")):
-    """The holder 101 in the turn, 202 waiting in `ahead`, and the holder's record `tip`."""
+def _batch_in_the_turn(lock_dir, records, hold, *published):
+    """The batch read while 101 holds the turn, 303 waits, and a holder `published` its record."""
     _landing(records, "101", "daniel-box", [(State.HOLDING, NOW - 60)])
-    _landing(records, "202", "daniel-box", [(State.AHEAD, NOW - 30)])
     _landing(records, "303", "daniel-box", [(State.QUEUED, NOW - 20)])
-    line.here(records)("publish", *tip)
-    hold(turn.LOCK.name, *held_names)
-    return _printed(lock_dir)["turn"]
+    # Another user's landing held the turn before this one, and left its record behind.
+    theirs = records / f"tip.{os.getuid() + 1}"
+    theirs.write_text(f"101 {'c' * 40} 101 5\n")
+    os.utime(theirs, (1, 1))
+    line.here(records)("publish", *published)
+    hold(turn.LOCK.name)
+    return _printed(lock_dir)["turn"]["batch"]
 
 
-def test_the_next_lock_names_the_landing_whose_run_started_ahead_is_clean(
+def test_the_batch_in_the_turn_is_the_one_its_holder_published_is_clean(
     lock_dir, records, hold
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    got = _pipeline(lock_dir, records, hold, [next_grant.LOCK_NAME])
-    assert got["next"] == {"held": True, "pr": "202"}
-    assert got["batch"] == {"pr": "101", "prs": ["101", "7"]}
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
+    got = _batch_in_the_turn(lock_dir, records, hold, "101", "a" * 40, "101", "7")
+    assert got == {"pr": "101", "prs": ["101", "7"]}
 
 
-def test_a_free_next_lock_names_no_holder_and_a_stale_tip_no_batch_is_flagged(
-    lock_dir, records, hold
+@pytest.mark.parametrize(
+    "published",
+    [("99", "b" * 40, "99"), ("101", line.NO_HEAD)],
+    ids=["a-holder-that-gave-the-turn-up", "a-holder-that-tests-no-batch"],
+)
+def test_a_record_of_no_batch_in_the_turn_names_none_is_flagged(
+    lock_dir, records, hold, published
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
-    got = _pipeline(lock_dir, records, hold, [], tip=("99", "b" * 40, "99"))
-    assert (got["next"], got["batch"]) == ({"held": False, "pr": ""}, None)
-    line.here(records)("publish", "101", line.NO_HEAD)
-    assert _printed(lock_dir)["turn"]["batch"] is None
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
+    assert _batch_in_the_turn(lock_dir, records, hold, *published) is None
 
 
 def test_ended_landings_come_newest_first_with_their_verdicts_is_clean(
     lock_dir, records
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     for pr, verdict, ended in (
         ("1", "settled", NOW - 60),
         ("2", "unhealthy", NOW - 30),
@@ -457,7 +430,7 @@ def _main(argv, hostname):
 def test_status_prints_one_json_line_on_the_turn_host_is_clean(
     monkeypatch, lock_dir, hold
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     monkeypatch.setenv(lock_files.TURN_DIR_ENV, str(lock_dir))
     hold(turn.LOCK.name)
     rc, out, _ = _main(["--status"], "daniel-box")
@@ -469,7 +442,7 @@ def test_status_prints_one_json_line_on_the_turn_host_is_clean(
 def test_status_off_the_turn_host_refuses_rather_than_read_an_empty_line_is_flagged(
     monkeypatch,
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     monkeypatch.delenv(lock_files.TURN_DIR_ENV)
     rc, out, err = _main(["--status"], "daniel-server")
     assert (rc, out) == (1, "")

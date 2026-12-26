@@ -129,7 +129,13 @@ def apt_problems(host: str, calls: str, stdout: str) -> list[str]:
     installs = [line for line in lines if line[:1] == ["install"]]
     want = [
         ["install", "-y", "homelab-tools"],
-        ["install", "-y", "homelab-updater", f"homelab-{host}"],
+        [
+            "install",
+            "-y",
+            "--no-install-recommends",
+            "homelab-updater",
+            f"homelab-{host}",
+        ],
     ]
     if installs != want:
         problems.append(f"apt-get ran installs {installs}, not {want}")

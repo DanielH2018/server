@@ -12,8 +12,6 @@ PLUGIN_INIT = (
     "sweep-unlisted-plugins",
     "install-ani-sync",
     "install-intro-skipper",
-    "install-webhook",
-    "install-merge-versions",
 )
 VERIFY_SA = "jellyfin-verify"
 CAP_SA = "jellyfin-snapshot-cap"
@@ -23,6 +21,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
+        "networkpolicy.yaml": [edge.internet_only_egress(ctx, "jellyfin")],
         "service-lan.yaml": [lan_service(ctx)],
         "service.yaml": [edge.default_service(ctx)],
     }
@@ -78,10 +77,11 @@ def deployment(ctx: Context) -> Manifest:
         "image": ctx["jellyfin_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
-        # The s6 privilege-drop set, without FOWNER and DAC_OVERRIDE.
+        # The s6 privilege-drop set, without FOWNER and DAC_OVERRIDE. KILL lets root's s6 signal
+        # abc: without it the pod runs out its whole grace and is killed with its database open.
         "securityContext": workload.hardened_security_context(
             writable_root="read-only mode leaves abc at uid 911, which cannot write the uid 1000 config and cast photos",
-            add=["CHOWN", "SETUID", "SETGID"],
+            add=["CHOWN", "SETUID", "SETGID", "KILL"],
         ),
         "env": [
             *workload.lsio_env(ctx),

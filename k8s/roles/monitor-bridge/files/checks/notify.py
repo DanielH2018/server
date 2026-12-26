@@ -28,7 +28,7 @@ def _discord_webhooks(cfg: Config) -> list[tuple[str, str]]:
 
     The Alertmanager webhook is Alertmanager's `discord` receiver, the delivery hop for every
     alert; GitOps/Renovate's carries the
-    gitops-deploy rollback alert AND the renovate_notify digests (whose "alive" marker greens
+    gitops-deploy rollback alert AND the Renovate agent's digests (whose "alive" marker greens
     regardless of delivery). No other check reads either, so both are verified together.
     """
     return [

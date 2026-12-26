@@ -150,20 +150,25 @@ checks the data is real, and tears everything down.
   the files and bytes of the `PASS:` line from that read. A file it cannot read, or a directory it
   cannot list, ends it non-zero, and the drill fails with `probe pod Failed`. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_a_file_the_probe_cannot_read_ends_it_red`.
-- **Postgres data directories must start and answer a catalog query.** The probe pod's second
-  container, `postgres`, runs `k8s_postgres_image`, so the databases' major upgrade moves the
+- **Postgres data directories must start, answer a catalog query and pass `pg_checksums`.** The
+  probe pod's second container, `postgres`, runs `k8s_postgres_image`, so the databases' major upgrade moves the
   drill with it. It finds each data directory by its `global/pg_control` file or its `pg_wal`
   directory, so one that lost either marker, or its `PG_VERSION`, is started and reads as bad. It
   copies each directory into the scratch emptyDir, because the restore mounts read-only. Then it chowns the
-  copy, drops `postmaster.pid` and starts it with `postgres --single`. The check passes only on a
-  `pg_class` count. It never asserts a clean shutdown, because a snapshot of a running server
+  copy, drops `postmaster.pid` and starts it with `postgres --single`. A catalog query reads a few
+  pages only, so `pg_checksums --check` then reads every page of every table and index. It runs
+  after the start, because it refuses a database that was not shut down, and because the start
+  repairs a page the snapshot caught half-written. The check passes only on a
+  `pg_class` count and a block count. A database made without page checksums reads bad. The check
+  never asserts a clean shutdown, because a snapshot of a running server
   reads "in production" and recovers on start. The drill reads both containers' logs, and a
   `postgres bad` line or a missing `postgres_checked=` summary fails the run before the success
   stamps. A pass writes `postgres.<pvc>` as `<epoch> checked=<n>`, and the `PASS:` line carries
   `postgres_ok=<n>`. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_postgres.py::test_a_postgres_directory_that_does_not_start_fails_the_drill`,
   `tests/longhorn/test_longhorn_restore_drill_postgres.py::test_a_truncated_pg_control_fails_the_drill`,
-  `tests/longhorn/test_longhorn_restore_drill_postgres.py::test_a_directory_that_lost_a_marker_is_checked_and_reads_bad`.
+  `tests/longhorn/test_longhorn_restore_drill_postgres.py::test_a_directory_that_lost_a_marker_is_checked_and_reads_bad`,
+  `tests/longhorn/test_longhorn_restore_drill_postgres.py::test_a_database_that_starts_but_whose_pages_fail_or_lack_checksums_reads_bad`.
 - **A volume may not hold fewer databases than its stamps record.** The integrity checks cannot
   see a database that is missing, or one that lost its header and has no file beside it. The drill
   therefore compares the SQLite and the Postgres count with `sqlite.<pvc>` and `postgres.<pvc>`,
@@ -203,8 +208,9 @@ checks the data is real, and tears everything down.
   holds the measured `probe=` range and the value at which to raise the bound. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_deadline.py::test_the_pass_line_reports_the_probe_time_the_bound_limits`.
   Read it with `probe.py loki-query '{container="longhorn-restore-drill"}'`. Backup health's check
-  7 reads the stamp ConfigMap's `last-success`, and check 8 reads the per-volume keys, so a drill
-  that stops running pages through the stamp and not through the log.
+  7 reads the stamp ConfigMap's `last-success`, and checks 8 and 13 read the per-volume keys, so a
+  drill that stops running, or a volume that fails twice, pages through the stamps and not through
+  the log.
 - **The image runs BusyBox.** The runner is `alpine/k8s` (`k8s_kubectl_image`),
   whose `mktemp`, `date`, `sort` and `stat` are BusyBox applets over musl. The script tests run
   the script inside that digest as well. ENFORCED:

@@ -42,7 +42,7 @@ def lamp_acts(trace: Trace) -> list[float]:
     return [
         at
         for at, name, args in trace.acts()
-        if name in ("voice", "scene", "tap")
+        if name in ("voice", "scene")
         or (
             name == "dial"
             and (args[0].startswith(("dial_rotate", *LIGHT_BUTTONS, "button_4")))

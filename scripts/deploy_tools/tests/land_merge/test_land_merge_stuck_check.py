@@ -19,7 +19,7 @@ from deploy_tools.land_lib.outcome import Outcome
 _SUITE = 116713431402
 _STUCK = [
     {
-        "name": "pull + boot changed images",
+        "name": "flux-deletion-drill",
         "status": "queued",
         "conclusion": None,
         "check_suite": {"id": _SUITE},
@@ -60,7 +60,7 @@ def test_a_check_pending_under_a_completed_run_ends_the_wait_with_the_remedy(lan
         merge.await_merge(ln)
     assert (exc.value.rc, exc.value.verdict) == (75, "merge-timeout")
     assert "git commit --allow-empty" in exc.value.error
-    assert "'pull + boot changed images'" in exc.value.error
+    assert "'flux-deletion-drill'" in exc.value.error
     # One read of each listing, at AFTER_S, rather than one per poll.
     assert [c[0] for c in calls if c[0].startswith("gh:check-")] == [
         "gh:check-runs",

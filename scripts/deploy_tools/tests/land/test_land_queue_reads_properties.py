@@ -1,6 +1,6 @@
 """`queue_machine.schedule` asks only for a fact the landing has not read yet.
 
-`slots._ask`, the `batch_members` loop and the two `batch_ahead` loops answer each `Read`
+`slots._ask` and the `batch_members` loop answer each `Read`
 by filling the field it names, and each `ReadKind` by filling that place's kind, until
 `schedule` returns something else. They end only because `schedule` never asks again for a
 fact they filled in. A `schedule` that did would spin a real landing, and hang the land
@@ -16,7 +16,6 @@ from hypothesis import strategies as st
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_state import (
     Asks,
-    FailedStart,
     Fact,
     Kind,
     Place,
@@ -29,20 +28,15 @@ FIELD = {
     Fact.HOLD: "hold",
     Fact.WINDOW: "in_window",
     Fact.PAST_MERGE: "past_merge",
-    Fact.AHEAD: "ahead",
-    Fact.JOBS: "jobs",
-    Fact.MASTER: "master",
 }
 
 prs = st.sampled_from(["101", "102", "103"])
-trees = st.sampled_from(["", "t1", "t2"])
 places = st.builds(
     Place,
     pr=prs,
     head=st.sampled_from(["", "h1"]),
     ticket=st.integers(0, 3),
     kind=st.none() | st.sampled_from(Kind),
-    conflicts_on=trees,
 )
 
 
@@ -58,20 +52,10 @@ def queues(asks: Asks) -> st.SearchStrategy[QueueState]:
         hold=st.sampled_from([None, "", "hold"]),
         in_window=st.none() | st.booleans(),
         past_merge=st.none() | st.booleans(),
-        ahead=st.none() | st.lists(prs, max_size=2).map(tuple),
-        tip=trees,
-        ahead_red=st.booleans(),
-        jobs=st.none() | st.integers(0, 25),
-        holds_next=st.booleans(),
-        stacked_on=trees,
-        run_on=trees,
-        failed_start=st.none()
-        | st.builds(FailedStart, trees, st.just("h1"), st.integers(0, 3), trees),
-        master=st.none() | trees,
     )
 
 
-# One test per `Asks`: a draw over all four missed a re-read on the merge path in 300 examples.
+# One test per `Asks`: a draw over them all missed a re-read on the merge path in 300 examples.
 @pytest.mark.parametrize("asks", Asks)
 @given(data=st.data())
 def test_schedule_asks_only_for_a_fact_still_unread(asks, data):
