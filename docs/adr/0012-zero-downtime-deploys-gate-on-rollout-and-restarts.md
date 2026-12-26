@@ -5,6 +5,7 @@ status: Accepted
 date: 2026-08-20
 governs:
   - "scripts/renderer/job_files/flux_soak.py#waits only while a gated alert is pending"
+  - "scripts/renderer/job_files/flux_soak.py#W is this alone, by the operator"
 ---
 
 # ADR-0012: A deploy is not finished until the rollout completes and the pod stays up
@@ -42,6 +43,13 @@ that can fail it is pending. W had been the longest hold among the changed servi
 990 s; *Decision* states the rule that replaced it. The accepted cost: a crash or a fast alert
 that starts after W pages but does not stop the deploy.
 
+Amended on 2026-12-25. The operator ruled that W is 90 seconds, the scrape and evaluation
+allowance alone. It had also held the `for:` that every service shares, 120 seconds, so every
+promotion waited at least 210. In 29 days about 613 soaks passed and one failed, and that failure
+was a crash older than the deploy. The soak still waits for a pending alert to the same limit. The
+accepted cost is the one above, from 90 seconds on. The same change stopped the soak failing a
+revision for a fault that predates it; *Decision* states the rule.
+
 ## Context
 
 An Ansible deploy applies manifests and returns. Applying is not shipping: `kubectl apply`
@@ -70,14 +78,16 @@ A flux-owned tag gates on the soak Job instead (`docs/deploy/flux-deploy-plane.m
 It runs once per promoted revision R and judges the services R changed:
 
 - It anchors on each in-scope pod's first Ready time after R reached the cluster, and waits W
-  past the latest one. W is the longer of the stabilise window and the hold (`for:`) that every
-  service shares, plus the scrape and evaluation allowance: 210 seconds.
+  past the latest one. W is the scrape and evaluation allowance, 90 seconds: long enough for a
+  fault present at that first Ready to be a pending alert.
 - At the end of W it passes, unless a critical or `verify="true"` alert that activated after R
   reached the cluster is pending. Then it waits until one such alert fires or none is pending.
   The wait ends at the longest `for:` among those services' rules plus the allowance, or later
   when an alert pending at the end of W needs longer to finish its own hold.
 - It fails on a restart after first Ready, and on a critical or `verify="true"` alert that
   activated after R reached the cluster.
+- It reports, and does not fail on, a restart of a container that was crash-looping before R and
+  that R left as it was. When it cannot show both, it fails and says so.
 - It fails closed on a missing Ready sample, a restart inside a scrape gap, or a pod it
   cannot map to a service.
 
@@ -134,7 +144,7 @@ statements below, because every k8s `containers_list` entry is Flux-owned and
 
 ## Governs
 
-`governs:` names one marker, the one on the soak's wait past W. The gates themselves have no
+`governs:` names two markers, the one on W's length and the one on the soak's wait past W. The gates themselves have no
 single line. The Ansible gate lives in `scripts/diagnostics/probe.py health`
 and in the shared rollout tasks. The Flux gate lives in
 `k8s/roles/manifests/files/flux_soak.py` and in `promote.py verify`.

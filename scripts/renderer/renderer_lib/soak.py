@@ -77,8 +77,8 @@ NORMALISED_REVISION = "0" * 40
 SCRAPE_SECONDS = 60
 # The global `evaluation_interval` in the same file. test_renderer_soak.py fails a drift.
 EVAL_SECONDS = 15
-# `flux_soak.SCRAPE_AND_EVAL_SECONDS`, which each wait adds to a `for:`: a scrape, the evaluation
-# of the recording rule that labels a workload's service, and the alert's own.
+# `flux_soak.SCRAPE_AND_EVAL_SECONDS`, the soak's W, which its longest wait adds to a `for:`: a
+# scrape, the evaluation of the recording rule that labels a workload's service, and the alert's own.
 # test_renderer_soak.py fails a drift.
 SCRAPE_AND_EVAL_SECONDS = SCRAPE_SECONDS + 2 * EVAL_SECONDS
 # How far below the `timeout` the Job's `activeDeadlineSeconds` sits, and how far below the
@@ -276,7 +276,7 @@ def rbac() -> list[dict]:
 
 
 def _settings() -> dict:
-    """The group variables the Job reads: the rollout floor of W and Prometheus's namespace."""
+    """The group variables the Job reads: the longest wait's floor and Prometheus's namespace."""
     found = shared_vars()
     return {
         "stabilise": int(found["k8s_rollout_stabilise_seconds"]),
