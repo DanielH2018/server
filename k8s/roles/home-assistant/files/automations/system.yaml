@@ -81,7 +81,7 @@
               data:
                 title: "🔌 Power outage"
                 # A copy of nut_onbatt_shutdown_delay (k8s/roles/nut/defaults/main.yml), in minutes.
-                message: "UPS on battery ({{ charge }}%). The servers shut down after 5 minutes on battery."
+                message: "UPS on battery ({{ charge }}%). The servers shut down after 8 minutes on battery."
                 tag: ups_power
                 alert_class: power
                 watch: true
