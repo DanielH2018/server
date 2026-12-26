@@ -166,8 +166,8 @@ The idle-floor and following-`prod` measurements are in `docs/deploy/flux-deploy
 ## What Flux follows
 
 `k8s/roles/flux/builder.py:sync` writes the OCIRepository `homelab` on `prod`, the OCIRepository
-`last-good`, the root Kustomization `homelab`, and the Providers and Alerts that post commit
-statuses and Discord errors. `docs/deploy/flux-deploy-plane.md` describes each object.
+`last-good`, the root Kustomization `homelab`, and the Provider and Alert that post commit
+statuses. `docs/deploy/flux-deploy-plane.md` describes each object.
 
 - **It is a deferred file, applied after the CRDs.** The renderer writes it into
   `cluster/flux-deferred/`, and the Kustomization `flux-deferred` depends on `flux`, so the
