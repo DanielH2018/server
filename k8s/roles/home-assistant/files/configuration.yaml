@@ -83,26 +83,23 @@ input_datetime: !include input_datetime.yaml
 timer: !include timer.yaml
 
 # The three Hue bulbs as one light. The scripts target light.bedroom_lights, which a UI group helper
-# would shadow as light.bedroom_lights_2.
+# would shadow as light.bedroom_lights_2. Its one member is Zigbee2MQTT's group of the bulbs, so a command
+# is one radio message that no bulb answers.
 light:
   - platform: group
     name: Bedroom Lights
     unique_id: bedroom_lights
     entities:
-      - light.0x001788010ff4ac53
-      - light.0x001788010ff46108
-      - light.0x001788010ff47ed0
+      - light.bedroom_bulbs
 
 # A full HA restart loads the integration; scripts target the exact entity_id
 # switch.bedroom_adaptive_lighting_bedroom.
 adaptive_lighting:
   - name: "Bedroom"
-    # The bulbs, not light.bedroom_lights: an unavailable group has no members to expand, and AL then
-    # drops the bulbs and forgets which ones a person had set.
+    # The Zigbee group, not its bulbs: no command names a bulb, so AL would never see the lights set by hand.
     lights:
-      - light.0x001788010ff4ac53
-      - light.0x001788010ff46108
-      - light.0x001788010ff47ed0
+      - light.bedroom_bulbs
+    expand_light_groups: false
     min_brightness: 1
     max_brightness: 100
     min_color_temp: 2200

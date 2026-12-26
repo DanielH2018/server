@@ -162,38 +162,49 @@ and the bedtime/wake routines that drive them.
     `manual_control_color`, because its own write would pause an AL that is driving the lights.
   - **`bedroom_color_track` sends only when the color has moved.** It looks every 15 min and writes
     when AL's color is 50 K or more from what some bulb shows (`color_step_due`), so it sends nothing
-    after sunset or around midday (operator, 2026-12-25: every write is a radio command to each bulb).
+    after sunset or around midday (operator, 2026-12-25: every write is a radio command).
     Each write fades over 890 s, so the color is at most one 15-minute step behind the sun. A bulb
-    that missed a write still shows the old color, and gets the next one.
+    that `bedroom_bulb_check` finds behind the others gets the next one.
   - **After a hand dim, AL is paused for color too.** The color then stays where it was until the
     lights turn off, unless a script had set it.
-  - **The red alert flash keeps each bulb's owner.** The flash and the restore pause AL for every bulb.
-    `script.bedroom_alert_pulse` reads both pause lists first, and gives each lit bulb its old setting
-    1 s after the restore.
-  - **AL's `lights` names the three bulbs, not the group.** An unavailable group has no members, so AL
-    would drop the bulbs in a Zigbee outage and forget which ones a person had set.
+  - **The red alert flash keeps the lights' owner.** The flash and the restore pause AL.
+    `script.bedroom_alert_pulse` reads both pause lists first, and gives lights that are still on their
+    old setting 1 s after the restore.
+  - **AL drives `light.bedroom_bulbs` as one light.** `expand_light_groups: false` stops it from
+    commanding each bulb. AL sees a command only when it names a light on its own list, and no command
+    names a bulb.
 - **Lights keep their owner through an HA restart (`bedroom_al_pause_persist`).** AL keeps its pause
   list in memory only, and adapts every lit bulb as it loads.
-  - **The record.** `input_text.bedroom_al_paused_bulbs` lists the bulbs AL is paused for. The
+  - **The record.** `input_text.bedroom_al_paused_bulbs` holds `light.bedroom_bulbs` while AL is paused. The
     automation calls `homeassistant.save_persistent_states` after each change, because HA otherwise
     saves helpers every 15 min and the pod never stops cleanly.
   - **The load.** AL loads with `only_once: true`, so it adapts nothing by itself. The automation
-    waits up to 60 s for the bulbs to report. It names them itself, because the group has no members
-    until one reports. Then it pauses AL for each recorded bulb that is not off, and
-    sets `only_once: false`. AL adapts the bulbs it still owns at that moment. A reload of the
+    waits up to 60 s for Zigbee2MQTT to report the lights. It pauses AL again when the record says so
+    and the lights are not off, and sets `only_once: false`. AL adapts lights it owns at that moment. A reload of the
     AL integration alone takes the same path.
   - **What it does not restore.** The record does not say which of brightness and color was paused,
     so a bulb that was paused for one comes back paused for both.
-- **A lost "off" is sent again (`bedroom_lights_off_retry`).** When a bulb's reply to "off" is lost,
-  Zigbee2MQTT publishes no state and HA keeps the bulb `on`, so the group stays `on` too.
-  - **What it does.** 10 s after the group is turned off, it sends "off" again to each bulb that
-    still reads `on`. It repeats every 10 s, for up to 2 min.
+- **One radio message reaches all three bulbs.** The only member of `light.bedroom_lights` is
+  `light.bedroom_bulbs`, Zigbee2MQTT's group `Bedroom Bulbs`, so every script, the app and Adaptive
+  Lighting send one command for the three. The level, the color and the transition are those a bulb
+  would have been sent.
+  - **No bulb answers.** Zigbee2MQTT shows all three as changed once the message is out, so a bulb that
+    missed it looks right in HA until something asks it. `bedroom_bulb_check` asks twice an hour, and
+    `bedroom_lights_off_retry` asks after each "off".
+  - **After a bulb answers, the group copies it.** `light.bedroom_lights` then shows that bulb's level
+    and color, not the mean of the three. It reads `off` only when all three do.
+  - **The group lives in Zigbee2MQTT, not in git.** `k8s/roles/zigbee2mqtt/CLAUDE.md` has how to make it
+    again. Without it, `light.bedroom_lights` is unavailable and no automation lights the room.
+- **An "off" is sent again (`bedroom_lights_off_retry`).** A bulb that missed the "off" stays lit while
+  HA reads all three off.
+  - **What it does.** 10 s after the group is turned off, it sends "off" once more whatever HA shows,
+    and asks each bulb for its state. While one answers `on`, it repeats every 10 s, for up to 2 min.
   - **What starts it.** A `light.turn_off` call that names `light.bedroom_lights`. The mediator, the
     blip, the Tap Dial, the app and the dashboard all send one, so a new caller needs no change. An
     "off" sent to an area, or a `light.toggle`, does not start it.
   - **What stops it.** Any `light.turn_on` of the group or of a bulb.
-  - **It sets manual-off for a person's lost "off".** `bedroom_manual_light_detect` needs a `user_id`,
-    and the resend carries none.
+  - **It sets manual-off when Zigbee2MQTT could not send a person's "off".** `bedroom_manual_light_detect`
+    needs a `user_id`, and the resend carries none.
   - **`bedroom_color_track` does not write while the FP300 reads `off`,** so a bulb that is still
     falsely `on` after the last retry is not relit in an empty room.
   - **An arrival still lights the room.** When the reply stays lost past the retries, the group reads
@@ -229,9 +240,8 @@ and the bedtime/wake routines that drive them.
   because the group ignores an unavailable member. When one bulb comes back, the automation waits
   5 s, then writes the other bulbs' state, brightness and color to that bulb only. It retries for up
   to about 35 s until the bulb matches.
-  - **It reads the peers back first.** A command can reach a bulb while its acknowledgement is lost
-    on a broken return route. Zigbee2MQTT then logs `Delivery failed` and publishes no state, so HA
-    keeps the state from before the command. Before the copy, the automation publishes a `get` to
+  - **It reads the peers back first.** HA shows a peer as the last group command left it, whether or not
+    the peer obeyed. Before the copy, the automation publishes a `get` to
     `zigbee2mqtt/<ieee>/get` for each peer and waits 3 s for the bulbs' own reports. On 2026-12-18
     the peers read `off` in HA while lit, and the sync turned the returning bulb off. A peer whose
     read-back is also lost still holds its stale state.
@@ -244,12 +254,10 @@ and the bedtime/wake routines that drive them.
     wins.
   - **Home Assistant restart.** A bulb still away when HA starts is repaired on its return, through
     `unknown`. A bulb that returns while HA is down is not repaired.
-  - **Other automations.** `bedroom_color_track` parks while one bulb is off-color, because the group
-    averages its members, and resumes once the bulb matches. `bedroom_presence_on` does nothing while
+  - **Other automations.** `bedroom_presence_on` does nothing while
     a stale bulb holds the group `on`, so an arrival in the seconds before the sync turns that bulb
     off leaves the room dark. `bedroom_absence_off` writes the group, and the sync then copies `off`.
-  - **Adaptive Lighting.** The write marks the bulb manually controlled, so the last step gives it the
-    same `manual_control` setting as its peers. Otherwise AL would keep moving them and not it.
+  - **Adaptive Lighting.** AL drives the group, so a write to one bulb does not pause it.
 - **`files/scripts/lighting.yaml` — the "natural lighting state" dispatcher (shipped verbatim, like
   automations/scenes; wired via `script: !include_dir_merge_named scripts/`; an edit rolls the pod).**
   `script.bedroom_apply_natural` sets the bedroom group to what it would be with no manual

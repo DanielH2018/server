@@ -7,9 +7,9 @@ the room before the rejoin and asserts the room after it.
 from types import SimpleNamespace
 
 import pytest
-from fake_home import AL, LAMP, LEFT, OFF, automation
+from fake_home import BULB_GROUP, LAMP, LEFT, OFF, automation
 from fake_home import RIGHT as BULB
-from home_sim import FILES, run_steps
+from home_sim import run_steps
 from jinja_harness import render_macro
 
 LIGHT = "lighting.jinja"
@@ -38,17 +38,13 @@ def _light(entity_id: str, look: tuple, age: float = 600) -> SimpleNamespace:
 
 
 class Room:
-    """The three bulbs, Adaptive Lighting's manual lists, and a log of the calls made."""
+    """The three bulbs, and a log of the calls made."""
 
-    def __init__(self, bulb, lamp, left, peer_age: float = 600, manual=(LAMP, LEFT)):
+    def __init__(self, bulb, lamp, left, peer_age: float = 600):
         self.lights = {
             BULB: _light(BULB, bulb, age=0),
             LAMP: _light(LAMP, lamp, age=peer_age),
             LEFT: _light(LEFT, left, age=peer_age),
-        }
-        self.manual = {
-            "manual_control_brightness": list(manual),
-            "manual_control_color": list(manual),
         }
         self.calls: list[tuple[str, dict]] = []
         self.elapsed = 0
@@ -102,16 +98,14 @@ class Room:
 
         class States:
             def __call__(self, entity_id):
-                return "on" if entity_id == AL else room.lights[entity_id].state
+                return room.lights[entity_id].state
 
             def __getitem__(self, entity_id):
                 return room.lights[entity_id]
 
         def state_attr(entity_id, name):
-            if entity_id == "light.bedroom_lights":
+            if entity_id == BULB_GROUP:
                 return list(room.lights) if name == "entity_id" else None
-            if entity_id == AL:
-                return room.manual.get(name)
             return room.lights[entity_id].attributes.get(name)
 
         return {
@@ -138,9 +132,7 @@ def _run(room: Room) -> Room:
 
 def test_every_group_member_triggers_on_a_return_including_one_after_a_restart():
     (trigger,) = _automation()["trigger"]
-    config = (FILES / "configuration.yaml").read_text()
     assert set(trigger["entity_id"]) == {BULB, LAMP, LEFT}
-    assert all(f"- {bulb}" in config for bulb in trigger["entity_id"])
     assert set(trigger["from"]) == {"unavailable", "unknown"}
     assert set(trigger["to"]) == {"on", "off"}
 
@@ -153,7 +145,7 @@ def test_a_returning_bulb_copies_its_peers_within_a_minute(peers, returned):
     assert room.elapsed < 60
 
 
-def test_peers_whose_ack_was_lost_are_read_back_before_the_copy():
+def test_peers_that_missed_a_command_are_read_back_before_the_copy():
     room = Room(WARM, OFF, OFF)
     room.on_bulb = {LAMP: WARM, LEFT: WARM}
     _run(room)
@@ -227,15 +219,6 @@ def test_a_bulb_that_drops_again_is_left_alone():
     room.on_delay = lambda room: room.set(BULB, UNAVAILABLE)
     assert _run(room).writes() == []
     assert room.elapsed < 15
-
-
-@pytest.mark.parametrize(("manual", "mode"), [((LAMP, LEFT), "true"), ((), "false")])
-def test_the_bulb_gets_the_same_adaptive_lighting_owner_as_its_peers(manual, mode):
-    room = _run(Room(STALE, WARM, WARM, manual=manual))
-    assert room.calls[-1] == (
-        "adaptive_lighting.set_manual_control",
-        {"entity_id": AL, "lights": BULB, "manual_control": mode},
-    )
 
 
 def test_manual_control_mode_names_a_single_held_attribute():
