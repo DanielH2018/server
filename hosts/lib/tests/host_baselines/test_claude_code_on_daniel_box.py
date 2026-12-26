@@ -298,6 +298,7 @@ ALWAYS_RETIRED = {
     f"{TEXTFILES}/setup-drift-check.prom",
     f"{TEXTFILES}/registry-gc.prom",
     f"{TEXTFILES}/claude-weekly-summary.prom",
+    f"{TEXTFILES}/renovate-notify.prom",
 }
 
 

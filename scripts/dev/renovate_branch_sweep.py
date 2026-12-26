@@ -3,8 +3,7 @@
 
 A `renovate/*` branch outlives the PR that carried it: the "Default" branch ruleset refuses
 the app's own delete after a merge, so a branch Renovate merged survives (`renovate-prs`
-skill, §8). Such a branch is invisible to every arm of `renovate-notify`, which reads open
-PRs and the dashboard — an orphan appears in neither. The skill censused them through
+skill, §8). Neither the open-PR list nor the dashboard names such a branch. The skill censused them through
 `/tmp/rb-all` and `/tmp/rb-live` and a `comm -23`; this is that census as one command, in the
 shape of the worktree pruner's report.
 
@@ -62,9 +61,8 @@ from renovate_identity import is_renovate_login, login
 
 BRANCH_PREFIX = "renovate/"
 PRUNE_COMMAND = "uv run python scripts/dev/renovate_branch_sweep.py --prune"
-# Renovate's own title for the issue it rewrites on every run; `renovate_notify` matches the
-# same string (`notify_logic.DASHBOARD_TITLE`), copied rather than imported because that
-# module ships into `/opt` and is not on a script's path.
+# Renovate's own title for the issue it rewrites on every run. The github-checks component's
+# `renovate_dashboard.py` holds its own copy, because that module is not on a script's path.
 DASHBOARD_TITLE = "Dependency Dashboard"
 # `<verb>-branch=renovate/...` — any verb, see the module docstring. The slug ends at
 # whitespace or at the `-->` closing the HTML comment, never at `)`: a `(manual — ...)` group
@@ -92,8 +90,7 @@ class NoDashboard(RuntimeError):
 def dashboard_body(issues: list[dict]) -> str:
     """The open Dependency Dashboard's body, from a title search.
 
-    Matched by title AND an author `renovate_identity.is_renovate_login` admits, the test
-    `renovate_notify` applies, so a look-alike issue from another account, `renovate-fan`
+    Matched by title AND an author `renovate_identity.is_renovate_login` admits, so a look-alike issue from another account, `renovate-fan`
     included, is not read as the dashboard. `gh` names the account under `author`.
 
     Raises:

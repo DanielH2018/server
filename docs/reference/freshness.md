@@ -147,7 +147,6 @@ generated_sha: 61391a863
 | [recovery/k3s-etcd-restore.md](../recovery/k3s-etcd-restore.md) | 2026-12-25 | 13 | 0 | — |
 | [recovery/longhorn-disaster-recovery.md](../recovery/longhorn-disaster-recovery.md) | 2026-12-25 | 22 | 0 | — |
 | [repo/renovate/renovate-agent-bounds-and-digest.md](../repo/renovate/renovate-agent-bounds-and-digest.md) | 2026-12-25 | 43 | 0 | — |
-| [repo/renovate/renovate-notify-internals.md](../repo/renovate/renovate-notify-internals.md) | 2026-12-25 | 12 | 0 | — |
 | [services/airflow-warehouse.md](../services/airflow-warehouse.md) | 2026-12-25 | 8 | 0 | — |
 | [services/homepage-widgets-and-layout.md](../services/homepage-widgets-and-layout.md) | 2026-12-25 | 26 | 0 | — |
 | [services/media/prowlarr-deploy-and-sizing.md](../services/media/prowlarr-deploy-and-sizing.md) | 2026-12-25 | 8 | 0 | — |

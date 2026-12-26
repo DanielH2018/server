@@ -34,7 +34,6 @@ def text(package: host_mode.Package, dst: str) -> str:
 @pytest.mark.parametrize(
     "timer",
     [
-        "homelab-renovate-notify",
         "homelab-mkv-attachment-repair",
         "homelab-mkv-attachment-repair-health",
         "homelab-github-ruleset-drift",

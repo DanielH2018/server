@@ -1,4 +1,4 @@
-"""Behavioural tests for host_lib — the shared I/O shell for gitops_deploy.py / renovate_notify.py.
+"""Behavioural tests for host_lib — the shared I/O shell for the host components' scripts.
 
 host_lib is importable (stdlib only, no module-level config read), so its invariants are tested here
 directly. This is the behavioural home of the Discord User-Agent + 2xx-only contract.

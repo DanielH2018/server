@@ -86,7 +86,6 @@ LISTED = {
     "recovery-kit": Listed(BOX, 90000),
     "renovate-agent": Listed(BOX, 100800),
     "renovate-lookups": Listed(BOX, 14400, own_rule="RenovateLookupsFailing"),
-    "renovate-notify": Listed(BOX, 129600),
     "renovate-running": Listed(BOX, 14400, own_rule="RenovateStopped"),
     "rkhunter-check": Listed(EVERY, 612000, own_rule="RkhunterScanFailed"),
     "sd-card-health": Listed(PI5, 900, "critical"),

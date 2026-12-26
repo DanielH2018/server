@@ -406,8 +406,8 @@ checks each gate suppresses.
   the post-boot transient the grace covered plus the outage it never could. Empty `WAN_PROBE_URLS` disables the gate.)
 - **`discord`** (GET-verifies **both** Discord notification webhooks: Alertmanager's
   `monitor_discord_webhook_url`, and `discord_alert_webhook`, which delivers the
-  `gitops-deploy` rollback alert AND every `renovate_notify` digest (the Renovate Notifier — Alive
-  marker greens even when the POST fails). The GitOps/Renovate webhook has no Alertmanager
+  `gitops-deploy` rollback alert AND every Renovate agent digest (the `renovate-agent`
+  verdict stays green even when the POST fails). The GitOps/Renovate webhook has no Alertmanager
   backstop. `down` if ANY is invalid, naming which; each empty URL is skipped. A
   rotated, revoked or deleted webhook makes those alerts fail silently while every other check
   stays green. No other monitor, not even the off-box UptimeRobot host dead-man, exercises this delivery

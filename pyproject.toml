@@ -140,7 +140,7 @@ markers = [
 ]
 # hosts/lib: host_lib is the module the host components' scripts share, shipped beside them in
 # each host package — on pythonpath so the
-# import-tested renovate_notify.py + test_host_lib.py resolve it in CI. scripts: the k8s manifest
+# import-tested component scripts and test_host_lib.py resolve it in CI. scripts: the k8s manifest
 # tests import the render guards from there — _k8s_render.py did it with a sys.path insert, which
 # only worked for modules importing _k8s_render first.
 # monitor-bridge/files: bridge/common.py is the same cross-role pattern as host_lib.py, staged
@@ -167,10 +167,9 @@ pythonpath = [
   "k8s/roles/home-assistant/simulator",
   "scripts/renderer/job_files",
   "hosts/components/claude-code/files",
-  # The same for the renovate-agent, renovate-notify, mkv-attachment-repair, hypervisor and
+  # The same for the renovate-agent, github-checks, mkv-attachment-repair, hypervisor and
   # worktree-holders components.
   "hosts/components/renovate-agent/files",
-  "hosts/components/renovate-notify/files",
   "hosts/components/github-checks/files",
   "hosts/components/mkv-attachment-repair/files",
   "hosts/components/hypervisor/files",
@@ -583,7 +582,6 @@ extraPaths = [
   "k8s/roles/zot/files",
   "hosts/components/k3s-host-checks/files",
   "hosts/components/hypervisor/files",
-  "hosts/components/renovate-notify/files",
   "hosts/components/renovate-agent/files",
   "hosts/components/claude-code/files",
   "k8s/roles/home-assistant/files",

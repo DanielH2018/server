@@ -576,7 +576,7 @@
       "rebaseWhen": "conflicted"
     },
     {
-      "description": "The nginx alpine digests soak 1 day rather than 3 (#2886), because upstream re-pushes about every 3.6 days and each re-push restarts the soak. POSITION is load-bearing both ways: after the digest rule it overrides, and before the denylist rule. `test_soak_constants_match_renovate_json` holds `pending_logic.py:FAST_DIGEST_SOAK_DAYS` equal. ENFORCED: the `nginx-` rows of scripts/tests/test_renovate_package_rules.py.",
+      "description": "The nginx alpine digests soak 1 day rather than 3 (#2886), because upstream re-pushes about every 3.6 days and each re-push restarts the soak. POSITION is load-bearing both ways: after the digest rule it overrides, and before the denylist rule. ENFORCED: the `nginx-` rows of scripts/tests/test_renovate_package_rules.py.",
       "matchManagers": [
         "custom.regex"
       ],

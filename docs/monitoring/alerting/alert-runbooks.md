@@ -370,10 +370,6 @@ unreadable, the rotated-log integrity verdict is bad or stale, or `/var/log` is 
   upgrade ran by hand outside a planned window (#9940). Fix the cause if there is one, then
   reboot.
 
-#### `renovate-notify`
-
-- The alert says nothing about Renovate itself. Its daily timer did not fire, or the run failed.
-
 #### `renovate-running` and `renovate-lookups`
 
 One hourly run writes both verdicts, so both stop together. The alert says nothing about Renovate

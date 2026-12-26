@@ -107,12 +107,6 @@ def test_as_object_list_names_the_entry_that_is_not_an_object():
         github_rest.as_object_list([{"n": 1}, "x"], "pulls")
 
 
-def test_as_int_refuses_a_bool():
-    assert github_rest.as_int(7, "number") == 7
-    with pytest.raises(ValueError, match="number: expected an integer, got bool"):
-        github_rest.as_int(True, "number")
-
-
 def test_github_get_without_a_token_sends_no_authorization_header():
     captured = {}
 
@@ -177,7 +171,6 @@ def test_every_sandboxed_unit_that_reads_through_github_rest_can_write_the_ledge
         "builder": "homelab-builder.service",
         "checkout-sync": "homelab-checkout-sync.service",
         "github-checks": "homelab-renovate-dashboard.service",
-        "renovate-notify": "homelab-renovate-notify.service",
     }
     importing = {
         Path(dst).parent.name

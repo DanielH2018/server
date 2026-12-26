@@ -29,7 +29,7 @@
 # reads `wifi_ssid` and `wifi_password`. `k3s-host-dns` holds the resolver and the host forwarder, and
 # `k3s-host-checks` the backup, disk and token checks, whose restore credentials read `r2_*`.
 #
-# The Renovate pair and the two GitHub checks (their components) read two more keys:
+# The Renovate agent and the two GitHub checks (their components) read two more keys:
 # renovate_agent_gh_token and renovate_agent_claude_oauth_token.
 #
 # The deploy UI daemon with its in-flight panel (hosts/components/deploy-ui) declares the port's
@@ -102,7 +102,6 @@ components:
   - k3s-host-checks
   - claude-code
   - sops
-  - renovate-notify
   - renovate-agent
   - t2-egress
   - mkv-attachment-repair

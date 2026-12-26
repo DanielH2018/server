@@ -77,6 +77,13 @@ enable:
   homelab-renovate-agent.timer: {target: timers.target, when: renovate_agent_enabled}
   # Armed or not, so the session's toolchain and clone exist before the first session.
   homelab-renovate-agent-setup.service: multi-user.target
+legacy:
+  # What the retired renovate-notify component's unit wrote outside its package. The directory stays:
+  # a leftover temp file in it would fail the rmdir and hold the host.
+  - {path: /var/lib/node-exporter-textfile/renovate-notify.prom}
+  - {path: /var/lib/renovate-notify/last_run}
+  - {path: /var/lib/renovate-notify/last_notified}
+  - {path: /var/lib/renovate-notify/pending_seen.json}
 checks:
   # Daily, 2.5 hours after Renovate's "before 6am" window closes, so CI has finished on the night's
   # PRs. In UTC, as that window and the weekly reboot are. An earlier start would fall inside Sunday's

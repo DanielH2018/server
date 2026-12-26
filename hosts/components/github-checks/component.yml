@@ -57,3 +57,5 @@ checks:
     timer: homelab-renovate-dashboard.timer
     own_rule: RenovateLookupsFailing
     about: Checks the Dependency Dashboard for dependencies Renovate cannot look up.
+  # DECIDED: no check reports an update stuck in Pending Status Checks, or a PR Renovate closed
+  # unmerged while its dashboard still lists the update (operator ruling 2026-12-25).

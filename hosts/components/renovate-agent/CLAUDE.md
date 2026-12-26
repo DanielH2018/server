@@ -2,9 +2,11 @@
 
 A daily systemd timer that spends one headless Claude Code session
 (`claude -p "/renovate-prs"`) on the repo's open Renovate PRs, then posts a Discord digest.
-It is the acting half of the pair whose reporting half is
-`hosts/components/renovate-notify/`: that component says what is open and what needs manual
-work, this one does it.
+Its digest is the only report of what is open and what needs manual work.
+`hosts/components/github-checks/` pages when Renovate itself stops or cannot look up a
+dependency. No job reports an update stuck in the dashboard's pending section, or a PR Renovate
+closed unmerged while the dashboard still lists its update
+(`hosts/components/github-checks/component.yml:DECIDED: no check reports an update stuck`).
 
 `homelab-daniel-box` ships it.
 
@@ -99,7 +101,7 @@ sudo systemctl start homelab-renovate-agent && journalctl -u homelab-renovate-ag
 
 ## Autonomous-role contract (it merges and deploys with no human in the loop)
 
-The acting half of the Renovate pair. Its authority is written down so an edit to the prompt,
+Its authority is written down so an edit to the prompt,
 the caps or the schedule cannot quietly widen it.
 
 - **Scope / exclusions:** the repo's open PRs authored by `app/renovate`, worked through the
