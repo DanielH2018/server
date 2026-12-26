@@ -83,7 +83,7 @@ Some decisions were worked out at length first. These documents hold that eviden
 | [Argo and Flux evaluation](../archive/gitops-argo-flux-evaluation.md) | [A Homemade Deployer over Argo CD and Flux](0010-pull-based-gitops-over-argo-and-flux.md) |
 | [Self-hosted runner spike](../archive/self-hosted-runner-spike.md) | [CI Only on GitHub's Runners](0018-the-repository-stays-public-and-ci-stays-hosted.md) |
 
-[How the Lab Fits Together](background/what-the-migration-built.md) describes the result of
+[How the Lab Fits Together](../how-the-lab-fits-together.md) describes the result of
 several decisions together and links each one.
 
 ## How to name one
@@ -144,6 +144,9 @@ would otherwise re-open it.
 
 ## Superseding
 
-An ADR is never deleted or rewritten to match a reversed decision. Write a new one and set
-the old one's status to `Superseded by ADR-NNNN`. The record of a decision that turned out
-wrong is worth more than the record of one that did not.
+Never delete an ADR, and never rewrite its decision or its reasons to match a reversed one.
+Write a new ADR and set the old one's status to `Superseded by ADR-NNNN`. The record of a
+decision that turned out wrong is worth more than the record of one that did not.
+
+Keep the rest of a record true. Its opening says what holds today. When the system moves on
+without reversing the decision, correct the opening and add a line under *What changed since*.
