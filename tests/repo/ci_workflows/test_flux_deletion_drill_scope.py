@@ -20,13 +20,14 @@ DRILL = jobs(load(".github/workflows/flux-deletion-drill.yml"))["drill"]
 SCOPE_AT = index_of(DRILL, "scope")
 SCOPE = steps(DRILL)[SCOPE_AT]
 
-# What Flux decides a deletion by: `spec.prune`, `spec.deletionPolicy` and the prune label, and
-# the two typed fields `bundle.py` takes the first two from.
+# What Flux decides a deletion by: `spec.prune`, `spec.deletionPolicy` and the prune label, as a
+# quoted key or a keyword argument, and the typed fields `bundle.py` takes the first two from.
 _DECIDES = re.compile(
-    r'"prune":|"deletionPolicy"|kustomize\.toolkit\.fluxcd\.io/prune'
-    r"|\bprune: bool = True\b|\bdeleted_with_role: bool\b"
+    r'"prune"|"deletionPolicy"|kustomize\.toolkit\.fluxcd\.io/prune'
+    r"|\b(?:prune|deletionPolicy|orphan|deleted_with_role)="
+    r"|\bprune: bool = |\bdeleted_with_role: bool\b"
 )
-# The files that write one of those for an object no case of the drill applies through Flux.
+# The files that match for something other than an object a case of the drill applies through Flux.
 NOT_DRILLED = {
     "scripts/renderer/renderer_lib/roundtrip.py": "the fixture of ci.yml's flux_roundtrip job",
     "scripts/renderer/renderer_lib/namespace.py": (
@@ -34,6 +35,7 @@ NOT_DRILLED = {
     ),
     "k8s/roles/traefik/builder_lib/rbac.py": "an object of one role",
     "k8s/roles/longhorn-restore-drill/builder.py": "an object of one role",
+    "k8s/roles/crowdsec/files/bouncer_prune.py": "the `cscli bouncers prune` subcommand",
 }
 
 
@@ -67,8 +69,19 @@ def test_every_file_that_decides_a_deletion_is_in_scope_or_excused():
     assert {p for p in NOT_DRILLED if not _DECIDES.search(texts[p])} == set()
 
 
-def test_a_new_writer_of_the_deletion_policy_is_flagged():
-    new = {"scripts/renderer/renderer_lib/new.py": 'spec["deletionPolicy"] = "Orphan"'}
+@pytest.mark.parametrize(
+    "text",
+    [
+        'spec["deletionPolicy"] = "Orphan"',
+        'spec["prune"] = False',
+        'spec = {"prune": False}',
+        "spec.update(prune=False)",
+        "tag_kustomization(tag, False, timeout, orphan=False)",
+        'labels["kustomize.toolkit.fluxcd.io/prune"] = "enabled"',
+    ],
+)
+def test_a_new_writer_of_a_deciding_field_is_flagged(text):
+    new = {"scripts/renderer/renderer_lib/new.py": text}
     assert _undrilled_writers(new, set()) == list(new)
 
 
