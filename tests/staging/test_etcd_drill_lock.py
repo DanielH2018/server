@@ -47,6 +47,8 @@ def run_drill(tmp_path, *args):
             **os.environ,
             "T": str(tmp_path),
             "TEXTFILE_DIR": str(tmp_path),
+            # The leak guard sets this; empty lets a failed drill take its second reading.
+            "HOMELAB_RECHECK": "",
             "HOMELAB_RECHECK_S": "0",
         },
         stub_bin=stubs,
@@ -74,5 +76,7 @@ def test_a_failed_drill_tears_down_only_while_it_holds_the_lock(tmp_path):
     done, destroys = run_drill(tmp_path)
     log = next((tmp_path / "log_root").glob("*/orchestrator.log")).read_text()
     assert "guest definition" in log, done.stderr
-    assert destroys and all(line.endswith(" locked") for line in destroys), destroys
+    # Two guests, torn down by each of the two readings.
+    assert len(destroys) == 4, destroys
+    assert all(line.endswith(" locked") for line in destroys), destroys
     assert not (tmp_path / "disk").exists()
