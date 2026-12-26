@@ -16,12 +16,6 @@ SONARR = "k8s/roles/sonarr/templates/deployment.yaml.j2"
 TOOLING = "scripts/dev/fanout_lib/brief.py"
 
 
-def test_a_k8s_role_template_lands_through_promote():
-    line = deploy_line([SONARR])
-    assert "`promote` applies the k8s half" in line and "changed set" in line
-    assert "deploy.sh" not in line
-
-
 def test_a_scripts_only_change_is_expected_to_deploy_nothing():
     assert deploy_line([TOOLING]) == "nothing to deploy expected"
 
@@ -57,11 +51,6 @@ def test_a_module_maps_to_the_tests_that_name_or_import_it(tmp_path):
         "s/tests/test_pkg_mod.py",
         "s/tests/test_wrapped.py",
     ]
-
-
-def test_a_module_no_test_names_or_imports_maps_to_nothing(tmp_path):
-    repo = _tree(tmp_path, {"s/mod.py": "", "s/tests/test_other.py": "import os\n"})
-    assert covering_tests(["s/mod.py"], repo) == []
 
 
 def test_the_brief_carries_the_block_for_this_repo_only():

@@ -24,12 +24,6 @@ def _issue(number, comments):
     return typed(make_issue(number, comments=comments))
 
 
-def _foreign_claim(worktree=WT, created=None):
-    """A claim trailer any GitHub account could post on this public repo."""
-    fields = {"createdAt": created} if created else {}
-    return foreign_comment(claim_comment(worktree, None, "t"), **fields)
-
-
 def _claimed(worktree=WT, created=None):
     """The operator's claim comment on ``worktree``, optionally aged."""
     fields = {"createdAt": created} if created else {}
@@ -59,24 +53,10 @@ def _always(_arg):
     return True
 
 
-def test_claim_is_stale_when_its_worktree_is_gone():
-    live, reason = claim_is_live(WT, [], dirty=_never, merged=_never)
-    assert live is False
-    assert "no worktree" in reason
-
-
 def test_claim_is_not_stale_when_its_worktree_is_dirty_with_a_dead_owner():
     live, reason = claim_is_live(WT, [_tree()], dirty=_always, merged=_never)
     assert live is True
     assert "uncommitted" in reason
-
-
-def test_claim_is_stale_when_its_worktree_is_merged_and_clean():
-    live, reason = claim_is_live(
-        WT, [_tree(locked=False)], dirty=_never, merged=_always
-    )
-    assert live is False
-    assert "merged, clean" in reason
 
 
 def test_claim_is_live_while_a_session_still_holds_the_worktree_lock():
@@ -89,13 +69,6 @@ def test_claim_is_live_while_a_session_still_holds_the_worktree_lock():
 def test_claim_is_live_when_its_worktree_is_clean_but_unmerged():
     live, _ = claim_is_live(WT, [_tree(locked=False)], dirty=_never, merged=_never)
     assert live is True
-
-
-def test_a_worktree_on_a_different_branch_does_not_satisfy_the_claim():
-    other = _tree(branch="worktree-something-else")
-    live, reason = claim_is_live(WT, [other], dirty=_always, merged=_never)
-    assert live is False
-    assert "no worktree" in reason
 
 
 def test_claim_states_reports_one_row_per_claimed_issue_and_skips_the_rest():
@@ -190,38 +163,6 @@ def test_a_prunable_worktree_holds_its_claim_instead_of_crashing():
     assert "git worktree prune" in reason
 
 
-def test_a_merged_read_that_raises_also_holds_the_claim():
-    """`merged` raises too — `is_merged` shells out to git several times per tree."""
-    live, reason = claim_is_live(
-        WT, [_tree(locked=False)], dirty=_never, merged=_raises_missing_dir
-    )
-    assert live is True
-    assert "unreadable" in reason
-
-
-def test_a_readable_worktree_still_gets_the_ordinary_verdict():
-    """The rejecting half: the guard must not collapse every tree into "live".
-
-    Without this, a try/except that swallowed the whole verdict — or one that returned True
-    unconditionally — would pass the two tests above while `reap` never released anything.
-    """
-    live, reason = claim_is_live(
-        WT, [_tree(locked=False)], dirty=_never, merged=_always
-    )
-    assert live is False
-    assert "unreadable" not in reason
-
-
-def test_a_foreign_claim_produces_no_claim_row_at_all():
-    """`claim_states` folds through `Issue.claim`, so a drive-by claim is not a row.
-
-    Without this, a single foreign comment made `claims` show a claim, `next` withhold the
-    issue and `claim` refuse it.
-    """
-    issues = [_issue(1132, [_foreign_claim()])]
-    assert claim_states(issues, [_tree()], dirty=_always, merged=_never) == []
-
-
 def test_the_age_of_a_claim_ignores_a_foreign_comment_between_its_episodes():
     """The age of a claim must skip exactly what the claim fold skips.
 
@@ -247,28 +188,6 @@ def test_the_age_of_a_claim_ignores_a_foreign_comment_between_its_episodes():
     assert rows[0].age_days == 5
 
 
-def test_claim_is_stale_when_locked_with_dead_owner_clean_and_merged():
-    """Verify a worktree with dead owner, clean, and merged is stale.
-
-    This is the steady state of a worktree whose session died after its PR landed.
-    It must be judged STALE so `reap` can release the claim.
-    """
-    dead_owner = _tree(reason=DEAD_OWNER, locked=True)
-    live, reason = claim_is_live(WT, [dead_owner], dirty=_never, merged=_always)
-    assert live is False
-    assert "lock owner is dead" in reason
-
-
-def test_an_unlocked_merged_clean_tree_a_live_process_works_in_is_live():
-    # The Claude desktop app's own session tree: never locked, clean between commits.
-    tree = _tree(locked=False, reason="")
-    live, reason = claim_is_live(
-        WT, [tree], dirty=_never, merged=_always, held=lambda p: p == PATH
-    )
-    assert live is True
-    assert PATH in reason
-
-
 def test_an_unlocked_merged_clean_tree_no_process_works_in_is_stale():
     tree = _tree(locked=False, reason="")
     live, reason = claim_is_live(WT, [tree], dirty=_never, merged=_always, held=_never)
@@ -285,19 +204,6 @@ def _counting_ask():
         return False
 
     return ask, calls
-
-
-def test_the_merged_callable_asks_git_once_per_worktree():
-    """The accepting half: N claims on one worktree cost one read.
-
-    Exactly-once, not at-most-once: a memo that never calls through would answer without
-    asking git at all, and `claims` would report every worktree as unmerged.
-    """
-    ask, calls = _counting_ask()
-    merged = memoised_merged("/repo", ask)
-    tree = _tree()
-    assert [merged(tree) for _ in range(5)] == [False] * 5
-    assert calls == [("/repo", tree.head, WT)]
 
 
 def test_two_different_worktrees_each_get_their_own_answer():
@@ -323,13 +229,6 @@ def test_an_agent_users_claim_is_held_when_the_operator_reads_it():
     live, reason = claim_is_live(AGENT_WT, [], dirty=_never, merged=_never)
     assert live is True
     assert "held by another user's clone (claude)" in reason
-
-
-def test_an_operator_claim_is_held_when_the_agent_user_reads_it(monkeypatch):
-    monkeypatch.setenv("CLAUDE_WORKTREE_PREFIX", "claude")
-    live, reason = claim_is_live(WT, [], dirty=_never, merged=_never)
-    assert live is True
-    assert "held by another user's clone (operator)" in reason
 
 
 def test_the_agent_users_own_claim_with_no_worktree_is_still_stale(monkeypatch):

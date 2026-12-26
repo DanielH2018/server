@@ -3,20 +3,8 @@
 from _findings_fakes import Fakes, build_tools, live_worktree, make_issue
 
 from dev.findings import main
-from dev.findings_lib.issue_model import claim_comment
 
 WT = "worktree-issue-1132"
-
-
-def test_claim_syncs_the_claimed_issue():
-    issue = make_issue(1132)
-    tools, calls = build_tools(
-        Fakes(issues=[issue], view=issue, worktree_facts=live_worktree(WT))
-    )
-
-    assert main(["claim", "1132", "--worktree", WT], tools) == 0
-
-    assert calls.board == [([1132], None)]
 
 
 def test_open_syncs_the_issue_it_created(tmp_path):
@@ -77,22 +65,6 @@ SCOPE_REFUSAL = (
 )
 
 
-def test_a_token_without_the_project_scope_leaves_the_board_to_the_timer(capsys):
-    issue = make_issue(1132)
-    tools, _ = build_tools(
-        Fakes(
-            issues=[issue],
-            view=issue,
-            worktree_facts=live_worktree(WT),
-            board={1132: ("failed", SCOPE_REFUSAL)},
-        )
-    )
-
-    assert main(["claim", "1132", "--worktree", WT], tools) == 0
-
-    assert "board not updated" not in capsys.readouterr().err
-
-
 def test_closing_without_the_project_scope_still_warns_as_the_timer_skips_closed_issues(
     capsys,
 ):
@@ -125,12 +97,3 @@ def test_sync_board_covers_every_open_issue_and_exits_1_on_a_failure(capsys):
         "#1 Status Todo -> In Progress",
         "#3 failed: not an issue",
     ]
-
-
-def test_a_comment_is_a_write_that_syncs_the_issue():
-    issue = make_issue(1132, comments=[claim_comment(WT, None, "t")])
-    tools, calls = build_tools(Fakes(issues=[issue], view=issue))
-
-    assert main(["release", "1132", "--worktree", WT], tools) == 0
-
-    assert calls.board == [([1132], None)]

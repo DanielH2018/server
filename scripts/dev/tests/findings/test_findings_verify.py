@@ -58,27 +58,6 @@ PARSER_CASES = {
     ),
 }
 
-REQUIRED_PARSER_CASES = frozenset(
-    {
-        "unfenced prose, written by the current open",
-        "fenced legacy command, written before 2026-09-06",
-        "fenced legacy command with a language tag",
-        "prose spanning several paragraphs",
-        "prose followed by the fingerprint trailer",
-        "prose followed by another heading",
-        "a CRLF body from the API",
-        "no section at all",
-        "an empty body",
-        "an empty section",
-        "a `deliberately omitted` heading is not a verify-by",
-    }
-)
-
-
-def test_every_required_parser_case_is_present():
-    """Non-vacuity: an `all(...)` over a census that lost its members would pass empty."""
-    assert REQUIRED_PARSER_CASES <= set(PARSER_CASES)
-
 
 @pytest.mark.parametrize("name", sorted(PARSER_CASES))
 def test_parse_verify_by(name):

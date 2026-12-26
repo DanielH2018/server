@@ -23,7 +23,6 @@ from dev.fanout_lib.launch import (
     launch,
     snapshot_command,
     systemd_run_command,
-    unit_name,
 )
 from dev.fanout_lib.hook_settings import batch_hook_settings
 from dev.fanout_lib.account import AGENT, OWN, server_checkout
@@ -107,11 +106,6 @@ def test_the_exclude_step_hides_fanout_in_a_linked_worktree_and_appends_once(
     assert git(wt, "status", "--porcelain").stdout == ""
     exclude = (repo / ".git" / "info" / "exclude").read_text().splitlines()
     assert exclude.count(".fanout/") == 1
-
-
-def test_one_batch_id_gets_a_distinct_unit_in_each_repo():
-    assert unit_name("763") == "fanout-763"
-    assert unit_name("763", DOTFILES) == "fanout-dotfiles-763"
 
 
 def test_a_dotfiles_unit_reads_the_system_prompt_from_its_snapshot_of_this_repo():

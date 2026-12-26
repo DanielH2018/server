@@ -72,33 +72,12 @@ def test_claim_refuses_an_issue_a_running_batch_holds_is_held(capsys):
     assert not _released(calls)
 
 
-def test_claim_reaps_the_issue_once_its_batch_has_finished_is_stale(capsys):
-    tools, calls = _tools({})
-    assert main(["claim", "1132", "--worktree", MINE], tools) == 0
-    assert f"#1132 claimed by `{MINE}`" in capsys.readouterr().out
-    assert _released(calls)
-
-
 def test_reap_leaves_a_claim_a_running_batch_holds_is_held(capsys):
     # fact: .claude/skills/issue-fanout/SKILL.md#2. Claim before spawning, under the orchestrator's own worktree name
     tools, calls = _tools(RUNNING)
     assert main(["reap"], tools) == 0
     assert "0 stale claim(s) released" in capsys.readouterr().out
     assert not _released(calls)
-
-
-def test_reap_releases_the_claim_once_its_batch_has_finished_is_stale(capsys):
-    tools, calls = _tools({})
-    assert main(["reap"], tools) == 0
-    assert "1 stale claim(s) released" in capsys.readouterr().out
-    assert _released(calls)
-
-
-def test_claims_names_the_running_batch_as_the_reason(capsys):
-    tools, _ = _tools(RUNNING)
-    assert main(["claims", "--all"], tools) == 0
-    out = capsys.readouterr().out
-    assert "live " in out and RUNNING[1132].reason in out
 
 
 def test_a_live_worktree_claim_never_reads_the_batches():

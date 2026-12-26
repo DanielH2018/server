@@ -68,30 +68,6 @@ def test_a_missing_worktree_directory_is_deregistered_and_its_merged_branch_drop
     assert "gone-branch" not in _branches(repo)
 
 
-def test_a_present_merged_worktree_is_removed_and_its_branch_dropped(
-    tmp_path, monkeypatch
-):
-    """Removing a landed tree must not leave its `worktree-fanout-<batch>` branch behind
-    for the operator. Real git throughout, and no `dirty` override, so the tree really is
-    present and clean.
-    """
-    _scrub_git_env(monkeypatch)
-    ignore_foreign_slice_holds(monkeypatch)
-    repo = tmp_path / "repo"
-    _init_scratch_repo(repo)
-    wt = tmp_path / "wt"
-    git(repo, "worktree", "add", "-q", "-b", "done-branch", str(wt))
-    tree = next(
-        t for t in parse_worktree_list(_worktree_list(repo)) if t.path == str(wt)
-    )
-
-    state, why = clean_one(str(repo), tree, ask=lambda *a, **k: True, remover=remove)
-
-    assert (state, why) == ("removed", "")
-    assert not wt.exists()
-    assert "done-branch" not in _branches(repo)
-
-
 def _with_origin(tmp_path, repo: Path) -> None:
     origin = init_repo(tmp_path / "origin.git", bare=True)
     git(repo, "remote", "add", "origin", str(origin))

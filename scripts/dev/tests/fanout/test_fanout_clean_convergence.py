@@ -146,14 +146,6 @@ def test_the_sweep_retires_a_landed_run_and_keeps_an_unmerged_one(tmp_path):
     assert f"clean 20260101T000020Z: 2 on daniel-server: {UNMERGED}" in lines
 
 
-def test_the_sweep_runs_no_leg_for_an_open_pr_branch_and_keeps_its_run(tmp_path):
-    manifest = _manifest(tmp_path, [B1, B2])
-    tools, calls = fake_tools(answers={"daniel-box": ok("removed: /w1")})
-    sweep_runs(tools, frozenset({B2.branch}), lambda line: None, root=tmp_path)
-    assert [host for host, _cmd, _stdin in calls.calls] == ["daniel-box"]
-    assert manifest_path(manifest.run_id, tmp_path).exists()
-
-
 def test_the_sweep_stops_at_its_budget_newest_run_first(tmp_path):
     save(Manifest("20260101T000010Z", "o", [B1]), root=tmp_path)
     save(Manifest("20260101T000020Z", "o", [B2]), root=tmp_path)

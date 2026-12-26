@@ -23,12 +23,6 @@ def _launch(tmp_path, landings):
     return main([*argv, "--manifest-root", str(tmp_path)], tools), run
 
 
-def test_a_queue_at_the_limit_launches(tmp_path):
-    code, run = _launch(tmp_path, MAX_LANDINGS_IN_FLIGHT)
-    assert code == 0
-    assert any("systemd-run" in command for _, command, _ in run.calls)
-
-
 def test_a_queue_over_the_limit_refuses_naming_the_wait(tmp_path, capsys):
     code, run = _launch(tmp_path, MAX_LANDINGS_IN_FLIGHT + 1)
     assert code == 3

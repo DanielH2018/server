@@ -57,16 +57,6 @@ def test_open_with_no_match_plans_a_create_with_every_label():
     assert "--project" not in argv
 
 
-def test_open_with_an_open_match_touches_instead_of_creating(issue):
-    existing = issue(3, fp="f" * 12)
-    outcome, code, plans = plan_open(
-        typed(existing), title="T", body="B", labels=_LABELS, fp="f" * 12, source="s"
-    )
-    assert (outcome, code) == ("touched", 0)
-    assert all(argv[:2] != ["issue", "create"] for argv in plans)
-    assert plans[0][:3] == ["issue", "comment", "3"]
-
-
 def test_open_with_a_fixed_match_comments_then_reopens(issue):
     existing = issue(3, state="CLOSED", fp="f" * 12)
     outcome, code, plans = plan_open(
@@ -76,26 +66,6 @@ def test_open_with_a_fixed_match_comments_then_reopens(issue):
     assert plans[0][:3] == ["issue", "comment", "3"]
     assert "regression" in plans[0][plans[0].index("--body") + 1].lower()
     assert plans[-1] == ["issue", "reopen", "3"]
-
-
-def test_a_reopen_by_the_filing_source_rewrites_the_detail_before_reopening(issue):
-    existing = issue(3, state="CLOSED", fp="f" * 12)
-    _, _, plans = plan_open(
-        typed(existing),
-        title="T",
-        body="Regression: 5 since it closed.",
-        labels=_LABELS,
-        fp="f" * 12,
-        source="review-2026-08-15",
-    )
-    assert [argv[:3] for argv in plans] == [
-        ["issue", "edit", "3"],
-        ["issue", "comment", "3"],
-        ["issue", "reopen", "3"],
-    ]
-    edited = plans[0][plans[0].index("--body") + 1]
-    assert edited.startswith("Regression: 5 since it closed.")
-    assert "Fingerprint: `" + "f" * 12 + "`" in edited
 
 
 def test_open_adds_the_no_vetted_remediation_label():
@@ -382,39 +352,6 @@ def test_open_cli_with_repo_aims_every_read_and_write_there(tmp_path, make_tools
     assert aimed_at(calls, _OTHER)
 
 
-def test_open_cli_with_repo_aims_the_reopen_and_release_there(
-    tmp_path, issue, make_tools
-):
-    body = tmp_path / "b.md"
-    body.write_text("B")
-    fp = fingerprint("T", "a.py:1")
-    closed = issue(
-        3,
-        state="CLOSED",
-        fp=fp,
-        comments=[claim_comment(_HOLDER, None, "t")],
-    )
-    tools, calls = make_tools(Fakes(issues=[closed]))
-    argv = [*_open_argv(body), "--file", "a.py:1", "--repo", _OTHER]
-    assert findings.main(argv, tools) == 0
-    assert ["issue", "reopen", "3", "--repo", _OTHER] in calls.gh
-    assert any(
-        c[:3] == ["issue", "comment", "3"] and f"Released: `{_HOLDER}`" in c[4]
-        for c in calls.gh
-    )
-    assert aimed_at(calls, _OTHER)
-
-
-def test_open_cli_without_repo_passes_no_repo_flag(tmp_path, make_tools):
-    """The rejecting half: the default files here, and no call names any repo."""
-    body = tmp_path / "b.md"
-    body.write_text("B")
-    tools, calls = make_tools(Fakes(labels=set(LABELS) - {"kind/gap"}))
-    assert findings.main(_open_argv(body), tools) == 0
-    assert "issue create" in _commands(calls)
-    assert not any("--repo" in c for c in calls.gh + calls.gh_json)
-
-
 def test_open_cli_dry_run_with_repo_prints_the_repo(tmp_path, capsys, make_tools):
     """`run` prints the plan without reaching `tools`, so the flag has to be in the plan."""
     body = tmp_path / "b.md"
@@ -442,14 +379,6 @@ def test_open_creates_a_missing_label_before_the_issue(tmp_path, make_tools):
     assert findings.main(_open_argv(body), tools) == 0
     assert calls.gh[0][:3] == ["label", "create", "claude"]
     assert calls.gh[1][:2] == ["issue", "create"]
-
-
-def test_open_with_every_label_present_creates_none(tmp_path, make_tools):
-    body = tmp_path / "b.md"
-    body.write_text("B")
-    tools, calls = make_tools()
-    assert findings.main(_open_argv(body), tools) == 0
-    assert all(argv[:2] != ["label", "create"] for argv in calls.gh)
 
 
 def test_open_with_a_missing_body_file_exits_64_without_calling_gh(

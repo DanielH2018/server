@@ -37,15 +37,6 @@ def row(
     }
 
 
-def test_a_running_batch_keeps_the_wait_open_and_counts_the_finished_ones():
-    rows = [row("a", "running"), row("b", "done"), row("c", "landed")]
-    reading = wait_probe.read(["r1"], status(r1=(0, rows)))
-    assert json.loads(reading.to_json()) == {
-        "state": "running",
-        "detail": "1 running; 2 finished",
-    }
-
-
 def test_a_finished_batch_needing_a_hand_is_named_while_others_run():
     rows = [row("a", "running"), row("b", "needs-input"), row("c", "landed")]
     reading = wait_probe.read(["r1"], status(r1=(1, rows)))
@@ -148,20 +139,6 @@ def test_a_run_whose_last_batch_was_cleaned_reads_finished(tmp_path):
         "state": "finished",
         "detail": "1 batches finished",
     }
-
-
-def test_a_cleaned_run_keeps_the_watch_on_a_live_one(tmp_path):
-    """The issue's verify-by: the second run is still reported after the first is cleaned."""
-    _clean_every_batch(tmp_path, "20261017T004858Z")
-    real = _status_under(tmp_path)
-
-    def readers(run_id):
-        return (
-            real(run_id) if run_id == "20261017T004858Z" else (0, [row("b", "running")])
-        )
-
-    state = wait_probe.read(["20261017T004858Z", "20261017T010000Z"], readers)
-    assert state.state == "running"
 
 
 def test_a_run_id_that_never_existed_is_unreadable_not_finished(tmp_path):

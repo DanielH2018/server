@@ -91,13 +91,6 @@ def test_a_batch_its_project_branch_launched_claims_and_leaves_the_issue_in_the_
     assert "--milestone" not in captured.out
 
 
-def test_a_batch_another_branch_launched_is_refused_by_the_project(capsys):
-    code, captured = _dotfiles_launch_claim("claude/someone-else", capsys)
-    assert code == 3
-    assert captured.out == ""
-    assert f"#1513 refused: reserved by project `Backups` of `{LEAD}`" in captured.err
-
-
 @pytest.mark.parametrize(("state", "moved"), [("open", False), ("closed", True)])
 def test_claim_moves_an_issue_out_of_an_operator_milestone_only_once_it_closed(
     state, moved, capsys

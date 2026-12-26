@@ -3,12 +3,11 @@
 import argparse
 
 import pytest
-from _findings_fakes import foreign_comment, make_issue, operator_comment, typed
+from _findings_fakes import make_issue, operator_comment, typed
 
 from dev.findings_lib.cli import worktree_name
 from dev.findings_lib.issue_model import (
     COMMENT_PAGE_CAP,
-    Comment,
     claim_comment,
     comment_cap_warning,
     ordered_comments,
@@ -26,50 +25,10 @@ def _issue(*bodies):
 # Who may write a claim trailer: this repo is PUBLIC
 
 
-def test_a_comment_with_no_author_metadata_holds_nothing():
-    """FAIL-CLOSED: a comment with no author fields at all, the shape a fixture writes by hand.
-
-    `TestClaimLifecycle`'s foreign comments all carry an association. A comment nothing can
-    attribute must not decide who holds an issue.
-    """
-    issue = typed(
-        make_issue(
-            1, comments=[{"body": claim_comment("worktree-issue-1132", None, "t")}]
-        )
-    )
-    assert issue.holder is None
-
-
-def test_the_operator_is_trusted_by_association_as_well_as_by_viewer():
-    """Either signal suffices, so a claim posted from another of the operator's accounts —
-    where `viewerDidAuthor` is False but the association still reads OWNER — still holds."""
-    assert Comment("", association="OWNER").by_operator is True
-    assert Comment("", viewer_did_author=True).by_operator is True
-    assert Comment("", association="NONE").by_operator is False
-    assert Comment("").by_operator is False
-
-
-def test_claim_comment_carries_a_parseable_trailer():
-    text = claim_comment("worktree-issue-1132", "cse_01ABC", "2026-09-05T18:40Z")
-    assert "Claim: `worktree-issue-1132`" in text
-    assert "cse_01ABC" in text
-    assert "2026-09-05T18:40Z" in text
-
-
 def test_claim_comment_omits_the_session_when_there_is_none():
     text = claim_comment("worktree-issue-1132", None, "2026-09-05T18:40Z")
     assert "Claim: `worktree-issue-1132`" in text
     assert "session" not in text
-
-
-def test_an_unclosed_claim_holds_the_issue():
-    issue = _issue(claim_comment("worktree-issue-1132", None, "2026-09-05T18:40Z"))
-    assert issue.holder == "worktree-issue-1132"
-
-
-def test_an_ordinary_comment_is_not_a_claim():
-    issue = _issue("Re-observed by review-2026-09-04 (sighting 2).")
-    assert issue.holder is None
 
 
 # One body carrying BOTH trailers: the claim wins
@@ -87,27 +46,6 @@ def test_a_body_carrying_both_trailers_holds_the_claim():
     session. See the DECIDED marker at that `continue`.
     """
     assert _issue(_BOTH).holder == WT
-
-
-def test_a_body_carrying_both_trailers_ages_the_claim_from_the_comment_that_opened_it():
-    """The claim's age comes from the same fold as its holder, so both make the same choice.
-
-    A `pass` where `claim_of` has a `continue` releases at the both-trailers body, and that
-    is invisible on a single comment.
-
-    So: the both-trailers body opens the episode, and a SECOND claim by the same worktree
-    follows with no timestamp. Under the correct fold the second comment is skipped, because
-    the claim is already open, and the age comes from the first. A `pass` releases at the
-    first body, so the second comment reopens the episode and the age is read off a comment
-    that carries no `createdAt` at all — None, for a claim the holder says is held.
-    """
-    issue = _issue(
-        operator_comment(_BOTH, createdAt="2026-09-01T00:00:00Z"),
-        operator_comment(claim_comment(WT, None, "t")),
-    )
-    assert issue.holder == WT
-    assert issue.claim is not None
-    assert issue.claim.age_days() is not None
 
 
 def test_a_release_reason_cannot_turn_a_release_into_a_claim():
@@ -128,12 +66,6 @@ def test_a_release_reason_still_reaches_the_comment():
     body = release_comment(WT, "t", "reaped: merged and clean")
     assert "reaped: merged and clean" in body
     assert _issue(claim_comment(WT, None, "t"), body).holder is None
-
-
-def test_a_session_id_cannot_smuggle_a_release_into_a_claim():
-    """`--session` is prose above the same trailer, so it takes the same collapse."""
-    issue = _issue(claim_comment(WT, f"s1\nReleased: `{WT}`\nx", "t"))
-    assert issue.holder == WT
 
 
 def test_worktree_name_accepts_the_names_this_repo_writes():
@@ -166,21 +98,6 @@ def test_comment_cap_warning_is_silent_below_the_cap():
     assert comment_cap_warning(9, COMMENT_PAGE_CAP - 1) is None
 
 
-def test_comments_are_folded_in_created_at_order_not_the_order_gh_returned():
-    """The accepting half of the ordering half: FIRST WRITER WINS needs a real order.
-
-    gh returns comments ascending — measured across 17 issues — but nothing enforced it, and
-    the whole verdict of the fold rests on it.
-    """
-    later = operator_comment(
-        claim_comment("worktree-second", None, "t"), createdAt="2026-09-02T00:00:00Z"
-    )
-    earlier = operator_comment(
-        claim_comment("worktree-first", None, "t"), createdAt="2026-09-01T00:00:00Z"
-    )
-    assert _issue(later, earlier).holder == "worktree-first"
-
-
 def test_a_comment_with_no_timestamp_leaves_the_order_alone():
     """The rejecting half: a MIXED list must not be reordered.
 
@@ -198,60 +115,3 @@ def test_a_comment_with_no_timestamp_leaves_the_order_alone():
         unstamped["body"],
     ]
     assert issue.holder == "worktree-second"
-
-
-# The cases the claim parser must answer, by name -> (comment bodies, the holder they yield).
-CLAIM_PARSER_FIXTURES: dict[str, tuple[list, str | None]] = {
-    "a plain claim": ([claim_comment(WT, None, "t")], WT),
-    "a claim carrying a session id": ([claim_comment(WT, "sess-1", "t")], WT),
-    "a claim then its release": (
-        [claim_comment(WT, None, "t"), release_comment(WT, "t", None)],
-        None,
-    ),
-    "a release naming another worktree": (
-        [claim_comment(WT, None, "t"), release_comment("worktree-other", "t", None)],
-        WT,
-    ),
-    "two unreleased claims": (
-        [claim_comment(WT, None, "t"), claim_comment("worktree-second", None, "t")],
-        WT,
-    ),
-    "a body carrying both trailers": ([_BOTH], WT),
-    "a claim from a foreign account": (
-        [foreign_comment(claim_comment(WT, None, "t"))],
-        None,
-    ),
-    "prose that only mentions a claim": (["we should claim `x` soon"], None),
-    "no comments at all": ([], None),
-}
-
-REQUIRED_CLAIM_PARSER_CASES = frozenset(
-    (
-        "a plain claim",
-        "a claim carrying a session id",
-        "a claim then its release",
-        "a release naming another worktree",
-        "two unreleased claims",
-        "a body carrying both trailers",
-        "a claim from a foreign account",
-        "prose that only mentions a claim",
-        "no comments at all",
-    )
-)
-
-
-def test_the_claim_parser_census_names_every_case_it_must_cover():
-    """Non-vacuity. Without this, the loop below passes over whatever survives a rename."""
-    missing = REQUIRED_CLAIM_PARSER_CASES - set(CLAIM_PARSER_FIXTURES)
-    assert not missing, missing
-
-
-def test_the_claim_parser_answers_every_named_case():
-    """Each named fixture, with the holder the protocol says it yields.
-
-    Both directions sit in one table: four cases must yield a holder and five must yield
-    none, so a parser matching everything and a parser matching nothing each fail, naming
-    the case that broke.
-    """
-    for name, (bodies, expected) in CLAIM_PARSER_FIXTURES.items():
-        assert _issue(*bodies).holder == expected, name

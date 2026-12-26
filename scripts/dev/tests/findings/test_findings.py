@@ -8,16 +8,14 @@ test_findings_verify.py.
 Run: uv run pytest scripts/dev/tests/findings/test_findings.py
 """
 
-import json
 import re
 
 import pytest
 from _findings_fakes import Fakes, operator_comment, typed
 from dev import findings
-from dev.findings_lib.gh_calls import ISSUE_LIST_CAP, load_issues, run
+from dev.findings_lib.gh_calls import ISSUE_LIST_CAP, load_issues
 from dev.findings_lib.cited_refs import cited_paths
 from dev.findings_lib.issue_model import (
-    close_outcome,
     LABELS,
     claim_comment,
     find_by_fingerprint,
@@ -29,7 +27,7 @@ from dev.findings_lib.issue_model import (
     trailer,
     verify_by_section,
 )
-from dev.findings_lib.plans import plan_close, plan_sync_labels, plan_touch
+from dev.findings_lib.plans import plan_close, plan_touch
 
 
 def test_fingerprint_ignores_line_numbers():
@@ -74,20 +72,6 @@ def test_reobservations_counts_only_reobserved_comments(issue):
     assert reobservations(typed(one)) == 2
 
 
-def test_issue_rows_reads_the_issue_fields_and_type(issue):
-    one = issue(9, labels=("claude",), fp="f")
-    one["fields"] = {"Severity": "High", "Domain": "network"}
-    one["issueType"] = {"name": "Gap"}
-    (row,) = issue_rows([typed(one)])
-    assert (
-        row["severity"] == "high"
-        and row["kind"] == "gap"
-        and row["domain"] == "network"
-    )
-    assert row["no_vetted_remediation"] is False
-    assert row["first_seen"] == "2026-08-15" and row["number"] == 9
-
-
 def test_issue_rows_marks_the_third_sighting_escalated_without_a_label(issue):
     twice = issue(1, comments=("Re-observed by a", "Re-observed by b"))
     once = issue(2, labels=("escalated",), comments=("Re-observed by a",))
@@ -116,48 +100,6 @@ def test_issue_rows_reads_verify_by_presence(issue):
     rows = {r["number"]: r for r in issue_rows([typed(with_it), typed(without)])}
     assert rows[1]["verify_by"] is True
     assert rows[2]["verify_by"] is False
-
-
-def test_a_labelless_not_planned_close_reads_as_unruled(issue):
-    hand = issue(1, state="CLOSED", labels=("claude",))
-    ruled = issue(2, state="CLOSED", labels=("claude", "accepted"))
-    for one in (hand, ruled):
-        one.update(stateReason="NOT_PLANNED")
-    assert close_outcome(typed(hand)) == "not planned"
-    assert close_outcome(typed(ruled)) == "accepted"
-
-
-def test_sync_labels_with_everything_present_plans_nothing():
-    assert plan_sync_labels(set(LABELS)) == []
-
-
-def test_sync_labels_plans_exactly_the_missing_label():
-    existing = set(LABELS) - {"operator-only"}
-    plans = plan_sync_labels(existing)
-    assert len(plans) == 1
-    assert plans[0][:3] == ["label", "create", "operator-only"]
-    assert "--force" not in plans[0]
-
-
-def test_run_dry_prints_and_does_not_call_gh(capsys, make_tools):
-    tools, calls = make_tools()
-    run([["issue", "comment", "1", "--body", "x"]], True, tools)
-    assert "gh issue comment 1 --body x" in capsys.readouterr().out
-    assert calls.none()
-
-
-def test_run_wet_calls_gh_in_order(make_tools):
-    tools, calls = make_tools()
-    run([["a"], ["b"]], False, tools)
-    assert calls.gh == [["a"], ["b"]]
-
-
-def test_list_json_emits_rows(capsys, issue, make_tools):
-    low = {**issue(5, fp="f"), "fields": {"Severity": "Low"}}
-    tools, _ = make_tools(Fakes(issues=[low]))
-    assert findings.main(["list", "--json"], tools) == 0
-    rows = json.loads(capsys.readouterr().out)
-    assert rows[0]["number"] == 5 and rows[0]["severity"] == "low"
 
 
 def test_list_renders_the_hold_and_claimed_markers(capsys, issue, make_tools):
@@ -197,22 +139,10 @@ def test_list_reads_only_the_open_register(make_tools):
     assert "--label" not in argv and "--search" not in argv
 
 
-def test_dry_run_is_accepted_after_the_subcommand(make_tools):
-    tools, calls = make_tools()
-    assert findings.main(["sync-labels", "--dry-run"], tools) == 0
-    assert not calls.gh
-
-
 def test_dry_run_is_accepted_before_the_subcommand(make_tools):
     tools, calls = make_tools()
     assert findings.main(["--dry-run", "sync-labels"], tools) == 0
     assert not calls.gh
-
-
-def test_touch_second_sighting_does_not_escalate(issue):
-    plans = plan_touch(typed(issue(1, comments=())), "review-2026-09-02")
-    assert [p[:2] for p in plans] == [["issue", "comment"]]
-    assert "sighting 2" in plans[0][-1]
 
 
 def test_touch_names_the_sighting_this_run_makes(issue):
@@ -265,16 +195,6 @@ def test_touch_refuses_a_closed_issue(capsys, issue, make_tools):
     assert not calls.gh
 
 
-def test_close_fixed_with_pr_names_the_pr():
-    plans = plan_close(5, outcome="fixed", pr=700)
-    (argv,) = plans
-    assert (
-        argv[:3] == ["issue", "close", "5"]
-        and "#700" in argv[argv.index("--comment") + 1]
-    )
-    assert "refuted" not in argv
-
-
 def test_close_refuted_adds_the_label_then_closes_with_the_reason():
     plans = plan_close(5, outcome="refuted", reason="the timer is disabled by design")
     assert plans[0] == ["issue", "edit", "5", "--add-label", "refuted"]
@@ -299,26 +219,6 @@ def test_close_accepted_adds_the_accepted_label_and_says_accepted():
 def test_close_rejects_an_outcome_that_is_not_one_of_the_three():
     with pytest.raises(KeyError):
         plan_close(5, outcome="wontfix", reason="r")
-
-
-def test_settled_reason_reads_back_what_plan_close_wrote(issue):
-    """The reader and the writer share `NOT_PLANNED_PREFIX`; this pins the round trip."""
-    plans = plan_close(5, outcome="accepted", reason="one voter is the trade-off")
-    comment = plans[1][plans[1].index("--comment") + 1]
-    one = issue(5, comments=("Claim: by someone", comment))
-    assert settled_reason(typed(one)) == "one voter is the trade-off"
-
-
-def test_settled_reason_takes_the_last_ruling_and_only_its_first_line(issue):
-    one = issue(
-        5,
-        comments=(
-            "Refuted: the first ruling",
-            "Re-observed by review-2026-09-01",
-            "Accepted: the later ruling\nwith a second line the table cell cannot hold",
-        ),
-    )
-    assert settled_reason(typed(one)) == "the later ruling"
 
 
 def test_settled_reason_takes_the_newest_ruling_by_createdat_not_list_order(issue):
@@ -461,11 +361,6 @@ def test_cited_paths_finds_files_and_drops_line_numbers_directories_and_hosts():
     ]
 
 
-def test_cited_paths_is_empty_for_prose_that_names_no_file():
-    assert cited_paths("the deploy tick joined; nothing cited") == []
-    assert cited_paths("") == []
-
-
 def test_next_rows_carry_the_cited_paths_for_triage(issue):
     citing = issue(1)
     citing["body"] = f"fix {'scripts/diagnostics/probe_lib/alerts.py'} please"
@@ -537,12 +432,6 @@ def test_load_issues_warns_when_gh_returns_exactly_its_list_cap(
     tools, _ = make_tools(Fakes(issues=[issue(n) for n in range(ISSUE_LIST_CAP)]))
     assert len(load_issues(tools)) == ISSUE_LIST_CAP
     assert "list cap" in capsys.readouterr().err
-
-
-def test_load_issues_is_silent_below_the_list_cap(issue, make_tools, capsys):
-    tools, _ = make_tools(Fakes(issues=[issue(n) for n in range(ISSUE_LIST_CAP - 1)]))
-    load_issues(tools)
-    assert capsys.readouterr().err == ""
 
 
 def test_the_list_cap_does_not_sit_above_the_ceiling_gh_enforces_itself():

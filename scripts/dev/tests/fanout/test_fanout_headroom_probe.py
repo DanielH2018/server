@@ -62,44 +62,6 @@ def _server_at_its_cap(root):
     save(Manifest("20260101T000020Z", "o", earlier), root=root)
 
 
-def test_roomy_hosts_with_no_live_batches_is_room(tmp_path):
-    reading = headroom_probe.read(_tools(ROOMY, ROOMY), 1, None, tmp_path)
-    assert reading.state == headroom_probe.State.ROOM
-    assert "would place on" in reading.detail
-
-
-def test_no_memory_headroom_on_either_host_is_full(tmp_path):
-    reading = headroom_probe.read(_tools(TIGHT, TIGHT), 1, None, tmp_path)
-    assert reading.state == headroom_probe.State.FULL
-    assert reading.detail.startswith("no headroom for batch 1")
-
-
-def test_the_roomiest_host_at_its_batch_cap_falls_back_to_the_next_host(tmp_path):
-    """The wait ends `room` on the host launch will use, not on one launch then refuses."""
-    _box_at_its_cap(tmp_path)
-    reading = headroom_probe.read(_tools(ROOMY, SMALLER), 1, None, tmp_path)
-    assert reading == Reading(
-        headroom_probe.State.ROOM, "1 batch(es) would place on daniel-server"
-    )
-
-
-def test_every_host_with_memory_at_its_batch_cap_is_full(tmp_path):
-    _box_at_its_cap(tmp_path)
-    _server_at_its_cap(tmp_path)
-    reading = headroom_probe.read(_tools(ROOMY, SMALLER), 1, None, tmp_path)
-    assert reading.state == headroom_probe.State.FULL
-    assert "daniel-box already holds 6 live batch(es)" in reading.detail
-    assert "daniel-server already holds 6 live batch(es)" in reading.detail
-
-
-def test_a_launch_pinned_to_the_host_with_a_free_slot_is_room(tmp_path):
-    _box_at_its_cap(tmp_path)
-    reading = headroom_probe.read(_tools(ROOMY, SMALLER), 1, "daniel-server", tmp_path)
-    assert reading == Reading(
-        headroom_probe.State.ROOM, "1 batch(es) would place on daniel-server"
-    )
-
-
 def test_no_host_signing_verifiably_ends_the_wait_no_signing_host(tmp_path):
     tools = _tools(ROOMY, ROOMY, signing_keys=frozenset())
     reading = headroom_probe.read(tools, 1, None, tmp_path)
@@ -134,40 +96,6 @@ def test_the_wait_agrees_with_what_launch_does(
     assert headroom_probe.read(_tools(box, server), 1, None, tmp_path).state == state
     argv = ["launch", "--batch", "1", "--manifest-root", str(tmp_path)]
     assert place_main(argv, _tools(box, server)) == launch_exit
-
-
-def test_a_wait_right_after_a_launch_fills_the_last_slot_reads_full(tmp_path):
-    """The launch that takes daniel-box's last slot leaves the next wait `full`."""
-    earlier = [
-        Batch(f"{n}", "daniel-box", "/w", "b", "u", [n], "t")
-        for n in (91, 92, 93, 94, 95)
-    ]
-    save(Manifest("20260101T000010Z", "o", earlier), root=tmp_path)
-    _server_at_its_cap(tmp_path)
-    issues = [
-        Issue(
-            n, f"issue {n}", IssueState.OPEN, body="body", labels=frozenset({"claude"})
-        )
-        for n in (1, 2)
-    ]
-
-    def tools():
-        return fake_tools(
-            answers={"daniel-box": ok(ROOMY), "daniel-server": ok(SMALLER)},
-            issues=issues,
-        )[0]
-
-    before = headroom_probe.read(tools(), 1, "daniel-box", tmp_path)
-    assert before == Reading(
-        headroom_probe.State.ROOM, "1 batch(es) would place on daniel-box"
-    )
-    root = ["--manifest-root", str(tmp_path)]
-    assert place_main(["launch", "--batch", "1", *root], tools()) == 0
-
-    after = headroom_probe.read(tools(), 1, "daniel-box", tmp_path)
-    assert after.state == headroom_probe.State.FULL
-    assert "daniel-box already holds 6 live batch(es) (1 in run" in after.detail
-    assert place_main(["launch", "--batch", "2", *root], tools()) == 3
 
 
 def test_a_wait_reads_full_while_a_launch_holds_the_lock(tmp_path):

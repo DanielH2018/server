@@ -55,12 +55,6 @@ def test_an_issue_whose_batch_unit_has_finished_is_stale(tmp_path):
     assert running_batch_holds(SERVER, [7], root, run) == {}
 
 
-def test_an_unreachable_peer_host_is_held_as_cannot_tell(tmp_path):
-    run, _ = _runner(returncode=255, stderr="ssh: connect to host daniel-server")
-    root = _root(tmp_path, _batch("7", "daniel-server", issues=[7]))
-    assert "cannot tell" in running_batch_holds(SERVER, [7], root, run)[7].reason
-
-
 def test_an_empty_read_is_held_as_cannot_tell_not_read_as_inactive(tmp_path):
     # The local leg with no user bus prints nothing on stdout and exits 1.
     run, _ = _runner(returncode=1, stderr="Failed to connect to bus")

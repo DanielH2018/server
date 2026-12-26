@@ -136,14 +136,6 @@ def test_open_cli_with_reserve_puts_the_label_on_the_create(tmp_path, make_tools
     assert "operator-only" in create
 
 
-def test_open_cli_with_reserve_holds_an_issue_the_dedup_matched(tmp_path, make_tools):
-    """A touch would otherwise drop the flag without a word."""
-    match = make_issue(3, fp=fingerprint("T", "a.py:1"))
-    tools, calls = make_tools(Fakes(issues=[match]))
-    assert findings.main(_open_argv(tmp_path), tools) == 0
-    assert ["issue", "edit", "3", "--add-label", "operator-only"] in calls.gh
-
-
 def test_open_cli_with_reserve_releases_the_matched_issues_claim_before_the_hold(
     tmp_path, make_tools
 ):

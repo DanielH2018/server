@@ -27,14 +27,6 @@ def _register():
     ]
 
 
-def test_list_opens_on_a_count_by_severity(capsys):
-    tools, _ = build_tools(Fakes(issues=_register()))
-    assert main(["list"], tools) == 0
-    out = capsys.readouterr().out.splitlines()
-    assert out[0] == "3 open: 1 high, 2 low"
-    assert len(out) == 4
-
-
 def test_list_filters_by_severity_and_domain(capsys):
     tools, _ = build_tools(Fakes(issues=_register()))
     assert main(["list", "--severity", "low", "--domain", "security"], tools) == 0

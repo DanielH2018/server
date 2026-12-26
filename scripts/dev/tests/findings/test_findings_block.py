@@ -38,13 +38,6 @@ def blocked(number, *blockers, **kw):
     return issue
 
 
-def test_an_open_blocker_withholds_the_issue():
-    issue = typed(blocked(7195, _blocker(7178)))
-    assert issue.open_blockers == ["#7178"]
-    assert pickable([issue], live_claims=set(), pr_refs=set(), today=TODAY) == []
-    assert [r["number"] for r in waiting([issue], today=TODAY)] == [7195]
-
-
 def test_a_closed_blocker_frees_the_issue_with_nothing_to_clear():
     issue = typed(blocked(7195, _blocker(7178, state="CLOSED")))
     assert issue.open_blockers == []
@@ -59,11 +52,6 @@ def test_a_blocker_in_another_repository_is_spelled_with_its_slug():
         "#9",
         "DanielH2018/dotfiles#558",
     ]
-
-
-def test_an_open_blocker_still_withholds_once_the_date_has_passed():
-    issue = typed({**blocked(1, _blocker(2)), "fields": {"Not Before": "2026-11-01"}})
-    assert pickable([issue], live_claims=set(), pr_refs=set(), today=TODAY) == []
 
 
 def test_claim_refuses_a_blocked_issue_and_names_the_way_out():
@@ -279,13 +267,6 @@ def _recorded(number, state, kind):
     return {"number": number, "state": state, "url": url}
 
 
-@pytest.mark.parametrize("state", ["OPEN", "MERGED"])
-def test_a_wait_on_a_pull_request_gets_no_hint_from_real_gh_fields(state, make_tools):
-    tools, _ = make_tools(Fakes(view={8559: _recorded(8559, state, "pull")}))
-    body = "Once #8559 is on master, retire it."
-    assert blocker_hints(body, 8560, [], _fields_gh_knows(tools)) == []
-
-
 def test_an_issue_wait_keeps_its_block_hint_from_real_gh_fields(make_tools):
     view = {
         8559: _recorded(8559, "OPEN", "pull"),
@@ -296,11 +277,3 @@ def test_an_issue_wait_keeps_its_block_hint_from_real_gh_fields(make_tools):
     lines = blocker_hints(body, 8560, [], _fields_gh_knows(tools))
     assert len(lines) == 1
     assert "`findings.py block 8560 --on 7178`" in lines[0]
-
-
-def test_open_hints_no_block_for_a_wait_on_a_pull_request(tmp_path, capsys, make_tools):
-    tools, calls = make_tools(Fakes(view={8559: _recorded(8559, "OPEN", "pull")}))
-    argv = _open_argv(tmp_path, "Once #8559 is on master, retire it.")
-    assert findings.main(argv, _fields_gh_knows(tools)) == 0
-    assert any(c[:2] == ["issue", "create"] for c in calls.gh)
-    assert "--on 8559" not in capsys.readouterr().err

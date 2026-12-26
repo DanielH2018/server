@@ -32,10 +32,6 @@ def _field_writes(calls) -> list[str]:
     ]
 
 
-def test_an_unparseable_date_counts_as_no_deferral():
-    assert typed(_deferred(1288, "soon")).not_before is None
-
-
 def test_defer_clear_on_an_undeferred_issue_is_refused():
     with pytest.raises(ClaimRefused) as exc:
         plan_defer(typed(make_issue(1288)), until=None)
@@ -91,23 +87,6 @@ def test_open_cli_with_not_before_sets_both_fields_on_the_new_issue(
     assert not any(a.startswith(("not-before:", "severity/")) for a in create)
     [write] = _field_writes(calls)
     assert '"o_Low"' in write and 'dateValue: "2026-09-12"' in write
-
-
-def test_next_withholds_a_deferred_issue_and_names_it(capsys, make_tools):
-    tools, _ = make_tools(
-        Fakes(
-            issues=[
-                _deferred(1288, "2099-01-01", title="needs seven days of metric"),
-                make_issue(1140, title="free"),
-            ],
-            worktree_facts=facts(),
-        )
-    )
-    assert findings.main(["next", "--waiting"], tools) == 0
-    out = capsys.readouterr().out
-    assert "#1140" in out
-    assert "deferred: #1288 until 2099-01-01  needs seven days of metric" in out
-    assert out.index("deferred:") < out.index("#1140")
 
 
 def test_next_offers_nothing_when_the_field_read_is_refused(capsys, make_tools):

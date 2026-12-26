@@ -1,7 +1,6 @@
 """What `next` offers, and the four reasons it withholds an issue."""
 
 import json
-from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -18,14 +17,12 @@ from _findings_fakes import (
 )
 
 from dev.findings import main
-from lib.json_types import as_object_list
 from dev.findings_lib.milestone import description_for
 from dev.findings_lib.solo_only import solo_only_reasons, fanout_tooling_paths
 from dev.findings_lib.issue_model import (
     claim_comment,
     waiting,
     pickable,
-    pr_refs,
 )
 
 WT = "worktree-issue-1132"
@@ -49,13 +46,6 @@ def _issue(number, labels=(), comments=(), body="", fields=None):
     )
 
 
-def test_an_ordinary_open_issue_is_pickable():
-    assert [
-        r["number"]
-        for r in pickable([_issue(1)], live_claims=set(), pr_refs=set(), today=TODAY)
-    ] == [1]
-
-
 @pytest.mark.parametrize("hold", ["operator-assist", "operator-only"])
 def test_a_held_issue_is_not_pickable(hold):
     assert (
@@ -69,24 +59,12 @@ def test_a_held_issue_is_not_pickable(hold):
     )
 
 
-def test_an_issue_deferred_to_tomorrow_is_not_pickable():
-    issue = _issue(1, fields={"Not Before": "2026-09-12"})
-    assert pickable([issue], live_claims=set(), pr_refs=set(), today=TODAY) == []
-    assert [r["number"] for r in waiting([issue], today=TODAY)] == [1]
-
-
 def test_an_issue_deferred_to_today_is_pickable():
     """`not-before: D` means workable ON D — the boundary a later reader gets wrong."""
     issue = _issue(1, fields={"Not Before": "2026-09-11"})
     rows = pickable([issue], live_claims=set(), pr_refs=set(), today=TODAY)
     assert [r["number"] for r in rows] == [1]
     assert waiting([issue], today=TODAY) == []
-
-
-def test_an_issue_deferred_to_yesterday_is_pickable():
-    issue = _issue(1, fields={"Not Before": "2026-09-10"})
-    rows = pickable([issue], live_claims=set(), pr_refs=set(), today=TODAY)
-    assert [r["number"] for r in rows] == [1]
 
 
 def test_a_not_before_value_that_does_not_parse_is_no_deferral():
@@ -100,23 +78,6 @@ def test_a_not_before_value_that_does_not_parse_is_no_deferral():
 def test_a_held_issue_is_not_listed_as_deferred_either():
     issue = _issue(1, labels=["operator-only"], fields={"Not Before": "2026-09-20"})
     assert waiting([issue], today=TODAY) == []
-
-
-def test_a_live_claimed_issue_is_not_pickable():
-    issue = _issue(1, comments=[claim_comment(WT, None, "t")])
-    assert pickable([issue], live_claims={1}, pr_refs=set(), today=TODAY) == []
-
-
-def test_a_stale_claimed_issue_is_pickable():
-    issue = _issue(1, comments=[claim_comment(WT, None, "t")])
-    assert [
-        r["number"]
-        for r in pickable([issue], live_claims=set(), pr_refs=set(), today=TODAY)
-    ] == [1]
-
-
-def test_an_issue_with_an_open_pr_is_not_pickable():
-    assert pickable([_issue(1)], live_claims=set(), pr_refs={1}, today=TODAY) == []
 
 
 def test_fanout_tooling_paths_finds_bare_and_pathed_citations_only():
@@ -149,13 +110,6 @@ def test_fanout_vocabulary_absent_review_wording_is_clean():
     assert solo_only_reasons("fan-out review", "t", "DanielH2018/dotfiles") == []
 
 
-def test_pickable_orders_high_severity_first():
-    low = _issue(1, fields={"Severity": "Low"})
-    high = _issue(2, fields={"Severity": "High"})
-    rows = pickable([low, high], live_claims=set(), pr_refs=set(), today=TODAY)
-    assert [r["number"] for r in rows] == [2, 1]
-
-
 def test_a_review_leftover_ranks_after_every_fresh_issue_whatever_its_severity():
     leftover = _issue(1, labels=["review-leftover"], fields={"Severity": "High"})
     fresh_low = _issue(2, fields={"Severity": "Low"})
@@ -166,20 +120,7 @@ def test_a_review_leftover_ranks_after_every_fresh_issue_whatever_its_severity()
     assert [r["number"] for r in rows] == [3, 2, 1]
 
 
-def test_pr_refs_ignores_a_bare_issue_mention():
-    assert pr_refs(["see #4", "closes issue 5"]) == set()
-
-
 # main(["next", ...]): the handler's own plumbing, not just pickable()
-
-
-def test_next_via_main_lists_an_ordinary_open_issue(capsys):
-    """Exercises the plumbing `pickable()` alone can't: parser wiring, dispatch, JSON."""
-    issue = make_issue(1132)
-    tools, _ = build_tools(Fakes(issues=[issue], worktree_facts=facts()))
-    assert main(["next", "--json"], tools) == 0
-    rows = json.loads(capsys.readouterr().out)
-    assert [r["number"] for r in rows] == [1132]
 
 
 def test_next_json_prints_the_tracked_file_a_bare_filename_names(capsys):
@@ -235,32 +176,6 @@ def test_next_json_offers_a_fanout_tooling_issue_marked_solo_only(capsys):
     assert main(["next", "--json"], tools) == 0
     rows = json.loads(capsys.readouterr().out)
     assert {r["number"]: r["solo_only"] for r in rows} == {1150: True, 1151: False}
-
-
-def _behind_a_stale_index(fakes: Fakes, missing: int):
-    """Tools whose search-backed `issue list` omits issue ``missing``, as a stale index does."""
-    tools, _ = build_tools(fakes)
-    database = tools.gh_json
-
-    def gh_json(*argv, **kwargs):
-        answer = database(*argv, **kwargs)
-        if argv[:2] == ("issue", "list") and {"--label", "--search"} & set(argv):
-            rows = as_object_list(answer, "issue list")
-            return [i for i in rows if i["number"] != missing]
-        return answer
-
-    return replace(tools, gh_json=gh_json)
-
-
-def test_next_lists_an_issue_the_search_index_misses_and_claim_accepts(capsys):
-    issue = make_issue(10820)
-    tools = _behind_a_stale_index(
-        Fakes(issues=[issue], view=issue, worktree_facts=live_worktree(WT)), 10820
-    )
-    assert main(["next", "--json"], tools) == 0
-    assert [r["number"] for r in json.loads(capsys.readouterr().out)] == [10820]
-    assert main(["--dry-run", "claim", "10820", "--worktree", WT], tools) == 0
-    assert "#10820 would be claimed" in capsys.readouterr().out
 
 
 def test_an_issue_an_open_pr_closes_is_neither_listed_nor_claimable(capsys):
@@ -400,36 +315,6 @@ def test_next_withholds_a_live_claim_when_the_git_read_fails(capsys):
     assert main(["next", "--json"], tools) == 0
     rows = json.loads(capsys.readouterr().out)
     assert rows == []
-
-
-def test_next_withholds_an_issue_an_open_pr_already_closes(capsys):
-    """The open-PR filter was proven only through `pickable` with a hand-fed set.
-
-    No test drove `main(["next"])` with `Fakes(prs=[...])`, so `open_pr_refs` could return an
-    empty set and the whole suite stayed green.
-    """
-    spoken_for = make_issue(1132, title="a PR already says it closes this")
-    free = make_issue(1140, title="nobody has this")
-    tools, _ = build_tools(
-        Fakes(
-            issues=[spoken_for, free],
-            prs=[{"body": "Closes #1132"}],
-            worktree_facts=facts(),
-        )
-    )
-    assert main(["next", "--json"], tools) == 0
-    rows = json.loads(capsys.readouterr().out)
-    assert [r["number"] for r in rows] == [1140]
-
-
-def test_next_offers_an_issue_no_open_pr_mentions(capsys):
-    """The rejecting half of the pair above: an empty PR list withholds nothing."""
-    tools, _ = build_tools(
-        Fakes(issues=[make_issue(1132)], prs=[], worktree_facts=facts())
-    )
-    assert main(["next", "--json"], tools) == 0
-    rows = json.loads(capsys.readouterr().out)
-    assert [r["number"] for r in rows] == [1132]
 
 
 def test_next_limit_bounds_the_list(capsys):

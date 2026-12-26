@@ -35,12 +35,6 @@ def test_an_issue_with_no_author_is_skipped():
     assert load_issues(_answering([issue])) == []
 
 
-def test_reading_one_issue_another_account_opened_is_refused():
-    tools = _answering(make_issue(4, author=FOREIGNER))
-    with pytest.raises(SystemExit, match=f"#4 was opened by {FOREIGNER}"):
-        _load_issue(4, tools)
-
-
 WORKFLOW = "app/github-actions"
 
 

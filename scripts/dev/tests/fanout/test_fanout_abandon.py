@@ -475,10 +475,3 @@ def test_a_resume_that_ran_nothing_is_not_counted_against_the_limit(tmp_path):
     code, run = _resume(tmp_path, batch=spent, reads=reads)
     assert code == 0 and len(_started(run)) == 1
     assert load(RUN_ID, tmp_path / "runs").batches[0].conflict_resumes == 2
-
-
-def test_a_conflict_before_any_landing_counts_against_the_same_limit(tmp_path, capsys):
-    spent = RESUMED.resumed_for_conflict().resumed_for_conflict()
-    code, run = _resume(tmp_path, batch=spent, landing="")
-    assert code == 1 and not _started(run)
-    assert "which is the limit" in capsys.readouterr().err

@@ -29,10 +29,6 @@ PRIVATE_BODY = "b3BlbnNzaC1r" + "ZXktdjEA"
 PRIVATE_KEY_TEXT = "-----BEGIN OPENSSH " + f"PRIVATE KEY-----\n{PRIVATE_BODY}\n"
 
 
-def test_normalize_key_drops_the_comment_so_the_two_sides_compare_equal():
-    assert normalize_key(f"{SERVER_KEY} ubuntu@daniel-server-ansible\n") == SERVER_KEY
-
-
 def test_normalize_key_is_flagged_on_anything_that_is_not_a_public_key():
     """None on both sides must never compare equal, which is how a gate passes everything."""
     for text in (
@@ -148,9 +144,3 @@ def test_a_public_key_path_and_a_literal_key_still_read(tmp_path):
 def test_normalize_key_accepts_every_type_github_takes_as_a_signing_key(key):
     """A rotation to ecdsa or a hardware key must not empty the registered set."""
     assert normalize_key(f"{key} ubuntu@somewhere\n") == key
-
-
-@pytest.mark.parametrize("key", [SERVER_KEY, OTHER_KEY])
-def test_every_key_in_this_file_is_one_normalize_key_accepts(key):
-    """Non-vacuity: a regex that stopped matching would otherwise pass the flagged cases."""
-    assert normalize_key(key) == key

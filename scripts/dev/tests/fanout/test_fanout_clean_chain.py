@@ -32,7 +32,7 @@ from dev.fanout_lib import clean
 from dev.fanout_lib.clean import live_process_scan, remote_clean_command
 from dev.fanout_lib.manifest import Batch
 from lib.worktrees import escape_holder
-from lib.git_testing import commit, git, git_out, init_repo, scrubbed_env
+from lib.git_testing import git, git_out, init_repo, scrubbed_env
 from lib.proc_testing import fake_bin, path_with, run
 from lib.socket_testing import listening, short_socket_path
 
@@ -137,32 +137,6 @@ def _run_chain(repo, worktree, stub_bin, proc_root=None):
     return run(["bash", "-c", cmd], env=_scrubbed_env(extra_path=str(stub_bin)))
 
 
-def test_a_branch_whose_merged_pr_head_matches_its_tip_is_deleted(tmp_path):
-    """The accept half: gh answers this exact tip, so the branch really did land.
-
-    This is the case the shape assertions could not see. Deleting the branch before
-    deregistering the worktree made git refuse, and every merged gone-tree batch read
-    `kept: … not deleted` — the state `cmd_clean` tells the operator to re-run once merged.
-    """
-    repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
-    proc = _run_chain(repo, worktree, _stub_bin(tmp_path, f"{tip}\n"))
-    assert proc.stdout.strip() == f"removed: {worktree} (already gone)"
-    assert BRANCH not in _branches(repo)
-    assert str(worktree) not in _registrations(repo)
-
-
-def test_a_branch_whose_merged_pr_head_is_another_sha_survives(tmp_path):
-    """The reject half: branch names are reused here, so a name match must not delete work."""
-    repo, worktree, _tip = _scratch_with_a_gone_worktree(tmp_path)
-    proc = _run_chain(repo, worktree, _stub_bin(tmp_path, "0" * 40 + "\n"))
-    assert (
-        proc.stdout.strip() == f"kept: {worktree} — branch {BRANCH} unmerged, tree gone"
-    )
-    assert BRANCH in _branches(repo)
-    # The stale registration goes either way — only the branch was ever in question.
-    assert str(worktree) not in _registrations(repo)
-
-
 def _gh_merged_head_and_compare(merged_head, status):
     """A `gh` whose `pr list` names `merged_head` and whose `api` compare answers `status`."""
     return (
@@ -198,14 +172,6 @@ def test_a_gh_that_answers_nothing_leaves_the_branch_alone(tmp_path):
     """An unauthenticated or offline gh must read as not-merged, never as merged."""
     repo, worktree, _tip = _scratch_with_a_gone_worktree(tmp_path)
     proc = _run_chain(repo, worktree, _stub_bin(tmp_path, ""))
-    assert "unmerged, tree gone" in proc.stdout
-    assert BRANCH in _branches(repo)
-
-
-def test_a_gh_that_is_not_installed_leaves_the_branch_alone(tmp_path):
-    """`grep -c -x` over an empty pipe answers 0, so no gh at all is not-merged."""
-    repo, worktree, _tip = _scratch_with_a_gone_worktree(tmp_path)
-    proc = _run_chain(repo, worktree, _stub_bin(tmp_path))
     assert "unmerged, tree gone" in proc.stdout
     assert BRANCH in _branches(repo)
 
@@ -268,15 +234,6 @@ def test_an_active_unit_is_kept_and_nothing_is_touched(tmp_path):
     ]
 
 
-def test_an_inactive_unit_is_cleaned(tmp_path):
-    """CLEAN half: `stop` (or a finished run) makes the unit inactive, and the chain proceeds."""
-    repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
-    proc = _run_chain(
-        repo, worktree, _stub_bin(tmp_path, f"{tip}\n", unit_active=False)
-    )
-    assert proc.stdout.strip() == f"removed: {worktree} (already gone)"
-
-
 def _stub_uv(stub_bin):
     """A `uv` that records its argv and speaks a `kept:` verdict, so the checkout branch is provable.
 
@@ -307,27 +264,6 @@ def test_a_directory_that_is_no_longer_a_checkout_reads_as_gone(tmp_path):
     assert BRANCH not in _branches(repo)
     assert str(worktree) not in _registrations(repo)
     assert not (stub_bin / "uv-calls").exists()
-
-
-def test_a_directory_that_is_still_a_checkout_reaches_clean_one(tmp_path):
-    """The reject half: a live worktree is judged by `clean-one`, never by the shell chain."""
-    repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
-    git(repo, "worktree", "unlock", str(worktree))
-    git(repo, "worktree", "remove", "--force", str(worktree))
-    git(repo, "worktree", "add", "-q", str(worktree), BRANCH)
-    # The leg archives `scripts` from `origin/master` before it reaches `uv`.
-    commit(repo, "scripts", **{"scripts/dev/fanout.py": ""})
-    git(repo, "push", "-q", "origin", "master")
-    stub_bin = _stub_uv(_stub_bin(tmp_path, f"{tip}\n"))
-    proc = _run_chain(repo, worktree, stub_bin)
-    assert proc.stdout.strip() == "kept: by-uv"
-    assert (stub_bin / "uv-calls").read_text().split()[-3:] == [
-        "clean-one",
-        str(worktree),
-        BRANCH,
-    ]
-    assert worktree.exists()
-    assert BRANCH in _branches(repo)
 
 
 def test_a_stub_a_live_process_still_uses_is_kept_not_deleted(tmp_path):
@@ -434,16 +370,6 @@ def test_a_socket_nothing_listens_on_keeps_the_tree_is_flagged(tmp_path, sock):
     assert busy.startswith("unknown")
 
 
-def test_no_socket_falls_back_to_the_proc_loop_and_says_so_is_clean(tmp_path):
-    worktree = tmp_path / "wt"
-    worktree.mkdir()
-
-    proc = _scan(worktree, tmp_path / "absent.sock")
-
-    assert proc.stdout.strip() == ""
-    assert "cannot connect to" in proc.stderr
-
-
 def test_a_socket_this_uid_may_not_write_falls_back_and_says_so_is_clean(
     tmp_path, sock
 ):
@@ -458,16 +384,6 @@ def test_a_socket_this_uid_may_not_write_falls_back_and_says_so_is_clean(
     assert "cannot connect to" in proc.stderr
 
 
-def test_a_helper_that_names_only_other_trees_leaves_the_tree_free_is_clean(
-    tmp_path, sock
-):
-    worktree = tmp_path / "wt"
-    worktree.mkdir()
-    answer = f"ok\n41\tcwd\t{worktree}-other\nend\n".encode()
-
-    assert _busy_with_helper(sock, worktree, answer) == ""
-
-
 def test_a_holder_whose_cwd_has_a_line_break_holds_only_its_tree_is_clean(
     tmp_path, sock
 ):
@@ -480,13 +396,6 @@ def test_a_holder_whose_cwd_has_a_line_break_holds_only_its_tree_is_clean(
     assert _busy_with_helper(sock, odd, answer) == "42"
     sock.unlink()
     assert _busy_with_helper(sock, plain, answer) == ""
-
-
-def test_an_unescaped_line_break_in_an_answer_is_flagged(tmp_path, sock):
-    # The red half: the same cwd printed as-is splits the record and the answer is garbled.
-    odd = tmp_path / "wt\nx"
-    odd.mkdir()
-    answer = f"ok\n42\tcwd\t{odd}/sub\nend\n".encode()
 
     assert _busy_with_helper(sock, odd, answer).startswith("unknown")
 

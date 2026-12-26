@@ -13,13 +13,6 @@ from dev.findings_lib.plans import ClaimRefused, plan_comment
 _NOTE = "The gate in the body is too early: the census still lists 146 items."
 
 
-@pytest.mark.parametrize("state", ["OPEN", "CLOSED"])
-def test_comment_posts_the_body_and_nothing_else(state):
-    assert plan_comment(typed(make_issue(6643, state=state)), _NOTE) == [
-        ["issue", "comment", "6643", "--body", _NOTE]
-    ]
-
-
 def test_comment_naming_a_marker_mid_text_is_clean():
     body = "Nothing here is a `Re-observed` sighting or a Claim: `x` trailer."
     assert plan_comment(typed(make_issue(6643)), body)

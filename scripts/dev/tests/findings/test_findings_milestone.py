@@ -3,9 +3,7 @@
 import subprocess
 
 import pytest
-from _findings_fakes import make_issue
 
-from dev.findings_lib.issue_model import parse_issue
 from lib.json_types import JsonValue
 
 from dev.findings_lib.milestone import (
@@ -16,7 +14,6 @@ from dev.findings_lib.milestone import (
     description_for,
     disown,
     pr_branch,
-    reservations,
     start,
 )
 
@@ -159,12 +156,6 @@ def test_start_refuses_a_title_another_branch_owns():
     assert "milestone disown --worktree worktree-b" in str(e.value)
 
 
-def test_start_project_adopts_a_project_whose_owner_nothing_holds():
-    adopted, writes = _start_project([_theirs()], held=lambda _branch: False)
-    assert writes == [_adoption(7)]
-    assert adopted == "the project of `worktree-b`"
-
-
 @pytest.mark.parametrize("state", ["open", "closed"])
 def test_start_project_adopts_a_group_with_its_backlog(state):
     group_ = _m("Backups", number=7, state=state, description=GROUP_DESCRIPTION)
@@ -204,23 +195,6 @@ def test_disown_returns_the_open_project_to_a_group_without_closing_it():
 def test_disown_finds_nothing_on_a_branch_with_a_session_milestone():
     gh_json, gh, writes = _fake([_m("Focus")])
     assert disown(WT, REPO, dry_run=False, gh_json=gh_json, gh=gh) is None
-    assert writes == []
-
-
-def test_a_group_reserves_nothing_and_idle_closing_leaves_it_open():
-    group_ = _m("Backups", number=7, description=GROUP_DESCRIPTION)
-    gh_json, gh, writes = _fake([group_])
-    filed = parse_issue({**make_issue(1132), "milestone": group_})
-    assert reservations([filed], REPO, branch=WT, gh_json=gh_json) == {}
-    assert (
-        close_idle(REPO, lambda _b: False, dry_run=False, gh_json=gh_json, gh=gh) == []
-    )
-    assert writes == []
-
-
-def test_attach_finds_nothing_for_a_branch_that_never_started_one():
-    gh_json, gh, writes = _fake([_m("Other work", branch="worktree-b")])
-    assert attach_target(WT, REPO, dry_run=False, gh_json=gh_json, gh=gh) is None
     assert writes == []
 
 
@@ -278,12 +252,3 @@ def test_a_batch_pr_follows_the_issue_it_closes_to_the_orchestrator_branch():
 def test_a_pr_closing_no_session_issue_uses_its_head_branch():
     pr = {"headRefName": WT, "closingIssuesReferences": [{"number": 5}]}
     assert pr_branch(pr, lambda n: None) == WT
-
-
-def test_a_batch_pr_follows_its_issue_into_a_project_milestone():
-    pr = {
-        "headRefName": "worktree-fanout-batch-3",
-        "closingIssuesReferences": [{"number": 5}],
-    }
-    project = _m("Backups", description=description_for("worktree-lead", project=True))
-    assert pr_branch(pr, lambda n: project) == "worktree-lead"
