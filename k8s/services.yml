@@ -126,7 +126,6 @@ containers_list:
       - configarr
       - monitor-bridge
       - autofix-bridge
-      - bazarr
       - prowlarr
       - maintainerr  # unmonitors and deletes what its rules collect
       - qui  # cross-seed ID lookups
@@ -167,7 +166,6 @@ containers_list:
       - configarr
       - monitor-bridge
       - autofix-bridge
-      - bazarr
       - prowlarr
       - maintainerr  # unmonitors and deletes what its rules collect
       - qui  # cross-seed ID lookups
@@ -192,20 +190,6 @@ containers_list:
       - lidarr
       - qui  # cross-seed Torznab searches
       - prowlarr-verify
-  - name: bazarr
-    weekly_backup_claims: {bazarr-config: 5}  # Fri
-    depends_on: [media-volume]
-    hostname: "bazarr"
-    # DECIDED: LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use.
-    public_route: false
-    port: 6767
-    auth_tier: one_factor
-    claude_access: {level: closed}
-    netpol_role_owned: true
-    netpol_from:
-      - traefik
-      - monitor-bridge  # the Bazarr Health check dials bazarr:6767
-
   - name: jellyfin
     weekly_backup_claims: {jellyfin-config: 1}  # Mon
     depends_on: [media-volume, dri-device-plugin]

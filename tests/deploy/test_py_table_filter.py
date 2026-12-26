@@ -16,7 +16,7 @@ from checks import service
 
 ROWS: tuple[Row, ...] = (
     Row(name="n8n", fn=service.check_n8n, critical=True, display="n8" "n"),
-    Row(name="bazarr", fn=service.check_bazarr, runbook=None),
+    Row(name="speedtest", fn=service.check_speedtest, runbook=None),
 )
 """
 
@@ -24,7 +24,7 @@ ROWS: tuple[Row, ...] = (
 def test_literal_keywords_are_read_and_code_is_left_out():
     assert py_table(SOURCE, "ROWS") == [
         {"name": "n8n", "critical": True, "display": "n8n"},
-        {"name": "bazarr", "runbook": None},
+        {"name": "speedtest", "runbook": None},
     ]
 
 

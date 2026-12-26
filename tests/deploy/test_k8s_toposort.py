@@ -311,7 +311,6 @@ DOCUMENTED_ORDERINGS = {
     ("media-volume", "sonarr"): "k8s/roles/media-volume/CLAUDE.md",
     ("media-volume", "qbittorrent"): "k8s/roles/media-volume/CLAUDE.md",
     ("media-volume", "radarr"): "k8s/roles/media-volume/CLAUDE.md",
-    ("media-volume", "bazarr"): "k8s/roles/media-volume/CLAUDE.md",
     ("media-volume", "jellyfin"): "k8s/roles/media-volume/CLAUDE.md",
     ("media-volume", "navidrome"): "k8s/roles/media-volume/CLAUDE.md",
     ("media-volume", "lidarr"): "k8s/roles/media-volume/CLAUDE.md",

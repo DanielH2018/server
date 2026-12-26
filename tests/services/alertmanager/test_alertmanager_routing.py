@@ -62,7 +62,7 @@ WARNING_RECEIVERS = ["discord-warnings"]
 ROUTED = [
     (
         "bridge-exporter.yaml",
-        25,
+        24,
         {
             "WANUnreachable",
             "DiscordDeliveryFailing",
