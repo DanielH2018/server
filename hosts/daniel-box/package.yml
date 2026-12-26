@@ -13,7 +13,7 @@
 #
 # The initial_setup subjects ship as the same components as daniel-pi and daniel-server: apt's
 # unattended upgrades, the sshd drop-ins, the kernel, journald, limits and login hardening, the
-# scans (integrity-scans for rkhunter and aide-scan for AIDE), postfix and accounting, the
+# scans (integrity-scans for rkhunter and aide-scan for AIDE), process accounting, the
 # maintenance timers (host-maintenance: the weekly reboot, apt autoremove, dpkg
 # purge and, as `has_fwupd` is true only here, the firmware update; this host has no Docker) and
 # ufw (ssh-firewall). The scans and the reboot read one more credential,
@@ -29,8 +29,8 @@
 # reads `wifi_ssid` and `wifi_password`. `k3s-host-dns` holds the resolver and the host forwarder, and
 # `k3s-host-checks` the backup, disk and token checks, whose restore credentials read `r2_*`.
 #
-# The Renovate pair, mkv-attachment-repair and the two GitHub checks (their components) read three
-# more keys: renovate_agent_gh_token, renovate_agent_claude_oauth_token and arr_discord_webhook_url.
+# The Renovate agent and the two GitHub checks (their components) read two more keys:
+# renovate_agent_gh_token and renovate_agent_claude_oauth_token.
 #
 # The deploy UI daemon with its in-flight panel (hosts/components/deploy-ui) declares the port's
 # three ufw allows. It reads no credential. The builder and the repository are
@@ -77,7 +77,6 @@ components:
   - host-lib
   - integrity-scans
   - aide-scan
-  - postfix
   - accounting
   - host-maintenance
   - ssh-firewall
@@ -124,8 +123,8 @@ components:
   - rsyslog-filter
   # `ssh daniel-pi` for every user: the /etc/hosts line and the Pi's pinned host key.
   - pi-ssh-name
-  # A 4 GiB per-user block quota on each of /tmp and /dev/shm (hosts/components/tmp-quota).
-  - tmp-quota
+  # /tmp on the root filesystem, emptied at each boot (hosts/components/tmp-on-disk).
+  - tmp-on-disk
 units:
   k3s.service: {policy: windowed}
 credentials:

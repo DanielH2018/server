@@ -136,10 +136,9 @@ def cmd_open(args: argparse.Namespace, tools: FindingsTools) -> int:
         print(f"#{existing.number} {outcome}: closed on {closed}; not reopened")
         return code
     if outcome == "reopened":
-        # A `Closes #<n>` merge leaves the claim on the issue; reopening brings it back live,
-        # blocking `claim` and withholding it from `next`. Released as its own comment so the body
-        # never carries two claim trailers (see the DECIDED marker in `issue_model.claim_of`).
-        # Before the reopen: a rerun on an open issue releases nothing.
+        # A `Closes #<n>` merge leaves the claim on the issue, and reopening would bring it back
+        # live. Released as its own comment, so the body never carries two claim trailers, and
+        # before the reopen, because a rerun on an open issue releases nothing.
         release = plan_release_held(
             existing, when=now_iso(), reason="reopened after a re-observation"
         )

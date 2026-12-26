@@ -46,9 +46,7 @@ def test_the_real_render_names_its_known_members():
         "flux_github_app_id",
         "flux_github_app_installation_id",
         "flux_github_app_private_key",
-        "google_assistant_service_account",
         "livesync_e2ee_passphrase",
         "mullvad_account",
-        "pi_peer_backup_ssh_key",
     }
     assert not use.keys & use.whole

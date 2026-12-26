@@ -18,10 +18,8 @@ from lib.k8s_role_callers import CannotNarrow
 # The helper roles: every role under k8s/roles/ that another role reaches and that has
 # no containers_list entry of its own. Named, not counted -- a rename or a moved template
 # leaves a count-based assertion passing over a map that lost the member it was checking.
-# cronjob-gate left the set when configarr and qbittorrent, its last callers, flipped to Flux.
 _HELPERS = frozenset(
     {
-        "arr-notification",
         "image-builder",
         "volume-snapshot",
     }
@@ -55,12 +53,6 @@ def test_a_defaults_key_is_an_edge_and_a_mention_in_a_comment_is_not(tmp_path):
         (roles / role / "defaults").mkdir(parents=True)
         (roles / role / "defaults" / "main.yml").write_text(text)
     assert role_callers(tmp_path) == {"image-builder": {"builder"}}
-
-
-def test_the_lookup_form_resolves(callers):
-    """The *arr apps reach arr-notification only through their builders' `role_file` reads."""
-    # fact: k8s/roles/arr-notification/CLAUDE.md#The Job form
-    assert callers["arr-notification"] == {"lidarr", "prowlarr", "radarr", "sonarr"}
 
 
 def test_a_payload_lookup_into_another_role_is_an_edge(tmp_path):

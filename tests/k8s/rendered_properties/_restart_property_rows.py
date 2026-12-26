@@ -83,13 +83,13 @@ RESTART_PROPERTIES = (
         ),
         select=_job_pod_specs,
         offence=_restart_policy_offence,
-        red=("pi-peer-backup", {"restartPolicy": "OnFailure"}),
-        green=("pi-peer-backup", {"restartPolicy": "Never"}),
+        red=("configarr", {"restartPolicy": "OnFailure"}),
+        green=("configarr", {"restartPolicy": "Never"}),
         # A pod template with no restartPolicy is refused by the API for a Job, but the predicate
         # must not read the gap as Never.
-        more_red=(("pi-peer-backup", {}),),
-        # 9 Jobs and CronJobs render (measured by an impossible floor; netpol-baseline's probe Job was the tenth). The floor is the count.
-        min_matches=9,
-        must_find=frozenset({"CronJob/pi-peer-backup", "CronJob/crowdsec-home-ips"}),
+        more_red=(("configarr", {}),),
+        # 8 Jobs and CronJobs render. The floor is the count.
+        min_matches=8,
+        must_find=frozenset({"CronJob/configarr", "CronJob/crowdsec-home-ips"}),
     ),
 )

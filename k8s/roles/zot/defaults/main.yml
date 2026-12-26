@@ -38,18 +38,16 @@ k8s_claims:
     size: 80Gi
 
 # Retries per image sync. Each cut segment of a blob spends one, and ghcr.io cuts a signed URL
-# after about 8 minutes: about 72 MB at GHCR's slow 0.15 MB/s. A 1008 MB layer, such as the
-# largest in the retired tdarr image, spans 14 segments at that rate. A failing upstream spends the
-# retries 5s apart before zot answers 503 and containerd falls back past it.
+# after about 8 minutes, so a 1 GB layer spans 14 segments at 0.15 MB/s. A failing upstream spends
+# the retries 5s apart before zot answers 503 and containerd falls back past it.
 zot_k8s_sync_max_retries: 100
 
-# DECIDED: zot's count-based retention plus `keep-` tags from the tagger, in place of
-# registry-gc's offline prune of three registry:3 stores. (ADR-0048)
-# A `keep-` tag is never removed; the tagger owns those tags.
 # How many versions of each image zot keeps beside the held ones. The count bounds the tag names,
 # whatever their age, and the untagged manifests, which go only once older than the delay. A
 # pull by digest is stored untagged, and a multi-arch version stores two manifests: its index and
-# the node platform's child.
+# the node platform's child. A `keep-` tag is never removed; the tagger owns those tags.
+# DECIDED: zot's count-based retention plus `keep-` tags from the tagger, in place of
+# registry-gc's offline prune of three registry:3 stores. (ADR-0048)
 zot_k8s_keep_versions: 4
 # Longer than any gap between tagger runs, so a digest synced just before a run is never
 # removed before that run tags it.

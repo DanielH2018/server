@@ -1,5 +1,5 @@
-"""vault_server.py's real ASGI app: which requests it answers without a token, and that its
-tools leave the event loop free while they read the vault.
+"""vault_server.py's real ASGI app: which requests it answers without a token, that its
+tools leave the event loop free while they read the vault, and what a failed call reports.
 
 The requests are raw ASGI scopes rather than an HTTP client's, because a client normalises
 `/health/../mcp` and `//mcp` before they leave it, and uvicorn hands the app the path as sent.
@@ -13,6 +13,8 @@ import threading
 import types
 
 import pytest
+from mcp import Client
+from mcp.types import TextContent
 
 RESOURCE = "https://vault-mcp.example.com/mcp"
 ISSUER = "https://auth.example.com"
@@ -158,6 +160,52 @@ def test_only_the_write_tools_are_marked_as_changing_the_vault(app):
     assert destructive == {"replace_section", "move_note"}
 
 
+def _client_error(tool, arguments):
+    """The text an MCP client reads from a call that must fail."""
+
+    async def call():
+        async with Client(sys.modules["vault_server"].mcp) as client:
+            return await client.call_tool(tool, arguments)
+
+    result = asyncio.run(call())
+    assert result.is_error
+    (content,) = result.content
+    assert isinstance(content, TextContent)
+    return content.text
+
+
+@pytest.mark.usefixtures("app")
+def test_a_hidden_note_and_a_missing_one_tell_the_client_the_same():
+    private = sys.modules["vault_server"].VAULT.root / "Private"
+    private.mkdir()
+    (private / "real.md").write_text("secret")
+    for path in ("Private/real.md", "absent.md"):
+        assert _client_error("read_note", {"path": path}) == (
+            f"Error executing tool read_note: no note or folder at {path!r}"
+        )
+
+
+@pytest.mark.usefixtures("app")
+def test_a_refused_write_tells_the_client_why():
+    (sys.modules["vault_server"].VAULT.root / "taken.md").write_text("# A\n")
+    create = _client_error("create_note", {"path": "taken.md", "text": "x"})
+    assert "a note already exists at 'taken.md'" in create
+    replace = _client_error(
+        "replace_section", {"path": "taken.md", "heading": "B", "text": "x"}
+    )
+    assert "'taken.md' has no heading 'B'" in replace
+
+
+@pytest.mark.usefixtures("app")
+def test_a_crash_tells_the_client_only_the_tool_name(monkeypatch):
+    def crash(path):
+        raise ValueError("internal detail")
+
+    monkeypatch.setattr(sys.modules["vault_server"].VAULT, "read_note", crash)
+    error = _client_error("read_note", {"path": "x"})
+    assert error == "Error executing tool read_note"
+
+
 @pytest.fixture
 def post_signed_in(tmp_path, monkeypatch, caplog):
     """POSTs a body to `/mcp` of a server whose OAuth check passes every request."""
@@ -217,6 +265,6 @@ def test_a_400_for_an_unparseable_body_logs_the_parse_error(post_signed_in, capl
             "400 for POST /mcp: session id absent, method 'unparseable', "
             "accept 'application/json, text/event-stream', "
             "content-type 'application/json', mcp-protocol-version ''; "
-            "server said 'Parse error: key must be a string at line 1 column 2'"
+            "server said 'Parse error'"
         ],
     )

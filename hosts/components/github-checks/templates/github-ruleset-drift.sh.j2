@@ -7,14 +7,13 @@
 #
 # Usage: github-ruleset-drift [-h|--help]
 # Takes no arguments and changes nothing on GitHub. systemd timer
-# homelab-github-ruleset-drift.timer runs it as root once a day
-# (github_ruleset_drift_cron_hour and _minute), and again every 30 minutes while the last
-# run failed. It reads the live rulesets with the deploy user's gh login (anonymous when there is
-# none), compares them with the values rendered into this file, and records the verdict. Exit 0 =
-# no drift; exit 1 = drift or an unverifiable read. Each verdict goes to the journal under the
-# github-ruleset-drift tag and to $TEXTFILE_DIR/github-ruleset-drift.prom for node_exporter's
-# textfile collector (default /var/lib/node-exporter-textfile; a test points it elsewhere).
-# Prometheus's GitHubRulesetDrift and GitHubRulesetDriftNotReporting rules page from that file.
+# homelab-github-ruleset-drift.timer runs it as root once a day, and again every 30 minutes
+# while the last run failed. It reads the live rulesets with the deploy user's gh login (anonymous
+# when there is none), compares them with the values rendered into this file, and records the
+# verdict. Exit 0 = no drift; exit 1 = drift or an unverifiable read. Each verdict goes to the
+# journal under the github-ruleset-drift tag and to $TEXTFILE_DIR/github-ruleset-drift.prom for
+# node_exporter's textfile collector (default /var/lib/node-exporter-textfile; a test points it
+# elsewhere). Prometheus's GitHubRulesetDrift and CheckNotReporting rules page from that file.
 #
 # The ruleset is what stops an un-CI'd commit reaching master, and `promote` and checkout-sync
 # trust that: each reads the check runs for a master SHA and acts on a green verdict. An edit in
@@ -69,10 +68,7 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-# The longest legitimate gap between two textfile writes: the timer fires daily (86400s), and the
-# extra hour is the margin the NotReporting rules keep.
-# hosts/tests/host_checks/test_rule_deadline_literals.py pins the rules' literals to it.
-DEADLINE_S=90000
+DEADLINE_S={{ checks["github-ruleset-drift"].deadline_s }}
 
 push() { # up|down msg
   echo "status=$1 $2" >&2
@@ -381,10 +377,10 @@ check_bypass {{ github_fence_ruleset_id }} "$FENCE_BODY" "$EXPECTED_FENCE_BYPASS
 check_bypass {{ rs.id }} "${RESTRICTION_BODY[{{ rs.id }}]}" "$(printf '%s\n' {{ rs.bypass | sort | join(' ') }} | sort)"
 {% endfor %}
 
+# No `-f`: a token without admin gets an error body, which says more than curl's exit code.
+#
 # DECIDED: a fork's pull request waits for approval before any workflow runs, whoever opened it,
 # because a runner pod takes a job from any workflow run in this repo (ADR-0032).
-#
-# No `-f`: a token without admin gets an error body, which says more than curl's exit code.
 FORK_APPROVAL_URL="https://api.github.com/repos/{{ github_repo }}/actions/permissions/fork-pr-contributor-approval"
 if ! FORK_APPROVAL_BODY=$(curl -s --max-time 20 -K <(printf '%s\n' "$AUTH_CONFIG") \
   -H "Accept: application/vnd.github+json" "$FORK_APPROVAL_URL"); then

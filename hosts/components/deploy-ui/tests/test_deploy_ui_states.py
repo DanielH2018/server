@@ -116,7 +116,7 @@ def _inflight(app) -> dict:
 def test_inflight_serves_the_status_reads_landings_with_their_time_in_state_is_clean(
     app, records
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     holder = _landing(
         records,
         "101",
@@ -141,7 +141,7 @@ def test_inflight_serves_the_status_reads_landings_with_their_time_in_state_is_c
 
 
 def test_only_the_stage_a_landing_with_a_verdict_is_in_reads_as_not_live_is_clean(app):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     stages = _inflight(app)["stages"]
     ended = [
         s["name"] for s in stages if State.VERDICT in {x["state"] for x in s["states"]}
@@ -151,7 +151,7 @@ def test_only_the_stage_a_landing_with_a_verdict_is_in_reads_as_not_live_is_clea
 
 
 def test_one_status_read_answers_every_panel_within_its_cache_is_clean(app):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     _inflight(app)
     app.change_view.changes()
     app.get("/api/landings")
@@ -169,7 +169,7 @@ def test_a_read_older_than_its_cache_runs_again_is_flagged():
 def test_a_cached_read_still_counts_each_landings_time_in_state_is_clean(
     app, records, clock
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     _landing(records, "7", "daniel-box", [(State.QUEUED, NOW - 10)])
     assert _inflight(app)["landings"][0]["in_state_s"] == 10
     clock["now"] = NOW + 3
@@ -178,7 +178,7 @@ def test_a_cached_read_still_counts_each_landings_time_in_state_is_clean(
 
 
 def test_a_failed_status_read_is_named_and_leaves_the_runs_up_is_flagged(app):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     app.run.fails = 1
     app.run.ps = " 4321     1   125 /x/python3 scripts/deploy_tools/land.py --pr 1543\n"
     got = _inflight(app)
@@ -203,7 +203,7 @@ USAGE = "usage: land.sh [-h] (--pr PR | --regate PR) [--since SINCE]\nland.sh: e
 def test_a_checkout_without_the_status_verb_is_named_lagging_not_unavailable_is_flagged(
     app, rc, stderr, lags
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     app.run.fails, app.run.stderr = rc, stderr
     got = _inflight(app)
     assert ("homelab-checkout-sync" in got["landings_lagging"]) is lags
@@ -214,7 +214,8 @@ def test_a_checkout_without_the_status_verb_is_named_lagging_not_unavailable_is_
 def test_a_status_from_a_checkout_older_than_the_daemon_reads_and_keeps_every_flag_is_clean(
     lock_dir, records
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Rules for editing the daemon and the page
     _landing(records, "1", "daniel-box", [(State.MERGED, NOW - 60)]).end("ci-red")
     _landing(records, "2", "daniel-box", [(State.QUEUED, NOW - 30)])
     printed = asdict(land_status.read(lock_dir, "daniel-box", NOW))
@@ -240,7 +241,7 @@ def test_output_that_is_not_a_status_is_named_not_shown_empty_is_flagged():
 def test_the_inflight_read_names_the_pr_of_each_landing_that_ended_in_the_last_hour_is_clean(
     app, records
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     for pr, verdict, ended in (
         ("1", "settled", NOW - 60),
         ("2", "unhealthy", NOW - 30),

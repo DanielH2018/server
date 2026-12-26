@@ -3,7 +3,7 @@
 
 Spends one headless Claude Code session (`claude -p "/renovate-prs"`) on the repo's open
 Renovate PRs, then posts a Discord digest keyed on the MEASURED change in the open-PR set.
-The unit's ExecStartPost writes the textfile verdict that RenovateAgentNotReporting reads.
+The unit's ExecStartPost writes the textfile verdict that CheckNotReporting reads.
 
 The tick is gated before it costs anything: no open Renovate PRs means no session. The decision
 lives in agent_logic, which is pure.
@@ -343,7 +343,7 @@ def report_crash(
     """Record the crash in the runs file and post the exception text to Discord.
 
     The unit's textfile write is its `ExecStartPost`, which systemd runs only when the process
-    exited 0, so a crash writes no verdict and `RenovateAgentNotReporting` fires 28 hours later
+    exited 0, so a crash writes no verdict and `CheckNotReporting` fires 28 hours later
     with no reason attached. An operator reading that sees what a host that is simply off looks
     like, and can hide a one-line `prepare_worktree` failure for days.
     The runs file and the Discord post carry the reason.

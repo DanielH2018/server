@@ -21,7 +21,7 @@ Environment:
     PORT                TCP port to listen on (default 8000)
     MCP_PUBLIC_HOST     external hostname Traefik forwards, allowlisted for the MCP transport
     HOMELAB_HA_TOKEN    Home Assistant token for the HA tools
-    HA_URL, PROMETHEUS_URL, LOKI_URL, CLAUDE_LOKI_URL, SCRUTINY_URL, KUBE_API_URL,
+    HA_URL, PROMETHEUS_URL, LOKI_URL, CLAUDE_LOKI_URL, KUBE_API_URL,
     DOCKER_PROXY_URL    base URLs of the services the read tools query
     HOMELAB_FILE_ROOT   directory the file-read tool is jailed to (default /srv/homelab-src)
     CERT_EXPIRY_DOMAINS, CERT_EXPIRY_PORTS   zone suffixes and ports the cert_expiry tool may dial
@@ -43,7 +43,6 @@ if __name__ == "__main__":
         sys.exit(0)
 
 import httpx
-from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, PlainTextResponse
@@ -53,6 +52,8 @@ import k8s_reads
 # The image copies scripts/lib/obs_api.py flat beside this file.
 import obs_api  # pyright: ignore[reportMissingImports]
 import safe_reads
+from refusing_server import RefusingServer
+from safe_reads import ToolRefused
 
 if TYPE_CHECKING:
     from starlette.applications import Starlette
@@ -74,7 +75,6 @@ _SA_DIR = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 # Empty: the cluster is deliberately barred from the Docker socket, so the container tools
 # are dark. Set the URL to re-light them on a host that can reach a docker-proxy.
 DOCKER_PROXY = os.environ.get("DOCKER_PROXY_URL", "")
-SCRUTINY = os.environ.get("SCRUTINY_URL", "http://scrutiny:8080")
 HA = os.environ.get("HA_URL", "http://home-assistant:8123")
 FILE_ROOT = Path(os.environ.get("HOMELAB_FILE_ROOT", "/srv/homelab-src"))
 FILE_MAX_BYTES = 256 * 1024
@@ -89,7 +89,7 @@ CERT_EXPIRY_PORTS = os.environ.get("CERT_EXPIRY_PORTS", "443")
 
 _client = httpx.Client(timeout=httpx.Timeout(15.0))
 _hosts, _origins = safe_reads.allowed_hosts_and_origins(PUBLIC_HOST)
-mcp = MCPServer("homelab")
+mcp = RefusingServer("homelab", refusals=(ToolRefused,))
 _transport_security = (
     TransportSecuritySettings(allowed_hosts=_hosts, allowed_origins=_origins)
     if PUBLIC_HOST
@@ -197,7 +197,7 @@ def list_pods(namespace: str = "") -> list[dict]:
     """
     if namespace:
         if not k8s_reads.k8s_name_valid(namespace):
-            raise ValueError("invalid namespace")
+            raise ToolRefused("invalid namespace")
         path = f"/api/v1/namespaces/{namespace}/pods"
     else:
         path = "/api/v1/pods"
@@ -223,9 +223,9 @@ def list_nodes() -> list[dict]:
 def pod_logs(name: str, namespace: str = "homelab", tail: int = 100) -> str:
     """Last `tail` lines of a pod's logs (bounded; cluster-API successor to container_logs)."""
     if not k8s_reads.k8s_name_valid(name):
-        raise ValueError("invalid pod name")
+        raise ToolRefused("invalid pod name")
     if not k8s_reads.k8s_name_valid(namespace):
-        raise ValueError("invalid namespace")
+        raise ToolRefused("invalid namespace")
     return safe_reads.redact_log_secrets(
         _kube_get(
             f"/api/v1/namespaces/{namespace}/pods/{name}/log",
@@ -245,7 +245,7 @@ def list_containers() -> list[dict]:
 def container_status(name: str) -> dict:
     """Status/health/uptime for one container (no Env, no secrets)."""
     if not safe_reads.container_ref_valid(name):
-        raise ValueError("invalid container name")
+        raise ToolRefused("invalid container name")
     return safe_reads.strip_container_fields(
         _get_json(f"{_docker_base()}/containers/{name}/json")
     )
@@ -255,7 +255,7 @@ def container_status(name: str) -> dict:
 def service_health(name: str) -> dict:
     """Whether a container is running and, if it has a healthcheck, healthy."""
     if not safe_reads.container_ref_valid(name):
-        raise ValueError("invalid container name")
+        raise ToolRefused("invalid container name")
     data = safe_reads.strip_container_fields(
         _get_json(f"{_docker_base()}/containers/{name}/json")
     )
@@ -287,7 +287,7 @@ def _demux_docker_logs(raw: bytes) -> str:
 def container_logs(name: str, tail: int = 100) -> str:
     """Last `tail` lines of a container's logs (bounded)."""
     if not safe_reads.container_ref_valid(name):
-        raise ValueError("invalid container name")
+        raise ToolRefused("invalid container name")
     r = _client.get(
         f"{_docker_base()}/containers/{name}/logs",
         params={"stdout": "1", "stderr": "1", "tail": str(tail)},
@@ -297,9 +297,9 @@ def container_logs(name: str, tail: int = 100) -> str:
 
 
 @mcp.tool()
-def disk_health() -> dict:
-    """Scrutiny SMART summary per disk."""
-    return _get_json(f"{SCRUTINY}/api/summary")
+def disk_health() -> list[dict]:
+    """SMART summary per drive: status, wear, temperature, hours and error counts."""
+    return safe_reads.drive_summaries(_prom_rows(safe_reads.DRIVE_QUERY))
 
 
 @mcp.tool()
@@ -308,7 +308,7 @@ def cert_expiry(host: str, port: int = 443) -> dict:
     if not safe_reads.cert_target_allowed(
         host, port, CERT_EXPIRY_DOMAINS, CERT_EXPIRY_PORTS
     ):
-        raise ValueError(
+        raise ToolRefused(
             f"{host}:{port} is not a TLS endpoint this homelab routes; cert_expiry accepts "
             f"a hostname under {CERT_EXPIRY_DOMAINS or '(no zone configured)'} "
             f"on port {CERT_EXPIRY_PORTS}"
@@ -319,7 +319,7 @@ def cert_expiry(host: str, port: int = 443) -> dict:
             cert = ss.getpeercert()
     not_after = cert.get("notAfter") if cert else None
     if not isinstance(not_after, str):
-        raise ValueError(f"no notAfter date in the certificate for {host}")
+        raise ToolRefused(f"no notAfter date in the certificate for {host}")
     expires = datetime.strptime(not_after, "%b %d %H:%M:%S %Y %Z").replace(
         tzinfo=timezone.utc
     )
@@ -334,7 +334,7 @@ def cert_expiry(host: str, port: int = 443) -> dict:
 def ha_state(entity_id: str) -> dict:
     """Live Home Assistant state for one entity."""
     if not safe_reads.entity_id_valid(entity_id):
-        raise ValueError("invalid entity_id")
+        raise ToolRefused("invalid entity_id")
     data = _get_json(
         f"{HA}/api/states/{entity_id}", headers={"Authorization": f"Bearer {HA_TOKEN}"}
     )
@@ -438,12 +438,12 @@ def read_file(path: str) -> str:
     Rejects paths that escape the tree or name a secret/key file.
     """
     if safe_reads.path_is_denied(path):
-        raise ValueError("access to that path is denied")
+        raise ToolRefused("access to that path is denied")
     resolved = safe_reads.resolve_within_jail(FILE_ROOT, path)
     if not resolved.is_file():
-        raise ValueError("not a file")
+        raise ToolRefused("not a file")
     if resolved.stat().st_size > FILE_MAX_BYTES:
-        raise ValueError(f"file exceeds {FILE_MAX_BYTES // 1024}KB read cap")
+        raise ToolRefused(f"file exceeds {FILE_MAX_BYTES // 1024}KB read cap")
     return resolved.read_text(encoding="utf-8", errors="replace")
 
 
@@ -452,7 +452,7 @@ def list_files(directory: str = ".") -> list[dict]:
     """List entries under the mounted k8s/, estate/ and tests/ trees (jailed; secrets hidden)."""
     resolved = safe_reads.resolve_within_jail(FILE_ROOT, directory)
     if not resolved.is_dir():
-        raise ValueError("not a directory")
+        raise ToolRefused("not a directory")
     rel_base = directory.rstrip("/")
     entries = []
     for child in sorted(resolved.iterdir()):
@@ -461,7 +461,7 @@ def list_files(directory: str = ".") -> list[dict]:
             continue
         try:
             safe_reads.resolve_within_jail(FILE_ROOT, rel)
-        except ValueError:
+        except ToolRefused:
             continue  # symlink to a denied file or outside the jail
         entries.append({"name": child.name, "is_dir": child.is_dir()})
     return entries

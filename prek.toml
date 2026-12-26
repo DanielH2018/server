@@ -97,7 +97,7 @@ priority = 100
 stages = ["pre-commit"]
 
 # Render every non-k8s template family with stubbed vars and check the output with the tool that
-# reads it: the Pi's compose files as YAML plus their hardening rules, every *.sh.j2 with bash -n
+# reads it: every *.sh.j2 with bash -n
 # and shellcheck, every systemd unit (templates and the host packages' units) with
 # systemd-analyze verify and the polkit rules with node --check, and every other host component
 # template for a variable nothing defines. check-yaml, shellcheck and bash-syntax-check never see
@@ -110,14 +110,14 @@ repo = "local"
 [[repos.hooks]]
 id = "validate-render-templates"
 priority = 100
-name = "Validate rendered compose, shell, unit, host component and k8s manifest templates"
+name = "Validate rendered shell, unit, host component and k8s manifest templates"
 entry = "uv run --frozen python scripts/validate/render_templates.py"
 language = "system"
 # Serial, so a full sweep is one invocation and not one per argv batch.
 require_serial = true
 # The `scripts/lib/k8s_*.py` modules are named one by one: a rename makes an alternation fail loudly
 # and a pattern match nothing.
-files = "^(hosts/.*|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/image_digests\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/renderer/template_filters/[^/]+\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/validate/validate_lib/(ok_lines|scratch|shipped_render|shell_lint|k8s_net_rules|k8s_schema|policy_cel_types|host_specs)\\.py|scripts/validate/(render_templates|render_lib/(compose|k8s|setup_plane|shell|units))\\.py|k8s/templates/[^/]+\\.yml\\.j2|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|scripts/lib/plain_scalar\\.py|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|secrets/secret_rotation\\.yml|scripts/lib/(container_entry|import_closure|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|role_paths|secret_store|tag_kinds|yaml_fast)\\.py)$"
+files = "^(hosts/.*|scripts/lib/longhorn_lib/longhorn_backups\\.py|scripts/lib/image_digests\\.py|k8s/services\\.yml|scripts/renderer/((renderer_lib|builders)/[^/]+|shadow_diff)\\.py|scripts/renderer/template_filters/[^/]+\\.py|scripts/deploy_tools/(chained_timeout|changed_set|kustomizations|promotion_window)\\.py|scripts/validate/validate_lib/(ok_lines|scratch|shipped_render|shell_lint|k8s_net_rules|k8s_schema|policy_cel_types|host_specs)\\.py|scripts/validate/(render_templates|render_lib/(k8s|setup_plane|shell|units))\\.py|k8s/templates/[^/]+\\.yml\\.j2|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|scripts/lib/plain_scalar\\.py|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|secrets/secret_rotation\\.yml|scripts/lib/(container_entry|import_closure|inventory_lists|guard_jinja_env|json_types|host_modules|cli_help|exit_codes|estate|git|jinja_comments|jinja_strings|k8s_conditions|k8s_context|k8s_lookups|k8s_objects|k8s_role_callers|k8s_roles|k8s_yaml|prom_duration|render_context|render_guard|repo_paths|role_files|role_paths|secret_store|tag_kinds|yaml_fast)\\.py)$"
 
 [[repos.hooks]]
 id = "validate-ha-config"
@@ -278,7 +278,7 @@ files = "^(secrets/|scripts/renderer/template_filters/[^/]+\\.py$|hosts/lib/host
 # (promote.yml, secret-rotation-audit) runs `uv run --frozen`, which installs
 # the committed lock AS-IS and never re-resolves — so a pyproject edit merged without a refreshed
 # lock reaches the host as an environment missing the dependency it needs, surfacing later as a
-# confusing import failure (a failed promotion, or `SecretRotationAuditFailed` firing).
+# confusing import failure (a failed promotion, or the secret-rotation audit's `CheckFailed` firing).
 # Every `uv run` hook in this file carries `--frozen` too, so the gate resolves from the
 # same lock production does rather than silently regenerating one in the ephemeral checkout;
 # what `--frozen` cannot do is notice the drift, which is this hook's job: `uv lock --check`
@@ -338,16 +338,15 @@ files = '''(?x)^(
   | \.claude/skills/worktree-cleanup/SKILL\.md
   | k8s/services\.yml
   | docs/claude/claude-tooling\.md
+  | docs/claude/sessions/claude-code-host-units\.md
   | docs/deploy/deploying\.md
+  | docs/deploy/landing/deploy-page\.md
   | docs/services/media/configarr-anime-profile\.md
-  | docs/services/media/arr-notification-before-state\.md
-  | hosts/components/claude-code/CLAUDE\.md
+  | hosts/components/claude-code/component\.yml
   | hosts/components/claude-code/defaults/main\.yml
   | hosts/components/claude-code/templates/claude-triage-pins\.j2
   | hosts/components/claude-code/templates/sync-artifacts\.sh\.j2
-  | hosts/components/claude-code/units/homelab-claude-guardrail-ack\.timer\.j2
   | hosts/components/claude-code/units/homelab-claude-triage-poll-alert\.service
-  | hosts/components/deploy-ui/CLAUDE\.md
   | hosts/components/deploy-ui/files/deploy_ui\.html
   | hosts/components/docs-refresh/templates/docs-refresh\.sh\.j2
   | hosts/components/worktree-sweep/units/homelab-worktree-sweep\.timer
@@ -389,7 +388,6 @@ files = '''(?x)^(
   | k8s/roles/nut-exporter/CLAUDE\.md
   | k8s/roles/peanut/CLAUDE\.md
   | k8s/roles/peanut/builder\.py
-  | k8s/roles/pi-peer-backup/CLAUDE\.md
   | k8s/roles/pihole-exporter/CLAUDE\.md
   | k8s/roles/pihole/CLAUDE\.md
   | k8s/roles/pihole/builder\.py
@@ -424,9 +422,9 @@ name = "Ratchet allowlist entries match their files"
 entry = "uv run --frozen python scripts/dev/tighten_ratchets.py --tighten"
 language = "system"
 pass_filenames = false
-# Any Python file can be the one that shrank, and the lists too, so a hand edit that raises an entry
-# is pulled back down.
-files = "(\\.py|^tests/repo/(monkeypatch|copied_tests)_allowlist\\.txt)$"
+# Any file that can hold a comment can be the one that shrank, and the lists too, so a hand edit that
+# raises an entry is pulled back down.
+files = "(\\.(py|ya?ml|j2|jinja|sh|toml|conf|alloy)|^tests/repo/(monkeypatch|copied_tests|long_rulings)_allowlist\\.txt)$"
 
 # Lint the fact citations in any CLAUDE.md section this branch touched, against origin/master
 # (`tests/repo/docs/test_every_section_lints_clean.py` holds every section at every commit;
@@ -640,20 +638,13 @@ types = ["shell"]
 # "no files to check" and goes ungated while reading green. Adding a page to .vale.ini alone
 # does not lint it — it has to be in both.
 #
+# The Google package is fetched, not tracked, so a fresh checkout lacks it and a bare `vale` fails.
+# `scripts/validate/vale.sh` provisions the package and then execs Vale. It is a script rather than
+# a `bash -c` entry because prek runs several concurrent invocations, which need its lock.
+# ENFORCED by scripts/validate/tests/repo_checks/test_vale_sync_guard.py.
+#
 # DECIDED: never widen this hook to docs/reference/; the docs-refresh cron commits those paths
 # with hooks running, so a strict failure stops every refresh.
-# A style error there aborts the commit and alerts on every run until someone fixes the
-# generator. ENFORCED by the same test.
-#
-# The Google package is fetched, not tracked: .vale.ini pins its release URL and .gitignore
-# excludes styles/Google/, so a fresh checkout — every new worktree — has the tracked Homelab
-# style and nothing else on StylesPath. A bare `vale` there dies with "style 'Google' does
-# not exist on StylesPath" on every commit that touches a doc, until someone runs `vale sync`
-# by hand in that worktree. `scripts/validate/vale.sh` provisions the package and then execs
-# Vale. It is a script rather than a `bash -c` entry because prek splits the file list across
-# several CONCURRENT invocations, and an inline guard on the directory raced itself in a fresh
-# worktree — read that script's header for the failure and the lock that fixes it.
-# ENFORCED by scripts/validate/tests/repo_checks/test_vale_sync_guard.py.
 [[repos.hooks]]
 id = "vale"
 priority = 100
@@ -663,12 +654,9 @@ language = "system"
 # Every hand-written page at any depth. The lookahead keeps out docs/archive/ and docs/reference/
 # (see .vale.ini for why), and docs/assets/ except its fragments.
 #
-# DECIDED: the generated fragments under docs/assets/generated/fragments/ are linted here,
-# although the docs-refresh cron commits them with hooks running. The operator chose this so
-# that a generator's prose is gated in CI and not only by a hand
-# `vale docs` run. The cost is accepted: a Vale error in a fragment
-# aborts the cron's commit, and its commit-failure stamp reports DOWN on every run until the
-# generator in scripts/docs/gen_doc_fragments.py is fixed. docs/reference/ stays out.
+# DECIDED: the generated fragments under docs/assets/generated/fragments/ are linted here, although
+# the docs-refresh cron commits them with hooks running, so that CI gates a generator's prose. The
+# cost is that a Vale error in a fragment stops the cron until its generator is fixed.
 files = "^(docs/(?!(?:archive|reference|assets)/).+\\.md|docs/assets/generated/fragments/[^/]+\\.md)$"
 
 # A broken include, a nav entry pointing at a deleted page or a dead link is otherwise caught only

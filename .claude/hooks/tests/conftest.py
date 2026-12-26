@@ -9,10 +9,8 @@ probe path that decrypts then hits the stub, not the real age key. A main() test
 hand-rolled its own monkeypatches instead of going through `_run_main` would let `stale_worktree_lines` run for real too and
 make `gh` calls. None of that is what either test is checking.
 
-Same mechanism as `tests/_helpers.py`'s `stub_logger_on_path`, which
-`scripts/deploy_tools/tests/conftest.py`'s `_no_syslog` calls. Both write their stubs and their
-`PATH` through `lib.proc_testing`; what stays per-suite is WHICH binaries each fences and what
-their bodies record.
+`lib.proc_testing` writes the stubs and the `PATH`; what stays here is WHICH binaries are fenced
+and what their bodies record.
 """
 
 import sys

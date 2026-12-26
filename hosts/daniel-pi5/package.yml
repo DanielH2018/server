@@ -1,0 +1,35 @@
+# daniel-pi5's homelab host package: a Raspberry Pi 5 that joins the cluster as a k3s agent.
+#
+# `k3s-agent` ships the agent's files, as on daniel-server. Its marks are the same too: the
+# package marks k3s-agent.service `windowed`, so reconcile never restarts it, and a change goes
+# live at the weekly reboot. The settings that differ are in vars.yml beside this file.
+#
+# Not listed: `loki-route-witness`, because this host has no address in the route's ClientIP set,
+# and `aide-scan`, because a whole-root scan reads the whole SD card.
+description: daniel-pi5's homelab host package
+# DECIDED: the host's own node exporter, not the cluster's DaemonSet (2026-12-25). A DaemonSet pod
+# on a Pi that is down never becomes ready, and that fails the deploy that rolled it. The
+# DaemonSet's rules also expect the /boot and /boot/efi mounts, which a Pi lacks.
+# DECIDED: no `k3s-gates`, and no entry in `NODES` in hosts/lib/k3s_gates.py (2026-12-25). A Pi
+# that is down would hold back every k3s upgrade. The operator upgrades its k3s after each bump,
+# and K3sNodeVersionSkew reports a node left behind.
+components: [reconcile, updater-poll, secrets-unit, sops, check-lib, unattended-upgrades, sshd, host-tuning, host-hardening, rsyslog-filter, integrity-scans, host-maintenance, ssh-firewall, k3s-agent, k3s-apparmor, pi-node-exporter, sd-card-health]
+units:
+  k3s-agent.service: {policy: windowed}
+credentials:
+  - healthchecks_ping_key
+maintainer_scripts: [preinst, postinst, prerm]
+enable:
+  homelab-updater.timer: timers.target
+# daniel-box's machine key, usable only from daniel-box. The regexp matches the key itself, so the
+# arm rewrites the line already there instead of adding a second, unpinned one.
+lines:
+  - path: "/home/{{ sys_user }}/.ssh/authorized_keys"
+    line: 'from="{{ hosts["daniel-box"].server_ip }}" {{ hosts["daniel-box"].ssh_machine_key }} daniel-box-machine'
+    regexp: '{{ hosts["daniel-box"].ssh_machine_key.split()[1] | replace("+", "[+]") }}'
+    mode: "0600"
+# Flannel sends pod traffic between two agents directly, so each admits the other's VXLAN.
+# `keep`, like the k3s-agent component's rules: no revert deletes it.
+ufw:
+  rules:
+    - {id: k3s-agent-peer-vxlan, spec: "allow from {{ hosts['daniel-server'].server_ip }} to any port 8472 proto udp", keep: true}

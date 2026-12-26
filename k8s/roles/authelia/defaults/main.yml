@@ -4,8 +4,6 @@ authelia_k8s_image: authelia/authelia:4.39.28@sha256:bd97cff4fcbf715b5ff1f9ae286
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 # Platform: the SSO/OIDC gate every Authelia-fronted route depends on. A failed deploy locks
 # out access to the rest of the fleet, including whatever tooling would be used to fix it.
-# Also Recreate + a PVC (its own SQLite session/config store) on its own state, which compounds
-# the risk but isn't the primary reason.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — SSO/OIDC gate; a failed deploy locks out access to everything behind it, including the tools to fix it"
 
@@ -13,19 +11,14 @@ k8s_autodeploy_reason: "platform — SSO/OIDC gate; a failed deploy locks out ac
 # the init container that seeds its config. False for a cluster that does not run the
 # `crowdsec` role: `crowdsec:8080` does not resolve there, so every start of the agent fails.
 #
-# DECIDED: separate from traefik_k8s_manage_crowdsec rather than one shared variable. The
-# surfaces are asymmetric: this pod carries only an agent and PRODUCES signals, where
-# Traefik carries a bouncer plugin and enforces bans.
-#
-# Gating this out does NOT stop Authelia writing /var/log/authelia/authelia.log. Its config
-# names that path (templates/config/configuration.yml.j2) and the emptyDir stays mounted; the init container
-# pre-creates the file to win the start race against the agent, not to grant permission —
-# an emptyDir under the pod's fsGroup is group-writable and Authelia runs in that group.
+# False does not stop Authelia writing /var/log/authelia/authelia.log, which its config names.
+# DECIDED: separate from traefik_k8s_manage_crowdsec rather than one shared variable, because
+# this pod carries only an agent and produces signals, where Traefik also enforces bans.
 authelia_k8s_manage_crowdsec: true
 
 # False for a cluster with no OIDC client: the block would demand four credentials it has no use
 # for.
-# It gates the config block only, not forward-auth, sessions or users.
+# It gates the config block and the signing-key Secret, not forward-auth, sessions or users.
 authelia_k8s_manage_oidc: true
 
 # The `vault-mcp` OIDC client, its authorization policy and its lifespan. False cuts claude.ai's
@@ -111,17 +104,11 @@ authelia_k8s_log_size: 512Mi
 # (`authelia_claude_totp_secret`) are SOPS values, both generated locally and rotatable
 # without touching the operator's enrolled phone.
 #
-# DECIDED: a second user rather than putting the OPERATOR's TOTP secret in SOPS. Making the
-# two_factor tier unattended means the second factor becomes another value under the age
-# key either way, so the factor count is not what this buys. What it buys is a blast radius
-# with an edge: revoking Claude's reach into code-server, n8n and longhorn is deleting one
-# block from `users_database.yml`, and rotating either credential is a `secret.py set` plus a
-# deploy rather than re-enrolling a phone. The operator's own login is untouched by both.
-#
-# Its groups match the operator's deliberately. Only Karma's access_control rules read a
-# group, so groups change mainly what the apps behind the routes render. What this user may
-# change is narrowed by each entry's `claude_access` instead. A narrower set would have the UI
-# tier assert against a degraded page while still reporting green.
+# Its groups match the operator's, so the UI tests assert against the pages the operator sees. Each
+# entry's `claude_access` narrows what this user may change.
+# DECIDED: a second user rather than putting the OPERATOR's TOTP secret in SOPS, because deleting
+# one block from `users_database.yml` then revokes Claude's reach and leaves the operator's login
+# untouched.
 authelia_k8s_claude_user: claude-ui
 authelia_k8s_claude_groups:
   - 'admins'
@@ -152,14 +139,10 @@ authelia_claude_totp_secret: ''
 # the agent never holds the age key. This role reads only its digest,
 # `authelia_agent_password_argon2`, as it does for claude-ui.
 #
-# DECIDED: no groups, unlike claude-ui, which copies the operator's two. The two groups carry
-# privilege in the apps behind the portal: Grafana maps `admins` to its Admin role
-# (observability/builder_lib/grafana.py:grafana), and Headlamp binds `oidc:admins` to the cluster's
-# read RBAC (headlamp_k8s_oidc_group). claude-ui keeps them because its job is to assert
-# against the same pages the operator sees. This account only has to render a service page, so a
-# group nothing reads costs it nothing. It reaches a `one_factor` `*.local.<domain>` route from
-# RFC1918 unless the entry's `claude_access` closes it. It has no TOTP registration, so a
-# `two_factor` route refuses it at the second factor, and it has no public name.
+# It has no TOTP registration, so a `two_factor` route refuses it at the second factor.
+# DECIDED: no groups, unlike claude-ui, which copies the operator's two. Grafana maps `admins` to
+# its Admin role and Headlamp binds `oidc:admins` to the cluster's read RBAC, and this account only
+# has to render a service page.
 authelia_k8s_agent_groups: []
 
 # A user whose password is the empty string must never be rendered.

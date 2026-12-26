@@ -1,14 +1,14 @@
 """observability's metrics plane: Prometheus, kube-state-metrics, Alertmanager and their doors."""
 
 import json
+import re
 
 from renderer.builders import edge, workload
 from renderer.builders.payload import payload, role_file
 from renderer.builders.role import Context, Manifest
+from renderer.renderer_lib.digest8 import digest8
 
 from .common import (
-    _block,
-    _checksum,
     _config,
     _configmap,
     _lan_door,
@@ -214,16 +214,6 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
         read("batch", "jobs"),
         # For the two kube_cronjob_status_* run clocks that files/rules/pods.yaml reads.
         read("batch", "cronjobs"),
-        # For kube_configmap_annotations alone, and one annotation of it: the
-        # `homelab/check-verdict` pi-peer-backup patches onto its verdict ConfigMap. A list
-        # grant cannot be narrowed by name, so kube-state-metrics reads every ConfigMap's
-        # data in memory. It exports only metadata: --metric-annotations-allowlist names
-        # the one annotation, no collector exports `data`, and the Prometheus job drops
-        # every other kube_configmap_* family and every series without the annotation. No
-        # Secret grant is added, and
-        # tests/k8s/flux/test_no_secret_in_a_moved_jobs_configmap.py keeps secret values
-        # out of ConfigMaps in any case.
-        read("", "configmaps"),
         # The Flux kinds for gotk_resource_info. The collector also watches the CRDs.
         read("kustomize.toolkit.fluxcd.io", "kustomizations"),
         read("source.toolkit.fluxcd.io", "ocirepositories"),
@@ -236,11 +226,7 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
         "imagePullPolicy": "IfNotPresent",
         "args": [
             "--resources=pods,deployments,replicasets,statefulsets,daemonsets,nodes,"
-            "services,jobs,cronjobs,configmaps",
-            # The one ConfigMap annotation exported: the verdict pi-peer-backup writes. It
-            # reaches Prometheus as the annotation_homelab_check_verdict label of
-            # kube_configmap_annotations.
-            "--metric-annotations-allowlist=configmaps=[homelab/check-verdict]",
+            "services,jobs,cronjobs",
             # homelab/role and kustomize.toolkit.fluxcd.io/name name the deploy tag that
             # applied a Deployment or DaemonSet. They reach Prometheus as
             # label_homelab_role and label_kustomize_toolkit_fluxcd_io_name on
@@ -314,6 +300,29 @@ def prometheus_rules(ctx: Context) -> Manifest:
     )
 
 
+# The regex `prometheus.yml.j2` holds where the digest of the file goes.
+_MARKER_SLOT = "config_digest_unset"
+_MARKER = re.compile(r"config_digest_[0-9a-f]{8}")
+
+
+def _marked(config: str) -> str:
+    """`config` with a digest of itself in the slot, so each edit changes the marker."""
+    if config.count(_MARKER_SLOT) != 1:
+        raise ValueError(f"prometheus.yml.j2 must hold {_MARKER_SLOT} exactly once")
+    return config.replace(_MARKER_SLOT, f"config_digest_{digest8(config)}")
+
+
+def config_marker(documents: list[Manifest]) -> str:
+    """The marker the rendered `prometheus-config` ConfigMap in `documents` carries."""
+    [config] = [
+        doc["data"]["prometheus.yml"]
+        for doc in documents
+        if doc["kind"] == "ConfigMap" and doc["metadata"]["name"] == "prometheus-config"
+    ]
+    [marker] = _MARKER.findall(config)
+    return marker
+
+
 def prometheus(ctx: Context) -> list[Manifest]:
     """Prometheus's config, its identity, its Deployment and its pinned Service.
 
@@ -323,7 +332,7 @@ def prometheus(ctx: Context) -> list[Manifest]:
     pod's token cannot list nodes: discovery then finds zero targets, and the cadvisor job
     reports no series and no error.
     """
-    config = _config(ctx, "prometheus.yml.j2")
+    config = _marked(_config(ctx, "prometheus.yml.j2"))
     rules = [
         {
             "apiGroups": [""],
@@ -342,7 +351,7 @@ def prometheus(ctx: Context) -> list[Manifest]:
         "args": [
             "--config.file=/etc/prometheus/prometheus.yml",
             # Checks prometheus.yml and every rule file every 30s, the interval flag's
-            # default, and reloads on a change. It lets a rule edit skip the pod roll.
+            # default, and reloads on a change. It lets an edit to either skip the pod roll.
             "--config.auto-reload",
             "--storage.tsdb.path=/prometheus",
             f"--storage.tsdb.retention.time={ctx['observability_prometheus_retention']}",
@@ -364,17 +373,9 @@ def prometheus(ctx: Context) -> list[Manifest]:
         "volumeMounts": [
             {"name": "prometheus-config", "mountPath": "/etc/prometheus"},
             {"name": "prometheus-tmp", "mountPath": "/tmp"},
-            # DECIDED: rules reload in place. A rule edit reaches the pod through this mount
-            # and --config.auto-reload, and the prometheus-rules ConfigMap carries no
-            # checksum annotation, so the edit never rolls Prometheus. A roll of this
-            # Recreate pod costs an evaluation gap and a WAL replay, and every monitoring
-            # slice edits rules. The renderer's checksum/restart skips this ConfigMap too
-            # (RELOADED_IN_PLACE in scripts/renderer/renderer_lib/restart.py).
-            # prometheus.yml keeps its checksum and still rolls the pod. Two things hold
-            # it: the mount is a whole directory, because a subPath mount never sees a
-            # ConfigMap update, and it sits beside /etc/prometheus, which is the
-            # prometheus-config volume. test_observability_config_rolls_one_workload.py
-            # fails if Prometheus mounts the rules without the reload flag.
+            # DECIDED: the config and the rules reload in place. An edit reaches the pod through
+            # these two mounts and --config.auto-reload, because a roll of this Recreate pod costs
+            # an evaluation gap and a WAL replay. observability-verify proves a new config loaded.
             {
                 "name": "prometheus-rules",
                 "mountPath": "/etc/prometheus-rules",
@@ -412,10 +413,8 @@ def prometheus(ctx: Context) -> list[Manifest]:
             fs_group=65534,
         ),
         # DECIDED: Prometheus, Alertmanager and kube-state-metrics are pinned to
-        # k8s_primary_node, so K8sNodeNotReady can page when daniel-server is off. A pod with
-        # a Longhorn volume never leaves a dead node by itself. A preference is not enough: a
-        # pod rescheduled during a reboot stays where it landed. The pin costs little, because
-        # nothing reschedules while the primary node, which holds the control plane, is down.
+        # k8s_primary_node, so K8sNodeNotReady can page when daniel-server is off. A preference
+        # is not enough: a pod rescheduled during a reboot stays where it landed.
         "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
         "containers": [container],
         "volumes": [
@@ -448,13 +447,6 @@ def prometheus(ctx: Context) -> list[Manifest]:
         _configmap(ctx, "prometheus-config", {"prometheus.yml": config}),
         *_rbac(ctx, "prometheus", rules),
         # Recreate: an RWO claim on one node leaves a rolling update's new pod Pending.
-        _workload(
-            ctx,
-            "Deployment",
-            "prometheus",
-            pod,
-            strategy="Recreate",
-            annotations=_checksum(_block(config)),
-        ),
+        _workload(ctx, "Deployment", "prometheus", pod, strategy="Recreate"),
         service,
     ]

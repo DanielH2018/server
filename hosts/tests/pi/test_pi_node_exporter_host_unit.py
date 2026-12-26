@@ -1,4 +1,4 @@
-"""Guard: the Pi's node_exporter host unit keeps the container's collector set and version.
+"""Guard: the Pi's node_exporter host unit keeps its collector set and version.
 
 node-exporter runs on daniel-pi as a systemd unit that `homelab-daniel-pi` ships (the
 `pi-node-exporter` component, H7.25). Three things must not drift silently: the collector flags,
@@ -6,8 +6,7 @@ which monitor-bridge's Pi verdicts read series from (`node_hwmon_*`, `node_files
 `node_memory_*`); the version, which the cluster's DaemonSet pins and the two should share; and
 the textfile directory, which homelab-updater writes `homelab_host.prom` into and never creates.
 The version's oracle is in the tree: `k8s/roles/node-exporter/defaults/main.yml`. The flags'
-oracle is `CONTAINER_FLAGS` below, a record of what the retired container ran, with the textfile
-collector turned on (H3.6) and netclass turned on for every device but Docker's.
+oracle is `UNIT_FLAGS` below.
 
 Run: uv run pytest hosts/tests/pi/test_pi_node_exporter_host_unit.py
 """
@@ -25,27 +24,19 @@ from _helpers import K8S_ROLES
 UNIT = "/usr/lib/systemd/system/node_exporter.service"
 TMPFILES = "/usr/lib/tmpfiles.d/homelab-node-exporter.conf"
 TOOLS = REPO / "hosts/packages/homelab-tools/package.yml"
-CONTAINER_FLAGS = frozenset(
+# The directory the producer metric contract describes.
+TEXTFILE_DIR = "/var/lib/node-exporter-textfile"
+UNIT_FLAGS = frozenset(
     {
-        "--collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+)($|/)",
+        "--collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run)($|/)",
         "--no-collector.arp",
-        "--no-collector.netclass",
-        "--no-collector.textfile",
         "--no-collector.wifi",
+        f"--collector.textfile.directory={TEXTFILE_DIR}",
+        "--collector.netclass.ignored-devices=^lo$",
     }
 )
-# H3.6 turns the textfile collector on, over the directory the producer metric contract describes.
-TEXTFILE_DIR = "/var/lib/node-exporter-textfile"
-NETCLASS_IGNORED = "^(lo|docker0|br-[0-9a-f]+|veth[0-9a-f]+)$"
-UNIT_FLAGS = (
-    CONTAINER_FLAGS - {"--no-collector.textfile", "--no-collector.netclass"}
-) | {
-    f"--collector.textfile.directory={TEXTFILE_DIR}",
-    f"--collector.netclass.ignored-devices={NETCLASS_IGNORED}",
-}
 CLUSTER_DEFAULTS = K8S_ROLES / "node-exporter" / "defaults" / "main.yml"
 
-CONTAINER_ONLY = re.compile(r"^--path\.")
 UNIT_ONLY = re.compile(r"^--web\.listen-address=")
 
 
@@ -67,7 +58,7 @@ def _shipped(path: str) -> str:
     return host_mode.render_host("daniel-pi").files[path][0].decode()
 
 
-def test_the_unit_runs_the_collector_set_the_container_ran() -> None:
+def test_the_unit_runs_the_collector_set_the_verdicts_read() -> None:
     # The RENDERED unit: the listen address interpolates the Pi's LAN IP, and any collector flag
     # moved into a variable goes the same way.
     unit_flags = collector_flags(_shipped(UNIT), UNIT_ONLY)
@@ -79,16 +70,16 @@ def test_the_unit_runs_the_collector_set_the_container_ran() -> None:
 
 def test_a_dropped_collector_flag_is_noticed() -> None:
     assert collector_flags("ExecStart=/x --a --no-collector.wifi", UNIT_ONLY) != (
-        collector_flags("- '--a'\n", CONTAINER_ONLY)
+        collector_flags("ExecStart=/x --a", UNIT_ONLY)
     )
 
 
-def test_netclass_keeps_the_lan_nic_and_skips_dockers_devices() -> None:
+def test_netclass_keeps_the_lan_nic_and_skips_loopback() -> None:
     flag = re.search(r"--collector\.netclass\.ignored-devices=(\S+)", _shipped(UNIT))
     assert flag, "the unit sets no netclass device filter"
     ignored = re.compile(flag.group(1))
     kept = {"enx000ec6ac2fc4", "wlan0"}
-    skipped = {"lo", "docker0", "br-052f5ae7d41c", "veth0f4c841"}
+    skipped = {"lo"}
     assert {d for d in kept | skipped if not ignored.search(d)} == kept
 
 

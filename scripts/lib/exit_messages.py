@@ -25,10 +25,9 @@ from lib.exit_codes import contract
 # `land.sh` prints `VERDICT: <verdict> (<detail>)` as its last line. `fanout_status.py` and the
 # `land-after-merge` wait both find a landing's outcome by grepping `^VERDICT:`.
 #
-# DECIDED: probe.py prints that same shape under its OWN
-# prefix rather than under `VERDICT:`. A landing's logfile can carry its lines ABOVE its
-# verdict -- and `grep -m1 '^VERDICT:'` takes the FIRST match, which would report its line as the
-# landing's on every landing, with nothing failing. One format, a prefix per entry point, one renderer.
+# DECIDED: probe.py prints that same shape under its OWN prefix rather than under `VERDICT:`,
+# because its lines can sit above a landing's verdict in one logfile, where
+# `grep -m1 '^VERDICT:'` takes the first match.
 VERDICT_PREFIXES = {
     "scripts/deploy_tools/land.sh": "VERDICT",
     # The probe takes its own prefix because its stdout can reach the landing's log.

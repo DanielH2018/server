@@ -73,7 +73,9 @@ def test_the_named_host_gets_the_keyring_the_source_and_both_packages(host):
     assert "-o Dir::Etc::sourceparts=-" in update
     assert "-o APT::Get::List-Cleanup=0" in update
     assert tools == "install -y homelab-tools"
-    assert install == "install -y homelab-updater homelab-daniel-pi"
+    assert install == (
+        "install -y --no-install-recommends homelab-updater homelab-daniel-pi"
+    )
     assert "tmpfiles --create" in host.commands()
 
 
@@ -171,6 +173,15 @@ def test_until_stops_after_the_named_step(host):
     assert result.returncode == 0, result.stderr
     assert (host.root / AGE_KEY).exists()
     assert host.apt_calls() == []
+
+
+def test_an_agent_needs_no_join_token_to_create_its_age_key(tmp_path):
+    host = FakeHost(tmp_path, hostname="daniel-pi5")
+
+    result = host.run("daniel-pi5", "--until", "3")
+
+    assert result.returncode == 0, result.stderr
+    assert (host.root / AGE_KEY).exists()
 
 
 def test_a_keyring_holding_another_key_is_refused(host, other_keyring):

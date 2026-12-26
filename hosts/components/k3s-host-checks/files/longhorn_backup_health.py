@@ -31,7 +31,9 @@ problem the reader reports, never a disarm.
 Prints `up<TAB>msg` or `down<TAB>msg` and exits 0. Ahead of that line it prints one
 `detail<TAB><class>` line per problem class the run found, a fixed slug naming the check
 section (`_ProblemClasses`), which the wrapper writes as a `homelab_check_detail` series, and
-one `log<TAB><message>` line per message for the wrapper to write to the unit's journal.
+one `log<TAB><message>` line per message for the wrapper to write to the unit's journal. Check 13
+also prints one `failed-restore<TAB><pvc><TAB><days>` line per volume, which the wrapper writes as
+a `homelab_restore_failed_days_left` series; -1 days are unknown.
 """
 
 import json
@@ -53,6 +55,7 @@ from lib.longhorn_lib import longhorn_backups as backups
 from lib.longhorn_lib import longhorn_cluster_state as cluster_state
 from lib.longhorn_lib import longhorn_cron_evidence_logic as cron_evidence
 from lib.longhorn_lib import longhorn_etcd_s3_logic as etcd_s3
+from lib.longhorn_lib import longhorn_failed_restores_logic as restores
 from lib.longhorn_lib import longhorn_restore_drill_stamps as drill_stamps
 from lib.longhorn_lib import longhorn_skipped_volumes_logic as skipped
 
@@ -161,15 +164,11 @@ def _parse_volume_rows(raw: str) -> list[tuple[str, str, str, str, str]]:
     return rows
 
 
-# DECIDED: a kubectl fetch that fails is a DOWN with a reason, not an empty result. The bash
-# `2>/dev/null` shape, and `... if rc == 0 else []`, let the empty capture flow into the checks
-# and read an API-server timeout, a 500 or RBAC drift as "nothing errored, nothing is stale,
-# this tier has no volumes" — a green light over data nobody looked at, on the deadman for the
-# Longhorn backup plane. A reader that cannot see the cluster says so.
+# rc == 0 with empty output is not a failure: it is the ordinary answer for most tier selectors and
+# for the r2 volume set.
 #
-# The one thing that is NOT a failure is rc == 0 with empty output: that is the ordinary answer
-# for seven of the eight tier selectors and for the r2 volume set, and flagging it would
-# false-DOWN a healthy cluster on every tick.
+# DECIDED: a kubectl fetch that fails is a DOWN with a reason, not an empty result, because an empty
+# result makes an API-server timeout or RBAC drift read as a healthy backup plane.
 def _fetch_text(problems: list[tuple[int, str]], what: str, *args: str) -> str | None:
     """Output of one kubectl fetch, or None having appended a problem naming `what` and the rc.
 
@@ -213,9 +212,8 @@ def _fetch_targets(problems: list[tuple[int, str]]) -> dict[str, dict] | None:
     """Every BackupTarget by name, from one list call, or None having appended a problem.
 
     DECIDED: a failed list, or a list that lacks a target, is a rank-1 problem and never a
-    disarm. A blank URL is the one deliberate disarm, and it can only be read off an object that
-    came back, because this reader is the deadman for the backup plane (failure class 3).
-    ADR-0007, *Consequences*, has the monitor's side.
+    disarm, because a blank URL, the one deliberate disarm, can only be read off an object that
+    came back. ADR-0007, *Consequences*, has the monitor's side.
     """
     items = _fetch_items(
         problems, "backup target list", "get", "backuptargets.longhorn.io", "-o", "json"
@@ -223,12 +221,19 @@ def _fetch_targets(problems: list[tuple[int, str]]) -> dict[str, dict] | None:
     return None if items is None else cluster_state.targets_by_name(items)
 
 
-def _fetch_job_crons(problems: list[tuple[int, str]]) -> dict[str, str] | None:
-    """Every RecurringJob's `spec.cron` by name from one list call, or None with a problem."""
-    items = _fetch_items(
-        problems, "recurring job list", "get", "recurringjobs.longhorn.io", "-o", "json"
+def _fetch_recurring_jobs(problems: list[tuple[int, str]]) -> list[dict]:
+    """Every RecurringJob from one list call, or an empty list having appended a problem."""
+    return (
+        _fetch_items(
+            problems,
+            "recurring job list",
+            "get",
+            "recurringjobs.longhorn.io",
+            "-o",
+            "json",
+        )
+        or []
     )
-    return None if items is None else cluster_state.job_crons_by_name(items)
 
 
 def _fetch_backups_json(problems: list[tuple[int, str]]) -> list[dict] | None:
@@ -258,11 +263,11 @@ def _fetch_r2_volumes(problems: list[tuple[int, str]]) -> set[str] | None:
 def _fetch_drill_stamps(
     problems: list[tuple[int, str]],
 ) -> drill_stamps.DrillStamps | None:
-    """The drill's stamps for checks 7 and 8, or None having appended a problem.
+    """The drill's stamps for checks 7, 8 and 13, or None having appended a problem.
 
     An absent ConfigMap, or one with no `last-success`, reads as a drill that has never passed,
     and check 7 reports it. A failed read is a rank-1 problem like every other failed fetch here,
-    and checks 7 and 8 are skipped.
+    and the three checks are skipped.
     """
     rc, out = drill_kubectl(*drill_stamps.CONFIGMAP_GET_ARGS)
     if rc != 0:
@@ -399,9 +404,10 @@ def main(now: float | None = None) -> int:
 
     # From each tier's live RecurringJob; a missing or malformed cron degrades only that tier's
     # first-run grace.
-    job_crons = _fetch_job_crons(problems)
+    recurring_jobs = _fetch_recurring_jobs(problems)
     classes.close("recurring-jobs")
-    run_hhmm = cluster_state.run_times(job_crons or {})
+    job_crons = cluster_state.job_crons_by_name(recurring_jobs)
+    run_hhmm = cluster_state.run_times(job_crons)
     for job, hhmm in run_hhmm.items():
         if hhmm is None and job_crons:
             _log(
@@ -469,6 +475,9 @@ def main(now: float | None = None) -> int:
     # daily tier is left out on purpose: `DECIDED: only weekly-tier volumes are checked` in
     # longhorn_skipped_volumes_logic.py.
     weekly_watched: dict[str, str] = {}
+    # Check 13's map from a PVC name, which the drill's stamps use, to its volume. It is empty when
+    # the backup list was not read, and the check then reports the days as unknown.
+    volume_by_pvc: dict[str, str] = {}
     for selector, max_age_s, tier, job, run_hhmm, dow in (
         tiers if backup_list is not None else []
     ):
@@ -489,6 +498,7 @@ def main(now: float | None = None) -> int:
         if rows_raw is None:
             continue
         rows = _parse_volume_rows(rows_raw)
+        volume_by_pvc |= {claim.rpartition("/")[2]: vol for vol, _, claim, _, _ in rows}
         if job.startswith(backups.WEEKLY_SHARD_PREFIX):
             for vol, _created, claim, target, _tier_since in rows:
                 if (target or backups.B2_TARGET) not in disarmed_set:
@@ -538,11 +548,26 @@ def main(now: float | None = None) -> int:
             problems.append(failed_jobs_problem)
     classes.close("failed-jobs")
 
-    # ── checks 7 and 8: the restore drill, from one store ──────────────────────────────────
+    # ── checks 7, 8 and 13: the restore drill, from one store ──────────────────────────────
     stamps = _fetch_drill_stamps(problems)
     if stamps is not None:
         _check_restore_drill(problems, stamps, now_s)
     classes.close("restore-drill")
+
+    failed_restores = []
+    if stamps is not None:
+        failed_restores = restores.failed_restores(
+            stamps,
+            volume_by_pvc,
+            backups.completed(backup_list or []),
+            cluster_state.job_retains_by_name(recurring_jobs),
+            cluster_state.run_times(job_crons),
+            now_s,
+        )
+    failed_restores_problem = restores.problem(failed_restores)
+    if failed_restores_problem:
+        problems.append(failed_restores_problem)
+    classes.close("failed-restore")
 
     # Longhorn keeps each RecurringJob's newest pod (history limit 1), so this one read holds the
     # last run of every RecurringJob: check 11 reads the backup jobs' skips from it and check 9
@@ -616,6 +641,9 @@ def main(now: float | None = None) -> int:
 
     for name in classes.names:
         print(f"detail\t{name}")
+    for volume in failed_restores:
+        days = -1 if volume.days_left is None else volume.days_left
+        print(f"failed-restore\t{volume.pvc}\t{days}")
     print("%s\t%s" % (status, push_msg))
     return 0
 

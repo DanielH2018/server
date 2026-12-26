@@ -19,22 +19,22 @@
 # rules and the address pin. k3s-agent renders this component's defaults and the pin's
 # template through `component: k3s-server`. `k3s-host-dns` holds the resolver.
 #
-# DECIDED: the wifi fallback reaches /etc/netplan through a copy, never an output's symlink.
-# `netplan generate` fails on a dangling link in that directory, so a missing SOPS key would take
-# every link down at the next boot. `homelab-netplan-wifi` installs the rendered file only after it
-# passes the generator, and leaves the old file otherwise. The copy has no owner in dpkg, so
-# emptying `k3s_node_wifi_link` is the way back: the next package retires both copies.
+# The wifi fallback's copy in /etc/netplan has no owner in dpkg, so emptying `k3s_node_wifi_link`
+# is the way back: the next package retires both copies.
 #
 # Both netplan files carry `manual:systemd-networkd.service`: `netplan apply` reconfigures the link
 # an SSH session rides on, so a change goes live at the next boot.
 #
 # FORWARD-ONLY for the address pin as well. Reverting the PR that added it deletes the file, and a
-# server that boots while the gateway's DHCP is down cannot bind server_ip. A revert
-# therefore owes `k3s-bringup.yml --tags node-address` on daniel-box before the next reboot
-# (operator-only); the revert restores that task file's import.
+# server that boots while the gateway's DHCP is down cannot bind server_ip. After a revert, restore
+# /etc/netplan/90-homelab-static-address.yaml by hand before the next reboot (operator-only).
 #
 # ENFORCED: hosts/tests/k3s/test_k3s_server_component.py and
 # hosts/lib/tests/host_baselines/test_box_k3s_host_half.py.
+#
+# DECIDED: the wifi fallback reaches /etc/netplan through a copy, never an output's symlink.
+# `netplan generate` fails on a dangling link there, so a missing SOPS key would take every link
+# down at the next boot.
 depends:
   - open-iscsi
   - nfs-common
@@ -65,14 +65,11 @@ defaults:
   # embedded components through `k3s_leader_election_args`, and k3s's own `k3s` and `k3s-etcd`
   # leases through the CATTLE_ELECTION_* environment in 50-homelab.conf. The elector that
   # misses its renew deadline exits, and k3s exits 1 with it: a component logs an E-level
-  # `leaderelection lost`, the supervisor a fatal `leaderelection lost for k3s-etcd`. The renew
-  # deadline sits above the longest gap in k3s's log before such an exit (42 s); the upstream
-  # defaults are 10 s for a component and 30 s for the supervisor. That is a floor, not a
-  # guarantee: a 45 s lease has been lost with no log gap over 25 s, because renew
-  # calls time out while etcd is slow. A deadline does not keep k3s up under memory pressure,
-  # and no measurement shows a longer one would. A crash leaves the lease
-  # held, so the restarted elector waits up to the lease duration before it leads again. Each
-  # elector refuses to start unless lease > renew > 1.2 x retry. Go duration strings.
+  # `leaderelection lost`, the supervisor a fatal `leaderelection lost for k3s-etcd`. The upstream
+  # renew deadlines, 10 s for a component and 30 s for the supervisor, are too short here, because
+  # renew calls time out while etcd is slow. A crash leaves the lease held, so the restarted
+  # elector waits up to the lease duration before it leads again. Each elector refuses to start
+  # unless lease > renew > 1.2 x retry. Go duration strings.
   k3s_leader_lease_duration: 60s
   k3s_leader_renew_deadline: 45s
   k3s_leader_retry_period: 5s
@@ -113,8 +110,9 @@ defaults:
   #                      [...=https://<old>:2380], expect: ...=https://<new>:2380". It then
   #                      retries forever without signalling ready, so the restart hangs
   #                      indefinitely (the unit is Type=notify with TimeoutStartSec=0). Repair
-  #                      with `k3s server --cluster-reset`, or wipe and re-run k3s-bringup.yml.
-  #   kubelet-arg        the two unsafe sysctls wg-easy needs; setup/k3s's defaults say why.
+  #                      with `k3s server --cluster-reset`, or rebuild the host
+  #                      (docs/deploy/host-packages.md, *Rebuilding daniel-box*).
+  #   kubelet-arg        the two unsafe sysctls wg-easy needs; defaults/main.yml says why.
   #                      The image-gc pair starts image GC below Longhorn's 75% replica
   #                      scheduling floor, which the root filesystem shares: at the kubelet's
   #                      85 every superseded image stays. The kubelet refuses a low
@@ -124,9 +122,8 @@ defaults:
   #                      `pods`, the kubelet also lowers kubepods.slice memory.max to capacity
   #                      minus the reserve, so every pod together, instance-manager included,
   #                      shares that cap and an anon spike past it OOM-kills inside kubepods.
-  #                      No cgroup caps k3s or the host's processes. The 7Gi sums Longhorn
-  #                      instance-manager's 7-day p95 working set (1565 MiB), system.slice anon
-  #                      (1.9 GiB: k3s-server, containerd) and user.slice anon (3.7 GiB).
+  #                      No cgroup caps k3s or the host's processes. The 7Gi covers Longhorn's
+  #                      instance-manager, system.slice and user.slice.
   #                      seccomp-default gives the runtime's default seccomp profile to every
   #                      container whose pod sets none. The kubelet applies it when it creates
   #                      a container, so a pod running at k3s's start keeps what it had until
@@ -152,7 +149,7 @@ defaults:
   #                      DOWN naming the disarm.
   #   etcd-snapshot-name `offbox`, the name both drills and the restore runbooks match
   #                      (`offbox-<node>-<ts>`).
-  #   etcd-snapshot-     a local snapshot shrinks from about 85 MB to about 15 MB.
+  #   etcd-snapshot-     compresses each snapshot.
   #   compress
   #   etcd-snapshot-     k3s's default, written down: 00:00 and 12:00, a 12-hour recovery
   #   schedule-cron      point both locally and off-box.
@@ -224,14 +221,12 @@ files:
   # DECIDED: a name that sorts last, not a same-name /etc file that masks unattended-upgrades' own.
   # A mask stops working silently if the package renames its file.
   - {src: templates/logind-kubelet-shutdown.conf.j2, dst: /usr/lib/systemd/logind.conf.d/zz-homelab-kubelet-shutdown.conf, activate: "reload:systemd-logind.service"}
-  - {src: files/kubelet-shutdown-lock-check.sh, dst: /usr/lib/homelab/kubelet-shutdown-lock-check, mode: "0755"}
+  - {src: templates/kubelet-shutdown-lock-check.sh.j2, dst: /usr/lib/homelab/kubelet-shutdown-lock-check, mode: "0755"}
   - {src: units/homelab-kubelet-shutdown-lock.service, dst: /usr/lib/systemd/system/homelab-kubelet-shutdown-lock.service}
-  - {src: units/homelab-kubelet-shutdown-lock.timer, dst: /usr/lib/systemd/system/homelab-kubelet-shutdown-lock.timer}
   # The gateway check pings lan_router_ip bound to the static link, so a link with carrier but a
   # silent gateway still pages.
-  - {src: files/wired-gateway-check.sh, dst: /usr/lib/homelab/wired-gateway-check, mode: "0755", when: "k3s_node_static_link | length > 0"}
+  - {src: templates/wired-gateway-check.sh.j2, dst: /usr/lib/homelab/wired-gateway-check, mode: "0755", when: "k3s_node_static_link | length > 0"}
   - {src: units/homelab-wired-gateway.service.j2, dst: /usr/lib/systemd/system/homelab-wired-gateway.service, when: "k3s_node_static_link | length > 0"}
-  - {src: units/homelab-wired-gateway.timer, dst: /usr/lib/systemd/system/homelab-wired-gateway.timer, when: "k3s_node_static_link | length > 0"}
   - {src: templates/logrotate-k3s.j2, dst: /etc/logrotate.d/k3s}
   - {src: templates/tmpfiles-k3s.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-k3s-server.conf}
   # An empty marker: the deploy controller skips an addon file ending `.skip`, which releases
@@ -284,8 +279,18 @@ enable:
   homelab-wired-gateway.timer: {target: timers.target, when: "k3s_node_static_link | length > 0"}
   homelab-netplan-wifi.service: {target: multi-user.target, when: "k3s_node_wifi_link | length > 0"}
 checks:
-  kubelet-shutdown-lock: {timer: homelab-kubelet-shutdown-lock.timer, own_rule: KubeletShutdownLockMissing}
-  wired-gateway: {timer: homelab-wired-gateway.timer, own_rule: WiredGatewayUnreachable}
+  kubelet-shutdown-lock:
+    timer: homelab-kubelet-shutdown-lock.timer
+    on_calendar: "*:0/5"
+    own_rule: KubeletShutdownLockMissing
+    about: Reads whether kubelet holds its shutdown lock.
+  # Three runs, because a node cut off from the gateway must page fast.
+  wired-gateway:
+    timer: homelab-wired-gateway.timer
+    on_calendar: "*:0/1"
+    deadline_s: 180
+    own_rule: WiredGatewayUnreachable
+    about: Reads whether the gateway answers over the wired link.
 legacy:
   # Emptying a link is the way back from the pin or fallback: the next package drops the file and
   # this retires any left copy.
@@ -329,6 +334,9 @@ ufw:
     - {id: k3s-join-node-exporter, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 9100 proto tcp", keep: true}
     - {id: k3s-join-memberlist-tcp, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 7946 proto tcp", keep: true}
     - {id: k3s-join-memberlist-udp, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 7946 proto udp", keep: true}
+    # daniel-pi5 runs no Prometheus and no MetalLB speaker, because its taint keeps both off.
+    - {id: k3s-join-pi5-apiserver, spec: "allow from {{ k3s_agent_node_ips[1] }} to any port 6443 proto tcp", keep: true}
+    - {id: k3s-join-pi5-vxlan, spec: "allow from {{ k3s_agent_node_ips[1] }} to any port 8472 proto udp", keep: true}
   legacy:
     - {spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 6443 proto tcp", comment: "", replaced_by: k3s-join-apiserver}
     - {spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 8472 proto udp", comment: "", replaced_by: k3s-join-vxlan}

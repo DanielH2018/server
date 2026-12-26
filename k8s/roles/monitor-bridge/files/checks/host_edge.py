@@ -6,9 +6,8 @@ through the `src` argument (`bridge.sources.Sources`), which a test replaces wit
 The verdict it from-imports from verdicts.host is patched on THIS module, where it is bound. Rule
 and enforcement: bridge/config.py's header.
 
-The Pi's resource pressure is a set of rules, not checks: the `hosts` rules (`PiLoadHigh`,
-`PiMemoryLow`, `PiDiskFull`, `PiFilesystemReadOnly`, `PiMetricsMissing`) page it through
-Alertmanager.
+The Pi's resource pressure is a set of rules, not checks: the `hosts` rules (`PiMemoryLow`,
+`PiDiskFull`, `PiFilesystemReadOnly`, `PiMetricsMissing`) page it through Alertmanager.
 """
 
 from bridge.config import Config
@@ -39,18 +38,8 @@ def check_speedtest(cfg: Config, src: Sources) -> tuple[bool, str]:
     if not cfg.SPEEDTEST_URL or not cfg.SPEEDTEST_TOKEN:
         return True, "speedtest monitoring disabled (no URL/token)"
     # DECIDED: the verdict reads the REST API, not Prometheus, although Prometheus scrapes the
-    # same app. Three facts decide
-    # it. (1) The scrape carries NO timestamp: none of the `{job="speedtest"}` series names is a
-    # created-at, age or timestamp series, so the
-    # staleness arm — the one SPEEDTEST_MAX_AGE_H exists for, and the only arm whose failure mode
-    # (the scheduler dying while the pod stays Ready) nothing else sees — could only be inferred
-    # from when `speedtest_tracker_result_id` last changed over a 14h window. (2)
-    # SPEEDTEST_FLOOR_CONSECUTIVE counts RESULTS, which the REST history hands back in one fetch;
-    # Prometheus samples a 6-hourly result every 5 min, so the same arm would mean grouping
-    # samples by result id before it could count anything. (3) The scrape itself depends on a
-    # manual UI toggle that k8s/roles/speedtest/CLAUDE.md records as impossible to set from
-    # config at the pinned build, on a longhorn-nobackup PVC — a human step this alert path should not
-    # acquire. The scrape stays what it is for: history in Grafana.
+    # same app. The scrape carries no timestamp, so the staleness arm, which alone catches a dead
+    # scheduler behind a Ready pod, could only be inferred from it.
     try:
         # sort=-created_at, because the default order is ASCENDING and would hand back the
         # OLDEST row in the 30-day window — a stale-forever reading that looks like a verdict.
@@ -82,17 +71,7 @@ def check_speedtest(cfg: Config, src: Sources) -> tuple[bool, str]:
         "speedtest results data",
     )
     # DECIDED: the check cannot tell a failing Ookla run from a stopped scheduler, and this
-    # repo accepts that. speedtest-tracker writes NO row for a failed run — that is the
-    # LinuxServer image's own behaviour, decided between the Ookla CLI exiting non-zero and the
-    # results table, and the role has no hook in between. Every live row is
-    # `status: completed`, so speedtest_verdict's `status != "completed"` branch is reachable
-    # by test and not seen in data.
-    # The two rejected alternatives are a LogQL check for the per-tick log line (Loki does not
-    # retain the pod's logs across the restart that is exactly when it is wanted) and replacing
-    # the internal scheduler with a k8s CronJob (rejected at the `# DECIDED:` on the
-    # SPEEDTEST_SCHEDULE line — it moves the transcript, not the reliability). What mitigates it
-    # is the staleness message naming both hypotheses and asserting neither, in
-    # verdicts/host.py's speedtest_verdict.
+    # repo accepts that, because speedtest-tracker writes no row for a failed run.
     return speedtest_verdict(
         rows[0] if rows else None,
         cfg.SPEEDTEST_DOWNLOAD_MIN_MBPS,

@@ -200,15 +200,12 @@ def proof_problems(row: Census) -> list[str]:
 # Rows that share one census's parse
 #
 # Every row of `scripts/tests/test_census_rows_test_*.py` reads the same modules, and parsing
-# was 5.15s of the 9.23s one row took over 1620 of them. `share` makes those rows judge
+# is most of a row's time. `share` makes those rows judge
 # a module together. The first shared row to ask about a module runs every shared row's offence
 # on it from one tree, keeps only their hits, and drops the tree.
 #
-# DECIDED: keep each module's hits, not its tree. Holding every tree cut the two census files
-# from 11.7s to 8.4s but held 618 MiB per process (measured 2026-10-29, 1624 modules), and
-# dropping the trees did not lower RSS: pymalloc keeps the freed arena pages resident.
-# An LRU of trees never hits, because each row sweeps the census in the same order. The hits
-# are a few strings per module.
+# DECIDED: keep each module's hits, not its tree, because holding every tree costs hundreds of
+# MiB per process, and the hits are a few strings per module.
 
 # The slices `Sharing.prebuild` cuts the census into under xdist: several per worker, so a
 # worker that finishes early takes another slice rather than idling.

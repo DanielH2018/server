@@ -125,7 +125,14 @@ def networkpolicy(
 
     The policy adds to the namespace baseline, so `from_apps` lists only the callers the
     baseline does not already admit. A fence of any other shape stays in its role.
+
+    Raises:
+        ValueError: `from_apps` is empty, which Kubernetes reads as admitting every source.
     """
+    if not from_apps:
+        raise ValueError(
+            f"the {name} fence names no caller, so it would admit every source"
+        )
     return {
         "apiVersion": "networking.k8s.io/v1",
         "kind": "NetworkPolicy",
@@ -202,6 +209,7 @@ def default_ingressroutes(
     native_lb: bool = False,
     public_middlewares: Sequence[str] = (),
     pre_auth_middlewares: Sequence[str] = (),
+    sticky: bool = False,
 ) -> list[Manifest]:
     """The IngressRoutes of the role's entry: the `.local.` route, then the public ones.
 
@@ -225,6 +233,7 @@ def default_ingressroutes(
             only, as `ingressroutes` takes them.
         pre_auth_middlewares: The role's own Middleware names, applied to each host route
             between the rate limit and Authelia, as `ingressroutes` takes them.
+        sticky: Keep each browser on one pod, as `ingressroutes` does.
     """
     entry = ctx["container_item"]
     name, domain, namespace = entry["name"], ctx["domain"], ctx["k8s_namespace"]
@@ -244,6 +253,7 @@ def default_ingressroutes(
         native_lb,
         public_middlewares,
         pre_auth_middlewares,
+        sticky,
     )
     bypass_routes = [
         {
@@ -286,6 +296,7 @@ def ingressroutes(
     native_lb: bool = False,
     public_middlewares: Sequence[str] = (),
     pre_auth_middlewares: Sequence[str] = (),
+    sticky: bool = False,
 ) -> list[Manifest]:
     """The host routes to the Service `name`: the `.local.` route, then the public one.
 
@@ -313,9 +324,17 @@ def ingressroutes(
         pre_auth_middlewares: The role's own Middleware names, applied to each route after
             the rate limit and before Authelia, such as one that deletes a request header
             Authelia's forward-auth would refuse.
+        sticky: Set a cookie that keeps each browser on the pod that first answered it,
+            until that pod stops serving. It has no effect with `native_lb`.
     """
     domain = ctx["domain"]
-    service = {"name": name, "port": port, **({"nativeLB": True} if native_lb else {})}
+    cookie = {"secure": True, "httpOnly": True, "sameSite": "lax"}
+    service = {
+        "name": name,
+        "port": port,
+        **({"nativeLB": True} if native_lb else {}),
+        **({"sticky": {"cookie": cookie}} if sticky else {}),
+    }
     routes = [(f"{hostname}.local.{domain}", rate_limit, "", "modern", [])]
     if public:
         routes.append(

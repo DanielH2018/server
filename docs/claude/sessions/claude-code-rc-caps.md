@@ -36,10 +36,10 @@ allocating into swap past the threshold. A throttled cgroup's anon pages go to s
 unbounded `memory.swap.max` leaves the throttle with no ceiling. `claude_code_rc_memory_swap_max`
 is the ceiling.
 
-**Why the swap cap is not 0.** With no swap outlet nothing reclaims the cgroup's anon pages and,
-with `MemoryMax` deliberately infinity, the terminal state becomes the global OOM killer choosing a
-victim by badness anywhere on the box. The cap converts theft of the whole box's swap into a bounded
-share plus harder reclaim throttling; it does not make the cgroup safe.
+**Why the swap cap is not 0.** With no swap outlet nothing reclaims the cgroup's anon pages, so
+idle sessions hold RAM and the fleet reaches its hard limit sooner. The cap converts theft of the
+whole box's swap into a bounded share plus harder reclaim throttling; it does not make the cgroup
+safe.
 
 ## The login-session scope
 
@@ -88,6 +88,29 @@ pytest fan-out and reclaims cache. The derivation lives in `defaults/main.yml` b
 `claude_code_fleet_memory_high`, and daniel-server's lives in its host_vars. Re-derive it there,
 not from this page.
 
+### The hard limit on daniel-box
+
+`claude_code_fleet_memory_max` sets `MemoryMax=14G` on daniel-box's `user.slice`, by the operator's
+ruling of 2026-12-23 ([#13121](https://github.com/DanielH2018/server/issues/13121)). It reverses two
+earlier choices: no hard limit anywhere in the fleet, and the 20 GiB `MemoryHigh` that #11411 kept.
+The sections below that name a 20 GiB cap record the days when that was the value.
+
+- **The host ran out of memory before the fleet reached its bound.** The kernel killed a process on
+  daniel-box 20 times on 5 days from 2026-11-25 to 2026-12-22, and the fleet stayed under 20 GiB.
+- **The docs refresh was only part of it.** It stopped running the test suite on 2026-12-23. The
+  peak of `system.slice`'s anon fell from between 9 and 12 GiB a day to 2.6 GiB in the 30 hours to
+  2026-12-25 00:30 UTC. The kernel still killed a process at 22:03 UTC on 2026-12-23. It was one
+  `python` of the fleet that held 7.8 GiB. The fleet's anon rose from 2.7 to 9.7 GiB in five
+  minutes, and `/tmp`, then a tmpfs, held another 4 GiB.
+- **A kill takes one process.** `memory.oom.group` is 0, so the kernel picks the largest process and
+  not the slice. Both kills on 2026-12-22 and 2026-12-23 left the other sessions running. Login
+  scopes and `user@1000.service` already run with `OOMPolicy=continue`, and the phone unit sets it.
+- **14 GiB fits only with `/tmp` on disk.** Files on a tmpfs count toward the limit, and a kill does
+  not free them. On 2026-12-25 the slice held 12.3 GiB, of which 4.7 GiB was `/tmp`.
+
+What it does not promise: the victim is usually a test run or a type check, but it can be a session.
+Fleet memory past `MemTotal - homelab - 8 GiB` still breaks the 8 GiB floor.
+
 ### The fleet cap and the 8 GiB `MemAvailable` floor
 
 Neither cap holds the operator's 8 GiB `MemAvailable` floor when the fleet's memory is anon.
@@ -103,10 +126,10 @@ measurement per plane.
   The planes are `user.slice` (the fleet), `kubepods.slice` and `system.slice`. On
   2026-11-22 that sum came within 0.6 GiB of `MemTotal - MemAvailable` on both hosts.
   Page cache counts as available.
-- **A file under a tmpfs `/tmp` does not count as available.** daniel-box mounts `/tmp` as a
-  tmpfs, and daniel-server keeps it on disk. A tmpfs holds its files in
-  shared memory. The cgroup reports them as `file`, but `MemAvailable` leaves them out, and
-  they leave RAM only through swap. On 2026-12-10 daniel-box fell to 2.8 GiB from 15:05 to
+- **A file on a tmpfs does not count as available.** A tmpfs holds its files in shared
+  memory. The cgroup reports them as `file`, but `MemAvailable` leaves them out, and they
+  leave RAM only through swap. Both hosts keep `/tmp` on disk (`hosts/components/tmp-on-disk/`).
+  While daniel-box mounted `/tmp` as a tmpfs, it fell to 2.8 GiB on 2026-12-10 from 15:05 to
   15:45 UTC. `node_memory_Shmem_bytes` rose 5.3 GiB over its baseline in that window.
   Fleet-wide, fourteen sessions spent tokens then, against fifteen the hour before. One session held
   eight git worktrees in its scratchpad, and each built its own `.venv` on its first
@@ -114,14 +137,13 @@ measurement per plane.
   on disk, so each venv was a full copy in RAM. That cost about 0.65 GiB per worktree.
   Adding the excess shared memory back to `MemAvailable` leaves no 10-minute stretch under
   8 GiB. 2026-11-27 had the same signature, with shared memory at 8.5 GiB and
-  `MemAvailable` at 1.9 GiB. `block-footguns` refuses a `git worktree add` onto a tmpfs
-  (`.claude/hooks/_tmpfs_worktree_rule.py`).
+  `MemAvailable` at 1.9 GiB.
 - **`memory.high` bounds anon, file and kernel together.** So the worst-case floor is
   `MemTotal - homelab (anon + kernel) - cap`. The old derivation added the fleet's whole
   `memory.current`, page cache included, as if it were already unavailable. That error
   hid a negative worst case.
-- **The worst-case floor is below zero on both hosts.** daniel-box gives
-  27.7 - 12.6 - 20 = -4.9 GiB, and daniel-server gives 30.5 - 8.3 - 24 = -1.8 GiB. The
+- **The worst-case floor is near zero.** daniel-box's hard limit gives
+  27.7 - 12.6 - 14 = 1.1 GiB, and daniel-server's `MemoryHigh` gives 30.5 - 8.3 - 24 = -1.8 GiB. The
   homelab terms use the 14-day peak of `kubepods.slice`'s anon.
 - **A cap that holds 8 GiB of all-anon fleet memory is about 7 GiB on daniel-box and 14 GiB
   on daniel-server.** Those caps are far below what an ordinary busy day needs. On
@@ -194,14 +216,15 @@ re-read of the issue's Verify-by query is the check on it.
 
 So no `MemoryLow` value meets the ruling's condition that the protected slices keep the
 floor with the fleet at its cap. With all-anon fleet memory at the cap, daniel-box gives
-27.7 - 13 - 20 = -5.3 GiB and daniel-server gives 30.5 - 9.5 - 24 = -3 GiB, and a larger
+27.7 - 13 - 14 = 0.7 GiB and daniel-server gives 30.5 - 9.5 - 24 = -3 GiB, and a larger
 protection only widens the gap. The floor stays a typical-day floor until the operator
 re-rules on it ([#9993](https://github.com/DanielH2018/server/issues/9993)).
 
 The operator ruled on 2026-11-22 (option 1 of #9993) that the floor is a typical-day floor,
-with both fleet caps unchanged and no systemd-oomd kill. The `HostMemoryAvailableLow` alert is
-its check: it warns when `node_memory_MemAvailable_bytes` stays under 8 GiB for 10 minutes on
-daniel-box or daniel-server. The operator ruled out systemd-oomd on `user.slice` again on
+with both fleet caps unchanged and no systemd-oomd kill. The `HostMemoryAvailableLow` alert
+checks it on daniel-server alone: it warns when `node_memory_MemAvailable_bytes` stays under
+8 GiB for 10 minutes. The operator removed the daniel-box alert on 2026-12-25, because a busy
+day breaks the floor there with nothing to act on. The operator ruled out systemd-oomd on `user.slice` again on
 2026-12-03 ([#10000](https://github.com/DanielH2018/server/issues/10000)), as *The rulings of
 2026-12-03* below records.
 
@@ -629,7 +652,7 @@ that changes it restarts the `claude rc` host and drops the sessions it spawned.
 has moved the processes:
 
 ```bash
-systemctl show -p Slice -p MemoryHigh -p MemorySwapMax claude-rc.service user.slice user-1000.slice
+systemctl show -p Slice -p MemoryHigh -p MemoryMax -p MemorySwapMax -p OOMPolicy homelab-claude-rc.service user.slice user-1000.slice
 cat /sys/fs/cgroup/user.slice/memory.high /sys/fs/cgroup/user.slice/memory.swap.max
 ls -d /sys/fs/cgroup/user.slice/claude-rc.service
 ```
@@ -676,9 +699,8 @@ network outage the alert template records (#3902), not from a login, and the sam
 pages.
 
 With the network up, that loop would have paged Discord every ten seconds. The alert therefore
-pages once and then skips for `claude_code_rc_alert_quiet_minutes` (360) after each delivered
-page (#4676). A loop that lasts days pages four times a day. A second, separate crash inside the
-window is not paged, and the page text says so. `RestartMode=direct` with a start limit on the
+pages once and then skips for 360 minutes after each delivered page (#4676). A loop that lasts days
+pages four times a day. A second, separate crash inside the window is not paged, and the page text says so. `RestartMode=direct` with a start limit on the
 host was rejected: it pages once by leaving the host `failed`, and the weekly `try-restart` never
 starts a failed unit, so the host would have stayed down after the #3902 outage cleared. A token that is present but refused takes the same path: in the 2.1.296 bundle a 401 at
 registration throws `BridgeFatalError`. That path was read from the bundle, not observed.

@@ -80,7 +80,6 @@ CONTROL_PLANE_DEFAULTS = "k8s/roles/system-upgrade/defaults/main.yml"
 PARTIAL_VALUE_DEPS = frozenset(
     {
         ("k8s/roles/jellyfin/defaults/main.yml", "vosmiic/jellyfin-ani-sync"),
-        ("k8s/roles/jellyfin/defaults/main.yml", "jellyfin/jellyfin-plugin-webhook"),
     }
 )
 

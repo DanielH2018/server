@@ -10,11 +10,8 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "deployment.yaml": [deployment(ctx)],
         # DECIDED: the route goes to the Service's cluster IP, not to the pod. The crawler
-        # container beside the web container can restart, on an out-of-memory build, and the
-        # pod is then unready. Traefik picks pods itself and skips one that is not serving,
-        # so it answered 503 for a page that was up. kube-proxy honours the Service's
-        # `publishNotReadyAddresses` and keeps routing to the pod. The role has one replica,
-        # so Traefik's own balancing across pods is nothing to lose.
+        # container can restart while the page is up. Traefik then skips the unready pod, and
+        # kube-proxy keeps routing to it through the Service's `publishNotReadyAddresses`.
         "ingressroute.yaml": edge.default_ingressroutes(
             ctx, rate_limit="rate-limit-tft-assistant", native_lb=True
         ),
@@ -36,13 +33,11 @@ def secret(ctx: Context) -> Manifest:
 def service(ctx: Context) -> Manifest:
     """The Service of the entry, which keeps its endpoint while the pod is unready."""
     default = edge.default_service(ctx)
-    # DECIDED: the page keeps its endpoint while the pod is unready. A crawler container
-    # that restarts, on a dead API key or an out-of-memory build, makes the whole pod
-    # unready, and the web container beside it still serves the last page. The field keeps
-    # the endpoint `ready` for kube-proxy. It does nothing for Traefik on its own, which
-    # skips an endpoint that is not `serving`, so the role's IngressRoute sets `nativeLB` to
-    # send the request through this Service's cluster IP. The cost is that a web container
-    # with no page yet answers 404 instead of 503.
+    # The field keeps the endpoint `ready` for kube-proxy and does nothing for Traefik on its own,
+    # so the role's IngressRoute sets `nativeLB`.
+    # DECIDED: the page keeps its endpoint while the pod is unready. A crawler that restarts makes
+    # the whole pod unready, and the web container beside it still serves the last page. The cost:
+    # a web container with no page yet answers 404 instead of 503.
     return {**default, "spec": {"publishNotReadyAddresses": True, **default["spec"]}}
 
 
@@ -136,6 +131,10 @@ def deployment(ctx: Context) -> Manifest:
                     "nodeSelector": {
                         "kubernetes.io/hostname": ctx["tft_assistant_k8s_node"]
                     },
+                    # Both processes are PID 1 with no SIGTERM handler, so the kernel drops the
+                    # signal and a longer grace only delays the kill. A host shutdown cuts off
+                    # the volumes of a pod that is still running at 30 seconds.
+                    "terminationGracePeriodSeconds": 5,
                     "containers": [web, crawler],
                     "volumes": [
                         {

@@ -23,12 +23,12 @@ packages from a repository signed with a throwaway key with `python3 -m http.ser
   * cold-install the head version on a fresh container;
   * install the real Pi package by hand on a fresh container, and `systemd-sysctl --cat-config`
     reads its sysctl.d files and sets vm.swappiness from them, and its log forwarder pushes a
-    container's line under its sandbox (`validate_lib/log_forwarder_check.py`); then change its
+    line under its sandbox (`validate_lib/log_forwarder_check.py`); then change its
     drop-in on homelab-updater.timer, and the timer, which has an enable link (H3.9b), stays
     active;
-  * install the real Pi package by hand on a fresh container, then upgrade to one rendered with
-    optimize_pi_recovery_restart_enabled false, and homelab-pi-recovery.timer, which was
-    active, is stopped with no reboot (H3.8b's recovery disarm; `validate_lib/disarm_case.py`).
+  * install the real Pi package by hand on a fresh container, then upgrade to one rendered
+    without homelab-pi-sd-health.timer's enable link, and that timer, which was active, is
+    stopped with no reboot (H3.8b's disarm; `validate_lib/disarm_case.py`).
 
 A last case installs a fixture package that carries `secrets-unit` with a ciphertext encrypted to
 a throwaway age key, and runs `homelab-secrets` (H4.1c; `validate_lib/secrets_case.py`). Another
@@ -36,10 +36,7 @@ installs a package that owns a conffile, then the `conffile` fixture, whose line
 that conffile, and upgrades the owner twice under `--force-confold`: once with its conffile
 unchanged and once changed. Each upgrade records whether dpkg kept the local file or held the
 package back, and the line must survive to the next reconcile (`validate_lib/conffile_case.py`).
-Another holds a dummy docker-ce below the real Pi package's pin, runs the updater, and asserts the
-engine stays held and reads pending, then records what apt does with the hold when a red fixture
-of the Pi package Depends on the pinned version (`validate_lib/engine_case.py`).
-Another installs the three apt-source components over seeded copies of the files the roles
+Another installs the apt-source component over seeded copies of the files the role
 wrote, with no conffile prompt (H7.24a; `validate_lib/repos_case.py`). Another installs the
 Ubuntu packages that daniel-server's and daniel-box's units override, puts each shipped override
 on them, and starts it (`validate_lib/node_units_case.py`). Another installs daniel-server's
@@ -58,11 +55,11 @@ The bootstrap cases (`validate_lib/bootstrap_case.py`) run only under `--bootstr
 them and nothing else. CI runs them in a job of their own, `host_packages_bootstrap`, beside the
 legs that run every other group: on one runner their offline builds and the other groups slowed
 each other, and they ran 338-477 s against 214-271 s for the next-longest group.
-`--bootstrap --shard K/N` runs one share of them, and that job runs two shares per release so
+`--bootstrap --shard K/N` runs one share of them, and that job runs three shares per release so
 each runner starts all of its share's items at once.
 
 `--shard K/N` without `--bootstrap` runs one share of the other groups
-(`case_groups.groups`). The `host_packages` job runs three shares per release: one per cluster
+(`case_groups.groups`). The `host_packages` job runs four shares per release: one per cluster
 node's install, and one for the other long groups.
 
 `--k3s-download` runs one case and nothing else: daniel-box's `--local-build` with no k3s seeded,
@@ -265,7 +262,7 @@ class Cases:
             print(f"[FAIL] {container.name}: {name}: {exc}", file=sys.stderr)
             journal = container.sh(
                 f"journalctl -u {UPDATER}.service -u homelab-reconcile.service"
-                " -u homelab-compose.service -n 80 --no-pager -o short-monotonic"
+                " -n 80 --no-pager -o short-monotonic"
             ).stdout
             print(
                 f"::group::journal after {name}\n{journal}::endgroup::", file=sys.stderr

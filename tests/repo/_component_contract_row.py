@@ -30,9 +30,12 @@ def _timers(subject: Subject) -> list[str]:
     )
     files = component.get("files") or []
     destinations = [PurePosixPath(str(entry.get("dst", ""))) for entry in files]
-    return [
+    shipped = {
         d.name for d in destinations if d.parent == _UNIT_DIR and d.suffix == ".timer"
-    ]
+    }
+    # The renderer writes the timer of a check whose component ships no file for it.
+    enabled = component.get("enable") or {}
+    return sorted(shipped | {unit for unit in enabled if unit.endswith(".timer")})
 
 
 def _missing_fields(contract: str) -> list[str]:
@@ -94,6 +97,10 @@ COMPONENT_TIMERS_CARRY_A_CONTRACT = Census(
             "hosts/components/board-sync/component.yml",
             f"# {HEADING} (a).\n# - Scope: one file.\n{_TIMER_FILE}",
         ),
+        Subject(
+            "hosts/components/fixture/component.yml",
+            "enable:\n  x.timer: timers.target\n",
+        ),
     ),
     green=(
         Subject("hosts/components/board-sync/component.yml", _TIMER_FILE),
@@ -120,9 +127,17 @@ COMPONENT_TIMERS_CARRY_A_CONTRACT = Census(
             "homelab-ups-watchdog.timer only reads and reports; upsmon is the actor that "
             "changes state, and k8s/roles/nut/CLAUDE.md documents it"
         ),
+        "hosts/components/pi-heartbeats/component.yml": (
+            "every timer only reads and reports: each writes a verdict or copies journal "
+            "warnings to a file"
+        ),
         "hosts/components/pi-wireguard/component.yml": (
             "homelab-pi-wireguard-check.timer only compares the tunnel with its config and "
             "writes a metric"
+        ),
+        "hosts/components/sd-card-health/component.yml": (
+            "homelab-sd-card-health.timer only reads the filesystem's error count and writes "
+            "a metric"
         ),
     },
 )

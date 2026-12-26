@@ -30,9 +30,8 @@ from lib import yaml_fast
 from lib.json_types import as_object, JsonObject, as_list
 
 # DECIDED: module-level and one-way in practice, not deferred — checks are a pure function of
-# the model, so this edge is the real dependency, not an artifact of split order. The reverse
-# edge (ha_state_model.py:520, `main()`'s `check` subcommand calling check_errors) is the
-# deferred one; see the DECIDED marker there for why it isn't worth a third module.
+# the model, so this edge is the real dependency. The reverse edge, ha_state_model's `main()`
+# importing `check_errors`, is the deferred one.
 from home_assistant.ha_state_model import (
     DERIVED_YAML,
     EXTERNAL_SERVICES_YAML,
@@ -180,7 +179,7 @@ MEDIATOR_REASONS = {
         "wake",
         "off",
     },
-    "script.bedroom_fan_set": {"auto", "boost", "off"},
+    "script.bedroom_fan_set": {"auto", "off"},
 }
 
 
@@ -283,8 +282,10 @@ def _trigger_entity_directions(trig: dict) -> Iterator[tuple[str, object]]:
 
 
 # Held sensors that send no alert on purpose; other automations read them. The DECIDED marker on
-# bedroom_threshold_alert's triggers has the reason.
-_HELD_WITHOUT_ALERT = frozenset({"binary_sensor.bedroom_voc_high_held"})
+# bedroom_threshold_alert's triggers has the reasons.
+_HELD_WITHOUT_ALERT = frozenset(
+    {"binary_sensor.bedroom_co2_high_held", "binary_sensor.bedroom_voc_high_held"}
+)
 
 
 def threshold_pairing_errors(config: dict) -> list[str]:

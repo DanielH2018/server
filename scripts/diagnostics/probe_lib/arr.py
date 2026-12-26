@@ -16,7 +16,7 @@ from diagnostics.probe_lib.cli_parser import Subcommand
 from diagnostics.probe_lib import core
 from lib import observability
 from diagnostics.probe_lib.core import config_get, ha_curl_argv
-from diagnostics.probe_lib.health_docker import resolve_service_ip, service_name_pin
+from diagnostics.probe_lib.cluster_ip import resolve_service_ip, service_name_pin
 from diagnostics.probe_lib.vip_placement import ready_endpoint_nodes
 
 from lib.json_types import JsonObject, JsonValue, as_object_list
@@ -61,8 +61,7 @@ def resolve_arr_ip(app: str, cluster: str = DEFAULT_CLUSTER) -> str:
 
     Used instead of k8s_endpoint because sonarr/radarr/prowlarr
     have no Authelia bypass rule for /api/* (see `renderer/job_files/arr_api.py`). A ClusterIP is
-    stable across pod restarts and redeploys, so this doesn't reintroduce the hand-copied-IP
-    staleness `docker inspect` was resolving around in the first place. The ClusterIP answers
+    stable across pod restarts and redeploys, so no copy of it goes stale. The ClusterIP answers
     a host process only on the pod's own node: see `curl_host`.
     """
     return resolve_service_ip(app, cluster)
@@ -170,8 +169,7 @@ def format_arr_response(
 def run_arr(ns: argparse.Namespace) -> int:
     """Read-only *arr API GET, resolved to the app's k8s Service ClusterIP.
 
-    sonarr/radarr/prowlarr/lidarr run as k8s Deployments and have no Docker container to
-    `docker inspect` an IP from, so resolve_arr_ip resolves the current address at run
+    resolve_arr_ip resolves the current address at run
     time via kubectl — see `renderer/job_files/arr_api.py` for why this talks to the Service
     directly instead of going through k8s_endpoint like every other cluster subcommand.
     Pulls <app>_api_key from SOPS and passes it via stdin. Pretty-prints JSON by

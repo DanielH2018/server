@@ -19,9 +19,6 @@ has_chezmoi: true
 claude_code_memory_sync_enabled: true
 claude_code_fanout_server_lander_enabled: true
 claude_code_pipeline_timeline_enabled: true
-# Posts the previous week's triage runs and Renovate ticks every Monday.
-# False removes the timer and its units; the posted-week record stays.
-claude_code_weekly_summary_enabled: true
 # homelab-claude-restart@<name>.service: root restarts one allowlisted Deployment. False removes the unit, the script and the config.
 claude_code_restart_enabled: true
 # Switching to `claude_code_agent_user` restarts the host on first apply, dropping live sessions,
@@ -45,8 +42,8 @@ claude_code_watch_uids: ["{{ claude_code_login_uid }}"]
 # filter).
 render_gid: 993
 
-# The unattended Renovate agent (hosts/components/renovate-agent). The timer fires at 06:00
-# America/Chicago daily and spends one headless session over the open Renovate PRs, landing up
+# The unattended Renovate agent (hosts/components/renovate-agent). The timer fires
+# daily and spends one headless session over the open Renovate PRs, landing up
 # to renovate_agent_max_prs of them through the renovate-agent-land@ lander. Setting this back
 # to false stops and disables the timer; that is the rollback.
 #

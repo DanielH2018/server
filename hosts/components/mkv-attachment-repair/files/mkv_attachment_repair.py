@@ -5,14 +5,14 @@ Every new mkv arriving from any path (Sonarr, Radarr, a manual copy) can carry t
 name, and the symptom — burned-in-subtitle transcodes returning "source error" while direct play
 works — points at Jellyfin rather than at the file, so it is expensive to rediscover.
 
-# DECIDED: renaming the attachment is safe, and this is the load-bearing correctness claim. An ASS
-# subtitle script references a font by its INTERNAL family name (the `Style:` line's fontname),
-# never by the attachment's filename, so libass still matches the font after the header rewrite.
-# mkvpropedit rewrites the header in place without touching or re-encoding any track.
+mkvpropedit rewrites the header in place without touching or re-encoding any track.
+
+DECIDED: renaming the attachment is safe, because an ASS subtitle script references a font by its
+INTERNAL family name (the `Style:` line's fontname), never by the attachment's filename.
 
 Runs on daniel-box from homelab-mkv-attachment-repair.timer, under `uv run --no-project --python
 <pin>` (host_python_version in estate/vars.yml). Reads the env file MKV_ATTACHMENT_CONFIG names
-(default: autofix-fake-remux/config.env under /etc). Writes a {ts,ok,msg} state file, which
+(default: config.env beside this script). Writes a {ts,ok,msg} state file, which
 mkv-attachment-repair-health.sh turns into a textfile verdict.
 
 Usage:
@@ -28,25 +28,20 @@ import pathlib
 import subprocess
 import sys
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.append("/usr/lib/homelab")
 import mkv_attachment_logic as mal
 from host_lib import (
     atomic_write,
-    discord_post,
-    flush_discord_spool,
     log,
     parse_env_file,
 )
 
 CONFIG_PATH = os.environ.get(
-    "MKV_ATTACHMENT_CONFIG", "/etc/autofix-fake-remux/config.env"
+    "MKV_ATTACHMENT_CONFIG", "/usr/lib/homelab/mkv-attachment-repair/config.env"
 )
-DISCORD_SPOOL_DIR = "/var/lib/autofix-fake-remux/discord-spool"
-USER_AGENT = "autofix-mkv-attachments"
-DISCORD_MARKER = "🔤 mkv-attachments:"
 # One ffprobe or mkvpropedit call on one file, in seconds.
 TOOL_TIMEOUT_S = 120
 
@@ -108,12 +103,8 @@ def repair_file(path: pathlib.Path, renames: list[tuple[str, str]]) -> str | Non
     return None
 
 
-def sweep(
-    cfg: Mapping[str, str], roots: list[pathlib.Path], apply_changes: bool
-) -> tuple[bool, str]:
+def sweep(roots: list[pathlib.Path], apply_changes: bool) -> tuple[bool, str]:
     """(ok, msg). Walks every root, repairs what ffmpeg would reject, reports the counts."""
-    webhook = cfg.get("ARR_DISCORD_WEBHOOK_URL", "")
-
     files = mal.iter_targets(roots)
     scanned = 0
     repaired = 0
@@ -148,18 +139,6 @@ def sweep(
             continue
         repaired += 1
         log("    ok")
-        line = "%s — renamed %d attachment(s) ffmpeg 7.1 rejects" % (
-            f.name,
-            len(renames),
-        )
-        discord_post(
-            webhook,
-            line,
-            USER_AGENT,
-            log=log,
-            marker=DISCORD_MARKER,
-            spool_dir=DISCORD_SPOOL_DIR,
-        )
 
     return mal.verdict(scanned, repaired, failures)
 
@@ -199,7 +178,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "mkv attachment repair starting (%s)" % ("dry run" if args.dry_run else "apply")
     )
     try:
-        ok, msg = sweep(cfg, roots, apply_changes=not args.dry_run)
+        ok, msg = sweep(roots, apply_changes=not args.dry_run)
     except (
         Exception
     ) as e:  # a sweep that cannot run at all is this check's own failure -> page
@@ -207,13 +186,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     log(f"{'OK  ' if ok else 'DOWN'} {msg}")
     if not args.dry_run:
         write_state(state_file, ok, msg)
-        # Every run, not only one that posts: the next repair can be weeks away.
-        flush_discord_spool(
-            DISCORD_SPOOL_DIR,
-            cfg.get("ARR_DISCORD_WEBHOOK_URL", ""),
-            USER_AGENT,
-            log=log,
-        )
     # Return 0 even on a DOWN verdict: the state file is the signal.
     return 0
 

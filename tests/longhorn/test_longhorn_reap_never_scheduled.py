@@ -87,8 +87,8 @@ def test_census_finds_the_scheduled_heartbeat() -> None:
     have read them.
     """
     texts = scheduled_texts(COMPONENTS)
-    assert "k3s-host-checks/units/homelab-etcd-token-drift.timer.j2" in texts, (
-        "the census no longer reads the host components' timer templates"
+    assert "k3s-host-checks/units/homelab-etcd-token-drift.service.j2" in texts, (
+        "the census no longer reads the host components' unit templates"
     )
 
 
@@ -132,7 +132,7 @@ def test_a_comment_naming_a_reaper_is_clean(tmp_path: Path) -> None:
 # A CronJob that mounts a script ConfigMap names the reaper only in that ConfigMap's data.
 
 # These must be read so an empty render cannot pass.
-CRONJOB_MEMBERS = frozenset({("CronJob", "pi-peer-backup")})
+CRONJOB_MEMBERS = frozenset({("CronJob", "configarr")})
 MOUNTED_MEMBERS = frozenset({("ConfigMap", "karakeep-archive-pruner")})
 
 

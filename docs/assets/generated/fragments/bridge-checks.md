@@ -3,11 +3,9 @@
 |---|---|---|---|
 | `n8n` | `startup_grace` |  |  |
 | `arr_queue` | none |  |  |
-| `bazarr` | `startup_grace` |  |  |
 | `prowlarr_indexers` | `startup_grace` |  |  |
 | `maintainerr` | `prometheus` |  |  |
 | `host_packages` | `prometheus` |  | `deploy/host-packages` |
-| `scrutiny` | `startup_grace` | yes | `monitoring/alerting/alert-runbooks` |
 | `ha_heartbeat` | none |  |  |
 | `ha_trusted_proxies` | `startup_grace` |  |  |
 | `speedtest` | `startup_grace` |  |  |

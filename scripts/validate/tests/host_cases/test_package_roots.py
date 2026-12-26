@@ -19,7 +19,6 @@ from validate.validate_lib import package_roots
 
 SOPS_DIR = package_roots.SOPS_DIR
 TEMPLATES = package_roots.TEMPLATES
-COMPOSE = package_roots.COMPOSE
 # A gitleaks stand-in: it flags a file holding the marker anywhere except the allowlisted
 # ciphertext path, relative to its working directory, as the real binary does with `dir .`.
 STUB = f"""#!{sys.executable}
@@ -49,6 +48,9 @@ def _render(tmp_path: Path) -> dict[str, Path]:
     return {
         "homelab-updater": _package(tmp_path, "homelab-updater", "packages/u"),
         "homelab-daniel-pi": _package(tmp_path, "homelab-daniel-pi", "hosts/daniel-pi"),
+        "homelab-daniel-pi5": _package(
+            tmp_path, "homelab-daniel-pi5", "hosts/daniel-pi5"
+        ),
         "homelab-daniel-server": _package(
             tmp_path, "homelab-daniel-server", "hosts/daniel-server"
         ),
@@ -97,7 +99,6 @@ def test_a_placeholder_the_package_ships_a_file_for_is_clean(tmp_path):
     root = _render(tmp_path)["homelab-daniel-pi"]
     _write(root, f"{SOPS_DIR}/values/alpha.sops.env", "alpha=ENC[x]\n")
     _write(root, f"{TEMPLATES}/etc/app.conf", "pw=${alpha} lit=$${beta} cost=$$5\n")
-    _write(root, f"{COMPOSE}/c.yml", "environment:\n  PW: ${alpha}\n")
     assert package_roots.placeholder_problems(root) == []
 
 
@@ -107,13 +108,6 @@ def test_a_placeholder_no_file_carries_is_flagged(tmp_path):
     _write(root, f"{TEMPLATES}/etc/app.conf", "pw=${alpha}\nbad=${no_such_key}\n")
     (problem,) = package_roots.placeholder_problems(root)
     assert "etc/app.conf:2" in problem and "${no_such_key}" in problem
-
-
-def test_a_compose_placeholder_without_a_sops_file_is_flagged(tmp_path):
-    root = _render(tmp_path)["homelab-updater"]
-    _write(root, f"{COMPOSE}/c.yml", "PW: ${alpha}\n")
-    (problem,) = package_roots.placeholder_problems(root)
-    assert "c.yml:1" in problem
 
 
 def test_a_template_with_an_unclosed_brace_is_flagged(tmp_path):

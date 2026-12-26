@@ -33,8 +33,6 @@ def _make_inventory(tmp_path):
         "daniel-pi",
         textwrap.dedent("""\
         server_ip: 10.0.0.139
-        compose_services:
-          - name: c
         """),
     )
     services = tmp_path / "services.yml"
@@ -46,22 +44,7 @@ def test_counts_services_per_host(tmp_path):
     inventory = _make_inventory(tmp_path)
     rows = {r["name"]: r for r in g.build_rows(inventory)}
     assert rows["daniel-box"]["services"] == "2"
-    assert rows["daniel-pi"]["services"] == "1"
-
-
-def test_the_docker_fact_follows_whether_the_package_lists_pi_docker(tmp_path):
-    """A host with no package is unknown, not "no": nothing says what it ships."""
-    inventory = _make_inventory(tmp_path)
-    hosts_root = inventory.host_vars
-    (hosts_root / "daniel-pi" / "package.yml").write_text("components: [pi-docker]\n")
-    (hosts_root / "daniel-box" / "package.yml").write_text("components: [sshd]\n")
-    _write_vars(hosts_root, "daniel-server", "server_ip: 10.0.0.162\n")
-    rows = {
-        r["name"]: r["docker"] for r in g.build_rows(inventory, hosts_root=hosts_root)
-    }
-    assert rows["daniel-pi"] == "yes"
-    assert rows["daniel-box"] == "no"
-    assert rows["daniel-server"].startswith("unknown")
+    assert rows["daniel-pi"]["services"] == "0"
 
 
 def test_a_host_whose_host_vars_declare_nothing_still_renders(tmp_path):
@@ -105,6 +88,6 @@ def test_the_page_names_each_hosts_package_and_no_inventory_connection_key(tmp_p
 def test_every_live_host_names_its_package_with_a_nonzero_component_count():
     """Named members: a moved `hosts/` tree or `components` key fails here, not silently."""
     packages = {r["name"]: r["package"] for r in g.build_rows()}
-    assert set(packages) == {"daniel-box", "daniel-pi", "daniel-server"}
+    assert set(packages) == {"daniel-box", "daniel-pi", "daniel-pi5", "daniel-server"}
     for name, package in packages.items():
         assert re.fullmatch(rf"`homelab-{name}` \([1-9]\d* components\)", package), name

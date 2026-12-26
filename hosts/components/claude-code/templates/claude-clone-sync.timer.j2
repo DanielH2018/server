@@ -1,9 +1,9 @@
 [Unit]
-Description=Fast-forward the {{ claude_code_agent_user }} agent user's clone every {{ claude_code_agent_clone_sync_interval }}
+Description=Fast-forward the {{ claude_code_agent_user }} agent user's clone every {{ checks["claude-clone-sync"].every }}
 
 [Timer]
 OnBootSec=10min
-OnUnitActiveSec={{ claude_code_agent_clone_sync_interval }}
+OnUnitActiveSec={{ checks["claude-clone-sync"].every }}
 
 [Install]
 WantedBy=timers.target

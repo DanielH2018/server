@@ -38,7 +38,6 @@ KNOWN_SSO = frozenset(
         "n8n",
         "sonarr",
         "observability",
-        "scrutiny",
     }
 )
 
@@ -302,13 +301,11 @@ def _claude_policy(user, hostname, method="GET", path="/"):
 CLAUDE_REACH = {
     "homepage": ("one_factor", "one_factor", True),
     "zigbee2mqtt": ("deny", "deny", False),
-    "bazarr": ("deny", "deny", False),
     "sonarr": ("deny", "one_factor", False),
     "radarr": ("deny", "one_factor", False),
     "lidarr": ("deny", "one_factor", False),
     "prowlarr": ("deny", "one_factor", False),
     "slskd": ("one_factor", "one_factor", False),
-    "scrutiny": ("one_factor", "one_factor", False),
     "tft": ("one_factor", "one_factor", False),
     "longhorn": ("two_factor", "two_factor", False),
     "maintainerr": ("deny", "deny", False),

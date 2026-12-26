@@ -1,8 +1,7 @@
 """What `queue_machine.schedule` answers for each state of the queue, as tables.
 
-One table for each thing a landing asks for: the turn, the drafts to stack, whether its PR
-may merge, and the rule that withholds the `next` grant (`test_land_next_grant.py` has who
-is granted). `test_land_queue_machine.py` drives the same function through generated
+One table for each thing a landing asks for: the turn, the drafts to stack and whether its PR
+may merge. `test_land_queue_machine.py` drives the same function through generated
 landings.
 
 Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_queue_schedule.py
@@ -22,7 +21,6 @@ from deploy_tools.land_lib.core.queue_state import (
     Grant,
     Kind,
     Merge,
-    NextRule,
     Place,
     QueueState,
     Read,
@@ -30,7 +28,6 @@ from deploy_tools.land_lib.core.queue_state import (
     Rule,
     Stack,
     Turn,
-    Withheld,
 )
 
 
@@ -69,49 +66,6 @@ def test_schedule_grants_the_turn_to_the_oldest_ticket(mine, other, takes):
     others = () if other is None else (Place(other[0], ticket=other[1]),)
     queue = QueueState(Place("7", ticket=mine), Asks.TURN, others)
     assert queue_machine.schedule(queue) == ([Turn()] if takes else [])
-
-
-NEXT_ME = Place("20", "head-20", 20, Kind.K8S)
-OLDER, OLDER_GREEN = Place("15", "head-15", 15), Place("15", ticket=15)
-UNREAD = replace(NEXT_ME, kind=Kind.UNREAD)
-ALONE = Withheld(NextRule.LANDS_ALONE)
-ROOM = queue_machine.JOB_CAP - queue_machine.RUN_PEAK_JOBS
-
-
-def _next(
-    me: Place = NEXT_ME,
-    places: tuple[Place, ...] = (),
-    ahead: tuple[str, ...] = ("10", "11"),
-    jobs: int = 0,
-) -> list[Grant]:
-    tip = "c1" if ahead else ""
-    queue = QueueState(me, Asks.NEXT, places, ahead=ahead, tip=tip, jobs=jobs)
-    return queue_machine.schedule(queue)
-
-
-NOT_GRANTED = {
-    "no-draft-to-stack": (_next(replace(NEXT_ME, head="")), None),
-    "the-holder-published-no-tip": (_next(ahead=()), Withheld(NextRule.NO_TIP)),
-    "in-the-holders-batch": (_next(ahead=("10", "20")), Withheld(NextRule.IN_BATCH)),
-    "an-older-draft-waits": (
-        _next(places=(OLDER,)),
-        Withheld(NextRule.OLDER_TICKET, OLDER),
-    ),
-    "an-older-green-head-waits": (
-        _next(places=(OLDER_GREEN,)),
-        Withheld(NextRule.OLDER_TICKET, OLDER_GREEN),
-    ),
-    "its-files-unread": (_next(UNREAD), ALONE),
-    "a-pins-role": (_next(replace(NEXT_ME, kind=Kind.PIN)), ALONE),
-    "one-job-past-the-cap": (_next(jobs=ROOM + 1), Withheld(NextRule.JOB_CAP)),
-}
-
-
-@pytest.mark.parametrize(
-    ("grants", "withheld"), NOT_GRANTED.values(), ids=NOT_GRANTED.keys()
-)
-def test_schedule_names_the_rule_that_withholds_next(grants, withheld):
-    assert grants == ([withheld] if withheld else [])
 
 
 def _drafts(*kinds: Kind | None) -> tuple[Place, ...]:
@@ -276,8 +230,6 @@ def _failed(queue: QueueState, fact: Fact) -> QueueState:
             return replace(queue, in_window=_FAILED.in_window)
         case Fact.PAST_MERGE:
             return replace(queue, past_merge=_FAILED.past_merge)
-        case Fact.AHEAD | Fact.JOBS | Fact.MASTER:
-            raise ValueError(f"no rule for a merge reads {fact}")
 
 
 def _asked_in_order(kind: Kind, queue: QueueState) -> list[Grant]:

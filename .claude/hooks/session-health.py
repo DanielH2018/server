@@ -54,9 +54,8 @@ fan-out batches running on another host.
 # DECIDED: return [] on any error, so a broken health read never blocks a session start;
 # SESSION_HEALTH_VERBOSE=1 forces output.
 # DECIDED: the gen-hooks block above carries no `matcher`, so the hook also fires on `compact`,
-# where `main` rows `MEMORY.md`, which Claude Code reloads with no InstructionsLoaded event, and
-# deletes the nested-docs state. A separate `compact`-only entry saves nothing, since the
-# interpreter start is the whole cost.
+# where `main` logs `MEMORY.md` and deletes the nested-docs state. A separate `compact`-only
+# entry saves nothing, because the interpreter start is the whole cost.
 
 import functools
 import json
@@ -623,7 +622,7 @@ def dead_project_lines(
 ) -> list[str]:
     """A line per coordinator project with no live session, naming the batches that wait on it.
 
-    `scripts/dev/fanout_lib/coordinators.py:projects` is the read, and the server lander
+    `scripts/dev/fanout_lib/coordinators.py:projects` is the read, and the ruling timer
     pages from the same one. `projects` is that function; a test passes a fake.
     """
     sys.path.insert(0, os.path.join(REPO, "scripts"))

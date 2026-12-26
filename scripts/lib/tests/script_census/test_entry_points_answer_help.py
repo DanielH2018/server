@@ -38,7 +38,6 @@ Run: uv run pytest scripts/lib/tests/script_census/test_entry_points_answer_help
 import ast
 import importlib
 import inspect
-import io
 import os
 import re
 import subprocess
@@ -219,10 +218,8 @@ def test_the_entry_point_answers_help_with_exit_zero(name):
     )
 
 
-# The entry points the test above once waited on: each ignored `--help` and ran its whole check,
-# which still exits 0 with output, so the subprocess test passed while
-# `render_templates.py --help` took 7s to print its summary line. The last three took no
-# argv at all, so an explicit `--help` could not reach them.
+# Entry points that do real work and exit 0 with output, so the subprocess test above would pass
+# even if one ignored `--help` and ran its whole check.
 WORK_BEFORE_HELP = (
     "validate.render_templates",
     "validate.grafana_dashboard_uids",
@@ -230,7 +227,6 @@ WORK_BEFORE_HELP = (
     "home_assistant.validate_ha_config",
     "dev.k8s_autodeploy_counts",
     "grafana.export_grafana_dashboards",
-    "dev.smoke_extract",
     "validate.refresh_vendored_schemas",
 )
 
@@ -265,9 +261,8 @@ HOST_ARGV_DEFAULTERS = (
     "validate.jinja_bash_collisions",
     "home_assistant.validate_ha_config",
     "dev.k8s_autodeploy_counts",
-    # These three called `answer_help(__doc__)` with no argv at all.
+    # These two called `answer_help(__doc__)` with no argv at all.
     "grafana.export_grafana_dashboards",
-    "dev.smoke_extract",
     "validate.refresh_vendored_schemas",
 )
 
@@ -283,7 +278,6 @@ def _refuse_every_subprocess(argv, *args, **kwargs):
 # output directory, set under a regular file so its first mkdir fails.
 REFUSED_BOUNDARY = {
     "grafana.export_grafana_dashboards": (subprocess, "run", _refuse_every_subprocess),
-    "dev.smoke_extract": (sys, "stdin", io.StringIO("+    image: nginx:1.27\n")),
     "validate.refresh_vendored_schemas": (
         "validate.refresh_vendored_schemas.SCHEMA_DIR",
         REPO / "pyproject.toml" / "schemas",

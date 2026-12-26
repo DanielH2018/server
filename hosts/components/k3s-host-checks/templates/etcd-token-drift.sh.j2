@@ -2,12 +2,11 @@
 # Cluster-token drift check — shipped by the k3s-host-checks component.
 #
 # Usage: etcd-token-drift.sh [-h|--help]
-# Takes no arguments. homelab-etcd-token-drift.timer runs it as root daily at
-# k3s_etcd_s3_cron_hour:k3s_etcd_s3_cron_minute. It reads the token and the stamp and changes no
-# state, so running it by hand is safe, but it pings Healthchecks.io. It reads the optional
-# healthchecks ping key from the unit's credential. Each run writes its verdict to
-# $TEXTFILE_DIR/etcd-snapshot-offbox.prom for node_exporter's textfile collector. Prometheus rules
-# in host-checks.yaml page the verdict through Alertmanager.
+# Takes no arguments. homelab-etcd-token-drift.timer runs it as root daily. It reads the token and
+# the stamp and changes no state, so running it by hand is safe, but it pings Healthchecks.io. It
+# reads the optional healthchecks ping key from the unit's credential. Each run writes its verdict
+# to $TEXTFILE_DIR/etcd-snapshot-offbox.prom for node_exporter's textfile collector. Prometheus
+# rules in host-checks.yaml page the verdict through Alertmanager.
 #
 # The check, the Healthchecks.io slug and the syslog tag keep the name etcd-snapshot-offbox, so no
 # rule or dead-man changes name. k3s's own schedule writes the off-box snapshots, and check 12 of
@@ -36,10 +35,7 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-# The longest legitimate gap between two textfile writes: a day plus an hour.
-# `k3s_daily_check_deadline_s` names it in defaults/main.yml, and
-# hosts/tests/host_checks/test_rule_deadline_literals.py pins the rule's literal to this value.
-DEADLINE_S={{ k3s_daily_check_deadline_s }}
+DEADLINE_S={{ checks["etcd-snapshot-offbox"].deadline_s }}
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
 
 # Off-site dead-man's switch; the key is a credential, not inlined, because this script is 0755.
@@ -60,11 +56,9 @@ push_healthchecks() {
   fi
 }
 
-# Every exit path reports through here, and the log line is UNCONDITIONAL — see
-# longhorn-backup-health.sh.j2 for the full rationale. Short version: the `||` log line inside the ping helper only fires when the curl itself
-# fails, so a successfully-pinged status leaves no durable local record. That makes journald
-# silence ambiguous — a run that succeeded quietly and a cron that never fired look identical —
-# and that line is the check's only history in Loki.
+# Every exit path reports through here, and the log line is UNCONDITIONAL: the ping helper logs only
+# when curl fails, so without this line a run that succeeded and a timer that never fired look
+# identical in the journal and in Loki.
 report() {
   local status="$1" msg="$2" success=0
   echo "status=${status} ${msg}" >&2

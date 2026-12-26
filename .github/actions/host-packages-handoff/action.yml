@@ -26,9 +26,8 @@ runs:
   using: composite
   steps:
     # DECIDED: no download-artifact step in ci.yml, promote.yml or an action they call retries,
-    # unlike their curl and gh calls. Over 2026-10-13..11-12, `scripts/dev/ci_failures.py` found
-    # no download failure that a rerun cleared; every red one followed a build that never
-    # uploaded.
+    # unlike their curl and gh calls, because a failed download follows a build that never
+    # uploaded, which a retry cannot clear.
     - name: Download the hand-off from the build job
       uses: actions/download-artifact@v8.0.2 # zizmor: ignore[unpinned-uses]
       with:

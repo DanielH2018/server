@@ -1,19 +1,13 @@
-// Grafana Alloy config for the cluster log shipper (KL3). builder.py renders it into the
+// Grafana Alloy config for the cluster log shipper. builder.py renders it into the
 // loki-homelab ConfigMap as `config.alloy`, which builder.py:alloy's DaemonSet reads on both nodes.
 //
-// The labels this file emits are a contract: monitor-bridge's LogQL selectors, terraria-stats'
-// and valheim-stats' `{container="…"}` queries and the `{job="syslog"}` deploy annotation on
-// every Grafana dashboard were written against `job`, `container`, `pod`, `namespace`,
-// `machine` and `stream` — and against the ABSENCE of `app`, which is how the HA ban check
-// went blind on 2026-08-23. The `alloy-emits-the-loki-labels-consumers-select-on` row of
-// tests/k8s/rendered_properties/_config_property_rows.py guards the set. The host streams also carry
+// The labels this file emits are a contract: the LogQL selectors of monitor-bridge, terraria-stats,
+// valheim-stats and the Grafana dashboards select on `job`, `container`, `pod`, `namespace`,
+// `machine` and `stream`, and rely on the ABSENCE of `app`. The host streams also carry
 // `program`, the rsyslog tag the `loki.process "host"` stage extracts.
 //
-// Replaced Promtail on 2026-09-02, six months after Promtail's 2026-03-02 end of life. Three
-// things Promtail did implicitly are explicit here: node scoping is a field selector (Alloy
-// has no `__host__` filter); the positions cursor lives under --storage.path in Alloy's own
-// format (a first start re-tails each current file from offset 0, which Loki dedupes where
-// timestamp and line match); and the env lookup is sys.env() rather than -config.expand-env.
+// Node scoping is a field selector, because Alloy has no `__host__` filter. The positions cursor
+// lives under --storage.path in Alloy's own format.
 
 logging {
   level = "warn"
@@ -83,30 +77,24 @@ loki.process "pods" {
 
   // Strip containerd's per-line envelope ("<rfc3339> stdout F <message>") so what lands in
   // Loki is the application's own line. Without it a START-ANCHORED parser keeps matching and
-  // captures the envelope as payload: measured 2026-08-13, terraria-stats' join regex turned
-  // "Ben" into "2026-08-13T21:14:28.159801911Z stdout F Ben", one new player per join.
+  // captures the envelope as payload.
   stage.cri {}
 
-  // Drop routine Traefik access lines — ~172 MB/day measured 2026-08-29, of which nothing
-  // reads 2xx/3xx out of Loki (every Traefik panel and bridge check is Prometheus-backed).
-  //
-  // THIS DOES NOT TOUCH CROWDSEC. The crowdsec agent sidecar tails /var/log/traefik/access.log
-  // directly; this stage reads the access-log-rotate sidecar's STDOUT copy of the same file,
-  // so a drop here is invisible to the WAF. Scoped to that container name and nothing else.
+  // Drop routine Traefik access lines, whose 2xx/3xx nothing reads out of Loki. THIS DOES NOT
+  // TOUCH CROWDSEC: its agent sidecar tails the access.log file directly, and this stage reads the
+  // access-log-rotate sidecar's STDOUT copy.
   //
   // A person's 302 is KEPT, because Authelia redirects are the cheapest evidence of an auth
-  // loop. A 302 from a pod address is dropped: blackbox-exporter's http_sso_302 module probes
-  // every SSO-gated name each minute and was ~35,000 of ~37,000 302s a day. A person arrives
-  // from the LAN or through Cloudflare, never from the pod CIDR, and a Cloudflare request's
-  // ClientHost is a comma-separated chain, which the pod-address pattern cannot match.
+  // loop. A 302 from a pod address is dropped: it is blackbox-exporter probing an SSO-gated name.
+  // A person never arrives from the pod CIDR, and a Cloudflare request's ClientHost is a
+  // comma-separated chain, which the pod-address pattern cannot match.
   //
   // The routine expression pairs a status with a sub-second Duration (nanoseconds, at most 9
   // digits). Traefik emits fields alphabetically, which puts ClientHost before
   // DownstreamStatus and DownstreamStatus before Duration.
   //
   // The counter this bumps is loki_process_dropped_lines_total, NOT the
-  // loki_write_dropped_entries_total that monitor-bridge's dropped-entries check watches at
-  // 1000/hour — a deliberate drop here cannot self-page as shipping loss.
+  // loki_write_dropped_entries_total that LogShipperDroppingEntries reads.
   stage.match {
     selector = "{container=\"access-log-rotate\"}"
     stage.drop {
@@ -120,9 +108,8 @@ loki.process "pods" {
     }
   }
 
-  // Drop the Flux controllers' routine success lines, 94% of their volume measured 2026-11-19.
-  // Only info lines go: a warning, an error, an apply that changed an object and a dispatched
-  // failure event still ship. A stuck dependency stays visible through `probe.py flux`.
+  // Drop the Flux controllers' routine success lines. Only info lines go: a warning, an error, an
+  // apply that changed an object and a dispatched failure event still ship.
   // `--log-level=error` would hide the warnings too, so the cut is here.
   stage.match {
     selector = "{namespace=\"flux-system\", container=\"manager\"}"
@@ -155,24 +142,17 @@ loki.process "pods" {
     }
   }
 
-  // Redact the Google Cast user's refresh_token out of Home Assistant's lines (issue #3015).
-  // HA formats the `cast_show_view` signal args into the message whenever a cast fails in
-  // `_handle_signal_show_view`, and those args carry the cast system user's refresh_token in
-  // plaintext. `homeassistant.util.logging` is not silenced, so the record reaches Loki, where
-  // anyone with the LAN route can read a live HA API credential out of a 744h store.
+  // Redact the Google Cast user's refresh_token, a live HA API credential, out of Home Assistant's
+  // lines. HA formats the `cast_show_view` signal args, which carry it in plaintext, into the
+  // message whenever a cast fails in `_handle_signal_show_view`.
   //
-  // This REPLACES, it does not drop: `stage.replace` substitutes only the CAPTURE GROUP, so the
-  // rest of the record survives intact. That is load-bearing — `docs/platform.md` tells the
-  // operator to query `|= "_handle_signal_show_view"` to catch a cast that timed out on a worker
-  // thread, and a stage that ate the marker would break the one detection query that still
-  // works. No line is dropped, so no dropped-lines counter moves.
+  // `stage.replace` substitutes only the CAPTURE GROUP, so the rest of the record survives: the
+  // operator queries `|= "_handle_signal_show_view"` to catch a cast that timed out.
   //
   // The key appears as a Python dict repr (`'refresh_token': '<64 hex>'`); the class also
   // accepts the JSON spelling. The `{32,}` floor keeps `'refresh_token': None` unmatched.
   //
-  // Prospective only. Records already in Loki keep the token until the 744h retention window
-  // expires, and HA's own `system_log` / `/api/error_log` are upstream of this stage —
-  // `probe.py` redacts those on the way out (probe_lib/core.py:redact_log_secrets).
+  // Prospective only: probe.py redacts the records already in Loki on the way out.
   stage.match {
     selector = "{container=\"home-assistant\"}"
     stage.replace {
@@ -181,13 +161,12 @@ loki.process "pods" {
     }
   }
 
-  // Redact Prowlarr's API key out of the *arr lines (issue #6276). Sonarr and Radarr log every
-  // failed Torznab call with its full request URL, and that URL carries Prowlarr's key as
-  // `apikey=<32 hex>`. As above, only the capture group goes, so the indexer name and the search
-  // type a Torznab failure is diagnosed by survive. The class takes upper-case hex as well.
+  // Redact Prowlarr's API key out of the *arr lines. Sonarr and Radarr log every failed Torznab
+  // call with its full request URL, and that URL carries Prowlarr's key as `apikey=<32 hex>`. The
+  // class takes upper-case hex as well.
   // Prospective only: probe.py redacts the records already in Loki on the way out.
   stage.match {
-    selector = "{container=~\"sonarr|radarr|prowlarr|bazarr\"}"
+    selector = "{container=~\"sonarr|radarr|prowlarr\"}"
     stage.replace {
       expression = "apikey=([0-9a-fA-F]{32})"
       replace    = "<redacted>"
@@ -233,10 +212,7 @@ loki.process "pods" {
   // the record survives. A value ends at `&`, a quote, whitespace, a backslash or the end of
   // the line; the backslash covers the `\u0026` that Go's JSON encoder writes for `&`. The
   // prefix is a non-capturing group because RE2 has no lookbehind and a second capture group
-  // would be replaced too. Prospective only: probe.py redacts the records already in Loki
-  // (probe_lib/core.py:redact_log_secrets), and
-  // tests/k8s/alloy/test_alloy_redacts_access_log_query_credentials.py holds the two lists
-  // equal.
+  // would be replaced too. Prospective only: probe.py redacts the records already in Loki.
   //
   // The Subsonic credentials `u`, `t`, `s` and `p` are redacted under /rest/ only, because a
   // bare `p=` is pagination on other paths. RE2 cannot scope a match without consuming it, and
@@ -322,16 +298,10 @@ loki.source.file "authlog" {
   forward_to = [loki.process.host.receiver]
 }
 
-// Label each host line with its rsyslog program tag (issue #6163), so the HostLogErrors rule
-// in files/rules/homelab-logs.yaml can count error lines per program. rsyslog writes
+// Label each host line with its rsyslog program tag, so the HostLogErrors rule in
+// files/rules/homelab-logs.yaml can count error lines per program. rsyslog writes
 // "<rfc3339> <host> <tag>[<pid>]: <msg>", and the capture stops at `[`, `:` or a space, so
-// `uv[1333]:` labels as `uv` and `postfix/qmgr[812]:` as `postfix/qmgr`. Measured 2026-10-24,
-// 26 distinct tags on daniel-server and 64 on daniel-box, so the label stays low-cardinality.
-//
-// THE LINE IS NOT REWRITTEN. stage.regex only fills the extracted map and stage.labels only
-// promotes a key to a label; there is no stage.output or stage.replace here. The line filters in
-// files/rules/homelab-logs.yaml and the `event=deploy` and `event=landing` logfmt queries read the
-// raw rsyslog line, so a stage that changed it could blind them.
+// `uv[1333]:` labels as `uv` and `postfix/qmgr[812]:` as `postfix/qmgr`.
 // A line the expression does not match passes unlabelled.
 loki.process "host" {
   forward_to = [loki.write.homelab.receiver]
@@ -345,13 +315,9 @@ loki.process "host" {
   }
 }
 
-// k3s's own output, warnings and worse only (issue #6177). The k3s units write it to a file
-// because journald stores nothing below notice and every k3s line is priority info (the
-// header of hosts/components/k3s-server/templates/50-homelab.conf.j2 says why). That file keeps
-// 4 rotations, so without this a crash loop's reason was gone within days. Both nodes write
-// the same path, the `k3s_log_file` default of the `k3s-server` and `k3s-agent` components
-// (hosts/components/). The k8s render cannot read a component's defaults, so this is a literal,
-// which test_alloy_ships_k3s_log.py holds equal to both.
+// k3s's own output, warnings and worse only. The k3s units write it to a file because journald
+// stores nothing below notice and every k3s line is priority info.
+//
 //
 // The exact file, never `k3s.log*`: a glob would tail the rotated `.1` and the `.gz` files.
 // logrotate rotates with `copytruncate`, and the tailer resets to offset 0 on a size shrink.
@@ -389,11 +355,8 @@ loki.process "k3s" {
   }
 
   // kube-router warns once per IPv6 ipBlock of the traefik NetworkPolicy on every policy sync,
-  // because the cluster is single-stack IPv4: 29400 of daniel-box's 29688 klog warnings in the
-  // measured day, and 29701 lines on daniel-server. Shipping it would be the volume the
-  // warnings-only filter above keeps k3s out of Loki for. Only that one message is dropped. A match
-  // stage rather than a bare stage.drop: test_traefik_access_log_drop.py holds every stage.drop
-  // in this file inside a stage.match, so no drop can reach the pod pipeline unscoped.
+  // because the cluster is single-stack IPv4, and that is almost all of its warnings. Only that
+  // one message is dropped.
   stage.match {
     selector            = "{job=\"{{ loki_streams.host_k3s.job }}\"} |~ \"^W[0-9]{4} .* policy[.]go:[0-9]+[]] Ignoring IPv6 source IP blocks \""
     action              = "drop"
@@ -401,10 +364,8 @@ loki.process "k3s" {
   }
 }
 
-// auditd's log on each node (server#8250), so a write to a watched Claude Code guardrail path or
-// memory store leaves a record off the host. claude-guardrail-audit, a timer in each node's host
-// package, loads those watches under the keys `claude-guardrail` and `claude-memory`. Alloy runs
-// as root, and /var/log is already mounted, so the 0640 root:adm file needs no new mount.
+// auditd's log on each node, so a write to a watched Claude Code guardrail path or memory store
+// leaves a record off the host. The watches carry the keys `claude-guardrail` and `claude-memory`.
 //
 // The exact file, never `audit.log*`: auditd rotates by renaming to `.1` and opening a new file.
 //
@@ -420,12 +381,9 @@ loki.source.file "host_audit" {
   forward_to = [loki.process.host_audit.receiver]
 }
 
-// Measured 2026-11-13 over daniel-box's live audit.log, 27487 lines in about 10 hours: the
-// kernel's BPF program loads and unloads (6000), netfilter rule changes (3276) and systemd's
-// unit start and stop records (5182) carry no watch key, and neither does the SYSCALL line paired
-// with a BPF or netfilter record (`key=(null)`). Dropping those keeps every record a keyed
-// watch writes. A match stage per drop, because test_traefik_access_log_drop.py holds every
-// stage.drop in this file inside a stage.match.
+// The kernel's BPF program loads and unloads, netfilter rule changes and systemd's unit start and
+// stop records carry no watch key, and neither does the SYSCALL line paired with a BPF or netfilter
+// record (`key=(null)`). Dropping those keeps every record a keyed watch writes.
 loki.process "host_audit" {
   forward_to = [loki.write.homelab.receiver]
 
@@ -443,15 +401,11 @@ loki.process "host_audit" {
 }
 
 {% if k3s_audit_log_enabled | default(false) %}
-// The apiserver audit log. Only daniel-box writes one — the file lives under the k3s SERVER
-// data directory and the agent node has no apiserver — but the source is declared on both
+// The apiserver audit log. Only daniel-box writes one, but the source is declared on both nodes
 // because this is a DaemonSet with one config. On daniel-server the path matches nothing.
 //
-// Tailed off the host rather than read from the pod's own filesystem: the log is written by
-// the apiserver, which on k3s is a process inside the k3s server, not a pod.
-//
-// JSON, one object per line. Left unparsed on purpose — a stage.json here would index every
-// audit field as a label and blow past Loki's series limits. Query it with `| json` instead.
+// JSON, one object per line, left unparsed on purpose: `| json` reads any field at query time
+// without adding a label.
 local.file_match "k8s_audit" {
   path_targets = [{"__path__" = "{{ k3s_audit_log_path | default('/var/lib/rancher/k3s/server/logs/audit.log') }}", "job" = "{{ loki_streams.k8s_audit.job }}", "machine" = sys.env("HOSTNAME")}]
 }

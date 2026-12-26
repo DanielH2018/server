@@ -27,32 +27,13 @@ k3s_longhorn_global_manager_replicas: 2
 # csi-provisioner, csi-resizer, csi-snapshotter), applied through the
 # `system-managed-csi-components-resource-limits` Setting (builder.py).
 # longhorn-driver-deployer creates the Deployments at runtime with `resources: {}`, which gives
-# BestEffort QoS and oom_score_adj 1000, the same exposure as the manager above. A csi-* sidecar
-# held 97 MB anon-rss at an OOM kill, while the four run a p95 working set of 39-63Mi and a
-# maximum of 65Mi. The request covers the OOM-kill reading rather than the p95, and changing it
-# rolls the four Deployments once.
+# BestEffort QoS and oom_score_adj 1000. The request covers a sidecar's memory at an OOM kill
+# rather than its p95, and changing it rolls the four Deployments once.
 #
 # DECIDED: the v1 instance-manager keeps no memory request, because Longhorn offers no way to set
-# one. Its 7-day p95 working set is 1565Mi on daniel-box and 1272Mi on daniel-server, and the
-# scheduler counts that memory as free. Each node's kubelet `system-reserved` memory covers that
-# working set instead. longhorn-manager builds the pod
-# from its InstanceManager CR, and the builder sets `resources` only from
-# GetInstanceManagerCPURequirement (longhorn-manager v1.13.0,
-# controller/instance_manager_controller.go). No Setting, annotation or CR field carries a memory
-# value. `data-engine-memory-size` sizes v2 hugepages only. The Setting above covers the CSI
-# components, not the instance-manager. A patch on the pod does not persist, because the manager
-# owns the pod and recreates it. An admission mutation would persist, since the manager's drift
-# check compares only CPU (controller/controller_manager.go:IsSameGuaranteedCPURequirement).
-# It is rejected all the same. The pod is bound by `nodeName`, so the kubelet's admission is its
-# only fit check, and a memory request adds a second dimension that check can refuse at boot.
-# A fault in the mutator would also block the pod that serves every v1 engine on its node.
-# Revisit when Longhorn adds an instance-manager memory setting.
-#
-# DECIDED: the Setting is the one writer. longhorn-manager's SettingController treats the Setting
-# as the source of truth for these four containers' `resources` and clears any field it does not
-# name, hourly. A second writer, such as a CronJob patching the request onto the Deployments, is
-# cleared by the manager and rolls each Deployment about twice an hour. The driver deployer also
-# reads the Setting when it creates a Deployment, so a recreated one starts with the request.
+# one. Each node's kubelet `system-reserved` memory covers its working set instead.
+# DECIDED: the Setting is the one writer. longhorn-manager clears any `resources` field the Setting
+# does not name, so a second writer rolls each Deployment about twice an hour.
 k3s_longhorn_csi_sidecar_memory_request: 96Mi
 
 # Changing either rolls the plugin DaemonSet once; safe for RWX because the NFS mount lives in the
@@ -76,59 +57,40 @@ k3s_longhorn_share_manager_pre_pull_resources:
   limits: {cpu: 50m, memory: 32Mi}
 
 # The engine-image DaemonSet (`engine-image-ei-<hash>`) has no key here, and its pods run
-# BestEffort. longhorn-manager v1.13.0 builds it at runtime in
-# controller/engine_image_controller.go:createEngineImageDaemonSetSpec with no `resources`, and
-# no Longhorn Setting sets them.
+# BestEffort. longhorn-manager builds it at runtime with no `resources`, and no Longhorn Setting
+# sets them.
 #
-# DECIDED: accept BestEffort for the engine-image pods (#8500). The render does not contain the
-# DaemonSet, so a kustomize patch cannot reach it. A CronJob patch or a mutating webhook would be
-# a second writer beside longhorn-manager, the conflict the csi-* Setting avoids. A
-# LimitRange in `longhorn-system` would also give the instance-managers default limits, which can
-# OOM-kill them. The exposure is low: each pod copies the `longhorn` binary onto the host and
-# sleeps, with a 2-7Mi working set and a 30-day peak of 40Mi, and its DaemonSet recreates an
-# evicted pod. Revisit this when upstream adds a Setting for engine-image resources; it then
-# belongs in builder.py's `settings` like the csi-* request above.
+# DECIDED: accept BestEffort for the engine-image pods, because the render does not contain the
+# DaemonSet, and a CronJob patch or a mutating webhook would be a second writer beside
+# longhorn-manager. The pods only sleep, and the DaemonSet recreates an evicted one.
 
 # Two replicas, one per node: more than nodes would leave every volume degraded.
 # Reaches volumes through the Setting only because the replaced StorageClass omits numberOfReplicas.
 k3s_longhorn_replica_count: 2
 
 # How hard Longhorn checks a snapshot disk file against its recorded checksum. Upstream's
-# default is `fast-check`, which re-hashes only when the file is unhashed or its mtime moved —
-# and upstream states plainly that "filesystem-unaware corruption cannot be detected" in that
-# mode (longhorn-manager v1.12.1, types/setting.go). Bit rot does not move mtime, so the exact
-# failure this setting exists to catch goes uncovered in that mode.
+# default is `fast-check`, which re-hashes only when the file is unhashed or its mtime moved.
+# `enabled` hashes every snapshot disk file on the schedule below.
 #
-# `enabled` hashes every snapshot disk file on the snapshot-data-integrity-cronjob schedule
-# (`0 0 */7 * *` here — the 1st, 8th, 15th, 22nd and 29th). That is CPU and disk-read work on a
-# two-node cluster whose storage control plane was OOM-killed once under memory pressure
-# (#1243), so the cost was measured before this was kept. DECIDED: keep `enabled`. MEASURED
-# on a fire forced by overriding the schedule key below, 73 snapshots across 44 volumes (50 GB of
-# replica data per node): the run took 6m21s and read ~24 GB per node at 40-57 MB/s. The hashing
-# CPU is instance-manager's own, 0.21 → 0.37-0.50 cores over the window. instance-manager's
-# working set did not move (1.44 GB before, during and after), MemAvailable never dropped below
-# 17.5 GB, and no Longhorn pod restarted — the memory pressure the OOM kill warns about did not
-# appear. Six minutes every seventh day at 00:00 UTC is acceptable.
+# DECIDED: keep `enabled`. MEASURED
+# on a forced fire, the run takes minutes and moves no memory reading, and bit rot does not move
+# mtime, so `fast-check` misses it.
 k3s_longhorn_snapshot_data_integrity: enabled
 
 # `0 0 */7 * *` is a day-of-month step (UTC): 1st, 8th, 15th, 22nd, 29th. To fire early, land a
 # one-shot daily minute, then revert.
 # Never use `*/N`: a stranded full-hash schedule risks OOM-killing the storage control plane.
-k3s_longhorn_snapshot_data_integrity_cronjob: "45 2 * * *"
+k3s_longhorn_snapshot_data_integrity_cronjob: "0 0 */7 * *"
 
 # Whether a replica rebuild may skip a snapshot file when both copies hold the same stored checksum.
-# Upstream's default is true.
-# DECIDED: "false". Longhorn 1.13.0 could change a snapshot file and keep its old checksum
-# (longhorn/longhorn#14096), so a rebuild could skip a file that differs and mark the copy healthy.
-# 1.13.1 writes no new stale checksum, but nothing found in it clears the ones already on disk. The
-# cost is a slower rebuild, which compares the data of every snapshot file. Revisit once a snapshot
-# check on 1.13.1 has re-hashed every file and reported no mismatch (#13268).
-# Quoted, because Longhorn reads "true" or "false" and a bare YAML false renders "False". To turn it
-# back on, set "true": under prune: false a removed Setting keeps its last value.
-k3s_longhorn_fast_replica_rebuild: "false"
+# Quoted, because Longhorn reads "true" or "false" and a bare YAML true renders "True". To turn it
+# off, set "false": under prune: false a removed Setting keeps its last value.
+# Safe from v1.13.1, which clears a stored checksum when a merge changes the file, so a rebuild
+# copies that file in full. 1.13.0 kept the old checksum (longhorn/longhorn#14096).
+k3s_longhorn_fast_replica_rebuild: "true"
 
-# true attaches a detached volume in maintenance mode for the backup; without it pi-peer-backup-data
-# is silently skipped.
+# true attaches a detached volume in maintenance mode for the backup; without it such a
+# volume is silently skipped.
 k3s_longhorn_backup_detached_volumes: "true"
 
 # NEW VOLUMES ONLY: block size is immutable per volume, so PVCs created at 2 stay at 2 until
@@ -143,25 +105,16 @@ k3s_longhorn_concurrent_engine_upgrade: 3
 
 # What Longhorn does with a pod whose node goes down while the pod holds an RWO volume.
 # `do-nothing` is upstream's default: the pod stays Terminating, so its volume stays attached
-# to the dead node, until an operator force-deletes it. The rejected values
-# (`delete-statefulset-pod`, `delete-deployment-pod`,
-# `delete-both-statefulset-and-deployment-pod`) have Longhorn force-delete the pod and move the
-# volume to the survivor unattended.
+# to the dead node, until an operator force-deletes it. The other values have Longhorn force-delete
+# the pod and move the volume to the survivor unattended.
 # DECIDED: `do-nothing` — keep the stateful failover a human step on this two-node cluster.
-# There is no fencing and no third node, so Longhorn cannot tell a dead daniel-server from one
-# cut off from daniel-box: an automatic delete on a partition would run a second copy of the
-# workload against the other replica. The survivor also has little memory to spare for the lost
-# node's whole load, so which pods to restart there is the operator's choice
-# (docs/recovery/break-glass.md, *daniel-server is dead*). Stateless pods still reschedule on
-# their own. Revisit when a third node or a fencing mechanism exists.
+# With no fencing and no third node, an automatic delete on a partition would run a second copy of
+# the workload against the other replica (docs/recovery/break-glass.md, *daniel-server is dead*).
 k3s_longhorn_node_down_pod_deletion_policy: do-nothing
 
-# DECIDED: never pruned. Under prune: true, a render that dropped the manager DaemonSet or a CRD
-# would make Flux delete it, and deleting a Longhorn CRD deletes every Volume, Engine and Replica
-# CR of its kind: every PVC detaches at once. With prune: false a render that drops an object
-# leaves it serving. The cost is that an object removed here, or retired by a later upstream
-# release, stays live until the operator deletes it (**operator-only**). docs/deploy/flux-deploy-plane.md,
-# *Plumbing tags are never pruned*, has the rule.
+# DECIDED: never pruned. Under prune: true, a render that dropped a Longhorn CRD would make Flux
+# delete it with every Volume, Engine and Replica CR of its kind, so every PVC detaches at once. An
+# object removed here stays live until the operator deletes it (**operator-only**).
 flux_prune: false
 
 # Longhorn supports no downgrade, so a failed promote on this tag holds without resetting `prod`;

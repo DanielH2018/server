@@ -34,9 +34,3 @@ renovate_agent_unit_timeout: 1131min
 # after it ends, inside renovate_agent_run_timeout_s. templates/renovate-agent-pins.j2 says why
 # this figure.
 renovate_agent_session_timeout_s: 2700
-
-# 06:00 America/Chicago — after Renovate's own "before 6am" cycle (UTC, so it closes at
-# midnight/1am CT depending on DST) has opened the day's PRs.
-# The explicit timezone keeps the wall-clock time fixed across the DST change instead of
-# drifting an hour twice a year.
-renovate_agent_oncalendar: "*-*-* 06:00:00 America/Chicago"

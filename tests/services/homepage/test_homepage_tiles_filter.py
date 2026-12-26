@@ -139,15 +139,15 @@ def test_caller_fences_skip_what_a_role_renders_itself():
     """netpol-baseline renders these; a `role_owned` entry or item is its own role's."""
     entries = [
         {
-            "name": "scrutiny",
-            "netpol_app": "scrutiny-web",
+            "name": "split",
+            "netpol_app": "split-web",
             "port": 8080,
             "homepage_widget": True,
         },
         {
             "name": "sonarr",
             "port": 8989,
-            "netpol_from": ["bazarr"],
+            "netpol_from": ["prowlarr"],
             "netpol_role_owned": True,
         },
         {"name": "plain", "port": 1},
@@ -160,7 +160,7 @@ def test_caller_fences_skip_what_a_role_renders_itself():
         },
     ]
     assert netpol_caller_fences(entries) == [
-        {"app": "scrutiny-web", "port": 8080, "callers": ["homepage"]},
+        {"app": "split-web", "port": 8080, "callers": ["homepage"]},
         {"app": "loki", "port": 3100, "callers": ["alloy"]},
     ]
 

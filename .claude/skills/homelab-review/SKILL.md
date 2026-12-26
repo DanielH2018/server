@@ -150,9 +150,8 @@ Issue every dispatch in a single message so they run concurrently (one agent per
 must include:
 - its **scope** (the area's surface);
 - the **repo conventions** — nearly every service is a k3s workload, so cite the role's
-  `k8s/roles/<svc>/builder.py`, or `templates/config/` for a payload; for the Pi's Docker services cite
-  `hosts/components/pi-compose/services/<svc>/compose.yaml.j2`, never the rendered project
-  (which is untracked and exists only on the Pi);
+  `k8s/roles/<svc>/builder.py`, or `templates/config/` for a payload; what a host runs outside
+  the cluster is a component under `hosts/components/`;
 - its **domain don't-re-flag list** (from step 2) + the verify-first discipline;
 - the **falsify-before-flag rule**: cite the specific `file:line` that makes a finding true, and cite
   the `file:line` of the defense when clearing one — a comment, a reassuring name (`*_valid`,
@@ -167,7 +166,7 @@ must include:
 **Three surfaces fall between the six areas — name them in the brief or nobody reviews them.**
 They are unowned because they sit on a seam, not because they are settled:
 - **Host OS and hardware** → give it to the backup/observability brief: the UPS/NUT shutdown
-  chain, SMART/scrutiny, disk and sensor health on both nodes and the Pi.
+  chain, SMART, disk and sensor health on both nodes and the Pi.
 - **Cluster control plane** → give it to the network brief: etcd health, node pressure/taints, and
   MetalLB VIP announcement. The ETP-Local blackout spans network *and* workload placement, which is
   exactly why neither reviewer picks it up unprompted.
@@ -178,7 +177,7 @@ They are unowned because they sit on a seam, not because they are settled:
 depends on running `git log`, `kubectl`, or `probe.py`; its live/history checks belong to step 6.
 
 ## 4. Output format each agent must return
-Findings grouped **High / Medium / Low**. Each: a 1-line title, the source `file:line` (role template or pi-compose service), what's
+Findings grouped **High / Medium / Low**. Each: a 1-line title, the source `file:line` (role file or host component), what's
 wrong, and a concrete fix — tagged **[GAP] / [IMPROVEMENT] / [FEATURE]**. Note verified-clean areas in
 one line. End with a **3-bullet top-priorities** summary. Report every finding you can tie to a `file:line`, with its severity; the
 skeptic pass filters them.

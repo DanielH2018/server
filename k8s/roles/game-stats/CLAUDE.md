@@ -53,7 +53,7 @@ netpol-baseline Loki policy and the claim.
   `game_servers` registry in `estate/vars.yml` (ADR-0033). The claim stays, so the totals
   survive a stopped window and miss only what the server did not log, or logged more than
   `BACKFILL_DAYS` before the start. The scrape job renders
-  either way, and its `ScrapeTargetDown` rule mutes while kube-state-metrics reads 0 replicas,
+  either way, and `ScrapeTargetDown` mutes that job while kube-state-metrics reads 0 replicas,
   because a Service with no endpoint reads `up == 0`.
 - **Reads:** `{container="valheim"}` from `loki-homelab`. **Dashboard:**
   `Apps/valheim-player-stats.json` → "Valheim — Player Stats".

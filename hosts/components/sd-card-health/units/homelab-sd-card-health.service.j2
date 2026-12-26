@@ -1,0 +1,10 @@
+# Shipped by the host package's sd-card-health component. Started by homelab-sd-card-health.timer.
+[Unit]
+Description=Read the SD card's filesystem error count for Prometheus
+
+[Service]
+Type=oneshot
+SyslogLevel=notice
+SyslogIdentifier=sd-card-health
+User={{ sys_user }}
+ExecStart=/usr/lib/homelab/sd-card-health

@@ -219,8 +219,6 @@ def run_query(
         base, pin = loki_endpoint(store)
         # No `direction`: Loki's default `backward` is what makes
         # --limit return the NEWEST N lines, which format_loki then sorts oldest-first.
-        # run_alerts asks for the same end explicitly (`direction=backward`), since `forward`
-        # spends a capped window's whole limit on its oldest lines.
         url = loki_request_url(base, ns)
         formatter = format_loki
     data, err = client.json_object(

@@ -23,13 +23,17 @@ RuntimeDirectoryPreserve=restart
 ExecStartPre=/bin/sh -c 'test -s %t/homelab-alert/%i/failed-at || date --utc "+%%Y-%%m-%%d %%H:%%M UTC" > %t/homelab-alert/%i/failed-at'
 # curl JSON-escapes the instance and the time, so no shell wrapper re-quotes it.
 # The page names `%i`, the instance as written: `%I` unescapes every `-` to `/`.
+# Only an instance's mention.conf drop-in sets HOMELAB_MENTION and HOMELAB_MENTION_PARSE. Every
+# other page sends an empty `parse` list, so no text in it pings anyone.
 ExecStart=/usr/bin/curl -fsS -m 10 --retry 5 --retry-delay 10 --retry-all-errors \
   -H "Content-Type: application/json" \
   --variable 'failed_at@%t/homelab-alert/%i/failed-at' \
   --variable 'instance=%i' \
   --variable 'host=%H' \
   --variable 'webhook@%d/discord_webhook' \
-  --expand-data '{"content":"{{instance:json}} failed on {{host:json}}. journalctl -u {{instance:json}} has the run. Failed at {{failed_at:trim:json}}."}' \
+  --variable '%%HOMELAB_MENTION=' \
+  --variable '%%HOMELAB_MENTION_PARSE=[]' \
+  --expand-data '{"content":"{{HOMELAB_MENTION}}{{instance:json}} failed on {{host:json}}. journalctl -u {{instance:json}} has the run. Failed at {{failed_at:trim:json}}.","allowed_mentions":{"parse":{{HOMELAB_MENTION_PARSE}}}}' \
   --expand-url '{{webhook:trim}}'
 # curl is silent on success and systemd's info-level lines are dropped (MaxLevelStore=notice), so
 # the notice-level echo records a delivery.

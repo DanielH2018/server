@@ -13,7 +13,7 @@ FROM lscr.io/linuxserver/lidarr:develop-4.0.0.5292-ls279@sha256:ed04f42b5bff9e1f
 # init's init-adduser skips its usermod, so PUID and PGID no longer reach /etc/passwd at start;
 # without this, lidarr runs as 911 and cannot import into the media folders, which are owned by the
 # estate uid with mode 2755. The home moves to /root around the change, as init-adduser does, so
-# usermod chowns nothing. This is bazarr's step (k8s/roles/bazarr/templates/Dockerfile.j2).
+# usermod chowns nothing.
 RUN usermod -d /root abc \
     && groupmod -o -g {{ pgid }} abc \
     && usermod -o -u {{ puid }} abc \

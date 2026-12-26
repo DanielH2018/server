@@ -10,11 +10,8 @@ Each state change writes two records:
   it writes its place in the line. It is one JSON object: `pr`, `host`, `pid`, `state`,
   `since` (epoch seconds), `history` (each state before it, with its `since`), `progress`
   (`done`, `total` and `what`, or null), `verdict`, `reason`, `cause`, `tags` and `next`.
-  `reason` is "" but in two states. In `yielded` it names what the landing gave the turn
-  back to wait for, in the words that complete "gave the landing turn back". In `queued`
-  and `ahead` it names why the waiting draft holds no `next` grant, in a sentence that
-  starts "no next grant: " (`batch.forming`), or is "". A changed reason in the same
-  state rewrites the record and writes no transition line. The record stays
+  `reason` is "" but in `yielded`, where it names what the landing gave the turn back to
+  wait for, in the words that complete "gave the landing turn back". The record stays
   after the verdict and names it, with the rest of its `Ending`: `cause`, `tags` and `next`
   are "", an empty list and "" in every other state. A record whose `pid` is gone and whose
   state is not `verdict` is a landing that died. A landing stopped before it entered a state or
@@ -28,21 +25,18 @@ Each state change writes two records:
   landing asks with a draft's head, which a holder may stack (`turn._wait`), and
   `draft=false` when it asks with none. A head an `alone` answer drops later in the same
   wait writes no new line.
-  A line into `testing` ends with `tip=true` when the landing has published a commit for the
-  `next` grant to stack on (`next_grant.publish`) since it took the turn, and `tip=false`
-  when it has published none. A landing takes the turn as it enters `holding`. A landing
-  that adopts a turn handed over to it (`turn._adopt`) enters no `holding`: it holds the
-  turn from its first state.
+  A landing takes the turn as it enters `holding`. A landing that adopts a turn handed over
+  to it (`turn._adopt`) enters no `holding`: it holds the turn from its first state.
   The event is not named `landing...`, because the Landings board selects its lines with
   `|= "event=landing"`, which would count each transition as a landing.
 
 A landing that reads a `DEPLOY_HOLD` that bars k8s PRs (`slots`, for its own PR or a draft it
-would stack) logs `event=land_hold pr=<n> at=<epoch seconds> hold=<why>`, at
-each such read. That bar refuses a landing in its turn, withholds the `next` grant and leaves
-a draft out of a batch, and neither a transition line nor the state record names it.
+would stack) logs `event=land_hold pr=<n> at=<epoch seconds> hold=<why>`, at each such read.
+That bar refuses a landing in its turn and leaves a draft out of a batch, and neither a
+transition line nor the state record names it.
 
 DECIDED: keep the queue's debugging fields and events, though no code reads them (#12983).
-They are `kind=`, `draft=`, `tip=` and `land_hold`, a record for a person who debugs the landing queue with `scripts/diagnostics/probe.py loki-query`.
+They are `kind=`, `draft=` and `land_hold`, a record for a person who debugs the landing queue with `scripts/diagnostics/probe.py loki-query`.
 
 `progress` rewrites the state record alone, and only when the triple changes.
 
@@ -85,12 +79,10 @@ def transition_line(
     verdict: str,
     kind: Kind | None = None,
     draft: bool | None = None,
-    tip: bool | None = None,
 ) -> str:
     """The logfmt line for a move from `before` ("" for none) to `after` at `at` epoch seconds.
 
-    `kind`, `draft` and `tip`, when given, end the line as `kind=<value>`,
-    `draft=true|false` and `tip=true|false`.
+    `kind` and `draft`, when given, end the line as `kind=<value>` and `draft=true|false`.
     """
     fields = {
         "event": EVENT,
@@ -104,8 +96,6 @@ def transition_line(
         fields["kind"] = kind.value
     if draft is not None:
         fields["draft"] = "true" if draft else "false"
-    if tip is not None:
-        fields["tip"] = "true" if tip else "false"
     return logfmt(fields)
 
 
@@ -145,8 +135,6 @@ class Transitions:
     Attributes:
         kind: What the PR changes at the head that asks for the turn next, which the line
             into `queued` names; None until the merge wait reads it.
-        published: Whether the landing has published a commit for the `next` grant to stack
-            on since it took the turn, which the line into `testing` names.
 
     Args:
         pr: The PR the landing lands.
@@ -171,12 +159,11 @@ class Transitions:
         self._ending = NO_ENDING
         self.kind: Kind | None = None
         self._draft = False
-        self.published = False
 
     def enter(self, state: State, reason: str = "", draft: bool | None = None) -> None:
         """Move into `state`, unless the landing has its verdict.
 
-        A landing already in `state` writes only a changed `reason`, and no transition line.
+        A landing already in `state` writes nothing.
 
         Args:
             reason: What the landing waits for in `state`; the next state clears it.
@@ -208,9 +195,6 @@ class Transitions:
         if tools is None or self.state is State.VERDICT:
             return
         if state is self.state:
-            if reason != self._reason:
-                self._reason = reason
-                self._write()
             return
         before = self.state
         if before is not None:
@@ -219,8 +203,6 @@ class Transitions:
         self._progress, self._verdict, self._reason = None, verdict, reason
         self._ending = ending
         queued = state is State.QUEUED
-        if before is None or state is State.HOLDING:
-            self.published = False
         text = transition_line(
             self._pr,
             before or "",
@@ -229,7 +211,6 @@ class Transitions:
             verdict,
             self.kind if queued else None,
             self._draft if queued else None,
-            self.published if state is State.TESTING else None,
         )
         with contextlib.suppress(Exception):
             tools.logger(text)

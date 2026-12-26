@@ -1,9 +1,8 @@
 """`pods.yaml` names the objects the B7 roles render, at the limit their schedule implies.
 
-The rule file is plain YAML, so each `check` label, Deployment name, ConfigMap name, CronJob name
-and age limit is a literal that mirrors a role default, a rendered manifest or a constant in a
-script. A role that renamed its verdict ConfigMap, a Deployment that changed
-name, or a retuned schedule would leave a shadow rule reading an object that no longer exists
+The rule file is plain YAML, so each `check` label, Deployment name, CronJob name and age
+limit is a literal that mirrors a role default, a rendered manifest or a constant in a script. A
+Deployment that changed name or a retuned schedule would leave a shadow rule reading an object that no longer exists
 and staying quiet. M6 batch B7. `test_pod_producer_rule_literals.py` does the same for B6b's
 `pod-producers.yaml`.
 
@@ -40,7 +39,7 @@ def rendered(role: str, template: str) -> list[dict]:
 
 
 def daily_period_seconds(schedule: str) -> int:
-    """Seconds between runs of a `M H * * *` schedule, the only shape pi-peer-backup uses."""
+    """Seconds between runs of a `M H * * *` schedule, the only shape these CronJobs use."""
     minute, hour, *rest = schedule.split()
     assert minute.isdigit() and hour.isdigit() and rest == ["*"] * 3, schedule
     return 86400
@@ -83,37 +82,6 @@ def object_problems(rules: dict[str, dict]) -> list[str]:
         problems.append(
             "CloudflareDdnsUnavailable: the regex arm names neither Deployment"
         )
-
-    # pi-peer-backup: the verdict ConfigMap, the CronJob and its age limit.
-    [cronjob] = [
-        d for d in rendered("pi-peer-backup", "cronjob.yaml") if d["kind"] == "CronJob"
-    ]
-    [configmap] = rendered("pi-peer-backup", "verdict-configmap.yaml")
-    env = {
-        e["name"]: e["value"]
-        for e in cronjob["spec"]["jobTemplate"]["spec"]["template"]["spec"][
-            "containers"
-        ][0]["env"]
-        if "value" in e
-    }
-    name = configmap["metadata"]["name"]
-    if env.get("VERDICT_CONFIGMAP") != name:
-        problems.append(
-            "pi-peer-backup: the script writes a ConfigMap the role does not render"
-        )
-    limit = PERIODS * daily_period_seconds(cronjob["spec"]["schedule"])
-    need(
-        "PiPeerBackupFailed",
-        [f'configmap="{name}"', 'annotation_homelab_check_verdict="down"'],
-    )
-    need(
-        "PiPeerBackupNotReporting",
-        [
-            f'cronjob="{cronjob["metadata"]["name"]}"',
-            f"> {limit}",
-            f"[{limit // 3600}h]",
-        ],
-    )
 
     # n8n-export: the CronJob and its age limit.
     [export] = [
@@ -275,8 +243,6 @@ def test_the_rules_find_every_named_alert():
         "KarakeepArchivePrunerNotReporting",
         "LonghornSeedFailed",
         "N8nExportNotReporting",
-        "PiPeerBackupFailed",
-        "PiPeerBackupNotReporting",
     }
 
 
@@ -284,13 +250,6 @@ def test_the_rules_find_every_named_alert():
     ("old", "new", "alert"),
     [
         ('check="arr-autoblock"', 'check="arr-auto-block"', "ArrAutoBlockFailing"),
-        (
-            'configmap="pi-peer-backup-verdict"',
-            'configmap="pi-peer-backup-verdicts"',
-            "PiPeerBackupFailed",
-        ),
-        ("> 259200", "> 172800", "PiPeerBackupNotReporting"),
-        ("[72h]", "[48h]", "PiPeerBackupNotReporting"),
         ('cronjob="n8n-export"', 'cronjob="n8n-exports"', "N8nExportNotReporting"),
         ("> 259200", "> 172800", "N8nExportNotReporting"),
         (

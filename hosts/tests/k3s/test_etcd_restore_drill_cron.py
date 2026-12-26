@@ -33,8 +33,9 @@ import re
 
 import pytest
 
-from _helpers import REPO, K8S_ROLES
+from _helpers import REPO
 from _helpers import load_defaults
+from _setup_render import component_check
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import K3S_HOST_CHECKS
@@ -42,7 +43,6 @@ from renderer.renderer_lib import host as host_mode
 
 
 DRILL = REPO / "scripts" / "backup" / "etcd_restore_drill.sh"
-PAGING_RULES = K8S_ROLES / "observability/files/rules/other-setup-checks.yaml"
 VERDICT_CHECK = "etcd-restore-drill-list-only"
 SERVICE = "/usr/lib/systemd/system/homelab-etcd-restore-drill.service"
 TIMER = "homelab-etcd-restore-drill.timer"
@@ -117,7 +117,7 @@ def test_the_drill_can_be_disarmed_without_deleting_the_entries() -> None:
     assert spec["enable"][TIMER]["when"] == "k3s_etcd_restore_drill_armed"
     assert spec["enable"][SEED]["when"] == "k3s_etcd_restore_drill_armed"
     units = [e for e in spec["files"] if "etcd-restore-drill" in e["dst"]]
-    assert len(units) == 5
+    assert len(units) == 4
     assert {e["when"] for e in units} == {"k3s_etcd_restore_drill_armed"}
     assert load_defaults(K3S_HOST_CHECKS)["k3s_etcd_restore_drill_armed"] is True, (
         "the drill ships armed; a default-off drill is the unproven state this closes"
@@ -126,14 +126,15 @@ def test_the_drill_can_be_disarmed_without_deleting_the_entries() -> None:
 
 def test_the_cadence_is_weekly_and_clear_of_every_backup_window() -> None:
     """Contending with a backup window would make the drill the thing that broke the backup."""
-    minute, hour, dom, month, dow = load_defaults(K3S_HOST_CHECKS)[
-        "k3s_etcd_restore_drill_cron"
-    ].split()
-    assert (dom, month) == ("*", "*")
-    assert dow != "*", (
+    entry = component_check("k3s-host-checks", VERDICT_CHECK)
+    weekly = re.fullmatch(
+        r"[A-Z][a-z]{2} \*-\*-\* (\d+):(\d+):00", entry["on_calendar"]
+    )
+    assert weekly, (
         "weekly, not daily: the snapshot is daily and alarmed, so this proves the RESTORE leg, "
         "and a daily download of the full snapshot buys nothing the weekly one does not"
     )
+    hour, minute = weekly.groups()
     busy = {
         2,
         3,
@@ -172,19 +173,10 @@ def test_the_verdict_deadline_spans_one_weekly_run_and_no_more(package) -> None:
     )
 
 
-def test_the_scripts_decided_block_names_the_verdict_that_pages() -> None:
-    """The script's DECIDED block names the unit's verdict and the rules that page on it.
+def test_the_scripts_decided_block_names_the_verdict_that_pages(package) -> None:
+    """The script's DECIDED block names the check the package lists, and so the page.
 
     A stale reader named there is how the next reviewer re-derives a closed decision.
     """
-    header = DRILL.read_text()
-    rules = PAGING_RULES.read_text()
-    assert VERDICT_CHECK in header
-    for alert in (
-        "EtcdRestoreDrillListOnlyFailed",
-        "EtcdRestoreDrillListOnlyNotReporting",
-    ):
-        assert alert in header, f"the block must name {alert}"
-        assert f"alert: {alert}" in rules, (
-            f"the block names {alert}, which other-setup-checks.yaml does not define"
-        )
+    assert VERDICT_CHECK in DRILL.read_text()
+    assert package.checks[VERDICT_CHECK].own_rule is None

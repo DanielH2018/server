@@ -37,4 +37,4 @@ def test_a_file_beside_the_roles_is_not_a_role(tmp_path):
 def test_the_default_census_finds_the_real_k8s_roles():
     """Non-vacuity against the real tree, and the default argument every guard relies on."""
     names = {p.name for p in role_dirs()}
-    assert {"arr-notification", "image-builder", "volume-snapshot"} <= names
+    assert {"image-builder", "volume-snapshot"} <= names

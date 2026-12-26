@@ -2,8 +2,8 @@
 # zeroconf), which finds nothing under pod networking. mobile_app carries every
 # notify.mobile_app_* call; history, logbook and energy pull in the recorder.
 # DECIDED: list default_config's dependencies explicitly rather than load default_config. The list
-# does not follow an HA bump, so tests/ha_config/test_configuration_lists_default_config.py fails on each
-# bump until the pinned version's default_config manifest is re-read and any new dependency added.
+# does not follow an HA bump, so tests/ha_config/test_configuration_lists_default_config.py fails on
+# each monthly release, but not on a bug-fix one, until someone re-reads the manifest.
 assist_pipeline:
 cloud:
 conversation:
@@ -70,9 +70,6 @@ script: !include_dir_merge_named scripts/
 # Helper booleans: the override flags the automations coordinate on.
 input_boolean: !include input_boolean.yaml
 
-# Helper selects: the test-harness scenario and speed pickers.
-input_select: !include input_select.yaml
-
 # Helper numbers: the expected-level accumulators the manual-change detectors read.
 input_number: !include input_number.yaml
 
@@ -85,8 +82,8 @@ input_datetime: !include input_datetime.yaml
 # Timers: the Tap Dial light-dial window.
 timer: !include timer.yaml
 
-# The three Hue bulbs as one light. Google Assistant and the scripts target light.bedroom_lights,
-# which a UI group helper would shadow as light.bedroom_lights_2.
+# The three Hue bulbs as one light. The scripts target light.bedroom_lights, which a UI group helper
+# would shadow as light.bedroom_lights_2.
 light:
   - platform: group
     name: Bedroom Lights
@@ -145,19 +142,13 @@ sensor:
 # Copied (files/rest.yaml), not inline, because HA Jinja stays out of configuration.yaml.
 rest: !include rest.yaml
 
-# Recorder hygiene: history, logbook and energy load the recorder with defaults (SQLite, keep 10
-# days, record everything); this top-level recorder: block customizes it. Trim the
-# highest-churn, lowest-value entities so the DB stays lean — faster history queries + faster startup
-# recovery after the (benign) unclean-shutdown WAL replay. Chosen from the ACTUAL top-churn entities in
-# home-assistant_v2.db; none are needed for restore or any automation (those read LIVE state, not
-# history): sun.sun is recomputed on boot, pm0_3 is an unused fine-particle count (alerts + dashboard
-# use pm2_5/pm10), linkquality/last_seen are Zigbee diagnostics, as are the UPS load/voltage
-# readings. The DB's daily page churn drives B2 billable growth, since Longhorn ships changed
-# blocks, hence purge_keep_days 7.
-# Automations and scripts are excluded by ENTITY, and only the high-churn ones. An exclude drops every event whose data.entity_id matches, not only state history:
-# the excluded six record no `automation_triggered` / `script_started` event, so the historical
-# logbook cannot say which of them changed a light. Every other automation and script keeps that
-# attribution. A domain exclude would drop it for all of them.
+# Recorder: drops the highest-churn entities that no automation or restore reads, so the database
+# stays small. sun.sun is recomputed on boot, pm0_3 is an unused fine-particle count (alerts and the
+# dashboard use pm2_5/pm10), and linkquality/last_seen and the UPS load/voltage are diagnostics.
+# purge_keep_days is 7 because Longhorn ships every changed block of this volume to R2 daily.
+# Automations and scripts are excluded by ENTITY, and only the high-churn ones. An exclude drops
+# every event whose data.entity_id matches, not only state history, so the logbook cannot say which
+# of the excluded five changed a light. A domain exclude would drop that for all of them.
 recorder:
   purge_keep_days: 7
   exclude:
@@ -166,14 +157,13 @@ recorder:
       - automation.bedroom_wake_ramp                         # ~6,000
       - automation.bedroom_fan_temperature_control           # ~5,700
       - automation.bedroom_fallback_wake_no_watch_alarm      # ~4,500
-      - automation.bedroom_color_tracking                    # ~1,000
       - script.bedroom_apply_fan                             # ~5,800
       - sun.sun
       - sensor.bedroom_airgradient_one_pm0_3
       # Heartbeat helper — rewritten every minute by the ha_heartbeat automation; the live
       # last_changed is all monitor-bridge reads, so its history is pure churn.
       - input_datetime.ha_heartbeat
-      # Expected-value coordination helpers — written on every fan apply / 5-min color-track tick
+      # Expected-value coordination helpers — written on every fan apply / color-track command
       # (the mediator's DREO echo-suppression + the color tracker's auto baseline). Read LIVE only;
       # their history is pure churn. Safe to drop from history — they restore via restore_state,
       # which is independent of the recorder (the manual-fan-survives-restart logic is unaffected).
@@ -211,30 +201,6 @@ lovelace:
       title: Bedroom
       icon: mdi:bed
       show_in_sidebar: true
-
-# Exposure is curated: expose_by_default is off, so only entities with `expose: true` reach Google.
-google_assistant:
-  project_id: !secret google_assistant_project_id
-  service_account: !include google_service_account.json
-  report_state: true
-  expose_by_default: false
-  entity_config:
-    light.bedroom_lights:
-      name: Bedroom Lights
-      expose: true
-    fan.tower_fan:
-      name: Bedroom Fan
-      expose: true
-    # Scenes are activate-only to Google ("Hey Google, activate Bedroom Bright").
-    scene.bedroom_bright:
-      name: Bedroom Bright
-      expose: true
-    scene.bedroom_relax:
-      name: Bedroom Relax
-      expose: true
-    scene.bedroom_nightlight:
-      name: Bedroom Nightlight
-      expose: true
 
 logger:
   default: info

@@ -111,7 +111,7 @@ VOCABULARY_COPIES_IMPORT_THEIR_OWNER = Census(
     offence=vocabulary_copies,
     red=(
         Subject("a.py", 'GOES_ON = ("settled", "nothing-to-deploy")\n'),
-        Subject("b.py", 'NODES = {"daniel-server", "daniel-box"}\n'),
+        Subject("b.py", 'NODES = {"daniel-server", "daniel-box", "daniel-pi5"}\n'),
         Subject("c.py", 'TIERS = ["two_factor", "one_factor"]\n'),
         Subject("d.py", 'SETTLED = frozenset({"landed", "cleaned"})\n'),
     ),
@@ -135,15 +135,6 @@ VOCABULARY_COPIES_IMPORT_THEIR_OWNER = Census(
     allow={
         "hosts/components/renovate-agent/files/run_requests.py": (
             "GOES_ON ships alone to the renovate-agent host and cannot import the checkout"
-        ),
-        "hosts/lib/k3s_gates.py": (
-            "NODES ships in the host package's lib/, which does not carry inventory_lists"
-        ),
-        "k8s/roles/airflow/files/dags/homelab_warehouse/prom_rollup.py": (
-            "the DAG ships in a ConfigMap and imports nothing from the checkout"
-        ),
-        "scripts/dev/fanout_lib/transport.py": (
-            "HOSTS is the hosts a batch can run on, a different fact that equals the node pair"
         ),
     },
 )

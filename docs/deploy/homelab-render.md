@@ -217,7 +217,7 @@ A role's templates render with these variables:
   `depends_on:` on the entry;
 - `container_item`, the tag's own entry from that list;
 - `hosts`, one entry per `hosts/<host>/vars.yml`, holding that host's literal
-  `server_ip`, `compose_services`, `claude_agent_ssh_login_enabled`, `ssh_host_ed25519_key`,
+  `server_ip`, `claude_agent_ssh_login_enabled`, `ssh_host_ed25519_key`,
   `render_gid` and `claude_code_triage_enabled` (`scripts/lib/render_context.py:_hosts`). `group_vars`' `k8s_pi_client_ip` reads
   `hosts['daniel-pi'].server_ip`, so it is daniel-pi's address, not daniel-box's.
 
@@ -339,7 +339,7 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   digest-named Job and its ServiceAccount, and
   `scripts/renderer/renderer_lib/digest8.py:digest8` is the digest a Job's spec carries.
   `scripts/renderer/builders/servarr.py` holds the \*arr Deployment, its exportarr
-  sidecar, the Allowed Hosts env, and arr-notification's Secret and seed Job. `tests/repo/_builder_shape_rows.py` holds four census rows that read each
+  sidecar and the Allowed Hosts env. `tests/repo/_builder_shape_rows.py` holds four census rows that read each
   builder's syntax tree. A container `securityContext`,
   container `resources` or LSIO `PUID`/`PGID` entry written as a literal dict fails its
   row, as does a Deployment or DaemonSet that writes a field `spec_shell` or `pod_shell`
@@ -604,9 +604,8 @@ substitute.
 
 Placeholder mode renders every tag it is asked for, as stub mode does. R2's PR 9 deleted the
 set of tags it skipped, `PLACEHOLDER_DEFERRED`, so a tag that cannot render with sentinels
-fails the render instead of being left out. The set's last member was `home-assistant`, whose
-`from_json` parse of `google_assistant_service_account` raised on a sentinel until R2's PR 5
-moved that key into a Secret of its own.
+fails the render instead of being left out. The set's last member was `home-assistant`, which
+parsed a JSON key with `from_json`, and a sentinel is not JSON.
 
 A `<tag>-deferred` directory is a different thing: it holds the files a role's builder
 writes from `deferred(ctx)`.
@@ -683,8 +682,6 @@ in no key set and in no standalone set. Stub mode still renders it.
 
 | Role | Entry | Secret | Key |
 |---|---|---|---|
-| `home-assistant` | `google-sa-secret.yaml` | `home-assistant-google-sa` | `google_assistant_service_account` |
-| `pi-peer-backup` | `ssh-key-secret.yaml` | `pi-peer-backup-ssh-key` | `pi_peer_backup_ssh_key` |
 | `qbittorrent` | `mullvad-account-secret.yaml` | `qbittorrent-mullvad-account` | `mullvad_account` |
 | `authelia` | `oidc-jwk-secret.yaml` | `authelia-oidc-jwk` | `authelia_oidc_rsa_key_content` |
 | `flux` | `github-status-secret.yaml` | `flux-github-status` | `flux_github_app_id`, `flux_github_app_installation_id`, `flux_github_app_private_key` |
@@ -773,12 +770,12 @@ job runs it that way too, and fails unless it does:
 
 ```bash
 uv run python scripts/renderer/shadow_diff.py roundtrip --out /tmp/r2-roundtrip \
-  --role configarr --role scrutiny --role home-assistant
+  --role configarr --role karakeep --role home-assistant
 ```
 
-The CI job round-trips every tag in both passes, with no `--role`. That covers `home-assistant`, `pi-peer-backup`, `qbittorrent` and `authelia`, which
-carry the four `render_sops_manifests` entries.
-Its red half runs on `configarr`, `scrutiny` and `home-assistant` only, because one changed byte
+The CI job round-trips every tag in both passes, with no `--role`. That covers every role with a
+`render_sops_manifests` entry.
+Its red half runs on `configarr`, `karakeep` and `home-assistant` only, because one changed byte
 is all it has to show. The job also round-trips `traefik` with `email` dropped from the guard's
 map under every tag, and fails unless that run exits 1 and names `Deployment/homelab/traefik`.
 That proves the second pass still sees a standalone use the map does not cover:
@@ -1167,7 +1164,7 @@ Every host package uses these names:
 ### Host mode renders no secret
 
 Host mode has no substitution step after it, so it renders no placeholder and escapes no `$`. The
-two kinds of file in *Secret-bearing files*, below, are the exception.
+files in *Secret-bearing files*, below, are the exception.
 
 - Host mode withholds every secret's name from every layer,
   through `render_context`'s `withhold` keyword, and resolves under the strict undefined class.
@@ -1182,13 +1179,10 @@ layer.
 
 ### Secret-bearing files
 
-Two kinds of host file hold a secret reference, and the renderer writes each reference as
-`${<key>}` with cluster mode's `$$` escape (`scripts/renderer/renderer_lib/host_outputs.py`):
-
-- **A declared output.** A spec lists the file under `outputs:`. It installs under
-  `/usr/lib/homelab/secret-templates/`, and `homelab-secrets` renders it on the host.
-- **A Compose file.** A file entry marked `compose: true` installs under
-  `/usr/lib/homelab/compose/`, and Compose substitutes it.
+A host file that holds a secret reference is a declared output: a spec lists it under
+`outputs:`. The renderer writes each reference as `${<key>}` with cluster mode's `$$` escape
+(`scripts/renderer/renderer_lib/host_outputs.py`). The file installs under
+`/usr/lib/homelab/secret-templates/`, and `homelab-secrets` renders it on the host.
 
 Each file passes through exactly one substitution, because a second pass would read an escaped `$$`
 as a reference. The package ships a symlink at the output's path. When another package owns that

@@ -83,11 +83,9 @@ def refuse_stale_code_before_merge(ln: Landing) -> None:
     primary and shares its refs.
 
     DECIDED: before the merge, a stale checkout re-runs the landing from a fresh checkout of
-    origin/master without asking, as it does after the merge. The operator ruled so on
-    2026-11-20, against the earlier rule that a landing merges only from the release it ships
-    with unless the caller passes `--fresh`: a session's worktree does not follow master, so
-    on 2026-11-19 and 2026-11-20 every landing from one paid a refused attempt per PR, and
-    the answer was always the same command with `--fresh`. `docs/deploy/landing/landing.md` has the record.
+    origin/master without asking, because a session's worktree does not follow master and the
+    answer to a refusal is always the same command with `--fresh`.
+
     The re-run happens once. The landing a fresh checkout runs (`CHILD_ENV`) refuses when
     master has moved again, so no landing loops. A lander unit runs a fixed command line, and
     a comparison git could not make proves nothing, so both still refuse. A lander unit's
@@ -134,9 +132,8 @@ def refuse_stale_code(ln: Landing) -> None:
     """Move the grading to master's landing code when land.py's checkout lacks a change to it.
 
     The base is the merge commit's first parent: master as it stood before this PR. The PR's
-    own changes are left out because the landers that ship PRs run from checkouts made before
-    the merge: autoland's (`fanout_lib/autoland.py:prepare_checkout`) and the lander unit's,
-    the primary. Against the merge itself, every PR editing landing code would be stale there.
+    own changes are left out because the lander units that ship PRs run from a checkout made
+    before the merge, the primary. Against the merge itself, every PR editing landing code would be stale there.
     The cost: such a PR that also moves a layout is not caught landing from an older checkout.
     A rebase merge of a PR that edits landing code puts its earlier commits in the base and is
     stale too; land.sh squash-merges.
@@ -148,8 +145,9 @@ def refuse_stale_code(ln: Landing) -> None:
     or it would re-run each time master moved.
 
     DECIDED: after the merge, a stale checkout hands the grading to a fresh checkout without
-    asking. A refusal that named `--fresh` drew that same `--fresh` re-run every time, with
-    the PR already merged, and the re-run waited on master CI again.
+    asking, because the only answer to a refusal is the same `--fresh` re-run, which waits on
+    master CI again.
+
     A lander unit cannot take `--fresh`, and a comparison git could not make proves nothing,
     so both still refuse here.
 

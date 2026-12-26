@@ -55,8 +55,7 @@ def policy(
     """An ingress-only NetworkPolicy that admits `rules`, or everything when not `enforced`.
 
     INGRESS ONLY: an egress rule would be enforced and cut DNS unless it admits CoreDNS.
-    The allow-all body is the rollback lever, since apply does not prune and `kubectl
-    delete` is denied.
+    The allow-all body is the rollback lever: Flux deletes a policy dropped from the render.
     """
     return {
         "apiVersion": "networking.k8s.io/v1",
@@ -202,16 +201,15 @@ def homelab_baseline(ctx: Context) -> Manifest:
 def callers(ctx: Context) -> list[Manifest]:
     """One additive caller fence per services entry carrying `netpol_from`.
 
-    That covers authelia, speedtest, ical-proxy, home-assistant, karakeep, scrutiny and
+    That covers authelia, speedtest, ical-proxy, home-assistant, karakeep and
     livesync. Each admits its listed callers on the entry's `port`, and the reason for each
     caller sits beside it in k8s/services.yml. `edge.networkpolicy` says which fences fit
     this shape.
     `netpol_callers` adds homepage to that list for an entry setting `homepage_widget: true`
-    (ical-proxy, scrutiny), and an entry carrying only that key still gets a fence.
+    (ical-proxy), and an entry carrying only that key still gets a fence.
 
     The fence selects, and is named after, the entry's `netpol_app` where the entry sets one
-    and the entry's own name otherwise. scrutiny sets it because its pod label is
-    `scrutiny-web`, not `scrutiny`.
+    and the entry's own name otherwise.
 
     An entry also lists `netpol_fences: [{app, port, from}]` for a sub-workload of its role
     that has no entry of its own (freshrss's feed cache). Each item carries its own pod
@@ -219,14 +217,10 @@ def callers(ctx: Context) -> list[Manifest]:
     sub-workload. An item whose role renders it sets `role_owned: true`, and
     `netpol_caller_fences` skips it (authelia's session store, karakeep's backends).
 
-    Each fence reads `netpol_baseline_enforced`, so the rollback lever still covers it; the
-    reasoning is in `traefik`.
+    With `netpol_baseline_enforced` off, each fence admits everything.
     """
     # DECIDED: an entry with `netpol_role_owned: true` is skipped here, because its own role
-    # renders the same NetworkPolicy so that `--tags <svc>` carries the fence (sonarr, radarr,
-    # prowlarr, qbittorrent, bazarr, headlamp). Rendering it here too would apply two objects
-    # of one name from two roles, the last apply winning. netpol-baseline's CLAUDE.md, "Where
-    # a per-workload policy lives", has the rule.
+    # renders the policy.
     fences = []
     for entry in netpol_caller_fences(ctx["services"]):
         caller_fence = edge.networkpolicy(
@@ -247,9 +241,6 @@ def crowdsec_sidecars(ctx: Context) -> list[Manifest]:
     """
     # DECIDED: the CrowdSec agent sidecars' :6060 grant admits prometheus from the
     # observability namespace, so it stays off the callers model.
-    # The callers model (`netpol_from` / `netpol_fences`, shape in
-    # scripts/renderer/builders/edge.py:networkpolicy) renders one TCP port admitting same-namespace
-    # `app:` peers, and its header rules out growing it to absorb another shape.
     return [
         homelab_fence(
             ctx,
@@ -269,9 +260,6 @@ def crowdsec_sidecars(ctx: Context) -> list[Manifest]:
 def crowdsec(ctx: Context) -> Manifest:
     # DECIDED: crowdsec admits traefik on two ports (LAPI and AppSec) and prometheus from
     # another namespace, so this fence stays bespoke.
-    # The callers model (`netpol_from` / `netpol_fences`, shape in
-    # scripts/renderer/builders/edge.py:networkpolicy) renders one TCP port admitting same-namespace
-    # `app:` peers, and its header rules out growing it to absorb another shape.
     return homelab_fence(
         ctx,
         "crowdsec",
@@ -282,15 +270,8 @@ def crowdsec(ctx: Context) -> Manifest:
             # these callers AppSec.
             rule(
                 [
-                    # A crowdsec-agent SIDECAR inherits its pod's labels, so authelia's
-                    # traffic arrives as `app: authelia`.
-                    # Omitting it crash-loops the sidecar, unreadies authelia and breaks SSO.
                     app("authelia"),
-                    # crowdsec-verify never dials AppSec, so it sits outside traefik's rule.
                     app("crowdsec-verify"),
-                    # traefik-precheck never dials AppSec. It must be live before the Job is
-                    # switched on (`traefik_k8s_bouncer_key_precheck`): a refused precheck
-                    # holds `traefik`.
                     app("traefik-precheck"),
                 ],
                 [port(8080)],
@@ -311,11 +292,6 @@ def crowdsec(ctx: Context) -> Manifest:
 def jellyfin(ctx: Context) -> Manifest:
     # DECIDED: jellyfin's :8096 is open to every source for its LAN clients, so this fence
     # stays bespoke.
-    # The callers model (`netpol_from` / `netpol_fences`, shape in
-    # scripts/renderer/builders/edge.py:networkpolicy) renders one TCP port admitting same-namespace
-    # `app:` peers, and its header rules out growing it to absorb another shape.
-    # Do not reach for `from_apps: []`: it renders `from:` as null, which admits every
-    # source by accident rather than by statement.
     return homelab_fence(
         ctx,
         "jellyfin",
@@ -328,19 +304,9 @@ def jellyfin(ctx: Context) -> Manifest:
 
 
 def loki_homelab(ctx: Context) -> Manifest:
-    """The homelab loki's callers, not the observability `loki` (`loki_callers`); both listen on 3100.
-
-    Callers beyond the baseline: alloy (both nodes), homelab-mcp, monitor-bridge,
-    valheim-stats, and grafana from the observability namespace.
-    """
+    """The homelab loki's callers, not the observability `loki` (`loki_callers`); both listen on 3100."""
     # DECIDED: loki-homelab admits grafana from the observability namespace, so this fence
-    # stays bespoke.
-    # The callers model (`netpol_from` / `netpol_fences`, shape in
-    # scripts/renderer/builders/edge.py:networkpolicy) renders one TCP port admitting same-namespace
-    # `app:` peers, and its header rules out growing it to absorb another shape.
-    # One rule here would fit that model on its own, but splitting it out leaves this file
-    # behind anyway, doubles the policy objects on one pod and renames a live object under
-    # the armed prune, so the whole fence keeps one owner.
+    # stays bespoke, and whole: a split would give one pod's fence two owners.
     return homelab_fence(
         ctx,
         "loki-homelab",
@@ -364,18 +330,10 @@ def loki_homelab(ctx: Context) -> Manifest:
 def mosquitto(ctx: Context) -> Manifest:
     # DECIDED: mosquitto admits the host-side kubelet probes through
     # netpol_baseline_node_cidrs ipBlocks, so this fence stays bespoke.
-    # The callers model (`netpol_from` / `netpol_fences`, shape in
-    # scripts/renderer/builders/edge.py:networkpolicy) renders one TCP port admitting same-namespace
-    # `app:` peers, and its header rules out growing it to absorb another shape.
     return homelab_fence(
         ctx,
         "mosquitto",
         [
-            # DO NOT DELETE the zigbee2mqtt and home-assistant podSelectors: they alone
-            # admit the MQTT clients, and no ipBlock substitutes (pod -> ClusterIP -> pod
-            # preserves the pod IP).
-            # The cni0 ipBlocks admit kubelet probes and duplicate the baseline only once
-            # the pod carries `netpol-baseline: enforced`; keep them until that label lands.
             rule(
                 [
                     app("zigbee2mqtt"),
@@ -399,9 +357,6 @@ def netpol_sentinel(ctx: Context) -> Manifest:
     """
     # DECIDED: the sentinel admits pods by the `netpol-probe: control` label, not by an
     # `app:` label, and its name differs from the app it selects, so it stays bespoke.
-    # The callers model (`netpol_from` / `netpol_fences`, shape in
-    # scripts/renderer/builders/edge.py:networkpolicy) renders one TCP port admitting same-namespace
-    # `app:` peers, and its header rules out growing it to absorb another shape.
     return homelab_fence(
         ctx,
         "netpol-sentinel",
@@ -419,19 +374,10 @@ def netpol_sentinel(ctx: Context) -> Manifest:
 def nut(ctx: Context) -> Manifest:
     # DECIDED: nut admits daniel-server's host-side shutdown chain through node-CIDR and
     # flannel.1 ipBlocks, so this fence stays bespoke.
-    # The callers model (`netpol_from` / `netpol_fences`, shape in
-    # scripts/renderer/builders/edge.py:networkpolicy) renders one TCP port admitting same-namespace
-    # `app:` peers, and its header rules out growing it to absorb another shape.
     return homelab_fence(
         ctx,
         "nut",
         [
-            # No ipBlock substitutes for the pod callers (pod -> ClusterIP -> pod preserves
-            # the pod IP); the node entries cover host processes.
-            # The cni0 entries duplicate the baseline only once nut carries
-            # `netpol-baseline: enforced`; keep them until then.
-            # The flannel.1 entries are load-bearing: a cross-node host packet arrives as
-            # the SENDING node's flannel.1 address.
             rule(
                 [
                     app("peanut"),
@@ -449,34 +395,13 @@ def nut(ctx: Context) -> Manifest:
 
 def pihole(ctx: Context) -> Manifest:
     # DECIDED: pihole's :53 is open to every source over UDP and TCP, so this fence stays
-    # bespoke.
-    # The callers model (`netpol_from` / `netpol_fences`, shape in
-    # scripts/renderer/builders/edge.py:networkpolicy) renders one TCP port admitting same-namespace
-    # `app:` peers, and its header rules out growing it to absorb another shape.
-    # One rule here would fit that model on its own, but splitting it out leaves this file
-    # behind anyway, doubles the policy objects on one pod and renames a live object under
-    # the armed prune, so the whole fence keeps one owner.
+    # bespoke, and whole: a split would give one pod's fence two owners.
     return homelab_fence(
         ctx,
         "pihole",
         [
-            # :53 stays open: it serves every LAN client and cluster DNS (CoreDNS forwards
-            # from a kube-system pod).
             rule(ports=[port(53, "UDP"), port(53)]),
-            # The admin UI and API, fenced to the callers below.
-            #
-            # pihole-exporter polls the v6 admin API on this same port — Pi-hole serves no
-            # separate metrics endpoint — and it polls BOTH instances, which is why this
-            # policy's `app: pihole` selector matters here rather than the Service's
-            # two-label one.
-            #
-            # pihole-gravity is pihole's gravity reconcile Job, which writes the declared
-            # blocklists through the same API on both instances
-            # (k8s/roles/pihole/builder.py:verify).
-            #
-            # airflow-task is the warehouse's dns_daily_rollup, which reads both instances'
-            # query databases through the same API
-            # (airflow/files/dags/homelab_warehouse/dns_history.py).
+            # The admin UI and API.
             rule(
                 [
                     app("airflow-task"),
@@ -492,21 +417,8 @@ def pihole(ctx: Context) -> Manifest:
 
 def tft_assistant(ctx: Context) -> Manifest:
     # DECIDED: tft-assistant admits daniel-box's host through its flannel.1 ipBlock, so this
-    # fence stays bespoke.
-    # The operator ruled on 2026-12-03 that `tft dev` on daniel-box reads the live page
-    # through the Service: it renders the page's files from a checkout around the snapshots
-    # the pod serves, so a front-end change shows on reload instead of after a release and a
-    # landing.
-    # The pod is pinned to daniel-server, so daniel-box's host arrives cross-node as
-    # daniel-box's flannel.1 address, which `netpol_baseline_node_cidrs` leaves out on
-    # purpose (k8s/vars.yml).
-    # Were the pod on daniel-box, its host would arrive as cni0, which the baseline already
-    # admits.
-    # COST: a netpol cannot filter by HTTP method, so any process on daniel-box can also PUT
-    # the notes. The route keeps its Authelia login; this admits one host address, never the
-    # LAN.
-    # The callers model (`netpol_from` / `netpol_fences`, shape in
-    # scripts/renderer/builders/edge.py:networkpolicy) renders same-namespace `app:` peers only.
+    # fence stays bespoke. `tft dev` there reads the live page through the Service, and any
+    # process on that host can also PUT the notes, a cost the operator accepted.
     return homelab_fence(
         ctx,
         "tft-assistant-dev-host",
@@ -521,32 +433,19 @@ def tft_assistant(ctx: Context) -> Manifest:
 def traefik(ctx: Context) -> Manifest:
     # DECIDED: traefik's fence is an ipBlock origin lock on :8443, a from-less :8000 and a
     # cross-namespace prometheus grant on :8080, so it stays bespoke.
-    # The callers model (`netpol_from` / `netpol_fences`, shape in
-    # scripts/renderer/builders/edge.py:networkpolicy) renders one TCP port admitting same-namespace
-    # `app:` peers, and its header rules out growing it to absorb another shape.
-    # ROLLBACK LEVER: each bespoke policy renders allow-all when `netpol_baseline_enforced`
-    # is false, since apply does not prune and `kubectl delete` is denied.
     return homelab_fence(
         ctx,
         "traefik",
         [
-            # THE PORTS ARE POD PORTS (8000, 8443), not Service ports: a NetworkPolicy
-            # matches after DNAT, so 80/443 would deny every in-cluster caller.
-            # :8000 stays open: it is the http->https redirect entrypoint, and the probe's
-            # control legs dial it.
+            # The http->https redirect entrypoint. These are pod ports, not Service ports,
+            # because a NetworkPolicy matches after DNAT.
             rule(ports=[port(8000)]),
-            # Origin lock: :8443 admits only netpol_baseline_traefik_https_sources, so an
-            # origin-direct client cannot skip Cloudflare's WAF and share one rate-limit
-            # bucket. Authenticated Origin Pulls sits on top.
-            # The pod CIDR is the WHOLE /16 on purpose: every pod here is a legitimate
-            # caller, and host callers need no /32.
-            # IPv4 only: an IPv6 ipBlock fences nothing in a single-stack cluster;
-            # dual-stack needs the defaults filter removed.
+            # The origin lock: a client that knows the origin's address cannot skip
+            # Cloudflare's WAF.
             rule(
                 fence_cidrs(ctx, "netpol_baseline_traefik_https_sources"),
                 [port(8443)],
             ),
-            # :8080: prometheus is cross-namespace.
             rule(
                 [namespaced(OBSERVABILITY, app_selector("prometheus"))],
                 [port(8080)],
@@ -561,11 +460,6 @@ def valheim(ctx: Context) -> Manifest:
     UDP needs BOTH ports: 2457 is the server-browser query port.
     """
     # DECIDED: valheim opens two UDP ports to every source, so this fence stays bespoke.
-    # The callers model (`netpol_from` / `netpol_fences`, shape in
-    # scripts/renderer/builders/edge.py:networkpolicy) renders one TCP port admitting same-namespace
-    # `app:` peers, and its header rules out growing it to absorb another shape.
-    # Do not reach for `from_apps: []`: it renders `from:` as null, which admits every
-    # source by accident rather than by statement.
     return homelab_fence(
         ctx, "valheim", [rule(ports=[port(2456, "UDP"), port(2457, "UDP")])]
     )
@@ -575,16 +469,9 @@ def wg_easy(ctx: Context) -> Manifest:
     """51820/UDP stays OPEN: clients dial from the internet and WireGuard authenticates by key, so an ipBlock is meaningless.
 
     51821/TCP: no rule; the baseline admits traefik and prometheus.
-    VPN clients cannot reach cluster IPs (`peer-cluster-drop`), so no policy needs
-    `app: wg-easy` as a peer.
     """
     # DECIDED: wg-easy's 51820/UDP listener is open to the internet, so this fence stays
     # bespoke.
-    # The callers model (`netpol_from` / `netpol_fences`, shape in
-    # scripts/renderer/builders/edge.py:networkpolicy) renders one TCP port admitting same-namespace
-    # `app:` peers, and its header rules out growing it to absorb another shape.
-    # Do not reach for `from_apps: []`: it renders `from:` as null, which admits every
-    # source by accident rather than by statement.
     return homelab_fence(ctx, "wg-easy", [rule(ports=[port(51820, "UDP")])])
 
 
@@ -608,14 +495,6 @@ def observability_baseline(ctx: Context) -> Manifest:
     """A NetworkPolicy selects pods only in its own namespace, so observability needs its own baseline."""
     # DECIDED: the observability baseline selects a whole other namespace and admits traefik
     # across namespaces plus node ipBlocks, so it stays bespoke.
-    # The callers model (`netpol_from` / `netpol_fences`, shape in
-    # scripts/renderer/builders/edge.py:networkpolicy) renders one TCP port admitting same-namespace
-    # `app:` peers, and its header rules out growing it to absorb another shape.
-    # Same opt-out selector as the homelab baseline, on this namespace's own scope variable.
-    # Nothing here is exempt: every pod carries the opt-in label already, and the rule below
-    # admits `podSelector: {}` — the whole namespace — so being selected changes nothing for
-    # a pod that exists. What it changes is a pod added LATER, which is unfenced by default
-    # under label scope and fenced by default under this one.
     return policy(
         "netpol-baseline-observability",
         ctx["k8s_observability_namespace"],
@@ -626,16 +505,8 @@ def observability_baseline(ctx: Context) -> Manifest:
                     # Traefik lives in the homelab namespace, so it needs a
                     # namespaceSelector.
                     namespaced(ctx["k8s_namespace"], app_selector("traefik")),
-                    # Intra-namespace: grafana -> prometheus/loki/tempo, prometheus ->
-                    # kube-state-metrics / the otel collector. This bare selector leans on
-                    # the namespace being SOLE-TENANT: observability is the only role that
-                    # renders into it (guarded by
-                    # tests/k8s/rendered_properties/test_rendered_properties.py). A second
-                    # role landing in the namespace would get free ingress to every
-                    # already-fenced pod here with no policy change of its own.
-                    # Enumerating each workload's pairwise edges would add review surface
-                    # without adding a boundary; the boundary that matters is the namespace
-                    # edge. A bare podSelector means observability only.
+                    # The whole namespace, which is sound while observability is the only
+                    # role that renders into it.
                     {"podSelector": {}},
                     *cidrs(ctx["netpol_baseline_obs_node_cidrs"]),
                 ]
@@ -646,15 +517,12 @@ def observability_baseline(ctx: Context) -> Manifest:
 
 
 def alertmanager_callers(ctx: Context) -> Manifest:
-    """`app: loki-homelab` admits the ruler and nothing else (one container, no sidecar).
+    """Who reaches Alertmanager from the homelab namespace.
 
     Other callers come from the observability baseline.
     """
     # DECIDED: alertmanager-callers sits in the observability namespace and admits
     # loki-homelab and karma from the homelab namespace, so it stays bespoke.
-    # The callers model (`netpol_from` / `netpol_fences`, shape in
-    # scripts/renderer/builders/edge.py:networkpolicy) renders one TCP port admitting same-namespace
-    # `app:` peers, and its header rules out growing it to absorb another shape.
     return observability_fence(
         ctx,
         "alertmanager-callers",
@@ -673,16 +541,12 @@ def alertmanager_callers(ctx: Context) -> Manifest:
 
 
 def loki_callers(ctx: Context) -> Manifest:
-    """Callers of THIS loki (observability): homelab-mcp via CLAUDE_LOKI_URL and airflow-task pods.
+    """Who reaches the observability loki, not `loki-homelab`, from the homelab namespace.
 
-    otelq, tempo and otel-collector arrive on host loopback via the node-CIDR ipBlock peer;
-    trimming it breaks otelq.
+    Host processes come from the observability baseline.
     """
     # DECIDED: loki-callers sits in the observability namespace and admits homelab-mcp and
     # airflow-task from the homelab namespace, so it stays bespoke.
-    # The callers model (`netpol_from` / `netpol_fences`, shape in
-    # scripts/renderer/builders/edge.py:networkpolicy) renders one TCP port admitting same-namespace
-    # `app:` peers, and its header rules out growing it to absorb another shape.
     return observability_fence(
         ctx,
         "loki-callers",
@@ -702,16 +566,12 @@ def loki_callers(ctx: Context) -> Manifest:
 
 
 def prometheus_callers(ctx: Context) -> Manifest:
-    """Seven callers: monitor-bridge, homepage, homelab-mcp, crowdsec-verify, airflow-task and karma (homelab namespace), and the soak Job in flux-system (stable label `app: soak`).
+    """Who reaches Prometheus from the homelab namespace, plus flux-system's soak Job.
 
-    Headlamp's Prometheus plugin is not admitted by pod: it arrives via the API server proxy
-    on the node-CIDR peer.
+    Host processes and the API server's proxy come from the observability baseline.
     """
     # DECIDED: prometheus-callers sits in the observability namespace and admits callers
     # from the homelab namespace and from flux-system, so it stays bespoke.
-    # The callers model (`netpol_from` / `netpol_fences`, shape in
-    # scripts/renderer/builders/edge.py:networkpolicy) renders one TCP port admitting same-namespace
-    # `app:` peers, and its header rules out growing it to absorb another shape.
     return observability_fence(
         ctx,
         "prometheus-callers",
@@ -730,13 +590,8 @@ def prometheus_callers(ctx: Context) -> Manifest:
                             "karma",
                         ),
                     ),
-                    # The soak Job is ONE item (`app: soak` in flux-system); the label is on
-                    # the POD template, not the Job.
                     namespaced("flux-system", app_selector("soak")),
                 ],
-                # Port 9090 is as fine as L3/L4 gets: safe only because Prometheus runs
-                # without the admin, lifecycle and remote-write flags; adding one turns this
-                # into a write grant for every caller.
                 [port(9090)],
             )
         ],
@@ -778,37 +633,14 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     `netpol-baseline-verify` depends on `netpol-baseline-deferred`, so the Job starts once the
     deferred observability policies have applied.
 
+    The pod must be on no caller list, because every `refused` row must refuse it.
+
     DECIDED: the spec carries a digest of every policy this builder writes, the deferred
-    observability four included. Those are what the Job tests, and the role renders no
-    Deployment whose roll could rename it. The target table renames it too, because the rows
-    reach the spec as JSON. A fence another role renders, such as flux's `allow-egress` or a
-    `netpol_role_owned` fence, does not rename the Job: reading it would be a cross-role
-    lookup, which `lib.k8s_role_callers` reads as a dependency. Such a fence is re-verified at
-    this role's next change.
+    observability four included, so a policy change reruns the Job. A fence another role
+    renders does not rerun it.
 
     DECIDED: the readiness gate is an initContainer, not a step of the main container's
-    script. It reads the API server, whose CA reaches `urlopen` through `SSL_CERT_FILE`. That
-    variable replaces the image's CA bundle, so the liveness leg, which verifies littlelink's
-    public certificate, could not run in the same container. The census admits no `ssl`
-    import that would give each request its own context.
-
-    The exempt-set check lists the `netpol-baseline-exempt` pods of each namespace whose scope
-    lever is `namespace`. It runs after the apply, so drift fails this Job and the revision's
-    soak acts on it. `tests/test_netpol_baseline_flux_gates.py` checks the levers at render
-    time, because a post-apply Job sees only the render they already coerced.
-
-    The caller census. The pod is `app: netpol-baseline-verify` and `netpol-probe: control`
-    in `k8s_namespace`. It execs into nothing, and it dials:
-
-    - kubernetes.default.svc:443, from the gate, for EndpointSlices and the exempt pods'
-      metadata. The API server runs on the host network, where no NetworkPolicy selects it;
-    - traefik:80, the control, which the `traefik` policy admits from every source;
-    - speedtest:80, the sentinel, which the `netpol_sentinel` policy admits by the
-      `netpol-probe: control` label this pod carries;
-    - www.local.<domain>:443 through traefik, which admits `k3s_pod_cidr` on pod port 8443;
-    - every `refused` row, each of which must refuse this pod, so no caller list may name
-      `netpol-baseline-verify`;
-    - pihole's DNS, reached through CoreDNS rather than from this pod.
+    script: its `SSL_CERT_FILE` replaces the image's CA bundle, which the liveness leg needs.
     """
     name = "netpol-baseline-verify"
     namespace = ctx["k8s_namespace"]
@@ -864,8 +696,6 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
         "template": {
             "metadata": {
                 "labels": {
-                    # No caller list in the repo names this label, so every `refused` row
-                    # must refuse it.
                     "app": name,
                     # Admits this pod to the sentinel (speedtest:80) and nothing else.
                     "netpol-probe": "control",

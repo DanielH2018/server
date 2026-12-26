@@ -7,11 +7,11 @@ Self-hosted LiveSync plugin. See repo-root `CLAUDE.md`.
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=livesync` gates the rollout
 - **Image:** `couchdb` (`livesync_k8s_image`)
-- **Route:** none (its builder writes no `ingressroute.yaml`)
+- **Route:** `livesync.local.<domain>` (no browser page), no Authelia
 - **Claim:** `livesync-data` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
-- **Host: daniel-box (k8s).** `local.ini.j2` lives in this role's `templates/`, rendered into
+- **The pod prefers daniel-server.** `local.ini.j2` lives in this role's `templates/`, rendered into
   the ConfigMap.
   Edit CouchDB config HERE, then merge; `promote` applies it.
 - **Port:** 5984
@@ -71,9 +71,11 @@ Self-hosted LiveSync plugin. See repo-root `CLAUDE.md`.
   `/opt/couchdb/data`, which is the claim, and to `local.d/`, which is an emptyDir. It logs to
   stderr, and the image's `vm.args` sets no `-name`, so the node is `nonode@nohost` and writes
   no Erlang cookie. The entrypoint runs as root under `set -e`, and it `chown`s and `chmod`s
-  everything under `/opt/couchdb` that is not `couchdb:couchdb` with modes 0755/0644. The
-  `couchdb:3.5.3` image ships every file that way, so those passes touch only the mounts. An
-  image bump that ships one root-owned or off-mode file under `/opt/couchdb` makes the pass
+  everything under `/opt/couchdb` that is not `couchdb:couchdb` with modes 0755/0644, except
+  the code directories (`bin`, `erts-*`, `lib`, `releases`, `share`), which the image ships
+  root-owned. Every other file in the `couchdb:3.5.4` image already has that owner and mode, so
+  those passes touch only the mounts. An
+  image bump that ships one root-owned or off-mode file outside the code directories makes the pass
   fail on the read-only root, and the container exits with nothing logged. When that happens,
   revert the image bump; the claim is untouched, so a volume revert is never the answer.
 - **Smoosh and `_compact` reclaim only MVCC revision bloat, not live chunk growth.** Compare

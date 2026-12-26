@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Every `k8s/services.yml` entry must name a role that deploys it.
 
-AN ENTRY WITH NO ROLE DEPLOYS NOTHING. A k8s entry needs k8s/roles/<name>/. The Pi's
-services are `compose_services` entries, which the `homelab-daniel-pi` package deploys
-(ADR-0013).
+AN ENTRY WITH NO ROLE DEPLOYS NOTHING. A k8s entry needs k8s/roles/<name>/.
 
 Run: uv run pytest tests/deploy/test_containers_list_roles_exist.py
 """

@@ -3,7 +3,6 @@
 # moving a pin, regenerate it with `renovate_extract.py write <report>`.
 # manager	file	depName	datasource	digest	packageName
 dockerfile	k8s/roles/airflow/templates/Dockerfile.j2	apache/airflow	docker	digest	-
-dockerfile	k8s/roles/bazarr/templates/Dockerfile.j2	lscr.io/linuxserver/bazarr	docker	digest	-
 dockerfile	k8s/roles/code-server/templates/Dockerfile.j2	lscr.io/linuxserver/code-server	docker	digest	-
 dockerfile	k8s/roles/crowdsec/templates/Dockerfile.j2	crowdsecurity/crowdsec	docker	digest	-
 dockerfile	k8s/roles/home-assistant/templates/Dockerfile.j2	lscr.io/linuxserver/homeassistant	docker	digest	-
@@ -15,7 +14,6 @@ dockerfile	k8s/roles/lidarr/templates/Dockerfile.j2	lscr.io/linuxserver/lidarr	d
 dockerfile	k8s/roles/n8n/templates/Dockerfile-runners.j2	n8nio/runners	docker	digest	-
 dockerfile	k8s/roles/n8n/templates/Dockerfile.j2	n8nio/n8n	docker	digest	-
 dockerfile	k8s/roles/nut/templates/Dockerfile.j2	debian	docker	digest	-
-dockerfile	k8s/roles/pi-peer-backup/templates/Dockerfile.j2	alpine	docker	digest	-
 dockerfile	k8s/roles/qbittorrent/templates/Dockerfile.j2	lscr.io/linuxserver/qbittorrent	docker	digest	-
 dockerfile	k8s/roles/radarr/templates/Dockerfile.j2	lscr.io/linuxserver/radarr	docker	digest	-
 dockerfile	k8s/roles/sonarr/templates/Dockerfile.j2	lscr.io/linuxserver/sonarr	docker	digest	-
@@ -49,12 +47,6 @@ regex	hosts/bootstrap-host.sh	goreleaser/nfpm	github-release-attachments	digest	
 regex	hosts/bootstrap-host.sh	k3s-io/k3s	github-releases	-	-
 regex	hosts/components/claude-code/component.yml	@playwright/mcp	npm	-	-
 regex	hosts/components/claude-code/component.yml	node	node-version	-	-
-regex	hosts/components/pi-compose/services/autoheal/compose.yaml.j2	lscr.io/linuxserver/socket-proxy	docker	digest	-
-regex	hosts/components/pi-compose/services/autoheal/compose.yaml.j2	willfarrell/autoheal	docker	digest	-
-regex	hosts/components/pi-docker/component.yml	containerd.io	deb	-	-
-regex	hosts/components/pi-docker/component.yml	docker-buildx-plugin	deb	-	-
-regex	hosts/components/pi-docker/component.yml	docker-ce	deb	-	-
-regex	hosts/components/pi-docker/component.yml	docker-compose-plugin	deb	-	-
 regex	hosts/packages/homelab-tools/package.yml	astral-sh/uv	github-release-attachments	digest	-
 regex	hosts/packages/homelab-tools/package.yml	astral-sh/uv	github-release-attachments	digest	-
 regex	hosts/packages/homelab-tools/package.yml	coredns/coredns	github-release-attachments	digest	-
@@ -110,13 +102,9 @@ regex	k8s/roles/homelab-mcp/templates/Dockerfile.j2	httpx	pypi	-	-
 regex	k8s/roles/homelab-mcp/templates/Dockerfile.j2	mcp	pypi	-	-
 regex	k8s/roles/homelab-mcp/templates/Dockerfile.j2	uvicorn	pypi	-	-
 regex	k8s/roles/homepage/defaults/main.yml	ghcr.io/gethomepage/homepage	docker	digest	-
-regex	k8s/roles/jellyfin/defaults/main.yml	danieladov/jellyfin-plugin-mergeversions	github-releases	-	-
-regex	k8s/roles/jellyfin/defaults/main.yml	danieladov/jellyfin-plugin-mergeversions	github-releases	-	-
 regex	k8s/roles/jellyfin/defaults/main.yml	intro-skipper/intro-skipper	github-releases	-	-
 regex	k8s/roles/jellyfin/defaults/main.yml	intro-skipper/intro-skipper	github-releases	-	-
 regex	k8s/roles/jellyfin/defaults/main.yml	intro-skipper/intro-skipper	github-releases	-	-
-regex	k8s/roles/jellyfin/defaults/main.yml	jellyfin/jellyfin-plugin-webhook	github-releases	-	-
-regex	k8s/roles/jellyfin/defaults/main.yml	jellyfin/jellyfin-plugin-webhook	github-releases	-	-
 regex	k8s/roles/jellyfin/defaults/main.yml	lscr.io/linuxserver/jellyfin	docker	digest	-
 regex	k8s/roles/jellyfin/defaults/main.yml	vosmiic/jellyfin-ani-sync	github-releases	-	-
 regex	k8s/roles/jellyfin/defaults/main.yml	vosmiic/jellyfin-ani-sync	github-releases	-	-
@@ -158,9 +146,6 @@ regex	k8s/roles/pihole/defaults/main.yml	pihole/pihole	docker	digest	-
 regex	k8s/roles/prowlarr/defaults/main.yml	ghcr.io/flaresolverr/flaresolverr	docker	digest	-
 regex	k8s/roles/prowlarr/defaults/main.yml	lscr.io/linuxserver/prowlarr	docker	digest	-
 regex	k8s/roles/qui/defaults/main.yml	ghcr.io/autobrr/qui	docker	digest	-
-regex	k8s/roles/scrutiny/defaults/main.yml	ghcr.io/analogj/scrutiny	docker	digest	-
-regex	k8s/roles/scrutiny/defaults/main.yml	ghcr.io/analogj/scrutiny	docker	digest	-
-regex	k8s/roles/scrutiny/defaults/main.yml	influxdb	docker	digest	-
 regex	k8s/roles/slskd/defaults/main.yml	ghcr.io/mrusse/soularr	docker	digest	-
 regex	k8s/roles/slskd/defaults/main.yml	slskd/slskd	docker	digest	-
 regex	k8s/roles/smartctl-exporter/defaults/main.yml	prometheuscommunity/smartctl-exporter	docker	digest	-

@@ -23,7 +23,6 @@ def row(
     batch: str,
     state: str,
     line: str = "",
-    awaiting: bool = False,
     throttled: bool = False,
 ) -> dict:
     """One row as `status --json` prints it; `host`, `branch` and `pr_url` are not read."""
@@ -34,7 +33,6 @@ def row(
         "state": state,
         "pr_url": "",
         "line": line or f"{batch} on daniel-box: {state}",
-        "awaiting_lander": awaiting,
         "throttled": throttled,
     }
 
@@ -63,15 +61,6 @@ def test_every_batch_done_is_finished_and_counts_them():
     assert json.loads(reading.to_json()) == {
         "state": "finished",
         "detail": "2 batches finished",
-    }
-
-
-def test_a_done_batch_awaiting_the_server_lander_keeps_the_wait_open():
-    rows = [row("a", "done", awaiting=True), row("b", "landed")]
-    reading = wait_probe.read(["r1"], status(r1=(0, rows)))
-    assert json.loads(reading.to_json()) == {
-        "state": "running",
-        "detail": "0 running; 1 finished; 1 awaiting the server lander",
     }
 
 

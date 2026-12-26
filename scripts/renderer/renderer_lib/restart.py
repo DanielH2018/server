@@ -52,11 +52,9 @@ RESTART_ANNOTATION = "checksum/restart"
 # The kinds `kubectl rollout restart` acts on.
 WORKLOAD_KINDS = frozenset({"Deployment", "DaemonSet", "StatefulSet"})
 # DECIDED: these ConfigMaps never move `checksum/restart`. Their reader re-reads the mount by
-# itself, and a roll of either reader costs an outage, because both are `Recreate`. Grafana's file
-# provisioner re-reads each `grafana-dashboards-<folder>` every `updateIntervalSeconds` (30).
-# Prometheus reloads `prometheus-rules` under `--config.auto-reload` (the `DECIDED: rules reload
-# in place` marker in observability's builder). `pod_references` still reports them, for the outside-role reference test.
-RELOADED_IN_PLACE = ("grafana-dashboards-*", "prometheus-rules")
+# itself, and a roll of either reader costs an outage, because both are `Recreate`.
+# `pod_references` still reports them, for the outside-role reference test.
+RELOADED_IN_PLACE = ("grafana-dashboards-*", "prometheus-config", "prometheus-rules")
 
 Ref = tuple[str, str]
 

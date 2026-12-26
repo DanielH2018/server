@@ -22,7 +22,6 @@ merge adds: the venv gains it when `homelab-checkout-sync` next runs.
 | every target's applied SHA is the merge or descends from it, with reconcile at 1 | returns |
 | a target reached only through shared packages: each one's installed SHA instead | returns |
 | a target's `homelab_host_reconcile_ok` at 0 | `deploy-failed`, exit 1 |
-| a target whose compose files change has no passing `homelab_compose_up_result` at that SHA | keeps waiting |
 | a target's first-parent package ships no enable link for the updater's timer | `deferred`, exit 75 |
 | a target's deadline is more than 45 minutes away | `deferred`, exit 75 |
 | a target is still unsettled past its deadline | `deferred`, exit 75 |
@@ -56,7 +55,6 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 
-from deploy_tools.land_lib.compose_wait import compose_settled, touches_compose
 from deploy_tools.land_lib.host_prometheus import (
     OBSERVABILITY_DEFAULTS,
     PrometheusUnreachable,
@@ -84,13 +82,11 @@ from lib.git import git as run_git
 from lib.repo_paths import REPO
 from lib.systemd_timer import timer_settings
 
-# The renderer's host mode, run from a gate snapshot's root. A daniel-pi render takes about
-# 2s; the bound stops a wedged one, which `host_targets` reads as a failed render.
-# DECIDED: `sync=False`. Both snapshots share the primary's `.venv`, and `uv.lock` is a
-# HOST_INPUTS member, so a synced render would upgrade that venv at the merge commit and
-# downgrade it at the first parent while a session or `homelab-checkout-sync` may be using
-# it. A render that needs a dependency the venv lacks fails instead, and a failed render
-# waits on every host.
+# The renderer's host mode, run from a gate snapshot's root. HOST_RENDER_TIMEOUT stops a wedged
+# render, which `host_targets` reads as a failed one, and a failed render waits on every host.
+# DECIDED: `sync=False`. Both snapshots share the primary's `.venv`, and their `uv.lock` can
+# differ, so a synced render would change that venv while a session or `homelab-checkout-sync`
+# may be using it.
 RENDERER = "scripts/renderer/homelab_render.py"
 HOST_RENDER_TIMEOUT = 300
 MISSING_MODULE = re.compile(r"ModuleNotFoundError: No module named '([^'.]+)")
@@ -129,8 +125,6 @@ class HostTarget:
         triggers: The timer's triggers with the host's drop-in applied, as
             `systemd_timer.timer_settings` returns them. None when unknown.
         delay: The timer's `RandomizedDelaySec`, in seconds.
-        compose: Whether the merge changes the files the package installs under
-            `/usr/lib/homelab/compose/`, so the wait also needs `compose_wait`'s condition.
         via: The shared packages the merge reaches the host through when its own package is
             unchanged, so the builder republishes only those and `settled` reads their
             installed versions. Empty when the merge changes the host's own package.
@@ -140,7 +134,6 @@ class HostTarget:
     armed: bool | None = None
     triggers: dict[str, list[str]] | None = None
     delay: int = 0
-    compose: bool = False
     via: frozenset[str] = frozenset()
 
     @property
@@ -274,10 +267,7 @@ def host_targets(
                 return _every_host(primary, merge, reads)
             via = frozenset() if new != old else changed_installs(host, new, shared)
             if new != old or via:
-                target = _target(host, old, at_parent)
-                targets.append(
-                    replace(target, compose=touches_compose(old, new), via=via)
-                )
+                targets.append(replace(_target(host, old, at_parent), via=via))
         return targets
 
 
@@ -359,9 +349,8 @@ def _target(host: str, old: HostTree, at_parent: Path) -> HostTarget:
     """`host` as a target, armed and scheduled the way its first-parent package is.
 
     DECIDED: both the enable link and the schedule come from the first parent's render, never
-    the merge commit's (H3.9a item 5). Before the builder publishes this merge, a host holds at
-    best the first parent's package, so a link or a drop-in that arrives in this merge changes
-    nothing until an updater run installs it.
+    the merge commit's, because a host holds at best the first parent's package until an updater
+    run installs this merge.
     """
     armed = _links(old, UPDATER_TIMER)
     shared = at_parent / SHARED_TIMER
@@ -530,10 +519,7 @@ def wait_for_hosts(
             pending = [
                 t
                 for t in pending
-                if not (
-                    settled(t, states.get(t.host), merge, primary, reads)
-                    and _compose_ok(t, merge, primary, reads)
-                )
+                if not settled(t, states.get(t.host), merge, primary, reads)
             ]
         ln.transitions.progress(
             len(targets) - len(pending), len(targets), "hosts applied"
@@ -562,17 +548,6 @@ def wait_for_hosts(
             _defer(ln, head, reasons, late, merge, green_at, reads, None)
         progress(f"waiting for hosts to apply: {', '.join(t.host for t in pending)}")
         reads.sleep(POLL_S)
-
-
-def _compose_ok(t: HostTarget, merge: str, primary: Path, reads: HostReads) -> bool:
-    """True for a target without the compose condition; else whether its last run passed."""
-    if not t.compose:
-        return True
-    try:
-        return compose_settled(t.host, merge, primary, reads, covers, query)
-    except PrometheusUnreachable, OSError, ValueError, KeyError, IndexError, TypeError:
-        say(f"{t.host}: the compose result could not be read; not settled")
-        return False
 
 
 def _poll(pending: list[HostTarget], reads: HostReads) -> dict[str, HostState] | None:
@@ -634,11 +609,8 @@ def _unwaitable(
     one this cannot read, waits the full 45 minutes rather than being refused, so a failure
     waits rather than skips (H3.9a item 2).
 
-    DECIDED: the deadline counts fires after `green_at`, never after the merge. No host can
-    apply a merge before master CI is green at it, and host-package CI runs about 34 minutes,
-    longer than a merge-anchored deadline. Anchored on the merge, 24 of 51 host deferrals in
-    the 14 days to 2026-11-09 had passed their deadline before CI went green, and every host
-    in the 45 never re-run applied the merge later, at a median of 15 minutes.
+    DECIDED: the deadline counts fires after `green_at`, never after the merge, because no host
+    can apply a merge before master CI is green at it.
     """
     reasons = {}
     for target in pending:

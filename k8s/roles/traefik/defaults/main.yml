@@ -3,7 +3,7 @@
 # bouncer and the Authelia forward-auth chain, so a re-pull must not change it underneath. The
 # tag alone is exact but mutable; the digest makes the pull reproducible. Renovate updates
 # `tag@sha256:` pairs in place, as it does for wg_easy_k8s_image.
-traefik_k8s_image: traefik:v3.8.2@sha256:941d9c397e4e3a22376d0c7d188c441375f42ff6314330a67ab9ea5a21c32968
+traefik_k8s_image: traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
 
 # The CRDs are a role of their own, `traefik-crds`, whose defaults pin its in-tree copy of
 # upstream's definitions. That copy's version must share this image's minor:
@@ -24,32 +24,25 @@ traefik_k8s_ping_port: 8082
 # Traefik's image has no passwd entry requirement; this UID owns the acme PVC via fsGroup.
 traefik_k8s_uid: 65532
 
-# Per-cluster subsystem switches. Both are true for prod and false for a staging cluster that
-# has neither a Cloudflare account nor the SOPS keys behind one. They gate file-list inclusion,
-# not just template branches, because the ACME half spans a PVC, a Secret, an init container and
-# two volumes as well as the resolver block.
+# Per-cluster subsystem switches: true for prod, and false for a staging cluster that lacks what
+# they need. They gate file-list inclusion, not just template branches, because the ACME half
+# spans a PVC, a Secret, an init container and two volumes as well as the resolver block.
 #
 # DECIDED: these are one-way for a cluster that has already deployed with them on. traefik's
 # tag prunes, so dropping a name from the file lists makes Flux delete the live object at the
-# next promotion. Flipping either to false on prod therefore sheds a subsystem the edge
-# still serves.
-# The flags exist so a new cluster can come up without the subsystem, not so prod can shed it.
+# next promotion.
+
 # Namespaces this cluster's Traefik watches. The builder writes one namespaced Role per
 # entry, and the static config lists the same set as `providers.kubernetesCRD.namespaces`.
-# ONE variable, so the two cannot drift.
 # ENFORCED by tests/services/traefik/test_traefik_watched_namespaces.py, which compares the RENDERED
 # manifests (Role namespaces vs the provider list), not the templates' text.
 #
 # Scoped to named namespaces: Traefik should not pick up an IngressRoute someone drops in an
 # arbitrary one (kube-system in particular). `allowCrossNamespace` stays OFF, so every watched
-# namespace carries its own copies of the rate-limit and authelia Middlewares rather than
-# reaching into another's.
+# namespace carries its own copies of the rate-limit and authelia Middlewares.
 #
 # DECIDED 2026-08-28: per-cluster, because an entry must name a namespace that EXISTS at
-# deploy time. The two failure modes are asymmetric and both are per-cluster facts:
-# a namespace Traefik watches with no Role fails SILENTLY (informers never sync, the host
-# a Role for an absent namespace fails LOUDLY (`namespaces "observability" not found` aborts the
-# deploy), because a cluster whose subset lacks observability has nothing else to create it.
+# deploy time: Flux cannot apply a Role into an absent one.
 traefik_k8s_watched_namespaces:
   - "{{ k8s_namespace }}"
   - "{{ k8s_observability_namespace }}"
@@ -61,36 +54,27 @@ traefik_k8s_manage_acme: true
 # `crowdsec:8080` does not resolve there, so every start of the agent fails, and the bouncer blocks
 # requests once its LAPI pulls keep failing.
 #
-# DECIDED: role-local, and paired with authelia_k8s_manage_crowdsec rather than shared. The
-# two surfaces are asymmetric: Traefik carries a bouncer plugin and a Middleware and
-# ENFORCES bans, where Authelia carries only an agent and produces the failed-login lines
-# the scenarios read.
+# DECIDED: role-local, and paired with authelia_k8s_manage_crowdsec rather than shared, because
+# Traefik enforces bans, where Authelia only produces the failed-login lines the scenarios read.
 traefik_k8s_manage_crowdsec: true
 
 # The `traefik-precheck` Job, which refuses a bouncer key the LAPI rejects before Traefik rolls
 # (`k8s/roles/traefik/builder.py:precheck`). Off renders no Job, ConfigMap or Secret, and
 # `traefik-precheck` keeps only the ServiceAccount. It renders nothing either while
 # `traefik_k8s_manage_crowdsec` is false.
+# A change that removes the fence peer sets this false first, and re-enabling takes two steps too.
 #
-# DECIDED: the Job and its fence peer land in separate revisions, the peer first. #6095 landed
-# the `traefik-precheck` peer in netpol-baseline's `builder.py:crowdsec` with this
-# false, and the flag went true once the live `crowdsec` NetworkPolicy listed the peer. Both in
-# one revision deadlock: the fence refuses the Job, the failed Job holds `traefik`, and
-# netpol-baseline, which applies after `traefik`, never applies the peer. So a change that
-# removes the peer sets this false first, and re-enabling takes the same two steps.
-# The docstring of `k8s/roles/traefik/builder.py:precheck` has the full chain.
+# DECIDED: the Job and its fence peer land in separate revisions, the peer first. In one revision
+# the fence refuses the Job, the failed Job holds `traefik`, and netpol-baseline, which applies
+# after `traefik`, never applies the peer.
 traefik_k8s_bouncer_key_precheck: true
 
 # The file-provider token gate (`config/livesync-gate.yml.j2`) and the file provider that
 # reads it. False for a cluster that runs neither CouchDB nor homelab-mcp, which are what
 # every router in that file routes to.
 #
-# DECIDED: a flag, not generated staging tokens. Slice 2a recorded the opposite — that
-# generated values would render harmlessly — and that was wrong twice. The routers name
-# backends a staging cluster does not run, so it is the same class as CrowdSec rather than
-# an inert Secret. And staging's secrets file is encrypted to daniel-server's key alone and
-# holds exactly one key by design, so minting tokens into it is operator work on that host,
-# not something a deploy can arrange.
+# DECIDED: a flag, not generated staging tokens, because the routers name backends a staging
+# cluster does not run.
 traefik_k8s_manage_livesync_gate: true
 
 # Empty is production; staging while iterating avoids the shared 5/week duplicate-cert limit.
@@ -122,13 +106,13 @@ image_builder_uses: [crowdsec]
 # start. After a version bump, refresh the copy; CI fails until the two agree:
 #   uv run python scripts/dev/vendor_manifest.py traefik
 # renovate: datasource=github-releases depName=maxlerebourg/crowdsec-bouncer-traefik-plugin
-traefik_k8s_bouncer_plugin_version: v1.8.4
+traefik_k8s_bouncer_plugin_version: v1.8.5
 traefik_k8s_bouncer_plugin_module: github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin
 traefik_k8s_vendored_plugins:
   - name: crowdsec-bouncer
     url: "https://{{ traefik_k8s_bouncer_plugin_module }}/archive/refs/tags/{{ traefik_k8s_bouncer_plugin_version }}.tar.gz"
-    fetched_url: "https://github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin/archive/refs/tags/v1.8.4.tar.gz"
-    tree_sha256: "6fe70c2dfbdb8a7f9d25984f2e057fca2ed185abf6035ab9bf45e6ddcaeafee6"
+    fetched_url: "https://github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin/archive/refs/tags/v1.8.5.tar.gz"
+    tree_sha256: "8680d9eaef6da5f35b2f4bc6fea773d57a8721683403c2bed9befd7dcbd346d8"
 
 # In-repo local plugin, no version to pin. The name and module must agree with the manifest's
 # `import`; tests/k8s/edge/test_traefik_local_plugins.py checks them.

@@ -70,7 +70,6 @@ _LANDABLE_PR = {
     "author": {"login": own_surface.AUTHOR},
     "body": "",
     "files": [],
-    "isDraft": False,
 }
 _RECORD_CHANGES = st.fixed_dictionaries(
     {},
@@ -86,7 +85,6 @@ _RECORD_CHANGES = st.fixed_dictionaries(
 _PR_CHANGES = st.fixed_dictionaries(
     {},
     optional={
-        "isDraft": st.just(True),
         "files": st.just([{"path": ".github/workflows/ci.yml"}]),
         "body": st.sampled_from([None, SENTENCE]),
     },

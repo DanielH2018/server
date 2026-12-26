@@ -18,21 +18,16 @@
 # k3s defaults and the pin's template are k3s-server's, loaded through `component: k3s-server`, so
 # the two nodes cannot fork them.
 #
-# DECIDED: the wifi fallback reaches /etc/netplan through a copy, never an output's symlink.
-# `netplan generate` fails on a dangling link in that directory, so a
-# missing SOPS key would take every link down at the next boot. `homelab-netplan-wifi` installs
-# the rendered file only after it passes the generator, and leaves the old file otherwise. The
-# copy has no owner in dpkg, so emptying `k3s_node_wifi_link` is the way back: the next package
-# drops the output and the units, and the `legacy:` entries retire both copies. Do that before
-# dropping this component, which would leave the installed file behind.
+# The wifi fallback's copy in /etc/netplan has no owner in dpkg, so emptying `k3s_node_wifi_link`
+# is the way back: the next package drops the output and the units, and the `legacy:` entries
+# retire both copies. Do that before dropping this component, which would leave the file behind.
 #
 # Both netplan files carry `manual:systemd-networkd.service`: `netplan apply` reconfigures the
 # link an SSH session rides on, so a change goes live at the next boot.
 #
 # FORWARD-ONLY for the address pin. Reverting the PR that added it deletes the file, and an agent
-# that boots while the gateway's DHCP is down cannot bind server_ip. A revert therefore owes
-# `k3s-bringup.yml -e pin_agent_address=daniel-server --tags node-address` on daniel-server before
-# the next reboot (operator-only); the revert restores that play's tasks.
+# that boots while the gateway's DHCP is down cannot bind server_ip. After a revert, restore
+# /etc/netplan/90-homelab-static-address.yaml by hand before the next reboot (operator-only).
 #
 # The read-only kubeconfig is k3s-server's script, unit, token output and shell profile,
 # borrowed whole. Sessions and landings run on this node too, and without it every cluster read
@@ -40,6 +35,10 @@
 #
 # kubelet's graceful node shutdown, its logind delay and the lock check are k3s-server's files
 # too, shipped here under the agent's activation.
+#
+# DECIDED: the wifi fallback reaches /etc/netplan through a copy, never an output's symlink.
+# `netplan generate` fails on a dangling link there, so a missing SOPS key would take every link
+# down at the next boot.
 component: k3s-server
 depends:
   - open-iscsi
@@ -53,7 +52,12 @@ defaults:
   k3s_readonly_kubeconfig_ca_source: /var/lib/rancher/k3s/agent/server-ca.crt
   # Same path in the k3s-server component, because Alloy tails one literal on every node.
   k3s_log_file: /var/log/k3s.log
-  # Each key is a flag name without `--`; a repeatable flag is a list.
+  # `key=value:effect` taints, which kubelet applies only when the node first registers.
+  k3s_agent_node_taints: []
+  # DECIDED: on daniel-server user.slice counts. The Claude sessions there compete with pods for
+  # memory.
+  k3s_agent_system_reserved_memory: 4Gi
+  # Each key is a flag name without `--`; a repeatable flag is a list. An empty list is left out.
   # A change goes live at the agent's next start: daniel-server's package lists no `k3s-restart`.
   k3s_agent_config:
     node-ip: "{{ server_ip }}"
@@ -61,6 +65,7 @@ defaults:
     # this cluster never sets. The label stays: removing it changes the agent's flags for nothing.
     node-label:
       - node.longhorn.io/create-default-disk=false
+    node-taint: "{{ k3s_agent_node_taints }}"
     # image-gc starts below Longhorn's 75% replica floor; the low threshold must stay below the high
     # one.
     # seccomp-default applies at container creation: running pods keep their profile until
@@ -69,8 +74,7 @@ defaults:
       - allowed-unsafe-sysctls=net.ipv4.conf.all.src_valid_mark,net.ipv4.ip_forward
       - image-gc-high-threshold=65
       - image-gc-low-threshold=55
-      # DECIDED: user.slice counts. The Claude sessions there compete with pods for memory.
-      - system-reserved=memory=4Gi
+      - "system-reserved=memory={{ k3s_agent_system_reserved_memory }}"
       - seccomp-default=true
 files:
   - {src: templates/50-homelab.conf.j2, dst: /usr/lib/systemd/system/k3s-agent.service.d/50-homelab.conf, activate: "manual:k3s-agent.service"}
@@ -87,12 +91,10 @@ files:
   - {src: templates/registries.yaml.j2, dst: /etc/rancher/k3s/registries.yaml, mode: "0600", activate: "manual:k3s-agent.service"}
   - {src: "component:templates/kubelet-graceful-shutdown.conf.j2", dst: /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/50-homelab-graceful-shutdown.conf, mode: "0644", activate: "manual:k3s-agent.service"}
   - {src: "component:templates/logind-kubelet-shutdown.conf.j2", dst: /usr/lib/systemd/logind.conf.d/zz-homelab-kubelet-shutdown.conf, activate: "reload:systemd-logind.service"}
-  - {src: "component:files/kubelet-shutdown-lock-check.sh", dst: /usr/lib/homelab/kubelet-shutdown-lock-check, mode: "0755"}
+  - {src: "component:templates/kubelet-shutdown-lock-check.sh.j2", dst: /usr/lib/homelab/kubelet-shutdown-lock-check, mode: "0755"}
   - {src: "component:units/homelab-kubelet-shutdown-lock.service", dst: /usr/lib/systemd/system/homelab-kubelet-shutdown-lock.service}
-  - {src: "component:units/homelab-kubelet-shutdown-lock.timer", dst: /usr/lib/systemd/system/homelab-kubelet-shutdown-lock.timer}
-  - {src: "component:files/wired-gateway-check.sh", dst: /usr/lib/homelab/wired-gateway-check, mode: "0755", when: "k3s_node_static_link | length > 0"}
+  - {src: "component:templates/wired-gateway-check.sh.j2", dst: /usr/lib/homelab/wired-gateway-check, mode: "0755", when: "k3s_node_static_link | length > 0"}
   - {src: "component:units/homelab-wired-gateway.service.j2", dst: /usr/lib/systemd/system/homelab-wired-gateway.service, when: "k3s_node_static_link | length > 0"}
-  - {src: "component:units/homelab-wired-gateway.timer", dst: /usr/lib/systemd/system/homelab-wired-gateway.timer, when: "k3s_node_static_link | length > 0"}
   - {src: templates/logrotate-k3s-agent.j2, dst: /etc/logrotate.d/k3s-agent}
   - {src: templates/tmpfiles-k3s-agent.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-k3s-agent.conf}
   # Longhorn's devices must stay out of multipathd's reach, or mounts fail.
@@ -135,9 +137,6 @@ enable:
   homelab-kubepods-memory-low.path: paths.target
   homelab-wired-gateway.timer: {target: timers.target, when: "k3s_node_static_link | length > 0"}
   homelab-netplan-wifi.service: {target: multi-user.target, when: "k3s_node_wifi_link | length > 0"}
-checks:
-  kubelet-shutdown-lock: {timer: homelab-kubelet-shutdown-lock.timer, own_rule: KubeletShutdownLockMissing}
-  wired-gateway: {timer: homelab-wired-gateway.timer, own_rule: WiredGatewayUnreachable}
 legacy:
   # Emptying a link is the way back from the pin: the next package drops the file and this retires
   # any left copy.

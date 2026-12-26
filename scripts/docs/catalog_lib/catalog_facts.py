@@ -14,14 +14,16 @@ from typing import Any
 from docs.catalog_lib.catalog_model import K8S_ROLES, UNKNOWN
 from lib.container_entry import gated
 from lib.k8s_objects import K8sObject
-from lib.k8s_roles import resolved_manifest_files
 from lib.k8s_yaml import find_claim_name_refs
 from lib.repo_paths import has_builder
 from docs.catalog_lib.route_facts import (
+    NO_ROUTE,
     built_manifest_texts,
     has_page,
+    has_route,
     reachability,
     route_cell,
+    route_label,
 )
 from renderer.renderer_lib.bundle import PATCHES_DIR
 from renderer.renderer_lib.documents import parse_documents
@@ -156,23 +158,21 @@ def k8s_route(
     entry: dict[str, Any],
     k8s_roles: Path = K8S_ROLES,
 ) -> str:
-    """Derive a k8s service's route cell from the IngressRoute its role renders, if any.
+    """Derive a k8s service's route cell from what the edge routes to it, if anything.
 
     Args:
         entry: The service's `containers_list` entry.
         k8s_roles: Root directory of the k8s roles.
 
     Returns:
-        A route cell string, or "no route (infra role)" when the role has no IngressRoute.
+        A route cell string, or `NO_ROUTE` when the edge routes nothing to it.
     """
-    name = entry["name"]
-    role_dir = k8s_roles / name
-    if "ingressroute.yaml" not in resolved_manifest_files(name, k8s_roles, entry):
-        return "no route (infra role)"
-    label = entry.get("hostname") or name
+    role_dir = k8s_roles / entry["name"]
+    if not has_route(role_dir, entry):
+        return NO_ROUTE
     # Reachability comes from route_facts so this page and networking.md cannot disagree.
     return route_cell(
-        label,
+        route_label(role_dir, entry),
         reachability(role_dir, entry),
         page=has_page(role_dir, entry),
     )
@@ -181,8 +181,9 @@ def k8s_route(
 # `auth_tier` is what the authelia role renders into access_control.
 
 
-def auth_tier(entry: dict[str, Any]) -> str:
+def auth_tier(entry: dict[str, Any], route: str) -> str:
+    """The auth cell of a service whose route cell is `route`."""
     if not gated(entry):
-        return "none (public/no-auth)" if "auth_exempt" in entry else "none (no route)"
+        return "none (no route)" if route == NO_ROUTE else "none (public/no-auth)"
     policy = entry.get("auth_tier")
     return f"Authelia {policy}" if policy else "Authelia"

@@ -47,9 +47,8 @@ NOT_FAILURES = frozenset(
     }
 )
 # DECIDED: a held promotion is not counted. One DEPLOY_HOLD ends every PR merged while it
-# stands, so one hold read as five failures in a week, and the failure that set it (a soak, a
-# reconcile) is counted on its own landing. A refusal for a missing approval or a closed PR
-# describes the PR, like MERGE_CONFLICT above.
+# stands, and the failure that set it is counted on its own landing. A refusal for a missing
+# approval or a closed PR describes the PR, not the pipeline.
 NOT_FAILURE_CAUSES = outcome.PROMOTION_CAUSES | {
     outcome.Cause.NEEDS_APPROVAL,
     outcome.Cause.PR_CLOSED,

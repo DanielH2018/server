@@ -391,9 +391,10 @@ def attach_vendored(
     and the patches under `patches`. `<tag>-deferred` gets none.
 
     DECIDED: attached last, after the restart stamp, the prune label and the SOPS copies,
-    because each of those edits rendered text or rebuilds the kustomization. Upstream bytes
-    stay as upstream wrote them, so the sha256 pin still describes what Flux applies. A
-    Namespace in an upstream file therefore carries no prune label; the plumbing tags that
+    because each of those edits rendered text or rebuilds the kustomization, and the sha256 pin
+    must describe the upstream bytes Flux applies.
+
+    A Namespace in an upstream file therefore carries no prune label; the plumbing tags that
     vendor set `flux_prune: false`, which leaves every object of the tag in place anyway.
 
     Args:

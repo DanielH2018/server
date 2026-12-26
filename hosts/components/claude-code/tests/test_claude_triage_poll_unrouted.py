@@ -51,7 +51,7 @@ def _config(tmp_path, mode: str) -> str:
 
 @pytest.mark.parametrize("mode", ["armed", "shadow"])
 def test_an_unlisted_fall_is_counted_in_shadow_and_armed_mode(tmp_path, mode) -> None:
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     fall = [{"metric": {"alertname": "RegistryGc"}, "value": [T0, "1"]}]
     polls = iter([[], fall, [], fall])
 

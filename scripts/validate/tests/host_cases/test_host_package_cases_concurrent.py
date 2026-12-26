@@ -1,6 +1,6 @@
 """The container cases' runner: it runs the case groups concurrently and still fails the leg.
 
-Each test drives `host_package_cases.main()` with the fourteen case groups, `bootstrap_case` among them, replaced by stubs that
+Each test drives `host_package_cases.main()` with the case groups, `bootstrap_case` among them, replaced by stubs that
 sleep instead of booting a container, so no Docker is needed. The runner must look the groups
 up when `main()` runs, the three `Cases` methods on the instance and each `validate_lib` case
 module's `run` on that module, and must run them in this process (threads, not
@@ -27,7 +27,6 @@ from validate.validate_lib import (
     case_groups,
     conffile_case,
     disarm_case,
-    engine_case,
     node_package_case,
     node_units_case,
     repos_case,
@@ -39,7 +38,6 @@ MODULES = {
     "disarm": disarm_case,
     "secrets_case": secrets_case,
     "conffile_case": conffile_case,
-    "engine_case": engine_case,
     "repos_case": repos_case,
     "node_package_case": node_package_case,
     "node_units_case": node_units_case,
@@ -225,7 +223,7 @@ def test_failures_past_the_annotation_cap_are_counted_in_the_last_annotation(cap
 def test_a_group_that_raises_fails_the_leg_and_the_rest_still_run(
     tmp_path, monkeypatch
 ):
-    runs, status = _run_main(tmp_path, monkeypatch, raise_in="engine_case")
+    runs, status = _run_main(tmp_path, monkeypatch, raise_in="disarm")
 
     assert {
         "status": status,
@@ -294,13 +292,13 @@ def test_cis_shards_split_the_groups_and_keep_each_node_off_the_long_ones(
         "dealt": sorted(name for names in ran for name in names),
         "long groups per shard": [len(long_groups & names) for names in ran],
         "beside a node": [
-            names & {"by_hand", "engine_case", "disarm", "upgrade_path"}
+            names & {"by_hand", "disarm", "upgrade_path"}
             for names in ran
             if names & NODE_GROUPS
         ],
     } == {
         "statuses": {0},
         "dealt": sorted(GROUPS),
-        "long groups per shard": [1, 1, 1],
-        "beside a node": [set(), set()],
+        "long groups per shard": [1, 1, 1, 1],
+        "beside a node": [set(), set(), set()],
     }

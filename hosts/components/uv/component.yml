@@ -3,11 +3,8 @@
 # of that path, as the sops component does. A Renovate bump of the homelab-tools pin therefore
 # reaches every caller.
 #
-# Both cluster hosts list this component. Their units, packaged or rendered by a setup role, name
-# /usr/bin/uv. /usr/local/bin precedes /usr/bin on PATH, so a host
-# package that stops writing /usr/local/bin/uv lists it as a legacy entry beside this component. The
-# per-user uv under ~/.local/bin is the dotfiles repo's.
-#
+# Both cluster hosts list this component, because their units name /usr/bin/uv. The per-user uv
+# under ~/.local/bin is the dotfiles repo's.
 depends:
   - homelab-tools
 files:

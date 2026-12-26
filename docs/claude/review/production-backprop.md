@@ -236,7 +236,7 @@ reports. A run under the agent's
 ## What it does not read
 
 - **Permission prompts.** An OTEL `tool_decision` cannot tell a person's answer from a
-  settings rule or claude-guard's headless refusal in an SDK-hosted session, and a read is cut
+  settings rule or a headless refusal in an SDK-hosted session, and a read is cut
   off at its `--limit`. A weekly prompt count would measure a proxy, so the hooks signal reads
   hook errors instead.
 - **`ci_rerun_jobs`.** Fan-out has recorded one rerun ever, and its outcome was never set. The

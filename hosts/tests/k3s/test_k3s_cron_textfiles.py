@@ -7,8 +7,6 @@ push credential or pushes. The real template is rendered and run under bash with
 library, so the file the case reads is the file the collector would. Only the WAN and boot-grace
 probes, `uv`, `git` and `curl` are stubs, and no Kuma credential file exists in the
 harness, so every case also proves that a host without one still writes its verdict.
-The deadline literals are pinned to the
-render in hosts/tests/host_checks/test_rule_deadline_literals.py.
 """
 
 import hashlib
@@ -175,6 +173,21 @@ def test_each_problem_class_the_reader_names_is_a_detail_series(tmp_path):
     assert details == {
         'homelab_check_detail{check="longhorn-backup-health",detail="tier-coverage"}': "1",
         'homelab_check_detail{check="longhorn-backup-health",detail="etcd-s3"}': "1",
+    }
+
+
+def test_each_volume_that_failed_its_restore_test_is_a_series_of_its_days(tmp_path):
+    reader = (
+        "printf 'detail\\tfailed-restore\\nfailed-restore\\tnotes-data\\t7\\n"
+        "failed-restore\\tairflow-postgres-data-19\\t-1\\n"
+        "down\\tvolumes failed\\n'\n"
+    )
+    textfile_dir = _run(tmp_path, "longhorn-backup-health", uv_body=reader)
+    series = _series(textfile_dir, "longhorn-backup-health")
+    name = 'homelab_restore_failed_days_left{check="longhorn-backup-health",volume='
+    assert {k: v for k, v in series.items() if k.startswith(name)} == {
+        f'{name}"notes-data"}}': "7",
+        f'{name}"airflow-postgres-data-19"}}': "-1",
     }
 
 

@@ -45,6 +45,19 @@ with `:has(> div > ul > #my-calendar)` and `:has(> #my-calendar)` for that reaso
 `#my-calendar` carries `contain: size` so its natural height cannot outgrow the Services column
 and set the row height.
 
+### Below 1024px the layout has its own rules
+
+Homepage gives the Calendar group its five columns from 1024px only, and stacks the two `Top Row`
+columns below 768px. Two media queries at the end of `custom.css.j2` cover the widths under
+those:
+
+- **Under 1024px** the links keep rows of five, so the eight tracks still fit them.
+- **Under 768px** no Services column sits beside the calendar to take a height from. The calendar
+  and the links take their own height and come first, and the footer goes back under the page.
+
+ENFORCED by `tests/services/homepage/test_homepage_fits_a_narrow_window.py`, which measures the
+layout in Chrome at 390, 900 and 1280px.
+
 ### The calendar list item is sized by its grid tracks, never left at `auto`
 
 The card carries `height: 100%`, which resolves only against a definite `<li>` height. A
@@ -201,10 +214,10 @@ browser at the same width. At that size the page measured 1044px tall before thi
 Three changes bring it to 702px:
 
 - **Twelve Services tiles in four rows.** The Scrutiny, slskd and Navidrome tiles were removed
-  at the operator's request, and the `scrutiny` and `slskd` entries dropped `homepage_widget`.
+  at the operator's request, and the `slskd` entry dropped `homepage_widget`.
 - **No group headings.** `custom.css.j2` hides the `Services` and `Calendar` collapse
   buttons, 32px each.
-- **The footer is a fixed corner badge.** In the flow it took 120px. Fixed at the bottom
+- **The footer is a fixed corner badge** from 768px up. In the flow it took 120px. Fixed at the bottom
   right, it sits below the last tile row and keeps its version, update notice and refresh
   button.
 

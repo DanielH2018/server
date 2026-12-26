@@ -2,29 +2,27 @@
 #
 # CLAUDE_CODE_TMPDIR in the dotfiles repo's settings.base.json names /var/tmp/claude-scratch-<uid>,
 # so scratchpads and task output are on disk. Mode 0700 keeps a secret in one from other users.
-# Pytest trees and tool directories stay under /tmp and age out at 1d. Where /tmp is a tmpfs,
-# every byte there holds RAM until it is removed.
+# Pytest trees and tool directories stay under /tmp and age out at 1d, so they do not pile up on
+# the root filesystem.
 #
 # `bcmBM:` counts an entry's age from its creation or last write and ignores reads. With reads
 # counted, one recursive grep keeps every file it opens for another day.
-#
-# DECIDED: reads count for a scratchpad under /tmp. Only a session started without
-# CLAUDE_CODE_TMPDIR has one, and a long session there still reads files it wrote days ago.
-# TODO: https://github.com/DanielH2018/server/issues/13183 - return that scratchpad's age to 1d
-# after the reboot of 2026-12-27.
 #
 # `e` cleans a directory's contents and never removes the directory itself, so a live session
 # keeps its scratchpad and pytest keeps its pytest-of-<user> root. TMPDIR is /tmp/user/<uid> on
 # these hosts, so pytest's tree sits there; a process without TMPDIR writes it straight to /tmp.
 # `tmp????????` is the name Python's tempfile gives a directory. systemd-tmpfiles-clean.timer runs
 # the cleanup daily, so an entry stays for up to a day past its age.
+#
+# DECIDED: reads count for a scratchpad under /tmp. Only a session started without
+# CLAUDE_CODE_TMPDIR has one, and a long session there still reads files it wrote days ago.
 #Type Path Mode User Group Age
 d /var/tmp/claude-scratch-{{ claude_code_login_uid }} 0700 {{ sys_user }} {{ sys_user }} 30d
 {% if claude_code_agent_user_enabled %}
 d /var/tmp/claude-scratch-{{ claude_code_agent_user_uid }} 0700 {{ claude_code_agent_user }} {{ claude_code_agent_user }} 30d
 {% endif %}
 e /var/tmp/claude-scratch-*/claude-*/*/*/scratchpad - - - bcmBM:3d
-e /tmp/user/*/claude-*/*/*/scratchpad - - - 3d
+e /tmp/user/*/claude-*/*/*/scratchpad - - - 1d
 e /tmp/user/*/pytest-of-* - - - bcmBM:1d
 e /tmp/pytest-of-* - - - bcmBM:1d
 e /tmp/user/*/tmp???????? - - - bcmBM:1d

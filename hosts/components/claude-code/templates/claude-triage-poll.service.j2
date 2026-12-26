@@ -19,10 +19,8 @@ Environment=UV_PYTHON_INSTALL_DIR={{ pins.ctl_home }}/python
 SyslogLevel=notice
 TimeoutStartSec=2min
 NoNewPrivileges=yes
-# DECIDED: UMask=0027, as claude-rc.service.j2 sets it. homelab-claude-triage.conf gives the
-# operator's group traverse on the state directory, so under systemd's default 0022 a record, a log or a
-# directory this unit creates there would be world-readable by its fixed name. A report lands
-# in the setgid artifacts directory, where 0640 keeps the operator's group read.
+# DECIDED: UMask=0027, as claude-rc.service.j2 sets it. The operator's group can traverse the state
+# directory, so under systemd's default 0022 it could read a file there by its fixed name.
 UMask=0027
 ProtectHome=yes
 ProtectProc=invisible
@@ -38,4 +36,12 @@ ExecStart=/usr/lib/homelab/bin/uv run --no-project --no-python-downloads \
 ExecStopPost=-+/bin/sh /usr/lib/homelab/publish-textfile homelab_triage_unrouted_ {{ pins.state_dir }}/homelab_triage_unrouted.prom
 ExecStopPost=-+/bin/sh /usr/lib/homelab/publish-textfile homelab_triage_undiagnosed_ {{ pins.state_dir }}/homelab_triage_undiagnosed.prom
 {% from 'templates/timer-textfile.j2' import timer_textfile with context %}
-{{ timer_textfile('claude-triage-poll', claude_code_triage_poll_interval, 120) }}
+{#- Two timer periods, the two minutes a poll may take, and 300s. No package lists this check, so
+its deadline comes from the timer's variable, which must be `<N>min`. #}
+{% set _minutes = claude_code_triage_poll_interval | string | regex_replace('^([0-9]+)min$', '\\1') %}
+{% if _minutes ~ 'min' == claude_code_triage_poll_interval | string %}
+{% set _period_s = 60 * (_minutes | int) %}
+{% else %}
+{% set _period_s = claude_code_triage_poll_interval_not_minutes | mandatory('claude_code_triage_poll_interval must be <N>min to derive the textfile deadline, got ' ~ claude_code_triage_poll_interval) %}
+{% endif %}
+{{ timer_textfile('claude-triage-poll', 2 * _period_s + 420) }}

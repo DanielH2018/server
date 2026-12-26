@@ -11,6 +11,8 @@ because the marker names the entry point a reader has to run to regenerate the f
 
 from dataclasses import dataclass
 
+from lib.systemd_timer import calendar_fires
+
 
 def _code_list(items: list[str]) -> str:
     return ", ".join(f"`{item}`" for item in items)
@@ -37,10 +39,7 @@ def render_longhorn_tiers(d: dict) -> str:
         f"| `{minute} {hour} * * <declared shard>` | {d['k3s_longhorn_weekly_backup_retain']} |",
         f"| None | — | {len(nobackup)} listed, plus the `longhorn-nobackup` StorageClass | — | — |",
         "",
-        # "Daily tier", not "Daily-tier": Google.LyHyphens reads any `\w+ly-` as a hyphenated
-        # adverb and errors. Vale lints this fragment only on a hand run over the whole tree
-        # (prek's `vale` hook regex stops at docs/*.md), so the gate that catches a regression
-        # here is review, not CI.
+        # "Daily tier", not "Daily-tier": Google.LyHyphens reads any `\w+ly-` as an adverb.
         f"Daily tier volumes (`k3s_longhorn_r2_volumes`): {_code_list(r2)}.",
         "",
         f"B2 backups are {armed} (`k3s_longhorn_backup_armed`); the daily B2 budget is "
@@ -131,26 +130,35 @@ class DeadmanInputs:
     """The variables `deadman_crons` assembles its rows from.
 
     Attributes:
-        k3s: the `k3s-host-checks` component's defaults.
-        pi_peer: the `pi-peer-backup` role's defaults.
-        group_vars: the estate-wide group variables.
-        host_timers: the `pi-docker` and `worktree-sweep` components' defaults, merged.
-        hosts: each host the weekly reboot pings a slug for.
-        docker_hosts: each host whose package lists the `pi-docker` component.
+        k3s_checks: the `checks:` map of the `k3s-host-checks` component.
+        worktree_sweep: the `worktree-sweep` component's defaults.
+        hosts: each host the weekly reboot pings a slug for, with the variables it renders from.
         observability: the `observability` role's defaults.
         sweep_hosts: each host whose package lists the `worktree-sweep` component.
         warehouse_freshness: the cron of Airflow's `warehouse_freshness` DAG.
     """
 
-    k3s: dict
-    pi_peer: dict
-    group_vars: dict
-    host_timers: dict
-    hosts: list[str]
-    docker_hosts: list[str]
+    k3s_checks: dict
+    worktree_sweep: dict
+    hosts: dict[str, dict]
     observability: dict
     sweep_hosts: list[str]
     warehouse_freshness: str
+
+
+def calendar_cron(expression: str) -> str:
+    """The cron form of an `OnCalendar=` that repeats every N minutes, or once a day.
+
+    Raises:
+        ValueError: The expression is neither.
+    """
+    fires = [second // 60 for second in calendar_fires(expression)]
+    if len(fires) == 1:
+        return f"{fires[0] % 60} {fires[0] // 60} * * *"
+    period = fires[1] - fires[0]
+    if fires != list(range(0, 1440, period)) or 60 % period:
+        raise ValueError(f"OnCalendar={expression} is not every N minutes or daily")
+    return f"*/{period} * * * *"
 
 
 def deadman_crons(inputs: DeadmanInputs) -> list[tuple[str, str, str]]:
@@ -159,9 +167,7 @@ def deadman_crons(inputs: DeadmanInputs) -> list[tuple[str, str, str]]:
     Shared with tests/services/monitor_bridge/test_monitor_bridge_healthchecks_expected.py, which holds
     monitor-bridge's console expectations to these same crons.
 
-    The weekly reboot pings a slug for each of `hosts`, and the Docker prune pings one for
-    each of `docker_hosts`, the hosts whose package lists the `pi-docker` component.
-    `sweep_hosts` names each host whose package lists the `worktree-sweep` component; each
+    The weekly reboot pings a slug for each of `hosts`. `sweep_hosts` names each host whose package lists the `worktree-sweep` component; each
     pings its own `<host>-worktree-sweep` slug. `warehouse_freshness` is the cron of Airflow's
     `warehouse_freshness` DAG, which pings `airflow-warehouse-fresh`.
 
@@ -169,31 +175,22 @@ def deadman_crons(inputs: DeadmanInputs) -> list[tuple[str, str, str]]:
     every `observability_alertmanager_watchdog_repeat_seconds`. Its cadence is `every <N>s`,
     a form no cron expression takes, so a reader cannot mistake it for one.
     """
-    k3s, pi_peer = inputs.k3s, inputs.pi_peer
-    group_vars, host_timers = inputs.group_vars, inputs.host_timers
+    checks = inputs.k3s_checks
+    sweep_vars = inputs.worktree_sweep
     observability = inputs.observability
-    every_10 = f"{k3s['k3s_longhorn_backup_health_cron_minute']} * * * *"
     rows = [
         (
-            "longhorn-backup-health",
-            every_10,
-            "`k3s_longhorn_backup_health_cron_minute`",
-        ),
-        (
-            "daniel-box-disk-health",
-            f"{k3s['k3s_disk_health_cron_minute']} * * * *",
-            "`k3s_disk_health_cron_minute`",
-        ),
-        (
-            "etcd-snapshot-offbox",
-            f"{k3s['k3s_etcd_s3_cron_minute']} {k3s['k3s_etcd_s3_cron_hour']} * * *",
-            "`k3s_etcd_s3_cron_hour` / `_minute`",
-        ),
-        (
-            "pi-peer-backup",
-            str(pi_peer["pi_peer_backup_k8s_schedule"]),
-            "`pi_peer_backup_k8s_schedule` (a k8s CronJob, not a host cron)",
-        ),
+            slug,
+            calendar_cron(checks[check]["on_calendar"]),
+            f"the `{check}` check's `on_calendar`, in `k3s-host-checks`",
+        )
+        for slug, check in (
+            ("longhorn-backup-health", "longhorn-backup-health"),
+            ("daniel-box-disk-health", "disk-health"),
+            ("etcd-snapshot-offbox", "etcd-snapshot-offbox"),
+        )
+    ]
+    rows += [
         (
             "alertmanager-watchdog",
             f"every {observability['observability_alertmanager_watchdog_repeat_seconds']}s",
@@ -201,34 +198,19 @@ def deadman_crons(inputs: DeadmanInputs) -> list[tuple[str, str, str]]:
             "repeat, not a cron",
         ),
     ]
-    reboot = (
-        f"{group_vars['weekly_reboot_minute']} {group_vars['weekly_reboot_hour']} "
-        f"* * {group_vars['weekly_reboot_weekday']}"
-    )
     rows += [
         (
             f"weekly-reboot-{host}",
-            reboot,
+            f"{host_vars['weekly_reboot_minute']} {host_vars['weekly_reboot_hour']} "
+            f"* * {host_vars['weekly_reboot_weekday']}",
             f"`weekly_reboot_weekday` / `_hour` / `_minute`, on {host}",
         )
-        for host in inputs.hosts
-    ]
-    prune = (
-        f"{host_timers['docker_prune_cron_minute']} "
-        f"{host_timers['docker_prune_cron_hour']} * * *"
-    )
-    rows += [
-        (
-            f"{host}-docker-prune",
-            prune,
-            f"`docker_prune_cron_hour` / `_minute`, on {host}",
-        )
-        for host in inputs.docker_hosts
+        for host, host_vars in inputs.hosts.items()
     ]
     sweep = (
-        f"{host_timers['worktree_sweep_cron_minute']} "
-        f"{host_timers['worktree_sweep_cron_hour']} * * "
-        f"{host_timers['worktree_sweep_cron_weekday']}"
+        f"{sweep_vars['worktree_sweep_cron_minute']} "
+        f"{sweep_vars['worktree_sweep_cron_hour']} * * "
+        f"{sweep_vars['worktree_sweep_cron_weekday']}"
     )
     rows += [
         (

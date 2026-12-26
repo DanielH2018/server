@@ -23,8 +23,7 @@
 #   5  create the users homelab-<hostname> declares in sysusers.d, then install homelab-tools,
 #      homelab-updater and homelab-<hostname>, then systemd-sysusers and systemd-tmpfiles --create
 #      (--local-build builds the three .deb files from the clone, then installs them)
-#   6  the Pi and daniel-box: stop and disable systemd-resolved, and on the Pi start
-#      homelab-docker-engine.service once
+#   6  the Pi and daniel-box: stop and disable systemd-resolved
 #   7  where the package ships the integrity scans: the first rkhunter and AIDE baselines, and
 #      the mask on the aide package's dailyaidecheck.timer. A missing database on a host whose
 #      logs show it had one is refused; --rebaseline writes a new one after the operator looks.
@@ -45,8 +44,9 @@
 # stands in for install.sh's download, checked against the seed's own sha256sum-<arch>.txt as the
 # kit's is. CI's bootstrap cases pass it.
 #
-# daniel-server joins the cluster as an agent, so the operator passes K3S_URL and K3S_TOKEN in
-# the environment (sudo --preserve-env). The script never prints or traces the token.
+# daniel-server and daniel-pi5 join the cluster as agents, so from step 4 the operator passes
+# K3S_URL and K3S_TOKEN in the environment (sudo --preserve-env). The script never prints or traces
+# the token.
 #
 # Exit codes: 0 done; 1 a step failed, with the reason on stderr; 64 usage.
 #
@@ -73,7 +73,7 @@ done
 REPO_URL=http://10.0.0.215:8791
 ARCHIVE_FINGERPRINT=83B57416B342DDE1CBA0752D435D139ADFD6F016
 AGE_KEY=/etc/homelab/age.key
-HOSTS="daniel-box daniel-server daniel-pi"
+HOSTS="daniel-box daniel-server daniel-pi daniel-pi5"
 GITHUB_REPO=DanielH2018/server
 # sys_user in estate/vars.yml, and pi_swapfile_path and pi_swapfile_size in hosts/daniel-pi/vars.yml
 # (hosts/lib/tests/bootstrap/test_bootstrap_host_pins.py).
@@ -228,10 +228,10 @@ actual=$(hostname)
 # The k3s mode follows the host, never K3S_URL.
 case "$host" in
     daniel-box) k3s_mode=server k3s_unit=k3s.service k3s_other=k3s-agent.service ;;
-    daniel-server) k3s_mode=agent k3s_unit=k3s-agent.service k3s_other=k3s.service ;;
+    daniel-server | daniel-pi5) k3s_mode=agent k3s_unit=k3s-agent.service k3s_other=k3s.service ;;
     *) k3s_mode="" k3s_unit="" k3s_other="" ;;
 esac
-if [ "$k3s_mode" = agent ]; then
+if [ "$k3s_mode" = agent ] && [ "$until_step" -ge 4 ]; then
     [ -n "${K3S_URL:-}" ] || die "$host joins the cluster as an agent: K3S_URL is not set"
     [ -n "${K3S_TOKEN:-}" ] || die "$host joins the cluster as an agent: K3S_TOKEN is not set"
 fi
@@ -599,7 +599,8 @@ if [ -z "$clone" ]; then
     [ -n "$host_deb" ] || die "apt-get download wrote no homelab-$host .deb"
     create_declared_users "$host_deb"
     apt-get install -y homelab-tools || die "apt-get install homelab-tools failed"
-    apt-get install -y homelab-updater "homelab-$host" ||
+    # rkhunter Recommends a mail server, whose stock configuration listens on every address.
+    apt-get install -y --no-install-recommends homelab-updater "homelab-$host" ||
         die "apt-get install homelab-updater homelab-$host failed"
 else
     phase_start=$(date +%s)
@@ -694,7 +695,7 @@ else
     set -- "$work"/debs/homelab-tools_*.deb "$work"/debs/homelab-updater_*.deb \
         "$work/debs/homelab-$host"_*.deb
     create_declared_users "$3"
-    apt-get install -y "$@" || die "apt-get install of the local build failed"
+    apt-get install -y --no-install-recommends "$@" || die "apt-get install of the local build failed"
     phase "the apt-get install"
 fi
 # A tmpfiles.d line that names a user the package declares fails until sysusers creates it.
@@ -731,14 +732,6 @@ if [ "$host" = daniel-pi ] || [ "$host" = daniel-box ]; then
     fi
     if systemctl is-active --quiet systemd-resolved.service; then
         systemctl stop systemd-resolved.service || die "cannot stop systemd-resolved.service"
-    fi
-fi
-if [ "$host" = daniel-pi ]; then
-    if systemctl cat homelab-docker-engine.service > /dev/null 2>&1; then
-        systemctl start homelab-docker-engine.service ||
-            die "homelab-docker-engine.service failed to start"
-    else
-        echo "bootstrap-host: homelab-docker-engine.service is not installed, so step 6 starts nothing"
     fi
 fi
 stop_after 6

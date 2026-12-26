@@ -82,7 +82,7 @@ Verify a moved or new entry point by RUNNING it (`uv run python scripts/<dir>/<n
 
 Any validator, guard, health check or probe lands with a paired test: one input it must
 accept, one it must reject. Without the rejecting half there is no evidence it can fail.
-`scripts/validate/tests/renders/test_render_compose.py` is the worked example: name the
+`scripts/validate/tests/alerts/test_validate_alert_rules.py` is the worked example: name the
 pair `..._is_clean` / `..._is_flagged`.
 
 ## A pure-logic fix gets a property test

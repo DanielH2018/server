@@ -69,29 +69,22 @@ k3s_cpu_weight: 1000
 # Re-derive this when a node gains cores; 1000 sits above both (systemd's default 100 starves etcd).
 k3s_system_slice_cpu_weight: 1000
 
-# DECIDED: MemoryLow on the homelab plane, not a lower claude_code_fleet_memory_high. Under
-# memory pressure the kernel reclaims a cgroup below its memory.low only after every unprotected
-# cgroup, so the Claude fleet in user.slice, which sets none, gives up its pages first. Each value
-# is the plane's 14-day peak of anon + kernel memory rounded up to 0.5 GiB: protection above the
-# working set would shield cache the fleet needs. daniel-server's values are in its host_vars.
-# The limits: MemoryLow picks the reclaim victim and creates no MemAvailable, so fleet anon past
-# its 2G swap share still breaks the 8 GiB floor; and it does not steer the OOM killer. No size
-# here holds the floor with the fleet at its cap, and the doc below names the open re-ruling.
-# docs/claude/sessions/claude-code-rc-caps.md has the derivation. No MemoryMin: a hard floor turns fleet pressure
-# into a global OOM. Measured on daniel-box on 2026-11-22:
-#   kubepods.slice: cAdvisor's 14-day rss peak 9.2 GiB + kernel 0.8 = 10.0 -> 10G.
+# The kernel reclaims a cgroup below its memory.low only after every unprotected cgroup. Each value
+# is the plane's peak of anon + kernel memory, rounded up to 0.5 GiB: protection above the working
+# set would shield cache the fleet needs. hosts/daniel-server/vars.yml holds that node's values.
+# MemoryLow picks the reclaim victim. It creates no MemAvailable and does not steer the OOM killer.
+# docs/claude/sessions/claude-code-rc-caps.md has the derivation.
+# DECIDED: MemoryLow on the homelab plane, beside the fleet's own hard limit, so reclaim takes the
+# Claude fleet's pages first. No MemoryMin: a hard floor turns fleet pressure into a global OOM.
 k3s_kubepods_memory_low: 10G
 # Own claim for k3s, else it shares system.slice's protection with the docs-refresh site build in
 # proportion to usage.
-# DECIDED: 2560M stays (operator, 2026-12-25, #12842), though its peak rounds up to 3G. In the 14
-# days before the Helm loop of #12845, k3s's rss passed 2560M in one hour, by 0.02 GiB. The loop
-# took it to 4.0 GiB, and that fault is fixed. Contradict this with a peak from normal running.
+# DECIDED: 2560M stays (operator, 2026-12-25, #12842), though its peak rounds up to 3G, because k3s
+# passes 2560M only briefly and by a small margin. Contradict this with a peak from normal running.
 k3s_memory_low: 2560M
 # DECIDED: no swap for k3s.service on daniel-box (operator, 2026-12-03). With the fleet's swap
-# share full, k3s was the only anon the kernel could page out, and each lease loss followed it.
-# Its file pages stay reclaimable. The cost: a global OOM comes sooner, and kills a fleet process
-# at oom_score_adj 1000 before k3s-server at -999. docs/claude/sessions/claude-code-rc-caps.md
-# has the record. k3s-agent does not ship this drop-in.
+# share full, k3s is the only anon the kernel can page out, and a paged-out k3s loses its leader
+# leases. k3s-agent does not ship this drop-in.
 k3s_memory_swap_max: "0"
 # system.slice: k3s's 2560M + other units' steady anon + 0.5 GiB kernel. A child's protection never
 # exceeds its parent's.
@@ -109,21 +102,14 @@ k3s_system_slice_memory_low: 3G
 # start. To see that it holds, run `systemd-inhibit --list`, which names a kubelet `shutdown`
 # lock in `delay` mode.
 #
-# The boot side needs no iSCSI setting: iscsid.conf already sets `node.startup = manual`, and
-# the logins after boot follow instance-manager's tgtd and a fresh sendtargets discovery, which
-# is Longhorn's attach path. If a boot after a graceful shutdown still logs read-only remounts,
-# the cause is in Longhorn's engine or replica state, not here.
-#
 # Each group opens at its priority and runs to the next one. 1000000000 is the value of
 # Longhorn's `longhorn-critical` PriorityClass, and 2000000000 is Kubernetes'
 # system-cluster-critical; system-node-critical (2000001000) lands in that last group.
 # ENFORCED: hosts/tests/k3s/test_k3s_server_component.py.
 #
-# DECIDED: 90 seconds in total, because the UPS chain cannot give more. upsmon's SHUTDOWNCMD is
-# `systemctl poweroff`, which waits on kubelet's delay lock like the weekly reboot does, and an
-# FSD raised by `battery.runtime.low` (120 s, k8s/roles/nut/defaults/main.yml) leaves about two
-# minutes of battery. kubelet moves to the next group as soon as a group's pods have stopped, so
-# a group's seconds are its ceiling, not its cost.
+# DECIDED: 90 seconds in total, because the UPS chain cannot give more: an FSD raised by
+# `battery.runtime.low` leaves about two minutes of battery. A group's seconds are its ceiling,
+# because kubelet moves on once the group's pods have stopped.
 k3s_graceful_shutdown:
   - {priority: 0, seconds: 45}
   - {priority: 1000000000, seconds: 30}

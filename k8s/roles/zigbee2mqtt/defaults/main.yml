@@ -2,13 +2,11 @@
 zigbee2mqtt_k8s_image: ghcr.io/koenkk/zigbee2mqtt:2.14.4@sha256:c8148d9f81561af71078b4d74515911748366c32ca6e8a722923b6d2e53ec76a
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# DENIED — state coupling, not missing recovery. The SLZB-06M coordinator's own NVRAM keeps the
-# network key and frame counters. A revert puts database.db/devices.yaml/coordinator_backup.json
-# back to the snapshot while the coordinator keeps counting from where it got to, so paired
-# devices can go silent and recovery is re-pairing each one by hand. The snapshot Job and the
-# revert runbook work fine here; they are not why this is denied.
+# DENIED for state coupling: the SLZB-06MU coordinator's own NVRAM keeps the network key and frame
+# counters. A volume revert leaves the coordinator counting from where it got to, so paired
+# devices can go silent and recovery is re-pairing each one by hand.
 k8s_autodeploy: false
-k8s_autodeploy_reason: "state coupled outside the volume — the SLZB-06M coordinator's NVRAM holds the network key and frame counters, so reverting zigbee2mqtt-data to a snapshot desynchronises it from the coordinator and can silence paired devices; the snapshot Job and the operator revert work fine and are not the blocker"
+k8s_autodeploy_reason: "state coupled outside the volume — the SLZB-06MU coordinator's NVRAM holds the network key and frame counters, so reverting zigbee2mqtt-data to a snapshot desynchronises it from the coordinator and can silence paired devices; the snapshot Job and the operator revert work fine and are not the blocker"
 # The claim snapshotted before each revision applies. Under Flux the renderer turns this
 # list into the zigbee2mqtt-snapshot Kustomization, whose Job snapshots it before zigbee2mqtt
 # applies. Declared regardless of k8s_autodeploy.

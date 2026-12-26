@@ -126,7 +126,6 @@ containers_list:
       - configarr
       - monitor-bridge
       - autofix-bridge
-      - bazarr
       - prowlarr
       - maintainerr  # unmonitors and deletes what its rules collect
       - qui  # cross-seed ID lookups
@@ -136,6 +135,8 @@ containers_list:
     weekly_backup_claims: {qbittorrent-config: 4}  # Thu
     depends_on: [media-volume]
     hostname: "qbittorrent"
+    # DECIDED: LAN-only by operator ruling 2026-12-25; WireGuard covers remote use.
+    public_route: false
     port: 8080
     auth_tier: one_factor
     netpol_role_owned: true
@@ -145,7 +146,7 @@ containers_list:
       - radarr
       - lidarr
       - qbittorrent-reach-probe
-      - qbittorrent-prefs-check
+      - qbittorrent-prefs
       - autofix-bridge
       - qui
     homepage_widget: true
@@ -165,11 +166,9 @@ containers_list:
       - configarr
       - monitor-bridge
       - autofix-bridge
-      - bazarr
       - prowlarr
       - maintainerr  # unmonitors and deletes what its rules collect
       - qui  # cross-seed ID lookups
-      - radarr-verify
     homepage_widget: true
   - name: prowlarr
     weekly_backup_claims: {prowlarr-config: 4}  # Thu
@@ -191,21 +190,6 @@ containers_list:
       - lidarr
       - qui  # cross-seed Torznab searches
       - prowlarr-verify
-  - name: bazarr
-    weekly_backup_claims: {bazarr-config: 5}  # Fri
-    depends_on: [media-volume]
-    hostname: "bazarr"
-    # DECIDED: LAN-only by operator ruling 2026-11-15 (#8514); WireGuard covers remote use.
-    public_route: false
-    port: 6767
-    auth_tier: one_factor
-    claude_access: {level: closed}
-    netpol_role_owned: true
-    netpol_from:
-      - traefik
-      - monitor-bridge  # the Bazarr Health check dials bazarr:6767
-      - bazarr-providers-check
-
   - name: jellyfin
     weekly_backup_claims: {jellyfin-config: 1}  # Mon
     depends_on: [media-volume, dri-device-plugin]
@@ -332,9 +316,6 @@ containers_list:
     hostname: "n8n"
     port: 5678
     auth_tier: two_factor  # arbitrary workflow execution
-    # Webhook callers have no session. The trailing slash keeps /webhook-test/ out.
-    bridge_bypass_prefixes:
-      - /webhook/
 
   # DECIDED: mosquitto-data stays out of the daily R2 tier (#3389). It holds retained
   # messages and QoS session state the three clients republish on reconnect, on the
@@ -459,25 +440,6 @@ containers_list:
         # The scrape fails if the exporter finds several UPSes and no `ups`.
         params:
           ups: ["{{ nut_ups_name | default('apc-ups') }}"]
-  - name: pi-peer-backup
-    weekly_backup_claims: {pi-peer-backup-data: 6}  # Sat
-  - name: scrutiny
-    weekly_backup_claims: {scrutiny-web-config: 6}  # Sat
-    no_backup_claims:
-      scrutiny-influxdb-data: SMART time series that the daily collector runs rebuild
-    hostname: "scrutiny"
-    # DECIDED: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    public_route: false
-    probe: false  # blackbox-extra's /api/health target covers it
-    port: 8080
-    auth_tier: one_factor
-    claude_access: {level: read_only}
-    netpol_app: scrutiny-web  # the pod label differs from the entry name
-    netpol_from:
-      - scrutiny-collector  # COLLECTOR_API_ENDPOINT
-      - monitor-bridge  # SCRUTINY_URL
-      - homelab-mcp  # SCRUTINY_URL
-      - airflow-task  # SCRUTINY_URL in homelab_warehouse/smart_history.py
   - name: flux
     tier: platform
   - name: system-upgrade

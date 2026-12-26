@@ -103,12 +103,9 @@ def test_storage_is_gated_by_b2_reachable():
 
 
 # The pagination cursor
-# b2_list_versions fails in the dangerous direction: `truncated` is set True ONLY by
-# exhausting B2_STORAGE_MAX_PAGES, so ANY early stop — a renamed cursor field, a page carrying
-# files but neither nextFileName nor nextFileId — returns (pages, False) and b2_storage_verdict
-# reports a partial sum as a confident total. A bucket under the 1000 maxFileCount fits one page,
-# which is the shape that breaks silently the first time the bucket crosses 1000. None of this
-# needs a live call: the fake Sources answers post_json, zero B2 spend.
+# `truncated` is set True ONLY by exhausting B2_STORAGE_MAX_PAGES, so ANY early stop, such as a
+# renamed cursor field, returns (pages, False) and b2_storage_verdict reports a partial sum as a
+# confident total.
 
 
 def _paging_stub(pages):

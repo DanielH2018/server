@@ -1,0 +1,13 @@
+# Shipped by the host package's aide-scan component with its enable link. Monday 03:00, the
+# cron's slot. Persistent runs a slot missed while the timer was stopped, as a package upgrade
+# stops it, at the next start.
+[Unit]
+Description=Run the weekly AIDE check on Monday at 03:00
+
+[Timer]
+OnCalendar={{ checks["aide-check"].on_calendar }}
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

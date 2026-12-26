@@ -5,8 +5,8 @@ entry rather than one directory at a time.
 
 ## Why a plugin rather than another conftest fixture
 
-`_helpers.stub_logger_on_path` and `scripts/deploy_tools/tests/conftest.py` cover one binary
-and one directory at a time, and each detects a leak only after it has run green for months.
+`.claude/hooks/tests/conftest.py` and `scripts/deploy_tools/tests/conftest.py` each cover a few
+calls in one directory, and each detects a leak only after it has run green for months.
 This plugin makes the next leak a red test instead.
 
 ## How it works
@@ -36,10 +36,10 @@ with "previous item was not torn down properly". A call a fixture makes while it
 counts against the test being torn down.
 
 **A call whose record cannot be written still fails its test.** The stub directory is under
-`/tmp`, a tmpfs with a quota per user, so another session can leave no room for the line. The
+`/tmp`, so a full filesystem can leave no room for the line. The
 shim or probe then creates the empty `unrecorded` file, which takes no data block, and
 teardown reports the lost record. `calls` starts with a blank line, so its first page is allocated
-before any test runs and a short record fits in it at the quota.
+before any test runs and a short record fits in it on a full filesystem.
 
 ## Two rules that keep it from breaking CI
 
@@ -509,14 +509,12 @@ def pytest_configure(config: pytest.Config) -> None:
 
     real_popen_init = subprocess.Popen.__init__
 
-    # DECIDED: the wrapper shims a hand-built PATH per binary, never by prepending the whole
-    # stub directory. That would put every shim in FRONT of the test's own stub directory, so
-    # a test's stub `curl` would lose to the shim, and a test that pins `/usr/bin:/bin` to hide
-    # a binary would find a shim instead. `shim_hand_built_path` shims only a name whose first
-    # match on the child's PATH is already the real binary, so neither case changes.
-    # It runs only while a non-exempt test owns the process, as the PATH prefix in
+    # The wrapper runs only while a non-exempt test owns the process, as the PATH prefix in
     # `pytest_runtest_setup` does. `shim_absolute_program` follows the same rule for a child
     # started by absolute path: only a program in a real PATH directory is swapped.
+    # DECIDED: the wrapper shims a hand-built PATH per binary, never by prepending the whole
+    # stub directory, which would put every shim in FRONT of the test's own stubs. A name is
+    # shimmed only when its first match on the child's PATH is the real binary.
 
     def carrying_popen_init(self, *args, **kwargs):
         # Every caller in this repo passes `env` by keyword; a positional one is not covered.
@@ -617,8 +615,8 @@ def pytest_runtest_teardown(item: pytest.Item) -> Generator[None, None, None]:
     joined = "\n  ".join(new)
     pytest.fail(
         f"LEAKGUARD: {item.nodeid} reached outside the test process:\n  {joined}\n\n"
-        "Stub the call instead. `tests/_helpers.py::stub_logger_on_path` is the "
-        "established shape: a recording stub first on PATH, plus one test asserting the stub "
+        "Stub the call instead. `_fence_external_binaries` in `.claude/hooks/tests/conftest.py` is "
+        "the established shape: a recording stub first on PATH, plus one test asserting the stub "
         "RECORDED a call so it cannot fail open. If the test is meant to hit a live API, add "
         "its nodeid to `_LIVE_API_TESTS` in tests/leakguard.py and say why in the "
         "module docstring.",

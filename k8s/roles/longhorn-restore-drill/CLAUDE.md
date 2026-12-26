@@ -30,8 +30,9 @@ and the *Mode* bullet below says why.
 ## What the drill is and what it writes (the autonomous-role contract)
 
 The CronJob `longhorn-restore-drill` (`k8s/roles/longhorn-restore-drill/builder.py:cronjob`) runs
-`templates/longhorn-restore-drill.sh.j2` at 04:10 UTC. It restores the newest backup of ONE
-volume into a NEW volume, checks the data in a throwaway pod, and tears everything down.
+`templates/longhorn-restore-drill.sh.j2` at 02:10 and 04:10 UTC. Each run restores the newest
+backup of ONE volume into a NEW volume, checks the data in a throwaway pod, and tears everything
+down.
 
 - **Scope.** It creates and deletes only objects named `restore-drill-<pvc>`, sweeps older
   leftovers, and patches the stamp ConfigMap. It never touches the live volume.
@@ -78,8 +79,10 @@ volume into a NEW volume, checks the data in a throwaway pod, and tears everythi
 ## The probe checks every SQLite file and Postgres directory
 
 - **Every SQLite file must pass `PRAGMA integrity_check`, and every Postgres directory must
-  start**, or the run fails before the success stamps
+  start and pass `pg_checksums --check`**, or the run fails before the success stamps
   (`tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_a_corrupt_database_fails_the_drill_and_stamps_no_success`).
+- **A Postgres database made without page checksums reads bad**, because nothing can check its
+  pages (`tests/longhorn/test_longhorn_restore_drill_postgres.py::test_a_database_that_starts_but_whose_pages_fail_or_lack_checksums_reads_bad`).
 - **A file the probe cannot read fails the run**
   (`tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_a_file_the_probe_cannot_read_ends_it_red`).
 - **A volume with fewer databases than its `sqlite.<pvc>` or `postgres.<pvc>` stamp fails the run

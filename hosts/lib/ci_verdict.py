@@ -25,24 +25,19 @@ _CI_NO_VERDICT_CONCLUSIONS = frozenset(
     {"cancelled", "stale", "skipped_by_concurrency", None}
 )
 
-# DECIDED: the verdict readers apply the gate job's own rule to the jobs' check-runs when the gate
-# job has not concluded. The gate aggregates its `needs` in about 3 seconds but needs a
-# runner of its own: it can sit queued for minutes after every real job finished, so landings
-# give up with `ci-timeout`. GitHub has no queue priority, so creating the gate job earlier
-# would not help. The gate job stays, for branch protection, and a concluded gate is believed,
-# with one exception: a gate that failed only because its own
-# run was cancelled. The gate is `if: always()`, so a cancelled run still runs it, and it fails on
-# the cancelled needs, so `land.sh` ends `pr-ci-red` on a head that no job failed on.
-# `ci_verdict` leaves that gate out once its `read_suites` reader shows
-# the gate's check suite concluded `cancelled`. A cancelled need alone does not prove it: GitHub
-# reports a job past its `timeout-minutes` as `cancelled` too, on a run nobody cancelled. Both
-# readers pass `read_suites`: `await_ci.verdict_for` and `CheckoutSync.verdict`.
-# The rule lives in THIS module because it is the one module both runtimes import: the
-# checkout-sync component ships `hosts/lib/` modules only, so a rule under `scripts/` would not
-# exist on the host, while `scripts/deploy_tools/await_ci.py` already imports this file.
-# ENFORCED: `tests/repo/ci_workflows/test_ci_jobs_verdict_matches_gate.py` holds the names below equal
-# to the gate's `needs` in .github/workflows/ci.yml and runs the gate's own script against
+# A concluded gate is believed, with one exception: a gate that failed only because its own run was
+# cancelled. The gate is `if: always()`, so a cancelled run still runs it, and it fails on the
+# cancelled needs. `ci_verdict` leaves that gate out once its `read_suites` reader shows the gate's
+# check suite concluded `cancelled`. A cancelled need alone does not prove it: GitHub reports a job
+# past its `timeout-minutes` as `cancelled` too, on a run nobody cancelled.
+# The rule lives in THIS module because the checkout-sync component ships `hosts/lib/` modules
+# only.
+# ENFORCED: `tests/repo/ci_workflows/test_ci_jobs_verdict_matches_gate.py` holds the names below
+# equal to the gate's `needs` in .github/workflows/ci.yml and runs the gate's own script against
 # `jobs_verdict`.
+# DECIDED: the verdict readers apply the gate job's own rule to the jobs' check-runs when the gate
+# job has not concluded, because the gate needs a runner of its own and can sit queued for minutes
+# after every real job finished.
 CI_GATE_NAME = "prek (lint + validate + tests + secrets)"
 # The check-run name of the `prove` job, whose `proven` output the gate reads.
 CI_PROVE_JOB = "prove the pushed tree was tested"
@@ -690,16 +685,13 @@ def ci_walk_candidates(
 ) -> list[tuple[int, str]]:
     """The ancestors below the tip the gate may spend a CI request on, newest first.
 
+    `rev_list` is `git rev-list --first-parent <local>..<origin>`, newest first, so every SHA in it
+    is `--ff-only` reachable from `local`. The tip is `rev_list[0]` and is NOT offered: its verdict
+    is already in hand. `max_walk` bounds GitHub requests per tick INCLUDING that one. `hold_sha` is
+    dropped. The caller stops at the first `pass`, so a `fail` ancestor is skipped.
+
     DECIDED: the gate chooses the NEWEST GREEN ANCESTOR, the walk is bounded, and a red
-    ancestor is never chosen. `rev_list` is `git rev-list --first-parent <local>..<origin>`,
-    newest first, so every SHA in it is `--ff-only` reachable from `local` and checkout-sync
-    can still only fast-forward. The tip is `rev_list[0]` and is NOT offered: its verdict is
-    already in hand, and re-querying it would spend a second request on an answer the caller
-    has. `max_walk` bounds GitHub requests per tick INCLUDING that one, so a walk of 10 is
-    ten requests in the worst case and the gate's share of the 5000/hour token limit stays
-    one bounded burst per tick. `hold_sha` is dropped: a SHA a previous deploy failed on is
-    not a tree to converge on, whether it arrives as the tip or as an ancestor of one.
-    The caller stops at the first `pass`, so a `fail` ancestor is skipped and never chosen.
+    ancestor is never chosen, because each ancestor spends a request from a shared hourly limit.
 
     Args:
         rev_list: the incoming commits, newest first, tip included.

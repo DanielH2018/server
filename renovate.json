@@ -27,7 +27,7 @@
   "rebaseWhen": "auto",
   "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": {
-    "description": "CVE-driven bumps skip the before-6am window so security PRs open immediately. Renovate exempts a vulnerability alert from prHourlyLimit, so the hourly limit never delays a CVE bump. minimumReleaseAge cuts their automerge soak to 1 day. osvVulnerabilityAlerts adds OSV scanning for pinned Docker images, which Dependabot does not cover, and both need repo Dependabot alerts enabled.",
+    "description": "CVE-driven bumps skip the before-6am window so security PRs open immediately. Renovate exempts a vulnerability alert from prHourlyLimit, so the hourly limit never delays a CVE bump. minimumReleaseAge cuts their automerge soak to 1 day. osvVulnerabilityAlerts adds OSV scanning for the language and Go datasources, and both need repo Dependabot alerts enabled. Neither covers a Docker image: Renovate checks no docker datasource against OSV, so the fast lane rule below is what shortens an image's wait.",
     "enabled": true,
     "schedule": [
       "at any time"
@@ -305,36 +305,6 @@
     },
     {
       "customType": "regex",
-      "description": "Webhook plugin release pin in k8s/jellyfin/defaults/main.yml (#1557), with TWO matchStrings that capture only the bare major. extractVersionTemplate is the release-line CEILING: each Webhook major targets one Jellyfin line (21 declares 10.11, 22 declares 12.0), and a server rejects a plugin built for a newer one silently. It admits up to 22 while jellyfin_k8s_image is a 12 build. RAISE IT when jellyfin_k8s_image reaches the targetAbi of the next major.",
-      "managerFilePatterns": [
-        "/(^|/)k8s/roles/jellyfin/defaults/main\\.yml$/"
-      ],
-      "matchStrings": [
-        "webhook/webhook_(?<currentValue>\\d+)\\.0\\.0\\.0\\.zip",
-        "jellyfin_k8s_webhook_version:\\s*\"(?<currentValue>\\d+)\\.0\\.0\\.0\""
-      ],
-      "depNameTemplate": "jellyfin/jellyfin-plugin-webhook",
-      "datasourceTemplate": "github-releases",
-      "extractVersionTemplate": "^v(?<version>1?\\d|2[0-2])$",
-      "versioningTemplate": "regex:^(?<major>\\d+)(?:\\.(?<minor>\\d+))?(?:\\.(?<patch>\\d+))?$"
-    },
-    {
-      "customType": "regex",
-      "description": "Merge Versions plugin release pin in k8s/jellyfin/defaults/main.yml (#1616), with TWO matchStrings. extractVersionTemplate is the release-line ANCHOR and admits only the 12.0 line, because upstream tags each Jellyfin line separately and a server rejects a plugin built for a newer one silently. RAISE IT when jellyfin_k8s_image moves to a new Jellyfin line. The 12.0 line's tags have three parts (`12.0.1`) where the 10.11 line's had four, so the patterns take an optional fourth part. That part is named `build`, not `revision`, because Renovate reads `revision` only when `build` is present, and a rename would silently stop the manager offering updates.",
-      "managerFilePatterns": [
-        "/(^|/)k8s/roles/jellyfin/defaults/main\\.yml$/"
-      ],
-      "matchStrings": [
-        "jellyfin-plugin-mergeversions/releases/download/(?<currentValue>\\d+\\.\\d+\\.\\d+(?:\\.\\d+)?)/",
-        "jellyfin_k8s_mergeversions_version:\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+(?:\\.\\d+)?)\""
-      ],
-      "depNameTemplate": "danieladov/jellyfin-plugin-mergeversions",
-      "datasourceTemplate": "github-releases",
-      "extractVersionTemplate": "^(?<version>12\\.0\\.\\d+(?:\\.\\d+)?)$",
-      "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:\\.(?<build>\\d+))?$"
-    },
-    {
-      "customType": "regex",
       "description": "pip pins inside the built Dockerfiles that install from PyPI (#2149, #2150): k8s/roles/code-server, k8s/roles/homelab-mcp, k8s/roles/vault-mcp, k8s/roles/jupyterlab, and the sports stack in k8s/templates/Dockerfile-sports-python.j2 that airflow's sports image and jupyterlab both include. ical-proxy is not here, because tests/services/apps/test_ical_proxy_pins_match_uv_lock.py holds its pins to uv.lock. The packageRules below keep every bump manual.",
       "managerFilePatterns": [
         "/(^|/)k8s/roles/code-server/templates/Dockerfile\\.j2$/",
@@ -438,18 +408,6 @@
       ],
       "autoReplaceStringTemplate": "_image: {{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}",
       "datasourceTemplate": "docker"
-    },
-    {
-      "customType": "regex",
-      "description": "Container images in the Pi's Compose services (hosts/components/pi-compose/services/*/compose.yaml.j2, H5.11), which the built-in docker-compose manager skips because its pattern ends in `.ya?ml`. scripts/tests/test_renovate_pi_compose_pins.py fails if the match count differs from the `image:` lines per file.",
-      "managerFilePatterns": [
-        "/^hosts/components/pi-compose/services/[^/]+/compose\\.yaml\\.j2$/"
-      ],
-      "matchStrings": [
-        "image:[ \\t]+(?<depName>[^:\\s\"'@{}]+):(?<currentValue>[^\\s\"'@{}]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?"
-      ],
-      "autoReplaceStringTemplate": "image: {{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}",
-      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -467,6 +425,33 @@
       "platformAutomerge": false,
       "minimumReleaseAge": "7 days",
       "rebaseWhen": "conflicted"
+    },
+    {
+      "description": "Every version bump from a source that dates its releases waits 7 days, so Renovate opens its PR only once the wait is over. The rule above covers minor and patch bumps of the custom.regex pins alone; this one adds their majors, the workflow actions and the `FROM` lines. A source with no date stays out, because Renovate would hold its bumps forever: every registry but Docker Hub (the name pattern), `deb` and `git-refs`. `python` stays out, because Docker Hub re-dates `python:X.Y-slim` on each re-push and a held member drops out of the lockstep PR. `vulnerabilityAlerts` overrides this with 1 day. ENFORCED: the `dated-` rows of scripts/tests/test_renovate_package_rules.py.",
+      "matchManagers": [
+        "custom.regex",
+        "dockerfile",
+        "github-actions"
+      ],
+      "matchDatasources": [
+        "docker",
+        "github-release-attachments",
+        "github-releases",
+        "github-tags",
+        "node-version",
+        "npm",
+        "pypi"
+      ],
+      "matchPackageNames": [
+        "!python",
+        "!/^[^/]+\\.[^/]+\\//"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "minimumReleaseAge": "7 days"
     },
     {
       "description": "One PR per k8s service, overriding the shared non-major group above, so each PR is one bump's landing and one bump's revert.",
@@ -623,7 +608,6 @@
       "matchFileNames": [
         "k8s/vars.yml",
         "k8s/roles/airflow/defaults/main.yml",
-        "k8s/roles/arr-notification/defaults/main.yml",
         "k8s/roles/artifacts/defaults/main.yml",
         "k8s/roles/authelia/defaults/main.yml",
         "k8s/roles/autofix-bridge/defaults/main.yml",
@@ -656,7 +640,6 @@
         "k8s/roles/observability/defaults/main.yml",
         "k8s/roles/pihole/defaults/main.yml",
         "k8s/roles/qbittorrent/defaults/main.yml",
-        "k8s/roles/scrutiny/defaults/main.yml",
         "k8s/roles/slskd/defaults/main.yml",
         "k8s/roles/smartctl-exporter/defaults/main.yml",
         "k8s/roles/sports-db/defaults/main.yml",
@@ -713,7 +696,7 @@
       "automerge": false
     },
     {
-      "description": "The edge and DNS images keep one PR per image, because their failure takes down every route or LAN DNS and `probe.py health` cannot see it (#1939). It must follow both denylist rules, and tests/deploy/test_renovate_edge_images_stay_one_per_pr.py holds the package list and position.",
+      "description": "The edge and DNS images keep one PR per image, because their failure takes down every route or LAN DNS and `probe.py health` cannot see it (#1939). The dashboards, the notes database and the vault keep one too, so a batch cannot hold a security fix to one of them. It must follow both denylist rules, and tests/deploy/test_renovate_edge_images_stay_one_per_pr.py holds the package list and position.",
       "matchManagers": [
         "custom.regex",
         "dockerfile"
@@ -724,15 +707,21 @@
       "matchFileNames": [
         "k8s/roles/authelia/defaults/main.yml",
         "k8s/roles/crowdsec/templates/Dockerfile*.j2",
+        "k8s/roles/livesync/defaults/main.yml",
+        "k8s/roles/observability/defaults/main.yml",
         "k8s/roles/pihole/defaults/main.yml",
-        "k8s/roles/traefik/defaults/main.yml"
+        "k8s/roles/traefik/defaults/main.yml",
+        "k8s/roles/vaultwarden/defaults/main.yml"
       ],
       "matchPackageNames": [
         "authelia/authelia",
+        "couchdb",
         "crowdsecurity/crowdsec",
+        "grafana/grafana",
         "klutchell/unbound",
         "pihole/pihole",
-        "traefik"
+        "traefik",
+        "vaultwarden/server"
       ],
       "groupName": "k8s image {{depName}} (manual — k8s_autodeploy: false, so a person merges it through land.sh)",
       "rebaseWhen": "conflicted",
@@ -796,7 +785,6 @@
         "docker"
       ],
       "matchPackageNames": [
-        "lscr.io/linuxserver/bazarr",
         "lscr.io/linuxserver/freshrss",
         "lscr.io/linuxserver/jellyfin",
         "lscr.io/linuxserver/speedtest-tracker"
@@ -924,13 +912,14 @@
       "automerge": false
     },
     {
-      "description": "Meilisearch (karakeep's search index) changes its on-disk DB format between MINOR versions and refuses to boot on an old database, so upgrades are manual: snapshot first, then flag or dump/restore. Own PR, no automerge, and outside the non-major group so it cannot block that bundle.",
+      "description": "Meilisearch (karakeep's search index) changes its on-disk DB format between MINOR versions and refuses to boot on an old database, so upgrades are manual: snapshot first, then flag or dump/restore. Own PR, no automerge, and outside the non-major group so it cannot block that bundle. DECIDED: held at 1.60.1 (operator ruling, 2026-12-25), because Karakeep 0.36.0 bundles and tests 1.55.0. Raise allowedVersions to the version a Karakeep release bundles once that is newer than 1.60.1. Digest updates of 1.60.1 still arrive.",
       "matchDatasources": [
         "docker"
       ],
       "matchPackageNames": [
         "getmeili/meilisearch"
       ],
+      "allowedVersions": "<=1.60.1",
       "groupName": "meilisearch (manual upgrade \u2014 DB format migration; k8s_autodeploy: false)",
       "rebaseWhen": "conflicted",
       "schedule": [
@@ -940,19 +929,6 @@
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
       "automerge": false
-    },
-    {
-      "description": "influxdb (scrutiny's TSDB) stays on the 2.x line, because it changes on-disk format across majors and the backup plane does not cover the DB. Major is disabled; minor bumps within 2.x keep the format and arrive through the manual rule below.",
-      "matchDatasources": [
-        "docker"
-      ],
-      "matchPackageNames": [
-        "influxdb"
-      ],
-      "matchUpdateTypes": [
-        "major"
-      ],
-      "enabled": false
     },
     {
       "description": "DECIDED: no Renovate PR for a postgres major (operator ruling, 2026-12-19). Postgres refuses a data directory from another major, so a merged major bump crashloops airflow-postgres and sports-db until a person runs a dump and restore. airflow-postgres holds warehouse rollups no source can rebuild. 17 to 19 ran on 2026-12-19 as a dump and restore through the phase default in scripts/renderer/builders/postgres.py (off, migrate, cutover; #12681), which keeps the old claim as the rollback point. The next major runs the same way, so this rule still holds it; minor and digest bumps within a major keep the on-disk format and still arrive.",
@@ -966,27 +942,6 @@
         "major"
       ],
       "enabled": false
-    },
-    {
-      "description": "influxdb minor bumps (2.9 to 2.10) as a manual PR: a person reads the release notes for a storage-engine change before landing, because scrutiny's DB has no backup to restore from. Scrutiny is a denied role, so the group carries the marker.",
-      "matchDatasources": [
-        "docker"
-      ],
-      "matchPackageNames": [
-        "influxdb"
-      ],
-      "matchUpdateTypes": [
-        "minor"
-      ],
-      "groupName": "influxdb (manual — read the release notes for a storage-engine change; scrutiny's DB has no backup; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
-      "schedule": [
-        "before 6am on thursday"
-      ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
-      "automerge": false
     },
     {
       "description": "CrowdSec bouncer Traefik plugin, a WAF component. A bump is unfinished until k8s/roles/traefik/files/plugins/crowdsec-bouncer is refreshed (`uv run python scripts/dev/vendor_manifest.py traefik`), which Renovate cannot run, and CI cannot prove that Traefik loads the new source. Own group, no automerge. The `k8s_autodeploy: false` in the groupName keeps the unattended renovate_agent off the PR, because traefik is a denied role (#1963).",
@@ -1023,29 +978,6 @@
       "prPriority": 1,
       "updateNotScheduled": false,
       "groupSingleUpdates": true,
-      "automerge": false
-    },
-    {
-      "description": "The Pi's Docker engine packages, one group, NO automerge. Merging moves nothing: the apply is homelab-docker-engine.service, which stops the Pi's Compose project (#1961), so the operator merges and starts the unit from a LAN session. ENFORCED by the `docker-engine-` rows of scripts/tests/_renovate_rule_rows.py.",
-      "matchFileNames": [
-        "hosts/components/pi-docker/component.yml"
-      ],
-      "matchDatasources": [
-        "deb"
-      ],
-      "matchPackageNames": [
-        "docker-ce",
-        "containerd.io",
-        "docker-compose-plugin",
-        "docker-buildx-plugin"
-      ],
-      "groupName": "docker engine on the Pi (manual \u2014 merge, then start homelab-docker-engine.service; it stops every container)",
-      "rebaseWhen": "conflicted",
-      "schedule": [
-        "before 6am on monday"
-      ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
       "automerge": false
     },
     {
@@ -1326,51 +1258,6 @@
       "automerge": false
     },
     {
-      "description": "One PR per Pi Compose service (H5.11), and no automerge by default, because one bad bump in the automerging catch-all would hold the whole Pi. `timestamp-optional` applies for the reason the k8s digest rule gives (#3368). ENFORCED: the `pi-` rows of scripts/tests/test_renovate_package_rules.py.",
-      "matchManagers": [
-        "custom.regex"
-      ],
-      "matchFileNames": [
-        "hosts/components/pi-compose/services/*/compose.yaml.j2"
-      ],
-      "groupName": "pi image {{depName}}",
-      "automerge": false,
-      "minimumReleaseAgeBehaviour": "timestamp-optional"
-    },
-    {
-      "description": "Digest bumps to the Pi's Compose images automerge, as an eligible k8s digest bump does (operator ruling 2026-10-29). A failed compose run fails reconcile, so the Pi's updater holds the Pi and `HostReconcileFailed` pages, and that gate is the check this automerge relies on.",
-      "matchManagers": [
-        "custom.regex"
-      ],
-      "matchFileNames": [
-        "hosts/components/pi-compose/services/*/compose.yaml.j2"
-      ],
-      "matchUpdateTypes": [
-        "digest",
-        "pinDigest"
-      ],
-      "automerge": true,
-      "platformAutomerge": false,
-      "minimumReleaseAge": "3 days",
-      "rebaseWhen": "conflicted"
-    },
-    {
-      "description": "willfarrell/autoheal:latest is rebuilt almost daily although its source last changed 2025-09-09 (#10153), and each digest bump costs a CI run, a package build and a Pi container recreation. This rule moves its PR to the first day of the month and keeps automerge, because a rebuild may carry base-image fixes. It must sit after the Pi digest rule.",
-      "matchManagers": [
-        "custom.regex"
-      ],
-      "matchFileNames": [
-        "hosts/components/pi-compose/services/autoheal/compose.yaml.j2"
-      ],
-      "matchDepNames": [
-        "willfarrell/autoheal"
-      ],
-      "schedule": [
-        "before 6am on the first day of the month"
-      ],
-      "updateNotScheduled": false
-    },
-    {
       "description": "Read the `apache/airflow` base tag `slim-X.Y.Z-pythonA.B` as a version, so Renovate offers version bumps and not digest bumps alone; the python suffix is the compatibility, so it never changes the interpreter.",
       "matchPackageNames": [
         "apache/airflow"
@@ -1458,42 +1345,6 @@
       "automerge": false
     },
     {
-      "description": "Jellyfin Webhook plugin (#1557). NO automerge, and this rule's position is load-bearing for the reason the rules above record: after the k8s-plane rules and before the pinDigests rule. The bump is a manual finish: the md5 and target_abi come from the official manifest at repo.jellyfin.org, and the operator checks the major still targets the Jellyfin line in use.",
-      "matchDatasources": [
-        "github-releases"
-      ],
-      "matchPackageNames": [
-        "jellyfin/jellyfin-plugin-webhook"
-      ],
-      "groupName": "jellyfin webhook (manual — finish the targetAbi + MD5, check the Jellyfin line; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
-      "schedule": [
-        "before 6am on friday"
-      ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
-      "automerge": false
-    },
-    {
-      "description": "Jellyfin Merge Versions plugin (#1616). NO automerge, and this rule's position is load-bearing for the reason the rules above record: after the k8s-plane rules and before the pinDigests rule. The bump is a manual finish: the sha256, _target_abi and _guid are not computable.",
-      "matchDatasources": [
-        "github-releases"
-      ],
-      "matchPackageNames": [
-        "danieladov/jellyfin-plugin-mergeversions"
-      ],
-      "groupName": "jellyfin merge-versions (manual — finish the sha256 + targetAbi, check the Jellyfin line; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
-      "schedule": [
-        "before 6am on friday"
-      ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
-      "automerge": false
-    },
-    {
       "description": "The cosign release that promote.yml, prune-artifacts.yml and flux-deletion-drill.yml fetch (#7781), and that the `homelab-tools` package ships for break-glass signing (#13125). No automerge, because the cosign version decides the signature format Flux's source-controller verifies, and a bump it cannot verify stops every promotion. ENFORCED by the `cosign-` rows of scripts/tests/_renovate_rule_rows.py.",
       "matchManagers": [
         "custom.regex"
@@ -1568,16 +1419,14 @@
       "minimumReleaseAge": "7 days"
     },
     {
-      "description": "The Python base image that homelab-mcp and ical-proxy share waits out a 3-day soak on a digest bump, as a k8s image digest does. The Renovate agent lands homelab-mcp's half without approval only on the passed soak status this rule makes Renovate post.",
+      "description": "A digest bump of a Docker Hub base image waits 3 days, as a k8s image digest does. Only tags that name a version are listed: Docker Hub gives Renovate no date for a channel tag such as n8n's `stable` or `bookworm-slim`. The Renovate agent lands homelab-mcp's `python` digest without approval only on the passed soak status this rule makes Renovate post. ENFORCED: the `dated-` rows of scripts/tests/test_renovate_package_rules.py.",
       "matchManagers": [
         "dockerfile"
       ],
       "matchPackageNames": [
+        "alpine",
+        "crowdsecurity/crowdsec",
         "python"
-      ],
-      "matchFileNames": [
-        "k8s/roles/homelab-mcp/templates/Dockerfile.j2",
-        "k8s/roles/ical-proxy/templates/Dockerfile.j2"
       ],
       "matchUpdateTypes": [
         "digest",
@@ -1586,7 +1435,28 @@
       "minimumReleaseAge": "3 days"
     },
     {
-      "description": "Turn `pinDigests` back on for the k8s-images and Pi Compose managers' container pins (#3281), because Renovate's regex custom manager ships `pinDigests: false`. groupSlug and group.commitMessageTopic are load-bearing: the built-in `pinDigest` config would put eight services on one branch. POSITION is load-bearing: this rule must stay LAST. It sets neither automerge nor groupName.",
+      "description": "The fast lane, ruled by the operator on 2026-12-25: the vault, sign-in, proxy, DNS, dashboard and notes database images wait 1 day and take any day's window. Under the 7-day soak and a weekly slot, a security fix to one of them took 8 to 14 days to reach a PR. A major keeps the 7-day soak. `traefik/traefik` is here because its CRD copy shares a PR with the image. It sets neither automerge nor groupName, so a person still merges each one. POSITION: after every rule that sets an age or a schedule for these images.",
+      "matchPackageNames": [
+        "authelia/authelia",
+        "couchdb",
+        "grafana/grafana",
+        "klutchell/unbound",
+        "pihole/pihole",
+        "traefik",
+        "traefik/traefik",
+        "vaultwarden/server"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "minimumReleaseAge": "1 day",
+      "schedule": [
+        "before 6am"
+      ]
+    },
+    {
+      "description": "Turn `pinDigests` back on for the k8s-images manager's container pins (#3281), because Renovate's regex custom manager ships `pinDigests: false`. groupSlug and group.commitMessageTopic are load-bearing: the built-in `pinDigest` config would put eight services on one branch. POSITION is load-bearing: this rule must stay LAST. It sets neither automerge nor groupName.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -1595,8 +1465,7 @@
       ],
       "matchFileNames": [
         "k8s/roles/*/defaults/main.yml",
-        "k8s/vars.yml",
-        "hosts/components/pi-compose/services/*/compose.yaml.j2"
+        "k8s/vars.yml"
       ],
       "pinDigests": true,
       "groupSlug": "{{{groupName}}}",

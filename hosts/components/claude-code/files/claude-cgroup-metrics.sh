@@ -2,8 +2,8 @@
 # Cgroup resource metrics for claude-rc.service, user-1000.slice and each live fan-out batch
 # unit. Shipped by the homelab host package (hosts/components/claude-code); edits are overwritten.
 #
-# claude-rc.service is bounded (MemoryHigh/MemorySwapMax) and user-1000.slice (sessions started
-# with `claude agents` from an SSH shell) is not, so this exports the counters of both cgroups.
+# claude-rc.service and user-1000.slice (sessions started with `claude agents` from an SSH shell)
+# are separate cgroups, so this exports the counters of both.
 # This host sets DefaultMemoryAccounting/CPUAccounting=yes, so the counters are already
 # populated on cgroupfs and free to read. Written as a node-exporter textfile gauge set so no
 # exporter change or scrape-config change is needed. k8s/roles/node-exporter/CLAUDE.md, *The

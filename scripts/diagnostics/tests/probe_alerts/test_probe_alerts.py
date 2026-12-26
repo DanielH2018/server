@@ -232,6 +232,16 @@ def test_series_differing_only_in_unshown_labels_are_one_episode():
     assert episode["samples"] == 2
 
 
+def test_each_check_of_a_general_rule_has_episodes_of_its_own():
+    failed = [
+        _series("CheckFailed", "daniel-box", [NOW], check=check)
+        for check in ("docs-refresh", "ucf-dist")
+    ]
+    names = {e["alertname"] for e in alerts.alert_episodes(failed, 60)}
+    assert names == {"CheckFailed/docs-refresh", "CheckFailed/ucf-dist"}
+    assert alerts.keep_series(failed[1]["metric"], "ucf-dist", None)
+
+
 def test_check_matches_the_service_as_well_as_the_alert_name():
     labels = {"alertname": "IngressProbeFailed", "service": "jellyfin"}
     assert alerts.keep_series(labels, "jelly", None)
@@ -239,8 +249,8 @@ def test_check_matches_the_service_as_well_as_the_alert_name():
 
 
 def test_pi_keeps_a_pi_job_or_a_pi_service_and_drops_the_rest():
-    jobs = {"node-pi", "dockerd-pi"}
-    assert alerts.keep_series({"job": "dockerd-pi", "service": "x"}, None, jobs)
+    jobs = {"node-pi", "other-pi"}
+    assert alerts.keep_series({"job": "other-pi", "service": "x"}, None, jobs)
     assert alerts.keep_series({"service": "daniel-pi"}, None, jobs)
     assert not alerts.keep_series({"job": "node", "service": "daniel-box"}, None, jobs)
 
@@ -254,12 +264,12 @@ def test_no_episode_renders_an_all_clear_naming_the_window():
 
 def test_a_shadow_episode_is_marked():
     series = _series(
-        "SecretRotationAuditFailed", "daniel-box", [NOW], "warning", shadow="true"
+        "TextfileCollectorError", "daniel-box", [NOW], "warning", shadow="true"
     )
     episodes = alerts.alert_episodes([series], 60)
     text = alerts.format_alert_episodes(episodes, 1, 60, NOW, show_all=True)
     assert text.splitlines()[-1].endswith(
-        "daniel-box/SecretRotationAuditFailed  warning shadow"
+        "daniel-box/TextfileCollectorError  warning shadow"
     )
 
 
@@ -305,24 +315,24 @@ def test_a_window_the_history_covers_or_an_unread_span_warns_nothing():
 def test_alerts_prints_the_episodes_it_read(capsys):
     body = {
         "status": "success",
-        "data": {"result": [_series("PiHostDown", "daniel-pi", [NOW])]},
+        "data": {"result": [_series("PiMemoryLow", "daniel-pi", [NOW])]},
     }
     client = _fetch_returns(body)
     ns = subcommands.build_parser().parse_args(["alerts", "--days", "1"])
     assert alerts.run_alerts(ns, now=NOW, client=client) == 0
-    assert "daniel-pi/PiHostDown" in capsys.readouterr().out
+    assert "daniel-pi/PiMemoryLow" in capsys.readouterr().out
 
 
 def test_alerts_all_lists_every_episode(capsys):
     body = {
         "status": "success",
-        "data": {"result": [_series("PiHostDown", "daniel-pi", [NOW - 3600, NOW])]},
+        "data": {"result": [_series("PiMemoryLow", "daniel-pi", [NOW - 3600, NOW])]},
     }
     client = _fetch_returns(body)
     ns = subcommands.build_parser().parse_args(["alerts", "--days", "1", "--all"])
     assert alerts.run_alerts(ns, now=NOW, client=client) == 0
     out = capsys.readouterr().out
-    assert out.count("daniel-pi/PiHostDown") == 2
+    assert out.count("daniel-pi/PiMemoryLow") == 2
     assert "--all" not in out
 
 

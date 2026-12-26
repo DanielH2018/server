@@ -11,7 +11,7 @@
 # The copier runs every minute, and the textfile directory sits on the SD card. Writing on every
 # fifth minute keeps the card's writes at the other heartbeats' rate, and keeps their deadline.
 #
-# Prometheus reads the textfile (pi-checks.yaml). PiJournalWarningsNotReporting fires when the
+# Prometheus reads the textfile. CheckNotReporting fires when the
 # timer stops firing. A failed copy fails the unit, which SystemdUnitsFailed pages.
 set -uo pipefail
 
@@ -30,8 +30,7 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-# DEADLINE_S is 2 x the 300s write period + 300s; a test pins the rule's literals to it.
-DEADLINE_S=900
+DEADLINE_S={{ checks["pi-journal-warnings-health"].deadline_s }}
 write_check_textfile pi-journal-warnings-health 1 "$NOW" "$DEADLINE_S" \
   || echo "textfile write failed" >&2
 

@@ -22,7 +22,7 @@ incidents behind them.
   `land-after-merge` skill has the commands, and [Landing](landing/landing.md) has the verdicts. To apply
   a green master commit that no promotion followed, dispatch `promote` with its full 40-hex SHA:
   `gh workflow run promote.yml -R DanielH2018/server --ref master -f sha=<sha>`.
-- **A Pi Compose service or anything under `hosts/`:** the builder publishes the package and the
+- **Anything under `hosts/`:** the builder publishes the package and the
   host's updater installs it ([Host packages](host-packages.md)). `land.sh` waits for that host.
 - **A host's setup or a new host's bring-up:** H7.55 deleted the setup roles and the bring-up
   playbooks. A host's setup ships in its host package, as the bullet above says, and
@@ -128,9 +128,6 @@ kubectl -n <namespace> logs <pod> --tail=50
   `checksum/restart` on the pod template of each workload that reads one
   (`scripts/renderer/renderer_lib/restart.py`), so check that the annotation moved. For a stale
   Secret key, see `.claude/rules/k8s-templates.md`, *Removing a key from a Secret*.
-- **A Pi container:** run `uv run python scripts/diagnostics/probe.py health <service> --docker`
-  from daniel-box. It reaches the Pi's Docker daemon over ssh. daniel-box and daniel-server have
-  no Docker.
 
 ## Working alongside other sessions
 

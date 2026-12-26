@@ -19,8 +19,8 @@ It changes no cluster state: it reads the route and reports. Its only host state
 - **Abort valves:** the boot grace (`loki_route_witness_boot_grace_s`), which exits 1 without a
   verdict, and the updater's hold (docs/deploy/host-packages.md).
 - **Required evidence, every run:** a `status=<up|down>` line tagged loki-read-route-health in
-  syslog, and loki-read-route-health.prom in the textfile directory, which LokiReadRouteFailed
-  and LokiReadRouteNotReporting read.
+  syslog, and loki-read-route-health.prom in the textfile directory, which `CheckFailed`
+  and `CheckNotReporting` read.
 - **Next-run review:** a down verdict for the route means a broken ClientIP grant or a dead
   loki-homelab route. Read the syslog line's message before changing the route. Both nodes
   must witness it, because which source address a host arrives as depends on where traefik

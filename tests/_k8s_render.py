@@ -48,7 +48,7 @@ def _render_texts(overrides: dict | None = None, *, only: frozenset[str] | None 
 
     `overrides` go on top of each role's context, for a guard that sets a value the inventory
     does not hold, and `only` keeps the named roles. Each entry carries its file name, such as
-    `deployment.yaml` or `claim-bazarr-config.yaml`. Raises `RenderError` on a render failure
+    `deployment.yaml` or `claim-sonarr-config.yaml`. Raises `RenderError` on a render failure
     rather than skipping it — a role that stopped rendering would otherwise quietly drop out of
     every guard built on this.
     """
@@ -117,10 +117,9 @@ def rendered_docs():
     `render_share` plugin builds it when collection finishes, so the cost lands outside every
     test's timed phases.
 
-    # DECIDED: shared docs, not deep copies. Every call site iterates and asserts; none mutates
-    # a doc, and copying 323 dicts per call would spend a slice of what the cache saves. A test
-    # that needs to mutate one must copy it itself — mutating in place corrupts every later
-    # test in the same worker. `render_share` enforces the rule through `mutated()`.
+    # DECIDED: shared docs, not deep copies. Every copy would spend part of what the cache saves.
+    # A test that needs to mutate a doc must copy it itself; `render_share` enforces the rule
+    # through `mutated()`.
     """
     global _CACHE, _PRISTINE
     if _CACHE is None:
@@ -396,7 +395,6 @@ BUILD_ROLES = frozenset(
         "karakeep",
         "n8n",
         "nut",
-        "pi-peer-backup",
         "valheim",
         "vault-mcp",
     }

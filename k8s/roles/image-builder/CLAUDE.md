@@ -16,8 +16,8 @@ this role.
 
 ## At a glance
 
-- **Callers:** `ical-proxy`, `pi-peer-backup`, `n8n`, `code-server`, `home-assistant`,
-  `nut`, `homelab-mcp`, `valheim`, `karakeep`, `airflow`, `vault-mcp`, `bazarr`,
+- **Callers:** `ical-proxy`, `n8n`, `code-server`, `home-assistant`,
+  `nut`, `homelab-mcp`, `valheim`, `karakeep`, `airflow`, `vault-mcp`,
   `sonarr`, `radarr`, `lidarr`, `qbittorrent`, `crowdsec`,
   `jupyterlab`
   (`scripts/renderer/renderer_lib/images.py:builder_roles`) — each lists its builds'

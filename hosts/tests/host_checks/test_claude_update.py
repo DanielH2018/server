@@ -15,12 +15,13 @@ from datetime import UTC, date, datetime, time
 import pytest
 from _helpers import REPO
 from _host_packages import package, shipped_text
+from _shell_render import rendered_shell_text
 from deploy_tools.promote_lib.reboot_window import read_schedule
 from deploy_tools.promotion_window import window
 from dev.fanout_lib.update_wait import UPDATE_LOCK, WAIT_S
 from lib.proc_testing import fake_bin, run, write_exec
 
-SCRIPT = REPO / "hosts" / "components" / "claude-code" / "files" / "claude-update.sh"
+SCRIPT = rendered_shell_text("components", "claude-code", "claude-update.sh.j2")
 CHECK_LIB_DIR = REPO / "hosts" / "components" / "check-lib" / "files"
 UNITS = "/usr/lib/systemd/system"
 
@@ -66,7 +67,7 @@ def _run(
     if textfile:
         results.mkdir()
     done = run(
-        ["bash", str(SCRIPT)],
+        ["bash", str(write_exec(tmp_path / "claude-update", SCRIPT))],
         env={
             **os.environ,
             "HOME": str(home),
@@ -103,8 +104,17 @@ def test_a_version_that_is_already_the_newest_reads_up(tmp_path):
     assert (series[SUCCESS], version) == ("1", "1.0.0")
 
 
+def test_a_channel_behind_the_minimum_version_reads_up(tmp_path):
+    _, series, version = _run(
+        tmp_path,
+        'echo "The stable channel is at 0.9.0, which is below your minimumVersion setting (1.0.0). Staying on 1.0.0."\n',
+    )
+    assert (series[SUCCESS], version) == ("1", "1.0.0")
+
+
 @pytest.mark.parametrize("update", FAILURES.values(), ids=FAILURES)
 def test_a_failed_update_keeps_the_version_it_found(tmp_path, update):
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
     done, series, version = _run(tmp_path, update, new="exit 126\n")
     assert (done.returncode, series[SUCCESS], version) == (0, "0", "1.0.0")
@@ -128,10 +138,9 @@ def test_a_verdict_that_cannot_be_written_fails_the_run(tmp_path):
 
 
 def test_the_script_gives_up_inside_the_units_five_minutes():
-    text = SCRIPT.read_text()
-    limits = dict(re.findall(r"^(\w+)=(\d+)$", text, re.M))
-    calls = re.findall(r'timeout -k (\d+) "\$(\w+)" "\$LAUNCHER"', text)
-    assert len(calls) == text.count('"$LAUNCHER" --version') + 1 == 3
+    limits = dict(re.findall(r"^(\w+)=(\d+)$", SCRIPT, re.M))
+    calls = re.findall(r'timeout -k (\d+) "\$(\w+)" "\$LAUNCHER"', SCRIPT)
+    assert len(calls) == SCRIPT.count('"$LAUNCHER" --version') + 1 == 3
     unit = shipped_text("daniel-server", f"{UNITS}/homelab-claude-update.service")
     assert "\nTimeoutStartSec=5min\n" in unit
     urls = re.findall(r'PROM_URLS=([^"]+)"', unit)[0].split()
@@ -160,7 +169,7 @@ def test_a_good_run_on_the_first_host_lets_the_update_run(tmp_path):
     "curl", [f"echo '{EMPTY}'\n", "exit 7\n"], ids=["no good run", "no answer"]
 )
 def test_without_a_good_run_on_the_first_host_nothing_changes(tmp_path, curl):
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
     done, series, version = _run(tmp_path, MOVE + SAY_UPDATED, env=FIRST, curl=curl)
     assert (done.returncode, series[SUCCESS], version) == (0, "0", "1.0.0")
     assert "not updated" in done.stderr
@@ -184,7 +193,7 @@ def _slot(host: str) -> time:
 
 
 def test_daniel_server_updates_after_daniel_box_and_clear_of_the_reboot():
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
     for host in ("daniel-box", "daniel-server"):
         assert "homelab-claude-update.timer" in package(host).enable_links()
         sunday = datetime.combine(date(2026, 12, 27), _slot(host), UTC)
@@ -197,6 +206,7 @@ def test_daniel_server_updates_after_daniel_box_and_clear_of_the_reboot():
 
 
 def test_the_update_covers_the_copy_the_phone_host_runs():
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
     update, phone = (
         re.findall(r"^User=(.+)$", shipped_text("daniel-box", f"{UNITS}/{unit}"), re.M)

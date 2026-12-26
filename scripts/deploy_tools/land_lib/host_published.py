@@ -53,9 +53,8 @@ def unbuilt_hosts[Reads](
     A host counts only while the builder's reason is outside `LAGGING`.
 
     DECIDED: an `ok`, `canary` or `no-green` builder that has not reached the merge is lagging
-    by design: its timer runs every 2 minutes, a canary gate holds the other hosts until the
-    canary applies, and `no-green` predates the green CI the landing waited on. Those landings
-    stay `deferred`. Any other reason means no build is coming.
+    by design, because its timer, its canary gate or its read of the green CI is still to come.
+    Any other reason means no build is coming.
 
     Args:
         hosts: Each host the landing would defer on, mapped to the packages whose publish at

@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-A k3s homelab across three hosts, managed as code from this repo. `docs/reference/services.md`
+A k3s homelab across four hosts, managed as code from this repo. `docs/reference/services.md`
 holds the per-service node/route/auth/backup/auto-deploy facts. Its Node column says which
 services stop when a node goes down, and the `docs-refresh` cron regenerates it.
 
@@ -10,14 +10,15 @@ services stop when a node goes down, and the `docs-refresh` cron regenerates it.
   Longhorn storage, most workloads.
 - `daniel-server` — k3s agent node: Intel XE graphics, LVM storage, UPS hardware and the
   `nut_host` shutdown chain.
-- `daniel-pi` — Raspberry Pi, the **only** Docker host (autoheal, docker-proxy-lifecycle).
-  It is LAN-only except its backup WireGuard, a host service whose 51822/udp the router
-  forwards. Its containers ship in its `homelab-daniel-pi` package.
+- `daniel-pi` — Raspberry Pi, outside the cluster. Its work is host services, which its
+  `homelab-daniel-pi` package ships. It is LAN-only except its backup WireGuard, whose
+  51822/udp the router forwards.
+- `daniel-pi5` — k3s agent node on a Raspberry Pi 5. Its taint keeps every pod off it except
+  one that tolerates `homelab/host=daniel-pi5`, and no deploy may wait on it.
 
-**A new service is a k3s role under `k8s/roles/<name>/`** unless it must run on the Pi.
-daniel-box and daniel-server have no Docker, so a Compose service there deploys nothing. The
-Pi's services are `compose_services` entries in `hosts/daniel-pi/vars.yml`.
-A service's config lives in the tree that deploys it: if a k3s workload reads it, it is under
+**A new service is a k3s role under `k8s/roles/<name>/`** unless it must run on the Pi, where
+it is a component under `hosts/components/`. No host runs Docker, so a Compose file deploys
+nothing. A service's config lives in the tree that deploys it: if a k3s workload reads it, it is under
 its role.
 
 **A k8s service deploys through `promote` and Flux.** A host's setup plane ships in its host
@@ -90,19 +91,15 @@ If the weekly reboot's no-promotion window refused the PR, re-run `land.sh` afte
 To resume after a red master CI or a set hold, run `cc-wait landing-clear`, then re-run
 `land.sh`.
 
-## Shell Commands — Shape Them to Auto-Approve
+## Shell Commands — What Decides Them
 
-- **Auto-approves:** read-only commands and pipelines, read-only stages joined with `;`, `&&`,
-  `||` or newlines, write-free redirects, and those commands over `ssh daniel-server` /
-  `ssh daniel-pi`.
-- **Decided by the permission mode:** everything else. In auto mode a classifier reads the whole
-  line, so a loop or a `$(…)` forces no prompt by itself. In Manual mode claude-guard also approves
-  a `for`, `while` or `until` loop, `${…}`, a trailing `&`, `sed -i` and `>` into `/tmp`, where
-  every command inside is allowed. It approves `$(…)` only in an assignment, or as an argument to
-  a command that only reads or prints, such as `echo`, `ls` or `grep`.
-- **Forces a prompt in Manual mode:** `if`, `while read`, backticks, `(…)`, `tee <file>` and `>`
-  to a file outside `/tmp` and `/var/tmp`.
-- `docs/claude/claude-shell-permissions.md` has the full tables.
+- **In auto mode, the classifier decides.** It reads the whole line, so a loop or a `$(…)` forces no
+  prompt by itself.
+- **claude-guard refuses or asks, and approves nothing** on daniel-box and daniel-server. Its message
+  names the form to run instead.
+- **A settings ask rule prompts in every mode:** `git restore`, `git reset --hard`, `git clean`, a
+  `gh api` write and most `docker` verbs. A headless batch cannot answer, so it is refused.
+- `docs/claude/claude-shell-permissions.md` has the detail.
 
 Plain `kubectl` runs as a **read-only ServiceAccount**, and `sudo` and `kubectl delete` are
 denied. **`promote` and Flux are the only write path to the cluster's workloads,** except the

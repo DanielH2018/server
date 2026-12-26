@@ -184,6 +184,7 @@ def test_a_sweep_on_another_host_does_not_reap_claims(tmp_path):
 
 
 def test_a_sweep_as_the_agent_prunes_its_own_clone_and_does_not_reap(tmp_path):
+    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-worktree-sweep`, the agent's merged worktrees)
     # The agent's clone cannot see the operator's fan-out trees, so its reap would free live claims.
     result, _ = _run(tmp_path, 0, said=REMOVED_ONE, user="agent")
 

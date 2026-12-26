@@ -1,0 +1,16 @@
+# Files that hold a `DECIDED:` note over 3 lines, with the number of such notes in each.
+#
+# Format: `<repo-relative-path> <max_long_notes>`, one line per file, in `LC_ALL=C sort` order.
+# The cap is 0. A note keeps the choice and one reason, in at most 3 lines, because the longer
+# ones went stale in their supporting detail. docs/adr/index.md, *Writing and citing a marker*,
+# says where the rest goes. Shorten a note and lower the entry; a file at 0 must lose its line.
+# An entry may only fall or be deleted, which tests/repo/ratchets/test_allowlist_ratchets.py
+# enforces against origin/master, and it has to MATCH the count.
+hosts/components/claude-code/templates/claude-rc.service.j2 9
+hosts/components/nut-secondary/templates/host-upsmon.conf.j2 2
+hosts/lib/tests/container/Dockerfile 1
+k8s/roles/code-server/templates/Dockerfile.j2 1
+k8s/roles/home-assistant/templates/Dockerfile.j2 2
+k8s/roles/lidarr/templates/Dockerfile.j2 1
+k8s/roles/nut/templates/Dockerfile.j2 1
+k8s/roles/pihole/templates/config/pihole-dnsmasq.conf.j2 1

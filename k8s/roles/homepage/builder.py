@@ -35,7 +35,9 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "config-secret.yaml": [config_secret(ctx)],
         "deployment.yaml": [deployment(ctx)],
         "icons-configmap.yaml": [icons_configmap(ctx)],
-        "ingressroute.yaml": edge.default_ingressroutes(ctx),
+        # /api/hash carries each pod's start time, and the page reloads whenever it changes,
+        # so a browser that alternates between the two pods reloads over and over.
+        "ingressroute.yaml": edge.default_ingressroutes(ctx, sticky=True),
         "rbac.yaml": rbac(ctx),
         "service.yaml": [edge.default_service(ctx)],
     }
@@ -105,6 +107,37 @@ def rbac(ctx: Context) -> list[Manifest]:
             ],
         },
     ]
+
+
+def placement() -> Manifest:
+    """The pod fields that put one copy on daniel-server and the other on daniel-pi5.
+
+    Every rule is a preference, so a copy starts on daniel-box while either node is down and
+    a rollout never waits for daniel-pi5 to return.
+    """
+    fields = workload.node_affinity_preference("daniel-server", "daniel-pi5")
+    fields["affinity"]["podAntiAffinity"] = {
+        "preferredDuringSchedulingIgnoredDuringExecution": [
+            {
+                "weight": 100,
+                "podAffinityTerm": {
+                    "labelSelector": {"matchLabels": {"app": "homepage"}},
+                    # Without it a rollout's old pods push the new ones off both nodes.
+                    "matchLabelKeys": ["pod-template-hash"],
+                    "topologyKey": "kubernetes.io/hostname",
+                },
+            }
+        ]
+    }
+    fields["tolerations"] = [
+        {
+            "key": "homelab/host",
+            "operator": "Equal",
+            "value": "daniel-pi5",
+            "effect": "NoSchedule",
+        }
+    ]
+    return fields
 
 
 def deployment(ctx: Context) -> Manifest:
@@ -190,7 +223,7 @@ def deployment(ctx: Context) -> Manifest:
         "metadata": {"name": "homepage", "namespace": ctx["k8s_namespace"]},
         "spec": {
             **workload.spec_shell("RollingUpdate"),
-            "replicas": 1,
+            "replicas": 2,
             "selector": {"matchLabels": {"app": "homepage"}},
             "template": {
                 "metadata": {
@@ -206,7 +239,7 @@ def deployment(ctx: Context) -> Manifest:
                         automount=True,
                     ),
                     "initContainers": [seed_config],
-                    **workload.node_affinity_preference("daniel-server"),
+                    **placement(),
                     "containers": [container],
                     "volumes": [
                         {

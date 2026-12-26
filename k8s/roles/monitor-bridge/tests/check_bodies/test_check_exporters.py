@@ -70,10 +70,8 @@ def test_exporter_dependent_names_real_prometheus_gated_checks_and_is_not_empty(
 
 
 # EXPORTER_DEPENDENT's KEYS, the axis the test above cannot cover
-# A map carrying only `node` while daniel-pi scrapes under `node-pi` would leave the Pi's
-# exporter death suppressing nothing and double-paging. A value guard structurally cannot see a
-# missing key. Derived from the scrape config rather than transcribed, so a renamed job cannot
-# leave a literal here naming a job nothing emits.
+# A node-exporter job with no key suppresses nothing when its exporter dies. Derived from the
+# scrape config, so a renamed job cannot leave a literal here naming a job nothing emits.
 _PROM_SCRAPE_CONFIG = (
     _REPO / "k8s/roles/observability/templates/config/prometheus.yml.j2"
 )
@@ -106,8 +104,8 @@ def test_the_scrape_config_is_actually_parseable():
     assert "node" in _node_exporter_jobs()
 
 
-# The `hosts` rules watch the Pi's exporter, so it feeds no bridge row and has no `node-pi` key.
-JOBS_WITH_NO_BRIDGE_DEPENDENTS = {"node-pi"}
+# The `hosts` rules watch the Pis' exporters, so neither feeds a bridge row or has a key.
+JOBS_WITH_NO_BRIDGE_DEPENDENTS = {"node-pi", "node-pi5"}
 
 
 def test_every_node_exporter_job_is_mapped_in_exporter_dependent():

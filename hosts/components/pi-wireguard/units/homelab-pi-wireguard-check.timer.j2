@@ -1,0 +1,10 @@
+# Shipped by homelab-daniel-pi with its enable link.
+[Unit]
+Description=Check the backup VPN
+
+[Timer]
+OnCalendar={{ checks["pi-wireguard"].on_calendar }}
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

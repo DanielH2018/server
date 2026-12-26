@@ -43,10 +43,17 @@ tool deletes a note or overwrites a whole one.
 
 ## Consequences
 
-- **An undo is in the tool's result or in LiveSync's history.** `replace_section` returns the
-  text it replaced, so Claude can put it back with a second call. A move is undone by moving
-  the note back, which rewrites the links again. LiveSync's revision history covers any
-  other edit.
+- **An undo is in the tool's result or in a device's LiveSync history.** `replace_section`
+  returns the text it replaced, so Claude can put it back with a second call. A move is undone
+  by moving the note back, which rewrites the links again. For any other edit, LiveSync's
+  "Show history" command restores an earlier version that the device holds.
+- **A device's history holds only the versions that device downloaded.** LiveSync does not
+  fetch an older version from the server, and edits made while a device is closed arrive as one
+  step. A device that had the note before Claude's edits can therefore undo them all, but not
+  always one by one. A device that first downloads the note after them cannot undo them. This
+  was tested on one computer on 2026-12-26: after two edits made while it was closed, its
+  history held the second edit and the version from before both, but not the first edit. No
+  phone was tested.
 - **A move leaves some links as written.** Links in frontmatter, in code fences and in hidden
   or excluded notes are not rewritten, because the server reads only visible bodies. Obsidian
   shows such a link as unresolved.

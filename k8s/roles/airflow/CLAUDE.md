@@ -138,8 +138,8 @@ the catalogue of what each DAG loads.
   that tag's render.
 - **Backed up daily to R2.** The entry's `r2_backup_claims` puts the claim on the daily tier
   beside the home-critical volumes. The warehouse holds daily history its sources discard:
-  Scrutiny keeps about six days and Home Assistant's recorder seven, so a week-old restore
-  would lose days no backfill can re-derive. ADR 0007 records the exception.
+  Home Assistant's recorder keeps seven days, so a week-old restore would lose days no
+  backfill can re-derive. ADR 0007 records the exception.
 
 ## A policy describes the one pod shape the scheduler writes
 
@@ -150,10 +150,10 @@ the catalogue of what each DAG loads.
 - **A credential a DAG names in `secret_env` is also an entry in
   `k8s/roles/airflow/builder.py:TASK_SECRET_KEYS`**
   (`tests/services/apps/test_airflow_task_admission.py::test_every_pod_a_dag_asks_for_is_admitted`).
-- **The binding's action is `Audit`.** The API server writes each failed validation, and each
-  expression that errors, to its audit log under `validation.policy.admission.k8s.io/validation_failure`.
-  To read them, run
-  `probe.py loki-query '{job="k8s-audit"} |= "validation_failure" |= "airflow-task-pods"'`.
+- **The binding's action is `Deny`** (`tests/services/apps/test_airflow_task_admission.py::test_the_binding_refuses_what_the_policy_names`).
+  The API server refuses a pod that fails a validation, or on which an expression errors, and the
+  message names the rule. To read the refusals, run
+  `probe.py loki-query '{namespace="homelab", pod=~"airflow-scheduler.*"} |= "airflow-task-pods"'`.
 
 ## A move to the next Postgres major is a phase default, `airflow_k8s_postgres_phase`
 

@@ -229,10 +229,15 @@ def test_a_summary_missing_a_count_pushes_down(tmp_path):
 def test_the_ssh_root_setting_follows_the_main_sshd_config():
     """rkhunter reads PermitRootLogin from the main sshd_config only.
 
-    daniel-box's and daniel-server's main files carry the line and daniel-pi's does not, though
-    all three harden a drop-in, so the setting follows the main file rather than the config path.
+    daniel-box's and daniel-server's main files carry the line and the Pis' do not, though
+    every host hardens a drop-in, so the setting follows the main file rather than the config path.
     """
-    expected = {"daniel-box": "no", "daniel-server": "no", "daniel-pi": "unset"}
+    expected = {
+        "daniel-box": "no",
+        "daniel-server": "no",
+        "daniel-pi": "unset",
+        "daniel-pi5": "unset",
+    }
     assert set(expected) == set(HOSTS)
     for host, value in expected.items():
         shipped = shipped_text(host, "/etc/rkhunter.conf.local")

@@ -89,7 +89,7 @@
 # R2 env file at the paths this script reads, runs THIS script there unmodified (through
 # files/etcd-drill-guest-run.sh, which fetches the snapshot and hands it to --local-snapshot),
 # pulls restore.log and server.log out as evidence, and destroys the guest. Its verdict is the
-# etcd-restore-drill-vm textfile, which EtcdRestoreDrillFailed reads. The weekly --list-only cron
+# etcd-restore-drill-vm textfile, which CheckFailed reads. The weekly --list-only cron
 # on daniel-box is the cheap proof of the R2 leg on the host that owns the credentials.
 #
 # Usage:
@@ -118,8 +118,7 @@ S3_ENV=/etc/rancher/k3s/etcd-s3.env
 SCRATCH="/var/tmp/etcd-restore-drill.$$"
 # Four listeners from three flags. PORT is the supervisor and the only place the API server is
 # served to clients; PORT+1 is the API server's internal listener; LB_PORT is the supervisor LB;
-# LB_PORT-1 is the API-server LB. Do not use 7445 as LB_PORT, 7444 as SUPERVISOR_PORT, or a
-# 7443/7445 split.
+# LB_PORT-1 is the API-server LB.
 PORT=7443
 SUPERVISOR_PORT=$PORT
 LB_PORT=7448
@@ -146,24 +145,13 @@ RESTORE_TIMEOUT=600
 die() { echo "etcd-restore-drill: $*" >&2; exit 1; }
 log() { echo "[$(date -u +%H:%M:%S)] $*"; }
 
-# DECIDED: the weekly drill's unit writes its own verdict, and monitor-bridge reads nothing here.
-# homelab-etcd-restore-drill.timer runs `--list-only` weekly (k3s_etcd_restore_drill_cron,
-# Monday 10:20), and the unit's ExecStopPost writes the `etcd-restore-drill-list-only` textfile
-# from the run's result. EtcdRestoreDrillListOnlyFailed and EtcdRestoreDrillListOnlyNotReporting in
-# observability's other-setup-checks.yaml page on it. The check runs where its source is, the
-# rule docs/monitoring/observability/monitor-bridge-internals.md states under *Where a check runs*.
-#
-# The stamps below are still written, and they key on the MODE. `last-success-list-only` and
-# `last-success-full` must not be conflated: only the weekly list-only leg is scheduled on
-# daniel-box, so a reader that accepted either file as coverage would report the object-graph
-# restore as proven when nothing has ever proven it on this host. Restore gate 1
-# (scripts/deploy_tools/runbook_gates_lib/etcd_restore.py) opens `last-success-list-only` by name.
-#
-# The stamp makes "when did this last pass" answerable at all.
-#
 # Record a pass. $1 is the mode — `list-only` or `full` — and it is written into the file so a
-# reader cannot mistake the cheaper proof for the stronger one. Best-effort: a drill that passed
-# must not be reported as failed because its stamp could not be written, so failures here warn.
+# reader cannot mistake the cheaper proof for the stronger one: only `full` proves the object
+# graph. Best-effort: a drill that passed must not be reported as failed because its stamp could
+# not be written, so failures here warn.
+#
+# DECIDED: the weekly drill's unit writes its own verdict, `etcd-restore-drill-list-only`, and
+# monitor-bridge reads nothing here, because a check runs where its source is.
 stamp_success() {
   local mode="$1"
   mkdir -p "$STAMP_DIR" 2>/dev/null || { echo "warning: cannot create $STAMP_DIR" >&2; return 0; }

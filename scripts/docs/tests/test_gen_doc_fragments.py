@@ -189,35 +189,26 @@ def test_container_udp_port_refuses_an_ambiguous_or_missing_entry():
 
 
 def test_deadman_cadences_assembles_each_cron_from_its_variables():
-    k3s = {
-        "k3s_longhorn_backup_health_cron_minute": "*/10",
-        "k3s_disk_health_cron_minute": "*/5",
-        "k3s_etcd_s3_cron_hour": "2",
-        "k3s_etcd_s3_cron_minute": "45",
-        "k3s_manifest_prune_cron_hour": "5",
-        "k3s_manifest_prune_cron_minute": "15",
+    k3s_checks = {
+        "longhorn-backup-health": {"on_calendar": "*:00/10"},
+        "disk-health": {"on_calendar": "*:00/5"},
+        "etcd-snapshot-offbox": {"on_calendar": "*-*-* 2:45:00"},
     }
-    group_vars = {
+    reboot = {
         "weekly_reboot_minute": 30,
         "weekly_reboot_hour": 7,
         "weekly_reboot_weekday": 0,
-        "ops_cron_host": "box",
     }
-    host_timers = {
-        "docker_prune_cron_minute": 30,
-        "docker_prune_cron_hour": 6,
+    worktree_sweep = {
         "worktree_sweep_cron_minute": 20,
         "worktree_sweep_cron_hour": 4,
         "worktree_sweep_cron_weekday": 0,
     }
     out = renderers.render_deadman_cadences(
         renderers.DeadmanInputs(
-            k3s=k3s,
-            pi_peer={"pi_peer_backup_k8s_schedule": "30 23 * * *"},
-            group_vars=group_vars,
-            host_timers=host_timers,
-            hosts=["box", "pi"],
-            docker_hosts=["pi"],
+            k3s_checks=k3s_checks,
+            worktree_sweep=worktree_sweep,
+            hosts={"box": reboot, "pi": {**reboot, "weekly_reboot_hour": 9}},
             observability={"observability_alertmanager_watchdog_repeat_seconds": 60},
             sweep_hosts=["box", "server"],
             warehouse_freshness="0 6 * * *",
@@ -227,60 +218,20 @@ def test_deadman_cadences_assembles_each_cron_from_its_variables():
     assert "| `daniel-box-disk-health` | `*/5 * * * *` |" in out
     assert "| `etcd-snapshot-offbox` | `45 2 * * *` |" in out
     assert "| `weekly-reboot-box` | `30 7 * * 0` |" in out
-    assert "| `weekly-reboot-pi` | `30 7 * * 0` |" in out
-    assert "| `pi-docker-prune` | `30 6 * * *` |" in out
+    assert "| `weekly-reboot-pi` | `30 9 * * 0` |" in out
     assert "| `box-worktree-sweep` | `20 4 * * 0` |" in out
     assert "| `server-worktree-sweep` | `20 4 * * 0` |" in out
     assert "pi-worktree-sweep" not in out
     assert "| `alertmanager-watchdog` | `every 60s` |" in out
 
 
-def test_deadman_cadences_gives_a_prune_slug_only_to_a_docker_host():
-    out = renderers.render_deadman_cadences(
-        renderers.DeadmanInputs(
-            k3s={
-                "k3s_longhorn_backup_health_cron_minute": "*/10",
-                "k3s_disk_health_cron_minute": "*/10",
-                "k3s_etcd_s3_cron_hour": "2",
-                "k3s_etcd_s3_cron_minute": "45",
-                "k3s_manifest_prune_cron_hour": "5",
-                "k3s_manifest_prune_cron_minute": "15",
-            },
-            pi_peer={"pi_peer_backup_k8s_schedule": "0 23 * * *"},
-            group_vars={
-                "weekly_reboot_minute": 30,
-                "weekly_reboot_hour": 7,
-                "weekly_reboot_weekday": 0,
-                "ops_cron_host": "box",
-            },
-            host_timers={
-                "docker_prune_cron_minute": 30,
-                "docker_prune_cron_hour": 6,
-                "worktree_sweep_cron_minute": 20,
-                "worktree_sweep_cron_hour": 4,
-                "worktree_sweep_cron_weekday": 0,
-            },
-            hosts=["box"],
-            docker_hosts=[],
-            observability={"observability_alertmanager_watchdog_repeat_seconds": 60},
-            sweep_hosts=["box"],
-            warehouse_freshness="0 6 * * *",
-        )
-    )
-    assert "weekly-reboot-box" in out
-    assert "box-docker-prune" not in out
-
-
 def test_deadman_cadences_fails_on_a_missing_variable_rather_than_guessing():
     with pytest.raises(KeyError):
         renderers.render_deadman_cadences(
             renderers.DeadmanInputs(
-                k3s={},
-                pi_peer={"pi_peer_backup_k8s_schedule": "x"},
-                group_vars={},
-                host_timers={},
-                hosts=[],
-                docker_hosts=[],
+                k3s_checks={},
+                worktree_sweep={},
+                hosts={},
                 observability={},
                 sweep_hosts=[],
                 warehouse_freshness="x",

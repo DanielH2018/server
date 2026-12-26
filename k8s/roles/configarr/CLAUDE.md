@@ -16,7 +16,8 @@ profiles the retired `recyclarr` role synced, plus Sonarr's "Anime" profile
 
 ## Edit sync config in `templates/config/config.yml.j2`; merging deploys it through the gate Job
 
-- Sync config: `templates/config/config.yml.j2`
+- Sync config: `templates/config/config.yml.j2`. The hand-made anime formats and their scores are
+  the `configarr_k8s_anime_formats` table in `defaults/main.yml`.
 
 - Refresh the Anime baseline snapshot:
 
@@ -33,7 +34,7 @@ profiles the retired `recyclarr` role synced, plus Sonarr's "Anime" profile
 
 - Unit tests: `uv run pytest k8s/roles/configarr/tests`.
 
-## Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages four local CFs, every Sonarr profile's sizes and the Anime profile's shape
+## Scope: `delete_unmanaged_custom_formats` stays OFF, and Configarr manages the Anime profile's formats and shape and every Sonarr profile's sizes
 
 `delete_unmanaged_custom_formats` is **OFF** everywhere
 (`k8s/roles/configarr/templates/config/config.yml.j2`): Configarr never deletes a CF it did
@@ -65,30 +66,30 @@ not create.
   fails if the render drops either preset, gives another profile a preset, or adds a
   per-profile size override.
 
-- **Sonarr `Anime` profile** — the operator's own scheme: **52 scored bespoke
-  `Anime Profile N_N_N` custom formats**, plus TRaSH-style CFs (WEB tiers, streaming tags,
-  `Bad Dual Groups`, …). Configarr manages its size limits, as above, its qualities and
-  upgrade settings, below, and **only** four local CFs and their scores:
+- **Sonarr `Anime` profile** — the operator's own scheme, all of it in git. Its hand-made
+  `Anime Profile N_N_N` custom formats are the `configarr_k8s_anime_formats` table, one row per
+  format with its title pattern and score. An edit to one in Sonarr reverts on the next sync, so
+  edit the table. Configarr also manages the profile's size limits, as above, its qualities and
+  upgrade settings, below, and five more local CFs and their scores:
   `Fake/Mislabeled Remux Groups` (-10000, rejected because the profile's `minFormatScore` is
-  0), `Trusted Anime Groups` (+200), `Anime English-Sub Groups` (+300) and
-  `Anime Multi-Sub / Dual-Audio (title)` (+100).
+  0), `Raw TV Recordings` (-10000, rejected the same way), `Trusted Anime Groups` (+200),
+  `Anime English-Sub Groups` (+300) and `Anime Multi-Sub / Dual-Audio (title)` (+100).
   `docs/services/media/configarr-anime-profile.md` has the match and effect of each.
 
-  The two English-sub CFs are **positive-only** by design: with `minFormatScore=0` a negative
-  score would reject a subs-less release outright, breaking the intended "grab raw when it's the
-  only option, then let Bazarr/Whisper add subs" fallback. Of the profile's custom formats,
-  Configarr reconciles the four local CFs above and nothing else — the 52 bespoke CFs and
-  their scores are untouched.
+  **Raw TV recordings are rejected** (operator, 2026-12-25): an episode that exists only raw
+  waits for a subtitled release. The two English-sub CFs stay **positive-only**, because an
+  unlisted group can still ship English subs.
 
   **Configarr owns the profile's shape through its `quality_profiles` entry.** Configarr
   drops a profile entry that lacks `qualities` or `upgrade`, so the entry restates the
   allowed qualities, their order and groups, the `Bluray-1080p Remux` cutoff and the
   `cutoffFormatScore` of 400. A UI edit to the order, the groups, the cutoff or the cutoff
-  score reverts on the next sync, so edit the template instead. The entry sets `reset_unmatched_scores: enabled: false` and omits
-  `min_format_score`, so configarr leaves the bespoke scores and the `minFormatScore` of 0 as
-  Sonarr holds them. `files/baseline/anime-profile.json` snapshots the live profile, and
+  score reverts on the next sync, so edit the template instead. The entry sets
+  `reset_unmatched_scores: enabled: false`, so a score set in Sonarr on a format this config does
+  not name survives. `files/baseline/anime-profile.json` snapshots the live profile, scores
+  included, and
   `k8s/roles/configarr/tests/test_configarr_gate.py::test_the_anime_entry_restates_the_baseline_profile`
-  fails if the entry drifts from it.
+  fails if the entry or a score drifts from it.
 
   **Configarr never writes an `allowed` flag on its own.** It rewrites the profile's items
   only when the quality order, names or group ids differ from Sonarr's, and it does not
@@ -106,8 +107,7 @@ not create.
 Configarr authoritative for scores *inside the guide profiles it syncs*, so a score set in the
 UI for a CF the config does not score there resets to `0`. A score the config sets, such as
 the fake-remux `-10000`, persists. The guide profiles are the source of
-truth, and this reaches only `WEB-1080p` and `HD Bluray + WEB` — never the bespoke Anime
-scheme.
+truth, and this reaches only `WEB-1080p` and `HD Bluray + WEB`, never the Anime profile.
 
 **To extend the Anime defense:** add release groups to the `^(NTRX)$` alternation, or a new
 local CF, in `templates/config/config.yml.j2`. To change the profile's order or cutoff, edit
@@ -122,6 +122,16 @@ reputation**.
 
 **HISTORY —** A `[NTRX] … (BD Remux 1080p AVC …)` grab shipped a long-GOP HEVC
 x265 re-encode instead, which made Jellyfin buffer and seek slowly.
+
+`Raw TV Recordings` reads the title instead, because a raw capture states what it is:
+`(AT-X 1440x1080 MPEG2 AAC)`. The hand-made `Anime Profile 1_1_1` matches the channel name, so
+such a capture scored 100 and cleared the profile's floor of 0.
+
+- **It matches a title, not a group.** A broadcast channel or `MPEG2` beside a `WIDTHxHEIGHT`
+  marks a capture, and a subtitle tag (`MultiSub`, `Eng Sub`, `VOSTFR`) exempts it. A raw
+  capture whose title has neither shape is not caught: add its channel to the list.
+- **It leaves raw web releases alone**, such as `(ABEMA 1920x1080 …)` or
+  `(WEB-DL 1280x720 …)`. The ruling covers TV recordings only.
 
 ## How the role runs: a nightly CronJob, a gate Job per revision, and the alert rules that judge the sync
 
@@ -138,8 +148,7 @@ x265 re-encode instead, which made Jellyfin buffer and seek slowly.
   `configarr_k8s_max_age_hours` (26h). kube-state-metrics exports no Job labels, so the rules
   select Jobs by name: the CronJob controller's `configarr-<minutes>` and the gate's
   `configarr-deploy-gate-<digest8>`. The rules count the gate's run like a scheduled one,
-  because that run performs the reconcile. `pi-peer-backup`'s gate run does not count toward
-  its dead-man monitor, and that role's CLAUDE.md has the other side of the choice.
+  because that run performs the reconcile.
   `tests/services/alert_rules/test_pod_producer_rule_literals.py` pins the name pattern and
   the age limit to the role.
 - **A Loki rule judges the log, because the exit code can lie.** A sync can log an error and

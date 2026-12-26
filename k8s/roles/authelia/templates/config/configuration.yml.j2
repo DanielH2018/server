@@ -43,10 +43,6 @@ authentication_backend:
     password:
       algorithm: argon2
       argon2:
-        # `argon2id`, not the short `id`. The parser accepts both — `validArgon2Variants`
-        # in internal/configuration/validator/const.go lists six spellings — but the
-        # published v4.39 schema's enum is the three long ones, and it is the schema that
-        # tests/services/authelia/test_authelia_config_schema.py validates against.
         variant: argon2id
         iterations: 3
         salt_length: 16
@@ -56,33 +52,6 @@ authentication_backend:
 access_control:
   default_policy: deny
   rules:
-    # Scrutiny machine traffic: read-only probes such as `probe.py scrutiny`. In-cluster callers
-    # use the ClusterIP, so Authelia is not in their path.
-    - domain: "scrutiny.local.{{ domain }}"
-      policy: bypass
-      # DECIDED: `methods` is the second gate this bypass lacked. Scrutiny's web app has
-      # no auth of its own, so an unauthenticated `^/api/.*$` handed the LAN and every
-      # pod `DELETE /api/device/:uuid`, `POST /api/device/:uuid/smart` (forge SMART
-      # history), `POST /api/device/:uuid/archive` and `POST /api/settings` (silence
-      # notifications). Every request this rule no longer matches — any mutating verb, and any
-      # read outside the three paths below — falls through to the `*.local` one_factor
-      # rule, which carries no `resources` of its own. The only `deny` ahead of it names
-      # Claude's accounts.
-      # So a machine caller gets a 302 to the portal, and the browser UI is unaffected:
-      # its own `GET /api/settings` passes on the session cookie as it always did.
-      methods:
-        - GET
-        - HEAD
-      # LAN + cluster CIDR; drop the pod CIDR only after a census of in-cluster callers of the
-      # edge name.
-      # WireGuard clients also match, arriving as pod or LAN addresses.
-      networks:
-        - "{{ lan_subnet }}"
-        - "{{ k3s_pod_cidr }}"
-      resources:
-        - "^/api/summary$"
-        - "^/api/health$"
-        - "^/api/device/[^/]+/details$"
     # The UI tests' user signs in on LAN names only. The regex names the apex and one label
     # under it, because a `*.{{ domain }}` wildcard also matches `*.local.{{ domain }}`. It
     # precedes Karma's public rule, which admits the user through `admins`.
@@ -95,10 +64,8 @@ access_control:
 {% for rule in claude_rules %}
     - {{ rule | to_json }}
 {% endfor %}
-    # Karma can create and expire silences: two_factor AND the `admins` group. The `deny` is
-    # load-bearing:
-    # without it a non-admin falls through to the `*.local` one_factor wildcard. Both rules
-    # precede the generated block.
+    # Karma can create and expire silences, so it takes two_factor and the `admins` group. The
+    # `deny` stops a non-admin falling through to the `*.local` one_factor wildcard.
     - domain: "karma.local.{{ domain }}"
       policy: two_factor
       subject:
@@ -162,22 +129,12 @@ session:
       default_redirection_url: 'https://www.{{ domain }}'
 {% endif %}
 {% if authelia_k8s_redis_sessions | bool %}
-  # Sessions live in redis, not in this process. Without this block the provider is
-  # IN-MEMORY — v4.39.21's own config.template.yml says "Memory is the provider unless
-  # redis is defined" — and every roll of this Deployment logs the whole fleet out,
-  # remember-me sessions included: `remember_me` sets the cookie's lifetime and overrides
-  # the inactivity timer, it does not change where the session is stored.
+  # Sessions live in redis, not in this process. Without this block the provider is in-memory, and
+  # every roll of this Deployment logs the whole fleet out, remember-me sessions included. Authelia
+  # uses `secret:` above only with this block.
   #
-  # `secret:` above is load-bearing only with this block: Authelia uses it only with
-  # Redis / Redis Sentinel.
-  #
-  # If redis is unreachable at boot, Authelia retries the backend 19 times at 500ms and
-  # then EXITS (internal/session/provider.go, StartupCheck) — about 9.5s of tolerance.
-  # The `wait-for-redis` init container (k8s/roles/authelia/builder.py:wait_for_redis)
-  # covers that; read its docstring for the mechanism. The failure is dropped packets
-  # (`i/o timeout`, not `connection refused`): kube-router's source-pod lookup lags pod creation, and it
-  # recurs on any recreation of the redis pod (an eviction, a node reboot, a Renovate
-  # image bump). Under Recreate each occurrence takes SSO down for the fleet.
+  # If redis is unreachable at boot, Authelia retries for about 9.5s and then exits, so the
+  # `wait-for-redis` init container (k8s/roles/authelia/builder.py:wait_for_redis) runs first.
   redis:
     host: authelia-redis
     port: 6379
@@ -271,8 +228,6 @@ identity_providers:
           - 'groups'
           - 'preferred_username'
     clients:
-      # Jellyfin has no client here. `authelia_client_password_hash` stays in SOPS and
-      # secret_rotation.yml because the archived Docker authelia role still names it.
       - client_id: 'grafana'
         client_name: 'Grafana'
         client_secret: '{{ grafana_oidc_client_secret_hash }}'
@@ -398,12 +353,8 @@ identity_providers:
           - 'refresh_token'
         access_token_signed_response_alg: 'RS256'
         userinfo_signed_response_alg: 'none'
-        # Every sign-in shows the consent page, and that page is the guard against a tricked
-        # approval. Anyone can add a claude.ai connector with this public client ID, and it
-        # shares the callback above, so the page looks the same whoever started the sign-in.
-        # An approved flow an attacker started, plus a leak of the callback URL within the
-        # code's 1m lifespan, yields a token at the token endpoint with no secret. With a
-        # remembered 2FA session, the consent click is the only guard.
+        # Every sign-in shows the consent page. It is the guard against a tricked approval, because
+        # anyone can add a claude.ai connector with this public client ID.
         consent_mode: 'explicit'
         # A public client authenticates with no secret at the token endpoint.
         token_endpoint_auth_method: 'none'
@@ -422,17 +373,10 @@ storage:
     path: /config/db.sqlite3
 notifier:
 {% if authelia_k8s_smtp_notifier %}
-  # DECIDED: the SMTP startup check stays OFF. Authelia probes the server at boot and
-  # refuses to start when the probe fails, and this portal is the forward-auth gate in
-  # front of most public routes — a Gmail blip would take SSO down for the whole fleet,
-  # including the tools needed to fix it, to protect a password-reset mail nobody is
-  # waiting on. The credential is not unwatched: monitor-bridge's `email_backstop`
-  # authenticates this exact app password on a throttle and pages through Alertmanager
-  # when it is revoked, so the failure this check would catch is already covered by a
-  # path that cannot take the portal down. `startup_check_address` is omitted with it.
-  #
-  # The key belongs to `notifier`, NOT to `notifier.smtp`. Indenting it one level deeper
-  # is valid YAML that renders and lints clean, and Authelia then refuses to boot on it.
+  # The key belongs to `notifier`, NOT to `notifier.smtp`, where Authelia refuses to boot on it.
+  # DECIDED: the SMTP startup check stays OFF. Authelia refuses to start when the probe fails, so a
+  # Gmail blip would take SSO down for the whole fleet. monitor-bridge's `email_backstop` pages when
+  # the credential is revoked.
   disable_startup_check: true
   smtp:
     # `submissions://` is implicit TLS on 465.

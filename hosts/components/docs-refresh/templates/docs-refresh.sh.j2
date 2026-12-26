@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Regenerate docs/reference/, rebuild the MkDocs site, commit and push any change.
+# Regenerate docs/reference/ and rebuild the MkDocs site. Once a week, save the pages to the repo.
 #
 # Usage: docs-refresh.sh [-h|--help]
 # Takes no arguments. homelab-docs-refresh.timer starts the service that runs it as the deploy
 # user on daniel-box at 06:17 and 18:17, with the PATH and KUBECONFIG the unit sets. Output goes
-# to the journal under the tag docs-refresh. Running it by hand publishes a PR for real.
+# to the journal under the tag docs-refresh. Running it by hand publishes a PR when a save is due.
 # It works in its own worktree of the checkout under the deploy user's home and writes the site
-# to docs_host_site_dir. It writes its verdict to docs-refresh.prom, which DocsRefreshFailed and
-# DocsRefreshNotReporting read. Exit 1 means the verdict could not be written.
+# to docs_host_site_dir. It writes its verdict to docs-refresh.prom, which CheckFailed and
+# CheckNotReporting read. Exit 1 means the verdict could not be written.
 #
 # IT NEVER TOUCHES THE PRIMARY CHECKOUT. Every step runs in $TREE, a locked, detached worktree
 # that prepare_tree checks out at the primary checkout's HEAD and cleans of every untracked and
@@ -30,7 +30,9 @@
 # checkout-sync runs every 10 minutes to this script's twice a day, so reading whatever it has
 # already admitted costs at most one interval.
 #
-# WHY IT COMMITS. The generated pages are reviewable in a diff and survive the pod. The
+# WHY IT COMMITS ONCE A WEEK. Every run serves the pages it generated, so the site is never older
+# than half a day. A commit costs a PR and a CI run, and most of them moved only dates and counts,
+# so the copy in the repo follows weekly (save_due). The generated pages are reviewable in a diff and survive the pod. The
 # alternative -- rendering at serve time -- is always current and completely invisible: a
 # generator bug would reach the page with nothing to catch it.
 #
@@ -77,6 +79,10 @@ UV="/home/{{ sys_user }}/.local/bin/uv"
 TREE="/var/lib/homelab/docs-refresh.d/tree"
 SITE_DIR="{{ docs_host_site_dir }}"
 PR_BRANCH_PREFIX="docs-refresh/"
+SAVE_SUBJECT="docs: refresh generated reference pages"
+# 6 days and 18 hours: the run 7 days after the last save lands clears it, and the one 12 hours
+# before that run does not.
+SAVE_EVERY_S=583200
 
 # Kept OUTSIDE $TREE because the next run's prepare_tree cleans it.
 STAMP_DIR="/var/lib/homelab/docs-refresh.d"
@@ -90,10 +96,7 @@ FAILURE_LOGS_KEPT=5
 # The PUSH_ prefix is vestigial: nothing is pushed.
 PUSH_STATUS=down
 PUSH_MSG="docs-refresh exited without setting a status"
-# The longest legitimate gap between two textfile writes. The cron runs at 06:17 and 18:17, so
-# the gap is 12h (43200s), and the extra hour is the margin for a slow run.
-# hosts/tests/host_checks/test_rule_deadline_literals.py pins the rule's literals to it.
-DEADLINE_S=46800
+DEADLINE_S={{ checks["docs-refresh"].deadline_s }}
 # Separate from PUSH_STATUS because a generator failure does not stop the run: the site is still
 # built and the surviving pages are still worth committing (see below). Without this flag the
 # successful publish at the end would overwrite the degradation and report a clean up.
@@ -205,6 +208,13 @@ prepare_tree() {
   git -C "$TREE" clean -ffdxq -e /.venv
 }
 
+# Dated by the last save HEAD holds, so a save that failed or never landed is still due next run.
+save_due() {
+  local last
+  last="$(git log -1 --format=%ct --grep="^$SAVE_SUBJECT")"
+  [ $(($(date +%s) - ${last:-0})) -ge "$SAVE_EVERY_S" ]
+}
+
 # Everything but a fully staged line: an untracked file, or a tracked one left unstaged.
 stray_writes() { git status --porcelain | grep -v '^[AMDR]  ' | head -c 300 | tr '\n' ' '; }
 
@@ -277,21 +287,27 @@ if git diff --cached --quiet; then
   exit 0
 fi
 
+if ! save_due; then
+  if [ "$GENERATORS_OK" -eq 1 ]; then
+    PUSH_STATUS=up
+    PUSH_MSG="site rebuilt; the weekly save of the pages is not due"
+  else
+    PUSH_STATUS=down
+  fi
+  exit 0
+fi
+
 # Commit-stage hooks run. This commit has no live-but-uncommitted state to strand: if a hook
 # rejects it, nothing has been deployed and the right outcome is a clean abort.
 #
-# A hook that can fail on GENERATED content wedges this cron permanently -- it would abort,
-# alert and exit 1 on every run until someone fixed the generator. Vale is scoped to exclude
-# docs/reference/ for that reason, and end-of-file-fixer needs the generators to emit exactly one
-# trailing newline. Before adding any hook that matches a path staged above, check it cannot fail
-# on generator output.
-# No second `trap ... EXIT` here: on_exit above already removes this file, and a second trap on
-# the same signal would REPLACE that one.
+# A hook that can fail on GENERATED content wedges this cron: it aborts and reports down on every
+# run until someone fixes the generator. Before adding any hook that matches a path staged above,
+# check it cannot fail on generator output.
 LOG="$(mktemp)"
 
 # NOT `if ! git commit`: inside that branch `$?` is the negation's status, which is always 0.
 # Git's own code separates a rejected hook (1) from a signing or ref failure.
-git commit -m "docs: refresh generated reference pages" >"$LOG" 2>&1
+git commit -m "$SAVE_SUBJECT" >"$LOG" 2>&1
 COMMIT_RC=$?
 if [ "$COMMIT_RC" -ne 0 ]; then
   keep_failure_log "$LOG"
@@ -303,8 +319,8 @@ fi
 # Runs from $TREE, so the commit, the reset and the landing's working directory are all the tree's.
 # Exit 1: the commit is still local in the tree; exit 2: the branch is on origin without a PR.
 PUB_MSG="$("$UV" run --frozen python scripts/deploy_tools/publish_pr.py publish \
-  --prefix "$PR_BRANCH_PREFIX" --title "docs: refresh generated reference pages" \
-  --body "Derived output only, from the twice-daily docs-refresh cron: the pages under docs/reference/ and docs/assets/generated/, reproducible by scripts/docs/build_docs.py. Opened as a PR because a repository ruleset rejects direct writes to master." \
+  --prefix "$PR_BRANCH_PREFIX" --title "$SAVE_SUBJECT" \
+  --body "Derived output only, from the weekly save of the docs-refresh cron: the pages under docs/reference/ and docs/assets/generated/, reproducible by scripts/docs/build_docs.py. Opened as a PR because a repository ruleset rejects direct writes to master." \
   2>&1)"
 PUB_RC=$?
 PUB_MSG="$(printf '%s' "$PUB_MSG" | one_line)"

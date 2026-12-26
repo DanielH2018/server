@@ -10,8 +10,7 @@ that still needs a human.
 
 Read-only. Credentials come from SOPS and are handed to curl via `--config -` on
 stdin, never argv, so they never reach `ps` or shell history (same guard as probe.py).
-A check whose container isn't deployed here reports SKIP, not a failure — the Pi runs
-almost none of these.
+A check whose workload isn't deployed here reports SKIP, not a failure.
 """
 
 import argparse
@@ -24,7 +23,7 @@ from diagnostics.probe_lib import core
 from lib import observability
 from lib import obs_api
 from diagnostics.probe_lib import arr
-from diagnostics.probe_lib import health_docker
+from diagnostics.probe_lib import cluster_ip
 from diagnostics.probe_lib import ha
 from lib.cli_help import ArgumentParser
 from lib.json_types import JsonValue
@@ -68,7 +67,7 @@ def service_ip(name: str) -> str:
             the runner does not catch.
     """
     try:
-        return health_docker.resolve_service_ip(name, host_cluster())
+        return cluster_ip.resolve_service_ip(name, host_cluster())
     except SystemExit as exc:
         if "(NotFound)" in str(exc):
             raise Skip(str(exc)) from exc
@@ -112,7 +111,7 @@ def get_via_service(
     unreachable from here. Raises Skip when there is no Service at all, which means the
     workload is not deployed on this cluster.
     """
-    host, pin = health_docker.service_name_pin(service, port, service_ip(service))
+    host, pin = cluster_ip.service_name_pin(service, port, service_ip(service))
     status, body = core.get_status(f"http://{host}:{port}{path}", header, resolve=pin)
     if status:
         return status, body
@@ -319,7 +318,6 @@ def check_authelia() -> tuple[str, str]:
         name
         for name in (
             "authelia_oidc_hmac_secret",
-            "authelia_client_password_hash",
             "authelia_oidc_rsa_key_content",
         )
         if not secret(name)[0]

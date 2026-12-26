@@ -10,8 +10,8 @@ package depend on `age`. All three host packages list it. `homelab-reconcile` re
 ## Rules the files do not state
 
 - **DR:** the user-home age keys are in no automated backup, because nothing outside a
-  Longhorn volume is. `secrets/.sops.yaml` lists an off-box recovery key, whose private half is only in
-  the operator's password manager, so the secrets survive losing every host key.
+  Longhorn volume is. `secrets/.sops.yaml` lists an off-box recovery key, whose private half is
+  kept outside the lab, so the secrets survive losing every host key.
   `docs/recovery/break-glass.md` records which hosts keep a user-home key.
 - **`secrets/.sops.yaml` is a list of public keys, one per machine.** It has no creation rules, and
   SOPS treats a config without them as absent. `secret.py set` reads the list and passes the

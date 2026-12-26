@@ -35,10 +35,12 @@ from deploy_tools.land_lib import verdict_log
 from diagnostics.probe_lib import host_reader
 from lib import observability
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE
-from lib.inventory_lists import PI_HOST, host_names
+from lib.estate import Estate
 
-# The hosts a landing runs on. The Pi runs none.
-LANDING_HOSTS = tuple(h for h in host_names() if h != PI_HOST)
+# A landing runs from a checkout of this repo.
+LANDING_HOSTS = tuple(
+    h for h in Estate().hosts() if Estate().vars(h)["has_repo_checkout"]
+)
 # Where `verdict_log.default_path` puts the record for a user with no override set.
 REMOTE_PATH = "~/.local/state/homelab/landing-verdicts.jsonl"
 READ_TIMEOUT_S = 20

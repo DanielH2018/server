@@ -10,14 +10,14 @@ THE RESUME. The implementer is resumed once, as the `conflict` phase, with the c
 files named. It rebases the branch onto the base, resolves the conflicts, runs its tests and
 pushes with `--force-with-lease`. It does not land.
 
-DECIDED: the conflict resume rebases, and the pipeline lands again only after a delta review.
-The repo prefers a rebase to a merge for a pushed PR branch, and auto mode clears the
-`--force-with-lease` push. A resolution is code no reviewer read, so a fresh reviewer reads
-what the rebase changed in the PR's own commits (`git range-diff`) as the `review-conflict`
-phase. `record.head` moves to the rebased head only once that review has read it. A
-confident finding of medium severity or worse holds the PR, as one left after the fix round
-does. A review that fails holds it too, and so do a unit killed before that review ended
-and a PR head that cannot be read after the resume.
+DECIDED: the conflict resume rebases, and the pipeline lands again only after a delta review,
+because no reviewer has read the resolution.
+
+THE REVIEW. A fresh reviewer reads what the rebase changed in the PR's own commits
+(`git range-diff`) as the `review-conflict` phase, and `record.head` moves to the rebased head
+only once that review has read it. A confident finding of medium severity or worse holds the PR.
+So do a review that fails, a unit killed before the review ended and a PR head that cannot be
+read after the resume.
 
 THE BOUND. One resume per batch, and only with `LAND_MARGIN_S` of run time left, checked
 before the resume and again before the re-land. A second conflict, too little time, a

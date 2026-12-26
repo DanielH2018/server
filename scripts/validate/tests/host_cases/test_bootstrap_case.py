@@ -172,10 +172,11 @@ LEFT_STOPPED = {
 }
 
 
+@pytest.mark.parametrize("host", case.UNITS)
 def test_a_node_whose_k3s_unit_is_left_disabled_and_stopped_is_clean(
-    monkeypatch, tmp_path
+    monkeypatch, tmp_path, host
 ):
-    run = _unit_state_run(monkeypatch, tmp_path, "daniel-box", LEFT_STOPPED)
+    run = _unit_state_run(monkeypatch, tmp_path, host, LEFT_STOPPED)
 
     assert run.unit_problems() == []
 
@@ -463,7 +464,7 @@ REPO_CALLS = (
     "update --error-on=any -o Dir::Etc::sourcelist=sources.list.d/homelab.sources"
     " -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0\n"
     "install -y homelab-tools\n"
-    "install -y homelab-updater homelab-daniel-pi\n"
+    "install -y --no-install-recommends homelab-updater homelab-daniel-pi\n"
 )
 REPO_SIMULATION = (
     "".join(

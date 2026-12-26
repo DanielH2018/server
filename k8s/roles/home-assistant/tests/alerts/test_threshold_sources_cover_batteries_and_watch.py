@@ -36,7 +36,7 @@ def _gauges(card):
             yield from _gauges(child)
 
 
-def test_the_gauge_turns_yellow_and_red_at_the_alert_tiers():
+def test_the_gauge_turns_yellow_at_co2_high_and_red_at_co2_severe():
     dashboard = yaml.safe_load((FILES / "ui-lovelace.yaml").read_text())
     (gauge,) = [g for g in _gauges(dashboard) if g["entity"] == CO2]
     tiers = thresholds()

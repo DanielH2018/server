@@ -253,9 +253,9 @@ def _host_findings(tmp_path, **docs):
     }
 
 
-def test_the_real_inventory_yields_the_three_hosts_and_their_prefix():
+def test_the_real_inventory_yields_every_host_and_their_prefix():
     hosts = frozenset(host_names(REPO / INVENTORY_REL))
-    assert hosts == {"daniel-box", "daniel-server", "daniel-pi"}
+    assert hosts == {"daniel-box", "daniel-server", "daniel-pi", "daniel-pi5"}
     rx = host_pattern(hosts)
     assert rx is not None and r"daniel\-[a-z0-9]+" in rx.pattern
 
@@ -297,7 +297,6 @@ def test_retired_host_in_a_history_bullet_is_clean(tmp_path):
 
 
 _ZOT = "k8s/roles/zot"
-_ALLOY_COMPOSE = "hosts/components/pi-compose/services/alloy/compose.yaml.j2"
 
 
 def _version_findings(tmp_path, doc, **files):
@@ -334,16 +333,19 @@ def test_pinned_tag_restated_is_a_warning(tmp_path):
 
 
 def test_a_shared_image_is_stale_only_when_no_pin_matches(tmp_path):
-    compose = "services:\n  alloy:\n    image: grafana/alloy:v1.19.2@sha256:ab\n"
-    defaults = "x_k8s_alloy_image: grafana/alloy:v1.20.1@sha256:cd\n"
+    older = "w_k8s_alloy_image: grafana/alloy:v1.19.2@sha256:ab\n"
+    newer = "x_k8s_alloy_image: grafana/alloy:v1.20.1@sha256:cd\n"
     doc = "# registry\n\n`grafana/alloy:v1.19.2` and `grafana/alloy:v1.18.0`.\n"
     details = _version_findings(
         tmp_path,
         doc,
-        **{_ALLOY_COMPOSE: compose, "k8s/roles/x/defaults/main.yml": defaults},
+        **{
+            "k8s/roles/w/defaults/main.yml": older,
+            "k8s/roles/x/defaults/main.yml": newer,
+        },
     )
     assert details[0].startswith(
-        "`grafana/alloy:v1.19.2` restates the `image:` line in "
+        "`grafana/alloy:v1.19.2` restates `w_k8s_alloy_image` in "
     )
     assert details[1].startswith("`grafana/alloy:v1.18.0` is stale: ")
 

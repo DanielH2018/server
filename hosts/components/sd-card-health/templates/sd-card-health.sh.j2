@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# SD-card health check, shipped by the host package's sd-card-health component.
+#
+# Usage: sd-card-health [-h|--help]
+# Takes no arguments. homelab-sd-card-health.timer runs it every 5 minutes. It reads the root
+# filesystem's ext4 errors_count from sysfs and writes sd-card-health.prom to node_exporter's
+# textfile directory. A count it cannot read is a down.
+set -uo pipefail
+
+for arg in "$@"; do
+  case "$arg" in
+    -h | --help) awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; exit 0 ;;
+  esac
+done
+
+# shellcheck source=/dev/null
+source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || exit 1
+
+DEADLINE_S={{ checks["sd-card-health"].deadline_s }}
+DEV=$(findmnt -n -o SOURCE --mountpoint / 2>/dev/null)
+COUNTER="${EXT4_SYSFS:-/sys/fs/ext4}/${DEV##*/}/errors_count"
+COUNT=$(cat "$COUNTER" 2>/dev/null)
+
+SUCCESS=0
+if [ "$COUNT" = 0 ]; then
+  SUCCESS=1
+elif [ -n "$COUNT" ]; then
+  echo "ext4 errors_count=${COUNT} on ${DEV}: the SD card may be failing" >&2
+else
+  echo "cannot read ${COUNTER}" >&2
+fi
+
+write_check_textfile sd-card-health "$SUCCESS" "$(date +%s)" "$DEADLINE_S" || {
+  echo "textfile write failed" >&2
+  exit 1
+}

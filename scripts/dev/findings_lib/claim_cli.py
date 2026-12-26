@@ -85,11 +85,8 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
             )
             return 3
     else:
-        # Advisory, so it fails OPEN — the opposite direction from `cmd_reap`, and for the
-        # opposite reason. Reap WRITES on a bad read; this only declines to warn, and a
-        # transient git error must not stop a session claiming work at all. One warning per
-        # batch, covering both things the read would have decided: whether THIS claim reads
-        # stale, and whether a stale claim already on an issue can be reaped out of the way.
+        # Fails open, unlike `cmd_reap`: this only declines to warn, and a transient git error must
+        # not stop a session claiming work.
         sys.stderr.write(
             "warning: worktree read failed; not checking whether this claim reads stale, "
             "and a stale claim will refuse rather than reap\n"

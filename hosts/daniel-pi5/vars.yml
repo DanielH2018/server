@@ -1,0 +1,22 @@
+---
+# The router reserves this address. The join rules carry `keep: true`, so a changed address leaves
+# the old rules on the other two nodes until the operator deletes them.
+server_ip: 10.0.0.131
+k3s_node_static_link: eth0
+ssh_config_path: /etc/ssh/sshd_config.d/50-cloud-init.conf
+has_repo_checkout: false
+
+# Keeps every pod off this node that does not tolerate the taint: DaemonSets, whose pod on a dead
+# Pi would fail a deploy's health check, and Longhorn, which would write replicas to the SD card.
+# kubelet applies it at registration only, so a later change needs `kubectl taint` by the operator.
+k3s_agent_node_taints:
+  - homelab/host=daniel-pi5:NoSchedule
+# Of 8 GiB. No fleet session runs here, so the reserve covers the OS, k3s and its page cache.
+k3s_agent_system_reserved_memory: 1Gi
+# Estimates, to re-derive from 14 days of peaks as k3s-server's defaults describe.
+k3s_kubepods_memory_low: 2G
+k3s_memory_low: 768M
+k3s_system_slice_memory_low: 1G
+
+# Two hours after the other hosts' restart, so a service with a copy here stays up through theirs.
+weekly_reboot_hour: 9

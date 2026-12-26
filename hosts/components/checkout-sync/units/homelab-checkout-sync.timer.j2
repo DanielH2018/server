@@ -1,0 +1,11 @@
+# Shipped by each host package that lists checkout-sync, with its enable link. Every 10 minutes.
+[Unit]
+Description=Fast-forward the primary checkout every 10 minutes
+
+[Timer]
+OnBootSec=10min
+# Counted from the last start. A run still going when it elapses is not started a second time.
+OnUnitActiveSec={{ checks["checkout-sync"].every }}
+
+[Install]
+WantedBy=timers.target

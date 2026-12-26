@@ -42,8 +42,8 @@ repo-root `CLAUDE.md` for shared conventions.
   writes.** `k8s/roles/sonarr/files/sonarr_verify.py:check_maintainerr` fails a Sonarr
   revision whose series or episode answer lacks a field Maintainerr reads. No check sends the
   writes, so after each Sonarr, Radarr or Maintainerr bump read them again before a collection deletes.
-  The last source read was on 2026-12-24. It covers Maintainerr `v3.34.0`, Sonarr
-  `v5.0.0.3041` and Radarr `v7.0.3.10918`, and no later version of any of them. Every call
+  The last source read covers Maintainerr `v3.34.0` and Sonarr `v5.0.0.3041` (2026-12-24) and
+  Radarr `v7.1.2.11103` (2026-12-26), and no later version of any of them. Every call
   binds to a V3 handler in those versions. The calls to Sonarr:
   - `PUT series/` and `PUT series` send the whole series with no id in the path.
     `[RestPutById]` routes `{id:int?}`, and `Series.ApplyChanges` copies `Seasons`,
@@ -80,7 +80,7 @@ repo-root `CLAUDE.md` for shared conventions.
 - **A disk-pressure rule keys on gigabytes, not on a percentage.** `/srv/media` shares
   daniel-box's root LV with Longhorn, which stops scheduling below 25% available. Both rules
   test *Remaining disk space (GB)*, so each states that floor in GB. Maintainerr also offers
-  *Remaining disk space (%)*, which neither rule uses. `DiskHealthFailed` at 75% used
+  *Remaining disk space (%)*, which neither rule uses. `CheckFailed` for `disk-health`, at 75% used,
   (`hosts/components/k3s-host-checks/defaults/main.yml:k3s_disk_max_pct`) still pages either
   way.
 - **The root filesystem is read-only**, with an `emptyDir` at `/tmp`. Every file Maintainerr

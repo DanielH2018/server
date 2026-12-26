@@ -130,8 +130,8 @@ POLL_S = 30
 # `land-wait` gives up at twice it, the second half covering `promote.yml`'s `render` and `publish`;
 # test_promote_land_wait_deadline.py pins it to `chained_timeout.promote_timeout`.
 _TAGS_S = 10 * 60 + REQUEUE_DEPENDENCY_S + 10 * 60 + 10 * 60 + OCI_INTERVAL_S + 2 * 60
-# W is 210s: `IngressProbeFailedCritical` pages at `for: 2m` for every tag, so W = max(stabilise, 2m)
-# + 90s scrape-and-eval.
+# 210 is the soak's longest wait: `IngressProbeFailedCritical` can fire for every tag and pages at
+# `for: 2m`, so a soak that finds it pending waits 2m + 90s scrape-and-eval. W alone is 90s.
 PROMOTE_TIMEOUT_S = _TAGS_S + 210 + 2 * 60 + OCI_INTERVAL_S + 2 * 60
 LAND_WAIT_TIMEOUT_S = 2 * PROMOTE_TIMEOUT_S
 
@@ -139,9 +139,8 @@ LAND_WAIT_TIMEOUT_S = 2 * PROMOTE_TIMEOUT_S
 # `current`, restated from `verify_promotion.IN_FLIGHT_WAIT_S`, which imports this module
 # (test_promote_land_wait_deadline.py pins the two together).
 # DECIDED: the deadline moves while that verification is in flight, rather than
-# LAND_WAIT_TIMEOUT_S rising by IN_FLIGHT_WAIT_S. The constant would cover the same worst
-# case, but every stuck landing would then take about 6.7 hours to give up, where this costs
-# only the time a verification is actually in flight.
+# LAND_WAIT_TIMEOUT_S rising by IN_FLIGHT_WAIT_S, because every stuck landing would then take
+# hours longer to give up.
 IN_FLIGHT_WAIT_S = 350 * 60
 
 # How far back `_published_ancestor` walks M's first-parent history. `publish` pushes every

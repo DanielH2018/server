@@ -57,9 +57,8 @@ def _rendered_by_role() -> dict[str, dict[str, str]]:
 # it means a manifest template dropped out of the render and the census silently went back to
 # scanning `{{ ... }}`.
 #
-# # DECIDED: categories with one pinned member each, not a literal list of all ~40 files. The
-# set itself churns with every new `templates/config/*.j2`, which carries no annotation and
-# tells a reader nothing; the category and its named member are what has to stay true.
+# DECIDED: categories with one pinned member each, not a literal list of all the files, because
+# the set churns with every `templates/config/*.j2`, which carries no annotation.
 SOURCE_FALLBACK_REASONS = {
     "build": "a `Dockerfile*` feeds an image build; `rendered_build_texts` renders those",
     "nested": (

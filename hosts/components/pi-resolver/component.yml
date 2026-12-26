@@ -16,10 +16,7 @@
 # The file lands in /etc/resolv.conf as a regular file. A rebuilt Pi starts with the systemd-resolved
 # stub symlink; dpkg replaces the link with the file in step 5 of hosts/bootstrap-host.sh, and
 # step 6 stops and disables systemd-resolved. The order is the safety property: step 5 still
-# needs the stub to reach Ubuntu's archive. The live Pi already has resolved disabled. Docker pins its upstream resolvers when a container starts, so a later change to this
-# file leaves running containers on the old ones until they restart. The package does not
-# restart them, so the operator restarts the containers by hand after such a change
-# (docs/hosts/pi-host-tuning-record.md has the incident).
+# needs the stub to reach Ubuntu's archive.
 defaults:
   common_resolver_nameservers:
     - "{{ dns_k8s_vip }}"

@@ -1,0 +1,9 @@
+WARNING: homelab/sonarr: the Deployment has no available replica.
+Read the pod's events and log.
+Started 2026-11-15 03:30 UTC
+
+WARNING: homelab/radarr: the Deployment has unavailable replicas.
+radarr has had 1 unavailable replicas for 15 minutes.
+Started 2026-11-15 03:35 UTC
+
+Karma: https://karma.daniel-hunter.com/?

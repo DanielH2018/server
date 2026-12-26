@@ -70,7 +70,7 @@ tighter or looser allow-list than the baseline
   `files/netpol_baseline_verify.py` twice. Its `gate` initContainer reads the targets'
   EndpointSlices through the API server and runs the `exempt` check, and its main container
   dials the probe's legs through `flux_job_connect`. Both read the same
-  `netpol_baseline_probe_active` table. The function's docstring carries the caller census and the
+  `netpol_baseline_probe_active` table. The function's docstring carries the
   `DECIDED:` notes on the digest and the initContainer.
   `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`
   runs the Job census over its render.
@@ -96,8 +96,7 @@ needs, decides which one.
   pods: `netpol_from: [apps]`, rendered through
   `scripts/renderer/builders/edge.py:networkpolicy`. The `callers` function of `builder.py` renders
   `netpol_caller_fences`' fence for every entry carrying the key, behind the `netpol_baseline_enforced` lever. An entry
-  whose pod label is not its own name sets `netpol_app:` to the label (scrutiny's
-  `scrutiny-web`). A sub-workload with no entry of its own is a `netpol_fences: [{app, port,
+  whose pod label is not its own name sets `netpol_app:` to the label. A sub-workload with no entry of its own is a `netpol_fences: [{app, port,
   from}]` item on its role's entry, carrying its own label and port (freshrss's feed cache).
   An entry whose role renders its own copy also sets `netpol_role_owned: true`, and the loop skips it.
   `homepage_widget: true` on an entry adds `homepage` to its callers, because homepage's
@@ -114,11 +113,11 @@ needs, decides which one.
     and flaresolverr's calls `edge.networkpolicy` directly because its port is a prowlarr
     role default.
   - A backend that the pod's startup waits on ships with the pod. The precedents are
-    authelia's session store and the scrutiny and karakeep backends.
+    authelia's session store and the karakeep backends.
     authelia's and karakeep's are `netpol_fences` items with `role_owned: true`, each rendered
     through `edge.networkpolicy` by that role's builder.
   - The additive caller rules of the *arr stack and qbittorrent live with the workload they
-    admit callers to. sonarr's, radarr's, prowlarr's, bazarr's and qbittorrent's caller lists
+    admit callers to. sonarr's, radarr's, prowlarr's and qbittorrent's caller lists
     are `netpol_from` on their entries, with `netpol_role_owned: true`.
 
 **A policy change and the workload change it fences can land in one PR.** Flux applies

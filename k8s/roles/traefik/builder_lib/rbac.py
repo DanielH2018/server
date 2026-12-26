@@ -17,44 +17,11 @@ READ = ["get", "list", "watch"]
 
 
 def cluster_role() -> Manifest:
+    # Factory layout of Traefik's CRD client: one cluster-scoped informer, for Nodes. The
+    # traefik.io CRDs, Services, EndpointSlices, ConfigMaps and Secrets are read per namespace.
     # DECIDED: (2026-08-24) split upstream's single ClusterRole into a cluster-scoped role holding
-    # only what is genuinely cluster-scoped, plus one namespaced Role per watched namespace.
-    # Upstream ships one ClusterRole because it must work for any deployment, including one
-    # watching all namespaces. This deployment watches exactly two
-    # (static-config `providers.kubernetesCRD.namespaces`, `allowCrossNamespace` off), so
-    # the cluster-wide grant buys nothing here and costs a great deal.
-    #
-    # WHAT IT COST. `secrets` cluster-wide, `get/list/watch`, bound with a ClusterRoleBinding, on
-    # the only internet-facing workload in the fleet. The pod does not set
-    # `automountServiceAccountToken: false`, so the token is on disk in FIVE containers (traefik,
-    # the crowdsec-agent and access-log-rotate sidecars, and two init containers), and code
-    # execution in any of them read every Secret in the cluster in one call. The dynamic
-    # Middlewares keep the CrowdSec LAPI key in a Secret because a Middleware CRD is readable by
-    # the read-only kubeconfig, and this grant read that Secret directly.
-    #
-    # WHAT MUST NOT BE "FIXED" HERE. Do NOT set `automountServiceAccountToken: false` on the pod.
-    # The kubernetesCRD provider needs that token to reach the API server at all; Traefik is a
-    # REQUIRED exception to the estate-wide convention, not a violation of it.
-    #
-    # Do NOT simply delete the `secrets` rule either, which is the obvious-looking fix. Traefik
-    # v3.7's CRD client builds a Secrets informer UNCONDITIONALLY, one per watched namespace, and
-    # blocks on its cache sync before publishing any dynamic configuration — nothing in that path
-    # is conditional on an IngressRoute or Middleware actually referencing a Secret. Remove the
-    # grant and the LIST is Forbidden, the cache never syncs, and Traefik serves ZERO routes while
-    # FAILING GREEN: the probes hit /ping from the static config, so the pod stays 1/1 Ready and
-    # `probe.py health traefik` exits 0 while every hostname 404s. `resourceNames` is not an escape
-    # hatch either — the authorizer applies it only to requests naming a single object, so it
-    # cannot authorize an informer's LIST at all.
-    #
-    # WHY THIS SPLIT IS THE SAFE SHAPE, checked against the v3.7 source rather than inferred:
-    # `pkg/provider/kubernetes/crd/client.go` builds exactly ONE cluster-scoped informer —
-    # `clusterScopeFactory ... Core().V1().Nodes()` — and everything else per-namespace:
-    # the traefik.io CRDs, then Services + EndpointSlices + ConfigMaps, then Secrets in their own
-    # factory. So Nodes is the only rule that genuinely needs cluster scope.
-    #
-    # Blast-radius REDUCTION, not elimination: Traefik still reads every Secret in the two
-    # watched namespaces, which includes `authelia-config`. What it loses is kube-system and
-    # every other namespace.
+    # only what is genuinely cluster-scoped, plus one namespaced Role per watched namespace,
+    # because a cluster-wide `secrets` grant lets this internet-facing pod read every Secret.
     return {
         "apiVersion": RBAC,
         "kind": "ClusterRole",
@@ -80,6 +47,9 @@ def namespaced_role(namespace: str) -> Manifest:
         "kind": "Role",
         "metadata": {"name": NAME, "namespace": namespace, "labels": NO_PRUNE},
         "rules": [
+            # Never drop `secrets`: Traefik lists them whether or not a route names one, and with
+            # the LIST refused it serves zero routes while the pod reads Ready. `resourceNames`
+            # cannot authorize a LIST.
             {
                 "apiGroups": [""],
                 "resources": ["services", "secrets", "configmaps"],

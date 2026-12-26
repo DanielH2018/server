@@ -40,9 +40,9 @@ def anthropic_allowlist(ctx: Context) -> Manifest:
     """The Middleware that admits only Anthropic's egress to the public route.
 
     `depth: 1` reads the client `cloudflare-realip` wrote into X-Forwarded-For. Without it
-    Traefik matches the TCP peer, a Cloudflare edge, and refuses every call. Only Cloudflare
-    connects to a public host (origin-pull mTLS), so a client cannot choose that entry. The
-    `.local.` route carries no list: blackbox-extra calls it from the pod CIDR.
+    Traefik matches the TCP peer, a Cloudflare edge, and refuses every call. Origin-pull mTLS
+    on a public host proves that a request came through Cloudflare. The `.local.` route
+    carries no list: blackbox-extra calls it from the pod CIDR.
     """
     # DECIDED: the public route admits only Anthropic's egress (ADR-0050).
     return {
@@ -100,10 +100,8 @@ def deployment(ctx: Context) -> Manifest:
         "imagePullPolicy": "IfNotPresent",
         "command": ["node", "-e", WRITE_SETTINGS],
         "env": [
-            # DECIDED: the bridge logs in as CouchDB's admin, from livesync's own Secret.
-            # The obsidian database's _security is empty, so a dedicated user would hold the
-            # same access, and creating one needs a bootstrap Job; sharing the Secret also
-            # means a rotation reaches the bridge with no step of its own.
+            # DECIDED: the bridge logs in as CouchDB's admin, from livesync's own Secret, so a
+            # rotation reaches the bridge with no step of its own.
             _secret_env("COUCHDB_PASSWORD", "livesync"),
             _secret_env("LIVESYNC_PASSPHRASE", PASSPHRASE),
         ],
@@ -117,9 +115,8 @@ def deployment(ctx: Context) -> Manifest:
         ),
     }
     # DECIDED: no `workload.restart_in_place`, so a daemon that keeps exiting takes the MCP
-    # server out of its Service. Its lasting exit is for notes missing from /vault, where the
-    # server would answer from that part-empty copy and accept writes that reach no device. The
-    # loop would also hold the restart count at 0, which K8sContainerCrashLooping reads.
+    # server out of its Service. The server would otherwise answer from a part-empty /vault and
+    # accept writes that reach no device.
     livesync_cli = {
         "name": "livesync-cli",
         "image": cli_image,

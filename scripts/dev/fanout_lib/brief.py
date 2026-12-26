@@ -248,7 +248,7 @@ def drafts_pr(target: Target) -> bool:
     holds it, on daniel-server only when `review_ci.server_lands` passes it. A PR held for a
     person (`Record.person_lands`) stays a draft until that person's `land.sh`, and
     `review_ci.ready_gate` marks any other PR ready. Another repo's CI does not
-    skip drafts, so a draft there would only stop `autoland` from landing it.
+    skip drafts, so a draft there would save no run.
     """
     return target.is_server
 
@@ -382,9 +382,8 @@ _SERVER_TEST_COMMAND = """\
    `redproof <sha> <path> <path>… -- uv run pytest --continue-on-collection-errors <test module> <test module>…`,
    with every path from step 2 and every test module you added or changed, in one call."""
 
-# DECIDED: `-o pythonpath=.`, not `env PYTHONPATH=…`. claude-guard approves no `env VAR=…`
-# prefix, so a headless batch could not run it. pytest resolves the option against the
-# project's own `pyproject.toml` directory.
+# `-o pythonpath=.` resolves against the project's own `pyproject.toml` directory, so it
+# also holds in the copy `redproof` builds.
 _DOTFILES_TEST_COMMAND = """\
 3. From the worktree root, run `redproof <sha> <path> <path>… -- <test command>`, with every
    path from step 2, in one call per test runner. This repo's pytest projects are not
@@ -395,9 +394,7 @@ _DOTFILES_TEST_COMMAND = """\
      `tests/python-suites.test.js:PYTEST_PROJECTS` names each project's interpreter and
      dependencies: drop `--python 3.15` where the project names none, add one `--with` per
      further dependency, and drop `-o pythonpath=.` where the project sets no `PYTHONPATH`.
-   - For a `tests/*.test.js` file, the test command is `node --test <file>`. claude-guard
-     approves no `node` command in a headless batch; if it refuses this one, name the test
-     in the PR body section below as not run, with that reason."""
+   - For a `tests/*.test.js` file, the test command is `node --test <file>`."""
 
 
 def _test_proof_step(target: Target) -> str:
@@ -409,10 +406,6 @@ def _test_proof_step(target: Target) -> str:
     and the reviewer then use the same terms. `test/vacuous` and `test/missing-coverage`
     drove 71 of the actionable findings in the three days measured, so every batch gets this
     step.
-
-    DECIDED: the step runs through `redproof` and names no `$(…)` and no `rm`. A headless
-    batch's only approver is claude-guard, which allows `redproof` by its inner command and
-    refuses both of those forms.
     """
     command = _SERVER_TEST_COMMAND if target.is_server else _DOTFILES_TEST_COMMAND
     return f"""## Prove each new test can fail
@@ -442,10 +435,8 @@ def _precomputed(cited: list[str]) -> str:
     """`findings_lib.precomputed`'s block, imported only here, where a brief is rendered.
 
     DECIDED: a call-time import. That module reaches `land.sh`'s classifier, which imports
-    PyYAML. `fanout.py review` and `clean`'s remote leg import this module under
-    `uv run --no-project`, which has no PyYAML. A module-level import killed every review
-    unit and every remote clean at import. Only `launch` renders a brief, and it runs
-    in the project env.
+    PyYAML, and `fanout.py review` and `clean` import this module without it. Only `launch`
+    renders a brief, in the project env.
     """
     from dev.findings_lib.precomputed import precomputed
 

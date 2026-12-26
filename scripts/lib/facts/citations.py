@@ -113,13 +113,10 @@ def node_citations(text: str) -> list[tuple[str, str]]:
 # and rejected here, because a line number in a long-lived runbook is still a claim that the
 # file exists, while a ``CLAUDE.md`` section's support has to hash stably.
 #
-# DECIDED: no repo-root prefix is required. Requiring one ("ansible/...", "scripts/...")
-# matched 4 citations in the whole tree, because the docs overwhelmingly cite from context --
-# `k8s/roles/volume-snapshot/defaults/main.yml:12`, `land_tags.py:40`. A guard that checks four
-# things is a guard that passes vacuously, which is why the guard asserts a citation count.
 # The extension must begin with a letter, which is what keeps `127.0.0.1:3100` and
-# `10.0.0.240:51820` from parsing as a file called `127.0.0.` with extension `1`. Four role
-# docs and two networking docs cite host:port pairs exactly that way.
+# `10.0.0.240:51820` from parsing as a file called `127.0.0.` with extension `1`.
+# DECIDED: no repo-root prefix is required. The docs mostly cite from context, such as
+# `land_tags.py:40`, so a guard that required one would check almost nothing.
 _LINE_NUMBERED = re.compile(r"`([\w.][\w./-]*\.([a-z][a-z0-9]*)):\d+(?:-\d+)?`")
 
 
@@ -206,8 +203,7 @@ def names_a_part(part: str, doc_text: str) -> bool:
 # something that no longer holds ("retired 2026-08-14", "went on 2026-09-28"). Rules that read
 # prose for a claim about THIS tree skip it -- `retired-host`, `version-as-fact` and
 # `vanished-identifier` in `lint.py` -- because the sentence is correct exactly when the thing
-# it names is gone. The wg-easy role's doc opened a bullet this way before any rule read it, so
-# the convention is adopted rather than invented. The bold need not close after the dash.
+# it names is gone. The bold need not close after the dash.
 HISTORY_MARKER = "**HISTORY —"
 
 # A hook rewrites a generated block, so a pin it names is never stale.

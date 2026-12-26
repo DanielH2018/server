@@ -138,8 +138,7 @@ def test_an_image_two_roles_pin_is_flagged():
     first = ("3.24", "a_k8s_init_image", "k8s/roles/a/defaults/main.yml")
     second = ("3.25", "b_k8s_init_image", "k8s/roles/b/defaults/main.yml")
     move = ("20.0", "b_k8s_postgres_next_image", "k8s/roles/b/defaults/main.yml")
-    pi = ("3.25", "image:", "hosts/components/pi-compose/services/c/compose.yaml.j2")
     assert images_with_two_homes({"alpine": [first, second]}) == [
         "alpine is pinned in k8s/roles/a/defaults/main.yml and k8s/roles/b/defaults/main.yml"
     ]
-    assert images_with_two_homes({"alpine": [first, move, pi]}) == []
+    assert images_with_two_homes({"alpine": [first, move]}) == []

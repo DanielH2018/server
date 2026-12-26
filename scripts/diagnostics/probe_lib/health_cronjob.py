@@ -1,8 +1,8 @@
 """The CronJob half of `probe.py health` — a role with a CronJob and no rollout to gate on.
 
 Split out of probe_lib/health.py, which had grown to 938 lines. `format_cronjob_health` is the
-analog of `health_rollout.format_k8s_health` for the two CronJob-only roles (configarr,
-pi-peer-backup): a CronJob has no rollout, so the gate reads its most recent owned Job instead.
+analog of `health_rollout.format_k8s_health` for a CronJob-only role such as configarr: a
+CronJob has no rollout, so the gate reads its most recent owned Job instead.
 
 WHAT "NOT FOUND" IS ALLOWED TO MEAN governs the absence messages here too — health.py's module
 docstring is the canonical statement, and `format_role_cronjob_health` resolves these names
@@ -183,7 +183,7 @@ def _job_outcome(job: Mapping | None) -> str:
 
 # Only daily and weekly shapes; any other schedule returns None and the caller fails closed rather
 # than guess an interval.
-_DAILY_SCHEDULE = re.compile(r"^\s*\d+\s+\d+\s+\*\s+\*\s+\*\s*$")
+_DAILY_SCHEDULE = re.compile(r"^\s*\d+\s+\d+(?:,\d+)*\s+\*\s+\*\s+\*\s*$")
 _WEEKLY_SCHEDULE = re.compile(r"^\s*\d+\s+\d+\s+\*\s+\*\s+[0-6]\s*$")
 
 # 2x, not 1x: a run firing a few minutes late is normal jitter, not a stalled CronJob.
@@ -191,7 +191,10 @@ CRONJOB_STALE_MULTIPLIER = 2
 
 
 def _schedule_interval_seconds(schedule: str | None) -> int | None:
-    """Seconds between firings for a daily or weekly CronJob `schedule`, or None if neither."""
+    """The longest wait between firings of a daily or weekly `schedule`, or None if neither.
+
+    Several fixed hours a day count as daily, because no gap between them exceeds a day.
+    """
     if not schedule:
         return None
     if _DAILY_SCHEDULE.match(schedule):

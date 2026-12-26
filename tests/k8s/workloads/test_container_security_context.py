@@ -9,8 +9,8 @@ SETUID, SETGID, NET_RAW, ...) however locked-down the pod block looks.
 A grep for `securityContext` across the fleet matches the pod block and reports a template
 clean, so this check reads the container.
 
-Nothing else enforces this: the cluster has no PodSecurity admission labels on any namespace,
-so an absent container securityContext is simply honoured.
+Nothing else enforces this: no namespace enforces a PodSecurity level stricter than `privileged`,
+so a container without a securityContext is admitted.
 
 Rendering goes through validate.render_lib.k8s' own machinery rather than a second stub set, so
 this cannot drift from what that validator considers a renderable manifest.
@@ -26,7 +26,6 @@ _PRIVILEGED = {
     # Raw USB access to the UPS; contained by a single-node pin and a loopback-only hostPort.
     ("nut", "nut"),
     ("dri-device-plugin", "generic-device-plugin"),
-    ("scrutiny", "collector"),
     # Opens /dev/nvme0 for SMART, which the device cgroup refuses an unprivileged container.
     ("smartctl-exporter", "smartctl-exporter"),
 }
@@ -39,8 +38,6 @@ _UNCOVERED_ROLES = {
     "image-builder",
     # No manifest templates — each resolves a fact or drives kubectl/the Longhorn API directly.
     "volume-snapshot",
-    # Writes a row in the app's database: renders no manifest and starts no container.
-    "arr-notification",
     # Only upstream's vendored CRD file; starts no container.
     "traefik-crds",
     # Workloads are upstream's vendored longhorn.yaml, which the fleet guards do not read.
@@ -125,7 +122,6 @@ def test_the_corpus_covers_every_role_except_a_named_set():
 # Each member was measured live by cgroup or container id.
 
 _LSIO_CHOWN_THEN_DROP = {
-    ("bazarr", "bazarr"),
     ("code-server", "code-server"),
     ("freshrss", "freshrss"),
     ("home-assistant", "home-assistant"),
@@ -146,8 +142,6 @@ _ENTRYPOINT_DROPS = {
     ("livesync", "couchdb"),
     # `start.sh` runs as 0 and hands off to `pihole-FTL` at 1000.
     ("pihole", "pihole"),
-    # Entrypoint chowns the data dir then gosu-drops to 1000.
-    ("scrutiny", "influxdb"),
     # s6-svscan at uid 0 like the LSIO set, but it does not drop.
     ("karakeep", "karakeep"),
     ("pihole", "unbound"),
@@ -177,8 +171,6 @@ _ROOT_BY_DESIGN = {
 
 # Each needs an fsGroup the role avoids, or a one-time chown, before it can assert.
 _ROOT_OWNED_DATA = {
-    # Root writing a SQLite DB + WAL in a root-owned PVC.
-    ("scrutiny", "web"),
     # Data is uid-0-owned by explicit design; see the role's CLAUDE.md.
     ("valheim", "valheim"),
     # Stock nginx runs its master as root to bind :80 and fork `user nginx;` workers. texbrain
@@ -208,8 +200,6 @@ _UNMEASURED_SHORT_LIVED = {
     ("livesync", "seed-config"),
     ("n8n", "wait-for-broker"),
     ("peanut", "seed-config"),
-    # A `curl` retry loop gating the web container on scrutiny-influxdb.
-    ("scrutiny", "wait-for-influxdb"),
 }
 
 _ROOT_ALLOWED = (

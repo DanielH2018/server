@@ -289,7 +289,11 @@ def test_users_are_declared_with_their_live_uids_and_gids(package):
 
 def test_each_ansible_era_ufw_rule_is_replaced_by_a_declared_rule(package):
     declared = {r["id"]: r["spec"] for r in package.ufw_rules}
-    assert set(declared) == {"apt-repo-daniel-server", "apt-repo-daniel-pi"}
+    assert set(declared) == {
+        "apt-repo-daniel-server",
+        "apt-repo-daniel-pi",
+        "apt-repo-daniel-pi5",
+    }
     assert all(
         r["spec"].endswith("to any port 8791 proto tcp") for r in package.ufw_rules
     )

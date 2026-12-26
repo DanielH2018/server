@@ -6,11 +6,13 @@ from hypothesis import strategies as st
 
 from diagnostics.probe_lib import core
 from safe_reads import (
+    ToolRefused,
     allowed_hosts_and_origins,
     bearer_token_valid,
     cert_target_allowed,
     container_ref_valid,
     docker_base_or_raise,
+    drive_summaries,
     entity_id_valid,
     parse_loki,
     parse_metric,
@@ -330,7 +332,7 @@ def test_bearer_token_valid():
 
 
 def test_docker_base_raises_a_named_error_while_dark():
-    with pytest.raises(RuntimeError, match="container tools are dark"):
+    with pytest.raises(ToolRefused, match="container tools are dark"):
         docker_base_or_raise("")
 
 
@@ -504,3 +506,44 @@ def test_a_malformed_upstream_row_raises_value_error_or_parses(parse, row):
     except ValueError:
         return
     assert isinstance(rows, list)
+
+
+def _drive(name: str, value: str, host: str = "daniel-box", **labels: str) -> dict:
+    return {
+        "metric": {
+            "__name__": f"smartctl_device{name}",
+            "instance": host,
+            "device": "nvme0",
+            **labels,
+        },
+        "value": value,
+    }
+
+
+def test_drive_summaries_give_one_row_per_host_and_device():
+    rows = [
+        _drive("", "1", "daniel-server", model_name="SHPP41-500GM"),
+        _drive("_smart_status", "0", "daniel-server"),
+        _drive("", "1", model_name="CT1000E100SSD8"),
+        _drive("_smart_status", "1"),
+        _drive("_power_on_seconds", "12866400"),
+        _drive("_temperature", "40", temperature_type="current"),
+        _drive("_percentage_used", "5"),
+    ]
+    assert drive_summaries(rows) == [
+        {
+            "host": "daniel-box",
+            "device": "nvme0",
+            "model": "CT1000E100SSD8",
+            "smart_passed": True,
+            "power_on_hours": 3574,
+            "temp_celsius": 40,
+            "percentage_used": 5,
+        },
+        {
+            "host": "daniel-server",
+            "device": "nvme0",
+            "model": "SHPP41-500GM",
+            "smart_passed": False,
+        },
+    ]

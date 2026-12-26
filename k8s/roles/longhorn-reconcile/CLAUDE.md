@@ -57,7 +57,7 @@ authority is written here to keep a later edit from widening it.
 - **The trim arm labels an attached volume that a ReplicaSet or StatefulSet runs.** The volume's
   `status.state` is `attached` and `status.kubernetesStatus.workloadsStatus` holds a
   `Running` ReplicaSet or StatefulSet. The arm removes the label when either stops holding, so
-  a CronJob-only claim such as `pi-peer-backup-data` never joins and the `trim` RecurringJob
+  a claim only a CronJob mounts never joins and the `trim` RecurringJob
   attaches no idle volume. A volume that gains the label and sits in the daily tier also gets
   `recurring-job-group.longhorn.io/default`, because Longhorn adds `default` only to a volume
   with no job of its own. It never sets `default` on a `no-backup` or weekly-shard volume.

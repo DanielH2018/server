@@ -19,18 +19,14 @@ from lib.repo_paths import REPO
 LIB = REPO / "hosts" / "lib"
 
 # The ceiling is (B + 720) * 1.3, rounded up to the next 50.
-# B is the count of source lines in `hosts/lib/homelab-reconcile` at H3.2b's merge commit,
-# c954fe7c7, measured with `source_lines`: 326 of that file's 467 lines.
-# 720 is the growth the slices state: about 100 source lines in H4.1b and 50 in H4.3b1's
-# udev arm, then 120 in H7.2a, 150 in H7.2b, 100 in H7.2c and 200 in H7.2d.
+# B is the count of source lines `hosts/lib/homelab-reconcile` had when ADR-0029 set the ceiling,
+# measured with `source_lines`. 720 is the growth its planned slices stated.
 # The 30% is headroom for fixes inside that scope, not room for another arm.
-# RULED_RAISE is two operator rulings: +50 for the batched dpkg and systemd
-# reads, which cut about 800 commands per reconcile run for 26 source lines, and +50 for the
-# typed manifest, whose tagged union of legacy kinds decides what step 4 retires.
+# RULED_RAISE is two operator rulings of +50 each.
 #
 # DECIDED: raising CEILING is an operator ruling, never part of an ordinary change. Crossing it
 # is the trigger to cut reconcile, to raise the ceiling in ADR-0029 with a reason, or
-# to switch the host plan to ansible-pull. The ceiling and its derivation are in ADR-0029.
+# to switch the host plan to ansible-pull.
 BASE_LINES = 326
 STATED_GROWTH = 720
 RULED_RAISE = 100

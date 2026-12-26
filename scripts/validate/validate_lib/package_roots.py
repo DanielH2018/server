@@ -14,8 +14,7 @@ missing from the render is a finding too (failure class 4, selector drift).
     pass, and the same token at `etc/` must fail, so a gitleaks release that changed its path
     shape fails here before a real ciphertext reaches the scan.
   * `placeholder_problems` reads the declared outputs under `usr/lib/homelab/secret-templates/`
-    and the compose files under `usr/lib/homelab/compose/`, and names every `${key}` whose secret
-    the root ships no file for. It reads key names only and never decrypts, and it
+    and names every `${key}` whose secret the root ships no file for. It reads key names only and never decrypts, and it
     imports nothing from the renderer, so H4 keeps its single edge to H3.
 """
 
@@ -32,13 +31,13 @@ from validate.validate_lib.host_specs import load_nfpm
 NAMED = (
     "homelab-updater",
     "homelab-daniel-pi",
+    "homelab-daniel-pi5",
     "homelab-daniel-server",
     "homelab-daniel-box",
 )
 
 SOPS_DIR = "usr/lib/homelab/secrets"
 TEMPLATES = "usr/lib/homelab/secret-templates"
-COMPOSE = "usr/lib/homelab/compose"
 # `$$` first, so `$${key}` leaves literal text, then `${name}`; a `${` that does not close as
 # `${name}` is refused.
 TOKEN = re.compile(r"\$\$|\$\{([A-Za-z0-9_]+)\}|\$\{")
@@ -110,23 +109,24 @@ def prove(gitleaks: Path, config: Path) -> list[str]:
 
 
 def placeholder_problems(root: Path) -> list[str]:
-    """Each placeholder in `root`'s templates and compose files that `root` ships no file for."""
+    """Each placeholder in `root`'s secret templates that `root` ships no file for."""
     known = secret_store.names(root / SOPS_DIR)
     problems = []
-    for tree, strict in ((TEMPLATES, True), (COMPOSE, False)):
-        for path in sorted(p for p in (root / tree).rglob("*") if p.is_file()):
-            text = path.read_text()
-            for match in TOKEN.finditer(text):
-                if match.group(0) == "$$":
-                    continue
-                key = match.group(1)
-                where = f"{path.relative_to(root)}:{text.count(chr(10), 0, match.start()) + 1}"
-                if key is None and strict:
-                    problems.append(f"{where}: `${{` does not close as `${{name}}`")
-                elif key is not None and key not in known:
-                    problems.append(
-                        f"{where}: placeholder ${{{key}}} names no secret the root ships"
-                    )
+    for path in sorted(p for p in (root / TEMPLATES).rglob("*") if p.is_file()):
+        text = path.read_text()
+        for match in TOKEN.finditer(text):
+            if match.group(0) == "$$":
+                continue
+            key = match.group(1)
+            where = (
+                f"{path.relative_to(root)}:{text.count(chr(10), 0, match.start()) + 1}"
+            )
+            if key is None:
+                problems.append(f"{where}: `${{` does not close as `${{name}}`")
+            elif key not in known:
+                problems.append(
+                    f"{where}: placeholder ${{{key}}} names no secret the root ships"
+                )
     return problems
 
 

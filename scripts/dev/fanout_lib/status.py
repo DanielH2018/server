@@ -3,10 +3,9 @@
 import json
 import re
 import subprocess
-import time
 
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 import dataclasses
 from dataclasses import dataclass
 from functools import partial
@@ -18,18 +17,12 @@ from lib.exit_codes import (
     FANOUT_PLACE_OK,
     FANOUT_PLACE_UNREAD,
 )
-from deploy_tools.land_lib.detach import batch_log_path, result_fields, trusted_dir_test
+from deploy_tools.land_lib.detach import batch_log_path, trusted_dir_test
 from dev.fanout_lib import operator_waits
 from dev.fanout_lib.batch_state import BatchState, tier
 from dev.fanout_lib.branch_pr import PR_URL, BranchPrs, own_pr
 from dev.fanout_lib.brief import LANDS, lands
-from dev.fanout_lib.land_result import VERDICT_LINE, finished, park_line
-from dev.fanout_lib.lander_read import (
-    RULINGS,
-    lander_command,
-    lander_logs,
-    lander_rulings,
-)
+from dev.fanout_lib.lander_read import rulings, rulings_command
 from dev.fanout_lib.manifest import Batch, Manifest
 from dev.fanout_lib.transport import Tools
 from dev.fanout_lib.target import SERVER
@@ -52,12 +45,8 @@ RESULT_TYPE = "result"
 
 
 PARKED_LINE = re.compile(r"(?im)^parked:")
-AWAITING_LANDER = "awaiting the server lander"
-# Three lander passes (`claude_code_fanout_server_lander_interval`); past it the lander is not going
-# to take the PR, and the batch reads `needs-input`.
-AWAIT_LANDER_S = 30 * 60
 NEXT_STEP = {
-    "lander-surface": "land it with land.sh after probe.py lander",
+    "lander-surface": "land it with land.sh",
     "operator-step": "pass its operator step to the operator",
     "findings-remain": "read the findings in its review comment",
     "needs-input": "read the batch's final message",
@@ -66,8 +55,9 @@ NEXT_STEP = {
     "review-incomplete": "review its diff, then land it with land.sh",
     "agent-lands": "land it with land.sh as that agent user on daniel-box",
 }
-# The same, for a PR that outlasted `AWAIT_LANDER_S` under no ruling or one the lander clears.
-OVERDUE_STEP = "run probe.py lander, then land it with land.sh"
+# The same, for a PR ruled eligible, and for one with no ruling or one `reason_of` does not name.
+ELIGIBLE_STEP = "land it with land.sh"
+UNRULED_STEP = "read its body and its review comment for an operator step, then land it with land.sh"
 
 
 @dataclass(frozen=True)
@@ -91,7 +81,6 @@ class BatchStatus:
             its MemoryMax or `timeout` when RuntimeMaxSec= expired.
         note: a few words printed after the state, or empty.
         merged: whether GitHub holds `pr_url` as merged.
-        awaiting_lander: whether the batch is `done` only until the server lander lands its PR.
         ended_at: the epoch second its report was last written, or None when unread.
         pr_unconfirmed: GitHub could not be asked for the branch's PR, so `pr_url` is the
             first url the final text names and `merged` is unknown.
@@ -112,7 +101,6 @@ class BatchStatus:
     unit_result: str = ""
     note: str = ""
     merged: bool = False
-    awaiting_lander: bool = False
     ended_at: float | None = None
     pr_unconfirmed: bool = False
     throttled: bool = False
@@ -259,10 +247,9 @@ def parse_status(batches: Sequence[Batch], stdout: str) -> list[BatchStatus]:
             and code in (0, None)
         ):
             # The unit ended cleanly and left no report: an agent that removes its worktree on exit
-            # takes .fanout/report.json with it, so a finished batch looks like one that died. Its
-            # own state, not `failed`; the caller reconciles it against a merged PR.
-            # `props` must be non-empty (a mangled read parses to empty fields and stays `failed`),
-            # and `Result` must be `success` (a `RuntimeMaxSec=` stop records `timeout`).
+            # takes .fanout/report.json with it. The caller reconciles it against a merged PR. A
+            # mangled read parses to empty `props`, and a `RuntimeMaxSec=` stop records `timeout`,
+            # so neither lands here.
             state = BatchState.NO_REPORT
         else:
             # The unit exited non-zero, or the session reported is_error.
@@ -464,74 +451,41 @@ def _pr_number(url: str) -> str:
     return url.rstrip("/").rsplit("/", 1)[-1]
 
 
-def _awaiting(s: BatchStatus, log: str, ruling: str, now: float | None) -> BatchStatus:
-    """A batch whose PR the lander has no landing result for: its state without one."""
-    if s.merged:
-        return dataclasses.replace(s, state=BatchState.LANDED)
-    reason = operator_waits.reason_of(ruling)
-    overdue = (
-        not log.strip()
-        and not s.pr_unconfirmed
-        and now is not None
-        and s.ended_at is not None
-        and now - s.ended_at > AWAIT_LANDER_S
-    )
-    if not reason and not overdue:
-        note = f"{AWAITING_LANDER}: {ruling}" if ruling else AWAITING_LANDER
-        return dataclasses.replace(s, note=note, awaiting_lander=True)
-    pr = _pr_number(s.pr_url)
-    # The next step comes first: a surface ruling lists every file, and the line is cut.
-    if reason:
-        text = f"the server lander will not land #{pr}; {NEXT_STEP[reason]}"
-    else:
-        minutes = AWAIT_LANDER_S // 60
-        text = f"the server lander has not taken #{pr} in {minutes} minutes; {OVERDUE_STEP}"
-    text = f"needs input: {text}. Its ruling: {ruling or 'none'}\n{s.pr_url}"
-    return dataclasses.replace(s, state=BatchState.NEEDS_INPUT, final_text=text)
-
-
-def with_lander_verdict(
-    s: BatchStatus, log: str, ruling: str = "", now: float | None = None
-) -> BatchStatus:
-    """A `done` batch the server lander lands, read with that landing's result.
+def with_ruling(s: BatchStatus, ruling: str | None) -> BatchStatus:
+    """A server batch that stopped at its PR, read as whose the PR is.
 
     Args:
-        s: the status of a batch that stopped at its PR.
-        log: the lines `lander_command` printed for that PR: empty when the lander has
-            started no landing of it, a `LANDER-LOG:` line alone while that landing runs.
-        ruling: why the lander's newest pass ruled the PR ineligible, or "".
-        now: the epoch second, or None to leave an old wait unjudged.
+        s: the status of a `done` batch whose PR no landing of its own took.
+        ruling: why the timer's newest pass ruled the PR ineligible, "" for an eligible PR, or
+            None when it did not name the PR.
 
     Returns:
-        `landed` for a finished landing, `parked` for one `land_result.park_line` parks, and
-        `needs-input` naming the verdict for any other that ended. With no result, a PR
-        GitHub holds as merged is `landed`: someone landed it by hand. A ruling the lander
-        does not clear itself (`operator_waits.reason_of`) is `needs-input` naming the next
-        step. So is a batch that ended more than `AWAIT_LANDER_S` before `now` with no
-        landing started, unless it is `pr_unconfirmed`: GitHub did not say whether its PR
-        merged. Any other stays `done`, noted as awaiting the lander with the
-        ruling, and `awaiting_lander` is set.
+        `landed` when GitHub holds the PR as merged, else `needs-input` naming the next step:
+        nothing lands such a PR by itself.
     """
-    result = result_fields(log)
-    if result is None:
-        return _awaiting(s, log, ruling, now)
-    verdict = VERDICT_LINE.search(log)
-    line = verdict.group(0) if verdict else ""
-    parked = park_line(result, line)
-    if parked:
-        text = f"{parked}\n{line}\n{s.pr_url}"
-        return dataclasses.replace(s, state=BatchState.PARKED, final_text=text)
-    if finished(result):
+    if s.merged:
         return dataclasses.replace(s, state=BatchState.LANDED)
-    text = f"needs input: the server lander's landing ended short.\n{line}\n{s.pr_url}"
-    return dataclasses.replace(s, state=BatchState.NEEDS_INPUT, final_text=text)
+    if ruling == "":
+        step = ELIGIBLE_STEP
+    else:
+        step = NEXT_STEP.get(operator_waits.reason_of(ruling or ""), UNRULED_STEP)
+    # The next step comes first: a surface ruling lists every file, and the line is cut.
+    state = (
+        "may be merged, GitHub did not answer" if s.pr_unconfirmed else "is not landed"
+    )
+    text = f"needs input: #{_pr_number(s.pr_url)} {state}; {step}."
+    if ruling:
+        text += f" Its ruling: {ruling}"
+    return dataclasses.replace(
+        s, state=BatchState.NEEDS_INPUT, final_text=f"{text}\n{s.pr_url}"
+    )
 
 
-def _lander_lands(b: Batch, s: BatchStatus) -> bool:
-    """Whether `s` is a batch that stopped at its PR for the server lander to land.
+def _stopped_at_pr(b: Batch, s: BatchStatus) -> bool:
+    """Whether `s` is a batch of this repo whose PR its coordinator lands.
 
-    This repo's batch on a host that does not land, `done`, with no verdict of its own: a
-    batch that landed its own draft ends on its `VERDICT:` line or parks.
+    A batch on a host that does not land, `done`, with no verdict of its own: a batch that
+    landed its own draft ends on its `VERDICT:` line or parks.
     """
     return (
         b.repo == SERVER
@@ -542,58 +496,61 @@ def _lander_lands(b: Batch, s: BatchStatus) -> bool:
     )
 
 
-def with_lander_verdicts(
+def with_rulings(
     pairs: Sequence[tuple[Batch, BatchStatus | None]],
     tools: Tools,
-    now: float | None = None,
+    asked_forge: bool = False,
+    ruled: Mapping[str, str] | None = None,
 ) -> list[tuple[Batch, BatchStatus | None]]:
-    """`pairs` with each server-lander batch read through `with_lander_verdict`.
+    """`pairs` with each server batch that stopped at its PR read through `with_ruling`.
 
-    One read on the landing host covers every such batch. A read that fails, times out or
-    finds no log directory leaves a batch as it was, unless its PR has merged: that one
-    reads `landed`.
+    One read on the landing host covers every such batch. A read that fails or times out rules
+    on no PR.
 
     Args:
         pairs: each batch with its status, None where its host was not read.
         tools: the process boundary.
-        now: the epoch second, passed only by a caller that asked GitHub whether each PR
-            merged. Without that answer an old wait cannot be told from a hand landing.
+        asked_forge: whether the caller asked GitHub which of the PRs merged. Without that
+            answer a batch with no ruling stays `done`, because its PR may have been landed.
+        ruled: the rulings as `lander_read.rulings` returns them, or None to read the journal.
     """
-    mine = [s.pr_url for b, s in pairs if s is not None and _lander_lands(b, s)]
+    mine = [s.pr_url for b, s in pairs if s is not None and _stopped_at_pr(b, s)]
     if not mine:
         return list(pairs)
-    try:
-        command = lander_command([_pr_number(url) for url in mine])
-        logs = lander_logs(tools.run(LANDS, command, STATUS_TIMEOUT_S, None).stdout)
-    except subprocess.TimeoutExpired:
-        logs = {}
-    rulings = lander_rulings(logs.get(RULINGS, ""))
+    if ruled is None:
+        try:
+            command = rulings_command([_pr_number(url) for url in mine])
+            ruled = rulings(tools.run(LANDS, command, STATUS_TIMEOUT_S, None).stdout)
+        except subprocess.TimeoutExpired:
+            ruled = {}
     out = []
     for b, s in pairs:
-        pr = _pr_number(s.pr_url) if s is not None and _lander_lands(b, s) else ""
-        if s is not None and pr in logs:
-            s = with_lander_verdict(s, logs[pr], rulings.get(pr, ""), now)
-        elif s is not None and pr and s.merged:
-            s = dataclasses.replace(s, state=BatchState.LANDED)
+        if s is not None and _stopped_at_pr(b, s):
+            ruling = ruled.get(_pr_number(s.pr_url))
+            if asked_forge or ruling is not None:
+                s = with_ruling(s, ruling)
         out.append((b, s))
     return out
 
 
 def held_batches(
-    batches: Sequence[Batch], tools: Tools
+    batches: Sequence[Batch], tools: Tools, ruled: Mapping[str, str] | None = None
 ) -> dict[tuple[str, str], tuple[str, str]]:
     """`(host, batch id)` -> (state, reason) of each batch that stands still until someone acts.
 
-    That is a `parked` batch and a batch that stopped at its PR and reads `needs-input` from
-    the server lander's log or ruling, each with its final text as the reason. A `running`
-    batch stalled over its MemoryHigh is held as `throttled`, with `unit_state.throttled_note`
-    as the reason. It asks the hosts and never the forge, so `place runs` can call it over
-    every run. For the same reason it leaves a batch that awaited the lander past
-    `AWAIT_LANDER_S` out: only `collect` knows whether its PR merged.
+    That is a `parked` batch and a batch that stopped at its PR, when the timer's newest pass
+    ruled on that PR, each with its final text as the reason. A `running` batch stalled over
+    its MemoryHigh is held as `throttled`, with `unit_state.throttled_note` as the reason. It
+    asks the hosts and never the forge, so `place runs` can call it over every run. A pass
+    rules on open PRs only, so a batch whose PR was landed and whose tree still stands is not
+    held. A pass hands over its own rulings as `ruled`: the journal read inside a pass sees a
+    unit that still runs, and takes an earlier pass's line about a PR landed since.
     """
     own = host_statuses(batches, tools)
     held = {}
-    for (b, before), (_, s) in zip(own, with_lander_verdicts(own, tools), strict=True):
+    for (b, before), (_, s) in zip(
+        own, with_rulings(own, tools, ruled=ruled), strict=True
+    ):
         if s is None or before is None:
             continue
         if s.throttled:
@@ -609,7 +566,6 @@ def collect(
     run: Manifest,
     tools: Tools,
     one_line: Callable[[str], str],
-    clock: Callable[[], float] = time.time,
 ) -> tuple[list[dict], int]:
     """One row per batch in `run`, and the worst exit tier among them; `status`'s whole read.
 
@@ -617,8 +573,7 @@ def collect(
     batch elsewhere reports 1 or 5.
 
     Each row carries `batch`, `host`, `branch`, `state`, `pr_url`, `line`, the text line
-    `status` prints, `awaiting_lander`, true for a `done` batch whose PR the server lander
-    has yet to land, `pr_unconfirmed`, true when GitHub could not be asked for the
+    `status` prints, `pr_unconfirmed`, true when GitHub could not be asked for the
     batch's PR, and `throttled`, true for a `running` batch stalled over its MemoryHigh.
     `status --json` prints the rows themselves, so `fanout.py probe` reads those fields
     instead of a regex over the line. Two states come from here rather
@@ -642,7 +597,6 @@ def collect(
             "state": state,
             "pr_url": st.pr_url if st else "",
             "line": line,
-            "awaiting_lander": bool(st and st.awaiting_lander),
             "pr_unconfirmed": bool(st and st.pr_unconfirmed),
             "throttled": bool(st and st.throttled),
         }
@@ -659,8 +613,8 @@ def collect(
             st = reconciled(st, b.branch, tools.merged_pr, b.repo, earlier)
             st = with_own_pr(st, b.branch, tools.branch_prs, b.repo, earlier)
         read.append((b, st))
-    # After `with_own_pr`, so the lander's log is read for the batch's own PR.
-    for b, st in with_lander_verdicts(read, tools, clock()):
+    # After `with_own_pr`, so the ruling is read for the batch's own PR.
+    for b, st in with_rulings(read, tools, asked_forge=True):
         if st is None:
             line = f"{b.batch} on {b.host}: host not read"
             rows.append(row(b, BatchState.UNREAD, line))

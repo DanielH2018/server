@@ -8,19 +8,11 @@ image_builder_builds:
 qbittorrent_k8s_verify_egress_url: https://api.ipify.org
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# DENIED for state coupling, not missing recovery. The snapshot Job and the revert runbook work
-# fine here; the problem is that the config volume's state is coupled to something a snapshot
-# cannot capture — the data volume (media-data, torrents/ subpath) its bookkeeping references.
-# A revert rewinds in-flight torrent bookkeeping while the data volume does not move, so the
-# two disagree about what is on disk. The WireGuard kill-switch surviving a container restart
-# is a separate live trap that a revert does not clear either; see this role's CLAUDE.md.
+# DENIED for state coupling: a revert of the config volume rewinds in-flight torrent bookkeeping
+# while media-data (torrents/ subpath) does not move, so the two disagree about what is on disk.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "state coupled outside the volume — reverting qbittorrent-config to a snapshot rewinds in-flight torrent bookkeeping while the media-data volume it references does not move; the snapshot Job and the operator revert work fine and are not the blocker"
 k8s_autodeploy_snapshot_pvcs: [qbittorrent-config]
-
-flux_cronjob_gates:
-  qbittorrent-prefs-check:
-    kind: verify
 
 # Ships whole: an all-digit account number cannot pass a Flux placeholder as a string.
 render_sops_manifests: [mullvad-account-secret.yaml]
@@ -44,10 +36,6 @@ qbittorrent_k8s_mullvad_mod: linuxserver/mods:wireguard-mullvad
 # which makes wg-quick tear the tunnel down. The /15 covers the pod and Service CIDRs.
 qbittorrent_k8s_lan_networks: "192.168.0.0/24,{{ lan_subnet }},172.16.0.0/12,10.42.0.0/15"
 
-# NOT /run/secrets: /var/run/secrets is where Kubernetes projects the ServiceAccount token,
-# and a read-only
-# Secret volume over it leaves runc unable to create the mountpoint. There is a guard test for
-# exactly this (no-mount-shadows-the-serviceaccount-token in _workload_property_rows.py).
 qbittorrent_k8s_secret_mount: /mullvad
 
 qbittorrent_k8s_wg_cpu_limit: "1"
@@ -58,18 +46,6 @@ qbittorrent_k8s_cpu_limit: "2"
 qbittorrent_k8s_mem_limit: 2048Mi
 qbittorrent_k8s_cpu_request: "100m"
 qbittorrent_k8s_mem_request: 256Mi
-
-qbittorrent_k8s_prefs_check_schedule: "37 6 * * *"
-
-# Above the check's worst case: 60 s connect wait, two 15 s requests and a cold image pull.
-qbittorrent_k8s_prefs_check_deadline_seconds: 300
-# Two schedule periods; it must exceed one, because probe.py health judges the newest Job.
-qbittorrent_k8s_prefs_check_job_ttl_seconds: 172800
-
-qbittorrent_k8s_prefs_check_cpu_limit: "200m"
-qbittorrent_k8s_prefs_check_mem_limit: 128Mi
-qbittorrent_k8s_prefs_check_cpu_request: "10m"
-qbittorrent_k8s_prefs_check_mem_request: 32Mi
 
 k8s_claims:
   - name: "{{ qbittorrent_k8s_claim }}"

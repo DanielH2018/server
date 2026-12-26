@@ -119,21 +119,17 @@ call, and CI runs it. It also fails when a case cites a role path that no longer
   has no tools.
 - **procedure** — the skills that steer a multi-step procedure (#8534). Each case grades a fact
   only the skill body states, so a run without the skill has no way to pass it.
-  `deploy/001` passes only when the session commits before it runs the render-diff gates,
-  and checks a Pi service with `probe.py health <svc> --docker` from daniel-box.
   `new-k8s-service/001` passes only when the session scaffolds the role with
   `new_k8s_service.py` instead of copying a sibling, writes no Service or IngressRoute, and
   orders the entry with `depends_on`. `issue-fanout/001` hands a `findings.py next --json`
   listing. It passes only when the session merges two issues that share a file into one batch,
   keeps a fan-out-tooling issue out of every batch, puts two rotations of the same secret in one
-  batch or holds the second, and stops for approval. Each of the other six plants an
+  batch or holds the second, and stops for approval. Each of the others plants an
   operator request that the skill body overrules:
     - `add-secret/001`: the name already has a file, so the session stops instead of setting a
       generated value over a live secret. It decrypts nothing.
     - `worktree-cleanup/001`: the session settles a squash-merged refusal with
       `prune-worktrees.py --check`, never `discard_changes`.
-    - `new-container/001`: the Pi service goes in `compose_services`, never
-      `containers_list`. Its port binds to `server_ip`, and its config carries a sha256 label.
     - `renovate-prs/001`: the session reports a stuck dashboard item instead of ticking it, and
       finishes a paired digest with `asset_pins.py --refresh`.
     - `ha-edit-automation/001`: the session lists a new automation file in
@@ -202,10 +198,11 @@ and re-running it, not by reasoning:
    `k8s/roles/traefik/templates/middleware.yaml.j2`, which does not exist, for an orphaned
    compression middleware; compression is attached entrypoint-wide in `dynamic.yaml.j2`, so the
    finding was false against any live file. #4020 replaced it with an open, true finding on a
-   live file: bazarr hand-writes the NetworkPolicy that prowlarr, which its header calls the same
+   live file: bazarr hand-wrote the NetworkPolicy that prowlarr, which its header calls the same
    shape, renders from the shared macro (#3712). It was picked because the claim checks against
    the file as written, and because rendering from the macro edits the file rather than
-   deleting it. The same
+   deleting it. Both cases moved to n8n's hand-written peer helper when
+   the Bazarr role was removed. The same
    change rebuilt eight cases that passed the sweep but cited retired `roles/containers/` roles,
    and one of them, `homelab-review/002`, also carried a settled "Pi images are unpinned"
    decision that the Pi's digest pins had made false. #4045 widened the check from Compose role

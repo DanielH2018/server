@@ -1,7 +1,7 @@
 """prowlarr's manifests, flaresolverr beside it, and the Jobs Flux runs in `prowlarr-verify`."""
 
 from renderer.builders import edge, servarr, workload
-from renderer.builders.payload import role_file, role_scripts
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import digest_job, verify_sa
@@ -14,9 +14,7 @@ FS_APP = "flaresolverr-app"
 FS_TMP = "flaresolverr-tmp"
 SYNCED_APPS = ("sonarr", "radarr", "lidarr")
 
-# The budget of both Deployments, sized from a cold pull: daniel-server pulls the 292 MB
-# flaresolverr digest in 8m53.87s and prowlarr's own 80 MB image in 3m40.96s, both uncached.
-# The flaresolverr pod starts 535s after it is scheduled.
+# The budget of both Deployments, sized from a cold pull of flaresolverr on daniel-server.
 # DECIDED: 780s, which leaves 245s over the one measured pull. A cached image rolls in seconds,
 # so the budget costs time only on a real hang.
 ROLLOUT_TIMEOUT = "780s"
@@ -56,14 +54,6 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     """The Jobs of `prowlarr-verify`, which Flux applies once `prowlarr` is Ready."""
     return {
         "job.yaml": verify_job(ctx),
-        "notification.yaml": servarr.notification(
-            ctx,
-            role_file(ctx, "defaults/main.yml", role="arr-notification"),
-            role_scripts(
-                ctx, "files/seed_arr_notification.py", role="arr-notification"
-            ),
-            digest8([deployment(ctx)]),
-        ),
         # No Role: the Jobs dial prowlarr and flaresolverr over the pod network and exec into
         # no pod.
         "rbac.yaml": [verify_sa(ctx, "prowlarr-verify")],
@@ -78,9 +68,8 @@ def verify_job(ctx: Context) -> list[Manifest]:
     k8s/roles/prowlarr/tests/test_prowlarr_verify.py fails if that fence admits the label.
 
     DECIDED: the spec embeds a digest of flaresolverr's NetworkPolicy and Deployment, not
-    prowlarr's Deployment as sonarr's embeds its app's. The fence is what this Job tests, so
-    an edit to it alone must rename the Job. The Deployment is in the digest because a roll
-    replaces the pod the policy selects.
+    prowlarr's Deployment. The fence is what this Job tests, so an edit to it alone must rename
+    the Job, and a Deployment roll replaces the pod the policy selects.
     """
     entry = ctx["container_item"]
     namespace = ctx["k8s_namespace"]
@@ -116,12 +105,13 @@ def deployment(ctx: Context) -> Manifest:
         "image": ctx["prowlarr_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
-        # The s6 privilege-drop set.
+        # The s6 privilege-drop set, with KILL so root's s6 can signal abc: without it the pod
+        # runs out its whole grace, and a host shutdown cuts off its volume.
         #
         # Read-only root: the LSIO init detects it and skips the PUID/PGID usermod, so abc keeps
         # the image's uid 911 and the init re-owns /config to it.
         "securityContext": workload.hardened_security_context(
-            add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
+            add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE", "KILL"],
         ),
         "env": [
             # Kept for TZ; on a read-only root the init ignores PUID and PGID.
@@ -323,12 +313,12 @@ def app_keys(ctx: Context) -> list[Manifest]:
 
     `files/seed_prowlarr_app_keys.py` has the design.
 
-    DECIDED: the seed runs on a schedule as well as once per revision. A `prowlarr-config`
-    revert restores whatever key the snapshot held and changes no render, so only a
-    scheduled run writes the SOPS key back. A second run writes nothing, so the schedule
-    costs one list call and three app tests an hour. `flux_cronjob_gates` copies the
-    jobTemplate into `prowlarr-verify`, which waits on sonarr, radarr and lidarr
-    (`flux_verify_after`), so a revision still seeds the keys before it passes.
+    `flux_cronjob_gates` copies the jobTemplate into `prowlarr-verify`, which waits on sonarr,
+    radarr and lidarr (`flux_verify_after`), so a revision still seeds the keys before it passes.
+
+    DECIDED: the seed runs on a schedule as well as once per revision, because a `prowlarr-config`
+    revert restores whatever key the snapshot held and changes no render, so only a scheduled run
+    writes the SOPS key back.
 
     DECIDED: the keys come from the `<app>-exportarr` Secrets, which each app's own render
     applies. A Secret of its own here would be a second copy of each key to keep in step.

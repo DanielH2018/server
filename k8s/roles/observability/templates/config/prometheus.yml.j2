@@ -2,9 +2,7 @@
    silently cut the look-back under the 30-day time cap.
    `_count` and `_sum` survive, so rates and averages are intact. #}
 {# DECIDED: etcd_request_duration_seconds_bucket is kept, although it is the largest family in
-   the TSDB; etcd write latency is the signal the control-plane scrape exists for. It is also,
-   usefully, available from the apiserver's side WITHOUT `--etcd-expose-metrics`, so this one
-   family delivers a good part of what the gated etcd job would add. #}
+   the TSDB; etcd write latency is the signal the control-plane scrape exists for. #}
 {# Explicit list: RE2 has no lookaround, so a negative-lookahead spelling silently drops nothing. #}
 {# NOT `-%}` on the opening tag: it strips the 4-space indent and breaks the YAML. #}
 {% macro control_plane_bucket_drop() %}
@@ -24,7 +22,8 @@ alerting:
   alertmanagers:
     - static_configs:
         - targets: ['alertmanager:9093']
-# --config.auto-reload hashes every file this glob matches, so rule edits reload without a roll.
+# --config.auto-reload hashes this file and every file this glob matches, so an edit to either
+# reloads without a roll.
 rule_files:
   - /etc/prometheus-rules/*.yaml
 scrape_configs:
@@ -34,6 +33,13 @@ scrape_configs:
   - job_name: prometheus
     static_configs:
       - targets: ['localhost:9090']
+    # The observability-verify Job reads this rule out of the running config, to prove Prometheus
+    # loaded this file. The builder writes a digest of the file into the regex. No metric has
+    # that name, so the rule drops nothing.
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        action: drop
+        regex: config_digest_unset
   # PER-POD discovery, not the Service: each collector pod exports only its own node's metrics,
   # so a Service scrape would round-robin partial views and corrupt counters.
   - job_name: otel-collector
@@ -100,13 +106,6 @@ scrape_configs:
       - source_labels: [__name__]
         action: drop
         regex: kube_cronjob_(annotations|created|info|labels|metadata_resource_version|next_schedule_time|spec_failed_job_history_limit|spec_starting_deadline_seconds|spec_successful_job_history_limit|spec_suspend|status_active)
-      # Keep only series with the check-verdict annotation; else one empty series per ConfigMap.
-      - source_labels: [__name__]
-        action: drop
-        regex: kube_configmap_(created|info|labels|metadata_resource_version)
-      - source_labels: [__name__, annotation_homelab_check_verdict]
-        action: drop
-        regex: kube_configmap_annotations;
   # Target labels are `app` and `pod` only: `controller`, `name`, `kind`, `namespace` would
   # rename the controllers' own series to exported_*.
   - job_name: flux
@@ -127,15 +126,10 @@ scrape_configs:
       - source_labels: [__name__]
         action: drop
         regex: .+_bucket
-  # The deploy-pipeline exporter's five homelab_deploy_* gauges, which monitor-bridge serves
-  # and the deploy-pipeline rule group reads. The bridge refreshes
-  # them once per 300s cycle, so 1m loses nothing. Hand-written rather than a `metrics`
+  # The deploy-pipeline exporter's five homelab_deploy_* gauges, which monitor-bridge serves and
+  # refreshes once per 300s cycle, so 1m loses nothing. Hand-written rather than a `metrics`
   # item on monitor-bridge's entry, because the deploy tags derive a change to that field
-  # onto every role that reads it. The port is monitor-bridge's
-  # monitor_bridge_deploy_pipeline_port, which this role cannot read, and
-  # tests/services/scraping/test_deploy_pipeline_scrape.py holds the two equal.
-  # `ScrapeTargetDown` (service monitor-bridge, files/rules/scrape-targets.yaml) pages a
-  # failed scrape.
+  # onto every role that reads it.
   - job_name: deploy-pipeline
     scrape_interval: 1m
     static_configs:
@@ -218,8 +212,6 @@ scrape_configs:
         labels: {service: ical-proxy, module: http_2xx, page_tier: warning}
       - targets: ['https://livesync.local.{{ domain }}/']
         labels: {service: livesync, module: http_401, page_tier: warning}
-      - targets: ['https://scrutiny.local.{{ domain }}/api/health']
-        labels: {service: scrutiny, module: http_2xx, page_tier: warning}
       - targets: ['https://mcp.local.{{ domain }}/health']
         labels: {service: homelab-mcp, module: http_body_ok, page_tier: warning}
       - targets: ['https://vault-mcp.local.{{ domain }}/mcp']
@@ -320,6 +312,8 @@ scrape_configs:
         target_label: node
   # Discover by port 9707, not the `app` label: the sidecar shares the *arr's pod, so the label
   # would also match the *arr's own port and scrape an HTML page.
+  # DECIDED: no `origin` label here. `ScrapeTargetsMissing` counts `up{origin="daniel-server"}`
+  # against a floor of 1, and more series behind that floor would weaken it.
   - job_name: exportarr
     scrape_interval: 1m
     kubernetes_sd_configs:
@@ -330,31 +324,11 @@ scrape_configs:
         regex: "9707"
       - source_labels: [__meta_kubernetes_pod_label_app]
         target_label: arr
-      # DECIDED: no `origin` label here. `ScrapeTargetsMissing` (files/rules/scrape-targets.yaml)
-      # counts `up{origin="daniel-server"}` against a floor of 1. The node and gpu jobs both
-      # carry that origin, so the floor fires only once both are gone; a single dead
-      # exporter pages through ScrapeTargetDown instead. Labelling the exportarr pods would
-      # put three more series behind the same floor and weaken it further.
-  # daniel-pi, the one host outside the cluster. STATIC targets, not discovery: the two
-  # jobs above use `role: pod`, which only ever finds pods, and the Pi runs no kubelet.
+  # daniel-pi, the one host outside the cluster. A STATIC target, because the Pi runs no kubelet
+  # for pod discovery to find, and `origin` is set by hand because the rules select the Pi by it.
   #
-  # `origin` is set by hand here. The pod-discovery jobs derive it from the node name via
-  # relabel; a static target has no such metadata. Without the label the Pi's series would
-  # be indistinguishable from the origin-less ones. The rules select the Pi by `origin`: the
-  # `Pi*` rules in files/rules/hosts.yaml and pi-checks.yaml match `origin="daniel-pi"`, and
-  # HostCoverageShortfall excludes it with `origin!~"daniel-pi"`.
-  #
-  # Reached at the LAN IP, not a bridge address: Docker's published-port NAT bypasses the
-  # Pi's UFW INPUT chain (see the `ufw:` section of hosts/daniel-pi/package.yml), so no
-  # firewall rule is needed and the exporters are LAN-reachable.
-  #
-  # `scrape_timeout: 30s` on every Pi job, against the 10s global default no other job
-  # overrides. The Pi is a 4-core Zero 2 W whose load5 reaches 2.4-6.6 and whose CPU PSI
-  # sits at ~30% `some`, so a scrape that lands in a contended stretch takes seconds
-  # rather than the 0.2-0.6s median, and one that crosses 10s reads `up == 0` with a
-  # healthy exporter behind it. 30s costs nothing on a 1m interval, and a Pi that
-  # genuinely stops answering still reads down within the minute. Set per job rather than
-  # globally so an in-cluster target that takes 30s still reads as the failure it is.
+  # `scrape_timeout: 30s`, because the Pi takes seconds to answer while its CPU is contended, and a
+  # scrape that crosses the 10s default reads `up == 0` with a healthy exporter behind it.
   - job_name: node-pi
     scrape_interval: 1m
     scrape_timeout: 30s
@@ -363,24 +337,15 @@ scrape_configs:
         labels:
           origin: daniel-pi
           instance: daniel-pi
-  # containerd's metrics path is /v1/metrics, not /metrics.
-  - job_name: dockerd-pi
+  # A cluster node with a static target: its host package runs the exporter, because a DaemonSet
+  # pod on a Pi that is down would fail a deploy. The k3s-agent component's 9100 rule admits it.
+  - job_name: node-pi5
     scrape_interval: 1m
-    scrape_timeout: 30s
     static_configs:
-      - targets: ['{{ k8s_pi_client_ip }}:9323']
+      - targets: ['{{ hosts['daniel-pi5'].server_ip }}:9100']
         labels:
-          origin: daniel-pi
-          instance: daniel-pi
-  - job_name: containerd-pi
-    scrape_interval: 1m
-    scrape_timeout: 30s
-    metrics_path: /v1/metrics
-    static_configs:
-      - targets: ['{{ k8s_pi_client_ip }}:1338']
-        labels:
-          origin: daniel-pi
-          instance: daniel-pi
+          origin: daniel-pi5
+          instance: daniel-pi5
   # Node LAN IP, not 127.0.0.1: Prometheus runs in a pod. UFW default-deny INPUT applies, so the
   # component's `ufw:` allows from the pod CIDR and agent node must match this job.
   - job_name: coredns-host
@@ -408,27 +373,18 @@ scrape_configs:
         regex: "6060"
         action: keep
 {% endfor %}
-  # Longhorn volume robustness/fullness and node storage headroom. Longhorn v1.12 ships
+  # Longhorn volume robustness/fullness and node storage headroom. Longhorn ships
   # NetworkPolicies that admit only its own components, and
-  # k8s/roles/longhorn/builder.py:metrics_policy admits this scrape; without
-  # it the target reads `up == 0` with a connection refused.
+  # k8s/roles/longhorn/builder.py:metrics_policy admits this scrape.
   #
-  # kubernetes_sd_configs with role: endpoints, scoped to longhorn-system, so both
-  # longhorn-manager pods behind the Service are scraped independently every interval. A
-  # static target on the longhorn-backend ClusterIP holds one keep-alive connection to one
-  # manager pod for hours, so `count by (node) (longhorn_disk_usage_bytes)` shows a single
-  # node and the other's disk headroom is unobservable.
-  # role: endpoints rather than endpointslice because the Endpoints object carries a
-  # populated targetRef for both addresses, so
-  # __meta_kubernetes_endpoint_address_target_name resolves despite longhorn-manager being
-  # DaemonSet-managed. RBAC already grants `get, list, watch` on `endpoints` cluster-wide
-  # (ClusterRole below). `instance` is each pod's IP, which no dashboard or check pins.
+  # `role: endpoints`, so both longhorn-manager pods behind the Service are scraped every interval.
+  # A static target on the ClusterIP holds one keep-alive connection to one manager pod for hours,
+  # which hides the other node's disk headroom. Not endpointslice, because the Endpoints object
+  # carries the targetRef that names each pod.
   #
-  # Two traps for a Longhorn panel or check: longhorn_volume_last_backup_at has 14 series
-  # that all read 0 (a freshness panel on it would falsely report "no backups ever"), and
-  # longhorn_volume_robustness is one-hot over a `state` label (healthy/degraded/faulted/
-  # unknown x 14 volumes = 56 series) rather than an attached/detached split, so any panel
-  # must select on `state` explicitly.
+  # Two traps for a Longhorn panel or check: longhorn_volume_last_backup_at reads 0 on every
+  # series, and longhorn_volume_robustness is one-hot over a `state` label
+  # (healthy/degraded/faulted/unknown), so a panel must select on `state` explicitly.
   - job_name: longhorn
     scrape_interval: 1m
     kubernetes_sd_configs:
@@ -520,12 +476,12 @@ scrape_configs:
       - action: labelmap
         regex: __meta_kubernetes_node_label_(.+)
 {{ control_plane_bucket_drop() }}
-      # DECIDED: one copy of the server node's registry (#6331). k3s serves the apiserver,
-      # etcd client, scheduler and kubelet from one process, so the server node's kubelet
-      # /metrics returns the same series as the kubernetes-apiserver job.
-      # The `apiserver_` and `etcd_` families stay with that job, and every
-      # other family stays here, so each keeps the job label it had. The agent node carries
-      # no control-plane label and keeps its own `apiserver_` client series.
+      # The `apiserver_` and `etcd_` families stay with the kubernetes-apiserver job, and every
+      # other family stays here. The agent node carries no control-plane label and keeps its own
+      # `apiserver_` client series.
+      # DECIDED: one copy of the server node's registry. k3s serves the apiserver, etcd client,
+      # scheduler and kubelet from one process, so the server node's kubelet /metrics returns the
+      # same series as the kubernetes-apiserver job.
       - source_labels: [node_role_kubernetes_io_control_plane, __name__]
         separator: ';'
         action: drop
@@ -563,22 +519,12 @@ scrape_configs:
         action: keep
         regex: '(apiserver|etcd)_.+'
 {% if k3s_etcd_expose_metrics | default(false) %}
-  # Embedded etcd, the single existential risk on a one-server control plane: db size
-  # against its quota, fsync/commit latency, leader changes, and proposal failures. None of
-  # it is visible anywhere else, and the failure it warns about is the one the restore
-  # runbook exists for.
+  # Embedded etcd: fsync/commit latency, leader changes and proposal failures.
   #
-  # GATED, because the target does not exist until k3s is restarted with
-  # --etcd-expose-metrics. k3s serves this on 2381 either way; the flag only moves the bind
-  # from 127.0.0.1 to 0.0.0.0, which is what puts it in reach of a pod-network scrape. Plain
-  # HTTP and no auth by k3s's design — the port is protected the same way :10250 is, by the
-  # host's default-deny UFW policy, and it carries no cluster data, only counters.
-  #
-  # ONE switch drives both halves — `k3s_etcd_expose_metrics` in k8s/vars.yml gates
-  # this job and the k3s flag alike, so they cannot drift into "port open, nobody scraping"
-  # or "job armed, port closed". They still land in two runs: flip the var, run
-  # k3s-bringup.yml to rewrite the unit and restart k3s, THEN deploy observability. Deploying
-  # this first only means the target reads down until the bringup run catches up.
+  # GATED, because k3s binds 2381 to 127.0.0.1 unless it runs with --etcd-expose-metrics. The port
+  # is plain HTTP with no auth, and the host's default-deny UFW policy protects it.
+  # `k3s_etcd_expose_metrics` in k8s/vars.yml gates this job and the k3s flag alike, and the target
+  # reads down until daniel-box's host package lands and k3s restarts.
   - job_name: etcd
     scrape_interval: 30s
     static_configs:

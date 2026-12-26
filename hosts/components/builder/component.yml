@@ -40,15 +40,14 @@ files:
 enable:
   homelab-builder.timer: timers.target
   homelab-apt-repo.service: multi-user.target
-# DECIDED: the two rules admit every pod on daniel-server as well as the host itself. Flannel
-# masquerades a pod's traffic to an address outside the pod CIDR to that node's LAN IP, so a pod
-# arrives as daniel-server's `server_ip` and matches the allow. The repository serves only signed,
-# public packages, so the wider reach exposes no data, and nothing at L3 tells the host apart from
-# its pods.
+# DECIDED: a cluster node's rule admits every pod on that node as well as the host itself. Flannel
+# masquerades a pod's traffic to that node's LAN IP, so nothing at L3 tells the two apart. The
+# repository serves only signed, public packages.
 ufw:
   rules:
     - {id: apt-repo-daniel-server, spec: "allow from {{ hosts['daniel-server'].server_ip }} to any port {{ builder_repo_port }} proto tcp"}
     - {id: apt-repo-daniel-pi, spec: "allow from {{ hosts['daniel-pi'].server_ip }} to any port {{ builder_repo_port }} proto tcp"}
+    - {id: apt-repo-daniel-pi5, spec: "allow from {{ hosts['daniel-pi5'].server_ip }} to any port {{ builder_repo_port }} proto tcp"}
   # The rules' comment goes in its own key because a spec holds no quote.
   legacy:
     - {spec: "allow from {{ hosts['daniel-server'].server_ip }} to any port {{ builder_repo_port }} proto tcp", comment: homelab apt repository, replaced_by: apt-repo-daniel-server}

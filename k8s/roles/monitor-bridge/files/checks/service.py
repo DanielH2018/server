@@ -1,6 +1,6 @@
 """Service checks for monitor-bridge.
 
-Covers n8n, the *arrs, Bazarr, Prowlarr, Maintainerr and the Home Assistant
+Covers n8n, the *arrs, Prowlarr, Maintainerr and the Home Assistant
 heartbeat with its ip_ban arm.
 
 Slice 7 of the check.py split. Reads config as `cfg.X`, queries through its `src` argument
@@ -81,8 +81,8 @@ def check_arr_queue(
     Empty SONARR_API_KEY/RADARR_API_KEY independently skip that app (like the multi-webhook
     Discord check); both empty -> disabled (stays up), like check_n8n.
 
-    **An unreachable *arr API is caught HERE, and that diverges from check_n8n/check_scrutiny
-    on purpose.** Those let the error bubble to `_evaluate`, which renders it `down` with no
+    **An unreachable *arr API is caught HERE, and that diverges from check_n8n
+    on purpose.** That one lets the error bubble to `_evaluate`, which renders it `down` with no
     grace. The *arrs are different in one respect that matters: they are Deployments this same
     bridge watches rolling, so their API refuses connections every time k3s replaces the pod —
     a fetch error co-timed with a k3s Workload Health `radarr(1)` episode is a rollout being
@@ -155,87 +155,6 @@ def check_arr_queue(
     return True, "queue clean (%s)" % ", ".join(a[0] for a in configured)
 
 
-def bazarr_problems(status: dict | None, health: dict | None) -> list[tuple[str, str]]:
-    """Problems from Bazarr's /api/system/status and /api/system/health payloads.
-
-    Pure, so the reject case is testable without a live Bazarr. Each problem is a
-    `(member, message)` pair: the member is `<peer> API key` or the health item's object.
-
-    The peer-version fields are the interesting half. Bazarr fills `sonarr_version` /
-    `radarr_version` by calling each app with ITS OWN stored copy of that app's API key, so a
-    key Bazarr no longer holds correctly leaves the field empty while everything else about
-    Bazarr still looks healthy. A working field reads like `sonarr_version='4.0.17.2952'`.
-
-    An ABSENT field is not the same as an empty one and is deliberately ignored: Bazarr omits
-    the key entirely when that integration is switched off, and alerting on a peer the operator
-    turned off would page forever. Empty-but-present is the broken case.
-    """
-    problems = []
-    data = (status or {}).get("data") or {}
-    for peer in ("sonarr", "radarr"):
-        field = "%s_version" % peer
-        if field not in data:
-            continue
-        if not str(data.get(field) or "").strip():
-            problems.append(
-                (
-                    "%s API key" % peer,
-                    "bazarr cannot reach %s (empty %s — stale API key in bazarr's own "
-                    "config?)" % (peer, field),
-                )
-            )
-    for item in (health or {}).get("data") or []:
-        member = sanitize(item.get("object"))
-        problems.append((member, "%s: %s" % (member, sanitize(item.get("issue")))))
-    return problems
-
-
-def check_bazarr(cfg: Config, src: Sources) -> tuple[bool, str]:
-    """Bazarr's own health, and whether it can still talk to Sonarr and Radarr.
-
-    Bazarr is the one *arr with no exporter, so a stale key of its own surfaces only as an OOM
-    about 90 minutes later. Sonarr's and Radarr's own stale keys show up immediately as failing
-    exportarr scrapes.
-
-    NOT an exportarr sidecar, deliberately. exportarr does speak bazarr, but at the pinned
-    v2.3.0 its collector always performs the full episode-subtitle walk — upstream measures
-    that in "tens of seconds", spent inside Bazarr — and v2.3.0 predates the
-    overlapping-collection skip that upstream added specifically to stop concurrent walks
-    stacking (their "bazarr CPU drainage" issue). Pointing that at the workload that had
-    just OOM-killed would risk causing the failure this exists to detect. These two endpoints
-    cost 477 and 13 bytes and take 2-7 ms.
-
-    Empty BAZARR_API_KEY -> disabled (stays up), like check_n8n. An unreachable Bazarr is NOT
-    caught here — it bubbles up and _evaluate renders it `down` with the error, the
-    check_prowlarr_indexers/check_n8n convention (check_arr_queue departs from that convention —
-    see its docstring). That covers the 401 a wrong key
-    returns, which is itself the signal that Bazarr's API key in SOPS has gone stale.
-    """
-    if not cfg.BAZARR_API_KEY:
-        return True, "bazarr monitoring disabled (no API key)"
-    headers = {"X-API-KEY": cfg.BAZARR_API_KEY}
-    status = optional_object(
-        src.get_json(cfg.BAZARR_URL + "/api/system/status", headers=headers),
-        "bazarr status",
-    )
-    health = optional_object(
-        src.get_json(cfg.BAZARR_URL + "/api/system/health", headers=headers),
-        "bazarr health",
-    )
-    problems = bazarr_problems(status, health)
-    if problems:
-        return CheckResult(
-            False,
-            "; ".join(message for _, message in problems[:5]),
-            [member for member, _ in problems],
-        )
-    versions = as_object((status or {}).get("data") or {}, "bazarr status data")
-    return True, "bazarr ok (sonarr %s, radarr %s)" % (
-        versions.get("sonarr_version") or "n/a",
-        versions.get("radarr_version") or "n/a",
-    )
-
-
 def check_maintainerr(
     cfg: Config, src: Sources, now: float | None = None
 ) -> tuple[bool, str]:
@@ -280,11 +199,11 @@ def check_prowlarr_indexers(cfg: Config, src: Sources) -> tuple[bool, str]:
 
     Empty PROWLARR_API_KEY -> disabled (stays up), like check_n8n. An unreachable Prowlarr is NOT
     caught here — it bubbles up and _evaluate renders it `down` with the error (the
-    check_n8n/check_bazarr convention; the sustained-failure grace is about indexer flaps, not
+    check_n8n convention; the sustained-failure grace is about indexer flaps, not
     the bridge's own reach). check_arr_queue does not share it — its *arrs are Deployments
-    this bridge watches rolling, where a Prowlarr rollout is not a recurring source of pages. The all-indexers-down red error stays with Prowlarr's own in-app
-    onHealthIssue notification, which arr-notification's seed declares and ArrNotificationsFailing
-    pages on when its sends fail — this owns the per-indexer sustained signal Prowlarr can't express.
+    this bridge watches rolling, where a Prowlarr rollout is not a recurring source of pages.
+    The all-indexers-down red error pages through ArrHealthFailing; this owns the per-indexer
+    sustained signal Prowlarr can't express.
     """
     if not cfg.PROWLARR_API_KEY:
         return True, "prowlarr indexer monitoring disabled (no API key)"
@@ -331,14 +250,12 @@ def with_ha_ban(cfg: Config, src: Sources, ok: bool, msg: str) -> CheckResult:
     Folded into this check rather than given its own: a ban is an HA fault, which is what this
     check already reports.
 
-    # DECIDED: fails OPEN on a Loki error rather than gating ha_heartbeat on Loki. A Loki gate
-    # would suppress the WHOLE check during a Loki outage, which would blind the real heartbeat
-    # — trading a live wedge-detector for a secondary arm is the wrong way round.
-    # The ban arm also skips down_streak: down_streak exists to ride out a transient, and a ban is
-    # a discrete event that either happened in the window or did not — a second cycle's confirmation
-    # would add nothing. Note this arm reports the ban EVENT, not the ban STATE: it self-clears
-    # HA_BAN_WINDOW after the ban is issued even though the entry survives in
-    # /config/ip_bans.yaml. See the HA_BAN_WINDOW comment for why that is the only signal available.
+    The ban arm skips down_streak, because a ban is a discrete event that a second cycle cannot
+    confirm. It reports the ban EVENT, not the ban STATE: it self-clears HA_BAN_WINDOW after the
+    ban, although the entry survives in /config/ip_bans.yaml.
+
+    DECIDED: fails OPEN on a Loki error rather than gating ha_heartbeat on Loki, because a Loki
+    gate would blind the real heartbeat during a Loki outage.
     """
     arms = [] if ok else ["heartbeat"]
     try:

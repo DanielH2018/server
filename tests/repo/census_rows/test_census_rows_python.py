@@ -57,7 +57,7 @@ YAML_FAST_USERS = frozenset(
     {
         "tests/_k8s_render.py",
         "scripts/lib/invocation_sites.py",
-        "scripts/validate/render_lib/compose.py",
+        "scripts/lib/render_guard.py",
     }
 )
 
@@ -239,9 +239,6 @@ ROWS = (
             "scripts/lib/tests/utils/test_yaml_fast.py": (
                 "asserts the swap's equivalence by comparing the two parsers"
             ),
-            "scripts/diagnostics/probe_lib/health_docker.py": (
-                "one function-local call on a path that runs once"
-            ),
             "hosts/tests/repo_crons/test_github_ruleset_drift.py": (
                 "one function-local call on a path that runs once"
             ),
@@ -394,7 +391,6 @@ ROWS = (
                 "hosts/lib/checkout_sync.py",
                 "hosts/components/claude-code/files/claude_guardrail_ack.py",
                 "hosts/components/claude-code/files/claude_dotfiles_mirror.py",
-                "hosts/components/claude-code/files/claude_weekly_summary.py",
             }
         ),
     ),

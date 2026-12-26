@@ -30,17 +30,13 @@ _KNOWN_CRONJOB_ONLY_ROLES = frozenset(
         "failed-pod-reaper",
         "longhorn-reconcile",
         "longhorn-seed",
-        "pi-peer-backup",
         "longhorn-restore-drill",
     }
 )
 
-# DECIDED: the restore drill runs no gate Job. The gate copies the CronJob's jobTemplate into a
-# Job that Flux runs once per revision, and a copy of this one creates a real Volume, PV and PVC
-# under the fixed name `restore-drill-<pvc>` that a scheduled run also uses, so an extra run can
-# tear down another run's restore. The plan's *First run* says the same: the bouncer prune and the
-# drill are not gated. The first scheduled run is the evidence instead (H2.3e): its CronJob
-# carries `homelab/gate: schedule`, and `probe.py health` gates it on its schedule.
+# DECIDED: the restore drill runs no gate Job. A gate copy would use the fixed name
+# `restore-drill-<pvc>` that a scheduled run also uses, so one run could tear down the other's
+# restore. `probe.py health` gates the CronJob on its schedule instead.
 UNGATED_BY_DESIGN = frozenset({"longhorn-restore-drill"})
 
 

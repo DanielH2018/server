@@ -3,7 +3,7 @@
 import json
 
 from renderer.builders import edge, servarr, workload
-from renderer.builders.payload import role_file, role_scripts
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import digest_job, verify_sa
@@ -11,10 +11,9 @@ from renderer.template_filters.homepage_tiles import netpol_callers
 
 VERIFY_SA = "sonarr-verify"
 
-# Sized from measured boots: 21-31 s from pod start to Ready,
-# none of them after an image bump. The budget is `servarr.deployment`'s 180s startupProbe
-# window plus 180s for what precedes the container: Recreate's 30s termination grace, Longhorn
-# detaching and reattaching the RWO claim, and a cold pull of the rebuilt image after a bump.
+# The budget is `servarr.deployment`'s 180s startupProbe window plus 180s for what precedes the
+# container: Recreate's 30s termination grace, Longhorn detaching and reattaching the RWO claim, and
+# a cold pull of the rebuilt image after a bump.
 ROLLOUT_TIMEOUT = "360s"
 
 
@@ -25,12 +24,10 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
         "ingressroute-monitoring.yaml": [monitoring_route(ctx)],
         # The fence lists sonarr's direct pod-to-ClusterIP callers, from `netpol_from` on its
-        # `k8s/services.yml` entry. Four of them are easy to drop by mistake:
+        # `k8s/services.yml` entry. Three of them are easy to drop by mistake:
         # - traefik looks redundant beside the baseline. It keeps this policy's caller set
         #   whole for a pod that lacks the baseline label, or if the baseline's traefik rule
         #   is ever port-scoped.
-        # - bazarr names sonarr by bare name in its own database, so no search finds the
-        #   caller. Without it subtitle fetching breaks with no alert.
         # - prowlarr is the reverse direction: its Application Sync POSTs indexer definitions
         #   into sonarr. Fenced out, sonarr keeps stale indexers and nothing alerts.
         # - homepage's widget reads /api/v3/queue over the ClusterIP, because the public
@@ -51,14 +48,6 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     digest = digest8([deployment(ctx)])
     return {
         "job.yaml": verify_job(ctx, digest),
-        "notification.yaml": servarr.notification(
-            ctx,
-            role_file(ctx, "defaults/main.yml", role="arr-notification"),
-            role_scripts(
-                ctx, "files/seed_arr_notification.py", role="arr-notification"
-            ),
-            digest,
-        ),
         # No Role: the Jobs read sonarr's API over the pod network and exec into no pod.
         "rbac.yaml": [verify_sa(ctx, VERIFY_SA)],
         "release-profile.yaml": release_profile_job(ctx, digest),
@@ -98,10 +87,9 @@ def monitoring_route(ctx: Context) -> Manifest:
 def service(ctx: Context) -> Manifest:
     """sonarr's Service, the default one with its ClusterIP pinned."""
     default = edge.default_service(ctx)
-    # DECIDED: the ClusterIP stays pinned, although nothing calls Sonarr by address. Whether
-    # Kubernetes replaces the Service when the field goes is untested, and a replaced Service
-    # drops every caller for a moment. Drop the pin only after a server dry run shows the
-    # Service keeps its address.
+    # DECIDED: the ClusterIP stays pinned, although nothing calls Sonarr by address, because a
+    # replaced Service drops every caller for a moment. Drop the pin only after a server dry run
+    # shows the Service keeps its address.
     spec = {"clusterIP": ctx["sonarr_k8s_cluster_ip"], **default["spec"]}
     return {**default, "spec": spec}
 
@@ -111,13 +99,9 @@ def _api_env(ctx: Context) -> list[Manifest]:
     host = f"{entry['name']}.{ctx['k8s_namespace']}.svc.cluster.local"
     return [
         {"name": "SONARR_URL", "value": f"http://{host}:{entry['port']}"},
-        # DECIDED: the API key comes from `sonarr-exportarr`, the Secret sonarr's own render
-        # already holds, not from a Secret in `sonarr-verify`. A Job spec cannot carry a
-        # `${...}` placeholder, and a Secret there would make `sonarr-verify` substitute,
-        # which needs `substituteFrom` and the `cluster-vars` edge for a value `sonarr`
-        # already applies. `sonarr-verify` starts only once `sonarr` is applied and Ready, so
-        # the Secret exists. k8s/roles/sonarr/tests/test_sonarr_verify.py fails if that
-        # Secret or key goes away.
+        # DECIDED: the API key comes from `sonarr-exportarr`, the Secret sonarr's own render already
+        # holds, not from a Secret in `sonarr-verify`, which would make `sonarr-verify` substitute a
+        # value `sonarr` already applies.
         workload.secret_env("SONARR_API_KEY", "sonarr-exportarr", "api_key"),
     ]
 
@@ -125,10 +109,9 @@ def _api_env(ctx: Context) -> list[Manifest]:
 def verify_job(ctx: Context, deployment_digest8: str) -> list[Manifest]:
     """The verify Job, which proves the library loaded and Maintainerr's reads still answer.
 
-    DECIDED: Maintainerr's read contract is checked here, not in a maintainerr verify Job.
-    This Job already re-runs on every sonarr bump and holds sonarr's key; a maintainerr Job
-    would run only when Maintainerr rolls. A failure holds the revision, because the revision
-    changes sonarr.
+    DECIDED: Maintainerr's read contract is checked here, not in a maintainerr verify Job, because
+    this Job re-runs on every sonarr bump, where a maintainerr Job would run only when Maintainerr
+    rolls.
     """
     return digest_job(
         ctx,
@@ -149,10 +132,10 @@ def release_profile_job(ctx: Context, deployment_digest8: str) -> list[Manifest]
     `files/seed_sonarr_release_profile.py` has the rule and why anime is excluded. The Job
     changes nothing when the profile already matches.
 
-    DECIDED: this Job owns the profile, not configarr. configarr 1.39.2 refuses a negative
-    `air_date_grace_period`, and the rule needs one. configarr's config has no
-    `release_profiles` block, so it never touches Sonarr's release profiles; adding that
-    block would delete this one.
+    Adding a `release_profiles` block to configarr's config would delete this profile.
+
+    DECIDED: this Job owns the profile, not configarr, because configarr refuses a negative
+    `air_date_grace_period`, and the rule needs one.
     """
     declaration = {
         "name": ctx["sonarr_k8s_air_date_profile_name"],

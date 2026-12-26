@@ -40,13 +40,13 @@ def test_the_real_tree_keeps_its_known_opt_ins_and_excludes_the_comment_only_rol
 
 
 def test_the_opt_in_table_counts_its_rows():
-    body = s.render_snapshot_optin({"tdarr": ["tdarr-a", "tdarr-b"], "bazarr": ["b"]})
+    body = s.render_snapshot_optin({"tdarr": ["tdarr-a", "tdarr-b"], "sonarr": ["b"]})
     assert body == (
         "2 k8s roles declare `k8s_autodeploy_snapshot_pvcs` in their defaults.\n"
         "\n"
         "| Role | Claims snapshotted before an apply |\n"
         "|---|---|\n"
-        "| `bazarr` | `b` |\n"
+        "| `sonarr` | `b` |\n"
         "| `tdarr` | `tdarr-a`, `tdarr-b` |\n"
     )
 
@@ -108,5 +108,5 @@ def test_the_grace_table_has_a_row_per_slug():
 def test_the_real_grace_fragment_lists_the_wired_slugs():
     body, _ = FRAGMENTS["deadman-graces"]()
     assert "| `daniel-box-disk-health` | Simple | 25 minutes |" in body
-    assert "| `pi-peer-backup` | Cron | 2 hours |" in body
-    assert len(body.splitlines()) >= 2 + 11
+    assert "| `etcd-snapshot-offbox` | Cron | 1 hour |" in body
+    assert len(body.splitlines()) >= 2 + 10

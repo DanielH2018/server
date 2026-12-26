@@ -56,14 +56,16 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 chmod 0755 "$stage"
 
-# Copies one operator file or tree to its destination under the controller's tools, when it exists.
+# Replaces one file or tree under the controller's tools with the operator's, when that exists. A
+# file the operator deleted goes too: one of them is the setting that picks which guard decides.
 copy_from_operator() {
   local source="$1" destination="$2" name
   [[ -e "$source" ]] || return 0
   name=$(basename "$source")
   cp -RL --no-preserve=ownership "$source" "$stage/$name"
   chmod -R a+rX "$stage/$name"
-  as_ctl cp -RT --remove-destination "$stage/$name" "$destination"
+  as_ctl rm -rf "${destination:?}"
+  as_ctl cp -RT "$stage/$name" "$destination"
   rm -rf "${stage:?}/$name"
 }
 
@@ -75,6 +77,13 @@ copy_from_operator "$operator/.local/share/uv/tools/prek/bin/prek" "$tools/.loca
 copy_from_operator "$operator/.local/share/claude-guard/claude_guard" "$tools/.local/share/claude-guard/claude_guard"
 copy_from_operator "$operator/.local/share/claude-worktree/claude_worktree.py" "$tools/.local/share/claude-worktree/claude_worktree.py"
 copy_from_operator "$operator/.claude/hooks" "$tools/.claude/hooks"
+
+# claude-guard parses each command with this program, and refuses to judge without it.
+if ! as_ctl "$tools/.local/share/claude-guard/claude_guard/core/shfmt" --version >/dev/null; then
+  echo "renovate-agent-setup: no working shfmt in the copy of claude-guard;" \
+    "run chezmoi apply as {{ sys_user }}, then run this again" >&2
+  exit 1
+fi
 
 as_ctl env UV_PYTHON_INSTALL_DIR="$tools/python" "$tools/.local/bin/uv" python install {{ host_python_version }}
 

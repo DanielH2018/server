@@ -15,8 +15,8 @@
 # reliable "replace this card" signal (it persists across reboots until fsck clears
 # the superblock error state).
 #
-# Prometheus reads the textfile (pi-checks.yaml). PiSdHealthFailed names a `down`
-# verdict fast, and PiSdHealthNotReporting fires when the verdict goes stale, which is how a
+# Prometheus reads the textfile. CheckFailed reports a `down`
+# verdict fast, and CheckNotReporting fires when the verdict goes stale, which is how a
 # dead timer or host shows.
 set -uo pipefail
 
@@ -68,14 +68,13 @@ if [ "$LOG_FSTYPE" != "tmpfs" ]; then
   MSG="${MSG}; /var/log is not log2ram's tmpfs (fstype '${LOG_FSTYPE:-none}'), so logs write to the SD card — check systemctl status log2ram"
 fi
 
-# DEADLINE_S is 2 x the timer's 300s period + 300s; a test pins the rule's literals to it.
-DEADLINE_S=900
+DEADLINE_S={{ checks["pi-sd-health"].deadline_s }}
 write_check_textfile pi-sd-health "$([ "$STATUS" = up ] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
   || echo "textfile write failed (status=${STATUS})" >&2
 
-# Durable record of this cycle, which Loki keeps beside the other hosts' verdict lines. The full
-# reasoning — why a file and not `logger`, and why the timestamp format is load-bearing —
-# is in pi-recovery-health.sh.j2, which emits the same shape under its own tag.
+# Durable record of this cycle, which Loki keeps beside the other hosts' verdict lines. A file, not
+# `logger`: only warning-and-above journal lines ship, and homelab-log-forwarder tails this path.
+# The shape is load-bearing: _SYSLOG_LINE_RE wants two whitespace-free tokens before the tag.
 #
 # A failing SD card is the one signal on this host where the history matters more than the
 # current state: `errors_count` only ever climbs, so knowing WHEN it first moved is the whole

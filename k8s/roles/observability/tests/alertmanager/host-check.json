@@ -1,0 +1,49 @@
+{
+  "receiver": "discord-warnings",
+  "status": "firing",
+  "groupLabels": {
+    "alertname": "CheckFailed",
+    "check": "apt-autoremove"
+  },
+  "commonLabels": {
+    "alertname": "CheckFailed",
+    "check": "apt-autoremove",
+    "severity": "warning"
+  },
+  "commonAnnotations": {},
+  "externalURL": "http://alertmanager.observability:9093",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "CheckFailed",
+        "check": "apt-autoremove",
+        "origin": "daniel-box",
+        "service": "daniel-box",
+        "severity": "warning"
+      },
+      "annotations": {
+        "summary": "daniel-box: the apt-autoremove check failed.",
+        "description": "The weekly apt autoremove. Down means `apt-get autoremove` exited non-zero. Read `journalctl -u homelab-apt-autoremove` on daniel-box."
+      },
+      "startsAt": "2026-11-15T03:30:00Z",
+      "endsAt": "0001-01-01T00:00:00Z"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "CheckFailed",
+        "check": "apt-autoremove",
+        "origin": "daniel-server",
+        "service": "daniel-server",
+        "severity": "warning"
+      },
+      "annotations": {
+        "summary": "daniel-server: the apt-autoremove check failed.",
+        "description": "The weekly apt autoremove. Down means `apt-get autoremove` exited non-zero. Read `journalctl -u homelab-apt-autoremove` on daniel-server."
+      },
+      "startsAt": "2026-11-15T03:30:00Z",
+      "endsAt": "0001-01-01T00:00:00Z"
+    }
+  ]
+}

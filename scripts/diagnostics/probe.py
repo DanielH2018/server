@@ -10,20 +10,18 @@ single allow-list entry valid for every subcommand:
 
     Bash(uv run python scripts/diagnostics/probe.py:*)
 
-It reaches a service by one of four transports:
+It reaches a service by one of three transports:
 
 - The cluster route `<name>.local.<domain>`, pinned to the MetalLB ingress VIP with
-  `curl --resolve` (`lib/observability.py:k8s_endpoint`). Prometheus, the homelab Loki, Scrutiny
+  `curl --resolve` (`lib/observability.py:k8s_endpoint`). Prometheus, the homelab Loki
   and Home Assistant go this way, because this host's resolver bypasses the LAN
   DNS.
 - The observability Loki's ClusterIP, read from the role default that pins it
   (`lib/observability.py:observability_loki_ip`). That Loki has no route.
-- A k8s Service ClusterIP looked up through kubectl (`probe_lib/health_docker.py:
+- A k8s Service ClusterIP looked up through kubectl (`probe_lib/cluster_ip.py:
   resolve_service_ip`), for `arr`, whose API path has no Authelia bypass on the route.
-- `ssh daniel-pi docker inspect`, for `health --docker` and `pi containers`. daniel-pi is the
-  only host that still runs Docker.
 
-Everything it runs is read-only (HTTP GET / TLS handshake / kubectl get / docker inspect).
+Everything it runs is read-only (HTTP GET / TLS handshake / kubectl get).
 
 Subcommands:
     metric '<promql>'        Prometheus instant query [--json] (prometheus :9090)
@@ -42,17 +40,13 @@ Subcommands:
                              selector routes there on its own, and is refused at an
                              explicit --loki homelab rather than answered empty)
     alerts                   ALERTS firing history as episodes [--days N --check X --pi --json]
-    check-trial              where the two general check rules and the per-check rules fired
                              differently [--days N --all --json]
-    scrutiny                 Disk SMART summary              (cluster scrutiny, both nodes)
-    pi containers            every Pi container: state, health, networks (one ssh)
     cert <host[:port]>       Served TLS cert subj/dates [--sni NAME]
     stray-claims             live PersistentVolumeClaims that no role renders, such as
                              one a retired role left behind (exit 1 names each)
     flux [tag...]            Flux Kustomizations: Ready + reason, applied commit vs the
                              source's, suspended; a tag adds its -verify etc. and soak
     health <service>         k8s rollout + recent-restart rollup (exit 0 = healthy)
-                             [--docker inspects the Pi's container instead]
                              [--cluster prod|stage — refuses when the local
                               kubectl serves the other one]
     arr <app> <api-path>     Read-only *arr API GET [--json] (sonarr/radarr/prowlarr/lidarr)
@@ -72,8 +66,6 @@ Subcommands:
                              a host did not answer)
     push-rules <branch>      Which ruleset rule a push to the branch meets and whether the gh
                              login bypasses it [--rev HEAD] [--remote origin]
-    lander [--pr N]          daniel-box's server-batch lander: newest pass, the landings it
-                             started with their VERDICT, the PRs it named [--since 6h]
     builder [-n N]           daniel-box's host-package builder: reason, published versions,
                              newest builds, failures [--since 24h]
     usage [--all]            requests per service over the retention window (all routes
@@ -110,7 +102,6 @@ observability's `CertExpiringSoon` rule).
 """
 
 import argparse
-import shlex
 import subprocess
 import sys
 from collections.abc import Callable
@@ -123,7 +114,6 @@ from diagnostics.probe_lib.cli_parser import ENTRY_POINT
 from diagnostics.probe_lib.curl_pipeline import output_redaction, plan, stream_pipeline
 from diagnostics.probe_lib.ha import VERDICT_HA_SUBCOMMANDS
 from diagnostics.probe_lib.health import (
-    inspect_argv,
     k8s_deploy_args,
     k8s_pods_args,
 )
@@ -136,9 +126,7 @@ from lib.exit_codes import (
     PROBE_USAGE_ERROR,
 )
 from lib.exit_messages import verdict_line
-from lib.inventory_lists import PI_HOST
 from lib.kubectl import MissingKubectl, WrongCluster, kubectl_argv, nodes_args
-from lib.ssh import ssh_argv
 
 
 def verdict_path(ns: argparse.Namespace) -> str | None:
@@ -233,7 +221,7 @@ def _dispatch(
     """Run the subcommand `ns` names and return its exit code.
 
     `health` and the handler-table subcommands answer directly from an API or from
-    `docker inspect`/kubectl. `metric`/`loki-query` without `--json`/`--dry-run` use the
+    kubectl. `metric`/`loki-query` without `--json`/`--dry-run` use the
     formatted view; every other subcommand falls through to the streaming `curl` pipeline
     built by `plan()`. `targets` is checked ahead of that fallback, because `targets --json`
     still streams.
@@ -241,34 +229,26 @@ def _dispatch(
     `plan` is injectable so a test can see which invocations reach the streaming path without
     SOPS or the network.
     """
-    # `health` parses/formats docker inspect rather than streaming a pipeline.
     if ns.cmd == "health":
         if ns.dry_run:
-            if ns.docker:
-                print(
-                    shlex.join(
-                        ssh_argv(PI_HOST, shlex.join(inspect_argv(ns.container)))
+            ns_name = core.k8s_namespace()
+            # First, because it is what decides whether the rest runs at all.
+            print(
+                " ".join(kubectl_argv(*nodes_args()))
+                + f"   # refuses unless this serves the {ns.cluster} cluster"
+            )
+            print(" ".join(kubectl_argv(*k8s_deploy_args(ns.container, ns_name))))
+            print(
+                " ".join(
+                    kubectl_argv(
+                        *k8s_deploy_args(ns.container, ns_name, kind="daemonset")
                     )
                 )
-            else:
-                ns_name = core.k8s_namespace()
-                # First, because it is what decides whether the rest runs at all.
-                print(
-                    " ".join(kubectl_argv(*nodes_args()))
-                    + f"   # refuses unless this serves the {ns.cluster} cluster"
-                )
-                print(" ".join(kubectl_argv(*k8s_deploy_args(ns.container, ns_name))))
-                print(
-                    " ".join(
-                        kubectl_argv(
-                            *k8s_deploy_args(ns.container, ns_name, kind="daemonset")
-                        )
-                    )
-                    + "   # only if the Deployment lookup misses"
-                )
-                print(" ".join(kubectl_argv(*k8s_pods_args(ns.container, ns_name))))
+                + "   # only if the Deployment lookup misses"
+            )
+            print(" ".join(kubectl_argv(*k8s_pods_args(ns.container, ns_name))))
             return 0
-        return _routed("health", ns.container, docker=ns.docker, cluster=ns.cluster)
+        return _routed("health", ns.container, cluster=ns.cluster)
     if ns.cmd == "targets" and (ns.pi or not (ns.json or ns.dry_run)):
         return _routed("targets", ns)
     if ns.cmd not in ROUTED_IN_MAIN and REGISTRY.get(ns.cmd).func is not None:

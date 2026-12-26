@@ -10,9 +10,6 @@ lock list, or a systemd-inhibit that cannot list, writes 0. Neither fails the un
 EVERY HOST THAT SHIPS kubelet's graceful-shutdown config ARMS THE TIMER, at a period that fits
 three runs inside the deadline.
 
-`test_rule_deadline_literals.py` holds the rules to one Missing and NotReporting pair per host
-that ships the timer, at the script's DEADLINE_S.
-
 Run: uv run pytest hosts/tests/host_checks/test_kubelet_shutdown_lock_check.py
 """
 
@@ -21,10 +18,12 @@ import re
 
 from _helpers import REPO
 from _host_packages import HOSTS, package, shipped_text
-from lib.repo_paths import K3S_SERVER
+from _shell_render import rendered_shell_text
 from lib.proc_testing import fake_bin, run, write_exec
 
-SCRIPT = K3S_SERVER / "files" / "kubelet-shutdown-lock-check.sh"
+SCRIPT = rendered_shell_text(
+    "components", "k3s-server", "kubelet-shutdown-lock-check.sh.j2"
+)
 CHECK_LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
 TIMER = "/usr/lib/systemd/system/homelab-kubelet-shutdown-lock.timer"
 GRACEFUL_SHUTDOWN = re.compile(r"/kubelet\.conf\.d/[^/]*graceful-shutdown\.conf$")
@@ -45,7 +44,7 @@ def _run(tmp_path, listed: str, rc: int = 0) -> tuple[int, dict[str, str]]:
 
     Returns the exit code and every `homelab_*` series of the check by name.
     """
-    script = write_exec(tmp_path / "check.sh", SCRIPT.read_text())
+    script = write_exec(tmp_path / "check.sh", SCRIPT)
     textfile = tmp_path / "textfile"
     textfile.mkdir()
     (tmp_path / "listed").write_text(listed)
@@ -72,7 +71,7 @@ def _run(tmp_path, listed: str, rc: int = 0) -> tuple[int, dict[str, str]]:
 
 
 def deadline() -> int:
-    [found] = re.findall(r"^DEADLINE_S=(\d+)$", SCRIPT.read_text(), re.M)
+    [found] = re.findall(r"^DEADLINE_S=(\d+)$", SCRIPT, re.M)
     return int(found)
 
 
@@ -106,8 +105,8 @@ def graceful_hosts() -> set[str]:
     }
 
 
-def test_graceful_hosts_names_both_k3s_nodes():
-    assert graceful_hosts() == {"daniel-box", "daniel-server"}
+def test_graceful_hosts_names_every_k3s_node():
+    assert graceful_hosts() == {"daniel-box", "daniel-server", "daniel-pi5"}
 
 
 def test_every_graceful_host_arms_a_timer_that_runs_three_times_per_deadline():

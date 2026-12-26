@@ -52,21 +52,13 @@ def read_route(ctx: Context) -> Manifest:
 
     A LogQL client cannot follow an Authelia redirect, so the ClientIP guard is the gate.
     """
-    # DECIDED 2026-08-24: was PathPrefix(`/`) with extra_client_cidrs=['10.42.0.0/16'].
-    # Those two gave every pod the whole API of an `auth_enabled: false` Loki: its config,
-    # every log line, push and delete. A NetworkPolicy cannot contain it, because a request
-    # through this route carries Traefik's identity, not the sender's. probe.py runs on a
-    # host and reads only labels, query and query_range under /loki/api/v1/, hence the prefix.
-    #
     # The sources are the nodes' cni0 gateways and flannel.1 addresses. A host process
     # arrives as its node's cni0 gateway when Traefik's pod is on that node, and as its
-    # flannel.1 address when it is on the other, so both lists are needed:
-    # tests/k8s/edge/test_loki_read_route_admits_probe_py.py. Neither list is
-    # netpol_baseline_node_cidrs, which 16 workloads read: widening that must not widen
-    # this route.
-    #
-    # Residual, accepted: the prefix still holds push and delete, because PathPrefix cannot
-    # exclude. They are reachable from the two nodes only.
+    # flannel.1 address when it is on the other, so both lists are needed. The prefix still
+    # admits push and delete, because PathPrefix cannot exclude.
+    # DECIDED 2026-08-24: was PathPrefix(`/`) with extra_client_cidrs=['10.42.0.0/16'],
+    # which gave every pod the whole API of a Loki with no login. A NetworkPolicy cannot contain
+    # it, because a request through this route carries Traefik's identity, not the sender's.
     return edge.monitoring_route(
         ctx,
         "/loki/api/v1/",

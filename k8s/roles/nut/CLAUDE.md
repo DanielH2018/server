@@ -52,7 +52,7 @@ the pin is physical and never unwinds (`k8s/roles/nut/builder.py:deployment`).
 The pod's upsmon (primary) only **raises FSD** — it cannot power off the node. Each HOST
 runs `nut-client` with a `secondary`-mode upsmon (the `nut-secondary` component of the host's
 package) watching the same upsd; it performs the real `systemctl poweroff`.
-Sequence: 300 s on battery (upssched runs `upsmon -c fsd`), or a low battery while on battery
+Sequence: 480 s on battery (upssched runs `upsmon -c fsd`), or a low battery while on battery
 (upsmon's own rule) → the pod's upsmon raises FSD → every armed host secondary powers off.
 
 **Both nodes are armed.** daniel-server reaches upsd over the pod's
@@ -106,15 +106,16 @@ vanished. It confirmed every row except the last, which is read from the source.
 
 ### Timer vs. safety net
 
-`nut_onbatt_shutdown_delay` (300 s, `defaults/main.yml`) decides how long a blip is ridden out
+`nut_onbatt_shutdown_delay` (480 s, `defaults/main.yml`) decides how long a blip is ridden out
 before a planned stop. The end of the battery is a *different* trigger, and no line in this role
 configures it: upsmon raises FSD by itself once the UPS reports on battery (OB) and low battery
 (LB) together. This UPS asserts LB at `battery.charge.low` 10 or `battery.runtime.low` 120. LB
 with mains on, such as on a battery that is recharging, raises nothing.
 
-Measured runtime on 2026-08-28 was 987 s at 43 % load, so 300 leaves roughly 11 minutes for the
-poweroffs. `hosts/tests/host_config/test_nut_host_secondary.py` asserts the delay
-stays inside that band while a host beyond `ups_host` is armed.
+The lowest runtime the UPS reported in the 23 days to 2026-12-25 was 765 s, so 480 leaves 285 s
+for the poweroffs. The slowest poweroff on record took about 184 s, and the unmounts and the
+UPS signalling add up to 47 s. `hosts/tests/host_config/test_nut_host_secondary.py` asserts
+the delay stays inside that band while a host beyond `ups_host` is armed.
 
 **Pinned ClusterIP.** The Service pins `spec.clusterIP`, because daniel-box's package
 renders the address literally into `upsmon.conf`. A Service recreate keeps the address. Both
@@ -125,17 +126,15 @@ console access to each: `kubectl -n homelab exec deploy/nut -- upsmon -c fsd` �
 within ~15 s (HOSTSYNC).
 
 **A watchdog re-proves the link.** `hosts/components/nut-secondary/templates/ups-secondary-health.sh.j2`
-checks it every `nut_host_watchdog_interval_minutes` (10 min), from the persisted
+checks it every 10 minutes, from the persisted
 `/var/lib/homelab-secrets/etc/nut/upsmon.conf`, on **every** armed host (daniel-box and
 `ups_host`/daniel-server both). A `homelab-ups-watchdog.timer` runs it. Each host writes its
 own `ups-secondary-health.prom` textfile, which Prometheus labels with the host's origin, and
-`UpsSecondaryFailed` and `UpsSecondaryNotReporting` in
-`k8s/roles/observability/files/rules/other-setup-checks.yaml` read each host's series
+`CheckFailed` and `CheckNotReporting` read each host's series
 apart, so one host's `up` cannot mask the other's `down`.
 
-**Arming the watchdog on a new host needs no ordering.** The rules select the host's `origin`
-label, so a new host needs its own pair of rules in the same change; no other side has to exist
-first.
+**Arming the watchdog on a new host needs no ordering.** The host's package adds the check to the
+list both rules read, so the change needs no rule of its own.
 
 ## Editing
 

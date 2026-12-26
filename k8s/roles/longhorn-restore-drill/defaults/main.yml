@@ -4,17 +4,14 @@
 # Renovate automerges a bump of the runner image below.
 # DECIDED: `false`. The job is not idempotent under an extra run: both runners name their restore
 # `restore-drill-${PVC}` and `cleanup()` deletes that name, so a gate Job beside a scheduled run
-# could tear the other's restore down, and a bump of the runner image would run a real restore
-# with nothing watching it. The stance matches crowdsec's, which pins the same
-# `alpine/k8s` digest. Contradict this with a measured gate that cannot overlap the 04:10 UTC run.
+# could tear the other's restore down.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "the drill restores a real Volume, PV and PVC under a fixed name, so an extra run is not harmless; it runs on its own schedule and a bump of its runner image waits for a person"
 
 # Restore timeout plus the probe pod's 300s bound plus a 600s margin; a test holds it above the
 # first two.
 longhorn_restore_drill_deadline_seconds: 3600
-# Two schedule periods, the window `probe.py health` allows the newest firing, so a failed drill
-# clears.
+# Two days, the window `probe.py health` allows the newest firing, so a failed drill clears.
 longhorn_restore_drill_job_ttl_seconds: 172800
 # The SIGTERM-to-SIGKILL window covers one poll and the four deletes in `cleanup`; a TERM pending
 # while bash parses `$(` runs no trap.
@@ -31,7 +28,7 @@ longhorn_restore_drill_mem_limit: 256Mi
 longhorn_restore_drill_cpu_request: 10m
 longhorn_restore_drill_mem_request: 64Mi
 
-# Empty rotates one volume per night, least-recently-attempted first; a PVC name pins the drill, for
+# Empty rotates one volume per run, least-recently-attempted first; a PVC name pins the drill, for
 # debugging only.
 # To drill one volume once, create a Job from the CronJob with RESTORE_DRILL_PIN=<pvc> (the role's
 # CLAUDE.md has the commands).
@@ -40,12 +37,10 @@ k3s_longhorn_restore_drill_pvc: ""
 # Skip a candidate whose actualSize exceeds this. Bounds one night's egress and wall-clock so a
 # slow restore cannot read as a failed one. A backed-up volume excluded here is undrilled, and the
 # drill publishes it to `excluded_oversize` so the backup heartbeat pages naming it. Raise
-# this and the timeout below together.
-# DECIDED: 4 GiB, raised from 2 GiB on 2026-08-24. The old value's rationale said it "excludes
-# NOTHING today", but valheim-config's actualSize is 2.83 GiB, so a 2 GiB cap excluded a
-# backed-up volume. This cap is applied to actualSize: compare `actualSize` from the Volume CR,
-# never the stored-block total from `probe.py b2-longhorn`. The cost of 4 GiB is ~100 Class B
-# GETs and ~1.34 GB egress once per 25-night rotation.
+# this and the timeout below together. Compare `actualSize` from the Volume CR, never the
+# stored-block total from `probe.py b2-longhorn`.
+# DECIDED: 4 GiB, raised from 2 GiB, because a 2 GiB cap excluded a backed-up volume,
+# valheim-config.
 k3s_longhorn_restore_drill_max_actual_bytes: 4294967296
 # Catches a mounted but EMPTY restore; deliberately low, since `files > 0` rejects empty mounts and
 # this only rejects files holding nothing.
@@ -65,11 +60,13 @@ k3s_longhorn_restore_drill_empty_ok_max_actual_bytes: 62914560
 k3s_longhorn_restore_drill_workspace_pvcs:
   - code-server-workspace
   - jupyterlab-work
-# A drill restores 51 MB in ~21s and the rotation admits volumes 25x that size: a slow restore
-# is not itself a failure, but a hung one must not leave a
+# A slow restore is not itself a failure, but a hung one must not leave a
 # Volume CR attached forever, and a timeout fires as a restore failure that nothing distinguishes
 # from a real one. Keep this above what k3s_longhorn_restore_drill_max_actual_bytes can take.
-# DECIDED: 2700s, raised from 1800s with the cap on 2026-08-24. To raise it further, raise
+# DECIDED: 2700s, raised from 1800s with the cap above. To raise it further, raise
 # longhorn_restore_drill_deadline_seconds with it, or the Job dies before the restore times out.
 k3s_longhorn_restore_drill_timeout_s: 2700
-k3s_longhorn_restore_drill_cron: "10 4 * * *"
+# Two volumes a day. The slots stand further apart than the Job's deadline plus its grace, so a run
+# never meets the leftovers of a killed one before the sweep takes them. Both miss the backup jobs
+# and the 06:10 trim.
+k3s_longhorn_restore_drill_cron: "10 2,4 * * *"

@@ -1,12 +1,11 @@
 ---
-livesync_k8s_image: couchdb:3.5.3@sha256:0ba6b4b8dd823232185fa2c7de04634b925be62f97c9b7cbece7dd9119470e17
+livesync_k8s_image: couchdb:3.5.4@sha256:5f8a06dd9abc87a90bebd86aee882d402314d68ebc3149b916f82677d63ade8e
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# DENIED — state coupling, not missing recovery. The volume's state is coupled to something
-# the snapshot cannot capture: the CouchDB revisions on connected Obsidian clients. A revert rewinds the server's B-tree while
+# DENIED — state coupling. The volume's state is coupled to something the snapshot cannot capture:
+# the CouchDB revisions on connected Obsidian clients. A revert rewinds the server's B-tree while
 # every synced client still holds the newer revisions it already pushed, and replaying those
-# against the reverted DB invites a conflict storm an un-reverted rollback would not cause.
-# The snapshot Job and the revert runbook work fine here — they are not why this is denied.
+# against the reverted DB invites a conflict storm.
 # A restore from the weekly B2 backup is not a revert: it runs only once every client has lost its
 # copy, so no client holds a newer revision to replay.
 k8s_autodeploy: false
@@ -22,8 +21,8 @@ livesync_k8s_mem_request: 128Mi
 
 # `longhorn` is the class the claim's weekly B2 shard in k8s/services.yml needs. The vault is
 # LiveSync E2EE ciphertext, so B2 holds nothing readable. The class is immutable on a bound
-# claim, so moving it again means recreating the claim, as the cutover runbook in
-# docs/adr/background/longhorn-backup-tiering.md (Moving `livesync-data` onto the weekly tier) did.
+# claim, so moving it means recreating the claim (docs/adr/background/longhorn-backup-tiering.md,
+# Moving `livesync-data` onto the weekly tier).
 livesync_k8s_claim: livesync-data
 livesync_k8s_storage_class: longhorn
 livesync_k8s_size: 2Gi

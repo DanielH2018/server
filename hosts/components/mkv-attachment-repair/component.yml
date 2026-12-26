@@ -9,16 +9,8 @@ depends:
   - ffmpeg
   # mkvpropedit, which renames a font attachment in an mkv header without re-encoding.
   - mkvtoolnix
-outputs:
-  - src: templates/mkv-attachment-repair.config.env.j2
-    path: /etc/autofix-fake-remux/config.env
-    owner: ubuntu
-    group: ubuntu
-    mode: "0600"
-    keys: [arr_discord_webhook_url]
-    persist: false
-    link: true
 files:
+  - {src: templates/mkv-attachment-repair.config.env.j2, dst: /usr/lib/homelab/mkv-attachment-repair/config.env}
   - {src: files/state_push.py, dst: /usr/lib/homelab/mkv-attachment-repair/state_push.py, mode: "0755"}
   - {src: files/mkv_attachment_repair.py, dst: /usr/lib/homelab/mkv-attachment-repair/mkv_attachment_repair.py, mode: "0755"}
   - {src: files/mkv_attachment_logic.py, dst: /usr/lib/homelab/mkv-attachment-repair/mkv_attachment_logic.py}
@@ -31,4 +23,7 @@ enable:
   homelab-mkv-attachment-repair.timer: timers.target
   homelab-mkv-attachment-repair-health.timer: timers.target
 checks:
-  mkv-attachment-repair: {timer: homelab-mkv-attachment-repair-health.timer}
+  mkv-attachment-repair:
+    timer: homelab-mkv-attachment-repair-health.timer
+    on_calendar: "*:0/10:00"
+    about: Reads the repair sweep's state in /var/lib/autofix-fake-remux. Down means a failed repair, or a run older than 1.2 hours.

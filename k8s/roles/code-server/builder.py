@@ -90,8 +90,10 @@ def deployment(ctx: Context) -> Manifest:
         #
         # Read-only root: the LSIO init detects it and skips every write outside /config, /run
         # and /tmp, PUID/PGID's usermod included, which the image bakes in instead.
+        #
+        # KILL lets root's s6 signal abc: without it the pod runs out its whole grace.
         "securityContext": workload.hardened_security_context(
-            add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
+            add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE", "KILL"],
         ),
         "env": [
             # Still read on a read-only root: init-code-server chowns all of /config whenever

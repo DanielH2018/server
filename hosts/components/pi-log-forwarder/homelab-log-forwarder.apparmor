@@ -11,8 +11,6 @@ profile homelab-log-forwarder flags=(attach_disconnected) {
   include <abstractions/nameservice-strict>
   include <abstractions/ssl_certs>
 
-  capability dac_read_search,
-
   network inet stream,
   network inet6 stream,
   network inet dgram,
@@ -25,10 +23,6 @@ profile homelab-log-forwarder flags=(attach_disconnected) {
   # imfile opens each directory above a log to watch it.
   / r,
   /var/ r,
-  /var/lib/ r,
-  /var/lib/docker/ r,
-  /var/lib/docker/containers/{,*/} r,
-  /var/lib/docker/containers/*/*-json.log r,
   /var/log/ r,
   /var/log/pi-health/ r,
   /var/log/pi-health/*.log r,

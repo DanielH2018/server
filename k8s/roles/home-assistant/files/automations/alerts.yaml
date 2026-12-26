@@ -2,8 +2,8 @@
 # Threshold and sensor-offline alerts, and the notification action/hold plumbing. Conventions: see README.md in this directory.
 
 # Unified threshold alert engine: the `threshold` binary-sensors in thresholds.yaml (air
-# quality CO2/PM2.5/NOx + the SEVERE tier with VOC, battery FP300/Tap Dial/T1/window sensor, humidity
-# high/low, Pixel Watch next-alarm overdue) feed this ONE automation, each through its `_held`
+# quality PM2.5/NOx + the SEVERE tier with CO2 and VOC, battery FP300/Tap Dial/T1/window sensor,
+# humidity high/low, Pixel Watch next-alarm overdue) feed this ONE automation, each through its `_held`
 # sensor in templates.yaml, which owns the hold time and keeps its state through an HA restart and a
 # source outage. An alert is `to: "on"` with no `from:`, because a held sensor HA has no saved state
 # for goes unknown -> on. A recovery is on -> off only, so it follows an alert. The category is
@@ -16,22 +16,21 @@
 # trigger blocks + one `cfg` entry.
 - id: bedroom_threshold_alert
   alias: Bedroom threshold alert
-  description: Notify when an air-quality/battery/humidity threshold crosses (VOC only when severe); recovery when it clears; pulse the lights for air quality only.
+  description: Notify when an air-quality/battery/humidity threshold crosses (CO2 and VOC only when severe); recovery when it clears; pulse the lights for air quality only.
   mode: queued
   max: 10
   trigger:
-    # DECIDED: bedroom_voc_high_held is in neither moderate list (operator, 2026-12-24). The air
-    # purifier runs on high VOC by itself, and severe VOC still alerts.
+    # DECIDED: bedroom_voc_high_held (operator, 2026-12-24) and bedroom_co2_high_held (operator,
+    # 2026-12-25) are in neither moderate list. The air purifier runs all the time, the
+    # dashboard shows both readings, and severe VOC and severe CO2 still alert.
     - platform: state
       entity_id:
-        - binary_sensor.bedroom_co2_high_held
         - binary_sensor.bedroom_pm2_5_high_held
         - binary_sensor.bedroom_nox_high_held
       to: "on"
       id: airquality_bad
     - platform: state
       entity_id:
-        - binary_sensor.bedroom_co2_high_held
         - binary_sensor.bedroom_pm2_5_high_held
         - binary_sensor.bedroom_nox_high_held
       from: "on"
@@ -149,11 +148,11 @@
         # only — the can't-miss tier). `alert_class` = what the alert is about, which decides whether
         # it is held while away (notify_route in custom_templates/notify.jinja; temperature is
         # `safety` because it is the net for an AC or heating failure in an empty home). `recovery` =
-        # send an all-clear (a severe alert skips it where a moderate recovery follows, which VOC
-        # does not have). All notify goes through script.bedroom_notify (DND-aware).
+        # send an all-clear (a severe alert skips it where a moderate recovery follows, which CO2
+        # and VOC do not have). All notify goes through script.bedroom_notify (DND-aware).
         cfg: >-
           {{ {'airquality':       {'bad': '⚠️ Air quality', 'ok': '✅ Air quality', 'pulse': true,  'watch': true,  'pierce': false, 'alert_class': 'comfort', 'recovery': true},
-              'airqualitysevere': {'bad': '🚨 Air quality HIGH', 'ok': '✅ Air quality', 'pulse': true, 'watch': true, 'pierce': true, 'alert_class': 'safety', 'recovery': threshold == 'binary_sensor.bedroom_voc_severe'},
+              'airqualitysevere': {'bad': '🚨 Air quality HIGH', 'ok': '✅ Air quality', 'pulse': true, 'watch': true, 'pierce': true, 'alert_class': 'safety', 'recovery': threshold in ['binary_sensor.bedroom_co2_severe', 'binary_sensor.bedroom_voc_severe']},
               'battery':          {'bad': '🔋 Battery low', 'ok': '🔋 Battery OK', 'pulse': false, 'watch': false, 'pierce': false, 'alert_class': 'upkeep', 'recovery': true},
               'humidity':         {'bad': '💧 Humidity', 'ok': '💧 Humidity OK', 'pulse': false, 'watch': false, 'pierce': false, 'alert_class': 'comfort', 'recovery': true},
               'temperature':      {'bad': '🌡️ Temperature', 'ok': '🌡️ Temperature OK', 'pulse': false, 'watch': true,  'pierce': false, 'alert_class': 'safety', 'recovery': true},
@@ -162,7 +161,6 @@
               'airqualityoutdoorsevere': {'bad': '🚨 Outdoor air HIGH', 'ok': '✅ Outdoor air', 'pulse': false, 'watch': true, 'pierce': true, 'alert_class': 'safety', 'recovery': false}}[category] }}
         # A reading clear of the severe tier can still be high.
         all_clear: "{{ 'no longer severe' if category.endswith('severe') else 'back to normal' }}"
-        boost_actions: "{{ [{'action': 'BEDROOM_BOOST_FAN', 'title': 'Boost fan'}] if category in ['airquality', 'airqualitysevere'] else [] }}"
         # A sudden spike can cross both _high and _severe within one 30s window and fire two alerts;
         # flag a moderate whose severe threshold is already on so it is suppressed. This reads the
         # threshold and not its held sensor, because the two holds can end in either order.
@@ -193,7 +191,6 @@
                     watch: "{{ cfg.watch }}"
                     pierce: "{{ cfg.pierce }}"
                     alert_class: "{{ cfg.alert_class }}"
-                    actions: "{{ boost_actions }}"
       default:
         - if: "{{ cfg.recovery }}"
           then:
@@ -303,62 +300,16 @@
         action: flushed
         tags: "{{ held.keys() | list }}"
 
-# Add a new button = add its case here + pass it in the actions list.
-- id: bedroom_notification_action
-  alias: Bedroom notification action
-  description: Dispatch taps on actionable notification buttons (mobile_app_notification_action).
-  mode: queued
-  max: 10
-  trigger:
-    - platform: event
-      event_type: mobile_app_notification_action
-  action:
-    - choose:
-        # Boost fan engages the manual override (clear via Tap Dial button 4 or the morning reset);
-        # it moves air, it does not lower CO2.
-        - conditions: "{{ trigger.event.data.action == 'BEDROOM_BOOST_FAN' }}"
-          sequence:
-            - service: script.bedroom_fan_set
-              data:
-                reason: "boost"
-        - conditions: "{{ trigger.event.data.action == 'BEDROOM_START_BEDTIME' }}"
-          sequence:
-            - service: script.bedroom_bedtime
-        # Calls the apply_* scripts directly so they ignore the home-gates: the tracker is wrong
-        # when you tap.
-        - conditions: "{{ trigger.event.data.action == 'BEDROOM_AWAY_TURN_ON' }}"
-          sequence:
-            - service: script.bedroom_lights_set
-              data:
-                reason: "natural"
-            - service: script.bedroom_fan_set
-              data:
-                reason: "auto"
-            # Clear the "Left on" persistent note; the bedroom_away tag has no recovery path of its
-            # own.
-            - service: persistent_notification.dismiss
-              data:
-                notification_id: bedroom_away
-
-# Triggers on the EDGE so a GPS glitch while present cannot fire it. The away guard requires >5 min
-# not-home, so a brief glitch cannot alarm.
-# HA resets `last_changed` at a start, so a presence first seen in the 5 min after one does not alarm.
-# That is on purpose: HA is killed at every restart and can restore an "away" up to 15 min old, which
-# would raise a break-in alarm on someone who just came home.
+# The trigger sensor in templates.yaml holds the away guard and the 5-min wait.
 # watch + pierce: a security event reaches you even in DND.
 - id: bedroom_unexpected_occupancy
   alias: Bedroom unexpected occupancy
-  description: Alert (watch + pierce) when the bedroom is occupied while you're away.
+  description: Alert (watch + pierce) when the bedroom has been occupied for 5 min while you're away.
   mode: single
   trigger:
     - platform: state
-      entity_id: binary_sensor.bedroom_presence_held
+      entity_id: binary_sensor.bedroom_occupied_while_away
       to: "on"
-  condition:
-    - condition: template
-      value_template: >-
-        {{ states('person.daniel') not in ['home', 'unknown', 'unavailable']
-           and (now() - states.person.daniel.last_changed).total_seconds() > 300 }}
   action:
     - service: script.bedroom_notify
       data:

@@ -1,16 +1,13 @@
 """Every host reports the *.ucf-dist and *.dpkg-dist copies an upgrade left pending under /etc.
 
 ucf and dpkg keep a locally edited config file across an upgrade and leave the package's new
-version beside it as *.ucf-dist or *.dpkg-dist. `ucf-dist-check.sh` in the host-maintenance component counts them
+version beside it as *.ucf-dist or *.dpkg-dist. `ucf-dist-check.sh.j2` in the host-maintenance component counts them
 every hour, and two properties hold:
 
 THE VERDICT IS THE COUNT OF COPIES OLDER THAN A DAY, aged by ctime. Only a find that cannot
 read the directory fails the check's own unit.
 
 EVERY HOST SHIPS AND ARMS THE TIMER.
-
-`test_rule_deadline_literals.py` holds the rules to one Pending and NotReporting pair per host,
-at the script's DEADLINE_S.
 
 Run: uv run pytest hosts/tests/host_checks/test_ucf_dist_check.py
 """
@@ -20,10 +17,10 @@ import re
 
 from _helpers import REPO
 from _host_packages import HOSTS, package, shipped_text
+from _shell_render import rendered_shell_text
 from lib.proc_testing import fake_bin, run, write_exec
 
-COMPONENT = REPO / "hosts" / "components" / "host-maintenance"
-SCRIPT = COMPONENT / "files" / "ucf-dist-check.sh"
+SCRIPT = rendered_shell_text("components", "host-maintenance", "ucf-dist-check.sh.j2")
 CHECK_LIB = (
     REPO / "hosts" / "components" / "check-lib" / "files" / "homelab-check-lib.sh"
 )
@@ -37,7 +34,7 @@ def _run(tmp_path, clock_offset_s: int = 0):
     A file's ctime cannot be set from a test, so the stub moves the clock instead. Returns
     (exit code, stdout, every `homelab_*` series of check ucf-dist by name).
     """
-    script = write_exec(tmp_path / "ucf-dist-check.sh", SCRIPT.read_text())
+    script = write_exec(tmp_path / "ucf-dist-check.sh", SCRIPT)
     textfile = tmp_path / "textfile"
     textfile.mkdir(exist_ok=True)
     now = int(script.stat().st_ctime) + clock_offset_s
@@ -65,7 +62,7 @@ def _plant(tmp_path, *names: str) -> None:
 
 
 def deadline() -> int:
-    [found] = re.findall(r"^DEADLINE_S=(\d+)$", SCRIPT.read_text(), re.M)
+    [found] = re.findall(r"^DEADLINE_S=(\d+)$", SCRIPT, re.M)
     return int(found)
 
 

@@ -553,10 +553,8 @@ def parse_payload(data: Mapping[str, Any]) -> HookEvent:
         agent_id=_text(data, "agent_id") or None,
         agent_type=_text(data, "agent_type") or None,
         permission_mode=_text(data, "permission_mode"),
-        # DECIDED: a payload with no absolute `cwd` runs in the process cwd, not `""` or `.`.
-        # Every hook joins it as a path prefix, and the shim's `cd` makes the process cwd the
-        # primary checkout, so a deny that depends on the repo root reads the same root in
-        # every hook.
+        # DECIDED: a payload with no absolute `cwd` runs in the process cwd, not `""` or `.`,
+        # because every hook joins it as a path prefix and must read the same repo root.
         cwd=Path(cwd) if os.path.isabs(cwd) else Path.cwd(),
         transcript_path=_text(data, "transcript_path"),
         tool_name=_text(data, "tool_name"),
@@ -679,8 +677,9 @@ def primary_checkout(start: str = HOOKS_DIR) -> str | None:
     return os.path.dirname(common)
 
 
-# Test-only override, honoured only for `instructions.log` under the temp dir: the appender renames
-# the file it names, so state files sharing that dir must not match.
+# For a test, or a session whose checkout is read-only. Honoured only for `instructions.log` under
+# the temp dir: the appender renames the file it names, so state files sharing that dir must not
+# match.
 INSTRUCTIONS_LOG_ENV = "CLAUDE_INSTRUCTIONS_LOG"
 INSTRUCTIONS_LOG_MAX_BYTES = 256 * 1024
 _INSTRUCTIONS_LOG_NAME = "instructions.log"

@@ -31,10 +31,12 @@ class Check:
     """One entry of a component's `checks:` map (`host_checks.py` has each key's meaning)."""
 
     timer: str
+    about: str
+    deadline_s: int
+    on_calendar: str | None = None
+    every: str | None = None
     severity: str = "warning"
     own_rule: str | None = None
-    on_calendar: str | None = None
-    deadline_s: int | None = None
 
 
 @dataclass

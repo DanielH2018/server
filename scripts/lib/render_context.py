@@ -27,8 +27,7 @@ from pathlib import Path
 from jinja2 import Undefined
 
 from lib.cli_help import warn
-from lib.container_entry import parse_containers_list
-from lib.inventory_lists import PI_LIST_KEY, host_names
+from lib.inventory_lists import host_names
 from lib.estate import (
     REPO_INVENTORY,
     Inventory,
@@ -164,7 +163,6 @@ def _host_layer(inventory: Inventory, host: str | None) -> dict:
 # The host_vars `hosts` carries for each host, each only while its value holds no Jinja.
 _HOSTS_KEYS = (
     "server_ip",
-    "compose_services",
     "claude_agent_ssh_login_enabled",
     "ssh_host_ed25519_key",
     "ssh_machine_key",
@@ -176,11 +174,8 @@ _HOSTS_KEYS = (
 def _hosts(inventory: Inventory) -> dict[str, dict]:
     """Each host's literal values of ``_HOSTS_KEYS``, keyed by host name.
 
-    ``group_vars``' ``k8s_pi_client_ip`` reads the Pi's address this way, and artifacts'
-    service index reads the Pi's ``compose_services``, so a strict render needs both. ``compose_services`` goes in
-    parsed by ``parse_containers_list``, because those templates pass it to the same
-    filters as ``services``, which re-check no entry. A value goes in only while
-    it holds no Jinja: here it would resolve against the rendered host's context, so a Pi value
+    ``group_vars``' ``k8s_pi_client_ip`` reads the Pi's address this way, so a strict render
+    needs it. A value goes in only while it holds no Jinja: here it would resolve against the rendered host's context, so a Pi value
     such as ``"{{ server_ip }}"`` would come out as daniel-box's address. A caller needing more
     passes its own ``hosts``.
     """
@@ -192,10 +187,6 @@ def _hosts(inventory: Inventory) -> dict[str, dict]:
             for key in _HOSTS_KEYS
             if key in layer and not _holds_jinja(layer[key])
         }
-        if PI_LIST_KEY in literal:
-            literal[PI_LIST_KEY] = parse_containers_list(
-                literal[PI_LIST_KEY], key=PI_LIST_KEY
-            )
         if literal:
             found[host] = literal
     return found

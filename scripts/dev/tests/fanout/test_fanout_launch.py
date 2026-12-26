@@ -171,7 +171,10 @@ def test_the_systemd_run_command_is_a_transient_user_service_reading_the_brief()
         "StandardOutput=file:/home/ubuntu/server/.claude/worktrees/fanout-b/.fanout/report.json"
         in cmd
     )
-    assert "claude -p --model opus --permission-mode auto --output-format json" in cmd
+    assert (
+        "claude -p --model opus --permission-mode auto --permission-prompts none "
+        in cmd
+    )
 
 
 def test_the_unit_finds_claude_and_uv_under_the_launching_users_home():
@@ -187,7 +190,7 @@ def test_systemd_run_itself_finds_the_executable_under_the_launching_users_home(
     ssh as the agent user has no ~/.local/bin, so every launch there failed."""
     for review in (False, True):
         cmd = systemd_run_command("b", home="/var/lib/claude", review=review)
-        assert f"; then env PATH={unit_path('/var/lib/claude')} systemd-run " in cmd
+        assert f"env PATH={unit_path('/var/lib/claude')} systemd-run " in cmd
 
 
 def test_the_unit_is_bounded_by_a_runtime_cap_and_a_budget():

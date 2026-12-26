@@ -179,7 +179,7 @@ def test_ufw_and_login_defs_edits_keep_the_anchors_of_the_tasks_they_replace(pac
 
 
 def test_journald_and_limits_ship_as_drop_ins(package):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Usage count
+    # fact: docs/deploy/landing/deploy-page.md#Usage count
     journald = _text(package, "/etc/systemd/journald.conf.d/50-homelab.conf")
     assert "SystemMaxUse=1G\nMaxLevelStore=notice\nMaxLevelSyslog=info\n" in journald
     assert "* hard core 0\n" in _text(package, "/etc/security/limits.d/50-homelab.conf")
@@ -199,7 +199,6 @@ def seeded_pi(package: host_mode.Package, tmp_path: Path) -> Node:
     (node.root / "usr/lib/homelab/secrets.json").write_bytes(secrets)
     for key in json.loads(secrets)["credentials"]:
         node.credential(key)
-    # The Compose env file is an output the secrets unit renders.
     for output in json.loads(secrets)["outputs"]:
         node.output_file(output["destination"], persist=output["persist"])
     for name in node.manifest["units"]:
@@ -214,8 +213,6 @@ def seeded_pi(package: host_mode.Package, tmp_path: Path) -> Node:
         "systemd-journald.service",
         "auditd.service",
         "systemd-modules-load.service",
-        "postfix.service",
-        "sysstat.service",
         "apt-daily.timer",
         "apt-daily-upgrade.timer",
     ):
@@ -229,7 +226,7 @@ def seeded_pi(package: host_mode.Package, tmp_path: Path) -> Node:
         target = node.root / edit["path"].lstrip("/")
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("a") as handle:
-            # A block edit (pi-docker's containerd block) is seeded in its marked form.
+            # A block edit is seeded in its marked form.
             handle.write(
                 edit["line"] + "\n" if "line" in edit else lines.with_block("", edit)
             )

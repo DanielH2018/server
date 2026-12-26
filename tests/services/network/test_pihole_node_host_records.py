@@ -35,8 +35,8 @@ from lib.json_types import as_object
 
 REQUIRED = ("daniel-box", "daniel-server")
 
-# daniel-pi answers under `.lan` only.
-HOSTS = ("daniel-pi", "daniel-box", "daniel-server")
+# The Pis answer under `.lan` only.
+HOSTS = ("daniel-pi", "daniel-pi5", "daniel-box", "daniel-server")
 
 # Distinct per host so a record following the wrong host's entry reads as a crossed pairing.
 SENTINELS = {host: f"203.0.113.{n}" for n, host in enumerate(HOSTS, start=1)}
@@ -66,7 +66,7 @@ def host_records(conf: str) -> dict[str, str]:
 
 
 def _hosts(address_overrides: dict[str, str] | None = None) -> dict[str, dict]:
-    """`host_vars/` for the three hosts as a play's `hostvars` fact, one address replaceable."""
+    """`host_vars/` for every host as a play's `hostvars` fact, one address replaceable."""
     hosts = {host: host_vars(host) for host in HOSTS}
     for host, address in (address_overrides or {}).items():
         hosts[host] = {**hosts[host], "server_ip": address}

@@ -6,20 +6,16 @@
 #
 # What the component leaves to bootstrap: hosts/bootstrap-host.sh step 7 runs the first baseline,
 # `rkhunter --propupd`, once on a host whose package ships the timer, guarded by the file it
-# creates. DECIDED: bootstrap, never a `ConditionPathExists=!` oneshot in this package.
-# Bootstrap refuses a missing database on a host whose rkhunter log survives, unless its own
-# `.pending` marker shows the log is its unfinished first init; that case needs `--rebaseline`.
+# creates. Bootstrap refuses a missing database on a host whose rkhunter log survives, unless its
+# own `.pending` marker shows the log is its unfinished first init; that case needs `--rebaseline`.
 #
-# DECIDED: no `rkhunter --update` (#6964). The package keeps Debian's no-download posture:
-# the distribution's /etc/rkhunter.conf sets `UPDATE_MIRRORS=0`, `MIRRORS_MODE=1` and
-# `WEB_CMD="/bin/false"`, which rkhunter 1.4.6 rejects as a relative pathname, so an update can
-# only fail. Setting a working `WEB_CMD` would let rkhunter fetch as root on every host.
-#
-# DECIDED: a dpkg run that changed only homelab-* packages keeps rkhunter's baseline (#8650).
-# rkhunter 1.4.6 records the properties of the commands its PROP_FILE_LIST names, found in its
-# default BINDIR, and of USER_FILEPROP_FILES_DIRS, which no config sets. No host package ships
-# such a file (hosts/tests/host_checks/test_rkhunter_propupd.py holds the census). A change to any other
-# package's stanza in dpkg's status, or to rkhunter's config, still refreshes in full.
+# DECIDED: bootstrap, never a `ConditionPathExists=!` oneshot in this package. A oneshot would turn
+# a deleted database into a fresh, trusted one.
+# DECIDED: no `rkhunter --update` (#6964). The package keeps Debian's no-download posture, because a
+# working `WEB_CMD` would let rkhunter fetch as root on every host.
+# DECIDED: a dpkg run that changed only homelab-* packages keeps rkhunter's baseline, because no
+# host package ships a file rkhunter records. A change to any other package, or to rkhunter's
+# config, still refreshes in full.
 defaults:
   integrity_scans_host_lib_dir: /usr/lib/homelab
   # rkhunter reads PermitRootLogin from the main sshd_config only, never its Include; list the hosts
@@ -35,7 +31,7 @@ files:
   - {src: templates/rkhunter.conf.local.j2, dst: /etc/rkhunter.conf.local}
   - {src: templates/rkhunter-check.sh.j2, dst: /usr/lib/homelab/rkhunter-check, mode: "0755"}
   - {src: units/homelab-rkhunter-check.service.j2, dst: /usr/lib/systemd/system/homelab-rkhunter-check.service}
-  - {src: units/homelab-rkhunter-check.timer, dst: /usr/lib/systemd/system/homelab-rkhunter-check.timer}
+  - {src: units/homelab-rkhunter-check.timer.j2, dst: /usr/lib/systemd/system/homelab-rkhunter-check.timer}
   # The hook starts the refresh unit without blocking; the unit needs no enable link.
   - {src: templates/91homelab-rkhunter-propupd, dst: /etc/apt/apt.conf.d/91homelab-rkhunter-propupd}
   - {src: files/rkhunter-propupd, dst: /usr/lib/homelab/rkhunter-propupd, mode: "0755"}
@@ -47,7 +43,13 @@ files:
 enable:
   homelab-rkhunter-check.timer: timers.target
 checks:
-  rkhunter-check: {timer: homelab-rkhunter-check.timer}
+  # A week plus 2h: a scan can take far longer than the last.
+  rkhunter-check:
+    timer: homelab-rkhunter-check.timer
+    on_calendar: "Wed *-*-* 02:00:00"
+    deadline_s: 612000
+    own_rule: RkhunterScanFailed
+    about: The weekly rkhunter scan. Down means a warning, or a scan with no summary. Read /var/log/rkhunter.log.
 lines:
   # APT_AUTOGEN stays off: rkhunter's 90rkhunter hook refreshed inside apt and held the dpkg lock ~2
   # minutes.

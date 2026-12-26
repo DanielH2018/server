@@ -205,10 +205,6 @@ def loki_request_url(base: str, ns: argparse.Namespace) -> str:
     return url if end is None else f"{url}&{urlencode({'time': end})}"
 
 
-def scrutiny_url(base: str) -> str:
-    return f"{base}/api/summary"
-
-
 def print_dry_run(url: str, resolve: str | None = None) -> int:
     """Print the plain curl argv for --dry-run and return 0.
 

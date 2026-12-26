@@ -8,7 +8,7 @@ Serves the 20 `@mcp.tool()` functions in `files/app.py`, all read-only.
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=homelab-mcp` gates the rollout
 - **Image:** `ghcr.io/danielh2018/homelab-mcp` (built here)
-- **Route:** none (its builder writes no `ingressroute.yaml`)
+- **Route:** `mcp.local.<domain>` (no browser page, LAN only), no Authelia
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
@@ -26,15 +26,24 @@ Serves the 20 `@mcp.tool()` functions in `files/app.py`, all read-only.
   (`k8s/roles/homelab-mcp/tests/test_tools_off_the_loop.py::test_a_tool_waits_on_its_backend_off_the_event_loop`).
   A tool written as `async def` runs on the loop itself, so its body must not block.
 
+## A tool raises `ToolRefused` to tell the client why, and any other exception stays hidden
+
+- **The client reads a `ToolRefused` message, so write it for the caller.**
+  `k8s/roles/homelab-mcp/files/refusing_server.py:RefusingServer` turns
+  `k8s/roles/homelab-mcp/files/safe_reads.py:ToolRefused` into the SDK's `ToolError`. For any
+  other exception, a bare `ValueError` included, the client gets only the tool's name and the
+  pod logs a traceback
+  (`k8s/roles/homelab-mcp/tests/test_tools_off_the_loop.py::test_a_malformed_backend_answer_tells_the_client_only_the_tool_name`).
+
 ## A build-context file goes in `image_builder_context_files`, and an edit to one moves the image tag
 
 - `image_builder_context_files` (not `image_builder_context`) carries `app.py`,
-  `safe_reads.py`, `k8s_reads.py` and `obs_api.py` verbatim into the build — they embed PromQL
-  whose `{{...}}` braces a Jinja render would otherwise eat. The renderer reads the same list
+  `safe_reads.py`, `k8s_reads.py`, `refusing_server.py` and `obs_api.py` verbatim into the
+  build — they embed PromQL whose `{{...}}` braces a Jinja render would otherwise eat. The renderer reads the same list
   for the context it writes.
-- **vault-mcp's image carries `files/safe_reads.py` too**, for `allowed_hosts_and_origins`
-  (`k8s/roles/vault-mcp/defaults/main.yml:image_builder_builds`).
-  An edit to it moves both content tags, so the next promotion rebuilds both images.
+- **vault-mcp's image carries `files/safe_reads.py` too**, for `allowed_hosts_and_origins`,
+  and `files/refusing_server.py` (`k8s/roles/vault-mcp/defaults/main.yml:image_builder_builds`).
+  An edit to either moves both content tags, so the next promotion rebuilds both images.
 - **Every Prometheus and Loki read goes through `obs_api`**, the client probe.py and
   postflight share (`scripts/lib/obs_api.py`). The image carries it
   flat at `/app/obs_api.py`, so it stays stdlib-only with no first-party import;

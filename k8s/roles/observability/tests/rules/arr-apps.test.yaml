@@ -7,8 +7,9 @@
 # recovering app, and a failure of every app. Three keep it silent: a healthy Prowlarr, a
 # short-term application failure alone, and a failed scrape, which ScrapeTargetDown pages.
 #
-# ArrNotificationsFailing fires per app after its hour, across a pod change, and stays silent
-# for a 30-minute failure that clears and for an app whose issues come from other checks.
+# ArrHealthFailing fires per app after its hour, across a pod change, for an error or a failing
+# notification. It stays silent for a 30-minute error that clears, for a warning from another
+# check, and for Prowlarr's application check, which ProwlarrAppSyncFailing pages.
 rule_files:
   - ../../files/rules/arr-apps.yaml
 evaluation_interval: 1m
@@ -167,31 +168,29 @@ tests:
         values: '1x80'
     alert_rule_test:
       - eval_time: 59m
-        alertname: ArrNotificationsFailing
+        alertname: ArrHealthFailing
         exp_alerts: []
       - eval_time: 70m
-        alertname: ArrNotificationsFailing
+        alertname: ArrHealthFailing
         exp_alerts:
           - exp_labels:
               severity: warning
               service: prowlarr
+              source: NotificationStatusCheck
             exp_annotations:
               summary: 'prowlarr: All notifications are unavailable due to failures.'
               description: >-
-                A Connect notification fails every send, so the app's health notifications miss
-                Discord. A Discord 404 in the app's log means a deleted webhook, which the seed Job
-                rewrites on the next rollout. A missing CustomScript needs its row fixed in
-                Settings, Connect.
+                The app's own NotificationStatusCheck has failed for an hour, and the app's System,
+                Status page has the detail. A failing notification is a row in Settings, Connect.
           - exp_labels:
               severity: warning
               service: sonarr
+              source: NotificationStatusCheck
             exp_annotations:
               summary: 'sonarr: Notifications unavailable due to failures: Episode Trimmer.'
               description: >-
-                A Connect notification fails every send, so the app's health notifications miss
-                Discord. A Discord 404 in the app's log means a deleted webhook, which the seed Job
-                rewrites on the next rollout. A missing CustomScript needs its row fixed in
-                Settings, Connect.
+                The app's own NotificationStatusCheck has failed for an hour, and the app's System,
+                Status page has the detail. A failing notification is a row in Settings, Connect.
 
   - interval: 1m
     input_series:
@@ -199,7 +198,30 @@ tests:
         values: '_x10 1x30 _x40'
       - series: 'prowlarr_system_health_issues{job="exportarr", arr="prowlarr", instance="10.42.1.154:9707", source="IndexerStatusCheck", type="warning", message="Indexers unavailable due to failures: YTS"}'
         values: '1x80'
+      - series: 'prowlarr_system_health_issues{job="exportarr", arr="prowlarr", instance="10.42.1.154:9707", source="ApplicationLongTermStatusCheck", type="error", message="All applications are unavailable due to failures for more than 6 hours"}'
+        values: '1x80'
     alert_rule_test:
       - eval_time: 80m
-        alertname: ArrNotificationsFailing
+        alertname: ArrHealthFailing
         exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'lidarr_system_health_issues{job="exportarr", arr="lidarr", instance="10.42.0.36:9707", source="DownloadClientCheck", type="error", message="Unable to communicate with qBittorrent"}'
+        values: '1x80'
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: ArrHealthFailing
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: ArrHealthFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: lidarr
+              source: DownloadClientCheck
+            exp_annotations:
+              summary: 'lidarr: Unable to communicate with qBittorrent.'
+              description: >-
+                The app's own DownloadClientCheck has failed for an hour, and the app's System,
+                Status page has the detail. A failing notification is a row in Settings, Connect.

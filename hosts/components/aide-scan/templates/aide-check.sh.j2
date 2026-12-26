@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Weekly AIDE file-integrity check — rendered by the initial_setup role, or by the aide-scan
-# host component on a host whose package owns it; edits overwritten.
+# Weekly AIDE file-integrity check — shipped by the aide-scan host component; edits overwritten.
 #
 # Usage: aide-check.sh [-h|--help] [--accept]
-# With no arguments: cron job "Weekly AIDE file integrity check", or homelab-aide-check.timer on
-# a packaged host, runs it as root, Monday 03:00. It runs `aide --update` against
-# /var/lib/aide/aide.db at idle CPU and IO priority, writes the report to the journal under the
-# `aide` tag and a count of its entries per tree under `aide-check`, classifies every difference
-# (below), writes the verdict to the node_exporter textfile as check `aide-check`, where AideCheckFailed and AideCheckNotReporting read it. Running
-# it by hand is safe, but it takes as long as the scheduled run and it rewrites the textfile.
+# With no arguments: homelab-aide-check.timer runs it as root, Monday 03:00. It runs
+# `aide --update` against /var/lib/aide/aide.db at idle CPU and IO priority, writes the report to
+# the journal under the `aide` tag and a count of its entries per tree under `aide-check`,
+# classifies every difference (below), and writes the verdict to the node_exporter textfile as
+# check `aide-check`, where AideCheckFailed and CheckNotReporting read it. Running it by hand is
+# safe, but it takes as long as the scheduled run and it rewrites the textfile.
 #
 # --accept: after a human has reviewed a DOWN run's unexplained changes, moves that run's
-# aide.db.new over aide.db, and its root-only copies of the account files into
-# /var/lib/aide/accounts, so the next run reports against the accepted state. It scans nothing
-# and writes no verdict; the alert clears on the next run.
+# aide.db.new over aide.db, and its root-only copies of the account files, every
+# authorized_keys and the package's declarations of key lines into /var/lib/aide/accounts, so
+# the next run reports against the accepted state. It scans nothing and writes no verdict; the
+# alert clears on the next run.
 #
 # WHY A SCRIPT. A cron that pipes `aide --check` into `logger -t aide` reports logger's exit
 # status, and nothing reads the tag, so a failing check goes unseen. This script keeps AIDE's
@@ -65,6 +65,10 @@
 #   gid, home and shell (not its comment, which the arm never sets), its own group at that gid,
 #   no password and no undeclared member. One more shadow line is explained: the expiry date set to
 #   1, and nothing else changed, on an account the arm's record in applied.json lists as expired.
+#   A new or changed authorized_keys is explained only when every line added or removed is a
+#   whole line the package declares for that file, now or when the baseline advanced: a line
+#   the host package's lines arm writes there, or, for the agent's file, a line of the file
+#   claude-agent-setup installs as it. A file with no declared line is never explained.
 # - An added or changed /usr/local/bin entry named like a command a package installs, because
 #   root's PATH reaches /usr/local/bin first. The roles' own scripts there have no such twin.
 # - Any of the above, or any package-owned /etc path, whose owner, group, permissions, ACL or
@@ -91,11 +95,7 @@ source {{ aide_scan_host_lib_dir }}/homelab-check-lib.sh || {
   exit 1
 }
 
-# The longest legitimate gap between two textfile writes: the timer runs weekly (Monday 03:00,
-# hosts/components/aide-scan/units/homelab-aide-check.timer), 604800s, and the extra 6h
-# is the slack for a run that takes longer than the last. Move it with the timer.
-# hosts/tests/host_checks/test_rule_deadline_literals.py pins the rules' literals to it.
-DEADLINE_S=626400
+DEADLINE_S={{ checks["aide-check"].deadline_s }}
 
 # The report goes to the journal one line per entry. A baseline that predates months of package
 # upgrades reports every file they touched, which can run to thousands of lines. Past this many
@@ -146,30 +146,29 @@ ROLE_WRITTEN='^/etc/systemd/system/(k3s(-agent)?\.service(\.env)?|snap-[a-z0-9-]
 # The names dpkg and ucf give the other version of a conffile. Every reader of a PERSIST directory
 # skips them, so removing one changes nothing.
 LEFTOVER='\.(dpkg|ucf)-(dist|new|old)$'
-# DECIDED: snapd's generated udev rules are not ROLE_WRITTEN (#7929). A udev rule runs as root
-# on device events, so the name alone explains nothing. One is explained only while no package
-# owns it, it is a regular file, the same report adds a mount unit for a new revision of that
-# snap, and snapd_rule_verdict reads every key in it as inert (70-snap.snapd.rules holds snapd's
-# copy of the ModemManager and oFono rules: match keys, ENV, GOTO and LABEL only).
-# A rule an edit or a connected interface changes outside a refresh still pages.
+# DECIDED: snapd's generated udev rules are not ROLE_WRITTEN. A udev rule runs as root on device
+# events, so the name alone explains nothing: a rule is explained only beside a new revision of its
+# snap, and only while snapd_rule_verdict reads every key in it as inert.
 SNAPD_UDEV='^/etc/udev/rules\.d/70-snap\.[a-z0-9_-]+\.rules$'
 SNAPD_MOUNT='^/etc/systemd/system/snap-[a-z0-9-]+-[0-9]+\.mount$'
 # The user and group databases: no package owns them, and the host package's users arm writes them.
 # A change is judged line by line against the copy the baseline advanced to (accounts_verdict).
 ACCOUNT_FILES='^/etc/(passwd|group|shadow|gshadow)$'
+# The key files a change to which keys_verdict can explain.
+KEY_FILES='^/(root|home/[^/]+|var/lib/[^/]+)/\.ssh/authorized_keys$'
+# The one of them the lines arm does not write: claude-agent-setup installs the package's file
+# AGENT_KEYS_SOURCE as it.
+AGENT_KEYS=/var/lib/claude/.ssh/authorized_keys
+AGENT_KEYS_SOURCE=/usr/lib/homelab/claude-agent/authorized_keys
 # snapd's own helper and its snap_* tags, which put a device in a snap's cgroup. They are removed
 # before the keys are judged.
 SNAPD_UDEV_OWN='RUN\+="/usr/lib/snapd/snap-device-helper [^"]*"|TAG\+="snap_[a-z0-9_-]+"'
 # DECIDED: /usr/local/bin pages on a name a package also installs, not on every unpackaged entry
-# the way /usr/local/sbin does. Root's PATH reaches /usr/local/bin before /usr/bin, so a twin of a
-# packaged command replaces it for root. A list of the legitimate names would have to cover
-# pip installs, k3s's links, hand-installed tools and the roles' scripts. A pip install with a
-# packaged twin pages whenever it changes. A new entry with a unique name does not page; a unit,
-# cron entry or profile script that would run it does.
+# the way /usr/local/sbin does. A twin there replaces the packaged command for root, while a list of
+# the legitimate names would have to cover pip installs, k3s's links and hand-installed tools.
 LOCAL_BIN='^/usr/local/bin/'
-# Written by package triggers and maintainer scripts, so no package lists them. Taken from every
-# unpackaged file in the system trees on all three hosts. Each class below is explained by
-# dpkg.log entries for the packages named beside it, not by dpkg having run at all.
+# Written by package triggers and maintainer scripts, so no package lists them. Each class below is
+# explained by dpkg.log entries for the packages named beside it, not by dpkg having run at all.
 # The top-level usr-merge links are maintainer-script output; only their target is judged.
 USRMERGE='^/(bin|sbin|lib|lib32|lib64|libx32)$'
 # Package links, as " path>target " pairs, whose target a maintainer script writes, so no
@@ -229,8 +228,8 @@ report() {
 # Moves aide.db.new over aide.db. Refuses when aide.db is missing, so a deleted baseline stays an
 # error exit instead of becoming a fresh, trusted one; bootstrap-host.sh owns the first.
 #
-# The run's copies of the account files move with it. A run that made none, such as one from
-# before the copies existed, leaves none, so an account change pages until a run that made them
+# The run's copies of the account and key files move with it. A run that made none, such as one
+# from before the copies existed, leaves none, so such a change pages until a run that made them
 # advances.
 advance_baseline() {
   [[ -e "$AIDE_DIR/aide.db" && -s "$AIDE_DIR/aide.db.new" ]] || return 1
@@ -239,17 +238,28 @@ advance_baseline() {
   [[ ! -d "$AIDE_DIR/accounts.new" ]] || mv "$AIDE_DIR/accounts.new" "$AIDE_DIR/accounts"
 }
 
-# Copies the account files, root-only, beside aide.db.new before the scan reads them. A change
-# made during the scan is then in the next diff, where it is judged, rather than hidden in the
-# copy. A file that cannot be copied has no copy, which pages its next change.
+# Copies the account files, every authorized_keys, the host manifest and AGENT_KEYS_SOURCE,
+# root-only, beside aide.db.new before the scan reads them. A change made during the scan is then in the next diff,
+# where it is judged, rather than hidden in the copy. A file that cannot be copied has no copy,
+# which pages its next change. A link is not followed, since its owner chooses the target.
 copy_accounts() {
-  local name
+  local name file
   rm -rf "$AIDE_DIR/accounts.new"
   mkdir -m 0700 "$AIDE_DIR/accounts.new" || return 0
   for name in passwd group shadow gshadow; do
     install -m 0600 "$FS_ROOT/etc/$name" "$AIDE_DIR/accounts.new/$name" 2>/dev/null \
       || echo "could not copy /etc/${name}; its next change pages" >&2
   done
+  for file in "$FS_ROOT"/{root,home/*,var/lib/*}/.ssh/authorized_keys; do
+    [[ -f "$file" && ! -L "$file" ]] || continue
+    install -D -m 0600 "$file" "$AIDE_DIR/accounts.new/keys${file#"$FS_ROOT"}" 2>/dev/null \
+      || echo "could not copy ${file#"$FS_ROOT"}; its next change pages" >&2
+  done
+  install -m 0600 "$FS_ROOT$HOST_MANIFEST" "$AIDE_DIR/accounts.new/manifest.json" 2>/dev/null \
+    || echo "could not copy ${HOST_MANIFEST}; a key line it drops pages" >&2
+  [[ ! -f "$FS_ROOT$AGENT_KEYS_SOURCE" ]] \
+    || install -m 0600 "$FS_ROOT$AGENT_KEYS_SOURCE" "$AIDE_DIR/accounts.new/agent_keys" 2>/dev/null \
+    || echo "could not copy ${AGENT_KEYS_SOURCE}; a key line it drops pages" >&2
 }
 
 # One scan at a time. A scan that outlives its week would otherwise have the next Monday's start a
@@ -460,6 +470,51 @@ accounts_verdict() {
     }' "$AIDE_DIR/accounts/$name" "$FS_ROOT/etc/group" "$FS_ROOT$1"
 }
 
+# Prints the whole lines the package declares for the key file $1: those of the lines arm in
+# the host manifest $2, and for AGENT_KEYS those of $3, a copy of AGENT_KEYS_SOURCE. Fails when
+# the manifest cannot be read.
+declared_lines() {
+  jq -r --arg p "$1" '.lines.edits[]? | select(.path == $p and .line != null) | .line' "$2" 2>/dev/null \
+    || return 1
+  [[ "$1" != "$AGENT_KEYS" || ! -f "$3" ]] || cat "$3"
+}
+
+# Prints "explained" when every line added to or removed from the authorized_keys file $1 is a
+# whole line the package declares for that file, now or in the copies taken when the baseline
+# advanced, "-" when neither declares a line for it, and a reason otherwise. $2 is AIDE's kind:
+# an added file had no lines before. The declarations come only from files the package ships
+# and root's copies of them. Never prints a line of the file.
+keys_verdict() {
+  local path=$1 old=$AIDE_DIR/accounts/keys$1 now before
+  if ! now=$(declared_lines "$path" "$FS_ROOT$HOST_MANIFEST" "$FS_ROOT$AGENT_KEYS_SOURCE"); then
+    echo "the host package's key line declaration is unreadable"
+    return
+  fi
+  before=$(declared_lines "$path" "$AIDE_DIR/accounts/manifest.json" "$AIDE_DIR/accounts/agent_keys")
+  if [[ -z "$now$before" ]]; then
+    echo -
+    return
+  fi
+  if [[ "$2" == added ]]; then
+    old=/dev/null
+  elif [[ ! -r "$old" ]]; then
+    echo "no copy of it from the run the baseline advanced to, so its change cannot be judged"
+    return
+  fi
+  DECLARED="$now"$'\n'"$before" awk '
+    BEGIN {
+      n = split(ENVIRON["DECLARED"], row, "\n")
+      for (i = 1; i <= n; i++) if (row[i] != "") declared[row[i]] = 1
+    }
+    FILENAME == ARGV[1] { count[$0]--; next }
+    { count[$0]++ }
+    END {
+      for (line in count) if (count[line] != 0) { changed = 1; if (!(line in declared)) other = 1 }
+      if (other) print "a line added or removed is not one the package declares for this file"
+      else print (changed ? "explained" : "AIDE reports a change, but no line differs from the copy")
+    }' "$old" "$FS_ROOT$path"
+}
+
 # Prints the md5 of the file $1 without the blocks the host package's lines arm declares for it,
 # or nothing when no block edit names it, or when the file does not hold each of those blocks
 # exactly once between its markers. The arm writes BEGIN, the block less its trailing newlines,
@@ -533,6 +588,9 @@ unexplained_entries() {
         elif [[ "$kind" == changed && "$path" =~ $ACCOUNT_FILES ]]; then
           rule=$(accounts_verdict "$path")
           [[ -n "$rule" ]] || rule="comparing it with its copy failed"
+        elif [[ "$path" =~ $KEY_FILES ]]; then
+          rule=$(keys_verdict "$path" "$kind")
+          [[ -n "$rule" ]] || rule="comparing it with its copy failed"
         fi
         if [[ "$block_paths" == *" $path "* ]]; then
           unblocked=$(unblocked_digest "$path")
@@ -552,7 +610,7 @@ unexplained_entries() {
     DERIVED_PYCACHE="$DERIVED_PYCACHE" PKGS_KERNEL="$PKGS_KERNEL" PKGS_GRUB="$PKGS_GRUB" \
     PKGS_EFI="$PKGS_EFI" PKGS_FIRMWARE="$PKGS_FIRMWARE" PKGS_PYTHON="$PKGS_PYTHON" \
     SECRET_LINKS=" $(secret_links) " GENERATED_LINKS="$GENERATED_LINKS" SYSTEM="$SYSTEM" \
-    ACCOUNT_FILES="$ACCOUNT_FILES" LEFTOVER="$LEFTOVER" SNAPD_MOUNT="$SNAPD_MOUNT" awk -F '\t' '
+    ACCOUNT_FILES="$ACCOUNT_FILES" KEY_FILES="$KEY_FILES" LEFTOVER="$LEFTOVER" SNAPD_MOUNT="$SNAPD_MOUNT" awk -F '\t' '
     # snapd removes the enable link of an old revision with its mount unit.
     function snap_mount_link(p) {
       return sub(/^\/etc\/systemd\/system\/[^\/]+\.(wants|requires)\//, "/etc/systemd/system/", p) && p ~ ENVIRON["SNAPD_MOUNT"]
@@ -675,6 +733,8 @@ unexplained_entries() {
       }
       # $9 is set only for a changed regular file ACCOUNT_FILES names: accounts_verdict.
       else if (path ~ ENVIRON["ACCOUNT_FILES"] && $9 != "-") { if ($9 != "explained") why = $9 }
+      # $9 is "-" for an authorized_keys file the package declares no line for.
+      else if (path ~ ENVIRON["KEY_FILES"] && $9 != "-") { if ($9 != "explained") why = $9 }
       else if (scope == "persist") why = "no package owns this login, privilege or startup file"
       else if (scope == "system") why = "no package owns it"
       if (why != "") print path " (" why ")"
@@ -771,13 +831,12 @@ entry_details() {
     END { flush() }'
 }
 
-# DECIDED: page on a difference no package explains, and advance the baseline after every run
-# that has none. Package upgrades land every week, so the classifier rather than the exit code
-# decides. Advancing makes each report cover one week instead of
-# growing from the first baseline. A DOWN does not advance: the change stays in every report
-# until a human reads it and runs `aide-check --accept`, so one missed page does not bury it.
 # aide.db dates from the last advance, and dpkg.log entries after it (less the slack) are the
 # package runs that could explain DERIVED output. Without a baseline nothing is explained.
+#
+# DECIDED: page on a difference no package explains, and advance the baseline after every run
+# that has none, because package upgrades land every week. A DOWN does not advance, so the change
+# stays in every report until a human runs `aide-check --accept`.
 WINDOW_FROM=""
 if BASELINE_EPOCH=$(stat -c %Y "$AIDE_DIR/aide.db" 2>/dev/null); then
   WINDOW_FROM=$(date -d "@$((BASELINE_EPOCH - WINDOW_SLACK_S))" '+%F %T') || WINDOW_FROM=""

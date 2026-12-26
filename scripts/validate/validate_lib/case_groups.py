@@ -38,7 +38,7 @@ from io import StringIO
 from lib.progress import count_line
 
 from validate.validate_lib import bootstrap_age_case
-from validate.validate_lib import bootstrap_repo_case, disarm_case, engine_case
+from validate.validate_lib import bootstrap_repo_case, disarm_case
 from validate.validate_lib import (
     conffile_case,
     node_package_case,
@@ -110,10 +110,10 @@ def groups(
 ) -> list[tuple[str, Callable]]:
     """Every case group but bootstrap_case, or shard K of N's share of them.
 
-    A shard takes every N-th group from the K-th, and the order deals for ci.yml's three shards.
+    A shard takes every N-th group from the K-th, and the order deals for ci.yml's four shards.
     Each node group is bound by its `apt install`, which slows beside another long group, so a
-    node group shares its shard with groups under 40 s. The third shard holds the long ones:
-    `by_hand`, `engine_case`, `disarm` and `upgrade_path`.
+    node group shares its shard with groups under 40 s. The fourth shard holds the long ones:
+    `by_hand`, `disarm` and `upgrade_path`.
 
     `bootstrap_case` is left out: it runs alone under `host_package_cases.py --bootstrap`, in a
     CI job of its own.
@@ -126,10 +126,9 @@ def groups(
         ("by_hand", cases_class.by_hand),
         ("node_units_case", node_units_case.run),
         ("bootstrap_age_case", bootstrap_age_case.run),
-        ("engine_case", engine_case.run),
         ("secrets_case", secrets_case.run),
-        ("conffile_case", conffile_case.run),
         ("disarm", disarm_case.run),
+        ("conffile_case", conffile_case.run),
         ("cold_install", cases_class.cold_install),
         ("repos_case", repos_case.run),
         ("upgrade_path", cases_class.upgrade_path),

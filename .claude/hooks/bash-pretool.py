@@ -22,8 +22,7 @@ process loads that once and calls each arm's own function. Issue #2394. `nudge-l
 deleted in #3395.
 
 The fifth arm, `auto-approve-readonly`, moved into the dotfiles `claude_guard` package
-(`claude_guard/readonly.py`, dotfiles #628), whose user-level PreToolUse hook allows a
-provably read-only command in every trusted checkout. No arm here returns `allow` since.
+(dotfiles #628). No arm here returns `allow` since.
 
 One arm rewrites rather than judges, and it runs LAST, so every decision arm reads the command
 the session typed. `uv-python` (#3286) routes bare python/pytest through `uv run`, which
@@ -54,11 +53,8 @@ its own hook. `updatedInput` is the one key the decision does govern: a `deny` d
 reproduces what two separate hooks did.
 
 DECIDED: every arm runs under its own `try/except`, and an arm that raises loses its verdict
-while the others keep theirs. That matches what separate processes did — an
-unhandled raise in one `.py` exited non-zero with no stdout, which the harness reads as "no
-decision" for that hook alone. What it must never become is silent: the traceback goes to
-stderr named by arm, because an arm that has stopped judging while the dispatcher still
-reports clean verdicts is the failure this file is most able to hide (#2394).
+while the others keep theirs. A line in `additionalContext` names the arm that raised, because
+an arm that stopped judging must not look like a clean verdict.
 
 Run standalone: `uv run --no-sync python .claude/hooks/bash-pretool.py < payload.json`.
 """

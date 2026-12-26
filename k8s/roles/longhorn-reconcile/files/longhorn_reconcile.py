@@ -145,9 +145,7 @@ def load_tiers(path: str | Path) -> dict:
     both = sorted(set(weekly) & set(nobackup))
     if both:
         # DECIDED: refuse, where the Ansible tasks did not. A claim on both lists has no single
-        # desired group, and picking one here would hide a wrong `containers_list` entry. The
-        # run stops before it writes anything, so the next hourly run retries once the entry is
-        # fixed.
+        # desired group, and picking one here would hide a wrong `containers_list` entry.
         raise Failed(f"claim(s) on both the weekly and the no-backup list: {both}")
     return {
         "r2": set(r2),

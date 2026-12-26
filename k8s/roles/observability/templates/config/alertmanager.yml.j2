@@ -38,15 +38,16 @@
    A warning that holds by design carries escalate="false" and repeats daily.
    `pace` holds the ordinary warnings of a flapping subject to one message per interval after
    the first, and `warning_group_by` groups them. A critical takes neither.
-   A new group of warnings waits `warning_wait` before its first message, so a warning that
-   clears inside it posts nothing. A critical inherits the root `group_wait`. #}
-{% macro paging_routes(mute=["weekly-reboot"], pace=none, warning_group_by=none, warning_wait="15m") %}
+   A new group of warnings waits 15 minutes before its first message, so a warning that clears
+   inside it posts nothing. A critical inherits the `group_wait` of the route that nests it.
+   A critical posts through `discord` and every other alert through `discord-warnings`, which
+   sends no resolved message. The two critical routes stop a critical before the catch-all, so
+   no group holds both. #}
+{% macro paging_routes(mute=["weekly-reboot"], pace=none, warning_group_by=none) %}
 - matchers: ['severity="warning"', 'escalate="false"']
-  receiver: discord
+  receiver: discord-warnings
   repeat_interval: 24h
-{%   if warning_wait %}
-  group_wait: {{ warning_wait }}
-{%   endif %}
+  group_wait: 15m
   mute_time_intervals: [{{ mute | join(", ") }}]
 - matchers: ['severity="critical"']
   receiver: discord
@@ -55,11 +56,9 @@
 - matchers: ['severity="critical"']
   receiver: email
   mute_time_intervals: [{{ mute | join(", ") }}]
-- receiver: discord
+- receiver: discord-warnings
   mute_time_intervals: [{{ mute | join(", ") }}]
-{%   if warning_wait %}
-  group_wait: {{ warning_wait }}
-{%   endif %}
+  group_wait: 15m
 {%   if warning_group_by %}
   group_by: [{{ warning_group_by | join(", ") }}]
 {%   endif %}
@@ -119,30 +118,45 @@ route:
     # critical routes.
     - matchers: ['drill="true"']
       receiver: blackhole
-    # One message per escalated warning, listing each service it escalated for.
+    # One message per escalated warning, listing each service it escalated for. `check` splits
+    # the general check rules as the host-plane route below does.
     - matchers: ['alertname="WarningUnresolved"']
-      group_by: [alertname, escalated_from]
+      group_by: [alertname, escalated_from, check]
       routes:
         {{ paging_routes() | indent(8) }}
     # daniel-pi's Sunday kernel install saturates its SD card, so the Pi's own alerts also take
     # the `pi-kernel-upgrade` mute. One fault on it fires several of its warnings, so they share
-    # one message. PiHostDown keeps its own, so the first notice of a dead Pi never waits.
+    # one message.
     - matchers: ['service="daniel-pi"']
       group_by: [alertname]
       routes:
-        - matchers: ['alertname="PiHostDown"']
-          routes:
-            {{ paging_routes(pi_mutes, pace=pi_pace, warning_wait=none) | indent(12) }}
         {{ paging_routes(pi_mutes, pace=pi_pace, warning_group_by=["service"]) | indent(8) }}
     # An edge or DNS fault fails many probes at once, so one message lists every service.
     - matchers: ['alertname="IngressProbeFailed"']
       group_by: [alertname]
       routes:
         {{ paging_routes() | indent(8) }}
-    # A host-plane rule carries its host as `service`, so grouping by alertname alone would send
-    # one fault on every host as one message.
+    # A probe that recovers within this wait posts nothing. The wait sits here and not in the
+    # rule's `for:`, because the deploy soak takes its length from the longest such `for:`.
+    - matchers: ['alertname="IngressProbeFailedCritical"']
+      group_wait: 2m30s
+      routes:
+        {{ paging_routes() | indent(8) }}
+    # A node or storage fault breaks many workloads at once, and one broken workload fires several
+    # of these, so they share one message.
+    - matchers: ['alertname=~"ContainerRestartLoop|K8sContainerCrashLooping|K8sDaemonSetUnavailable|K8sDeploymentReplicasUnavailable|K8sDeploymentZeroAvailable"']
+      routes:
+        {{ paging_routes(warning_group_by=["severity"]) | indent(8) }}
+    # One stalled Kustomization holds back the ones that depend on it, and they turn not ready one
+    # by one.
+    - matchers: ['alertname="FluxNotReady"']
+      routes:
+        {{ paging_routes(pace="30m") | indent(8) }}
+    # A host-plane rule carries its host as `service`, so grouping without it sends one fault on
+    # every host as one message. CheckFailed and CheckNotReporting cover every host check, so
+    # `check` gives each check a message of its own.
     - matchers: ['service=~"{{ observability_expected_hosts | list | sort | join('|') }}"']
-      group_by: [alertname]
+      group_by: [alertname, check]
       routes:
         {{ paging_routes() | indent(8) }}
     {{ paging_routes() | indent(4) }}
@@ -155,16 +169,11 @@ inhibit_rules:
   # The same shape for B2: one cap breach pages once, and `b2_storage` is the dependent.
   - source_matchers: ['alertname="B2Unreachable"']
     target_matchers: ['requires="b2"']
-  # A host check's own NotReporting pair outranks the catch-all deadman. Both compare
+  # A host check's own NotReporting alert outranks the catch-all deadman. Both compare
   # the same timestamp with the same deadline, and HostCheckOverdue's `for: 2m` outlasts the
-  # minute by which a pair in another rule group can lag it, so the source is cached before
-  # the target fires. `equal` keeps another check or another host's copy paging. This source is shadow on
-  # purpose, against the rule above: a shadow pair still has its other pager, and
-  # Alertmanager's inhibitor reads every alert whatever its route. A `shadow!="true"` source
-  # would let HostCheckOverdue page beside that pager for every paired check.
-  # CheckNotReporting is no source while it is shadow: it covers every check, so it would also
-  # hold HostCheckOverdue for a check whose only pager that is, such as recovery-kit.
-  - source_matchers: ['alertname=~".+NotReporting"', 'alertname!="CheckNotReporting"']
+  # evaluation interval by which a pair in another rule group can lag it, so the source is cached
+  # before the target fires. `equal` keeps another check or another host's copy paging.
+  - source_matchers: ['alertname=~".+NotReporting"']
     target_matchers: ['alertname="HostCheckOverdue"']
     equal: [check, origin]
   # One dead blackbox_exporter pages once. A single dead target still pages through
@@ -192,7 +201,7 @@ inhibit_rules:
   # after 48h, naming it in `escalated_from`.
   # Each rule below repeats one above for that escalation (test_warning_escalation_exemptions.py
   # fails one that is missing); a `requires` target needs none.
-  - source_matchers: ['alertname=~".+NotReporting"', 'alertname!="CheckNotReporting"']
+  - source_matchers: ['alertname=~".+NotReporting"']
     target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="HostCheckOverdue"']
     equal: [check, origin]
   - source_matchers: ['alertname="BlackboxExporterDown"']
@@ -217,13 +226,16 @@ receivers:
         # labels or URLs.
         payload:
           status: '{% raw %}{{ .Status }}{% endraw %}'
-  - name: discord
+{# Two receivers on one webhook, because `send_resolved` belongs to the receiver. #}
+{% for name, resolved in [("discord", "true"), ("discord-warnings", "false")] %}
+  - name: {{ name }}
     discord_configs:
       - webhook_url_file: /etc/alertmanager/discord-webhook-url
-        send_resolved: true
+        send_resolved: {{ resolved }}
         content: '{% raw %}{{ template "homelab.mention" . }}{% endraw %}'
         title: '{% raw %}{{ template "homelab.title" . }}{% endraw %}'
         message: '{% raw %}{{ template "homelab.message" . }}{% endraw %}'
+{% endfor %}
   - name: email
     email_configs:
       - to: "{{ email }}"

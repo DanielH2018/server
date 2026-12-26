@@ -1,0 +1,11 @@
+# Shipped by homelab-daniel-pi with its enable link. Half past each minute, clear of the timers
+# that fire on the minute. The outage test compares minutes, so the accuracy stays well under one.
+[Unit]
+Description=Watch every minute for mains coming back, to wake the k3s nodes
+
+[Timer]
+OnCalendar={{ checks["pi-power-wake"].on_calendar }}
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

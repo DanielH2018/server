@@ -21,17 +21,12 @@ package = true
 # (hosts/components/renovate-agent/files/renovate_floor.py:SOAK_DAYS). For a security fix that
 # cannot wait, name the package in `exclude-newer-package` as `false`; that PR needs approval.
 exclude-newer = "7 days"
-# Exact pins locked while younger than the cutoff. Drop an entry once its release is older.
-exclude-newer-package = { rumdl = false, shellcheck-py = false }
 # The same range as `uv_build` above, so every uv that syncs uses its bundled backend rather than
 # fetching one. CI's setup-uv reads this too.
 required-version = ">=0.13,<0.15"
 default-groups = ["dev", "lint"]     # `uv run` installs both; UV_NO_DEV drops only `dev`
-# DECIDED: no `compile-bytecode` here. uv applies it to the sync inside every `uv run`, which
-# then recompiles the venv and prints `Bytecode compiled N files` on each call. The explicit
-# syncs pass `--compile-bytecode` instead (checkout_sync.py, claude-clone-sync.sh, CI's setup
-# action), so a root importer of daniel-box's checkout or the agent clone still finds bytecode
-# the syncing user wrote. A session worktree's venv goes uncompiled.
+# DECIDED: no `compile-bytecode` here. uv applies it to the sync inside every `uv run`, which then
+# recompiles the venv on each call. The explicit syncs pass `--compile-bytecode` instead.
 
 # PyYAML ships no wheel for some interpreters, and a source build without libyaml's headers silently
 # falls back to the pure-Python parser.
@@ -40,7 +35,7 @@ default-groups = ["dev", "lint"]     # `uv run` installs both; UV_NO_DEV drops o
 # DECIDED: the rev tracks the newest dotfiles commit, not the mirror's verified tag (operator ruling
 # 2026-12-17, #12395); the reasons are beside DOTFILES_SHA.
 [tool.uv.sources]
-claude-worktree = { git = "https://github.com/DanielH2018/dotfiles", rev = "ef2784e687f620c116b050134e55faa6805e0c71", subdirectory = "home/dot_local/share/claude-worktree" }
+claude-worktree = { git = "https://github.com/DanielH2018/dotfiles", rev = "7f7eb696f22d5308e6127bc85baad45f0634319e", subdirectory = "home/dot_local/share/claude-worktree" }
 
 [tool.uv.extra-build-variables]
 pyyaml = { PYYAML_FORCE_LIBYAML = "1" }
@@ -108,7 +103,7 @@ lint = [
   # diagnostics get read. The nodejs extra installs Node as a locked wheel, so the hook
   # downloads no Node at run time.
   "vulture>=2.16",                  # dead-name gate (prek hook); [tool.vulture] holds its ignore list
-  "rumdl==0.4.3",                  # markdownlint's rule set for CLAUDE.md (the `rumdl` prek hook);
+  "rumdl==0.4.2",                  # markdownlint's rule set for CLAUDE.md (the `rumdl` prek hook);
   # [tool.rumdl] holds its config. Pinned exactly for pyright's reason: a
   # release can add a rule and turn master red on an unrelated PR.
   "claude-worktree",                # signatures for pyright only; scripts/lib/_claude_worktree.py
@@ -121,7 +116,7 @@ testpaths = [                        # single source of truth for WHAT runs
   "k8s/roles/*/tests",       # every k8s role's own logic tests
   "k8s/roles/home-assistant/simulator/tests",
   ".claude/hooks",
-  "scripts",                         # closes the smoke_extract CI gap
+  "scripts",
   "evals",                                         # homelab eval-case schema validation
   "hosts/lib/tests",                               # the scripts the host packages ship
   "hosts/tests",                                   # guards over the host packages and components
@@ -130,7 +125,7 @@ testpaths = [                        # single source of truth for WHAT runs
 # `-n auto` is set here so a bare `uv run pytest` gets it; the suite is order-independent, so fix a
 # test that writes shared state rather than dropping it.
 addopts = "-n auto --dist loadscope --no-loadscope-reorder -m 'not ui and not image' --strict-markers --strict-config -p leakguard -p slot_gate -p xdist_width -p render_share -p phase_timing -p named_files -p heavy_first -p failure_report -p hypothesis_profiles"
-# /tmp is a tmpfs on daniel-box, so a kept `tmp_path` tree holds RAM there.
+# A kept `tmp_path` tree stays on the root filesystem until it ages out or the host reboots.
 tmp_path_retention_policy = "failed"
 # Every warning is a failure: a DeprecationWarning from a dependency bump surfaces on the PR that
 # bumps it.
@@ -166,8 +161,8 @@ pythonpath = [
   # tests/services/crowdsec imports crowdsec_verify.py by bare name, which otherwise resolves only
   # when a crowdsec role test collected first.
   "k8s/roles/crowdsec/files",
-  # vault-mcp's image ships homelab-mcp's safe_reads.py beside vault_server.py, so its tests
-  # import it from here.
+  # vault-mcp's image ships homelab-mcp's safe_reads.py and refusing_server.py beside
+  # vault_server.py, so its tests import them from here.
   "k8s/roles/homelab-mcp/files",
   "k8s/roles/home-assistant/simulator",
   "scripts/renderer/job_files",
@@ -181,7 +176,6 @@ pythonpath = [
   "hosts/components/worktree-holders/files",
   "hosts/components/gh-quota/files",
   "hosts/components/aide-scan/files",
-  "hosts/components/tmp-quota/files",
   "hosts/components/pi-power-wake/files",
   # `scripts` is the one import root (docs/adr/0039-scripts-is-installed-in-place.md): every
   # module under it imports dotted, `from lib.git import git`. No subdirectory is listed, because
@@ -235,7 +229,7 @@ forbidden_modules = ["dev.findings"]
 [[tool.importlinter.contracts]]
 name = "probe_lib's split-out leaves never import the module they left"
 type = "forbidden"
-source_modules = ["diagnostics.probe_lib.health_cronjob", "diagnostics.probe_lib.health_docker", "diagnostics.probe_lib.health_rollout"]
+source_modules = ["diagnostics.probe_lib.cluster_ip", "diagnostics.probe_lib.health_cronjob", "diagnostics.probe_lib.health_rollout"]
 forbidden_modules = ["diagnostics.probe_lib.health"]
 
 [[tool.importlinter.contracts]]
@@ -304,12 +298,8 @@ cache = false
 [tool.ruff]
 # One minor behind `requires-python`: ruff supports py315 only in preview and warns on every run.
 target-version = "py314"
-# DECIDED: Markdown stays out of ruff's scope. ruff 0.16 began formatting Python code
-# blocks inside .md, which pulled every prose file in the repo into a gate whose stated
-# job is first-party Python — and its output mangles the plan docs, exploding readable
-# two-element dict keys across four lines. Excluding *.md holds the gate to the same
-# Python files ruff 0.15 covered; `uv run ruff format --check` prints the count, so
-# don't restate one here.
+# DECIDED: Markdown stays out of ruff's scope. ruff formats Python code blocks inside .md, and its
+# output spreads the dict keys of a plan doc over several lines.
 extend-exclude = [
   "*.md",
 ]
@@ -360,11 +350,6 @@ extend-exclude = [
 #   typing pass has annotated so far; the per-file-ignores glob below names them. A slice that
 #   annotates a tree adds it to that glob.
 #
-# DECIDED: BLE001 and ARG005 stay off. A lambda with an unused argument is a callback. The
-# blind excepts outside tests sit at boundaries built not to crash, which are the hooks, the
-# monitor-bridge checks and the byte-pinned karakeep script, and S110 and S112 already cover
-# the swallowing forms. (ADR-0040)
-#
 # DOCSTRING LAYOUT (D205/D415/D212/D209/D210) IS THE ONE EXCEPTION to "bug-catching rules only",
 # and it is a narrow one. Those five check the SHAPE of a docstring that already exists: a
 # one-line summary ending in `.`, `?` or `!`, a blank line, the body, and the closing quotes on
@@ -378,6 +363,10 @@ extend-exclude = [
 # API, non-trivial in size, or non-obvious in logic. Selecting them means writing docstrings
 # on mostly-trivial functions — a wider rule than the docstring-layout rules above, so it
 # needs its own argument.
+#
+# DECIDED: BLE001 and ARG005 stay off. A lambda with an unused argument is a callback, and the
+# blind excepts outside tests sit at boundaries built not to crash, such as the hooks and the
+# monitor-bridge checks. (ADR-0040)
 select = [
   "F", "E9", "E402", "E711", "E712", "E722", "B",
   "DTZ",
@@ -564,7 +553,6 @@ extraPaths = [
   "hosts/components/worktree-holders/files",
   "hosts/components/gh-quota/files",
   "hosts/components/aide-scan/files",
-  "hosts/components/tmp-quota/files",
   "hosts/components/pi-power-wake/files",
   "hosts/components/github-checks/files",
   "hosts/lib",
@@ -579,10 +567,8 @@ extraPaths = [
   ".claude/hooks",
   "k8s/roles/autofix-bridge/files",
   "k8s/roles/configarr/files",
-  "k8s/roles/bazarr/files",
   "k8s/roles/qbittorrent/files",
   "k8s/roles/pihole/files",
-  "k8s/roles/arr-notification/files",
   "k8s/roles/lidarr/files",
   "k8s/roles/freshrss/files",
   "scripts/renderer/job_files",

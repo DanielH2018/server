@@ -60,21 +60,10 @@ def test_an_entry_dumps_to_yaml_as_a_plain_mapping():
         "misspelt-tier",
         "group-as-tier-has-no-single-priority-class",
         "misspelt-key",
-        "compose-only-key",
+        "key-no-entry-carries",
         "port-as-string",
     ],
 )
 def test_a_malformed_list_is_refused(raw, message):
     with pytest.raises(ContainerEntryError, match=message):
         parse_containers_list(raw)
-
-
-def test_compose_services_takes_its_own_keys_and_refuses_a_k8s_one():
-    [entry] = parse_containers_list(
-        [{"name": "alloy", "networks": ["proxy"], "port": 1}], key="compose_services"
-    )
-    assert entry == {"name": "alloy", "networks": ["proxy"], "port": 1}
-    with pytest.raises(ContainerEntryError, match="has unknown key 'hostname'"):
-        parse_containers_list(
-            [{"name": "alloy", "hostname": "x"}], key="compose_services"
-        )

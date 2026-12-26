@@ -37,14 +37,14 @@ from renderer.renderer_lib import host as host_mode
 
 NUT_DEFAULTS = K8S_ROLES / "nut" / "defaults" / "main.yml"
 NUT_COMPONENT = REPO / "hosts" / "components" / "nut-secondary" / "component.yml"
-NUT_TIMER = NUT_COMPONENT.parent / "units" / "homelab-ups-watchdog.timer.j2"
 NUT_WATCHDOG_UNIT = NUT_COMPONENT.parent / "units" / "homelab-ups-watchdog.service.j2"
 
-# A floor, not a guarantee: runtime falls with battery age and load, so the ceiling below reserves a
-# large slice.
-MEASURED_RUNTIME_S = 987
-# Deliberately generous: it also covers the runtime this UPS will not have in two years.
-SHUTDOWN_RESERVE_S = 300
+# The lowest `battery.runtime` the UPS has reported (`k8s/roles/nut/CLAUDE.md`). Runtime falls with
+# battery age and load, so read it again before raising the delay.
+MEASURED_RUNTIME_S = 765
+# The slowest poweroff on record (184 s), up to 22 s of unmounts after the journal stops, and
+# 25 s for both hosts to see FSD.
+SHUTDOWN_RESERVE_S = 184 + 22 + 25
 # Residential outages are mostly shorter than this, and stopping inside that window trades a clean
 # shutdown for a full cluster restart.
 BLIP_RIDE_OUT_S = 300
@@ -161,7 +161,7 @@ def test_the_repos_onbatt_delay_suits_its_arming():
 
 def test_a_delay_inside_the_band_is_clean():
     assert onbatt_delay_verdict(300, True) is None
-    assert onbatt_delay_verdict(687, True) is None
+    assert onbatt_delay_verdict(534, True) is None
 
 
 def test_a_delay_below_the_blip_window_is_flagged():
@@ -170,7 +170,7 @@ def test_a_delay_below_the_blip_window_is_flagged():
 
 
 def test_a_delay_that_outlasts_the_battery_is_flagged():
-    assert onbatt_delay_verdict(900, True) is not None
+    assert onbatt_delay_verdict(535, True) is not None
 
 
 def test_the_band_binds_only_once_a_second_host_is_armed():
@@ -333,10 +333,9 @@ def test_the_watchdog_logs_above_the_journald_store_cap():
 
 def test_the_watchdog_is_armable_and_armed():
     assert NUT_HOST_DEFAULTS["nut_host_watchdog_armed"] is True
-    assert NUT_HOST_DEFAULTS["nut_host_watchdog_interval_minutes"] == 10
-    assert "*:0/{{ nut_host_watchdog_interval_minutes }}" in NUT_TIMER.read_text()
     component: dict = as_object(
         yaml_fast.safe_load(NUT_COMPONENT.read_text()), "nut-secondary component.yml"
     )
     enable = component["enable"]
+    assert component["checks"]["ups-secondary-health"]["on_calendar"] == "*:0/10"
     assert enable["homelab-ups-watchdog.timer"]["when"] == "nut_host_watchdog_armed"

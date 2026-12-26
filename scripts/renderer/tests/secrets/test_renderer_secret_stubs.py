@@ -13,7 +13,7 @@ from renderer.template_filters.secret_stubs import (
     homelab_unstubbed_keys,
 )
 
-GA = "google_assistant_service_account"
+ACCOUNT = "mullvad_account"
 DNS_LABEL = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
 
 
@@ -30,7 +30,7 @@ def test_every_stub_is_a_dns_label():
     }
     assert not bad
     assert stubs["email"] == "stub-email"
-    assert stubs[GA] == "stub-google-assistant-service-account"
+    assert stubs[ACCOUNT] == "stub-mullvad-account"
 
 
 def test_unstubbed_keys_of_the_full_stub_map_is_clean():
@@ -44,7 +44,7 @@ def test_unstubbed_keys_names_exactly_the_changed_or_missing_key_is_flagged():
     changed = stubs | {"email": "a@example.org"}
     assert homelab_unstubbed_keys(list(stubs), changed) == ["email"]
     assert homelab_unstubbed_keys(list(stubs), list(changed.values())) == ["email"]
-    missing = {key: value for key, value in stubs.items() if key != GA}
-    assert homelab_unstubbed_keys(list(stubs), missing) == [GA]
+    missing = {key: value for key, value in stubs.items() if key != ACCOUNT}
+    assert homelab_unstubbed_keys(list(stubs), missing) == [ACCOUNT]
     with pytest.raises(ValueError, match="keys but"):
-        homelab_unstubbed_keys(["email", GA], ["stub-email"])
+        homelab_unstubbed_keys(["email", ACCOUNT], ["stub-email"])

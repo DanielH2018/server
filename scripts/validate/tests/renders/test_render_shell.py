@@ -73,7 +73,6 @@ def test_discover_templates_finds_the_known_set():
         "promote-window-end.sh.j2",
         "pi-sd-health.sh.j2",
         "pi-gz-integrity.sh.j2",
-        "pi-recovery-health.sh.j2",
         "pi-watchdog-health.sh.j2",
         "pi-audit-health.sh.j2",
         "pi-journal-warnings-health.sh.j2",
@@ -92,6 +91,15 @@ def test_discover_templates_finds_the_known_set():
         "claude-guardrail-audit.sh.j2",
         "mkv-attachment-repair-health.sh.j2",
         "claude-agent-setup.sh.j2",
+        "claude-update.sh.j2",
+        "host-maintenance.sh.j2",
+        "kubelet-shutdown-lock-check.sh.j2",
+        "pi-power-wake.sh.j2",
+        "pi-wireguard-check.sh.j2",
+        "sd-card-health.sh.j2",
+        "systemd-units-check.sh.j2",
+        "ucf-dist-check.sh.j2",
+        "wired-gateway-check.sh.j2",
     }
 
 
@@ -168,7 +176,6 @@ def test_run_fails_closed_when_shellcheck_missing():
 
 
 def test_run_writes_its_rendered_scripts_on_disk(tmp_path):
-    # /tmp is a tmpfs with a per-user quota that other sessions' files can fill.
     log = tmp_path / "linted"
     tools = fake_bin(tmp_path, shellcheck=f'#!/bin/sh\nprintf "%s\\n" "$@" > {log}\n')
     v.run(lambda _line: None, which=lambda _name: str(tools / "shellcheck"))
@@ -197,12 +204,10 @@ def test_a_host_components_templates_are_discovered():
 def test_component_defaults_and_host_reach_the_render_context():
     # A component has no role defaults file: its defaults are component.yml's `defaults:` map, and
     # its host is the one whose package lists it.
-    path = v.COMPONENTS / "pi-heartbeats" / "templates" / "pi-recovery-health.sh.j2"
+    path = v.COMPONENTS / "pi-heartbeats" / "templates" / "pi-sd-health.sh.j2"
     ctx = v.template_context(path)
-    assert ctx["optimize_pi_recovery_restart_enabled"] is True
-    # autoheal runs only on daniel-pi, so its compose_services entry proves the host layer is the
-    # Pi's.
-    assert any(c["name"] == "autoheal" for c in ctx["compose_services"])
+    assert ctx["optimize_pi_gz_integrity_state_file"].startswith("/var/lib/")
+    assert ctx["server_ip"] == host_vars("daniel-pi")["server_ip"]
 
 
 def test_hostvars_carries_every_hosts_inventory_address():

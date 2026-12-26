@@ -71,10 +71,10 @@ Recovery has three independent legs: **B2** holds the data, an **out-of-band age
 decrypts the secrets, and **GitHub** holds the only off-site copy of the encrypted
 secrets, every role and every host package. The age key alone can't reconstruct the secrets, so a
 simultaneous loss of the hosts *and* the GitHub repo would strand the B2 credentials.
-Close that leg by keeping the complete kit in ONE off-site place: the age key plus a repo
-bundle refreshed whenever the key backup is (or after a secret changes), with the
-`claude` issue register and Claude's memory notes beside it. Run the block on daniel-box, which
-holds the notes:
+Close that leg by keeping the kit off-site: a repo bundle, refreshed after a secret changes,
+with the `claude` issue register and Claude's memory notes beside it. The age key is kept
+outside the lab too, apart from the kit, as item 1 of [the recovery kit](break-glass.md)
+says. Run the block on daniel-box, which holds the notes:
 
 ```bash
 git bundle create "homelab-$(date +%F).bundle" --all
@@ -82,7 +82,7 @@ uv run python scripts/dev/findings.py export --out "homelab-register-$(date +%F)
 (umask 077 && tar -czf "homelab-memory-$(date +%F).tar.gz" "$HOME"/.claude/projects/*/memory)
 uv run python scripts/secrets_mgmt/recovery_kit.py record   # then commit secrets/recovery_kit.yml
 # recover: git clone homelab-YYYY-MM-DD.bundle server
-#   then, operator-only: sops -d needs the age key beside it, and prints every secret
+#   then, operator-only: sops -d needs the recovery age key, and prints every secret
 ```
 
 `recovery_kit.py record` writes the refresh date to `secrets/recovery_kit.yml`, the only
@@ -91,8 +91,8 @@ record of the kit's age. The daily secret-rotation audit on daniel-box runs
 `MAX_AGE_DAYS` in `scripts/secrets_mgmt/recovery_kit.py`.
 `uv run python scripts/secrets_mgmt/recovery_kit.py check` prints which condition failed: a
 stamp that is missing, unreadable, dated after today, or older than `MAX_AGE_DAYS`. The audit writes that verdict to
-its own `recovery-kit` check, and `RecoveryKitStale` fires on it. The kit's verdict stays out
-of `SecretRotationAuditFailed`, so a stale kit cannot hide an overdue secret. A fresh `record`
+its own `recovery-kit` check, and `CheckFailed` fires on it. The kit's verdict stays out
+of the secret-rotation audit's, so a stale kit cannot hide an overdue secret. A fresh `record`
 clears the alert at the next daily audit run. No CI check reads the stamp's age, so an old
 kit never turns a PR red.
 
@@ -143,7 +143,6 @@ the per-volume map and each exclusion's rationale:
   has run that many weeks.
 - **No-backup** (the listed volumes plus every `longhorn-nobackup` PV): rebuilt, not
   restored. The notable rebuild paths:
-  `scrutiny` (TSDB refills from collector runs),
   Pi-hole (`pihole -g` rebuilds gravity; config is rendered from the repo), `vault-mcp` (syncs
   again from `livesync`, but only with both of its volumes empty: see
   `k8s/roles/vault-mcp/CLAUDE.md`), registry/caches/TSDBs (repopulate on use).
@@ -153,7 +152,8 @@ the per-volume map and each exclusion's rationale:
 - **The media library has no backup.** `media-data` is not a Longhorn volume, so the tier
   table above does not list it. The `media-volume` role declares it as a local
   PersistentVolume at `/srv/media` on daniel-box's root disk, and no job copies that directory
-  off the host. Losing the disk loses the library, and the *arr apps re-fetch it.
+  off the host. Losing the disk loses the library. The *arr apps fetch films, shows and full
+  albums again, but not the single songs picked by hand.
 - Restores are **crash-consistent** block snapshots: SQLite DBs recover as-of-last-
   checkpoint via their own journal.
 
@@ -347,7 +347,7 @@ check after a real loss of daniel-box, so when a step is unclear, keep the volum
 
     A match is a copy to keep, so delete neither the Orphan nor the volume. Deleting an Orphan
     deletes its directory. Longhorn documents how to
-    [export a volume from one replica directory](https://longhorn.io/docs/1.13.0/advanced-resources/data-recovery/export-from-replica/).
+    [export a volume from one replica directory](https://longhorn.io/docs/1.13.1/advanced-resources/data-recovery/export-from-replica/).
 
 1. Confirm the answer on the disk (**operator-only**, on daniel-server). A usable copy has a
    directory named as DIR shows, with a `volume-head-*.img` file in it. No directory for the
@@ -872,7 +872,7 @@ against the volume's default target.
 
 **Scheduled since 2026-08-19; nightly and rotating since 2026-08-20.**
 The CronJob `longhorn-restore-drill` in `homelab` (`k8s/roles/longhorn-restore-drill/`,
-script `longhorn-restore-drill.sh.j2`) is scheduled for 04:10 UTC every night, running since
+script `longhorn-restore-drill.sh.j2`) is scheduled for 02:10 and 04:10 UTC every night, running since
 H2.3e, in place of the root cron and `/usr/local/bin/longhorn-restore-drill.sh` that ran it until
 H2.3d. Each run restores the
 newest backup of ONE volume into a throwaway volume,
@@ -882,10 +882,10 @@ a pinned backup ID dies the day retention deletes it.
 
 **Which volume rotates.** Candidates are every volume carrying a
 `recurring-job-group.longhorn.io/*` label other than `no-backup` — the same selector check 4 uses,
-and the only one that cannot drift from what the RecurringJobs really select. Each night the
-least-recently-*attempted* candidate is drilled, so a full cycle takes one night per candidate.
+and the only one that cannot drift from what the RecurringJobs really select. Each run drills
+the least-recently-*attempted* candidate, so a full cycle takes one night per two candidates.
 The drill writes the candidates to the `candidates` key of the ConfigMap
-`longhorn-restore-drill-stamps`, one per line, so counting that key's lines gives the cycle length
+`longhorn-restore-drill-stamps`, one per line, so half that key's line count is the cycle length
 in nights. Ordering by attempt rather than by success
 is deliberate: a volume that fails every drill would otherwise stay the least-recently succeeded
 forever, be picked every night, and starve every other candidate.
@@ -900,7 +900,7 @@ target is proven on the nights its own volumes are drilled. R2 restores are free
 month, zero egress), and the 16 MiB block change of 2026-08-19 cut B2's per-restore cost eightfold
 — a whole cycle now costs less than one day's measured baseline Class B spend.
 
-**Checks 7 and 8 of the backup heartbeat watch it**, and they answer different questions. Check 7
+**Checks 7, 8 and 13 of the backup heartbeat watch it**, and they answer different questions. Check 7
 is liveness: the drill writes the ConfigMap's `last-success` key only after its data
 assertions pass, and check 7 pages when that stamp is missing, unparseable, or older than
 `k3s_longhorn_restore_drill_max_age_days` (3 — two tolerated bad nights). It fails closed: a drill
@@ -915,6 +915,10 @@ candidate volume restored. It reads the candidate list the drill publishes to th
 fresh deploy does not page for volumes whose turn has not come, and neither does a volume that
 joins the backup set later. A rotation-wide start date would flag every such volume the day it
 joined.
+
+Check 13 names a volume that failed its drill and the one retry. `LonghornRestoreTestFailed`
+pages it as a critical alert of its own, one per volume, about an hour after the failed retry
+starts. *A volume failed its restore test twice* below has the steps.
 
 The candidate list is written after the drill's `actualSize` cap
 (`k3s_longhorn_restore_drill_max_actual_bytes`), so a volume that grows past the cap would leave
@@ -931,7 +935,7 @@ one volume name per line, and the heartbeat pages naming it. A volume that is bo
 and unbound is listed only in `excluded_oversize`. The page clears on the next drill run after a
 PVC is bound to the volume again, the volume is deleted, or it moves to `no-backup`.
 
-**The drill's stamps live in a ConfigMap.** The drill, checks 7 and 8, gate 2 of
+**The drill's stamps live in a ConfigMap.** The drill, checks 7, 8 and 13, gate 2 of
 `docs/recovery/upgrades/longhorn-upgrade.md` and the drill's row of `docs/reference/state.md` each use the
 ConfigMap `longhorn-restore-drill-stamps` in `k8s_namespace` (`homelab`).
 The drill reads it once per run with `get` and writes each stamp with a merge `patch`. A missing
@@ -948,6 +952,7 @@ ConfigMap that does not exist fails the run with `stamp ConfigMap absent`. The k
 | `success.<pvc>` | the epoch of the candidate's last passing drill |
 | `sqlite.<pvc>`, `postgres.<pvc>` | `<epoch> checked=<n>`, the databases of each kind on the last passing drill; only the drill reads these |
 | `attempts.<pvc>`, `retries.<pvc>` | the epoch of the last attempt and retry; only the drill reads these |
+| `failing.<pvc>` | the epoch of the first retry since the candidate's last pass, which check 13 compares with `success.<pvc>` |
 
 An absent ConfigMap, or one with no `last-success`, is a drill that has never passed: check 7
 pages, the upgrade gate fails gate 2, and the state page shows the row as never run. No reader
@@ -959,8 +964,30 @@ coverage window passes instead of skipping it. Check 8 also pages at once when t
 list is non-empty and no candidate has a seen entry, because that means the drill's state did
 not persist.
 
-What is still not covered: each night proves one volume, so at any moment the fleet-wide claim is
+What is still not covered: each night proves two volumes, so at any moment the fleet-wide claim is
 "every volume restored within the last cycle," not "every volume restores right now." A full-cluster restore is also still rationed: at 16 MiB blocks
 (set 2026-08-19) new volumes cost ~8x less to restore, but existing volumes remain at 2 MiB until
 recreated. Lean on the 7-day hidden-version window (`daysFromHidingToDeleting: 7` on the bucket)
 if something looks wrong mid-restore.
+
+### A volume failed its restore test twice
+
+`LonghornRestoreTestFailed` names the volume. It also says how many days the last good copy is
+kept: the newest backup that passed a test, until its job's `retain` deletes it. The copies made
+since then are untested, and the newest of them failed.
+
+The alert stays until that volume passes a test. Another volume's pass does not clear it, and
+neither does a third failure. A volume that leaves the drill's candidates clears it too, and the
+oversize, no-PVC and tier checks report that volume.
+
+1. Read the reason: `probe.py loki-query '{container="longhorn-restore-drill"} |= "FAIL"'`.
+2. If the backup store refused the read, the data may be good. `cannot find volume.cfg in
+   backupstore` is how B2 at its daily cap reads. Fix the store first, then go to step 4.
+3. If the restored data is bad, find out whether the live volume is bad too. If the live volume is
+   good, take a backup of it with `backupMode: full`, which is **operator-only**. An ordinary
+   backup skips every block the store already holds, the damaged one included. If the live volume
+   is bad, restore the last good copy before its job deletes it (*Restoring one claim on a healthy
+   cluster*).
+4. Test the volume again without waiting for its turn. The pinned Job is **operator-only**, and
+   `docs/hosts/k3s-node-plane-crons-and-incidents.md` has its command. A pass clears the alert
+   within about 40 minutes.

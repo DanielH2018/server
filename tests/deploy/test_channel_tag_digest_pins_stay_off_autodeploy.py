@@ -12,15 +12,8 @@ automerge either (test_renovate_automerge_follows_the_autodeploy_denylist.py), s
 expensive role a human reads the PR as well as deploying it.
 
 # DECIDED: the class is accepted for the services whose regression is cheap, and fenced by the
-# auto-deploy denylist for the ones whose regression is not. Censused 2026-12-10: 3 k8s roles
-# carry this pin shape, littlelink, dri-device-plugin and texbrain, because their images publish
-# no version tag; no other role pins `:latest`. dri-device-plugin is denied auto-deploy. The two
-# that remain eligible are front-ends on `:latest`, where a backwards step costs a
-# redeploy. Option 3 in the issue (a CI job resolving each digest to a version) buys a version
-# comparison for those two at the price of a network transport nothing else in CI needs;
-# option 1's ledger costs a manual append per bump on each automerged pin. Neither is worth it
-# at that exposure. What this file makes executable is the FENCE rather than the acceptance:
-# an expensive role may not carry an unreadable pin while it is auto-deployable.
+# auto-deploy denylist for the ones whose regression is not, because an image that publishes no
+# version tag has no better pin.
 
 Run: uv run pytest tests/deploy/test_channel_tag_digest_pins_stay_off_autodeploy.py
 """

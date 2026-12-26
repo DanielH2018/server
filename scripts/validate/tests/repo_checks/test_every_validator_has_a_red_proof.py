@@ -4,8 +4,8 @@
 CLAUDE.md requires this of any new validator, guard, health check or probe: one input it must
 accept, and one it must reject. A rule that lives only in prose is not enforced, and the repo has
 paid for that twice — `volume-claim`'s short-circuit shipped behind 16 passing tests and a
-mutation test, then fired for 0 of 25 claims across two full deploys; `image-smoke`'s bare-boot
-rule never caught a real image problem across 11 failures. Both read green throughout. A check is
+mutation test, then fired for 0 of 25 claims across two full deploys; the bare-boot rule of an
+image check, deleted since, never caught a real image problem across 11 failures. Both read green throughout. A check is
 only ever observed passing, so without the rejecting half there is no evidence it can fail.
 
 WHAT THIS ENFORCES, AND WHAT IT CANNOT. It looks for a red-proof SIGNAL in the test module's
@@ -85,7 +85,7 @@ def test_every_validator_has_a_proof_it_can_go_red(validator: Path):
     assert RED_PROOF.search(tests.read_text(errors="replace")), (
         f"{tests.name} never asserts that {validator.name} reports a problem. Add the rejecting "
         f"half: an input the validator must flag, asserted on the problem list it returns. "
-        f"test_render_compose.py is the worked example — every rule there is a "
+        f"test_validate_alert_rules.py is the worked example — every rule there is a "
         f"`..._is_clean` / `..._is_flagged` pair."
     )
 

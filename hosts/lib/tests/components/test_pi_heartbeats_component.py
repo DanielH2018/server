@@ -2,7 +2,7 @@
 
 The scripts' own behaviour is run against stubs in `hosts/tests/test_pi_*.py`. These
 tests hold what the move added: the units that run the scripts, the absence of any credential
-or push in the two token heartbeats, the copied push helper the Pi's scans still source, and the
+or push in the SD-health heartbeat, the copied push helper the Pi's scans still source, and the
 Autonomous-role contract in the component's `CLAUDE.md`.
 
 Run: uv run pytest hosts/lib/tests/components/test_pi_heartbeats_component.py
@@ -20,10 +20,6 @@ from renderer.renderer_lib import host as host_mode
 
 UNITS = "/usr/lib/systemd/system"
 LIB = "/usr/lib/homelab"
-TOKEN_SERVICES = {
-    "homelab-pi-sd-health.service": "pi-sd-health",
-    "homelab-pi-recovery.service": "pi-recovery-health",
-}
 
 
 @pytest.fixture(scope="module")
@@ -36,7 +32,7 @@ def _text(package: host_mode.Package, dst: str) -> str:
 
 
 def test_the_component_ships_its_units_and_links_its_timers(package):
-    names = ("sd-health", "gz-integrity", "recovery", "watchdog-health", "audit-health")
+    names = ("sd-health", "gz-integrity", "watchdog-health", "audit-health")
     units = {
         f"homelab-pi-{name}.{kind}" for name in names for kind in ("service", "timer")
     }
@@ -49,7 +45,6 @@ def test_each_service_runs_its_script_as_sys_user(package):
     for service, script in (
         ("homelab-pi-sd-health.service", "pi-sd-health"),
         ("homelab-pi-gz-integrity.service", "pi-gz-integrity"),
-        ("homelab-pi-recovery.service", "pi-recovery-health"),
         ("homelab-pi-watchdog-health.service", "pi-watchdog-health"),
         ("homelab-pi-audit-health.service", "pi-audit-health"),
     ):
@@ -58,30 +53,6 @@ def test_each_service_runs_its_script_as_sys_user(package):
         assert f"ExecStart={LIB}/{script}\n" in unit, service
         assert "LogsDirectory=pi-health\n" in unit, service
         assert package.files[f"{LIB}/{script}"][1] == 0o755
-
-
-def _runs_docker(script: str) -> bool:
-    """Whether a script invokes the docker CLI, ignoring comments."""
-    return any(
-        re.search(r"(^|[\s(\"`$])docker\s", line.split("#", 1)[0])
-        for line in script.splitlines()
-    )
-
-
-def test_each_service_that_runs_docker_grants_the_docker_group(package):
-    # No task adds sys_user to `docker`, so each unit that needs the group grants it.
-    runs_docker = []
-    for name in package.units():
-        if not name.startswith("homelab-pi-") or not name.endswith(".service"):
-            continue
-        unit = _text(package, f"{UNITS}/{name}")
-        program = unit.split("ExecStart=", 1)[1].split()[0]
-        if program not in package.files:
-            continue
-        if _runs_docker(_text(package, program)):
-            runs_docker.append(name)
-            assert "SupplementaryGroups=docker\n" in unit, name
-    assert "homelab-pi-recovery.service" in runs_docker
 
 
 def credential_problems(unit: str, script: str) -> list[str]:
@@ -96,12 +67,9 @@ def credential_problems(unit: str, script: str) -> list[str]:
     return problems
 
 
-@pytest.mark.parametrize("service", sorted(TOKEN_SERVICES))
-def test_a_heartbeat_unit_loads_no_credential_and_its_script_reads_none(
-    package, service
-):
-    unit = _text(package, f"{UNITS}/{service}")
-    script = _text(package, f"{LIB}/{TOKEN_SERVICES[service]}")
+def test_the_sd_health_unit_loads_no_credential_and_its_script_reads_none(package):
+    unit = _text(package, f"{UNITS}/homelab-pi-sd-health.service")
+    script = _text(package, f"{LIB}/pi-sd-health")
     assert credential_problems(unit, script) == []
     assert "/etc/homelab/interim" not in unit
 
@@ -118,11 +86,10 @@ def test_credential_problems_is_flagged_on_a_unit_that_still_loads_one():
 
 
 def test_the_check_library_is_a_byte_copy_of_initial_setups(package):
-    # M6 B5: the two token scripts write their textfile verdict through it.
     source = REPO / host_mode.SHARED_FILES["homelab-check-lib.sh"]
     assert package.files[f"{LIB}/homelab-check-lib.sh"] == (source.read_bytes(), 0o644)
-    for script in ("pi-sd-health", "pi-recovery-health"):
-        assert f"source {LIB}/homelab-check-lib.sh" in _text(package, f"{LIB}/{script}")
+    script = _text(package, f"{LIB}/pi-sd-health")
+    assert f"source {LIB}/homelab-check-lib.sh" in script
 
 
 def test_the_integrity_timer_primes_its_verdict_on_start(package):

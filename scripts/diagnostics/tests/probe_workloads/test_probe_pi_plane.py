@@ -1,9 +1,4 @@
-"""`probe.py targets --pi` and `probe.py pi containers`: first-command triage for daniel-pi.
-
-The cluster gets `targets`, `alerts` and `health --docker` for a first read of
-what's wrong; daniel-pi runs no kubelet and none of them see it. This is the Docker-plane
-equivalent.
-"""
+"""`probe.py targets` and `probe.py targets --pi`, the first read of what Prometheus scrapes."""
 
 import argparse
 import json
@@ -20,12 +15,8 @@ from lib.kubectl import WrongCluster
 PROMETHEUS_TEMPLATE_TEXT = pi_plane.PROMETHEUS_TEMPLATE_PATH.read_text()
 
 
-def test_declared_pi_job_names_finds_exactly_the_known_three():
-    assert pi_plane.declared_pi_job_names(PROMETHEUS_TEMPLATE_TEXT) == {
-        "node-pi",
-        "dockerd-pi",
-        "containerd-pi",
-    }
+def test_declared_pi_job_names_finds_the_pis_one_job():
+    assert pi_plane.declared_pi_job_names(PROMETHEUS_TEMPLATE_TEXT) == {"node-pi"}
 
 
 def test_declared_pi_job_names_ignores_a_pod_discovery_job():
@@ -59,84 +50,30 @@ def _targets_body(*active: JsonObject) -> JsonObject:
 
 
 def test_format_pi_targets_all_up_is_clean():
-    declared = {"node-pi", "dockerd-pi"}
-    active = [_target("node-pi"), _target("dockerd-pi")]
+    declared = {"node-pi", "other-pi"}
+    active = [_target("node-pi"), _target("other-pi")]
     text, code = pi_plane.format_pi_targets(declared, active)
     assert code == 0
     assert "2/2 daniel-pi targets up" in text
 
 
 def test_format_pi_targets_flags_a_down_job():
-    declared = {"node-pi", "dockerd-pi"}
+    declared = {"node-pi", "other-pi"}
     active = [
         _target("node-pi"),
-        _target("dockerd-pi", health="down", last_error="timeout"),
+        _target("other-pi", health="down", last_error="timeout"),
     ]
     text, code = pi_plane.format_pi_targets(declared, active)
     assert code == 1
-    assert "dockerd-pi: down — timeout" in text
+    assert "other-pi: down — timeout" in text
 
 
 def test_format_pi_targets_flags_a_declared_job_gone_missing():
-    declared = {"node-pi", "dockerd-pi"}
+    declared = {"node-pi", "other-pi"}
     active = [_target("node-pi")]
     text, code = pi_plane.format_pi_targets(declared, active)
     assert code == 1
-    assert "dockerd-pi: MISSING" in text
-
-
-def test_the_pis_own_shell_lists_its_containers():
-    argv = pi_plane.pi_containers_argv("daniel-box")
-    assert argv[-2:] == ["daniel-pi", "docker inspect $(docker ps -aq)"]
-
-
-def _container(
-    name, status="running", health=None, networks=("proxy",), image="x:latest"
-):
-    state: dict[str, object] = {"Status": status}
-    if health:
-        state["Health"] = {"Status": health}
-    return {
-        "Name": f"/{name}",
-        "Config": {"Image": image},
-        "State": state,
-        "NetworkSettings": {"Networks": {n: {} for n in networks}},
-    }
-
-
-def test_format_pi_containers_all_clean():
-    containers = [_container("glances"), _container("wg-easy", health="healthy")]
-    text, code = pi_plane.format_pi_containers(containers)
-    assert code == 0
-    assert "all 2 containers clean" in text
-
-
-def test_format_pi_containers_flags_a_detached_running_container():
-    containers = [_container("wg-easy", networks=())]
-    text, code = pi_plane.format_pi_containers(containers)
-    assert code == 1
-    assert "DETACHED" in text
-
-
-def test_format_pi_containers_flags_an_unhealthy_container():
-    containers = [_container("wg-easy", health="unhealthy")]
-    text, code = pi_plane.format_pi_containers(containers)
-    assert code == 1
-    assert "health=unhealthy" in text
-
-
-def test_format_pi_containers_does_not_flag_a_merely_stopped_container():
-    # A stopped-but-not-detached container is not this check's job: gating on any non-running
-    # container would read red on a normal day.
-    containers = [_container("old-helper", status="exited", networks=())]
-    text, code = pi_plane.format_pi_containers(containers)
-    assert code == 0
-    assert "status=exited" in text
-
-
-def test_format_pi_containers_empty_is_a_failure_not_a_pass():
-    _text, code = pi_plane.format_pi_containers([])
-    assert code == 1
+    assert "other-pi: MISSING" in text
 
 
 def test_run_pi_targets_dry_run_prints_the_curl(capsys):
@@ -145,21 +82,15 @@ def test_run_pi_targets_dry_run_prints_the_curl(capsys):
     assert "/api/v1/targets" in out
 
 
-def test_run_pi_containers_dry_run_prints_the_ssh_argv(capsys):
-    assert pi_plane.run_pi_containers(argparse.Namespace(dry_run=True)) == 0
-    out = capsys.readouterr().out
-    assert out.strip() == " ".join(pi_plane.pi_containers_argv())
-
-
 def test_run_pi_targets_end_to_end_reports_a_missing_job(capsys):
     def fake_fetch(url, resolve=None):
-        return json.dumps(_targets_body(_target("node-pi")))
+        return json.dumps(_targets_body(_target("node")))
 
     client = observability.Client(fetch=fake_fetch)
 
     assert pi_plane.run_pi_targets(argparse.Namespace(dry_run=False), client) == 1
     out = capsys.readouterr().out
-    assert "dockerd-pi: MISSING" in out
+    assert "node-pi: MISSING" in out
 
 
 def test_format_targets_all_up_is_clean():

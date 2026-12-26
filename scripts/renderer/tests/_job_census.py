@@ -50,11 +50,9 @@ from renderer.renderer_lib.cronjob_gate import is_gate_copy
 from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
 from renderer.renderer_lib import prepull
 
-# DECIDED: a Job declares its kind in this annotation on the Job's own `metadata`, which the
-# plan does not name. Verify and mutation Jobs share `<tag>-verify`, so nothing else tells a
-# mutation Job, which must carry `RERUN_SAFE`, from a verify Job, which must not retry. A Job
-# without it fails closed. Both annotations sit on the Job, not its pod template, so adding
-# one moves no spec digest and renames no Job.
+# DECIDED: a Job declares its kind in this annotation on the Job's own `metadata`, because verify
+# and mutation Jobs share `<tag>-verify` and nothing else tells them apart. It sits outside the
+# spec, so adding it moves no spec digest and renames no Job.
 JOB_KIND = "homelab/job-kind"
 RERUN_SAFE = "homelab/rerun-safe"
 SOAK = "soak"
@@ -73,21 +71,12 @@ ADMITTED: dict[tag_kinds.TagKind | None, frozenset[str]] = {
     tag_kinds.VERIFY: frozenset({"verify", "mutation"}),
 }
 HELPER = REPO / "scripts/renderer/job_files/flux_job_connect.py"
-# DECIDED: an allowlist of imports, not a denylist of connecting calls. A denylist missed
-# `urlretrieve`, `asyncio.open_connection`, `ftplib` and `importlib` in review. No module
-# here opens a connection; a script builds its `Request` from `flux_job_connect`, so
-# `urllib.request` is not here either. A module joins this list only if it cannot connect.
-#
-# The census catches a Job script that opens a connection without `flux_job_connect.open_url`
-# by accident, which is the shape an author writes when they forget the helper. It does not
-# stop a script built to dodge it through runtime indirection, such as `getattr`, `vars()` or
-# `globals()` subscripted with a string like `'urllib'`, or a frame's globals. The helper
-# exists so that a brand-new pod's first connection retries for 60 seconds while kube-router
-# learns the pod's address. That is a reliability rule, so a deliberate bypass is outside it.
-# A module reached as an attribute of an allowed module, such as `dataclasses.inspect`, is
-# outside the row for the same reason: the row does not resolve an allowed module's re-export
-# chains. The literal names a connection needs on any such route are refused instead:
-# `socket` as an attribute, `import_module` and the frame names.
+# The census catches a Job script that opens a connection without `flux_job_connect.open_url` by
+# accident. A script built to dodge it, through runtime indirection or an allowed module's
+# re-exports, is outside it; FORBIDDEN refuses the literal names such a route needs.
+# DECIDED: an allowlist of imports, not a denylist of connecting calls, because a denylist misses
+# some. A module joins this list only if it cannot connect. A script builds its `Request` from
+# `flux_job_connect`, so `urllib.request` is not here.
 ALLOWED_IMPORTS = frozenset(
     {
         "argparse",

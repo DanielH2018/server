@@ -23,11 +23,9 @@ from _helpers import REPO
 # The commit that deleted the coupling. Named in the failure message below.
 DELETED_IN = "fb9e4017f"
 
-# `_BUILD_ROLL_COUPLINGS` mapped a build role that renders no workload of its own to the role
-# that runs what it builds, so deriving the build role from a changed path also derived its
-# consumer. Without it a Renovate Dockerfile bump derives the build role alone: the renderer
-# gives a tag the content tags of its own role's builds only, so the consumer's manifest does
-# not move, nothing rolls, and the landing reports green.
+# A Renovate Dockerfile bump in a build role that renders no workload derives the build role
+# alone: the renderer gives a tag the content tags of its own role's builds only, so the
+# consumer's manifest does not move, nothing rolls, and the landing reports green.
 
 # A role rendering one of these deploys what it builds in the same role.
 _WORKLOAD_KINDS = ("deployment", "daemonset", "statefulset", "cronjob", "job")

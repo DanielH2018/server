@@ -146,8 +146,9 @@ A bad apply here detaches volumes under every stateful service while host probes
   longhorn-manager builds the engine-image DaemonSet with no `resources` and no setting that
   sets them.
   `k8s/roles/longhorn/defaults/main.yml:DECIDED: accept BestEffort for the engine-image pods`
-  says why a second writer or a LimitRange is worse than an evicted pod its DaemonSet
-  recreates. The backup and trim Job pods are short-lived, and the RecurringJob
+  says why a second writer is worse than an evicted pod its DaemonSet recreates. A LimitRange
+  in `longhorn-system` would also give the instance-managers default limits, which can OOM-kill
+  them. The backup and trim Job pods are short-lived, and the RecurringJob
   controller builds their CronJobs with no `resources` either.
 - **The v1 instance-manager has a CPU request and no memory request**. longhorn-manager
   builds its pod with only the CPU requirement, and no Setting, annotation or CR field carries

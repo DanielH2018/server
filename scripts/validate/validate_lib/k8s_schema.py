@@ -62,9 +62,8 @@ def normalise_octal(node: JsonValue) -> JsonValue:
     arrives here with a string in an integer field, and the schema check would report four
     perfectly good ``defaultMode: 0o444`` volumes as type errors.
 
-    This is not a guess about which parser wins. The live objects were read while writing this:
-    ``scrutiny-web`` and ``scrutiny-influxdb`` both carry
-    ``secret.defaultMode: 292`` — 0444 — from exactly those templates.
+    This is not a guess about which parser wins: live objects rendered from such a template
+    carried ``secret.defaultMode: 292``, which is 0444.
 
     (The comment above mosquitto's ``defaultMode: 288`` claims the opposite, that kubectl reads
     ``0o440`` as a string. The live values disagree with it. Decimal is still the unambiguous
@@ -171,12 +170,12 @@ def _core_validators(
 
 
 @functools.cache
-def _crd_schemas(roles: Path) -> dict[tuple[str, str, str], JsonObject]:
-    """The ``openAPIV3Schema`` of every CRD version under ``roles``, by (group, kind, version).
+def _crd_versions(roles: Path) -> dict[tuple[str, str, str], JsonObject]:
+    """Every CRD version entry under ``roles``, by (group, kind, version).
 
     The manifests are each role's ``files/upstream/`` files and the generated Flux install.
     """
-    schemas = {}
+    versions = {}
     for path in (
         *sorted(roles.glob("*/files/upstream/*")),
         *roles.glob("flux/files/gotk-components.yaml"),
@@ -191,11 +190,8 @@ def _crd_schemas(roles: Path) -> dict[tuple[str, str, str], JsonObject]:
             kind = str(as_object(spec["names"], "names")["kind"])
             for item in as_list(spec["versions"], "versions"):
                 version = as_object(item, "version")
-                schemas[(str(spec["group"]), kind, str(version["name"]))] = as_object(
-                    as_object(version["schema"], "schema")["openAPIV3Schema"],
-                    "openAPIV3Schema",
-                )
-    return schemas
+                versions[(str(spec["group"]), kind, str(version["name"]))] = version
+    return versions
 
 
 @functools.cache
@@ -210,10 +206,10 @@ def _crd_validator(
     Raises:
       jsonschema.SchemaError: the CRD's schema does not meet its metaschema.
     """
-    declared = _crd_schemas(roles).get(gvk)
+    declared = _crd_versions(roles).get(gvk)
     if declared is None:
         return None
-    schema = strict_schema(declared)
+    schema = strict_schema(as_object(declared["schema"], "schema")["openAPIV3Schema"])
     assert isinstance(schema, dict)  # strict_schema keeps an object an object
     validator = jsonschema.validators.validator_for(schema)
     validator.check_schema(schema)
@@ -233,6 +229,9 @@ def crd_schema_error(
     the API server ignores an unknown field, so the object applies clean and the setting simply
     never takes effect.
 
+    An object on a version its CRD marks ``deprecated`` is an error too: the next upstream
+    release can drop that version, and the API server then refuses the object.
+
     WHAT IT DOES NOT CATCH: anything semantic. An https IngressRoute with no ``spec.tls`` is a
     valid document and passes here — ``tls`` is optional in the CRD, because plain-HTTP routes
     are legal. That bug class is `https_route_without_tls`, and it stays the thing that
@@ -244,8 +243,14 @@ def crd_schema_error(
     """
     group, _, version = str(doc.get("apiVersion")).rpartition("/")
     kind = str(doc.get("kind"))
+    roles = roles or K8S_ROLES
+    gvk = (group, kind, version)
+    declared = _crd_versions(roles).get(gvk, {})
+    if declared.get("deprecated"):
+        warning = declared.get("deprecationWarning", "its CRD marks it deprecated")
+        return f"apiVersion {group}/{version} of {kind}: {warning}"
     try:
-        validator = _crd_validator(roles or K8S_ROLES, (group, kind, version))
+        validator = _crd_validator(roles, gvk)
     except jsonschema.SchemaError as exc:
         return f"the CRD schema for {group}/{version} {kind} is invalid: {exc.message}"
     if validator is None:

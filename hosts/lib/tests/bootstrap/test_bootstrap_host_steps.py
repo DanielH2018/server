@@ -10,7 +10,7 @@ import pytest
 from _bootstrap_host import AGENT_ENV, NFPM_ARCHIVE, FakeHost, stocked_server
 
 
-def test_the_pi_purges_only_what_is_installed_then_starts_the_engine(tmp_path):
+def test_the_pi_purges_only_what_is_installed(tmp_path):
     host = FakeHost(tmp_path)
     host._stub(
         "dpkg-query",
@@ -23,7 +23,6 @@ def test_the_pi_purges_only_what_is_installed_then_starts_the_engine(tmp_path):
     assert result.returncode == 0, result.stderr
     purge = [call for call in host.apt_calls() if call.startswith("purge")]
     assert purge == ["purge -y --autoremove snapd fwupd"]
-    assert "systemctl start homelab-docker-engine.service" in host.commands()
     assert not (host.root / "installer.runs").exists()
 
 
@@ -148,7 +147,7 @@ def test_a_first_aide_init_removes_its_report_and_keeps_the_log_the_guard_reads(
     assert (logs / "aideinit.log").exists()
 
 
-def test_the_pi_stops_and_disables_resolved_before_it_starts_the_engine(tmp_path):
+def test_the_pi_disables_resolved_before_it_stops_it(tmp_path):
     host = FakeHost(tmp_path)
     _pi_with_units(host, "enabled", 0)
 
@@ -158,9 +157,7 @@ def test_the_pi_stops_and_disables_resolved_before_it_starts_the_engine(tmp_path
     commands = host.commands()
     disable = commands.index("systemctl disable systemd-resolved.service")
     stop = commands.index("systemctl stop systemd-resolved.service")
-    assert (
-        disable < stop < commands.index("systemctl start homelab-docker-engine.service")
-    )
+    assert disable < stop
 
 
 def test_a_resolv_conf_still_linked_to_the_stub_stops_step_6(tmp_path):
@@ -176,7 +173,6 @@ def test_a_resolv_conf_still_linked_to_the_stub_stops_step_6(tmp_path):
     assert result.returncode == 1
     assert "/etc/resolv.conf is still a symlink" in result.stderr
     assert not [c for c in host.commands() if "systemd-resolved" in c]
-    assert "systemctl start homelab-docker-engine.service" not in host.commands()
 
 
 def test_a_cluster_node_keeps_rsyslog_wpa_supplicant_and_resolved(tmp_path):
@@ -190,20 +186,6 @@ def test_a_cluster_node_keeps_rsyslog_wpa_supplicant_and_resolved(tmp_path):
         for c in host.commands()
         if any(name in c for name in ("rsyslog", "wpa_supplicant", "systemd-resolved"))
     ]
-
-
-def test_the_pi_skips_the_engine_when_no_package_ships_its_unit_yet(tmp_path):
-    host = FakeHost(tmp_path)
-    host._stub(
-        "systemctl",
-        f'echo "systemctl $*" >> {host.log}; [ "$1" != cat ] && [ "$1" != is-failed ]',
-    )
-
-    result = host.run("daniel-pi")
-
-    assert result.returncode == 0, result.stderr
-    assert "step 6 starts nothing" in result.stdout
-    assert "systemctl start homelab-docker-engine.service" not in host.commands()
 
 
 def test_the_online_local_build_asks_the_anchor_and_a_refusal_installs_nothing(

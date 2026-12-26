@@ -13,7 +13,7 @@ and reads each route the walk ends on. Each label set carries one expected outco
   A4's Cutover-b, every rule of batch A2 (the container-checks rules) since A2's Cutover-b, and
   every rule of batch A5 (the storage rules) since A5's Cutover-b, and every host rule of batch
   A1 since A1's Cutover-b. `ROUTED` names every rules file whose rules all page this way, with
-  its count of paging rules and its critical alerts, which also mail.
+  its critical alerts, which also mail. `SHADOWED` names the one alert in them that does not.
 - `blackhole` (`SHADOW`): every route the set reaches has the `blackhole` receiver. A rule
   that has not cut over to paging carries `shadow="true"`, and this is the proof that
   it pages nobody. M3's two `DiskHealth*` sets move in its PR 5,
@@ -56,99 +56,121 @@ LOKI_HEALTH_RULES = RULES_DIR / "loki-homelab.yaml"
 # No route matches on `service`, so the stand-in cannot move a set.
 STAND_IN_SERVICE = "homepage"
 CRITICAL_RECEIVERS = ["discord", "email"]
+WARNING_RECEIVERS = ["discord-warnings"]
 
-# A rule added, dropped, shadowed or re-severitied fails its row until the row agrees.
+# The one alert of the files below that carries `shadow`. A rule that gains `shadow` leaves
+# `PAGING` without failing a set there, so `row_problems` flags every other one.
+SHADOWED = "TextfileCollectorError"
+# Each rules file whose rules page, with one `critical_names` entry per critical rule.
 ROUTED = [
     (
         "bridge-exporter.yaml",
-        26,
-        {
-            "WANUnreachable",
-            "DiscordDeliveryFailing",
-            "R2FreeTierHeadroomLow",
-            "MonitorBridgeDown",
-            "BridgeCheckStale",
-            "B2Unreachable",
-            "B2FreeTierHeadroomLow",
-            "SmartHealthFailing",
-            "DomainRegistrationExpiring",
-        },
+        [
+            "B2FreeTierHeadroomLow/b2",
+            "B2Unreachable/b2",
+            "BridgeCheckStale/monitor-bridge",
+            "DiscordDeliveryFailing/discord",
+            "DomainRegistrationExpiring/domain",
+            "MonitorBridgeDown/monitor-bridge",
+            "R2FreeTierHeadroomLow/r2",
+            "WANUnreachable/wan",
+        ],
     ),
-    ("container-checks.yaml", 4, set()),
-    ("edge.yaml", 7, {"CertExpiringSoon"}),
-    ("extra-probes.yaml", 5, {"ExtraProbeFailedCritical"}),
-    ("flux.yaml", 5, {"FluxControllerDown"}),
-    ("gitops-checks.yaml", 8, set()),
+    ("container-checks.yaml", []),
+    (
+        "edge.yaml",
+        [
+            "CertExpiringSoon/traefik",
+        ],
+    ),
+    (
+        "extra-probes.yaml",
+        [
+            "ExtraProbeFailedCritical",
+        ],
+    ),
+    (
+        "flux.yaml",
+        [
+            "FluxControllerDown/flux",
+            "FluxControllerDown/flux",
+        ],
+    ),
     (
         "host-checks.yaml",
-        118,
-        {
-            "ClaudeTranscriptScanFailed",
-            "DiskHealthFailed",
-            "DiskHealthNotReporting",
-            "EtcdSnapshotOffboxFailed",
-            "EtcdSnapshotOffboxNotReporting",
-            "HostReconcileFailed",
-            "HostUpdateStale",
-            "LonghornBackupHealthFailed",
-            "LonghornBackupHealthNotReporting",
-            "WiredGatewayUnreachable",
-            "WiredLinkDown",
-        },
+        [
+            "ClaudeTranscriptScanFailed/daniel-box",
+            "ClaudeTranscriptScanFailed/daniel-server",
+            "HostReconcileFailed/daniel-box",
+            "HostReconcileFailed/daniel-pi",
+            "HostReconcileFailed/daniel-pi5",
+            "HostReconcileFailed/daniel-server",
+            "HostUpdateStale/daniel-box",
+            "HostUpdateStale/daniel-pi",
+            "HostUpdateStale/daniel-pi5",
+            "HostUpdateStale/daniel-server",
+            "LonghornBackupHealthFailed/daniel-box",
+            "LonghornRestoreTestFailed/daniel-box",
+            "WiredGatewayUnreachable/daniel-box",
+            "WiredGatewayUnreachable/daniel-server",
+            "WiredLinkDown/daniel-box",
+            "WiredLinkDown/daniel-server",
+        ],
     ),
     (
         "hosts.yaml",
-        39,
-        {
-            "HostDiskFull",
-            "UPSOnBattery",
-            "UPSBatteryLow",
-            "UPSRuntimeLow",
-            "UPSReplaceBattery",
-            "UPSSensorAbsent",
-        },
+        [
+            "HostDiskFull/daniel-box",
+            "HostDiskFull/daniel-server",
+            "UPSBatteryLow/nut-exporter",
+            "UPSOnBattery/nut-exporter",
+            "UPSReplaceBattery/nut-exporter",
+            "UPSRuntimeLow/nut-exporter",
+            "UPSSensorAbsent/nut-exporter",
+        ],
     ),
-    ("initial-setup-checks.yaml", 9, set()),
-    ("log-pipeline.yaml", 6, set()),
-    (
-        "other-setup-checks.yaml",
-        14,
-        {
-            "EtcdRestoreDrillFailed",
-            "EtcdRestoreDrillNotReporting",
-            "UpsSecondaryFailed",
-            "UpsSecondaryNotReporting",
-        },
-    ),
-    ("pi-checks.yaml", 14, {"PiSdHealthFailed", "PiSdHealthNotReporting"}),
+    ("log-pipeline.yaml", []),
     (
         "pod-producers.yaml",
-        7,
-        {
-            "CrowdSecAppSecVerifyFailed",
-            "CrowdSecJobStale",
-            "CrowdSecJobsExporterAbsent",
-        },
+        [
+            "CrowdSecAppSecVerifyFailed/crowdsec",
+            "CrowdSecJobStale/crowdsec",
+            "CrowdSecJobsExporterAbsent/crowdsec",
+        ],
     ),
-    ("pods.yaml", 10, {"AutofixBridgeDown", "AutofixBridgeStale"}),
-    ("registry.yaml", 8, set()),
-    ("scrape-targets.yaml", 49, set()),
+    (
+        "pods.yaml",
+        [
+            "AutofixBridgeDown/autofix-bridge",
+            "AutofixBridgeStale/autofix-bridge",
+        ],
+    ),
+    ("registry.yaml", []),
+    ("scrape-targets.yaml", []),
+    (
+        "smart.yaml",
+        [
+            "DriveCriticalWarning/smartctl-exporter",
+            "DriveMediaErrors/smartctl-exporter",
+            "DriveSmartFailed/smartctl-exporter",
+            "DriveSpareLow/smartctl-exporter",
+        ],
+    ),
     (
         "storage.yaml",
-        11,
-        {
-            "LonghornVolumeDegraded",
-            "LonghornVolumesMissing",
-            "PVCFull",
-            "PVCBelowFreeFloor",
-            "PVCFreeFloorUnmonitored",
-            "PVCCoverageShortfall",
-            "LonghornSnapshotNearCap",
-            "LonghornSnapshotCapUnmonitored",
-            "LonghornDiskOverSchedulingFloor",
-            "KubeletCSIMountReadOnly",
-            "EtcdDBNearQuota",
-        },
+        [
+            "EtcdDBNearQuota/etcd",
+            "KubeletCSIMountReadOnly/longhorn",
+            "LonghornDiskOverSchedulingFloor/longhorn",
+            "LonghornSnapshotCapUnmonitored/longhorn",
+            "LonghornSnapshotNearCap/longhorn",
+            "LonghornVolumeDegraded/longhorn",
+            "LonghornVolumesMissing/longhorn",
+            "PVCBelowFreeFloor/longhorn",
+            "PVCCoverageShortfall/longhorn",
+            "PVCFreeFloorUnmonitored/longhorn",
+            "PVCFull/longhorn",
+        ],
     ),
 ]
 
@@ -229,19 +251,30 @@ def loki_sets(shadow: bool) -> dict[str, dict[str, str]]:
     return sets
 
 
+# The two general check rules, one copy per host and severity.
+EXPECTED_CHECKS = {
+    f"{rule['alert']}/{'/'.join(rule['labels'].values())}": {
+        "alertname": rule["alert"],
+        "check": "a-listed-check",
+        **rule["labels"],
+    }
+    for rule in rules_of("expected-checks.yaml")
+}
+
+
 # Each label set and the receivers Alertmanager sends it to.
 PAGING = {
     "warning": (
         {
-            "alertname": "K8sDeploymentReplicasUnavailable",
+            "alertname": "K8sPodUnschedulable",
             "severity": "warning",
             "service": "valheim",
         },
-        ["discord"],
+        WARNING_RECEIVERS,
     ),
     "critical": (
         {
-            "alertname": "K8sDeploymentReplicasUnavailable",
+            "alertname": "K8sPodUnschedulable",
             "severity": "critical",
             "service": "valheim",
         },
@@ -249,8 +282,8 @@ PAGING = {
     ),
     # The Sunday reboot takes daniel-server down on purpose, so the mute must hold this one.
     "node-not-ready": (k8s_workloads_set("K8sNodeNotReady"), CRITICAL_RECEIVERS),
-    "ingress-probes-missing": (ingress_set("IngressProbesMissing"), ["discord"]),
-    "ingress-probe-failed": (ingress_set("IngressProbeFailed"), ["discord"]),
+    "ingress-probes-missing": (ingress_set("IngressProbesMissing"), WARNING_RECEIVERS),
+    "ingress-probe-failed": (ingress_set("IngressProbeFailed"), WARNING_RECEIVERS),
     "ingress-probe-failed-critical": (
         ingress_set("IngressProbeFailedCritical"),
         ["discord", "email"],
@@ -260,48 +293,50 @@ PAGING = {
         ingress_set("BlackboxExporterDown"),
         ["discord", "email"],
     ),
-    "deploy-hold-active": (deploy_pipeline_set("DeployHoldActive"), ["discord"]),
-    "promotion-stalled": (deploy_pipeline_set("PromotionStalled"), ["discord"]),
+    "deploy-hold-active": (deploy_pipeline_set("DeployHoldActive"), WARNING_RECEIVERS),
+    "promotion-stalled": (deploy_pipeline_set("PromotionStalled"), WARNING_RECEIVERS),
     "prod-moved-outside-promote": (
         deploy_pipeline_set("ProdMovedOutsidePromote"),
         ["discord", "email"],
     ),
     "deploy-pipeline-exporter-absent": (
         deploy_pipeline_set("DeployPipelineExporterAbsent"),
-        ["discord"],
+        WARNING_RECEIVERS,
     ),
     **{
         name: (
             labels,
-            CRITICAL_RECEIVERS if labels["severity"] == "critical" else ["discord"],
+            CRITICAL_RECEIVERS
+            if labels["severity"] == "critical"
+            else WARNING_RECEIVERS,
         )
         for name, labels in loki_sets(shadow=False).items()
     },
     **{
         name: (
             labels,
-            CRITICAL_RECEIVERS if labels["severity"] == "critical" else ["discord"],
+            CRITICAL_RECEIVERS
+            if labels["severity"] == "critical"
+            else WARNING_RECEIVERS,
         )
-        for file, _, _ in ROUTED
+        for file, _ in ROUTED
         for name, labels in rule_sets(file, shadow=False).items()
+    },
+    **{
+        name: (
+            labels,
+            CRITICAL_RECEIVERS
+            if labels["severity"] == "critical"
+            else WARNING_RECEIVERS,
+        )
+        for name, labels in EXPECTED_CHECKS.items()
     },
 }
 DEPLOY_HOLD, _ = PAGING["deploy-hold-active"]
 # The shadow sets, as M3's host-checks rules ship them.
-# The two general check rules, one copy per host and severity.
-EXPECTED_CHECKS = {
-    f"{rule['alert']}/{'/'.join(rule['labels'].values())}": {
-        "alertname": rule["alert"],
-        **rule["labels"],
-    }
-    for rule in rules_of("expected-checks.yaml")
-    if "alert" in rule
-}
 SHADOW = {
     **rule_sets("host-checks.yaml", shadow=True),
     **loki_sets(shadow=True),
-    **EXPECTED_CHECKS,
-    **rule_sets("smart.yaml", shadow=True),
 }
 WATCHDOG = {"alertname": "Watchdog", "severity": "info", "service": "observability"}
 
@@ -323,14 +358,34 @@ def route_tree() -> dict:
     return rendered_alertmanager()["route"]
 
 
-def test_the_discord_receiver_posts_the_mention_as_its_content():
+def discord_configs() -> dict[str, dict]:
+    """The Discord send of each receiver that has one, keyed by receiver name."""
+    return {
+        r["name"]: r["discord_configs"][0]
+        for r in rendered_alertmanager()["receivers"]
+        if "discord_configs" in r
+    }
+
+
+def test_the_discord_receivers_post_the_mention_as_their_content():
     # `homelab.mention`'s renders are held by scripts/validate/notification_renders.py. A mention
     # notifies only from `content`, which no render of the define can show.
-    [discord] = [
-        r for r in rendered_alertmanager()["receivers"] if r["name"] == "discord"
-    ]
-    [config] = discord["discord_configs"]
-    assert "homelab.mention" in config.get("content", "")
+    configs = discord_configs()
+    assert set(configs) == {"discord", "discord-warnings"}
+    for name, config in configs.items():
+        assert "homelab.mention" in config.get("content", ""), name
+
+
+def test_only_a_critical_posts_that_it_cleared():
+    configs = discord_configs()
+    posted = set()
+    for name, (labels, _) in PAGING.items():
+        for route in reached(route_tree(), labels):
+            if config := configs.get(route["receiver"]):
+                cleared = config["send_resolved"]
+                assert cleared == (labels["severity"] == "critical"), name
+                posted.add(cleared)
+    assert posted == {True, False}
 
 
 def _matches(matcher: str, labels: dict[str, str]) -> bool:
@@ -404,23 +459,20 @@ def test_every_route_a_shadow_alert_reaches_is_the_blackhole(name):
     assert not_blackholed(labels) == []
 
 
-def test_the_general_check_rules_page_nobody():
+def test_the_general_check_rules_page_for_every_host_and_severity():
     assert {
         (a["alertname"], a["service"], a["severity"]) for a in EXPECTED_CHECKS.values()
     } == {
         (alert, host, severity)
         for alert in ("CheckFailed", "CheckNotReporting")
-        for host in ("daniel-box", "daniel-server", "daniel-pi")
+        for host in ("daniel-box", "daniel-server", "daniel-pi", "daniel-pi5")
         for severity in ("critical", "warning")
     }
-    for labels in EXPECTED_CHECKS.values():
-        assert [r["receiver"] for r in reached(route_tree(), labels)] == [BLACKHOLE]
-        paging = {k: v for k, v in labels.items() if k != "shadow"}
-        assert "discord" in not_blackholed(paging)
+    assert EXPECTED_CHECKS.items() <= {k: v for k, (v, _) in PAGING.items()}.items()
 
 
 def test_a_unit_failure_its_hook_already_paged_reaches_only_the_blackhole():
-    # fact: k8s/roles/observability/CLAUDE.md#`HostCheckOverdue` is the host checks' catch-all deadman, never a replacement for a pair
+    # fact: k8s/roles/observability/CLAUDE.md#`HostCheckOverdue` is the backstop, and a new host check needs a `checks:` entry
     failed = {
         "alertname": "SystemdUnitsFailed",
         "severity": "warning",
@@ -428,7 +480,7 @@ def test_a_unit_failure_its_hook_already_paged_reaches_only_the_blackhole():
         "unit": "homelab-builder.service",
     }
     assert not_blackholed({**failed, "paged_by": "homelab-alert"}) == []
-    assert not_blackholed(failed) == ["discord"]
+    assert not_blackholed(failed) == WARNING_RECEIVERS
 
 
 def test_a_paging_alert_expected_as_blackhole_is_flagged():
@@ -479,31 +531,22 @@ def test_every_deploy_pipeline_rule_has_an_expected_outcome():
 
 def test_rule_sets_names_every_host_check_rule():
     """Non-vacuity for `rule_sets` over host-checks.yaml: every shadow rule of the group, per host for the rules each
-    host carries, and the paging host-plane rules, M3's two disk-health rules among
-    them since its PR 5 and B9's four AIDE and rkhunter rules per host since its Cutover-1b."""
-    hosts = ("daniel-box", "daniel-server", "daniel-pi")
-    assert set(rule_sets("host-checks.yaml", shadow=True)) == (
-        {f"TextfileCollectorError/{host}" for host in hosts}
-        | {"ComposeUpFailed/daniel-pi"}
-    )
-    # A `warning` posts to Discord alone, the channel the six Kuma tiles notified.
-    b9_alerts = (
-        "AideCheckFailed AideCheckNotReporting RkhunterScanFailed RkhunterScanNotReporting"
-    ).split()
-    # daniel-pi schedules no AIDE scan, so it carries no AIDE pair.
-    b9_keys = {
+    host carries, and the paging host-plane rules, the AIDE and rkhunter scans' among them."""
+    hosts = ("daniel-box", "daniel-server", "daniel-pi", "daniel-pi5")
+    assert set(rule_sets("host-checks.yaml", shadow=True)) == {
+        f"TextfileCollectorError/{host}" for host in hosts
+    }
+    # A `warning` posts to Discord alone.
+    # Neither Pi schedules an AIDE scan.
+    scans = {
         f"{alert}/{host}"
-        for alert in b9_alerts
+        for alert in ("AideCheckFailed", "RkhunterScanFailed")
         for host in hosts
-        if not (alert.startswith("Aide") and host == "daniel-pi")
+        if not (alert.startswith("Aide") and host.startswith("daniel-pi"))
     }
     assert (
         set(rule_sets("host-checks.yaml", shadow=False))
         >= {
-            "DiskHealthFailed/daniel-box",
-            "DiskHealthNotReporting/daniel-box",
-        }
-        | {
             f"{alert}/{host}"
             for alert in (
                 "HostReconcileFailed",
@@ -512,10 +555,10 @@ def test_rule_sets_names_every_host_check_rule():
             )
             for host in hosts
         }
-        | b9_keys
+        | scans
     )
-    for key in b9_keys:
-        assert PAGING[key][1] == ["discord"]
+    for key in scans:
+        assert PAGING[key][1] == WARNING_RECEIVERS
 
 
 def test_loki_sets_name_every_m5_rule():
@@ -549,44 +592,73 @@ def test_loki_sets_name_every_m5_rule():
 
 
 def test_the_a7_log_rule_pages_to_discord_and_a_shadowed_one_does_not():
-    """WorkloadLogErrors replaced a warning tile, so it posts to Discord and does not mail. With
+    """WorkloadLogErrors is a warning, so it posts to Discord and does not mail. With
     `shadow` back, the walk ends on the blackhole, so the expected receivers no longer match."""
     labels, receivers = PAGING["WorkloadLogErrors"]
-    assert (labels["severity"], receivers) == ("warning", ["discord"])
+    assert (labels["severity"], receivers) == ("warning", WARNING_RECEIVERS)
     assert "WorkloadLogErrors" not in SHADOW
     shadowed = {**labels, "shadow": "true"}
     assert [r["receiver"] for r in reached(route_tree(), shadowed)] == [BLACKHOLE]
 
 
-def row_problems(rules: list[dict], count: int, critical: set[str]) -> list[str]:
-    """How `rules` differ from a `ROUTED` row's count of paging rules and critical alerts."""
-    paging = [rule for rule in rules if "shadow" not in rule["labels"]]
-    got = {r["alert"] for r in paging if r["labels"]["severity"] == "critical"}
-    problems = (
-        [f"{len(paging)} paging rules, not {count}"] if len(paging) != count else []
+def critical_names(rules: list[dict]) -> list[str]:
+    """Each critical rule as `<alert>/<service>`, or `<alert>` where its series set the service.
+
+    A repeated name is two rules, so a list and not a set: rules can share both.
+    """
+    return sorted(
+        "/".join([rule["alert"], *filter(None, [rule["labels"].get("service")])])
+        for rule in rules
+        if rule["labels"]["severity"] == "critical"
     )
+
+
+def row_problems(rules: list[dict], critical: list[str]) -> list[str]:
+    """Why `rules` do not all page, or do not hold a `ROUTED` row's critical rules."""
+    paging = [rule for rule in rules if "shadow" not in rule["labels"]]
+    got = critical_names(paging)
+    problems = [
+        f"{rule['alert']} carries shadow, so it pages nobody"
+        for rule in rules
+        if "shadow" in rule["labels"] and rule["alert"] != SHADOWED
+    ]
+    if not paging:
+        problems.append("no paging rule")
     if got != critical:
-        problems.append(f"critical {sorted(got)}, not {sorted(critical)}")
+        problems.append(f"critical {got}, not {critical}")
     return problems
 
 
-@pytest.mark.parametrize(
-    ("file", "count", "critical"), ROUTED, ids=[r[0] for r in ROUTED]
-)
-def test_each_routed_file_holds_its_paging_rules_and_critical_set(
-    file, count, critical
-):
-    assert row_problems(rules_of(file), count, critical) == []
+@pytest.mark.parametrize(("file", "critical"), ROUTED, ids=[r[0] for r in ROUTED])
+def test_each_routed_file_pages_and_holds_its_critical_set(file, critical):
+    assert row_problems(rules_of(file), critical) == []
+
+
+def test_a_routed_file_with_no_paging_rule_is_flagged():
+    assert row_problems([], []) == ["no paging rule"]
 
 
 def test_a_routed_rule_that_regains_shadow_is_flagged():
     rules = rules_of("pods.yaml")
     [autofix] = [r for r in rules if r["alert"] == "AutofixBridgeDown"]
     autofix["labels"]["shadow"] = "true"
-    assert row_problems(rules, 10, {"AutofixBridgeDown", "AutofixBridgeStale"}) == [
-        "9 paging rules, not 10",
-        "critical ['AutofixBridgeStale'], not ['AutofixBridgeDown', 'AutofixBridgeStale']",
+    assert row_problems(rules, critical_names(rules_of("pods.yaml"))) == [
+        "AutofixBridgeDown carries shadow, so it pages nobody",
+        "critical ['AutofixBridgeStale/autofix-bridge'], not "
+        "['AutofixBridgeDown/autofix-bridge', 'AutofixBridgeStale/autofix-bridge']",
     ]
+
+
+@pytest.mark.parametrize(
+    ("file", "alert"),
+    [("hosts.yaml", "HostDiskFull"), ("flux.yaml", "FluxControllerDown")],
+)
+def test_dropping_one_of_several_critical_rules_of_a_name_is_flagged(file, alert):
+    """One rule per host, and two rules that share their service as well."""
+    rules = rules_of(file)
+    rules.remove(next(r for r in rules if r["alert"] == alert))
+    (problem,) = row_problems(rules, dict(ROUTED)[file])
+    assert problem.startswith("critical ")
 
 
 def test_a_storage_rule_that_regains_shadow_is_flagged():
@@ -604,7 +676,7 @@ def test_a_paging_route_without_the_mute_is_flagged():
     assert "matchers" not in catch_all, catch_all
     del catch_all["mute_time_intervals"]
     labels, _ = PAGING["warning"]
-    assert unmuted(labels, tree) == ["discord"]
+    assert unmuted(labels, tree) == WARNING_RECEIVERS
 
 
 def test_the_watchdog_reaching_an_unmuted_route_is_flagged():

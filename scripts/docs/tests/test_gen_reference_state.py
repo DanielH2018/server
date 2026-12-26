@@ -174,7 +174,7 @@ def test_the_docs_refresh_cadence_comes_from_its_packaged_timer():
 
 
 def test_a_loop_naming_a_timer_no_package_ships_fails_rather_than_reading_unknown():
-    with pytest.raises(ValueError, match=r"no host package ships homelab-gone\.timer"):
+    with pytest.raises(ValueError, match=r"package ships no homelab-gone\.timer"):
         g._timer_cadence("homelab-gone.timer")
 
 
@@ -203,10 +203,13 @@ def test_cadence_unknown_for_all_wildcards():
 
 def test_live_defaults_still_carry_the_drill_cron_vars():
     assert (
-        g._k3s_default_var("k3s_longhorn_restore_drill_cron", g.DRILL_DEFAULTS)
-        is not None
+        g._default_var("k3s_longhorn_restore_drill_cron", g.DRILL_DEFAULTS) is not None
     )
-    assert g._k3s_default_var("k3s_etcd_restore_drill_cron") is not None
+
+
+def test_the_etcd_drill_row_reads_daniel_boxs_weekly_timer():
+    # daniel-server ships a monthly timer under the same unit name.
+    assert g._timer_cadence("homelab-etcd-restore-drill.timer") == 10080.0
 
 
 def test_build_rows_on_the_live_tree_yields_at_least_four_named_loops():

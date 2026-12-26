@@ -26,6 +26,7 @@ from diagnostics.probe_lib.cli_parser import Subcommand
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import alertmanager_api, core, monitor_checks
+from diagnostics.probe_lib.health_alerts import alert_subject
 from lib import observability
 from lib.observability import prom_endpoint
 from lib.obs_api import prom_query_url
@@ -67,7 +68,7 @@ def alertmanager_only(
     """
 
     def key(labels: JsonObject) -> tuple[JsonValue, ...]:
-        return tuple(labels.get(k) for k in ("alertname", "service", "severity"))
+        return alert_subject(labels), labels.get("service"), labels.get("severity")
 
     seen = {key(object_or_empty(s.get("metric"))) for s in result}
     return [
@@ -126,7 +127,7 @@ def format_alerts(
             continue
         service = str(labels.get("service", "?"))
         severity = str(labels.get("severity", "?"))
-        name = str(labels.get("alertname", "?"))
+        name = alert_subject(labels)
         with_severity = f"{name}{{severity={severity}}}"
         if labels.get("shadow") == "true":
             shadow.append((service, with_severity, origin))

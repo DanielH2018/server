@@ -54,23 +54,16 @@ k8s_claims:
 # takes a pre-apply Longhorn snapshot on every deploy (k8s_autodeploy_snapshot_pvcs above), so
 # the backend could grow without bound behind a PVC that is itself capped at 8Gi.
 #
-# THE NUMBER IS NOT A JUDGEMENT CALL. Longhorn accepts "0" or a value no smaller than
-# `Volume.Spec.Size` x 2, "because Longhorn requires at least two snapshots to function
-# properly" (longhorn.io/docs/1.12.1, Snapshot Space Management). 2 x 8Gi = 16 GiB is therefore
-# the smallest legal cap, and it is also what Longhorn itself writes when a volume is expanded.
-# So this is derived from jellyfin_k8s_size rather than written out: a raise of the PVC size
-# past half of a hardcoded cap would leave a value the admission webhook refuses, and the
-# refusal would land on every jellyfin deploy.
+# Longhorn accepts "0" or a value no smaller than twice `Volume.Spec.Size`, so this is the smallest
+# legal cap. It is derived from jellyfin_k8s_size, because a raise of the PVC size past half of a
+# hardcoded cap would make Longhorn refuse the patch on every deploy.
 #
-# Written out in pure Jinja rather than with `human_to_bytes`, which is an Ansible filter the
-# k8s manifest render guard does not carry (it shims only `bool`); a defaults value using one
-# fails `scripts/validate/render_lib/k8s.py` with "No filter named ...". The `Gi` suffix the
-# slice assumes is asserted by the test, so a unit change fails loudly rather than silently
-# producing a wrong number.
-# 16 GiB against ~1.9 GiB of live snapshots is roughly 8x headroom, deliberately
-# loose, because a cap that is REACHED does not prune, it refuses: Longhorn stops accepting new
-# snapshots until some are deleted, and k8s/volume-snapshot snapshots BEFORE it prunes. A tight
-# cap would latch, failing every jellyfin deploy and the weekly backup job with it.
+# The render has no `human_to_bytes` filter, so the arithmetic is plain Jinja. The slice assumes the
+# `Gi` suffix.
+#
+# A cap that is reached does not prune, it refuses: Longhorn accepts no new snapshot until some are
+# deleted, and k8s/volume-snapshot snapshots before it prunes. A tight cap would fail every jellyfin
+# deploy and the weekly backup job with it.
 jellyfin_k8s_snapshot_max_size: "{{ (jellyfin_k8s_size[:-2] | int) * 2 * 1024 * 1024 * 1024 }}"
 
 # READ-ONLY, and mounted TWICE — see the deployment template. Not a tidy-up target.
@@ -93,11 +86,8 @@ jellyfin_k8s_dri_resource: devic.es/dri
 jellyfin_k8s_published_url: "http://{{ jellyfin_k8s_lan_ip }}:8096"
 
 # jellyfin-ani-sync (AniList watch-status sync)
-# The plugin pushes watch status and episode progress to AniList. It sends no score — its
-# AniList client calls SaveMediaListEntry(mediaId, status, progress, ...) and the word `score`
-# appears nowhere in it — so it cannot overwrite a rating set by hand on AniList. That is what
-# makes "rate on AniList, sync from Jellyfin" safe to run together, and it is the reason this
-# role installs the plugin at all rather than a rating bridge. docs/archive/anilist-integration.md.
+# The plugin pushes watch status and episode progress to AniList. It sends no score, so it cannot
+# overwrite a rating set by hand there (docs/archive/anilist-integration.md).
 #
 # The plugin declares a targetAbi, and Jellyfin's loader rejects one NEWER than the server —
 # silently, behind a green rollout. 4.7.0.0 declares 12.4.0.0; jellyfin_k8s_image above is
@@ -120,29 +110,6 @@ jellyfin_k8s_introskipper_guid: "c83d86bb-a1e0-4c35-a113-e2101cf4ee6b"
 # the asset, not the manifest's MD5.
 jellyfin_k8s_introskipper_url: "https://github.com/intro-skipper/intro-skipper/releases/download/12.0/v12.0.8.0/intro-skipper-v12.0.8.0.zip"
 jellyfin_k8s_introskipper_sha256: "a898f2e451a5421e02d09efb9c11d7fe3226ea122605260a3c57811ce01963ff"
-
-# One Webhook major per Jellyfin line (21 -> 10.11.8, 22 -> 12.0.0); a plugin for a NEWER server is
-# rejected silently.
-# Pins the MD5 from the official manifest (no GitHub asset digest); the zip carries its own
-# meta.json.
-jellyfin_k8s_webhook_version: "22.0.0.0"
-jellyfin_k8s_webhook_target_abi: "12.0.0.0"
-jellyfin_k8s_webhook_url: "https://repo.jellyfin.org/files/plugin/webhook/webhook_22.0.0.0.zip"
-jellyfin_k8s_webhook_md5: "1bb9033caa69ff54ef56cfa8669b5ac5"
-
-# Third-party, not in the official manifest: targetAbi and digest come from its own manifest and
-# release asset.
-# Take the tag line jellyfin_k8s_image runs; the 12 line has three-part tags, so pin as written
-# (12.0.1).
-jellyfin_k8s_mergeversions_version: "12.0.1"
-# targetAbi and guid come from danieladov/JellyfinPluginManifest; the checksum is the sha256 GitHub
-# reports, not the manifest's MD5.
-jellyfin_k8s_mergeversions_target_abi: "12.0.0.0"
-jellyfin_k8s_mergeversions_guid: "f21bbed8-3a97-4d8b-88b2-48aaa65427cb"
-jellyfin_k8s_mergeversions_url: "https://github.com/danieladov/jellyfin-plugin-mergeversions/releases/download/12.0.1/Jellyfin.Plugin.MergeVersions.zip"
-jellyfin_k8s_mergeversions_sha256: "57c6ccb6a3926e47d2492b00fc2ee5c41b1871275dc85be281fb4e923041ec89"
-# The zip carries ONLY the DLL, so the init container writes the manifest from the guid, name and
-# targetAbi above.
 
 # No SSO-Auth plugin: upstream has no Jellyfin 12 build (newest 4.0.0.4 declares ABI 10.11.0.0);
 # the sweep removes it.

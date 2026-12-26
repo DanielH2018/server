@@ -180,13 +180,13 @@ bedroom_exit_sleep:
       target:
         entity_id: switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom
 
-# Shared by bedroom_morning_reset and the test harness `reset`. Does NOT re-apply lights/fan;
-# each caller does.
+# Shared by bedroom_morning_reset, bedroom_wake_ramp and bedroom_fallback_wake. Does NOT re-apply
+# lights/fan; each caller does.
 bedroom_clear_overrides:
   alias: "Bedroom — clear overnight overrides"
   description: >-
     Turn off the three override booleans (bedroom_manual_off, bedroom_fan_manual, bedroom_sleep_mode)
-    and Adaptive Lighting's sleep mode. Shared by the morning reset and the test-harness reset.
+    and Adaptive Lighting's sleep mode.
   mode: single
   sequence:
     - service: input_boolean.turn_off
@@ -209,18 +209,14 @@ bedroom_clear_overrides:
       target:
         entity_id: switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom
 
-# The single too-bright acknowledgement flash (bedroom_presence_blip, Tap Dial button 1 HOLD);
-# call this, do not inline a flash.
 bedroom_blip:
   alias: "Bedroom — too-bright acknowledgement blip"
   description: >-
-    THE single source of truth for the bedroom "blip": a soft warm flash (off -> 15% warm 2700K ->
-    off) that acknowledges the lights deliberately stayed OFF because the room is too bright for
-    auto-on (the lux gate binary_sensor.bedroom_auto_light_allowed is blocking). Referenced by BOTH
-    bedroom_presence_blip (too-bright arrival) and the Tap Dial Button 1 HOLD reset branch, so the
-    two are identical by construction. Inverse of bedroom_alert_pulse: it only runs when the lights
-    are already OFF (each caller enforces that), so no scene snapshot is needed — a plain turn_off
-    restores the known prior state.
+    A soft warm flash (off -> 15% warm 2700K -> off). It answers a Tap Dial button 1 HOLD that leaves
+    the lights OFF because the room is too bright for auto-on (the lux gate
+    binary_sensor.bedroom_auto_light_allowed is blocking). Inverse of bedroom_alert_pulse: it only runs
+    when the lights are already OFF (the caller enforces that), so no scene snapshot is needed — a
+    plain turn_off restores the known prior state.
   mode: single
   sequence:
     - service: light.turn_on

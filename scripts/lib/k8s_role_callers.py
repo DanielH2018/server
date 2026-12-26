@@ -40,9 +40,7 @@ _DEFAULTS_KEY_ROLES = {
 def _looked_up(role_dir: Path) -> set[str]:
     """Every k8s role whose file a payload template or the builder of `role_dir` embeds by path.
 
-    The first edge: the owner's bytes render into the reader's manifests. sonarr's builder
-    and radarr's `k8s/roles/radarr/builder.py:verify` read arr-notification's script and
-    defaults this way, and that read is the only edge arr-notification has.
+    The first edge: the owner's bytes render into the reader's manifests.
     """
     found: set[str] = set()
     for src in embedding_sources(role_dir):
@@ -90,13 +88,9 @@ def role_callers(repo: Path | str | None = None) -> dict[str, set[str]]:
     callers: dict[str, set[str]] = {}
     if not roles_dir.is_dir():
         return callers
-    # DECIDED: a lookup into a DECLARED role is an edge too (authelia and traefik ->
-    # crowdsec), rather than filtered out. Filtering would need the
-    # walked tree's host_vars, which the throwaway tree a test walks does not have. The
-    # landing, the broad narrowing and the `--tags` expansion stop at a declared
-    # role, so they never read such an edge. `releases_consumers._closure` does not stop, and
-    # it reads the edge only for a census role whose closure passes through crowdsec or
-    # monitor-bridge.
+    # DECIDED: a lookup into a DECLARED role is an edge too (authelia and traefik -> crowdsec),
+    # because filtering it out would need the walked tree's host_vars, which the throwaway tree a
+    # test walks does not have.
     for role_dir in sorted(p for p in roles_dir.iterdir() if p.is_dir()):
         caller = role_dir.name
         reached = _looked_up(role_dir) | _read_through_defaults(role_dir)

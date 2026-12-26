@@ -37,7 +37,6 @@ def deployment(ctx: Context) -> Manifest:
         "CLAUDE_LOKI_URL": (
             f"http://loki.{ctx['k8s_observability_namespace']}.svc.cluster.local:3100"
         ),
-        "SCRUTINY_URL": f"http://scrutiny.{namespace}.svc.cluster.local:8080",
         "HA_URL": f"http://home-assistant.{namespace}.svc.cluster.local:8123",
         "HOMELAB_FILE_ROOT": SOURCE_ROOT,
         # Trusted host for the MCP transport's DNS-rebinding guard (else 421).

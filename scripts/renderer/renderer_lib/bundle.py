@@ -362,12 +362,8 @@ def flux_files(
                 name in decrypting,
                 edges.get(name, NO_EDGES),
                 # DECIDED: `flux_prune` reaches `<tag>` alone, and `<tag>-deferred` keeps
-                # `prune: true`, while `timeout` reaches both. H1's text is "prune: false on
-                # that Kustomization, and prune: true everywhere else", and the operator ruled
-                # it so for D5 step 29: `flux-deferred`'s prune is what deletes
-                # `verify-drill` once the drill is off. The consequence: a plumbing role that
-                # adds deferred files later gets prunable deferred objects, so a deferred
-                # object that must never be pruned belongs in the role's own directory.
+                # `prune: true`, because `flux-deferred`'s prune is what deletes `verify-drill`
+                # once the drill is off.
                 own.prune if name == tag else True,
                 own.suspend,
                 (contents or {}).get(name) if name == tag else None,

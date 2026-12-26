@@ -282,7 +282,6 @@ def test_a_masked_updater_timer_skips_until_it_is_unmasked_and_is_logged_once(ho
 @pytest.mark.parametrize(
     "unit",
     [
-        "homelab-docker-engine.service",
         "homelab-updater.service",
         "homelab-reconcile.service",
         "homelab-reconcile-wait.service",

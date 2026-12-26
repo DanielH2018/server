@@ -510,7 +510,7 @@ def _journal_lines(*selector: str, since: str) -> list[str]:
 
 
 def lander_journal(since: str) -> list[str]:
-    """The server-batch lander's journal lines since `since`, under each of `LANDER_UNITS`."""
+    """The server-batch ruling timer's journal lines since `since`, under each of `LANDER_UNITS`."""
     return _journal_lines(*(f"--unit={unit}" for unit in LANDER_UNITS), since=since)
 
 

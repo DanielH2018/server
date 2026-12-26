@@ -139,10 +139,8 @@ def deployment(ctx: Context) -> Manifest:
             "periodSeconds": 10,
         },
         # DECIDED: liveness fails on a server connection held in Disconnecting, not on a
-        # logged-out one. slskd can hang mid-disconnect, never raising Disconnected, so its
-        # own reconnect never runs and every search returns 409; only a restart clears it.
-        # Logged-out is ordinary: reconnect backoff reaches 5 minutes, and a DNS outage
-        # held it for 24.
+        # logged-out one. slskd can hang mid-disconnect, and only a restart clears it, while its
+        # own reconnect handles a logged-out state.
         "livenessProbe": {
             "exec": {
                 "command": [

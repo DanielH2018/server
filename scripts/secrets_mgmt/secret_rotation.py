@@ -43,7 +43,8 @@ Tiers (and default rotation cadence):
                  the provider console; audit-only
   pinned   730d  MUST NOT be naively swapped (authelia storage encryption key) — needs a
                  dedicated migration command or backups/DB break
-  ignore   —     not a rotatable secret (domain, usernames, static interface addresses)
+  ignore   —     not rotated by itself: a username, an ID or an address, or a digest or key ID
+                 that changes only with the credential it belongs to
 """
 
 import argparse
@@ -176,7 +177,7 @@ def cmd_audit(args: argparse.Namespace, tools: RotationTools) -> int:
     when `--verdict` is given and the audit reads down — the daily audit runs under a systemd
     timer whose `Restart=on-failure` reruns it every 30 min until it exits 0
     (homelab-secret-rotation-audit.service), and its wrapper writes the exit code as
-    the textfile verdict SecretRotationAuditFailed reads. Without `--verdict`, overdue secrets
+    the textfile verdict CheckFailed reads. Without `--verdict`, overdue secrets
     are reported but never fail this exit code; those are the daily audit's concern, not a CI
     gate's.
     """

@@ -14,7 +14,7 @@ throwaway pod, checks the data is real, and tears everything down. Three refinem
 **An operator pin drills one volume without disturbing the rotation** (#2183). The drill is the
 CronJob `longhorn-restore-drill` in `homelab` since H2.3d (`k8s/roles/longhorn-restore-drill/`),
 and it runs on its schedule since H2.3e. A hand run is **operator-only**, because the agent's
-kubeconfig cannot create a Job, and it runs outside the 04:10 UTC slot. A plain run creates a Job
+kubeconfig cannot create a Job, and it runs outside the 02:10 and 04:10 UTC slots. A plain run creates a Job
 from the CronJob:
 
 ```bash
@@ -51,12 +51,13 @@ stamped success and check 8 would still have read it as restore-proven. Over the
 waiver is withheld rather than the run failed, so a declared volume that has filled up and
 restores correctly passes on the ordinary assertions.
 
-**A failed attempt is re-drilled the next night, once per failure** (#2270). Selection is
+**A failed attempt is re-drilled on the next run, once per failure** (#2270). Selection is
 least recently attempted and the attempt stamp is refreshed whatever the outcome, so before this a
 failed volume waited a full 26-night cycle against check 8's 31-day window and paged first. The
 bound is the `retries.<pvc>` key, stamped with the attempt: a volume that fails its retry waits
-for its own rotation slot, so a permanently broken volume costs two nights a cycle rather than
-every night.
+for its own rotation slot, so a permanently broken volume costs two runs a cycle rather than
+every run. `LonghornRestoreTestFailed` pages that volume. It reads the `failing.<pvc>` key, the
+first retry since the volume's last pass, because each later retry overwrites `retries.<pvc>`.
 
 **The drill's state is the ConfigMap `longhorn-restore-drill-stamps`, not a host directory**
 (H2.3c). The script reads it once per run and writes each stamp with a merge `patch`. It runs as
@@ -88,7 +89,9 @@ Each check below reports a `down` verdict. The script writes that verdict to
 `homelab_check_detail{detail="<class>"}` series per problem class, a slug naming the check
 section, such as `tier-coverage` or `etcd-s3`. The rule fires once per class, so a second
 problem during a red window opens its own alert. A red verdict with no class, such as a crashed
-reader, fires the rule's bare arm.
+reader, fires the rule's bare arm. The `failed-restore` class is the exception:
+`LonghornRestoreTestFailed` pages it, once per volume, from
+`homelab_restore_failed_days_left{volume="<pvc>"}`.
 
 **The trim is Longhorn's `trim` RecurringJob since H2.2c, so its evidence is the cluster's.**
 The `longhorn-backup` role declares the job, and Longhorn runs it from a CronJob of the same name
@@ -284,7 +287,7 @@ that reason. Neither file sets `WakeOnLan=`, so systemd leaves the card's own wa
 
 The kernel exposes no ASPM control for the port's PCIe link, so the issue's first candidate,
 `l1_aspm`, cannot be set there. Each node's `homelab-wired-gateway.timer` pings `lan_router_ip`
-bound to its static link every minute (`hosts/components/k3s-server/files/wired-gateway-check.sh`),
+bound to its static link every minute (`hosts/components/k3s-server/templates/wired-gateway-check.sh.j2`),
 and `WiredGatewayUnreachable` pages once three minutes of runs get no reply while the link
 keeps carrier.
 

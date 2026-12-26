@@ -16,8 +16,8 @@ def _tools_pass(argv: list[str]) -> tuple[int, str]:
 
 
 def test_notification_renders_that_match_their_expected_text_are_clean():
-    # Non-vacuity: the floor names the seven shapes, and each has every define's render.
-    assert len(notification_renders.render_checks()) == 7 * len(
+    # Non-vacuity: the floor names the nine shapes, and each has every define's render.
+    assert len(notification_renders.render_checks()) == 9 * len(
         notification_renders.RENDER_DEFINES
     )
     assert notification_renders.render_problems(run=_tools_pass) == []

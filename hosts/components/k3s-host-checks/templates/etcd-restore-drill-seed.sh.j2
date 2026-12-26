@@ -5,8 +5,8 @@
 # Takes no arguments. homelab-etcd-restore-drill-seed.service runs it once when the host package
 # installs it, and again at each boot. When no etcd-restore-drill-list-only verdict exists yet, it
 # writes one from the drill's last pass: success 1, stamped with the `epoch=` line of
-# $STAMP_DIR/last-success-list-only. Without it, EtcdRestoreDrillListOnlyNotReporting fires from
-# the install until the next Monday run. It writes nothing when a verdict exists, or when no pass
+# $STAMP_DIR/last-success-list-only. Without it, CheckNotReporting counts
+# the deadline from the install, not from that pass. It writes nothing when a verdict exists, or when no pass
 # was ever stamped, so a drill that never passed still pages. Running it by hand is safe.
 # TEXTFILE_DIR and STAMP_DIR default to the live paths; a test points them elsewhere.
 set -uo pipefail
@@ -33,5 +33,5 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   echo "seed: homelab-check-lib.sh missing — the check-lib component ships it" >&2
   exit 1
 }
-CHECK_DURATION_S=0 write_check_textfile "$CHECK" 1 "$epoch" {{ k3s_etcd_restore_drill_deadline_s }} \
+CHECK_DURATION_S=0 write_check_textfile "$CHECK" 1 "$epoch" {{ checks["etcd-restore-drill-list-only"].deadline_s }} \
   || echo "seed: textfile write to ${TEXTFILE_DIR} failed" >&2

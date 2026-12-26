@@ -1,6 +1,6 @@
 {#- The FORWARD rules are inserted, because ufw's default drops routed traffic. `e+` is any wired
-    interface, so the VPN reaches the LAN and none of Docker's bridges. The board's own interface
-    name holds its hardware address, which stays out of this public repo. -#}
+    interface, because the board's own interface name holds its hardware address, which stays out of
+    this public repo. -#}
 [Interface]
 PrivateKey = {{ pi_wireguard_private_key }}
 Address = {{ wg_client_subnet | replace('.0/', '.1/') }}

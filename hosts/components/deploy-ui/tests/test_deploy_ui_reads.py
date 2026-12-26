@@ -39,7 +39,7 @@ def test_parse_ps_keys_every_process_by_pid_is_clean():
 
 def test_runs_fold_each_family_to_its_root_is_clean():
     """One row per landing, whatever the wrapper depth."""
-    # fact: hosts/components/deploy-ui/CLAUDE.md#In flight
+    # fact: docs/deploy/landing/deploy-page.md#In flight
     assert set(_rows()) == {4321, 4400, 4500}
 
 
@@ -74,7 +74,7 @@ def test_runs_open_but_ungranted_file_is_not_held_is_flagged():
 
 def test_runs_bare_lock_holder_is_a_row_is_clean():
     """A holder that matches no run pattern still shows by its tree-lock hold."""
-    # fact: hosts/components/deploy-ui/CLAUDE.md#In flight
+    # fact: docs/deploy/landing/deploy-page.md#In flight
     ps = " 6000     1    20 /x/python3 /opt/homelab/other_holder.py\n 6001  6000     2 git fetch\n"
     rows = reads.runs(
         reads.parse_ps(ps),
@@ -87,12 +87,12 @@ def test_runs_bare_lock_holder_is_a_row_is_clean():
 
 
 def test_runs_ignore_grep_shells_is_flagged():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#In flight
+    # fact: docs/deploy/landing/deploy-page.md#In flight
     assert not {412, 7000} & set(_rows())
 
 
 def test_runs_ignore_the_daemons_own_status_read_is_flagged():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#In flight
+    # fact: docs/deploy/landing/deploy-page.md#In flight
     ps = (
         " 8000     1     1 uv run python scripts/deploy_tools/land.py --status\n"
         " 8001  8000     1 /x/python3 scripts/deploy_tools/land.py --status\n"
@@ -193,7 +193,7 @@ STATUS = ["scripts/deploy_tools/land.sh", "--status"]
 
 
 def test_a_usage_error_past_a_checkout_sync_is_unavailable_not_a_lag_is_flagged():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     clock = {"now": 0.0}
     errors = reads.UsageErrors(lambda: clock["now"])
     assert isinstance(errors.failed(STATUS, USAGE_ERROR, USAGE), reads.CheckoutLags)
@@ -207,9 +207,6 @@ def test_a_usage_error_past_a_checkout_sync_is_unavailable_not_a_lag_is_flagged(
 
 
 def test_the_lag_grace_outlasts_a_checkout_sync_interval_is_clean():
-    timer = (
-        Path(__file__).resolve().parents[2]
-        / "checkout-sync/units/homelab-checkout-sync.timer"
-    )
-    (minutes,) = re.findall(r"^OnUnitActiveSec=(\d+)min$", timer.read_text(), re.M)
+    component = Path(__file__).resolve().parents[2] / "checkout-sync/component.yml"
+    (minutes,) = re.findall(r"^    every: (\d+)min$", component.read_text(), re.M)
     assert reads.LAG_GRACE_S > int(minutes) * 60

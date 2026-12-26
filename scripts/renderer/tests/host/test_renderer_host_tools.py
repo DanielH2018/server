@@ -41,7 +41,7 @@ NAMED_MEMBERS = frozenset(
 # nfpm and uv name the amd64 build x86_64, Vale names it 64-bit, and uv names the arm64 build
 # aarch64.
 UPSTREAM_ARCH = {"amd64": ("x86_64", "64-bit"), "arm64": ("aarch64",)}
-# daniel-pi is the one arm64 host, so the arm64 package ships what its packages name.
+# The arm64 package ships what the arm64 hosts' packages name.
 ARM64_TOOLS = frozenset({"node-exporter", "sops"})
 TOOL_PATH = re.compile(rf"{re.escape(BIN_DIR)}/([a-z0-9][a-z0-9-]*)")
 DIGEST = "a" * 64
@@ -169,7 +169,7 @@ def arm64_scope_problems(
 
 def pi_packages() -> list:
     arm64_hosts = [host for host, arch in HOST_ARCHES.items() if arch == "arm64"]
-    assert arm64_hosts == ["daniel-pi"]
+    assert arm64_hosts == ["daniel-pi", "daniel-pi5"]
     return [
         *(host_mode.render_host(host) for host in arm64_hosts),
         host_mode.render_package("homelab-updater"),

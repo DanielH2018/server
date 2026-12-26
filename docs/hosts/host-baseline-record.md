@@ -114,11 +114,11 @@ matches only a repo publishing a `Suite:` field, which the gh repo does not
 `apt-config dump` keys — `Allowed-Origins` must still list `-security`, `Origins-Pattern` the
 extras from `unattended_upgrades_origins_patterns`, which is `[]` for security-only.
 
-## Integrity scans, Postfix and the Pi's swap file
+## Integrity scans, local mail and the Pi's swap file
 
 - **On every host since H7.32 (daniel-pi in H7.30, daniel-server in H7.31, daniel-box in
   H7.32), the package runs the scans and the maintenance jobs.** The
-  `integrity-scans`, `postfix`, `accounting` and `host-maintenance` components
+  `integrity-scans`, `accounting` and `host-maintenance` components
   render this role's templates in place (`role: initial_setup`), and each cron becomes a timer
   at the cron's slot. The weekly reboot refuses while the validation flag of `homelab-reconcile` exists. The
   push tokens and the Healthchecks.io key arrive as unit credentials, not as `/etc` env files.
@@ -145,9 +145,8 @@ extras from `unattended_upgrades_origins_patterns`, which is `[]` for security-o
   another full-filesystem scan.
 - **Both scans write a node_exporter textfile** (#6168). Each calls `write_check_textfile` from
   `homelab-check-lib.sh`, as check `aide-check` or `rkhunter-check`. Its `DEADLINE_S` is
-  626400s for AIDE and 612000s for rkhunter. The `host-checks` rule group reads the files with a
-  `Failed` and a `NotReporting` rule per scan per host. A cron moved without its `DEADLINE_S` and
-  its rules fails `hosts/tests/host_checks/test_rule_deadline_literals.py`.
+  626400s for AIDE and 612000s for rkhunter. `AideCheckFailed` and
+  `RkhunterScanFailed` read the verdicts, and `CheckNotReporting` the deadlines.
 - **`aide-check.sh` runs one scan at a time.** It takes `/run/lock/aide-check.lock` with
   `flock -n`, and a run that finds the lock held reads DOWN without starting a second scan.
   The deadline counts from the last verdict, so a scan that never finishes stays silent
@@ -160,8 +159,20 @@ extras from `unattended_upgrades_origins_patterns`, which is `[]` for security-o
   rootkit (#4638). `/etc/rkhunter.conf.local` exempts the warnings every host raised every
   week, so a healthy week has none. Its `ALLOW_SSH_ROOT_USER` follows whether the main
   `sshd_config` sets `PermitRootLogin`, because rkhunter reads no drop-in.
-- **Postfix binds `inet_interfaces = loopback-only`** and needs `notify: Restart Postfix`: a
-  reload does not rebind the socket, so the `0.0.0.0:25` listener would survive it.
+- **No host runs a mail server, and nothing reports by local mail.** The operator ruled on
+  2026-12-25 to remove postfix and sysstat. The routes that replace mail:
+  - rkhunter and AIDE report through their `.prom` files, as above. Debian's own rkhunter crons are
+    off in `/etc/default/rkhunter`, and `dailyaidecheck.timer` is masked.
+  - A failed systemd timer or service fires `SystemdUnitsFailed` on every host.
+  - Ubuntu's entries under `/etc/cron.*` exit before they do any work on a systemd host, or are
+    switched off in `/etc/default`. The exception is the daily cleanup of `/var/crash` that `apport` ships. A
+    failure of that cleanup shows only as disk use, which `HostDiskFull` and `PiDiskFull` watch.
+  - A new job goes in a systemd timer, never in a cron: without a mail server, cron discards a
+    job's output.
+- **A fresh install must skip Recommends, or it installs postfix.** rkhunter Recommends a mail
+  server, and the stock configuration of postfix listens on every address. daniel-pi5's first
+  bootstrap installed one that way on 2026-12-25, so `hosts/bootstrap-host.sh` passes
+  `--no-install-recommends`, as `hosts/lib/homelab-updater` does.
 - **The Pi's swap file is bring-up, not tuning.** Step 4 of `hosts/bootstrap-host.sh` creates
   it, ahead of its first heavy apt, because heavy apt on a 512 MB Zero 2 W OOMs without disk
   swap. The Pi's package depends on `linux-raspi` and `wireguard`.
@@ -197,8 +208,8 @@ Two lessons from it still apply to any host check:
 ## Loki read-route witness (`loki_route_witness` tag)
 
 `/usr/lib/homelab/loki-read-route-health` runs hourly on both prod cluster nodes and writes that
-host's own `loki-read-route-health.prom` verdict, which `LokiReadRouteFailed` and
-`LokiReadRouteNotReporting` read per host. Each node's package lists the `loki-route-witness`
+host's own `loki-read-route-health.prom` verdict, which `CheckFailed` and
+`CheckNotReporting` read per host. Each node's package lists the `loki-route-witness`
 component, and `hosts/components/loki-route-witness/CLAUDE.md` carries the contract.
 `daniel-pi` is not in the route's ClientIP set, so it never lists the component.
 
@@ -241,6 +252,10 @@ push to Kuma, which M6 batch B2's Cutover-2 removed. B2's token PR retired both 
   #9013) and recording one twelfth of the second under `strace` on each run (#8458). The
   nightly `tables` job of `.github/workflows/pytest-sweep.yml` builds both, and they are
   outside git ([CI throughput](../deploy/ci/ci-throughput.md)).
+- **The site follows twice a day, and the repo once a week.** Every run builds the site from the
+  pages it generated. `save_due` opens a pull request only when the last save on master is a week
+  old, because 56 of them merged in the 30 days to 2026-12-25 and most moved only dates and
+  counts. A save that fails stays due, so the next run tries it again.
 - **The run starts no tests.** CI tests the pull request, and the operator decided that one
   verdict is enough. A red pull request stays unlanded, so the next run reports DOWN and names it.
   The checks before the commit are the exit code of the generators and the site build, the check
@@ -292,11 +307,11 @@ read `notice` from 2026-08-01 to 2026-08-29 and deleted the host's SSH authentic
 what it emits, not what survives. Which key authenticated is recorded nowhere else, since
 auditd has the login but never the fingerprint.
 
-**The filter's exemptions are load-bearing.** `auth` and `authpriv` carry the records; `kern`
-and `mail` must be exempt because they do *not* arrive via journald — rsyslog reads kernel
-messages itself through `imklog`, and postfix writes to its own listen socket — so discarding
-their info would remove lines from `kern.log` and `mail.log` that are present today. Measured
-cost of the pair: +0.34 MB/day/host, against a +7 MB/day/host floor without the filter.
+**The filter's exemptions are load-bearing.** `auth` and `authpriv` carry the records. `kern`
+must be exempt because it does *not* arrive via journald: rsyslog reads kernel messages itself
+through `imklog`, so discarding their info would remove lines from `kern.log`. The measured
+cost of exempting `kern` and `mail` together was +0.34 MB/day/host, against a +7 MB/day/host
+floor without the filter.
 The `rsyslog-filter` component ships the file on every host whose `has_rsyslog` is true, and
 reconcile runs `rsyslogd -N1` before the try-restart, so a fragment that does not parse holds the
 host. AppArmor confines `rsyslogd` to `/etc/rsyslog.conf` and `/etc/rsyslog.d/**`, so a parse
@@ -314,7 +329,7 @@ and the redraw against one budget, so the redraw spends it before an event arriv
 
 **What the cap costs a forensic read, and how to read a boot in spite of it.** Priority-info
 lines are gone from the journal, and from `/var/log/syslog` for every facility except `kern`,
-`auth`, `authpriv` and `mail`. That set includes k3s's own output, every `Starting` and `Started`
+`auth` and `authpriv`. That set includes k3s's own output, every `Starting` and `Started`
 unit line, and timesyncd's `Initial clock synchronization` step. An empty `journalctl -u k3s`
 window therefore means *nothing at notice or above*, not *nothing happened*; the systemd
 `Failed with result` lines are the only trace of a crash loop in the journal. The cause is in

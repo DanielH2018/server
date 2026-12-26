@@ -20,7 +20,6 @@ from docs.doc_values_lib.readers import (
     rows,
     service_port,
     signed,
-    weekly_shard,
 )
 
 _SERVICES = "k8s/services.yml"
@@ -64,10 +63,6 @@ def _snapshot_cap_gib(path: _Path) -> str:
     return str(int(size.removesuffix("Gi")) * int(factor))
 
 
-def _scored_formats(path: _Path) -> str:
-    return str(sum(1 for cf in json.loads(path.read_text()) if cf["score"]))
-
-
 # source -> (doc, pattern, read) for each sentence that states a value from that source.
 VALUES = rows(
     {
@@ -83,13 +78,6 @@ VALUES = rows(
                 _role("qbittorrent", "CLAUDE.md"),
                 r"`last_external_address_v4` within (\d+) seconds",
                 constant("EXTERNAL_WAIT_SECONDS"),
-            ),
-        ],
-        "scripts/renderer/job_files/flux_job_connect.py": [
-            (
-                "docs/services/media/arr-notification-before-state.md",
-                r"retries for (\d+) seconds",
-                constant("RETRY_SECONDS"),
             ),
         ],
         _CONFIGARR_CONFIG: [
@@ -113,11 +101,6 @@ VALUES = rows(
                 r"\*\*([-+]\d+)\*\* \| milder",
                 _cf_score("local-anime-multisub-tags"),
             ),
-        ],
-        _role("configarr", "files/baseline/anime-cf-scores.json"): [
-            (_CONFIGARR, r"\*\*(\d+) scored bespoke", _scored_formats),
-            (_CONFIGARR, r"the (\d+) bespoke CFs", _scored_formats),
-            (_CONFIGARR_PROFILE, r"lists the (\d+) non-zero", _scored_formats),
         ],
         _role("configarr", "files/baseline/anime-profile.json"): [
             (
@@ -151,11 +134,6 @@ VALUES = rows(
                 _role("media-volume", "CLAUDE.md"),
                 r"the volume (\w+) media-stack roles mount",
                 dependents("media-volume"),
-            ),
-            (
-                _role("pi-peer-backup", "CLAUDE.md"),
-                r"weekly shard \((weekly-backup-d\d+)\)",
-                weekly_shard("pi-peer-backup"),
             ),
             (
                 _role("docs", "CLAUDE.md"),

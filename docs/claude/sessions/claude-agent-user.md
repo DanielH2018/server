@@ -140,7 +140,7 @@ authorized key.
 
 - **The clone stays current.** `claude-agent-setup` clones `~/server` when it is missing.
   `homelab-claude-clone-sync.timer` fast-forwards it as `claude` every
-  `claude_code_agent_clone_sync_interval` (15 minutes) and moves only a clean `master`, because
+  15 minutes and moves only a clean `master`, because
   a change to `ui_mcp.sh`, `ui_login.py` or `.claude/hooks/` ships no host package version. The
   script is `hosts/components/claude-code/files/claude-clone-sync.sh`, and it re-syncs the
   `.venv` and the collections when a pull moves their lock files. The hook shim and the
@@ -464,8 +464,7 @@ a clone, `uv`, Claude Code, a GitHub identity and a signing key.
   with `restrict` and a `from=` pin to daniel-box's address, so a copy of the key logs in from
   no other host. The host carries that key's public half as `claude_agent_peer_public_key`.
   `claude_code_agent_dotfiles`, true by default, gives the agent the operator's dotfiles.
-  A batch needs them: every headless launch names claude-guard's prompt server, and refuses to
-  start when the agent has no `claude-guard` shim (#6117).
+  A batch needs them: they hold the settings and the claude-guard hook that bound it.
 - **daniel-box.** `claude-agent-home` generates the agent's peer key once, as the agent, at
   `claude_agent_ssh_key_path`, and `claude-agent-setup` renders `~/.ssh/config` with one stanza per peer whose switch
   is on: `User claude`, the peer's `server_ip`, `IdentitiesOnly yes` and
@@ -480,9 +479,7 @@ a clone, `uv`, Claude Code, a GitHub identity and a signing key.
   a `land.sh` run as `claude` on daniel-box
   (`scripts/dev/tests/fanout_review/test_fanout_operator_hold.py::test_an_agent_users_batch_is_held_for_daniel_box_and_the_operators_is_not`,
   `hosts/tests/claude_code/test_agent_user.py::test_a_fanout_unit_the_agent_starts_carries_every_export_of_its_login_profile`).
-- **The Pi** gets no agent user. Its one `probe.py` ssh path needs the `docker` group, which
-  is root-equivalent and returns every container's environment, so a no-sudo login there
-  unlocks nothing.
+- **The Pi** gets no agent user.
   [The delivery history](../../archive/claude-agent-user-delivery.md#peer-users-were-dropped)
   has the ruling.
 
@@ -563,8 +560,7 @@ types it, in every directory. A
 
 - **Caps render for both users.** The component ships the login-slice cap for the operator's
   user ID 1000 while `claude_code_login_uids` names it. Each host's `package.yml` ships the same
-  cap for the agent's user ID, which it declares as a literal: 995 on daniel-server, 996 on
-  daniel-box. The pytest fan-out cap is one `/usr/lib/environment.d` file that every user
+  cap for the agent's user ID, which it declares as a literal: 900 on both hosts. The pytest fan-out cap is one `/usr/lib/environment.d` file that every user
   manager reads. Sessions started as either account carry the same `MemoryHigh`,
   `MemorySwapMax` and `PYTEST_XDIST_AUTO_NUM_WORKERS` as `claude-rc.service`, under the fleet
   bound on `user.slice`.
@@ -613,7 +609,7 @@ restarting, and leaves a report to read later. The four rulings:
 - **The budget** is 6 runs a day, $3 to diagnose and $25 to fix. One run goes at a time, and a
   storm of monitors going down together gets one run.
 
-`hosts/components/claude-code/CLAUDE.md` holds the operating contracts for `claude-triage@` and
+`docs/claude/sessions/claude-code-host-units.md` holds the operating contracts for `claude-triage@` and
 `homelab-claude-restart@`: scope, identity, mode, authoritative sources, abort valves, evidence
 and the next-run review, each tied to its test. This section holds the design, the operator's rulings and the
 operator's drills. Where the two overlap, the contract is the one to change.
@@ -629,7 +625,7 @@ The build runs in slices, and each slice is exercised before the next starts:
 | 2 | The polling timer, first in a shadow mode that only logs what it would start | Built, and armed; see [The poller](#the-poller) |
 | 3 | The `claude-restart@` broker and its allowlist | Built. The allowlist holds `docs`, and a triage run asks for a restart through its result, which the runner hands to the broker; see [The restart allowlist](#the-restart-allowlist). |
 | 4 | A fix phase that opens a PR and lands it through `homelab-claude-land@` | Planned. It needs a visible agent account (#5126). |
-| 5 | A weekly summary | Planned. The Kuma alive push it also planned is dropped, because M6 retired Kuma and `ClaudeTriagePollNotReporting` already pages a poller that stopped. |
+| 5 | A weekly summary | Removed: the operator ruled on 2026-12-25 that the Monday Discord message goes. The Kuma alive push it also planned is dropped, because M6 retired Kuma and `ClaudeTriagePollNotReporting` already pages a poller that stopped. |
 
 ### The triage run
 
@@ -687,6 +683,12 @@ switches it on, and it installs only while `claude_code_agent_user_enabled` is a
   The page is `claude-triage-report-alert@<episode>:<state>.service`, which holds the webhook. A
   polkit rule lets the controller start the page, the run and the session unit, in fixed shapes
   only. A run that crashes pages through `OnFailure=homelab-alert@%n.service`.
+- **The page says what the run found.** It names the alert, the cause and the suggested fix,
+  each cut to a fixed length, and links that episode's report. A run with no diagnosis says so
+  and links the report. The report unit reads the run's record as root and builds the link
+  from the root-owned config. Each field the session wrote is a code span, so Discord renders
+  no link and no mention in it. When the record cannot be read, the page is a plain message
+  that gives the report's folder and the record's path.
 - **The caps are pinned** as literals in the role's `templates/claude-triage-pins.j2`, which
   every triage template imports, the same way `claude-land-pins.j2` pins the landing settings.
   No inventory value reaches them.
@@ -756,16 +758,17 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
   | `ClaudeTriageNotDiagnosing` | `none` | Triage itself, which cannot diagnose its own failure |
   | `ScrapeTargetDown:daniel-pi` | `none` | The Pi's scrape targets. They fall together when the Pi runs out of memory, and neither the session nor the restart broker reaches the Pi |
   | `ScrapeTargetFlapping:daniel-pi` | `none` | The Pi's scrape flaps, for the same reason. The operator ruled on it on 2026-12-22 |
-  | `HostCheckOverdue:daniel-pi`, `PiRecoveryNotReporting:daniel-pi`, `UcfDistNotReporting:daniel-pi` | `none` | A daniel-pi check's deadman, which falls with every Pi scrape flap |
+  | `CheckFailed`, `CheckNotReporting` | `none` | Any host check. The key holds no check name, so one route would open a run for every check |
+  | `HostCheckOverdue:daniel-pi` | `none` | A daniel-pi check's deadman, which falls with every Pi scrape flap |
 
   The table replaced a `critical` severity floor (#8242). Every down-class alert is a
   `warning`, so from 2026-10-31 to 2026-11-12 the floor logged 168 skipped falls and opened
   nothing for a down service. Replayed through the table, that journal opened 8 episodes, all
   for down falls. From 2026-11-21 to 2026-12-21 the shadow journal logged 56 episodes, and the Pi
   accounts for 26 of them. On 2026-12-10 it was all 13 of the day's episodes, twice the daily cap.
-  The table also holds back every `PiLoadHigh`, `FluxNotReady` and
-  idle-fan-out-slots fall. The 12 critical falls the floor had opened, such as
-  `EtcdRestoreDrillFailed` and `HostReconcileFailed`, open nothing until a route names them.
+  The table also holds back every `FluxNotReady` and idle-fan-out-slots fall. The 12 critical
+  falls the floor had opened, such as
+  the etcd restore drill's and `HostReconcileFailed`, open nothing until a route names them.
 - **No routed alert counts log text a session can write.** This is invariant I6 of the
   guardrails plan ([dotfiles#967](https://github.com/DanielH2018/dotfiles/issues/967)). A
   session can write a syslog line with any tag, so any rule that counts log lines, whatever it
@@ -906,8 +909,8 @@ low-confidence diagnosis, or for a name off the list, starts nothing, and the re
 which. The runner waits for the broker inside the run's wall clock, then reads the verdict
 line. The broker replaces `/var/lib/claude-restart/verdict` on every start, so the runner
 takes the line only when the file changed during its request and the line names the same
-workload; otherwise the record reads `verdict=unknown`. The record, the report and the
-weekly summary carry the verdict. A run's state and its page are unchanged, because the
+workload; otherwise the record reads `verdict=unknown`. The record and the report
+carry the verdict. A run's state and its page are unchanged, because the
 broker posts every restart to Discord itself.
 
 A caller of the broker can restart each listed Deployment once a day, and three a day in

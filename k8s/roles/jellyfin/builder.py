@@ -12,8 +12,6 @@ PLUGIN_INIT = (
     "sweep-unlisted-plugins",
     "install-ani-sync",
     "install-intro-skipper",
-    "install-webhook",
-    "install-merge-versions",
 )
 VERIFY_SA = "jellyfin-verify"
 CAP_SA = "jellyfin-snapshot-cap"
@@ -78,10 +76,11 @@ def deployment(ctx: Context) -> Manifest:
         "image": ctx["jellyfin_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
-        # The s6 privilege-drop set, without FOWNER and DAC_OVERRIDE.
+        # The s6 privilege-drop set, without FOWNER and DAC_OVERRIDE. KILL lets root's s6 signal
+        # abc: without it the pod runs out its whole grace and is killed with its database open.
         "securityContext": workload.hardened_security_context(
             writable_root="read-only mode leaves abc at uid 911, which cannot write the uid 1000 config and cast photos",
-            add=["CHOWN", "SETUID", "SETGID"],
+            add=["CHOWN", "SETUID", "SETGID", "KILL"],
         ),
         "env": [
             *workload.lsio_env(ctx),
@@ -113,10 +112,9 @@ def deployment(ctx: Context) -> Manifest:
         # A readiness trip drops the Traefik router (404, not 503), and the 1s default
         # timeout trips on a busy server.
         "readinessProbe": {**probe, "initialDelaySeconds": 15, "periodSeconds": 10},
-        # DECIDED: no startupProbe; its case is a first-boot DOCKER_MODS install, which this image does
-        # not run, and the liveness initialDelaySeconds covers a measured 60s boot.
-        # A slow or post-update boot runs a library scan and hardware init before /health
-        # answers.
+        # A slow or post-update boot runs a library scan and hardware init before /health answers.
+        # DECIDED: no startupProbe; its case is a first-boot DOCKER_MODS install, which this image
+        # does not run, and the liveness initialDelaySeconds covers the boot.
         "livenessProbe": {**probe, "initialDelaySeconds": 90, "periodSeconds": 30},
         "resources": workload.container_resources(
             cpu_limit=ctx["jellyfin_k8s_cpu_limit"],
@@ -142,10 +140,9 @@ def deployment(ctx: Context) -> Manifest:
                 },
                 "spec": {
                     **workload.pod_shell("homelab-standard"),
+                    # The jellyfin-prepull Job copies this required affinity.
                     # DECIDED: no nodeSelector; the bound media-data local PV's nodeAffinity
-                    # pins this pod to daniel-box, where the AMD VAAPI device is. This required
-                    # affinity names the same `k8s_primary_node` only so the jellyfin-prepull
-                    # Job can copy it.
+                    # pins this pod to daniel-box, where the AMD VAAPI device is.
                     **workload.node_affinity_required(ctx["k8s_primary_node"]),
                     "securityContext": {"supplementalGroups": [_render_gid(ctx)]},
                     "initContainers": [
@@ -261,12 +258,13 @@ def snapshot_cap_job(ctx: Context, deployment_digest8: str) -> list[Manifest]:
     It resolves the volume from the claim's `spec.volumeName` and patches only a differing
     cap, so a re-run writes nothing.
 
-    DECIDED: under Flux the cap runs in `jellyfin-verify`, after the claim applies, as the
-    Ansible tasks ran after the render. The `jellyfin-snapshot` Job skips a claim that does not
-    exist yet, so a new claim's first snapshot is the next revision's, and the cap has landed
-    by then. The spec embeds a digest of jellyfin's rendered Deployment, so the cap is
-    re-checked on every revision that rolls jellyfin. A volume rebuilt under the same claim
-    stays uncapped until the next such revision.
+    The spec embeds a digest of jellyfin's rendered Deployment, so the cap is re-checked on
+    every revision that rolls jellyfin. A volume rebuilt under the same claim stays uncapped
+    until the next such revision.
+
+    DECIDED: under Flux the cap runs in `jellyfin-verify`, after the claim applies. The
+    `jellyfin-snapshot` Job skips a claim that does not exist yet, so the cap lands before a
+    new claim's first snapshot.
     """
     return digest_job(
         ctx,

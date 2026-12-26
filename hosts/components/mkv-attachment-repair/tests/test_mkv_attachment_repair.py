@@ -46,9 +46,7 @@ def test_the_installed_repair_renames_an_unsafe_attachment_and_records_the_run(
     state = tmp_path / "state.json"
     config = tmp_path / "repair.conf"
     config.write_text(
-        "ARR_DISCORD_WEBHOOK_URL=\n"
-        f"MKV_ATTACHMENT_STATE_FILE={state}\n"
-        f"HOST_DATA_ROOT={tmp_path / 'data'}\n"
+        f"MKV_ATTACHMENT_STATE_FILE={state}\nHOST_DATA_ROOT={tmp_path / 'data'}\n"
     )
     stubs = fake_bin(
         tmp_path / "bin",

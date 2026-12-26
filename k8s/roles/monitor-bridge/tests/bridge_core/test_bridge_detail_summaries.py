@@ -21,7 +21,6 @@ DETAIL_ROWS = frozenset(
     {
         "arr_queue",
         "b2_storage",
-        "bazarr",
         "cloudflare_ips_drift",
         "discord",
         "dotfiles_mac_test",
@@ -32,7 +31,6 @@ DETAIL_ROWS = frozenset(
         "n8n",
         "prowlarr_indexers",
         "r2_usage",
-        "scrutiny",
         "speedtest",
         "uptime_robot_monitors",
     }

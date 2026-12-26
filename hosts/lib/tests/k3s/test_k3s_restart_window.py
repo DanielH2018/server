@@ -41,7 +41,7 @@ EXEMPT = {
     "homelab-claude-worktree-sweep.timer": "prunes the agent's git worktrees; never touches k3s",
     "homelab-claude-dotfiles-sync.timer": "syncs the dotfiles clone; never touches k3s",
     "homelab-claude-memory-sync.timer": "copies the memory store to daniel-server; never touches k3s",
-    "homelab-claude-fanout-server-lander.timer": "lands a merged PR over ssh; reads no cluster state",
+    "homelab-claude-fanout-server-lander.timer": "reads review records over ssh and open PRs; reads no cluster state",
     "homelab-claude-triage-poll.timer": "polls monitors and starts a session only on an alert episode",
     "homelab-claude-agent-browser.timer": "installs the agent's browser pins; never touches k3s",
     "homelab-claude-pipeline-timeline.timer": "joins GitHub, journals and review records; no cluster",
@@ -51,7 +51,6 @@ EXEMPT = {
     "homelab-claude-guardrail-audit.timer": "loads auditd watches; never touches k3s",
     "homelab-claude-guardrail-ack.timer": "diffs guardrail files and posts to Discord; no k3s",
     "homelab-claude-dotfiles-mirror.timer": "fetches and verifies the dotfiles repo; no k3s",
-    "homelab-claude-weekly-summary.timer": "reads run records and posts to Discord; no k3s",
     "homelab-systemd-units.timer": "counts failed units through systemctl; never touches k3s",
     "homelab-kubelet-shutdown-lock.timer": "reads logind's locks; the alert's 15m `for` covers a restart",
     # A */5 schedule fires inside any window longer than 5 minutes, so the span cannot avoid it.

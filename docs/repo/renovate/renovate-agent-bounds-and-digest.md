@@ -159,9 +159,13 @@ came 75 to 678 seconds after the tick. The slowest of 38 successful pull request
 seconds, so an hour covers both.
 
 *A PR that never had a soak status may land on its retry* (operator ruling 2026-12-24), as it may on
-a first landing. Renovate posts none for an image whose registry gives no release date, such as one
-from GHCR or lscr.io: 27 of the last 60 merged Renovate PRs carried none on 2026-12-24. A PR that
+a first landing. Renovate posts none for an update no `minimumReleaseAge` rule matches, such as an
+lscr.io `FROM` line: 27 of the last 60 merged Renovate PRs carried none on 2026-12-24. A PR that
 had the status and lost it in the rebuild is refused.
+
+*A passed soak status does not always mean a wait.* A k8s `*_image` pin from GHCR or lscr.io has no
+release date, and `timestamp-optional` makes Renovate post a passed status for it at once. homepage
+v2.10.0 opened 11 minutes after its release (#11823) with that status.
 
 *A rebuild that changes the update is left for the next session.* Renovate looks its versions up
 again when it rebuilds, and the session read the release notes of the versions it nominated. So the
@@ -320,8 +324,9 @@ The session reads third-party text: release notes, changelogs and PR bodies. It 
 - **The run lock is in the controller's home.** `fs.protected_regular=2` refuses an `O_CREAT`
   open of another user's file in sticky `/run/lock`, and the old lock there belongs to the
   operator.
-- **Deploy holds.** The wrapper reads no hold. `land.sh`, run by the lander as the operator,
-  refuses a landing under `DEPLOY_HOLD`.
+- **Deploy holds.** The wrapper reads no hold. The session's token cannot read the `DEPLOY_HOLD`
+  variable, so its prompt reads `homelab_deploy_hold_active` from Prometheus. `land.sh`, run by
+  the lander as the operator, refuses a landing under `DEPLOY_HOLD`.
 
 ENFORCED: `hosts/tests/repo_crons/test_renovate_agent_identity.py`, which also runs the prompt's
 `systemctl` commands through the repo's own PreToolUse:Bash dispatcher.
@@ -495,7 +500,7 @@ is disarmed. A skipped tick neither counts nor ends the row.
 ## The alive verdict
 
 The unit's `ExecStartPost` writes the `renovate-agent` textfile verdict that
-`RenovateAgentNotReporting` reads (`other-setup-checks.yaml`). It runs only when the wrapper
+`CheckNotReporting` reads. It runs only when the wrapper
 exited 0, so the rule reports silence and the `OnFailure` alert reports failure. M6 batch B4's
 Cutover-1a deleted the `Renovate Agent — Alive` Kuma tile and the unit's beat to it, and B4's
 token PR retired its push token a week later.
@@ -517,10 +522,12 @@ traceback that says what broke. ENFORCED:
 `nothing-shipped-pushes-to-uptime-kuma` row of `tests/repo/census_rows/test_census_rows_text.py`.
 
 The verdict's deadline is 28h, not the 25h the other daily checks use, because the verdict lands
-at the end of the run: a fast run followed by one that draws the full jitter and runs to the
-100-minute unit timeout spaces two verdicts 25h50m apart. `test_renovate_agent_unit.py` pins the
-deadline between that gap and two periods, and `test_rule_deadline_literals.py` pins the rule's literal
-to it.
+at the end of the run. A fast run followed by one that draws the full 10-minute jitter leaves the
+second run almost four hours before the deadline passes. The runs of December 2026 took 1 to 15
+minutes. The unit timeout, `renovate_agent_unit_timeout`, is far longer, because it has to outlast
+a landing that waits on the soak. A run that long raises `HostCheckOverdue` while it is still
+going. `hosts/tests/repo_crons/test_renovate_agent_unit.py::test_the_deadline_straddles_the_daily_period`
+pins the deadline between 26 and 48 hours.
 
 ## The denylist marker's own history
 

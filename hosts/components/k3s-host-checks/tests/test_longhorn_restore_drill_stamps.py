@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The restore drill's stamp ConfigMap, as checks 7 and 8, the upgrade gate and the state page read it.
+"""The restore drill's stamp ConfigMap, as checks 7, 8 and 13, the upgrade gate and the state page read it.
 
-All four read through `from_configmap`. An absent ConfigMap, or one with no `last-success`, is a
+They all read through `from_configmap`. An absent ConfigMap, or one with no `last-success`, is a
 drill that has never passed (H2.3f dropped the host-directory fallback).
 
 The tests after the divider run the backup-health reader as a subprocess against the shared stub
@@ -17,6 +17,7 @@ import pytest
 from lib.longhorn_lib import longhorn_restore_drill_stamps as stamps
 from _longhorn_reader_stubs import (
     NOW as READER_NOW,
+    _backup_list_body,
     _green_path_stub_kubectl,
     _rfc3339,
     _run_reader_against,
@@ -36,7 +37,7 @@ def _cm(data: dict[str, str]) -> dict:
     }
 
 
-def test_the_configmap_arm_reads_every_key_checks_7_and_8_use():
+def test_the_configmap_arm_reads_every_key_the_checks_use():
     doc = _cm(
         {
             "last-success": f"{int(NOW)}\n",
@@ -44,6 +45,7 @@ def test_the_configmap_arm_reads_every_key_checks_7_and_8_use():
             "seen.pvc-a": f"{int(NOW - 3600)}",
             "seen.pvc-b": "not-an-epoch",
             "success.pvc-a": f"{int(NOW)}\n",
+            "failing.pvc-b": f"{int(NOW - 7200)}",
             "excluded_oversize": "big\t5368709120\n",
             "excluded_nopvc": "orphan\n",
             "attempts.pvc-a": f"{int(NOW)}",
@@ -57,6 +59,7 @@ def test_the_configmap_arm_reads_every_key_checks_7_and_8_use():
         seen={"pvc-a": NOW - 3600},
         seen_default=CREATED_EPOCH,
         success={"pvc-a": f"{int(NOW)}"},
+        failing={"pvc-b": NOW - 7200},
         excluded_oversize=[("big", 5368709120)],
         excluded_nopvc=["orphan"],
     )
@@ -81,7 +84,7 @@ def test_an_empty_answer_is_an_absent_configmap_and_garbage_is_a_failed_read():
             stamps.parse_configmap(body)
 
 
-# Through the reader: checks 7 and 8 read the ConfigMap arm
+# Through the reader: checks 7, 8 and 13 read the ConfigMap arm
 
 
 def _drill_cm(data: dict[str, str]) -> str:
@@ -171,3 +174,48 @@ def test_reader_pages_on_a_configmap_with_no_last_success_beside_a_fresh_directo
 
     assert proc.stdout.splitlines()[-1].startswith("down\t"), proc.stdout
     assert "no restore drill has ever succeeded" in proc.stdout, proc.stdout
+
+
+@pytest.mark.parametrize(
+    ("failed_fetch", "days"),
+    [
+        pytest.param("", "12", id="one-newer-copy-of-the-fourteen-the-job-keeps"),
+        pytest.param("backups", "-1", id="still-named-when-the-backup-list-fails"),
+    ],
+)
+def test_reader_names_a_volume_that_failed_its_test_and_the_retry(
+    tmp_path, failed_fetch, days
+):
+    """A made-up failure: `web-data` failed twice since its last pass, `weekly-data` passed since."""
+    recent = _rfc3339(READER_NOW - 60)
+    passed = READER_NOW - 10 * 86400
+    cm = _drill_cm(
+        {
+            "last-success": str(int(READER_NOW - 3600)),
+            "candidates": "web-data\nweekly-data\n",
+            "seen.web-data": str(int(READER_NOW - 86400)),
+            "seen.weekly-data": str(int(READER_NOW - 86400)),
+            "success.web-data": str(int(passed + 60)),
+            "success.weekly-data": str(int(READER_NOW - 3600)),
+            "failing.web-data": str(int(READER_NOW - 7200)),
+        }
+    )
+    proc = _run_reader_against(
+        _green_path_stub_kubectl(tmp_path, recent),
+        tmp_path,
+        STUB_DRILL_CM=cm,
+        STUB_BACKUPS=_backup_list_body(
+            ("pvc-web-data", recent, "daily-backup"),
+            ("pvc-weekly-data", recent, "weekly-backup-d4"),
+            ("pvc-web-data", _rfc3339(passed), "daily-backup"),
+        ),
+        STUB_FAIL_BRANCH=failed_fetch,
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    lines = proc.stdout.splitlines()
+    assert "detail\tfailed-restore" in lines, proc.stdout
+    assert [line for line in lines if line.startswith("failed-restore\t")] == [
+        f"failed-restore\tweb-data\t{days}"
+    ], proc.stdout
+    assert verdict(proc.stdout).startswith("down\t"), proc.stdout

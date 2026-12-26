@@ -1,18 +1,14 @@
 # The Loki ruler's LogQL rules for the cluster log store. The ruler sends each firing alert to
 # Alertmanager in the observability namespace (templates/config/loki.yaml.j2's ruler block).
-# `interval: 5m` matches monitor-bridge's INTERVAL, so the ruler issues the bridge's query
-# load rather than five times it under Loki's 1m default.
+# `interval: 5m` keeps the ruler's query load at a fifth of what Loki's 1m default would issue.
 #
 # lokitool parses every expression in the validate-alert-rules hook. LogQL has no counterpart
 # to `promtool test rules`, so nothing here is unit-tested into firing. The role's
-# CLAUDE.md says how to prove a rule instead. tests/services/scraping/test_loki_stream_labels.py holds every selector to the
-# labels and values Alloy emits, and holds each silence rule to its side of the Pi boundary.
+# CLAUDE.md says how to prove a rule instead.
 #
 # Every selector is a literal copied from `loki_streams` in estate/vars.yml, because this
 # file is never rendered. No annotation templates a log line's text. The two Longhorn rules
 # capture a volume's or a pod's name from the line, and nothing else in it reaches Discord or email.
-#
-# Each alert pages through Alertmanager; this file is the only pager for Loki log ingestion.
 groups:
   - name: homelab-logs
     interval: 5m
@@ -46,46 +42,32 @@ groups:
             pod-log pipeline is down. Read the alloy DaemonSet's pods and their log in the
             homelab namespace.
       - alert: LokiPiLogsSilent
-        expr: absent_over_time({job="pi"}[3h])
+        expr: absent_over_time({job="syslog", machine="daniel-pi"}[3h])
         labels:
           severity: warning
           service: daniel-pi
         annotations:
-          summary: 'daniel-pi: the containers have shipped nothing to loki-homelab in 3 hours.'
+          summary: 'daniel-pi: no log line has reached loki-homelab in 3 hours.'
           description: >-
-            No container log line from daniel-pi reached loki-homelab in 3 hours. Read
-            `systemctl status homelab-log-forwarder` on daniel-pi.
-      # Counts, per container, the lines that match the pattern over 1h in the cluster pod and
-      # daniel-pi container streams, and fires when one container exceeds 20. `error` is
-      # deliberately absent from the pattern: it appears in ordinary output constantly, and an
-      # alert on it gets ignored. These four mean the process gave up. `for: 5m` is the startup
-      # grace. No container is on an ignore list; soularr has its own threshold of 60. Loki logs
-      # the text of each query it runs, and Traefik's access log, which access-log-rotate prints,
-      # holds the URL of each query sent through the route. So a search for one of these words
-      # matches its own log line. The second arm drops the lines that carry a query.
-      #
-      # DECIDED: soularr's threshold is 60 (#10837). It prints a `Traceback` header line for each
-      # Soulseek peer that is offline or refuses a browse (an HTTP 404 on
-      # `/users/<peer>/directory`), which is routine. With slskd healthy it logged 1-46 matching
-      # lines an hour (2026-11-26 to 2026-12-01), so the generic 20 fired and cleared on ordinary
-      # churn. A line filter on the 404 cannot work: the URL is on a different log line from the
-      # `Traceback` header that matches. A real failure reads far higher: 95-98 an hour while the
-      # slskd claim was full (#10795).
-      #
-      # DECIDED: the generic threshold stays at 20, and home-assistant stays OUT of any ignore list. #1784 proposed
-      # raising this or ignoring that container, after `fatal log lines in 1h: home-assistant (23)`
-      # and `(26)` held k3s Workload Health red for 46 and 43 minutes. Both were declined on the
-      # measurement: over the 4 days to 2026-09-11 this selector and pattern matched home-assistant
-      # ZERO times, so the burst is episodic rather than chronic, and a permanent ignore would blind
-      # the arm on a container that is normally silent. The 7d query times out against Loki, so "no
-      # matches in 4d" cannot see a burst; it establishes that HA is not chronically noisy, NOT
-      # that those lines were benign. Raise this only from a window that contains a burst and a
+            The Pi's heartbeats write a line every 5 minutes, and none reached loki-homelab in 3
+            hours. Read `systemctl status homelab-log-forwarder` on daniel-pi.
+      # Counts, per container, the lines that match the pattern over 1h in the cluster pod
+      # stream. `error` is deliberately absent from the pattern: it appears in ordinary output
+      # constantly. `for: 5m` is the startup grace. Loki logs the text of each query it runs, and
+      # Traefik's access log, which access-log-rotate prints, holds the URL of each query sent
+      # through the route. So a search for one of these words matches its own log line. The second
+      # arm drops the lines that carry a query.
+      # DECIDED: soularr's threshold is 60. It prints a `Traceback` header line for each Soulseek
+      # peer that is offline or refuses a browse, up to 46 an hour, and the 404 that would identify
+      # those is on a different log line, so no line filter can drop them.
+      # DECIDED: the generic threshold stays at 20, and home-assistant stays OUT of any ignore list.
+      # That container is normally silent, so an ignore would blind the rule to a real burst.
       # reason to call it ordinary.
       - alert: WorkloadLogErrors
         expr: >-
-          sum by (container) (count_over_time({job=~"k8s|pi", container!~"soularr|loki|access-log-rotate"} |~ `(?i)(panic:|fatal|traceback|out of memory)` [1h])) > 20
+          sum by (container) (count_over_time({job="k8s", container!~"soularr|loki|access-log-rotate"} |~ `(?i)(panic:|fatal|traceback|out of memory)` [1h])) > 20
           or
-          sum by (container) (count_over_time({job=~"k8s|pi", container=~"loki|access-log-rotate"} |~ `(?i)(panic:|fatal|traceback|out of memory)` != `query=` [1h])) > 20
+          sum by (container) (count_over_time({job="k8s", container=~"loki|access-log-rotate"} |~ `(?i)(panic:|fatal|traceback|out of memory)` != `query=` [1h])) > 20
           or
           sum by (container) (count_over_time({container="soularr"} |~ `(?i)(panic:|fatal|traceback|out of memory)` [1h])) > 60
         for: 5m
@@ -99,9 +81,7 @@ groups:
             or out of memory in the last hour, so it may be failing at its job while its pod
             reads Ready. Read that container's log in loki-homelab to see the lines.
       # 6h window: an hourly cron failing every run reaches 4 Tracebacks, so `> 3` pages on it but
-      # not on one failure.
-      # Syslog only: authlog's sudo `COMMAND=` lines echo arguments. No `shadow` label; `service`
-      # stays literal.
+      # not on one failure. Syslog only: authlog's sudo `COMMAND=` lines echo arguments.
       - alert: HostLogErrors
         expr: sum by (machine, program) (count_over_time({job="syslog", machine!="daniel-pi"} |~ `(?i)(panic:|fatal|traceback|out of memory)` [6h])) > 3
         labels:
@@ -274,9 +254,8 @@ groups:
             record; the runbook has the CNAME that blocks a create.
           runbook_url: https://docs.daniel-hunter.com/edge/external-dependencies/
       # A sync that exits 0 after logging an error passes ConfigarrSyncFailed, which reads the exit
-      # code alone. The pattern is anchored to configarr's `ERROR  [hh:mm:ss]:` level prefix, so
-      # `Error CFs: 0` in an INFO line never matches. 26h is configarr_k8s_max_age_hours, pinned
-      # by tests/services/alert_rules/test_pod_producer_rule_literals.py.
+      # code alone. The pattern is anchored to the level word that opens a line, so `Error CFs: 0`
+      # in an INFO line never matches. 26h is configarr_k8s_max_age_hours.
       - alert: ConfigarrSyncLoggedError
         expr: >-
           sum(count_over_time({job="k8s", container="configarr"} |~ `(?i)^[^\w]*(error|fatal)\b` [26h])) > 0

@@ -95,12 +95,7 @@ def _rendered_shell_template(path: Path) -> str | None:
 
 
 def _ping_files() -> list[Path]:
-    """Every file that builds or sends a Healthchecks.io ping.
-
-    `HC_PING_URL` counts as well as the host name: pi-peer-backup's script reads its whole URL
-    out of a Secret, so the host appears only in its comments — which `_read` drops — and a
-    census keyed on the host alone misses the one ping that runs as a pod.
-    """
+    """Every file that builds or sends a Healthchecks.io ping."""
     sources = tracked_matching(
         REPO,
         *(
@@ -112,11 +107,7 @@ def _ping_files() -> list[Path]:
         # `test_no_auto_provisioning`.
         skip_dirs=("collections", "tests"),
     )
-    found = [
-        path
-        for path in sources
-        if PING_HOST in _read(path) or "HC_PING_URL" in _read(path)
-    ]
+    found = [path for path in sources if PING_HOST in _read(path)]
     assert found, f"no {PING_HOST} references found — did the ping wiring move?"
     return found
 
@@ -131,7 +122,7 @@ def _sending_files() -> list[Path]:
         path
         for path in _ping_files()
         if re.search(
-            r"curl\b[^\n]*(HC_URL|HC_PING_URL|\$url)",
+            r"curl\b[^\n]*(HC_URL|\$url)",
             _read(path).replace("\\\n", " "),
         )
     ]
@@ -156,14 +147,13 @@ def test_failure_is_reported(path: Path) -> None:
 
 
 # Backslash continuations are folded first so a call split over two lines is read whole.
-_PING_CURL_RE = re.compile(r"curl\b[^\n]*?\$\{?(?:HC_URL|HC_PING_URL|url)\b[^\n]*")
+_PING_CURL_RE = re.compile(r"curl\b[^\n]*?\$\{?(?:HC_URL|url)\b[^\n]*")
 
 PING_SENDERS = frozenset(
     {
         "disk-health.sh.j2",
         "etcd-token-drift.sh.j2",
         "longhorn-backup-health.sh.j2",
-        "pull-pi-peers.sh",
     }
 )
 
@@ -184,7 +174,7 @@ def test_a_retried_ping_stays_off_stderr(path: Path) -> None:
     `--retry` writes `Warning: ... Will retry` to stderr for every attempt a later one
     recovers. cron mails whatever a job writes, so under `-S` a run that succeeded on the
     second attempt arrives looking like a failed run. Each site reports a genuine failure
-    through its own `|| logger` (or `|| echo ... >&2`, in the pod), which is unaffected.
+    through its own `|| logger`, which is unaffected.
     """
     invocations = _ping_curls(path)
     assert invocations, (
@@ -203,9 +193,9 @@ def test_a_retried_ping_stays_off_stderr(path: Path) -> None:
 def test_ping_is_optional(path: Path) -> None:
     """No configured key must leave the host exactly as it was — these are additive."""
     text = _read(path)
-    guarded = re.search(r'-n "\$\{?(HC_PING_KEY|HC_PING_URL)', text)
+    guarded = re.search(r'-n "\$\{?HC_PING_KEY', text)
     assert guarded, (
-        f"{path} sends a ping without first checking the key/URL is non-empty. An "
+        f"{path} sends a ping without first checking the key is non-empty. An "
         f"unconfigured host would curl a malformed URL on every run."
     )
 

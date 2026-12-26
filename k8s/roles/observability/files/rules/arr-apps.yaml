@@ -36,65 +36,76 @@ groups:
             Prowlarr health. A 401 in Prowlarr's log means a stale key: paste the app's API key
             into Prowlarr's Settings, Apps, then click Sync App Indexers.
 
-      # A failing Connect notification silences every health error the app raises. One rule per app:
-      # the exportarr job discovers its targets, so it cannot hand the alert a `service`.
-      # `max` drops `instance` and `message`. The hour rides out a Discord outage.
-      - alert: ArrNotificationsFailing
-        expr: max(sonarr_system_health_issues{job="exportarr", source="NotificationStatusCheck"}) > 0
+      # An app posts its health to nobody, so an error that lasts pages here. The arm for
+      # NotificationStatusCheck also takes a warning, which is one Connect row failing beside a
+      # working one. One rule per app: the exportarr job discovers its targets, so it cannot hand
+      # the alert a `service`. `max by (source)` drops `instance` and `message`. The hour rides out
+      # a restarting download client or indexer proxy.
+      - alert: ArrHealthFailing
+        expr: >-
+          max by (source) (sonarr_system_health_issues{job="exportarr", type="error"}) > 0
+          or
+          max by (source) (sonarr_system_health_issues{job="exportarr", source="NotificationStatusCheck"}) > 0
         for: 1h
         labels:
           severity: warning
           service: sonarr
         annotations:
           summary: >-
-            sonarr: {{ with query "sonarr_system_health_issues{job='exportarr',source='NotificationStatusCheck'} > 0"
+            sonarr: {{ with printf "sonarr_system_health_issues{job='exportarr',source='%s'} > 0" $labels.source | query
             }}{{ (index . 0).Labels.message }}{{ end }}.
           description: >-
-            A Connect notification fails every send, so the app's health notifications miss Discord.
-            A Discord 404 in the app's log means a deleted webhook, which the seed Job rewrites on
-            the next rollout. A missing CustomScript needs its row fixed in Settings, Connect.
+            The app's own {{ $labels.source }} has failed for an hour, and the app's System, Status
+            page has the detail. A failing notification is a row in Settings, Connect.
 
-      - alert: ArrNotificationsFailing
-        expr: max(radarr_system_health_issues{job="exportarr", source="NotificationStatusCheck"}) > 0
+      - alert: ArrHealthFailing
+        expr: >-
+          max by (source) (radarr_system_health_issues{job="exportarr", type="error"}) > 0
+          or
+          max by (source) (radarr_system_health_issues{job="exportarr", source="NotificationStatusCheck"}) > 0
         for: 1h
         labels:
           severity: warning
           service: radarr
         annotations:
           summary: >-
-            radarr: {{ with query "radarr_system_health_issues{job='exportarr',source='NotificationStatusCheck'} > 0"
+            radarr: {{ with printf "radarr_system_health_issues{job='exportarr',source='%s'} > 0" $labels.source | query
             }}{{ (index . 0).Labels.message }}{{ end }}.
           description: >-
-            A Connect notification fails every send, so the app's health notifications miss Discord.
-            A Discord 404 in the app's log means a deleted webhook, which the seed Job rewrites on
-            the next rollout. A missing CustomScript needs its row fixed in Settings, Connect.
+            The app's own {{ $labels.source }} has failed for an hour, and the app's System, Status
+            page has the detail. A failing notification is a row in Settings, Connect.
 
-      - alert: ArrNotificationsFailing
-        expr: max(lidarr_system_health_issues{job="exportarr", source="NotificationStatusCheck"}) > 0
+      - alert: ArrHealthFailing
+        expr: >-
+          max by (source) (lidarr_system_health_issues{job="exportarr", type="error"}) > 0
+          or
+          max by (source) (lidarr_system_health_issues{job="exportarr", source="NotificationStatusCheck"}) > 0
         for: 1h
         labels:
           severity: warning
           service: lidarr
         annotations:
           summary: >-
-            lidarr: {{ with query "lidarr_system_health_issues{job='exportarr',source='NotificationStatusCheck'} > 0"
+            lidarr: {{ with printf "lidarr_system_health_issues{job='exportarr',source='%s'} > 0" $labels.source | query
             }}{{ (index . 0).Labels.message }}{{ end }}.
           description: >-
-            A Connect notification fails every send, so the app's health notifications miss Discord.
-            A Discord 404 in the app's log means a deleted webhook, which the seed Job rewrites on
-            the next rollout. A missing CustomScript needs its row fixed in Settings, Connect.
+            The app's own {{ $labels.source }} has failed for an hour, and the app's System, Status
+            page has the detail. A failing notification is a row in Settings, Connect.
 
-      - alert: ArrNotificationsFailing
-        expr: max(prowlarr_system_health_issues{job="exportarr", source="NotificationStatusCheck"}) > 0
+      # ProwlarrAppSyncFailing owns the application check, so this rule leaves it out.
+      - alert: ArrHealthFailing
+        expr: >-
+          max by (source) (prowlarr_system_health_issues{job="exportarr", type="error", source!="ApplicationLongTermStatusCheck"}) > 0
+          or
+          max by (source) (prowlarr_system_health_issues{job="exportarr", source="NotificationStatusCheck"}) > 0
         for: 1h
         labels:
           severity: warning
           service: prowlarr
         annotations:
           summary: >-
-            prowlarr: {{ with query "prowlarr_system_health_issues{job='exportarr',source='NotificationStatusCheck'} > 0"
+            prowlarr: {{ with printf "prowlarr_system_health_issues{job='exportarr',source='%s'} > 0" $labels.source | query
             }}{{ (index . 0).Labels.message }}{{ end }}.
           description: >-
-            A Connect notification fails every send, so the app's health notifications miss Discord.
-            A Discord 404 in the app's log means a deleted webhook, which the seed Job rewrites on
-            the next rollout. A missing CustomScript needs its row fixed in Settings, Connect.
+            The app's own {{ $labels.source }} has failed for an hour, and the app's System, Status
+            page has the detail. A failing notification is a row in Settings, Connect.

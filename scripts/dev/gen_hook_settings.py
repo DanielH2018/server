@@ -73,38 +73,21 @@ SETTINGS = REPO / ".claude" / "settings.json"
 # What a registration's `command` starts with. `test_hook_scripts_executable.py` anchors its
 # own census on this prefix, so a change here must change that test's regex too.
 #
-# DECIDED: `$CLAUDE_PROJECT_DIR`, so each session runs the hooks its own checkout carries
-# (Claude Code sets it to the directory the session started in, which is the worktree root
-# for a worktree session). An absolute `~/server/` path would run the PRIMARY checkout's
-# copy, so a worktree cut from a fresher master could register a script the primary lacks:
-# `/bin/sh` exits 127 and the guard is skipped. A guard registration denies on that exit
-# instead; see GUARD_SUFFIX.
-#
-# The cost: a session's edit to a hook in its own worktree takes effect in that same
-# session, so a half-finished edit can disable its own guard. A `SyntaxError` in
-# `bash-pretool.py` makes `uv run` exit non-zero, and the harness skips a hook that does. That
-# is accepted because these hooks stop footguns; they are not a boundary against the session
-# itself, which already loads the `settings.json` its own checkout carries.
+# DECIDED: `$CLAUDE_PROJECT_DIR`, so each session runs the hooks its own checkout carries. The cost
+# is that a half-finished edit to a hook can disable that session's own guard, which is accepted
+# because these hooks stop footguns and are not a boundary against the session itself.
 COMMAND_PREFIX = '"$CLAUDE_PROJECT_DIR"/.claude/hooks/'
 
 RUNNER = "run-hook.sh"
 
 # What a guard registration appends after the runner call, so a missing runner denies instead
-# of allowing. A guard is a `.py` whose `args:` carry `--ask-on-cd`: the PreToolUse hooks whose
-# only decisions are deny and ask. `{name}` is the stem, `{guards}` what the `ask` would name.
-#
-# `/bin/sh` exits 127 when `$CLAUDE_PROJECT_DIR` no longer holds the runner, and the harness
-# treats every exit but 2 as non-blocking, so the tool call goes ahead unchecked. `run-hook.sh`
-# cannot catch this itself, because it is the file that is gone. The suffix runs only when the runner exited non-zero, and denies only when the
-# runner is not executable. Every other exit passes through unchanged: a guard's own deny (2),
-# and a missing `uv` (127 from the runner's `exec`), which `run-hook.sh`'s `# DECIDED:` keeps
-# fail-open.
+# of allowing: `/bin/sh` exits 127, and the harness treats every exit but 2 as non-blocking. A guard
+# is a `.py` whose `args:` carry `--ask-on-cd`. `{name}` is the stem, `{guards}` what the `ask` would
+# name. The suffix denies only when the runner is not executable; every other exit passes through.
+# Written for `/bin/sh` (dash on these hosts), so no `[[` and no `$(...)`.
 #
 # DECIDED: guards only. On `Stop`, exit 2 means "keep working", so a missing `fanout-stop`
-# would trap the session in a loop it cannot leave; on the other events exit 2 blocks nothing
-# a guard protects. Those hooks keep the harness's non-blocking error.
-#
-# Written for `/bin/sh` (dash on these hosts), so no `[[` and no `$(...)`.
+# would trap the session in a loop it cannot leave.
 GUARD_SUFFIX = (
     ' || {{ rc=$?; [ -x "$CLAUDE_PROJECT_DIR"/.claude/hooks/run-hook.sh ] && exit $rc;'
     ' echo "[{name}] $CLAUDE_PROJECT_DIR/.claude/hooks/run-hook.sh is missing'

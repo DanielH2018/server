@@ -1,8 +1,7 @@
 ---
-# DECIDED: a hand-written page lives in the directory of its nav section, and a moved page
-# keeps its old URL through `redirect_maps` below. A generated page stays in `docs/reference/`
-# whichever section lists it, because the docs-refresh cron and the hand-edit hook both key on
-# that directory. (ADR-0044)
+# DECIDED: a hand-written page lives in the directory of its nav section, and a moved page keeps its
+# old URL through `redirect_maps` below. A generated page stays in `docs/reference/`, because the
+# docs-refresh cron and the hand-edit hook both key on that directory. (ADR-0044)
 site_name: Homelab Docs
 site_description: Reference and runbooks for the daniel-box / daniel-server / daniel-pi homelab
 docs_dir: docs
@@ -94,7 +93,6 @@ plugins:
         pi-host-tuning-record.md: hosts/pi-host-tuning-record.md
         k3s-node-plane-crons-and-incidents.md: hosts/k3s-node-plane-crons-and-incidents.md
         hypervisor-libvirt-internals.md: hosts/hypervisor-libvirt-internals.md
-        docker-engine-pins-and-runtime.md: hosts/docker-engine-pins-and-runtime.md
         headlamp-oidc-and-plugins.md: services/headlamp-oidc-and-plugins.md
         homepage-widgets-and-layout.md: services/homepage-widgets-and-layout.md
         n8n-community-packages.md: services/n8n-community-packages.md
@@ -188,7 +186,6 @@ nav:
       - Pi host tuning record: hosts/pi-host-tuning-record.md
       - k3s node-plane crons and incidents: hosts/k3s-node-plane-crons-and-incidents.md
       - hypervisor internals: hosts/hypervisor-libvirt-internals.md
-      - Docker engine pins and runtime: hosts/docker-engine-pins-and-runtime.md
       - Security tools: hosts/security-tools.md
   - Services:
       - All services: reference/services.md
@@ -208,7 +205,6 @@ nav:
           - Jellyfin plugins: services/media/jellyfin-plugins.md
           - Jellyfin font attachment latency: services/media/jellyfin-attachment-latency.md
           - qbittorrent VPN and prefs: services/media/qbittorrent-vpn-and-prefs.md
-          - arr-notification before-state: services/media/arr-notification-before-state.md
           - configarr Anime profile: services/media/configarr-anime-profile.md
           - prowlarr deploy and sizing: services/media/prowlarr-deploy-and-sizing.md
       - Games:
@@ -301,6 +297,7 @@ nav:
       - Landing:
           - Landing a merged PR: deploy/landing/landing.md
           - Landing architecture: deploy/landing/landing-architecture.md
+          - The deploy page: deploy/landing/deploy-page.md
       - CI:
           - CI throughput: deploy/ci/ci-throughput.md
           - GitHub API quota: deploy/ci/github-quota.md
@@ -350,6 +347,7 @@ nav:
       - Sessions and Fan-out:
           - Issue claiming and fan-out: claude/sessions/issue-claiming-and-fanout.md
           - Claude as its own UNIX user: claude/sessions/claude-agent-user.md
+          - Claude Code host units: claude/sessions/claude-code-host-units.md
           - claude-rc caps: claude/sessions/claude-code-rc-caps.md
           - Claude memory store copy: claude/sessions/claude-memory-sync.md
       - Review:

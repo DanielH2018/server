@@ -2,8 +2,9 @@
 
 ## Autonomous-role contract (the refresh publishes generated docs with no human in the loop)
 
-Twice daily (06:17 and 18:17, daniel-box only), docs-refresh regenerates the reference pages,
-rebuilds the site, and publishes the diff through a PR that a detached landing merges.
+Twice daily (06:17 and 18:17, daniel-box only), docs-refresh regenerates the reference pages and
+rebuilds the site. Once a week it also saves the pages to the repo, through a PR that a detached
+landing merges (`hosts/components/docs-refresh/templates/docs-refresh.sh.j2:save_due`).
 
 - **Scope:** two derived paths and nothing else — `docs/reference/` and
   `docs/assets/generated/`; a write outside them degrades the run. Every step runs in the
@@ -30,7 +31,7 @@ rebuilds the site, and publishes the diff through a PR that a detached landing m
   fails, the run publishes the rest and reads DOWN, and the alert names the container until a
   PR raises its request.
 - **Required evidence:** `status=<up|down> <msg>` in the log, and `docs-refresh.prom` in the
-  node_exporter textfile directory, which DocsRefreshFailed and DocsRefreshNotReporting read.
+  node_exporter textfile directory, which `CheckFailed` and `CheckNotReporting` read.
 - **Next-run review:** before adding a third staged path, check no prek hook matching it can fail
   on generator output. `docs/hosts/host-baseline-record.md`'s *The generated-docs refresh cron, in
   detail* has why, the `PUSH_STATUS` default and the `vale` exception.

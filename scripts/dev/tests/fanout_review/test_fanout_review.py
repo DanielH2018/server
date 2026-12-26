@@ -328,6 +328,13 @@ def test_the_reviewer_runs_at_the_effort_its_record_names(tmp_path):
     assert _record(tmp_path)["review_effort"] == effort
 
 
+def test_no_phase_waits_for_a_permission_prompt(tmp_path):
+    pipeline, _ = _pipeline(tmp_path, [])
+    pipeline.session = "sid-1"
+    for argv in (pipeline._implementer(), pipeline._resume(), pipeline._reviewer()):
+        assert argv[argv.index("--permission-prompts") + 1] == "none"
+
+
 def test_the_reviewer_reads_the_anti_patterns_read_at_start(tmp_path):
     pipeline, _ = _pipeline(tmp_path, [])
     pipeline.anti_patterns = "ANTI-PATTERNS AT START"

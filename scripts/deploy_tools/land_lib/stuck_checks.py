@@ -1,7 +1,7 @@
 """A check run GitHub leaves pending under a completed check suite, which no wait outlasts.
 
-An image-smoke job such as "pull + boot changed images" can stay `queued` with no runner after
-its workflow run reads `completed` / `failure`. The master CI gate requires that check, so GitHub
+A required check such as `flux-deletion-drill` can stay `queued` with no runner after its
+workflow run reads `completed` / `failure`. The master CI gate requires that check, so GitHub
 refuses every direct merge, and the landing polls towards merge-timeout. Two
 remedies fail: `gh run rerun` refuses a completed run ("This workflow run cannot be
 retried"), and a `workflow_dispatch` run on the branch does not replace the PR's check. Only a

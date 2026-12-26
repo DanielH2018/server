@@ -4,8 +4,7 @@
 The home-allowlist cron covers the home address, which daniel-box can look up for itself.
 A remote session — a VPN exit, a phone — arrives from an address nothing on the server side
 can predict, and the only evidence of who is behind it is that the session is authenticated.
-A hand-pinned /32 in `crowdsec-trusted-remote-whitelist.yaml` would self-ban the operator
-every time the exit rotated.
+A hand-pinned /32 would self-ban the operator every time the exit rotated.
 
 The signal is Traefik's access log, not Authelia's. A login is logged once per session and a
 session outlives it by days, so 48 hours of Authelia logs held zero logins while the operator

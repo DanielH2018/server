@@ -27,6 +27,8 @@ import land_renovate_pr
 import pytest
 import renovate_agent
 import renovate_identity
+from deploy_tools import promotion_window
+from deploy_tools.promote_lib import reboot_window
 from lib import yaml_fast
 from _helpers import REPO, K8S_ROLES
 from _setup_render import COMPONENTS, render_component_text, role_context
@@ -156,16 +158,14 @@ def test_arming_is_wired_in_both_directions() -> None:
 
 
 def test_the_disarmed_marker_follows_the_arm_flag_both_ways() -> None:
-    """RenovateAgentNotReporting goes quiet on the marker, so the marker must track the flag.
+    """RenovateAgentLandsNothing goes quiet on the marker, so the marker must track the flag.
 
     Disarming ships the series the rule's `unless` reads; arming drops the file from the package.
     """
-    rules = K8S_ROLES / "observability/files/rules/other-setup-checks.yaml"
-    rule_file: dict = as_object(
-        yaml_fast.safe_load(rules.read_text()), "other-setup-checks.yaml"
-    )
+    rules = K8S_ROLES / "observability/files/rules/host-checks.yaml"
+    rule_file: dict = as_object(yaml_fast.safe_load(rules.read_text()), rules.name)
     [group] = rule_file["groups"]
-    [rule] = [r for r in group["rules"] if r["alert"] == "RenovateAgentNotReporting"]
+    [rule] = [r for r in group["rules"] if r["alert"] == "RenovateAgentLandsNothing"]
     [(metric, check)] = re.findall(
         r'unless on \(origin\) \((\w+)\{check="([^"]+)",origin="daniel-box"\} == 1\)',
         rule["expr"],
@@ -339,20 +339,35 @@ def test_config_env_stays_root_owned_and_group_read_only() -> None:
 
 def test_the_deadline_straddles_the_daily_period(unit: str) -> None:
     """Below one period the rule fires on a run that merely started late; at two periods
-    a whole missed run goes unreported. The timer is daily with a 10-min jitter and up to a
-    100-min run, so the gap between two verdicts can exceed a day by under two hours."""
+    a whole missed run goes unreported. The timer is daily with a 10-min jitter, and a run
+    that lands nothing slow ends within two hours."""
     [deadline] = UNIT_DEADLINE.findall(unit)
     assert DAY + 2 * 3600 < int(deadline) < 2 * DAY, (
         f"deadline {deadline}s must sit between one jittered daily period and two days"
     )
-    defaults: dict = as_object(
-        yaml_fast.safe_load(DEFAULTS.read_text()), "defaults/main.yml"
-    )
     assert re.fullmatch(
-        r"\*-\*-\* \d\d:\d\d:\d\d( [\w/]+)?", defaults["renovate_agent_oncalendar"]
+        r"\*-\*-\* \d\d:\d\d:\d\d( [\w/]+)?", SPEC["checks"][NAME]["on_calendar"]
     ), (
         "the deadline above assumes a once-daily OnCalendar — re-derive it if the cadence moves"
     )
+
+
+def test_the_daily_run_starts_after_renovates_window_and_the_reboots() -> None:
+    """An earlier start misses PRs still in CI, and on Sunday its landings cannot promote."""
+    # fact: hosts/components/renovate-agent/CLAUDE.md#Autonomous-role contract (it merges and deploys with no human in the loop)
+    found = re.fullmatch(
+        r"\*-\*-\* (\d\d):(\d\d):00 UTC", SPEC["checks"][NAME]["on_calendar"]
+    )
+    assert found, "both windows are in UTC, so the run is too"
+    start = int(found[1]) * 60 + int(found[2])
+    renovate: dict = as_object(json.loads(RENOVATE.read_text()), "renovate.json")
+    [closes] = re.findall(r"^before (\d+)am$", "\n".join(renovate["schedule"]), re.M)
+    assert "timezone" not in renovate
+    assert start > int(closes) * 60
+    minute, hour, *_ = promotion_window.end_cron(
+        reboot_window.read_schedule(REPO)
+    ).split()
+    assert start >= int(hour) * 60 + int(minute)
 
 
 # The denylist exclusion: the prompt must leave a `k8s_autodeploy: false` PR to a person

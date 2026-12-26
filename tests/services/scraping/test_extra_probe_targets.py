@@ -25,7 +25,6 @@ PROBES = {
     ("email-to-rss", "http_2xx"): "/admin/login",
     ("ical-proxy", "http_2xx"): ":5000/health",
     ("livesync", "http_401"): "livesync.local.",
-    ("scrutiny", "http_2xx"): "/api/health",
     ("homelab-mcp", "http_body_ok"): "mcp.local.",
     ("traefik", "http_body_OK"): "/.well-known/traefik-edge-selfcheck",
     ("pihole", "dns_a_homepage"): ":53",

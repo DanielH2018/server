@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Longhorn restore drill — managed by Ansible (longhorn-restore-drill role); edits overwritten.
+# Longhorn restore drill — a ConfigMap script of the longhorn-restore-drill role.
 #
 # Usage: longhorn-restore-drill.sh [-h|--help] [PVC]
 # The CronJob longhorn-restore-drill in the homelab namespace (schedule
@@ -9,14 +9,15 @@
 # Without a pin it uses the role's k3s_longhorn_restore_drill_pvc default.
 # Running it creates and deletes a real Volume, PV, PVC and pod.
 #
-# Restores the newest backup of one small volume from B2 into a NEW volume, mounts it in a
+# Restores the newest backup of one small volume from R2 or B2 into a NEW volume, mounts it in a
 # throwaway pod, checks the data is real, every SQLite database on it passes
-# `PRAGMA integrity_check` and every Postgres data directory on it starts and answers a catalog
-# query, then tears everything down. The live volume is never touched.
+# `PRAGMA integrity_check` and every Postgres data directory on it starts, answers a catalog
+# query and passes `pg_checksums --check`, then tears everything down. The live volume is never
+# touched.
 #
 # This exists because "the backup completed" and "the backup restores" are different claims.
 # The backup-plane heartbeat watches Longhorn's own objects; none of them can tell you whether
-# the bytes in B2 come back. A drill that fails on a B2 Class-B cap at 100% surfaces as
+# the bytes in the bucket come back. A drill that fails on a B2 Class-B cap at 100% surfaces as
 # `cannot find volume.cfg in backupstore` and reads exactly like data loss. A drill that
 # silently stops looks identical to one that was never scheduled, which this script and check 7
 # of longhorn-backup-health.sh guard between them.
@@ -30,9 +31,9 @@
 # State lives in the ConfigMap longhorn-restore-drill-stamps, not on this host. The run reads it
 # once with `get` and writes each stamp with a merge `patch`. Keys: `last-success`,
 # `candidates`, `excluded_oversize` and `excluded_nopvc`; `attempts.<pvc>`,
-# `retries.<pvc>` and `seen.<pvc>` hold an epoch; `success.<pvc>` holds the epoch the drill
-# passed at; `sqlite.<pvc>` and `postgres.<pvc>` hold `<epoch> checked=<n>`, the databases of each
-# kind on that last pass.
+# `retries.<pvc>`, `failing.<pvc>` and `seen.<pvc>` hold an epoch; `success.<pvc>` holds the
+# epoch the drill passed at; `sqlite.<pvc>` and `postgres.<pvc>` hold `<epoch> checked=<n>`, the
+# databases of each kind on that last pass.
 set -uo pipefail
 
 for arg in "$@"; do
@@ -55,21 +56,19 @@ STATE_CM="longhorn-restore-drill-stamps"
 # Per-volume bookkeeping, and the key families do different jobs. `attempts.<pvc>` drives the
 # rotation and is stamped on every run whatever the outcome; `success.<pvc>` records proof and is
 # written only after the assertions pass. Selecting on attempts rather than successes is what
-# stops one permanently broken volume from starving the other 24 — it would otherwise stay the
-# least-recently-succeeded forever and be picked every single day. `retries.<pvc>` is the marker
+# stops one permanently broken volume from starving the others. `retries.<pvc>` is the marker
 # for a failed attempt that has already been re-drilled, which bounds the retry below to once per
-# failure. `seen.<pvc>` is when a candidate joined the rotation.
+# failure. `failing.<pvc>` is the first retry since the volume last passed, and check 13 pages on
+# it; a later retry overwrites `retries.<pvc>`, so that key alone would clear the page while the
+# retry runs. `seen.<pvc>` is when a candidate joined the rotation.
 # `candidates` is the eligible set, refreshed every run for the heartbeat's coverage check to
-# read. Check 8 has no cluster credential worth the name, so the drill — which already computes
-# this — publishes it.
+# read.
 # `excluded_oversize` holds the backed-up volumes the actualSize cap keeps OUT of that set, one
 # `<pvc>\t<actualSize>` per line. Check 8 iterates only the candidates, so without it a volume
 # that grows past the cap leaves the rotation and the coverage check together and nothing reports
 # it.
 # `excluded_nopvc` holds the backed-up volumes under the cap that the drill still cannot drill
-# because no PVC is bound to them, one volume name per line. The drill restores into a PVC in the
-# source namespace, so such a volume is not a candidate, and without it it would leave check 8
-# silently too.
+# because no PVC is bound to them, one volume name per line.
 # No suffix after the X's: BusyBox's mktemp requires the template to end in XXXXXX, and kubectl
 # reads a file named on its command line whatever the file is called.
 MANIFEST=$(mktemp /tmp/restore-drill.XXXXXX)
@@ -97,19 +96,8 @@ teardown() {
 # A signal runs `cleanup` through the exit. Bash killed by an unhandled TERM skips the EXIT trap,
 # and as PID 1 in a pod it ignores the signal altogether. Bash normally runs a trap after its
 # foreground command returns, so the delay is one poll interval or one kubectl call.
-# Bash 5.2.21 has three narrow races where a signal does not end the drill:
-# - INT in `$(...)`'s wait_for, after the child closed the pipe, when it then exits 0.
-#   wait_sigint_handler sets wait_sigint_received, and only a job's cleanup reads that flag. The
-#   child of a substitution has no job, so bash drops the signal and the drill keeps polling. A
-#   second INT ends the drill.
-# - INT just after wait_for installs wait_sigint_handler, before old_sigint_handler is assigned.
-#   The handler cannot restore the old handler and re-sends INT to itself, so bash spins and never
-#   polls again. INT and TERM do nothing. Only KILL ends it, which skips `cleanup` and leaves the
-#   `restore-drill-<pvc>` objects.
-# - INT or TERM pending when xparse_dolparen parses a `$(`. parse_command runs the trap with `)`
-#   still the parser's end token, so the trap fails to parse and the drill keeps polling. A second
-#   signal ends the drill. The kubelet sends one, so its SIGKILL skips `cleanup`, and the next run's
-#   sweep below removes the objects.
+# Bash can lose a signal that lands in `$(...)`, and the drill then keeps polling until a second
+# one or a SIGKILL. A SIGKILL skips `cleanup`, and the next run's sweep below removes the objects.
 trap cleanup EXIT
 trap 'exit 143' TERM
 trap 'exit 130' INT
@@ -214,10 +202,8 @@ stamp_set excluded_oversize "$OVERSIZE" excluded_nopvc "$NOPVC" \
 [[ -n "$ELIGIBLE" ]] || fail "no eligible volume has a Completed backup"
 
 # DECIDED: the candidate list is published from the FULL eligible set, and the pin is applied
-# only after it. Filtering in the jq above would write a one-line
-# candidates file on a pinned run, and check 8 sizes its coverage window from that count and
-# iterates only those names: one operator drill would shrink the window from ~25 days to ~1 and
-# drop every other volume out of the coverage check until the next nightly run rewrote it.
+# only after it. Check 8 iterates only those names, so a one-line list from a pinned run would
+# drop every other volume out of the coverage check.
 CANDIDATE_LIST=$(printf '%s\n' "$ELIGIBLE" | cut -f1)
 if [[ -n "$PIN" ]]; then
   ELIGIBLE=$(awk -F'\t' -v pin="$PIN" '$1 == pin' <<<"$ELIGIBLE")
@@ -242,9 +228,9 @@ CHOICE=$(while IFS=$'\t' read -r pvc rest; do
   printf '%s\t%s\t%s\n' "$at" "$pvc" "$rest"
 done <<<"$ELIGIBLE" | sort -n -k1,1 | head -1 | cut -f2-)
 
-# A volume whose last attempt FAILED jumps the queue once, held by a marker in RETRY_DIR; a broken
-# volume costs 2 nights per cycle.
-# Each retry lengthens the cycle a night, absorbed by
+# A volume whose last attempt FAILED jumps the queue once, held by its `retries.<pvc>` stamp; a
+# broken volume costs 2 runs per cycle.
+# Each retry lengthens the cycle by a run, absorbed by
 # `k3s_longhorn_restore_drill_coverage_slack_days`. A pinned run never spends it.
 RETRY=""
 if [[ -z "$PIN" ]]; then
@@ -272,7 +258,9 @@ PVC_NS="${PVC_NS:-$FALLBACK_NS}"
 # shares this epoch.
 ATTEMPT_AT=$(date +%s)
 if [[ -n "$RETRY" ]]; then
-  stamp_set "attempts.${PVC}" "$ATTEMPT_AT" "retries.${PVC}" "$ATTEMPT_AT" \
+  FAILING_SINCE=$(stamp_epoch "failing.${PVC}")
+  (( FAILING_SINCE > $(stamp_epoch "success.${PVC}") )) || FAILING_SINCE="$ATTEMPT_AT"
+  stamp_set "attempts.${PVC}" "$ATTEMPT_AT" "retries.${PVC}" "$ATTEMPT_AT" "failing.${PVC}" "$FAILING_SINCE" \
     || fail "cannot stamp the attempt for ${PVC} in ${STATE_CM}"
   echo "longhorn-restore-drill: RETRY: ${PVC} failed its last attempt — re-drilling ahead of the rotation"
 else
@@ -293,19 +281,16 @@ BACKUP=$($KUBECTL -n longhorn-system get backups.longhorn.io -o json 2>/dev/null
 URL=$($KUBECTL -n longhorn-system get backuptarget "$TARGET" -o jsonpath='{.spec.backupTargetURL}' 2>/dev/null)
 [[ -n "$URL" ]] || fail "backup target ${TARGET} has no URL — is it disarmed?"
 
-# A restore Volume CR needs spec.backupTargetName since the v1.12 multi-target change, or it
-# resolves against the volume's default target and silently restores from the wrong store.
+# A restore Volume CR needs spec.backupTargetName, or it resolves against the volume's default
+# target and silently restores from the wrong store.
 #
 # backupBlockSize is carried from the SOURCE volume rather than left to default. Omitted, the new
-# volume takes the global `backup-block-size` setting, which is 16 MiB — while the four R2
-# volumes are still 2 MiB and only convert on recreation. Longhorn refuses a size that is not a
-# multiple of the block size, so a mismatch strands the restore on exactly the volumes the
-# rotation added. Pinning the source's size keeps a volume of an awkward size from stranding it.
+# volume takes the global setting, and Longhorn refuses a size that is not a multiple of the block
+# size, so a mismatch strands the restore.
 #
 # DECIDED: the Volume carries the no-backup group from creation, and the sweep deletes no Backup.
-# Longhorn puts a Volume with no job label in `default`, so a leftover would be backed up by the
-# daily tick before the next run's sweep. Deleting that Backup would grant this ServiceAccount
-# delete on the real backups the drill restores from.
+# Longhorn puts a Volume with no job label in `default`, so the daily tick would back a leftover
+# up, and deleting that Backup needs a grant that also covers the real ones.
 cat >"$MANIFEST" <<YAML
 apiVersion: longhorn.io/v1beta2
 kind: Volume
@@ -364,16 +349,14 @@ while :; do
 done
 
 # Generic on purpose: counts files and sums their bytes rather than looking for a known
-# filename. The drill has to be repointable at any volume — the original one-off checked
-# `acme.json` for a domain string, which tied it to traefik-acme forever — and a restored volume
+# filename, so the drill can be pointed at any volume. A restored volume
 # that mounts but is EMPTY is the failure this must catch. Contents are never printed: these are
 # service config volumes and several hold credentials.
 #
 # Create-then-read, NOT `kubectl run --rm -i`. The attach form can return an EMPTY string — no
-# pod output, no error — and the drill then reports "restored volume has no files" with nothing
-# after the colon. An empty capture is indistinguishable from an empty volume, which
-# is the one thing this check exists to tell apart. Creating the pod, waiting for it to reach a
-# terminal phase, and then reading its logs makes both the result and any failure legible.
+# pod output, no error — which is indistinguishable from an empty volume. Creating the pod, waiting
+# for it to reach a terminal phase, and then reading its logs makes both the result and any failure
+# legible.
 #
 # The probe reads every regular file to its end, and any read or listing error ends it non-zero, so
 # the pod goes Failed: a file it cannot read is a failed restore, never a skipped one. The file and
@@ -381,8 +364,7 @@ done
 #
 # A block snapshot taken mid-write can restore cleanly and still hold a corrupt SQLite database,
 # so the probe also runs `PRAGMA integrity_check` on every file that starts with the SQLite
-# header, found by header rather than by a per-app path for the same reason the counts are
-# generic. A non-empty file with a `-wal`, `-shm` or `-journal` file beside it is checked whatever
+# header. A non-empty file with a `-wal`, `-shm` or `-journal` file beside it is checked whatever
 # its header holds, because a database that lost its first page has no header. A `.db` name selects
 # nothing: healthy volumes hold `.db` files that are not SQLite.
 # It opens each database read-only first. A read-only open refuses a hot `-journal` and
@@ -474,7 +456,8 @@ PY
 )
 # The Postgres dir is copied and chowned, then single-user mode replays the WAL; `postmaster.pid` is
 # dropped as its PID can name a live process. Either marker finds a directory, so one that lost
-# `pg_control` or `pg_wal` is started and reads as bad.
+# `pg_control` or `pg_wal` is started and reads as bad. `pg_checksums` runs after the replay: it
+# refuses a cluster that was not shut down, and the replay repairs a page the snapshot tore.
 PG_CHECK=$(cat <<'PG'
 root=$1 scratch=$2
 copy=$scratch/pg
@@ -494,12 +477,17 @@ while IFS= read -r data; do
       | gosu postgres postgres --single -D "$copy" template1 2>&1)
   fi
   n=$(printf '%s\n' "$out" | sed -n 's/.* 1: n = "\([0-9][0-9]*\)".*/\1/p' | head -1)
-  if [ -n "$n" ]; then
-    echo "postgres ok ${rel:-.}: pg_class=$n"
+  blocks=
+  if [ -n "$n" ] && out=$(gosu postgres pg_checksums --check -D "$copy" 2>&1); then
+    blocks=$(printf '%s\n' "$out" | sed -n 's/^Blocks scanned: *\([0-9][0-9]*\)$/\1/p')
+  fi
+  if [ -n "$blocks" ]; then
+    echo "postgres ok ${rel:-.}: pg_class=$n blocks=$blocks"
   else
     bad=$((bad + 1))
-    reason=$(printf '%s\n' "$out" | grep -m1 -E 'FATAL|PANIC|ERROR|cp:' | tr -s ' \t' ' ')
-    echo "postgres bad ${rel:-.}: ${reason:-no catalog answer}"
+    reason=$(printf '%s\n' "$out" | grep -m1 -E 'FATAL|PANIC|ERROR|cp:|pg_checksums: error:' \
+      | tr -s ' \t' ' ')
+    echo "postgres bad ${rel:-.}: ${reason:-no catalog answer or block count}"
   fi
   rm -rf "$copy"
 done <"$list"
@@ -528,10 +516,8 @@ RUN_ERR=$($KUBECTL -n "$PVC_NS" run "${DRILL}-probe" --restart=Never \
 
 # `probe=<n>s` in the verdict line is the time the bound below limits, image pull included.
 # DECIDED: the probe bound stays 300 s, MEASURED at probe=15-26 s across 17 drilled volumes.
-# Slowest: jellyfin-config at 26 s (367 MB, 4 SQLite databases); home-assistant-config's
-# recorder volume holds 110 MB and took 15 s; airflow-postgres-data's Postgres check took 20 s.
-# The bound does NOT cover the cap's worst case, one 4 GiB database at ~300-430 s at Longhorn's
-# 40-57 MB/s; raise it with longhorn_restore_drill_deadline_seconds when `probe=` nears 150 s.
+# It does not cover one database at the actualSize cap: raise it with
+# longhorn_restore_drill_deadline_seconds when `probe=` nears 150 s.
 PROBE_STARTED=$(date +%s)
 PROBE_DEADLINE=$(( $(date +%s) + 300 ))
 while :; do
@@ -556,21 +542,12 @@ EMPTY_OK="{{ k3s_longhorn_restore_drill_empty_ok_pvcs | join(' ') }}"
 EMPTY_OK_MAX_BYTES="{{ k3s_longhorn_restore_drill_empty_ok_max_actual_bytes }}"
 DECLARED_EMPTY=""
 WAIVER_NOTE=""
-# DECIDED: the waiver is gated on the SOURCE volume's actualSize as well as on the name (#2393).
-# The name alone waived both content assertions whatever the volume held, and nothing else in
-# this drill compares the restored content against the source — so the day n8n-files starts
-# holding data, an empty restore would still have stamped success and check 8 would still have
-# read it as restore-proven.
-#
-# actualSize is the right quantity because it can only OVER-count: it includes snapshot blocks,
-# so a wrong reading strands a declared volume on the ordinary content assertions and shows up
-# as a visible RED, never as a volume wrongly waived. Backup.status.size is the alternative and
-# is too coarse — it counts whole 16 MiB blocks, which cannot separate a bare filesystem from
-# one holding a few MB. The threshold is derived beside the tunable in defaults/main.yml.
-#
-# Over the ceiling the waiver is WITHHELD rather than the run failed outright: a declared volume
-# that has filled up and restores its content correctly should pass on the ordinary assertions,
-# not fail because its name is still on a list.
+# actualSize can only OVER-count, because it includes snapshot blocks, so a wrong reading puts a
+# declared volume on the ordinary content assertions and never waives one wrongly. Over the
+# ceiling the waiver is WITHHELD rather than the run failed, so a filled volume that restores its
+# content passes.
+# DECIDED: the waiver is gated on the SOURCE volume's actualSize as well as on the name, because
+# the name alone would stamp success on an empty restore once the volume holds data.
 if [[ " ${EMPTY_OK} " == *" ${PVC} "* ]]; then
   if (( ${ACTUAL_SIZE:-0} < EMPTY_OK_MAX_BYTES )); then
     DECLARED_EMPTY=1
@@ -619,15 +596,13 @@ fi
   || fail "restored volume for ${PVC} holds ${SQLITE_BAD} SQLite database(s) that fail PRAGMA integrity_check: $(grep '^sqlite bad ' <<<"$PROBE" | tr '\n' ';')"
 
 (( PG_BAD == 0 )) \
-  || fail "restored volume for ${PVC} holds ${PG_BAD} Postgres data directory(s) that fail to start and answer a catalog query: $(grep '^postgres bad ' <<<"$PROBE" | tr '\n' ';')"
+  || fail "restored volume for ${PVC} holds ${PG_BAD} Postgres data directory(s) that fail to start, answer a catalog query or pass pg_checksums: $(grep '^postgres bad ' <<<"$PROBE" | tr '\n' ';')"
 
 # The stamp is written ONLY here, after both assertions pass. Check 7 reads its contents, so
-# stamping earlier — or on any failure path — would report a broken drill as a healthy one.
+# stamping earlier — or on any failure path — would report a broken drill as a healthy one. The
+# per-volume stamp below is written on a pinned run too.
 # DECIDED: an operator-pinned run leaves the global stamp alone. Check 7 reads it as "is the
-# NIGHTLY drill still running"; a hand run refreshing it would hide a dead cron behind the one
-# volume someone drilled by hand — the exact failure the drill exists to make visible. The
-# per-volume stamp below is still written: that one answers "does this volume restore", which
-# a hand run proves just as well.
+# NIGHTLY drill still running", so a hand run refreshing it would hide a dead cron.
 PASSED_AT=$(date +%s)
 if [[ -z "$OPERATOR_PIN" ]]; then
   stamp_set last-success "$PASSED_AT" "success.${PVC}" "$PASSED_AT" \

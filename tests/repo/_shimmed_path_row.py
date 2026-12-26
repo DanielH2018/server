@@ -104,7 +104,6 @@ SHIMMED_PATHS = Census(
             "hosts/components/k3s-host-checks/templates/longhorn-backup-health.sh.j2",
             "hosts/components/claude-code/files/homelab_rootq.py",
             "hosts/lib/homelab-secrets",
-            "hosts/components/pi-peer-backup-target/pi-peer-backup-shell.sh",
         }
     ),
     allow={
@@ -119,10 +118,6 @@ SHIMMED_PATHS = Census(
         "hosts/components/k3s-host-checks/templates/longhorn-backup-health.sh.j2": (
             "the shim only exports the command; the reader runs it, and every test that runs "
             "the reader passes `LONGHORN_BACKUP_KUBECTL` a stub"
-        ),
-        "scripts/validate/validate_lib/secrets_case.py": (
-            "`DOCKER_STUB_PATH` is where the case writes a stub INSIDE a test container; "
-            "it names no binary on this host"
         ),
         "k8s/roles/crowdsec/builder_lib/engine.py": (
             "a builder source: `/usr/bin/kubectl` is a file the `jobs-kubectl` init container "

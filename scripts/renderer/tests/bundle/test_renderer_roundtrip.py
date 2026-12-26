@@ -415,22 +415,20 @@ def test_fluxprobe_where_the_cli_stops_folding_at_80_columns_is_flagged(
 def test_roundtrip_drops_one_document_per_sops_manifest_entry_is_clean(
     flux_on_path, tmp_path, capsys
 ):
-    # home-assistant's render_sops_manifests names google-sa-secret.yaml, pi-peer-backup's
-    # names ssh-key-secret.yaml, qbittorrent's names mullvad-account-secret.yaml and
-    # authelia's names oidc-jwk-secret.yaml. Placeholder mode emits none of them, so the stub
-    # side drops all four too and counts one Secret for each. Nothing else is left out:
-    # authelia-config is compared like any other.
+    # vault-mcp's render_sops_manifests names passphrase-secret.yaml, qbittorrent's names
+    # mullvad-account-secret.yaml and authelia's names oidc-jwk-secret.yaml. Placeholder mode
+    # emits none of them, so the stub side drops all three too and counts one Secret for each.
+    # Nothing else is left out: authelia-config is compared like any other.
     out = tmp_path / "rt"
     entries = {
         "authelia": "oidc-jwk-secret.yaml",
-        "home-assistant": "google-sa-secret.yaml",
-        "pi-peer-backup": "ssh-key-secret.yaml",
         "qbittorrent": "mullvad-account-secret.yaml",
+        "vault-mcp": "passphrase-secret.yaml",
     }
     roles = [arg for role in entries for arg in ("--role", role)]
     assert _main("roundtrip", "--out", str(out), *roles) == 0
     printed = capsys.readouterr().out
-    summary = " objects, 0 differences, 4 documents in render_sops_manifests, "
+    summary = " objects, 0 differences, 3 documents in render_sops_manifests, "
     assert printed.count(summary) == 2
     stub = out / "stub" / "cluster"
     for role, entry in entries.items():
@@ -442,17 +440,15 @@ def test_roundtrip_dropping_a_document_more_than_the_entries_is_flagged(
 ):
     def two_documents(tag, values):
         rendered = _stub_once(tag, values)
-        extra = rendered.files["google-sa-secret.yaml"]
-        rendered.files["google-sa-secret.yaml"] += "---\n" + extra.replace(
-            "home-assistant-google-sa", "home-assistant-hidden"
+        extra = rendered.files["passphrase-secret.yaml"]
+        rendered.files["passphrase-secret.yaml"] += "---\n" + extra.replace(
+            "vault-mcp-passphrase", "vault-mcp-hidden"
         )
         return rendered
 
     keys = secret_store.names()
     passes = stub_passes(shadow_diff.stub_vars(), keys, guarded_keys(read_guard_map()))
-    sides = _render_sides(
-        tmp_path / "rt", ["home-assistant"], keys, passes, two_documents
-    )
+    sides = _render_sides(tmp_path / "rt", ["vault-mcp"], keys, passes, two_documents)
 
     report = compare_sides(sides, passes[0], flux_on_path)
     assert report.differences == []

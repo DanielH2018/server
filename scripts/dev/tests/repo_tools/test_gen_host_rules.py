@@ -17,7 +17,7 @@ from lib import yaml_fast
 from lib.json_types import as_object
 
 # Non-vacuity: the hosts the inventory must keep declaring for the host table to mean much.
-FLEET = frozenset({"daniel-box", "daniel-server", "daniel-pi"})
+FLEET = frozenset({"daniel-box", "daniel-server", "daniel-pi", "daniel-pi5"})
 # Non-vacuity: the k3s nodes that pin their address on a wired link with a WiFi fallback.
 WIRED_NODES = frozenset({"daniel-box", "daniel-server"})
 NEW_HOST = "daniel-new"
@@ -71,10 +71,10 @@ def test_a_new_host_gains_the_copies_its_selectors_take_with_no_table_edit(facts
         "job": "node",
         "limit_seconds": 7200,
         "components": {"host-maintenance"},
-        "host_vars": {"k3s_node_static_link": "eth9"},
+        "host_vars": {"k3s_node_static_link": "eth9", "k3s_node_wifi_link": "wlan9"},
     }
     copies = _copies(g.render("host-checks", facts={**facts, NEW_HOST: new}))
-    for alert in ("HostReconcileFailed", "AptAutoremoveFailed", "IscsiSessionStale"):
+    for alert in ("HostReconcileFailed", "SystemdUnitsFailed", "IscsiSessionStale"):
         assert NEW_HOST in _services(copies, alert), alert
     assert NEW_HOST not in _services(copies, "AideCheckFailed")
     [stale] = [
@@ -92,7 +92,7 @@ def test_a_new_host_raises_the_coverage_floors(facts):
     [disk] = copies["HostCoverageShortfall"]
     [temperature] = copies["HostTemperatureCoverageShortfall"]
     assert disk["expr"].count("or vector(0)) < 3,") == 4
-    assert "or vector(0)) < 4," in temperature["expr"]
+    assert "or vector(0)) < 5," in temperature["expr"]
 
 
 def test_a_per_host_override_reaches_its_host_alone(facts):
@@ -101,7 +101,7 @@ def test_a_per_host_override_reaches_its_host_alone(facts):
         rule["labels"]["service"]: "pci0000:00_0000:00:18_3" in rule["expr"]
         for rule in copies["HostTemperatureHot"]
     }
-    assert arms == {"daniel-box": True, "daniel-server": False, "daniel-pi": False}
+    assert arms == {host: host == "daniel-box" for host in FLEET}
 
 
 FACTS = {

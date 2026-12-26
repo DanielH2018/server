@@ -11,10 +11,9 @@ directly under the heading; everything after the closing marker is hand-written 
 It carries only facts with one source each. A judgement — why a claim is on the tier it is
 on, what a route bypasses, why a pin is held back — stays in the prose below the block.
 
-DECIDED: the blocks stay, rather than moving these facts into `docs/reference/services.md`.
-Re-examined 2026-09-28. Both renders share one derivation, so moving them gains no
-single source of truth, and it loses locality: inject-nested-docs puts a role doc's head, this
-block first, in front of a session that touches the role, and nothing injects `services.md`.
+DECIDED: the blocks stay, rather than moving these facts into `docs/reference/services.md`,
+because inject-nested-docs puts a role doc's head, this block first, in front of a session that
+touches the role, and nothing injects `services.md`.
 
 ONE FIELD SET. Every role is a k8s service role (`k8s/roles/<name>/`, every entry of
 `k8s/services.yml`), and its block carries:
@@ -51,10 +50,8 @@ under `k8s/roles/` would leave the primary checkout dirty, which parks
 commit that skipped prek.
 
 DECIDED: the hook regenerates at commit time rather than `inject-nested-docs` generating
-the block when a doc is read. The harness loads a role doc natively on Read, Edit
-and Write, and the hook skips any doc the harness already loaded, so a block that exists
-only at injection time is absent from most sessions. It would also be absent on GitHub, in
-an editor, on the MkDocs site and in a PR diff, where a reviewer sees a route or claim move.
+the block when a doc is read, because `inject-nested-docs` skips any doc the harness already
+loaded, so the block would be absent from most sessions.
 
 STATIC PARSING ONLY, like every generator here: role defaults through `yaml.safe_load`,
 templates through regexes, nothing imported to evaluate. The one renderer module it
@@ -86,7 +83,7 @@ from docs.catalog_lib.catalog_backup import (
 )
 from docs.catalog_lib.catalog_facts import auth_tier, k8s_route
 from docs.catalog_lib.catalog_model import K3S_DEFAULTS, K8S_ROLES
-from docs.catalog_lib.route_facts import NO_PAGE
+from docs.catalog_lib.route_facts import NO_PAGE, NO_ROUTE, route_label
 from lib.cli_help import ArgumentParser
 from lib.estate import Estate, role_defaults
 from lib.render_guard import entry_tags
@@ -204,7 +201,6 @@ def glance_lines(
     built once by the caller that renders every role; built here for a single-role call,
     whose tier lists derive the R2 set from the repo's service list.
     """
-    name = entry["name"]
     defaults = role_defaults(role_dir)
     tags = ",".join(entry_tags(entry))
     lines = [f"- **Applied by:** {owner_stance(tags)}"]
@@ -224,7 +220,8 @@ def glance_lines(
         lines.append(f"- **{label}:** {', '.join(images)}")
 
     route = k8s_route(entry, k8s_roles)
-    if route.startswith("no route"):
+    auth = auth_tier(entry, route)
+    if route == NO_ROUTE:
         writer = "its builder writes" if has_builder(role_dir) else "the role renders"
         lines.append(f"- **Route:** none ({writer} no `ingressroute.yaml`)")
     else:
@@ -232,17 +229,17 @@ def glance_lines(
             route.removesuffix(" (LAN only)"),
             route.endswith(" (LAN only)"),
         )
-        page = route != NO_PAGE
+        page = not route.startswith(NO_PAGE)
         if not page:
             # A glance is not linkified, and a caller of the API still needs its name.
-            route = f"{entry.get('hostname') or name}.local.<domain>"
+            route = f"{route_label(role_dir, entry)}.local.<domain>"
         hosts = " · ".join(f"`{h.strip()}`" for h in route.split("·"))
         reach = ", ".join(
             ([] if page else [NO_PAGE]) + (["LAN only"] if lan_only else [])
         )
         reach = f" ({reach})" if reach else ""
         # The catalogue's "none (public/no-auth)" reads wrong beside "(LAN only)".
-        auth = auth_tier(entry).replace("none (public/no-auth)", "no Authelia")
+        auth = auth.replace("none (public/no-auth)", "no Authelia")
         lines.append(f"- **Route:** {hosts}{reach}, {auth}")
 
     claims = claim_tiers(

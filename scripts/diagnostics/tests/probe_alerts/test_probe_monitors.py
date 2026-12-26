@@ -33,10 +33,10 @@ def test_a_firing_critical_alert_is_flagged_under_its_severity_and_service():
 
 
 def test_a_shadow_alert_is_listed_and_not_counted():
-    shadow = _alert("SecretRotationAuditFailed", "daniel-box", "warning", shadow="true")
+    shadow = _alert("TextfileCollectorError", "daniel-box", "warning", shadow="true")
     lines, code = monitors.format_alerts(_vector(WATCHDOG, shadow), [])
     assert code == 0
-    assert "  daniel-box: SecretRotationAuditFailed{severity=warning}" in lines
+    assert "  daniel-box: TextfileCollectorError{severity=warning}" in lines
     assert lines[0] == "0 paging alert(s) firing"
 
 
@@ -54,6 +54,18 @@ def test_a_reason_shared_by_services_prints_once_and_a_repeat_collapses():
         "warning:",
         "  RkhunterScanFailed: daniel-box, daniel-pi, daniel-server",
         "  alert-escalation: WarningUnresolved x2",
+    ]
+
+
+def test_two_failing_checks_on_one_host_are_two_lines():
+    failed = [
+        _alert("CheckFailed", "daniel-box", "warning", check=check)
+        for check in ("docs-refresh", "apt-autoremove")
+    ]
+    lines, _ = monitors.format_alerts(_vector(WATCHDOG, *failed), [])
+    assert lines[2:] == [
+        "  daniel-box: CheckFailed/apt-autoremove",
+        "  daniel-box: CheckFailed/docs-refresh",
     ]
 
 

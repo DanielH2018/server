@@ -72,7 +72,6 @@ kube-state-metrics.
 - Read the `kubernetes-cadvisor` targets on Prometheus. A down target is the job; all targets
   up with a thin vector points at the selector in the rule.
 
-
 ## monitor-bridge
 
 `docs/monitoring/observability/monitor-bridge-internals.md` describes the exporter, and
@@ -110,7 +109,7 @@ link or no DNS. One failed cycle, such as the first one after a reboot, does not
 
 ### `DiscordDeliveryFailing`
 
-One of the three Discord webhooks (Alertmanager, `gitops-deploy`, *arr) no longer
+One of the two Discord webhooks (Alertmanager, `gitops-deploy`) no longer
 resolves, or the Gmail SMTP backstop login failed.
 
 - Read which: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN discord '`.
@@ -125,23 +124,10 @@ The registry's RDAP record dates the domain's expiry within the alert's threshol
 - A lapse takes down ACME renewal, every public route, the WireGuard endpoint name and the
   alert plane's own notifications.
 
-### `SmartHealthFailing`
-
-Scrutiny reports a drive whose collector data is older than 26 hours, whose SMART
-self-assessment or an attribute threshold failed, or whose NVMe wear passed 80%. Scrutiny's
-own notifier is unconfigured, so this is the only drive-failure page.
-
-- Read which drive and which leg: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN
-  scrutiny '`.
-- Stale collector data is the collector, not the drive: read the `scrutiny` collector's log.
-- A failed self-assessment or high wear means the drive needs replacing. Check the backups of
-  every volume on it first (`docs/recovery/longhorn-disaster-recovery.md`).
-
 ## Drive health
 
-`smartctl-exporter` reads each node's NVMe drive every 15 minutes. Every alert but
-`NvmeTemperatureHot` is `shadow`, so it pages nobody while Scrutiny's `SmartHealthFailing` does.
-Read them in Prometheus's `ALERTS` series.
+`smartctl-exporter` reads each node's NVMe drive every 15 minutes, and these are the only alerts
+on a failing drive.
 
 ### `DriveSmartFailed`
 
@@ -251,40 +237,173 @@ dial, behind a Ready pod.
 - The same rule exists for the mosquitto-lan, jellyfin-lan and pihole-dns Services, each with
   its own pinned address.
 
-
 ## Host checks
 
-Each check writes a textfile under `/var/lib/node-exporter-textfile/` on its host, and its
-`*NotReporting` rule pages when the file stops changing.
+Each check writes a textfile under `/var/lib/node-exporter-textfile/` on its host.
 
 ### `CheckFailed` and `CheckNotReporting`
 
-These two rules watch every check a host package lists. They are shadow, so they page nobody, and
-each check's own alert is the one to act on.
+These two rules watch every check a host package lists. `CheckFailed` fires when a check's last
+verdict is down. `CheckNotReporting` fires when no verdict newer than the check's deadline reached
+Prometheus, so nothing watches what the check watches. The `check` label names the check, and the
+description says what it does. A check with more to say has a heading below.
 
-- `uv run python scripts/diagnostics/probe.py check-trial` lists where they and the per-check
-  rules fired differently.
-- The `check` label names the check, and `checks:` in a `hosts/components/*/component.yml` names
-  its timer. Read the timer's service with `journalctl -u`.
+- The description names the check's unit. For `CheckFailed`, read `journalctl -u <unit>` on the
+  host. For `CheckNotReporting`, read `systemctl status <unit>.timer` too, then
+  `/var/lib/node-exporter-textfile/<check>.prom`.
+- When the description names no unit, `checks:` in a `hosts/components/*/component.yml` names the
+  check's timer.
+- Some units write a verdict only after a clean run. A failed run of one has already posted to
+  Discord through its `OnFailure` unit.
 - `check="expected-checks"` means the host exports no list. Reinstall the host package if
   `/var/lib/node-exporter-textfile/homelab-expected-checks.prom` is missing on the host.
+- A check whose timer the package stops shipping leaves the list with that install. If its `.prom`
+  file stays, `HostCheckOverdue` fires once the file is past its deadline. Delete the file.
 
-### `DiskHealthFailed`
+#### `checkout-sync`
 
-`disk-health.sh` on daniel-box read the root filesystem above its threshold, or `df` failed.
+Down means `homelab-checkout-sync` refused its last run, so that host's primary checkout is not
+following master.
+
+- `homelab_checkout_sync_refused` names the reason: a dirty tree (an untracked file counts), a
+  branch other than master, a HEAD that origin/master does not descend from, an empty CI
+  context set or walk bound, or a missing or refused GitHub token.
+- Read `journalctl -t homelab-checkout-sync` on that host for the run's message.
+- One untracked file parks the sync until it moves.
+- A refused token means that GitHub no longer accepts `homelab_builder_github_token`. To store a
+  replacement, run `secret.py set homelab_builder_github_token` (**operator-only**).
+- A fetch that keeps failing writes no verdict.
+
+#### `claude-config-render`
+
+While it does not run, the triage and Renovate sessions keep reading the last published settings,
+so a newly verified dotfiles tag or a changed overlay does not reach them.
+
+- The unit's `ConditionPathExists=` skips a run while the dotfiles mirror has no
+  `verified.json`, and a skipped run writes nothing. An alert for `claude-dotfiles-mirror`
+  names that cause.
+
+#### `claude-dotfiles-mirror`
+
+Down means T2's config stays at the last verified tag.
+
+- The mirror could not fetch the dotfiles repo.
+- The newest tag is unsigned, is signed by a key other than the operator's, or does not descend
+  from the last verified tag.
+- Run `journalctl -t claude-dotfiles-mirror` on the host.
+
+#### `claude-guardrail-audit`
+
+Down means the auditd watches on Claude Code's guardrail paths are not all in place. Until it
+clears, a write to a hook, a settings file or a memory store leaves no audit record. While the
+check does not run, nothing reloads a watch that an auditd restart dropped.
+
+- The check fails when auditd is not running, when kernel auditing is off, or when a guardrail
+  path that exists has no watch.
+- Run `journalctl -t claude-guardrail-audit` on the host, then `systemctl status auditd`.
+- The check reloads the watches every 5 minutes, so a fixed host resolves the alert at the next
+  run.
+
+#### `claude-memory-sync`
+
+- A run that the `ExecCondition` skips, because daniel-box's `MEMORY.md` is empty, writes
+  nothing. An empty store is not a healthy state, so restore the store.
+
+#### `claude-pipeline-timeline`
+
+The journal inputs it saves rotate after about ten days, so a gap that long loses data.
+
+#### `claude-update`
+
+Down means the last weekly `claude update` on the host did not leave a newer or current version
+that starts. Batches and the phone host keep the version from before the run. The timer runs every
+Sunday, at 09:30 UTC on daniel-box and 11:30 UTC on daniel-server. A Sunday the host was off is not
+caught up.
+
+- Read `journalctl -t claude-update` on the host. It holds the command's output and the version
+  the launcher starts.
+- On daniel-server, `not updated` in that line means Prometheus held no good run of daniel-box
+  from the last day. Clear daniel-box's run first, then start daniel-server's.
+- To try again, run `sudo systemctl start homelab-claude-update.service`. A clean run clears the
+  alert. Without one, the alert stays until the next Sunday.
+- To go back to an earlier version, follow the component `CLAUDE.md`, *Going back to the Claude
+  Code version before*.
+- A timer you masked to stay on an old version shows as `CheckNotReporting`.
+
+#### `claude-worktree-sweep`
+
+- A failed run names the removal, the stale checkout or the missing pruner in
+  `journalctl -u homelab-claude-worktree-sweep`.
+
+#### `disk-health`
+
+Down means the root filesystem on daniel-box is above its threshold, or `df` failed.
 
 - `homelab_disk_root_used_ratio{check="disk-health"}` holds the share it read, and the
   `disk-health` syslog tag holds the run's message.
 - Longhorn stops scheduling replicas on the node at 75%, so free space before that floor.
   `sudo k3s crictl rmi --prune` frees containerd's unused images.
 
-### `DiskHealthNotReporting`
+#### `etcd-restore-drill-vm`, `etcd-restore-drill-egress-fence`, `etcd-restore-drill-list-only` and `etcd-snapshot-offbox`
 
-No `disk-health` verdict newer than 25 minutes reached Prometheus, so nothing watches the root
-disk.
+- [`k3s-etcd-restore.md`](../../recovery/k3s-etcd-restore.md) describes the two drills and says
+  why the token stamp matters.
+- Read the newest run directory under `/var/log/etcd-restore-drill` on daniel-server for the
+  monthly drill. A run that dies before the fence leg writes no fence verdict.
 
-- Read the `disk-health` syslog tag and `systemctl status homelab-disk-health.timer` on
-  daniel-box, then `disk-health.prom` in the textfile directory.
+#### `longhorn-backup-health` and `recovery-kit`
+
+- [`longhorn-disaster-recovery.md`](../../recovery/longhorn-disaster-recovery.md) covers the backup
+  plane and the recovery kit.
+
+#### `pi-sd-health`
+
+Down means one of three legs failed: the root filesystem's ext4 `errors_count` is nonzero or
+unreadable, the rotated-log integrity verdict is bad or stale, or `/var/log` is not log2ram's tmpfs.
+
+- The `pi-sd-health` line in `/var/log/pi-health/health.log` names the failing leg.
+- Only a nonzero `errors_count` calls for an `fsck` and a card replacement.
+- A `/var/log` that is not a tmpfs means log2ram is not mounted, for one of two reasons.
+  Either log2ram refused to start at boot, or a `log2ram` package upgrade stopped it: the
+  package's `prerm` stops the unit and its `postinst` waits for a reboot. A `log2ram` line in
+  `/var/log/dpkg.log` since the last boot names the second. The package is held, so that
+  upgrade ran by hand outside a planned window (#9940). Fix the cause if there is one, then
+  reboot.
+
+#### `renovate-running` and `renovate-lookups`
+
+One hourly run writes both verdicts, so both stop together. The alert says nothing about Renovate
+itself.
+
+- A read of GitHub that fails logs `no verdict` with the error and writes nothing.
+- Run `gh auth status` as the deploy user to check the login.
+
+#### `ucf-dist`
+
+Down means a `*.ucf-dist` or `*.dpkg-dist` file under `/etc` has waited more than a day. `ucf`
+writes the first and `dpkg` the second when an upgrade brings a new version of a config file that
+carries a local edit: each keeps the installed file and leaves the package's version beside it. A
+program whose packaged snippets need the new version fails until someone merges it, as AIDE 0.19
+did with its `PidFile` group.
+
+- Run `journalctl -t ucf-dist` on the host to read the pending paths, or
+  `find /etc -name '*.ucf-dist' -o -name '*.dpkg-dist'`.
+- For each one, run `diff <file> <copy>`. When the installed file carries no local
+  edit, replace it with the dist copy. Otherwise merge the new defaults into the installed
+  file by hand. Then delete the dist copy.
+- A file the repo also manages, such as one the reconcile lines arm edits, keeps those edits
+  only if the merge keeps them; the next reconcile reapplies its managed lines. Check that the
+  new version still reads the setting the repo edits, and change the repo when it does not.
+- The next hourly check resolves the alert. To check at once, run
+  `sudo systemctl start homelab-ucf-dist.service`.
+
+#### `ups-secondary-health`
+
+Down means `upsmon.conf` is unreadable or has no `MONITOR` line, `nut-monitor` is not active, or
+`upsc` cannot reach upsd. Until it is fixed, the host would not power off on FSD.
+
+- Run `systemctl is-active nut-monitor` and `upsc <endpoint> ups.status` on the host.
+- The `ups-secondary-health` syslog tag holds the run's message.
 
 ### `HostDiskFull`
 
@@ -296,8 +415,8 @@ A host filesystem is over 90% full.
 
 ### `HostMemoryAvailableLow`
 
-`MemAvailable` on daniel-box or daniel-server stayed under 8 GiB for 10 minutes. The floor is
-a typical-day floor, and this alert is its check (`docs/claude/sessions/claude-code-rc-caps.md`).
+`MemAvailable` on daniel-server stayed under 8 GiB for 10 minutes. daniel-box has no such alert, by
+the operator's ruling (`docs/claude/sessions/claude-code-rc-caps.md`).
 The alert keeps firing for 3 hours after `MemAvailable` recovers, so one pressure incident
 that dips above and below the floor is one episode. Inside one incident the gaps between dips
 reach about 2.5 hours, and separate incidents are 7 hours or more apart. A resolved alert
@@ -306,35 +425,8 @@ therefore means the incident is over, not that memory came back for a moment.
 - Read `free -h`, then the top memory cgroups. A fleet whose memory is mostly anon explains it,
   because `MemoryLow` cannot move anon pages out of RAM.
 - Read `node_memory_Shmem_bytes` for the dip. Its baseline is about 1-3 GiB. A rise above that
-  is files under a tmpfs, such as daniel-box's `/tmp`, which `MemAvailable` does not count. Read
-  `sudo sh -c 'du -xsh /tmp/user/*/* /tmp/pytest-of-*'` for the tool that wrote them. The
-  glob runs as root, because each `/tmp/user/<uid>` is mode 0700. Claude's scratchpads are on
-  disk, under `/var/tmp/claude-scratch-<uid>`, unless a session started without
-  `CLAUDE_CODE_TMPDIR`. On
-  2026-12-10 a session's eight scratchpad git worktrees, each with its own `.venv`, held
-  5.3 GiB there. `block-footguns` refuses a `git worktree add` onto a tmpfs.
-- On daniel-box, read `k3s.service`'s `NRestarts`. A k3s exit on a lost lease with
-  `MemorySwapMax=0` in force reopens the systemd-oomd question that the operator closed on
-  2026-12-03 ([#10000](https://github.com/DanielH2018/server/issues/10000)).
-
-### `LonghornBackupHealthNotReporting`
-
-No `longhorn-backup-health` verdict newer than 25 minutes reached Prometheus, so nothing
-watches the Longhorn backup plane.
-
-- Read the `longhorn-backup-health` syslog tag and `systemctl status
-  homelab-longhorn-backup-health.timer` on daniel-box.
-- Then read `longhorn-backup-health.prom` in the textfile directory.
-
-### `EtcdSnapshotOffboxNotReporting`
-
-No `etcd-snapshot-offbox` verdict newer than 25 hours reached Prometheus, so nothing compares
-the cluster token with its off-box stamp.
-
-- Read the `etcd-snapshot-offbox` syslog tag and `systemctl status
-  homelab-etcd-token-drift.timer` on daniel-box.
-- Then read `etcd-snapshot-offbox.prom` in the textfile directory.
-  `docs/recovery/k3s-etcd-restore.md` says why the token stamp matters.
+  is files on a tmpfs, such as `/dev/shm`, which `MemAvailable` does not count. Read
+  `df -h -t tmpfs` for the mount that holds them.
 
 ### `K3sConfigRestartFailed`
 
@@ -358,7 +450,9 @@ The alert stays firing for 20 minutes past that hour, and through a second resta
   downstream log-error alerts from the same minute.
 - Read `journalctl -u k3s -p warning` on daniel-box around the start for the exit's cause, then
   `systemctl show k3s -p NRestarts`.
-- For an exit on a lost lease, read the `HostMemoryAvailableLow` section.
+- For an exit on a lost lease, read `free -h` and the top memory cgroups. Such an exit with
+  `MemorySwapMax=0` in force reopens the systemd-oomd question that the operator closed on
+  2026-12-03 ([#10000](https://github.com/DanielH2018/server/issues/10000)).
 - A restart by hand also fires this alert. It resolves one hour after the start.
 
 ### `K3sConfigRestartMetricsAbsent`
@@ -371,28 +465,6 @@ writes it on every run, so either its textfile never arrived or the timer stoppe
 - Read `systemctl list-timers homelab-k3s-restart.timer` and
   `journalctl -u homelab-k3s-restart -p notice` on daniel-box.
 - Then check the textfile directory for `homelab-k3s-restart.prom`.
-
-### `CheckoutSyncFailed`
-
-`homelab-checkout-sync` refused its last run on the host the alert names, daniel-box or
-daniel-server, so that host's primary checkout is not following master.
-
-- `homelab_checkout_sync_refused` names the reason: a dirty tree (an untracked file counts), a
-  branch other than master, a HEAD that origin/master does not descend from, an empty CI
-  context set or walk bound, or a missing or refused GitHub token.
-- Read `journalctl -t homelab-checkout-sync` on that host for the run's message.
-- One untracked file parks the sync until it moves.
-- A refused token means that GitHub no longer accepts `homelab_builder_github_token`. To store a
-  replacement, run `secret.py set homelab_builder_github_token` (**operator-only**).
-
-### `CheckoutSyncNotReporting`
-
-No `checkout-sync` verdict newer than 2 hours reached Prometheus from the host the alert names,
-so nothing confirms that its primary checkout follows master.
-
-- A fetch that keeps failing writes no verdict, and neither does a stopped timer.
-- Read `systemctl status homelab-checkout-sync` and `journalctl -t homelab-checkout-sync` on
-  that host, then `checkout_sync.prom` in `/var/lib/node-exporter-textfile/`.
 
 ### `SystemdUnitsFailed`
 
@@ -415,25 +487,6 @@ alert fires once per failed unit.
   not delivered by that run, the label stays off and this alert pages. After 48 hours the
   alert still escalates to `WarningUnresolved`, which pages.
 
-### `UcfDistPending`
-
-A warning. The host's `ucf-dist` check found a `*.ucf-dist` or `*.dpkg-dist` file under
-`/etc` that has waited more than a day. `ucf` writes the first and `dpkg` the second when an
-upgrade brings a new version of a config file that carries a local edit: each keeps the
-installed file and leaves the package's version beside it. A program whose packaged
-snippets need the new version fails until someone merges it, as AIDE 0.19 did with its `PidFile` group.
-
-- Run `journalctl -t ucf-dist` on the host to read the pending paths, or
-  `find /etc -name '*.ucf-dist' -o -name '*.dpkg-dist'`.
-- For each one, run `diff <file> <copy>`. When the installed file carries no local
-  edit, replace it with the dist copy. Otherwise merge the new defaults into the installed
-  file by hand. Then delete the dist copy.
-- A file the repo also manages, such as one the reconcile lines arm edits, keeps those edits
-  only if the merge keeps them; the next reconcile reapplies its managed lines. Check that the
-  new version still reads the setting the repo edits, and change the repo when it does not.
-- The next hourly check resolves the alert. To check at once, run
-  `sudo systemctl start homelab-ucf-dist.service`.
-
 ### `TextfileCollectorError`
 
 A shadow warning. node_exporter's textfile collector on the host has failed for 10 minutes, so
@@ -444,29 +497,6 @@ is gone.
   out of `node_textfile_mtime_seconds`, but so does a file a retired check stopped writing.
 - A file that was malformed from its first write never reported an mtime, so the list can omit
   it. The node-exporter pod's log names the file it rejects.
-
-### `PiSdHealthFailed`
-
-`pi-sd-health` on daniel-pi ended with `status=down`. One of three legs failed: the root
-filesystem's ext4 `errors_count` is nonzero or unreadable, the rotated-log integrity verdict is
-bad or stale, or `/var/log` is not log2ram's tmpfs.
-
-- The `pi-sd-health` line in `/var/log/pi-health/health.log` names the failing leg.
-- Only a nonzero `errors_count` calls for an `fsck` and a card replacement.
-- A `/var/log` that is not a tmpfs means log2ram is not mounted, for one of two reasons.
-  Either log2ram refused to start at boot, or a `log2ram` package upgrade stopped it: the
-  package's `prerm` stops the unit and its `postinst` waits for a reboot. A `log2ram` line in
-  `/var/log/dpkg.log` since the last boot names the second. The package is held, so that
-  upgrade ran by hand outside a planned window (#9940). Fix the cause if there is one, then
-  reboot.
-
-### `PiSdHealthNotReporting`
-
-No `pi-sd-health` verdict newer than 15 minutes reached Prometheus, so nothing watches the SD
-card.
-
-- Read `systemctl status homelab-pi-sd-health.timer` on daniel-pi, then `pi-sd-health.prom` in
-  the textfile directory.
 
 ### `AideCheckFailed`
 
@@ -552,90 +582,27 @@ fallback never engages.
   10 minutes. Alertmanager runs on daniel-box, so a page about daniel-box's own gateway arrives
   after the link recovers.
 
-### `WiredGatewayCheckNotReporting`
-
-No `wired-gateway` verdict newer than 180 seconds has reached Prometheus from the node, so
-nothing reads whether the gateway answers over the wired link.
-
-- `systemctl status homelab-wired-gateway.timer` on the node shows whether the timer fires.
-  The k3s-server and k3s-agent components ship it on each node whose host_vars set
-  `k3s_node_static_link`.
-- `journalctl -t wired-gateway` shows a run that could not write its textfile.
-
-### `ClaudeMemorySyncNotReporting`
-
-The copy of the memory store from daniel-box to daniel-server has not reported within its
-deadline.
-
-- The timer stopped firing, or every run since failed and its `OnFailure` unit posted to
-  Discord.
-- A run that the `ExecCondition` skips, because daniel-box's `MEMORY.md` is empty, writes
-  nothing either. An empty store is not a healthy state, so restore the store.
-- If `claude_code_memory_sync_enabled` is false on purpose, delete this rule.
-
-### `ClaudeConfigRenderNotReporting`
-
-The render of the triage and Renovate sessions' Claude Code config on daniel-box has not
-reported within its deadline. The sessions keep reading the last published settings, so a
-newly verified dotfiles tag or a changed overlay does not reach them.
-
-- The timer stopped firing, or every run since failed and its `OnFailure` unit posted to
-  Discord.
-- The unit's `ConditionPathExists=` skips a run while the dotfiles mirror has no
-  `verified.json`, and a skipped run writes nothing. `ClaudeDotfilesMirrorNotReporting` or
-  `ClaudeDotfilesMirrorFailed` names that cause.
-- If `claude_code_config_render_enabled` is false on purpose, delete this rule.
-
-### `ClaudePipelineTimelineNotReporting`
-
-The daily PR timeline snapshot has not reported within its deadline. The journal inputs it
-saves rotate after about ten days, so a gap that long loses data.
-
-- The timer stopped firing, or every run since failed and its `OnFailure` unit posted to
-  Discord.
-- Read the `claude-pipeline-timeline` file in `/var/lib/node-exporter-textfile/`.
-- If `claude_code_pipeline_timeline_enabled` is false on purpose, delete this rule.
-
-### `ComposeUpStale`
-
-The boot's compose-run on daniel-pi wrote no result: `homelab_compose_up_timestamp_seconds`
-predates the boot or is missing.
-
-- The `homelab-compose` unit is masked or disabled, systemd killed the run at its
-  `TimeoutStartSec`, or compose-run failed to write the `homelab_compose` file in
-  `/var/lib/node-exporter-textfile/`.
-- Read `systemctl status homelab-compose` and `journalctl -b -u homelab-compose` on daniel-pi.
-
-### `ComposeRestartUnreported`
-
-`homelab-reconcile` started `homelab-compose.service` on daniel-pi, and compose-run wrote no
-result for that start.
-
-- systemd killed the run at its `TimeoutStartSec`.
-- compose-run failed to write the `homelab_compose` file in `/var/lib/node-exporter-textfile/`
-  after `up` succeeded. The run exits 0, so `HostReconcileFailed` stays quiet.
-- Read `journalctl -u homelab-compose -u homelab-reconcile` on daniel-pi.
-
-### `PiRecoveryNotReporting`
-
-No `pi-recovery-health` verdict newer than 15 minutes reached Prometheus from daniel-pi, so
-nothing confirms that the Pi's containers are watched.
-
-- Read `systemctl status homelab-pi-recovery.timer` on daniel-pi, then the
-  `pi-recovery-health` file in `/var/lib/node-exporter-textfile/`.
-- A host that sets `optimize_pi_recovery_restart_enabled` to false drops the timer, so this
-  alert fires on purpose there.
 
 ### `PiWatchdogFailed`
 
-`watchdog.service` on daniel-pi has not been active for 30 minutes. Only `wd_keepalive` can
-feed the hardware watchdog then, and systemd can fail to start it: on 2026-12-03 a restart
-logged `Failed to enqueue OnFailure=wd_keepalive.service job`.
+The last `pi-watchdog-health` line in `/var/log/pi-health/health.log` on daniel-pi names one of
+two causes. Loki holds the same lines.
+
+**`watchdog.service` has not been active for 30 minutes.** Only `wd_keepalive` can feed the
+hardware watchdog then, and systemd can fail to start it: on 2026-12-03 a restart logged
+`Failed to enqueue OnFailure=wd_keepalive.service job`.
 
 - A stop, or a daemon that died, is the cause. A restart leaves the daemon running and raises
   nothing.
 - Run `sudo systemctl start watchdog` on daniel-pi.
-- The `pi-watchdog-health` lines in `/var/log/pi-health/health.log` date the stop.
+- The first line that names the state dates the stop.
+
+**The daemon rebooted the board in the last day.** The line ends with the daemon's own reason.
+
+- `/var/lib/pi-health/watchdog.log` holds the errors the daemon logged before it, such as
+  `file table overflow detected!` or a failed write to `/dev/watchdog`.
+- The alert clears a day after the reboot. To clear it earlier, run
+  `truncate -s 0 /var/lib/pi-health/watchdog.log` on daniel-pi.
 
 ### `PiAuditFailed`
 
@@ -682,49 +649,6 @@ outage.
 - Once the planned work is over and both servers are up, run
   `/usr/lib/homelab/pi-power-wake release` on daniel-pi.
 - A release wakes a server that is still off when an outage took it down less than a day ago.
-
-### `ClaudeGuardrailAuditFailed`
-
-The `claude-guardrail-audit` check ended with `status=down`, so the auditd watches on Claude
-Code's guardrail paths are not all in place. Until it clears, a write to a hook, a settings
-file
-or a memory store leaves no audit record.
-
-- The check fails when auditd is not running, when kernel auditing is off, or when a guardrail
-  path that exists has no watch.
-- Run `journalctl -t claude-guardrail-audit` on the host, then `systemctl status auditd`.
-- The check reloads the watches every 5 minutes, so a fixed host resolves the alert at the next
-  run.
-
-### `ClaudeGuardrailAuditNotReporting`
-
-No `claude-guardrail-audit` verdict newer than 15 minutes reached Prometheus, so nothing
-reloads
-a watch that an auditd restart dropped.
-
-- Read `systemctl status homelab-claude-guardrail-audit.timer` and `journalctl -t
-  claude-guardrail-audit` on the host.
-- Read the `claude-guardrail-audit` file in `/var/lib/node-exporter-textfile/`.
-
-### `ClaudeDotfilesMirrorFailed`
-
-The dotfiles root mirror ended with `status=down`, so T2's config stays at the last verified
-tag.
-
-- The mirror could not fetch the dotfiles repo.
-- The newest tag is unsigned, is signed by a key other than the operator's, or does not descend
-  from the last verified tag.
-- Run `journalctl -t claude-dotfiles-mirror` on the host.
-
-### `ClaudeDotfilesMirrorNotReporting`
-
-No `claude-dotfiles-mirror` verdict newer than 35 minutes reached Prometheus, so no new
-dotfiles
-tag is being verified.
-
-- Read `systemctl status homelab-claude-dotfiles-mirror.timer` and `journalctl -t
-  claude-dotfiles-mirror` on the host.
-- Read the `claude-dotfiles-mirror` file in `/var/lib/node-exporter-textfile/`.
 
 ### The dotfiles user timers
 
@@ -795,87 +719,6 @@ fills every missed day that Loki still holds, so the alert needs no hand repair 
 - To clear the alert before the next night's run, fix the cause, then run
   `systemctl --user start otel-savings-rollup.service` as that user.
 
-### `KubeletShutdownLockNotReporting`
-
-No `kubelet-shutdown-lock` verdict newer than 900 seconds reached Prometheus, so nothing reads
-kubelet's shutdown delay lock on the node.
-
-- Read `systemctl status homelab-kubelet-shutdown-lock.timer` and `journalctl -t
-  kubelet-shutdown-lock` on the node.
-- Read the `kubelet-shutdown-lock` file in `/var/lib/node-exporter-textfile/`.
-
-### `ClaudeWeeklySummaryNotReporting`
-
-No `claude-weekly-summary` verdict newer than 169 hours reached Prometheus, so last week's
-unattended Claude runs were not summarised. The timer runs every Monday and 10 minutes after
-each activation.
-
-- Read `systemctl status homelab-claude-weekly-summary.timer` and `journalctl -t
-  claude-weekly-summary` on daniel-box.
-- Read the `claude-weekly-summary` file in `/var/lib/node-exporter-textfile/`.
-- If `claude_code_weekly_summary_enabled` is false on purpose, delete this rule.
-
-### `ClaudeUpdateFailed`
-
-The last weekly `claude update` on the host did not leave a newer or current version that
-starts. Batches and the phone host keep the version from before the run.
-
-- Read `journalctl -t claude-update` on the host. It holds the command's output and the version
-  the launcher starts.
-- On daniel-server, `not updated` in that line means Prometheus held no good run of daniel-box
-  from the last day. Clear daniel-box's run first, then start daniel-server's.
-- To try again, run `sudo systemctl start homelab-claude-update.service`. A clean run clears the
-  alert. Without one, the alert stays until the next Sunday.
-- To go back to an earlier version, follow the component `CLAUDE.md`, *Going back to the Claude
-  Code version before*.
-
-### `ClaudeUpdateNotReporting`
-
-No `claude-update` verdict newer than 612000 seconds reached Prometheus, so nothing confirms that
-the host's Claude Code is still updated. The timer runs every Sunday, at 09:30 UTC on daniel-box
-and 11:30 UTC on daniel-server. A Sunday the host was off is not caught up.
-
-- Read `systemctl status homelab-claude-update.timer` and `journalctl -t claude-update` on the
-  host. A timer you masked to stay on an old version shows here.
-- Read the `claude-update` file in `/var/lib/node-exporter-textfile/`.
-- If `claude_code_update_enabled` is false on purpose, take the host out of this rule's `hosts:`.
-
-### `ClaudeCloneSyncNotReporting`
-
-No `claude-clone-sync` verdict newer than 2100 seconds reached Prometheus, so the agent's clone
-fast-forward has not completed a clean run.
-
-- The timer stopped firing, or every run since failed and its `OnFailure` unit posted to
-  Discord.
-- Read `systemctl status claude-clone-sync.timer` and `journalctl -u claude-clone-sync` on the
-  host.
-- If `claude_code_agent_user_enabled` is false on purpose, delete this rule, or narrow its
-  `hosts:` selector when another host keeps the timer.
-
-### `ClaudeWorktreeSweepNotReporting`
-
-No `claude-worktree-sweep` verdict newer than 1213500 seconds reached Prometheus, so the agent
-user's weekly worktree sweep has not completed a clean run in two weeks.
-
-- The timer stopped firing, or every run since failed and its `OnFailure` unit posted to
-  Discord. A failed run names the removal, the stale checkout or the missing pruner in
-  `journalctl -u homelab-claude-worktree-sweep`.
-- Read `systemctl status homelab-claude-worktree-sweep.timer` on the host.
-- If `claude_code_agent_user_enabled` is false on purpose, delete this rule, or narrow its
-  `hosts:` selector when another host keeps the timer.
-
-### `ClaudeDotfilesSyncNotReporting`
-
-No `claude-dotfiles-sync` verdict newer than 2100 seconds reached Prometheus, so the agent's
-dotfiles apply has not completed a clean run.
-
-- The timer stopped firing, or every run since failed and its `OnFailure` unit posted to
-  Discord.
-- Read `systemctl status claude-dotfiles-sync.timer` and `journalctl -u claude-dotfiles-sync`
-  on the host.
-- If `claude_code_agent_dotfiles` is false on purpose, delete this rule, or narrow its `hosts:`
-  selector when another host keeps the timer.
-
 ### `ClaudeTriagePollNotReporting`
 
 No `claude-triage-poll` verdict newer than 660 seconds reached Prometheus for 7 minutes, so the
@@ -905,17 +748,6 @@ that tells you nothing.
 - To clear the alert, start a drill (*Alert-triggered triage* in
   `docs/claude/sessions/claude-agent-user.md`). One run that ends `diagnosed` resets the count.
 
-### `ClaudeFanoutLanderNotReporting`
-
-No `claude-fanout-server-lander` verdict newer than 3300 seconds reached Prometheus, so the
-fan-out server lander has not completed a clean run.
-
-- The timer stopped firing, or every run since failed and its `OnFailure` unit posted to
-  Discord.
-- Read `systemctl status homelab-claude-fanout-server-lander.timer` and `journalctl -u
-  homelab-claude-fanout-server-lander` on daniel-box.
-- If `claude_code_fanout_server_lander_enabled` is false on purpose, delete this rule.
-
 ### `FanoutBatchNeedsInput`
 
 A fan-out batch of this repo ended `needs-input` with an open PR and has stood that way for 3
@@ -928,31 +760,12 @@ when it stops, not here (`scripts/dev/fanout_lib/notify.py:gauge_counts`).
 - To see why the batch stopped, read its line in `fanout.py place status <run-id>`. `fanout.py
   place runs` lists the run ids.
 - Finish the batch: land the PR, resume it with `fanout.py place resume`, or close the PR and run
-  `fanout.py place abandon`. The alert clears at the next lander pass after the PR merges or
+  `fanout.py place abandon`. The alert clears at the timer's next pass after the PR merges or
   closes, within 10 minutes.
 - A batch that waits for an operator ruling paged when it stopped, and this alert fires for it
   too when the ruling takes longer than 3 hours.
 - The lander reads the records of the last 48 hours, so the alert clears after 48 hours even
   when the PR is still open.
-
-### `AptAutoremoveNotReporting`
-
-No `apt-autoremove` verdict newer than 612000 seconds reached Prometheus, so nothing confirms
-that the weekly apt autoremove still runs.
-
-- The `Weekly apt autoremove` cron lives in root's crontab, not in a user crontab.
-- Read `journalctl -t apt-autoremove` on the host.
-- Read the `apt-autoremove` file in `/var/lib/node-exporter-textfile/`.
-
-### `EtcdRestoreDrillEgressFenceNotReporting`
-
-No `etcd-restore-drill-egress-fence` verdict newer than 35 days reached Prometheus from
-daniel-server, so the monthly drill's egress fence went unmeasured.
-
-- A run that dies before the fence leg executes writes nothing here.
-- Read the newest run directory under `/var/log/etcd-restore-drill`.
-- Then read the `etcd-restore-drill-egress-fence` file in `/var/lib/node-exporter-textfile/` on
-  daniel-server.
 
 ### `RenovateAgentLandsNothing`
 
@@ -967,7 +780,6 @@ day and achieves nothing.
 - The next PR the agent lands clears the alert. To stop the agent instead, set
   `renovate_agent_enabled: false` in `hosts/daniel-box/vars.yml`.
 
-
 ## Power
 
 The UPS is USB-attached to daniel-server, and the `nut` role's pod there runs upsd, the
@@ -980,7 +792,7 @@ NUT reports `ups.status` OB for 1 minute: mains power is gone and the UPS carrie
 
 - Check the mains supply. The summary carries the charge and the runtime left.
 - Two triggers raise FSD, and both nodes shut down at the first: `nut_onbatt_shutdown_delay`
-  (`k8s/roles/nut/defaults/main.yml`) of 300 seconds on battery, and a low battery while on
+  (`k8s/roles/nut/defaults/main.yml`) of 480 seconds on battery, and a low battery while on
   battery. The UPS reports a low battery at `battery.charge.low` or `battery.runtime.low`.
   Prometheus and Alertmanager go down with the nodes, so no later page arrives.
 
@@ -1011,24 +823,6 @@ The NUT exporter answers its scrape but publishes no series for one arm for 10 m
 the UPS is unmonitored on that arm. A renamed or removed series is the usual cause.
 
 - Read nut-exporter's `/ups_metrics` for the series it does publish.
-
-### `UpsSecondaryFailed`
-
-The secondary watchdog on the host ended with `status=down`: `upsmon.conf` is unreadable or has
-no `MONITOR` line, `nut-monitor` is not active, or `upsc` cannot reach upsd. Until it is fixed,
-the host would not power off on FSD.
-
-- Run `systemctl is-active nut-monitor` and `upsc <endpoint> ups.status` on the host.
-- The `ups-secondary-health` syslog tag holds the run's message.
-
-### `UpsSecondaryNotReporting`
-
-No `ups-secondary-health` verdict newer than 25 minutes reached Prometheus, so nothing confirms
-the secondary `upsmon` can still hear upsd.
-
-- Run `systemctl status homelab-ups-watchdog.timer` and `journalctl -u
-  homelab-ups-watchdog.service` on the host.
-- Then read `ups-secondary-health.prom` in the textfile directory.
 
 ## Storage
 
@@ -1215,6 +1009,18 @@ The rule cannot report every loss:
 - It works poorly after a sudden power loss to the house. Both nodes go off together, and
   Prometheus needs minutes to recover its storage once power is back.
 
+### `K8sOtherNodeNotReady`
+
+Kubernetes has not read a node other than daniel-box and daniel-server as Ready for 5 minutes. The
+alert names the node. Only the pods pinned to it are affected: such a node holds no Longhorn
+replica, and its state holds back no k3s upgrade and no restart (`hosts/lib/k3s_gates.py:NODES`).
+
+- Check the node's power, network cable and console first.
+- On daniel-box, `kubectl describe node <node>` gives the time and reason of the last change under
+  *Conditions*. `Unknown` means the kubelet stopped reporting.
+- A k3s agent that restarts while daniel-box is down starts no pod until daniel-box answers, so
+  bring daniel-box back first.
+
 ### `K8sNodesUnbalanced`
 
 For an hour, both nodes have been Ready while pods reserved a much larger share of daniel-box's
@@ -1292,16 +1098,6 @@ no `homelab_check_success`.
 
 - Read the `autofix-bridge` pod's log in the `homelab` namespace. A pod restart clears a hung
   loop. `docs/monitoring/alerting/autofix-bridge-actuators.md` describes the planes it runs.
-
-### `PiPeerBackupFailed`
-
-The nightly `pi-peer-backup` script reported down. The WireGuard peer keys on daniel-pi are
-un-rebuildable, so the last good copy is the only one, and a failing backup leaves it ageing.
-
-- The causes are an rsync from daniel-pi that failed, a daniel-pi host key that no longer
-  matches the committed pin, or fewer than two files coming back.
-- Read the annotation `homelab/check-message` on the `pi-peer-backup-verdict` ConfigMap.
-- Then run `kubectl -n homelab logs` on the newest `pi-peer-backup` Job.
 
 ### `K8sPodUnschedulable`
 
@@ -1419,7 +1215,6 @@ whose image is not on its node cannot start.
   `origin` node.
 - Then read zot's pod and log, its NetworkPolicy and the node's `registries.yaml`.
 
-
 ## GitHub checks
 
 ### `GitHubRulesetDrift`
@@ -1474,17 +1269,3 @@ dependency gets no update and no PR, and nothing else reports it.
 - A log line that says the dashboard has no `## Detected Dependencies` means Renovate changed the
   issue's layout. Update `hosts/components/github-checks/files/renovate_dashboard.py` to match.
 - A failure shorter than 48 hours raises no alert, because most are a registry's bad hour.
-
-### `RenovateRunningNotReporting`
-
-No `renovate-running` verdict newer than 4 hours reached Prometheus from daniel-box. The hourly
-check did not run, or it could not read GitHub. The alert says nothing about Renovate itself.
-
-- Read `systemctl status homelab-renovate-dashboard.timer` and `journalctl -u
-  homelab-renovate-dashboard` on daniel-box. A failed read logs `no verdict` with the error.
-- Run `gh auth status` as the deploy user to check the login.
-
-### `RenovateLookupsNotReporting`
-
-No `renovate-lookups` verdict newer than 4 hours reached Prometheus from daniel-box. The same run
-writes both Renovate verdicts, so follow the steps for `RenovateRunningNotReporting`.

@@ -4,7 +4,6 @@
   - `health_rollout.py` — `format_k8s_health`, the Deployment/DaemonSet verdict, and the
     `Workload` and `Pod` records it reads
   - `health_cronjob.py` — `format_cronjob_health`, the CronJob verdict
-  - `health_docker.py`  — the Pi's Docker containers and the ClusterIP lookups
   - `health_vendored.py` — the workloads a role's vendored upstream files declare
   - `health_alerts.py`  — the alert plane: firing alerts and ingress probes (C7)
   - `health_plumbing.py` — the CoreDNS and Longhorn StorageClass checks keyed by tag (H1)
@@ -18,7 +17,7 @@ into the line `land_lib/health_gate.py` reads.
 The gate exits 0 only when the workload is fully rolled out AND nothing restarted recently,
 and then only when the tag's plumbing check and the alert plane agree (`_with_alert_plane`).
 Both rollout halves are load-bearing, and each one's reasoning sits with its function. A
-role with no Deployment/DaemonSet/StatefulSet but a CronJob (configarr, pi-peer-backup) is
+role with no Deployment/DaemonSet/StatefulSet but a CronJob, such as configarr, is
 gated the same way on its most recent Job instead — see health_cronjob.format_cronjob_health.
 
 WHAT "NOT FOUND" IS ALLOWED TO MEAN. This paragraph is the canonical statement of the rule, and
@@ -28,7 +27,7 @@ fail the deploy verdict. Which absences may exit 3 is positional, not a property
 message:
 
   - a name GUESSED from the deploy tag, absent from the cluster, may skip: the guess only ever
-    meant "maybe this tag names a workload", and a miss lets the `--docker` fallback try the Pi.
+    meant "maybe this tag names a workload".
   - a name RESOLVED from the role's own rendered manifests, absent from the cluster, must NOT
     skip: the manifests say that object should exist, so its absence is a failed deploy.
 
@@ -41,7 +40,6 @@ import argparse
 import enum
 import functools
 import json
-import shlex
 import subprocess
 from collections.abc import Callable, Collection, Container, Mapping, Sequence
 from datetime import datetime, timezone
@@ -50,13 +48,12 @@ from pathlib import Path
 import sys as _sys
 
 
-from diagnostics.probe_lib.cli_parser import Subcommand, flag
+from diagnostics.probe_lib.cli_parser import Subcommand
 
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
 from diagnostics.probe_lib import core
 from lib import observability
-from lib.inventory_lists import PI_HOST
 from diagnostics.probe_lib import health_alerts, health_checkout, health_plumbing
 from diagnostics.probe_lib import health_backup_targets, health_cronjob
 from diagnostics.probe_lib.health_render import entries as _entries
@@ -68,11 +65,6 @@ from diagnostics.probe_lib.health_cronjob import (
     format_schedule_gated,
     format_suspended,
     latest_owned_job,
-)
-from diagnostics.probe_lib.health_docker import (
-    declared_on_pi,
-    format_health,
-    inspect_argv,
 )
 from diagnostics.probe_lib.health_kubectl import (
     WORKLOAD_KINDS,
@@ -106,7 +98,6 @@ from lib.kubectl import (
     served_cluster,
 )
 from lib.repo_paths import K8S_ROLES
-from lib.ssh import ssh_argv
 
 
 def _role_kind_targets(
@@ -122,7 +113,7 @@ def _role_kind_targets(
     contract, different kind set.
 
     None when `role` is not a k8s role this can resolve — then the caller falls back to
-    probing the tag name itself, which is what lets `--docker` pick up a Pi service.
+    probing the tag name itself.
 
     The rendered manifests are the only source that cannot drift from what a deploy applies, so
     this reuses validate.render_lib.k8s' own render machinery rather than a second renderer or a
@@ -160,13 +151,13 @@ def role_workload_targets(
     """[(namespace, kind, name)] every workload `role`'s rendered manifests declare.
 
     None when `role` is not a k8s role this can resolve — then the caller falls back to
-    probing the tag name itself, which is what lets `--docker` pick up a Pi service.
+    probing the tag name itself.
 
-    A deploy tag is a role name, NOT a workload name, and for four roles today it names no
+    A deploy tag is a role name, NOT a workload name, and for three roles it names no
     workload at all: observability deploys grafana/loki/prometheus/tempo/otel-collector/
-    kube-state-metrics, scrutiny deploys scrutiny-{web,influxdb,collector}, cloudflare-ddns
+    kube-state-metrics, cloudflare-ddns
     deploys cloudflare-ddns-{direct,proxied}, and dri-device-plugin's DaemonSet lives in
-    kube-system rather than the default namespace. All four made `probe.py health <tag>` report
+    kube-system rather than the default namespace. All three made `probe.py health <tag>` report
     "no Deployment or DaemonSet", which the deploy notifier skipped — so the gate silently did
     not run. Seven more roles (crowdsec, freshrss, karakeep, loki-homelab, n8n, pihole,
     prowlarr) deploy a workload named after the tag PLUS siblings that went unchecked.
@@ -187,11 +178,10 @@ def role_cronjob_targets(
 
     Consulted by run_health only as a fallback, when role_workload_targets found nothing —
     a role that deploys both a Deployment and a CronJob is gated on the Deployment,
-    not on this. Only two roles are CronJob-only
-    (configarr, pi-peer-backup), both gated by a Job in `<tag>-verify` at each revision;
+    not on this. A CronJob-only role is gated by a Job in `<tag>-verify` at each revision;
     this is the read-only, after-the-fact check for the same claim `probe.py health` already
-    makes for a Deployment. Two censuses pin that pair from opposite sides, and both assert
-    equality rather than a lower bound so a third role cannot join unnoticed:
+    makes for a Deployment. Two censuses pin the CronJob-only roles from opposite sides, and
+    both assert equality rather than a lower bound so another role cannot join unnoticed:
     scripts/diagnostics/tests/probe_health/test_probe_health_resolver.py from the health-gate side, and
     tests/deploy/test_cronjob_only_roles_include_the_gate.py from the deploy side.
     """
@@ -411,7 +401,6 @@ _UNSET = _Unset.UNSET
 
 def run_health(
     container: str,
-    docker: bool = False,
     cluster: str = DEFAULT_CLUSTER,
     served: str | None | _Unset = _UNSET,
     tools: Tools = DEFAULT_TOOLS,
@@ -422,39 +411,15 @@ def run_health(
         [str, Path, Callable[..., bool]], str | None
     ] = health_checkout.stale_checkout_reason,
 ) -> int:
-    """k8s workload health by default, the Pi's Docker container with --docker.
+    """The health of the k8s workloads the deploy tag `container` names.
 
-    k8s first because that is where ~50 of the ~55 services live. `tools` is the kubectl
+    `tools` is the kubectl
     boundary of the k8s reads, injectable so a test can fail them without patching.
     `roles_dir` is where the k8s roles live, injectable so a test can resolve a fixture role;
     `stale_reason` is the stale-checkout refusal (`health_checkout`) and `on_origin` its git read.
-    `prom` is the alert plane's Prometheus boundary, read for a role-resolved tag only: the
-    Pi's `--docker` path and a guessed workload name stay on the rollout verdict alone.
+    `prom` is the alert plane's Prometheus boundary, read for a role-resolved tag only: a
+    guessed workload name stays on the rollout verdict alone.
     """
-    if docker:
-        # Only docker's own "no such object" means absent. A failed ssh or an unparseable
-        # inspect is a read that did not happen, never MISSING.
-        argv = ssh_argv(PI_HOST, shlex.join(inspect_argv(container)))
-        out = subprocess.run(argv, capture_output=True, text=True)
-        absent = out.returncode != 0 and "no such object" in out.stderr.lower()
-        if out.returncode != 0 and not absent:
-            print(
-                f"ssh {PI_HOST} docker inspect {container} failed: {out.stderr.strip()}",
-                file=_sys.stderr,
-            )
-            return PROBE_UNREADABLE
-        try:
-            data = [] if absent else json.loads(out.stdout)
-        except json.JSONDecodeError:
-            print(
-                f"ssh {PI_HOST} docker inspect {container} returned unparseable output",
-                file=_sys.stderr,
-            )
-            return PROBE_UNREADABLE
-        text, code = format_health(data, container, declared=declared_on_pi(container))
-        print(text)
-        return code
-
     # Check first, so a wrong-cluster refusal is one line naming the container, not an exception
     # from the first fetch.
     served_name = served_cluster() if isinstance(served, _Unset) else served
@@ -481,7 +446,6 @@ def run_health(
         return 1
 
     if targets is None:
-        # A miss here means the tag is not a k8s workload name, which lets --docker take over.
         workload, pods = _fetch_workload(container, ns, cluster, tools)
         text, code = format_k8s_health(
             workload, pods, container, datetime.now(timezone.utc)
@@ -523,14 +487,10 @@ def run_health(
             text, code = _with_alert_plane(container, text, code, None, prom, read)
             print(text)
             return code
-        # Genuinely nothing to gate — a Job-only role (media-volume, netpol-baseline) whose
-        # one-shot setup Jobs are already gated to completion at deploy time inline, or a role
-        # with neither.
-        # DECIDED: PROBE_NOT_APPLICABLE, a skip (#7895), not exit 1, which made `probe.py health
-        # <role>` unpassable on a healthy deploy. Exit 0 hid the skip from the notifier,
-        # which matched this message's wording instead. Gating the probe Jobs instead was
-        # rejected: their `ttlSecondsAfterFinished: 86400` deletes them a day after a deploy, so
-        # a later run would fail a healthy cluster.
+        # Nothing to gate: a Job-only role (media-volume, netpol-baseline), whose Jobs Flux
+        # already waits on, or a role with neither.
+        # DECIDED: PROBE_NOT_APPLICABLE, a skip (#7895), not exit 1, because exit 1 would make
+        # `probe.py health <role>` unpassable on a healthy deploy.
         text, code = _with_alert_plane(
             container,
             f"{container}: the role declares no rollout-checkable workload "
@@ -557,11 +517,6 @@ def run_health(
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("container", help="service name, e.g. jellyfin")
-    flag(
-        parser,
-        "--docker",
-        "inspect the Pi's Docker container instead of a k8s Deployment",
-    )
     parser.add_argument(
         "--cluster",
         choices=sorted(CLUSTER_NODES),
@@ -569,8 +524,7 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
         # `--cluster stage` would read prod.
         default=argparse.SUPPRESS,
         help="which cluster the verdict is about (default: prod). The gate refuses rather "
-        "than answering when the local kubectl serves a different one (#1663). Ignored "
-        "with --docker, which reaches the Pi over ssh.",
+        "than answering when the local kubectl serves a different one (#1663).",
     )
 
 

@@ -262,7 +262,7 @@ The agent stops at its PR on every host, and the pipeline decides what happens n
 this repo the agent opens that PR as a draft, and `ci.yml` runs no job on a draft. On
 either host a PR the pipeline lands stays a draft until its landing. A PR held for a person
 also stays a draft with no CI, and that person's `land.sh` marks it ready at its turn. That
-is a daniel-server PR the server lander's rule holds, and on either host a PR whose review
+is a daniel-server PR that `scripts/dev/fanout_lib/own_surface.py:pr_problems` holds, and on either host a PR whose review
 did not complete. Any other PR the pipeline does not land is
 marked ready after the review and its fix round, so CI runs once, on the reviewed head.
 A fresh reviewer then reads only the issue text and the diff. A finding above the fix
@@ -282,7 +282,7 @@ Neither host lands a PR that waits on an operator ruling: the reviewer's `operat
 an unchecked operator box, or hold wording in the body
 (`scripts/dev/fanout_lib/operator_hold.py:hold`). A daniel-box batch held that way ends
 `needs input: operator ruling asked`.
-On daniel-server it does so only when the PR passes the server lander's PR rule
+On daniel-server it does so only when the PR passes that same rule
 (`scripts/dev/fanout_lib/review/review_ci.py:server_lands`); a PR that rule holds stays a
 draft for a person to land. A PR held only because it could not be read or its head moved is
 marked ready, and the pipeline waits for its CI with `cc-wait gh-ci --pr`.
@@ -295,13 +295,9 @@ which are `scripts/deploy_tools/land_lib/outcome.py:Verdict.UNHEALTHY`,
 landing's log. A landing that ends `merge-conflict` resumes the agent once to rebase the
 branch onto master, a fresh reviewer reads the resolution, and the pipeline lands the PR
 again (`docs/claude/sessions/issue-claiming-and-fanout.md`, *A batch whose landing conflicts with master*).
-Any other verdict ends the batch. A daniel-server PR the pipeline did not land is left to `homelab-claude-fanout-server-lander.timer` on daniel-box, which applies the same PR rule and so leaves a held PR for a person. It lands a PR within about
-ten minutes when the review record and the PR both pass `scripts/dev/fanout_lib/autoland.py:problems`:
-a reviewed batch with a passed CI gate and no leftover finding, whose PR is open, still at the reviewed
-head, with no operator step in its body and no `operator_ruling` from its review. Run `probe.py lander` before
-landing a server batch's PR by hand: it shows whether the lander landed the PR and how that ended. `land.sh` refuses a
-second landing of a PR while one is live. The orchestrator lands every other server PR, `--no-review` batches included,
-after that wait. A red CI verdict resumes the agent once on either host, with
+Any other verdict ends the batch. Nothing lands a daniel-server PR that its pipeline did not
+land, `--no-review` batches included: the orchestrator runs `land.sh` on it. `place status` names each one and its next step. `land.sh` refuses a
+second landing of a PR while one is live. A red CI verdict resumes the agent once on either host, with
 each failed check's name and the end of its job's log, and the pipeline waits again on the new
 head, or lands again on daniel-box. When the resume pushed nothing, the pipeline first re-runs the failed jobs once, because
 half the red-after-resume batches measured were flakes. A batch whose CI is still red then ends
@@ -329,8 +325,8 @@ Watch the run with a Monitor (`timeout_ms` 1800000) running `cc-wait fanout <run
 [<run-id> …] --budget 1740`, and re-arm it if it exits 75. Do not write the `while … status …
 sleep` loop by hand. The Monitor prints a line each time a batch finishes, and nothing in
 between. Its last line ends the run: `finished` (exit 0), `needs-attention` (1) or `failed` (5).
-That line names every batch that is not plain success. The wait stays open while a
-daniel-server batch awaits the server lander, so `finished` means every PR landed. The source is
+That line names every batch that is not plain success. A daniel-server
+batch whose PR is yours to land is one of them, so `finished` means no PR waits on you. The source is
 `scripts/dev/fanout.py probe`, which reads the `status` command below and shares one read per
 90s among every watcher on the host.
 
@@ -406,16 +402,16 @@ count line names it (`…; GitHub could not be asked for the PR of <batch>`); th
 `cc-wait fanout` names it in its detail, and ends as `needs-attention` once no other batch
 runs. Nothing OOM-kills it, so it stalls until you raise its `MemoryHigh` with the command
 the line prints, on the host it names, or stop it
-(`scripts/dev/tests/fanout_status/test_fanout_status_throttled.py::test_a_unit_stalled_over_its_memory_high_is_flagged`). A daniel-server batch reports `done <PR URL>` once its PR's CI has passed, so land that
-PR from this session with `land.sh`. A daniel-server batch whose PR the server lander holds
-for a person or for you reads `needs-input: the server lander will not land #N`, with the
-next step and the lander's ruling (`scripts/dev/fanout_lib/status.py:with_lander_verdict`).
-One that awaited the lander for 30 minutes with no landing started reads `needs-input: the
-server lander has not taken #N`. A batch on either host whose CI stayed red after its one
+(`scripts/dev/tests/fanout_status/test_fanout_status_throttled.py::test_a_unit_stalled_over_its_memory_high_is_flagged`). A daniel-server batch whose
+PR its pipeline did not land reads `needs-input: #N is not landed`, with the next step and the
+ruling `homelab-claude-fanout-server-lander.timer` made on the PR (`scripts/dev/fanout_lib/status.py:with_ruling`).
+Land it from this session with `land.sh`, unless the step is the operator's. A batch on either host whose CI stayed red after its one
 resume, or gave no verdict in its wait, reads `needs-input` with the failing checks named. Read the
 failure, then fix the branch or re-run the CI before landing. When your own `land.sh` on a
 finished batch's PR ends `pr-ci-red`, run `fanout.py place resume <run-id> <batch>`: it
-hands the failed checks to the batch's implementer, reviews the fix and lands the PR again. A batch whose landing
+hands the failed checks to the batch's implementer, reviews every commit the last review did
+not read, the fix included, and lands the PR again. It runs nothing for a batch with no
+reviewed head on record, a `--no-review` batch included. A batch whose landing
 conflicted with master a second time, or with too little run time left for its one resume,
 reads `needs-input` with the conflicting files named. Run
 `fanout.py place resume <run-id> <batch>`, which restarts the batch's implementer to
@@ -515,7 +511,7 @@ problem, and it is what `read` shows as `signing=unknown`, so run `read` first �
 `signing=` field gives the gate's verdict per host before a launch spends an agent on it.
 
 When every PR has merged: `uv run python scripts/dev/fanout.py place clean <run-id>`. Without
-that, the server-batch lander on daniel-box runs the same clean over every live run of
+that, the ruling timer on daniel-box runs the same clean over every live run of
 `ubuntu`'s at most every 6 hours (`scripts/dev/fanout_lib/clean.py:sweep_runs`). It stops
 running a batch's leg once `scripts/dev/fanout_lib/manifest.py:SWEEP_KEPT_LIMIT` cleans in a
 row kept it with the same line, and `runs`
@@ -549,10 +545,10 @@ or `deploy-<pid>.scope`, so a stopped batch never leaves an apply half done.
 **Width is bounded by memory, measured, not by a number here.** Each batch costs one 2 GiB
 reservation (`RESERVATION_BYTES` in `scripts/dev/fanout_lib/placement.py`). Every agent runs
 as a transient user service inside `user-1000.slice`, which carries its own `MemoryHigh`
-(`claude_code_rc_memory_high`: 14G on daniel-box, 23G on daniel-server) nested under the
-fleet cap on `user.slice` (`claude_code_fleet_memory_high`: 20G on daniel-box, 24G on
+(`claude_code_rc_memory_high`: 13G on daniel-box, 23G on daniel-server) nested under the
+fleet cap on `user.slice` (`claude_code_fleet_memory_high`: 13G on daniel-box, 24G on
 daniel-server). The dispatcher
-reads both cgroups and places against whichever has less headroom, so a batch the 20G or 24G
+reads both cgroups and places against whichever has less headroom, so a batch the 13G or 24G
 fleet number alone would allow can still be refused by the tighter login-plane cap.
 `MemoryHigh` throttles rather than kills, so a batch the dispatcher refuses would have stalled
 in reclaim rather than failed loudly.
@@ -657,13 +653,11 @@ Each agent starts with none of this conversation's context, so its brief must ca
   prompt. A subagent in this fallback path gets neither, so the sentence in its brief is all
   it has.
 - **What a headless batch may run without asking.** A `claude -p` batch opens no permission
-  dialog. Every launch, and every review-pipeline phase, names `claude-guard prompt-server`
-  as its `--permission-prompt-tool` (`scripts/dev/fanout_lib/prompt_tool.py`). So an ask is
-  answered by the guard's allow rules, exactly as in an interactive session, and refused
-  otherwise. A refusal reads "claude-guard: this headless session has no interactive
-  approver". The fix is to reshape the command, or report it, never to look for a bypass. A
-  host user without `~/.local/bin/claude-guard` cannot launch a batch: the `systemd-run` step
-  fails and names the missing shim.
+  dialog. Every launch, and every review-pipeline phase, passes `--permission-prompts none`
+  (`scripts/dev/fanout_lib/launch.py:PROMPTS_OFF`). The auto-mode classifier still judges each
+  command, `rm` included. A command on the settings' ask list, such as `git restore`, is refused,
+  and so is a claude-guard ask. The fix is to reshape the command, or report it, never to look for a
+  bypass.
 - That it closes a fixed issue with exactly `findings.py close <n> --fixed --pr <n>`, and may
   **not** use `--refuted` or `--accepted` — those are terminal and operator-only; an agent
   holding that authority could bury a real finding invisibly.

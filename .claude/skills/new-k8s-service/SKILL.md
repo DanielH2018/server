@@ -6,11 +6,10 @@ allowed-tools: Read, Write, Edit, Grep, Glob, Bash
 
 # Adding a k3s service
 
-A new service belongs in `k8s/roles/<name>/` unless it must run on `daniel-pi`
-(LAN-only utilities; `hosts/daniel-pi/vars.yml:compose_services`).
-`daniel-server` and `daniel-box` have no Docker at all (`hosts/daniel-server/package.yml:components`,
-`hosts/daniel-box/package.yml:components`), so a Compose role there deploys nothing — for
-the Pi, use the `new-container` skill instead.
+A new service belongs in `k8s/roles/<name>/` unless it must run on `daniel-pi`. No host runs
+Docker, so a Compose file deploys nothing. A service for the Pi is a component under
+`hosts/components/` that `hosts/daniel-pi/package.yml:components` lists, as
+`hosts/components/pi-wireguard/` is.
 
 ## 1. The role — scaffold it, do not copy a sibling
 
@@ -146,7 +145,7 @@ the sources it reads.
 
 ## 2. The inventory entry — ordering is automatic, position is not
 
-An entry carries only the keys `scripts/lib/container_entry.py:ENTRY_MODELS` names, each
+An entry carries only the keys `scripts/lib/container_entry.py:SERVICE_ENTRY` names, each
 with its type. A key the model lacks fails the render with the key's name, so a new entry key
 gets a line in that model in the same change.
 
@@ -214,7 +213,7 @@ what gates the apply. Limits specific to a *brand-new* service:
 - A routed service has no ingress probe until Flux applies `observability`, because the blackbox
   targets render in that role. A new routed entry changes that render, so the promotion that
   carries the entry applies both tags. A gate run before Prometheus loads the target skips the
-  probe half with a note, so re-run the gate once `observability` reads Ready.
+  probe half with a note, so re-run the gate once `observability-verify` reads Ready.
 
 `docs/deploy/deploying.md` has what each check before a merge catches.
 

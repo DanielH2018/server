@@ -161,10 +161,7 @@ def wait_on_promotion(ln: Landing) -> None:
     say(f"waiting until a promotion covers {sha[:12]}{named}")
     # DECIDED: 2026-11-28, the operator's ruling on #10538. A landing whose changed set reads
     # `homelab` alone gives its slot up and waits on to its verdict, so the next landing takes
-    # the slot. Without a slot it still reads DEPLOY_HOLD once a poll, 120 core calls an hour each,
-    # and nothing bounds how many such landings poll: each slot one frees lets the next landing
-    # in, so the count of 1 under a low core quota (`slots._cap`) does not bound them either.
-    # The host wait and the health gate after the promotion wait read no GitHub.
+    # the slot.
     result = ln.tools.flux.land_wait(
         sha,
         list(ln.flux_tags),
@@ -195,13 +192,11 @@ def wait_on_promotion(ln: Landing) -> None:
         case WaitVerdict.SETTLED:
             say(f"promoted: {result.detail}")
             return
+        # A changed host package still goes to the host wait, and a plane owed a hand ends
+        # `needs-manual-apply`.
         # DECIDED: `suspended`, every published tag suspended, ends the landing as
-        # `nothing-to-deploy`, exit 0, unless a host package changed, which the host wait still
-        # waits on, or a plane is owed a hand, which ends `needs-manual-apply` as in
-        # `no_tag_outcome`. The suspend PR itself owes neither and ends at exit 0, so a failure
-        # verdict would be wrong for it. Exit 75 would be wrong too: `land_probe` reads 75 as a resume
-        # point, and a re-run waits on the same suspended tag again. A change that raced the gate onto
-        # a suspended tag never ends here: land-wait leaves it to `promote.py decide`'s `suspended-changed` hold.
+        # `nothing-to-deploy`, exit 0, because the suspend PR itself ends here. Exit 75 would be
+        # wrong: a re-run waits on the same suspended tag again.
         case WaitVerdict.SUSPENDED:
             if ln.host_targets and not ln.plane:
                 return

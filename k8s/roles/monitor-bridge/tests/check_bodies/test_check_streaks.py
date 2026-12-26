@@ -84,7 +84,7 @@ def _gated(gate):
 
 def test_startup_grace_set_matches_real_checks():
     # Non-vacuity: the set is the table's column, and it is not empty.
-    assert {"n8n", "bazarr", "scrutiny", "speedtest"} <= _gated("startup_grace")
+    assert {"n8n", "speedtest"} <= _gated("startup_grace")
 
 
 def test_startup_grace_covers_every_ungated_reach_out_check():

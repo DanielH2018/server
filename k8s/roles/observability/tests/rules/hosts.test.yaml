@@ -101,13 +101,13 @@ tests:
       - alertname: HostMemoryHigh
         eval_time: 10m
         exp_alerts: []
-  # HostMemoryAvailableLow. box has 6 GiB available for 15m and fires; server has 9 GiB and does not.
+  # HostMemoryAvailableLow. server has 6 GiB available for 15m and fires; box has the same and has no such rule.
   - interval: 1m
     input_series:
       - series: 'node_memory_MemAvailable_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '6442450944x15'
       - series: 'node_memory_MemAvailable_bytes{instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '9663676416x15'
+        values: '6442450944x15'
     alert_rule_test:
       - alertname: HostMemoryAvailableLow
         eval_time: 5m
@@ -116,33 +116,33 @@ tests:
         eval_time: 12m
         exp_alerts:
           - exp_labels:
-              instance: daniel-box
+              instance: daniel-server
               job: node
-              origin: daniel-box
-              service: daniel-box
+              origin: daniel-server
+              service: daniel-server
               severity: warning
             exp_annotations:
-              summary: 'daniel-box: 6GiB of memory is available.'
-              description: "daniel-box has had under 8 GiB of memory available for 10 minutes. The fleet's anon memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on the host."
+              summary: 'daniel-server: 6GiB of memory is available.'
+              description: "daniel-server has had under 8 GiB of memory available for 10 minutes. The fleet's anon memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on the host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmemoryavailablelow
-  # HostMemoryAvailableLow. box recovers to 10 GiB at 15m after firing, holds for 180m, then resolves.
+  # HostMemoryAvailableLow. server recovers to 10 GiB at 15m after firing, holds for 180m, then resolves.
   - interval: 1m
     input_series:
-      - series: 'node_memory_MemAvailable_bytes{instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'node_memory_MemAvailable_bytes{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '6442450944x15 10737418240x195'
     alert_rule_test:
       - alertname: HostMemoryAvailableLow
         eval_time: 190m
         exp_alerts:
           - exp_labels:
-              instance: daniel-box
+              instance: daniel-server
               job: node
-              origin: daniel-box
-              service: daniel-box
+              origin: daniel-server
+              service: daniel-server
               severity: warning
             exp_annotations:
-              summary: 'daniel-box: 6GiB of memory is available.'
-              description: "daniel-box has had under 8 GiB of memory available for 10 minutes. The fleet's anon memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on the host."
+              summary: 'daniel-server: 6GiB of memory is available.'
+              description: "daniel-server has had under 8 GiB of memory available for 10 minutes. The fleet's anon memory is past what MemoryLow can protect against. Read `free -h` and the top memory cgroups on the host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmemoryavailablelow
       - alertname: HostMemoryAvailableLow
         eval_time: 200m
@@ -362,6 +362,7 @@ tests:
   # - box's memory module 0050 at 60 passes 90% of its declared max of 55 and stays silent,
   #   because its crit of 85 sets a 76.5 limit. Module 0051 at 77 fires.
   # - server coretemp temp1 at 95 against max 100 (limit 90) fires, and temp2 at 89 does not.
+  # - server thermal_zone0 at 88 is over the flat 85 and stays silent, as coretemp's copy.
   # - server pci_ctrl declares the 65261.85 sentinel as max and crit 86.85, so the sentinel
   #   is ignored and crit sets a 78.2 limit that 80 exceeds.
   # - server acpi has no declaration: 86 fires against the raw 85, and 80 would have fired
@@ -399,6 +400,8 @@ tests:
         values: '89x70'
       - series: 'node_hwmon_temp_max_celsius{chip="platform_coretemp_0", sensor="temp2", instance="daniel-server", job="node", origin="daniel-server"}'
         values: '100x70'
+      - series: 'node_hwmon_temp_celsius{chip="thermal_thermal_zone0", sensor="temp1", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '88x70'
       - series: 'node_hwmon_temp_celsius{chip="pci_ctrl", sensor="temp1", instance="daniel-server", job="node", origin="daniel-server"}'
         values: '80x70'
       - series: 'node_hwmon_temp_max_celsius{chip="pci_ctrl", sensor="temp1", instance="daniel-server", job="node", origin="daniel-server"}'
@@ -589,33 +592,6 @@ tests:
             exp_annotations:
               summary: 'daniel-pi: the firmware reports undervoltage.'
               description: "The Raspberry Pi firmware latched its low-critical voltage alarm: the 5V supply fell below its critical threshold, which corrupts SD cards and stalls USB devices. Check the power supply and cable. A clean reading later does not undo the damage."
-  # PiLoadHigh. Load 1.0 on two cores is 0.5 per core and silent; load 3.2 is 1.6 per core.
-  - interval: 1m
-    input_series:
-      - series: 'node_load5{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '1.0x5 3.2x5'
-      - series: 'node_cpu_seconds_total{cpu="0", mode="idle", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '0+60x10'
-      - series: 'node_cpu_seconds_total{cpu="1", mode="idle", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '0+60x10'
-      - series: 'node_cpu_seconds_total{cpu="0", mode="user", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '0+1x10'
-    alert_rule_test:
-      - alertname: PiLoadHigh
-        eval_time: 4m
-        exp_alerts: []
-      - alertname: PiLoadHigh
-        eval_time: 8m
-        exp_alerts:
-          - exp_labels:
-              instance: daniel-pi
-              job: node-pi
-              origin: daniel-pi
-              service: daniel-pi
-              severity: warning
-            exp_annotations:
-              summary: 'daniel-pi: the 5-minute load is 1.60 per core.'
-              description: "daniel-pi has a 5-minute load average of 1.60 per core, over 1.5. Read `top` on the host for the process behind it."
   # PiMemoryLow. 100 MiB available is silent; 40 MiB is under the 50 MiB floor.
   - interval: 1m
     input_series:
@@ -636,7 +612,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'daniel-pi: 40MiB of memory available.'
-              description: "daniel-pi can reclaim under 50 MB of memory, and the 456 MB box thrashes when that runs out. Read `free -m` and `docker stats` on the host."
+              description: "daniel-pi can reclaim under 50 MB of memory, and the 456 MB box thrashes when that runs out. Read `free -m` and `systemd-cgtop -m` on the host."
   # PiDiskFull. The SD card's root device is 95% full and fires once, though it is mounted at
   # / and /var/hdd.log. The vfat firmware partition at 40% is silent, and log2ram's tmpfs at
   # 99% is excluded.
@@ -834,8 +810,8 @@ tests:
               severity: warning
             exp_annotations:
               summary: >-
-                observability: only 0 hosts report temperature sensors, under the floor of 3.
-              description: "The host temperature check needs a non-NVMe hwmon sensor from each of the 3 hosts, and 0 answer. The rest are unmonitored, not cool. Read the node scrape targets on Prometheus."
+                observability: only 0 hosts report temperature sensors, under the floor of 4.
+              description: "The host temperature check needs a non-NVMe hwmon sensor from each of the 4 hosts, and 0 answer. The rest are unmonitored, not cool. Read the node scrape targets on Prometheus."
   # HostClockUnsynchronised. box's kernel reports sync_status 0, so its alert fires after the
   # 15m hold. server is synchronised and still slewing an offset, so it stays silent.
   - interval: 1m
@@ -926,9 +902,6 @@ tests:
       - alertname: PiUndervoltageMissing
         eval_time: 30m
         exp_alerts: []
-      - alertname: PiLoadHigh
-        eval_time: 30m
-        exp_alerts: []
       - alertname: PiMemoryLow
         eval_time: 30m
         exp_alerts: []
@@ -1004,11 +977,11 @@ tests:
               severity: warning
             exp_annotations:
               summary: >-
-                observability: only 0 hosts report temperature sensors, under the floor of 3.
-              description: "The host temperature check needs a non-NVMe hwmon sensor from each of the 3 hosts, and 0 answer. The rest are unmonitored, not cool. Read the node scrape targets on Prometheus."
+                observability: only 0 hosts report temperature sensors, under the floor of 4.
+              description: "The host temperature check needs a non-NVMe hwmon sensor from each of the 4 hosts, and 0 answer. The rest are unmonitored, not cool. Read the node scrape targets on Prometheus."
   # Both x86 hosts report every family, so HostCoverageShortfall stays silent at the floor of
   # 2. daniel-pi's root disk is excluded from the count. Only two hosts report a temperature
-  # sensor, under the floor of 3, so HostTemperatureCoverageShortfall fires with 2.
+  # sensor, under the floor of 4, so HostTemperatureCoverageShortfall fires with 2.
   - interval: 1m
     input_series:
       - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -1046,8 +1019,8 @@ tests:
               severity: warning
             exp_annotations:
               summary: >-
-                observability: only 2 hosts report temperature sensors, under the floor of 3.
-              description: "The host temperature check needs a non-NVMe hwmon sensor from each of the 3 hosts, and 2 answer. The rest are unmonitored, not cool. Read the node scrape targets on Prometheus."
+                observability: only 2 hosts report temperature sensors, under the floor of 4.
+              description: "The host temperature check needs a non-NVMe hwmon sensor from each of the 4 hosts, and 2 answer. The rest are unmonitored, not cool. Read the node scrape targets on Prometheus."
   - interval: 1m
     input_series:
       - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-box", job="node", origin="daniel-box"}'

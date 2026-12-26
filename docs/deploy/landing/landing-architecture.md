@@ -49,19 +49,17 @@ holder stacks and when a PR may merge, under *What `schedule` decides* below. Sl
 a simulator that compared queue policies over recorded landings. It was deleted on
 2026-12-22, and *The plan, in slices* below keeps its figures. Slice 8 is built:
 `land_lib/verdict_map.py` lists the verdicts each state may end with, and each place a
-landing ends checks its verdict against it. Slice 7 is built: `schedule` grants `next`, and
-the landing that holds it starts its batch's run before its turn, under *The `next` grant*
-below. Nothing else here is built. The milestone is
-`Landing pipeline state machine`.
+landing ends checks its verdict against it. Slice 7 started a
+draft's run before its turn, and was deleted on 2026-12-26 (*Tried and removed: a run before
+the turn*). Nothing else here is built. The milestone is `Landing pipeline state machine`.
 
 ## What the pipeline is, validated against the code
 
 Each fact names the symbol that holds it. The code read is master at the PR that rewrote
 this section.
 
-- **Size.** `land_lib/` holds 49 modules and 13,378 lines, `land_lib/core/` 6 more modules
-  and 1,773 lines, and `land.py` 501. The pre-merge half is the largest: `turn` 791 lines,
-  `batch` 671, `merge` 662, `slots` 624, `stale_base` 397 and `stall` 321.
+- **Size.** The pre-merge half is the largest: `turn`, `batch`, `merge` and `slots`, then
+  `stale_base` and `stall`.
 - **The merge wait's state is one record, and the turn's state is still spread out.**
   `LandingState` holds the merge wait, `in_turn` included, and `merge.await_merge` only
   carries out the actions `landing_machine.step` returns. `Landing` still carries the turn's
@@ -88,10 +86,9 @@ this section.
 - **Every rule that bars a merge fails open.** `live_limit.fail_open` carries the `DECIDED:`
   marker: a read that fails bars nothing. `slots._read` gives a failed read the value that
   bars nothing.
-- **Four state machines drive the tests.** `SlotHolders`, `StallWait`, `TurnQueue` and
-  `NextGrant` are Hypothesis `RuleBasedStateMachine`s over `slots`, `stall`, the turn's queue
-  and the `next` grant. The `land`, `land_merge` and `land_deploy` suites hold 88 test
-  modules, and most of the older ones build a `Fakes` object of scripted answers and assert
+- **Three state machines drive the tests.** `SlotHolders`, `StallWait` and `TurnQueue` are
+  Hypothesis `RuleBasedStateMachine`s over `slots`, `stall` and the turn's queue. The
+  `land`, `land_merge` and `land_deploy` suites hold 97 test modules, and most of the older ones build a `Fakes` object of scripted answers and assert
   the order of recorded calls. No test models the line, the turn and a whole landing
   together.
 - **`stall.step` is the shape the rest follows.** It is a pure decision over a frozen
@@ -165,7 +162,6 @@ landing checks the list.
 Armed ─► OwnRun ─► Queued ◄────────┐
   │        │         │  ▲          │
   │        │         │  └ Yielded ◄┤   (rate limit)
-  │        │         ├◄► Ahead     │   (the `next` grant: its run starts early)
   │        │         ▼     │       │
   │        │      Holding ─► Testing ─► Proving ─► Merging ─► Merged
   │        │         │          │                     │          │
@@ -189,10 +185,6 @@ Each state, and the code that implements it:
 - **Queued.** The landing waits in `turn._wait`. A draft with no CI run stands in the line,
   where a holder can stack it, and so does a draft back from a step-out. A green ready head,
   and a landing that lands alone, hold a place with no head, which no holder stacks.
-- **Ahead.** A draft in Queued that holds the `next` grant and started its batch's run on the
-  holder's tip (`batch_ahead.start_ahead`). It keeps its place and its ticket, and leaves for
-  Holding, NoTurn or Merged as Queued does. It goes back to Queued when it drops that run
-  before its turn and starts no other.
 - **Holding.** `turn._wait` returned the lock. `slots.refuse_before_merge` runs, then
   `batch.form`.
 - **Yielded.** `Landing.without_turn` gives the turn back for a rate-limit wait, or once the
@@ -314,126 +306,15 @@ the landing asks for:
 - **The members of a batch** (`Asks.MEMBERS`, from `batch_members.choose`). A `Stack` for
   each draft to stack, in `order`, up to `MAX_STACKED` PRs with the holder's own. A PR
   whose files could not be read, or that changes a forward-only pin's role, stacks nothing and
-  is stacked by nobody (`NO_BATCH`), and a single-task holder stacks no bulk draft. A holder that started its run under
-  the `next` grant gets a `Keep` instead, while master's tip holds the tree that run was
-  stacked on.
-- **The `next` grant** (`Asks.NEXT`, from `batch_ahead.start_ahead`). A `Next` for the oldest
-  draft outside the holder's batch, while a run fits under the cap on concurrent jobs.
+  is stacked by nobody (`NO_BATCH`), and a single-task holder stacks no bulk draft.
 - **The merge** (`Asks.MERGE`, from `slots._ask`). A `Merge`, or the `Barred` of the first
-  rule that bars it: the `next` grant, the hold, or the no-promotion window while another
-  landing is past its merge. `slots.refuse_before_merge` ends the landing on it.
+  rule that bars it: the hold, or the no-promotion window while another landing is past its
+  merge. `slots.refuse_before_merge` ends the landing on it.
 
 `schedule` asks for a fact it needs with a `Read`, or a `ReadKind` for one draft's files,
 and the landing reads it and asks again. A landing therefore reads only what a rule needs,
 in the order the rules need it. `MAX_STACKED` and `SLOTS` (D10) stand beside `schedule`,
 each with its `DECIDED:` marker.
-
-### The `next` grant
-
-One waiting draft at a time starts its batch's CI run before the turn frees, so the run
-overlaps the holder's run and merges. This is the pipelining of slice 7.
-
-- **The holder publishes its tip.** The landing that holds the turn writes the commit its
-  run tests into `tip.<uid>` beside the line, with the PRs whose merges make that commit's
-  tree (`next_grant.publish`). For a batch the commit is the tip of `queue/<pr>`. For a
-  holder with no batch it is the PR's head, once the turn updated the branch from master.
-  A holder whose branch needed no update publishes its head when master's tip is that
-  head's ancestor (`stale_base.update_for_run`). The holder publishes no commit when it
-  takes the turn and when it gives the turn up. When its batch is red, it writes `red` in
-  place of the commit (`next_grant.RED`) until it publishes its own run's commit.
-- **`schedule` grants `next`** to a draft when the holder published a tip, no fresh place
-  outside the holder's batch holds an older ticket, a batch may hold the PR, and the jobs in
-  flight plus one run's peak fit under `queue_machine.JOB_CAP`. An older place whose head
-  conflicts with the tip withholds nothing (*A front draft that conflicts*, below). The
-  landing reads the tip
-  with one operation on the line, and counts the jobs with three GitHub calls and one more
-  for each live run (`next_grant.jobs_in_flight`). A read that fails grants nothing.
-- **A run that may still create jobs counts as its peak.** GitHub lists a job only once its
-  run has created it, and a run's second wave of legs starts 100 to 130 s in. So
-  `queue_machine.run_jobs` counts a run younger than `RUN_FANOUT_S` as `RUN_PEAK_JOBS`, and
-  an older one as the jobs it has not finished. The holder's own run counts as a peak too
-  while GitHub lists no run for the tip, because the holder publishes the tip as it opens
-  the pull request.
-- **The grant is a second `flock`,** `homelab-land-next.lock` beside the turn's. The granted
-  landing takes it, stacks its own head and the drafts behind it on the holder's tip, and
-  opens the batch's pull request. The body names the batch it is stacked on, so the run
-  stacks those heads first (`tested_tree.py stack-batch`).
-  Once its run has started, the granted landing's state record reads Ahead, which is how
-  the deploy UI names the landing that holds the grant.
-- **The landing that holds `next` merges nothing.** The grant ends with its wait for the
-  turn (`turn._wait`), before any merge call. `schedule` also bars the merge of a landing
-  that asks while it holds the grant (`Rule.NEXT`), and `slots.refuse_before_merge` refuses
-  it.
-- **Before the turn, it drops a run on a red batch.** The granted landing reads the
-  holder's record on each poll. `schedule` answers `Drop` once the record reads `red` or
-  names a commit other than the one the run was stacked on. Either means the holder's batch
-  turned red: `red` until the holder publishes its own run's commit, and that commit after.
-  A holder whose head is behind master with no path moved never publishes its own commit,
-  so `red` is the only record that drops its run before the turn. The landing cancels the
-  run's CI runs (`batch_github.cancel_runs`), deletes its branch, gives the grant up and
-  asks for it again on the same poll. A record that names no commit keeps the run, because
-  a holder writes none when it gives the turn up after its merges.
-  A cancelled run reads as no verdict for its commit, never as red
-  (`ci_verdict._CI_NO_VERDICT_CONCLUSIONS`), and nothing waits on that commit once its
-  branch is gone.
-- **With the turn, it keeps the run or stacks again.** `schedule` answers `Keep` only while
-  master's tip holds the tree the run was stacked on: every PR ahead merged, and nothing
-  else did. The batch then merges on that master commit as any batch does. A red batch
-  ahead, a member of it that did not merge, and a merge from outside the turn each leave
-  another tree. The landing then cancels the run's CI runs, deletes its branch and forms
-  its batch on the master of its turn. A run with members is also dropped when the
-  landing's code lags master, so a member still merges under the code that admitted it.
-  A landing that goes on without the turn cancels the run the same way. A kept run is
-  never cancelled: `await_ci` can read it green while its gate job is still queued, and
-  that job writes the members' tested-tree records.
-- **A stale tip costs a run, never a merge.** A holder that dies leaves its record behind
-  until the next holder takes the turn. A run stacked on it fails the `Keep` rule.
-
-#### A front draft that conflicts
-
-The operator ruled on 2026-12-04 that a younger draft takes the `next` grant when the front
-draft's head conflicts with the holder's batch, and in no other case. The front draft is the
-oldest ticket outside the holder's batch. A younger draft's early run is kept only if
-master ends at the commit it stacked on (`batch_ahead._kept`), and that depends on what the
-front draft does in its own turn:
-
-| The front draft cannot use the grant because | It then | A younger draft's early run is |
-|---|---|---|
-| its head conflicts with the holder's batch | most likely ends `merge-conflict` and merges nothing | kept |
-| no batch may hold it (`NextRule.LANDS_ALONE`) | lands alone and moves master | wasted, a run's peak of CI jobs under the cap of 20 |
-| its run failed to start `START_TRIES` times for another reason | tests in its turn and moves master | wasted |
-
-- **The conflict is its own fact.** `batch_ahead._start` tells a head that does not merge
-  onto the tip (GitHub's 409 on the stack) apart from a start that failed for any other
-  reason, a GitHub error included. Only the conflict is recorded as
-  `FailedStart.conflict_tree`, which withholds the draft's own grant at once
-  (`NextRule.CONFLICTS`). It is also written beside the line as `<pr>.<uid>.conflict`, which
-  every landing's stand reads as `Place.conflicts_on` for that place's head only.
-- **`schedule` passes over a place that conflicts on the tip.** `queue_machine._next` leaves
-  out of the older-ticket rule a place whose `conflicts_on` is the commit the holder
-  publishes. A record on an earlier tip stands for nothing. One draft holds the grant at a
-  time, under the same job cap, so the oldest draft behind the conflicting ones is granted.
-- **The front draft keeps its ticket.** Tickets still decide the turn, and the grant still
-  merges nothing (`invariants`). `land.sh --status` shows the front draft's reason, which
-  names the conflict, and the younger draft in Ahead.
-- **The front draft does not spend a turn on the conflict.** Before each try of the turn,
-  a draft with a conflict on its head reads master's tree (`batch_ahead.refuse_conflict`).
-  Once master holds the tree of the tip it conflicted with, the holder's batch has merged.
-  The landing then confirms the conflict with a merge onto master's tip, and ends
-  `merge-conflict` before it takes the turn, the verdict the turn's branch update would
-  have reached. A failed read, a tree that differs or a head that merges lets it take its
-  turn as before. The holder can free the turn between a poll's read of master and that
-  poll's try of the lock, so `batch.forming` runs the same check once more as the turn's
-  first step. That costs the turn one read and one merge, before the branch update and
-  before the draft's own CI run. On 2026-12-03, 11013's turn spent up to 46 s to reach
-  the conflict its log had named while it waited
-  ([#11354](https://github.com/DanielH2018/server/issues/11354)).
-
-The deliberate changes of behaviour are these. A draft's batch run can start while another
-landing holds the turn. Every draft holder writes its record beside the line at its take,
-at its run's start and at its end. A batch's pull request no longer says its landing holds
-the turn. Nothing about the turn, the hold, the soak or the verify step changes: every merge
-still happens in the turn, behind `slots.refuse_before_merge` and `stale_base.batch_tested`.
 
 ### Who runs `schedule`
 
@@ -446,7 +327,7 @@ Three designs can own the queue. The invariants hold under each.
       poll. Every landing runs its own code from its own checkout, so the fresh-checkout
       re-run keeps working.
     - Against: a grant waits for the next poll, 15 s on average. A policy that needs two
-      landings to agree, such as pipelining, needs one more lock file and one more shared
+      landings to agree needs one more lock file and one more shared
       file. The queue's history is spread over the landings' logs.
 - **A coordinator daemon** on daniel-box owns the queue, and each landing asks it for grants.
     - For: one process holds the queue, so the model and the code have the same shape, and
@@ -477,19 +358,14 @@ pushed grants cut the median time from a landing's first ask to its merge from 5
 
 ## Invariants
 
-Each invariant is a predicate in `core/invariants.py`, and the Hypothesis state machines check
-every one after every step.
+Where an invariant is a predicate in `core/invariants.py`, the Hypothesis state machines check
+it after every step. The others name what holds them.
 
 - **Tested-tree merge.** The tree a merge makes equals a tree a green run tested, or master's
   own run tests it. Held by `merge._merge_directly`'s `sha` pin, `stale_base.batch_tested`,
-  `stale_base.refuse_stale_overlap` and `scripts/dev/tested_tree.py`, and for a run started
-  under `next` by `schedule`'s `Keep`. It would have caught #10368.
-  `invariants.merge_makes_a_tested_tree` is the predicate for a batch's merges.
-- **Next merges nothing.** The landing that holds the `next` grant makes no merge, and
-  starts a run only while it fits under the job cap. Held by `schedule`'s `Rule.NEXT` and
-  by the grant's end in `turn._wait`. `invariants.next_holder_merges_nothing`
-  and `invariants.run_fits_under_the_cap` are the predicates, and the machine in
-  `scripts/deploy_tools/tests/land_merge/test_land_next_grant.py` checks all three.
+  `stale_base.refuse_stale_overlap` and `scripts/dev/tested_tree.py`. It would have caught
+  #10368. No predicate states it: `scripts/deploy_tools/tests/land_merge/test_land_batch_merges.py`
+  checks a batch's merges case by case.
 - **One holder.** At most one landing that holds the turn is in Holding, Testing, Proving or
   Merging. Held by the `flock` in `lib/flock.py:lock_file`. A landing in NoTurn is outside it by design.
 - **One at a time in the window.** Inside the no-promotion window a k8s PR merges only when no
@@ -640,9 +516,8 @@ not change.
   merged, the ledger's `batched` field holds the seconds from the start of the batch run
   that tested its head to its merge. The holder writes them beside `merged` in the
   member's place in the line (`line.Answer`), counted from when it opened the batch's pull
-  request, so a run kept from the `next` grant counts from before the holder's turn. Queue
-  wait is `turn_wait` less `batched`. For a landing with a turn of its own, `batched` is
-  empty and queue wait equals turn wait.
+  request. Queue wait is `turn_wait` less `batched`. For a landing with a turn of its own,
+  `batched` is empty and queue wait equals turn wait.
 - **The bar.** On a day with 100 or more landing attempts, the merged landings' queue wait,
   summed, is under half of their `wait_merge`, summed. The p90 of their queue wait is under
   600 s.
@@ -715,10 +590,8 @@ figures above agree with them:
   the fortnight measured.
 
 The question reopens on one measurement: two full runs at once would need up to 30 hosted
-jobs against the cap of 20 (`docs/archive/landing-speed.md`, *A run's jobs in flight*). Slice 7
-therefore starts a run under the `next` grant only while the jobs in flight leave room for
-one run's peak, so pipelining adds no demand past the cap. A replay of 2026-11-28 from
-14:52 to 21:00 UTC without that rule peaked at 41 jobs.
+jobs against the cap of 20 (`docs/archive/landing-speed.md`, *A run's jobs in flight*). One
+holder's run at a time stays under the cap.
 
 Local work before the queue helped little. A draft's first CI verdict comes at its
 turn, and eleven landings ended `pr-ci-red` on 2026-11-27, so a trial ran a waiting draft's
@@ -757,10 +630,10 @@ live here. Each is ranked by the turn time it frees against the complexity it ad
    alert that can fail it is pending (ADR-0012). Of 204 soaks in the 7 days to 2026-12-24, 82
    waited longer than 210 s, up to 990 s, for rules with a long `for:`. Two of the 82 had such an
    alert pending at 210 s, and both cleared. None had one that started later. The accepted cost:
-   a crash or a fast alert that starts after 210 s pages but does not stop the deploy. The rest
-   of W is the `for:` every service shares, 120 s, and one 60 s scrape. A deploy runs after the
-   merge, so a shorter soak frees no turn time, and it weakens a
-   safety check. It ranks last, and it waits for a new measurement.
+   a crash or a fast alert that starts after 210 s pages but does not stop the deploy. On
+   2026-12-25 the operator ruled that W is 90 s, with the same cost from 90 s on. What is left of
+   W is one 60 s scrape and two 15 s evaluations. A deploy runs after the merge, so a shorter
+   soak frees no turn time, and it weakens a safety check. It ranks last, and it waits for a new measurement.
 1. **Narrow which `k8s/services.yml` edits are serial.** The operator ruled on 2026-11-19
    that every edit is serial (`promote_lib/serial.py`, `DECIDED:`). Each such edit costs a
    promotion of its own. Nothing measured since reopens that ruling.
@@ -787,6 +660,29 @@ to name a red PR before it cost a turn. The operator approved the removal on 202
 The other route to an early red, the two guards `repo_guards.LISTED` holds
 ([#10609](https://github.com/DanielH2018/server/issues/10609)), runs before the PR opens.
 
+## Tried and removed: a run before the turn
+
+Do not rebuild this without a new reason to expect a different result. From 2026-11-28 to
+2026-12-26 one waiting draft at a time could hold the `next` grant, a second `flock` beside
+the turn's. The holder of the turn published the commit its run tested, and the granted
+landing stacked its own batch on that commit and started its CI run there, so the run
+overlapped the holder's run and merges
+([#10578](https://github.com/DanielH2018/server/issues/10578)). It merged nothing before its
+own turn, and it kept the run only while master ended at the tree the run was stacked on. The
+operator ruled the removal on 2026-12-25
+([#13562](https://github.com/DanielH2018/server/issues/13562)).
+
+- **It rarely started a run.** On 2026-12-10, 4 of 85 takes had started one, because a run's
+  peak of 15 jobs had to fit under GitHub's cap of 20 beside the jobs in flight.
+- **It saved no time.** In the replay of that day the mean time from a first ask to a merge
+  was 2407 s with the grant and 2383 s without it.
+- **It cost about 1,700 lines** of the queue's code and tests, and a rule for each way a run
+  could stand for nothing: a red batch ahead, a head that conflicts, a merge from outside the
+  turn.
+
+A draft whose head conflicts with master ends `merge-conflict` in its own turn, at the
+branch update.
+
 ## The deploy UI reads the machine's state
 
 `hosts/components/deploy-ui/` is the one browser view of landings in progress, by the
@@ -794,7 +690,7 @@ operator's ruling of 2026-11-06. `probe.py landing` reads its API. The page read
 landing's state record, described below, and the turn and slot locks. It shows the
 landings of both hosts in queue order, each with its state, its time in that state and its
 progress. Its log viewer still groups a log's lines by their `== N/M` step headers, but no
-state comes from a log sentence. `hosts/components/deploy-ui/CLAUDE.md`, *Landing queue*, has
+state comes from a log sentence. `docs/deploy/landing/deploy-page.md`, *Landing queue*, has
 the rules.
 
 ### One state record for each live landing
@@ -831,7 +727,7 @@ The transition writer of slice 1, `land_lib/transitions.py`, has two outputs.
   `regraded_by` map names each verdict that a later landing of the same tags settles, to the
   verdict that landing ends with: `unhealthy` to `settled` (`outcome.REGRADED_BY`). The
   deploy UI's *Needs attention* rule matches a row against these three and copies no cause,
-  verdict or `next` token (`hosts/components/deploy-ui/CLAUDE.md`, *Needs attention*). The
+  verdict or `next` token (`docs/deploy/landing/deploy-page.md`, *Needs attention*). The
   uid in the name is the writer's: the directory is
   sticky, so no user can replace a record another user left, and a PR landed by both
   `ubuntu` and `claude` has one record from each. The reader takes the newest `since`.
@@ -861,9 +757,8 @@ does not depend on Loki to show a landing that is deploying Loki.
   order the turn serves them, with its position. A landing that stepped out shows what it
   waits for.
 - **The pipeline's stages:** one lane each for before the turn, in the turn, after the merge
-  and ended, with a card per landing in its state's row. The landing in Ahead shows beside
-  the holder whose run it is stacked on, and the holder's batch members show as one group.
-  Gauges show the turn, the `next` grant and the slots.
+  and ended, with a card per landing in its state's row. The holder's batch
+  members show as one group. Gauges show the turn and the slots.
 - **Each landing's state,** with the time in it and the states behind it.
 - **Progress within the state.** Each comes from a read the landing already makes, so it
   adds no GitHub call:
@@ -879,7 +774,7 @@ does not depend on Loki to show a landing that is deploying Loki.
   ([#10577](https://github.com/DanielH2018/server/issues/10577)): one row for each open
   change, with its stage and its state within the stage, each read from the tool that owns
   the stage. This is the live half of the read model, and `pipeline_timeline.py` is the
-  half that looks back. `hosts/components/deploy-ui/CLAUDE.md`, *Changes*, has the rules. The
+  half that looks back. `docs/deploy/landing/deploy-page.md`, *Changes*, has the rules. The
   stages are implementation, review, waiting to land, landing, deploying and ended, and a
   landing's record splits at the merge: `merged` and the states after it are deploying.
 
@@ -890,7 +785,7 @@ does not depend on Loki to show a landing that is deploying Loki.
 - The page renders a state it does not know by its raw name, so a landing on newer code is
   never blank.
 - The phase stops coming from log sentences, and that derivation is deleted.
-- `hosts/components/deploy-ui/CLAUDE.md` changes in the PR that changes the page.
+- `docs/deploy/landing/deploy-page.md` changes in the PR that changes the page.
 - **HISTORY —** until 2026-12-03 the deploy UI's *Open pull requests* table carried a `land`
   button, which ran `land.sh --pr <n> --since <sha>` detached. That form follows a PR someone
   already merged, so it could not land an open one, and the operator ruled to remove it.
@@ -946,30 +841,21 @@ exercise. Order is middle-out: the contract and the model first, then the code b
    replayed 161730 s. Much of that gap is the backlog tickets built over the six hours before
    the window: without those hours, tickets replayed 112680 s.
 1. **Pipelining** ([#10578](https://github.com/DanielH2018/server/issues/10578)), built on
-   the operator's go-ahead of 2026-11-28. *The `next` grant* above has the design. The
-   figures come from a replay of 2026-12-10 UTC, when the capped `next` grant ran. It
-   replayed 184080 s of turn wait against the ledger's 182040 s over 93 landings.
+   the operator's go-ahead of 2026-11-28, then deleted on 2026-12-26 (*Tried and removed: a
+   run before the turn*). The figures come from a replay of 2026-12-10 UTC, when the capped
+   `next` grant ran. It replayed 184080 s of turn wait against the ledger's 182040 s over 93
+   landings.
     - With the job cap applied, 4 of 85 takes started their run before the turn. Pipelining
       gained nothing on that day. Against tickets alone, the mean time from a first ask to a
       merge rose from 2383 s to 2407 s, and the median from 814 s to 1022 s. The turn wait
-      rose from 193200 s to 194880 s, and the peak from 28 jobs to 30. A grant waits about
-      220 s into a run with a host change, because the cap counts that run's jobs with
-      `queue_machine.run_jobs`.
-    - The cap counts every workflow's Actions runs. Without the runs of other workflows, 5 of
+      rose from 193200 s to 194880 s, and the peak from 28 jobs to 30. A grant waited about
+      220 s into a run with a host change, because the cap counted that run's jobs.
+    - The cap counted every workflow's Actions runs. Without the runs of other workflows, 5 of
       85 takes started early.
     - With no cap, 11 of 86 takes started early. The mean fell to 2360 s and the turn wait to
       186780 s, the median rose to 917 s, and the peak rose to 32 jobs.
     - The day was congested. 9 of the 93 ledger lines read a turn wait of 5520 s or more,
       and six landings went on without the turn when their wait reached `merge_timeout`.
-    - Since [#10839](https://github.com/DanielH2018/server/issues/10839) the line into
-      `testing` says whether the holder published a tip (`tip=true|false`). The code
-      publishes none for a holder whose branch update failed or did not show in time, or
-      whose head is behind master with no path moved. On both hosts, the lines into
-      `testing` that read `tip=false` were 11 of 63 on 2026-12-10 (17.5%), 2 of 89 on
-      2026-12-11 and 2 of 44 on 2026-12-12: 15 of 196 over the three days (7.7%). From
-      2026-12-09 22:52 to 2026-12-10 13:50 UTC, 7 of the 40 lines read `tip=false`, and five
-      of those seven landings ended `merge-conflict` within 20 s, because their branch
-      update failed.
 1. **Post-merge phases as states**
    ([#10572](https://github.com/DanielH2018/server/issues/10572)), built. Resolving, master
    CI, promotion, hosts and health are states of the machine. Slice 1 wrote their transition

@@ -9,16 +9,13 @@ every hook command pointed at that copy (`pointed_settings`). The SessionStart h
 exception: a held phase does not register it (`UNHELD_EVENTS` says why).
 
 DECIDED: in this repo's batch, every phase that starts after the implementer ran (review, fix,
-review-delta, land) runs with `--setting-sources user`. Another repo's batch keeps its
-project settings: the pipeline holds no copy of that repo's hooks, so dropping the source would
-drop its guards. The flag also drops the project `CLAUDE.md`
-and the project skills from a fresh session. A resumed session already holds `CLAUDE.md` in its
-transcript. The land text
-carries the whole `land.sh` command. The reviewer is a fresh session, so the pipeline appends
-the `CLAUDE.md` it read at start to the review prompt. The reviewer loses the project skills and `.claude/rules/`; it reads files rather
-than following a procedure, and its prompt names the role `CLAUDE.md` files to check. A held phase
-gets `.claude/rules/` as text (`rules_text`): the reviewer and each resumed phase get the rules
-whose globs match a path in the batch's range. Skills stay out of reach.
+review-delta, land) runs with `--setting-sources user`. Another repo's batch keeps its project
+settings, because the pipeline holds no copy of that repo's hooks to replace them.
+
+WHAT A HELD PHASE LOSES. The flag also drops the project `CLAUDE.md`, `.claude/rules/` and the
+project skills. The pipeline appends the `CLAUDE.md` it read at start to the review prompt, and a
+resumed session already holds it. `rules_text` gives each held phase the rules whose globs match a
+path in the batch's range. Skills stay out of reach.
 
 DECIDED: the implement phase keeps the project source. It starts from the tree
 `worktree add` checked out, which no agent has written, and a fresh implementer needs the

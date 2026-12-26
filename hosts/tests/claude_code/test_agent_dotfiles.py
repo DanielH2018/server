@@ -93,7 +93,7 @@ def agent(tmp_path: Path) -> Agent:
 def test_the_agent_variant_is_applied_in_two_passes_that_spare_the_role_owned_dirs(
     agent: Agent,
 ) -> None:
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-clone-sync`, `claude-dotfiles-sync`)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-clone-sync`, `claude-dotfiles-sync`)
     result = agent.sync()
     assert result.returncode == 0, result.stderr
     home = agent.home
@@ -109,6 +109,7 @@ def test_the_agent_variant_is_applied_in_two_passes_that_spare_the_role_owned_di
 
 def test_a_source_without_the_agent_variant_is_refused(agent: Agent) -> None:
     """Applied anyway, it would write the operator's .gitconfig over the agent's identity."""
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-clone-sync`, `claude-dotfiles-sync`)
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-clone-sync`, `claude-dotfiles-sync`)
     result = agent.sync(is_agent="")
     assert result.returncode == 1
@@ -208,8 +209,8 @@ def test_the_operator_reads_the_seed_only_under_operator_read(
 
 @pytest.mark.parametrize("host", ["daniel-box", "daniel-server"])
 def test_every_agent_host_switches_the_dotfiles_on(host: str) -> None:
-    """Each host with the agent user gives it the dotfiles, whose claude-guard shim every
-    headless launch needs."""
+    """Each host with the agent user gives it the dotfiles, whose settings and claude-guard
+    hook bound every headless batch."""
     merged = Estate().role_vars(ROLE, host)
     assert merged["claude_code_agent_user_enabled"] is True
     assert merged["claude_code_agent_dotfiles"] is True

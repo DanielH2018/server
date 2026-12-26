@@ -51,7 +51,7 @@ An image is a candidate when the repro below, run against that image, produces z
    - the `DECIDED:` comment on the terraria row in `k8s/roles/netpol-baseline/defaults/main.yml`;
    - the `start_refused` bullet in `k8s/roles/terraria/CLAUDE.md`;
    - the line on terraria's `start_refused` under *Starting and stopping a game* in
-     `hosts/components/deploy-ui/CLAUDE.md`;
+     `docs/deploy/landing/deploy-page.md`;
    - the docstring of `test_terraria_is_absent_while_its_start_is_refused` in
      `tests/k8s/edge/test_netpol_probe_targets.py`.
 

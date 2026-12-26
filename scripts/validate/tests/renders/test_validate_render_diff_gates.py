@@ -413,7 +413,6 @@ def test_a_real_render_gives_arm_6_its_tags_and_role_names(head_snapshot):
     assert {"flux", "bento-pdf", "media-volume"} <= set(head_snapshot.role_names)
 
 
-# /tmp is a tmpfs with a per-user quota that other sessions' files can fill.
 def test_a_side_is_rendered_to_a_directory_on_disk(monkeypatch):
     out: list[Path] = []
 

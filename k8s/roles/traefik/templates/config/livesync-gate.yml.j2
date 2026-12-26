@@ -94,12 +94,9 @@ http:
     homelab-mcp-probe:
       entryPoints:
         - https
-      # Same shape and purpose as livesync-probe above: LAN-only, one exact Path, no public
-      # sibling, so ONE monitor exercises edge -> app end-to-end. A probe of /mcp with no
-      # bearer that accepts the 404 would not do: that 404 is Traefik's own, byte-identical
-      # to the one a router-less edge returns for everything, so the monitor would read green
-      # through a total-404 outage. A 200 from the app's own /health cannot be forged by the
-      # edge failing.
+      # One monitor exercises edge -> app through this router. A 200 from the app's own /health
+      # proves it. The 404 of a probe of /mcp with no bearer would not, because an edge with no
+      # routers answers the same 404.
       #
       # No token on this router, and none needed: app.py's _BearerAuth exempts /health,
       # which returns the bare string "ok" and reads nothing. Every other path still

@@ -104,8 +104,7 @@ code_server_k8s_extensions:
     url: https://marketplace.visualstudio.com/_apis/public/gallery/publishers/Anthropic/vsextensions/claude-code/2.1.347/vspackage?targetPlatform=linux-x64
     sha256: 6cb3007e5c426ce6767a4c7131f15bd4f2067c074eee7a104eef511b1ec59d4e
 
-# Node.js, installed from the official linux-x64 tarball rather than NodeSource's `setup_22.x`
-# script piped to bash, which resolves whatever NodeSource serves on build day. The
+# Node.js, installed from the official linux-x64 tarball. The
 # sha256 is the tarball's line in https://nodejs.org/dist/v<version>/SHASUMS256.txt. Renovate
 # tracks the version through the `# renovate:` annotation below; the hash is the manual
 # finish on its PR (`asset_pins.py --refresh node`). The URL sits beside the digest so
@@ -142,11 +141,9 @@ k8s_claims:
 # its node before the code-server Kustomization applies (scripts/renderer/renderer_lib/prepull.py).
 # The Deployment is `Recreate`, so without it the old pod stops before the new pod's pull
 # starts, and the editor is down for the whole pull. With it, the old pod keeps serving while
-# the image arrives. A claude-code CLI bump re-pulls about 377 MB and a base bump about 851 MB.
-# 4500s covers the full re-pull down to 0.19 MB/s, below the slowest GHCR rate seen to
-# daniel-box (0.21 MB/s, about 4050s). The Job has no deadline, so a pull slower still costs
-# that revision its verdict, the Job keeps pulling, and Flux applies code-server on a later
-# retry.
+# the image arrives. 4500s covers a full re-pull at the slowest GHCR rate seen to daniel-box. The
+# Job has no deadline, so a slower pull costs that revision its verdict, the Job keeps pulling, and
+# Flux applies code-server on a later retry.
 flux_prepull_timeout: 4500s
 
 image_builder_builds:

@@ -34,14 +34,9 @@ def b2_authorize_data(cfg: Config, src: Sources) -> JsonObject:
     The bridge's only authorize call, a Class C transaction: `b2_authorize` (the gate) and
     `check_b2_storage` both reach B2 through it.
 
-    DECIDED: the bridge keeps this client rather than using scripts/lib/b2.py's `B2Session`
-    `check_b2_reachable` picks its cache TTL from the exception type: `Sources.get_json`
-    (over `bridge.net._get_json`) re-raises an HTTPError untouched (B2 answered, so the call
-    was billed) and wraps a transport failure as RuntimeError (nothing billed).
-    `lib.b2.http_json` folds both into one
-    `B2Error`, which would bring back a gate that holds a recovery DOWN for 25 minutes. `B2Session` also authorizes against a fixed `AUTHORIZE_URL`, where
-    `cfg.B2_PROBE_URL` is kept swappable to a Class C call (bridge/config_io.py). Importing
-    the module would also roll the bridge, the alert pipeline itself, on every edit to it.
+    DECIDED: the bridge keeps this client rather than using scripts/lib/b2.py's `B2Session`,
+    because `check_b2_reachable` picks its cache TTL from the exception type, and
+    `lib.b2.http_json` folds a billed HTTP error and an unbilled transport failure into one.
     """
     token = base64.b64encode(
         ("%s:%s" % (cfg.B2_PROBE_KEY_ID, cfg.B2_PROBE_APPLICATION_KEY)).encode()

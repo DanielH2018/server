@@ -155,6 +155,7 @@ def _run_check(
     ignore_sigpipe: bool = False,
     snapshot: dict[str, str | None] | None = None,
     pending_snapshot: dict[str, str] | None = None,
+    accepted: dict[str, str] | None = None,
     during_scan: dict[str, str] | None = None,
     originals: dict[str, str] | None = None,
 ):
@@ -174,7 +175,8 @@ def _run_check(
     `ignore_sigpipe` starts the script with SIGPIPE ignored, as systemd starts a service.
     The last accepted copies of the account files hold ACCOUNT_FILES, with `snapshot` replacing
     a file's copy, or removing it for None. `pending_snapshot` leaves an earlier run's copies
-    beside its aide.db.new, ACCOUNT_FILES with those files replaced. `during_scan` has the aide
+    beside its aide.db.new, ACCOUNT_FILES with those files replaced. `accepted` adds files to the
+    last accepted copies, by their path under `accounts/`. `during_scan` has the aide
     stub append the given text to each named path while it runs. `originals` keeps the given
     content at each path under aide-originals' state directory, such as TOOL_COPY, in place of
     DEFS as the installed tool version ships it at TOOL_COPY. The real aide-originals runs,
@@ -238,6 +240,9 @@ def _run_check(
         for path, content in files.items():
             if content is not None:
                 (aide_dir / name / path.rsplit("/", 1)[1]).write_text(content)
+    for path, content in (accepted or {}).items():
+        (aide_dir / "accounts" / path).parent.mkdir(parents=True, exist_ok=True)
+        (aide_dir / "accounts" / path).write_text(content)
 
     lock_file = tmp_path / "aide-check.lock"
     copies = tmp_path / "originals"

@@ -7,12 +7,12 @@
 #   - the Remote Control host (homelab-claude-rc.service), installed but not enabled while
 #     claude_code_rc_enabled is false, its weekly restart and its failure page;
 #   - the cgroup metrics timer, and the agent's clone and dotfiles syncs;
-#   - the weekly update of the operator's Claude Code, armed only in daniel-box's host_vars;
+#   - the weekly update of the operator's Claude Code;
 #   - the fleet and login-session caps, and the pytest fan-out cap;
 #   - the session stop alert and the fan-out alert, with the polkit rules that let a session start
 #     them;
 #   - the root inspector: the operator's sudo grant and the agent's socket;
-#   - daniel-box's own timers and grants: the agent's lander, the server-batch lander, the
+#   - daniel-box's own timers and grants: the agent's lander, the server-batch ruling timer, the
 #     pipeline timeline and the memory store copy. Each is armed only in daniel-box's
 #     host_vars, so daniel-server's package ships none of them;
 #   - the artifacts node's peer sync and OTLP-door heartbeat timers with the directories the
@@ -25,13 +25,7 @@
 #
 # Templates, scripts and defaults sit beside this file (`templates/`, `files/` and
 # `defaults/main.yml`); the renderer loads defaults/main.yml beneath the `defaults:` below. Each
-# template that names a sibling unit takes that name from a variable, which defaults/main.yml
-# sets to the packaged name. Each host's
-# package.yml reaches them with `component: claude-code`.
-#
-# DECIDED: the scripts keep their /usr/local paths (/usr/local/bin/rootq, the clone and dotfiles
-# syncs, homelab-rootq and its socket helper). The scripts, the sudoers grant and the dotfiles'
-# claude-guard allowlist name those paths.
+# host's package.yml reaches them with `component: claude-code`.
 #
 # A subject a host can switch off carries the `when:` of its toggle, so the toggle set false in
 # the host's host_vars takes the subject back; a subject every host ships carries none. The
@@ -46,6 +40,9 @@
 # authorized_keys file stays untouched.
 #
 # Not shipped: the operator's own Claude Code install, which the dotfiles repo owns.
+#
+# DECIDED: the scripts keep their /usr/local paths, because the sudoers grant and the dotfiles'
+# claude-guard allowlist name those paths.
 defaults:
   # What the role computes in tasks: the agents switched on, and the group initial_setup names.
   claude_code_agents_present: [claude]
@@ -121,29 +118,21 @@ files:
   - {src: units/homelab-claude-rc-alert.service, dst: /usr/lib/systemd/system/homelab-claude-rc-alert.service}
   - {src: templates/claude-rc-restart.service.j2, dst: /usr/lib/systemd/system/homelab-claude-rc-restart.service}
   - {src: templates/claude-rc-restart.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-rc-restart.timer}
-  - {src: files/claude-update.sh, dst: /usr/lib/homelab/claude-update, mode: "0755", when: "claude_code_update_enabled"}
+  - {src: templates/claude-update.sh.j2, dst: /usr/lib/homelab/claude-update, mode: "0755", when: "claude_code_update_enabled"}
   - {src: units/homelab-claude-update.service.j2, dst: /usr/lib/systemd/system/homelab-claude-update.service, when: "claude_code_update_enabled"}
-  - {src: units/homelab-claude-update.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-update.timer, when: "claude_code_update_enabled"}
   - {src: files/claude-cgroup-metrics.sh, dst: /usr/local/bin/claude-cgroup-metrics.sh, mode: "0755"}
   - {src: templates/claude-cgroup-metrics.service.j2, dst: /usr/lib/systemd/system/homelab-claude-cgroup-metrics.service}
   - {src: templates/claude-cgroup-metrics.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-cgroup-metrics.timer}
   # The guardrail audit ships armed or not, because its own run is the way out.
   - {src: templates/claude-guardrail-audit.sh.j2, dst: /usr/lib/homelab/claude-guardrail-audit, mode: "0755"}
   - {src: units/homelab-claude-guardrail-audit.service.j2, dst: /usr/lib/systemd/system/homelab-claude-guardrail-audit.service}
-  - {src: units/homelab-claude-guardrail-audit.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-guardrail-audit.timer}
   - {src: files/claude_guardrail_ack.py, dst: /usr/lib/homelab/claude-guardrail-ack/claude_guardrail_ack.py, when: "claude_code_guardrail_ack_enabled"}
   - {src: templates/claude-guardrail-ack.json.j2, dst: /etc/homelab/claude-guardrail-ack.json, when: "claude_code_guardrail_ack_enabled"}
   - {src: units/homelab-claude-guardrail-ack.service.j2, dst: /usr/lib/systemd/system/homelab-claude-guardrail-ack.service, when: "claude_code_guardrail_ack_enabled"}
-  - {src: units/homelab-claude-guardrail-ack.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-guardrail-ack.timer, when: "claude_code_guardrail_ack_enabled"}
   - {src: files/claude_dotfiles_mirror.py, dst: /usr/lib/homelab/claude-dotfiles-mirror/claude_dotfiles_mirror.py, when: "claude_code_dotfiles_mirror_enabled"}
   - {src: templates/claude-dotfiles-mirror.json.j2, dst: /etc/homelab/claude-dotfiles-mirror.json, when: "claude_code_dotfiles_mirror_enabled"}
   - {src: templates/claude-dotfiles-allowed-signers.j2, dst: /etc/claude-dotfiles/allowed_signers, when: "claude_code_dotfiles_mirror_enabled"}
   - {src: units/homelab-claude-dotfiles-mirror.service.j2, dst: /usr/lib/systemd/system/homelab-claude-dotfiles-mirror.service, when: "claude_code_dotfiles_mirror_enabled"}
-  - {src: units/homelab-claude-dotfiles-mirror.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-dotfiles-mirror.timer, when: "claude_code_dotfiles_mirror_enabled"}
-  - {src: files/claude_weekly_summary.py, dst: /usr/lib/homelab/claude-weekly-summary/claude_weekly_summary.py, when: "claude_code_weekly_summary_enabled"}
-  - {src: templates/claude-weekly-summary.json.j2, dst: /etc/homelab/claude-weekly-summary.json, when: "claude_code_weekly_summary_enabled"}
-  - {src: units/homelab-claude-weekly-summary.service.j2, dst: /usr/lib/systemd/system/homelab-claude-weekly-summary.service, when: "claude_code_weekly_summary_enabled"}
-  - {src: units/homelab-claude-weekly-summary.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-weekly-summary.timer, when: "claude_code_weekly_summary_enabled"}
   - {src: files/claude_config_render.py, dst: /usr/lib/homelab/claude-config-render/claude_config_render.py, when: "claude_code_config_render_enabled"}
   - {src: files/claude-config-render-chezmoi.toml, dst: /usr/lib/homelab/claude-config-render/chezmoi.toml, when: "claude_code_config_render_enabled"}
   - {src: units/homelab-claude-config-render.service.j2, dst: /usr/lib/systemd/system/homelab-claude-config-render.service, when: "claude_code_config_render_enabled"}
@@ -200,10 +189,8 @@ files:
   - {src: tmpfiles.d/homelab-artifacts.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-artifacts.conf, when: "inventory_hostname == artifacts_k8s_node"}
   - {src: templates/sync-artifacts.sh.j2, dst: /usr/lib/homelab/sync-artifacts, mode: "0755", when: "inventory_hostname == artifacts_k8s_node"}
   - {src: units/homelab-sync-artifacts.service.j2, dst: /usr/lib/systemd/system/homelab-sync-artifacts.service, when: "inventory_hostname == artifacts_k8s_node"}
-  - {src: units/homelab-sync-artifacts.timer.j2, dst: /usr/lib/systemd/system/homelab-sync-artifacts.timer, when: "inventory_hostname == artifacts_k8s_node"}
   - {src: templates/claude-otel-health.sh.j2, dst: /usr/lib/homelab/claude-otel-health, mode: "0755", when: "inventory_hostname == artifacts_k8s_node"}
   - {src: units/homelab-claude-otel-health.service.j2, dst: /usr/lib/systemd/system/homelab-claude-otel-health.service, when: "inventory_hostname == artifacts_k8s_node"}
-  - {src: units/homelab-claude-otel-health.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-otel-health.timer, when: "inventory_hostname == artifacts_k8s_node"}
   # Code and config are root-owned, so a session cannot change what the next run executes.
   - {src: files/claude_triage_run.py, dst: /opt/claude-triage/claude_triage_run.py, when: "claude_code_agent_user_enabled and claude_code_triage_enabled"}
   - {src: files/claude_triage_poll.py, dst: /opt/claude-triage/claude_triage_poll.py, when: "claude_code_agent_user_enabled and claude_code_triage_enabled"}
@@ -245,7 +232,6 @@ enable:
   homelab-claude-guardrail-audit.timer: timers.target
   homelab-claude-guardrail-ack.timer: {target: timers.target, when: claude_code_guardrail_ack_enabled}
   homelab-claude-dotfiles-mirror.timer: {target: timers.target, when: claude_code_dotfiles_mirror_enabled}
-  homelab-claude-weekly-summary.timer: {target: timers.target, when: claude_code_weekly_summary_enabled}
   homelab-claude-config-render.timer: {target: timers.target, when: claude_code_config_render_enabled}
   homelab-claude-clone-sync.timer: {target: timers.target, when: claude_code_agent_user_enabled}
   homelab-claude-worktree-sweep.timer: {target: timers.target, when: claude_code_agent_user_enabled}
@@ -270,20 +256,78 @@ enable:
     target: timers.target
     when: inventory_hostname == artifacts_k8s_node
 checks:
-  claude-guardrail-audit: {timer: homelab-claude-guardrail-audit.timer}
-  claude-guardrail-ack: {timer: homelab-claude-guardrail-ack.timer}
-  claude-dotfiles-mirror: {timer: homelab-claude-dotfiles-mirror.timer}
-  claude-weekly-summary: {timer: homelab-claude-weekly-summary.timer}
-  claude-update: {timer: homelab-claude-update.timer}
-  claude-config-render: {timer: homelab-claude-config-render.timer}
-  claude-clone-sync: {timer: homelab-claude-clone-sync.timer}
-  claude-worktree-sweep: {timer: homelab-claude-worktree-sweep.timer}
-  claude-dotfiles-sync: {timer: homelab-claude-dotfiles-sync.timer}
-  claude-fanout-server-lander: {timer: homelab-claude-fanout-server-lander.timer}
-  claude-pipeline-timeline: {timer: homelab-claude-pipeline-timeline.timer}
-  claude-memory-sync: {timer: homelab-claude-memory-sync.timer}
-  sync-artifacts: {timer: homelab-sync-artifacts.timer}
-  claude-otel-health: {timer: homelab-claude-otel-health.timer}
+  # A watch lost to an auditd restart is back within one period.
+  claude-guardrail-audit:
+    timer: homelab-claude-guardrail-audit.timer
+    on_calendar: "*-*-* *:00/5:00"
+    about: Keeps auditd's watches on the guardrail paths. Down means auditd or a watch is missing, so guardrail writes leave no record.
+  claude-guardrail-ack:
+    timer: homelab-claude-guardrail-ack.timer
+    on_calendar: "*-*-* *:02/5:00"
+    about: Posts each guardrail change to Discord. Down means it could not read a path, render the dotfiles or post, so a change reaches nobody.
+  claude-dotfiles-mirror:
+    timer: homelab-claude-dotfiles-mirror.timer
+    on_calendar: "*-*-* *:07/15:00"
+    about: Verifies each dotfiles tag. Down means the fetch failed, or the newest tag is unsigned, wrongly signed or off the verified line.
+  # Each host's slot is after the weekly reboot and its promotion window, in the hours with the
+  # fewest landings, and before Monday's homelab-claude-rc-restart, which moves the phone host to
+  # the new version. No Persistent=: a run caught up at boot would start before names resolve.
+  # The deadline is a week plus 2h, for a run longer than the last.
+  claude-update:
+    timer: homelab-claude-update.timer
+    on_calendar: "{{ claude_code_update_schedule }}"
+    deadline_s: 612000
+    about: The weekly Claude Code update. Down means it failed or the new version does not start. On daniel-server, also no good daniel-box run.
+  # Four minutes after each run of claude-dotfiles-mirror. A run may take 10 minutes, on top of
+  # the 2100s a check every 15 minutes gets.
+  claude-config-render:
+    timer: homelab-claude-config-render.timer
+    on_calendar: "*-*-* *:11/15:00"
+    deadline_s: 2700
+    about: Renders the settings the triage and Renovate sessions read. Only a clean run reports.
+  # A merge that touches only the hook shim's or homelab-ui launcher's code ships no package
+  # version, so the period bounds how long the agent runs the old copy.
+  claude-clone-sync:
+    timer: homelab-claude-clone-sync.timer
+    every: 15min
+    about: Fast-forwards the agent's clone. Only a clean run reports.
+  # Two weeks, the hour a sweep may take, and 300s. The weekly reboot restarts the count.
+  claude-worktree-sweep:
+    timer: homelab-claude-worktree-sweep.timer
+    every: 10080min
+    deadline_s: 1213500
+    about: The weekly sweep of the agent's merged worktrees. Only a clean run reports.
+  # A dotfiles merge ships no package version, so the period bounds how long the agent runs the
+  # old hooks.
+  claude-dotfiles-sync:
+    timer: homelab-claude-dotfiles-sync.timer
+    every: 15min
+    about: Applies the agent's dotfiles. Only a clean run reports.
+  # Two periods, the 30 minutes a pass may take, and 300s.
+  claude-fanout-server-lander:
+    timer: homelab-claude-fanout-server-lander.timer
+    every: 10min
+    deadline_s: 3300
+    about: Rules on the fan-out's server PRs. Only a clean run reports.
+  # Two days, the 30 minutes a run may take, and 300s.
+  claude-pipeline-timeline:
+    timer: homelab-claude-pipeline-timeline.timer
+    every: 1440min
+    deadline_s: 174900
+    about: Saves the PR timeline snapshot. Only a clean run reports, and the journals it reads rotate after about ten days.
+  claude-memory-sync:
+    timer: homelab-claude-memory-sync.timer
+    every: 15min
+    about: Copies the Claude memory store to daniel-server. Only a clean run reports, and an empty MEMORY.md skips the run.
+  # daniel-server holds no key to daniel-box, so the sync only pulls, on a timer.
+  sync-artifacts:
+    timer: homelab-sync-artifacts.timer
+    on_calendar: "*-*-* *:00/5:00"
+    about: Syncs peer Claude artifacts. Down means a peer failed several runs in a row, so its artifacts are stale.
+  claude-otel-health:
+    timer: homelab-claude-otel-health.timer
+    on_calendar: "*-*-* *:00/10:00"
+    about: Dials the telemetry receiver on loopback. Down means Claude Code exports nothing. Check the otel-collector pod, then the portmap rule.
 # Retiring claude-rc.service stops the Remote Control host and drops the phone's sessions.
 legacy:
   # Reconcile stops the dropped unit in step 1, before retiring these, so a run in flight cannot
@@ -298,8 +342,8 @@ legacy:
     when: not claude_code_guardrail_ack_enabled
   - path: /var/lib/node-exporter-textfile/claude-dotfiles-mirror.prom
     when: not claude_code_dotfiles_mirror_enabled
+  # No unit writes it. A leftover copy pages CheckNotReporting once its deadline passes.
   - path: /var/lib/node-exporter-textfile/claude-weekly-summary.prom
-    when: not claude_code_weekly_summary_enabled
   - path: /var/lib/node-exporter-textfile/claude-update.prom
     when: not claude_code_update_enabled
   - path: /var/lib/node-exporter-textfile/homelab_triage_unrouted.prom

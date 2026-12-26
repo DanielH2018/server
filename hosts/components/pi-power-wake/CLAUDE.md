@@ -17,7 +17,7 @@ again. This timer on daniel-pi wakes them over the LAN.
   timer's enable link from a package version disarms the component for good.
 - **When it wakes a node:** all of these hold.
     1. The signal went silent, and the node went down 4 to 30 minutes later. The node must
-       answer on the fourth tick of the silence. The UPS shutdown comes 300 s after mains fails.
+       answer on the fourth tick of the silence. The UPS shutdown comes 480 s after mains fails.
     2. The signal has answered for 5 minutes without a gap.
     3. No hold is set.
     4. This outage has had fewer than two wakes of the node, and the last was 10 minutes ago. A
@@ -37,8 +37,8 @@ again. This timer on daniel-pi wakes them over the LAN.
   recorded outage, a wake and a refused wake are each one warning line in the journal, which
   homelab-pi-journal-warnings ships to Loki.
 - **Next-run review:** after an outage, read `pi-power-wake status` on the Pi and the
-  `pi-power-wake` lines in the journal before you change a threshold. `PiPowerWakeFailed`,
-  `PiPowerWakeNotReporting` and `PiPowerWakeHeld` are the three alerts.
+  `pi-power-wake` lines in the journal before you change a threshold. `CheckFailed` and
+  `CheckNotReporting` for check `pi-power-wake`, and `PiPowerWakeHeld`, are the three alerts.
 
 ENFORCED: hosts/components/pi-power-wake/tests/test_pi_power_wake.py, which runs the script tick
 by tick, and hosts/lib/tests/components/test_pi_power_wake_component.py, which renders the package.

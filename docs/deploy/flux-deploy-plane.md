@@ -38,9 +38,9 @@ A regenerated `k8s/roles/flux/files/gotk-components.yaml` also runs CI's
 whether the new controllers still deliver a whole secret byte for byte
 (*Secrets that ship whole* below).
 
-Flux 2.9 lists Kubernetes 1.34 to 1.36, and the cluster runs 1.37. The operator accepted
-that gap on 2026-10-12. Before each bump, check `gh release list -R fluxcd/flux2` for a
-release that lists the cluster's Kubernetes version.
+The notes of a Flux minor release list the Kubernetes versions it supports. Before each bump of
+Flux or of the k3s minor, check in `gh release view <tag> -R fluxcd/flux2` that the list holds
+the cluster's Kubernetes version.
 
 ## The `flux-system` fence
 
@@ -111,8 +111,8 @@ evaluations from 02:49:45Z to 02:53:45Z.
 
 ### The reconcile rate
 
-**Every Kustomization reconciles once per promotion, not once per 10-minute interval.** All
-125 Kustomizations follow the one `OCIRepository` `homelab`. Each `promote` run pushes
+**Every Kustomization reconciles once per promotion, not once per 10-minute interval.** They
+all follow the one `OCIRepository` `homelab`. Each `promote` run pushes
 `sha-<commit>` with the revision `master@sha1:<commit>`, so the digest changes even when the
 bundle does not. When `prod` moves, the Kustomize controller reconciles every Kustomization, and
 the reconcile restarts its 10-minute interval. The interval fires only when no promotion
@@ -247,7 +247,7 @@ series each, which the `deploy-pipeline` scrape job collects. The rules read fiv
 The sixth, `homelab_deploy_read_timestamp_seconds`, is the epoch second the cycle read that
 state. No rule reads it. The deploy page reads it beside
 `homelab_deploy_unpromoted_age_seconds`, the age it dates
-(`hosts/components/deploy-ui/CLAUDE.md`, *Needs attention*).
+(`docs/deploy/landing/deploy-page.md`, *Needs attention*).
 
 The seventh, `homelab_deploy_last_good_pushed_timestamp_seconds`, is the epoch second
 `last-good`'s commit was pushed to master. No rule reads it either. The deploy page reads it
@@ -846,7 +846,8 @@ of CI on master. It publishes the commit as the OCI artifact
 `ghcr.io/danielh2018/homelab-manifests:sha-<commit>` and moves the tag `prod` to the newest
 published master commit. The `OCIRepository` `homelab` follows `prod`. While no
 `containers_list` entry was published, the bundle's root Kustomization is empty, so a
-move changes nothing in the cluster but the commit Flux reports. A promotion runs six jobs:
+move changes nothing in the cluster but the commit Flux reports. These are the
+main jobs of a promotion, and the header of `.github/workflows/promote.yml` describes every job:
 
 1. `contexts` checks out the triggering commit and refuses one that is not on master. It builds
    the bundle (*The bundle*), runs `promote.py check-bundle` over it, and scans it with
@@ -872,7 +873,7 @@ move changes nothing in the cluster but the commit Flux reports. A promotion run
    writes the hold and resets `prod`, unless the target changes a forward-only tag. Then it reads CI's green push runs on master, newest
    first. When the newest is for a commit newer than the target, `settle`
    dispatches `promote` again with `-f sha=<that commit>`. The job token makes the dispatch,
-   under `actions: write`, which `settle` alone holds. A run whose `tag` found `prod`
+   under `actions: write`, which only `settle` and `reconcile` hold. A run whose `tag` found `prod`
    already moved promotes nothing, and this dispatch is what promotes its commit.
 
 The repository variable `DEPLOY_HOLD` stops promotion. The value `none` means no hold, and any
@@ -1595,7 +1596,7 @@ flux-owned tag, and Kubernetes rolls the pod when the value moves.
   it. pihole's instance 2 gets its annotation in `pihole-deferred`, which waits on `pihole`,
   so a shared ConfigMap edit rolls instance 2 only after instance 1 is Ready.
 - **A builder opts a workload out with `NO_RESTART`.** The constant maps each workload name to
-  the reason a config change must not roll it, as Scrutiny's InfluxDB does. The renderer
+  the reason a config change must not roll it, as CoreDNS's does. The renderer
   refuses an entry without a reason
   (`scripts/renderer/tests/manifests/test_renderer_restart.py::test_an_opt_out_without_a_reason_is_flagged`).
 - **A builder lists another role's Secret in `OUTSIDE_SECRETS`.** The constant maps the Secret
@@ -1653,7 +1654,7 @@ the Secret that holds it in `render_sops_manifests`.
 - **The publish job's `ciphertext` step covers the copies**, because each has `.sops.` in its
   name under `out/cluster/`.
 
-`scripts/renderer/tests/bundle/test_renderer_bundle_sops.py` holds the pair: pi-peer-backup with
+`scripts/renderer/tests/bundle/test_renderer_bundle_sops.py` holds the pair: vault-mcp with
 a fixture file gets the copy, the generator and `decryption`, and bento-pdf beside it gets none.
 
 **Each value arrives byte for byte.** CI's `sops-manifest-type-proof` job measures that in a kind
@@ -1744,8 +1745,7 @@ never from the render, so a renderer bug cannot widen it. Each per-tag kind has 
 - `-verify` when the role's builder defines
   `verify(ctx)` (`verifying_tags`, which reads the same `ships_jobs` the renderer reads), or opts a CronJob into a gate Job with
   `flux_cronjob_gates` (`RoleDefaults.cronjob_gates`). sonarr, radarr, n8n, prowlarr and media-volume do
-  the first; karakeep and pi-peer-backup do the second (#5652). configarr and n8n do the
-  second too.
+  the first; karakeep, configarr and n8n do the second.
 
 It fails when:
 
@@ -1988,7 +1988,8 @@ Kustomization holds one Job, `soak-<spec digest8>`, in `flux-system`, which runs
 from. The Job's exit is the `flux/soak` status.
 
 - **No `dependsOn`.** The Job waits at run time until every Kustomization R changed reads
-  Ready with `lastAppliedOriginRevision` at R. A suspended tag is outside its scope, and the
+  Ready with `lastAppliedOriginRevision` at R, less the dependents that were failing before R
+  (*A fault older than R*). A suspended tag is outside its scope, and the
   Kustomization's `homelab/suspended-deps` annotation names the suspended tag's
   Kustomizations. Each poll of that wait re-reads `homelab`, and the Job exits 1 once it
   no longer holds R, as after a reset (#5704). `kustomize-controller` runs one worker more than the rollout width, because
@@ -2003,25 +2004,61 @@ from. The Job's exit is the `flux/soak` status.
   changes on every commit. `digests.json` records `soak` over a render at an all-zero SHA, so a
   docs-only commit still has an empty changed set. `homelab_render.py cluster --revision`
   names R, and defaults to the checkout's `HEAD`, which the publish job pins.
-- **W.** The ConfigMap's `services.json` maps each published tag to the longest `for:` among
-  the critical or `verify="true"` rules under `k8s/roles/observability/files/rules/`
-  that can fire for it, and to the namespaces its tag renders into. A rule with no static
-  `service` label counts for every tag, so the map's smallest entry is the hold that every
-  tag shares, 120 s. W is that entry plus the 90 s scrape and evaluation allowance: 210 s past
-  the last Ready pod, whatever R changes.
+- **W.** The Job first waits W, 90 s past the last Ready pod, whatever R changes. That is one
+  60 s scrape and two 15 s rule evaluations, so a fault present at the last Ready is a pending
+  alert when W ends. The operator chose it on 2026-12-25
+  (`flux_soak.py:SCRAPE_AND_EVAL_SECONDS`, `DECIDED:`). They accepted the cost: a fault that
+  starts after W pages but does not undo the deploy.
 - **Past W.** When W ends, the Job judges the pods and reads the alerts that can fail it. With
   none pending it passes. With one pending it reads them again every 15 s, and ends when one
   fires, which fails R, or when none is pending. It then judges the pods again. An alert that
-  starts after W counts only if another is still pending. The Job stops waiting at the longest
-  entry among the changed tags plus the allowance, counted from the last Ready pod. An alert
-  pending when W ends moves that limit to the end of its own hold
+  starts after W counts only if another is still pending. The ConfigMap's `services.json` maps
+  each published tag to the longest `for:` among the critical or `verify="true"` rules under
+  `k8s/roles/observability/files/rules/` that can fire for it, and to the namespaces its tag
+  renders into. A rule with no static `service` label counts for every tag. The Job stops
+  waiting at the longest entry among the changed tags plus 90 s, counted from the last Ready
+  pod. That is at least 210 s, because `IngressProbeFailedCritical` counts for every tag at
+  `for: 2m`. An alert pending when W ends moves that limit to the end of its own hold
   (`flux_soak.py:wait_limit`). An alert still pending at the limit does not fail R. The operator
   chose this rule on 2026-12-24 (`flux_soak.py:next_pause`, `DECIDED:`).
+- **A fault older than R.** The Job prints a fault that predates R as `soak: advisory:` and does
+  not fail R for it. An alert already pending or firing at T0 is one. A container that restarts
+  in a pod R created is another, when all three of these hold:
+    - Prometheus shows the same container of the same Deployment in `CrashLoopBackOff` in the 11
+      minutes before T0.
+    - The old and new ReplicaSets hold the same pod template, less the Deployment's other
+      `containers`. A checksum annotation that moved therefore counts as a change by R.
+    - `last-good` has moved to a later revision since the old ReplicaSet was created. Otherwise a
+      loop that a failed or superseded promotion introduced would pass under the next one.
+
+  When the container was looping but another condition does not hold, R fails, and the message
+  says why the soak cannot tell the two crashes apart. A DaemonSet's or StatefulSet's container
+  always fails, because the Job may not read a ControllerRevision (`soak_prior.py`).
+
+  The third kind is a dependent that was failing before R and still does not read Ready. Once only dependents are pending, the
+  Job reads each one's last report of Ready True or False, and skips Unknown, which a running
+  health check reports. It stops waiting for a dependent that had read False for 30 minutes
+  (`soak_prior.py:FAILING_SECONDS`), both at T0 and when `homelab` last held `last-good`'s
+  artifact. The 30 minutes keep out a dependent that is only queued behind the revision before R,
+  because it reads False too and the series carry no reason. The second reading keeps a failure that a
+  failed or superseded promotion introduced from passing under the next one
+  (`soak_prior.py:failing_before`). `verify` excuses a dependent on its own record
+  (*Verification*).
+
+  Three faults that look older than R still fail it:
+    - **A fault that starts between T0 and the workload's own rollout.** R may have caused it
+      through a dependency that it changed first.
+    - **A Kustomization whose own footprint R moved and that never reads Ready at R.** The Job
+      fails at its Ready deadline before it judges any pod, whatever the Kustomization read before
+      R. `verify` never excuses such a name either.
+    - **A dependent that began failing under a revision that never passed.** `verify` may excuse
+      it, because it reads only the status on `prod`'s commit. The soak fails R, because a pass
+      would move `last-good` onto a failure that no soak has cleared.
 - **Its timeout.** The Job starts beside the tags, so its wait for them to read Ready at R,
   `--wait-seconds`, is `chained_timeout.promote_timeout` over the bundle's other
   Kustomizations with every one counted as changed. The render cannot know which ones R
   changes. `activeDeadlineSeconds` adds the fleet's longest soak wait, which is the map's
-  largest entry plus the allowance, and a minute. The Job stops waiting on an alert before that
+  largest entry plus 90 s, and a minute. The Job stops waiting on an alert before that
   deadline. The Kustomization's `timeout` adds another minute. With the eleven tags published on
   2026-10-17, that is 3210s, 3450s and 3510s.
 - **RBAC.** The ServiceAccount `soak` may get and list `OCIRepository` and Kustomization objects in
@@ -2084,6 +2121,10 @@ Removes-Object: <kind>/<namespace>/<name>
 - `<kind>` is the object's `kind`, such as `IngressRoute`.
 - A cluster-scoped object leaves the namespace empty: `Removes-Object: ClusterRole//<name>`.
 - The key is case-insensitive, and the line may sit anywhere in the commit message.
+- A line declares an object when the two names agree with the trailing `-<digest8>` removed from
+  each. `promote` pins a built image by its registry digest and the pull request's render does
+  not, so a gate Job's name can end differently in each. One line with either name satisfies
+  both checks.
 - Put the line on any commit of the PR. When one does, `land.sh` sends the squash commit's
   body itself: every commit's message, then each line again as a trailer. The line therefore
   reaches master whatever the repository's squash default says. A merge outside `land.sh`
@@ -2124,7 +2165,7 @@ names the exact line to add. Two removals pass without a line:
 A tag that leaves the render, because it lost its entry, is judged
 like any other, so each object still in its base render needs a line. The arm reads the PR's own commits, which a squash merge need not copy, so it runs on pull
 requests only. On master `decide` reads the same lines and applies both exemptions. The two
-checks share one implementation of them, `stem` and `prune_disabled` in
+checks strip the suffix and read the prune exemption through `stem` and `prune_disabled` in
 `scripts/deploy_tools/object_loss.py`, so they cannot judge the same drop differently (#5291).
 
 ## Retiring a flux-owned service

@@ -3,8 +3,9 @@
 A DaemonSet serving `smartctl_device_*` on the `port` of its `containers_list` entry, which the
 `smartctl` scrape job's pod filter reads too. No Service, no route, no secret
 (`k8s/roles/smartctl-exporter/builder.py:OMITTED_DEFAULTS`). It is a role of its own because
-its container is privileged and it outlives the `scrutiny` role it is meant to replace. The
-alert rules are `k8s/roles/observability/files/rules/smart.yaml`.
+its container is privileged. The alert rules are
+`k8s/roles/observability/files/rules/smart.yaml`, and they are the only alerts on a failing
+drive. homelab-mcp's `disk_health` tool and Airflow's `smart_daily_rollup` read the same series.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->

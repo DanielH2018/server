@@ -37,8 +37,10 @@ were created with unless they are recreated deliberately.
 the estate — it is a default that takes effect as volumes are replaced. Any statement that
 "the homelab uses 16 MiB blocks" is wrong.
 
-**Four volumes stay at 2 MiB on purpose.** The daily R2 set is small and its cost is not
-transaction-bound the way the B2 set is, so recreating those volumes would buy nothing.
+**Four volumes on the daily R2 tier stay at 2 MiB on purpose:** `authelia-config`,
+`home-assistant-config`, `traefik-acme` and `zigbee2mqtt-data`. The daily R2 set is small and its
+cost is not transaction-bound the way the B2 set is, so recreating those volumes would buy nothing.
+A volume created on that tier after this decision has 16 MiB blocks.
 
 **A migrated volume needs a relabel step**, which is easy to omit and leaves the volume
 outside its tier's RecurringJob.

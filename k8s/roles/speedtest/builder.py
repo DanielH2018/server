@@ -35,7 +35,8 @@ def deployment(ctx: Context) -> Manifest:
         "image": ctx["speedtest_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
-        # The s6 privilege-drop set plus NET_BIND_SERVICE for :80.
+        # The s6 privilege-drop set plus NET_BIND_SERVICE for :80. KILL lets root's s6 signal abc:
+        # without it the pod runs out its whole grace, and a host shutdown cuts off its volume.
         #
         # Read-only root: the LSIO init detects it and skips the PUID/PGID usermod, so abc keeps
         # the image's uid 911 and the init re-owns /config to it.
@@ -46,6 +47,7 @@ def deployment(ctx: Context) -> Manifest:
                 "SETGID",
                 "FOWNER",
                 "DAC_OVERRIDE",
+                "KILL",
                 "NET_BIND_SERVICE",
             ],
         ),
@@ -65,18 +67,12 @@ def deployment(ctx: Context) -> Manifest:
             # Results are stored in UTC; this is the UI-display timezone only.
             {"name": "DISPLAY_TIMEZONE", "value": ctx["tz"]},
             {"name": "OOKLA_EULA_GDPR", "value": "true"},
-            # DECIDED: the schedule stays INTERNAL to the app rather than becoming a k8s
-            # CronJob. A CronJob would make a tick visible outside the container, but the internal
-            # scheduler is not the flaky part: ticks land on :00 at 05/11/17/23 UTC, and the only
-            # miss coincided with a pod reschedule. A CronJob would move the transcript, not the
-            # reliability, and it cannot write into the app's own results table without
-            # reimplementing the Ookla run.
-            # Revisit if a miss ever occurs without a pod restart beside it.
+            # DECIDED: the schedule stays INTERNAL to the app rather than becoming a k8s CronJob,
+            # which cannot write into the app's own results table without reimplementing the Ookla
+            # run. Revisit if a miss ever occurs without a pod restart beside it.
             {"name": "SPEEDTEST_SCHEDULE", "value": "0 */6 * * *"},
-            # Pinned: auto-select is bimodal by server drawn, ~910 Mbps on 41671 and ~12.8 Mbps
-            # elsewhere.
-            # Re-verify against auto-select: a past pin degraded; the monitor-bridge 100 Mbps floor
-            # flags it.
+            # Pinned: auto-select sometimes draws a much slower server. The monitor-bridge 100 Mbps
+            # floor flags a pin that degrades.
             {"name": "SPEEDTEST_SERVERS", "value": "41671"},
             {"name": "PRUNE_RESULTS_OLDER_THAN", "value": "30"},
         ],

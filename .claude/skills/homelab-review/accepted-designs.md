@@ -12,8 +12,6 @@ that makes the trade-off. When an entry moves there, delete it here.
 ## container
 
 - qBittorrent must bind to `wg0`; its TCP healthcheck blind spot is known.
-- configarr's Anime profile scope is deliberately minimal: only 2 local custom formats are
-  managed, and the 52 bespoke ones are untouched.
 - meili stays pinned until karakeep bumps its own pin.
 - The LSIO "unable to set CAP_SETFCAP" warning is cosmetic.
 - A doubled `$$` in a compose `healthcheck` or `command` is CORRECT (Compose `$` escaping),
@@ -33,7 +31,6 @@ that makes the trade-off. When an entry moves there, delete it here.
 
 ## network
 
-- The CrowdSec trusted-remote whitelist is intentional.
 - Game servers run without Authelia.
 - Jellyfin runs without Authelia because it has its own user auth.
 - The Longhorn volume tier with no backup is deliberate.
@@ -45,11 +42,11 @@ that makes the trade-off. When an entry moves there, delete it here.
 - The no-backup volume tier is deliberate: TSDBs, crowdsec-db, and
   valheim's SteamCMD install volume are re-downloadable, while valheim's *world* volume IS
   backed up. `docs/adr/background/longhorn-backup-tiering.md` is the tiering doc.
-- A producer that stops reporting pages through a deadman, not a heartbeat tile: each
-  textfile check's `<Check>NotReporting` rule, `HostCheckOverdue` as the catch-all, and
+- A producer that stops reporting pages through a deadman, not a heartbeat tile:
+  `CheckNotReporting` for each check a host package lists, `HostCheckOverdue` as the catch-all, and
   `BridgeCheckStale` for a monitor-bridge row (ADR 0026). Do not propose a separate uptime
   monitor. A unit that fails, rather than stops reporting, pages through `SystemdUnitsFailed`,
   which counts every failed system unit on each host.
-- The Pi is monitored through Prometheus: `PiHostDown` in `extra-probes.yaml`, the Pi's checks in
-  `pi-checks.yaml` and the Pi pressure rules in `hosts.yaml`, all reading the `node-pi` job. The disk and memory rules in `hosts.yaml` name daniel-box and
+- The Pi is monitored through Prometheus: `ScrapeTargetDown` on the `node-pi` job, the Pi's checks through
+  `CheckFailed` and `CheckNotReporting`, and the Pi pressure rules in `hosts.yaml`, all reading the `node-pi` job. The disk and memory rules in `hosts.yaml` name daniel-box and
   daniel-server as literals. Do NOT add the Pi to them; its pressure rules cover it.

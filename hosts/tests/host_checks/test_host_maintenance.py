@@ -1,32 +1,29 @@
 """The weekly host-maintenance crons write a textfile verdict their rules read.
 
 The apt autoremove, dpkg purge and firmware update crons run through
-`files/host-maintenance.sh`, and two properties hold:
+`templates/host-maintenance.sh.j2`, and two properties hold:
 
 THE VERDICT IS THE JOB'S OWN EXIT CODE. fwupdmgr exits 2 when there is nothing to update, the
 normal weekly case, so 2 is a success there and nowhere else. A failed purge inside the dpkg
 pipeline reaches the verdict through pipefail.
 
-EACH CRON NAMES THE CHECK ITS RULES READ, on exactly the hosts that run it.
-
-`test_rule_deadline_literals.py` holds each rule's literals to the script's DEADLINE_S.
+EACH CRON NAMES THE CHECK ITS COMPONENT LISTS, on exactly the hosts that run it.
 
 Run: uv run pytest hosts/tests/host_checks/test_host_maintenance.py
 """
 
 import os
-import re
 
 import pytest
 from _helpers import REPO
 from _host_packages import package, shipped_text
+from _setup_render import component_check
+from _shell_render import rendered_shell_text
 from lib.estate import shared_vars
 from lib.proc_testing import fake_bin, run, write_exec
 from test_aide_check import _textfile
 
-SCRIPT = (
-    REPO / "hosts" / "components" / "host-maintenance" / "files" / "host-maintenance.sh"
-)
+SCRIPT = rendered_shell_text("components", "host-maintenance", "host-maintenance.sh.j2")
 CHECK_LIB = (
     REPO / "hosts" / "components" / "check-lib" / "files" / "homelab-check-lib.sh"
 )
@@ -55,7 +52,7 @@ def _run(tmp_path, job: str, rc: int, *, writable: bool = True):
 
     `writable=False` leaves the textfile directory missing. Returns (exit code, stdout).
     """
-    script = write_exec(tmp_path / "host-maintenance.sh", SCRIPT.read_text())
+    script = write_exec(tmp_path / "host-maintenance.sh", SCRIPT)
     textfile = tmp_path / "textfile"
     if writable:
         textfile.mkdir()
@@ -78,11 +75,6 @@ def _run(tmp_path, job: str, rc: int, *, writable: bool = True):
     return result.returncode, result.stdout
 
 
-def deadline() -> int:
-    [found] = re.findall(r"^DEADLINE_S=(\d+)$", SCRIPT.read_text(), re.M)
-    return int(found)
-
-
 @pytest.mark.parametrize(
     ("job", "rc", "success"),
     [
@@ -100,7 +92,8 @@ def test_the_verdict_follows_the_jobs_exit_code(tmp_path, job, rc, success):
     code, out = _run(tmp_path, job, rc)
     series = _textfile(tmp_path, job)
     assert series["homelab_check_success"] == success
-    assert series["homelab_check_deadline_seconds"] == str(deadline())
+    deadline = component_check("host-maintenance", job)["deadline_s"]
+    assert series["homelab_check_deadline_seconds"] == str(deadline)
     assert code == 0
     assert (f"{job} failed: exit" in out) == (success == "0")
 
@@ -126,14 +119,10 @@ def test_each_unit_runs_the_wrapper_with_the_check_its_rules_read():
                 ), f"{host}'s {unit} does not run the wrapper with {check}"
 
 
-@pytest.mark.parametrize(
-    ("unit", "hosts"),
-    [("homelab-reboot", EVERY_HOST), ("homelab-docker-prune", {"daniel-pi"})],
-)
-def test_a_missing_ping_key_skips_only_the_ping(unit, hosts):
+def test_a_missing_ping_key_skips_only_the_ping():
     """LoadCredential= fails the unit on a missing key file (243/CREDENTIALS); Import does not."""
-    path = f"/usr/lib/systemd/system/{unit}.service"
-    for host in hosts:
+    path = "/usr/lib/systemd/system/homelab-reboot.service"
+    for host in EVERY_HOST:
         text = shipped_text(host, path)
         assert "\nImportCredential=healthchecks_ping_key\n" in text, f"{host} {path}"
         assert "LoadCredential=" not in text, f"{host} {path}"
@@ -151,31 +140,3 @@ def test_the_reboot_fires_at_the_slot_the_mute_derives_from(host):
     assert f"OnCalendar={day} *-*-* {at}:00 {values['weekly_reboot_timezone']}" in timer
     script = shipped_text(host, "/usr/lib/homelab/homelab-reboot")
     assert f"shutdown -r +{values['weekly_reboot_shutdown_delay_minutes']}" in script
-
-
-@pytest.mark.parametrize(
-    ("prune_rc", "suffix", "exit_code"), [(0, "", 0), (1, "/fail", 1)]
-)
-def test_the_prune_pings_the_check_for_its_outcome(
-    tmp_path, prune_rc, suffix, exit_code
-):
-    script = write_exec(
-        tmp_path / "docker-prune",
-        shipped_text("daniel-pi", "/usr/lib/homelab/docker-prune"),
-    )
-    creds = tmp_path / "creds"
-    creds.mkdir()
-    (creds / "healthchecks_ping_key").write_text("KEY")
-    pings = tmp_path / "pings"
-    stubs = fake_bin(
-        tmp_path / "bin",
-        docker=f"exit {prune_rc}\n",
-        curl=f'echo "$@" >> {pings}\n',
-    )
-    result = run(
-        [str(script)],
-        env={**os.environ, "CREDENTIALS_DIRECTORY": str(creds)},
-        stub_bin=stubs,
-    )
-    assert result.returncode == exit_code
-    assert pings.read_text().strip().endswith(f"/KEY/daniel-pi-docker-prune{suffix}")

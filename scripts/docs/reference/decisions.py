@@ -9,13 +9,15 @@ for. This page is the register: every marker the tree carries today, grouped by 
 that owns it, so a reviewer can browse rather than guess a phrase to grep.
 
 WHAT A MARKER LOOKS LIKE. `# DECIDED: <reasoning>`, usually followed by more `#`-prefixed
-lines continuing the same paragraph — `docs/adr/index.md`'s convention. `_marker_at` decides
+lines continuing the same paragraph — `docs/adr/index.md`'s convention. `marker_at` decides
 which lines carry one. A marker either opens its line, or starts a sentence outside backticks
 on a comment line. Opening the line means that after leading whitespace, optional comment
 leaders (`#`, `//`, `{#`, `<!--`, `--`, `;`), then an optional Markdown bullet and `**`, the
 next text is `DECIDED:`. That admits a marker inside a docstring, a Jinja `{# #}` block or a
 CLAUDE.md paragraph. A comment line can also carry one mid-line ("…was measured first.
-DECIDED: keep `enabled`."). Anything else is prose about the convention: a comment saying
+DECIDED: keep `enabled`.").
+
+Anything else is prose about the convention: a comment saying
 "see the DECIDED: marker", a CLAUDE.md telling a reviewer to grep `` `# DECIDED:` ``, or a
 test fixture's quoted string. Counting those would fill the "Possible duplicates" block with
 near-identical prose.
@@ -104,8 +106,6 @@ _SENTENCE_END_RE = re.compile(r"\.(?:\s|$)")
 
 _PLANES: list[tuple[str, str]] = [
     ("k8s/roles/", "k8s/roles"),
-    # Before the host components, because the first matching prefix names the plane.
-    ("hosts/components/pi-compose/services/", "pi-compose"),
     ("hosts/components/", "host components"),
     ("scripts/", "scripts"),
     ("docs/", "docs"),
@@ -138,13 +138,8 @@ _COUNTEREXAMPLE_POINTERS = frozenset(
 def _tracked_files(root: Path) -> list[str] | None:
     """`git ls-files` under `root`, or None when `root` is not a git repository.
 
-    DECIDED: `git ls-files`, not a walk plus a hand-maintained skip list — the same
-    reasoning `tests/repo/docs/test_documented_paths_exist.py` gives for the same
-    choice. A walk sees whatever happens to be on disk, and this repo grows untracked
-    trees during ordinary work: `.venv`, `__pycache__`, and — the concrete miss that motivated this — `.mkdocs-strict-check/`,
-    the prek hook's own build output, which is not one of those named exceptions and
-    is not going to be the last one nobody thought to skip. `git ls-files` already knows
-    what the repo considers real, via `.gitignore`, without a second list to keep in sync.
+    DECIDED: `git ls-files`, not a walk plus a hand-maintained skip list, because a walk reads
+    untracked trees such as `.venv` and `__pycache__`, and git already knows what the repo holds.
     """
     try:
         result = git("ls-files", "-z", cwd=root, check=False, timeout=30)
@@ -184,7 +179,7 @@ def _iter_candidate_files(root: Path) -> Iterator[Path]:
             yield current / name
 
 
-def _marker_at(line: str) -> int:
+def marker_at(line: str) -> int:
     """Where `line`'s marker starts, or -1 when the line has none or only mentions one.
 
     A marker either opens the line, or starts a sentence on a comment line outside backticks.
@@ -296,11 +291,11 @@ def build_rows(root: Path = REPO, repo: Path = REPO) -> list[dict[str, str]]:
         except ValueError:
             rel_path = path.as_posix()
         for idx, line in enumerate(lines):
-            marker_at = _marker_at(line)
-            if marker_at == -1:
+            at = marker_at(line)
+            if at == -1:
                 continue
-            after = line[marker_at + len(_MARKER) :].strip()
-            if line[:marker_at].endswith("**"):
+            after = line[at + len(_MARKER) :].strip()
+            if line[:at].endswith("**"):
                 after = after.replace("**", "", 1)
             first_sentence = _first_sentence(after) if after else ""
             continuation: list[str] = []

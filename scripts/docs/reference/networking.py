@@ -11,7 +11,8 @@ THE DOMAIN SUFFIX IS NOT BAKED IN. A route's hostname is
 public one too. A baked FQDN would pick one tier for every reader, so this prints the hostname
 LABEL and says so — the same choice scripts/docs/service_catalog.py records in its FIELD NOTES.
 
-`docs.catalog_lib.route_facts` reads each route from the role's builder render.
+`docs.catalog_lib.route_facts` reads each route from the role's builder render, and from
+traefik's file provider.
 
 Usage::
 
@@ -24,13 +25,14 @@ from docs.catalog_lib.route_facts import (
     LAN,
     extra_middlewares,
     has_page,
+    has_route,
     linkify_fqdns,
     reachability,
     route_cell,
+    route_label,
 )
 from lib.cli_help import ArgumentParser
 from lib.container_entry import gated
-from lib.k8s_roles import resolved_manifest_files
 from lib.estate import REPO_INVENTORY, Estate, Inventory
 from lib.inventory_lists import K8S_HOST
 from lib.repo_paths import K8S_ROLES, K8S_SERVICES
@@ -46,28 +48,25 @@ def build_rows(
     host = K8S_HOST
     rows = []
     for entry in estate.services:
-        name = entry["name"]
-        if "ingressroute.yaml" not in resolved_manifest_files(
-            str(name), k8s_roles, entry
-        ):
+        name = str(entry["name"])
+        role_dir = k8s_roles / name
+        if not has_route(role_dir, entry):
             continue
 
         middlewares = [_ALWAYS]
         if gated(entry):
             middlewares.append("authelia")
-        middlewares.extend(extra_middlewares(k8s_roles / str(name)))
+        middlewares.extend(extra_middlewares(role_dir))
 
-        label = str(entry.get("hostname", name))
-        reach = reachability(k8s_roles / str(name), entry)
+        label = route_label(role_dir, entry)
+        reach = reachability(role_dir, entry)
         rows.append(
             {
-                "name": str(name),
+                "name": name,
                 "host": host,
                 "hostname": label,
                 "reach": "LAN only" if reach == LAN else "LAN + public",
-                "route": route_cell(
-                    label, reach, page=has_page(k8s_roles / str(name), entry)
-                ),
+                "route": route_cell(label, reach, page=has_page(role_dir, entry)),
                 "middlewares": ", ".join(f"`{m}`" for m in middlewares),
             }
         )

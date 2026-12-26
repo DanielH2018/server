@@ -115,8 +115,7 @@ Three landings still end `refused` before the merge, with nothing merged:
   landing runs, only that landing writes the PR's verdict, state record and annotation, because
   the landing that started it cannot tell whether the PR merged. A stopped landing
   records the exit code 128 plus the signal's number and a `land: stopped by` line
-  (`detach.until_stopped`). The worktree is not under `/tmp`, because on daniel-box `/tmp` is a tmpfs
-  and each 353 MB checkout held RAM. A landing killed outright leaves its worktree behind,
+  (`detach.until_stopped`). A landing killed outright leaves its worktree behind,
   and the next fresh landing removes every worktree whose `flock` no process holds. The
   re-run before the merge, the hand-off after it
   and a handed-over turn all use these mechanics (`land_lib/fresh.py`). The flag skips the
@@ -212,7 +211,7 @@ daniel-server holds it through an ssh session, so the rule covers both hosts and
 - Under `LAND_HANDOFF_UNIT` the lander unit's `land.sh` takes the lock, not the caller's.
   The caller reports the unit's `refused` as its own.
 - A refused start writes no annotation and no verdict record, because the live landing
-  writes the PR's. The fan-out server lander logs it as `another landing has it`, and a
+  writes the PR's. A
   review batch ends `parked` without resuming its agent
   (`scripts/dev/fanout_lib/land_result.py:another_has_it`).
 
@@ -245,8 +244,7 @@ A batch leaves out a draft these rules bar, and inside the window it leaves out 
 draft, because the holder merges its members before any of them holds a slot. A k8s PR
 can still pass while another landing is between its merge and its step 1, because the rule
 counts slots only. When daniel-box does not answer, the slots are on the landing's own host.
-The fan-out server lander starts a PR again on
-its next run when its last landing ended this way, after every PR it has not started. A
+A
 lander unit has no retry, so the refusal pages through its unit.
 
 **A PR whose commit must deploy alone does not hold other PRs back.** It takes the turn in
@@ -402,21 +400,6 @@ jobs. Every landing that merges its PR directly takes the turn.
   drafts wait in the line for the next holder to stack. Otherwise each of them prints `a
   batch that tested PR #N was not green; it lands alone`, leaves the line and gets a run of
   its own.
-- One waiting draft at a time starts its batch's run before its turn, under the `next`
-  grant (`land_lib/core/queue_machine.py:schedule`, `land_lib/next_grant.py`). The holder
-  of the turn writes the commit its run tests beside the line, and the oldest draft outside
-  the holder's batch stacks its own batch on that commit, while the run fits under GitHub's
-  20-job cap. Its log prints `holding the next grant: started the run of #N ... before the
-  turn`. It merges nothing until it holds the turn. Then it prints `keeping the run` when
-  master holds the tree the run was stacked on, and merges its batch. Otherwise it prints
-  `the run PR #N started before its turn stands for nothing: ...; cancelling the run, and
-  the batch is stacked again`, and forms its batch on master as any holder does. When the holder's batch turns
-  red first, the waiting draft prints `... stands for nothing: the landing that holds the
-  turn tests <commit>, not <commit>; cancelling the run and giving the next grant up` on
-  its next poll, before its turn. `LAND_BATCH=0` turns this off
-  with batches. To see who holds the grant, read
-  `/run/lock/homelab-land-line/tip.<uid>` and `/proc/locks` on daniel-box; the deploy UI
-  does not show it ([#10743](https://github.com/DanielH2018/server/issues/10743)).
 - A draft that waits in line runs no tests on daniel-box. A trial from 2026-12-04 to
   2026-12-24 did that, and it flagged about 5% of the landings that failed in CI
   (`docs/deploy/landing/landing-architecture.md`, *Tried and removed: a waiting draft's tests
@@ -557,7 +540,7 @@ at most one run of each kind.
 
 **A check left pending under a completed workflow run ends the wait at `merge-timeout`.**
 GitHub can leave a job `queued` with no runner after its workflow run reads `completed`. PR
-#7975's required `pull + boot changed images` check did this on 2026-11-11. GitHub refused
+#7975's required image check, deleted since, did this on 2026-11-11. GitHub refused
 every direct merge, and the landing waited about 75 minutes towards `merge-timeout` (#7996).
 
 - `gh run rerun` refuses a completed run, and a `workflow_dispatch` run does not replace the
@@ -1252,13 +1235,12 @@ and the line names each input it saw. It ends `settled` when nothing failed. It 
 
 ### What the gate catches that promote's verdict and the soak do not
 
-The gate stays a separate step after `promote.py land-wait`, because it reads three things the
+The gate stays a separate step after `promote.py land-wait`, because it reads things the
 soak never reads. Its probe half requires a fresh `probe_success` of 1 for each ingress route,
 and the soak sees only a home-critical route's probe, once `IngressProbeFailedCritical` fires.
-A warning-tier route's `IngressProbeFailed` is a warning, which the soak ignores. The gate's
-`--docker` path grades the Pi's Compose services, which Flux does not deploy. The gate also
+A warning-tier route's `IngressProbeFailed` is a warning, which the soak ignores. The gate also
 reads a CronJob's last run. The soak reads pod restarts, and critical or `verify="true"` alerts,
-in the services R changed (`scripts/renderer/job_files/flux_soak.py:judge_alerts`).
+in the services R changed (`scripts/renderer/job_files/flux_soak.py:gated_alerts`).
 
 A measurement over 2026-11-21 to 2026-12-21 decided it (#12775). The source is the `landing`
 annotations both k3s hosts write to Loki, which cover both hosts for the whole window. Each
@@ -1313,7 +1295,7 @@ One thing sits in the position of needing a hand:
   landing ends `settled`. The landing compares each changed file's ciphertext across the PR's own
   range, without decrypting, and names what is left
   (`scripts/secrets_mgmt/consumers.py:unapplied_keys`). That is a secret with a copy in
-  `scripts/secrets_mgmt/consumers.py:OUTSIDE_THE_TREE`, such as Bazarr's API keys, and a secret
+  `scripts/secrets_mgmt/consumers.py:OUTSIDE_THE_TREE`, such as the *arr API keys Prowlarr stores, and a secret
   no file reads. It reads the readers at the merge commit, so one that another PR merged first
   counts. Without a readable range the landing names no secret and ends `needs-manual-apply`. Run
   `uv run python scripts/secrets_mgmt/secret_rotation.py consumers <secret>` for who reads it.
@@ -1485,7 +1467,7 @@ uv run python scripts/diagnostics/probe.py loki-query '{job="syslog"} |= "event=
 A landing that reads a `DEPLOY_HOLD` barring k8s PRs writes
 `event=land_hold pr=<n> at=<epoch seconds> hold=<why>` at each such read, for its own PR or
 for a draft it would stack. No transition line names that bar, though it refuses a landing
-in its turn, withholds the `next` grant and leaves a draft out of a batch.
+in its turn and leaves a draft out of a batch.
 
 A usage error annotates nothing. argparse raises before a `Landing` or a `Ledger` exists, so the
 only line it could write is `pr=unknown verdict=aborted` — a row meaning "you typed the command

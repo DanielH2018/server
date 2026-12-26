@@ -151,33 +151,33 @@ def test_a_pending_manual_unit_is_dropped_unrestarted(node):
 
 
 def test_a_failed_enabled_unit_whose_hash_changed_gets_one_restart_after_a_reset(node):
-    node.unit("homelab-compose.service", active="failed", linked=True)
+    node.unit("homelab-wireguard.service", active="failed", linked=True)
     settled(node)
-    node.write_unit("homelab-compose.service", "[Service]\nExecStart=/bin/true\n")
-    node.state["units"]["homelab-compose.service"]["active"] = "failed"
+    node.write_unit("homelab-wireguard.service", "[Service]\nExecStart=/bin/true\n")
+    node.state["units"]["homelab-wireguard.service"]["active"] = "failed"
 
     result = node.run()
 
     assert result.returncode == 0, result.stderr
-    assert names(node, "homelab-compose.service") == [
-        ["reset-failed", "homelab-compose.service"],
-        ["restart", "homelab-compose.service"],
+    assert names(node, "homelab-wireguard.service") == [
+        ["reset-failed", "homelab-wireguard.service"],
+        ["restart", "homelab-wireguard.service"],
     ]
 
 
 def test_a_failed_unit_at_its_start_limit_is_reset_before_the_start_and_starts(node):
-    node.unit("homelab-compose.service", active="active", linked=True)
+    node.unit("homelab-wireguard.service", active="active", linked=True)
     settled(node)
-    node.state["units"]["homelab-compose.service"].update(active="failed", limit=True)
+    node.state["units"]["homelab-wireguard.service"].update(active="failed", limit=True)
 
     result = node.run()
 
     assert result.returncode == 0, result.stderr
-    assert names(node, "homelab-compose.service") == [
-        ["reset-failed", "homelab-compose.service"],
-        ["start", "homelab-compose.service"],
+    assert names(node, "homelab-wireguard.service") == [
+        ["reset-failed", "homelab-wireguard.service"],
+        ["start", "homelab-wireguard.service"],
     ]
-    assert node.state["units"]["homelab-compose.service"]["active"] == "active"
+    assert node.state["units"]["homelab-wireguard.service"]["active"] == "active"
 
 
 def test_a_restart_that_fails_queues_the_unit_and_the_next_run_restarts_it_once(node):
@@ -435,8 +435,6 @@ def test_the_pis_real_manifest_runs_the_secrets_step_once_for_its_credentials(
         "systemd-journald.service",
         "auditd.service",
         "systemd-modules-load.service",
-        "postfix.service",
-        "sysstat.service",
     ):
         live_unit(node, unit)
     node.state["users"] = {"node_exporter": 904}  # the ids the Pi's package declares
@@ -445,7 +443,7 @@ def test_the_pis_real_manifest_runs_the_secrets_step_once_for_its_credentials(
         target = node.root / edit["path"].lstrip("/")
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("a") as handle:
-            # A block edit (pi-docker's containerd block) is seeded in its marked form.
+            # A block edit is seeded in its marked form.
             handle.write(
                 edit["line"] + "\n" if "line" in edit else lines.with_block("", edit)
             )

@@ -8,8 +8,8 @@ just surprised you. A hook that denies prints its reason.
 ## `scripts/diagnostics/probe.py`
 
 Read-only homelab diagnostics, allow-listed (no prompt). It resolves a k3s workload's current
-Service ClusterIP through `kubectl`, and a Pi container's address through `docker inspect`. Prefer
-it over curling a hand-copied IP, which goes stale when a pod or container is recreated.
+Service ClusterIP through `kubectl`. Prefer it over curling a hand-copied IP, which goes stale
+when a Service is recreated.
 
 To see every subcommand with a one-line description, run
 `uv run python scripts/diagnostics/probe.py --list`. The list comes from the `REGISTRY` in
@@ -137,7 +137,7 @@ fails exits 75 rather than printing an all-clear.
 `notification`, `downloadclient`, `indexer` and `importlist` return objects whose
 `fields[].value` hold a live credential — the Discord webhook URL, the qbittorrent password,
 an indexer API key. The subcommand is read-only against the app, which says nothing about the transcript: an
-`arr sonarr notification` call put the `arr_discord_webhook_url` value into an agent transcript,
+`arr sonarr notification` call put the media channel's webhook URL into an agent transcript,
 and the webhook had to be rotated (#1388, #1389).
 
 `redact_arr_payload` in `probe_lib/arr.py` masks those values with `<redacted>` before
@@ -166,28 +166,17 @@ an empty `ALERTS` without it is a dead evaluator, not a healthy estate.
 
 ### The Pi's own first-command triage
 
-daniel-pi runs no kubelet, so `targets`, `alerts` and `health --docker` each need a
-`--pi`-shaped answer of their own rather than the cluster's — this is the Docker-plane
-equivalent of the cluster checks above, backed by `probe_lib/pi_plane.py`.
+daniel-pi runs no kubelet, so `targets` and `alerts` each take `--pi` for an answer of the Pi's
+own. `probe_lib/pi_plane.py` backs both.
 
 - **`targets --pi`** — Prometheus scrape-target health, scoped to daniel-pi. The declared job
-  set (`node-pi`, `dockerd-pi`, `containerd-pi`) is parsed from `k8s_pi_client_ip` static targets in
+  set (`node-pi`) is parsed from `k8s_pi_client_ip` static targets in
   `k8s/roles/observability/templates/config/prometheus.yml.j2` rather than hand-listed, so a renamed or added job needs no change here.
   A declared job absent from the live set is reported MISSING and fails the gate — dividing the
   Pi's own live set by itself would repeat `monitors`' N/N-up mistake.
 - **`alerts --pi`** — scopes the firing-alert history to daniel-pi. An alert is the Pi's when
   its `job` is one of the Pi's scrape jobs in `prometheus.yml.j2`, or its `service` is
   `daniel-pi`. The jobs are the `k8s_pi_client_ip` targets above.
-- **`pi containers`** — one ssh call to daniel-pi (`docker ps -aq` piped into `docker inspect`
-  in the same remote shell, so this is a single ssh invocation regardless of container count)
-  rendering name/image/status/health/networks for every container on the host. Flags a running
-  container with an empty `Networks` map — the reboot-detach failure recorded in
-  `containers-lose-network-across-pi-reboot.md` (`Up (healthy)` with no network at all) — and an
-  unhealthy healthcheck. A merely stopped container (this host runs the short-lived
-  `docker-proxy-lifecycle` sub-proxy) is not flagged; gating on any non-running container would
-  read red on a normal day. `PI_CONTAINERS_TIMEOUT` in `pi_plane.py` sits at 45s, above the
-  3.65s–19.3s measured on the live Pi (almost all ssh/exec overhead on a Zero 2 W), rather than
-  at `core.py`'s 10s HTTP default.
 
 ### `health <svc>`
 
@@ -215,8 +204,7 @@ sample and re-reads a failing verdict once after 60s. A tag whose entry renders 
 route skips the probe half. A routed tag with no series at all fails when Prometheus has
 loaded its `blackbox-ingress` target, because that probe stopped reporting. It passes with a note when
 the target is not loaded yet: the route was added since `observability` last deployed. A
-Prometheus read that fails exits 75, never a pass. The Pi's
-`--docker` path does not read the alert plane.
+Prometheus read that fails exits 75, never a pass.
 
 For the `coredns` and `longhorn` tags, a passing rollout verdict also runs a plumbing check
 before the alert plane (`scripts/diagnostics/probe_lib/health_plumbing.py`). The `coredns`
@@ -233,13 +221,11 @@ check runs only once its tag resolves to a k8s role.
 The gate reads the role's workloads from the role's files in the checkout it runs from. It
 exits 75 rather than judge from an old definition: when `origin/master` holds the role and this
 checkout does not, and when `origin/master` changed the role after this checkout's HEAD
-(`scripts/diagnostics/probe_lib/health_checkout.py`, #5909 and #5912). It also exits 75 when `origin/master` changed the tag's `owner` in host_vars since this checkout, because `owner` picks the gate path. The read uses the local
+(`scripts/diagnostics/probe_lib/health_checkout.py`, #5909 and #5912). The read uses the local
 `origin/master` ref, so it is as fresh as the last fetch. To gate a merged change, run the probe
 from a checkout at or after the merge commit.
 
-`--docker` inspects the Pi's container over ssh instead.
-
-A role with no Deployment/DaemonSet/StatefulSet but a CronJob (configarr and pi-peer-backup) is gated the same way on its most recent Job instead
+A role with no Deployment/DaemonSet/StatefulSet but a CronJob, such as configarr, is gated the same way on its most recent Job instead
 (`scripts/diagnostics/probe_lib/health_cronjob.py`'s `format_cronjob_health`): the Job must have
 succeeded, be newer than the deploy that just ran, and carry no restarted container.
 `homelab-readonly`, the identity `probe.py` runs as, cannot
@@ -343,16 +329,6 @@ ssh call, so a probe never trips `ufw limit ssh`. Every read reports absent and 
 apart. A journal that `journalctl` hides from a user outside `adm` and `systemd-journal`
 exits 75 rather than reading as a unit that never ran. `--dry-run` prints the command and the plan it
 would send.
-
-`lander [--pr N] [--since 6h]` reports the daniel-server batch lander on daniel-box
-(`probe_lib/lander.py`). It prints the newest pass with its `eligible` or `ineligible` line
-per PR, each landing the lander started with its exit code and `VERDICT:` line, and every
-other PR a pass in the window named, with the newest line about it. The verdict is about the
-lander, not the PRs. It exits 1 when the unit is not installed, when its newest run failed,
-when no pass ran within two timer periods plus `TimeoutStartSec`, or when the newest pass
-could not read daniel-server or GitHub. The landing logs sit under the operator's home. The
-agent user cannot list them, so that section says unreadable and the verdict stands on the
-journal alone.
 
 `builder [-n 5] [--since 24h]` reports the host-package builder on daniel-box
 (`probe_lib/builder.py`). It prints the reason and commit from `homelab_builder.prom`, the age
@@ -825,8 +801,7 @@ harness opens with `[<hook>] `, built by `.claude/hooks/_hook_common.py:tagged`.
 
 It *decides nothing itself*. It is the one process that runs the Bash arms:
 `block-protected-bash`, `block-footguns`, `inject-nested-docs` and `uv-python`. One interpreter start serves all of them, since each imports
-`_hook_common` and `claude_guard.segment` (#2394). The `auto-approve-readonly` arm lives in the
-dotfiles `claude_guard` package as `readonly.py` (dotfiles #628).
+`_hook_common` and `claude_guard.segment` (#2394).
 
 Each arm runs under its own `try/except` and contributes a `(decision, reason)` pair or
 nothing. `bash-pretool.py` then merges them the way the harness merges separate hooks — `deny`
@@ -902,8 +877,10 @@ at the `&`, which would turn a redirect the classifier allows into a background 
 ### `inject-nested-docs` (a `bash-pretool` arm)
 
 It *adds context* and never makes a decision. A role's `CLAUDE.md` and a `.claude/rules/*.md`
-load only when Read/Edit/Write touches a matching path. A `cat`/`sed -n` through Bash — the form
-auto mode instructs — loads neither (#2125). `.claude/hooks/inject-nested-docs.py` reads the paths a
+load when Read/Edit/Write touches a matching path, and since Claude Code 2.1.293 when a Bash
+command is one `cat`, `head`, `tail`, `sed -n` or `grep` of one file. Any other Bash command loads
+neither (#2125), such as a compound line or a read of several files. After a single-file read the doc
+can therefore arrive twice, once from each. `.claude/hooks/inject-nested-docs.py` reads the paths a
 command names, returns each ancestor `CLAUDE.md` and matching rule as `additionalContext` once
 per session, and once more after a compaction. It logs the row to
 `.claude/logs/instructions.log` as `bash_path_match` so the same log grades it. Every checkout writes that log in the primary checkout, because a log in a

@@ -71,10 +71,9 @@ def derived_rotation_dates(tools: RotationTools) -> dict[str, dt.date]:
     return found
 
 
-# DECIDED: `audit --check` lets a row trail git by this many days instead of none. A squash
-# merge dates the change to the day it merges, which can be after the day `sync` wrote on the
-# branch, so an exact check would fail every PR once such a merge lands. A row that trails only
-# brings a reminder forward by as many days, and never delays one.
+# DECIDED: `audit --check` lets a row trail git by this many days instead of none, because a
+# squash merge dates the change to the day it merges, which can be after the day `sync` wrote on
+# the branch. A row that trails only brings a reminder forward.
 MERGE_GRACE = dt.timedelta(days=30)
 
 

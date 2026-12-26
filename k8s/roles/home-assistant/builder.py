@@ -1,4 +1,4 @@
-"""home-assistant's manifests: its config trees, its two Secrets, its Deployment and its routes."""
+"""home-assistant's manifests: its config trees, its Secret, its Deployment and its routes."""
 
 from renderer.builders import edge, workload
 from renderer.builders.payload import payload, role_file
@@ -33,7 +33,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "configmap.yaml": configmaps(ctx),
         "deployment.yaml": [deployment(ctx)],
-        "google-sa-secret.yaml": [google_sa_secret(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
         "secret.yaml": [secret(ctx)],
         "service.yaml": [edge.default_service(ctx)],
@@ -71,35 +70,17 @@ def secret(ctx: Context) -> Manifest:
     }
 
 
-def google_sa_secret(ctx: Context) -> Manifest:
-    # Flux strips newlines from a substituted value, so no `${...}` placeholder can carry
-    # this JSON, and the Secret ships whole (`render_sops_manifests`). The field's name ends in
-    # no `.json`, because Flux would then decrypt the value as a JSON document.
-    return {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": {
-            "name": "home-assistant-google-sa",
-            "namespace": ctx["k8s_namespace"],
-        },
-        "type": "Opaque",
-        "stringData": {
-            "google_service_account": ctx["google_assistant_service_account"]
-        },
-    }
-
-
 def _install_script() -> str:
-    """The config-install command: copy each tree from /cm and both Secrets from /sec.
+    """The config-install command: copy each tree from /cm and the Secret from /sec.
 
-    `install` only overwrites, so each swept directory is cleared of its pattern first. A
-    removed root file needs a manual delete on the claim.
+    `install` only overwrites, so each swept directory is cleared of its pattern first. The
+    root is not swept, so a removed root file gets a name in the `rm` lines.
     """
     lines = [
         "install -m 644 /cm/root/* /config/",
         "install -m 600 /sec/secrets.yaml /config/secrets.yaml",
-        "install -m 600 /sec/google_service_account /config/google_service_account.json",
-        "rm -f /config/automations.yaml /config/scripts.yaml",
+        "rm -f /config/automations.yaml /config/scripts.yaml /config/input_select.yaml",
+        "rm -f /config/google_service_account.json",
     ]
     for _, subdir, _, pattern in TREES:
         if pattern:
@@ -144,15 +125,11 @@ def deployment(ctx: Context) -> Manifest:
             cpu_limit="250m", mem_limit="128Mi", cpu_request="10m", mem_request="16Mi"
         ),
     }
+    # tcpSocket also escapes the ban but does not prove HTTP works. An exec probe's timeoutSeconds
+    # defaults to 1s; `curl -m 4` keeps curl's deadline inside the one set here.
     # DECIDED: exec-curl to 127.0.0.1, not httpGet — HA's ip_ban middleware runs on EVERY
-    # request, and it keys on the peer address. A kubelet httpGet arrives from the node's
-    # pod-network gateway (10.42.0.1), so once anything gets that IP banned HA answers 403
-    # and kubelet kills the container it just banned — a self-inflicted crash loop. From
-    # inside the container the peer is 127.0.0.1, which no ban can reach. Readiness moves
-    # too: fixing liveness alone just relocates the outage to a yanked Service endpoint.
-    # curl over tcpSocket: tcpSocket also escapes the ban but stops proving HTTP works, so a
-    # wedged HA still holding the listener would pass. curl is present in this image.
-    # timeoutSeconds: exec probes default to 1s; curl -m 4 keeps curl's deadline inside it.
+    # request and keys on the peer address, so a ban on the pod-network gateway would fail a kubelet
+    # httpGet and restart HA. No ban reaches 127.0.0.1.
     probe = {
         "command": ["sh", "-c", f"curl -fsm 4 http://127.0.0.1:{port}/ >/dev/null"]
     }
@@ -219,14 +196,9 @@ def deployment(ctx: Context) -> Manifest:
                     "labels": {"app": "home-assistant", "netpol-baseline": "enforced"}
                 },
                 "spec": {
-                    # DECIDED: every Deployment of a home-critical entry is pinned to k8s_primary_node (#3452).
-                    # Traefik, pihole and mosquitto must run on the node that announces their MetalLB VIPs, so
-                    # the house already stops working when that node goes down. HA, authelia and its redis,
-                    # the crowdsec engine and zigbee2mqtt, left free to land on daniel-server, would make it
-                    # a second node whose loss breaks SSO and home automation. Pinning them costs no
-                    # availability the VIP pins had not already spent, and the pin moves with
-                    # k8s_primary_node. The `home-critical-workloads-pinned-to-the-vip-node`
-                    # row in tests/k8s/rendered_properties/_edge_property_rows.py derives the set from `tier`.
+                    # DECIDED: every Deployment of a home-critical entry is pinned to
+                    # k8s_primary_node, because Traefik, pihole and mosquitto run there for their
+                    # MetalLB VIPs, so the house already stops working when that node goes down.
                     "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
                     **workload.pod_shell(
                         tier_priority_class(ctx["services"], "home-assistant")
@@ -238,16 +210,9 @@ def deployment(ctx: Context) -> Manifest:
                             {"name": f"{name}-files", "configMap": {"name": name}}
                             for name, _, _, _ in TREES
                         ),
-                        # Both Secrets at /sec. The Google service account has a Secret
-                        # of its own because no Flux placeholder can carry it.
                         {
                             "name": "home-assistant-config-secrets",
-                            "projected": {
-                                "sources": [
-                                    {"secret": {"name": "home-assistant-secrets"}},
-                                    {"secret": {"name": "home-assistant-google-sa"}},
-                                ]
-                            },
+                            "secret": {"secretName": "home-assistant-secrets"},
                         },
                         {
                             "name": "home-assistant-config",

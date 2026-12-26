@@ -29,8 +29,6 @@ class ServiceConfig:
     RADARR_API_KEY: str = field(repr=False)
     ARR_FETCH_CONSECUTIVE: int
     ARR_TITLE_HOLD_GRACE_H: float
-    BAZARR_URL: str
-    BAZARR_API_KEY: str = field(repr=False)
     PROWLARR_URL: str
     PROWLARR_API_KEY: str = field(repr=False)
     PROWLARR_INDEXER_MIN_DOWN_MIN: float
@@ -93,12 +91,6 @@ def service_config(
         # is over 48h old, so a later "TBA title" hold is stuck. See
         # verdicts/service.py:queue_warnings for what turns the grace off.
         ARR_TITLE_HOLD_GRACE_H=_num("ARR_TITLE_HOLD_GRACE_H"),
-        # Bazarr holds its OWN copies of the *arr API keys on its PVC, so a rotation misses it and
-        # its SignalR client loops into an OOM kill; the only signal is the OOM tile, which clears
-        # an hour later.
-        # Header spelling is `X-API-KEY`, not `X-Api-Key`.
-        BAZARR_URL=_env("BAZARR_URL").rstrip("/"),
-        BAZARR_API_KEY=_env("BAZARR_API_KEY"),
         # Prowlarr's health notification has no duration grace, so this goes down only when an
         # indexer has FAILED for PROWLARR_INDEXER_MIN_DOWN_MIN, aged from Prowlarr's own
         # initialFailure.
@@ -106,12 +98,9 @@ def service_config(
         PROWLARR_URL=_env("PROWLARR_URL").rstrip("/"),
         PROWLARR_API_KEY=_env("PROWLARR_API_KEY"),
         PROWLARR_INDEXER_MIN_DOWN_MIN=_num("PROWLARR_INDEXER_MIN_DOWN_MIN"),
-        # Comma-separated indexer names (case-insensitive) never counted as offenders. For
-        # chronically flaky PUBLIC trackers whose backend routinely 503s/times-out past the
-        # sustained-down gate (e.g. The Pirate Bay's apibay.org) — they'd page every outage
-        # though the other indexers cover the same searches. Prowlarr's own all-indexers-down
-        # onHealthIssue is the backstop if every indexer, ignored or not, fails at once.
-        # Empty = ignore nothing.
+        # Comma-separated indexer names (case-insensitive) never counted as offenders, for public
+        # trackers that fail often while other indexers cover the same searches. The
+        # ArrHealthFailing rule is the backstop if every indexer fails at once. Empty = ignore none.
         PROWLARR_INDEXER_IGNORE=_env("PROWLARR_INDEXER_IGNORE"),
         # Seconds, from the role defaults. The lag bound exceeds the master CI run many times over;
         # the fetch bound is 15 builder runs.

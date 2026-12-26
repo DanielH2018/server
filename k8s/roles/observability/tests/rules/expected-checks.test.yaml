@@ -24,84 +24,80 @@ tests:
               origin: daniel-box
               service: daniel-box
               severity: critical
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-box: the expected-checks check is not reporting.'
               description: >-
-                expected-checks on daniel-box has written no verdict within its deadline, or its
-                result file lost its verdict or its deadline. Read `systemctl status` of the timer
-                `checks:` in hosts/components names for it. `expected-checks` means the host's list
-                itself is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: expected-checks
               origin: daniel-box
               service: daniel-box
               severity: warning
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-box: the expected-checks check is not reporting.'
               description: >-
-                expected-checks on daniel-box has written no verdict within its deadline, or its
-                result file lost its verdict or its deadline. Read `systemctl status` of the timer
-                `checks:` in hosts/components names for it. `expected-checks` means the host's list
-                itself is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: expected-checks
               origin: daniel-server
               service: daniel-server
               severity: critical
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-server: the expected-checks check is not reporting.'
               description: >-
-                expected-checks on daniel-server has written no verdict within its deadline, or its
-                result file lost its verdict or its deadline. Read `systemctl status` of the timer
-                `checks:` in hosts/components names for it. `expected-checks` means the host's list
-                itself is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: expected-checks
               origin: daniel-server
               service: daniel-server
               severity: warning
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-server: the expected-checks check is not reporting.'
               description: >-
-                expected-checks on daniel-server has written no verdict within its deadline, or its
-                result file lost its verdict or its deadline. Read `systemctl status` of the timer
-                `checks:` in hosts/components names for it. `expected-checks` means the host's list
-                itself is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: expected-checks
               origin: daniel-pi
               service: daniel-pi
               severity: critical
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-pi: the expected-checks check is not reporting.'
               description: >-
-                expected-checks on daniel-pi has written no verdict within its deadline, or its
-                result file lost its verdict or its deadline. Read `systemctl status` of the timer
-                `checks:` in hosts/components names for it. `expected-checks` means the host's list
-                itself is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: expected-checks
               origin: daniel-pi
               service: daniel-pi
               severity: warning
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-pi: the expected-checks check is not reporting.'
               description: >-
-                expected-checks on daniel-pi has written no verdict within its deadline, or its
-                result file lost its verdict or its deadline. Read `systemctl status` of the timer
-                `checks:` in hosts/components names for it. `expected-checks` means the host's list
-                itself is gone.
+                No current verdict. `expected-checks` means the check list is gone.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
+          - exp_labels:
+              check: expected-checks
+              origin: daniel-pi5
+              service: daniel-pi5
+              severity: critical
+            exp_annotations:
+              summary: 'daniel-pi5: the expected-checks check is not reporting.'
+              description: >-
+                No current verdict. `expected-checks` means the check list is gone.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
+          - exp_labels:
+              check: expected-checks
+              origin: daniel-pi5
+              service: daniel-pi5
+              severity: warning
+            exp_annotations:
+              summary: 'daniel-pi5: the expected-checks check is not reporting.'
+              description: >-
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
 
   # A healthy fleet fires nothing, from the first scrape to six hours in.
@@ -161,6 +157,24 @@ tests:
         values: '0+60x400'
       - series: 'homelab_check_deadline_seconds{check="ucf-dist", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '10800x400'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '1x400'
+      - series: 'homelab_check_expected_deadline_seconds{check="sd-card-health", severity="critical", instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '1500x400'
+      - series: 'homelab_check_success{check="sd-card-health", instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '1x400'
+      - series: 'homelab_check_last_run_timestamp_seconds{check="sd-card-health", instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '0+60x400'
+      - series: 'homelab_check_deadline_seconds{check="sd-card-health", instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '1500x400'
+      - series: 'homelab_check_expected_deadline_seconds{check="ucf-dist", severity="warning", instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '10800x400'
+      - series: 'homelab_check_success{check="ucf-dist", instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '1x400'
+      - series: 'homelab_check_last_run_timestamp_seconds{check="ucf-dist", instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '0+60x400'
+      - series: 'homelab_check_deadline_seconds{check="ucf-dist", instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '10800x400'
     alert_rule_test:
       - eval_time: 0m
         alertname: CheckFailed
@@ -185,9 +199,13 @@ tests:
   # the verdict, and for a check the list does not hold.
   - interval: 1m
     input_series:
+      - series: 'homelab_check_info{check="disk-health", unit="homelab-disk-health", about="Watches the root disk. Down means its use is over the threshold or df failed.", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x400'
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x400'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+        values: '0x400'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
@@ -232,13 +250,11 @@ tests:
               origin: daniel-box
               service: daniel-box
               severity: critical
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-box: the disk-health check failed.'
               description: >-
-                The last verdict of disk-health on daniel-box is down. Its result file is
-                /var/lib/node-exporter-textfile/disk-health.prom, and the journal of the
-                timer that hosts/components names for it under `checks:` holds the run.
+                Watches the root disk. Down means its use is over the threshold or df failed.
+                Read `journalctl -u homelab-disk-health` on daniel-box.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 15m
         alertname: CheckFailed
@@ -250,13 +266,11 @@ tests:
               origin: daniel-box
               service: daniel-box
               severity: critical
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-box: the disk-health check failed.'
               description: >-
-                The last verdict of disk-health on daniel-box is down. Its result file is
-                /var/lib/node-exporter-textfile/disk-health.prom, and the journal of the
-                timer that hosts/components names for it under `checks:` holds the run.
+                Watches the root disk. Down means its use is over the threshold or df failed.
+                Read `journalctl -u homelab-disk-health` on daniel-box.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: ucf-dist
@@ -265,13 +279,10 @@ tests:
               origin: daniel-box
               service: daniel-box
               severity: warning
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-box: the ucf-dist check failed.'
               description: >-
-                The last verdict of ucf-dist on daniel-box is down. Its result file is
-                /var/lib/node-exporter-textfile/ucf-dist.prom, and the journal of the
-                timer that hosts/components names for it under `checks:` holds the run.
+                Its last verdict is down. `checks:` in hosts/components names its timer.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 15m
         alertname: CheckNotReporting
@@ -281,9 +292,13 @@ tests:
   # verdict another alert judges.
   - interval: 1m
     input_series:
+      - series: 'homelab_check_info{check="disk-health", unit="homelab-disk-health", about="Watches the root disk. Down means its use is over the threshold or df failed.", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x400'
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x400'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+        values: '0x400'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
@@ -318,14 +333,10 @@ tests:
               own_rule: KubeletShutdownLockMissing
               service: daniel-box
               severity: warning
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-box: the kubelet-shutdown-lock check is not reporting.'
               description: >-
-                kubelet-shutdown-lock on daniel-box has written no verdict within its deadline, or its
-                result file lost its verdict or its deadline. Read `systemctl status` of the timer
-                `checks:` in hosts/components names for it. `expected-checks` means the host's list
-                itself is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 26m
         alertname: CheckNotReporting
@@ -337,14 +348,12 @@ tests:
               origin: daniel-box
               service: daniel-box
               severity: critical
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-box: the disk-health check is not reporting.'
               description: >-
-                disk-health on daniel-box has written no verdict within its deadline, or its
-                result file lost its verdict or its deadline. Read `systemctl status` of the timer
-                `checks:` in hosts/components names for it. `expected-checks` means the host's list
-                itself is gone.
+                Watches the root disk. Down means its use is over the threshold or df failed.
+                No current verdict: read `systemctl status
+                homelab-disk-health.timer`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: kubelet-shutdown-lock
@@ -354,14 +363,10 @@ tests:
               own_rule: KubeletShutdownLockMissing
               service: daniel-box
               severity: warning
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-box: the kubelet-shutdown-lock check is not reporting.'
               description: >-
-                kubelet-shutdown-lock on daniel-box has written no verdict within its deadline, or its
-                result file lost its verdict or its deadline. Read `systemctl status` of the timer
-                `checks:` in hosts/components names for it. `expected-checks` means the host's list
-                itself is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 26m
         alertname: CheckFailed
@@ -374,6 +379,8 @@ tests:
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x400'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+        values: '0x400'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
@@ -407,14 +414,10 @@ tests:
               origin: daniel-box
               service: daniel-box
               severity: critical
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-box: the disk-health check is not reporting.'
               description: >-
-                disk-health on daniel-box has written no verdict within its deadline, or its
-                result file lost its verdict or its deadline. Read `systemctl status` of the timer
-                `checks:` in hosts/components names for it. `expected-checks` means the host's list
-                itself is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 49m
         alertname: CheckNotReporting
@@ -426,14 +429,10 @@ tests:
               origin: daniel-box
               service: daniel-box
               severity: critical
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-box: the disk-health check is not reporting.'
               description: >-
-                disk-health on daniel-box has written no verdict within its deadline, or its
-                result file lost its verdict or its deadline. Read `systemctl status` of the timer
-                `checks:` in hosts/components names for it. `expected-checks` means the host's list
-                itself is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 51m
         alertname: CheckNotReporting
@@ -446,6 +445,8 @@ tests:
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x400'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+        values: '0x400'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
@@ -481,14 +482,10 @@ tests:
               origin: daniel-box
               service: daniel-box
               severity: critical
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-box: the disk-health check is not reporting.'
               description: >-
-                disk-health on daniel-box has written no verdict within its deadline, or its
-                result file lost its verdict or its deadline. Read `systemctl status` of the timer
-                `checks:` in hosts/components names for it. `expected-checks` means the host's list
-                itself is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
 
   # A check that keeps running but whose file loses its deadline fires, and so does one whose file
@@ -498,6 +495,8 @@ tests:
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x400'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+        values: '0x400'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
@@ -531,14 +530,10 @@ tests:
               origin: daniel-box
               service: daniel-box
               severity: critical
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-box: the disk-health check is not reporting.'
               description: >-
-                disk-health on daniel-box has written no verdict within its deadline, or its
-                result file lost its verdict or its deadline. Read `systemctl status` of the timer
-                `checks:` in hosts/components names for it. `expected-checks` means the host's list
-                itself is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: ucf-dist
@@ -547,14 +542,10 @@ tests:
               origin: daniel-box
               service: daniel-box
               severity: warning
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-box: the ucf-dist check is not reporting.'
               description: >-
-                ucf-dist on daniel-box has written no verdict within its deadline, or its
-                result file lost its verdict or its deadline. Read `systemctl status` of the timer
-                `checks:` in hosts/components names for it. `expected-checks` means the host's list
-                itself is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 20m
         alertname: CheckFailed
@@ -567,6 +558,8 @@ tests:
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x400'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+        values: '0x400'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x10 0x400'
@@ -614,6 +607,8 @@ tests:
         values: '0x400'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '0x400'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
       - series: 'homelab_check_expected_deadline_seconds{check="disk-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -651,13 +646,10 @@ tests:
               origin: daniel-box
               service: daniel-box
               severity: critical
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-box: the disk-health check failed.'
               description: >-
-                The last verdict of disk-health on daniel-box is down. Its result file is
-                /var/lib/node-exporter-textfile/disk-health.prom, and the journal of the
-                timer that hosts/components names for it under `checks:` holds the run.
+                Its last verdict is down. `checks:` in hosts/components names its timer.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 60m
         alertname: CheckFailed
@@ -673,6 +665,8 @@ tests:
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x400'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+        values: '0x400'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
@@ -704,26 +698,18 @@ tests:
               origin: daniel-box
               service: daniel-box
               severity: critical
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-box: the expected-checks check is not reporting.'
               description: >-
-                expected-checks on daniel-box has written no verdict within its deadline, or its
-                result file lost its verdict or its deadline. Read `systemctl status` of the timer
-                `checks:` in hosts/components names for it. `expected-checks` means the host's list
-                itself is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: expected-checks
               origin: daniel-box
               service: daniel-box
               severity: warning
-              shadow: 'true'
             exp_annotations:
               summary: 'daniel-box: the expected-checks check is not reporting.'
               description: >-
-                expected-checks on daniel-box has written no verdict within its deadline, or its
-                result file lost its verdict or its deadline. Read `systemctl status` of the timer
-                `checks:` in hosts/components names for it. `expected-checks` means the host's list
-                itself is gone.
+                No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting

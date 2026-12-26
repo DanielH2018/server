@@ -70,13 +70,11 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
   flaresolverr, such as `prowlarr-verify`, never joins the fence's allow list.
 - **A 429 from `prowlarr:9696/<id>/api` is Prowlarr's own failure backoff, not the site's.**
   Read Prowlarr's log for the failure that started it, such as a `Cloudflare protection
-  detected` line. Tokyo Toshokan's search page needs the FlareSolverr proxy's tag on the
-  indexer, which is UI state. The operator added it on 2026-12-10, and restoring a
-  `prowlarr-config` snapshot older than that drops it. A Query Limit adds 429s rather than
-  removing them.
+  detected` line. An indexer reaches FlareSolverr only when it carries that proxy's tag, which
+  is UI state. A Query Limit adds 429s rather than removing them.
 - **A flaresolverr `Timeout after 60.0 seconds` line names no indexer.** Prowlarr's
   `Request for <indexer> failed with exception ... flaresolverr:8191` line in the same second
-  names it. On 2026-12-10 and 12-11 every such timeout was 1337x's, not Tokyo Toshokan's.
+  names it. On 2026-12-10 and 12-11 every such timeout was 1337x's.
 - **Move each Deployment's `progressDeadlineSeconds` with the wait.** Both read
   `k8s/roles/prowlarr/builder.py:ROLLOUT_TIMEOUT`, 780s for a cold pull.
 - **Size flaresolverr's memory from a burst, not from steady state.** A full deploy hands a

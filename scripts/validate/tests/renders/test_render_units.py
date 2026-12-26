@@ -230,7 +230,6 @@ def test_run_fails_closed_when_systemd_analyze_missing(monkeypatch):
 
 
 def test_run_writes_its_rendered_units_on_disk(tmp_path, monkeypatch):
-    # /tmp is a tmpfs with a per-user quota that other sessions' files can fill.
     log = tmp_path / "verified"
     tools = fake_bin(
         tmp_path,

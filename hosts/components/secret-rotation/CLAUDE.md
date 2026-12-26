@@ -16,8 +16,8 @@
   before it reads anything. The audit changes no state, so it holds no lock.
 - **Required evidence, every run:** a `status=<up|down>` line tagged secret-rotation-audit in the
   journal, and secret-rotation-audit.prom in node_exporter's textfile directory, which
-  SecretRotationAuditFailed and SecretRotationAuditNotReporting read.
-  The kit check writes recovery-kit.prom, which RecoveryKitStale reads, and logs a
+  `CheckFailed` and `CheckNotReporting` read.
+  The kit check writes recovery-kit.prom, which the same rules read, and logs a
   `recovery-kit: status=down` line in the same journal when the stamp is missing or too old.
 - **Next-run review:** a `down` verdict names its cause on the summary line. An overdue secret is
   rotated by the runbook in docs/deploy/secret-rotation.md, and the verdict clears within 30 minutes.

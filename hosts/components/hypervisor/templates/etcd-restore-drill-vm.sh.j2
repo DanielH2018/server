@@ -6,10 +6,10 @@
 #        etcd-restore-drill-vm.sh --rehearse-suc --repo DIR --rendered DIR --expect upgrade|red
 #                                 [--guest-version VERSION] [--plan NAME]
 #        etcd-restore-drill-vm.sh --rehearse-bootstrap --repo DIR
-# With no arguments it is the monthly drill. homelab-etcd-restore-drill.service (schedule
-# etcd_drill_full_cron) runs it as root on daniel-server, and its output goes to the journal.
-# Running it by hand starts a real guest and a real
-# restore. Exit 0 = the drill passed; the evidence of each run is under LOG_ROOT/<utc-run-id>/.
+# With no arguments it is the monthly drill. homelab-etcd-restore-drill.service runs it as root on
+# daniel-server, and its output goes to the journal. Running it by hand starts a real guest and a
+# real restore. Exit 0 = the drill passed; the evidence of each run is under
+# LOG_ROOT/<utc-run-id>/.
 #
 # The drill itself is scripts/backup/etcd_restore_drill.sh, which restores the newest off-box
 # snapshot into a scratch data-dir and reads the object graph back. It cannot pass beside a live
@@ -46,7 +46,7 @@
 # Non-zero = it could not be written. A rehearsal writes no verdict, so it exits non-zero when it
 # fails. Each verdict is written to
 # $TEXTFILE_DIR/<etcd-restore-drill-vm|etcd-restore-drill-egress-fence>.prom for node_exporter's
-# textfile collector, which the EtcdRestoreDrill* rules in other-setup-checks.yaml read.
+# textfile collector, which CheckFailed and CheckNotReporting read.
 #
 # --rehearse-suc is the operator's rehearsal of the system-upgrade Plan, never scheduled.
 # It builds the same guest behind the same fence, installs k3s at --guest-version (default: the
@@ -147,10 +147,9 @@ FENCE_SERVICE_URL="{{ hypervisor_etcd_drill_fence_service_url }}"
 FENCE_VERDICT=not-checked
 TAG=etcd-restore-drill-vm
 # Two verdicts (drill, egress fence): the syslog tag is shared and a check file takes one verdict.
-# DEADLINE_S is the monthly cadence plus slack (etcd_drill_full_deadline_s).
 CHECK_DRILL=etcd-restore-drill-vm
 CHECK_FENCE=etcd-restore-drill-egress-fence
-DEADLINE_S={{ etcd_drill_full_deadline_s }}
+DEADLINE_S={{ checks["etcd-restore-drill-vm"].deadline_s }}
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
 
 # DECIDED: a rehearsal writes no textfile verdict and no stamp. Both verdicts and the stamp answer
@@ -292,19 +291,16 @@ ssh_agent() {
 # been fenced off answers from nowhere, which is indistinguishable from a fence that holds. Each
 # cluster target is therefore dialled from daniel-server too, where kube-proxy's DNAT makes it
 # reachable at all.
+# An unproven target is named in egress-fence.log and in this run's own status line, as
+# `fence=hold,unproven=<labels>`. Staleness never hides a leak: a target that answers from inside
+# the guest is a leak whether or not it is stale.
 #
 # DECIDED: a leak aborts the run before any credential is staged; a target that answers from
-# NEITHER side is reported and not fatal. Staleness only degrades the meaning of a NEGATIVE — a
-# target answering from inside the guest is a leak whether or not it is stale, so leak detection
-# survives it — and losing a month of restore-drill coverage because a ClusterIP moved is the
-# worse trade. An unproven target is named per-target in egress-fence.log and rides along in this
-# run's own status line as `fence=hold,unproven=<labels>`.
-#
+# NEITHER side is reported and not fatal, because losing a month of restore-drill coverage to a
+# ClusterIP that moved is the worse trade.
 # DECIDED: the fence verdict is a check of its own, etcd-restore-drill-egress-fence, which the
-# EtcdRestoreDrillEgressFence* rules read. The drill's verdict cannot express the non-fatal half:
-# an unproven range leaves the drill PASSING, so the only record that a fenced range went
-# unmeasured would be the message text of a green verdict, which alerts nobody. The leg exists so
-# that an unmeasured fence does not read as a held one. report_fence above carries the wiring.
+# EtcdRestoreDrillEgressFence* rules read. An unproven range leaves the drill PASSING, so the
+# drill's own verdict would alert nobody.
 
 fence_curl() { printf 'curl -sk --max-time %s -o /dev/null %s' "$FENCE_PROBE_TIMEOUT" "$1"; }
 

@@ -187,10 +187,8 @@ def cmd_show(args: argparse.Namespace, tools: FindingsTools) -> int:
         return 3
     if args.brief:
         # The fan-out brief's block, for a session working the issue by hand.
-        # DECIDED: a call-time import. `precomputed` reaches land.sh's classifier, which
-        # reads the `k8s/` tree through `lib.render_guard`. Another repo's batch runs
-        # findings.py from a snapshot holding only `launch.SNAPSHOT_PATHS`, with no `k8s/`,
-        # and a module-level import crashed every subcommand there on import.
+        # DECIDED: a call-time import. `precomputed` reads the `k8s/` tree through land.sh's
+        # classifier, and another repo's batch runs findings.py from a snapshot without it.
         from dev.findings_lib.precomputed import precomputed
 
         block = precomputed(cited_paths(issue.body, tools.tracked()))

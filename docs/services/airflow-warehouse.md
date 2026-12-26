@@ -10,18 +10,17 @@ follows. This page holds why the warehouse exists, the decisions behind it, and 
 
 | Source | Retention |
 |---|---|
-| Prometheus | 30d, with an 11GB size cap as the safety net |
+| Prometheus, drive SMART readings included | 30d, with an 11GB size cap as the safety net |
 | Claude Code OTEL telemetry | ~30d |
 | Home Assistant recorder | 7 days (`configuration.yaml:145`) |
-| Scrutiny SMART history | daily for about six days, then sparser; on `scrutiny-influxdb-data`, which is not backed up |
 | GitHub PRs and CI runs | kept by GitHub, but costly to query live |
 | Traefik and CrowdSec counters | Prometheus, as above |
 | Pi-hole query DB | FTL default 91 days; the pihole role sets no `database.maxDBdays` |
 
 ## Decisions
 
-- **Hand-written Jinja manifests, not the Helm chart.** No role uses Helm, and Flux applies
-  only rendered output.
+- **Manifests from the role's own `builder.py`, not the Helm chart.** No role uses Helm, and Flux
+  applies only rendered output.
 - **KubernetesExecutor.** No idle workers, and no Redis or Celery.
 - **Four components:** api-server, scheduler, dag-processor and Postgres. Airflow's
   deferred-task process and its metrics emitter are off.
@@ -36,7 +35,7 @@ follows. This page holds why the warehouse exists, the decisions behind it, and 
   in about 14 years. The operator ruled out a monthly `airflow db clean` job on 2026-12-23. The
   `PVCFull` alert (`k8s/roles/observability/files/rules/storage.yaml`) reopens the question.
 - **The claim is backed up daily to R2.** Airflow is not home-critical, so its entry
-  declares the claim in `r2_backup_claims`. Scrutiny and Home Assistant discard daily data
+  declares the claim in `r2_backup_claims`. Home Assistant discards its data
   within a week, so a week-old restore would lose days nothing re-derives.
 - **The backfill window is read from the source, not declared.** Prometheus deletes whole
   blocks, and its size cap can delete one early, so the DAG reads
@@ -98,16 +97,17 @@ follows. This page holds why the warehouse exists, the decisions behind it, and 
   `check` fails a day with fewer than
   `k8s/roles/airflow/files/dags/homelab_warehouse/edge_counts.py:MIN_DAILY_REQUESTS` Traefik
   requests or no bouncer requests, since both run all day.
-- **`smart_daily_rollup`** loads `smart.attribute_daily`, one row per day, disk and SMART
-  attribute, from Scrutiny by ClusterIP through the `scrutiny` entry's `netpol_from` entry. Scrutiny keeps a
-  reading for each day only for about the last
-  `k8s/roles/airflow/files/dags/homelab_warehouse/smart_history.py:DAILY_DAYS` days, then
-  points days apart, then one a month. Scrutiny stamps a reading with the end of its one-day
-  window, so a reading stamped midnight belongs to the day that ended then. A day older than
-  the daily window is skipped, because the sparse points lie two or more days after their
-  readings, and a skipped day keeps the rows it has. The collector reads each disk at 00:00
-  UTC, so a day's row is the disk's state as that day starts, and the day's writes are the
-  next row minus this one.
+- **`smart_daily_rollup`** loads `smart.attribute_daily`, one row per day, drive and SMART
+  attribute, from `smartctl-exporter`'s series in Prometheus. A day's row is the reading in
+  force at 00:00 UTC, so it is the drive's state as that day starts, and the day's writes are
+  the next row minus this one. With no reading at midnight, the row is the first one taken
+  later that day. The drive's key, `wwn`, is its serial number in lower case. The load refuses
+  a day with no reading from a host, and a day before
+  `k8s/roles/airflow/files/dags/homelab_warehouse/smart_history.py:FIRST_DAY` is skipped.
+  **HISTORY —** Rows before that day came from Scrutiny, which this homelab no longer runs.
+  They carry six more attributes, which the exporter does not serve: `controller_busy_time`,
+  `critical_comp_time`, `host_reads`, `host_writes`, `unsafe_shutdowns` and
+  `warning_temp_time`.
 - **`dns_daily_rollup`** loads `dns.counts_daily` from both Pi-hole instances' query
   databases, which keep 91 days: each day's total, blocked and client counts, every client's
   queries, permitted and blocked summed, and the top

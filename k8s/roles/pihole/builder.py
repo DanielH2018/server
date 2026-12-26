@@ -193,7 +193,8 @@ def pihole(ctx: Context) -> Manifest:
         "envFrom": [{"secretRef": {"name": "pihole-env"}}],
         # Root by image design: start.sh sets file caps (SETFCAP) and chowns /etc/pihole
         # before dropping. No NET_RAW: that was for DHCP raw sockets and this pod is
-        # DNS-only.
+        # DNS-only. KILL lets start.sh signal FTL, which runs as pihole: without it the pod runs
+        # out its whole grace and FTL is killed with its query database open.
         "securityContext": workload.hardened_security_context(
             writable_root=(
                 "start.sh exits when setcap cannot write /usr/bin/pihole-FTL, and the operator"
@@ -202,6 +203,7 @@ def pihole(ctx: Context) -> Manifest:
             add=[
                 "CHOWN",
                 "DAC_OVERRIDE",
+                "KILL",
                 "NET_ADMIN",
                 "NET_BIND_SERVICE",
                 "SETFCAP",
@@ -330,19 +332,10 @@ def deployment(ctx: Context, name: str, claim: str) -> Manifest:
                     }
                 },
                 "spec": {
-                    # Pinned to the VIP-announcing node while the MetalLB L2Advertisement is
-                    # pinned to daniel-box: with externalTrafficPolicy Local, a VIP-backed
-                    # pod on the other node makes the announcer DROP all forwarded LAN
-                    # traffic (the post-boot DNS blackout).
+                    # Two instances guard against a rollout, not against node loss.
                     # DECIDED: permanent posture (operator 2026-08-14) — with ETP Local
-                    # load-bearing for client IPs, announcement and placement stay on one
-                    # node as a unit; this pin only ever moves together with the
-                    # L2Advertisement nodeSelector.
-                    # BOTH instances pin here, deliberately. Every VIP is announced from a
-                    # single node (k8s/roles/metallb/builder.py, marked PERMANENT), and
-                    # externalTrafficPolicy: Local means a pod on the other node would
-                    # receive nothing. Redundancy here is against a rollout, not against
-                    # node loss.
+                    # load-bearing for client IPs, announcement and placement stay on one node as
+                    # a unit; this pin moves only together with the L2Advertisement nodeSelector.
                     "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
                     # Edge/auth/DNS eviction ordering; see k8s/roles/cluster-base/builder.py.
                     **workload.pod_shell(tier_priority_class(ctx["services"], NAME)),
@@ -383,12 +376,13 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     the `pihole` and `pihole-2-web` Services, each of which selects one instance, so it needs
     neither `pods/exec` nor a Role.
 
-    DECIDED: the spec carries `roll_digest8` of the inputs that roll either instance: both
-    Deployments, the `pihole-dns-config` ConfigMap and the `pihole-env` Secret. So the
-    reconcile runs on every revision that rolls a Pi-hole, and the declaration itself renames
-    the ConfigMap and with it the Job. A run that finds everything declared writes nothing and
-    rebuilds nothing. The accepted gap: a lost `pihole-etc` volume with no roll gets no
-    reconcile until the next revision, because nothing in the render moves.
+    DECIDED: the spec carries `roll_digest8` of the inputs that roll either instance, so the
+    reconcile runs on every revision that rolls a Pi-hole. The accepted gap: a lost `pihole-etc`
+    volume gets no reconcile until a later revision rolls one.
+
+    Those inputs are both Deployments, the `pihole-dns-config` ConfigMap and the `pihole-env`
+    Secret. The declaration itself renames the ConfigMap and with it the Job. A run that finds
+    everything declared writes nothing and rebuilds nothing.
 
     DECIDED: the pod carries `app: pihole-gravity`, which netpol-baseline's `pihole` fence
     admits on port 80. The caller census is two dials, to pihole:80 and pihole-2-web:80, both
@@ -482,22 +476,26 @@ def precheck(ctx: Context) -> dict[str, list[Manifest]]:
     deadlock on an instance 2 that only `pihole-deferred` creates. Otherwise it waits up to
     300s for one ready, non-terminating pihole-2 endpoint, then fails.
 
+    Deleting the failed Job does not release the hold, because Flux recreates it under the same
+    name.
+
     DECIDED: a failed guard holds `pihole`, and with it `pihole-deferred`, which depends on
     `pihole`. The cost is a down pihole-2 that a later revision rolling instance 1 would fix:
-    that revision cannot reach pihole-2 while the guard fails, and deleting the failed Job does
-    not help, because Flux recreates it under the same name.
+    that revision cannot reach pihole-2 while the guard fails.
 
-    DECIDED: the break-glass is a role default, `pihole_k8s_sibling_guard`. Set to `false` in
-    a PR, it renders no ConfigMap and no Job, and Flux prunes the failed Job. The RBAC still
-    renders, so the restore revision changes nothing but the Job. A default rather than an
-    `-e`, because Flux takes no `-e`; the two PRs that bracket the bypass record when the guard
-    was off.
+    DECIDED: the break-glass is a role default, `pihole_k8s_sibling_guard`, set to `false` in a
+    PR, because Flux takes no `-e`.
 
-    DECIDED: the spec carries `roll_digest8` of instance 1's roll inputs alone: its
-    Deployment, the shared ConfigMap and the `pihole-env` Secret. So the guard runs on every
-    revision that rolls instance 1, and a guard that kept its name would satisfy `dependsOn`
-    with the previous revision's pass. A revision that changes only instance 2's Deployment
-    keeps the name, so a fix to a down pihole-2 is not held by the pihole-2 it fixes.
+    With it `false`, the render holds no ConfigMap and no Job, and Flux prunes the failed Job. The
+    RBAC still renders, so the restore revision changes nothing but the Job.
+
+    DECIDED: the spec carries `roll_digest8` of instance 1's roll inputs alone, so a revision
+    that changes only instance 2's Deployment keeps the Job's name, and the guard does not hold
+    a fix to a down pihole-2.
+
+    Those inputs are its Deployment, the shared ConfigMap and the `pihole-env` Secret. The guard
+    runs on every revision that rolls instance 1. A guard that kept its name would satisfy
+    `dependsOn` with the previous revision's pass.
 
     It dials only the API server, which no egress fence guards on this cluster, so it needs no
     fence peer.

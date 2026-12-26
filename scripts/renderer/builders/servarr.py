@@ -1,4 +1,4 @@
-"""The shapes the *arr apps share: their Deployment, exportarr sidecar and notification seed.
+"""The shapes the *arr apps share: their Deployment and exportarr sidecar.
 
 sonarr, radarr and lidarr call `deployment`. prowlarr writes its own Deployment, because it
 mounts no media and prefers a node, and takes the sidecar, the login env and the Allowed Hosts
@@ -7,18 +7,14 @@ env from here.
 
 import copy
 import hashlib
-import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 
-from lib import yaml_fast
-from lib.json_types import as_object
 from renderer.builders import workload
 from renderer.builders.role import Context, Manifest
-from renderer.renderer_lib.digest_job import digest_job, secret_digests
+from renderer.renderer_lib.digest_job import secret_digests
 
 METRICS_PORT = 9707
 EXPORTARR_MOUNT = "/opt/exportarr"
-WEBHOOK_KEY = "arr_discord_webhook_url"
 # The kubelet sends the pod IP as Host, which Allowed Hosts rejects.
 PROBE_HOST_HEADER = [{"name": "Host", "value": "localhost"}]
 
@@ -139,9 +135,10 @@ def deployment(
         "image": workload.built_image(ctx, app),
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
-        # The s6 privilege-drop set.
+        # The s6 privilege-drop set, with KILL so root's s6 can signal abc: without it the pod
+        # runs out its whole grace and is killed with its database open.
         "securityContext": workload.hardened_security_context(
-            add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
+            add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE", "KILL"],
         ),
         "env": [
             # Still read: the init re-owns /config to abc on every start.
@@ -219,10 +216,9 @@ def login_env(ctx: Context) -> list[Manifest]:
     from a trusted network. A request that carries the header from anywhere else gets the
     form, so without the third entry every client of Traefik does.
 
-    DECIDED: trust the pod network, where Traefik runs, and no wider range (operator,
-    2026-12-22, #12797). Traefik's pod address changes on every reschedule, so no narrower
-    range holds. It gives a pod nothing new: one that sends no header already skips the
-    form, and the app's caller fence is what keeps pods out.
+    DECIDED: trust the pod network, where Traefik runs, and no wider range, because Traefik's pod
+    address changes on every reschedule. It gives a pod nothing new: one that sends no header
+    already skips the form, and the app's caller fence keeps pods out.
     """
     prefix = ctx["container_item"]["name"].upper()
     return [
@@ -313,15 +309,12 @@ def exportarr(ctx: Context, app: str, additional_metrics: bool = False) -> Manif
         "resources": {
             "requests": {"cpu": "5m", "memory": "24Mi"},
             # Without a CPU limit the namespace LimitRange default of 2 CPUs applies.
-            # DECIDED: size this cap against the CFS quota per PERIOD, never against the
-            # average rate. The sidecar does all its work in one burst per scrape, so a 24h
-            # mean of ~0.5 millicores hides a burst that a per-period quota throttles. 100m
-            # is 10ms of CPU per 100ms period and sonarr's scrape costs 25-86ms, so it
-            # spills across 4-7 periods and is throttled. 500m is 50ms per period, so most
-            # sonarr scrapes fit in one. It is a limit, so an idle sidecar costs no more.
+            # Memory: twice the peak of lidarr's, because an OOM kill ends the container and takes
+            # the app out of its Service.
             #
-            # Memory: twice the 49Mi peak of lidarr's, because an OOM kill ends the container
-            # and takes the app out of its Service.
+            # DECIDED: size this cap against the CFS quota per PERIOD, never against the
+            # average rate, because the sidecar does all its work in one burst per scrape, which a
+            # small per-period quota throttles.
             "limits": {"cpu": "500m", "memory": "128Mi"},
         },
     }
@@ -356,102 +349,3 @@ def key_digest8(ctx: Context, keys: Sequence[str]) -> str:
         raise ValueError(f"no secret is named {missing[0]}")
     lines = [f"{key} {held[key]}" for key in keys]
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:8]
-
-
-def notification(
-    ctx: Context,
-    defaults_text: str,
-    scripts: Mapping[str, str],
-    deployment_digest8: str,
-) -> list[Manifest]:
-    """arr-notification's webhook Secret, and the seed Job that reads it, for the entry's app.
-
-    The Job declares the app's Discord notification after each revision that rolls the app.
-    It runs as `<app>-verify` and carries that label, so the one `<app>-verify` peer in the
-    app's `netpol_from` admits it.
-
-    DECIDED: the script and the declared values come from arr-notification's files, which
-    the app's builder reads, not from the renderer. The read puts those files in each app's
-    render, so a change there redeploys all four apps. A renderer argument for one role's
-    script would be a special case for four readers.
-
-    DECIDED: the API key comes from `<app>-exportarr`, which the app's own render applies,
-    as sonarr's verify Job does (its `builder.py` says why). The webhook has no such Secret,
-    so the Secret `<app>-notification` carries it by substitution. That placeholder makes
-    `<app>-verify` substitute, which gives it `substituteFrom` and the `cluster-vars` edge.
-
-    DECIDED: the spec also embeds the ciphertext digest of
-    `arr_discord_webhook_url`, so a rotation of that key alone renames the Job and the seed
-    writes the new URL into the app's database. The rendered `<app>-notification` Secret
-    cannot carry it: it reads a placeholder in the placeholder render and a stub in the
-    stub render, and neither moves when the key rotates.
-
-    The caller reads arr-notification's two files, so that the role's own builder holds its
-    edge to that role, where `lib.k8s_lookups` reads it.
-
-    Args:
-        ctx: The render context of the role's `verify(ctx)`.
-        defaults_text: The text of arr-notification's `defaults/main.yml`.
-        scripts: arr-notification's `files/seed_arr_notification.py` and what it imports.
-        deployment_digest8: `renderer_lib.digest8.digest8` of the app's Deployment, which renames the Job
-            whenever the Deployment changes.
-
-    Raises:
-        ValueError: No secret has the webhook key as its name.
-    """
-    app = ctx["container_item"]["name"]
-    defaults = as_object(
-        yaml_fast.safe_load(defaults_text), "arr-notification defaults"
-    )
-    env = [
-        {"name": "ARR_APP", "value": app},
-        # The Service by its cluster name. The script appends the app's port.
-        {
-            "name": "ARR_HOST",
-            "value": f"{app}.{ctx['k8s_namespace']}.svc.cluster.local",
-        },
-        workload.secret_env("ARR_API_KEY", f"{app}-exportarr", "api_key"),
-        workload.secret_env(
-            "ARR_DISCORD_WEBHOOK_URL", f"{app}-notification", "webhook_url"
-        ),
-        {"name": "ARR_NOTIFICATION_NAME", "value": defaults["arr_notification_name"]},
-        {"name": "ARR_NOTIFICATION_USERNAME", "value": app.capitalize()},
-        {
-            "name": "ARR_NOTIFICATION_TRIGGERS",
-            "value": json.dumps(defaults["arr_notification_triggers"]),
-        },
-        {
-            "name": "ARR_NOTIFICATION_INCLUDE_HEALTH_WARNINGS",
-            "value": str(defaults["arr_notification_include_health_warnings"]).lower(),
-        },
-        {"name": "ARR_DEPLOYMENT_DIGEST8", "value": deployment_digest8},
-        {"name": "ARR_WEBHOOK_DIGEST8", "value": key_digest8(ctx, [WEBHOOK_KEY])},
-    ]
-    secret: Manifest = {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": {
-            "name": f"{app}-notification",
-            "namespace": ctx["k8s_namespace"],
-        },
-        "type": "Opaque",
-        "stringData": {"webhook_url": ctx[WEBHOOK_KEY]},
-    }
-    seed = digest_job(
-        ctx,
-        f"{app}-notification-seed",
-        scripts,
-        # One retry: the seed adopts and never deletes, so a second run writes only what is
-        # still missing. The deadline stays under the 600s every `<tag>-verify`
-        # Kustomization waits.
-        {"backoffLimit": 1, "activeDeadlineSeconds": 300},
-        env,
-        sa=f"{app}-verify",
-        container="seed",
-        annotations={
-            "homelab/job-kind": "mutation",
-            "homelab/rerun-safe": "k8s/roles/arr-notification/tests/test_seed_job.py"
-            "::test_a_second_run_changes_nothing",
-        },
-    )
-    return [secret, *seed]

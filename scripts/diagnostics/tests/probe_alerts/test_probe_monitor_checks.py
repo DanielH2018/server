@@ -80,9 +80,9 @@ def test_a_gate_with_no_row_of_its_own_does_not_explain_a_zero():
 
 
 def test_a_run_older_than_its_deadline_is_stale_and_fails():
-    text, code = _report(_check("scrutiny", age=901))
+    text, code = _report(_check("speedtest", age=901))
     assert code == PROBE_FAILED
-    assert "stale: past 900s" in _line(text, "scrutiny")
+    assert "stale: past 900s" in _line(text, "speedtest")
 
 
 def test_a_streak_line_from_the_rows_newest_cycle_is_its_note():
@@ -125,9 +125,9 @@ def test_a_live_row_this_checkout_lacks_is_not_called_ruleless():
 
 
 def test_a_table_row_with_no_series_reads_not_exported():
-    text, code = _report(_check("n8n"), names=["n8n", "bazarr"])
+    text, code = _report(_check("n8n"), names=["n8n", "speedtest"])
     assert code == PROBE_OK
-    assert _line(text, "bazarr").endswith("not exported")
+    assert _line(text, "speedtest").endswith("not exported")
 
 
 def test_a_name_narrows_the_rows_and_an_unknown_one_is_refused():

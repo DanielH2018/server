@@ -19,8 +19,8 @@ import sys
 import time
 from collections.abc import Callable
 from enum import StrEnum
-from pathlib import Path
 
+from dev.fanout_lib.hook_proof import hook_problem, refusal, user_settings_file
 from dev.fanout_lib.update_wait import wait_for_update
 from lib.cli_help import answer_help
 
@@ -53,9 +53,8 @@ def merged_attributes(*labels: str) -> str:
     read here because the `--settings` copy `labelled` writes outranks it, so the agent
     user's `process.owner=claude` would otherwise be lost.
     """
-    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
     try:
-        from_settings = json.loads((config / "settings.json").read_text())["env"][
+        from_settings = json.loads(user_settings_file().read_text())["env"][
             ATTRIBUTES_ENV
         ]
     except OSError, ValueError, KeyError, TypeError:
@@ -109,15 +108,20 @@ def main(
     argv: list[str],
     execvp: Callable[[str, list[str]], object] = os.execvp,
     sleep: Callable[[float], None] = time.sleep,
+    prove: Callable[[list[str]], str] = hook_problem,
 ) -> None:
     """Replace this process with `argv[1:]`, labelled as plain batch `argv[0]`.
 
-    It first waits out a Claude Code update (`update_wait.wait_for_update`).
+    It first waits out a Claude Code update (`update_wait.wait_for_update`). When `prove` says the
+    session would run without its hooks, it prints a failed report and exits 1 instead.
     """
     answer_help(__doc__, argv[:1])
     batch, *command = argv
     labelled_argv = labelled(command, batch_attributes(batch))
     wait_for_update(sleep)
+    if problem := prove(command):
+        print(json.dumps(refusal(problem)))
+        sys.exit(1)
     execvp(labelled_argv[0], labelled_argv)
 
 
