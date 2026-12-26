@@ -1,4 +1,4 @@
-# Production backprop
+# From Production Signals to Findings
 
 `scripts/dev/backprop.py` compares production signal with a stated target, attributes each
 gap to the file that owns it, and files the gap into the findings register. Fan-out then
@@ -11,8 +11,7 @@ Almost every signal the homelab produces ends at a page, a gauge or a person. Al
 monitor-bridge checks, autofix-bridge actions, landing verdicts, `DEPLOY_HOLD`, flaky CI
 reruns and Claude telemetry all measure a gap. None of them files it. The one automatic
 issue filer, `scripts/dev/scheduled_report.py`, opens a bot-authored issue that the
-register does not read. Prometheus held 609 alert episodes across 193 alerts in the 14 days
-to 2026-12-02, and nothing counted how often an alert fired and cleared.
+register does not read. This tool counts what recurs and files it.
 
 ## Alert recurrence
 
@@ -35,11 +34,6 @@ An alert that is meant to fire and clear often on one service gets its own budge
 `scripts/dev/backprop_lib/alert_signal.py:BUDGET_OVERRIDES`, keyed by alert and service, with
 the reason beside it. The same alert on another service keeps its severity's budget. Closing an
 alert's finding as accepted silences the alert; an override only raises its threshold.
-
-**HISTORY —** the design approved on 2026-12-02 put the budget on the rule as an annotation.
-That would rewrite the Prometheus rules ConfigMap, and restart Prometheus through a k8s
-deploy, on every budget change, and 28 rule test files compare annotation sets whole. The
-table keeps the budget beside the code that reads it.
 
 ## Landing verdicts
 
@@ -142,10 +136,10 @@ title must be about the alert.
 
 A title that names the alert with a service in parentheses, as the tool's own titles do,
 matches only that service. A fixed finding that mentions the alert in passing, such as
-#8252 ("wg-easy's ExtraProbeFailed flaps with PiLoadHigh"), is no evidence about the alert,
+one titled "wg-easy's ExtraProbeFailed flaps with PiLoadHigh," is no evidence about the alert,
 because it fixed something else. A ruling counts when its title names the service, because
-the operator often rules on a host's state rather than on one alert: #8234 ("daniel-pi runs
-saturated") names `PiLoadHigh` only in its body, and it silences both `PiLoadHigh` and
+the operator often rules on a host's state rather than on one alert: a ruling titled "daniel-pi runs
+saturated" names `PiLoadHigh` only in its body, and it silences both `PiLoadHigh` and
 `SystemdUnitsFailed` on `daniel-pi`. This errs toward silence. To bring an alert back, reopen
 or retitle the ruling.
 
@@ -204,9 +198,6 @@ daniel-box, as the checkout owner with that user's own gh login. Its `CLAUDE.md`
 Autonomous-role contract. The run is weekly because each signal reads a 7-day window: a daily
 run would count each occurrence seven times and re-observe each open finding every day.
 
-**HISTORY —** on 2026-12-02 the operator chose to file with their own token rather than make
-the register accept the agent's `claudemachineacct1` account as a second author.
-
 The tool writes findings, never code. Fan-out's review phase and `land.sh` stay between a
 finding and production.
 
@@ -236,11 +227,19 @@ reports. A run under the agent's
   settings rule or a headless refusal in an SDK-hosted session, and a read is cut
   off at its `--limit`. A weekly prompt count would measure a proxy, so the hooks signal reads
   hook errors instead.
-- **`ci_rerun_jobs`.** Fan-out has recorded one rerun ever, and its outcome was never set. The
+- **`ci_rerun_jobs`.** Fan-out records almost no reruns, so there is nothing to count. The
   sweep signal reads the nightly sweep's failures instead.
 - **`shadow.jsonl`, the episode log the triage poller writes.** Its owner, `claude-triage-ctl`, is the only reader,
   and widening that access is a change to the triage component, not to this tool.
 
 `scripts/dev/scheduled_report.py` stays. It reports each red sweep on the day it happens,
 while the sweep signal reports a failure that keeps coming back, so neither replaces the
-other. This tool retires no code.
+other.
+
+## Why it works this way
+
+- **The budgets live in the code, not on the alert rules** (2026-12-02). A budget annotation on a
+  rule would restart Prometheus through a k8s deploy on every budget change, and rule tests compare
+  annotation sets whole.
+- **The tool files with the operator's own token** (operator, 2026-12-02), so the register does not
+  accept the agent's `claudemachineacct1` account as a second author.

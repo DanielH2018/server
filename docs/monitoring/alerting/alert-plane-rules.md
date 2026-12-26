@@ -1,9 +1,9 @@
-# Alert plane rule catalogue
+# Alert Rules
 
-This page holds the catalogue and the cutover history behind the alert-plane rules in
-`k8s/roles/observability/CLAUDE.md`. That file keeps the rules a session follows when it edits
-the alert plane. This page lists which rule file holds which alerts and which inhibits mute which
-alerts.
+Prometheus and the `loki-homelab` ruler evaluate the alert rules, and Alertmanager sends what
+fires to Discord and email. This page says how an alert reaches you, which rule file holds which
+alerts, which inhibits mute which alerts, and how a host check reports.
+`k8s/roles/observability/CLAUDE.md` holds the rules for editing the alert plane.
 
 ## Alertmanager and kube-state-metrics wiring
 
@@ -74,7 +74,7 @@ To take one reading from a check by hand, set `HOMELAB_RECHECK=1` in its environ
 
 `WarningUnresolved` in `files/rules/alerting-meta.yaml` reads firing warnings from `ALERTS` and
 escalates each one that holds for 48 hours, so it reaches Discord and email instead of
-repeating in Discord alone (#8218). It moves the source's name and service to `escalated_from`
+repeating in Discord alone. It moves the source's name and service to `escalated_from`
 and `escalated_service`, and carries `service="alert-escalation"`, a tag no health gate reads.
 To silence one escalation, match `escalated_from`. Every firing notification ends with a Karma
 link, which `homelab.tmpl` filters to the escalated warning here, because `ALERTS` carries no
@@ -89,7 +89,7 @@ the escalation.
 ## Host-plane rule tables
 
 `WiredLinkDown` takes one copy per node whose host_vars set
-`k3s_node_static_link`, reading that link's `carrier` and `operstate` (#5124).
+`k3s_node_static_link`, reading that link's `carrier` and `operstate`.
 `WiredGatewayUnreachable` takes the same nodes and reads the `wired-gateway` check, which pings
 the gateway bound to that link, so a link that keeps carrier with no working path still pages.
 `docs/deploy/host-packages.md` is the runbook for the reconcile and update pages.
@@ -155,7 +155,7 @@ a check the host's list leaves out.
 
 `SystemdUnitsFailed` covers the other gap, a unit that fails with no hook or
 verdict of its own: host-maintenance's `systemd-units` check counts every failed system unit
-on each host every 5 minutes (#8219), and starts a failed job once more when a repeat is safe. It fires once per failed unit. A unit whose
+on each host every 5 minutes, and starts a failed job once more when a repeat is safe. It fires once per failed unit. A unit whose
 `OnFailure=` Discord hook had paged when the check first found it failed carries
 `paged_by="homelab-alert"` until it recovers. The hook is a `homelab-alert@` instance, the one a `homelab-retry@` hook
 starts, or the unit's own `homelab-<name>-alert.service`, and a page that the hook's rate limit
@@ -176,7 +176,7 @@ the exit code), so one verdict never pages twice.
 `HostRebootOverdue` pages a reboot-class change that has waited 8 days. It ages the
 change from `homelab_host_reboot_pending_since_seconds`, which a later package change never
 moves. `homelab-reconcile-metrics.service` rewrites the reconcile file at boot, so a
-`homelab_host_reboot_pending 1` does not outlive the reboot that cleared it (#6188). The rule's
+`homelab_host_reboot_pending 1` does not outlive the reboot that cleared it. The rule's
 15-minute `for` covers the scrapes between the boot and that unit.
 
 ## The installed check list
@@ -300,7 +300,7 @@ Two timers from the same survey are not exempt:
 `service` from `homelab:scrape_job_service:info`. `ScrapeTargetFlapping` pages a target that
 failed more than 30% of its scrapes over 30 minutes and went down at least twice, with no
 11-minute window of the 30 failing every scrape. That is the flapping case the per-series
-10-minute hold never fires on (#6626).
+10-minute hold never fires on.
 `tests/services/alert_rules/test_scrape_target_flap_rule.py` holds the two alerts to one mute and
 one service join.
 
@@ -329,10 +329,10 @@ one service join.
 ## hosts.yaml
 
 `files/rules/hosts.yaml` holds the host rules, one copy per host. Its disk, memory,
-temperature and UPS rules replace monitor-bridge's `disk`, `memory`, `host_temp` and `ups`
-checks. Its Pi pressure rules cover the Pi's load, memory and disk. `HostClockUnsynchronised` ports no bridge check: it pages
-a host whose kernel reports its clock as not synchronized for 15 minutes.
-The generator renders each host its own copy, as for `host-checks`.
+temperature and UPS rules cover the two cluster nodes, and its Pi pressure rules cover the Pi's
+load, memory and disk. `HostClockUnsynchronised` pages a host whose kernel reports its clock as
+not synchronized for 15 minutes. The generator renders each host its own copy, as for
+`host-checks`.
 
 ## blackbox-ingress
 
@@ -346,8 +346,8 @@ exports the `homelab/role` and `kustomize.toolkit.fluxcd.io/name` labels through
 `--metric-labels-allowlist`. It collects ReplicaSets only for `kube_replicaset_owner`, the hop
 from a pod to its Deployment, and the `kube-state-metrics` scrape job drops the other
 `kube_replicaset_*` families. It collects Jobs for `homelab:gate_job_duration_seconds`, the
-duration of each soak, snapshot and verify Job a landing waits on (#5675), and the scrape job
-keeps five `kube_job_*` families of the seventeen.
+duration of each soak, snapshot and verify Job a landing waits on, and the scrape job keeps five
+`kube_job_*` families of the seventeen.
 
 ## The role doc's alert-plane rules in full
 
@@ -503,7 +503,7 @@ expression in it sits in a Jinja raw block. Each rule group is a plain-YAML file
 
 ## `hosts.yaml` carries no `ScrapeTargetDown` inhibit, by decision, so a dead exporter pages once
 
-A1 has no Alertmanager inhibit on
+The `hosts.yaml` rules have no Alertmanager inhibit on
 `ScrapeTargetDown`, by the `DECIDED:` marker in its table's header. A missing-data arm starts from
 `up == 1`, so it fires only while the scrape succeeds and the series is absent. A dead exporter
 pages once, through `ScrapeTargetDown`. The two coverage-floor rules count hosts, so they carry

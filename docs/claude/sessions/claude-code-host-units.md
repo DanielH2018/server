@@ -1,8 +1,14 @@
-# Claude Code's host units
+# Claude Code Services on the Hosts
 
-`hosts/components/claude-code/` ships Claude Code's host setup to daniel-server and daniel-box. This
-page says what each unit does and why. `hosts/components/claude-code/CLAUDE.md` holds the rules for editing
-the component, and the short form of each contract.
+daniel-server and daniel-box run Claude Code as systemd services: the Remote Control host that
+phone sessions connect to, a separate agent user, and timers that update, sync, watch and clean up
+after them. `hosts/components/claude-code/` ships all of it. This page says what each unit does,
+when it pages and how to turn it off. To undo a bad release, see *Going back to the Claude Code
+version before*. `hosts/components/claude-code/CLAUDE.md` holds the rules for editing the component,
+and the short form of each contract.
+
+T2 below means the confined sessions that run with no person watching: triage and the Renovate
+agent.
 
 ## The host packages own it: an edit here changes both hosts' next package version
 
@@ -137,10 +143,9 @@ updates it.
   the agent, for each dotfiles user unit in
   `hosts/components/claude-code/defaults/main.yml:claude_code_agent_check_units`, which both
   hosts inherit. `write_check_textfile` in `homelab-check-lib.sh` rewrites that file in place
-  when it cannot create a temporary file in the directory. The agent cannot remove its file:
-  dotfiles' `unit-verdict --clear` deletes it and fails, so a disabled timer's last verdict
-  stays and pages `HostCheckOverdue`. The fix is for `--clear` to truncate the file instead
-  (DanielH2018/dotfiles#1554). A unit dropped from the list also leaves its file behind.
+  when it cannot create a temporary file in the directory. The agent cannot remove its file, so
+  dotfiles' `unit-verdict --clear` truncates it, and an empty textfile carries no series to page on.
+  A unit dropped from the list leaves its file behind.
   ENFORCED: `hosts/tests/claude_code/test_claude_agent_check_files.py`.
 
 ## The agent user

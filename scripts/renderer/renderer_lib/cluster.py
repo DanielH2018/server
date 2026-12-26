@@ -1,4 +1,4 @@
-"""Render k8s roles into C1's cluster layout: `DIR/cluster/<tag>/` and its `kustomization.yaml`.
+"""Render k8s roles into the bundle's cluster layout: `DIR/cluster/<tag>/` and its `kustomization.yaml`.
 
 Each tag renders with the context from `renderer_lib.context`, under a strict undefined. A
 name no layer supplies stops the render.

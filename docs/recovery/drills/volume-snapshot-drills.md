@@ -1,12 +1,9 @@
-# volume-snapshot: the revert runbook and the drill record
+# Volume Snapshots and Rollback
 
-This page holds two things. The first is the revert runbook for a flux-owned snapshot role,
-which the operator follows when `promote` holds a failed revision without resetting `prod`.
-The second is the measurements behind the `<tag>-snapshot` Job. The operating rules are in
-`k8s/roles/volume-snapshot/CLAUDE.md`, which is the file a session loads before touching
-the role. The measurements are kept out of that file so the rule stays
-short and the evidence stays findable (the same split `docs/monitoring/observability/monitor-bridge-checks.md` makes for
-monitor-bridge, #2699).
+A flux-owned snapshot role takes a Longhorn snapshot in its `<tag>-snapshot` Job before a change
+applies. When `promote` holds a failed revision of such a role without resetting `prod`, the
+operator follows *The revert runbook* below. The rest of the page records the measurements behind
+the Job. `k8s/roles/volume-snapshot/CLAUDE.md` holds the rules for editing the role.
 
 Text rules read the runbook: the `RunbookRule` rows of
 `tests/repo/census_rows/test_runbook_rules.py`. Nothing tests the measurements.
@@ -94,7 +91,7 @@ resumed `<s>` re-applies whatever `prod` names.
    The `revision` field of the artifact holds a digest, not a commit, so it cannot answer
    this wait. The held revision's soak Job then fails by itself within one poll (15s),
    because `homelab` no longer holds its commit. Before that fix a reset left the Job
-   running to its deadline, and deleting its pod was the only way to end it (#5704).
+   running to its deadline, and deleting its pod was the only way to end it.
 4. **Resume each reverted role, in the post's order.** Resume `<s>-snapshot`, then `<s>`:
 
     ```bash
@@ -135,8 +132,7 @@ for R.
 ### A verify Job that failed for an environmental reason
 
 A `<tag>-verify` Job can fail while R itself is sound. On 2026-11-12, `crowdsec-verify`
-failed because Prometheus could not scrape daniel-pi, which was out of memory and rebooting
-(#8060). Its log line names the cause: `crowdsec_verify.py` names the evidence channel and
+failed because Prometheus could not scrape daniel-pi, which was out of memory and rebooting. Its log line names the cause: `crowdsec_verify.py` names the evidence channel and
 this section. Nothing applied R wrongly, so no volume needs a revert and no commit needs a
 forward revert.
 
@@ -181,12 +177,12 @@ sudo .venv/bin/python -B scripts/backup/volume_revert.py --service <s> --namespa
   second claim leaves the service up. A failure after the scale-down leaves the service at zero
   replicas, and `docs/recovery/drills/volume-revert-drill-and-sizing.md` has the hand recovery.
 - **Nothing runs it unattended.** No cron, unit or workflow calls it.
-- **HISTORY — the 2026-11-08 drill passed through the script**, so H7.55 deleted the
-  `volume-revert.yml` playbook that had been its fallback.
+- **HISTORY — the 2026-11-08 drill passed through the script**, so the
+  `volume-revert.yml` playbook that had been its fallback was deleted.
 
 ### The drill
 
-In Wave B, once speedtest is flux-owned, a one-line PR points speedtest's `readinessProbe` at
+For the drill, a one-line PR points speedtest's `readinessProbe` at
 a missing path. `verify` fails, and `promote` holds without resetting and posts a message
 that names speedtest's snapshot. The operator runs this runbook end to end, and then the
 revert lands. This is the live proof of the hold rule, the post, the entry point and the
@@ -195,16 +191,16 @@ root and of `speedtest` before step 2.
 
 ### Drill record
 
-- **Wave B, before the flux PR.** [#5605](https://github.com/DanielH2018/server/pull/5605)
+- **Before speedtest became flux-owned.** [#5605](https://github.com/DanielH2018/server/pull/5605)
   broke speedtest's readinessProbe, and the revert
   [#5664](https://github.com/DanielH2018/server/pull/5664) promoted.
-- **2026-10-23, after the flux PR (D5 exit 6).**
+- **2026-10-23, after speedtest became flux-owned.**
   [#5998](https://github.com/DanielH2018/server/pull/5998) broke the probe, and Branch 1
   reverted it. Both hand suspends survived a reconcile of `homelab` and `flux-deferred` and
   kept the field manager `homelab-operator`. The held soak Job failed on its own after the
   reset, with no pod delete. speedtest read 1/1 at 15:09:58Z, and the revert
   [#6008](https://github.com/DanielH2018/server/pull/6008) cleared the hold at about 15:14Z.
-- **2026-11-08, through `volume_revert.py` (#7509).**
+- **2026-11-08, through `volume_revert.py`.**
   [#7637](https://github.com/DanielH2018/server/pull/7637) broke the probe, and `promote`
   wrote `2a2090cc… stateful=speedtest`. Both classify reads printed `prod@sha256:939b8243…`.
   The dry run named `autodeploy-speedtest-7f4407a7-config-20261108142446`, and
@@ -217,17 +213,17 @@ root and of `speedtest` before step 2.
 ## The maintenance-mode attach was never reached by a deploy, and #2740 retired it
 
 Between 2026-08 and 2026-09-27 a claim whose readiness wait timed out on a non-`attached` volume
-was attached in maintenance mode, given a second snapshot attempt, then detached. #2740 removed
-that block, because two drills measured it unreachable on Longhorn v1.12.1 for both ways a
-volume reaches the role detached. The measurements stay as the evidence for the removal.
+was attached in maintenance mode, given a second snapshot attempt, then detached. Two drills
+measured that block unreachable on Longhorn v1.12.1 for both ways a volume reaches the role
+detached, so it was removed. The measurements stay as the evidence for the removal.
 
-- **A volume that had been attached before (task-6 drill, 2026-08-21, `speedtest-config`).**
+- **A volume that had been attached before (drill of 2026-08-21, `speedtest-config`).**
   Invoked against a genuinely detached volume, the ordinary apply and wait path succeeded in
   10.8s, and `volume_snapshot_detached` came out `false`. The Snapshot CR was a real recovery
   point (`size=10436608`, `children={"volume-head":true}`) and survived the re-attach still
   `readyToUse`. The seed pod of `k8s/volume-claim` had also attached the volume before this
   role looked. That cause ended on 2026-09-01, when volume-claim stopped seeding.
-- **A volume never attached (#2698 drill, 2026-09-27).** A scratch 1Gi `longhorn-nobackup`
+- **A volume never attached (drill of 2026-09-27).** A scratch 1Gi `longhorn-nobackup`
   PVC, `drill-never-attached`, was never mounted by any pod. It read `state=detached` with
   empty `currentNodeID` and `lastAttachedBy`, and its engine was `stopped`. The ordinary path
   returned `readyToUse=true` 13 s after the PVC was created, with `size=0`, and skipped the
@@ -269,8 +265,8 @@ kubectl -n longhorn-system get snapshots.longhorn.io \
 ```
 
 The only CRs that ever stayed unready were 13 over-long ones from 2026-08-22, which no
-supported route could delete (#2686). The operator removed them on 2026-09-27 by bypassing
-Longhorn's webhook for exactly those objects (#2734). *The 13 over-long CRs the prune retries and Longhorn refuses, removed by hand
+supported route could delete. The operator removed them on 2026-09-27 by bypassing
+Longhorn's webhook for exactly those objects. *The 13 over-long CRs the prune retries and Longhorn refuses, removed by hand
 2026-09-27* below has the source reading and the method. Still unverified:
 
 - **`readyToUse` timing** against the 120s ceiling has not been measured.
@@ -323,7 +319,7 @@ nothing reaps them, and they pin their blocks against `filesystem trim` forever.
 
 ### The 13 over-long CRs the prune retries and Longhorn refuses, removed by hand 2026-09-27
 
-**They are gone.** The operator removed all thirteen on 2026-09-27 (#2734), bypassing the webhook
+**They are gone.** The operator removed all thirteen on 2026-09-27, bypassing the webhook
 for exactly those objects; *How they were removed* below has the method. The rest of this section
 records why they could not be deleted through any supported route, which holds for any over-long
 name.
@@ -332,7 +328,7 @@ Thirteen `autodeploy-*` Snapshot CRs created on 2026-08-22 across four volumes
 (`code-server-config`, `code-server-workspace`, `home-assistant-config`, `qbittorrent-config`)
 could not be deleted through the Kubernetes API at all. On 2026-09-26 they read
 `status.readyToUse: false`, most carrying `status.error` "lost track of the corresponding
-snapshot info inside volume engine." Issue #2686 filed them as never pruned. The prune did
+snapshot info inside volume engine." They were first reported as never pruned. The prune did
 reach them; the delete was what failed. Eleven were `markRemoved: false` with the lost-track
 error. The other two, both `code-server-workspace`, carried `markRemoved: true`.
 

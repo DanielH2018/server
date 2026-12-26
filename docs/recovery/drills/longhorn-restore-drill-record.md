@@ -1,8 +1,9 @@
-# longhorn-restore-drill record — the full text behind the drill's rules
+# Longhorn Restore Drill
 
-Working-out moved off `k8s/roles/longhorn-restore-drill/CLAUDE.md`, which a session reads on
-every touch of the role. The role doc keeps one short rule per section. This page keeps each
-section's full text: the mechanism, the reasons and the tests that enforce it.
+The `longhorn-restore-drill` CronJob restores Longhorn backups into throwaway volumes, to prove
+that they restore. This page gives the mechanism of each part of the drill, the reasons for it and
+the tests that enforce it. `k8s/roles/longhorn-restore-drill/CLAUDE.md` holds the rules for
+editing the role.
 
 ## The tag, the stamp ConfigMap and the drill namespace
 

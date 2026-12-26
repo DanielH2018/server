@@ -1,20 +1,22 @@
-# `renovate-agent` — what bounds a run, and what its digest measures
+# Renovate Agent
 
-Working-out moved off `hosts/components/renovate-agent/CLAUDE.md` (#2995), which a session
-reads on every touch of the unattended agent. The role doc keeps the arming procedure and the
-autonomous-role contract; this page keeps the modules `files/` ships, the lander, the session's
-own identity and the arming checklist, the four bounds and why each is the var it is, where the
-session works, what the Discord digest measures, and the exit codes behind the alive verdict.
+The Renovate agent is a daily timer on daniel-box that runs one headless Claude Code session over
+the repo's open Renovate pull requests. The session cannot push or merge: it nominates pull
+requests, and a separate lander checks each one and lands it. A Discord digest reports what
+changed. `hosts/components/renovate-agent/CLAUDE.md` holds the editing rules and the
+autonomous-role contract.
 
 ## The modules `files/` ships
 
 - `agent_logic.py` — the pure half: the run gate, the before/after delta, the digest text.
-- `agent_toolbox.py` — `AgentTools`, the four process boundaries a test replaces. It names
-  the other two modules nowhere, which is what makes it the leaf they both import.
+- `agent_toolbox.py` — `AgentTools`, the four process boundaries a test replaces. It imports
+  none of the other modules here, so they can all import it.
 - `renovate_session.py` — the session unit's script: it runs the headless session and writes
   what it printed into the exchange.
 - `renovate_agent.py` — the entry module: config, the `gh` census, the session, the digest,
   the crash report.
+- `run_requests.py` — carries out the session's requests after it ends, and starts the lander for
+  each nomination.
 - `branch_rebuild.py` — the tick of Renovate's rebase box, and the wait for a rebuilt head that the
   lander may try. *A stale base is retried once* below says when the runner uses it.
 - `checkout_wait.py` — the wait for the primary checkout to carry master's landing code. *Stale
@@ -52,11 +54,11 @@ the landing. It never reads the PR title, because the session can edit a title. 
 `hosts/components/renovate-agent/tests/test_land_renovate_pr.py`, which also holds the polkit
 rule's unit-name pattern to the PR numbers the script accepts.
 
-**The floor decides which landings need the operator's approval** (dotfiles#967 slice 1).
+**The floor decides which landings need the operator's approval.**
 `files/t2-approval-floor`, installed at `/usr/lib/homelab/t2-approval-floor`, is the one list
-every T2 lander reads (A5a). A lander that sets `LAND_APPROVAL_PATHS` to it reads it through
+each unattended agent's lander reads. A lander that sets `LAND_APPROVAL_PATHS` to it reads it through
 `land_lib/policy.py`, and a test holds the two matchers equal over every tracked path. A
-missing or empty file refuses the landing. `homelab-claude-land@`, the T1 lander for the
+missing or empty file refuses the landing. `homelab-claude-land@`, the lander for the
 phone host's sessions, keeps its own narrower list. The floor lists the paths a session, a host package or the landing itself runs:
 `hosts/`, the secrets, the interpreter pins, `.github/`, `.claude/`, `scripts/`, every
 `conftest.py` and `CLAUDE.md`, and each role's `tests/` and `files/`. A plain entry is a path
@@ -69,7 +71,7 @@ branch since the branch's newest creation, as the repository activity API report
 lander refuses outright a `renovate/stability-days` status that `renovate[bot]` did not post,
 because DanielClaudeBot's write access can post a status.
 
-**A routine change lands without approval** (operator ruling 2026-12-22). `Routine` in
+**A routine change lands without approval** (operator, 2026-12-22). `Routine` in
 `files/renovate_floor.py` judges it on the files at the PR's merge base and head:
 
 - **Python development tools.** The lander parses `uv.lock` and `pyproject.toml` on both sides.
@@ -100,7 +102,7 @@ is neither on the floor nor listed with a reason.
 
 A refusal before any merge exits 3, `REFUSED_EXIT` in `files/land_renovate_pr.py`, and the unit
 lists 3 in `SuccessExitStatus=`. A pre-merge refusal is an expected end, so it leaves the unit
-inactive and `SystemdUnitsFailed` quiet (#8729). Its verdict line starts with `REFUSED: `. Two kinds
+inactive and `SystemdUnitsFailed` quiet. Its verdict line starts with `REFUSED: `. Two kinds
 count: a failed check in the lander itself, and a land.sh `VERDICT: refused` on a PR that
 GitHub's REST API reports unmerged. For the second, the lander writes the marker in front of
 land.sh's own line. land.sh merges the PR itself, so nothing merges it after land.sh exits. A failed
@@ -109,7 +111,7 @@ crash prints `VERDICT: refused` too, then its traceback. The traceback keeps the
 a broken deployer still fails the unit. Any other land.sh failure keeps its own nonzero exit and
 fails the unit.
 
-**The session nominates and the runner lands** (#967's I9, guardrails plan B2r). The session
+**The session nominates and the runner lands.** The session
 writes a `land` request for each PR it would land, and lands nothing itself. After the session
 ends and the other requests are carried out, `files/run_requests.py` starts the lander for each
 nomination in file order, one at a time, with a plain `systemctl start` that blocks until the
@@ -123,7 +125,7 @@ show` reports status 0. It lands at most
 passed. A wait cut short by that deadline leaves the landing running in its own unit. The
 digest names each nomination the runner did not land, with why, and each PR that landed on a retry.
 
-**A stale base is retried once** (#13390, operator ruling 2026-12-24). land.sh refuses a head when
+**A stale base is retried once** (operator, 2026-12-24). land.sh refuses a head when
 master changed one of the PR's files since the run that tested it. Beside `LAND_REQUIRE_HEAD` it
 gives that refusal the cause `head-stale`, and the lander then starts its line with
 `REFUSED: stale base at <head>: `. On that line alone, the runner does this before the next
@@ -165,7 +167,7 @@ had the status and lost it in the rebuild is refused.
 
 *A passed soak status does not always mean a wait.* A k8s `*_image` pin from GHCR or lscr.io has no
 release date, and `timestamp-optional` makes Renovate post a passed status for it at once. homepage
-v2.10.0 opened 11 minutes after its release (#11823) with that status.
+v2.10.0 opened 11 minutes after its release with that status.
 
 *A rebuild that changes the update is left for the next session.* Renovate looks its versions up
 again when it rebuilds, and the session read the release notes of the versions it nominated. So the
@@ -182,7 +184,7 @@ would fail and every retry would end refused.
 *A head the operator approved is never retried for a stale base.* land.sh gives that refusal no
 cause, because a new head needs a new approval.
 
-**Stale landing code is retried once** (operator ruling 2026-12-24). land.sh refuses to merge from a
+**Stale landing code is retried once** (operator, 2026-12-24). land.sh refuses to merge from a
 checkout whose landing code is older than master's, and the lander unit runs it from the primary
 checkout, so a merge that changes landing code minutes before the run stops every landing. land.sh
 gives that refusal the cause `checkout-behind`, and the lander then starts its line with
@@ -223,7 +225,7 @@ which leaves a check half done in the same way. The runner logs each landing as
 `not done: the session was stopped`, and the digest names it. It starts no refresh either. A close,
 a comment or a re-run is still carried out.
 
-**The session runs in its own unit** (guardrails plan B2r-2a). The runner starts
+**The session runs in its own unit.** The runner starts
 `homelab-renovate-agent-session.service`, which polkit lets only the controller start
 (`templates/50-renovate-agent-session.rules.j2`), and waits for it through
 `hosts/lib/host_lib.py:start_unit`, the helper the landings use too. The unit runs
@@ -232,9 +234,9 @@ Its `TimeoutStartSec` is `renovate_agent_session_timeout_s`, so systemd stops a 
 wall clock and the runner reads `Result=timeout`. The script captures the session's output and
 writes it to `session.out` under the exchange directory's `out/`, so session text never reaches
 the journal. The runner's journal
-line for each request carries fixed words only, for the same reason (#8676).
+line for each request carries fixed words only, for the same reason.
 
-**Two users** (dotfiles#967's I1, guardrails plan B2r-2b). `templates/renovate-agent-pins.j2`
+**Two users.** `templates/renovate-agent-pins.j2`
 pins both, so no inventory value moves either:
 
 - `renovate-agent` (uid 901) runs the session. It holds the read-only GitHub token and the
@@ -252,7 +254,7 @@ directory. The runner reads each file there without following a link, and treats
 non-regular file as no output. The controller runs with the session user as a supplementary
 group so it can read what the session wrote.
 
-This runner and triage's `claude_triage_run.py` stay separate modules (decided 2026-11-14).
+This runner and triage's `claude_triage_run.py` stay separate modules.
 They share only the call that starts a session, and even that differs: the flags, how each
 hands the session its token, and how each reads the output. What they do share lives in
 `hosts/lib/host_lib.py`: `start_unit`, `fresh_dir` and `read_untrusted`. The runner reads the
@@ -263,7 +265,7 @@ The lander unit's `ExecStartPre` replaces the last run's line with a `VERDICT: n
 the lock wait, and the script writes `PENDING` once it holds the lock. A unit that systemd stops
 mid-landing, by `TimeoutStartSec` or a kill, leaves `PENDING` behind. The runner therefore reads
 the unit's `Result` first: only `success` and `exit-code` mean the script wrote its outcome, and
-anything else is no verdict (#5205).
+anything else is no verdict.
 
 ## The session's own identity
 
@@ -271,7 +273,7 @@ The session reads third-party text: release notes, changelogs and PR bodies. It 
 `renovate-agent` so that text steering it reaches nothing able to change `master`.
 
 - **Home, toolchain and clone.** `renovate_agent_home` (`/var/lib/renovate-agent`) is the
-  session's home, a tmpfs the session unit mounts for each run (guardrails plan B2-3b). The
+  session's home, a tmpfs the session unit mounts for each run. The
   directory on disk is a root-owned, empty mountpoint, which the setup clears. Everything the
   session runs or reads comes
   from the controller instead, pinned in `templates/renovate-agent-pins.j2`:
@@ -299,7 +301,7 @@ The session reads third-party text: release notes, changelogs and PR bodies. It 
   which the dotfiles repo deploys only under the operator's home; without it the guard asks on
   every command naming `gh`. The unit's `CLAUDE_GUARD_HOME` points both the dotfiles hooks and
   the repo's at the controller's copy.
-- **GitHub tokens.** Two fine-grained tokens for this repo alone (guardrails plan B1).
+- **GitHub tokens.** Two fine-grained tokens for this repo alone.
   `renovate_agent_gh_token` is the runner's: pull requests and actions read-write, contents,
   checks and metadata read, in `ctl.env`. `renovate_agent_gh_read_token` is the session's,
   with no write permission at all, in `session.env`. The session asks for a close, a comment,
@@ -316,8 +318,8 @@ The session reads third-party text: release notes, changelogs and PR bodies. It 
   and the read token reach the session as environment variables through
   `/etc/renovate-agent/session.env` (root 0600), which systemd reads as root.
 - **Confinement.** `ProtectHome=yes`, `ProtectProc=invisible`, `NoNewPrivileges=yes` and
-  `PrivateTmp=yes`. A same-uid sandbox was ruled out first: systemd 255 has no `PrivatePIDs=`,
-  so a session running as the operator could read the operator's other processes and user bus.
+  `PrivateTmp=yes`. A sandbox under the operator's own user is not enough, because a session
+  there could read the operator's other processes and user bus.
 - **Its config is read-only to it.** `session.conf` is a root-owned packaged file, and
   `config.env` is readable only by root and the controller. A steered session could otherwise
   raise its budget or point `PROMPT_FILE` at a prompt of its own for the next run.
@@ -336,13 +338,15 @@ ENFORCED: `hosts/tests/repo_crons/test_renovate_agent_identity.py`, which also r
 The host package's render fails while no file holds one of the credentials. To arm the agent:
 
 1. Create a fine-grained token for the repo with exactly the permissions above.
-2. Run `claude setup-token`.
-3. Store the first with `secret.py set renovate_agent_gh_token` and the second with
+1. Create the session's read-only fine-grained token too, and store it with
+   `secret.py set renovate_agent_gh_read_token`, committed with the two files of step 3.
+1. Run `claude setup-token`.
+1. Store the first with `secret.py set renovate_agent_gh_token` and the second with
    `secret.py set renovate_agent_claude_oauth_token`. Commit both files, then run
    `secret_rotation.py sync`.
-4. Set `renovate_agent_enabled: true` in `hosts/daniel-box/vars.yml`, and let the next
+1. Set `renovate_agent_enabled: true` in `hosts/daniel-box/vars.yml`, and let the next
    package version arm the timer.
-5. Start one run by hand and watch it. Auto mode's classifier decides whether the session may
+1. Start one run by hand and watch it. Auto mode's classifier decides whether the session may
    write its request files, and nothing short of a real run tests that.
 
 ## Exercising the wrapper without arming anything
@@ -420,7 +424,7 @@ transcript from the tmpfs home into the exchange's `out/`, cut at 32 MiB, and th
 it as `<STATE_DIR>/transcripts/<run time>.jsonl`. The newest 30 stay. Then the runner deletes
 `out/` and `requests/`, so nothing the session wrote reaches the next run.
 
-**What the session may write** (dotfiles#967's I2 and I8). `ProtectSystem=strict` makes every
+**What the session may write.** `ProtectSystem=strict` makes every
 path read-only but four tmpfs mounts and the exchange's `requests/` and `out/`. The home and
 `/tmp` are 512 MiB each, `/var/tmp` and `/dev/shm` 64 MiB, and the unit's `MemoryMax` of 4 GiB
 holds them with room to spare, so a full mount fails with ENOSPC rather than an OOM kill. The
@@ -430,16 +434,15 @@ unit also sets `TasksMax`, `MemorySwapMax=0` and `CLAUDE_CODE_DISABLE_AUTO_MEMOR
 bounds.
 
 Leaving the open set is not landing. A session can close a Renovate PR without merging it,
-for one it judges superseded or dropped (#2746). So the wrapper runs `gh pr view <n> --json
-state` for every PR that left the open set, and only a `MERGED` one counts as resolved (#2755). A
+for one it judges superseded or dropped. So the wrapper runs `gh pr view <n> --json
+state` for every PR that left the open set, and only a `MERGED` one counts as resolved. A
 failed lookup lands in `state unreadable`, never in `resolved`.
 
 The session opens no PR of its own. Its token has no contents write, so a `manual —` work order
-ends as a line in the session's summary for a person to finish (#3420). The census therefore
-reads only PRs authored by `app/renovate`. A census of the session account's own PRs, which
-counted the superseding PRs earlier sessions opened, was retired with that change (#3421).
+ends as a line in the session's summary for a person to finish. The census therefore
+reads only PRs authored by `app/renovate`.
 
-**The census filters the author locally, never with `gh pr list --author`** (#2772). With
+**The census filters the author locally, never with `gh pr list --author`.** With
 `--author`, gh runs a GraphQL `search(` query, and GitHub's search index is eventually consistent.
 The after-census runs seconds after the session exits, so the index can still list a Renovate PR
 just merged as open. Without the flag, gh reads `repository.pullRequests`, which is current.
@@ -455,16 +458,15 @@ session that reads green and does nothing.
 ## The run record
 
 Every tick appends one JSON line to `runs.jsonl` in `STATE_DIR` (`/var/lib/renovate-agent-ctl`), so
-whether the agent is worth its cost is a count over one file rather than a read of 30 digests
-(#2864). `run_record` in `files/agent_logic.py` builds the line, and each exit path writes one:
+whether the agent is worth its cost is a count over one file rather than a read of 30 digests. `run_record` in `files/agent_logic.py` builds the line, and each exit path writes one:
 
 - `skipped` — the gate spent no session. `reason` says why, including the quiet empty-backlog
   skip that posts nothing to Discord.
 - `ran` or `failed` — a session ran. The line carries `merged`, `closed`, `unread`,
   `left_open`, `touched` and `opened` from the measured delta, plus `cost_usd`, `turns` and the
-  denial count, and `session_id` when the result JSON carried one (#4603). `landed` is the PRs the
-  run's own lander landed; `merged` also counts one that anybody else merged meanwhile. Lines written
-  before #3421 also carry `handed_off`, which no reader uses. When the open PRs could not be read
+  denial count, and `session_id` when the result JSON carried one. `landed` is the PRs the
+  run's own lander landed; `merged` also counts one that anybody else merged meanwhile. Older lines
+  also carry `handed_off`, which no reader uses. When the open PRs could not be read
   after the run, the six measured fields are absent, `reason` says so, and `landed` is still there.
 - `crashed` — the wrapper threw. `report_crash` writes this line before its Discord post.
 
@@ -473,7 +475,7 @@ still open after the run, whether the session skipped them for the `k8s_autodepl
 denylist, for the PR cap, or after triaging them.
 
 `touched` is the subset of `left_open` whose `updatedAt` moved between the before-census and
-the after-census, and it is the only field a comment-only triage reaches (#3032): commenting
+the after-census, and it is the only field a comment-only triage reaches: commenting
 on or labelling a PR moves it out of no set. **Read it as evidence, not as proof.** A Renovate
 rebase during the run moves `updatedAt` too, and so does a refresh the runner asked for, or anyone
 else who touches the PR meanwhile. A PR whose `updatedAt` either census could not read counts as
@@ -501,25 +503,18 @@ is disarmed. A skipped tick neither counts nor ends the row.
 
 The unit's `ExecStartPost` writes the `renovate-agent` textfile verdict that
 `CheckNotReporting` reads. It runs only when the wrapper
-exited 0, so the rule reports silence and the `OnFailure` alert reports failure. M6 batch B4's
-Cutover-1a deleted the `Renovate Agent — Alive` Kuma tile and the unit's beat to it, and B4's
-token PR retired its push token a week later.
+exited 0, so the rule reports silence and the `OnFailure` alert reports failure.
 
 **The quiet skip exits 0**, because no open PRs is the healthy steady state.
 `test_agent_logic.py::TestSkipExitCodes` pins it.
 
 **A crash records its own reason** (`report_crash`, called from the `__main__` guard). Silence
 plus an `OnFailure` page was not enough: the rule fired 28 hours later by deadman expiry with no
-reason attached, which is what a host that is simply off looks like. For two days from 2026-09-08
-that hid a one-line `prepare_worktree` failure, a directory at the run worktree's path that
-`git worktree list` had no record of (#1477). The report writes a `crashed` line to the runs file
+reason attached, which is what a host that is simply off looks like. The report writes a `crashed` line to the runs file
 and posts the exception text to Discord. The deadman stays as the backstop for a host that is
 genuinely off. The report is best effort and never re-raises, so a failed report cannot replace the
 traceback that says what broke. ENFORCED:
 `hosts/components/renovate-agent/tests/test_crash_report.py::test_a_crash_posts_the_exception_text_to_discord_and_the_runs_file`.
-
-**The unit and `config.env` carry no Kuma push.** ENFORCED: the
-`nothing-shipped-pushes-to-uptime-kuma` row of `tests/repo/census_rows/test_census_rows_text.py`.
 
 The verdict's deadline is 28h, not the 25h the other daily checks use, because the verdict lands
 at the end of the run. A fast run followed by one that draws the full 10-minute jitter leaves the
@@ -534,10 +529,15 @@ pins the deadline between 26 and 48 hours.
 The session never touches a PR whose title or branch carries `k8s_autodeploy: false`. Two rules
 keep that marker reachable:
 
-- **Read the branch as well as the title** (#2641). Renovate titles a single-dependency group
+- **Read the branch as well as the title.** Renovate titles a single-dependency group
   `Update <dep> …` and drops the group name, so the marker can survive in the branch alone,
   slugified as `k8s_autodeploy-false`. The prompt therefore reads `headRefName` beside the title,
   and `test_the_prompt_leaves_a_denylisted_pr_to_a_person` pins both tells.
 - **Every rule carrying the marker sets `groupSingleUpdates: true`**, which applies the group's
   `commitMessageTopic` to a one-dependency branch too and so puts the marker in its title.
   `tests/deploy/test_renovate_denylist_marker_reaches_the_pr_title.py` holds it.
+
+## Why it works this way
+
+- **A crash posts its reason** because a `prepare_worktree` failure on 2026-09-08 stayed hidden for
+  two days behind a silent deadman.

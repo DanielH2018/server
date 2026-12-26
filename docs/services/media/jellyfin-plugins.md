@@ -1,223 +1,164 @@
-# Jellyfin plugins — the per-plugin record and the settled decisions
+# Jellyfin Plugins
 
-Working-out moved off `k8s/roles/jellyfin/CLAUDE.md` (#2991), which a session reads on every
-touch of the media server. The role doc keeps the rules; this page keeps what each installed plugin
-is, what a move to the next Jellyfin line needs, the live census of what the pod loads,
-the three plugin decisions that outlived their issues, and the transcoding settings that live
-only on the config volume.
+Jellyfin runs two plugins that this repo installs and pins: Ani-Sync and Intro Skipper. The image
+brings a few of its own, and a sweep removes every other plugin at each start. This page covers
+the plugins, the move to a new Jellyfin line, the snapshot cap and the transcoding settings.
+`k8s/roles/jellyfin/CLAUDE.md` holds the rules for editing the role.
 
 ## Moving to a new Jellyfin line
 
-Ask this before planning an image bump: does every installed plugin publish a build for the new
-line? The image moves only when both do, in one PR with both pins, because Jellyfin's
-loader rejects an ABI-mismatched plugin **without logging a failure**. The pod stays healthy and
-the rollout stays green (the #1648 silence).
+Before you plan an image bump, check that every installed plugin publishes a build for the new
+line. Change the image and both plugin pins in one PR. Jellyfin rejects a plugin built for the
+wrong ABI **without logging a failure**, and the pod stays healthy.
 
-The move from 10.11.11 to 12.4 (2026-11-23) is the worked example. ani-sync 4.7.0.0 declares
-`targetAbi 12.4.0.0`, which set the image. Intro Skipper `12.0/v12.0.8.0` also declares 12.4.0.0.
+The move from 10.11.11 to 12.4 on 2026-11-23 is the worked example. Ani-Sync 4.7.0.0 declares
+`targetAbi 12.4.0.0`, which set the image. Intro Skipper `12.0/v12.0.8.0` declares the same.
 
-Three facts from Jellyfin's 12.0 release notes govern any move across that line:
+Three facts from Jellyfin's 12.0 release notes apply to any move across that line:
 
 - **The database migration is one-way.** A 12 server rewrites the library database on first
-  boot, and a 10.11 image cannot open the result. Right after such a move, the rollback is the
-  `jellyfin-config` snapshot the `jellyfin-snapshot` Job took before it, restored with
-  `scripts/backup/volume_revert.py` (`docs/recovery/drills/volume-snapshot-drills.md`, *The entry point*), and a
-  revert of the image and plugin pins. Watch history recorded after the upgrade is lost. The Job
-  keeps that snapshot until the next change of the Jellyfin image, a rebuild of the same version
-  included (`k8s/roles/volume-snapshot/CLAUDE.md`). The 10.11 snapshot was pruned before
-  the Job had that rule, and no B2 backup predates the upgrade, so no way back to 10.11 keeps
-  the library database.
+  boot, and a 10.11 image cannot open the result. To roll back right after such a move, restore
+  the `jellyfin-config` snapshot the `jellyfin-snapshot` Job took before it, with
+  `scripts/backup/volume_revert.py`
+  (`docs/recovery/drills/volume-snapshot-drills.md`, *The entry point*), and revert the image and
+  plugin pins. You lose the watch history recorded after the upgrade. The Job keeps that snapshot
+  until the next change of the Jellyfin image, a rebuild of the same version included.
 - **A full library scan is required after the upgrade.** 12.0 removes alternate versions that
-  were auto-resolved rather than merged by hand, and the scan restores them. The first scan
-  takes much longer than usual.
+  were merged automatically, and the scan restores them. The first scan takes much longer than
+  usual.
 - **Legacy authorization is off.** The `X-Emby-Token`, `X-MediaBrowser-Token` and
-  `X-Emby-Authorization` headers, the `api_key` query parameter and the `/emby/*` routes stop
-  working. A client sends `Authorization: MediaBrowser Token="<key>"` or `?ApiKey=`.
-  `scripts/diagnostics/postflight.py:check_jellyfin_key` already does.
+  `X-Emby-Authorization` headers, the `api_key` query parameter and the `/emby/*` routes do not
+  work. A client sends `Authorization: MediaBrowser Token="<key>"` or `?ApiKey=`.
 
-SSO-Auth publishes no 12 build; the section below has why it is gone.
+No way back to 10.11 keeps the library database: no 10.11 snapshot or backup of it exists.
 
 ## The two installed plugins
 
-- **`jellyfin-ani-sync`** syncs watch status to AniList but never a score, so it is safe alongside a
-  rating set by hand on AniList. Its zip is installed by a `python:3.15-alpine` init container —
-  `defaults/main.yml` explains the `unzip`/uid-ownership prerequisites.
-- **Intro Skipper** is a second init container of the same shape, into the same
-  `/config/data/plugins`. Two things differ: its release line is per *Jellyfin* release
-  family — the repository tags `10.11/v…` and `12.0/v…` in parallel, and every Jellyfin 12 build
-  ships on `12.0/` while its `targetAbi` climbs (12.0.8.0 declares 12.4) — and its zip carries
-  only `IntroSkipper.dll`, so the init container writes `meta.json`
-  itself rather than letting Jellyfin invent one from the directory name. It draws no UI of its own:
-  it publishes timestamps through Jellyfin's Media Segments API and the clients render the skip
-  button, so nothing here writes `/usr/share/jellyfin/web`.
+- **`jellyfin-ani-sync`** sends watch status to AniList and never a score, so a rating you set by
+  hand on AniList stays.
+- **Intro Skipper** draws no UI. It publishes timestamps through Jellyfin's Media Segments API,
+  and each client shows the skip button.
 
-## Why the two installers are duplicated rather than looped
+A `python` init container installs each one into `/config/data/plugins`. The two differ in two
+ways:
 
-Each installer is pinned by literal string assertions in its own test file, and a textual guard stops
-seeing what it guards once the thing it reads moves behind an indirection. The duplication is what
-keeps two independent guards honest, so fold them into a loop only by replacing those assertions
-with something that still fails on a wrong pin.
+- Intro Skipper releases per Jellyfin family: the repository tags `10.11/v…` and `12.0/v…` side
+  by side. Every Jellyfin 12 build ships on `12.0/` while its `targetAbi` climbs.
+- Its zip holds only `IntroSkipper.dll`, so the init container writes `meta.json`. Without it
+  Jellyfin invents one from the directory name.
 
-## Every plugin the pod actually loads
+The two installers are separate scripts on purpose. Their tests look for literal text in them, so
+fold them into a loop only if you replace those assertions with ones that still fail on a wrong
+pin.
 
-The installers are not the whole set — the image bundles several of its own — so read the live census
-from the pod's own log, which needs no API key:
+--8<-- "assets/generated/fragments/jellyfin-plugin-pins.md"
+
+## Every plugin the pod loads
+
+The image bundles `AudioDB`, `MusicBrainz`, `OMDb`, `Studio Images` and `TMDb`. They move with
+the image and need no pin. To list what the pod loads, read its log:
 
 ```
 kubectl -n homelab logs <pod> -c jellyfin | grep 'Loaded plugin:'
 ```
 
-The plugins this role installs, each guarded by its own test file, read from `defaults/main.yml`
-(the 2026-09-28 census, #2873, found five, and three have since been removed):
+Every plugin in that list is named in Git. Plugin configuration is not: it lives under
+`configurations/` in the plugins directory on the `jellyfin-config` claim.
 
---8<-- "assets/generated/fragments/jellyfin-plugin-pins.md"
+## How the installers sweep and hold plugin versions
 
-Read 2026-09-28 (#2873), grouped by who owns the version:
+`sweep-unlisted-plugins` runs before the installers and removes every plugin this role does not
+install. Dropping an installer is not a removal, because the plugin stays on the claim and
+Jellyfin scans that directory at every start. The sweep matches names, and it never touches
+`configurations/`. A plugin you install from the dashboard therefore does not survive a restart.
 
-- **Installed by this role**: the table above. Five plugins were installed and later
-  removed — Trakt (#1617), SSO-Auth (#1648, removed #1674), Media Cleaner
-  (#1619, removed #12484), Webhook (#1557) and Merge Versions (#1616);
-  `sweep-unlisted-plugins` keeps all five off.
-- **Bundled with the image**, so they move with `jellyfin_k8s_image` and need no pin here: `AudioDB`,
-  `MusicBrainz`, `OMDb`, `Studio Images`, `TMDb` — each at the server version.
-- **Unmanaged state on the `jellyfin-config` PVC** — **this group is empty**, and that is #1648's
-  outcome rather than an omission. `SSO-Auth 4.0.0.4` was its last member: installed through the
-  dashboard, with no pinned version, no checksum and no recorded `targetAbi`, so an image bump could
-  silently drop it. #1648 brought it under an init container and #1674 then removed the plugin
-  outright. Every plugin the pod loads is therefore named in git, at the version git names.
+Each installer also holds its own version at every start:
 
-Plugin CONFIGURATION is not in git and cannot be: it lives in the plugins directory, under
-`configurations/` on this PVC.
+- It downloads the pinned version first, so a failed install leaves the working one in place.
+- It then removes every other `<Name>_*` directory, such as a newer one that Jellyfin's
+  `Update Plugins` task downloaded.
+- It sets `autoUpdate: false` in the plugin's `meta.json`, which otherwise defaults to true.
 
-## Plugin analyses that outlive their decision
+## Removed plugins
 
-Recorded so the next reader does not re-derive them or re-open a settled call.
+| Plugin | Removed | Why |
+|---|---|---|
+| Trakt | 2026-09-10 | The operator asked, before it was ever authorised |
+| SSO-Auth | 2026-09-10 | No Jellyfin 12 build |
+| Media Cleaner | 2026-12-17 | Maintainerr does the same job |
+| Webhook | 2026-12-25 | Nothing in this repo reads its events |
+| Merge Versions | 2026-12-25 | Radarr keeps one file per movie |
 
-### Trakt: installed under #1617, removed 2026-09-10
-
-Trakt was the sixth plugin this role installed and was removed at the operator's request the same
-day, before the `trakt.tv` OAuth device authorisation (#1664) was ever completed. Two things about the
-removal are not obvious from the diff:
-
-- **Dropping the install container is not a removal.** The install wrote
-  `/config/data/plugins/Trakt_30.0.0.0` onto the `jellyfin-config` PVC, Jellyfin scans that directory
-  on every start, and the read-only ServiceAccount cannot exec into the pod. An init container is the
-  repo's only write path to the PVC, so the uninstall is one too. A `remove-trakt` container swept
-  `Trakt_*` and `configurations/Trakt.xml` on every start until #2873 folded it into
-  `sweep-unlisted-plugins`. A dashboard reinstall therefore does not survive a restart, which is the
-  intended state — the repo owns which plugins load.
-- **The write-back analysis that gated the install** — a live rating-write HTTP route with no
-  automatic caller, and an import task that can clear watch state but ships with no trigger and
-  `SkipUnwatchedImportFromTrakt = true` — is in git history at the commit that added that section
-  (`git log -S 'SyncFromTraktTask' -- k8s/roles/jellyfin/CLAUDE.md`). Re-read it before
-  reinstalling; it was read from the `v30` tag and a Jellyfin 12 port on `v31`+ could restructure any
-  of it.
-
-### SSO-Auth: installed #1648, removed #1674 on 2026-09-10
-
-It was the only auth layer in front of the public route beyond Jellyfin's own local accounts. #1674
-identified it as a blocker on the Jellyfin 12 image line: upstream `9p4/jellyfin-plugin-sso`
-publishes no 12 build, and its newest release (`4.0.0.4`) still declares `targetAbi 10.11.0.0`. The
-operator's call was to remove it and accept local accounts on the route, with the route gated —
-which protects the route but breaks native clients that cannot complete Authelia's browser login —
-declined explicitly. Re-raising that is a decision, not a fix.
-
-Authelia's `jellyfin` OIDC client went in the same change.
-
-### Media Cleaner: installed #1619, removed #12484 on 2026-12-17
-
-Media Cleaner deleted watched or aged media by rule, the same job Maintainerr does. The operator
-ruled on 2026-12-17 to remove it, so Maintainerr is the only thing that deletes library media
-(`k8s/roles/maintainerr/CLAUDE.md`). Media Cleaner had deleted nothing since 2026-11-19: every
-run logged that cleanup was paused because legacy settings were migrated to rules.
-
-**HISTORY —** `sweep-unlisted-plugins` removed its `Media Cleaner_<version>` directory on the
-first start after the removal.
-
-Its rules stay in `configurations/` on the PVC, because the sweep never
-touches that directory, and no loaded plugin reads them. A reinstall through the dashboard does
-not survive a restart.
-
-### Webhook and Merge Versions: installed #1557 and #1616, removed 2026-12-25
-
-The operator ruled on 2026-12-25 to remove both. Webhook sends playback and library events to an
-HTTP endpoint, and nothing in this repo reads them. Merge Versions joins several files of one
-movie into one entry, and Radarr keeps one file per movie. Each one was another pin that a move
-to a new Jellyfin line had to wait for.
-
-The settings of both stay in `configurations/`. To bring one back, restore its installer, its
-`KEEP` name and its pins from git history (`git log --diff-filter=D --
-k8s/roles/jellyfin/templates/config/`), and it reads its old settings.
+- **The public route has only Jellyfin's local accounts**, because SSO-Auth is gone. The operator
+  declined to put Authelia in front of it, because native clients cannot complete a browser
+  login. Raising that again is a decision, not a fix.
+- **Before you reinstall Trakt**, read its write-back analysis in Git history
+  (`git log -S 'SyncFromTraktTask' -- k8s/roles/jellyfin/CLAUDE.md`). It has a task that can
+  clear watch state. A newer release may differ.
+- **Only Maintainerr deletes library media** (`k8s/roles/maintainerr/CLAUDE.md`). A plugin that
+  deletes is a decision.
+- **The settings of a removed plugin stay** in `configurations/`. To bring one back, restore its
+  installer, its `KEEP` name and its pins from Git history
+  (`git log --diff-filter=D -- k8s/roles/jellyfin/templates/config/`), and it reads them again.
 
 ## Why the snapshot cap is 16 GiB and deliberately loose
 
-The rules are in the role doc, *The snapshot-space cap on `jellyfin-config`*: Longhorn accepts
-no cap smaller than `Volume.Spec.Size` × 2, and a reached cap refuses rather than prunes. This
-page keeps the headroom measurement. About 1.9 GiB of live snapshots on 2026-09-10 sat against
-the 16 GiB cap.
+Longhorn accepts no cap smaller than twice the volume's size, and a full cap refuses a new
+snapshot rather than pruning an old one. The role doc has the rules. About 1.9 GiB of snapshots
+sat against the cap on 2026-09-10.
 
-The latch in #1560 is still reachable over a long time. One of the three copies is from before
-the last change of the Jellyfin image, it has no age limit, and it grows while Jellyfin stays on
-one image. The operator accepted that on 2026-12-24. When the cap fills, `jellyfin-snapshot`
-fails and names the numbers. To clear it, delete one of the volume's snapshots, then the failed
-Job, and Flux creates the Job again. Both deletes are operator-only. `actualSize` was not used
-to size the cap, because it counts allocated blocks including the snapshot chain, so it
-overshoots what the filesystem holds.
+The cap can still fill over a long time. The copy from before the last image change has no age
+limit, and it grows while Jellyfin stays on one image. The operator accepted that on 2026-12-24.
+When the cap fills, `jellyfin-snapshot` fails and names the numbers. To clear it:
+
+1. Delete one of the volume's snapshots.
+1. Delete the failed Job. Flux creates it again.
+
+Both deletes are operator-only.
 
 ## Transcoding settings
 
-The transcoding settings in /config/encoding.xml are dashboard state on
-`jellyfin-config`, which B2 backs up weekly. A restore brings them back as of the last run. This section is the written copy.
+The transcoding settings are in `/config/encoding.xml`, dashboard state on the `jellyfin-config`
+claim. B2 backs the claim up weekly, so a restore brings them back as of the last run. This
+section is the written copy. The repo does not template the file, because a template would revert
+every dashboard change.
 
-Jellyfin rewrites encoding.xml on every admin save, so the repo does not
-template it: a template would revert every dashboard change.
+As of 2026-12-10, from the `ffmpeg` command lines in the homelab Loki:
 
-Transcoding, as Jellyfin's own `ffmpeg` command lines in the homelab Loki store
-showed on 2026-12-10, over 324 transcodes in 30 days:
-
-- **Hardware acceleration: VAAPI** on `/dev/dri/renderD128`, the AMD GPU.
-  Every video transcode encodes with `h264_vaapi` at `-rc_mode VBR`. Most also
-  decode in hardware (`-hwaccel vaapi`); the rest decode in software.
-- **Filter device: Vulkan.** Subtitle burn-in and tone mapping run through
-  `libplacebo` on Vulkan, then map back to VAAPI for the encode.
-- **Tone mapping: on**, through `libplacebo` with `tonemapping=bt.2390` and
-  `peak_detect=0`. An HDR10 source (`bt2020`, `smpte2084`) is mapped to
-  BT.709.
-- **VPP tone mapping: off.** It is Intel's QSV filter, and Mesa's `radeonsi`
-  driver has no HDR processing for `tonemap_vaapi`.
+- **Hardware acceleration:** VAAPI on `/dev/dri/renderD128`, the AMD GPU. Every video transcode
+  encodes with `h264_vaapi` at `-rc_mode VBR`. Most also decode in hardware (`-hwaccel vaapi`).
+- **Filter device:** Vulkan. Subtitle burn-in and tone mapping run through `libplacebo`, then
+  map back to VAAPI for the encode.
+- **Tone mapping:** on, through `libplacebo` with `tonemapping=bt.2390` and `peak_detect=0`. An
+  HDR10 source (`bt2020`, `smpte2084`) is mapped to BT.709.
+- **VPP tone mapping:** off. It is Intel's filter, and the AMD driver has no HDR processing for
+  `tonemap_vaapi`.
 
 To read these again, query
 `{namespace="homelab",container="jellyfin"} |~ "TranscodeManager: /usr"`.
 
-Three transcoding values never reach a command line, and no session can read
-encoding.xml itself: transcode throttling, segment deletion, and the
-hardware-decode codec list. The operator holds them under Dashboard >
-Playback > Transcoding.
-
-[#11689] tracks the record of the three values above.
-
-[#11689]: https://github.com/DanielH2018/server/issues/11689
+Three values never reach a command line, and no session can read `encoding.xml`: transcode
+throttling, segment deletion, and the hardware-decode codec list. They are not written down
+anywhere. Read them under Dashboard > Playback > Transcoding.
 
 ## What the verify Jobs check
 
-`k8s/roles/jellyfin/builder.py:verify_job` runs `files/jellyfin_verify.py`, which makes two checks: the render node opens, and the library sits at the depth Jellyfin's database expects, with a real file readable.
+`k8s/roles/jellyfin/builder.py:verify_job` runs `files/jellyfin_verify.py`, which makes two
+checks. The render node opens. The library sits at the depth Jellyfin's database expects, with a
+readable file.
 
-The Job's pod is built like jellyfin's, with the same device request, render group, PUID and both read-only `media-data` mounts. It checks that wiring and not the live pod. It dials no Service and no API, so it needs no fence peer and no Role.
+The Job's pod is built like Jellyfin's: the same device request, render group, PUID and both
+read-only `media-data` mounts. It checks that wiring, not the live pod. It dials no Service and no
+API, so it needs no NetworkPolicy entry and no Role.
 
-The VAAPI encode and the HDR tone-mapping check have no Job form. The Job image has no `ffmpeg`, and the Job census forbids spawning a process and opening a socket. The operator ruled on #5451 that the flip drops both.
+No Job checks the VAAPI encode or HDR tone mapping. The Job image has no `ffmpeg`, and Jobs here
+may not spawn a process or open a socket. The operator ruled that both checks are dropped.
 
-`k8s/roles/jellyfin/builder.py:snapshot_cap_job` is the snapshot cap, as a mutation Job. Both Jobs' specs embed a digest of jellyfin's rendered Deployment, so every change that rolls jellyfin renames them and Flux runs them again. `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row` runs the Job census over both Jobs.
+`k8s/roles/jellyfin/builder.py:snapshot_cap_job` sets the snapshot cap. Every change that rolls
+Jellyfin renames both Jobs, so Flux runs them again.
 
-## Why the cast photos left the backup
+## Why it works this way
 
-The cast photos under `/config/data/metadata/People` held 245 MB of the `jellyfin-config` claim's 410 MB, and they grow with every new show. Jellyfin downloads them again on the next metadata refresh, so the operator ruled on 2026-12-03 that they leave backup.
-
-## How the installers sweep and hold plugin versions
-
-`sweep-unlisted-plugins` removes every plugin this role does not install (#2873). Dropping an installer is not a removal, because the install wrote `<Name>_<Version>` onto the PVC and Jellyfin scans that directory every start. The sweep runs before the installers and skips `configurations/` by name. It matches names, not versions by design, so a newer directory that `Update Plugins` downloaded survives it. The per-start hold below removes that one.
-
-Each installer holds its own version on every start (#2905), through two steps that both sit outside the `already installed` branch, which is the branch a restart takes. The superseded sweep removes every `<Name>_*` directory the pin does not name. `autoUpdate: false` goes into the plugin's `meta.json`, which stops the fetch recurring, because it defaults to true. The sweep runs after the download, so a failed install leaves the working version in place.
-
-Intro Skipper ships a DLL-only zip, so the init container writes `meta.json`, or Jellyfin invents one from the directory name.
-
-Intro Skipper tags `10.11/v...` and `12.0/v...` in parallel.
+- **2026-12-03.** The cast photos in `/config/data/metadata/People` were 245 MB of the claim's
+  410 MB, and Jellyfin can download them again. The operator ruled that they leave backup. They
+  live on a `media-data` subPath, and a restore of `jellyfin-config` brings none back.

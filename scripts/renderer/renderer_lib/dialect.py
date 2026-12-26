@@ -12,7 +12,7 @@ import jinja2
 from jinja2 import nodes
 
 # DECIDED: a closed list, read by the refusal and the census, because nothing compares the
-# render with Ansible's once R4.7 deletes the play. (ADR-0028)
+# render with Ansible's any more. (ADR-0028)
 FILTERS = frozenset(
     {
         "authelia_service_rules",

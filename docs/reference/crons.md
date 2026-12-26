@@ -10,7 +10,7 @@ generated_sha: 61391a863
     To change what appears here, change the generator or the source it reads.
 
 
-# Scheduled jobs
+# Scheduled Jobs
 
 67 job(s) scheduled by the host packages' timers.
 

@@ -1,15 +1,18 @@
-# Issue claiming and fan-out
+# Claiming Issues and Fan-Out
 
-Several Claude sessions work this repo at once. `findings.py` gives the backlog a status field
-and an owner-of-record, but nothing says which *session* is working an issue right now, and
-nothing marks an issue as yours alone. Two sessions can pick the same issue, and an issue you
-want to keep for yourself gets picked up by the next session that reads the register.
+Several Claude sessions work this repo at once. The backlog is a set of GitHub Issues that
+`scripts/dev/findings.py` manages. A session claims an issue before it works it, the operator can
+hold an issue for themselves, and the `/issue-fanout` skill sends agents at a batch of issues.
+This page says how the claims, the holds, the fan-out and the coordinator sessions work.
 
-This page describes three things in `scripts/dev/findings.py` and `.claude/skills/issue-fanout/`:
-a claim protocol, two operator holds, and a fan-out skill that dispatches agents at a
-batch of issues after triage.
+As the operator, you act on an issue in these ways:
 
-## What already exists
+- Keep it for yourself with `reserve <n>`, and give it back with `reserve <n> --clear`.
+- Answer an `Operator ask:` on an `operator-assist` issue. `next --asks` lists them.
+- Hold it until a date with `defer`, or until another issue closes with `block <n> --on <m>`.
+- See who works it in the Status column of the "Server Issue Tracking" Project.
+
+## The modules behind it
 
 `scripts/dev/findings.py` files, re-observes, escalates and closes findings as GitHub Issues.
 It is split four ways: the CLI, `findings_lib/issue_model.py` (vocabulary and pure reads),
@@ -21,17 +24,17 @@ command plans a list of argv first, then runs it, so `--dry-run` writes nothing.
 the fan-out lock pattern, onto the `claude_worktree` library the dotfiles repo deploys to
 `~/.local/share/claude-worktree`. That library holds the landed ladder, the holds, `classify`
 and `remove`, and the same repo's `~/.claude/hooks/prune-worktrees.py` is the one worktree
-pruner (#9033). The pruner reads this repo's policy from `.claude/prune-worktrees.json`.
+pruner. The pruner reads this repo's policy from `.claude/prune-worktrees.json`.
 `.claude/hooks/session-health.py` imports `parse_worktree_list`
 and `lock_is_live` from `lib.worktrees` to print the other-live-sessions banner, so a
-`fanout-<batch>` lock counts only while its batch unit is active (#8576).
+`fanout-<batch>` lock counts only while its batch unit is active.
 `scripts/lib/_claude_worktree.py` is the bootstrap, and it raises rather than falls back, so
 a host without the deploy, or with one older than
 `scripts/lib/_claude_worktree.py:REQUIRED_INTERFACE`, prunes and reaps nothing.
 
-Every open issue except #3 carries the `claude` label. #3 is Renovate's Dependency Dashboard,
-created 2026-06-06 with no labels. Scoping claims to `claude`-labelled issues therefore costs
-nothing, and the claim protocol keeps that scope.
+Every open issue carries the `claude` label except
+[#3](https://github.com/DanielH2018/server/issues/3), Renovate's Dependency Dashboard. Claims
+apply only to `claude`-labelled issues.
 
 ## Why the claim is not an assignee
 
@@ -42,7 +45,7 @@ session-level identity itself.
 ## Vocabulary
 
 `LABELS` in `findings_lib/issue_model.py` holds every label that `sync-labels` creates. The table
-below is generated from it. This spec added the operator holds. A claim carries no
+below is generated from it. A claim carries no
 label: the Claim comment is the record, and the Project board's Status shows it (see *The
 Project board follows the issue*).
 
@@ -66,37 +69,28 @@ Two labels hold an issue for the operator, and `next` withholds and `claim` refu
   one into `operator-assist`, so admitting the `assist` verb admits nothing the operator
   holds alone.
 
-**HISTORY —** a single `manual` label held both kinds until 2026-12-17, and auto mode
-refused every agent that cleared it, including the ones relaying a one-word answer.
-
 A date is not a label. It is the Not Before issue field, a date field the account owns, which
 `defer` and `open --not-before` set. It means "workable on that date, not earlier" and it
 expires by comparison: `next` and `claim` read it against today's UTC date, so nobody clears
-it. That is the property an operator hold lacks. #1288 could be re-derived only once seven days of a
-metric existed, said so in its body, and was claimed, read and released unchanged six times in
-four days because the only withholding label was permanent and meant the wrong thing (#1739).
+it. An operator hold does not expire, so use a date for work that only has to wait.
 Severity is the Severity issue field, `High`, `Medium` or `Low`, which `open --severity` sets.
 A kind is the issue's type: `open --kind gap` sets Gap, `improvement` sets Improvement and
 `feature` sets GitHub's own Feature. The operator created Gap and Improvement under
 Settings > Planning > Issue types.
 A domain is the Domain issue field, one option per reviewer domain in
-`scripts/dev/findings_lib/issue_model.py:DOMAINS`, which `open --domain` sets. The
-operator created it on 2026-11-22.
+`scripts/dev/findings_lib/issue_model.py:DOMAINS`, which `open --domain` sets.
 
-All four replaced labels: one `not-before:<YYYY-MM-DD>` label per date, three `severity/*`,
-three `kind/*` and seven `domain/*`. No reader takes a label for any of the four.
+None of the four is a label, and no reader takes a label for any of them.
 `gh issue list --json` returns the type as `issueType`.
 `gh issue list --json` cannot return an issue field, so every loader in
 `findings_lib/gh_calls.py` adds them with `attach_fields`, one aliased GraphQL read per 100
-issues (0.79s and one point for 113 issues, measured 2026-11-19). A failed read fails the
+issues. A failed read fails the
 command, because an issue missing its date reads as not deferred, and `next` would offer it.
 
-Issue search filters a field directly, as `field."not before":>2026-12-01`, which a dated
-label never allowed. `findings.py next --waiting` lists every deferred issue with its date.
+Issue search filters a field directly, as `field."not before":>2026-12-01`. `findings.py next --waiting` lists every deferred issue with its date.
 
 A date is the wrong tool for work that waits on another issue. A guessed date either expires
-before that work lands or holds the issue back after it has. On 2026-11-09, #7195 waited on
-#7178, which had closed on 2026-11-06, while #7195's date kept it hidden until 2026-11-20. `findings.py block <n> --on <m>`
+before that work lands or holds the issue back after it has. `findings.py block <n> --on <m>`
 records GitHub's native "blocked by" relationship instead. `next` and `claim` read it from the
 `blockedBy` field of the same `gh issue list` call that returns the labels, and withhold the
 issue while any blocker is open. An issue frees itself when its last blocker closes, so nobody
@@ -217,13 +211,9 @@ pruner's `branch_holds` command. A stale claim therefore holds its branch
 until `reap` releases the claim.
 
 A claim is **not** reclaimable when the named worktree still exists with uncommitted changes,
-even if its lock owner is dead. That case is the 2026-09-05 incident: the container restarted,
-killed 14 agents mid-work, and every worktree kept its uncommitted edits so each session was
-resumed in place. Expiring those claims would have handed half-finished issues to a second
-agent, which is worse than leaving them held.
-
-There is no heartbeat and no TTL. Both would have expired exactly those claims, because the
-process was gone while the work was not.
+even if its lock owner is dead. A restart can kill every agent while each worktree keeps its
+edits, and expiring those claims would hand half-finished issues to a second agent. For the same
+reason there is no heartbeat and no TTL.
 
 Reusing `lib.worktrees` is what makes this self-healing without either. The staleness
 question — is this worktree done with — is a question that module already answers for
@@ -253,7 +243,7 @@ Four design rules hold across the subcommands, and no docstring states them:
 
 - **The register is the operator's issues and the scheduled workflows' reports.** Any
   collaborator can open a `claude`-labelled issue, and `next`, `show` and `claim` hand its
-  body to a session as work (dotfiles#967 slice 1). Every list skips an issue another
+  body to a session as work. Every list skips an issue another
   account opened, and names each skipped issue and its author on stderr. Reading one such
   issue by number exits with an error. `REGISTER_AUTHOR` in `findings_lib/issue_model.py`
   names the account. Issues that `claudemachineacct1`, the agent's GitHub account, files are
@@ -274,8 +264,8 @@ Four design rules hold across the subcommands, and no docstring states them:
   worktree it is given before it writes. A name that matches no branch fails that check, and
   so does a branch git never locks, such as `master`.
 - **No view hides a row.** `list` marks held, deferred and claimed issues instead of dropping
-  them, and `next` names each deferred issue after the free rows. A hidden row is how an issue
-  like #1132 stops being visible to anyone, including the operator who reserved it. An issue
+  them, and `next` names each deferred issue after the free rows. A hidden issue would be lost
+  to everyone, including the operator who reserved it. An issue
   that an open project reserves is counted by `next` and marked by `list` for the same reason.
 - **Every path that closes or reopens an issue releases its claim.** `claims`, `reap` and
   `next` read only open issues, so a claim stranded on a closed issue leaves every view at once.
@@ -388,12 +378,6 @@ gh's issue JSON carries a milestone's title and description but not its state. S
 `reservations` reads the open milestones, and only when an issue sits in another branch's
 project. A register with no project costs no extra read.
 
-The first two-project run showed why the rule exists. On 2026-11-19 the project "Validate
-and CI cleanup" filed #9314 in its backlog at about 21:20 UTC. At 22:02 UTC an orchestrator
-outside the tree ran a plain `next`, was offered #9314 and claimed it. The sub-coordinator's
-own claim was then refused, and the milestone still listed an issue another session was
-working.
-
 Each way in has a way out:
 
 - `milestone add` is reversed by `milestone remove <n...>`, which refuses a claimed issue.
@@ -411,12 +395,9 @@ Each way in has a way out:
 - `milestone start --project` adopting a group or a project is reversed by `milestone
   disown --worktree <branch>`. `milestone status --worktree <branch>` shows the result.
 
-The operator decided on 2026-11-19 that a project is the sub-coordinator's session
-milestone, not a second kind of milestone. A milestone with no owning branch cannot take a
-claim, close when its work finishes, or reopen, and a project gets all of that from the code
-that serves a session milestone. That still holds for running a project. On 2026-11-20 the
-operator ruled that preparing one is separate: a backlog is grouped ahead of time, and a
-sub-coordinator takes it up later (#9535).
+A project is the sub-coordinator's session milestone, not a second kind of milestone, because a
+milestone with no owning branch cannot take a claim, close when its work finishes, or reopen. A
+backlog that nobody runs yet is a group.
 
 ### A group is a backlog no branch owns
 
@@ -554,10 +535,10 @@ several parallel `Agent` calls a given `agent-<id>` belongs to.
 
 `scripts/dev/fanout.py place` names each worktree `fanout-<batch>` because it creates the
 worktree itself rather than going through the Agent tool, which only ever produces the
-`agent-<hash>` name above. Claims stay under the orchestrator's own worktree because
-`findings.py` reads `git worktree list` on daniel-box only, so it cannot see a claim naming a
-worktree that lives on daniel-server. A daniel-server agent stops at `gh pr create` and does
-not land its PR, because only daniel-box runs deploys. The manifest under
+`agent-<hash>` name above. Claims stay under the orchestrator's own worktree, because daniel-box can judge
+whether that claim is stale. For a worktree that only daniel-server has, `findings.py` can see
+the registration and hold the claim, but it cannot judge it. A daniel-server agent stops at
+`gh pr create` and does not land its PR, because only daniel-box runs deploys. The manifest under
 `~/.claude/fanout/<run-id>.json` is what `status`, `clean`, and the SessionStart banner's
 `remote_fanout_lines` (`.claude/hooks/hooklib/worktree_lines.py`) all read to find a fan-out's
 live worktrees on the other host.
@@ -594,7 +575,7 @@ run id. The kernel releases the lock when its holder exits, so a killed launch l
 nothing to clear. The `fanout-headroom` wait source reads `full` while a launch holds the
 lock (`scripts/dev/fanout_lib/launch_lock.py:holder`). The lock also makes run ids unique:
 `scripts/dev/fanout_lib/manifest.py:unused_run_id` picks the id once the lock is held.
-Two launches started in one second once shared an id, and the second saved over the
+Without that, two launches started in one second share an id, and the second saves over the
 first's manifest.
 
 The lock covers the launches that share a manifest directory, which is one user on one
@@ -617,14 +598,14 @@ Ask that coordinator to finish or release its batch. Do not clean another coordi
 run.
 
 A batch is live for this rule while its unit is active or its branch has an open PR. An
-uncleaned batch is not live for that reason alone: on 2026-11-19 `place runs` listed over
-20 standing batches, the oldest from 2026-10-22. A parked batch has an open PR, so it keeps
+uncleaned batch is not live for that reason alone, because many finished batches stand
+uncleaned. A parked batch has an open PR, so it keeps
 its files. The gate reads the open PRs and the files each changes with one `gh pr list`
 call, which costs the same GraphQL point as reading the branches alone. That call returns
 at most 100 files of a PR, so a PR that changes more, on a standing batch's branch, costs
 one paginated REST read for the rest. The gate reads a unit's state only for a batch with
 no open PR that could collide. A read that fails refuses the launch. A batch saved before
-`cited_paths` existed has its issue bodies fetched instead.
+`cited_paths` has its issue bodies fetched instead.
 
 `--allow-shared-file <path>` excuses a path here as it does within one launch, and the
 launch records the path on the new batch as `Batch.excused_paths`, where the holder's
@@ -647,8 +628,7 @@ The rule has four known limits:
   branch when it opens its PR, so GitHub has none of its edits before then. Two batches
   that run at once and cite different files can still edit one. A launch is compared by
   its cited files for the same reason, so a file it goes on to edit without citing is
-  checked against nothing. In the run of 2026-11-19, one fix changed 11 files and its issue
-  cited three of them (*The first two-project run*).
+  checked against nothing.
 - **A change that lands on master is not a live batch.** The gate compares batches, so a
   file master changes under a running batch is held by nothing. That batch finds out at
   its landing, as a red CI run or a `merge-conflict` verdict, and the conflict resume
@@ -673,19 +653,18 @@ spends one 2 GiB reservation (`RESERVATION_BYTES` in `scripts/dev/fanout_lib/pla
 and the host with the most left takes the next batch.
 
 On daniel-box, the control-plane node, placement also reads the host's `MemAvailable`. It
-admits a batch only if at least 8 GiB would remain after the batch's reservation
-([#11411](https://github.com/DanielH2018/server/issues/11411)). k3s runs outside both cgroups,
+admits a batch only if at least 8 GiB would remain after the batch's reservation. k3s runs outside both cgroups,
 so only the host-wide number sees its share. An unreadable `MemAvailable` refuses daniel-box,
 and daniel-server keeps the cgroup rule alone. `fanout.py place read` prints the value as
 `mem_available=`. The reading cannot see a batch launched a minute ago that has not grown
 yet; the live-batch cap (`launch_gates.py:over_live_batch_cap`) covers that gap.
-`docs/claude/sessions/claude-code-rc-caps.md` records the episode behind the floor.
+`docs/claude/sessions/claude-code-rc-caps.md` says why the floor is there.
 
 Each batch unit also carries its own runaway limits on memory, swap and PIDs, set in
 `systemd_run_command` in `scripts/dev/fanout_lib/launch.py`. The memory limit is a multiple of
 the reservation, so a batch that placement priced as normal never reaches it. A batch that
 does reach it is OOM-killed alone, and `status` prints its line as `failed … result=oom-kill`.
-[ADR-0027](../../adr/0027-fanout-batches-stay-on-host-cgroups.md) records why the limits sit on host
+[Claude Batches Run on the Hosts](../../adr/0027-fanout-batches-stay-on-host-cgroups.md) records why the limits sit on host
 cgroups rather than on k8s pods.
 
 `clean` records each removal in the manifest, because the act destroys its own evidence: the
@@ -693,7 +672,7 @@ remote leg reads the worktree it deletes, so a later pass has nothing left to as
 already removed is skipped without an ssh call, `status` reports it as `cleaned` rather than
 reading a host whose report file went with the worktree. Once every batch is removed, the
 manifest moves into `~/.claude/fanout/retired/`, out of every listing, and `status` still
-reads the run as cleaned (#4907).
+reads the run as cleaned.
 
 `clean` runs each batch's leg on the batch's host in one ssh call
 (`scripts/dev/fanout_lib/clean.py:remote_clean_command`). The leg fetches master, archives
@@ -952,9 +931,9 @@ a hold*). Clearing the hold stays the operator's decision.
 reason, as a batch that needs attention (exit tier 1). The unit's stop does not page for it
 (`fanout_lib/notify.py:PAGED_STATES`).
 
-**A `needs-input` batch with an open PR pages after 3 hours, not when it stops.** In the month to
-2026-12-23, 184 of these pages were sent, and the session that owned the batch had finished 156
-of the batches within 3 hours. `scripts/dev/fanout_lib/notify.py:notify` therefore starts no page
+**A `needs-input` batch with an open PR pages after 3 hours, not when it stops.** The session
+that owns the batch usually finishes it within that time.
+`scripts/dev/fanout_lib/notify.py:notify` therefore starts no page
 for one, and the `FanoutBatchNeedsInput` alert reads its age from
 `homelab_awaiting_operator_oldest_seconds{reason="needs-input"}`, which each pass of the ruling timer
 writes. The delay costs 3 hours when the owning session has died.
@@ -1015,7 +994,7 @@ parked batch, run `abandon`.
 `launch` refuses daniel-server as a host until the operator registers its SSH key as a GitHub
 signing key once (`gh ssh-key add ~/.ssh/id_ed25519.pub --type signing`): the repo's ruleset
 requires a verified commit signature, and a PR signed with an unregistered key sits `BLOCKED`
-with every check green (PR #1572 needed a hand re-sign), so the dispatcher checks the key
+with every check green, so the dispatcher checks the key
 before it spends an agent.
 
 That check compares each candidate host's `user.signingkey` against the account's live list,
@@ -1025,25 +1004,12 @@ rather than placing a batch whose PR might not merge. `read` prints the same ver
 as `signing=ok|unverified|unknown`, where `unknown` is that unreadable list, so it answers
 what exit 6 would refuse without spending an agent.
 
-**HISTORY — the GitOps tick and the launch fast-forward.** `launch` used to fast-forward a
-host's primary checkout to `origin/master` before it cut the worktree. `.claude/settings.json`
-then named every hook by an absolute path into that checkout, so a worktree cut from a fresher
-`origin/master` registered hook scripts the checkout lacked, and about 2,100 Bash calls on
-daniel-server ran with no `PreToolUse:Bash` guard in September 2026 (issue #2675). The
-fast-forward skipped daniel-box, whose checkout the GitOps deployer already pulled every 10
-minutes. #3394 registered each hook through `$CLAUDE_PROJECT_DIR`, so a session runs the copy
-its own checkout carries, and deleted the fast-forward. H7.53 deleted the GitOps deployer;
-`homelab-checkout-sync` fast-forwards daniel-box's checkout.
-
 ## The coordinator tree
 
 A coordinator tree runs several projects at once. One root session sets the order across
 projects, and one sub-coordinator session per project runs `issue-fanout` over that
 project's milestone. `.claude/skills/coordinate/SKILL.md` holds what each role does. This
-section is the record of the design: the shape, what the pilot measured, what the first
-two-project run measured, what the operator decided, who lands which PR, and what the
-design does not cover. It was written from the
-coordinator tree plan of 2026-11-15, revision 8 of 2026-11-19.
+section covers the shape of the tree, who lands which PR, and what the design does not cover.
 
 ### Target shape
 
@@ -1074,143 +1040,30 @@ Three rules give the tree that shape:
   open, its backlog is reserved for that branch (*An open project reserves its backlog*):
   an orchestrator outside the tree is not offered a project's issue and cannot claim one.
 
-**A session is sized, not inherited.** On 2026-11-20 a root on the top model started about
-forty sessions, and every one inherited that model, including drills, doc edits and
-sub-coordinators that only orchestrate. Every `start_session` call now sets `model` and
+**A session is sized, not inherited.** A session that is started with no model inherits the
+root's model, even for a doc edit. So every `start_session` call sets `model` and
 `effort` from the tiers in the skill's *Root* section, which reuse the rungs of
 `scripts/dev/fanout_lib/sizing.py:LADDER`. The skill holds the table and how to raise a tier.
 
-Four changes on master carry the tree. Launches are serialised and gated across runs
-(*One launch at a time, and files held across runs*,
-[#9242](https://github.com/DanielH2018/server/pull/9242) and
-[#9310](https://github.com/DanielH2018/server/pull/9310)). A batch that another project's
-hold stopped parks (*A parked batch*,
-[#9252](https://github.com/DanielH2018/server/pull/9252)). A change to
-`k8s/services.yml` lands alone (`docs/deploy/landing/landing.md`, *Rules that refuse a merge*,
-[#9167](https://github.com/DanielH2018/server/pull/9167) and
-[#9214](https://github.com/DanielH2018/server/pull/9214)). A milestone holds a project's
-backlog ([#9217](https://github.com/DanielH2018/server/pull/9217)).
+Four mechanisms carry the tree:
 
-### What the pilot established
+- Launches are serialised and gated across runs (*One launch at a time, and files held across
+  runs*).
+- A batch that another project's hold stopped parks (*A parked batch*).
+- A change to `k8s/services.yml` lands alone (`docs/deploy/landing/landing.md`, *Rules that
+  refuse a merge*).
+- A milestone holds a project's backlog.
 
-The pilot ran on 2026-11-15. The root started a read-only sub-coordinator, and that
-sub-coordinator started one worker. It answered three questions:
+### What the app allows a coordinator
 
-- **A sub-coordinator cannot start a session from the root's brief.** The app refuses to
-  start a session on a turn another session started. The operator's message in the
-  sub-coordinator's chat is the step that unlocks it, and the fan-out's grouping approval
-  was that message. Since 2026-11-20 the root's brief carries the launch approval
-  (*Decisions, with their dates*), and the workers are fan-out batches, which need no
-  session start.
-- **Recaps travel up one level at a time.** The worker woke the sub-coordinator, and the
-  sub-coordinator woke the root. The root receives one recap per project, cut to about 400
+- **The app refuses to start a session on a turn another session started.** A sub-coordinator
+  therefore cannot start a session from the root's brief alone. Its workers are fan-out batches,
+  which need no session start.
+- **Recaps travel up one level at a time.** A worker wakes its sub-coordinator, and the
+  sub-coordinator wakes the root. The root receives one recap per project, cut to about 400
   characters, which is why the skill fixes the recap's format.
-- **The root lists only the sessions on its own SSH connection.** So the whole tree runs
-  from one connection to daniel-box.
-
-### The first two-project run
-
-The tree first ran two projects from 2026-11-19 21:26 UTC to 2026-11-20 06:52 UTC, and both
-closed every issue in their backlogs. The run's log is in
-[the archive](../../archive/coordinator-first-two-project-run.md), and the rules it settled are
-under *Decisions, with their dates*.
-
-### Decisions, with their dates
-
-- **2026-11-15: a project is a milestone.** On 2026-11-19 the operator narrowed that to the
-  sub-coordinator's session milestone in its project form, for the reason *Session
-  milestones and project milestones* gives.
-- **2026-11-15: two sub-coordinators for the first run, each capped at 2 running batches.**
-  Nothing in the design limits the count of sub-coordinators. Memory is not the bound
-  either, because each host takes `scripts/dev/fanout_lib/launch_gates.py:live_batch_cap`
-  running batches. The bound is landing: one landing turn runs one PR's CI before its
-  merge at a time. The cap rises once a real run shows the landing turn keeps up. The
-  skill holds the cap, and no tool enforces it.
-- **2026-11-22: the cap of 2 is lifted.** That day the backlog project ran up to eleven
-  batches at once across both hosts, and the landing turn kept up. A sub-coordinator now
-  runs as many batches as `launch` accepts, and sequences one only where a rule requires
-  it (`.claude/skills/coordinate/SKILL.md`, step 5).
-- **2026-11-15: a sub-coordinator lands without asking.** It lands and re-lands only the
-  PRs of its own runs, inside root `CLAUDE.md`'s *When to wait*.
-  On 2026-11-19 the operator dropped a second limit, under which a PR that changes code
-  `land.py` imports waited for approval.
-- **2026-11-15: one approval covers one milestone plus the grouping rules.** The operator
-  typed it once, in the sub-coordinator's chat, until the ruling of 2026-11-20 below moved
-  where it is given. Refills stay inside that milestone, and a new milestone needs a new
-  approval.
-- **2026-11-15: defer a root status command.** The root reads recaps until a real run
-  shows that it needs more.
-- **2026-11-19: an open project reserves its backlog.** The first two-project run lost
-  #9314 to an orchestrator outside the tree, 42 minutes after its project filed it. The
-  way out is `milestone remove`, not a `claim` flag.
-- **2026-12-17: a project admits the batches its own branch launches in another repo.**
-  A dotfiles batch claims under its own branch, so the project refused its own
-  sub-coordinator's launches until each ran `milestone remove` first.
-  `claim --launched-by` names the launching branch. It lifts the reservation for that
-  branch's batches only, so the 2026-11-19 ruling stands for every other branch.
-- **2026-11-19: a batch holds its files while its unit is active or its PR is open.** An
-  earlier draft held them until `clean`, which the 21 standing batches of that day would
-  have turned into refusals on files nobody was editing.
-- **2026-11-20: a landing from a stale worktree re-runs itself from a fresh checkout.** A
-  coordinator's locked worktree never follows master. In the first two-project run, on
-  2026-11-19 and 2026-11-20, every `land.sh` a sub-coordinator ran from its worktree ended
-  `refused` for landing code older than master's,
-  [#9373](https://github.com/DanielH2018/server/pull/9373) and
-  [#9386](https://github.com/DanielH2018/server/pull/9386) among them, and was run again
-  with `--fresh`. `land.sh` makes that re-run itself, so a coordinator passes no extra flag
-  (`docs/deploy/landing/landing.md`, *Before the merge, a stale checkout re-runs the landing from a fresh
-  one without asking*).
-- **2026-12-24: no project pauses for another project's serial PR.** `promote` deploys such
-  a PR's commit alone, and other PRs keep merging (`docs/deploy/landing/landing.md`, *Rules
-  that refuse a merge*). The root had paused refills from the start of such a landing to its
-  verdict since 2026-11-20, because `land.sh` kept every other merge out meanwhile.
-- **2026-11-20: telling the root to start a project is the launch approval.** The operator
-  told the root "Start 24 and 26" to start two projects, then had to type a second
-  approval into each sub-coordinator's chat. The operator's question "Is there anyway so
-  that I don't have to approve the initial launch on sub-coordinator sessions?" drew a
-  proposal from the root: the root's brief counts as the launch approval. The operator's
-  answer "Yes, change it" is the ruling. The rule of 2026-11-15 existed so the root
-  cannot invent an approval. The
-  brief therefore quotes the operator's words that named the project, and those quoted
-  words are what a reader checks. A brief with no quoted words, a project the root chose
-  itself, or grouping rules wider than the standing ones still stops at the gate in the
-  sub-coordinator's chat. Dropping the review phase, `--allow-shared-file` and an issue
-  from outside the project's milestone are never covered. The `coordinate` skill's
-  *Approval* section holds the rule and the standing grouping rules
-  ([#9551](https://github.com/DanielH2018/server/issues/9551)).
-- **2026-11-20: the root archives a session once it has verified the session's result.**
-  The operator's words, as the root relayed them, were "I'd like it if completed sessions
-  under the coordinator were auto-archived" and nothing more. The root archives without
-  asking, in the turn that reads the landing verdict, sees the issue closed or ends the
-  project. A session stays open while another live session uses its worktree, while a
-  landing or a background wait runs in it, or when the app refuses the archive. A
-  sub-coordinator starts no sessions, so the duty is the root's alone.
-
-- **2026-12-11: a sub-coordinator refills from the pool without a prompt.** The operator
-  found the fan-out too rigid: "only working on issues that are in it's milestone after the
-  initial start without further prompting. I'd like it to pickup issues as possible that
-  aren't in other milestones without prompting, including ones that were created after the
-  start of it's session." That day 13 free issues sat in the pool while the backlog project
-  waited on an empty milestone. The operator approved this proposal as written:
-    - Pool pickup is the fifth standing grouping rule. A project takes the pool once its
-      milestone has no free issue, a themed project included. The first claim wins, because
-      `launch` runs one at a time, a claim is read back, and the winning claim files the
-      issue in the winner's project, which reserves it. No designated pool project exists,
-      so no project's death leaves the pool unwatched.
-    - A pool issue that is `solo_only`, cites a file under `secrets/`, or needs
-      `--allow-shared-file` or `--no-review` still goes to the operator. The root offers a
-      solo-only issue as a session.
-    - The milestone wait also watches the pool, by the set of pool issues it has read
-      rather than a number, so an issue a closed milestone returns to the pool ends it too.
-      A first live run that kept only free issues in that set threaded 37 issues every 300s,
-      so the set keeps every issue it reads, free or not.
-    - A root message that quotes the operator's answer exactly carries the approval as a
-      brief's quote does, which replaces the rule that an answer had to be typed in the
-      sub-coordinator's own chat.
-    - A sub-coordinator fast-forwards its locked worktree before each launch. On the day of
-      the ruling, the backlog project's tree was 148 commits behind master.
-    - A background wait takes `--budget 10800`. The earlier 1740 came from a Monitor's
-      timeout, and each exit 75 cost a coordinator a turn and the root a recap.
+- **The root lists only the sessions on its own SSH connection.** So the whole tree runs from one
+  connection to daniel-box.
 
 ### Who lands a daniel-server batch's PR
 
@@ -1221,10 +1074,7 @@ sub-coordinator through one path for both hosts. A batch run as the agent user f
 daniel-server rule on either host. `claude-agent-user.md`, *Which batches run as `claude`*, says
 which batches those are, and its *The approval floor* says who lands a PR that the agent's
 lander refuses. Every other daniel-server PR is the
-sub-coordinator's to land with `land.sh`. The operator ruled on 2026-12-25 to remove the timer
-that landed the eligible ones
-([#13561](https://github.com/DanielH2018/server/issues/13561)): its newest landing was from
-2026-11-15, because a batch lands its own PR. The cost is that a batch which dies between its
+sub-coordinator's to land with `land.sh`. No timer lands a PR, so a batch that dies between its
 review and its landing waits for the session that started it.
 
 A PR that waits on an operator ruling is landed by no path, on either host.
@@ -1236,7 +1086,7 @@ It holds a PR in four cases:
   `operator_ask`, and a `place resume` landing reads it back from the newest record.
 - The PR body has an unchecked box under a heading that names an operator or before-merge step.
 - The PR body has a line from `operator_hold.py:HOLD_WORDING`, such as "Do not land this PR
-  until the operator rules again".
+  until the operator rules again."
 - The PR body could not be read.
 
 On daniel-box the batch ends `needs input: operator ruling asked, so the pipeline did not
@@ -1303,8 +1153,7 @@ git reports the tree as already locked.
 
 A coordinator's lock outlives its session, so nothing in the lock says the session is gone.
 The dead project's `parked` batches and its unlanded PRs then wait on
-nobody, and the root can start a replacement only on a turn the operator types
-([#9533](https://github.com/DanielH2018/server/issues/9533)).
+nobody, and the root can start a replacement only on a turn the operator types.
 
 `scripts/dev/fanout_lib/coordinators.py:projects` is the one read. A project is a worktree
 whose lock reason opens with `scripts/lib/worktrees.py:COORDINATOR_LOCK`. A project the
@@ -1341,38 +1190,14 @@ of the user who runs the lander, which is where every coordinator runs.
 
 ### Known limits of the coordinator tree
 
-- **The cross-run file gate has refused no real launch, and no landing has parked on a
-  real `DEPLOY_HOLD`.** Tests cover both. In the first two-project run one launch waited
-  for the launch lock, and two PRs parked behind a serial landing and re-landed (*The
-  first two-project run*).
-- **The restart drill covered one case: a cooperative stop while a batch was running.** It
-  passed on 2026-11-20 for project `Coordinator tooling leftovers` (milestone 23, run
-  `20261120T161457Z`). The root messaged the sub-coordinator to stand down, and a
-  replacement in the same worktree recovered the project. The drill found five steps the
-  skill's restart path left out
-  ([#9521](https://github.com/DanielH2018/server/issues/9521)). A crash, a parked batch and
-  a landing in flight were not covered.
-- **The `no-coordinator` page was sent once for real, for a drill project and not for a
-  session that died.** On 2026-11-20 a scratch worktree was locked
-  `coordinator: project DRILL for issue 9543 - not a real project, do not restart`, with no
-  session in it. A hand-written run manifest under its branch held one batch on daniel-box
-  whose `report.json` ended on a `parked:` line
-  ([#9543](https://github.com/DanielH2018/server/issues/9543)). Three passes of
-  `homelab-claude-fanout-server-lander.service` read it:
-    - **20:04 UTC, a `sleep` left standing in the worktree.** The pass read the project as
-      live. It logged nothing and wrote no record. A leftover process delays the page for
-      as long as it runs, and the first pass counts from the pass after it exits.
-    - **20:14 UTC, no process in the worktree.** The pass logged `first pass, it pages on
-      the next` and recorded the worktree in `coordinator-pages.json` as not paged.
-    - **20:24 UTC.** The pass logged `paged through
-      fanout-alert@fanout-coordinator-drill-9543-no-coordinator:no-coordinator.service`.
-      Polkit admitted the start from that system unit, which runs as `ubuntu`. The
-      alert unit ended `Result=success` after one attempt and logged the delivery.
-    - **20:34 UTC.** The pass logged nothing for the project and started no second page.
-
-  The drill did not cover a sub-coordinator session that crashed, a batch on daniel-server,
-  or a batch the lander holds as `needs-input`. Both real `parked` batches of that day
-  belonged to live projects, so no live project was stood down.
+- **Some paths are covered by tests alone.** No real launch has been refused by the cross-run
+  file gate, and no landing has parked on a real `DEPLOY_HOLD`.
+- **The restart drill covered one case: a cooperative stop while a batch was running.** A crash,
+  a parked batch and a landing in flight were not covered.
+- **The `no-coordinator` page has been sent for a drill project only, not for a session that
+  died.** A process left in the drill's worktree delayed the page for as long as it ran. The
+  drill did not cover a sub-coordinator that crashed, a batch on daniel-server, or a batch the
+  lander holds as `needs-input`.
 - **A project lives as long as its sub-coordinator's branch.** `reap` closes only a
   milestone with nothing open, so a dead sub-coordinator's backlog stays filed, and
   reserved, until the sub-coordinator restarts or the root ends the project with
@@ -1389,14 +1214,14 @@ of the user who runs the lander, which is where every coordinator runs.
   coordinator finds such an issue at its next refill read of `next --milestone none`.
 - **Several coordinators woken by one pool issue each triage it.** Only the first launch
   claims it, and the others print `dropped #<n>`.
-- **Only daniel-box's primary checkout follows master.** daniel-server's is never synced,
-  and its code reads only that host's own manifest directory, so a coordinator started
-  there would share no lock and no gate with the tree.
+- **A coordinator runs on daniel-box only.** The code on daniel-server reads that host's own
+  manifest directory, so a coordinator started there would share no lock and no gate with the
+  tree.
 - **The cross-run file gate has the limits its own section lists** (*One launch at a time,
   and files held across runs*), and an issue that sets a secret without citing its file
   passes the gate.
 - **The root's view can go stale.** The app holds recaps after many wake-ups in a row with
-  no operator message. The first two-project run did not record whether that happened.
+  no operator message. Whether that happens in a coordinator tree is unverified.
 
 ## The review pipeline's thresholds and labels
 
@@ -1405,7 +1230,7 @@ holds the pipeline's internals, which the orchestrator takes no action on.
 
 **Thresholds.** The reviewer returns each finding with a severity and a confidence. A `design`
 finding names code the change added that the repo would not miss, and its fix only takes code
-out ([ADR-0038](../../adr/0038-design-is-checked-where-code-is-written.md)). A `correctness`
+out ([Design Checks While Writing Code](../../adr/0038-design-is-checked-where-code-is-written.md)). A `correctness`
 finding keeps its severity when the change admits the gap
 ([*What the saved reviews showed*](../review/reviewer-eval.md#what-the-saved-reviews-showed)). A
 finding of severity medium or worse, or a test the reviewer marks vacuous at any severity, resumes
@@ -1448,11 +1273,65 @@ Three facts from that protocol shape the skill:
   (`scripts/dev/fanout_lib/batch_holds.py:DECIDED: a server batch stays claimed`).
 - **A landing takes no tree lock.** No local script applies a k8s workload: `promote` and Flux
   do, and `land.sh` only waits on them
-  ([ADR-0017](../../adr/0017-the-tree-lock-guards-the-tree-not-the-cluster.md)). So two agents landing
+  ([Separate Locks for the Tree and Each Service](../../adr/0017-the-tree-lock-guards-the-tree-not-the-cluster.md)). So two agents landing
   disjoint services proceed together. A `land.sh` exit 75 is a resume point to retry, not a
   failure to report.
 - **Width follows memory headroom, not a count.** `scripts/dev/fanout.py place` reads the
   `user.slice` and `user-1000.slice` caps and places each batch on the host with the most left.
   On daniel-box it also keeps 8 GiB of `MemAvailable` free after each batch.
-  `MemoryHigh` throttles rather than kills, so an over-wide fan-out stalls the host, as it did
-  on 2026-09-05 (issue #1264).
+  `MemoryHigh` throttles rather than kills, so an over-wide fan-out stalls the host.
+
+## Why it works this way
+
+### Decisions, with their dates
+
+- **2026-09.** A batch's hooks run from its own checkout through `$CLAUDE_PROJECT_DIR`, so
+  `launch` does not fast-forward a host's primary checkout. When hooks were named by a path into
+  that checkout, about 2,100 Bash calls on daniel-server ran with no Bash guard.
+- **2026-11-15.** A project is a milestone, narrowed on 2026-11-19 to the sub-coordinator's
+  session milestone in its project form. A sub-coordinator lands and re-lands the PRs of its own
+  runs without asking, inside root `CLAUDE.md`'s *When to wait*. One approval covers one
+  milestone plus the grouping rules, and refills stay inside that milestone. A root status
+  command waits until a real run shows the root needs more than recaps.
+- **2026-11-19.** An open project reserves its backlog, because an orchestrator outside the tree
+  claimed an issue 42 minutes after a project filed it. The way out is `milestone remove`, not a
+  `claim` flag.
+- **2026-11-19.** A batch holds its files while its unit is active or its PR is open. Holding
+  them until `clean` would refuse launches on files nobody is editing.
+- **2026-11-20.** A landing from a stale worktree re-runs itself from a fresh checkout, because a
+  coordinator's locked worktree never follows master (`docs/deploy/landing/landing.md`, *Before
+  the merge, a stale checkout re-runs the landing from a fresh one without asking*).
+- **2026-11-20.** Telling the root to start a project is the launch approval. The brief quotes the
+  operator's words that named the project, so a reader can check them. A brief with no quoted
+  words, a project the root chose itself, or grouping rules wider than the standing ones still
+  stops at the gate in the sub-coordinator's chat. Dropping the review phase,
+  `--allow-shared-file` and an issue from outside the project's milestone are never covered. The
+  `coordinate` skill's *Approval* section holds the rule and the standing grouping rules.
+- **2026-11-20.** The root archives a session, without asking, in the turn that verifies its
+  result: it reads the landing verdict, sees the issue closed or ends the project. A session
+  stays open while another live session uses its worktree, while a landing or a background wait
+  runs in it, or when the app refuses the archive. A sub-coordinator starts no sessions.
+- **2026-11-22.** No cap limits how many batches a sub-coordinator runs. It runs as many as
+  `launch` accepts, and sequences one only where a rule requires it
+  (`.claude/skills/coordinate/SKILL.md`, step 5).
+- **2026-12-11.** A sub-coordinator refills from the pool of unassigned issues without a prompt:
+    - A project takes the pool once its milestone has no free issue, a themed project included.
+      The first claim wins, because `launch` runs one at a time, a claim is read back, and the
+      winning claim files the issue in the winner's project. No project owns the pool.
+    - A pool issue that is `solo_only`, cites a file under `secrets/`, or needs
+      `--allow-shared-file` or `--no-review` still goes to the operator. The root offers a
+      solo-only issue as a session.
+    - The milestone wait also watches the pool, by the set of pool issues it has read, free or
+      not. So an issue a closed milestone returns to the pool ends the wait too.
+    - A root message that quotes the operator's answer exactly carries the approval.
+    - A sub-coordinator fast-forwards its locked worktree before each launch.
+    - A background wait takes `--budget 10800`.
+- **2026-12-17.** A project admits the batches its own branch launches in another repo, through
+  `claim --launched-by`. A dotfiles batch claims under its own branch, so the project would
+  otherwise refuse its own batches.
+- **2026-12-24.** No project pauses for another project's serial PR, because `promote` deploys
+  that PR's commit alone and other PRs keep merging (`docs/deploy/landing/landing.md`, *Rules
+  that refuse a merge*).
+
+The log of the first two-project run is in
+[the archive](../../archive/coordinator-first-two-project-run.md).

@@ -10,7 +10,7 @@ generated_sha: 73705e239
     To change what appears here, change the generator or the source it reads.
 
 
-# Repo size
+# Repo Size
 
 Tracked files and lines at the last commit before 00:00 UTC on the day in `generated_at`, and at the last commit before 00:00 UTC 30 and 90 days earlier. A proposal names its net complexity delta against these numbers. A line is one line of a tracked file as `git diff --numstat` counts it from the empty tree; a binary file counts as a file with no lines. The files the docs-refresh cron commits are not counted: `docs/reference/`, `docs/assets/generated/`.
 

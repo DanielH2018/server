@@ -1,9 +1,9 @@
-# configarr record — the Anime local custom formats and the cutoff
+# Configarr Anime Profile
 
-Working-out moved off `k8s/roles/configarr/CLAUDE.md`, which a session reads on every touch of
-the role. The role doc keeps the rules. This page keeps the table of five local custom formats
-(CFs) that Configarr adds to the hand-made ones in Sonarr's `Anime` profile, and why
-`cutoffFormatScore` stays at 400. Since 2026-12-17 the profile takes TRaSH's `anime` size preset, not `series`.
+Configarr writes Sonarr's `Anime` quality profile. It scores releases with custom formats (CFs):
+the operator's own hand-made ones, plus five local ones listed below. Sonarr keeps upgrading an
+episode until its score reaches 400. The profile takes TRaSH's `anime` size preset.
+`k8s/roles/configarr/CLAUDE.md` holds the rules for editing the role.
 
 ## The five local custom formats
 
@@ -17,15 +17,13 @@ the role. The role doc keeps the rules. This page keeps the table of five local 
 
 ## Why `cutoffFormatScore` is 400
 
-**`cutoffFormatScore` is 400 (2026-07-17), and configarr pins it as the Anime entry's
-`upgrade.until_score` in `k8s/roles/configarr/templates/config/config.yml.j2`.** A grab from
-an unlisted group misses the +300/+100 English-sub bonus, so it scores in the low hundreds,
-stays under the cutoff and keeps upgrading until Sonarr finds a listed release. **Only the +300
-`Anime English-Sub Groups` path is guaranteed to clear 400** — a listed-group sub lands ≥400,
-and a release that trips only the milder +100 title CF scores ~105 and stays *permanently*
-upgrade-eligible. That is intended: the cutoff stays 400 so such an episode keeps searching.
-The accepted cost (2026-07-18 review) is ongoing RSS/search churn for it plus a hard delete
-on each upgrade — Sonarr's recycle bin is off, so an upgrade has no undo.
+Configarr sets it as the Anime entry's `upgrade.until_score` in
+`k8s/roles/configarr/templates/config/config.yml.j2`.
+
+A release from an unlisted group gets no English-sub bonus, so it scores in the low hundreds.
+Sonarr keeps upgrading it until it finds a listed release. **Only the +300
+`Anime English-Sub Groups` format is certain to clear 400.** A release that matches only the +100
+title format scores about 105 and stays upgrade-eligible for good.
 
 ## The hand-made formats
 
@@ -34,3 +32,9 @@ The operator's `Anime Profile N_N_N` formats and their scores are the
 writes them to Sonarr. A Sonarr built from nothing gets the whole scheme on its first sync.
 `k8s/roles/configarr/files/baseline/anime-profile.json` is a snapshot of the live profile, and a
 test holds the sync config's qualities, cutoff and scores to it.
+
+## Why it works this way
+
+- **2026-07-18.** A review accepted the cost: an episode below the cutoff keeps searching, and
+  each upgrade deletes the old file. Sonarr's recycle bin is off, so an upgrade has no undo.
+- **2026-12-17.** The operator chose the `anime` size preset over `series`.

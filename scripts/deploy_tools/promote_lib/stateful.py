@@ -1,4 +1,4 @@
-"""D5's stateful hold: the no-reset rule in `decide`, and the post `promote.py hold` sends.
+"""The hold on a role that keeps state: the no-reset rule in `decide`, and the post `promote.py hold` sends.
 
 THE NO-RESET RULE. In CI, `promote` cannot reach Longhorn, so resetting `prod` after a failed
 revision R would apply the old image onto data R may have migrated. So when R's changed tags

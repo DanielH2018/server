@@ -1,4 +1,4 @@
-"""`promote.py verify T` and the rest of contract C2's *Verification*.
+"""`promote.py verify T` and the checks behind it.
 
 After the `tag` job moves `prod` to T, the `verify` job waits on the commit statuses that
 notification-controller posts on T, one per Kustomization with the context `flux/<name>`, and

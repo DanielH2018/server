@@ -1,37 +1,40 @@
 ---
 id: "0028"
-title: The cluster render supports a closed Jinja subset
+title: A Limited Jinja for Templates
 status: Accepted
 date: 2026-11-06
 governs:
   - "scripts/renderer/renderer_lib/dialect.py#a closed list, read by the refusal and the census"
 ---
 
-# ADR-0028: The cluster render supports a closed Jinja subset
+# A Limited Jinja for Templates
+
+The renderer accepts a closed list of Jinja filters, tests and lookups, and a fixed order of
+variable layers. It refuses everything else. This is in force today, for the text files that
+builders embed and for role defaults.
 
 ## Status
 
-Accepted.
+Accepted on 2026-11-06. [Python Builds the Cluster
+Manifests](0046-python-builders-render-the-cluster-manifests.md) and [Variables Live with What They
+Describe](0042-each-variable-lives-with-what-it-describes.md) changed part of it.
 
 ## Context
 
-`homelab-render` rebuilds Ansible's variable precedence, a `hosts` map and `include_role` vars, and
-it reuses ansible-core's filters. R4.7 deletes the k8s play, and with it the Ansible render that
-`shadow_diff.py compare` reads. R4.8 reimplements the filters, and H7 removes ansible-core, which
-removes the filters' parity oracle. Nothing but the code would then define the Jinja the renderer accepts,
-and a change to that code could move a rendered byte with no check to say which behaviour was
+`homelab-render` grew up rebuilding Ansible's variable precedence and reusing ansible-core's
+filters. Once Ansible left the repo, nothing but the code would define the Jinja the renderer
+accepts. A change to that code could move a rendered byte with no check to say which behaviour was
 intended.
 
 ## Decision
 
-The cluster render accepts the constructs and the variable semantics below, and nothing else.
-Since ADR-0046's builders took the manifests ([#11187](https://github.com/DanielH2018/server/issues/11187)), the subset governs the text payloads a
-builder embeds and the role defaults' expressions; no cluster manifest is a Jinja template.
-`scripts/renderer/renderer_lib/dialect.py` holds the list. `renderer_env` refuses any other
-filter, test or lookup with an error that names it, and a census holds every template and variable
-value of the k8s roles to the list. Each construct has a fixture and an expected output as a
-literal. The PR that added them checked each literal once against ansible-core, so the literals
-outlive H7.
+The cluster render accepts the constructs and the variable semantics below, and nothing else. No
+cluster manifest is a Jinja template, because Python builders write them. The subset governs the
+text files a builder embeds and the expressions in role defaults.
+`scripts/renderer/renderer_lib/dialect.py` holds the list. `renderer_env` refuses any other filter,
+test or lookup with an error that names it, and a census holds every template and variable value of
+the k8s roles to the list. Each construct has a fixture and an expected output as a literal. Each
+literal was checked once against ansible-core.
 
 ### Filters
 
@@ -90,8 +93,8 @@ outlive H7.
 
 ### Tests
 
-A test named as an argument of `select`, `reject`, `selectattr` or `rejectattr` counts as a use,
-as a filter named as an argument of `map` does.
+A test named as an argument of `select`, `reject`, `selectattr` or `rejectattr` counts as a use, as
+a filter named as an argument of `map` does.
 
 | Test | Note |
 |---|---|
@@ -108,67 +111,57 @@ as a filter named as an argument of `map` does.
 | `file` | Reads a path. Strips trailing whitespace unless `rstrip=False`. |
 | `vars` | Reads a variable named at render time. |
 
-A payload reads another template through its builder, never through a lookup: `template` left
-the list with the manifest templates that embedded payloads
-([#11187](https://github.com/DanielH2018/server/issues/11187)).
+A payload reads another template through its builder, never through a lookup: `template` left the
+list with the manifest templates that embedded payloads.
 
 ### Variable semantics
 
 The layers, weakest first:
 
 1. Role defaults.
-1. `group_vars/all.yml`.
-1. The host's `host_vars` file.
+1. `estate/vars.yml`.
+1. `k8s/vars.yml`.
 1. The stub file's or placeholder mode's values, as `-e @FILE` extra vars do.
 
-**Amended 2026-11-19 (#8981):** the five render keys `INCLUDE_KEYS` named lost their
-own rank between `host_vars` and the stub file. Ansible gave them that rank as include vars,
-and no inventory file sets one, so they now resolve as the role defaults they are. A render
-key that does not resolve still fails the render.
-
-**Amended 2026-12-21 (#12773):** the render keys are gone. A role's builder states what they
-held (`docs/deploy/homelab-render.md`, *A role's builder*).
-
-**Amended 2026-11-25 (ADR-0042):** a k8s render merges no `host_vars` file, so the third layer
-is gone. `hosts` also carries `render_gid` and `claude_code_triage_enabled`.
+A k8s render reads no host's vars file. It reads a host's value through `hosts`. A role's builder
+states the values that once came from include vars (`docs/deploy/homelab-render.md`, *A role's
+builder*).
 
 A value resolves after the layers merge, so a default that names a variable reads the winning
 layer's value.
 
-`hosts` holds one entry per `host_vars` file, with that host's literal `server_ip`,
-`compose_services`, `claude_agent_ssh_login_enabled` and `ssh_host_ed25519_key`. `services` holds every entry of
-`k8s/services.yml`.
+`hosts` holds one entry per host, with the literal values of the keys that
+`scripts/lib/render_context.py:_HOSTS_KEYS` lists, such as `server_ip` and `render_gid`. A value
+that holds Jinja is left out. `services` holds every entry of `k8s/services.yml`.
 
-An undefined variable fails the render and the error names it. `default` is the way to read a
-name that may be absent.
+An undefined variable fails the render and the error names it. `default` is the way to read a name
+that may be absent.
 
 ### Where the subset differs from Ansible
 
 Each of these fails the render or changes nothing the tree holds, so a template cannot rely on the
 Ansible behaviour.
 
-- `hosts[<host>]` holds no `group_vars` key and no other host_vars key, where Ansible's
-  `hostvars` holds every variable. Reading one fails the render.
+- `hosts[<host>]` holds no shared key and no other host key, where Ansible's `hostvars` holds every
+  variable. Reading one fails the render.
 - An include var does not reach a template. The renderer takes no value from a role's `tasks/`.
   Ansible's does.
 
 ## Consequences
 
 A template that needs a new filter costs a PR with three edits: the literal, this table and a spec
-case. That cost is the intended one, because R4.8 has to reimplement each ansible-core entry.
+case. That cost is intended.
 
-The refusal binds `renderer_env`, which the cluster render and its build contexts use.
-`strict_env`, which host and package modes render through, has every registered filter, and
-`resolve_vars` resolves variable values in its own environment, so the render refuses none of
-them. The census covers them instead: role defaults and inventory values. H3 owns the host templates' subset.
+The refusal binds `renderer_env`, which the cluster render and its build contexts use. `strict_env`,
+which host and package modes render through, has every registered filter, and `resolve_vars`
+resolves variable values in its own environment, so the render refuses none of them. The census
+covers them instead: role defaults and vars-file values.
 
 The list holds filters no template names, because the expressions in role defaults use them:
-`reject` and the Longhorn claim filters among them. A
-later PR may drop what nothing reads.
+`reject` and the Longhorn claim filters among them. A later PR may drop what nothing reads.
 
 The removed filters are those the tree stopped using before this record, such as `to_uuid`, and
-`register_ansible_filters` still registers them for the render guards. R4.8 reimplements only what
-this list names.
+`register_ansible_filters` still registers them for the render guards.
 
 ## Governs
 

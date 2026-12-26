@@ -13,6 +13,7 @@ Usage::
 
 from pathlib import Path as _Path
 
+from docs.reader_text import page_title
 from lib.cli_help import ArgumentParser
 
 from lib.doc_freshness import PageFreshness, survey
@@ -33,7 +34,7 @@ def render_markdown(pages: list[PageFreshness]) -> str:
     from lib.docs_provenance import generated_banner
 
     parts = [generated_banner("scripts/docs/reference/freshness.py")]
-    parts.append("# Doc freshness\n")
+    parts.append("# Doc Freshness\n")
     parts.append(
         f"{len(pages)} hand-written page(s). *Changed* is the page's last commit; *moved* "
         "counts the repo files the page names whose last commit is later than that. A moved "
@@ -49,7 +50,7 @@ def render_markdown(pages: list[PageFreshness]) -> str:
         latest = max(f.moved, key=lambda pd: pd[1]) if f.moved else None
         latest_cell = f"`{latest[0]}` ({latest[1]})" if latest else "—"
         parts.append(
-            f"| [{page}](../{page}) | {f.changed or '—'} | {len(f.sources)} | "
+            f"| [{page_title(REPO / f.page) or page}](../{page}) | {f.changed or '—'} | {len(f.sources)} | "
             f"{len(f.moved)} | {latest_cell} |"
         )
     return "\n".join(parts) + "\n"

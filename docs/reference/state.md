@@ -10,7 +10,7 @@ generated_sha: 61391a863
     To change what appears here, change the generator or the source it reads.
 
 
-# State of the lab
+# State of the Lab
 
 5 of 5 loops within cadence.
 

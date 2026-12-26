@@ -1,0 +1,28 @@
+"""The anchors a docs page answers to, for the tests that follow a link to one."""
+
+import re
+from pathlib import Path
+
+_HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*$", re.MULTILINE)
+_ID = re.compile(r"""\bid=["']([^"']+)["']""")
+
+
+def anchors(page: Path) -> set[str]:
+    """Each heading's anchor as MkDocs' toc extension writes it, and each explicit HTML id.
+
+    A heading that repeats takes `_1`, `_2` and so on, as the extension numbers it.
+    """
+    text = re.sub(
+        r"^ *```.*?^ *```", "", page.read_text(), flags=re.MULTILINE | re.DOTALL
+    )
+    found = set(_ID.findall(text))
+    for heading in _HEADING.findall(text):
+        shown = re.sub(r"\]\([^)]*\)", "]", heading).encode("ascii", "ignore").decode()
+        plain = re.sub(r"[^\w\s-]", "", shown).strip().lower()
+        slug = base = re.sub(r"[-\s]+", "-", plain)
+        number = 0
+        while slug in found:
+            number += 1
+            slug = f"{base}_{number}"
+        found.add(slug)
+    return found

@@ -1,11 +1,10 @@
-# Break glass — rebuilding or recovering the lab without the author
+# Break Glass
 
-This page is the single entry point for two situations: the author is unavailable and
-something is red, or daniel-box (or the author's own machine) is gone entirely. It assumes
-the reader is either a second person holding a phone and the password manager, or the
-author working from a replacement machine after total loss. It links to the runbook that
-covers each step in depth rather than repeating their procedures — follow the link, not a
-summary of it.
+Start here in two situations: the author is unavailable and something is red, or daniel-box
+(or the author's own machine) is gone entirely. The steps assume either a second person holding
+a phone and the password manager, or the author working from a replacement machine after total
+loss. Each step links to the runbook that covers it in depth. Follow the link, not a summary of
+it.
 
 **Read the *documented vs drilled* table below before trusting any step.** Several
 procedures here have never been executed end to end. A runbook that has not been drilled
@@ -230,7 +229,7 @@ the lab is down. *The offline vault export* below is the operator's export routi
       script prints that the clone is unchecked, because it makes neither GitHub read.
 
 9. **The host-package archive signing key.** The `homelab_builder` role generated it once on
-   daniel-box (H3), and the `builder` component has run the builder since H7.41b. The key sits in
+   daniel-box, and the `builder` component runs the builder. The key sits in
    `homelab-signer`'s GnuPG home `/var/lib/homelab-signer/gnupg/` (mode 0700). Every host's apt
    trusts its public half. Nothing removes that home. The password manager holds the copy,
    which the operator exports once:
@@ -289,8 +288,8 @@ the lab is down. *The offline vault export* below is the operator's export routi
 11. **daniel-server's host age key.** `/etc/homelab/age.key` (root, mode 0600) is the key
     `homelab-secrets.service` decrypts the host's secrets with: each file under
     `secrets/values/` whose secret the host reads. It
-    is the same keypair that H4.2 copied from daniel-server's user-home key. The 2026-11-09
-    ruling (#6643) retired the user-home copy, so the key lives at this one path.
+    is the same keypair that was copied from daniel-server's user-home key. The 2026-11-09
+    ruling retired the user-home copy, so the key lives at this one path.
     Its public half is the `daniel-server` line of `secrets/.sops.yaml`. The recovery key
     (item 1) is a recipient of every one of those files, so it is the way back when the host
     loses the key.
@@ -344,7 +343,7 @@ Each host holds up to two age keys, and they have different readers.
   commands read it, and it opens every file under `secrets/values/`. Storing a value with
   `secret.py set` needs no private key.
 
-The decision recorded with H7.24b on 2026-10-30, and the ruling of 2026-11-09 (#6643):
+The decision of 2026-10-30, and the ruling of 2026-11-09:
 
 - **daniel-box keeps its user-home key.** The operator's `sops` commands run there, and so do the
   diagnostics that read a login with it, such as `ui_login.py`.
@@ -358,7 +357,7 @@ The decision recorded with H7.24b on 2026-10-30, and the ruling of 2026-11-09 (#
   creates. *Adding a host* in
   [`docs/deploy/host-packages.md`](../deploy/host-packages.md#adding-a-host) adds that key to the
   files of the secrets the host reads, and to no other.
-- **daniel-box's two keys are one keypair.** H6.2 copied its user-home key to
+- **daniel-box's two keys are one keypair.** Its user-home key was copied to
   `/etc/homelab/age.key`, so daniel-box's host key also opens every file under
   `secrets/values/`.
 
@@ -422,7 +421,7 @@ one. Then every value in those files needs rotating, by item 11's *A lost or exp
 
 ### The offline vault export
 
-The `vaultwarden-data` backup goes to R2, which carries no object lock (ADR 0007), and its
+The `vaultwarden-data` backup goes to R2, which carries no object lock ([Daily Backups to R2, Weekly to B2](../adr/0007-backup-tiering-r2-daily-b2-weekly.md)), and its
 restore needs the cluster. The operator therefore keeps a password-protected export of the
 vault outside the lab. *Scenario: the password vault is unreachable* imports it. This page does
 not say where the export is kept. Every step is **operator-only**:
@@ -438,13 +437,13 @@ not say where the export is kept. Every step is **operator-only**:
    vault afterwards.
 
 The export holds no attachments, so an attachment that matters needs its own copy outside the
-vault. [Moving a password vault into Vaultwarden](vaultwarden-move.md) has the steps of a move from
+vault. [Moving a Password Vault](vaultwarden-move.md) has the steps of a move from
 another password manager.
 
 ## Rebuild a host, never restore a disk image
 
 To bring a lost host back, rebuild it with `hosts/bootstrap-host.sh`. A whole-disk image
-taken before that host moved to its package (ADR 0029) is not a supported restore path.
+taken before that host moved to its package ([Each Host Has Its Own Package](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md)) is not a supported restore path.
 
 Such an image brings back the Ansible-era files, and nothing removes them. Reconcile reports
 no drift for them. The files are:
@@ -535,7 +534,7 @@ The pages in `docs/recovery/drills/` cover restores from a backup and reverts to
 of them covers a rejoin or a reattach.
 
 daniel-server's host key decrypts only the secrets that daniel-server reads (the 2026-11-09
-ruling, #6643), so this scenario needs the recovery key (item 1).
+ruling), so this scenario needs the recovery key (item 1).
 
 Every step that writes is **operator-only**. An agent can run the reads.
 
@@ -734,7 +733,7 @@ Check these before you start:
 
     `findmnt` shows a tmpfs, `ls` finds the rkhunter database, and `systemctl is-active` prints
     `active`.
-    The Pi runs no AIDE (#8084), so a rebuilt Pi has no `aide.db` and no mask on
+    The Pi runs no AIDE, so a rebuilt Pi has no `aide.db` and no mask on
     `dailyaidecheck.timer`.
 8. To re-pin the host key, first trust it on daniel-box. The `pi-ssh-name` component pins the
     old key in `/etc/ssh/ssh_known_hosts`, and `ssh` refuses a changed key without asking. Run
@@ -774,7 +773,7 @@ Check these before you start:
     Then prove the backup VPN, which is **operator-only**. Follow *Prove the path from outside the
     LAN* in `docs/edge/wireguard-private-homelab-access.md`, with a client config from before the
     rebuild. The encrypted secrets hold the keys, so nothing is restored by hand
-    ([ADR-0052](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md)).
+    ([daniel-pi Runs WireGuard Without Docker](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md)).
 11. To retire the old key after acceptance, remove it from the Pi's line, run step 5's
     commands, and merge through a PR. Item 12 says when a lost or exposed card also
     means rotating the file's values.
@@ -919,7 +918,7 @@ Pausing those checks is the operator's choice, and this page has not tested it.
    `sudo k3s kubectl -n homelab exec deploy/nut -- upsmon -c fsd`, reaches the same end
    through `upsmon`. It ran once, on 2026-11-08
    ([#7415](https://github.com/DanielH2018/server/issues/7415)): both hosts powered off,
-   and neither returned until #7628's firmware change, which no run has re-proved.
+   and neither returned until a later firmware change, which no run has re-proved.
 5. daniel-pi is not a k3s node, and the UPS chain does not arm it. This scenario leaves it
    running, and its VPN stays a way in from outside the LAN while the cluster is off.
 6. When the power comes back, follow the next scenario. Its last two steps clear the promotion
@@ -1074,9 +1073,9 @@ because no session holds a credential that can read versions, change a bucket or
 key. No part of it has been drilled.
 
 What survives depends on the locks
-[ADR-0041](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) sets.
+[Locked Backup Buckets](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) sets.
 The operator applies them by hand, in
-[Bucket immutability](../adr/background/longhorn-backup-tiering.md#bucket-immutability-adr-0041) steps 2, 2b and 3
+[Bucket immutability](../adr/background/longhorn-backup-tiering.md#bucket-immutability) steps 2, 2b and 3
 ([#9699](https://github.com/DanielH2018/server/issues/9699)), so check that they exist
 before you count on them:
 
@@ -1109,7 +1108,7 @@ The B2 lock covers the older blocks too. A Longhorn backup uploads only the bloc
 changed, so a recent backup still needs base blocks that are months old. The daily sweep renews
 the lock of every current object, whatever its age: on 2026-12-25 it renewed all 1,185. The
 locks lapse 7 days after the sweep stops, and a backup that lost a base block fails its restore
-even though its `.cfg` survived. ADR-0041's *Consequences* has the detail.
+even though its `.cfg` survived. The [Locked Backup Buckets](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) record's *Consequences* has the detail.
 
 1. To stop further deletes, revoke the key that did them before you restore anything. In the
     Backblaze console (kit item 5), delete the Longhorn application key; in the Cloudflare
@@ -1181,7 +1180,7 @@ even though its `.cfg` survived. ADR-0041's *Consequences* has the detail.
 No part of normal operation runs on your own machine. daniel-box builds every host's package,
 and `promote` and Flux apply the cluster. If your own working machine is what's gone, the lab
 itself needs nothing done to it. If the machine was lost or stolen, first follow
-[A lost phone, tablet or computer](lost-device.md).
+[A Lost Phone or Computer](lost-device.md).
 
 1. SSH into daniel-box directly using credentials from the password manager — it holds
    its own age key and its own checkout, so you can work from there without rebuilding
@@ -1415,7 +1414,7 @@ registries, so run these only while those answer:
 that resolves no name outside the cluster. Neither the node nor a pod resolves one, because
 CoreDNS forwards to a dead port, so source-controller cannot reach ghcr.io or Sigstore by
 name. A control on the node and one in a pod check this before the case is judged. The case
-was added on 2026-11-08 (#7669), so read its `case=fresh-cluster` line in the latest run
+was added on 2026-11-08, so read its `case=fresh-cluster` line in the latest run
 before you rely on it. The case binds zot's claim with the same `volumes` command and no
 StorageClass for `longhorn-nobackup`. It creates the `zot-writer` Secret from a throwaway
 password, applies the same `zot` output, and pushes with that password in a `DOCKER_CONFIG`
@@ -1456,16 +1455,16 @@ what each source records — not what "should" have happened.
 | Longhorn volume restore | **Yes, and ongoing.** First attempt 2026-08-15 failed on a B2 cap (not the data); retry 2026-08-16 passed (`traefik-acme`, ~21s, verified real data). Scheduled nightly since 2026-08-19, rotating over the full backup set since 2026-08-20, two volumes a night since 2026-12-26. | `docs/recovery/longhorn-disaster-recovery.md`: "Assurance gap (known, narrowing)" |
 | Restoring one claim, or one file, on a healthy cluster (*Restoring one claim on a healthy cluster*) | **Partly.** The restore of one backup into a throwaway volume is the nightly drill's, so the row above covers it. Not drilled: the Flux suspend, the swap of a live app's claim onto the restored volume, the resume, and the copy of a file back into a live claim. | `docs/recovery/longhorn-disaster-recovery.md`, *Restoring one claim on a healthy cluster* |
 | SOPS decrypt with the recovery age key alone (no host key) | **Yes, once.** Passed 2026-11-20 on daniel-server, which held no key for the file. The operator cloned the repo from GitHub, and the decrypt failed with no key loaded. With the recovery key in the shell's environment and no other key present, `sops` decrypted `longhorn_b2_endpoint`. A first attempt loaded the cluster key by mistake and failed, which is why item 1 says how to tell the two apart. Not drilled: the same decrypt from item 8's bundle instead of GitHub. | [#8522](https://github.com/DanielH2018/server/issues/8522); the steps are *Annual drill* below |
-| SOPS onboarding (`age-keygen` → `sops updatekeys` → onboard) | **Yes, routinely** — the standard way every host (daniel-pi, whose key was removed on 2026-10-03, and daniel-box) was onboarded. Never specifically exercised as a *total-loss* recovery (starting from the recovery key rather than a host's own fresh key). | *Adding a host* in `docs/deploy/host-packages.md`; the `sops_setup` role created the key until H7.24b |
+| SOPS onboarding (`age-keygen` → `sops updatekeys` → onboard) | **Yes, routinely** — the standard way every host (daniel-pi, whose key was removed on 2026-10-03, and daniel-box) was onboarded. Never specifically exercised as a *total-loss* recovery (starting from the recovery key rather than a host's own fresh key). | *Adding a host* in `docs/deploy/host-packages.md`; the `sops_setup` role, since deleted, created the key |
 | Re-keying a rebuilt daniel-box (*Re-keying a rebuilt daniel-box*) | **No.** No daniel-box rebuild has run on the package path. | no doc claims otherwise |
 | Reading the vault while it is down (*the password vault is unreachable*), and importing *The offline vault export* | **Partly, once.** On 2026-12-23 the operator unlocked a client offline: "Bitwarden unlocks in airplane mode." Not drilled: opening an entry offline, and the import of an export. | the operator's report of 2026-12-23 |
 | daniel-pi rebuild from a blank SD card (*daniel-pi must be rebuilt from a blank SD card*) | **No, and waived.** The operator ruled on 2026-11-08 not to run the rebuild at the Pi's console ([#7505](https://github.com/DanielH2018/server/issues/7505)). CI's bootstrap cases run the script in a container against stub or simulated installs, so they cover neither the console steps nor the WireGuard restore. | `scripts/validate/validate_lib/bootstrap_repo_case.py` |
-| Break-glass promotion (*GitHub, GHCR or Sigstore is unreachable*) | **Partly.** `flux-deletion-drill` verifies a bundle signed with a throwaway key through the flux role's break-glass source form on a kind cluster, and refuses one signed with another key. Its `fresh-cluster` case, added on 2026-11-08 (#7669), is written to run the fresh-cluster steps on a second kind cluster that resolves no name outside the cluster, on the node or in a pod: the controllers and zot run from image archives, and the zot role's render serves the bundle at `flux_break_glass_url`. Every case pushes to zot with a throwaway writer password and reads it anonymously, and the drill fails if zot takes a push with no credential. Read its `case=fresh-cluster` line in the latest run before you count it as drilled. Not drilled: the runbook on production, the `sops` decrypt of `zot_writer_password`, source-controller's fetch through zot's NetworkPolicy, k3s's image import directory, and the way back from the hostPath PV to Longhorn. | `.github/workflows/flux-deletion-drill.yml`, cases `break-glass`, `break-glass-red` and `fresh-cluster` |
+| Break-glass promotion (*GitHub, GHCR or Sigstore is unreachable*) | **Partly.** `flux-deletion-drill` verifies a bundle signed with a throwaway key through the flux role's break-glass source form on a kind cluster, and refuses one signed with another key. Its `fresh-cluster` case, added on 2026-11-08, is written to run the fresh-cluster steps on a second kind cluster that resolves no name outside the cluster, on the node or in a pod: the controllers and zot run from image archives, and the zot role's render serves the bundle at `flux_break_glass_url`. Every case pushes to zot with a throwaway writer password and reads it anonymously, and the drill fails if zot takes a push with no credential. Read its `case=fresh-cluster` line in the latest run before you count it as drilled. Not drilled: the runbook on production, the `sops` decrypt of `zot_writer_password`, source-controller's fetch through zot's NetworkPolicy, k3s's image import directory, and the way back from the hostPath PV to Longhorn. | `.github/workflows/flux-deletion-drill.yml`, cases `break-glass`, `break-glass-red` and `fresh-cluster` |
 | Rebuilding a cluster node on the package path (`docs/deploy/host-packages.md`) | **Partly, once.** The guest drill passed on 2026-11-12 (run `20261112T165424Z`): `bootstrap-host.sh` rebuilt daniel-box in a guest, and k3s, CoreDNS and `ufw` came up. Not drilled: the token, etcd and signing-key restores, daniel-server's join, and real hardware. | `docs/deploy/host-packages.md`, *The guest drill* |
-| Planned shutdown of the whole lab (*a planned shutdown of the whole lab*) | **Partly, once.** On 2026-12-25 the operator powered both nodes off together with `systemctl poweroff`, and all 48 attached volumes were healthy about 6 minutes after the boots. Not drilled: the wake hold, which was left off to test the wake. The UPS chain's `upsmon -c fsd` drill ran once, on 2026-11-08 (FSD at 12:58:23): both hosts powered off, and neither returned until #7628's firmware change, which no run has re-proved. | `hosts/components/host-maintenance/templates/homelab-reboot.j2`; `k8s/roles/nut/CLAUDE.md`; [#7415](https://github.com/DanielH2018/server/issues/7415) |
+| Planned shutdown of the whole lab (*a planned shutdown of the whole lab*) | **Partly, once.** On 2026-12-25 the operator powered both nodes off together with `systemctl poweroff`, and all 48 attached volumes were healthy about 6 minutes after the boots. Not drilled: the wake hold, which was left off to test the wake. The UPS chain's `upsmon -c fsd` drill ran once, on 2026-11-08 (FSD at 12:58:23): both hosts powered off, and neither returned until a later firmware change, which no run has re-proved. | `hosts/components/host-maintenance/templates/homelab-reboot.j2`; `k8s/roles/nut/CLAUDE.md`; [#7415](https://github.com/DanielH2018/server/issues/7415) |
 | daniel-pi waking the nodes, after a power cut or by hand (*power returns after both nodes went down*) | **Partly, once.** On 2026-12-25 the operator unplugged the signal device, powered both nodes off and plugged it in again. The Pi recorded the outage and sent each node one wake, and each booted within 22 seconds of it. A packet sent by hand woke daniel-server on 2026-12-23. Not drilled: a real loss of mains, and a wake after the UPS chain's own shutdown. | `hosts/components/pi-power-wake/CLAUDE.md`; [#13341](https://github.com/DanielH2018/server/issues/13341); [#12756](https://github.com/DanielH2018/server/issues/12756) |
 | The return after a power cut, and the damaged-image fix (*power returns after both nodes went down*) | **Partly, once.** On 2026-12-15 the operator powered both servers off by hand, a planned shutdown that cut power hard, and daniel-box was down from 15:39 to 20:12 UTC. The operator deleted the four failing pods and ran `crictl rmi` for their images on daniel-box, and every replacement recovered. The replacements ran on daniel-server, so a fresh pull on the node that held the damaged image is untested. | [#12157](https://github.com/DanielH2018/server/issues/12157) |
-| Recovery from a deleted or emptied backup store (*a backup store was deleted or emptied*) | **No.** ADR-0041 is Accepted, and its scratch-bucket step 1 passed on 2026-11-21 ([#9699 comment](https://github.com/DanielH2018/server/issues/9699#issuecomment-7065073692)). No run has un-hidden B2 versions or restored from them. | [ADR-0041](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md); [#9699](https://github.com/DanielH2018/server/issues/9699) |
+| Recovery from a deleted or emptied backup store (*a backup store was deleted or emptied*) | **No.** [Locked Backup Buckets](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) is Accepted, and its scratch-bucket step 1 passed on 2026-11-21 ([#9699 comment](https://github.com/DanielH2018/server/issues/9699#issuecomment-7065073692)). No run has un-hidden B2 versions or restored from them. | [Locked Backup Buckets](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md); [#9699](https://github.com/DanielH2018/server/issues/9699) |
 | Full total-loss sequence end to end (etcd + Longhorn + redeploy, in order, on hardware with nothing pre-existing) | **No.** Each piece above has partial or full drill coverage on its own; the sequence has not been run together. | inferred from the above — no doc claims otherwise |
 
 ## Annual drill

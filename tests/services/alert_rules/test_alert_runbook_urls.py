@@ -33,6 +33,7 @@ Run: uv run pytest tests/services/alert_rules/test_alert_runbook_urls.py
 import re
 
 from lib.estate import shared_vars
+from _doc_anchors import anchors
 from _helpers import K8S_ROLES
 from lib import yaml_fast
 from lib.inventory_lists import host_names
@@ -55,7 +56,6 @@ DOCS = REPO / "docs"
 CITED_PAGE = re.compile(r"(?<![\w/.-])docs/((?!archive/)[\w/-]+)\.md\b")
 # Non-vacuity: an alert that must link its runbook, and the page it links.
 NAMED = ("HostReconcileFailed", "deploy/host-packages")
-HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*$", re.M)
 _LABEL = r"\{\{ \$labels\.\w+ \}\}"
 # A summary's subject and the `: ` that ends it: one name, or label values joined by `/`.
 SUBJECT = re.compile(rf"(?:(?P<name>[\w.-]+)|{_LABEL}(?:/{_LABEL})*): \S")
@@ -63,17 +63,6 @@ SUBJECT = re.compile(rf"(?:(?P<name>[\w.-]+)|{_LABEL}(?:/{_LABEL})*): \S")
 
 def _base_url() -> str:
     return f"https://docs.{shared_vars()['domain']}/"
-
-
-def anchors(page: str) -> set[str]:
-    """The heading anchors MkDocs' toc extension gives `docs/<page>.md`."""
-    text = (DOCS / f"{page}.md").read_text()
-    text = re.sub(r"^```.*?^```", "", text, flags=re.M | re.S)
-    slugs = set()
-    for heading in HEADING.findall(text):
-        plain = re.sub(r"[^\w\s-]", "", heading.replace("`", "")).strip().lower()
-        slugs.add(re.sub(r"[-\s]+", "-", plain))
-    return slugs
 
 
 def _alerts() -> list[tuple[str, dict]]:
@@ -154,7 +143,7 @@ def runbook_problems(alerts: list[tuple[str, dict]], base: str) -> list[str]:
             )
         elif not (DOCS / f"{page}.md").is_file():
             problems.append(f"{where}: runbook_url {url} names no docs/{page}.md")
-        elif anchor and anchor not in anchors(page):
+        elif anchor and anchor not in anchors(DOCS / f"{page}.md"):
             problems.append(
                 f"{where}: runbook_url {url} names no heading of docs/{page}.md"
             )

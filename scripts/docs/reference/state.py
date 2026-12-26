@@ -328,7 +328,7 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
 
     ok_count = sum(1 for r in rows if r["status"] == "ok")
     parts = [generated_banner("scripts/docs/reference/state.py")]
-    parts.append("# State of the lab\n")
+    parts.append("# State of the Lab\n")
     parts.append(f"{ok_count} of {len(rows)} loops within cadence.\n")
     parts.append(
         '!!! warning "Status is a heuristic over the last recorded state"\n'

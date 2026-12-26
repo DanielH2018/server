@@ -1,147 +1,115 @@
 ---
 id: "0007"
-title: Backups are tiered — R2 daily, B2 weekly and sharded across the week
+title: Daily Backups to R2, Weekly to B2
 status: Accepted
 date: 2026-08-16
 governs: []
 ---
 
-# ADR-0007: Backups are tiered — R2 daily, B2 weekly and sharded across the week
+# Daily Backups to R2, Weekly to B2
+
+A small set of volumes goes to Cloudflare R2 every day, and every other backed-up volume goes to
+Backblaze B2 once a week. The decision holds, and more volumes have joined the daily tier.
 
 ## Status
 
-Accepted. Reached over five Backblaze B2 transaction-cap events between 2026-08-12 and
-2026-08-16, and current behaviour since both targets were re-armed on 2026-08-17.
-
-Amended on 2026-10-22 (H1.7a). The tier lists moved to the `longhorn-reconcile`
-role's defaults, and backup health takes each target's arm state from its live URL. The
-decision is unchanged. *Consequences* gains the monitor's new behaviour, and *Governs* names
-the new home of the lists.
-
-Amended again on 2026-10-22 (H1.7b). The `longhorn-backup` tag owns the backup
-targets, so the arm flags, the schedules and the retain counts moved to that role's defaults.
-*Consequences* gains the break-glass case: a target held by the reconcile-disabled annotation
-reads red until the break-glass ends. The decision is unchanged.
-
-Amended on 2026-11-20. The Airflow warehouse volume, `airflow-postgres-data`, joins the
-daily R2 tier as the one volume outside the home-critical set. Its daily rollups outlive
-their sources: Scrutiny keeps daily SMART readings for about six days, and Home Assistant's
-recorder keeps seven. A week-old restore would therefore lose days that no backfill can
-re-derive, which is the trade *Decision* accepts for the B2 set. A `containers_list` entry
-declares such a volume in `r2_backup_claims`, and *Decision* names it.
-
-Amended on 2026-11-26. The operator moved the password vault, `vaultwarden-data`, from a
-weekly B2 shard to the daily R2 tier. A week of edits to stored credentials is too much to
-lose. The R2 tier carries no object lock (ADR 0041), so the operator keeps an offline encrypted
-export of the vault as the copy that survives a deletion of the bucket. *The offline vault
-export* in [the break-glass doc](../recovery/break-glass.md#the-offline-vault-export) has the
-steps.
-
-Amended on 2026-12-09. The operator ruled that n8n's workflow export goes to a new claim,
-`n8n-export`, on the daily R2 tier
-([#11563](https://github.com/DanielH2018/server/issues/11563)). The `n8n-export` CronJob
-writes one JSON file per workflow there each night, credentials excluded, so a workflow
-restores without the `n8n-data` claim. The repo is public and an export carries webhook paths
-that bypass Authelia, so the export goes to no git repository.
-
-Amended on 2026-12-24. The operator put `jellyfin-config` back on a weekly B2 shard,
-Monday, and so reversed the 2026-12-05 ruling that took it off backup. That ruling's reason was
-B2's storage cap filling, and B2 held 4.80 GB of its 10 GB on 2026-12-24. A library rescan
-rebuilds the library, and not the users, watch history or plugin settings. The media library
-stays without a backup.
+Accepted on 2026-08-16, after five Backblaze B2 transaction-cap events. It has applied since
+2026-08-17.
 
 ## Context
 
-Backblaze B2 charges per API transaction, and the account has caps. The homelab hit them
-five times. The operator declined to raise the caps, which fixed the shape of the problem:
-usage had to fit the budget rather than the budget growing to fit usage.
+Backblaze B2 charges per API transaction, and the account has caps. The homelab hit them five times.
+The operator declined to raise them, so usage had to fit the budget.
 
-Kopia's path-level ignore rules encoded two years of judgement about what was worth backing
-up. Longhorn cannot express a path exclude — it backs up whole block volumes — so every rule
-had to be translated rather than carried over. Each translated one of three ways: a
-whole-tree exclusion became a whole-volume `no-backup`; a high-churn path became an emptyDir
-diversion in the pod spec; everything else became cadence.
+Longhorn backs up whole block volumes and cannot exclude a path, as Kopia's ignore rules could. Each
+Kopia rule was translated in one of three ways: a whole-tree exclusion became a whole-volume
+`no-backup`, a high-churn path moved to an emptyDir, and everything else became a matter of cadence.
 
-The key economic fact is that block-level incrementals make *static* weight nearly free
-after the first full backup, because unchanged blocks are never re-uploaded. Churn is what
-spends transactions, not size.
+Block-level incrementals make static data nearly free after the first full backup, because unchanged
+blocks are never uploaded again. Churn spends transactions, not size.
 
-A second failure mode was concentration: a single cap-day carrying a batch of volumes is how
-a budget that is adequate on average still breaks.
+A second risk was concentration. One cap day carrying a batch of volumes breaks a budget that is
+adequate on average.
 
 ## Decision
 
 Two backup targets, split by what the data is worth and what it costs.
 
-Four volumes go to Cloudflare R2 daily: the TLS material, the SSO store and the two
-home-automation stores. R2 exists so that these survive a B2 account-level failure — a cap,
-a billing problem or a lockout. Since 2026-11-20 the Airflow warehouse joins them, because a
-week-old restore of it loses history its sources no longer hold. Since 2026-11-26 the
-password vault joins them, because nothing re-derives a credential edited that week. Since
-2026-12-09 n8n's workflow export joins them. The `longhorn-reconcile` role's
-`k3s_longhorn_r2_volumes` list is the whole daily tier.
+**Daily, to R2.** R2 exists so that these survive a B2 account failure: a cap, a billing problem or
+a lockout. The tier holds:
 
-Every other backed-up volume goes to B2 weekly, sharded across the seven weekdays by list
-index modulo the day of week, roughly three volumes a day, so no single cap-day carries a
-batch.
+- the TLS material, the SSO store and the two home-automation stores;
+- the Airflow warehouse, because a week-old restore loses history its sources no longer hold;
+- the password vault, `vaultwarden-data`, because nothing re-derives a credential edited that week;
+- n8n's workflow export, `n8n-export`.
 
-A week-old worst-case restore for the B2 set is an accepted trade.
+**Weekly, to B2.** Every other backed-up volume has a shard, a weekday from 0 (Sunday) to 6, so no
+single cap day carries a batch. A week-old worst-case restore for this set is an accepted trade.
+
+`k8s/services.yml` declares the tiers. The daily tier is the `backup_claims` of each home-critical
+service, plus every `r2_backup_claims`. The weekly tier is every `weekly_backup_claims`.
 
 ## Consequences
 
-**The tier is a property of the volume, not of the group.** Read `spec.backupTargetName`;
-inferring the target from which group a volume is in gets it wrong.
+**The tier is a property of the volume, not of the group.** Read `spec.backupTargetName`. Inferring
+the target from a volume's group gets it wrong.
 
-**Longhorn's retention is per job, not per volume.** Moving a volume between tiers strands
-the rest of its old job's set permanently under no retention at all.
+**Longhorn's retention is per job, not per volume.** Moving a volume between tiers strands the rest
+of its old job's set under no retention at all.
 
-**Pruning costs transactions per deleted backup**, at roughly 1.28 list operations per stored
-block — so a target must be drained before it is armed, not after. The orphan reaper is worse:
-it pays a full prune per stray backup, and seven strays measured about 3,640 class-C
-transactions, one and a half times the daily cap.
+**Pruning costs transactions per deleted backup**, at about 1.28 list operations per stored block.
+Drain a target before you arm it, not after. The orphan reaper is worse: it pays a full prune per
+stray backup, and seven strays measured about 3,640 class-C transactions, 1.5 times the daily cap.
 
-**A failing target retries at 200 to 260 requests a minute**, ignoring the poll interval.
-Blanking the target is what stops it, not waiting.
+**A failing target retries at 200 to 260 requests a minute**, whatever the poll interval says.
+Blanking the target stops it. Waiting does not.
 
-**Disarming a target makes its monitor permanently red**, so the monitor has to be gated too
-— and what was suppressed has to be named, or a real failure hides behind a deliberate one.
-The next consequence records how the gate works since 2026-10-22.
+**A blank target URL reads as disarmed.** Backup health lists both BackupTargets and reads a blank
+`spec.backupTargetURL` as a disarm. It checks no volume on that target, and names the target and the
+count of unchecked volumes in the verdict's `DISARMED` note. A failed list call, or a list that
+lacks the `default` or the `r2` target, is a problem and never a disarm. Otherwise an unreadable
+cluster would suppress the whole backup monitor behind a green light.
 
-**Backup health takes each target's arm state from its live URL, so a disarm no longer turns
-the monitor red.** The reader lists both BackupTargets and reads a blank
-`spec.backupTargetURL` as a disarmed target. It checks no volume on that target and names the
-target in the verdict's `DISARMED` note, with the count of volumes it did not check. The
-reader reports what the cluster holds, whichever tool wrote it: the `setup/k3s` tasks until
-H1.7b moved the targets, Flux through the `longhorn-backup` tag after. No baked copy of an arm
-flag can disagree with the cluster. A failed list call, or a list that lacks the `default` or
-the `r2` target, is a problem the reader reports. It is never read as a disarm, because a
-monitor that took an unreadable cluster for a disarm would suppress the whole backup plane
-behind a green light.
-
-**A target held by the break-glass annotation reads red until the break-glass ends.** When a
-disarm PR cannot reach the cluster, the operator annotates both BackupTargets with
+**A target held by the break-glass annotation reads red until the break-glass ends.** When a disarm
+PR cannot reach the cluster, the operator annotates both BackupTargets with
 `kustomize.toolkit.fluxcd.io/reconcile=disabled` and blanks their URLs by hand
-(`docs/recovery/break-glass.md`). Flux skips an annotated target, so its blank URL no longer reflects
-git. The reader reports an annotated target as a problem even when its URL is blank, and never
-as a disarm. The monitor stays red until step 4 of the break-glass removes the annotation, which
-the operator does only once `longhorn-backup`'s `status.lastAppliedOriginRevision` names the
-disarm commit or a descendant. A forgotten break-glass therefore cannot leave a target
-suppressed behind a green monitor.
+([break-glass](../recovery/break-glass.md)). Flux skips an annotated target, so its URL no longer
+reflects git. Backup health reports it as a problem, never as a disarm. The operator removes the
+annotation at step 4 of the break-glass, only once `longhorn-backup`'s
+`status.lastAppliedOriginRevision` names the disarm commit or a descendant.
 
-**A volume that moves tiers waits a shard week for coverage.** The rotation check matches the
-tier's RecurringJob label, and a seed counts because it carries that label
-(`k8s/roles/longhorn-seed/files/seed_backup.py:backup_manifest`).
-`longhorn-reconcile` stamps the annotation `homelab/tier-since` in the patch that moves a
-volume, and `longhorn-backup-health` graces the wait until the tier's first run after that
-stamp (`scripts/lib/longhorn_lib/longhorn_backup_health_logic.py:check_tier`), so the wait
-does not page. A volume moved in from the daily tier keeps its daily backups as its off-site
-copy through the wait. A new volume has none, so the `longhorn-seed` CronJob seeds each
-volume in a weekly shard that no usable Backup CR names (`k8s/roles/longhorn-seed/CLAUDE.md`).
-The grace for a volume with no Completed backup ends after `NO_COPY_GRACE_S`, however far off
-its shard's run is, so a volume that job cannot seed pages.
+**A volume that moves tiers waits a shard week for coverage.** The rotation check matches the tier's
+RecurringJob label. `longhorn-reconcile` stamps `homelab/tier-since` on a moved volume, and backup
+health allows the wait until the tier's first run after that stamp
+(`scripts/lib/longhorn_lib/longhorn_backup_health_logic.py:check_tier`). A volume moved from the
+daily tier keeps its daily backups as its off-site copy meanwhile.
 
-**A cap denial reads as data loss.** A class-B 403 surfaces as "cannot find … in
-backupstore," which is indistinguishable from a missing backup until the caps are checked.
+**A new weekly volume is seeded.** The `longhorn-seed` CronJob backs up each weekly volume that has
+no usable backup. A seed carries the tier's label, so it counts
+(`k8s/roles/longhorn-seed/files/seed_backup.py:backup_manifest`). A volume with no completed backup
+pages once `NO_COPY_GRACE_S` passes.
+
+**A cap denial reads as data loss.** A class-B 403 surfaces as a `cannot find … in backupstore` error. Check
+the caps before you treat a backup as missing.
+
+## What changed since
+
+Each addition to the daily tier, and one return to the weekly tier:
+
+- 2026-11-20: the Airflow warehouse volume joined R2. Scrutiny keeps daily SMART readings for about six
+  days and Home Assistant's recorder keeps seven, so no backfill can re-derive a lost week.
+- 2026-11-26: the operator moved `vaultwarden-data` to R2. The R2 tier carries no object lock
+  ([Locked Backup Buckets](0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md)),
+  so the operator also keeps
+  [the offline vault export](../recovery/break-glass.md#the-offline-vault-export), which survives a
+  deletion of the bucket.
+- 2026-12-09: the operator put `n8n-export` on R2. A nightly CronJob writes one JSON file per
+  workflow, without credentials, so a workflow restores without the `n8n-data` volume. The export
+  goes to no git repository, because the repo is public and an export carries webhook paths that
+  bypass Authelia.
+- 2026-12-24: the operator put `jellyfin-config` back on a weekly B2 shard, Monday, after it had been
+  off backup to save B2 storage. B2 held 4.80 GB of its 10 GB. A library rescan rebuilds the library
+  but not the users, watch history or plugin settings. The media library has no backup.
 
 ## Governs
 

@@ -1,8 +1,9 @@
-# Claude Shell Permissions — What Actually Decides
+# Shell Permissions
 
-Full reference for how this repo's Bash and `kubectl` commands get auto-approved, prompted, or
-denied. The repo-root `CLAUDE.md` carries the short always-on summary; this file holds the detail
-behind it — the tables, the measured dates, and the caveats.
+Every Bash command a Claude session runs passes through a guard, the settings rules and the
+permission mode, in that order. This page says which of them decides, what that means for
+`kubectl`, and how a session inspects a secret without decrypting it. The root `CLAUDE.md` holds
+the short form.
 
 ## Shell commands: who says yes, and who says no
 
@@ -53,10 +54,11 @@ read-only SA on one side and denied `sudo` on the other, **`promote` and Flux ar
 path to this cluster.**
 
 **That ceiling bounds `kubectl`, not the session.** A session holds everything its Unix user
-holds. Remote Control sessions and new interactive sessions run as the `claude` user, which holds
-neither the age key that decrypts the become password nor the repo owner's `gh` token
-(`docs/claude/sessions/claude-agent-user.md`, *What the `claude` user cannot do*). A session that still runs as
-`sys_user` holds both, and that user can read everything under its home. With the age key, such a session can decrypt every
+holds. A session that runs as the `claude` user holds neither the age key nor the repo owner's
+`gh` token (`docs/claude/sessions/claude-agent-user.md`, *What the `claude` user cannot do*). A
+session that runs as `sys_user` holds both, and that user can read everything under its home. A
+plain `claude` runs as the user who types it, and `claude-rc.service` runs as the user
+`claude_code_user` names. With the age key, a `sys_user` session can decrypt every
 secret in `secrets/values/`. With the token, it can merge its own PR through the
 REST endpoint, which is how `land.sh` merges every landing.
 The master CI gate's `pull_request` rule refuses a direct push to master from any token, so
@@ -68,29 +70,27 @@ Renovate session runs as its own user, on a token that can neither push nor merg
 (`hosts/components/renovate-agent/CLAUDE.md`).
 
 **A `Bash()` rule matches on `kubectl <verb>` and nothing finer — flags and sub-subcommands in the
-rule are decorative.** The OTEL `tool_decision` stream shows:
+rule are decorative.**
 
-- `Bash(kubectl get *)` matches `kubectl -n homelab get pods` — flag *position* is normalised away,
-  so a rule is needed per verb, not per flag order. This part is convenient.
-- `Bash(kubectl create job *)` also permitted `kubectl create namespace`, and
-  `Bash(kubectl config view *)` also permitted `kubectl config get-clusters`. The trailing
+- `Bash(kubectl get *)` matches `kubectl -n homelab get pods`. Flag position is normalised away,
+  so a rule is needed per verb, not per flag order.
+- `Bash(kubectl create job *)` also permits `kubectl create namespace`, and
+  `Bash(kubectl config view *)` also permits `kubectl config get-clusters`. The trailing
   sub-subcommand does not narrow anything.
-- A flag-level guard **cannot be written at all**: `Bash(kubectl apply --prune*)` failed to fire as
-  an `ask` rule *and* as a `deny` rule, while `kubectl apply --prune …` ran unprompted.
+- A flag-level guard **cannot be written at all**: `Bash(kubectl apply --prune*)` does not fire as
+  an `ask` rule or as a `deny` rule.
 
 So: only allow-list a verb whose **entire** surface is acceptable. Never write a rule that looks like
 it narrows a verb — it doesn't, and it reads as a guarantee that isn't there.
 
 **A pattern with an interior `*` does reach a flag.** Claude Code matches it against the whole
-command, so user-level rules such as `Bash(find * -delete)` are not decorative: its denies of
-`find` and `awk` commands were measured on 2026-09-26 (dotfiles #680). The rules in this repo's
+command, so user-level rules such as `Bash(find * -delete)` do refuse the command. The rules in this repo's
 `.claude/settings.json` are plain verb prefixes, so the limitation above applies to them.
 
 **That limitation is exactly why `classifyAllShell` is on.** A `Bash()` rule cannot see a flag, so
-`Bash(kubectl apply *)` also approves `apply --prune`; the classifier reads the whole line and can.
-A 2026-08-08 decision blanket-allowed `exec`, `cp` and `port-forward` because no rule could
-distinguish `exec -- cat …` from `exec -- rm -rf …`. That reasoning no longer binds. The classifier makes
-that distinction, no allow rule names those verbs, and RBAC refuses `exec` regardless.
+`Bash(kubectl apply *)` also approves `apply --prune`. The classifier reads the whole line, so it
+also tells `exec -- cat …` from `exec -- rm -rf …`. No allow rule names `exec`, `cp` or
+`port-forward`, and RBAC refuses `exec` regardless.
 
 The tiers below describe the **Manual-mode fallback**, not what happens in a normal session:
 
@@ -110,7 +110,7 @@ The tiers below describe the **Manual-mode fallback**, not what happens in a nor
   is denied too — accepted, because RBAC refuses that as well.
 - **`drain` and `taint` are classifier-judged, not prompted** — they sit in `autoMode.soft_deny`, so
   the classifier blocks them unless you name the node and the operation. A soft block *clears on
-  explicit user intent*, which is precisely why `delete` was moved up to a hard deny instead.
+  explicit user intent*, which is why `delete` is a hard deny instead.
 - **Never allow-listed, so the classifier judges them:** `replace` (`--force` = delete + recreate),
   `proxy` (a local API gateway authenticating as you), `debug` (`debug node/…` mounts the host
   filesystem in a privileged pod), `attach`, `run`, and `edit` (interactive — it just hangs for an

@@ -1,8 +1,10 @@
-# fact_status.py
+# Checking Facts in Instruction Files
 
-`uv run python scripts/dev/fact_status.py` checks and reports on the instruction files.
-`.claude/rules/facts.md` holds the short form a session loads before it edits one. This page has
-the full grammar, each lint rule with how to resolve it, and the reasons.
+`uv run python scripts/dev/fact_status.py` checks the instruction files: the `CLAUDE.md` files,
+rules, skills and agents that sessions load. It finds a citation that does not resolve, and it
+lists the sections whose cited code a branch changed. This page has the commands, the citation
+grammar and each lint rule with how to resolve it. `.claude/rules/facts.md` holds the short form
+a session loads before it edits one of these files.
 
 ## Commands
 
@@ -49,14 +51,15 @@ any error rule in any section, except `vanished-identifier`, which needs a range
 file or any non-Markdown file other than the generated assets the docs-refresh cron commits.
 `tests/repo/docs/test_every_section_lints_clean.py::test_the_lint_hook_fires_on_exactly_the_instruction_files`
 holds the hook's `files` pattern against `is_fact_doc`.
-`docs/adr/0023-fact-support-is-a-diff-notice.md` records why the notice replaced the stored
-hashes and their blocking test.
+[Fact Checks Are a Notice on Each Change](../adr/0023-fact-support-is-a-diff-notice.md) records
+why the notice does not block.
 
 ## Each kind of sentence has one home and one detector
 
 Each kind of sentence in an instruction file has one home and one detector. No detector
 keeps state between commits: each compares two trees, or a doc against the tree.
-`docs/adr/0031-each-kind-of-fact-has-one-stateless-detector.md` records the decision.
+[One Check per Kind of Fact](../adr/0031-each-kind-of-fact-has-one-stateless-detector.md)
+records the decision.
 
 | A sentence that | Lives in | Is caught by |
 |---|---|---|
@@ -79,8 +82,9 @@ nothing is the one kind no detector reaches: a change under it draws no row anyw
 - **The notice is advice, not a gate.** CI prints it on a PR as annotations and a job
   summary, and `scripts/dev/repo_guards.py` prints the rows whose prose the branch left
   unedited. Neither fails. `.github/workflows/ci.yml:DECIDED: the notice never blocks a merge`
-  holds the ruling, and `docs/adr/0023-fact-support-is-a-diff-notice.md`, *Status*, has the
-  measurement that kept it and what reopens it. A cited test whose body changes gives no row,
+  holds the ruling, and
+  [Fact Checks Are a Notice on Each Change](../adr/0023-fact-support-is-a-diff-notice.md), *Status*,
+  has the measurement that keeps it and what reopens it. A cited test whose body changes gives no row,
   because its own run checks the claim; a cited test that a PR deletes still does
   (`scripts/lib/facts/notice.py:DECIDED: a test whose body changed gives no row`).
 - **Three shapes have no citation.** A path atom needs a slash, so a root-level file such as
@@ -186,9 +190,7 @@ row to show it. Some lint rules therefore read the prose itself.
   full-line `#` or `//` comment that names an identifier the branch took out of code, when
   only comments still hold it. A comment has no backticks, so its identifier needs an
   underscore, a dot or two hyphens (`scripts/lib/facts/removed.py:comment_name`).
-  `scripts/lib/facts/lint.py:vanished_advice` builds the list. Both stay advice (operator
-  ruling 2026-11-15), because each graded over the bar of one false alarm in five: 6 of 19
-  graded rows of the first class, and 42 of 54 of the second.
+  `scripts/lib/facts/lint.py:vanished_advice` builds the list.
 
 A paragraph or bullet that opens with `**HISTORY —` is history, and every prose rule skips it.
 A sentence such as "it lived on the staging guest until 2026-09-28" is correct exactly because
@@ -199,7 +201,13 @@ continuation lines and nested bullets with it; a history paragraph ends at the n
 The marker exempts a paragraph from the lint, but not from load cost. A `**HISTORY —` paragraph
 stays in an instruction file only when it explains a rule that still applies there, and it is
 cut to one or two sentences. Narrative that explains no rule in force moves to `docs/`, or is
-cut when `docs/` or git history already holds it. An issue number, a date or a plan-slice code
+cut when `docs/` or git history already holds it. An issue number, a date or a plan code
 that changes nothing a reader does belongs in the commit message, not in the instruction file.
 A measurement or a reading of live state keeps its date, because the date tells the reader how
 stale the number may be.
+
+## Why it works this way
+
+- The two `removed names:` classes stay advice by the operator's ruling of 2026-11-15. Each
+  graded over the bar of one false alarm in five: 6 of 19 graded rows of the first class, and 42
+  of 54 of the second.

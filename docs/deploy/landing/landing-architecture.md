@@ -1,9 +1,9 @@
-# Landing architecture: an explicit state machine with property-tested invariants
+# How Landing Is Built
 
-The operator asked on 2026-11-27 for a landing pipeline that is robust, well defined and
-optimised from start to finish, and that can be tested, maintained and extended. This page is
-the target architecture and the plan to reach it in slices. `docs/archive/landing-speed.md` holds the
-measurements that motivate it.
+A landing merges a pull request and follows it through to a verified deploy. Landings share a queue
+for the turn to merge. The operator asked on 2026-11-27 for that pipeline to be robust, well defined,
+tested and fast. This page gives the target architecture and the plan to reach it in slices.
+`docs/archive/landing-speed.md` holds the measurements that motivate it.
 
 **Recommendation: split the landing's decisions into a pure core.** The core is two state
 machines: one for a single landing, and one for the shared queue that the turn, the line and
@@ -37,20 +37,20 @@ becomes a named invariant with a test.
   is not counted as waiting for the turn. *Queue wait* under *What a turn costs* holds the
   measure and the bar.
 
-Slice 1 is built: `land_lib/transitions.py` writes the state and transition records.
-Slice 2 is built: `land_lib/core/queue_machine.py` holds the turn's ordering decisions, which
-`turn._wait` and `batch_members.choose` call. Slice 3 is built: those decisions serve the
-turn by ticket, under *The ticket protocol* below. Slice 4 is built:
+`land_lib/transitions.py` writes the state and transition records.
+`land_lib/core/queue_machine.py` holds the turn's ordering decisions, which
+`turn._wait` and `batch_members.choose` call. Those decisions serve the
+turn by ticket, under *The ticket protocol* below.
 `land_lib/core/landing_state.py` holds `LandingState`, and `land_lib/core/landing_machine.py`
 holds `step` for the merge wait. `merge.await_merge` is the driver: it carries out each
-action `step` returns (`merge._perform`) and holds no decision. Slice 5 is built:
+action `step` returns (`merge._perform`) and holds no decision.
 `queue_machine.schedule` is the one function that decides who takes the turn, which drafts a
-holder stacks and when a PR may merge, under *What `schedule` decides* below. Slice 6 was
-a simulator that compared queue policies over recorded landings. It was deleted on
-2026-12-22, and *The plan, in slices* below keeps its figures. Slice 8 is built:
+holder stacks and when a PR may merge, under *What `schedule` decides* below. A replay
+simulator, also built, compared queue policies over recorded landings. It was deleted on
+2026-12-22, and *The plan, in slices* below keeps its figures.
 `land_lib/verdict_map.py` lists the verdicts each state may end with, and each place a
-landing ends checks its verdict against it. Slice 7 started a
-draft's run before its turn, and was deleted on 2026-12-26 (*Tried and removed: a run before
+landing ends checks its verdict against it. Pipelining, which started a
+draft's run before its turn, was deleted on 2026-12-26 (*Tried and removed: a run before
 the turn*). Nothing else here is built. The milestone is `Landing pipeline state machine`.
 
 ## What the pipeline is, validated against the code
@@ -114,14 +114,14 @@ three defects that motivate the state machines.
   PR is marked ready.
 
 The third is the starvation the measurements showed, and its cause is not the polling race
-alone. #10465 and #10449 both stepped out at about 16:09 for the serial landing. Each then
+alone. [#10465](https://github.com/DanielH2018/server/pull/10465) and [#10449](https://github.com/DanielH2018/server/pull/10449) both stepped out at about 16:09 for the serial landing. Each then
 waited 5520 s outside the line and went on without the turn. Fourteen landings took the turn
-during #10465's wait, and twelve of them had arrived after it. Those two waits are 3.1 h of
-the day's 9.4 h of turn wait. #10472 arrived at 17:05, never stepped out, stood in the line
+during the first one's wait, and twelve of them had arrived after it. Those two waits are 3.1 h of
+the day's 9.4 h of turn wait. [#10472](https://github.com/DanielH2018/server/pull/10472) arrived at 17:05, never stepped out, stood in the line
 and was merged by a holder's batch after 2670 s. Twenty-seven landings stepped out for a
 serial landing that day.
 
-#10482 also waited 5520 s, for a different reason. It was a serial PR, which no batch could
+[#10482](https://github.com/DanielH2018/server/pull/10482) also waited 5520 s, for a different reason. It was a serial PR, which no batch could
 carry under the rules of that day.
 
 ## The target shape
@@ -194,7 +194,7 @@ Each state, and the code that implements it:
 - **Split.** A batch that is not green. The holder's own run decides whether the members go
   back to the line or land alone (`batch._settle`).
 - **Proving.** After a green batch each PR is labelled and marked ready, and its own run skips
-  every job but still has to report the required checks. #10465 spent 210 s here.
+  every job but still has to report the required checks. [#10465](https://github.com/DanielH2018/server/pull/10465) spent 210 s here.
 - **Merging.** `slots.refuse_before_merge`, the pin gate, `stale_base.batch_tested` or
   `refuse_stale_overlap`, then `merge._merge_directly` pinned to the head.
 - **Rejoining.** `stale_base.rejoin_line` and `rejoin_in_turn` convert the PR to draft and
@@ -286,13 +286,13 @@ on branch `claude/landing-queue-model`. It is not wired to the code. Its rules a
 a burst of arrivals, a poll interval, a release, a step-out and a death.
 
 - Under the rules the code follows, Hypothesis finds a landing that a later arrival
-  overtakes, and a scripted trace reproduces #10465: a landing that stepped out is stacked
+  overtakes, and a scripted trace reproduces the case of [#10465](https://github.com/DanielH2018/server/pull/10465): a landing that stepped out is stacked
   by no holder.
 - Under tickets no landing that can use the turn is overtaken, in 300 runs of 40 steps.
 - Under tickets the turn is never free for longer than `FRESH_S` plus one poll after the
   latest of a release, a death and the waiter's own return.
 
-So slice 3 is worth building, and its first part is the fix for
+So tickets are worth building, and their first part is the fix for
 [#10559](https://github.com/DanielH2018/server/issues/10559).
 
 ### What `schedule` decides
@@ -313,7 +313,7 @@ the landing asks for:
 
 `schedule` asks for a fact it needs with a `Read`, or a `ReadKind` for one draft's files,
 and the landing reads it and asks again. A landing therefore reads only what a rule needs,
-in the order the rules need it. `MAX_STACKED` and `SLOTS` (D10) stand beside `schedule`,
+in the order the rules need it. `MAX_STACKED` and `SLOTS` stand beside `schedule`,
 each with its `DECIDED:` marker.
 
 ### Who runs `schedule`
@@ -349,10 +349,10 @@ Three designs can own the queue. The invariants hold under each.
 **Ruled, 2026-11-27: distributed, with `schedule` kept pure and the `flock` as the only
 mutual exclusion.** That is the hybrid's fallback, built first and used always. A daemon can
 be added later as an adviser on order, and adding it changes who calls `schedule`, not what
-`schedule` decides. The replay simulator (slice 6) measured whether the poll gap and
+`schedule` decides. The replay simulator measured whether the poll gap and
 pipelining are worth a daemon. Over 2026-11-28 from 14:52 to 21:00 UTC,
 pushed grants cut the median time from a landing's first ask to its merge from 541 s to
-431 s, by removing a poll gap of 333 s. Slice 7 has the figures for pipelining, from
+431 s, by removing a poll gap of 333 s. The pipelining step of the plan has its figures, from
 2026-12-10 UTC, where it cut neither the turn wait nor the median. Pushed grants on
 2026-11-28 and pipelining on 2026-12-10 each moved the ninetieth percentile by less than 3%.
 
@@ -364,7 +364,7 @@ it after every step. The others name what holds them.
 - **Tested-tree merge.** The tree a merge makes equals a tree a green run tested, or master's
   own run tests it. Held by `merge._merge_directly`'s `sha` pin, `stale_base.batch_tested`,
   `stale_base.refuse_stale_overlap` and `scripts/dev/tested_tree.py`. It would have caught
-  #10368. No predicate states it: `scripts/deploy_tools/tests/land_merge/test_land_batch_merges.py`
+  [#10368](https://github.com/DanielH2018/server/pull/10368). No predicate states it: `scripts/deploy_tools/tests/land_merge/test_land_batch_merges.py`
   checks a batch's merges case by case.
 - **One holder.** At most one landing that holds the turn is in Holding, Testing, Proving or
   Merging. Held by the `flock` in `lib/flock.py:lock_file`. A landing in NoTurn is outside it by design.
@@ -375,9 +375,9 @@ it after every step. The others name what holds them.
 - **Holder progress.** Holding never waits on a condition only a push or a re-run can change.
   No single check holds it. Four bounds approximate it: `stall.step`, `stuck_checks`,
   `failing_checks.find` and `batch_github.RUN_TIMEOUT_S`. It would have caught
-  #10525 and #10288.
+  [#10525](https://github.com/DanielH2018/server/pull/10525) and [#10288](https://github.com/DanielH2018/server/pull/10288).
 - **No discarded proof.** A green Testing whose base is still master's tip ends in Merging,
-  never Rejoining. Held, since #10507, by the `batch_tested` read before
+  never Rejoining. Held by the `batch_tested` read before
   `rejoin_in_turn` in `landing_machine._on_tested`.
 - **No starvation.** A Queued landing reaches Holding within the tickets ahead of it times
   the bound on a turn, or ends with a named reason. Nothing holds it. The only bound is
@@ -387,7 +387,7 @@ it after every step. The others name what holds them.
   Nothing holds the second.
 - **Conservation.** Every place in the line belongs to a live Queued landing, and every answer
   goes to a landing that can read it. Held in part by `line._op`'s `FRESH_S` rule and
-  `Place.leave`. The fix for #10559 adds a case it must cover: `merged`, answered while a
+  `Place.leave`. The fix for the lost place adds a case it must cover: `merged`, answered while a
   landing waits to take the turn back.
 
 ## How it is tested
@@ -399,7 +399,7 @@ it after every step. The others name what holds them.
   conflict, master moving, a rate limit, the no-promotion window and `DEPLOY_HOLD`. It checks every
   invariant after every rule. Each machine has a coverage test, as `SlotHolders` has, so a
   generator that never fills a queue fails.
-- **Characterization traces of the code being replaced.** Slice 4 was a direct cutover, so
+- **Characterization traces of the code being replaced.** The landing machine was a direct cutover, so
   the calls the polling loop made in 200 random merge waits were recorded before it, and the
   driver had to reproduce them. The recordings were deleted on 2026-12-22. They had proved
   the cutover, and each deliberate change of the merge wait since then had re-recorded them.
@@ -422,7 +422,7 @@ A change passes eight stages. The landing is the sixth.
    review phase. A batch's state is in its run manifest.
 1. **Local checks.** `prek`, `repo_guards.py` and `uv run pytest`. Nothing records that they
    ran.
-1. **Pull request.** A draft, which runs no CI until its turn (D9).
+1. **Pull request.** A draft, which runs no CI until its turn.
 1. **Landing.** `land.sh`. Its outputs are the `VERDICT:` and `LAND-RESULT:` lines.
 1. **Deploy.** `promote`, Flux, the soak and the health gate, which the landing waits on.
 1. **Close-out.** The issue closes on merge. The claim, the milestone and the worktree are
@@ -471,7 +471,7 @@ from issue to done. It is the measurement the cycle has.
     - **Back to implementation:** the fan-out's launch gate reads the depth of the landing
       queue, so a deep queue slows new batches.
     - **One read model:** `pipeline_timeline.py` gains the landings for each PR and the time
-      each failed landing cost, fed by the transition log of slice 1.
+      each failed landing cost, fed by the transition log.
     - For: each piece is a small change in one tool with one owner, and each removes a prose
       hand-off or a second copy. The landing's machine does not wait for any of them.
     - Against: no single record says where a change is. The read model answers that after
@@ -504,10 +504,10 @@ difference. Before 2026-12-04 the lines had no time, so the costs
 ### Queue wait
 
 The operator ruled on 2026-12-04 that the landing turn is held to queue wait. The ruling
-restates the bar of [#9667](https://github.com/DanielH2018/server/issues/9667), and D9 does
-not change.
+restates the bar of [#9667](https://github.com/DanielH2018/server/issues/9667), and drafts still
+run no CI.
 
-- **Turn wait counts a member's own CI run.** Under D9 a draft's one CI run happens inside
+- **Turn wait counts a member's own CI run.** Because a draft runs no CI, its one CI run happens inside
   a turn. A landing that another landing's batch merges waits in `turn._wait` until that
   merge, so the ledger's `turn_wait` holds the holder's batch run, which is the member's
   own run. On 2026-12-03 from 12:30 UTC, the 51 landings merged by another landing's batch
@@ -576,7 +576,7 @@ So the run lasts as long as its slowest job, and the runners beside that job sit
 
 ### What a local runner would change
 
-Nothing that helps. `docs/deploy/ci/ci-throughput.md`, *Phase C, not planned*, measured runner pods on
+Nothing that helps. `docs/deploy/ci/ci-throughput.md` measured runner pods on
 2026-11-20, and the operator ruled against them. Its three findings still hold, and the
 figures above agree with them:
 
@@ -600,7 +600,7 @@ removed: a waiting draft's tests on daniel-box*).
 
 ### What would use the turn better, in order
 
-1. **Fill the batch.** Tickets and the fix for #10559 put every waiting draft where a holder
+1. **Fill the batch.** Tickets and the fix for the lost place put every waiting draft where a holder
    can stack it, and [#10527](https://github.com/DanielH2018/server/pull/10527) raises the
    limit to 6. The same run then carries more PRs.
 1. **Poll faster while holding the turn**
@@ -614,7 +614,7 @@ removed: a waiting draft's tests on daniel-box*).
    ([#10591](https://github.com/DanielH2018/server/issues/10591)).
 1. **Stop spending turns on landings that cannot merge.** The `next=` field tells a session
    what a failed landing needs.
-1. **Overlap the next batch's run with this batch's run and merges** (slice 7, built).
+1. **Overlap the next batch's run with this batch's run and merges** (pipelining, built and later deleted).
 
 ## Options still open
 
@@ -627,7 +627,7 @@ live here. Each is ranked by the turn time it frees against the complexity it ad
    ([#10603](https://github.com/DanielH2018/server/issues/10603)). The operator ruled on
    2026-12-24 that Prometheus evaluates its rules every 15 s, which takes W for most changes from
    240 s to 210 s. The same day the operator ruled that the soak waits past 210 s only while an
-   alert that can fail it is pending (ADR-0012). Of 204 soaks in the 7 days to 2026-12-24, 82
+   alert that can fail it is pending ([A Deploy Waits for Healthy Pods](../../adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md)). Of 204 soaks in the 7 days to 2026-12-24, 82
    waited longer than 210 s, up to 990 s, for rules with a long `for:`. Two of the 82 had such an
    alert pending at 210 s, and both cleared. None had one that started later. The accepted cost:
    a crash or a fast alert that starts after 210 s pages but does not stop the deploy. On
@@ -645,7 +645,7 @@ Do not rebuild this without a new reason to expect a different result. From 2026
 affected tests there, on the merge of its head onto master
 ([#10521](https://github.com/DanielH2018/server/issues/10521),
 [#11256](https://github.com/DanielH2018/server/issues/11256)). The run only logged its verdict,
-because ADR-0032 names four ways a host verdict can differ from the hosted one. The aim was
+because [Heavy CI Jobs May Run in the Cluster](../../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md) names four ways a host verdict can differ from the hosted one. The aim was
 to name a red PR before it cost a turn. The operator approved the removal on 2026-12-24
 ([#13379](https://github.com/DanielH2018/server/issues/13379)).
 
@@ -695,7 +695,7 @@ the rules.
 
 ### One state record for each live landing
 
-The transition writer of slice 1, `land_lib/transitions.py`, has two outputs.
+The transition writer, `land_lib/transitions.py`, has two outputs.
 `land_lib/core/landing_state.py:State` is the one enum of state names.
 
 - **A state record on the turn host**, `/run/lock/homelab-land-line/<pr>.<uid>.state`, one
@@ -807,7 +807,7 @@ exercise. Order is middle-out: the contract and the model first, then the code b
    `batch_members.choose` call them. The prototype's state machine checks the functions the code
    calls. No behaviour change.
 1. **Tickets** ([#10564](https://github.com/DanielH2018/server/issues/10564)), built. The fix
-   for #10559 landed first: a draft that steps out keeps its place. Then the ticket in each
+   for the lost place landed first: a draft that steps out keeps its place. Then the ticket in each
    place, deferral to an older fresh ticket, and stacking in ticket order. This is the first
    behaviour change. The operator gave the go-ahead on 2026-11-28.
 1. **The landing machine for the pre-merge half, by direct cutover**
@@ -819,7 +819,7 @@ exercise. Order is middle-out: the contract and the model first, then the code b
 1. **The queue machine owns scheduling**
    ([#10571](https://github.com/DanielH2018/server/issues/10571)), built. Batch formation,
    the serial rule and the rules that bar a merge move from `turn`, `batch` and `slots` into
-   `schedule`. #10284 becomes a ruling and a one-line change. One read changes: a rule reads
+   `schedule`. The serial PR's yield becomes a ruling and a one-line change. One read changes: a rule reads
    the no-promotion window and the slots once for each decision. Before this slice a
    stacked k8s draft read the window twice, and a serial PR inside the window read the
    slots twice.
@@ -858,7 +858,7 @@ exercise. Order is middle-out: the contract and the model first, then the code b
       and six landings went on without the turn when their wait reached `merge_timeout`.
 1. **Post-merge phases as states**
    ([#10572](https://github.com/DanielH2018/server/issues/10572)), built. Resolving, master
-   CI, promotion, hosts and health are states of the machine. Slice 1 wrote their transition
+   CI, promotion, hosts and health are states of the machine. The first step wrote their transition
    records, and this slice adds the verdict map. No behaviour change.
 
 Eight more slices stand beside those eight. None waits for the landing machine.
@@ -877,7 +877,7 @@ Eight more slices stand beside those eight. None waits for the landing machine.
     - The run's slowest job is split
       ([#10575](https://github.com/DanielH2018/server/issues/10575)).
 - **The deploy UI:**
-    - The landing view, after slice 1
+    - The landing view, after the transition records
       ([#10573](https://github.com/DanielH2018/server/issues/10573)).
     - The change view, after it
       ([#10577](https://github.com/DanielH2018/server/issues/10577)).
@@ -890,10 +890,10 @@ daniel-server.
 ## Costs and risks
 
 - **This is the code every session lands through.** A bug in a slice stalls every landing.
-  The cutover in slice 4 is the largest single change. The fresh-checkout re-run still
+  The cutover of the landing machine is the largest single change. The fresh-checkout re-run still
   protects landings that started on older code, and a revert of one PR restores the loop.
 - **A model in the test tree can drift from the code.** The prototype is such a model, and a
-  review of its tests marked nine of ten as discards for that reason. Slice 2 therefore
+  review of its tests marked nine of ten as discards for that reason. The ordering-decisions slice therefore
   lands the functions with the code calling them, so no second implementation exists.
 - **Complexity delta.** The target moves logic rather than adding it. The pre-merge modules
   hold about 2,850 lines. The core plus the slimmer modules should hold about the same, with
@@ -901,7 +901,7 @@ daniel-server.
   place and one check before the lock. The test suite shifts from call-order assertions to
   invariant and table tests, and the call-order tests that only pin a sequence retire as each
   slice lands.
-- **Rulings that stay.** D9 (drafts run no CI), D10, the
-  slot count, ADR-0032's runner pods, and every `DECIDED:` marker under
+- **Rulings that stay.** Drafts run no CI, the
+  slot count, the [Heavy CI Jobs May Run in the Cluster](../../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md) record's runner pods, and every `DECIDED:` marker under
   `land_lib/`. Each becomes a named constant or invariant in the core, with its marker moved
   beside it.

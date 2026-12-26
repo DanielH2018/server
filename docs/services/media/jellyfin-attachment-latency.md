@@ -1,11 +1,12 @@
-# Jellyfin font attachments — why playback start waits 5-8 seconds
+# Why Jellyfin Playback Starts Slowly
 
 Jellyfin serves the first play of an MKV with many embedded fonts slowly. The player fetches
 every font before it renders ASS subtitles, and the last fetch returns 5 to 8 seconds after the
-first. Issue [#6657](https://github.com/DanielH2018/server/issues/6657) records the symptom
-from M6 A4's 168h edge soak. Those bursts are the three `traefik_latency` DOWN episodes
-[#6649](https://github.com/DanielH2018/server/issues/6649) investigated. The latency check is
-right to report them, so jellyfin stays outside `TRAEFIK_STREAM_SERVICES`.
+first. Later plays of the same file are fast. The operator accepted this one-time cost on
+2026-11-01, so there is nothing to fix.
+
+The `TraefikBackendSlow` alert can fire on such a burst. It is right to, so Jellyfin is not
+exempt from it: the viewer waits for those fonts.
 
 ## The cause, from jellyfin's own log
 
@@ -39,10 +40,13 @@ by default and governs subtitles, not attachments. No scheduled task extracts at
 
 Jellyfin does have a bulk path. `ExtractAllAttachments` runs one `ffmpeg -dump_attachment:t ""`
 for every font in the file, finishes in about one second, and writes into the same folder
-`ExtractAttachment` checks. Only `TranscodeManager` calls it, when it re-encodes the video to burn subtitles
-in. The log shows that case at 13:29 and 14:46 local on 2026-10-30, each with one
+`ExtractAttachment` checks. Only `TranscodeManager` calls it, when it re-encodes the video to burn
+subtitles in. The log shows that case at 13:29 and 14:46 local on 2026-10-30, each with one
 bulk run and no per-font runs. The attachment endpoint never takes the bulk path, in 10.11.11 or
 on `master`.
 
-A fix therefore has to make one bulk extraction happen per file before or at its first play.
-[#6662](https://github.com/DanielH2018/server/issues/6662) lists the options.
+## Why it works this way
+
+- **2026-11-01.** A fix would have to run one bulk extraction per file before or at its first
+  play. The operator accepted the first-play cost instead
+  ([the options](https://github.com/DanielH2018/server/issues/6662)).

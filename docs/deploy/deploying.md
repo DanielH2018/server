@@ -1,14 +1,9 @@
-# Deploying a change
+# Deploying a Change
 
-No script here deploys a workload by hand. `promote` and Flux apply every k8s change, and the
-host packages apply the host plane, the Pi's services included. This page says which path
-applies a change and what replaced the retired GitOps deployer.
-
-H7.52 retired `gitops-deploy.timer`, and H7.53
-([#7962](https://github.com/DanielH2018/server/issues/7962)) deleted its code with
-`scripts/deploy.sh`. [The GitOps deployer](../archive/gitops-deployer.md) and
-[the archived role page](../archive/gitops-deploy-role.md) hold its record, its rules and the
-incidents behind them.
+A change reaches the homelab in one of two ways. `promote` and Flux apply every k8s change, and
+the host packages apply each host's own setup, the Pi's services included. No script deploys a
+workload by hand. This page says which path applies a change, how to check it before and after the
+merge, and how to retire a service.
 
 !!! warning "A merge is not a deploy"
     `promote` and Flux apply every k8s change after master CI, an image-pin bump and a
@@ -23,14 +18,13 @@ incidents behind them.
   a green master commit that no promotion followed, dispatch `promote` with its full 40-hex SHA:
   `gh workflow run promote.yml -R DanielH2018/server --ref master -f sha=<sha>`.
 - **Anything under `hosts/`:** the builder publishes the package and the
-  host's updater installs it ([Host packages](host-packages.md)). `land.sh` waits for that host.
-- **A host's setup or a new host's bring-up:** H7.55 deleted the setup roles and the bring-up
-  playbooks. A host's setup ships in its host package, as the bullet above says, and
-  `hosts/bootstrap-host.sh` brings up a new host. [Host packages](host-packages.md) orders the
-  steps for daniel-box and daniel-server, and [Break glass](../recovery/break-glass.md) for the Pi.
+  host's updater installs it ([Host Packages](host-packages.md)). `land.sh` waits for that host.
+- **A host's setup or a new host's bring-up:** a host's setup ships in its host package, as the
+  bullet above says, and `hosts/bootstrap-host.sh` brings up a new host. [Host Packages](host-packages.md) orders the
+  steps for daniel-box and daniel-server, and [Break Glass](../recovery/break-glass.md) for the Pi.
 
 Flux follows the promoted artifact and applies every service's render, so no local command
-deploys a workload. [The Flux deploy plane](flux-deploy-plane.md) has what it runs and what it
+deploys a workload. [How Flux Deploys](flux-deploy-plane.md) has what it runs and what it
 reports.
 
 `homelab-checkout-sync.timer` fast-forwards the primary checkout on daniel-box and on
@@ -43,7 +37,7 @@ The host-package builder on daniel-box applies a change under `hosts/`.
 `homelab-builder.timer` builds each changed package from the newest green master commit,
 `homelab-repo-sign.service` signs and publishes it, and each host's `homelab-updater.service`
 installs it. The host's `homelab-updater-poll.timer` starts that service on a publish, and
-`homelab-updater.timer` is the fallback. [Host packages](host-packages.md) is the runbook.
+`homelab-updater.timer` is the fallback. [Host Packages](host-packages.md) is the runbook.
 A key rotation also needs a hand step. The operator generates the replacement key in the signer's GnuPG
 home on daniel-box and commits its public half under `hosts/keys/`. The builder's next run then
 rewrites the `archive-key.fpr` it checks the keyring against.
@@ -69,7 +63,7 @@ on the denylist gets a `manual —` PR.
 This is the one list of the jobs that take `/var/lock/server-git-tree.lock`. Other docs link
 here rather than naming the holders themselves. The table is generated from the templates that
 take the lock, so a new holder appears in it without an edit. Cadences are in
-[Scheduled jobs](../reference/crons.md).
+[Scheduled Jobs](../reference/crons.md).
 
 --8<-- "assets/generated/fragments/tree-lock-holders.md"
 
@@ -102,7 +96,7 @@ uv run python scripts/diagnostics/probe.py health <service>
 ```
 
 That gates the rollout and a 180-second restart window — see
-[ADR-0012](../adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md). It exits 0 only
+[A Deploy Waits for Healthy Pods](../adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md). It exits 0 only
 when the workload is fully rolled out and nothing has restarted recently, and it fails closed
 on an unreadable restart time. On a k8s tag it then reads the tag's firing alerts and
 ingress probes (`docs/claude/claude-tooling.md` has the selector).
@@ -111,8 +105,7 @@ ingress probes (`docs/claude/claude-tooling.md` has the selector).
 
 - An Authelia 302 fires in the middleware before the backend is reached, so a redirect proves
   the edge is up and nothing about the workload.
-- Nineteen dead Grafana panels rendered nothing for 55 minutes behind a 1/1 pod, with clean
-  migrations and zero errors.
+- Grafana panels can render nothing behind a 1/1 pod, with clean migrations and no errors.
 
 So exercise the thing you actually changed as well.
 
@@ -158,8 +151,6 @@ kubectl -n longhorn-system get backupvolumes.longhorn.io | grep <pvc-name>
    `--max-deletions` a run.
 1. Delete the BackupVolume by hand. It outlives its backups, and the reaper skips a backup that
    carries no `RecurringJob` label.
-
-The healthchecks-config retirement (#3499) left its B2 backups behind this way (#3519).
 
 ## The deploy queue page
 

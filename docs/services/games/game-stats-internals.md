@@ -1,21 +1,25 @@
-# game-stats internals — the Valheim parser, and how `stats_lib.py` reaches a pod
+# Game Stats
 
-`k8s/roles/game-stats/CLAUDE.md` is the role doc: what each exporter is, where its
-SQLite lives and which knobs cross a role boundary. This page is what a session needs only
-when it edits the code — the Valheim console lifecycle its parser reads, the three traps in
-reading it, how far it has been verified against real play, and the two-halved shipment that
-puts `stats_lib.py` beside each entry script. Kept off the role doc the inject hook loads on
-every touch of the role (#2985).
+The `valheim-stats` exporter counts each Valheim player's playtime and deaths. It reads the
+server's console lines from Loki, keeps the totals in SQLite and shows them to Prometheus. It runs
+only while the Valheim server does. This page explains how it reads the console.
+`k8s/roles/game-stats/CLAUDE.md` holds the rules for editing the role.
 
-## Deaths
+## Check the numbers
 
-Valheim's console reports deaths as a sentinel: the same line that
-reports a character spawn reports a death with the ZDO id `0:0`.
+The dashboard shows two metrics that expose a mismatch:
 
-## The console, and why the parser looks different
+- **`valheim_stats_unmatched_player_lines_total`** counts lines that look like a player event but
+  do not parse. Expect a flat zero. A rise while the player metrics freeze means upstream changed
+  the wording.
+- **`valheim_connections` and `valheim_players_online`** are the server's own count, about every
+  10 minutes, and the count from tracked sessions. The second is capped at the first. If it reads
+  lower, a spawn line was missed or reworded.
 
-Documented lifecycle (corroborated across the image's own `valheim-logfilter`, adaliszk's
-mtail program, and mbround18/valheim-docker):
+A start reads at most 28 days of Loki (`BACKFILL_DAYS=28`), because Loki refuses a query longer
+than 721 hours. After a longer stop, the exporter skips the older lines.
+
+## The console lines
 
 ```text
 Got handshake from client 76561198108936133       <- connect
@@ -27,78 +31,52 @@ ZNet.LoadWorld: Midgard (Midgard), save number 1750 <- start
  Connections 0 ZDOS:919563  sent:0 recv:0          <- heartbeat, every ~10 min
 ```
 
-The last three lines are observed on this server. A shutdown or a start closes every open
-session, and so does a heartbeat that reports 0 connections. That heartbeat is what recovers
-a session whose `Closing socket` line was missed. A heartbeat whose count is above 0 but
-below the open sessions closes nothing, because the count cannot say which session is stale,
-and a wrong guess would bank the live player's hours on the stale one. Until the next
-heartbeat that settles it, the exporter caps `valheim_players_online` at the server's count
-and stops each open session's playtime at that player's last evidence, never below the
-value the counter already showed. The live player's own
-`Closing socket` then banks their hours, and the next count of 0 closes the stale session.
-Until #8528 the restart pattern searched
-for `Load world: `, a line this server never logs, so a missed disconnect left two players
-online for three weeks. A reconciling close ends each session at the later of the player's
-last event and the last heartbeat whose count covered every open session. Another player's
-presence never extends a stale session, so the time it sat stale is not counted as playtime.
-That heartbeat's time is saved as the player's `last_seen`, so a restart of the exporter
-during play keeps the hours the heartbeat covered.
+A death is a character line with the id `0:0`.
 
-Three consequences, each of which is a trap:
+## Sessions that miss a disconnect
 
-1. **Patterns are searched, never anchored at `^`.** This image wraps every console line
-   in its own supervisord prefix (`Aug 13 16:53:42 supervisord: valheim-server …`).
-   An anchored pattern matches nothing. `test_valheim_stats.py` pushes every parse case through the prefix so a regression
-   to anchoring fails loudly.
-2. **A spawn while a session is already open is a RESPAWN, not a new session.** Otherwise
-   every death inflates the session count.
-3. **A disconnect names only the SteamID**, so playtime needs a SteamID→name map. It is
-   built by ADJACENCY — the handshake, then the next spawn — because the console never puts
-   the ID and the character name on one line, which is also how the other published parsers
-   do it. Two players handshaking before either spawns can cross-bind; rare at homelab
-   scale, but a cross-bind mis-attributes **that session's** playtime permanently in SQLite
-   — only later sessions bind correctly. **Deaths are unaffected** — they key off the
-   name directly, which is why they are the more trustworthy half of the board.
+A shutdown, a start, or a heartbeat with 0 connections closes every open session. The heartbeat
+recovers a session whose `Closing socket` line was missed.
 
-## Verification status — read before trusting the numbers
+A heartbeat above 0 but below the number of open sessions closes nothing. The count does not say
+which session is stale, and a wrong guess would credit a live player's hours to the stale one.
+Until the next heartbeat settles it, the exporter caps `valheim_players_online` at the server's
+count. It also stops each open session's playtime at that player's last evidence, never below what
+the counter already showed.
 
-The line formats above came from documentation and other projects, **not** from this
-server: Valheim was archived in January, long before this Loki existed, so there is no
-historical log to test against, and the exporter shipped before anyone had played. Real play
-since the 2026-09-09 fresh world has exercised the parser: on 2026-09-26 the exporter reported
-375 deaths and `valheim_stats_unmatched_player_lines_total` at 0.
+A session closed this way ends at the later of the player's last event and the last heartbeat
+that covered every open session. Another player never extends it. That time is saved as the
+player's `last_seen`, so a restart of the exporter keeps the hours.
 
-Two things exist to make a mismatch visible rather than silent:
+Heartbeats feed the gauge but stay out of the SQLite event table, where they would outnumber the
+events.
 
-- `valheim_stats_unmatched_player_lines_total` — player-shaped lines that did not parse.
-  Expect a flat zero; a step up with frozen player metrics means upstream reworded.
-- `valheim_connections` vs `valheim_players_online` — the server's own ~10 min heartbeat
-  against the session-derived count. The derived count is capped at the server's while the
-  two disagree, so it never reads higher. It can still read lower: a gap in that direction
-  means a spawn line was missed or reworded. Both are on the dashboard
-  side by side.
+## Three traps in the parser
 
-## Notable
+- **Search the patterns, never anchor them at `^`.** The image puts its own supervisord prefix on
+  every line (`Aug 13 16:53:42 supervisord: valheim-server …`). `test_valheim_stats.py` runs every
+  case through the prefix.
+- **A spawn during an open session means the player came back after a death**, not a new
+  session. Otherwise every death adds a session.
+- **A disconnect names only the SteamID.** The exporter maps it to a name by pairing a handshake
+  with the next spawn. Two players who connect at once can be crossed, which puts that session's
+  playtime on the wrong player for good. Deaths use the name directly, so trust them more.
 
-- **No seed.** The totals started at zero.
-- **`BACKFILL_DAYS=28` bounds every start, not only a first run.** Loki refuses a query longer
-  than its `max_query_length` of 721 hours. The exporter starts from the later of its stored
-  cursor and 28 days ago, so after a longer stop it skips the lines older than that.
-- Heartbeat lines are parsed for the gauge but kept **out** of the SQLite audit table —
-  one every 10 minutes would dwarf the events worth reading.
+## How `stats_lib.py` reaches the pod
 
-## Shipping `stats_lib.py` beside the entry script
+The exporter runs in a plain `python` pod. A script run directly imports only from its own
+directory, so a ConfigMap holds `stats_lib.py` beside the entry script.
+`k8s/roles/game-stats/builder.py:configmap` writes it with `role_scripts`, which never renders the
+files through Jinja.
 
-The exporter runs as a `python:3.15-alpine` pod with `stats_lib.py` mounted alongside its
-entry script by a ConfigMap. A script invoked directly gets only its own directory on
-`sys.path`, so a copy has to sit beside the script.
-`k8s/roles/game-stats/builder.py:configmap` writes the ConfigMap, and it embeds the entry
-script and `stats_lib.py` with `role_scripts`. The scripts never pass through Jinja, so their
-`{…}` exposition strings need no escaping.
+A script edit changes the ConfigMap, so the pod's `checksum/restart` annotation changes and it rolls.
+`scripts/renderer/tests/manifests/test_renderer_game_stats_restart.py` checks that the ConfigMap
+holds both files and the pod runs the script from the mount.
+`scripts/renderer/tests/manifests/test_renderer_restart_properties.py` checks the restart.
 
-Because the ConfigMap is part of the render, a script edit changes the render. The
-`checksum/restart` that the renderer stamps hashes the ConfigMap into the pod that mounts it.
-`scripts/renderer/tests/manifests/test_renderer_game_stats_restart.py` is the guard: the
-ConfigMap carries both keys the pod imports, and the pod runs the entry script from the mount.
-`scripts/renderer/tests/manifests/test_renderer_restart_properties.py` holds that an edit
-to a mounted ConfigMap moves the pod's `checksum/restart`.
+## Why it works this way
+
+- **2026-09.** The restart pattern searched for a line this server never logs, so a missed
+  disconnect left two players online for three weeks. The server logs `ZNet.LoadWorld:`.
+- **2026-09-26.** Real play had confirmed the line formats, which came from other projects: 375
+  deaths and no unmatched lines.

@@ -88,7 +88,7 @@ def render_markdown(rows: list[ServiceRow]) -> str:
     from lib.docs_provenance import generated_banner
 
     parts = [generated_banner("scripts/docs/service_catalog.py")]
-    parts.append("# Services\n")
+    parts.append("# All Services\n")
     parts.append(
         f"{len(rows)} service(s), each a k3s role that Flux applies, through `promote`, after "
         "its change merges. The Node column says where its pods "
