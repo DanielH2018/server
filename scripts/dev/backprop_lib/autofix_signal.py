@@ -14,8 +14,7 @@ A window with no autofix-bridge line at all is unreadable, because the bridge lo
 """
 
 import re
-from collections.abc import Callable
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
