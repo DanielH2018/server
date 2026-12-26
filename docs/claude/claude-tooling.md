@@ -887,8 +887,10 @@ at the `&`, which would turn a redirect the classifier allows into a background 
 ### `inject-nested-docs` (a `bash-pretool` arm)
 
 It *adds context* and never makes a decision. A role's `CLAUDE.md` and a `.claude/rules/*.md`
-load only when Read/Edit/Write touches a matching path. A `cat`/`sed -n` through Bash — the form
-auto mode instructs — loads neither (#2125). `.claude/hooks/inject-nested-docs.py` reads the paths a
+load when Read/Edit/Write touches a matching path, and since Claude Code 2.1.293 when a Bash
+command is one `cat`, `head`, `tail`, `sed -n` or `grep` of one file. Any other Bash command loads
+neither (#2125), such as a compound line or a read of several files. After a single-file read the doc
+can therefore arrive twice, once from each. `.claude/hooks/inject-nested-docs.py` reads the paths a
 command names, returns each ancestor `CLAUDE.md` and matching rule as `additionalContext` once
 per session, and once more after a compaction. It logs the row to
 `.claude/logs/instructions.log` as `bash_path_match` so the same log grades it. Every checkout writes that log in the primary checkout, because a log in a

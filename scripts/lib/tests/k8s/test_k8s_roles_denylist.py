@@ -200,7 +200,7 @@ def test_the_real_repo_derives_a_plausible_denylist() -> None:
     # A SECOND, DISTINCT denial category: state coupled to something OUTSIDE the volume, so the
     # pre-apply snapshot and revert cannot see it and a revert can desynchronise the two. Each
     # is denied for the coupling question asked per service:
-    #   - zigbee2mqtt — the SLZB-06M coordinator's own NVRAM (network key, frame counters)
+    #   - zigbee2mqtt — the SLZB-06MU coordinator's own NVRAM (network key, frame counters)
     #   - livesync    — CouchDB revisions already synced to connected Obsidian clients
     #   - qbittorrent — the media-data volume qbittorrent-config's bookkeeping references
     # Checked by name, like the load-bearing group above, so a re-promotion fails loud instead

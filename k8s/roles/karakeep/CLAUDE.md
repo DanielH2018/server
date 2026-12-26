@@ -35,15 +35,15 @@ loop to auto-tag bookmarks
 - **The `.local` monitoring route bypasses only `/api/v1/users/me/stats`**, the one path
   homepage's widget reads.
 
-## No screenshots; the pruner only logs until `karakeep_k8s_pruner_apply` is true
+## No screenshots; the nightly pruner deletes while `karakeep_k8s_pruner_apply` is true
 
 - **Karakeep takes no screenshots** (`CRAWLER_STORE_SCREENSHOT=false` in
   `k8s/roles/karakeep/builder.py:deployment`). The operator ruled that screenshots cost more backup storage than they are worth. No mount could keep
   them alone out of the weekly backup. The `karakeep-stores-no-screenshots` row of
   `tests/k8s/rendered_properties/_image_property_rows.py` is the guard. The archive pruner
   detaches the screenshots stored earlier, 30 days after each bookmark is archived.
-- **`karakeep-archive-pruner`** (CronJob) prunes archived bookmarks by age, and only logs a
-  dry run while `karakeep_k8s_pruner_apply` is false. Rules: `files/karakeep_archive_pruner.py`.
+- **`karakeep-archive-pruner`** (CronJob) prunes archived bookmarks by age. Setting
+  `karakeep_k8s_pruner_apply` to false makes it log a dry run instead. Rules: `files/karakeep_archive_pruner.py`.
 
 ## The pruner's gate Job runs once per revision; a failed run holds it
 
