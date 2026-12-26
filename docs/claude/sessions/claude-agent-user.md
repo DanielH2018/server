@@ -248,10 +248,15 @@ lander. The checks and the merge live in `land.sh`, and the lander does not re-i
   as its own, so the `land-after-merge` skill works unchanged. The hand-off is a convenience, not
   a boundary: an agent that skips it has no privileges to land with. `cc-wait` is copied to the
   agent the way `claude_guard` is.
-- **A landing that fails or is refused pages Discord** through
-  `OnFailure=homelab-alert@%n.service`, because the session that started it may be gone
-  (#4602). A refused landing waits on the operator: approve the head, then start
-  `homelab-claude-land@<n>` again, since nothing re-runs it.
+- **A landing that fails pages Discord** through `OnFailure=homelab-alert@%n.service`,
+  because the session that started it may be gone (#4602). So does a landing refused for
+  any reason but the approval list, since nothing re-runs the unit.
+- **A refusal for want of the operator's approval leaves the unit inactive and pages
+  nothing.** `land.sh` exits 77 for it alone, and the unit lists 77 in
+  `SuccessExitStatus=`, so `SystemdUnitsFailed` stays quiet too. The `land.sh` that handed
+  the PR over reads the refusal from the verdict file and exits 77. A fan-out batch then
+  ends `needs-input`, which pages on its own (`scripts/dev/fanout_lib/notify.py`). To land
+  the PR through the lander, approve the head, then start `homelab-claude-land@<n>` again.
 - **A fan-out batch that stops on any state but `done` pages Discord too**, as
   `fanout-alert@<unit>:<state>.service`. A batch is a user unit, so it can neither name a
   system unit in `OnFailure=` nor read the webhook. Its `ExecStopPost=`

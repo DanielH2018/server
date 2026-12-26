@@ -19,7 +19,7 @@ from deploy_tools.land_lib import handoff
 from deploy_tools.land_lib.options import HANDOFF_ENV, PRIMARY_ENV
 from deploy_tools.land_lib.outcome import VERDICTS, Cause, VerdictFile
 from deploy_tools.land_lib.tools import Tools
-from lib.exit_codes import LAND_BAD_ARGS, LAND_GAVE_UP
+from lib.exit_codes import LAND_BAD_ARGS, LAND_GAVE_UP, LAND_NEEDS_APPROVAL
 
 UNIT = "homelab-claude-land"
 PR = "3633"
@@ -114,6 +114,17 @@ def test_the_exit_code_is_the_one_the_unit_recorded(tmp_path):
         status={"Result": "exit-code", "ExecMainStatus": "75"},
     )
     assert rc == LAND_GAVE_UP
+
+
+def test_a_refusal_the_unit_accepts_is_not_reported_as_a_landing(tmp_path):
+    """systemd unloads an instance that ended well, so `show` answers its defaults."""
+    rc, _ = _hand_off(
+        tmp_path,
+        line="VERDICT: refused (PR #3633 — refused by the landing policy)",
+        cause=Cause.NEEDS_APPROVAL,
+        status={"Result": "success", "ExecMainStatus": "0"},
+    )
+    assert rc == LAND_NEEDS_APPROVAL
 
 
 def test_a_landing_that_stopped_without_a_verdict_reports_why(tmp_path, capsys):

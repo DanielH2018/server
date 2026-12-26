@@ -64,6 +64,9 @@ LAND_SETTLED = OK
 LAND_FAILED = FAILED
 LAND_BAD_ARGS = USAGE_ERROR
 LAND_GAVE_UP = TEMP_FAIL
+# sysexits.h's EX_NOPERM. Its own code, because `claude-land@.service.j2` lists it in
+# `SuccessExitStatus=`, so nothing but that refusal may exit with it.
+LAND_NEEDS_APPROVAL = 77
 
 # scripts/deploy_tools/publish_pr.py, `publish`
 # What state the tree is in afterwards. 1 promises the commit is still local and there is
@@ -228,6 +231,11 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
             "the health gate could not read its store, "
             "or no host package containing the merge is published, "
             "or another landing of the PR is live, so no landing started.",
+        ),
+        _c(
+            LAND_NEEDS_APPROVAL,
+            "LAND_NEEDS_APPROVAL",
+            "the landing policy needs the operator's approval of the head, and nothing merged.",
         ),
     ),
     "scripts/deploy_tools/await_ci.py": (

@@ -1052,8 +1052,10 @@ A field the landing never reached reads `-`.
       after its retries, before anything merged. GitHub never answered or refused the
       caller's rate, so the PR needs no fix and `next=rerun`. A 4xx answer carries no cause,
       and neither does a read that fails once the PR has merged.
-    - `needs-approval` beside `refused`: the landing policy needs the operator's approval,
-      and the operator's latest review does not approve the head, so `next=operator`.
+    - `needs-approval` beside `refused` and exit 77: the landing policy needs the operator's
+      approval, and the operator's latest review does not approve the head, so
+      `next=operator`. No other ending exits 77, so `homelab-claude-land@<n>.service` lists
+      it in `SuccessExitStatus=` and ends inactive, not failed.
 - `sha` is the merge commit's first 8 characters, and `merge` is the whole commit. A landing
   that merged nothing prints `-` for both.
 - `tags` counts the tags the landing waited on. After the promotion wait that is every tag

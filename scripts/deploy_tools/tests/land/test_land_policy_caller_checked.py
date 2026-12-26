@@ -10,6 +10,7 @@ import pytest
 
 from deploy_tools.land_lib import merge
 from deploy_tools.land_lib.outcome import Outcome
+from lib.exit_codes import LAND_FAILED, LAND_NEEDS_APPROVAL
 from test_land_policy import APPROVER, HEAD, _fakes, _review
 
 
@@ -54,12 +55,15 @@ def test_a_required_approval_that_is_missing_is_refused(
 
 
 @pytest.mark.parametrize(
-    "reviews, approver, cause",
-    [([], APPROVER, "needs-approval"), ([_review("APPROVED")], "", "")],
+    "reviews, approver, cause, rc",
+    [
+        ([], APPROVER, "needs-approval", LAND_NEEDS_APPROVAL),
+        ([_review("APPROVED")], "", None, LAND_FAILED),
+    ],
     ids=["the approver has not approved", "no approver is set"],
 )
 def test_only_an_approval_the_approver_withholds_is_recorded_as_needs_approval(
-    landing, reviews, approver, cause
+    landing, reviews, approver, cause, rc
 ):
     ln, _ = landing(
         _fakes(pr_reviews=reviews),
@@ -68,6 +72,6 @@ def test_only_an_approval_the_approver_withholds_is_recorded_as_needs_approval(
         require_approval=True,
         approver=approver,
     )
-    with pytest.raises(Outcome):
+    with pytest.raises(Outcome) as exc:
         merge.arm_merge(ln)
-    assert ln.ledger.cause == cause
+    assert (exc.value.cause, exc.value.rc) == (cause, rc)
