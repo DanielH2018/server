@@ -243,11 +243,12 @@ class FakeHome:
         states = States()
 
         def state_attr(entity_id: str, name: str):
-            if name == "entity_id" and entity_id in (GROUP, BULB_GROUP):
-                # HA drops the members from a group that is unavailable.
-                if states(entity_id) == "unavailable":
-                    return None
-                return [BULB_GROUP] if entity_id == GROUP else list(self.bulbs)
+            # An MQTT group lists its members under another name than HA's own group does.
+            if entity_id == BULB_GROUP and name == "group_entities":
+                return list(self.bulbs)
+            if entity_id == GROUP and name == "entity_id":
+                # HA drops the members from its own group while that is unavailable.
+                return None if states(GROUP) == "unavailable" else [BULB_GROUP]
             if entity_id == GROUP and name == "brightness" and self.lit():
                 shown = [_percent(self.bulbs[bulb][1]) for bulb in self.lit()]
                 return round(sum(shown) / len(shown) * 2.55)

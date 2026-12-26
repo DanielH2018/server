@@ -105,7 +105,7 @@ class Room:
 
         def state_attr(entity_id, name):
             if entity_id == BULB_GROUP:
-                return list(room.lights) if name == "entity_id" else None
+                return list(room.lights) if name == "group_entities" else None
             return room.lights[entity_id].attributes.get(name)
 
         return {
@@ -116,7 +116,7 @@ class Room:
             "state_attr": state_attr,
             "is_state": lambda e, v: States()(e) == v,
             "is_state_attr": lambda e, n, v: state_attr(e, n) == v,
-            "expand": lambda ids: [room.lights[i] for i in ids],
+            "expand": lambda ids: [room.lights[i] for i in ids or []],
             "as_timestamp": lambda ts: ts,
         }
 

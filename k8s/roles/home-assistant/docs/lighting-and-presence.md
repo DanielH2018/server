@@ -170,9 +170,9 @@ and the bedtime/wake routines that drive them.
   - **The red alert flash keeps the lights' owner.** The flash and the restore pause AL.
     `script.bedroom_alert_pulse` reads both pause lists first, and gives lights that are still on their
     old setting 1 s after the restore.
-  - **AL drives `light.bedroom_bulbs` as one light.** `expand_light_groups: false` stops it from
-    commanding each bulb. AL sees a command only when it names a light on its own list, and no command
-    names a bulb.
+  - **AL drives `light.bedroom_bulbs` as one light.** AL takes only a light with an `entity_id`
+    attribute for a group, and `expand_light_groups: false` stops it from opening one. AL sees a
+    command only when it names a light on its own list, and no command names a bulb.
 - **Lights keep their owner through an HA restart (`bedroom_al_pause_persist`).** AL keeps its pause
   list in memory only, and adapts every lit bulb as it loads.
   - **The record.** `input_text.bedroom_al_paused_bulbs` holds `light.bedroom_bulbs` while AL is paused. The
@@ -193,6 +193,9 @@ and the bedtime/wake routines that drive them.
     `bedroom_lights_off_retry` asks after each "off".
   - **After a bulb answers, the group copies it.** `light.bedroom_lights` then shows that bulb's level
     and color, not the mean of the three. It reads `off` only when all three do.
+  - **Its bulbs are in its `group_entities` attribute.** Home Assistant's own group,
+    `light.bedroom_lights`, lists its member in `entity_id` instead, and `expand()` opens only that kind.
+    A template that needs the bulbs reads `state_attr('light.bedroom_bulbs', 'group_entities')`.
   - **The group lives in Zigbee2MQTT, not in git.** `k8s/roles/zigbee2mqtt/CLAUDE.md` has how to make it
     again. Without it, `light.bedroom_lights` is unavailable and no automation lights the room.
 - **An "off" is sent again (`bedroom_lights_off_retry`).** A bulb that missed the "off" stays lit while

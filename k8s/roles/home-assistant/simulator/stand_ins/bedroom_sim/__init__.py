@@ -24,6 +24,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_component import EntityComponent
+from homeassistant.helpers.group import IntegrationSpecificGroup
 from homeassistant.helpers.restore_state import RestoreEntity
 from bedroom.room import (
     BULB_GROUP,
@@ -253,7 +254,10 @@ class BulbEntity(Device, LightEntity):
 class BulbGroupEntity(BulbEntity):
     """Zigbee2MQTT's group of the three bulbs: one command for all of them."""
 
-    _attr_extra_state_attributes: ClassVar[dict[str, Any]] = {"entity_id": list(BULBS)}
+    def __init__(self, devices: Devices, entity_id: str):
+        super().__init__(devices, entity_id)
+        # The MQTT integration's own class, so the members read as `group_entities`, not `entity_id`.
+        self.group = IntegrationSpecificGroup(self, list(BULBS))
 
     def send(self, command: dict[str, Any]) -> None:
         self.room.command_group(command)
