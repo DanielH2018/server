@@ -36,6 +36,9 @@ installs a package that owns a conffile, then the `conffile` fixture, whose line
 that conffile, and upgrades the owner twice under `--force-confold`: once with its conffile
 unchanged and once changed. Each upgrade records whether dpkg kept the local file or held the
 package back, and the line must survive to the next reconcile (`validate_lib/conffile_case.py`).
+Another holds a host on a package whose
+unit cannot start, and the updater then tries each newer version once
+(`validate_lib/hold_case.py`).
 Another installs the apt-source component over seeded copies of the files the role
 wrote, with no conffile prompt (H7.24a; `validate_lib/repos_case.py`). Another installs the
 Ubuntu packages that daniel-server's and daniel-box's units override, puts each shipped override

@@ -13,7 +13,8 @@
 - **Authoritative sources:** defaults/main.yml for what should hold, and GitHub's REST API for what
   does.
 - **Abort valves:** the two daily scripts have a reachout gate before each read, and no token means a `down` verdict with
-  nothing written. The updater's hold stops every package install after a failed reconcile until `--clear-hold`.
+  nothing written. After a failed reconcile the updater's hold stops every package
+  install but one try at each newer host package.
 - **Required evidence, every run:** a `status=<up|down>` line tagged github-ruleset-drift or
   github-interaction-limit in the journal, and each check's .prom in node_exporter's textfile
   directory, which the GitHub and Renovate rules in observability's `rule-tables/host-checks.yaml`

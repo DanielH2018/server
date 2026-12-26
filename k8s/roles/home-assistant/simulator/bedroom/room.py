@@ -12,6 +12,7 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any, Protocol
 
 BULBS = (
@@ -19,6 +20,7 @@ BULBS = (
     "light.0x001788010ff46108",
     "light.0x001788010ff47ed0",
 )
+BULB_GROUP = "light.bedroom_bulbs"  # Zigbee2MQTT's group of the three
 FAN = "fan.tower_fan"
 PLUG = "switch.air_purifier"
 PRESENCE = "binary_sensor.aqara_fp300_presence"
@@ -166,7 +168,10 @@ def source(entity: str) -> str:
 
 
 ZIGBEE = frozenset(
-    {"fp300", "contact", "t1", PLUG, *BULBS, "sensor.0x001788010f0ccda4_battery"}
+    {
+        *("fp300", "contact", "t1", PLUG, *BULBS, BULB_GROUP),
+        "sensor.0x001788010f0ccda4_battery",
+    }
 )
 
 
@@ -205,6 +210,7 @@ class Room:
     def __init__(self, clock: Timepiece):
         self._clock = clock
         self.bulbs = {entity: Bulb(entity) for entity in BULBS}
+        self._group = Bulb(BULB_GROUP)  # what Zigbee2MQTT assumes, not a real light
         self.readings = _start_readings()
         self.weather: dict[str, Any] = {"temperature": 60.0}
         self.fan: dict[str, Any] = {"on": False, "level": 0, "oscillating": False}
@@ -281,6 +287,8 @@ class Room:
         return self.faults.get(name, 0) > self.now
 
     def available(self, entity: str) -> bool:
+        if entity == BULB_GROUP:
+            return any(self.available(bulb) for bulb in BULBS)
         origin = source(entity)
         if origin in ZIGBEE and self.has("zigbee"):
             return False
@@ -296,8 +304,25 @@ class Room:
             / 2.55
         )
 
+    def command_group(self, command: dict[str, Any]) -> None:
+        """Send one `set` to the group. No bulb answers, and Zigbee2MQTT shows each as if it obeyed."""
+        if self.has("zigbee"):
+            return
+        for entity in BULBS:
+            self._transmit(entity, command)
+        self._group.obey(self.now, command)
+        report = self._group.report()
+        for entity in BULBS:
+            self.after(BULB_ACK, partial(self._show_bulb, entity, report))
+
     def command_bulb(self, entity: str, command: dict[str, Any]) -> None:
-        """Send one `set` over Zigbee, with whatever the radio does to it."""
+        """Send one `set` to one bulb, which answers unless the radio loses either message."""
+        if self._transmit(entity, command) and not self.has(f"lost-reply:{entity}"):
+            late = 8 if self.has(f"slow:{entity}") else BULB_ACK
+            report = self.bulbs[entity].report()
+            self.after(late, lambda: self._show_bulb(entity, report))
+
+    def _transmit(self, entity: str, command: dict[str, Any]) -> bool:
         arrives = self.available(entity) and not self.has(f"lost-command:{entity}")
         if arrives:
             self.bulbs[entity].obey(self.now, command)
@@ -305,11 +330,7 @@ class Room:
                 min(1.0, float(command.get("transition", 0))) + 0.01, self._note_level
             )
         self.note("bulb", entity=entity, command=command, arrived=arrives)
-        answered = arrives and not self.has(f"lost-reply:{entity}")
-        if answered:
-            late = 8 if self.has(f"slow:{entity}") else BULB_ACK
-            report = self.bulbs[entity].report()
-            self.after(late, lambda: self._show_bulb(entity, report))
+        return arrives
 
     def _read_back_bulbs(self) -> None:
         for entity in BULBS:
@@ -317,9 +338,16 @@ class Room:
                 self._show_bulb(entity, self.bulbs[entity].report())
 
     def _show_bulb(self, entity: str, report: dict[str, Any]) -> None:
+        """Show one bulb's report. Its group copies it, and reads off only once all three do."""
         self._shown[entity] = report
-        if self.link and self.available(entity):
-            self.link.show_bulb(entity, report)
+        if report["state"] == "on":
+            self._group.obey(self.now, {**report, "state": "ON"})
+        elif all(self.last_shown(bulb)["state"] == "off" for bulb in BULBS):
+            self._group.on = False
+        self._shown[BULB_GROUP] = self._group.report()
+        for shown in (entity, BULB_GROUP):
+            if self.link and self.available(shown):
+                self.link.show_bulb(shown, self._shown[shown])
 
     # Fan and plug
 

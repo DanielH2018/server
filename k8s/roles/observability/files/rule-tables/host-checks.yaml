@@ -452,12 +452,12 @@ groups:
           severity: critical
           service: ${host}
         annotations:
-          summary: '${host}: the homelab package reconcile failed, so it installs no newer package.'
+          summary: '${host}: the homelab package reconcile failed, so it holds for a newer version.'
           description: >-
-            Read `journalctl -u homelab-updater -u homelab-reconcile` on ${host}, fix the
-            cause, then run `sudo /usr/lib/homelab/homelab-updater --clear-hold`.
-            homelab_host_reconcile_ok has read 0 for 15 minutes, so ${host} installs no newer
-            homelab package.
+            Read `journalctl -u homelab-updater -u homelab-reconcile` on ${host} and fix the
+            cause. A newer host package installs by itself, once. Otherwise run
+            `sudo /usr/lib/homelab/homelab-updater --clear-hold`. homelab_host_reconcile_ok has
+            read 0 for 15 minutes.
           runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
       # One rule per host so `service` stays a literal. The age is read from
       # homelab_host_reboot_pending_since_seconds, not the file mtime, which every package change

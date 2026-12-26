@@ -78,16 +78,21 @@ quiet hours prove nothing: the 2026-12-18 fix was accepted on about four.
 
 ## Measure it
 
-The bulbs' own failures decide whether a change worked. This prints the failed commands to the
-three bulbs for each UTC day, newest last. The time on each row is the end of the day it counts:
+The bedroom lights get each command as one message to the Zigbee group `Bedroom Bulbs`, and no
+bulb answers it. A bulb that missed a command therefore logs nothing, so *Check that the bulbs agree*
+below decides whether a change worked.
+
+**HISTORY —** Before the group, each bulb got its own command and answered it, and the count of failed
+commands decided. This prints that count for the three bulbs for each UTC day, newest last. It leaves
+out the reads, and it reads about 0 for the group. The time on each row is the end of the day it counts:
 
 ```bash
 uv run python scripts/diagnostics/probe.py loki-query --since 3d --step 1d --timeout 60 \
   'sum(count_over_time({namespace="homelab",container="zigbee2mqtt"} |~ `Publish .set. .* to .(Left Light|Right Light|Lamp). failed` [1d])) or vector(0)'
 ```
 
-Ignore the newest row, because it is the day still in progress. The change worked when the three
-rows before it each read 5 or less, which was the worst day before the shutdown. All three must be
+Ignore the newest row, because it is the day still in progress. A change had worked when the three
+rows before it each read 5 or less, which was the worst day before the shutdown. All three had to be
 days that began after the change, with the lights in normal use. A day with the lights barely used
 reads 0 whatever the state of the network, as 2026-12-11 to 2026-12-14 did.
 
@@ -121,3 +126,24 @@ failed reads for each UTC day. A check sends three to each bulb:
 uv run python scripts/diagnostics/probe.py loki-query --since 3d --step 1d --timeout 60 \
   'sum(count_over_time({namespace="homelab",container="zigbee2mqtt"} |~ `Publish .get. .* to .(Left Light|Right Light|Lamp). failed` [1d])) or vector(0)'
 ```
+
+A bulb that misses an "off" is the worst case, because the room looks dark to Home Assistant.
+`automation.bedroom_lights_off_retry` sends each "off" twice, 10 s apart, and logs a bulb that still
+answers `on`. This prints those lines, and there should be none:
+
+```bash
+uv run python scripts/diagnostics/probe.py loki-query --since 3d --timeout 60 \
+  '{namespace="homelab",container="home-assistant"} |= "Bulb still on after two offs"'
+```
+
+Two log lines show that the coordinator could not send a group command at all, for example because
+too many went out within 9 s. Zigbee2MQTT writes both:
+
+```bash
+uv run python scripts/diagnostics/probe.py loki-query --since 3d --timeout 60 \
+  '{namespace="homelab",container="zigbee2mqtt"} |~ `Bedroom Bulbs. failed|Delivery of MULTICAST failed`'
+```
+
+The radio's own state does not depend on the group: read it from the failed frames per 100 delivered
+under *Measure it*, and from the share of reads that fail. When those move and the share of checks out
+of step moves with them, the radio changed. When only the checks move, the group did it.

@@ -1,7 +1,7 @@
-"""The way out of a hold: a uid mismatch holds the host, and only a fixed version clears it.
+"""The ways out of a hold: a uid mismatch holds the host, and only a fixed version clears it.
 
-Which outcomes hold the host (ADR-0029) ends in a
-procedure: install the fix or the revert, then run `homelab-updater --clear-hold`. This drives
+A timer run installs a newer version past the hold by itself, and the operator's
+`homelab-updater --clear-hold` commands do it at once (ADR-0029). This drives
 the real updater with the real reconcile. `_updater_stub.py`'s `reconcile_run` makes the
 updater's `systemctl start homelab-reconcile.service` run reconcile against the fake host in
 `_reconcile_host.py`, and the updater reads the record that run wrote. The two fake hosts share
@@ -13,10 +13,9 @@ Run: uv run pytest hosts/lib/tests/reconcile/test_reconcile_hold_way_out.py
 import pytest
 from _reconcile_arms import base
 from _reconcile_host import Node
-from _updater_host import V1, V2, Host
+from _updater_host import V1, V2, V3, Host
 from _updater_host import reconcile_ok as _ok
 
-V3 = "0.102+gcccccccccccc"
 CLAUDE = {
     "name": "claude",
     "uid": 1001,
@@ -76,15 +75,14 @@ def test_a_declared_uid_that_differs_from_the_live_uid_holds_the_host(pair):
     held_by_a_uid_mismatch(*pair)
 
 
-def test_installing_a_version_that_declares_the_live_uid_and_clearing_the_hold_releases_it(
-    pair,
-):
+@pytest.mark.parametrize("args", [(), ("--clear-hold", "--install-newest")])
+def test_installing_a_version_that_declares_the_live_uid_releases_the_host(pair, args):
     host, node = pair
     held_by_a_uid_mismatch(host, node)
     node.manifest["users"] = {"users": [{**CLAUDE, "uid": 1000, "gid": 1000}]}
     at_version(host, node, V3)
 
-    result = host.run("--clear-hold", "--install-newest")
+    result = host.run(*args)
 
     assert result.returncode == 0, result.stderr
     assert host.state["installed"]["homelab-daniel-pi"] == ["ii ", V3]

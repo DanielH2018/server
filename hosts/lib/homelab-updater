@@ -2,7 +2,8 @@
 # homelab-updater: install the newest homelab-updater, homelab-<host> and every other installed
 # homelab-* package (such as homelab-tools), run reconcile, and report the verdict reconcile
 # recorded. docs/deploy/host-packages.md is the runbook. A timer run:
-#   1 a held host writes its metrics and exits 0
+#   1 a held host writes its metrics, then exits 0 unless a host package newer than the one that
+#     failed is published. It runs steps 5 to 8 for each such version once
 #   2 dpkg --configure -a finishes an interrupted install
 #   3 fetch the homelab source alone
 #   4 compare each installed homelab-* package with its candidate
@@ -16,7 +17,7 @@
 #   homelab-updater --clear-hold                       rerun reconcile; clear the hold if it passes
 #   homelab-updater --clear-hold --install-newest      clear the hold, then run as a timer run
 #
-# Exit codes: 0 reconciled, or held on a timer run; 1 failed, with the reason on stderr;
+# Exit codes: 0 reconciled, or held with nothing newer to try; 1 failed, with the reason on stderr;
 # 64 usage; 75 another apt or dpkg frontend holds dpkg's lock, so nothing changed.
 #
 # Every verdict comes from reconcile's record, /var/lib/homelab-reconcile/applied.json:
@@ -134,9 +135,9 @@ reconciled() {
 # Write homelab_host.prom with the textfile write rule: mktemp in the directory, chmod 0644,
 # mv. $1 is homelab_host_reconcile_ok. The applied version is the record's last_ok, and the success
 # timestamp is the one last_success keeps. homelab_package_installed_info names the version dpkg
-# holds of each installed homelab-* package beyond the host package, homelab-updater included,
-# which the landing reads for a host a merge reaches only through a shared package
-# (host_wait.settled).
+# holds of each installed homelab-* package. The landing reads a shared package's for a host a
+# merge reaches only through it (host_wait.settled), and the host package's to tell whether a held
+# host has tried the merge (host_wait.stuck).
 write_metrics() {
     tmp=$(mktemp "$TEXTFILE_DIR/.homelab_host.prom.XXXXXX") || return 1
     mismatches=$(dpkg --verify "$UPDATER" "$HOST_PKG" 2>/dev/null | awk 'END { print NR }')
@@ -145,11 +146,11 @@ write_metrics() {
             printf 'homelab_host_applied_info{host="%s",sha="%s",version="%s"} 1\n' \
                 "$HOST" "${LAST_OK_HOST##*+g}" "$LAST_OK_HOST"
         fi
-        for shared in $UPDATER $EXTRAS; do
-            [ "$(state_of "$(status_of "$shared")")" = ok ] || continue
-            version=$(version_of "$shared")
+        for package in $HOST_PKG $UPDATER $EXTRAS; do
+            [ "$(state_of "$(status_of "$package")")" = ok ] || continue
+            version=$(version_of "$package")
             printf 'homelab_package_installed_info{host="%s",package="%s",sha="%s",version="%s"} 1\n' \
-                "$HOST" "$shared" "${version##*+g}" "$version"
+                "$HOST" "$package" "${version##*+g}" "$version"
         done
         if [ -s "$LAST_SUCCESS" ]; then
             printf 'homelab_host_update_success_timestamp_seconds{host="%s"} %s\n' \
@@ -175,6 +176,30 @@ run_reconcile() {
     systemctl start homelab-reconcile.service || say "homelab-reconcile.service failed"
 }
 
+# The hold names the newest updater and host package the host has tried, one `<package> <version>`
+# line each. $1 and $2 are the versions to add. A hold never moves to a lower version, so a
+# version that failed stays named after a hand downgrade or an install that did not land.
+write_hold() {
+    printf '%s %s\n%s %s\n' "$UPDATER" "$(higher "$1" "$(held_version "$UPDATER")")" \
+        "$HOST_PKG" "$(higher "$2" "$(held_version "$HOST_PKG")")" >"$HOLD.tmp" &&
+        mv "$HOLD.tmp" "$HOLD"
+}
+# $1's version in a hold write_hold wrote, and "" for any other hold: a file a person wrote or
+# edited names nothing this may try past.
+held_version() {
+    awk -v p="$1" -v a="$UPDATER" -v b="$HOST_PKG" '
+        NF != 2 || $1 != (NR == 1 ? a : b) || $2 !~ /^[0-9]/ { bad = 1 }
+        $1 == p { v = $2 }
+        END { if (NR == 2 && !bad) print v }' "$HOLD" 2>/dev/null
+}
+higher() {
+    if [ -n "$2" ] && { [ -z "$1" ] || dpkg --compare-versions "$2" gt "$1"; }; then
+        printf '%s\n' "$2"
+    else
+        printf '%s\n' "${1:--}"
+    fi
+}
+
 # Step 8. Exits.
 verdict() {
     need_textfile_dir
@@ -186,9 +211,10 @@ verdict() {
         write_metrics 1 || exit 1
         exit 0
     fi
-    printf '%s %s\n%s %s\n' "$UPDATER" "${UPDATER_VERSION:--}" "$HOST_PKG" "${HOST_VERSION:--}" >"$HOLD"
+    # An empty hold still holds, so a write that fails on a full disk does not leave the host unheld.
+    write_hold "$UPDATER_VERSION" "$HOST_VERSION" || touch "$HOLD"
     write_metrics 0
-    say "reconcile did not reconcile the installed versions; holding until --clear-hold"
+    say "$HOST_PKG ${HOST_VERSION:-(not installed)} did not reconcile${TRIED:+ either, after $TRIED failed}; holding until a newer version is published or --clear-hold"
     exit 1
 }
 
@@ -313,9 +339,8 @@ on_dependency() {
     return 1
 }
 
-# Steps 3 to 8. Exits.
-update() {
-    configured=$1
+# Steps 3 and 4 for the updater and the host package. Exits when either fails.
+fetch() {
     # pkgCacheFile::Generate=false skips the cache build apt-get update ends with, which the
     # empty cache paths would otherwise run in memory for nothing.
     # shellcheck disable=SC2086 # HOMELAB_APT is a list of options.
@@ -329,6 +354,12 @@ update() {
         say "the homelab Packages list names no $UPDATER or no $HOST_PKG; writing nothing"
         exit 1
     fi
+}
+
+# Steps 3 to 8. Exits.
+update() {
+    configured=$1
+    fetch
     broken=""
     [ "$(state_of "$UPDATER_STATUS")" = broken ] && broken="$broken $UPDATER"
     [ "$(state_of "$HOST_STATUS")" = broken ] && broken="$broken $HOST_PKG"
@@ -359,7 +390,34 @@ case "$*" in
         ;;
 esac
 
+# A held timer run, once its metrics are written. Exits. It goes past the hold only for a host
+# package newer than the one the hold names, and rewrites the hold with that version before
+# touching dpkg, so no version is tried twice, whatever ends the run.
+#
+# DECIDED: a newer shared package alone never goes past the hold, because reconcile would then
+# run again on the host package that failed. An interrupted dpkg does not either, because
+# finishing it configures that package.
+try_past_hold() {
+    TRIED=$(held_version "$HOST_PKG")
+    say "held since a failed reconcile (see $HOLD); run homelab-updater --clear-hold"
+    if [ -z "$TRIED" ] || [ -n "$(dpkg --audit 2>/dev/null)" ]; then
+        exit 0
+    fi
+    fetch
+    dpkg --compare-versions "$CANDIDATE_HOST" gt "$TRIED" || exit 0
+    write_hold "$CANDIDATE_UPDATER" "$CANDIDATE_HOST" || exit 1
+    say "$HOST_PKG $CANDIDATE_HOST is newer than $TRIED, which failed; trying it once"
+    read_extras
+    if ! install_newest; then
+        say "$HOST_PKG $CANDIDATE_HOST did not install; still holding until a newer version is published or --clear-hold"
+        exit 1
+    fi
+    run_reconcile
+    verdict
+}
+
 mkdir -p "$STATE" || exit 1
+TRIED=""
 
 case $mode in
     clear)
@@ -381,8 +439,7 @@ if [ -e "$HOLD" ]; then
     read_installed
     read_record
     write_metrics 0 || exit 1
-    say "held since a failed reconcile (see $HOLD); run homelab-updater --clear-hold"
-    exit 0
+    try_past_hold
 fi
 
 # Step 2. dpkg takes its frontend lock without waiting.

@@ -4,6 +4,7 @@ actuators:
   - light.0x001788010ff46108
   - light.0x001788010ff47ed0
   - light.0x001788010ff4ac53
+  - light.bedroom_bulbs
   - light.bedroom_lights
 cells:
   bedroom_al_paused_bulbs:
@@ -113,8 +114,9 @@ writes:
     - automation.bedroom_bulb_rejoin_sync
   light.0x001788010ff4ac53:
     - automation.bedroom_bulb_rejoin_sync
+  light.bedroom_bulbs:
+    - automation.bedroom_lights_off_retry
   light.bedroom_lights:
-    - automation.bedroom_bulb_rejoin_sync
     - automation.bedroom_color_tracking
     - automation.bedroom_lights_off_retry
     - automation.bedroom_tap_dial_control
@@ -138,7 +140,6 @@ writes:
     - script.bedroom_clear_overrides
     - script.bedroom_exit_sleep
   switch.bedroom_adaptive_lighting_bedroom:
-    - automation.bedroom_bulb_rejoin_sync
     - automation.bedroom_keep_al_pause_across_restarts
     - automation.bedroom_wake_ramp
     - script.bedroom_alert_pulse

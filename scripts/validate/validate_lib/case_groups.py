@@ -41,6 +41,7 @@ from validate.validate_lib import bootstrap_age_case
 from validate.validate_lib import bootstrap_repo_case, disarm_case
 from validate.validate_lib import (
     conffile_case,
+    hold_case,
     node_package_case,
     node_units_case,
     repos_case,
@@ -133,6 +134,7 @@ def groups(
         ("repos_case", repos_case.run),
         ("upgrade_path", cases_class.upgrade_path),
         ("bootstrap_repo_case", bootstrap_repo_case.run),
+        ("hold_case", hold_case.run),
     ]
     if shard is None:
         return ordered
