@@ -1,4 +1,4 @@
-"""Rendered-manifest property rows over the otel-collector that ships Claude Code's telemetry.
+"""Rendered-manifest property rows over the stack that holds Claude Code's telemetry.
 
 `test_rendered_properties.py` runs these rows beside its own; the rules for what makes a row are
 in its docstring.
@@ -104,7 +104,40 @@ def _tempo(trace: int, receive: int, send: int, querier: int) -> dict:
     }
 
 
+_STORE_CPU_LIMITS = {"loki": "2", "tempo": "1"}
+
+
+def _store_containers(role: str, tpl: str, doc: dict):
+    name = doc.get("metadata", {}).get("name")
+    if role == _ROLE and doc.get("kind") == "Deployment" and name in _STORE_CPU_LIMITS:
+        for container in pod_spec(doc)["containers"]:
+            yield container["name"], container
+
+
+def _store_cpu_offence(role: str, container: dict) -> str | None:
+    expected = _STORE_CPU_LIMITS[container["name"]]
+    actual = container["resources"]["limits"]["cpu"]
+    return None if actual == expected else f"CPU limit {actual!r}, not {expected!r}"
+
+
+def _store(name: str, cpu: str) -> dict:
+    return {"name": name, "resources": {"limits": {"cpu": cpu}}}
+
+
 TELEMETRY_PROPERTIES = (
+    Property(
+        name="telemetry-loki-has-two-cpus-and-tempo-one",
+        reason=(
+            "A large query drives Loki into a one-core limit, which throttles it while its "
+            "host has room. Tempo does not reach one core."
+        ),
+        select=_store_containers,
+        offence=_store_cpu_offence,
+        red=(_ROLE, _store("loki", "1")),
+        more_red=((_ROLE, _store("tempo", "2")),),
+        green=(_ROLE, _store("loki", "2")),
+        must_find=frozenset(_STORE_CPU_LIMITS),
+    ),
     Property(
         name="otel-collector-stamps-node-on-logs-only",
         reason=(
