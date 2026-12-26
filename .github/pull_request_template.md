@@ -1,8 +1,7 @@
 <!--
 Merging is not shipping here. The host packages apply the host plane.
 `promote` and Flux apply every k8s change after master CI, image pins and deploy-plane paths
-included. `land.sh` waits on that promotion and gates the tags its changed set names. The
-boxes below are the follow-through, not paperwork.
+included. `land.sh` waits on that promotion and gates the tags its changed set names.
 Full procedure: CLAUDE.md → "After a PR Merges — Pull, Deploy, Verify".
 -->
 
@@ -14,23 +13,19 @@ Full procedure: CLAUDE.md → "After a PR Merges — Pull, Deploy, Verify".
 
 <!-- The deploy tags this maps to, or "none — docs/tests only". -->
 
-## Deploy
-
-- [ ] Deployed after merge (`land.sh` printed `VERDICT: settled`)
-- [ ] Deliberately deferred — reason:
-- [ ] Nothing to deploy (docs- or test-only)
-
 ## Verification
 
 <!--
-Two verifications, because they see different things. `probe.py health <svc>` gates the rollout
-and the 180s restart window; it cannot see whether YOUR change took effect — an Authelia 302
-fires in the middleware before the backend is reached, and dead Grafana panels sit behind a 1/1
-pod. Say what you exercised.
+`land.sh` waits for the deploy and gates the rollout and the 180s restart window. It cannot see
+whether YOUR change took effect: an Authelia 302 fires in the middleware before the backend is
+reached, and dead Grafana panels sit behind a 1/1 pod. So say what you ran before the merge, and
+how to exercise the change itself once it is live, or "none". The `settled` verdict repeats the
+second line to whoever landed the PR.
 -->
 
-- [ ] `uv run python scripts/diagnostics/probe.py health <svc>` passed
-- [ ] Exercised the changed behaviour itself — how:
+**Proved before the merge:**
+
+**Check after the deploy:**
 
 ## Blast radius
 

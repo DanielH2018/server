@@ -606,6 +606,13 @@ after the merge and an issue in another repo open. A failed read or close keeps 
 and the exit code, and its message and remedy end the `VERDICT:` line's detail. `cc-wait land`
 prints that line, through a lander unit too. A PR merged without `land.sh` gets no such check.
 
+**A settled landing repeats the check the PR body leaves for after the deploy.** The PR
+template's `Check after the deploy:` line says how to exercise the change itself, which the
+health gate cannot see. `land_lib/owed_check.py` reads the text up to the next heading and ends
+the `VERDICT: settled` detail with `check owed: <text>`, so the session that lands a PR sees it
+when another one wrote the body. A body with no such line, or with `none`, adds nothing. A
+failed read says so and keeps the verdict.
+
 **Open the PR with `--fill` and a body file — the same evasion, one command earlier.**
 The worktree-containment check judges a command on its TEXT, so `gh pr create --title "…"` is
 refused whenever the title carries `git`, `cd`, `worktree`, `write` or a construct the check
