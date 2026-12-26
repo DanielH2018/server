@@ -86,6 +86,17 @@ def test_an_hour_gap_fails_a_host_metric_but_not_a_volume_metric():
     assert check(rows_for("volume_used_pct", volumes) * 10, "volume_used_pct") == []
 
 
+def test_a_host_that_joins_mid_day_passes_the_check():
+    load = copy.deepcopy(recorded("node_load5"))
+    joined = copy.deepcopy(load[0])
+    joined["metric"]["instance"] = "daniel-pi5"
+    joined["values"] = joined["values"][1188:]
+    rows = rows_for("node_load5", [*load, joined])
+
+    assert "daniel-pi5" in {row["key"] for row in rows}
+    assert check(rows, "node_load5") == []
+
+
 def test_a_value_out_of_bounds_fails_the_check():
     rows = rows_for("ups_battery_charge_pct")
     rows[0]["max"] = 101.0
