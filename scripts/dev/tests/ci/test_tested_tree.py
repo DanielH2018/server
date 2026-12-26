@@ -158,7 +158,7 @@ def test_a_head_without_a_green_record_from_this_repositorys_ci_is_not_proven(st
 
 
 TIP = "e" * 40
-CHECK = "pull + boot changed images"
+CHECK = "renovate config validator"
 
 
 def _batch_api(*answers: list[JsonValue], tip=TIP, statuses=None):
@@ -170,7 +170,7 @@ def _batch_api(*answers: list[JsonValue], tip=TIP, statuses=None):
         ),
         f"repos/{REPO_NAME}/actions/runs/123456": {"head_sha": tip},
     }
-    checks = f"repos/{REPO_NAME}/commits/{tip}/check-runs?check_name=pull%20%2B%20boot%20changed%20images&per_page=100"
+    checks = f"repos/{REPO_NAME}/commits/{tip}/check-runs?check_name=renovate%20config%20validator&per_page=100"
 
     def get(path: str) -> JsonValue:
         return {"check_runs": next(pages)} if path == checks else fixed[path]

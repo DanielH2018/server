@@ -1,11 +1,14 @@
 name: Flux deletion drill
 
 # The merge gate requires this check, and it triggers on every pull request so the required context
-# never sticks at "Expected"; steps skip when no in-scope path changed.
+# never sticks at "Expected"; steps skip when no path that decides what Flux deletes changed.
+# flux-deletion-drill-weekly.yml runs every case on master once a week, which is what covers the
+# break-glass and fresh-cluster cases for a change this scope leaves out, such as one to zot.
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  workflow_call:  # flux-deletion-drill-weekly.yml; `github.event_name` is then the caller's event
   workflow_dispatch:
 
 permissions:
@@ -61,7 +64,12 @@ jobs:
         with:
           check: flux-deletion-drill
 
-      - name: Check whether this PR touches the drill's inputs
+      # In scope is each file that decides what Flux deletes and that a case reads: the controllers
+      # and their flags, the root, and the writers of `prune`, `deletionPolicy` and the prune label.
+      # The drill's own files are in scope too, so an edit to the check runs the check. The cases
+      # apply fixture tags, so a role that drops an object changes no verdict here; arm 3 of
+      # scripts/validate/render_diff_gates.py judges that.
+      - name: Check whether this PR can change what Flux deletes
         id: scope
         if: github.event_name == 'pull_request' && steps.batch.outputs.passed != 'true'
         env:
@@ -71,29 +79,32 @@ jobs:
           set -euo pipefail
           "$GITHUB_WORKSPACE/scripts/dev/pr_changed_files.sh"
           if git diff --quiet "origin/$BASE_REF...HEAD" -- \
-              scripts/renderer/ \
-              scripts/deploy_tools/fresh_cluster_drill.py \
+              k8s/roles/flux/files/gotk-components.yaml \
               k8s/roles/flux/defaults/main.yml \
               k8s/roles/flux/builder.py \
-              k8s/roles/flux/files/gotk-components.yaml \
-              k8s/roles/zot/ \
-              k8s/roles/cluster-base/builder.py \
-              docs/recovery/break-glass.md \
-              .github/actions/pinned-tool/action.yml \
+              scripts/renderer/template_filters/flux_components.py \
+              scripts/renderer/renderer_lib/bundle.py \
+              scripts/renderer/renderer_lib/prune_label.py \
+              scripts/renderer/renderer_lib/restart.py \
+              scripts/lib/k8s_roles.py \
+              scripts/lib/tag_kinds.py \
+              scripts/renderer/deletion_drill.py \
+              scripts/renderer/tests/fixtures/deletion_drill/ \
+              scripts/deploy_tools/fresh_cluster_drill.py \
               .github/workflows/flux-deletion-drill.yml; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "skipped: no renderer, fixture, flux or zot role, crane pin, break-glass page, pinned-tool or workflow change"
+            echo "skipped: no change to a file that decides what Flux deletes, or to the drill"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
       - uses: $/.github/actions/setup
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
 
       # The same FLUX_* pin as ci.yml's flux_roundtrip job. It pushes each artifact.
       - name: Fetch the pinned flux CLI and check its sha256
         uses: $/.github/actions/pinned-tool
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         with:
           tool: flux
           version: ${{ env.FLUX_VERSION }}
@@ -103,7 +114,7 @@ jobs:
       # reads it.
       - name: Fetch the pinned cosign and check its sha256
         uses: $/.github/actions/pinned-tool
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         with:
           tool: cosign
           version: ${{ env.COSIGN_VERSION }}
@@ -111,7 +122,7 @@ jobs:
 
       - name: Read the kind and sops pins
         id: pins
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         run: |
           set -euo pipefail
           tools=hosts/packages/homelab-tools/package.yml
@@ -129,7 +140,7 @@ jobs:
 
       - name: Fetch the pinned kind and check its sha256
         uses: $/.github/actions/pinned-tool
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         with:
           tool: kind
           version: ${{ steps.pins.outputs.kind_version }}
@@ -137,20 +148,20 @@ jobs:
 
       - name: Fetch the pinned sops and check its sha256
         uses: $/.github/actions/pinned-tool
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         with:
           tool: sops
           version: ${{ steps.pins.outputs.sops_version }}
           sha256: ${{ steps.pins.outputs.sops_sha256 }}
 
       - name: Install age
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         run: |
           sudo apt-get install -y --no-install-recommends age \
             || { sudo apt-get update -q && sudo apt-get install -y --no-install-recommends age; }
 
       - name: Create the kind cluster and the pinned Flux controllers
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         run: |
           set -euo pipefail
           node_image=$(awk '/KIND_NODE_IMAGE: / {print $2; exit}' .github/workflows/ci.yml)
@@ -164,7 +175,7 @@ jobs:
 
       # Two throwaway key pairs. The private halves live in the runner's temp directory only.
       - name: Generate the throwaway cosign keys and build the bundles
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         env:
           COSIGN_PASSWORD: ""
         run: |
@@ -200,7 +211,7 @@ jobs:
       # reads it anonymously. It serves the zot role's own config, so every push needs the writer
       # credential, which flux and cosign read from DOCKER_CONFIG as the runbook's push does.
       - name: Start zot with the role's config and a throwaway writer password
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         run: |
           set -euo pipefail
           defaults=k8s/roles/zot/defaults/main.yml
@@ -232,7 +243,7 @@ jobs:
           echo "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
 
       - name: Revision 1 - push the bundle, apply the source and the root, wait for all three tags
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         run: |
           set -euo pipefail
           source "$RUNNER_TEMP/judge.sh"
@@ -255,7 +266,7 @@ jobs:
           BUDGET=20 judge revision-1
 
       - name: Revision 2 - push the bundle without two tags and judge the three deletion cases
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         run: |
           set -euo pipefail
           source "$RUNNER_TEMP/judge.sh"
@@ -294,7 +305,7 @@ jobs:
       # source-controller verifies a key-signed artifact from a plain-HTTP registry through
       # `insecure: true`.
       - name: Break-glass - a bundle signed with the key the cluster holds
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         env:
           COSIGN_PASSWORD: ""
         run: |
@@ -315,7 +326,7 @@ jobs:
       # The red half runs only after the green half passed, so a transport failure on both cannot
       # read as a refusal.
       - name: Break-glass - a bundle signed with a key the cluster does not hold
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         env:
           COSIGN_PASSWORD: ""
         run: |
@@ -335,7 +346,7 @@ jobs:
       # crane writes each image's whole index as an OCI layout, which keeps the digest whichever
       # image store Docker uses.
       - name: Fresh cluster - delete the drill cluster and archive the kit's images
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         run: |
           set -euo pipefail
           kind delete cluster --name drill
@@ -359,7 +370,7 @@ jobs:
       # The node's resolver points at a port nothing serves and CoreDNS forwards to a dead port, so
       # no outside name resolves; each archive must serve its digest reference through CRI.
       - name: Fresh cluster - create a cluster that resolves no outside name, and load the kit
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         run: |
           set -euo pipefail
           f="$RUNNER_TEMP/fresh"
@@ -401,7 +412,7 @@ jobs:
       # zot's claim binds to the runbook's hostPath PV, whose directory the runbook creates on the
       # node first. The runbook creates zot's writer Secret before the apply, which carries none.
       - name: Fresh cluster - install the controllers and zot from the archives
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         run: |
           set -euo pipefail
           f="$RUNNER_TEMP/fresh"
@@ -437,7 +448,7 @@ jobs:
       # The runner pushes through a port-forward because zot's hostPort is on the node's loopback.
       # The root Kustomization is withheld until the restores are done.
       - name: Fresh cluster - push and sign through zot, then apply the source and nothing else
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         env:
           COSIGN_PASSWORD: ""
         run: |
@@ -464,7 +475,7 @@ jobs:
           kubectl -n flux-system wait ocirepository/homelab --for=condition=Ready --timeout=180s
 
       - name: Fresh cluster - apply the plumbing closure without sops-age, which cannot decrypt
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         run: |
           set -euo pipefail
           source "$RUNNER_TEMP/judge.sh"
@@ -472,7 +483,7 @@ jobs:
           JUDGE_SCRIPT=scripts/deploy_tools/fresh_cluster_drill.py BUDGET=40 judge no-decrypt
 
       - name: Fresh cluster - create sops-age and wait for the plumbing closure
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         run: |
           set -euo pipefail
           kubectl -n flux-system create secret generic sops-age \
@@ -483,7 +494,7 @@ jobs:
 
       # A different field manager, so the root's apply cannot remove the stand-in's label.
       - name: Fresh cluster - restore stand-in, then judge the claim before the root
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         run: |
           set -euo pipefail
           source "$RUNNER_TEMP/judge.sh"
@@ -494,7 +505,7 @@ jobs:
           JUDGE_SCRIPT=scripts/deploy_tools/fresh_cluster_drill.py BUDGET=1 judge before-root
 
       - name: Fresh cluster - apply the root and judge the cluster
-        if: github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true'
         run: |
           set -euo pipefail
           source "$RUNNER_TEMP/judge.sh"
@@ -504,7 +515,7 @@ jobs:
           kubectl -n flux-system get ocirepository homelab -o jsonpath='{range .status.conditions[*]}{.type}={.status}: {.message}{"\n"}{end}'
 
       - name: Dump the Flux objects and controller logs
-        if: failure() && (github.event_name == 'workflow_dispatch' || steps.scope.outputs.changed == 'true')
+        if: failure() && (github.event_name != 'pull_request' || steps.scope.outputs.changed == 'true')
         run: |
           kubectl -n flux-system get ocirepository,kustomization -o yaml || true
           kubectl get deployment,pvc,pv -A || true

@@ -368,8 +368,8 @@ erases it.
 behind them.
 
 - **A proof it can go red.** `volume-claim`'s short-circuit shipped behind 16 passing tests
-  and a mutation test, then fired for 0 of 25 claims across two full deploys. `image-smoke`'s
-  bare-boot rule never caught a real image problem across 11 failures. Both read green
+  and a mutation test, then fired for 0 of 25 claims across two full deploys. The bare-boot
+  rule of an image check, deleted since, never caught a real image problem across 11 failures. Both read green
   throughout.
 - **A named member.** Nine guards broke by globbing an empty set in six consecutive PRs (#838,
   #846, #852, two in #858, four in the monitor-bridge package move), and the non-vacuity

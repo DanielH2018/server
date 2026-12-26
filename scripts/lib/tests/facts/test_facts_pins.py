@@ -18,8 +18,8 @@ def test_a_key_no_manager_captures_is_not_a_pin():
 
 def test_the_real_config_names_the_built_in_managers_pins():
     """#4158: no custom manager reads this file; the built-in github-actions manager bumps
-    image-smoke's `uses:` refs."""
-    keys = pinned_keys(REPO, ".github/workflows/image-smoke.yml")
+    image-leg's `uses:` refs."""
+    keys = pinned_keys(REPO, ".github/workflows/image-leg.yml")
     assert "jobs" in keys
     assert "on" not in keys
 

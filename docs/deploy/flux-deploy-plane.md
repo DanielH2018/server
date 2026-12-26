@@ -2037,8 +2037,10 @@ from. The Job's exit is the `flux/soak` status.
 
   The third kind is a dependent that was failing before R and still does not read Ready. Once only dependents are pending, the
   Job reads each one's last report of Ready True or False, and skips Unknown, which a running
-  health check reports. It stops waiting for a dependent whose report read False both at T0 and
-  when `homelab` last held `last-good`'s artifact. The second reading keeps a failure that a
+  health check reports. It stops waiting for a dependent that had read False for 30 minutes
+  (`soak_prior.py:FAILING_SECONDS`), both at T0 and when `homelab` last held `last-good`'s
+  artifact. The 30 minutes keep out a dependent that is only queued behind the revision before R,
+  because it reads False too and the series carry no reason. The second reading keeps a failure that a
   failed or superseded promotion introduced from passing under the next one
   (`soak_prior.py:failing_before`). `verify` excuses a dependent on its own record
   (*Verification*).

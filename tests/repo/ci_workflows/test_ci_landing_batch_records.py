@@ -180,7 +180,7 @@ def _beside_the_gate() -> dict[str, dict]:
         for job in jobs(load(path.relative_to(REPO))).values()
         if job.get("name") in wanted
     }
-    assert {"pull + boot changed images", "flux-deletion-drill"} <= wanted
+    assert {"renovate config validator", "flux-deletion-drill"} <= wanted
     assert found.keys() == wanted
     return found
 
@@ -227,7 +227,7 @@ def test_the_ask_hands_the_script_a_command_it_answers(tmp_path, monkeypatch):
         python3=f"#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > {seen}\n",
     )
     env = {"PATH": path_with(stubs), "GITHUB_REPOSITORY": "o/r"}
-    env |= {"PR_HEAD": "1" * 40, "CHECK": "pull + boot changed images"}
+    env |= {"PR_HEAD": "1" * 40, "CHECK": "renovate config validator"}
     subprocess.run(["bash", "-c", ask["run"]], env=env, timeout=30, check=True)
     script, *argv = seen.read_text().splitlines()
     assert script == "scripts/dev/tested_tree.py"
