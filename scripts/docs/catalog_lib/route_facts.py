@@ -22,6 +22,7 @@ IngressRoute (`file_routes`). A role with neither has no route.
 
 import functools
 from collections import defaultdict
+from collections.abc import Mapping
 import html
 import re
 from pathlib import Path
@@ -97,7 +98,7 @@ def extra_middlewares(role_dir: Path) -> dict[str, bool]:
     }
 
 
-def open_paths(entry: dict) -> tuple[str, ...]:
+def open_paths(entry: Mapping[str, Any]) -> tuple[str, ...]:
     """The path prefixes that skip Authelia on the public name of a service it gates."""
     if entry.get("public_route") is False:
         return ()
