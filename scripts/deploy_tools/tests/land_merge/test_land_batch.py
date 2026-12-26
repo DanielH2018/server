@@ -374,6 +374,24 @@ def test_a_landing_told_to_land_alone_forms_no_batch_of_its_own(batch_of, turn, 
     assert standing(the_line) == [("7", head_of("7"))]
 
 
+def test_a_holder_publishes_its_batch_for_the_run_and_none_once_it_ends(
+    batch_of, tmp_path
+):
+    ln, hub, _ = batch_of(drafts=("7",))
+    record = tmp_path / "line" / f"tip.{os.getuid()}"
+    during = []
+
+    def await_ci(sha, timeout, on_checks):
+        during.append((sha, record.read_text().split()))
+        return hub.await_ci(sha, timeout, on_checks)
+
+    ln.tools = replace(ln.tools, await_ci=await_ci)
+    land(ln)
+    tip, published = during[0]
+    assert published == [OWN, tip, OWN, "7"]
+    assert record.read_text().split() == [OWN, line.NO_HEAD]
+
+
 def test_the_batchs_run_counts_as_waited(batch_of, capsys):
     ln, _, _ = batch_of(
         drafts=("7",),

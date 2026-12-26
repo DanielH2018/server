@@ -29,22 +29,10 @@ PR therefore closes the line to that landing.
 
 The line is not a safety gate. A landing that cannot use it waits for the turn without it.
 
-The directory also holds the holder's record, `tip.<uid>`: the commit the landing that holds
-the turn tests, and the PRs whose merges make that commit's tree. The landing that holds the
-`next` grant stacks its batch on that commit (`next_grant.py`). Each user's landings write
-their own file, because the sticky bit refuses a rename over another user's, and a reader
-takes the newest.
-
-The directory also holds the count of CI jobs in flight, `jobs.<uid>`, which the landing that
-asks for the `next` grant last read from GitHub (`next_grant.jobs_in_flight`). Each user's
-landings write their own file. The file's mtime, on the turn host's clock, is when the count
-was read, and a reader takes the newest.
-
-The directory also holds a waiting draft's conflict record, `<pr>.<uid>.conflict`: the
-commit the holder published and the draft's head, which does not merge onto it, as the
-draft's landing found under the `next` grant (`batch_ahead.start_ahead`). Every user's stand
-reads it beside the place, for that head only, so a younger draft may take the grant past it
-(`queue_machine._next`). Leaving the line removes it.
+The directory also holds the holder's record, `tip.<uid>`: the commit the batch of the landing
+that holds the turn tests, and the batch's PRs (`batch_stack.publish`). `land_status.py` reads
+it. Each user's landings write their own file, because the sticky bit refuses a rename over
+another user's, and the reader takes the newest.
 
 The directory also holds each landing's state record (`transitions.py`), `<pr>.<uid>.state`,
 written through the same operations and the same ssh session as a place. The uid in the name
@@ -136,11 +124,8 @@ def _op(directory: str, op: str, *args: str) -> str:
       then a `<pr> <ticket> [@bulk]` line for each
       other PR's place, of any user, that is fresh within `FRESH_S` and whose landing still
       waits. A place with no ticket reads as ticket 0, and one whose ticket is not a number is
-      left out, here and in `waiting`. The last word on that line, when it is not `@bulk`,
-      is the commit `conflict` recorded for the head the place names.
-    - `leave <pr>` removes the place, and this user's `conflict` record for the PR.
-    - `conflict <pr> <head> <sha>` replaces this user's record for the PR,
-      `<pr>.<uid>.conflict`, with the commit `sha` that `head` does not merge onto.
+      left out, here and in `waiting`.
+    - `leave <pr>` removes the place.
     - `waiting <fresh_s>` returns a `<pr> <head> <ticket> [@bulk]` line for each draft's
       place of this user that is fresh and has no answer, and removes this user's stale
       places.
@@ -151,29 +136,15 @@ def _op(directory: str, op: str, *args: str) -> str:
       with `text`, and removes this user's other records last written more than
       `RECORD_KEPT_S` ago.
     - `publish <pr> <sha> <pr>...` replaces this user's holder record, `tip.<uid>`, with its
-      arguments: the PR whose landing holds the turn, the commit it tests, and the PRs whose
-      merges make that commit's tree. `NO_HEAD` for the commit, with no PR after it, says the
-      holder tests none. `next_grant.py` owns the other words it may write in place of the
-      commit.
-    - `tip` returns the newest holder record of any user, as `publish` wrote it.
-    - `jobs <count>` replaces this user's count of the CI jobs in flight, `jobs.<uid>`.
+      arguments: the PR whose landing holds the turn, the commit its batch's run tests, and
+      the batch's PRs. `NO_HEAD` for the commit, with no PR after it, says the holder tests
+      no batch.
 
     Raises:
         ValueError: The PR is not a number, or the operation has no such name.
         OSError: The directory or a place cannot be written.
     """
-    ops = (
-        "join",
-        "stand",
-        "leave",
-        "waiting",
-        "answer",
-        "record",
-        "publish",
-        "tip",
-        "jobs",
-        "conflict",
-    )
+    ops = ("join", "stand", "leave", "waiting", "answer", "record", "publish")
     if op not in ops:
         raise ValueError(f"no such operation on the line: {op}")
 
@@ -181,7 +152,7 @@ def _op(directory: str, op: str, *args: str) -> str:
         """Whether `text` is a number `int()` reads; `str.isdigit` also passes digits it refuses."""
         return text.isascii() and text.isdigit()
 
-    if op not in ("waiting", "tip") and not number(args[0]):
+    if op != "waiting" and not number(args[0]):
         raise ValueError(f"not a pull request number: {args[0]}")
     try:
         os.mkdir(directory)
@@ -222,14 +193,7 @@ def _op(directory: str, op: str, *args: str) -> str:
     def tickets(pr: str, ticket: str, answer: str) -> str:
         rows = [f"{ticket} {answer}".rstrip()]
         oldest = time.time() - FRESH_S
-        names = sorted(os.listdir(directory))
-        conflicts = {}
-        for name in names:
-            if name.endswith(".conflict"):
-                said = words(name, anyone=True)
-                if len(said) == 2:
-                    conflicts[(name.partition(".")[0], said[1])] = said[0]
-        for name in names:
+        for name in sorted(os.listdir(directory)):
             if not number(name) or name == pr:
                 continue
             try:
@@ -238,13 +202,11 @@ def _op(directory: str, op: str, *args: str) -> str:
             except OSError:
                 continue
             place = words(name, anyone=True)
-            head, theirs, said, _ = parse(place)
+            _, theirs, said, _ = parse(place)
             if not place or said in ("merged", "conflict"):
                 continue
             if not theirs or number(theirs):
-                on = conflicts.get((name, head), "")
-                row = [name, theirs or "0", *lane_of(place), on]
-                rows.append(" ".join(row).rstrip())
+                rows.append(" ".join([name, theirs or "0", *lane_of(place)]))
         return "\n".join(rows)
 
     def replace(name: str, text: str) -> None:
@@ -277,24 +239,6 @@ def _op(directory: str, op: str, *args: str) -> str:
     if op == "publish":
         replace(f"tip.{os.getuid()}", " ".join(args) + "\n")
         return ""
-    if op == "jobs":
-        replace(f"jobs.{os.getuid()}", f"{args[0]}\n")
-        return ""
-    if op == "conflict":
-        replace(f"{args[0]}.{os.getuid()}.conflict", f"{args[2]} {args[1]}\n")
-        return ""
-    if op == "tip":
-        newest, found = -1, ""
-        for name in os.listdir(directory):
-            if not (name.startswith("tip.") and number(name[4:])):
-                continue
-            try:
-                written = os.lstat(f"{directory}/{name}").st_mtime_ns
-            except OSError:
-                continue
-            if written > newest:
-                newest, found = written, " ".join(words(name, anyone=True))
-        return found
     if op in ("join", "stand"):
         pr, head, ticket, *lane = args
         ticket = ticket or str(time.time_ns())
@@ -308,10 +252,6 @@ def _op(directory: str, op: str, *args: str) -> str:
     if op == "leave":
         if words(args[0]):
             os.unlink(f"{directory}/{args[0]}")
-        try:
-            os.unlink(f"{directory}/{args[0]}.{os.getuid()}.conflict")
-        except FileNotFoundError:
-            pass
         return ""
     if op == "waiting":
         oldest = time.time() - float(args[0])
@@ -480,7 +420,7 @@ class Place:
 
         Returns:
             What the holder of the turn answered, and the other PRs' fresh places, each with
-            its ticket, its lane and the commit its conflict record names for its head.
+            its ticket and its lane.
         """
         op = "stand" if self._head == head else "join"
         self._head = head
@@ -500,12 +440,7 @@ class Place:
         first, *rows = (row.split() for row in reply.splitlines())
         self.ticket = int(first[0])
         others = tuple(
-            queue_state.Place(
-                pr,
-                ticket=int(t),
-                conflicts_on=" ".join(w for w in rest if w != BULK),
-                bulk=BULK in rest,
-            )
+            queue_state.Place(pr, ticket=int(t), bulk=BULK in rest)
             for pr, t, *rest in rows
         )
         return Answer.read(first[1:]), others

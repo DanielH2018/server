@@ -51,8 +51,8 @@ def _bodies() -> dict:
     }
     row = _change("9004", "landing", 40, TITLE) | {
         "key": "pr:9004",
-        "state": "ahead",
-        "label": "ahead",
+        "state": "queued",
+        "label": "queued",
         "waits_on": WAITS_ON,
         "branch": "worktree-fanout-9004-move-example-exporter",
     }

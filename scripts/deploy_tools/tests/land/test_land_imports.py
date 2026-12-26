@@ -126,7 +126,6 @@ ALLOWED = {
     # `--status`: the records, places and locks read back, which the deploy UI prints.
     "land_status": {
         "line",
-        "next_grant",
         "outcome",
         "record_endings",
         "lock_files",
@@ -145,14 +144,12 @@ ALLOWED = {
     "batch": {
         "landing",
         "outcome",
-        "batch_ahead",
         "batch_github",
         "batch_members",
         "batch_stack",
         "gh_read",
         "line",
         "merge",
-        "next_grant",
         "slots",
         "stale_base",
         "turn",
@@ -165,24 +162,8 @@ ALLOWED = {
         "batch_github",
         "batch_members",
         "line",
-        "next_grant",
         "turn",
         "core/landing_state",
-    },
-    # The run a waiting draft starts under the `next` grant, and keeps once it holds the turn.
-    "batch_ahead": {
-        "landing",
-        "outcome",
-        "batch_github",
-        "batch_members",
-        "batch_stack",
-        "classify",
-        "gh_read",
-        "next_grant",
-        "slots",
-        "turn",
-        "core/queue_machine",
-        "core/queue_state",
     },
     # The calls a batch makes to GitHub; boundaries only.
     "batch_github": {"landing", "outcome", "transitions"},
@@ -200,8 +181,6 @@ ALLOWED = {
         "core/queue_machine",
         "core/queue_state",
     },
-    # The holder's tip beside the line and the jobs in flight, which the `next` grant reads.
-    "next_grant": {"landing", "line", "outcome", "core/queue_machine"},
     # The read that ends --await-merge on a check GitHub never finishes.
     "stuck_checks": {"landing", "gh_read"},
     # The read that ends --await-merge on a merge refused while a required check has failed.

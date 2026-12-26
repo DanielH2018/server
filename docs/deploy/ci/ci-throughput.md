@@ -916,10 +916,7 @@ B3 lands in four steps, each one exercised before the next:
    tree for a head only when the last rebuilt tree is the tree the run tested
    (`tested_tree.py stack-batch`). The gate posts those records once every job has
    passed. The rebuild runs beside the tests, so the landing does not wait on it: inside
-   the gate it cost 8 to 14 s of checkout and stacking on every batch (#11439). A
-   batch whose landing started its run before its turn names the batch it is stacked on in
-   a `Stacked on:` line, and `pr_gates` stacks those heads first and answers no record for
-   them. The
+   the gate it cost 8 to 14 s of checkout and stacking on every batch (#11439). The
    run tested only that last tree, and the record on an earlier member names a tree the
    run never checked out: the decision under *What a batch proves* accepts that. A batch
    the run cannot rebuild is not red: its members land one at a time. A batch's run
