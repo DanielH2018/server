@@ -9,7 +9,8 @@ OnFailure=homelab-alert@%n.service
 
 [Service]
 Type=oneshot
-# The operator's user: land.sh uses its gh token, decrypts secrets and runs Ansible with become.
+# The operator's user: land.sh uses its gh token, which may update master, its checkout and
+# kubeconfig, and on daniel-server its ssh key to reach the landing turn on daniel-box.
 # Agent sessions can only START this unit (polkit 50-claude-land.rules); the instance name is their
 # only input.
 User={{ sys_user }}
