@@ -16,9 +16,8 @@ RATE_LIMIT_PROFILES = [
     # _bulk_docs, per-chunk reads; the shared 300/min 429'd a phone mid-pull).
     # Referenced by the file-provider token gate.
     ("rate-limit-public-livesync", 6000, 600),
-    # tft-assistant's page fetches every icon its views use in one cold load (630 for Set 19),
-    # and each image release renames them all. The burst covers two such loads at once; the
-    # default's 150 answered 429. Attached by k8s/roles/tft-assistant/builder.py:manifests.
+    # A first pass through tft-assistant's tabs fetches up to every icon of the set (580 for Set 19).
+    # The burst covers two such readers at once; the default's 150 answered 429. Attached by k8s/roles/tft-assistant/builder.py:manifests.
     ("rate-limit-tft-assistant", 3000, 1500),
 ]
 
