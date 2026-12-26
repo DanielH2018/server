@@ -1,4 +1,4 @@
-"""One observability config edit must roll one observability workload.
+"""One observability config edit must roll one observability workload, or reload in it.
 
 Each workload carries its own trigger, and this module guards the ways that goes quiet:
 
@@ -7,14 +7,14 @@ Each workload carries its own trigger, and this module guards the ways that goes
     green.
   * **The annotation hashes less than the ConfigMap.** The builder hashes ONE `data:` key's
     body for each workload, except grafana's, where it hashes both keys.
-    A second key added to one of the other four lands outside the hash: the ConfigMap
+    A second key added to one of the other three lands outside the hash: the ConfigMap
     changes, the pod template does not, and the annotation is present throughout. That blinds
     the gate, so the key count is pinned below.
-  * **The rule files are the one ConfigMap no annotation hashes.** Prometheus reloads them in
-    place (`DECIDED: rules reload in place` in the role's builder), so a rule edit must not roll
-    the pod. That holds only while Prometheus runs with `--config.auto-reload` and mounts the
-    ConfigMap as a whole directory; without either, a rule edit reaches the ConfigMap and never
-    the evaluation. `_rules_reload_problems` pins both in place of the key count.
+  * **No annotation hashes Prometheus's config or rule files.** Prometheus reloads them in
+    place (`DECIDED: the config and the rules reload in place` in the role's builder), so an edit
+    must not roll the pod. That holds only while Prometheus runs with `--config.auto-reload` and
+    mounts each ConfigMap as a whole directory; without either, an edit reaches the ConfigMap and
+    never Prometheus. `_reload_problems` pins both in place of the key count.
 """
 
 import copy
@@ -42,16 +42,15 @@ _EXPECTED_WORKLOADS = frozenset(
 # Adding a key to any but grafana-provisioning needs the builder's `_checksum` input widened in
 # the same edit.
 _CONFIGMAP_DATA_KEYS = {
-    "prometheus-config": 1,
     "loki-config": 1,
     "tempo-config": 1,
     "otel-collector-config": 1,
     "grafana-provisioning": 2,
 }
 
-# One key per rule group, so its count moves with every rule PR.
-_RULES_CONFIGMAP = "prometheus-rules"
-_RULES_RELOAD_FLAG = "--config.auto-reload"
+# Prometheus re-reads these two by itself. The rules hold one key per group.
+_RELOADED_CONFIGMAPS = ("prometheus-config", "prometheus-rules")
+_RELOAD_FLAG = "--config.auto-reload"
 # One key per board, which Grafana's file provisioner re-reads, so it is exempt from the key count
 # too.
 _DASHBOARD_CONFIGMAPS = "grafana-dashboards-"
@@ -107,7 +106,9 @@ def test_a_workload_mounting_a_role_configmap_carries_the_checksum_annotation():
 
     checked = []
     for name, workload in sorted(_workloads().items()):
-        mounted = _mounted_configmaps(workload) & own_configmaps
+        mounted = (_mounted_configmaps(workload) & own_configmaps) - set(
+            _RELOADED_CONFIGMAPS
+        )
         if not mounted:
             continue
         checked.append(name)
@@ -119,10 +120,11 @@ def test_a_workload_mounting_a_role_configmap_carries_the_checksum_annotation():
     assert set(checked) >= _EXPECTED_WORKLOADS - {
         "kube-state-metrics",
         "alertmanager",
+        "prometheus",
     }, (
-        f"only {sorted(checked)} were checked. kube-state-metrics renders no ConfigMap, and "
-        "alertmanager reads its whole config from a Secret, so neither mounts a role "
-        "ConfigMap; any other absence means the mount was not recognised."
+        f"only {sorted(checked)} were checked. kube-state-metrics renders no ConfigMap, "
+        "alertmanager reads its whole config from a Secret, and prometheus reloads both of "
+        "its ConfigMaps; any other absence means the mount was not recognised."
     )
 
 
@@ -132,7 +134,7 @@ def test_no_role_configmap_grew_a_key_the_annotation_does_not_hash():
         (doc.get("metadata") or {}).get("name"): len(doc.get("data") or {})
         for doc in _role_docs()
         if doc.get("kind") == "ConfigMap"
-        and (doc.get("metadata") or {}).get("name") != _RULES_CONFIGMAP
+        and (doc.get("metadata") or {}).get("name") not in _RELOADED_CONFIGMAPS
         and not str((doc.get("metadata") or {}).get("name")).startswith(
             _DASHBOARD_CONFIGMAPS
         )
@@ -145,16 +147,16 @@ def test_no_role_configmap_grew_a_key_the_annotation_does_not_hash():
     )
 
 
-def _rules_reload_problems(workload):
-    """Why `workload` would not reload a rule edit it mounts, or nothing when it would.
+def _reload_problems(workload, configmap):
+    """Why `workload` would not reload an edit to `configmap`, or nothing when it would.
 
-    A workload that mounts no `prometheus-rules` volume has nothing to reload.
+    A workload that mounts no volume of `configmap` has nothing to reload.
     """
     spec = pod_spec(workload)
     volumes = {
         volume.get("name")
         for volume in spec.get("volumes") or []
-        if (volume.get("configMap") or {}).get("name") == _RULES_CONFIGMAP
+        if (volume.get("configMap") or {}).get("name") == configmap
     }
     problems = []
     for container in spec.get("containers") or []:
@@ -163,14 +165,13 @@ def _rules_reload_problems(workload):
         ]
         if not mounts:
             continue
-        if _RULES_RELOAD_FLAG not in (container.get("args") or []):
+        if _RELOAD_FLAG not in (container.get("args") or []):
             problems.append(
-                f"{container.get('name')} mounts {_RULES_CONFIGMAP} without "
-                f"{_RULES_RELOAD_FLAG}, and no annotation hashes that ConfigMap, so a rule "
-                "edit never reaches the evaluation."
+                f"{container.get('name')} mounts {configmap} without {_RELOAD_FLAG}, and "
+                "no annotation hashes that ConfigMap, so an edit never reaches Prometheus."
             )
         problems += [
-            f"{container.get('name')} mounts {_RULES_CONFIGMAP} with subPath "
+            f"{container.get('name')} mounts {configmap} with subPath "
             f"{m['subPath']!r}, and a subPath mount never sees a ConfigMap update."
             for m in mounts
             if m.get("subPath")
@@ -178,40 +179,40 @@ def _rules_reload_problems(workload):
     return problems
 
 
-def test_prometheus_reloads_the_rules_it_mounts_is_clean():
+@pytest.mark.parametrize("configmap", _RELOADED_CONFIGMAPS)
+def test_prometheus_reloads_what_it_mounts_is_clean(configmap):
     # fact: k8s/roles/observability/CLAUDE.md#One config change, one restart
     prometheus = _workloads()["prometheus"]
-    # Non-vacuity: Prometheus mounts the rules, so the predicate has a subject.
-    assert any(
-        (volume.get("configMap") or {}).get("name") == _RULES_CONFIGMAP
-        for volume in pod_spec(prometheus).get("volumes") or []
-    ), f"prometheus no longer mounts {_RULES_CONFIGMAP}; this test has no subject."
-    assert _rules_reload_problems(prometheus) == []
+    # Non-vacuity: Prometheus mounts it, so the predicate has a subject.
+    assert configmap in _mounted_configmaps(prometheus)
+    assert _reload_problems(prometheus, configmap) == []
 
 
-def _without(workload, *, flag=False, add_subpath=False):
-    """A copy of `workload` with the reload flag dropped or a subPath added to the rules mount."""
+def _without(workload, *, flag=False, subpath_of=None):
+    """A copy of `workload` with the reload flag dropped, or a subPath on one mount."""
     workload = copy.deepcopy(workload)
     for container in pod_spec(workload)["containers"]:
         if flag:
-            container["args"] = [
-                a for a in container["args"] if a != _RULES_RELOAD_FLAG
-            ]
-        if add_subpath:
-            for mount in container["volumeMounts"]:
-                if mount["name"] == _RULES_CONFIGMAP:
-                    mount["subPath"] = "alerting-meta.yaml"
+            container["args"] = [a for a in container["args"] if a != _RELOAD_FLAG]
+        for mount in container["volumeMounts"]:
+            if mount["name"] == subpath_of:
+                mount["subPath"] = "one-file.yaml"
     return workload
 
 
-def test_prometheus_mounting_the_rules_without_the_reload_flag_is_flagged():
-    problems = _rules_reload_problems(_without(_workloads()["prometheus"], flag=True))
-    assert len(problems) == 1 and _RULES_RELOAD_FLAG in problems[0], problems
+@pytest.mark.parametrize("configmap", _RELOADED_CONFIGMAPS)
+def test_prometheus_mounting_a_configmap_without_the_reload_flag_is_flagged(configmap):
+    problems = _reload_problems(
+        _without(_workloads()["prometheus"], flag=True), configmap
+    )
+    assert len(problems) == 1 and _RELOAD_FLAG in problems[0], problems
 
 
-def test_prometheus_mounting_the_rules_by_subpath_is_flagged():
-    problems = _rules_reload_problems(
-        _without(_workloads()["prometheus"], add_subpath=True)
+@pytest.mark.parametrize("configmap", _RELOADED_CONFIGMAPS)
+def test_prometheus_mounting_a_configmap_by_subpath_is_flagged(configmap):
+    # Each volume is named for its ConfigMap.
+    problems = _reload_problems(
+        _without(_workloads()["prometheus"], subpath_of=configmap), configmap
     )
     assert len(problems) == 1 and "subPath" in problems[0], problems
 

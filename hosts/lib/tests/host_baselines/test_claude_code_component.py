@@ -74,7 +74,7 @@ def test_the_remote_control_host_ships_disabled_and_restarts_only_by_hand(
 
 
 def test_each_packaged_unit_names_its_packaged_sibling(package):
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-clone-sync`, `claude-dotfiles-sync`)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-clone-sync`, `claude-dotfiles-sync`)
     rc = text(package, f"{UNITS}/homelab-claude-rc.service")
     assert "\nOnFailure=homelab-claude-rc-alert.service\n" in rc
     restart = text(package, f"{UNITS}/homelab-claude-rc-restart.service")
@@ -91,7 +91,7 @@ def test_each_packaged_unit_names_its_packaged_sibling(package):
 def test_the_agents_worktree_sweep_runs_the_packaged_script_in_its_home_without_the_ping_key(
     package, manifest
 ):
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-worktree-sweep`, the agent's merged worktrees)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-worktree-sweep`, the agent's merged worktrees)
     unit = text(package, f"{UNITS}/homelab-claude-worktree-sweep.service")
     assert "\nUser=claude\n" in unit
     assert "\nEnvironment=HOME=/var/lib/claude\n" in unit

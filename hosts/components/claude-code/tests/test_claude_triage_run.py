@@ -156,7 +156,7 @@ def _start(config: str, broker=None, started: list | None = None):
 def test_a_run_with_no_diagnosis_still_leaves_a_record_a_report_and_a_page(
     tmp_path,
 ) -> None:
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     pages = []
     denied = [{"tool_name": "Bash", "tool_input": {"command": "secret-sentinel"}}] * 2
     body = json.dumps(
@@ -241,8 +241,9 @@ def test_a_malformed_episode_id_runs_nothing(tmp_path) -> None:
 
 
 def test_the_daily_cap_stops_a_run_before_any_session_starts(tmp_path) -> None:
-    # The fake would leave a diagnosed record if a session ran.
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
+    # The fake would leave a diagnosed record if a session ran.
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     body = json.dumps(
         {"subtype": "success", "structured_output": {"confidence": "high"}}
     )
@@ -345,7 +346,7 @@ def _run_with_out(tmp_path, plant) -> tuple[dict, str]:
 def test_the_transcript_is_kept_beside_the_record_and_nothing_stays_in_out(
     tmp_path,
 ) -> None:
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     def plant(out: str) -> None:
         with open(os.path.join(out, host_lib.TRANSCRIPT_NAME), "w") as f:
             f.write('{"type":"user"}\n')
@@ -430,7 +431,7 @@ def _run_restart(tmp_path, body: str, broker=None):
 def test_a_diagnosis_naming_a_listed_workload_starts_the_broker_and_records_its_verdict(
     tmp_path,
 ) -> None:
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     line = 'RESTART-RESULT: name=docs verdict=restarted cause= detail="deployment/docs rolled"'
 
     record, report, started, pages = _run_restart(
@@ -451,7 +452,7 @@ def test_a_diagnosis_naming_a_listed_workload_starts_the_broker_and_records_its_
 def test_a_name_off_the_allowlist_starts_nothing_and_is_escaped_in_the_report(
     tmp_path,
 ) -> None:
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     record, report, started, _ = _run_restart(tmp_path, _diagnosis("high", HOSTILE))
 
     assert started == [run.SESSION_UNIT]
@@ -464,7 +465,7 @@ def test_a_name_off_the_allowlist_starts_nothing_and_is_escaped_in_the_report(
 
 
 def test_a_low_confidence_diagnosis_cannot_ask_for_a_restart(tmp_path) -> None:
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     record, _, started, _ = _run_restart(tmp_path, _diagnosis("low", "docs"))
 
     assert started == [run.SESSION_UNIT]
@@ -473,7 +474,7 @@ def test_a_low_confidence_diagnosis_cannot_ask_for_a_restart(tmp_path) -> None:
 
 
 def test_a_verdict_an_earlier_request_left_is_not_read_as_this_ones(tmp_path) -> None:
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     # The broker's lock wait timed out, so the script never ran and the file is the drill's.
     (tmp_path / "verdict").write_text(
         "RESTART-RESULT: name=docs verdict=restarted cause= detail=drill\n"

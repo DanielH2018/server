@@ -182,6 +182,7 @@ def test_a_deployment_mid_rollout_or_mid_apply_is_refused_as_busy(
 
 def test_a_restart_that_changed_no_generation_fails_and_still_counts(world) -> None:
     """kubectl prints success for an identity that cannot write (ADR 0012)."""
+    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`homelab-claude-restart@`, a restart of one allowlisted Deployment)
     world.writes = False
     rc, verdict = world.run()
     assert rc == 1 and "verdict=failed cause=no-write" in verdict

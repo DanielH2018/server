@@ -7,7 +7,7 @@ from test_deploy_ui_changes import make_app  # noqa: F401 (the fixture, found by
 
 
 def test_a_batch_stalled_over_its_memory_high_needs_an_action_is_flagged(request):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
+    # fact: docs/deploy/landing/deploy-page.md#Changes
     gib = 1024**3
     stalled = HOST_REPLY.replace(
         "--- stderr",
@@ -25,7 +25,7 @@ def test_a_batch_stalled_over_its_memory_high_needs_an_action_is_flagged(request
 
 
 def test_a_running_batch_under_its_memory_high_needs_nothing_is_clean(request):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
+    # fact: docs/deploy/landing/deploy-page.md#Changes
     build = request.getfixturevalue("make_app")
     (row,) = build().change_view.changes()["changes"]
     assert (row["state"], row["needs_action"]) == ("review", False)

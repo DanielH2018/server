@@ -48,6 +48,7 @@ def test_the_unit_passes_only_its_instance_to_the_root_script() -> None:
 
 
 def test_an_inventory_value_cannot_list_a_workload_or_raise_a_cap() -> None:
+    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`homelab-claude-restart@`, a restart of one allowlisted Deployment)
     raised = {
         "restart_allowlist": {
             "traefik": {"namespace": "homelab", "deployment": "traefik"}
@@ -130,6 +131,7 @@ def test_the_rule_admits_only_the_broker_in_the_scripts_name_shape(
 
 def test_only_the_triage_controller_may_start_the_broker_and_only_start_it() -> None:
     """The operator's 2026-11-20 ruling: the controller, never `claude` or the session user."""
+    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`homelab-claude-restart@`, a restart of one allowlisted Deployment)
     rendered = render_component_text("claude-code", RULE)
     users = re.findall(r'subject\.user !== "([^"]+)"', rendered)
     assert users == ["claude-triage-ctl"]
