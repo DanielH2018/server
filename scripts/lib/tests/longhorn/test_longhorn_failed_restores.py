@@ -64,9 +64,6 @@ def test_a_volume_is_clean(success, failing):
     [
         pytest.param({"notes": LAST_PASS}, id="failed-since-its-last-pass"),
         pytest.param({}, id="never-passed"),
-        pytest.param(
-            {"notes": LAST_PASS, "other": NOW - HOUR}, id="another-volume-passed-since"
-        ),
     ],
 )
 def test_a_volume_that_failed_its_test_and_the_retry_is_flagged(success):

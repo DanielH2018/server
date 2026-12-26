@@ -80,7 +80,7 @@ def _created_at(doc: dict) -> float | None:
         return None
 
 
-def _epochs(data: dict, key: str, candidates: list[str]) -> dict[str, float]:
+def _epochs(data: dict[str, str], key: str, candidates: list[str]) -> dict[str, float]:
     """Each candidate's `<key>.<pvc>` epoch, without the candidates that hold no number there."""
     epochs = {}
     for cand in candidates:
