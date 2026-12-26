@@ -159,6 +159,19 @@ def test_the_repos_onbatt_delay_suits_its_arming():
     assert reason is None, reason
 
 
+def test_the_runtime_alert_fires_while_a_clean_stop_still_fits():
+    """A raised delay needs a raised alert, or an aged battery runs out with no warning."""
+    defaults: dict = as_object(
+        yaml_fast.safe_load(NUT_DEFAULTS.read_text()), "nut defaults/main.yml"
+    )
+    rules = K8S_ROLES / "observability" / "files" / "rules" / "hosts.yaml"
+    [threshold] = re.findall(
+        r"network_ups_tools_battery_runtime\) < (\d+)", rules.read_text()
+    )
+    clean_stop = defaults["nut_onbatt_shutdown_delay"] + SHUTDOWN_RESERVE_S
+    assert clean_stop <= int(threshold) < MEASURED_RUNTIME_S
+
+
 def test_a_delay_inside_the_band_is_clean():
     assert onbatt_delay_verdict(300, True) is None
     assert onbatt_delay_verdict(534, True) is None

@@ -826,10 +826,14 @@ The battery charge is under 50% (`UPS_CHARGE_MIN_PCT`) with mains power on, for 
 
 ### `UPSRuntimeLow`
 
-The UPS estimates under 5 minutes of runtime (`UPS_RUNTIME_MIN_S`) on a full charge, for 10
-minutes. The battery has aged.
+The UPS has estimated under 720 seconds of runtime for 10 minutes, with mains power on. A clean
+stop of both nodes can take 711: 480 on battery (`nut_onbatt_shutdown_delay`), then up to 231 for
+both nodes to power off. A power cut could therefore empty the battery first.
 
-- Plan a battery replacement.
+- After a recent power cut, the battery is recharging. Read the estimate again once the charge is
+  back at 100%.
+- Read `network_ups_tools_ups_load`. The estimate falls as the load rises, so stop what is busy.
+- With a full charge and a normal load, the battery has aged. Plan a replacement.
 
 ### `UPSReplaceBattery`
 
