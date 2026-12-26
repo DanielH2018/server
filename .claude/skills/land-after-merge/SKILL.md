@@ -94,7 +94,7 @@ resolved from `origin/master` before the merge is armed, so you do not pass it.
 pulls all of master, not just your commit, so a `--tags` override names your own services only.
 
 ```bash
-./scripts/deploy_tools/land.sh --pr <n> --tags sonarr,radarr ...   # skip derivation, scope by hand
+./scripts/deploy_tools/land.sh --pr <n> --tags sonarr,radarr ...   # gate these beside the changed set
 ./scripts/deploy_tools/land.sh --pr <n> --any-author ...           # lift LAND_REQUIRE_AUTHOR
 ./scripts/deploy_tools/land.sh --pr <n> --subject "..." ...        # override the squash subject
 ```

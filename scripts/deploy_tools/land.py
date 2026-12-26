@@ -53,7 +53,7 @@ Usage::
     land.sh --pr 574 --since <pre-merge-sha>
     land.sh --pr 574 --since <sha> --await-merge   # wait for a PR merged some other way
     land.sh --pr 574 --arm-merge --await-merge --since <sha>   # arm the merge INSIDE this script
-    land.sh --pr 574 --tags sonarr,radarr    # skip derivation, scope by hand
+    land.sh --pr 574 --tags sonarr,radarr    # gate these beside the changed set
     land.sh --pr 574 --arm-merge --await-merge --detach && cc-wait land 574
                                              # the one-command form: own logfile, shared wait
     land.sh --pr 574 --detach --log-dir logs && cc-wait land 574 --log-dir logs

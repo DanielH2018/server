@@ -507,8 +507,11 @@ An exporter that serves the age without its time reads as no reading, which keep
   promotion does not settle it. `unhealthy` is graded after the promotion
   (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_pr_that_came_up_unhealthy_keeps_its_flag_though_prod_holds_it_is_flagged`),
   and so are a secret to apply by hand, a host's updater that is not due and a host package
-  the builder has not published. Nothing the daemon can read cheaply says such a change is
+  the builder has not published. Nothing the daemon reads says such a change is
   healthy or applied, so the row shows its age until a later landing of the PR replaces it.
+  For a host, Prometheus holds the version it applied, but the landing's record names neither
+  the merge commit nor the hosts it waited on, so the daemon has nothing to compare that
+  version with. Once the host has applied its package, re-run the landing to clear the row.
   An apply by hand is the one the operator can clear, by the row's `dismiss` below.
 - **Landed again.** The status read keeps a PR's newest record, so a later landing replaces
   the verdict.
