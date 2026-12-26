@@ -17,6 +17,7 @@ The environment names the subject: WIRED_LINK, WIFI_LINK, SERVER_IP, WIFI_ADDRES
 SERVICE_ADDRESSES, a space-separated list of addresses and `first-last` ranges that may be empty.
 """
 
+import argparse
 import dataclasses
 import ipaddress
 import json
@@ -207,6 +208,11 @@ def hold_routes(subject: Subject) -> list[str]:
 
 
 def main() -> int:
+    argparse.ArgumentParser(
+        prog="wifi-standby",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    ).parse_args()
     subject = Subject(
         wired=os.environ["WIRED_LINK"],
         wifi=os.environ["WIFI_LINK"],
