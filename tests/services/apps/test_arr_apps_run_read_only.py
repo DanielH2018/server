@@ -13,7 +13,7 @@ from lib.estate import shared_vars
 from _k8s_render import pod_spec, rendered_build_text, rendered_role_docs
 
 SERVARR_APPS = ("sonarr", "radarr", "lidarr")
-APPS = ("bazarr", "qbittorrent", *SERVARR_APPS)
+APPS = ("qbittorrent", *SERVARR_APPS)
 
 
 def _container_and_pod(app: str) -> tuple[dict, dict]:

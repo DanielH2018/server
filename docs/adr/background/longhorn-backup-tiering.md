@@ -82,7 +82,7 @@ listed here.
   acceptable rebuild, and took the claim off backup. The operator reversed that on 2026-12-24,
   because B2 held 4.80 GB of 10 GB: the claim is on the Monday shard, so users, watch history
   and plugin settings survive a lost volume.
-- `sonarr-config`, `radarr-config`, `prowlarr-config`, `bazarr-config`, `qbittorrent-config`:
+- `sonarr-config`, `radarr-config`, `prowlarr-config`, `qbittorrent-config`:
   MediaCover, logs and Definitions stay, because the weekly cadence bounds them.
 - `lidarr-config` (no backup since 2026-12-06): `MediaCover/` moved to a `media-data` subPath
   on 2026-12-03. The music import grew it to 694 MB, the largest item in the B2 bucket, and

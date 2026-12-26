@@ -216,7 +216,6 @@ def test_the_real_repo_derives_a_plausible_denylist() -> None:
     # The promoted roles, checked by name so a regression reads as
     # a specific assertion failure rather than a shrunk floor further down.
     for role in (
-        "bazarr",
         "freshrss",
         "home-assistant",
         "prowlarr",

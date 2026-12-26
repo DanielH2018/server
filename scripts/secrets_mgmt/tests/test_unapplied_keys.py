@@ -1,7 +1,7 @@
 """`consumers.unapplied_keys` over a fixture git repo: which rotations a deploy cannot finish.
 
 The fixture's `pod_token` is read by a k8s role, `box_token` by daniel-box's package, and
-`sonarr_api_key` by a k8s role and by Bazarr's PVC. `login_password` has no reader. The
+`sonarr_api_key` by a k8s role and by Prowlarr's database. `login_password` has no reader. The
 ciphertexts are stand-ins: nothing here decrypts, so only whether a string changed matters.
 
 Run: uv run pytest scripts/secrets_mgmt/tests/test_unapplied_keys.py
@@ -18,10 +18,7 @@ from secrets_mgmt.consumers import OUTSIDE_THE_TREE, unapplied_keys
 
 NAMES = ("pod_token", "box_token", "sonarr_api_key", "login_password")
 NO_READER = "no file in the tree reads it, so whatever holds it is outside it"
-IN_BAZARR = (
-    "no deploy reaches its copy in Bazarr's config on the bazarr-config PVC and "
-    "Prowlarr's Sonarr application"
-)
+IN_PROWLARR = "no deploy reaches its copy in Prowlarr's Sonarr application"
 
 
 def _env(name: str, value: str) -> dict:
@@ -56,7 +53,7 @@ def base(tmp_path, form):
     ("rotated", "owed"),
     [
         (("pod_token", "box_token"), {}),
-        (("sonarr_api_key",), {"sonarr_api_key": IN_BAZARR}),
+        (("sonarr_api_key",), {"sonarr_api_key": IN_PROWLARR}),
         (("login_password",), {"login_password": NO_READER}),
     ],
     ids=["readers-in-the-tree", "a-copy-in-an-app", "no-reader"],

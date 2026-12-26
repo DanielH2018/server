@@ -24,7 +24,6 @@
 | `qbittorrent-config` | Weekly | B2 | Thursday |
 | `qui-config` | Weekly | B2 | Thursday |
 | `wg-easy-config` | Weekly | B2 | Thursday |
-| `bazarr-config` | Weekly | B2 | Friday |
 | `freshrss-config` | Weekly | B2 | Friday |
 | `n8n-files` | Weekly | B2 | Friday |
 | `lidarr-backups` | Weekly | B2 | Saturday |

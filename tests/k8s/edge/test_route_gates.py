@@ -166,7 +166,6 @@ def test_every_served_route_carries_forward_auth_or_a_reason():
     routes = _served_routes(rendered_docs())
     names = {name for _role, name, _m in routes}
     assert {
-        "bazarr",
         "traefik-dashboard",
         "livesync-sync-public",
         "alertmanager-read",

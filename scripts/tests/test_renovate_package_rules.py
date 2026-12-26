@@ -56,7 +56,6 @@ NO_TIMESTAMP_VERSIONS = [
 JELLYFIN = k8s_image("lscr.io/linuxserver/jellyfin", "jellyfin")
 LSIO_VERSION_PINS = [
     JELLYFIN,
-    k8s_base_image("lscr.io/linuxserver/bazarr", "bazarr"),
     k8s_image("lscr.io/linuxserver/freshrss", "freshrss"),
     k8s_image("lscr.io/linuxserver/speedtest-tracker", "speedtest"),
 ]
@@ -195,7 +194,7 @@ SETUP_UV = Dep(
     "github-actions",
 )
 ALPINE_BASE = k8s_base_image("alpine", "valheim", tag="3.")
-BAZARR_BASE = k8s_base_image("lscr.io/linuxserver/bazarr", "bazarr")
+RADARR_BASE = k8s_base_image("lscr.io/linuxserver/radarr", "radarr")
 PYTHON_BASE = k8s_base_image("python", "homelab-mcp", tag="-slim")
 N8N_BASE = k8s_base_image("n8nio/n8n", "n8n", tag="stable")
 DATED_ROWS = [
@@ -211,8 +210,8 @@ DATED_ROWS = [
     *(
         Row(f"undated-{d.name}-{u}", d, u, "minimumReleaseAge", None)
         for d, u in (
-            (BAZARR_BASE, "patch"),
-            (BAZARR_BASE, "digest"),
+            (RADARR_BASE, "patch"),
+            (RADARR_BASE, "digest"),
             (N8N_BASE, "digest"),
             (k8s_image("ghcr.io/autobrr/qui", "qui"), "major"),
             (PYTHON_BASE, "minor"),

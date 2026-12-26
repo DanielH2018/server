@@ -29,7 +29,6 @@ from renderer.shadow_diff import stub_file_text
 BUILT_IMAGES = frozenset(
     {
         "airflow",
-        "bazarr",
         "code-server",
         "crowdsec",
         "home-assistant",

@@ -3,7 +3,6 @@
 |---|---|---|---|
 | `n8n` | `startup_grace` |  |  |
 | `arr_queue` | none |  |  |
-| `bazarr` | `startup_grace` |  |  |
 | `prowlarr_indexers` | `startup_grace` |  |  |
 | `maintainerr` | `prometheus` |  |  |
 | `host_packages` | `prometheus` |  | `deploy/host-packages` |

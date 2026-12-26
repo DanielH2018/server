@@ -10,7 +10,7 @@ FROM lscr.io/linuxserver/sonarr:develop-5.0.0.3041-ls212@sha256:c8c4a3dcb49e1bd3
 # init's init-adduser skips its usermod, so PUID and PGID no longer reach /etc/passwd at start;
 # without this, sonarr runs as 911 and cannot import into the media folders, which are owned by the
 # estate uid with mode 2755. The home moves to /root around the change, as init-adduser does, so
-# usermod chowns nothing. This is bazarr's step (k8s/roles/bazarr/templates/Dockerfile.j2).
+# usermod chowns nothing.
 RUN usermod -d /root abc \
     && groupmod -o -g {{ pgid }} abc \
     && usermod -o -u {{ puid }} abc \

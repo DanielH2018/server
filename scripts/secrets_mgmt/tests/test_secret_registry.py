@@ -177,7 +177,7 @@ def test_sync_preserves_the_record_source_field():
     reg = parse_registry(
         {
             "entries": {
-                "bazarr_api_key": {
+                "recorded_key": {
                     "tier": "assisted",
                     "last_rotated": "2026-01-01",
                     "source": "record",
@@ -185,8 +185,8 @@ def test_sync_preserves_the_record_source_field():
             }
         }
     )
-    sync(reg, ["bazarr_api_key", "new_push_token"], today)
-    assert reg.entries["bazarr_api_key"].source == "record"
+    sync(reg, ["recorded_key", "new_push_token"], today)
+    assert reg.entries["recorded_key"].source == "record"
     assert reg.entries["new_push_token"].source is None, (
         "a freshly added entry must not be presumed a record"
     )
@@ -209,15 +209,12 @@ def test_is_record_reads_only_the_exact_marker():
     assert record_names(reg) == ["a"]
 
 
-def test_the_live_registry_marks_exactly_the_three_record_keys():
+def test_the_live_registry_marks_exactly_the_two_record_keys():
     """Keys a rotation can find inert: authelia derives its hash from the live
-    Secret and prefers it, only monitor-bridge reads bazarr_api_key and nothing
-    writes it to Bazarr, and nothing
-    in the tree reads promote_token (the GitHub repository secret holds the
+    Secret and prefers it, and nothing in the tree reads promote_token (the GitHub repository secret holds the
     credential)."""
     # fact: k8s/roles/flux/CLAUDE.md#`PROMOTE_TOKEN` and the GitHub App credentials rotate operator-only, and each reaches the cluster differently
     assert record_names(load_registry(str(REGISTRY))) == [
         "authelia_password",
-        "bazarr_api_key",
         "promote_token",
     ]
