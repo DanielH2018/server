@@ -102,7 +102,6 @@ DOCKER_HUB_LOGIN_IS_DROPPED = Census(
             "flux-deletion-drill",
             "host-test-image",
             "image-leg",
-            "image-smoke",
             "promote",
             "pytest-sweep",
         )

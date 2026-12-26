@@ -116,7 +116,7 @@ testpaths = [                        # single source of truth for WHAT runs
   "k8s/roles/*/tests",       # every k8s role's own logic tests
   "k8s/roles/home-assistant/simulator/tests",
   ".claude/hooks",
-  "scripts",                         # closes the smoke_extract CI gap
+  "scripts",
   "evals",                                         # homelab eval-case schema validation
   "hosts/lib/tests",                               # the scripts the host packages ship
   "hosts/tests",                                   # guards over the host packages and components

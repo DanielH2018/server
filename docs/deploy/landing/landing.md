@@ -556,7 +556,7 @@ at most one run of each kind.
 
 **A check left pending under a completed workflow run ends the wait at `merge-timeout`.**
 GitHub can leave a job `queued` with no runner after its workflow run reads `completed`. PR
-#7975's required `pull + boot changed images` check did this on 2026-11-11. GitHub refused
+#7975's required image check, deleted since, did this on 2026-11-11. GitHub refused
 every direct merge, and the landing waited about 75 minutes towards `merge-timeout` (#7996).
 
 - `gh run rerun` refuses a completed run, and a `workflow_dispatch` run does not replace the
