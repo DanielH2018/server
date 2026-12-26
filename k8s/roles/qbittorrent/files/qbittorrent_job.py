@@ -20,7 +20,7 @@ slice D5). `QBT_JOB` picks the Job:
 The Job census (`scripts/renderer/tests/_job_census.py`) admits no `urllib.request` and no
 cookie jar, so this script connects only through `flux_job_connect` and carries the WebUI's
 session cookie by hand. That is why it does not import `apply_prefs.py`, which the hand run
-and the `qbittorrent-prefs-check` CronJob use.
+uses.
 
 Each Job logs in once and never retries the login, because every rejected login counts
 against qBittorrent's `web_ui_max_auth_fail_count` of 5. Only the first connection retries,
@@ -30,7 +30,7 @@ Environment:
     QBT_JOB          `verify` or `apply-prefs`.
     QBT_URL          the WebUI's base URL, through its Service.
     QBT_CREDENTIALS  the WebUI username, a newline, then the password (the
-                     `qbittorrent-prefs-check` Secret's one key).
+                     `qbittorrent-webui-login` Secret's one key).
     EGRESS_URL       verify only: a service that echoes the caller's public address.
     MODCACHE_DIR     verify only: where the Job mounts the sidecar's mod cache.
 

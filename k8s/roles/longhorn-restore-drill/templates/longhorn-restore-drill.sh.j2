@@ -226,8 +226,8 @@ CHOICE=$(while IFS=$'\t' read -r pvc rest; do
 done <<<"$ELIGIBLE" | sort -n -k1,1 | head -1 | cut -f2-)
 
 # A volume whose last attempt FAILED jumps the queue once, held by its `retries.<pvc>` stamp; a
-# broken volume costs 2 nights per cycle.
-# Each retry lengthens the cycle a night, absorbed by
+# broken volume costs 2 runs per cycle.
+# Each retry lengthens the cycle by a run, absorbed by
 # `k3s_longhorn_restore_drill_coverage_slack_days`. A pinned run never spends it.
 RETRY=""
 if [[ -z "$PIN" ]]; then

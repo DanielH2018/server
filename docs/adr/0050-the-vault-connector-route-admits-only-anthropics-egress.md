@@ -33,8 +33,9 @@ sign-in included, apart from hand-made test requests from the home address. The 
 itself runs on `auth.<domain>` in the operator's browser and never touches this route.
 
 The public host sits behind Cloudflare, so Traefik's TCP peer is a Cloudflare edge.
-`cloudflare-realip` writes the client Cloudflare reports into X-Forwarded-For, and only
-Cloudflare can connect to a public host, which requires its origin-pull client certificate.
+`cloudflare-realip` writes the client Cloudflare reports into X-Forwarded-For. A public host
+requires Cloudflare's origin-pull client certificate, which proves that a request came through
+Cloudflare.
 
 ## Decision
 

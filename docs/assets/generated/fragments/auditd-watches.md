@@ -2,5 +2,5 @@
 | Key | Paths watched | Events (`-p`) |
 |---|---|---|
 | `identity` | `/etc/passwd`, `/etc/group`, `/etc/shadow` | `wa` |
-| `sshd` | `/etc/ssh/sshd_config` | `wa` |
+| `sshd` | `/etc/ssh/sshd_config`, `/etc/ssh/sshd_config.d` | `wa` |
 | `actions` | `/etc/sudoers`, `/etc/sudoers.d` | `wa` |

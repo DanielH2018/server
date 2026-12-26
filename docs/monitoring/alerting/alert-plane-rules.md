@@ -365,7 +365,7 @@ paging routes, because an alert stops at the first route it matches.
 walks the tree with inheritance.
 
 daniel-pi's warnings share one message, grouped by `service`. After the first notice, that group
-sends at most one message per `pi_pace`, new alerts and resolved notices included. When the Pi is
+sends at most one message per `pi_pace`. When the Pi is
 short of memory its alerts clear and fire again within minutes, and each change was a message.
 The Pi's critical alerts keep the root pace. No message announces an alert that fires and clears between two of those messages.
 `probe.py alerts` still lists it.
@@ -378,17 +378,16 @@ whatever the workload: `ContainerRestartLoop`, `K8sContainerCrashLooping`, `K8sD
 several of them on many workloads.
 `tests/services/alertmanager/test_alertmanager_grouping.py::test_the_workload_warnings_share_one_message`
 holds the group. `FluxNotReady` sends at most one message per 30 minutes after its first, because
-the Kustomizations behind one stalled one clear one at a time.
+the Kustomizations behind one stalled one turn not ready one at a time.
 
-## A warning waits 15 minutes before its first message, and only a firing critical mentions
+## A warning waits 15 minutes and posts no resolved notice; only a firing critical mentions
 
 A new group of warnings waits 15 minutes before its first Discord message, so a warning that
-clears inside that time posts nothing, neither the alert nor its resolved notice. A critical keeps
+clears inside that time posts nothing. A critical keeps
 the root `group_wait`, with one exception: `IngressProbeFailedCritical` waits two minutes longer, so
 a probe that recovers in that time posts nothing. The wait is Alertmanager's and not the rule's
 `for:`, because the deploy soak takes its length from the longest such `for:`. A warning that joins a group already open goes
-out at that group's next flush, one `group_interval` later at most. Its resolved notice is as
-fast as any other.
+out at that group's next flush, one `group_interval` later at most.
 `tests/services/alertmanager/test_alertmanager_grouping.py::test_a_warning_waits_fifteen_minutes_before_its_first_message`
 holds the wait.
 
@@ -396,9 +395,19 @@ A rule that reports one event must therefore stay firing for longer than the wai
 critical, or it reads a window well over 15 minutes, as `ContainerOOMKilled`,
 `ClaudeCgroupMemoryEvent` and `PiUndervoltage` read one hour.
 
+Discord gets no resolved notice for a warning. A critical posts through the `discord`
+receiver, which sends both the firing and the resolved message. Every other alert posts through
+`discord-warnings`, the same webhook with `send_resolved: false`. No group holds both severities,
+because each critical route stops a critical before the warning route. Email is unchanged: it
+carries only critical alerts, resolved ones included. An escalated warning is a critical
+`WarningUnresolved`, so its resolved notice posts.
+`tests/services/alertmanager/test_alertmanager_routing.py::test_only_a_critical_posts_that_it_cleared`
+holds the split.
+
 A Discord message that carries at least one firing critical has `@everyone` as its `content`,
 which `homelab.mention` in `homelab.tmpl` renders. A warning and a resolved message carry no
-mention, so a channel set to notify on mentions alone notifies only for a firing critical alert.
+mention, so a channel set to notify on mentions alone notifies for a firing critical alert and
+for the failure page of each job `hosts/components/failure-alert/component.yml` lists.
 
 ## A warning that fires for 48 hours pages as a critical; a rule opts out with `escalate: "false"`
 

@@ -18,6 +18,12 @@
   The probe runs on load and when the tab becomes visible, never on `focus`: a browser may ask
   permission to reach the local network, and closing that prompt fires `focus`.
 
+  It also sends a signed-out tab to the sign-in page, once. Homepage's own requests follow
+  Authelia's redirect to another origin and fail exactly as they do in an outage, and a widget
+  passes on its service's 401. So a failed request only prompts a probe of Homepage's own health
+  route, and that answer decides: a redirect or a 401 is Authelia's, and an outage gives neither.
+  The mark that stops a second trip outlives the reload, and a signed-in answer clears it.
+
   Flux substitutes ${...} in this Secret, so the script must never contain a dollar-brace.
 #}
 (function () {
@@ -92,16 +98,57 @@
     probe();
   }
 
+  var SIGN_IN_KEY = "homepage:sign-in";
+  var PROBE_GAP_MS = 10 * 1000;
+
+  function signInOnce(win, now) {
+    var ask = win.fetch.bind(win);
+    var probedAt = -Infinity;
+
+    function goOnce() {
+      try {
+        if (win.sessionStorage.getItem(SIGN_IN_KEY)) return;
+        win.sessionStorage.setItem(SIGN_IN_KEY, "1");
+      } catch (e) {
+        return;
+      }
+      win.location.reload();
+    }
+
+    function probe() {
+      if (now() - probedAt < PROBE_GAP_MS) return;
+      probedAt = now();
+      ask("/api/healthcheck", { redirect: "manual", cache: "no-store" })
+        .then(function (response) {
+          if (response.type === "opaqueredirect" || response.status === 401) goOnce();
+          else if (response.ok) win.sessionStorage.removeItem(SIGN_IN_KEY);
+        })
+        .catch(function () {});
+    }
+
+    win.fetch = function () {
+      var sent = ask.apply(null, arguments);
+      sent.then(function (response) {
+        if (response.status === 401) probe();
+      }, probe);
+      return sent;
+    };
+    probe();
+  }
+
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
       reloadOnReturn: reloadOnReturn,
       STALE_AFTER_MS: STALE_AFTER_MS,
       refreshWidgets: refreshWidgets,
       preferLan: preferLan,
+      signInOnce: signInOnce,
     };
   } else {
     reloadOnReturn(document, window, Date.now);
     refreshWidgets(window);
+    // Before signInOnce wraps fetch: the LAN probe fails on every other network.
     preferLan(document, window.fetch.bind(window));
+    signInOnce(window, Date.now);
   }
 })();

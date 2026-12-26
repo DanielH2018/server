@@ -8,13 +8,6 @@ what the removed Metabase dashboard showed.
 This page is the one home for CrowdSec provenance: its issue tags and dates stay here so that the
 role doc and the other edge docs can drop theirs.
 
-## The parser whitelist the remote allowlist supersedes
-
-`crowdsec-trusted-remote-whitelist.yaml` is a parser whitelist of pinned /32s, written before
-`remote-ips` existed. It is kept as the fallback: with the cron live its entries are redundant, not
-wrong, so leaving it in place costs nothing and removing it would drop the only exemption that
-survives a broken cron.
-
 ## Why the ban gate waits on a pull rather than a timer
 
 Until #2752 the gate probed on a fixed 80s timer. On 2026-09-27 that failed a 58-service deploy

@@ -141,8 +141,7 @@ operator's call was to remove it and accept local accounts on the route, with th
 which protects the route but breaks native clients that cannot complete Authelia's browser login —
 declined explicitly. Re-raising that is a decision, not a fix.
 
-Authelia's `jellyfin` OIDC client went in the same change. `authelia_client_password_hash` is left in
-SOPS, unreferenced by the k8s role, because the archived Docker authelia role still names it.
+Authelia's `jellyfin` OIDC client went in the same change.
 
 ### Media Cleaner: installed #1619, removed #12484 on 2026-12-17
 

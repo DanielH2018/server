@@ -26,7 +26,7 @@ ROTATION_AUDIT = COMPONENTS / "secret-rotation/templates/secret-rotation-audit.s
 
 # (path, the commit invocation as it appears in that script).
 SCRIPTS = [
-    pytest.param(DOCS_REFRESH, 'git commit -m "docs:', id="docs-refresh"),
+    pytest.param(DOCS_REFRESH, 'git commit -m "$SAVE_SUBJECT"', id="docs-refresh"),
 ]
 
 

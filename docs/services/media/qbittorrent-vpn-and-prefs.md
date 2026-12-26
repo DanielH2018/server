@@ -129,43 +129,24 @@ uv run python k8s/roles/qbittorrent/files/apply_prefs.py --dry-run
 
 ## Why the prefs plane is shaped the way it is
 
-Nothing used to re-run `apply_prefs.py` or notice when the PVC's live preferences drifted from
-`DESIRED` (2026-08-27 review, Medium). A daily check closed that. It ran as a daniel-box host
-cron until H2.5d, and runs as the `qbittorrent-prefs-check` CronJob since
-(`k8s/roles/qbittorrent/builder.py:prefs_check_cronjob`, 06:37 UTC). Its entry
-point, `files/prefs_check.py`, runs `apply_prefs.py --dry-run --connect-wait 60` and prints one
-`qbittorrent-prefs-check: <verdict>` line to the pod log. Read the verdicts with
-`uv run python scripts/diagnostics/probe.py loki-query '{container="qbittorrent-prefs-check"}' --since 48h`.
-Five decisions inside it are deliberate:
+Flux applies `DESIRED` on every revision that rolls the pod, and nothing reports a preference
+changed by hand between rolls.
 
-- **It pages nothing.** The drift is low-urgency, so the pod log is the record. The 2026-08-27
-  review that found this gap also found six live Kuma push tokens leaking into `curl` argv across
-  the estate, one world-readable, which ruled out a seventh for this check.
-- **No new SOPS surface.** It reuses the `qbittorrent_username`/`qbittorrent_password` keys that
-  `homepage`'s widget already renders. They reach the pod from the `qbittorrent-prefs-check`
-  Secret as one value, `QBT_CREDENTIALS`, the username and the password on two lines. One value
-  rather than a key each, because a key whose whole value is one secret is a standalone Flux
-  placeholder, and Flux types its value by its text (`docs/deploy/homelab-render.md`, *The
-  standalone-value guard*). The ConfigMap that stages the
-  code holds no secret (`tests/k8s/flux/test_no_secret_in_a_moved_jobs_configmap.py`).
-- **The exit codes are a contract**: `EXIT_OK` (0), `EXIT_UNREACHABLE` (1), `EXIT_BAD_ARGS` (2),
-  `EXIT_DRIFT` (3, `--dry-run` only). Before 2026-08-27, `--dry-run` returned 0 whether or not
-  anything had drifted, so a scheduled caller could not have branched on it. `prefs_check.py`
-  reads drift as a result and exits 0 for it, as for a match. Any other exit leaves the Job
-  Failed. On the gate run that fails `qbittorrent-verify` and holds the revision; on a
-  scheduled run it is a Failed Job and nothing more.
-- **The connect retry polls, and the login runs once.** A new pod's first dials can be dropped
-  even through an open fence, because kube-router learns a new pod's labels late.
-  `--connect-wait 60` retries an unauthenticated `GET /` that gets no response at all for up to
-  60 seconds. Any HTTP answer, an error status included, ends the poll. The login that follows is
-  never retried, because `web_ui_max_auth_fail_count` is 5.
-- **Each revision runs it once, after the rollout.** `flux_cronjob_gates` in the role's defaults
-  makes the renderer copy the CronJob into a gate Job in `qbittorrent-verify`, which starts
-  once the `qbittorrent` Kustomization reads Ready. A gate run straight after the apply would
-  meet the replacement pod inside the sidecar's startup window and log `cannot reach`.
-  qbittorrent's `netpol_from` admits the `qbittorrent-prefs-check` label, and the role renders
-  that fence itself, so the fence and the CronJob arrive in one apply. Until the Flux flip,
-  `tasks/main.yml` ran the same gate through `k8s/cronjob-gate` after the verify tasks.
+**HISTORY —** a daily CronJob, `qbittorrent-prefs-check`, compared the two until 2026-12-25. It
+logged its verdict and paged nobody. It found no drift in its last 14 days, so the operator chose to
+remove it.
+
+Three decisions hold:
+
+- **No SOPS key of its own.** The two Jobs reuse the `qbittorrent_username` and
+  `qbittorrent_password` keys that `homepage`'s widget renders. They reach the pods from the
+  `qbittorrent-webui-login` Secret as one value, `QBT_CREDENTIALS`, the username and the password
+  on two lines. One value rather than a key each, because a key whose whole value is one secret is
+  a standalone Flux placeholder, and Flux types its value by its text
+  (`docs/deploy/homelab-render.md`, *The standalone-value guard*).
+- **`apply_prefs.py`'s exit codes are a contract**: `EXIT_OK` (0), `EXIT_UNREACHABLE` (1),
+  `EXIT_BAD_ARGS` (2) and `EXIT_DRIFT` (3, `--dry-run` only).
+- **A login is never retried**, because `web_ui_max_auth_fail_count` is 5.
 
 **Why the values themselves.** The pod egresses through Mullvad, which forwards no ports, so
 the client can only pair with peers it dials itself. Every raised limit is about dialing faster

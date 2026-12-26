@@ -318,7 +318,6 @@ def check_authelia() -> tuple[str, str]:
         name
         for name in (
             "authelia_oidc_hmac_secret",
-            "authelia_client_password_hash",
             "authelia_oidc_rsa_key_content",
         )
         if not secret(name)[0]

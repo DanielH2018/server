@@ -28,8 +28,8 @@ schema_config:
 limits_config:
   retention_period: {{ loki_homelab_retention }}
   # DECIDED: the k8s-audit stream keeps 7 days, not the default window. It is about 40
-  # percent of ingest on a 5Gi volume, and the apiserver's own file on daniel-box keeps
-  # 30 days (k3s_audit_log_maxage).
+  # percent of ingest on a 5Gi volume. Nothing older survives: k3s_audit_log_maxsize holds
+  # the apiserver's own files on daniel-box to about a day.
   retention_stream:
     - selector: '{job="k8s-audit"}'
       priority: 1

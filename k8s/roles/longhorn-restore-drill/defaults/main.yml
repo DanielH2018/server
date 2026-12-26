@@ -11,8 +11,7 @@ k8s_autodeploy_reason: "the drill restores a real Volume, PV and PVC under a fix
 # Restore timeout plus the probe pod's 300s bound plus a 600s margin; a test holds it above the
 # first two.
 longhorn_restore_drill_deadline_seconds: 3600
-# Two schedule periods, the window `probe.py health` allows the newest firing, so a failed drill
-# clears.
+# Two days, the window `probe.py health` allows the newest firing, so a failed drill clears.
 longhorn_restore_drill_job_ttl_seconds: 172800
 # The SIGTERM-to-SIGKILL window covers one poll and the four deletes in `cleanup`; a TERM pending
 # while bash parses `$(` runs no trap.
@@ -29,7 +28,7 @@ longhorn_restore_drill_mem_limit: 256Mi
 longhorn_restore_drill_cpu_request: 10m
 longhorn_restore_drill_mem_request: 64Mi
 
-# Empty rotates one volume per night, least-recently-attempted first; a PVC name pins the drill, for
+# Empty rotates one volume per run, least-recently-attempted first; a PVC name pins the drill, for
 # debugging only.
 # To drill one volume once, create a Job from the CronJob with RESTORE_DRILL_PIN=<pvc> (the role's
 # CLAUDE.md has the commands).
@@ -67,4 +66,7 @@ k3s_longhorn_restore_drill_workspace_pvcs:
 # DECIDED: 2700s, raised from 1800s with the cap above. To raise it further, raise
 # longhorn_restore_drill_deadline_seconds with it, or the Job dies before the restore times out.
 k3s_longhorn_restore_drill_timeout_s: 2700
-k3s_longhorn_restore_drill_cron: "10 4 * * *"
+# Two volumes a day. The slots stand further apart than the Job's deadline plus its grace, so a run
+# never meets the leftovers of a killed one before the sweep takes them. Both miss the backup jobs
+# and the 06:10 trim.
+k3s_longhorn_restore_drill_cron: "10 2,4 * * *"

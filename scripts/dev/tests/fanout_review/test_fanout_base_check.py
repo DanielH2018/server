@@ -65,6 +65,25 @@ def test_a_test_of_a_module_the_fix_adds_is_clean_beside_one_that_is_flagged(tmp
     assert check.passing == ["tests/test_mod.py::test_zero"]
 
 
+def test_a_moved_test_is_not_new_and_a_copied_one_is(tmp_path):
+    repo, _ = _repo(tmp_path)
+    base = commit(repo, "tests", **{"tests/test_mod.py": PASSES_ANYWAY})
+    moved = commit(
+        repo,
+        "move",
+        **{
+            "mod.py": FIXED,
+            "tests/test_mod.py": None,
+            "tests/test_split.py": PASSES_ANYWAY,
+        },
+    )
+    assert unproven_tests(run, repo, base, moved).new == 0
+
+    copied = commit(repo, "copy", **{"tests/test_mod.py": PASSES_ANYWAY})
+    check = unproven_tests(run, repo, base, copied)
+    assert check.passing == ["tests/test_split.py::test_zero"]
+
+
 def test_a_change_with_no_new_test_reads_nothing(tmp_path):
     repo, base = _repo(tmp_path)
     head = commit(repo, "fix", **{"mod.py": FIXED})
