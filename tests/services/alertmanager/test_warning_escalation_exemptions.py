@@ -13,17 +13,20 @@ Run: uv run pytest tests/services/alertmanager/test_warning_escalation_exemption
 import re
 from functools import cache
 
-from lib.estate import shared_vars
 from lib import yaml_fast
 from lib.json_types import as_object
 from _helpers import K8S_ROLES
 from test_alertmanager_host_check_inhibit import (
     MATCHER,
     _matcher,
-    inhibit_rules,
     inhibited,
 )
-from test_alertmanager_routing import inherited, reached, route_tree
+from test_alertmanager_routing import (
+    inherited,
+    reached,
+    rendered_alertmanager,
+    route_tree,
+)
 
 RULES = K8S_ROLES / "observability" / "files" / "rules"
 ESCALATION = "WarningUnresolved"
@@ -81,26 +84,16 @@ def escalated(source: dict[str, str]) -> dict[str, str]:
     }
 
 
-def test_every_paging_warning_escalates_but_those_that_hold_by_design():
-    warnings = [
-        r
-        for r in alert_rules()
-        if r["labels"]["severity"] == "warning" and "shadow" not in r["labels"]
-    ]
+def test_only_the_paging_warnings_escalate_and_not_those_that_hold_by_design():
+    warnings, others = [], []
+    for r in alert_rules():
+        pages = r["labels"]["severity"] == "warning" and "shadow" not in r["labels"]
+        (warnings if pages else others).append(r)
     assert {"CheckFailed", "CheckNotReporting", "HostCheckOverdue"} <= {
         r["alert"] for r in warnings if escalates(r)
     }
     assert {r["alert"] for r in warnings if not escalates(r)} == HOLDS_BY_DESIGN
-
-
-def test_shadow_criticals_and_the_escalation_itself_never_escalate():
-    rules = alert_rules()
-    assert [r["alert"] for r in rules if "shadow" in r["labels"] and escalates(r)] == []
-    assert [
-        r["alert"]
-        for r in rules
-        if r["labels"]["severity"] != "warning" and escalates(r)
-    ] == []
+    assert [r["alert"] for r in others if escalates(r)] == []
 
 
 def test_an_escalation_pages_discord_and_email():
@@ -115,14 +108,6 @@ def test_an_escalation_pages_discord_and_email():
         "discord",
         "email",
     ]
-
-
-def test_an_escalation_links_karma_filtered_to_the_warning_it_escalates():
-    domain = shared_vars()["domain"]
-    link = f"Karma: https://karma.{domain}/?q=alertname%3DSystemdUnitsFailed\n"
-    renders = K8S_ROLES / "observability" / "tests" / "alertmanager"
-    for body in ("message", "email"):
-        assert link in (renders / f"escalation.homelab.{body}.txt").read_text(), body
 
 
 def test_an_escalation_groups_by_the_warning_and_the_check_it_escalates():
@@ -162,7 +147,7 @@ def sample(matchers: list[str]) -> dict[str, str]:
 def test_every_inhibited_warning_stays_inhibited_once_it_escalates():
     warnings = {r["alert"] for r in alert_rules() if escalates(r)}
     held = set()
-    for rule in inhibit_rules():
+    for rule in rendered_alertmanager()["inhibit_rules"]:
         target = {"alertname": "SomeWarning", "severity": "warning", "service": "x"}
         target |= sample(rule["target_matchers"])
         if target["alertname"] == ESCALATION or (

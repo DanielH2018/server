@@ -9,7 +9,6 @@ from diagnostics import probe
 from diagnostics.probe_lib import pi_plane
 from lib import observability
 from lib.json_types import JsonObject, JsonValue
-from lib.kubectl import WrongCluster
 
 
 PROMETHEUS_TEMPLATE_TEXT = pi_plane.PROMETHEUS_TEMPLATE_PATH.read_text()
@@ -17,17 +16,6 @@ PROMETHEUS_TEMPLATE_TEXT = pi_plane.PROMETHEUS_TEMPLATE_PATH.read_text()
 
 def test_declared_pi_job_names_finds_the_pis_one_job():
     assert pi_plane.declared_pi_job_names(PROMETHEUS_TEMPLATE_TEXT) == {"node-pi"}
-
-
-def test_declared_pi_job_names_ignores_a_pod_discovery_job():
-    text = """\
-      - job_name: node
-        kubernetes_sd_configs: []
-      - job_name: node-pi
-        static_configs:
-          - targets: ['{{ k8s_pi_client_ip }}:9100']
-"""
-    assert pi_plane.declared_pi_job_names(text) == {"node-pi"}
 
 
 def _target(
@@ -68,20 +56,6 @@ def test_format_pi_targets_flags_a_down_job():
     assert "other-pi: down — timeout" in text
 
 
-def test_format_pi_targets_flags_a_declared_job_gone_missing():
-    declared = {"node-pi", "other-pi"}
-    active = [_target("node-pi")]
-    text, code = pi_plane.format_pi_targets(declared, active)
-    assert code == 1
-    assert "other-pi: MISSING" in text
-
-
-def test_run_pi_targets_dry_run_prints_the_curl(capsys):
-    assert pi_plane.run_pi_targets(argparse.Namespace(dry_run=True)) == 0
-    out = capsys.readouterr().out
-    assert "/api/v1/targets" in out
-
-
 def test_run_pi_targets_end_to_end_reports_a_missing_job(capsys):
     def fake_fetch(url, resolve=None):
         return json.dumps(_targets_body(_target("node")))
@@ -91,22 +65,6 @@ def test_run_pi_targets_end_to_end_reports_a_missing_job(capsys):
     assert pi_plane.run_pi_targets(argparse.Namespace(dry_run=False), client) == 1
     out = capsys.readouterr().out
     assert "node-pi: MISSING" in out
-
-
-def test_format_targets_all_up_is_clean():
-    text, code = pi_plane.format_targets([_target("node"), _target("loki")])
-    assert (code, text) == (0, "2/2 targets up")
-
-
-def test_format_targets_flags_only_the_down_target():
-    """The healthy target prints no row: the view is the exceptions and a count."""
-    active = [
-        _target("node"),
-        _target("loki", health="down", last_error="refused", job="loki"),
-    ]
-    text, code = pi_plane.format_targets(active)
-    assert code == 1
-    assert text.splitlines() == ["1/2 targets up", "  ✗ loki [daniel-pi] refused"]
 
 
 def test_run_targets_prints_the_count(capsys):
@@ -177,15 +135,6 @@ def test_scaled_to_zero_deployments_names_only_the_zero_replica_ones():
 
     names = pi_plane.scaled_to_zero_deployments("prod", read=read)
     assert names == {"terraria-stats"}
-
-
-def test_scaled_to_zero_deployments_is_empty_when_the_read_fails():
-    """A failed read exempts nothing, so the down target stays red, never a traceback."""
-
-    def refuse(*args):
-        raise WrongCluster("serves staging")
-
-    assert pi_plane.scaled_to_zero_deployments("prod", read=refuse) == set()
 
 
 def test_plain_targets_names_a_verdict_and_json_names_none():

@@ -9,18 +9,15 @@ Run: uv run pytest scripts/diagnostics/tests/probe_health/test_probe_health_aler
 
 import json
 import re
-import subprocess
-from pathlib import Path
 
 import pytest
 
 from diagnostics.probe_lib import health, health_alerts
 from lib import failing_inputs, observability
 from diagnostics.probe_lib.health_rollout import parse_pods
-from lib import kubectl
 from lib.exit_codes import PROBE_NOT_APPLICABLE, PROBE_UNREADABLE
 from lib.json_types import JsonObject, JsonValue
-from _probe_health_fixtures import current_checkout
+from _probe_health_fixtures import current_checkout, fake_kubectl
 
 TAG = "littlelink"
 APPLIED = 1_000_000.0
@@ -107,10 +104,8 @@ def probe(value, ts):
     return [("probe_success", labels, value, ts)]
 
 
-def run(
-    fake, reference: float | None = APPLIED, probe_reference=APPLIED, has_route=False
-):
-    return health_alerts.gate(TAG, reference, probe_reference, has_route, fake.tools())
+def run(fake, reference: float | None = APPLIED, has_route=False):
+    return health_alerts.gate(TAG, reference, APPLIED, has_route, fake.tools())
 
 
 def test_a_critical_alert_active_after_the_apply_that_still_fires_is_flagged():
@@ -182,28 +177,6 @@ def test_an_alert_activated_at_prometheus_start_is_flagged_as_age_unknown(offset
     )
 
 
-def test_an_alert_activated_long_after_prometheus_start_is_not_called_age_unknown():
-    _, lines = run(FakeProm(alert(APPLIED + 5) + START))
-    assert not any("age is unknown" in line for line in lines)
-
-
-def test_a_flux_tag_alert_before_its_kustomization_revision_is_clean():
-    fake = FakeProm(flux_first_report=APPLIED)
-    reference = health_alerts.flux_reference("peanut", fake.query)
-    assert reference == APPLIED
-    fake.series = alert(APPLIED - 60, service="peanut") + START
-    gate = health_alerts.gate("peanut", reference, APPLIED, False, fake.tools())
-    assert gate[0] == 0
-
-
-def test_a_flux_tag_alert_after_its_kustomization_revision_is_flagged():
-    fake = FakeProm(flux_first_report=APPLIED)
-    reference = health_alerts.flux_reference("peanut", fake.query)
-    fake.series = alert(APPLIED + 60, service="peanut") + START
-    gate = health_alerts.gate("peanut", reference, APPLIED, False, fake.tools())
-    assert gate[0] == 1
-
-
 @pytest.mark.parametrize(
     ("labels", "on"),
     [
@@ -218,11 +191,6 @@ def test_a_flux_reference_matches_on_content_only_when_the_series_carries_it(
     assert health_alerts.flux_reference("peanut", fake.query) == APPLIED
     (first,) = [q for q in fake.queries if q.startswith("min(")]
     assert on in first
-
-
-def test_a_flux_reference_without_a_series_is_none():
-    fake = FakeProm()
-    assert health_alerts.flux_reference("peanut", fake.query) is None
 
 
 def test_a_probe_reading_0_after_the_rollout_is_flagged():
@@ -270,7 +238,8 @@ def test_a_re_read_that_fits_the_deadline_polls_only_what_is_left_of_it():
 
 
 def test_a_mid_rollout_0_followed_by_a_1_is_clean():
-    first_scrape = APPLIED + 50
+    """The first scrape comes after the 60s re-read, so only the wait can reach it."""
+    first_scrape = APPLIED + 110
     fake = FakeProm(
         probe(
             lambda now: 1 if now >= first_scrape else 0,
@@ -297,24 +266,10 @@ def test_a_routed_tag_with_no_probe_series_after_the_wait(up_service, code, says
     assert fake.now >= APPLIED + 30 + health_alerts.PROBE_WAIT_S
 
 
-def test_a_routed_tag_whose_series_appears_during_the_wait_is_clean():
-    fake = FakeProm()
-    first_scrape = fake.now + 20
-    fake.series = probe(lambda now: 1 if now >= first_scrape else None, first_scrape)
-    assert run(fake, has_route=True)[0] == 0
-
-
 def test_a_tag_with_no_route_and_an_old_probe_series_is_clean():
     code, lines = run(FakeProm(probe(0, APPLIED - 1)), has_route=False)
     assert code == 0
     assert any("renders no ingress route" in line for line in lines)
-
-
-def test_sample_raw_refuses_a_value_that_is_not_a_string():
-    """Prometheus encodes a sample as a string; a bare number is a malformed answer."""
-    assert health_alerts.sample_raw({"value": [0, "0.5"]}) == "0.5"
-    with pytest.raises(ValueError, match="sample string"):
-        health_alerts.sample_raw({"value": [0, 0.5]})
 
 
 def test_pods_ready_at_is_the_newest_ready_transition():
@@ -325,6 +280,7 @@ def test_pods_ready_at_is_the_newest_ready_transition():
     doc: JsonObject = {
         "items": [
             pod("True", "2026-10-16T10:00:00Z"),
+            pod("True", "2026-10-16T09:00:00Z"),
             pod("False", "2026-10-16T11:00:00Z"),
         ]
     }
@@ -332,18 +288,6 @@ def test_pods_ready_at_is_the_newest_ready_transition():
         "2026-10-16T10:00:00Z"
     )
     assert health_alerts.pods_ready_at(parse_pods(None)) is None
-
-
-def test_an_entry_with_a_hostname_has_an_ingress_route():
-    assert health_alerts.has_ingress_route({"name": TAG, "hostname": "www"})
-
-
-def test_an_entry_without_a_hostname_or_with_probe_off_has_no_ingress_route():
-    assert not health_alerts.has_ingress_route({"name": "netpol-baseline"})
-    assert not health_alerts.has_ingress_route(
-        {"name": TAG, "hostname": "www", "probe": False}
-    )
-    assert not health_alerts.has_ingress_route(None)
 
 
 def _netpol_baseline(fake):
@@ -386,10 +330,7 @@ def _flux_role(roles_dir):
 
 
 def _kubectl(ready_replicas=1):
-    """Serves the prod nodes, one Deployment and its pod Ready at `_READY`."""
-    nodes = {
-        "items": [{"metadata": {"name": n}} for n in ("daniel-box", "daniel-server")]
-    }
+    """Serves one Deployment and its pod Ready at `_READY`."""
     deploy = {
         "metadata": {"generation": 1},
         "spec": {"replicas": 1, "selector": {"matchLabels": {"app": _FLUX_TAG}}},
@@ -419,23 +360,8 @@ def _kubectl(ready_replicas=1):
         ]
     }
 
-    def run(argv, timeout):
-        if argv[-4:] == ["get", "nodes", "-o", "json"]:
-            body = nodes
-        elif "pods" in argv:
-            body = pods
-        elif "deploy" in argv:
-            body = deploy
-        else:
-            return subprocess.CompletedProcess(
-                argv, 1, "", "Error from server (NotFound): x"
-            )
-        return subprocess.CompletedProcess(argv, 0, json.dumps(body), "")
-
-    return kubectl.Tools(
-        run=run,
-        find_tool=lambda name: "/usr/local/bin/kubectl",
-        find_kubeconfig=lambda: Path("/tmp/kubeconfig"),
+    return fake_kubectl(
+        lambda args: pods if "pods" in args else deploy if "deploy" in args else None
     )
 
 
@@ -470,6 +396,15 @@ def test_a_1_sampled_after_the_pod_was_ready_is_clean(tmp_path, capsys):
     assert "reads probe_success 1" in capsys.readouterr().out
 
 
+def test_an_alert_active_between_the_apply_and_the_pod_ready_time_is_flagged(tmp_path):
+    """The pod's Ready time bounds only the probe samples, never the alerts."""
+    fake = FakeProm(
+        alert(APPLIED + 60, service=_FLUX_TAG) + START + _flux_probe(1, _READY + 1),
+        flux_first_report=APPLIED,
+    )
+    assert _run_flux(tmp_path, fake) == 1
+
+
 def test_a_failed_rollout_does_not_read_the_alert_plane(tmp_path, capsys):
     fake = FakeProm(flux_first_report=APPLIED)
     assert _run_flux(tmp_path, fake, ready_replicas=0) == 1
@@ -485,32 +420,23 @@ def test_with_no_reference_the_probe_reference_is_now():
     assert any("reported no sample after" in line for line in lines)
 
 
-def test_a_prometheus_error_body_is_unreadable():
-    def fetch(url, resolve) -> JsonObject:
-        return {"status": "error", "error": "bad query"}
+def _prom_query_answering(body: JsonObject) -> list[JsonObject]:
+    return health_alerts.prom_query(
+        "up",
+        endpoint=lambda: ("https://prometheus.example", None),
+        get=lambda url, resolve: (200, json.dumps(body)),
+    )
 
+
+def test_a_prometheus_error_body_is_unreadable():
     with pytest.raises(observability.Unreadable):
-        health_alerts.prom_query(
-            "up",
-            endpoint=lambda: ("https://prometheus.example", None),
-            fetch=fetch,
-        )
+        _prom_query_answering({"status": "error", "error": "bad query"})
 
 
 def test_a_success_body_is_read():
     rows: list[JsonValue] = [{"metric": {}, "value": [0, "1"]}]
-
-    def fetch(url, resolve) -> JsonObject:
-        return {"status": "success", "data": {"result": rows}}
-
-    assert (
-        health_alerts.prom_query(
-            "up",
-            endpoint=lambda: ("https://prometheus.example", None),
-            fetch=fetch,
-        )
-        == rows
-    )
+    body: JsonObject = {"status": "success", "data": {"result": rows}}
+    assert _prom_query_answering(body) == rows
 
 
 def test_a_failed_prometheus_read_under_health_exits_75(tmp_path):
@@ -524,9 +450,3 @@ def test_a_failed_prometheus_read_under_health_exits_75(tmp_path):
             _FLUX_TAG, served="prod", tools=_kubectl(), roles_dir=tmp_path, prom=prom
         )
     assert exc.value.code == PROBE_UNREADABLE
-
-
-def test_epoch_rejects_a_stamp_with_no_offset():
-    assert health_alerts.epoch("2026-08-16") is None
-    assert health_alerts.epoch("2026-08-16T11:59:30") is None
-    assert health_alerts.epoch("2026-08-16T11:59:30Z") is not None

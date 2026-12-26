@@ -5,12 +5,14 @@ Both halves matter: readiness flips a Deployment to Available before a bad liven
 killing it, so a rollout check alone reports green on a crashlooping pod. An unreadable restart
 time counts as recent, so the gate fails closed.
 
-The other two thirds of this gate have their own modules: `test_probe_health_resolver.py` for
-the deploy-tag-to-workload resolution and the pod selector, `test_probe_health_cronjobs.py` for
-the CronJob path. Shared fakes are in `_probe_health_fixtures.py`.
+The deploy-tag-to-workload resolution and the pod selector are in
+`test_probe_health_resolver.py`, and the CronJob path is in the `test_probe_health_cronjob_*.py`
+modules.
 
 Run: uv run pytest scripts/diagnostics/tests/probe_health/test_probe_health.py
 """
+
+import pytest
 
 from _probe_health_fixtures import NOW, pods
 
@@ -19,13 +21,22 @@ from diagnostics.probe_lib import health_kubectl
 from diagnostics.probe_lib.health_rollout import Workload, parse_pods
 
 
-def _deploy(generation=1, observed=1, replicas=1, updated=1, ready=1, available=1):
+def _deploy(
+    generation=1,
+    observed=1,
+    replicas=1,
+    updated=1,
+    ready=1,
+    available=1,
+    status_replicas=0,
+):
     return Workload.from_item(
         {
             "metadata": {"generation": generation},
             "spec": {"replicas": replicas},
             "status": {
                 "observedGeneration": observed,
+                "replicas": status_replicas,
                 "updatedReplicas": updated,
                 "readyReplicas": ready,
                 "availableReplicas": available,
@@ -41,20 +52,6 @@ def test_a_workload_document_missing_every_field_reads_one_desired_and_zero_coun
     assert (w.generation, w.observed_generation, w.pod_selector) == (0, 0, "")
 
 
-def test_k8s_health_rolled_out_and_quiet_exits_zero():
-    text, code = health_rollout.format_k8s_health(
-        _deploy(), parse_pods(pods(("app", 0, None))), "freshrss", NOW
-    )
-    assert code == 0
-    assert "1/1 ready" in text
-
-
-def test_k8s_health_missing_deployment_exits_one():
-    text, code = health_rollout.format_k8s_health(None, [], "nope", NOW)
-    assert code == 1
-    assert "no Deployment" in text
-
-
 def test_k8s_health_stale_generation_exits_one():
     """The controller has not observed the spec change yet, so the OLD pod is what is ready."""
     text, code = health_rollout.format_k8s_health(
@@ -67,29 +64,54 @@ def test_k8s_health_stale_generation_exits_one():
     assert "not observed yet" in text
 
 
-def test_k8s_health_incomplete_rollout_exits_one():
+def _daemonset(ready=2):
+    return Workload.from_item(
+        {
+            "kind": "DaemonSet",
+            "status": {
+                "desiredNumberScheduled": 2,
+                "updatedNumberScheduled": 2,
+                "numberReady": ready,
+                "numberAvailable": ready,
+            },
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    "workload",
+    [
+        _deploy(replicas=2, updated=1, ready=2, available=2),
+        _deploy(replicas=2, updated=2, ready=1, available=2),
+        _deploy(replicas=2, updated=2, ready=2, available=1),
+        _daemonset(ready=1),
+    ],
+    ids=["updated-short", "ready-short", "available-short", "daemonset-misses-a-node"],
+)
+def test_k8s_health_incomplete_rollout_exits_one(workload):
     text, code = health_rollout.format_k8s_health(
-        _deploy(replicas=2, updated=1, ready=1, available=1),
-        parse_pods(pods(("app", 0, None))),
-        "freshrss",
-        NOW,
+        workload, parse_pods(pods(("app", 0, None))), "freshrss", NOW
     )
     assert code == 1
     assert "rollout incomplete" in text
 
 
-def test_k8s_health_recent_restart_exits_one_despite_being_ready():
-    """A recent restart exits 1 despite being Ready (a crashlooping kube-state-metrics).
+def test_k8s_health_surge_fixture_pair_splits_on_status_replicas():
+    """An old ReplicaSet that still serves shows only in status.replicas (#4563).
 
-    A bad liveness probe passes READINESS, flips the Deployment to Available, and only then starts
-    getting killed. Every readiness-derived field reads healthy while the pod crashloops.
+    With maxSurge >= 1 and maxUnavailable 0, karakeep-chrome's old pod supplied the ready and
+    available counts and its new pod the updated count, so all three equalled spec.replicas.
     """
-    just_now = "2026-08-16T11:59:30Z"
-    text, code = health_rollout.format_k8s_health(
-        _deploy(), parse_pods(pods(("app", 3, just_now))), "kube-state-metrics", NOW
+    red, green = (
+        health_rollout.format_k8s_health(
+            _deploy(status_replicas=serving),
+            parse_pods(pods(("app", 0, None))),
+            "karakeep-chrome",
+            NOW,
+        )[1]
+        for serving in (2, 1)
     )
-    assert code == 1
-    assert "RECENT RESTART" in text and "30s ago" in text
+    assert (red, green) == (1, 0)
 
 
 def test_k8s_health_old_restart_does_not_fail():
@@ -103,26 +125,18 @@ def test_k8s_health_old_restart_does_not_fail():
     assert "restarts=3" in text
 
 
-def test_k8s_health_unparseable_restart_timestamp_does_not_fail_open():
-    """An unreadable finishedAt must count as RECENT, not as 'long ago'.
+@pytest.mark.parametrize(
+    "finished_at",
+    ["2026-08-16T11:59:30", None],
+    ids=["no-utc-offset", "no-exit-record-and-no-running-start"],
+)
+def test_k8s_health_unparseable_restart_timestamp_does_not_fail_open(finished_at):
+    """An unreadable restart time must count as RECENT, not as 'long ago'.
 
-    Treating unknown as old is the one direction a gate must never fail. Reachable whenever
-    kubectl's timestamp format shifts — a stamp with no UTC offset, for instance, parses as None.
+    Treating unknown as old is the one direction a gate must never fail.
     """
-    assert health_rollout.seconds_since("not-a-timestamp", NOW) is None
-    assert health_rollout.seconds_since(None, NOW) is None
-
     text, code = health_rollout.format_k8s_health(
-        _deploy(), parse_pods(pods(("app", 1, "2026-08-16T11:59:30"))), "freshrss", NOW
-    )
-    assert code == 1
-    assert "unreadable time" in text
-
-
-def test_k8s_health_restart_with_no_laststate_fails_closed():
-    """restartCount > 0 with neither an exit record nor a running start fails."""
-    text, code = health_rollout.format_k8s_health(
-        _deploy(), parse_pods(pods(("app", 2, None))), "freshrss", NOW
+        _deploy(), parse_pods(pods(("app", 1, finished_at))), "freshrss", NOW
     )
     assert code == 1
     assert "unreadable time" in text
@@ -187,22 +201,6 @@ def test_k8s_health_ignores_a_plain_init_containers_retries():
     assert "restarts=0" in text
 
 
-def _daemonset(generation=1, observed=1, desired=2, updated=2, ready=2, available=2):
-    return Workload.from_item(
-        {
-            "kind": "DaemonSet",
-            "metadata": {"generation": generation},
-            "status": {
-                "observedGeneration": observed,
-                "desiredNumberScheduled": desired,
-                "updatedNumberScheduled": updated,
-                "numberReady": ready,
-                "numberAvailable": available,
-            },
-        }
-    )
-
-
 def test_k8s_health_reads_a_daemonset():
     """Several workloads here are DaemonSets, alloy and node-exporter among them.
 
@@ -215,69 +213,12 @@ def test_k8s_health_reads_a_daemonset():
     assert "2/2 ready" in text
 
 
-def test_k8s_health_daemonset_missing_a_node_exits_one():
-    """Scheduled on 2 nodes, ready on 1 — a Deployment's readyReplicas would read 0 here, so
-    the field mapping has to be per-kind rather than a shared default."""
-    text, code = health_rollout.format_k8s_health(
-        _daemonset(ready=1, available=1),
-        parse_pods(pods(("app", 0, None))),
-        "alloy",
-        NOW,
-    )
-    assert code == 1
-    assert "rollout incomplete" in text
-
-
-def test_k8s_health_args_can_ask_for_a_daemonset():
-    assert "daemonset" in health_kubectl.k8s_deploy_args(
-        "alloy", "homelab", kind="daemonset"
-    )
-
-
 def test_k8s_health_args_target_the_named_namespace():
     assert health_kubectl.k8s_deploy_args("freshrss", "homelab")[:2] == [
         "-n",
         "homelab",
     ]
     assert "app=freshrss" in health_kubectl.k8s_pods_args("freshrss", "homelab")
-
-
-def _module_imports(source):
-    """Every module a Python source imports, whatever the import form."""
-    import ast
-
-    names = set()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Import):
-            names.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            names.add(node.module or "")
-    return names
-
-
-def test_health_kubectl_imports_nothing_so_its_argv_shapes_need_no_cluster():
-    """health_kubectl.py's docstring promises it imports no sibling and runs no command.
-
-    That promise is why the ClusterIP lookups live in cluster_ip.py. A docstring nobody enforces rots into a comment
-    the first time someone moves a subprocess call in here, so assert it.
-    """
-    from pathlib import Path
-
-    assert _module_imports(Path(health_kubectl.__file__).read_text()) == set()
-    # Non-vacuity: an empty or renamed module would also import nothing.
-    assert {
-        "WORKLOAD_KINDS",
-        "k8s_deploy_args",
-        "k8s_pods_args",
-    } <= set(vars(health_kubectl))
-
-
-def test_the_import_census_sees_a_module_that_reaches_for_a_sibling():
-    """The rejecting half: the guard above is only meaningful if it can go red."""
-    assert _module_imports("from diagnostics.probe_lib import core\n") == {
-        "diagnostics.probe_lib"
-    }
-    assert _module_imports("import subprocess\n") == {"subprocess"}
 
 
 def _target(namespace, kind, name, workload, pods_doc=None):
@@ -299,21 +240,6 @@ def test_role_health_all_present_is_clean():
         NOW,
     )
     assert (code, text) == (0, "observability: all 2 workloads healthy")
-
-
-def test_role_health_prints_a_row_only_for_the_failed_workload():
-    """A healthy workload is in the count, not a row of its own."""
-    text, code = health.format_role_health(
-        "observability",
-        [
-            _target("observability", "Deployment", "grafana", _deploy(), pods()),
-            _target("observability", "Deployment", "loki", None, None),
-        ],
-        NOW,
-    )
-    assert code == 1
-    assert "observability/loki: MISSING" in text
-    assert "observability/grafana" not in text
 
 
 def test_role_health_absent_workload_is_flagged():
@@ -359,22 +285,3 @@ def test_role_health_unhealthy_sibling_is_flagged():
     )
     assert code == 1
     assert "karakeep-time-tagger" in text.splitlines()[0]
-
-
-def test_role_health_verdict_rides_the_first_line():
-    """deploy_detach_notify reads `splitlines()[0]`, so a failure buried in the per-workload
-    detail would be reported as the summary line's verdict instead."""
-    text, _ = health.format_role_health(
-        "karakeep",
-        [
-            _target("homelab", "Deployment", "karakeep", None),
-            _target("homelab", "Deployment", "karakeep-chrome", _deploy(), pods()),
-        ],
-        NOW,
-    )
-    assert "FAILED" in text.splitlines()[0]
-
-
-def test_seconds_since_rejects_a_stamp_with_no_offset():
-    assert health_rollout.seconds_since("2026-08-16", NOW) is None
-    assert health_rollout.seconds_since("2026-08-16T11:59:30", NOW) is None

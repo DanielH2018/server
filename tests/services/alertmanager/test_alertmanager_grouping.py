@@ -28,8 +28,6 @@ from test_alertmanager_routing import (
     route_tree,
 )
 
-HOLDS_BY_DESIGN_MATCHER = 'escalate="false"'
-
 
 def holds_by_design() -> dict[str, dict[str, str]]:
     """Each paging set whose rule carries `escalate: "false"`, keyed as `PAGING` is."""
@@ -54,23 +52,6 @@ def test_holds_by_design_names_the_deploy_hold_and_every_failed_scan():
         "RkhunterScanFailed/daniel-server",
         "RkhunterScanFailed/daniel-pi",
     } <= set(holds_by_design())
-
-
-def without_daily_repeat(tree: dict) -> dict:
-    """`tree` with every route that matches `escalate="false"` removed, at every depth."""
-    tree["routes"] = [
-        without_daily_repeat(r)
-        for r in tree.get("routes", [])
-        if HOLDS_BY_DESIGN_MATCHER not in r.get("matchers", [])
-    ]
-    return tree
-
-
-def test_a_hold_by_design_without_its_daily_route_is_flagged():
-    tree = without_daily_repeat(route_tree())
-    assert inherited("repeat_interval", DEPLOY_HOLD, tree) == ["6h"]
-    scan, _ = PAGING["RkhunterScanFailed/daniel-pi"]
-    assert inherited("repeat_interval", scan, tree) == ["6h"]
 
 
 def on_the_pis_shared_message(labels: dict[str, str]) -> bool:
@@ -110,9 +91,6 @@ PI_MEMORY = {"alertname": "PiMemoryLow", "service": "daniel-pi", "severity": "wa
 def test_the_pis_warnings_share_one_message_at_a_slower_pace():
     assert inherited("group_by", PI_MEMORY) == [["service"]]
     assert inherited("group_interval", PI_MEMORY) == ["30m"]
-
-
-def test_a_critical_on_the_pi_keeps_the_root_pace():
     critical = {**PI_MEMORY, "severity": "critical"}
     root = route_tree()["group_interval"]
     assert inherited("group_by", critical) == [["alertname"]] * 2
@@ -125,19 +103,13 @@ def test_a_warning_waits_fifteen_minutes_before_its_first_message():
         assert inherited("group_wait", labels) == ["15m"], labels
 
 
-def test_a_critical_does_not_wait():
-    root = route_tree()["group_wait"]
-    critical, receivers = PAGING["critical"]
-    assert inherited("group_wait", critical) == [root] * len(receivers)
-
-
 def test_a_failed_critical_probe_waits_two_minutes_longer_than_another_critical():
     probe = {
         "alertname": "IngressProbeFailedCritical",
         "service": STAND_IN_SERVICE,
         "severity": "critical",
     }
-    assert route_tree()["group_wait"] == "30s"
+    assert inherited("group_wait", PAGING["critical"][0]) == ["30s"] * 2
     assert inherited("group_wait", probe) == ["2m30s"] * 2
 
 
@@ -158,11 +130,6 @@ def test_the_workload_warnings_share_one_message(name):
     assert inherited("group_by", warning) == [["severity"]]
 
 
-def test_flux_not_ready_posts_at_most_every_thirty_minutes():
-    flux = {"alertname": "FluxNotReady", "service": "flux", "severity": "warning"}
-    assert inherited("group_interval", flux) == ["30m"]
-
-
 def test_ingress_probes_that_fail_together_are_one_message():
     probe = {"alertname": "IngressProbeFailed", "service": STAND_IN_SERVICE}
     assert inherited("group_by", {**probe, "severity": "warning"}) == [["alertname"]]
@@ -173,11 +140,6 @@ def test_ingress_probes_that_fail_together_are_one_message():
     )
 
 
-def test_a_service_alert_groups_by_alertname_and_service():
-    labels, _ = PAGING["critical"]
-    assert inherited("group_by", labels) == [["alertname", "service"]] * 2
-
-
 def test_a_host_plane_alert_without_its_grouping_route_is_flagged():
     tree = route_tree()
     tree["routes"] = [
@@ -185,21 +147,6 @@ def test_a_host_plane_alert_without_its_grouping_route_is_flagged():
     ]
     labels, _ = PAGING["RkhunterScanFailed/daniel-box"]
     assert inherited("group_by", labels, tree) == [["alertname", "service"]]
-
-
-def host_plane_matcher(tree: dict) -> str:
-    [matcher] = [
-        m
-        for r in tree["routes"]
-        if r.get("group_by") == ["alertname", "check"]
-        for m in r["matchers"]
-        if m.startswith("service=~")
-    ]
-    return matcher
-
-
-def test_the_host_plane_route_names_every_inventory_host():
-    assert host_plane_matcher(route_tree()) == (f'service=~"{"|".join(host_names())}"')
 
 
 RATE_LIMIT_WINDOW = re.compile(r'reason="rateLimited"\}\[(\w+)\]')

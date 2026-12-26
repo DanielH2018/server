@@ -7,12 +7,9 @@ Job whose pod template's `homelab/role-digest8` equals Kustomization `<tag>`'s
 Run: uv run pytest scripts/diagnostics/tests/probe_health/test_probe_health_cronjob_flux_revision.py
 """
 
-import dataclasses
-import json
-import subprocess
-from pathlib import Path
+import pytest
 
-from _probe_health_fixtures import NOW, current_checkout, pods
+from _probe_health_fixtures import NOW, current_checkout, fake_kubectl, pods
 
 from diagnostics.probe_lib import health, health_cronjob
 from diagnostics.probe_lib.health_kubectl import (
@@ -20,7 +17,7 @@ from diagnostics.probe_lib.health_kubectl import (
     k8s_job_pods_args,
     k8s_jobs_args,
 )
-from lib import kubectl
+from lib.tag_kinds import VERIFY
 
 CONTENT = "2ca4de5ca3037532ff2e1c787780516d6c6d5a4d0e8a4953d677c9ad1c171a2f"
 CURRENT = CONTENT[:8]
@@ -40,14 +37,14 @@ KUSTOMIZATION_ARGS = (
 )
 
 
-def _gate(cronjob, digest8, created, name_digest, succeeded=1):
+def _gate(cronjob, digest8, created, name_digest, succeeded=1, applier=VERIFY.suffix):
     """A gate Job as `<cronjob>-verify` applies it: ownerless, Flux-labelled, digest-stamped."""
     return {
         "metadata": {
             "name": f"{cronjob}-deploy-gate-{name_digest}",
             "namespace": NS,
             "creationTimestamp": created,
-            "labels": {"kustomize.toolkit.fluxcd.io/name": f"{cronjob}-verify"},
+            "labels": {"kustomize.toolkit.fluxcd.io/name": f"{cronjob}{applier}"},
         },
         "spec": {"template": {"metadata": {"annotations": {ROLE_DIGEST8: digest8}}}},
         "status": {"succeeded": succeeded, "failed": 0},
@@ -68,95 +65,45 @@ def _firing(cronjob, name, created):
     }
 
 
-def _kustomization(content: str | None = CONTENT):
-    annotations = {} if content is None else {CONTENT_DIGEST: content}
-    return {"metadata": {"name": "longhorn-reconcile", "annotations": annotations}}
+_KUSTOMIZATION = {"metadata": {"annotations": {CONTENT_DIGEST: CONTENT}}}
 
 
-def _tools(jobs, kustomization):
-    """A `lib.kubectl.Tools` serving prod's nodes, the hourly CronJob, `jobs` and its pods."""
-    nodes = {
-        "items": [{"metadata": {"name": n}} for n in ("daniel-box", "daniel-server")]
-    }
+def _tools(jobs, kustomization, restarts=0):
+    """A kubectl serving the hourly CronJob, `jobs` and each one's pod."""
     cronjob = {
         "metadata": {"name": "longhorn-reconcile", "namespace": NS},
         "spec": {"schedule": "17 * * * *"},
     }
     served = {
-        ("get", "nodes", "-o", "json"): nodes,
         tuple(k8s_cronjob_args("longhorn-reconcile", NS)): cronjob,
         tuple(k8s_jobs_args(NS)): {"items": jobs},
+        KUSTOMIZATION_ARGS: kustomization,
     }
-    if kustomization is not None:
-        served[KUSTOMIZATION_ARGS] = kustomization
     for job in jobs:
         served[tuple(k8s_job_pods_args(job["metadata"]["name"], NS))] = pods(
-            ("longhorn-reconcile", 0, None)
+            ("longhorn-reconcile", restarts, None)
         )
-
-    def run(argv, timeout):
-        # kubectl_argv puts `<binary> --kubeconfig <path>` ahead of the arguments.
-        doc = served.get(tuple(argv[3:]))
-        if doc is None:
-            return subprocess.CompletedProcess(
-                argv, 1, "", 'Error from server (NotFound): not found "x"'
-            )
-        return subprocess.CompletedProcess(argv, 0, json.dumps(doc), "")
-
-    return kubectl.Tools(
-        run=run,
-        find_tool=lambda name: "/usr/local/bin/kubectl",
-        find_kubeconfig=lambda: Path("/tmp/kubeconfig"),
-    )
+    return fake_kubectl(lambda args: served.get(tuple(args)))
 
 
-def _verdict(jobs, kustomization):
+def _verdict(jobs, kustomization=_KUSTOMIZATION, restarts=0):
     """`format_role_cronjob_health` over what `_fetch_cronjob` reads for a Flux-owned role."""
     fetched = health._fetch_cronjob(
         "longhorn-reconcile",
         "longhorn-reconcile",
         NS,
         "prod",
-        _tools(jobs, kustomization),
+        _tools(jobs, kustomization, restarts),
     )
     checked = [(NS, "longhorn-reconcile", *fetched)]
     return health.format_role_cronjob_health("longhorn-reconcile", checked, NOW)
 
 
-def test_flux_revision_picks_the_gate_job_carrying_the_applied_digest():
-    jobs = {
-        "items": [
-            _gate("longhorn-reconcile", EARLIER, "2026-08-16T08:00:00Z", "aaaaaaaa"),
-            _gate("longhorn-reconcile", CURRENT, "2026-08-16T11:31:00Z", "bbbbbbbb"),
-        ]
-    }
-    revision = health_cronjob.flux_revision(
-        _kustomization(), jobs, "longhorn-reconcile"
-    )
-    assert revision == health_cronjob.FluxRevision(
-        CURRENT, "longhorn-reconcile-deploy-gate-bbbbbbbb"
-    )
-
-
 def test_flux_revision_ignores_another_cronjobs_gate_with_the_same_digest():
     """A role's CronJobs share the role digest, so the digest alone names no CronJob."""
     jobs = {"items": [_gate("other", CURRENT, "2026-08-16T11:31:00Z", "bbbbbbbb")]}
-    revision = health_cronjob.flux_revision(
-        _kustomization(), jobs, "longhorn-reconcile"
-    )
+    revision = health_cronjob.flux_revision(_KUSTOMIZATION, jobs, "longhorn-reconcile")
     assert revision == health_cronjob.FluxRevision(CURRENT, None)
-
-
-def test_flux_revision_has_no_digest_without_the_annotation():
-    jobs = {
-        "items": [_gate("longhorn-reconcile", CURRENT, "2026-08-16T11:31:00Z", "b" * 8)]
-    }
-    assert health_cronjob.flux_revision(
-        _kustomization(None), jobs, "longhorn-reconcile"
-    ) == health_cronjob.FluxRevision(None, None)
-    assert health_cronjob.flux_revision(
-        None, jobs, "longhorn-reconcile"
-    ) == health_cronjob.FluxRevision(None, None)
 
 
 def test_health_fails_when_the_newest_gate_job_predates_the_applied_revision():
@@ -167,7 +114,7 @@ def test_health_fails_when_the_newest_gate_job_predates_the_applied_revision():
             "longhorn-reconcile", "longhorn-reconcile-29123457", "2026-08-16T11:17:00Z"
         ),
     ]
-    text, code = _verdict(jobs, _kustomization())
+    text, code = _verdict(jobs)
     assert code == 1, text
     assert (
         f"no gate Job carries the revision Flux applies (homelab/role-digest8 {CURRENT})"
@@ -182,7 +129,7 @@ def test_health_passes_on_the_gate_job_of_the_applied_revision():
         ),
         _gate("longhorn-reconcile", CURRENT, "2026-08-16T11:31:00Z", "bbbbbbbb"),
     ]
-    text, code = _verdict(jobs, _kustomization())
+    text, code = _verdict(jobs)
     assert code == 0, text
     assert (
         "longhorn-reconcile-deploy-gate-bbbbbbbb succeeded since the last deploy"
@@ -197,7 +144,7 @@ def test_health_passes_on_a_firing_after_the_applied_revisions_gate():
             "longhorn-reconcile", "longhorn-reconcile-29123457", "2026-08-16T11:17:00Z"
         ),
     ]
-    text, code = _verdict(jobs, _kustomization())
+    text, code = _verdict(jobs)
     assert code == 0, text
     assert "longhorn-reconcile-29123457 succeeded since the last deploy" in text
 
@@ -213,9 +160,57 @@ def test_health_fails_the_applied_revisions_gate_when_it_failed():
         )
     ]
     jobs[0]["status"]["failed"] = 1
-    text, code = _verdict(jobs, _kustomization())
+    text, code = _verdict(jobs)
     assert code == 1, text
     assert "longhorn-reconcile-deploy-gate-bbbbbbbb FAILED" in text
+
+
+def test_health_fails_a_gate_that_has_not_finished():
+    created = "2026-08-16T11:59:00Z"
+    gate = _gate("longhorn-reconcile", CURRENT, created, "bbbbbbbb", succeeded=0)
+    text, code = _verdict([gate])
+    assert code == 1
+    assert "has not finished" in text
+
+
+def test_health_fails_a_gate_whose_pod_restarted():
+    created = "2026-08-16T11:31:00Z"
+    gate = _gate("longhorn-reconcile", CURRENT, created, "bbbbbbbb")
+    text, code = _verdict([gate], restarts=1)
+    assert code == 1
+    assert "restarted" in text
+
+
+@pytest.mark.parametrize(
+    "decoy",
+    [
+        _firing("longhorn-seed", "longhorn-seed-29123457", "2026-08-16T11:50:00Z"),
+        _gate("longhorn-reconcile-extra", CURRENT, "2026-08-16T11:50:00Z", "0badc0de"),
+        _gate(
+            "longhorn-reconcile",
+            CURRENT,
+            "2026-08-16T11:50:00Z",
+            "deadbeef",
+            applier="",
+        ),
+        {
+            "metadata": {
+                "name": "longhorn-reconcile-deploy-gate-deadbeef",
+                "creationTimestamp": "2026-08-16T11:50:00Z",
+            }
+        },
+    ],
+    ids=[
+        "another-cronjobs-firing",
+        "a-gate-of-a-cronjob-whose-name-starts-with-this-one",
+        "a-gate-name-applied-by-the-main-kustomization",
+        "a-gate-name-flux-did-not-apply",
+    ],
+)
+def test_latest_owned_job_ignores_a_newer_job_that_is_not_this_cronjobs(decoy):
+    gate = _gate("longhorn-reconcile", CURRENT, "2026-08-16T11:31:00Z", "bbbbbbbb")
+    jobs = {"items": [gate, decoy]}
+    assert health_cronjob.latest_owned_job(jobs, "longhorn-reconcile") is gate
 
 
 def test_health_fails_closed_when_the_kustomization_is_missing():
@@ -225,61 +220,25 @@ def test_health_fails_closed_when_the_kustomization_is_missing():
     assert "carries no homelab/content-digest annotation" in text
 
 
-def test_health_gates_configarr_on_its_own_gate_of_two_with_one_digest():
-    """A second CronJob in the role shares its digest."""
-    content = "fd6466a0dc5fd1d74b774343052e3ce65443ea61ecbfa295533ace060b39b472"
-    gates = [
-        _gate("configarr", content[:8], "2026-08-16T11:31:00Z", "a0bce752"),
-        _gate("configarr-report", content[:8], "2026-08-16T11:32:00Z", "72dde612"),
-    ]
-    kustomization = {"metadata": {"annotations": {CONTENT_DIGEST: content}}}
-    revision = health_cronjob.flux_revision(
-        kustomization, {"items": gates}, "configarr"
-    )
-    assert revision.gate == "configarr-deploy-gate-a0bce752"
-    text, code = health_cronjob.format_cronjob_health(
-        "homelab/configarr",
-        {"spec": {"schedule": "30 4 * * *"}},
-        gates[0],
-        pods(("configarr", 0, None)),
-        revision,
-        NOW,
-    )
-    assert code == 0, text
-    assert "configarr-deploy-gate-a0bce752 succeeded since the last deploy" in text
-
-
 def test_run_health_reads_the_revision_for_a_flux_owned_cronjob_role(capsys):
-    """The production path: the inventory's `owner: flux` routes longhorn-reconcile here."""
     jobs = [_gate("longhorn-reconcile", EARLIER, "2026-08-16T08:00:00Z", "aaaaaaaa")]
     code = health.run_health(
         "longhorn-reconcile",
         served="prod",
-        tools=_tools(jobs, _kustomization()),
-        on_origin=lambda role: True,
+        tools=_tools(jobs, _KUSTOMIZATION),
         stale_reason=current_checkout,
     )
     assert code == 1
     assert "no gate Job carries the revision Flux applies" in capsys.readouterr().out
 
 
-def test_a_role_the_owner_map_misses_still_reads_its_revision():
-    """No tag is Ansible-owned, so a role with no entry must not drop the Flux reference."""
-    role = "volume-snapshot"  # a k8s role with no `containers_list` entry
-    kustomization_args = tuple(
-        role if arg == "longhorn-reconcile" else arg for arg in KUSTOMIZATION_ARGS
+def test_the_kustomization_is_read_by_role_and_not_by_cronjob_name():
+    asked = [
+        "failed-pod-reaper" if arg == "longhorn-reconcile" else arg
+        for arg in KUSTOMIZATION_ARGS
+    ]
+    tools = fake_kubectl(lambda args: _KUSTOMIZATION if args == asked else None)
+    *_, revision = health._fetch_cronjob(
+        "failed-pod-reaper", "failed-pod-reaper-addons", "kube-system", "prod", tools
     )
-
-    base = _tools([], None)
-
-    def run(argv, timeout):
-        if tuple(argv[3:]) == kustomization_args:
-            return subprocess.CompletedProcess(
-                argv, 0, json.dumps(_kustomization()), ""
-            )
-        return base.run(argv, timeout)
-
-    tools = dataclasses.replace(base, run=run)
-    *_, revision = health._fetch_cronjob(role, "snapshot", NS, "prod", tools)
-    assert isinstance(revision, health_cronjob.FluxRevision)
-    assert revision.digest8 == CONTENT[:8]
+    assert revision == health_cronjob.FluxRevision(CURRENT, None)

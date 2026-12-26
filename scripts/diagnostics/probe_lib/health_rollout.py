@@ -57,7 +57,7 @@ class Workload:
         ready: `readyReplicas`, or `numberReady`.
         available: `availableReplicas`, or `numberAvailable`.
         replicas: `status.replicas`, which counts old and new pods together; 0 when absent.
-        pod_labels: The pod template's labels, else `spec.selector.matchLabels`.
+        pod_labels: The pod template's labels.
     """
 
     daemonset: bool
@@ -94,9 +94,7 @@ class Workload:
             ready=ready,
             available=available,
             replicas=_count(status, "replicas"),
-            pod_labels=template
-            or (spec.get("selector") or {}).get("matchLabels")
-            or {},
+            pod_labels=template or {},
         )
 
     @property
@@ -123,9 +121,9 @@ class Workload:
         query. The rollout half of the gate still sees them, because that half reads the
         workload's own replica counts rather than this query.
 
-        Falls back to the selector, and is "" for a workload carrying neither, which the k8s
-        API rejects, so it is unreachable. `k8s_pods_args` reads "" as its `app=<name>` guess:
-        an empty `-l` would query every pod in the namespace.
+        It is "" for a pod template with no labels, which the k8s API rejects, so it is
+        unreachable. `k8s_pods_args` reads "" as its `app=<name>` guess: an empty `-l` would
+        query every pod in the namespace.
         """
         return ",".join(f"{k}={v}" for k, v in sorted(self.pod_labels.items()))
 

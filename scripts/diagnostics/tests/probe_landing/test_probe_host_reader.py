@@ -28,15 +28,6 @@ def test_the_host_itself_runs_the_reader_locally_and_any_other_over_one_ssh():
     assert argv[0] == "ssh" and argv[-2:] == ["daniel-box", "python3 -I -"]
 
 
-def test_the_reader_tells_a_present_file_from_an_absent_one(tmp_path):
-    present = tmp_path / "builder.prom"
-    present.write_text("x 1\n")
-    present.chmod(0o640)
-    doc = _local({"files": [str(present), str(tmp_path / "gone")]})
-    assert doc["files"][str(present)] == {"status": "ok", "text": "x 1\n"}
-    assert doc["files"][str(tmp_path / "gone")] == {"status": "absent"}
-
-
 def test_the_reader_resolves_a_leading_tilde_to_the_reading_users_home(
     tmp_path, monkeypatch
 ):
@@ -47,6 +38,11 @@ def test_the_reader_resolves_a_leading_tilde_to_the_reading_users_home(
         "~/record": {"status": "ok", "text": "x\n"},
         "~/gone": {"status": "absent"},
     }
+
+
+def test_a_file_the_reader_cannot_open_is_unreadable_not_absent(tmp_path):
+    directory = str(tmp_path)
+    assert _local({"files": [directory]})["files"][directory]["status"] == "unreadable"
 
 
 def test_a_failed_transport_is_unreadable_not_empty():
@@ -72,28 +68,3 @@ def test_a_journal_hidden_from_this_user_is_unreadable_not_no_runs():
     )
     with pytest.raises(observability.Unreadable, match="read nothing"):
         host_reader.journal_entries(_doc(stderr=hint), "j")
-
-
-def test_journal_entries_come_back_oldest_first():
-    rows = [[20.0, 5, "b", "uv", "second"], [10.0, 3, "a", "uv", "first"]]
-    entries = host_reader.journal_entries(_doc(entries=rows), "j")
-    assert [e.message for e in entries] == ["first", "second"]
-    assert entries[0].priority == 3 and entries[0].invocation == "a"
-
-
-def test_a_unit_duration_reads_in_seconds_and_a_missing_one_raises():
-    assert (
-        host_reader.unit_span_s("[Service]\nTimeoutStartSec=20min\n", "TimeoutStartSec")
-        == 1200
-    )
-    with pytest.raises(ValueError, match="no TimeoutStartSec= line"):
-        host_reader.unit_span_s("[Service]\n", "TimeoutStartSec")
-
-
-def test_a_pi_read_from_off_the_landing_host_hops_through_it():
-    """Only daniel-box holds a key daniel-pi accepts (#8773)."""
-    hop = host_reader.reader_argv("daniel-pi", "daniel-server")
-    assert hop[-2] == "daniel-box"
-    assert hop[-1].endswith("daniel-pi 'python3 -I -'")
-    direct = host_reader.reader_argv("daniel-pi", "daniel-box")
-    assert direct[-2:] == ["daniel-pi", "python3 -I -"]

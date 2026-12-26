@@ -11,7 +11,7 @@ in `SUBCOMMANDS`, whose order is the order `probe.py --help` lists them in.
 None for a subcommand that only streams a `curl` pipeline through `curl_pipeline.plan()`. A
 subcommand with an exit clause is flagged "verdict". `probe.py`'s `main()` dispatches through
 the registry, and `scripts/diagnostics/tests/probe_landing/test_probe_registry.py` checks that
-the registry, the parser and the `probe_lib` modules agree.
+every `probe_lib` module with an entry point is in it.
 
 This module defines no `run_*` function of its own, so `lib.cli_registry.package_entry_points`
 does not count it among the subcommand backends.

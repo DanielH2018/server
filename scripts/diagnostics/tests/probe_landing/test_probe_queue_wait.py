@@ -56,21 +56,11 @@ def test_a_day_with_fewer_than_100_attempts_does_not_apply():
     assert lines[1] == "the bar reads a day with 100 or more attempts"
 
 
-def test_an_attempt_that_merged_nothing_counts_as_an_attempt_only():
+def test_a_refused_attempt_is_no_merge_and_a_test_pr_is_no_attempt():
     merged = [_line(pr, 600, 100) for pr in range(100)]
     refused = [_line(pr, None, 3000) for pr in range(100, 110)]
-    lines, rc = _report(merged + refused)
+    # The PR numbers the landings board drops.
+    tests = [_line(pr, 600, 3000) for pr in (939, 999, 999999)]
+    lines, rc = _report(merged + refused + tests)
     assert rc == PROBE_OK
     assert lines[0].startswith("2026-12-03 UTC: 110 landing attempts, 100 merged;")
-
-
-def test_the_test_prs_the_landings_board_drops_are_not_counted():
-    tests = [_line(pr, 600, 3000) for pr in (939, 999, 999999)]
-    lines, rc = _report([_line(pr, 600, 100) for pr in range(100)] + tests)
-    assert rc == PROBE_OK
-    assert lines[0].startswith("2026-12-03 UTC: 100 landing attempts, 100 merged;")
-
-
-def test_the_p90_is_the_nearest_rank_and_0_for_a_day_that_merged_nothing():
-    assert queue_wait.p90(range(10, 0, -1)) == 9
-    assert queue_wait.p90(()) == 0

@@ -26,7 +26,6 @@ import argparse
 import re
 import time
 from collections.abc import Callable
-from pathlib import Path
 
 from diagnostics.probe_lib.cli_parser import Subcommand
 from diagnostics.probe_lib import core
@@ -74,10 +73,10 @@ def samples(text: str) -> list[tuple[str, dict[str, str], float]]:
     return out
 
 
-def fetch_deadline_s(units_dir: Path = UNITS_DIR) -> int:
+def fetch_deadline_s() -> int:
     """How old the last fetch may be before it is stale: two timer periods plus a run's ceiling."""
-    timer = (units_dir / "homelab-builder.timer").read_text()
-    service = (units_dir / "homelab-builder.service.j2").read_text()
+    timer = (UNITS_DIR / "homelab-builder.timer").read_text()
+    service = (UNITS_DIR / "homelab-builder.service.j2").read_text()
     return 2 * unit_span_s(timer, "OnUnitActiveSec") + unit_span_s(
         service, "TimeoutStartSec"
     )

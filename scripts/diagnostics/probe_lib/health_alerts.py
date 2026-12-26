@@ -181,7 +181,6 @@ def _get_json(
 def prom_query(
     promql: str,
     endpoint: Callable[[], tuple[str, str | None]] | None = None,
-    fetch: Callable[..., JsonValue] | None = None,
     get: Callable[..., tuple[int, str]] | None = None,
     sleep: Callable[[float], None] | None = None,
     window: RetryWindow | None = None,
@@ -191,8 +190,6 @@ def prom_query(
     Args:
         promql: the instant query.
         endpoint: returns `(base_url, resolve_pin)`; defaults to `observability.prom_endpoint`.
-        fetch: returns the parsed body of `(url, resolve=)`. When given, it replaces the
-            status-aware read and its 429 retry.
         get: returns `(http_status, body)` for `(url, resolve=)`, status 0 for a failed curl;
             defaults to `core.get_status`.
         sleep: the backoff sleep; defaults to `time.sleep`.
@@ -205,16 +202,13 @@ def prom_query(
     """
     base, pin = (endpoint or observability.prom_endpoint)()
     url = prom_query_url(base, promql)
-    if fetch is not None:
-        data = fetch(url, resolve=pin)
-    else:
-        data = _get_json(
-            url,
-            pin,
-            get or core.get_status,
-            sleep or time.sleep,
-            window or PROCESS_WINDOW,
-        )
+    data = _get_json(
+        url,
+        pin,
+        get or core.get_status,
+        sleep or time.sleep,
+        window or PROCESS_WINDOW,
+    )
     if not isinstance(data, dict) or data.get("status") != "success":
         raise observability.Unreadable(
             f"Prometheus refused {promql}: {str(data)[:300]}"

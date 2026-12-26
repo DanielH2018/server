@@ -32,6 +32,8 @@ import json
 import re
 import subprocess
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import pytest
 from lib.repo_paths import REPO as REPO_ROOT
@@ -233,6 +235,25 @@ def page_title(report: str) -> str | None:
     return None
 
 
+@contextmanager
+def mcp_session(*args: str) -> Iterator[McpClient]:
+    """An initialized client of `ui_mcp.sh <args>`, closed even when the handshake fails."""
+    client = McpClient([str(WRAPPER), *args])
+    try:
+        client.call(
+            "initialize",
+            {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": {"name": "ui-smoke", "version": "1"},
+            },
+        )
+        client.notify("notifications/initialized")
+        yield client
+    finally:
+        client.close()
+
+
 @pytest.fixture(scope="module")
 def domain() -> str:
     from lib import estate
@@ -248,21 +269,8 @@ def browser():
     so a function-scoped fixture would hit the first-factor endpoint once per service and
     pay a Chromium start each time.
     """
-    client = McpClient([str(WRAPPER)])
-    try:
-        client.call(
-            "initialize",
-            {
-                "protocolVersion": "2024-11-05",
-                "capabilities": {},
-                "clientInfo": {"name": "ui-smoke", "version": "1"},
-            },
-        )
-        client.notify("notifications/initialized")
+    with mcp_session() as client:
         yield client
-    finally:
-        # Unconditional: a failed handshake must not strand a Chromium.
-        client.close()
 
 
 def assert_serves_ui(
@@ -368,18 +376,7 @@ def two_factor_browser(domain):
                 f"{(minted.stderr or minted.stdout).strip()} — {MINT_HINT}"
             )
 
-    client = McpClient([str(WRAPPER), "--two-factor"])
-    try:
-        client.call(
-            "initialize",
-            {
-                "protocolVersion": "2024-11-05",
-                "capabilities": {},
-                "clientInfo": {"name": "ui-smoke-2fa", "version": "1"},
-            },
-        )
-        client.notify("notifications/initialized")
-
+    with mcp_session("--two-factor") as client:
         canary = "longhorn"
         report, _ = client.navigate(f"https://{canary}.local.{domain}/")
         assert "auth.local." not in report, (
@@ -387,8 +384,6 @@ def two_factor_browser(domain):
         )
 
         yield client
-    finally:
-        client.close()
 
 
 @pytest.mark.parametrize(

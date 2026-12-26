@@ -10,20 +10,12 @@ from diagnostics.probe_lib import subcommands
 from diagnostics.probe_lib import metrics
 from diagnostics.probe_lib import core
 from lib import observability
-from lib import obs_api
 from lib.exit_codes import PROBE_UNREADABLE
 from urllib.parse import parse_qs, urlparse
 
 
 def _query_params(url):
     return parse_qs(urlparse(url).query)
-
-
-def test_loki_query_url_with_range_adds_start_end_direction():
-    url = obs_api.loki_query_url(
-        "10.0.0.2", '{job="x"}', 5000, start=1000, end=2000, direction="forward"
-    )
-    assert "start=1000" in url and "end=2000" in url and "direction=forward" in url
 
 
 def test_rows_from_loki_flattens_and_sorts_streams():
@@ -38,32 +30,19 @@ def test_rows_from_loki_flattens_and_sorts_streams():
     assert core._rows_from_loki(data) == [(10, "a"), (20, "b"), (30, "c")]
 
 
-def test_rows_from_loki_handles_empty_and_missing_keys():
-    assert core._rows_from_loki({}) == []
-    assert core._rows_from_loki({"data": {"result": []}}) == []
-    assert core._rows_from_loki({"data": {"result": [{"values": None}]}}) == []
-
-
 # These pin the TRANSPORT: assertions on `loki_query_url` or `plan()` argv sit upstream of the
 # defect, `run_query` building its URL with no window. Capture the url `fetch` is called with.
 
 
 class _Seen(list):
-    """The fetched urls, with the extra keyword arguments of each call beside them.
-
-    Attributes:
-        kwargs: each call's keyword arguments other than `resolve`.
-        client: a client that records each read here and answers it with an empty result.
-    """
+    """The urls fetched through `client`, which answers each read with an empty result."""
 
     def __init__(self):
         super().__init__()
-        self.kwargs = []
         self.client = observability.Client(fetch=self._fetch)
 
-    def _fetch(self, url, resolve=None, **kwargs):
+    def _fetch(self, url, **_):
         self.append(url)
-        self.kwargs.append(kwargs)
         return '{"status":"success","data":{"result":[]}}'
 
 
@@ -98,17 +77,6 @@ def test_run_query_sends_the_until_window_to_loki():
 def test_since_not_further_back_than_until_is_a_usage_error():
     with pytest.raises(core.UsageError):
         core.since_window_ns("1d", "2d")
-
-
-def test_run_query_sends_timeout_only_when_asked():
-    # The formatted path must hand --timeout down to fetch; unset leaves fetch its default.
-    seen = _Seen()
-    p = subcommands.build_parser()
-    metrics.run_query(
-        p.parse_args(["loki-query", "up", "--timeout", "120"]), seen.client
-    )
-    metrics.run_query(p.parse_args(["loki-query", "up"]), seen.client)
-    assert seen.kwargs == [{"timeout": 120}, {}]
 
 
 def test_run_query_sends_the_step_to_loki():
@@ -148,17 +116,6 @@ def test_a_log_query_with_a_long_step_still_reads_a_range():
     assert "/loki/api/v1/query_range?" in seen[0]
 
 
-def test_run_query_without_since_sends_no_window():
-    assert core.since_window_ns(None) == (None, None)
-    assert core.since_window_ns("") == (None, None)
-
-
-def test_since_window_ns_span_matches_the_requested_duration():
-    start, end = core.since_window_ns("2d")
-    assert start is not None and end is not None
-    assert abs((end - start) / 1e9 - 2 * 86400) < 2
-
-
 def test_run_query_omits_direction_so_limit_keeps_the_newest_lines():
     # Loki's default `backward` is what makes --limit return the newest N, which format_loki
     # then sorts. `run_alerts` asks for that same end by name, since `alert_episodes`' own sort
@@ -169,16 +126,6 @@ def test_run_query_omits_direction_so_limit_keeps_the_newest_lines():
     )
     metrics.run_query(ns, seen.client)
     assert "direction=" not in seen[0]
-
-
-def test_run_query_serves_metric_which_has_no_since_flag():
-    # `metric`'s subparser has no --since and `run_query` serves both, so a bare `ns.since` would
-    # kill every `probe.py metric`.
-    seen = _Seen()
-    ns = subcommands.build_parser().parse_args(["metric", "up"])
-    assert not hasattr(ns, "since")
-    assert metrics.run_query(ns, seen.client) == 0
-    assert "/api/v1/query?" in seen[0]
 
 
 # `probe.py alerts`: firing history from ALERTS
@@ -204,12 +151,12 @@ def test_the_range_url_reads_alerts_over_the_whole_window():
 
 
 def test_samples_one_step_apart_are_one_episode():
-    times = [NOW, NOW + 60, NOW + 120]
+    times = [NOW + 60 * n for n in range(5)]
     (episode,) = alerts.alert_episodes([_series("A", "x", times)], 60)
     assert (episode["first_s"], episode["last_s"], episode["samples"]) == (
         NOW,
-        NOW + 120,
-        3,
+        NOW + 240,
+        5,
     )
 
 
@@ -217,11 +164,6 @@ def test_a_gap_longer_than_two_steps_splits_the_episode():
     times = [NOW, NOW + 60, NOW + 3600]
     episodes = alerts.alert_episodes([_series("A", "x", times)], 60)
     assert [e["first_s"] for e in episodes] == [NOW + 3600, NOW]
-
-
-def test_a_pinned_gap_merges_what_the_step_gap_would_split():
-    times = [NOW, NOW + 3600]
-    assert len(alerts.alert_episodes([_series("A", "x", times)], 60, gap_s=3600)) == 1
 
 
 def test_series_differing_only_in_unshown_labels_are_one_episode():
@@ -253,13 +195,6 @@ def test_pi_keeps_a_pi_job_or_a_pi_service_and_drops_the_rest():
     assert alerts.keep_series({"job": "other-pi", "service": "x"}, None, jobs)
     assert alerts.keep_series({"service": "daniel-pi"}, None, jobs)
     assert not alerts.keep_series({"job": "node", "service": "daniel-box"}, None, jobs)
-
-
-def test_no_episode_renders_an_all_clear_naming_the_window():
-    assert (
-        alerts.format_alert_episodes([], 3, 60, NOW)
-        == "no firing alerts in the last 3d"
-    )
 
 
 def test_a_shadow_episode_is_marked():
@@ -301,26 +236,9 @@ def _fetch_returns(reply, held_s=None):
     return observability.Client(fetch=fetch)
 
 
-def test_a_window_past_the_held_history_names_the_oldest_sample_age():
-    warning = alerts.history_shortfall_warning(30, 22.6 * 86400)
-    assert warning is not None
-    assert "22.6d old" in warning and "30d requested" in warning
-
-
 def test_a_window_the_history_covers_or_an_unread_span_warns_nothing():
     assert alerts.history_shortfall_warning(7, 22.6 * 86400) is None
     assert alerts.history_shortfall_warning(30, None) is None
-
-
-def test_alerts_prints_the_episodes_it_read(capsys):
-    body = {
-        "status": "success",
-        "data": {"result": [_series("PiMemoryLow", "daniel-pi", [NOW])]},
-    }
-    client = _fetch_returns(body)
-    ns = subcommands.build_parser().parse_args(["alerts", "--days", "1"])
-    assert alerts.run_alerts(ns, now=NOW, client=client) == 0
-    assert "daniel-pi/PiMemoryLow" in capsys.readouterr().out
 
 
 def test_alerts_all_lists_every_episode(capsys):

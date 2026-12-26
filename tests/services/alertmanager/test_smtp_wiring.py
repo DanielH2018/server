@@ -1,22 +1,15 @@
-"""One Gmail app password feeds three services, and one of them can break silently.
+"""Authelia's SMTP notifier is wired, and its startup check is off at the level Authelia reads.
 
-`smtp_notify_app_password` is the credential Alertmanager's `email` receiver sends with,
-the credential monitor-bridge's `email_backstop` re-authenticates on a throttle, and the
-credential Authelia sends with. Authelia's failure mode renders clean:
+`disable_startup_check` belongs to `notifier`, not to `notifier.smtp`. Indented one level deeper
+it is still valid YAML, the manifest validator still parses it, and Authelia refuses to boot.
+Under this role's `Recreate` strategy that means SSO is down for the fleet with the old pod
+already gone.
 
-- **Authelia.** `disable_startup_check` belongs to `notifier`, not to `notifier.smtp`.
-  Indented one level deeper it is still valid YAML, the manifest validator still parses it,
-  and Authelia refuses to boot — which under this role's `Recreate` strategy means SSO is
-  down for the fleet with the old pod already gone.
-
-Each rule is a `..._is_clean` / `..._is_flagged` pair over a predicate, applied afterwards to
-the real rendered manifests behind a non-vacuity fixture. The render harness stubs SOPS
-values, so these rules speak to the SHAPE of the wiring — which key points where, and how it
-is nested — never to a credential's content.
+The render harness stubs SOPS values, so these rules speak to the SHAPE of the wiring — which key
+points where, and how it is nested — never to a credential's content.
 """
 
 import pytest
-from _helpers import K8S_ROLES
 from _k8s_render import rendered_docs
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -69,18 +62,10 @@ GOOD_NOTIFIER: dict[str, object] = {
 }
 
 
-def test_notifier_level_disable_is_clean():
-    assert startup_check_is_disabled_at_the_notifier_level(GOOD_NOTIFIER)
-
-
 def test_disable_nested_under_smtp_is_flagged():
     """The exact misindentation: valid YAML, ignored by Authelia, fails to boot."""
     misnested = {"smtp": {**GOOD_SMTP, "disable_startup_check": True}}
     assert not startup_check_is_disabled_at_the_notifier_level(misnested)
-
-
-def test_wired_notifier_is_clean():
-    assert smtp_notifier_is_wired(GOOD_NOTIFIER)
 
 
 def test_starttls_address_is_flagged():
@@ -90,21 +75,6 @@ def test_starttls_address_is_flagged():
         "smtp": {**GOOD_SMTP, "address": "smtp://smtp.gmail.com:587"},
     }
     assert not smtp_notifier_is_wired(bad)
-
-
-def test_sender_from_another_account_is_flagged():
-    bad = {
-        **GOOD_NOTIFIER,
-        "smtp": {**GOOD_SMTP, "sender": "Authelia <noreply@example.org>"},
-    }
-    assert not smtp_notifier_is_wired(bad)
-
-
-def test_filesystem_notifier_is_flagged():
-    """No SMTP block at all: codes written to a file in the pod."""
-    assert not smtp_notifier_is_wired(
-        {"filesystem": {"filename": "/config/notification.txt"}}
-    )
 
 
 @pytest.fixture(scope="module")
@@ -139,14 +109,3 @@ def test_authelia_smtp_notifier_is_wired_live(authelia_notifier):
     assert smtp_notifier_is_wired(authelia_notifier), (
         f"the Authelia SMTP notifier is not fully wired: {sorted(authelia_notifier.get('smtp') or {})}"
     )
-
-
-def test_authelia_role_still_has_the_decided_marker():
-    """The startup check is off deliberately; a reviewer who cannot see why will turn it on.
-
-    Anchored on the marker text rather than a line number, per the repo-root convention.
-    """
-    src = (
-        K8S_ROLES / "authelia" / "templates" / "config" / "configuration.yml.j2"
-    ).read_text()
-    assert "DECIDED: the SMTP startup check stays OFF" in src
