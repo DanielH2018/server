@@ -161,8 +161,8 @@ pythonpath = [
   # tests/services/crowdsec imports crowdsec_verify.py by bare name, which otherwise resolves only
   # when a crowdsec role test collected first.
   "k8s/roles/crowdsec/files",
-  # vault-mcp's image ships homelab-mcp's safe_reads.py beside vault_server.py, so its tests
-  # import it from here.
+  # vault-mcp's image ships homelab-mcp's safe_reads.py and refusing_server.py beside
+  # vault_server.py, so its tests import them from here.
   "k8s/roles/homelab-mcp/files",
   "k8s/roles/home-assistant/simulator",
   "scripts/renderer/job_files",
