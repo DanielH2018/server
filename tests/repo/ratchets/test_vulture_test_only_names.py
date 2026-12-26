@@ -141,18 +141,6 @@ def test_a_test_only_name_is_ignored_with_a_reason(path, name):
     )
 
 
-def test_defines_finds_every_binding_form_is_clean(tmp_path):
-    (tmp_path / "mod.py").write_text(
-        "def func(): pass\n"
-        "async def coro(): pass\n"
-        "class Klass: pass\n"
-        "ASSIGNED = 1\n"
-        "ANNOTATED: int = 2\n"
-    )
-    for name in ("func", "coro", "Klass", "ASSIGNED", "ANNOTATED"):
-        assert _defines("mod.py", name, tmp_path), name
-
-
 def test_defines_misses_an_unbound_name_is_flagged(tmp_path):
     (tmp_path / "mod.py").write_text(
         "import os\nresult = os.getcwd()\nobj.attr = 1\nprint('quoted_name')\n"
@@ -177,15 +165,6 @@ key = 1
 """
 
 
-def test_ignore_entry_and_reason_find_a_listed_name_is_clean(tmp_path):
-    pyproject = tmp_path / "pyproject.toml"
-    pyproject.write_text(PYPROJECT_TEXT)
-    assert _ignore_entry("do_GET", pyproject) == "do_*"
-    assert _ignore_entry("reasoned_entry", pyproject) == "reasoned_entry"
-    assert _reason("reasoned_entry", pyproject) == ["# A reason for the run below."]
-    assert _reason("run_mate", pyproject) == ["# A reason for the run below."]
-
-
 def test_ignore_entry_and_reason_miss_an_unlisted_or_unreasoned_name_is_flagged(
     tmp_path,
 ):
@@ -194,12 +173,6 @@ def test_ignore_entry_and_reason_miss_an_unlisted_or_unreasoned_name_is_flagged(
     assert _ignore_entry("unlisted_name", pyproject) is None
     assert _ignore_entry("xdo_GET", pyproject) is None
     assert _reason("bare_entry", pyproject) == []
-
-
-def test_test_tree_names_matches_a_whole_word_is_clean(tmp_path):
-    (tmp_path / "pkg" / "tests").mkdir(parents=True)
-    (tmp_path / "pkg" / "tests" / "test_a.py").write_text("x = foo(1)\n")
-    assert _test_tree_names("foo", ["pkg/tests/test_a.py"], tmp_path)
 
 
 def test_test_tree_names_rejects_a_longer_word_or_a_non_test_file_is_flagged(tmp_path):

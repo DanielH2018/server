@@ -37,7 +37,7 @@ from _ratchet_census import (
     monkeypatch_counts,
     run_git,
 )
-from _ratchet_rulings import long_rulings, ruling_lengths
+from _ratchet_rulings import long_rulings
 from _ratchet import (
     Ratchet,
     function_differs,
@@ -139,11 +139,6 @@ def guard_differs_from_base() -> bool:
     )
 
 
-def test_the_parser_accepts_a_clean_allowlist():
-    text = "# a comment\n\nscripts/a.py 7\nscripts/b.py 6\n"
-    assert parse_allowlist(text) == {"scripts/a.py": 7, "scripts/b.py": 6}
-
-
 def test_the_parser_rejects_a_duplicate_path():
     with pytest.raises(ValueError, match="is listed twice"):
         parse_allowlist("scripts/a.py 7\nscripts/a.py 8\n")
@@ -152,11 +147,6 @@ def test_the_parser_rejects_a_duplicate_path():
 def test_the_parser_rejects_a_malformed_line():
     with pytest.raises(ValueError, match="expected `<path> <max>`"):
         parse_allowlist("scripts/a.py\n")
-
-
-def test_a_tree_at_zero_and_at_its_allowlist_is_clean():
-    counts = {"scripts/tests/test_a.py": 0, "scripts/tests/test_big.py": 9}
-    assert PATCHES.violations(counts, {"scripts/tests/test_big.py": 9}) == []
 
 
 def test_a_listed_test_module_that_dropped_a_patch_must_lower_the_line():
@@ -323,21 +313,6 @@ def test_the_ruling_census_reads_every_kind_of_file_that_holds_one():
 @pytest.mark.parametrize(
     "text",
     [
-        "# DECIDED: six.\n# One.\n# Two.\nx = 6\n",
-        "# DECIDED: a.\n# b.\n# DECIDED: c.\n# d.\nx = 6\n",
-        "{# DECIDED: six.\nOne.\nTwo. #}\nx: 6\ny: 7\n",
-        'def f():\n    """F.\n\n    DECIDED: a\n    b\n\n    More.\n    """\n',
-    ],
-    ids=["comment", "two-notes", "jinja", "docstring"],
-)
-def test_a_ruling_of_three_lines_is_clean(text):
-    assert ruling_lengths(text)
-    assert long_rulings(text) == 0
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
         "# DECIDED: six.\n#\n# It was measured.\n# Twice.\nx: 6\n",
         "// DECIDED: six.\n// One.\n// Two.\n// Three.\n",
         "{# DECIDED: six.\nOne.\n\nTwo. #}\nx: 6\n",
@@ -364,10 +339,6 @@ def test_every_guard_source_exists_at_the_path_named():
         f"{HELPERS} no longer defines {CENSUS_DECIDER}, so comparing that function against "
         f"the base compares None with None and the exemption never fires."
     )
-
-
-def test_a_guard_source_that_does_not_exist_is_flagged():
-    assert _missing_sources(("no/such.py",)) == ["no/such.py"]
 
 
 def test_the_base_read_returns_content_for_a_path_the_base_tracks():

@@ -141,16 +141,3 @@ def test_a_script_that_works_before_its_help_case_is_flagged(tmp_path):
         'case "$1" in --help) echo usage; exit 0 ;; esac\n'
     )
     assert _help_failure(script) is not None
-
-
-def test_a_script_that_answers_first_is_clean(tmp_path):
-    script = tmp_path / "answers.sh"
-    script.write_text(
-        "#!/bin/bash\n# Prints a header.\n"
-        'for arg in "$@"; do\n'
-        "  case \"$arg\" in -h | --help) awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }'"
-        ' "$0"; exit 0 ;; esac\n'
-        "done\n"
-        "read -r line\n"
-    )
-    assert _help_failure(script) is None

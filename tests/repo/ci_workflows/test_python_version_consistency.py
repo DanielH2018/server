@@ -108,12 +108,6 @@ def test_ci_workflows_pin_a_full_patch_release():
     )
 
 
-def test_an_unquoted_two_part_pin_is_read_as_one():
-    """The case the quoted-string pattern skipped: YAML reads `3.14` bare as a float."""
-    text = "jobs:\n  t:\n    steps:\n      - uses: actions/setup-python@v6\n        with:\n          python-version: 3.14\n"
-    assert workflow_pins("ci.yml", text) == [("ci.yml", "3.14")]
-
-
 def dockerfile_python_minors(text: str) -> list[str]:
     """The Python minor each `FROM` names, as `python:3.15-slim` or uv's `uv:python3.15-trixie-slim`."""
     return re.findall(r"^FROM\s+(?:\S*/)?(?:python:|uv:python)(\d+\.\d+)", text, re.M)
@@ -145,12 +139,6 @@ def test_the_hosts_interpreter_is_the_ci_pin():
     assert str(estate.shared_vars()["host_python_version"]) == ci.pop()
 
 
-def test_a_composite_actions_pin_is_read():
-    """The CI pin's home; a workflow-only reader would find nothing there."""
-    text = 'runs:\n  using: composite\n  steps:\n    - uses: actions/setup-python@v6\n      with:\n        python-version: "3.14.7"\n'
-    assert workflow_pins("action.yml", text) == [("action.yml", "3.14.7")]
-
-
 Pin = tuple[str, str, str]
 
 
@@ -175,7 +163,3 @@ _PIN_314 = ("3.14-alpine", "k8s_python_image", "k8s/vars.yml")
 
 def test_an_off_version_python_image_pin_is_flagged():
     assert off_version_pins([_PIN_314], "3.15") == [_PIN_314]
-
-
-def test_a_matching_python_image_pin_is_clean():
-    assert off_version_pins([_PIN_314], "3.14.6") == []

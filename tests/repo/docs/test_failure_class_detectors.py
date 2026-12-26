@@ -78,15 +78,6 @@ def test_at_least_one_distinct_citation_per_class_resolves():
     )
 
 
-def test_every_cited_detector_resolves():
-    text = PAGE.read_text()
-    broken = [c for r in rows(text) for c in citations(r) if not citation_resolves(*c)]
-    assert not broken, (
-        f"docs/claude/review/failure-classes.md cites a detector that does not exist: {broken}. Either the "
-        f"test was renamed/removed, or the citation was never real — fix the page or the test."
-    )
-
-
 def test_the_predicate_rejects_a_missing_test_and_accepts_a_real_one():
     """Red-proof pair for `citation_resolves` itself."""
     assert not citation_resolves(

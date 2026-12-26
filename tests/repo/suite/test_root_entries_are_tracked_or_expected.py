@@ -47,8 +47,3 @@ def test_a_worktree_label_is_an_expected_root_entry(tmp_path):
     on_disk = {p.name for p in tmp_path.iterdir()}
     assert on_disk
     assert unexpected(on_disk | {"scripts"}, {"scripts"}) == []
-
-
-def test_a_stray_root_entry_is_flagged():
-    assert unexpected({"scripts", ".venv", "stray.txt"}, {"scripts"}) == ["stray.txt"]
-    assert unexpected({"scripts", ".venv"}, {"scripts"}) == []

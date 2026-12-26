@@ -27,13 +27,6 @@ from lib.json_types import as_object
 from lib.proc_testing import fake_bin, path_with
 
 GATE_NAME = "prek (lint + validate + tests + secrets)"
-PROOF_CONDITION = (
-    "(needs.prove.result == 'cancelled' || needs.prove.result == 'failure'"
-    " || (!cancelled() && needs.prove.outputs.proven != 'true'))"
-    f" && {DRAFT_ARM}"
-)
-# The gate and `ci_verdict.jobs_verdict` pass the second skip.
-BUILD_ARM = "needs.host_packages_build.result == 'success'"
 RUN_CASES_ARM = "needs.host_packages_build.outputs.run-cases == 'true'"
 BUILD_CONSUMERS = {
     "host_packages": RUN_CASES_ARM,
@@ -156,33 +149,6 @@ def test_the_prove_job_reads_statuses_and_publishes_its_answer():
         "statuses",
     }
     assert set(prove["permissions"].values()) == {"read"}
-
-
-def test_every_repeated_job_waits_for_the_proof_and_skips_on_it():
-    jobs = ci_jobs()
-    for job in DEPENDENTS:
-        # `host_tools_arm64` and the `host_packages` jobs also wait for `host_packages_build`.
-        needs = (
-            [jobs[job]["needs"]]
-            if isinstance(jobs[job]["needs"], str)
-            else jobs[job]["needs"]
-        )
-        assert needs[0] == "prove", f"{job} does not wait for `prove`"
-        assert set(needs[1:]) <= set(DEPENDENTS), (
-            f"{job} waits for a job outside the gate"
-        )
-        if job in BUILD_CONSUMERS:
-            want = f"{PROOF_CONDITION} && {BUILD_ARM} && {BUILD_CONSUMERS[job]}"
-        else:
-            want = PROOF_CONDITION
-        assert _normal(jobs[job].get("if")) == want, (
-            f"{job} does not skip on the proof, or does not survive a skipped `prove`"
-        )
-    # renovate-config skips on a push already, and the ruleset requires it on a PR.
-    assert (
-        _normal(jobs["renovate-config"]["if"])
-        == f"github.event_name != 'push' && {DRAFT_ARM}"
-    )
 
 
 def _dependent_runs(

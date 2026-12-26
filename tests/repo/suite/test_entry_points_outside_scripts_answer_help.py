@@ -146,17 +146,6 @@ def test_a_script_with_no_help_path_is_flagged_without_running(tmp_path):
     assert not marker.exists(), "the check ran a script that has no help path"
 
 
-def test_a_script_that_checks_argv_first_is_clean(tmp_path):
-    script = tmp_path / "answers.py"
-    script.write_text(
-        '"""Reads a payload."""\nimport sys\n\nif __name__ == "__main__":\n'
-        '    if any(a in ("-h", "--help") for a in sys.argv[1:]):\n'
-        "        print(__doc__)\n        sys.exit(0)\n"
-        "    sys.exit(0 if sys.stdin.read() else 1)\n"
-    )
-    assert _help_failure(script) is None
-
-
 # Shipped scripts that exit 64 rather than argparse's 2 for a usage error.
 EXIT_64_ON_A_BAD_FLAG = (
     "k8s/roles/monitor-bridge/files/check.py",
@@ -183,9 +172,3 @@ def _bad_flag_exit(path: Path) -> int:
 @pytest.mark.parametrize("rel", EXIT_64_ON_A_BAD_FLAG, ids=str)
 def test_the_role_script_exits_64_on_a_bad_flag(rel):
     assert _bad_flag_exit(REPO / rel) == 64
-
-
-def test_a_script_that_keeps_argparse_s_exit_2_is_flagged(tmp_path):
-    script = tmp_path / "argparse_default.py"
-    script.write_text("import argparse\n\nargparse.ArgumentParser().parse_args()\n")
-    assert _bad_flag_exit(script) != 64

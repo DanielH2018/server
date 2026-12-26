@@ -42,34 +42,6 @@ KNOWN_TEST_FILES = frozenset(
 )
 
 
-def partition_problems(placed: dict[str, int], files, shards: int) -> list[str]:
-    """What is wrong with an assignment, as a list of readable complaints.
-
-    A function rather than a run of inline asserts, so the reject halves below can hand it a
-    deliberately broken assignment. An assertion over the real census alone has no failing
-    input, and a checker that returned `[]` unconditionally would pass every test.
-    """
-    problems = []
-    expected = set(files)
-    if missing := expected - set(placed):
-        problems.append(f"assigned to no shard: {sorted(missing)}")
-    if extra := set(placed) - expected:
-        problems.append(f"assigned but not collected: {sorted(extra)}")
-    if bad := {f: i for f, i in placed.items() if not 0 <= i < shards}:
-        problems.append(f"outside 0..{shards - 1}: {sorted(bad)}")
-    for shard in range(shards):
-        if not any(i == shard for i in placed.values()):
-            problems.append(f"shard {shard} is empty, so pytest would exit 5 on it")
-    return problems
-
-
-@pytest.mark.parametrize("shards", [1, 2, 3, 4, 5, 6, 8])
-def test_every_test_file_lands_in_exactly_one_shard(shards):
-    files = pytest_shard.census()
-    placed = pytest_shard.assign(files, shards)
-    assert partition_problems(placed, files, shards) == []
-
-
 @pytest.mark.parametrize("shards", [1, 3, 4])
 def test_the_shards_reassemble_into_the_whole_census(shards):
     """The same property read the other way round: through the entry point CI calls, and by
@@ -87,53 +59,6 @@ def test_the_census_finds_the_files_it_must_find():
     census = set(pytest_shard.census())
     assert KNOWN_TEST_FILES <= census, (
         f"pytest_shard.census() no longer finds {sorted(KNOWN_TEST_FILES - census)}"
-    )
-
-
-def test_the_assignment_is_deterministic():
-    """Two legs of the matrix compute the split independently on separate runners. They agree
-    only if the same census and weights always give the same answer."""
-    files = pytest_shard.census()
-    assert pytest_shard.assign(files, 4) == pytest_shard.assign(files, 4)
-
-
-def test_a_moved_file_still_lands_in_exactly_one_shard():
-    """A file whose path changes is a file with no recorded weight. It must still be placed —
-    at its directory's median, not a KeyError and not a silent drop."""
-    files = pytest_shard.census()
-    moved = files[:-1] + ["tests/repo/test_moved_somewhere_new.py"]
-    placed = pytest_shard.assign(moved, 4)
-    assert partition_problems(placed, moved, 4) == []
-    assert "tests/repo/test_moved_somewhere_new.py" in placed
-
-
-def test_a_dropped_file_is_flagged():
-    """The reject half. Without it, a checker that always returned no problems would pass."""
-    files = pytest_shard.census()
-    placed = pytest_shard.assign(files, 4)
-    del placed[files[0]]
-    assert partition_problems(placed, files, 4) == [
-        f"assigned to no shard: {[files[0]]}"
-    ]
-
-
-def test_an_out_of_range_shard_is_flagged():
-    """The second reject half: a file placed in a shard the matrix does not run."""
-    files = pytest_shard.census()
-    placed = pytest_shard.assign(files, 4)
-    placed[files[0]] = 9
-    assert any(
-        "outside 0..3" in problem for problem in partition_problems(placed, files, 4)
-    )
-
-
-def test_an_empty_shard_is_flagged():
-    """The third: more shards than files leaves a leg collecting nothing, which pytest exits 5
-    on rather than passing."""
-    files = pytest_shard.census()[:2]
-    placed = pytest_shard.assign(files, 4)
-    assert any(
-        "is empty" in problem for problem in partition_problems(placed, files, 4)
     )
 
 

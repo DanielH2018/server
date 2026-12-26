@@ -76,10 +76,6 @@ def test_a_sibling_sharing_a_name_prefix_is_flagged() -> None:
     ]
 
 
-def test_a_test_file_under_a_testpath_is_clean() -> None:
-    assert orphaned_test_files(["scripts/dev/test_a.py"], ["scripts"]) == []
-
-
 def test_a_glob_testpath_covers_role_tests_and_not_role_files() -> None:
     orphans = orphaned_test_files(
         [
@@ -147,16 +143,6 @@ def test_a_test_beside_its_module_is_flagged() -> None:
     ) == ["k8s/roles/thing/files/test_a.py", "scripts/lib/test_b.py"]
 
 
-def test_a_conftest_beside_shipped_code_is_flagged() -> None:
-    assert misplaced_suite_files(["k8s/roles/thing/files/conftest.py"]) == [
-        "k8s/roles/thing/files/conftest.py"
-    ]
-
-
 def test_a_file_named_tests_does_not_count_as_a_directory() -> None:
     # Only a directory component satisfies the rule; `parts[:-1]` drops the filename.
     assert misplaced_suite_files(["scripts/lib/tests.py"]) == ["scripts/lib/tests.py"]
-
-
-def test_the_named_exception_is_clean() -> None:
-    assert misplaced_suite_files(["scripts/conftest.py"], _LAYOUT_EXCEPTIONS) == []

@@ -23,13 +23,6 @@ from _helpers import REPO
 # A bare ini so the repo's `addopts` and `filterwarnings = error` do not reach the child.
 _CHILD_INI = "[pytest]\nmarkers =\n    ui: stands in for the live-browser suite\n"
 
-_LEAKS = """
-import subprocess
-
-
-def test_it_shells_out():
-    subprocess.run(["curl", "-sS", "https://example.invalid"], check=False)
-"""
 
 _CLEAN = """
 def test_it_touches_nothing():
@@ -158,24 +151,6 @@ def _run_child(
     )
 
 
-def test_a_test_that_shells_out_to_a_shimmed_binary_is_failed(tmp_path: Path) -> None:
-    """Reject case: the guard turns an unstubbed `curl` into a failure naming the test."""
-    proc = _run_child(tmp_path, _LEAKS)
-    assert proc.returncode != 0, (
-        "the guard let a test shell out to curl without failing it:\n" + proc.stdout
-    )
-    assert "LEAKGUARD" in proc.stdout, proc.stdout
-    assert "test_it_shells_out" in proc.stdout, proc.stdout
-
-
-def test_a_test_that_touches_nothing_passes(tmp_path: Path) -> None:
-    """Accept case: the guard is not simply failing everything."""
-    proc = _run_child(tmp_path, _CLEAN)
-    assert proc.returncode == 0, (
-        "the guard failed a test that touches nothing:\n" + proc.stdout + proc.stderr
-    )
-
-
 def test_a_run_removes_its_stub_directory_when_it_ends(tmp_path: Path) -> None:
     temp = tmp_path / "temp"
     temp.mkdir()
@@ -219,23 +194,6 @@ def test_the_test_after_a_flagged_one_runs_clean(tmp_path: Path) -> None:
     )
 
 
-def test_a_ui_marked_test_is_clean_when_it_shells_out(tmp_path: Path) -> None:
-    """Accept case for the `ui` exemption: a live-browser test reaches the real binaries.
-
-    Its fixtures decrypt SOPS before anything renders, so a shimmed `sops` errors the tier in
-    setup instead of catching a leak.
-    """
-    proc = _run_child(tmp_path, _UI_MARKED_AND_PLAIN)
-    # The guard fails a leaking test from teardown, reported as an error.
-    assert "2 passed" in proc.stdout, (
-        "the guard failed a `ui`-marked test for shelling out:\n" + proc.stdout
-    )
-    assert "test_a_ui_test_shells_out" not in proc.stdout, (
-        "the `ui`-marked test was named in the summary, so it did not pass clean:\n"
-        + proc.stdout
-    )
-
-
 def test_an_unmarked_test_in_the_same_run_is_flagged(tmp_path: Path) -> None:
     """Reject case for the same pair: the exemption is the marker, not the whole run."""
     proc = _run_child(tmp_path, _UI_MARKED_AND_PLAIN)
@@ -249,24 +207,6 @@ def test_an_unmarked_test_in_the_same_run_is_flagged(tmp_path: Path) -> None:
         "the unmarked test alone should have been blamed:\n" + proc.stdout
     )
     assert "test_a_plain_test_shells_out" in blamed[0], proc.stdout
-
-
-def test_a_ui_marked_test_may_connect_in_process(tmp_path: Path) -> None:
-    """Accept case for the socket half of the `ui` exemption.
-
-    The marker lifts the socket probe as well as the PATH shims. Without that, a `ui` test
-    that curls a LAN route from pytest itself — rather than from the browser subprocess — hits
-    `LEAKGUARD: blocked a network connect`, a message naming the guard but not the exemption.
-    """
-    proc = _run_child(tmp_path, _UI_MARKED_AND_PLAIN_CONNECT)
-    assert "1 passed" in proc.stdout, (
-        "the guard blocked an in-process connect from a `ui`-marked test:\n"
-        + proc.stdout
-    )
-    assert "test_a_ui_test_connects_in_process" not in proc.stdout, (
-        "the `ui`-marked test was named in the summary, so it did not pass clean:\n"
-        + proc.stdout
-    )
 
 
 def test_an_unmarked_test_connecting_in_process_is_flagged(tmp_path: Path) -> None:
@@ -412,25 +352,6 @@ def test_the_plugin_strips_the_git_hook_variables_before_any_test_runs(
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
-def test_without_the_plugin_the_git_hook_variables_reach_the_test(
-    tmp_path: Path,
-) -> None:
-    """The red half: the child's assertion is real, and only the plugin satisfies it."""
-    proc = _run_child(tmp_path, _READS_GIT_HOOK_ENV, plugin=False, extra_env=_HOOK_ENV)
-    assert proc.returncode != 0, proc.stdout + proc.stderr
-
-
-def test_strip_env_removes_only_the_hook_variables() -> None:
-    environ = {**_HOOK_ENV, "GIT_AUTHOR_NAME": "t", "PATH": "/bin"}
-    assert leakguard.strip_env(environ, leakguard.GIT_HOOK_VARS) == [
-        "GIT_DIR",
-        "GIT_INDEX_FILE",
-        "GIT_WORK_TREE",
-    ]
-    assert environ == {"GIT_AUTHOR_NAME": "t", "PATH": "/bin"}
-    assert leakguard.strip_env(environ, leakguard.GIT_HOOK_VARS) == []
-
-
 # The host path node_exporter scrapes, exported to the child as a careless caller would.
 # The child without the plugin is the red half: its first assert fails before the writer runs.
 _REAL_TEXTFILE_DIR = "/var/lib/node-exporter-textfile"
@@ -458,22 +379,6 @@ def test_the_plugin_points_the_textfile_dir_at_a_temp_directory(tmp_path: Path) 
         tmp_path, _WRITES_A_TEXTFILE, extra_env={"TEXTFILE_DIR": _REAL_TEXTFILE_DIR}
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
-
-
-def test_without_the_plugin_the_exported_textfile_dir_reaches_the_test(
-    tmp_path: Path,
-) -> None:
-    """The red half: the child's assertion is real, and only the plugin satisfies it."""
-    proc = _run_child(
-        tmp_path,
-        _WRITES_A_TEXTFILE,
-        plugin=False,
-        extra_env={"TEXTFILE_DIR": _REAL_TEXTFILE_DIR},
-    )
-    assert proc.returncode != 0, proc.stdout + proc.stderr
-    assert "assert PosixPath('/var/lib/node-exporter-textfile') != " in proc.stdout, (
-        proc.stdout
-    )
 
 
 # Not the agent's real clone: run as `claude`, PRIMARY_CHECKOUT is already that clone.

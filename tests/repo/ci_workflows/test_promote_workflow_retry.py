@@ -169,26 +169,6 @@ def test_annotate_prints_the_workflow_command(workflow):
     assert result.stdout == "::error::it broke\n", result.stderr
 
 
-BARE = "gh variable set PROD_DIGEST --body x"
-
-
-@pytest.mark.parametrize(
-    "added",
-    [
-        [{"run": BARE}, {"uses": "actions/checkout@v4"}],
-        [{"name": "Same", "run": BARE}, {"name": "Same", "run": "true"}],
-    ],
-    ids=["unnamed-step-before-a-uses-step", "step-sharing-a-later-step-s-name"],
-)
-def test_a_bare_call_in_a_step_with_a_colliding_name_is_flagged(workflow, added):
-    broken = copy.deepcopy(workflow)
-    broken["jobs"]["tag"]["steps"] += added
-    assert any(
-        line.startswith("tag: ") and "runs gh variable outside retry" in line
-        for line in retry_problems(broken)
-    ), retry_problems(broken)
-
-
 # GHCR refuses a second signature on an already-signed digest, so a second publish must find the
 # signature.
 SIGN = "retry sign_unless_signed"

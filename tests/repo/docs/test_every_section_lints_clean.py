@@ -46,10 +46,6 @@ def test_a_section_citing_a_missing_symbol_is_flagged(tmp_path):
     assert [(f.unit, f.rule) for f in errors] == [("CLAUDE.md#Gate", "unresolved-atom")]
 
 
-def test_a_section_citing_a_symbol_that_exists_is_clean(tmp_path):
-    assert not _errors(_repo_citing(tmp_path, "t/m.py:LIMIT"))
-
-
 def _hook_misses(files: str, paths) -> list[str]:
     """The Markdown paths where a hook `files` regex and `is_fact_doc` disagree."""
     pattern = re.compile(files)

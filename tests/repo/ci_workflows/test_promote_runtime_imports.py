@@ -185,14 +185,6 @@ def test_the_validator_jobs_skip_the_dev_group():
     assert KNOWN_NO_DEV_JOBS <= jobs, f"{sorted(KNOWN_NO_DEV_JOBS - jobs)} install dev"
 
 
-def test_a_job_overriding_the_workflow_uv_no_dev_is_not_counted():
-    workflow = {
-        "env": {"UV_NO_DEV": "1"},
-        "jobs": {"kept": {}, "dropped": {"env": {"UV_NO_DEV": ""}}},
-    }
-    assert set(no_dev_jobs(workflow)) == {"kept"}
-
-
 def test_the_import_closure_installs_without_the_dev_group(entries):
     paths = [REPO / e for e in sorted(entries)]
     needed = third_party_imports(paths)

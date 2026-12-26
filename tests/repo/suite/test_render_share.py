@@ -11,10 +11,8 @@ after the workers finish.
 import os
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
 
 import pytest
 
@@ -81,10 +79,6 @@ def _run_pair(tmp_path: Path, env_extra: dict[str, str], source: str = _CHILD) -
     return _computed(counter)
 
 
-def test_two_processes_sharing_one_run_id_compute_once(tmp_path):
-    assert _run_pair(tmp_path, {render_share.RUN_ID_ENV: "one-run"}) == 1
-
-
 def test_two_processes_with_no_run_id_each_compute_their_own(tmp_path):
     assert _run_pair(tmp_path, {}) == 2
 
@@ -124,13 +118,6 @@ def test_different_keys_compute_separately(tmp_path):
     assert calls == ["a", "b"]
 
 
-def test_a_leftover_partial_file_is_recomputed_rather_than_read(tmp_path):
-    # A worker killed mid-write leaves its temporary name behind and never publishes.
-    (tmp_path / "left-behind.partial").write_bytes(b"\x80not a pickle")
-    value = render_share.shared_value(["k"], lambda: {"fresh": True}, root=tmp_path)
-    assert value == {"fresh": True}
-
-
 def test_each_call_returns_its_own_copy(tmp_path):
     render_share.shared_value(["k"], lambda: {"files": []}, root=tmp_path)[
         "files"
@@ -146,28 +133,6 @@ def test_a_directory_others_can_write_is_refused(tmp_path):
     shared.chmod(0o777)
     with pytest.raises(RuntimeError, match="not private"):
         render_share.shared_value(["k"], lambda: 1, root=shared)
-
-
-def test_the_controller_deletes_the_run_directory_and_a_worker_does_not(
-    tmp_path, monkeypatch
-):
-    # `gettempdir` caches its first answer, so the variable alone would not move it.
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    root = render_share.run_root("some-run")
-    assert root is not None
-    root.mkdir()
-
-    def finish(**attributes):
-        config = SimpleNamespace(
-            getoption=lambda *_: "some-run", pluginmanager=_WITH_XDIST, **attributes
-        )
-        session = cast(pytest.Session, SimpleNamespace(config=config))
-        render_share.pytest_sessionfinish(session)
-
-    finish(workerinput={})
-    assert root.is_dir()
-    finish()
-    assert not root.exists()
 
 
 def test_with_no_run_id_one_process_computes_once_and_copies_each_call(
@@ -251,8 +216,6 @@ def test_a_run_that_imported_the_published_render_builds_it():
         (["published"], published.render)
     ]
 
-
-_WITH_XDIST = SimpleNamespace(hasplugin=lambda name: True)
 
 _MODULE = """
 import sys

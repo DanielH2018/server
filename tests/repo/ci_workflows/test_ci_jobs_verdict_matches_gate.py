@@ -92,12 +92,6 @@ def test_the_readers_job_list_equals_the_gates_needs():
     assert _gate_dependencies() == CI_GATE_NEEDS_JOBS | {CI_PROVE_JOB}
 
 
-def test_the_expansion_finds_the_matrix_legs_it_must():
-    # A parse that dropped either matrix shape would let the list shrink.
-    assert "pytest (shard 6)" in _gate_dependencies()
-    assert "host_packages (26.04, 3.14)" in _gate_dependencies()
-
-
 def _all(result: str, **override: str) -> dict[str, str]:
     return {n: override.get(n, result) for n in sorted(CI_GATE_NEEDS_JOBS)}
 

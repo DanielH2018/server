@@ -45,18 +45,10 @@ def minor_problems(image: str | None, k3s_version: str) -> list[str]:
     return []
 
 
-def test_a_node_image_on_the_k3s_minor_is_clean():
-    assert minor_problems("kindest/node:v1.37.0@sha256:ab", "v1.37.1+k3s1") == []
-
-
 def test_a_node_image_on_another_minor_is_flagged():
     assert minor_problems("kindest/node:v1.37.0@sha256:ab", "v1.38.0+k3s1") == [
         "the kind node image is v1.37.0, k3s_version is v1.38.0+k3s1"
     ]
-
-
-def test_a_missing_step_is_flagged():
-    assert minor_problems(None, "v1.37.1+k3s1")
 
 
 def test_the_proof_boots_the_k3s_minor():

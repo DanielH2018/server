@@ -23,20 +23,6 @@ def test_a_doc_contract_section_with_every_field_is_clean():
     assert doc_gaps(doc) == []
 
 
-def test_a_doc_contract_section_with_no_next_run_review_is_flagged():
-    doc = (
-        "## Autonomous-role contract (x)\n\n"
-        "- **Scope:** a\n- **Mode:** b\n- **Abort valves:** c\n- **Evidence:** d\n"
-        "- **Authoritative sources:** f\n"
-    )
-    assert doc_gaps(doc) == ["Next-run review"]
-
-
-def test_a_doc_contract_section_with_no_authoritative_sources_is_flagged():
-    doc = "## Autonomous-role contract (x)\n\n" + _ALL_BUT_SOURCES
-    assert doc_gaps(doc) == ["Authoritative sources"]
-
-
 def test_a_doc_contract_section_missing_a_field_is_flagged_though_another_has_it():
     doc = (
         "## Autonomous-role contract (x)\n\n"

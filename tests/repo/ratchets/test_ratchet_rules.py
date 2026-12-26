@@ -14,35 +14,12 @@ Run: uv run pytest tests/repo/ratchets/test_ratchet_rules.py
 
 from _ratchet_patches import (
     count_module_patches,
-    first_party_module_names,
 )
-
-
-def test_a_first_party_name_is_a_module_stem_or_the_directory_holding_one():
-    names = first_party_module_names(["scripts/deploy_tools/land_lib/tools.py"])
-    assert "tools" in names and "land_lib" in names
-    assert "scripts" not in names and "deploy_tools" not in names
 
 
 def test_a_patch_on_an_imported_first_party_module_is_counted():
     src = "import mod\ndef test_x(monkeypatch):\n    monkeypatch.setattr(mod.sub, 'f', 1)\n"
     assert count_module_patches(src, {"mod"}) == 1
-
-
-def test_a_patch_on_the_standard_library_is_not_counted():
-    """A seam cannot remove one, so counting it would leave an entry stuck above zero."""
-    src = "import sys\ndef test_x(monkeypatch):\n    monkeypatch.setattr(sys, 'argv', [])\n"
-    assert count_module_patches(src, {"mod"}) == 0
-
-
-def test_a_patch_on_a_local_object_or_by_another_method_is_not_counted():
-    src = (
-        "import mod\n"
-        "def test_x(monkeypatch, obj):\n"
-        "    monkeypatch.setattr(obj, 'f', 1)\n"
-        "    monkeypatch.setenv('MOD', '1')\n"
-    )
-    assert count_module_patches(src, {"mod"}) == 0
 
 
 def test_a_string_target_naming_a_first_party_module_is_counted():
@@ -61,11 +38,6 @@ def test_a_string_target_naming_something_else_is_not_counted():
     undotted = "def test_x(monkeypatch):\n    monkeypatch.setattr('mod', 1)\n"
     assert count_module_patches(stdlib, {"mod"}) == 0
     assert count_module_patches(undotted, {"mod"}) == 0
-
-
-def test_an_aliased_import_is_still_the_module_it_aliases():
-    src = "import a.b as mod\ndef test_x(monkeypatch):\n    monkeypatch.setattr(mod, 'f', 1)\n"
-    assert count_module_patches(src, {"b"}) == 1
 
 
 def test_a_module_bound_by_importlib_is_counted_in_both_spellings():

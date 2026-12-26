@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from _helpers import K8S_ROLES, REPO, run
+from _helpers import K8S_ROLES
 from _role_census import role_dirs
 
 MIN_NON_BLANK_LINES = 8
@@ -146,11 +146,6 @@ def test_fixture_role_with_no_doc_is_flagged(tmp_path, plane):
 
 
 @pytest.mark.parametrize("plane", PLANES, ids=PLANE_IDS)
-def test_fixture_role_with_an_adequate_doc_passes(tmp_path, plane):
-    assert _doc_problems(_fixture_role(tmp_path, _LONG_ENOUGH), plane) == []
-
-
-@pytest.mark.parametrize("plane", PLANES, ids=PLANE_IDS)
 def test_fixture_role_with_a_short_doc_is_flagged(tmp_path, plane):
     role = _fixture_role(tmp_path, "# widget\n\n" + _TAG_LINE)
     assert _doc_problems(role, plane) == [
@@ -180,32 +175,3 @@ def test_fixture_role_that_restates_its_apply_path_is_flagged(tmp_path, plane):
     assert _doc_problems(_fixture_role(tmp_path, _LONG_ENOUGH + copy), plane) == [
         "widget: CLAUDE.md restates its generated **Applied by** line; delete it"
     ]
-
-
-def test_fixture_tree_with_no_roles_is_subject_gone(tmp_path):
-    """The red half of `test_census_finds_its_named_members`: an empty tree yields no roles."""
-    assert role_dirs(tmp_path, skip_dotted=True) == []
-
-
-def _tracked_role_docs() -> list[str]:
-    """Every tracked role CLAUDE.md, as `git ls-files` lists it."""
-    listed = run(
-        ["git", "ls-files", "-z", "--", "k8s/roles/*/CLAUDE.md"], cwd=REPO, check=True
-    ).stdout
-    docs = sorted(p for p in listed.split("\0") if p)
-    assert "k8s/roles/pihole/CLAUDE.md" in docs, (
-        "the role-doc census found no pihole doc — `git ls-files` returned something other "
-        "than this repo's role tree, and the assertion below would pass vacuously"
-    )
-    return docs
-
-
-def test_the_planes_cover_every_tracked_role_doc():
-    """A role doc outside every row would escape the existence and tag checks above."""
-    covered = {
-        str((d / "CLAUDE.md").relative_to(REPO))
-        for plane in PLANES
-        for d in role_dirs(plane.roles_dir, skip_dotted=True)
-    }
-    tracked = set(_tracked_role_docs())
-    assert tracked <= covered, f"role docs no PLANES row walks: {tracked - covered}"

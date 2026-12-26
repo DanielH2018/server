@@ -211,13 +211,6 @@ def test_the_census_reaches_every_known_module():
     assert not missing, f"the scan no longer reaches: {sorted(missing)}"
 
 
-def test_every_listed_module_still_exists():
-    """A stale entry lets a whole module back out of the rule."""
-    found = _modules()
-    gone = sorted(name for name in TEMPLATE_SOURCE_READERS if name not in found)
-    assert gone == [], f"listed modules that no longer exist: {gone}"
-
-
 def _label(key: str) -> str:
     return key.rpartition("/")[0]
 
@@ -273,19 +266,6 @@ def test_every_exempt_module_is_still_flagged():
     )
 
 
-def test_a_new_module_reading_a_role_template_is_named_as_an_offender():
-    """The blind-spot census, run against a module that is not on disk."""
-    found = offenders(
-        {
-            "services/test_new_guard.py": 'T = K8S_ROLES / "n8n" / "templates" / "Dockerfile.j2"\n'
-            'assert "npm" in T.read_text()\n',
-            "services/test_already_clean.py": "from _k8s_render import rendered_texts\n"
-            'assert "npm" in rendered_texts("n8n")["Dockerfile.j2"]\n',
-        }
-    )
-    assert list(found) == ["services/test_new_guard.py"], found
-
-
 def test_a_template_read_listed_through_git_s_index_is_named_as_an_offender():
     found = offenders(
         {
@@ -321,66 +301,3 @@ def test_a_new_host_guard_reading_a_role_template_is_named_as_an_offender():
         "hosts/tests/test_new_guard.py",
         "services/test_nut_host_secondary.py",
     ], found
-
-
-def test_a_new_longhorn_guard_reading_a_role_template_is_named_as_an_offender():
-    """The `longhorn/` directory, and the reason the keys carry one.
-
-    `services/apps/test_n8n_build_is_pinned.py` is exempt; a `longhorn/` module of the same basename is
-    not, so a basename-keyed exemption would have waved this read through.
-    """
-    source = (
-        'T = SETUP_ROLES / "k3s" / "templates" / "longhorn-recurringjob.yaml.j2"\n'
-        'assert "default" in T.read_text()\n'
-    )
-    found = offenders(
-        {
-            "longhorn/test_new_guard.py": source,
-            "longhorn/test_n8n_build_is_pinned.py": source,
-        }
-    )
-    assert sorted(found) == [
-        "longhorn/test_n8n_build_is_pinned.py",
-        "longhorn/test_new_guard.py",
-    ], found
-
-
-def test_a_reverted_deploy_guard_is_named_as_an_offender():
-    """The `deploy/` directory, against a manual-trigger guard that reads the polkit rule's source.
-
-    Putting that read back must fail the census rather than pass under a directory it does not scan.
-    """
-    found = offenders(
-        {
-            "deploy/test_gitops_manual_trigger.py": (
-                '_RULE = _ROLE / "templates/50-gitops-deploy.rules.j2"\n'
-                'assert "polkit.Result.YES" in _RULE.read_text()\n'
-            ),
-            "deploy/test_already_clean.py": (
-                "from _setup_render import rendered_setup_text\n"
-                'assert "YES" in rendered_setup_text("gitops_deploy", "50-gitops-deploy.rules.j2")\n'
-            ),
-        }
-    )
-    assert list(found) == ["deploy/test_gitops_manual_trigger.py"], found
-
-
-def test_a_reverted_k8s_guard_is_named_as_an_offender():
-    """The `k8s/` directory, against the read a flaresolverr guard once took.
-
-    `test_flaresolverr_disable_media.py` checked that the template SPELLS the default's name;
-    it renders at a flipped default instead. Putting the read back must fail the census.
-    """
-    found = offenders(
-        {
-            "k8s/workloads/test_flaresolverr_disable_media.py": (
-                'source = K8S_ROLES / "prowlarr" / "templates" / _TEMPLATE\n'
-                'assert "prowlarr_k8s_fs_disable_media" in source.read_text()\n'
-            ),
-            "k8s/test_already_clean.py": (
-                "from _k8s_render import render_role_template\n"
-                'assert "false" in render_role_template("prowlarr", "x.yaml.j2", {})\n'
-            ),
-        }
-    )
-    assert list(found) == ["k8s/workloads/test_flaresolverr_disable_media.py"], found

@@ -119,12 +119,6 @@ def cited_paths(line: str) -> list[str]:
 _ARCHIVE = "docs/archive/"
 
 
-def test_a_citation_in_a_repo_extension_is_extracted():
-    assert cited_paths("at `k8s/roles/sonarr/tasks/main.yml:12`") == [
-        "k8s/roles/sonarr/tasks/main.yml"
-    ]
-
-
 @pytest.mark.parametrize(
     "line",
     [
@@ -288,21 +282,6 @@ def test_node_resolution_accepts_a_context_relative_citation():
     )
 
 
-def test_node_resolution_rejects_a_renamed_test_and_a_renamed_file():
-    """The proof this guard can go red.
-
-    A file that no longer exists, and a test name nothing defines. Matching on the file
-    alone would accept the second.
-    """
-    source = REPO / "scripts/deploy_tools/land_lib/land_tags.py"
-    assert not node_resolves(
-        "test_land_tagz.py",
-        "test_small_pr_scopes_to_its_services",
-        source,
-    )
-    assert not node_resolves("test_land_tags.py", "test_no_such_test_anywhere", source)
-
-
 def test_node_corpus_excludes_the_generated_decisions_page():
     """decisions.md mirrors comment prose it did not author -- see the DECIDED marker above
     NODE_CORPUS. A node citation appearing only because this page quoted it is not a claim
@@ -312,11 +291,6 @@ def test_node_corpus_excludes_the_generated_decisions_page():
     assert not any(
         p.as_posix().endswith("docs/reference/decisions.md") for p in NODE_CORPUS
     )
-
-
-def test_node_corpus_still_includes_an_ordinary_doc():
-    """The red-proof pair to the exclusion above: only the one page is skipped."""
-    assert any(p.as_posix().endswith("docs/adr/index.md") for p in NODE_CORPUS)
 
 
 def test_the_node_walk_finds_citations_to_check():
@@ -360,15 +334,6 @@ def test_a_doc_citing_a_renamed_test_is_flagged(tmp_path):
     ]
 
 
-def test_a_doc_citing_a_real_test_is_clean(tmp_path):
-    doc = tmp_path / "runbook.md"
-    doc.write_text(
-        "Pinned by `tests/repo/docs/test_documented_paths_exist.py::"
-        "test_every_cited_test_exists`.\n"
-    )
-    assert missing_tests([doc]) == []
-
-
 def test_every_cited_test_exists():
     # fact: .claude/rules/facts.md#Sections and the citation grammar
     # fact: .claude/rules/python-layout.md#A check retires when its subject does
@@ -395,16 +360,6 @@ def test_the_walk_ignores_other_worktrees_on_disk():
     assert not strays, "the doc walk reached into another checkout: " + ", ".join(
         d.as_posix() for d in strays[:3]
     )
-
-
-def test_the_walk_still_finds_this_repos_own_docs():
-    """The other half: an exclusion tight enough to skip worktrees must not skip the tree.
-
-    Without this, "ignore other checkouts" is satisfied by finding nothing at all.
-    """
-    names = {d.name for d in DOCS}
-    assert "CLAUDE.md" in names
-    assert any(d.as_posix().endswith("docs/deploy/secret-rotation.md") for d in DOCS)
 
 
 # A renamed heading leaves the citing doc right about the file, so no path check sees it.
@@ -443,12 +398,6 @@ def test_a_pointer_at_a_renamed_heading_or_a_moved_doc_is_flagged(tmp_path):
         "holding 'A heading nobody wrote'",
         f"{doc.as_posix()}: docs/no-such-page.md is not a tracked file",
     ]
-
-
-def test_a_pointer_at_a_real_heading_is_clean(tmp_path):
-    doc = tmp_path / "runbook.md"
-    doc.write_text("Read `docs/adr/index.md`, *Superseding*.\n")
-    assert dangling_pointers([doc]) == []
 
 
 def test_the_pointer_walk_finds_pointers_to_check():

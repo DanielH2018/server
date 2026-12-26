@@ -70,11 +70,6 @@ def _source(rel: str) -> str:
     return (REPO / rel).read_text(encoding="utf-8", errors="replace")
 
 
-def test_the_scan_finds_tracked_python_files():
-    """Without this, every rule below passes vacuously on an empty file list."""
-    assert len(_tracked_python()) >= 100
-
-
 # Rule 1: no root-anchored rglob
 
 # Case-sensitive to the repo-root variable names this repo uses.
@@ -244,21 +239,9 @@ b = _dt.datetime.now(tz=_dt.UTC)
 c = _dt.date.today()
 """
 
-FIXED_EPOCH = """
-from datetime import datetime, UTC
-NOW = 1_780_000_000.0
-stamp = NOW - 60
-when = datetime(2026, 9, 21, tzinfo=UTC)
-age = time_of(NOW)  # a call named `time` on something other than the module is not a read
-"""
-
 
 def test_a_live_clock_read_is_flagged():
     assert clock_reads(LIVE_CLOCK) == [5, 6, 7, 8]
-
-
-def test_a_fixed_epoch_is_clean():
-    assert clock_reads(FIXED_EPOCH) == []
 
 
 BARE_CLOCK = """

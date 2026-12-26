@@ -210,6 +210,10 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         }
     ),
     allow={
+        "tests/repo/ci_workflows/test_ci_contexts_match_workflows.py": (
+            "a join of await_ci's required contexts against estate/vars.yml's "
+            "ci_required_contexts and ci.yml's job names"
+        ),
         "tests/repo/ci_workflows/test_ci_lint_group.py": (
             "a join of pyproject.toml's lint group and default groups against every "
             "workflow that installs the project"

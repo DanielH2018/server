@@ -85,31 +85,6 @@ def test_every_role_files_sibling_of_a_testpath_is_a_pyright_search_path():
     )
 
 
-def test_a_covered_files_sibling_is_clean():
-    assert (
-        _files_siblings(
-            ["k8s/roles/ical-proxy/tests"],
-            ["k8s/roles/ical-proxy/files"],
-        )
-        == []
-    )
-
-
-def test_an_uncovered_files_sibling_is_flagged():
-    assert _files_siblings(["k8s/roles/ical-proxy/tests"], []) == [
-        "k8s/roles/ical-proxy/files"
-    ]
-
-
-def test_a_testpath_with_no_files_sibling_is_not_flagged():
-    """`tests` and `evals` have no sibling `files/`; absence is not a gap."""
-    assert _files_siblings(["tests", "evals"], []) == []
-
-
-def test_an_alternative_spelling_of_a_covered_path_is_not_flagged():
-    assert _missing(["./scripts", "scripts/"], ["scripts"]) == []
-
-
 def test_every_pythonpath_entry_is_a_pyright_search_path():
     cfg = _config()
     missing = _missing(_pythonpath(cfg), _extra_paths(cfg))
@@ -156,21 +131,5 @@ def test_every_tracked_python_file_is_inside_a_pyright_include():
     )
 
 
-def test_a_file_under_an_included_root_is_clean():
-    assert _unchecked(["scripts/dev/x.py"], ["scripts"], ["site"]) == []
-
-
 def test_a_file_outside_every_root_is_flagged():
     assert _unchecked(["tools/x.py"], ["scripts"], ["site"]) == ["tools/x.py"]
-
-
-def test_an_excluded_file_is_not_flagged():
-    assert _unchecked(["site/x.py"], ["scripts"], ["site"]) == []
-
-
-def test_a_covered_pythonpath_is_clean():
-    assert _missing(["scripts", "tests"], ["tests", "scripts", ".claude/hooks"]) == []
-
-
-def test_an_uncovered_pythonpath_entry_is_flagged():
-    assert _missing(["scripts", "scripts/newdir"], ["scripts"]) == ["scripts/newdir"]

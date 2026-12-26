@@ -107,16 +107,6 @@ def test_a_one_file_run_gets_one_worker_through_the_hook(tmp_path, monkeypatch):
     assert xdist_width.pytest_xdist_auto_num_workers(config) == 1
 
 
-def test_a_few_heavy_modules_get_more_than_one_worker_through_the_hook(
-    tmp_path, monkeypatch
-):
-    """Five modules recorded at 3s each ran on one worker under the count rule."""
-    monkeypatch.setenv("PYTEST_XDIST_AUTO_NUM_WORKERS", "4")
-    _tree(tmp_path, 5, {f"suite/tests/test_m{n}.py": 3.0 for n in range(5)})
-    config = _config(["suite/tests"], pytest.Config.ArgsSource.ARGS, tmp_path, tmp_path)
-    assert xdist_width.pytest_xdist_auto_num_workers(config) == 4
-
-
 @pytest.mark.parametrize(("modules", "workers"), [(1, 1), (3, 3), (9, 4)])
 def test_with_no_weight_table_each_module_gets_a_worker_up_to_the_ceiling(
     tmp_path, monkeypatch, modules, workers

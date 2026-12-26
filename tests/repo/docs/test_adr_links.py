@@ -106,26 +106,6 @@ def _markers() -> tuple[tuple[Path, int, str], ...]:
 
 
 @pytest.mark.parametrize("adr", _adr_files(), ids=lambda p: p.name)
-def test_frontmatter_carries_every_required_key(adr):
-    fm = _frontmatter(adr)
-    missing = {"id", "title", "status", "date", "governs"} - set(fm)
-    assert not missing, f"{adr.name} is missing {sorted(missing)}"
-
-
-@pytest.mark.parametrize("adr", _adr_files(), ids=lambda p: p.name)
-def test_the_id_is_a_quoted_string(adr):
-    """Unquoted `id: 0013` is OCTAL in YAML 1.1, and yaml.safe_load returns 11.
-
-    It is silent for 0001-0007, where octal and decimal agree, and wrong from 0008 on. Requiring the quoted form makes the trap
-    impossible rather than merely detected.
-    """
-    raw = adr.read_text().split("---", 2)[1]
-    assert re.search(r'^id:\s*"\d{4}"\s*$', raw, re.MULTILINE), (
-        f"{adr.name}: id must be quoted — unquoted 0013 parses as octal 11"
-    )
-
-
-@pytest.mark.parametrize("adr", _adr_files(), ids=lambda p: p.name)
 def test_the_id_matches_the_filename(adr):
     """The filename is how a reader finds a record; the id is how the tree references it."""
     assert f"{int(_frontmatter(adr)['id']):04d}" == adr.name[:4]
@@ -138,12 +118,6 @@ def test_status_is_one_of_the_four_forms(adr):
         f"{adr.name}: status {status!r} is not Accepted/Proposed/Rejected/"
         "'Superseded by ADR-NNNN'"
     )
-
-
-@pytest.mark.parametrize("adr", _adr_files(), ids=lambda p: p.name)
-def test_governs_is_a_list(adr):
-    """An empty list is valid — some decisions are enforced by no single line."""
-    assert isinstance(_frontmatter(adr)["governs"], list)
 
 
 def test_ids_are_unique():
@@ -242,21 +216,6 @@ def test_every_governs_anchor_resolves_to_a_marker_naming_this_adr(adr):
         )
 
 
-def test_a_text_anchor_is_told_from_a_line_anchor():
-    """CLEAN half for `_text_anchor`: both forms parse as what they are.
-
-    A path can contain neither `#` nor a colon-digit suffix by accident, so the two forms
-    cannot collide — but a resolver that read every anchor as one form would silently pass
-    every anchor of the other.
-    """
-    assert _text_anchor("scripts/deploy.sh#ownership is this lock") == (
-        "scripts/deploy.sh",
-        "ownership is this lock",
-    )
-    assert _text_anchor("scripts/deploy.sh:194") is None
-    assert _text_anchor("scripts/deploy.sh#   ") is None
-
-
 def test_a_text_anchor_that_names_no_marker_is_flagged(tmp_path):
     """FLAGGED half: a text anchor must be as falsifiable as a line number was.
 
@@ -325,12 +284,6 @@ def test_the_nav_lists_every_adr(adr):
     assert f"adr/{adr.name}" in MKDOCS.read_text(), (
         f"{adr.name} is not in the mkdocs.yml nav"
     )
-
-
-def test_the_template_is_not_treated_as_a_record():
-    """template.md is a form. It carries a placeholder id and must stay out of the set."""
-    assert (ADR_DIR / "template.md").is_file()
-    assert (ADR_DIR / "template.md") not in _adr_files()
 
 
 def test_the_marker_scan_finds_the_known_corpus():

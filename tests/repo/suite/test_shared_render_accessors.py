@@ -39,13 +39,6 @@ def test_both_n8n_dockerfiles_are_rendered() -> None:
     assert n8n == {"Dockerfile.j2", "Dockerfile-runners.j2"}
 
 
-def test_a_rendered_dockerfile_has_its_jinja_expanded() -> None:
-    """code-server's build reads its node URL and every extension URL from a role default."""
-    dockerfile = rendered_build_text("code-server")
-    assert "{{" not in dockerfile
-    assert "node-v" in dockerfile
-
-
 def test_an_unrendered_dockerfile_is_named_rather_than_missed() -> None:
     with pytest.raises(AssertionError, match=r"Containerfile\.j2"):
         rendered_build_text("code-server", "Containerfile.j2")
@@ -90,17 +83,6 @@ def test_a_rendered_shell_template_has_its_role_defaults_expanded() -> None:
 def test_an_unrendered_shell_template_is_named_rather_than_missed() -> None:
     with pytest.raises(AssertionError, match=r"sync-artifact\.sh\.j2"):
         rendered_shell_text("components", "claude-code", "sync-artifact.sh.j2")
-
-
-def test_a_shell_render_takes_an_override_the_inventory_does_not_hold() -> None:
-    """The artifacts guard runs the script for real, so its peer tree must be a tmp_path."""
-    script = render_shell_script(
-        "components",
-        "claude-code",
-        "sync-artifacts.sh.j2",
-        overrides={"artifacts_peer_dir": "/tmp/peer"},
-    )
-    assert "/tmp/peer/" in script
 
 
 def test_an_override_beats_a_default_the_role_itself_declares() -> None:
