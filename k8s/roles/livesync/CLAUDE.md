@@ -78,6 +78,12 @@ Self-hosted LiveSync plugin. See repo-root `CLAUDE.md`.
   image bump that ships one root-owned or off-mode file outside the code directories makes the pass
   fail on the read-only root, and the container exits with nothing logged. When that happens,
   revert the image bump; the claim is untouched, so a volume revert is never the answer.
+- **The pod reaches the internet and DNS, and no private address**, through the `livesync-egress`
+  policy
+  (`tests/k8s/edge/test_internet_only_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
+  CouchDB opens no connection of its own here: each client drives its own replication. A
+  server-side `_replicator` job to a private address needs an entry in the policy's `to_apps`
+  (`scripts/renderer/builders/edge.py:internet_only_egress`).
 - **Smoosh and `_compact` reclaim only MVCC revision bloat, not live chunk growth.** Compare
   `sizes.file` with `sizes.active` in the database info document (`GET /<db>`): compaction helps
   only when `sizes.file` is well above `sizes.active`. When the two are close, the growth is

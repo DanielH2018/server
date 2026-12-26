@@ -1,4 +1,4 @@
-"""livesync's manifests: CouchDB, its `local.ini` and the Service of its entry."""
+"""livesync's manifests: CouchDB, its `local.ini`, its Service and its outbound policy."""
 
 from renderer.builders import edge, workload
 from renderer.builders.payload import payload
@@ -13,6 +13,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "configmap.yaml": [configmap(ctx)],
         "deployment.yaml": [deployment(ctx)],
+        "networkpolicy.yaml": [edge.internet_only_egress(ctx, "livesync")],
         "service.yaml": [edge.default_service(ctx)],
     }
 
