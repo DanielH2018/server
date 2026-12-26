@@ -68,7 +68,8 @@ The gate Job proves one run per revision, so two rules in the observability role
 `k8s/roles/observability/files/rules/pods.yaml` watch the nightly runs.
 
 - **`KarakeepArchivePrunerFailed`** fires an hour after a scheduled run that has not
-  succeeded. The hold outlasts `karakeep_k8s_pruner_deadline_seconds`, so a run in progress
+  succeeded. The Job runs a failed prune once more, which recomputes the list, so one refused API
+  call pages nobody. The hold outlasts `karakeep_k8s_pruner_deadline_seconds`, so a run in progress
   stays quiet.
 - **`KarakeepArchivePrunerNotReporting`** fires when the CronJob has not succeeded in three
   schedule periods. It covers a CronJob that is suspended, gone or no longer scheduling.

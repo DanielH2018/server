@@ -357,7 +357,7 @@ The first two carry `severity="critical"`. The third carries `severity="warning"
 - **`HostUpdateStale`** fires when a host listed in
   `k8s/roles/observability/defaults/main.yml:observability_expected_hosts` reports no
   successful update within its `limit_seconds`. It also fires when the host's exporter is up
-  and serves no success timestamp. A failed fetch writes no metric, so an unreachable
+  and serves no success timestamp. Either must last 5 minutes. A failed fetch writes no metric, so an unreachable
   repository, a stopped `homelab-apt-repo.service`, a firewall rule, a keyring mismatch and a
   stopped timer all end here. Read `systemctl status homelab-updater.timer` and `journalctl -u
   homelab-updater` on the host. A dead exporter does not fire it: that host's `up` at 0 keeps

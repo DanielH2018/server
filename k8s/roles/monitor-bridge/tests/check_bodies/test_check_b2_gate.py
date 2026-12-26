@@ -130,7 +130,7 @@ def test_b2_reachable_caches_failure_and_does_not_reprobe(cfg):
 
     src = FakeSources(get_json=_boom)
     first_ok, _ = checks.b2.check_b2_reachable(cfg, src, now=10_000)
-    # five more cycles inside the interval (INTERVAL=300 -> 25 min of cycles)
+    # The first cycle here reads again to confirm the failure; the other four are inside the interval.
     for offset in (300, 600, 900, 1200, 1500):
         ok, msg = checks.b2.check_b2_reachable(cfg, src, now=10_000 + offset)
         assert ok is False
@@ -138,7 +138,9 @@ def test_b2_reachable_caches_failure_and_does_not_reprobe(cfg):
             "transaction_cap_exceeded" in msg
         )  # cached verdict still reported every cycle
     assert first_ok is False
-    assert len(calls) == 1, "a cached failure must not re-probe: %d calls" % len(calls)
+    assert len(calls) == 2, "a confirmed failure must not re-probe: %d calls" % len(
+        calls
+    )
 
 
 def test_b2_reachable_reprobes_a_transport_failure_next_cycle(cfg):
@@ -203,10 +205,10 @@ def test_b2_reachable_reads_a_spent_class_b_cap_as_down(cfg):
     ok, msg = checks.b2.check_b2_reachable(cfg, src, now=10_000)
     assert ok is False
     assert "Class B probe" in msg and "transaction_cap_exceeded" in msg
-    # Billed, so it holds the full interval like a Class C denial.
+    # Billed, so once confirmed it holds the full interval like a Class C denial.
+    checks.b2.check_b2_reachable(cfg, src, now=10_000 + 300)
     checks.b2.check_b2_reachable(cfg, src, now=10_000 + 1500)
-    assert len(src.queries("get_bytes")) == 1
-    assert src.queries("get_bytes") == [
+    assert src.queries("get_bytes") == 2 * [
         "https://f000.example/file/bkt/%s" % checks.b2.B2_CLASS_B_PROBE_FILE
     ]
 

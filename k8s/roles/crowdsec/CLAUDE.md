@@ -177,7 +177,8 @@ chose the sidecar over a `pods/exec` grant.
   `/staging/var/lib/crowdsec/data/trace`. Without it, every job failed with `mkdir
   /var/lib/crowdsec/data/trace: file exists`.
 - **The scheduler is the jobs' wrapper.** It runs each job as a child process, kills one past its
-  timeout, skips a slot whose previous run is still going, and prints `<UTC time> <pod>
+  timeout, runs a failed job once more before it reports, skips a slot whose previous run is still
+  going, and prints `<UTC time> <pod>
   <tag>: status=<up|down> <summary>` to the container log, flushed per line. It exports the
   remote allowlist, AppSec verify and home allowlist verdicts as gauges on `/metrics` for the
   `pod-producers` rules.
