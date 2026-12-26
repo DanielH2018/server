@@ -84,6 +84,14 @@ does not send the write again
 
 The page has no `land` button, by operator ruling; `docs/deploy/landing/landing-architecture.md` has the history.
 
+## Seeing a page change before a merge
+
+To see this checkout's page with live data, run `uv run python scripts/dev/deploy_ui_preview.py`
+and open the address it prints. Check it at a phone width too. The preview reads the page file on
+each request, passes each read to the running daemon and refuses every write
+(`scripts/dev/tests/repo_tools/test_deploy_ui_preview.py::test_a_write_is_refused_and_never_reaches_the_daemon`).
+It does not run the checkout's daemon, so a change to the daemon's Python does not show in it.
+
 ## Rules for editing the daemon and the page
 
 `docs/deploy/landing/deploy-page.md` describes each panel, under the headings named in italics
