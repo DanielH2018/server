@@ -6,25 +6,18 @@ each PR body `gh pr edit` writes in `run.pr_edits`.
 Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_review_leftovers.py
 """
 
-from _review_fakes import PR, _finding, _pipeline, _report
+from _review_fakes import PR, _finding, _phases, _pipeline, _report, fixed_review
 from dev.fanout_lib.account import AGENT
 from dev.fanout_lib.target import SERVER_TARGET, server_target
 
 
 def _run_leaving_two_findings(tmp_path, target=SERVER_TARGET):
     """A daniel-server batch whose second review leaves two findings its fix round answers."""
-    first = _finding("off by one", confidence=0.9)
     left = [
         _finding("maybe off by one", severity="critical", confidence=0.6),
         _finding("unclear name", severity="medium", confidence=0.7),
     ]
-    reports = [
-        _report(f"Opened {PR}"),
-        _report(structured={"summary": "", "findings": [first]}),
-        _report(f"Fixed. {PR}"),
-        _report(structured={"summary": "", "findings": left}),
-        _report(f"Fixed again. {PR}"),
-    ]
+    reports = [*fixed_review(*left), _report(f"Fixed again. {PR}")]
     pipeline, run = _pipeline(tmp_path, reports, host="daniel-server", target=target)
     pipeline.run_all()
     assert len(pipeline.record.remaining) == 2
@@ -35,7 +28,7 @@ def test_each_public_leftover_is_filed_and_named_in_the_pr_body_with_no_session(
     tmp_path,
 ):
     run = _run_leaving_two_findings(tmp_path)
-    assert [phase for _, _, phase in run.claude][-1] == "fix"
+    assert _phases(run)[-1] == "fix"
     titles = [argv[argv.index("--title") + 1] for argv in run.opened]
     assert titles == ["maybe off by one", "unclear name"]
     severities = [argv[argv.index("--severity") + 1] for argv in run.opened]

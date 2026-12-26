@@ -11,9 +11,8 @@ from dev.fanout_lib.place import main
 from dev.fanout_lib.target import Target
 from lib.git_testing import commit, git_out, init_repo, scrub_process_git_env
 from lib.proc_testing import run as proc_run
-from _fanout_fakes import HOST_KEY, fake_tools, labelled_issue, ok
+from _fanout_fakes import HEADROOM, fake_tools, labelled_issue, ok
 
-HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
 CLAIMED = [labelled_issue(1, "one")]
 
 
@@ -21,10 +20,11 @@ def _launch(tools, tmp_path, *args):
     return main(["launch", *args, "--manifest-root", str(tmp_path)], tools)
 
 
-@pytest.mark.parametrize("adopt", [True, False])
-def test_an_adopted_worktree_checks_out_the_open_prs_head_and_tracks_it(
+@pytest.mark.parametrize("adopt", [True, False], ids=["open-pr", "fresh"])
+def test_only_an_adopted_worktree_checks_out_the_open_prs_head_and_has_an_upstream(
     tmp_path, monkeypatch, adopt
 ):
+    """A fresh branch tracking the base makes a plain `git push` refuse."""
     scrub_process_git_env(monkeypatch)
     origin = init_repo(tmp_path / "origin", initial_commit="base")
     base = git_out(origin, "rev-parse", "HEAD")
@@ -37,23 +37,9 @@ def test_an_adopted_worktree_checks_out_the_open_prs_head_and_tracks_it(
     proc_run(["bash", "-c", worktree_add_command("7", target, adopt)], check=True)
     tree = worktree_path("7", target)
     assert git_out(tree, "rev-parse", "HEAD") == (head if adopt else base)
-    upstream = git_out(tree, "rev-parse", "--abbrev-ref", "@{u}", check=False)
-    assert (upstream == "origin/worktree-fanout-7") is adopt
-
-
-def test_a_fresh_batch_branch_tracks_no_upstream(tmp_path, monkeypatch):
-    """A branch tracking the base makes a plain `git push` refuse, and `gh pr create` misname the head."""
-    scrub_process_git_env(monkeypatch)
-    origin = init_repo(tmp_path / "origin", initial_commit="base")
-    checkout = tmp_path / "checkout"
-    proc_run(["git", "clone", "-q", str(origin), str(checkout)], check=True)
-    target = Target("DanielH2018/dotfiles", str(checkout), "origin/master")
-    proc_run(["bash", "-c", worktree_add_command("7", target)], check=True)
-    tree = worktree_path("7", target)
-    assert (
-        git_out(tree, "config", "--get", "branch.worktree-fanout-7.merge", check=False)
-        == ""
-    )
+    merge = "branch.worktree-fanout-7.merge"
+    upstream = git_out(tree, "config", "--get", merge, check=False)
+    assert upstream == ("refs/heads/worktree-fanout-7" if adopt else "")
 
 
 ABANDONED_PR = "https://github.com/DanielH2018/server/pull/9736"

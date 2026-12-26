@@ -16,10 +16,14 @@ from _review_fakes import (
     PR,
     Killed,
     _finding,
+    _landings,
+    _phases,
     _pipeline,
     _report,
     kill_in,
+    save_record,
     saved_review,
+    unreadable_head,
 )
 from dev.fanout_lib import review_unit
 from dev.fanout_lib.launch import RESUME_FLAG, RESUME_REQUEST
@@ -47,14 +51,6 @@ def _ended(tmp_path, reports, red=True, landed="20261204-000000", **kwargs):
         run.job_logs = {"777": "FAILED test_x.py::test_y - assert 1 == 2\n"}
     run.fix_pushes = True
     return pipeline, run
-
-
-def _phases(run):
-    return [phase for _, _, phase in run.claude]
-
-
-def _landings(run):
-    return [c for c in run.lands if c[0].endswith("land.sh")]
 
 
 def test_a_red_landing_resumes_the_first_session_reviews_the_fix_and_lands(tmp_path):
@@ -98,21 +94,9 @@ def test_a_confident_finding_on_the_fix_holds_the_pr(tmp_path):
     assert not _landings(run)
 
 
-def _unreadable_head(pipeline, run):
-    """Fail each read of the PR's head made after the `ci-fix` phase."""
-    inner = pipeline.run
-
-    def unanswered(argv, stdin):
-        if argv[-2:] == ["--json", "headRefOid"] and "ci-fix" in _phases(run):
-            return subprocess.CompletedProcess(argv, 1, "", "HTTP 502")
-        return inner(argv, stdin)
-
-    pipeline.run = unanswered
-
-
 def test_a_pr_head_unread_after_the_ci_fix_is_recorded_as_an_unread_fix(tmp_path):
     pipeline, run = _ended(tmp_path, [_report(f"Fixed. {PR}"), CLEAN])
-    _unreadable_head(pipeline, run)
+    unreadable_head(pipeline, run, after="ci-fix")
     final = review_unit.run(pipeline, [RESUME_FLAG])
     assert final["result"].startswith(
         "needs input: the PR's head could not be read after the CI fix"
@@ -128,13 +112,12 @@ def _held_ci_fix(tmp_path, red, landed):
     pipeline, run = _ended(
         tmp_path, [_report(f"Fixed again. {PR}"), CLEAN], red=red, landed=landed
     )
-    state = tmp_path / "state"
-    saved = {
-        "head": "aaa",
-        "review_error": "CI fix review: the review session failed (error)",
-        "blocker": "needs input: the review of the CI fix did not complete (error).",
-    }
-    (state / "1345-20261204T000000Z.json").write_text(json.dumps(saved))
+    save_record(
+        tmp_path,
+        head="aaa",
+        review_error="CI fix review: the review session failed (error)",
+        blocker="needs input: the review of the CI fix did not complete (error).",
+    )
     return pipeline, run
 
 
@@ -182,9 +165,7 @@ def test_a_second_red_landing_ends_needs_input_naming_the_checks(tmp_path):
 
 def test_a_resumed_landing_keeps_the_first_reviews_operator_ruling(tmp_path):
     pipeline, run = _ended(tmp_path, [_report(f"Fixed. {PR}"), CLEAN])
-    state = tmp_path / "state"
-    saved = {"head": "bbb", "operator_ask": "Rule on the grant."}
-    (state / "1345-20261204T000000Z.json").write_text(json.dumps(saved))
+    save_record(tmp_path, head="bbb", operator_ask="Rule on the grant.")
     final = review_unit.run(pipeline, [RESUME_FLAG])
     assert not _landings(run)
     assert "the review asks the operator to rule: Rule on the grant." in final["result"]
@@ -192,7 +173,7 @@ def test_a_resumed_landing_keeps_the_first_reviews_operator_ruling(tmp_path):
 
 def test_a_commit_no_review_read_is_reviewed_before_a_green_pr_lands(tmp_path):
     pipeline, run = _ended(tmp_path, [CLEAN], red=False)
-    (tmp_path / "state" / "1345-20261204T000000Z.json").write_text('{"head": "aaa"}')
+    save_record(tmp_path, head="aaa")
     final = review_unit.run(pipeline, [RESUME_FLAG])
     assert final["result"] == f"VERDICT: settled (deployed)\n{PR}"
     assert _phases(run) == ["review"] and len(_landings(run)) == 1
@@ -202,7 +183,7 @@ def test_a_commit_no_review_read_is_reviewed_before_a_green_pr_lands(tmp_path):
 
 def test_a_head_that_only_gained_a_merge_of_master_lands_with_no_review(tmp_path):
     pipeline, run = _ended(tmp_path, [], red=False)
-    (tmp_path / "state" / "1345-20261204T000000Z.json").write_text('{"head": "aaa"}')
+    save_record(tmp_path, head="aaa")
     run.unread = ""
     final = review_unit.run(pipeline, [RESUME_FLAG])
     assert final["result"] == f"VERDICT: settled (deployed)\n{PR}"
@@ -214,7 +195,7 @@ def test_a_head_that_only_gained_a_merge_of_master_lands_with_no_review(tmp_path
 
 def test_a_head_that_dropped_a_reviewed_commit_holds_the_pr(tmp_path):
     pipeline, run = _ended(tmp_path, [], red=False)
-    (tmp_path / "state" / "1345-20261204T000000Z.json").write_text('{"head": "aaa"}')
+    save_record(tmp_path, head="aaa")
     run.unread = ""
     inner = pipeline.run
 

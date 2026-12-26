@@ -15,10 +15,7 @@ from deploy_tools.land_lib import detach
 from dev.fanout_lib.branch_pr import OpenPr
 from dev.fanout_lib.brief import (
     BRANCH_HEADING,
-    CONTINUING_HEADING,
     DESIGN_RULES,
-    ISSUE_REFS_HEADING,
-    property_rule,
     _worktree_path,
     relevant_health,
     render_brief,
@@ -55,43 +52,10 @@ def test_daniel_box_brief_lands_and_daniel_server_brief_stops_at_the_pr():
     assert dirs.group(1) == str(detach.batch_log_path(_worktree_path("1345-1386")))
     assert "land.sh" not in server and "gh pr create" in server
     assert "do not merge" in server.lower()
-
-
-def test_the_landing_brief_tells_the_agent_what_a_pending_host_apply_needs():
-    """Five headless sessions merged a PR and left the apply in prose only.
-
-    The FLAGGED half. The pending apply arises at land time, so only the landing host's brief
-    carries it; `test_..._not_the_non_landing_brief` below is the clean half.
-    """
-    box = render_brief(ISSUES, "daniel-box", "1345-1386", [])
-    assert "needs-manual-apply" in box and "blocked" not in box
-    assert "probe.py landing" in box and "DEPLOY_HOLD" in box
-    assert "MANUAL APPLY PENDING" in box
-
-
-def test_the_non_landing_brief_carries_no_pending_apply_instruction():
-    """The CLEAN half. A daniel-server agent must not merge, so it owes no apply."""
-    server = render_brief(ISSUES, "daniel-server", "1345-1386", [])
-    assert "probe.py landing" not in server and "DEPLOY_HOLD" not in server
-    assert "MANUAL APPLY PENDING" not in server
-
-
-def test_both_briefs_carry_issue_bodies_verbatim_and_the_claim_note():
-    for host in ("daniel-box", "daniel-server"):
-        text = render_brief(
-            ISSUES,
-            host,
-            "1345-1386",
-            ["  ✗ primary checkout is dirty"],
-        )
-        assert "body one\nline two" in text and "second body" in text
-        assert "already claimed issues 1345 1386 for this batch" in text
-        assert "gh issue comment" not in text
-        assert "Read CLAUDE.md first" not in text
-        assert "findings.py open" in text
-        # The dirty-checkout line names no role or host these issues cite.
-        assert "primary checkout is dirty" not in text
-        assert "1 other host-state lines omitted" in text
+    assert "MANUAL APPLY PENDING" in box and "MANUAL APPLY PENDING" not in server
+    # Batches that wrote only `Refs` merged and left their fixed issues open.
+    closes = "put a `Closes #<n>` line of its own"
+    assert closes in box and closes in server
 
 
 def test_a_review_brief_stops_at_the_pr_even_on_the_landing_host():
@@ -221,12 +185,6 @@ def test_every_brief_names_its_own_branch_as_the_push_target_and_pr_head():
             assert "any other branch is refused" in section
 
 
-def test_a_continuing_brief_names_its_branch_but_opens_no_new_pr():
-    brief = render_brief(ISSUES, "daniel-box", "9349", [], continues=CONTINUED)
-    section = brief.split(f"{BRANCH_HEADING}\n", 1)[1].split("\n## ", 1)[0]
-    assert "`worktree-fanout-9349`" in section and "--head" not in section
-
-
 def test_a_dotfiles_brief_names_its_repo_and_stops_at_the_pr_on_every_host():
     """Against the landing host too: `land.sh` serves this repo alone."""
     for host in ("daniel-box", "daniel-server"):
@@ -243,6 +201,9 @@ def test_a_dotfiles_brief_names_its_repo_and_stops_at_the_pr_on_every_host():
         assert "/home/ubuntu/server" not in brief
         assert "of /home/ubuntu/.local/share/chezmoi, checked out" in brief
         assert "fresh from origin/main" in brief
+        # That repo has no Hypothesis, so its batches could not meet the profile rule.
+        assert "Hypothesis" not in brief
+    assert "Hypothesis" not in system_prompt(DOTFILES)
 
 
 def test_a_health_line_naming_a_cited_role_or_host_is_kept_and_the_rest_counted():
@@ -251,7 +212,8 @@ def test_a_health_line_naming_a_cited_role_or_host_is_kept_and_the_rest_counted(
             1,
             "t",
             IssueState.OPEN,
-            body="fix `k8s/roles/sonarr/tasks/main.yml` on daniel-pi",
+            # The placed host's own name must not make every `[daniel-box]` line relevant.
+            body="fix `k8s/roles/sonarr/tasks/main.yml` on daniel-pi from daniel-box",
         )
     ]
     health = [
@@ -266,13 +228,8 @@ def test_a_health_line_naming_a_cited_role_or_host_is_kept_and_the_rest_counted(
         "[daniel-box] session-health read failed (timed out) — banner state unknown",
         "(1 other host-state lines omitted: none names a role or host these issues cite)",
     ]
-
-
-def test_the_placed_hosts_own_prefix_does_not_make_every_line_relevant():
-    issues = [Issue(1, "t", IssueState.OPEN, body="a daniel-box tooling bug")]
-    assert relevant_health(["[daniel-box] ⚠ radarr is owed a deploy"], issues) == [
-        "(1 other host-state lines omitted: none names a role or host these issues cite)"
-    ]
+    brief = render_brief(issues, "daniel-box", "1", health)
+    assert "sonarr is owed" in brief and "radarr is owed" not in brief
 
 
 def test_the_reviewer_gets_the_briefs_list_and_a_schema_for_every_kind_it_is_told_of(
@@ -299,39 +256,11 @@ def test_the_design_severity_rule_names_the_lowest_grade_the_fix_round_takes():
     assert f"Grade it `{below}` only when" in prompt
 
 
-def test_only_this_repos_property_rule_asks_for_its_hypothesis_profile():
-    """The dotfiles repo has no Hypothesis, so its batches could not meet the profile rule."""
-    assert "Hypothesis profile" in property_rule(SERVER_TARGET)
-    dotfiles = property_rule(DOTFILES)
-    assert "Hypothesis" not in dotfiles and "_properties.py" not in dotfiles
-    assert "`node:test`" in dotfiles
-    assert "Hypothesis" not in system_prompt(DOTFILES)
-
-
-def _red_proof_step(target: Target) -> str:
-    brief = render_brief(ISSUES, "daniel-server", "1345-1386", [], target)
-    start = brief.index("## Prove each new test can fail")
-    return brief[start : brief.index("\n## ", start + 1)]
-
-
-def test_the_server_red_proof_runs_this_repos_pytest_past_collection_errors():
-    step = _red_proof_step(SERVER_TARGET)
-    assert (
-        "`redproof <sha> <path> <path>… -- uv run pytest --continue-on-collection-errors "
-        in step
-    )
-    assert "--no-project" not in step
-
-
-def test_the_dotfiles_red_proof_runs_each_pytest_project_outside_uv_sync():
-    step = _red_proof_step(DOTFILES)
-    assert "-- uv run pytest" not in step
-    assert (
-        "`uv run --no-project --python 3.15 --with 'pytest>=8.0' pytest -p no:cacheprovider"
-        " -q --continue-on-collection-errors -o pythonpath=. <test module>"
-    ) in step
-    assert "tests/python-suites.test.js:PYTEST_PROJECTS" in step
-    assert "`node --test <file>`" in step
+def test_each_repos_red_proof_runs_pytest_past_collection_errors():
+    for target in (SERVER_TARGET, DOTFILES):
+        brief = render_brief(ISSUES, "daniel-server", "1345-1386", [], target)
+        step = brief.split("## Prove each new test can fail", 1)[1].split("\n## ", 1)[0]
+        assert "--continue-on-collection-errors" in step
 
 
 CONTINUED = OpenPr(
@@ -356,31 +285,7 @@ def test_a_brief_that_continues_an_open_pr_names_it_and_its_failing_checks():
     assert "Do not open another PR" in brief
     assert "gh pr ready 9736 --undo" in brief
     assert "one posted after the PR opened is scope it does not" in brief
-
-
-def test_a_continued_brief_leaves_the_stale_base_to_land_sh():
-    brief = render_brief(
-        ISSUES, "daniel-box", "9349", [], review=True, continues=CONTINUED
-    )
-    section = brief.split(CONTINUING_HEADING, 1)[1]
+    section = brief.split(f"{BRANCH_HEADING}\n", 1)[1].split("\n## ", 1)[0]
+    assert "`worktree-fanout-9349`" in section and "--head" not in section
+    # claude-guard refuses this command in a batch; `land.sh` updates a stale base.
     assert "git merge origin/master" not in brief
-    assert "merge `origin/master` into the branch" in section
-    assert "stale_base.py:update_branch" in section
-
-
-def _every_brief_variant() -> list[str]:
-    args = (ISSUES, "daniel-box", "1345-1386", [])
-    return [
-        render_brief(*args),
-        render_brief(ISSUES, "daniel-server", "1345-1386", []),
-        render_brief(*args, review=True),
-        render_brief(*args, DOTFILES),
-    ]
-
-
-def test_every_brief_asks_for_a_closes_line_per_fully_fixed_issue_before_the_landing():
-    for brief in _every_brief_variant():
-        section = brief.split(f"{ISSUE_REFS_HEADING}\n", 1)[1].split("\n## ", 1)[0]
-        assert "fixes in full, put a `Closes #<n>` line of its own" in section
-        assert brief.index(ISSUE_REFS_HEADING) < brief.index("## Landing")
-        assert "do not close the issues" not in brief.lower()

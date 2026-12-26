@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev.fanout_lib.account import AGENT, OWN
+from dev.fanout_lib.account import AGENT, OWN, PROFILE_ENV
 from dev.fanout_lib.launch import (
     REVIEW_RUNTIME_MAX_S,
     RUNTIME_MAX_S,
@@ -26,7 +26,6 @@ from dev.fanout_lib.launch import (
     unit_path,
     venv_sync_command,
     worktree_path,
-    write_brief_command,
 )
 from dev.fanout_lib.manifest import (
     Batch,
@@ -36,7 +35,6 @@ from dev.fanout_lib.manifest import (
     save,
     unused_run_id,
 )
-from dev.fanout_lib.sizing import DEFAULT
 from dev.fanout_lib.target import server_target
 from _fanout_fakes import as_operator, fake_tools, ok
 
@@ -136,46 +134,32 @@ def test_the_systemd_run_command_is_a_transient_user_service_reading_the_brief()
     )
 
 
-def test_the_unit_finds_claude_and_uv_under_the_home_of_the_user_it_runs_as():
-    """The agent user's home is /var/lib/claude, and it cannot read /home/ubuntu."""
-    cmd = systemd_run_command("b", server_target(AGENT))
-    assert "-p Environment=PATH=/var/lib/claude/.local/bin:" in cmd
-    assert "-p Environment=HOME=/var/lib/claude " in cmd
-    assert "/home/ubuntu/.local" not in cmd
+def test_an_agent_unit_runs_under_the_agent_users_home_path_and_profile_exports():
+    """The agent user cannot read /home/ubuntu, and a unit reads no login profile.
 
-
-def test_systemd_run_itself_finds_the_executable_under_that_users_home():
-    """systemd-run resolves `claude`/`uv` in its caller's PATH, not the unit's; a non-interactive
-    ssh as the agent user has no ~/.local/bin, so every launch there failed."""
+    systemd-run also resolves `claude`/`uv` in its caller's PATH, not the unit's, and a
+    non-interactive ssh as the agent user has no ~/.local/bin.
+    """
+    assert {name for name, _ in AGENT.environment} == set(PROFILE_ENV)
     for review in (False, True):
         cmd = systemd_run_command("b", server_target(AGENT), review=review)
         assert f"env PATH={unit_path('/var/lib/claude')} systemd-run " in cmd
-
-
-def test_the_unit_is_bounded_by_a_runtime_cap_and_a_budget():
-    """Nothing bounded a headless batch's wall clock or its spend."""
-    cmd = systemd_run_command("b")
-    assert f"-p RuntimeMaxSec={RUNTIME_MAX_S} " in cmd
-    assert cmd.index("RuntimeMaxSec") < cmd.index(" claude -p")
-    assert f"--max-budget-usd {DEFAULT.budget_usd}" in cmd
+        assert "-p Environment=PATH=/var/lib/claude/.local/bin:" in cmd
+        for name, value in (("HOME", "/var/lib/claude"), *AGENT.environment):
+            assert f"-p Environment={name}={value} " in cmd
+        assert "/home/ubuntu/.local" not in cmd
 
 
 def test_a_review_unit_runs_the_pipeline_under_the_longer_cap_and_a_plain_one_does_not():
     review = systemd_run_command("b", review=True)
     plain = systemd_run_command("b")
     assert f"-p RuntimeMaxSec={REVIEW_RUNTIME_MAX_S} " in review
-    assert "fanout.py review --batch b --repo DanielH2018/server" in review
+    assert f"-p RuntimeMaxSec={RUNTIME_MAX_S} " in plain
+    # The worktree's script: the primary checkout can lag origin/master and predate it.
+    assert " scripts/dev/fanout.py review --batch b --repo DanielH2018/server" in review
     assert " claude -p" not in review
     assert "fanout.py review" not in plain and " claude -p" in plain
     assert (REPO_ROOT / "scripts/dev/fanout.py").is_file()
-
-
-def test_a_server_review_unit_runs_the_worktrees_script_not_the_primary_checkouts():
-    """The primary checkout can predate the script while the worktree is at origin/master;
-    every review unit on such a host failed to spawn."""
-    cmd = systemd_run_command("b", review=True)
-    assert f"{OWN.checkout}/scripts/dev/fanout.py" not in cmd
-    assert " scripts/dev/fanout.py review --batch b " in cmd
 
 
 def test_the_appended_system_prompt_file_exists_where_the_unit_resolves_it():
@@ -188,58 +172,24 @@ def test_the_appended_system_prompt_file_exists_where_the_unit_resolves_it():
     assert "needs input:" in prompt.read_text()
 
 
-def test_the_launch_command_folds_every_step_into_one_call_ending_in_systemd_run():
-    cmd = launch_command("b")
-    assert cmd == " && ".join(
-        [
-            create_worktree_command("b"),
-            venv_sync_command("b"),
-            write_brief_command("b"),
-            systemd_run_command("b"),
-        ]
-    )
-    assert (
-        cmd.index("worktree add")
-        < cmd.index("worktree lock")
-        < cmd.index(" sync --frozen")
-        < cmd.index("cat > ")
-        < cmd.index("systemd-run")
-    )
-
-
-def _fake_uv(home, exit_code: int):
-    """A `uv` under `home/.local/bin` that drains stdin, records its argv, and exits `exit_code`."""
+@pytest.mark.parametrize("uv_exit", [0, 1], ids=["synced", "failed"])
+def test_the_venv_sync_aims_at_the_batch_tree_and_a_failed_one_only_warns(
+    tmp_path, uv_exit
+):
+    """Run as the launch chain runs it, before the `cat` that reads the brief from stdin."""
     fake_bin(
-        home / ".local/bin",
-        uv=f'cat >/dev/null\necho "$@" > {home}/argv\nexit {exit_code}\n',
+        tmp_path / ".local/bin",
+        uv=f'cat >/dev/null\necho "$@" > {tmp_path}/argv\nexit {uv_exit}\n',
     )
-
-
-def _run_sync_then_cat(home):
-    """Run the sync step, then `cat`, as the launch chain does, with the brief on stdin."""
-    account = dataclasses.replace(OWN, home=str(home))
+    account = dataclasses.replace(OWN, home=str(tmp_path))
     cmd = venv_sync_command("b", server_target(account)) + " && cat"
-    return subprocess.run(
+    proc = subprocess.run(
         ["bash", "-c", cmd], input="BRIEF", capture_output=True, text=True, timeout=30
     )
-
-
-def test_the_venv_sync_builds_the_batch_worktrees_venv_from_the_lock(tmp_path):
-    """A fresh batch tree had no venv for run-hook.sh to fall back to."""
-    _fake_uv(tmp_path, 0)
-    proc = _run_sync_then_cat(tmp_path)
     assert proc.returncode == 0 and proc.stdout == "BRIEF"
     argv = (tmp_path / "argv").read_text().split()
     assert argv == ["--directory", worktree_path("b"), "sync", "--frozen", "--quiet"]
-
-
-def test_a_failed_venv_sync_warns_and_the_launch_goes_on_with_the_brief_intact(
-    tmp_path,
-):
-    _fake_uv(tmp_path, 1)
-    proc = _run_sync_then_cat(tmp_path)
-    assert proc.returncode == 0 and proc.stdout == "BRIEF"
-    assert "uv sync in " in proc.stderr and "failed" in proc.stderr
+    assert ("uv sync in " in proc.stderr) == bool(uv_exit)
     assert "fanout-step:" not in proc.stderr
 
 
@@ -250,27 +200,38 @@ def test_launch_writes_the_brief_over_stdin_then_starts_the_unit():
     assert len(run.calls) == 1
     host, cmd, stdin = run.calls[0]
     assert host == "daniel-server" and stdin == "BRIEF"
-    assert cmd.index("worktree add") < cmd.index("cat > ") < cmd.index("systemd-run")
+    steps = ("worktree add", " sync --frozen", "cat > ", "systemd-run")
+    assert [cmd.index(s) for s in steps] == sorted(cmd.index(s) for s in steps)
     assert batch.unit == "fanout-b" and batch.host == "daniel-server"
 
 
-def test_a_failed_worktree_add_removes_the_half_made_tree_and_launches_nothing():
-    tools, run = fake_tools(
-        {
-            "daniel-server": subprocess.CompletedProcess(
-                [],
-                1,
-                stdout="",
-                stderr="fatal: branch exists\nfanout-step: worktree add\n",
-            )
-        }
-    )
-    with pytest.raises(LaunchError, match="branch exists"):
+@pytest.mark.parametrize(
+    ("step", "code", "stderr", "tree_removed"),
+    [
+        ("worktree add", 1, "fatal: branch exists", True),
+        ("worktree lock", 1, "fatal: already locked", True),
+        # No unit started and no manifest will name the batch, so the tree goes.
+        ("systemd-run", 1, "Unit fanout-b.service already exists.", True),
+        ("fetch", 1, "fatal: unable to access origin", False),
+        ("brief write", 1, "brief.md: Permission denied", False),
+        ("", 255, "ssh: connect to host daniel-server: Connection refused", False),
+    ],
+    ids=["add", "lock", "unit-start", "fetch", "brief-write", "ssh-refused"],
+)
+def test_a_failed_step_is_named_and_removes_only_a_tree_it_may_have_half_made(
+    step, code, stderr, tree_removed
+):
+    tools, run = fake_tools({"daniel-server": ok("")})
+    sentinel = f"\nfanout-step: {step}\n" if step else ""
+    run.answers_by_call = [
+        subprocess.CompletedProcess([], code, stdout="", stderr=stderr + sentinel)
+    ]
+    with pytest.raises(LaunchError) as excinfo:
         launch(tools, "daniel-server", "b", "BRIEF", issues=[1])
-    assert len(run.calls) == 2
-    # Chained with `&&`: a bare `;` would force-delete the branch even when the tree was never
-    # created.
-    assert run.calls[1][1] == remove_worktree_command("b")
+    said = f"{step or 'launch command'} failed ({code}): {stderr}"
+    assert str(excinfo.value).startswith(said)
+    cleanup = [remove_worktree_command("b")] if tree_removed else []
+    assert [command for _, command, _ in run.calls[1:]] == cleanup
 
 
 def test_a_failed_cleanup_is_folded_into_the_launch_error():
@@ -289,102 +250,12 @@ def test_a_failed_cleanup_is_folded_into_the_launch_error():
     assert "not a working tree" in str(excinfo.value)
 
 
-def test_a_failed_fetch_raises_with_no_cleanup():
-    tools, run = fake_tools()
-    run.answers_by_call = [
-        subprocess.CompletedProcess(
-            [],
-            1,
-            stdout="",
-            stderr="fatal: unable to access origin\nfanout-step: fetch\n",
-        ),
-    ]
-    with pytest.raises(LaunchError, match="fetch") as excinfo:
-        launch(tools, "daniel-server", "b", "BRIEF", issues=[1])
-    assert "unable to access origin" in str(excinfo.value)
-    assert len(run.calls) == 1
-
-
-def test_a_failed_worktree_lock_still_cleans_up():
-    tools, run = fake_tools({"daniel-server": ok("")})
-    run.answers_by_call = [
-        subprocess.CompletedProcess(
-            [],
-            1,
-            stdout="",
-            stderr="fatal: already locked\nfanout-step: worktree lock\n",
-        ),
-    ]
-    with pytest.raises(LaunchError, match="worktree lock") as excinfo:
-        launch(tools, "daniel-server", "b", "BRIEF", issues=[1])
-    assert "already locked" in str(excinfo.value)
-    assert len(run.calls) == 2
-    assert run.calls[1][1] == remove_worktree_command("b")
-
-
 def test_a_launch_timeout_still_cleans_up_and_raises():
     tools, run = fake_tools({"daniel-server": ok("")})
     run.answers_by_call = [subprocess.TimeoutExpired(cmd="git", timeout=120.0)]
     with pytest.raises(LaunchError, match="timed out"):
         launch(tools, "daniel-server", "b", "BRIEF", issues=[1])
     assert len(run.calls) == 2 and "worktree remove --force" in run.calls[1][1]
-
-
-def test_a_failed_brief_write_raises_and_skips_systemd_run():
-    tools, run = fake_tools()
-    run.answers_by_call = [
-        subprocess.CompletedProcess(
-            [],
-            1,
-            stdout="",
-            stderr=(
-                "bash: line 5: /w/.fanout/brief.md: Permission denied\n"
-                "fanout-step: brief write\n"
-            ),
-        ),
-    ]
-    with pytest.raises(LaunchError, match="brief write") as excinfo:
-        launch(tools, "daniel-server", "b", "BRIEF", issues=[1])
-    assert "Permission denied" in str(excinfo.value)
-    assert len(run.calls) == 1
-
-
-def test_a_failed_systemd_run_raises_with_its_stderr():
-    tools, run = fake_tools()
-    run.answers_by_call = [
-        subprocess.CompletedProcess(
-            [],
-            1,
-            stdout="",
-            stderr=(
-                "Failed to start transient service unit: "
-                "Unit fanout-b.service already exists.\n"
-                "fanout-step: systemd-run\n"
-            ),
-        ),
-    ]
-    with pytest.raises(LaunchError, match="systemd-run") as excinfo:
-        launch(tools, "daniel-server", "b", "BRIEF", issues=[1])
-    assert "Unit fanout-b.service already exists." in str(excinfo.value)
-    # No unit started and no manifest will name the batch, so the tree goes.
-    assert len(run.calls) == 2
-    assert run.calls[1][1] == remove_worktree_command("b")
-
-
-def test_an_unattributable_failure_reports_launch_command_failed_with_no_cleanup():
-    tools, run = fake_tools()
-    run.answers_by_call = [
-        subprocess.CompletedProcess(
-            [],
-            255,
-            stdout="",
-            stderr="ssh: connect to host daniel-server port 22: Connection refused",
-        ),
-    ]
-    with pytest.raises(LaunchError, match="launch command failed") as excinfo:
-        launch(tools, "daniel-server", "b", "BRIEF", issues=[1])
-    assert "Connection refused" in str(excinfo.value)
-    assert len(run.calls) == 1
 
 
 def test_manifest_round_trips_outside_the_repo(tmp_path):

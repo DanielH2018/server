@@ -6,22 +6,19 @@ Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_review_otel.py
 import json
 import shlex
 
-from _review_fakes import PR, _finding, _pipeline, _report
+from _review_fakes import _pipeline, _report, fixed_review
 
 from dev.fanout_lib import telemetry
 from dev.fanout_lib.launch import TELEMETRY_SCRIPT, systemd_run_command
 
 
-def _raw_claude_calls(tmp_path, reports, monkeypatch, inherited=None, settings=None):
+def _raw_claude_calls(tmp_path, reports, monkeypatch, settings=None):
     # The user's settings are read from here, never from the real home.
     config = tmp_path / "claude-config"
     config.mkdir()
     (config / "settings.json").write_text(json.dumps(settings or {}))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
-    if inherited is None:
-        monkeypatch.delenv("OTEL_RESOURCE_ATTRIBUTES", raising=False)
-    else:
-        monkeypatch.setenv("OTEL_RESOURCE_ATTRIBUTES", inherited)
+    monkeypatch.delenv("OTEL_RESOURCE_ATTRIBUTES", raising=False)
     pipeline, run = _pipeline(tmp_path, reports)
     raw = []
 
@@ -35,13 +32,7 @@ def _raw_claude_calls(tmp_path, reports, monkeypatch, inherited=None, settings=N
 
 
 def test_every_phase_names_its_batch_and_phase(tmp_path, monkeypatch):
-    reports = [
-        _report(f"Opened {PR}", cost=3.0),
-        _report(structured={"summary": "", "findings": [_finding("off by one")]}),
-        _report(f"Fixed it. {PR}", cost=4.0),
-        _report(structured={"summary": "resolved", "findings": []}),
-    ]
-    calls = _raw_claude_calls(tmp_path, reports, monkeypatch)
+    calls = _raw_claude_calls(tmp_path, fixed_review(), monkeypatch)
     assert [argv[:2] for argv in calls] == [
         [
             "env",

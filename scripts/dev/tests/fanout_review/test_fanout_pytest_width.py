@@ -7,7 +7,7 @@ import json
 import os
 
 import pytest
-from _review_fakes import PR, _finding, _pipeline, _report
+from _review_fakes import _phases, _pipeline, fixed_review
 from dev.fanout_lib.review.held_hooks import PYTEST_WORKERS_ENV, pytest_workers
 
 
@@ -26,15 +26,9 @@ def test_every_phase_of_a_server_batch_on_an_8_core_host_runs_two_workers(
     tmp_path, monkeypatch
 ):
     monkeypatch.setattr(os, "process_cpu_count", lambda: 8)
-    reports = [
-        _report(f"Opened {PR}"),
-        _report(structured={"summary": "", "findings": [_finding("off by one")]}),
-        _report(f"Fixed it. {PR}"),
-        _report(structured={"summary": "resolved", "findings": []}),
-    ]
-    pipeline, run = _pipeline(tmp_path, reports)
+    pipeline, run = _pipeline(tmp_path, fixed_review())
     pipeline.run_all()
-    phases = [phase for _, _, phase in run.claude]
+    phases = _phases(run)
     assert phases[:2] == ["implement", "review"] and len(phases) == 4
     for argv, _, phase in run.claude:
         # `_claude` adds the OTEL labels to this env too; the worker pin is the subject.

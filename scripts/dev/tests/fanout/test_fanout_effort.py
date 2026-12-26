@@ -2,21 +2,18 @@
 
 The operator ruled on 2026-11-11 that `fanout_lib.sizing` may pick Fable and reach `xhigh`, and
 never `max`. Each phase passes `--model` and `--effort` itself, because an inherited setting
-would move with the next settings edit. The reviewer's own effort test sits in
-`test_fanout_review.py`, beside its record.
+would move with the next settings edit.
 
 Run: uv run pytest scripts/dev/tests/fanout/test_fanout_effort.py
 """
 
-from dev.findings_lib.issue_model import Issue, IssueState
 from dev.fanout_lib.launch import systemd_run_command
 from dev.fanout_lib import review_unit
 from dev.fanout_lib.place import main
 from dev.fanout_lib.sizing import LADDER, by_name, size
-from _fanout_fakes import HOST_KEY, fake_tools, ok
+from _fanout_fakes import HEADROOM, fake_tools, labelled_issue, ok
 from _review_fakes import _pipeline
 
-HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
 TOP = by_name("fable-xhigh")
 
 
@@ -71,15 +68,7 @@ def test_the_review_unit_builds_its_pipeline_at_the_rung_it_was_launched_with(
 def _launch(tmp_path, labels: tuple[str, ...], *flags: str) -> tuple[int, str]:
     tools, run = fake_tools(
         answers={"daniel-box": ok(HEADROOM)},
-        issues=[
-            Issue(
-                1,
-                "one",
-                IssueState.OPEN,
-                body="body one",
-                labels=frozenset({"claude", *labels}),
-            )
-        ],
+        issues=[labelled_issue(1, "one", "claude", *labels)],
     )
     argv = ["launch", "--batch", "1", "--host", "daniel-box", *flags]
     code = main([*argv, "--manifest-root", str(tmp_path)], tools)

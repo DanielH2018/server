@@ -6,12 +6,19 @@ The fake runner answers `bash -l` with a scripted landing: land.sh writes a log 
 Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_review_land.py
 """
 
-import json
 import subprocess
 
 import pytest
 
-from _review_fakes import PR, FakeRunner, _finding, _pipeline, _report
+from _review_fakes import (
+    PR,
+    FakeRunner,
+    _pipeline,
+    _record,
+    _report,
+    fixed_review,
+    unreadable_head,
+)
 from deploy_tools.land_lib.detach import batch_log_dir
 from deploy_tools.land_lib.ledger import Ledger, result_line
 from deploy_tools.land_lib import pr_lock
@@ -49,15 +56,12 @@ def test_a_no_pr_batch_citing_its_branchs_merged_pr_starts_no_landing(tmp_path):
     assert run.lands == []
     assert [phase for _, _, phase in run.claude] == ["implement"]
     assert final["result"] == f"Already fixed by {EARLIER}."
-    (record,) = (tmp_path / "state").glob("1345-*.json")
-    assert json.loads(record.read_text())["outcome"] == "no-pr"
+    assert _record(tmp_path)["outcome"] == "no-pr"
 
 
 def _fixed_but_never_pushed(tmp_path, delta=CLEAN, **kwargs):
     """A fix round and `delta`'s review of it, with the PR still at the first head."""
-    found = _report(structured={"summary": "", "findings": [_finding("off by one")]})
-    reports = [_report(f"Opened {PR}"), found, _report(f"Fixed. {PR}"), delta]
-    pipeline, run = _pipeline(tmp_path, reports, **kwargs)
+    pipeline, run = _pipeline(tmp_path, [*fixed_review()[:3], delta], **kwargs)
     run.fix_round_pushed = False
     run.draft = True
     # A run would register at once, so a pipeline that marked the draft ready would go on.
@@ -115,14 +119,7 @@ def test_another_repos_fix_that_was_never_pushed_is_not_done(tmp_path):
 
 def test_a_pr_whose_head_cannot_be_read_is_not_landed(tmp_path):
     pipeline, run = _pipeline(tmp_path, _clean_review())
-    inner = pipeline.run
-
-    def unanswered(argv, stdin):
-        if argv[-2:] == ["--json", "headRefOid"]:
-            return subprocess.CompletedProcess(argv, 1, "", "HTTP 502")
-        return inner(argv, stdin)
-
-    pipeline.run = unanswered
+    unreadable_head(pipeline, run)
     assert "the PR's head could not be read" in pipeline.run_all()["result"]
     assert run.lands == []
 
@@ -149,26 +146,9 @@ def test_a_needs_manual_apply_verdict_resumes_the_implementer_with_the_log(tmp_p
     # The review brief never carried the apply-owed section, so the prompt does.
     assert "MANUAL APPLY PENDING" in prompt
     assert f'--log-dir "{batch_log_dir(tmp_path)}"' in prompt
-
-
-def test_the_re_land_a_resumed_implementer_gets_runs_land_sh_from_the_fresh_checkout(
-    tmp_path,
-):
-    """A re-land from the batch worktree's stale copy is refused by land.sh."""
-    pipeline, run = _pipeline(tmp_path, _clean_review())
-    run.verdict = "VERDICT: unhealthy (rollout stuck)"
-    pipeline.run_all()
-    _, prompt, phase = run.claude[-1]
-    assert phase == "apply"
-    checkout_land_sh = str(_checkout(tmp_path) / "scripts/deploy_tools/land.sh")
-    assert f"{checkout_land_sh} --pr 4000 --detach" in prompt
-    assert "./scripts/deploy_tools/land.sh" not in prompt
-    assert run.lands[0][0] == checkout_land_sh
-    added = ["worktree", "add", "--detach", str(_checkout(tmp_path)), "origin/master"]
-    assert added in run.git
-    # The resumed implementer is done with the checkout, so it is removed after the resume.
-    removed = ["worktree", "remove", "--force", str(_checkout(tmp_path))]
-    assert removed in run.git[run.git.index(added) :]
+    # land.sh refuses a re-land from the batch worktree's stale copy.
+    land_sh = _checkout(tmp_path) / "scripts/deploy_tools/land.sh"
+    assert f"{land_sh} --pr 4000 --detach" in prompt
 
 
 def test_a_wait_that_runs_out_is_resumed_without_starting_a_second_landing(tmp_path):
@@ -193,6 +173,10 @@ def test_a_landing_still_running_at_the_deadline_names_the_wait_to_resume(tmp_pa
     assert len(run.lands) == 2
     assert final["result"].startswith("needs input: the landing of")
     assert f"cc-wait land 4000 --log-dir {batch_log_dir(tmp_path)}" in final["result"]
+    # The live landing runs from the checkout, so nothing removes it.
+    added = ["worktree", "add", "--detach", str(_checkout(tmp_path)), "origin/master"]
+    removed = ["worktree", "remove", "--force", str(_checkout(tmp_path))]
+    assert removed not in run.git[run.git.index(added) :]
 
 
 def test_every_verdict_the_review_acts_on_is_one_land_sh_emits():
@@ -335,48 +319,20 @@ def test_land_sh_runs_from_a_fresh_checkout_of_the_base_not_the_batch_worktree(
     assert run.git.index(removed, run.git.index(added)) > run.git.index(added)
 
 
-def test_a_landing_still_running_keeps_its_checkout(tmp_path):
-    now = [0.0]
-    pipeline, run = _pipeline(tmp_path, _clean_review(), clock=lambda: now[0])
-    run.waits = [75]
-
-    def first_wait_outlasts_the_unit(argv, stdin):
-        if "cc-wait" in argv and "gh-ci" not in argv:
-            now[0] = float(10**6)
-        return run(argv, stdin)
-
-    pipeline.run = first_wait_outlasts_the_unit
-    pipeline.run_all()
-    removed = ["worktree", "remove", "--force", str(_checkout(tmp_path))]
-    added = ["worktree", "add", "--detach", str(_checkout(tmp_path)), "origin/master"]
-    assert removed not in run.git[run.git.index(added) :]
-
-
 RACE = "error: fetching ref refs/remotes/origin/master failed: incorrect old value provided"
 
 
-def _fetch_outcomes(*results):
-    """A runner whose fetches return `results` in turn and whose other git calls succeed."""
-    pending = list(results)
-    calls = []
+def test_a_fetch_that_loses_the_race_for_origin_master_is_retried(tmp_path):
+    fetches, calls = [(1, RACE), (0, "")], []
 
     def run(argv, stdin):
         calls.append(argv)
-        if "fetch" in argv:
-            return pending.pop(0)
-        return subprocess.CompletedProcess(argv, 0, "", "")
+        code, err = fetches.pop(0) if "fetch" in argv else (0, "")
+        return subprocess.CompletedProcess(argv, code, "", err)
 
-    return run, calls
-
-
-def test_a_fetch_that_loses_the_race_for_origin_master_is_retried(tmp_path):
-    run, calls = _fetch_outcomes(
-        subprocess.CompletedProcess([], 1, "", RACE),
-        subprocess.CompletedProcess([], 0, "", ""),
-    )
     path, why = _fresh_checkout(run, tmp_path, "origin/master", "4000")
     assert why == ""
-    assert len([argv for argv in calls if "fetch" in argv]) == 2
+    assert fetches == []
     assert calls[-1][-5:] == ["worktree", "add", "--detach", str(path), "origin/master"]
 
 

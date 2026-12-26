@@ -227,7 +227,7 @@ def test_a_refused_dotfiles_claim_releases_removes_the_tree_and_starts_nothing()
 
 def test_a_dotfiles_review_unit_runs_its_snapshots_script():
     """The dotfiles worktree carries no `fanout.py`; the server batch's own test is
-    `test_a_server_review_unit_runs_the_worktrees_script_not_the_primary_checkouts`."""
+    `test_a_review_unit_runs_the_pipeline_under_the_longer_cap_and_a_plain_one_does_not`."""
     cmd = systemd_run_command("763", DOTFILES, review=True)
     assert f" {SNAPSHOT}/scripts/dev/fanout.py review --batch 763 " in cmd
     assert "/home/ubuntu/server/" not in cmd

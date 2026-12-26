@@ -71,7 +71,16 @@ def test_a_moved_test_is_not_new_and_a_copied_one_is(tmp_path):
             "tests/test_split.py": PASSES_ANYWAY,
         },
     )
-    assert unproven_tests(run, repo, base, moved).new == 0
+    ran = []
+
+    def recording(argv, stdin):
+        ran.append(argv)
+        return run(argv, stdin)
+
+    assert unproven_tests(recording, repo, base, moved).new == 0
+    # With no new test there is no file to name, and pytest would run the whole suite.
+    pytests = [argv for argv in ran if argv[0] == "uv"]
+    assert pytests and all("--collect-only" in argv for argv in pytests)
 
     copied = commit(repo, "copy", **{"tests/test_mod.py": PASSES_ANYWAY})
     check = unproven_tests(run, repo, base, copied)

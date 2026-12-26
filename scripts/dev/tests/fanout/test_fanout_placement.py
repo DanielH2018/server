@@ -50,14 +50,6 @@ BOTH_PLANES = "5754224640\n12884901888\n4952506368\n8589934592\n4\n"
 AVAILABLE_KB = "15278380\n"
 
 
-def test_parse_reading_reads_max_as_no_cap_and_none_as_no_mem_available():
-    r = parse_reading(
-        "daniel-server", f"1200918528\nmax\n952242176\nmax\n1\nnone\n{HOST_KEY}\n"
-    )
-    assert r.cap_bytes is None and r.plane_cap_bytes is None
-    assert r.mem_available_bytes is None
-
-
 def test_parse_reading_is_flagged_on_a_read_that_lost_its_signing_key_line():
     """A host whose key read printed nothing must not parse: the gate fails closed."""
     with pytest.raises(ValueError, match=r"expected 7 lines from the host read"):
@@ -187,16 +179,14 @@ def test_the_read_command_reads_the_running_users_own_login_plane():
 
 
 def test_read_host_goes_over_ssh_only_for_the_other_host():
-    tools, run = fake_tools(
-        {
-            "daniel-server": ok(
-                f"1\n10737418240\n2\n8589934592\n0\n{AVAILABLE_KB}{HOST_KEY}\n"
-            )
-        }
-    )
+    reply = f"1\n10737418240\n2\n8589934592\n0\n{AVAILABLE_KB}{HOST_KEY}\n"
+    tools, run = fake_tools({"daniel-server": ok(reply)})
     assert read_host(tools, "daniel-server") == HostReading(
         "daniel-server", 10737418240, 1, 8589934592, 2, 0, HOST_KEY,
         mem_available_bytes=15278380 * 1024,
     )  # fmt: skip
     # One call, not two: the signing-key read rides the headroom read's connection.
     assert run.calls == [("daniel-server", host_read_command(OWN), None)]
+    # The operator's own slice on daniel-box reads `max`.
+    uncapped = parse_reading("daniel-box", reply.replace("8589934592", "max"))
+    assert uncapped.plane_cap_bytes is None

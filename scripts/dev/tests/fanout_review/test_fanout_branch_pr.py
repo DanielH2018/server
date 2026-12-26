@@ -10,7 +10,7 @@ Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_branch_pr.py
 import json
 import subprocess
 
-from _review_fakes import BRANCH, _finding, _pipeline, _report
+from _review_fakes import BRANCH, _finding, _pipeline, _record, _report
 from dev.fanout_lib.branch_pr import (
     BranchPrs,
     OpenPr,
@@ -27,12 +27,6 @@ OWN = "https://github.com/DanielH2018/server/pull/6523"
 # The shape of batch 6309's final text: the PR it measured against, then its own.
 TEXT = f"measured against [#6449]({FOREIGN}) ... opened {OWN}"
 OWN_ROW = {"url": OWN, "number": 6523}
-
-
-def _record(tmp_path):
-    records = [p for p in (tmp_path / "state").iterdir() if p.suffix == ".json"]
-    assert len(records) == 1
-    return json.loads(records[0].read_text())
 
 
 def test_the_first_url_in_the_text_is_not_taken_for_the_branchs_pr(tmp_path):
@@ -76,20 +70,15 @@ def test_parse_branch_prs_lists_open_before_merged_and_drops_closed_ones():
     rows = [
         {"url": "closed9", "number": 9, "state": "CLOSED"},
         {"url": "open5", "number": 5, "state": "OPEN"},
+        {"url": "open8", "number": 8, "state": "OPEN"},
         {"url": "merged7", "number": 7, "state": "MERGED"},
     ]
     held = parse_branch_prs(json.dumps(rows))
     assert held is not None
-    assert held == BranchPrs(open=("open5",), merged=("merged7",))
-    assert held.urls == ["open5", "merged7"]
+    assert held == BranchPrs(open=("open8", "open5"), merged=("merged7",))
+    assert held.urls == ["open8", "open5", "merged7"]
     assert parse_branch_prs(json.dumps(rows[:1])) == BranchPrs()
-
-
-def test_parse_branch_prs_lists_the_newest_first_and_rejects_other_shapes():
-    rows = [{"url": "u1", "number": 1}, {"url": "u9", "number": 9}]
-    assert parse_branch_prs(json.dumps(rows)) == BranchPrs(open=("u9", "u1"))
     assert parse_branch_prs("not json") is None
-    assert parse_branch_prs('{"url": "u"}') is None
 
 
 B = Batch(

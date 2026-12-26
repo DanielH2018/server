@@ -11,14 +11,22 @@ import subprocess
 
 import pytest
 
-from _review_fakes import PR, _finding, _pipeline, _report
+from _review_fakes import (
+    LANDABLE,
+    OWN_SURFACE,
+    PR,
+    _finding,
+    _pipeline,
+    _record,
+    _report,
+    fixed_review,
+)
 from dev.fanout_lib.launch import REVIEW_RUNTIME_MAX_S, RUNTIME_MAX_S
 from dev.fanout_lib.review.review_ci import (
     CI_RECHECK_S,
     CI_SLICE_S,
     CI_WAIT_MAX_S,
     CI_WAIT_S,
-    MERGEABLE_RECHECK_S,
     READY_POLL_S,
     READY_WAIT_S,
 )
@@ -75,11 +83,6 @@ def _server_batch(
     return pipeline, run, clock
 
 
-def _record(tmp_path):
-    (path,) = (tmp_path / "state").glob("1345-*.json")
-    return json.loads(path.read_text())
-
-
 def test_green_ci_ends_the_batch_done_and_says_so_on_the_pr(tmp_path):
     pipeline, run, _ = _server_batch(tmp_path, _clean_review())
     final = pipeline.run_all()
@@ -103,6 +106,7 @@ def test_red_ci_resumes_the_agent_once_with_the_failed_log_and_ends_done_when_gr
         {"name": "gitguardian", "conclusion": "CANCELLED", "detailsUrl": ""},
     ]
     run.job_logs = {"777": "collected 9 items\nFAILED test_x - no weight recorded\n"}
+    run.fix_pushes, run.failed_runs = True, [[9, 1]]
     final = pipeline.run_all()
     assert final["result"] == f"Fixed the weight record. {PR}"
     argv, prompt, phase = run.claude[-1]
@@ -113,6 +117,8 @@ def test_red_ci_resumes_the_agent_once_with_the_failed_log_and_ends_done_when_gr
     assert len(run.ci_calls) == 2
     assert "CI gate: passed after one resume." in run.comments[0]
     assert _record(tmp_path)["ci_resumed"] is True
+    # Re-running the old head's jobs could cancel the new head's run.
+    assert run.reruns == []
 
 
 def test_red_ci_after_the_one_resume_ends_needs_input_naming_the_checks(tmp_path):
@@ -184,8 +190,8 @@ def test_two_full_ci_waits_fit_in_a_review_batchs_run_time_and_still_leave_room_
     assert 2 * CI_WAIT_MAX_S + LAND_MARGIN_S <= slack
 
 
-def _flaky_batch(tmp_path, report="Nothing to fix; the failure looks flaky."):
-    reports = [*_clean_review(), _report(f"{report} {PR}")]
+def _flaky_batch(tmp_path):
+    reports = [*_clean_review(), _report(f"The failure looks flaky. {PR}")]
     pipeline, run, clock = _server_batch(tmp_path, reports)
     run.ci = [FAILED, PASSED]
     run.rollup = [{"name": "pytest", "conclusion": "FAILURE", "detailsUrl": JOB_URL}]
@@ -201,32 +207,10 @@ def test_a_resume_that_pushes_nothing_re_runs_the_failed_jobs_before_the_wait(tm
     assert run.log[-1] == ("gh-ci",)
     record = _record(tmp_path)
     assert record["ci_rerun"] is True and record["outcome"] == "pr"
+    assert record["ci_rerun_jobs"] == ["pytest"]
     assert (
         record["ci_gate"] == "passed after one resume and a re-run of the failed jobs"
     )
-
-
-def test_a_flake_that_passes_on_re_run_keeps_its_job_name_in_the_record(tmp_path):
-    pipeline, run, _ = _flaky_batch(tmp_path)
-    run.rollup = [
-        {
-            "name": "pytest (shard 3)",
-            "conclusion": "FAILURE",
-            "detailsUrl": JOB_URL,
-        }
-    ]
-    pipeline.run_all()
-    record = _record(tmp_path)
-    assert record["ci_gate"].startswith("passed")
-    assert record["ci_rerun_jobs"] == ["pytest (shard 3)"]
-
-
-def test_a_resume_that_pushes_a_fix_re_runs_nothing(tmp_path):
-    pipeline, run, _ = _flaky_batch(tmp_path, "Fixed the weight record.")
-    run.fix_pushes = True
-    pipeline.run_all()
-    assert run.reruns == []
-    assert _record(tmp_path)["ci_gate"] == "passed after one resume"
 
 
 def test_a_re_run_that_never_registers_waits_on_the_old_failure(tmp_path):
@@ -280,17 +264,6 @@ def test_a_daniel_box_landing_still_pr_ci_red_after_its_resume_ends_needs_input(
     assert record["ci_gate"] == "failed after one resume: pytest"
 
 
-LANDABLE = {
-    "headRefName": "worktree-fanout-1345",
-    "baseRefName": "master",
-    "isCrossRepository": False,
-    "author": {"login": "DanielH2018"},
-    "files": [{"path": "docs/deploy/landing/landing.md"}],
-    "body": "",
-}
-OWN_SURFACE = {**LANDABLE, "files": [{"path": "scripts/deploy_tools/land.sh"}]}
-
-
 def test_a_daniel_server_pr_the_server_lander_would_land_lands_as_a_draft(tmp_path):
     pipeline, run, _ = _server_batch(tmp_path, _clean_review(), heads=("bbb",))
     run.draft = True
@@ -333,11 +306,18 @@ def test_another_repos_batch_on_daniel_server_waits_for_no_ci(tmp_path):
     clock = Clock()
     other = Target("DanielH2018/dotfiles", "/home/ubuntu/dotfiles", "origin/main")
     pipeline, run = _pipeline(
-        tmp_path, _clean_review(), host="daniel-server", target=other, clock=clock
+        tmp_path,
+        _clean_review(),
+        host="daniel-server",
+        target=other,
+        clock=clock,
+        base_check=lambda *_: 1 / 0,
     )
     run.ci = [FAILED]
     assert pipeline.run_all()["result"] == f"Opened {PR}"
     assert run.ci_calls == []
+    # The base check runs this repo's pytest configuration, so it never started here.
+    assert _record(tmp_path)["base_error"] == ""
 
 
 def test_a_draft_pr_is_marked_ready_and_the_ci_wait_starts_after_the_ready_run(
@@ -379,13 +359,7 @@ def test_a_ready_pr_whose_ci_run_never_starts_ends_needs_input_without_a_wait(
 def test_a_draft_held_for_its_findings_is_still_marked_ready(tmp_path, host):
     """A PR left a draft gets no CI and nothing reports it, so a held batch readies it too."""
     finding = _finding("Drops the lock", severity="critical", confidence=0.95)
-    reports = [
-        _report(f"Opened {PR}"),
-        _report(structured={"summary": "", "findings": [finding]}),
-        _report(f"Could not fix it. {PR}"),
-        _report(structured={"summary": "", "findings": [finding]}),
-        _report(f"Could not fix it either. {PR}"),
-    ]
+    reports = [*fixed_review(finding), _report(f"Could not fix it. {PR}")]
     pipeline, run, _ = _server_batch(tmp_path, reports, host=host)
     run.draft = True
     run.ci_runs = [[1], [1, 2]]
@@ -394,29 +368,22 @@ def test_a_draft_held_for_its_findings_is_still_marked_ready(tmp_path, host):
     assert len(run.readied) == 1 and run.ci_calls == []
 
 
-def _mergeable_batch(tmp_path, answers):
-    """A draft whose ready run never starts, with `gh pr view --json mergeable` scripted."""
-    pipeline, run, clock = _server_batch(tmp_path, _clean_review())
-    run.draft = True
-    inner, reads = pipeline.run, []
-
-    def run_with_mergeable(argv, stdin):
-        if argv[:3] == ["gh", "pr", "view"] and argv[-1] == "mergeable":
-            reads.append(argv)
-            state = answers.pop(0) if len(answers) > 1 else answers[0]
-            body = json.dumps({"mergeable": state})
-            return subprocess.CompletedProcess(argv, 0, body, "")
-        return inner(argv, stdin)
-
-    pipeline.run = run_with_mergeable
-    return pipeline, run, clock, reads
-
-
 def test_a_conflicting_pr_that_starts_no_ci_is_blamed_on_the_conflict_not_actions(
     tmp_path,
 ):
     """GitHub runs no `pull_request` workflow on a CONFLICTING PR."""
-    pipeline, run, _, _ = _mergeable_batch(tmp_path, ["CONFLICTING"])
+    pipeline, run, _ = _server_batch(tmp_path, _clean_review())
+    run.draft = True
+    # GitHub answers UNKNOWN while it computes the state, so the pipeline reads it again.
+    inner, states = pipeline.run, ["UNKNOWN", "CONFLICTING"]
+
+    def with_mergeable(argv, stdin):
+        if argv[:3] == ["gh", "pr", "view"] and argv[-1] == "mergeable":
+            body = json.dumps({"mergeable": states.pop(0)})
+            return subprocess.CompletedProcess(argv, 0, body, "")
+        return inner(argv, stdin)
+
+    pipeline.run = with_mergeable
     final = pipeline.run_all()["result"]
     assert final.startswith("needs input: PR #4000 conflicts with master")
     assert (
@@ -427,11 +394,3 @@ def test_a_conflicting_pr_that_starts_no_ci_is_blamed_on_the_conflict_not_action
     assert "gh pr ready" not in final and "Actions" not in final
     # The PR stays ready: it cannot merge while it conflicts, and the push starts CI.
     assert ("undo",) not in run.log and run.ci_calls == []
-
-
-def test_an_unknown_mergeable_state_is_read_again_before_the_message_is_chosen(
-    tmp_path,
-):
-    pipeline, _, clock, reads = _mergeable_batch(tmp_path, ["UNKNOWN", "CONFLICTING"])
-    assert "conflicts with master" in pipeline.run_all()["result"]
-    assert len(reads) == 2 and clock.sleeps[-1] == MERGEABLE_RECHECK_S

@@ -3,7 +3,7 @@
 Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_review_body_refs.py
 """
 
-from _review_fakes import PR, _pipeline, _report
+from _review_fakes import PR, _phases, _pipeline, _report
 
 # Two bodies `land.sh` refused, cut to the lines that matter.
 BULLET = "Closes #11631\n\n- This PR fixes #11631.\n"
@@ -16,10 +16,6 @@ REWRITTEN = (
 def _reviewed(*after):
     review = {"summary": "", "findings": [], "operator_ruling": ""}
     return [_report(f"Opened {PR}"), _report(structured=review), *after]
-
-
-def _phases(run):
-    return [phase for *_, phase in run.claude]
 
 
 def test_a_stray_keyword_is_rewritten_by_the_implementer_and_the_pr_lands(tmp_path):
