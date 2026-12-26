@@ -1,4 +1,4 @@
-"""longhorn's own manifests: the Settings it pins, the no-backup class and two NetworkPolicies.
+"""longhorn's own manifests: Settings, the no-backup class, NetworkPolicies and a pod mutation.
 
 The Longhorn control plane itself is the vendored `files/upstream/longhorn.yaml`, which the
 renderer copies beside these files.
@@ -18,6 +18,7 @@ ROLLOUT_TIMEOUT = "10m"
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
+        "instance-manager-tolerations.yaml": instance_manager_tolerations(),
         "networkpolicy-metrics.yaml": [metrics_policy()],
         "networkpolicy-ui.yaml": [ui_policy(ctx)],
         "settings.yaml": settings(ctx),
@@ -146,6 +147,67 @@ def nobackup_class() -> Manifest:
             ),
         },
     }
+
+
+def instance_manager_tolerations() -> list[Manifest]:
+    """Keeps an instance-manager pod on a node that goes away, by a mutation at its creation.
+
+    The API server's DefaultTolerationSeconds plugin gives every pod 300 s on the two taints of
+    a lost node. Past that, Kubernetes queues the pod's deletion, and the kubelet carries it out
+    when the node returns, under engines that still serve mounted volumes. The plugin runs before
+    this policy and skips a pod that already tolerates both taints, so a removed limit stays off.
+
+    The mutation only removes `tolerationSeconds`. `tolerations` is an atomic list, so an
+    ApplyConfiguration would replace the pod's other tolerations. `Ignore` admits the pod
+    unchanged when the expression fails.
+    """
+    name = "longhorn-instance-manager-tolerations"
+    expires = (
+        "has(t.tolerationSeconds) && has(t.effect) && t.effect == 'NoExecute' && has(t.key) && "
+        "t.key in ['node.kubernetes.io/not-ready', 'node.kubernetes.io/unreachable']"
+    )
+    policy = {
+        "apiVersion": "admissionregistration.k8s.io/v1",
+        "kind": "MutatingAdmissionPolicy",
+        "metadata": {"name": name},
+        "spec": {
+            "failurePolicy": "Ignore",
+            "reinvocationPolicy": "Never",
+            "matchConstraints": {
+                "namespaceSelector": {
+                    "matchLabels": {"kubernetes.io/metadata.name": NAMESPACE}
+                },
+                "objectSelector": {
+                    "matchLabels": {"longhorn.io/component": "instance-manager"}
+                },
+                "resourceRules": [
+                    {
+                        "apiGroups": [""],
+                        "apiVersions": ["v1"],
+                        "resources": ["pods"],
+                        "operations": ["CREATE"],
+                    }
+                ],
+            },
+            "mutations": [
+                {
+                    "patchType": "JSONPatch",
+                    "jsonPatch": {
+                        "expression": f"object.spec.tolerations.transformList(i, t, {expires}, "
+                        "JSONPatch{op: 'remove', "
+                        "path: '/spec/tolerations/' + string(i) + '/tolerationSeconds'})"
+                    },
+                }
+            ],
+        },
+    }
+    binding = {
+        "apiVersion": "admissionregistration.k8s.io/v1",
+        "kind": "MutatingAdmissionPolicyBinding",
+        "metadata": {"name": name},
+        "spec": {"policyName": name},
+    }
+    return [policy, binding]
 
 
 def metrics_policy() -> Manifest:
