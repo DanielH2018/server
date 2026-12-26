@@ -18,12 +18,13 @@ from functools import partial
 
 from dev.fanout_lib import manifest as manifest_mod
 from dev.fanout_lib import status as status_mod
+from dev.fanout_lib.account import PROJECT_DIR_ENV
 from dev.fanout_lib.batch_state import BatchState
 from dev.fanout_lib.gone_trees import retire_gone_trees
 from dev.fanout_lib.launch import archive_command
 from dev.fanout_lib.manifest import SWEEP_KEPT_LIMIT, Batch, Manifest
-from dev.fanout_lib.target import PROJECT_DIR_ENV, SERVER_TARGET, Target, resolve
-from dev.fanout_lib.transport import REPO, Tools
+from dev.fanout_lib.target import SERVER_TARGET, Target, resolve
+from dev.fanout_lib.transport import Tools
 
 from lib.git import git
 from lib.worktrees import (
@@ -492,9 +493,9 @@ def remote_clean_command(
     b: Batch,
     repo: str | None = None,
     target: Target = SERVER_TARGET,
-    server: str = REPO,
+    server: str | None = None,
 ) -> str:
-    """The command `clean` runs on `b.host` to clean up one batch.
+    """The command `clean` runs at `b.login` to clean up one batch.
 
     Refuses while `b.unit` is still active, before anything else runs. A `clean` run to clear
     one batch's failed launch must not also remove batches whose units are still running:
@@ -537,7 +538,7 @@ def remote_clean_command(
     repo's master as well, in the same call.
 
     A copy of the code outside any checkout cannot find the checkout from its own path, so
-    the leg names it in `RUN_HOOK_PROJECT_DIR`, which `target.server_checkout` reads. The
+    the leg names it in `RUN_HOOK_PROJECT_DIR`, which `account.server_checkout` reads. The
     session that builds this chain may be older than the snapshot it runs, so `clean-one`
     keeps accepting the arguments this chain passes. A failed archive stops the leg before
     the interpreter starts and reads `failed`, naming git's or tar's first line, rather than
@@ -626,11 +627,12 @@ def remote_clean_command(
             remove` would hit whatever every other live session is doing.
         target: the repo the batch works, which names its default branch.
         server: this repo's checkout on `b.host`, whose `origin/master` the leg's snapshot
-            is archived from. A seam for the same reason as `repo`: a test that executes the
-            chain points it at a scratch checkout.
+            is archived from, defaulting to `target.account`'s. A seam for the same reason as
+            `repo`: a test that executes the chain points it at a scratch checkout.
     """
     wt, branch = b.worktree, b.branch
     repo = repo or target.checkout
+    server = server or target.account.checkout
     snapshot = '"$snap"/server'
     # DECIDED: the `clean-one` leg runs a snapshot of `origin/master`'s `scripts/`, because the
     # batch worktree's copy is frozen at launch and a host's primary checkout can lag master.
@@ -726,26 +728,26 @@ def clean_run(
     kept, failed = [], []
     for i, b in enumerate(run.batches):
         if b.removed_at:
-            out(f"{b.batch} on {b.host}: removed earlier ({b.removed_at})")
+            out(f"{b.batch} on {b.login}: removed earlier ({b.removed_at})")
             continue
         if not wanted(b):
             continue
         try:
-            target = resolve(b.repo, tools.default_ref)
+            target = resolve(b.repo, tools.default_ref, b.account)
         except ValueError as exc:
-            out(f"{b.batch} on {b.host}: clean failed: {exc}")
+            out(f"{b.batch} on {b.login}: clean failed: {exc}")
             failed.append(b.batch)
             continue
         try:
             proc = tools.run(
-                b.host, remote_clean_command(b, target=target), 120.0, None
+                b.login, remote_clean_command(b, target=target), 120.0, None
             )
         except subprocess.TimeoutExpired:
-            out(f"{b.batch} on {b.host}: clean timed out")
+            out(f"{b.batch} on {b.login}: clean timed out")
             failed.append(b.batch)
             continue
         verdict, line = read_clean_result(proc)
-        out(f"{b.batch} on {b.host}: {line}")
+        out(f"{b.batch} on {b.login}: {line}")
         if verdict == "removed":
             run.batches[i] = dataclasses.replace(
                 b, removed_at=datetime.now(UTC).isoformat()
@@ -827,7 +829,7 @@ def sweep_runs(
                 run.batches[i] = b.stopped_at_merge(tools.merged_pr(b.branch, b.repo))
                 manifest_mod.save(run, root=root)
                 say(
-                    f"{b.batch} on {b.host}: kept by {SWEEP_KEPT_LIMIT} cleans in a row "
+                    f"{b.batch} on {b.login}: kept by {SWEEP_KEPT_LIMIT} cleans in a row "
                     f"with the same line, so the sweep runs no more legs for it; read its "
                     f"unlanded commits, then `fanout.py place abandon {run.run_id} {b.batch}`"
                 )

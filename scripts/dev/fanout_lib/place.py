@@ -1,11 +1,14 @@
 """Place issue-fanout batches on the session host with the most memory headroom.
 
 Reads memory.current against MemoryHigh for BOTH cgroups an agent lives in — user.slice (the
-fleet) and the running user's user-<uid>.slice (the login plane) — on daniel-box and daniel-server, scores each host
+fleet) and the batch's user's user-<uid>.slice (the login plane) — on daniel-box and daniel-server, scores each host
 on the tighter of the two, picks the host with the most headroom per batch, creates a fresh
 worktree there, and starts a headless agent, at the rung `--size` names
-(`fanout_lib.sizing`), as a transient user service. daniel-box agents land their PR;
-daniel-server agents stop at `gh pr create`. It shipped in commit bd8e62bf8.
+(`fanout_lib.sizing`), as a transient user service. The operator's daniel-box agents land their
+PR; any other agent stops at `gh pr create`.
+`fanout_lib.routing` chooses the account each batch runs as: the `claude` agent user on a host in
+`fanout_lib.account.AGENT_HOSTS`, unless the batch needs something only the operator has or
+`--as-operator` is given.
 `launch` runs `fanout.py review` unless given `--no-review`: a review between each batch's PR
 and its landing. `fanout_lib/review/review.py` has the phases.
 
@@ -57,7 +60,7 @@ Exit codes (`lib.exit_codes`'s `FANOUT_PLACE_*`); `status` ranks its batches' ti
 - 75: `status` only: a host could not be read, by a timeout or a refused ssh, and no batch
   reported 1 or 5.
 
-A launch costs one remote ssh connection per host it reads for headroom, a second only for
+A launch costs one ssh connection per account it reads on a host for headroom, a second only for
 a host a batch is actually placed on (its session-health read), plus one
 per batch placed there — worktree add+lock, venv sync, brief write and systemd-run folded into one
 call. `--host` pins every batch to one host; leave it unset and placement reads both hosts
@@ -81,7 +84,7 @@ leaves a batch that isn't ready to go both locked and in the manifest.
 
 import argparse
 import dataclasses
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import partial
 import json
 from datetime import UTC, datetime
@@ -92,6 +95,7 @@ from typing import TYPE_CHECKING
 from dev.fanout_lib import claims as claims_mod
 from dev.fanout_lib import clean as clean_mod
 from dev.fanout_lib.abandon import cmd_abandon, cmd_stop
+from dev.fanout_lib.account import AGENT, account_of
 from dev.fanout_lib.resume import add_resume_arguments, cmd_resume
 from dev.fanout_lib import launch as launch_mod
 from dev.fanout_lib import launch_lock
@@ -129,7 +133,14 @@ from lib.exit_codes import (
 )
 from dev.fanout_lib.session_banner import health_lines
 from dev.fanout_lib.placement import HostReading, NoHeadroom, place
-from dev.fanout_lib.target import SERVER, for_launch, registered_repos, resolve
+from dev.fanout_lib.routing import Routing, route
+from dev.fanout_lib.target import (
+    SERVER,
+    for_launch,
+    registered_repos,
+    resolve,
+    server_target,
+)
 from dev.fanout_lib.transport import (
     HOSTS,
     Tools,
@@ -146,12 +157,21 @@ if TYPE_CHECKING:
 def _readings(
     tools: Tools, hosts: Iterable[str], root: Path | None = None
 ) -> tuple[list[HostReading], list[str]]:
-    """Read each host's headroom; the unit states of `root`'s batches ride it."""
+    """Read each host's headroom, once per account that runs batches or has one standing there.
+
+    The unit states of `root`'s batches ride the read of the account that runs them.
+    """
     live = live_by_host(root) if root else {}
     good, bad = [], []
     for host in hosts:
-        r = read_host(tools, host, [b for _, b in live.get(host, [])])
-        (bad if isinstance(r, str) else good).append(r)
+        standing = [b for _, b in live.get(host, [])]
+        users = {"", *(b.user for b in standing)}
+        if host in tools.agent_hosts:
+            users.add(AGENT.user)
+        for user in sorted(users):
+            mine = [b for b in standing if b.user == user]
+            r = read_host(tools, host, mine, account_of(user))
+            (bad if isinstance(r, str) else good).append(r)
     return good, bad
 
 
@@ -163,11 +183,11 @@ def cmd_read(_args: argparse.Namespace, tools: Tools) -> int:
         # Placement scores the tighter of the fleet and plane caps, and on the control-plane
         # host the MemAvailable floor too.
         print(
-            f"{r.host}: fleet cap={r.cap_bytes} current={r.current_bytes} "
+            f"{r.login}: fleet cap={r.cap_bytes} current={r.current_bytes} "
             f"plane cap={r.plane_cap_bytes} current={r.plane_current_bytes} "
             f"mem_available={r.mem_available_bytes} "
             f"agents={r.live_agents} "
-            f"signing={signing_mod.read_verdict(r.host, r.signing_key, registered)}"
+            f"signing={signing_mod.read_verdict(r.login, r.signing_key, registered)}"
         )
     if isinstance(registered, str):
         warn(registered)
@@ -187,7 +207,7 @@ def candidate_readings(
 
     Args:
         tools: the process boundary.
-        registered: the account's registered signing keys, as `registered_keys` read them.
+        registered: the accounts' registered signing keys, as `registered_keys` read them.
         hosts: the hosts to read, or the one `--host` pins.
         root: the manifest directory, whose uncleaned batches' unit states ride the read.
 
@@ -218,6 +238,7 @@ def placement(
     pin: str | None,
     root: Path,
     multiplexed: bool,
+    user_of: Callable[[str, str], str],
     homes: Mapping[str, str] | None = None,
 ) -> list[tuple[str, str]] | None:
     """Each batch's host, or None having printed why `launch` would place nothing.
@@ -227,15 +248,16 @@ def placement(
     batch names, which is why its verdict and `launch`'s exit 3 cannot disagree.
 
     `pin` (`--host`) sends every batch to one host. Without it, a batch in `homes` goes to
-    the host `homes` names, and the rest go where there is most room.
+    the host `homes` names, and the rest go where there is most room. `user_of` names the
+    account a batch runs as on a host, as `routing.Routing.user_of` does.
     """
     pins = {b: pin for b in batches} if pin else dict(homes or {})
     slots = live_batch_slots(root, good)
     try:
-        placed = place(batches, good, pins=pins, slots=slots)
+        placed = place(batches, good, pins=pins, slots=slots, user_of=user_of)
     except NoHeadroom as exc:
         try:
-            place(batches, good, pins=pins)
+            place(batches, good, pins=pins, user_of=user_of)
         except NoHeadroom:
             error(str(exc))
             return None
@@ -324,6 +346,11 @@ def _launch_locked(
     )
     if excused is None:
         return FANOUT_PLACE_FAILED
+    routing: Routing | None = Routing()
+    if target.is_server:
+        routing = route(tools, batches, fetched, tracked, args.as_operator)
+    if routing is None:
+        return FANOUT_PLACE_FAILED
     # Only a server batch lands through `land.sh`; another repo's PR lands with its own tooling.
     if target.is_server and over_landing_queue(tools):
         return FANOUT_PLACE_NOTHING_PLACED
@@ -339,7 +366,13 @@ def _launch_locked(
         return good
     homes = operator_key_homes(batches, fetched, tracked)
     placed = placement(
-        list(batches), good, args.host, args.manifest_root, tools.multiplexed(), homes
+        list(batches),
+        good,
+        args.host,
+        args.manifest_root,
+        tools.multiplexed(),
+        routing.user_of,
+        homes,
     )
     if placed is None:
         if homes and not args.host:
@@ -364,10 +397,11 @@ def _launch_locked(
         allowed_here = excused.get(batch, ())
         chosen = sizes.get(batch)
         if target.is_server:
+            target = server_target(account_of(routing.user_of(batch, host)))
             # Claimed after every gate and per batch, so a refusal or failed launch leaves nothing
             # claimed.
             batch, numbers, dropped = claims_mod.claim_batch(
-                tools, batch, numbers, holder
+                tools, batch, numbers, holder, target
             )
             refused = refused or dropped
             if not numbers:
@@ -409,7 +443,8 @@ def _launch_locked(
                 if target.is_server
                 else ""
             )
-            error(" ".join(f"{batch} on {host}: {exc}{released}".split()))
+            where = target.account.login(host)
+            error(" ".join(f"{batch} on {where}: {exc}{released}".split()))
             # A run that launched nothing gets no manifest: an empty one records no work, and
             # `launch` reads every manifest under the root before it places.
             if not run.batches:
@@ -424,7 +459,7 @@ def _launch_locked(
         error("launched nothing: every issue's claim was refused")
         return FANOUT_PLACE_NOTHING_PLACED
     manifest_mod.save(run, root=args.manifest_root)
-    pairs = ", ".join(f"{b.batch} -> {b.host} ({b.rung})" for b in run.batches)
+    pairs = ", ".join(f"{b.batch} -> {b.login} ({b.rung})" for b in run.batches)
     # `findings.py release` names the holder, so print it where the orchestrator reads.
     held = f"; claims held under `{holder}`" if target.is_server else ""
     print(f"run {run.run_id}: {pairs}{held}")
@@ -519,6 +554,12 @@ def build_parser() -> ArgumentParser:
         "against live batches in other runs (its citation is context, not an edit target); "
         "repeatable, and the collision is still printed. Never excuses a file under "
         "secrets/values/ held by another run",
+    )
+    launch_parser.add_argument(
+        "--as-operator",
+        action="store_true",
+        help="run every batch as the operator's user, on the hosts that would otherwise run "
+        "an ordinary one as the claude user",
     )
     launch_parser.add_argument(
         "--lock-wait",

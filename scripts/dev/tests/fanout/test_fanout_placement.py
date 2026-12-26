@@ -15,7 +15,8 @@ from dev.fanout_lib.placement import (
     parse_reading,
     place,
 )
-from dev.fanout_lib.transport import HOST_READ_COMMAND, read_host
+from dev.fanout_lib.account import AGENT, OWN
+from dev.fanout_lib.transport import host_read_command, read_host
 
 GIB = 1024**3
 
@@ -292,7 +293,7 @@ def test_daniel_box_is_refused_when_mem_available_could_not_be_read():
 
 
 def test_the_read_command_is_one_read_only_string():
-    for command in (READ_COMMAND, HOST_READ_COMMAND):
+    for command in (READ_COMMAND, host_read_command(OWN), host_read_command(AGENT)):
         assert "\n" not in command
         for verb in ("rm", "systemctl", ">", "sudo", "kill"):
             assert verb not in command
@@ -325,7 +326,7 @@ def test_read_host_goes_over_ssh_only_for_the_other_host():
         mem_available_bytes=15278380 * 1024,
     )  # fmt: skip
     # One call, not two: the signing-key read rides the headroom read's connection.
-    assert run.calls == [("daniel-server", HOST_READ_COMMAND, None)]
+    assert run.calls == [("daniel-server", host_read_command(OWN), None)]
 
 
 def test_read_host_reports_an_unreachable_host_as_a_string():

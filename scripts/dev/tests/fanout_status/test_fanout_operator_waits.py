@@ -62,6 +62,7 @@ def _gauge(tmp_path, server, prs, box=(), ssh=None, issues=_no_issues):
         open_issues=issues,
         clock=lambda: NOW,
         clean=lambda *a: None,
+        logins=(autoland.SERVER_HOST,),
     )
     gauge = tmp_path / "textfile" / "fanout_operator_waits.prom"
     gauge.parent.mkdir(exist_ok=True)
@@ -91,7 +92,6 @@ def test_every_waiting_reason_is_named_by_the_text_problems_returns():
         "head-moved": (_record(), _pr(headRefOid="b" * 40)),
         "ci-gate": (_record(ci_gate="failed: pytest"), _pr()),
         "review-incomplete": (_record(review_error="timed out"), _pr()),
-        "agent-lands": (_record(), _pr(headRefName="worktree-claude+fanout-5001")),
     }
     assert set(cases) == {*operator_waits.REASONS, *operator_waits.COORDINATOR_REASONS}
     for reason, (rec, pr) in cases.items():

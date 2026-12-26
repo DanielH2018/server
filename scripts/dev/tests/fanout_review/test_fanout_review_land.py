@@ -11,7 +11,7 @@ import subprocess
 
 import pytest
 
-from _review_fakes import PR, _finding, _pipeline, _report
+from _review_fakes import PR, FakeRunner, _finding, _pipeline, _report
 from deploy_tools.land_lib.detach import batch_log_dir
 from deploy_tools.land_lib.ledger import Ledger, result_line
 from deploy_tools.land_lib import pr_lock
@@ -21,9 +21,11 @@ from dev.fanout_lib.land_result import FINISHED_VERDICTS
 from dev.fanout_lib.target import Target
 from dev.fanout_lib.review.review_land import (
     _fresh_checkout,
+    LAND_RETRY_PAUSE_S,
     MERGE_CONFLICT,
     PR_CI_RED,
     RESUME_VERDICTS,
+    land,
 )
 
 CLEAN = _report(structured={"summary": "", "findings": []})
@@ -430,3 +432,28 @@ def test_any_other_fetch_error_is_returned_after_one_attempt(tmp_path):
     _, why = _fresh_checkout(run, tmp_path, "origin/master", "4000")
     assert "unable to access remote" in why
     assert [argv for argv in calls if "fetch" in argv] == calls[-1:]
+
+
+BEHIND = "LAND-RESULT: verdict=refused cause=checkout-behind exit=75 pr=4000 next=rerun"
+APPROVAL = (
+    "LAND-RESULT: verdict=refused cause=needs-approval exit=1 pr=4000 next=operator"
+)
+
+
+@pytest.mark.parametrize(
+    ("result", "hours_left", "landings"),
+    [(BEHIND, 9, 3), (BEHIND, 1, 1), (APPROVAL, 9, 1)],
+    ids=["clears by itself", "too little time left", "waits on a person"],
+)
+def test_a_refusal_is_landed_again_only_while_it_can_clear_by_itself(
+    tmp_path, result, hours_left, landings
+):
+    run = FakeRunner(tmp_path, [])
+    run.verdicts = [f"{result}\nVERDICT: refused (x)"] * 2
+    slept = []
+    landing = land(
+        run, tmp_path, PR, lambda: hours_left * 3600, "origin/master", slept.append
+    )
+    assert sum(argv[0].endswith("land.sh") for argv in run.lands) == landings
+    assert slept == [LAND_RETRY_PAUSE_S] * (landings - 1)
+    assert landing.verdict == ("settled" if landings == 3 else "refused")

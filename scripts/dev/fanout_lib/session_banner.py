@@ -8,13 +8,14 @@ import json
 import subprocess
 
 
-from dev.fanout_lib.transport import REPO, Tools
+from dev.fanout_lib.account import OWN
+from dev.fanout_lib.transport import Tools
 
 # The SessionStart hook reads `payload["source"]` from stdin, so it needs a JSON payload; the python
 # flags match run-hook.sh's pin so the same interpreter reads it.
 HEALTH_CMD = (
-    f'cd {REPO} && printf \'{{"source":"startup"}}\' | '
-    f"PYTHONPATH={REPO}/scripts "
+    f'cd {OWN.checkout} && printf \'{{"source":"startup"}}\' | '
+    f"PYTHONPATH={OWN.checkout}/scripts "
     "uv run --no-project --no-python-downloads --python 3.15.3 .claude/hooks/session-health.py"
 )
 

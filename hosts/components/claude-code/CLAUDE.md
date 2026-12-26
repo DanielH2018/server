@@ -409,18 +409,19 @@ enabled timer again, so mask it. After a rollback on daniel-box, mask it on dani
 
 ## Autonomous-role contract (`claude-fanout-server-lander`, the rulings on server batches' PRs)
 
-- **Scope:** it lands nothing. Each pass prints whether each reviewed daniel-server batch's open PR
-  passes `scripts/dev/fanout_lib/autoland.py:problems`, and `place status` reads those lines. It
+- **Scope:** it lands nothing. Each pass prints whether the open PR of each reviewed batch, of
+  daniel-server or of the agent user, passes `scripts/dev/fanout_lib/autoland.py:problems`, and `place status` reads those lines. It
   also sweeps finished batches' worktrees and pages once for a coordinator project
   with a waiting batch that no session holds.
 - **Mode:** `claude_code_fanout_server_lander_enabled`. The PR that sets it to false also deletes the
   `FanoutBatchNeedsInput` rule and its delay in
   `scripts/dev/fanout_lib/notify.py:gauge_counts`. `fanout.py land-server --dry-run` writes nothing.
-- **Authoritative sources:** daniel-server's review records and the open PRs as this pass reads them.
+- **Authoritative sources:** the review records at each login in
+  `scripts/dev/fanout_lib/autoland.py:LOGINS`, and the open PRs as this pass reads them.
 - **Abort valves:** the sweep keeps a tree with an active unit, a change or an unmerged branch.
 - **Evidence:** one `eligible` or `ineligible` line per PR under
-  `journalctl -u homelab-claude-fanout-server-lander`. An unreadable daniel-server exits 0, because the
-  host is off for maintenance. An unreadable GitHub exits 1 and pages.
+  `journalctl -u homelab-claude-fanout-server-lander`. An unreadable login exits 0, because the
+  host may be off for maintenance. An unreadable GitHub exits 1 and pages.
 - **Next-run review:** before widening the rule, read a week of `ineligible` reasons.
 
 The unit's working directory is `claude_code_operator_checkout`, never `claude_code_rc_workdir`:

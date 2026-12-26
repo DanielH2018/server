@@ -19,6 +19,7 @@ import pytest
 from _helpers import REPO
 from _setup_render import CLAUDE_CODE, render_component_text, role_context
 from deploy_tools.land_lib import handoff, options, policy
+from dev.fanout_lib.account import running_account
 from dev.fanout_lib.target import branch_name
 from lib.worktree_owner import WORKTREE_PREFIX_ENV
 from lib import yaml_fast
@@ -123,9 +124,7 @@ def test_only_the_operators_approval_lifts_the_approval_path_refusal() -> None:
     assert approver == owner, "the operator is the repo's owner"
 
 
-def test_the_branch_prefix_is_the_one_the_fence_lets_the_agent_push(
-    monkeypatch,
-) -> None:
+def test_the_branch_prefix_is_the_one_the_fence_lets_the_agent_push() -> None:
     prefix = environment(unit())[options.REQUIRE_BRANCH_PREFIX_ENV]
     fence = defaults(REPO / "hosts" / "components" / "github-checks")[
         "github_fence_ruleset_exclude"
@@ -133,10 +132,8 @@ def test_the_branch_prefix_is_the_one_the_fence_lets_the_agent_push(
     # Master is excluded so the agent's account can merge a PR; the lander still lands only the
     # agent's own branches.
     assert fence == ["refs/heads/master", f"refs/heads/{prefix}**"]
-    monkeypatch.setenv(
-        WORKTREE_PREFIX_ENV, defaults()["claude_code_agent_worktree_prefix"]
-    )
-    assert branch_name("batch").startswith(prefix)
+    profile = {WORKTREE_PREFIX_ENV: defaults()["claude_code_agent_worktree_prefix"]}
+    assert branch_name("batch", running_account(profile)).startswith(prefix)
 
 
 def rule_pattern(rendered: str) -> re.Pattern:

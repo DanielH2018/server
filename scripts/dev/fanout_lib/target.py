@@ -1,18 +1,19 @@
 """Which repo a batch works: its register, its primary checkout and the branch it merges to.
 
+A `Target` also names the `account` the batch runs as, because this repo's checkout and a batch's
+branch both depend on it.
+
 `fanout.py place launch --repo` picks one. Every repo it accepts is a key of
 `REGISTER_CHECKOUTS`, the table `findings.py --repo` also judges claims against, so a repo the
 dispatcher can launch in is exactly a repo whose claims `reap` can judge. There is no second
 list to keep in step.
 """
 
-import os
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from lib.repo_paths import PRIMARY_CHECKOUT
-from lib.worktree_owner import own_prefix
+from dev.fanout_lib.account import OWN, Account
 
 SERVER = "DanielH2018/server"
 # None is this repo's own primary checkout. A repo missing here can be read and written, but
@@ -24,18 +25,6 @@ REGISTER_CHECKOUTS: dict[str, str | None] = {
 }
 # The interpreter a unit runs repo Python with; `fanout_lib.session_banner.HEALTH_CMD` pins the same one.
 HEADLESS_PYTHON = "3.15.3"
-# The agent user cannot read /home/ubuntu; its login profile points RUN_HOOK_PROJECT_DIR at its own
-# clone, which .claude/hooks/run-hook.sh reads too. Unset, the checkout is the one this module lives
-# under.
-PROJECT_DIR_ENV = "RUN_HOOK_PROJECT_DIR"
-
-
-def server_checkout(env: Mapping[str, str] = os.environ) -> str:
-    """This repo's primary checkout for the running user: its own clone, or the operator's."""
-    return env.get(PROJECT_DIR_ENV) or str(PRIMARY_CHECKOUT)
-
-
-SERVER_CHECKOUT = server_checkout()
 
 
 @dataclass(frozen=True)
@@ -49,11 +38,13 @@ class Target:
             server repo's checkout differs between the operator and the agent user.
         base: the remote default branch the worktree starts from and merges into, such as
             `origin/master`.
+        account: the user the batch runs as, whose checkout `checkout` is.
     """
 
     repo: str
     checkout: str
     base: str
+    account: Account = OWN
 
     @property
     def is_server(self) -> bool:
@@ -76,19 +67,23 @@ class Target:
         return "fanout" if self.is_server else f"fanout-{self.repo.split('/', 1)[1]}"
 
 
-SERVER_TARGET = Target(SERVER, SERVER_CHECKOUT, "origin/master")
+def server_target(account: Account = OWN) -> Target:
+    """This repo, for a batch that runs as `account`."""
+    return Target(SERVER, account.checkout, "origin/master", account)
 
 
-def branch_name(batch: str) -> str:
+SERVER_TARGET = server_target()
+
+
+def branch_name(batch: str, account: Account = OWN) -> str:
     """The branch a batch's worktree is created on, claimed under and pushed from.
 
     The agent user's GitHub account may push only `worktree-<prefix>+**` (the "agent branch
-    fence" ruleset), the branch EnterWorktree gives a `<prefix>/<slug>` worktree. When
-    the running user's environment names a prefix, the batch branch takes that shape.
-    Otherwise it is `worktree-fanout-<batch>`. `lib.worktree_owner` reads the same prefix
-    to decide whose clone a claimed branch lives in.
+    fence" ruleset), the branch EnterWorktree gives a `<prefix>/<slug>` worktree. A batch of
+    an `account` with a prefix takes that shape, and any other is `worktree-fanout-<batch>`.
+    `lib.worktree_owner` reads the same prefix to decide whose clone a claimed branch lives in.
     """
-    prefix = own_prefix()
+    prefix = account.prefix
     return f"worktree-{prefix}+fanout-{batch}" if prefix else f"worktree-fanout-{batch}"
 
 
@@ -98,22 +93,27 @@ def registered_repos() -> list[str]:
 
 
 def resolve(
-    repo: str, default_ref: Callable[[str], str | None] | None = None
+    repo: str,
+    default_ref: Callable[[str], str | None] | None = None,
+    account: Account = OWN,
 ) -> Target:
-    """The target for `repo`.
+    """The target for a batch in `repo` that runs as `account`.
 
     Args:
         repo: a key of `REGISTER_CHECKOUTS`.
         default_ref: reads a checkout's remote default branch; a seam, defaulting to the
             `claude_worktree` reader `findings.py` uses for the same question.
+        account: the user the batch runs as. Only this repo has a checkout per user.
 
     Raises:
         ValueError: `repo` is not a register `findings.py` knows, or its checkout has no
             default branch to read. Without a merge target, `clean` could never show a
-            batch landed.
+            batch landed. Or `account` is not the running user and `repo` is not this one.
     """
     if repo == SERVER:
-        return SERVER_TARGET
+        return server_target(account)
+    if account != OWN:
+        raise ValueError(f"{account.user} has no checkout of {repo}")
     if repo not in REGISTER_CHECKOUTS:
         raise ValueError(f"{repo} is not a register findings.py can judge claims for")
     checkout = REGISTER_CHECKOUTS[repo]

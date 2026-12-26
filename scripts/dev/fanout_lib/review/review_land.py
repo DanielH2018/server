@@ -7,9 +7,14 @@ a session holding its turn open through CI and the promotion keeps the batch's 2
 reservation, which bounds fan-out width.
 
 THE COMMANDS run under `bash -l`, because the model ran them from its Bash tool, which loads
-the login profile, and the unit does not. On daniel-box the `claude` agent user's profile sets
-`LAND_HANDOFF_UNIT`, without which its `land.sh` tries to merge as a user that cannot. On
-daniel-server no profile sets it, and `own_surface.pr_problems` holds the agent's PR first.
+the login profile, and the unit does not. The `claude` agent user's profile sets
+`LAND_HANDOFF_UNIT` on each host, without which its `land.sh` tries to merge as a user that
+cannot.
+
+A REFUSAL THAT CLEARS BY ITSELF is landed again here, up to `LAND_ATTEMPTS` times. The agent
+user's lander runs the host's own checkout and refuses as `checkout-behind` until
+`homelab-checkout-sync` brings it up to master, which takes a master CI run and a pass of that
+10-minute timer.
 
 DECIDED: `land.sh` runs from a fresh detached worktree at the target's base, not the batch
 worktree, because `land.sh` refuses to run once master has changed its own landing code since
@@ -23,6 +28,7 @@ re-lands it after `cc-wait landing-clear`.
 """
 
 import subprocess
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -37,6 +43,7 @@ from deploy_tools.land_lib.outcome import Verdict
 from dev.fanout_lib import operator_waits
 from dev.fanout_lib.land_result import (
     VERDICT_LINE,
+    clears_by_itself,
     finished,
     last_verdict,
     park_line,
@@ -60,6 +67,8 @@ WAIT_MARGIN_S = 600
 TAIL_LINES = 40
 FETCH_RACE = "incorrect old value provided"
 FETCH_ATTEMPTS = 3
+LAND_ATTEMPTS = 7
+LAND_RETRY_PAUSE_S = 300
 
 
 @dataclass
@@ -157,6 +166,29 @@ def _fresh_checkout(
 
 
 def land(
+    run: Runner,
+    worktree: Path,
+    pr_url: str,
+    time_left: Callable[[], float],
+    base: str,
+    sleep: Callable[[float], None] = time.sleep,
+) -> Landing:
+    """Land the PR, again after each refusal that clears by itself, and return the last landing.
+
+    A new attempt starts only while `time_left()` leaves `LAND_MARGIN_S` for it.
+    """
+    landing = _land_once(run, worktree, pr_url, time_left, base)
+    for _ in range(LAND_ATTEMPTS - 1):
+        if not clears_by_itself(landing.result):
+            break
+        if time_left() < LAND_MARGIN_S + LAND_RETRY_PAUSE_S:
+            break
+        sleep(LAND_RETRY_PAUSE_S)
+        landing = _land_once(run, worktree, pr_url, time_left, base)
+    return landing
+
+
+def _land_once(
     run: Runner,
     worktree: Path,
     pr_url: str,

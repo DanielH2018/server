@@ -1,8 +1,9 @@
-"""Which daniel-server batch PRs an unattended landing leaves for a person.
+"""Which batch PRs an unattended landing leaves for a person.
 
 `pr_problems` is the PR half of the rule. `autoland.problems` adds the review record's half for
-the ruling `place status` shows, and a daniel-server review pipeline asks it before it lands its own draft
-(`review_ci.server_lands`). A path under `OWN_PATHS` holds the PR, except `pyproject.toml` when
+the ruling `place status` shows, and a review pipeline asks it before it lands its own draft
+(`review_ci.pipeline_lands`). Neither reads the approval list the agent user's lander holds a PR
+for: that lander refuses such a PR itself. A path under `OWN_PATHS` holds the PR, except `pyproject.toml` when
 its only change is to `testpaths`, which reads the PR's diff from GitHub.
 """
 
@@ -14,19 +15,13 @@ import tomllib
 from collections.abc import Callable
 
 from dev.fanout_lib import operator_hold
-from dev.fanout_lib.target import SERVER
+from dev.fanout_lib.account import account_of_branch
+from dev.fanout_lib.target import SERVER, branch_name
 from lib.gh import gh
-from lib.worktree_owner import branch_prefix
 
 # The branch a server batch's PR lands onto, and the `gh` timeout.
 BASE = "master"
 GH_TIMEOUT_S = 60.0
-BRANCH_PREFIX = "worktree-fanout-"
-# A batch run as an agent user pushes `worktree-<prefix>+fanout-<batch>` under that agent's login,
-# which neither pin above admits; only daniel-box's land.sh hands such a PR to the agent's lander.
-AGENT_HOLD = "the batch ran as the '{}' agent user, whose PR lands only from daniel-box"
-# The login every server batch's PR carries.
-AUTHOR = "DanielH2018"
 # gh returns at most this many changed files, so a PR at the cap may hide a path past it.
 FILE_CAP = 100
 # The `gh pr view --json` fields `pr_problems` reads.
@@ -150,13 +145,12 @@ def _rule_hold(pr: dict, batch: str, pyproject_ok: Callable[[str], bool]) -> str
     """Why the PR's branch, author or files hold it, or "" when none does. First reason wins."""
     if pr.get("isCrossRepository") or pr.get("baseRefName") != BASE:
         return f"the PR does not target {BASE} from this repo"
-    agent = branch_prefix(str(pr.get("headRefName") or ""))
-    if agent:
-        return AGENT_HOLD.format(agent)
-    if pr.get("headRefName") != f"{BRANCH_PREFIX}{batch}":
-        return f"the head branch is '{pr.get('headRefName')}', not the batch's"
-    if (pr.get("author") or {}).get("login") != AUTHOR:
-        return f"the author is not {AUTHOR}"
+    branch = str(pr.get("headRefName") or "")
+    account = account_of_branch(branch)
+    if account is None or branch != branch_name(batch, account):
+        return f"the head branch is '{branch}', not the batch's"
+    if (pr.get("author") or {}).get("login") != account.author:
+        return f"the author is not {account.author}"
     head = str(pr.get("headRefOid") or "")
     files = [str(f.get("path") or "") for f in pr.get("files") or []]
     if len(files) >= FILE_CAP:

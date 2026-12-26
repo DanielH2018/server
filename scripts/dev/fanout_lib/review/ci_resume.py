@@ -39,7 +39,6 @@ failed checks named.
 from functools import partial
 
 
-from dev.fanout_lib.brief import lands
 from dev.fanout_lib.review.batch_run import BatchRun
 from dev.fanout_lib.review.delta_confirm import split_confirmed
 from dev.fanout_lib.review.review_ci import (
@@ -48,7 +47,7 @@ from dev.fanout_lib.review.review_ci import (
     land_draft,
     left_to_a_person,
     pr_head,
-    server_lands,
+    pipeline_lands,
 )
 from dev.fanout_lib.review.review_land import (
     LAND_MARGIN_S,
@@ -183,7 +182,7 @@ def repair(pipe: BatchRun, landing: Landing) -> tuple[Landing, dict | None]:
         held = _review(pipe, landing.line, checks, before, head)
         if held:
             return landing, held
-    if not lands(pipe.host, repo) and not server_lands(pipe, head):
+    if not pipeline_lands(pipe, head):
         fixed = "CI fix" if checks else "branch"
         return landing, left_reviewed(record.pr, fixed, head, record.land_hold)
     if pipe.time_left() < LAND_MARGIN_S:

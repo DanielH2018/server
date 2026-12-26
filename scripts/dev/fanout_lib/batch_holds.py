@@ -115,7 +115,7 @@ def running_batch_holds(
     """
     repo = repo or SERVER
     wanted = set(issues)
-    by_host: dict[str, list[tuple[str, Batch]]] = {}
+    by_login: dict[str, list[tuple[str, Batch]]] = {}
     for manifest in all_runs(root):
         for b in manifest.batches:
             if not b.removed_at and b.repo == repo and wanted & set(b.issues):
@@ -123,25 +123,25 @@ def running_batch_holds(
                 claimed_under = (
                     manifest.orchestrator_branch if b.repo == SERVER else b.branch
                 )
-                by_host.setdefault(b.host, []).append((claimed_under, b))
+                by_login.setdefault(b.login, []).append((claimed_under, b))
     holds: dict[int, BatchHold] = {}
-    for host, entries in by_host.items():
-        states = _host_states(host, [b.unit for _, b in entries], run)
+    for login, entries in by_login.items():
+        states = _host_states(login, [b.unit for _, b in entries], run)
         for i, (claimed_under, b) in enumerate(entries):
             if isinstance(states, str):
                 reason = (
-                    f"cannot tell whether fan-out batch {b.batch} on {host} is running "
+                    f"cannot tell whether fan-out batch {b.batch} on {login} is running "
                     f"({states}); held"
                 )
             elif states[i] in _RUNNING:
                 reason = (
-                    f"fan-out batch {b.batch} is still running ({b.unit} on {host})"
+                    f"fan-out batch {b.batch} is still running ({b.unit} on {login})"
                 )
             elif states[i] in _FINISHED:
                 continue
             else:
                 reason = (
-                    f"cannot tell whether fan-out batch {b.batch} on {host} is running "
+                    f"cannot tell whether fan-out batch {b.batch} on {login} is running "
                     f"(unit state `{states[i]}`); held"
                 )
             for n in wanted & set(b.issues):

@@ -22,6 +22,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from pathlib import Path
 
 
+from dev.fanout_lib.account import account_of
 from dev.fanout_lib.brief import REQUIRED_LABEL
 from dev.fanout_lib.manifest import Batch, Manifest, live_batches, standing_batches
 from dev.findings_lib.issue_model import Issue
@@ -133,6 +134,14 @@ def still_running(
     return [(run_id, b) for run_id, b in standing if not _stopped(statuses[b.batch])]
 
 
+def _unit_states(readings: Sequence[HostReading]) -> dict[str, str]:
+    """Each host's unit states, joined from every account's reading of it."""
+    states: dict[str, str] = {}
+    for r in readings:
+        states[r.host] = f"{states.get(r.host, '')}{r.unit_states}\n"
+    return {host: text.strip() for host, text in states.items()}
+
+
 def live_batch_slots(
     root: Path, readings: Sequence[HostReading] = ()
 ) -> dict[str, int]:
@@ -149,9 +158,8 @@ def live_batch_slots(
     """
     live = live_by_host(root)
     return {
-        r.host: live_batch_cap(r.host)
-        - len(still_running(live.get(r.host, []), r.unit_states))
-        for r in readings
+        host: live_batch_cap(host) - len(still_running(live.get(host, []), states))
+        for host, states in _unit_states(readings).items()
     }
 
 
@@ -180,7 +188,7 @@ def over_live_batch_cap(
         root: the manifest directory to read every run under.
         readings: the headroom readings `read_host` took, carrying each host's unit states.
     """
-    states = {r.host: r.unit_states for r in readings}
+    states = _unit_states(readings)
     live = live_by_host(root)
     new: dict[str, int] = {}
     for _, host in placed:
@@ -298,7 +306,7 @@ def live_elsewhere(batches: dict[str, list[int]], root: Path, repo: str) -> bool
             shared = ", ".join(f"#{n}" for n in overlap)
             error(
                 f"batch {spec} shares {shared} with batch {b.batch}, live in "
-                f"run {run.run_id} on {b.host}; run clean {run.run_id} first"
+                f"run {run.run_id} on {b.login}; run clean {run.run_id} first"
             )
             refused = True
             break
@@ -428,17 +436,17 @@ def runs_ui_marker(body: str) -> bool:
 
 
 def _with_running_unit(tools: Tools, batches: Sequence[Batch]) -> set[tuple[str, str]]:
-    """The (host, unit) of each of `batches` whose agent has not stopped.
+    """The (login, unit) of each of `batches` whose agent has not stopped.
 
-    One read per host that holds one, with `still_running`'s rule: a host that cannot be
+    One read per login that holds one, with `still_running`'s rule: a login that cannot be
     read, or a unit with no block in the reply, counts as running.
     """
     running: set[tuple[str, str]] = set()
-    for host in sorted({b.host for b in batches}):
-        there = [("", b) for b in batches if b.host == host]
-        reading = read_host(tools, host, [b for _, b in there])
+    for host, user in sorted({(b.host, b.user) for b in batches}):
+        there = [("", b) for b in batches if (b.host, b.user) == (host, user)]
+        reading = read_host(tools, host, [b for _, b in there], account_of(user))
         states = "" if isinstance(reading, str) else reading.unit_states
-        running |= {(b.host, b.unit) for _, b in still_running(there, states)}
+        running |= {(b.login, b.unit) for _, b in still_running(there, states)}
     return running
 
 
@@ -516,7 +524,7 @@ def refuse_live_shared_files(
             "an open PR" if b.branch in edited else "an agent not read as stopped",
         )
         for run, b in candidates
-        if b.branch in edited or (b.host, b.unit) in running
+        if b.branch in edited or (b.login, b.unit) in running
     ]
     collisions: list[tuple[str, str, Manifest, Batch, str, str]] = []
     for run, b, why in holders:

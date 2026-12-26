@@ -15,7 +15,7 @@ from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from dev.fanout_lib.brief import lands
+from dev.fanout_lib.brief import LANDS
 from dev.fanout_lib.hook_proof import hook_problem, refusal
 from dev.fanout_lib.launch import (
     PROMPTS_OFF,
@@ -154,7 +154,7 @@ class BatchRun:
         # there a few minutes later. Every other phase, host and repo keeps the hooks.
         self.commit_skips = (
             tuple(static_test_hooks(SOURCE_ROOT))
-            if target.is_server and not lands(host, target.repo)
+            if target.is_server and host != LANDS
             else ()
         )
         # The merge base the review starts from; it fixes the range that selects the rules.

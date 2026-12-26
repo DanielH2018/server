@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from dev.fanout_lib import clean as clean_mod
+from dev.fanout_lib.account import OWN
 from dev.fanout_lib.clean import (
     PARKED_KEPT,
     clean_one,
@@ -27,7 +28,7 @@ from dev.fanout_lib.manifest import (
     retired_path,
     save,
 )
-from dev.fanout_lib.target import SERVER_CHECKOUT, Target
+from dev.fanout_lib.target import Target
 from dev.fanout_lib.transport import Tools
 from dev.fanout_lib.place import main
 from lib.git_testing import commit, git, init_repo, scrubbed_env
@@ -259,8 +260,8 @@ def _clean_for_real(tmp_path, primary, worktree, gh):
     env["PATH"] = path_with(stub_bin, env=env)
 
     def run_here(_host, command, timeout, stdin=None):
-        command = command.replace(SERVER_CHECKOUT, str(primary))
-        assert SERVER_CHECKOUT not in command  # never aimed at the shared checkout
+        command = command.replace(OWN.checkout, str(primary))
+        assert OWN.checkout not in command  # never aimed at the shared checkout
         return run(["bash", "-c", command], env=env, timeout=timeout)
 
     batch = dataclasses.replace(B, worktree=str(worktree))

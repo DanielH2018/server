@@ -5,7 +5,7 @@ SSH signing key is not registered on the GitHub account signs commits GitHub rea
 `verified=false reason=unknown_key`, so its PR cannot merge until someone re-signs the branch
 by hand.
 
-The comparison is against what GitHub actually accepts — the account's registered signing
+The comparison is against what GitHub actually accepts — the accounts' registered signing
 keys, read live from the API — never a fingerprint written down here, which would go stale the
 moment a key is rotated.
 
@@ -20,6 +20,7 @@ import json
 import re
 
 
+from dev.fanout_lib.account import AGENT, OWN
 from lib.gh import gh
 
 GH_TIMEOUT_S = 30.0
@@ -84,10 +85,10 @@ def fingerprint(normalized_key: str) -> str:
 
 
 def registered_signing_keys() -> frozenset[str]:
-    """The normalized signing keys GitHub verifies commits against for this account.
+    """The normalized signing keys GitHub verifies a batch's commits against.
 
-    Reads the authenticated login, then that user's public `ssh_signing_keys` list. The
-    public per-user endpoint is deliberate: `/user/ssh_signing_keys` needs the
+    Reads the public `ssh_signing_keys` list of each account a batch can run as. The public
+    per-user endpoint is deliberate: `/user/ssh_signing_keys` needs the
     `admin:ssh_signing_key` scope the repo's token does not carry, and the public list is the
     same set GitHub checks a commit signature against.
 
@@ -97,13 +98,12 @@ def registered_signing_keys() -> frozenset[str]:
         ValueError: the reply was not the expected JSON shape. `json.JSONDecodeError` is a
             ValueError, so one except clause covers both.
     """
-    login = gh("api", "/user", "--jq", ".login", timeout=GH_TIMEOUT_S).stdout.strip()
-    if not login:
-        raise ValueError("gh api /user returned no login")
-    keys = json.loads(
-        gh("api", f"/users/{login}/ssh_signing_keys", timeout=GH_TIMEOUT_S).stdout
-    )
-    normalized = {normalize_key(entry.get("key")) for entry in keys}
+    normalized = set()
+    for login in sorted({OWN.author, AGENT.author}):
+        keys = json.loads(
+            gh("api", f"/users/{login}/ssh_signing_keys", timeout=GH_TIMEOUT_S).stdout
+        )
+        normalized |= {normalize_key(entry.get("key")) for entry in keys}
     return frozenset(key for key in normalized if key)
 
 
@@ -115,7 +115,7 @@ def unverified_reason(
     Args:
         host: the candidate placement host.
         key_text: what `signing_key_read_command` printed there.
-        registered: the account's registered signing keys, from `registered_signing_keys`.
+        registered: the accounts' registered signing keys, from `registered_signing_keys`.
 
     Returns:
         None when the host's key is one GitHub accepts, else a one-line reason naming the
@@ -148,7 +148,7 @@ def read_verdict(
     Args:
         host: the host the reading came from.
         key_text: what `signing_key_read_command` printed there.
-        registered: the account's registered signing keys, or the one-line reason they could
+        registered: the accounts' registered signing keys, or the one-line reason they could
             not be read — in which case no host can be judged either way.
 
     Returns:

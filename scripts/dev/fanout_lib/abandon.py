@@ -31,7 +31,7 @@ UNIT_NOT_LOADED = 5
 def remote_abandon_command(
     b: Batch, repo: str | None = None, target: Target = SERVER_TARGET
 ) -> str:
-    """The command `abandon` runs on `b.host` to discard one batch's tree and branch.
+    """The command `abandon` runs on `b.login` to discard one batch's tree and branch.
 
     Stops `b.unit` first, since abandoning a batch means giving up on its agent, and an agent
     left running would go on writing into a tree being deleted. A unit still active after the
@@ -100,7 +100,7 @@ def release_batch(
     try:
         proc = tools.findings(argv)
     except subprocess.TimeoutExpired:
-        error(f"{b.batch} on {b.host}: release timed out; run: {retry}")
+        error(f"{b.batch} on {b.login}: release timed out; run: {retry}")
         return False
     # findings.py prints a refusal on stderr.
     refusals = [ln for ln in proc.stderr.splitlines() if " refused: " in ln]
@@ -116,7 +116,7 @@ def release_batch(
     if proc.returncode != 0:
         detail = " ".join((proc.stderr or proc.stdout).split())
         error(
-            f"{b.batch} on {b.host}: release failed ({proc.returncode}): {detail}; "
+            f"{b.batch} on {b.login}: release failed ({proc.returncode}): {detail}; "
             f"run: {retry}"
         )
         return False
@@ -138,24 +138,24 @@ def cmd_abandon(args: argparse.Namespace, tools: Tools) -> int:
     index = next(i for i, b in enumerate(run.batches) if b.batch == args.batch)
     b = run.batches[index]
     if b.removed_at:
-        print(f"{b.batch} on {b.host}: removed earlier ({b.removed_at})")
+        print(f"{b.batch} on {b.login}: removed earlier ({b.removed_at})")
         return 0
     try:
-        target = resolve(b.repo, tools.default_ref)
+        target = resolve(b.repo, tools.default_ref, b.account)
     except ValueError as exc:
-        error(f"{b.batch} on {b.host}: abandon failed: {exc}")
+        error(f"{b.batch} on {b.login}: abandon failed: {exc}")
         return 1
     command = remote_abandon_command(b, target=target)
     try:
-        proc = tools.run(b.host, command, 120.0, None)
+        proc = tools.run(b.login, command, 120.0, None)
     except subprocess.TimeoutExpired:
-        error(f"{b.batch} on {b.host}: abandon timed out")
+        error(f"{b.batch} on {b.login}: abandon timed out")
         return 1
     verdict, line = read_clean_result(proc)
     if verdict != "removed":
-        error(f"{b.batch} on {b.host}: {line}")
+        error(f"{b.batch} on {b.login}: {line}")
         return 1
-    print(f"{b.batch} on {b.host}: {line}")
+    print(f"{b.batch} on {b.login}: {line}")
     run.batches[index] = dataclasses.replace(
         b, removed_at=datetime.now(UTC).isoformat()
     )
@@ -180,29 +180,29 @@ def cmd_stop(args: argparse.Namespace, tools: Tools) -> int:
         # `clean` already reset this batch's unit; stopping it again reads systemd's "Unit not
         # loaded" as its status.
         if b.removed_at:
-            print(f"{b.batch} on {b.host}: cleaned ({b.removed_at})")
+            print(f"{b.batch} on {b.login}: cleaned ({b.removed_at})")
             continue
         try:
-            proc = tools.run(b.host, status_mod.stop_command(b.unit), 30.0, None)
+            proc = tools.run(b.login, status_mod.stop_command(b.unit), 30.0, None)
         except subprocess.TimeoutExpired:
-            error(f"{b.batch} on {b.host}: stop timed out")
+            error(f"{b.batch} on {b.login}: stop timed out")
             failed = True
             continue
         if proc.returncode not in (0, UNIT_NOT_LOADED):
             detail = " ".join((proc.stderr or proc.stdout).split())
-            error(f"{b.batch} on {b.host}: stop failed ({proc.returncode}): {detail}")
+            error(f"{b.batch} on {b.login}: stop failed ({proc.returncode}): {detail}")
             failed = True
             continue
         print(
-            f"{b.batch} on {b.host}: {'stopped' if proc.returncode == 0 else proc.stderr.strip()}"
+            f"{b.batch} on {b.login}: {'stopped' if proc.returncode == 0 else proc.stderr.strip()}"
         )
         # An open PR the agent left still withholds the issue from `next`, so nobody duplicates work
         # that may merge.
         if proc.returncode == 0:
             try:
-                target = resolve(b.repo, tools.default_ref)
+                target = resolve(b.repo, tools.default_ref, b.account)
             except ValueError as exc:
-                error(f"{b.batch} on {b.host}: claims not released: {exc}")
+                error(f"{b.batch} on {b.login}: claims not released: {exc}")
                 failed = True
             else:
                 failed = not release_batch(tools, run, b, target, "stopped") or failed
@@ -211,6 +211,6 @@ def cmd_stop(args: argparse.Namespace, tools: Tools) -> int:
         # the stop above did not end it.
         print(
             "  a landing or detached deploy it started keeps running in its own scope; "
-            f"on {b.host}: systemctl --user list-units 'land*' 'deploy-*'"
+            f"on {b.login}: systemctl --user list-units 'land*' 'deploy-*'"
         )
     return 1 if failed else 0

@@ -1,18 +1,15 @@
 """Create the worktree, write the brief, start the transient service — spec §3."""
 
 import json
-import os
 import re
 import shlex
 import subprocess
 from datetime import UTC, datetime
-from collections.abc import Mapping
 from enum import Enum
-
-from pathlib import Path as _Path
 
 
 from deploy_tools.land_lib.detach import fresh_batch_log_dir_command
+from dev.fanout_lib.account import Account
 from dev.fanout_lib.branch_pr import OpenPr
 from dev.fanout_lib.claims import claim_batch_branch, release_batch_branch
 from dev.fanout_lib.manifest import Batch
@@ -22,13 +19,11 @@ from dev.fanout_lib.hook_settings import batch_hook_settings
 from dev.fanout_lib.sizing import DEFAULT, Rung
 from dev.fanout_lib.target import (
     HEADLESS_PYTHON,
-    PROJECT_DIR_ENV,
     SERVER_TARGET,
     Target,
     branch_name,
 )
-from dev.fanout_lib.transport import REPO, Tools
-from lib.worktree_owner import WORKTREE_PREFIX_ENV
+from dev.fanout_lib.transport import Tools
 
 LAUNCH_TIMEOUT_S = 120.0
 # Tells a headless run that a text-only end of turn is a progress report and the brief's completion
@@ -89,24 +84,22 @@ SNAPSHOT_PATHS = (
 
 
 # The user manager's PATH lacks ~/.local/bin (claude, uv); `node` lives under the fnm default alias,
-# which a unit's shell never gets. Both sit under the launching user's HOME.
+# which a unit's shell never gets. Both sit under the HOME of the user the unit runs as.
 RESUME_FLAG = "--resume-conflict"
 # Where `resume.resume_command` writes the PR and the landing's `VERDICT:` line, relative to the
 # worktree; not `conflict.json`.
 RESUME_REQUEST = ".fanout/resume.json"
 
 
-# The agent user's login profile exports these, and a `systemd-run --user` unit reads no profile.
-# LAND_HANDOFF_UNIT stays out: it is per host, and `review_land` runs land.sh under `bash -l`.
-PROFILE_ENV = (WORKTREE_PREFIX_ENV, PROJECT_DIR_ENV, "RUN_HOOK_UV")
-
-
-def profile_environment(env: Mapping[str, str] = os.environ) -> str:
-    """The unit's `-p Environment=` flags for each `PROFILE_ENV` name the launcher has set."""
-    return "".join(
-        f"-p {shlex.quote(f'Environment={name}={env[name]}')} "
-        for name in PROFILE_ENV
-        if env.get(name)
+def unit_environment(account: Account) -> str:
+    """The `-p Environment=` flags of a unit that runs as `account`."""
+    names = (
+        ("PATH", unit_path(account.home)),
+        ("HOME", account.home),
+        *account.environment,
+    )
+    return " ".join(
+        f"-p {shlex.quote(f'Environment={name}={value}')}" for name, value in names
     )
 
 
@@ -155,7 +148,7 @@ def exists_check_command(batch: str, target: Target = SERVER_TARGET) -> str:
     return _step(
         f"test ! -e {worktree_path(batch, target)} && "
         f"! git -C {target.checkout} show-ref --verify --quiet "
-        f"refs/heads/{branch_name(batch)}",
+        f"refs/heads/{branch_name(batch, target.account)}",
         "exists",
     )
 
@@ -184,7 +177,7 @@ def remote_branch_command(
         merged: the branch's PR has merged and none is open, so its origin copy is deleted.
             Otherwise an origin copy is work nothing has landed, and the step fails.
     """
-    branch = branch_name(batch)
+    branch = branch_name(batch, target.account)
     git = f"git -C {target.checkout}"
     absent = 'test -z "$heads"'
     if merged:
@@ -221,7 +214,7 @@ def worktree_add_command(
 
     An adopted branch tracks `origin/<branch>`; a new one tracks nothing, not `target.base`.
     """
-    branch, wt = branch_name(batch), worktree_path(batch, target)
+    branch, wt = branch_name(batch, target.account), worktree_path(batch, target)
     at = f"--track {wt} origin/{branch}" if adopt else f"--no-track {wt} {target.base}"
     return _step(
         f"git -C {target.checkout} worktree add -b {branch} {at}", "worktree add"
@@ -237,10 +230,10 @@ def pr_to_continue(tools: Tools, batch: str, target: Target) -> OpenPr | None:
     Raises:
         LaunchError: GitHub did not answer, so whether to continue a PR is unknown.
     """
-    found = tools.open_pr(branch_name(batch), target.repo)
+    found = tools.open_pr(branch_name(batch, target.account), target.repo)
     if isinstance(found, str):
         raise LaunchError(
-            f"could not read the open PR of {branch_name(batch)}: {found}"
+            f"could not read the open PR of {branch_name(batch, target.account)}: {found}"
         )
     return found
 
@@ -256,7 +249,7 @@ def refuse_to_orphan(tools: Tools, asked: str, target: Target) -> None:
     found = pr_to_continue(tools, asked, target)
     if found:
         raise LaunchError(
-            f"{branch_name(asked)} has the open PR {found.url}, and a claim refused one of "
+            f"{branch_name(asked, target.account)} has the open PR {found.url}, and a claim refused one of "
             "its issues; relaunch the whole batch once every issue is free. If the dropped "
             "issue is closed for good, someone must land or close the PR first"
         )
@@ -273,7 +266,7 @@ def create_worktree_command(
     wt = worktree_path(batch, target)
     steps = [
         exists_check_command(batch, target),
-        _step(fresh_batch_log_dir_command(wt), "log directory"),
+        _step(fresh_batch_log_dir_command(wt, target.account.user), "log directory"),
         _step(f"git -C {target.checkout} fetch --no-auto-maintenance origin", "fetch"),
         ""
         if origin is OriginBranch.OPEN_PR
@@ -297,14 +290,14 @@ def remove_worktree_command(batch: str, target: Target = SERVER_TARGET) -> str:
     return (
         f"git -C {repo} worktree unlock {wt}; "
         f"git -C {repo} worktree remove --force {wt} && "
-        f"git -C {repo} branch -D {branch_name(batch)}"
+        f"git -C {repo} branch -D {branch_name(batch, target.account)}"
     )
 
 
 VENV_SYNC_TIMEOUT_S = 60
 
 
-def venv_sync_command(batch: str, home: str | None = None) -> str:
+def venv_sync_command(batch: str, target: Target = SERVER_TARGET) -> str:
     """Build the batch worktree's `.venv` before its agent's first tool call.
 
     `run-hook.sh` falls back to the session checkout's own venv when the primary checkout's
@@ -312,10 +305,9 @@ def venv_sync_command(batch: str, home: str | None = None) -> str:
     A failed sync only warns: the venv matters only while the primary one is broken, and a
     launch refused for it would cost the batch every other time.
     """
-    wt = worktree_path(batch)
-    home = home or str(_Path.home())
+    wt = worktree_path(batch, target)
     return (
-        f"{{ timeout {VENV_SYNC_TIMEOUT_S} env PATH={unit_path(home)} "
+        f"{{ timeout {VENV_SYNC_TIMEOUT_S} env PATH={unit_path(target.account.home)} "
         f"uv --directory {wt} sync --frozen --quiet </dev/null || "
         f'echo "fanout: uv sync in {wt} failed; its hooks have no venv to fall back to" >&2; }}'
     )
@@ -327,18 +319,16 @@ def snapshot_root(worktree: str) -> str:
 
 
 def snapshot_command(
-    batch: str,
-    target: Target,
-    server: str = REPO,
-    paths: tuple[str, ...] = SNAPSHOT_PATHS,
+    batch: str, target: Target, paths: tuple[str, ...] = SNAPSHOT_PATHS
 ) -> str:
-    """Archive `origin/master`'s `paths` from `server` into the batch's snapshot.
+    """Archive this repo's `origin/master` `paths` into the batch's snapshot.
 
     The fetch comes first, so the snapshot is master as GitHub holds it, however far the
     checkout's own branch lags. `git archive` reads the object store, never the work tree, so
     the checkout is left exactly as it was.
     """
     root = snapshot_root(worktree_path(batch, target))
+    server = target.account.checkout
     return _step(
         f"git -C {server} fetch --no-auto-maintenance --quiet origin {SERVER_TARGET.base_branch} && "
         f"{archive_command(server, root, paths)}",
@@ -453,27 +443,23 @@ def review_command(
 def systemd_run_command(
     batch: str,
     target: Target = SERVER_TARGET,
-    home: str | None = None,
     review: bool = False,
     rung: Rung = DEFAULT,
     resume: bool = False,
-    env: Mapping[str, str] = os.environ,
 ) -> str:
-    """The `systemd-run` step; `home` and `env` default to the launcher's."""
+    """The `systemd-run` step, which starts the batch's unit as `target.account`."""
     wt = worktree_path(batch, target)
-    home = home or str(_Path.home())
     command = claude_args(target, batch, rung)
     if review:
         command = review_command(batch, target, rung, resume)
     runtime = REVIEW_RUNTIME_MAX_S if review else RUNTIME_MAX_S
     run = (
-        f"env PATH={unit_path(home)} systemd-run --user --unit {unit_name(batch, target)} "
+        f"env PATH={unit_path(target.account.home)} systemd-run --user --unit {unit_name(batch, target)} "
         f"-p WorkingDirectory={wt} "
         f"-p StandardInput=file:{wt}/.fanout/brief.md "
         f"-p StandardOutput=file:{wt}/.fanout/report.json "
         f"-p StandardError=file:{wt}/.fanout/stderr.log "
-        f"-p Environment=PATH={unit_path(home)} -p Environment=HOME={home} "
-        f"{profile_environment(env)}"
+        f"{unit_environment(target.account)} "
         f"-p RuntimeMaxSec={runtime} -p {stop_post(batch, target)} "
         f"-p MemoryHigh={BATCH_MEMORY_HIGH} -p MemoryMax={BATCH_MEMORY_MAX} "
         f"-p MemorySwapMax={BATCH_SWAP_MAX} "
@@ -498,6 +484,7 @@ def prepare_command(
 
 def launch_command(
     batch: str,
+    target: Target = SERVER_TARGET,
     review: bool = False,
     rung: Rung = DEFAULT,
     origin: OriginBranch = OriginBranch.ABSENT,
@@ -512,10 +499,10 @@ def launch_command(
     """
     return " && ".join(
         [
-            create_worktree_command(batch, origin=origin),
-            venv_sync_command(batch),
-            write_brief_command(batch),
-            systemd_run_command(batch, review=review, rung=rung),
+            create_worktree_command(batch, target, origin),
+            venv_sync_command(batch, target),
+            write_brief_command(batch, target),
+            systemd_run_command(batch, target, review=review, rung=rung),
         ]
     )
 
@@ -587,7 +574,7 @@ def _origin_branch(
     """
     if continues is not None:
         return OriginBranch.OPEN_PR
-    branch = branch_name(batch)
+    branch = branch_name(batch, target.account)
     prs = tools.branch_prs(branch, target.repo)
     if prs is None:
         raise LaunchError(f"could not read branch {branch}'s PRs from GitHub")
@@ -666,15 +653,15 @@ def _raise_failure(
     if step == _EXISTS_STEP:
         raise LaunchError(
             f"batch {batch} already has {worktree_path(batch, target)} or branch "
-            f"{branch_name(batch)} on {host} — run `clean <run-id>` first, or remove "
+            f"{branch_name(batch, target.account)} on {host} — run `clean <run-id>` first, or remove "
             "the tree by hand if you are abandoning its work; relaunching over it "
             "would delete that branch"
         )
     if step == _REMOTE_STEP:
         raise LaunchError(
-            f"origin still holds branch {branch_name(batch)} with no merged PR, or could "
+            f"origin still holds branch {branch_name(batch, target.account)} with no merged PR, or could "
             "not be asked, and the batch could not push to it — run `git push origin "
-            f"--delete {branch_name(batch)}` if you are abandoning its work"
+            f"--delete {branch_name(batch, target.account)}` if you are abandoning its work"
         )
     message = (
         f"{step or 'launch command'} failed ({proc.returncode}): {proc.stderr.strip()}"
@@ -706,7 +693,7 @@ def launch(
 
     Args:
         tools: the injectable process boundary.
-        host: the host to launch on.
+        host: the host to launch on, as `target.account`.
         batch: the batch id (issue numbers joined by `-`).
         brief_text: the brief to write to `.fanout/brief.md` in the new worktree.
         issues: the issue numbers in this batch, carried into the returned `Batch`.
@@ -740,10 +727,11 @@ def launch(
     # `systemd-run` without `--scope` hands off and returns at once. So the cleanup below never
     # removes a worktree a live unit needs.
     origin = _origin_branch(tools, batch, target, continues)
+    login = target.account.login(host)
     if not target.is_server:
         _launch_elsewhere(
             tools,
-            host,
+            login,
             batch,
             brief_text,
             issues,
@@ -757,24 +745,25 @@ def launch(
         try:
             proc = _run(
                 tools,
-                host,
-                launch_command(batch, review, rung, origin),
+                login,
+                launch_command(batch, target, review, rung, origin),
                 brief_text,
                 "launch",
             )
         except LaunchError as exc:
-            message = str(exc) + (_cleanup_worktree(tools, host, batch) or "")
+            message = str(exc) + (_cleanup_worktree(tools, login, batch, target) or "")
             raise LaunchError(message) from None
         if proc.returncode != 0:
-            _raise_failure(host, batch, target, proc, tools)
+            _raise_failure(login, batch, target, proc, tools)
     return Batch(
         batch,
         host,
         worktree_path(batch, target),
-        branch_name(batch),
+        branch_name(batch, target.account),
         unit_name(batch, target),
         list(issues),
         datetime.now(UTC).isoformat(),
         repo=target.repo,
         rung=rung.name,
+        user=target.account.user,
     )

@@ -745,7 +745,7 @@ decides on the verdict token, never on the sentence after it.
   be read after the resume, because the pipeline cannot tell what the resume pushed.
 - **The re-land.** The pipeline runs the same landing again from a fresh checkout of the
   base. On daniel-server the rebased head first passes
-  `scripts/dev/fanout_lib/review/review_ci.py:server_lands` again.
+  `scripts/dev/fanout_lib/review/review_ci.py:pipeline_lands` again.
 
 The resume is bounded. A batch gets one, and only with
 `scripts/dev/fanout_lib/review/review_land.py:LAND_MARGIN_S` of the unit's run time left,
@@ -754,7 +754,7 @@ time, or a resume that pushed no new head ends the batch `needs input: the landi
 stopped short on a merge conflict`, and the line names the conflicting files.
 
 A daniel-box batch and a daniel-server batch that lands its own draft behave the same. A
-rebased head that `server_lands` holds is not landed: the batch ends `needs input: the
+rebased head that `pipeline_lands` holds is not landed: the batch ends `needs input: the
 conflict resolution of <PR> passed its review at head <sha>`, with the hold and the
 `land.sh` command that lands it.
 
@@ -825,8 +825,8 @@ person. A second red landing ends `needs input:` with the failed checks named.
   of the pipeline from a fresh snapshot in the worktree's `.fanout/server`
   (`scripts/dev/fanout_lib/resume.py:resume_command`), because the worktree's own copy is
   as old as the batch's branch and holds what the implementer left.
-- **Who lands it.** The pipeline lands the PR when it would have at first: a daniel-box
-  batch, or a daniel-server PR that passes `server_lands`. It does not land a PR that check
+- **Who lands it.** The pipeline lands the PR when it would have at first: the operator's
+  daniel-box batch, or any other batch's PR that passes `pipeline_lands`. It does not land a PR that check
   holds, which includes every PR the own-surface rule holds. That batch ends
   `needs input:` with the reviewed head and the `land.sh` command, and its sub-coordinator
   lands it. While the PR waits on the operator, the report names the operator step in place of
@@ -962,11 +962,13 @@ These still page when the unit stops:
 - a `needs-input` batch with no open PR, or of another repo;
 - a batch that ends `operator ruling asked`, because the operator must act on it;
 - a `needs-input` batch the ruling timer does not count, because no alert would follow: a
-  `--no-review` batch, which writes no record, and an agent user's batch, whose records the
-  timer does not read (`scripts/dev/fanout_lib/notify.py:gauge_counts`);
+  `--no-review` batch, which writes no record, and an agent user's batch on a host outside
+  `AGENT_HOSTS`, whose records the timer does not read
+  (`scripts/dev/fanout_lib/notify.py:gauge_counts`);
 - a batch whose PR GitHub could not be asked about.
 
-**A daniel-server batch that stops at its PR reads `needs-input: #N is not landed`.** Nothing
+**A daniel-server batch, or one run as the agent user, that stops at its PR reads
+`needs-input: #N is not landed`.** Nothing
 lands such a PR by itself, so the line names the next step for the batch's coordinator
 (`scripts/dev/fanout_lib/status.py:with_ruling`). A PR that merged reads `landed`. `status`
 takes the merged state from the answer GitHub already gave for the branch's PRs
@@ -1211,8 +1213,11 @@ under *Decisions, with their dates*.
 
 A review batch lands its own draft on either host. On daniel-server it does so when the PR
 passes `scripts/dev/fanout_lib/own_surface.py:pr_problems`
-(`scripts/dev/fanout_lib/review/review_ci.py:server_lands`), so the park outcomes reach the
-sub-coordinator through one path for both hosts. Every other daniel-server PR is the
+(`scripts/dev/fanout_lib/review/review_ci.py:pipeline_lands`), so the park outcomes reach the
+sub-coordinator through one path for both hosts. A batch run as the agent user follows the
+daniel-server rule on either host. `claude-agent-user.md`, *Which batches run as `claude`*, says
+which batches those are, and its *The approval floor* says who lands a PR that the agent's
+lander refuses. Every other daniel-server PR is the
 sub-coordinator's to land with `land.sh`. The operator ruled on 2026-12-25 to remove the timer
 that landed the eligible ones
 ([#13561](https://github.com/DanielH2018/server/issues/13561)): its newest landing was from
@@ -1221,7 +1226,7 @@ review and its landing waits for the session that started it.
 
 A PR that waits on an operator ruling is landed by no path, on either host.
 `scripts/dev/fanout_lib/operator_hold.py:hold` is the one check: `land_draft` asks it before
-every landing, and `own_surface.pr_problems` asks it for `server_lands` and the ruling timer.
+every landing, and `own_surface.pr_problems` asks it for `pipeline_lands` and the ruling timer.
 It holds a PR in four cases:
 
 - The reviewer set `operator_ruling` in its structured output. The record keeps it as
@@ -1243,7 +1248,7 @@ shortened in `place status`, so read the whole of it in the PR's review comment.
 The pipeline lands only the head its last review read. When the push of a fix was refused, the PR
 stays at an older head, and the batch ends `needs input:` naming both heads and the worktree to
 push (`scripts/dev/fanout_lib/review/review.py:Pipeline._unpushed`). A batch of another repo ends
-the same way. On daniel-server `server_lands` makes that comparison.
+the same way. On daniel-server `pipeline_lands` makes that comparison.
 
 The pipeline lands no PR whose first review or delta review did not complete, on either host
 (`scripts/dev/fanout_lib/review/review.py:Pipeline._unreviewed`). The batch ends `needs input:

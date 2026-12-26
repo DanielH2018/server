@@ -798,7 +798,7 @@ The operator ruled on its two preconditions on 2026-11-15:
   daniel-server can reach, and handing a Pi landing to daniel-box keeps it on the slow path.
 
 **Option B, ruled by the operator on 2026-11-15: build it, whatever the measurement shows.**
-A daniel-server review pipeline lands its own draft (`review_ci.server_lands`). It does so
+A daniel-server review pipeline lands its own draft (`review_ci.pipeline_lands`). It does so
 only for a PR `own_surface.pr_problems` passes. That rule holds a
 PR that changes the landing code, the fan-out tooling, `secrets/`, `.github/`, `.claude/`
 or the `claude-code` component, and one whose body names an operator step. A held PR
@@ -1398,7 +1398,7 @@ batch members, whose own run is a proof run, so their early run bought nothing. 
 held PR stayed a draft until its landing, about 55 fewer runs would have run, which is
 about 1.12 per merge. The operator ruled option 1 on 2026-11-22: a held PR stays a draft
 until a person starts its landing, so the landing's turn gives it its one run
-(`review_ci.server_lands` sets `person_lands`).
+(`review_ci.pipeline_lands` sets `person_lands`).
 
 Two of the plan's candidates were small. PRs opened ready cost 8 runs. Holders whose landing
 code was older than master's cost 7.
