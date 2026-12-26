@@ -42,8 +42,8 @@ THE RULE CONVENTIONS. `scripts/validate/alert_conventions.py:rule_problems` hold
 files to the conventions promtool does not check, before the tools run. This script supplies
 the rule groups and the rendered `prometheus-rules` keys from the role's render.
 
-THE THIRD `service` SOURCE. An alert carries `service` as a literal, through M2's
-workload-service join, or from its scrape job's targets. The third source is for an alert like
+THE THIRD `service` SOURCE. An alert carries `service` as a literal, through a join to a
+service mapping's recording rule, or from its scrape job's targets. The third source is for an alert like
 `probe_success{job="x"} == 0`, whose series carry `service` because every target of the job
 sets it. `alert_conventions.service_from_job` and `rule_test_problems` accept an alert with no
 literal `service` on this source only when all three conditions hold:

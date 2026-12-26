@@ -1,11 +1,9 @@
-"""M6 batch A3's shadow rules cover every scrape job and mirror monitor-bridge's numbers.
+"""Every scrape job has one owner in the rules, and the thresholds equal the retired checks'.
 
-`files/rules/scrape-targets.yaml` is plain YAML, so `ScrapeTargetDown` cannot loop over the
-jobs in `prometheus.yml`. It is one rule per owning role, each with a literal `service`, and a
-last rule that catches any job the others do not name. The first half
-of this module holds that table to the rendered scrape config: every job is in exactly one
-named rule, so the "unmapped" fallback pages a job nobody mapped and is never where a job
-lives. The two Kuma tiles these rules replaced exempted no job, and neither may this rule.
+`files/rules/scrape-targets.yaml` maps each scrape job to the service its alerts carry, in
+`homelab:scrape_job_service:info`. The first half of this module holds that table to the
+rendered scrape config: every job is on exactly one line, so the "unmapped" fallback pages a
+job nobody mapped and is never where a job lives.
 
 The second half holds the numbers `log-pipeline.yaml` and `scrape-targets.yaml` ported from
 monitor-bridge's two deleted checks. Cutover-a2 removed their env keys, so the literals below
@@ -14,56 +12,20 @@ are the record of what the bridge carried.
 Run: uv run pytest tests/services/alert_rules/test_scrape_target_rule_jobs.py
 """
 
-import re
-
 import pytest
 from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
+from _scrape_jobs import job_rows, scrape_job_services, scrape_rules
 from lib import yaml_fast
 from lib.json_types import as_object
 
 RULES = K8S_ROLES / "observability" / "files" / "rules"
-SELECTOR = re.compile(r'^up\{job(=~|=|!~)"([^"]+)"\}$')
 # The jobs this module must find in the rule table, so a regex that matched nothing fails.
 MUST_FIND = {
     "alertmanager": "observability",
     "blackbox-ingress": "blackbox-exporter",
     "loki-homelab": "loki-homelab",
 }
-
-
-def scrape_rules() -> list[dict]:
-    """The `ScrapeTargetDown` rules, in file order."""
-    doc: dict = as_object(
-        yaml_fast.safe_load((RULES / "scrape-targets.yaml").read_text()),
-        "scrape-targets.yaml",
-    )
-    [group] = doc["groups"]
-    return [r for r in group["rules"] if r["alert"] == "ScrapeTargetDown"]
-
-
-def table(rules: list[dict]) -> tuple[dict[str, list[str]], set[str]]:
-    """The named rules' jobs by service, and the jobs the catch-all excludes.
-
-    A trailing `unless` clause mutes some of a rule's series and names no job, so it is not read.
-
-    Raises:
-        AssertionError: a rule's expression is not `up{job...} == 0` in a form this reads.
-    """
-    named: dict[str, list[str]] = {}
-    excluded: set[str] = set()
-    for rule in rules:
-        head = str(rule["expr"]).split(" unless ", 1)[0]
-        selector, comparison = head.rsplit(" == ", 1)
-        assert comparison == "0", rule["expr"]
-        found = SELECTOR.match(selector)
-        assert found, f"cannot read the selector {selector!r}"
-        op, value = found.groups()
-        if op == "!~":
-            excluded |= set(value.split("|"))
-        else:
-            named.setdefault(rule["labels"]["service"], []).extend(value.split("|"))
-    return named, excluded
 
 
 def rendered_jobs() -> set[str]:
@@ -84,57 +46,38 @@ def rendered_jobs() -> set[str]:
     return {job["job_name"] for job in scrape["scrape_configs"]}
 
 
-def job_problems(
-    named: dict[str, list[str]], excluded: set[str], jobs: set[str]
-) -> list[str]:
-    """Why the rule table misses or doubles a rendered job, or nothing."""
-    listed = [job for names in named.values() for job in names]
-    problems = [
-        f"{job}: no ScrapeTargetDown rule names it"
-        for job in sorted(jobs - set(listed))
+def job_problems(rows: list[tuple[str, str]], jobs: set[str]) -> list[str]:
+    """Why the table misses or doubles a rendered job, or nothing."""
+    listed = [job for job, _ in rows]
+    return [
+        *(f"{job}: no line names it" for job in sorted(jobs - set(listed))),
+        *(
+            f"{job}: more than one line names it"
+            for job in sorted({j for j in listed if listed.count(j) > 1})
+        ),
     ]
-    problems += [
-        f"{job}: more than one ScrapeTargetDown rule names it"
-        for job in sorted({j for j in listed if listed.count(j) > 1})
-    ]
-    if excluded != set(listed):
-        problems.append(
-            "the catch-all excludes "
-            f"{sorted(excluded ^ set(listed))} differently from the named rules"
-        )
-    return problems
 
 
-def test_every_rendered_scrape_job_is_in_exactly_one_named_rule():
-    named, excluded = table(scrape_rules())
-    assert job_problems(named, excluded, rendered_jobs()) == []
+def test_every_rendered_scrape_job_is_on_exactly_one_line():
+    assert job_problems(job_rows(scrape_rules()), rendered_jobs()) == []
 
 
 def test_the_table_finds_the_jobs_the_plan_names_with_their_service():
-    named, _ = table(scrape_rules())
-    found = {job: service for service, jobs in named.items() for job in jobs}
+    found = scrape_job_services()
     assert {job: found.get(job) for job in MUST_FIND} == MUST_FIND
 
 
-def test_a_job_no_rule_names_is_flagged():
-    named, excluded = table(scrape_rules())
-    assert job_problems(named, excluded, rendered_jobs() | {"new-exporter"}) == [
-        "new-exporter: no ScrapeTargetDown rule names it"
+def test_a_job_no_line_names_is_flagged():
+    rows = job_rows(scrape_rules())
+    assert job_problems(rows, rendered_jobs() | {"new-exporter"}) == [
+        "new-exporter: no line names it"
     ]
 
 
-def test_a_job_two_rules_name_is_flagged():
-    named, excluded = table(scrape_rules())
-    named["flux"] = [*named["flux"], "alertmanager"]
-    assert job_problems(named, excluded, rendered_jobs()) == [
-        "alertmanager: more than one ScrapeTargetDown rule names it"
-    ]
-
-
-def test_a_catch_all_that_forgot_a_named_job_is_flagged():
-    named, excluded = table(scrape_rules())
-    assert job_problems(named, excluded - {"flux"}, rendered_jobs()) == [
-        "the catch-all excludes ['flux'] differently from the named rules"
+def test_a_job_two_lines_name_is_flagged():
+    rows = [*job_rows(scrape_rules()), ("alertmanager", "flux")]
+    assert job_problems(rows, rendered_jobs()) == [
+        "alertmanager: more than one line names it"
     ]
 
 

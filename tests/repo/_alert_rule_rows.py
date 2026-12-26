@@ -114,7 +114,7 @@ EXPORTER_ABSENT_PAGES_A_MISSING_WINDOW_GAUGE = Census(
 )
 
 _KSM_JOB = "kube-state-metrics"
-_UP_SELECTOR = re.compile(r'^up\{job(=~|=)"([^"]+)"\} == 0$')
+_EVERY_JOB_DOWN = re.compile(r"\bup == 0\b")
 
 
 def _pagers_for_the_ksm_scrape() -> set[str]:
@@ -125,8 +125,7 @@ def _pagers_for_the_ksm_scrape() -> set[str]:
     return {
         rule["alert"]
         for rule in group["rules"]
-        if (match := _UP_SELECTOR.match(str(rule["expr"]).strip()))
-        and _KSM_JOB in match.group(2).split("|")
+        if "alert" in rule and _EVERY_JOB_DOWN.search(str(rule["expr"]))
     }
 
 
@@ -157,8 +156,8 @@ FLUX_NOT_READY_COMMENT_NAMES_THE_SCRAPE_PAGER = Census(
         '`FluxNotReady`\'s `absent()` arm is conjoined with `up{job="kube-state-metrics"} == '
         "1` because another rule already pages that scrape's failure. `ScrapeTargetDown` is "
         "that pager since Kuma's Cluster Scrape Targets tile retired. The oracle for the name "
-        "is `scrape-targets.yaml` itself: the comment above the rule must name an alert whose "
-        "rule selects the kube-state-metrics job."
+        "is `scrape-targets.yaml` itself: the comment above the rule must name an alert that "
+        "reads `up == 0` for every job."
     ),
     files=lambda: tracked(_FLUX_RULES),
     offence=_flux_comment_offence,
