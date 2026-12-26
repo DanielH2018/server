@@ -17,7 +17,7 @@ from test_deploy_ui_page_js import (  # noqa: F401
 
 
 def test_every_section_heading_sits_in_a_panel_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     body = PAGE.read_text().split("<body>")[1].split("<script>")[0]
     panels = re.findall(
         r'<section[^>]*class="panel[^"]*"[^>]*>(.*?)</section>', body, re.S
@@ -27,7 +27,7 @@ def test_every_section_heading_sits_in_a_panel_is_clean():
 
 
 def test_the_status_strip_states_the_page_and_says_when_its_read_is_stale_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     body = _inflight([_row("1", "turn"), _row("2", "waiting", 1)]) | {
         "gates": {
             "hold": {"active": True, "age_s": 7510, "promoted_before": None},
@@ -47,7 +47,7 @@ def test_the_status_strip_states_the_page_and_says_when_its_read_is_stale_is_cle
 
 
 def test_the_status_strip_says_a_lagging_queue_is_not_read_as_a_note_is_flagged():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     lagging = _inflight([]) | {"landings_lagging": "the checkout has not synced"}
     strip = page_eval(f"statusLine({json.dumps(lagging)}, null, 4)")
     assert '<a href="#inflight" class="warn-text">queue not read</a>' in strip
@@ -55,7 +55,7 @@ def test_the_status_strip_says_a_lagging_queue_is_not_read_as_a_note_is_flagged(
 
 
 def test_a_queue_row_shows_how_far_through_the_stages_its_landing_is_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     stages = [asdict(lane) for lane in land_status.stages()]
     last = stages[1]["states"][0]["state"]
     live, dead, unstaged = page_eval(
@@ -69,7 +69,7 @@ def test_a_queue_row_shows_how_far_through_the_stages_its_landing_is_is_clean():
 
 
 def test_a_landing_is_open_until_minimized_and_the_pipeline_until_hidden_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     rows = [_row("1", "turn"), _row("2", "waiting", 1)]
     body = json.dumps(
         _inflight(rows) | {"locks_watched": ["a.lock"], "ended_prs": ["8"]}
@@ -89,7 +89,7 @@ def test_a_landing_is_open_until_minimized_and_the_pipeline_until_hidden_is_clea
 
 
 def test_a_minimized_queue_row_keeps_its_place_and_time_in_state_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     body = json.dumps(_inflight([_row("2", "waiting", 1)]))
     row = page_eval(f"(setFolds(['pr:2'],true), queue({body}))").split(
         '<tr class="mini">'
@@ -99,14 +99,14 @@ def test_a_minimized_queue_row_keeps_its_place_and_time_in_state_is_clean():
 
 
 def test_a_stored_expanded_landing_from_the_minimized_default_is_dropped_is_flagged():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     stored = json.dumps(["open:pr:5", "pr:6", "sec-finished", "chg:pr:7"])
     kept = page_eval(f"[...readFolds({json.dumps(stored)})]")
     assert sorted(kept) == ["chg:pr:7", "pr:6", "sec-finished"]
 
 
 def test_finished_landings_start_minimized_until_the_viewer_opens_them_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     stores = [None, json.dumps(["pr:6"]), json.dumps(["shown:sec-finished"])]
     read = page_eval(
         f"{json.dumps(stores)}.map(raw => readFolds(raw).has('sec-finished'))"
@@ -120,7 +120,7 @@ def test_finished_landings_start_minimized_until_the_viewer_opens_them_is_clean(
 
 
 def test_the_finished_heading_counts_the_landings_its_rows_hold_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     rows = [
         {"name": f"l{n}.log", "pr": str(n), "mtime": 0, "verdict": None}
         for n in range(3)
@@ -133,7 +133,7 @@ def test_the_finished_heading_counts_the_landings_its_rows_hold_is_clean():
 
 
 def test_a_changes_row_names_its_branch_and_folds_to_its_pr_and_state_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Changes
+    # fact: docs/deploy/landing/deploy-page.md#Changes
     row = {
         "key": "pr:7",
         "pr": "7",
@@ -163,7 +163,7 @@ def test_a_changes_row_names_its_branch_and_folds_to_its_pr_and_state_is_clean()
 
 
 def test_a_time_past_its_states_usual_length_is_coloured_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     usual, late, very_late, unwatched = page_eval(
         "(usual={testing:300}, [aged('testing',300), aged('testing',301),"
         " aged('testing',601), aged('merging',9000)])"
@@ -174,7 +174,7 @@ def test_a_time_past_its_states_usual_length_is_coloured_is_clean():
 
 
 def test_the_count_line_names_no_hidden_finished_row_while_a_filter_shows_them_is_flagged():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Filtering and sorting the Changes table
+    # fact: docs/deploy/landing/deploy-page.md#Filtering and sorting the Changes table
     rows = [
         _change("5", "ended", 60) | {"key": "pr:5", "finished": True},
         _change("6", "ended", 9) | {"key": "pr:6"},
@@ -191,7 +191,7 @@ def test_the_count_line_names_no_hidden_finished_row_while_a_filter_shows_them_i
 
 
 def test_a_section_heading_folds_from_a_button_that_reports_its_state_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     body = PAGE.read_text().split("<body>")[1].split("<script>")[0]
     folding = re.findall(r"<section id=\"sec-[^>]*><h2>(.*?)</h2>", body)
     assert len(folding) == 4 and "<h2 onclick" not in PAGE.read_text()
@@ -216,7 +216,7 @@ def test_a_section_heading_folds_from_a_button_that_reports_its_state_is_clean()
 
 
 def test_a_batch_phase_reads_ci_as_capitals_and_a_verdict_keeps_its_form_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     phase, verdict, ci_verdict, waits = page_eval(
         "[stateWord({label: 'ci-fix', tone: ''}),"
         " stateWord({label: 'deploy-failed', tone: 'bad'}),"
@@ -238,13 +238,13 @@ def test_a_batch_phase_reads_ci_as_capitals_and_a_verdict_keeps_its_form_is_clea
 
 
 def test_a_verdict_pill_keeps_its_hyphenated_text_on_one_line_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     chip = re.search(r"^\.chip\{([^}]*)\}", PAGE.read_text(), re.M)
     assert chip and "white-space:nowrap" in chip.group(1)
 
 
 def test_every_text_control_is_a_pill_button_and_changes_rows_fold_both_ways_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     page = PAGE.read_text()
     assert 'class="link"' not in page and "button.link" not in page
     assert '<button class="plain" onclick="closeConsole()">close</button>' in page
@@ -282,7 +282,7 @@ def test_every_text_control_is_a_pill_button_and_changes_rows_fold_both_ways_is_
 
 
 def test_the_view_and_row_controls_are_pill_buttons_in_two_groups_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     body = json.dumps(_inflight([_row("1", "turn"), _row("2", "waiting", 1)]))
     html = page_eval(f"(lastInflight=null, queue({body}))")
     view = html.split('<div class="tabs"><span class="mute">view</span>')[1]

@@ -10,8 +10,7 @@ with those values, and fails when a ConfigMap's data holds a sentinel. A secret'
 file's name, so it decrypts nothing. It reads only ConfigMaps: a role's Secrets carry secret
 values by design.
 
-Each H2 family PR that moves a role's cron adds that role to `MOVED_ROLES`: crowdsec at H2.4b
-and H2.4c, and qbittorrent at H2.5d.
+A role whose Job reads its scripts from a ConfigMap is listed in `MOVED_ROLES`.
 
 Run: uv run pytest tests/k8s/flux/test_no_secret_in_a_moved_jobs_configmap.py
 """
@@ -22,12 +21,11 @@ from lib import secret_store, yaml_fast
 from renderer.renderer_lib.cluster import render_tag
 from renderer.shadow_diff import stub_vars
 
-# Only qbittorrent keeps a push Secret.
 MOVED_ROLES = ("crowdsec", "qbittorrent")
 
 # The second half is the positive control: that key's sentinel must reach that render.
 SECRET_ROLES = {
-    "qbittorrent": ("prefs-check-secret.yaml", "qbittorrent_password"),
+    "qbittorrent": ("webui-login-secret.yaml", "qbittorrent_password"),
 }
 
 _LEAKING_CONFIGMAP = """\
@@ -83,10 +81,9 @@ def moved_configmap_renders() -> dict[tuple[str, str], str]:
 
 
 def test_the_render_reaches_the_known_configmaps() -> None:
-    """The named members: crowdsec's sidecar jobs, staged at H2.4b, and qbittorrent's prefs
-    check, staged at H2.5d."""
+    """The named members: crowdsec's sidecar jobs and qbittorrent's netns reset."""
     assert ("crowdsec", "jobs-configmap.yaml") in moved_configmap_renders()
-    assert ("qbittorrent", "prefs-check-configmap.yaml") in moved_configmap_renders()
+    assert ("qbittorrent", "configmap-netns-reset.yaml") in moved_configmap_renders()
     assert len(sentinels()) >= 100
 
 

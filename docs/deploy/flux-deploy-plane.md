@@ -247,7 +247,7 @@ series each, which the `deploy-pipeline` scrape job collects. The rules read fiv
 The sixth, `homelab_deploy_read_timestamp_seconds`, is the epoch second the cycle read that
 state. No rule reads it. The deploy page reads it beside
 `homelab_deploy_unpromoted_age_seconds`, the age it dates
-(`hosts/components/deploy-ui/CLAUDE.md`, *Needs attention*).
+(`docs/deploy/landing/deploy-page.md`, *Needs attention*).
 
 The seventh, `homelab_deploy_last_good_pushed_timestamp_seconds`, is the epoch second
 `last-good`'s commit was pushed to master. No rule reads it either. The deploy page reads it

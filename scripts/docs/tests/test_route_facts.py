@@ -91,3 +91,26 @@ def test_the_entrys_opt_out_makes_a_public_route_lan_only():
 def test_an_api_only_entry_has_no_page_despite_its_host_rule():
     entry = {**k8s_entries()["karma"], "api_only": "machine keys only"}
     assert not rf.has_page(K8S_ROLES / "karma", entry)
+
+
+def test_a_file_provider_route_is_read_from_traefiks_gate():
+    """livesync's own role writes no IngressRoute, and its public name is in traefik's Secret."""
+    entry = k8s_entries()["livesync"]
+    live = K8S_ROLES / "livesync"
+    assert rf.has_route(live, entry)
+    assert rf.reachability(live, entry) == rf.PUBLIC
+    assert not rf.has_page(live, entry)
+
+
+def test_a_file_provider_route_on_a_local_name_is_lan_only():
+    """homelab-mcp's entry carries no hostname, so its label comes from the router."""
+    entry = k8s_entries()["homelab-mcp"]
+    live = K8S_ROLES / "homelab-mcp"
+    assert rf.route_label(live, entry) == "mcp"
+    assert rf.reachability(live, entry) == rf.LAN
+
+
+def test_a_service_nothing_routes_has_no_route(tmp_path):
+    entry = k8s_entries()["livesync"]
+    alone = shutil.copytree(K8S_ROLES / "livesync", tmp_path / "livesync")
+    assert not rf.has_route(alone, entry)

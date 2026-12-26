@@ -19,7 +19,7 @@ from docs.doc_values_lib.readers import (
 
 _GENERATED_DOCS = ".claude/rules/generated-docs.md"
 _CLAUDE_CODE = "hosts/components/claude-code"
-_CC_DOC = f"{_CLAUDE_CODE}/CLAUDE.md"
+_CC_DOC = "docs/claude/sessions/claude-code-host-units.md"
 _RENOVATE_SKILL = ".claude/skills/renovate-prs/SKILL.md"
 _WORKTREE_SKILL = ".claude/skills/worktree-cleanup/SKILL.md"
 _TRIAGE_PINS = f"{_CLAUDE_CODE}/templates/claude-triage-pins.j2"
@@ -100,14 +100,19 @@ VALUES = rows(
         ],
         "hosts/components/deploy-ui/files/deploy_ui.html": [
             (
-                "hosts/components/deploy-ui/CLAUDE.md",
+                "docs/deploy/landing/deploy-page.md",
                 r"polls each panel every (\d+) seconds",
-                match(r"setInterval\(refresh,(\d+)\)", per(1000)),
+                match(r"\bBUSY_S=(\d+)"),
             ),
             (
-                "hosts/components/deploy-ui/CLAUDE.md",
+                "docs/deploy/landing/deploy-page.md",
                 r"`/api/log` every (\d+) seconds",
-                match(r"setInterval\(pollLog,(\d+)\)", per(1000)),
+                match(r"pollLog\(\);\},(\d+)\)", per(1000)),
+            ),
+            (
+                "docs/deploy/landing/deploy-page.md",
+                r"all of them ask once (a minute)",
+                match(r"\bIDLE_S=(\d+)", phrase({"60": "a minute"})),
             ),
         ],
         "scripts/lib/exit_codes.py": [

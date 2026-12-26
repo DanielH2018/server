@@ -252,6 +252,10 @@ push to Kuma, which M6 batch B2's Cutover-2 removed. B2's token PR retired both 
   #9013) and recording one twelfth of the second under `strace` on each run (#8458). The
   nightly `tables` job of `.github/workflows/pytest-sweep.yml` builds both, and they are
   outside git ([CI throughput](../deploy/ci/ci-throughput.md)).
+- **The site follows twice a day, and the repo once a week.** Every run builds the site from the
+  pages it generated. `save_due` opens a pull request only when the last save on master is a week
+  old, because 56 of them merged in the 30 days to 2026-12-25 and most moved only dates and
+  counts. A save that fails stays due, so the next run tries it again.
 - **The run starts no tests.** CI tests the pull request, and the operator decided that one
   verdict is enough. A red pull request stays unlanded, so the next run reports DOWN and names it.
   The checks before the commit are the exit code of the generators and the site build, the check

@@ -174,6 +174,7 @@ def test_a_tampered_or_incomplete_stage_publishes_nothing(host, tamper, reason):
 
 
 def test_a_refused_publish_keeps_the_last_version(host, tmp_path):
+    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-config-render`, T2's Claude Code config from the verified tag)
     stage, paths = host
     cr.publish(stage, **paths)
     before = _published(paths, "triage.json")

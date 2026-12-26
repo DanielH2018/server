@@ -316,7 +316,7 @@ def _vanished_uses(
     A place is a section key, or ``path:line`` for a comment. Uses come sorted. Without
     ``advised`` the uses are those that block a commit: sections of instruction files. With
     it they also hold the two classes that stay advice, because each graded over one false
-    alarm in five (``.claude/rules/facts.md`` has the shares):
+    alarm in five (``docs/claude/fact-status.md`` has the shares):
 
     - a section of a live doc (``citations.is_live_doc``) that names the token in backticks;
     - a full-line comment that names a token the branch took out of code, when only

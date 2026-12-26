@@ -610,7 +610,7 @@ restarting, and leaves a report to read later. The four rulings:
 - **The budget** is 6 runs a day, $3 to diagnose and $25 to fix. One run goes at a time, and a
   storm of monitors going down together gets one run.
 
-`hosts/components/claude-code/CLAUDE.md` holds the operating contracts for `claude-triage@` and
+`docs/claude/sessions/claude-code-host-units.md` holds the operating contracts for `claude-triage@` and
 `homelab-claude-restart@`: scope, identity, mode, authoritative sources, abort valves, evidence
 and the next-run review, each tied to its test. This section holds the design, the operator's rulings and the
 operator's drills. Where the two overlap, the contract is the one to change.
@@ -684,6 +684,12 @@ switches it on, and it installs only while `claude_code_agent_user_enabled` is a
   The page is `claude-triage-report-alert@<episode>:<state>.service`, which holds the webhook. A
   polkit rule lets the controller start the page, the run and the session unit, in fixed shapes
   only. A run that crashes pages through `OnFailure=homelab-alert@%n.service`.
+- **The page says what the run found.** It names the alert, the cause and the suggested fix,
+  each cut to a fixed length, and links that episode's report. A run with no diagnosis says so
+  and links the report. The report unit reads the run's record as root and builds the link
+  from the root-owned config. Each field the session wrote is a code span, so Discord renders
+  no link and no mention in it. When the record cannot be read, the page is a plain message
+  that gives the report's folder and the record's path.
 - **The caps are pinned** as literals in the role's `templates/claude-triage-pins.j2`, which
   every triage template imports, the same way `claude-land-pins.j2` pins the landing settings.
   No inventory value reaches them.

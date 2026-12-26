@@ -33,7 +33,7 @@ def _record(runs_dir, name: str, state: str, minute: int) -> None:
 def test_the_count_is_the_newest_runs_in_a_row_without_a_diagnosis(
     tmp_path, results, count
 ) -> None:
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     # Names sort against time, so an order taken from the names would fail.
     for minute, result in enumerate(results):
         _record(tmp_path, f"{9 - minute}", run.classify(result, False), minute)

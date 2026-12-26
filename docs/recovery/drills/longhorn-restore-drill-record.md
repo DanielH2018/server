@@ -27,9 +27,9 @@ section's full text: the mechanism, the reasons and the tests that enforce it.
 ## What the drill is and what it writes (the autonomous-role contract)
 
 The CronJob `longhorn-restore-drill` (`k8s/roles/longhorn-restore-drill/builder.py:cronjob`) runs
-`templates/longhorn-restore-drill.sh.j2` from the script ConfigMap at 04:10 UTC. It restores the
-newest backup of ONE volume into a NEW volume, mounts it in a throwaway pod, checks the data is
-real, and tears everything down.
+`templates/longhorn-restore-drill.sh.j2` from the script ConfigMap at 02:10 and 04:10 UTC. Each
+run restores the newest backup of ONE volume into a NEW volume, mounts it in a throwaway pod,
+checks the data is real, and tears everything down.
 
 - **Scope.** It creates and deletes the Volume, PV, PVC and probe pod named
   `restore-drill-<pvc>`, and patches the stamp ConfigMap. It never touches the live volume. It
@@ -52,7 +52,7 @@ real, and tears everything down.
   `tests/longhorn/test_longhorn_restore_drill_deadline.py::test_the_deadline_clears_the_restore_timeout_plus_the_probe_bound`.
 - **Hand runs are operator-only.** The agent's kubeconfig cannot create a Job. The plain and the
   pinned form are in `docs/hosts/k3s-node-plane-crons-and-incidents.md`, and both run outside the
-  04:10 UTC slot. A pinned run stamps `success.<pvc>` and not `last-success`.
+  02:10 and 04:10 UTC slots. A pinned run stamps `success.<pvc>` and not `last-success`.
 - **Next-run review.** Before widening scope, read the last week of pod logs for the retries
   and the `FAIL:` lines.
 
@@ -215,8 +215,8 @@ real, and tears everything down.
 - **The drill's keys live here.** The eight `k3s_longhorn_restore_drill_*` keys are in
   `defaults/main.yml`. A host package renders without a k8s role's defaults, so no host file can
   read one.
-- **The `DECIDED:` markers sit beside the keys** in `defaults/main.yml`: the 4 GiB size cap,
-  the 2700-second timeout and the 04:10 UTC slot. The script keeps its own, including the
+- **The `DECIDED:` markers sit beside the keys** in `defaults/main.yml`: the 4 GiB size cap
+  and the 2700-second timeout. The script keeps its own, including the
   candidate list published from the full eligible set and the pinned run that leaves the global
   stamp alone.
 - **The census names the ConfigMap and the CronJob.**

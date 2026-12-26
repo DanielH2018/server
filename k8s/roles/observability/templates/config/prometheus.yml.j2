@@ -22,7 +22,8 @@ alerting:
   alertmanagers:
     - static_configs:
         - targets: ['alertmanager:9093']
-# --config.auto-reload hashes every file this glob matches, so rule edits reload without a roll.
+# --config.auto-reload hashes this file and every file this glob matches, so an edit to either
+# reloads without a roll.
 rule_files:
   - /etc/prometheus-rules/*.yaml
 scrape_configs:
@@ -32,6 +33,13 @@ scrape_configs:
   - job_name: prometheus
     static_configs:
       - targets: ['localhost:9090']
+    # The observability-verify Job reads this rule out of the running config, to prove Prometheus
+    # loaded this file. The builder writes a digest of the file into the regex. No metric has
+    # that name, so the rule drops nothing.
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        action: drop
+        regex: config_digest_unset
   # PER-POD discovery, not the Service: each collector pod exports only its own node's metrics,
   # so a Service scrape would round-robin partial views and corrupt counters.
   - job_name: otel-collector

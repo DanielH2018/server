@@ -38,7 +38,7 @@ k3s_longhorn_backup_armed: true
 
 # 03:30 clears the daily secret-rotation cron. Steady state is the R2-routed volumes plus new PVCs.
 k3s_longhorn_backup_cron: "30 3 * * *"
-k3s_longhorn_backup_retain: 14
+k3s_longhorn_backup_retain: 21
 
 # 06:10 UTC follows both backup windows: a trim before the snapshot hands back blocks the snapshot
 # re-pins.

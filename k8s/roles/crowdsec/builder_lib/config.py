@@ -30,9 +30,6 @@ def config_secret(ctx: Context) -> Manifest:
             ),
             "profiles.yaml": role_file(ctx, "files/crowdsec-profiles.yaml") + "\n",
             "whitelist.yaml": role_file(ctx, "files/crowdsec-whitelist.yaml") + "\n",
-            "trusted-remote-whitelist.yaml": (
-                role_file(ctx, "files/crowdsec-trusted-remote-whitelist.yaml") + "\n"
-            ),
         },
     )
 

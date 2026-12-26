@@ -101,7 +101,7 @@ def measured(tmp_path_factory) -> dict[str, dict]:
 def test_a_phone_shows_every_row_whole_with_buttons_a_finger_can_hit_is_clean(
     measured, size
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     page = measured[size]
     assert page["sideways"] == 0 and page["cut"] == []
     assert page["small"] == [] and page["bare"] == []
@@ -111,7 +111,7 @@ def test_a_phone_shows_every_row_whole_with_buttons_a_finger_can_hit_is_clean(
 def test_a_phone_reaches_the_sorts_and_the_text_a_mouse_would_hover_for_is_clean(
     measured, size
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     page = measured[size]
     assert page["headers"] == 0 and page["sorts"] == ["change", "stage", "in state"]
     # The computed value names the attribute's text on some Chrome versions and attr() on others.
@@ -121,7 +121,7 @@ def test_a_phone_reaches_the_sorts_and_the_text_a_mouse_would_hover_for_is_clean
 def test_a_desktop_window_keeps_its_table_header_and_no_phone_controls_is_clean(
     measured,
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     page = measured[DESKTOP]
     assert page["headers"] == 7 and page["sorts"] == []
     assert page["waits"] == ["none"]

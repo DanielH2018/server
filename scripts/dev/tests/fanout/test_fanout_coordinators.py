@@ -114,7 +114,7 @@ class Starts:
 
 
 def test_an_orphaned_project_pages_once_on_its_second_pass(tmp_path):
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-fanout-server-lander`, a landing with no session behind it)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-fanout-server-lander`, a landing with no session behind it)
     record, start = tmp_path / "state" / "pages.json", Starts()
 
     page_orphaned([ORPHAN], record, lambda line: None, start)

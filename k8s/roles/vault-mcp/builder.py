@@ -40,9 +40,9 @@ def anthropic_allowlist(ctx: Context) -> Manifest:
     """The Middleware that admits only Anthropic's egress to the public route.
 
     `depth: 1` reads the client `cloudflare-realip` wrote into X-Forwarded-For. Without it
-    Traefik matches the TCP peer, a Cloudflare edge, and refuses every call. Only Cloudflare
-    connects to a public host (origin-pull mTLS), so a client cannot choose that entry. The
-    `.local.` route carries no list: blackbox-extra calls it from the pod CIDR.
+    Traefik matches the TCP peer, a Cloudflare edge, and refuses every call. Origin-pull mTLS
+    on a public host proves that a request came through Cloudflare. The `.local.` route
+    carries no list: blackbox-extra calls it from the pod CIDR.
     """
     # DECIDED: the public route admits only Anthropic's egress (ADR-0050).
     return {

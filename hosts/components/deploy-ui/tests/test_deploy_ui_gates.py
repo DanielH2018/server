@@ -54,7 +54,7 @@ class Out:
 
 
 def test_one_read_answers_the_hold_from_prometheus_and_master_ci_from_gh_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     out = Out(HELD, RED)
     gates = GateReader(out, "https://prom")
     found = asdict(gates())
@@ -75,7 +75,7 @@ def test_one_read_answers_the_hold_from_prometheus_and_master_ci_from_gh_is_clea
 
 
 def test_a_failed_hold_read_is_named_and_leaves_master_ci_is_flagged():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     found = asdict(GateReader(Out(None, "[]"), "https://prom")())
     assert found["hold"] is None and "no route" in found["hold_unavailable"]
     assert found["master_ci"]["state"] == "pending"
@@ -112,7 +112,7 @@ def test_master_ci_carries_when_each_listed_run_that_passed_was_pushed_and_went_
 
 
 def test_an_unpromoted_age_without_its_read_time_reads_as_no_reading_is_flagged():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     undated = json.dumps(
         {
             "data": {

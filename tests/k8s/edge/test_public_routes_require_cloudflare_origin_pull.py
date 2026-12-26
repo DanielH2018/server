@@ -3,11 +3,11 @@
 A client that reaches the origin IP directly can send a public `Host: x.<domain>` and skip
 Cloudflare's WAF. The netpol admits only `cloudflare_ips` on :8443, but that list admits
 any source inside Cloudflare's ranges whether or not the connection is Cloudflare's.
-Authenticated Origin Pulls closes the rest: Cloudflare presents a client certificate on every
-origin connection, and the `cloudflare-origin-pull` TLSOption (traefik's
-builder_lib/middlewares.py) requires and verifies one. Traefik picks TLS options by SNI, so the
-public and `.local.` hosts sit on separate IngressRoute objects and only the public one names
-the option — a LAN or WireGuard client holds no certificate.
+Under Authenticated Origin Pulls, Cloudflare presents a client certificate on every origin
+connection, and the `cloudflare-origin-pull` TLSOption (traefik's builder_lib/middlewares.py)
+requires and verifies one, which proves that a request came through Cloudflare. Traefik picks
+TLS options by SNI, so the public and `.local.` hosts sit on separate IngressRoute objects and
+only the public one names the option — a LAN or WireGuard client holds no certificate.
 
 The invariant is per HOST, not per object, and the guard is shaped that way:
 
