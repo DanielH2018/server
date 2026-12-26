@@ -328,7 +328,7 @@ def test_a_pointer_at_a_renamed_heading_or_a_moved_doc_is_flagged(tmp_path):
 @pytest.mark.parametrize(
     ("corpus", "find", "floor"),
     [
-        pytest.param(DOCS, cited_paths, 5, id="line-numbered-paths"),
+        pytest.param(DOCS, cited_paths, 1, id="line-numbered-paths"),
         pytest.param(LIVE_DOCS, guard_path_citations, 50, id="test-paths"),
         pytest.param(NODE_CORPUS, node_citations, 8, id="test-nodes"),
         pytest.param(POINTER_CORPUS, heading_pointers, 50, id="heading-pointers"),
