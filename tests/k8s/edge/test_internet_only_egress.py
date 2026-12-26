@@ -11,6 +11,7 @@ from _k8s_render import host_context, rendered_docs
 
 # app -> the in-namespace apps it dials, by pod port
 FENCED = {
+    "karakeep": {"karakeep-chrome": 9222, "karakeep-meilisearch": 7700},
     "karakeep-chrome": {},
     "littlelink": {},
     "n8n-runners": {"n8n": 5679},
