@@ -51,6 +51,13 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             # It opens whatever page a bookmark names.
             edge.internet_only_egress(ctx, "karakeep-chrome"),
         ],
+        "networkpolicy-egress.yaml": [
+            edge.internet_only_egress(
+                ctx,
+                "karakeep",
+                {"karakeep-chrome": CHROME_PORT, "karakeep-meilisearch": MEILI_PORT},
+            )
+        ],
         "networkpolicy-meilisearch.yaml": [fence(ctx, "karakeep-meilisearch")],
         # The names are load-bearing: karakeep dials each by name, and a mismatch fails
         # only at the first search or snapshot.
