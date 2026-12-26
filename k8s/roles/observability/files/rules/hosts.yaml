@@ -818,7 +818,7 @@ groups:
       runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upsbatterylow
   - alert: UPSRuntimeLow
     expr: |
-      max by (job, instance) (network_ups_tools_battery_runtime) < 300
+      max by (job, instance) (network_ups_tools_battery_runtime) < 720
       unless on ()
         (max(network_ups_tools_ups_status{flag="OB"}) > 0.5)
     for: 10m
@@ -828,8 +828,9 @@ groups:
     annotations:
       summary: 'nut-exporter: the UPS has {{ $value | humanizeDuration }} of runtime.'
       description: >-
-        The UPS estimates under 5 minutes of runtime (UPS_RUNTIME_MIN_S) on a full charge, for 10 minutes.
-        The battery has aged. Read the UPS on the NUT host.
+        The UPS has estimated under 12 minutes of runtime for 10 minutes, so a power cut could outlast
+        the battery before both nodes stop cleanly. The battery has aged, is recharging, or carries a
+        heavy load. Read the UPS on the NUT host.
       runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upsruntimelow
   - alert: UPSReplaceBattery
     expr: |
