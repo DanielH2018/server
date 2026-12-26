@@ -232,6 +232,7 @@ def test_all_gates_passing_exits_zero():
         (1, {"targets": {"items": [_target("default", "", False)]}}),
         (3, {"volumes": {"items": [_volume("pvc-bad", robustness="faulted")]}}),
         (3, {"volumes": {"items": []}}),
+        (4, {"engines": {"items": []}}),
         (
             4,
             {
