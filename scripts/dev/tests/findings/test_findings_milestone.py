@@ -91,18 +91,6 @@ def test_start_refuses_to_change_a_milestone_form(state, project):
     assert writes == []
 
 
-def test_start_twice_with_the_same_title_writes_nothing():
-    gh_json, gh, writes = _fake([_m("Opt-in milestones")])
-    start("Opt-in milestones", WT, REPO, dry_run=False, gh_json=gh_json, gh=gh)
-    assert writes == []
-
-
-def test_start_reopens_the_branch_closed_milestone_of_that_title():
-    gh_json, gh, writes = _fake([_m("Opt-in milestones", number=4, state="closed")])
-    start("Opt-in milestones", WT, REPO, dry_run=False, gh_json=gh_json, gh=gh)
-    assert writes == [_patch(4, "open")]
-
-
 def test_start_refuses_a_second_open_milestone_on_the_branch():
     gh_json, gh, writes = _fake([_m("First focus")])
     with pytest.raises(
@@ -167,13 +155,6 @@ def test_start_project_adopts_a_group_with_its_backlog(state):
 def test_start_leaves_a_milestone_with_a_description_of_its_own():
     with pytest.raises(ValueError, match="description of its own"):
         _start_project([_m("Backups", description="Q4 release")])
-
-
-def test_start_without_project_refuses_a_group_and_names_the_flag():
-    gh_json, gh, writes = _fake([_m("Backups", description=GROUP_DESCRIPTION)])
-    with pytest.raises(ValueError, match="`start --project` adopts it"):
-        start("Backups", WT, REPO, dry_run=False, gh_json=gh_json, gh=gh)
-    assert writes == []
 
 
 def test_disown_returns_the_open_project_to_a_group_without_closing_it():

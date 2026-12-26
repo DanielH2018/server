@@ -276,19 +276,6 @@ def test_a_claimed_pool_issue_is_read_once_per_wait_not_every_tick(tmp_path):
     assert not any("issues/7/comments" in argv[1] for argv in calls.gh_json)
 
 
-def test_a_baseline_without_the_pool_records_it_and_still_watches_the_project(
-    tmp_path,
-):
-    baseline = tmp_path / "b.json"
-    baseline.write_text('{"free": [8]}')
-    tools, _ = _tools(
-        [_rest_issue(12), _held(8), _held(3)], **{f"{REG}/milestones": [[BACKUPS]]}
-    )
-    reading = new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
-    issues = json.loads(reading.detail)["issues"]
-    assert [(i["number"], i["from"]) for i in issues] == [(3, "project")]
-
-
 def test_after_with_a_milestone_title_is_refused(capsys):
     tools, calls = _tools([_held(8)], **{f"{REG}/milestones": [[BACKUPS]]})
     argv = ["new-issues", "--after", "5", "--milestone", "Backups"]

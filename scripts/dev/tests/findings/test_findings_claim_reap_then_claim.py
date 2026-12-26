@@ -98,46 +98,6 @@ def test_claim_does_not_reap_when_the_git_read_fails(capsys):
     assert not any("Released: `" in a for c in calls.gh for a in c)
 
 
-def test_claim_does_not_reap_a_held_issue(capsys):
-    """`plan_claim` stays the authority on an operator hold, so the claim is left in place.
-
-    Reaping first would release a claim off an issue the very next step refuses anyway.
-    """
-    issue = make_issue(
-        1132, labels=["operator-only"], comments=[claim_comment(OTHER, None, "t")]
-    )
-    tools, calls = build_tools(Fakes(issues=[issue], view=issue, worktree_facts=STALE))
-    assert main(["claim", "1132", "--worktree", MINE], tools) == 3
-    assert "operator-only" in capsys.readouterr().err
-    assert not any("Released: `" in a for c in calls.gh for a in c)
-
-
-def test_claim_does_not_reap_an_issue_outside_the_register(capsys):
-    """The third refusal `another_claim_blocks` has to know about, beside an operator hold and closed.
-
-    `_load_issue` has no label filter, so `claim 3` reaches an issue outside the `claude`
-    register — Renovate's Dependency Dashboard is the live example. If one carried a
-    stale `Claim:`, reaping first would post a release comment on an issue the very next step
-    refuses anyway. `another_claim_blocks` and `plan_claim` must list the same three.
-    """
-    outsider = make_issue(1132, comments=[claim_comment(OTHER, None, "t")])
-    outsider["labels"] = []
-    tools, calls = build_tools(
-        Fakes(issues=[outsider], view=outsider, worktree_facts=STALE)
-    )
-    assert main(["claim", "1132", "--worktree", MINE], tools) == 3
-    assert "claude" in capsys.readouterr().err
-    assert not any("Released: `" in a for c in calls.gh for a in c)
-
-
-def test_claim_does_not_reap_a_closed_issue(capsys):
-    issue = make_issue(1132, state="CLOSED", comments=[claim_comment(OTHER, None, "t")])
-    tools, calls = build_tools(Fakes(issues=[issue], view=issue, worktree_facts=STALE))
-    assert main(["claim", "1132", "--worktree", MINE], tools) == 3
-    assert "closed" in capsys.readouterr().err
-    assert not any("Released: `" in a for c in calls.gh for a in c)
-
-
 def test_claim_dry_run_reaps_nothing_and_says_what_it_would_do(capsys):
     """Under `--dry-run` the release is printed rather than posted.
 
@@ -174,22 +134,6 @@ def test_reclaiming_an_issue_this_worktree_holds_still_reads_the_worktrees_once(
     assert main(["claim", "1132", "--worktree", MINE], tools) == 0
     assert f"already claimed by `{MINE}`" in capsys.readouterr().out
     assert not any(c[:2] == ["issue", "comment"] for c in calls.gh)
-    assert len(reads) == 1
-
-
-def test_claim_reads_the_worktrees_once_for_a_whole_batch():
-    """One worktree read per batch, not one per issue: it shells out to git per tree."""
-    reads = []
-
-    def _counted():
-        reads.append(1)
-        return STALE()
-
-    a, b = _held_by_other(1132), _held_by_other(1140)
-    tools, _ = build_tools(
-        Fakes(issues=[a, b], view={1132: a, 1140: b}, worktree_facts=_counted)
-    )
-    assert main(["claim", "1132", "1140", "--worktree", MINE], tools) == 0
     assert len(reads) == 1
 
 

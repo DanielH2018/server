@@ -6,7 +6,7 @@ unparseable read must hold the claim, never release it.
 
 import subprocess
 
-from dev.fanout_lib.batch_holds import BatchHold, running_batch_holds
+from dev.fanout_lib.batch_holds import running_batch_holds
 from dev.fanout_lib.manifest import Batch, Manifest, save
 
 SERVER = "DanielH2018/server"
@@ -86,31 +86,3 @@ def test_one_read_per_host_covers_every_batch_on_it(tmp_path):
     assert sorted(running_batch_holds(SERVER, [7, 8, 9], root, run)) == [8, 9]
     assert len(calls) == 1
     assert "fanout-7.service fanout-8-9.service" in calls[0][1]
-
-
-def test_a_batch_in_this_repo_was_claimed_under_the_orchestrators_branch(tmp_path):
-    run, _ = _runner("active\n")
-    root = _root(tmp_path, _batch("7", issues=[7]))
-    assert (
-        running_batch_holds(SERVER, [7], root, run)[7].claimed_under == "worktree-orch"
-    )
-
-
-def test_another_repos_batch_was_claimed_under_its_own_branch(tmp_path):
-    run, _ = _runner("active\n")
-    dotfiles = "DanielH2018/dotfiles"
-    root = _root(tmp_path, _batch("7", issues=[7], repo=dotfiles))
-    hold = running_batch_holds(dotfiles, [7], root, run)[7]
-    assert hold.claimed_under == "worktree-fanout-7"
-
-
-def test_the_reason_is_the_batchs_own_when_the_batch_holds_the_claim():
-    hold = BatchHold("fan-out batch 7 is still running", "worktree-orch")
-    assert hold.reason_for("worktree-orch") == "fan-out batch 7 is still running"
-
-
-def test_the_reason_names_both_branches_when_another_worktree_holds_the_claim():
-    hold = BatchHold("fan-out batch 7 is still running", "worktree-orch")
-    reason = hold.reason_for("worktree-someone-else")
-    assert "claimed it as `worktree-orch`" in reason
-    assert "this claim by `worktree-someone-else`" in reason

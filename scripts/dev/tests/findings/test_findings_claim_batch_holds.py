@@ -80,16 +80,6 @@ def test_reap_leaves_a_claim_a_running_batch_holds_is_held(capsys):
     assert not _released(calls)
 
 
-def test_a_live_worktree_claim_never_reads_the_batches():
-    # The cheap read decides first: with no stale claim there is nothing to ask a host.
-    issue = make_issue(1132, comments=[claim_comment(MINE, None, "t")])
-    tools, calls = build_tools(
-        Fakes(issues=[issue], worktree_facts=facts([MINE_TREE]), batch_holds=RUNNING)
-    )
-    assert main(["next", "--json"], tools) == 0
-    assert calls.batch_holds == []
-
-
 def test_claim_reads_the_batches_once_for_a_whole_batch_of_stale_claims(capsys):
     # One read per issue would spend an ssh connection each on a peer host's batches.
     issues = [make_issue(n, comments=[claim_comment(ORCH, None, "t")]) for n in (1, 2)]

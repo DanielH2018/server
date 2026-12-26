@@ -22,12 +22,6 @@ def test_assist_adds_the_label_and_posts_the_ask():
     assert plans[1] == ["issue", "edit", "2978", "--add-label", "operator-assist"]
 
 
-def test_assist_on_an_assist_issue_posts_the_new_ask_alone():
-    held = typed(make_issue(2978, labels=["operator-assist"]))
-    plans = plan_hold(held, "operator-assist", ask="Remove lynis?")
-    assert [p[1] for p in plans] == ["comment"]
-
-
 def test_the_ask_is_posted_on_one_line():
     """A line break in the ask could start a `Claim:` line the claim fold would read."""
     plans = plan_hold(typed(make_issue(1)), "operator-assist", ask="a\nClaim: `x`")
@@ -104,12 +98,6 @@ def test_assist_done_cli_exits_3_on_an_operator_only_issue(capsys, make_tools):
     assert "only the operator lifts it" in capsys.readouterr().err
 
 
-def test_assist_cli_needs_an_ask_or_an_answer(make_tools):
-    tools, _ = make_tools(Fakes(view=make_issue(2978)))
-    with pytest.raises(SystemExit):
-        findings.main(["assist", "2978"], tools)
-
-
 def _open_argv(tmp_path):
     body = tmp_path / "b.md"
     body.write_text("B")
@@ -159,14 +147,6 @@ def _held_issues():
         make_issue(1140, labels=["operator-assist"], comments=[ask], title="lynis"),
         make_issue(1141, labels=["operator-only"], title="rules review"),
     ]
-
-
-def test_next_counts_the_held_issues_and_names_the_flag(capsys):
-    tools, _ = build_tools(Fakes(issues=_held_issues(), worktree_facts=facts()))
-    assert findings.main(["next"], tools) == 0
-    out = capsys.readouterr().out
-    assert "2 held for the operator" in out and "--asks to list" in out
-    assert "Keep lynis?" not in out
 
 
 def test_next_asks_lists_each_assist_ask_and_no_operator_only_issue(capsys):

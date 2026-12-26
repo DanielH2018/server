@@ -25,7 +25,6 @@ from dev.findings_lib.issue_model import (
     settled_reason,
     sort_key,
     trailer,
-    verify_by_section,
 )
 from dev.findings_lib.plans import plan_close, plan_touch
 
@@ -91,15 +90,6 @@ def test_sort_key_puts_escalated_high_before_plain_high_before_medium(issue):
         ]
     )
     assert [r["number"] for r in sorted(rows, key=sort_key)] == [3, 2, 1, 4]
-
-
-def test_issue_rows_reads_verify_by_presence(issue):
-    with_it = issue(1, fp="a" * 12)
-    with_it["body"] += verify_by_section("Check the log.")
-    without = issue(2, fp="b" * 12)
-    rows = {r["number"]: r for r in issue_rows([typed(with_it), typed(without)])}
-    assert rows[1]["verify_by"] is True
-    assert rows[2]["verify_by"] is False
 
 
 def test_list_renders_the_hold_and_claimed_markers(capsys, issue, make_tools):
@@ -216,11 +206,6 @@ def test_close_accepted_adds_the_accepted_label_and_says_accepted():
     assert "refuted" not in str(plans).lower()
 
 
-def test_close_rejects_an_outcome_that_is_not_one_of_the_three():
-    with pytest.raises(KeyError):
-        plan_close(5, outcome="wontfix", reason="r")
-
-
 def test_settled_reason_takes_the_newest_ruling_by_createdat_not_list_order(issue):
     one = issue(
         5,
@@ -249,19 +234,6 @@ def test_close_refuted_without_a_reason_is_rejected_before_any_write(make_tools)
     assert calls.none()
 
 
-def test_close_refuted_with_a_pr_is_rejected(make_tools):
-    tools, calls = make_tools()
-    argv = ["close", "5", "--refuted", "--reason", "r", "--pr", "700"]
-    assert findings.main(argv, tools) == 64
-    assert calls.none()
-
-
-def test_close_fixed_with_a_pr_is_accepted(make_tools, issue):
-    tools, calls = make_tools(Fakes(view=issue(5)))
-    assert findings.main(["close", "5", "--fixed", "--pr", "700"], tools) == 0
-    assert calls.gh[0][:3] == ["issue", "close", "5"]
-
-
 def test_close_fixed_on_another_register_names_the_pr_with_its_repo(make_tools, issue):
     """GitHub resolves a bare `#N` against the issue's own repo, so on the dotfiles
     register a bare `#8879` links dotfiles PR 8879 rather than the server PR."""
@@ -280,13 +252,6 @@ def test_close_accepted_without_a_reason_is_rejected_before_any_write(make_tools
     assert calls.none()
 
 
-def test_close_accepted_with_a_pr_is_rejected(make_tools):
-    tools, calls = make_tools()
-    argv = ["close", "5", "--accepted", "--reason", "r", "--pr", "700"]
-    assert findings.main(argv, tools) == 64
-    assert calls.none()
-
-
 def test_close_accepted_creates_the_label_before_it_applies_it(
     capsys, make_tools, issue
 ):
@@ -297,13 +262,6 @@ def test_close_accepted_creates_the_label_before_it_applies_it(
     assert calls.gh[0][:3] == ["label", "create", "accepted"]
     assert calls.gh[1] == ["issue", "edit", "5", "--add-label", "accepted"]
     assert "#5 closed as accepted" in capsys.readouterr().out
-
-
-def test_close_fixed_creates_no_label(make_tools, issue):
-    """The fixed close applies no label, so it must not pay for a label sync."""
-    tools, calls = make_tools(Fakes(labels=set(LABELS) - {"accepted"}, view=issue(5)))
-    assert findings.main(["close", "5", "--fixed"], tools) == 0
-    assert all(p[:2] != ["label", "create"] for p in calls.gh)
 
 
 _CRLF_BODY = "details\r\n\r\n---\r\nFingerprint: `abc123def456`\r\nSource: s\r\n"

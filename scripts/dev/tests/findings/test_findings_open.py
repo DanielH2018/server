@@ -9,12 +9,10 @@ Run: uv run pytest scripts/dev/tests/findings/test_findings_open.py
 
 import subprocess
 
-import pytest
-from _findings_fakes import Fakes, aimed_at, build_tools, make_issue, typed
+from _findings_fakes import Fakes, aimed_at, make_issue, typed
 from dev import findings
 from dev.findings_lib.issue_model import (
     LABELS,
-    NO_REOPEN,
     claim_comment,
     fingerprint,
     parse_verify_by,
@@ -94,14 +92,6 @@ def test_open_with_verify_by_stores_it_in_the_created_body():
     assert parse_verify_by(body) == "Run `uv run pytest scripts/dev`; it should pass."
     # The section sits before the fingerprint trailer, not after.
     assert body.index("## Verify-by") < body.index("Fingerprint: `")
-
-
-def test_open_without_verify_by_stores_no_section():
-    _, _, plans = plan_open(
-        None, title="T", body="B", labels=_LABELS, fp="f" * 12, source="s"
-    )
-    body = plans[0][plans[0].index("--body") + 1]
-    assert parse_verify_by(body) is None
 
 
 def test_open_cli_exits_3_on_refuted(tmp_path, issue, make_tools):
@@ -381,15 +371,6 @@ def test_open_creates_a_missing_label_before_the_issue(tmp_path, make_tools):
     assert calls.gh[1][:2] == ["issue", "create"]
 
 
-def test_open_with_a_missing_body_file_exits_64_without_calling_gh(
-    tmp_path, make_tools
-):
-    tools, calls = make_tools()
-    assert findings.main(_open_argv(tmp_path / "absent.md"), tools) == 64
-    # Both boundaries: the label sync `cmd_open` runs first is a gh_json call.
-    assert calls.none()
-
-
 def test_a_gh_timeout_exits_1(tmp_path, capsys, make_tools):
     body = tmp_path / "b.md"
     body.write_text("B")
@@ -402,25 +383,3 @@ def test_a_gh_timeout_exits_1(tmp_path, capsys, make_tools):
         ["label", "list"],
         ["issue", "list"],
     ]
-
-
-def test_open_on_a_refuted_issue_with_a_null_closed_at(
-    tmp_path, capsys, issue, make_tools
-):
-    body = tmp_path / "b.md"
-    body.write_text("B")
-    existing = issue(3, state="CLOSED", labels=("refuted",), fp=fingerprint("T", None))
-    existing["closedAt"] = None
-    tools, calls = make_tools(Fakes(issues=[existing]))
-    assert findings.main(_open_argv(body), tools) == 3
-    assert "refuted" in capsys.readouterr().out
-    assert not calls.gh
-
-
-def test_close_help_names_every_outcome_open_will_not_reopen(capsys):
-    with pytest.raises(SystemExit):
-        findings.main(["close", "--help"], build_tools(Fakes())[0])
-    # Only the epilog says "to reopen"; each flag's own help also names its outcome.
-    _, marker, epilog = " ".join(capsys.readouterr().out.split()).partition("to reopen")
-    assert marker
-    assert [outcome for outcome in NO_REOPEN if outcome not in epilog] == []

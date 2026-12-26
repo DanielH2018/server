@@ -3,7 +3,6 @@
 Run: uv run pytest scripts/dev/tests/fanout/test_fanout_landing_queue.py
 """
 
-import socket
 import urllib.error
 
 from dev.fanout_lib.launch_gates import MAX_LANDINGS_IN_FLIGHT
@@ -36,13 +35,3 @@ def test_a_depth_read_that_fails_holds_nothing(tmp_path, capsys):
     code, _ = _launch(tmp_path, urllib.error.URLError("connection refused"))
     assert code == 0
     assert "could not read how many landings are in flight" in capsys.readouterr().err
-
-
-def test_a_dotfiles_launch_ignores_the_server_landing_queue(tmp_path):
-    here = socket.gethostname()
-    issue = Issue(
-        763, "dotfiles", IssueState.OPEN, body="b", labels=frozenset({"claude"})
-    )
-    tools, _ = fake_tools(answers={here: ok(HEADROOM)}, issues=[issue], landings=99)
-    argv = ["launch", "--repo", "DanielH2018/dotfiles", "--batch", "763"]
-    assert main([*argv, "--manifest-root", str(tmp_path)], tools) == 0

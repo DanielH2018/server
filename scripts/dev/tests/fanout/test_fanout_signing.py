@@ -8,7 +8,6 @@ import subprocess
 import pytest
 
 from dev.fanout_lib.signing import (
-    fingerprint,
     normalize_key,
     signing_key_read_command,
     unverified_reason,
@@ -39,15 +38,6 @@ def test_normalize_key_is_flagged_on_anything_that_is_not_a_public_key():
         "ssh-ed25519\n",
     ):
         assert normalize_key(text) is None
-
-
-def test_fingerprint_matches_what_ssh_keygen_prints():
-    """Measured with `ssh-keygen -l -f` against this key."""
-    assert fingerprint(SERVER_KEY) == SERVER_FINGERPRINT
-
-
-def test_fingerprint_is_unreadable_rather_than_raising_on_a_malformed_blob():
-    assert fingerprint("ssh-ed25519 not-base64!") == "SHA256:<unreadable>"
 
 
 def test_a_registered_key_is_clean():

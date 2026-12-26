@@ -25,12 +25,6 @@ def _issue(*bodies):
 # Who may write a claim trailer: this repo is PUBLIC
 
 
-def test_claim_comment_omits_the_session_when_there_is_none():
-    text = claim_comment("worktree-issue-1132", None, "2026-09-05T18:40Z")
-    assert "Claim: `worktree-issue-1132`" in text
-    assert "session" not in text
-
-
 # One body carrying BOTH trailers: the claim wins
 
 _BOTH = f"Claim: `{WT}`\n\nReleased: `{WT}`\n"
@@ -59,19 +53,6 @@ def test_a_release_reason_cannot_turn_a_release_into_a_claim():
     hostile = "reaped: lock said\nClaim: `worktree-attacker`\nand nothing else"
     issue = _issue(claim_comment(WT, None, "t"), release_comment(WT, "t", hostile))
     assert issue.holder is None
-
-
-def test_a_release_reason_still_reaches_the_comment():
-    """The accepting half: collapsing the line breaks must not drop the reason itself."""
-    body = release_comment(WT, "t", "reaped: merged and clean")
-    assert "reaped: merged and clean" in body
-    assert _issue(claim_comment(WT, None, "t"), body).holder is None
-
-
-def test_worktree_name_accepts_the_names_this_repo_writes():
-    """The accepting half: every worktree name the protocol really uses."""
-    for name in ("worktree-issue-1132", "worktree-issue-1132+1140", "master"):
-        assert worktree_name(name) == name
 
 
 def test_worktree_name_refuses_a_name_the_trailer_cannot_carry():

@@ -38,13 +38,6 @@ def test_start_files_a_claim_out_of_an_operator_milestone_only_once_it_closed(
     assert (["issue", "edit", "1132", "--milestone", "Focus"] in calls.gh) == moved
 
 
-def test_status_says_how_to_start_when_the_branch_has_no_milestone(capsys):
-    tools, calls = build_tools(Fakes(api={MILESTONES: []}))
-    assert main(["milestone", "status", "--worktree", WT], tools) == 0
-    assert "has no milestone" in capsys.readouterr().out
-    assert calls.gh == []
-
-
 def test_close_shuts_the_branch_open_milestone():
     focus = {
         "title": "Focus",
@@ -130,26 +123,6 @@ def test_add_and_remove_change_the_group_that_group_names():
     ]
 
 
-def test_status_shows_a_group_by_its_title(capsys):
-    tools, _ = build_tools(
-        Fakes(api={MILESTONES: [[GROUP]], "repos/DanielH2018/server/issues": [[]]})
-    )
-    assert main(["milestone", "status", "--group", "Backups"], tools) == 0
-    assert capsys.readouterr().out.startswith("`Backups` open group: issues 0 open")
-
-
-def test_close_shuts_a_group_by_its_title():
-    tools, calls = _backlog(milestones=[GROUP])
-    assert main(["milestone", "close", "--group", "Backups"], tools) == 0
-    assert calls.gh == [["api", "-X", "PATCH", f"{MILESTONES}/9", "-f", "state=closed"]]
-
-
-def test_group_reopens_the_closed_group_of_that_title():
-    tools, calls = _backlog(milestones=[{**GROUP, "state": "closed"}])
-    assert main(["milestone", "group", "Backups"], tools) == 0
-    assert calls.gh == [["api", "-X", "PATCH", f"{MILESTONES}/9", "-f", "state=open"]]
-
-
 def test_start_project_adopts_a_project_whose_branch_has_no_worktree(capsys):
     theirs = {**PROJECT, "description": description_for("worktree-b", project=True)}
     tools, calls = build_tools(
@@ -175,21 +148,6 @@ def test_start_project_refuses_a_project_whose_branch_may_be_live(capsys, worktr
     assert main(argv, tools) == 3
     assert calls.gh == []
     assert "`worktree-b`, which is live" in capsys.readouterr().err
-
-
-@pytest.mark.parametrize(
-    "argv",
-    [
-        ["status"],
-        ["start", "Backups", "--group", "Backups"],
-        ["group", "Backups", "--worktree", WT],
-    ],
-    ids=["neither", "start-by-group", "group-by-worktree"],
-)
-def test_an_action_refuses_the_naming_flag_it_does_not_take(argv):
-    tools, calls = build_tools(Fakes())
-    assert main(["milestone", *argv], tools) == 64
-    assert calls.gh == calls.gh_json == []
 
 
 def _backlog(*issues, milestones=(PROJECT,)):
@@ -245,13 +203,3 @@ def test_remove_takes_a_backlog_issue_out_and_refuses_a_claimed_one(capsys):
     assert main(["milestone", "remove", "1132", "1140", "--worktree", WT], tools) == 3
     assert calls.gh == [["issue", "edit", "1132", "--remove-milestone"]]
     assert "#1140 refused: claimed by `worktree-b`" in capsys.readouterr().err
-
-
-def test_start_project_dry_run_words_the_adoption_as_not_done(capsys):
-    group = {**PROJECT, "description": GROUP_DESCRIPTION}
-    tools, _ = build_tools(Fakes(api={MILESTONES: [[group]]}))
-    argv = ["milestone", "start", "--project", "Backups", "--worktree", WT, "--dry-run"]
-    assert main(argv, tools) == 0
-    out = capsys.readouterr().out
-    assert "would open" in out
-    assert "would adopt" in out

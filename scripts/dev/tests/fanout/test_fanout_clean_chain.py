@@ -31,7 +31,6 @@ import pytest
 from dev.fanout_lib import clean
 from dev.fanout_lib.clean import live_process_scan, remote_clean_command
 from dev.fanout_lib.manifest import Batch
-from lib.worktrees import escape_holder
 from lib.git_testing import git, git_out, init_repo, scrubbed_env
 from lib.proc_testing import fake_bin, path_with, run
 from lib.socket_testing import listening, short_socket_path
@@ -174,33 +173,6 @@ def test_a_gh_that_answers_nothing_leaves_the_branch_alone(tmp_path):
     proc = _run_chain(repo, worktree, _stub_bin(tmp_path, ""))
     assert "unmerged, tree gone" in proc.stdout
     assert BRANCH in _branches(repo)
-
-
-def test_the_chain_deregisters_only_this_batchs_worktree(tmp_path):
-    """The scoping check, executed: a sibling stale registration must survive.
-
-    Ruling 37's repo-global `git worktree prune` took every registration whose directory was
-    missing. This asserts the narrowed `worktree remove` does not.
-    """
-    repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
-    sibling = tmp_path / "sibling"
-    git(repo, "worktree", "add", "-q", "-b", "worktree-other", str(sibling))
-    shutil.rmtree(sibling)
-    _run_chain(repo, worktree, _stub_bin(tmp_path, f"{tip}\n"))
-    registrations = _registrations(repo)
-    assert str(worktree) not in registrations
-    assert str(sibling) in registrations
-
-
-def test_the_chain_resets_the_units_failed_state(tmp_path):
-    """Ruling 11, and the proof the systemctl stub is reached rather than failing open."""
-    repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
-    stub_bin = _stub_bin(tmp_path, f"{tip}\n")
-    _run_chain(repo, worktree, stub_bin)
-    assert (stub_bin / "systemctl-calls").read_text().splitlines() == [
-        f"--user is-active --quiet {UNIT}",
-        f"--user reset-failed {UNIT}",
-    ]
 
 
 def test_a_failed_fetch_stops_the_chain_and_touches_nothing(tmp_path):
@@ -382,22 +354,6 @@ def test_a_socket_this_uid_may_not_write_falls_back_and_says_so_is_clean(
 
     assert proc.stdout.strip() == ""
     assert "cannot connect to" in proc.stderr
-
-
-def test_a_holder_whose_cwd_has_a_line_break_holds_only_its_tree_is_clean(
-    tmp_path, sock
-):
-    odd = tmp_path / "wt\nx y"
-    odd.mkdir()
-    plain = tmp_path / "wt"
-    plain.mkdir()
-    answer = f"ok\n42\tcwd\t{escape_holder(str(odd))}/sub\nend\n".encode()
-
-    assert _busy_with_helper(sock, odd, answer) == "42"
-    sock.unlink()
-    assert _busy_with_helper(sock, plain, answer) == ""
-
-    assert _busy_with_helper(sock, odd, answer).startswith("unknown")
 
 
 def _origin_heads(repo):

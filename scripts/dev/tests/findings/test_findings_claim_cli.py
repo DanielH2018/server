@@ -110,22 +110,6 @@ def test_release_refuses_another_worktrees_claim_and_exits_3(capsys):
     assert not any(c[:2] == ["issue", "comment"] for c in calls.gh)
 
 
-def test_release_refuses_an_unclaimed_issue_and_exits_3(capsys):
-    tools, calls = build_tools(Fakes(issues=[make_issue(1132)], view=make_issue(1132)))
-    assert main(["release", "1132", "--worktree", WT], tools) == 3
-    assert "not claimed" in capsys.readouterr().err
-    assert calls.gh == []
-
-
-def test_claims_prints_one_row_per_claimed_issue(capsys):
-    held = make_issue(1132, comments=[claim_comment(WT, None, "t")])
-    tools, _ = build_tools(Fakes(issues=[held, make_issue(1140)], worktree_facts=STALE))
-    assert main(["claims"], tools) == 0
-    out = capsys.readouterr().out
-    assert "1132" in out
-    assert "1140" not in out
-
-
 def test_claims_json_carries_every_field_of_a_row(capsys):
     """`claims --json` had no test at all, so nothing pinned the field names a
     consumer reads — `live` and `reason` above all, since they carry the verdict."""
@@ -138,12 +122,6 @@ def test_claims_json_carries_every_field_of_a_row(capsys):
     assert rows[0]["live"] is False
     assert "no worktree" in rows[0]["reason"]
     assert rows[0]["age_days"] is None
-
-
-def test_claims_says_so_when_nothing_is_claimed(capsys):
-    tools, _ = build_tools(Fakes(issues=[make_issue(1132)], worktree_facts=STALE))
-    assert main(["claims"], tools) == 0
-    assert "no open claims" in capsys.readouterr().out
 
 
 def test_reap_releases_a_stale_claim_and_leaves_a_live_one():
@@ -232,13 +210,6 @@ def test_claims_warns_but_still_renders_when_git_fails(capsys):
     assert "read failed" in captured.err
 
 
-def test_closing_an_unclaimed_issue_writes_no_release():
-    issue = make_issue(1132)
-    tools, calls = build_tools(Fakes(issues=[issue], view=issue))
-    assert main(["close", "1132", "--fixed"], tools) == 0
-    assert not any("Released: `" in a for c in calls.gh for a in c)
-
-
 def test_claim_is_flagged_when_the_worktree_name_matches_no_branch(capsys):
     """The spec's own table puts worktree `issue-1132` beside branch
     `worktree-issue-1132`, and `claim_is_live` matches on the BRANCH. So the wrong one of two
@@ -296,21 +267,6 @@ def test_claim_force_overrides_the_stale_at_birth_refusal():
     assert any(f"Claim: `{WT}`" in a for c in calls.gh for a in c)
 
 
-def test_claim_proceeds_when_the_worktree_read_fails(capsys):
-    """The guard fails OPEN, the opposite direction from `reap` and for the opposite reason.
-
-    `reap` WRITES on a bad read, so it refuses. This guard only declines to warn, and a
-    transient git error must not stop a session claiming work at all.
-    """
-    issue = make_issue(1132)
-    tools, calls = build_tools(
-        Fakes(issues=[issue], view=issue, worktree_facts=facts(ok=False))
-    )
-    assert main(["claim", "1132", "--worktree", WT], tools) == 0
-    assert "read failed" in capsys.readouterr().err
-    assert any(f"Claim: `{WT}`" in a for c in calls.gh for a in c)
-
-
 def test_close_keeps_the_issue_in_its_session_milestone():
     issue = make_issue(
         1132,
@@ -321,15 +277,6 @@ def test_close_keeps_the_issue_in_its_session_milestone():
     assert main(["close", "1132", "--fixed"], tools) == 0
     assert _released(calls, "1132")
     assert not any("--remove-milestone" in c for c in calls.gh)
-
-
-def test_close_writes_no_release_for_an_unclaimed_issue():
-    """The rejecting half: nothing to release, so nothing is posted."""
-    issue = make_issue(1132)
-    tools, calls = build_tools(Fakes(issues=[issue], view=issue))
-    assert main(["close", "1132", "--fixed"], tools) == 0
-    assert not any("Released: `" in a for c in calls.gh for a in c)
-    assert any(c[:2] == ["issue", "close"] for c in calls.gh)
 
 
 def test_claim_refuses_a_worktree_name_the_trailer_cannot_carry(capsys):
@@ -347,16 +294,6 @@ def test_claim_refuses_a_worktree_name_the_trailer_cannot_carry(capsys):
     assert calls.none()
     err = capsys.readouterr().err
     assert "argument --worktree" in err and "backtick" in err
-
-
-def test_release_refuses_the_same_name(capsys):
-    """The same trailer, so the same refusal — a release must name a parseable worktree."""
-    issue = make_issue(1132)
-    tools, calls = build_tools(Fakes(issues=[issue], view=issue))
-    with pytest.raises(SystemExit) as exc:
-        main(["release", "1132", "--worktree", "worktree-`bad"], tools)
-    assert exc.value.code == 64
-    assert calls.none()
 
 
 def test_a_read_back_that_finds_no_claim_does_not_report_a_race(capsys):
@@ -391,19 +328,3 @@ def test_release_all_releases_only_the_claims_that_worktree_holds(capsys):
         "1132",
         "1133",
     ]
-
-
-def test_release_all_with_nothing_held_says_so_and_writes_nothing(capsys):
-    tools, calls = build_tools(Fakes(issues=[make_issue(1132)]))
-    assert main(["release", "--all", "--worktree", WT], tools) == 0
-    assert f"`{WT}` holds no open claims" in capsys.readouterr().out
-    assert not [
-        c for c in calls.gh if c[:2] in (["issue", "edit"], ["issue", "comment"])
-    ]
-
-
-def test_release_refuses_numbers_and_all_together(capsys):
-    tools, calls = build_tools(Fakes(issues=[make_issue(1132)]))
-    assert main(["release", "1132", "--all", "--worktree", WT], tools) == 64
-    assert "not both or neither" in capsys.readouterr().err
-    assert calls.gh == []

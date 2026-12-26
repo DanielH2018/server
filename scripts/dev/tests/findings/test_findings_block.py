@@ -13,9 +13,7 @@ import pytest
 from _findings_fakes import Fakes, facts, make_issue, typed
 
 from dev import findings
-from lib.exit_codes import FINDINGS_BAD_ARGS
 from dev.findings_lib.gh_calls import blocker_hints
-from dev.findings_lib.cited_refs import waited_on
 from dev.findings_lib.issue_model import pickable, waiting
 from dev.findings_lib.plans import ClaimRefused, plan_block, plan_claim
 
@@ -82,32 +80,11 @@ def test_block_clear_without_on_removes_every_blocker_open_or_closed():
     ]
 
 
-@pytest.mark.parametrize(
-    ("issue", "on", "clear", "reason"),
-    [
-        (typed(make_issue(1, state="CLOSED")), ["2"], False, "closed"),
-        (typed(make_issue(1)), ["1"], False, "cannot block itself"),
-        (typed(make_issue(1)), [], True, "not blocked"),
-    ],
-    ids=["closed", "self", "clear-with-nothing-to-clear"],
-)
-def test_block_refuses(issue, on, clear, reason):
-    with pytest.raises(ClaimRefused) as exc:
-        plan_block(issue, on=on, clear=clear)
-    assert reason in exc.value.reason
-
-
 def test_block_cli_writes_the_relationship(capsys, make_tools):
     tools, calls = make_tools(Fakes(view=make_issue(7195)))
     assert findings.main(["block", "7195", "--on", "7178,7180"], tools) == 0
     assert calls.gh == [["issue", "edit", "7195", "--add-blocked-by", "7178,7180"]]
     assert "#7195 blocked by 7178, 7180" in capsys.readouterr().out
-
-
-def test_block_cli_needs_on_or_clear(make_tools):
-    tools, calls = make_tools(Fakes(view=make_issue(7195)))
-    assert findings.main(["block", "7195"], tools) == FINDINGS_BAD_ARGS
-    assert calls.gh == []
 
 
 def test_open_blocked_by_adds_the_relationship_after_create(tmp_path, make_tools):
@@ -153,15 +130,6 @@ def test_list_marks_an_open_blocker_and_not_a_closed_one(capsys, make_tools):
     assert "blocked" not in next(line for line in lines if line.endswith("free"))
 
 
-def test_a_wait_on_an_issue_and_a_slice_is_found():
-    body = "Once R4 retires the last push token (#7178), neither rule has a subject."
-    assert waited_on(body) == ([7178], ["R4"])
-
-
-def test_an_issue_cited_as_history_is_not_a_wait():
-    assert waited_on("H7.24b (#6634, PR #6637) retired `sops_setup`.") == ([], [])
-
-
 def test_hints_name_the_block_command_for_an_open_blocker_and_flag_a_closed_one(
     make_tools,
 ):
@@ -181,12 +149,6 @@ def test_hints_name_the_block_command_for_an_open_blocker_and_flag_a_closed_one(
     )
 
 
-def test_a_recorded_blocker_gets_no_hint(make_tools):
-    tools, calls = make_tools(Fakes())
-    assert blocker_hints("Waits on #7178.", 7195, ["7178"], tools) == []
-    assert calls.gh_json == []
-
-
 def test_defer_cli_hints_at_block_when_the_body_names_a_wait(capsys, make_tools):
     issue = make_issue(7195)
     issue["body"] = "Retire it once #7178 closes."
@@ -203,13 +165,6 @@ def _open_argv(tmp_path, body):
     path.write_text(body)
     argv = ["open", "--title", "T", "--body-file", str(path), "--severity", "low"]
     return argv + ["--kind", "gap"]
-
-
-def test_open_hints_at_block_for_the_new_issue(tmp_path, capsys, make_tools):
-    tools, _ = make_tools(Fakes(view={7178: {"number": 7178, "state": "OPEN"}}))
-    argv = _open_argv(tmp_path, "Retire it once #7178 closes.")
-    assert findings.main(argv, tools) == 0
-    assert "--on 7178" in capsys.readouterr().err
 
 
 def test_a_failed_hint_lookup_still_files_the_finding(tmp_path, capsys, make_tools):

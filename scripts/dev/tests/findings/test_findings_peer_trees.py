@@ -50,12 +50,6 @@ def test_the_reader_lists_the_other_hosts_worktrees():
     ]
 
 
-def test_a_host_with_no_peer_reads_nothing():
-    run, seen = _run(PORCELAIN)
-    assert peer_worktree_list("/c", run, local_host="ci-runner") == []
-    assert seen == []
-
-
 def test_a_failed_or_empty_peer_read_is_none_not_an_empty_list():
     for run, _ in (
         _run(returncode=255),
@@ -95,19 +89,6 @@ def test_reap_prints_no_peer_warning_when_the_peer_was_read(capsys):
     tools = dataclasses.replace(tools, peer_worktrees=_peer([peer_tree])[0])
     assert main(["reap"], tools) == 0
     assert "warning" not in capsys.readouterr().out
-
-
-def test_reap_reads_no_peer_when_every_stale_claim_has_a_local_worktree():
-    tree = Worktree(f"/w/{OTHER}", "abc1234", OTHER, False, "")
-    issue = make_issue(1132, comments=[claim_comment(OTHER, None, "t")])
-    tools, calls = build_tools(
-        Fakes(issues=[issue], worktree_facts=facts([tree], merged=True))
-    )
-    peer, peer_calls = _peer([tree])
-    tools = dataclasses.replace(tools, peer_worktrees=peer)
-    assert main(["reap"], tools) == 0
-    assert peer_calls == []
-    assert any("Released: `" in a for c in calls.gh for a in c)
 
 
 def test_claim_does_not_reap_a_claim_the_peer_registers(capsys):

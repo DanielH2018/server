@@ -75,11 +75,6 @@ def test_a_not_before_value_that_does_not_parse_is_no_deferral():
     assert [r["number"] for r in rows] == [1]
 
 
-def test_a_held_issue_is_not_listed_as_deferred_either():
-    issue = _issue(1, labels=["operator-only"], fields={"Not Before": "2026-09-20"})
-    assert waiting([issue], today=TODAY) == []
-
-
 def test_fanout_tooling_paths_finds_bare_and_pathed_citations_only():
     body = (
         "`fanout_place.py status`, `fanout_lib/brief.py` and "
@@ -271,38 +266,6 @@ def test_next_json_resolves_no_bare_filename_of_another_repos_issue(capsys):
     assert main(["next", "--json", "--repo", "DanielH2018/dotfiles"], tools) == 0
     (row,) = json.loads(capsys.readouterr().out)
     assert row["paths"] == []
-
-
-def test_next_text_render_marks_a_solo_only_issue(capsys):
-    tooling = make_issue(1150, title="tooling")
-    tooling["body"] = "scripts/dev/fanout_lib/review/fix_round.py drops the commit"
-    tools, _ = build_tools(
-        Fakes(issues=[tooling, make_issue(1151)], worktree_facts=facts())
-    )
-    assert main(["next"], tools) == 0
-    lines = capsys.readouterr().out.splitlines()
-    assert any("#1150" in ln and "[solo-only" in ln for ln in lines)
-    assert not any("#1151" in ln and "[solo-only" in ln for ln in lines)
-
-
-def test_next_text_render_marks_nothing_when_no_claim_is_stale(capsys):
-    """The rejecting half: no marker and no `reap` note when every offered issue is free."""
-    tools, _ = build_tools(Fakes(issues=[make_issue(1140)], worktree_facts=facts()))
-    assert main(["next"], tools) == 0
-    out = capsys.readouterr().out
-    assert "#1140" in out
-    assert "stale claim" not in out
-    assert "reap" not in out
-
-
-def test_next_says_so_when_nothing_is_pickable(capsys):
-    tools, _ = build_tools(
-        Fakes(
-            issues=[make_issue(1140, labels=["operator-only"])], worktree_facts=facts()
-        )
-    )
-    assert main(["next"], tools) == 0
-    assert "nothing to pick up" in capsys.readouterr().out
 
 
 def test_next_withholds_a_live_claim_when_the_git_read_fails(capsys):

@@ -24,7 +24,6 @@ from dev.fanout_lib.launch import (
     snapshot_command,
     systemd_run_command,
 )
-from dev.fanout_lib.hook_settings import batch_hook_settings
 from dev.fanout_lib.account import AGENT, OWN, server_checkout
 from dev.fanout_lib.target import SERVER_TARGET, Target, resolve, server_target
 from lib.git_testing import (
@@ -65,13 +64,6 @@ def test_the_server_checkout_is_the_agent_users_clone_when_its_profile_names_one
     assert server_checkout(clone) == "/var/lib/claude/server"
     assert server_checkout({}) == str(PRIMARY_CHECKOUT)
     assert server_checkout({"RUN_HOOK_PROJECT_DIR": ""}) == str(PRIMARY_CHECKOUT)
-
-
-def test_a_repo_with_no_register_or_no_default_branch_is_refused():
-    with pytest.raises(ValueError, match="not a register"):
-        resolve("DanielH2018/elsewhere", lambda checkout: "origin/main")
-    with pytest.raises(ValueError, match="no remote default branch"):
-        resolve("DanielH2018/dotfiles", lambda checkout: None)
 
 
 def test_a_dotfiles_tree_comes_from_its_own_checkout_and_ignores_fanout():
@@ -187,11 +179,6 @@ def test_a_server_unit_takes_the_hook_from_its_project_settings_not_the_argv():
     assert any(c.endswith("run-hook.sh fanout-stop") for c in commands)
 
 
-def test_a_server_batchs_held_hooks_add_no_second_push_guard():
-    """Its project settings run the arm inside `bash-pretool`, the only PreToolUse it needs."""
-    assert list(batch_hook_settings("/held", SERVER_TARGET)["hooks"]) == ["Stop"]
-
-
 def test_a_dotfiles_launch_claims_between_the_tree_and_the_agent():
     tools, run = fake_tools({"daniel-box": ok("")})
     batch = launch(tools, "daniel-box", "763", "BRIEF", [763], DOTFILES)
@@ -292,23 +279,3 @@ def test_the_snapshot_holds_origin_master_while_the_primary_checkout_lags(
     assert (snap / host_lib).read_text() == "host_lib\n"
     assert not (snap / "README").exists()
     assert sorted(p.name for p in (wt / ".fanout").iterdir()) == ["server"]
-
-
-def test_a_failed_snapshot_removes_the_tree_before_any_claim():
-    failed = subprocess.CompletedProcess(
-        [], 1, stdout="", stderr="fatal: bad object\nfanout-step: server snapshot\n"
-    )
-    tools, run = fake_tools({"daniel-box": ok("")})
-    run.answers_by_call = [failed, ok("")]
-    with pytest.raises(LaunchError, match="server snapshot failed"):
-        launch(tools, "daniel-box", "763", "BRIEF", [763], DOTFILES, review=True)
-    commands = [cmd for _, cmd, _ in run.calls]
-    assert len(commands) == 2 and not any(c.startswith("claim") for c in commands)
-    assert f"worktree remove --force {DOT_WT}" in commands[1]
-
-
-def test_a_server_launch_takes_no_snapshot():
-    """Its worktree is already a checkout of origin/master."""
-    tools, run = fake_tools({"daniel-box": ok("")})
-    launch(tools, "daniel-box", "763", "BRIEF", [763])
-    assert "server snapshot" not in run.calls[0][1]

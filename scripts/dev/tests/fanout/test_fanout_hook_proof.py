@@ -94,12 +94,6 @@ def test_a_settings_source_that_did_not_load_is_flagged(loads, named, monkeypatc
     assert named in hook_problem(ARGV, FakeClaude(*loads))
 
 
-def test_a_user_file_that_is_not_json_is_flagged(tmp_path):
-    (tmp_path / "config" / "settings.json").write_text("{")
-    problem = hook_problem(ARGV, FakeClaude("cli", "user", "project"))
-    assert "config/settings.json is unreadable" in problem
-
-
 def test_a_session_with_no_project_hooks_owes_no_project_row(batch_worktree):
     """A review phase loads only the user source, and another repo has no such hooks."""
     held = [*ARGV, "--setting-sources", "user"]

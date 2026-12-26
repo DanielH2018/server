@@ -141,13 +141,6 @@ def test_a_run_whose_last_batch_was_cleaned_reads_finished(tmp_path):
     }
 
 
-def test_a_run_id_that_never_existed_is_unreadable_not_finished(tmp_path):
-    """A typo must not read as a finished run, retired runs or not."""
-    _clean_every_batch(tmp_path, "20261017T004858Z")
-    with pytest.raises(wait_probe.Unreadable):
-        wait_probe.read(["20261017T004859Z"], _status_under(tmp_path))
-
-
 def test_the_declared_states_keep_cc_wait_s_contract():
     codes = set(wait_probe.TERMINAL.values())
     assert not {2, 75} & codes

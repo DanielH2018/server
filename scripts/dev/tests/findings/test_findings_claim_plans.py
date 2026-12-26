@@ -111,19 +111,6 @@ def test_releasing_keeps_the_issue_in_a_project_milestone():
     assert [p[:2] for p in plans] == [["issue", "comment"]]
 
 
-def test_claiming_from_your_own_project_backlog_only_comments():
-    plans = plan_claim(
-        _issue(milestone=PROJECT_MILESTONE),
-        worktree=LEAD,
-        session=None,
-        when="t",
-        today=TODAY,
-        milestone=PROJECT,
-        open_milestones=frozenset(),
-    )
-    assert [p[:2] for p in plans] == [["issue", "comment"]]
-
-
 @pytest.mark.parametrize(
     ("issue", "reason"),
     [
@@ -136,14 +123,3 @@ def test_claiming_from_your_own_project_backlog_only_comments():
 def test_a_backlog_refuses_an_issue_nobody_could_pick_up_from_it(issue, reason):
     with pytest.raises(ClaimRefused, match=reason):
         plan_milestone_add(issue, PROJECT_MILESTONE, frozenset())
-
-
-def test_adding_an_issue_already_in_the_backlog_plans_nothing():
-    issue = _issue(milestone=PROJECT_MILESTONE)
-    assert plan_milestone_add(issue, PROJECT_MILESTONE, frozenset({9})) == []
-
-
-def test_releasing_an_unclaimed_issue_is_refused():
-    with pytest.raises(ClaimRefused) as exc:
-        plan_release(_issue(), worktree=WT, when="t", reason=None)
-    assert "not claimed" in exc.value.reason

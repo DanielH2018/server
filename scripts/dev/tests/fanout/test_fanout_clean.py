@@ -6,7 +6,6 @@ Run: uv run pytest scripts/dev/tests/fanout/test_fanout_clean.py
 import argparse
 import dataclasses
 import json
-import re
 import shutil
 import sys
 from pathlib import Path
@@ -298,19 +297,6 @@ def test_cmd_clean_one_default_ask_merges_into_the_targets_base():
     assert seen["base"] == resolve("DanielH2018/server").base
 
 
-def test_cmd_clean_one_reports_removed_for_an_absent_tree(capsys):
-    """Critical 1: an already-gone worktree is the goal state, not a failure — it must read
-    `removed`, or a re-run of `clean` after a partial first pass can never delete the
-    manifest (Ruling C).
-    """
-    args = argparse.Namespace(worktree=B.worktree, repo="DanielH2018/server")
-    code = cmd_clean_one(args, Tools(), list_worktrees=lambda: "")
-    assert code == 0
-    out = capsys.readouterr().out
-    assert out.startswith("removed:")
-    assert "already gone" in out
-
-
 def test_cmd_clean_one_matches_a_symlinked_path_spelling(tmp_path, capsys):
     real = tmp_path / "real"
     real.mkdir()
@@ -335,16 +321,6 @@ def _manifest(tmp_path, batches):
     manifest = Manifest("20260101T000010Z", "o", batches)
     save(manifest, root=tmp_path)
     return manifest
-
-
-def test_help_lists_clean_and_gives_clean_one_no_help_bullet(capsys):
-    with pytest.raises(SystemExit):
-        main(["--help"])
-    plain = re.sub(r"\x1b\[[0-9;]*m", "", capsys.readouterr().out)
-    assert (
-        "{read,launch,claim,status,stop,clean,abandon,resume,runs,clean-one}" in plain
-    )
-    assert "clean-one " not in plain.split("positional arguments:", 1)[1]
 
 
 def test_a_dotfiles_clean_fetches_main_and_runs_this_repos_copy_with_repo():

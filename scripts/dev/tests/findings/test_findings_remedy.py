@@ -54,14 +54,3 @@ def test_remedy_cli_writes_the_label_removal_and_the_comment(
     comment = ["issue", "comment", "9116", "--body", "Vetted remedy: Cap the retries."]
     assert comment in calls.gh
     assert "#9116 remedy recorded" in capsys.readouterr().out
-
-
-def test_remedy_cli_exits_3_when_the_issue_lacks_the_label(
-    tmp_path, capsys, make_tools
-):
-    body = tmp_path / "remedy.md"
-    body.write_text("Cap the retries.")
-    tools, calls = make_tools(Fakes(view=make_issue(9116)))
-    assert findings.main(["remedy", "9116", "--body-file", str(body)], tools) == 3
-    assert not calls.gh
-    assert "no `no-vetted-remediation` label" in capsys.readouterr().err

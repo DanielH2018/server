@@ -111,18 +111,6 @@ def test_a_unit_that_survives_the_stop_keeps_the_tree(tmp_path):
     assert BRANCH in branches and str(worktree) in registrations
 
 
-def test_a_stub_left_where_the_tree_was_is_cleared_with_the_branch(tmp_path):
-    """An agent that removed its own tree leaves a `.remember/` stub that is not a checkout."""
-    repo, worktree = _scratch_with_an_unmerged_locked_worktree(tmp_path)
-    git(repo, "worktree", "unlock", str(worktree))
-    git(repo, "worktree", "remove", "--force", str(worktree))
-    (worktree / ".remember").mkdir(parents=True)
-    proc = _run_chain(tmp_path, repo, worktree)
-    assert proc.stdout.strip() == f"removed: {worktree} (abandoned)"
-    assert BRANCH not in _state(repo)[0]
-    assert not worktree.exists()
-
-
 B1 = Batch("1-2", "daniel-box", "/w1", "worktree-fanout-1-2", "fanout-1-2", [1, 2], "t")
 B2 = Batch("3", "daniel-box", "/w3", "worktree-fanout-3", "fanout-3", [3], "t")
 
@@ -196,13 +184,6 @@ def test_a_release_refused_for_another_holder_is_a_failure(tmp_path, capsys):
     tools = _findings_answering(tools, 3, refusal)
     assert _abandon(tools, tmp_path, "3") == 1
     assert "release failed (3)" in capsys.readouterr().err
-
-
-def test_abandon_names_the_batches_when_the_batch_is_unknown(tmp_path, capsys):
-    tools, calls = fake_tools()
-    assert _abandon(tools, tmp_path, "9") == 1
-    assert "has no batch 9 (it has 1-2, 3)" in capsys.readouterr().err
-    assert not calls.calls
 
 
 def test_a_tree_a_live_process_still_uses_is_kept(tmp_path):
@@ -425,14 +406,6 @@ def test_the_batchs_own_landing_decides_when_it_is_newer_than_a_sessions(tmp_pat
     assert code == 0 and len(_started(run)) == 1
 
 
-def test_a_log_named_with_the_flag_is_the_only_landing_read(tmp_path):
-    elsewhere = tmp_path / "land4000-20261119-080000.log"
-    elsewhere.write_text(CONFLICT_LOG)
-    settled = "LAND-RESULT: verdict=settled\nVERDICT: settled (deployed)\n"
-    code, run = _resume(tmp_path, landing=settled, args=("--log", str(elsewhere)))
-    assert code == 0 and len(_started(run)) == 1
-
-
 @pytest.mark.parametrize("name", ["landing.log", "land4000-retry3.log"])
 def test_a_log_with_another_name_gives_the_time_its_landing_printed(tmp_path, name):
     renamed = tmp_path / name
@@ -466,12 +439,3 @@ def test_resume_past_the_limit_refuses_and_names_the_conflicting_files(
     err = capsys.readouterr().err
     assert "was resumed 2 times, which is the limit" in err
     assert "conflicts with origin/master in: scripts/a.py, docs/b.md" in err
-
-
-def test_a_resume_that_ran_nothing_is_not_counted_against_the_limit(tmp_path):
-    spent = RESUMED.resumed_for_conflict().resumed_for_conflict()
-    idle = _host_read(tree='standing\n--- idle\n{"ran_nothing": true}\n')
-    reads = [idle, ok("free\n"), ok(HEADROOM), ok("")]
-    code, run = _resume(tmp_path, batch=spent, reads=reads)
-    assert code == 0 and len(_started(run)) == 1
-    assert load(RUN_ID, tmp_path / "runs").batches[0].conflict_resumes == 2

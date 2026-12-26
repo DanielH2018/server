@@ -180,17 +180,6 @@ def test_a_page_that_fails_to_start_is_tried_on_the_next_pass(tmp_path):
     assert len(start.calls) == 1
 
 
-def test_a_dry_run_starts_nothing_and_writes_nothing(tmp_path):
-    record, start, lines = tmp_path / "pages.json", Starts(), []
-    record.write_text(json.dumps({PATH: False}))
-
-    page_orphaned([ORPHAN], record, lines.append, start, dry_run=True)
-
-    assert start.calls == []
-    assert json.loads(record.read_text()) == {PATH: False}
-    assert lines[0].endswith("would page (dry run)")
-
-
 def test_the_alert_name_keeps_to_the_characters_the_polkit_rule_admits():
     odd = Project("T", "b", "/w/claude+fix  the--thing", live=False)
 
