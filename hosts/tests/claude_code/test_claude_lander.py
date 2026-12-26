@@ -24,6 +24,7 @@ from dev.fanout_lib.target import branch_name
 from lib.worktree_owner import WORKTREE_PREFIX_ENV
 from lib import yaml_fast
 from lib.guard_jinja_env import template_env
+from lib.exit_codes import LAND_NEEDS_APPROVAL
 from lib.json_types import as_object, as_object_list
 
 ROLE = CLAUDE_CODE
@@ -81,9 +82,14 @@ def test_the_unit_runs_land_sh_as_the_operator_from_the_primary_checkout() -> No
     assert land in argv and (REPO / "scripts/deploy_tools/land.sh").is_file()
 
 
-def test_a_landing_that_fails_or_is_refused_pages_through_its_alert() -> None:
-    """A refused landing waits on the operator, and the session that asked may be gone."""
+def test_a_landing_that_fails_pages_through_its_alert() -> None:
+    """Nothing re-runs the unit, and the session that asked may be gone."""
     assert directive(unit(), "OnFailure") == ["homelab-alert@%n.service"]
+
+
+def test_only_a_refusal_for_want_of_approval_leaves_the_unit_inactive() -> None:
+    """land.sh exits 1 for every other refusal, so accepting 1 would hide a real failure."""
+    assert directive(unit(), "SuccessExitStatus") == [str(LAND_NEEDS_APPROVAL)]
 
 
 def test_land_sh_accepts_the_units_arguments_and_writes_the_verdict_where_the_session_reads() -> (

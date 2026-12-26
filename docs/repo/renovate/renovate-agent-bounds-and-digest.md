@@ -104,7 +104,7 @@ inactive and `SystemdUnitsFailed` quiet (#8729). Its verdict line starts with `R
 count: a failed check in the lander itself, and a land.sh `VERDICT: refused` on a PR that
 GitHub's REST API reports unmerged. For the second, the lander writes the marker in front of
 land.sh's own line. land.sh merges the PR itself, so nothing merges it after land.sh exits. A failed
-REST read keeps land.sh's line and exit 1, because a refusal can also come after the merge. A land.sh
+REST read keeps land.sh's own line and exit code, because a refusal can also come after the merge. A land.sh
 crash prints `VERDICT: refused` too, then its traceback. The traceback keeps the line and exit 1, so
 a broken deployer still fails the unit. Any other land.sh failure keeps its own nonzero exit and
 fails the unit.

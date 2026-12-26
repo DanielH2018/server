@@ -90,6 +90,8 @@ Exit codes:
       merge in time, the health gate could not read its store, or the builder has not
       published a host package that contains the merge, or another landing of the PR is live
       (`cause=landing-live`), so no landing started
+  77  refused by the landing policy for want of the operator's approval of the head
+      (`cause=needs-approval`); nothing merged
 
 Verdicts printed on stdout: settled | intended-outage | unhealthy | deploy-failed |
 nothing-to-deploy | needs-manual-apply | deferred | merge-conflict | pr-ci-red | merge-timeout |
@@ -111,8 +113,8 @@ either host and as any user, ends `refused` with exit 75 before it forks or merg
 Its `LAND-RESULT:` line carries `cause=landing-live`, and its verdict names the live
 landing's host, pid and log and the `cc-wait land <n>` command that waits on it.
 `land_lib/pr_lock.py` has the rule.
-`refused` is every other exit-1 stop: the landing policy, a PR closed unmerged or with
-changes requested, a read or a fetch that failed, or a checkout whose landing code master
+`refused` is the exit-77 stop and every other exit-1 stop: the landing policy, a PR closed
+unmerged or with changes requested, a read or a fetch that failed, or a checkout whose landing code master
 has changed since, under a lander unit or when git could not compare. Outside a unit, a
 landing that finds such a checkout re-runs itself from a fresh checkout of origin/master:
 the whole landing before `--arm-merge` merges anything
