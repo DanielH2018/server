@@ -262,8 +262,8 @@ PROPERTIES = (
                 "role rendering workloads into that namespace. A second role landing a pod there "
                 "gets unrestricted ingress to every fenced pod in it with no policy change of its "
                 "own. Give the new workload its own namespace, or replace the bare selector with an "
-                "explicit per-workload peer list. docs/adr/background/networkpolicy-default-deny.md, 'Slice 3 "
-                "specifics', has the long form."
+                "explicit per-workload peer list. docs/adr/background/networkpolicy-default-deny.md, 'Who gets "
+                "in', has the rule."
             ),
             select=_observability_workloads,
             offence=_tenancy_offence,

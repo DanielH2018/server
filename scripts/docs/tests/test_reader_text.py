@@ -1,18 +1,10 @@
-"""No page of the docs site shows a reader a code that only its authors can look up.
-
-`PAGES_WITH_CODES` lists the pages written before this check that still do. A page leaves the
-list in the PR that cleans it, and no page joins it.
-"""
+"""No page of the docs site shows a reader a code that only its authors can look up."""
 
 import pytest
 
 from docs.reader_text import codes_in, plain
 from lib.git import git_stdout
 from lib.repo_paths import REPO
-
-PAGES_WITH_CODES = frozenset(
-    (REPO / "scripts/docs/tests/pages_with_codes.txt").read_text().split()
-)
 
 
 def _hand_written_pages() -> list[str]:
@@ -33,19 +25,12 @@ def test_no_page_shows_a_reader_a_code():
         "docs/adr/index.md",
         "docs/recovery/break-glass.md",
     } <= set(pages)
-    found = {
-        page: codes for page in pages if (codes := codes_in((REPO / page).read_text()))
-    }
     broken = {
-        page: codes for page, codes in found.items() if page not in PAGES_WITH_CODES
+        page: codes for page in pages if (codes := codes_in((REPO / page).read_text()))
     }
     assert not broken, (
         "Say what each code stands for, or link the page that explains it by its title. "
         f"page: [(line, code)]: {broken}"
-    )
-    assert not PAGES_WITH_CODES - set(found), (
-        "clean pages to drop from pages_with_codes.txt: "
-        f"{sorted(PAGES_WITH_CODES - set(found))}"
     )
 
 
