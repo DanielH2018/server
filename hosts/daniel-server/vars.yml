@@ -18,8 +18,6 @@ has_igpu: true
 # (Intel NUC11TNHi5) or the drive (SK hynix Platinum P41).
 has_fwupd: false
 
-# Fan-out agents here stop at `gh pr create`; a daniel-box session lands the PR (deploys stay
-# there).
 claude_code_rc_enabled: false
 claude_agent_ssh_login_enabled: true
 # Two hours after daniel-box's run, and only when that run was good, so a release that does not

@@ -22,6 +22,9 @@ from dev.fanout_lib.update_wait import UPDATE_LOCK, WAIT_S
 from lib.proc_testing import fake_bin, run, write_exec
 
 SCRIPT = rendered_shell_text("components", "claude-code", "claude-update.sh.j2")
+AGENT_SCRIPT = rendered_shell_text(
+    "components", "claude-code", "claude-update-agent.sh.j2"
+)
 CHECK_LIB_DIR = REPO / "hosts" / "components" / "check-lib" / "files"
 UNITS = "/usr/lib/systemd/system"
 
@@ -114,8 +117,8 @@ def test_a_channel_behind_the_minimum_version_reads_up(tmp_path):
 
 @pytest.mark.parametrize("update", FAILURES.values(), ids=FAILURES)
 def test_a_failed_update_keeps_the_version_it_found(tmp_path, update):
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of Claude Code)
+    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-update`, the weekly update of Claude Code)
     done, series, version = _run(tmp_path, update, new="exit 126\n")
     assert (done.returncode, series[SUCCESS], version) == (0, "0", "1.0.0")
     assert "status=down" in done.stderr
@@ -169,7 +172,7 @@ def test_a_good_run_on_the_first_host_lets_the_update_run(tmp_path):
     "curl", [f"echo '{EMPTY}'\n", "exit 7\n"], ids=["no good run", "no answer"]
 )
 def test_without_a_good_run_on_the_first_host_nothing_changes(tmp_path, curl):
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of Claude Code)
     done, series, version = _run(tmp_path, MOVE + SAY_UPDATED, env=FIRST, curl=curl)
     assert (done.returncode, series[SUCCESS], version) == (0, "0", "1.0.0")
     assert "not updated" in done.stderr
@@ -193,7 +196,7 @@ def _slot(host: str) -> time:
 
 
 def test_daniel_server_updates_after_daniel_box_and_clear_of_the_reboot():
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of Claude Code)
     for host in ("daniel-box", "daniel-server"):
         assert "homelab-claude-update.timer" in package(host).enable_links()
         sunday = datetime.combine(date(2026, 12, 27), _slot(host), UTC)
@@ -205,11 +208,71 @@ def test_daniel_server_updates_after_daniel_box_and_clear_of_the_reboot():
     assert "CLAUDE_UPDATE_AFTER" not in shipped_text("daniel-box", unit)
 
 
-def test_the_update_covers_the_copy_the_phone_host_runs():
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
-    update, phone = (
-        re.findall(r"^User=(.+)$", shipped_text("daniel-box", f"{UNITS}/{unit}"), re.M)
-        for unit in ("homelab-claude-update.service", "homelab-claude-rc.service")
+def _agent_run(tmp_path, install: str, *, operator: str = "2.0.0"):
+    """Run the agent's half with `install` as what the agent's 1.0.0 does for `claude install`.
+
+    Returns the finished process and the version the agent's launcher starts.
+    """
+    script = AGENT_SCRIPT
+    homes = {"/home/ubuntu": tmp_path / "operator", "/var/lib/claude": tmp_path}
+    for shipped, home in homes.items():
+        script = script.replace(f"{shipped}/", f"{home}/").replace(
+            f"home={shipped}\n", f"home={home}\n"
+        )
+        (home / ".local/bin").mkdir(parents=True)
+    versions = tmp_path / ".local/share/claude/versions"
+    versions.mkdir(parents=True)
+    write_exec(versions / "2.0.0", "echo '2.0.0 (Claude Code)'\n")
+    write_exec(
+        versions / "1.0.0",
+        f'[ "$1" = --version ] && {{ echo "1.0.0 (Claude Code)"; exit 0; }}\n{install}',
     )
-    assert update == phone != []
+    launcher = tmp_path / ".local/bin/claude"
+    launcher.symlink_to(versions / "1.0.0")
+    (homes["/home/ubuntu"] / ".local/bin/claude").symlink_to(
+        tmp_path / "versions" / operator
+    )
+    done = run(
+        ["bash", str(write_exec(tmp_path / "claude-update-agent", script))],
+        stub_bin=fake_bin(tmp_path / "bin", runuser='shift 3\nexec "$@"\n'),
+    )
+    return done, launcher.resolve().name
+
+
+# What `claude install <version>` does in the agent's home, seen from its launcher.
+INSTALL = 'ln -sfn "$HOME/.local/share/claude/versions/$2" "$HOME/.local/bin/claude"\n'
+
+
+def test_the_agent_gets_the_version_the_operator_runs(tmp_path):
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-update`, the weekly update of Claude Code)
+    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-update`, the weekly update of Claude Code)
+    done, version = _agent_run(tmp_path, INSTALL)
+    assert (done.returncode, version) == (0, "2.0.0"), done.stderr
+
+
+@pytest.mark.parametrize("install", ["exit 1\n", "exit 0\n"], ids=["fails", "no-op"])
+def test_an_agent_left_on_another_version_fails_the_unit(tmp_path, install):
+    done, version = _agent_run(tmp_path, install)
+    assert (done.returncode, version) == (1, "1.0.0")
+
+
+def test_an_operator_launcher_that_names_no_version_installs_nothing(tmp_path):
+    done, version = _agent_run(tmp_path, INSTALL, operator="claude;id")
+    assert (done.returncode, version) == (1, "1.0.0")
+
+
+def test_the_agents_batches_wait_for_the_agents_install(tmp_path):
+    lock = tmp_path / UPDATE_LOCK
+    read = "import sys; from lib.flock import holder_pid; sys.exit(holder_pid(sys.argv[1]) is None)"
+    probe = f"PYTHONPATH={REPO}/scripts {sys.executable} -c '{read}' {lock} || exit 9\n"
+    done, version = _agent_run(tmp_path, probe + INSTALL)
+    assert (done.returncode, version) == (0, "2.0.0"), done.stderr
+
+
+def test_the_update_covers_the_operators_copy_and_the_agents():
+    for host in ("daniel-box", "daniel-server"):
+        unit = shipped_text(host, f"{UNITS}/homelab-claude-update.service")
+        assert "\nUser=ubuntu\n" in unit
+        assert "\nExecStartPost=+/usr/lib/homelab/claude-update-agent\n" in unit
+    phone = shipped_text("daniel-box", f"{UNITS}/homelab-claude-rc.service")
+    assert re.findall(r"^User=(.+)$", phone, re.M)[0] in ("ubuntu", "claude")

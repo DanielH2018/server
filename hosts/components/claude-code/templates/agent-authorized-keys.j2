@@ -1,1 +1,4 @@
-from="{{ hosts[claude_agent_ssh_key_host].server_ip }}",restrict {{ claude_agent_peer_public_key | trim }}
+from="{{ hosts[claude_agent_ssh_key_host].server_ip }}",restrict {{ hosts[claude_agent_ssh_key_host].ssh_machine_key }} {{ sys_user }} ({{ claude_agent_ssh_key_host }})
+{% if claude_agent_ssh_login_enabled %}
+from="{{ hosts[claude_agent_ssh_key_host].server_ip }}",restrict {{ claude_agent_peer_public_key }}
+{% endif %}

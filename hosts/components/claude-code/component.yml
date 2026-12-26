@@ -7,7 +7,7 @@
 #   - the Remote Control host (homelab-claude-rc.service), installed but not enabled while
 #     claude_code_rc_enabled is false, its weekly restart and its failure page;
 #   - the cgroup metrics timer, and the agent's clone and dotfiles syncs;
-#   - the weekly update of the operator's Claude Code;
+#   - the weekly update of the operator's Claude Code and the agent's;
 #   - the fleet and login-session caps, and the pytest fan-out cap;
 #   - the session stop alert and the fan-out alert, with the polkit rules that let a session start
 #     them;
@@ -32,12 +32,12 @@
 # host's `users:` entry takes no `when:`: to switch the agent off, delete it, and the users arm
 # expires the user.
 #
-# The agent's peer login: daniel-box's agent logs in here as `claude`. The package cannot read
-# the key, so the host carries its public half as `claude_agent_peer_public_key` (in `defaults:`
-# below). claude-agent-setup installs exactly that one line as authorized_keys, so a rotation
-# replaces the old key. Once `claude_agent_ssh_login_enabled` is false, the setup script removes
-# the file and drops the agent from ssh-users. While the key is blank, an existing
-# authorized_keys file stays untouched.
+# Two keys log in to the agent, both from daniel-box alone. The operator's machine key logs in on
+# every host, which is how `fanout.py` starts a batch as the agent. The agent's own peer key logs
+# in where `claude_agent_ssh_login_enabled` is true. The package cannot read that key, so the
+# component carries its public half as `claude_agent_peer_public_key` (in `defaults:` below).
+# claude-agent-setup installs the rendered lines as the whole authorized_keys file, so a rotation
+# replaces the old key.
 #
 # Not shipped: the operator's own Claude Code install, which the dotfiles repo owns.
 #
@@ -47,7 +47,7 @@ defaults:
   # What the role computes in tasks: the agents switched on, and the group initial_setup names.
   claude_code_agents_present: [claude]
   claude_code_worktree_holders_group: worktree-holders
-  # Public half of daniel-box's agent login key; blank leaves an existing authorized_keys untouched.
+  # Public half of daniel-box's agent login key.
   claude_agent_peer_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJKVVuTPBnaLKLqpjXXSIozN+t+uzJ2Xq5deus3yau/P claude peers (daniel-box)"
   # A Node tarball, not fnm: the agent needs one fixed Node. Bump with
   # `asset_pins.py --refresh node`;
@@ -104,7 +104,7 @@ files:
   - {src: templates/agent-gitconfig.j2, dst: /usr/lib/homelab/claude-agent/gitconfig, activate: "try-restart:homelab-claude-agent.service", when: "claude_code_agent_user_enabled"}
   - {src: templates/agent-user-claude-md.j2, dst: /usr/lib/homelab/claude-agent/CLAUDE.md, activate: "try-restart:homelab-claude-agent.service", when: "claude_code_agent_user_enabled"}
   - {src: templates/agent-chezmoi-seed.toml.j2, dst: /usr/lib/homelab/claude-agent/chezmoi-seed.toml, activate: "try-restart:homelab-claude-agent.service", when: "claude_code_agent_user_enabled"}
-  - {src: templates/agent-authorized-keys.j2, dst: /usr/lib/homelab/claude-agent/authorized_keys, activate: "try-restart:homelab-claude-agent.service", when: "claude_agent_ssh_login_enabled and (claude_agent_peer_public_key | trim) != ''"}
+  - {src: templates/agent-authorized-keys.j2, dst: /usr/lib/homelab/claude-agent/authorized_keys, activate: "try-restart:homelab-claude-agent.service", when: "claude_code_agent_user_enabled"}
   - {src: templates/agent-ssh-config.j2, dst: /usr/lib/homelab/claude-agent/ssh-config, activate: "try-restart:homelab-claude-agent.service", when: "claude_code_agent_user_enabled and inventory_hostname == claude_agent_ssh_key_host"}
   - {src: units/homelab-claude-agent.service.j2, dst: /usr/lib/systemd/system/homelab-claude-agent.service, when: "claude_code_agent_user_enabled"}
   # Ships whatever claude_code_agent_homelab_ui_enabled says; switched off, the same script removes
@@ -119,6 +119,7 @@ files:
   - {src: templates/claude-rc-restart.service.j2, dst: /usr/lib/systemd/system/homelab-claude-rc-restart.service}
   - {src: templates/claude-rc-restart.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-rc-restart.timer}
   - {src: templates/claude-update.sh.j2, dst: /usr/lib/homelab/claude-update, mode: "0755", when: "claude_code_update_enabled"}
+  - {src: templates/claude-update-agent.sh.j2, dst: /usr/lib/homelab/claude-update-agent, mode: "0755", when: "claude_code_update_enabled and claude_code_agent_user_enabled"}
   - {src: units/homelab-claude-update.service.j2, dst: /usr/lib/systemd/system/homelab-claude-update.service, when: "claude_code_update_enabled"}
   - {src: files/claude-cgroup-metrics.sh, dst: /usr/local/bin/claude-cgroup-metrics.sh, mode: "0755"}
   - {src: templates/claude-cgroup-metrics.service.j2, dst: /usr/lib/systemd/system/homelab-claude-cgroup-metrics.service}
