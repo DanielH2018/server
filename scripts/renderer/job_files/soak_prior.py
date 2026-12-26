@@ -27,6 +27,10 @@ LOOPS = (
 # How far back a Kustomization's last settled report may lie. It reads Unknown while its health
 # checks run, so this must exceed the longest `timeout` of any but the soak's.
 SETTLED_REACH_SECONDS = 10800
+# How long a Kustomization must have gone without reading Ready to count as failing. One that waits
+# on a dependency reads False too, and the series carry no reason. The longest such wait in three
+# days of deploys was 10 minutes.
+FAILING_SECONDS = 1800
 # How long before T0 `homelab` may have left the base, when no revision since has passed.
 BASE_REACH_SECONDS = 86400
 
@@ -155,21 +159,28 @@ def prior_loop(
 
 
 def _settled_failing(reads: Reads, names: Collection[str], at: float) -> frozenset[str]:
-    """Those of `names` whose last report at `at` that read Ready True or False read False."""
+    """Those of `names` that by `at` had read Ready False for `FAILING_SECONDS`, Unknown aside."""
     series = reads.query(
         'gotk_resource_info{customresource_kind="Kustomization",'
         f'exported_namespace="{FLUX_NAMESPACE}",name=~"{"|".join(sorted(names))}",'
         f'ready!="{ConditionStatus.UNKNOWN}"}}[{SETTLED_REACH_SECONDS}s]',
         at,
     )
-    last: dict[str, tuple[float, str]] = {}
+    reports: dict[str, list[tuple[float, bool]]] = {}
     for s in series:
-        name, ready = s["metric"]["name"], s["metric"].get("ready", "")
-        for stamp, _ in s["values"]:
-            last[name] = max(last.get(name, (0.0, "")), (float(stamp), ready))
-    return frozenset(
-        name for name, (_, ready) in last.items() if ready == ConditionStatus.FALSE
-    )
+        failed = s["metric"].get("ready") == ConditionStatus.FALSE
+        reports.setdefault(s["metric"]["name"], []).extend(
+            (float(stamp), failed) for stamp, _ in s["values"]
+        )
+    failing = set()
+    for name, seen in reports.items():
+        ready = max((stamp for stamp, failed in seen if not failed), default=0.0)
+        since = min(
+            (stamp for stamp, failed in seen if failed and stamp > ready), default=at
+        )
+        if at - since >= FAILING_SECONDS:
+            failing.add(name)
+    return frozenset(failing)
 
 
 def failing_before(
@@ -177,7 +188,8 @@ def failing_before(
 ) -> frozenset[str]:
     """The Kustomizations of `names` that were failing at `t0` and when `homelab` last held `base`.
 
-    The second instant leaves out a failure that a revision which never passed introduced.
+    The second instant leaves out a failure that a revision which never passed introduced. A name
+    still queued behind the revision before R is left out too, by `FAILING_SECONDS`.
 
     Args:
         base: the artifact revision `last-good` held when the soak started.
