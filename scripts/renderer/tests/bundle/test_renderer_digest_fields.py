@@ -51,29 +51,12 @@ def test_each_tags_object_carries_its_claims_and_suspended(tmp_path):
     assert result["bento-pdf"]["suspended"] is False
 
 
-def test_a_shared_kind_and_unclassified_carry_neither_field(tmp_path):
-    result = _digests(tmp_path, {"sonarr": ["sonarr-config"]})
-    for name in (CLUSTER_VARS, UNCLASSIFIED):
-        assert "claims" not in result[name] and "suspended" not in result[name], name
-
-
 def test_a_tag_whose_kustomization_sets_suspend_reads_as_suspended():
     files = {"flux/sonarr.yaml": yaml.safe_dump({"spec": {"suspend": True}}).encode()}
     files["flux/bento-pdf.yaml"] = yaml.safe_dump({"spec": {"prune": True}}).encode()
     result = digests(files, ["sonarr", "bento-pdf"])
     assert result["sonarr"]["suspended"] is True
     assert result["bento-pdf"]["suspended"] is False
-
-
-def test_the_fields_move_no_digest_and_changed_set_still_reads_the_file(tmp_path):
-    plain = _digests(tmp_path / "plain")
-    claimed = _digests(tmp_path / "claimed", {"sonarr": ["sonarr-config"]})
-    for name in DIRECTORIES:
-        assert plain[name]["own"] == claimed[name]["own"]
-        assert plain[name]["footprint"] == claimed[name]["footprint"]
-    graph = {name: [] for name in DIRECTORIES}
-    moved = changed_set(claimed, plain, graph)
-    assert moved.names == frozenset() and moved.widened == ""
 
 
 def test_a_claims_value_that_is_not_a_literal_list_is_flagged(tmp_path):

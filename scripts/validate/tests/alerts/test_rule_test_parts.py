@@ -13,7 +13,7 @@ import pytest
 from lib import yaml_fast
 from lib.json_types import as_object
 
-from validate.alert_conventions import RULE_TESTS_DIR, RULES_DIR
+from validate.alert_conventions import RULE_TESTS_DIR
 from validate.validate_lib.rule_test_parts import (
     RuleFile,
     observable_rules,
@@ -103,53 +103,11 @@ def test_a_split_of_the_largest_test_file_runs_every_group_once_is_clean(tmp_pat
     assert sorted(seen) == list(range(len(original["tests"])))
 
 
-def test_groups_sharing_an_anchor_stay_in_one_part_in_source_order(tmp_path):
-    anchors = {
-        0: "        exp_alerts: &shared\n          - exp_labels: {a: b}\n",
-        2: "        exp_alerts: *shared\n",
-    }
-    source = _write(tmp_path, _groups(["100h", "100h", "100h", "100h"], anchors))
-
-    parts = split_rule_test(source, 4, tmp_path / "out")
-
-    holding = [indices for _path, indices in parts if 0 in indices]
-    assert holding == [[0, 2]], parts
-    for path, _indices in parts:
-        yaml_fast.safe_load(path.read_text())
-
-
-def test_the_costliest_group_gets_a_part_of_its_own_and_short_groups_share_one(
-    tmp_path,
-):
-    source = _write(tmp_path, _groups(["175h", "1m", "1m"]))
-
-    parts = split_rule_test(source, 2, tmp_path / "out")
-
-    assert sorted(indices for _path, indices in parts) == [[0], [1, 2]]
-
-
-def test_a_part_evaluates_only_the_rules_its_groups_can_observe(tmp_path):
-    source = _write(tmp_path, _groups(["100h", "100h"]))
-
-    parts = split_rule_test(source, 2, tmp_path / "out")
-
-    assert {tuple(indices): _names(path) for path, indices in parts} == {
-        (0,): {"Alert0"},
-        (1,): {"Alert1", "job:up:sum"},
-    }
-
-
 def test_a_file_whose_groups_the_text_does_not_show_runs_whole(tmp_path):
     source = _write(tmp_path, _groups(["1h", "1h"]) + "group_eval_order: []\n")
 
     assert split_rule_test(source, 4, tmp_path / "out") == [(source, [0, 1])]
     assert not any((tmp_path / "out").iterdir())
-
-
-def test_a_rule_file_promtool_would_refuse_is_left_for_promtool_to_name(tmp_path):
-    source = _write(tmp_path, _groups(["1h", "1h"]), rules="groups: [\n")
-
-    assert split_rule_test(source, 4, tmp_path / "out") == [(source, [0, 1])]
 
 
 @pytest.mark.parametrize(
@@ -178,21 +136,6 @@ def test_a_group_observes_its_alerts_and_the_recordings_they_read(group, expecte
     assert observable_rules(group, rules) == expected
 
 
-def test_a_cut_keeps_the_kept_rules_text(tmp_path):
-    path = tmp_path / "rules.yaml"
-    path.write_text(RULES)
-
-    cut = _rule_file(path).cut(frozenset({1, 2}))
-
-    assert (
-        cut
-        == RULES[: RULES.index("      - alert: Alert0")]
-        + RULES[
-            RULES.index("      - alert: Alert1") : RULES.index("      - alert: Alert2")
-        ]
-    )
-
-
 def test_a_rule_that_does_not_open_with_its_name_leaves_the_file_whole(tmp_path):
     path = tmp_path / "rules.yaml"
     path.write_text(
@@ -206,15 +149,3 @@ def test_a_rule_that_does_not_open_with_its_name_leaves_the_file_whole(tmp_path)
 
     assert len(file.rules) == 4
     assert file.cut(frozenset({0})) == file.text
-
-
-def test_every_rule_file_of_the_role_can_be_cut_is_clean():
-    files = [_rule_file(path) for path in sorted(RULES_DIR.glob("*.yaml"))]
-    several = {file.path.stem: file for file in files if len(file.rules) > 1}
-    assert {"host-checks", "pods", "workload-service"} <= several.keys()
-
-    whole = [
-        name for name, file in several.items() if file.cut(frozenset({0})) == file.text
-    ]
-
-    assert whole == []

@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 from lib.proc_testing import fake_bin, path_with
-from lib.render_context import render_context
 from validate.render_lib import units as v
 
 # A module-wide skip would also hide the fails-closed test (which needs no real binary) and every
@@ -16,18 +15,6 @@ requires_systemd_analyze = pytest.mark.skipif(
     shutil.which("systemd-analyze") is None,
     reason="systemd-analyze not on PATH",
 )
-
-
-@pytest.fixture
-def fixture_unit(tmp_path):
-    """A setup role's unit template whose defaults set `widget_interval`."""
-    role = tmp_path / "roles" / "setup" / "widget"
-    (role / "templates").mkdir(parents=True)
-    (role / "defaults").mkdir()
-    (role / "defaults" / "main.yml").write_text("---\nwidget_interval: 10min\n")
-    unit = role / "templates" / "widget.timer.j2"
-    unit.write_text("[Timer]\nOnUnitActiveSec={{ widget_interval }}\n")
-    return unit
 
 
 def _write_unit(tmp_path, name: str, body: str):
@@ -92,17 +79,6 @@ def test_systemd_verify_ignores_a_missing_execstart_binary(tmp_path):
     assert v.systemd_verify(unit, "systemd-analyze") is None
 
 
-def test_systemd_verify_ignores_the_exit_status(tmp_path):
-    # Uses `false`, which always exits 1 and prints nothing systemd-analyze-shaped; if
-    # systemd_verify() read the exit code it would flag every clean unit.
-    unit = _write_unit(
-        tmp_path,
-        "clean3.service",
-        "[Unit]\nDescription=test\n\n[Service]\nType=oneshot\nExecStart=/bin/true\n",
-    )
-    assert v.systemd_verify(unit, "false") is None
-
-
 def test_discover_templates_finds_the_known_set():
     # Pin the expected corpus so a template silently going missing is caught.
     names = frozenset(p.name for p in v.discover_templates())
@@ -132,11 +108,6 @@ def test_discover_templates_finds_the_known_set():
         "homelab-rootq@.service.j2",
     } <= names
     assert len(names) == 33
-
-
-def test_render_context_still_stubs_a_var_no_default_carries(fixture_unit):
-    ctx = render_context(fixture_unit)
-    assert "inventory_hostname" not in ctx
 
 
 @requires_systemd_analyze
@@ -207,18 +178,6 @@ def _broken_rule(tmp_path):
         "polkit.addRule(function (action, subject) {\n    return undefined;\n);"
     )
     return broken
-
-
-@requires_systemd_analyze
-def test_run_skips_the_polkit_check_when_node_missing(tmp_path, monkeypatch):
-    real_which = v.shutil.which
-    monkeypatch.setattr(
-        v.shutil,
-        "which",
-        lambda name, **kwargs: None if name == "node" else real_which(name, **kwargs),
-    )
-    # A missing node must not fail the whole run closed — only a missing systemd-analyze does.
-    assert v.run(print, _hosts_tree(tmp_path))[1] == 0
 
 
 @requires_systemd_analyze

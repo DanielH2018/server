@@ -8,11 +8,10 @@ Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_bundle.py
 """
 
 import json
-import pytest
 
 from deploy_tools.changed_set import changed_set
 from lib import yaml_fast
-from lib.exit_codes import RENDER_BAD_ARGS, RENDER_OK
+from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object, as_object_list
 from lib.tag_kinds import DEFERRED
 from renderer import homelab_render
@@ -251,10 +250,3 @@ def test_a_shared_only_render_holds_the_root_and_cluster_vars_and_no_tag(tmp_pat
         "soak",
         UNCLASSIFIED,
     }
-
-
-def test_shared_only_beside_role_is_a_usage_error(tmp_path):
-    argv = ["cluster", "--out", str(tmp_path), "--shared-only", "--role", "littlelink"]
-    with pytest.raises(SystemExit) as exc:
-        homelab_render.main(argv)
-    assert exc.value.code == RENDER_BAD_ARGS

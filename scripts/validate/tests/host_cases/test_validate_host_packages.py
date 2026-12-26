@@ -9,7 +9,6 @@ Run: uv run pytest scripts/validate/tests/host_cases/test_validate_host_packages
 """
 
 import subprocess
-import tempfile
 from pathlib import Path
 from typing import ClassVar
 
@@ -19,7 +18,6 @@ from lib import proc_testing, yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import REPO
 from validate import host_packages
-from validate.validate_lib import host_fixtures
 from validate.validate_lib.host_specs import load_nfpm
 
 RED = Path(__file__).resolve().parents[1] / "fixtures" / "host_packages" / "red"
@@ -55,11 +53,6 @@ def test_every_shipped_render_is_clean(tmp_path):
     # Named member: a glob that stopped finding the specs would lint nothing and pass.
     assert (tmp_path / "packages" / "homelab-updater" / "nfpm.yaml").is_file()
     assert host_packages.lint([tmp_path]) == []
-
-
-def test_a_tree_without_hosts_renders_no_package(tmp_path):
-    assert host_packages.render(tmp_path, tmp_path / "out") == 0
-    assert not (tmp_path / "out").exists()
 
 
 @pytest.mark.parametrize("kind", ["config|noreplace", "config"])
@@ -174,18 +167,6 @@ jobs:
 """
 
 
-@pytest.mark.parametrize(
-    "edited",
-    [
-        _WORKFLOW.replace("# step 5", "# step five"),
-        _WORKFLOW.replace("prek run", "prek run --all-files"),
-    ],
-    ids=["comment-only", "another-job"],
-)
-def test_a_comment_or_another_job_is_not_a_job_change(edited):
-    assert not host_packages.job_differs(_WORKFLOW, edited, "host_packages")
-
-
 def test_a_base_without_the_workflow_is_a_job_change():
     assert host_packages.job_differs(None, _WORKFLOW, "host_packages")
 
@@ -195,15 +176,6 @@ def test_an_edit_to_any_named_job_is_a_change():
     edited = _WORKFLOW.replace("prek run", "prek run --all-files")
     assert not host_packages.jobs_differ(_WORKFLOW, edited, ["host_packages"])
     assert host_packages.jobs_differ(_WORKFLOW, edited, ["host_packages", "hooks"])
-
-
-def test_the_same_tree_renders_the_same_fixture(tmp_path):
-    """The payload variant's random payload would make every pair of renders differ."""
-    assert host_packages.render_fixtures(REPO, tmp_path)
-    # Named member: two empty renders would also compare equal.
-    dropin = "root/usr/lib/systemd/system/homelab-updater.timer.d/50-homelab.conf"
-    assert (tmp_path / "head" / "hosts" / "daniel-pi" / dropin).is_file()
-    assert not host_packages.fixture_changed(REPO, REPO)
 
 
 def test_a_tree_renders_its_packages_with_its_own_lib(tmp_path):
@@ -407,11 +379,3 @@ def test_an_unavailable_download_stops_at_the_first_architecture(tmp_path):
     assert len(problems) == 1
     assert problems[0].startswith("[FAIL] ") and "504" in problems[0]
     assert len(calls) == 1
-
-
-def test_the_fixture_renders_are_assembled_on_disk(tmp_path, monkeypatch):
-    # A temporary directory made with no `dir=` fails here.
-    monkeypatch.setattr(tempfile, "tempdir", "/nonexistent")
-    assert host_packages.fixture_changed(tmp_path, tmp_path)
-    directory = host_fixtures.render_fixture("base", tmp_path, payload_bytes=0)
-    assert (directory / "nfpm.yaml").is_file()

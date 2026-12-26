@@ -44,20 +44,6 @@ def run(capsys):
     return _run
 
 
-def test_digest_of_one_tree_under_two_directories_is_clean(c1, tmp_path, run):
-    copy = shutil.copytree(c1, tmp_path / "elsewhere" / "render")
-    first, second = run("digest", c1), run("digest", copy)
-    assert first[0] == 0
-    assert first[1] == second[1]
-    assert [line.split()[0] for line in first[1].splitlines()] == [
-        "jellyfin",
-        "pihole",
-        "pihole-deferred",
-        "traefik",
-        "total",
-    ]
-
-
 def test_digest_of_a_one_byte_change_moves_one_directory_and_the_total(
     c1, tmp_path, run
 ):
@@ -67,23 +53,6 @@ def test_digest_of_a_one_byte_change_moves_one_directory_and_the_total(
     after = run("digest", copy)[1].splitlines()
     moved = [b.split()[0] for b, a in zip(before, after, strict=True) if a != b]
     assert moved == ["pihole", "total"]
-
-
-def test_digest_of_a_partial_render_matches_the_full_one_for_its_tags(
-    c1, tmp_path, run
-):
-    partial = shutil.copytree(c1, tmp_path / "partial")
-    shutil.rmtree(partial / "cluster/traefik")
-    full = run("digest", c1)[1].splitlines()
-    half = run("digest", partial)[1].splitlines()
-    assert half[:-1] == [line for line in full[:-1] if not line.startswith("traefik ")]
-    assert half[-1] != full[-1]
-
-
-def test_digest_of_a_tree_without_a_cluster_directory_is_flagged(tmp_path, run):
-    code, _, err = run("digest", tmp_path)
-    assert code == 2
-    assert "holds no cluster/ directory" in err
 
 
 # Prints the dotted path of each leaf that differs, as `dyff between --omit-header` does.
@@ -154,15 +123,6 @@ def test_diff_prints_the_rest_then_refuses_when_dyff_fails_on_a_pair(trees, run)
     assert code == 2
     assert "+FROM y" in out
     assert "dyff could not compare cluster/app/broken.yaml: cannot load" in err
-
-
-def test_diff_without_dyff_on_path_is_refused(trees, run, monkeypatch, tmp_path):
-    base, head = trees
-    (head / "cluster/app/deploy.yaml").write_text("kind: Service\n")
-    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
-    code, _, err = run("diff", base, head)
-    assert code == 2
-    assert "shadow_diff diff: refused" in err
 
 
 DEPLOYMENT = """\

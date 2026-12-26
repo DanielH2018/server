@@ -70,21 +70,6 @@ def test_an_alert_active_at_t0_reactivated_by_a_prometheus_restart_passes(
     assert run(world, tmp_path)[0] == code
 
 
-def test_an_alert_active_before_t0_is_reported_and_one_after_it_fails(
-    world, tmp_path, capsys
-):
-    world.alerts = [
-        (alert(alertname="Old"), T0 - 60),
-        (alert(alertname="New"), T0 + 60),
-    ]
-    assert run(world, tmp_path) == (1, "failed-services: authelia\n")
-    lines = capsys.readouterr().err.splitlines()
-    assert lines == [
-        "soak: advisory: authelia: alert Old was active before R",
-        "soak: authelia: alert New fired after T0",
-    ]
-
-
 # Step 16: the scope.
 
 

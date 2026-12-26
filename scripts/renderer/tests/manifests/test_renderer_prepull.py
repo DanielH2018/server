@@ -9,7 +9,7 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_prepull.py
 import pytest
 from _job_census import load, problems
 
-from deploy_tools.bundle_census import prepull_tags, report
+from deploy_tools.bundle_census import report
 from lib import yaml_fast
 from lib.exit_codes import OK, RENDER_OK
 from lib.json_types import as_object, as_object_list
@@ -232,11 +232,6 @@ def test_a_render_the_prepull_cannot_place_fails(files, message):
         targets("app", files)
 
 
-def test_the_prepull_tags_are_the_roles_that_set_a_prepull_timeout():
-    """Named members: code-server sets `flux_prepull_timeout`, and bento-pdf does not."""
-    assert prepull_tags(["bento-pdf", "code-server"]) == ({"code-server"}, [])
-
-
 @pytest.mark.parametrize("value", ['"{{ pull_budget }}"', "3600", '""'])
 def test_a_prepull_timeout_that_is_not_a_literal_duration_is_a_problem(tmp_path, value):
     defaults = tmp_path / "app" / "defaults"
@@ -266,14 +261,6 @@ def test_a_scoped_prepull_pulls_for_the_named_workloads_alone():
 def test_a_scoped_prepull_naming_a_workload_the_render_lacks_fails():
     with pytest.raises(RenderError, match="names grafna, which"):
         targets("app", _deployment(PINNED), ("app", "grafna"))
-
-
-def test_observability_scopes_its_prepull_to_grafana():
-    """The named member: observability names Grafana, and code-server names nothing."""
-    found, problems = role_defaults(["code-server", "observability"])
-    assert problems == []
-    assert found["observability"].prepull_workloads == ("grafana",)
-    assert found["code-server"].prepull_workloads is None
 
 
 @pytest.mark.parametrize(

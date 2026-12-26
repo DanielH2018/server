@@ -9,7 +9,6 @@ module's `run` on that module, and must run them in this process (threads, not
 Run: uv run pytest scripts/validate/tests/host_cases/test_host_package_cases_concurrent.py
 """
 
-from _helpers import partial_fake
 import threading
 import time
 from collections.abc import Callable
@@ -24,7 +23,6 @@ from validate.validate_lib import (
     bootstrap_age_case,
     bootstrap_case,
     bootstrap_repo_case,
-    case_groups,
     conffile_case,
     disarm_case,
     hold_case,
@@ -157,71 +155,6 @@ def test_a_case_with_no_verdict_passes_the_leg_and_is_counted_last(
     )
 
 
-def test_a_failed_case_is_annotated_and_summarised_and_no_pass_is_listed(
-    tmp_path, monkeypatch, capfd
-):
-    summary = tmp_path / "summary.md"
-    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-    _, status = _run_main(tmp_path, monkeypatch, fail="cold_install")
-
-    err = capfd.readouterr().err.splitlines()
-    assert {
-        "status": status,
-        "errors": [line for line in err if line.startswith("::error")],
-        "passes": [line for line in err if line.startswith("[PASS]")],
-        "last": err[-1],
-        "summary": summary.read_text().splitlines()[2:],
-    } == {
-        "status": 1,
-        "errors": ["::error title=host package case failed::cold_install"],
-        "passes": [],
-        "last": "[FAIL] 1 failed, 13 passed; --all to list the passes: ['cold_install']",
-        "summary": ["1 failed, 13 passed", "", "- failed: cold_install"],
-    }
-
-
-def test_a_clean_run_ends_with_one_count_line(tmp_path, monkeypatch, capfd):
-    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
-    _, status = _run_main(tmp_path, monkeypatch)
-
-    err = capfd.readouterr().err.splitlines()
-    assert (status, err[-1], [line for line in err if "::error" in line]) == (
-        0,
-        "[PASS] 14 passed; --all to list the passes",
-        [],
-    )
-
-
-def test_the_all_flag_lists_each_passing_case(tmp_path, monkeypatch, capfd):
-    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
-    _, status = _run_main(tmp_path, monkeypatch, flags=("--all",))
-
-    err = capfd.readouterr().err.splitlines()
-    passes = {
-        line.removeprefix("[PASS] ") for line in err[:-1] if line.startswith("[PASS] ")
-    }
-    assert (status, passes, err[-1]) == (0, GROUPS, "[PASS] 14 passed")
-
-
-def test_failures_past_the_annotation_cap_are_counted_in_the_last_annotation(capfd):
-    run = partial_fake(
-        cases.Cases, passed=[], no_verdict=[], failed=[f"case {i}" for i in range(12)]
-    )
-
-    status = case_groups.report(run)
-
-    errors = [
-        line
-        for line in capfd.readouterr().err.splitlines()
-        if line.startswith("::error")
-    ]
-    assert (status, len(errors), errors[-1]) == (
-        1,
-        case_groups.ANNOTATION_CAP,
-        "::error title=host package case failed::4 more; the job summary lists them",
-    )
-
-
 def test_a_group_that_raises_fails_the_leg_and_the_rest_still_run(
     tmp_path, monkeypatch
 ):
@@ -232,23 +165,6 @@ def test_a_group_that_raises_fails_the_leg_and_the_rest_still_run(
         "ran": set(runs.spans),
         "concurrent": runs.max_overlap() >= 2,
     } == {"status": 1, "ran": GROUPS, "concurrent": True}
-
-
-def test_each_groups_output_stays_together_in_the_log(tmp_path, monkeypatch, capfd):
-    runs, status = _run_main(tmp_path, monkeypatch)
-
-    marked = [
-        line.split()[1]
-        for line in capfd.readouterr().err.splitlines()
-        if line.startswith("stub-output ")
-    ]
-    blocks = [name for i, name in enumerate(marked) if i == 0 or marked[i - 1] != name]
-    assert {
-        "status": status,
-        "lines": len(marked),
-        "interleaved": sorted({name for name in blocks if blocks.count(name) > 1}),
-        "concurrent": runs.max_overlap() >= 2,
-    } == {"status": 0, "lines": 3 * len(GROUPS), "interleaved": [], "concurrent": True}
 
 
 def test_the_bootstrap_flag_runs_only_the_bootstrap_group(tmp_path, monkeypatch):

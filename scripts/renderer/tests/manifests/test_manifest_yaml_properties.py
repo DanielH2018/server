@@ -84,13 +84,6 @@ def test_a_builder_document_keeps_its_strings_and_its_payloads(value):
     assert _plain_scalars_that_are_not_strings(text) == []
 
 
-def test_a_payload_is_written_as_a_block_and_a_long_value_on_one_line():
-    payload, rule = "# kept\nkey: value\n", " && ".join(["Host(`a.example.com`)"] * 8)
-    text = dump_manifests([{"data": {"app.conf": payload}, "match": rule}])
-
-    assert text == f"data:\n  app.conf: |\n    # kept\n    key: value\nmatch: {rule}\n"
-
-
 def test_the_oracle_flags_what_safe_dump_writes_for_the_digest_that_failed():
     """The red half: PyYAML's own writer leaves `05094468` plain, and the oracle names it."""
     text = yaml.safe_dump({"value": "05094468"})

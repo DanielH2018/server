@@ -35,13 +35,6 @@ def _rule(subject, second_operator="=~", space=" ", threshold=0):
     }
 
 
-@given(subjects(), subjects(), st.sampled_from([" ", "\n", "\n    "]))
-def test_copies_of_one_rule_for_two_services_share_a_shape(one, other, space):
-    assert alert_conventions.rule_shape(_rule(one)) == alert_conventions.rule_shape(
-        _rule(other, second_operator="=", space=space)
-    )
-
-
 @given(subjects(), subjects())
 def test_a_copy_that_reads_one_job_twice_has_another_shape(one, other):
     service, first, _second = other

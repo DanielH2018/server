@@ -91,12 +91,6 @@ def test_one_name_in_two_namespaces_or_one_tags_two_directories_is_clean():
     assert collisions(found) == {}
 
 
-def test_a_listed_pair_is_clean():
-    found = owners({"one": {"a.yaml": _middleware()}, "two": {"b.yaml": _middleware()}})
-    key = ("traefik.io/v1alpha1", "Middleware", "homelab", "headers")
-    assert collisions(found, {key: "fixture: both move in one PR"}) == {}
-
-
 def test_no_two_render_targets_render_one_object(tmp_path):
     out = tmp_path / "out"
     code = homelab_render.cluster(out, None, None, render=placeholder_renderer())

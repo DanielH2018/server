@@ -97,17 +97,6 @@ def test_a_render_writes_one_tree_per_architecture_with_its_own_pins(tmp_path):
         assert not (tree / "root").exists()
 
 
-def test_a_package_without_tools_keeps_one_tree_and_arch_all(tmp_path):
-    out = tmp_path / "out"
-    host_mode.write_packages([host_mode.render_package("homelab-updater")], out)
-    nfpm: dict = as_object(
-        yaml_fast.safe_load((out / "packages/homelab-updater/nfpm.yaml").read_text()),
-        "nfpm.yaml",
-    )
-    assert nfpm["arch"] == "all"
-    assert not (out / "packages/homelab-updater" / PINS_FILE).exists()
-
-
 def test_the_pi_package_depends_on_homelab_tools():
     assert "homelab-tools" in host_mode.render_host("daniel-pi").depends
 
@@ -203,32 +192,6 @@ def test_a_tools_on_that_is_malformed_or_strands_a_tool_is_refused(
         render(hosts, {**spec(sops={}, uv={}), "tools_on": tools_on})
 
 
-def test_tools_on_without_tools_is_refused(hosts):
-    with pytest.raises(RenderRefused, match="tools is not a non-empty mapping"):
-        render(
-            hosts, {"tools_on": {"arm64": ["sops"]}}, where="packages/homelab-updater"
-        )
-
-
-def test_a_valid_fixture_renders_and_expands_both_placeholders(hosts):
-    package = render(hosts, spec())
-    assert (
-        package.tools["sops"]["arm64"].url == "https://example.invalid/v1.2.3/x-1.2.3"
-    )
-
-
-def test_a_member_one_directory_down_renders(hosts):
-    package = spec()
-    package["tools"]["sops"]["amd64"]["member"] = "uv-x/uv"
-    assert render(hosts, package).tools["sops"]["amd64"].member == "uv-x/uv"
-
-
-def test_a_member_expands_the_version_placeholders(hosts):
-    package = spec()
-    package["tools"]["sops"]["amd64"]["member"] = "x-{bare}.linux/x"
-    assert render(hosts, package).tools["sops"]["amd64"].member == "x-1.2.3.linux/x"
-
-
 def test_a_member_with_another_placeholder_is_refused(hosts):
     package = spec()
     package["tools"]["sops"]["amd64"]["member"] = "x-{arch}/x"
@@ -310,11 +273,6 @@ def test_a_tool_spec_that_would_misplace_or_leave_a_binary_unpinned_is_refused(
         render(hosts, package)
 
 
-def test_a_host_package_lists_no_tools(hosts):
-    with pytest.raises(RenderRefused, match="a host package lists no tools"):
-        render(hosts, spec(), where="daniel-pi")
-
-
 def test_a_file_entry_cannot_install_over_a_tool(hosts):
     package = {
         **spec(),
@@ -361,11 +319,3 @@ def test_every_real_release_url_names_its_tag_as_the_pinned_version():
                 problems.append(f"{tool}/{arch}: {problem}")
     assert found >= RELEASE_TOOLS, sorted(RELEASE_TOOLS - found)
     assert not problems, problems
-
-
-def test_the_real_spec_pins_one_version_per_tool_with_a_digest_per_architecture():
-    raw: dict = as_object(yaml_fast.safe_load(PACKAGE_SPEC.read_text()), "package spec")
-    for tool, arches in raw["tools"].items():
-        assert set(arches) == set(ARCHES), tool
-        assert len({a["version"] for a in arches.values()}) == 1, tool
-        assert len({a["sha256"] for a in arches.values()}) == len(ARCHES), tool

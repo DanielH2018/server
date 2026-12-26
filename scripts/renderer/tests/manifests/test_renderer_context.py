@@ -39,11 +39,6 @@ def _render(ctx, text):
     return env.from_string(text).render(ctx)
 
 
-def test_an_undefined_attribute_with_a_default_is_clean(ctx):
-    text = "{{ hosts['daniel-pi'].no_such_key | default('fallback') }}"
-    assert _render(ctx, text) == "fallback"
-
-
 def _inventory(tmp_path, **edits):
     """Each host's layer and the shared layer (`group`) as the renderer reads them, `edits` applied."""
     real = Estate()

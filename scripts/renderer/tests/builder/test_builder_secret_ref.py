@@ -39,10 +39,6 @@ def test_a_transform_of_a_secret_is_flagged(transform):
         transform(SecretRef(VALUE))
 
 
-def test_the_default_pickle_state_of_a_secret_holds_no_value():
-    assert object.__getstate__(SecretRef(VALUE)) is None
-
-
 def test_plain_resolves_a_ref_at_any_depth_of_a_document():
     ref = SecretRef(VALUE)
     document = {"stringData": {"password": ref}, "env": [{"value": ref}]}

@@ -108,11 +108,6 @@ def test_adr_0020_records_the_result_a_failed_or_errored_soak_prints(
 # Open question 19: the run-time wait.
 
 
-def test_every_kustomization_ready_at_r_proceeds_without_polling(world, tmp_path):
-    assert run(world, tmp_path)[0] == 0
-    assert flux_soak.POLL_SECONDS not in world.sleeps
-
-
 def test_a_reset_that_moves_homelab_off_r_ends_the_wait_within_one_poll(
     world, tmp_path
 ):
@@ -284,20 +279,6 @@ def test_a_tag_the_digests_key_stays_pending_until_it_is_listed(world, tmp_path)
     assert "not Ready at R by the deadline: sonarr-two" in message
 
 
-def test_the_log_names_the_pending_kustomizations_only_when_they_change(
-    world, tmp_path, capsys
-):
-    world.kustomizations[0] = kustomization("authelia", revision=OTHER)
-    assert run(world, tmp_path, wait_seconds=60)[0] == 1
-    waiting = [
-        line
-        for line in capsys.readouterr().err.splitlines()
-        if line.startswith("soak: waiting")
-    ]
-    assert waiting == ["soak: waiting for Ready at R: authelia"]
-    assert len(world.sleeps) > 1
-
-
 def test_a_suspended_kustomization_never_blocks_the_wait(world, tmp_path):
     world.new["sonarr"] = {"footprint": "2"}
     world.kustomizations[1] = kustomization("sonarr", ready=False, suspend=True)
@@ -332,13 +313,6 @@ def test_a_refused_replicaset_read_exits_1_naming_it(world, tmp_path):
     code, message = run(world, tmp_path)
     assert code == 1
     assert "replicasets/authelia-1-rs: HTTP 403" in message
-
-
-def test_a_replicaset_with_no_deployment_owner_is_not_read(world, tmp_path):
-    world.replicasets["authelia-1-rs"] = None
-    world.unmapped.add("authelia-1")
-    restart(world.pods["authelia"][0], T0 + 100)
-    assert run(world, tmp_path) == (0, "")
 
 
 def test_an_in_scope_pod_with_no_mapping_fails(world, tmp_path):

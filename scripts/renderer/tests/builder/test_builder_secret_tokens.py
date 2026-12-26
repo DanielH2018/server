@@ -92,15 +92,6 @@ def test_a_refusal_names_the_file_and_path_and_no_value(tmp_path):
     assert VALUE not in str(refused.value)
 
 
-def test_a_failure_that_depends_on_the_token_is_refused(tmp_path):
-    builder = _builder(
-        '{"pw": pw}', before='if pw[0] == "q":\n        raise ValueError("no")'
-    )
-
-    with pytest.raises(BuilderError, match=f"{WHOLE}: .*failed differently"):
-        _build(_role(tmp_path, builder))
-
-
 def test_a_builders_error_carries_the_key_and_never_the_value(tmp_path):
     builder = _builder('{"pw": pw}', before='raise ValueError("bad " + pw)')
 

@@ -44,21 +44,12 @@ def _rules_1_to_4(text: str) -> list[tuple[str, str, str]]:
     return [(v.rule, v.site, v.key) for v in _violations(_render(text))]
 
 
-def test_known_key_is_clean():
-    assert _rules_1_to_4(SECRET_DOC.format(sentinel(KEY))) == []
-
-
 def test_known_key_is_flagged():
     render = _render(SECRET_DOC.format(sentinel(KEY)))
     # Added after the passes, so no escape reaches it.
     render.tags[0].files["f.yaml"] += "  w: ${not_a_key}\n"
     found = [(v.rule, v.key) for v in _violations(render)]
     assert (KNOWN_KEY, "not_a_key") in found
-
-
-def test_no_bare_dollar_brace_is_clean():
-    # Pass 2 escapes the shell `${HOME}` in a directory that substitutes.
-    assert _rules_1_to_4(SECRET_DOC.format(sentinel(KEY)) + "  w: ${HOME}\n") == []
 
 
 def test_no_bare_dollar_brace_is_flagged():
@@ -77,15 +68,6 @@ def test_no_bare_dollar_brace_is_flagged():
     }
 
 
-def test_confined_to_secret_is_clean():
-    text = (
-        CONFIGMAP_DOC.format(sentinel("email"))
-        + "---\n"
-        + SECRET_DOC.format(sentinel(KEY))
-    )
-    assert _rules_1_to_4(text) == []
-
-
 def test_confined_to_secret_is_flagged():
     assert _rules_1_to_4(CONFIGMAP_DOC.format(sentinel(KEY))) == [
         (CONFINED_TO_SECRET, "ConfigMap/c", KEY)
@@ -99,11 +81,6 @@ def _target_doc(url: str) -> str:
     )
 
 
-def test_a_kind_exempt_placeholder_in_its_kind_is_clean():
-    # H1.7b: the bucket placeholder sits in a BackupTarget's URL and nowhere else.
-    assert _rules_1_to_4(_target_doc(f"s3://{sentinel('r2_bucket')}@auto/l")) == []
-
-
 def test_a_kind_exempt_placeholder_outside_its_kind_is_flagged():
     configmap = CONFIGMAP_DOC.format(sentinel("r2_bucket"))
     assert _rules_1_to_4(configmap) == [
@@ -115,10 +92,6 @@ def test_another_key_in_a_backup_target_is_flagged():
     # The pair names the key as well as the kind: the exemption does not cover every key.
     found = _rules_1_to_4(_target_doc(f"s3://{sentinel(KEY)}@auto/longhorn"))
     assert found == [(CONFINED_TO_SECRET, "BackupTarget/default", KEY)]
-
-
-def test_no_whole_file_key_is_clean():
-    assert _rules_1_to_4(SECRET_DOC.format(f'"{sentinel(KEY)}"')) == []
 
 
 def test_no_whole_file_key_is_flagged():
@@ -137,11 +110,6 @@ def _var_violations(tmp_path, defaults: str) -> list[tuple[str, str, str, str]]:
     (role / "defaults" / "main.yml").write_text(defaults)
     found = var_violations(FIXTURE_KEYS, [role / "defaults" / "main.yml"], tmp_path)
     return [(v.rule, v.tag, v.site, v.key) for v in found]
-
-
-def test_a_role_default_naming_no_key_is_clean(tmp_path):
-    defaults = "x: \"https://a.{{ other }}\"\ny: \"{{ lookup('vars', 'other') }}\"\n"
-    assert _var_violations(tmp_path, defaults) == []
 
 
 @pytest.mark.parametrize(

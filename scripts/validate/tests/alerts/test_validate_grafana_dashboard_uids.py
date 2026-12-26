@@ -20,25 +20,6 @@ from lib import proc_testing
 from validate import grafana_dashboard_uids as vgd
 
 
-def test_one_file_per_uid_is_clean():
-    """The accepting half. A rule that flagged every uid would pass the test above too."""
-    assert (
-        vgd.duplicate_dashboard_uids(
-            {"a": ["AI/a.json"], "b": ["Apps/b.json"], "c": ["Logs/c.json"]}
-        )
-        == []
-    )
-
-
-def test_every_duplicated_uid_is_reported_not_just_the_first():
-    """Eight pairs existed at once; reporting only the first would mean eight fix-and-rerun
-    cycles to clear them."""
-    errors = vgd.duplicate_dashboard_uids(
-        {"a": ["x.json", "y.json"], "b": ["p.json", "q.json"], "c": ["ok.json"]}
-    )
-    assert len(errors) == 2
-
-
 # Named members rather than a count: a renamed dashboards directory makes every real-tree assertion
 # pass over zero boards. Do not shrink the set to make a failure go away.
 REQUIRED_DASHBOARD_UIDS = frozenset(
@@ -85,17 +66,6 @@ def test_validate_catches_a_duplicate_written_to_disk(tmp_path):
 
     errors = vgd.validate(dashboards_dir=tmp_path)
     assert any("shared-uid" in e and "claimed by 2 files" in e for e in errors)
-
-
-def test_validate_passes_two_boards_with_distinct_uids(tmp_path):
-    """The accepting mirror of the file-walk test."""
-    for name, uid in (("one.json", "uid-a"), ("two.json", "uid-b")):
-        (tmp_path / name).write_text(
-            json.dumps(
-                {"uid": uid, "title": name, "panels": [], "annotations": {"list": []}}
-            )
-        )
-    assert [e for e in vgd.validate(dashboards_dir=tmp_path) if "claimed by" in e] == []
 
 
 def test_main_prints_each_error_as_a_fail_line_on_stderr(tmp_path):

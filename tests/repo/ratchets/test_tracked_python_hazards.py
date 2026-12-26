@@ -121,7 +121,6 @@ SUBPROCESS_DRIVEN: frozenset[str] = frozenset(
         "scripts/validate/tests/host_cases/test_validate_host_package_cases.py",
         # Its prune tests age a stamp against the live clock: the judge is `alert_tools.sh`'s
         # `find -mmin`, which takes no `now`.
-        "scripts/validate/tests/alerts/test_alert_tools_guard.py",
         # Its clock-skew test dates tokens against the live clock: the judge is PyJWT's
         # `jwt.decode`, which takes no `now`.
         "k8s/roles/vault-mcp/tests/test_oauth_resource.py",

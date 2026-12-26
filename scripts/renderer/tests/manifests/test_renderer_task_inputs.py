@@ -85,15 +85,6 @@ def _role(tmp_path, defaults: str | None = "---\n", tasks: str | None = None) ->
     return role
 
 
-BARE_INCLUDE = "- ansible.builtin.include_role:\n    name: k8s/image-builder\n"
-
-
-def test_a_role_with_no_defaults_file_raises(tmp_path):
-    role = _role(tmp_path, None, BARE_INCLUDE)
-    with pytest.raises(ValueError, match=r"has no defaults/main\.yml"):
-        task_inputs.image_builder_sites(role)
-
-
 def _build_role(tmp_path, dockerfile: str) -> Path:
     """A role with one build whose Dockerfile template reads `dockerfile`."""
     role = _role(

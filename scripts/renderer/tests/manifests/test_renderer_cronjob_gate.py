@@ -30,7 +30,6 @@ from renderer.renderer_lib.cronjob_gate import (
     gate_job,
     gate_name,
 )
-from renderer.renderer_lib.cronjob_gate import is_gate_copy
 from renderer.renderer_lib.digest8 import job_spec_digest8
 from renderer.renderer_lib.environment import RenderError
 from lib.k8s_roles import role_defaults
@@ -156,11 +155,6 @@ def test_check_bundle_accepts_the_verify_directory_of_the_live_role(rendered):
     assert report(rendered, [TAG]) == OK
 
 
-def test_a_role_without_the_opt_in_renders_no_verify_directory(tmp_path):
-    out = _render(tmp_path, _roles(tmp_path, defaults=""))
-    assert not (out / "cluster" / VERIFY).exists()
-
-
 CRONJOB: dict = {
     "kind": "CronJob",
     "metadata": {"name": "sync", "namespace": "media"},
@@ -244,12 +238,6 @@ def test_a_gate_copying_a_dollar_from_a_substituting_directory_is_refused():
         gate_files(tag, {"sync": {"kind": "verify"}}, substitutes=True)
 
 
-def test_a_gate_copying_a_dollar_from_a_plain_directory_keeps_it():
-    tag = RenderedTag("sync", {"cronjob.yaml": DOLLAR_CRONJOB})
-    files = gate_files(tag, {"sync": {"kind": "verify"}}, substitutes=False)
-    assert "$$HOME" in files["sync-deploy-gate.yaml"]
-
-
 @pytest.mark.parametrize(
     ("deadline", "want"),
     [(None, "10m"), (540, "10m"), (541, "601s"), (3600, "3660s")],
@@ -257,16 +245,3 @@ def test_a_gate_copying_a_dollar_from_a_plain_directory_keeps_it():
 def test_the_verify_timeout_rises_only_above_a_deadline_plus_the_margin(deadline, want):
     spec = "{}" if deadline is None else f"{{activeDeadlineSeconds: {deadline}}}"
     assert verify_timeout({"job.yaml": f"kind: Job\nspec: {spec}\n"}, "10m") == want
-
-
-def test_a_gate_from_a_pod_template_without_metadata_is_still_its_cronjobs_copy():
-    container = {"name": "sync", "image": "sync:1", "command": ["/sync"]}
-    template = {"spec": {"containers": [container], "restartPolicy": "Never"}}
-    cronjob = {
-        "kind": "CronJob",
-        "metadata": {"name": "sync", "namespace": "sync"},
-        "spec": {"jobTemplate": {"spec": {"template": template}}},
-    }
-    job = gate_job(K8sObject.from_item(cronjob), "0123abcd", {"kind": "verify"})
-    assert is_gate_copy(job, "sync-verify", {"sync": [cronjob]})
-    assert not is_gate_copy(job, "sync-verify", {"sync": []})

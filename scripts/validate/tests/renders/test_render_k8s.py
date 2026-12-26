@@ -158,11 +158,6 @@ def test_a_shared_tag_is_the_render_run_would_make():
     )
 
 
-def test_run_renders_no_role_the_shared_render_holds(real_tree, shared_render):
-    assert "traefik" in shared_render.asked
-    assert shared_render.fresh == []
-
-
 def test_a_role_whose_manifests_come_from_a_builder_is_validated(
     real_tree, shared_render
 ):

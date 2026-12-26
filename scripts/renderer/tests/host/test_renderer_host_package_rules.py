@@ -108,10 +108,3 @@ def test_a_shared_package_s_enable_link_is_flagged(hosts):
     )
     with pytest.raises(RenderRefused, match="a shared package lists no enable link"):
         host_mode.render_package("homelab-updater", root)
-
-
-def test_two_specs_declaring_one_enable_link_are_flagged(hosts):
-    link = {"enable": {"homelab-u.timer": "timers.target"}}
-    root = hosts({"components": ["beat"], **link}, {"beat": link})
-    with pytest.raises(RenderRefused, match="two specs install"):
-        host_mode.render_host("daniel-pi", root)

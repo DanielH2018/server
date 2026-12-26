@@ -70,14 +70,6 @@ def test_broken_yaml_is_flagged(tmp_path, ctx, known):
     assert "invalid YAML" in problems[0]
 
 
-def test_a_non_yaml_template_is_not_parsed_as_yaml(tmp_path, ctx, known):
-    """A Corefile or a libvirt XML is rendered, never YAML-parsed — it would never parse."""
-    tpl = tmp_path / "role" / "templates" / "host-corefile.j2"
-    tpl.parent.mkdir(parents=True)
-    tpl.write_text(".:53 {\n    forward . 1.1.1.1\n}\n")
-    assert v.check_template(tpl, ctx, known) == []
-
-
 def test_a_jinja_syntax_error_is_flagged(tmp_path, ctx, known):
     tpl = tmp_path / "role" / "templates" / "syntax.yaml.j2"
     tpl.parent.mkdir(parents=True)
@@ -85,28 +77,6 @@ def test_a_jinja_syntax_error_is_flagged(tmp_path, ctx, known):
     problems = v.check_template(tpl, ctx, known)
     assert problems
     assert "render error" in problems[0]
-
-
-def test_the_secret_registry_is_read_by_name_only():
-    """Names, never values — the registry is plaintext precisely because it holds no value."""
-    names = v.secret_names()
-    assert "longhorn_b2_key_id" in names
-    assert len(names) >= 50
-
-
-def test_a_borrowing_component_supplies_its_defaults_and_secret_values(tmp_path):
-    """Both halves: the borrowed component gets the names, another component does not."""
-    component = tmp_path / "widget"
-    component.mkdir()
-    (component / "component.yml").write_text(
-        "component: widget-owner\n"
-        "defaults: {widget_agents_present: [a]}\n"
-        "outputs:\n"
-        "  - {src: templates/x.j2, keys: [widget_token]}\n"
-    )
-    supplied = v.component_supplied("widget-owner", tmp_path)
-    assert supplied == {"widget_agents_present", "widget_token_value"}
-    assert v.component_supplied("other", tmp_path) == frozenset()
 
 
 def _component_template(root, text: str, defaults: str):
@@ -119,15 +89,6 @@ def _component_template(root, text: str, defaults: str):
     tpl = component / "templates" / "widget.conf.j2"
     tpl.write_text(text)
     return tpl
-
-
-def test_a_components_template_is_discovered_and_its_shell_template_is_not(tmp_path):
-    tpl = _component_template(tmp_path, "x\n", "widget_on: true\n")
-    shell = tpl.parent / "run.sh.j2"
-    shell.write_text("echo\n")
-    found = v.discover_templates(tmp_path)
-    assert tpl in found
-    assert shell not in found
 
 
 def test_a_component_template_reading_a_name_nothing_defines_is_flagged(

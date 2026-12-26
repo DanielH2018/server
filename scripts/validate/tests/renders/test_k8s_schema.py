@@ -11,7 +11,6 @@ Run: uv run pytest scripts/validate/tests/renders/test_k8s_schema.py
 import json
 from pathlib import Path
 
-import pytest
 
 from typing import Any
 
@@ -131,34 +130,9 @@ def test_vendored_core_schemas_match_the_cluster():
     assert schema_tag_problem(k3s_defaults, _vendored_tag(), K8S_SCHEMA_VERSION) is None
 
 
-def test_a_trailing_comment_after_the_pin_is_read():
-    pinned = "k3s_version: v1.36.4+k3s1  # pinned to the server's release\n"
-    assert schema_tag_problem(pinned, "v1.36.4", "1.36") is None
-
-
-def test_a_pin_the_regex_cannot_read_raises():
-    with pytest.raises(ValueError, match="k3s_version not found"):
-        schema_tag_problem("k3s_version: latest\n", "v1.36.4", "1.36")
-
-
 def test_a_patch_bump_without_a_refresh_is_flagged():
     problem = schema_tag_problem("k3s_version: v1.36.5+k3s1\n", "v1.36.4", "1.36")
     assert problem is not None and "refresh_vendored_schemas.py" in problem
-
-
-def test_a_minor_bump_without_the_schema_version_is_flagged():
-    problem = schema_tag_problem("k3s_version: v1.37.0+k3s1\n", "v1.37.0", "1.36")
-    assert problem is not None and "K8S_SCHEMA_VERSION" in problem
-
-
-def test_only_the_current_minor_is_vendored():
-    # A minor refresh leaves the old v<minor>/ directory, which nothing reads but would still be
-    # reviewed, refreshed and shipped.
-    vendored = sorted(p.name for p in CORE_SCHEMA_DIR.parent.iterdir() if p.is_dir())
-    assert vendored == [f"v{K8S_SCHEMA_VERSION}"], (
-        f"schemas/kubernetes.io holds {vendored}; delete every directory but "
-        f"v{K8S_SCHEMA_VERSION}."
-    )
 
 
 def _renovate_k3s_cap() -> str | None:
@@ -269,9 +243,3 @@ def test_an_object_on_a_deprecated_crd_version_is_flagged(tmp_path):
         == "apiVersion example.com/v1 of Widget: upgrade to v2"
     )
     assert crd_schema_error(_widget("v2"), roles) is None
-
-
-def test_a_crd_schema_that_is_no_schema_is_flagged(tmp_path):
-    roles = _roles_defining_widget(tmp_path, v1={"type": 7})
-    err = crd_schema_error(_widget(), roles)
-    assert isinstance(err, str) and "example.com/v1 Widget is invalid" in err

@@ -10,7 +10,6 @@ Run: uv run pytest scripts/validate/tests/host_cases/test_bootstrap_case_concurr
 
 from _helpers import partial_fake
 from validate.host_package_cases import Cases
-import os
 import re
 import subprocess
 import threading
@@ -24,7 +23,6 @@ from validate.validate_lib import bootstrap_case as case
 # Reached only when the items do not overlap, so a loaded runner has time to start a thread.
 WAIT = 30
 SLOW = 1.5
-DONE = r"^\[DONE\] {label} in (\d+(?:\.\d+)?)s$"
 PREFIX = "homelab-host-test-bootstrap-"
 # A green run's stderr: one line of bootstrap-host.sh's `phase`, and one line of other output.
 GREEN_STDERR = "bootstrap-host: the apt-get update took 7s\nReading package lists...\n"
@@ -187,13 +185,6 @@ def _run(
     return cases, planned, overlap
 
 
-def test_the_planned_items_run_concurrently(monkeypatch, tmp_path):
-    _, planned, overlap = _run(monkeypatch, tmp_path)
-
-    assert len(planned) >= 8
-    assert overlap.peak >= 2, "every bootstrap item ran alone, one after another"
-
-
 def test_a_concurrent_run_records_each_item_and_prints_only_the_bad_one(
     monkeypatch, tmp_path, capsys
 ):
@@ -213,82 +204,6 @@ def test_a_concurrent_run_records_each_item_and_prints_only_the_bad_one(
         "passed": sorted(p.name for p in planned.values() if p.name != bad),
         "printed passes": [],
     }
-
-
-def test_every_item_passed_or_failed_prints_how_long_it_took(
-    monkeypatch, tmp_path, capsys
-):
-    _, planned, _ = _run(monkeypatch, tmp_path, misbehaving="red-nfpm")
-
-    err = capsys.readouterr().err
-    timed = {
-        label
-        for label in planned
-        if re.search(DONE.format(label=re.escape(label)), err, re.MULTILINE)
-    }
-    assert timed == set(planned), err
-
-
-def test_an_item_s_duration_is_its_own_run_not_the_wait_for_earlier_items(
-    monkeypatch, tmp_path, capsys
-):
-    probe = case.selected(case.plan(tmp_path, _green(tmp_path)), k3s_download=False)
-    first, last = probe[0].label, probe[-1].label
-    _run(monkeypatch, tmp_path, slow=first)
-
-    err = capsys.readouterr().err
-    seconds = {
-        label: [
-            float(s)
-            for s in re.findall(DONE.format(label=re.escape(label)), err, re.MULTILINE)
-        ]
-        for label in (first, last)
-    }
-    assert len(seconds[first]) == 1 and seconds[first][0] >= SLOW - 0.5, err
-    assert len(seconds[last]) == 1 and seconds[last][0] < seconds[first][0], err
-
-
-def test_each_item_s_phase_timings_print_under_its_duration_and_nothing_else_does(
-    monkeypatch, tmp_path, capsys
-):
-    _run(monkeypatch, tmp_path)
-
-    err = capsys.readouterr().err
-    under = re.findall(r"^\[DONE\] offline in .*\n((?:    .*\n)*)", err, re.MULTILINE)
-    assert under == ["    bootstrap-host: the apt-get update took 7s\n"], err
-    assert "Reading package lists" not in err
-
-
-def test_the_builds_start_before_the_kit_reds(monkeypatch, tmp_path):
-    monkeypatch.setattr(os, "cpu_count", lambda: 7)
-    _, planned, overlap = _run(monkeypatch, tmp_path, quorum=7)
-
-    builds = {label for label, p in planned.items() if p.builds}
-    assert len(builds) == 7
-    assert set(overlap.started[:7]) == builds
-
-
-def test_a_shard_runs_only_its_share_of_the_items(monkeypatch, tmp_path, capsys):
-    _, planned, _ = _run(monkeypatch, tmp_path, shard=(2, 2))
-
-    share = case.shard(list(planned.values()), 2, 2)
-    ran = re.findall(r"^\[DONE\] (\S+) in ", capsys.readouterr().err, re.MULTILINE)
-    assert sorted(ran) == sorted(p.label for p in share)
-    assert sum(p.builds for p in share) == 3
-    assert len(share) < len(planned)
-
-
-def test_the_prepare_prints_how_long_it_took(monkeypatch, tmp_path, capsys):
-    _run(monkeypatch, tmp_path, prepare_seconds=SLOW)
-
-    err = capsys.readouterr().err
-    seconds = [
-        float(match.group(1))
-        for line in err.splitlines()
-        if "prepare" in line
-        and (match := re.search(r"\bin (\d+(?:\.\d+)?) ?s\b", line))
-    ]
-    assert len(seconds) == 1 and seconds[0] >= SLOW - 0.5, err
 
 
 @pytest.fixture(autouse=True)

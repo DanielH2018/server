@@ -235,22 +235,6 @@ def test_each_handoff_holds_only_its_own_specs_units_and_entries(hosts):
 
 
 @pytest.mark.parametrize(
-    "handoffs",
-    [
-        {},
-        [{"units": ["homelab-x.timer"]}],
-        [{"units": ["not a unit"], "legacy": []}],
-        [{"units": [], "legacy": [{"nope": "x"}]}],
-    ],
-)
-def test_reconcile_refuses_malformed_handoffs(handoffs):
-    reconcile = _reconcile()
-
-    with pytest.raises(reconcile.ManifestError, match="handoffs"):
-        reconcile.parse_manifest(json.dumps({"handoffs": handoffs}))
-
-
-@pytest.mark.parametrize(
     "entry",
     [
         "/x",

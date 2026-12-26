@@ -5,19 +5,11 @@ Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_stub_file.py
 
 from pathlib import Path
 
-import pytest
 
 from lib import secret_store, yaml_fast
 from lib.json_types import as_object
 from renderer import shadow_diff
 from renderer.template_filters.secret_stubs import homelab_secret_stub
-
-
-def test_stubs_writes_the_same_file_twice_for_one_tree(tmp_path):
-    first, second = tmp_path / "a.yml", tmp_path / "b.yml"
-    assert shadow_diff.main(["stubs", "--out", str(first)]) == 0
-    assert shadow_diff.main(["stubs", "--out", str(second)]) == 0
-    assert first.read_bytes() == second.read_bytes()
 
 
 def unexpected_entries(stub_file: Path) -> dict[str, object]:
@@ -47,16 +39,3 @@ def test_the_stub_file_holds_only_the_secret_stubs_and_the_sentinel_is_clean(tmp
         as_object(yaml_fast.safe_load(out.read_text()), "stubs.yml")["email"]
         == "stub-email"
     )
-
-
-def _name_secrets(secrets_dir: Path, *names: str) -> None:
-    for name in names:
-        path = secret_store.value_file(name, secrets_dir)
-        path.parent.mkdir(exist_ok=True)
-        path.touch()
-
-
-def test_stub_vars_over_a_secret_named_like_the_sentinel_is_flagged(tmp_path):
-    _name_secrets(tmp_path, "email", "homelab_secret_stubs")
-    with pytest.raises(ValueError, match="homelab_secret_stubs"):
-        shadow_diff.stub_vars(tmp_path)

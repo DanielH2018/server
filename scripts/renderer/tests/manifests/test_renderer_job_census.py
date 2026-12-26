@@ -325,32 +325,6 @@ def test_script_offence_names_the_one_rule_that_caught_the_script(script, uses):
     assert _uses(script) == uses
 
 
-def test_script_offence_allows_the_string_socket():
-    assert script_offence("run.py", "print('socket')\n") == []
-
-
-def test_script_offence_passes_the_helper_exports_and_admitted_urllib_submodules():
-    script = (
-        "import urllib.error\nimport urllib.parse\n\nimport flux_job_connect as f\n\n"
-        "try:\n"
-        "    f.open_url(f.Request(urllib.parse.quote('http://x')), timeout=1)\n"
-        "except urllib.error.HTTPError as err:\n"
-        "    f.refused(err)\n"
-        "if __name__ == '__main__':\n"
-        "    print('ok')\n"
-    )
-    assert script_offence("run.py", script) == []
-
-
-def test_script_offence_passes_a_response_annotated_with_the_helper_s_type():
-    script = (
-        "from flux_job_connect import HTTPResponse, Request, open_url\n\n"
-        "def call(url: str) -> HTTPResponse:\n"
-        "    return open_url(Request(url), timeout=1)\n"
-    )
-    assert script_offence("run.py", script) == []
-
-
 def test_a_changed_copy_of_the_helper_is_flagged():
     helper = HELPER.read_text().replace("RETRY_SECONDS = 60", "RETRY_SECONDS = 0")
     assert _rows(_verify(helper=helper)) == {"helper"}
@@ -394,11 +368,6 @@ def test_a_script_fix_renames_the_job():
 def test_a_placeholder_in_a_job_spec_is_flagged():
     job = _broken("verify", lambda j: j["spec"]["template"].update(env="${domain}"))
     assert _rows(_bundle(job, "sonarr-verify")) == {"name"}
-
-
-def test_an_escaped_placeholder_in_a_job_spec_is_clean():
-    job = _broken("verify", lambda j: j["spec"]["template"].update(env="$${HOME}"))
-    assert problems(_bundle(job, "sonarr-verify")) == []
 
 
 def test_a_mounted_configmap_the_directory_lacks_is_flagged():

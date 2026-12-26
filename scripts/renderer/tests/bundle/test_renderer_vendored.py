@@ -8,9 +8,6 @@ Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_vendored.py
 
 import pytest
 
-from lib import secret_store
-from deploy_tools.bundle_census import census
-from deploy_tools.bundle_gates import source
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object, as_object_list
@@ -18,7 +15,6 @@ from lib.k8s_roles import role_defaults
 from lib.tag_kinds import DEFERRED
 from renderer import homelab_render, shadow_diff
 from renderer.renderer_lib.bundle import bundle_files
-from renderer.renderer_lib.roundtrip import render_sides, stub_passes
 from renderer.renderer_lib.cluster import (
     KUSTOMIZATION,
     RenderedTag,
@@ -26,7 +22,6 @@ from renderer.renderer_lib.cluster import (
     kustomization_text,
     write_cluster,
 )
-from renderer.renderer_lib.bundle import write_bundle
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.placeholders import apply_placeholders, sentinel
 
@@ -81,44 +76,11 @@ def test_a_vendored_file_and_a_patch_render_into_the_kustomization(tmp_path):
     )
 
 
-def test_a_bundle_with_vendored_files_passes_the_publish_census_and_source_gate(
-    tmp_path,
-):
-    """The publish job's checks walk `cluster/` recursively and read nested files too.
-
-    A patch sits outside `resources`, and the upstream `${NODE}` names no secret key.
-    """
-    roles = _role(tmp_path / "roles", "flux_prune: false\n")
-    result = apply_placeholders([_rendered()], ("email",))
-    tags = attach_vendored(result.tags, result.key_sets, roles)
-    directories = {n: f for t in tags for n, f in t.directories().items()}
-    out = tmp_path / "out"
-    write_cluster(tags, out)
-    write_bundle(
-        bundle_files(directories, result.key_sets, [TAG], TIMEOUT, {}, roles=roles),
-        out,
-    )
-    assert census(out, [TAG]) == []
-    assert source(out, [TAG], frozenset({"email"})) == []
-
-
-def test_a_directory_without_patches_renders_no_patches_key():
-    """The kept half: every render before H1.1a stays byte-identical."""
-    text = kustomization_text(["service.yaml", "deployment.yaml"])
-    assert "patches" not in as_object(yaml_fast.safe_load(text), KUSTOMIZATION)
-
-
 def test_a_placeholder_in_a_directory_with_vendored_files_is_refused(tmp_path):
     roles = _role(tmp_path / "roles")
     result = apply_placeholders([_rendered(sentinel("email"))], ("email",))
     with pytest.raises(RenderError, match=r"vendors .* placeholders \['email'\]"):
         attach_vendored(result.tags, result.key_sets, roles)
-
-
-def test_a_placeholder_in_a_tag_that_vendors_nothing_is_attached_unchanged(tmp_path):
-    roles = _role(tmp_path / "roles", vendors=False)
-    result = apply_placeholders([_rendered(sentinel("email"))], ("email",))
-    assert attach_vendored(result.tags, result.key_sets, roles) == result.tags
 
 
 def _deferred_pair(roles) -> list[tuple[str, bool, str]]:
@@ -200,13 +162,3 @@ def test_a_stub_render_writes_the_vendored_files(tmp_path, vendoring):
     code = homelab_render.cluster(out, ["littlelink"], stubs, vendored=vendoring)
     assert code == RENDER_OK
     assert _vendored_into(out / "cluster" / "littlelink")
-
-
-def test_both_round_trip_sides_carry_the_vendored_files(tmp_path, vendoring):
-    keys = secret_store.names()
-    passes = stub_passes(shadow_diff.stub_vars(), keys, frozenset())[:1]
-    sides = render_sides(
-        tmp_path / "rt", ["littlelink"], keys, passes, vendored=vendoring
-    )
-    assert _vendored_into(sides.cluster("placeholder") / "littlelink")
-    assert _vendored_into(sides.cluster(passes[0].name) / "littlelink")

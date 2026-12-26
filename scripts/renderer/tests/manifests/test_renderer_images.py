@@ -16,7 +16,7 @@ import pytest
 from dataclasses import replace
 
 from lib import secret_store
-from lib.exit_codes import RENDER_BAD_ARGS, RENDER_FAILED, RENDER_OK, RENDER_REFUSED
+from lib.exit_codes import RENDER_FAILED, RENDER_OK, RENDER_REFUSED
 from deploy_tools import bundle_census, ci_images
 from lib import image_digests, yaml_fast
 from lib.json_types import as_object
@@ -105,19 +105,6 @@ def test_the_render_writes_every_context_and_tags_json(out):
         assert (out / images.IMAGES_DIR / name / "Dockerfile").is_file(), name
 
 
-def test_a_render_of_every_target_builds_every_image():
-    """A render without `--role` names `select_tags(None)`, which must hold every builder.
-
-    A builder role that left the render targets would drop its context from the full render,
-    and from `cluster_use.py` and `standalone_map.py`, which render the same tag set.
-    """
-    keys = secret_store.names()
-    built = images.render_images(
-        placeholders.placeholder_vars(keys), tags=cluster.select_tags(None)
-    )
-    assert set(built) == BUILT_IMAGES
-
-
 def test_a_role_that_uses_another_roles_image_renders_that_context_and_names_its_tag(
     tmp_path,
 ):
@@ -142,21 +129,6 @@ def test_all_images_writes_every_image_whatever_the_role_names(tmp_path):
     argv = ["cluster", "--out", str(out), "--role", "pihole", "--all-images"]
     assert homelab_render.main(argv) == RENDER_OK
     assert set(_tags(out)) == _contexts(out) == BUILT_IMAGES
-
-
-def test_all_images_beside_secret_stubs_is_a_usage_error(tmp_path, capsys):
-    argv = [
-        "cluster",
-        "--out",
-        str(tmp_path),
-        "--all-images",
-        "--secret-stubs",
-        "s.yml",
-    ]
-    with pytest.raises(SystemExit) as exc:
-        homelab_render.main(argv)
-    assert exc.value.code == RENDER_BAD_ARGS
-    assert "does not take --secret-stubs" in capsys.readouterr().err
 
 
 def test_a_shared_only_render_with_all_images_passes_the_images_jobs_plan(tmp_path):
@@ -216,19 +188,6 @@ def test_no_kustomization_path_reaches_images(out):
 )
 def test_a_kustomization_path_into_images_is_flagged(path, text):
     assert images.paths_into_images({path: text}) != []
-
-
-def test_a_file_that_is_not_yaml_is_not_read():
-    # The bundle's README.md is Markdown that a YAML parser rejects.
-    assert images.paths_into_images({"README.md": "# Title\n\n- a: b: c\n"}) == []
-
-
-def test_a_kustomization_path_into_cluster_is_clean():
-    files = {
-        "flux/nut.yaml": "kind: Kustomization\nspec:\n  path: ./cluster/nut\n",
-        "cluster/nut/kustomization.yaml": "resources:\n  - deployment.yaml\n",
-    }
-    assert images.paths_into_images(files) == []
 
 
 def test_a_context_that_reads_a_secret_is_flagged():

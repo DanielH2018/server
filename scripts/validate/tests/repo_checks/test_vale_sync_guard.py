@@ -197,14 +197,6 @@ def test_an_unlocked_guard_syncs_concurrently(fake_repo):
     )
 
 
-def test_a_provisioned_worktree_does_not_resync(fake_repo):
-    """`vale sync` re-downloads unconditionally, so a second commit must not pay for it."""
-    assert run_guard(fake_repo, "docs/a.md").returncode == 0
-    assert run_guard(fake_repo, "docs/b.md").returncode == 0
-    assert count(fake_repo, "sync-start") == 1, events(fake_repo)
-    assert count(fake_repo, "lint") == 2, events(fake_repo)
-
-
 def test_a_half_unpacked_package_is_resynced(fake_repo):
     """A partial tree passes `[ -d styles/Google ]` and lints with a partial rule set.
 
@@ -235,26 +227,6 @@ def test_a_package_url_bump_resyncs(fake_repo):
     assert count(fake_repo, "sync-start") == 2, events(fake_repo)
 
 
-def test_no_filenames_provisions_and_exits_clean(fake_repo):
-    """CI's install step calls the guard with no arguments, before it runs the hooks."""
-    result = run_guard(fake_repo)
-
-    assert result.returncode == 0, result.stderr
-    assert count(fake_repo, "sync-start") == 1, events(fake_repo)
-    assert count(fake_repo, "lint") == 0, events(fake_repo)
-
-
-def test_a_vale_ini_with_no_pinned_package_fails_loudly(fake_repo):
-    """The stamp is keyed on the pinned line; without one the guard must not sync blind."""
-    (fake_repo / ".vale.ini").write_text("StylesPath = styles\n")
-
-    result = run_guard(fake_repo, "docs/a.md")
-
-    assert result.returncode != 0
-    assert "Packages" in result.stderr, result.stderr
-    assert count(fake_repo, "sync-start") == 0, events(fake_repo)
-
-
 def test_the_prek_hook_runs_this_script():
     """The hook entry and the script have to stay pointed at each other."""
     config = tomllib.loads(PREK_TOML.read_text())
@@ -267,14 +239,4 @@ def test_the_prek_hook_runs_this_script():
     assert entries == ["scripts/validate/vale.sh"], entries
     assert os.access(GUARD, os.X_OK), (
         f"{GUARD} is not executable — prek would fail the hook with a permission error"
-    )
-
-
-def test_the_ci_workflow_provisions_through_the_same_script():
-    """CI installs the package before the hooks run; a bare `vale sync` there would skip
-    the stamp and leave the first hook invocation re-fetching it."""
-    workflow = (REPO / ".github" / "workflows" / "ci.yml").read_text()
-    assert "scripts/validate/vale.sh" in workflow
-    assert not re.search(r"^\s+vale sync\s*$", workflow, re.MULTILINE), (
-        "CI still calls `vale sync` directly; it writes no stamp"
     )

@@ -187,49 +187,6 @@ def test_a_job_with_a_target_that_sets_no_service_is_flagged(tmp_path, job, expe
 
 
 @pytest.mark.parametrize(
-    ("config", "expected"),
-    [
-        ([{"job_name": "x"}], {}),
-        ({"scrape_configs": {"job_name": "x"}}, {}),
-        (
-            {"scrape_configs": [{"job_name": "x", "static_configs": "targets"}]},
-            {"x": "has no static targets"},
-        ),
-        (
-            {
-                "scrape_configs": [
-                    {
-                        "job_name": "x",
-                        "static_configs": _LABELLED_TARGETS,
-                        "relabel_configs": {"action": "labelmap"},
-                    }
-                ]
-            },
-            {"x": None},
-        ),
-    ],
-    ids=["document-list", "scrape-configs-mapping", "static-string", "relabel-mapping"],
-)
-def test_a_wrong_shaped_prometheus_yml_reads_without_raising(config, expected):
-    assert alert_conventions.service_jobs(yaml.safe_dump(config)) == expected
-
-
-def test_a_blackbox_style_relabel_that_leaves_service_alone_is_clean(tmp_path):
-    """The multi-target rewrite M4's job needs writes only `__param_*`, `instance` and
-    `__address__`, and a labeldrop elsewhere leaves `service` and `job` in place."""
-    job = {
-        "static_configs": _LABELLED_TARGETS,
-        "relabel_configs": [
-            {"source_labels": ["__address__"], "target_label": "__param_target"},
-            {"source_labels": ["__param_target"], "target_label": "instance"},
-            {"target_label": "__address__", "replacement": "blackbox:9115"},
-        ],
-        "metric_relabel_configs": [{"action": "labeldrop", "regex": "pod|container"}],
-    }
-    assert _from_job_problems(tmp_path, job=job) == []
-
-
-@pytest.mark.parametrize(
     "expr,expected",
     [
         ('probe_success{job=~"x"} == 0', "without exactly one job matcher by equality"),

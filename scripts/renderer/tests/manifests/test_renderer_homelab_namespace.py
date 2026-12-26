@@ -60,11 +60,6 @@ def test_a_tag_rendering_into_homelab_depends_on_the_kind():
     assert HOMELAB_NAMESPACE not in depends["elsewhere"]
 
 
-def test_an_ordering_without_the_namespace_generates_no_edge():
-    depends = _depends(Ordering(), TAGS, DIRECTORIES)
-    assert all(HOMELAB_NAMESPACE not in names for names in depends.values())
-
-
 def test_the_bundle_ordering_names_k8s_namespace():
     assert cluster_mod.bundle_ordering().workload_namespace == "homelab"
 

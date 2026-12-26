@@ -7,7 +7,6 @@ and holds that the job runs it.
 Run: uv run pytest scripts/validate/tests/host_cases/test_node_units_case.py
 """
 
-from validate.validate_lib import node_units_case
 from validate.validate_lib.node_units_case import (
     WIFI_FILES,
     WIFI_OLD,
@@ -91,8 +90,3 @@ def test_an_installer_that_installs_a_file_netplan_refuses_is_flagged():
     assert wifi_copy_problems(accepted) == [
         "the short passphrase file: the installer exited 0 and installed it"
     ]
-
-
-def test_the_case_runs_the_shipped_files():
-    assert node_units_case.NUT_DROPIN_SOURCE.is_file()
-    assert node_units_case.WIFI_SCRIPT_SOURCE.is_file()

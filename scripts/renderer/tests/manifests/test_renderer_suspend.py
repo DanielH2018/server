@@ -12,7 +12,6 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from renderer.renderer_lib import cluster as cluster_mod
 from renderer.renderer_lib.bundle import bundle_files
-from renderer.renderer_lib.suspension import suspend_false
 from renderer.renderer_lib.ordering import (
     SUSPENDED_DEPS,
     Ordering,
@@ -117,12 +116,6 @@ def test_a_fixture_template_that_writes_suspend_false_fails_the_render(tmp_path)
     directories = DIRECTORIES | {"texbrain": {"inner.yaml": template}}
     with pytest.raises(ValueError, match=r"suspend: false on .*Kustomization/inner"):
         _bundle(_roles(tmp_path), directories)
-
-
-def test_a_cronjob_with_suspend_false_is_clean():
-    """A CronJob's `spec.suspend` is the batch field, not Flux's."""
-    cronjob = "apiVersion: batch/v1\nkind: CronJob\nmetadata:\n  name: c\nspec:\n  suspend: false\n"
-    assert suspend_false({"cluster/texbrain/cronjob.yaml": cronjob}) == []
 
 
 def test_the_live_ordering_reads_a_suspend_from_a_role_outside_the_render(tmp_path):

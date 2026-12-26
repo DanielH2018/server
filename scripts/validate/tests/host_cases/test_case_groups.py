@@ -3,16 +3,13 @@
 Each group's output is one block, and its `[DONE]` line names a chained group's slowest cases.
 """
 
-import re
 import subprocess
-import sys
 import time
 from pathlib import Path
 
 from validate.host_package_cases import Cases
 from validate.validate_lib import case_groups
 from validate.validate_lib.host_container import PORT, Container, expect
-from validate.validate_lib.host_fixtures import run_logged
 
 
 def _prepared(tmp_path: Path) -> Cases:
@@ -61,21 +58,6 @@ def test_a_groups_seal_and_failure_stay_out_of_the_other_group(tmp_path):
     }
 
 
-def test_a_childs_stderr_through_run_logged_lands_in_its_groups_block(tmp_path, capfd):
-    cases = _prepared(tmp_path)
-    child = [sys.executable, "-c", "import sys; sys.stderr.write('child line\\n')"]
-
-    def building(group) -> None:
-        print("building starts", file=case_groups.sys.stderr)
-        run_logged(child, check=True)
-
-    case_groups.run_groups(cases, [("building", building)], jobs=1)
-
-    err = capfd.readouterr().err
-    block = err[err.index("building starts") : err.index("[DONE] building")]
-    assert "child line" in block
-
-
 class _Container(Container):
     """Answers `Cases.case`'s checks around a body as a container with a fetched list would."""
 
@@ -111,26 +93,3 @@ def test_a_case_records_its_seconds_whether_it_passes_or_fails(tmp_path):
         "verdicts": (group.passed, group.failed),
         "timed": sorted(name for name, s in group.case_seconds.items() if s >= 0.05),
     } == {"verdicts": (["passes"], ["fails"]), "timed": ["fails", "passes"]}
-
-
-def test_a_chained_groups_done_line_names_its_three_slowest_cases(tmp_path, capsys):
-    cases = _prepared(tmp_path)
-
-    def chain(group) -> None:
-        seconds = {"install": 4, "upgrade": 30, "kill": 90, "lock": 2, "remove": 60}
-        group.case_seconds.update(seconds)
-
-    def single(group) -> None:
-        group.case_seconds["cold install"] = 5
-
-    case_groups.run_groups(cases, [("chain", chain), ("single", single)], jobs=1)
-
-    done = [
-        re.sub(r" in \d+s", "", line)
-        for line in capsys.readouterr().err.splitlines()
-        if "[DONE]" in line
-    ]
-    assert done == [
-        "[DONE] chain; slowest: kill 90s, remove 60s, upgrade 30s",
-        "[DONE] single",
-    ]

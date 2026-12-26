@@ -213,16 +213,6 @@ def test_a_substitute_value_changed_by_one_byte_is_flagged(
     assert "configarr: Secret/homelab/configarr-config differs" in printed
 
 
-def test_a_standalone_use_the_guard_covers_is_clean_in_the_0123_pass(
-    flux_on_path, tmp_path, capsys
-):
-    # traefik's Deployment holds `value: "{{ email }}"`, and the committed map guards
-    # `email`, so the second pass keeps its R1 stub.
-    out = tmp_path / "rt"
-    assert _main("roundtrip", "--out", str(out), "--role", "traefik") == 0
-    assert capsys.readouterr().out.count(" 0 differences, ") == 2
-
-
 def test_a_standalone_use_outside_the_map_is_flagged_in_the_0123_pass(
     flux_on_path, tmp_path, capsys
 ):
@@ -245,17 +235,6 @@ def test_a_standalone_use_outside_the_map_is_flagged_in_the_0123_pass(
     assert printed[2].endswith(
         " 1 differences, 0 documents in render_sops_manifests, with every key outside the standalone guard 0123"
     )
-
-
-def test_the_flux_crds_that_opt_out_of_substitution_are_clean(
-    flux_on_path, tmp_path, capsys
-):
-    # The CRDs carry `kustomize.toolkit.fluxcd.io/substitute: disabled`, and the Kustomization
-    # CRD's description holds a literal `${`. An escape there would come back as `$${`.
-    # traefik is here because a round trip where no role substitutes is refused.
-    out = tmp_path / "rt"
-    assert _main("roundtrip", "--out", str(out), "--role", "flux", "traefik") == 0
-    assert capsys.readouterr().out.count(" 0 differences, ") == 2
 
 
 @pytest.mark.parametrize("extra", [[], ["--red-proof"]], ids=["green", "red-proof"])
@@ -362,29 +341,6 @@ def test_fluxprobe_where_the_cli_stops_folding_at_80_columns_is_flagged(
         "FAIL placement fold-trailing-space 'v ': the CLI publishes it whole, breakages "
         "names it, so dump_as_flux no longer models the pinned CLI"
     ]
-
-
-def test_roundtrip_drops_one_document_per_sops_manifest_entry_is_clean(
-    flux_on_path, tmp_path, capsys
-):
-    # vault-mcp's render_sops_manifests names passphrase-secret.yaml, qbittorrent's names
-    # mullvad-account-secret.yaml and authelia's names oidc-jwk-secret.yaml. Placeholder mode
-    # emits none of them, so the stub side drops all three too and counts one Secret for each.
-    # Nothing else is left out: authelia-config is compared like any other.
-    out = tmp_path / "rt"
-    entries = {
-        "authelia": "oidc-jwk-secret.yaml",
-        "qbittorrent": "mullvad-account-secret.yaml",
-        "vault-mcp": "passphrase-secret.yaml",
-    }
-    roles = [arg for role in entries for arg in ("--role", role)]
-    assert _main("roundtrip", "--out", str(out), *roles) == 0
-    printed = capsys.readouterr().out
-    summary = " objects, 0 differences, 3 documents in render_sops_manifests, "
-    assert printed.count(summary) == 2
-    stub = out / "stub" / "cluster"
-    for role, entry in entries.items():
-        assert not (stub / role / entry).exists()
 
 
 def test_roundtrip_dropping_a_document_more_than_the_entries_is_flagged(

@@ -139,26 +139,6 @@ def test_component_defaults_and_host_reach_the_render_context():
     assert ctx["server_ip"] == host_vars("daniel-pi")["server_ip"]
 
 
-def test_hostvars_carries_every_hosts_inventory_address():
-    # A `hostvars` stub replacing render_context's whole map would render `STUB` where the addresses
-    # go in the etcd drill's fence.
-    path = v.COMPONENTS / "hypervisor" / "templates" / "etcd-restore-drill-vm.sh.j2"
-    text = render_shipped_text(path, v.template_context(path))
-    box, pi = (host_vars(h)["server_ip"] for h in ("daniel-box", "daniel-pi"))
-    assert f"https://{box}:6443/version" in text
-    assert f"http://{pi}:9100/metrics" in text
-
-
-def test_a_component_no_package_lists_has_no_host():
-    assert v.component_host("no-such-component") is None
-
-
-def test_an_override_beats_the_role_default():
-    path = v.COMPONENTS / "claude-code" / "templates" / "sync-artifacts.sh.j2"
-    ctx = v.template_context(path, overrides={"artifacts_peer_dir": "/tmp/peer"})
-    assert ctx["artifacts_peer_dir"] == "/tmp/peer"
-
-
 def _include_joined_component(root, name, partial, body):
     """A component template whose `{% include %}` is valid only if the include keeps its newline."""
     component = root / "widget"

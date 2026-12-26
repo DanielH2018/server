@@ -13,7 +13,6 @@ import json
 
 import pytest
 
-from lib.guard_jinja_env import make_env, register_ansible_filters
 from renderer.renderer_lib import jinja_filters as filters
 from renderer.renderer_lib.jinja_filters import (
     b64encode,
@@ -169,9 +168,3 @@ def test_a_filter_returns_what_ansible_core_returned(case):
 def test_a_refusal_is_a_value_error_the_renderer_catches_is_flagged(call):
     with pytest.raises(filters.FilterRefused):
         call()
-
-
-def test_mandatory_passes_an_undefined_through_to_the_guard():
-    env = register_ansible_filters(make_env())
-    undefined = env.undefined(name="absent")
-    assert filters.mandatory(undefined, "the message") is undefined

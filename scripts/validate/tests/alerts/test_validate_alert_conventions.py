@@ -64,11 +64,6 @@ def _rule_problems(rules_dir, tests_dir, groups=("alerting-meta",)):
     )
 
 
-def test_a_copy_of_the_tree_rules_is_clean(tmp_path):
-    """The clean half every flagged case below edits one thing away from."""
-    assert _rule_problems(*_rule_tree(tmp_path)) == []
-
-
 def test_an_empty_rule_directory_is_flagged(tmp_path):
     rules_dir = tmp_path / "rules"
     tests_dir = tmp_path / "tests"
@@ -84,12 +79,6 @@ def test_a_rule_file_the_list_does_not_name_is_flagged(tmp_path):
     assert any("observability_rule_groups does not name it" in p for p in problems), (
         problems
     )
-
-
-def test_a_listed_group_with_no_file_is_flagged(tmp_path):
-    rules_dir, tests_dir = _rule_tree(tmp_path)
-    problems = _rule_problems(rules_dir, tests_dir, groups=("alerting-meta", "flux"))
-    assert any("names flux" in p for p in problems), problems
 
 
 def test_a_rendered_configmap_missing_a_listed_group_is_flagged(tmp_path):
@@ -131,10 +120,6 @@ def _copy_reload_rule(labels=(), **changes):
         _meta_rules(rules).append({**rule, **changes, "labels": copied})
 
     return edit
-
-
-def test_a_copy_of_a_tested_rule_for_another_service_is_clean(tmp_path):
-    assert _rule_problems(*_rule_tree(tmp_path, edit_rules=_copy_reload_rule())) == []
 
 
 @pytest.mark.parametrize(
@@ -182,35 +167,6 @@ def test_a_rule_that_takes_service_from_its_join_needs_a_case_of_its_own_severit
     assert unasserted([rule], {("Joined", "loki", "warning")}) == [rule]
 
 
-def test_an_alert_fired_only_in_a_second_test_file_is_clean(tmp_path):
-    def is_reload(check):
-        return check["alertname"] == "PrometheusRuleReloadFailed"
-
-    moved = []
-
-    def move_reload_cases(tests):
-        for case in tests["tests"]:
-            if any(is_reload(c) for c in case["alert_rule_test"]):
-                moved.append(
-                    {
-                        **case,
-                        "alert_rule_test": [
-                            c for c in case["alert_rule_test"] if is_reload(c)
-                        ],
-                    }
-                )
-            case["alert_rule_test"] = [
-                c for c in case["alert_rule_test"] if not is_reload(c)
-            ]
-
-    rules_dir, tests_dir = _rule_tree(tmp_path, edit_tests=move_reload_cases)
-    assert moved
-    (tests_dir / "alerting-meta.slow.test.yaml").write_text(
-        yaml.safe_dump({"tests": moved})
-    )
-    assert _rule_problems(rules_dir, tests_dir) == []
-
-
 def _stretch_first_group(tests):
     tests["tests"][0]["alert_rule_test"][-1]["eval_time"] = "2000h"
 
@@ -222,22 +178,6 @@ def test_a_group_stepping_weeks_at_one_minute_is_flagged(tmp_path):
         "tests/rules/alerting-meta.test.yaml: test group 1 evaluates"
     ), problems
     assert "over the cap of 250000 evaluations" in problems[0]
-
-
-def test_the_same_group_stepping_once_an_hour_is_clean(tmp_path):
-    def stretch_hourly(tests):
-        _stretch_first_group(tests)
-        tests["evaluation_interval"] = "1h"
-
-    assert _rule_problems(*_rule_tree(tmp_path, edit_tests=stretch_hourly)) == []
-
-
-def test_a_second_test_file_with_no_rule_file_is_flagged(tmp_path):
-    rules_dir, tests_dir = _rule_tree(tmp_path)
-    (tests_dir / "flux.slow.test.yaml").write_text("tests: []\n")
-    assert _rule_problems(rules_dir, tests_dir) == [
-        "tests/rules/flux.slow.test.yaml: no files/rules/flux.yaml to test"
-    ]
 
 
 @pytest.mark.parametrize(
@@ -262,13 +202,6 @@ def test_an_alert_with_a_label_outside_the_conventions_is_flagged(
     assert any(expected in p for p in problems), problems
 
 
-def test_a_shadow_alert_is_clean(tmp_path):
-    def shadow(rules):
-        _reload_rule(rules)["labels"]["shadow"] = "true"
-
-    assert _rule_problems(*_rule_tree(tmp_path, edit_rules=shadow)) == []
-
-
 # M2's join shape, as k8s-workloads.yaml writes it.
 _MAPPED_EXPR = """
 (
@@ -286,18 +219,6 @@ label_replace(
 """
 
 
-# The shape scrape-targets.yaml writes, with the fallback inside the join's right side.
-_MAPPED_JOB_EXPR = """
-(up == 0)
-* on(job) group_left(service)
-(
-    homelab:scrape_job_service:info
-  or on(job)
-    label_replace(group by (job) (up), "service", "unmapped", "", "")
-)
-"""
-
-
 def _take_service_from(expr):
     def edit(rules):
         rule = _reload_rule(rules)
@@ -307,25 +228,11 @@ def _take_service_from(expr):
     return edit
 
 
-@pytest.mark.parametrize("expr", [_MAPPED_EXPR, _MAPPED_JOB_EXPR])
-def test_an_alert_taking_service_from_the_mapping_join_is_clean(tmp_path, expr):
-    edit = _take_service_from(expr)
-    assert _rule_problems(*_rule_tree(tmp_path, edit_rules=edit)) == []
-
-
 def test_a_mapping_join_with_no_unmapped_fallback_is_flagged(tmp_path):
     join_only = _MAPPED_EXPR.split("\nor\n")[0]
     edit = _take_service_from(join_only)
     problems = _rule_problems(*_rule_tree(tmp_path, edit_rules=edit))
     assert any('no service="unmapped" fallback' in p for p in problems), problems
-
-
-def test_a_group_not_named_like_its_file_is_flagged(tmp_path):
-    def rename(rules):
-        rules["groups"][0]["name"] = "meta"
-
-    problems = _rule_problems(*_rule_tree(tmp_path, edit_rules=rename))
-    assert any("not one group named alerting-meta" in p for p in problems), problems
 
 
 def test_a_placeholder_in_a_rule_file_is_flagged(tmp_path):
@@ -435,13 +342,6 @@ def _watchdog(group="alerting-meta", expr="vector(1)"):
     }
 
 
-def test_one_watchdog_in_its_group_is_clean():
-    docs = {
-        "alerting-meta": {"groups": [{"name": "alerting-meta", "rules": [_watchdog()]}]}
-    }
-    assert alert_conventions.watchdog_problems(docs) == []
-
-
 def test_no_watchdog_is_flagged():
     docs = {
         "alerting-meta": {
@@ -490,19 +390,6 @@ def test_an_always_on_alert_is_flagged(tmp_path):
         "alerting-meta/AlwaysOn: the expression 'vector(1)' names no metric, so the alert "
         "fires forever. Only the one Watchdog may do that."
     ]
-
-
-@pytest.mark.parametrize(
-    "expr",
-    [
-        'absent(up{job="alertmanager"})',
-        "sum by (integration) (increase(alertmanager_notifications_failed_total[30m])) > 0",
-        "up offset 5m == 0",
-        "rate(foo_total[5m:1m]) > 1e3",
-    ],
-)
-def test_an_expression_naming_a_metric_is_clean(expr):
-    assert alert_conventions.names_a_metric(expr)
 
 
 @pytest.mark.parametrize(

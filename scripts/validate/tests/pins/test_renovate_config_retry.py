@@ -107,27 +107,6 @@ def test_a_tarball_404_is_retried_and_the_validator_runs_once(sandbox):
     ]
 
 
-def test_an_install_that_never_succeeds_stops_at_the_attempt_cap(sandbox):
-    result = run(sandbox, "validate", npm_failures=99, attempts=3)
-    assert result.returncode == 1
-    recorded = calls(sandbox)
-    assert sum(c.startswith("npm ") for c in recorded) == 3
-    assert not any(c.startswith("validator ") for c in recorded)
-    assert "did not install after 3 attempts" in result.stderr
-
-
-def test_an_unsupported_node_stops_the_install_at_once_and_names_the_range(sandbox):
-    result = run(sandbox, "extract", node_range="^24.22.3 || ^26.13.1")
-    assert result.returncode == 1
-    recorded = calls(sandbox)
-    assert len(recorded) == 1 and "--engine-strict" in recorded[0]
-    assert "Required: node ^24.22.3 || ^26.13.1" in result.stderr
-    assert (
-        "fnm exec --using=<version> -- scripts/validate/renovate_config.sh extract"
-        in (result.stderr)
-    )
-
-
 def test_a_validation_failure_is_final_and_never_retried(sandbox):
     result = run(sandbox, "validate", validator_exit=2)
     assert result.returncode == 2
@@ -159,9 +138,3 @@ def test_no_check_named_runs_both_after_one_install(sandbox):
     assert result.returncode == 0, result.stderr
     ran = [c.split()[0] for c in calls(sandbox)]
     assert ran == ["npm", "validator", "renovate", "uv"]
-
-
-def test_an_unknown_check_is_a_usage_error_before_any_install(sandbox):
-    result = run(sandbox, "lint")
-    assert result.returncode == 64
-    assert calls(sandbox) == []

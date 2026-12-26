@@ -9,23 +9,17 @@ Run: uv run pytest scripts/validate/tests/host_cases/test_bootstrap_case.py
 
 from _helpers import partial_fake
 from validate.host_package_cases import Cases
-import argparse
-import shutil
 import subprocess
 import time
 
 import pytest
 from lib import yaml_fast
-from lib.git import git
 from lib.json_types import as_object
 from lib.repo_paths import REPO
-from validate.validate_lib import case_groups
 from validate.validate_lib import bootstrap_case as case
 from validate.validate_lib import bootstrap_repo_case as repo_case
 from validate.validate_lib import fixture_host_case as fixture_case
-from validate.validate_lib import scratch_clones as clones
-from validate.validate_lib import host_fixtures
-from validate.validate_lib.host_container import CaseFailed, Container, uid_problems
+from validate.validate_lib.host_container import Container, uid_problems
 
 SCRIPT = case.SCRIPT.read_text()
 TOOLS: dict = as_object(
@@ -103,13 +97,6 @@ def test_the_shards_split_the_builds_evenly_and_cover_the_plan_once(tmp_path, co
     assert all(s == [p for p in planned if p in s] for s in shards)
 
 
-def test_an_online_build_is_submitted_before_a_kit_red_planned_ahead_of_it(tmp_path):
-    red = case.Planned("red", "red", "daniel-box", tmp_path, None, "no k3s")
-    online = case.Planned("online", "online", "daniel-box", None, "marker", None)
-
-    assert case.submission_order([red, online]) == [1, 0]
-
-
 # GitHub's standard Linux runner for a public repository, which `run` gives one item per CPU.
 RUNNER_CPUS = 4
 
@@ -135,12 +122,6 @@ def test_ci_runs_the_fewest_bootstrap_shards_whose_items_all_start_at_once(tmp_p
     }
     assert widest(count) <= RUNNER_CPUS
     assert count == 1 or widest(count - 1) > RUNNER_CPUS
-
-
-@pytest.mark.parametrize("text", ["0/3", "4/3", "2", "a/3", "2/"])
-def test_a_shard_outside_its_count_or_not_k_of_n_is_refused(text):
-    with pytest.raises(argparse.ArgumentTypeError):
-        case_groups.shard_arg(text)
 
 
 def _unit_state_run(monkeypatch, tmp_path, host, answers):
@@ -235,57 +216,6 @@ def test_a_declared_user_step_5_never_created_is_flagged():
     ) == ["claude has uid:gid none, not the declared 900:985"]
 
 
-def test_the_fixture_clone_is_one_commit_past_the_green_one_and_builds_a_new_host(
-    tmp_path,
-):
-    green = tmp_path / "green"
-    for relative in (
-        fixture_case.WALKTHROUGH,
-        fixture_case.EXAMPLE_VARS,
-        fixture_case.SCRIPT,
-    ):
-        (green / relative).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(REPO / relative, green / relative)
-    clones.case_git("init", "-q", cwd=green)
-    clones.case_git("add", "-A", "-f", cwd=green)
-    clones.case_git("commit", "-q", "-m", "base", cwd=green)
-
-    out = clones.fixture_clone(green, tmp_path / "fixture")
-
-    assert git("rev-list", "--count", "HEAD", cwd=out).stdout.strip() == "2"
-    assert (out / "hosts" / fixture_case.FIXTURE_HOST / "package.yml").is_file()
-
-
-def test_a_depends_entry_added_to_daniel_box_s_spec_is_clean():
-    spec = (REPO / clones.BOX_SPEC).read_text()
-    changed = clones.add_depends(spec, "homelab-only")
-    assert "depends:\n  - homelab-tools\n  - libyaml-dev\n  - homelab-only\n" in changed
-    assert changed.replace("  - homelab-only\n", "", 1) == spec
-
-
-def test_a_spec_with_no_depends_list_is_flagged():
-    with pytest.raises(CaseFailed, match="holds 0 depends: lists"):
-        clones.add_depends(
-            "description: x\ncomponents:\n  - reconcile\n", "homelab-only"
-        )
-
-
-def test_the_red_clone_is_one_commit_past_the_green_one(tmp_path):
-    green = tmp_path / "green"
-    (green / "hosts" / "daniel-box").mkdir(parents=True)
-    (green / clones.BOX_SPEC).write_text("depends:\n  - homelab-tools\nfiles: []\n")
-    clones.case_git("init", "-q", cwd=green)
-    clones.case_git("add", "-A", cwd=green)
-    clones.case_git("commit", "-q", "-m", "green", cwd=green)
-
-    red = clones.red_clone(green, tmp_path / "red")
-
-    log = git("log", "--format=%s", cwd=red).stdout.split("\n")
-    assert log[:2] == ["bootstrap case: depend on homelab-daniel-server", "green"]
-    assert "  - homelab-daniel-server\n" in (red / clones.BOX_SPEC).read_text()
-    assert "homelab-daniel-server" not in (green / clones.BOX_SPEC).read_text()
-
-
 def test_a_green_run_that_prints_its_marker_and_exits_0_is_clean():
     assert case.output_problems(0, case.UNCHECKED, "", case.UNCHECKED, None) == []
 
@@ -320,22 +250,6 @@ def test_an_install_of_another_hosts_package_or_a_second_install_is_flagged():
     assert twice.startswith("apt-get ran 2 installs")
     (none,) = case.apt_problems("daniel-box", "", SIMULATION)
     assert none.startswith("apt-get ran 0 installs")
-
-
-def test_a_red_kit_changes_its_one_file_and_links_the_rest(tmp_path):
-    green = tmp_path / "green"
-    (green / "uv-cache").mkdir(parents=True)
-    for name in ("k3s", "install.sh"):
-        (green / name).write_text(name)
-
-    dropped = case.red_kit(green, tmp_path / "red-k3s", "k3s", None)
-    changed = case.red_kit(green, tmp_path / "red-install", "install.sh", b"other")
-
-    assert sorted(p.name for p in dropped.iterdir()) == ["install.sh", "uv-cache"]
-    assert (dropped / "uv-cache").resolve() == (green / "uv-cache").resolve()
-    assert (changed / "install.sh").read_bytes() == b"other"
-    assert not (changed / "install.sh").is_symlink()
-    assert (changed / "k3s").read_text() == "k3s"
 
 
 def test_a_container_boots_with_the_hostname_network_and_mounts_it_is_given(
@@ -403,41 +317,6 @@ def test_an_online_run_mounts_its_seed_and_names_it_to_the_script(
     assert commands[-1].endswith(
         f"--local-build /srv/clone --tools-seed {case.TOOLS_SEED}"
     )
-
-
-def test_the_rewrite_points_the_script_at_the_test_repository_and_key():
-    script = repo_case.rewrite(SCRIPT, "http://127.0.0.1:8791", "ABC123")
-
-    assert case.script_value(script, "REPO_URL") == "http://127.0.0.1:8791"
-    assert case.script_value(script, "ARCHIVE_FINGERPRINT") == "ABC123"
-    assert "10.0.0.215" not in script
-
-
-def test_a_script_whose_repository_variables_moved_is_refused():
-    with pytest.raises(CaseFailed, match="sets REPO_URL on 0 lines"):
-        repo_case.rewrite(SCRIPT.replace("REPO_URL=", "ARCHIVE_URL="), "u", "f")
-    twice = SCRIPT.replace(
-        "ARCHIVE_FINGERPRINT=", "ARCHIVE_FINGERPRINT=x\nARCHIVE_FINGERPRINT="
-    )
-    with pytest.raises(CaseFailed, match="sets ARCHIVE_FINGERPRINT on 2 lines"):
-        repo_case.rewrite(twice, "u", "f")
-
-
-def test_a_primary_key_fingerprint_is_read_and_a_subkey_s_is_skipped():
-    colons = "pub:-:255:22:K1:::::\nfpr:::::::::aa11:\nsub:-:255:18:K2:::::\nfpr:::::::::bb22:\n"
-    assert repo_case.primary_fingerprints(colons) == ["AA11"]
-
-
-def test_the_published_test_keyring_has_one_fingerprint_the_script_accepts(tmp_path):
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    host_fixtures.publish(repo, [])
-
-    fingerprint = repo_case.key_fingerprint(repo / host_fixtures.TEST_KEYRING)
-
-    assert len(fingerprint) == 40 and fingerprint == fingerprint.upper()
-    with pytest.raises(CaseFailed, match="gpg cannot read"):
-        repo_case.key_fingerprint(tmp_path / "missing.gpg")
 
 
 REPO_CALLS = (

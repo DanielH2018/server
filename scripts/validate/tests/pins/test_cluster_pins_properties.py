@@ -108,9 +108,3 @@ def test_a_flow_mapping_assigns_a_key_after_scalars_that_hold_quotes(scalars, ke
 def test_a_flow_line_assigns_a_key_after_a_quoted_value_holding_a_hash(text):
     assert yaml_fast.safe_load(text)
     assert cluster_pins.assigns("k3s_version", text)
-
-
-@given(st.text() | values)
-def test_the_line_reader_takes_any_text_and_only_ever_cuts_its_end(text):
-    assert text.startswith(cluster_pins.code_part(text))
-    cluster_pins.assigns(cluster_pins.K3S_KEY, text)

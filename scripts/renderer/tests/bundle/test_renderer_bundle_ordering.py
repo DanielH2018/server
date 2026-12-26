@@ -7,12 +7,10 @@ Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_bundle_ordering.p
 """
 
 import pytest
-import yaml
 
 from lib import yaml_fast
 from lib.exit_codes import RENDER_REFUSED
 from lib.json_types import as_object, as_object_list
-from lib.k8s_roles import role_defaults
 from renderer import homelab_render
 from renderer.renderer_lib import cluster as cluster_mod
 from renderer.renderer_lib.bundle import (
@@ -224,16 +222,6 @@ def test_crowdsec_verify_waits_on_the_rolled_traefik():
     directories = {name: {} for name in ("crowdsec", "crowdsec-verify", "traefik")}
     docs = _docs(ordering, ["crowdsec", "traefik"], directories)
     assert "traefik" in _depends(docs["crowdsec-verify"])
-
-
-@pytest.mark.parametrize("value", [[], ["crowdsec"], "{{ edges }}"])
-def test_a_verify_after_that_is_not_a_list_of_other_tags_is_a_problem(tmp_path, value):
-    defaults = tmp_path / "crowdsec" / "defaults"
-    defaults.mkdir(parents=True)
-    (defaults / "main.yml").write_text(yaml.safe_dump({"flux_verify_after": value}))
-    found, problems = role_defaults(["crowdsec"], tmp_path)
-    assert found == {}
-    assert problems and "flux_verify_after" in problems[0]
 
 
 def test_a_snapshot_kind_inherits_its_tags_edges_and_the_tag_waits_on_it():

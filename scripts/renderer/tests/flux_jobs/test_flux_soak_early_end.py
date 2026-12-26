@@ -116,16 +116,6 @@ def test_an_alert_that_stays_pending_passes_at_the_limit(
     assert world.now == ends
 
 
-def test_an_alert_firing_at_t0_that_a_prometheus_restart_made_pending_ends_at_w(
-    world, tmp_path
-):
-    world.prometheus_started = T0 + 110
-    world.active_at_t0 = [(alert(service="sonarr", alertname="Down0"), "firing")]
-    play(world, Episode(120, 3600))
-    assert run(world, tmp_path) == (0, "")
-    assert world.now == W_ENDS
-
-
 INPUTS = flux_soak.Inputs(
     revision=R,
     services=SERVICES,

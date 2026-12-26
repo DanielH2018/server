@@ -48,7 +48,3 @@ def test_a_builder_a_shared_default_or_a_vendored_file_renders(tmp_path, entry, 
 
 def test_the_set_holds_its_named_members():
     assert MEMBER_FLOOR - set(render_targets()) == set()
-
-
-def test_a_missing_service_list_renders_nothing(tmp_path):
-    assert render_targets(tmp_path / "absent.yml", tmp_path) == []

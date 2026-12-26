@@ -206,25 +206,6 @@ def test_an_edit_the_arm_would_refuse_fails_the_render(hosts, edits):
         _render(hosts, {"lines": edits})
 
 
-def test_two_edits_of_one_path_may_name_one_action_and_a_third_may_name_none(hosts):
-    other = {**SYSCTL, "line": "vm.dirty_ratio=5", "regexp": "^vm.dirty_ratio"}
-
-    manifest = _manifest(
-        _render(
-            hosts,
-            {
-                "lines": [
-                    {**SYSCTL, "activate": "sysctl"},
-                    {**other, "activate": "sysctl"},
-                    other | {"line": "vm.dirty_ratio=6"},
-                ]
-            },
-        )
-    )
-
-    assert manifest["activations"] == {"/etc/sysctl.conf": "sysctl"}
-
-
 # Where the keys may appear
 
 

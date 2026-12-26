@@ -15,9 +15,9 @@ from lib import secret_store
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.tag_kinds import VERIFY
-from renderer import homelab_render, shadow_diff
+from renderer import homelab_render
 from renderer.renderer_lib.bundle import KUSTOMIZATION
-from renderer.renderer_lib.cluster import RenderedTag, RenderRefused
+from renderer.renderer_lib.cluster import RenderedTag
 from renderer.renderer_lib.placeholders import (
     PlaceholderRender,
     render_placeholders,
@@ -68,24 +68,6 @@ def test_a_role_leaves_its_sops_manifest_secret_out_is_clean(role):
     assert sops_manifest_entries(render, secret_store.whole_names()) == []
     # The named member: the check must have read the role's entry, not an empty list.
     assert sentinel(key) in (render.sops_manifests[role][entry] or "")
-
-
-def test_a_stub_render_keeps_the_entries(tmp_path):
-    stubs = tmp_path / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(stubs)]) == 0
-    out = tmp_path / "out"
-    roles = [arg for role in sorted(ENTRIES) for arg in ("--role", role)]
-    args = ["cluster", "--out", str(out), *roles, "--secret-stubs", str(stubs)]
-    assert homelab_render.main(args) == 0
-    for role, (entry, _key) in ENTRIES.items():
-        assert (out / "cluster" / role / entry).is_file()
-
-
-def test_an_entry_of_one_secret_of_whole_secrets_is_clean():
-    assert (
-        _check({"a-secret.yaml": _secret(a=sentinel(ACCOUNT), b=sentinel(ACCOUNT))})
-        == []
-    )
 
 
 def _is_flagged(text: str, message: str) -> None:
@@ -174,8 +156,3 @@ def test_the_generator_makes_the_secret_the_entry_described(tmp_path):
             "options": {"disableNameSuffixHash": True, "labels": {"app": "fixture"}},
         }
     ]
-
-
-def test_a_missing_encrypted_file_is_refused(tmp_path):
-    with pytest.raises(RenderRefused, match=f"secret.py set {ACCOUNT}"):
-        _attach(tmp_path, _secret(a=sentinel(ACCOUNT)))

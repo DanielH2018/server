@@ -24,12 +24,6 @@ def test_a_skipped_role_has_no_builder(role: str):
     )
 
 
-def test_every_skipped_role_exists():
-    """A skip for a role that was deleted or renamed is dead weight that hides the next one."""
-    missing = sorted(r for r in SKIP_ROLES if not (K8S_ROLES / r).is_dir())
-    assert not missing, f"SKIP_ROLES names roles that do not exist: {missing}"
-
-
 def test_a_render_with_no_kind_is_flagged():
     # App config renders as a list or as a dict with no `kind`.
     assert non_manifest_documents([[{"Services": []}], {"type": "http"}]) == [

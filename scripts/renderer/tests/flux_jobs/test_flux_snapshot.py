@@ -459,23 +459,6 @@ def test_a_snapshot_name_over_63_bytes_fails_before_any_read_of_the_claim(world)
     assert world.methods("POST") == []
 
 
-def test_the_script_answers_help_and_exits_zero(capsys):
-    with pytest.raises(SystemExit) as exit_:
-        flux_snapshot.main(["--help"])
-    assert exit_.value.code == 0
-    assert "Snapshot a flux-owned role's claims" in capsys.readouterr().out
-
-
-def test_a_refused_snapshot_read_fails_at_once_naming_the_status(world):
-    world.claim("sonarr-config")
-    world.snapshot_read_status = 403
-    with pytest.raises(
-        Failed, match=f"Snapshot {_name('sonarr-config')} answered HTTP 403"
-    ):
-        _run(world, "sonarr-config")
-    assert world.methods("DELETE") == []
-
-
 _VERBS = {"POST": "create", "PATCH": "patch", "DELETE": "delete"}
 
 

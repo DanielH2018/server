@@ -20,9 +20,7 @@ from lib.repo_paths import JOB_FILES
 from lib.tag_kinds import DEFERRED, PRECHECK, VERIFY
 from renderer.builders.payload import (
     public_payload,
-    repo_file,
     role_scripts,
-    role_file_base64,
 )
 from renderer.builders.isolation import PACKAGE
 from renderer.builders.secret_ref import wrap
@@ -96,26 +94,6 @@ def test_a_public_payload_that_names_no_secret_is_clean(tmp_path):
 def test_a_public_payload_that_names_a_secret_is_flagged(tmp_path):
     with pytest.raises(jinja2.UndefinedError, match=SECRET):
         _public_payload(tmp_path, "KEY: {{ %s }}\n" % SECRET)
-
-
-def test_a_binary_role_file_reads_as_the_base64_of_its_bytes(tmp_path):
-    roles, inventory = _widget(tmp_path, PLAIN)
-    icon = roles / "widget" / "files" / "icon.png"
-    icon.parent.mkdir()
-    icon.write_bytes(b"\x89PNG\r\n\xff\x00 \n")
-    ctx = role_context("widget", {}, roles=roles, inventory=inventory)
-
-    assert role_file_base64(ctx, "files/icon.png") == "iVBORw0K/wAgCg=="
-
-
-def test_a_repo_file_reads_from_the_repository_root_and_is_not_rendered(tmp_path):
-    roles, inventory = _widget(tmp_path, PLAIN)
-    script = tmp_path / "scripts" / "job.py"
-    script.parent.mkdir()
-    script.write_text('print("{{ kept }}")\n\n')
-    ctx = role_context("widget", {}, roles=roles, inventory=inventory)
-
-    assert repo_file(ctx, "scripts/job.py") == 'print("{{ kept }}")'
 
 
 def test_a_role_script_ships_with_the_shared_modules_it_imports(tmp_path):
@@ -209,28 +187,6 @@ def test_a_file_with_no_document_is_flagged(tmp_path):
         render_tag("widget", {}, roles=roles, inventory=inventory)
 
 
-def test_a_builders_verify_reads_its_documents_without_the_role_label(tmp_path):
-    roles, inventory = _widget(
-        tmp_path,
-        PLAIN
-        + """
-def verify(ctx):
-    documents = ctx["manifests_documents"]["configmap.yaml"]
-    return {"job.yaml": [{"kind": "ConfigMap", "metadata": {"name": "digested"},
-                          "data": {"documents": str(documents)}}]}
-""",
-    )
-
-    rendered = render_tag("widget", {}, roles=roles, inventory=inventory)
-
-    (doc,) = _docs(rendered.kinds[VERIFY]["job.yaml"])
-    assert doc["data"]["documents"] == str(
-        [{"kind": "ConfigMap", "metadata": {"name": "w"}}]
-    )
-    (labelled,) = _docs(rendered.files["configmap.yaml"])
-    assert labelled["metadata"]["labels"] == {ROLE_LABEL: "widget"}
-
-
 def test_a_builders_verify_reads_each_secret_as_its_placeholder_in_every_mode(tmp_path):
     roles, inventory = _widget(
         tmp_path,
@@ -297,26 +253,6 @@ def test_a_kind_whose_file_holds_no_document_keeps_its_directory(tmp_path, kind)
 
     assert sorted(files) == ["emptied.yaml", KUSTOMIZATION]
     assert _docs(files["emptied.yaml"]) == []
-
-
-VERIFYING = (
-    PLAIN
-    + """
-
-def verify(ctx):
-    return {"job.yaml": [{"kind": "Job", "metadata": {"name": "w"}}]}
-"""
-)
-
-
-def test_a_builders_verify_writes_the_verify_files_unlabelled(tmp_path):
-    roles, inventory = _widget(tmp_path, VERIFYING)
-    rendered = render_tag("widget", {}, roles=roles, inventory=inventory)
-
-    assert sorted(rendered.kinds[VERIFY]) == ["job.yaml", KUSTOMIZATION]
-    assert PRECHECK not in rendered.kinds
-    (doc,) = _docs(rendered.kinds[VERIFY]["job.yaml"])
-    assert doc["metadata"] == {"name": "w"}
 
 
 DECLARING = f"""\

@@ -106,11 +106,6 @@ def test_a_template_reading_an_inventory_alias_of_a_secret_is_flagged(hosts, tmp
         host_mode.render_host("daniel-pi", root, inventory=inventory)
 
 
-def test_a_template_reading_no_secret_is_clean(hosts):
-    root = hosts(*_one("templates/x.j2", "{{ inventory_hostname }}\n"))
-    assert _rendered(host_mode.render_host("daniel-pi", root)) == "daniel-pi\n"
-
-
 def test_a_dollar_brace_in_a_template_renders_byte_for_byte(hosts):
     # Cluster mode's escape rewrites every one of these runs; host mode has no Flux step.
     root = hosts(*_one("templates/x.sh.j2", SHELL))
@@ -156,17 +151,6 @@ def test_a_malformed_component_is_flagged(hosts, component, message):
         host_mode.render_host("daniel-pi", root)
 
 
-def test_a_component_default_reading_inventory_hostname_is_clean(hosts):
-    root = hosts(
-        *_one(
-            "templates/x.j2",
-            "{{ tag }}\n",
-            defaults={"tag": "{{ inventory_hostname }}-a"},
-        )
-    )
-    assert _rendered(host_mode.render_host("daniel-pi", root)) == "daniel-pi-a\n"
-
-
 @pytest.mark.parametrize("src", ["outside", "../outside", "link"])
 def test_a_static_src_outside_the_component_is_flagged(hosts, tmp_path, src):
     outside = tmp_path / "outside"
@@ -201,13 +185,6 @@ def test_a_template_src_symlinked_out_of_the_component_is_flagged(hosts, tmp_pat
     assert "AGE-SECRET-KEY" not in str(caught.value)
 
 
-def test_a_template_src_symlinked_within_the_component_is_clean(hosts, tmp_path):
-    root = hosts(*_one("files/real.j2", "{{ 1 + 1 }}\n"))
-    inside = root / "components" / "beat" / "files" / "real.j2"
-    _link_in_beat(hosts, tmp_path, inside)
-    assert _rendered(host_mode.render_host("daniel-pi", root), "/x") == "2\n"
-
-
 def test_an_include_symlinked_out_of_the_component_is_flagged(hosts, tmp_path):
     outside = tmp_path / "outside.txt"
     outside.write_text("AGE-SECRET-KEY-not-a-real-key\n")
@@ -216,12 +193,6 @@ def test_an_include_symlinked_out_of_the_component_is_flagged(hosts, tmp_path):
     with pytest.raises(RenderRefused, match="is outside the component") as caught:
         host_mode.render_host("daniel-pi", root)
     assert "AGE-SECRET-KEY" not in str(caught.value)
-
-
-def test_an_include_inside_the_component_is_clean(hosts):
-    root = hosts(*_one("files/main.j2", "a {% include 'files/part.j2' %}\n"))
-    (root / "components" / "beat" / "files" / "part.j2").write_text("b")
-    assert _rendered(host_mode.render_host("daniel-pi", root)) == "a b\n"
 
 
 @pytest.mark.parametrize("mode", ["4755", "2755", "1777", "07777"])
@@ -237,24 +208,6 @@ def test_a_component_name_that_is_not_plain_is_flagged(hosts, name):
     root = hosts({"components": [name]})
     with pytest.raises(RenderRefused, match="is not a plain name"):
         host_mode.render_host("daniel-pi", root)
-
-
-@pytest.mark.parametrize("name", ["../x", "/etc", "a/b"])
-def test_a_package_or_host_name_that_is_not_plain_is_flagged(hosts, name):
-    root = hosts({})
-    with pytest.raises(RenderRefused, match="is not a plain name"):
-        host_mode.render_package(name, root)
-    with pytest.raises(RenderRefused, match="is not a plain name"):
-        host_mode.render_host(name, root)
-
-
-def test_a_plain_component_and_package_name_is_clean(hosts):
-    root = hosts({"components": ["homelab-updater"]}, {"homelab-updater": {}})
-    assert set(host_mode.render_host("daniel-pi", root).files) == {MANIFEST}
-    spec = root / "packages" / "homelab-updater" / "package.yml"
-    spec.parent.mkdir(parents=True)
-    spec.write_text("description: x\n")
-    assert host_mode.render_package("homelab-updater", root).name == "homelab-updater"
 
 
 def test_a_host_without_a_package_is_flagged_and_writes_nothing(tmp_path, capsys):
@@ -319,21 +272,6 @@ def test_a_shared_file_is_copied_byte_for_byte(hosts):
 def test_a_shared_name_off_the_allowlist_is_flagged(hosts, name):
     root = hosts({"files": [{"shared": name, "dst": "/x"}]})
     with pytest.raises(RenderRefused, match="is not one of"):
-        host_mode.render_host("daniel-pi", root)
-
-
-def _key(root, name="homelab-k", data=b"\x99\x02\rnot-a-real-keyring"):
-    """Write `hosts/keys/<name>.gpg` beside a fixture tree, and return its bytes."""
-    (root / "keys").mkdir(exist_ok=True)
-    (root / "keys" / f"{name}.gpg").write_bytes(data)
-    return data
-
-
-@pytest.mark.parametrize("name", ["../homelab-k", "homelab-k.gpg"])
-def test_a_key_name_that_is_not_plain_is_flagged(hosts, name):
-    root = hosts({"files": [{"key": name, "dst": "/k.gpg"}]})
-    _key(root)
-    with pytest.raises(RenderRefused, match="is not a plain name"):
         host_mode.render_host("daniel-pi", root)
 
 

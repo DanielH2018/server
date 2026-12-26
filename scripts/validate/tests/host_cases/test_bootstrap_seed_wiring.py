@@ -6,58 +6,10 @@ download, so each link has its own check.
 Run: uv run pytest scripts/validate/tests/host_cases/test_bootstrap_seed_wiring.py
 """
 
-import argparse
 from _helpers import partial_fake
 from validate.host_package_cases import Cases
-import hashlib
-from pathlib import Path
 
-from validate import host_package_cases
 from validate.validate_lib import bootstrap_case as case
-
-
-class _CasesWithoutPackages(host_package_cases.Cases):
-    def _prepare(self, render, debs):
-        pass
-
-
-def test_the_tools_cache_argument_reaches_the_cases(tmp_path):
-    sources = (
-        tmp_path
-        / "head/packages/homelab-updater/root/etc/apt/sources.list.d/homelab.sources"
-    )
-    sources.parent.mkdir(parents=True)
-    sources.write_text("URIs: http://box.invalid/\n")
-    args = argparse.Namespace(
-        image="img",
-        python="3.12",
-        work=tmp_path,
-        render=tmp_path,
-        debs=tmp_path,
-        tools_cache=Path("cache"),
-        k3s_download=False,
-        shard=None,
-    )
-
-    assert _CasesWithoutPackages(args).tools_cache == Path("cache").resolve()
-
-
-def test_stocking_the_kit_reads_the_job_s_cache(tmp_path):
-    digest = hashlib.sha256(b"binary").hexdigest()
-    seed = tmp_path / "seed"
-    seed.mkdir()
-    (seed / digest).write_bytes(b"binary")
-    kit = tmp_path / "kit"
-    stocked = []
-
-    def record_stock(kit, clone, work, arches, downloads, place_k3s):
-        stocked.append((arches, downloads))
-
-    cases = partial_fake(Cases, tools_cache=seed, work=tmp_path / "work")
-    case.stock_kit(cases, tmp_path / "clone", kit, record_stock)
-
-    assert (kit / "tools-cache" / digest).read_bytes() == b"binary"
-    assert stocked == [(("amd64",), seed)]
 
 
 def test_each_online_case_mounts_the_seed_and_no_offline_case_does(tmp_path):

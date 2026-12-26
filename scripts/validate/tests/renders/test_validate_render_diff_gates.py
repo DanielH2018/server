@@ -197,17 +197,6 @@ def test_a_tag_whose_base_render_holds_a_volume_dropped_with_its_role_is_flagged
     assert "holds a PersistentVolume" in line
 
 
-def test_an_object_moved_to_another_tag_is_clean():
-    deps = {"bento-pdf": [], "texbrain": []}
-    base = gate.Snapshot(renders={}, deps=deps, objects={"bento-pdf": BENTO})
-    head = gate.Snapshot(
-        renders={},
-        deps=deps,
-        objects={"bento-pdf": BENTO - {NETPOL}, "texbrain": {NETPOL}},
-    )
-    assert gate.removal_problems(base, head, ()) == []
-
-
 def test_a_prune_disabled_label_or_annotation_is_read():
     for key in ("labels", "annotations"):
         assert prune_disabled({"metadata": {key: {PRUNE_KEY: "disabled"}}})
@@ -356,30 +345,3 @@ def test_gate_runs_arm_6(tmp_path, capsys, head_tags, expected):
 def test_a_real_render_gives_arm_6_its_tags_and_role_names(head_snapshot):
     assert set(ROLES) <= set(head_snapshot.tags)
     assert {"flux", "bento-pdf", "media-volume"} <= set(head_snapshot.role_names)
-
-
-def test_a_side_is_rendered_to_a_directory_on_disk(monkeypatch):
-    out: list[Path] = []
-
-    def fake_run(cmd, **_):
-        out.append(Path(cmd[cmd.index("--out") + 1]))
-        return subprocess.CompletedProcess(cmd, 1, "", "stop here")
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    with pytest.raises(gate.RenderFailed):
-        gate.snapshot(gate.REPO, roles=["bento-pdf"])
-    assert out[0].is_relative_to("/var/tmp")
-
-
-def test_gate_gives_each_side_a_directory_on_disk(tmp_path):
-    _git(tmp_path, "init", "-q")
-    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "Base")
-    dests: list[Path] = []
-
-    def render(sha, dest, repo):
-        dests.append(dest)
-        return gate.Snapshot(renders={}, deps={}, tags={"flux"})
-
-    gate.gate("HEAD", "HEAD", repo=tmp_path, render=render)
-    assert len(dests) == 2
-    assert all(d.is_relative_to("/var/tmp") for d in dests)

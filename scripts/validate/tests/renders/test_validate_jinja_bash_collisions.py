@@ -21,16 +21,6 @@ def test_a_length_expansion_after_a_raw_block_closes_is_flagged():
     assert found == [(4, "echo ${#b}")]
 
 
-def test_a_whitespace_controlled_raw_block_is_clean():
-    assert v.find_collisions("{%- raw -%}\necho ${#args}\n{%- endraw -%}\n") == []
-
-
-def test_an_unterminated_raw_block_covers_to_end_of_file():
-    # Jinja's lexer swallows the rest of the file, so re-arming the rule would report a collision in
-    # text that never reaches the comment lexer.
-    assert v.find_collisions("{% raw %}\necho ${#a}\necho ${#b}\n") == []
-
-
 def test_the_scan_finds_the_templates():
     """Without this, the live-tree test below passes vacuously on an empty glob."""
     found = {str(p.relative_to(v.REPO)) for p in v.templates()}

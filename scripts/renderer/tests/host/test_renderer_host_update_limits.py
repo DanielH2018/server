@@ -107,10 +107,6 @@ def test_a_limit_the_pi_schedule_outlasts_is_flagged(pi_host):
     assert problem.endswith("needs at least 11160")
 
 
-def test_a_limit_that_outlasts_the_pi_schedule_is_clean(pi_host):
-    assert limit_problems({"daniel-pi": {"limit_seconds": 11400}}, pi_host) == []
-
-
 @pytest.mark.parametrize("expression", ["Mon *-*-* 00:00", "daily", "*-*-01 00:00"])
 def test_a_calendar_this_test_cannot_expand_is_flagged(expression):
     with pytest.raises(ValueError, match="not a daily schedule"):

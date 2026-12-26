@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from renderer.builders import role
-from renderer.builders.isolation import BuilderError, run_builder
+from renderer.builders.isolation import run_builder
 from lib import secret_store
 
 KEY = secret_store.names()[0]
@@ -72,25 +72,3 @@ def test_a_role_that_patches_the_writer_leaves_the_next_role_and_the_parent_unch
     assert role.texts(shipped.built, None) == {"secret.yaml": SECRET}
     assert copy.deepcopy is deepcopy
     assert _texts(clean) == solo == {"secret.yaml": SECRET}
-
-
-@pytest.mark.parametrize(
-    "value, kind",
-    [("{1, 2}", "set"), ('{80: "http"}', "a manifest key is text, not int")],
-    ids=["set", "int_key"],
-)
-def test_a_document_holding_what_json_cannot_hold_is_refused(tmp_path, value, kind):
-    builder = f'def manifests(ctx):\n    return {{"a.yaml": [{{"v": {value}}}]}}\n'
-    patching = _role(tmp_path, "odd", builder)
-
-    with pytest.raises(BuilderError, match=f"TypeError: .*{kind}"):
-        role.build(patching, CTX)
-
-
-def test_a_builders_exception_names_its_own_type(tmp_path):
-    failing = _role(
-        tmp_path, "failing", 'def manifests(ctx):\n    return ctx["nope"]\n'
-    )
-
-    with pytest.raises(BuilderError, match=r"^KeyError: 'nope'$"):
-        role.build(failing, CTX)

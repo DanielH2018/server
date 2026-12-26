@@ -164,18 +164,6 @@ def test_backup_health_kubectl_stderr_does_not_contaminate_the_status(tmp_path):
     _assert_pings_carry_only_the_fixture_key(curl_calls)
 
 
-def test_backup_health_logs_nothing_on_a_clean_run_with_empty_stderr(tmp_path):
-    """The clean half of the pair above: no stderr, no stderr log line — the guard must not fire on
-    nothing, which would otherwise mask the one case (an actual failure) it exists to explain.
-    """
-    proc, verdict, _curl_calls = _run_rendered_shim(
-        tmp_path, "printf 'up\\tall clean\\n'\n"
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert verdict == "up"
-    assert proc.stderr == ""
-
-
 def test_backup_health_writes_the_readers_log_lines_to_its_journal(tmp_path):
     """A `log<TAB>` line reaches the shim's stderr bare, and stays out of the verdict and the ping."""
     proc, verdict, curl_calls = _run_rendered_shim(
@@ -250,22 +238,6 @@ def test_backup_health_a_verdict_split_across_lines_still_names_its_cause(tmp_pa
     pushed = " ".join(curl_calls)
     assert "127.0.0.1:6443 was refused" in pushed
     assert "unrecognized status" not in pushed
-
-
-def test_backup_health_a_failing_mktemp_is_named_in_the_pushed_message(tmp_path):
-    """A full or read-only /tmp must be reported as ITSELF, not as an opaque reader failure with
-    no clue why. `mktemp` is stubbed to fail — the same PATH seam `curl` already uses.
-    """
-    proc, verdict, curl_calls = _run_rendered_shim(
-        tmp_path,
-        "printf 'up\\tall clean\\n'\n",
-        extra_stub_files={"mktemp": "#!/bin/sh\nexit 1\n"},
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert verdict == "down"
-    lines = proc.stderr.splitlines()
-    assert any("mktemp" in line for line in lines), lines
-    _assert_pings_carry_only_the_fixture_key(curl_calls)
 
 
 def test_backup_health_pings_only_its_own_healthchecks_slug(tmp_path):

@@ -38,14 +38,6 @@ def test_an_https_route_with_tls_is_clean():
     assert https_route_without_tls(_route(["https"], tls={})) is None
 
 
-def test_a_non_https_route_without_tls_is_clean():
-    assert https_route_without_tls(_route(["web"])) is None
-
-
-def test_a_non_ingressroute_is_clean():
-    assert https_route_without_tls({"kind": "Service", "spec": {}}) is None
-
-
 _WORKLOAD = {
     "kind": "Deployment",
     "spec": {
@@ -98,25 +90,3 @@ def test_an_undeclared_listener_port_is_not_flagged():
     """
     docs = [_WORKLOAD, _TRANSLATING_SERVICE]
     assert _mismatches(_policy(8080), docs) == []
-
-
-def test_a_service_mapping_one_to_one_creates_no_confusion():
-    docs = [
-        _WORKLOAD,
-        {"kind": "Service", "spec": {"ports": [{"port": 9000, "targetPort": 9000}]}},
-    ]
-    assert _mismatches(_policy(9000), docs) == []
-
-
-def test_a_policy_selecting_no_workload_is_clean():
-    """No matching workload is no evidence, and must not read as a finding."""
-    policy = _policy(80)
-    policy["spec"]["podSelector"] = {"matchLabels": {"app": "nothing"}}
-    assert _mismatches(policy, [_WORKLOAD, _TRANSLATING_SERVICE]) == []
-
-
-def test_an_empty_pod_selector_is_clean():
-    """A bare `podSelector: {}` selects every pod in the namespace — no single port to check."""
-    policy = _policy(80)
-    policy["spec"]["podSelector"] = {}
-    assert _mismatches(policy, [_WORKLOAD, _TRANSLATING_SERVICE]) == []

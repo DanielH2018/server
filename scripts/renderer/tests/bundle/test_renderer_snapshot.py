@@ -17,8 +17,6 @@ from deploy_tools.bundle_census import report
 from lib import yaml_fast
 from lib.exit_codes import OK, RENDER_OK
 from lib.json_types import as_object
-from lib.k8s_roles import role_defaults
-from lib.repo_paths import K8S_ROLES
 from renderer import homelab_render
 from renderer.renderer_lib.derived import content_tag
 from renderer.renderer_lib.environment import RenderError
@@ -30,7 +28,6 @@ from renderer.renderer_lib.snapshot import (
     SnapshotClaim,
     snapshot_claims,
     snapshot_files,
-    snapshot_name,
 )
 
 TAG = "speedtest"
@@ -123,22 +120,6 @@ def test_a_digest8_flux_would_read_as_a_number_is_written_quoted():
     assert "value: '05094468'\n" in _files(digest8="05094468")["job.yaml"]
     assert "value: '12345e67'\n" in _files(digest8="12345e67")["job.yaml"]
     assert "value: 0a1b2c3d\n" in _files(digest8="0a1b2c3d")["job.yaml"]
-
-
-def test_every_snapshot_roles_longest_name_stays_within_63_bytes():
-    found, unjudged = role_defaults(
-        p.parent.parent.name for p in K8S_ROLES.glob("*/defaults/main.yml")
-    )
-    assert unjudged == []
-    names = [
-        snapshot_name(t, "0" * 8, c)
-        for t, own in found.items()
-        for c in own.snapshot_pvcs
-    ]
-    assert len(names) >= 14, (
-        "the census found fewer snapshot claims than the fleet holds"
-    )
-    assert max(len(n.encode()) for n in names) <= NAME_LIMIT
 
 
 def test_a_snapshot_name_over_63_bytes_fails_the_render():

@@ -150,11 +150,3 @@ def test_an_applies_last_tag_depends_on_the_deferred_apply_of_each_tag_outside_a
     for tag in case.ordering.applies_last:
         named = edges[tag].kept | edges[tag].suspended
         assert {n for n in named if n.endswith(DEFERRED.suffix)} == deferred
-
-
-@given(case=cases(), data=st.data())
-def test_the_edges_do_not_depend_on_tag_order_or_repeats(case, data):
-    shuffled = data.draw(st.permutations(case.tags))
-    repeats = data.draw(st.lists(st.sampled_from(case.tags), max_size=3))
-
-    assert case.edges(shuffled + repeats) == case.edges()

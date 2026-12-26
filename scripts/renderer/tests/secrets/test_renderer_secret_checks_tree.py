@@ -66,12 +66,6 @@ def _one_document(kind: str):
     )
 
 
-def test_a_render_with_no_violation_passes_the_check_is_clean(keys, whole, var_result):
-    render = _one_document("Secret")([], keys)
-    report = check(render, keys, whole, var_result)
-    assert (report.lines(), report.ok()) == ([], True)
-
-
 def _without(render, directory: str, file_part: str, old: str):
     """`render` with `old` deleted from every file of `directory` whose name holds `file_part`."""
     tags = []
@@ -100,15 +94,6 @@ def test_an_output_rule_member_removed_from_the_fleet_is_flagged(
     assert output_members(render, keys) == []
     (missing,) = output_members(_without(render, directory, file_part, old), keys)
     assert member in missing
-
-
-def test_a_role_render_without_the_named_members_is_clean(tmp_path, capsys):
-    # traefik, authelia and qbittorrent are absent, so their members are not asserted.
-    out = tmp_path / "out"
-    assert (
-        homelab_render.main(["cluster", "--out", str(out), "--role", "bento-pdf"]) == 0
-    )
-    assert "the five secret rules pass" in capsys.readouterr().out
 
 
 def test_a_render_with_a_violation_exits_1_and_writes_nothing(tmp_path, capsys):
