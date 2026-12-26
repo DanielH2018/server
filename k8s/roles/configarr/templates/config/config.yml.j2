@@ -1,13 +1,10 @@
 # Configarr config, rendered from this template (k8s/roles/configarr). Edit the template, never
 # the rendered copy.
 #
-# SCOPE IS DELIBERATELY MINIMAL. The Sonarr "Anime" profile is the operator's own bespoke
-# scheme (52 scored "Anime Profile N_N_N" custom formats). We do NOT reproduce or manage
-# that scheme here — a read-only snapshot lives in files/baseline/ for reference, and the
-# live definitions stay in Sonarr's DB (on the backed-up volume). Because `delete_unmanaged_custom_formats`
-# is left OFF (the default), Configarr only ADDS/updates the CFs defined below and never
-# touches the bespoke CFs or their scores. It does own the Anime profile's qualities, cutoff and
-# sizes, through the `quality_profiles` entry below.
+# The Sonarr "Anime" profile is the operator's own scheme. Its hand-made "Anime Profile N_N_N"
+# formats and their scores come from `configarr_k8s_anime_formats` in defaults/main.yml, and the
+# `quality_profiles` entry below holds its qualities, cutoff and sizes. `delete_unmanaged_custom_formats`
+# is left OFF (the default), so Configarr only adds or updates the formats defined here.
 trashGuideUrl: https://github.com/TRaSH-Guides/Guides
 # configarr resolves the `include: - template:` entries below from the recyclarr config-templates
 # repo (the guide-backed WEB-1080p / HD Bluray + WEB profiles recyclarr v8 dropped from `include:`
@@ -101,14 +98,27 @@ customFormatDefinitions:
         fields:
           value: "\\b(Multi[-. ]?Subs?|Multiple[-. ]Subtitle|Dual[-. ]?Audio)\\b"
 
+{% for format in configarr_k8s_anime_formats %}
+  - trash_id: local-anime-profile-{{ format.id }}
+    name: "Anime Profile {{ format.id }}"
+    includeCustomFormatWhenRenaming: {{ format.rename | default(false) | to_json }}
+    specifications:
+      - name: {{ format.pattern | to_json }}
+        implementation: ReleaseTitleSpecification
+        negate: false
+        required: false
+        fields:
+          value: {{ format.pattern | to_json }}
+{% endfor %}
+
 sonarr:
   series:
     base_url: http://sonarr:8989
     api_key: {{ sonarr_api_key }}
 
-    # Syncs onto the existing profile by name; delete_unmanaged_custom_formats stays OFF so the 52
-    # bespoke "Anime Profile N_N_N" CFs are never touched.
     media_management:
+      # An episode imports even while its title is still TBA.
+      episodeTitleRequired: never
       # TRaSH: with synced Repack/Proper CFs, "do not prefer" lets the CF scores decide.
       downloadPropersAndRepacks: doNotPrefer
       copyUsingHardlinks: true
@@ -135,9 +145,11 @@ sonarr:
       - name: Anime
         quality_definition:
           type: anime
-        # The 52 bespoke "Anime Profile N_N_N" scores are not in this config: never reset them.
+        # A score set in Sonarr on a format this config does not name survives the sync.
         reset_unmatched_scores:
           enabled: false
+        # The floor that makes a negative score a rejection.
+        min_format_score: 0
         upgrade:
           allowed: true
           until_quality: Bluray-1080p Remux
@@ -208,6 +220,13 @@ sonarr:
         assign_scores_to:
           - name: Anime
             score: 100
+{% for format in configarr_k8s_anime_formats %}
+      - trash_ids:
+          - local-anime-profile-{{ format.id }}
+        assign_scores_to:
+          - name: Anime
+            score: {{ format.score }}
+{% endfor %}
 
 radarr:
   movies:
