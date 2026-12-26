@@ -5,7 +5,7 @@
 // asks for the page by starting fanout-alert@<unit>:<state>.service, which holds the webhook.
 // The instance must be a fan-out unit name and one of the states that page, the
 // list scripts/dev/fanout_lib/notify.py:ALERT_STATES holds, so the most a session can post is
-// a page in that fixed shape. The server lander starts the no-coordinator one, named for a
+// a page in that fixed shape. The ruling timer starts the no-coordinator one, named for a
 // coordinator project's worktree (scripts/dev/fanout_lib/coordinators.py).
 polkit.addRule(function (action, subject) {
     if (action.id !== "org.freedesktop.systemd1.manage-units") {

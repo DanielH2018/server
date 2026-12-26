@@ -290,7 +290,7 @@ UNITS_REACHING_THE_CLUSTER_SET_KUBECONFIG = Census(
     red=(
         _stripped(_DOCS_REFRESH),
         _stripped(_CLAUDE_RC),
-        # fanout.py imports its subcommand by name, and autoland runs `Path` parts naming land.sh.
+        # fanout.py imports its subcommand by name, so the scan follows each one it can run.
         _stripped(_SERVER_LANDER),
         _stripped(_LANDER),
     ),

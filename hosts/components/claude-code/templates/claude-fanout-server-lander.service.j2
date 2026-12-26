@@ -1,5 +1,5 @@
 [Unit]
-Description=Land the safe PRs of finished daniel-server fan-out batches
+Description=Rule on the open PRs of finished daniel-server fan-out batches, and clean landed ones
 After=network-online.target
 Wants=network-online.target
 OnFailure={{ claude_code_sync_alert_unit }}
@@ -16,19 +16,11 @@ Environment=HOME=/home/{{ sys_user }}
 Environment=PATH=/home/{{ sys_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=KUBECONFIG=/home/{{ sys_user }}/.kube/config
 Environment=PYTHONDONTWRITEBYTECODE=1
-# With the prefix set, land.sh pins the merge to the head it checked, so a later push fails the
-# merge.
-# The pin gate also refuses while `DEPLOY_HOLD` holds.
-Environment=LAND_REQUIRE_BRANCH_PREFIX={{ claude_code_fanout_server_lander_branch_prefix }}
-Environment=LAND_REQUIRE_AUTHOR={{ claude_code_fanout_server_lander_author }}
 # journald here stores notice and above; without SyslogLevel=notice the one line per candidate PR is
 # dropped.
 SyslogLevel=notice
-# DECIDED: KillMode=process. `land.sh --detach` forks each landing out of the caller's tree, but not
-# out of a system unit's cgroup, so the default mode would kill it when this oneshot exits.
-KillMode=process
-# Room for two checkouts, each a `git worktree add` and a first `uv run` sync, and two starts.
+# Room for the worktree sweep, which calls each standing batch's host in turn.
 TimeoutStartSec=30min
-ExecStart=/usr/bin/uv run --no-python-downloads python scripts/dev/fanout.py land-server --primary {{ claude_code_operator_checkout }}
+ExecStart=/usr/bin/uv run --no-python-downloads python scripts/dev/fanout.py land-server
 {% from 'templates/timer-textfile.j2' import timer_textfile with context %}
 {{ timer_textfile('claude-fanout-server-lander', checks['claude-fanout-server-lander'].deadline_s) }}

@@ -387,7 +387,7 @@ def test_a_daniel_server_pr_whose_review_failed_stays_a_draft_with_no_ci(tmp_pat
     final = pipeline.run_all()
     assert final["result"].startswith("needs input: the review did not complete (")
     assert run.lands == [] and run.readied == [] and run.ci_calls == []
-    # The server lander's own words for a review that did not complete.
+    # The ruling's own words for a review that did not complete.
     hold = _record(tmp_path)["land_hold"]
     assert operator_waits.reason_of(hold) == "review-incomplete"
 

@@ -211,7 +211,7 @@ daniel-server holds it through an ssh session, so the rule covers both hosts and
 - Under `LAND_HANDOFF_UNIT` the lander unit's `land.sh` takes the lock, not the caller's.
   The caller reports the unit's `refused` as its own.
 - A refused start writes no annotation and no verdict record, because the live landing
-  writes the PR's. The fan-out server lander logs it as `another landing has it`, and a
+  writes the PR's. A
   review batch ends `parked` without resuming its agent
   (`scripts/dev/fanout_lib/land_result.py:another_has_it`).
 
@@ -244,8 +244,7 @@ A batch leaves out a draft these rules bar, and inside the window it leaves out 
 draft, because the holder merges its members before any of them holds a slot. A k8s PR
 can still pass while another landing is between its merge and its step 1, because the rule
 counts slots only. When daniel-box does not answer, the slots are on the landing's own host.
-The fan-out server lander starts a PR again on
-its next run when its last landing ended this way, after every PR it has not started. A
+A
 lander unit has no retry, so the refusal pages through its unit.
 
 **A PR whose commit must deploy alone does not hold other PRs back.** It takes the turn in

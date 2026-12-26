@@ -1,7 +1,7 @@
 """Which daniel-server batch PRs an unattended landing leaves for a person.
 
 `pr_problems` is the PR half of the rule. `autoland.problems` adds the review record's half for
-the server lander, and a daniel-server review pipeline asks it before it lands its own draft
+the ruling `place status` shows, and a daniel-server review pipeline asks it before it lands its own draft
 (`review_ci.server_lands`). A path under `OWN_PATHS` holds the PR, except `pyproject.toml` when
 its only change is to `testpaths`, which reads the PR's diff from GitHub.
 """
@@ -25,7 +25,7 @@ BRANCH_PREFIX = "worktree-fanout-"
 # A batch run as an agent user pushes `worktree-<prefix>+fanout-<batch>` under that agent's login,
 # which neither pin above admits; only daniel-box's land.sh hands such a PR to the agent's lander.
 AGENT_HOLD = "the batch ran as the '{}' agent user, whose PR lands only from daniel-box"
-# The login every server batch's PR carries. The server lander's LAND_REQUIRE_AUTHOR pins the same.
+# The login every server batch's PR carries.
 AUTHOR = "DanielH2018"
 # gh returns at most this many changed files, so a PR at the cap may hide a path past it.
 FILE_CAP = 100

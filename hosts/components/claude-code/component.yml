@@ -12,7 +12,7 @@
 #   - the session stop alert and the fan-out alert, with the polkit rules that let a session start
 #     them;
 #   - the root inspector: the operator's sudo grant and the agent's socket;
-#   - daniel-box's own timers and grants: the agent's lander, the server-batch lander, the
+#   - daniel-box's own timers and grants: the agent's lander, the server-batch ruling timer, the
 #     pipeline timeline and the memory store copy. Each is armed only in daniel-box's
 #     host_vars, so daniel-server's package ships none of them;
 #   - the artifacts node's peer sync and OTLP-door heartbeat timers with the directories the
@@ -303,12 +303,12 @@ checks:
     timer: homelab-claude-dotfiles-sync.timer
     every: 15min
     about: Applies the agent's dotfiles. Only a clean run reports.
-  # Two periods, the 30 minutes a landing may take, and 300s.
+  # Two periods, the 30 minutes a pass may take, and 300s.
   claude-fanout-server-lander:
     timer: homelab-claude-fanout-server-lander.timer
     every: 10min
     deadline_s: 3300
-    about: Lands the fan-out's server PRs. Only a clean run reports.
+    about: Rules on the fan-out's server PRs. Only a clean run reports.
   # Two days, the 30 minutes a run may take, and 300s.
   claude-pipeline-timeline:
     timer: homelab-claude-pipeline-timeline.timer
