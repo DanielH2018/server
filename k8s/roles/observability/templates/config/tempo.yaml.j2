@@ -24,6 +24,9 @@ backend_scheduler:
 # Set on the worker too: it has its own compaction settings and otherwise reads the 336h
 # default.
 backend_worker:
+  # The worker shares a process with its scheduler, which stops first, so it only waits this
+  # out. The 30s default is the pod's whole grace, and a host shutdown then cuts off its volume.
+  finish_on_shutdown_timeout: 5s
   compaction:
     block_retention: {{ observability_tempo_retention }}
 # One trace holds a whole Claude Code turn. Tempo drops every span past this cap, and its default
