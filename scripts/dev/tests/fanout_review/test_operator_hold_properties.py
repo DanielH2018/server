@@ -12,6 +12,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from dev.fanout_lib import autoland, operator_hold, operator_waits, own_surface
+from dev.fanout_lib.account import OPERATOR_AUTHOR
 
 SENTENCE = "Do not land this PR until the operator rules again."
 _LINES = st.lists(st.text(st.characters(codec="utf-8"), max_size=40), max_size=6)
@@ -29,7 +30,7 @@ _OTHER_HOLDS = st.sampled_from(
     [
         {"files": [{"path": ".github/workflows/ci.yml"}]},
         {"files": [{"path": "docs/x.md"}] * own_surface.FILE_CAP},
-        {"headRefName": "worktree-claude+fanout-1345"},
+        {"headRefName": "worktree-someone+fanout-1345"},
         {"author": {"login": "someone"}},
         {"baseRefName": "other"},
     ]
@@ -41,7 +42,7 @@ def test_a_question_leads_whatever_else_holds_the_pr(ask, other):
     pr = {
         "headRefName": "worktree-fanout-1345",
         "baseRefName": own_surface.BASE,
-        "author": {"login": own_surface.AUTHOR},
+        "author": {"login": OPERATOR_AUTHOR},
         "body": "",
         **other,
     }
@@ -67,7 +68,7 @@ _LANDABLE_PR = {
     "headRefName": "worktree-fanout-1345",
     "headRefOid": HEAD,
     "baseRefName": own_surface.BASE,
-    "author": {"login": own_surface.AUTHOR},
+    "author": {"login": OPERATOR_AUTHOR},
     "body": "",
     "files": [],
 }

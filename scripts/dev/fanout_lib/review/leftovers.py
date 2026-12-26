@@ -6,6 +6,9 @@ is never filed (`review_record.is_held`): the repo is public.
 
 `findings.py` runs from `SOURCE_ROOT`, the tree the pipeline itself runs from, so another
 repo's batch files into that repo's register with this repo's tool.
+
+A batch run as the agent user files nothing. The session that coordinates the batch files what
+the PR comment lists.
 """
 
 import re
@@ -58,6 +61,8 @@ def file_leftovers(pipe: BatchRun) -> None:
     A finding whose `findings.py open` call prints no issue number is skipped; the PR comment
     still lists it.
     """
+    if pipe.target.account.prefix:
+        return
     record = pipe.record
     numbers = []
     pipe.state_dir.mkdir(parents=True, exist_ok=True)

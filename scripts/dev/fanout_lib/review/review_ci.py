@@ -10,8 +10,8 @@ run, after the review and its fix round.
 WHERE THE RUN COMES FROM. A batch that lands its PR lands it as a draft (`land_draft`):
 `land.sh` marks it ready, or a landing batch tests it with other drafts, so no run is spent
 before the landing (`docs/deploy/ci/ci-throughput.md`, D9). A landing that ends `pr-ci-red` is that
-batch's red run. A daniel-box batch lands unless the pipeline holds it, and a daniel-server
-batch lands when `server_lands` passes it too. A batch held for a person
+batch's red run. The operator's daniel-box batch lands unless the pipeline holds it, and any
+other batch lands when `pipeline_lands` passes it too. A batch held for a person
 (`Record.person_lands`) stays a draft with no run, and that person's `land.sh` marks it ready
 at its turn. A batch held for another reason waits for its PR's own run here (`ready_gate`,
 then `ci_gate`).
@@ -404,16 +404,17 @@ def ready_gate(pipe: BatchRun) -> dict | None:
     return {"type": "result", "is_error": False, "result": f"needs input: {why}.\n{pr}"}
 
 
-def server_lands(pipe: BatchRun, head: str) -> bool:
-    """Whether a daniel-server batch lands its own draft at `head`, recording why when not.
+def pipeline_lands(pipe: BatchRun, head: str) -> bool:
+    """Whether the pipeline lands the batch's draft at `head`, recording why when not.
 
-    A batch on a host that does not land, this repo's own, lands its draft as a daniel-box
-    batch does, but only a PR `own_surface.pr_problems` passes, still at `head` (option B in `docs/deploy/ci/ci-throughput.md`). A PR
-    that rule holds sets `person_lands`: it stays a draft for a person to land. A PR held because it could not be read or its head moved is marked ready
-    and waits for its run.
+    A batch `brief.lands` names lands whatever its PR changes, and another repo's batch never
+    lands here. Any other lands only a PR `own_surface.pr_problems` passes, still at `head`
+    (option B in `docs/deploy/ci/ci-throughput.md`). A PR that rule holds sets
+    `person_lands`: it stays a draft for a person to land. A PR held because it could not be
+    read or its head moved is marked ready and waits for its run.
     """
     if not awaits_ci(pipe.host, pipe.target):
-        return False
+        return pipe.target.is_server
     record = pipe.record
     out = pipe.run(
         ["gh", "pr", "view", record.pr, "-R", pipe.target.repo, "--json",
@@ -440,13 +441,13 @@ def server_lands(pipe: BatchRun, head: str) -> bool:
 
 
 def awaits_ci(host: str, target: Target) -> bool:
-    """Whether a batch waits for its PR's CI here: this repo's batch on a host that does not land.
+    """Whether a batch waits for its PR's CI here: this repo's batch `brief.lands` does not name.
 
     A batch that lands its own PR gets its run from the landing (`land_draft`). Another repo's
     batch is left alone: this module knows nothing of that repo's CI, and a repo with no CI
     would wait out the whole budget.
     """
-    return target.is_server and not lands(host, target.repo)
+    return target.is_server and not lands(host, target.repo, target.account)
 
 
 def ci_fix(pipe: BatchRun, line: str, failures: list[Failure]) -> Phase:
@@ -491,7 +492,12 @@ def land_draft(pipe: BatchRun) -> tuple[Landing, dict | None]:
 
     def landed() -> Landing:
         return land(
-            pipe.run, pipe.worktree, record.pr, pipe.time_left, pipe.target.base
+            pipe.run,
+            pipe.worktree,
+            record.pr,
+            pipe.time_left,
+            pipe.target.base,
+            pipe.sleep,
         )
 
     held = operator_held(pipe)
@@ -505,7 +511,7 @@ def land_draft(pipe: BatchRun) -> tuple[Landing, dict | None]:
     if pipe.time_left() < LAND_MARGIN_S:
         return landing, out_of_time(record.pr)
     fixed = pr_head(pipe.run, record.pr, repo)
-    if awaits_ci(pipe.host, pipe.target) and not server_lands(pipe, fixed):
+    if not pipeline_lands(pipe, fixed):
         why = f"the CI fix left the PR for a person: {record.land_hold}"
         return landing, needs_input(record, why)
     held = operator_held(pipe)

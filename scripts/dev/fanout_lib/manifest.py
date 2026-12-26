@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 
+from dev.fanout_lib.account import Account, account_of
 from dev.fanout_lib.sizing import DEFAULT
 from dev.fanout_lib.target import SERVER
 
@@ -82,6 +83,9 @@ class Batch:
             issue bodies that gate fetches instead.
         excused_paths: the files this batch cites that a live batch in another run also
             held at launch, each passed with `--allow-shared-file`.
+        user: the `fanout_lib.account` user it runs as on `host`, or "" for the user that
+            launched it. Absent from manifests written before a launch could name another
+            user, hence the default.
         extra: the keys of the manifest entry that are not fields here, which a newer
             build wrote. `to_json` writes them back, so a rewrite by this build loses
             nothing the newer build recorded. Not part of equality. It also holds
@@ -101,22 +105,34 @@ class Batch:
     rung: str = DEFAULT.name
     cited_paths: tuple[str, ...] | None = None
     excused_paths: tuple[str, ...] = ()
+    user: str = ""
     extra: dict = field(default_factory=dict, compare=False)
 
     def __post_init__(self) -> None:
-        """Refuse a `batch`, `host`, `worktree`, `branch` or `unit` that is not a plain word.
+        """Refuse a field a command names that is not a plain word, or an unknown `user`.
 
         The fan-out commands name these five, unquoted, in shell text they run on `host`. A
         manifest is a file on disk, so the check is here, where every batch is built, and no
         command builder quotes or checks one.
 
         Raises:
-            ValueError: one of the five is not a string of letters, digits and `_+./:@-`, or
-                starts with `-`.
+            ValueError: one of `batch`, `host`, `worktree`, `branch` and `unit` is not a string
+                of letters, digits and `_+./:@-`, or starts with `-`; or `user` is no account.
         """
         _refuse_unless_plain_words(
             self, ("batch", "host", "worktree", "branch", "unit")
         )
+        account_of(self.user)
+
+    @property
+    def account(self) -> Account:
+        """The user the batch runs as."""
+        return account_of(self.user)
+
+    @property
+    def login(self) -> str:
+        """Where a command about the batch runs: `host`, or `<user>@<host>` for another user."""
+        return self.account.login(self.host)
 
     @classmethod
     def from_json(cls, data: dict) -> Batch:
@@ -198,9 +214,12 @@ class Batch:
         """The manifest entry for this batch: its fields, then `extra`'s keys beside them.
 
         `extra` is flattened, never nested, because a reader from before `from_json`
-        builds each batch with `Batch(**entry)` and raises on a key it has no field for.
+        builds each batch with `Batch(**entry)` and raises on a key it has no field for. `user`
+        is left out while empty for the same reason.
         """
         entry = asdict(self)
+        if not self.user:
+            del entry["user"]
         return {**entry.pop("extra"), **entry}
 
 

@@ -99,6 +99,7 @@ def test_every_state_but_done_pages_once_naming_the_state(
 
 STOPPED = datetime(2026, 12, 23, 9, 0, tzinfo=UTC)
 WAITING = Batch("1345", LANDS, "/wt", "worktree-fanout-1345", "fanout-1345", [1], "t")
+AGENTS = dataclasses.replace(WAITING, branch="worktree-claude+fanout-1345")
 OPEN = BranchPrs(open=(PR,))
 
 
@@ -123,8 +124,9 @@ def _notified(tmp_path, b=WAITING, prs=OPEN, record=(), saved="20261223T085950Z"
     return run.calls, line
 
 
-def test_a_needs_input_batch_with_an_open_pr_starts_no_page(tmp_path) -> None:
-    calls, line = _notified(tmp_path)
+@pytest.mark.parametrize("b", [WAITING, AGENTS], ids=["operator", "agent-user"])
+def test_a_needs_input_batch_with_an_open_pr_starts_no_page(tmp_path, b) -> None:
+    calls, line = _notified(tmp_path, b)
     assert calls == [] and "FanoutBatchNeedsInput pages after 3 hours" in line
 
 
@@ -135,7 +137,7 @@ def test_a_needs_input_batch_with_an_open_pr_starts_no_page(tmp_path) -> None:
         {"prs": BranchPrs(merged=(PR,))},
         {"prs": None},
         {"b": dataclasses.replace(WAITING, repo="DanielH2018/dotfiles")},
-        {"b": dataclasses.replace(WAITING, branch="worktree-claude+fanout-1345")},
+        {"b": dataclasses.replace(AGENTS, host="not-an-agent-host")},
         {"record": None},
         {"record": {"outcome": "failed"}},
         {"record": {"land_hold": f"{REVIEW}pick a route"}},
@@ -146,7 +148,7 @@ def test_a_needs_input_batch_with_an_open_pr_starts_no_page(tmp_path) -> None:
         "merged-pr",
         "github-did-not-answer",
         "another-repo",
-        "agent-user",
+        "agent-user-on-a-host-the-timer-does-not-read",
         "no-review-record",
         "failed-line",
         "operator-ruling",

@@ -41,7 +41,7 @@ def retire_gone_trees(
             continue
         try:
             proc = tools.run(
-                b.host, f"test -e {b.worktree}/.git || echo gone", 30.0, None
+                b.login, f"test -e {b.worktree}/.git || echo gone", 30.0, None
             )
         except subprocess.TimeoutExpired:
             continue
@@ -52,6 +52,6 @@ def retire_gone_trees(
         )
         manifest_mod.save(run, root=root)
         say(
-            f"{b.batch} on {b.host}: its tree {b.worktree} is gone and its issues are "
+            f"{b.batch} on {b.login}: its tree {b.worktree} is gone and its issues are "
             f"closed, so the sweep records it removed; branch {b.branch} is left as it is"
         )

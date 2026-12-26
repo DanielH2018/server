@@ -282,8 +282,8 @@ Neither host lands a PR that waits on an operator ruling: the reviewer's `operat
 an unchecked operator box, or hold wording in the body
 (`scripts/dev/fanout_lib/operator_hold.py:hold`). A daniel-box batch held that way ends
 `needs input: operator ruling asked`.
-On daniel-server it does so only when the PR passes that same rule
-(`scripts/dev/fanout_lib/review/review_ci.py:server_lands`); a PR that rule holds stays a
+On daniel-server, and for a batch run as `claude` on either host, it does so only when the PR passes that same rule
+(`scripts/dev/fanout_lib/review/review_ci.py:pipeline_lands`); a PR that rule holds stays a
 draft for a person to land. A PR held only because it could not be read or its head moved is
 marked ready, and the pipeline waits for its CI with `cc-wait gh-ci --pr`.
 The landing marks the draft ready, or a landing batch tests it with other drafts, so the PR's
@@ -315,11 +315,26 @@ scripts/dev/fanout.py stats --dir <state dir> ...`, once per user whose records 
 `--by-rung` for one row per implementer rung, with its outcomes, fix rounds, landing verdicts
 and spend.
 
-Each batch's branch is `worktree-fanout-<batch>`, the name used throughout this skill. Run as
-the `claude` agent user, the dispatcher names it `worktree-claude+fanout-<batch>` instead.
-That user's login profile sets `CLAUDE_WORKTREE_PREFIX`, and the agent branch fence lets its
-GitHub account push only `worktree-claude+**`. Substitute that name in the commands
-below.
+**An ordinary batch runs as the `claude` user, and a batch that needs the operator's rights runs
+as the operator.** `launch` decides per batch, on the hosts
+`scripts/dev/fanout_lib/account.py:AGENT_HOSTS` names, and its launch line prints
+`claude@<host>` for the first kind. A batch stays on the operator's account when its issues cite
+`secrets/`, the `ui` marker, or a path that waits on a person before it lands
+(`scripts/dev/fanout_lib/routing.py:route`). `--as-operator` puts a whole launch there. Use it
+when an issue will plainly change such a path and does not cite it. `launch` refuses a batch
+whose earlier open PR is on the other account's branch: land or close that PR first.
+
+A `claude` batch differs in four ways:
+
+- Its branch is `worktree-claude+fanout-<batch>`, not `worktree-fanout-<batch>`. Substitute that
+  name in the commands below.
+- Its worktree is under `/var/lib/claude/server/`. Run nothing there from this session: no git,
+  no script. To run a command there, such as a push, run it as that user with
+  `ssh claude@<host>`.
+- It opens no issue. When it ends, read `## Found and not fixed` in its PR body and the findings
+  in its review comment. Check each one against the code it cites. File each real one that
+  `CLAUDE.md`, *Review & Findings*, says to file, in your own words: never paste the batch's text.
+- Its PR is landed as `claude` (step 4).
 
 Watch the run with a Monitor (`timeout_ms` 1800000) running `cc-wait fanout <run-id>
 [<run-id> …] --budget 1740`, and re-arm it if it exits 75. Do not write the `while … status …
@@ -686,6 +701,17 @@ reads `done` or `operator` re-runs nothing (`land-after-merge`, *Reading the ver
 
 Done when: every agent has either landed (a `VERDICT:` line) or is still queued on the lock, and
 none has been reported failed on a resume-point exit.
+
+### A PR of the `claude` user's
+
+`place status` prints the command that lands one, which starts `ssh claude@daniel-box`. Run that
+command, not a plain `land.sh`: it hands the PR to the lander that holds the approval list. When
+that landing ends `refused` with cause `needs-approval`, the PR changes a listed path. Read its
+whole diff. If it is sound, land it with a plain `land.sh --pr <n>` from this session, and name
+the PR and the path in the report. If it is not, fix the branch or abandon the batch. Never give
+the operator's approval on the PR, and never run the plain form before that refusal. If the
+classifier denies the plain form, stop and report the PR to the operator
+(`docs/claude/sessions/claude-agent-user.md`, *The approval floor*).
 
 ## 5. Report
 

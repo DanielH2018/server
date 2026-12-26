@@ -686,18 +686,18 @@ week. A host that lists the `claude-code` component lists
 
 ## Autonomous-role contract (`claude-fanout-server-lander`, the rulings on server batches' PRs)
 
-This timer lands nothing. It says who each unlanded daniel-server PR waits on, sweeps finished
-batches' worktrees and pages for a project with no coordinator. A daniel-server review batch
+This timer lands nothing. It says who each unlanded PR waits on, for the batches of
+daniel-server and of the agent user on each host, sweeps finished
+batches' worktrees and pages for a project with no coordinator. Each of those review batches
 lands its own draft when `scripts/dev/fanout_lib/own_surface.py:pr_problems` passes it, and the
 session that coordinates the batch lands every other PR. The unit, the subcommand `land-server`
 and the state directory keep the names they had when the timer also landed PRs, because the unit
 ships in a host package and the code in the checkout, and a rename would fail each pass between
-the two. A batch run as `claude` is held with
-`scripts/dev/fanout_lib/own_surface.py:AGENT_HOLD`, and only a `land.sh` run as `claude` on
-daniel-box lands it.
+the two.
 
 - **Scope:** every 10 minutes, `fanout.py land-server` reads the review records of the last 48
-  hours from daniel-server in one ssh call, reads the repo's open PRs in one `gh` call, and
+  hours from each login in `scripts/dev/fanout_lib/autoland.py:LOGINS`, one ssh call per login,
+  reads the repo's open PRs in one `gh` call, and
   prints one ruling for each PR both name
   (`scripts/dev/fanout_lib/autoland.py:problems`). An eligible PR comes from a batch that ran
   its review phase, ended `pr`, passed its CI gate and left no finding. It is still at
@@ -740,13 +740,13 @@ daniel-box lands it.
   names no reason for an unlanded server PR, nothing sweeps the worktrees, and no page names a
   project with no coordinator. `fanout.py land-server --dry-run` judges and logs, and writes
   nothing.
-- **Authoritative sources:** daniel-server's review records under
-  `~/.local/state/fanout-review/`, and the open PRs as `gh pr list` reads them at this pass.
+- **Authoritative sources:** the review records under `~/.local/state/fanout-review/` at each
+  login, and the open PRs as `gh pr list` reads them at this pass.
 - **Abort valves:** none for the rulings, which change nothing outside daniel-box. The sweep
   keeps `clean`'s refusals, named above.
 - **Evidence:** `journalctl -u homelab-claude-fanout-server-lander` has one line per candidate PR,
-  `eligible` or `ineligible` with the reason. An unreadable daniel-server logs a line and exits 0, because the host is off for
-  maintenance; an unreadable GitHub exits 1 and pages. A pass that read both also writes
+  `eligible` or `ineligible` with the reason. An unreadable login logs a line and exits 0, because the host may be off for
+  maintenance; an unreadable GitHub exits 1 and pages. A pass that read every login and GitHub also writes
   `homelab_awaiting_operator{reason}` and its `_oldest_seconds` twin to
   `/var/lib/node-exporter-textfile/fanout_operator_waits.prom`: the PRs and batches that wait
   on a person (`scripts/dev/fanout_lib/operator_waits.py`). `FanoutBatchNeedsInput` pages on

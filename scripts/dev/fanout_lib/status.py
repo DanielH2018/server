@@ -19,9 +19,11 @@ from lib.exit_codes import (
 )
 from deploy_tools.land_lib.detach import batch_log_path, trusted_dir_test
 from dev.fanout_lib import operator_waits
+from dev.fanout_lib.account import OWN, Account
 from dev.fanout_lib.batch_state import BatchState, tier
 from dev.fanout_lib.branch_pr import PR_URL, BranchPrs, own_pr
 from dev.fanout_lib.brief import LANDS, lands
+from dev.fanout_lib.land_result import reland_command
 from dev.fanout_lib.lander_read import rulings, rulings_command
 from dev.fanout_lib.manifest import Batch, Manifest
 from dev.fanout_lib.transport import Tools
@@ -38,7 +40,7 @@ SSH_FAILED = 255
 # The brief's *Finishing* section names both prefixes. `.claude/hooks/fanout-stop.py` copies both
 # patterns (hooks stay stdlib-only); a test holds the copies equal.
 BLOCKER = re.compile(r"(?im)^(?:needs input|failed):")
-# A batch on the landing host owes a VERDICT line: a PR URL alone never says it merged and deployed.
+# A batch that lands its own PR owes a VERDICT line: a PR URL alone never says it merged and deployed.
 # `.claude/hooks/fanout-stop.py` copies this pattern too.
 VERDICT = re.compile(r"(?m)^VERDICT:")
 RESULT_TYPE = "result"
@@ -46,18 +48,17 @@ RESULT_TYPE = "result"
 
 PARKED_LINE = re.compile(r"(?im)^parked:")
 NEXT_STEP = {
-    "lander-surface": "land it with land.sh",
+    "lander-surface": "{land}",
     "operator-step": "pass its operator step to the operator",
     "findings-remain": "read the findings in its review comment",
     "needs-input": "read the batch's final message",
-    "head-moved": "read the commits pushed since the review, then land it with land.sh",
-    "ci-gate": "read its PR's checks, then land it with land.sh once they pass",
-    "review-incomplete": "review its diff, then land it with land.sh",
-    "agent-lands": "land it with land.sh as that agent user on daniel-box",
+    "head-moved": "read the commits pushed since the review, then {land}",
+    "ci-gate": "read its PR's checks, then {land} once they pass",
+    "review-incomplete": "review its diff, then {land}",
 }
 # The same, for a PR ruled eligible, and for one with no ruling or one `reason_of` does not name.
-ELIGIBLE_STEP = "land it with land.sh"
-UNRULED_STEP = "read its body and its review comment for an operator step, then land it with land.sh"
+ELIGIBLE_STEP = "{land}"
+UNRULED_STEP = "read its body and its review comment for an operator step, then {land}"
 
 
 @dataclass(frozen=True)
@@ -67,8 +68,8 @@ class BatchStatus:
     Attributes:
         batch: the batch id.
         state: the batch's `BatchState`.
-            `done` means the final text carries a PR URL, and on the landing host a verdict
-            with it.
+            `done` means the final text carries a PR URL, and for a batch `brief.lands` names a
+            verdict with it.
         pr_url: the PR the final text names, or empty.
         final_text: the session's own `result` string, or empty.
         exit_code: the unit's ExecMainStatus, or None when it could not be read.
@@ -107,7 +108,7 @@ class BatchStatus:
 
 
 def _one(b: Batch) -> str:
-    logs = batch_log_path(b.worktree)
+    logs = batch_log_path(b.worktree, b.user)
     return (
         f"{unit_props_command(b)}; "
         f"echo '--- stderr'; tail -c 2000 {b.worktree}/.fanout/stderr.log 2>/dev/null; "
@@ -231,9 +232,9 @@ def parse_status(batches: Sequence[Batch], stdout: str) -> list[BatchStatus]:
                 # on the full PR URL, which reads as `done` on daniel-server. `m` still fills the PR
                 # url below.
                 state = named
-            elif m and lands(b.host, b.repo) and not landed:
-                # Another repo's batch stops at the PR on every host, so its PR URL is the finish;
-                # elsewhere a PR URL only means `gh pr create` returned.
+            elif m and lands(b.host, b.repo, b.account) and not landed:
+                # Any other batch stops at the PR, so its PR URL is the finish; here a PR URL only
+                # means `gh pr create` returned.
                 state = BatchState.NO_VERDICT
             elif m:
                 state = BatchState.DONE
@@ -349,10 +350,10 @@ def status_line(
 ) -> tuple[str, int]:
     """Render one batch's status line, and the exit tier it contributes.
 
-    A batch on the landing host reads `no-verdict` rather than `done` when nothing — not its
+    A batch `brief.lands` names reads `no-verdict` rather than `done` when nothing — not its
     final text, not its `land<n>.log` — carries a `VERDICT:` line: the PR was opened and the
-    landing it owes did not finish. A daniel-server batch stops at `gh pr create`, so a PR url
-    alone is `done` there.
+    landing it owes did not finish. Any other batch stops at `gh pr create`, so a PR url alone is
+    `done` there.
 
     A `no-report` batch is reconciled here rather than left as it was parsed: `merged_pr`
     is the only oracle that can tell a batch which finished and removed its own worktree
@@ -361,7 +362,7 @@ def status_line(
 
     Args:
         s: the parsed status.
-        host: the host the batch ran on, for the line's prefix.
+        host: where the batch ran (`Batch.login`), for the line's prefix.
         branch: the batch's branch, the key `merged_pr` is asked about.
         merged_pr: (branch, repo) -> merged PR url, or "" when GitHub knows of none.
         one_line: collapse the agent's final text to one line.
@@ -428,16 +429,16 @@ def exit_tier(tiers: Iterable[int]) -> int:
 def host_statuses(
     batches: Sequence[Batch], tools: Tools
 ) -> list[tuple[Batch, BatchStatus | None]]:
-    """Each batch with its parsed status, one read per host; None where the host was not read.
+    """Each batch with its parsed status, one read per login; None where it was not read.
 
-    A host is not read when the call times out or ssh cannot connect. Any other non-zero exit
+    A login is not read when the call times out or ssh cannot connect. Any other non-zero exit
     is a read: the status command exits 1 on a host that has no landing logs.
     """
     out: list[tuple[Batch, BatchStatus | None]] = []
-    for host in sorted({b.host for b in batches}):
-        mine = [b for b in batches if b.host == host]
+    for login in sorted({b.login for b in batches}):
+        mine = [b for b in batches if b.login == login]
         try:
-            proc = tools.run(host, status_command(mine), STATUS_TIMEOUT_S, None)
+            proc = tools.run(login, status_command(mine), STATUS_TIMEOUT_S, None)
         except subprocess.TimeoutExpired:
             proc = None
         if proc is None or proc.returncode == SSH_FAILED:
@@ -451,13 +452,24 @@ def _pr_number(url: str) -> str:
     return url.rstrip("/").rsplit("/", 1)[-1]
 
 
-def with_ruling(s: BatchStatus, ruling: str | None) -> BatchStatus:
-    """A server batch that stopped at its PR, read as whose the PR is.
+def landing_step(step: str, pr: str, account: Account) -> str:
+    """`step` with how the coordinator lands PR number `pr` of a batch that ran as `account`."""
+    how = "land it with land.sh"
+    if account.prefix != OWN.prefix:
+        how = f"land it as {account.user}: `{reland_command(pr, account)}`"
+    return step.format(land=how)
+
+
+def with_ruling(
+    s: BatchStatus, ruling: str | None, account: Account = OWN
+) -> BatchStatus:
+    """A batch that stopped at its PR, read as whose the PR is.
 
     Args:
         s: the status of a `done` batch whose PR no landing of its own took.
         ruling: why the timer's newest pass ruled the PR ineligible, "" for an eligible PR, or
             None when it did not name the PR.
+        account: the user the batch ran as.
 
     Returns:
         `landed` when GitHub holds the PR as merged, else `needs-input` naming the next step:
@@ -473,7 +485,9 @@ def with_ruling(s: BatchStatus, ruling: str | None) -> BatchStatus:
     state = (
         "may be merged, GitHub did not answer" if s.pr_unconfirmed else "is not landed"
     )
-    text = f"needs input: #{_pr_number(s.pr_url)} {state}; {step}."
+    number = _pr_number(s.pr_url)
+    step = landing_step(step, number, account)
+    text = f"needs input: #{number} {state}; {step}."
     if ruling:
         text += f" Its ruling: {ruling}"
     return dataclasses.replace(
@@ -484,12 +498,12 @@ def with_ruling(s: BatchStatus, ruling: str | None) -> BatchStatus:
 def _stopped_at_pr(b: Batch, s: BatchStatus) -> bool:
     """Whether `s` is a batch of this repo whose PR its coordinator lands.
 
-    A batch on a host that does not land, `done`, with no verdict of its own: a batch that
+    A batch `brief.lands` does not name, `done`, with no verdict of its own: a batch that
     landed its own draft ends on its `VERDICT:` line or parks.
     """
     return (
         b.repo == SERVER
-        and not lands(b.host, b.repo)
+        and not lands(b.host, b.repo, b.account)
         and s.state == BatchState.DONE
         and bool(s.pr_url)
         and not VERDICT.search(s.final_text)
@@ -502,7 +516,7 @@ def with_rulings(
     asked_forge: bool = False,
     ruled: Mapping[str, str] | None = None,
 ) -> list[tuple[Batch, BatchStatus | None]]:
-    """`pairs` with each server batch that stopped at its PR read through `with_ruling`.
+    """`pairs` with each batch that stopped at its PR read through `with_ruling`.
 
     One read on the landing host covers every such batch. A read that fails or times out rules
     on no PR.
@@ -528,7 +542,7 @@ def with_rulings(
         if s is not None and _stopped_at_pr(b, s):
             ruling = ruled.get(_pr_number(s.pr_url))
             if asked_forge or ruling is not None:
-                s = with_ruling(s, ruling)
+                s = with_ruling(s, ruling, b.account)
         out.append((b, s))
     return out
 
@@ -603,7 +617,7 @@ def collect(
 
     for b in run.batches:
         if b.removed_at:
-            line = f"{b.batch} on {b.host}: cleaned ({b.removed_at})"
+            line = f"{b.batch} on {b.login}: cleaned ({b.removed_at})"
             rows.append(row(b, BatchState.CLEANED, line))
     live = [b for b in run.batches if not b.removed_at]
     read: list[tuple[Batch, BatchStatus | None]] = []
@@ -616,12 +630,12 @@ def collect(
     # After `with_own_pr`, so the ruling is read for the batch's own PR.
     for b, st in with_rulings(read, tools, asked_forge=True):
         if st is None:
-            line = f"{b.batch} on {b.host}: host not read"
+            line = f"{b.batch} on {b.login}: host not read"
             rows.append(row(b, BatchState.UNREAD, line))
             tiers.append(FANOUT_PLACE_UNREAD)
             continue
         # Already reconciled, so `status_line` must not ask the forge a second time.
-        line, tier = status_line(st, b.host, b.branch, lambda *_: "", one_line, b.repo)
+        line, tier = status_line(st, b.login, b.branch, lambda *_: "", one_line, b.repo)
         tiers.append(tier)
         rows.append(row(b, st.state, line, st))
     return rows, exit_tier(tiers)

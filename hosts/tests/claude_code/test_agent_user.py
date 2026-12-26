@@ -13,9 +13,9 @@ Run: uv run pytest hosts/tests/claude_code/test_agent_user.py
 import re
 
 from _helpers import REPO
-from _setup_render import render_component_text
+from _setup_render import CLAUDE_CODE, render_component_text, role_context
 from deploy_tools.land_lib.options import HANDOFF_ENV
-from dev.fanout_lib.launch import PROFILE_ENV
+from dev.fanout_lib.account import AGENT, PROFILE_ENV
 from renderer.renderer_lib import host as host_mode
 
 
@@ -58,10 +58,24 @@ def test_the_login_profile_points_the_hook_shim_at_the_agents_own_clone_and_uv()
     )
 
 
+def test_the_fanouts_agent_account_is_the_user_this_component_builds() -> None:
+    settings = role_context(CLAUDE_CODE)
+    assert (AGENT.user, AGENT.home, AGENT.checkout, AGENT.prefix, AGENT.author) == (
+        settings["claude_code_agent_user"],
+        settings["claude_code_agent_user_home"],
+        settings["claude_code_agent_user_clone_dir"],
+        settings["claude_code_agent_worktree_prefix"],
+        settings["claude_code_agent_github_login"],
+    )
+    profile = render_component_text("claude-code", "agent-user-profile.j2")
+    exports = dict(re.findall(r"^export (\w+)=(\S+)$", profile, re.M))
+    assert dict(AGENT.environment) == {name: exports[name] for name in PROFILE_ENV}
+
+
 def test_a_fanout_unit_the_agent_starts_carries_every_export_of_its_login_profile() -> (
     None
 ):
-    """A `systemd-run --user` unit reads no profile, so `launch.PROFILE_ENV` forwards each export."""
+    """A `systemd-run --user` unit reads no profile, so `account.PROFILE_ENV` forwards each export."""
     # fact: docs/claude/sessions/claude-agent-user.md#The fan-out agent on daniel-server
     exported = set()
     for lander in (True, False):

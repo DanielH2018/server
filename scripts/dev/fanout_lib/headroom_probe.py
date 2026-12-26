@@ -17,7 +17,9 @@ one gate a drained landing queue clears, and a deep queue reads `full` before an
 the detail: launch goes ahead without the gate then, but an unreadable count is no proof
 that the queue drained, and a wait that ended `room` on it sent launches to a refusal.
 The gates that read issue bodies (labels, solo-only, shared files, a live claim) are not
-read: no wait clears them.
+read: no wait clears them. A placeholder is placed as an ordinary batch, which runs as the agent
+user where there is one (`fanout_lib.routing`), so a batch only the operator can run may be
+refused where this reads `room`.
 
 A launch holds `fanout_lib.launch_lock` while it places. A read taken then would count the
 manifests before that launch saved its batches, so the probe reads nothing and reports `full`
@@ -40,8 +42,8 @@ A host that cannot be read drops out, as in launch, and is named in the detail. 
 host, or an unreadable GitHub signing-key list, is a failed read: the probe exits 1 and
 cc-wait retries it.
 
-A FRESH READ EVERY TIME. Each read spends one HTTP GET to deploy-ui, one ssh connection to
-daniel-server and one `gh api` call, at a 120s interval. The source does not declare `remote`, so cc-wait never answers a
+A FRESH READ EVERY TIME. Each read spends one HTTP GET to deploy-ui, one ssh connection for each
+login but the launcher's own and two `gh api` calls, at a 120s interval. The source does not declare `remote`, so cc-wait never answers a
 wait from another wait's reading. The ssh connection goes through the transport's
 control socket (`lib.ssh.control_dir`), which a `launch` started within `MUX_PERSIST_S` reuses
 rather than opening another against `ufw limit ssh`.
@@ -59,6 +61,7 @@ from dev.fanout_lib import manifest as manifest_mod
 from dev.fanout_lib import place
 from dev.fanout_lib.launch_gates import over_landing_queue
 from dev.fanout_lib.placement import HostReading
+from dev.fanout_lib.routing import Routing
 from dev.fanout_lib.transport import HOSTS, Tools, registered_keys
 from lib.cli_help import ArgumentParser, refuse_help_under_describe
 from lib.exit_codes import FANOUT_PLACE_NO_SIGNING_HOST
@@ -92,12 +95,19 @@ def _decide(
     good: list[HostReading],
     pin: str | None,
     root: Path,
-    multiplexed: bool,
+    tools: Tools,
 ) -> tuple[list[tuple[str, str]] | None, list[str]]:
     """`place.placement`'s answer, with the errors it printed instead of printing them."""
     err = io.StringIO()
     with contextlib.redirect_stderr(err):
-        placed = place.placement(names, good, pin, root, multiplexed)
+        placed = place.placement(
+            names,
+            good,
+            pin,
+            root,
+            tools.multiplexed(),
+            Routing(tools.agent_hosts).user_of,
+        )
     return placed, _messages(err.getvalue(), "error")
 
 
@@ -140,7 +150,7 @@ def read(
     if isinstance(good, int):
         raise Unreadable(" | ".join(warnings) or "no host could be read")
     names = [str(n) for n in range(1, batches + 1)]
-    placed, errors = _decide(names, good, pin, root, tools.multiplexed())
+    placed, errors = _decide(names, good, pin, root, tools)
     if placed is not None:
         where = ", ".join(sorted({host for _, host in placed}))
         detail = f"{batches} batch(es) would place on {where}"

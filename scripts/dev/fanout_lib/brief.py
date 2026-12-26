@@ -8,6 +8,7 @@ import re
 from collections.abc import Collection, Sequence
 
 from deploy_tools.land_lib import detach
+from dev.fanout_lib.account import Account
 from dev.fanout_lib.branch_pr import OpenPr
 from dev.fanout_lib.target import (
     SERVER,
@@ -123,15 +124,16 @@ def _snapshot_root(batch: str, target: Target) -> str:
     return f"{_worktree_path(batch, target)}/.fanout/server"
 
 
-def lands(host: str, repo: str = SERVER) -> bool:
-    """Whether a batch in `repo` on `host` lands its own PR with `land.sh`.
+def lands(host: str, repo: str, account: Account) -> bool:
+    """Whether a batch in `repo` that runs as `account` on `host` lands its own PR, whatever it changes.
 
-    Only this repo's batches on the deploy host do. `land.sh` serves
-    this repo alone, and another repo lands through its own tooling, run by the orchestrator.
+    Only the operator's batches of this repo on the landing host do. `land.sh` serves this
+    repo alone, and another repo lands through its own tooling, run by the orchestrator. Every
+    other batch of this repo lands only a PR `review_ci.pipeline_lands` passes.
     `status` and `.claude/hooks/fanout-stop.py` read the same answer: the first from this
     function, the second from whether the brief carries the `land.sh` command.
     """
-    return repo == SERVER and host == LANDS
+    return repo == SERVER and host == LANDS and not account.prefix
 
 
 def fence_for(text: str) -> str:
@@ -209,10 +211,10 @@ PR with `gh pr create` and STOP there: **do not merge**, and do not run the repo
 script. Run no command that closes an issue: the orchestrator lands each PR in turn and
 records its issues as fixed once it has landed. Print the PR URL as the last line of your final message.
 """
-    if host == LANDS:
+    if lands(host, target.repo, target.account):
         # `--log-dir`, not $CLAUDE_JOB_DIR, which may be unset for a headless `claude -p` under
         # systemd-run. The directory outlives the worktree, and `status.py` greps it for the verdict.
-        log_dir = detach.batch_log_path(_worktree_path(batch))
+        log_dir = detach.batch_log_path(_worktree_path(batch, target))
         return f"""## Landing
 Land with ONE command (the `land-after-merge` skill); do not hand-poll CI. `land.sh --detach`
 forks the landing into its own logfile and returns, and `cc-wait land` waits on it:
@@ -231,10 +233,10 @@ Close a fixed issue with exactly `findings.py close <n> --fixed --pr <n>`; `--re
 `--accepted` are operator-only.
 
 {APPLY_OWED}"""
-    return f"""## Landing
-This host is {host}, not the deploy host. Open the PR with `gh pr create --draft` and STOP there:
+    return """## Landing
+Another session lands this batch's PR. Open the PR with `gh pr create --draft` and STOP there:
 **do not merge**, do not deploy, do not run the land script, and run no command that closes an
-issue. Print the PR URL as the last line of your final message. A {LANDS} session lands it.
+issue. Print the PR URL as the last line of your final message.
 """
 
 
@@ -245,7 +247,7 @@ def drafts_pr(target: Target) -> bool:
     review runs, so CI on the first push was wasted: from 2026-10-16 to 2026-10-18, 27 PR runs
     were cancelled by such a push, and 50 more finished on a head such a push replaced.
     After a completed review, `review_ci.land_draft` lands the draft unless `operator_hold.hold`
-    holds it, on daniel-server only when `review_ci.server_lands` passes it. A PR held for a
+    holds it or `review_ci.pipeline_lands` leaves it. A PR held for a
     person (`Record.person_lands`) stays a draft until that person's `land.sh`, and
     `review_ci.ready_gate` marks any other PR ready. Another repo's CI does not
     skip drafts, so a draft there would save no run.
@@ -274,7 +276,7 @@ Print the PR URL as the last line of your final message.
 def _finishing(host: str, target: Target = SERVER_TARGET, review: bool = False) -> str:
     # Only the landing host can owe a host apply, so only its brief names the heading; a review
     # batch's pipeline runs `land.sh` itself.
-    if lands(host, target.repo) and not review:
+    if lands(host, target.repo, target.account) and not review:
         # The landing host owes a VERDICT line as well as a PR; the hook and `status` both check for
         # it.
         after = (
@@ -290,6 +292,40 @@ The batch is finished when your final message ends with the PR URL, {after}. If 
 get there, end with one line starting `needs input:` or `failed:` that names the blocker. Any
 other final message is a progress report: a Stop hook sends you back to work, and
 `fanout.py place status` reports the batch `no-pr` rather than `done`.
+"""
+
+
+FILE_IT = """File it with {findings} (flags: `findings.py open --help`) when it affects a service, its
+data, access, security or something the operator sees or uses, or when it stopped a deploy or a
+landing. Any other fault, such as one in a check, a test, a script or a doc that serves only
+Claude's own work, gets one line in the PR body and no issue. Judge by what the fault touches,
+never by its severity.
+A problem with this batch's own setup gets that line too: a file or command this brief names that
+is missing, a credential that fails, a tool that returned nothing where it should have answered.
+File it only when it stopped the batch.
+Name a filed issue in the PR body as `Filed for later: #N`."""
+
+NOT_FIXED_HEADING = "Found and not fixed"
+# `review.leftovers` follows the same rule for what the review leaves.
+LIST_IT = f"""Open no issue: a batch run as this user files none. Give each fault one entry under a
+`## {NOT_FIXED_HEADING}` heading in the PR body, with its file and line, what goes wrong and how
+bad it is. The session that launched this batch reads that section and files what belongs in the
+register. The repo is public, so describe a security weakness only as a `needs input:` line that
+says one was found and names the file."""
+
+
+def _runs_as(account: Account) -> str:
+    """The section that tells a batch of another user than the operator what it cannot do."""
+    if not account.prefix:
+        return ""
+    return f"""
+## The user you run as
+You run as the `{account.prefix}` user, and your GitHub login is `{account.author}`. You have no
+`sudo` and no key that decrypts `secrets/`, and GitHub refuses a push of yours that changes
+`.github/workflows/`. A PR that changes the lander, the shared libraries, the agent's rules or a
+path on the lander's approval list waits for a person, so change one only when the issue needs
+it. When the work cannot be done without one of these, stop and end with a `needs input:` line
+that names it.
 """
 
 
@@ -530,7 +566,7 @@ def render_brief(
     Returns:
         The full brief text.
     """
-    branch = branch_name(batch)
+    branch = branch_name(batch, target.account)
     numbers = " ".join(str(i.number) for i in issues)
     bodies = "\n\n".join(_issue_block(i) for i in issues)
     health_block = (
@@ -563,7 +599,7 @@ def render_brief(
 
 You are a headless agent in the worktree `{branch}` of {target.checkout}, {start}.
 Work the issues below to a PR.
-{resumed}
+{_runs_as(target.account)}{resumed}
 ## Claim
 The dispatcher has already claimed issues {numbers} for this batch. Do not claim them again. It
 has posted the `Worked by` comment naming your branch on each of them.
@@ -583,17 +619,9 @@ has posted the `Worked by` comment naming your branch on each of them.
 {_review_landing(target) if review else _landing(host, batch, target)}
 {_finishing(host, target, review)}
 ## Anything you do not fix
-File it with {findings} (flags: `findings.py open --help`) when it affects a service, its
-data, access, security or something the operator sees or uses, or when it stopped a deploy or a
-landing. Any other fault, such as one in a check, a test, a script or a doc that serves only
-Claude's own work, gets one line in the PR body and no issue. Judge by what the fault touches,
-never by its severity.
-A problem with this batch's own setup gets that line too: a file or command this brief names that
-is missing, a credential that fails, a tool that returned nothing where it should have answered.
-File it only when it stopped the batch.
-Name a filed issue in the PR body as `Filed for later: #N`. A closing keyword before the number,
-such as close, fixes or resolved, with or without a colon, closes that issue when the PR merges,
-whatever the sentence around it says.
+{LIST_IT if target.account.prefix else FILE_IT.format(findings=findings)}
+A closing keyword before an issue number, such as close, fixes or resolved, with or without a
+colon, closes that issue when the PR merges, whatever the sentence around it says.
 The landing refuses a body that carries one before it arms the merge.
 
 {ISSUES_HEADING}

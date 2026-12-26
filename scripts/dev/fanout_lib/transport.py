@@ -17,6 +17,7 @@ from pathlib import Path as _Path
 
 
 from dev.fanout_lib import signing
+from dev.fanout_lib.account import AGENT_HOSTS, OWN, Account
 from dev.fanout_lib.branch_pr import (
     branch_pr_argv,
     BranchPrs,
@@ -28,7 +29,7 @@ from dev.fanout_lib.branch_pr import (
 )
 from dev.fanout_lib.placement import READ_COMMAND, HostReading, parse_reading
 from dev.fanout_lib.manifest import Batch
-from dev.fanout_lib.target import SERVER, SERVER_CHECKOUT
+from dev.fanout_lib.target import SERVER
 from dev.fanout_lib.unit_state import appended_command, split_reply
 from dev.findings_lib.issue_model import Issue, parse_issue
 from dev.findings_lib.tracked_paths import tracked_files
@@ -36,8 +37,7 @@ from lib.gh import gh
 from lib.ssh import control_dir, ssh_argv
 
 HOSTS = ("daniel-box", "daniel-server")
-REPO = SERVER_CHECKOUT
-# Resolved from this file, not REPO: the orchestrator runs from its own worktree, whose copy is the
+# Resolved from this file, not `OWN.checkout`: the orchestrator runs from its own worktree, whose copy is the
 # one whose `--repo` it just used.
 FINDINGS = str(_Path(__file__).resolve().parents[1] / "findings.py")
 CONNECT_TIMEOUT_S = 8
@@ -45,12 +45,18 @@ READ_TIMEOUT_S = 20.0
 GH_TIMEOUT_S = 30.0
 # Above any count of PRs this repo has had open at once; `gh pr list` stops at 30 unasked.
 OPEN_PR_LIMIT = "1000"
-# The signing-key line rides the same connection because the ssh budget has none spare; it goes last
-# (`parse_reading` documents the order).
-HOST_READ_COMMAND = f"{READ_COMMAND}; {signing.signing_key_read_command(REPO)}"
 # A field dropped from this list would read as empty: no `labels` refuses every issue, no `comments`
 # drops every operator decision.
 ISSUE_FIELDS = "number,title,state,body,labels,comments,blockedBy"
+
+
+def host_read_command(account: Account) -> str:
+    """The headroom read `account` runs on a host, with its signing-key line last.
+
+    The key line rides the same connection because the ssh budget has none spare;
+    `parse_reading` documents the order.
+    """
+    return f"{READ_COMMAND}; {signing.signing_key_read_command(account.checkout)}"
 
 
 def this_host() -> str:
@@ -68,7 +74,8 @@ def _argv(
     """The argv to run `command` on `host`: local `bash -c` when `host` is `local_host`, else ssh.
 
     Args:
-        host: the target host.
+        host: the target host, or an `Account.login` that names another user on one. A login
+            is never `local_host`, so another user on this host is reached over ssh too.
         command: the shell command to run.
         local_host: the name `host` is compared against to decide local vs. remote.
         control: the control-socket directory, or None for a connection per call.
@@ -396,6 +403,7 @@ class Tools:
             per-run ssh budget `launch_gates.over_ssh_budget` enforces.
         landings: how many landings are in flight, for `launch_gates.over_landing_queue`.
         tracked: this repo's tracked files, which an issue's cited paths resolve against.
+        agent_hosts: the hosts whose ordinary batches `launch` starts as the agent user.
     """
 
     run: Callable[..., subprocess.CompletedProcess] = run_command
@@ -413,12 +421,13 @@ class Tools:
     multiplexed: Callable[[], bool] = ssh_multiplexed
     landings: Callable[[], int] = landings_in_flight
     tracked: Callable[[], Collection[str]] = tracked_files
+    agent_hosts: Collection[str] = () if OWN.prefix else AGENT_HOSTS
 
 
 def read_host(
-    tools: Tools, host: str, standing: Sequence[Batch] = ()
+    tools: Tools, host: str, standing: Sequence[Batch] = (), account: Account = OWN
 ) -> HostReading | str:
-    """Take the headroom reading for `host`, or return why it could not be taken.
+    """Take `account`'s headroom reading for `host`, or return why it could not be taken.
 
     Never guesses: an unreachable host, a timeout, or an unparseable reply all come back
     as a one-line string rather than a fabricated `HostReading`.
@@ -426,21 +435,22 @@ def read_host(
     Args:
         tools: the process boundary.
         host: the host to read.
-        standing: the host's uncleaned batches. Their unit states ride this same connection,
-            behind `unit_state.MARKER`, because the ssh budget has no connection to spare for
-            a read of their own. They come back on `HostReading.unit_states`.
+        standing: `account`'s uncleaned batches there. Their unit states ride this same
+            connection, behind `unit_state.MARKER`, because the ssh budget has no connection to
+            spare for a read of their own. They come back on `HostReading.unit_states`.
+        account: the user to read as. Its `systemctl --user` answers only for its own units.
     """
+    login = account.login(host)
+    command = host_read_command(account) + appended_command(standing)
     try:
-        proc = tools.run(
-            host, HOST_READ_COMMAND + appended_command(standing), READ_TIMEOUT_S, None
-        )
+        proc = tools.run(login, command, READ_TIMEOUT_S, None)
     except subprocess.TimeoutExpired:
-        return "%s: headroom read timed out" % host
+        return "%s: headroom read timed out" % login
     # The signing-key read always exits 0, so a non-zero status is the transport's own (ssh's 255);
     # a missing key prints an empty line, which the parse refuses.
     if proc.returncode not in (0, 1):
         return "%s: headroom read failed (%d): %s" % (
-            host,
+            login,
             proc.returncode,
             " ".join(proc.stderr.split()),
         )
@@ -449,7 +459,7 @@ def read_host(
         reading = parse_reading(host, reply)
     except ValueError as exc:
         return str(exc)
-    return dataclasses.replace(reading, unit_states=units)
+    return dataclasses.replace(reading, unit_states=units, user=account.user)
 
 
 def error_text(exc: BaseException) -> str:
@@ -463,7 +473,7 @@ def error_text(exc: BaseException) -> str:
 
 
 def registered_keys(tools: Tools) -> frozenset[str] | str:
-    """The account's registered signing keys, or a one-line reason they could not be read."""
+    """The accounts' registered signing keys, or a one-line reason they could not be read."""
     try:
         return tools.signing_keys()
     except (
@@ -472,7 +482,7 @@ def registered_keys(tools: Tools) -> frozenset[str] | str:
         ValueError,
     ) as exc:
         return (
-            "could not read the GitHub account's registered signing keys "
+            "could not read the GitHub accounts' registered signing keys "
             f"({error_text(exc)})"
         )
 
@@ -488,7 +498,7 @@ def verified_hosts(
 
     Args:
         readings: the candidate hosts' readings.
-        registered: the account's registered signing keys.
+        registered: the accounts' registered signing keys.
 
     Returns:
         The readings to place on, and one reason per host dropped — never the key itself.
@@ -496,7 +506,7 @@ def verified_hosts(
     keep: list[HostReading] = []
     reasons: list[str] = []
     for r in readings:
-        reason = signing.unverified_reason(r.host, r.signing_key, registered)
+        reason = signing.unverified_reason(r.login, r.signing_key, registered)
         if reason is None:
             keep.append(r)
         else:

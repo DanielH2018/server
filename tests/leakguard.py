@@ -118,7 +118,7 @@ drives.
 ## The agent user's profile variables are stripped the same way
 
 The `claude` agent user's login profile exports `RUN_HOOK_PROJECT_DIR` as its own clone, and
-`scripts/dev/fanout_lib/target.py` reads it into `SERVER_CHECKOUT` at import. The fan-out tests
+`scripts/dev/fanout_lib/account.py` reads it into `OWN` at import. The fan-out tests
 assert the primary checkout, so run as the agent user they went red while CI
 stayed green. A fixture cannot help, because the constant is computed at collection,
 before any fixture runs. `AGENT_PROFILE_VARS` is the set, stripped at load with the git hook

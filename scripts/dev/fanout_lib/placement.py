@@ -1,12 +1,17 @@
 """Pure placement over (host, cap, current, live_agents).
 
-Decides; does not fetch. The one read it needs is transport.HOST_READ_COMMAND — READ_COMMAND's
+Decides; does not fetch. The one read it needs is transport.host_read_command — READ_COMMAND's
 memory lines plus the signing-key line transport appends — run by transport.read_host.
 On the control-plane host, placement also holds a floor under the host's MemAvailable.
+
+A host has one reading per account a batch can run as there. Its reservations and its live-batch
+cap are counted once for the host, because both accounts' batches use the same memory.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+
+from dev.fanout_lib.account import account_of
 
 # DECIDED: 2.0 GiB per agent, just over the anon memory of the largest batch measured. The query is
 # `claude_fanout_batch_memory_bytes{kind="anon"}`; raise this if a week of it passes 2 GiB.
@@ -56,6 +61,7 @@ class HostReading:
             in fanout_lib.place (fanout_lib.signing) and, like live_agents, never scored here.
         mem_available_bytes: the host's MemAvailable, or None when the read had none. Scored
             only on CONTROL_PLANE_HOST, where None refuses the host.
+        user: the `fanout_lib.account` user that took the reading, "" for the launcher's own.
     """
 
     host: str
@@ -73,6 +79,12 @@ class HostReading:
     # Defaults to None, which refuses CONTROL_PLANE_HOST, so a reading built without it fails closed
     # there.
     mem_available_bytes: int | None = None
+    user: str = ""
+
+    @property
+    def login(self) -> str:
+        """Where the reading was taken: `host`, or `<user>@<host>` for another user."""
+        return account_of(self.user).login(self.host)
 
 
 class NoHeadroom(Exception):
@@ -80,7 +92,7 @@ class NoHeadroom(Exception):
 
 
 def parse_reading(host: str, stdout: str) -> HostReading:
-    """Parse transport.HOST_READ_COMMAND's seven-line output into a HostReading.
+    """Parse transport.host_read_command's seven-line output into a HostReading.
 
     The line order is READ_COMMAND's, with the signing key last: fleet current, fleet high,
     plane current, plane high, live-agent count, MemAvailable in kB (or `none`), signing key.
@@ -190,7 +202,7 @@ def _describe(
                 )
         else:
             shown = "uncapped"
-        parts.append("%s: %s (%d live agents)" % (r.host, shown, r.live_agents))
+        parts.append("%s: %s (%d live agents)" % (r.login, shown, r.live_agents))
     return "; ".join(parts)
 
 
@@ -200,6 +212,7 @@ def place(
     pins: Mapping[str, str] | None = None,
     reservation: int = RESERVATION_BYTES,
     slots: Mapping[str, int] | None = None,
+    user_of: Callable[[str, str], str] = lambda _batch, _host: "",
 ) -> list[tuple[str, str]]:
     """Assign each batch a host, most headroom first, spending one reservation per placement.
 
@@ -217,6 +230,8 @@ def place(
             host. A host at zero is skipped, so a batch falls back to the host with the next
             most headroom instead of being refused for the cap of the one it preferred. A
             host absent from the mapping is not capped here; None caps none.
+        user_of: which account's reading a batch is scored on, from the batch and the host. A
+            host with no reading by that account is no candidate for the batch.
 
     Returns:
         One (batch, host) pair per batch, in input order.
@@ -233,7 +248,7 @@ def place(
         pin = pins.get(batch)
         candidates = []
         for r in readings:
-            if pin and r.host != pin:
+            if (pin and r.host != pin) or r.user != user_of(batch, r.host):
                 continue
             if slots is not None and slots.get(r.host, 1) - placed_on[r.host] <= 0:
                 continue
