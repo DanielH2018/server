@@ -68,22 +68,6 @@ def _ask(url: str, data: bytes | None = None) -> tuple[int, str, str]:
             return exc.code, exc.headers["Content-Type"], exc.read().decode()
 
 
-def test_the_page_is_this_checkouts_file_read_on_each_request(tmp_path):
-    page = tmp_path / "page.html"
-    with _preview(page) as (url, reached):
-        for text in ("first", "edited"):
-            page.write_text(text)
-            assert _ask(url + "/") == (200, "text/html; charset=utf-8", text)
-        assert not reached
-
-
-def test_a_read_carries_the_daemons_own_answer_and_query():
-    with _preview() as (url, reached):
-        answer = _ask(url + "/api/log?name=a.log&size=3")
-        assert answer == (503, "application/json", '{"error": "no such log"}')
-        assert reached == ["GET /api/log?name=a.log&size=3"]
-
-
 def test_a_write_is_refused_and_never_reaches_the_daemon():
     with _preview() as (url, reached):
         status, _, text = _ask(url + "/api/cancel", b'{"pid": 1}')

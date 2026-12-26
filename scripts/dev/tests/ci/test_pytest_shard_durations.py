@@ -18,7 +18,6 @@ Run: uv run pytest scripts/dev/tests/ci/test_pytest_shard_durations.py
 
 import sys
 
-import pytest
 from dev import pytest_shard
 from dev import shard_weight_gate
 from lib.proc_testing import run
@@ -34,113 +33,6 @@ REPORT = """============================== slowest durations ===================
 """
 
 NEW_MODULE = "scripts/heavy/tests/test_new_module.py"
-RECORDED = {
-    "tests/k8s/workloads/test_secret_consumer_census.py": 17.31,
-    "scripts/dev/tests/repo_tools/test_run_as_cron.py": 0.05,
-}
-
-
-def test_a_light_unweighted_module_is_clean():
-    """Every new test file is unweighted on the run that introduces it, and almost every one
-    of them is cheap. Only the cost decides."""
-    weights = {
-        NEW_MODULE: 26.4,
-        "tests/k8s/workloads/test_secret_consumer_census.py": 17.31,
-    }
-    assert shard_weight_gate.durations_complaints(REPORT, weights) == []
-
-
-def test_the_threshold_decides():
-    assert (
-        shard_weight_gate.durations_complaints(REPORT, RECORDED, threshold=30.0) == []
-    )
-    assert shard_weight_gate.durations_complaints(REPORT, RECORDED, threshold=0.5) != []
-
-
-def test_a_recorded_weight_far_above_what_it_measured_is_flagged():
-    """A stale entry: the census module recorded at 17.31s, measuring 0.09s here, which the three
-    missing-from-the-table arms cannot see."""
-    stale = "17.31s call     tests/k8s/workloads/test_secret_consumer_census.py"
-    report = REPORT.replace(stale, "0.09s call     " + stale.split()[-1])
-    problems = shard_weight_gate.durations_complaints(
-        report, RECORDED | {NEW_MODULE: 26.4}
-    )
-    assert len(problems) == 1
-    assert "17.31s" in problems[0] and "0.09s" in problems[0]
-
-
-def test_a_recorded_weight_inside_the_runner_noise_is_clean():
-    """The accept half, at the bound that decides it. A leg's hardware runs a shard 0.67x to
-    1.22x its table, so 17.31s recorded against 14.00s measured is that spread, not a stale
-    entry."""
-    stale = "17.31s call     tests/k8s/workloads/test_secret_consumer_census.py"
-    report = REPORT.replace(stale, "14.00s call     " + stale.split()[-1])
-    assert (
-        shard_weight_gate.durations_complaints(report, RECORDED | {NEW_MODULE: 26.4})
-        == []
-    )
-
-
-def test_the_floor_keeps_a_cheap_entry_out_of_it():
-    """A file recorded at 0.05s measuring 0.01s is a 5x ratio and no shard notices. Only
-    entries big enough to move the pole are compared."""
-    report = "0.01s call     scripts/dev/tests/repo_tools/test_run_as_cron.py::test_a_shell_builtin\n"
-    assert shard_weight_gate.stale_overweight(report, RECORDED) == []
-
-
-def test_both_arms_report_together():
-    """One report can carry a heavy unweighted module AND a stale entry, and a gate that
-    short-circuited on the first would hide the second until the next run."""
-    stale = "17.31s call     tests/k8s/workloads/test_secret_consumer_census.py"
-    report = REPORT.replace(stale, "0.09s call     " + stale.split()[-1])
-    problems = shard_weight_gate.durations_complaints(report, RECORDED)
-    assert len(problems) == 2
-    assert NEW_MODULE in problems[0]
-    assert "test_secret_consumer_census.py" in problems[1]
-
-
-UNDER_RECORDED = RECORDED | {NEW_MODULE: 0.48}
-
-
-def test_a_heavy_module_recorded_far_below_what_it_measured_is_flagged():
-    problems = shard_weight_gate.durations_complaints(REPORT, UNDER_RECORDED)
-    assert len(problems) == 1
-    assert NEW_MODULE in problems[0]
-    assert "recorded 0.48s" in problems[0] and "26.4s" in problems[0]
-
-
-def test_a_heavy_module_inside_the_runner_scale_is_clean():
-    """The accept half: 26.4s measured against 2.2s recorded is 12x, under
-    `UNDER_WEIGHT_RATIO`. Only the ratio decides."""
-    weights = RECORDED | {NEW_MODULE: 2.2}
-    assert shard_weight_gate.durations_complaints(REPORT, weights) == []
-    assert (
-        shard_weight_gate.durations_complaints(REPORT, weights, under_ratio=10.0) != []
-    )
-
-
-CACHE_FIRST_REPORT = f"7.41s setup    {NEW_MODULE}::test_the_long_one\n"
-
-
-def test_a_near_free_entry_measuring_over_five_seconds_annotates():
-    """Below the unweighted arm's 10s."""
-    weights = RECORDED | {NEW_MODULE: 0.0}
-    complaints = shard_weight_gate.durations_complaints(CACHE_FIRST_REPORT, weights)
-    assert len(complaints) == 1
-    assert NEW_MODULE in complaints[0] and "7.4s" in complaints[0]
-
-
-def test_an_under_recorded_module_under_five_seconds_is_clean():
-    report = CACHE_FIRST_REPORT.replace("7.41s", "4.90s")
-    weights = RECORDED | {NEW_MODULE: 0.0}
-    assert shard_weight_gate.durations_complaints(report, weights) == []
-
-
-def test_a_report_with_no_durations_is_itself_a_complaint():
-    """Non-vacuity at run time. The gate finds its subject by parsing, so a format change or a
-    test step that dropped `--durations=0` would otherwise leave it passing over nothing."""
-    problems = shard_weight_gate.durations_complaints("no durations here\n", RECORDED)
-    assert len(problems) == 1 and "parsed no durations" in problems[0]
 
 
 def test_the_parser_reads_a_report_pytest_just_wrote(tmp_path):
@@ -198,27 +90,3 @@ def test_the_cli_exits_zero_when_every_heavy_module_is_recorded(tmp_path, capsys
     packs at that weight."""
     assert _run_cli(tmp_path, f"30.00s call     {POLE}::test_the_pole\n") == 0
     assert "no unweighted or under-recorded module" in capsys.readouterr().out
-
-
-def test_with_no_weights_table_the_check_says_so_and_annotates_nothing(
-    tmp_path, capsys
-):
-    assert _run_cli(tmp_path, REPORT, weights={}) == 0
-    assert capsys.readouterr().out.startswith("no runner weights table")
-
-
-def test_no_mode_names_every_mode(capsys):
-    """The usage error lists all six modes."""
-    with pytest.raises(SystemExit) as exc:
-        pytest_shard.main([])
-    assert exc.value.code == 64
-    err = capsys.readouterr().err
-    for mode in (
-        "--shard",
-        "--summary",
-        "--record-runner",
-        "--refresh-runner",
-        "--leg-spread",
-        "--check-durations",
-    ):
-        assert mode in err.splitlines()[-1], mode

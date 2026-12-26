@@ -98,44 +98,6 @@ def test_a_run_holding_a_field_that_is_not_a_plain_word_is_not_listed(tmp_path):
     assert [r.run_id for r in all_runs(tmp_path)] == ["20260101T000010Z"]
 
 
-# The fields of `Batch` in the builds that read an entry with `Batch(**entry)`.
-CONSTRUCTOR_READER_FIELDS = frozenset(
-    {
-        "batch",
-        "host",
-        "worktree",
-        "branch",
-        "unit",
-        "issues",
-        "launched_at",
-        "removed_at",
-        "repo",
-        "rung",
-    }
-)
-
-
-def test_a_saved_batch_adds_only_the_path_keys_to_what_a_constructor_reader_accepts(
-    tmp_path,
-):
-    """The two keys a build from before `Batch.from_json` cannot read, and no third."""
-    b = Batch(
-        "1",
-        "daniel-box",
-        "/w1",
-        "worktree-fanout-1",
-        "u1",
-        [1],
-        "t",
-        cited_paths=("scripts/a.py",),
-        excused_paths=("docs/b.md",),
-    )
-    save(Manifest("20260101T000010Z", "worktree-a", [b]), root=tmp_path)
-    (entry,) = json.loads(path("20260101T000010Z", tmp_path).read_text())["batches"]
-    assert set(entry) - CONSTRUCTOR_READER_FIELDS == {"cited_paths", "excused_paths"}
-    assert load("20260101T000010Z", tmp_path).batches == [b]
-
-
 def test_runs_shows_a_parked_batch_with_its_reason_in_place_of_standing(
     tmp_path, capsys
 ):

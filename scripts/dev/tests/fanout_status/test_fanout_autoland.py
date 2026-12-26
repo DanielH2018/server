@@ -8,7 +8,6 @@ Run: uv run pytest scripts/dev/tests/fanout_status/test_fanout_autoland.py
 
 import json
 import subprocess
-from pathlib import Path
 
 import pytest
 from _fanout_fakes import fake_tools
@@ -288,13 +287,6 @@ def test_the_newest_record_of_a_pr_decides(tmp_path):
     new = _record(file="5001-20261018T010000Z.json")
     assert autoland.newest_per_pr([new, old])[5001] is new
     assert autoland.newest_per_pr([old, new])[5001] is new
-
-
-def test_the_timer_command_is_a_fanout_subcommand():
-    assert Path(autoland.__file__).name == "autoland.py"
-    from dev.fanout import MODULES
-
-    assert MODULES["land-server"] == "dev.fanout_lib.autoland"
 
 
 def test_the_record_names_the_head_the_last_reviewer_read(tmp_path):

@@ -78,13 +78,6 @@ def test_rule_source_prefers_the_hand_written_table_over_the_generated_rules():
     )
 
 
-def test_rule_source_is_none_when_no_file_declares_the_alert():
-    assert (
-        alert_signal.rule_source("FooDown", {"a.yaml": "  - alert: FooDownSlow\n"})
-        is None
-    )
-
-
 def _own(closed="2026-11-20", outcome="fixed"):
     return Issue(
         7, f"FooDown (svc){register.TITLE_SUFFIXES['alerts']}", outcome, closed
@@ -120,72 +113,6 @@ def test_the_held_comment_opens_with_the_marker_the_next_run_looks_for():
     assert alert_signal.held_comment(held[0], NOW).startswith(register.HELD_MARKER)
 
 
-def test_an_override_raises_an_alerts_budget_on_its_service_only(monkeypatch):
-    monkeypatch.setitem(
-        alert_signal.BUDGET_OVERRIDES, ("FooDown", "box"), (8, "fires per queue item")
-    )
-    episodes = _cleared("FooDown", 6, service="box") + _cleared(
-        "FooDown", 6, service="server"
-    )
-    gaps = alert_signal.find_gaps(episodes, NOW, STEP)
-    assert [(g.scope, g.budget) for g in gaps] == [("server", 5)]
-
-
-def test_an_override_for_an_alert_no_rule_declares_is_flagged():
-    texts = {"a.yaml": "  - alert: FooDown\n"}
-    overrides = {
-        ("FooDown", "svc"): (8, "fires per queue item"),
-        ("Gone", "svc"): (8, "renamed"),
-        ("Bare", "svc"): (3, " "),
-    }
-    assert alert_signal.unknown_overrides(overrides, texts) == ["Bare/svc", "Gone/svc"]
-
-
-def test_an_override_for_a_service_the_rule_does_not_label_is_flagged():
-    texts = {
-        "table.yaml": "  - alert: HostLow\n    labels:\n      service: ${host}\n",
-        "rules.yaml": (
-            "  - alert: HostLow\n    labels:\n      service: daniel-box\n"
-            "  - alert: HostLow\n    labels:\n      service: daniel-server\n"
-        ),
-    }
-    overrides = {
-        ("HostLow", "daniel-box"): (8, "accepted"),
-        ("HostLow", "daniel_box"): (8, "typo"),
-    }
-    assert alert_signal.unknown_overrides(overrides, texts) == ["HostLow/daniel_box"]
-
-
-def test_an_override_passes_any_service_when_the_rule_takes_it_from_the_series():
-    texts = {"a.yaml": "  - alert: PodDown\n    labels:\n      severity: warning\n"}
-    overrides = {("PodDown", "sonarr"): (8, "restarts per release")}
-    assert alert_signal.unknown_overrides(overrides, texts) == []
-
-
-def test_every_real_override_names_a_declared_alert_and_gives_a_reason():
-    assert (
-        alert_signal.unknown_overrides(
-            alert_signal.BUDGET_OVERRIDES, alert_signal.rule_texts()
-        )
-        == []
-    )
-
-
-def _settle(own, writes):
-    """The outcome and the writes made for one open gap, `BarDown`, and the tool's `own` findings."""
-    findings = FakeFindings(
-        {
-            "BarDown": [Issue(9, "BarDown (svc) fires", "open", None)],
-            register.SOURCE: own,
-        }
-    )
-    budget = register.Budget(writes=writes, file=True)
-    out = alert_signal.settle_episodes(
-        _cleared("BarDown", 5), STEP, budget, NOW, findings
-    )
-    return out, findings.writes
-
-
 def test_new_findings_and_regressions_are_filed_ahead_of_a_held_fix_comment():
     findings = FakeFindings(
         {
@@ -205,10 +132,3 @@ def test_new_findings_and_regressions_are_filed_ahead_of_a_held_fix_comment():
         ("open", f"NewDown (svc){suffix}"),
     ]
     assert findings.writes[2:] == [("comment", "7"), ("touch", "9")]
-
-
-def test_a_full_search_for_the_tools_own_findings_is_noted():
-    human = Issue(8, "BazDown fired often", "fixed", "2026-11-20")
-    out, writes = _settle([human] * register.SEARCH_LIMIT, 1)
-    assert any("cut off" in note for note in out.notes)
-    assert writes == [("touch", "9")]

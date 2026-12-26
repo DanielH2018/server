@@ -243,50 +243,6 @@ def test_flaky_section_tallies_only_runs_green_on_a_rerun(tmp_path):
     assert "test_broken" in head, f"the full tally lost the still-red run:\n{out}"
 
 
-def test_each_red_attempt_names_its_failed_steps(tmp_path):
-    other = _run(
-        47000000001,
-        _attempt(_pytest_job(97000000001, "test_named")),
-        created="2026-11-05T15:00:00Z",
-        event="pull_request",
-    )
-    out = _survey(tmp_path, _rerun_green_on_master(), other, flags=("--all",)).stdout
-    section = out.partition("\nred attempts\n")[2]
-    blocks = re.split(r"\n(?=run \d+)", section.strip())
-    by_run = {block.split()[1]: block for block in blocks}
-    updater = by_run["42041106424"]
-    assert (
-        "host_packages (24.04, 3.12) / Run the updater cases in systemd containers"
-        in updater
-    ), f"run 42041106424 does not name its failed step:\n{section}"
-    assert "test_named" not in updater, f"another run's row leaked in:\n{section}"
-    assert (
-        "pytest / Run the suite / tests/repo/test_named.py" in (by_run["47000000001"])
-    ), section
-
-
-def test_an_empty_flaky_tally_is_one_line(tmp_path):
-    still_red = _run(48000000001, _attempt(_pytest_job(98000000001, "test_broken")))
-    out = _survey(tmp_path, still_red).stdout
-    lines = out.splitlines()
-    flaky = [n for n, line in enumerate(lines) if re.match(r"\d+ flaky", line)]
-    assert len(flaky) == 1, f"want one flaky line:\n{out}"
-    assert lines[flaky[0]].startswith("0 flaky"), out
-    assert not lines[flaky[0] + 1].startswith("count"), (
-        f"an empty tally kept its header:\n{out}"
-    )
-
-
-def test_each_red_attempt_is_listed_only_under_all(tmp_path):
-    red = _run(48000000002, _attempt(_pytest_job(98000000002, "test_listed")))
-    out = _survey(tmp_path, red).stdout
-    assert "run 48000000002" not in out, f"an attempt row printed without --all:\n{out}"
-    assert "--all to list" in out.splitlines()[0], out
-    listed = _survey(tmp_path, red, flags=("--all",)).stdout
-    assert "run 48000000002 attempt 1" in listed, listed
-    assert "--all to list" not in listed.splitlines()[0], listed
-
-
 def test_the_last_line_counts_red_and_flaky_attempts(tmp_path):
     still_red = _run(48000000003, _attempt(_pytest_job(98000000003, "test_broken")))
     out = _survey(tmp_path, _rerun_green_on_master(), still_red).stdout

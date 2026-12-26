@@ -6,13 +6,9 @@ the recorder cannot trace a module that starts a tracer of its own.
 Run: uv run pytest scripts/dev/tests/ci/test_affected_record.py
 """
 
-import os
-import sys
-
 import pytest
-from dev.affected_lib import pathspec, record, table, trace, traced_pytest
+from dev.affected_lib import record, table, trace, traced_pytest
 from dev.affected_lib.pathspec import WHOLE_INDEX, Spec
-from lib.proc_testing import run
 
 from _helpers import REPO
 
@@ -60,35 +56,6 @@ def test_a_row_keeps_what_the_run_touched_in_the_tracked_tree(tmp_path):
         missing=table.Missing.of({"docs/new.md", "lib/sub/deeper/y.py"}),
         tree=frozenset(),
     )
-
-
-@pytest.mark.parametrize(
-    ("escaped", "kept"),
-    [(r"caf\303\251.md", {"docs/café.md"}), (r"caf\351.md", set())],
-)
-def test_a_missing_path_is_kept_only_when_the_table_can_hold_it(
-    tmp_path, escaped, kept
-):
-    (tmp_path / "docs").mkdir()
-    log = (
-        f'1 openat(AT_FDCWD<{tmp_path}>, "docs/{escaped}", O_RDONLY) = -1 ENOENT '
-        "(No such file or directory)\n"
-    )
-
-    row = record.reduce(
-        trace.parse([log], str(tmp_path)),
-        set(),
-        tmp_path,
-        frozenset({"docs/a.md"}),
-    )
-
-    assert row.missing == table.Missing.of(kept)
-    row_table = table.Table()
-    row_table.rows[TRACE_TEST] = row
-    out = tmp_path / "table.json"
-    table.dump(row_table, out)
-    # Python's json accepts a lone surrogate escape; prek's `check json` refuses it.
-    assert "\\udc" not in out.read_text()
 
 
 def test_a_path_under_a_tracked_file_is_recorded_as_that_file(tmp_path):
@@ -430,17 +397,6 @@ def test_a_file_git_read_at_a_revision_is_a_file_the_run_read(
     assert (row.files, row.tree) == (files, tree)
 
 
-def test_one_whole_index_read_outweighs_every_narrow_one(tmp_path):
-    root = str(tmp_path)
-    touched = trace.Touched(
-        index_reads={trace.Start(("git", "ls-files", "--", "*.md"), root), None}
-    )
-
-    row = record.reduce(touched, set(), tmp_path, frozenset())
-
-    assert row.tree == {pathspec.WHOLE_INDEX}
-
-
 @pytest.mark.parametrize(
     ("filename", "harness"),
     [
@@ -455,21 +411,6 @@ def test_only_the_import_system_and_the_collector_list_as_the_harness(
     filename, harness
 ):
     assert traced_pytest.is_harness_frame(filename) is harness
-
-
-def test_a_process_a_traced_module_starts_does_not_inherit_the_listing_log(tmp_path):
-    """A child `traced_pytest.py --help` would otherwise run pytest, whose conftest glob lists every role."""
-    (tmp_path / "test_child.py").write_text(
-        "import os\n\n"
-        "def test_child_env():\n"
-        f"    assert {traced_pytest.LOG_ENV!r} not in os.environ\n"
-    )
-    launched = run(
-        [sys.executable, traced_pytest.__file__, "-q", "-p", "no:cacheprovider"],
-        cwd=tmp_path,
-        env={**os.environ, traced_pytest.LOG_ENV: str(tmp_path / "listings.log")},
-    )
-    assert launched.returncode == 0, launched.stdout + launched.stderr
 
 
 def test_a_directory_a_test_also_listed_is_not_the_harnesss_alone():

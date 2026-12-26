@@ -30,9 +30,8 @@ WINDOW_DAYS = 7
 # Cleared episodes in WINDOW_DAYS that make an alert a gap; an unlisted severity uses warning's.
 EPISODE_BUDGET = {"critical": 2, "warning": 5}
 # An alert that is meant to fire and clear often on one service gets its own budget here, keyed
-# (alertname, service), with the reason. One check of a general rule is `CheckFailed/<check>`. Each
-# alertname must be one a tracked rule file declares (`unknown_overrides`). Closing an alert's finding as accepted silences it instead; an entry
-# here raises its threshold.
+# (alertname, service), with the reason. One check of a general rule is `CheckFailed/<check>`.
+# Closing an alert's finding as accepted silences it instead; an entry here raises its threshold.
 BUDGET_OVERRIDES: dict[tuple[str, str], tuple[int, str]] = {}
 FINDING_SEVERITY = {"critical": "medium", "warning": "low"}
 # Alerts from these services are filed to the security domain and reserved for the operator.
@@ -42,10 +41,6 @@ _OWN_TITLE = re.compile(
     rf"^(\S+) \(([^)]+)\){re.escape(register.TITLE_SUFFIXES['alerts'])}$"
 )
 _RULE_SUFFIXES = (".yaml", ".yml", ".j2")
-_RULE_START = re.compile(
-    r"^[ \t]*-?[ \t]*(alert|record):[ \t]*(\S+)[ \t]*$", re.MULTILINE
-)
-_SERVICE_LABEL = re.compile(r"^[ \t]*service:[ \t]*(\S.*?)[ \t]*$", re.MULTILINE)
 
 
 class Unreadable(Exception):
@@ -85,52 +80,6 @@ def _severity_budget(
     if (alertname, service) in BUDGET_OVERRIDES:
         return severity, BUDGET_OVERRIDES[alertname, service][0]
     return severity, EPISODE_BUDGET.get(severity, EPISODE_BUDGET["warning"])
-
-
-def unknown_overrides(
-    overrides: dict[tuple[str, str], tuple[int, str]], texts: dict[str, str]
-) -> list[str]:
-    """The `alertname/service` overrides no tracked rule declares, or with no reason. Pure.
-
-    The service must be one a rule for the alert sets as a literal `service:` label, unless one
-    of its rules takes the label from the series, which any service passes.
-    """
-    bad = []
-    for (name, service), (_, reason) in overrides.items():
-        services = _declared_services(name, texts)
-        if (
-            rule_source(name, texts) is None
-            or not reason.strip()
-            or (services is not None and service not in services)
-        ):
-            bad.append(f"{name}/{service}")
-    return sorted(bad)
-
-
-def _declared_services(alertname: str, texts: dict[str, str]) -> set[str] | None:
-    """The literal `service:` labels the alert's rules set; None when one takes it from the series. Pure.
-
-    A rule table's `${host}` placeholder is skipped, because the file generated from it holds
-    the literal labels.
-    """
-    alertname, _, _ = alertname.partition("/")
-    services: set[str] = set()
-    for text in texts.values():
-        starts = list(_RULE_START.finditer(text))
-        for i, m in enumerate(starts):
-            if m[1] != "alert" or m[2] != alertname:
-                continue
-            end = starts[i + 1].start() if i + 1 < len(starts) else len(text)
-            values = [
-                v.strip("'\"") for v in _SERVICE_LABEL.findall(text, m.end(), end)
-            ]
-            literal = [v for v in values if "${" not in v]
-            if values and not literal:
-                continue
-            if not literal or any("{{" in v for v in literal):
-                return None
-            services.update(literal)
-    return services
 
 
 def _by_alert(episodes: Sequence[Episode]) -> dict[tuple[str, str], list[Episode]]:

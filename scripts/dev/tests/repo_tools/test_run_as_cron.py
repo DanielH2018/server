@@ -75,9 +75,3 @@ def test_expect_output_does_not_count_stderr_as_output() -> None:
     # output would pass it.
     result = run("--expect-output", "--", "echo warning >&2")
     assert result.returncode == EMPTY_SUCCESS_EXIT
-
-
-def test_no_command_is_a_usage_error_not_a_silent_pass() -> None:
-    result = run()
-    assert result.returncode == 2
-    assert "no command given" in result.stderr

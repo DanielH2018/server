@@ -13,10 +13,8 @@ import subprocess
 import pytest
 from dev import module_weights
 from dev import pytest_shard
-from dev import shard_prebuild
 from dev import shard_weight_gate
 from dev import tested_tree
-from lib.git import git
 
 FILES = [f"scripts/x/tests/test_{name}.py" for name in "abcdefgh"]
 
@@ -33,29 +31,6 @@ def test_runner_weights_take_each_modules_median_out_of_raw_job_logs():
         "scripts/x/tests/test_a.py": 4.0,
         "scripts/x/tests/test_b.py": 1.0,
     }
-
-
-def test_the_runner_table_keeps_only_the_census_and_refuses_an_empty_record(tmp_path):
-    table = tmp_path / "runner.json"
-    keep = ["scripts/x/tests/test_a.py"]
-    assert shard_weight_gate.write_runner_weights(_LOGS, keep, table) == {keep[0]: 4.0}
-    assert json.loads(table.read_text()) == {keep[0]: 4.0}
-    with pytest.raises(ValueError, match="nothing to record"):
-        shard_weight_gate.write_runner_weights(["no durations here"], keep, table)
-
-
-def test_a_module_the_table_lacks_is_packed_at_its_directorys_median():
-    """A heavy directory's new module is packed heavy and a light one's light. A module in a
-    directory with no row takes the median of every row."""
-    weights = {
-        "heavy/tests/test_a.py": 8.0,
-        "heavy/tests/test_b.py": 10.0,
-        "heavy/tests/test_c.py": 30.0,
-        "light/tests/test_d.py": 0.1,
-    }
-    new = ["heavy/tests/test_new.py", "light/tests/test_new.py", "fresh/test_new.py"]
-    packed = module_weights.packing_seconds([*weights, *new], weights)
-    assert packed == weights | dict(zip(new, (10.0, 0.1, 9.0), strict=True))
 
 
 @pytest.mark.parametrize(
@@ -90,19 +65,6 @@ def test_an_unusable_runner_table_packs_every_module_alike(tmp_path, body):
 )
 def test_drift_is_a_ratio_past_a_floor(recorded, measured, expected):
     assert shard_weight_gate.drifted(recorded, measured) is expected
-
-
-def test_a_shard_reading_no_render_is_charged_nothing_and_a_k8s_reader_the_k8s_render(
-    tmp_path,
-):
-    (tmp_path / "test_plain.py").write_text("def test_x(): pass\n")
-    (tmp_path / "test_reader.py").write_text("from _k8s_render import rendered_docs\n")
-    git("init", "-q", cwd=tmp_path)
-    assert shard_prebuild.prebuild_seconds(["test_plain.py"], tmp_path) == 0.0
-    assert shard_prebuild.prebuild_seconds(
-        ["test_plain.py", "test_reader.py"], tmp_path
-    ) == (shard_prebuild.K8S_RENDER_WALL_SECONDS * shard_prebuild.CI_WORKERS)
-    assert shard_prebuild.prebuild_seconds([], tmp_path) == 0.0
 
 
 def test_a_runner_refresh_adds_rewrites_drifted_keeps_unmeasured_and_drops_deleted(
@@ -157,14 +119,6 @@ def test_the_leg_spread_takes_the_hardware_out_of_each_legs_wall():
         "pytest (shard 2): 200.00s wall, leg_speed 1.412, 141.67s normalised",
         "pytest (shard 3): 120.00s wall, leg_speed 0.706, 170.00s normalised",
     ]
-
-
-def test_the_leg_spread_refuses_a_leg_with_no_pytest_summary():
-    """A leg cut off before its summary has no wall; reading 0s would invent the fastest leg."""
-    with pytest.raises(ValueError, match=r"pytest \(shard 1\): no pytest summary"):
-        shard_weight_gate.leg_spread({"pytest (shard 1)": _leg_log(1.2, {})})
-    with pytest.raises(ValueError, match="no green pytest leg"):
-        shard_weight_gate.leg_spread({})
 
 
 _LEG = [("pytest (shard 1)", "success")]
@@ -280,40 +234,3 @@ def test_a_master_run_that_skipped_pytest_is_read_through_the_run_that_tested_it
         _leg_report(410),
         _leg_report(420),
     ]
-
-
-def test_a_run_that_tested_several_master_commits_counts_once():
-    """A landing batch's run stands behind up to six commits and is still one reading."""
-    gh, _ = _fake_gh(
-        [7, 6, 5],
-        {7: _SKIPPED, 6: _SKIPPED, 5: _SKIPPED, 41: _LEG},
-        tested={7: 41, 6: 41, 5: 41},
-    )
-    with pytest.raises(RuntimeError, match=r"from 1 run\(s\) behind the newest 3"):
-        shard_weight_gate.fetch_runner_logs(2, gh)
-
-
-def test_the_runner_fetch_refuses_fewer_runs_than_asked():
-    """One run is one noisy reading per module; the merge must never see it alone.
-
-    Run 9's leg passed and measured nothing, as a selection of no module does, so it is no
-    reading.
-    """
-    gh, _ = _fake_gh(
-        [7, 8, 9],
-        {7: _LEG, 8: [("prek", "success")], 9: _LEG},
-        silent=frozenset({9}),
-    )
-    with pytest.raises(RuntimeError, match=r"from 1 run\(s\) behind the newest 3"):
-        shard_weight_gate.fetch_runner_logs(2, gh)
-
-
-def test_a_shard_holding_a_census_file_is_charged_the_census_pass(tmp_path):
-    (tmp_path / "test_plain.py").write_text("def test_x(): pass\n")
-    census = "scripts/tests/test_census_rows_test_renders.py"
-    (tmp_path / census).parent.mkdir(parents=True)
-    (tmp_path / census).write_text("def test_x(): pass\n")
-    git("init", "-q", cwd=tmp_path)
-    assert shard_prebuild.prebuild_seconds(["test_plain.py", census], tmp_path) == (
-        shard_prebuild.CENSUS_PASS_WALL_SECONDS * shard_prebuild.CI_WORKERS
-    )

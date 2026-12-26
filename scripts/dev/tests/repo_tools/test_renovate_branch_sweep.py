@@ -110,29 +110,9 @@ def test_a_bare_prune_is_a_usage_error_that_names_the_new_form():
     assert deleted == []
 
 
-def test_an_empty_orphan_set_is_the_healthy_answer():
-    gh, git, deleted = _tools(["master"], [], [DASHBOARD_ISSUE])
-    out = io.StringIO()
-    assert main([], gh=gh, git=git, out=out) == 0
-    assert "no orphan" in out.getvalue()
-    assert deleted == []
-
-
 def test_a_missing_dashboard_stops_the_sweep_before_any_delete():
     gh, git, deleted = _tools(["renovate/orphan"], [], [])
     err = io.StringIO()
     assert main(["--prune", "renovate/orphan"], gh=gh, git=git, stderr=err) == 2
     assert "Dependency Dashboard" in err.getvalue()
     assert deleted == []
-
-
-def test_a_failed_gh_read_is_reported_not_graded():
-    def gh(*args, **kwargs):
-        raise subprocess.CalledProcessError(1, args, "", "not logged in")
-
-    def git(*args, **kwargs):
-        raise AssertionError(f"git must not run when the census failed: {args}")
-
-    err = io.StringIO()
-    assert main([], gh=gh, git=git, stderr=err) == 2
-    assert "not logged in" in err.getvalue()

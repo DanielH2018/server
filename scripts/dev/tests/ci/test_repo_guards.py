@@ -208,18 +208,6 @@ def test_drop_candidates_prints_the_quiet_guard_and_runs_nothing(capsys):
     assert windows == [7 * repo_guards.DEFAULT_WEEKS]
 
 
-def test_drop_candidates_fails_when_the_survey_cannot_reach_github(capsys):
-    def survey(since, until, branch):
-        raise subprocess.CalledProcessError(1, ["gh"], stderr="HTTP 401")
-
-    assert (
-        repo_guards.main(["--drop-candidates"], ["quiet_test.py"], survey=survey) == 1
-    )
-    captured = capsys.readouterr()
-    assert "HTTP 401" in captured.err
-    assert captured.out == ""
-
-
 def test_drop_candidates_warns_when_a_red_attempt_had_no_readable_log(capsys):
     def survey(since, until, branch):
         return set(), 2

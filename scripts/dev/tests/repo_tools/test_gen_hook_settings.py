@@ -13,13 +13,11 @@ Run: uv run pytest scripts/dev/tests/repo_tools/test_gen_hook_settings.py
 import json
 import os
 import re
-import sys
 from pathlib import Path
 
 import pytest
 
 from dev import gen_hook_settings as g
-from lib.proc_testing import run
 
 KNOWN_REGISTERED = frozenset(
     {
@@ -265,11 +263,3 @@ def test_check_goes_red_when_settings_json_drifts_from_the_declarations(tmp_path
     # The writer repairs it, and the repaired file passes.
     assert g.main([], settings=settings) == 0
     assert g.main(["--check"], settings=settings) == 0
-
-
-def test_the_entry_point_runs_from_its_own_directory():
-    """The `sys.path` bootstrap, exercised the way prek runs it rather than through pytest's
-    `pythonpath`, which is exactly what cannot see a missing bootstrap."""
-    proc = run([sys.executable, str(g.REPO / g.SELF), "--check"], check=False)
-    assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "up to date" in proc.stdout

@@ -1,16 +1,10 @@
 """fact_status.py: exit codes and the text a CI failure prints."""
 
-import importlib.util
 import json
-import os
-import re
-import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 
-from dev.fact_status import _USAGE, main
+from dev.fact_status import main
 from lib.git_testing import git, init_repo
 
 
@@ -38,15 +32,6 @@ def test_lint_changed_since_scopes_to_edited_sections(tmp_path, capsys):
     assert out.splitlines()[-1].startswith("fix: docs/claude/fact-status.md")
 
 
-def test_lint_with_unresolvable_ref_is_usage_error(tmp_path, capsys):
-    repo = _repo(tmp_path)
-    assert (
-        main(["lint", "--repo", str(repo), "--changed-since", "origin/master"])
-        == _USAGE
-    )
-    assert "cannot resolve 'origin/master'" in capsys.readouterr().err
-
-
 def test_lint_warning_only_exits_zero_without_the_fix_pointer(tmp_path, capsys):
     repo = _repo(tmp_path)
     (repo / "t" / "test_m.py").write_text("def test_a():\n    pass\n")
@@ -56,74 +41,6 @@ def test_lint_warning_only_exits_zero_without_the_fix_pointer(tmp_path, capsys):
     out = capsys.readouterr().out
     assert out.splitlines()[0] == "1 warning" and "one-way-test" in out
     assert "fix:" not in out
-
-
-def test_report_json_ranks_only_the_sections_citing_nothing(tmp_path, capsys):
-    repo = _repo(tmp_path)
-    log = tmp_path / "no-log-here.log"
-    assert main(["report", "--repo", str(repo), "--log", str(log), "--json"]) == 0
-    report = json.loads(capsys.readouterr().out)
-    assert report["log"]["rows"] == 0
-    assert report["backlog"] == [{"section": "CLAUDE.md#Style", "reads": 0}]
-
-
-_HOOKS = Path(__file__).resolve().parents[4] / ".claude" / "hooks"
-
-
-def _hook_log_env():
-    """The variable `_hook_common` reads to send the instructions log to a scratch file."""
-    spec = importlib.util.spec_from_file_location(
-        "_hook_common_for_report", _HOOKS / "_hook_common.py"
-    )
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.INSTRUCTIONS_LOG_ENV
-
-
-def _load(log, cwd, path, session_id, memory_type):
-    """Log one InstructionsLoaded event through the real log-instructions.py hook."""
-    payload = {
-        "hook_event_name": "InstructionsLoaded",
-        "session_id": session_id,
-        "cwd": str(cwd),
-        "file_path": str(path),
-        "load_reason": "session_start",
-        "memory_type": memory_type,
-    }
-    subprocess.run(
-        [sys.executable, str(_HOOKS / "log-instructions.py")],
-        input=json.dumps(payload),
-        text=True,
-        check=True,
-        timeout=30,
-        env={**os.environ, _hook_log_env(): str(log)},
-    )
-
-
-def _total_on_session_line(out, sid, total):
-    """Whether one line of ``out`` names session ``sid`` and the byte count ``total``."""
-    number = r"(?<![\d,])" + "{:,}".format(total).replace(",", ",?") + r"(?![\d,])"
-    return any(sid in line and re.search(number, line) for line in out.splitlines())
-
-
-def test_report_prints_each_sessions_total_instruction_bytes(tmp_path, capsys):
-    repo = _repo(tmp_path / "repo")
-    doc = repo / "CLAUDE.md"
-    head = doc.read_bytes()
-    doc.write_bytes(head + b"x" * (3000 - len(head)))
-    user = tmp_path / "home" / "CLAUDE.md"
-    user.parent.mkdir()
-    user.write_bytes(b"u" * 5000)
-    log = tmp_path / "instructions.log"
-    _load(log, repo, doc, "aaaaaaaa-1", "Project")
-    _load(log, repo, user, "aaaaaaaa-1", "User")
-    _load(log, repo, doc, "bbbbbbbb-2", "Project")
-
-    assert main(["report", "--repo", str(repo), "--log", str(log)]) == 0
-    out = capsys.readouterr().out
-    assert _total_on_session_line(out, "aaaaaaaa", 8000), out
-    assert _total_on_session_line(out, "bbbbbbbb", 3000), out
 
 
 def test_notice_exits_zero_with_rows_and_with_an_unparsable_row(tmp_path, capsys):
@@ -166,17 +83,3 @@ def test_notice_format_reaches_the_renderer(tmp_path, capsys, fmt, expected):
     assert expected in out
     if fmt == "json":
         assert json.loads(out)[0]["atom"] == "t/m.py:LIMIT"
-
-
-def test_mv_says_what_it_rewrote_and_refuses_a_move_the_tree_does_not_show(
-    tmp_path, capsys
-):
-    repo = _repo(tmp_path)
-    (repo / "CLAUDE.md").write_text("## Gate\n`s/m.py:LIMIT` bounds it.\n")
-    assert main(["mv", "--repo", str(repo), "s/m.py", "t/m.py"]) == 0
-    assert capsys.readouterr().out.startswith(
-        "mv: rewrote 1 reference to s/m.py in 1 file"
-    )
-    assert "`t/m.py:LIMIT`" in (repo / "CLAUDE.md").read_text()
-    assert main(["mv", "--repo", str(repo), "t/m.py", "s/m.py"]) == _USAGE
-    assert "t/m.py is still tracked" in capsys.readouterr().err

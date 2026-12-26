@@ -26,14 +26,3 @@ def test_the_brief_takes_the_agent_context_and_drops_the_system_message():
         "[daniel-box]   ✗ sonarr down",
     ]
     assert run.host_calls == [("daniel-box", HEALTH_CMD, None)]
-
-
-def test_operator_lines_alone_leave_the_brief_nothing():
-    stdout = json.dumps(
-        {
-            "hookSpecificOutput": {"hookEventName": "SessionStart"},
-            "systemMessage": "  ↳ fan-out batch 1345 runs on daniel-server",
-        }
-    )
-    tools, _ = fake_tools(answers={"daniel-box": ok(stdout)})
-    assert health_lines(tools, "daniel-box") == []

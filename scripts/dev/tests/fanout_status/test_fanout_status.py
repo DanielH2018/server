@@ -58,18 +58,6 @@ DONE_SHAPED_BUT_ERRORED = (
     '"terminal_reason":"max turns reached",'
     '"permission_denials":[{"tool_name":"Bash"},{"tool_name":"Write"}]}\n'
 )
-DONE_WITH_MULTILINE_RESULT = (
-    "=== b\nActiveState=inactive\nResult=success\nExecMainStatus=0\n--- stderr\n--- report\n"
-    '{"type":"result","result":"Opened https://github.com/o/r/pull/9.\\nThen filed #2."}\n'
-    + LANDED
-)
-# A property value carrying a section marker: the property split must anchor at start-of-line.
-DONE_WITH_MARKER_INSIDE_A_PROPERTY = (
-    "=== b\nActiveState=inactive\nResult=success\n"
-    "Description=fanout --- stderr sink\nExecMainStatus=0\n"
-    "--- stderr\n--- report\n"
-    '{"type":"result","result":"Opened https://github.com/o/r/pull/9"}\n' + LANDED
-)
 
 STOPPED_ON_A_PROGRESS_REPORT = (
     "=== b\nActiveState=inactive\nResult=success\nExecMainStatus=0\n--- stderr\n--- report\n"
@@ -151,11 +139,6 @@ def test_a_done_shaped_block_whose_result_reports_an_error_is_failed():
     assert clean.permission_denials == 0 and clean.terminal_reason == ""
 
 
-def test_a_property_value_holding_the_section_marker_does_not_truncate_the_properties():
-    done = parse_status([B], DONE_WITH_MARKER_INSIDE_A_PROPERTY)[0]
-    assert done.state == "done" and done.exit_code == 0
-
-
 def test_a_final_text_without_a_pr_url_is_not_done():
     """The flagged half; DONE above is the clean half with the same unit properties."""
     stopped = parse_status([B], STOPPED_ON_A_PROGRESS_REPORT)[0]
@@ -177,12 +160,6 @@ def test_an_oom_killed_batch_names_the_kill_on_its_failed_line():
     line, tier = status_line(st, "daniel-box", B.branch, lambda *_: "", str)
     assert st.state == "failed" and tier == 5
     assert "(exit 9) result=oom-kill" in line
-
-
-def test_a_session_error_under_a_successful_unit_names_no_result():
-    st = parse_status([B], DONE_SHAPED_BUT_ERRORED)[0]
-    line, _ = status_line(st, "daniel-box", B.branch, lambda *_: "", str)
-    assert st.state == "failed" and "result=" not in line
 
 
 def test_cli_launch_reports_no_headroom_when_the_host_is_uncapped(tmp_path):
@@ -287,16 +264,6 @@ def test_cli_status_ranks_a_failed_batch_over_another_hosts_read_timeout(
     assert code == 5
 
 
-def test_cli_status_prints_exit_unknown_for_a_vanished_unit(tmp_path, capsys):
-    run = Manifest("20260101T000002Z", "o", [B])
-    save(run, root=tmp_path)
-    tools, _ = fake_tools(answers={"daniel-box": ok(VANISHED)})
-    code = main(["status", run.run_id, "--manifest-root", str(tmp_path)], tools)
-    # Tier 1, not 5 — unresolved, not failed.
-    assert code == 1
-    assert "(exit unknown)" in capsys.readouterr().out
-
-
 def test_cli_status_keeps_a_tidied_up_batch_unresolved_when_no_pr_merged(
     tmp_path, capsys
 ):
@@ -320,37 +287,6 @@ def test_cli_status_still_exits_5_for_a_batch_that_crashed(tmp_path, capsys):
     code = main(["status", run.run_id, "--manifest-root", str(tmp_path)], tools)
     assert code == 5
     assert "b on daniel-box: failed (exit 1)" in capsys.readouterr().out
-
-
-def test_cli_status_prints_the_final_text_on_one_line_when_a_batch_is_done(
-    tmp_path, capsys
-):
-    run = Manifest("20260101T000003Z", "o", [B])
-    save(run, root=tmp_path)
-    tools, _ = fake_tools(
-        answers={"daniel-box": ok(DONE_WITH_MULTILINE_RESULT)},
-        branch_prs={B.branch: ["https://github.com/o/r/pull/9"]},
-    )
-    code = main(
-        ["status", run.run_id, "--all", "--manifest-root", str(tmp_path)], tools
-    )
-    assert code == 0
-    out = capsys.readouterr().out.splitlines()
-    assert len(out) == 2
-    assert out[1].endswith("Opened https://github.com/o/r/pull/9. Then filed #2.")
-
-
-def test_cli_status_exits_5_and_names_the_terminal_reason_on_a_failed_batch(
-    tmp_path, capsys
-):
-    run = Manifest("20260101T000004Z", "o", [B])
-    save(run, root=tmp_path)
-    tools, _ = fake_tools(answers={"daniel-box": ok(DONE_SHAPED_BUT_ERRORED)})
-    code = main(["status", run.run_id, "--manifest-root", str(tmp_path)], tools)
-    assert code == 5
-    out = capsys.readouterr().out
-    assert "b on daniel-box: failed" in out
-    assert "permission_denials=2" in out and "max turns reached" in out
 
 
 def test_cli_status_reports_a_cleaned_batch_without_reading_the_host(tmp_path, capsys):

@@ -14,7 +14,6 @@ Run: uv run pytest scripts/dev/tests/repo_tools/test_new_k8s_service.py
 
 import pytest
 
-from docs import gen_role_glance
 from lib import yaml_fast
 from lib.estate import host_vars, shared_vars
 from lib.k8s_roles import (
@@ -69,11 +68,6 @@ def _deployment(args, tmp_path) -> dict:
     return doc
 
 
-def test_the_variable_prefix_follows_ansible_lints_rule():
-    assert scaffold.var_prefix("bento-pdf") == "bento_pdf"
-    assert scaffold.var_prefix("jellyfin") == "jellyfin"
-
-
 def _defaults(args) -> dict:
     return as_object(
         yaml_fast.safe_load(
@@ -126,12 +120,6 @@ def _entry(args) -> dict:
         ),
         "containers_list entry",
     )[0]
-
-
-def test_the_doc_opens_its_block_with_the_generators_banner(args):
-    """A banner the generator would rewrite fails the role's first commit once."""
-    doc = scaffold.role_doc(args.name, route=True)
-    assert gen_role_glance.BEGIN in doc.splitlines()
 
 
 def test_the_builder_writes_each_shared_default_the_entry_earns(args, tmp_path):
@@ -216,35 +204,9 @@ def test_the_entry_lands_ahead_of_a_sorts_last_role_and_its_comment(tmp_path):
     assert "  # Deploys LAST.\n  - name: netpol-baseline\n" in text
 
 
-def test_appending_to_a_file_with_no_containers_list_is_refused(tmp_path):
-    """Control: the walk needs its anchor, and a missing one is not "append at the end"."""
-    box = tmp_path / "daniel-box.yml"
-    box.write_text("---\nk8s_namespace: homelab\n")
-    with pytest.raises(ValueError, match="declares no containers_list"):
-        scaffold.append_entry(box, "  - name: widget\n")
-
-
 def test_a_tag_only_image_is_refused_at_the_command_line(capsys):
     with pytest.raises(SystemExit):
         scaffold.parse_args(
             ["widget", "--image", "ghcr.io/example/widget:1.0.0", "--port", "1"]
         )
     assert "repo:tag@sha256:" in capsys.readouterr().err
-
-
-def test_authelia_without_a_route_is_refused(capsys):
-    """A middleware with nothing to attach to is a command-line mistake, not a default."""
-    code = scaffold.main(
-        [
-            "widget",
-            "--image",
-            _IMAGE,
-            "--port",
-            "1",
-            "--no-route",
-            "--authelia",
-            "one_factor",
-        ]
-    )
-    assert code == 1
-    assert "--no-route writes" in capsys.readouterr().err

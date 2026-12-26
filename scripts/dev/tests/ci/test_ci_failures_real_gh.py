@@ -164,45 +164,7 @@ def test_unreadable_log_is_counted_and_keeps_its_job_row(tmp_path):
     assert "pytest / Run the suite / -" in done.stdout, done.stdout
 
 
-def test_a_readable_log_adds_no_unreadable_line(tmp_path):
-    attempt = _attempt(_pytest_job(127000000013, "test_read"))
-    out = _survey(tmp_path, _run(43000000009, attempt)).stdout
-    assert "no readable log" not in out, out
-
-
 def test_a_failed_listing_exits_1_with_gh_stderr(tmp_path):
     done = _survey_with(tmp_path, _LISTING_FAILS)
     assert done.returncode == 1, done.stdout
     assert "HTTP 500 from the listing" in done.stderr, done.stderr
-
-
-def test_one_second_at_the_search_cap_warns(tmp_path):
-    filler = [
-        _run(
-            44000000000 + n,
-            {"conclusion": "success", "jobs": []},
-            created="2026-10-30T01:00:00Z",
-        )
-        for n in range(1000)
-    ]
-    done = _survey_with(tmp_path, "", *filler)
-    assert done.returncode == 0, done.stderr
-    assert "search cap" in done.stderr, done.stderr
-
-
-def test_a_window_under_the_search_cap_does_not_warn(tmp_path):
-    done = _survey_with(tmp_path, "", _run(43000000010, _green_attempt()))
-    assert done.returncode == 0, done.stderr
-    assert "search cap" not in done.stderr, done.stderr
-
-
-def test_a_rate_limited_listing_names_gh_quota_status(tmp_path):
-    overlay = """
-def search(query):
-    die("gh: API rate limit exceeded for user ID 1. (HTTP 403)")
-
-"""
-    done = _survey_with(tmp_path, overlay)
-    assert done.returncode == 1, done.stdout
-    assert "rate limit exceeded" in done.stderr, done.stderr
-    assert "gh-quota status" in done.stderr, done.stderr

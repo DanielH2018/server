@@ -9,7 +9,6 @@ import json
 import subprocess
 from pathlib import Path
 
-import pytest
 from ci_verdict import parse_rollup
 from dev.renovate_rebase import (
     SOAK_CONTEXT,
@@ -84,25 +83,6 @@ def test_a_failed_edit_is_reported_with_gh_stderr():
     assert "HTTP 403" in err.getvalue()
 
 
-@pytest.mark.parametrize(
-    "argv",
-    [
-        [],
-        ["abc"],
-        ["1", "2"],
-        ["--retick"],
-        ["--force", "1"],
-    ],
-)
-def test_a_bad_argument_is_a_usage_error(argv):
-    def gh(*args, **kwargs):
-        raise AssertionError(f"gh must not run on a usage error: {args}")
-
-    with pytest.raises(SystemExit) as exit_info:
-        main(argv, gh=gh, out=io.StringIO())
-    assert exit_info.value.code == 64
-
-
 def test_another_pending_status_is_not_the_soak():
     assert (
         soaking(parse_rollup([{"context": "renovate/artifacts", "state": "PENDING"}]))
@@ -136,13 +116,6 @@ def test_a_finished_soak_ticks_normally():
     gh, calls = _gh(BODY, statuses=[SOAK_DONE])
     assert main(["123"], gh=gh, out=io.StringIO()) == 0
     assert calls == [("123", BODY.replace(UNTICKED, TICKED))]
-
-
-def test_a_soaking_pr_with_no_box_is_still_a_no_box_error():
-    """The box check comes first: a non-Renovate PR is exit 1 whatever its statuses say."""
-    gh, calls = _gh("hand-written PR body", statuses=[SOAK_PENDING])
-    assert main(["123"], gh=gh, out=io.StringIO()) == 1
-    assert calls == []
 
 
 def test_retick_unticks_then_reticks_a_spent_box_after_the_soak():

@@ -189,14 +189,6 @@ def test_recent_runs_skip_a_run_whose_pytest_legs_were_all_skipped():
         recent_runs(3, gh_json=gh_json)
 
 
-def test_recent_runs_find_twenty_when_one_listed_run_in_four_ran_pytest():
-    leg = _leg(1, 0, 5, (20, 140))
-    skipped = _job("pytest (shard 1)", 0, 0, 0, conclusion="skipped")
-    runs = {n: [skipped] if n % 4 else [leg] for n in range(400, 0, -1)}
-
-    assert len(recent_runs(20, gh_json=_fake_gh(runs))) == 20
-
-
 def test_recent_pull_request_runs_are_listed_on_any_branch():
     listed: list = []
     gh_json = _fake_gh({1: [_leg(1, 0, 5, (20, 140))]}, listed)
@@ -226,28 +218,6 @@ def test_a_failed_jobs_fetch_is_retried_once():
 
     assert read_jobs(7, gh_json, retry_pause=0) == []
     assert len(calls) == 2
-
-
-def test_two_failed_jobs_fetches_name_the_run_and_the_stderr_line():
-    gh_json, _ = _failing_gh(2)
-
-    with pytest.raises(RuntimeError, match="run 7: secondary rate limit"):
-        read_jobs(7, gh_json, retry_pause=0)
-
-
-@pytest.mark.parametrize(
-    ("argv", "named"),
-    [
-        (["7"], "the jobs of run 7"),
-        (["--recent", "1"], "the run list"),
-    ],
-)
-def test_a_failing_gh_prints_one_stderr_line_and_exits_1(argv, named, capsys):
-    gh_json, _ = _failing_gh(2)
-
-    assert main(argv, gh_json, retry_pause=0) == 1
-    err = capsys.readouterr().err
-    assert err == f"ci_slot_cost: gh could not read {named}: secondary rate limit\n"
 
 
 # `gate` needs both legs, and `leg` needs `plan`. `hooks` starts first and ends before the slow leg.

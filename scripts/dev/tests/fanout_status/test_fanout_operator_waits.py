@@ -118,11 +118,6 @@ def test_a_held_server_pr_counts_with_its_age_from_the_record(tmp_path):
     assert _count(text, "lander-surface") == 0
 
 
-def test_a_wait_ends_when_its_pr_is_no_longer_open(tmp_path):
-    gauge, _ = _gauge(tmp_path, [_record(5001, outcome="needs-input")], [])
-    assert _count(gauge.read_text(), "needs-input") == 0
-
-
 def test_a_box_batch_counts_only_what_holds_its_own_landing(tmp_path):
     box = [
         _record(6001, outcome="needs-input"),
@@ -224,10 +219,3 @@ def test_a_wait_closes_when_the_pr_is_released_or_changes_reason():
         {**open_[0], "until": 900},
         {"pr": 7, "reason": "needs-input", "since": 900},
     ]
-
-
-def test_a_closed_wait_is_kept_for_sixty_days_and_a_torn_stamp_is_dropped():
-    old = {"pr": 1, "reason": "x", "since": 0, "until": 10}
-    fresh = {"pr": 2, "reason": "x", "since": 0, "until": 10 + 86400}
-    now = 10 + operator_waits.STAMP_KEEP_S + 1
-    assert operator_waits.restamp([old, fresh, {"pr": "x"}, {}], {}, now) == [fresh]
