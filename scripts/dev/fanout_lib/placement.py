@@ -1,8 +1,11 @@
-"""Pure placement over (host, cap, current, live_agents).
+"""Pure placement over (host, cap, held, live_agents).
 
 Decides; does not fetch. The one read it needs is transport.host_read_command — READ_COMMAND's
 memory lines plus the signing-key line transport appends — run by transport.read_host.
 On the control-plane host, placement also holds a floor under the host's MemAvailable.
+
+A slice's file cache counts as room, because the kernel drops it before `memory.high` throttles
+anyone. On daniel-box the cache is most of what the slice holds.
 
 A host has one reading per account a batch can run as there. Its reservations and its live-batch
 cap are counted once for the host, because both accounts' batches use the same memory.
@@ -23,9 +26,23 @@ RESERVATION_BYTES = 2_147_483_648
 CONTROL_PLANE_HOST = "daniel-box"
 MEMAVAILABLE_FLOOR_BYTES = 8 * 1024**3
 
-# Seven lines in fixed order: user.slice memory.current and memory.high, the reading user's
-# user-<uid>.slice memory.current and memory.high, the count of live `claude` processes, the host's
-# MemAvailable in kB, then the host's commit-signing key. memory.high is an integer or `max`, and
+
+def slice_read(cgroup: str) -> str:
+    """The shell that prints two lines for the slice at `cgroup`: the bytes it holds, its memory.high.
+
+    The bytes held are memory.current less the file cache. A file on a tmpfs stays in them, because
+    the kernel keeps its pages on the anon lists and cannot drop them.
+    """
+    held = 'NR==1{v=$1} /^(in)?active_file /{v-=$2} END{printf "%.0f\\n", v}'
+    return (
+        f"awk '{held}' {cgroup}/memory.current {cgroup}/memory.stat; "
+        f"cat {cgroup}/memory.high; "
+    )
+
+
+# Seven lines in fixed order: `slice_read` of user.slice and of the reading user's
+# user-<uid>.slice, the count of live `claude` processes, the host's MemAvailable in kB, then the
+# host's commit-signing key. memory.high is an integer or `max`, and
 # MemAvailable is `none` when /proc/meminfo has no such line. The key goes last because it can span
 # many lines, and it rides this read to save an ssh connection.
 # Both slices are read because either cap can throttle an agent.
@@ -33,26 +50,25 @@ MEMAVAILABLE_FLOOR_BYTES = 8 * 1024**3
 # large product in scientific notation.
 READ_COMMAND = (
     "u=$(id -u); "
-    "cat /sys/fs/cgroup/user.slice/memory.current /sys/fs/cgroup/user.slice/memory.high "
-    "/sys/fs/cgroup/user.slice/user-$u.slice/memory.current "
-    "/sys/fs/cgroup/user.slice/user-$u.slice/memory.high; "
-    "pgrep -c -x claude -u $u; "
+    + slice_read("/sys/fs/cgroup/user.slice")
+    + slice_read("/sys/fs/cgroup/user.slice/user-$u.slice")
+    + "pgrep -c -x claude -u $u; "
     'awk \'/^MemAvailable:/{v=$2} END{print (v=="" ? "none" : v)}\' /proc/meminfo'
 )
 
 
 @dataclass(frozen=True)
 class HostReading:
-    """One host's memory-cgroup reading: both caps, both current usages, live agent count.
+    """One host's memory-cgroup reading: both caps, what both slices hold, live agent count.
 
     Attributes:
         host: the host the reading came from.
         cap_bytes: the fleet cap — user.slice memory.high, or None when no drop-in caps it.
-        current_bytes: user.slice memory.current.
+        held_bytes: user.slice's memory less its file cache.
         plane_cap_bytes: the login-plane cap — the reading user's user-<uid>.slice
             memory.high, or None when no drop-in caps it. An agent runs as a transient user
             service inside that slice, so this bounds it as surely as the fleet cap above does.
-        plane_current_bytes: user-<uid>.slice memory.current.
+        plane_held_bytes: user-<uid>.slice's memory less its file cache.
         live_agents: how many `claude` processes the reading user is running. Read and reported —
             `read` prints it and NoHeadroom names it — but never scored: placement decides
             on headroom alone (spec §2), because a host's agents are already priced into
@@ -66,9 +82,9 @@ class HostReading:
 
     host: str
     cap_bytes: int | None
-    current_bytes: int
+    held_bytes: int
     plane_cap_bytes: int | None
-    plane_current_bytes: int
+    plane_held_bytes: int
     live_agents: int
     # Defaults empty, which `signing.unverified_reason` refuses, so a reading built without a key
     # fails the gate closed.
@@ -94,8 +110,8 @@ class NoHeadroom(Exception):
 def parse_reading(host: str, stdout: str) -> HostReading:
     """Parse transport.host_read_command's seven-line output into a HostReading.
 
-    The line order is READ_COMMAND's, with the signing key last: fleet current, fleet high,
-    plane current, plane high, live-agent count, MemAvailable in kB (or `none`), signing key.
+    The line order is READ_COMMAND's, with the signing key last: fleet held, fleet high,
+    plane held, plane high, live-agent count, MemAvailable in kB (or `none`), signing key.
 
     A host answering an older shape, without the plane read or the MemAvailable line, is a
     parse error naming the host, not a reading with the missing part guessed at. The read and this parser ship together, and a fabricated plane cap is the bad
@@ -104,10 +120,8 @@ def parse_reading(host: str, stdout: str) -> HostReading:
 
     Args:
         host: the host the reading came from.
-        stdout: the command's stdout — user.slice's memory.current and memory.high (or
-            `max`), user-<uid>.slice's memory.current and memory.high (or `max`), the
-            live-agent count, MemAvailable in kB or `none`, then the host's signing key,
-            one per line.
+        stdout: the command's stdout, one value per line in that order. Either high can read
+            `max`.
 
     Returns:
         The parsed reading.
@@ -123,16 +137,16 @@ def parse_reading(host: str, stdout: str) -> HostReading:
         raise ValueError(
             "%s: expected 7 lines from the host read, got %d" % (host, len(lines))
         )
-    current, high, plane_current, plane_high, agents, available_kb, signing_key = lines
+    held, high, plane_held, plane_high, agents, available_kb, signing_key = lines
     cap = None if high == "max" else int(high)
     plane_cap = None if plane_high == "max" else int(plane_high)
     available = None if available_kb == "none" else int(available_kb) * 1024
     return HostReading(
         host,
         cap,
-        int(current),
+        int(held),
         plane_cap,
-        int(plane_current),
+        int(plane_held),
         int(agents),
         signing_key,
         mem_available_bytes=available,
@@ -148,13 +162,11 @@ def _headrooms(reading: HostReading, reservation: int) -> dict[str, int]:
     unreadable MemAvailable there prices that side at minus one reservation, which no batch fits.
     """
     sides = (
-        ("fleet", reading.cap_bytes, reading.current_bytes),
-        ("login-plane", reading.plane_cap_bytes, reading.plane_current_bytes),
+        ("fleet", reading.cap_bytes, reading.held_bytes),
+        ("login-plane", reading.plane_cap_bytes, reading.plane_held_bytes),
     )
     rooms = {
-        name: cap - current - reservation
-        for name, cap, current in sides
-        if cap is not None
+        name: cap - held - reservation for name, cap, held in sides if cap is not None
     }
     if rooms and reading.host == CONTROL_PLANE_HOST:
         available = reading.mem_available_bytes

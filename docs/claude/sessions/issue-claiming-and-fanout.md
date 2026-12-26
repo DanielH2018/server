@@ -663,9 +663,12 @@ The rule has four known limits:
   until the resumed work opens a PR.
 
 The dispatcher scores a host on memory headroom, and an agent is throttled by two cgroup caps
-rather than one: `user.slice`, the fleet, and `user-1000.slice`, the login plane it runs in as
+rather than one: `user.slice`, the fleet, and its user's `user-<uid>.slice`, the login plane it runs in as
 a transient user service. It reads both and takes the smaller headroom, so the tighter cap
-decides and a host the fleet number alone would allow can still be refused. Each placement
+decides and a host the fleet number alone would allow can still be refused. A cgroup's file
+cache counts as headroom, because the kernel drops it before `memory.high` throttles anyone
+(`scripts/dev/tests/fanout/test_fanout_placement.py::test_a_slices_file_cache_is_not_memory_it_holds`).
+Each placement
 spends one 2 GiB reservation (`RESERVATION_BYTES` in `scripts/dev/fanout_lib/placement.py`),
 and the host with the most left takes the next batch.
 
