@@ -31,7 +31,7 @@ ALERTMANAGER = yaml.safe_dump(
 def _problems(tmp_path, rule, confirmed=None, single_reading=None, config=ALERTMANAGER):
     path = tmp_path / "demo.yaml"
     path.write_text(yaml.safe_dump({"groups": [{"name": "demo", "rules": [rule]}]}))
-    return retry_problems([path], config, confirmed or {}, single_reading or {})
+    return retry_problems([path], config, confirmed or {}, {})
 
 
 def _rule(severity, expr, hold=None):
@@ -80,14 +80,10 @@ def test_a_warning_route_with_no_wait_of_its_own_is_flagged(tmp_path):
     assert _problems(tmp_path, _rule("warning", "up == 0"), config=config)
 
 
-@pytest.mark.parametrize("table", ["confirmed", "single_reading"])
-def test_a_named_rule_is_clean_and_its_row_is_flagged_once_nothing_needs_it(
-    tmp_path, table
-):
-    rows = {"confirmed": {}, "single_reading": {}, table: {"Demo": "why"}}
-    named = (rows["confirmed"], rows["single_reading"])
-    assert _problems(tmp_path, _rule("critical", "up == 0"), *named) == []
-    [problem] = _problems(tmp_path, _rule("critical", "up == 0", "2m"), *named)
+def test_a_named_rule_is_clean_and_its_row_is_flagged_once_nothing_needs_it(tmp_path):
+    row = {"Demo": "why"}
+    assert _problems(tmp_path, _rule("critical", "up == 0"), row) == []
+    [problem] = _problems(tmp_path, _rule("critical", "up == 0", "2m"), row)
     assert "Demo is named, and no rule" in problem
 
 

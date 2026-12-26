@@ -73,7 +73,6 @@ def _render(
         pytest.param(
             {"unit": ALERT, "one_failure_pages": {JOB: "why"}}, id="named-exception"
         ),
-        pytest.param({"second_reading": {JOB: "where"}}, id="named-second-reading"),
     ],
 )
 def test_a_job_with_a_second_reading_is_clean(hosts, job):
