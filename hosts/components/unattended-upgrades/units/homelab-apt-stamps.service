@@ -1,0 +1,12 @@
+# Shipped by the host package's unattended-upgrades component. Started by homelab-apt-stamps.timer.
+[Unit]
+Description=Check the age of Ubuntu's package list and upgrade stamps and write the apt-stamps textfile verdict
+
+[Service]
+Type=oneshot
+SyslogLevel=notice
+SyslogIdentifier=apt-stamps
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin HOMELAB_LIB_DIR=/usr/lib/homelab
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/lib/homelab/apt-stamps-check

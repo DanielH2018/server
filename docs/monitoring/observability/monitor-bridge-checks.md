@@ -409,8 +409,8 @@ checks each gate suppresses.
   stay disjoint so a graced check reaches the evaluation path every cycle, and the gate covers
   the post-boot transient the grace covered plus the outage it never could. Empty `WAN_PROBE_URLS` disables the gate.)
 - **`discord`** (GET-verifies **both** Discord notification webhooks: Alertmanager's
-  `monitor_discord_webhook_url`, and `discord_alert_webhook`, which delivers the
-  `gitops-deploy` rollback alert AND every Renovate agent digest (the `renovate-agent`
+  `monitor_discord_webhook_url`, and `discord_alert_webhook`, which delivers Flux errors,
+  promotion holds, host job failures AND every Renovate agent digest (the `renovate-agent`
   verdict stays green even when the POST fails). The GitOps/Renovate webhook has no Alertmanager
   backstop. `down` if ANY is invalid, naming which; each empty URL is skipped. A
   rotated, revoked or deleted webhook makes those alerts fail silently while every other check

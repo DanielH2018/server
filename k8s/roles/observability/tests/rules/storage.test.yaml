@@ -455,8 +455,8 @@ tests:
               summary: 'etcd: the database is at 90% of its 2 GiB quota.'
               description: >-
                 The etcd database is 90% of its 2 GiB quota. At the quota
-                etcd rejects every write and the control plane stops. Compact and defragment, or raise
-                --etcd-arg=quota-backend-bytes. `k3s-etcd-restore` has the procedure.
+                etcd rejects every write and the control plane stops. Restart k3s on daniel-box,
+                which shrinks the database when it holds freed space. The runbook has the next steps.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#etcddbnearquota
   - interval: 1m
     input_series:

@@ -413,12 +413,15 @@ If it does not rejoin, check the agent's env file on daniel-server,
 `sudoedit`, then restart `k3s-agent`. A rerun of `hosts/bootstrap-host.sh` does not help here: it
 skips the installer on a node where k3s is installed, so it never rewrites that file.
 
+**daniel-pi5 is an agent too.** Run the same three commands on it. If it does not rejoin, check the
+same env file on daniel-pi5.
+
 [Rebuilding a cluster node](../deploy/host-packages.md#rebuilding-a-cluster-node) in
 `docs/deploy/host-packages.md` covers a replacement host on the package path, either node.
 
 ## After the restore
 
-1. `kubectl get nodes` — both nodes Ready.
+1. `kubectl get nodes` — all three nodes Ready.
 2. `kubectl get pods -A | grep -v Running` — Longhorn's CSI plane comes back before anything
    with a PVC can start.
 3. Longhorn UI — volumes attached and `healthy`, or `degraded` while a replica rebuilds. A

@@ -22,6 +22,7 @@ IngressRoute (`file_routes`). A role with neither has no route.
 
 import functools
 from collections import defaultdict
+from collections.abc import Mapping
 import html
 import re
 from pathlib import Path
@@ -80,19 +81,28 @@ def has_page(role_dir: Path, entry: dict | None = None) -> bool:
     return has_builder(role_dir) and bool(_built_page_hosts(role_dir))
 
 
-def extra_middlewares(role_dir: Path) -> tuple[str, ...]:
-    """The role's own Middlewares on the route that serves its page.
+def extra_middlewares(role_dir: Path) -> dict[str, bool]:
+    """The role's own Middlewares on the routes that serve its page, by name.
 
-    The rate limit and Authelia are on every such route and are left out.
+    The value says whether every such route carries the Middleware. False means the public
+    route alone does. The rate limit and Authelia are on every route and are left out.
     """
     if not has_builder(role_dir):
-        return ()
-    return tuple(
-        name
-        for page in _built_pages(role_dir)[:1]
+        return {}
+    pages = _built_pages(role_dir)
+    return {
+        name: all(name in page.middlewares for page in pages)
+        for page in pages
         for name in page.middlewares
         if name != "authelia" and not name.startswith("rate-limit")
-    )
+    }
+
+
+def open_paths(entry: Mapping[str, Any]) -> tuple[str, ...]:
+    """The path prefixes that skip Authelia on the public name of a service it gates."""
+    if entry.get("public_route") is False:
+        return ()
+    return tuple(entry.get("bridge_bypass_prefixes") or ())
 
 
 class _Page(NamedTuple):

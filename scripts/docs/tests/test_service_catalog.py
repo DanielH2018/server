@@ -179,8 +179,10 @@ def test_a_selector_on_another_label_reads_unknown():
     assert _placement(pod) == "unknown (nodeSelector on gpu)"
 
 
-def test_a_daemonset_runs_on_every_node():
-    assert _placement({}, kind="DaemonSet") == "every node"
+def test_a_daemonset_skips_a_tainted_node_unless_it_tolerates_every_taint():
+    assert _placement({}, kind="DaemonSet") == "every untainted node"
+    pod = {"tolerations": [{"operator": "Exists"}]}
+    assert _placement(pod, kind="DaemonSet") == "every node"
 
 
 def test_build_rows_pins_a_role_by_a_local_pv_another_role_declares(tmp_path):
@@ -251,7 +253,7 @@ def test_a_vendored_upstream_workload_has_a_placement(tmp_path):
     paths = make_repo(tmp_path)
     write(paths["k8s_roles"] / "authelia/files/upstream/up.yaml", _UPSTREAM_DAEMONSET)
     by_name = {r.name: r for r in service_catalog.build_rows(**catalog_args(paths))}
-    assert by_name["authelia"].node == "every node"
+    assert by_name["authelia"].node == "every untainted node"
 
 
 def test_a_patch_that_sets_placement_reads_unknown(tmp_path):

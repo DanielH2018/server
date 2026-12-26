@@ -180,15 +180,17 @@ the per-volume map and each exclusion's rationale:
    `true` in the render at `prod`: the volumes in the daily tier restore from the R2 target,
    so a B2-only bring-up leaves them with nothing to restore from. The bootstrap
    section's step 1 checks them.
-3. **Wait for the backupstore sync** — `uv run python scripts/diagnostics/probe.py health longhorn-backup`
+3. **Wait for the backupstore sync** — `sudo .venv/bin/python -B scripts/diagnostics/probe.py health longhorn-backup`
    reports both targets available (it skips a target disarmed on purpose and fails when no
    target is named `default`), then Backup CRs appear. To wait for one target to read
-   available, run this once per target (`default`, then `r2`). It exits 0 on `true`, and
-   75 with a re-run command when its budget runs out:
+   available, run its command: `default` first, then `r2`. Each command exits 0 once its
+   target reads `true`, and non-zero when the timeout passes:
 
     ```bash
-    cc-wait k8s-field -n longhorn-system backuptargets.longhorn.io/default \
-      '{.status.available}' --equals true
+    sudo k3s kubectl -n longhorn-system wait backuptargets.longhorn.io/default \
+      --for=jsonpath='{.status.available}'=true --timeout=600s
+    sudo k3s kubectl -n longhorn-system wait backuptargets.longhorn.io/r2 \
+      --for=jsonpath='{.status.available}'=true --timeout=600s
     ```
 
    **The poll interval is `0`** — polling is
@@ -215,7 +217,7 @@ the per-volume map and each exclusion's rationale:
    names the first gate that refused (#2216, the shape `docs/recovery/upgrades/k3s-upgrade.md` set):
 
    ```bash
-   uv run python scripts/deploy_tools/runbook_gates.py longhorn-dr
+   sudo .venv/bin/python -B scripts/deploy_tools/runbook_gates.py longhorn-dr
    ```
 
    Exit 0 means all three passed; exit 1–3 is the gate that failed, and the script prints
@@ -248,9 +250,9 @@ the per-volume map and each exclusion's rationale:
    Before step 5, read back both classes for each restored claim:
 
    ```bash
-   kubectl -n homelab get pvc <pvc-name> \
+   sudo k3s kubectl -n homelab get pvc <pvc-name> \
      -o jsonpath='{.spec.storageClassName} {.spec.volumeName}{"\n"}'
-   kubectl get pv <pv-name> \
+   sudo k3s kubectl get pv <pv-name> \
      -o jsonpath='{.spec.storageClassName} {.spec.persistentVolumeReclaimPolicy}{"\n"}'
    ```
 

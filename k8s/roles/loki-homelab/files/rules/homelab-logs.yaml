@@ -30,6 +30,25 @@ groups:
             No authlog or syslog line from {{ $labels.machine }} reached loki-homelab in 3 hours,
             so the Alloy file-tail pipeline on that host is down. Read the log of the alloy pod on
             {{ $labels.machine }} in the homelab namespace.
+      # Each of these logs can stop while the host's syslog still ships, which keeps
+      # LokiHostLogsSilent quiet. KubernetesPodSessionOpened and KubernetesRbacChangedOutsideFlux
+      # read the audit log alone, so its silence blinds both.
+      - alert: LokiSecurityLogSilent
+        expr: >-
+          absent_over_time({job="k8s-audit", machine="daniel-box"}[1h])
+          or
+          absent_over_time({job="authlog", machine="daniel-box"}[3h])
+          or
+          absent_over_time({job="authlog", machine="daniel-server"}[3h])
+        labels:
+          severity: warning
+          service: loki-homelab
+        annotations:
+          summary: 'loki-homelab: the {{ $labels.job }} log has stopped arriving.'
+          description: >-
+            {{ $labels.machine }} ships no {{ $labels.job }} line, a log that is never quiet. While
+            k8s-audit is silent, no alert reports a pod session or an RBAC change. Read the alloy
+            pod's log on that host, then check that the host still writes the file.
       - alert: LokiPodLogsSilent
         expr: absent_over_time({job="k8s"}[30m])
         labels:
