@@ -35,6 +35,7 @@ SHARED_FILES = {
     "longhorn_cluster_state.py": f"{_LONGHORN_LIB}/longhorn_cluster_state.py",
     "longhorn_cron_evidence_logic.py": f"{_LONGHORN_LIB}/longhorn_cron_evidence_logic.py",
     "longhorn_etcd_s3_logic.py": f"{_LONGHORN_LIB}/longhorn_etcd_s3_logic.py",
+    "longhorn_failed_restores_logic.py": f"{_LONGHORN_LIB}/longhorn_failed_restores_logic.py",
     "longhorn_objects.py": f"{_LONGHORN_LIB}/longhorn_objects.py",
     "longhorn_restore_drill_stamps.py": f"{_LONGHORN_LIB}/longhorn_restore_drill_stamps.py",
     "longhorn_skipped_volumes_logic.py": f"{_LONGHORN_LIB}/longhorn_skipped_volumes_logic.py",

@@ -208,8 +208,9 @@ checks the data is real, and tears everything down.
   holds the measured `probe=` range and the value at which to raise the bound. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_deadline.py::test_the_pass_line_reports_the_probe_time_the_bound_limits`.
   Read it with `probe.py loki-query '{container="longhorn-restore-drill"}'`. Backup health's check
-  7 reads the stamp ConfigMap's `last-success`, and check 8 reads the per-volume keys, so a drill
-  that stops running pages through the stamp and not through the log.
+  7 reads the stamp ConfigMap's `last-success`, and checks 8 and 13 read the per-volume keys, so a
+  drill that stops running, or a volume that fails twice, pages through the stamps and not through
+  the log.
 - **The image runs BusyBox.** The runner is `alpine/k8s` (`k8s_kubectl_image`),
   whose `mktemp`, `date`, `sort` and `stat` are BusyBox applets over musl. The script tests run
   the script inside that digest as well. ENFORCED:

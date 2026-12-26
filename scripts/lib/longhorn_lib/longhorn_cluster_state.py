@@ -107,6 +107,16 @@ def job_crons_by_name(items: list[dict]) -> dict[str, str]:
     }
 
 
+def job_retains_by_name(items: list[dict]) -> dict[str, int]:
+    """Every RecurringJob's `spec.retain`, keyed by `metadata.name`; an absent one is 0."""
+    return {
+        (item.get("metadata") or {}).get("name", ""): int(
+            (item.get("spec") or {}).get("retain") or 0
+        )
+        for item in items
+    }
+
+
 def hhmm_from_two_field_cron(spec: str) -> str | None:
     """`MINUTE HOUR ...` -> `H:MM`, matching the shell's `awk '{ print $2 ":" $1 }'`.
 
