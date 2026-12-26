@@ -87,7 +87,7 @@ Read 2026-09-28 (#2873), grouped by who owns the version:
   outright. Every plugin the pod loads is therefore named in git, at the version git names.
 
 Plugin CONFIGURATION is not in git and cannot be: it lives in the plugins directory, under
-`configurations/` on this PVC. Same shape as bazarr's provider list.
+`configurations/` on this PVC.
 
 ## Plugin analyses that outlive their decision
 

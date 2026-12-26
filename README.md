@@ -74,7 +74,7 @@ flowchart TD
       authelia
       crowdsec[CrowdSec engine]
       apps["apps · pihole · n8n · code-server · karakeep · freshrss · livesync · wg-easy"]
-      media["media · jellyfin · arr-stack · qbittorrent · bazarr"]
+      media["media · jellyfin · arr-stack · qbittorrent"]
       monitoring["monitoring · prometheus · grafana · loki"]
       longhorn[(Longhorn PVs)]
     end

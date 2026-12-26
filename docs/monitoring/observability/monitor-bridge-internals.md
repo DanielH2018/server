@@ -166,7 +166,7 @@ The role `CLAUDE.md` keeps the rules; this is the wiring.
 
 1. No push token. The bridge reads none since A6's Cutover-2.
 2. `n8n_api_key`: minted in n8n → Settings → n8n API, scoped to read Workflow + Execution.
-3. `sonarr_api_key` / `radarr_api_key` / `bazarr_api_key` / `prowlarr_api_key`: the apps' own
+3. `sonarr_api_key` / `radarr_api_key` / `prowlarr_api_key`: the apps' own
    keys; re-derive from `/config/config.xml` inside the pod if needed.
 4. `cloudflare_analytics_token`: a Custom token with exactly **Account → Account Analytics →
    Read** — never write or R2 permissions, which would let the bridge hard-stop the bucket it

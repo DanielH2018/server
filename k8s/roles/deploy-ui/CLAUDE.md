@@ -23,7 +23,7 @@ repo's first Traefik→host route. Two facts follow:
 - **The EndpointSlice address is baked in at render time.** The renderer writes
   `k8s_node_client_ip` into the bundle, so a change to that variable reaches the cluster only
   with the next promotion that publishes this tag.
-- **A bad route change exposes a page that starts and cancels landings.**
+- **A bad route change exposes a page that cancels landings and starts and stops game servers.**
   Flux applies every merged change on the next promotion, so review is the gate.
   `k8s_autodeploy: false` stays in `defaults/main.yml` with its reason, but it gates nothing
   here: the flag only holds back Renovate's automerge, and the role has no image for Renovate

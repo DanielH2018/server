@@ -30,6 +30,9 @@ STORES = re.escape(
 )
 # The `prod@sha256:` revision of `homelab`'s artifact, which names no commit.
 ARTIFACT = "prod@sha256:" + "0" * 64
+# The base's artifact, as `last-good` names it and as `homelab` named it.
+LAST_GOOD = "last-good@sha256:" + "2" * 64
+BASE_ARTIFACT = "prod@sha256:" + "2" * 64
 T0 = 1_800_000_000.0
 SCRAPE = 30
 SERVICES = {
@@ -37,7 +40,7 @@ SERVICES = {
     "sonarr": {"for": 3600, "namespaces": ["media"]},
 }
 # W, which every soak waits, and the longest a pending alert can hold one that judges sonarr.
-W = 300 + flux_soak.SCRAPE_AND_EVAL_SECONDS
+W = flux_soak.SCRAPE_AND_EVAL_SECONDS
 LONGEST = 3600 + flux_soak.SCRAPE_AND_EVAL_SECONDS
 
 
@@ -61,6 +64,7 @@ def source(
     data: bytes,
     verified: bool = True,
     updated: float = T0,
+    artifact: str = ARTIFACT,
 ) -> dict:
     """The OCIRepository `name` at `revision`, with no artifact at all when it is None."""
     obj = {
@@ -72,7 +76,7 @@ def source(
                 {"type": "SourceVerified", "status": str(verified)},
             ],
             "artifact": {
-                "revision": ARTIFACT,
+                "revision": artifact,
                 "metadata": {flux_soak.ORIGIN_KEY: f"master@sha1:{revision}"},
                 "lastUpdateTime": iso(updated),
                 "url": f"http://source-controller/{name}.tar.gz",
@@ -172,9 +176,17 @@ class World:
         self.scrape_gaps = []
         self.alerts = []
         self.pending_alerts = []
-        self.firing_at_t0 = []
+        self.active_at_t0 = []
+        # The `metric` of each container in CrashLoopBackOff, and when its loop began.
+        self.loops = []
+        # Each namespace's ReplicaSets, as the API server lists them.
+        self.replicaset_lists = {}
+        # kube-state-metrics' reports of `last-good`'s artifact, each revision mapped to its times.
+        self.last_good_stores = {"last-good@sha256:" + "1" * 64: [T0 - 3600]}
+        # kube-state-metrics' reports of each Kustomization's readiness, as (time, `ready`).
+        self.readiness: dict[str, list[tuple[float, str]]] = {}
         self.prometheus_started = T0 - 86400
-        self.now = T0 + 300
+        self.now = T0 + 100
         self.sleeps = []
         self.on_sleep = lambda world: None
         self.reads_of = []
@@ -187,7 +199,13 @@ class World:
         }
         return [
             source("homelab", self.homelab_revision, new, updated=self.homelab_updated),
-            source("last-good", self.base_revision, old, self.base_verified),
+            source(
+                "last-good",
+                self.base_revision,
+                old,
+                self.base_verified,
+                artifact=LAST_GOOD,
+            ),
         ]
 
     def _pods(self):
@@ -207,6 +225,10 @@ class World:
             return {"items": copy.deepcopy(self.pods.get(path.split("/")[4], []))}
         if path in self.forbidden:
             raise flux_soak.SoakError(f"{path}: HTTP 403")
+        if "/replicasets?fieldSelector=metadata.name%3D" in path:
+            named = path.rpartition("%3D")[2]
+            listed = self.replicaset_lists.get(path.split("/")[5], [])
+            return {"items": [rs for rs in listed if rs["metadata"]["name"] == named]}
         name = path.rsplit("/", 1)[1]
         owner = self.replicasets.get(name, {"kind": "Deployment", "name": name[:-3]})
         return {
@@ -242,9 +264,25 @@ class World:
             return [
                 {
                     "metric": {**labels, "revision": revision},
-                    "values": [[at, "1"] for at in times],
+                    "values": [[t, "1"] for t in times if at is None or t <= at],
                 }
                 for revision, times in self.stores.items()
+            ]
+        if promql.startswith('gotk_resource_info{customresource_kind="Kustomization"'):
+            selected = re.search(r'name=~"(.*?)",ready!="Unknown"}\[(\d+)s\]$', promql)
+            assert selected and at is not None
+            return [
+                {
+                    "metric": {"name": name, "ready": ready},
+                    "values": [
+                        [t, "1"]
+                        for t, state in reports
+                        if state == ready and at - int(selected[2]) < t <= at
+                    ],
+                }
+                for name, reports in self.readiness.items()
+                if name in selected[1].split("|")
+                for ready in ("True", "False")
             ]
         if promql.startswith("homelab:pod_service:info"):
             return [
@@ -272,11 +310,30 @@ class World:
             for s in series:
                 s["metric"]["container"] = "app"
             return series
-        if promql.startswith("last_over_time"):
+        if "CrashLoopBackOff" in promql:
+            assert at is not None
+            return [
+                {"metric": m, "value": [at, "1"]}
+                for m, since in self.loops
+                if since <= at
+            ]
+        if promql.startswith("group by (revision) (last_over_time(gotk_resource_info"):
+            reach = re.search(r"\[(\d+)s\]", promql)
+            assert reach and at is not None
+            return [
+                {
+                    "metric": {"revision": revision},
+                    "value": [at, "1"],
+                }
+                for revision, times in self.last_good_stores.items()
+                if any(at - int(reach[1]) < t <= at for t in times)
+            ]
+        if promql.startswith("ALERTS{") and at is not None:
             assert at == T0
             return [
-                {"metric": {**m, "alertstate": "firing"}, "value": [T0, "1"]}
-                for m in self.firing_at_t0
+                {"metric": {**m, "alertstate": state}, "value": [T0, "1"]}
+                for m, state in self.active_at_t0
+                if f'alertstate="{state}"' in promql or "alertstate=" not in promql
             ]
         if promql.startswith("ALERTS{"):
             return [

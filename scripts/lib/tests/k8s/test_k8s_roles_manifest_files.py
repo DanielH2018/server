@@ -14,7 +14,7 @@ from lib.repo_paths import K8S_ROLES, builder_constant
 
 # A role whose entry earns the default Service and route, so a derivation that stopped
 # resolving fails by name.
-TAKES_THE_DEFAULT = "bazarr"
+TAKES_THE_DEFAULT = "freshrss"
 ENTRY = {"name": "widget", "port": 80, "hostname": "w"}
 
 
@@ -67,11 +67,11 @@ def test_a_constant_no_reader_declares_is_flagged(tmp_path):
 
 def test_the_real_tree_answers_both_ways():
     """Non-vacuity against the repo itself, not just synthetic roles."""
-    # bazarr's entry earns both: its Service and its route.
+    # freshrss's entry earns both: its Service and its route.
     assert resolved_manifest_files(TAKES_THE_DEFAULT) == {
         "service.yaml",
         "ingressroute.yaml",
     }
     assert resolved_manifest_files("livesync") == {"service.yaml"}
     assert resolved_manifest_files("media-volume") == set()
-    assert carries_prune_label(K8S_ROLES / "bazarr")
+    assert carries_prune_label(K8S_ROLES / "freshrss")

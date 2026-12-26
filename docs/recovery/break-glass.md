@@ -566,7 +566,7 @@ and B2, and the root Kustomization last. The new cluster does not know the repli
 daniel-server's disk, but the data is still there. Keep every directory under
 `/var/lib/longhorn/replicas` on daniel-server until each volume is back. For a volume with no
 backup, Longhorn documents how to
-[export a volume from one replica directory](https://longhorn.io/docs/1.13.0/advanced-resources/data-recovery/export-from-replica/).
+[export a volume from one replica directory](https://longhorn.io/docs/1.13.1/advanced-resources/data-recovery/export-from-replica/).
 Nobody has tried that here.
 
 ### Scenario: daniel-server is dead, daniel-box survives
@@ -1274,7 +1274,8 @@ against the `promote` identity. While any of the three is down, no local path wr
 cluster, because no local script applies a k8s workload. This runbook publishes one artifact
 to zot's local `homelab-manifests` repository, signs it with the break-glass key, and points
 the OCIRepository at it. The kind drill `.github/workflows/flux-deletion-drill.yml` runs cases `break-glass` and
-`break-glass-red` against the flux role's own break-glass templates. It does not run the
+`break-glass-red` against the flux role's own break-glass templates, every Monday and on each pull
+request that changes a file its scope step lists. It does not run the
 steps below on production.
 
 1. Clone item 8's repo bundle and commit the change to apply on top of it.

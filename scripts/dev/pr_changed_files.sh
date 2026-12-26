@@ -2,7 +2,8 @@
 # List the files a pull request changes, and say whether its scoped CI run can be trusted.
 #
 # Every scoped job in .github/workflows/ci.yml calls this from its `id: changed` step, then
-# makes its own decision from what it writes. image-smoke.yml's collect step uses only the fetch.
+# makes its own decision from what it writes. flux-deletion-drill.yml's scope step uses only the
+# fetch.
 #
 # Inputs, from the environment:
 #   BASE_REF          the PR's base branch (github.base_ref)

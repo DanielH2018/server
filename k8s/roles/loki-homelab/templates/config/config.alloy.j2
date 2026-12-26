@@ -166,7 +166,7 @@ loki.process "pods" {
   // class takes upper-case hex as well.
   // Prospective only: probe.py redacts the records already in Loki on the way out.
   stage.match {
-    selector = "{container=~\"sonarr|radarr|prowlarr|bazarr\"}"
+    selector = "{container=~\"sonarr|radarr|prowlarr\"}"
     stage.replace {
       expression = "apikey=([0-9a-fA-F]{32})"
       replace    = "<redacted>"

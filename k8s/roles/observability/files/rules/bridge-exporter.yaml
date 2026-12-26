@@ -382,23 +382,6 @@ groups:
             An active workflow failed 3 times in a row, or 2 or more workflows are each failing
             repeatedly. The monitor-bridge log names the workflow; open its last execution in n8n.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN n8n '`.
-      - alert: BazarrHealthDegraded
-        expr: homelab_check_success{job="monitor-bridge", check="bazarr"} == 0
-        for: 10m
-        labels:
-          severity: warning
-          service: bazarr
-        annotations:
-          summary: >-
-            bazarr: {{ with query "homelab_check_detail{job='monitor-bridge',check='bazarr'}"
-            }}reports a problem with {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }}, {{
-            end }}{{ $s.Labels.detail }}{{ end }}.{{ else }}rejects its sonarr or radarr API key, or
-            reports a health issue.{{ end }}
-          description: >-
-            Bazarr's own copy of the sonarr or radarr API key is rejected, or Bazarr reports a
-            health issue. Bazarr holds those keys in its UI, so a key rotation misses it. The
-            monitor-bridge log names which.
-            Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN bazarr '`.
       - alert: ProwlarrIndexersFailing
         expr: homelab_check_success{job="monitor-bridge", check="prowlarr_indexers"} == 0
         for: 10m

@@ -4,10 +4,10 @@ github_repo: DanielH2018/server
 
 # `ci_required_contexts` is what a deploy waits for on master. The list here is what GitHub's
 # ruleset requires before a PR can merge at all, and it is a superset: `renovate config
-# validator` gates merges while deliberately not gating deploys, and `pull + boot changed
-# images` is required for merges but has no `push:` trigger, so it never produces a check run on
-# master and could never be waited on. `flux-deletion-drill` is the same shape: it runs
-# on `pull_request` only, skips itself when no deletion path changed, and always reports.
+# validator` gates merges while deliberately not gating deploys, and `flux-deletion-drill` is
+# required for merges but has no `push:` trigger, so no push to master produces its check run
+# and a deploy could never wait on it. It triggers on every pull request, skips its steps when
+# no file that decides what Flux deletes changed, and always reports.
 #
 # Declared here so github-ruleset-drift.sh can compare it against the live ruleset daily. That
 # comparison is the whole point: this list is a hand-copy of remote state that can silently go
@@ -18,7 +18,6 @@ github_ruleset_id: 20912512
 github_ruleset_include: [refs/heads/master]
 github_expected_ruleset_contexts:
   - prek (lint + validate + tests + secrets)
-  - pull + boot changed images
   - renovate config validator
   - flux-deletion-drill
 # 15368 is GitHub Actions. An unpinned required check matches by name, so any write token can

@@ -16,6 +16,7 @@ import re
 import pytest
 import yaml
 from _k8s_render import pod_spec, rendered_docs
+from _scrape_jobs import MAPPING, job_rows
 from _setup_render import CLAUDE_CODE, render_component_text, role_context
 from lib import yaml_fast
 from lib.guard_jinja_env import template_env
@@ -99,7 +100,7 @@ def alert_plane(docs: list[tuple]) -> frozenset[str]:
     A role is in it when its rendered config sends alerts to Alertmanager: Prometheus's
     `alerting.alertmanagers` or the Loki ruler's `alertmanager_url`. It is in it when it
     renders a Service that Alertmanager's config Secret names as a receiver's host. It is in it too when
-    it owns a scrape job, by the literal `service` of that job's `ScrapeTargetDown` rule in
+    it owns a scrape job, by that job's line of `homelab:scrape_job_service:info` in
     `scrape-targets.yaml`, and a rule whose `service` is another, or comes from the series,
     reads that job. `UNSTATED_ALERT_PLANE` adds what no file states.
 
@@ -119,10 +120,9 @@ def alert_plane(docs: list[tuple]) -> frozenset[str]:
         if name == RULES_CONFIGMAP:
             rule_files[key] = value
     owners = {
-        job: rule["labels"]["service"]
-        for _, rule in _alerts(rule_files.get("scrape-targets.yaml"))
-        if rule["alert"] == "ScrapeTargetDown"
-        for job in _selected_jobs(str(rule["expr"]))
+        job: service
+        for group in rule_files.get("scrape-targets.yaml", {}).get("groups", [])
+        for job, service in job_rows(group["rules"])
     }
     for rule_file in rule_files.values():
         for _, rule in _alerts(rule_file):
@@ -305,9 +305,11 @@ SCRAPE_TARGETS = {
             "name": "scrape-targets",
             "rules": [
                 {
-                    "alert": "ScrapeTargetDown",
-                    "expr": 'up{job=~"probe|probe-extra"} == 0',
-                    "labels": {"service": "prober"},
+                    "record": MAPPING,
+                    "expr": 'label_replace(last_over_time(up{job=~"probe|probe-extra"}[30m]),'
+                    ' "service", "prober", "", "")\n'
+                    "or on(job) label_replace(last_over_time(up[30m]),"
+                    ' "service", "unmapped", "", "")',
                 }
             ],
         }

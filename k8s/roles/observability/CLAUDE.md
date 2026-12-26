@@ -63,10 +63,10 @@ A new route for a non-critical alert takes the `discord-warnings` receiver
 Run `scripts/dev/gen_host_rules.py`, never a hand edit of the rule files
 (`scripts/dev/tests/repo_tools/test_gen_host_rules.py::test_the_committed_rule_files_are_the_render_of_their_tables_is_clean`).
 
-## A new scrape job needs a line in exactly one `ScrapeTargetDown` rule
+## A new scrape job needs its owner in `homelab:scrape_job_service:info`
 
-Add the job to one rule in `files/rules/scrape-targets.yaml` and to its flapping twin
-(`tests/services/alert_rules/test_scrape_target_rule_jobs.py`).
+Add the job to one line of that rule in `files/rules/scrape-targets.yaml`; `ScrapeTargetDown` and
+`ScrapeTargetFlapping` both read it (`tests/services/alert_rules/test_scrape_target_rule_jobs.py`).
 
 ## `HostCheckOverdue` is the backstop, and a new host check needs a `checks:` entry
 

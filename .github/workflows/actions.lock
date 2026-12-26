@@ -17,6 +17,12 @@ workflows:
         - 'actions/setup-python@v7.1.0'
         - 'actions/upload-artifact@v7.0.2'
         - 'astral-sh/setup-uv@v10.4.2'
+    '.github/workflows/flux-deletion-drill-weekly.yml':
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-node@v7.2.0'
+        - 'actions/setup-python@v7.1.0'
+        - 'astral-sh/setup-uv@v10.4.2'
     '.github/workflows/flux-deletion-drill.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
@@ -30,12 +36,6 @@ workflows:
         - 'actions/setup-python@v7.1.0'
         - 'astral-sh/setup-uv@v10.4.2'
     '.github/workflows/image-leg.yml':
-        - 'actions/cache@v6.1.0'
-        - 'actions/checkout@v7.0.1'
-        - 'actions/setup-node@v7.2.0'
-        - 'actions/setup-python@v7.1.0'
-        - 'astral-sh/setup-uv@v10.4.2'
-    '.github/workflows/image-smoke.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'

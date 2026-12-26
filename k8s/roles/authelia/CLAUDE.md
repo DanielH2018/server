@@ -98,7 +98,7 @@ the wildcard by omission. ENFORCED:
 ## OIDC clients: Grafana stays `one_factor` on the LAN, and `vault-mcp` is a public client
 
 The relying parties are in `templates/config/configuration.yml.j2` behind `authelia_k8s_manage_oidc`:
-`jellyfin`, `grafana`, `headlamp`, `qui` and `vault-mcp`. The `qui` client's policy admits the
+`grafana`, `headlamp`, `qui` and `vault-mcp`. The `qui` client's policy admits the
 operator alone (`k8s/roles/qui/CLAUDE.md`). **Grafana and Headlamp take the
 `lan_one_factor` policy**: `one_factor` from RFC1918 and `two_factor` elsewhere, as their routes do.
 Grafana must stay `one_factor` on the LAN, because `two_factor` stalls the headless `-m ui` browser

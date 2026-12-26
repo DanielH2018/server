@@ -81,7 +81,12 @@ class Lab:
         )
 
     def deb(
-        self, package: str, version: str, name: str | None = None, arch: str = "all"
+        self,
+        package: str,
+        version: str,
+        name: str | None = None,
+        arch: str = "all",
+        description: str = "fixture",
     ) -> Path:
         """Build a minimal `.deb` with dpkg-deb and stage it under `name`."""
         self.builds += 1
@@ -89,7 +94,7 @@ class Lab:
         (tree / "DEBIAN").mkdir(parents=True)
         (tree / "DEBIAN" / "control").write_text(
             f"Package: {package}\nVersion: {version}\nArchitecture: {arch}\n"
-            "Maintainer: t <t@example.invalid>\nDescription: fixture\n"
+            f"Maintainer: t <t@example.invalid>\nDescription: {description}\n"
         )
         target = self.staged / (name or f"{package}_{version}_{arch}.deb")
         # --nocheck: dpkg-deb otherwise refuses a control directory outside 0755..0775, which the
@@ -113,6 +118,37 @@ class Lab:
     @property
     def suite(self) -> Path:
         return self.signer_dir / "repo" / "dists" / "homelab"
+
+    @property
+    def pool(self) -> Path:
+        return self.signer_dir / "repo" / "pool" / "main"
+
+    @property
+    def cache(self) -> Path:
+        return self.signer_dir / "index-cache.db"
+
+    def indexes(self) -> list[bytes]:
+        """The published `Packages` of each architecture."""
+        return [
+            (self.suite / "main" / f"binary-{arch}" / "Packages").read_bytes()
+            for arch in rs.ARCHITECTURES
+        ]
+
+    def uncached_indexes(self) -> list[bytes]:
+        """What `apt-ftparchive` writes for the pool as it stands, without a cache."""
+        return [
+            run(
+                *("apt-ftparchive", "--arch", arch, "packages", "pool/main"),
+                cwd=self.signer_dir / "repo",
+            ).stdout
+            for arch in rs.ARCHITECTURES
+        ]
+
+    def resign(self) -> int:
+        """Run the signer with nothing staged and a `Release` over a day old."""
+        date = email.utils.parsedate_to_datetime(self.release()["Date"])
+        self.clock = date.timestamp() + 25 * 3600
+        return self.signer().main()
 
     def release(self) -> dict[str, str]:
         return rs.release_fields((self.suite / "Release").read_text())
@@ -432,3 +468,111 @@ def test_a_failure_after_the_index_goes_live_keeps_the_pool_it_lists(lab):
     name = f"homelab-daniel-pi_0.5+g{CHOSEN}_all.deb"
     assert f"Filename: pool/main/{name}" in index
     assert (lab.signer_dir / "repo" / "pool" / "main" / name).is_file()
+
+
+# The index cache.
+
+
+@pytest.fixture
+def primed(lab) -> Lab:
+    """A lab with two published packages and the cache that publish wrote."""
+    lab.stage("homelab-daniel-pi", "homelab-updater")
+    assert lab.signer().main() == 0
+    assert lab.cache.is_file()
+    return lab
+
+
+def test_an_unchanged_package_is_indexed_from_the_cache(primed):
+    before = primed.indexes()
+    # An uncached run would hash these bytes.
+    for deb in primed.pool.iterdir():
+        published = deb.stat()
+        deb.write_bytes(bytes(published.st_size))
+        os.utime(deb, ns=(published.st_atime_ns, published.st_mtime_ns))
+    assert primed.resign() == 0
+    assert primed.indexes() == before
+
+
+def _alter(cache: Path) -> None:
+    data = cache.read_bytes()
+    assert b"Description: fixture" in data
+    cache.write_bytes(data.replace(b"Description: fixture", b"Description: altered"))
+
+
+def _make_directory(cache: Path) -> None:
+    cache.unlink()
+    cache.mkdir()
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        pytest.param(_alter, id="altered"),
+        pytest.param(lambda cache: os.truncate(cache, 5000), id="truncated"),
+        pytest.param(Path.unlink, id="missing"),
+        pytest.param(_make_directory, id="not-a-file"),
+    ],
+)
+def test_a_damaged_cache_never_reaches_the_index(primed, damage):
+    damage(primed.cache)
+    primed.stage("homelab-daniel-pi", count=6)
+    assert primed.signer().main() == 0
+    assert primed.indexes() == primed.uncached_indexes()
+
+
+def test_a_damaged_cache_is_rebuilt(primed):
+    _alter(primed.cache)
+    assert primed.resign() == 0
+    assert b"Description: altered" not in primed.cache.read_bytes()
+    assert b"Description: fixture" in primed.cache.read_bytes()
+
+
+def test_a_cached_run_that_fails_falls_back_to_an_uncached_one(primed):
+    def hang_on_the_cache(argv, **kwargs):
+        if "--db" in argv:
+            raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+        return subprocess.run(argv, **kwargs)
+
+    primed.stage("homelab-daniel-pi", count=6)
+    signer = primed.signer()
+    signer.run = hang_on_the_cache
+    assert signer.main() == 0
+    assert primed.indexes() == primed.uncached_indexes()
+    assert not primed.cache.exists()
+
+
+def test_a_package_removed_from_the_pool_leaves_no_row(primed):
+    [updater] = primed.pool.glob("homelab-updater_*")
+    updater.unlink()
+    assert primed.resign() == 0
+    assert primed.indexes() == primed.uncached_indexes()
+    assert all(b"homelab-updater" not in index for index in primed.indexes())
+
+
+def test_a_pool_file_replaced_by_hand_leaves_no_stale_row(primed):
+    [updater] = primed.pool.glob("homelab-updater_*")
+    old = updater.stat().st_mtime
+    built = primed.deb("homelab-updater", version(5, CHOSEN), description="rebuilt")
+    shutil.move(built, updater)
+    os.utime(updater, (old + 60, old + 60))
+    assert primed.resign() == 0
+    assert primed.indexes() == primed.uncached_indexes()
+    assert all(b"Description: rebuilt" in index for index in primed.indexes())
+
+
+def test_a_version_staged_again_in_the_same_second_leaves_no_stale_row(lab):
+    """The cache sees no change in a file whose mtime is the same whole second."""
+
+    def in_one_second(argv, **kwargs):
+        for deb in lab.pool.glob("*.deb"):
+            os.utime(deb, (1_800_000_000, 1_800_000_000))
+        return subprocess.run(argv, **kwargs)
+
+    for description in ("first", "again"):
+        (lab.staged / "chosen").write_text(CHOSEN + "\n")
+        lab.deb("homelab-updater", version(5, CHOSEN), description=description)
+        signer = lab.signer()
+        signer.run = in_one_second
+        assert signer.main() == 0
+    assert lab.indexes() == lab.uncached_indexes()
+    assert all(b"Description: again" in index for index in lab.indexes())

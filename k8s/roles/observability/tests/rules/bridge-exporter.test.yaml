@@ -737,8 +737,6 @@ tests:
     input_series:
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="n8n"}
         values: "0x12"
-      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="bazarr"}
-        values: "0x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="prowlarr_indexers"}
         values: "0x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="speedtest"}
@@ -751,9 +749,6 @@ tests:
         exp_alerts: []
       - eval_time: 9m
         alertname: N8nWorkflowsFailing
-        exp_alerts: []
-      - eval_time: 9m
-        alertname: BazarrHealthDegraded
         exp_alerts: []
       - eval_time: 9m
         alertname: ProwlarrIndexersFailing
@@ -778,23 +773,6 @@ tests:
                 are each failing repeatedly. The monitor-bridge log names the
                 workflow; open its last execution in n8n. Its DOWN line: `kubectl -n
                 homelab logs deploy/monitor-bridge | grep 'DOWN n8n '`.
-      - eval_time: 10m
-        alertname: BazarrHealthDegraded
-        exp_alerts:
-          - exp_labels:
-              job: monitor-bridge
-              instance: monitor-bridge.homelab.svc:9181
-              check: bazarr
-              severity: warning
-              service: bazarr
-            exp_annotations:
-              summary: 'bazarr: rejects its sonarr or radarr API key, or reports a health issue.'
-              description: >-
-                Bazarr's own copy of the sonarr or radarr API key is rejected, or
-                Bazarr reports a health issue. Bazarr
-                holds those keys in its UI, so a key rotation misses it. The
-                monitor-bridge log names which. Its DOWN line: `kubectl -n homelab
-                logs deploy/monitor-bridge | grep 'DOWN bazarr '`.
       - eval_time: 10m
         alertname: ProwlarrIndexersFailing
         exp_alerts:
@@ -843,8 +821,8 @@ tests:
                 'DOWN ha_trusted_proxies '`.
 
   # The members a down row names. Each row exports one homelab_check_detail series per
-  # failing member, and the summary lists them sorted, scoped to its own `check`: the bazarr
-  # detail reaches no other summary. Every other case here has no detail series, so it pins
+  # failing member, and the summary lists them sorted, scoped to its own `check`: no
+  # detail reaches another summary. Every other case here has no detail series, so it pins
   # each summary's fallback text.
   - interval: 1m
     input_series:
@@ -865,8 +843,6 @@ tests:
       - series: homelab_check_detail{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="prowlarr_indexers",detail="YTS"}
         values: "1x12"
       - series: homelab_check_detail{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="prowlarr_indexers",detail="EZTV"}
-        values: "1x12"
-      - series: homelab_check_detail{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="bazarr",detail="radarr API key"}
         values: "1x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="ha_trusted_proxies"}
         values: "0x12"
@@ -967,8 +943,6 @@ tests:
     input_series:
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="n8n"}
         values: "0x6 1x8"
-      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="bazarr"}
-        values: "0x6 1x8"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="prowlarr_indexers"}
         values: "0x6 1x8"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="speedtest"}
@@ -976,9 +950,6 @@ tests:
     alert_rule_test:
       - eval_time: 13m
         alertname: N8nWorkflowsFailing
-        exp_alerts: []
-      - eval_time: 13m
-        alertname: BazarrHealthDegraded
         exp_alerts: []
       - eval_time: 13m
         alertname: ProwlarrIndexersFailing
@@ -992,9 +963,6 @@ tests:
     alert_rule_test:
       - eval_time: 12m
         alertname: N8nWorkflowsFailing
-        exp_alerts: []
-      - eval_time: 12m
-        alertname: BazarrHealthDegraded
         exp_alerts: []
       - eval_time: 12m
         alertname: ProwlarrIndexersFailing

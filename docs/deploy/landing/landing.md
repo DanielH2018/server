@@ -556,7 +556,7 @@ at most one run of each kind.
 
 **A check left pending under a completed workflow run ends the wait at `merge-timeout`.**
 GitHub can leave a job `queued` with no runner after its workflow run reads `completed`. PR
-#7975's required `pull + boot changed images` check did this on 2026-11-11. GitHub refused
+#7975's required image check, deleted since, did this on 2026-11-11. GitHub refused
 every direct merge, and the landing waited about 75 minutes towards `merge-timeout` (#7996).
 
 - `gh run rerun` refuses a completed run, and a `workflow_dispatch` run does not replace the
@@ -1256,7 +1256,7 @@ soak never reads. Its probe half requires a fresh `probe_success` of 1 for each 
 and the soak sees only a home-critical route's probe, once `IngressProbeFailedCritical` fires.
 A warning-tier route's `IngressProbeFailed` is a warning, which the soak ignores. The gate also
 reads a CronJob's last run. The soak reads pod restarts, and critical or `verify="true"` alerts,
-in the services R changed (`scripts/renderer/job_files/flux_soak.py:judge_alerts`).
+in the services R changed (`scripts/renderer/job_files/flux_soak.py:gated_alerts`).
 
 A measurement over 2026-11-21 to 2026-12-21 decided it (#12775). The source is the `landing`
 annotations both k3s hosts write to Loki, which cover both hosts for the whole window. Each
@@ -1311,7 +1311,7 @@ One thing sits in the position of needing a hand:
   landing ends `settled`. The landing compares each changed file's ciphertext across the PR's own
   range, without decrypting, and names what is left
   (`scripts/secrets_mgmt/consumers.py:unapplied_keys`). That is a secret with a copy in
-  `scripts/secrets_mgmt/consumers.py:OUTSIDE_THE_TREE`, such as Bazarr's API keys, and a secret
+  `scripts/secrets_mgmt/consumers.py:OUTSIDE_THE_TREE`, such as the *arr API keys Prowlarr stores, and a secret
   no file reads. It reads the readers at the merge commit, so one that another PR merged first
   counts. Without a readable range the landing names no secret and ends `needs-manual-apply`. Run
   `uv run python scripts/secrets_mgmt/secret_rotation.py consumers <secret>` for who reads it.

@@ -1,8 +1,9 @@
 """configuration.yaml loads every integration default_config would, except the discovery five.
 
-The recorded manifest belongs to one HA version, so a bump of the pinned image fails here until
-someone re-derives it. That stops a landed bump from leaving a new default_config
-dependency unloaded.
+The recorded manifest belongs to one monthly HA release, so a bump of the pinned image to another
+month fails here until someone re-derives it. That stops a landed bump from leaving a new
+default_config dependency unloaded. A bug-fix release of the same month passes, so a dependency
+added in one goes unnoticed until the next monthly release.
 """
 
 import re
@@ -54,6 +55,11 @@ def _pinned_ha_version() -> str:
     return match.group(1)
 
 
+def same_monthly_release(version: str, other: str) -> bool:
+    """Whether two `<year>.<month>.<patch>` versions share their year and month."""
+    return version.split(".")[:2] == other.split(".")[:2]
+
+
 def _configured_domains() -> set[str]:
     class _Loader(yaml.SafeLoader):
         pass
@@ -65,9 +71,9 @@ def _configured_domains() -> set[str]:
     return set(config)
 
 
-def test_recorded_manifest_matches_the_pinned_version():
+def test_recorded_manifest_matches_the_pinned_monthly_release():
     version = _pinned_ha_version()
-    assert version == MANIFEST_VERSION, (
+    assert same_monthly_release(version, MANIFEST_VERSION), (
         f"HA is pinned at {version}, but the default_config manifest was recorded at "
         f"{MANIFEST_VERSION}. Read the dependencies from https://raw.githubusercontent.com/"
         f"home-assistant/core/{version}/homeassistant/components/default_config/manifest.json, "

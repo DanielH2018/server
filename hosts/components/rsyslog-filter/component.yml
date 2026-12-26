@@ -9,9 +9,8 @@
 # 50-default.conf, because `stop` only keeps a message from the rules that run after it.
 #
 # The exemptions decide what survives. auth and authpriv carry the records MaxLevelSyslog=info
-# exists to deliver. kern and mail do not arrive through journald: rsyslog reads kernel messages
-# through imklog, and postfix writes to its own listen socket, so discarding their info here deletes
-# lines from kern.log and mail.log.
+# exists to deliver. kern does not arrive through journald: rsyslog reads kernel messages through
+# imklog, so discarding their info here deletes lines from kern.log.
 #
 # A second rule drops the kernel's martian-source lines between two pod IPs, and every `ll header:`
 # hex line, from kern.log and /var/log/syslog alike. host-tuning keeps log_martians=1, so a

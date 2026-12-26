@@ -1,7 +1,7 @@
-# zigbee2mqtt — Zigbee coordinator bridge (SLZB-06M → MQTT)
+# zigbee2mqtt — Zigbee coordinator bridge (SLZB-06MU → MQTT)
 
 Zigbee2MQTT 2.x (the image key in `k8s/roles/zigbee2mqtt/defaults/main.yml`) bridging the
-network-attached SLZB-06M coordinator into MQTT/Home Assistant.
+network-attached SLZB-06MU coordinator into MQTT/Home Assistant.
 See repo-root `CLAUDE.md` for shared conventions.
 
 ## At a glance
@@ -18,7 +18,7 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **Port:** 8080 · reaches the coordinator at `tcp://{{ slzb_ip }}:6638`, broker at the
   in-cluster `mosquitto` Service name
 - Its Kustomization depends on mosquitto's. The Deployment is `Recreate`
-  and the SLZB-06M coordinator accepts one client, so a change that rolls the pod drops every
+  and the SLZB-06MU coordinator accepts one client, so a change that rolls the pod drops every
   Zigbee device from MQTT until the new pod connects.
 - **The `zigbee2mqtt-snapshot` Job snapshots `zigbee2mqtt-data` before each revision applies**.
   The zigbee2mqtt Kustomization depends on `zigbee2mqtt-snapshot`, so a revision
@@ -39,7 +39,7 @@ See repo-root `CLAUDE.md` for shared conventions.
 
 ## Notable
 
-- **Network coordinator, not USB.** The SLZB-06M is reached as `serial.port: tcp://<ip>:6638`,
+- **Network coordinator, not USB.** The SLZB-06MU is reached as `serial.port: tcp://<ip>:6638`,
   `adapter: ember` (Silabs EFR32 EmberZNet). The pod needs no host network and no device mapping.
 - **`configuration.yaml` is templated** (`data/configuration.yaml`) and is the source
   of truth — overwritten on deploy. The **Zigbee network identity is pinned**
@@ -124,8 +124,7 @@ The SLZB's own API reported this on 2026-11-14, from `http://<slzb_ip>/ha_info`:
 Zigbee2MQTT logs the radio's own version at each start. On 2026-12-20 it read EmberZNet
 `8.0.2 [GA]` build 397, EZSP protocol version 14.
 
-The device reports itself as an SLZB-06MU, although this doc calls it the SLZB-06M. The
-`zb_version` field is a build date, not an EmberZNet version. The ember adapter refuses a radio
+The `zb_version` field is a build date, not an EmberZNet version. The ember adapter refuses a radio
 whose EZSP version is outside 13 to 19, the `EZSP_MIN_PROTOCOL_VERSION` and
 `EZSP_PROTOCOL_VERSION` constants in zigbee-herdsman's [`ezsp/consts.ts`][herdsman-consts].
 Re-read the API and the `Coordinator firmware version` log line after any firmware update, and

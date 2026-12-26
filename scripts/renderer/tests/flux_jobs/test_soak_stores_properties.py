@@ -18,7 +18,7 @@ _THIRD_ARTIFACT = "prod@sha256:" + "2" * 64
 
 @st.composite
 def _reports(draw) -> tuple[list, float | None]:
-    """`flux_soak.STORES` over a range ending in a run of ARTIFACT, and the report that precedes the run.
+    """`soak_stores.stores` over a range ending in a run of ARTIFACT, and the report that precedes the run.
 
     The runs revisit revisions, as a reset to `last-good` re-promotes an older digest, a
     report with no artifact lands anywhere, an outage may delay the last run's first report,

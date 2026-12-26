@@ -28,7 +28,7 @@ def test_the_local_build_installs_three_packages_in_one_call_and_leaves_the_clon
     assert result.returncode == 0, result.stderr
     assert "the clone at" in result.stdout and "is unchecked" in result.stdout
     [install] = [call for call in host.apt_calls() if call.startswith("install")]
-    debs = install.split()[2:]
+    debs = install.removeprefix("install -y --no-install-recommends ").split()
     assert [d.rsplit("/", 1)[1].split("_")[0] for d in debs] == [
         "homelab-tools",
         "homelab-updater",
@@ -68,7 +68,7 @@ def test_the_local_build_creates_the_users_the_host_deb_declares_before_the_inst
     [extract] = [c for c in commands if c.startswith("dpkg-deb -x ")]
     assert extract.split()[2].rsplit("/", 1)[1].startswith("homelab-daniel-box_")
     [early] = [c for c in commands if c.endswith("/usr/lib/sysusers.d/homelab.conf")]
-    install = next(c for c in commands if c.startswith("apt-get install -y /"))
+    install = next(c for c in commands if c.startswith("apt-get install -y "))
     assert commands.index(early) < commands.index(install)
 
 

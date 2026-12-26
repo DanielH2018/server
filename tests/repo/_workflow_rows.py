@@ -166,7 +166,6 @@ DRAFT_SKIPPING = tuple(
     f".github/workflows/{name}"
     for name in (
         "flux-deletion-drill.yml",
-        "image-smoke.yml",
         "render-diff.yml",
     )
 )
@@ -219,7 +218,7 @@ WORKFLOW_ROWS = (
         green=(Subject("a.yml", "jobs:\n  a:\n    runs-on: ubuntu-24.04\n"),),
         must_find=frozenset(
             f".github/workflows/{name}"
-            for name in ("ci.yml", "image-smoke.yml", "renovate-config-canary.yml")
+            for name in ("ci.yml", "image-leg.yml", "renovate-config-canary.yml")
         ),
     ),
     Census(
@@ -227,8 +226,8 @@ WORKFLOW_ROWS = (
         reason=(
             "The merge-base fetch needs a token in a one-shot `extraheader`, because every "
             "checkout runs with persist-credentials: false. `scripts/dev/pr_changed_files.sh` "
-            "holds that fetch once, and image-smoke calls it even though it reads none of its "
-            "file lists (#3777). A workflow that inlines the header again "
+            "holds that fetch once, and flux-deletion-drill calls it even though it reads none of "
+            "its file lists (#3777). A workflow that inlines the header again "
             "is a copy the next change to the fetch has to find by hand."
         ),
         files=lambda: tracked(".github/workflows/*.yml"),
@@ -247,7 +246,8 @@ WORKFLOW_ROWS = (
             ),
         ),
         must_find=frozenset(
-            f".github/workflows/{name}" for name in ("ci.yml", "image-smoke.yml")
+            f".github/workflows/{name}"
+            for name in ("ci.yml", "flux-deletion-drill.yml")
         ),
     ),
     Census(

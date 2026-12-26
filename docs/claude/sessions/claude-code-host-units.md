@@ -9,7 +9,7 @@ the component, and the short form of each contract.
 `hosts/components/claude-code/` ships Claude Code's host half in `homelab-daniel-server`
 and `homelab-daniel-box`: the Remote Control host, the cgroup
 metrics, the caps, the two alerts, rootq, the agent user and its home, the agent's lander, the
-server-batch lander, the pipeline timeline, the weekly runs summary, the memory store copy, triage,
+server-batch lander, the pipeline timeline, the memory store copy, triage,
 the homelab-ui browser toolchain, and the artifacts node's peer sync and OTLP-door heartbeat.
 The dotfiles repo installs the operator's own Claude Code, and `homelab-claude-update.timer`
 updates it.
@@ -360,58 +360,6 @@ two steps of one unit.
 - **Next-run review:** after a refused or long-deferred publish, compare `source.json` with
   the mirror's `verified.json`. A gap that outlasts a few runs means a session holds the lock
   or the stage fails a check, and the journal's `status=` lines say which.
-
-## Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
-
-`homelab-claude-weekly-summary.timer` runs
-`hosts/components/claude-code/files/claude_weekly_summary.py` as root on daniel-box every Monday
-at 09:00 UTC, and 10 minutes after each activation of the timer.
-
-- **Scope:** it reads the run records the config lists and posts one message to the alerts
-  webhook. It writes nothing but its own posted-week record and its check file. A run covers
-  the ISO week before its own, Monday 00:00 to Sunday 23:59 UTC
-  (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_the_window_holds_sunday_2359_and_drops_the_next_monday_0000`),
-  so a catch-up run on a later day covers the same week
-  (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_catch_up_run_later_in_the_week_covers_the_same_week`).
-  The sources are triage's `runs/<episode>.json` and the Renovate agent's `runs.jsonl`, at
-  the paths each controller's pins file names
-  (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_the_config_reads_the_record_paths_the_controllers_pin`).
-  A new kind of record needs a reader in `READERS` and a row in
-  `hosts/components/claude-code/templates/claude-weekly-summary.json.j2`.
-- **What it posts:** one count line per source, then each triage run with the restart it
-  asked for and the verdict
-  (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_run_that_asked_for_a_restart_shows_the_brokers_verdict`),
-  each Renovate tick that
-  merged, closed or left PRs open or did not finish, and every run with a denial
-  (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_drill_weeks_records_render_the_summary`).
-  A Renovate tick whose open PRs could not be read after it is listed with what it landed
-  (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_tick_whose_open_prs_could_not_be_read_is_listed`).
-  A quiet week still posts its count lines
-  (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_quiet_week_still_posts_its_count_lines`).
-  A last section lists each harness problem a session reported: triage's `harness_problems`
-  field and each `HARNESS-PROBLEM:` line of a Renovate summary
-  (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_harness_problems_from_both_sources_get_their_own_section`).
-  Text a session or an alert wrote is put on one line, clamped, and stripped of Discord
-  mentions
-  (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_mention_in_a_diagnosis_or_an_episode_is_defused`).
-- **Mode:** `claude_code_weekly_summary_enabled`, true only in `hosts/daniel-box/vars.yml`. False
-  drops the timer, its units and the config from the next package version, and the toggle-gated
-  `legacy:` entry removes the check file.
-- **Authoritative sources:** the run records themselves, triage's `runs/<episode>.json` and the
-  Renovate agent's `runs.jsonl`, and the run's own `posted.json` for the weeks already posted.
-- **Abort valves:** a week already posted posts nothing, so the activation run and a hand
-  start repeat no post
-  (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_rerun_of_a_posted_week_posts_nothing`).
-  A failed post records nothing and reports down, and the next run posts the week
-  (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_failed_post_reports_down_and_the_next_run_posts_again`).
-  A missing source reads as zero runs, and a record that does not parse is counted as
-  unreadable
-  (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_an_unparseable_record_is_counted_and_the_run_stays_up`).
-- **Evidence:** the post itself, a `status=` line under `journalctl -t claude-weekly-summary`,
-  and `claude-weekly-summary.prom`, which `CheckFailed` and
-  `CheckNotReporting` read. The deadline is a week plus an hour, 608400 seconds.
-- **Next-run review:** read each week's post for an unreadable count or a harness problem.
-  Either one names a source or a session to fix before the next week's post repeats it.
 
 ## Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
 

@@ -406,7 +406,7 @@ as root on the held host, from a LAN session:
   about 15 minutes of a publish;
 - `homelab-pi-sd-health.timer`, `homelab-pi-gz-integrity.timer`,
   `homelab-pi-watchdog-health.timer` and `homelab-pi-audit-health.timer` run the heartbeats of
-  `hosts/components/pi-heartbeats/`;
+  `hosts/components/pi-heartbeats/`, which also ships `homelab-pi-watchdog-log.service`;
 - `homelab-crowdsec-probe.timer` (H5.14, `hosts/components/crowdsec-probe/`) runs CrowdSec's edge
   probe once a minute, as the same user as the heartbeats;
 - `homelab-pi-power-wake.timer` (`hosts/components/pi-power-wake/`) looks once a minute for mains
