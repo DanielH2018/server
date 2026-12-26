@@ -115,7 +115,7 @@ groups:
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#otelsavingsrollupfailed
   - alert: LonghornBackupHealthFailed
     expr: |
-      homelab_check_detail{check="longhorn-backup-health",origin="daniel-box"} == 1
+      homelab_check_detail{check="longhorn-backup-health",detail!="failed-restore",origin="daniel-box"} == 1
       or
       (
           homelab_check_success{check="longhorn-backup-health",origin="daniel-box"} == 0
@@ -134,6 +134,24 @@ groups:
         -t longhorn-backup-health` names the check. Read docs/recovery/longhorn-disaster-recovery.md after
         it.
       runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
+  - alert: LonghornRestoreTestFailed
+    expr: >-
+      homelab_restore_failed_days_left{check="longhorn-backup-health",origin="daniel-box"}
+    keep_firing_for: 25m
+    labels:
+      severity: critical
+      service: daniel-box
+    annotations:
+      summary: >-
+        daniel-box: {{ $labels.volume }} failed its restore test twice{{ if gt $value 0.0 }}; its last
+        good copy is deleted in about {{ $value }} day{{ if gt $value 1.0 }}s{{ end }}{{ else if eq $value
+        0.0 }}; no tested copy is left{{ end }}.
+      description: >-
+        The newest backup of {{ $labels.volume }} failed the restore drill and its one retry. A backup
+        store that refuses reads fails good data too, so read the reason first: docs/recovery/longhorn-disaster-recovery.md
+        has the steps. This clears only when the volume passes a test.
+      runbook_url: >-
+        https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
   - alert: AideCheckFailed
     expr: homelab_check_success{check="aide-check",origin="daniel-box"} == 0
     labels:
