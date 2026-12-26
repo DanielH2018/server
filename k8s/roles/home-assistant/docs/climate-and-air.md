@@ -77,8 +77,8 @@ advisor.
     starts it again. The helper is an `input_text` because an `input_datetime` with no saved state reads
     midnight today.
 - **The air purifier is always on** (operator, 2026-12-25). No automation writes `switch.air_purifier`.
-  The purifier starts whenever its plug gets power, so the plug's `power_on_behavior` is `on` and a
-  power cut does not leave it off. The *Air Purifier* table in `lighting-and-presence.md` holds that
+  The purifier starts whenever its plug gets power, so the plug's `power_on_behavior` must be `on`, or a
+  power cut can leave it off. The *Air Purifier* table in `lighting-and-presence.md` holds that
   setting. The dashboard's **Purifier** tile still turns the plug off and on by hand, and nothing
   undoes it.
 - **YAML dashboard + entity customization.** `configuration.yaml` registers a YAML

@@ -510,7 +510,8 @@ and the bedtime/wake routines that drive them.
 
 Zigbee2MQTT keeps each device's settings on the device and in its own data volume, not in
 git, so a re-pair resets them. These tables are the intended setting set for the bedroom's
-battery devices, the desk surge strip and the air purifier's plug. To restore it after a re-pair, apply each row marked *re-apply* with
+battery devices, the desk surge strip and the air purifier's plug. To restore it after a re-pair,
+apply each row marked *re-apply* with
 `scripts/z2m/set_device_option.sh '<device>' <key> <value>`, top to bottom, as the
 `z2m-device-setting` skill describes. A row marked *skip* is not re-applied.
 
