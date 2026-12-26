@@ -187,7 +187,8 @@ Traefik serves a certificate that expires within 14 days, so its ACME renewal ha
 daniel-pi asks the shared ingress address (`k3s_metallb_ingress_vip`) once a minute. At least 10
 of its last 15 checks got no answer, while Traefik's check inside the cluster passed. A device in
 the house then waits or fails on every `.local.` page. Pi-hole's own shared address can fail the
-same way.
+same way. The alert stays quiet while daniel-pi's own five-minute load is 2 or more, because a busy
+Pi times out by itself.
 
 - From another machine on the LAN, run `ip neigh show <address>` after a failed request. The
   hardware address it prints is the network card that answered.
