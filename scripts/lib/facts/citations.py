@@ -158,15 +158,6 @@ def docs_path_mentions(text: str) -> list[str]:
     return _DOCS_MENTION.findall(text)
 
 
-# Needs no backticks: it guards a `{% from '<macro>.yml.j2' import ... %}` line inside a fence.
-_MACRO = re.compile(r"\b((?:[a-z0-9_-]+/)?[a-z0-9_-]+\.yml\.j2)\b")
-
-
-def macro_citations(text: str) -> list[str]:
-    """Every ``[dir/]<name>.yml.j2`` named in ``text``, fenced or not, in order."""
-    return _MACRO.findall(text)
-
-
 # A backticked .md path with a slash, then the part name in italics; a bare CLAUDE.md or bold span
 # is no pointer.
 _HEADING_POINTER = re.compile(

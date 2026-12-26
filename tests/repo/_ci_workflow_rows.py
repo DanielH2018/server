@@ -42,6 +42,15 @@ IMAGE_STEP_REPLAY = (
     'exit_code=$(cat "$image.rc")',
     'exit "$exit_code"',
 )
+# Each cases job, and its steps the job's own gate alone decides.
+GATED_STEPS = {
+    LEGS_JOB: (START_STEP, IMAGE_STEP, CASES_STEP),
+    BOOTSTRAP_JOB: (
+        START_STEP,
+        IMAGE_STEP,
+        "Run the bootstrap cases in systemd containers",
+    ),
+}
 CASES_READ = "steps.render.outputs.cases == 'true'"
 RUN_CASES_GATE = "needs.host_packages_build.outputs.run-cases == 'true'"
 CASES_VERDICT = re.compile(
@@ -95,15 +104,6 @@ def _releases(job: dict) -> list[str]:
     return sorted({leg["release"] for leg in include})
 
 
-def _only_one_job_bootstraps(wf: Workflow) -> list[str]:
-    found = _bootstrap_job_ids(wf)
-    if found == [BOOTSTRAP_JOB]:
-        return []
-    return [
-        f"the jobs that run the bootstrap cases are {found}, not [{BOOTSTRAP_JOB!r}]"
-    ]
-
-
 def _bootstrap_release_problems(wf: Workflow) -> list[str]:
     legs = _releases(ci_job(wf, LEGS_JOB))
     found = []
@@ -117,31 +117,8 @@ def _bootstrap_release_problems(wf: Workflow) -> list[str]:
     return found
 
 
-def _bootstrap_condition_problems(wf: Workflow) -> list[str]:
-    legs, boot = ci_job(wf, LEGS_JOB), ci_job(wf, BOOTSTRAP_JOB)
-    if not legs or not boot:
-        return [f"{LEGS_JOB} or {BOOTSTRAP_JOB} is missing"]
-    by_name = {s.get("name"): s.get("if") for s in steps(legs)}
-    cases_if = [s.get("if") for s in steps(legs) if CASES_ENTRY in runs(s)]
-    if len(cases_if) != 1:
-        return [f"{LEGS_JOB} runs the cases in {len(cases_if)} steps, not one"]
-    found = []
-    for step in steps(boot):
-        name = step.get("name")
-        expected = cases_if[0] if CASES_ENTRY in runs(step) else by_name.get(name)
-        if CASES_ENTRY not in runs(step) and name not in by_name:
-            expected = step.get("if")
-        if step.get("if") != expected:
-            found.append(f"{name!r} runs on {step.get('if')!r}, not {expected!r}")
-    if len(steps(boot)) < 5:
-        found.append(f"{BOOTSTRAP_JOB} has {len(steps(boot))} steps, fewer than five")
-    if boot.get("if") != legs.get("if"):
-        found.append(f"{BOOTSTRAP_JOB} has a job `if` unlike the legs'")
-    return found
-
-
 def _cases_gate_problems(wf: Workflow) -> list[str]:
-    build, legs = ci_job(wf, BUILD_JOB), ci_job(wf, LEGS_JOB)
+    build = ci_job(wf, BUILD_JOB)
     found = []
     renders = [s for s in steps(build) if s.get("id") == "render"]
     if len(renders) != 1 or not CASES_VERDICT.search(runs(renders[0])):
@@ -153,13 +130,14 @@ def _cases_gate_problems(wf: Workflow) -> list[str]:
     for step in named_steps(build, BUILD_STEP):
         if CASES_READ not in str(step.get("if")):
             found.append(f"{BUILD_STEP!r} does not read `cases`")
-    if RUN_CASES_GATE not in str(legs.get("if")):
-        found.append(f"the {LEGS_JOB} job `if` does not read `run-cases`")
-    for name in (START_STEP, IMAGE_STEP, CASES_STEP):
+    for job_id, names in GATED_STEPS.items():
+        job = ci_job(wf, job_id)
+        if RUN_CASES_GATE not in str(job.get("if")):
+            found.append(f"the {job_id} job `if` does not read `run-cases`")
         found += [
-            f"{name!r} has its own `if:`, so the job's `run-cases` gate no longer decides it"
-            for step in named_steps(legs, name)
-            if "if" in step
+            f"{job_id} has no one {name!r} step that the job's `run-cases` gate decides"
+            for name in names
+            if ["if" in step for step in named_steps(job, name)] != [False]
         ]
     return found
 
@@ -264,12 +242,6 @@ def _cases_on_another_release(wf: Workflow) -> None:
         leg["release"] = "28.04"
 
 
-def _bootstrap_in_the_legs(wf: Workflow) -> None:
-    for step in steps(wf["jobs"][LEGS_JOB]):
-        if CASES_ENTRY in runs(step):
-            step["run"] = runs(step).replace(CASES_ENTRY, f"{CASES_ENTRY} --bootstrap")
-
-
 def _drop_bootstrap_cases(wf: Workflow) -> None:
     boot = wf["jobs"][BOOTSTRAP_JOB]
     boot["steps"] = [s for s in boot["steps"] if CASES_ENTRY not in runs(s)]
@@ -301,24 +273,6 @@ def drop_the_hand_off(job: str) -> Callable[[Workflow], None]:
 CI_ROWS = (
     Census(
         **ci_row(
-            name="ci-bootstrap-cases-run-in-their-own-job",
-            reason=(
-                "The bootstrap cases run in the `host_packages_bootstrap` job and nowhere else. "
-                "Inside the legs they were the longest case group, 338-477 s against 214-271 s "
-                "for the next, and their offline builds shared the leg's CPUs with every other "
-                "group. `tests/repo/ci_workflows/test_every_ci_job_is_gated.py` holds the job inside the "
-                "`prek` gate."
-            ),
-            offence=judge(_only_one_job_bootstraps),
-            red=mutants(
-                CI,
-                the_legs_run_the_bootstrap_cases=_bootstrap_in_the_legs,
-                the_bootstrap_job_without_its_cases=_drop_bootstrap_cases,
-            ),
-        )
-    ),
-    Census(
-        **ci_row(
             name="ci-bootstrap-job-covers-every-release-the-legs-run",
             reason=(
                 "Running the bootstrap cases on fewer releases than the legs would drop "
@@ -331,30 +285,7 @@ CI_ROWS = (
                 CI,
                 the_legs_run_no_release=_no_release_at_all,
                 a_bootstrap_job_on_another_release=_cases_on_another_release,
-            ),
-        )
-    ),
-    Census(
-        **ci_row(
-            name="ci-bootstrap-job-steps-run-on-the-legs-conditions",
-            reason=(
-                "Each bootstrap step runs on its same-named leg step's `if`, its cases step on "
-                "the legs' cases step's, and the job on the legs' job `if`. The job keeps five "
-                "steps or more. `ci-cases-gates-read-the-cases-changed-verdict` reads the legs' "
-                "gates alone."
-            ),
-            offence=judge(_bootstrap_condition_problems),
-            red=mutants(
-                CI,
-                a_step_on_its_own_condition=_set_if(
-                    BOOTSTRAP_JOB, "Build the test image for this release", "false"
-                ),
-                a_job_condition_unlike_the_legs=lambda wf: wf["jobs"][
-                    BOOTSTRAP_JOB
-                ].update({"if": "${{ true }}"}),
-                a_bootstrap_job_of_four_steps=lambda wf: wf["jobs"][
-                    BOOTSTRAP_JOB
-                ].update({"steps": wf["jobs"][BOOTSTRAP_JOB]["steps"][:4]}),
+                the_bootstrap_job_without_its_cases=_drop_bootstrap_cases,
             ),
         )
     ),
@@ -363,7 +294,7 @@ CI_ROWS = (
             name="ci-cases-gates-read-the-cases-changed-verdict",
             reason=(
                 "A PR that changes only the container cases' inputs runs those cases on both "
-                "legs. `host_packages.py cases-changed` decides whether the PR changes an input "
+                "legs and in the bootstrap job. `host_packages.py cases-changed` decides whether the PR changes an input "
                 "of the cases, and `scripts/validate/tests/host_cases/test_validate_host_packages.py` "
                 "tests that decision. The render step writes the verdict to `cases`, and every "
                 "gate between it and the cases reads that output. The image and cases steps "
@@ -390,6 +321,12 @@ CI_ROWS = (
                 a_start_step_with_its_own_condition=_set_if(
                     LEGS_JOB, START_STEP, "always()"
                 ),
+                a_bootstrap_image_step_with_its_own_condition=_set_if(
+                    BOOTSTRAP_JOB, IMAGE_STEP, "false"
+                ),
+                a_bootstrap_job_that_ignores_run_cases=lambda wf: wf["jobs"][
+                    BOOTSTRAP_JOB
+                ].update({"if": "${{ true }}"}),
             ),
         )
     ),

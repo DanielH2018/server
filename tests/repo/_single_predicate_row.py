@@ -210,31 +210,21 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         }
     ),
     allow={
+        "tests/repo/ci_workflows/test_ci_apt_fallback_mirror.py": (
+            "a join of the setup action's first step against the apt steps of every "
+            "workflow's jobs"
+        ),
         "tests/repo/ci_workflows/test_ci_lint_group.py": (
-            "a join of pyproject.toml's lint group and default groups against every "
+            "a join of pyproject.toml's lint group against every "
             "workflow that installs the project"
         ),
-        "tests/repo/docs/test_claude_md_paragraphs_have_one_home.py": (
-            "a join of each long CLAUDE.md paragraph against every other operator doc"
-        ),
         "tests/repo/ci_workflows/test_doc_values_hook.py": (
-            "a join of the prek hook's `files` pattern against the paths the doc_values "
-            "rows name and the paths the docs-refresh cron stages"
-        ),
-        "tests/repo/docs/test_failure_class_detectors.py": (
-            "a join of docs/claude/review/failure-classes.md against the detector tests it cites"
+            "a join of the prek hook's `files` pattern against the paths the docs-refresh "
+            "cron stages"
         ),
         "tests/repo/ci_workflows/test_host_package_case_inputs_census.py": (
             "a join of the render step's CASE_INPUTS against the modules the cases "
             "script imports and the tracked tree"
-        ),
-        "tests/repo/ci_workflows/test_kind_node_image_follows_k3s.py": (
-            "a join of CI's kind node image against the k3s version in the "
-            "system-upgrade role's defaults"
-        ),
-        "tests/repo/ci_workflows/test_renovate_canary_is_scheduled_not_per_merge.py": (
-            "a join of ci.yml and renovate-config-canary.yml, which run the one "
-            "retrying validator script"
         ),
         "tests/repo/ci_workflows/test_vale_matches_the_ci_pin.py": (
             "a join of the Vale version and sha256 CI installs against the "
@@ -254,24 +244,15 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
             "a join of ci.yml's jobs and the gate step's reads against the ruleset "
             "contexts in the github-checks defaults"
         ),
-        "tests/repo/ci_workflows/test_pytest_shards_partition_the_suite.py": (
-            "a join of ci.yml's pytest matrix against pytest_shard.py's assignment of "
-            "the tracked suite and its runner-seconds table"
-        ),
         "tests/repo/ci_workflows/test_release_fetches_use_pinned_tool.py": (
             "a join of every workflow's release fetches against the pinned-tool action "
             "and the tools it fetches"
-        ),
-        "tests/repo/ci_workflows/test_static_ratchet_hook.py": (
-            "a join of the prek hooks' entries and `files` gates against the modules "
-            "they name, their import closure and ci.yml's prek steps"
         ),
         "tests/repo/suite/test_testpaths_covers_every_test_file.py": (
             "a join of pyproject.toml's testpaths against every tracked test file"
         ),
         "tests/repo/ci_workflows/test_pyright_config_covers_the_repo.py": (
-            "a join of pyright's include and extraPaths against pytest's pythonpath and "
-            "testpaths and every tracked Python file"
+            "a join of pyright's include against every tracked Python file"
         ),
         "tests/services/alert_rules/test_alert_runbook_urls.py": (
             "a join of the alert rules against the docs pages and headings they link, "

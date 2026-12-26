@@ -1,27 +1,12 @@
 """Keep pytest from building a node for every sibling of each test file a run names.
 
 Registered as a plugin from `addopts` in pyproject.toml, beside `leakguard` and `xdist_width`.
-
-## Why
-
-Given a file argument, pytest collects the file's directory and then keeps the child that
-matches. A directory named once is cached, but the last step is not: for backward
-compatibility a file given on the command line is never deduplicated, so pytest re-collects
-its directory once per file argument it holds. Each pass calls `pytest_ignore_collect` and
-`pytest_collect_file` on every entry, and builds a `Module` node for every test file it finds.
-
-A CI pytest leg names about 237 files, and `tests/repo` alone holds hundreds. Shard 3 of 6 made
-20,542 `pytest_collect_file` calls to keep 237 modules, about 8.5s of its 25.8s collection
-under cProfile, and every xdist worker paid it (#8681).
-
-## The rule
+pytest never deduplicates a file given on the command line, so it re-collects the file's directory
+once per file argument, and builds a `Module` node for every test file there each time.
 
 A path is skipped when it is not a named path, does not lead to one, and is not inside a
 directory the run named. A run with no arguments collects its `testpaths` directories, and a
-directory argument collects everything below it, so both see every file as before. Only the
-siblings of a named file, which pytest would build and then discard, are skipped. This hook
-runs first, so a skipped sibling costs a set lookup and a cached ancestor check rather than a
-conftest lookup and a node.
+directory argument collects everything below it, so both see every file.
 
 Run: uv run pytest tests/repo/suite/test_named_files.py
 """

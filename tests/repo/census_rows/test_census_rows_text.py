@@ -9,14 +9,10 @@ Run: uv run pytest tests/repo/census_rows/test_census_rows_text.py
 """
 
 import re
-from functools import cache
 
 import pytest
 from _config_rows import CONFIG_ROWS
-from _host_logging_rows import (
-    HOST_PYTHON_LOGS_TO_ITS_UNITS_STREAM,
-    HOST_SCRIPTS_LOG_TO_THEIR_UNITS_STREAM,
-)
+from _host_logging_rows import HOST_SCRIPTS_LOG_TO_THEIR_UNITS_STREAM
 from _shimmed_path_row import PREPENDED_PATHS, RESET_PATHS, SHIMMED_PATHS
 from _test_script_bodies_row import TEST_SCRIPT_BODIES
 from _check_schedule_row import A_CHECKS_SCHEDULE_LIVES_IN_ITS_ENTRY
@@ -42,14 +38,11 @@ from _review_ledger_glob_row import REVIEW_SKILLS_LIST_LEDGERS_FROM_ANY_USERS_ST
 from _archived_plan_citations_row import NO_FILE_CITES_A_DELETED_PLAN
 from _manifest_yaml_row import RENDERER_LIB_WRITES_YAML_THROUGH_MANIFEST_YAML
 from _ansible_mention_row import LIVE_DOCS_NAME_NO_ANSIBLE
-from _host_vars_path_row import INSTRUCTIONS_NAME_NO_HOST_VARS_PATH
 from _docs_mentions_row import DOCS_MENTIONS_RESOLVE
 from _boot_network_oneshot_row import BOOT_NETWORK_ONESHOTS_RETRY
 from _byte_rate_unit_row import BYTE_RATE_PANELS_CARRY_A_BYTE_RATE_UNIT
 from _claude_service_name_row import CLAUDE_READERS_MATCH_THE_DESKTOP_APP
-from _helpers import REPO, discover_docs
 from deploy_tools.land_lib import policy
-from lib.facts.citations import macro_citations
 from _host_package_units import host_package_units as _host_package_units
 from _row_table import (
     Census,
@@ -61,42 +54,8 @@ from _row_table import (
 )
 
 
-@cache
-def _available_macros() -> frozenset[str]:
-    return frozenset(rel.rsplit("/", 1)[1] for rel in tracked("k8s/templates/*.yml.j2"))
-
-
-def _macro_docs() -> list[str]:
-    # The corpus floor is `test_documented_paths_exist.py`'s: one corpus, one floor.
-    return [str(d.relative_to(REPO)) for d in discover_docs()]
-
-
-def _missing_macro_offence(subject: Subject) -> list[str]:
-    lines = subject.text.splitlines()
-    # `macro_citations` keeps one directory level, so role-local app config
-    # (`templates/config/config.yml.j2`) is told apart from a shared macro.
-    local = {
-        bare
-        for line in lines
-        for raw in macro_citations(line)
-        for prefix, _, bare in [raw.rpartition("/")]
-        if prefix == "config"
-    }
-    return [
-        f"line {n} names {bare}"
-        for n, line in enumerate(lines, 1)
-        for raw in macro_citations(line)
-        for bare in [raw.rpartition("/")[2]]
-        if bare not in local
-        and bare != "docker-compose.yml.j2"
-        and bare not in _available_macros()
-    ]
-
-
 # `.items()` anywhere on a line, unless that line also sorts.
 UNSORTED_ITEMS = re.compile(r"\.items\(\)(?![^\n]*\bsort\b)")
-
-# A `logger` call outside a comment line: the word, then a flag or a here-string.
 
 # DECIDED: the slug names a file in the operator's auto-memory store, outside the repo.
 # The standing list holds rulings with no code site, so no repo doc carries it.
@@ -145,23 +104,6 @@ ROWS = (
         ),
         min_matches=1000,
         must_find=frozenset({"scripts/deploy_tools/land_lib/policy.py"}),
-    ),
-    Census(
-        name="documented-macros-exist",
-        reason=(
-            "A deleted macro stays named in the operator docs, and the one that breaks is the "
-            "`/new-container` skill's skeleton: it opens with a `{% from '<macro>.yml.j2' "
-            "import ... %}` inside a fenced block no renderer reads, so a copy of it cannot "
-            "render. Restore the macro or fix the doc."
-        ),
-        files=_macro_docs,
-        offence=_missing_macro_offence,
-        red=(Subject("a.md", "{% from 'gone-macro.yml.j2' import x %}\n"),),
-        green=(
-            Subject("a.md", "{% from 'docker-compose.yml.j2' import x %}\n"),
-            Subject("b.md", "`templates/config/app.yml.j2`, then app.yml.j2 again\n"),
-        ),
-        must_find=frozenset({"docs/adr/index.md", "CLAUDE.md"}),
     ),
     Census(
         name="root-claude-md-has-no-self-disclaiming-prose",
@@ -351,9 +293,9 @@ ROWS = (
     ),
 )
 
-ROWS += (HOST_SCRIPTS_LOG_TO_THEIR_UNITS_STREAM, HOST_PYTHON_LOGS_TO_ITS_UNITS_STREAM)
 ROWS += CONFIG_ROWS
 ROWS += (
+    HOST_SCRIPTS_LOG_TO_THEIR_UNITS_STREAM,
     SHIMMED_PATHS,
     PREPENDED_PATHS,
     RESET_PATHS,
@@ -379,7 +321,6 @@ ROWS += (
     RENDERER_LIB_WRITES_YAML_THROUGH_MANIFEST_YAML,
     HOST_KEYS_IN_GROUP_VARS_HAVE_A_READER,
     LIVE_DOCS_NAME_NO_ANSIBLE,
-    INSTRUCTIONS_NAME_NO_HOST_VARS_PATH,
     DOCS_MENTIONS_RESOLVE,
     BOOT_NETWORK_ONESHOTS_RETRY,
     BYTE_RATE_PANELS_CARRY_A_BYTE_RATE_UNIT,

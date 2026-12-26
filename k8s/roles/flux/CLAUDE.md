@@ -74,10 +74,8 @@ so a regeneration diffs as the pipeline plus upstream's change.
   pin and fetches the release only on a miss. `sops_manifest_type_proof` also applies
   this file as it stands to a kind cluster, so a regeneration re-runs the in-cluster proof
   on the controller images. A `# renovate:` comment above each pin is what Renovate reads,
-  and `scripts/tests/test_renovate_flux_cli.py` fails a pin that lost it. For a bump by
-  hand, set every pin and the homelab-tools `flux` blocks yourself.
-  The `promote-flux-cli-matches-the-controllers` row of
-  `tests/repo/census_rows/test_census_rows_workflows.py` fails a drift.
+  and `scripts/tests/test_renovate_flux_cli.py` fails a pin that lost it or drifted from
+  `flux_version`. For a bump by hand, set every pin and the homelab-tools `flux` blocks yourself.
 - **The render check validates Flux objects against this file's CRDs**
   (`scripts/validate/validate_lib/k8s_schema.py:crd_schema_error`), so a regeneration moves the
   check with the controllers.

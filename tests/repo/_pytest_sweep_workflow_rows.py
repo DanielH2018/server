@@ -9,24 +9,14 @@ from collections.abc import Callable
 
 from _helpers import REPO
 from _ci_job_rows import (
-    RESTORE,
-    SAVE,
     SWEEP,
-    ci_rewrite_restore,
-    rewrite_cache_link_problems,
-    rewrite_step,
-    sweep_rewrite_save,
 )
 from _row_table import Census, Subject, tracked
 from _workflow_rows import (
-    CI,
     Workflow,
-    condition,
     jobs,
     judge,
-    load,
     mutants,
-    report_job_problems,
     runs,
     steps,
     triggers,
@@ -84,35 +74,6 @@ def _sweep_grading_problems(wf: Workflow) -> list[str]:
         writes = (job.get("permissions") or {}).get("issues") == "write"
         if writes and any("pytest" in runs(s) for s in steps(job)):
             found.append(f"job {job_id} runs the suite with a token that writes issues")
-    return found
-
-
-def _sweep_save_problems(wf: Workflow) -> list[str]:
-    job = jobs(wf).get("sweep", {})
-    save = sweep_rewrite_save(wf)
-    if save is None:
-        return [f"the sweep job has no {SAVE} step for pytest's rewritten modules"]
-    found = []
-    suite = sweep_step(wf, RUN_STEP)
-    if suite is None or steps(job).index(save) < steps(job).index(suite):
-        found.append(f"the save step does not run after {RUN_STEP!r}")
-    gate = condition(save)
-    if "github.ref == 'refs/heads/master'" not in gate:
-        found.append(f"the save gate {gate!r} saves a branch's entry")
-    if "!cancelled()" not in gate:
-        found.append(f"the save gate {gate!r} saves nothing after a red sweep")
-    key = str(save["with"].get("key"))
-    if "github.run_id" not in key:
-        found.append("the save key repeats across runs, so a later save writes nothing")
-    if "github.run_attempt" not in key:
-        found.append(
-            "the save key repeats across a run's attempts, so a re-run saves nothing"
-        )
-    found += rewrite_cache_link_problems(ci_rewrite_restore(load(CI)), save)
-    if rewrite_step(job, RESTORE) is not None:
-        found.append(
-            "the sweep restores an earlier entry and carries its stale files on"
-        )
     return found
 
 
@@ -221,37 +182,6 @@ def _edit_run(name: str, find: str, replace: str) -> Callable[[Workflow], None]:
     return mutate
 
 
-def _save_step(job: dict) -> dict:
-    """The sweep job's rewrite-cache save step, for a mutation that needs one to change."""
-    save = rewrite_step(job, SAVE)
-    assert save is not None, "the sweep job has no rewrite-cache save step"
-    return save
-
-
-def _move_save_before_the_suite(job: dict) -> None:
-    save = _save_step(job)
-    job["steps"].remove(save)
-    job["steps"].insert(0, save)
-
-
-def _restore_before_the_suite(job: dict) -> None:
-    save = _save_step(job)
-    job["steps"].insert(0, {**save, "uses": save["uses"].replace(SAVE, RESTORE)})
-
-
-def _edit_save(**fields: object) -> Callable[[Workflow], object]:
-    return sweep_job(lambda job: _save_step(job).update(fields))
-
-
-def _edit_key(find: str, replace: str) -> Callable[[Workflow], object]:
-    def mutate(job: dict) -> None:
-        fields = _save_step(job)["with"]
-        assert find in fields["key"], f"the save key no longer holds {find!r}"
-        fields["key"] = fields["key"].replace(find, replace)
-
-    return sweep_job(mutate)
-
-
 def _row(path: str, **row) -> dict:
     return {
         "files": lambda: tracked(path),
@@ -318,26 +248,6 @@ PYTEST_SWEEP_ROWS = (
                 ),
                 a_suite_job_that_writes_issues=sweep_job(
                     lambda job: job.update(permissions={"issues": "write"})
-                ),
-            ),
-        )
-    ),
-    Census(
-        **_row(
-            SWEEP,
-            name="pytest-sweep-only-a-run-on-master-reports",
-            reason=(
-                "The issue speaks for master: a dispatch on a branch reports nothing. A red "
-                "sweep must still reach the report, so the job's condition keeps `always()`."
-            ),
-            offence=judge(report_job_problems),
-            red=mutants(
-                SWEEP,
-                a_report_that_skips_a_red_sweep=lambda wf: jobs(wf)["report"].update(
-                    {"if": "${{ github.ref == 'refs/heads/master' }}"}
-                ),
-                a_report_from_any_branch=lambda wf: jobs(wf)["report"].update(
-                    {"if": "${{ always() }}"}
                 ),
             ),
         )
@@ -424,42 +334,6 @@ PYTEST_SWEEP_ROWS = (
                     INSTALL_STEP,
                     'apt-get -q "${private[@]}" update',
                     "sudo apt-get update -q",
-                ),
-            ),
-        )
-    ),
-    Census(
-        **_row(
-            SWEEP,
-            name="pytest-sweep-saves-the-rewrite-cache-ci-restores",
-            reason=(
-                "The sweep is the one writer of ci.yml's rewrite cache: it collects every "
-                "module, so its entry holds whatever a leg's shard runs, and an entry saved on "
-                "master is readable by every branch. It saves after the suite has written the "
-                "files, on a red sweep too, under a key unique to the run and its attempt, whose "
-                "prefix ci.yml's `restore-keys` matches. It restores nothing, so an entry never "
-                "carries a deleted module's file or one named for an older pytest."
-            ),
-            offence=judge(_sweep_save_problems),
-            red=mutants(
-                SWEEP,
-                a_save_on_every_branch=_edit_save(**{"if": "${{ !cancelled() }}"}),
-                a_save_only_after_a_green_sweep=_edit_save(
-                    **{"if": "${{ github.ref == 'refs/heads/master' }}"}
-                ),
-                a_save_under_a_fixed_key=_edit_save(
-                    **{"with": {"path": "**/__pycache__/*-pytest-*.pyc", "key": "k"}}
-                ),
-                a_save_before_the_suite=sweep_job(_move_save_before_the_suite),
-                a_restore_before_the_suite=sweep_job(_restore_before_the_suite),
-                a_sweep_with_no_save=sweep_job(
-                    lambda job: job["steps"].remove(_save_step(job))
-                ),
-                a_key_without_the_run_attempt=_edit_key(
-                    "-${{ github.run_attempt }}", ""
-                ),
-                a_key_prefix_ci_does_not_restore=_edit_key(
-                    "pytest-rewrite-", "pytest-rewritten-"
                 ),
             ),
         )

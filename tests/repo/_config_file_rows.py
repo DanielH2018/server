@@ -145,28 +145,18 @@ def _blackbox(
     return Subject(BLACKBOX, yaml.safe_dump({"modules": modules}))
 
 
-def _ingress_modules_missing(subject: Subject) -> list[str]:
-    return [
-        f"no http module {name}"
-        for name in sorted(_INGRESS_MODULES - _http_modules(subject).keys())
+def _http_module_problems(subject: Subject) -> list[str]:
+    modules = _http_modules(subject)
+    problems = [
+        f"no http module {name}" for name in sorted(_INGRESS_MODULES - modules.keys())
     ]
-
-
-def _modules_without_accept(subject: Subject) -> list[str]:
-    return [
+    problems += [
         f"{name} does not send Accept: */*"
-        for name, module in sorted(_http_modules(subject).items())
+        for name, module in sorted(modules.items())
         if ((module.get("http") or {}).get("headers") or {}).get("Accept") != "*/*"
     ]
-
-
-def _http_2xx_not_ipv4(subject: Subject) -> list[str]:
-    http = _http_modules(subject).get("http_2xx", {}).get("http", {})
-    return (
-        []
-        if http.get("preferred_ip_protocol") == "ip4"
-        else [f"http_2xx prefers {http.get('preferred_ip_protocol')}"]
-    )
+    ip = modules.get("http_2xx", {}).get("http", {}).get("preferred_ip_protocol")
+    return problems + [f"http_2xx prefers {ip}"] * (ip != "ip4")
 
 
 JELLYFIN_DEFAULTS = "k8s/roles/jellyfin/defaults/main.yml"
@@ -195,18 +185,19 @@ def _declared_abis(defaults: dict) -> dict[str, tuple[int, ...]]:
     return found
 
 
-def _abi_census_gaps(subject: Subject) -> list[str]:
-    missing = _ABI_PLUGINS - _declared_abis(_yaml(subject)).keys()
-    return [f"no targetAbi found for {sorted(missing)}"] * bool(missing)
-
-
 def _plugins_newer_than_image(subject: Subject) -> list[str]:
     defaults = _yaml(subject)
     image = defaults["jellyfin_k8s_image"]
     server = _version(image_tag(image))
-    return [
+    abis = _declared_abis(defaults)
+    # A renamed var would otherwise shrink the census and leave its plugin unjudged.
+    problems = [
+        f"no targetAbi found for {plugin}"
+        for plugin in sorted(_ABI_PLUGINS - abis.keys())
+    ]
+    return problems + [
         f"{plugin} targets {'.'.join(map(str, abi))}, newer than {image}"
-        for plugin, abi in _declared_abis(defaults).items()
+        for plugin, abi in abis.items()
         if abi > server
     ]
 
@@ -277,68 +268,32 @@ CONFIG_FILE_ROWS = (
         green=(_board(),),
     ),
     Census(
-        name="blackbox-exporter-declares-the-ingress-http-modules",
-        reason=(
-            "The probe jobs name five http modules: the ingress pair, and batch B8's LiveSync and "
-            "keyword modules. The reader of the modules must find them, so a reader that stops "
-            "finding modules fails here instead of passing over nothing."
-        ),
-        files=lambda: [BLACKBOX],
-        offence=_ingress_modules_missing,
-        red=(_blackbox(skip="http_sso_302"),),
-        green=(_blackbox(),),
-    ),
-    Census(
         name="blackbox-exporter-http-modules-send-accept-any",
         reason=(
             "Authelia answers an SSO-gated name with 302 only when the request's Accept header "
             "admits it, and with 401 when the request carries none. blackbox_exporter sends no "
             "Accept unless a module sets one, and Go's net/http adds none. The ingress probes count "
             "that 302 as up, so a module that lost its `headers` reads every SSO target as down "
-            "(ADR-0026)."
+            "(ADR-0026). The probe jobs name five http modules, so each must be there. "
+            "`http_2xx` prefers `ip4`, because the cluster has no IPv6 route and a dual-stack "
+            "name's AAAA record fails the probe."
         ),
         files=lambda: [BLACKBOX],
-        offence=_modules_without_accept,
-        red=(_blackbox(accept=None), _blackbox(accept="text/html")),
-        green=(_blackbox(),),
-    ),
-    Census(
-        name="blackbox-exporter-http-2xx-prefers-ipv4",
-        reason=(
-            "The cluster has no IPv6 route, so a module that resolves a dual-stack name to its "
-            "AAAA record fails the probe. `http_2xx` prefers `ip4`."
-        ),
-        files=lambda: [BLACKBOX],
-        offence=_http_2xx_not_ipv4,
-        red=(_blackbox(ip="ip6"), _blackbox(skip="http_2xx")),
-        green=(_blackbox(),),
-    ),
-    Census(
-        name="jellyfin-plugin-abi-census-finds-every-plugin",
-        reason=(
-            "The targetAbi census globs `jellyfin_k8s_<plugin>_target_abi`, so a renamed var "
-            "shrinks the set and every ABI row passes over fewer plugins. The two installed "
-            "plugins are named here. ani-sync has no var: its ABI leads the release asset's "
-            "filename, which `tests/services/jellyfin/test_anisync_pin_matches_server.py` owns, and the "
-            "census reads it from the URL so the `max` is over every plugin. SSO-Auth is gone "
-            "(#1674)."
-        ),
-        files=lambda: [JELLYFIN_DEFAULTS],
-        offence=_abi_census_gaps,
+        offence=_http_module_problems,
         red=(
-            _Edited(
-                JELLYFIN_DEFAULTS,
-                "jellyfin_k8s_introskipper_target_abi:",
-                "jellyfin_k8s_introskipper_abi_target:",
-            ),
+            _blackbox(accept=None),
+            _blackbox(accept="text/html"),
+            _blackbox(skip="http_sso_302"),
+            _blackbox(ip="ip6"),
         ),
-        green=(Subject(JELLYFIN_DEFAULTS),),
+        green=(_blackbox(),),
     ),
     Census(
         name="jellyfin-image-satisfies-every-plugin-target-abi",
         reason=(
             "`jellyfin_k8s_image` must satisfy the targetAbi of every plugin the role installs, "
-            "found by globbing the vars so a plugin added without its own guard is covered. "
+            "found by globbing the vars so a plugin added without its own guard is covered. The "
+            "installed plugins are named, so a renamed var fails here. "
             "Jellyfin's loader rejects a plugin built for a newer server without logging a "
             "failure. The directory stays on disk, `GET /Plugins` omits it and the rollout stays "
             "green, so nobody notices the plugin is gone. Raise the image, or take a release on "
@@ -349,6 +304,11 @@ CONFIG_FILE_ROWS = (
         red=(
             _Edited(JELLYFIN_DEFAULTS, *_ABI_EDIT),
             _Edited(JELLYFIN_DEFAULTS, "jellyfin:12.4ubu2604", "jellyfin:12.3ubu2604"),
+            _Edited(
+                JELLYFIN_DEFAULTS,
+                "jellyfin_k8s_introskipper_target_abi:",
+                "jellyfin_k8s_introskipper_abi_target:",
+            ),
         ),
         green=(Subject(JELLYFIN_DEFAULTS),),
     ),

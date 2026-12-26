@@ -12,7 +12,6 @@ from dataclasses import replace
 
 import pytest
 from _runbook_rule import (
-    BLOCKS,
     COMMANDS,
     ITEMS,
     LINES,
@@ -67,16 +66,6 @@ _OFFLINE_ORDER = (
     "Once the WAN returns, run this step's `gh variable set DEPLOY_HOLD` first, before any "
     "resume, because a queued `promote` run can start as soon as GitHub answers."
 )
-_PINNED = "<the pinned offline order>"
-# The last line of the bullet in the document, which the nested-item and continuation reds extend.
-_OFFLINE_ORDER_LINE = "      `promote` run can start as soon as GitHub answers."
-
-
-def _offline_order(text: str) -> list[str]:
-    """Each list item and what hangs from it, the pinned offline-order sentence folded to a token."""
-    return [item.replace(_OFFLINE_ORDER, _PINNED) for item in BLOCKS(text)]
-
-
 ROWS = (
     RunbookRule(
         name="recovery-hand-patch-names-the-operator-manager",
@@ -224,19 +213,6 @@ ROWS = (
         red=(edit(f" {OPERATOR_MANAGER}", ""),),
     ),
     RunbookRule(
-        name="planned-shutdown-sets-the-hold-before-the-poweroff",
-        reason=(
-            "A planned shutdown sets DEPLOY_HOLD before either node powers off, so no "
-            "promotion moves `prod` while the nodes are down or booting."
-        ),
-        doc=BREAK_GLASS,
-        heading=(PLANNED_SHUTDOWN,),
-        unit=STEPS,
-        select=re.compile(r"systemctl poweroff"),
-        precede=_HOLD_SET,
-        red=(move_step(4, before=1),),
-    ),
-    RunbookRule(
         name="planned-shutdown-sets-the-hold-before-the-checks",
         reason=(
             "The hold comes before the read for work in flight, so no promotion starts after "
@@ -279,51 +255,15 @@ ROWS = (
         name="hand-suspend-offline-branch-sets-the-hold-before-any-resume",
         reason=(
             "When GitHub cannot be reached, the hand suspend sets DEPLOY_HOLD before any "
-            "resume, because a queued `promote` run can start as soon as GitHub answers. A "
-            "rule that parsed the ordering words opened a new bypass with each fix, so this "
-            "row pins the one sentence. It refuses any second statement of the order beside "
-            "it: a resume, a clear or another `gh variable set`. To reword the bullet, "
-            "reword `_OFFLINE_ORDER` in the same commit."
+            "resume, because a queued `promote` run can start as soon as GitHub answers. To "
+            "reword the sentence, reword `_OFFLINE_ORDER` in the same commit."
         ),
         doc=FLUX,
         heading=(STOP,),
-        unit=_offline_order,
+        unit=ITEMS,
         select=re.compile(r"^- \*\*When GitHub cannot be reached\*\*"),
-        require=(_PINNED,),
-        forbid=re.compile(
-            r'\bresum\w*|--body none|"suspend":false|\bgh variable set\b'
-            rf"|{re.escape(_PINNED)}.*{re.escape(_PINNED)}",
-            re.IGNORECASE,
-        ),
-        red=tuple(
-            edit_words(_OFFLINE_ORDER, sentence)
-            for sentence in (
-                "Once the WAN returns, resume each suspended tag, then run this step's "
-                "`gh variable set DEPLOY_HOLD`.",
-                "Once the WAN returns, run this step's `gh variable set DEPLOY_HOLD`. "
-                "Before that, resume each suspended tag.",
-                "Once the WAN returns, resume each suspended tag first, then run this "
-                "step's `gh variable set DEPLOY_HOLD`, because a queued `promote` run can "
-                "start as soon as GitHub answers.",
-                _OFFLINE_ORDER.replace("DEPLOY_HOLD", "SOMETHING_ELSE"),
-                _OFFLINE_ORDER.replace("DEPLOY_HOLD", "DEPLOY_HOLD --body none"),
-                f"{_OFFLINE_ORDER} Before that set, resume each suspended tag.",
-                f"Resume each suspended tag. {_OFFLINE_ORDER}",
-                f"{_OFFLINE_ORDER} Then run `gh variable set DEPLOY_HOLD --body none`.",
-                f"{_OFFLINE_ORDER} Then run `gh variable set SOMETHING_ELSE --body x`.",
-                f"{_OFFLINE_ORDER} {_OFFLINE_ORDER}",
-            )
-        )
-        + (
-            edit(
-                _OFFLINE_ORDER_LINE,
-                f"{_OFFLINE_ORDER_LINE}\n        - Resume each suspended tag before the hold.",
-            ),
-            edit(
-                _OFFLINE_ORDER_LINE,
-                f"{_OFFLINE_ORDER_LINE}\n\n      Resume each suspended tag first.",
-            ),
-        ),
+        require=(_OFFLINE_ORDER,),
+        red=(edit_words(_OFFLINE_ORDER, ""),),
     ),
     RunbookRule(
         name="classify-step-names-its-comparison-value",

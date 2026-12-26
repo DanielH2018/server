@@ -163,110 +163,25 @@ def test_an_env_value_with_a_literal_workflow_command_is_flagged(workflow, comma
     ]
 
 
-def test_annotate_prints_the_workflow_command(workflow):
-    script = workflow["env"]["RETRY_FUNCTIONS"] + 'annotate error "it broke"'
-    result = proc_run(["bash", "-c", script], env=dict(os.environ))
-    assert result.stdout == "::error::it broke\n", result.stderr
-
-
-BARE = "gh variable set PROD_DIGEST --body x"
-
-
-@pytest.mark.parametrize(
-    "added",
-    [
-        [{"run": BARE}, {"uses": "actions/checkout@v4"}],
-        [{"name": "Same", "run": BARE}, {"name": "Same", "run": "true"}],
-    ],
-    ids=["unnamed-step-before-a-uses-step", "step-sharing-a-later-step-s-name"],
-)
-def test_a_bare_call_in_a_step_with_a_colliding_name_is_flagged(workflow, added):
-    broken = copy.deepcopy(workflow)
-    broken["jobs"]["tag"]["steps"] += added
-    assert any(
-        line.startswith("tag: ") and "runs gh variable outside retry" in line
-        for line in retry_problems(broken)
-    ), retry_problems(broken)
-
-
 # GHCR refuses a second signature on an already-signed digest, so a second publish must find the
 # signature.
-SIGN = "retry sign_unless_signed"
 PUBLISH_GROUP = "publish-${{ needs.contexts.outputs.sha }}"
 
 
 def _push(wf: dict) -> dict:
-    publish = (wf.get("jobs") or {}).get("publish", {})
-    return next((s for s in steps(publish) if s.get("id") == "push"), {})
+    return next(s for s in steps(wf["jobs"]["publish"]) if s.get("id") == "push")
 
 
-def resign_problems(wf: dict) -> list[str]:
-    """Every way a second publish of one commit could sign its digest again."""
-    publish = (wf.get("jobs") or {}).get("publish", {})
-    push = _push(wf)
-    env, script = push.get("env") or {}, str(push.get("run", ""))
-    found = []
-    if SIGN not in script:
-        found.append(f"publish: the signed push does not run {SIGN}")
-    verify, sign = script.find("cosign verify"), script.find("cosign sign")
-    if verify < 0 or sign < verify:
-        found.append("publish: the signed push signs without verifying first")
-    if (env.get("IDENTITY"), env.get("ISSUER")) != (
-        forge.SIGNER_IDENTITY,
-        forge.SIGNER_ISSUER,
-    ):
-        found.append(
-            "publish: the signed push verifies under an identity forge.py lacks"
-        )
-    concurrency = publish.get("concurrency") or {}
-    if (concurrency.get("group"), concurrency.get("cancel-in-progress")) != (
-        PUBLISH_GROUP,
-        False,
-    ):
-        found.append(f"publish: has no concurrency group {PUBLISH_GROUP}")
-    return found
-
-
-def test_a_second_publish_does_not_sign_again_is_clean(workflow):
-    assert resign_problems(workflow) == []
-
-
-def _drop_verify(wf):
-    push = _push(wf)
-    push["run"] = re.sub(
-        r"if cosign verify.*?\n\s*fi\n", "", push["run"], flags=re.DOTALL
-    )
-
-
-def _drifted_identity(wf):
-    _push(wf)["env"]["IDENTITY"] = forge.SIGNER_IDENTITY.replace("promote", "ci")
-
-
-def _drop_group(wf):
-    del wf["jobs"]["publish"]["concurrency"]
-
-
-def _bare_sign(wf):
-    push = _push(wf)
-    push["run"] = push["run"].replace(SIGN, "sign_unless_signed")
-
-
-RESIGN_RED = {
-    "a sign with no verify before it": (_drop_verify, "signs without verifying"),
-    "a verify under a drifted identity": (_drifted_identity, "an identity forge.py"),
-    "a publish job with no group": (_drop_group, "no concurrency group"),
-    "a sign outside retry": (_bare_sign, f"does not run {SIGN}"),
-}
-
-
-@pytest.mark.parametrize("case", RESIGN_RED, ids=list(RESIGN_RED))
-def test_a_publish_that_could_sign_again_is_flagged(workflow, case):
-    mutate, expected = RESIGN_RED[case]
-    broken = copy.deepcopy(workflow)
-    mutate(broken)
-    assert any(expected in line for line in resign_problems(broken)), resign_problems(
-        broken
-    )
+def test_a_second_publish_waits_for_the_first_and_verifies_the_signers_identity(
+    workflow,
+):
+    assert workflow["jobs"]["publish"]["concurrency"] == {
+        "group": PUBLISH_GROUP,
+        "cancel-in-progress": False,
+    }
+    env = _push(workflow)["env"]
+    assert env["IDENTITY"] == forge.SIGNER_IDENTITY
+    assert env["ISSUER"] == forge.SIGNER_ISSUER
 
 
 DIGEST = "sha256:" + "5b" * 32

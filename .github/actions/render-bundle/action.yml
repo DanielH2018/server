@@ -28,9 +28,8 @@ runs:
     # A --role render writes only the named tags' image contexts, and --shared-only writes
     # none, so both branches pass --all-images: out/images/digests.json then records every
     # image, and the next run's `contexts` job reads it from the signed bundle.
-    # The promote-render-no-tag-branch-renders-the-shared-kinds and
-    # promote-render-tag-branch-writes-every-image-context rows of
-    # tests/repo/census_rows/test_census_rows_workflows.py fail either branch without it.
+    # The promote-render-tag-branch-writes-every-image-context row of
+    # tests/repo/census_rows/test_census_rows_workflows.py fails either branch without it.
     - name: Build the bundle
       id: build
       shell: bash

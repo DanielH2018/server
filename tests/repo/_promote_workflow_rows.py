@@ -10,7 +10,6 @@ import copy
 
 from _promote_workflow import (
     CONCURRENCY,
-    JOBS,
     NEEDS,
     PERMISSIONS,
     REFUSE_JOB,
@@ -18,20 +17,25 @@ from _promote_workflow import (
     RENDER_REF,
     RESET_GUARDS,
     RESET_SKIP,
+    SCHEDULED,
+    SCHEDULED_PROMOTE,
+    STATUS_CHECK,
+    SUSPENDED_POST,
     TRIGGER_GUARDS,
     VERDICT_GATE,
+    MOVED_GATE,
+    POST_GATE,
     add_checkout,
     ancestry_problems,
     checkout_problems,
-    cosign_release_problems,
     drop_steps,
-    fetches,
-    flux_version,
+    fetches_cosign,
     guard_problems,
     handoff_problems,
-    installed_in,
     job,
     move_build_before_ancestry,
+    permission_problems,
+    schedule_it,
     promote_row,
     remove_from,
     step_by,
@@ -39,7 +43,7 @@ from _promote_workflow import (
     trigger_problems,
 )
 from _row_table import Census
-from _workflow_rows import PROMOTE, checkouts, condition, judge, jobs, mutants, triggers
+from _workflow_rows import PROMOTE, checkouts, judge, jobs, mutants, steps, triggers
 
 PROMOTE_ROWS = (
     Census(
@@ -64,57 +68,18 @@ PROMOTE_ROWS = (
     ),
     Census(
         **promote_row(
-            name="promote-grants-no-workflow-permissions",
-            reason=(
-                "Each job states its own token scopes. A workflow-level grant reaches every "
-                "job, the render jobs included."
-            ),
-            offence=judge(
-                lambda wf: (
-                    []
-                    if wf.get("permissions") == {}
-                    else ["the workflow grants permissions above the job level"]
-                )
-            ),
-            red=mutants(
-                PROMOTE,
-                a_workflow_level_grant=lambda wf: wf.update(
-                    permissions={"contents": "read"}
-                ),
-            ),
-        )
-    ),
-    Census(
-        **promote_row(
-            name="promote-jobs-are-the-known-fourteen",
-            reason=(
-                "Every row below names jobs by their ids. A job added or renamed runs with no "
-                "row holding its guard, permissions or checkout until it joins JOBS."
-            ),
-            offence=judge(
-                lambda wf: (
-                    []
-                    if set(jobs(wf)) == set(JOBS)
-                    else [f"the jobs are {sorted(jobs(wf))}, not {sorted(JOBS)}"]
-                )
-            ),
-            red=mutants(
-                PROMOTE,
-                an_unlisted_job=lambda wf: wf["jobs"].update(
-                    extra=copy.deepcopy(wf["jobs"]["post"])
-                ),
-            ),
-        )
-    ),
-    Census(
-        **promote_row(
             name="promote-jobs-carry-their-guards",
             reason=(
                 "Every job runs only for a successful push run of CI on master, from master's "
                 "copy of the file, started by an account on the starter list; the reset jobs "
                 "only for a dispatch that sets reset_to_last_good. DanielClaudeBot holds write "
                 "access, so without the starter guard it could dispatch a reset. "
-                "`refuse-starter` runs on exactly the starter guard's negation."
+                "`refuse-starter` runs on exactly the starter guard's negation. CLAUSES holds "
+                "what a single job needs beside that. The scheduled run at the reboot window's "
+                "end skips every job before `promote`, so each later job names the schedule and "
+                "reads its predecessor's result itself; without that the run decides and never "
+                "moves `prod`, and stays green. A reset renders and promotes nothing, and waits "
+                "on no job that reads the window."
             ),
             offence=judge(guard_problems),
             red=mutants(
@@ -128,6 +93,27 @@ PROMOTE_ROWS = (
                 reset_check_without_its_input=remove_from(
                     "reset-check", RESET_GUARDS[0]
                 ),
+                contexts_on_a_reset=remove_from("contexts", RESET_SKIP),
+                a_reset_that_needs_promote=lambda wf: wf["jobs"]["reset-check"].update(
+                    needs="promote"
+                ),
+                contexts_on_the_schedule=schedule_it("contexts"),
+                render_on_the_schedule=schedule_it("render"),
+                promote_on_implicit_success=remove_from("promote", STATUS_CHECK),
+                promote_on_a_published_tip_only=remove_from(
+                    "promote", SCHEDULED_PROMOTE
+                ),
+                tag_on_implicit_success=remove_from("tag", STATUS_CHECK),
+                tag_without_the_verdict_gate=remove_from("tag", VERDICT_GATE),
+                tag_without_the_schedule=remove_from("tag", SCHEDULED),
+                verify_without_always=remove_from("verify", "always()"),
+                settle_without_the_moved_gate=remove_from("settle", MOVED_GATE),
+                settle_without_the_schedule=remove_from("settle", SCHEDULED),
+                verdict_status_without_the_schedule=remove_from(
+                    "verdict-status", SCHEDULED
+                ),
+                reconcile_without_the_schedule=remove_from("reconcile", SCHEDULED),
+                post_on_a_hold_settle_never_sets=remove_from("post", POST_GATE),
             ),
         )
     ),
@@ -136,16 +122,11 @@ PROMOTE_ROWS = (
             name="promote-jobs-hold-only-their-permissions",
             reason=(
                 "Code that runs during a render or a decision never holds a token that can "
-                "sign, push, move a tag or post a status. Each job's scopes are pinned exactly."
+                "sign, push, move a tag or post a status. Each job's scopes are pinned exactly, "
+                "nothing is granted above the job level, and a job PERMISSIONS does not list "
+                "is refused, because no row here would hold its guard."
             ),
-            offence=judge(
-                lambda wf: [
-                    f"{name}: permissions are {job(wf, name).get('permissions')}, not "
-                    f"{wanted}"
-                    for name, wanted in PERMISSIONS.items()
-                    if job(wf, name).get("permissions") != wanted
-                ]
-            ),
+            offence=judge(lambda wf: permission_problems(wf, PERMISSIONS)),
             red=mutants(
                 PROMOTE,
                 an_extra_permission=lambda wf: wf["jobs"]["publish"][
@@ -157,6 +138,12 @@ PROMOTE_ROWS = (
                 settle_with_id_token_write=lambda wf: wf["jobs"]["settle"][
                     "permissions"
                 ].update({"id-token": "write"}),
+                a_workflow_level_grant=lambda wf: wf.update(
+                    permissions={"contents": "read"}
+                ),
+                an_unlisted_job=lambda wf: wf["jobs"].update(
+                    extra=copy.deepcopy(wf["jobs"]["post"])
+                ),
             ),
         )
     ),
@@ -185,14 +172,16 @@ PROMOTE_ROWS = (
             reason=(
                 "`promote` and `tag` share the `promote` group and the reset jobs the "
                 "`promote-reset` group, none cancelling in progress, so two runs never move "
-                "`prod` at once and a reset never waits behind a promotion."
+                "`prod` at once and a reset never waits behind a promotion. `verify` and "
+                "`settle` join no group, because a newer run would evict a pending one with "
+                "its hold unwritten."
             ),
             offence=judge(
                 lambda wf: [
-                    f"{name}: is not in the {group} concurrency group"
+                    f"{name}: its concurrency group is not {group}"
                     for name, group in CONCURRENCY.items()
                     if job(wf, name).get("concurrency")
-                    != {"group": group, "cancel-in-progress": False}
+                    != (group and {"group": group, "cancel-in-progress": False})
                 ]
             ),
             red=mutants(
@@ -203,27 +192,9 @@ PROMOTE_ROWS = (
                 a_reset_job_in_the_promote_group=lambda wf: wf["jobs"]["reset-move"][
                     "concurrency"
                 ].update(group="promote"),
-            ),
-        )
-    ),
-    Census(
-        **promote_row(
-            name="promote-contexts-skips-a-reset",
-            reason=(
-                "A reset_to_last_good dispatch moves `prod` back and must render, publish and "
-                "promote nothing, so `contexts`, which every promoting job needs, skips it."
-            ),
-            offence=judge(
-                lambda wf: (
-                    []
-                    if RESET_SKIP in condition(job(wf, "contexts"))
-                    else [
-                        f"contexts: its `if` lacks {RESET_SKIP}, so a reset also promotes"
-                    ]
-                )
-            ),
-            red=mutants(
-                PROMOTE, contexts_on_a_reset=remove_from("contexts", RESET_SKIP)
+                settle_in_the_promote_group=lambda wf: wf["jobs"]["settle"].update(
+                    concurrency={"group": "promote", "cancel-in-progress": False}
+                ),
             ),
         )
     ),
@@ -241,6 +212,9 @@ PROMOTE_ROWS = (
                 promote_checks_out_head_sha=lambda wf: checkouts(wf["jobs"]["promote"])[
                     0
                 ]["with"].update(ref=RENDER_REF),
+                a_shallow_promote_checkout=lambda wf: checkouts(wf["jobs"]["promote"])[
+                    0
+                ]["with"].pop("fetch-depth"),
                 publish_checks_out=add_checkout("publish"),
                 settle_checks_out_code=add_checkout("settle"),
             ),
@@ -275,7 +249,9 @@ PROMOTE_ROWS = (
             name="promote-later-jobs-read-decides-outputs",
             reason=(
                 "`decide` names the target and digest it verified. A step after it that reads "
-                "the trigger's head_sha acts on a commit decide did not weigh."
+                "the trigger's head_sha acts on a commit decide did not weigh. HANDOFFS names each "
+                "value a later step acts on: a broken link moves `prod` without comparing it, "
+                "counts an earlier promotion's statuses, or writes and posts no hold."
             ),
             offence=judge(handoff_problems),
             red=mutants(
@@ -289,76 +265,27 @@ PROMOTE_ROWS = (
                 lost_settle_not_handed_on=lambda wf: wf["jobs"]["promote"][
                     "outputs"
                 ].pop("lost_settle"),
-            ),
-        )
-    ),
-    Census(
-        **promote_row(
-            name="promote-tag-waits-on-the-verdict",
-            reason=(
-                "Without the gate a `held` or `current` verdict reaches `tag`, which then fails "
-                "red on the empty target instead of skipping, and the hold rests on a shell "
-                "check alone."
-            ),
-            offence=judge(
-                lambda wf: (
-                    []
-                    if VERDICT_GATE in condition(job(wf, "tag"))
-                    else [f"tag: its `if` lacks the verdict gate {VERDICT_GATE}"]
-                )
-            ),
-            red=mutants(
-                PROMOTE, tag_without_the_verdict_gate=remove_from("tag", VERDICT_GATE)
-            ),
-        )
-    ),
-    Census(
-        **promote_row(
-            name="promote-installs-flux-only-where-it-moves-tags",
-            reason=(
-                "The flux CLI pushes and tags the artifact, so only the jobs that do that "
-                "fetch it."
-            ),
-            offence=judge(
-                lambda wf: (
-                    []
-                    if installed_in(wf, "flux")
-                    == {"publish", "tag", "settle", "reconcile", "reset-move"}
-                    else [
-                        "the flux CLI is not installed in exactly publish, tag, settle, "
-                        "reconcile and reset-move"
-                    ]
-                )
-            ),
-            red=mutants(
-                PROMOTE,
-                tag_without_its_flux_fetch=drop_steps(
-                    "tag", lambda s: not fetches(s, "flux")
-                ),
-            ),
-        )
-    ),
-    Census(
-        **promote_row(
-            name="promote-flux-cli-matches-the-controllers",
-            reason=(
-                "The CLI that pushes the artifact and the controllers that read it move "
-                "together: FLUX_VERSION equals the flux role's `flux_version`. "
-                "`scripts/tests/test_renovate_flux_cli.py` holds the other workflows' pins."
-            ),
-            offence=judge(
-                lambda wf: (
-                    []
-                    if (wf.get("env") or {}).get("FLUX_VERSION") == flux_version()
-                    else [
-                        f"FLUX_VERSION: flux CLI {(wf.get('env') or {}).get('FLUX_VERSION')!r} "
-                        f"differs from flux_version {flux_version()!r}"
-                    ]
-                )
-            ),
-            red=mutants(
-                PROMOTE,
-                a_drifted_flux_CLI=lambda wf: wf["env"].update(FLUX_VERSION="v0.0.1"),
+                a_tag_that_moves_prod_without_comparing=lambda wf: step_by(
+                    wf, "tag", id="move"
+                )["env"].pop("PRIOR_DIGEST"),
+                a_verify_that_reads_statuses_from_before_the_move=lambda wf: step_by(
+                    wf, "verify", id="verify"
+                )["env"].pop("MOVED_AT"),
+                settle_reads_a_misspelt_hold_form=lambda wf: step_by(
+                    wf, "settle", id="apply"
+                )["env"].update(HOLD_FORM="${{ needs.promote.outputs.holdform }}"),
+                promote_without_the_hold_form_output=lambda wf: wf["jobs"]["promote"][
+                    "outputs"
+                ].pop("hold_form"),
+                post_reads_a_hold_settle_never_sets=lambda wf: step_by(
+                    wf, "post", name="Post the stateful hold"
+                )["env"].update(HOLD="${{ needs.settle.outputs.hold }}"),
+                the_suspended_post_reads_a_misspelt_output=lambda wf: step_by(
+                    wf, "promote", name=SUSPENDED_POST
+                )["env"].update(HOLD="${{ steps.decide.outputs.suspended }}"),
+                the_suspended_post_runs_on_another_output=lambda wf: step_by(
+                    wf, "promote", name=SUSPENDED_POST
+                ).update({"if": "${{ steps.decide.outputs.suspended != '' }}"}),
             ),
         )
     ),
@@ -372,7 +299,12 @@ PROMOTE_ROWS = (
             offence=judge(
                 lambda wf: (
                     []
-                    if installed_in(wf, "cosign") == {"contexts", "publish", "promote"}
+                    if {
+                        name
+                        for name, job in jobs(wf).items()
+                        if any(fetches_cosign(s) for s in steps(job))
+                    }
+                    == {"contexts", "publish", "promote"}
                     else [
                         "cosign is not installed in exactly contexts, publish and promote"
                     ]
@@ -381,24 +313,7 @@ PROMOTE_ROWS = (
             red=mutants(
                 PROMOTE,
                 promote_without_its_cosign_fetch=drop_steps(
-                    "promote", lambda s: not fetches(s, "cosign")
-                ),
-            ),
-        )
-    ),
-    Census(
-        **promote_row(
-            name="promote-cosign-is-the-pinned-release",
-            reason=(
-                "The signature `publish` writes and the check `promote` makes come from one "
-                "pinned cosign release, set once at the workflow level."
-            ),
-            offence=judge(cosign_release_problems),
-            red=mutants(
-                PROMOTE,
-                cosign_without_its_release=lambda wf: wf["env"].pop("COSIGN_VERSION"),
-                cosign_on_an_unpinned_release=lambda wf: wf["env"].update(
-                    COSIGN_VERSION="latest"
+                    "promote", lambda s: not fetches_cosign(s)
                 ),
             ),
         )

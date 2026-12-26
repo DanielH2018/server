@@ -87,11 +87,8 @@ def _dockerfile() -> str:
 
 
 def test_the_image_holds_every_case_depends_is_clean() -> None:
-    assert missing(case_depends(), _dockerfile()) == []
-
-
-def test_the_census_finds_the_depends_it_must() -> None:
     depends = case_depends()
+    # One per source: a component, a package, the renderer, and each case constant.
     assert {
         "gh",
         "tree",
@@ -101,7 +98,7 @@ def test_the_census_finds_the_depends_it_must() -> None:
         "ffmpeg",
         "nftables",
     } <= depends.keys(), sorted(depends)
-    assert {"gh", "tree", "age", "linux-raspi"} <= image_packages(_dockerfile())
+    assert missing(depends, _dockerfile()) == []
 
 
 def test_a_depends_the_image_lacks_is_flagged(tmp_path: Path) -> None:

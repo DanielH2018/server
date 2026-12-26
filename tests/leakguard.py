@@ -1,142 +1,44 @@
 """Fail any test that reaches the network, the cluster or the host.
 
-Registered as a plugin from `addopts` in pyproject.toml, so it covers every `testpaths`
-entry rather than one directory at a time.
+Registered as a plugin from `addopts` in pyproject.toml, so it covers every `testpaths` entry.
 
-## Why a plugin rather than another conftest fixture
-
-`.claude/hooks/tests/conftest.py` and `scripts/deploy_tools/tests/conftest.py` each cover a few
-calls in one directory, and each detects a leak only after it has run green for months.
-This plugin makes the next leak a red test instead.
-
-## How it works
-
-Two probes, both installed before the first test runs:
+Two probes are installed before the first test runs:
 
 1. `socket.socket.connect`/`connect_ex` raise on any non-loopback peer.
-2. A stub directory goes FIRST on PATH holding recording no-op shims for the binaries this
-   repo shells out to. A test that wants to stub one for itself prepends its own directory
-   later and still wins, so only calls nothing else intercepted reach these.
+2. A stub directory goes first on PATH, holding recording no-op shims for `SHIMMED_BINARIES`. A
+   test that stubs one for itself prepends its own directory later and still wins.
 
-Either probe firing fails the test that caused it, by nodeid, at teardown.
+Either probe firing fails the test that caused it, by nodeid, at teardown. The check wraps
+pytest's own teardown and runs after it: a failure raised before it would leave the test on the
+setup stack, and the worker's next test would error. A call whose record cannot be written, on a
+full filesystem, still fails its test through the empty `unrecorded` file.
 
-An exemption lifts BOTH probes. `pytest_runtest_setup` asks `_runs_against_live_infra` once
-and writes the answer to `_state["exempt"]` in the same branch that picks the PATH, so the
-socket probe and the shims cannot disagree. A `ui` marker that lifted the shims alone would
-fail an in-process request with `LEAKGUARD: blocked a network connect to (...)`, a message
-naming the guard but not the exemption meant to cover it. `guarded_connect` reads the flag as `is True`,
-which keeps the guard on wherever no test owns the process: collection, session-scoped
-fixtures, and the window before the first test's setup. Teardown deliberately leaves the flag
-alone: pytest finalizes a wider-scoped `ui` fixture in whichever later test's teardown leaves
-its scope, so clearing the flag would fire the guard inside that fixture's own teardown.
+**Only an installed binary gets a shim.** Several tests skip on `shutil.which("kubectl") is None`,
+and a shim for a binary the host lacks would turn that skip into a run.
 
-The teardown check wraps pytest's own teardown and runs after it. A failure raised before it
-would leave the leaking test on pytest's setup stack, and the worker's next test would error
-with "previous item was not torn down properly". A call a fixture makes while it finalizes
-counts against the test being torn down.
+**An exemption lifts both probes.** `_LIVE_API_TESTS`, and any test marked `ui` or `image`, reach
+live infrastructure on purpose, so a stub would leave them proving nothing. The markers are keyed
+rather than nodeids, because the `ui` tier is parametrized by dashboard. `addopts` deselects both
+markers. Teardown leaves the `exempt` flag alone: pytest finalizes a wider-scoped `ui` fixture in a
+later test's teardown, and clearing the flag would fire the guard inside it.
 
-**A call whose record cannot be written still fails its test.** The stub directory is under
-`/tmp`, so a full filesystem can leave no room for the line. The
-shim or probe then creates the empty `unrecorded` file, which takes no data block, and
-teardown reports the lost record. `calls` starts with a blank line, so its first page is allocated
-before any test runs and a short record fits in it on a full filesystem.
+**A child with an environment built from scratch is covered too.** `subprocess.Popen.__init__` is
+wrapped, which every launcher constructs. It carries `CARRIED_VARS`, shims a hand-built PATH, and
+swaps a real binary started by absolute path for its shim. It covers only the direct child: the
+`scripts-run-no-shimmed-binary-by-hardcoded-path`,
+`scripts-append-to-path-rather-than-prepend` and `scripts-keep-the-inherited-path-or-say-why` rows
+of `tests/repo/census_rows/test_census_rows_text.py` refuse the scripts that would get past it.
 
-## Two rules that keep it from breaking CI
+**Not shimmed: `git`,** which is too central to intercept safely. Every write verb targets a
+`tmp_path` repo through `git -C`. `git commit` exports `GIT_HOOK_VARS` to its hooks, and git
+resolves those before `-C` or `cwd`, so a test run by a hook would write the real repository. The
+plugin strips them at load. It strips `AGENT_PROFILE_VARS` with them, because
+`scripts/dev/fanout_lib/account.py` reads its variable at import, before any fixture runs.
+`lib.git_testing` gives a scratch repository its identity.
 
-**Only a binary that already exists gets a shim.** Several tests skip on
-`shutil.which("kubectl") is None`, which is how they stay green on a GitHub runner with no
-cluster. Shimming a binary the host lacks would make `which` find it, turn the skip into a
-run, and fail CI. So the shim set is intersected with what is actually installed.
-
-**An allowlisted test runs with the real PATH.** The tests in `_LIVE_API_TESTS` exist to
-run a real systemd unit or a real container; handing them a stub would leave them
-passing while proving nothing, which is the failure mode this whole guard is about.
-
-**A `ui`-marked test runs with the real PATH too.** `scripts/diagnostics/tests/ui_smoke/test_ui_smoke.py`
-drives a real Chromium against this homelab's LAN routes, and its fixtures read the SOPS
-`domain` and `grafana_admin_password` before anything renders. Reaching live infrastructure is
-the test there, so a stubbed `sops` errors the whole tier in fixture setup
-with `could not decrypt domain`. The exemption
-keys on the marker rather than on nodeids because that tier is parametrized:
-`test_grafana_dashboard_renders_its_panels` gains a nodeid every time a dashboard is enrolled,
-so a nodeid allowlist would go stale on an enrollment instead of on a rename. `addopts` carries
-`-m 'not ui and not image'`, so the `pytest` shards never reach this branch. The `image`
-marker takes the same exemption and is run by `image-leg.yml` alone.
-
-## The textfile directory points at a temp directory
-
-`homelab-check-lib.sh`'s `write_check_textfile` writes `$TEXTFILE_DIR/<check>.prom` and
-defaults to `/var/lib/node-exporter-textfile`, which node_exporter scrapes. On daniel-server
-the deploy user can write there, so a test that ran a check script published its fake verdict
-as a production metric. `pytest_configure` sets `TEXTFILE_DIR` to a directory under the
-stub directory, overriding any exported value, so every child that inherits this process's
-environment writes there.
-
-A child given an environment built from scratch inherits nothing, so the plugin also wraps
-`subprocess.Popen.__init__`. Every launch that passes `env=` gets each `CARRIED_VARS` entry
-it does not set itself: `TEXTFILE_DIR`, `LEAKGUARD_CALLS` so a shim the child reaches
-records the call, and the two recheck variables below.
-The wrapper covers `subprocess.run`, `Popen`, `lib.proc_testing.run` and
-asyncio's subprocesses alike, because all of them construct a `Popen`. A test that sets its
-own `TEXTFILE_DIR` keeps it.
-
-The wrapper also shims a hand-built `PATH`, such as `/usr/bin:/bin`, which would otherwise
-reach the real `logger`, `curl` or `kubectl` with nothing recorded. It prepends a
-directory holding a shim for each binary whose first match on the child's `PATH` is the real
-binary, and for nothing else. A test's own stub earlier on that `PATH` still wins, and a binary
-the `PATH` hides stays hidden. The `DECIDED:` marker at the wrapper has the reasoning.
-
-A child started by absolute path, such as `/usr/bin/logger`, never consults `PATH` at all. The
-wrapper swaps such a program for its shim when it names a shimmed binary in one of the
-directories the real `PATH` lists, whether it arrives as `argv[0]` or as `executable`.
-A program in any other directory, such as a test's own stub, runs as given. A `shell=True`
-command string gets the same swap for each word naming such a path, such as
-`"/usr/bin/logger x"`. The wrapper sees only the direct child, so a script that
-hardcodes `/usr/bin/logger` and runs it itself would still reach the real binary. The
-`scripts-run-no-shimmed-binary-by-hardcoded-path` row of
-`tests/repo/census_rows/test_census_rows_text.py` refuses that path in every script a test can run,
-unless it is only the default of a variable the test can set. A script that puts a fixed
-directory ahead of the `PATH` it inherited, such as `export PATH="/usr/local/bin:${PATH}"`,
-hides this stub directory the same way, and the `scripts-append-to-path-rather-than-prepend`
-row refuses it. A script that replaces `PATH` outright drops the stub directory, and
-the `scripts-keep-the-inherited-path-or-say-why` row refuses that unless an `allow` entry says
-how each test that runs the script keeps its stubs first.
-
-## A check script takes one reading, at once
-
-A check that reads down waits a minute and reads again (`recheck_if_down`). `pytest_configure`
-sets `HOMELAB_RECHECK=1`, so a script's first verdict stands, and `HOMELAB_RECHECK_S=0`, so
-`host_lib`'s second reading waits for nothing. A test of the second reading passes its own
-`HOMELAB_RECHECK=""`.
-
-## What is deliberately NOT shimmed
-
-`git` — too central to intercept safely. Every write verb targets a `tmp_path` repo through `git -C`, no child environment
-carries `GIT_DIR`/`GIT_INDEX_FILE`, and every `clone`/`fetch` names a local `tmp_path` origin.
-
-## The git hook variables are stripped, not shimmed
-
-`git commit` exports `GIT_DIR` and `GIT_INDEX_FILE` to its hooks, and git resolves those
-before `-C` or `cwd`. So a test that `prek`'s pytest hook runs, and that runs `git -C
-<tmp_path> commit`, writes the REAL repository. This plugin strips them once, for every test,
-at load. `GIT_HOOK_VARS` is the set and `strip_env` the seam `test_leakguard.py`
-drives.
-
-## The agent user's profile variables are stripped the same way
-
-The `claude` agent user's login profile exports `RUN_HOOK_PROJECT_DIR` as its own clone, and
-`scripts/dev/fanout_lib/account.py` reads it into `OWN` at import. The fan-out tests
-assert the primary checkout, so run as the agent user they went red while CI
-stayed green. A fixture cannot help, because the constant is computed at collection,
-before any fixture runs. `AGENT_PROFILE_VARS` is the set, stripped at load with the git hook
-variables, so every test reads the operator's defaults whichever user runs the suite. A test
-that wants the agent user's value passes it explicitly, as `test_fanout_target.py` does.
-
-A test that BUILDS a scratch repository needs two things this plugin cannot supply: a commit
-identity, and `GIT_CONFIG_GLOBAL` pointed at the null device so this host's global SSH commit
-signing stays out. `lib.git_testing` is that helper, and the
-`tests-take-the-git-scrub-from-git-testing` row of
-`scripts/tests/test_census_rows_test_modules.py` refuses a hand-rolled one.
+`TEXTFILE_DIR` points at a temp directory, because `write_check_textfile` defaults to the directory
+node_exporter scrapes. `HOMELAB_RECHECK=1` and `HOMELAB_RECHECK_S=0` make a check script's first
+reading stand; a test of the second reading passes its own `HOMELAB_RECHECK=""`.
 """
 
 import os
@@ -412,7 +314,8 @@ def shim_absolute_program(args: tuple, kwargs: dict) -> tuple[tuple, dict]:
 
     With `executable` set, that is the program the kernel runs and `argv[0]` is only the name
     the child sees, so `executable` alone is swapped. A `shell=True` launch keeps its shell,
-    and `shim_shell_command` swaps the absolute paths inside its command string.
+    and `shim_shell_command` swaps the absolute paths inside its command string: the first item
+    of a list, whose rest are the shell's `$0` and on. A `bytes` command is left alone.
     """
     real_binaries = _state.get("real_binaries")
     real_dirs = _state.get("real_dirs")
@@ -423,56 +326,25 @@ def shim_absolute_program(args: tuple, kwargs: dict) -> tuple[tuple, dict]:
         or not isinstance(stub_dir, str)
     ):
         return args, kwargs
-    if kwargs.get("shell"):
-        return _shim_shell_launch(args, kwargs, real_binaries, real_dirs, stub_dir)
-    if kwargs.get("executable") is not None:
-        shim = shim_for_program(
-            kwargs["executable"], real_binaries, real_dirs, stub_dir
-        )
-        return (
-            (args, kwargs) if shim is None else (args, {**kwargs, "executable": shim})
-        )
-    if args:
-        argv = args[0]
-    elif "args" in kwargs:
-        argv = kwargs["args"]
-    else:
+    known = (real_binaries, real_dirs, stub_dir)
+    shell = bool(kwargs.get("shell"))
+    if not shell and kwargs.get("executable") is not None:
+        shim = shim_for_program(kwargs["executable"], *known)
+        return args, kwargs if shim is None else {**kwargs, "executable": shim}
+    command = args[0] if args else kwargs.get("args")
+    if not command:
         return args, kwargs
-    if isinstance(argv, (str, bytes, os.PathLike)):
-        shim = shim_for_program(argv, real_binaries, real_dirs, stub_dir)
-        swapped = shim
-    elif argv:
-        argv = list(argv)
-        shim = shim_for_program(argv[0], real_binaries, real_dirs, stub_dir)
-        swapped = [shim, *argv[1:]]
+    listed = not isinstance(command, (str, bytes, os.PathLike))
+    words = list(command) if listed else [command]
+    if not shell:
+        shim = shim_for_program(words[0], *known)
+    elif isinstance(words[0], str):
+        shim = shim_shell_command(words[0], *known)
     else:
-        return args, kwargs
+        shim = None
     if shim is None:
         return args, kwargs
-    if args:
-        return (swapped, *args[1:]), kwargs
-    return args, {**kwargs, "args": swapped}
-
-
-def _shim_shell_launch(args, kwargs, real_binaries, real_dirs, stub_dir):
-    """The `shell=True` half of `shim_absolute_program`: only a `str` command is rewritten.
-
-    A list's first item is the command string and the rest are the shell's `$0` and on, so
-    only that item is rewritten. A `bytes` command is left alone.
-    """
-    if args:
-        command = args[0]
-    elif "args" in kwargs:
-        command = kwargs["args"]
-    else:
-        return args, kwargs
-    if isinstance(command, str):
-        swapped = shim_shell_command(command, real_binaries, real_dirs, stub_dir)
-    elif isinstance(command, (list, tuple)) and command and isinstance(command[0], str):
-        first = shim_shell_command(command[0], real_binaries, real_dirs, stub_dir)
-        swapped = [first, *command[1:]]
-    else:
-        return args, kwargs
+    swapped = [shim, *words[1:]] if listed else shim
     if args:
         return (swapped, *args[1:]), kwargs
     return args, {**kwargs, "args": swapped}

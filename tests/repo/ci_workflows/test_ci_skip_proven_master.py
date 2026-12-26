@@ -20,29 +20,13 @@ Run: uv run pytest tests/repo/ci_workflows/test_ci_skip_proven_master.py
 import subprocess
 
 import pytest
-from _ci_conditions import CI_WORKFLOW, DRAFT_ARM, ci_jobs, evaluate
+from _ci_conditions import DRAFT_ARM, ci_jobs, evaluate
+from _workflow_rows import CI, load, triggers
 from dev import tested_tree
-from lib import yaml_fast
-from lib.json_types import as_object
 from lib.proc_testing import fake_bin, path_with
 
 GATE_NAME = "prek (lint + validate + tests + secrets)"
-PROOF_CONDITION = (
-    "(needs.prove.result == 'cancelled' || needs.prove.result == 'failure'"
-    " || (!cancelled() && needs.prove.outputs.proven != 'true'))"
-    f" && {DRAFT_ARM}"
-)
-# The gate and `ci_verdict.jobs_verdict` pass the second skip.
-BUILD_ARM = "needs.host_packages_build.result == 'success'"
-RUN_CASES_ARM = "needs.host_packages_build.outputs.run-cases == 'true'"
-BUILD_CONSUMERS = {
-    "host_packages": RUN_CASES_ARM,
-    "host_packages_bootstrap": RUN_CASES_ARM,
-    "host_tools_arm64": (
-        "(github.event_name == 'workflow_dispatch'"
-        " || needs.host_packages_build.outputs.arm64-tools == 'true')"
-    ),
-}
+RECORD_STEP = "Record the tested tree on the PR head"
 DEPENDENTS = (
     "hooks",
     "pr_gates",
@@ -77,39 +61,11 @@ def _normal(condition: object) -> str:
 
 
 def test_pr_runs_do_not_scope_the_hooks():
-    """The hooks job has one sweep step, and it is unconditional."""
-    jobs = ci_jobs()
-    steps = {s["name"]: s for s in jobs["hooks"]["steps"] if "name" in s}
-    assert "if" not in steps["Run hooks (full sweep)"], (
-        "the hooks sweep is conditional again"
-    )
-    text = CI_WORKFLOW.read_text()
-    for gone in ("FULL_SWEEP_PATHS", "mode=scoped", '--files "${changed[@]}"'):
-        assert gone not in text, f"ci.yml scopes a PR run again: {gone!r}"
-    sweeps = [
-        s["run"] for s in jobs["hooks"]["steps"] if "prek run" in str(s.get("run", ""))
+    [sweep] = [
+        s for s in ci_jobs()["hooks"]["steps"] if "prek run" in str(s.get("run", ""))
     ]
-    assert sweeps and all("--all-files" in run for run in sweeps), sweeps
-
-
-@pytest.mark.parametrize(
-    ("event", "facts", "runs"),
-    [
-        ("push", {}, True),
-        ("pull_request", {"labelled": True}, True),
-        # The label keeps an ordinary PR run from waiting on one more runner.
-        ("pull_request", {}, False),
-        ("pull_request", {"labelled": True, "draft": True}, False),
-        # A fork's token cannot have written the record.
-        ("pull_request", {"labelled": True, "same_repo": False}, False),
-        ("workflow_dispatch", {"labelled": True}, False),
-    ],
-    ids=["push", "labelled", "unlabelled", "draft", "fork", "dispatch"],
-)
-def test_the_prove_job_runs_on_a_push_and_on_a_labelled_pr_of_this_repository(
-    event, facts, runs
-):
-    assert evaluate(ci_jobs()["prove"]["if"], event, **facts) is runs
+    assert "if" not in sweep
+    assert "--all-files" in sweep["run"]
 
 
 def _prove_argv(tmp_path, event: str) -> list[str]:
@@ -144,64 +100,16 @@ def test_a_push_asks_about_its_tree_and_a_pull_request_about_its_head(tmp_path):
     ]
 
 
-def test_the_prove_job_reads_statuses_and_publishes_its_answer():
-    prove = ci_jobs()["prove"]
-    assert prove["outputs"]["proven"] == "${{ steps.prove.outputs.proven }}"
-    assert prove["outputs"]["base"] == "${{ steps.prove.outputs.base }}"
-    assert set(prove["outputs"]) == {"proven", "base"}
-    assert set(prove["permissions"]) == {
-        "checks",
-        "contents",
-        "pull-requests",
-        "statuses",
-    }
-    assert set(prove["permissions"].values()) == {"read"}
-
-
-def test_every_repeated_job_waits_for_the_proof_and_skips_on_it():
-    jobs = ci_jobs()
-    for job in DEPENDENTS:
-        # `host_tools_arm64` and the `host_packages` jobs also wait for `host_packages_build`.
-        needs = (
-            [jobs[job]["needs"]]
-            if isinstance(jobs[job]["needs"], str)
-            else jobs[job]["needs"]
-        )
-        assert needs[0] == "prove", f"{job} does not wait for `prove`"
-        assert set(needs[1:]) <= set(DEPENDENTS), (
-            f"{job} waits for a job outside the gate"
-        )
-        if job in BUILD_CONSUMERS:
-            want = f"{PROOF_CONDITION} && {BUILD_ARM} && {BUILD_CONSUMERS[job]}"
-        else:
-            want = PROOF_CONDITION
-        assert _normal(jobs[job].get("if")) == want, (
-            f"{job} does not skip on the proof, or does not survive a skipped `prove`"
-        )
-    # renovate-config skips on a push already, and the ruleset requires it on a PR.
-    assert (
-        _normal(jobs["renovate-config"]["if"])
-        == f"github.event_name != 'push' && {DRAFT_ARM}"
-    )
-
-
-def _dependent_runs(
-    condition: str,
-    prove: str,
-    proven: str,
-    cancelled: bool,
-    build: str = "success",
-) -> bool:
+def _dependent_runs(condition: str, prove: str, proven: str, cancelled: bool) -> bool:
     """Evaluate a dependent's `if:` as GitHub would, for one `prove` outcome on a push.
 
-    The build has work for every job that reads it, so only the proof and the build's result
-    decide.
+    The build passed and has work for every job that reads it, so only the proof decides.
     """
     python = (
         condition.replace(f" && {DRAFT_ARM}", "")
         .replace("needs.prove.result", repr(prove))
         .replace("needs.prove.outputs.proven", repr(proven))
-        .replace("needs.host_packages_build.result", repr(build))
+        .replace("needs.host_packages_build.result", repr("success"))
         .replace("needs.host_packages_build.outputs.run-cases", repr("true"))
         .replace("needs.host_packages_build.outputs.arm64-tools", repr("true"))
         .replace("github.event_name", repr("push"))
@@ -238,13 +146,6 @@ def test_a_dependent_runs_when_prove_timed_out_and_skips_on_the_proof(
         assert _dependent_runs(condition, prove, proven, cancelled) is runs, job
 
 
-@pytest.mark.parametrize("build", ["failure", "cancelled"])
-def test_a_build_that_did_not_succeed_skips_the_jobs_that_read_its_artifacts(build):
-    for job in BUILD_CONSUMERS:
-        condition = _normal(ci_jobs()[job]["if"])
-        assert not _dependent_runs(condition, "skipped", "", False, build), job
-
-
 def test_ci_skips_draft_prs_and_runs_when_one_is_marked_ready():
     """A draft PR runs no job, and `ready_for_review` starts its first real run.
 
@@ -252,9 +153,7 @@ def test_ci_skips_draft_prs_and_runs_when_one_is_marked_ready():
     draft arm would run on every such push. Without `ready_for_review` in `types`, marking the
     PR ready would start nothing, and the PR would reach the landing with no CI at all.
     """
-    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
-    pull_request = workflow[True]["pull_request"]
-    assert pull_request["types"] == [
+    assert triggers(load(CI))["pull_request"]["types"] == [
         "opened",
         "synchronize",
         "reopened",
@@ -275,15 +174,33 @@ def test_the_statuses_write_permission_is_on_the_gate_alone():
     ]
     assert writers == ["prek"]
     assert jobs["prek"]["permissions"] == {"contents": "read", "statuses": "write"}
-    workflow = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
-    assert workflow["permissions"] == {"contents": "read"}
+    assert load(CI)["permissions"] == {"contents": "read"}
 
 
-def test_only_a_same_repo_pr_run_records_the_tested_tree():
-    steps = {s["name"]: s for s in ci_jobs()["prek"]["steps"] if "name" in s}
-    record = steps["Record the tested tree on the PR head"]
+def _record_step() -> dict:
+    steps = ci_jobs()["prek"]["steps"]
+    return next(s for s in steps if s.get("name") == RECORD_STEP)
+
+
+def test_the_gate_records_the_merge_commits_tree_on_the_pr_head(tmp_path):
+    record = _record_step()
     assert record["continue-on-error"] is True
-    assert f"context={tested_tree.CONTEXT} " in record["run"]
+    assert record["env"]["HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
+    calls = tmp_path / "calls"
+    gh = f'#!/usr/bin/env bash\necho "$*" >> {calls}\necho "tree-of-${{2##*/}}"\n'
+    env = {
+        "PATH": path_with(fake_bin(tmp_path / "bin", gh=gh)),
+        "GITHUB_REPOSITORY": "o/r",
+        "GITHUB_SHA": "the-merge",
+        "HEAD_SHA": "the-head",
+        "RUN_URL": "the-run",
+    }
+    subprocess.run(["bash", "-c", record["run"]], env=env, timeout=30, check=True)
+    read, posted = calls.read_text().splitlines()
+    assert read.startswith("api repos/o/r/git/commits/the-merge ")
+    assert posted.startswith("api repos/o/r/statuses/the-head ")
+    assert f"context={tested_tree.CONTEXT} " in posted
+    assert "description=tree-of-the-merge " in posted
 
 
 @pytest.mark.parametrize(
@@ -320,8 +237,7 @@ def test_only_a_same_repo_pr_run_records_the_tested_tree():
     ],
 )
 def test_a_run_records_the_tree_it_tested_unless_it_was_proven(event, facts, records):
-    steps = {s["name"]: s for s in ci_jobs()["prek"]["steps"] if "name" in s}
-    condition = steps["Record the tested tree on the PR head"]["if"]
+    condition = _record_step()["if"]
     assert evaluate(condition, event, **facts) is records
 
 

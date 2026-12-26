@@ -29,10 +29,6 @@ HOOKS_JOB = "hooks"
 LEG_SELECTION = "${{ matrix.hooks }}"
 CHROME_STEP = "Run the tests that load a page in Chrome"
 REJECT = "Reject a PR whose merge changes no files"
-NO_DISPATCH_ARM = (
-    "${{ github.workflow }}-${{ github.event_name == 'pull_request' "
-    "&& github.ref || github.sha }}"
-)
 
 # A step rename would drop the step out of the check without failing anything.
 SWEEP_STEPS = frozenset(
@@ -172,12 +168,6 @@ def _dispatch_step_problems(wf: Workflow) -> list[str]:
     ):
         found.append(f"step {REJECT!r} does not fire on a pull request alone")
     return found
-
-
-def _dispatch_group_problems(wf: Workflow) -> list[str]:
-    group = str((wf.get("concurrency") or {}).get("group", ""))
-    keyed = "workflow_dispatch" in group and "github.run_id" in group
-    return [] if keyed else [f"concurrency group {group!r} has no dispatch arm"]
 
 
 def _scan_problems(wf: Workflow) -> list[str]:
@@ -421,25 +411,6 @@ SWEEP_ROWS = (
                 ),
                 a_step_that_names_its_modules=_edit_step(
                     CHROME_STEP, {"run": "google-chrome --version\npytest one.py"}
-                ),
-            ),
-        )
-    ),
-    Census(
-        **ci_row(
-            name="ci-dispatch-has-its-own-concurrency-group",
-            reason=(
-                "A group with no dispatch arm falls through to the `github.sha` arm and joins "
-                "the push group of the SHA the dispatch ran on. GitHub keeps one pending run "
-                "per group, so the dispatch can evict that SHA's queued push run and leave it "
-                "with no verdict. The `ci-master-push-groups-by-commit` row of "
-                "`_ci_job_rows.py` owns the push arm of the same group."
-            ),
-            offence=judge(_dispatch_group_problems),
-            red=mutants(
-                CI,
-                a_group_without_a_dispatch_arm=lambda wf: wf["concurrency"].update(
-                    group=NO_DISPATCH_ARM
                 ),
             ),
         )

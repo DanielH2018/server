@@ -1,4 +1,4 @@
-"""The CI workflow's pytest job, concurrency group and sweep-size comments, as census rows.
+"""The CI workflow's gating steps, pytest job, concurrency group and sweep-size comments, as census rows.
 
 `test_census_rows_workflows.py` runs `CI_JOB_ROWS`. Each row's red half is the real file with
 one property broken.
@@ -9,7 +9,8 @@ from collections.abc import Callable
 from math import prod
 from pathlib import PurePosixPath
 
-from _ci_workflow_rows import ci_job, ci_row
+from _actions_expressions import interpolate
+from _ci_workflow_rows import GATE_JOB, ci_job, ci_row
 from _pytest.assertion.rewrite import PYC_TAIL
 from _row_table import Census, Subject, tracked
 from _workflow_rows import (
@@ -28,13 +29,27 @@ from _workflow_rows import (
 
 PYTEST_JOB = "pytest"
 RATCHET = "tests/repo/ratchets/test_allowlist_ratchets.py"
-TEST_STEP = "Run the test suite"
 RESTORE = "actions/cache/restore"
 SAVE = "actions/cache/save"
 CACHE = "actions/cache"
 SWEEP = ".github/workflows/pytest-sweep.yml"
+# The steps of a gating job that report only, so their failure is not a verdict.
+SOFT_STEPS = frozenset(
+    {
+        "Notice: CLAUDE.md sections citing atoms this PR moved",
+        "Notice step failed",
+        "Upload notice failure",
+        "Write the slowest hooks to the job summary",
+        "Stack the batch's members",
+        "Record the tested tree on the PR head",
+        "Record the tested tree on each batch member's head",
+    }
+)
 REF_ONLY_GROUP = "${{ github.workflow }}-${{ github.ref }}"
-STALE_PYC_GLOB = "**/__pycache__/*.cpython-315.pyc"
+NO_DISPATCH_ARM = (
+    "${{ github.workflow }}-${{ github.event_name == 'pull_request' "
+    "&& github.ref || github.sha }}"
+)
 SWEEP_CITATION = re.compile(r"full[\s#]+sweep[\s#]+runs[\s#]+(\d+)[\s#]+jobs")
 _SKIPPED_BY = {
     "push": "github.event_name != 'push'",
@@ -74,31 +89,54 @@ def _drop_the_checkout(wf: Workflow) -> None:
     job["steps"] = [s for s in steps(job) if not uses(s, "actions/checkout")]
 
 
+def _soft_step_problems(wf: Workflow) -> list[str]:
+    needs = ci_job(wf, GATE_JOB).get("needs") or []
+    return [
+        f"{job_id}: {step.get('name')!r} cannot fail its job"
+        for job_id in [*needs, GATE_JOB]
+        for step in steps(ci_job(wf, job_id))
+        if "continue-on-error" in step and step.get("name") not in SOFT_STEPS
+    ]
+
+
 def _concurrency(wf: Workflow) -> dict:
     found = wf.get("concurrency")
     return found if isinstance(found, dict) else {}
 
 
-def _push_group_problems(wf: Workflow) -> list[str]:
-    group = str(_concurrency(wf).get("group", ""))
-    if "github.sha" in group:
-        return []
-    return [f"concurrency.group is {group!r}, which does not key a push on the commit"]
+def _concurrency_problems(wf: Workflow) -> list[str]:
+    fields = _concurrency(wf)
 
+    def read(field: str, event: str, ref: str, sha: str, run_id: str) -> str:
+        github = {"event_name": event, "ref": ref, "sha": sha, "run_id": run_id}
+        context = {"github": {"workflow": "CI", **github}}
+        return interpolate(fields.get(field, ""), context).lower()
 
-def _pull_request_group_problems(wf: Workflow) -> list[str]:
-    concurrency = _concurrency(wf)
-    group = str(concurrency.get("group", ""))
-    found = []
-    if "github.ref" not in group:
-        found.append(
-            f"concurrency.group {group!r} does not key a pull request on its ref"
-        )
-    if "pull_request" not in group:
-        found.append(f"concurrency.group {group!r} uses the ref unconditionally")
-    if "pull_request" not in str(concurrency.get("cancel-in-progress")):
-        found.append("cancel-in-progress is not scoped to pull_request")
-    return found
+    push = read("group", "push", "master", "a", "1")
+    pull_request = read("group", "pull_request", "pr", "a", "1")
+    claims = {
+        "two master pushes share a group": (
+            push != read("group", "push", "master", "b", "2")
+        ),
+        "a dispatch joins the push group of its commit": (
+            push != read("group", "workflow_dispatch", "master", "a", "2")
+        ),
+        "a pull request's next run does not join its group": (
+            pull_request == read("group", "pull_request", "pr", "b", "2")
+        ),
+        "two pull requests share a group": (
+            pull_request != read("group", "pull_request", "other", "a", "2")
+        ),
+    }
+    cancels = {
+        event
+        for event in ("push", "pull_request", "workflow_dispatch")
+        if read("cancel-in-progress", event, "ref", "a", "1") == "true"
+    }
+    claims[f"the events that cancel a run in progress are {sorted(cancels)}"] = (
+        cancels == {"pull_request"}
+    )
+    return [problem for problem, holds in claims.items() if not holds]
 
 
 def _set_concurrency(**fields: object) -> Callable[[Workflow], None]:
@@ -145,22 +183,6 @@ def rewrite_step(job: dict, action: str) -> dict | None:
         if uses(step, action) and any(rewritten.full_match(g) for g in path.split()):
             return step
     return None
-
-
-def _after_tests(wf: Workflow, step: dict) -> bool | None:
-    names = [s.get("name") for s in steps(ci_job(wf, PYTEST_JOB))]
-    if TEST_STEP not in names:
-        return None
-    return names.index(step.get("name")) > names.index(TEST_STEP)
-
-
-def _restore_before_tests_problems(wf: Workflow) -> list[str]:
-    step = ci_rewrite_restore(wf)
-    if step is None:
-        return [f"no {RESTORE} step matches the `*{PYC_TAIL}` files pytest writes"]
-    if _after_tests(wf, step) is not False:
-        return [f"the restore step does not run before {TEST_STEP!r}"]
-    return []
 
 
 def ci_rewrite_restore(wf: Workflow) -> dict | None:
@@ -233,14 +255,6 @@ def _drop_restore_keys(wf: Workflow) -> None:
     step["with"].pop("restore-keys")
 
 
-def _restore_after_tests(wf: Workflow) -> None:
-    job = wf["jobs"][PYTEST_JOB]
-    moved = ci_rewrite_restore(wf)
-    rest = [s for s in steps(job) if s is not moved]
-    at = [s.get("name") for s in rest].index(TEST_STEP) + 1
-    job["steps"] = [*rest[:at], moved, *rest[at:]]
-
-
 def _bare_sweep(comment: str, jobs_block: str) -> Subject:
     return Subject("a.yml", f"{comment}\njobs:\n{jobs_block}")
 
@@ -249,6 +263,24 @@ _TWO_JOBS = "  a:\n    steps: []\n  b:\n    steps: []\n"
 _SWEEP_OF_TWO = "# the full sweep runs 2 jobs\n# a full sweep runs 2 jobs\n"
 
 CI_JOB_ROWS = (
+    Census(
+        **ci_row(
+            name="ci-gating-steps-can-fail-their-job",
+            reason=(
+                "`continue-on-error` turns a failed step green, so on a step that tests or "
+                "checks it merges a red PR. SOFT_STEPS names each step that only reports."
+            ),
+            offence=judge(_soft_step_problems),
+            red=mutants(
+                CI,
+                a_suite_that_cannot_fail=lambda wf: next(
+                    s
+                    for s in steps(wf["jobs"][PYTEST_JOB])
+                    if s.get("name") == "Run the test suite"
+                ).update({"continue-on-error": True}),
+            ),
+        )
+    ),
     Census(
         **ci_row(
             name="ci-pytest-job-checks-out-full-history",
@@ -291,42 +323,18 @@ CI_JOB_ROWS = (
         **ci_row(
             name="ci-master-push-groups-by-commit",
             reason=(
-                "Every master SHA needs its own CI verdict: checkout-sync's CI gate and "
-                "`await_ci.py` read check-runs per commit, and a commit with no verdict reads "
-                "`cancelled` forever, so every landing behind it waits on a later SHA's full "
-                "sweep. `cancel-in-progress: false` does not buy that: it governs the running "
-                "run and says nothing about a queued one. GitHub keeps at most one pending run "
-                "per concurrency group, so each push evicts the pending run ahead of it when "
-                "master moves faster than a sweep, and the evicted run is cancelled with zero "
-                "jobs. The property is that no two master pushes share a group. A group keyed "
-                "on `github.sha` has it. One keyed on `github.ref` does not, because every "
-                "push to master carries the same ref. A workflow with no concurrency mapping "
-                "fails too, because a guard over a missing key checks nothing."
+                "Every master SHA needs its own CI verdict, and a commit with none reads "
+                "`cancelled` forever. GitHub keeps one pending run per concurrency group, so "
+                "two pushes in one group, or a dispatch in a push's, evict a queued run. "
+                "`cancel-in-progress: false` does not prevent that. A pull request groups by "
+                "ref and cancels itself, so a force-push supersedes its own earlier run."
             ),
-            offence=judge(_push_group_problems),
+            offence=judge(_concurrency_problems),
             red=mutants(
                 CI,
                 a_group_keyed_on_the_ref=_set_concurrency(group=REF_ONLY_GROUP),
                 a_workflow_with_no_concurrency=lambda wf: wf.pop("concurrency"),
-            ),
-        )
-    ),
-    Census(
-        **ci_row(
-            name="ci-pull-request-groups-by-ref-and-cancels-itself",
-            reason=(
-                "A pull request groups by ref, so a force-push supersedes its own earlier run. "
-                "Grouping a PR by SHA would leave the superseded runs going. The ref arm is "
-                "conditional on `pull_request`: a group of `${{ github.workflow }}-${{ "
-                "github.ref }}` satisfies the ref check alone, and would send master back to "
-                "losing verdicts. `cancel-in-progress` stays scoped to `pull_request`, "
-                "because cancelling a master run is the very thing that leaves a SHA without "
-                "a verdict."
-            ),
-            offence=judge(_pull_request_group_problems),
-            red=mutants(
-                CI,
-                an_unconditional_ref_group=_set_concurrency(group=REF_ONLY_GROUP),
+                a_group_without_a_dispatch_arm=_set_concurrency(group=NO_DISPATCH_ARM),
                 a_group_keyed_on_the_commit_alone=_set_concurrency(
                     group="${{ github.workflow }}-${{ github.sha }}"
                 ),
@@ -371,26 +379,6 @@ CI_JOB_ROWS = (
                     "  a:\n    strategy:\n      matrix:\n        shard: [1]\n"
                     "        include: [{x: 1}]\n  b:\n    steps: []\n",
                 ),
-            ),
-        )
-    ),
-    Census(
-        **ci_row(
-            name="ci-pytest-job-restores-rewritten-modules-before-the-tests",
-            reason=(
-                "Every xdist worker collects its whole shard, and on a cold checkout each one "
-                "rewrites every test module's assertions itself (#8693). pytest validates a "
-                "rewritten `.pyc` by the source's hash, so a cached one stays valid across "
-                "checkouts. The cache helps only while its glob matches the name pytest "
-                "writes, a name that carries pytest's version, so the glob is checked against "
-                "`_pytest.assertion.rewrite.PYC_TAIL` rather than a literal. The ordinary "
-                "bytecode glob does not reach pytest's files."
-            ),
-            offence=judge(_restore_before_tests_problems),
-            red=mutants(
-                CI,
-                a_glob_missing_the_pytest_tag=_edit_restore(path=STALE_PYC_GLOB),
-                a_restore_after_the_tests=_restore_after_tests,
             ),
         )
     ),

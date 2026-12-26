@@ -20,7 +20,7 @@ the File System Access API. See repo-root `CLAUDE.md` for shared conventions.
 
 [`DanielH2018/texbrain`](https://github.com/DanielH2018/texbrain) forks
 `swimmingbrain/texbrain` and adds three files: a `Dockerfile`, `docker/nginx.conf`, and
-`.github/workflows/image.yml`. It touches nothing under `src/`, so `git merge upstream/main`
+an image workflow under `.github/`. It touches nothing under `src/`, so `git merge upstream/main`
 stays conflict-free.
 
 Upstream publishes no container image, no tags and no releases while committing daily.

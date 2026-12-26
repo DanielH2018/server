@@ -29,9 +29,9 @@ around it, stage the doc and commit again. The hook corrects a count, never the 
 beside it. A row whose sentence was reworded fails until the row or the sentence changes. To
 add a row, add it to `scripts/docs/doc_values_lib/rows_hosts.py` or
 `scripts/docs/doc_values_lib/rows_roles.py`, and add its doc and source to the hook's `files`
-pattern, one path per line; `tests/repo/ci_workflows/test_doc_values_hook.py` holds the pattern against the
-rows. A value Renovate bumps gets no row, and neither does a path the
-docs-refresh cron stages.
+pattern, one path per line. No test holds the pattern against the rows: a path it misses is
+checked only in CI, by `scripts/docs/tests/test_doc_values.py`. A value Renovate bumps
+gets no row, and neither does a path the docs-refresh cron stages.
 
 **A role `CLAUDE.md`'s `## At a glance` block is generated the same way, in place.**
 `scripts/docs/gen_role_glance.py` writes one field set between two `generated_from` markers

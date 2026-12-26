@@ -9,17 +9,11 @@ apply that class's remedy instead of writing another memory entry.
 is gone or when a census or schema check already covers it. `.claude/rules/python-layout.md`
 (*A check retires when its subject does*) owns the conditions and the citation rule.
 Retiring the last detector a row cites is a different move: that row's coverage drops, so edit
-the table to say so rather than leaving the cell empty.
-`tests/repo/docs/test_failure_class_detectors.py` fails a row that lost its citation.
+the table to say so rather than leaving the cell empty. No test reads the table's shape.
 
 Each detector cell below cites a test node id, in the form `path/to/test_file.py` plus
-`::test_name`. `tests/repo/docs/test_failure_class_detectors.py` parses this table and
-asserts every cited node id resolves to a real test in the tree — the same citation shape
-`tests/repo/docs/test_documented_paths_exist.py` already checks for docs generally, applied
-here to one page's own claims about coverage. The two guards check different things: that one
-proves a node-id citation ANYWHERE in the docs resolves; this page's own meta-test additionally
-proves every ROW carries a citation and that the table has not shrunk below its
-floor, so a row that quietly lost its detector cannot pass by going empty.
+`::test_name`. `tests/repo/docs/test_documented_paths_exist.py` checks that every node id cited
+in the docs resolves to a real test in the tree.
 
 ## Coverage table
 

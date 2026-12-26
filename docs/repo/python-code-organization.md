@@ -144,7 +144,8 @@ mounts `scripts/deploy_tools/changed_set.py` beside `flux_soak.py`, and
 `scripts/` once and no subdirectory of it, so a bare sibling import that pytest resolved would
 fail in the cron or hook that runs it. The `pyright` prek hook and Pylance in VS Code resolve
 the same directories through `[tool.pyright] extraPaths`.
-`tests/repo/ci_workflows/test_pyright_config_covers_the_repo.py` keeps the two lists aligned.
+No test holds the two lists equal: a directory that `extraPaths` lacks fails the hook with
+`reportMissingImports`.
 
 ### Areas import downward, and share through `lib/`
 

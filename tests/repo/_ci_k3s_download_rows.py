@@ -10,7 +10,6 @@ from _actions_expressions import condition, interpolate
 from _ci_workflow_rows import (
     BUILD_JOB,
     CASES_ENTRY,
-    GATE_JOB,
     LEGS_JOB,
     ci_job,
     ci_row,
@@ -89,30 +88,6 @@ def _runner_problems(wf: Workflow) -> list[str]:
     return found
 
 
-def _image_or_case_steps(job: dict) -> list[dict]:
-    return [s for s in steps(job) if _runs_download_case(s) or IMAGE_SCRIPT in runs(s)]
-
-
-def _non_gating_problems(wf: Workflow) -> list[str]:
-    job = ci_job(wf, DOWNLOAD_JOB)
-    found = []
-    if job.get("continue-on-error") is not True:
-        found.append(f"{DOWNLOAD_JOB} lacks a job-level `continue-on-error: true`")
-    if DOWNLOAD_JOB in (ci_job(wf, GATE_JOB).get("needs") or []):
-        found.append(f"{DOWNLOAD_JOB} is in {GATE_JOB}'s needs")
-    image_or_case = _image_or_case_steps(job)
-    if len(image_or_case) != 2:
-        found.append(
-            f"{DOWNLOAD_JOB} has {len(image_or_case)} image or case steps, not 2"
-        )
-    found += [
-        f"{s.get('name')!r} turns the job's check-run red"
-        for s in image_or_case
-        if s.get("continue-on-error") is not True
-    ]
-    return found
-
-
 def _image_problems(wf: Workflow) -> list[str]:
     job = ci_job(wf, DOWNLOAD_JOB)
     found = []
@@ -145,12 +120,6 @@ def _legs_run_the_download_case(wf: Workflow) -> None:
             step["run"] = runs(step).replace(
                 CASES_ENTRY, f"{CASES_ENTRY} {DOWNLOAD_FLAG}"
             )
-
-
-def _a_red_case_step(wf: Workflow) -> None:
-    for step in _image_or_case_steps(wf["jobs"][DOWNLOAD_JOB]):
-        if _runs_download_case(step):
-            step.pop("continue-on-error")
 
 
 K3S_DOWNLOAD_ROWS = (
@@ -190,29 +159,6 @@ K3S_DOWNLOAD_ROWS = (
                 a_job_that_ignores_run_cases=lambda wf: wf["jobs"][DOWNLOAD_JOB].update(
                     {"if": f"${{{{ needs.{BUILD_JOB}.result == 'success' }}}}"}
                 ),
-            ),
-        )
-    ),
-    Census(
-        **ci_row(
-            name="ci-k3s-download-job-cannot-fail-the-pr",
-            reason=(
-                "A GitHub release outage must not fail a PR, so the job sits outside the "
-                "`prek` gate's needs, which `hosts/lib/ci_verdict.py` reads, with a job-level "
-                "`continue-on-error`. Its image and case steps carry their own "
-                "`continue-on-error`, because a job-level one still leaves a failed job's "
-                "check-run red in the PR's rollup."
-            ),
-            offence=judge(_non_gating_problems),
-            red=mutants(
-                CI,
-                a_job_without_continue_on_error=lambda wf: wf["jobs"][DOWNLOAD_JOB].pop(
-                    "continue-on-error"
-                ),
-                a_job_inside_the_gate=lambda wf: wf["jobs"][GATE_JOB]["needs"].append(
-                    DOWNLOAD_JOB
-                ),
-                a_case_step_that_turns_red=_a_red_case_step,
             ),
         )
     ),
