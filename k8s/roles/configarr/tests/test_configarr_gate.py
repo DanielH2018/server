@@ -262,6 +262,38 @@ def test_a_raw_tv_recording_is_rejected_and_a_subtitled_release_is_not(rendered)
     assert scored == {("Anime", -10000), ("WEB-1080p", -10000)}
 
 
+# A group's name leads a release in brackets, or ends one after a hyphen. The bracketed Pixel
+# name and every kept name are real releases; the others put a blocked group in the other place.
+_BLOCKED_GROUPS = (
+    "[Pixel] Isekai Shokudou | Restaurant to Another World S01 [Dual Audio 10bit BD1080p]"
+    "[HEVC-x265]",
+    "Isekai Shokudou S01E01 1080p BluRay x265-Pixel",
+    "[EDGE] Isekai Shokudou - 01 [1080p][HEVC]",
+    "Isekai Shokudou S01E01 1080p BluRay x265-EDGE",
+    "[Ranger] Isekai Shokudou - 01 [1080p][HEVC]",
+    "Isekai Shokudou S01E01 1080p BluRay x265-Ranger",
+)
+_KEPT_GROUPS = (
+    "[Pixel-Fansub]_No_Game_No_Life_01_VOSTFR_ S01 [1920x1080]_[2B27EFDD].mp4",
+    "[Anime-Koi] Dansai Bunri no Crime Edge  - 01 [h264-720p][DC257A3D].mkv",
+    "[Anime Land] The Shadow's Edge (2025) (BDRip 1080p HEVC HDR10 EAC3 Atmos) CHINESE"
+    " [3746D529].mkv",
+    "[SubsPlease] Chitose-kun wa Ramune Bin no Naka  - 24 (1080p) [9F897A82]",
+)
+
+
+def test_a_blocked_group_is_caught_in_both_spellings_and_a_title_word_is_not(rendered):
+    [definition] = [
+        d
+        for d in _config(rendered)["customFormatDefinitions"]
+        if d["trash_id"] == "local-anime-profile-2_2_40"
+    ]
+    [spec] = definition["specifications"]
+    pattern = re.compile(spec["fields"]["value"], re.IGNORECASE)
+    assert [t for t in _BLOCKED_GROUPS if not pattern.search(t)] == []
+    assert [t for t in _KEPT_GROUPS if pattern.search(t)] == []
+
+
 def test_sonarr_sizes_come_from_the_series_preset_and_anime_from_the_anime_preset(
     rendered,
 ):
