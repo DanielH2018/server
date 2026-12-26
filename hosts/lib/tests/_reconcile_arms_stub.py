@@ -9,7 +9,8 @@ keys are the ones the three arms read:
         differs from the passwd gid.
     sysusers: {"creates": {name: uid}, "fail": bool}. What `systemd-sysusers` adds, when it does
         not fail. A name already in `users` keeps its uid, as sysusers leaves an existing user alone.
-    expired: names `usermod --expiredate 1` was run for. "fail_usermod": true makes it exit 1.
+    expired: names `usermod --expiredate 1` was run for and no `--expiredate ''` has cleared.
+        "fail_usermod": true makes `usermod` exit 1.
     libvirt: {"networks": {name: {"active": bool, "autostart": bool}}, "nwfilters": {name: {}},
         "refuse": [name, ...], "fail": ["net-define", ...]}. `refuse` names the objects libvirt
         will not undefine, as for a filter a running guest references. `fail` names the verbs that
@@ -42,7 +43,11 @@ def usermod(state: dict, args: list[str]) -> int:
     if state.get("fail_usermod"):
         print("usermod: stub refuses", file=sys.stderr)
         return 1
-    state.setdefault("expired", []).append(args[-1])
+    expired = state.setdefault("expired", [])
+    if args[1]:
+        expired.append(args[-1])
+    else:
+        expired.remove(args[-1])
     return 0
 
 
