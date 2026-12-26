@@ -87,7 +87,7 @@ generated_sha: 61391a863
 | [services/games/valheim-modding.md](../services/games/valheim-modding.md) | 2026-12-22 | 1 | 1 | `k8s/roles/valheim/CLAUDE.md` (2026-12-24) |
 | [adr/0021-the-host-package-builder-trusts-master-plus-green-ci.md](../adr/0021-the-host-package-builder-trusts-master-plus-green-ci.md) | 2026-12-23 | 5 | 1 | `hosts/lib/checkout_sync.py` (2026-12-25) |
 | [adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) | 2026-12-23 | 3 | 1 | `hosts/components/k3s-server/component.yml` (2026-12-25) |
-| [adr/background/what-the-migration-built.md](../adr/background/what-the-migration-built.md) | 2026-12-23 | 1 | 1 | `CLAUDE.md` (2026-12-25) |
+| [how-the-lab-fits-together.md](../how-the-lab-fits-together.md) | 2026-12-23 | 1 | 1 | `CLAUDE.md` (2026-12-25) |
 | [services/games/game-stats-internals.md](../services/games/game-stats-internals.md) | 2026-12-23 | 4 | 1 | `scripts/renderer/tests/manifests/test_renderer_game_stats_restart.py` (2026-12-25) |
 | [adr/0007-backup-tiering-r2-daily-b2-weekly.md](../adr/0007-backup-tiering-r2-daily-b2-weekly.md) | 2026-12-24 | 4 | 1 | `docs/recovery/break-glass.md` (2026-12-25) |
 | [edge/crowdsec-waf-record.md](../edge/crowdsec-waf-record.md) | 2026-12-24 | 8 | 1 | `k8s/roles/authelia/builder.py` (2026-12-25) |

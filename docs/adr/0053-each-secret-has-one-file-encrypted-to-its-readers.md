@@ -8,29 +8,33 @@ governs: []
 
 # Each Secret Has Its Own File
 
+Each secret has one encrypted file of its own under `secrets/values/`, readable by the machines that
+use it. This is in force today. [How a secret is
+stored](../deploy/secret-rotation.md#how-a-secret-is-stored) has the detail.
+
 ## Status
 
-Accepted. The operator chose it on 2026-12-22, and on 2026-12-24 asked for every secret to move.
-It supersedes the storage half of
-[The Cluster Decrypts Its Own Secrets](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md) and amends
-[Secrets Encrypted in Git](0003-sops-with-age-for-secrets-at-rest.md).
+Accepted on 2026-12-24. It supersedes the storage half of [The Cluster Decrypts Its Own
+Secrets](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md) and amends [Secrets Encrypted
+in Git](0003-sops-with-age-for-secrets-at-rest.md).
 
-Two decisions of those records stand. A secret lives in the repo, encrypted with SOPS to age
-keys. The cluster and each host decrypt with a key of their own.
+## What changed since
+
+- **What those records keep.** A secret lives in the repo, encrypted with SOPS to age keys. The
+  cluster and each host decrypt with a key of their own.
 
 ## Context
 
-One file, `secrets/secrets.yml`, held every value. [The Cluster Decrypts Its Own Secrets](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md) kept it from the cluster and the
-hosts, so each of them got a second file with copies of the values it reads. That made up to five
-encrypted copies of one value.
+One file, `secrets/secrets.yml`, held every value. The superseded record kept it from the cluster
+and the hosts, so each of them got a second file with copies of the values it reads. That made up to
+five encrypted copies of one value.
 
 - **A rotation had a step for each copy.** Two operator tools decrypted the source and wrote the
   copies. Until they ran, a reader kept the old value.
-- **Finding a stale copy took code of its own.** CI holds no key, so it compared ciphertext
-  digests, commit dates and recipients. The landing did the same again to name what a merge left
-  stale.
-- **Two open PRs that each added a secret always conflicted.** SOPS keeps one checksum over a
-  whole file, so git cannot merge two edits of it.
+- **Finding a stale copy took code of its own.** CI holds no key, so it compared ciphertext digests,
+  commit dates and recipients. The landing did the same again to name what a merge left stale.
+- **Two open PRs that each added a secret always conflicted.** SOPS keeps one checksum over a whole
+  file, so git cannot merge two edits of it.
 
 ## Decision
 
@@ -39,10 +43,9 @@ substitution cannot carry. The file is encrypted to the machines that read it, t
 the off-site recovery key. No copy of a value exists in the repo.
 
 `secrets/.sops.yaml` lists the public key of each machine once, and nothing else. `secret.py set`
-works out the readers from the tree and writes the file. `secret.py check` runs in CI without a
-key and fails when a file's recipients are not exactly its readers. The cluster's bundle and each
-host's package carry the files their own tree names.
-[How a secret is stored](../deploy/secret-rotation.md#how-a-secret-is-stored) has the detail.
+works out the readers from the tree and writes the file. `secret.py check` runs in CI without a key
+and fails when a file's recipients are not exactly its readers. The cluster's bundle and each host's
+package carry the files their own tree names.
 
 ## Consequences
 

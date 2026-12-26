@@ -55,8 +55,9 @@ plugins:
   - redirects:
       redirect_maps:
         reference/topology.md: reference/networking.md
-        what-the-migration-built.md: adr/background/what-the-migration-built.md
-        overview.md: adr/background/what-the-migration-built.md
+        what-the-migration-built.md: how-the-lab-fits-together.md
+        adr/background/what-the-migration-built.md: how-the-lab-fits-together.md
+        overview.md: how-the-lab-fits-together.md
         longhorn-backup-tiering.md: adr/background/longhorn-backup-tiering.md
         networkpolicy-default-deny.md: adr/background/networkpolicy-default-deny.md
         networkpolicy-slice-answers.md: adr/background/networkpolicy-slice-answers.md
@@ -178,6 +179,7 @@ not_in_nav: |
 # A document absent from the nav is still built and served but nothing links to it.
 nav:
   - Home: index.md
+  - How the Lab Fits Together: how-the-lab-fits-together.md
   # The host is a sentinel because `domain` is SOPS-sourced; fqdn-links.js rewrites the href.
   - Artifacts: https://artifacts.local.invalid/
   - Hosts:
@@ -282,7 +284,6 @@ nav:
           - The Renderer Keeps Jinja: adr/0037-the-renderer-keeps-jinja-after-ansible.md
       # Each is the working-out behind one or more ADRs, so a reader arrives from the record.
       - Background:
-          - How the Lab Fits Together: adr/background/what-the-migration-built.md
           - Longhorn Backup Tiers: adr/background/longhorn-backup-tiering.md
           - Network Rules Between Pods: adr/background/networkpolicy-default-deny.md
           - Lessons from Fencing the Pods: adr/background/networkpolicy-slice-answers.md

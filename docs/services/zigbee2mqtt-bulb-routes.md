@@ -1,10 +1,11 @@
 # Why Bedroom Bulb Commands Fail
 
-Since 2026-12-15 commands to the three bedroom Hue bulbs have failed far more often, two thirds of
-them to Right Light. The bulb often acts on the command, but its acknowledgement is lost, so Home
-Assistant keeps the old state. Over the same days the Zigbee coordinator's radio has failed to
-deliver about one frame for every ten it delivers. The cause is not proven. Every figure here is from the
-zigbee2mqtt log in Loki, read on 2026-12-22, and times are UTC.
+The three bedroom Hue bulbs take each command as one message to the Zigbee group `Bedroom Bulbs`.
+This page records an open fault and says how to measure it. From 2026-12-15 commands to the bulbs
+failed far more often, two thirds of them to Right Light. The bulb often acts on the command, but its
+acknowledgement is lost, so Home Assistant keeps the old state. Over the same days the Zigbee
+coordinator's radio failed to deliver about one frame for every ten it delivered. The cause is not
+proven. Every figure here is from the zigbee2mqtt log in Loki, read on 2026-12-22, and times are UTC.
 
 ## The failures start at the 2026-12-15 shutdown
 
@@ -78,26 +79,14 @@ quiet hours prove nothing: the 2026-12-18 fix was accepted on about four.
 
 ## Measure it
 
-The bedroom lights get each command as one message to the Zigbee group `Bedroom Bulbs`, and no
-bulb answers it. A bulb that missed a command therefore logs nothing, so *Check that the bulbs agree*
-below decides whether a change worked.
+No bulb answers a group command, so a bulb that missed one logs nothing. *Check that the bulbs
+agree* below therefore decides whether a change worked.
 
-**HISTORY —** Before the group, each bulb got its own command and answered it, and the count of failed
-commands decided. This prints that count for the three bulbs for each UTC day, newest last. It leaves
-out the reads, and it reads about 0 for the group. The time on each row is the end of the day it counts:
-
-```bash
-uv run python scripts/diagnostics/probe.py loki-query --since 3d --step 1d --timeout 60 \
-  'sum(count_over_time({namespace="homelab",container="zigbee2mqtt"} |~ `Publish .set. .* to .(Left Light|Right Light|Lamp). failed` [1d])) or vector(0)'
-```
-
-Ignore the newest row, because it is the day still in progress. A change had worked when the three
-rows before it each read 5 or less, which was the worst day before the shutdown. All three had to be
-days that began after the change, with the lights in normal use. A day with the lights barely used
-reads 0 whatever the state of the network, as 2026-12-11 to 2026-12-14 did.
-
-The radio's failed frames per 100 delivered are supporting evidence, read the same way. A healthy
-day reads under 1. The total covers every neighbour, so it cannot pass or fail a change on its own:
+The radio's failed frames per 100 delivered are supporting evidence. A healthy day reads under 1.
+Ignore the newest row, because it is the day still in progress, and read three full days that began
+after the change, with the lights in normal use. A day with the lights barely used reads 0 whatever
+the state of the network, as 2026-12-11 to 2026-12-14 did. The total covers every neighbour, so it
+cannot pass or fail a change on its own:
 
 ```bash
 uv run python scripts/diagnostics/probe.py loki-query --since 3d --step 1d --timeout 60 \
@@ -147,3 +136,16 @@ uv run python scripts/diagnostics/probe.py loki-query --since 3d --timeout 60 \
 The radio's own state does not depend on the group: read it from the failed frames per 100 delivered
 under *Measure it*, and from the share of reads that fail. When those move and the share of checks out
 of step moves with them, the radio changed. When only the checks move, the group did it.
+
+## Why it works this way
+
+- **Before the group, a count of failed commands decided.** Each bulb got its own command and
+  answered it. This prints that count for the three bulbs for each UTC day, newest last. It leaves
+  out the reads, and it reads about 0 for the group. The time on each row is the end of the day it
+  counts. A change had worked when the three full days after it each read 5 or less, which was the
+  worst day before the shutdown:
+
+  ```bash
+  uv run python scripts/diagnostics/probe.py loki-query --since 3d --step 1d --timeout 60 \
+    'sum(count_over_time({namespace="homelab",container="zigbee2mqtt"} |~ `Publish .set. .* to .(Left Light|Right Light|Lamp). failed` [1d])) or vector(0)'
+  ```

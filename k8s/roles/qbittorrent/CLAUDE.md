@@ -4,9 +4,8 @@ qBittorrent with a `wireguard` sidecar that tunnels all egress through Mullvad. 
 comes from the shared `scripts/renderer/builders/wireguard.py:sidecar`, so a change to it
 reaches every pod that tunnels through Mullvad.
 
-This file holds the rules; `docs/services/media/qbittorrent-vpn-and-prefs.md` holds the record — the two outages,
-how the gate was measured, LinuxServer's modcache behaviour line by line, the cross-role rollout-gate
-finding and why the prefs plane is shaped this way.
+This file holds the rules; `docs/services/media/qbittorrent-vpn-and-prefs.md` says how the netns gate, the
+modcache and the prefs Job work, and lists the outages behind them.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->

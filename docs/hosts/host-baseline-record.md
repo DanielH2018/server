@@ -1,366 +1,280 @@
 # What Every Host Runs
 
-The traps, derivations and measured incidents behind the host baseline every machine in
-the homelab runs, which the host packages ship; the `initial_setup` role that applied it
-was deleted by H7.55b. This page is the working-out, read when you edit the
-block it covers.
+Every machine in the homelab runs a common set of settings and timers, which its host package
+installs. `hosts/components/` holds one component per subject, such as `host-hardening`,
+`host-tuning` and `host-maintenance`, and `hosts/<host>/package.yml` lists the components a host
+runs. Read a component for what it does. This page covers what the components do not say on their
+own.
 
-`hosts/components/` is the baseline's own inventory: one component per subject, such as
-`host-hardening`, `host-tuning` and `host-maintenance`. Read the component for what a block does.
-What follows is what a component does not say on its own.
+## Tooling and Python
 
-## What each block tag covers
+- **The homelab packages install the root tools.** `/usr/bin/uv`, `/usr/bin/vale`, `/usr/bin/flux`
+  and `/usr/bin/dyff` are one-line wrappers around the `homelab-tools` binaries. The
+  `worktree-holders` component ships the root-run scan for who holds a worktree.
+- **The dotfiles repo installs the per-user uv, prek and Python.** Its `tools.toml` pins the three,
+  and this repo holds no second pin of uv or prek. Vale's copies are in `homelab-tools` and CI, and
+  `tests/repo/ci_workflows/test_vale_matches_the_ci_pin.py` holds them together.
+- **Bump `host_python_version` in the dotfiles repo first.** `estate/vars.yml` holds the pin. Some
+  units, such as `homelab-mkv-attachment-repair`, run `uv` with `--no-python-downloads` as the
+  deploy user. A bump merged first leaves them naming a Python the host does not have. To bump it:
+    1. Land the `python` pin in the dotfiles repo.
+    1. Run `chezmoi apply` on daniel-box and daniel-server.
+    1. Run `~/.local/bin/uv python list --only-installed` on each.
+    1. Merge this repo's bump.
 
-The role's `CLAUDE.md` lists the tag names; these are the ones whose scope is not obvious from
-the name:
-
-None remains: H7.63 deleted the role's last tasks, the uv tools, the collections install,
-the `ansible.log` cron arm and the setup-drift check.
-
-The host packages own every other subject the role once tagged: the swap, apt and base packages,
-the sudo cache, the SSH directory, auditd, the kernel modules, the banners, core dumps, the
-networkd-dispatcher mask and the i915 option. H7.58 to H7.60 moved them into the `host-hardening`
-component and step 4 of `hosts/bootstrap-host.sh`, and deleted the tasks.
-
-## Tooling, pins and the root HOME trap
-
-- **The packages and the dotfiles repo own the dev tooling (H7.61, H7.62).** `/usr/bin/uv` and
-  `/usr/bin/vale` are one-line execs of the `homelab-tools` binaries, the `worktree-holders`
-  component ships the root-run holder scan, and the dotfiles repo installs the per-user uv, prek and
-  Python. `/usr/bin/flux` is the same kind of exec on both cluster hosts, so a fan-out batch
-  runs `shadow_diff.py roundtrip` before its draft PR has CI. H7.63 deleted the role's last two tools, the `ansible-core` and `ansible-lint` uv
-  installs; the copies already on the hosts stay until H7.56. `homelab-reconcile` removed
-  the copy of `/usr/local/bin/uv` that `initial_setup` wrote from each cluster host.
-- **Vale's copies are in `homelab-tools` and CI** (`tests/repo/ci_workflows/test_vale_matches_the_ci_pin.py`).
-  The dotfiles repo's `tools.toml` pins uv, prek and Python, and this repo holds no twin of uv or
-  prek.
-- **`host_python_version` names an interpreter only the dotfiles repo installs.** Units run `uv` with
-  `--no-python-downloads`, so a bump merged first leaves every unit naming the pin without a Python.
-  To bump it, land the dotfiles' `python` pin, run `chezmoi apply` on daniel-box and daniel-server,
-  read `~/.local/bin/uv python list --only-installed` on each, and then merge this repo's bump. No
-  test can hold the two equal, because the dotfiles repo is not in this tree.
-- **This play becomes root, so `~` is `/root` — SSH paths are absolute only** (#2413). The
-  `role-tasks-write-no-home-relative-path` row of `tests/repo/census_rows/test_census_rows_roles.py`
-  ratchets the class. The home-dir resolver task
-  exists for the same reason. The role doc's fact-dependency rule said a `register:` carries
-  every consumer's tag. A check held it over every setup role until H7.44 emptied the last
-  role with a `register:`.
-- **`become` vs HOME:** `ansible_facts.env.HOME` is root's under the play's `become: true`. The
-  `Resolve the deploy user's home directory` task registers the deploy user's home, and no task
-  reads it since H7.62. H7.63 deletes it.
+No test can hold the two pins equal, because the dotfiles repo is not in this tree.
 
 ## SSH, UFW and sudo
 
-- **The `Match sys_user` block sets `AllowTcpForwarding all`, not `local`** (#397), plus
-  `AllowStreamLocalForwarding remote` and `StreamLocalBindUnlink yes`, for the clipboard
-  bridge's reverse unix-socket forward: sshd builds the channel layer from
-  `AllowTcpForwarding` alone, so `local` refuses every remote forward before
-  `AllowStreamLocalForwarding` is read. The comment in
-  `hosts/components/sshd/templates/90-homelab-match.conf.j2` carries the derivation. The refusal
-  from this permission check logs `to remote forward to path ... but the request was denied`.
-  The forwarding allowlist's refusal reads `Server has disabled port forwarding` instead.
-- **On daniel-pi (H7.27), daniel-server (H7.28) and daniel-box (H7.29), sshd reads the package's two drop-ins instead of the tasks.**
-  `10-homelab.conf` holds the 17 settings and `90-homelab-match.conf` holds the `Match` block.
-  sshd keeps the first value it reads, and `10-` sorts before cloud-init's `50-cloud-init.conf`,
-  where the Ansible-era tasks wrote the same lines (`ssh_config_path` on the Pi and on daniel-box). On daniel-server the tasks wrote `/etc/ssh/sshd_config`, whose
-  Ubuntu `Include` line is read first, so the `10-` drop-in wins there too. Those lines stay
-  there as harmless duplicates. The `Match` file sorts last so its block cannot reach another
-  drop-in. `reload:ssh.service` runs `sshd -t` first, and
-  `hosts/lib/tests/host_baselines/test_pi_sshd_apt_and_tuning.py` runs `sshd -T` over both drop-ins for the
-  operator account and for another user. rkhunter still reads only the main `sshd_config`, so the Pi's
-  `PermitRootLogin` read is unchanged by the move. H7's last host PR deleted the role's sshd tasks.
-- **The UFW LAN allow must sort above the SSH limit rule**, which is why the `ssh-firewall`
-  component declares `lan-ssh` with `position: first` and `before: ssh-limit`: UFW takes the
-  first matching rule, so an allow appended below the limiter is inert (#508).
-  `hosts/tests/host_config/test_ssh_rate_limit_lan_exempt.py` pins the exemption and its ordering.
-  The exemption exists because `limit` REJECTs a source at 6 connections in 30 seconds on a
-  rolling window, counting SUCCESSFUL ones, so retries sustain the block — parallel Claude
-  sessions over ssh crossed it twice. Key-only login is what answers a credential attack.
-- **On daniel-pi (H7.30), the UFW arm of `homelab-reconcile` owns the firewall instead of the tasks.** The
-  `ssh-firewall` component declares the two SSH rules as `keep`, `lan-ssh` before
-  `ssh-limit`, and `hosts/daniel-pi/package.yml` declares the Pi's three LAN metrics rules.
-  The arm adopts each Ansible-era rule in place by relabelling it `homelab:`, deletes the stale
-  `allow 51820/udp`. It sets a default policy only where it differs and enables only an inactive
-  UFW, as the tasks did. The `pi-wireguard` component declares `allow 51822/udp`, and the arm
-  adopts the rule that was added by hand.
-  The role keeps no firewall task for any host.
-- **On daniel-server (H7.31), the same arm owns the two SSH rules and declares nothing else.**
-  The `k3s` role's agent join rules carry no `homelab:` label, so the arm leaves them until
-  H7.34 declares them. It also leaves the hand-added 45876 allow from the pod network, which
-  no task writes. The live defaults already match, so the arm runs no `ufw default`, which on
-  a k3s node would reload the ruleset under kube-router (the 2026-10-25 outage).
-- **On daniel-box (H7.32), the arm owns the two SSH rules beside the builder's two repository
-  allows, and initial_setup keeps no UFW task for any host.** H7.35 declares the k3s join rules
-  `keep` and adopts the coredns-host metrics allows. H7.50 declares the deploy-ui
-  allows, and the arm relabels the role's commented rules in place. As on daniel-server, the live defaults match and the arm runs no
-  `ufw default`.
-- **UFW owns a SECOND sysctl file**, `/etc/ufw/sysctl.conf` (`IPT_SYSCTL` in
-  `/etc/default/ufw`), re-applied on every `ufw enable` or `reload`. Ubuntu ships it with
-  `log_martians=0`, so before #2977 this role's loop wrote 1 and `Enable UFW firewall` wrote 0
-  back twenty tasks later.
-- **The credential cache lasts 60 minutes per terminal.**
-  `/etc/sudoers.d/10-timestamp` sets only `timestamp_timeout=60`. It set
-  `timestamp_type=global` until 2026-11-21, so one authentication covered every pane and every
-  tty-less shell. sudo-rs, which Ubuntu 26.04 selects, refuses that setting and keeps one
-  record per terminal, so a tty-less `! sudo` asks every time. The `host-hardening` component
-  ships it, and a test runs `visudo -cf` on the component's copy, because a malformed drop-in locks the escalation path out.
+### SSH
+
+sshd reads two drop-ins from the `sshd` component. `10-homelab.conf` holds the settings, and
+`90-homelab-match.conf` holds the `Match` block for the operator account.
+
+- sshd keeps the first value it reads. `10-` sorts before cloud-init's `50-cloud-init.conf`.
+- The `Match` file sorts last, so its block cannot reach a setting in another drop-in.
+- A reload runs `sshd -t` first.
+- `hosts/lib/tests/host_baselines/test_pi_sshd_apt_and_tuning.py` runs `sshd -T` over both
+  drop-ins, for the operator account and for another user.
+- rkhunter reads only the main `/etc/ssh/sshd_config`, never a drop-in.
+
+**The `Match` block sets `AllowTcpForwarding all`, not `local`.** It also sets
+`AllowStreamLocalForwarding remote` and `StreamLocalBindUnlink yes`. The clipboard bridge forwards
+a Unix socket in reverse. sshd refuses every remote forward under `local` before it reads
+`AllowStreamLocalForwarding`. The two refusals log differently:
+
+| The log says | Refused by |
+|---|---|
+| `to remote forward to path ... but the request was denied` | The permission check above |
+| `Server has disabled port forwarding` | The forwarding allowlist |
+
+### UFW
+
+The `ssh-firewall` component declares two SSH rules, `lan-ssh` and `ssh-limit`. Both are marked
+`keep`, so no revert removes them.
+
+- **The LAN allow sorts above the SSH limit rule.** UFW takes the first matching rule, so an allow
+  below the limiter does nothing. `hosts/tests/host_config/test_ssh_rate_limit_lan_exempt.py` holds
+  the order.
+- **The LAN is exempt from the limit on purpose.** `limit` rejects a source at 6 connections in 30
+  seconds on a rolling window, successful ones included, so retries keep the block open. Key-only
+  login is what answers a password attack.
+- Other components declare their own rules, such as the k3s join rules in `k3s-server` and
+  `k3s-agent`.
+- `homelab-reconcile` sets a UFW default policy only where it differs. Running `ufw default` on a
+  k3s node reloads the ruleset under kube-router, which enforces the cluster's network policies.
+
+**UFW owns a second sysctl file, `/etc/ufw/sysctl.conf`,** and applies it again on every
+`ufw enable` or `reload`. Ubuntu ships it with `log_martians=0`. The `host-tuning` component sets
+both `log_martians` lines there to 1, so UFW does not undo the value in its own sysctl drop-in.
+
+### sudo
+
+**The sudo credential cache lasts 60 minutes per terminal.** `/etc/sudoers.d/10-timestamp` sets
+only `timestamp_timeout=60`. sudo-rs, which Ubuntu 26.04 selects, refuses `timestamp_type=global`,
+so a command without a terminal asks every time. The `host-hardening` component ships the file, and
+`hosts/lib/tests/host_baselines/test_pi_host_hardening.py` checks it with `visudo`. A malformed
+drop-in locks you out of `sudo`.
 
 ## Unattended upgrades: two traps
 
-Use `Origins-Pattern`, not `Allowed-Origins` — the legacy form is rewritten to `o=X,a=Y` and
-matches only a repo publishing a `Suite:` field, which the gh repo does not
-(`hosts/tests/host_config/test_unattended_origins_pattern.py`). And use the `::` append syntax: a
-`{ ... }` block reads as a replacement and drops the `-security` and ESM pockets. Verify both
-`apt-config dump` keys — `Allowed-Origins` must still list `-security`, `Origins-Pattern` the
-extras from `unattended_upgrades_origins_patterns`, which is `[]` for security-only.
+- Use `Origins-Pattern`, not `Allowed-Origins`. apt rewrites the old form to `o=X,a=Y`, which
+  matches only a repo that publishes a `Suite:` field. The GitHub CLI repo does not
+  (`hosts/tests/host_config/test_unattended_origins_pattern.py`).
+- Use the `::` append syntax. A `{ ... }` block reads as a replacement and drops the `-security`
+  and ESM pockets.
+
+After a change, verify both `apt-config dump` keys. `Allowed-Origins` must still list `-security`.
+`Origins-Pattern` must list the entries of `unattended_upgrades_origins_patterns` in
+`hosts/vars.yml`.
 
 ## Integrity scans, local mail and the Pi's swap file
 
-- **On every host since H7.32 (daniel-pi in H7.30, daniel-server in H7.31, daniel-box in
-  H7.32), the package runs the scans and the maintenance jobs.** The
-  `integrity-scans`, `accounting` and `host-maintenance` components
-  render this role's templates in place (`role: initial_setup`), and each cron becomes a timer
-  at the cron's slot. The weekly reboot refuses while the validation flag of `homelab-reconcile` exists. The
-  push tokens and the Healthchecks.io key arrive as unit credentials, not as `/etc` env files.
-  The first rkhunter baseline stays host state on every host. The first AIDE baseline and the
-  mask on `dailyaidecheck.timer` stay host state on daniel-box and daniel-server only.
-  The role keeps no task of either subject for any host. The weekly
-  firmware update ships only where `has_fwupd` is true, which is daniel-box alone.
-- **AIDE and rkhunter are scheduled against each other, and the package's own timer is masked.**
-  `dailyaidecheck.timer` duplicated the weekly cron nightly with broken mail alerting, at about
-  1h20m of CPU per night on the Pi. Both weekly scans run `nice -n19 ionice -c3`, staggered to
-  AIDE Monday 03:00 and rkhunter Wednesday 02:00, because they used to overlap at full priority
-  for over an hour each on the Pi. The AIDE database init is the slow part of a first run on any
-  host — about 8 minutes, with progress monitoring, so expect a long pause rather than a hang.
-  Since 2026-11-12 the Pi runs no AIDE at all: its package lists no `aide-scan`, because a
-  whole-root scan outgrew its 456 MB and the watchdog reset the board twice (#8084).
-- **The AIDE and rkhunter scans report through the `host-checks` rules.** `aide-check.sh` keeps
-  AIDE's exit code and writes one textfile verdict per host. It pushed one "AIDE Integrity" tile
-  per host until M6 batch B9's Cutover-2. An error exit reads DOWN (#4594). A difference
-  reads DOWN only when it is in a paged tree and no package's digest explains it, because
-  package upgrades change files every week (#4599). The script advances the baseline after
-  every UP run and keeps it on a DOWN until `aide-check --accept`. `docs/hosts/security-tools.md`
-  has the table and the review steps. The script runs from the cron rather than
-  from a `kuma-check-*` timer, because a timer reruns a red check, and each rerun here is
-  another full-filesystem scan.
-- **Both scans write a node_exporter textfile** (#6168). Each calls `write_check_textfile` from
-  `homelab-check-lib.sh`, as check `aide-check` or `rkhunter-check`. Its `DEADLINE_S` is
-  626400s for AIDE and 612000s for rkhunter. `AideCheckFailed` and
-  `RkhunterScanFailed` read the verdicts, and `CheckNotReporting` the deadlines.
-- **`aide-check.sh` runs one scan at a time.** It takes `/run/lock/aide-check.lock` with
-  `flock -n`, and a run that finds the lock held reads DOWN without starting a second scan.
-  The deadline counts from the last verdict, so a scan that never finishes stays silent
-  until then; the lock makes the next Monday's run report it instead. On 2026-10-19 daniel-box
-  started a scan that was still running 35 hours later, killed by hand (#5785).
-- **`rkhunter-check.sh` reads completion from `/var/log/rkhunter.log`, not from the exit code**
-  (#4598). rkhunter exits 1 on a warning and on an error alike, so a scan completed only if this
-  run rewrote the log and the log holds its summary. It wrote one "rkhunter Scan" tile per host
-  until B9's Cutover-2, and now writes one textfile verdict: DOWN on a scan that did not complete, and DOWN on any warning, suspect file or possible
-  rootkit (#4638). `/etc/rkhunter.conf.local` exempts the warnings every host raised every
-  week, so a healthy week has none. Its `ALLOW_SSH_ROOT_USER` follows whether the main
-  `sshd_config` sets `PermitRootLogin`, because rkhunter reads no drop-in.
-- **No host runs a mail server, and nothing reports by local mail.** The operator ruled on
-  2026-12-25 to remove postfix and sysstat. The routes that replace mail:
-  - rkhunter and AIDE report through their `.prom` files, as above. Debian's own rkhunter crons are
-    off in `/etc/default/rkhunter`, and `dailyaidecheck.timer` is masked.
-  - A failed systemd timer or service fires `SystemdUnitsFailed` on every host.
-  - Ubuntu's entries under `/etc/cron.*` exit before they do any work on a systemd host, or are
-    switched off in `/etc/default`. The exception is the daily cleanup of `/var/crash` that `apport` ships. A
-    failure of that cleanup shows only as disk use, which `HostDiskFull` and `PiDiskFull` watch.
-  - A new job goes in a systemd timer, never in a cron: without a mail server, cron discards a
-    job's output.
-- **A fresh install must skip Recommends, or it installs postfix.** rkhunter Recommends a mail
-  server, and the stock configuration of postfix listens on every address. daniel-pi5's first
-  bootstrap installed one that way on 2026-12-25, so `hosts/bootstrap-host.sh` passes
-  `--no-install-recommends`, as `hosts/lib/homelab-updater` does.
-- **The Pi's swap file is bring-up, not tuning.** Step 4 of `hosts/bootstrap-host.sh` creates
-  it, ahead of its first heavy apt, because heavy apt on a 512 MB Zero 2 W OOMs without disk
-  swap. The Pi's package depends on `linux-raspi` and `wireguard`.
-- **AIDE reads the `aide-scan` component's own `/usr/lib/homelab/aide.conf`, never Debian's.**
-  It selects only the trees the check pages on, so the high-churn paths (Longhorn, containerd,
-  kubelet volumes, container root filesystems, worktrees and caches) are never scanned, and
-  no exclusion list has to name them. `aide --path-check=f:<path>` with that `--config`
-  shows whether a path is in or out.
-- Pi-only tasks are individually `when:`-guarded rather than block-scoped, so a server run
-  simply skips them.
+The `integrity-scans` (rkhunter), `aide-scan` (AIDE), `accounting` and `host-maintenance`
+components run the scans and weekly jobs from systemd timers. [Security Tools](security-tools.md)
+says what each scan reports and how to clear it.
 
-## Setup-plane drift reader (retired in H7.63)
+- rkhunter runs on every host, Wednesday 02:00. AIDE runs on daniel-box and daniel-server, Monday
+  03:00. Both run at `nice -n19 ionice -c3`, on different days so they do not overlap.
+- AIDE's first database takes several minutes to build. Expect a long pause, not a hang.
+- The timers' push tokens and the Healthchecks.io key arrive as unit credentials, not as files
+  under `/etc`.
+- The first rkhunter and AIDE baselines stay on the host. `hosts/bootstrap-host.sh` creates them.
+- `hosts/bootstrap-host.sh` masks Debian's own `dailyaidecheck.timer`, which would run a second,
+  nightly full scan.
+- The weekly reboot refuses while `homelab-reconcile` has its validation flag set.
+- The weekly firmware update runs only where `has_fwupd` is true, which is daniel-box.
+- AIDE reads only `/usr/lib/homelab/aide.conf`, never Debian's config. It selects only the trees
+  the check pages on, so no exclusion list has to name Longhorn, containerd or worktrees.
+  `aide --path-check=f:<path>` with that `--config` shows whether a path is in.
 
-`setup-drift-check.sh` ran daily on daniel-box and daniel-server from
-`kuma-check-setup-drift.timer`. It compared each `copy:`-deployed setup file with its repo
-source, each rendered setup template's source checksum with the one stamped at render time, and
-the checkout's age with a 14-day limit. H7.52 retired the deployer's timer, so nothing renders
-setup templates any more, and H7.63 deleted the check, its library, its stamp fragments and its
-`SetupDrift` rules. `homelab-reconcile` removed the timer, the script and its files from every
-host.
+How the two scans report:
 
-Two lessons from it still apply to any host check:
+- Each scan writes a node_exporter textfile, as check `aide-check` or `rkhunter-check`.
+  `AideCheckFailed` and `RkhunterScanFailed` read the verdicts.
+- `CheckNotReporting` pages when no verdict arrives within 626400s for AIDE or 612000s for
+  rkhunter.
+- **`aide-check.sh` runs one scan at a time.** It takes `/run/lock/aide-check.lock`, and a run that
+  finds the lock held reads DOWN without starting a second scan. So a scan that never finishes
+  shows up at the next Monday's run.
+- **`rkhunter-check.sh` judges completion from `/var/log/rkhunter.log`, not the exit code.**
+  rkhunter exits 1 on a warning and on an error alike.
 
-- **Verify a cron arm as the user the cron runs as.** The age arm read the tree as root against
-  a checkout owned by `sys_user`, which is git's dubious-ownership case, so a bare `git log`
-  failed on every run until the arm passed `-c safe.directory`. The hand-run that verified it
-  ran as `ubuntu` and passed. `GIT_TEST_ASSUME_DIFFERENT_OWNER=1` reproduces the refusal in a
-  test.
-- **A stale checkout makes a render-versus-template comparison agree.** daniel-server was
-  measured 39 commits behind origin on 2026-08-17, so the render arm read green exactly when the
-  host was furthest behind, which is why the age was its own DOWN.
+**No host runs a mail server, and nothing reports by local mail.** The operator ruled this on
+2026-12-25. These routes replace mail:
 
-## Loki read-route witness (`loki_route_witness` tag)
+- rkhunter and AIDE report through their textfile verdicts. Debian's own rkhunter crons are off in
+  `/etc/default/rkhunter`, and `dailyaidecheck.timer` is masked.
+- A failed systemd timer or service fires `SystemdUnitsFailed` on every host.
+- Ubuntu's entries under `/etc/cron.*` exit before doing any work on a systemd host, or are
+  switched off in `/etc/default`. The exception is `apport`'s daily cleanup of `/var/crash`. A
+  failure there shows only as disk use, which `HostDiskFull` and `PiDiskFull` watch.
+- A new job goes in a systemd timer, never in a cron, because cron discards a job's output on a
+  host with no mail server.
 
-`/usr/lib/homelab/loki-read-route-health` runs hourly on both prod cluster nodes and writes that
-host's own `loki-read-route-health.prom` verdict, which `CheckFailed` and
-`CheckNotReporting` read per host. Each node's package lists the `loki-route-witness`
-component, and `hosts/components/loki-route-witness/CLAUDE.md` carries the contract.
-`daniel-pi` is not in the route's ClientIP set, so it never lists the component.
+**A fresh install must skip Recommends, or it installs postfix.** rkhunter Recommends a mail
+server, and stock postfix listens on every address. `hosts/bootstrap-host.sh` and
+`hosts/lib/homelab-updater` both pass `--no-install-recommends`.
 
-**It is a systemd timer, `homelab-loki-route-witness.timer`.** Its service is
-`Restart=on-failure` with `RestartSec=15min`: the script exits 1 after a `down` verdict, so a red
-check reruns every 15 minutes until the route answers instead of sitting red until the next hourly
-slot. The timer is `Persistent=true`, so a slot missed inside an outage runs at boot; the script's
-boot-grace arm exits 1 without a verdict, and the restart carries the real verdict.
-`systemctl status homelab-loki-route-witness` shows `auto-restart` while it is red, and
-`journalctl -u homelab-loki-route-witness` holds the runs.
+**Step 4 of `hosts/bootstrap-host.sh` creates the Pi's swap file,** before its first heavy apt run.
+Heavy apt on a 512 MB Zero 2 W runs out of memory without disk swap.
 
-**The witness needs the textfile directory group-writable.** It runs as `sys_user`, and the
-kubelet creates the directory root 0755 for node-exporter's hostPath. The component's tmpfiles.d
-line holds it at root, group `sys_user`, mode 2775.
+## Loki read-route witness
 
-**Why it is a host check and not a monitor-bridge check.** `loki-homelab`'s read route is guarded
-by a ClientIP set of node-owned addresses, and its only caller is `probe.py loki-query` or
-`loki-labels` running as a host process. A pod prober arrives with a pod IP, so it either fails
-for a reason the operator never hits or has to be granted an address no real caller uses.
+`/usr/lib/homelab/loki-read-route-health` runs hourly on daniel-box and daniel-server. It checks
+that a host process can read logs from `loki-homelab`, and writes that host's
+`loki-read-route-health.prom` verdict. `CheckFailed` and `CheckNotReporting` read it per host.
+`hosts/components/loki-route-witness/CLAUDE.md` carries the contract. daniel-pi is not in the
+route's allowed addresses, so it does not run the witness.
 
-**Why both nodes.** Which address a host process arrives as depends on where the traefik pod
-sits — the same node gives that node's cni0 gateway, another node gives the sender's flannel.1
-address. #1693 left the route dead from daniel-server and healthy from daniel-box, so a single
-witness would have reported green throughout. Each host writes its own verdict, which
-Prometheus labels with the host's origin, so one host's `up` cannot satisfy the other's
-deadline.
+The unit is `homelab-loki-route-witness.timer`. After a `down` verdict the script exits 1, and the
+service restarts every 15 minutes until the route answers. A slot missed during an outage runs at
+boot. To see why it is red:
 
-**The verdict is the response body, never the exit code.** `probe.py` builds its curl argv
-without `-f`, so a route Traefik refuses returns `404 page not found` with exit **0**.
-`hosts/components/loki-route-witness/loki_route_health.py` decides — valid JSON, `status: success`,
-non-empty `data` — and `hosts/lib/tests/components/test_loki_route_health.py` holds that 404 as a DOWN case.
-`hosts/tests/repo_crons/test_loki_route_witness.py` guards the host list, the deadline against
-the timer period, the exit-code contract (a down verdict exits 1), and that the script does not
-push to Kuma, which M6 batch B2's Cutover-2 removed. B2's token PR retired both tokens a week later.
+```bash
+systemctl status homelab-loki-route-witness   # shows auto-restart while it is red
+journalctl -u homelab-loki-route-witness
+```
+
+- **The witness needs the textfile directory group-writable.** It runs as `sys_user`, and the
+  kubelet creates the directory as root with mode 0755. The component's tmpfiles.d line holds it at
+  root, group `sys_user`, mode 2775.
+- **It is a host check because a pod cannot do it.** The read route admits only node addresses, and
+  its callers are `probe.py loki-query` and `loki-labels` on a host.
+- **Both nodes run it because each arrives from a different address.** A host on the Traefik pod's
+  node arrives as that node's `cni0` gateway. A host on the other node arrives as its `flannel.1`
+  address. One host's `up` cannot satisfy the other's deadline.
+- **The verdict is the response body, never the exit code.** `probe.py` runs curl without `-f`, so
+  a refused route returns `404 page not found` with exit 0.
+  `hosts/components/loki-route-witness/loki_route_health.py` needs valid JSON, `status: success`
+  and non-empty `data`. `hosts/lib/tests/components/test_loki_route_health.py` holds the 404 case.
+- `hosts/tests/repo_crons/test_loki_route_witness.py` guards the host list, the deadline and the
+  exit code of a down verdict.
 
 ## The generated-docs refresh cron, in detail
 
-- **HISTORY — the two test tables.** Before the nightly job, this cron also committed the runner
-  weights table and the affected-tests table, refreshing the first from CI's logs (#2274,
-  #9013) and recording one twelfth of the second under `strace` on each run (#8458). The
-  nightly `tables` job of `.github/workflows/pytest-sweep.yml` builds both, and they are
-  outside git ([CI Speed and Limits](../deploy/ci/ci-throughput.md)).
-- **The site follows twice a day, and the repo once a week.** Every run builds the site from the
-  pages it generated. `save_due` opens a pull request only when the last save on master is a week
-  old, because 56 of them merged in the 30 days to 2026-12-25 and most moved only dates and
-  counts. A save that fails stays due, so the next run tries it again.
-- **The run starts no tests.** CI tests the pull request, and the operator decided that one
-  verdict is enough. A red pull request stays unlanded, so the next run reports DOWN and names it.
-  The checks before the commit are the exit code of the generators and the site build, the check
-  for writes outside the two staged paths, and the commit hooks. A hook that fails publishes
-  nothing.
-- **HISTORY — the suite run.** Until 2026-12-23 the script ran the whole suite before its commit,
-  while CI tested the same pull request. One run used 57 minutes of processor time and peaked at
-  9.7 GiB on daniel-box.
+`homelab-docs-refresh.timer` on daniel-box regenerates the reference pages and rebuilds the site at
+06:17 and 18:17. It is a systemd timer, though the repo still calls it the cron. The script is
+`hosts/components/docs-refresh/templates/docs-refresh.sh.j2`.
+
+- **The site follows twice a day, and the repo once a week.** Every run serves the pages it
+  generated. `save_due` opens a pull request only when the last save on master is a week old. A save
+  that fails stays due.
+- **The run starts no tests.** CI tests the pull request. A red pull request stays unlanded, so the
+  next run reports DOWN and names it. Before the commit the run checks the exit code of the
+  generators and the site build, looks for writes outside the two staged paths, and runs the commit
+  hooks. A hook that fails publishes nothing.
 - **It works in its own worktree, never in the primary checkout.** `prepare_tree` checks out
-  `/var/lib/homelab/docs-refresh.d/tree` at the primary checkout's HEAD and runs
-  `git clean -ffdx`, keeping only `.venv`. The primary checkout keeps ignored debris CI never
-  sees, such as a deleted role's `__pycache__` or the tree the 2026-11-13 rename left behind,
-  and directory walkers failed on that debris on daniel-box alone (`039cae5bf` fixed one). The
-  tree also frees the run of the git-tree lock, whose 64-minute wait it lost twice to other
-  holders. The tree persists between runs, because the detached landing runs `land.py` from it.
-- **A step that writes outside the two staged paths degrades the run**: the commit leaves the
-  write out, and the next `prepare_tree` discards it, so the run reports DOWN and names it.
-- **Its abort valve** is the unlanded-branch guard (`publish_pr.py unlanded`, read against
-  origin rather than the open-PR list). It closes a previous PR that conflicts
-  with master and deletes its branch, so the conflict does not hold every later run until a
-  person clears it.
-- **Each failing run keeps its own log** in `/var/lib/homelab/docs-refresh.d`, named `failure-<UTC start>.log`,
-  and the script prunes all but the newest five (#4764). One overwritten file lost the
-  2026-10-12 06:17 traceback to the 18:17 run's different failure.
-- **A command's output goes into the `status=` message as one line**, through `one_line`. The
-  journal splits a record at each newline, so a multi-line message would lose its reason to the
-  records after the `status=` line.
-- **Before adding a third staged path**, or a prek hook matching one of the two, check the
-  hook cannot fail on generator output — a hook that can wedges this cron on every run, and
-  `end-of-file-fixer` and Vale have both already tried. Vale is the one kept exception, on
-  purpose (#3008): it gates `docs/assets/generated/fragments/` so a generator's prose is linted
-  in CI rather than only by a hand `vale docs` run, and a Vale error there aborts the cron's
-  commit and reports DOWN until the generator is fixed.
-- **`PUSH_STATUS` defaults to `down`** (`docs-refresh.sh.j2`), so a code path that forgets to
-  set it reports a failure rather than a false UP.
+  `/var/lib/homelab/docs-refresh.d/tree` at the primary checkout's HEAD and runs `git clean -ffdx`,
+  keeping only `.venv`. The primary checkout keeps ignored leftovers that CI never sees. The tree
+  persists between runs, because the detached landing runs `land.py` from it.
+- **A write outside the two staged paths degrades the run.** The commit leaves the write out, the
+  next `prepare_tree` discards it, and the run reports DOWN and names it.
+- **It keeps one unlanded pull request at a time** (`publish_pr.py unlanded`). It reads origin, not
+  the open-PR list. It closes a previous pull request that conflicts with master and deletes its
+  branch.
+- **Each failing run keeps its own log** in `/var/lib/homelab/docs-refresh.d`, named
+  `failure-<UTC start>.log`. The script keeps the newest five.
+- **A command's output goes into the `status=` message as one line.** The journal splits a record
+  at each newline.
+- **Check a third staged path, or a new hook on either path, against generator output.** A hook
+  that can fail on that output stops every run. Vale is the one kept exception: it lints
+  `docs/assets/generated/fragments/`, and a Vale error there reports DOWN until someone fixes the
+  generator.
+- **`PUSH_STATUS` defaults to `down`,** so a code path that forgets to set it reports a failure.
 
 ## The journald cap, the rsyslog filter, and what a forensic read loses
 
-The `journald` tag's two files are one change. `50-homelab.conf` caps the journal
-(`SystemMaxUse=1G`, `MaxLevelStore=notice`) and sets `MaxLevelSyslog=info`;
-`/etc/rsyslog.d/49-homelab-info-filter.conf` then discards info for every facility that reaches
-rsyslog *through* journald. Deploying either alone is a defect.
+Two files work as one setting, and deploying either alone is a defect:
 
-**Why the two levels differ.** journald owns `/dev/log`, so rsyslog only ever sees what journald
-forwards, and `Store` and `Syslog` are applied to their sinks independently. `MaxLevelSyslog`
-read `notice` from 2026-08-01 to 2026-08-29 and deleted the host's SSH authentication trail:
-`Accepted publickey ... SHA256:` and every `pam_unix(...:session)` line is priority info. sshd's
-`LogLevel VERBOSE` was correct throughout and irrelevant — an application's log level bounds
-what it emits, not what survives. Which key authenticated is recorded nowhere else, since
-auditd has the login but never the fingerprint.
+- `50-homelab.conf` caps the journal (`SystemMaxUse=1G`, `MaxLevelStore=notice`) and sets
+  `MaxLevelSyslog=info`.
+- `/etc/rsyslog.d/49-homelab-info-filter.conf` then drops info and debug for every facility that
+  reaches rsyslog through journald.
 
-**The filter's exemptions are load-bearing.** `auth` and `authpriv` carry the records. `kern`
-must be exempt because it does *not* arrive via journald: rsyslog reads kernel messages itself
-through `imklog`, so discarding their info would remove lines from `kern.log`. The measured
-cost of exempting `kern` and `mail` together was +0.34 MB/day/host, against a +7 MB/day/host
-floor without the filter.
-The `rsyslog-filter` component ships the file on every host whose `has_rsyslog` is true, and
-reconcile runs `rsyslogd -N1` before the try-restart, so a fragment that does not parse holds the
-host. AppArmor confines `rsyslogd` to `/etc/rsyslog.conf` and `/etc/rsyslog.d/**`, so a parse
-check of a candidate in a temporary directory fails on every run. The profile attaches by path,
-so a copy of the binary in that directory parses the candidate unconfined.
+The two levels differ so that the SSH authentication trail survives. `Accepted publickey ...
+SHA256:` and every `pam_unix(...:session)` line are priority info, and nothing else records which
+key logged in. rsyslog sees only what journald forwards.
 
-**Remote Control's status redraw never reaches the journal.** `claude rc` redraws a six-line
-status block once a second at notice, under the program name `claude`. On 2026-12-10 it wrote
-21,582 lines an hour to daniel-box's syslog, 93% of the host's volume, and 70% of the journal's
-entries. The redraw and the session events (`Session completed`, `removed worktree`) share one
-stdout stream, and `claude rc` has no quiet flag. The unit therefore runs `claude rc` under
-`hosts/components/claude-code/files/claude-rc-drop-redraw.sh`, which discards the six shapes by
-their text and keeps the event lines. A journald rate limit cannot do this: it counts the events
-and the redraw against one budget, so the redraw spends it before an event arrives.
+**The filter exempts three facilities.** `auth` and `authpriv` carry the authentication records.
+`kern` must be exempt because rsyslog reads kernel messages itself through `imklog`, so dropping
+their info would remove lines from `kern.log`. The filter also drops the kernel's martian-source
+lines between two pod addresses.
 
-**What the cap costs a forensic read, and how to read a boot in spite of it.** Priority-info
-lines are gone from the journal, and from `/var/log/syslog` for every facility except `kern`,
-`auth` and `authpriv`. That set includes k3s's own output, every `Starting` and `Started`
-unit line, and timesyncd's `Initial clock synchronization` step. An empty `journalctl -u k3s`
-window therefore means *nothing at notice or above*, not *nothing happened*; the systemd
-`Failed with result` lines are the only trace of a crash loop in the journal. The cause is in
-`/var/log/k3s.log`, which `docs/hosts/k3s-node-plane-crons-and-incidents.md` (*k3s's own output is in
-`/var/log/k3s.log`, not the journal*) explains. Kernel info lines DO survive, in `/var/log/syslog` only: `NIC Link is Up`, veth and cni0
-bridge events, `PM: suspend entry`. A read that finds nothing in the journal is not finished
-until it has grepped syslog.
+The `rsyslog-filter` component ships the filter to each host whose `has_rsyslog` is true.
+`homelab-reconcile` runs `rsyslogd -N1` before it restarts rsyslog, so a broken file holds the
+host. AppArmor confines `rsyslogd` to `/etc/rsyslog.conf` and `/etc/rsyslog.d/**`, so checking a
+candidate in a temporary directory fails. The profile attaches by path, so a copy of the binary in
+that directory parses the candidate unconfined.
 
-**The second trap is the clock.** daniel-box's RTC is dead (`PM: RTC time: 00:03:09, date:
-2024-01-01` at every boot), so a boot with no network runs on the clock systemd restores from
-`/var/lib/systemd/timesync/clock` — the *previous* shutdown's time — until the first NTP step,
-and that step is itself an info line nobody stores. Detect it from the journal's
-`__MONOTONIC_TIMESTAMP` against `__REALTIME_TIMESTAMP`: a jump in their difference is a step, and
-every wall stamp before it is early by that amount. Issue #1804 is the worked case — the box ran
-5h08m with the wall clock 65 min slow, so the same event read as "boot 13:57" in the journal and
-"boot 15:02" from monotonic, and the first `Link is Up` of the boot read as a mid-life iSCSI
-reset.
+**Remote Control's status redraw never reaches the journal.** `claude rc` redraws a six-line block
+every second, on the same output stream as its session events, and has no quiet flag. The unit runs
+it under `hosts/components/claude-code/files/claude-rc-drop-redraw.sh`, which drops the redraw
+lines by their text and keeps the events. A journald rate limit would count both against one
+budget.
+
+### Reading a boot despite the cap
+
+- Info lines are not in the journal, or in `/var/log/syslog` except for `kern`, `auth` and
+  `authpriv`. That includes k3s's output, every `Starting` and `Started` unit line, and timesyncd's
+  `Initial clock synchronization` step.
+- So an empty `journalctl -u k3s` window means nothing at notice or above, not that nothing
+  happened. For k3s, read `/var/log/k3s.log`
+  ([why](k3s-node-plane-crons-and-incidents.md)).
+- Kernel info lines survive in `/var/log/syslog` only: `NIC Link is Up`, veth and `cni0` bridge
+  events, `PM: suspend entry`. **Grep syslog before you conclude that nothing happened.**
+- **Check the clock.** daniel-box's hardware clock is dead. A boot with no network runs on the
+  previous shutdown's time until the first NTP step, and that step is an info line nobody stores.
+  To find the step, compare `__MONOTONIC_TIMESTAMP` with `__REALTIME_TIMESTAMP` in the journal. A
+  jump in their difference is the step, and every wall time before it is early by that amount.
 
 ## The iGPU gate
 
 The `host-hardening` component ships `/etc/modprobe.d/i915.conf` (`options i915 enable_guc=2`)
-under `has_igpu`, and the rebuild procedure in `docs/deploy/host-packages.md` runs `update-initramfs -u`
-and the reboot by hand. Nothing reboots the host for it: the option tunes the machine running the
-whole homelab.
+where `has_igpu` is true. It takes effect only after `update-initramfs -u` and a reboot. The
+rebuild procedure in [Host Packages](../deploy/host-packages.md) runs both by hand.
 
-`has_igpu` means the host passes `/dev/dri` through to jellyfin, which is
-vendor-neutral, since AMD does VAAPI through the same node, while `enable_guc` is Intel-only. The
-role's task also checked that `/sys/module/i915` exists, and the package has no such check. A
-future AMD or NVIDIA host with `has_igpu: true` needs its own flag before it lists this file.
+`has_igpu` means the host passes `/dev/dri` to Jellyfin. That works for AMD too, but `enable_guc`
+is Intel-only. A future AMD or NVIDIA host with `has_igpu: true` needs its own flag before it
+installs this file.
+
+## Why it works this way
+
+- **2026-08.** `MaxLevelSyslog=notice` ran for four weeks and deleted the SSH authentication trail.
+  sshd's `LogLevel VERBOSE` was correct throughout: it bounds what sshd writes, not what survives.
+- **2026-08-17.** A drift check reported daniel-server healthy while its checkout was 39 commits
+  behind, because it compared a stale checkout with itself. It had also passed a hand run as
+  `ubuntu` but failed as root. Test a host check as the user it runs as.
+  `GIT_TEST_ASSUME_DIFFERENT_OWNER=1` reproduces git's refusal of another user's checkout.
+- **2026-10-19.** An AIDE scan on daniel-box was still running after 35 hours. The one-scan lock
+  came from it.
+- **2026-11-12.** A whole-root AIDE scan outgrew the Pi's 456 MB, and the watchdog reset the board
+  twice. daniel-pi runs no AIDE.
+- **2026-12-10.** Remote Control's redraw was 93% of daniel-box's syslog volume.
+- **2026-12-23.** The docs refresh stopped running the test suite before its commit. CI tests the
+  same pull request, and one run used 57 minutes of processor time.
 
 ## See also
 
-- [Raspberry Pi Tuning](pi-host-tuning-record.md) — the Pi's own tuning, including the
-  `has_rsyslog: false` mask that keeps the `rsyslog-filter` component off the Pi.
+- [Raspberry Pi Tuning](pi-host-tuning-record.md): the Pi's own tuning, including
+  `has_rsyslog: false`, which keeps the `rsyslog-filter` component off the Pi.
