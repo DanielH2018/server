@@ -436,7 +436,7 @@ def test_any_other_fetch_error_is_returned_after_one_attempt(tmp_path):
 
 BEHIND = "LAND-RESULT: verdict=refused cause=checkout-behind exit=75 pr=4000 next=rerun"
 APPROVAL = (
-    "LAND-RESULT: verdict=refused cause=needs-approval exit=1 pr=4000 next=operator"
+    "LAND-RESULT: verdict=refused cause=needs-approval exit=77 pr=4000 next=operator"
 )
 
 

@@ -33,7 +33,13 @@ from lib.repo_paths import REPO
             "UNLANDED_PR_RED",
         ),
         ("CI_GREEN", "CI_RED", "CI_DISARMED", "CI_PENDING"),
-        ("LAND_SETTLED", "LAND_FAILED", "LAND_BAD_ARGS", "LAND_GAVE_UP"),
+        (
+            "LAND_SETTLED",
+            "LAND_FAILED",
+            "LAND_BAD_ARGS",
+            "LAND_GAVE_UP",
+            "LAND_NEEDS_APPROVAL",
+        ),
     ],
 )
 def test_no_contract_reuses_a_value_within_itself(group):

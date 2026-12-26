@@ -3,8 +3,8 @@
 The `claude` agent user's login profile sets `LAND_HANDOFF_UNIT=homelab-claude-land`. That user
 has no sudo, so a landing it ran itself would fail at the deploy. Instead `land.sh` starts `<unit>@<pr>.service`, which runs land.sh as the
 operator under the landing policy (`policy.py`), and reports that landing's result as its own:
-the line and cause the unit wrote to its `--verdict-file`, and land.sh's exit code as the unit
-recorded it.
+the line and cause the unit wrote to its `--verdict-file`, and land.sh's exit code
+(`landing_code`).
 `land.py` runs the handoff inside the same `--detach` fork as a landing, so
 `land.sh ... --detach && cc-wait land <pr>` works unchanged for that user.
 
@@ -32,13 +32,27 @@ from pathlib import Path as _Path
 from deploy_tools.land_lib import verdict_map
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.options import Options
-from deploy_tools.land_lib.outcome import PENDING, Outcome, Verdict, VerdictFile
-from lib.exit_codes import LAND_FAILED, LAND_GAVE_UP
+from deploy_tools.land_lib.outcome import (
+    PENDING,
+    Cause,
+    Outcome,
+    Verdict,
+    VerdictFile,
+)
+from lib.exit_codes import (
+    LAND_BAD_ARGS,
+    LAND_FAILED,
+    LAND_GAVE_UP,
+    LAND_NEEDS_APPROVAL,
+    LAND_SETTLED,
+)
 
 # The unit's StateDirectory parent: `<unit>@.service` writes `/var/lib/<unit>/<pr>.verdict`.
 STATE_ROOT = _Path("/var/lib")
 # The unit can record other codes (a signal, flock giving up), which are reported as 1.
-LAND_CODES = frozenset({0, 1, 64, 75})
+LAND_CODES = frozenset(
+    {LAND_SETTLED, LAND_FAILED, LAND_BAD_ARGS, LAND_GAVE_UP, LAND_NEEDS_APPROVAL}
+)
 # Above the unit's TimeoutStartSec, so systemd ends a stuck landing before this stops waiting.
 START_TIMEOUT_S = 20 * 3600
 # The PR numbers the lander's polkit rule lets the agent user start a unit for.
@@ -76,6 +90,21 @@ def _status(
 ) -> dict:
     shown = systemctl("show", "-p", "Result", "-p", "ExecMainStatus", unit, timeout=30)
     return dict(line.split("=", 1) for line in shown.stdout.splitlines() if "=" in line)
+
+
+def landing_code(cause: str, recorded: str) -> int:
+    """land.sh's exit code for a landing the unit ended.
+
+    The unit's `SuccessExitStatus=` accepts `LAND_NEEDS_APPROVAL`. systemd then unloads the
+    instance, and `systemctl show` answers 0 for it, so that code comes from the cause.
+
+    Args:
+        cause: the cause the unit's verdict file names, or "" for none.
+        recorded: the unit's `ExecMainStatus`, or "" when it could not be read.
+    """
+    if cause == Cause.NEEDS_APPROVAL:
+        return LAND_NEEDS_APPROVAL
+    return {str(code): code for code in LAND_CODES}.get(recorded, LAND_FAILED)
 
 
 def _relay(lines: Iterable[str]) -> None:
@@ -191,8 +220,7 @@ def land_through_unit(
         )
     print(line)
     recorded = _status(systemctl, instance).get("ExecMainStatus", "")
-    rc = int(recorded) if recorded.isdigit() else 1
-    return (rc if rc in LAND_CODES else 1), written
+    return landing_code(written.cause, recorded), written
 
 
 def _stopped(

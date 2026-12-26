@@ -17,6 +17,7 @@ import pytest
 
 from deploy_tools.land_lib import land_probe, outcome
 from deploy_tools.land_lib.outcome import PROMOTE_TIMEOUT_NOTE
+from lib.exit_codes import contract
 from lib.wait_reading import Reading
 
 _SHIM = Path(__file__).resolve().parents[4] / ".claude" / "wait-sources" / "land"
@@ -215,6 +216,8 @@ def test_the_declared_states_keep_cc_wait_s_contract():
     assert not {2, 75} & set(codes)
     assert any(code != 0 for code in codes)
     # Every code land.sh documents ends the wait in a declared state.
+    documented = {code.value for code in contract("scripts/deploy_tools/land.sh")}
+    assert set(land_probe._STATE_BY_RC) == documented
     assert set(land_probe._STATE_BY_RC.values()) <= set(land_probe.TERMINAL)
 
 

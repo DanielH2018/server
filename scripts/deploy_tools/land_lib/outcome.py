@@ -120,8 +120,8 @@ class Cause(StrEnum):
     failed after its retries and nothing has merged. GitHub never answered or refused the
     caller's rate, so the PR needs no fix. A 4xx answer carries no cause.
 
-    `needs-approval` rides beside a `refused` from the landing policy when the PR needs the
-    operator's approval and the approver's latest review does not approve its head.
+    `needs-approval` rides beside a `refused` with exit 77 from the landing policy when the PR
+    needs the operator's approval and the approver's latest review does not approve its head.
     `pr-closed` rides beside a `refused` for a PR closed without merging. Both describe the
     PR, not the pipeline.
     """
