@@ -127,5 +127,5 @@ key=""
 if [[ -r "${CREDENTIALS_DIRECTORY:-/nonexistent}/healthchecks_ping_key" ]]; then
   key="$(<"$CREDENTIALS_DIRECTORY/healthchecks_ping_key")"
 fi
-[ -n "$key" ] && curl -fs -m 10 --retry 3 "https://hc-ping.com/$key/$(hostname -s)-worktree-sweep/$rc" >/dev/null 2>&1
+[ -n "$key" ] && curl -fs -m 10 --retry 5 --retry-delay 10 --retry-all-errors "https://hc-ping.com/$key/$(hostname -s)-worktree-sweep/$rc" >/dev/null 2>&1
 exit "$rc"

@@ -189,6 +189,26 @@ def test_a_retried_ping_stays_off_stderr(path: Path) -> None:
         )
 
 
+def test_every_ping_retries_a_connection_that_never_opened() -> None:
+    """Plain `--retry` gives up at once on a failed DNS lookup or a refused connection.
+
+    A ping sent once a day or once a week then misses its grace, and Healthchecks.io alerts on a
+    host that is well.
+    """
+    retried = {
+        path.name: all(
+            "--retry-all-errors" in line
+            for line in re.findall(
+                r"^\s*(?!#).*\bcurl .*$", _read_raw(path).replace("\\\n", " "), re.M
+            )
+        )
+        for path in _ping_files()
+        if re.search(r"^\s*(?!#).*\bcurl ", _read_raw(path), re.M)
+    }
+    assert {"homelab-reboot.j2", "worktree-sweep.sh.j2"} | PING_SENDERS <= set(retried)
+    assert [name for name, every in retried.items() if not every] == []
+
+
 @pytest.mark.parametrize("path", _sending_files(), ids=lambda p: p.name)
 def test_ping_is_optional(path: Path) -> None:
     """No configured key must leave the host exactly as it was — these are additive."""
