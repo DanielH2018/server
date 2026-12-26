@@ -124,6 +124,12 @@ holds both rules to the CronJob's rendered name, schedule and deadline.
 - **chrome opens public pages only.** The `karakeep-chrome-egress` policy leaves out every
   private range, so a bookmark of a LAN page has no snapshot
   (`tests/k8s/edge/test_internet_only_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
+- **The app reaches the internet, DNS, `karakeep-chrome` and `karakeep-meilisearch`, and no other
+  private address**, through the `karakeep-egress` policy
+  (`tests/k8s/edge/test_internet_only_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).
+  The app itself also refuses a private address for a page, a feed or a webhook. A LAN target
+  therefore needs both `CRAWLER_ALLOWED_INTERNAL_HOSTNAMES` and an entry in the policy's `to_apps`
+  (`scripts/renderer/builders/edge.py:internet_only_egress`).
 - Reverting `karakeep-data` alone desyncs the search index until a manual reindex.
 - **Every path headless chromium writes needs its own emptyDir**, because `karakeep-chrome`
   runs on a read-only root. Add a path to `CHROME_WRITABLE_PATHS` in
