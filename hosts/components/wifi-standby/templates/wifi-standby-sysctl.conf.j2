@@ -1,0 +1,4 @@
+# DECIDED: arp_filter on the WiFi link alone, never on `all` or the wired link. The kernel then
+# answers ARP on WiFi only while the route back to the asker leaves by WiFi, which is while the
+# wired link has no carrier. On the wired link a wrong route would silence server_ip.
+net.ipv4.conf.{{ k3s_node_wifi_link }}.arp_filter=1

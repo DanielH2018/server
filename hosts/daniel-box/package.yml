@@ -96,6 +96,7 @@ components:
   - sshd
   - host-tuning
   - k3s-server
+  - wifi-standby
   - k3s-apparmor
   - apparmor-who
   - k3s-host-dns

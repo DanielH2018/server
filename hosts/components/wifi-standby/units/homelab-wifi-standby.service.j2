@@ -1,0 +1,13 @@
+# Shipped by the host package's wifi-standby component. Started by homelab-wifi-standby.timer.
+[Unit]
+Description=Hold {{ k3s_node_wifi_link }} ready to take over from {{ k3s_node_static_link }}
+
+[Service]
+Type=oneshot
+SyslogLevel=notice
+SyslogIdentifier=wifi-standby
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin HOMELAB_LIB_DIR=/usr/lib/homelab
+Environment=WIRED_LINK={{ k3s_node_static_link }} WIFI_LINK={{ k3s_node_wifi_link }}
+Environment=SERVER_IP={{ server_ip }} WIFI_ADDRESS={{ k3s_node_wifi_standby_address }} GATEWAY={{ lan_router_ip }}
+Environment="SERVICE_ADDRESSES={{ k3s_metallb_ingress_vip ~ ' ' ~ k3s_metallb_pool if inventory_hostname == k8s_primary_node else '' }}"
+ExecStart=/usr/lib/homelab/wifi-standby-check

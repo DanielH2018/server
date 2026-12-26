@@ -177,6 +177,7 @@ pythonpath = [
   "hosts/components/gh-quota/files",
   "hosts/components/aide-scan/files",
   "hosts/components/pi-power-wake/files",
+  "hosts/components/wifi-standby/files",
   # `scripts` is the one import root (docs/adr/0039-scripts-is-installed-in-place.md): every
   # module under it imports dotted, `from lib.git import git`. No subdirectory is listed, because
   # a listed one would let a bare sibling import pass here and fail in the cron or hook that runs
@@ -554,6 +555,7 @@ extraPaths = [
   "hosts/components/gh-quota/files",
   "hosts/components/aide-scan/files",
   "hosts/components/pi-power-wake/files",
+  "hosts/components/wifi-standby/files",
   "hosts/components/github-checks/files",
   "hosts/lib",
   "hosts/components/deploy-ui/files",

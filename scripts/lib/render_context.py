@@ -168,6 +168,8 @@ _HOSTS_KEYS = (
     "ssh_machine_key",
     "render_gid",
     "claude_code_triage_enabled",
+    "k3s_node_static_link",
+    "k3s_node_wifi_standby_address",
 )
 
 

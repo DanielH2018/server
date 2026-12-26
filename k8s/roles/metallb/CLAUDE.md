@@ -66,8 +66,8 @@ probes stay green.
   is, because a reset would re-apply an older vendored file over upgraded CRDs.
   `tests/k8s/flux/test_forward_only_tags.py` holds the flagged roles equal to its
   `PLAN_FORWARD_ONLY` set.
-- **`k3s_metallb_pool` is defined here**, and `tests/repo/docs/test_lan_facts_have_one_source.py`
-  exempts this file for it. `k8s/roles/metallb/builder.py:l2_advertisement` carries the
+- **`k3s_metallb_pool` lives in `k8s/vars.yml`**, because the wifi-standby host component reads it
+  too. `k8s/roles/metallb/builder.py:l2_advertisement` carries the
   `DECIDED:` and `PERMANENT` comments: the L2Advertisement announces from `k8s_primary_node`
   alone, and every VIP-backed workload's `nodeSelector` is the same variable.
   `tests/k8s/edge/test_vip_pins.py::test_announcement_and_the_primary_node_variable_agree`

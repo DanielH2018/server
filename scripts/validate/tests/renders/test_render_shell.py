@@ -101,6 +101,7 @@ def test_discover_templates_finds_the_known_set():
         "systemd-units-check.sh.j2",
         "ucf-dist-check.sh.j2",
         "wired-gateway-check.sh.j2",
+        "wifi-standby-check.sh.j2",
     }
 
 

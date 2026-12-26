@@ -52,9 +52,9 @@ less time. Set the hold before you power a node off.
 
 ## The Pi keeps every hardware address it sees for a node
 
-A node's wired and Wi-Fi cards both answer ARP for its one address, because `arp_ignore` is 0. The
-Pi's neighbour table holds whichever card answered first, and a packet to the Wi-Fi card wakes
-nothing. So the record keeps the last four addresses, and a wake sends one packet to each. No
+A node's Wi-Fi card can answer ARP for the node's one address: always on a node without
+`k3s_node_wifi_standby_address`, and while the cable is out on a node with it. The Pi's neighbour
+table then holds the Wi-Fi card, and a packet to that card wakes nothing. So the record keeps the last four addresses, and a wake sends one packet to each. No
 metric, log line or commit carries an address, because this repo is public. To check that the
 wired card is among them, compare the `macs=` field of
 /var/lib/pi-power-wake/daniel-box.state on the Pi with

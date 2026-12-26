@@ -23,6 +23,8 @@ the variable changes, and only a render at a value the inventory does not hold s
 Run: uv run pytest tests/k8s/edge/test_vip_pins.py
 """
 
+import pytest
+
 from lib import yaml_fast
 from lib.json_types import as_object
 
@@ -67,7 +69,7 @@ def _announcing_nodes(metallb_pool_text: str) -> set[str]:
 def _sentinel_overrides() -> dict:
     """The primary node variable at the sentinel, with the `hosts` entry the renderer needs."""
     box = host_context()
-    node = box["hosts"]["daniel-box"]
+    node = dict(box["hosts"]["daniel-box"])
     return {
         PRIMARY_NODE_VAR: SENTINEL_NODE,
         "hosts": {**box["hosts"], SENTINEL_NODE: node},
@@ -90,6 +92,27 @@ def _sentinel_metallb_pool() -> str:
 def announcing_nodes() -> set[str]:
     """The nodes the inventory render's L2Advertisements announce from."""
     return _announcing_nodes(rendered_k8s_text("metallb", "metallb-pool.yaml"))
+
+
+@pytest.mark.parametrize(
+    ("standby_address", "interfaces"), [("192.0.2.50", ["wired0"]), ("", None)]
+)
+def test_the_speaker_keeps_to_the_wire_on_a_node_with_a_silent_wifi_link(
+    standby_address, interfaces
+):
+    overrides = _sentinel_overrides()
+    overrides["hosts"][SENTINEL_NODE] |= {
+        "k3s_node_static_link": "wired0",
+        "k3s_node_wifi_standby_address": standby_address,
+    }
+    [spec] = [
+        as_object(doc["spec"], "L2Advertisement spec")
+        for _role, tpl, doc in _docs_of(
+            render_texts(overrides, only=frozenset({"metallb"}))
+        )
+        if tpl == "metallb-pool.yaml" and doc["kind"] == "L2Advertisement"
+    ]
+    assert spec.get("interfaces") == interfaces
 
 
 def test_announcement_and_the_primary_node_variable_agree():

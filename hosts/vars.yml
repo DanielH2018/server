@@ -7,6 +7,11 @@ unattended_upgrades_origins_patterns:
   - "origin=gh,codename=stable"
 has_igpu: false
 
+# A static LAN address for the node's WiFi link, outside the router's DHCP scope. Setting it keeps
+# that link silent on the LAN while the wired link has carrier (hosts/components/wifi-standby); it
+# needs `k3s_node_static_link` and `k3s_node_wifi_link`. Empty leaves both links answering.
+k3s_node_wifi_standby_address: ""
+
 # Shorter than the hourly cron so at most one slot is skipped (see boot_grace_active in
 # homelab-check-lib.sh).
 loki_route_witness_boot_grace_s: 600
