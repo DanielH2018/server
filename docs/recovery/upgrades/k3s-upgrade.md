@@ -1,8 +1,10 @@
 # k3s control-plane upgrade runbook
 
-Merging the k3s pin is the upgrade. SUC applies the merged pin to both nodes, and on this
-single-server cluster that restarts daniel-box, the only control-plane node. The operator
-therefore chooses when the upgrade happens by choosing when to merge. Renovate raises the PR,
+Merging the k3s pin is the upgrade. SUC applies the merged pin to daniel-box and daniel-server,
+and on this single-server cluster that restarts daniel-box, the only control-plane node. The
+operator therefore chooses when the upgrade happens by choosing when to merge. SUC never
+upgrades daniel-pi5, which the operator does afterwards (*Upgrade daniel-pi5 by hand* below).
+Renovate raises the PR,
 and the `k3s-io/k3s` package rule in `renovate.json` blocks its automerge, so the daily
 unattended `/renovate-prs` run can never land it. This page is what an operator follows before
 and after merging.
@@ -20,8 +22,8 @@ the schema.
 
 The pin is `k3s_version` in `k8s/roles/system-upgrade/defaults/main.yml`, moved there from
 `hosts/components/k3s-server/defaults/main.yml` by H6.1b. The `setup/k3s` tasks read it with `include_vars`.
-It covers both nodes.
-The system-upgrade-controller (SUC) writes both nodes' versions. Its `k3s-server` Plan selects
+It covers daniel-box and daniel-server.
+The system-upgrade-controller (SUC) writes the version of each. Its `k3s-server` Plan selects
 daniel-box since H6.3c, and its `k3s-agent` Plan selects daniel-server since H6.3d. Each Plan
 replaces its node's binary. `server.yml` and `agent.yml` install k3s on a fresh host only. The installer is `install.sh` from that same release tag,
 fetched with `checksum:` against `k3s_install_script_sha256` in the same file — so a bump has a
@@ -33,7 +35,7 @@ curl -fsSL "https://raw.githubusercontent.com/k3s-io/k3s/<new tag>/install.sh" |
 
 ## Sequence at a glance
 
-Merging the pin upgrades both nodes through SUC, so the merge comes before either verification.
+Merging the pin upgrades daniel-box and daniel-server through SUC, so the merge comes before either verification.
 An agent newer than its server is unsupported. The `k3s-agent` Plan's `prepare` therefore runs in
 `agent` mode, which waits for the `k3s-server` Plan before it lets daniel-server upgrade.
 Merging parks nothing: see *After merging the pin* below.
@@ -68,7 +70,7 @@ also means the `DEPLOY_HOLD` variable could not be read, which is not a hold.
 3. **`DEPLOY_HOLD` reads `none`.** A hold means a previous promotion already failed its health
    gate, and this upgrade would land on top of that. The gate reads the repository variable, so
    a missing or empty value fails it rather than reading as no hold.
-4. **Both nodes Ready.**
+4. **daniel-box and daniel-server Ready.** The gate does not read daniel-pi5.
 
 Gates 1, 2 and 4 are the checks in `hosts/lib/k3s_gates.py`. Each upgrade Plan's `prepare`
 container and `homelab-k3s-restart` run the same ones on the host.
@@ -194,8 +196,8 @@ carries the CoreDNS port in the same PR as the `k3s_version` move:
    the excerpt's tag has a recorded digest, and the pin equals that tag at that digest.
 4. Read the image the new pod runs for a uid change. The Deployment pins
    `runAsUser: 65532` beside `runAsNonRoot`, so an image whose `USER` moved refuses to start.
-5. Merge through `land.sh`, which is the apply. A pod-template change rolls the single replica
-   and leaves a cluster-DNS gap, so land it in a window.
+5. Merge through `land.sh`, which is the apply. A pod-template change rolls the two
+   replicas, which sit on different nodes, so one keeps answering.
 
 ```bash
 kubectl -n kube-system get deploy coredns -o jsonpath='{.spec.template.spec.containers[0].image}'
@@ -258,6 +260,22 @@ lock. To check it, run `systemd-inhibit --list` on daniel-server: it lists a kub
 lock in `delay` mode. kubelet takes the lock at start, so a restart of k3s-agent is also what
 re-arms it.
 
+## Upgrade daniel-pi5 by hand
+
+The operator upgrades daniel-pi5 after SUC has finished with the other two nodes. The Plans leave
+it out, because a Pi that is down would hold back every k3s upgrade
+(`hosts/daniel-pi5/package.yml`). Until its version matches, `K3sNodeVersionSkew` fires.
+
+Nobody has done this upgrade yet. The steps are the hand steps of *Rollback*, with the arm64 files
+(**operator-only**, on daniel-pi5):
+
+1. Check that daniel-box runs the new version, because an agent newer than its server is
+   unsupported.
+2. Download `k3s-arm64` and `sha256sum-arm64.txt` from the new release, and check the sum.
+3. Run `sudo install -m 0755 k3s-arm64 /usr/local/bin/k3s`, then
+   `sudo systemctl restart k3s-agent`.
+4. Run `kubectl get nodes` on daniel-box, and read the same version on all three nodes.
+
 ## Verify the change, not just the workload
 
 A Ready node proves the kubelet came back. It does not prove the storage under it survived.
@@ -282,8 +300,8 @@ A pin change reaches no host's setup plane. The pin lives in the Flux-owned
 `system-upgrade` role (H6.1b), so a bump routes to the `system-upgrade` tag, which `land.sh`
 waits on through promotion. The
 `k3s-server` Plan selects daniel-box since H6.3c and the `k3s-agent` Plan selects daniel-server
-since H6.3d, so merging the pin upgrades both nodes through SUC and no hand apply is owed for
-either.
+since H6.3d, so merging the pin upgrades both through SUC and no hand apply is owed for
+either. daniel-pi5 still needs its hand upgrade.
 
 `flux/system-upgrade` turns Ready within seconds of both Plans reading `Complete`. The health
 check polls every 5 seconds and survives the server restart, so do not restart
@@ -302,18 +320,19 @@ range no longer exists to cancel.
 ## Rollback
 
 SUC's `upgrade.sh` refuses an older binary, so a lowered Plan fails its Job and a re-pin alone
-does not downgrade either node. Pause SUC on both nodes (`homelab/k3s-upgrade-paused` on each
-node, or an empty `system_upgrade_nodes`). Downgrade daniel-server by hand first, then daniel-box,
-so the agent is never newer than its server. Then land a PR that lowers `k3s_version` and sets
+does not downgrade a node. Pause SUC on daniel-box and daniel-server
+(`homelab/k3s-upgrade-paused` on each node, or an empty `system_upgrade_nodes`). Downgrade the
+agents daniel-server and daniel-pi5 by hand first, then daniel-box, so no agent is newer than its
+server. Then land a PR that lowers `k3s_version` and sets
 `k3s_downgrade_acknowledged` to the same value in
 `k8s/roles/system-upgrade/defaults/main.yml`. Without the key,
 `scripts/validate/cluster_pins.py` refuses the decrease.
 
 To downgrade a node by hand (**operator-only**), download the older release's `k3s` binary and its
 `sha256sum-amd64.txt`, check the sum, run `sudo install -m 0755 k3s /usr/local/bin/k3s`, then
-restart the node's k3s unit. Do not use the installer: it rewrites `k3s-agent.service.env` from the
+restart the node's k3s unit. daniel-pi5 takes `k3s-arm64` and `sha256sum-arm64.txt`. Do not use the installer: it rewrites `k3s-agent.service.env` from the
 caller's variables, which drops the agent's URL and token. Once the lowered pin has promoted, remove
-the pause from both nodes.
+the pause from daniel-box and daniel-server.
 
 This holds **within a minor version**. Across a minor it does not: Kubernetes does not support
 downgrading the control plane, and a stored-object schema written by the newer apiserver may not be

@@ -22,7 +22,7 @@ incidents behind them.
   `land-after-merge` skill has the commands, and [Landing](landing/landing.md) has the verdicts. To apply
   a green master commit that no promotion followed, dispatch `promote` with its full 40-hex SHA:
   `gh workflow run promote.yml -R DanielH2018/server --ref master -f sha=<sha>`.
-- **A Pi Compose service or anything under `hosts/`:** the builder publishes the package and the
+- **Anything under `hosts/`:** the builder publishes the package and the
   host's updater installs it ([Host packages](host-packages.md)). `land.sh` waits for that host.
 - **A host's setup or a new host's bring-up:** H7.55 deleted the setup roles and the bring-up
   playbooks. A host's setup ships in its host package, as the bullet above says, and

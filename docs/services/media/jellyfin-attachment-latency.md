@@ -15,6 +15,10 @@ pod logs in `America/Chicago` (the Deployment's `TZ`), so it appears at 09:43 lo
 "<font>"` processes, one per font, at about six per second. A second burst at 09:49:46 to
 09:49:54 ran 30 more for the first play of a TV episode.
 
+The timings on this page are from Jellyfin 10.11.11, and nobody has repeated them on 12.x. The
+cause is unchanged: at 12.4 the source still extracts one font per request under the same lock
+(read 2026-12-26).
+
 The runs are serial, not parallel. Jellyfin 10.11.11's
 `MediaBrowser.MediaEncoding/Attachments/AttachmentExtractor.cs` serves
 `GET /Videos/<id>/<id>/Attachments/<n>` through `ExtractAttachment`, which takes a keyed lock
