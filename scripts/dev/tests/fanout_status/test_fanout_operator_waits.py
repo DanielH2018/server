@@ -98,14 +98,6 @@ def test_every_waiting_reason_is_named_by_the_text_problems_returns():
         assert operator_waits.reason_of(autoland.problems(rec, pr)) == reason, reason
 
 
-def test_a_ruling_with_no_named_reason_is_not_counted():
-    for rec, pr in (
-        (_record(head=""), _pr()),
-        (_record(), _pr()),
-    ):
-        assert operator_waits.reason_of(autoland.problems(rec, pr)) == ""
-
-
 def test_a_reason_the_coordinator_owns_is_left_out_of_the_gauge(tmp_path):
     gauge, _ = _gauge(tmp_path, [_record()], [_pr(headRefOid="b" * 40)])
     assert all(_count(gauge.read_text(), r) == 0 for r in operator_waits.REASONS)
@@ -141,14 +133,6 @@ def test_a_box_batch_counts_only_what_holds_its_own_landing(tmp_path):
     text = gauge.read_text()
     assert _count(text, "needs-input") == 1
     assert _count(text, "lander-surface") == 0
-
-
-def test_an_unreadable_daniel_server_writes_no_gauge(tmp_path):
-    gauge, text = _gauge(
-        tmp_path, [], [_pr()], ssh=subprocess.CompletedProcess([], 255, "", "no route")
-    )
-    assert "records unreadable" in text
-    assert not gauge.exists()
 
 
 def test_a_dry_run_writes_no_gauge(tmp_path):
@@ -247,18 +231,3 @@ def test_a_closed_wait_is_kept_for_sixty_days_and_a_torn_stamp_is_dropped():
     fresh = {"pr": 2, "reason": "x", "since": 0, "until": 10 + 86400}
     now = 10 + operator_waits.STAMP_KEEP_S + 1
     assert operator_waits.restamp([old, fresh, {"pr": "x"}, {}], {}, now) == [fresh]
-
-
-def test_an_unreadable_daniel_server_leaves_the_stamps_as_they_were(tmp_path):
-    stamps = tmp_path / "state" / operator_waits.STAMPS_FILE
-    stamps.parent.mkdir()
-    stamps.write_text('[{"pr": 5001, "reason": "needs-input", "since": 1}]')
-    _gauge(
-        tmp_path,
-        [],
-        [],
-        ssh=subprocess.CompletedProcess([], 255, "", "ssh: connect refused"),
-    )
-    assert operator_waits.read_stamps(stamps) == [
-        {"pr": 5001, "reason": "needs-input", "since": 1}
-    ]

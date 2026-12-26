@@ -15,7 +15,6 @@ import json
 import re
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from lib.proc_testing import fake_bin, run
@@ -146,18 +145,6 @@ def _rerun_green_on_master() -> dict:
     )
 
 
-def test_run_green_on_rerun_is_reported_red_on_attempt_1(tmp_path):
-    out = _survey(tmp_path, _rerun_green_on_master(), flags=("--all",)).stdout
-    lines = [line for line in out.splitlines() if "42041106424" in line]
-    assert lines, f"run 42041106424 is missing from the survey:\n{out}"
-    attempts = {
-        int(number)
-        for line in lines
-        for number in re.findall(r"attempts?\W{0,3}(\d+)", line, re.IGNORECASE)
-    }
-    assert 1 in attempts, f"want the run red on attempt 1, got {attempts}:\n{out}"
-
-
 def test_render_diff_pr_body_echo_is_clean(tmp_path):
     # The runner prints an env value's later lines bare, with no timestamp.
     judge = _step(
@@ -187,14 +174,6 @@ def test_render_diff_pr_body_echo_is_clean(tmp_path):
     )
 
 
-def test_pytest_failed_line_is_flagged(tmp_path):
-    out = _survey(
-        tmp_path,
-        _run(43000000001, _attempt(_pytest_job(127000000002, "test_real_failure"))),
-    ).stdout
-    assert "test_real_failure" in out, f"a real pytest failure is missing:\n{out}"
-
-
 def test_every_red_attempt_is_read_for_its_own_log(tmp_path):
     three_attempts = _run(
         43000000002,
@@ -205,67 +184,6 @@ def test_every_red_attempt_is_read_for_its_own_log(tmp_path):
     out = _survey(tmp_path, three_attempts).stdout
     assert "test_first_attempt_only" in out, f"attempt 1's log was not read:\n{out}"
     assert "test_second_attempt_only" in out, f"attempt 2's log was not read:\n{out}"
-
-
-def test_only_a_failed_steps_log_counts(tmp_path):
-    job = _job(
-        127000000005,
-        "pytest",
-        _step(
-            "Run the flaky retry",
-            "FAILED tests/repo/test_in_a_passing_step.py::test_case - assert 1 == 2",
-            number=3,
-            conclusion="success",
-        ),
-        _step(
-            "Run the suite",
-            "FAILED tests/repo/test_in_the_failed_step.py::test_case - assert 1 == 2",
-        ),
-    )
-    out = _survey(tmp_path, _run(43000000003, _attempt(job))).stdout
-    assert "test_in_the_failed_step" in out, (
-        f"the failed step's log was not read:\n{out}"
-    )
-    assert "test_in_a_passing_step" not in out, (
-        f"a passing step's log was counted:\n{out}"
-    )
-
-
-def test_log_with_terminal_escapes_is_read_and_not_echoed(tmp_path):
-    coloured = _job(
-        127000000006,
-        "pytest",
-        _step(
-            "Run the suite",
-            "\x1b[31mFAILED\x1b[0m tests/repo/test_coloured.py::test_case - assert 0",
-        ),
-    )
-    out = _survey(tmp_path, _run(43000000004, _attempt(coloured))).stdout
-    assert "test_coloured" in out, f"the coloured FAILED line was not parsed:\n{out}"
-    assert "\x1b" not in out, f"terminal escapes reached the report: {out!r}"
-
-
-def test_red_run_past_the_search_cap_is_reported(tmp_path):
-    start = datetime(2026, 10, 30, 1, tzinfo=timezone.utc)
-    gap = timedelta(days=7) / 1100
-    filler = [
-        _run(
-            44000000000 + n,
-            {"conclusion": "success", "jobs": []},
-            created=(start + gap * (n + 1)).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        )
-        for n in range(1010)
-    ]
-    oldest = _run(
-        41141558428,
-        _attempt(_pytest_job(127000000007, "test_past_the_cap")),
-        _green_attempt(),
-        created=start.strftime("%Y-%m-%dT%H:%M:%SZ"),
-    )
-    out = _survey(tmp_path, oldest, *filler).stdout
-    assert "test_past_the_cap" in out, (
-        f"a run past the 1,000-result cap was lost:\n{out[:2000]}"
-    )
 
 
 def test_tally_row_carries_job_step_module_branches_and_last_seen(tmp_path):

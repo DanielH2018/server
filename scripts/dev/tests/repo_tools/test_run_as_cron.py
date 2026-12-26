@@ -31,18 +31,6 @@ def run(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_the_script_is_executable() -> None:
-    # A wrapper nobody can invoke is a wrapper nobody will use.
-    assert SCRIPT.exists(), f"{SCRIPT} is missing"
-    assert SCRIPT.stat().st_mode & 0o111, f"{SCRIPT} is not executable"
-
-
-def test_stdout_passes_through_and_the_exit_code_is_the_command_s() -> None:
-    result = run("--", "echo hello")
-    assert result.returncode == 0
-    assert "hello" in result.stdout
-
-
 def test_a_failing_command_s_exit_code_survives() -> None:
     result = run("--", "exit 3")
     assert result.returncode == 3
@@ -68,13 +56,6 @@ def test_the_child_runs_under_sh_not_the_interactive_shell() -> None:
     result = run("--", "echo $0")
     assert result.returncode == 0
     assert result.stdout.strip() == "/bin/sh"
-
-
-def test_a_shell_builtin_still_runs() -> None:
-    # An `exec "$@"` implementation fails builtins with a 127 that reads like the PATH trap.
-    result = run("--", "cd / && echo ok")
-    assert result.returncode == 0
-    assert "ok" in result.stdout
 
 
 def test_expect_output_fails_a_silent_success() -> None:

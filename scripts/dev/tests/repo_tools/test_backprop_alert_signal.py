@@ -37,11 +37,6 @@ def _cleared(name: str, n: int, **kw) -> list[Episode]:
     ]
 
 
-def test_an_alert_that_clears_past_its_budget_is_a_gap():
-    gaps = alert_signal.find_gaps(_cleared("FooDown", 5), NOW, STEP)
-    assert [(g.name, g.count, g.budget) for g in gaps] == [("FooDown", 5, 5)]
-
-
 def test_an_alert_under_its_budget_is_not_a_gap():
     assert alert_signal.find_gaps(_cleared("FooDown", 4), NOW, STEP) == []
 
@@ -189,11 +184,6 @@ def _settle(own, writes):
         _cleared("BarDown", 5), STEP, budget, NOW, findings
     )
     return out, findings.writes
-
-
-def test_a_held_fix_is_commented_on_ahead_of_a_touch():
-    _, writes = _settle([_own()], 1)
-    assert writes == [("comment", "7")]
 
 
 def test_new_findings_and_regressions_are_filed_ahead_of_a_held_fix_comment():

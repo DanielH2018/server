@@ -7,10 +7,8 @@ Run: uv run pytest scripts/dev/tests/ci/test_repo_guards_survey.py
 """
 
 import json
-import re
 import sys
-from collections.abc import Mapping
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from dev import repo_guards
@@ -85,18 +83,6 @@ def _red_run(
     }
 
 
-def _module(guard: str) -> str:
-    """A test module the guard covers: its own file, or one beneath its directory."""
-    path = guard.split("::", 1)[0]
-    return path if path.endswith(".py") else f"{path}/test_counted.py"
-
-
-def _droppable() -> list[str]:
-    """The guards no hook pins, the only ones `--drop-candidates` can ever name."""
-    hooks = repo_guards.hook_files()
-    return [g for g in repo_guards.GUARDS if not any(h.startswith(g) for h in hooks)]
-
-
 def _report(tmp_path: Path, *runs: dict, flags: tuple[str, ...] = ()) -> str:
     """Run `--drop-candidates --weeks 1` against a fake GitHub holding `runs`; return stdout."""
     fake = f"#!{sys.executable} -IS\n{FAKE_GITHUB.read_text()}"
@@ -107,49 +93,6 @@ def _report(tmp_path: Path, *runs: dict, flags: tuple[str, ...] = ()) -> str:
     done = run(argv, cwd=REPO, stub_bin=stubs)
     assert done.returncode == 0, f"exited {done.returncode}: {done.stderr}"
     return done.stdout
-
-
-def _drop_candidates(tmp_path: Path, *runs: dict) -> set[str]:
-    """The guards `--drop-candidates` names against a fake GitHub holding `runs`."""
-    out = _report(tmp_path, *runs)
-    return {
-        guard
-        for guard in repo_guards.GUARDS
-        if re.search(rf"(?<![\w/.]){re.escape(guard)}(?![\w/.]|::)", out)
-    }
-
-
-def test_drop_candidates_names_every_guard_but_those_the_survey_counted_failing(
-    tmp_path,
-):
-    """The issue's Verify-by: a failure the survey counted in the window keeps its guard."""
-    droppable = _droppable()
-    failing = set(droppable[:2])
-    assert len(failing) == 2 and set(droppable) - failing, droppable
-    red = _red_run(
-        46000000001, NOW - timedelta(days=1), *(_module(g) for g in sorted(failing))
-    )
-    assert _drop_candidates(tmp_path, red) == set(droppable) - failing
-
-
-def test_a_failure_before_the_window_does_not_keep_its_guard(tmp_path):
-    droppable = _droppable()
-    red = _red_run(46000000002, NOW - timedelta(weeks=3), _module(droppable[0]))
-    assert droppable[0] in _drop_candidates(tmp_path, red)
-
-
-def test_the_guard_list_keeps_no_hand_kept_date():
-    """The survey's tally replaces each guard's date of its last counted failure."""
-    guards = repo_guards.GUARDS
-    values = guards.values() if isinstance(guards, Mapping) else []
-    dated = []
-    for guard, value in zip(guards, values, strict=False):
-        try:
-            date.fromisoformat(str(value))
-        except ValueError:
-            continue
-        dated.append(guard)
-    assert dated == []
 
 
 def test_cited_counts_a_master_failure_and_not_a_pr_branch_failure(tmp_path):

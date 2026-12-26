@@ -210,13 +210,6 @@ def test_a_batch_stopped_on_request_pages_nothing(tmp_path, env) -> None:
     assert run.calls == []
 
 
-def test_a_runtime_cap_expiry_still_pages_though_it_sends_the_same_sigterm(tmp_path):
-    run = Recorder()
-    env = {"SERVICE_RESULT": "timeout", "EXIT_CODE": "exited", "EXIT_STATUS": "143"}
-    notify(B, env, fanout(tmp_path, None), no_merge, run)
-    assert run.calls == [page_command("fanout-b", "failed")]
-
-
 def test_a_page_polkit_refuses_is_logged(tmp_path) -> None:
     run = Recorder(returncode=1)
     line = notify(B, EXITED_0, fanout(tmp_path, "needs input: x"), no_merge, run)

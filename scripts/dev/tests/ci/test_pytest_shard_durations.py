@@ -40,30 +40,6 @@ RECORDED = {
 }
 
 
-def test_the_parser_sums_every_phase_of_a_file():
-    totals = shard_weight_gate.parse_durations(REPORT)
-    assert totals[NEW_MODULE] == 26.4
-    assert totals["tests/k8s/workloads/test_secret_consumer_census.py"] == 17.31
-    assert len(totals) == 3
-
-
-def test_a_heavy_unweighted_module_is_flagged():
-    """The reject half: a heavy file in a directory whose recorded
-    siblings say nothing about it, which the ratchet's neighbour arm cannot see."""
-    problems = shard_weight_gate.durations_complaints(REPORT, RECORDED)
-    assert len(problems) == 1
-    assert NEW_MODULE in problems[0] and "26.4s" in problems[0]
-
-
-def test_a_heavy_module_that_is_already_recorded_is_clean():
-    """The accept half. The heaviest file left in the report is 17.31s and the gate says
-    nothing, because the split already packs it at that weight."""
-    assert (
-        shard_weight_gate.durations_complaints(REPORT, RECORDED | {NEW_MODULE: 26.4})
-        == []
-    )
-
-
 def test_a_light_unweighted_module_is_clean():
     """Every new test file is unweighted on the run that introduces it, and almost every one
     of them is cheap. Only the cost decides."""

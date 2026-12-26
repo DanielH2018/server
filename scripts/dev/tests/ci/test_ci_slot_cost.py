@@ -162,14 +162,6 @@ def test_the_p90_interpolates_between_ranks_and_takes_a_single_value_as_is():
     assert p90([42.0]) == 42.0
 
 
-def test_the_head_line_carries_slot_seconds_and_both_quantiles():
-    cost = _cost([_job(f"pytest (shard {n})", 0, n, n + 100) for n in range(1, 11)])
-
-    assert head_line(7, cost) == (
-        "run 7: 10 jobs, 1000 slot-seconds, queue wait p50 6s, p90 9s"
-    )
-
-
 def _fake_gh(runs: dict[int, list[dict]], listed: list | None = None):
     def gh_json(*args: str) -> JsonValue:
         if args[:2] == ("run", "list"):

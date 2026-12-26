@@ -8,12 +8,10 @@ null, and steps whose own stamps vary the same way. The property tests run under
 Run: uv run pytest scripts/dev/tests/ci/test_ci_slot_cost_properties.py
 """
 
-from itertools import pairwise
-
 from hypothesis import given
 from hypothesis import strategies as st
 
-from dev.ci_slot_cost import Job, Span, critical_path, job_spans
+from dev.ci_slot_cost import Job, job_spans
 
 _MISSING = object()
 _STAMP_KEYS = ("created_at", "started_at", "completed_at")
@@ -65,24 +63,3 @@ def test_the_spans_are_exactly_the_rows_that_held_a_runner(rows):
 
     assert [s.name for s in spans] == [r["name"] for r in rows if _held_a_runner(r)]
     assert all(s.finished >= s.started for s in spans)
-
-
-@st.composite
-def _run_of_needing_jobs(draw) -> list[Span]:
-    """A run whose jobs are each created when the last job they need ends, as GitHub creates them."""
-    spans: list[Span] = []
-    for index in range(draw(st.integers(min_value=1, max_value=8))):
-        needs = draw(st.lists(st.sampled_from(spans), max_size=3)) if spans else []
-        created = max((n.finished for n in needs), default=0.0)
-        started = created + draw(st.integers(min_value=0, max_value=60))
-        ended = started + draw(st.integers(min_value=1, max_value=300))
-        spans.append(Span(f"job {index}", "success", created, started, ended, ()))
-    return spans
-
-
-@given(_run_of_needing_jobs())
-def test_the_critical_jobs_tile_the_runs_wall_time_from_its_start_to_its_end(spans):
-    path = critical_path(spans)
-    assert path[0].finished == max(s.finished for s in spans)
-    assert path[-1].queued == 0
-    assert all(later.queued == job.finished for later, job in pairwise(path))

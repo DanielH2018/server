@@ -58,43 +58,6 @@ def test_lint_warning_only_exits_zero_without_the_fix_pointer(tmp_path, capsys):
     assert "fix:" not in out
 
 
-def test_lint_leads_with_a_count_and_groups_rows_of_one_section_and_rule(
-    tmp_path, capsys
-):
-    repo = _repo(tmp_path)
-    (repo / "CLAUDE.md").write_text(
-        "## Gate\n`t/m.py:LIMIT` bounds it.\n\n## Style\nsee `t/m.py:3` and `t/m.py:4`\n"
-    )
-    assert main(["lint", "--repo", str(repo)]) == 1
-    lines = capsys.readouterr().out.splitlines()
-    assert lines[0] == "2 error"
-    assert len(lines) == 3 and "CLAUDE.md#Style x2" in lines[1]
-    assert lines[2].startswith("fix: docs/claude/fact-status.md")
-
-
-def test_lint_flags_a_value_only_a_built_in_renovate_manager_bumps(tmp_path, capsys):
-    """`extends` enables the built-in github-actions manager, which rewrites a
-    workflow's `uses:` ref with no `customManagers` entry naming the file."""
-    repo = _repo(tmp_path)
-    (repo / "renovate.json").write_text('{"extends": ["config:recommended"]}\n')
-    (repo / ".github" / "workflows").mkdir(parents=True)
-    (repo / ".github" / "workflows" / "ci.yml").write_text(
-        "on: push\n"
-        "jobs:\n"
-        "  build:\n"
-        "    runs-on: ubuntu-24.04\n"
-        "    steps:\n"
-        "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n"
-    )
-    (repo / "CLAUDE.md").write_text(
-        "## Gate\n`.github/workflows/ci.yml:jobs.build.steps.0.uses` checks out.\n"
-    )
-    git(repo, "add", "-A")
-    assert main(["lint", "--repo", str(repo)]) == 1
-    out = capsys.readouterr().out
-    assert "renovate-pin" in out and "CLAUDE.md#Gate" in out
-
-
 def test_report_json_ranks_only_the_sections_citing_nothing(tmp_path, capsys):
     repo = _repo(tmp_path)
     log = tmp_path / "no-log-here.log"

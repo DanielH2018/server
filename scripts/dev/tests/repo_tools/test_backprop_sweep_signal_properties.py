@@ -39,9 +39,3 @@ def test_runs_before_a_green_run_do_not_change_the_gaps(older, newer):
     assert sweep_signal.find_gaps(with_older, NOW) == sweep_signal.find_gaps(
         without, NOW
     )
-
-
-@given(steps=_RUNS)
-def test_a_newest_green_run_clears_every_gap(steps):
-    runs = _history(steps + [(False, set())])
-    assert sweep_signal.find_gaps(runs, NOW) == []

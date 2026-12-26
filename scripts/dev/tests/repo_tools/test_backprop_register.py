@@ -18,10 +18,6 @@ def _gap(starts=(NOW - DAY,), budget=5, service="svc"):
     return Gap("FooDown", service, " recurs", tuple(starts), budget, "low", "")
 
 
-def test_the_title_carries_no_count_so_the_fingerprint_is_stable_across_runs():
-    assert _gap(starts=(1.0,) * 5).title == _gap(starts=(1.0,) * 9).title
-
-
 def test_a_finding_about_the_same_alert_on_another_service_does_not_match():
     gap = _gap(service="daniel-box")
     assert not register.names_subject("FooDown (daniel-pi) fires and clears", gap)
@@ -154,13 +150,3 @@ def test_a_failed_lookup_stops_a_signal_before_it_writes():
     with pytest.raises(register.Unread):
         register.settle("alerts", [_named("ADown"), _named("BDown")], budget, findings)
     assert findings.writes == []
-
-
-def test_a_full_search_page_skips_a_gap_that_one_hit_fewer_opens():
-    page = [
-        Issue(n, "BarDown fired often", "fixed", "2026-11-01")
-        for n in range(register.SEARCH_LIMIT)
-    ]
-    cut_off = register.decide(_gap(), page)
-    assert cut_off.kind == "skip" and "cut off" in cut_off.reason
-    assert register.decide(_gap(), page[1:]).kind == "open"

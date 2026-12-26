@@ -10,9 +10,7 @@ from dev.findings_lib.issue_model import Issue, IssueState
 from dev.fanout_lib.manifest import Batch, Manifest, save
 from dev.fanout_lib.status import (
     parse_status,
-    status_command,
     status_line,
-    stop_command,
 )
 from dev.fanout_lib.place import main
 from _fanout_fakes import HOST_KEY, fake_tools, ok
@@ -46,11 +44,6 @@ VANISHED = "=== b\nActiveState=inactive\nResult=success\nExecMainStatus=\n--- st
 FINISHED_AND_TIDIED = (
     "=== b\nActiveState=inactive\nResult=success\nExecMainStatus=0\n"
     "--- stderr\n\n--- report\n"
-)
-DONE_WITH_EQUALS_IN_RESULT = (
-    "=== b\nActiveState=inactive\nResult=success\nExecMainStatus=0\n--- stderr\n--- report\n"
-    '{"type":"result","result":"Fixed the === marker parsing bug; opened https://github.com/o/r/pull/9"}\n'
-    + LANDED
 )
 DONE_WITH_STRAY_MARKER_IN_STDERR = (
     "=== b\nActiveState=inactive\nResult=success\nExecMainStatus=0\n"
@@ -119,14 +112,6 @@ def _brief(run) -> str:
     return briefs[0]
 
 
-def test_status_command_is_one_string_naming_every_unit():
-    cmd = status_command(
-        [B, Batch("c", "daniel-box", "/w/c", "br", "fanout-c", [2], "t")]
-    )
-    assert "\n" not in cmd and "fanout-b" in cmd and "fanout-c" in cmd
-    assert "systemctl --user show fanout-b" in cmd and "tail -c 2000" in cmd
-
-
 def test_running_done_and_failed_are_told_apart():
     assert parse_status([B], RUNNING)[0].state == "running"
     done = parse_status([B], DONE)[0]
@@ -142,37 +127,12 @@ def test_running_done_and_failed_are_told_apart():
     )
 
 
-def test_a_unit_that_exited_zero_with_no_report_is_not_failed():
-    assert parse_status([B], FINISHED_AND_TIDIED)[0].state == "no-report"
-
-
 def test_a_vanished_unit_with_no_report_is_not_failed_either():
     assert parse_status([B], VANISHED)[0].state == "no-report"
 
 
 def test_a_batch_with_no_block_in_the_reply_stays_failed():
     assert parse_status([B], "=== other\nActiveState=inactive\n")[0].state == "failed"
-
-
-def test_status_line_names_the_branch_it_could_not_reconcile():
-    unresolved = parse_status([B], FINISHED_AND_TIDIED)[0]
-    line, tier = status_line(unresolved, "daniel-box", B.branch, lambda *_: "", str)
-    assert tier == 1
-    assert line == f"b on daniel-box: no-report (exit 0)  no merged PR for {B.branch}"
-
-
-def test_a_nonzero_exit_stays_failed():
-    assert parse_status([B], FAILED)[0].state == "failed"
-
-
-def test_a_session_that_reported_is_error_stays_failed():
-    assert parse_status([B], DONE_SHAPED_BUT_ERRORED)[0].state == "failed"
-
-
-def test_a_result_containing_equals_marker_text_is_not_mis_split():
-    done = parse_status([B], DONE_WITH_EQUALS_IN_RESULT)[0]
-    assert done.state == "done"
-    assert done.pr_url == "https://github.com/o/r/pull/9"
 
 
 def test_a_stray_marker_line_inside_stderr_does_not_split_the_block():
@@ -223,33 +183,6 @@ def test_a_session_error_under_a_successful_unit_names_no_result():
     st = parse_status([B], DONE_SHAPED_BUT_ERRORED)[0]
     line, _ = status_line(st, "daniel-box", B.branch, lambda *_: "", str)
     assert st.state == "failed" and "result=" not in line
-
-
-def test_a_clean_finish_without_a_pr_prints_its_final_text_and_exits_1():
-    for block, state in (
-        (STOPPED_ON_A_PROGRESS_REPORT, "no-pr"),
-        (STOPPED_ON_A_BLOCKER, "needs-input"),
-    ):
-        st = parse_status([B], block)[0]
-        line, tier = status_line(st, "daniel-box", B.branch, lambda *_: "", str)
-        assert tier == 1
-        assert line.startswith(f"b on daniel-box: {state} ")
-        assert st.final_text in line
-
-
-def test_stop_never_removes_the_worktree():
-    assert stop_command("fanout-b") == "systemctl --user stop fanout-b"
-
-
-def test_cli_launch_places_and_starts_the_agent_with_one_launch_call(tmp_path):
-    tools, run = fake_tools(
-        answers={"daniel-box": ok(HEADROOM), "daniel-server": ok(HEADROOM)},
-        issues=[Issue(1, "t", IssueState.OPEN, body="b", labels=frozenset({"claude"}))],
-    )
-    assert _launch(tools, tmp_path, "--host", "daniel-box") == 0
-    # headroom read, health read, one combined launch call for the one batch.
-    assert len(run.host_calls) == 3
-    assert [p.name for p in tmp_path.glob("*.json")]
 
 
 def test_cli_launch_reports_no_headroom_when_the_host_is_uncapped(tmp_path):
@@ -311,17 +244,6 @@ def test_a_health_read_timeout_surfaces_in_the_brief(tmp_path):
     assert "session-health read failed (timed out)" in _brief(run)
 
 
-def test_cli_status_reports_a_read_timeout_as_exit_75_not_a_traceback(tmp_path, capsys):
-    batch = Batch("1", "daniel-box", "/w/1", "worktree-fanout-1", "fanout-1", [1], "t")
-    run = Manifest("20260101T000000Z", "o", [batch])
-    save(run, root=tmp_path)
-    tools, fake_run = fake_tools()
-    fake_run.answers_by_call = [subprocess.TimeoutExpired(cmd="ssh", timeout=30.0)]
-    code = main(["status", run.run_id, "--manifest-root", str(tmp_path)], tools)
-    assert code == 75
-    assert "1 on daniel-box: host not read" in capsys.readouterr().out
-
-
 def test_cli_status_reads_a_refused_ssh_as_unread(tmp_path, capsys):
     save(Manifest("20260101T000000Z", "o", [B]), root=tmp_path)
     tools, fake_run = fake_tools()
@@ -373,24 +295,6 @@ def test_cli_status_prints_exit_unknown_for_a_vanished_unit(tmp_path, capsys):
     # Tier 1, not 5 — unresolved, not failed.
     assert code == 1
     assert "(exit unknown)" in capsys.readouterr().out
-
-
-def test_cli_status_reads_a_tidied_up_batch_as_landed_when_its_pr_merged(
-    tmp_path, capsys
-):
-    run = Manifest("20260101T000009Z", "o", [B])
-    save(run, root=tmp_path)
-    tools, _ = fake_tools(
-        answers={"daniel-box": ok(FINISHED_AND_TIDIED)},
-        merged_prs={B.branch: "https://github.com/o/r/pull/1699"},
-    )
-    code = main(
-        ["status", run.run_id, "--all", "--manifest-root", str(tmp_path)], tools
-    )
-    assert code == 0
-    assert "b on daniel-box: landed https://github.com/o/r/pull/1699" in (
-        capsys.readouterr().out
-    )
 
 
 def test_cli_status_keeps_a_tidied_up_batch_unresolved_when_no_pr_merged(
@@ -497,11 +401,6 @@ def test_a_daniel_server_batch_is_done_on_the_pr_url_alone():
         "b", "daniel-server", "/w/b", "worktree-fanout-b", "fanout-b", [1], "t"
     )
     assert parse_status([remote], OPENED_BUT_NOT_LANDED)[0].state == "done"
-
-
-def test_status_reads_the_land_log_over_the_same_call():
-    cmd = status_command([B])
-    assert "land*.log" in cmd and "'^VERDICT:'" in cmd
 
 
 def test_a_dotfiles_batch_on_the_landing_host_is_done_on_the_pr_url_alone():

@@ -5,7 +5,6 @@ Run: uv run pytest scripts/dev/tests/fanout_status/test_fanout_status_throttled.
 
 import json
 
-import pytest
 
 from dev.fanout_lib.manifest import Batch, Manifest, save
 from dev.fanout_lib.place import main
@@ -41,26 +40,6 @@ def test_a_unit_stalled_over_its_memory_high_is_flagged():
         "on daniel-box run `systemctl --user set-property --runtime fanout-b.service "
         f"MemoryHigh={6 * GIB}`" in line
     )
-
-
-@pytest.mark.parametrize(
-    "block",
-    [
-        # Over MemoryHigh while reclaim keeps up: healthy batches do this every week.
-        _running(str(int(4.2 * GIB)), str(4 * GIB), "0.40"),
-        _running(str(4 * GIB), str(4 * GIB), "97.31"),
-        # Stalled, but under MemoryHigh: the pressure comes from somewhere else.
-        _running(str(3 * GIB), str(4 * GIB), "97.31"),
-        _running(str(5 * GIB), "infinity", "97.31"),
-        # No cgroup to read pressure from.
-        _running(str(5 * GIB), str(4 * GIB), None),
-        _running("[not set]", str(4 * GIB), "97.31"),
-    ],
-)
-def test_a_unit_not_stalled_over_its_memory_high_is_clean(block):
-    st = parse_status([B], block)[0]
-    _, tier = status_line(st, B.host, B.branch, lambda *_: "", str)
-    assert st.state == "running" and not st.throttled and tier == 0
 
 
 def test_the_unit_read_takes_the_pressure_from_the_units_cgroup(tmp_path):

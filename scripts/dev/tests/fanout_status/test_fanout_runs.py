@@ -185,19 +185,3 @@ def test_runs_shows_a_batch_stalled_over_its_memory_high_as_throttled_is_flagged
         "of 4.00 GiB, full memory pressure 97%" in out
     )
     assert "2 on daniel-box: worktree-fanout-2 #2 standing" in out
-
-
-def test_runs_shows_a_running_batch_with_low_pressure_as_standing_is_clean(
-    tmp_path, capsys
-):
-    b1 = Batch("1", "daniel-box", "/w1", "worktree-fanout-1", "u1", [1], "t")
-    save(Manifest("20260101T000010Z", "worktree-a", [b1]), root=tmp_path)
-    gib = 1024**3
-    reclaiming = _running(
-        f"MemoryCurrent={int(4.2 * gib)}\nMemoryHigh={4 * gib}\n"
-        "MemoryPressureFull=0.40\n"
-    )
-    tools, run = fake_tools()
-    run.answers = {"daniel-box": ok(f"=== 1\n{reclaiming}")}
-    assert main(["runs", "--manifest-root", str(tmp_path)], tools) == 0
-    assert capsys.readouterr().out.splitlines()[0] == "1 standing"

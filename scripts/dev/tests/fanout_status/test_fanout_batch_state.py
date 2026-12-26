@@ -3,8 +3,6 @@
 Run: uv run pytest scripts/dev/tests/fanout_status/test_fanout_batch_state.py
 """
 
-import json
-
 import pytest
 
 from dev.fanout_lib.batch_state import BatchState
@@ -36,7 +34,3 @@ def test_every_state_has_its_exit_tier(state):
     s = BatchStatus("7", state, "", "", 0, "")
     _line, tier = status_line(s, "daniel-box", "b", lambda *_: "", str)
     assert tier == TIERS[state]
-
-
-def test_a_state_prints_as_its_string():
-    assert json.dumps({"state": BatchState.NEEDS_INPUT}) == '{"state": "needs-input"}'

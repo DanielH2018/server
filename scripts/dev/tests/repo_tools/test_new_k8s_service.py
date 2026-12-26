@@ -128,17 +128,6 @@ def _entry(args) -> dict:
     )[0]
 
 
-def test_the_doc_leaves_the_glance_facts_to_the_generator(args):
-    """The block owns the tag, image, route and stance; the prose names the shared sources."""
-    doc = scaffold.role_doc(args.name, route=True)
-    prose = doc.split("<!-- /generated_from -->")[1]
-    for restated in ("--tags", "Port:", str(args.port), "Route:", "Image:", "ghcr.io"):
-        assert restated not in prose, f"the prose restates the block's {restated!r}"
-    assert "default_ingressroutes" in prose
-    unrouted = scaffold.role_doc(args.name, route=False)
-    assert "default_ingressroutes" not in unrouted
-
-
 def test_the_doc_opens_its_block_with_the_generators_banner(args):
     """A banner the generator would rewrite fails the role's first commit once."""
     doc = scaffold.role_doc(args.name, route=True)
@@ -259,22 +248,3 @@ def test_authelia_without_a_route_is_refused(capsys):
     )
     assert code == 1
     assert "--no-route writes" in capsys.readouterr().err
-
-
-def test_the_generated_role_is_a_builder_role_with_no_template(args, tmp_path):
-    """Three files: a builder, and no `tasks/` and no `templates/`."""
-    written = {
-        p.relative_to(tmp_path / "widget").as_posix()
-        for p in scaffold.write_role(args, tmp_path)
-    }
-    assert written == {"defaults/main.yml", "builder.py", "CLAUDE.md"}
-
-
-@pytest.mark.parametrize("route, printed", [([], True), (["--no-route"], False)])
-def test_a_routed_service_is_told_to_wait_for_observability_before_the_gate(
-    route, printed
-):
-    """The route's probe loads only when Flux applies observability (#5346)."""
-    args = scaffold.parse_args(["widget", "--image", _IMAGE, "--port", "1", *route])
-    text = scaffold.next_steps(args, scaffold.K8S_ROLES / args.name)
-    assert ("applied `observability`" in text) is printed

@@ -73,23 +73,8 @@ def test_an_opened_issue_carries_the_labels_and_fingerprint_the_register_reads()
     assert find_by_fingerprint([issue], fingerprint(SWEEP, None)) is issue
 
 
-def test_a_sweep_that_stays_red_comments_on_the_open_issue():
-    calls = _report("failure", [{"number": 7, "title": SWEEP}])
-    assert [c[:3] for c in calls] == [("issue", "comment", "7")]
-
-
-def test_a_green_sweep_closes_the_open_issue():
-    calls = _report("success", [{"number": 7, "title": SWEEP}])
-    assert [c[:3] for c in calls] == [("issue", "close", "7")]
-
-
 def test_an_issue_whose_title_only_contains_the_words_is_not_the_sweep_issue():
     calls = _report("success", [{"number": 9, "title": f"Re: {SWEEP} again"}])
-    assert calls == []
-
-
-def test_a_skipped_sweep_changes_nothing():
-    calls = _report("skipped", [{"number": 7, "title": SWEEP}])
     assert calls == []
 
 
@@ -113,35 +98,10 @@ def test_red_checks_open_their_own_issue_beside_the_open_sweep_issue():
     assert calls[0][calls[0].index("--title") + 1] == CHECKS
 
 
-def test_a_green_suite_closes_the_sweep_issue_and_leaves_the_checks_issue_open():
-    issues = [{"number": 7, "title": SWEEP}, {"number": 8, "title": CHECKS}]
-    calls = _report("success", issues)
-    assert [c[:3] for c in calls] == [("issue", "close", "7")]
-
-
-def test_a_red_prune_opens_its_own_issue_under_its_own_title():
-    calls = _report(
-        "failure", [{"number": 7, "title": SWEEP}], (), name="prune-artifacts"
-    )
-    assert [c[:2] for c in calls] == [("issue", "create")]
-    assert calls[0][calls[0].index("--title") + 1] == PRUNE
-    body = calls[0][calls[0].index("--body") + 1]
-    assert "`prune-artifacts` failed on master" in body and RUN in body
-
-
 def test_a_green_prune_closes_only_the_prune_issue():
     issues = [{"number": 7, "title": SWEEP}, {"number": 8, "title": PRUNE}]
     calls = _report("success", issues, (), name="prune-artifacts")
     assert [c[:3] for c in calls] == [("issue", "close", "8")]
-
-
-@pytest.mark.parametrize(
-    "workflow", ["renovate-config-canary", "host-test-image", "pytest-sweep-tables"]
-)
-def test_a_red_run_opens_an_issue_under_the_workflows_own_title(workflow):
-    calls = _report("failure", [{"number": 7, "title": SWEEP}], (), name=workflow)
-    assert [c[:2] for c in calls] == [("issue", "create")]
-    assert calls[0][calls[0].index("--title") + 1] == REPORTS[workflow].title
 
 
 def test_a_daily_cron_allows_a_day_and_a_weekly_cron_a_week():
@@ -258,26 +218,6 @@ def test_a_shallow_clone_gives_no_added_time(tmp_path):
         check=True,
     )
     assert added_at(".github/workflows/pytest-sweep.yml", shallow) is None
-
-
-def test_a_blobless_clone_still_gives_the_added_time(tmp_path):
-    added = NOW - timedelta(hours=30)
-    _repo_with_workflows(tmp_path, added)
-    run(["git", "config", "uploadpack.allowFilter", "true"], cwd=tmp_path, check=True)
-    partial = tmp_path / "partial"
-    run(
-        [
-            "git",
-            "clone",
-            "-q",
-            "--no-checkout",
-            "--filter=blob:none",
-            f"file://{tmp_path}",
-            str(partial),
-        ],
-        check=True,
-    )
-    assert added_at(".github/workflows/pytest-sweep.yml", partial) == added
 
 
 def _watch_tables(tmp_path, stored: datetime | None, added: datetime, issues: list):

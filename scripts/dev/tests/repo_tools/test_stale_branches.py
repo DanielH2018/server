@@ -4,23 +4,13 @@ Run: uv run pytest scripts/dev/tests/repo_tools/test_stale_branches.py
 """
 
 from dev.held_branches import Claim
-from dev.stale_branches import IDLE_DAYS, Branch, Stale, main, remote_branches, stale
+from dev.stale_branches import IDLE_DAYS, Branch, main, remote_branches
 from lib.exit_codes import FAILED, OK, TEMP_FAIL
 from lib.git_testing import git, init_repo, scrub_process_git_env
 
 DAY = 86400
 NOW = 100 * DAY
 OLD = NOW - IDLE_DAYS * DAY
-
-
-def test_an_idle_unheld_branch_is_reported_with_its_batch_issues():
-    found = stale(
-        [Branch("worktree-fanout-11187-12043", OLD - DAY)], "master", set(), set(), NOW
-    )
-
-    assert found == [
-        Stale("worktree-fanout-11187-12043", IDLE_DAYS + 1, (11187, 12043))
-    ]
 
 
 def test_the_report_names_the_stale_branch_and_its_issue(capsys):

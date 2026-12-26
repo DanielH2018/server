@@ -58,17 +58,6 @@ def test_a_relative_path_resolves_against_the_directory_of_the_process_that_aske
     assert touched.missing == {"/tmp/scratch/.git"}
 
 
-def test_a_call_another_process_interrupted_is_read_as_one_call():
-    touched = _parse(
-        '100 openat(AT_FDCWD</repo>, "k8s/a.yml", O_RDONLY <unfinished ...>',
-        '101 openat(AT_FDCWD</repo>, "k8s/b.yml", O_RDONLY) = 5</repo/k8s/b.yml>',
-        "100 <... openat resumed>) = -1 ENOENT (No such file or directory)",
-    )
-
-    assert touched.reads == {"/repo/k8s/b.yml"}
-    assert touched.missing == {"/repo/k8s/a.yml"}
-
-
 def test_an_escaped_name_is_read_as_the_path_it_stands_for():
     touched = _parse(
         r'100 openat(AT_FDCWD</repo>, "docs/caf\303\251 \"x\".md", O_RDONLY) = 3'

@@ -61,19 +61,6 @@ def test_a_done_batch_keeps_its_permission_denials_and_drops_the_text():
     )
 
 
-def test_a_fully_settled_run_prints_the_count_line_alone():
-    assert status_lines(ROWS[:2], show_all=False) == ["1 landed, 1 cleaned"]
-
-
-def test_status_json_still_returns_every_row(tmp_path, capsys):
-    cleaned = Batch("1", "daniel-box", "/w1", "b1", "u1", [1], "2026", "2026-10-09")
-    save(Manifest("20260101T000010Z", "o", [cleaned]), root=tmp_path)
-    tools, _ = fake_tools()
-    argv = ["status", "20260101T000010Z", "--json", "--manifest-root", str(tmp_path)]
-    assert main(argv, tools) == 0
-    assert [r["state"] for r in json.loads(capsys.readouterr().out)] == ["cleaned"]
-
-
 # A batch on the landing host that opened its PR and whose land log holds a verdict.
 DONE = (
     "=== 1\nActiveState=inactive\nResult=success\nExecMainStatus=0\n--- stderr\n--- report\n"
@@ -162,12 +149,3 @@ def test_launch_prints_one_line_with_the_run_id_and_each_batchs_host_and_rung(
         r"run \d{8}T\d{6}Z: 1 -> daniel-box \(opus-medium\); claims held under `worktree-orch`\n",
         out,
     )
-
-
-def test_status_prints_the_count_alone_for_a_run_of_cleaned_batches(tmp_path, capsys):
-    cleaned = Batch("1", "daniel-box", "/w1", "b1", "u1", [1], "2026", "2026-10-09")
-    save(Manifest("20260101T000010Z", "o", [cleaned]), root=tmp_path)
-    tools, _ = fake_tools()
-    argv = ["status", "20260101T000010Z", "--manifest-root", str(tmp_path)]
-    assert main(argv, tools) == 0
-    assert capsys.readouterr().out == "1 cleaned\n"

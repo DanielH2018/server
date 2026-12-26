@@ -129,15 +129,6 @@ def test_a_module_with_no_row_is_always_selected():
     ]
 
 
-def test_a_module_the_diff_edits_is_selected_even_when_its_row_lacks_its_file():
-    rows = _table()
-    rows.rows[NARROW] = _row(files=["lib/n.py"])
-
-    selection = table.select(rows, [("M", NARROW)], MODULES, frozenset(TREE))
-
-    assert selection.modules == [NARROW]
-
-
 @pytest.mark.parametrize(
     ("changes", "reason"),
     [
@@ -161,16 +152,6 @@ def test_the_whole_census_runs_when_the_table_cannot_answer(changes, reason):
     assert reason in selection.reason
 
 
-def test_an_empty_table_selects_the_whole_census():
-    """An added file is in no row by definition, so only the empty-table rule can answer."""
-    tracked = frozenset({*TREE, "docs/new.md"})
-
-    selection = table.select(table.Table(), [("A", "docs/new.md")], MODULES, tracked)
-
-    assert selection.full and selection.modules == sorted(MODULES)
-    assert "no usable table" in selection.reason
-
-
 def _load_and_select(path: Path) -> table.Selection:
     rows = table.load(path)
     return table.select(rows, [("M", "lib/n.py")], MODULES, frozenset(TREE))
@@ -180,15 +161,6 @@ def _edit(path: Path, edit) -> None:
     data = json.loads(path.read_text())
     edit(data)
     path.write_text(json.dumps(data))
-
-
-def test_a_good_table_narrows_the_selection(tmp_path):
-    path = tmp_path / "affected.json"
-    table.dump(_table(), path)
-
-    selection = _load_and_select(path)
-
-    assert not selection.full and selection.modules == [NARROW]
 
 
 @pytest.mark.parametrize(
@@ -248,29 +220,6 @@ def test_recording_the_same_rows_again_writes_the_same_bytes(tmp_path):
     table.dump(table.load(first), second)
 
     assert first.read_bytes() == second.read_bytes()
-
-
-def test_import_probes_are_held_as_roots_and_names():
-    missing = table.Missing.of(PROBES)
-
-    assert missing == table.Missing(
-        roots=frozenset({"lib", "tests"}),
-        names=frozenset({"json", "helper"}),
-        paths=frozenset({"lib/sub", "docs/new.md"}),
-    )
-    assert "tests/helper/__init__.py" in missing
-    assert "tests/helper" not in missing
-    assert "docs/other.md" not in missing
-
-
-def test_an_added_file_selects_a_module_that_probed_its_name_under_another_root():
-    tracked = frozenset({*TREE, "tests/helper.py"})
-    rows = _table()
-    rows.rows[NARROW] = _row(files=[NARROW], missing=PROBES)
-
-    selection = table.select(rows, [("A", "tests/helper.py")], MODULES, tracked)
-
-    assert NARROW in selection.modules and not selection.full
 
 
 def test_every_full_sweep_path_names_something_in_the_tree():

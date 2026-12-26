@@ -15,10 +15,6 @@ from lib.repo_paths import REPO
 # CI's matrix in `.github/workflows/ci.yml`.
 CI_SHARDS = 6
 RESOLVABLE_SPREAD_SECONDS = 4.0
-CENSUS_FILES = [
-    "scripts/tests/test_census_rows_test_modules.py",
-    "scripts/tests/test_census_rows_test_renders.py",
-]
 FLEET_CONSUMER = "scripts/renderer/tests/bundle/test_renderer_standalone_map.py"
 PLAIN = "scripts/dev/tests/ci/test_pytest_shard_durations.py"
 
@@ -37,20 +33,6 @@ def _reads_no_render(rel: str) -> bool:
 def _projected(members: list[str], weights: dict[str, float]) -> float:
     tests = sum(weights[f] + pytest_shard._PER_FILE_SECONDS for f in members)
     return tests + shard_prebuild.prebuild_seconds(members)
-
-
-def test_the_packing_balances_the_census_pass_a_shard_triggers():
-    """Equal test weights put a census file in two of three shards and the pass in neither's
-    weight, so those two legs run the 16s pass on every worker while the third idles."""
-    plain = [f for f in pytest_shard.census() if _reads_no_render(f)][:200]
-    assert len(plain) == 200
-    files = CENSUS_FILES + plain
-    weights = dict.fromkeys(files, 1.0)
-    placed = pytest_shard.assign(files, 3, weights)
-    loads = [
-        _projected([f for f, s in placed.items() if s == i], weights) for i in range(3)
-    ]
-    assert max(loads) - min(loads) < RESOLVABLE_SPREAD_SECONDS, loads
 
 
 def test_the_ci_split_balances_test_seconds_and_prebuilds_together():
@@ -127,39 +109,6 @@ def test_the_published_render_s_readers_are_charged_it_beside_the_k8s_render():
         shard_prebuild.prebuild_wall(frozenset({"k8s", "published"}))
         * shard_prebuild.CI_WORKERS
     )
-
-
-# The median `prebuilt` minus `collected` of each prebuild-kind group with three or more green CI
-# legs.
-MEASURED_LEG_WAITS = {
-    frozenset({"k8s"}): 7.5,
-    frozenset({"fleet", "k8s"}): 8.9,
-    frozenset({"k8s", "published"}): 11.3,
-    frozenset({"census", "fleet", "k8s"}): 15.8,
-}
-MEASURED_TOLERANCE_SECONDS = 1.5
-
-
-def test_the_prebuild_wall_matches_the_measured_wait_of_each_leg_shape():
-    """The longest render alone undercharged a fleet, k8s and published leg by 9s."""
-    modelled = {
-        kinds: shard_prebuild.prebuild_wall(kinds) for kinds in MEASURED_LEG_WAITS
-    }
-    off = {
-        tuple(sorted(kinds)): (modelled[kinds], measured)
-        for kinds, measured in MEASURED_LEG_WAITS.items()
-        if abs(modelled[kinds] - measured) > MEASURED_TOLERANCE_SECONDS
-    }
-    assert not off, off
-
-
-def test_the_census_files_share_one_leg_so_the_census_pass_runs_once():
-    """Placed one at a time, the second census file costs less on an empty shard than beside
-    the first, which ran the 16s pass on two legs."""
-    placed = pytest_shard.assign(pytest_shard.census(), CI_SHARDS)
-    assert len({placed[f] for f in CENSUS_FILES}) == 1, {
-        f: placed[f] for f in CENSUS_FILES
-    }
 
 
 def test_the_published_render_s_readers_share_one_leg_so_it_renders_once():

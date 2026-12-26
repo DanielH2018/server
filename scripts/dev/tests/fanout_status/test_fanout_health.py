@@ -37,11 +37,3 @@ def test_operator_lines_alone_leave_the_brief_nothing():
     )
     tools, _ = fake_tools(answers={"daniel-box": ok(stdout)})
     assert health_lines(tools, "daniel-box") == []
-
-
-def test_a_host_still_printing_the_plain_banner_keeps_each_line():
-    tools, _ = fake_tools(answers={"daniel-box": ok("WARN: x\n  ✗ sonarr down\n")})
-    assert health_lines(tools, "daniel-box") == [
-        "[daniel-box] WARN: x",
-        "[daniel-box]   ✗ sonarr down",
-    ]

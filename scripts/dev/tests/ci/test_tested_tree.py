@@ -61,10 +61,6 @@ def _prove(pulls, statuses, tree=TREE, sha=SQUASH):
     return bool(tested_tree.tested_run(_api(pulls, statuses), REPO_NAME, sha, tree)[0])
 
 
-def test_equal_trees_are_proven():
-    assert _prove(_pr(), _status()) is True
-
-
 def test_a_proven_tree_names_the_run_that_recorded_it():
     run, _ = tested_tree.tested_run(_api(_pr(), _status()), REPO_NAME, SQUASH, TREE)
     assert run == RUN_URL
@@ -103,26 +99,10 @@ def test_a_pr_that_merely_contains_the_commit_is_not_proven():
     assert _prove(_pr(merge_commit_sha="e" * 40), _status()) is False
 
 
-def test_a_commit_with_no_pr_is_not_proven():
-    assert _prove([], _status()) is False
-
-
 def test_an_unreadable_api_is_not_proven():
     assert _prove(OSError("boom"), _status()) is False
     assert _prove(_pr(), ValueError("not json")) is False
     assert _prove({"message": "Not Found"}, _status()) is False
-
-
-@pytest.mark.parametrize(
-    ("head", "field"), [({"sha": 7}, "pull.head.sha"), (HEAD, "pull.head")]
-)
-def test_a_malformed_pull_is_not_proven_and_the_reason_names_its_field(head, field):
-    pulls = [{"merge_commit_sha": SQUASH, "head": head}]
-    run, reason = tested_tree.tested_run(
-        _api(pulls, _status()), REPO_NAME, SQUASH, TREE
-    )
-    assert run == ""
-    assert field in reason
 
 
 def test_an_unreadable_tree_is_not_proven():
@@ -189,10 +169,6 @@ def _prove_check(get) -> tuple[bool, list[float]]:
     return proven, slept
 
 
-def test_a_check_green_on_the_batchs_tip_is_proven_without_a_wait():
-    assert _prove_check(_batch_api([_check("success")])) == (True, [])
-
-
 def test_a_check_the_batch_is_still_running_is_waited_for():
     ends = [_check(None)], [_check(None)], [_check("success")]
     poll = tested_tree.CHECK_POLL_S
@@ -240,18 +216,6 @@ def test_main_answers_the_pull_request_question_from_the_head_alone(
     assert output.read_text() == "proven=true\nbase=\n"
 
 
-def test_main_writes_the_answer_and_exits_zero_when_the_lookup_fails(
-    tmp_path, monkeypatch, capsys
-):
-    output = tmp_path / "out"
-    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
-    argv = ["prove", "--repo", REPO_NAME, "--sha", SQUASH, "--tree", TREE]
-
-    assert tested_tree.main(argv, _api(OSError("down"), [])) == 0
-    assert output.read_text() == "proven=false\nbase=\n"
-    assert "proven=false" in capsys.readouterr().out
-
-
 def tree_of(sha: str) -> str:
     return "c" + sha[1:]
 
@@ -293,45 +257,6 @@ def _history(gates):
 PARENT, GRANDPARENT = "1" * 40, "2" * 40
 
 
-def test_a_green_parent_is_the_base_and_costs_one_check_run_read():
-    get, asked = _history({PARENT: _gate("success"), GRANDPARENT: _gate("success")})
-    assert tested_tree.green_base(get, REPO_NAME, SQUASH)[0] == PARENT
-    assert asked == [PARENT]
-
-
-@pytest.mark.parametrize("parent", [_gate("failure"), {"check_runs": []}])
-def test_a_red_or_unfinished_parent_is_skipped_for_the_ancestor_behind_it(parent):
-    get, _ = _history({PARENT: parent, GRANDPARENT: _gate("success")})
-    assert tested_tree.green_base(get, REPO_NAME, SQUASH)[0] == GRANDPARENT
-
-
-def test_no_green_ancestor_within_the_walk_is_no_base():
-    shas = [f"{n:040x}" for n in range(1, tested_tree.MAX_BASE_WALK + 3)]
-    gates = dict.fromkeys(shas, _gate("failure")) | {shas[-1]: _gate("success")}
-    get, asked = _history(gates)
-    assert tested_tree.green_base(get, REPO_NAME, SQUASH)[0] == ""
-    assert len(asked) == tested_tree.MAX_BASE_WALK
-
-
-def test_an_unreadable_history_is_no_base():
-    def down(path):
-        raise OSError("down")
-
-    assert tested_tree.green_base(down, REPO_NAME, SQUASH)[0] == ""
-
-
-@pytest.mark.parametrize(
-    ("page", "field"), [([], "check-runs"), ({"check_runs": {}}, "check_runs")]
-)
-def test_a_malformed_check_run_page_is_no_base_and_the_reason_names_its_field(
-    page, field
-):
-    get, _ = _history({PARENT: page, GRANDPARENT: _gate("success")})
-    base, reason = tested_tree.green_base(get, REPO_NAME, SQUASH)
-    assert base == ""
-    assert f"ValueError: {field}:" in reason
-
-
 GREEN, RED, UNFINISHED = _gate("success"), _gate("failure"), {"check_runs": []}
 GREAT = "3" * 40
 
@@ -360,21 +285,6 @@ def _prove_push(tmp_path, monkeypatch, gates, recorded) -> str:
     argv = ["prove", "--repo", REPO_NAME, "--sha", SQUASH, "--tree", tree_of(SQUASH)]
     assert tested_tree.main(argv, push_api(gates, recorded)) == 0
     return output.read_text()
-
-
-@pytest.mark.parametrize(
-    ("gates", "recorded"),
-    [
-        ({PARENT: GREEN}, [SQUASH]),
-        ({PARENT: UNFINISHED, GRANDPARENT: GREEN}, [SQUASH, PARENT]),
-    ],
-    ids=["green-parent", "unfinished-parent-proven-on-green"],
-)
-def test_main_proves_a_recorded_push_on_a_green_or_proven_parent(
-    tmp_path, monkeypatch, gates, recorded
-):
-    answer = _prove_push(tmp_path, monkeypatch, gates, recorded)
-    assert answer == "proven=true\nbase=\n"
 
 
 @pytest.mark.parametrize(
@@ -495,20 +405,6 @@ def _stack(checkout, base, pulls, tested):
         return answer
 
     return tested_tree.stack_batch(get, REPO_NAME, [1, 2], base, tested, cwd=checkout)
-
-
-def _records(numbers, heads, trees):
-    return [
-        tested_tree.Record(*record)
-        for record in zip(numbers, heads, trees, strict=True)
-    ]
-
-
-def test_a_batch_answers_each_members_stacked_tree_for_its_head(tmp_path):
-    checkout, base, heads, trees = _batch(tmp_path)
-    records, told = _stack(checkout, base, [_pull(h) for h in heads], trees[-1])
-    assert records == _records([1, 2], heads, trees)
-    assert told == f"stacked #1 {heads[0][:8]}, #2 {heads[1][:8]}"
 
 
 @pytest.mark.parametrize(

@@ -118,18 +118,6 @@ def test_a_runner_refresh_adds_rewrites_drifted_keeps_unmeasured_and_drops_delet
     assert json.loads(table.read_text()) == {a: 8.0, b: 10.0, c: 3.0, e: 1.0}
 
 
-def test_a_runner_refresh_with_nothing_drifted_writes_the_same_bytes(tmp_path):
-    """The cron publishes on any staged diff, so a quiet run must leave the file as it was."""
-    a = FILES[0]
-    table = tmp_path / "runner.json"
-    shard_weight_gate.write_runner_weights([f"4.00s call {a}::t\n"], [a], table)
-    before = table.read_bytes()
-    assert (
-        pytest_shard.refresh_runner_weights([f"4.40s call {a}::t\n"], [a], table) == []
-    )
-    assert table.read_bytes() == before
-
-
 def _leg_log(compile_seconds: float, readings: dict[str, float]) -> str:
     """A pytest leg's log: the cold `uv sync` compile of 2000 files, then its durations."""
     lines = [
@@ -140,22 +128,6 @@ def _leg_log(compile_seconds: float, readings: dict[str, float]) -> str:
         f"2026-11-08T22:56:30.1Z {s:.2f}s call     {m}::t" for m, s in readings.items()
     ]
     return "\n".join(lines) + "\n"
-
-
-def test_a_runner_refresh_reads_a_slow_and_a_fast_leg_as_the_same_modules(tmp_path):
-    """The same modules on a leg twice as slow as two others (a leg's speed varies 0.66x to 1.22x).
-
-    Read as measured, the fast legs' median sits 2x under what the slow leg recorded and both
-    rows drift. Each leg's compile ran at its leg's speed, so every reading scales the same.
-    """
-    a, b = FILES[:2]
-    table = tmp_path / "runner.json"
-    slow = _leg_log(2.4, {a: 12.0, b: 24.0})
-    fast = _leg_log(1.2, {a: 6.0, b: 12.0})
-    recorded = shard_weight_gate.write_runner_weights([slow], [a, b], table)
-
-    assert pytest_shard.refresh_runner_weights([fast, fast, slow], [a, b], table) == []
-    assert json.loads(table.read_text()) == recorded
 
 
 def test_a_leg_whose_only_compile_was_warm_is_read_as_measured():

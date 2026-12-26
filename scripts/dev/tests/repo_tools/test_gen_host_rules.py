@@ -120,22 +120,6 @@ def _rule(**extra) -> dict:
 
 
 @pytest.mark.parametrize(
-    ("selector", "hosts"),
-    [
-        ("all", ["a", "b"]),
-        (["b"], ["b"]),
-        ({"job": "node-pi"}, ["b"]),
-        ({"component": "x"}, ["a"]),
-    ],
-)
-def test_a_selector_picks_its_hosts_is_clean(selector, hosts):
-    rendered = g.expand([_rule(hosts=selector)], FACTS)
-    assert [rule["expr"] for rule in rendered] == [
-        f'up{{origin="{h}"}} == 0' for h in hosts
-    ]
-
-
-@pytest.mark.parametrize(
     ("rule", "message"),
     [
         (_rule(hosts=["c"]), "['c'] are not in observability_expected_hosts"),

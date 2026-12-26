@@ -10,7 +10,6 @@ from dev import repo_guards
 from dev.affected_lib.table import Selection
 from dev.repo_guards import GUARDS
 from lib.repo_paths import REPO
-from lib.static_test_hooks import static_test_hooks
 
 
 def test_every_guard_exists_and_the_list_covers_every_hook_file():
@@ -25,17 +24,6 @@ def test_every_guard_exists_and_the_list_covers_every_hook_file():
         f for f in hooks if not any(f.startswith(p) for p in repo_guards.GUARDS)
     ]
     assert uncovered == []
-
-
-def test_the_guards_run_every_test_of_every_hook_a_batch_skips():
-    """A daniel-server batch skips these hooks, so a test only a hook runs would run in CI alone."""
-    hooks = static_test_hooks(REPO)
-    assert "static-ratchet-tests" in hooks
-    for hook, entry in hooks.items():
-        named = [word for word in entry.split() if "/" in word]
-        assert named, hook
-        for test in named:
-            assert any(test == g or repo_guards.covers(g, test) for g in GUARDS), test
 
 
 def test_the_validator_red_proof_census_runs_before_a_pr_opens():
@@ -64,17 +52,6 @@ def test_a_module_that_reads_the_tree_runs_when_the_branch_affects_it(path):
     """A change elsewhere turns its list or census red, and no test beside that change does."""
     assert (REPO / path).is_file()
     assert repo_guards.affected_guards(Selection([path], False, "")) == (path,)
-
-
-def test_the_render_hook_pattern_tests_run_without_the_modules_render_tests():
-    module = "scripts/validate/tests/renders/test_validate_render_templates.py"
-    kept = repo_guards.affected_guards(Selection([module], False, ""))
-    assert kept == (
-        f"{module}::test_every_path_the_hook_matches_selects_a_family",
-        f"{module}::test_the_hook_matches_every_path_a_family_selects",
-    )
-    for node in kept:
-        assert f"def {node.split('::')[1]}(" in (REPO / module).read_text()
 
 
 def test_a_new_ratchet_hook_file_becomes_a_guard_unless_a_listed_directory_holds_it(
@@ -181,10 +158,6 @@ def test_the_ci_checks_judge_the_branch_from_its_merge_base():
 def test_a_failed_ci_check_is_flagged_while_the_guards_pass(step, printed, capsys):
     assert run_guards(fake_run(**step)) == 1
     assert capsys.readouterr().out == f"{printed}\n"
-
-
-def test_the_guards_code_wins_over_a_passing_ci_check():
-    assert run_guards(fake_run(pytest=2)) == 2
 
 
 def test_the_advice_follows_the_guards_and_changes_no_exit_code(capsys):

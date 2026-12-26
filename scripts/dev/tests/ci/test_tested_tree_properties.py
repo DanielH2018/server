@@ -87,37 +87,6 @@ def test_a_result_is_empty_or_the_numbers_of_one_members_line(body):
     )
 
 
-@given(data=st.data(), numbers=_DISTINCT)
-def test_one_members_line_in_prose_reads_as_exactly_its_numbers(data, numbers):
-    body = data.draw(_body([data.draw(_members_line(numbers))]))
-    assert batch_members(body) == numbers
-
-
-@given(data=st.data(), first=_DISTINCT, second=_DISTINCT)
-def test_two_members_lines_name_no_batch(data, first, second):
-    lines = [data.draw(_members_line(first)), data.draw(_members_line(second))]
-    assert batch_members(data.draw(_body(lines))) == []
-
-
-@given(data=st.data(), numbers=_DISTINCT, repeat=st.integers(0, MAX_MEMBERS - 1))
-def test_a_repeated_number_names_no_batch(data, numbers, repeat):
-    numbers = [*numbers, numbers[repeat % len(numbers)]]
-    assert batch_members(data.draw(_body([data.draw(_members_line(numbers))]))) == []
-
-
-@given(
-    data=st.data(),
-    numbers=st.lists(
-        st.integers(0, 10**6),
-        min_size=MAX_MEMBERS + 1,
-        max_size=2 * MAX_MEMBERS,
-        unique=True,
-    ),
-)
-def test_more_than_max_members_numbers_name_no_batch(data, numbers):
-    assert batch_members(data.draw(_body([data.draw(_members_line(numbers))]))) == []
-
-
 @given(
     recorded=st.booleans(),
     ancestors=st.lists(

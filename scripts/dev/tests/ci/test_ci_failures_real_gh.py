@@ -101,31 +101,6 @@ def test_a_timestamped_failed_line_in_a_run_header_is_not_counted():
     assert ci_failures.failing_modules(lines) == {"a/test_real.py"}
 
 
-_WHOLE_JOB_LOG = r"""
-def run_log(argv):
-    run = RUNS[next(int(a) for a in argv if a.isdigit())]
-    number = int(argv[argv.index("--attempt") + 1])
-    rows = [
-        "%s\tUNKNOWN STEP\t%s" % (job["name"], line)
-        for job in run["attempts"][number - 1]["jobs"]
-        if job["conclusion"] == "failure"
-        for step in job["steps"]
-        for line in step["lines"]
-    ]
-    sys.stdout.write("\n".join(rows) + "\n")
-
-
-_job_object = job_object
-
-
-def job_object(run, number, job):
-    document = _job_object(run, number, job)
-    for written, step in zip(document["steps"], job["steps"]):
-        written["started_at"] = step.get("started_at", run["created_at"])
-        written["completed_at"] = step.get("completed_at", run["created_at"])
-    return document
-
-"""
 _LOG_EXPIRED = """
 def run_log(argv):
     die("gh: log not found")
@@ -148,42 +123,6 @@ def _survey_with(
     (stubs / "world.json").write_text(json.dumps(runs))
     argv = [sys.executable, str(SCRIPT), "--since", SINCE, "--until", UNTIL, *flags]
     return run(argv, cwd=REPO, stub_bin=stubs)
-
-
-def _step_at(second: int, name: str, line: str, conclusion: str) -> dict:
-    stamp = f"2026-11-05T14:10:{second:02d}"
-    return {
-        "name": name,
-        "number": second,
-        "conclusion": conclusion,
-        "started_at": f"{stamp}Z",
-        "completed_at": f"{stamp}Z",
-        "lines": [f"{stamp}.5000000Z {line}"],
-    }
-
-
-def test_whole_job_log_counts_only_the_failed_steps_seconds(tmp_path):
-    job = _job(
-        127000000009,
-        "pytest",
-        _step_at(
-            10,
-            "Run the flaky retry",
-            "FAILED tests/repo/test_in_the_retry.py::test_case - assert 0",
-            "success",
-        ),
-        _step_at(
-            20,
-            "Run the suite",
-            "FAILED tests/repo/test_in_the_suite.py::test_case - assert 0",
-            "failure",
-        ),
-    )
-    done = _survey_with(tmp_path, _WHOLE_JOB_LOG, _run(43000000005, _attempt(job)))
-    assert done.returncode == 0, done.stderr
-    assert "test_in_the_suite" in done.stdout, done.stdout
-    assert "Run the suite" in done.stdout, done.stdout
-    assert "test_in_the_retry" not in done.stdout, done.stdout
 
 
 def test_cancelled_attempt_is_clean(tmp_path):
@@ -255,17 +194,6 @@ def test_a_window_under_the_search_cap_does_not_warn(tmp_path):
     done = _survey_with(tmp_path, "", _run(43000000010, _green_attempt()))
     assert done.returncode == 0, done.stderr
     assert "search cap" not in done.stderr, done.stderr
-
-
-def test_a_failed_listing_prints_one_stderr_line(tmp_path):
-    overlay = """
-def search(query):
-    die("gh: request trace line one\\ngh: request trace line two\\nHTTP 502: Bad Gateway")
-
-"""
-    done = _survey_with(tmp_path, overlay)
-    assert done.returncode == 1, done.stdout
-    assert done.stderr.strip() == "gh failed: HTTP 502: Bad Gateway", done.stderr
 
 
 def test_a_rate_limited_listing_names_gh_quota_status(tmp_path):

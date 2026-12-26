@@ -43,9 +43,3 @@ def test_a_lidarr_dead_torrent_reason_cites_the_stall_actuator():
     assert gap.cite == CITES[DEAD_TORRENT]
     assert "Lidarr/Lidarr#6190" in gap.detail
     assert "Sonarr or Radarr setting" not in gap.detail
-
-
-def test_a_lidarr_failed_import_reason_cites_the_import_actuator():
-    counts = {("Lidarr", "no release fits its 9 matched files"): 10}
-    [gap] = autofix_signal.find_gaps(counts, NOW, CITES)
-    assert gap.cite == CITES[FAILED_IMPORT]

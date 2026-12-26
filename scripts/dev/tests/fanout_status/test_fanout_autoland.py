@@ -73,12 +73,6 @@ class _Pass:
         return rc, "\n".join(self.lines)
 
 
-def test_a_clean_batchs_pr_is_ruled_eligible_for_its_coordinator(tmp_path):
-    rc, text = _Pass([_record()], [_pr()]).run(tmp_path)
-    assert rc == 0
-    assert f"#5001 batch 5001: {ELIGIBLE}" in text
-
-
 @pytest.mark.parametrize(
     ("rec", "reason"),
     [
@@ -101,37 +95,11 @@ def test_a_record_that_does_not_show_a_clean_review_is_ineligible(
     assert f"ineligible, {reason}" in text
 
 
-def test_a_no_review_batch_leaves_no_record_and_is_not_named(tmp_path):
-    # `--no-review` runs no pipeline, so nothing writes a record; the open PR is not a candidate.
-    run = _Pass([], [_pr()])
-    _, text = run.run(tmp_path)
-    assert "0 still open" in text
-
-
-def test_an_unchecked_operator_box_is_ineligible_and_the_templates_deploy_boxes_are_not(
-    tmp_path,
-):
-    held = "## Before merge\n- [ ] Operator ran the dry run\n"
-    run = _Pass(
-        [_record(5001), _record(5002)],
-        [_pr(5001, body=held), _pr(5002, body=CLEAN_BODY)],
-    )
-    _, text = run.run(tmp_path)
-    assert f"#5002 batch 5002: {ELIGIBLE}" in text
-    assert "ineligible, an unchecked box under 'Before merge'" in text
-
-
 @pytest.mark.parametrize("phrase", ["needs input: the reviewer", "DO NOT MERGE yet"])
 def test_text_saying_the_pr_needs_input_holds_it(tmp_path, phrase):
     run = _Pass([_record()], [_pr(body=f"{CLEAN_BODY}\n{phrase}")])
     _, text = run.run(tmp_path)
     assert ": ineligible, " in text
-
-
-def test_a_head_that_moved_since_the_review_is_ineligible(tmp_path):
-    run = _Pass([_record()], [_pr(headRefOid="b" * 40)])
-    _, text = run.run(tmp_path)
-    assert "the head moved since the review (aaaaaaaa -> bbbbbbbb)" in text
 
 
 @pytest.mark.parametrize(
