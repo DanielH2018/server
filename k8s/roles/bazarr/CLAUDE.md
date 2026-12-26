@@ -6,7 +6,7 @@ shared conventions.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=bazarr` gates the rollout
-- **Images:** `ghcr.io/danielh2018/bazarr` (built here), `python` (`k8s_python_image`)
+- **Image:** `ghcr.io/danielh2018/bazarr` (built here)
 - **Route:** `bazarr.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** `bazarr-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
   (media-local))
@@ -50,7 +50,7 @@ shared conventions.
   can carry it and nothing in this role sets it. It must hold the route's host: the entry's `hostname`
   (`bazarr`), then `.local.`, then the `domain` of `estate/vars.yml`, so
   `bazarr` followed by `.local.<domain>` with the domain filled in. It must also hold
-  `bazarr.homelab.svc.cluster.local` (monitor-bridge and `bazarr-providers-check` dial
+  `bazarr.homelab.svc.cluster.local` (monitor-bridge dials
   it) and `localhost`. The probes send `localhost` through
   `scripts/renderer/builders/servarr.py:PROBE_HOST_HEADER`. Bazarr does not admit it on its own,
   so without that entry the liveness probe restarts the pod in a loop. An empty list turns the
@@ -66,53 +66,12 @@ shared conventions.
   `tests/services/apps/test_arr_apps_run_read_only.py` holds both halves. The LSIO base pin
   lives in the Dockerfile's `FROM`, so a base bump is a Renovate PR on that file.
 
-## Subtitle providers — PVC state, checked daily against a list in the defaults
+## Subtitle providers — PVC state that nothing checks
 
-**Nothing in this role configures providers.** Bazarr keeps the selection in its own database
-on the `bazarr-config` PVC, so a grep of the tree proves nothing about the live set. The
-`bazarr-providers-check` CronJob (`k8s/roles/bazarr/builder.py:providers_check_cronjob`, 06:47 UTC) runs
-`files/providers_check.py`. It reads `general.enabled_providers` from `GET /api/system/settings`,
-compares it with `bazarr_k8s_subtitle_providers` in `defaults/main.yml`, and logs one
-`bazarr-providers-check: <verdict>` line. Read it with
-`uv run python scripts/diagnostics/probe.py loki-query '{container="bazarr-providers-check"}' --since 48h`.
-Drift exits 0 and pages nobody; an unreachable API or a rejected key leaves the Job Failed.
-`flux_cronjob_gates` names the CronJob, so Flux runs a copy as a verify gate once bazarr is Ready,
-and a failed copy holds the revision. The check never writes to Bazarr. After a deliberate change in the UI, edit the list in the defaults.
-The API key reaches the pod as a whole `X-API-KEY: <key>` header
-(`k8s/roles/bazarr/builder.py:providers_check_secret` says why it is not the bare key). The check covers
-providers only, not the language profile or `minimum_score`.
-
-The table below is the reading from the day the check was added.
-
-Read from the live API on **2026-09-10** (`GET /api/system/settings` -> `general.enabled_providers`,
-cross-checked against `GET /api/providers`, authed with the SOPS `bazarr_api_key`):
-
-| Provider | Status |
-|---|---|
-| `opensubtitlescom` | Good (account `danielh2018`) |
-| `gestdown` (renamed `subvault` by Bazarr 1.6.3) | Good |
-| `supersubtitles` | Good |
-
-One language profile, `English`, with no cutoff and no forced/HI variants.
-
-**jimaku.cc is Japanese-only.** It was enabled once to find English anime subtitles and
-reverted, so do not recommend it for English. `minimum_score` drops a subtitle whose release
-does not match the file. When an anime episode has no English subtitle, grab a release with
-English softsubs, which configarr's custom formats prefer
-(`k8s/roles/configarr/CLAUDE.md`), rather than lowering the score.
-
-To re-read it, query the pod directly rather than through Traefik — the route is behind
-Authelia and an API key does not satisfy that middleware:
-
-```bash
-curl -sS -H "Host: localhost" -H "X-API-KEY: <bazarr_api_key>" http://<pod-ip>:6767/api/providers
-```
-
-### Whisper is not adopted
-
-Whisper transcribes the audio when no published subtitle exists. The three providers left nothing
-missing on 2026-09-10, and Whisper needs an ASR sidecar and a CPU budget on `daniel-box`. Revisit
-it when `GET /api/episodes/wanted` or `GET /api/movies/wanted` stays non-zero.
+**Nothing in this role configures or checks providers.** Bazarr keeps the selection in its own
+database on the `bazarr-config` PVC, so a grep of the tree proves nothing about the live set.
+The role is retiring, so the daily providers check is gone; `verify(ctx)` in
+`k8s/roles/bazarr/builder.py:verify` stays to empty `bazarr-verify`.
 
 ## Editing
 
