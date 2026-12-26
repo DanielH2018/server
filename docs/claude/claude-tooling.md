@@ -330,16 +330,6 @@ apart. A journal that `journalctl` hides from a user outside `adm` and `systemd-
 exits 75 rather than reading as a unit that never ran. `--dry-run` prints the command and the plan it
 would send.
 
-`lander [--pr N] [--since 6h]` reports the daniel-server batch lander on daniel-box
-(`probe_lib/lander.py`). It prints the newest pass with its `eligible` or `ineligible` line
-per PR, each landing the lander started with its exit code and `VERDICT:` line, and every
-other PR a pass in the window named, with the newest line about it. The verdict is about the
-lander, not the PRs. It exits 1 when the unit is not installed, when its newest run failed,
-when no pass ran within two timer periods plus `TimeoutStartSec`, or when the newest pass
-could not read daniel-server or GitHub. The landing logs sit under the operator's home. The
-agent user cannot list them, so that section says unreadable and the verdict stands on the
-journal alone.
-
 `builder [-n 5] [--since 24h]` reports the host-package builder on daniel-box
 (`probe_lib/builder.py`). It prints the reason and commit from `homelab_builder.prom`, the age
 of the last fetch, every version `homelab_repo.prom` says the repository serves, the newest

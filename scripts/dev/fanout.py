@@ -39,7 +39,11 @@ COMMANDS = (
         "run one `launch --review` batch: implement, review, fix, land",
     ),
     ("stats", "review_stats", "sum the fan-out review records"),
-    ("land-server", "autoland", "land the safe PRs of finished daniel-server batches"),
+    (
+        "land-server",
+        "autoland",
+        "say who each finished daniel-server batch's PR waits on",
+    ),
     (
         "board",
         "batch_board",

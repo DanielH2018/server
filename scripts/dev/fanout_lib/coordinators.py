@@ -3,12 +3,12 @@
 A sub-coordinator locks its worktree with `lib.worktrees.COORDINATOR_LOCK` and its project's
 title, and launches its batches under that worktree's branch. When its session dies, the
 lock, the runs and the claims all stand, so a replacement session rebuilds the project. But
-its `parked` batches and the PRs the server lander holds wait on a session that is gone, and
+its `parked` batches and its unlanded PRs wait on a session that is gone, and
 the root coordinator can start the replacement only on a turn the operator types.
 
 `projects` is the one read of which projects exist and which have no live session. Two
-callers print or page from it: `session-health.py --sessions`, and each pass of the server
-lander (`autoland.main`), which is the timer that already reads fan-out state. No session
+callers print or page from it: `session-health.py --sessions`, and each pass of the ruling
+timer (`autoland.main`), which is the timer that already reads fan-out state. No session
 polls for it.
 """
 
@@ -33,7 +33,7 @@ from lib.worktrees import (
     primary_checkout,
 )
 
-# The lander's record of the projects it has seen orphaned, in its state directory.
+# The timer's record of the projects it has seen orphaned, in its state directory.
 PAGES_FILE = "coordinator-pages.json"
 
 
@@ -76,8 +76,8 @@ def projects(
 
     A project is a worktree whose lock names one. A project the operator ended is unlocked
     (`.claude/skills/coordinate/SKILL.md`, *Ending a project*), so it is not listed. A
-    waiting batch is one `status.held_batches` returns: `parked`, a PR the server lander
-    will not land, or a running batch `throttled` over its MemoryHigh. That read asks each
+    waiting batch is one `status.held_batches` returns: `parked`, a PR no
+    landing took, or a running batch `throttled` over its MemoryHigh. That read asks each
     batch's host and never GitHub.
 
     Args:
@@ -224,7 +224,7 @@ def report(
     dry_run: bool = False,
     read: Callable[[], list[Project]] = projects,
 ) -> None:
-    """One lander pass's coordinator check. A failed read or write is a line, never a raise."""
+    """One pass's coordinator check. A failed read or write is a line, never a raise."""
     try:
         page_orphaned(read(), state / PAGES_FILE, out, dry_run=dry_run)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:

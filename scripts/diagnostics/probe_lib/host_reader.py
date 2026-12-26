@@ -1,14 +1,14 @@
 """One read of a host's journal, files and unit state, made in a single process on that host.
 
-`probe.py builder`, `lander` and `unit` each read state that lives on one host: a system unit's
-journal, a textfile, a landing log, a timer's next trigger.
+`probe.py builder` and `unit` each read state that lives on one host: a system unit's
+journal, a textfile, a timer's next trigger.
 Every such read goes through `read_host`, which runs `READER` there with `python3 -I -` and
 parses the one JSON document it prints. On the host itself that is a local process; anywhere
 else it is ONE ssh call, because `ufw limit ssh` refuses a sixth connection in 30 seconds. A
 read of daniel-pi from a host other than daniel-box makes that call through daniel-box.
 
 `READER` is stdlib-only. `read_host` writes the plan into it as a string literal, because
-`python3 -` reads the whole of stdin as the program. A plan is a JSON object with any of five
+`python3 -` reads the whole of stdin as the program. A plan is a JSON object with any of four
 keys:
 
 - `journal`: `{key: [unit, since, until]}`, or `[unit, since, until, by, lines]`. Each read is
@@ -22,11 +22,9 @@ keys:
 - `timers`: timer units whose `systemctl list-timers -o json` row to return, null for one
   systemd does not list. Its `next` is wall-clock microseconds even for a monotonic timer,
   whose `NextElapseUSecRealtime` property is empty.
-- `logs`: `[directory, glob, since_epoch]`. Each match newer than the cutoff returns its
-  `VERDICT:` line, its `.rc` text and whether the pid in its `.pid` is alive.
 
-ABSENT IS NOT UNREADABLE. A file or a log directory reports `absent`,
-`unreadable` or `ok`, never an empty value for a read that failed. A journal read by a user
+ABSENT IS NOT UNREADABLE. A file reports `absent`, `unreadable` or `ok`,
+ never an empty value for a read that failed. A journal read by a user
 outside `adm` and `systemd-journal` exits 0 with no entries and a hint on stderr, which would
 read as "the unit never ran"; `journal_entries` raises `observability.Unreadable` on that hint.
 """
@@ -46,7 +44,7 @@ BOX = "daniel-box"
 READ_TIMEOUT_S = 90
 
 READER = r"""
-import fnmatch, json, os, pwd, subprocess
+import json, os, pwd, subprocess
 plan = json.loads(__PLAN__)
 out = {"host": os.uname().nodename, "user": pwd.getpwuid(os.getuid()).pw_name}
 
@@ -85,45 +83,6 @@ def text(path):
     except OSError as exc:
         return {"status": "unreadable", "error": str(exc)}
 
-def alive(pid_text):
-    try:
-        os.kill(int(pid_text.strip()), 0)
-    except PermissionError:
-        return True
-    except (ValueError, OSError):
-        return False
-    return True
-
-def logs(directory, pattern, since):
-    # listdir, not isdir: isdir is False on EACCES too, which would read a parent this user
-    # cannot traverse as an absent directory.
-    try:
-        names = os.listdir(directory)
-    except FileNotFoundError:
-        return {"status": "absent"}
-    except OSError as exc:
-        return {"status": "unreadable", "error": str(exc)}
-    rows = []
-    for path in sorted(os.path.join(directory, n) for n in fnmatch.filter(names, pattern)):
-        try:
-            mtime = os.stat(path).st_mtime
-        except OSError:
-            continue
-        if mtime < since:
-            continue
-        base = path[: -len(".log")]
-        row = {"name": os.path.basename(path), "mtime": mtime, "verdict": None}
-        log = text(path)
-        row["status"] = log["status"]
-        for line in log.get("text", "").splitlines():
-            if line.startswith("VERDICT:"):
-                row["verdict"] = line
-        row["rc"] = text(base + ".rc").get("text")
-        pid = text(base + ".pid").get("text")
-        row["alive"] = bool(pid) and alive(pid)
-        rows.append(row)
-    return {"status": "ok", "rows": rows}
-
 def show(unit, props):
     argv = ["systemctl", "show", unit] + ["-p" + p for p in props]
     try:
@@ -145,7 +104,6 @@ out["journal"] = {k: journal(*v) for k, v in plan.get("journal", {}).items()}
 out["timers"] = {u: timer(u) for u in plan.get("timers", [])}
 out["files"] = {p: text(p) for p in plan.get("files", [])}
 out["show"] = {u: show(u, ps) for u, ps in plan.get("show", {}).items()}
-out["logs"] = logs(*plan["logs"]) if plan.get("logs") else None
 print(json.dumps(out))
 """
 

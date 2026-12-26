@@ -1,44 +1,22 @@
-"""Land the PRs of finished daniel-server fan-out batches that are safe to land unattended.
+"""Say who each finished daniel-server fan-out batch's open PR waits on. It lands nothing.
 
-WHY. A daniel-server batch stops at its PR, because the deploy path lives on daniel-box, and
-nothing landed it until an orchestrator ran `land.sh`. Measured over 2026-10-15 to 2026-10-17,
-across 58 server batches, the median wait was 5.5 minutes and the 90th percentile 350 minutes.
-This command runs on daniel-box from `homelab-claude-fanout-server-lander.timer` and starts that
-`land.sh` for the PRs that qualify. The operator approved it on 2026-10-18.
+WHY. A daniel-server batch lands its own PR when its review pipeline can
+(`review/review_ci.py:server_lands`). A PR the pipeline did not land waits for the session that
+coordinates the batch, which runs `land.sh`. This command runs on daniel-box from
+`homelab-claude-fanout-server-lander.timer`, judges each such PR and prints one line for it, and
+`place status` reads those lines back through `lander_read.py`. The unit, this subcommand and the
+state directory keep the name they had when the command also landed PRs: the unit ships in a host
+package and the code in the checkout, so a rename would fail each pass between the two.
 
-WHY NOT `homelab-claude-land@`. That unit admits only the `claude` user and pins the author
-`claudemachineacct1` and the branch prefix `worktree-claude+`. A server batch runs as `ubuntu`
-on `worktree-fanout-<batch>`, and widening the unit would change the agent lander's policy.
-
-THE ELIGIBILITY RULE has two halves, both in `problems`. The review record that daniel-server
+THE RULE has two halves, both in `problems`. The review record that daniel-server
 wrote (`~/.local/state/fanout-review/<batch>-<stamp>.json`, read in ONE ssh call because
 `ufw limit ssh` rejects 6 connections in 30 seconds) must show a batch that was reviewed, ended
-`pr`, passed its CI gate, and left no finding. A `--no-review` batch writes no record, so it
-never qualifies: flips are `--no-review` and need operator checks before the merge. The PR
-read from GitHub must then still be the one the record reviewed: open, not a draft, on
-`worktree-fanout-<batch>`, at the head the record names, with no operator step in its body.
+`pr`, passed its CI gate, and left no finding. A `--no-review` batch writes no record, so no pass
+names it. The PR read from GitHub must then still be the one the record reviewed: open, on
+`worktree-fanout-<batch>`, at the head the record names, with no operator step in its body. A PR
+that passes both halves is its coordinator's to land with no further check.
 
-A PR IS STARTED ONCE. `land.sh` refuses a second landing of a PR while one is live, on
-either host (`land_lib/pr_lock.py`), and a start it refuses that way is logged as `another
-landing has it`, never as a failed handoff. The lock ends with its landing, so this command
-keeps its own rule for a landing that has ended: it skips a PR whose log directory already
-holds a `land<pr>-*.log` (a landing that ended `refused` or `ci-red` is the operator's to
-read, not to retry every ten minutes, unless a rule refused it before its merge with exit
-75). It also skips a PR that any live `land.py` process on this host names with `--pr <n>`,
-which spares the checkout a refused start would make and remove.
-
-THE CHECKOUT. Each landing runs from its own worktree at `origin/master` under the state
-directory, never from the primary checkout: one untracked file in the primary parks
-`homelab-checkout-sync`, and `land.sh` runs `land.py` and its helpers from the checkout it
-lives in (`land_lib/own_checkout.py`). The next run removes a worktree whose landing has ended.
-
-THE UNIT SETS `LAND_REQUIRE_BRANCH_PREFIX` and `LAND_REQUIRE_AUTHOR`. With the prefix set,
-`land_lib/policy.py` also pins the merge to the head it checked, so a push after the checks
-fails the merge instead of landing unchecked.
-
-NO START CAP. A run starts every eligible PR. Before its merge a landing waits for the landing
-turn, and only the holder runs its PR's CI; after the merge it waits for a landing slot. Those
-two order and bound the landings, so a cap here would only delay a PR by a run.
+THE WAITING GAUGE. A pass also writes what waits on a person (`operator_waits.py`).
 
 THE WORKTREE SWEEP. Nothing else cleans a landed batch's worktree unless an operator
 runs `place clean`, so a pass also runs `clean.sweep_runs` over this user's open run manifests,
@@ -55,10 +33,10 @@ means this host's own credentials broke.
 
 import json
 import re
-import shutil
 import subprocess
 import sys as _sys
 import time
+from argparse import SUPPRESS
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -68,30 +46,25 @@ from dev.findings_lib.boundaries import FindingsTools
 from dev.findings_lib.gh_calls import load_issues
 from dev.findings_lib.issue_model import Issue
 from dev.fanout_lib import coordinators, operator_hold, operator_waits, own_surface
-from deploy_tools.land_lib.detach import result_fields
 from dev.fanout_lib.clean import sweep_runs
-from dev.fanout_lib.land_result import another_has_it
+from dev.fanout_lib.lander_read import ELIGIBLE, INELIGIBLE
 from dev.fanout_lib.launch_gates import LOCAL_HOST, live_batch_cap
-from dev.fanout_lib.review.api import LAND_SH, VERDICT_LINE, login
-from dev.fanout_lib.target import SERVER, SERVER_CHECKOUT
+from dev.fanout_lib.status import held_batches
+from dev.fanout_lib.target import SERVER
 from dev.fanout_lib.transport import Tools
 from lib.cli_help import ArgumentParser
 from lib.gh import gh
-from lib.git import git
-from lib.detach_fork import alive, rc_path, recorded_pid
 
 SERVER_HOST = "daniel-server"
 # Records older than this are not read. A PR that waited longer than two days has a reason.
 RECORD_WINDOW_S = 48 * 3600
 READ_TIMEOUT_S = 30.0
-START_TIMEOUT_S = 600.0
 GH_TIMEOUT_S = 60.0
 STATE_DIR = Path.home() / ".local" / "state" / "fanout-server-lander"
 CLEAN_STAMP = "clean-sweep.stamp"
 CLEAN_INTERVAL_S = 6 * 3600
 PR_FIELDS = (
-    "number,isDraft,headRefName,headRefOid,baseRefName,body,author,files,"
-    "isCrossRepository"
+    "number,headRefName,headRefOid,baseRefName,body,author,files,isCrossRepository"
 )
 
 # Runs on daniel-server with `python3 -I -`, so nothing needs shell quoting.
@@ -132,10 +105,6 @@ class Boundaries:
     Attributes:
         tools: the fan-out transport; `tools.run` is the one ssh call to daniel-server.
         open_prs: the open PRs of the repo, as `gh pr list --json PR_FIELDS` decodes them.
-        prepare: make the PR's checkout at origin/master; its path, or raise `CheckoutFailed`.
-        start: run the landing's start command in a checkout, with its log directory.
-        release: remove a checkout.
-        running: whether a live `land.py` names this PR.
         local_records: daniel-box's own recent review records, for the waiting gauge.
         clock: the epoch second now.
         testpaths_only: whether the PR at this head changes `pyproject.toml` only in `testpaths`.
@@ -144,16 +113,6 @@ class Boundaries:
 
     tools: Tools = field(default_factory=Tools)
     open_prs: Callable[[], list[dict]] = lambda: read_open_prs()
-    prepare: Callable[[Path, Path, int], Path] = lambda primary, state, pr: (
-        prepare_checkout(primary, state, pr)
-    )
-    start: Callable[[Path, int, Path], subprocess.CompletedProcess] = lambda *a: (
-        start_landing(*a)
-    )
-    release: Callable[[Path, Path], None] = lambda primary, path: release_checkout(
-        primary, path
-    )
-    running: Callable[[int], bool] = lambda pr: landing_running(pr)
     local_records: Callable[[], list[dict]] = lambda: operator_waits.read_local_records(
         READER
     )
@@ -169,10 +128,6 @@ class Boundaries:
     def judge(self, rec: dict, pr: dict) -> str:
         """`problems` with this boundary's diff read."""
         return problems(rec, pr, self.testpaths_only)
-
-
-class CheckoutFailed(Exception):
-    """The landing's checkout could not be made."""
 
 
 def read_open_prs() -> list[dict]:
@@ -212,7 +167,7 @@ def problems(
     pr: dict,
     pyproject_ok: Callable[[str], bool] = own_surface.never,
 ) -> str:
-    """Why this PR may not land unattended, or "" when it may.
+    """Why this PR needs more than a `land.sh` run, or "" when it needs only that.
 
     The first reason wins, except that a PR that waits on the operator says so first
     (`operator_hold.first`). A batch that did not end `pr` keeps its outcome as the reason,
@@ -236,8 +191,6 @@ def problems(
         return held
     if not str(rec.get("ci_gate") or "").startswith("passed"):
         return f"the CI gate did not pass ({rec.get('ci_gate') or 'it did not run'})"
-    if pr.get("isDraft"):
-        return "the PR is a draft"
     return ""
 
 
@@ -256,200 +209,50 @@ def _record_problem(rec: dict, pr: dict) -> str:
     return ""
 
 
-_REFUSED_FOR_NOW = re.compile(
-    r"^LAND-RESULT: verdict=refused .*\bexit=75\b", re.MULTILINE
-)
-
-
-def _logs(log_dir: Path, pr: int) -> list[Path]:
-    return sorted(log_dir.glob(f"land{pr}-*.log")) if log_dir.is_dir() else []
-
-
-def refused_for_now(log_dir: Path, pr: int) -> bool:
-    """Whether a rule refused this PR's newest landing before its merge."""
-    logs = _logs(log_dir, pr)
-    try:
-        return bool(logs) and bool(
-            _REFUSED_FOR_NOW.search(logs[-1].read_text(errors="replace"))
-        )
-    except OSError:
-        return False
-
-
-def handed_off(log_dir: Path, pr: int) -> str:
-    """The log of an earlier landing of this PR that this command started, or "".
-
-    A PR `refused_for_now` reads as none, so a run starts it again once the rule clears.
-    """
-    logs = _logs(log_dir, pr)
-    return logs[-1].name if logs and not refused_for_now(log_dir, pr) else ""
-
-
-def landing_running(pr: int, proc: Path = Path("/proc")) -> bool:
-    """Whether a live process runs `land.py`/`land.sh` with the exact tokens `--pr <pr>`.
-
-    Whole tokens, never a substring: `--pr 55` must not match `--pr 5501`.
-    """
-    want = str(pr).encode()
-    for entry in proc.iterdir():
-        if not entry.name.isdigit():
-            continue
-        try:
-            argv = (entry / "cmdline").read_bytes().split(b"\0")
-        except OSError:
-            continue
-        if not any(a.endswith((b"land.py", b"land.sh")) for a in argv):
-            continue
-        if any(
-            a == b"--pr" and b == want for a, b in zip(argv, argv[1:], strict=False)
-        ) or (b"--pr=" + want in argv):
-            return True
-    return False
-
-
-def checkout_path(state: Path, pr: int) -> Path:
-    return state / "checkouts" / f"pr{pr}"
-
-
-def prepare_checkout(primary: Path, state: Path, pr: int) -> Path:
-    """A fresh detached worktree of the primary's `origin/master`, one per landing."""
-    path = checkout_path(state, pr)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        release_checkout(primary, path)
-    for argv in (
-        ["fetch", "--no-auto-maintenance", "--quiet", "origin", own_surface.BASE],
-        ["worktree", "add", "--detach", str(path), f"origin/{own_surface.BASE}"],
-    ):
-        done = git(*argv, cwd=primary, check=False, timeout=300)
-        if done.returncode != 0:
-            raise CheckoutFailed(" ".join((done.stdout + done.stderr).split())[-300:])
-    return path
-
-
-def release_checkout(primary: Path, path: Path) -> None:
-    """Remove a landing's worktree; a leftover directory git no longer knows is deleted."""
-    git(
-        "worktree",
-        "remove",
-        "--force",
-        str(path),
-        cwd=primary,
-        check=False,
-        timeout=120,
-    )
-    shutil.rmtree(path, ignore_errors=True)
-    git("worktree", "prune", cwd=primary, check=False, timeout=120)
-
-
-def start_landing(
-    checkout: Path, pr: int, log_dir: Path
-) -> subprocess.CompletedProcess:
-    """Run `land.sh --detach` from `checkout`; it returns once the landing has forked."""
-    argv = [
-        str(checkout / LAND_SH), "--pr", str(pr), "--arm-merge", "--await-merge",
-        "--detach", "--log-dir", str(log_dir),
-    ]  # fmt: skip
-    return subprocess.run(
-        login(argv),
-        capture_output=True,
-        text=True,
-        timeout=START_TIMEOUT_S,
-        check=False,
-    )
-
-
-def finished(log_dir: Path, pr: int) -> bool:
-    """Whether every landing log of this PR in `log_dir` has ended."""
-    for log in log_dir.glob(f"land{pr}-*.log"):
-        pid = recorded_pid(log)
-        if not rc_path(log).exists() and pid is not None and alive(pid):
-            return False
-    return True
-
-
-def sweep(primary: Path, state: Path, log_dir: Path, release: Callable) -> None:
-    """Remove the checkout of every landing that has ended."""
-    root = state / "checkouts"
-    for path in sorted(root.glob("pr*")) if root.is_dir() else []:
-        digits = path.name.removeprefix("pr")
-        if digits.isdigit() and finished(log_dir, int(digits)):
-            release(primary, path)
-
-
 def tail(text: str) -> str:
     return " ".join(text.split())[-300:]
 
 
-_LAND_LINE = re.compile(r"(?m)^land: .*$")
-
-
-def refusal(done: subprocess.CompletedProcess) -> str:
-    """Why a `land.sh` start failed, from its stdout and stderr.
-
-    Its last `VERDICT:` line, else its last `land:` line, else the output's `tail`. uv's
-    virtual-environment chatter comes first in a fresh checkout, so a plain tail cut the
-    deciding line short.
-    """
-    output = f"{done.stdout or ''}\n{done.stderr or ''}"
-    found = list(VERDICT_LINE.finditer(output)) or list(_LAND_LINE.finditer(output))
-    return " ".join(found[-1].group(0).split())[:300] if found else tail(output)
-
-
 def run(
     b: Boundaries,
-    primary: Path = Path(SERVER_CHECKOUT),
     state: Path = STATE_DIR,
     dry_run: bool = False,
     out: Callable[[str], None] = print,
     gauge: Path | None = None,
-) -> int:
-    """One pass: read, judge every candidate PR, start a landing for each eligible one.
+) -> tuple[int, dict[str, str] | None]:
+    """One pass: read, then judge every candidate PR and print one line for each.
 
-    Prints one line per candidate PR. Returns 0, or 1 when GitHub could not be read. With
-    `gauge`, a pass that read both sources also writes the waiting gauge there
-    (`fanout_lib/operator_waits.py`); a dry run writes nothing.
+    Returns the exit code, 0 or 1 when GitHub could not be read, and the rulings: PR number to
+    why it is ineligible, "" for an eligible one, or None when a source could not be read. With `gauge`, a pass that read both sources
+    also writes the waiting gauge there (`fanout_lib/operator_waits.py`). A dry run writes
+    nothing and sweeps nothing.
     """
-    log_dir = state / "logs"
     try:
         proc = b.tools.run(SERVER_HOST, "python3 -I -", READ_TIMEOUT_S, READER)
         if proc.returncode != 0:
             raise OSError(f"exit {proc.returncode}: {tail(proc.stderr)}")
         records = json.loads(proc.stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
-        out(f"{SERVER_HOST} records unreadable, nothing landed: {tail(str(exc))}")
-        return 0
+        out(f"{SERVER_HOST} records unreadable, nothing judged: {tail(str(exc))}")
+        return 0, None
     try:
         prs = {int(p["number"]): p for p in b.open_prs()}
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
-        out(f"GitHub unreadable, nothing landed: {tail(str(exc))}")
-        return 1
-    if not dry_run:
-        sweep(primary, state, log_dir, b.release)
+        out(f"GitHub unreadable, nothing judged: {tail(str(exc))}")
+        return 1, None
     newest = newest_per_pr(records if isinstance(records, list) else [])
     candidates = {n: r for n, r in newest.items() if n in prs}
     out(f"{len(newest)} PRs in the last records, {len(candidates)} still open")
-    for number in sorted(candidates):
-        rec, label = (
-            candidates[number],
-            f"#{number} batch {candidates[number].get('batch')}",
-        )
-        why = b.judge(rec, prs[number])
-        if why:
-            out(f"{label}: ineligible, {why}")
-        elif log := handed_off(log_dir, number):
-            out(f"{label}: ineligible, already handed off ({log})")
-        elif b.running(number):
-            out(f"{label}: ineligible, a landing of it is already running")
-        elif dry_run:
-            out(f"{label}: eligible, would hand off to land.sh (dry run)")
-        else:
-            hand_off(b, primary, state, log_dir, number, label, out)
-    if gauge is not None and not dry_run:
+    ruled = {str(n): b.judge(r, prs[n]) for n, r in sorted(candidates.items())}
+    for number, why in ruled.items():
+        ruling = f"{INELIGIBLE}{why}" if why else ELIGIBLE
+        out(f"#{number} batch {candidates[int(number)].get('batch')}: {ruling}")
+    if dry_run:
+        return 0, ruled
+    if gauge is not None:
         write_waits(b, candidates, prs, gauge, out, state / operator_waits.STAMPS_FILE)
-    if not dry_run:
-        clean_landed(b, state, prs, out)
-    return 0
+    clean_landed(b, state, prs, out)
+    return 0, ruled
 
 
 def clean_landed(
@@ -524,64 +327,29 @@ def write_waits(
         out(f"waiting gauge not written: {gauge.parent} is missing")
 
 
-def hand_off(
-    b: Boundaries,
-    primary: Path,
-    state: Path,
-    log_dir: Path,
-    number: int,
-    label: str,
-    out: Callable[[str], None],
-) -> None:
-    """Start one landing. A failure is logged with its reason and leaves the PR untouched.
-
-    A start `land.sh` refused because another landing of the PR is live is logged as that,
-    and the next pass judges the PR again.
-    """
-    try:
-        checkout = b.prepare(primary, state, number)
-    except (CheckoutFailed, OSError, subprocess.SubprocessError) as exc:
-        out(f"{label}: eligible, handoff failed, no checkout: {tail(str(exc))}")
-        return
-    try:
-        done = b.start(checkout, number, log_dir)
-    except (OSError, subprocess.SubprocessError) as exc:
-        out(f"{label}: eligible, handoff failed: {tail(str(exc))}")
-        b.release(primary, checkout)
-        return
-    if done.returncode != 0:
-        if another_has_it(result_fields(done.stdout or "") or {}):
-            out(f"{label}: eligible, another landing has it: {refusal(done)}")
-        else:
-            out(
-                f"{label}: eligible, handoff failed (exit {done.returncode}): "
-                f"{refusal(done)}"
-            )
-        b.release(primary, checkout)
-        return
-    out(f"{label}: eligible, handed off to land.sh; log in {log_dir}")
-
-
 def main(argv: list[str] | None = None) -> int:
     p = ArgumentParser(
         prog="fanout.py land-server", description=(__doc__ or "").partition("\n")[0]
     )
     p.add_argument(
-        "--dry-run", action="store_true", help="judge and log, start nothing"
+        "--dry-run", action="store_true", help="judge and log, write nothing"
     )
-    p.add_argument("--primary", type=Path, default=Path(SERVER_CHECKOUT))
+    # Read by nothing: homelab-daniel-box's unit passes it until its next package installs.
+    p.add_argument("--primary", type=Path, help=SUPPRESS)
     p.add_argument("--state-dir", type=Path, default=STATE_DIR)
     args = p.parse_args(argv)
-    code = run(
-        Boundaries(),
-        args.primary,
-        args.state_dir,
-        args.dry_run,
-        gauge=operator_waits.TEXTFILE,
+    code, ruled = run(
+        Boundaries(), args.state_dir, args.dry_run, gauge=operator_waits.TEXTFILE
     )
     # After the pass whatever it returned: the check reads this host's worktrees and manifests, so
     # it runs even when daniel-server or GitHub could not be read.
-    coordinators.report(args.state_dir, dry_run=args.dry_run)
+    coordinators.report(
+        args.state_dir,
+        dry_run=args.dry_run,
+        read=lambda: coordinators.projects(
+            holds=lambda batches: held_batches(batches, Tools(), ruled)
+        ),
+    )
     return code
 
 

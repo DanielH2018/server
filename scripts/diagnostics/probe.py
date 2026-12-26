@@ -66,8 +66,6 @@ Subcommands:
                              a host did not answer)
     push-rules <branch>      Which ruleset rule a push to the branch meets and whether the gh
                              login bypasses it [--rev HEAD] [--remote origin]
-    lander [--pr N]          daniel-box's server-batch lander: newest pass, the landings it
-                             started with their VERDICT, the PRs it named [--since 6h]
     builder [-n N]           daniel-box's host-package builder: reason, published versions,
                              newest builds, failures [--since 24h]
     usage [--all]            requests per service over the retention window (all routes

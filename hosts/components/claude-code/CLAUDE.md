@@ -22,7 +22,7 @@
   - `homelab-claude-restart@`: its per-workload and daily restart caps are pins no inventory value moves, and only the operator touches `/etc/claude-restart/hold`.
   - `claude-clone-sync` and `claude-dotfiles-sync`: the clone sync skips unless the clone is a clean `master`; the dotfiles sync refuses a source without the agent variant.
   - `claude-worktree-sweep`: a host that lists this component lists `worktree-sweep` too, or the unit fails.
-  - `claude-fanout-server-lander`: it starts each eligible PR once, and `land.sh` pins the merge to the head it checked.
+  - `claude-fanout-server-lander`: it lands nothing. It rules on each open server-batch PR, sweeps finished batches' worktrees and pages for a project with no coordinator.
   - `claude-pipeline-timeline`: a failed pull joins the last copy, a failed `gh` read pages, and the unit's start timeout bounds a run.
 
 This component ships Claude Code's host setup. Its `templates/`, `files/` and
@@ -407,29 +407,24 @@ enabled timer again, so mask it. After a rollback on daniel-box, mask it on dani
   imports no Healthchecks.io key, so that the agent never holds it.
 - **Next-run review:** after a page, check that no removed worktree held unlanded work.
 
-## Autonomous-role contract (`claude-fanout-server-lander`, a landing with no session behind it)
+## Autonomous-role contract (`claude-fanout-server-lander`, the rulings on server batches' PRs)
 
-- **Scope:** it starts `land.sh` for each daniel-server batch's PR that
-  `scripts/dev/fanout_lib/autoland.py:problems` passes and
-  `scripts/dev/fanout_lib/operator_hold.py:hold` does not hold, each from its own `origin/master`
-  worktree. It also sweeps finished batches' worktrees and pages once for a coordinator project
-  with a parked batch that no session holds.
-- **Mode:** `claude_code_fanout_server_lander_enabled`. False leaves every server batch at its PR, and
-  the PR that sets it also deletes the `FanoutBatchNeedsInput` rule and its delay in
-  `scripts/dev/fanout_lib/notify.py:gauge_counts`. `fanout.py land-server --dry-run` starts nothing.
+- **Scope:** it lands nothing. Each pass prints whether each reviewed daniel-server batch's open PR
+  passes `scripts/dev/fanout_lib/autoland.py:problems`, and `place status` reads those lines. It
+  also sweeps finished batches' worktrees and pages once for a coordinator project
+  with a waiting batch that no session holds.
+- **Mode:** `claude_code_fanout_server_lander_enabled`. The PR that sets it to false also deletes the
+  `FanoutBatchNeedsInput` rule and its delay in
+  `scripts/dev/fanout_lib/notify.py:gauge_counts`. `fanout.py land-server --dry-run` writes nothing.
 - **Authoritative sources:** daniel-server's review records and the open PRs as this pass reads them.
-- **Abort valves:** a PR is started once, and `land.sh` refuses a second landing of a live one. The unit
-  sets `LAND_REQUIRE_BRANCH_PREFIX`, which pins the merge to the checked head, and
-  `LAND_REQUIRE_AUTHOR`.
+- **Abort valves:** the sweep keeps a tree with an active unit, a change or an unmerged branch.
 - **Evidence:** one `eligible` or `ineligible` line per PR under
   `journalctl -u homelab-claude-fanout-server-lander`. An unreadable daniel-server exits 0, because the
   host is off for maintenance. An unreadable GitHub exits 1 and pages.
-- **Next-run review:** before widening the rule, read a week of `ineligible` reasons and verdicts.
+- **Next-run review:** before widening the rule, read a week of `ineligible` reasons.
 
-`KillMode=process` in the unit is load-bearing. The detached landing leaves a user-manager
-service's cgroup only, so a system unit's default kill would end it when the oneshot exits.
-`--primary` is `claude_code_operator_checkout`, never `claude_code_rc_workdir`: git refuses the agent's
-clone as dubious ownership, and `ubuntu` cannot write to it.
+The unit's working directory is `claude_code_operator_checkout`, never `claude_code_rc_workdir`:
+git refuses the agent's clone as dubious ownership, and `ubuntu` cannot write to it.
 
 ## Autonomous-role contract (`claude-pipeline-timeline`, a daily snapshot of the PR timeline)
 

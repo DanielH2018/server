@@ -622,7 +622,7 @@ def dead_project_lines(
 ) -> list[str]:
     """A line per coordinator project with no live session, naming the batches that wait on it.
 
-    `scripts/dev/fanout_lib/coordinators.py:projects` is the read, and the server lander
+    `scripts/dev/fanout_lib/coordinators.py:projects` is the read, and the ruling timer
     pages from the same one. `projects` is that function; a test passes a fake.
     """
     sys.path.insert(0, os.path.join(REPO, "scripts"))

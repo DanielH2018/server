@@ -408,10 +408,8 @@ def server_lands(pipe: BatchRun, head: str) -> bool:
     """Whether a daniel-server batch lands its own draft at `head`, recording why when not.
 
     A batch on a host that does not land, this repo's own, lands its draft as a daniel-box
-    batch does, but only a PR the server lander would land unattended
-    (`own_surface.pr_problems`), still at `head` (option B in `docs/deploy/ci/ci-throughput.md`). A PR
-    that rule holds sets `person_lands`: it stays a draft, and the server lander leaves it
-    for a person. A PR held because it could not be read or its head moved is marked ready
+    batch does, but only a PR `own_surface.pr_problems` passes, still at `head` (option B in `docs/deploy/ci/ci-throughput.md`). A PR
+    that rule holds sets `person_lands`: it stays a draft for a person to land. A PR held because it could not be read or its head moved is marked ready
     and waits for its run.
     """
     if not awaits_ci(pipe.host, pipe.target):
