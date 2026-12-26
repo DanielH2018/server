@@ -139,8 +139,6 @@ _RULERS_THAT_SHIP = (
     "hosts/lib/k3s_gates.py",
     "k8s/roles/home-assistant/files/ui-lovelace.yaml",
     "k8s/roles/jellyfin/templates/config/install-intro-skipper.py.j2",
-    "k8s/roles/jellyfin/templates/config/install-merge-versions.py.j2",
-    "k8s/roles/jellyfin/templates/config/install-webhook.py.j2",
     "scripts/lib/longhorn_lib/longhorn_backup_health_logic.py",
     "scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py",
 )

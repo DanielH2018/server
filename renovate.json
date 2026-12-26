@@ -305,36 +305,6 @@
     },
     {
       "customType": "regex",
-      "description": "Webhook plugin release pin in k8s/jellyfin/defaults/main.yml (#1557), with TWO matchStrings that capture only the bare major. extractVersionTemplate is the release-line CEILING: each Webhook major targets one Jellyfin line (21 declares 10.11, 22 declares 12.0), and a server rejects a plugin built for a newer one silently. It admits up to 22 while jellyfin_k8s_image is a 12 build. RAISE IT when jellyfin_k8s_image reaches the targetAbi of the next major.",
-      "managerFilePatterns": [
-        "/(^|/)k8s/roles/jellyfin/defaults/main\\.yml$/"
-      ],
-      "matchStrings": [
-        "webhook/webhook_(?<currentValue>\\d+)\\.0\\.0\\.0\\.zip",
-        "jellyfin_k8s_webhook_version:\\s*\"(?<currentValue>\\d+)\\.0\\.0\\.0\""
-      ],
-      "depNameTemplate": "jellyfin/jellyfin-plugin-webhook",
-      "datasourceTemplate": "github-releases",
-      "extractVersionTemplate": "^v(?<version>1?\\d|2[0-2])$",
-      "versioningTemplate": "regex:^(?<major>\\d+)(?:\\.(?<minor>\\d+))?(?:\\.(?<patch>\\d+))?$"
-    },
-    {
-      "customType": "regex",
-      "description": "Merge Versions plugin release pin in k8s/jellyfin/defaults/main.yml (#1616), with TWO matchStrings. extractVersionTemplate is the release-line ANCHOR and admits only the 12.0 line, because upstream tags each Jellyfin line separately and a server rejects a plugin built for a newer one silently. RAISE IT when jellyfin_k8s_image moves to a new Jellyfin line. The 12.0 line's tags have three parts (`12.0.1`) where the 10.11 line's had four, so the patterns take an optional fourth part. That part is named `build`, not `revision`, because Renovate reads `revision` only when `build` is present, and a rename would silently stop the manager offering updates.",
-      "managerFilePatterns": [
-        "/(^|/)k8s/roles/jellyfin/defaults/main\\.yml$/"
-      ],
-      "matchStrings": [
-        "jellyfin-plugin-mergeversions/releases/download/(?<currentValue>\\d+\\.\\d+\\.\\d+(?:\\.\\d+)?)/",
-        "jellyfin_k8s_mergeversions_version:\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+(?:\\.\\d+)?)\""
-      ],
-      "depNameTemplate": "danieladov/jellyfin-plugin-mergeversions",
-      "datasourceTemplate": "github-releases",
-      "extractVersionTemplate": "^(?<version>12\\.0\\.\\d+(?:\\.\\d+)?)$",
-      "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:\\.(?<build>\\d+))?$"
-    },
-    {
-      "customType": "regex",
       "description": "pip pins inside the built Dockerfiles that install from PyPI (#2149, #2150): k8s/roles/code-server, k8s/roles/homelab-mcp, k8s/roles/vault-mcp, k8s/roles/jupyterlab, and the sports stack in k8s/templates/Dockerfile-sports-python.j2 that airflow's sports image and jupyterlab both include. ical-proxy is not here, because tests/services/apps/test_ical_proxy_pins_match_uv_lock.py holds its pins to uv.lock. The packageRules below keep every bump manual.",
       "managerFilePatterns": [
         "/(^|/)k8s/roles/code-server/templates/Dockerfile\\.j2$/",
@@ -1369,42 +1339,6 @@
       "rebaseWhen": "conflicted",
       "schedule": [
         "before 6am on thursday"
-      ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
-      "automerge": false
-    },
-    {
-      "description": "Jellyfin Webhook plugin (#1557). NO automerge, and this rule's position is load-bearing for the reason the rules above record: after the k8s-plane rules and before the pinDigests rule. The bump is a manual finish: the md5 and target_abi come from the official manifest at repo.jellyfin.org, and the operator checks the major still targets the Jellyfin line in use.",
-      "matchDatasources": [
-        "github-releases"
-      ],
-      "matchPackageNames": [
-        "jellyfin/jellyfin-plugin-webhook"
-      ],
-      "groupName": "jellyfin webhook (manual — finish the targetAbi + MD5, check the Jellyfin line; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
-      "schedule": [
-        "before 6am on friday"
-      ],
-      "prPriority": 1,
-      "updateNotScheduled": false,
-      "groupSingleUpdates": true,
-      "automerge": false
-    },
-    {
-      "description": "Jellyfin Merge Versions plugin (#1616). NO automerge, and this rule's position is load-bearing for the reason the rules above record: after the k8s-plane rules and before the pinDigests rule. The bump is a manual finish: the sha256, _target_abi and _guid are not computable.",
-      "matchDatasources": [
-        "github-releases"
-      ],
-      "matchPackageNames": [
-        "danieladov/jellyfin-plugin-mergeversions"
-      ],
-      "groupName": "jellyfin merge-versions (manual — finish the sha256 + targetAbi, check the Jellyfin line; k8s_autodeploy: false)",
-      "rebaseWhen": "conflicted",
-      "schedule": [
-        "before 6am on friday"
       ],
       "prPriority": 1,
       "updateNotScheduled": false,
