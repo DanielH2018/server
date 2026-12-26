@@ -64,7 +64,12 @@ def l2_advertisement(ctx: Context) -> Manifest:
     ANY NEW `type: LoadBalancer` SERVICE WITH externalTrafficPolicy: Local NEEDS A PIN HERE.
     The failure is silent: the pod reports healthy on the wrong node while its VIP drops
     every packet. `kubectl get svc -A | grep LoadBalancer` is the census.
+
+    On a node with `k3s_node_wifi_standby_address`, the speaker answers on the wired link alone.
+    It answers ARP itself, on every link that is up, so no kernel setting keeps it off the WiFi
+    link. The kernel answers there while the wire is down (hosts/components/wifi-standby).
     """
+    node = ctx["hosts"][ctx["k8s_primary_node"]]
     return {
         "apiVersion": "metallb.io/v1beta1",
         "kind": "L2Advertisement",
@@ -76,5 +81,10 @@ def l2_advertisement(ctx: Context) -> Manifest:
             "nodeSelectors": [
                 {"matchLabels": {"kubernetes.io/hostname": ctx["k8s_primary_node"]}}
             ],
+            **(
+                {"interfaces": [node["k3s_node_static_link"]]}
+                if node.get("k3s_node_wifi_standby_address")
+                else {}
+            ),
         },
     }

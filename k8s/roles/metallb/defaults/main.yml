@@ -20,12 +20,6 @@ metallb_vendored_manifests:
     fetched_url: "https://raw.githubusercontent.com/metallb/metallb/v0.16.2/config/manifests/metallb-native.yaml"
     sha256: "e5f7c268f114c446dc60aaad71b7cabf861f637743e033e354d7d48592807c6d"
 
-# Must sit OUTSIDE the router's DHCP scope. The ingress VIP is in its own autoAssign: false pool, so
-# only a Service naming it can claim it.
-# `k3s_metallb_ingress_vip` lives in k8s/vars.yml because Pi-hole on daniel-server consumes it
-# on a host that never runs this role.
-k3s_metallb_pool: 10.0.0.241-10.0.0.250
-
 # Request only: BestEffort pods are evicted first, and an evicted speaker drops every VIP its node
 # announces; a memory limit would add an OOM-kill path (operator ruling).
 # A kustomize patch cannot read a variable, so tests/k8s/edge/test_metallb_vendored_manifest.py holds

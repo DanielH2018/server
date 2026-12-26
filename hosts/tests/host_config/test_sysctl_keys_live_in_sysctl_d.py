@@ -69,7 +69,7 @@ def test_the_nodes_ship_the_pis_hardening_keys_and_the_inotify_key():
         keys = {
             key: value
             for _dst, key, value in declared(package(node))
-            if not key.endswith(".ignore_routes_with_linkdown")
+            if not key.endswith((".ignore_routes_with_linkdown", ".arp_filter"))
         }
         assert keys == hardening | INOTIFY, node
 

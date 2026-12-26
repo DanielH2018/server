@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Run one pass of /usr/lib/homelab/wifi-standby and write its verdict as a node_exporter textfile.
+#
+# Usage: wifi-standby-check
+# homelab-wifi-standby.timer runs it every minute, and the unit sets the environment the helper
+# reads. It writes check `wifi-standby` with success 0 when the helper reports a problem, which the
+# journal holds. A DOWN verdict exits 0; the script exits non-zero only when the textfile write
+# fails. Running it by hand does what the timer does.
+set -uo pipefail
+
+case "${1:-}" in
+  -h | --help) awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; exit 0 ;;
+  "") ;;
+  *) echo "usage: wifi-standby-check" >&2; exit 64 ;;
+esac
+
+# shellcheck source=/dev/null
+source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
+  echo "homelab-check-lib.sh missing — install the host package" >&2
+  exit 1
+}
+
+DEADLINE_S={{ checks["wifi-standby"].deadline_s }}
+
+SUCCESS=1
+"${HOMELAB_LIB_DIR:-/usr/lib/homelab}/wifi-standby" || SUCCESS=0
+
+write_check_textfile wifi-standby "$SUCCESS" "$(date +%s)" "$DEADLINE_S" || {
+  echo "textfile write failed" >&2
+  exit 1
+}
