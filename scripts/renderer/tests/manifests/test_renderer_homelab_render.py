@@ -1,4 +1,4 @@
-"""`homelab_render.py cluster`: its refusals, the C1 layout of a stub render, and the mode call.
+"""`homelab_render.py cluster`: its refusals and the mode call.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_homelab_render.py
 """
@@ -54,13 +54,8 @@ def test_a_tag_directory_left_by_an_earlier_render_is_flagged(out, stub_file, ca
     assert "render into an empty --out" in capsys.readouterr().err
 
 
-def _services(tmp_path, entries):
-    path = tmp_path / "services.yml"
-    path.write_text("containers_list:\n" + entries)
-    return path
-
-
 def test_a_tag_the_host_does_not_declare_with_role_is_flagged(tmp_path):
-    services = _services(tmp_path, "  - name: sonarr\n")
+    services = tmp_path / "services.yml"
+    services.write_text("containers_list:\n  - name: sonarr\n")
     with pytest.raises(cluster_mod.RenderRefused, match="not k8s render targets"):
         cluster_mod.select_tags(["littlelink"], services)

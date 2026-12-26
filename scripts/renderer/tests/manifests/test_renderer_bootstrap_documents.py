@@ -52,16 +52,6 @@ def closure_problems(depends: dict[str, list[str]], plumbing: set[str]) -> list[
     ]
 
 
-def sync_problems(docs: list[dict]) -> list[str]:
-    """Name what `cluster/flux-deferred/` lacks of the objects steps 5 and 9 apply."""
-    held = {(d.get("kind"), d.get("metadata", {}).get("name")) for d in docs}
-    return [
-        f"flux-deferred holds no {kind} {name}"
-        for kind, name in (("OCIRepository", "homelab"), ("Kustomization", "homelab"))
-        if (kind, name) not in held
-    ]
-
-
 def _strings(node):
     if isinstance(node, str):
         yield node
@@ -114,14 +104,11 @@ def published_render(tmp_path_factory):
     return out, plumbing
 
 
-def test_the_flux_role_renders_the_sync_directory(flux_render):
-    assert sync_problems(_sync(flux_render)) == []
-
-
 def test_the_documents_applied_by_hand_hold_no_placeholder(
     flux_render, published_render
 ):
     by_hand = [d for d in _sync(flux_render) if d["metadata"]["name"] == "homelab"]
+    assert {d["kind"] for d in by_hand} == {"OCIRepository", "Kustomization"}
     for path in sorted((published_render[0] / "flux").glob("*.yaml")):
         if path.name != "kustomization.yaml":
             by_hand += _docs(path)

@@ -1,31 +1,19 @@
 """`extract` unpacks the named top-level trees a commit holds and skips the ones it lacks.
 
-The cross-plane gate renders a commit from `k8s`, `inventory`, `secrets`, `scripts` and `hosts`
-(H7.2e: the k8s templates and `longhorn_lib` read `hosts/lib/`). A base commit older than
-`hosts/` must not make `git archive` fail on a path it does not hold, and a commit that holds
-none of the named trees must unpack nothing rather than the whole commit.
+A base commit older than `hosts/` must not make `git archive` fail on a path it does not hold.
 
 Run: uv run pytest scripts/validate/tests/renders/test_cross_plane_extract.py
 """
 
-from pathlib import Path
-
-import pytest
 from lib.git import extract
 from lib.git_testing import commit, init_repo
 from validate import render_diff_gates as gate
 
-TREES = gate.RENDER_TREES
 
-
-@pytest.fixture
-def repo(tmp_path) -> Path:
-    return init_repo(tmp_path / "repo")
-
-
-def test_a_commit_without_hosts_unpacks_the_trees_it_holds(repo, tmp_path):
+def test_a_commit_without_hosts_unpacks_the_trees_it_holds(tmp_path):
+    repo = init_repo(tmp_path / "repo")
     sha = commit(repo, "c", **{"k8s/a.yml": "a", "scripts/s.py": "s", "docs/d.md": "d"})
-    extract(sha, tmp_path / "out", TREES, repo=repo)
+    extract(sha, tmp_path / "out", gate.RENDER_TREES, repo=repo)
     assert (tmp_path / "out/k8s/a.yml").is_file()
     assert (tmp_path / "out/scripts/s.py").is_file()
     assert not (tmp_path / "out/docs").exists()

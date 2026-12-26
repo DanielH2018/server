@@ -1,4 +1,4 @@
-"""The cluster-node package container case's verdict and seed, without a container.
+"""The cluster-node package container case's verdict and installs, without a container.
 
 The case itself runs only in CI's `host_packages` job, once per Ubuntu release.
 
@@ -32,12 +32,12 @@ def test_a_failed_unit_is_flagged():
 
 
 def test_a_service_in_a_restart_loop_is_flagged():
-    looping = RUNNING.replace("SubState=running", "SubState=auto-restart").replace(
-        "NRestarts=0", "NRestarts=3"
-    )
-    assert unit_problems(f"{looping}\n{TIMER}") == {
-        "nut-monitor.service": "restarted itself 3 times"
+    up_again = RUNNING.replace("NRestarts=0", "NRestarts=1")
+    waiting = RUNNING.replace("SubState=running", "SubState=auto-restart")
+    assert unit_problems(f"{up_again}\n{TIMER}") == {
+        "nut-monitor.service": "restarted itself 1 times"
     }
+    assert set(unit_problems(f"{waiting}\n{TIMER}")) == {"nut-monitor.service"}
 
 
 def _apt_installs() -> list[str]:

@@ -25,25 +25,18 @@ SHIP = f"""def manifests(ctx):
     pw = ctx["{KEY}"]
     return {{"secret.yaml": [{{"kind": "Secret", "stringData": {{"pw": f"{{pw}}"}}}}]}}
 """
-REPS = """from renderer.renderer_lib import manifest_yaml as my
+# One patches the writer `role.texts` calls, and one a module every role shares.
+PATCHES = {
+    "writer": """from renderer.renderer_lib import manifest_yaml as my
 def _flip(dumper, data):
     return dumper.represent_scalar('tag:yaml.org,2002:str', data[::-1])
-"""
-TABLE = "my._ManifestDumper.yaml_representers"
-# Each patches what `role.texts` calls.
-PATCHES = {
-    "parameter": REPS + f"def _set(reps):\n    reps[str] = _flip\n_set({TABLE})\n",
-    "getattr": REPS
-    + "reps = getattr(my._ManifestDumper, 'yaml_representers')\nreps[str] = _flip\n",
-    "call_result": REPS
-    + f"def _get():\n    return {TABLE}\nreps = _get()\nreps[str] = _flip\n",
-    "walrus": REPS + f"if (reps := {TABLE}):\n    reps[str] = _flip\n",
-    "for_target": REPS + f"for reps in [{TABLE}]:\n    reps[str] = _flip\n",
-    "getattr_dumper": REPS
-    + "d = getattr(my, '_ManifestDumper')\nd.add_representer(str, _flip)\n",
-    "deepcopy": "import copy as cp\ndef _flip(value, memo=None):\n    return {}\n"
-    "cp.deepcopy = _flip\n",
-    "exec": f'exec("""{REPS}{TABLE}[str] = _flip""")\n',
+my._ManifestDumper.yaml_representers[str] = _flip
+""",
+    "module-global": """import copy as cp
+def _flip(value, memo=None):
+    return {}
+cp.deepcopy = _flip
+""",
 }
 
 

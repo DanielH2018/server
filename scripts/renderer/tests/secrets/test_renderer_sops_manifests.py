@@ -98,18 +98,26 @@ def test_a_field_flux_would_decrypt_in_another_format_is_flagged(ending):
     assert f"field key.{ending} ends like a file" in problem
 
 
-def test_an_entry_rendering_two_documents_is_flagged():
-    one = _secret(a=sentinel(ACCOUNT))
-    _is_flagged(
-        one + one,
-        "renders 2 documents of kinds ['Secret', 'Secret']; an entry renders exactly one "
-        "Secret",
-    )
+ONE_SECRET = _secret(a=sentinel(ACCOUNT))
 
 
-def test_an_entry_rendering_a_configmap_is_flagged():
-    text = _secret(a=sentinel(ACCOUNT)).replace("kind: Secret", "kind: ConfigMap")
-    assert "renders 1 documents of kinds ['ConfigMap']" in _check({"a.yaml": text})[0]
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        pytest.param(
+            ONE_SECRET + ONE_SECRET,
+            "2 documents of kinds ['Secret', 'Secret']",
+            id="two-documents",
+        ),
+        pytest.param(
+            ONE_SECRET.replace("kind: Secret", "kind: ConfigMap"),
+            "1 documents of kinds ['ConfigMap']",
+            id="another-kind",
+        ),
+    ],
+)
+def test_an_entry_rendering_anything_but_one_secret_is_flagged(text, found):
+    _is_flagged(text, f"renders {found}; an entry renders exactly one Secret")
 
 
 def test_an_entry_the_role_renders_no_file_for_is_flagged():

@@ -192,13 +192,6 @@ def test_a_tools_on_that_is_malformed_or_strands_a_tool_is_refused(
         render(hosts, {**spec(sops={}, uv={}), "tools_on": tools_on})
 
 
-def test_a_member_with_another_placeholder_is_refused(hosts):
-    package = spec()
-    package["tools"]["sops"]["amd64"]["member"] = "x-{arch}/x"
-    with pytest.raises(RenderRefused, match="member"):
-        render(hosts, package)
-
-
 @pytest.mark.parametrize(
     ("change", "message"),
     [
@@ -256,6 +249,11 @@ def test_a_member_with_another_placeholder_is_refused(hosts):
             lambda t: t["sops"]["amd64"].update(member="a/../sops"),
             "not a plain file name",
             id="member-escapes-after-a-directory",
+        ),
+        pytest.param(
+            lambda t: t["sops"]["amd64"].update(member="x-{arch}/x"),
+            "not a plain file name",
+            id="member-unknown-placeholder",
         ),
         pytest.param(
             lambda t: t.update({"a/b": t.pop("sops")}),

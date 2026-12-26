@@ -1,8 +1,7 @@
 """The apt-source container case's verdict, without a container (H7.24a).
 
 The case itself runs only in CI's `host_packages` job. This holds what it decides from the
-container's output, with a green and a red input for each thing it reads, and holds that the job
-runs it.
+container's output, with a green and a red input for each thing it reads.
 
 Run: uv run pytest scripts/validate/tests/host_cases/test_repos_case.py
 """

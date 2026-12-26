@@ -122,6 +122,12 @@ def test_a_units_entry_records_its_policy_only_while_its_when_holds(hosts, on):
             "packages/homelab-updater",
             "a shared package lists no legacy entry",
         ),
+        # No manifest lists it, so reconcile would never start the unit it arms.
+        (
+            {"enable": {"homelab-updater.timer": "timers.target"}},
+            "packages/homelab-updater",
+            "a shared package lists no enable link",
+        ),
         (
             {"units": {"homelab-gone.timer": {"policy": "manual"}}},
             "daniel-pi",
@@ -155,22 +161,16 @@ def _gated(when: str) -> dict:
     }
 
 
-@pytest.mark.parametrize(("when", "linked"), [("true", True), ("false", False)])
+# `sys_user` comes from the inventory, so the first row also shows which context the expression reads.
+@pytest.mark.parametrize(
+    ("when", "linked"), [("sys_user == 'ubuntu'", True), ("false", False)]
+)
 def test_an_enable_link_ships_only_while_its_when_is_true(hosts, when, linked):
     root = hosts(_gated(when))
     (root / "daniel-pi" / "u").write_text("")
     package = host_mode.render_host("daniel-pi", root)
     assert (package.enable_links() == ["homelab-beat.timer"]) is linked
     assert _manifest(package)["enable_links"] == package.enable_links()
-
-
-def test_an_enable_when_reads_the_host_context(hosts):
-    # daniel-pi's host_vars carry sys_user, so the expression sees the inventory, not a stub.
-    root = hosts(_gated("sys_user == 'ubuntu'"))
-    (root / "daniel-pi" / "u").write_text("")
-    assert host_mode.render_host("daniel-pi", root).enable_links() == [
-        "homelab-beat.timer"
-    ]
 
 
 @pytest.mark.parametrize(

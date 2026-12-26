@@ -7,31 +7,22 @@ Run: uv run pytest scripts/renderer/tests/flux_jobs/test_flux_soak.py
 """
 
 import re
-import subprocess
 
 import pytest
 
 import flux_soak
-from lib.repo_paths import REPO as _REPO
 from _soak_world import (
     LONGEST,
     OTHER,
     T0,
     W,
     R,
-    World,
     answered,
     kustomization,
     pod,
     restart,
     run,
 )
-
-
-@pytest.fixture
-def world(monkeypatch):
-    monkeypatch.setenv("HOSTNAME", "soak-abc-x1")
-    return World()
 
 
 # The pass line and the deploy annotation, both on stdout.
@@ -61,47 +52,6 @@ def test_a_failing_soak_prints_a_fail_annotation_and_no_pass_line(
         rf"event=deploy services=authelia sha={R[:8]} result=fail duration_s=\d+ "
         r"source=flux\n",
         capsys.readouterr().out,
-    )
-
-
-_ADR = "docs/adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md"
-
-
-def test_adr_0020_records_the_result_a_failed_or_errored_soak_prints(
-    world, tmp_path, capsys
-):
-    """ADR-0020's account of Grafana's deploy markers names the failure line the soak prints.
-
-    The oracle is the line a failing and an erroring soak print, not text copied from the doc.
-    """
-    restart(world.pods["authelia"][0], T0 + 100)
-    assert run(world, tmp_path)[0] == 1
-    failed = capsys.readouterr().out
-    errored_world = World()
-    errored_world.forbidden.add(
-        "/apis/apps/v1/namespaces/authelia/replicasets/authelia-1-rs"
-    )
-    assert run(errored_world, tmp_path)[0] == 1
-    errored = capsys.readouterr().out
-    lines = [
-        re.fullmatch(r"event=deploy .*result=(\w+) .*source=flux\n", out)
-        for out in (failed, errored)
-    ]
-    assert all(lines), (failed, errored)
-    results = {line.group(1) for line in lines if line}
-    assert len(results) == 1, results
-    tracked = subprocess.run(
-        ["git", "ls-files", "--", _ADR],
-        cwd=_REPO,
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=30,
-    ).stdout.split()
-    assert tracked == [_ADR]
-    doc = (_REPO / _ADR).read_text()
-    assert re.search(rf"\bresult={results.pop()}\b", doc), (
-        f"{_ADR} still records a failed soak as drawing no deploy marker"
     )
 
 
@@ -178,26 +128,25 @@ def test_a_503_while_waiting_reads_as_not_ready_and_the_wait_passes(world, tmp_p
     assert world.sleeps[:2] == [flux_soak.POLL_SECONDS] * 2
 
 
-def test_a_503_on_a_pod_read_after_the_wait_is_retried(world, tmp_path):
-    world.api_errors["/api/v1/namespaces/authelia/pods"] = [answered(tmp_path, "503")]
-    assert run(world, tmp_path) == (0, "")
-    assert flux_soak.POLL_SECONDS in world.sleeps
-
-
 # The same upgrade rolls CoreDNS, so a Prometheus query fails before or after the wait.
 
 RESTARTS = "kube_pod_container_status_restarts_total"
 
 
 @pytest.mark.parametrize(
-    "prefix",
-    ["homelab:pod_service:info", "ALERTS{"],
-    ids=["before-the-wait", "alerts-after-the-wait"],
+    ("errors", "read"),
+    [
+        ("query_errors", "homelab:pod_service:info"),
+        ("query_errors", "ALERTS{"),
+        ("api_errors", "/api/v1/namespaces/authelia/pods"),
+    ],
+    ids=["query-before-the-wait", "alerts-after-the-wait", "pods-after-the-wait"],
 )
-def test_a_transient_prometheus_failure_is_retried(world, tmp_path, prefix):
-    world.query_errors[prefix] = [flux_soak.TransientError("Try again")]
+def test_a_transient_read_failure_is_retried(world, tmp_path, errors, read):
+    queued = [flux_soak.TransientError("Try again")]
+    getattr(world, errors)[read] = queued
     assert run(world, tmp_path) == (0, "")
-    assert world.query_errors[prefix] == []
+    assert queued == []
 
 
 def test_a_repeated_range_query_still_reaches_t0(world, tmp_path):
@@ -308,11 +257,13 @@ def test_a_restart_in_a_pod_older_than_t0_passes(world, tmp_path):
     assert run(world, tmp_path) == (0, "")
 
 
-def test_a_refused_replicaset_read_exits_1_naming_it(world, tmp_path):
+def test_a_refused_replicaset_read_exits_1_naming_it(world, tmp_path, capsys):
     world.forbidden.add("/apis/apps/v1/namespaces/authelia/replicasets/authelia-1-rs")
     code, message = run(world, tmp_path)
     assert code == 1
     assert "replicasets/authelia-1-rs: HTTP 403" in message
+    annotation = capsys.readouterr().out
+    assert re.match(r"event=deploy services=flux .*\bresult=fail\b", annotation)
 
 
 def test_an_in_scope_pod_with_no_mapping_fails(world, tmp_path):
@@ -326,27 +277,28 @@ def test_an_unmapped_pod_whose_workload_is_in_scope_still_fails(world, tmp_path)
     assert run(world, tmp_path) == (1, "failed-services: unmapped\n")
 
 
-def test_an_unmapped_pod_of_an_out_of_scope_deployment_is_advisory(
-    world, tmp_path, capsys
+@pytest.mark.parametrize(
+    ("owner", "workload"),
+    [
+        (("ReplicaSet", None), ("Deployment", "authelia", "tdarr-x")),
+        (("DaemonSet", "tdarr"), ("DaemonSet", "authelia", "tdarr")),
+    ],
+    ids=["deployment", "daemonset"],
+)
+def test_an_unmapped_pod_of_an_out_of_scope_workload_is_advisory(
+    world, tmp_path, capsys, owner, workload
 ):
-    world.pods["authelia"].append(pod("authelia", "tdarr-x", ready=T0 + 200))
+    world.pods["authelia"].append(
+        pod("authelia", "tdarr-x", ready=T0 + 200, owner=owner)
+    )
     world.unmapped.add("tdarr-x")
-    world.workload_services[("Deployment", "authelia", "tdarr-x")] = "tdarr"
+    world.workload_services[workload] = "tdarr"
     assert run(world, tmp_path) == (0, "")
     assert world.now == T0 + 60 + W
     assert (
         "soak: advisory: pod authelia/tdarr-x has no homelab:pod_service:info mapping; "
         "its workload is tdarr's, outside the scope"
     ) in capsys.readouterr().err
-
-
-def test_an_unmapped_pod_of_an_out_of_scope_daemonset_is_advisory(world, tmp_path):
-    world.pods["authelia"].append(
-        pod("authelia", "plugin-x", owner=("DaemonSet", "plugin"))
-    )
-    world.unmapped.add("plugin-x")
-    world.workload_services[("DaemonSet", "authelia", "plugin")] = "dri-device-plugin"
-    assert run(world, tmp_path) == (0, "")
 
 
 def test_an_unmapped_pod_whose_workload_is_unmapped_too_fails(world, tmp_path):

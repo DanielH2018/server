@@ -622,6 +622,7 @@ extraPaths = [
   "scripts/lib/tests/script_census",
   "scripts/renderer/tests/bundle",
   "scripts/renderer/tests/host",
+  "scripts/validate/tests/alerts",
   "scripts/secrets_mgmt/tests",
   "scripts/tests",
   "scripts/validate/tests/host_cases",

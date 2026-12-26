@@ -106,22 +106,6 @@ def test_an_alert_with_no_test_is_flagged(tmp_path):
     ]
 
 
-def _copy_reload_rule(labels=(), **changes):
-    """An edit that adds a copy of the PrometheusRuleReloadFailed rule for the `loki` service.
-
-    Args:
-        labels: Labels to change in the copy.
-        changes: Other rule keys to change in it.
-    """
-
-    def edit(rules):
-        rule = _reload_rule(rules)
-        copied = {**rule["labels"], "service": "loki", **dict(labels)}
-        _meta_rules(rules).append({**rule, **changes, "labels": copied})
-
-    return edit
-
-
 @pytest.mark.parametrize(
     "changes",
     [
@@ -135,8 +119,12 @@ def _copy_reload_rule(labels=(), **changes):
 def test_an_untested_copy_that_differs_from_the_tested_rule_is_flagged(
     tmp_path, changes
 ):
-    edit = _copy_reload_rule(**changes)
-    problems = _rule_problems(*_rule_tree(tmp_path, edit_rules=edit))
+    def add_a_copy_for_loki(rules):
+        rule = _reload_rule(rules)
+        labels = {**rule["labels"], "service": "loki", **changes.get("labels", {})}
+        _meta_rules(rules).append({**rule, **changes, "labels": labels})
+
+    problems = _rule_problems(*_rule_tree(tmp_path, edit_rules=add_a_copy_for_loki))
     assert len(problems) == 1, problems
     assert problems[0].startswith(
         "alerting-meta/PrometheusRuleReloadFailed for service loki: no firing case"
@@ -167,12 +155,11 @@ def test_a_rule_that_takes_service_from_its_join_needs_a_case_of_its_own_severit
     assert unasserted([rule], {("Joined", "loki", "warning")}) == [rule]
 
 
-def _stretch_first_group(tests):
-    tests["tests"][0]["alert_rule_test"][-1]["eval_time"] = "2000h"
-
-
 def test_a_group_stepping_weeks_at_one_minute_is_flagged(tmp_path):
-    problems = _rule_problems(*_rule_tree(tmp_path, edit_tests=_stretch_first_group))
+    def stretch_first_group(tests):
+        tests["tests"][0]["alert_rule_test"][-1]["eval_time"] = "2000h"
+
+    problems = _rule_problems(*_rule_tree(tmp_path, edit_tests=stretch_first_group))
     assert len(problems) == 1, problems
     assert problems[0].startswith(
         "tests/rules/alerting-meta.test.yaml: test group 1 evaluates"
@@ -202,61 +189,36 @@ def test_an_alert_with_a_label_outside_the_conventions_is_flagged(
     assert any(expected in p for p in problems), problems
 
 
-# M2's join shape, as k8s-workloads.yaml writes it.
-_MAPPED_EXPR = """
-(
-    (kube_deployment_status_replicas_unavailable > 0)
-  * on(namespace, deployment) group_left(service)
-    homelab:deployment_service:info
-)
-or
-label_replace(
-    (kube_deployment_status_replicas_unavailable > 0)
-  unless on(namespace, deployment)
-    homelab:deployment_service:info,
-  "service", "unmapped", "", ""
-)
-"""
-
-
-def _take_service_from(expr):
-    def edit(rules):
+def test_a_mapping_join_with_no_unmapped_fallback_is_flagged(tmp_path):
+    def take_service_from_a_join(rules):
         rule = _reload_rule(rules)
-        rule["expr"] = expr
+        rule["expr"] = (
+            "(kube_deployment_status_replicas_unavailable > 0) * on(namespace, deployment) "
+            "group_left(service) homelab:deployment_service:info"
+        )
         del rule["labels"]["service"]
 
-    return edit
-
-
-def test_a_mapping_join_with_no_unmapped_fallback_is_flagged(tmp_path):
-    join_only = _MAPPED_EXPR.split("\nor\n")[0]
-    edit = _take_service_from(join_only)
-    problems = _rule_problems(*_rule_tree(tmp_path, edit_rules=edit))
+    problems = _rule_problems(
+        *_rule_tree(tmp_path, edit_rules=take_service_from_a_join)
+    )
     assert any('no service="unmapped" fallback' in p for p in problems), problems
 
 
-def test_a_placeholder_in_a_rule_file_is_flagged(tmp_path):
+def test_a_placeholder_in_a_rule_file_or_the_alertmanager_template_is_flagged(tmp_path):
     def substitute(rules):
         _reload_rule(rules)["annotations"]["summary"] = "Reload failed on ${host}."
 
-    problems = _rule_problems(*_rule_tree(tmp_path, edit_rules=substitute))
-    assert any("files/rules/alerting-meta.yaml: holds `${`" in p for p in problems), (
-        problems
-    )
-
-
-def test_the_alertmanager_template_source_is_checked_for_placeholders(tmp_path):
-    rules_dir, tests_dir = _rule_tree(tmp_path)
+    rules_dir, tests_dir = _rule_tree(tmp_path, edit_rules=substitute)
     templates = tmp_path / "files" / "alertmanager" / "homelab.tmpl"
     templates.parent.mkdir(parents=True)
     templates.write_text('{{ define "homelab.title" }}${title}{{ end }}\n')
     problems = alert_conventions.rule_problems(
         ["alerting-meta"], {"alerting-meta.yaml"}, rules_dir, tests_dir, templates
     )
-    assert problems == [
-        "files/alertmanager/homelab.tmpl: holds `${`. PromQL, promtool tests and Go "
-        "templates have no such syntax, and Flux's substitution would rewrite it."
-    ]
+    assert {p.split(": holds `${`")[0] for p in problems} == {
+        "files/rules/alerting-meta.yaml",
+        "files/alertmanager/homelab.tmpl",
+    }
 
 
 def test_a_test_file_with_no_zero_series_case_is_flagged(tmp_path):
@@ -269,58 +231,16 @@ def test_a_test_file_with_no_zero_series_case_is_flagged(tmp_path):
     assert any("no case with empty input_series" in p for p in problems), problems
 
 
-def test_a_zero_series_case_that_fires_only_the_watchdog_is_flagged(tmp_path):
+def test_a_zero_series_case_that_fires_only_the_watchdog_is_flagged():
     """The Watchdog fires on any input, so an empty-input case firing it proves nothing."""
-
-    def zero_series_fires_the_watchdog_alone(tests):
-        for case in tests["tests"]:
-            if not case["input_series"]:
-                case["alert_rule_test"] = [
-                    {
-                        "eval_time": "1m",
-                        "alertname": "Watchdog",
-                        "exp_alerts": [
-                            {
-                                "exp_labels": {
-                                    "severity": "info",
-                                    "service": "observability",
-                                }
-                            }
-                        ],
-                    }
-                ]
-        tests["tests"].append(
-            {
-                "interval": "1m",
-                "input_series": [{"series": "up", "values": "1"}],
-                "alert_rule_test": [
-                    {
-                        "eval_time": "11m",
-                        "alertname": "AlertmanagerMetricsMissing",
-                        "exp_alerts": [
-                            {
-                                "exp_labels": {
-                                    "severity": "warning",
-                                    "service": "observability",
-                                }
-                            }
-                        ],
-                    }
-                ],
-            }
-        )
-
-    problems = _rule_problems(
-        *_rule_tree(
-            tmp_path,
-            edit_tests=zero_series_fires_the_watchdog_alone,
-        )
-    )
-    assert problems == [
-        "tests/rules/alerting-meta.test.yaml: no case with empty input_series fires an alert "
-        "other than the Watchdog. A family whose series vanish otherwise evaluates to nothing "
-        "and stays quiet."
-    ]
+    watchdog = _watchdog()
+    check = {
+        "alertname": "Watchdog",
+        "exp_alerts": [{"exp_labels": watchdog["labels"]}],
+    }
+    tests = {"tests": [{"input_series": [], "alert_rule_test": [check]}]}
+    [problem] = alert_conventions.rule_test_problems("meta", [watchdog], tests)
+    assert "no case with empty input_series fires an alert other than" in problem
 
 
 def test_a_rule_file_with_no_test_file_is_flagged(tmp_path):
@@ -334,7 +254,7 @@ def test_a_rule_file_with_no_test_file_is_flagged(tmp_path):
     ]
 
 
-def _watchdog(group="alerting-meta", expr="vector(1)"):
+def _watchdog(expr="vector(1)"):
     return {
         "alert": "Watchdog",
         "expr": expr,
@@ -342,54 +262,34 @@ def _watchdog(group="alerting-meta", expr="vector(1)"):
     }
 
 
-def test_no_watchdog_is_flagged():
-    docs = {
-        "alerting-meta": {
-            "groups": [{"name": "alerting-meta", "rules": [{"alert": "Other"}]}]
-        }
-    }
-    problems = alert_conventions.watchdog_problems(docs)
-    assert len(problems) == 1 and "no rule is named Watchdog" in problems[0], problems
+def _doc(group, rule):
+    return {"groups": [{"name": group, "rules": [rule]}]}
 
 
-def test_a_second_watchdog_is_flagged():
-    docs = {
-        "alerting-meta": {
-            "groups": [{"name": "alerting-meta", "rules": [_watchdog()]}]
-        },
-        "flux": {"groups": [{"name": "flux", "rules": [_watchdog()]}]},
-    }
-    problems = alert_conventions.watchdog_problems(docs)
-    assert len(problems) == 1 and "2 rules are named Watchdog" in problems[0], problems
-
-
-def test_a_watchdog_with_another_expression_is_flagged():
-    docs = {
-        "alerting-meta": {
-            "groups": [{"name": "alerting-meta", "rules": [_watchdog(expr="up == 0")]}]
-        }
-    }
-    problems = alert_conventions.watchdog_problems(docs)
-    assert len(problems) == 1 and "'vector(1)'" in problems[0], problems
-
-
-def test_an_always_on_alert_is_flagged(tmp_path):
-    def always_on(rules):
-        _reload_rule(rules).update(alert="AlwaysOn", expr="vector(1)")
-
-    def rename_cases(tests):
-        for case in tests["tests"]:
-            for check in case["alert_rule_test"]:
-                if check["alertname"] == "PrometheusRuleReloadFailed":
-                    check["alertname"] = "AlwaysOn"
-
-    problems = _rule_problems(
-        *_rule_tree(tmp_path, edit_rules=always_on, edit_tests=rename_cases)
-    )
-    assert problems == [
-        "alerting-meta/AlwaysOn: the expression 'vector(1)' names no metric, so the alert "
-        "fires forever. Only the one Watchdog may do that."
-    ]
+@pytest.mark.parametrize(
+    "rules,expected",
+    [
+        pytest.param(
+            {"alerting-meta": {"alert": "Other"}},
+            "no rule is named Watchdog",
+            id="none",
+        ),
+        pytest.param(
+            {"alerting-meta": _watchdog(), "flux": _watchdog()},
+            "2 rules are named Watchdog",
+            id="a-second-one",
+        ),
+        pytest.param(
+            {"alerting-meta": _watchdog(expr="up == 0")},
+            "'vector(1)'",
+            id="another-expression",
+        ),
+    ],
+)
+def test_anything_but_one_always_firing_watchdog_is_flagged(rules, expected):
+    docs = {group: _doc(group, rule) for group, rule in rules.items()}
+    [problem] = alert_conventions.watchdog_problems(docs)
+    assert expected in problem
 
 
 @pytest.mark.parametrize(
@@ -403,4 +303,6 @@ def test_an_always_on_alert_is_flagged(tmp_path):
     ],
 )
 def test_a_constant_expression_is_flagged(expr):
-    assert not alert_conventions.names_a_metric(expr)
+    rule = {**_watchdog(expr), "alert": "AlwaysOn"}
+    [problem] = alert_conventions.rule_file_problems("meta", _doc("meta", rule))
+    assert "names no metric, so the alert fires forever" in problem

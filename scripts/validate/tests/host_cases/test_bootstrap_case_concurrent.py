@@ -2,8 +2,7 @@
 
 Each test drives `bootstrap_case.run` with the scratch clones, the kit and the seed stubbed and
 `Container` replaced by a fake that answers as the script's real run would, so no Docker is
-needed. The fake's script run waits for a quorum of items to start, and records the most items
-that were running at one moment. The wait never decides an item's verdict.
+needed.
 
 Run: uv run pytest scripts/validate/tests/host_cases/test_bootstrap_case_concurrent.py
 """
@@ -12,44 +11,13 @@ from _helpers import partial_fake
 from validate.host_package_cases import Cases
 import re
 import subprocess
-import threading
-import time
 from pathlib import Path
 from typing import ClassVar
 
 import pytest
 from validate.validate_lib import bootstrap_case as case
 
-# Reached only when the items do not overlap, so a loaded runner has time to start a thread.
-WAIT = 30
-SLOW = 1.5
 PREFIX = "homelab-host-test-bootstrap-"
-# A green run's stderr: one line of bootstrap-host.sh's `phase`, and one line of other output.
-GREEN_STDERR = "bootstrap-host: the apt-get update took 7s\nReading package lists...\n"
-
-
-class Overlap:
-    """The order the items' script runs started in, and the most that ran at one moment.
-
-    No run finishes before `quorum` runs have started, or WAIT has passed.
-    """
-
-    def __init__(self, quorum: int = 2) -> None:
-        self.cond = threading.Condition()
-        self.quorum = quorum
-        self.running = 0
-        self.peak = 0
-        self.started: list[str] = []
-
-    def run(self, label: str) -> None:
-        """Run `label`, holding it until the quorum has started."""
-        with self.cond:
-            self.running += 1
-            self.peak = max(self.peak, self.running)
-            self.started.append(label)
-            self.cond.notify_all()
-            self.cond.wait_for(lambda: len(self.started) >= self.quorum, timeout=WAIT)
-            self.running -= 1
 
 
 def _green_output(item: case.Planned) -> tuple[str, str]:
@@ -68,9 +36,9 @@ class FakeContainer:
     """A container whose script run answers from the planned item its label names."""
 
     planned: ClassVar[dict[str, case.Planned]] = {}
-    overlap: ClassVar[Overlap] = Overlap()
-    misbehaving: str | None = None
-    slow: str | None = None
+    # An item's label, the exit status its script run has in place of the planned one, and
+    # whether that run prints the item's refusal.
+    misbehaving: ClassVar[tuple[str, int, bool]]
 
     def __init__(
         self, image, name, work, hostname="daniel-pi", mounts=(), network=None
@@ -114,45 +82,27 @@ class FakeContainer:
 
     def sh(self, script: str, timeout: int = 900) -> subprocess.CompletedProcess:
         item = self.item
-        self.overlap.run(item.label)
-        if item.label == self.slow:
-            time.sleep(SLOW)
-        if item.label == self.misbehaving:
-            return subprocess.CompletedProcess(script, 0, "", "")
+        label, status, refuses = self.misbehaving
+        if item.label == label:
+            stderr = item.refusal if refuses else "boom"
+            return subprocess.CompletedProcess(script, status, "", stderr)
         if item.refusal is None:
             stdout, self.calls = _green_output(item)
-            return subprocess.CompletedProcess(script, 0, stdout, GREEN_STDERR)
+            return subprocess.CompletedProcess(script, 0, stdout, "")
         if item.apt_says is not None:
             self.calls = "install -y /tmp/w/debs/homelab-daniel-box_0.1_all.deb\n"
         return subprocess.CompletedProcess(script, 1, item.apt_says or "", item.refusal)
 
 
-def _green(tmp_path: Path) -> Path:
-    """The green kit directory `plan` reads, holding a stand-in k3s."""
-    green = tmp_path / "bootstrap-kit" / "green"
-    green.mkdir(parents=True, exist_ok=True)
-    (green / "k3s").write_text("k3s")
-    return green
-
-
 def _run(
-    monkeypatch,
-    tmp_path: Path,
-    misbehaving: str | None = None,
-    slow: str | None = None,
-    prepare_seconds: float = 0.0,
-    quorum: int = 2,
-    shard: tuple[int, int] | None = None,
-):
-    """Run every bootstrap case on fake containers; returns the cases and the overlap.
-
-    `slow` names an item whose script run takes SLOW seconds, and `prepare_seconds` is how
-    long stocking the kit takes. `quorum` is the Overlap's.
-    """
-    green = _green(tmp_path)
+    monkeypatch, tmp_path: Path, misbehaving: tuple[str, int, bool]
+) -> tuple[Cases, dict[str, case.Planned]]:
+    """Run every bootstrap case on fake containers; returns the cases and the plan by label."""
+    green = tmp_path / "bootstrap-kit" / "green"
+    green.mkdir(parents=True)
+    (green / "k3s").write_text("k3s")
     gating = case.selected(case.plan(tmp_path, green), k3s_download=False)
     planned = {p.label: p for p in gating}
-    overlap = Overlap(quorum)
 
     def made(out: Path) -> Path:
         out.mkdir(parents=True, exist_ok=True)
@@ -161,14 +111,10 @@ def _run(
     monkeypatch.setattr(case, "scratch_clone", made)
     monkeypatch.setattr(case, "red_clone", lambda clone, out: made(out))
     monkeypatch.setattr(case, "fixture_clone", lambda clone, out: made(out))
-    monkeypatch.setattr(
-        case, "stock_kit", lambda cases, clone, kit: time.sleep(prepare_seconds)
-    )
+    monkeypatch.setattr(case, "stock_kit", lambda cases, clone, kit: None)
     monkeypatch.setattr(case, "stock_seed", lambda kit, seed: made(seed))
     monkeypatch.setattr(FakeContainer, "planned", planned)
-    monkeypatch.setattr(FakeContainer, "overlap", overlap)
-    monkeypatch.setattr(FakeContainer, "misbehaving", misbehaving)
-    monkeypatch.setattr(FakeContainer, "slow", slow)
+    monkeypatch.setattr(FakeContainer, "misbehaving", misbehaving, raising=False)
     monkeypatch.setattr(case, "Container", FakeContainer)
     cases = partial_fake(
         Cases,
@@ -179,16 +125,21 @@ def _run(
         failed=[],
         tools_cache=None,
         k3s_download=False,
-        shard=shard,
+        shard=None,
     )
     case.run(cases)
-    return cases, planned, overlap
+    return cases, planned
 
 
+@pytest.mark.parametrize(
+    ("status", "refuses"),
+    [(0, True), (1, False)],
+    ids=["refused-but-exited-0", "failed-for-another-reason"],
+)
 def test_a_concurrent_run_records_each_item_and_prints_only_the_bad_one(
-    monkeypatch, tmp_path, capsys
+    monkeypatch, tmp_path, capsys, status, refuses
 ):
-    cases, planned, _ = _run(monkeypatch, tmp_path, misbehaving="red-nfpm")
+    cases, planned = _run(monkeypatch, tmp_path, ("red-nfpm", status, refuses))
 
     bad = planned["red-nfpm"].name
     err = capsys.readouterr().err

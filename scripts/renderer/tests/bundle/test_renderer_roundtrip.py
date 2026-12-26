@@ -12,9 +12,7 @@ through `_render_sides`.
 Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_roundtrip.py
 """
 
-import contextlib
 import copy
-import io
 import json
 import sys
 
@@ -124,32 +122,14 @@ print("---\\n".join(out), end="")
 """
 
 
-def _put_flux_on_path(directory, monkeypatch) -> str:
+@pytest.fixture
+def flux_on_path(tmp_path, monkeypatch) -> str:
     fake = FAKE_FLUX.format(python=sys.executable, manifest=TYPES_FIXTURE_MANIFEST)
-    bin_dir = fake_bin(directory / "bin", flux=fake)
+    bin_dir = fake_bin(tmp_path / "bin", flux=fake)
     monkeypatch.setenv("PATH", str(bin_dir))
     monkeypatch.setenv("FAKE_FLUX_REPLAY", json.dumps(MEASURED))
     monkeypatch.setenv("FAKE_FLUX_PLACEMENTS", json.dumps(MEASURED_PLACEMENTS))
     return str(bin_dir / "flux")
-
-
-@pytest.fixture
-def flux_on_path(tmp_path, monkeypatch):
-    return _put_flux_on_path(tmp_path, monkeypatch)
-
-
-@pytest.fixture(scope="module")
-def measured_probe(tmp_path_factory) -> tuple[int, str]:
-    """`fluxprobe`'s exit code and stdout against the fake replaying `MEASURED`.
-
-    Two tests read this one run; each probe spawns the fake once per corpus value.
-    """
-    tmp = tmp_path_factory.mktemp("fluxprobe")
-    out = io.StringIO()
-    with pytest.MonkeyPatch.context() as mp, contextlib.redirect_stdout(out):
-        _put_flux_on_path(tmp, mp)
-        code = _main("fluxprobe", "--out", str(tmp / "probe"))
-    return code, out.getvalue()
 
 
 # Each render the module has made: placeholder mode per tag set, stub mode per tag and pass
@@ -259,13 +239,21 @@ def test_roundtrip_without_flux_on_path_exits_2(tmp_path, monkeypatch, capsys):
     assert not (tmp_path / "rt").exists()
 
 
-def test_fluxprobe_passes_every_case_the_fake_returns(measured_probe):
-    code, printed = measured_probe
-    assert code == 0
-    assert "FAIL" not in printed
-    assert (
-        "ok probe-substitute escaped-run: '$$$$$${x}' came back as '$$${x}'" in printed
+def test_fluxprobe_passes_every_case_the_measured_cli_returns(
+    flux_on_path, tmp_path, capsys
+):
+    assert _main("fluxprobe", "--out", str(tmp_path / "probe")) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert not [ln for ln in lines if ln.startswith("FAIL")]
+    assert sum(ln.startswith("ok resolver ") for ln in lines) == len(RESOLVER_CORPUS)
+    assert sum(ln.startswith("ok placement ") for ln in lines) == len(
+        MEASURED_PLACEMENTS
     )
+    assert {
+        "ok probe-substitute escaped-run: '$$$$$${x}' came back as '$$${x}'",
+        "ok resolver '1e3': the CLI returned 1000, the resolver refuses it",
+        "ok placement quoted-quote \"it's\": the CLI's build exited 1, breakages names it",
+    } <= set(lines)
 
 
 def test_fluxprobe_with_an_expected_output_missing_is_flagged(
@@ -276,14 +264,6 @@ def test_fluxprobe_with_an_expected_output_missing_is_flagged(
     assert "FAIL probe-substitute red-proof-absent: missing from the output" in printed
     # The red proof reads FLUX_KEEPS_BUT_REFUSED as empty, so the CLI's kept `1:20` fails.
     assert "FAIL resolver '1:20': " in printed
-
-
-def test_fluxprobe_holds_the_resolver_to_the_measured_cli_is_clean(measured_probe):
-    code, printed = measured_probe
-    assert code == 0
-    lines = printed.splitlines()
-    assert sum(ln.startswith("ok resolver ") for ln in lines) == len(RESOLVER_CORPUS)
-    assert "ok resolver '1e3': the CLI returned 1000, the resolver refuses it" in lines
 
 
 @pytest.mark.parametrize(
@@ -308,19 +288,6 @@ def test_fluxprobe_where_the_resolver_and_the_cli_disagree_is_flagged(
     assert len(failed) == 1, failed
     assert failed[0].startswith(f"FAIL resolver {value!r}: ")
     assert failure in failed[0]
-
-
-def test_fluxprobe_holds_breakages_to_the_measured_cli_is_clean(measured_probe):
-    code, printed = measured_probe
-    assert code == 0
-    lines = printed.splitlines()
-    assert sum(ln.startswith("ok placement ") for ln in lines) == len(
-        MEASURED_PLACEMENTS
-    )
-    assert (
-        "ok placement quoted-quote \"it's\": the CLI's build exited 1, breakages names it"
-        in lines
-    )
 
 
 def test_fluxprobe_where_the_cli_stops_folding_at_80_columns_is_flagged(

@@ -1,17 +1,15 @@
-"""The render-diff gates' `_is_clean` / `_is_flagged` pairs, one per arm.
+"""The render-diff gate: each arm on two synthetic snapshots, and `gate()` over all of them.
 
-Most pairs judge two synthetic snapshots, with the dependency map built by the play's own
-`build_k8s_dep_map`. The `hostname`/`auth_tier` pair and the shared-builder test only
-prove something through a real render, because the question is which roles' output an edit
-moves; they render bento-pdf, authelia, texbrain and maintainerr from a copy of HEAD's tree.
-Arm 1's pairs went with the arm in D6.12.
+The synthetic dependency map is built by the play's own `build_k8s_dep_map`. Which roles'
+output an inventory edit moves only shows in a real render, so that test and the two on what
+`snapshot` reads render bento-pdf, authelia and texbrain from HEAD's tree.
 
 Run: uv run pytest scripts/validate/tests/renders/test_validate_render_diff_gates.py
 """
 
 import re
 import shutil
-import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -19,6 +17,7 @@ import pytest
 from deploy_tools.object_loss import PRUNE_KEY, prune_disabled
 from renderer.renderer_lib.targets import render_targets
 from lib.git import extract
+from lib.git_testing import git, git_out, init_repo
 from lib.repo_paths import REPO
 from validate import render_diff_gates as gate
 from renderer.template_filters.toposort import build_k8s_dep_map
@@ -41,14 +40,13 @@ def snap(moved=(), absent=(), texbrain_deps=(), side="base"):
     )
 
 
-def judge(moved, base_kw=None, head_kw=None):
-    base = snap(moved, side="base", **(base_kw or {}))
-    head = snap(moved, side="head", **(head_kw or {}))
-    return gate.problems(base, head)
+def judge(moved, texbrain_deps):
+    base = snap(moved, side="base")
+    return gate.problems(base, snap(moved, side="head", texbrain_deps=texbrain_deps))
 
 
 def test_an_edge_added_with_a_change_to_the_dependent_is_flagged_by_arm_2():
-    flagged = judge({"texbrain"}, head_kw={"texbrain_deps": ["bento-pdf"]})
+    flagged = judge({"texbrain"}, ["bento-pdf"])
     assert flagged == [
         "arm 2: texbrain gains dependsOn ['bento-pdf'] and its own render moves in the same "
         "PR. Land the edge alone first, then the change."
@@ -56,7 +54,7 @@ def test_an_edge_added_with_a_change_to_the_dependent_is_flagged_by_arm_2():
 
 
 def test_the_edge_alone_is_clean():
-    assert judge(set(), head_kw={"texbrain_deps": ["bento-pdf"]}) == []
+    assert judge(set(), ["bento-pdf"]) == []
 
 
 def test_a_tag_the_pr_adds_with_its_edges_is_clean():
@@ -67,8 +65,8 @@ def test_a_tag_the_pr_adds_with_its_edges_is_clean():
     assert gate.problems(base, head) == []
 
 
-# The real-render pairs. One HEAD copy per test, rendered for the roles the edits reach.
-ROLES = ("bento-pdf", "authelia", "texbrain", "maintainerr")
+# texbrain is the role the inventory edit must not move.
+ROLES = ("bento-pdf", "authelia", "texbrain")
 SERVICES = "k8s/services.yml"
 
 
@@ -84,33 +82,19 @@ def head_snapshot(head_tree) -> gate.Snapshot:
     return gate.snapshot(head_tree, ROLES)
 
 
-def edited(dest: Path, head: Path, edits: dict[str, tuple[str, str]]) -> gate.Snapshot:
-    """A copy of `head` at `dest` with each `path: (old, new)` replacement made once, rendered.
-
-    The copy costs a third of a second `git archive` of the same commit.
-    """
-    shutil.copytree(head, dest, symlinks=True, dirs_exist_ok=True)
-    for path, (old, new) in edits.items():
-        text = (dest / path).read_text()
-        assert text.count(old) >= 1, f"{path} no longer holds {old!r}"
-        (dest / path).write_text(text.replace(old, new, 1))
-    return gate.snapshot(dest, ROLES)
-
-
-def _bento_entry_edit(tree: Path, field: str, value: str, new: str) -> tuple[str, str]:
-    text = (tree / SERVICES).read_text()
-    match = re.search(r"  - name: bento-pdf\n(?:    .*\n|\s*#.*\n)+", text)
-    assert match, "the inventory has no bento-pdf entry"
-    entry = match.group(0)
-    assert f"{field}: {value}" in entry
-    return entry, entry.replace(f"{field}: {value}", f"{field}: {new}")
-
-
 def test_an_inventory_edit_counts_both_roles_it_moves(
     tmp_path, head_tree, head_snapshot
 ):
-    edit = _bento_entry_edit(head_tree, "hostname", '"bento-pdf"', '"pdf"')
-    head = edited(tmp_path, head_tree, {SERVICES: edit})
+    # The copy costs a third of a second `git archive` of the same commit.
+    shutil.copytree(head_tree, tmp_path, symlinks=True, dirs_exist_ok=True)
+    text = (tmp_path / SERVICES).read_text()
+    match = re.search(r"  - name: bento-pdf\n(?:    .*\n|\s*#.*\n)+", text)
+    assert match, "the inventory has no bento-pdf entry"
+    entry = match.group(0)
+    assert 'hostname: "bento-pdf"' in entry
+    edited = entry.replace('hostname: "bento-pdf"', 'hostname: "pdf"')
+    (tmp_path / SERVICES).write_text(text.replace(entry, edited, 1))
+    head = gate.snapshot(tmp_path, ROLES)
     assert gate.counted(head_snapshot, head) == {"bento-pdf", "authelia"}
 
 
@@ -119,17 +103,12 @@ CLUSTER_ROLE = "ClusterRole//bento-pdf-reader"
 BENTO = {"Deployment/homelab/bento-pdf", NETPOL, CLUSTER_ROLE}
 
 
-def removal(base_objects, head_objects, declared=(), **kw):
-    base = gate.Snapshot(
-        renders={},
-        deps={"bento-pdf": []},
-        objects={"bento-pdf": base_objects},
-        unpruned=kw.get("unpruned", ()),
-    )
-    head = gate.Snapshot(
-        renders={},
-        deps={"bento-pdf": []},
-        objects={"bento-pdf": head_objects},
+def removal(base_objects, head_objects, declared=()):
+    base, head = (
+        gate.Snapshot(
+            renders={}, deps={"bento-pdf": []}, objects={"bento-pdf": objects}
+        )
+        for objects in (base_objects, head_objects)
     )
     return gate.removal_problems(base, head, declared)
 
@@ -158,17 +137,12 @@ def test_a_digest_rename_to_another_kind_is_flagged():
     assert len(removal(base, head)) == 1
 
 
-def _retirement(declared):
-    """bento-pdf gone from the head's entries and render, against a base that holds it."""
+def test_a_whole_tag_removal_without_trailers_is_flagged():
     base = gate.Snapshot(
         renders={}, deps={"bento-pdf": []}, objects={"bento-pdf": BENTO}
     )
     head = gate.Snapshot(renders={}, deps={})
-    return gate.removal_problems(base, head, declared)
-
-
-def test_a_whole_tag_removal_without_trailers_is_flagged():
-    assert len(_retirement(())) == len(BENTO)
+    assert len(gate.removal_problems(base, head, ())) == len(BENTO)
 
 
 def test_a_verify_directorys_dropped_object_is_flagged():
@@ -179,21 +153,15 @@ def test_a_verify_directorys_dropped_object_is_flagged():
     assert "no longer renders Job/homelab/bento-pdf-probe" in line
 
 
-# Arm 6, the tag rule against the base render (`deploy_tools/tag_rule.py`).
-def _tag_rule(head_tags, role_names, base_objects=None):
+def test_a_tag_whose_base_render_holds_a_volume_dropped_with_its_role_is_flagged():
     base = gate.Snapshot(
         renders={},
         deps={},
-        objects=base_objects or {},
+        objects={"bento-pdf": {"PersistentVolume//media-data"}},
         tags={"flux", "bento-pdf"},
     )
-    head = gate.Snapshot(renders={}, deps={}, tags=head_tags, role_names=role_names)
-    return gate.tag_problems(base, head)
-
-
-def test_a_tag_whose_base_render_holds_a_volume_dropped_with_its_role_is_flagged():
-    objects = {"bento-pdf": {"PersistentVolume//media-data"}}
-    (line,) = _tag_rule({"flux"}, {"flux"}, objects)
+    head = gate.Snapshot(renders={}, deps={}, tags={"flux"}, role_names={"flux"})
+    (line,) = gate.tag_problems(base, head)
     assert "holds a PersistentVolume" in line
 
 
@@ -201,41 +169,6 @@ def test_a_prune_disabled_label_or_annotation_is_read():
     for key in ("labels", "annotations"):
         assert prune_disabled({"metadata": {key: {PRUNE_KEY: "disabled"}}})
     assert not prune_disabled({"metadata": {"labels": {PRUNE_KEY: "x"}}})
-
-
-def _digests(own: str, suspended: bool) -> dict:
-    """A `digests.json` whose bento-pdf entry carries `own` and `suspended`."""
-    return {"bento-pdf": {"own": own, "footprint": own, "suspended": suspended}}
-
-
-def suspended_snap(own: str, suspended: bool) -> gate.Snapshot:
-    return gate.Snapshot(
-        renders={},
-        deps={"bento-pdf": []},
-        digests=_digests(own, suspended),
-    )
-
-
-def test_a_change_to_a_suspended_tags_render_is_flagged():
-    flagged = gate.suspended_problems(
-        suspended_snap("a", True), suspended_snap("b", True)
-    )
-    assert len(flagged) == 1 and flagged[0].startswith("arm 5: bento-pdf is suspended")
-
-
-def test_the_same_change_with_the_suspend_removed_is_clean():
-    assert (
-        gate.suspended_problems(suspended_snap("a", True), suspended_snap("b", False))
-        == []
-    )
-
-
-def test_suspending_a_tag_in_the_same_pr_as_a_change_is_clean():
-    """The suspend PR itself: the tag is not suspended at the base."""
-    assert (
-        gate.suspended_problems(suspended_snap("a", False), suspended_snap("b", True))
-        == []
-    )
 
 
 def test_the_gates_own_snapshot_reads_digests_json(head_tree):
@@ -254,26 +187,35 @@ def test_the_gates_own_snapshot_reads_digests_json(head_tree):
     assert "authelia" in snapshot.renders
 
 
-def _git(repo: Path, *args: str) -> str:
-    env = {
-        "GIT_CONFIG_GLOBAL": "/dev/null",
-        "GIT_CONFIG_NOSYSTEM": "1",
-        "GIT_AUTHOR_NAME": "t",
-        "GIT_AUTHOR_EMAIL": "t@example.com",
-        "GIT_COMMITTER_NAME": "t",
-        "GIT_COMMITTER_EMAIL": "t@example.com",
-        "HOME": str(repo),
-        "PATH": "/usr/bin:/bin",
-    }
-    return subprocess.run(
-        ["git", *args],
-        cwd=repo,
-        env=env,
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    ).stdout.strip()
+def _side(
+    own: str = "a",
+    suspended: bool = False,
+    tags: tuple[str, ...] = ("flux", "bento-pdf"),
+    namespace: str = "homelab",
+) -> gate.Snapshot:
+    """One side of a PR: bento-pdf at digest `own`, with a deferred Role in `namespace`."""
+    role = f"kind: Role\nmetadata:\n  name: r\n  namespace: {namespace}\n"
+    return gate.Snapshot(
+        renders={"bento-pdf": own},
+        deps={"bento-pdf": [], "media-volume": []},
+        deferred={"bento-pdf-deferred": {"role.yaml": role}},
+        namespace_roles={"media": "media-volume"},
+        digests={"bento-pdf": {"own": own, "footprint": own, "suspended": suspended}},
+        tags=tags,
+        role_names={"flux", "bento-pdf"},
+    )
+
+
+def _gate(repo: Path, base, head, sha: str = "HEAD") -> int:
+    """`gate()` over `sha..HEAD`, its two renders replaced; an exception given is raised."""
+
+    def render(_sha: str, dest: Path, _repo: Path) -> gate.Snapshot:
+        side = {"base": base, "head": head}[dest.name]
+        if isinstance(side, Exception):
+            raise side
+        return side
+
+    return gate.gate(sha, "HEAD", repo=repo, render=render)
 
 
 @pytest.mark.parametrize(
@@ -288,58 +230,63 @@ def test_gate_reads_the_trailers_from_the_prs_commits(tmp_path, messages, expect
 
     The base commit carries the line too, and it is outside the range, so it declares nothing.
     """
-    _git(tmp_path, "init", "-q")
-    _git(
-        tmp_path,
-        "commit",
-        "-q",
-        "--allow-empty",
-        "-m",
-        f"Base\n\nRemoves-Object: {NETPOL}",
-    )
-    base = _git(tmp_path, "rev-parse", "HEAD")
+    init_repo(tmp_path, initial_commit=f"Base\n\nRemoves-Object: {NETPOL}")
+    base = git_out(tmp_path, "rev-parse", "HEAD")
     for message in messages:
-        _git(tmp_path, "commit", "-q", "--allow-empty", "-m", message)
-    snaps = {
-        "base": gate.Snapshot(
-            renders={},
-            deps={"bento-pdf": []},
-            objects={"bento-pdf": BENTO},
-            tags={"flux"},
-        ),
-        "head": gate.Snapshot(
-            renders={},
-            deps={"bento-pdf": []},
-            objects={"bento-pdf": BENTO - {NETPOL}},
-            tags={"flux"},
-        ),
-    }
-    render = lambda sha, dest, repo: snaps[dest.name]
-    assert gate.gate(base, "HEAD", repo=tmp_path, render=render) == expected
+        git(tmp_path, "commit", "-q", "--allow-empty", "-m", message)
+    sides = [
+        replace(_side(), objects={"bento-pdf": held})
+        for held in (BENTO, BENTO - {NETPOL})
+    ]
+    assert _gate(tmp_path, *sides, sha=base) == expected
 
 
 @pytest.mark.parametrize(
-    "head_tags, expected",
-    [({"flux"}, gate.REFUSED), ({"flux", "bento-pdf"}, gate.CLEAN)],
-    ids=["dropped", "kept"],
-)
-def test_gate_runs_arm_6(tmp_path, capsys, head_tags, expected):
-    _git(tmp_path, "init", "-q")
-    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "Base")
-    snaps = {
-        "base": gate.Snapshot(renders={}, deps={}, tags={"flux", "bento-pdf"}),
-        "head": gate.Snapshot(
-            renders={},
-            deps={},
-            tags=head_tags,
-            role_names={"flux", "bento-pdf"},
+    ("base", "head", "expected", "arms"),
+    [
+        pytest.param(
+            _side(),
+            _side(own="b", namespace="media"),
+            gate.REFUSED,
+            ["arm 2"],
+            id="a-deferred-file-gains-a-namespace-edge-beside-a-change",
         ),
-    }
-    render = lambda sha, dest, repo: snaps[dest.name]
-    assert gate.gate("HEAD", "HEAD", repo=tmp_path, render=render) == expected
-    assert ("arm 6: bento-pdf leaves" in capsys.readouterr().err) == (
-        expected == gate.REFUSED
-    )
+        pytest.param(
+            _side(suspended=True),
+            _side(own="b", suspended=True),
+            gate.REFUSED,
+            ["arm 5"],
+            id="a-suspended-tag-changes",
+        ),
+        pytest.param(
+            _side(),
+            _side(tags=("flux",)),
+            gate.REFUSED,
+            ["arm 6"],
+            id="a-tag-is-dropped-while-its-role-stays",
+        ),
+        pytest.param(_side(), _side(own="b"), gate.CLEAN, [], id="a-change-alone"),
+        pytest.param(
+            _side(suspended=True), _side(own="b"), gate.CLEAN, [], id="the-resume"
+        ),
+        pytest.param(
+            _side(), _side(own="b", suspended=True), gate.CLEAN, [], id="the-suspend"
+        ),
+        pytest.param(
+            _side(),
+            gate.RenderFailed("exited 1"),
+            gate.UNJUDGED,
+            [],
+            id="a-side-fails-to-render",
+        ),
+    ],
+)
+def test_gate_refuses_what_each_arm_finds_and_never_passes_a_failed_render(
+    tmp_path, capsys, base, head, expected, arms
+):
+    init_repo(tmp_path, initial_commit="Base")
+    assert _gate(tmp_path, base, head) == expected
+    assert re.findall(r"^\[FAIL\] (arm \d):", capsys.readouterr().err, re.M) == arms
 
 
 def test_a_real_render_gives_arm_6_its_tags_and_role_names(head_snapshot):

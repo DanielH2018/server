@@ -1,8 +1,8 @@
-"""`checksum/restart` and the outside-role reference test (D3.3c).
+"""`checksum/restart`'s refusals and opt-outs, and the outside-role reference test (D3.3c).
 
-The value's pairs run on fixture directories through `restart_values`. cloudflare-ddns and
-bento-pdf render for real through `homelab_render.cluster`. The outside-role test reads a placeholder render of every tag, so this module
-carries a shard weight. pihole's and observability's stamps are in
+The refusals run on fixture directories. cloudflare-ddns renders for real through
+`homelab_render.cluster`. The outside-role test reads a placeholder render of every tag, so
+this module carries a shard weight. pihole's and observability's stamps are in
 `test_renderer_restart_fleet.py`.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_restart.py
@@ -136,16 +136,11 @@ def test_a_secret_shipped_as_a_sops_manifest_hashes_its_keys_source_digest():
     assert value(SOURCE) != value({**SOURCE, "alpha_token": "c" * 64})
 
 
-def _outside_value(source, outside=None):
-    """The value of a Deployment reading `pihole-env`, a Secret no file of its tag renders."""
-    files = {"deploy.yaml": DEPLOYMENT.format(name="one", secret="pihole-env")}
-    outside = {"pihole-env": ["alpha_token"]} if outside is None else outside
-    return restart_values("fixture", {"f": files}, KEYS, source, outside=outside)
-
-
 def test_an_outside_secret_no_workload_reads_is_flagged():
+    files = {"deploy.yaml": DEPLOYMENT.format(name="one", secret="pihole-env")}
+    outside = {"pihole-env": ["alpha_token"], "gone": ["x"]}
     with pytest.raises(RenderError, match="no restarted workload reads"):
-        _outside_value(SOURCE, outside={"pihole-env": ["alpha_token"], "gone": ["x"]})
+        restart_values("fixture", {"f": files}, KEYS, SOURCE, outside=outside)
 
 
 def test_stamp_of_a_flow_style_template_is_flagged():
@@ -167,18 +162,10 @@ def _annotations(out, tag: str) -> dict[str, str | None]:
     return found
 
 
-def test_cloudflare_ddns_two_deployments_each_get_the_annotation(tmp_path):
-    # fact: k8s/roles/cloudflare-ddns/CLAUDE.md#Notable
-    out = tmp_path / "out"
-    assert homelab_render.cluster(out, ["cloudflare-ddns"], None) == RENDER_OK
-    values = _annotations(out, "cloudflare-ddns")
-    assert set(values) == {"cloudflare-ddns-direct", "cloudflare-ddns-proxied"}
-    assert all(values.values())
-
-
 def test_the_stub_and_placeholder_renders_of_a_flux_owned_tag_carry_the_same_value(
     tmp_path,
 ):
+    # fact: k8s/roles/cloudflare-ddns/CLAUDE.md#Notable
     stubs = tmp_path / "stubs.yml"
     stubs.write_text(stub_file_text())
     sides = {}
@@ -188,6 +175,7 @@ def test_the_stub_and_placeholder_renders_of_a_flux_owned_tag_carry_the_same_val
         assert code == RENDER_OK
         sides[name] = _annotations(out, "cloudflare-ddns")
     assert sides["stub"] == sides["placeholder"]
+    assert set(sides["stub"]) == {"cloudflare-ddns-direct", "cloudflare-ddns-proxied"}
     assert all(sides["stub"].values())
 
 

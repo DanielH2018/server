@@ -13,16 +13,11 @@ import re
 from renderer.renderer_lib import host as host_mode
 
 SOURCE_DIR = "/etc/apt/sources.list.d/"
-# Which hosts use each source. daniel-box runs the github_cli role, and daniel-server has `gh`
-# from a hand install (`dpkg-query -W gh` printed 2.103.2 on both).
-USES = {
-    "github-cli": {"daniel-box", "daniel-server"},
-}
 # The bytes each key had when its role pinned it.
 KEY_SHA256 = {
     "/etc/apt/keyrings/githubcli-archive-keyring.gpg": "6084d5d7bd8e288441e0e94fc6275570895da18e6751f70f057485dc2d1a811b",
 }
-HOSTS = ("daniel-box", "daniel-pi", "daniel-server")
+HOSTS = ("daniel-box", "daniel-pi", "daniel-pi5", "daniel-server")
 
 
 def shipped(files: dict[str, tuple[bytes, int]]) -> set[str]:
@@ -32,17 +27,6 @@ def shipped(files: dict[str, tuple[bytes, int]]) -> set[str]:
         for path in files
         if path.startswith(SOURCE_DIR) and path.endswith(".sources")
     }
-
-
-def misplaced_sources(by_host: dict[str, set[str]]) -> list[str]:
-    """Each source a host package ships although its host does not use it."""
-    return [
-        f"{host} ships the {source} source, which it does not use"
-        for host, sources in sorted(by_host.items())
-        for source in sorted(
-            sources - {s for s, hosts in USES.items() if host in hosts}
-        )
-    ]
 
 
 def key_problems(files: dict[str, tuple[bytes, int]]) -> list[str]:
@@ -71,10 +55,10 @@ def test_each_real_host_ships_exactly_the_sources_it_uses_with_their_pinned_keys
     files = render_files()
     assert {host: shipped(f) for host, f in files.items()} == {
         "daniel-pi": set(),
+        "daniel-pi5": set(),
         "daniel-box": {"github-cli"},
         "daniel-server": {"github-cli"},
     }
-    assert misplaced_sources({host: shipped(f) for host, f in files.items()}) == []
     for host, host_files in files.items():
         assert key_problems(host_files) == [], host
     # The pins are not vacuous: every key is shipped to some host.

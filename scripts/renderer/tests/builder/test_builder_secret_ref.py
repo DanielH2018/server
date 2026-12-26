@@ -1,6 +1,6 @@
 """A `SecretRef` refuses every transform of the secret it carries.
 
-`test_builder_render_tag.py` holds the accepting half: a builder that interpolates one.
+`test_builder_secret_tokens.py` holds the accepting half: a secret that ships whole.
 
 Run: uv run pytest scripts/renderer/tests/builder/test_builder_secret_ref.py
 """

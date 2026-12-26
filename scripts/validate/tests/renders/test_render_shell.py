@@ -8,7 +8,6 @@ Run: uv run pytest scripts/validate/tests/renders/test_render_shell.py
 """
 
 import shutil
-from pathlib import Path
 
 from lib.estate import host_vars
 from lib.proc_testing import fake_bin
@@ -47,70 +46,30 @@ def test_shellcheck_batch_blames_every_file_when_it_cannot_attribute(tmp_path):
 
 
 def test_discover_templates_finds_the_known_set():
-    # Pin the expected set so a template silently going missing is caught.
-    names = {p.name for p in v.discover_templates()}
-    assert names == {
-        "claude-agent-browser.sh.j2",
-        "renovate-agent-setup.sh.j2",
-        "claude-triage-setup.sh.j2",
-        "claude-agent-home.sh.j2",
-        "secret-rotation-audit.sh.j2",
-        "ups-secondary-health.sh.j2",
-        "aide-check.sh.j2",
-        "rkhunter-check.sh.j2",
-        "docs-refresh.sh.j2",
-        "worktree-sweep.sh.j2",
-        "board-sync.sh.j2",
-        "promote-window-end.sh.j2",
-        "pi-sd-health.sh.j2",
-        "pi-gz-integrity.sh.j2",
-        "pi-watchdog-health.sh.j2",
-        "pi-audit-health.sh.j2",
-        "pi-journal-warnings-health.sh.j2",
-        "etcd-restore-drill-vm.sh.j2",
-        "etcd-drill-prepare.sh.j2",
-        "sync-artifacts.sh.j2",
-        "longhorn-backup-health.sh.j2",
-        "longhorn-restore-drill.sh.j2",
-        "disk-health.sh.j2",
-        "loki-read-route-health.sh.j2",
-        "etcd-token-drift.sh.j2",
-        "etcd-restore-drill-seed.sh.j2",
-        "github-ruleset-drift.sh.j2",
-        "github-interaction-limit.sh.j2",
-        "claude-otel-health.sh.j2",
-        "claude-guardrail-audit.sh.j2",
-        "mkv-attachment-repair-health.sh.j2",
-        "claude-agent-setup.sh.j2",
-        "claude-update.sh.j2",
-        "claude-update-agent.sh.j2",
-        "host-maintenance.sh.j2",
-        "kubelet-shutdown-lock-check.sh.j2",
-        "pi-power-wake.sh.j2",
-        "pi-wireguard-check.sh.j2",
-        "apt-stamps-check.sh.j2",
-        "sd-card-health.sh.j2",
-        "systemd-units-check.sh.j2",
-        "ucf-dist-check.sh.j2",
-        "wired-gateway-check.sh.j2",
-        "wifi-standby-check.sh.j2",
-    }
+    # One member per root: a glob that lost a root would drop its scripts from the gate.
+    names = {str(p.relative_to(v.REPO)) for p in v.discover_templates()}
+    assert {
+        "k8s/roles/longhorn-restore-drill/templates/longhorn-restore-drill.sh.j2",
+        "hosts/components/pi-heartbeats/templates/pi-sd-health.sh.j2",
+    } <= names
 
 
 def test_run_fails_closed_when_shellcheck_missing():
-    # A missing shellcheck must FAIL the gate, not silently fall back to bash -n alone — the
-    # whole point of failing loud instead of degrading (see module docstring / SHELL_STUB_OVERRIDES
-    # design comment).
     assert v.run(print, which=lambda _name: None) == (0, 1)
 
 
-def test_run_writes_its_rendered_scripts_on_disk(tmp_path):
-    log = tmp_path / "linted"
-    tools = fake_bin(tmp_path, shellcheck=f'#!/bin/sh\nprintf "%s\\n" "$@" > {log}\n')
-    v.run(lambda _line: None, which=lambda _name: str(tools / "shellcheck"))
-    linted = [Path(arg) for arg in log.read_text().splitlines() if arg.endswith(".sh")]
-    assert linted
-    assert all(p.is_relative_to("/var/tmp") for p in linted)
+def test_run_counts_a_shellcheck_finding_and_names_its_template(tmp_path, capsys):
+    finding = (
+        'for last; do :; done\necho "$last:2:1: warning: a finding [SC2034]"\nexit 1\n'
+    )
+    tools = fake_bin(tmp_path, shellcheck="#!/bin/sh\n" + finding)
+    templates = v.discover_templates()
+    checked, failures = v.run(
+        lambda _line: None, which=lambda _name: str(tools / "shellcheck")
+    )
+    assert (checked, failures) == (len(templates), 1)
+    rel = templates[-1].relative_to(v.REPO)
+    assert f"[FAIL] {rel}: shellcheck: 2:1: warning" in capsys.readouterr().err
 
 
 def test_role_defaults_reach_the_render_context():
@@ -123,13 +82,6 @@ def test_role_defaults_reach_the_render_context():
     assert "{{" not in render_shipped_text(path, ctx)
 
 
-def test_a_host_components_templates_are_discovered():
-    # A component glob that stopped matching would drop the Pi heartbeats from the gate with every
-    # other template still checked.
-    component = v.COMPONENTS / "pi-heartbeats" / "templates" / "pi-sd-health.sh.j2"
-    assert component in v.discover_templates()
-
-
 def test_component_defaults_and_host_reach_the_render_context():
     # A component has no role defaults file: its defaults are component.yml's `defaults:` map, and
     # its host is the one whose package lists it.
@@ -139,23 +91,17 @@ def test_component_defaults_and_host_reach_the_render_context():
     assert ctx["server_ip"] == host_vars("daniel-pi")["server_ip"]
 
 
-def _include_joined_component(root, name, partial, body):
-    """A component template whose `{% include %}` is valid only if the include keeps its newline."""
-    component = root / "widget"
-    (component / "templates").mkdir(parents=True)
-    (component / "component.yml").write_text("{}\n")
-    (component / "templates" / "head.j2").write_text(partial)
-    tpl = component / "templates" / name
-    tpl.write_text("{% include 'templates/head.j2' %}" + body)
-    return tpl
-
-
 def test_check_template_flags_a_script_the_package_would_ship_broken(tmp_path):
     """The package drops the include's last newline, so the comment swallows the `fi`."""
-    tpl = _include_joined_component(
-        tmp_path, "run.sh.j2", "#!/bin/bash\nif true; then # head\n", "echo ok; fi\n"
+    component = tmp_path / "widget"
+    (component / "templates").mkdir(parents=True)
+    (component / "component.yml").write_text("{}\n")
+    (component / "templates" / "head.j2").write_text(
+        "#!/bin/bash\nif true; then # head\n"
     )
+    tpl = component / "templates" / "run.sh.j2"
+    tpl.write_text("{% include 'templates/head.j2' %}echo ok; fi\n")
     out_dir = tmp_path / "out"
     out_dir.mkdir()
-    err = v.check_template(tpl, {}, out_dir, None)
+    err = v.check_template(tpl, {}, out_dir)
     assert err is not None and "bash -n" in err

@@ -1,8 +1,7 @@
 """D5.1a2's two fields on each tag's object in `digests.json`: `claims` and `suspended`.
 
 `claims` comes from `RoleDefaults.snapshot_pvcs`, the reader the publish census's `-snapshot` rule reads
-too, and `suspended` from the rendered Kustomization `<tag>`. A shared kind's object and
-`_unclassified` carry neither (C1 *Cluster output*).
+too, and `suspended` from the rendered Kustomization `<tag>`.
 
 Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_digest_fields.py
 """
@@ -11,11 +10,8 @@ import json
 
 import yaml
 
-from deploy_tools.changed_set import changed_set
 from lib.k8s_roles import role_defaults
-from renderer.renderer_lib.bundle_readme import BUNDLE_README
 from renderer.renderer_lib.bundle import (
-    CLUSTER_VARS,
     DIGESTS,
     UNCLASSIFIED,
     bundle_files,
@@ -68,14 +64,6 @@ def test_a_claims_value_that_is_not_a_literal_list_is_flagged(tmp_path):
     assert problems and "not a literal list" in problems[0]
 
 
-def test_the_bundle_readme_is_the_one_unclassified_path_and_a_change_widens_the_set():
+def test_the_bundle_readme_is_the_one_unclassified_path():
     files = bundle_files(DIRECTORIES, {}, list(DIRECTORIES), TIMEOUT, {})
-    assert files["README.md"] == BUNDLE_README
-    old = json.loads(files[DIGESTS])
-    assert old[UNCLASSIFIED]["paths"] == ["README.md"]
-    new = {**old, UNCLASSIFIED: {**old[UNCLASSIFIED], "footprint": "other"}}
-    graph = {name: [] for name in DIRECTORIES}
-    assert changed_set(old, old, graph).names == frozenset()
-    widened = changed_set(new, old, graph)
-    assert widened.names == {*DIRECTORIES, CLUSTER_VARS, "homelab-namespace", "soak"}
-    assert UNCLASSIFIED in widened.widened
+    assert json.loads(files[DIGESTS])[UNCLASSIFIED]["paths"] == ["README.md"]

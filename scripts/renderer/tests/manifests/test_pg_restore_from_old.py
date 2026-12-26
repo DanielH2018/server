@@ -41,7 +41,11 @@ case $sql in
   *pg_database*) printf '%s\\n' "$FAKE_DATABASES" ;;
   *pg_extension*) printf '%s\\n' "$FAKE_EXTENSIONS" | sed -n "s/^$db|/$db|/p" ;;
   *pg_tables*) printf '%s\\n' "$FAKE_TABLES" ;;
-  *count*) printf '%s\\n' "$FAKE_ROWS" ;;
+  *count*)
+    # The restored instance is the local socket, so it is the one with no PGHOST.
+    [[ -n "$PGHOST" ]] || FAKE_ROWS=${FAKE_RESTORED_ROWS:-$FAKE_ROWS}
+    printf '%s\\n' "$FAKE_ROWS"
+    ;;
 esac
 """
 
@@ -146,6 +150,14 @@ def test_a_restore_with_an_unexpected_error_leaves_the_marker(tmp_path):
     assert result.returncode == 1
     assert _marker(tmp_path).exists()
     assert "BOGUS" in result.stderr
+
+
+def test_a_restored_instance_whose_rows_differ_leaves_the_marker(tmp_path):
+    result = _main(tmp_path, FAKE_RESTORED_ROWS="6")
+
+    assert result.returncode == 1
+    assert _marker(tmp_path).exists()
+    assert "the counts differ" in result.stderr
 
 
 def test_an_old_instance_that_never_answers_leaves_the_marker(tmp_path):

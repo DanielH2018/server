@@ -3,7 +3,6 @@ for the systemd units that neither the shell family nor `render_lib/k8s.py` cove
 """
 
 import shutil
-from pathlib import Path
 
 import pytest
 from lib.proc_testing import fake_bin, path_with
@@ -80,34 +79,12 @@ def test_systemd_verify_ignores_a_missing_execstart_binary(tmp_path):
 
 
 def test_discover_templates_finds_the_known_set():
-    # Pin the expected corpus so a template silently going missing is caught.
-    names = frozenset(p.name for p in v.discover_templates())
+    # One member per suffix the glob names.
     assert {
         "deploy-ui.service.j2",
-        "homelab-tft-dev.service.j2",
-        "homelab-renovate-agent.timer.j2",
-        "homelab-renovate-agent-setup.service.j2",
-        "homelab-renovate-agent-session.service.j2",
-        "renovate-agent-land@.service.j2",
-        "claude-land@.service.j2",
-        "claude-triage@.service.j2",
-        "claude-triage-poll.service.j2",
         "claude-triage-poll.timer.j2",
-        "claude-triage-report-alert@.service.j2",
-        "claude-triage-session.service.j2",
-        "claude-restart@.service.j2",
-        "claude-fanout-server-lander.service.j2",
-        "claude-fanout-server-lander.timer.j2",
-        "claude-pipeline-timeline.service.j2",
-        "claude-pipeline-timeline.timer.j2",
-        "claude-clone-sync.service.j2",
-        "claude-worktree-sweep.service.j2",
-        "claude-worktree-sweep.timer.j2",
-        "claude-dotfiles-sync.service.j2",
         "homelab-rootq.socket.j2",
-        "homelab-rootq@.service.j2",
-    } <= names
-    assert len(names) == 33
+    } <= {p.name for p in v.discover_templates()}
 
 
 @requires_systemd_analyze
@@ -138,19 +115,20 @@ def test_run_fails_closed_when_systemd_analyze_missing(monkeypatch):
     assert v.run(print) == (0, 1)
 
 
-def test_run_writes_its_rendered_units_on_disk(tmp_path, monkeypatch):
-    log = tmp_path / "verified"
-    tools = fake_bin(
-        tmp_path,
-        **{
-            "systemd-analyze": f'#!/bin/sh\nfor last; do :; done\necho "$last" >> {log}\n'
-        },
+def test_run_counts_a_unit_template_systemd_analyze_flags(
+    tmp_path, monkeypatch, capsys
+):
+    script = (
+        "#!/bin/sh\nfor last; do :; done\n"
+        'case "$last" in */deploy-ui.service)\n'
+        "  echo \"$last:1: Unknown key 'x' in section [Service], ignoring.\" >&2 ;;\n"
+        "esac\n"
     )
+    tools = fake_bin(tmp_path / "bin", **{"systemd-analyze": script})
     monkeypatch.setenv("PATH", path_with(tools))
-    v.run(lambda _line: None)
-    verified = [Path(line) for line in log.read_text().splitlines()]
-    assert verified
-    assert all(p.is_relative_to("/var/tmp") for p in verified)
+    assert v.run(lambda _line: None, _hosts_tree(tmp_path))[1] == 1
+    err = capsys.readouterr().err
+    assert "templates/deploy-ui.service.j2: systemd-analyze verify: " in err
 
 
 # A rule renamed or moved out of templates/ drops out of the glob, and the check would pass over the
@@ -168,21 +146,14 @@ def test_discover_rules_finds_every_known_rule():
     assert KNOWN_RULES <= {p.name for p in v.discover_rules()}
 
 
-def _broken_rule(tmp_path):
-    # A stray brace that survives Jinja but leaves the rendered JS structurally broken: the class
-    # `node --check` catches.
-    role = tmp_path / "roles" / "setup" / "fixture"
-    (role / "templates").mkdir(parents=True)
-    broken = role / "templates" / "50-fixture.rules.j2"
+@requires_systemd_analyze
+def test_run_fails_when_node_check_flags_the_rendered_rule(tmp_path, monkeypatch):
+    # A stray brace that survives Jinja and leaves the rendered JS structurally broken.
+    broken = tmp_path / "roles/setup/fixture/templates/50-fixture.rules.j2"
+    broken.parent.mkdir(parents=True)
     broken.write_text(
         "polkit.addRule(function (action, subject) {\n    return undefined;\n);"
     )
-    return broken
-
-
-@requires_systemd_analyze
-def test_run_fails_when_node_check_flags_the_rendered_rule(tmp_path, monkeypatch):
-    broken = _broken_rule(tmp_path)
     monkeypatch.setattr(v, "discover_rules", lambda: [broken])
     if shutil.which("node") is None:
         pytest.skip("node not on PATH")

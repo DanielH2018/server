@@ -10,13 +10,7 @@ Run: uv run pytest scripts/validate/tests/alerts/test_validate_grafana_dashboard
 """
 
 import json
-import os
-import re
-import shutil
-import sys
-from pathlib import Path
 
-from lib import proc_testing
 from validate import grafana_dashboard_uids as vgd
 
 
@@ -34,27 +28,13 @@ REQUIRED_DASHBOARD_UIDS = frozenset(
 )
 
 
-def test_the_real_tree_has_no_duplicate_uids():
-    """The regression guard over the real dashboards."""
+def test_the_real_dashboards_have_unique_uids_and_provisioned_datasources():
+    """A datasource ref that resolves to nothing renders a silent "No data" panel."""
     assert set(vgd.dashboard_uids()) >= REQUIRED_DASHBOARD_UIDS
-    assert [e for e in vgd.validate() if "claimed by" in e] == []
-
-
-def test_the_real_tree_resolves_every_datasource_uid():
-    """The other real-tree assertion, carrying the same non-vacuity check.
-
-    A datasource ref that resolves to nothing renders a silent "No data" panel.
-    """
-    assert set(vgd.dashboard_uids()) >= REQUIRED_DASHBOARD_UIDS
-    assert [e for e in vgd.validate() if "not provisioned" in e] == []
+    assert vgd.validate() == []
 
 
 def test_validate_catches_a_duplicate_written_to_disk(tmp_path):
-    """Binds duplicate_dashboard_uids() into validate()'s file walk.
-
-    Testing only the pure helper would pass even if validate() never collected the uids — the
-    inert-check shape.
-    """
     board = {
         "uid": "shared-uid",
         "title": "Board",
@@ -68,46 +48,14 @@ def test_validate_catches_a_duplicate_written_to_disk(tmp_path):
     assert any("shared-uid" in e and "claimed by 2 files" in e for e in errors)
 
 
-def test_main_prints_each_error_as_a_fail_line_on_stderr(tmp_path):
-    """`[FAIL] <path>: <reason>` on stderr, the shape every validator shares.
+def test_an_unprovisioned_datasource_is_flagged(tmp_path):
+    datasources = tmp_path / "datasources.yaml.j2"
+    datasources.write_text("datasources:\n  - name: Prometheus\n    uid: prometheus\n")
+    panels = [
+        {"title": uid, "datasource": {"uid": uid}} for uid in ("prometheus", "gone")
+    ]
+    (tmp_path / "board.json").write_text(json.dumps({"uid": "u", "panels": panels}))
 
-    The script finds its repo from its own location, so a copy of `scripts/lib` and
-    `scripts/validate`, on `PYTHONPATH` as a launcher puts it, runs unpatched against a scratch tree holding one board with an unprovisioned uid.
-    """
-    scripts = Path(vgd.__file__).resolve().parents[1]
-    for package in ("lib", "validate"):
-        shutil.copytree(
-            scripts / package,
-            tmp_path / "scripts" / package,
-            ignore=shutil.ignore_patterns("tests", "__pycache__"),
-        )
-    role = tmp_path / "k8s/roles/observability"
-    (role / "templates/config").mkdir(parents=True)
-    (role / "templates/config/grafana-datasources.yaml.j2").write_text(
-        "datasources:\n  - name: Prometheus\n    uid: prometheus\n"
-    )
-    (role / "templates/config/grafana-sports-datasource.yaml.j2").write_text(
-        "datasources:\n  - name: Sports\n    uid: sports\n"
-    )
-    (role / "templates/config/grafana-warehouse-datasource.yaml.j2").write_text(
-        "datasources:\n  - name: Warehouse\n    uid: warehouse\n"
-    )
-    (role / "files/dashboards").mkdir(parents=True)
-    board = {
-        "uid": "u",
-        "title": "Board",
-        "panels": [{"title": "P", "datasource": {"uid": "not-provisioned"}}],
-    }
-    (role / "files/dashboards/board.json").write_text(json.dumps(board))
-
-    run = proc_testing.run(
-        [sys.executable, str(tmp_path / "scripts/validate/grafana_dashboard_uids.py")],
-        env={**os.environ, "PYTHONPATH": str(tmp_path / "scripts")},
-    )
-    assert run.returncode == 1, run.stdout + run.stderr
-    path = "k8s/roles/observability/files/dashboards/board.json"
-    assert re.search(
-        rf"^\s*\[FAIL\] {re.escape(path)}: datasource uid 'not-provisioned'",
-        run.stderr,
-        re.M,
-    ), run.stdout + run.stderr
+    assert vgd.validate(tmp_path, [datasources]) == [
+        "board.json: datasource uid 'gone' is not provisioned (panel 'gone')"
+    ]

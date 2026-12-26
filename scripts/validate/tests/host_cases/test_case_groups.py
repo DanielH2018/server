@@ -1,10 +1,6 @@
-"""`case_groups`: two concurrent groups share no scratch file, no debs label and no failure.
-
-Each group's output is one block, and its `[DONE]` line names a chained group's slowest cases.
-"""
+"""`case_groups`: two concurrent groups share no scratch file, no debs label and no failure."""
 
 import subprocess
-import time
 from pathlib import Path
 
 from validate.host_package_cases import Cases
@@ -61,14 +57,15 @@ def test_a_groups_seal_and_failure_stay_out_of_the_other_group(tmp_path):
 class _Container(Container):
     """Answers `Cases.case`'s checks around a body as a container with a fetched list would."""
 
-    def __init__(self) -> None:
+    def __init__(self, log: str) -> None:
         self.name = "homelab-host-test-upgrade"
+        self.log = log
 
     def log_size(self) -> int:
         return 0
 
     def log_since(self, offset: int) -> str:
-        return '"GET /dists/homelab/InRelease HTTP/1.1" 200 -'
+        return self.log
 
     def ok(self, script: str) -> str:
         return f"127.0.0.1:{PORT}_dists_homelab_InRelease"
@@ -77,19 +74,17 @@ class _Container(Container):
         return subprocess.CompletedProcess(script, 0, stdout="", stderr="")
 
 
-def test_a_case_records_its_seconds_whether_it_passes_or_fails(tmp_path):
+def test_a_case_passes_only_when_its_body_and_its_fetch_do(tmp_path):
     cases = _prepared(tmp_path)
     cases.box = "10.0.0.215"
     group = case_groups.isolate(cases, "chain")
+    fetched = _Container('"GET /dists/homelab/InRelease HTTP/1.1" 200 -')
 
-    def fails() -> None:
-        time.sleep(0.05)
-        expect(False, "it was told to fail")
+    Cases.case(group, fetched, "passes", lambda: None)
+    Cases.case(group, fetched, "body fails", lambda: expect(False, "told to fail"))
+    Cases.case(group, _Container(""), "fetched nothing", lambda: None)
 
-    Cases.case(group, _Container(), "passes", lambda: time.sleep(0.05))
-    Cases.case(group, _Container(), "fails", fails)
-
-    assert {
-        "verdicts": (group.passed, group.failed),
-        "timed": sorted(name for name, s in group.case_seconds.items() if s >= 0.05),
-    } == {"verdicts": (["passes"], ["fails"]), "timed": ["fails", "passes"]}
+    assert (group.passed, group.failed) == (
+        ["passes"],
+        ["body fails", "fetched nothing"],
+    )

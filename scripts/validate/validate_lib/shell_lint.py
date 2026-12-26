@@ -17,7 +17,6 @@ __all__ = [
     "bash_syntax_check",
     "find_shellcheck",
     "shellcheck_batch",
-    "shellcheck_check",
 ]
 
 
@@ -38,28 +37,12 @@ def bash_syntax_check(path: Path) -> str | None:
     return None
 
 
-def shellcheck_check(path: Path, shellcheck_bin: str) -> str | None:
-    """Run shellcheck against the rendered script at `path`; return an error string, or None.
-
-    All severities — the repo default, no --severity override, matching the prek shellcheck
-    hook.
-    """
-    proc = subprocess.run([shellcheck_bin, str(path)], capture_output=True, text=True)
-    if proc.returncode != 0:
-        return (
-            proc.stdout.strip()
-            or proc.stderr.strip()
-            or f"shellcheck exited {proc.returncode}"
-        )
-    return None
-
-
 def shellcheck_batch(paths: list[Path], shellcheck_bin: str) -> dict[Path, str]:
     """Run shellcheck ONCE over every rendered script; {path: findings} for the ones it flags.
 
     One process rather than one per file: shellcheck's start-up is ~0.26s on daniel-box, so
     the 20-template sweep spends ~5s launching it and well under a second checking anything.
-    Same severities as `shellcheck_check` — the repo default, matching
+    All severities, the repo default, matching
     the prek hook. `-f gcc` prints one `path:line:col: level: message [SCnnnn]` per finding, so
     a batch verdict attributes cleanly to the file it belongs to; the default format groups by
     `In <path> line N:` blocks, which would need parsing.

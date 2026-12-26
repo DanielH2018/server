@@ -247,11 +247,8 @@ VENDORED = (
 )
 
 
-def test_a_vendored_pins_fetched_url_is_clean() -> None:
+def test_a_vendored_release_url_is_exempt_only_under_fetched_url() -> None:
     assert _release(VENDORED, ["y_version: v0.21.1"]) == []
-
-
-def test_the_same_release_url_outside_fetched_url_is_flagged() -> None:
     text = VENDORED.replace("fetched_url:", "source_url:")
     assert _release(text, ["y_version: v0.21.1"]) == [
         "ci.yml:2: release version 0.21.1 outside every manager's span"
@@ -282,32 +279,29 @@ ANNOTATED = (
 )
 
 
-def _annotated_dep(file: str = ROLE) -> Dep:
-    return Dep(
-        "regex",
-        file,
-        "vendor/tool",
-        "github-releases",
-        "v1.2.3",
-        replace_string=ANNOTATED.rstrip(),
-        dep_type="annotated-pin",
-    )
+ANNOTATED_DEP = Dep(
+    "regex",
+    ROLE,
+    "vendor/tool",
+    "github-releases",
+    "v1.2.3",
+    replace_string=ANNOTATED.rstrip(),
+    dep_type="annotated-pin",
+)
 
 
 def test_an_annotation_both_readers_see_is_clean() -> None:
     read = {ROLE: ANNOTATED}.__getitem__
-    assert annotation_reader_drift([_annotated_dep()], [ROLE], read) == []
+    assert annotation_reader_drift([ANNOTATED_DEP], [ROLE], read) == []
 
 
-def test_an_annotation_only_renovate_reads_is_flagged() -> None:
+def test_an_annotation_only_one_reader_reads_is_flagged() -> None:
     read = {ROLE: "tool_version: v1.2.3\n"}.__getitem__
-    assert annotation_reader_drift([_annotated_dep()], [ROLE], read) == [
+    assert annotation_reader_drift([ANNOTATED_DEP], [ROLE], read) == [
         f"{ROLE}: Renovate reads the annotated pin vendor/tool (github-releases); "
         "the Python reader does not"
     ]
 
-
-def test_an_annotation_only_the_python_reader_reads_is_flagged() -> None:
     read = {ROLE: ANNOTATED}.__getitem__
     assert annotation_reader_drift([], [ROLE], read) == [
         f"{ROLE}: the Python annotation reader reads vendor/tool (github-releases); "

@@ -32,7 +32,7 @@ conventions.
   named after the service.
   Both restart on a Secret change, because the renderer makes every workload that reads its
   own render's Secret a restart target
-  (`scripts/renderer/tests/manifests/test_renderer_restart.py::test_cloudflare_ddns_two_deployments_each_get_the_annotation`).
+  (`scripts/renderer/tests/manifests/test_renderer_restart.py::test_the_stub_and_placeholder_renders_of_a_flux_owned_tag_carry_the_same_value`).
 - Neither Deployment pushes a heartbeat, so the rules below are the only watch on them.
 - favonia's image serves no metrics, so two rule families watch it and page.
   `CloudflareDdnsUnavailable` in observability's `pods` group

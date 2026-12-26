@@ -2,10 +2,8 @@
 
 A fleet render in placeholder mode must pass the rules with no violation at all, and rules 1
 to 4 must find their named members, so a rule that stops matching cannot pass. A `--role`
-render asserts only the members of the tags it rendered. The fixture pairs for each rule are in
-`test_renderer_secret_checks.py`. The pair that shows any violation alone fails the check runs
-here, over the real tree's rule 5 result and keys, because only those meet every member and
-so leave a clean report possible.
+render asserts only the members of the tags it rendered. The flagged cases of each rule are in
+`test_renderer_secret_checks.py`.
 
 Run: uv run pytest scripts/renderer/tests/secrets/test_renderer_secret_checks_tree.py
 """
@@ -23,7 +21,6 @@ from renderer.renderer_lib.secret_checks import (
     CONFINED_TO_SECRET,
     Violation,
     check,
-    output_members,
     var_violations,
 )
 from renderer.standalone_map import fleet_render
@@ -89,10 +86,14 @@ def _without(render, directory: str, file_part: str, old: str):
     ],
 )
 def test_an_output_rule_member_removed_from_the_fleet_is_flagged(
-    render, keys, directory, file_part, old, member
+    render, keys, whole, var_result, directory, file_part, old, member
 ):
-    assert output_members(render, keys) == []
-    (missing,) = output_members(_without(render, directory, file_part, old), keys)
+    edited = _without(render, directory, file_part, old)
+    report = check(edited, keys, whole, var_result)
+    # With a violation beside it, `ok()` would be False whatever became of the member.
+    assert report.violations == []
+    assert not report.ok()
+    (missing,) = report.lines()
     assert member in missing
 
 

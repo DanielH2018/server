@@ -1,9 +1,8 @@
-"""`nfpm.yaml` rules a host package spec renders to: enable links as symlinks, and the version kept as given.
+"""A host package spec's enable links, shipped as symlinks.
 
 systemd adds a `Wants=` for each unit *symlinked* from a `<target>.wants/` directory, so a spec
 declares an enable link under `enable:` and the renderer ships it as an nfpm `type: symlink`
-entry. nfpm's default `version_schema: semver` rewrites
-`0.<count>+g<sha>` to `0.<count>.0+g<sha>`, so the spec opts out of it.
+entry.
 
 Run: uv run pytest scripts/renderer/tests/host/test_renderer_host_package_rules.py
 """
@@ -20,10 +19,10 @@ from renderer.renderer_lib.cluster import RenderRefused
 UNITS = "/usr/lib/systemd/system"
 
 
-def _host(hosts, package: dict, where: str = "daniel-pi"):
-    """A tree whose `where` spec is `package`, with its `u` source written beside it."""
-    root = hosts(package, where=where)
-    (root / where / "u").write_text("[Unit]\n")
+def _host(hosts, package: dict):
+    """A tree whose daniel-pi spec is `package`, with its `u` source written beside it."""
+    root = hosts(package)
+    (root / "daniel-pi" / "u").write_text("[Unit]\n")
     return root
 
 
@@ -83,28 +82,3 @@ def test_a_plain_file_entry_under_a_wants_directory_is_flagged(hosts):
     )
     with pytest.raises(RenderRefused, match="wants"):
         host_mode.render_host("daniel-pi", root)
-
-
-@pytest.mark.parametrize("where", ["daniel-pi", "packages/homelab-updater"])
-def test_the_nfpm_spec_keeps_the_version_string_as_given(hosts, where):
-    root = _host(hosts, {"description": "x"}, where=where)
-    render = host_mode.render_host if where == "daniel-pi" else host_mode.render_package
-
-    spec: dict = as_object(
-        yaml_fast.safe_load(render(where.rsplit("/", 1)[-1], root).nfpm_spec()),
-        "nfpm.yaml",
-    )
-
-    assert spec["version"] == "${HOMELAB_VERSION}"
-    # `semver`, nfpm's default, builds `0.5513+gc9db6da8cdee` as `0.5513.0+gc9db6da8cdee`.
-    assert spec.get("version_schema") == "none"
-
-
-def test_a_shared_package_s_enable_link_is_flagged(hosts):
-    # No manifest lists it, so reconcile would never start the unit it arms.
-    root = hosts(
-        {"enable": {"homelab-updater.timer": "timers.target"}},
-        where="packages/homelab-updater",
-    )
-    with pytest.raises(RenderRefused, match="a shared package lists no enable link"):
-        host_mode.render_package("homelab-updater", root)

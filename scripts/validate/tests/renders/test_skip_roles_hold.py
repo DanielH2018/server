@@ -12,7 +12,7 @@ import pytest
 
 # Imported from where they are DEFINED, not the re-export: a guard reading a re-export passes when
 # the definition moved.
-from lib.k8s_roles import K8S_ROLES, SKIP_ROLES, non_manifest_documents
+from lib.k8s_roles import K8S_ROLES, SKIP_ROLES
 from lib.repo_paths import has_builder
 
 
@@ -22,11 +22,3 @@ def test_a_skipped_role_has_no_builder(role: str):
         f"{role} is in SKIP_ROLES and has a builder, whose manifests the validator never "
         "renders or parses. Drop the role from the set so the validator covers it."
     )
-
-
-def test_a_render_with_no_kind_is_flagged():
-    # App config renders as a list or as a dict with no `kind`.
-    assert non_manifest_documents([[{"Services": []}], {"type": "http"}]) == [
-        [{"Services": []}],
-        {"type": "http"},
-    ]

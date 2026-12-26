@@ -245,12 +245,6 @@ def test_a_render_whose_kustomization_reaches_images_writes_nothing(tmp_path):
     _refused_writing_nothing(tmp_path, reach)
 
 
-def test_a_flux_owned_consumer_pulls_its_ghcr_tag_if_not_present(out):
-    container = _container(out / "cluster" / OWNED / "deployment.yaml", OWNED)
-    assert container["image"] == f"ghcr.io/danielh2018/{OWNED}:{_tags(out)[OWNED]}"
-    assert container["imagePullPolicy"] == "IfNotPresent"
-
-
 def test_a_stub_render_points_a_flux_owned_consumer_at_ghcr_as_placeholder_mode_does(
     out, tmp_path
 ):

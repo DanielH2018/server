@@ -32,6 +32,8 @@ KUSTOMIZATION = (
 
 # An answer whose body stops short of its Content-Length.
 CUT_OFF = -1
+# A cap whose volume read answers 500.
+UNREADABLE = "unreadable"
 
 
 def _pvc_id(name: str) -> str:
@@ -48,7 +50,7 @@ class World:
         self.pvcs: dict[str, str] = {}
         self.caps: dict[str, str] = {}
         self.snapshots: dict[str, dict] = {}
-        self.becomes_ready = True
+        self.becomes_ready: bool | None = True
         self.snapshot_read_status = 200
         self.patch_status = 200
         self.listing_hides: set[str] = set()
@@ -103,6 +105,8 @@ class World:
             }
         if path.startswith(f"{LONGHORN}/volumes/"):
             name = path.rsplit("/", 1)[1]
+            if self.caps.get(name) == UNREADABLE:
+                return 500, {"message": "unavailable"}
             spec = {"snapshotMaxSize": self.caps[name]} if name in self.caps else {}
             return 200, {"spec": spec, "status": {"state": "attached"}}
         if path == f"{LONGHORN}/snapshots" and method == "GET":
@@ -222,9 +226,10 @@ def _old(
     return names
 
 
-def test_a_snapshot_that_never_reports_ready_fails_before_any_prune(world):
+@pytest.mark.parametrize("reported", [False, None])
+def test_a_snapshot_that_never_reports_ready_fails_before_any_prune(world, reported):
     world.claim("sonarr-config")
-    world.becomes_ready = False
+    world.becomes_ready = reported
     with pytest.raises(Failed, match="did not report readyToUse within 120s"):
         _run(world, "sonarr-config")
     assert world.methods("DELETE") == []
@@ -297,6 +302,13 @@ def test_a_ready_snapshot_of_the_same_version_is_kept_and_nothing_is_pruned(worl
         f"media/sonarr-config: kept {kept}, taken before this same version"
     ]
     assert world.methods("POST") == world.methods("DELETE") == []
+
+
+def test_a_snapshot_of_the_same_version_that_reports_no_readiness_is_not_kept(world):
+    world.claim("sonarr-config")
+    del world.snapshots[_same_version(world, "sonarr-config")]["status"]["readyToUse"]
+    _run(world, "sonarr-config")
+    assert _name("sonarr-config") in world.snapshots
 
 
 def test_a_kept_snapshot_that_records_no_image_gets_this_revisions(world):
@@ -402,8 +414,8 @@ def test_a_reached_cap_fails_naming_the_cap_before_any_claim_is_snapshotted(worl
     assert world.methods("POST") == []
 
 
-@pytest.mark.parametrize("cap", ["", "0"])
-def test_an_empty_or_zero_cap_reads_as_uncapped(world, cap):
+@pytest.mark.parametrize("cap", ["", "0", UNREADABLE])
+def test_an_empty_zero_or_unreadable_cap_reads_as_uncapped(world, cap):
     world.claim("sonarr-config")
     world.caps["pvc-sonarr-config"] = cap
     _old(world, "sonarr-config", "2026-10-01")

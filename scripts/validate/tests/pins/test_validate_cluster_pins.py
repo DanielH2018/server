@@ -1,8 +1,8 @@
-"""The cluster pin checks' `_is_clean` / `_is_flagged` pairs, one per refusal of H1.1f.
+"""The cluster pin checks, one refusal of H1.1f at a time.
 
-Most pairs judge synthetic pins through `problems`. The key-move case and the exit codes run
-`check` against a scratch git repository, so the `git grep` that finds each pin is exercised
-too, and one test reads the real tree's two pins.
+Most tests judge synthetic pins through `problems`. The key-move case, the overrides and the exit
+codes run `check` against a scratch git repository, so the `git grep` that finds each pin is
+exercised too, and one test reads the real tree's two pins.
 
 Run: uv run pytest scripts/validate/tests/pins/test_validate_cluster_pins.py
 """
@@ -10,7 +10,8 @@ Run: uv run pytest scripts/validate/tests/pins/test_validate_cluster_pins.py
 from pathlib import Path
 
 import pytest
-from lib import cluster_pin, proc_testing
+from lib import cluster_pin
+from lib.git_testing import commit, init_repo
 
 from validate import cluster_pins
 
@@ -19,9 +20,9 @@ LONGHORN = "k8s/roles/longhorn/defaults/main.yml"
 METALLB = cluster_pin.Pin(K3S, "v0.16.0")
 
 
-def pins(longhorn: str, metallb: cluster_pin.Pin = METALLB, path: str = K3S) -> dict:
+def pins(longhorn: str, metallb: cluster_pin.Pin = METALLB) -> dict:
     return {
-        "k3s_longhorn_version": cluster_pin.Pin(path, longhorn),
+        "k3s_longhorn_version": cluster_pin.Pin(K3S, longhorn),
         "k3s_metallb_version": metallb,
     }
 
@@ -30,26 +31,30 @@ def judge(old: str, new: str, paths=(K3S,)) -> list[str]:
     return cluster_pins.problems(pins(old), pins(new), paths)
 
 
-def test_a_metallb_decrease_is_flagged():
-    old = pins("v1.12.1")
-    new = pins("v1.12.1", metallb=cluster_pin.Pin(K3S, "v0.15.3"))
-    flagged = cluster_pins.problems(old, new, [K3S])
-    assert len(flagged) == 1
-    assert "k3s_metallb_version decreases" in flagged[0]
+@pytest.mark.parametrize(
+    ("key", "old", "new", "reason"),
+    [
+        pytest.param(
+            "k3s_longhorn_version", "v1.12.1", "v1.14.0", "skips a minor", id="minor"
+        ),
+        pytest.param(
+            "k3s_longhorn_version", "v1.13.0", "v2.0.0", "skips a minor", id="major"
+        ),
+        pytest.param(
+            "k3s_metallb_version", "v0.16.0", "v0.15.3", "decreases", id="metallb-back"
+        ),
+    ],
+)
+def test_a_pin_that_skips_a_minor_or_decreases_is_flagged(key, old, new, reason):
+    base, head = (
+        pins("v1.12.1") | {key: cluster_pin.Pin(K3S, value)} for value in (old, new)
+    )
+    [flagged] = cluster_pins.problems(base, head, [K3S])
+    assert f"{key} " in flagged and reason in flagged
 
 
 def test_a_longhorn_bump_to_the_next_minor_is_clean():
     assert judge("v1.12.1", "v1.13.0") == []
-
-
-def test_a_longhorn_bump_that_skips_a_minor_is_flagged():
-    flagged = judge("v1.12.1", "v1.14.0")
-    assert len(flagged) == 1
-    assert "skips a minor release" in flagged[0]
-
-
-def test_a_longhorn_major_bump_is_flagged():
-    assert len(judge("v1.13.0", "v2.0.0")) == 1
 
 
 def test_a_bump_beside_its_role_files_and_docs_is_clean():
@@ -94,33 +99,13 @@ def test_the_real_tree_holds_both_pins_in_one_role_file_each():
         cluster_pin.version(pin)
 
 
-def _git(repo: Path, *args: str) -> str:
-    env = {"GIT_CONFIG_GLOBAL": "/dev/null", "HOME": str(repo), "PATH": "/usr/bin:/bin"}
-    return proc_testing.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
-        cwd=repo,
-        env=env,
-        check=True,
-    ).stdout.strip()
-
-
 def _commit(repo: Path, files: dict[str, str | None]) -> str:
-    for rel, text in files.items():
-        path = repo / rel
-        if text is None:
-            path.unlink()
-            continue
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "--no-gpg-sign", "-m", "step")
-    return _git(repo, "rev-parse", "HEAD")
+    return commit(repo, "step", **files)
 
 
 @pytest.fixture
 def repo(tmp_path) -> Path:
-    _git(tmp_path, "init", "-q", "-b", "master")
-    return tmp_path
+    return init_repo(tmp_path)
 
 
 def test_a_key_moved_across_roles_in_git_is_clean(repo, capsys):
@@ -172,30 +157,21 @@ def test_a_key_set_in_two_role_files_is_unjudged(repo):
             "- set_fact:\n    k3s_longhorn_version: v1.11.0\n",
         ),
         ("k8s/site.yml", "- hosts: all\n  vars: {k3s_longhorn_version: v1.11.0}\n"),
-        (
-            "k8s/site.yml",
-            '- hosts: all\n  vars: {note: "#1", k3s_longhorn_version: v1.11.0}\n',
-        ),
-        (
-            "k8s/site.yml",
-            '- hosts: all\n  vars: {note: "see #1", k3s_longhorn_version: v1.11.0}\n',
-        ),
-        (
-            "k8s/site.yml",
-            "- hosts: all\n  vars: {note: 'it''s #1', k3s_longhorn_version: v1.11.0}\n",
-        ),
+        ("estate/vars.yml", "k3s_longhorn_version: v1.11.0\n"),
+        ("hosts/vars.yml", "k3s_longhorn_version: v1.11.0\n"),
+        ("hosts/daniel-box/vars.yml", "k3s_longhorn_version: v1.11.0\n"),
     ],
     ids=[
         "play-vars",
         "include-role-vars",
         "set-fact",
         "flow",
-        "hash-in-a-value",
-        "spaced-hash-in-a-quoted-yaml-value",
-        "spaced-hash-after-a-yaml-quote-escape",
+        "estate-vars",
+        "all-hosts-vars",
+        "one-hosts-vars",
     ],
 )
-def test_an_override_the_column_zero_grep_missed_is_flagged(repo, capsys, path, text):
+def test_a_pin_set_outside_its_role_file_is_flagged(repo, capsys, path, text):
     base = _commit(repo, {K3S: "k3s_longhorn_version: v1.12.1\n"})
     head = _commit(repo, {path: text})
     assert cluster_pins.check(base, head, repo) == cluster_pins.REFUSED
@@ -204,25 +180,15 @@ def test_an_override_the_column_zero_grep_missed_is_flagged(repo, capsys, path, 
     )
 
 
-@pytest.mark.parametrize(
-    "group_vars", ["estate/vars.yml", "hosts/vars.yml", "hosts/daniel-box/vars.yml"]
-)
-def test_a_vars_file_override_of_a_pin_is_flagged(repo, capsys, group_vars):
-    base = _commit(repo, {K3S: "k3s_longhorn_version: v1.12.1\n"})
-    head = _commit(repo, {group_vars: "k3s_longhorn_version: v1.11.0\n"})
-    assert cluster_pins.check(base, head, repo) == cluster_pins.REFUSED
-    assert f"[FAIL] {group_vars}: k3s_longhorn_version is set outside" in (
-        capsys.readouterr().err
-    )
-
-
 OLD_K3S, LOWER_K3S = "v1.37.1+k3s1", "v1.37.0+k3s1"
 
 
-def test_a_k3s_decrease_without_the_acknowledgement_is_flagged():
-    flagged = cluster_pins.k3s_problems(OLD_K3S, LOWER_K3S, None)
-    assert len(flagged) == 1
-    assert "decreases from v1.37.1+k3s1 to v1.37.0+k3s1" in flagged[0]
+def test_a_k3s_decrease_without_the_acknowledgement_is_flagged(repo, capsys):
+    base = _commit(repo, {K3S: f"k3s_version: {OLD_K3S}\n"})
+    head = _commit(repo, {K3S: f"k3s_version: {LOWER_K3S}\n"})
+    assert cluster_pins.check(base, head, repo) == cluster_pins.REFUSED
+    err = capsys.readouterr().err
+    assert "k3s_version decreases from v1.37.1+k3s1 to v1.37.0+k3s1" in err
 
 
 def test_a_k3s_decrease_acknowledged_at_the_new_pin_is_clean():

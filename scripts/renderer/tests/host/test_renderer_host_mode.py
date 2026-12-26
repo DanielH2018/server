@@ -52,6 +52,8 @@ def test_a_host_package_is_written_in_the_c1_layout(hosts, tmp_path):
     assert spec["depends"] == ["python3 (>= 3.14)"]
     # The builder supplies the version, so two commits with one tree render the same spec.
     assert spec["version"] == "${HOMELAB_VERSION}"
+    # `semver`, nfpm's default, builds `0.5513+gc9db6da8cdee` as `0.5513.0+gc9db6da8cdee`.
+    assert spec["version_schema"] == "none"
     assert spec["contents"] == [
         {
             "src": "root/usr/lib/homelab/manifest.json",
@@ -233,7 +235,16 @@ def _lib(root, name="homelab-x", text="#!/bin/sh\necho ${HOME}\n"):
     return text
 
 
-@pytest.mark.parametrize("name", ["../homelab-x", "sub/homelab-x", "homelab-x.j2"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "../homelab-x",
+        "sub/homelab-x",
+        "homelab-x.j2",
+        "reconcile_lib/../homelab-reconcile",
+        "a/b/c.py",
+    ],
+)
 def test_a_lib_name_that_is_not_plain_is_flagged(hosts, name):
     root = hosts({"files": [{"lib": name, "dst": "/x"}]})
     _lib(root)

@@ -1,8 +1,7 @@
 """The cluster-node units container case's verdict, without a container.
 
 The case itself runs only in CI's `host_packages` job, once per Ubuntu release. This holds what
-it decides from the container's output, with a green and a red input for each thing it reads,
-and holds that the job runs it.
+it decides from the container's output, with a green and a red input for each thing it reads.
 
 Run: uv run pytest scripts/validate/tests/host_cases/test_node_units_case.py
 """

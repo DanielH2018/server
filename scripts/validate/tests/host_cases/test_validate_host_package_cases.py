@@ -2,7 +2,7 @@
 
 The cases themselves run only in CI's `host_packages` job, which has Docker and the pinned
 nfpm. These tests cover what the cases stand on: the fixture host packages the real renderer
-builds, the unsigned repository apt reads, and the two checks every case applies to the server
+builds, the signed repository apt reads, and the two checks every case applies to the server
 log and the apt lists. The `.deb` here is built with `dpkg-deb --build`, as in
 `test_validate_host_packages.py`.
 
@@ -10,8 +10,6 @@ Run: uv run pytest scripts/validate/tests/host_cases/test_validate_host_package_
 """
 
 import getpass
-import importlib
-import inspect
 import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -23,19 +21,6 @@ from validate import host_package_cases as cases
 from validate.validate_lib import host_fixtures as fx
 
 BOX = "10.0.0.215"
-# Each is reached through getattr: the keyword `publish` takes for when the Release stops being
-# valid, and the keyring file name that verifies InRelease.
-VALID_UNTIL = "valid_until"
-TEST_KEYRING = "TEST_KEYRING"
-
-
-@pytest.fixture(scope="module")
-def fixtures(tmp_path_factory) -> dict[str, Path]:
-    out = tmp_path_factory.mktemp("fixtures")
-    return {
-        variant: fx.render_fixture(variant, out / variant, payload_bytes=16)
-        for variant in fx.VARIANTS
-    }
 
 
 def test_the_box_address_comes_from_the_shipped_source(tmp_path):
@@ -86,51 +71,27 @@ def _deb(tmp_path: Path) -> Path:
     return deb
 
 
-def _publish(tmp_path: Path, **kwargs) -> Path:
-    """Publish one deb with `host_fixtures.publish`, reached afresh so new keywords type-check."""
-    module = importlib.import_module("validate.validate_lib.host_fixtures")
-    taken = inspect.signature(module.publish).parameters
-    assert set(kwargs) <= set(taken), (
-        f"publish takes no {sorted(set(kwargs) - set(taken))}"
-    )
+def _publish(tmp_path: Path, valid_until: datetime | None = None) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
-    module.publish(repo, [_deb(tmp_path)], **kwargs)
+    fx.publish(repo, [_deb(tmp_path)], valid_until=valid_until)
     return repo
 
 
-def _keyring(repo: Path) -> Path:
-    module = importlib.import_module("validate.validate_lib.host_fixtures")
-    assert hasattr(module, TEST_KEYRING), (
-        "host_fixtures names no keyring for the repository"
-    )
-    return repo / getattr(module, TEST_KEYRING)
-
-
-def _apt_update(
-    repo: Path, tmp_path: Path, uri: str = "", conf: str = ""
-) -> subprocess.CompletedProcess[str]:
-    """Run updater step 3's fetch, unprivileged, against `repo` trusted through its keyring.
-
-    Args:
-        repo: The published repository, whose keyring the source names.
-        tmp_path: Where apt's scratch root goes.
-        uri: The source's URI in place of `repo`'s `file://` one.
-        conf: apt configuration, read after the host's own.
-    """
+def _apt_update(repo: Path, tmp_path: Path) -> subprocess.CompletedProcess[str]:
+    """Run updater step 3's fetch, unprivileged, against `repo` trusted through its keyring."""
     apt = tmp_path / "apt"
     for directory in ("etc/sources.list.d", "etc/apt.conf.d", "etc/preferences.d"):
         (apt / directory).mkdir(parents=True)
     for directory in ("state/lists/partial", "cache/archives/partial"):
         (apt / directory).mkdir(parents=True)
     (apt / "state/status").write_text("")
-    (apt / "test.conf").write_text(conf)
     (apt / "etc/sources.list.d/homelab.sources").write_text(
-        f"Types: deb\nURIs: {uri or f'file://{repo}'}\nSuites: homelab\n"
-        f"Components: main\nSigned-By: {_keyring(repo)}\n"
+        f"Types: deb\nURIs: file://{repo}\nSuites: homelab\n"
+        f"Components: main\nSigned-By: {repo / fx.TEST_KEYRING}\n"
     )
     return proc_testing.run(
-        ["apt-get", "-c", str(apt / "test.conf"), "update", "--error-on=any"]
+        ["apt-get", "update", "--error-on=any"]
         + ["-o", f"Dir::Etc={apt / 'etc'}", "-o", f"Dir::State={apt / 'state'}"]
         + ["-o", f"Dir::State::status={apt / 'state/status'}"]
         + ["-o", f"Dir::Cache={apt / 'cache'}", "-o", "Debug::NoLocking=1"]
@@ -148,7 +109,7 @@ def test_apt_accepts_a_fresh_published_repository(tmp_path):
 
 def test_apt_refuses_a_repository_past_its_valid_until(tmp_path):
     past = datetime.now(UTC) - timedelta(hours=1)
-    repo = _publish(tmp_path, **{VALID_UNTIL: past})
+    repo = _publish(tmp_path, past)
     done = _apt_update(repo, tmp_path)
     assert done.returncode != 0
     assert "is expired" in done.stderr

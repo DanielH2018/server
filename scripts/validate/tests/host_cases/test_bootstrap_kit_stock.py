@@ -1,5 +1,4 @@
-"""The bootstrap cases' kit downloads, the `--tools-seed` directory and the offline container's apt
-retries, without a container.
+"""The bootstrap cases' kit downloads, without a container.
 
 Run: uv run pytest scripts/validate/tests/host_cases/test_bootstrap_kit_stock.py
 """

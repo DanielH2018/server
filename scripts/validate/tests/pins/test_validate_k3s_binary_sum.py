@@ -6,7 +6,8 @@ Run: uv run pytest scripts/validate/tests/pins/test_validate_k3s_binary_sum.py
 from pathlib import Path
 
 import pytest
-from lib import proc_testing, yaml_fast
+from lib import yaml_fast
+from lib.git_testing import commit, init_repo
 from lib.json_types import as_object
 from lib.repo_paths import SYSTEM_UPGRADE_DEFAULTS
 
@@ -20,28 +21,13 @@ def _doc(version: str, digest: str) -> str:
     return f"k3s_version: {version}\nk3s_binary_sha256_amd64: {digest}\n"
 
 
-def _git(repo: Path, *args: str) -> str:
-    env = {"GIT_CONFIG_GLOBAL": "/dev/null", "HOME": str(repo), "PATH": "/usr/bin:/bin"}
-    return proc_testing.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
-        cwd=repo,
-        env=env,
-        check=True,
-    ).stdout.strip()
-
-
 def _commit(repo: Path, text: str, path: str = PATH) -> str:
-    (repo / path).parent.mkdir(parents=True, exist_ok=True)
-    (repo / path).write_text(text)
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "--no-gpg-sign", "-m", "step")
-    return _git(repo, "rev-parse", "HEAD")
+    return commit(repo, "step", **{path: text})
 
 
 @pytest.fixture
 def repo(tmp_path) -> Path:
-    _git(tmp_path, "init", "-q", "-b", "master")
-    return tmp_path
+    return init_repo(tmp_path)
 
 
 def test_a_bump_that_moves_the_sum_is_clean(repo, capsys):
@@ -51,32 +37,31 @@ def test_a_bump_that_moves_the_sum_is_clean(repo, capsys):
     assert "keeps the version and sum together" in capsys.readouterr().out
 
 
-def test_a_bump_that_leaves_the_sum_is_refused(repo, capsys):
+def test_a_bump_that_leaves_the_sum_is_flagged(repo, capsys):
     base = _commit(repo, _doc("v1.37.1+k3s1", SUM_A))
     head = _commit(repo, _doc("v1.37.2+k3s1", SUM_A))
     assert sut.check(base, head, repo, PATH) == sut.REFUSED
     assert "k3s_binary_sha256_amd64 did not" in capsys.readouterr().err
-    problems = sut.problems(
-        sut.keys_at(base, PATH, repo), sut.keys_at(head, PATH, repo)
-    )
-    assert problems
 
 
-def test_a_base_without_the_file_is_unjudged(repo):
-    base = _commit(repo, _doc("v1.37.1+k3s1", SUM_A), "elsewhere.yml")
-    head = _commit(repo, _doc("v1.37.2+k3s1", SUM_B))
-    assert sut.check(base, head, repo, PATH) == sut.UNJUDGED
-
-
-def test_a_malformed_sum_is_refused(repo):
+def test_a_malformed_sum_is_flagged(repo):
     base = _commit(repo, _doc("v1.37.1+k3s1", SUM_A))
     head = _commit(repo, _doc("v1.37.1+k3s1", "abc123"))
     assert sut.check(base, head, repo, PATH) == sut.REFUSED
 
 
-def test_a_missing_key_is_unjudged(repo):
-    base = _commit(repo, _doc("v1.37.1+k3s1", SUM_A))
-    head = _commit(repo, "k3s_version: v1.37.2+k3s1\n")
+@pytest.mark.parametrize(
+    ("base_path", "head_text"),
+    [
+        pytest.param(
+            "elsewhere.yml", _doc("v1.37.2+k3s1", SUM_B), id="no-file-at-base"
+        ),
+        pytest.param(PATH, "k3s_version: v1.37.2+k3s1\n", id="no-sum-at-head"),
+    ],
+)
+def test_a_key_missing_at_one_side_is_unjudged(repo, base_path, head_text):
+    base = _commit(repo, _doc("v1.37.1+k3s1", SUM_A), base_path)
+    head = _commit(repo, head_text)
     assert sut.check(base, head, repo, PATH) == sut.UNJUDGED
 
 

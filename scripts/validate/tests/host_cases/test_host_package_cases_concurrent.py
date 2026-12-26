@@ -167,17 +167,9 @@ def test_a_group_that_raises_fails_the_leg_and_the_rest_still_run(
     } == {"status": 1, "ran": GROUPS, "concurrent": True}
 
 
-def test_the_bootstrap_flag_runs_only_the_bootstrap_group(tmp_path, monkeypatch):
-    runs, status = _run_main(tmp_path, monkeypatch, flags=("--bootstrap",))
-
-    assert {"status": status, "ran": set(runs.spans)} == {
-        "status": 0,
-        "ran": {"bootstrap_case"},
-    }
-
-
-def test_the_k3s_download_flag_runs_only_the_bootstrap_group(tmp_path, monkeypatch):
-    runs, status = _run_main(tmp_path, monkeypatch, flags=("--k3s-download",))
+@pytest.mark.parametrize("flag", ["--bootstrap", "--k3s-download"])
+def test_a_bootstrap_flag_runs_only_the_bootstrap_group(tmp_path, monkeypatch, flag):
+    runs, status = _run_main(tmp_path, monkeypatch, flags=(flag,))
 
     assert {"status": status, "ran": set(runs.spans)} == {
         "status": 0,

@@ -70,17 +70,19 @@ def test_an_undefined_variable_fails_the_render_and_names_it(tmp_path):
         _tree_render(tmp_path, template="{{ absent }}\n")
 
 
-def test_an_off_the_list_filter_fails_the_render_and_the_census(tmp_path):
-    source = "{{ x | wordcount }}"
-    assert off_the_list(source) == {Construct("filter", "wordcount")}
-    with pytest.raises(jinja2.TemplateAssertionError, match="wordcount"):
-        _render(tmp_path, source, {"x": "a"})
-
-
-def test_an_off_the_list_test_fails_the_render_and_the_census(tmp_path):
-    source = "{{ 1 is odd }}"
-    assert off_the_list(source) == {Construct("test", "odd")}
-    with pytest.raises(jinja2.TemplateAssertionError, match="odd"):
+@pytest.mark.parametrize(
+    ("kind", "name", "source"),
+    [
+        ("filter", "wordcount", "{{ 'a' | wordcount }}"),
+        ("test", "odd", "{{ 1 is odd }}"),
+    ],
+    ids=["filter", "test"],
+)
+def test_an_off_the_list_filter_or_test_fails_the_render_and_the_census(
+    tmp_path, kind, name, source
+):
+    assert off_the_list(source) == {Construct(kind, name)}
+    with pytest.raises(jinja2.TemplateAssertionError, match=name):
         _render(tmp_path, source, {})
 
 

@@ -73,25 +73,14 @@ def test_two_sources_that_write_one_context_file_are_refused(tmp_path):
         image_context.context_data(variables)
 
 
-def _role(tmp_path, defaults: str | None = "---\n", tasks: str | None = None) -> Path:
-    role = tmp_path / "role"
-    role.mkdir()
-    if defaults is not None:
-        (role / "defaults").mkdir()
-        (role / "defaults" / "main.yml").write_text(defaults)
-    if tasks is not None:
-        (role / "tasks").mkdir()
-        (role / "tasks" / "main.yml").write_text(tasks)
-    return role
-
-
-def _build_role(tmp_path, dockerfile: str) -> Path:
+def _build_role(tmp_path: Path, dockerfile: str) -> Path:
     """A role with one build whose Dockerfile template reads `dockerfile`."""
-    role = _role(
-        tmp_path,
+    role = tmp_path / "role"
+    (role / "defaults").mkdir(parents=True)
+    (role / "defaults" / "main.yml").write_text(
         "image_builder_builds:\n"
         "  - image_builder_name: demo\n"
-        "    image_builder_dockerfile: \"{{ role_path ~ '/templates/Dockerfile.j2' }}\"\n",
+        "    image_builder_dockerfile: \"{{ role_path ~ '/templates/Dockerfile.j2' }}\"\n"
     )
     (role / "templates").mkdir()
     (role / "templates" / "Dockerfile.j2").write_text(dockerfile)

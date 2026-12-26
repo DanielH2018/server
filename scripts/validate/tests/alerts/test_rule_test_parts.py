@@ -40,32 +40,6 @@ groups:
 """
 
 
-def _groups(eval_times: list[str], anchors: dict[int, str] | None = None) -> str:
-    """A rule-test file with one group per eval time; `anchors` maps an index to an extra line."""
-    anchors = anchors or {}
-    text = "rule_files:\n  - rules.yaml\nevaluation_interval: 1m\ntests:\n"
-    for i, eval_time in enumerate(eval_times):
-        text += (
-            f"  # group {i}\n"
-            "  - interval: 1m\n"
-            "    input_series: []\n"
-            "    alert_rule_test:\n"
-            f"      - eval_time: {eval_time}\n"
-            f"        alertname: Alert{i}\n"
-            f"{anchors.get(i, '')}"
-        )
-    return text
-
-
-def _write(tmp_path: Path, text: str, rules: str = RULES) -> Path:
-    source = tmp_path / "src" / "thing.test.yaml"
-    source.parent.mkdir()
-    source.write_text(text)
-    (source.parent / "rules.yaml").write_text(rules)
-    (tmp_path / "out").mkdir()
-    return source
-
-
 def _rule_file(path: Path) -> RuleFile:
     file = RuleFile.read(path)
     assert file is not None, path
@@ -104,10 +78,18 @@ def test_a_split_of_the_largest_test_file_runs_every_group_once_is_clean(tmp_pat
 
 
 def test_a_file_whose_groups_the_text_does_not_show_runs_whole(tmp_path):
-    source = _write(tmp_path, _groups(["1h", "1h"]) + "group_eval_order: []\n")
+    source = tmp_path / "thing.test.yaml"
+    group = "  - alert_rule_test:\n      - {eval_time: 1h, alertname: Alert0}\n"
+    # The key after `tests:` is text no group owns.
+    source.write_text(
+        f"rule_files: [rules.yaml]\ntests:\n{group}{group}group_eval_order: []\n"
+    )
+    (tmp_path / "rules.yaml").write_text(RULES)
+    out = tmp_path / "out"
+    out.mkdir()
 
-    assert split_rule_test(source, 4, tmp_path / "out") == [(source, [0, 1])]
-    assert not any((tmp_path / "out").iterdir())
+    assert split_rule_test(source, 4, out) == [(source, [0, 1])]
+    assert not any(out.iterdir())
 
 
 @pytest.mark.parametrize(

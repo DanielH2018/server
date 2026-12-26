@@ -29,10 +29,6 @@ Key = tuple[str, str, str, str]
 # Each object two tags may both render, mapped to the reason. Empty: no two of the render
 # targets share one.
 SHARED_OBJECTS: dict[Key, str] = {}
-MIDDLEWARE = (
-    "apiVersion: traefik.io/v1alpha1\nkind: Middleware\nmetadata:\n"
-    "  name: {name}\n  namespace: {namespace}\nspec:\n  headers: {{}}\n"
-)
 
 
 def owners(directories: Mapping[str, Mapping[str, str]]) -> dict[Key, set[str]]:
@@ -68,8 +64,11 @@ def collisions(
     }
 
 
-def _middleware(name: str = "headers", namespace: str = "homelab") -> str:
-    return MIDDLEWARE.format(name=name, namespace=namespace)
+def _middleware(namespace: str = "homelab") -> str:
+    return (
+        "apiVersion: traefik.io/v1alpha1\nkind: Middleware\nmetadata:\n"
+        f"  name: headers\n  namespace: {namespace}\nspec:\n  headers: {{}}\n"
+    )
 
 
 def test_two_tags_rendering_one_middleware_are_flagged():

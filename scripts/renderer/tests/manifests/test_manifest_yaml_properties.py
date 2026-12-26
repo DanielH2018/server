@@ -13,7 +13,6 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from lib import yaml_fast
-from lib.json_types import as_object_list
 from renderer.renderer_lib.manifest_yaml import dump, dump_all, dump_manifests
 
 _CORE_SCHEMA_NON_STRING = [
@@ -58,19 +57,9 @@ _strings = st.one_of(_number_like, _digest8, st.text(max_size=20))
 
 @given(_strings)
 def test_a_string_is_never_written_in_a_form_the_cluster_reads_as_another_type(value):
-    text = dump({"value": value})
-
-    assert yaml_fast.safe_load(text) == {"value": value}
-    assert _plain_scalars_that_are_not_strings(text) == []
-
-
-@given(st.lists(_strings, max_size=4))
-def test_every_document_of_a_stream_keeps_its_strings(values):
-    text = dump_all({"value": value} for value in values)
-
-    docs: list[dict] = as_object_list(list(yaml_fast.safe_load_all(text)), "stream")
-    assert [d["value"] for d in docs] == values
-    assert _plain_scalars_that_are_not_strings(text) == []
+    for text in (dump({"value": value}), dump_all([{"value": value}])):
+        assert list(yaml_fast.safe_load_all(text)) == [{"value": value}]
+        assert _plain_scalars_that_are_not_strings(text) == []
 
 
 _payloads = st.lists(st.text(max_size=12), min_size=2, max_size=5).map("\n".join)

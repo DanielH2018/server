@@ -51,12 +51,7 @@ def test_backup_health_shim_exports_every_env_var_the_reader_requires():
 FAKE_HC_PING_KEY = "fixture-hc-ping-key"
 
 
-def _run_rendered_shim(
-    tmp_path,
-    fake_reader_body: str,
-    *,
-    extra_stub_files: dict[str, str] | None = None,
-):
+def _run_rendered_shim(tmp_path, fake_reader_body: str):
     """Run the real rendered backup-health shim with every external seam pointed at a fixture.
 
     The seams: the reader invocation becomes `fake_reader_body`; the shared check library is a
@@ -66,9 +61,6 @@ def _run_rendered_shim(
     `(proc, verdict, curl_calls)` where `verdict` is `up` or `down` as the textfile write
     received it (None when never called) and `curl_calls` is one argv line per curl invocation.
 
-    `extra_stub_files` places additional executables (name -> script body) on the same PATH
-    directory as the `curl` stub, ahead of the real binaries — e.g. a `mktemp` that fails.
-
     A run that reached the real key would send a fixture `up` ping to the real off-site
     dead-man for `longhorn-backup-health`. Two independent guards: the credential path is
     replaced, and `curl` is stubbed so a missed replacement leaks a real key into a file under
@@ -76,7 +68,7 @@ def _run_rendered_shim(
     that reason.
     """
     ctx = v.template_context(BACKUP_HEALTH)
-    rendered = render_shipped_text(BACKUP_HEALTH, ctx)
+    script = render_shipped_text(BACKUP_HEALTH, ctx)
 
     fake_reader = write_exec(
         tmp_path / "fake-reader.sh", "#!/usr/bin/env bash\n" + fake_reader_body
@@ -91,11 +83,9 @@ def _run_rendered_shim(
     stub_bin = fake_bin(
         tmp_path / "bin",
         curl=f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> {curl_calls}\n",
-        **(extra_stub_files or {}),
     )
     curl_calls.touch()
 
-    script = rendered
     # The shared check library is stubbed: the real file is absent on a CI runner. The stub records
     # the success flag as the verdict; boot_grace_active is a shell FUNCTION, so the stub shadows
     # it.
@@ -135,18 +125,10 @@ def _assert_pings_carry_only_the_fixture_key(curl_calls: list[str]) -> None:
 
 
 def test_backup_health_kubectl_stderr_does_not_contaminate_the_status(tmp_path):
-    """Regression guard, run against the ACTUAL shipped shim.
+    """A warning on the reader's stderr reaches the journal and never the verdict.
 
-    With `OUT=$(... 2>&1)`, any stderr byte a subprocess of the reader writes — a kubectl or uv
-    warning, e.g. — lands ahead of the reader's real stdout line once the two streams are merged, silently turning `up` into garbage that the shim records as `down` and
-    pings healthchecks.io `/fail` on a backup plane that was fine. This patches in a fake reader
-    that writes junk to stderr before printing `up<TAB>ok` and asserts on the verdict the textfile
-    write actually receives — proving the fix at the point that matters (what reaches
-    Prometheus) rather than just that the fix's source text exists.
-
-    On this path the shim DOES log the reader's stderr. A shim that logged it only on the failure
-    branch would silently drop this exact stderr (a green run with something on stderr); see
-    test_backup_health_logs_stderr_on_a_successful_run right below for that half in isolation.
+    With `OUT=$(... 2>&1)`, any stderr byte a kubectl or uv call writes lands ahead of the
+    reader's stdout line, and the shim records `down` for a backup plane that is fine.
     """
     proc, verdict, curl_calls = _run_rendered_shim(
         tmp_path,
@@ -177,13 +159,11 @@ def test_backup_health_writes_the_readers_log_lines_to_its_journal(tmp_path):
 
 
 def test_backup_health_reader_failure_is_logged_on_stderr(tmp_path):
-    """A reader that exits nonzero is pushed DOWN and logged.
-
-    The end-to-end half of `test_backup_health_logs_unconditionally_even_when_the_reader_itself_
-    breaks`, which only asserts the log line's source text sits in the right branch.
-    """
+    """A reader that exits nonzero reads DOWN and is logged, whatever verdict it had printed."""
     proc, verdict, curl_calls = _run_rendered_shim(
-        tmp_path, "printf 'Traceback: the reader broke\\n' >&2\nexit 1\n"
+        tmp_path,
+        "printf 'up\\tall clean\\n'\n"
+        "printf 'Traceback: the reader broke\\n' >&2\nexit 1\n",
     )
     assert proc.returncode == 0, proc.stderr
     assert verdict == "down"

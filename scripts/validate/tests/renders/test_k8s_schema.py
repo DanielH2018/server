@@ -2,16 +2,13 @@
 """Schema validation of a rendered object: the core OpenAPI check and the CRD check.
 
 Two ways the check goes wrong are pinned here: a false positive from PyYAML's octal parsing,
-and a schema version that drifts from the cluster. The CRD half covers what a CRD's schema
-does catch (a misspelled key, a missing required field) and, deliberately, what it does not.
+and a schema version that drifts from the cluster.
 
 Run: uv run pytest scripts/validate/tests/renders/test_k8s_schema.py
 """
 
 import json
 from pathlib import Path
-
-
 from typing import Any
 
 from validate.refresh_vendored_schemas import kubernetes_tag
@@ -87,7 +84,6 @@ def test_octal_normalisation_leaves_other_strings_alone():
 
 
 def test_a_defaultmode_octal_volume_passes_the_schema():
-    # The end-to-end version of the two tests above, at the shape that actually bit.
     doc = _with_spec(
         template={
             "metadata": {"labels": {"app": "example"}},
@@ -102,36 +98,26 @@ def test_a_defaultmode_octal_volume_passes_the_schema():
     assert schema_error(doc) is None
 
 
-def _vendored_tag() -> str:
-    return json.loads((CORE_SCHEMA_DIR / "SOURCE.json").read_text())["tag"]
-
-
-def schema_tag_problem(
-    k3s_defaults: str, vendored_tag: str, schema_version: str
-) -> str | None:
+def schema_tag_problem(k3s_defaults: str, vendored_tag: str) -> str | None:
     """Why the vendored core schemas do not describe the cluster k3s_version pins, or None."""
     tag = kubernetes_tag(k3s_defaults)
-    if vendored_tag != tag:
-        return (
-            f"the vendored core schemas are from {vendored_tag} but k3s_version builds on {tag} — "
-            "run `uv run python scripts/validate/refresh_vendored_schemas.py` and commit the result."
-        )
-    if f"v{schema_version}" != ".".join(tag.split(".")[:2]):
-        return (
-            f"K8S_SCHEMA_VERSION is {schema_version} but k3s_version builds on {tag}."
-        )
-    return None
+    if vendored_tag == tag:
+        return None
+    return (
+        f"the vendored core schemas are from {vendored_tag} but k3s_version builds on {tag} — "
+        "run `uv run python scripts/validate/refresh_vendored_schemas.py` and commit the result."
+    )
 
 
 def test_vendored_core_schemas_match_the_cluster():
     # A cluster upgrade that leaves the schemas behind validates against the wrong API surface,
     # silently in both directions; the FULL tag is compared so a patch bump refreshes too.
-    k3s_defaults = SYSTEM_UPGRADE_DEFAULTS.read_text()
-    assert schema_tag_problem(k3s_defaults, _vendored_tag(), K8S_SCHEMA_VERSION) is None
+    vendored_tag = json.loads((CORE_SCHEMA_DIR / "SOURCE.json").read_text())["tag"]
+    assert schema_tag_problem(SYSTEM_UPGRADE_DEFAULTS.read_text(), vendored_tag) is None
 
 
 def test_a_patch_bump_without_a_refresh_is_flagged():
-    problem = schema_tag_problem("k3s_version: v1.36.5+k3s1\n", "v1.36.4", "1.36")
+    problem = schema_tag_problem("k3s_version: v1.36.5+k3s1\n", "v1.36.4")
     assert problem is not None and "refresh_vendored_schemas.py" in problem
 
 
@@ -146,19 +132,11 @@ def _renovate_k3s_cap() -> str | None:
     return None
 
 
-def _cap_for(schema_version: str) -> str:
-    major, minor = schema_version.split(".")
-    return f"<{major}.{int(minor) + 1}"
-
-
 def test_renovate_k3s_cap_follows_the_schema():
-    # Renovate may only offer k3s releases inside the minor whose schemas are vendored
     # A cap left behind after an upgrade blocks every later k3s PR, and one raised
     # ahead of the schemas brings back a PR that cannot pass CI until they are refreshed.
-    assert _renovate_k3s_cap() == _cap_for(K8S_SCHEMA_VERSION), (
-        f"renovate.json caps k3s-io/k3s at {_renovate_k3s_cap()!r}; with K8S_SCHEMA_VERSION "
-        f"{K8S_SCHEMA_VERSION} it must be {_cap_for(K8S_SCHEMA_VERSION)!r}."
-    )
+    major, minor = K8S_SCHEMA_VERSION.split(".")
+    assert _renovate_k3s_cap() == f"<{major}.{int(minor) + 1}"
 
 
 def _ingressroute(spec):

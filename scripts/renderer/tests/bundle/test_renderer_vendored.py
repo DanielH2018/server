@@ -97,20 +97,15 @@ def _deferred_pair(roles) -> list[tuple[str, bool, str]]:
     ]
 
 
-def prune_split_problems(pair: list[tuple[str, bool, str]]) -> list[str]:
-    """What breaks the prune split for a role setting `flux_prune: false`.
-
-    `flux_prune` reaches `<tag>` alone and `<tag>-deferred` keeps `prune: true`, while the role's
-    timeout reaches both (`bundle.flux_files`, its decision marker).
-    """
-    want = [(TAG, False, "1200s"), (f"{TAG}-deferred", True, "1200s")]
-    return [] if pair == want else [f"rendered {pair}, want {want}"]
-
-
-def test_prune_split_problems_is_clean_on_the_tag_and_its_deferred_directory(tmp_path):
+def test_flux_prune_reaches_the_tag_alone_and_the_timeout_its_deferred_directory_too(
+    tmp_path,
+):
     """`flux` renders `prune: false` and `flux-deferred` renders `prune: true` (ADR-0020)."""
     _role(tmp_path, "flux_prune: false\n", False, 'ROLLOUT_TIMEOUT = "1200s"\n')
-    assert prune_split_problems(_deferred_pair(tmp_path)) == []
+    assert _deferred_pair(tmp_path) == [
+        (TAG, False, "1200s"),
+        (f"{TAG}-deferred", True, "1200s"),
+    ]
 
 
 @pytest.mark.parametrize(

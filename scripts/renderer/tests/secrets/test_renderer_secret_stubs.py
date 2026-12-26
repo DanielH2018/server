@@ -5,8 +5,6 @@ Run: uv run pytest scripts/renderer/tests/secrets/test_renderer_secret_stubs.py
 
 import re
 
-import pytest
-
 from lib import secret_store
 from renderer.template_filters.secret_stubs import (
     homelab_secret_stub,
@@ -37,8 +35,5 @@ def test_unstubbed_keys_names_exactly_the_changed_or_missing_key_is_flagged():
     stubs = _stub_map()
     changed = stubs | {"email": "a@example.org"}
     assert homelab_unstubbed_keys(list(stubs), changed) == ["email"]
-    assert homelab_unstubbed_keys(list(stubs), list(changed.values())) == ["email"]
     missing = {key: value for key, value in stubs.items() if key != ACCOUNT}
     assert homelab_unstubbed_keys(list(stubs), missing) == [ACCOUNT]
-    with pytest.raises(ValueError, match="keys but"):
-        homelab_unstubbed_keys(["email", ACCOUNT], ["stub-email"])

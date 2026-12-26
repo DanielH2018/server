@@ -111,6 +111,7 @@ def test_each_file_change_is_listed(tmp_path):
             "root/edited": ("old\n", 0o644),
             "root/dropped": ("x\n", 0o644),
             "root/chmodded": ("x\n", 0o644),
+            "root/unexecutable": ("x\n", 0o755),
         },
     )
     _write(tmp_path / "base" / "packages" / "gone", {"nfpm.yaml": ("name: g\n", 0o644)})
@@ -120,6 +121,7 @@ def test_each_file_change_is_listed(tmp_path):
             "nfpm.yaml": ("name: a\n", 0o644),
             "root/edited": ("new\n", 0o644),
             "root/chmodded": ("x\n", 0o755),
+            "root/unexecutable": ("x\n", 0o644),
             "root/added": ("x\n", 0o644),
         },
     )
@@ -133,6 +135,7 @@ def test_each_file_change_is_listed(tmp_path):
         "- `packages/a/root/chmodded`: mode 0644 -> 0755",
         "- `packages/a/root/dropped`: removed",
         "- `packages/a/root/edited`: content changed",
+        "- `packages/a/root/unexecutable`: mode 0755 -> 0644",
         "- `packages/gone`: dropped",
     ]
 
@@ -198,23 +201,36 @@ def test_a_tree_renders_its_packages_with_its_own_lib(tmp_path):
     assert (out / "repo").read_text() == "base tree"
 
 
-def test_a_tree_renders_its_fixture_with_its_own_lib(tmp_path):
-    """A merge base's render must not import the checkout's `lib`, which the venv puts on the path."""
-    tree = tmp_path / "base"
+def _fixture_tree(tree: Path, name: str) -> Path:
+    """A checkout whose one fixture variant renders a package its own `lib` names `name`."""
     (tree / "scripts" / "lib").mkdir(parents=True)
-    (tree / "scripts" / "lib" / "repo_paths.py").write_text('REPO = "base tree"\n')
+    (tree / "scripts" / "lib" / "repo_paths.py").write_text(f"REPO = {name!r}\n")
     fixtures = tree / "scripts" / "validate" / "validate_lib" / "host_fixtures.py"
     fixtures.parent.mkdir(parents=True)
     fixtures.write_text(
         "from lib.repo_paths import REPO\n"
         'VARIANTS = ("base",)\n'
         "def render_fixture(variant, out, payload_bytes):\n"
-        "    out.write_text(REPO)\n"
+        "    out.mkdir(parents=True)\n"
+        '    (out / "nfpm.yaml").write_text(f"name: {REPO}\\n")\n'
     )
+    return tree
+
+
+def test_a_tree_renders_its_fixture_with_its_own_lib(tmp_path):
+    """A merge base's render must not import the checkout's `lib`, which the venv puts on the path."""
     out = tmp_path / "out"
-    out.mkdir()
-    assert host_packages.render_fixtures(tree, out)
-    assert (out / "base").read_text() == "base tree"
+    assert host_packages.render_fixtures(_fixture_tree(tmp_path / "base", "own"), out)
+    assert (out / "base" / "nfpm.yaml").read_text() == "name: own\n"
+
+
+def test_only_trees_that_render_different_fixtures_are_a_fixture_change(tmp_path):
+    base, same, edited = (
+        _fixture_tree(tmp_path / tree, name)
+        for tree, name in (("base", "a"), ("same", "a"), ("edited", "b"))
+    )
+    assert host_packages.fixture_changed(base, edited)
+    assert not host_packages.fixture_changed(base, same)
 
 
 def test_a_base_without_the_fixture_module_is_a_fixture_change(tmp_path):
@@ -252,65 +268,46 @@ def test_a_path_touches_the_case_inputs_as_a_pathspec_matches(path, expected):
     assert host_packages.touches_inputs([path], _CASE_INPUTS) is expected
 
 
-def _arms(changed: str, job: bool, fixture: bool | Exception, consulted: list[str]):
-    """Fake arms for `cases_changed`; each arm it consults appends its name to `consulted`."""
-
-    def jobs_changed(_base):
-        consulted.append("jobs")
-        return job
+def _cases_changed(changed: str, job: bool, fixture: bool | Exception) -> str:
+    """The verdict of `cases_changed` over arms that answer `changed`, `job` and `fixture`."""
 
     def fixture_changed(_tree):
-        consulted.append("fixture")
         if isinstance(fixture, Exception):
             raise fixture
         return fixture
 
-    return host_packages.CaseArms(
-        changed_paths=lambda _base: changed.splitlines(),
-        jobs_changed=jobs_changed,
+    arms = host_packages.CaseArms(
+        changed_paths=lambda _base: [changed],
+        jobs_changed=lambda _base: job,
         fixture_changed=fixture_changed,
     )
-
-
-def _cases_changed(arms) -> str:
     return (
         host_packages.cases_changed("BASE", Path("base-tree"), _CASE_INPUTS, arms) or ""
     )
 
 
-def test_a_changed_case_input_runs_the_cases_without_rendering_the_fixture():
-    consulted = []
-    arms = _arms("hosts/lib/tests/container/Dockerfile\n", False, False, consulted)
-    assert "an input of the container cases" in _cases_changed(arms)
-    assert consulted == []
-
-
-def test_a_changed_job_runs_the_cases_without_rendering_the_fixture():
-    consulted = []
-    arms = _arms("README.md\n", True, False, consulted)
-    assert "host package jobs" in _cases_changed(arms)
-    assert consulted == ["jobs"]
-
-
-def test_a_changed_fixture_render_runs_the_cases():
-    consulted = []
-    assert "fixture renders" in _cases_changed(
-        _arms("README.md\n", False, True, consulted)
-    )
-    assert consulted == ["jobs", "fixture"]
+@pytest.mark.parametrize(
+    ("changed", "job", "fixture", "reason"),
+    [
+        ("hosts/lib/tests/container/Dockerfile", False, False, "an input of the"),
+        ("README.md", True, False, "host package jobs"),
+        ("README.md", False, True, "fixture renders"),
+    ],
+    ids=["case-input", "job", "fixture-render"],
+)
+def test_each_arm_decides_whether_the_cases_run(changed, job, fixture, reason):
+    assert reason in _cases_changed(changed, job, fixture)
 
 
 def test_no_arm_firing_reads_no_change():
-    consulted = []
-    assert _cases_changed(_arms("README.md\n", False, False, consulted)) == ""
-    assert consulted == ["jobs", "fixture"]
+    assert _cases_changed("README.md", False, False) == ""
 
 
 def test_a_crashing_arm_raises_rather_than_reading_no_change():
     """CI's render step fails on the raise, where a swallowed crash would skip the cases."""
     crash = subprocess.CalledProcessError(1, ["python", "-c", "render"])
     with pytest.raises(subprocess.CalledProcessError):
-        _cases_changed(_arms("README.md\n", False, crash, []))
+        _cases_changed("README.md", False, crash)
 
 
 # fetch-tools: the pins of every rendered homelab-tools tree, fetched and verified

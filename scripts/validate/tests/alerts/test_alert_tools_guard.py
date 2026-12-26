@@ -50,7 +50,6 @@ K8S_VARS = f"k8s_loki_image: grafana/loki:{LOKI_VERSION}@sha256:{'0' * 64}\n"
 
 FAKE_CURL = """#!/usr/bin/env bash
 set -euo pipefail
-printf '%s\\n' "$*" >>"$CURL_LOG.args"
 out="" url=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -173,14 +172,14 @@ def _tool_dir(repo: Path, project: str) -> Path:
     return repo / ".git" / "alert-tools" / f"{project}-{VERSIONS[project][0]}"
 
 
-def test_a_tarball_whose_digest_is_not_in_the_sums_file_is_flagged(checkout):
+def test_a_tarball_the_sums_file_does_not_list_is_refused(checkout):
     sums = checkout.parent / "releases" / "prometheus" / "sha256sums.txt"
-    sums.write_text(f"{'f' * 64}  prometheus-3.15.0.linux-{ARCH}.tar.gz\n")
+    sums.write_text(sums.read_text().replace("prometheus-", "other-"))
 
     result = _run(checkout)
 
     assert result.returncode != 0
-    assert "sha256sums.txt lists" in result.stderr, result.stderr
+    assert "sha256sums.txt lists 'nothing'" in result.stderr, result.stderr
     assert not (_tool_dir(checkout, "prometheus") / ".provisioned").exists()
     assert not (_tool_dir(checkout, "prometheus") / "promtool").exists()
 

@@ -1,12 +1,10 @@
-"""The deletion drill's bundles and verdicts (D6.11, `deletion_drill.py`).
-
-Every verdict is a `_is_clean` / `_is_flagged` pair on fixture JSON, so a verdict that stopped
-matching fails its own test. The bundle tests hold the drill to the renderer's writers: the
-marker and the Kustomization come from `prune_label.label` and `bundle.flux_files`, and the two
-red halves are stripped on revision 1 only.
+"""The deletion drill's verdicts (D6.11, `deletion_drill.py`), on fixture JSON.
 
 Run: uv run pytest scripts/renderer/tests/flux_jobs/test_deletion_drill.py
 """
+
+from collections.abc import Callable
+from functools import partial
 
 import pytest
 from renderer import deletion_drill as drill
@@ -48,13 +46,15 @@ def _obj(kind, name, namespace=None, terminating=False):
     return {"kind": kind, "metadata": _meta(name, namespace, **extra)}
 
 
-def _source(revision, *, ready="True", verified="True", message="", generation=1):
+def _source(
+    revision, *, ready="True", verified="True", message="", generation=1, observed=1
+):
     conditions = [
         {
             "type": "Ready",
             "status": ready,
             "message": message,
-            "observedGeneration": generation,
+            "observedGeneration": observed,
         }
     ]
     if verified:
@@ -76,23 +76,6 @@ def _revision_1() -> list[dict]:
     ]
 
 
-def _verdict(problems: list[str]) -> bool:
-    return not problems
-
-
-def test_revision_1_is_clean_with_every_tag_ready_and_every_claim_bound():
-    assert _verdict(drill.revision_1_problems(_revision_1()))
-
-
-def test_revision_1_is_flagged_on_an_unready_tag_and_on_a_pending_claim():
-    items = _revision_1()
-    items[0] = _ks(drill.AS_RENDERED, ready="False", message="health check failed")
-    items[6] = _pvc(drill.KEEP_UNMARKED, drill.KEEP, phase="Pending")
-    problems = drill.revision_1_problems(items)
-    assert len(problems) == 2
-    assert "not Ready" in problems[0] and "not Bound" in problems[1]
-
-
 def _as_rendered(*, deployment: bool, claim=True, terminating=False) -> list[dict]:
     items = [_obj("Namespace", drill.AS_RENDERED)]
     if claim:
@@ -100,45 +83,6 @@ def _as_rendered(*, deployment: bool, claim=True, terminating=False) -> list[dic
     if deployment:
         items.append(_obj("Deployment", "holder", drill.AS_RENDERED))
     return items
-
-
-def test_as_rendered_is_clean_under_orphan_with_the_deployment_kept():
-    assert _verdict(drill.as_rendered_problems(_as_rendered(deployment=True), "Orphan"))
-
-
-def test_as_rendered_is_clean_under_the_default_with_the_deployment_gone():
-    items = _as_rendered(deployment=False)
-    assert _verdict(drill.as_rendered_problems(items, "default"))
-
-
-def test_as_rendered_is_flagged_when_the_policy_and_the_deployment_disagree():
-    assert drill.as_rendered_problems(_as_rendered(deployment=False), "Orphan")
-    assert drill.as_rendered_problems(_as_rendered(deployment=True), "default")
-
-
-def test_as_rendered_is_flagged_on_a_lost_claim_and_on_a_terminating_one():
-    assert drill.as_rendered_problems(
-        _as_rendered(deployment=True, claim=False), "Orphan"
-    )
-    items = _as_rendered(deployment=True, terminating=True)
-    assert drill.as_rendered_problems(items, "Orphan")
-
-
-def test_as_rendered_is_flagged_on_a_surviving_kustomization():
-    items = [*_as_rendered(deployment=True), _ks(drill.AS_RENDERED)]
-    assert drill.as_rendered_problems(items, "Orphan")
-
-
-def test_red_half_is_clean_on_a_gone_or_terminating_claim():
-    assert _verdict(drill.red_half_problems([]))
-    assert _verdict(
-        drill.red_half_problems([_pvc("data", drill.RED, terminating=True)])
-    )
-
-
-def test_red_half_is_flagged_on_a_claim_that_survived():
-    problems = drill.red_half_problems([_pvc("data", drill.RED)])
-    assert problems and "cannot see a lost one" in problems[0]
 
 
 def _keep(
@@ -157,24 +101,6 @@ def _keep(
     return items
 
 
-def test_inventory_prune_is_clean_when_only_the_unmarked_claim_is_lost():
-    assert _verdict(drill.inventory_prune_problems(_keep()))
-    assert _verdict(drill.inventory_prune_problems(_keep(unmarked_state="terminating")))
-
-
-@pytest.mark.parametrize(
-    "items",
-    [
-        _keep(marked=False),
-        _keep(unmarked_state="alive"),
-        _keep(applied="drill@sha256:1"),
-    ],
-    ids=["marked claim lost", "unmarked claim kept", "revision 2 not applied"],
-)
-def test_inventory_prune_is_flagged(items):
-    assert drill.inventory_prune_problems(items)
-
-
 def _green(**kw) -> list[dict]:
     revision = kw.pop("revision", "bg@sha256:3")
     items = [
@@ -185,54 +111,159 @@ def _green(**kw) -> list[dict]:
     return items
 
 
-def test_break_glass_is_clean_on_a_verified_applied_bundle():
-    assert _verdict(drill.break_glass_problems(_green()))
-
-
-@pytest.mark.parametrize(
-    "items",
-    [
-        _green(ready="False", message="failed to verify"),
-        _green(verified=""),
-        _green(revision="drill@sha256:2"),
-        _green()[:2],
-    ],
-    ids=["not ready", "never verified", "wrong bundle", "marker not applied"],
-)
-def test_break_glass_is_flagged(items):
-    assert drill.break_glass_problems(items)
-
-
 def _red(**kw) -> list[dict]:
     message = kw.pop("message", "failed to verify the signature of the artifact")
     served = kw.pop("served", "bg@sha256:3")
     return [_source(served, ready="False", verified="", message=message, **kw)]
 
 
-def test_break_glass_red_is_clean_on_a_refusal_that_names_verification():
-    assert _verdict(drill.break_glass_red_problems(_red()))
+_ORPHAN = partial(drill.as_rendered_problems, policy="Orphan")
+_DEFAULT = partial(drill.as_rendered_problems, policy="default")
 
 
-def test_break_glass_red_is_flagged_on_a_transport_failure():
-    items = _red(message="http: server gave HTTP response to HTTPS client")
-    problems = drill.break_glass_red_problems(items)
-    assert problems and "not on verification" in problems[0]
+_CLEAN = {
+    "revision-1": (drill.revision_1_problems, _revision_1()),
+    "orphan": (_ORPHAN, _as_rendered(deployment=True)),
+    "default-policy": (_DEFAULT, _as_rendered(deployment=False)),
+    "red-claim-gone": (drill.red_half_problems, []),
+    "red-claim-terminating": (
+        drill.red_half_problems,
+        [_pvc("data", drill.RED, terminating=True)],
+    ),
+    "unmarked-gone": (drill.inventory_prune_problems, _keep()),
+    "unmarked-terminating": (
+        drill.inventory_prune_problems,
+        _keep(unmarked_state="terminating"),
+    ),
+    "break-glass": (drill.break_glass_problems, _green()),
+    "break-glass-red": (drill.break_glass_red_problems, _red()),
+}
 
 
-def test_break_glass_red_is_flagged_when_the_red_bundle_was_accepted():
-    ready = [
-        _source("bg-red@sha256:4"),
-        _obj("ConfigMap", drill.BG_RED_MARKER, drill.KEEP),
-    ]
-    problems = drill.break_glass_red_problems(ready)
-    assert len(problems) >= 3
+@pytest.mark.parametrize(("judge", "items"), _CLEAN.values(), ids=_CLEAN)
+def test_a_clean_cluster_passes_its_case(
+    judge: Callable[[list[dict]], list[str]], items: list[dict]
+):
+    assert judge(items) == []
 
 
-def test_break_glass_red_is_flagged_before_the_source_judged_the_new_spec():
-    items = _red()
-    items[0]["metadata"]["generation"] = 2
-    assert "not yet judged" in drill.break_glass_red_problems(items)[0]
+def _revision_1_unready() -> list[dict]:
+    items = _revision_1()
+    items[0] = _ks(drill.AS_RENDERED, ready="False", message="health check failed")
+    items[-1] = _pvc(drill.KEEP_UNMARKED, drill.KEEP, phase="Pending")
+    return items
 
 
-def test_break_glass_red_is_flagged_when_the_green_bundle_is_not_served():
-    assert drill.break_glass_red_problems(_red(served=""))
+_FAULTY = {
+    "tag-unready-and-claim-pending": (
+        drill.revision_1_problems,
+        _revision_1_unready(),
+        [
+            "is not Ready: health check failed",
+            f"{drill.KEEP_UNMARKED} is not Bound",
+        ],
+    ),
+    "orphan-lost-the-deployment": (
+        _ORPHAN,
+        _as_rendered(deployment=False),
+        ["Deployment is gone although the policy is Orphan"],
+    ),
+    "default-kept-the-deployment": (
+        _DEFAULT,
+        _as_rendered(deployment=True),
+        ["Deployment stays although the policy is default"],
+    ),
+    "claim-lost": (
+        _ORPHAN,
+        _as_rendered(deployment=True, claim=False),
+        ["/data is gone"],
+    ),
+    "claim-terminating": (
+        _ORPHAN,
+        _as_rendered(deployment=True, terminating=True),
+        ["/data is terminating"],
+    ),
+    "kustomization-survived": (
+        _ORPHAN,
+        [*_as_rendered(deployment=True), _ks(drill.AS_RENDERED)],
+        [f"Kustomization {drill.AS_RENDERED} still exists"],
+    ),
+    "red-claim-survived": (
+        drill.red_half_problems,
+        [_pvc("data", drill.RED)],
+        ["cannot see a lost one"],
+    ),
+    "marked-claim-lost": (
+        drill.inventory_prune_problems,
+        _keep(marked=False),
+        [f"{drill.KEEP_MARKED} is gone"],
+    ),
+    "unmarked-claim-kept": (
+        drill.inventory_prune_problems,
+        _keep(unmarked_state="alive"),
+        [f"{drill.KEEP_UNMARKED} survived"],
+    ),
+    "revision-2-not-applied": (
+        drill.inventory_prune_problems,
+        _keep(applied="drill@sha256:1"),
+        ["has not applied drill@sha256:2"],
+    ),
+    "break-glass-not-ready": (
+        drill.break_glass_problems,
+        _green(ready="False", message="failed to verify"),
+        ["is not Ready: failed to verify"],
+    ),
+    "break-glass-never-verified": (
+        drill.break_glass_problems,
+        _green(verified=""),
+        ["reports no SourceVerified=True"],
+    ),
+    "break-glass-wrong-bundle": (
+        drill.break_glass_problems,
+        _green(revision="drill@sha256:2"),
+        ["'drill@sha256:2' is not the bg bundle's"],
+    ),
+    "break-glass-marker-not-applied": (
+        drill.break_glass_problems,
+        _green()[:2],
+        [f"{drill.BG_MARKER} is missing"],
+    ),
+    "red-transport-failure": (
+        drill.break_glass_red_problems,
+        _red(message="http: server gave HTTP response to HTTPS client"),
+        ["failed, but not on verification"],
+    ),
+    "red-bundle-accepted": (
+        drill.break_glass_red_problems,
+        [
+            _source("bg-red@sha256:4"),
+            _obj("ConfigMap", drill.BG_RED_MARKER, drill.KEEP),
+        ],
+        [
+            "is Ready on a bundle signed by another key",
+            "served the red bundle",
+            f"{drill.BG_RED_MARKER} exists",
+            "green bundle is no longer served",
+        ],
+    ),
+    "red-spec-not-yet-judged": (
+        drill.break_glass_red_problems,
+        _red(generation=2),
+        ["not yet judged"],
+    ),
+    "red-green-bundle-not-served": (
+        drill.break_glass_red_problems,
+        _red(served=""),
+        ["green bundle is no longer served"],
+    ),
+}
+
+
+@pytest.mark.parametrize(("judge", "items", "problems"), _FAULTY.values(), ids=_FAULTY)
+def test_a_faulty_cluster_is_flagged(
+    judge: Callable[[list[dict]], list[str]], items: list[dict], problems: list[str]
+):
+    found = judge(items)
+    assert len(found) == len(problems), found
+    for problem, fragment in zip(found, problems, strict=True):
+        assert fragment in problem

@@ -9,15 +9,6 @@ import pytest
 
 from renderer.renderer_lib.targets import render_targets, renders
 
-# traefik-crds is the member only a vendored manifest admits.
-MEMBER_FLOOR = {"pihole", "traefik", "flux", "traefik-crds"}
-
-
-def _tree(tmp_path: Path, entries: str) -> tuple[Path, Path]:
-    services = tmp_path / "services.yml"
-    services.write_text(f"containers_list:\n{entries}")
-    return services, tmp_path / "roles"
-
 
 def _file(roles: Path, rel: str) -> None:
     path = roles / rel
@@ -26,7 +17,8 @@ def _file(roles: Path, rel: str) -> None:
 
 
 def test_a_role_with_nothing_to_render_is_left_out(tmp_path):
-    services, roles = _tree(tmp_path, "  - name: empty\n")
+    services, roles = tmp_path / "services.yml", tmp_path / "roles"
+    services.write_text("containers_list:\n  - name: empty\n")
     _file(roles, "empty/defaults/main.yml")
     assert render_targets(services, roles) == []
 
@@ -47,4 +39,5 @@ def test_a_builder_a_shared_default_or_a_vendored_file_renders(tmp_path, entry, 
 
 
 def test_the_set_holds_its_named_members():
-    assert MEMBER_FLOOR - set(render_targets()) == set()
+    # traefik-crds is the member only a vendored manifest admits.
+    assert {"pihole", "traefik", "flux", "traefik-crds"} <= set(render_targets())

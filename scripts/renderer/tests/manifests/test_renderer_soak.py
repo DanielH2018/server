@@ -148,34 +148,15 @@ def test_an_unreadable_for_fails_the_render(tmp_path):
         soak.longest_for(rules)
 
 
-def test_the_shipped_rules_give_mosquitto_its_metric_verify():
-    """D5's verify-on-a-metric conversion: MosquittoLanAddressNotPinned, a 5m warning."""
-    assert soak.longest_for().get("mosquitto") == 300
-
-
-def test_the_soak_verifies_dri_device_plugin_through_its_unshadowed_rule(tmp_path):
-    """K8sExtendedResourceMissing carries `verify` and no `shadow`, so the census counts its 5m.
-
-    The census skips a shadow rule, as the soak's alert filter does, so restoring the label on
-    a copy of the rules takes dri-device-plugin out again.
-    """
-    shipped = soak.RULES / "k8s-workloads.yaml"
-    shipped_rules: dict = as_object(
-        yaml_fast.safe_load(shipped.read_text()), shipped.name
-    )
-    groups = shipped_rules["groups"]
-    rule = next(
-        r
-        for g in groups
-        for r in g["rules"]
-        if r.get("alert") == "K8sExtendedResourceMissing"
-    )
-    assert rule["labels"].get("verify") == "true"
-    assert "shadow" not in rule["labels"]
-    assert soak.longest_for()["dri-device-plugin"] == 300
-    rule["labels"]["shadow"] = "true"
-    (tmp_path / "k8s-workloads.yaml").write_text(yaml.safe_dump({"groups": groups}))
-    assert "dri-device-plugin" not in soak.longest_for(tmp_path)
+@pytest.mark.parametrize(
+    ("service", "seconds"),
+    [
+        pytest.param("mosquitto", 300, id="MosquittoLanAddressNotPinned"),
+        pytest.param("dri-device-plugin", 300, id="K8sExtendedResourceMissing"),
+    ],
+)
+def test_a_shipped_verify_rule_gives_its_service_a_wait(service, seconds):
+    assert soak.longest_for().get(service) == seconds
 
 
 def test_the_map_names_each_tags_namespaces_its_deferred_ones_included():
@@ -204,14 +185,15 @@ def _budget(files: dict[str, str]) -> tuple[int, int, int]:
 
 
 def test_the_wait_covers_a_slow_tags_own_timeout_and_w_follows(tmp_path):
-    """The soak starts beside the tags, so a 50-minute tag must fit inside its wait."""
+    """The soak starts beside the tags, so a 50-minute tag must fit inside its wait, and so
+    must the tag it waits on."""
     rules = _rules(
         tmp_path, _alert("Long", "1h", severity="critical", service="sonarr")
     )
-    others = [_ks("bento-pdf", "10m"), _ks("sonarr", "50m")]
+    others = [_ks("bento-pdf", "10m"), _ks("sonarr", "50m", "bento-pdf")]
     files = soak.soak_files(R1, TAGS, DIRECTORIES, rules=rules, kustomizations=others)
     wait, deadline, timeout = _budget(files)
-    assert wait == promote_timeout(others) and wait > 50 * 60
+    assert wait == promote_timeout(others) and wait > 60 * 60
     w = 3600 + soak.SCRAPE_AND_EVAL_SECONDS
     assert deadline == wait + w + soak.DEADLINE_MARGIN_S
     assert timeout == deadline + soak.DEADLINE_MARGIN_S
@@ -232,19 +214,6 @@ def test_verify_waits_for_what_r_changed_and_then_as_long_as_the_job_may_judge(
         [*others, _doc(files, "flux/soak.yaml")], {"bento-pdf", soak.SOAK}
     )
     assert waited == promote_timeout(others, {"bento-pdf"}) + timeout - wait
-
-
-def test_a_dependency_chain_lengthens_the_wait_past_either_timeout(tmp_path):
-    """The red half of a budget sized from W alone: two chained tags need both timeouts."""
-    chained = [_ks("bento-pdf", "10m"), _ks("sonarr", "10m", "bento-pdf")]
-    alone = [_ks("bento-pdf", "10m"), _ks("sonarr", "10m")]
-    waits = [
-        _budget(
-            soak.soak_files(R1, TAGS, DIRECTORIES, rules=tmp_path, kustomizations=k)
-        )[0]
-        for k in (chained, alone)
-    ]
-    assert waits[0] > waits[1] >= 10 * 60
 
 
 @pytest.mark.parametrize("rollout, long", [("50m", True), ("1m", False)])

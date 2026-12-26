@@ -1,9 +1,8 @@
 """`scripts/validate/alert_rules.py`'s Python phase, with the tools faked.
 
 The pytest shards install no promtool, amtool, pint, lokitool, alloy or otelcol-contrib, so
-every tool call here goes through a fake runner. What the tools themselves reject is proven by CI's `alert_rules.py
---prove-red` step, which runs the real binaries against the fixtures under
-`fixtures/alert_rules/`.
+every tool call here goes through a fake runner. CI's `alert_rules.py --prove-red` step runs the real
+binaries against the fixtures under `fixtures/alert_rules/`.
 
 Run: uv run pytest scripts/validate/tests/alerts/test_validate_alert_rules.py
 """
@@ -17,17 +16,8 @@ from lib import yaml_fast
 from lib.json_types import as_object
 
 from lib.repo_paths import REPO
-from validate import alert_conventions, notification_renders, alert_rules
-
-
-def _tools_pass(argv: list[str]) -> tuple[int, str]:
-    """A runner under which every tool passes and each notification render prints its
-    expected text."""
-    if argv[:3] == ["amtool", "template", "render"]:
-        for check, expected in notification_renders.render_checks():
-            if check == argv:
-                return 0, expected.read_text()
-    return 0, ""
+from test_validate_notification_renders import _tools_pass
+from validate import alert_rules
 
 
 def _proof_runner(bad_code: int, bad_output: str, good_code: int = 0):
@@ -45,17 +35,25 @@ def _proof_runner(bad_code: int, bad_output: str, good_code: int = 0):
 def test_the_render_produces_every_floor_file_is_clean():
     found = alert_rules.rendered_files()
     # Non-vacuity: the floor names concrete files, so an emptied FLOOR fails here.
-    assert {"prometheus.yml", "alertmanager.yml", "homelab.tmpl"} <= alert_rules.FLOOR
+    assert alert_rules.FLOOR >= {
+        "prometheus.yml",
+        "alertmanager.yml",
+        "homelab.tmpl",
+        "config.yaml",
+    }
     assert "scrape_configs:" in found["prometheus.yml"]
     assert "receivers:" in found["alertmanager.yml"]
     assert 'define "homelab.title"' in found["homelab.tmpl"]
+    assert "pipelines:" in found["config.yaml"]
     assert alert_rules.floor_problems(found) == []
 
 
 def test_a_render_missing_a_floor_file_is_flagged():
-    problems = alert_rules.floor_problems({"prometheus.yml": "scrape_configs: []\n"})
-    assert any("alertmanager.yml" in p for p in problems), problems
-    assert not any("prometheus.yml" in p for p in problems), problems
+    found = alert_rules.rendered_files()
+    partial = {key: found[key] for key in found if key != "alertmanager.yml"}
+    assert alert_rules.check_tree(run=_tools_pass, render=lambda: partial) == [
+        "alertmanager.yml: the render produced no such file, so nothing checked it"
+    ]
 
 
 def test_every_discovered_input_gets_its_tool_check(tmp_path):
@@ -70,9 +68,14 @@ def test_every_discovered_input_gets_its_tool_check(tmp_path):
     (loki_rules / "logs.yaml").write_text("groups: []\n")
     config = tmp_path / "prometheus.yml"
     am_config = tmp_path / "alertmanager.yml"
+    collector = tmp_path / "config.yaml"
 
     checks = alert_rules.tool_checks(
-        {"prometheus.yml": config, "alertmanager.yml": am_config},
+        {
+            "prometheus.yml": config,
+            "alertmanager.yml": am_config,
+            "config.yaml": collector,
+        },
         rules,
         tests,
         loki_rules,
@@ -81,6 +84,7 @@ def test_every_discovered_input_gets_its_tool_check(tmp_path):
     assert checks == [
         ["amtool", "check-config", str(am_config)],
         ["promtool", "check", "config", "--syntax-only", str(config)],
+        ["otelcol-contrib", "validate", "--config", str(collector)],
         ["promtool", "check", "rules", str(rules / "meta.yaml")],
         ["promtool", "test", "rules", str(tests / "meta.test.yaml")],
         ["pint", *alert_rules.PINT_ARGS, str(rules)],
@@ -92,11 +96,26 @@ def test_the_tree_with_tools_that_pass_is_clean():
     assert alert_rules.check_tree(run=_tools_pass) == []
 
 
-def test_a_tool_rejecting_the_rendered_config_is_flagged():
-    problems = alert_rules.check_tree(run=lambda argv: (1, "FAILED: bad field"))
-    config = [p for p in problems if "check config --syntax-only" in p]
-    assert len(config) == 1, problems
-    assert "FAILED: bad field" in config[0]
+@pytest.mark.parametrize(
+    "command",
+    [
+        pytest.param("promtool check config --syntax-only", id="prometheus"),
+        pytest.param("amtool check-config", id="alertmanager"),
+        pytest.param("alloy run", id="alloy"),
+        pytest.param("otelcol-contrib validate --config", id="collector"),
+    ],
+)
+def test_a_tool_rejecting_the_rendered_config_is_flagged(command):
+    problems = alert_rules.check_tree(
+        run=lambda argv: (
+            (1, "FAILED: bad field")
+            if " ".join(argv).startswith(command)
+            else _tools_pass(argv)
+        )
+    )
+    assert len(problems) == 1, problems
+    assert problems[0].startswith(f"`{command} "), problems
+    assert "FAILED: bad field" in problems[0], problems
 
 
 def test_a_lokitool_rejection_of_a_loki_rule_file_is_flagged():
@@ -113,32 +132,6 @@ def test_a_lokitool_rejection_of_a_loki_rule_file_is_flagged():
     assert (
         problems[0].split("`")[1].endswith("loki-homelab/files/rules/homelab-logs.yaml")
     )
-
-
-def test_alloy_rejecting_the_rendered_config_is_flagged():
-    """Alloy's match-stage parser refusing a selector Loki accepts."""
-    problems = alert_rules.check_tree(
-        run=lambda argv: (
-            (1, "unsupported stage in selector")
-            if argv[:2] == ["alloy", "run"]
-            else _tools_pass(argv)
-        )
-    )
-    assert len(problems) == 1, problems
-    assert "alloy run" in problems[0], problems
-    assert "unsupported stage in selector" in problems[0], problems
-
-
-def test_a_rejected_alertmanager_config_is_flagged():
-    problems = alert_rules.check_tree(
-        run=lambda argv: (
-            (1, "undefined receiver")
-            if argv[:2] == ["amtool", "check-config"]
-            else _tools_pass(argv)
-        )
-    )
-    assert len(problems) == 1, problems
-    assert "amtool check-config" in problems[0] and "undefined receiver" in problems[0]
 
 
 def _alertmanager_render() -> tuple[str, str, str]:
@@ -167,8 +160,8 @@ def test_go_templates_that_survive_the_render_are_clean():
     assert alert_rules.go_template_problems(source, rendered, templates) == []
 
 
-def test_a_parseable_go_expression_the_render_consumed_is_flagged():
-    """The case amtool cannot see. The message reference is rewritten outside its raw block
+def test_a_go_expression_the_render_lost_is_flagged():
+    """The cases amtool cannot see. The message reference is rewritten outside its raw block
     in a form Jinja parses, so the source no longer holds it and the render drops it. The
     `define` in homelab.tmpl still requires it."""
     source, rendered, templates = _alertmanager_render()
@@ -179,11 +172,8 @@ def test_a_parseable_go_expression_the_render_consumed_is_flagged():
     problems = alert_rules.go_template_problems(edited, consumed, templates)
     assert len(problems) == 1 and 'template "homelab.message"' in problems[0], problems
 
-
-def test_a_raw_block_the_render_lost_is_flagged():
-    source, rendered, templates = _alertmanager_render()
-    consumed = rendered.replace(alert_rules.WATCHDOG_STATUS, "")
-    problems = alert_rules.go_template_problems(source, consumed, templates)
+    lost = rendered.replace(alert_rules.WATCHDOG_STATUS, "")
+    problems = alert_rules.go_template_problems(source, lost, templates)
     assert any(alert_rules.WATCHDOG_STATUS in p for p in problems), problems
 
 
@@ -208,28 +198,13 @@ def test_a_tool_that_never_ran_is_flagged():
     assert any("without saying" in p for p in problems), problems
 
 
-def test_every_proof_names_fixtures_that_exist():
-    """Non-vacuity: one proof per tool command, each with both fixtures committed."""
-    commands = {(p.tool, *p.args) for p in alert_rules.PROOFS}
-    assert commands == {
-        ("promtool", "check", "rules"),
-        ("promtool", "test", "rules"),
-        ("amtool", "check-config"),
-        ("promtool", "check", "config", "--syntax-only"),
-        ("pint", *alert_rules.PINT_ARGS),
-        ("lokitool", "rules", "lint", "--dry-run"),
-        ("alloy", "run"),
-        ("otelcol-contrib", "validate", "--config"),
-    }
-    # promtool test rules has two proofs; the second shows condition 3 of the third `service` source
-    # rests on promtool.
-    assert [p.bad for p in alert_rules.PROOFS if p.args == ("test", "rules")] == [
-        "bad-rules.test.yaml",
-        "bad-job-service-rules.test.yaml",
-    ]
-    for proof in alert_rules.PROOFS:
-        assert (alert_rules.FIXTURES / proof.good).is_file(), proof.good
-        assert (alert_rules.FIXTURES / proof.bad).is_file(), proof.bad
+def test_every_tool_command_has_a_red_proof():
+    checks = alert_rules.tool_checks({key: Path(key) for key in alert_rules.FLOOR})
+    commands = {tuple(argv[:-1]) for argv in checks} | {("alloy", "run")}
+    assert commands == {(p.tool, *p.args) for p in alert_rules.PROOFS}
+    # `promtool test rules` has a second proof: condition 3 of the third `service` source rests on
+    # promtool.
+    assert "bad-job-service-rules.test.yaml" in {p.bad for p in alert_rules.PROOFS}
 
 
 def test_ci_provisions_the_tools_then_runs_the_red_proof():
@@ -249,73 +224,6 @@ def test_ci_provisions_the_tools_then_runs_the_red_proof():
 
 def test_the_tree_rules_meet_every_convention_is_clean():
     groups, keys = alert_rules.rendered_rule_keys()
-    # Non-vacuity: the floor and the list name the group, and the file holds its alerts.
-    assert "alerting-meta" in alert_conventions.GROUP_FLOOR
-    assert groups == [
-        "alerting-meta",
-        "workload-service",
-        "k8s-workloads",
-        "k8s-services",
-        "loki-homelab",
-        "flux",
-        "ingress-probes",
-        "host-checks",
-        "expected-checks",
-        "deploy-pipeline",
-        "gate-jobs",
-        "registry",
-        "bridge-exporter",
-        "container-checks",
-        "scrape-targets",
-        "log-pipeline",
-        "edge",
-        "storage",
-        "hosts",
-        "smart",
-        "extra-probes",
-        "pod-producers",
-        "pods",
-        "k3s-upgrade",
-        "arr-apps",
-    ]
-    assert keys == {
-        "alerting-meta.yaml",
-        "workload-service.yaml",
-        "k8s-workloads.yaml",
-        "k8s-services.yaml",
-        "loki-homelab.yaml",
-        "flux.yaml",
-        "ingress-probes.yaml",
-        "host-checks.yaml",
-        "expected-checks.yaml",
-        "deploy-pipeline.yaml",
-        "gate-jobs.yaml",
-        "registry.yaml",
-        "bridge-exporter.yaml",
-        "container-checks.yaml",
-        "scrape-targets.yaml",
-        "log-pipeline.yaml",
-        "edge.yaml",
-        "storage.yaml",
-        "hosts.yaml",
-        "smart.yaml",
-        "extra-probes.yaml",
-        "pod-producers.yaml",
-        "pods.yaml",
-        "k3s-upgrade.yaml",
-        "arr-apps.yaml",
-    }
-    meta = alert_rules.RULES_DIR / "alerting-meta.yaml"
-    doc: dict = as_object(yaml_fast.safe_load(meta.read_text()), meta.name)
-    assert {rule["alert"] for rule in doc["groups"][0]["rules"]} >= {
-        "Watchdog",
-        "PrometheusRuleReloadFailed",
-        "AlertmanagerNotificationsFailing",
-        "AlertmanagerNotificationsRateLimited",
-        "AlertmanagerMetricsMissing",
-        "PrometheusRuleEvaluationFailures",
-        "WarningUnresolved",
-    }
     # The ingress-probes rules take `service` from their scrape job, so the conventions read the
     # rendered prometheus.yml.
     prometheus_yml = alert_rules.rendered_files()["prometheus.yml"]

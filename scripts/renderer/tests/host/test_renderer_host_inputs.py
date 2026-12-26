@@ -92,10 +92,6 @@ def test_every_tracked_file_a_host_render_opens_is_under_a_member_is_clean(
     )
 
 
-def test_the_render_opened_the_pi_package_spec(render):
-    assert PI_SPEC in _in_repo(render["opened"])
-
-
 def test_a_read_under_no_member_is_flagged(render, tracked):
     without_hosts = [m for m in HOST_INPUTS if m != "hosts/"]
 

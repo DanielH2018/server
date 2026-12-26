@@ -7,18 +7,16 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_suspend.py
 """
 
 import pytest
+from _fixture_bundle import bundle, configmap, depends, kustomizations
 
 from lib import yaml_fast
 from lib.json_types import as_object
 from renderer.renderer_lib import cluster as cluster_mod
-from renderer.renderer_lib.bundle import bundle_files
 from renderer.renderer_lib.ordering import (
     SUSPENDED_DEPS,
     Ordering,
 )
 
-TIMEOUT = "600s"
-CONFIGMAP = "kind: ConfigMap\nmetadata:\n  name: x\n  namespace: homelab\n"
 TAGS = ["netpol-baseline", "sonarr", "texbrain"]
 # sonarr renders a deferred directory, so netpol-baseline, which applies last, depends on
 # `sonarr-deferred` as well as on the two tags its map names.
@@ -27,7 +25,7 @@ ORDERING = Ordering(
     applies_last=frozenset({"netpol-baseline"}),
 )
 DIRECTORIES = {
-    name: {"x.yaml": CONFIGMAP}
+    name: configmap()
     for name in ("netpol-baseline", "sonarr", "sonarr-deferred", "texbrain")
 }
 
@@ -40,21 +38,7 @@ def _roles(tmp_path, **defaults: str):
 
 
 def _bundle(roles, directories=DIRECTORIES, tags=TAGS, ordering=ORDERING):
-    return bundle_files(directories, {}, tags, TIMEOUT, {}, (), ordering, roles=roles)
-
-
-def _docs(files) -> dict[str, dict]:
-    docs: list[dict] = [
-        as_object(doc, path)
-        for path, text in files.items()
-        if path.startswith("flux/") and path != "flux/kustomization.yaml"
-        for doc in yaml_fast.safe_load_all(text)
-    ]
-    return {doc["metadata"]["name"]: doc for doc in docs}
-
-
-def _depends(doc: dict) -> list[str]:
-    return [edge["name"] for edge in doc["spec"].get("dependsOn", [])]
+    return bundle(directories, tags, ordering, roles=roles)
 
 
 def _suspended_deps(doc: dict) -> str | None:
@@ -62,31 +46,31 @@ def _suspended_deps(doc: dict) -> str | None:
 
 
 def test_a_suspended_tag_is_in_no_depends_on_and_its_dependents_list_it(tmp_path):
-    docs = _docs(_bundle(_roles(tmp_path, sonarr="flux_suspend: true\n")))
+    docs = kustomizations(_bundle(_roles(tmp_path, sonarr="flux_suspend: true\n")))
     for name, doc in docs.items():
-        assert not {"sonarr", "sonarr-deferred"} & set(_depends(doc)), name
+        assert not {"sonarr", "sonarr-deferred"} & set(depends(doc)), name
     assert _suspended_deps(docs["texbrain"]) == "sonarr"
     assert _suspended_deps(docs["netpol-baseline"]) == "sonarr,sonarr-deferred"
-    assert _depends(docs["netpol-baseline"]) == ["texbrain"]
+    assert depends(docs["netpol-baseline"]) == ["texbrain"]
 
 
 def test_an_unsuspended_tag_keeps_its_edges_and_renders_no_suspend(tmp_path):
     """The red half: the same fixture with no `flux_suspend` keeps every edge."""
-    docs = _docs(_bundle(_roles(tmp_path)))
-    assert _depends(docs["netpol-baseline"]) == [
+    docs = kustomizations(_bundle(_roles(tmp_path)))
+    assert depends(docs["netpol-baseline"]) == [
         "sonarr",
         "sonarr-deferred",
         "texbrain",
     ]
-    assert _depends(docs["texbrain"]) == ["sonarr"]
+    assert depends(docs["texbrain"]) == ["sonarr"]
     assert all("suspend" not in doc["spec"] for doc in docs.values())
     assert all(_suspended_deps(doc) is None for doc in docs.values())
 
 
 def test_every_kustomization_of_a_suspended_tag_renders_suspend_true(tmp_path):
     roles = _roles(tmp_path, sonarr="flux_suspend: true\n")
-    files = _bundle(roles, DIRECTORIES | {"sonarr-verify": {"x.yaml": CONFIGMAP}})
-    docs = _docs(files)
+    files = _bundle(roles, DIRECTORIES | {"sonarr-verify": configmap()})
+    docs = kustomizations(files)
     assert {n for n, d in docs.items() if d["spec"].get("suspend") is True} == {
         "sonarr",
         "sonarr-deferred",
@@ -103,7 +87,9 @@ def test_every_kustomization_of_a_suspended_tag_renders_suspend_true(tmp_path):
 
 def test_the_rendered_soak_has_no_edges_and_lists_the_suspended_tag(tmp_path):
     """`soak` waits at run time and names a suspended tag."""
-    soak = _docs(_bundle(_roles(tmp_path, sonarr="flux_suspend: true\n")))["soak"]
+    soak = kustomizations(_bundle(_roles(tmp_path, sonarr="flux_suspend: true\n")))[
+        "soak"
+    ]
     assert "dependsOn" not in soak["spec"]
     assert _suspended_deps(soak) == "sonarr,sonarr-deferred"
 
@@ -124,8 +110,8 @@ def test_the_live_ordering_reads_a_suspend_from_a_role_outside_the_render(tmp_pa
     roles = _roles(tmp_path, traefik="flux_suspend: true\n")
     ordering = cluster_mod.bundle_ordering(roles=roles)
     assert ordering.suspended == {"traefik"}
-    doc = _docs(_bundle(roles, {}, ["texbrain"], ordering))["texbrain"]
-    assert "traefik" not in _depends(doc)
+    doc = kustomizations(_bundle(roles, {}, ["texbrain"], ordering))["texbrain"]
+    assert "traefik" not in depends(doc)
     assert "traefik" in (_suspended_deps(doc) or "").split(",")
 
 

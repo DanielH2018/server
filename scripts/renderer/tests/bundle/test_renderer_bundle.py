@@ -1,18 +1,23 @@
 """The bundle writer: `flux/<tag>.yaml`, the root's list and `digests.json`.
 
-Most fixtures are file maps handed to `bundle_files` and `digests`, so no role renders. The
-determinism pair runs the real CLI on littlelink. `dependsOn` and the reserved names are in
+Most fixtures are file maps handed to `bundle_files`, so no role renders. `dependsOn` and the reserved names are in
 `test_renderer_bundle_ordering.py`.
 
 Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_bundle.py
 """
 
 import json
+import os
+import sys
+
+from _render_audit import SEEDS, tree_differences
 
 from deploy_tools.changed_set import changed_set
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object, as_object_list
+from lib.proc_testing import run
+from lib.repo_paths import SCRIPTS
 from lib.tag_kinds import DEFERRED
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import (
@@ -131,51 +136,23 @@ def test_a_placeholder_only_in_deferred_substitutes_there_and_counts_for_the_tag
     assert old["pihole"]["footprint"] != new["pihole"]["footprint"]
 
 
-def test_two_renders_of_one_tree_write_identical_bundles(tmp_path):
-    texts = []
-    for name in ("first", "second"):
-        out = tmp_path / name
-        assert homelab_render.cluster(out, ["littlelink"], None) == RENDER_OK
-        texts.append(
-            {
-                p.relative_to(out).as_posix(): p.read_bytes()
-                for p in sorted(out.rglob("*"))
-                if p.is_file() and not p.is_relative_to(out / "cluster" / "littlelink")
-            }
+def test_two_processes_write_the_same_bundle_byte_for_byte(tmp_path):
+    """Each process has its own hash seed, so an unsorted set shows as a difference."""
+    script = str(SCRIPTS / "renderer" / "homelab_render.py")
+    roles = [arg for tag in ("sonarr", "authelia") for arg in ("--role", tag)]
+    outs = [tmp_path / f"seed-{seed}" for seed in SEEDS]
+    for out, seed in zip(outs, SEEDS, strict=True):
+        done = run(
+            [sys.executable, script, "cluster", "--out", str(out), *roles],
+            env={**os.environ, "PYTHONHASHSEED": seed},
         )
-    # The image contexts are compared too, and are no bundle file (D5.4a1).
-    assert texts[0] == texts[1]
-    assert sorted(p for p in texts[0] if not p.startswith(("images/", "README"))) == [
-        f"{CLUSTER_VARS_DIR}/kustomization.yaml",
-        "cluster/homelab-namespace/kustomization.yaml",
-        "cluster/homelab-namespace/limitrange.yaml",
-        "cluster/homelab-namespace/namespace.yaml",
-        "cluster/soak/configmap.yaml",
-        "cluster/soak/job.yaml",
-        "cluster/soak/kustomization.yaml",
-        "cluster/soak/rbac.yaml",
-        DIGESTS,
-        "flux/cluster-vars.yaml",
-        "flux/homelab-namespace.yaml",
-        "flux/kustomization.yaml",
-        "flux/littlelink.yaml",
-        "flux/soak.yaml",
-    ]
-    assert set(json.loads(texts[0][DIGESTS])) == {
-        "cluster-vars",
-        "homelab-namespace",
-        "littlelink",
-        "soak",
-        UNCLASSIFIED,
-    }
+        assert done.returncode == RENDER_OK, done.stderr
+    assert (outs[0] / DIGESTS).is_file() and (outs[0] / FLUX_INDEX).is_file()
+    assert tree_differences(*outs) == []
 
 
 def test_every_shared_kind_has_a_footprint_rule():
     assert rules_missing(SHARED_KINDS) == []
-    assert rules_missing({"cluster-vars"}, {"cluster-vars": lambda f: f.tags}) == []
-
-
-def test_a_shared_kind_without_a_footprint_rule_is_flagged():
     assert rules_missing({"cluster-vars"}, {}) == ["cluster-vars"]
 
 

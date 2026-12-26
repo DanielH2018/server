@@ -1,8 +1,8 @@
 """The five secret rules over small fixtures (target slice R2).
 
-Each rule has an `_is_clean` and `_is_flagged` pair here. Rule 5 reads role defaults and vars
-files, so its fixtures are small roles under `tmp_path`. The checks against the real tree are
-in `test_renderer_secret_checks_tree.py`.
+Each rule has its flagged cases here. Rule 5 reads role defaults and vars files, so its fixtures are
+small roles under `tmp_path`. The clean case is the fleet render in
+`test_renderer_secret_checks_tree.py`.
 
 Run: uv run pytest scripts/renderer/tests/secrets/test_renderer_secret_checks.py
 """
@@ -44,15 +44,7 @@ def _rules_1_to_4(text: str) -> list[tuple[str, str, str]]:
     return [(v.rule, v.site, v.key) for v in _violations(_render(text))]
 
 
-def test_known_key_is_flagged():
-    render = _render(SECRET_DOC.format(sentinel(KEY)))
-    # Added after the passes, so no escape reaches it.
-    render.tags[0].files["f.yaml"] += "  w: ${not_a_key}\n"
-    found = [(v.rule, v.key) for v in _violations(render)]
-    assert (KNOWN_KEY, "not_a_key") in found
-
-
-def test_no_bare_dollar_brace_is_flagged():
+def test_an_unknown_key_and_a_bare_dollar_brace_are_flagged():
     # A shell `${HOME}` that missed the escape, a known key whose sentinel never reached this
     # directory, and a sentinel fragment a transform left behind.
     render = _render(SECRET_DOC.format(sentinel(KEY)))

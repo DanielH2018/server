@@ -9,6 +9,7 @@ Run: uv run pytest scripts/validate/tests/pins/test_validate_asset_pins.py
 import gzip
 import hashlib
 import io
+from typing import ClassVar
 
 import pytest
 from validate import asset_pins
@@ -107,25 +108,18 @@ def test_a_non_200_status_is_flagged_before_hashing():
     assert reason == "HTTP 404 (must be 200)"
 
 
-class _Response(io.BytesIO):
-    def __init__(self, body: bytes, encoding: str | None):
-        super().__init__(body)
-        self.status = 200
-        self.headers = {"Content-Encoding": encoding} if encoding else {}
-
-
-def _fetch_served(body: bytes, encoding: str | None) -> bytes:
-    status, chunks = asset_pins.fetch(
-        "https://example.invalid/x.vsix",
-        open_url=lambda request, timeout: _Response(body, encoding),
-    )
-    assert status == 200
-    return b"".join(chunks)
+class _GzipResponse(io.BytesIO):
+    status = 200
+    headers: ClassVar = {"Content-Encoding": "gzip"}
 
 
 def test_fetch_decodes_a_gzip_content_encoding():
     # The marketplace gzips every vspackage; the role pins the decoded file's hash.
-    assert _fetch_served(gzip.compress(PAYLOAD), "gzip") == PAYLOAD
+    status, chunks = asset_pins.fetch(
+        "https://example.invalid/x.vsix",
+        open_url=lambda request, timeout: _GzipResponse(gzip.compress(PAYLOAD)),
+    )
+    assert (status, b"".join(chunks)) == (200, PAYLOAD)
 
 
 def _main(argv, pins, known=frozenset({"x"})):

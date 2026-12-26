@@ -70,12 +70,6 @@ def play(world: World, *episodes: Episode) -> World:
     return world
 
 
-@pytest.fixture
-def world(monkeypatch):
-    monkeypatch.setenv("HOSTNAME", "soak-abc-x1")
-    return World()
-
-
 def test_a_restart_while_the_soak_waits_on_an_alert_fails(world, tmp_path, capsys):
     def crash(w):
         if w.now == W_ENDS + POLL:

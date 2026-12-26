@@ -15,15 +15,11 @@ PACKAGED = "/usr/lib/homelab/bin/sops"
 def sops_problems(package: Package) -> list[str]:
     """Each way `package` leaves a bare `sops` resolving somewhere other than the packaged binary."""
     problems = []
-    entry = package.files.get(ON_PATH)
-    if entry is None:
-        problems.append(f"{package.name} ships no {ON_PATH}")
-    else:
-        text, mode = entry
-        if f'exec {PACKAGED} "$@"' not in text.decode():
-            problems.append(f"{ON_PATH} does not exec {PACKAGED}")
-        if mode & 0o111 != 0o111:
-            problems.append(f"{ON_PATH} is not executable")
+    text, mode = package.files[ON_PATH]
+    if f'exec {PACKAGED} "$@"' not in text.decode():
+        problems.append(f"{ON_PATH} does not exec {PACKAGED}")
+    if mode & 0o111 != 0o111:
+        problems.append(f"{ON_PATH} is not executable")
     problems += [
         f"{package.name} does not depend on {dep}"
         for dep in ("homelab-tools", "age")

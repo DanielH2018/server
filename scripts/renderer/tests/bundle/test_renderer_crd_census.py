@@ -14,8 +14,6 @@ Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_crd_census.py
 """
 
 from collections.abc import Mapping
-from pathlib import Path
-
 
 from render_share import placeholder_renderer
 from renderer.renderer_lib.targets import render_targets
@@ -74,17 +72,6 @@ def pruned_crds(
     }
 
 
-def _render(out: Path, tmp_path: Path, roles: list[str] | None = None) -> dict:
-    code = homelab_render.cluster(out, roles, None, render=placeholder_renderer())
-    assert code == RENDER_OK
-    return {
-        d.name: {
-            str(f.relative_to(d)): f.read_text() for f in d.rglob("*") if f.is_file()
-        }
-        for d in (out / "cluster").iterdir()
-    }
-
-
 def test_a_crd_in_a_tag_that_prunes_is_flagged():
     crds = crds_by_tag({"one": {"crd.yaml": CRD.format(name="widgets.example.io")}})
     assert pruned_crds(crds, {"one": RoleDefaults()}) == {"one": ["widgets.example.io"]}
@@ -103,7 +90,15 @@ def test_a_crd_in_a_deferred_directory_of_a_tag_with_prune_false_is_flagged():
 def test_no_render_target_renders_a_crd_under_prune(tmp_path):
     # fact: k8s/roles/longhorn/CLAUDE.md#Editing: a bump is the upgrade, a Setting edit is live, and a removed object stays until the operator deletes it
     # fact: k8s/roles/metallb/CLAUDE.md#At a glance
-    directories = _render(tmp_path / "out", tmp_path)
+    out = tmp_path / "out"
+    code = homelab_render.cluster(out, None, None, render=placeholder_renderer())
+    assert code == RENDER_OK
+    directories = {
+        d.name: {
+            str(f.relative_to(d)): f.read_text() for f in d.rglob("*") if f.is_file()
+        }
+        for d in (out / "cluster").iterdir()
+    }
     assert len(directories) >= 50
     targets = set(render_targets())
     assert targets <= {split_kind(d)[0] for d in directories}
