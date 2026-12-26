@@ -11,7 +11,7 @@ Self-hosted LiveSync plugin. See repo-root `CLAUDE.md`.
 - **Claim:** `livesync-data` (weekly -> B2 (default target))
 <!-- /generated_from -->
 
-- **Host: daniel-box (k8s).** `local.ini.j2` lives in this role's `templates/`, rendered into
+- **The pod prefers daniel-server.** `local.ini.j2` lives in this role's `templates/`, rendered into
   the ConfigMap.
   Edit CouchDB config HERE, then merge; `promote` applies it.
 - **Port:** 5984

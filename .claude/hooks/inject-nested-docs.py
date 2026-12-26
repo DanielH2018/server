@@ -11,10 +11,12 @@ then every non-root `CLAUDE.md` and `.claude/rules/*.md` the checkout tracks wit
 tightest first, then the root `CLAUDE.md`. It exits non-zero on any error.
 
 WHY. Claude Code loads a role's `CLAUDE.md` (`nested_traversal`) and a `.claude/rules/*.md`
-whose `paths:` glob matches (`path_glob_match`) only when the Read, Edit or Write tool touches
-a matching path. Auto mode instructs the model to read files with `cat` / `sed -n` / `head`
-through Bash instead, which fires neither. `tests/repo/docs/test_role_claude_md.py` guarantees
-every role has a doc; nothing guaranteed a session loads it.
+whose `paths:` glob matches (`path_glob_match`) when the Read, Edit or Write tool touches a
+matching path, and since 2.1.293 when a Bash command is one `cat`, `head`, `tail`, `sed -n` or
+`grep` of one file. Any other Bash command fires neither, such as a compound line, a read of
+several files or a write, and auto mode instructs the model to work through Bash.
+`tests/repo/docs/test_role_claude_md.py` guarantees every role has a doc; nothing guaranteed a
+session loads it.
 
 WHAT. Every token in the command that names a path on disk inside a git checkout selects
 the docs the harness would have loaded for it: a `CLAUDE.md` in any ancestor directory below
