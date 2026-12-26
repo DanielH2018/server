@@ -51,7 +51,7 @@ push_healthchecks() {
     local url="https://hc-ping.com/${HC_PING_KEY}/etcd-snapshot-offbox"
     [[ "$status" == "up" ]] || url="${url}/fail"
     # No `-S`, stderr discarded — see longhorn-backup-health.sh.j2.
-    curl -fs --max-time 10 --retry 3 "$url" >/dev/null 2>&1 \
+    curl -fs --max-time 10 --retry 5 --retry-delay 10 --retry-all-errors "$url" >/dev/null 2>&1 \
       || echo "healthchecks ping failed (status=${status})" >&2
   fi
 }

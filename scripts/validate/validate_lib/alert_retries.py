@@ -4,7 +4,8 @@ A bad reading that the next one clears must post nothing. A rule meets that by t
 its `for:` plus the `group_wait` of the route it posts through outlasts the reading. One reading
 lasts `READING_S`, and longer when the expression keeps it in a window: `max_over_time(x[1h])`
 holds one sample for an hour. `absent_over_time` and `min_over_time` work the other way, because
-every sample of their window has to be bad, so their windows add nothing.
+every sample of their window has to be bad, so their windows add nothing. A rule with no `for:` on
+a check's verdict or a failed Job is refused too, because that reading stands until the next run.
 
 A rule that time does not cover needs a row in one of two tables:
 
@@ -30,17 +31,30 @@ _EXTENDS = re.compile(
     r"\b(?:max_over_time|last_over_time|present_over_time|sum_over_time|count_over_time"
     r"|quantile_over_time|increase|rate|irate|delta|changes|resets)\s*\("
 )
+# A verdict or a failed Job stands until its next run, so the `group_wait` alone proves nothing.
+_STANDS = re.compile(
+    r"\b(?:homelab_check_success|homelab_check_exit_status|kube_job_(?:status_)?failed)\b"
+)
 _RANGE = re.compile(r"\[(\w+)(?::\w*)?\]")
 
 CONFIRMED: dict[str, str] = {
+    "AideCheckFailed": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
     "AlertmanagerNotificationsFailing": "Alertmanager retries a send itself and counts a failure when it gives up.",
+    "ArrAutoBlockFailing": "The autofix cycle runs again every 5 minutes, inside the 15-minute wait.",
+    "ArrQueueNeedsReview": "The bridge reads again every 5 minutes, inside the 15-minute wait.",
     "CAdvisorCoverageShortfall": "`for: 10m`; the ranges are of the counters it censuses.",
     "CheckFailed": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
     "CheckNotReporting": "A check's deadline is longer than three of its runs.",
+    "ClaudeTranscriptScanCouldNotRun": "The user unit runs a second time before `unit-verdict` (dotfiles) writes a failure.",
     "CloudflareDdnsUpdateFailing": "Counts more than one failed update in three cycles.",
     "ConfigarrSyncLoggedError": "Counts two pods, and a failed sync's Job runs a second.",
     "ContainerRestartLoop": "Counts more than three restarts.",
     "CrowdSecAppSecVerifyFailed": "The crowdsec-jobs sidecar runs a failed job again before it exports.",
+    "CrowdSecHomeAllowlistFailed": "The crowdsec-jobs sidecar runs a failed job again before it exports.",
+    "CrowdSecRemoteAllowlistFailed": "The crowdsec-jobs sidecar runs a failed job again before it exports.",
+    "GitHubInteractionLimitNotArmed": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
+    "GitHubRulesetDrift": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
+    "HomeAssistantAutomationsStalled": "The bridge reads again every 5 minutes, inside the 15-minute wait.",
     "HostLogErrors": "Counts more than three lines, which one failure does not reach.",
     "K3sUpgradeJobFailed": "The Job retries its pod up to its backoff limit before it reads Failed.",
     "K8sContainerCrashLooping": "Counts more than three restarts.",
@@ -50,12 +64,19 @@ CONFIRMED: dict[str, str] = {
     "LokiRulerNotificationsFailing": "Counts two failed sends.",
     "LonghornBackupHealthFailed": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
     "LonghornRestoreTestFailed": "The drill retries a failed volume, and the check reads twice on its host.",
+    "OtelSavingsRollupFailed": "The user unit runs a second time before `unit-verdict` (dotfiles) writes a failure.",
+    "OtelSweepWatchFailed": "The user unit runs a second time before `unit-verdict` (dotfiles) writes a failure.",
     "PromotionStalled": "`for: 5m`; the range only keeps it quiet after the reboot window.",
+    "RenovateLookupsFailing": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
+    "RenovateStopped": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
+    "RetentionSweepFailed": "The user unit runs a second time before `unit-verdict` (dotfiles) writes a failure.",
+    "RkhunterScanFailed": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
     "ScrapeTargetDown": "`for: 10m`; the range only names the service.",
     "ScrapeTargetFlapping": "Counts two outages in 30 minutes.",
     "TftAssistantCrawlFailing": "Counts more than one failed hourly crawl.",
     "WarningUnresolved": "Its warning has been firing for 48 hours.",
     "WorkloadLogErrors": "Counts more than 20 lines.",
+    "ZotTaggerFailed": "The tagger runs again every 10 minutes, inside the 15-minute wait.",
 }
 
 SINGLE_READING: dict[str, str] = {
@@ -70,6 +91,7 @@ SINGLE_READING: dict[str, str] = {
     "KubernetesRbacChangedOutsideFlux": "One change of permissions is the event.",
     "LonghornReplicasDisagree": "One corrupt replica can spread to the good one.",
     "LonghornVolumeDetachedWhileUnmounting": "One detach can have lost an app's last writes.",
+    "MaintainerrErrorsFound": "Maintainerr logged an error, and its next run can be hours away.",
     "PiUndervoltage": "The firmware latched a real voltage drop that one scrape alone may catch.",
 }
 
@@ -110,6 +132,8 @@ def posts_on_one_reading(rule: Mapping, waits: Mapping[str, float]) -> bool:
     """Whether one bad reading can outlast the rule's `for:` and its route's `group_wait`."""
     critical = (rule.get("labels") or {}).get("severity") == "critical"
     held = prom_duration.seconds(str(rule.get("for", "0s"))) or 0
+    if not held and _STANDS.search(str(rule["expr"])):
+        return True
     wait = waits.get("discord" if critical else "discord-warnings", 0)
     return held + wait <= reading_s(str(rule["expr"]))
 

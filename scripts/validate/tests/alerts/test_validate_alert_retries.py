@@ -50,6 +50,9 @@ def _rule(severity, expr, hold=None):
         pytest.param(
             _rule("warning", "max_over_time(up[5m]) > 0"), id="window-inside-the-wait"
         ),
+        pytest.param(
+            _rule("warning", "homelab_check_success == 0", "10m"), id="held-verdict"
+        ),
     ],
 )
 def test_a_rule_that_outlasts_one_reading_is_clean(tmp_path, rule):
@@ -67,6 +70,10 @@ def test_a_rule_that_outlasts_one_reading_is_clean(tmp_path, rule):
         ),
         pytest.param(
             _rule("warning", "max_over_time((a - b)[1h:1m]) > 0"), id="subquery"
+        ),
+        pytest.param(
+            _rule("warning", 'homelab_check_success{check="daily"} == 0'),
+            id="verdict-of-a-daily-check",
         ),
     ],
 )

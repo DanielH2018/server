@@ -170,7 +170,8 @@ def test_the_weekly_reboot_pings_this_hosts_check(hostname, package, tmp_path, c
     assert result.returncode == 0, result.stderr
     delay = context["weekly_reboot_shutdown_delay_minutes"]
     assert calls == [
-        f"curl -fs -m 10 --retry 3 https://hc-ping.com/fixture-key/weekly-reboot-{hostname}",
+        "curl -fs -m 10 --retry 5 --retry-delay 10 --retry-all-errors "
+        f"https://hc-ping.com/fixture-key/weekly-reboot-{hostname}",
         f"shutdown -r +{delay}",
     ]
 

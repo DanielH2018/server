@@ -43,18 +43,26 @@ the second reading, and a check in CI refuses a new alert that has none:
 | A Prometheus or Loki rule | `for:` plus the route's `group_wait` outlasts one reading | the `for:` | `scripts/validate/validate_lib/alert_retries.py`, in the alert-rule check |
 | A host check that writes a verdict | `recheck_if_down` runs the script again after 60 seconds, and only the second run reports | 1 minute plus one run | `scripts/renderer/renderer_lib/host_retries.py`, when the host package renders |
 | A host unit that fails | `OnFailure=homelab-retry@%n.service` runs the unit again after 60 seconds, and pages if it fails again | 1 minute plus one run | the same render check |
+| A Claude user timer | the unit runs again after 60 seconds, and `unit-verdict` in the dotfiles repo writes only the second failure | 1 minute plus one run | the alert-rule check, and `tests/unit-verdict.test.js` in the dotfiles repo |
+| A monitor-bridge check | the next 5-minute cycle reads the source again before the rule's `for:` ends | the `for:` | the alert-rule check |
+| A Home Assistant phone alert | a `delay_on` on the template sensor, or a `for:` on the trigger | 30 seconds to 30 minutes | `k8s/roles/home-assistant/tests/alerts/test_phone_alerts_take_a_second_reading.py` |
+| Airflow's warehouse freshness ping | the task reads the ledger four times, 5 minutes apart, and only the last read sends `/fail` | 15 minutes | nothing: it is one task |
 
 A lasting fault still posts. The second reading stands whatever it says, and a check that cannot
 read its source reads as down.
 
 Some alerts post on one event, by decision. `SINGLE_READING` in `alert_retries.py` names each such
-rule, and `one_failure_pages:` in a `component.yml` names each such unit, with the reason beside
-it. They are of two kinds:
+rule, `one_failure_pages:` in a `component.yml` names each such unit, and `SINGLE_READING` in the
+Home Assistant test names each such phone message, with the reason beside it. They are of three
+kinds:
 
 - **A second run is unsafe.** Examples are the weekly reboot, a k3s restart, and an agent session
   that lands pull requests.
 - **The alert reports something that happened.** Examples are a process killed for memory, a change
   to cluster permissions, and a credential found in a transcript.
+- **A second reading comes too late to help.** These are two phone messages from Home Assistant:
+  the power cut, because the servers shut down 8 minutes later, and the advice to close the window,
+  because the next outdoor reading can be an hour away.
 
 A `second_reading:` line in a `component.yml`, or a `CONFIRMED` row in `alert_retries.py`, says
 where the second reading comes from when the check cannot see it.
