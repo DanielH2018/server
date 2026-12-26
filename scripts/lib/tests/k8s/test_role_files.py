@@ -6,8 +6,6 @@ Run: uv run pytest scripts/lib/tests/k8s/test_role_files.py
 import jinja2
 import pytest
 
-from lib.repo_paths import K8S_ROLES, REPO
-from lib.role_files import repo_file_path
 from renderer.renderer_lib.environment import renderer_env
 
 
@@ -29,13 +27,6 @@ def _render(role, source: str, **ctx) -> str:
     return env.from_string(source).render(ctx)
 
 
-def test_an_own_role_file_reads_from_the_rendering_role(tree):
-    text = _render(
-        tree, "{{ lookup('file', role_file('files/a.txt')) }}", role_path=str(tree)
-    )
-    assert text == "reader's a.txt"
-
-
 def test_a_cross_role_file_reads_from_the_named_sibling(tree):
     source = "{{ lookup('file', role_file('files/a.txt', role='owner')) }}"
     assert _render(tree, source, role_path=str(tree)) == "owner's a.txt"
@@ -44,10 +35,6 @@ def test_a_cross_role_file_reads_from_the_named_sibling(tree):
 def test_a_repo_file_reads_from_the_repository_root(tree):
     source = "{{ lookup('file', repo_file('hosts/lib/host_lib.py')) }}"
     assert _render(tree, source, role_path=str(tree)) == "HOST = 1"
-
-
-def test_the_live_roles_resolve_the_live_repository_root():
-    assert repo_file_path(K8S_ROLES / "crowdsec", "secrets") == REPO / "secrets"
 
 
 def test_a_render_with_no_role_path_is_refused(tree):

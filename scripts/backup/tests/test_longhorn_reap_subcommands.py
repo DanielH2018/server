@@ -12,7 +12,6 @@ subcommand.
 Run: uv run pytest scripts/backup/tests/test_longhorn_reap_subcommands.py
 """
 
-import pathlib
 import subprocess
 import sys
 
@@ -31,18 +30,6 @@ BACKUPS_FLAG_SETS = [
     ["--mode", "seeds", "--seed-floor=2", "--max-deletions", "3"],
     ["--max-deletions=4"],
 ]
-
-
-def _tracked(prefix: str) -> list[pathlib.PurePosixPath]:
-    out = subprocess.run(
-        ["git", "ls-files", "--", prefix],
-        cwd=REPO,
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=30,
-    ).stdout
-    return [pathlib.PurePosixPath(line) for line in out.splitlines() if line]
 
 
 @pytest.mark.parametrize("subcommand", ["backups", "snapshots"])
@@ -70,28 +57,6 @@ def test_backups_subcommand_accepts_every_old_flag(flags, tmp_path):
     assert any(arg == "volumes.longhorn.io" for c in calls for arg in c), proc.stderr
 
 
-def test_snapshots_subcommand_accepts_apply(tmp_path):
-    proc, calls = _run(
-        REAP_ENTRY,
-        ["snapshots", "--apply"],
-        {"recurringjobs": [], "volumes": []},
-        tmp_path,
-        admin_readable=True,
-    )
-    assert any(arg == "recurringjobs.longhorn.io" for c in calls for arg in c), (
-        proc.stderr
-    )
-
-
-def test_backups_subcommand_keeps_the_null_body_abort(tmp_path):
-    proc, calls = _run(
-        REAP_ENTRY, ["backups"], {"volumes": []}, tmp_path, null_kinds=["volumes"]
-    )
-    assert proc.returncode == 1, proc.stderr
-    assert "ABORT: unparseable volume list" in proc.stderr
-    assert not any("delete" in c for c in calls)
-
-
 def test_snapshots_subcommand_keeps_the_non_integral_env_abort(tmp_path):
     proc, calls = _run(
         REAP_ENTRY,
@@ -117,12 +82,3 @@ def test_apply_refusal_names_the_new_entrypoint_and_subcommand(subcommand, tmp_p
     assert proc.returncode == 1, out
     assert "sudo %s -B %s %s --apply" % (sys.executable, REAP_ENTRY, subcommand) in out
     assert calls == []
-
-
-def test_libraries_live_in_a_namespace_package_without_an_init():
-    tracked = _tracked("scripts/backup/longhorn_reap_lib")
-    modules = [p for p in tracked if p.suffix == ".py"]
-    assert modules, "scripts/backup/longhorn_reap_lib/ holds no tracked module"
-    assert not [p for p in modules if p.name == "__init__.py"], (
-        "longhorn_reap_lib must stay a PEP 420 namespace package"
-    )

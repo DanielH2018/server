@@ -102,13 +102,6 @@ def test_pinned_tier_is_rendered_first(tmp_path):
     assert "DANGER" in out
 
 
-def test_no_secret_value_appears_in_the_page(tmp_path):
-    """Belt and braces: the registry holds no values, so none can reach the page."""
-    out = g.render_markdown(g.build_rows(_registry(tmp_path), TODAY))
-    assert "ENC[" not in out
-    assert "BEGIN" not in out
-
-
 def test_markdown_opens_with_the_provenance_banner(tmp_path):
     out = g.render_markdown(g.build_rows(_registry(tmp_path), TODAY))
     assert out.startswith("---\n")

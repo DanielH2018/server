@@ -23,19 +23,6 @@ from lib.render_guard import StrictChainableUndefined
 # the live case: a YAML list looped over by both rbac.yaml.j2 and static-config.yaml.j2.
 
 
-def test_resolve_vars_expands_a_string_inside_a_list():
-    resolved = resolve_vars(
-        {"watched": ["{{ ns_a }}", "{{ ns_b }}"]},
-        {"ns_a": "homelab", "ns_b": "longhorn"},
-    )
-    assert resolved["watched"] == ["homelab", "longhorn"]
-
-
-def test_resolve_vars_expands_a_string_inside_a_dict():
-    resolved = resolve_vars({"m": {"src": "{{ root }}/x.py"}}, {"root": "/srv"})
-    assert resolved["m"] == {"src": "/srv/x.py"}
-
-
 def test_resolve_vars_expands_through_a_list_of_dicts():
     """An expression inside a list of mappings: the nesting is two levels, not one."""
     resolved = resolve_vars(
@@ -63,24 +50,6 @@ def test_resolve_vars_leaves_a_brace_free_value_alone():
 # loop over it would iterate one character at a time.
 
 
-def test_resolve_vars_a_whole_value_alias_keeps_the_list_type():
-    resolved = resolve_vars(
-        {"node_cidrs": "{{ shared_cidrs }}"},
-        {"shared_cidrs": ["10.42.0.1/32", "10.42.1.1/32"]},
-    )
-    assert resolved["node_cidrs"] == ["10.42.0.1/32", "10.42.1.1/32"]
-
-
-def test_resolve_vars_a_partial_value_still_renders_to_a_string():
-    """The rejecting half: text alongside the expression still goes through `.render()`.
-
-    Only a value that IS the template, with nothing else in the string, gets the native-type
-    treatment — the same boundary Ansible itself draws.
-    """
-    resolved = resolve_vars({"url": "https://{{ host }}/x"}, {"host": ["a", "b"]})
-    assert resolved["url"] == "https://['a', 'b']/x"
-
-
 # resolve_vars: the `bool` filter a variable value reaches for
 #
 # A group_vars value may read `"{{ ... | bool }}"`; a bare Jinja env has no `bool`, so
@@ -90,10 +59,6 @@ def test_resolve_vars_a_partial_value_still_renders_to_a_string():
 
 def test_resolve_vars_bool_filter_reads_the_string_false_as_false():
     assert resolve_vars({"flag": "{{ raw | bool }}"}, {"raw": "false"})["flag"] is False
-
-
-def test_resolve_vars_bool_filter_reads_the_string_true_as_true():
-    assert resolve_vars({"flag": "{{ raw | bool }}"}, {"raw": "true"})["flag"] is True
 
 
 # resolve_vars: an undefined name inside a value

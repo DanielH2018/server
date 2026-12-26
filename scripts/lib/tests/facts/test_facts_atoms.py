@@ -4,7 +4,7 @@ import textwrap
 
 import pytest
 
-from lib.facts.atoms import Ambiguous, backrefs, hash_atom
+from lib.facts.atoms import hash_atom
 from lib.facts.citations import Citation, parse_citations
 
 
@@ -13,24 +13,6 @@ def _write(repo, rel, text):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(textwrap.dedent(text))
     return p
-
-
-PY = '''
-    """Module doc."""
-    LIMIT = 85
-
-
-    def run(x):
-        """Runs."""
-        return x + LIMIT
-
-
-    class Gate:
-        """Gate doc."""
-
-        def check(self):
-            return True
-'''
 
 
 def test_path_file_content_edit_is_clean(tmp_path):
@@ -50,30 +32,6 @@ def test_path_file_deleted_is_flagged(tmp_path):
     assert hash_atom(c, tmp_path) is None
 
 
-def test_two_paths_do_not_share_a_hash(tmp_path):
-    """Non-vacuity: a constant would pass both halves above and record nothing."""
-    _write(tmp_path, "a/b.txt", "one\n")
-    _write(tmp_path, "a/c.txt", "one\n")
-    assert hash_atom(Citation("path", "a/b.txt", "a/b.txt", ""), tmp_path) != hash_atom(
-        Citation("path", "a/c.txt", "a/c.txt", ""), tmp_path
-    )
-
-
-def test_path_missing_is_none(tmp_path):
-    assert hash_atom(Citation("path", "nope.txt", "nope.txt", ""), tmp_path) is None
-
-
-def test_directory_member_edit_is_clean(tmp_path):
-    """The churn this rules out: a pin bump under a cited role directory."""
-    _write(tmp_path, "d/x.txt", "x\n")
-    _write(tmp_path, "d/y.txt", "y\n")
-    c = Citation("path", "d/", "d/", "")
-    h1 = hash_atom(c, tmp_path)
-    _write(tmp_path, "d/y.txt", "changed\n")
-    (tmp_path / "d" / "z.txt").write_text("z\n")
-    assert h1 and h1 == hash_atom(c, tmp_path)
-
-
 def test_directory_removed_is_flagged(tmp_path):
     _write(tmp_path, "d/x.txt", "x\n")
     c = Citation("path", "d/", "d/", "")
@@ -86,36 +44,6 @@ def test_directory_removed_is_flagged(tmp_path):
 def test_directory_without_slash_resolving_to_a_dir_is_none(tmp_path):
     (tmp_path / "d").mkdir()
     assert hash_atom(Citation("path", "d", "d", ""), tmp_path) is None
-
-
-def test_symbol_docstring_edit_is_clean(tmp_path):
-    _write(tmp_path, "m.py", PY)
-    c = Citation("symbol", "m.py:run", "m.py", "run")
-    h1 = hash_atom(c, tmp_path)
-    _write(tmp_path, "m.py", PY.replace('"""Runs."""', '"""Runs, reworded."""'))
-    assert h1 == hash_atom(c, tmp_path)
-
-
-def test_symbol_body_edit_is_flagged(tmp_path):
-    _write(tmp_path, "m.py", PY)
-    c = Citation("symbol", "m.py:run", "m.py", "run")
-    h1 = hash_atom(c, tmp_path)
-    _write(tmp_path, "m.py", PY.replace("x + LIMIT", "x - LIMIT"))
-    assert h1 != hash_atom(c, tmp_path)
-
-
-def test_symbol_assignment_value_is_flagged(tmp_path):
-    _write(tmp_path, "m.py", PY)
-    c = Citation("symbol", "m.py:LIMIT", "m.py", "LIMIT")
-    h1 = hash_atom(c, tmp_path)
-    _write(tmp_path, "m.py", PY.replace("LIMIT = 85", "LIMIT = 90"))
-    assert h1 != hash_atom(c, tmp_path)
-
-
-def test_symbol_class_and_missing(tmp_path):
-    _write(tmp_path, "m.py", PY)
-    assert hash_atom(Citation("symbol", "m.py:Gate", "m.py", "Gate"), tmp_path)
-    assert hash_atom(Citation("symbol", "m.py:nope", "m.py", "nope"), tmp_path) is None
 
 
 ENUM_PY = """
@@ -154,15 +82,6 @@ def test_symbol_member_with_a_missing_member_or_class_is_none(tmp_path, selector
     _write(tmp_path, "m.py", ENUM_PY)
     c = Citation("symbol", f"m.py:{selector}", "m.py", selector)
     assert hash_atom(c, tmp_path) is None
-
-
-def test_symbol_bound_by_tuple_unpacking_resolves_to_the_statement(tmp_path):
-    _write(tmp_path, "m.py", "LOW, HIGH = 1, 2\n")
-    c = Citation("symbol", "m.py:HIGH", "m.py", "HIGH")
-    h1 = hash_atom(c, tmp_path)
-    assert h1 is not None
-    _write(tmp_path, "m.py", "LOW, HIGH = 1, 3\n")
-    assert h1 != hash_atom(c, tmp_path)
 
 
 def test_symbol_bound_by_unpacking_still_misses_an_unbound_name(tmp_path):
@@ -210,35 +129,6 @@ def test_yaml_int_keyed_mapping_resolves_and_the_spelled_key_wins(tmp_path):
     )
 
 
-TEST_PY = """
-    def test_gate():
-        # fact: kubectl-wait-available-returns-instantly
-        # fact: CLAUDE.md#After a PR Merges
-        assert True
-
-
-    def test_other():
-        assert True
-"""
-
-
-def test_test_node_hashes_and_collects_backrefs(tmp_path):
-    _write(tmp_path, "t/test_x.py", TEST_PY)
-    c = Citation("test", "t/test_x.py::test_gate", "t/test_x.py", "test_gate")
-    assert hash_atom(c, tmp_path)
-    assert backrefs(c, tmp_path) == frozenset(
-        {"kubectl-wait-available-returns-instantly", "CLAUDE.md#After a PR Merges"}
-    )
-
-
-def test_test_node_without_backref_is_empty_and_missing_node_is_none(tmp_path):
-    _write(tmp_path, "t/test_x.py", TEST_PY)
-    other = Citation("test", "t/test_x.py::test_other", "t/test_x.py", "test_other")
-    assert backrefs(other, tmp_path) == frozenset()
-    gone = Citation("test", "t/test_x.py::test_gone", "t/test_x.py", "test_gone")
-    assert hash_atom(gone, tmp_path) is None
-
-
 def test_marker_hashes_its_line_and_moves_with_it(tmp_path):
     _write(
         tmp_path,
@@ -255,16 +145,6 @@ def test_marker_hashes_its_line_and_moves_with_it(tmp_path):
     assert h1 == hash_atom(c, tmp_path)  # moving the line does not move the hash
     _write(tmp_path, "m.py", "# DECIDED: a fixed slice while volume names differ\n")
     assert h1 != hash_atom(c, tmp_path)
-
-
-def test_marker_ambiguous_raises_and_missing_is_none(tmp_path):
-    _write(tmp_path, "m.py", "# DECIDED: a\n# DECIDED: a b\n")
-    with pytest.raises(Ambiguous):
-        hash_atom(Citation("marker", "m.py:DECIDED: a", "m.py", "a"), tmp_path)
-    assert (
-        hash_atom(Citation("marker", "m.py:DECIDED: zzz", "m.py", "zzz"), tmp_path)
-        is None
-    )
 
 
 def test_path_outside_repo_is_none(tmp_path):

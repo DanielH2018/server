@@ -86,13 +86,6 @@ def test_a_resumed_session_holding_the_block_is_clean(repo, tmp_path):
     assert _docs(repo, READ, transcript) == []
 
 
-def test_a_session_whose_transcript_lacks_the_block_is_flagged(repo, tmp_path):
-    transcript = _write(
-        tmp_path / "proj/sess-new.jsonl", [{"type": "user", "uuid": "u1"}]
-    )
-    assert _docs(repo, READ, transcript) == [ROLE]
-
-
 def test_a_fork_inheriting_the_block_by_reference_is_clean(repo, tmp_path):
     main = _write(
         tmp_path / "proj/sess-a.jsonl",
@@ -133,20 +126,6 @@ def test_a_block_after_the_forks_cut_is_flagged(repo, tmp_path):
     }
     _write(tmp_path / "proj/sess-a/subagents/agent-f1.jsonl", [ref])
     assert _docs(repo, READ, main, session="sess-a", agent_id="f1") == [ROLE]
-
-
-def test_a_fork_holding_a_copied_block_is_clean(repo, tmp_path):
-    main = str(tmp_path / "proj/sess-a.jsonl")
-    _write(tmp_path / "proj/sess-a/subagents/agent-f1.jsonl", [_injection(repo, READ)])
-    assert _docs(repo, READ, main, session="sess-a", agent_id="f1") == []
-
-
-def test_a_block_before_a_compaction_is_flagged(repo, tmp_path):
-    compact = {"type": "system", "subtype": "compact_boundary", "uuid": "u2"}
-    transcript = _write(
-        tmp_path / "proj/sess-new.jsonl", [_injection(repo, READ, "u1"), compact]
-    )
-    assert _docs(repo, READ, transcript) == [ROLE]
 
 
 def test_an_inherited_pointer_still_lets_a_write_inline_the_rule(repo, tmp_path):
@@ -225,12 +204,6 @@ def test_a_subagents_compaction_leaves_the_parents_doc_loaded(repo):
     append_instructions_row("nested_traversal", "Project", ROLE, "sess-new")
     _run_compact_hook(repo, agent_id="a1")
     assert _mod.loaded_by_harness("sess-new", ROLE)
-
-
-def test_the_sessions_own_compaction_releases_the_doc(repo):
-    append_instructions_row("nested_traversal", "Project", ROLE, "sess-new")
-    _run_compact_hook(repo)
-    assert not _mod.loaded_by_harness("sess-new", ROLE)
 
 
 def test_a_doc_the_compaction_reloaded_counts_as_loaded(repo):

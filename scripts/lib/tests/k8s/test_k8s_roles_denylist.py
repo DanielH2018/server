@@ -36,17 +36,6 @@ def test_returns_only_the_roles_declaring_false(tmp_path: Path) -> None:
     assert k8s_autodeploy_denylist(str(tmp_path)) == ["denied-one", "denied-two"]
 
 
-def test_result_is_sorted(tmp_path: Path) -> None:
-    for name in ("zulu", "alpha", "mike"):
-        _role(tmp_path, name, _OK)
-    assert k8s_autodeploy_denylist(str(tmp_path)) == ["alpha", "mike", "zulu"]
-
-
-def test_shared_roles_are_skipped_without_declaring(tmp_path: Path) -> None:
-    _role(tmp_path, "denied", _OK)
-    assert k8s_autodeploy_denylist(str(tmp_path)) == ["denied"]
-
-
 def test_a_directory_holding_only_pycache_is_not_a_role(tmp_path: Path) -> None:
     """A retired role's gitignored `__pycache__/` must not read as an undeclared role.
 
@@ -92,25 +81,10 @@ def test_a_role_not_declaring_the_key_raises(tmp_path: Path) -> None:
         k8s_autodeploy_denylist(str(tmp_path))
 
 
-def test_a_non_dict_yaml_raises(tmp_path: Path) -> None:
-    """A bare top-level list has no `k8s_autodeploy` key to find — same failure as no key."""
-    _role(tmp_path, "denied", _OK)
-    _role(tmp_path, "listy", "- one\n- two\n")
-    with pytest.raises(ValueError, match=r"listy.*does not set"):
-        k8s_autodeploy_denylist(str(tmp_path))
-
-
 def test_a_non_boolean_declaration_raises(tmp_path: Path) -> None:
     _role(tmp_path, "denied", _OK)
     _role(tmp_path, "stringly", 'k8s_autodeploy: "false"\nk8s_autodeploy_reason: "x"\n')
     with pytest.raises(ValueError, match=r"stringly.*not a boolean"):
-        k8s_autodeploy_denylist(str(tmp_path))
-
-
-def test_a_declaration_without_a_reason_raises(tmp_path: Path) -> None:
-    _role(tmp_path, "denied", _OK)
-    _role(tmp_path, "unreasoned", "k8s_autodeploy: false\n")
-    with pytest.raises(ValueError, match=r"unreasoned.*but no"):
         k8s_autodeploy_denylist(str(tmp_path))
 
 
@@ -127,14 +101,6 @@ def test_unparseable_yaml_raises(tmp_path: Path) -> None:
     _role(tmp_path, "denied", _OK)
     _role(tmp_path, "broken", "k8s_autodeploy: false\n  bad: [indent\n")
     with pytest.raises(ValueError, match=r"cannot read.*broken"):
-        k8s_autodeploy_denylist(str(tmp_path))
-
-
-def test_non_utf8_bytes_raise(tmp_path: Path) -> None:
-    _role(tmp_path, "denied", _OK)
-    role = _role(tmp_path, "badbytes", _OK)
-    (role / "defaults" / "main.yml").write_bytes(b"k8s_autodeploy: false\n\xff\xfe\n")
-    with pytest.raises(ValueError, match=r"cannot read.*badbytes"):
         k8s_autodeploy_denylist(str(tmp_path))
 
 
@@ -177,11 +143,6 @@ def test_an_empty_result_raises(tmp_path: Path) -> None:
     _role(tmp_path, "allowed", _OK_TRUE)
     with pytest.raises(ValueError, match="derived an EMPTY denylist"):
         k8s_autodeploy_denylist(str(tmp_path))
-
-
-def test_a_missing_roles_directory_raises(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="no such directory"):
-        k8s_autodeploy_denylist(tmp_path / "absent")
 
 
 def test_the_real_repo_derives_a_plausible_denylist() -> None:

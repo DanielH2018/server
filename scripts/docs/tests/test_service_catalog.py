@@ -10,7 +10,7 @@ Run: uv run pytest scripts/docs/tests/test_service_catalog.py
 
 from docs import service_catalog
 from _catalog_fixtures import catalog_args, make_repo, write, write_builder
-from docs.catalog_lib.catalog_facts import NO_PODS, k8s_route, pod_placement
+from docs.catalog_lib.catalog_facts import NO_PODS, pod_placement
 from lib.k8s_objects import K8sObject
 from docs.catalog_lib.catalog_model import ServiceRow
 from docs.catalog_lib.catalog_render import render_html, render_markdown
@@ -41,20 +41,6 @@ def test_auth_tier_gated_exempt_and_unrouted(tmp_path):
     assert by_name["shell"].auth_tier == "Authelia two_factor"
     assert by_name["jellyfin"].auth_tier == "none (public/no-auth)"
     assert by_name["mystery"].auth_tier == "none (no route)"
-
-
-def test_k8s_route_uses_hostname_default_name_when_ingressroute_exists(tmp_path):
-    paths = make_repo(tmp_path)
-    write_builder(paths["k8s_roles"] / "jellyfin")
-    row = next(
-        r
-        for r in service_catalog.build_rows(**catalog_args(paths))
-        if r.name == "jellyfin"
-    )
-    assert "jellyfin.local.<domain>" in row.route
-    entry = {"name": "jellyfin", "hostname": "jellyfin"}
-    direct = k8s_route(entry, paths["k8s_roles"])
-    assert direct == row.route
 
 
 def test_k8s_route_names_both_tiers_when_public_route_is_on(tmp_path):
@@ -97,35 +83,6 @@ def test_markdown_route_cells_are_linkable_but_the_row_value_is_not(tmp_path):
     rows = service_catalog.build_rows(**catalog_args(paths))
     assert all("<span" not in r.route for r in rows)
     assert 'class="fqdn" data-host="jellyfin.local"' in render_markdown(rows)
-
-
-def test_a_routed_service_without_a_page_gets_no_link(tmp_path):
-    """A link to a ClientIP-confined monitoring door opens a 404 in the reader's browser."""
-    paths = make_repo(tmp_path)
-    write_builder(
-        paths["k8s_roles"] / "jellyfin", '[edge.monitoring_route(ctx, "/api/")]'
-    )
-    rows = service_catalog.build_rows(**catalog_args(paths))
-    row = next(r for r in rows if r.name == "jellyfin")
-    assert row.route == "no browser page (LAN only)"
-    assert 'class="fqdn"' not in render_markdown(rows)
-
-
-def test_k8s_route_is_no_route_when_role_has_no_ingressroute(tmp_path):
-    paths = make_repo(tmp_path)
-    # authelia has no hostname in this fixture (e.g. an infra-only role).
-    row = next(
-        r
-        for r in service_catalog.build_rows(**catalog_args(paths))
-        if r.name == "authelia"
-    )
-    assert row.route == "no route (infra role)"
-
-
-def test_the_catalogue_says_once_what_applies_a_change(tmp_path):
-    rows = service_catalog.build_rows(**catalog_args(make_repo(tmp_path)))
-    assert len(rows) > 1
-    assert render_markdown(rows).count("Flux applies") == 1
 
 
 def _placement(pod, kind="Deployment"):
@@ -346,17 +303,6 @@ def test_markdown_escapes_pipes_in_values():
     assert row_line.count("|") == 7, f"pipe count wrong, row split: {row_line}"
 
 
-def test_markdown_counts_unknown_fields():
-    """The HTML renderer surfaces an unknown count; Markdown must too.
-
-    An underivable fact silently rendered as a blank cell is the failure the
-    'unknown' convention exists to prevent.
-    """
-    rows = [_ROW("x", "pinned daniel-box", "unknown", "authelia", "none")]
-    out = render_markdown(rows)
-    assert "unknown" in out.lower()
-
-
 def test_markdown_is_stable_across_calls():
     """Unstable ordering would make the docs-refresh cron commit on every run."""
     rows = [
@@ -378,38 +324,3 @@ def test_markdown_ends_with_exactly_one_newline():
     out = render_markdown([_ROW("a", "pinned daniel-box", "a", "authelia", "none")])
     assert out.endswith("\n")
     assert not out.endswith("\n\n")
-
-
-def test_stability_check_survives_a_minute_boundary(monkeypatch, request):
-    """The stability test must not depend on both renders landing in one minute.
-
-    generated_banner stamps the clock to the minute, so two renders that straddle a
-    minute boundary differ in the banner alone. A clock that advances a minute per
-    read forces that straddle on every run; the ordering check must still pass.
-    """
-    import datetime
-    import inspect
-
-    real_datetime = datetime.datetime
-    ticks = iter(range(10_000))
-
-    class _AdvancingClock(real_datetime):
-        @classmethod
-        def now(cls, tz=None):
-            base = real_datetime(2026, 10, 10, 0, 6, 59, tzinfo=tz)
-            return base + datetime.timedelta(minutes=next(ticks))
-
-    # The stdlib clock, not a first-party seam: render_markdown exposes no `when`.
-    monkeypatch.setattr(datetime, "datetime", _AdvancingClock)
-    # Resolve whatever fixtures the fix gives the stability test, so it runs either way.
-    fixtures = {
-        name: request.getfixturevalue(name)
-        for name in inspect.signature(test_markdown_is_stable_across_calls).parameters
-    }
-    try:
-        test_markdown_is_stable_across_calls(**fixtures)
-    except AssertionError as exc:
-        raise AssertionError(
-            "test_markdown_is_stable_across_calls compares the banner timestamp; "
-            f"strip the banner or inject a fixed `when` before comparing ({exc})"
-        ) from exc

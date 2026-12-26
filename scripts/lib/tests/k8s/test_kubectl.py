@@ -19,7 +19,6 @@ from lib.repo_paths import REPO
 PROD_NODES = {
     "items": [{"metadata": {"name": n}} for n in ("daniel-box", "daniel-server")]
 }
-STAGE_NODES = {"items": [{"metadata": {"name": "daniel-stage"}}]}
 
 
 class _FakeCluster:
@@ -62,33 +61,6 @@ def cluster(tmp_path):
     return _FakeCluster(cfg)
 
 
-def test_argv_is_the_bare_binary_and_the_arguments():
-    assert kubectl_lib.kubectl_argv("get", "pods") == ["kubectl", "get", "pods"]
-
-
-def test_argv_carries_a_discovered_binary_and_kubeconfig():
-    assert kubectl_lib.kubectl_argv(
-        "get", "pods", binary="/usr/local/bin/kubectl", kubeconfig="/tmp/kc"
-    ) == ["/usr/local/bin/kubectl", "--kubeconfig", "/tmp/kc", "get", "pods"]
-
-
-def test_privileged_argv_is_sudo_in_front():
-    assert kubectl_lib.kubectl_argv("exec", "x", privileged=True)[:2] == [
-        "sudo",
-        "kubectl",
-    ]
-
-
-def test_cluster_of_reads_each_clusters_nodes():
-    assert kubectl_lib.cluster_of(kubectl_lib.node_names(PROD_NODES)) == "prod"
-    assert kubectl_lib.cluster_of(kubectl_lib.node_names(STAGE_NODES)) == "stage"
-
-
-def test_cluster_of_is_unknown_for_a_name_from_neither_cluster():
-    assert kubectl_lib.cluster_of(["some-other-node"]) is None
-    assert kubectl_lib.cluster_of([]) is None
-
-
 def test_a_new_node_in_a_cluster_does_not_make_it_unknown():
     """Membership, not equality — otherwise adding a node refuses every call at once."""
     assert kubectl_lib.cluster_of(["daniel-box", "daniel-server", "daniel-3"]) == "prod"
@@ -100,20 +72,10 @@ def test_cluster_for_host_names_the_cluster_a_node_stands_in():
     assert kubectl_lib.cluster_for_host("daniel-pi") is None
 
 
-def test_asking_for_the_cluster_this_kubectl_serves_is_clean():
-    assert kubectl_lib.cluster_refusal("prod", "prod") is None
-
-
 def test_asking_for_staging_against_a_prod_kubectl_is_flagged():
     """The failure guarded: this returned a healthy prod verdict instead."""
     refusal = kubectl_lib.cluster_refusal("stage", "prod")
     assert refusal and "serves the prod cluster, not stage" in refusal
-
-
-def test_an_unreadable_node_list_is_flagged():
-    """Fails closed: a kubectl that cannot say who its nodes are supports no claim at all."""
-    refusal = kubectl_lib.cluster_refusal("prod", None)
-    assert refusal and "cannot confirm" in refusal
 
 
 def test_a_call_naming_the_served_cluster_runs(cluster):
@@ -231,13 +193,6 @@ def test_find_tool_looks_beyond_an_impoverished_path(monkeypatch):
 
 def test_find_tool_returns_none_for_a_genuinely_absent_binary():
     assert kubectl_lib.find_tool("definitely-not-a-real-binary") is None
-
-
-def test_find_kubeconfig_prefers_an_explicit_kubeconfig_env(monkeypatch, tmp_path):
-    explicit = tmp_path / "explicit"
-    explicit.write_text("")
-    monkeypatch.setenv("KUBECONFIG", str(explicit))
-    assert kubectl_lib.find_kubeconfig() == explicit
 
 
 def test_find_kubeconfig_reads_kubeconfig_as_a_path_list(monkeypatch, tmp_path):

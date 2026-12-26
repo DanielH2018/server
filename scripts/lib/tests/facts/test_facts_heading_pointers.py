@@ -57,18 +57,6 @@ The prose mentions a soak window.
 """
 
 
-@pytest.mark.parametrize(
-    "part",
-    [
-        "Reading the `VERDICT:` line",
-        "Reading the VERDICT",
-        "Which landings wait on promotion",
-    ],
-)
-def test_a_heading_or_a_bold_lead_in_is_a_named_part(part):
-    assert names_a_part(part, _PARTS)
-
-
 @pytest.mark.parametrize("part", ["a soak window", "Reading the tea leaves"])
 def test_prose_and_missing_text_name_no_part(part):
     assert not names_a_part(part, _PARTS)

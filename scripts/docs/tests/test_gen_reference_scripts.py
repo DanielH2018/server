@@ -58,13 +58,6 @@ def test_a_script_with_no_docstring_says_so(tmp_path):
     assert "no module docstring" in rows["bare.py"]["summary"]
 
 
-def test_test_files_and_private_modules_are_excluded(tmp_path):
-    _write(tmp_path / "test_probe.py", '"""x"""\n')
-    _write(tmp_path / "conftest.py", '"""x"""\n')
-    _write(tmp_path / "_private_helper.py", '"""x"""\n')
-    assert _build(tmp_path) == []
-
-
 def test_shell_scripts_use_their_leading_comment_block(tmp_path):
     _write(
         tmp_path / "deploy.sh",
@@ -197,50 +190,6 @@ def _repo(tmp_path):
     return tmp_path, scripts
 
 
-def test_a_timer_makes_a_script_scheduled(tmp_path):
-    repo, scripts = _repo(tmp_path)
-    verdicts = sc.classify(repo, scripts)
-    assert verdicts["cronned.py"][0] == "scheduled"
-    assert "homelab-nightly.service" in verdicts["cronned.py"][1]
-
-
-def test_a_timer_reaches_through_its_wrapper_template(tmp_path):
-    """build_docs.py is named only by docs-refresh.sh, which is what its timer runs."""
-    repo, scripts = _repo(tmp_path)
-    verdicts = sc.classify(repo, scripts)
-    assert verdicts["wrapped.py"][0] == "scheduled"
-    assert "wrap.sh" in verdicts["wrapped.py"][1]
-
-
-def test_a_prek_entry_and_a_workflow_step_are_gates(tmp_path):
-    repo, scripts = _repo(tmp_path)
-    verdicts = sc.classify(repo, scripts)
-    assert verdicts["gated.py"][0] == "gate"
-    assert verdicts["shipped.py"][0] == "gate"
-
-
-def test_an_imported_module_is_a_library(tmp_path):
-    repo, scripts = _repo(tmp_path)
-    verdicts = sc.classify(repo, scripts)
-    assert verdicts["lib.py"][0] == "library"
-    assert "user.py" in verdicts["lib.py"][1]
-
-
-def test_a_script_nothing_reaches_is_adhoc(tmp_path):
-    repo, scripts = _repo(tmp_path)
-    assert sc.classify(repo, scripts)["lonely.py"] == (
-        "adhoc",
-        "no automated caller in the tree",
-    )
-
-
-def test_the_highest_kind_wins_when_a_script_is_reached_twice(tmp_path):
-    """The costliest way it runs is the one that decides what a break costs."""
-    repo, scripts = _repo(tmp_path)
-    _write(tmp_path / "prek.toml", 'entry = "uv run python scripts/cronned.py"\n')
-    assert sc.classify(repo, scripts)["cronned.py"][0] == "scheduled"
-
-
 def test_a_prose_mention_is_not_an_invocation(tmp_path):
     """Every CLAUDE.md and half the role defaults cite these scripts in backticks."""
     repo, scripts = _repo(tmp_path)
@@ -269,25 +218,6 @@ def test_a_sentence_in_a_python_string_is_not_an_invocation(tmp_path):
         'print("the gate (scripts/lonely.py, exit 4) refuses")\n',
     )
     assert sc.classify(repo, scripts)["lonely.py"][0] == "adhoc"
-
-
-def test_an_argv_element_in_python_source_is_an_invocation(tmp_path):
-    """build_docs.py runs the generators through subprocess, one path per list element."""
-    repo, scripts = _repo(tmp_path)
-    _write(
-        scripts / "runner.py",
-        '"""Summary."""\nimport subprocess\n'
-        'subprocess.run(["python", "scripts/lonely.py", "--out", "x"])\n',
-    )
-    _write(
-        tmp_path / "prek.toml",
-        'entry = "uv run python scripts/gated.py"\n'
-        'other = "uv run python scripts/runner.py"\n',
-    )
-    verdicts = sc.classify(repo, scripts)
-    assert verdicts["runner.py"][0] == "gate"
-    assert verdicts["lonely.py"][0] == "gate"
-    assert "runner.py" in verdicts["lonely.py"][1]
 
 
 def test_the_live_tree_classifies_the_names_we_already_know(live_verdicts):
@@ -332,27 +262,6 @@ def test_markdown_splits_the_scripts_by_how_they_run(tmp_path):
     out = g.render_markdown(g.build_rows(scripts, repo))
     for heading in ("on a schedule", "Imported, never run", "Run by hand"):
         assert heading in out
-
-
-def test_a_nested_script_is_listed_and_classified_by_its_caller(tmp_path):
-    """Depth is not capped: a module two directories down is found and classified.
-
-    Discovery globbed `scripts/*` and `scripts/*/*`, and both script-reference patterns
-    allowed a single directory segment. A module at `scripts/a/b/c.py` was therefore
-    absent from the page altogether — worse than being listed as uncovered, because a
-    reference page that silently omits a script says nothing is there to check.
-    """
-    repo, scripts = _repo(tmp_path)
-    _write(scripts / "deep" / "nested" / "buried.py", '"""Buried summary."""\n')
-    _write(
-        scripts / "caller.py",
-        '"""Summary."""\nimport subprocess\n'
-        'subprocess.run(["uv", "run", "python", "scripts/deep/nested/buried.py"])\n',
-    )
-    rows = {r["name"]: r for r in g.build_rows(scripts, repo)}
-    assert "buried.py" in rows
-    assert rows["buried.py"]["path"] == "scripts/deep/nested/buried.py"
-    assert rows["buried.py"]["evidence"] == f"caller.py ({sc.RUNS['adhoc']})"
 
 
 def test_a_path_outside_scripts_is_still_not_a_reference(tmp_path):

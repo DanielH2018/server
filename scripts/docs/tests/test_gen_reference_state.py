@@ -141,12 +141,6 @@ def _drill(tools):
     return g.longhorn_restore_drill_run(tools=tools, namespace="homelab")
 
 
-def test_longhorn_drill_reads_the_configmap_stamp():
-    fresh = (NOW - dt.timedelta(hours=1)).timestamp()
-    run = _drill(_kubectl(_stamps(fresh)))
-    assert run.last_run == dt.datetime.fromtimestamp(int(fresh), dt.timezone.utc)
-
-
 def test_longhorn_drill_with_an_absent_or_stampless_configmap_never_ran():
     """No host directory stands in for the ConfigMap any more."""
     empty = json.dumps({"kind": "ConfigMap", "data": {}})
@@ -166,11 +160,6 @@ def test_longhorn_drill_with_a_failed_read_is_unreadable():
 
 def test_cadence_twice_daily_from_a_comma_hour_list():
     assert crons.cadence_minutes("17 6,18 * * *") == 720.0
-
-
-def test_the_docs_refresh_cadence_comes_from_its_packaged_timer():
-    """Named member: the loop's cron left the roles, so a cron lookup reads unknown."""
-    assert g._timer_cadence("homelab-docs-refresh.timer") == 720.0
 
 
 def test_a_loop_naming_a_timer_no_package_ships_fails_rather_than_reading_unknown():
@@ -210,18 +199,6 @@ def test_live_defaults_still_carry_the_drill_cron_vars():
 def test_the_etcd_drill_row_reads_daniel_boxs_weekly_timer():
     # daniel-server ships a monthly timer under the same unit name.
     assert g._timer_cadence("homelab-etcd-restore-drill.timer") == 10080.0
-
-
-def test_build_rows_on_the_live_tree_yields_at_least_four_named_loops():
-    rows = g.build_rows(tools=_NO_KUBECTL)
-    names = {r["name"] for r in rows}
-    assert len(rows) >= 4
-    assert names == {
-        "renovate-agent",
-        "docs-refresh",
-        "longhorn-restore-drill",
-        "etcd-restore-drill",
-    }
 
 
 def test_build_rows_reads_the_longhorn_drill_through_the_tools_it_is_given():

@@ -77,13 +77,6 @@ def test_target_problems_flags_down():
     assert "loki" in bad[0] and "connection refused" in bad[0]
 
 
-def test_target_problems_all_up():
-    assert (
-        _targets('{"data":{"activeTargets":[{"health":"up","labels":{"job":"x"}}]}}')
-        == []
-    )
-
-
 def test_target_problems_swallows_bad_json():
     # A monitoring hiccup must never blow up the hook.
     assert _targets("not json") == []

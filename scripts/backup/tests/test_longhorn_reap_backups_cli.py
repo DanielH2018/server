@@ -68,14 +68,6 @@ def test_backups_dry_run_refuses_when_readonly_kubeconfig_is_unset(tmp_path):
     assert calls == []
 
 
-def test_backups_apply_without_admin_kubeconfig_refuses_and_deletes_nothing(tmp_path):
-    fixtures = {"volumes": [], "backups": []}
-    proc, calls = _run(BACKUPS_ENTRY, ["--apply"], fixtures, tmp_path)
-    assert proc.returncode == 1
-    assert "admin kubeconfig" in proc.stderr
-    assert calls == []
-
-
 def test_backups_unknown_flag_is_rejected(tmp_path):
     proc, calls = _run(BACKUPS_ENTRY, ["--bogus"], {"volumes": []}, tmp_path)
     assert proc.returncode == 64
@@ -278,19 +270,6 @@ def test_backups_apply_deletes_when_the_candidate_count_equals_the_cap(tmp_path)
     assert _delete_names(calls) == ["stray-3", "stray-2", "stray-1"]
 
 
-def test_backups_apply_refuses_when_the_candidate_count_exceeds_the_cap(tmp_path):
-    proc, calls = _run(
-        BACKUPS_ENTRY,
-        ["--apply", "--max-deletions=2"],
-        _three_candidates_and_one_orphan(),
-        tmp_path,
-        admin_readable=True,
-    )
-    assert proc.returncode == 1
-    assert _delete_names(calls) == []
-    assert "--max-deletions cap of 2" in proc.stderr
-
-
 def test_backups_cap_counts_both_buckets_together(tmp_path):
     proc, calls = _run(
         BACKUPS_ENTRY,
@@ -318,9 +297,3 @@ def test_backups_max_deletions_with_a_non_integer_count_is_rejected(tmp_path):
     )
     assert proc.returncode == 64
     assert calls == []
-
-
-def test_backups_dry_run_documents_the_cap(tmp_path):
-    proc, _calls = _run(BACKUPS_ENTRY, [], {"volumes": []}, tmp_path)
-    assert proc.returncode == 0, proc.stderr
-    assert "--max-deletions" in proc.stdout

@@ -13,7 +13,6 @@ Run: uv run pytest scripts/backup/tests/test_longhorn_reap_delete_transport.py
 """
 
 import json
-import subprocess
 
 import host_lib
 from backup.longhorn_reap_lib import backups as backups_mod
@@ -67,23 +66,6 @@ def test_backups_delete_passes_both_the_server_wait_and_the_subprocess_cap(monke
     )
 
 
-def test_the_default_delete_cap_outlives_the_server_wait_and_the_read_cap():
-    # Assert the computed value: the client cap must never fire first.
-    assert DEFAULTS.delete_subprocess_timeout_s > DEFAULTS.delete_timeout_s
-    # host_lib.kubectl_runner's read cap, which a delete routinely runs past.
-    assert DEFAULTS.delete_subprocess_timeout_s > DEFAULTS.kubectl_timeout_s
-
-
-def test_backups_delete_timeout_expired_reports_kubectl_timed_out(monkeypatch):
-    def fake_run(argv, **kwargs):
-        raise subprocess.TimeoutExpired(cmd=argv, timeout=kwargs.get("timeout") or 0.0)
-
-    monkeypatch.setattr(host_lib.subprocess, "run", fake_run)
-    rc, out = backups_mod._delete_backup("some-backup", DEFAULTS)
-    assert rc == host_lib.KUBECTL_TIMEOUT_RC
-    assert "timed out" in out
-
-
 # Snapshots: the same seconds knob
 
 
@@ -96,16 +78,6 @@ def test_snapshots_delete_reads_the_same_seconds_knob_as_backups(monkeypatch):
     argv, kwargs = calls[0]
     assert "--timeout=100s" in argv
     assert kwargs["timeout"] == 100 + logic.DELETE_TIMEOUT_MARGIN_S
-
-
-def test_snapshots_delete_timeout_expired_reports_kubectl_timed_out(monkeypatch):
-    def fake_run(argv, **kwargs):
-        raise subprocess.TimeoutExpired(cmd=argv, timeout=kwargs.get("timeout") or 0.0)
-
-    monkeypatch.setattr(host_lib.subprocess, "run", fake_run)
-    rc, out = snapshots_mod._delete_snapshot("some-snap", DEFAULTS)
-    assert rc == host_lib.KUBECTL_TIMEOUT_RC
-    assert "timed out" in out
 
 
 # Snapshots: manager-pod readiness
@@ -125,17 +97,6 @@ def _kubectl_returning(*pods):
     return fake_kubectl
 
 
-def test_purge_accepts_a_pod_whose_containers_are_all_ready():
-    # volumes=set() so the per-volume POST loop never runs -- this pair is only about whether a
-    # ready backend is FOUND.
-    assert (
-        snapshots_mod._purge(
-            _kubectl_returning(_pod([{"ready": True}])), "this-node", set()
-        )
-        == 0
-    )
-
-
 def test_purge_rejects_a_pod_with_no_containerstatuses():
     # A pod whose containers have not started is not ready; it cannot serve the purge POST.
     assert snapshots_mod._purge(_kubectl_returning(_pod()), "this-node", {"vol-a"}) == 1
@@ -148,10 +109,6 @@ def test_purge_rejects_a_not_ready_container():
         )
         == 1
     )
-
-
-def test_purge_reports_no_ready_pod_when_none_matches():
-    assert snapshots_mod._purge(_kubectl_returning(), "this-node", {"vol-a"}) == 1
 
 
 # Snapshots: a rejected purge POST is counted

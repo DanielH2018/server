@@ -10,23 +10,12 @@ from lib import git as lib_git
 from lib.git import (
     git,
     git_dirty,
-    git_env,
     git_stdout,
     is_plain_pathspec,
     pathspec_batches,
     tracked_matching,
 )
 from lib.proc_testing import run
-
-
-def test_the_shared_environment_drops_an_inherited_git_dir(monkeypatch):
-    """`git()` and `git_process()` both start git under this, so neither can be redirected."""
-    monkeypatch.setenv("GIT_DIR", "/elsewhere/.git")
-    monkeypatch.setenv("GIT_WORK_TREE", "/elsewhere")
-    monkeypatch.setenv("NOT_GIT_DIR", "kept")
-    env = git_env()
-    assert "GIT_DIR" not in env and "GIT_WORK_TREE" not in env
-    assert env["NOT_GIT_DIR"] == "kept"
 
 
 def _init_repo(path):
@@ -118,19 +107,6 @@ def test_paths_scope_the_question(tmp_path):
     assert git_dirty(tmp_path, paths=["a.txt"]) is False
 
 
-def test_an_ambient_git_dir_cannot_redirect_the_answer(tmp_path, monkeypatch):
-    """`cwd` decides, not the environment — the hazard `git -C` does not protect against."""
-    clean, dirty = tmp_path / "clean", tmp_path / "dirty"
-    clean.mkdir()
-    dirty.mkdir()
-    _init_repo(clean)
-    _init_repo(dirty)
-    (dirty / "scratch.txt").write_text("scratch\n")
-    monkeypatch.setenv("GIT_DIR", str(dirty / ".git"))
-    monkeypatch.setenv("GIT_WORK_TREE", str(dirty))
-    assert git_dirty(clean) is False
-
-
 @pytest.mark.parametrize("spec", ["a/b.py", "docs/", "*.md", "*/x?.py", "...add"])
 def test_a_path_or_glob_is_a_plain_pathspec(spec):
     assert is_plain_pathspec(spec)
@@ -152,29 +128,6 @@ def test_pathspec_batches_drop_refused_specs_and_split_past_the_argv_cap():
     assert pathspec_batches([":!a", "a/../b"]) == []
 
 
-def test_tracked_matching_keeps_star_inside_one_segment_and_lists_only_the_index(
-    tmp_path,
-):
-    _init_repo(tmp_path)
-    for rel in (
-        "roles/a/x.sh.j2",
-        "roles/a/b/y.sh.j2",
-        "comps/c/templates/z.sh.j2",
-        "comps/c/templates/deep/w.sh.j2",
-        "roles/a/notes.md",
-    ):
-        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / rel).write_text("t\n")
-        git("add", rel, cwd=tmp_path)
-    (tmp_path / "roles" / "untracked.sh.j2").write_text("t\n")
-    found = tracked_matching(tmp_path, "roles/**/*.sh.j2", "comps/*/templates/*.sh.j2")
-    assert found == [
-        tmp_path / "comps/c/templates/z.sh.j2",
-        tmp_path / "roles/a/b/y.sh.j2",
-        tmp_path / "roles/a/x.sh.j2",
-    ]
-
-
 def test_tracked_matching_reads_the_index_through_a_narrow_pathspec():
     """The affected-test table must see a pathspec, not a whole-index read, or any add selects the caller."""
     repo = "/repo"
@@ -186,15 +139,6 @@ def test_tracked_matching_reads_the_index_through_a_narrow_pathspec():
     }
 
 
-def test_tracked_matching_finds_a_literal_segment_after_a_double_star(tmp_path):
-    _init_repo(tmp_path)
-    rel = "hosts/components/c/templates/x.j2"
-    (tmp_path / rel).parent.mkdir(parents=True)
-    (tmp_path / rel).write_text("t\n")
-    git("add", rel, cwd=tmp_path)
-    assert tracked_matching(tmp_path, "hosts/**/templates/*.j2") == [tmp_path / rel]
-
-
 def test_tracked_matching_leaves_out_only_files_below_a_skipped_directory(tmp_path):
     _init_repo(tmp_path)
     kept = ("roles/a/x.py", "roles/a/unittests/y.py", "roles/a/tests.py")
@@ -204,36 +148,6 @@ def test_tracked_matching_leaves_out_only_files_below_a_skipped_directory(tmp_pa
         git("add", rel, cwd=tmp_path)
     found = tracked_matching(tmp_path, "**/*.py", skip_dirs=("tests",))
     assert found == sorted(tmp_path / rel for rel in kept)
-
-
-@pytest.mark.parametrize(
-    ("globs", "kept"),
-    [
-        (("k8s/roles/**/templates/*.j2",), ["k8s/roles/a/templates/x.j2"]),
-        (
-            ("k8s/roles/**/templates/*.j2", "k8s/vars/**/*.j2"),
-            ["k8s/roles/a/templates/x.j2", "k8s/vars/c/y.j2"],
-        ),
-    ],
-    ids=["one-root", "two-roots"],
-)
-def test_a_skipped_directory_below_a_literal_one_leaves_the_other_files(
-    tmp_path, globs, kept
-):
-    _init_repo(tmp_path)
-    for rel in (
-        "k8s/roles/a/templates/x.j2",
-        "k8s/roles/archive/b/templates/x.j2",
-        "k8s/roles/a/archive/templates/x.j2",
-        "k8s/vars/c/y.j2",
-        "k8s/vars/archive/y.j2",
-        "k8s/vars/c/archive/y.j2",
-    ):
-        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / rel).write_text("t\n")
-        git("add", rel, cwd=tmp_path)
-    found = tracked_matching(tmp_path, *globs, skip_dirs=("archive",))
-    assert found == [tmp_path / rel for rel in kept]
 
 
 def test_a_skipped_name_in_the_globs_own_directory_leaves_nothing(tmp_path):

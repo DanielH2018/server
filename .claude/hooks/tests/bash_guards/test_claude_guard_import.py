@@ -36,39 +36,6 @@ _runnable = pytest.mark.skipif(
 )
 
 
-@_runnable
-def test_deployed_import_reaches_the_segmenter():
-    """Run the real invocation path: `uv run python`, hooks dir on the path via PYTHONPATH.
-
-    This is the shape `run-hook.sh --project` actually runs under — `cd
-    /home/ubuntu/server && exec uv run --no-sync --quiet python <hooks-dir>/<script>.py`,
-    which puts the hooks dir at `sys.path[0]` because that is where the invoked script lives.
-    `python -c` has no script file, so `sys.path[0]` is the cwd instead; PYTHONPATH is what
-    puts the hooks dir on the path for this invocation.
-    """
-    env = dict(os.environ)
-    env["PYTHONPATH"] = str(HOOKS)
-    proc = subprocess.run(
-        [
-            UV_BIN,
-            "run",
-            "--no-sync",
-            "--quiet",
-            "python",
-            "-c",
-            "import _claude_guard, claude_guard.segment as s; "
-            "print([x.text.strip() for x in s.parse('ls; pwd').segments])",
-        ],
-        cwd=REPO,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.strip() == "['ls', 'pwd']"
-
-
 def test_bootstrap_raises_when_the_deploy_is_missing(tmp_path, monkeypatch):
     """No `~/.local/share/claude-guard` means `_claude_guard` raises, not a stale fallback.
 

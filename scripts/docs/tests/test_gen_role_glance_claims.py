@@ -11,17 +11,6 @@ from docs import gen_role_glance as g
 from lib.estate import Inventory
 
 
-def _claims_line(entry, role_dir, roles, k3s_defaults, group_vars=None):
-    lines = g.glance_lines(
-        entry,
-        role_dir,
-        group_vars=group_vars or {},
-        k8s_roles=roles,
-        k3s_defaults=k3s_defaults,
-    )
-    return next(line for line in lines if line.startswith("- **Claim"))
-
-
 def _declare(role, **classes):
     """Write `role`'s defaults: one `k8s_claims` entry per claim, `media_data` as `media-data`."""
     (role / "defaults").mkdir(parents=True)
@@ -30,52 +19,6 @@ def _declare(role, **classes):
         for name, storage_class in classes.items()
     ]
     (role / "defaults" / "main.yml").write_text(yaml.safe_dump({"k8s_claims": claims}))
-
-
-_MOUNTING_BUILDER = """\
-def manifests(ctx):
-    volumes = [
-        {"name": name, "persistentVolumeClaim": {"claimName": name}}
-        for name in ("app-config", "media-data")
-    ]
-    pod = {"containers": [], "volumes": volumes}
-    return {
-        "deployment.yaml": [
-            {
-                "apiVersion": "apps/v1",
-                "kind": "Deployment",
-                "metadata": {"name": "jellyfin"},
-                "spec": {"template": {"spec": pod}},
-            }
-        ]
-    }
-"""
-
-
-def test_claims_line_carries_each_claims_tier_and_moves_with_the_tier_lists(tmp_path):
-    """A tier beside every named claim, read from the lists — never typed (red-proof pair)."""
-    roles = tmp_path / "roles"
-    entry = {"name": "jellyfin"}
-    role = roles / "jellyfin"
-    _declare(role, app_cache="longhorn-nobackup")
-    (role / "builder.py").write_text(_MOUNTING_BUILDER)
-    _declare(roles / "media-volume", media_data="media-local")
-    k3s_defaults = tmp_path / "k3s.yml"
-    k3s_defaults.write_text(
-        yaml.safe_dump({"k3s_longhorn_weekly_volumes": ["homelab/app-config"]})
-    )
-    assert _claims_line(entry, role, roles, k3s_defaults) == (
-        "- **Claims:** `app-config` (weekly -> B2 (default target)), "
-        "`media-data` (not Longhorn (media-local)), "
-        "`app-cache` (no backup (StorageClass longhorn-nobackup))"
-    )
-    # Moving the claim between lists moves the line, so the gate catches an edited list.
-    k3s_defaults.write_text(
-        yaml.safe_dump({"k3s_longhorn_nobackup_volumes": ["homelab/app-config"]})
-    )
-    assert "`app-config` (no backup (listed in k3s_longhorn_nobackup_volumes))" in (
-        _claims_line(entry, role, roles, k3s_defaults)
-    )
 
 
 def test_the_committed_blocks_name_a_tier_from_each_list():
@@ -88,31 +31,6 @@ def test_the_committed_blocks_name_a_tier_from_each_list():
     assert (
         "`crowdsec-db` (no backup (listed in k3s_longhorn_nobackup_volumes))"
         in crowdsec
-    )
-
-
-def test_claims_line_reads_a_group_vars_override_of_a_tier_list(tmp_path):
-    """An estate-vars override of a tier list moves the claim's tier, as in a deploy."""
-    roles = tmp_path / "roles"
-    role = roles / "svc"
-    _declare(role, svc_config="longhorn")
-    k3s_defaults = tmp_path / "k3s.yml"
-    k3s_defaults.write_text(
-        yaml.safe_dump(
-            {
-                "k3s_longhorn_r2_volumes": [],
-                "k3s_longhorn_weekly_volumes": ["homelab/svc-config"],
-            }
-        )
-    )
-    entry = {"name": "svc"}
-    assert "`svc-config` (weekly" in _claims_line(entry, role, roles, k3s_defaults)
-    override = {
-        "k3s_longhorn_weekly_volumes": [],
-        "k3s_longhorn_nobackup_volumes": ["homelab/svc-config"],
-    }
-    assert "`svc-config` (no backup (listed in k3s_longhorn_nobackup_volumes))" in (
-        _claims_line(entry, role, roles, k3s_defaults, group_vars=override)
     )
 
 

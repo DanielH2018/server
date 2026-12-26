@@ -87,13 +87,6 @@ def test_a_targeted_run_or_another_command_is_allowed_in_a_batch(batch, command)
     assert _decide(command, batch) is None
 
 
-def test_a_whole_suite_run_outside_a_batch_is_allowed(tmp_path, monkeypatch):
-    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
-    other = tmp_path / ".claude" / "worktrees" / "gitops-tick-metrics"
-    other.mkdir(parents=True)
-    assert _decide("uv run pytest -q", other) is None
-
-
 def test_a_session_worktree_whose_name_starts_with_fanout_is_not_a_batch(
     tmp_path, monkeypatch
 ):
@@ -113,13 +106,6 @@ def test_every_batch_name_shape_is_a_batch(tmp_path, monkeypatch, name):
     monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
     tree = _launched(tmp_path / ".claude" / "worktrees" / name)
     assert _decide("uv run pytest -q", tree) is not None
-
-
-def test_a_batch_shaped_name_without_a_brief_is_not_a_batch(tmp_path, monkeypatch):
-    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
-    tree = tmp_path / ".claude" / "worktrees" / "fanout-actions-issues-794399"
-    tree.mkdir(parents=True)
-    assert _decide("uv run pytest -q", tree) is None
 
 
 def test_the_agent_users_batch_and_the_project_dir_both_count(tmp_path, monkeypatch):

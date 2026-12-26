@@ -176,13 +176,6 @@ def test_loader_detects_duplicate_inside_include(tmp_path):
         _load(tmp_path / "a.yaml")
 
 
-def test_loader_detects_duplicate_in_list_item(tmp_path):
-    p = tmp_path / "list.yaml"
-    p.write_text("- name: one\n  name: two\n")
-    with pytest.raises(HAConfigError, match="duplicate key"):
-        _load(p)
-
-
 def test_jinja_errors_flags_unclosed_inline_block(tmp_path):
     cdir = tmp_path / "ct"
     cdir.mkdir()

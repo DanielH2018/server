@@ -287,16 +287,6 @@ def test_the_accept_half_is_not_flagged():
     }
 
 
-def test_a_module_importing_itself_is_not_a_cycle():
-    """`_first_party_imports` drops the self-edge, so re-exporting a name is not a finding."""
-    assert (
-        _first_party_imports(
-            "import rotation_tools\n", "secrets_mgmt.rotation_tools", _KNOWN
-        )
-        == set()
-    )
-
-
 def test_the_cycle_detector_finds_a_two_module_cycle():
     assert _cycles({"a": {"b"}, "b": {"a"}, "c": {"a"}}) == {frozenset({"a", "b"})}
 

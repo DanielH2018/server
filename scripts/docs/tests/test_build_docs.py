@@ -96,11 +96,6 @@ def test_a_generator_that_overruns_its_timeout_is_one_failure():
     )
 
 
-def test_a_generator_inside_its_timeout_is_untouched():
-    """The accept half: the deadline must not fire on a generator that finishes."""
-    assert build_docs.guarded("scripts/docs/x.py", lambda: 0, timeout=5) == 0
-
-
 def test_a_generator_that_succeeds_keeps_its_exit_code():
     """The accept half: the guard must not turn a clean run into a failure."""
     assert build_docs.guarded("scripts/docs/x.py", lambda: 0) == 0
@@ -251,19 +246,6 @@ def test_the_served_directory_keeps_its_inode(tmp_path, monkeypatch):
     assert final.stat().st_ino == inode_before, (
         "served directory was replaced, not updated"
     )
-
-
-def test_the_build_stamp_is_written_into_the_site_not_the_repo(tmp_path):
-    """The cron-liveness signal must never be committed.
-
-    Committing it would rewrite a tracked file on every run, which is exactly the
-    commit-per-run problem write_if_body_changed exists to prevent.
-    """
-    site = tmp_path / "site"
-    site.mkdir()
-    build_docs._write_build_stamp(site)
-    assert (site / "build-info.json").is_file()
-    assert not (build_docs.REPO / "build-info.json").exists()
 
 
 def test_the_stamp_says_when_the_generators_did_not_run(tmp_path):

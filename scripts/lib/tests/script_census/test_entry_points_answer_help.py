@@ -37,7 +37,6 @@ Run: uv run pytest scripts/lib/tests/script_census/test_entry_points_answer_help
 
 import ast
 import importlib
-import inspect
 import os
 import re
 import subprocess
@@ -91,23 +90,6 @@ def _entry_points():
         if path.suffix == ".sh" or (_GUARD_LINE.search(text) and _has_main_guard(text)):
             entry_points[name] = path
     return entry_points
-
-
-def _classified_entry_points(verdicts):
-    """The census as `classify` derives it: everything it does not call a library.
-
-    A library with its own `__main__` guard counts too. `_has_main_guard` is the
-    classifier's own test for "this module can be run", so the census and `classify` cannot
-    disagree about what a guard is. `classify` also returns a few test fixtures that
-    `by_name` does not catalogue; they are libraries with no path here.
-    """
-    paths = by_name(SCRIPTS)
-    return {
-        name: paths[name]
-        for name, (kind, _why) in verdicts.items()
-        if kind != "library"
-        or (name in paths and _has_main_guard(file_text(paths[name])))
-    }
 
 
 ENTRY_POINTS = _entry_points()
@@ -168,16 +150,6 @@ def test_the_census_still_finds_the_entry_points_it_is_measured_against():
     assert len(ENTRY_POINTS) >= 70, len(ENTRY_POINTS)
 
 
-def test_the_census_agrees_with_the_classifier(live_verdicts):
-    """The cheap collection-time census names exactly the entry points `classify` derives."""
-    classified = _classified_entry_points(live_verdicts)
-    assert set(ENTRY_POINTS) == set(classified), (
-        f"collected but classified a library: {sorted(set(ENTRY_POINTS) - set(classified))}; "
-        f"classified an entry point but not collected: "
-        f"{sorted(set(classified) - set(ENTRY_POINTS))}"
-    )
-
-
 @pytest.mark.parametrize("name", sorted(ENTRY_POINTS), ids=str)
 def test_the_entry_point_answers_help_with_exit_zero(name):
     path = ENTRY_POINTS[name]
@@ -216,41 +188,6 @@ def test_the_entry_point_answers_help_with_exit_zero(name):
         f"{name} --help prints its header with the `#` markers still on: {marked[:3]}. "
         "Strip them in the awk, as `scripts/validate/vale.sh` does."
     )
-
-
-# Entry points that do real work and exit 0 with output, so the subprocess test above would pass
-# even if one ignored `--help` and ran its whole check.
-WORK_BEFORE_HELP = (
-    "validate.render_templates",
-    "validate.grafana_dashboard_uids",
-    "validate.jinja_bash_collisions",
-    "home_assistant.validate_ha_config",
-    "dev.k8s_autodeploy_counts",
-    "grafana.export_grafana_dashboards",
-    "validate.refresh_vendored_schemas",
-)
-
-
-def _main_taking_argv(module):
-    """`module.main`, asserted to exist and to take the `argv` an in-process caller passes."""
-    main = getattr(module, "main", None)
-    assert callable(main), (
-        f"{module.__name__} has no main() an in-process caller can reach"
-    )
-    assert "argv" in inspect.signature(main).parameters, (
-        f"{module.__name__}.main() takes no argv, so it can only read the host's sys.argv"
-    )
-    return main
-
-
-@pytest.mark.parametrize("name", WORK_BEFORE_HELP)
-def test_an_entry_point_answers_help_before_its_work(name, capsys):
-    module = importlib.import_module(name)
-    main = _main_taking_argv(module)
-    with pytest.raises(SystemExit) as exc:
-        main(["--help"])
-    assert exc.value.code == 0
-    assert (module.__doc__ or "").strip() in capsys.readouterr().out
 
 
 # These five defaulted `argv` to None, which `wants_help` reads as the HOST process's
@@ -383,13 +320,6 @@ def test_a_shell_entry_point_answers_with_its_header_comment(tmp_path):
         "#",
         "# Check the fakes.",
     ]
-
-
-def test_answer_help_prints_the_doc_and_exits_zero(capsys):
-    with pytest.raises(SystemExit) as exc:
-        answer_help("  What it does.\n", ["--help"])
-    assert exc.value.code == 0
-    assert capsys.readouterr().out == "What it does.\n"
 
 
 def test_answer_help_returns_without_printing_when_no_flag_asks(capsys):

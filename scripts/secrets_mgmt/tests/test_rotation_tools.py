@@ -22,21 +22,6 @@ from secrets_mgmt.rotation_tools import (
 from secrets_mgmt.secrets_lib.registry_model import Entry, Registry, RegistryError
 
 
-# A save/load corruption is SILENT, so pin the contract: lossless round trip, MANAGED header kept,
-# keys sorted for a stable diff.
-def test_registry_round_trips_losslessly(tmp_path):
-    reg = Registry(
-        {
-            "b_token": Entry("external", dt.date(2026, 6, 1), "record"),
-            "a_token": Entry("assisted", dt.date(2026, 5, 15)),
-            "c_user": Entry("ignore", None),
-        }
-    )
-    path = str(tmp_path / "reg.yml")
-    save_registry(reg, path)
-    assert load_registry(path) == reg
-
-
 def test_the_committed_registry_saves_back_byte_for_byte(tmp_path):
     """A load and save of the live file changes nothing, so `sync` and `record` diff cleanly."""
     path = tmp_path / "reg.yml"

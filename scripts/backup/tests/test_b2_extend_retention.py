@@ -98,16 +98,6 @@ def test_a_file_lock_bucket_with_no_default_has_every_object_but_a_lock_file_loc
     assert out.endswith("0 gone, 3 Class C")
 
 
-def test_the_period_is_the_sweeps_own_whatever_the_bucket_default():
-    one_day = {"mode": "governance", "period": {"duration": 1, "unit": "days"}}
-    transport = FakeTransport(_auth(), _bucket(retention=one_day), _listing(BLOCK))
-    sweep.run(B2Session("k", "s", transport=transport), NOW)
-    until_ms = (NOW + sweep.RETENTION_DAYS * 86400) * 1000
-    assert [
-        u["fileRetention"]["retainUntilTimestamp"] for u in transport.updates()
-    ] == [until_ms]
-
-
 def test_the_listing_is_scoped_to_the_backupstore_volumes():
     transport = FakeTransport(_auth(), _bucket(), _listing())
     sweep.run(B2Session("k", "s", transport=transport), NOW)

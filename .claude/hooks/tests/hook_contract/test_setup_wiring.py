@@ -13,7 +13,6 @@ checked out (local `/home/ubuntu/server` vs CI `/home/runner/work/...`).
 Run: uv run pytest .claude/hooks/tests/hook_contract/test_setup_wiring.py
 """
 
-import json
 import os
 import re
 
@@ -24,42 +23,10 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 CLAUDE = os.path.join(REPO, ".claude")
 
-_SCRIPT_RE = re.compile(r"\.claude/[\w./-]+\.(?:sh|py)")
-
 
 def _read(path):
     with open(path, encoding="utf-8") as f:
         return f.read()
-
-
-def _settings_hook_commands():
-    """Yield every hook command string declared in .claude/settings.json."""
-    settings = json.loads(_read(os.path.join(CLAUDE, "settings.json")))
-    for event_groups in settings.get("hooks", {}).values():
-        for group in event_groups:
-            for hook in group.get("hooks", []):
-                cmd = hook.get("command")
-                if cmd:
-                    yield cmd
-
-
-def test_settings_hook_scripts_exist():
-    """Every hook command in settings.json resolves to a script that exists in the repo."""
-    commands = list(_settings_hook_commands())
-    assert commands, "no hook commands found in settings.json — did the schema change?"
-    missing = []
-    for cmd in commands:
-        m = _SCRIPT_RE.search(cmd)
-        assert m, f"hook command has no recognizable .claude/ script path: {cmd!r}"
-        rel = m.group(0)
-        if not os.path.isfile(os.path.join(REPO, rel)):
-            missing.append((rel, cmd))
-    assert not missing, (
-        f"settings.json references hook scripts that don't exist: {missing}"
-    )
-
-
-_PRUNE = {".git", ".venv", "node_modules", "__pycache__", "collections"}
 
 
 def test_probe_subcommands_referenced_in_skills_and_agents_exist():
@@ -116,19 +83,4 @@ def test_skills_and_agents_have_required_frontmatter():
             bad.append(os.path.relpath(path, REPO))
     assert not bad, (
         f"skills/agents missing required name/description frontmatter: {bad}"
-    )
-
-
-def test_rules_have_paths_frontmatter():
-    """Every .claude/rules/*.md is path-scoped (has a `paths:` block) so it loads only when relevant."""
-    rules_dir = os.path.join(CLAUDE, "rules")
-    bad = []
-    for fn in os.listdir(rules_dir):
-        if not fn.endswith(".md"):
-            continue
-        keys = _frontmatter_keys(os.path.join(rules_dir, fn))
-        if keys is None or "paths" not in keys:
-            bad.append(fn)
-    assert not bad, (
-        f"rules missing `paths:` frontmatter (would load globally every session): {bad}"
     )

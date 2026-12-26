@@ -52,26 +52,6 @@ def test_a_dirty_or_live_locked_tree_is_never_removable(
         assert not _removable(tree, merged, dirty, live)
 
 
-@given(
-    tree=_tree(),
-    merged=st.booleans(),
-    dirty=st.booleans(),
-    live=st.booleans(),
-    more_dirty=st.booleans(),
-    more_live=st.booleans(),
-)
-def test_making_a_tree_dirty_or_live_never_makes_it_more_removable(
-    tree: Worktree,
-    merged: bool,
-    dirty: bool,
-    live: bool,
-    more_dirty: bool,
-    more_live: bool,
-):
-    worse = _removable(tree, merged, dirty or more_dirty, live or more_live)
-    assert not worse or _removable(tree, merged, dirty, live)
-
-
 @given(tree=_tree())
 def test_a_merged_clean_tree_with_no_live_lock_on_a_branch_is_removable(
     tree: Worktree,

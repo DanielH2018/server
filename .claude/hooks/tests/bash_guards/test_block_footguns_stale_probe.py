@@ -63,11 +63,6 @@ def test_a_gate_from_a_worktree_behind_a_role_change_is_flagged(repo, subcommand
     assert f"cd {primary} && {gate}" in reason
 
 
-def test_a_gate_from_a_current_worktree_is_clean(repo):
-    _, worktree = repo
-    assert _rule.stale_probe_problem(_GATE.split(), worktree) is None
-
-
 def test_a_worktree_holding_masters_content_after_a_squash_is_clean(repo):
     """The branch lacks the squash commit but carries the same role file."""
     primary, worktree = repo

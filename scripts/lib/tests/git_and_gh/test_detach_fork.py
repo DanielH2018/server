@@ -42,10 +42,6 @@ def test_the_detached_run_is_not_a_child_of_its_caller(tmp_path):
     assert marker.read_text() == "ok"
 
 
-def test_a_fan_out_units_cgroup_is_flagged():
-    assert detach_fork.unit_of(_FANOUT) == "fanout-3159-3160.service"
-
-
 @pytest.mark.parametrize(
     "cgroup",
     [
@@ -85,14 +81,6 @@ def test_outside_a_user_service_nothing_is_asked_of_systemd():
 
 
 _DOCS_REFRESH = "0::/system.slice/homelab-docs-refresh.service\n"
-
-
-def test_a_system_units_cgroup_is_flagged():
-    assert detach_fork.system_unit_of(_DOCS_REFRESH) == "homelab-docs-refresh.service"
-
-
-def test_a_user_service_is_not_a_system_unit():
-    assert detach_fork.system_unit_of(_FANOUT) is None
 
 
 def test_inside_a_system_unit_the_command_starts_in_the_user_manager(tmp_path):

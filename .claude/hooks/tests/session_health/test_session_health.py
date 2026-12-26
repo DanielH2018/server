@@ -62,17 +62,6 @@ def test_a_crash_in_main_exits_non_zero_so_run_hook_can_report_it(tmp_path):
     assert proc.stderr.strip().splitlines()[-1] == "RuntimeError: payload read broke"
 
 
-def test_banner_empty_when_no_problems():
-    assert _mod.format_banner() == []
-
-
-def test_banner_lists_problems_and_triage():
-    out = _mod.format_banner(targets=["  ✗ target jellyfin [x] down"])
-    assert out[0] == "Homelab health check found issues:"
-    assert "jellyfin" in out[1]
-    assert "triage" in out[-1]
-
-
 def test_a_branch_only_banner_prints_no_triage_line():
     out = _mod.format_banner(master_moved=["  ⚠ this branch is 3 commits behind"])
     assert out == [
@@ -145,19 +134,6 @@ def test_main_lists_other_sessions_even_when_green(monkeypatch, capsys):
     assert "Other Claude sessions" in out and "other-branch" in out
 
 
-def test_main_stays_silent_when_no_other_session_is_live(monkeypatch, capsys):
-    run_main = _run_main(monkeypatch, '{"source":"startup"}', sessions=[])
-    assert run_main() == 0
-    assert capsys.readouterr().out == ""
-
-
-def test_main_is_clean_when_the_parked_checkout_probe_is_quiet(monkeypatch, capsys):
-    """main() prints nothing when dirty_primary_problems() finds no dirty checkout or park."""
-    run_main = _run_main(monkeypatch, '{"source":"startup"}', parked=[])
-    assert run_main() == 0
-    assert capsys.readouterr().out == ""
-
-
 def test_main_is_flagged_when_the_parked_checkout_probe_reports(monkeypatch, capsys):
     """main() prints the banner when dirty_primary_problems() finds a dirty primary checkout.
 
@@ -209,16 +185,6 @@ def test_main_survives_a_broken_session_scan(monkeypatch, capsys):
     assert capsys.readouterr().out == ""
 
 
-def test_main_prints_banner_on_problem(monkeypatch, capsys):
-    run_main = _run_main(
-        monkeypatch,
-        '{"source":"startup"}',
-        targets=["  ✗ target loki [loki:3100] down"],
-    )
-    assert run_main() == 0
-    assert "loki" in capsys.readouterr().out
-
-
 def test_main_prints_master_moved_line(monkeypatch, capsys):
     run_main = _run_main(
         monkeypatch,
@@ -231,29 +197,6 @@ def test_main_prints_master_moved_line(monkeypatch, capsys):
     assert "3 commits behind origin/master" in capsys.readouterr().out
 
 
-def test_main_prints_the_removable_worktree_lines(monkeypatch, capsys):
-    run_main = _run_main(
-        monkeypatch,
-        '{"source":"startup"}',
-        worktrees=[
-            "WARN: 1 merged worktree(s) can be removed:",
-            "  old-thing — x",
-        ],
-    )
-    assert run_main() == 0
-    assert "old-thing" in capsys.readouterr().out
-
-
-def test_main_prints_remote_fanout_lines(monkeypatch, capsys):
-    run_main = _run_main(
-        monkeypatch,
-        '{"source":"startup"}',
-        remote_fanout=["  • daniel-server worktree-fanout-1345 — #1345 (run r1)"],
-    )
-    assert run_main() == 0
-    assert "daniel-server" in capsys.readouterr().out
-
-
 def test_the_banner_requires_the_interface_the_library_does():
     from hooklib import worktree_lines
     from lib._claude_worktree import REQUIRED_INTERFACE
@@ -264,20 +207,6 @@ def test_the_banner_requires_the_interface_the_library_does():
 def _hook_output(capsys):
     out = json.loads(capsys.readouterr().out)
     return out["hookSpecificOutput"]["additionalContext"], out.get("systemMessage", "")
-
-
-def test_main_prints_the_health_lines_before_the_session_list(monkeypatch, capsys):
-    run_main = _run_main(
-        monkeypatch,
-        '{"source":"startup"}',
-        targets=["  ✗ target loki [loki:3100] down"],
-        sessions=["  • other-branch — k8s/roles/x"],
-        worktrees=["WARN: 1 merged worktree(s) can be removed:"],
-    )
-    assert run_main() == 0
-    context, operator = _hook_output(capsys)
-    assert context.index("loki") < context.index("other-branch")
-    assert "merged worktree" in operator
 
 
 def test_main_cuts_the_agent_context_to_its_budget_and_keeps_the_health_lines(

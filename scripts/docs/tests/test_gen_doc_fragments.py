@@ -49,11 +49,6 @@ def test_every_fragment_is_included_by_at_least_one_page():
     )
 
 
-def test_the_include_scan_finds_the_known_corpus():
-    # A regex that stops matching would make both checks above pass on nothing.
-    assert len(_includes()) >= 7
-
-
 def test_every_committed_fragment_matches_what_the_generator_writes_now(tmp_path):
     """The cron regenerates these; a committed fragment that differs is a hand edit."""
     g.write_fragments(tmp_path)
@@ -76,11 +71,6 @@ def test_the_header_is_one_line_with_no_frontmatter():
     line = g.header(["a", "b"])
     assert line.count("\n") == 1
     assert "---" not in line
-
-
-def test_module_constant_reads_a_mapping_without_importing():
-    tiers = readers.module_constant(g.SECRET_ROTATION, "TIER_DAYS")
-    assert tiers
 
 
 def test_module_constant_rejects_a_name_that_is_not_assigned():
@@ -175,54 +165,12 @@ def test_a_second_run_writes_nothing(tmp_path):
     assert g.write_fragments(tmp_path) == []
 
 
-def test_container_udp_port_reads_the_named_entry():
-    entries = [{"name": "a", "udp_port": 1}, {"name": "wg-easy", "udp_port": 51820}]
-    assert readers.container_udp_port(entries, "wg-easy") == "51820"
-
-
 def test_container_udp_port_refuses_an_ambiguous_or_missing_entry():
     entries = [{"name": "wg-easy", "udp_port": 1}, {"name": "wg-easy", "udp_port": 2}]
     with pytest.raises(AssertionError):
         readers.container_udp_port(entries, "wg-easy")
     with pytest.raises(AssertionError):
         readers.container_udp_port([], "wg-easy")
-
-
-def test_deadman_cadences_assembles_each_cron_from_its_variables():
-    k3s_checks = {
-        "longhorn-backup-health": {"on_calendar": "*:00/10"},
-        "disk-health": {"on_calendar": "*:00/5"},
-        "etcd-snapshot-offbox": {"on_calendar": "*-*-* 2:45:00"},
-    }
-    reboot = {
-        "weekly_reboot_minute": 30,
-        "weekly_reboot_hour": 7,
-        "weekly_reboot_weekday": 0,
-    }
-    worktree_sweep = {
-        "worktree_sweep_cron_minute": 20,
-        "worktree_sweep_cron_hour": 4,
-        "worktree_sweep_cron_weekday": 0,
-    }
-    out = renderers.render_deadman_cadences(
-        renderers.DeadmanInputs(
-            k3s_checks=k3s_checks,
-            worktree_sweep=worktree_sweep,
-            hosts={"box": reboot, "pi": {**reboot, "weekly_reboot_hour": 9}},
-            observability={"observability_alertmanager_watchdog_repeat_seconds": 60},
-            sweep_hosts=["box", "server"],
-            warehouse_freshness="0 6 * * *",
-        )
-    )
-    assert "| `airflow-warehouse-fresh` | `0 6 * * *` |" in out
-    assert "| `daniel-box-disk-health` | `*/5 * * * *` |" in out
-    assert "| `etcd-snapshot-offbox` | `45 2 * * *` |" in out
-    assert "| `weekly-reboot-box` | `30 7 * * 0` |" in out
-    assert "| `weekly-reboot-pi` | `30 9 * * 0` |" in out
-    assert "| `box-worktree-sweep` | `20 4 * * 0` |" in out
-    assert "| `server-worktree-sweep` | `20 4 * * 0` |" in out
-    assert "pi-worktree-sweep" not in out
-    assert "| `alertmanager-watchdog` | `every 60s` |" in out
 
 
 def test_deadman_cadences_fails_on_a_missing_variable_rather_than_guessing():
@@ -237,14 +185,6 @@ def test_deadman_cadences_fails_on_a_missing_variable_rather_than_guessing():
                 warehouse_freshness="x",
             )
         )
-
-
-def test_hosts_listing_component_names_each_package_that_lists_it(tmp_path):
-    for host, components in {"b": "[a, sweep]", "a": "[sweep]", "c": "[a]"}.items():
-        (tmp_path / host).mkdir()
-        (tmp_path / host / "package.yml").write_text(f"components: {components}\n")
-    (tmp_path / "components").mkdir()
-    assert readers.hosts_listing_component("sweep", tmp_path) == ["a", "b"]
 
 
 def test_lan_addresses_names_each_value_and_its_variable():

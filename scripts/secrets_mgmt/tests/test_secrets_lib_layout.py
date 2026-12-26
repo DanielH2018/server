@@ -27,9 +27,9 @@ SECRETS_LIB = SECRETS_MGMT / "secrets_lib"
 
 def _lib_file_defining(func: str):
     """The module file under secrets_lib/ that defines `func` at top level, or None."""
-    if not SECRETS_LIB.is_dir():
-        return None
-    for path in sorted(SECRETS_LIB.glob("*.py")):
+    paths = sorted(SECRETS_LIB.glob("*.py"))
+    assert len(paths) >= 2
+    for path in paths:
         tree = ast.parse(path.read_text(), filename=str(path))
         if any(isinstance(n, ast.FunctionDef) and n.name == func for n in tree.body):
             return path
@@ -84,7 +84,3 @@ def test_secret_rotation_sync_help_runs_on_the_moved_registry(where, tmp_path):
     assert any(
         ".secrets_lib." in m or m.startswith("secrets_lib.") for m in imported
     ), sorted(m for m in imported if "secret" in m)
-
-
-def test_the_library_glob_reaches_its_subjects():
-    assert len(sorted(SECRETS_LIB.glob("*.py"))) >= 2

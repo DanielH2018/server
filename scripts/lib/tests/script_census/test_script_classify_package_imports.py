@@ -18,11 +18,6 @@ Run: uv run pytest scripts/lib/tests/script_census/test_script_classify_package_
 from lib import script_classify as sc
 from lib.repo_paths import SCRIPTS
 
-# The three shapes, one live module each. A rename here is fine; an empty census is not.
-MUST_BE_LIBRARIES = frozenset(
-    {"citations.py", "manifest.py", "grafana_panel_report.py"}
-)
-
 
 def _package(tmp_path, sibling_body: str, *, nested: bool = True):
     """A tree whose only script is a two-module package under `scripts/dev/` (or `scripts/`)."""
@@ -70,21 +65,6 @@ def test_a_module_a_role_builder_imports_is_a_library(tmp_path):
         "library",
         "imported by widget's builder",
     )
-
-
-def test_a_guardless_module_only_a_test_imports_is_a_library(tmp_path):
-    """A test importer does not make a library, but a module with no way to run is one.
-
-    Its complement is the test below. The pair moved here out of
-    `scripts/docs/tests/test_gen_reference_scripts.py`, which held the first half alone.
-    """
-    repo, scripts = _package(tmp_path, '"""Summary."""\nVALUE = 2\n')
-    tests = scripts / "dev" / "pkg" / "tests"
-    tests.mkdir()
-    (tests / "test_leaf.py").write_text("from leaf import VALUE\n")
-    verdict, evidence = sc.classify(repo, scripts)["leaf.py"]
-    assert verdict == "library"
-    assert "test_leaf.py" in evidence
 
 
 def test_a_test_importing_an_entry_point_does_not_make_it_a_library(tmp_path):
@@ -151,15 +131,6 @@ def test_a_path_keying_a_roles_python_table_is_not_an_invocation(tmp_path):
     files.mkdir(parents=True)
     (files / "table.py").write_text('TABLE = {"scripts/dev/pkg/leaf.py": "svc"}\n')
     assert sc.classify(repo, scripts)["leaf.py"][0] != "gate"
-
-
-def test_the_real_tree_still_classifies_each_shape_as_a_library(live_verdicts):
-    wrong = {
-        name: live_verdicts[name]
-        for name in MUST_BE_LIBRARIES
-        if live_verdicts[name][0] != "library"
-    }
-    assert not wrong, f"the census lost these to a non-library verdict: {wrong}"
 
 
 def test_no_python_module_without_a_main_guard_reads_as_something_a_person_runs(

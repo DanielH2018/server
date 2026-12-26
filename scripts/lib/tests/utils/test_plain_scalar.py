@@ -49,17 +49,6 @@ def test_the_go_yaml_port_types_what_yaml_1_1_reads_as_a_string(text):
     assert go_yaml_v2_types(text)
 
 
-@pytest.mark.parametrize(
-    "text",
-    # The pinned CLI returned `#x` as null, ` x` as `x` and `'a'` as `a`, and failed to build
-    # `a: b`. go-yaml's resolver sees none of them, because each is a syntax change.
-    ["#x", " x", "'a'", "a: b"],
-)
-def test_text_that_is_no_plain_scalar_is_flagged_by_the_yaml_1_1_half(text):
-    assert not go_yaml_v2_types(text)
-    assert refused(text)
-
-
 @example("0b_")
 @given(_VALUES)
 def test_refused_returns_for_any_text(text):

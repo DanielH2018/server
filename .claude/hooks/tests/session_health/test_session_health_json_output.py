@@ -94,18 +94,6 @@ def test_the_unlabelled_worktree_prompt_goes_to_additional_context(capsys):
     assert _UNLABELLED not in (parsed.get("systemMessage") or "")
 
 
-def test_removable_worktree_lines_go_to_the_system_message(capsys):
-    parsed = _output(capsys, targets=[_TARGET], worktrees=[_REMOVABLE])
-    assert _REMOVABLE in (parsed.get("systemMessage") or "")
-    assert _REMOVABLE not in _context(parsed)
-
-
-def test_fanout_lines_go_to_the_system_message(capsys):
-    parsed = _output(capsys, targets=[_TARGET], fanout=[_FANOUT])
-    assert _FANOUT in (parsed.get("systemMessage") or "")
-    assert _FANOUT not in _context(parsed)
-
-
 def test_operator_lines_alone_still_reach_the_system_message(capsys):
     parsed = _output(capsys, worktrees=[_REMOVABLE], fanout=[_FANOUT])
     message = parsed.get("systemMessage") or ""

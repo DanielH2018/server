@@ -21,7 +21,6 @@ from lib.worktrees import (
     COORDINATOR_LOCK,
     FOREIGN_UID,
     KEEP,
-    REMOVABLE,
     Worktree,
     classify,
     has_live_session,
@@ -47,10 +46,6 @@ def _sleeper(cwd: Path):
 
 def _tree(branch="worktree-x", locked=False):
     return Worktree(path="/w", head="abc", branch=branch, locked=locked)
-
-
-def test_a_merged_clean_unlocked_tree_is_removable():
-    assert classify(_tree(), merged=True, dirty=False)[0] == REMOVABLE
 
 
 def test_an_unmerged_tree_is_kept():

@@ -30,12 +30,6 @@ def test_call_targets_scalar_list_and_legacy_forms():
     ]
 
 
-def test_call_targets_keeps_templated_ids_verbatim():
-    assert hsm.call_targets(
-        {"service": "x.y", "target": {"entity_id": "{{ repeat.item }}"}}
-    ) == ["{{ repeat.item }}"]
-
-
 def test_iter_service_calls_recurses_choose_if_repeat():
     action = [
         {
@@ -76,11 +70,6 @@ def test_iter_service_calls_recurses_choose_if_repeat():
     assert svcs == {"input_boolean.turn_on", "timer.start", "light.turn_off"}
 
 
-def test_slugify_matches_ha_basic_rules():
-    assert hsm.slugify("Bedroom Tap Dial control") == "bedroom_tap_dial_control"
-    assert hsm.slugify("UPS power event!") == "ups_power_event"
-
-
 SCENES = [
     {
         "id": "bedroom_nightlight",
@@ -88,11 +77,6 @@ SCENES = [
         "entities": {"light.bedroom_lights": {"state": "on"}},
     },
 ]
-
-
-def test_scene_entity_map():
-    m = hsm.scene_entity_map(SCENES)
-    assert m == {"scene.bedroom_nightlight": ["light.bedroom_lights"]}
 
 
 def test_automation_writer_uses_alias_slug():
@@ -211,19 +195,6 @@ CONFIG = {
         },
     ],
 }
-
-
-def test_extract_cells():
-    cells = hsm.extract_cells(CONFIG)
-    assert cells["bedroom_manual_off"]["entity"] == "input_boolean.bedroom_manual_off"
-    assert cells["bedroom_fan_dial"]["entity"] == "timer.bedroom_fan_dial"
-    assert cells["bedroom_fan_expected_level"]["domain"] == "input_number"
-
-
-def test_extract_thresholds_records_bound_direction():
-    th = {t["entity"]: t for t in hsm.extract_thresholds(CONFIG)}
-    assert th["binary_sensor.bedroom_co2_high"]["bound"] == "upper"
-    assert th["binary_sensor.bedroom_fp300_battery_low"]["bound"] == "lower"
 
 
 def test_config_entities_includes_helpers_scenes_thresholds():

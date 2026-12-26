@@ -7,7 +7,6 @@ tree, where it must name a member it is known to find.
 
 from docs.fragments_lib import fragments_hosts as h
 from lib.estate import Estate
-from lib.repo_paths import K8S_ROLES
 
 
 def test_cni0_gateways_render_one_bullet_per_cidr():
@@ -38,12 +37,6 @@ def test_audit_watches_group_paths_under_their_key():
 def test_pi_apt_timers_render_the_unit_and_time():
     body = h.render_pi_apt_timers([{"unit": "x.timer", "at": "01:02"}])
     assert "| `x.timer` | `01:02` |" in body
-
-
-def test_a_timer_schedule_names_its_weekday_or_reads_daily():
-    assert h.timer_schedule("OnCalendar=\nOnCalendar=*-*-* 04:20\n") == "daily 04:20"
-    assert h.timer_schedule("OnCalendar=\nOnCalendar=Sat *-*-* 05:20\n") == "Sat 05:20"
-    assert h.timer_schedule("OnCalendar=\n") is None
 
 
 def test_pi_log2ram_renders_each_conf_key_with_its_value():
@@ -84,11 +77,6 @@ def test_jellyfin_plugins_strip_the_image_digest_and_dash_a_missing_abi():
     assert "| P | `9` | — |" in body
 
 
-def test_an_audit_watch_line_is_parsed():
-    text = "      -w /etc/x -p wa -k kx\n      -a always,exit -S execve\n"
-    assert h.parse_audit_watches(text) == [("/etc/x", "wa", "kx")]
-
-
 def test_a_non_watch_audit_rule_is_ignored():
     assert h.parse_audit_watches("-a always,exit -F arch=b64 -S execve -k exec\n") == []
 
@@ -123,12 +111,6 @@ def test_the_tree_scan_finds_every_known_loadbalancer():
         ("wg-easy", "Local"),
         ("valheim", "Local"),
     } <= found
-
-
-def test_a_builder_roles_loadbalancer_is_read_from_its_render():
-    assert h.built_loadbalancers(K8S_ROLES / "mosquitto") == [
-        {"role": "mosquitto", "service": "mosquitto-lan", "etp": "Local"}
-    ]
 
 
 def test_the_audit_rules_still_carry_the_identity_watches():

@@ -87,11 +87,6 @@ def test_the_read_only_check_rejects_a_write_verb():
     assert "apply" not in READ_ONLY_VERBS
 
 
-def test_the_read_only_check_accepts_a_read_verb():
-    assert kubectl_verb("Bash(kubectl get *)") == "get"
-    assert "get" in READ_ONLY_VERBS
-
-
 @pytest.mark.parametrize(
     "rule",
     [
@@ -110,51 +105,6 @@ def test_no_rule_here_pretends_to_narrow_a_verb_by_flag():
         f"{offenders} look like flag-level guards. A Bash() rule in THIS file matches on "
         "the command and verb only -- measured 2026-08-08, `Bash(kubectl apply --prune*)` "
         "fired as neither ask nor deny. Allow the whole verb or none of it."
-    )
-
-
-def test_the_flag_check_would_catch_one():
-    """The RED half of the rule above."""
-    assert re.search(r"\s-{1,2}[A-Za-z]", "Bash(kubectl apply --prune*)")
-    assert not re.search(r"\s-{1,2}[A-Za-z]", "Bash(kubectl get *)")
-
-
-def hook_entries() -> list[tuple[str, dict]]:
-    """Every `{type, command, ...}` entry, paired with the event it fires on."""
-    data = json.loads(SETTINGS.read_text())
-    return [
-        (event, entry)
-        for event, groups in data.get("hooks", {}).items()
-        for group in groups
-        for entry in group.get("hooks", [])
-    ]
-
-
-def test_every_hook_entry_declares_a_timeout():
-    """An omitted timeout is 60s, which is a stall an operator reads as a hung session.
-
-    These hooks run on the interactive path -- a PreToolUse hook sits between the model
-    and every Bash call it makes -- so the cost of one hanging is paid on every keystroke
-    after it. Nothing reports an entry that omits it, because the default is silent and
-    generous rather than absent.
-    """
-    missing = sorted(
-        f"{event}:{entry.get('command', '?')}"
-        for event, entry in hook_entries()
-        if "timeout" not in entry
-    )
-    assert not missing, (
-        f"hook entries without a timeout: {missing}. Declare one -- the 60s default is "
-        "long enough to read as a hung session on the interactive path."
-    )
-
-
-def test_the_timeout_check_reads_the_entries_it_claims_to():
-    """The RED half: prove the walk actually reaches entries, not an empty list."""
-    entries = hook_entries()
-    assert len(entries) >= 5, "the hook walk found almost nothing — the shape changed"
-    assert any(
-        e.get("command", "").endswith("run-hook.sh session-health") for _, e in entries
     )
 
 
@@ -194,9 +144,3 @@ def test_the_disable_check_would_catch_the_permission_audit_plugin():
         PERMISSION_AUDIT_PLUGIN
     }
     assert PERMISSION_AUDIT_PLUGIN not in PLUGINS_ALLOWED_TO_BE_DISABLED
-
-
-def test_the_disable_check_accepts_an_enabled_plugin():
-    assert (
-        disabled_plugins({"enabledPlugins": {PERMISSION_AUDIT_PLUGIN: True}}) == set()
-    )

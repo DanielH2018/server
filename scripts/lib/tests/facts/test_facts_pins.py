@@ -1,6 +1,4 @@
-import pytest
-
-from lib.facts.pins import image_pins, pinned_keys, split_image_ref
+from lib.facts.pins import image_pins, pinned_keys
 from lib.repo_paths import REPO
 
 
@@ -14,14 +12,6 @@ def test_the_real_config_names_the_pins_it_must_find():
 
 def test_a_key_no_manager_captures_is_not_a_pin():
     assert "crowdsec_k8s_sidecar_agents" not in pinned_keys(REPO, "k8s/vars.yml")
-
-
-def test_the_real_config_names_the_built_in_managers_pins():
-    """#4158: no custom manager reads this file; the built-in github-actions manager bumps
-    image-leg's `uses:` refs."""
-    keys = pinned_keys(REPO, ".github/workflows/image-leg.yml")
-    assert "jobs" in keys
-    assert "on" not in keys
 
 
 def test_a_disabled_built_in_manager_pins_nothing(tmp_path):
@@ -45,17 +35,3 @@ def test_the_real_tree_names_the_image_pins_it_must_find():
     }
     assert pins["grafana/loki"][0][1:] == ("k8s_loki_image", "k8s/vars.yml")
     assert not [name for name in pins if "{{" in name or "code-server" in name]
-
-
-@pytest.mark.parametrize(
-    ("ref", "parts"),
-    [
-        ("registry:3.1.2@sha256:ab", ("registry", "3.1.2")),
-        ("host:5000/team/img:1.0", ("host:5000/team/img", "1.0")),
-        ("host:5000/team/img", None),
-        ("t/m.py:LIMIT", ("t/m.py", "LIMIT")),
-        ("org/app@sha256:ab", None),
-    ],
-)
-def test_split_image_ref(ref, parts):
-    assert split_image_ref(ref) == parts

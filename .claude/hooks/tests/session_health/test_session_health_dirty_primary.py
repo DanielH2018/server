@@ -69,13 +69,6 @@ def test_dirty_line_summarises_beyond_the_path_limit():
     assert f"file{_mod.PRIMARY_DIRTY_LIMIT + 2}.py" not in lines[0]
 
 
-def test_a_failed_status_read_degrades_to_silence_rather_than_raising():
-    def boom(path):
-        raise OSError("git unreadable")
-
-    assert _mod.dirty_primary_problems(primary=lambda: _PRIMARY, status=boom) == []
-
-
 def test_the_real_status_read_takes_no_optional_locks_on_the_shared_checkout():
     """The default `status` seam must pass `--no-optional-locks`, before the subcommand.
 

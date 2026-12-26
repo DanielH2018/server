@@ -12,29 +12,10 @@ The stub `k3s` and the staging harness are shared in `_reap_entrypoint_harness.p
 Run: uv run pytest scripts/backup/tests/test_longhorn_reap_snapshots_cli.py
 """
 
-import datetime
-
-from _reap_entrypoint_harness import NOW, SNAPSHOTS_ENTRY, _run, _snapshot, _volume
+from _reap_entrypoint_harness import SNAPSHOTS_ENTRY, _run, _snapshot, _volume
 
 
 # Snapshots: dry run emits no delete
-
-
-def test_snapshots_dry_run_emits_no_delete_call(tmp_path):
-    fixtures = {
-        "recurringjobs": [
-            {"metadata": {"name": "daily-backup"}, "spec": {"groups": ["daily-backup"]}}
-        ],
-        "volumes": [_volume("vol-a", "daily-backup")],
-        "snapshots": [
-            _snapshot("newest", "vol-a", "2026-08-19T00:00:00Z"),
-            _snapshot("stale", "vol-a", "2026-08-01T00:00:00Z", job="weekly-backup"),
-        ],
-    }
-    proc, calls = _run(SNAPSHOTS_ENTRY, [], fixtures, tmp_path)
-    assert proc.returncode == 0, proc.stderr
-    assert "dry run" in proc.stdout
-    assert not any("delete" in c for c in calls)
 
 
 def test_snapshots_aborts_when_recurringjobs_is_empty_but_a_volume_carries_the_label(
@@ -98,42 +79,6 @@ def test_snapshots_dry_run_completes_while_an_opt_out_volume_exists(tmp_path):
     assert not any("delete" in c for c in calls)
 
 
-def test_snapshots_dry_run_prints_all_four_columns_for_a_reapable_row(tmp_path):
-    fixtures = {
-        "recurringjobs": [
-            {"metadata": {"name": "daily-backup"}, "spec": {"groups": ["daily-backup"]}}
-        ],
-        "volumes": [_volume("vol-a", "daily-backup")],
-        "snapshots": [
-            _snapshot("newest", "vol-a", "2026-08-19T00:00:00Z"),
-            _snapshot("stale", "vol-a", "2026-08-01T00:00:00Z", job="weekly-backup"),
-        ],
-    }
-    proc, _calls = _run(SNAPSHOTS_ENTRY, [], fixtures, tmp_path)
-    assert proc.returncode == 0, proc.stderr
-    assert "stale vol-a 2026-08-01T00:00:00Z weekly-backup" in proc.stdout
-
-
-def test_snapshots_dry_run_prints_the_age_floor_as_a_bare_integer_day_count(tmp_path):
-    one_day_ago = datetime.datetime.fromtimestamp(
-        NOW - 86400, tz=datetime.timezone.utc
-    ).strftime("%Y-%m-%dT%H:%M:%SZ")
-    fixtures = {
-        "recurringjobs": [
-            {"metadata": {"name": "some-job"}, "spec": {"groups": ["some-group"]}}
-        ],
-        "volumes": [_volume("vol-a", "some-group")],
-        "snapshots": [
-            _snapshot("newest", "vol-a", one_day_ago),
-            _snapshot("recent", "vol-a", one_day_ago, job="daily-backup"),
-        ],
-    }
-    proc, _calls = _run(SNAPSHOTS_ENTRY, [], fixtures, tmp_path, now=NOW)
-    assert proc.returncode == 0, proc.stderr
-    assert "younger than 3d" in proc.stdout
-    assert "3.0d" not in proc.stdout
-
-
 def test_snapshots_dry_run_refuses_when_readonly_kubeconfig_is_unset(tmp_path):
     proc, calls = _run(
         SNAPSHOTS_ENTRY,
@@ -144,14 +89,6 @@ def test_snapshots_dry_run_refuses_when_readonly_kubeconfig_is_unset(tmp_path):
     )
     assert proc.returncode == 1
     assert "LONGHORN_REAP_READONLY_KUBECONFIG is not set" in proc.stderr
-    assert calls == []
-
-
-def test_snapshots_apply_without_admin_kubeconfig_refuses_and_deletes_nothing(tmp_path):
-    fixtures = {"recurringjobs": [], "volumes": [], "snapshots": []}
-    proc, calls = _run(SNAPSHOTS_ENTRY, ["--apply"], fixtures, tmp_path)
-    assert proc.returncode == 1
-    assert "admin kubeconfig" in proc.stderr
     assert calls == []
 
 

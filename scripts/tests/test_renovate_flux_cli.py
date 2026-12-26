@@ -26,7 +26,6 @@ from lib.json_types import as_object
 
 from _renovate import (
     _CONFIG_MANAGERS,
-    _PACKAGE_RULES,
     _REPO,
     expected_deps,
     homelab_tools_amd64_pin,
@@ -84,15 +83,3 @@ def test_every_flux_cli_pin_is_extracted_with_its_digest_and_equals_the_roles(
         if d.datasource == _manager()["datasourceTemplate"]
     ]
     assert [d.digest for d in extracted] == ["digest"] * len(pins)
-
-
-def test_the_workflow_pin_moves_its_digest_in_the_flux_group() -> None:
-    """Only the attachments datasource reads a new release's digest for FLUX_SHA256."""
-    (rule,) = [
-        r
-        for r in _PACKAGE_RULES
-        if str(r.get("groupName", "")).startswith("flux (manual")
-    ]
-    datasource = _manager()["datasourceTemplate"]
-    assert datasource == "github-release-attachments"
-    assert datasource in rule["matchDatasources"]

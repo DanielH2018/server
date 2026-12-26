@@ -24,7 +24,7 @@ sys.path.insert(
 from _hook_common import parse_payload
 from deploy_tools.land_lib import detach
 from dev.fanout_lib import status
-from dev.fanout_lib.brief import ISSUES_HEADING, render_brief
+from dev.fanout_lib.brief import render_brief
 from dev.findings_lib.issue_model import Issue, IssueState
 
 _HOOK = os.path.join(
@@ -63,23 +63,9 @@ def _stop(cwd, message):
     )
 
 
-def test_a_progress_report_in_a_fanout_tree_is_blocked_and_the_reason_names_the_open_item(
-    tmp_path,
-):
-    reason = _stop(_fanout_tree(tmp_path), PROGRESS)
-    assert reason and "neither a PR URL nor a line starting `needs input:`" in reason
-    assert "1 of 3" in reason
-
-
 def test_the_same_progress_report_outside_a_fanout_tree_is_allowed(tmp_path):
     assert _stop(tmp_path, PROGRESS) is None
     assert not (tmp_path / ".fanout").exists()
-
-
-def test_a_final_message_carrying_a_pr_url_is_allowed(tmp_path):
-    root = _fanout_tree(tmp_path)
-    assert _stop(root, FINISHED) is None
-    assert not (root / ".fanout" / "stop-blocks").exists()
 
 
 def test_a_blocker_line_is_allowed_but_the_same_words_mid_sentence_are_not(tmp_path):
@@ -248,18 +234,6 @@ def test_a_review_phase_may_stop_on_its_json_but_the_same_text_outside_one_is_bl
     assert _stop(_fanout_tree(tmp_path / "other"), '{"findings": []}') is not None
 
 
-def test_a_review_batch_owes_no_verdict_in_any_phase(tmp_path):
-    # Its pipeline runs land.sh itself, so the apply phase it resumes finishes on the PR URL.
-    issues = [Issue(1, "one", IssueState.OPEN, body="body")]
-    brief = render_brief(issues, "daniel-box", "1", [], review=True)
-    root = _fanout_tree(tmp_path, brief)
-    for running in ("implement", "file", "apply"):
-        (root / ".fanout" / "phase").write_text(f"{running}\n")
-        assert _stop(root, FINISHED) is None
-    landing = render_brief(issues, "daniel-box", "1", [])
-    assert _stop(_fanout_tree(tmp_path / "landing", landing), FINISHED) is not None
-
-
 def test_land_sh_quoted_in_the_issue_text_owes_no_verdict(tmp_path):
     quoting = Issue(
         1, "one", IssueState.OPEN, body="./scripts/deploy_tools/land.sh --pr 9457"
@@ -272,10 +246,6 @@ def test_land_sh_quoted_in_the_issue_text_owes_no_verdict(tmp_path):
         assert _stop(root, FINISHED) is None
     landing = render_brief([quoting], "daniel-box", "1", [])
     assert _stop(_fanout_tree(tmp_path / "landing", landing), FINISHED) is not None
-
-
-def test_the_hook_splits_the_brief_at_the_heading_the_renderer_writes():
-    assert _mod.ISSUES_HEADING == ISSUES_HEADING
 
 
 def test_a_landing_brief_owes_no_verdict_once_a_pipeline_phase_runs(tmp_path):

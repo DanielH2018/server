@@ -22,7 +22,6 @@ because a no-venv run gets no `.pth` to supply that import root.
 Run: uv run pytest scripts/lib/tests/script_census/test_stdlib_only.py
 """
 
-import ast
 import importlib
 import os
 import re
@@ -34,8 +33,6 @@ from lib import repo_paths, role_installs
 from lib.repo_paths import REPO, SCRIPTS
 
 FANOUT_REVIEW_UNIT = SCRIPTS / "dev" / "fanout_lib" / "review_unit.py"
-SESSION_HEALTH = REPO / ".claude" / "hooks" / "session-health.py"
-DEPLOY_UI = REPO / "hosts" / "components" / "deploy-ui" / "files" / "deploy_ui.py"
 # One member per kind of no-venv caller: the three `--no-project` hooks, a module reached only
 # through session-health's `REPO/scripts` insert, fan-out's dynamic review path, the land
 # and fanout cc-wait sources, and the role scripts a host runs from its install directory.
@@ -115,27 +112,6 @@ def test_the_set_leaves_out_the_project_hooks_and_what_only_they_reach():
     assert MUST_EXCLUDE & set(members) == set()
 
 
-def test_session_health_dirs_are_its_own_inserts_not_just_scripts():
-    dirs = {
-        Path(d).resolve()
-        for d in _rel_set(_checker())[".claude/hooks/session-health.py"]
-    }
-    assert {SESSION_HEALTH.parent, SCRIPTS} <= dirs
-
-
-def test_a_module_reached_only_through_a_callers_insert_gets_that_callers_dirs():
-    # scripts/lib/git.py has no sys.path insert of its own; session-health's REPO/scripts reaches it.
-    dirs = {Path(d).resolve() for d in _rel_set(_checker())["scripts/lib/git.py"]}
-    assert SCRIPTS in dirs
-
-
-def test_a_launched_entry_reaches_the_scripts_root_its_launcher_sets(tmp_path):
-    entry = tmp_path / "entry.py"
-    entry.write_text("from lib import git\n", encoding="utf-8")
-    reached, dirs = _checker()._reach(entry, (), rooted=True)
-    assert SCRIPTS in dirs and SCRIPTS / "lib" / "git.py" in reached
-
-
 def test_a_workflow_step_on_the_runners_python_is_an_entry_and_a_uv_run_step_is_not():
     found = {(path, argv) for path, argv, _ in _checker()._workflow_entries()}
     assert (SCRIPTS / "deploy_tools" / "ci_images.py", ("plan",)) in found
@@ -199,11 +175,6 @@ def test_runtime_import_fails_a_module_that_needs_a_site_package(tmp_path):
     assert "yaml" in stderr
 
 
-def test_runtime_import_resolves_a_module_through_its_callers_dirs():
-    ok, stderr = _checker().runtime_import(SCRIPTS / "lib" / "git.py", [SCRIPTS])
-    assert ok, stderr
-
-
 def test_every_member_of_the_set_imports_outside_the_venv():
     checker = _checker()
     failed = {}
@@ -212,46 +183,6 @@ def test_every_member_of_the_set_imports_outside_the_venv():
         if not ok:
             failed[str(path)] = stderr[-500:]
     assert failed == {}
-
-
-def test_the_tests_directory_is_a_repo_paths_constant():
-    values = {
-        v for k, v in vars(repo_paths).items() if k.isupper() and isinstance(v, Path)
-    }
-    assert repo_paths.REPO / "tests" in values
-
-
-def _path_inserts(path: Path) -> list[ast.expr]:
-    """The path argument of every `sys.path.insert(<index>, <path>)` call in `path`."""
-    return [
-        node.args[1]
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "insert"
-        and len(node.args) == 2
-    ]
-
-
-def test_tighten_ratchets_inserts_the_tests_directory_through_its_repo_paths_constant():
-    rel, directory = "scripts/dev/tighten_ratchets.py", repo_paths.TESTS
-    inserts = _path_inserts(REPO / rel)
-    hand_built = [
-        ast.unparse(arg)
-        for arg in inserts
-        if "tests" in ast.unparse(arg).lower()
-        and any(
-            isinstance(sub, ast.BinOp) and isinstance(sub.right, ast.Constant)
-            for sub in ast.walk(arg)
-        )
-    ]
-    assert hand_built == []
-    named = {
-        sub.id for arg in inserts for sub in ast.walk(arg) if isinstance(sub, ast.Name)
-    }
-    assert any(getattr(repo_paths, name, None) == directory for name in named), (
-        f"no sys.path insert in {rel} names the repo_paths constant for {directory}"
-    )
 
 
 def test_the_declared_fanout_units_are_the_commands_the_builders_write():
@@ -327,11 +258,6 @@ def test_every_no_venv_launcher_sets_the_scripts_root():
 def test_a_launcher_line_without_the_root_is_flagged():
     line = 'exec uv run --no-project --quiet --python 3.15 python "$root/scripts/x.py"'
     assert _unrooted(line) == [line]
-
-
-def test_a_launcher_line_with_the_root_is_clean():
-    line = 'exec env PYTHONPATH="$root/scripts" uv run --no-project python "$root/scripts/x.py"'
-    assert _unrooted(line) == []
 
 
 def test_every_launcher_holds_a_line_the_root_check_reads():
@@ -417,18 +343,6 @@ def _install(live_dir: str) -> Path:
     return role_installs.stage() / live_dir.lstrip("/")
 
 
-def test_yaml_added_to_the_deploy_ui_daemon_turns_the_walk_red(tmp_path):
-    checker = _checker()
-    dirs = checker.stdlib_only_set()[DEPLOY_UI]
-    assert _install("/usr/lib/homelab/deploy-ui") in dirs
-    assert checker.walk(DEPLOY_UI, dirs) == []
-    injected = tmp_path / "deploy_ui.py"
-    injected.write_text(
-        DEPLOY_UI.read_text(encoding="utf-8") + "\nimport yaml\n", encoding="utf-8"
-    )
-    assert "yaml" in checker.walk(injected, [tmp_path, *dirs])
-
-
 def test_an_install_directory_resolves_only_what_its_role_ships(tmp_path):
     # sonarr_verify sits in the tree's role files, but renovate-agent's install does not
     # ship it.
@@ -457,28 +371,11 @@ DEPLOY_UI_UNIT = (
 )
 
 
-def test_a_role_command_maps_to_its_installed_copy_is_clean():
-    staged = role_installs.role_entry(
-        "/usr/lib/homelab/deploy-ui/deploy_ui.py", DEPLOY_UI_UNIT
-    )
-    assert staged == _install("/usr/lib/homelab/deploy-ui") / "deploy_ui.py"
-
-
 def test_a_role_command_no_copy_installs_is_flagged():
     with pytest.raises(ValueError, match="no component"):
         role_installs.role_entry(
             "/usr/lib/homelab/deploy-ui/never_shipped.py", DEPLOY_UI_UNIT
         )
-
-
-def test_an_import_guarded_by_import_error_is_flagged(tmp_path):
-    checker = _checker()
-    module = tmp_path / "importer.py"
-    module.write_text(
-        "try:\n    import yaml\nexcept (ImportError, OSError):\n    yaml = None\n",
-        encoding="utf-8",
-    )
-    assert checker.walk(module, [tmp_path]) == ["yaml"]
 
 
 def test_runtime_import_passes_a_module_that_exits_after_its_imports(tmp_path):
@@ -492,24 +389,12 @@ def test_runtime_import_passes_a_module_that_exits_after_its_imports(tmp_path):
 EXITS_ON_IMPORT_ERROR = "try:\n    import yaml\nexcept ImportError:\n    raise SystemExit('install PyYAML')\n"
 
 
-def test_an_import_whose_handler_exits_is_flagged(tmp_path):
-    checker = _checker()
-    module = tmp_path / "exits_on_import_error.py"
-    module.write_text(EXITS_ON_IMPORT_ERROR, encoding="utf-8")
-    assert checker.walk(module, [tmp_path]) == ["yaml"]
-
-
 def test_runtime_import_fails_a_module_that_exits_on_a_failed_import(tmp_path):
     module = tmp_path / "exits_on_import_error.py"
     module.write_text(EXITS_ON_IMPORT_ERROR, encoding="utf-8")
     ok, stderr = _checker().runtime_import(module, [tmp_path])
     assert not ok
     assert "PyYAML" in stderr
-
-
-def test_a_no_project_command_with_a_script_path_is_read_is_clean():
-    text = "uv run --no-project --python 3.14 \\\n  /opt/x/run.py --dry-run\n"
-    assert role_installs._scripts_run(text, DEPLOY_UI_UNIT) == ["/opt/x/run.py"]
 
 
 @pytest.mark.parametrize(

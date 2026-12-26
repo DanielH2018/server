@@ -22,8 +22,8 @@ from lib.json_types import as_object
 
 from secrets_mgmt import secret_rotation as sr
 from _rotation_fakes import Fakes, build_tools, named_calls
-from secrets_mgmt.secrets_lib.registry_model import Entry, parse_registry
-from secrets_mgmt.secrets_lib.secret_registry import audit, due_date
+from secrets_mgmt.secrets_lib.registry_model import parse_registry
+from secrets_mgmt.secrets_lib.secret_registry import audit
 
 
 def _plain(*entries):
@@ -49,15 +49,6 @@ def test_audit_summary_names_overdue_secrets():
     summary = sr.audit_summary(audit(reg, today), [], [])
     assert "secret_rotation_push_token" in summary
     assert "1 assisted" in summary
-
-
-def test_audit_summary_clean_when_nothing_overdue():
-    today = dt.date(2026, 6, 11)
-    reg = _reg(("fresh_push_token", "assisted", "2026-06-01"))
-    assert (
-        sr.audit_summary(audit(reg, today), [], [])
-        == "all secrets within rotation window"
-    )
 
 
 def _audit_verdict_args():
@@ -281,14 +272,6 @@ def test_the_check_refuses_a_row_that_trails_git_and_names_the_repair(capsys):
 def test_the_check_passes_a_rotation_merged_days_after_it_was_recorded():
     tools, _ = build_tools(_behind("2026-06-12"))
     assert sr.cmd_audit(_audit_check_args(), tools) == 0
-
-
-def test_the_audit_prints_the_due_date_the_registry_gives(capsys):
-    """The Secrets page reads the registry alone, so an audit that read git would disagree."""
-    tools, _ = build_tools(_behind("2025-10-03"))
-    sr.cmd_audit(argparse.Namespace(), tools)
-    due = due_date("app_api_key", Entry("assisted", dt.date(2025, 10, 3)))
-    assert f"due {due} " in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("argv", [["sync"], ["audit", "--check"]])

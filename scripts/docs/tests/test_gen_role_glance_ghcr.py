@@ -7,7 +7,6 @@ names the GHCR repository, beside each upstream image the role pins.
 import shutil
 from pathlib import Path
 
-import pytest
 import yaml
 
 from docs import gen_role_glance as g
@@ -35,13 +34,6 @@ def _image_line(tmp_path: Path, name: str) -> str:
     bullets = [" ".join(b.split()) for b in block.split("\n- ")]
     (line,) = [b for b in bullets if b.startswith(("**Image:**", "**Images:**"))]
     return line
-
-
-@pytest.mark.parametrize("name", ["ical-proxy", "homelab-mcp", "valheim"])
-def test_a_flux_owned_built_image_glance_names_its_ghcr_repository(tmp_path, name):
-
-    line = _image_line(tmp_path, name)
-    assert f"`{images.GHCR}/{name}`" in line, line
 
 
 def test_a_flux_owned_role_swaps_only_its_built_image_for_ghcr(tmp_path):

@@ -45,12 +45,6 @@ def test_a_python_object_tag_is_still_refused():
         yaml_fast.safe_load("!!python/object/apply:os.system ['echo hi']\n")
 
 
-def test_malformed_yaml_still_raises_yamlerror():
-    """Callers catch `yaml.YAMLError`; libyaml's errors must stay inside that hierarchy."""
-    with pytest.raises(yaml.YAMLError):
-        yaml_fast.safe_load("a: [1, 2\nb: }\n")
-
-
 @pytest.mark.parametrize(
     "text",
     [

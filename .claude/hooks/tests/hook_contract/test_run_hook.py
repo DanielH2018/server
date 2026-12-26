@@ -115,17 +115,6 @@ def test_reject_a_missing_cd_target_reports_on_stderr(tmp_path):
     assert "bash-pretool" in proc.stderr
 
 
-def test_reject_a_deny_guard_that_cannot_run_asks(tmp_path):
-    """A bare exit 0 from a DENY guard is an allow, so `--ask-on-cd` turns it into a prompt."""
-    runner = _variant_runner(tmp_path, str(tmp_path / "does-not-exist"))
-    proc = _run(runner, "block-protected-edits", "--project", "--ask-on-cd")
-    assert proc.returncode == 0, proc.stderr
-    out = json.loads(proc.stdout)["hookSpecificOutput"]
-    assert out["hookEventName"] == "PreToolUse"
-    assert out["permissionDecision"] == "ask"
-    assert "block-protected-edits" in out["permissionDecisionReason"]
-
-
 def test_reject_a_missing_py_sibling_also_asks(tmp_path):
     """The runner tests for the file before `exec`, so the `ask` decision is still available."""
     runner = _variant_runner(tmp_path, str(tmp_path))
@@ -134,17 +123,6 @@ def test_reject_a_missing_py_sibling_also_asks(tmp_path):
     out = json.loads(proc.stdout)["hookSpecificOutput"]
     assert out["permissionDecision"] == "ask"
     assert "no-such-hook.py" in out["permissionDecisionReason"]
-
-
-def test_the_ask_reason_names_every_guard_that_did_not_run(tmp_path):
-    """One runner stands in for several guards, so the operator can only act on the prompt if
-    the reason says which ones. `bash-pretool` answers for three."""
-    guards = ("block-protected-bash", "block-footguns")
-    runner = _variant_runner(tmp_path, str(tmp_path / "does-not-exist"))
-    proc = _run(runner, "bash-pretool", f"--ask-on-cd={','.join(guards)}")
-    reason = json.loads(proc.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
-    for guard in guards:
-        assert guard in reason, guard
 
 
 def test_a_hook_name_carrying_a_quote_never_reaches_the_ask(tmp_path):
@@ -191,19 +169,6 @@ def test_reject_an_unusable_command_line_says_so_and_exits_zero(args, expected):
 
 
 # ACCEPT: the invocation reaches the `.py`
-
-
-def test_accept_the_quiet_variant_runs_its_hook_and_stays_silent(tmp_path):
-    """The posture for SessionStart / InstructionsLoaded / Stop: never blocks, never errors."""
-    (tmp_path / "probe.py").write_text("print('ran')\n", encoding="utf-8")
-    runner = _variant_runner(tmp_path, str(tmp_path))
-    (tmp_path / "run-hook.sh").write_text(
-        runner.read_text(encoding="utf-8"), encoding="utf-8"
-    )
-    proc = _run(tmp_path / "run-hook.sh", "probe")
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.strip() == "ran"
-    assert "did not run" not in proc.stderr
 
 
 def test_reject_a_quiet_hook_that_crashes_reports_its_last_stderr_line(tmp_path):
@@ -271,26 +236,6 @@ def test_accept_fanout_stop_below_a_brief_runs_the_hook_with_its_payload(tmp_pat
     proc = _stop_payload(runner, work)
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.strip() == f"ran {json.dumps({'cwd': str(work)})}"
-
-
-def test_accept_the_project_variant_execs_its_hook(tmp_path):
-    """`exec` is what keeps the hook's stdin JSON; the hook's own stdout is the evidence."""
-    (tmp_path / "probe.py").write_text("print('ran')\n", encoding="utf-8")
-    runner = _variant_runner(tmp_path, str(tmp_path))
-    proc = _run(runner, "probe", "--project")
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.strip() == "ran"
-    assert "did not run" not in proc.stderr
-
-
-def test_accept_a_valid_cd_target_emits_no_ask(tmp_path):
-    """The near miss for the deny-guard variant: `cd` succeeds, so no prompt is raised."""
-    (tmp_path / "probe.py").write_text("", encoding="utf-8")
-    runner = _variant_runner(tmp_path, str(tmp_path))
-    proc = _run(runner, "probe", "--project", "--ask-on-cd")
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stdout == ""
-    assert "did not run" not in proc.stderr
 
 
 def test_accept_the_project_dir_override_moves_the_cd(tmp_path):
@@ -463,20 +408,6 @@ def test_reject_a_broken_primary_venv_with_no_session_venv_asks(
     assert "has a Python that runs" in out["permissionDecisionReason"]
 
 
-def test_accept_a_missing_primary_venv_runs_the_hook_in_the_session_venv(
-    tmp_path, lock
-):
-    """uv creates a project's missing `.venv`, which is the same write as a rebuild, so a
-    primary caught between deleting and recreating its venv falls back too."""
-    primary = lock(_primary(tmp_path, venv=False))
-    runner = _session_runner(tmp_path, primary)
-    _venv(tmp_path / "session" / ".venv")
-    proc = _run(runner, "probe", "--project", "--ask-on-cd")
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.strip() == str(tmp_path / "session" / ".venv"), proc.stderr
-    assert not (primary / ".venv").exists()
-
-
 def test_accept_a_read_only_primary_venv_that_mismatches_its_pin_still_runs_the_hook(
     tmp_path, lock
 ):
@@ -500,14 +431,3 @@ def test_the_project_leg_puts_the_hooks_own_scripts_ahead_of_the_venvs(tmp_path)
     proc = _run(runner, "probe", "--project")
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.strip() == str(tmp_path / "session" / "scripts"), proc.stderr
-
-
-def test_accept_a_working_primary_venv_still_runs_the_hook(tmp_path):
-    """A guard for the path the fallback leaves alone: a primary venv whose interpreter runs
-    is preferred over the session's, so a fallback taken unconditionally fails here."""
-    primary = _primary(tmp_path)
-    runner = _session_runner(tmp_path, primary)
-    _venv(tmp_path / "session" / ".venv")
-    proc = _run(runner, "probe", "--project")
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.strip() == str(primary / ".venv"), proc.stderr

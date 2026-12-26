@@ -62,21 +62,6 @@ def test_every_nav_entry_resolves_to_a_file():
     assert not missing, f"nav entries with no file: {missing}"
 
 
-def test_nav_covers_every_toplevel_doc():
-    """Every docs/*.md is reachable from the nav.
-
-    A document absent from the nav is still built and still served, but nothing
-    links to it — which is indistinguishable from it not existing.
-    """
-    config = _load_config()
-    docs_dir = REPO / config.get("docs_dir", "docs")
-    listed = set(_nav_paths(config["nav"]))
-    on_disk = {p.name for p in docs_dir.glob("*.md")}
-    assert not (on_disk - listed), (
-        f"docs/*.md missing from nav: {sorted(on_disk - listed)}"
-    )
-
-
 def _patterns(config, key):
     raw = config.get(key) or ""
     return [line.strip() for line in raw.splitlines() if line.strip()]

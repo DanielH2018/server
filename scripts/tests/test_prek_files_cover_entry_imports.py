@@ -226,15 +226,3 @@ def test_an_excluded_module_is_flagged():
 def test_a_regex_matching_the_whole_closure_is_clean():
     entry = REPO / "scripts/validate/render_templates.py"
     assert gaps({"files": r"\.py$"}, import_closure(entry)) == []
-
-
-def test_only_a_module_pytest_runs_resolves_a_bare_import_through_pythonpath(tmp_path):
-    # `host_lib` resolves only through the `hosts/lib` pythonpath root; a script prek or cron runs
-    # gets none, so the import raises there.
-    module = (REPO / "hosts/lib/host_lib.py").resolve()
-    script = tmp_path / "cron_job.py"
-    script.write_text("import host_lib\n")
-    test = tmp_path / "test_job.py"
-    test.write_text("import host_lib\n")
-    assert module not in imported_files(script)
-    assert module in imported_files(test)

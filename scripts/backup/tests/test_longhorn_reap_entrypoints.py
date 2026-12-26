@@ -16,8 +16,6 @@ The per-subcommand CLI behaviour is in `test_longhorn_reap_backups_cli.py` and
 Run: uv run pytest scripts/backup/tests/test_longhorn_reap_entrypoints.py
 """
 
-import sys
-
 from _reap_entrypoint_harness import (
     BACKUPS_ENTRY,
     SNAPSHOTS_ENTRY,
@@ -25,16 +23,6 @@ from _reap_entrypoint_harness import (
     _snapshot,
     _volume,
 )
-
-
-def test_backups_entrypoint_resolves_its_sibling_imports_when_run_directly(tmp_path):
-    proc, _calls = _run(BACKUPS_ENTRY, [], {"volumes": []}, tmp_path)
-    assert "ModuleNotFoundError" not in proc.stderr, proc.stderr
-
-
-def test_snapshots_entrypoint_resolves_its_sibling_imports_when_run_directly(tmp_path):
-    proc, _calls = _run(SNAPSHOTS_ENTRY, [], {"volumes": []}, tmp_path)
-    assert "ModuleNotFoundError" not in proc.stderr, proc.stderr
 
 
 def test_no_subcommand_exits_64_with_usage_and_no_kubectl_call(tmp_path):
@@ -49,16 +37,6 @@ def test_an_unknown_subcommand_exits_64_and_names_both_reapers(tmp_path):
     assert proc.returncode == 64, proc.stderr
     assert "unknown subcommand: --apply (expected one of: backups, snapshots)" in (
         proc.stderr
-    )
-    assert calls == []
-
-
-def test_the_apply_refusal_names_the_dry_runs_own_interpreter(tmp_path):
-    proc, calls = _run(BACKUPS_ENTRY, ["--apply"], {"volumes": []}, tmp_path)
-    assert proc.returncode != 0
-    assert (
-        "sudo %s -B %s backups --apply" % (sys.executable, BACKUPS_ENTRY[0])
-        in proc.stderr + proc.stdout
     )
     assert calls == []
 

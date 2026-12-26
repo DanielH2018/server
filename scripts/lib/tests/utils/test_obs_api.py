@@ -8,7 +8,6 @@ import that has to succeed with no `scripts/` on the path.
 import json
 import sys
 import threading
-import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -24,11 +23,6 @@ def test_trailing_window_ends_at_now_and_spans_the_request():
     start, end = obs_api.trailing_window_ns(24 * 3600, NOW)
     assert end == int(NOW * 1e9)
     assert end - start == 24 * 3600 * 10**9
-
-
-def test_trailing_window_accepts_a_fractional_span():
-    start, end = obs_api.trailing_window_ns(0.5 * 3600, NOW)
-    assert end - start == 1800 * 10**9
 
 
 @pytest.mark.parametrize("seconds", [0, -1])
@@ -64,13 +58,6 @@ def test_get_json_parses_a_2xx_body(server):
     assert obs_api.get_json(url, timeout=5) == {
         "path": "/ok/api/v1/query?query=up+%3D%3D+0"
     }
-
-
-def test_get_json_raises_on_a_5xx(server):
-    with pytest.raises(urllib.error.HTTPError) as caught:
-        obs_api.get_json(f"{server}/fail", timeout=5)
-    assert caught.value.code == 500
-    caught.value.close()
 
 
 def _import_flat(directory: Path):

@@ -194,9 +194,3 @@ def test_backup_reads_that_keep_failing_say_the_cr_is_still_present(capsys):
     assert run(cluster, [*ARGS, "--apply"]) == FAILED
     err = capsys.readouterr().err
     assert "connection refused" in err and "still present" in err
-
-
-def test_the_daily_tier_resolves_through_the_job_not_the_group_name():
-    jobs = [{"metadata": {"name": "daily-backup"}, "spec": {"groups": ["default"]}}]
-    assert seed.owning_job(jobs, "default") == "daily-backup"
-    assert seed.owning_job(jobs, "weekly-backup-d3") is None

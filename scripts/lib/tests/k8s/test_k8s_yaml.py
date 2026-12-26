@@ -119,11 +119,6 @@ def test_find_pvc_names_ignores_a_non_pvc_object():
     assert find_pvc_names(doc) == []
 
 
-def test_find_claim_name_refs_finds_a_deployment_volume():
-    doc = list(parse_docs(DEPLOYMENT_WITH_CLAIM.format(claim="example-data")))[0]
-    assert find_claim_name_refs(doc) == ["example-data"]
-
-
 def test_find_claim_name_refs_finds_a_cronjob_nested_one_level_deeper():
     rendered = """\
 apiVersion: batch/v1

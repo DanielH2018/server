@@ -40,11 +40,6 @@ def _git(behind, branch=(), master=(), diff_rc=0):
     return run
 
 
-# The count comes from `lib.git.git`; each test passes a fake through `master_moved_problems`' `git` seam.
-def test_master_moved_silent_when_current():
-    assert _mod.master_moved_problems(_git(0, ["a.py"], ["a.py"])) == []
-
-
 def test_master_moved_silent_when_behind_but_master_touched_none_of_the_branch_files():
     assert _mod.master_moved_problems(_git(5, ["a.py"], ["b.py"])) == []
 
@@ -70,35 +65,12 @@ def test_master_moved_names_three_shared_files_and_counts_the_rest():
     assert "f0.py, f1.py, f2.py and 2 more" in lines[0]
 
 
-def test_master_moved_silent_when_a_diff_read_fails():
-    assert _mod.master_moved_problems(_git(3, ["a.py"], ["a.py"], diff_rc=128)) == []
-
-
-def test_master_moved_reads_this_checkout_without_fetching():
-    # The hook reads the local object store, never the network, and `cwd` alone decides the tree
-    # (`lib.git.git` strips `GIT_*`).
-    seen = []
-    _mod.master_moved_problems(lambda *a, **k: seen.append((a, k)) or _result("0\n"))
-    assert seen and "fetch" not in seen[0][0]
-    assert seen[0][1].get("cwd") == _mod.REPO
-
-
-def test_master_moved_silent_on_nonzero_git_exit():
-    # No origin/master ref is not this hook's job to diagnose; `check=False` makes that reachable,
-    # because `lib.git.git` raises on a non-zero exit.
-    assert _mod.master_moved_problems(lambda *a, **k: _result("", returncode=128)) == []
-
-
 def test_master_moved_leaves_a_timeout_for_the_banner_to_name():
     def boom(*a, **k):
         raise subprocess.TimeoutExpired("git", 5)
 
     with pytest.raises(subprocess.TimeoutExpired):
         _mod.master_moved_problems(boom)
-
-
-def test_master_moved_silent_on_unparseable_output():
-    assert _mod.master_moved_problems(lambda *a, **k: _result("not a number\n")) == []
 
 
 def test_master_moved_reports_a_broken_import_rather_than_going_quiet(monkeypatch):

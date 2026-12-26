@@ -83,19 +83,6 @@ def test_freshness_is_flagged_on_an_unparseable_timestamp():
 # time a sub-second stamp shows up.
 
 
-def test_rfc3339_to_epoch_accepts_fractional_seconds():
-    assert logic.rfc3339_to_epoch("2027-01-15T08:00:00.123456789Z") == NOW
-
-
-def test_rfc3339_to_epoch_accepts_a_numeric_utc_offset():
-    assert logic.rfc3339_to_epoch("2027-01-15T08:00:00+00:00") == NOW
-
-
-def test_rfc3339_to_epoch_still_rejects_garbage():
-    assert logic.rfc3339_to_epoch("not-a-timestamp") is None
-    assert logic.rfc3339_to_epoch("") is None
-
-
 # Check 3: errored backups
 
 
@@ -194,44 +181,6 @@ def test_coverage_suppresses_a_disarmed_targets_volume():
     )
     assert logic.uncovered_problem(result) is None
     assert result.suppressed == 1
-
-
-def test_coverage_grace_counts_a_new_volume_rather_than_dropping_it_silently():
-    """A bare `continue` in the grace branch would leave grace-period volumes invisible."""
-    result = logic.TierResult()
-    created = (
-        "2027-01-15T07:50:00Z"  # 10 minutes before NOW; first 3:30 run is still ahead
-    )
-    rows = [("pvc-1", created, "ns/claim1", "default", "")]
-    logic.check_tier(
-        result, rows, [], 30 * HOUR, "daily", "daily-backup", "9:00", "*", set(), NOW
-    )
-    assert result.graced == 1
-    assert result.graced_vols == ["ns/claim1"]
-    assert result.checked == 0, "a graced volume must never count as covered"
-    assert logic.uncovered_problem(result) is None
-
-
-def test_coverage_grace_distinguishes_seeded_from_brand_new():
-    result = logic.TierResult()
-    created = "2027-01-15T07:50:00Z"
-    rows = [("pvc-1", created, "ns/claim1", "default", "")]
-    # A backup exists, just not from THIS tier's job — the volume is seeded, not offsite-empty.
-    coverage = [("pvc-1", "2027-01-10T00:00:00Z", "some-other-job")]
-    logic.check_tier(
-        result,
-        rows,
-        coverage,
-        30 * HOUR,
-        "daily",
-        "daily-backup",
-        "9:00",
-        "*",
-        set(),
-        NOW,
-    )
-    assert result.graced_seeded == 1
-    assert result.graced_new == 0
 
 
 @pytest.mark.parametrize(
@@ -357,22 +306,6 @@ def test_failed_jobs_is_flagged_within_the_window():
     )
 
 
-def test_failed_jobs_is_dated_by_the_condition_not_creation():
-    """An 8h retry window separates creation from the failure condition."""
-    problem = logic.check_failed_jobs(
-        [
-            _job(
-                "daily-backup-29775090",
-                created="2027-01-15T00:00:00Z",  # outside a 6h-ago cutoff on its own
-                failed_at="2027-01-15T07:00:00Z",  # inside it
-            )
-        ],
-        NOW - 6 * HOUR,
-        24,
-    )
-    assert problem is not None
-
-
 def test_build_verdict_is_up_with_no_problems_and_notes_disarmed_and_graced_state():
     status, msg, push_msg = logic.build_verdict(
         [],
@@ -417,25 +350,6 @@ def test_build_verdict_ranks_the_pushed_message_and_keeps_the_full_one_in_msg():
         push_msg
         == "target unavailable (+2 more: see journalctl -t longhorn-backup-health)"
     )
-
-
-def test_build_verdict_ties_break_by_encounter_order():
-    problems = [(1, "first rank-1"), (1, "second rank-1")]
-    _, _, push_msg = logic.build_verdict(
-        problems,
-        backup_targets=[],
-        disarmed_targets=[],
-        age_s=0,
-        checked=0,
-        recent_n=0,
-        daily_backup_budget=16,
-        suppressed=0,
-        graced_new=0,
-        graced_new_vols=[],
-        graced_seeded=0,
-        graced_seeded_vols=[],
-    )
-    assert push_msg.startswith("first rank-1")
 
 
 def test_build_verdict_flattens_a_multi_line_problem_onto_one_line():

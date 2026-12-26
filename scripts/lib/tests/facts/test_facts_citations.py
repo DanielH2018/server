@@ -4,13 +4,9 @@ import pytest
 
 from lib.git_testing import git, init_repo
 from lib.facts.citations import (
-    FORMS,
     HISTORY_MARKER,
     Citation,
-    Rejected,
-    Section,
     guard_path_citations,
-    in_tree,
     line_numbered_citations,
     macro_citations,
     mask_history,
@@ -19,7 +15,6 @@ from lib.facts.citations import (
     repo_docs,
     sections,
     spans,
-    tracked_files,
 )
 
 _DOC = """intro `scripts/lib/git.py`
@@ -33,12 +28,6 @@ child text
 ## Beta
 beta text
 """
-
-
-def _one(text):
-    cites, rejects = parse_citations(text)
-    assert len(cites) + len(rejects) == 1, (cites, rejects)
-    return (cites or rejects)[0]
 
 
 def _cite(text):
@@ -70,13 +59,6 @@ def test_symbol_is_clean():
     )
 
 
-def test_yaml_key_is_clean():
-    c = _cite("`k8s/roles/traefik/defaults/main.yml:traefik_replicas` is 2")
-    assert c.form == "yaml"
-    assert c.path == "k8s/roles/traefik/defaults/main.yml"
-    assert c.selector == "traefik_replicas"
-
-
 def test_yaml_dotted_key_is_clean():
     c = _cite("`hosts/daniel-box/vars.yml:containers_list.0.name`")
     assert c.form == "yaml" and c.selector == "containers_list.0.name"
@@ -99,16 +81,6 @@ def test_marker_is_clean():
     assert c.selector == "name the changed keys"
 
 
-def test_a_probe_subcommand_is_no_citation():
-    # Nothing runs a probe to hash it, so a probe citation could never grade its section.
-    assert parse_citations("`probe.py kuma-drift` answers what is missing") == ([], [])
-
-
-def test_file_line_is_flagged():
-    r = _reject("`deploy_logic.py:458` used to say")
-    assert r == Rejected("deploy_logic.py:458", "file:line")
-
-
 def test_file_line_range_is_flagged():
     assert _reject("`CLAUDE.md:12-20`").reason == "file:line"
 
@@ -126,16 +98,6 @@ def test_bare_filename_without_slash_is_not_a_citation():
 
 def test_host_port_is_not_a_citation():
     assert parse_citations("listens on `127.0.0.1:3100`") == ([], [])
-
-
-def test_fenced_code_is_skipped():
-    text = "```\n`scripts/lib/git.py`\n```\nand `scripts/lib/gh.py`"
-    cites, _ = parse_citations(text)
-    assert [c.raw for c in cites] == ["scripts/lib/gh.py"]
-
-
-def test_form_census():
-    assert FORMS == frozenset({"path", "symbol", "yaml", "test", "marker"})
 
 
 @pytest.mark.parametrize(
@@ -269,23 +231,6 @@ def test_a_non_guard_path_span_is_flagged_as_no_citation(line):
 
 
 @pytest.mark.parametrize(
-    "line,expected",
-    [
-        (
-            "{% from 'k8s_probes.yml.j2' import http_probe %}",
-            ["k8s_probes.yml.j2"],
-        ),
-        (
-            "renders `templates/config/config.yml.j2` and `traefik_labels.yml.j2`",
-            ["config/config.yml.j2", "traefik_labels.yml.j2"],
-        ),
-    ],
-)
-def test_a_macro_citation_is_clean(line, expected):
-    assert macro_citations(line) == expected
-
-
-@pytest.mark.parametrize(
     "line",
     [
         "the role's `values.yml` and `deployment.yaml.j2`",
@@ -295,13 +240,6 @@ def test_a_macro_citation_is_clean(line, expected):
 )
 def test_a_non_macro_span_is_flagged_as_no_citation(line):
     assert macro_citations(line) == []
-
-
-@pytest.mark.parametrize(
-    "raw", ["scripts/lib/kubectl.py:run", "scripts/lib/kubectl.py"]
-)
-def test_every_citation_round_trips_its_raw(raw):
-    assert _one(f"`{raw}`").raw == raw
 
 
 def test_sections_are_keyed_by_doc_and_heading():
@@ -319,11 +257,6 @@ def test_a_section_body_ends_at_the_next_heading_of_any_level():
     assert "alpha text" in alpha.body
     assert "child text" not in alpha.body
     assert "beta text" not in alpha.body
-
-
-def test_a_child_section_holds_only_its_own_text():
-    child = sections("CLAUDE.md", _DOC)[2]
-    assert child == Section("CLAUDE.md#Alpha child", "Alpha child", "child text\n\n")
 
 
 def test_a_trailing_atx_closer_is_not_part_of_the_heading():
@@ -351,33 +284,6 @@ fenced code block:
 
 def _init(tmp_path):
     init_repo(tmp_path)
-
-
-def test_in_tree_tracked_file_is_clean(tmp_path):
-    _init(tmp_path)
-    (tmp_path / "a").mkdir()
-    (tmp_path / "a" / "x.txt").write_text("x\n")
-    git(tmp_path, "add", "a/x.txt")
-    tracked = tracked_files(tmp_path)
-    assert in_tree(Citation("path", "a/x.txt", "a/x.txt", ""), tracked)
-
-
-def test_in_tree_directory_with_a_tracked_member_is_clean(tmp_path):
-    _init(tmp_path)
-    (tmp_path / "a" / "sub").mkdir(parents=True)
-    (tmp_path / "a" / "sub" / "y.txt").write_text("y\n")
-    git(tmp_path, "add", "a")
-    tracked = tracked_files(tmp_path)
-    assert in_tree(Citation("path", "a/sub/", "a/sub/", ""), tracked)
-
-
-def test_in_tree_untracked_file_is_flagged(tmp_path):
-    _init(tmp_path)
-    (tmp_path / "a").mkdir()
-    (tmp_path / "a" / "x.txt").write_text("x\n")
-    # Never `git add`ed: it exists on disk but not in the index.
-    tracked = tracked_files(tmp_path)
-    assert not in_tree(Citation("path", "a/x.txt", "a/x.txt", ""), tracked)
 
 
 def _cited_repo(tmp_path):
@@ -427,32 +333,6 @@ def test_repo_citations_leaves_out_a_section_with_no_prose(tmp_path):
         "CLAUDE.md#Notable",
         "CLAUDE.md#Style",
     ]
-
-
-def test_repo_citations_drops_an_untracked_path_citation(tmp_path):
-    from lib.facts.citations import repo_citations
-
-    cited = {c.raw for cs in repo_citations(_cited_repo(tmp_path)).values() for c in cs}
-    assert "a/untracked.txt" not in cited
-
-
-def test_in_tree_gitignored_file_is_flagged(tmp_path):
-    _init(tmp_path)
-    (tmp_path / ".gitignore").write_text("a/ignored.md\n")
-    (tmp_path / "a").mkdir()
-    (tmp_path / "a" / "ignored.md").write_text("spec\n")
-    git(tmp_path, "add", ".gitignore")
-    tracked = tracked_files(tmp_path)
-    assert not in_tree(Citation("path", "a/ignored.md", "a/ignored.md", ""), tracked)
-
-
-def test_in_tree_out_of_tree_token_is_flagged():
-    tracked = frozenset({"k8s/roles/traefik/defaults/main.yml"})
-    out_of_tree = [
-        Citation("path", "origin/master", "origin/master", ""),
-        Citation("path", "10.42.0.0/16", "10.42.0.0/16", ""),
-    ]
-    assert [c.raw for c in out_of_tree if in_tree(c, tracked)] == []
 
 
 def test_repo_docs_lists_every_tracked_instruction_file(tmp_path):

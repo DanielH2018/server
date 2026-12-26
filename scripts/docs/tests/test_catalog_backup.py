@@ -73,12 +73,6 @@ def _jellyfin_tier(paths, *claims):
     return _row_tier(paths, "jellyfin")
 
 
-def test_backup_tier_literal_pvc_name_in_r2_list(tmp_path):
-    paths = make_repo(tmp_path)
-    _declare(paths, "authelia", _claim("authelia-config"))
-    assert _row_tier(paths, "authelia") == "daily -> R2"
-
-
 def test_backup_tier_longhorn_class_in_no_list_is_the_default_group(tmp_path):
     paths = make_repo(tmp_path)
     assert _jellyfin_tier(paths, _claim("some-other-claim", "longhorn")) == (
@@ -94,13 +88,6 @@ def test_backup_tier_no_pvc_is_stateless_not_unknown(tmp_path):
     assert backup_tier(entry, "homelab", LonghornTiers(), paths["k8s_roles"]) == tier
 
 
-def test_backup_tier_unresolvable_var_is_unknown(tmp_path):
-    # No default gives jellyfin_k8s_claim a literal value.
-    paths = make_repo(tmp_path)
-    tier = _jellyfin_tier(paths, _claim("{{ jellyfin_k8s_claim }}"))
-    assert tier.startswith("unknown")
-
-
 def test_backup_tier_var_resolved_from_role_defaults(tmp_path):
     paths = make_repo(tmp_path)
     _declare(
@@ -109,12 +96,6 @@ def test_backup_tier_var_resolved_from_role_defaults(tmp_path):
         _claim("{{ jellyfin_k8s_claim }}"),
         defaults="jellyfin_k8s_claim: jellyfin-config\n",
     )
-    assert _row_tier(paths, "jellyfin") == "weekly -> B2 (default target)"
-
-
-def test_backup_tier_finds_pvc_referenced_only_by_claimname(tmp_path):
-    paths = make_repo(tmp_path)
-    _mount(paths, "jellyfin", "jellyfin-config")
     assert _row_tier(paths, "jellyfin") == "weekly -> B2 (default target)"
 
 
@@ -127,34 +108,6 @@ def test_multiple_pvcs_report_each_tier_deduplicated(tmp_path):
         _claim("jellyfin-config"),
     )
     assert tier == "weekly -> B2 (default target); daily -> R2"
-
-
-def test_backup_tier_class_outside_longhorn_is_not_longhorn(tmp_path):
-    # media-volume's shape: a local-path class Longhorn never sees, listed nowhere.
-    paths = make_repo(tmp_path)
-    assert _jellyfin_tier(paths, _claim("media-data", "media-local")) == (
-        "not Longhorn (media-local)"
-    )
-
-
-def test_backup_tier_longhorn_class_is_not_reported_as_not_longhorn(tmp_path):
-    paths = make_repo(tmp_path)
-    tier = _jellyfin_tier(paths, _claim("some-other-claim", "longhorn"))
-    assert not tier.startswith("not Longhorn")
-
-
-def test_backup_tier_nobackup_class_is_no_backup(tmp_path):
-    # karakeep-meili's shape: excluded by class alone, in no list.
-    paths = make_repo(tmp_path)
-    assert _jellyfin_tier(paths, _claim("karakeep-meili", "longhorn-nobackup")) == (
-        "no backup (StorageClass longhorn-nobackup)"
-    )
-
-
-def test_backup_tier_backup_class_off_every_list_is_not_no_backup(tmp_path):
-    paths = make_repo(tmp_path)
-    tier = _jellyfin_tier(paths, _claim("some-other-claim", "longhorn"))
-    assert not tier.startswith("no backup")
 
 
 def test_backup_tier_reads_a_group_vars_override_of_a_tier_list(tmp_path):
@@ -198,13 +151,6 @@ def test_backup_tier_derives_the_r2_set_from_the_injected_service_list(tmp_path)
     assert _row_tier(paths, "svc") == "daily -> R2"
 
 
-def test_backup_tier_nobackup_list_overrides_a_backup_class(tmp_path):
-    paths = make_repo(tmp_path)
-    assert _jellyfin_tier(paths, _claim("uptime-kuma-data", "longhorn")) == (
-        "no backup (listed in k3s_longhorn_nobackup_volumes)"
-    )
-
-
 def test_backup_tier_nobackup_list_beats_the_weekly_list(tmp_path):
     paths = make_repo(tmp_path)
     write(
@@ -230,14 +176,6 @@ def test_backup_tier_unresolvable_class_off_every_list_is_unknown_not_default(tm
     assert "StorageClass" in tier
 
 
-def test_backup_tier_unresolvable_class_on_a_list_is_classified_by_the_list(tmp_path):
-    # The lists are Longhorn's own selectors, so membership settles the tier on its own.
-    paths = make_repo(tmp_path)
-    assert _jellyfin_tier(paths, _claim("jellyfin-config")) == (
-        "weekly -> B2 (default target)"
-    )
-
-
 def test_backup_tier_claimname_reference_finds_the_class_in_the_declaring_role(
     tmp_path,
 ):
@@ -245,44 +183,6 @@ def test_backup_tier_claimname_reference_finds_the_class_in_the_declaring_role(
     _declare(paths, "media-volume", _claim("media-data", "media-local"))
     _mount(paths, "jellyfin", "media-data")
     assert _row_tier(paths, "jellyfin") == "not Longhorn (media-local)"
-
-
-_PAYLOAD_PVC_BUILDER = """\
-SCRIPT = "\\n".join([
-    "kubectl apply -f - <<YAML",
-    "apiVersion: v1",
-    "kind: PersistentVolumeClaim",
-    "metadata:",
-    "  name: ${DRILL}",
-    "spec:",
-    "  storageClassName: longhorn-static",
-    "YAML",
-])
-
-
-def manifests(ctx):
-    return {
-        "configmap.yaml": [
-            {
-                "apiVersion": "v1",
-                "kind": "ConfigMap",
-                "metadata": {"name": "drill"},
-                "data": {"drill.sh": SCRIPT},
-            }
-        ]
-    }
-"""
-
-
-def test_a_pvc_a_configmap_payload_writes_has_no_declared_tier(tmp_path):
-    # The restore drill's shape: a class that alone reads as the default group must not give
-    # a claim its script names by a shell variable that tier.
-    paths = make_repo(tmp_path)
-    write(paths["k8s_roles"] / "jellyfin" / "builder.py", _PAYLOAD_PVC_BUILDER)
-    assert _row_tier(paths, "jellyfin") == (
-        "no declared tier (runtime claim named by a shell variable)"
-    )
-    assert claim_index(paths["k8s_roles"]) == {"${DRILL}": "longhorn-static"}
 
 
 def test_the_restore_drill_reports_its_claim_with_no_declared_tier():

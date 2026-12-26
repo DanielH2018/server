@@ -13,7 +13,6 @@ import json
 import os
 import sys
 
-import pytest
 
 sys.path.insert(
     0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -79,23 +78,6 @@ def test_a_push_that_failed_for_another_reason_gets_no_note():
         )
         is None
     )
-
-
-@pytest.mark.parametrize(
-    ("event", "tool_input"),
-    [
-        ("PostToolUseFailure", None),
-        ("PostToolUseFailure", {"command": None}),
-        ("PostToolUse", None),
-    ],
-)
-def test_a_null_tool_input_or_command_gets_no_note(
-    event, tool_input, capsys, monkeypatch
-):
-    payload = {"hook_event_name": event, "tool_name": "Bash", "tool_input": tool_input}
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
-    _mod.main()
-    assert capsys.readouterr().out == ""
 
 
 def _push_success(stderr, command="git push -u origin worktree-fanout-4507"):

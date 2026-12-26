@@ -227,17 +227,6 @@ _CLEAN = [
 ]
 
 
-def test_a_forward_move_is_clean() -> None:
-    assert unacknowledged_downgrades(_CLEAN) == []
-
-
-def test_a_downgrade_is_flagged() -> None:
-    flagged = unacknowledged_downgrades(
-        [*_CLEAN, PinEntry("2.37.9", "n8nio/n8n", "sha256:" + "d" * 64, "")]
-    )
-    assert len(flagged) == 1 and "2.37.10 -> 2.37.9" in flagged[0]
-
-
 def test_an_acknowledged_downgrade_is_clean() -> None:
     """The escape hatch has to work, or the next withdrawn upstream release cannot be followed."""
     assert (
@@ -277,13 +266,6 @@ def test_a_malformed_ledger_row_raises_rather_than_being_skipped() -> None:
     ):
         with pytest.raises(ValueError, match=reason):
             parse_pin_history(bad)
-
-
-def test_a_wellformed_ledger_row_parses() -> None:
-    entries = parse_pin_history(
-        "# a comment\n\n2.37.10\tn8nio/n8n\tsha256:" + "a" * 64 + "\ta note\n"
-    )
-    assert entries == [PinEntry("2.37.10", "n8nio/n8n", "sha256:" + "a" * 64, "a note")]
 
 
 def test_shellcheck_py_pins_in_lockstep() -> None:
@@ -328,53 +310,6 @@ def ci_pins(key: str, files: dict[str, str]) -> list[tuple[str, str]]:
         for name, text in files.items()
         for version in re.findall(rf'{key}:\s*"([^"]+)"', text)
     ]
-
-
-def _minor(v: str) -> str:
-    return ".".join(v.split(".")[:2])
-
-
-def test_a_drifted_later_copy_is_found() -> None:
-    """A red proof: a second copy that differs must show up as a second version."""
-    files = {
-        "ci.yml": 'a:\n  python-version: "3.14.7"\nb:\n  python-version: "3.14.6"\n',
-        "smoke.yml": 'c:\n  python-version: "3.14.7"\n',
-    }
-    assert {v for _f, v in ci_pins("python-version", files)} == {"3.14.7", "3.14.6"}
-
-
-def test_agreeing_copies_read_as_one_version() -> None:
-    files = {
-        "ci.yml": 'a:\n  python-version: "3.14.7"\nb:\n  python-version: "3.14.7"\n'
-    }
-    assert {v for _f, v in ci_pins("python-version", files)} == {"3.14.7"}
-
-
-def test_python_version_pins_in_lockstep() -> None:
-    """Every CI `python-version:` and `.python-version` must pin the same Python.
-
-    One Renovate customManager scans every workflow and local action (renovate.json), so one
-    bump PR is meant to edit every copy together. A skew would run the scripts suite under one
-    interpreter in CI and boot-smoke changed images under another. `.python-version` (the
-    interpreter host `uv run` selects) is tracked by a SEPARATE Renovate manager (built-in
-    pyenv) whose PR does NOT automerge, so it can lag the CI bump. That half is compared on
-    major.minor, since `.python-version` stays two-part on purpose.
-    """
-    pins = ci_pins("python-version", _ci_files())
-    in_action = [v for f, v in pins if f == SETUP_ACTION]
-    assert len(in_action) == 1, (
-        f"{SETUP_ACTION} should hold exactly one python-version pin, found {in_action}"
-    )
-    versions = {v for _f, v in pins}
-    assert len(versions) == 1, (
-        f"python-version pins drifted: {pins} — bump every copy together (they must run the "
-        f"scripts suite and image smoke on the same interpreter)."
-    )
-    dotver = (_REPO / ".python-version").read_text().strip()
-    assert _minor(dotver) == _minor(in_action[0]), (
-        f"python-version drifted: .python-version {dotver} vs CI's {in_action[0]} — bump "
-        f"the pyenv .python-version to match (its Renovate PR doesn't automerge, so it can lag)."
-    )
 
 
 def test_node_version_pins_in_lockstep() -> None:

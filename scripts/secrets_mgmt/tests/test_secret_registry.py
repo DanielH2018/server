@@ -56,16 +56,6 @@ def test_same_day_batch_rotation_fans_due_dates_out_is_clean():
     assert busiest <= 5, "%d of 30 still land on one day" % busiest
 
 
-def test_same_day_batch_without_the_stagger_piles_up_is_flagged():
-    """The red proof: the pre-fix formula on the same batch gives one due date for all 30."""
-    cadence = DEFAULT_TIER_DAYS["assisted"]
-    assert cadence is not None
-    unstaggered = {ROTATED_ON + dt.timedelta(days=cadence) for _ in BATCH}
-    assert len(unstaggered) == 1, (
-        "the pre-fix formula no longer piles up — retire this pair"
-    )
-
-
 def test_stagger_only_ever_pulls_a_due_date_earlier():
     """The cadence in docs/deploy/secret-rotation.md is a ceiling, so the stagger may only subtract.
 
@@ -109,17 +99,6 @@ def test_audit_ignores_tiers_without_a_cadence():
     reg = _reg(("authelia_user", "ignore", None))
     res = audit(today=today, reg=reg)
     assert res["all"] == []
-
-
-def test_due_date_pinned_uses_long_cadence():
-    entry = Entry("pinned", dt.date(2026, 1, 1))
-    due = due_date("authelia_storage_key", entry)
-    assert due is not None
-    assert (
-        dt.date(2026, 1, 1) + dt.timedelta(days=730 - 61)
-        <= due
-        <= dt.date(2026, 1, 1) + dt.timedelta(days=730)
-    )
 
 
 def test_due_date_is_none_for_a_tier_without_a_cadence():

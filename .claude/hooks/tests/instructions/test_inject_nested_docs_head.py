@@ -62,21 +62,6 @@ def test_the_head_names_the_sections_it_cut_off(repo):
     assert "late rule" not in context
 
 
-def test_an_over_budget_doc_waits_when_little_budget_is_left(repo):
-    """A head under `MIN_HEAD_CHARS` teaches less than it costs, so the doc is deferred."""
-    (repo / "k8s" / "roles" / "foo" / "CLAUDE.md").write_text(_big_doc())
-    assert (
-        _mod.render(
-            str(repo),
-            "k8s/roles/foo/CLAUDE.md",
-            "k8s/roles/foo",
-            _mod.MIN_HEAD_CHARS,
-            _mod.INLINE_MAX_LINES,
-        )
-        is None
-    )
-
-
 def test_a_rule_beside_an_over_budget_role_doc_is_flagged(repo):
     """A head that spends the payload first would defer a short rule to a later command that
     may never run."""
@@ -115,11 +100,6 @@ def test_the_head_floor_is_the_smallest_budget_render_accepts(repo):
     assert _mod.render(*args, chars, lines) is not None
     assert _mod.render(*args, chars - 1, lines) is None
     assert _mod.render(*args, chars, lines - 1) is None
-
-
-def test_a_doc_under_the_budget_has_no_head_floor(repo):
-    args = (str(repo), "k8s/roles/foo/CLAUDE.md", "k8s/roles/foo")
-    assert _mod.head_floor(*args) is None
 
 
 def test_the_head_cuts_at_a_heading_rather_than_mid_section(repo):

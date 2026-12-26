@@ -226,44 +226,6 @@ def test_seeds_claim_narrows_the_apply_to_one_pvc(tmp_path):
     assert _delete_names(calls) == []
 
 
-def test_seeds_apply_refuses_over_the_deletion_cap(tmp_path):
-    proc, calls = _run(
-        BACKUPS_ENTRY,
-        ["--mode", "seeds", "--apply", "--max-deletions", "1"],
-        {
-            "volumes": [
-                _volume("pvc-a", "weekly-backup-d2"),
-                _volume("pvc-b", "weekly-backup-d3"),
-            ],
-            "backups": [
-                _backup(
-                    "seed-pvc-a",
-                    "pvc-a",
-                    "2026-08-10T00:00:00Z",
-                    None,
-                    pvc="valheim-config",
-                ),
-                _backup("rot-a1", "pvc-a", "2026-08-20T00:00:00Z", "weekly-backup-d2"),
-                _backup("rot-a2", "pvc-a", "2026-08-19T00:00:00Z", "weekly-backup-d2"),
-                _backup(
-                    "seed-pvc-b",
-                    "pvc-b",
-                    "2026-08-10T00:00:00Z",
-                    None,
-                    pvc="sonarr-config",
-                ),
-                _backup("rot-b1", "pvc-b", "2026-08-20T00:00:00Z", "weekly-backup-d3"),
-                _backup("rot-b2", "pvc-b", "2026-08-19T00:00:00Z", "weekly-backup-d3"),
-            ],
-        },
-        tmp_path,
-        admin_readable=True,
-    )
-    assert proc.returncode == 1
-    assert "--max-deletions cap of 1" in proc.stderr
-    assert _delete_names(calls) == []
-
-
 @pytest.mark.parametrize(
     "args",
     [

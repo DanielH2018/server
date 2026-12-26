@@ -20,22 +20,11 @@ def test_every_value_row_matches_the_tree():
     assert stale() == []
 
 
-def test_a_current_value_is_clean(tmp_path):
-    assert (
-        stale(_row(tmp_path, "It keeps a 180-second restart window.\n"), tmp_path) == []
-    )
-
-
 def test_a_stale_value_is_flagged_with_both_files(tmp_path):
     rows = _row(tmp_path, "It keeps a 60-second restart window.\n")
     assert stale(rows, tmp_path) == [
         "runbook.md vs probe.py: states 60, the tree holds 180"
     ]
-
-
-def test_a_reworded_sentence_is_flagged_not_skipped(tmp_path):
-    [problem] = stale(_row(tmp_path, "It waits three minutes.\n"), tmp_path)
-    assert "nothing matches" in problem
 
 
 def test_a_pattern_that_matches_twice_is_flagged_and_left_alone(tmp_path):

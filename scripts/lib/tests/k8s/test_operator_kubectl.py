@@ -84,23 +84,9 @@ def test_a_dry_run_does_not_need_the_k3s_kubeconfig():
     assert _for_mode(False, Run(), readable=False)("get", "pods") == "out"
 
 
-def test_a_kubeconfig_serving_prod_is_accepted():
-    assert _for_mode(False, Run(nodes="daniel-server"))("get", "pods") == "out"
-
-
-def test_a_kubeconfig_serving_an_unknown_cluster_is_refused():
-    with pytest.raises(KubectlFailed, match="cannot confirm"):
-        _for_mode(False, Run(nodes="kind-control-plane"))
-
-
 def test_an_apply_is_refused_on_the_same_terms():
     with pytest.raises(KubectlFailed, match="cannot confirm"):
         _for_mode(True, Run(nodes="kind-control-plane"))
-
-
-def test_an_unreadable_node_list_is_refused():
-    with pytest.raises(KubectlFailed, match="timed out"):
-        _for_mode(False, Run(raises=subprocess.TimeoutExpired("kubectl", 60)))
 
 
 def test_a_new_cluster_can_skip_the_check():

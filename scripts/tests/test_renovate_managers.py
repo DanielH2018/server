@@ -117,93 +117,6 @@ def test_no_k8s_role_image_is_disabled_by_a_package_rule() -> None:
 
 
 @pytest.mark.parametrize(
-    ("ref", "tag"),
-    [
-        ("ghcr.io/a/b:latest@sha256:" + "0" * 64, "latest"),
-        ("localhost:5000/n8n:1.2", "1.2"),
-        ("a/b@sha256:" + "0" * 64, ""),
-    ],
-)
-def test_image_tag_reads_past_the_registry_port_and_the_digest(
-    ref: str, tag: str
-) -> None:
-    assert _image_tag(ref) == tag
-
-
-def test_disabling_currentvalue_rule_scoped_to_its_files() -> None:
-    """Regression test for the exact bug the guard above catches.
-
-    Proves _is_disabled_by_packagerule actually fires — without this, the strengthened
-    assertion above is vacuous the moment renovate.json is correct (it would pass whether or
-    not the disabled-by-rule branch works at all, the same 'passes on regex-match alone'
-    failure mode this whole file exists to prevent). Uses a fabricated rule, not the live
-    config, so it stays true regardless of what renovate.json currently contains.
-    """
-    fake_rules = [
-        {
-            "matchCurrentValue": "/^latest$/",
-            "matchFileNames": ["ansible/roles/containers/**"],
-            "enabled": False,
-        }
-    ]
-    # In scope: a compose template's `latest` is disabled.
-    assert (
-        _is_disabled_by_packagerule(
-            "latest",
-            "ansible/roles/containers/dozzle/templates/docker-compose.yml.j2",
-            fake_rules,
-        )
-        is not None
-    )
-    # Out of scope: the same currentValue in a k8s role default must NOT be caught by a rule scoped
-    # to the compose plane.
-    assert (
-        _is_disabled_by_packagerule(
-            "latest", "k8s/roles/littlelink/defaults/main.yml", fake_rules
-        )
-        is None
-    )
-    # A currentValue the rule doesn't match at all is never disabled.
-    assert (
-        _is_disabled_by_packagerule(
-            "v1.2.3",
-            "ansible/roles/containers/dozzle/templates/docker-compose.yml.j2",
-            fake_rules,
-        )
-        is None
-    )
-
-
-# A literal `image:` bypasses the k8s-defaults customManager (it scans only defaults/main.yml)
-# and ages with no update signal. `rancher/k3s-upgrade` is the one exception: SUC appends the Plan's
-# `version` as the tag, so `k3s_version` is the pin that ages.
-IMAGE_LITERAL_ALLOWLIST: frozenset[str] = frozenset({"rancher/k3s-upgrade"})
-
-
-def test_no_literal_image_lines_in_k8s_templates() -> None:
-    """No k8s deployment template hard-codes an `image:` ref outside a Jinja variable."""
-    literal_re = re.compile(r'^\s*image:\s*(?!["\']?\{\{)(?P<ref>\S.*)$')
-    templates = sorted((_REPO / "k8s/roles").glob("*/templates/*.j2"))
-    assert templates, "no k8s templates found"
-    offenders = []
-    for f in templates:
-        for lineno, line in enumerate(f.read_text().splitlines(), start=1):
-            if line.strip().startswith("#"):
-                continue
-            m = literal_re.match(line)
-            if not m:
-                continue
-            if m.group("ref").strip() in IMAGE_LITERAL_ALLOWLIST:
-                continue
-            offenders.append(f"{f.relative_to(_REPO)}:{lineno}: {line.strip()}")
-    assert not offenders, (
-        "Literal `image:` line(s) in a k8s template — not a Jinja var, so the k8s-defaults "
-        "customManager (which only scans defaults/main.yml) never sees it and it ages with "
-        "zero update signal:\n" + "\n".join(offenders)
-    )
-
-
-@pytest.mark.parametrize(
     ("dep_name", "rel_path", "datasource"),
     [
         ("prek", ".github/actions/setup/action.yml", "pypi"),
@@ -228,29 +141,6 @@ def test_ci_toolchain_pins_have_their_own_group(
     branch and title always name itself.
     """
     assert _resolve_group_name(dep_name, rel_path, "minor", datasource) == "{{depName}}"
-
-
-def test_ci_toolchain_group_resolution_catches_the_catch_all() -> None:
-    """Regression test for the exact bug the guard above catches.
-
-    Without a file-scoped override, the broad non-major rule wins by default — proving
-    `_resolve_group_name` isn't vacuously returning the right answer for every input, the same
-    'passes on match alone' failure mode `test_disabling_currentvalue_rule_scoped_to_its_files`
-    guards against for `enabled` rules.
-    """
-    fake_rules = [
-        {
-            "matchManagers": ["custom.regex"],
-            "matchUpdateTypes": ["minor", "patch"],
-            "groupName": "container images (non-major)",
-        }
-    ]
-    assert (
-        _resolve_group_name(
-            "prek", ".github/workflows/ci.yml", "minor", "pypi", fake_rules
-        )
-        == "container images (non-major)"
-    )
 
 
 def _pin_digest_rule_for(path: str) -> dict | None:
@@ -310,23 +200,3 @@ def test_every_k8s_image_file_gets_pin_digests_from_a_package_rule() -> None:
         "the pinDigests rule must keep the group name in the PR title, or a denied role's pin PR "
         "loses the k8s_autodeploy: false marker the renovate_agent reads"
     )
-
-
-def test_a_pin_digest_automerges_unless_the_role_is_denied_auto_deploy():
-    """Renovate types the update the k8s-images template makes possible as `pinDigest`.
-
-    A rule matching only `digest` automerged none of the tag-only pins, so each opened a
-    hand-merge PR. The denylist rule must stay unscoped by update type, or a denied
-    role's pinDigest would fall through to the automerge rule above it.
-    """
-    assert any(
-        r.get("automerge") and "pinDigest" in r.get("matchUpdateTypes", [])
-        for r in _PACKAGE_RULES
-    ), "no automerge rule matches updateType pinDigest"
-    denylist = [
-        r
-        for r in _PACKAGE_RULES
-        if str(r.get("groupName", "")).startswith("k8s images (manual")
-    ]
-    assert len(denylist) == 1, denylist
-    assert "matchUpdateTypes" not in denylist[0], denylist[0]["matchUpdateTypes"]

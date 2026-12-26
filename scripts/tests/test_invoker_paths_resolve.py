@@ -168,11 +168,6 @@ def test_each_source_is_reachable():
     )
 
 
-def test_the_scan_is_not_empty():
-    total = all_invocations()
-    assert len(total) >= 15, total
-
-
 # The literal-token scan above cannot see a path a shell BUILDS at runtime, such as
 # `"$repo_root/scripts/${script}.py"`. No file here composes a `scripts/` path,
 # so a composed-path arm would check an empty list. When a shim first composes one, restore

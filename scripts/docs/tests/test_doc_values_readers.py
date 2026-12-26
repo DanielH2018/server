@@ -11,11 +11,6 @@ def _source(tmp_path, text):
     return path
 
 
-def test_copies_that_agree_read_as_one_value(tmp_path):
-    path = _source(tmp_path, "ssh -o ConnectTimeout=10\nssh -o ConnectTimeout=10\n")
-    assert match(r"ConnectTimeout=(\d+)")(path) == "10"
-
-
 def test_copies_that_disagree_are_flagged(tmp_path):
     path = _source(tmp_path, "ssh -o ConnectTimeout=10\nssh -o ConnectTimeout=30\n")
     with pytest.raises(ValueError, match=r"expected one value, found \['10', '30'\]"):

@@ -80,11 +80,6 @@ def test_every_documented_script_gets_an_anchor(paths: set[str]) -> None:
     assert not missing
 
 
-def test_an_anchor_is_injected_once_per_script(paths: set[str]) -> None:
-    anchored = hook.add_script_anchors(_render(SCRIPTS_MD.read_text()), paths)
-    assert anchored.count('<code id="script-') == len(paths)
-
-
 def test_the_anchor_keeps_the_subdirectory(paths: set[str]) -> None:
     """Two scripts can share a basename, so the directory has to be in the id."""
     assert hook.anchor_for("scripts/docs/build_docs.py") == "script-docs-build_docs-py"

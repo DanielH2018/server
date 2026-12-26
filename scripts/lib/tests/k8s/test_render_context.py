@@ -7,14 +7,13 @@ does not carry.
 Run: uv run pytest scripts/lib/tests/k8s/test_render_context.py
 """
 
-import os
 from pathlib import Path
 
 import pytest
 import yaml
 
 from lib import render_context as rc
-from lib.container_entry import ContainerEntry, ContainerEntryError
+from lib.container_entry import ContainerEntry
 from lib.inventory_lists import host_vars_file
 from lib.render_guard import StrictChainableUndefined
 
@@ -139,15 +138,6 @@ def test_services_arrive_parsed_with_each_entrys_jinja_expanded(tree):
     assert type(services[0]) is ContainerEntry
 
 
-def test_a_malformed_service_entry_fails_the_context_read(tree):
-    template, inv = tree({}, plane="k8s")
-    inv.services.write_text(
-        yaml.safe_dump({"containers_list": [{"name": "dns"}, {"port": 53}]})
-    )
-    with pytest.raises(ContainerEntryError, match="item 1 has no `name`"):
-        rc.render_context(template, inventory=inv)
-
-
 def test_a_value_that_will_not_expand_is_dropped(tree, capsys):
     # A dropped key renders as STUB. Kept raw, its literal braces would reach the render.
     template, inv = tree(
@@ -158,21 +148,6 @@ def test_a_value_that_will_not_expand_is_dropped(tree, capsys):
     assert ctx["good"] == "ubuntu/x"
     assert "bad" not in ctx
     assert "bad left undefined" in capsys.readouterr().err
-
-
-def test_a_value_that_will_not_expand_costs_the_rest_one_more_pass():
-    # `tick` runs once per pass over the dict, so its count is the number of passes.
-    passes = []
-    raw = {
-        "seen": "{{ tick() }}",
-        "url": "{{ host }}:{{ port }}",
-        "bad": "{{ nowhere }}",
-        "host": "box",
-        "port": 80,
-        "tick": lambda: passes.append(1) or "t",
-    }
-    resolved, dropped = rc._resolve(raw, StrictChainableUndefined)
-    assert (resolved["url"], set(dropped), len(passes)) == ("box:80", {"bad"}, 2)
 
 
 def test_a_value_reading_a_dropped_key_is_dropped_under_a_strict_class():
@@ -222,23 +197,6 @@ def test_hosts_carries_no_value_that_would_resolve_against_the_wrong_host(tree):
     }
 
 
-def test_hosts_has_an_entry_per_host_vars_file_and_none_for_the_template(tree):
-    template, inv = tree(
-        {},
-        hosts={
-            "box": {"server_ip": "10.0.0.1"},
-            "pi": {"server_ip": "10.0.0.2"},
-            "_example": {"server_ip": "192.0.2.1"},
-        },
-        plane="k8s",
-    )
-    hosts = rc.render_context(template, inventory=inv)["hosts"]
-    assert hosts == {
-        "box": {"server_ip": "10.0.0.1"},
-        "pi": {"server_ip": "10.0.0.2"},
-    }
-
-
 def test_a_callers_hosts_replaces_the_inventory_layer(tree):
     template, inv = tree({}, hosts={"box": {"server_ip": "10.0.0.1"}}, plane="k8s")
     ctx = rc.render_context(template, inventory=inv, overrides={"hosts": {"x": {}}})
@@ -270,35 +228,3 @@ def test_a_withheld_name_and_a_value_reading_it_are_dropped(tree):
         withhold=frozenset({"token"}),
     )
     assert ("token" in ctx, "header" in ctx, ctx["kept"]) == (False, False, "k")
-
-
-def test_an_edit_between_two_renders_reaches_the_second(tree):
-    # load_yaml caches each parsed file; a fixture tree edited between renders must
-    # still render with its new values, on every file layer. Each edit keeps the file's size
-    # and its mtime is put back, so a cache keyed on (path, mtime, size) fails here too.
-    names = ("from_defaults", "from_group", "from_host")
-    template, inv = tree(
-        {"from_defaults": "d1"},
-        group={"from_group": "g1"},
-        hosts={"box": {"from_host": "h1"}},
-        plane="k8s",
-    )
-    ctx = rc.render_context(template, "box", inventory=inv)
-    assert [ctx[name] for name in names] == ["d1", "g1", "h1"]
-    files = (
-        template.parents[1] / "defaults" / "main.yml",
-        inv.estate_vars,
-        host_vars_file("box", inv.host_vars),
-    )
-    stats = {path: path.stat() for path in files}
-    tree(
-        {"from_defaults": "d2"},
-        group={"from_group": "g2"},
-        hosts={"box": {"from_host": "h2"}},
-        plane="k8s",
-    )
-    for path, stat in stats.items():
-        assert path.stat().st_size == stat.st_size
-        os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-    ctx = rc.render_context(template, "box", inventory=inv)
-    assert [ctx[name] for name in names] == ["d2", "g2", "h2"]

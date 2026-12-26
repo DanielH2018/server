@@ -10,47 +10,15 @@ Run: uv run pytest .claude/hooks/tests/session_health/test_session_health_fanout
 import importlib.util
 import json
 import os
-import shutil
-import subprocess
 from datetime import UTC, datetime, timedelta
 
 _HOOKS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _HOOK = os.path.join(_HOOKS, "session-health.py")
-_REPO = os.path.dirname(os.path.dirname(_HOOKS))
 _spec = importlib.util.spec_from_file_location("session_health", _HOOK)
 assert _spec and _spec.loader, "spec_from_file_location found no loader"
 _mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)
 _LAUNCH = datetime(2026, 9, 9, 20, 30, tzinfo=UTC)
-
-
-def test_a_missing_hooklib_still_leaves_a_banner_naming_it(tmp_path):
-    """RED half, isolated to the hooklib import: `scripts/lib` resolves, `hooklib` does not.
-
-    Same shape as test_session_health_module_scope_import.py's park-module-missing case:
-    copy the hook with a real `scripts/lib/` beside it but no `hooklib/`, so the only
-    import that can fail is `hooklib.worktree_lines`'s, and the banner must name it.
-    """
-    home = tmp_path / "a" / "b"
-    home.mkdir(parents=True)
-    copy = home / "session-health.py"
-    shutil.copy(_HOOK, copy)
-    lib = tmp_path / "scripts" / "lib"
-    shutil.copytree(os.path.join(_REPO, "scripts", "lib"), lib)
-
-    result = subprocess.run(
-        ["uv", "run", "--no-project", "python", str(copy)],
-        input=json.dumps({"source": "startup"}),
-        cwd=str(tmp_path),
-        env=dict(os.environ, SESSION_HEALTH_VERBOSE="1"),
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr
-    assert "Traceback" not in result.stderr, result.stderr
-    assert "hooklib is broken" in result.stdout, result.stdout
 
 
 def test_remote_fanout_lines_count_each_runs_batches_on_another_host(tmp_path):

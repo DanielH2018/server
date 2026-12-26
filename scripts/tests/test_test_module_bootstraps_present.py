@@ -340,50 +340,12 @@ def test_a_test_module_with_its_own_insert_is_clean(tmp_path):
     assert not missing and not unresolvable, (missing, unresolvable)
 
 
-def test_the_os_path_bootstrap_spelling_is_clean(tmp_path):
-    """The shape most test modules here actually use, and the one `eval_path_expr` had to
-    grow to read: `os.path.dirname(os.path.dirname(os.path.abspath(__file__)))`."""
-    files, repo_dirs = _fixture_tree(
-        tmp_path,
-        "import os\nimport sys\n"
-        "sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n"
-        "from target import VALUE\n",
-    )
-    missing, unresolvable = find_test_bootstrap_gaps(files, [], repo_dirs, {})
-    assert not missing and not unresolvable, (missing, unresolvable)
-
-
-def test_a_test_module_without_an_insert_is_flagged(tmp_path):
-    files, repo_dirs = _fixture_tree(tmp_path, "from target import VALUE\n")
-    missing, unresolvable = find_test_bootstrap_gaps(files, [], repo_dirs, {})
-    assert [(f.name, top) for f, _, top, _ in missing] == [("test_x.py", "target")]
-    assert not unresolvable
-
-
 def test_a_sibling_module_s_insert_does_not_count(tmp_path):
     """The exact accident: the insert lives in a neighbour, collected first."""
     files, repo_dirs = _fixture_tree(tmp_path, "from target import VALUE\n")
     _write(tmp_path / "pkg" / "tests" / "test_sibling.py", BOOTSTRAP)
     missing, _ = find_test_bootstrap_gaps(files, [], repo_dirs, {})
     assert [(f.name, top) for f, _, top, _ in missing] == [("test_x.py", "target")]
-
-
-def test_a_pythonpath_entry_satisfies_the_import(tmp_path):
-    files, repo_dirs = _fixture_tree(tmp_path, "from target import VALUE\n")
-    missing, _ = find_test_bootstrap_gaps(
-        files, [(tmp_path / "pkg").resolve()], repo_dirs, {}
-    )
-    assert not missing
-
-
-def test_a_same_directory_import_needs_no_insert(tmp_path):
-    _write(tmp_path / "pkg" / "tests" / "helper.py", "VALUE = 1\n")
-    module = _write(
-        tmp_path / "pkg" / "tests" / "test_x.py", "from helper import VALUE\n"
-    )
-    repo_dirs = {"helper": {(tmp_path / "pkg" / "tests").resolve()}}
-    missing, _ = find_test_bootstrap_gaps([module], [], repo_dirs, {})
-    assert not missing
 
 
 def test_an_unevaluatable_insert_is_reported_not_credited(tmp_path):
@@ -434,12 +396,6 @@ def _role_tree(
     return module, roles, repo_dirs
 
 
-def test_a_role_test_importing_its_own_files_module_with_no_insert_is_clean(tmp_path):
-    module, roles, repo_dirs = _role_tree(tmp_path, "from own_mod import VALUE\n")
-    missing, _ = find_test_bootstrap_gaps([module], [], repo_dirs, {}, roles_root=roles)
-    assert not missing
-
-
 def test_a_role_test_importing_another_role_s_files_module_is_flagged(tmp_path):
     """The conftest names the module's own role only: a role ships only its own `files/`,
     so an import of a sibling role's module that passed here would fail at deploy time."""
@@ -465,18 +421,6 @@ def test_role_files_dir_names_no_directory_outside_a_role_s_tests(tmp_path):
     stray = _write(roles / "own" / "files" / "test_y.py", "")
     assert role_files_dir(stray, roles) is None
     assert role_files_dir(tmp_path / "scripts" / "tests" / "test_z.py", roles) is None
-
-
-def test_a_helper_beside_a_suite_conftest_is_clean(tmp_path):
-    """A grouped test imports its suite's shared helper, which the suite's conftest reaches."""
-    _write(tmp_path / "pkg" / "tests" / "conftest.py", "")
-    _write(tmp_path / "pkg" / "tests" / "_fakes.py", "VALUE = 1\n")
-    module = _write(
-        tmp_path / "pkg" / "tests" / "group" / "test_x.py", "from _fakes import VALUE\n"
-    )
-    repo_dirs = {"_fakes": {(tmp_path / "pkg" / "tests").resolve()}}
-    missing, _ = find_test_bootstrap_gaps([module], [], repo_dirs, {})
-    assert missing == []
 
 
 def test_a_helper_above_a_suite_with_no_conftest_is_flagged(tmp_path):

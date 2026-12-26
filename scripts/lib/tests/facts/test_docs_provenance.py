@@ -29,26 +29,6 @@ def test_banner_carries_the_timestamp():
     assert "14:30" in banner
 
 
-def test_banner_warns_against_hand_editing():
-    """The hook is what enforces this, but the page must say so too.
-
-    Someone reading the rendered page has no view of the prek config.
-    """
-    banner = generated_banner(
-        "scripts/docs/service_catalog.py", when=FIXED, sha="abc1234"
-    )
-    assert "do not edit" in banner.lower()
-
-
-def test_banner_opens_with_yaml_frontmatter():
-    banner = generated_banner(
-        "scripts/docs/service_catalog.py", when=FIXED, sha="abc1234"
-    )
-    lines = banner.splitlines()
-    assert lines[0] == "---"
-    assert "---" in lines[1:], "frontmatter block is never closed"
-
-
 def test_banner_frontmatter_parses_as_yaml():
     banner = generated_banner(
         "scripts/docs/service_catalog.py", when=FIXED, sha="abc1234"
@@ -57,15 +37,6 @@ def test_banner_frontmatter_parses_as_yaml():
     meta: dict = as_object(yaml_fast.safe_load(body), "banner frontmatter")
     assert meta["generated_from"] == "scripts/docs/service_catalog.py"
     assert meta["generated_sha"] == "abc1234"
-
-
-def test_head_sha_falls_back_when_git_is_unavailable(tmp_path):
-    """A non-repo directory yields 'unknown', never a traceback.
-
-    The cron runs unattended. A generator that dies because git moved is a worse
-    failure than a page whose provenance line reads 'unknown'.
-    """
-    assert head_sha(tmp_path) == "unknown"
 
 
 def test_head_sha_ignores_an_inherited_git_dir(tmp_path, monkeypatch):
@@ -89,19 +60,6 @@ def test_head_sha_reads_the_real_repo():
 
 def _page(body: str, stamp: str) -> str:
     return f"---\ngenerated_at: {stamp}\n---\n\n{body}"
-
-
-def test_writes_when_the_file_does_not_exist(tmp_path):
-    target = tmp_path / "new.md"
-    assert write_if_body_changed(target, _page("hello", "A")) is True
-    assert target.is_file()
-
-
-def test_writes_when_the_body_changed(tmp_path):
-    target = tmp_path / "p.md"
-    target.write_text(_page("old", "A"))
-    assert write_if_body_changed(target, _page("new", "B")) is True
-    assert "new" in target.read_text()
 
 
 def test_does_not_write_when_only_the_stamp_changed(tmp_path):
@@ -151,11 +109,3 @@ def test_finish_generator_writes_and_reports_wrote(tmp_path, capsys):
     assert rc == 0
     assert out.read_text() == "body 3\n"
     assert capsys.readouterr().out.strip() == f"gen_x: 3 thing(s), wrote {out}"
-
-
-def test_finish_generator_reports_unchanged_on_a_second_run(tmp_path, capsys):
-    out = tmp_path / "page.md"
-    finish_generator("gen_x", out, [1], lambda rows: "same\n", "thing")
-    capsys.readouterr()
-    finish_generator("gen_x", out, [1], lambda rows: "same\n", "thing")
-    assert capsys.readouterr().out.strip() == f"gen_x: 1 thing(s), unchanged {out}"

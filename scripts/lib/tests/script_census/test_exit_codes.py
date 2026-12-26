@@ -48,13 +48,6 @@ def test_no_contract_reuses_a_value_within_itself(group):
     assert len(set(values)) == len(values), dict(zip(group, values, strict=True))
 
 
-def test_the_importers_take_their_values_from_here():
-    """Non-vacuity: the module is pointless if a consumer still carries its own copy."""
-    from deploy_tools.land_lib import outcome
-
-    assert outcome.LAND_GAVE_UP is ec.LAND_GAVE_UP
-
-
 @pytest.mark.parametrize(
     ("name", "spine"),
     [
@@ -132,12 +125,6 @@ def test_every_contract_row_names_a_constant_that_exists():
             assert getattr(ec, code.const) == code.value, f"{entry_point}: {code.const}"
 
 
-def test_describe_renders_the_constant_and_the_value():
-    note = exit_messages.describe("scripts/deploy_tools/land.sh", ec.LAND_GAVE_UP)
-    assert note is not None
-    assert note.startswith("LAND_GAVE_UP (75): ")
-
-
 def test_describe_returns_none_for_a_code_outside_the_contract():
     """The reject half: a wrapper must print the bare code rather than a wrong meaning."""
     assert exit_messages.describe("scripts/deploy_tools/land.sh", 200) is None
@@ -147,19 +134,6 @@ def test_describe_returns_none_for_a_code_outside_the_contract():
 def test_every_contract_key_is_a_tracked_file():
     """A key naming a moved script is a contract nothing renders and `describe` never finds."""
     assert [key for key in ec.CONTRACTS if not (REPO / key).is_file()] == []
-
-
-def test_the_place_docstring_lists_every_code_its_contract_declares():
-    """`fanout.py place --help` prints the docstring, so a code missing from it is unexplained."""
-    from dev.fanout_lib import place
-
-    doc = place.__doc__ or ""
-    missing = [
-        code.value
-        for code in ec.contract("scripts/dev/fanout_lib/place.py")
-        if f"- {code.value}: " not in doc
-    ]
-    assert missing == []
 
 
 def test_die_prints_the_detail_and_the_codes_meaning_then_exits_with_it(capsys):

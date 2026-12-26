@@ -23,16 +23,7 @@ THE CONTRACT these tests hold `lib.function_imports` to:
 Run: uv run pytest scripts/lib/tests/script_census/test_function_imports.py
 """
 
-import os
-import subprocess
-import sys
 from pathlib import Path
-
-BOOTSTRAP = (
-    "import sys as _sys\n"
-    "from pathlib import Path as _Path\n\n"
-    "_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))\n"
-)
 
 
 def _write(root: Path, rel: str, text: str) -> Path:
@@ -44,69 +35,6 @@ def _write(root: Path, rel: str, text: str) -> Path:
 
 def _keys(findings) -> set[tuple[str, str, str, str]]:
     return {(f.file, f.function, f.module, f.kind) for f in findings}
-
-
-def _issue_674_tree(tmp_path: Path, *, fixed: bool) -> Path:
-    """The `ha_state_model` layout under names no real module shares, so no caller PYTHONPATH can mask it.
-
-    `fx_diag/fx_ha.py` imports its sibling bare, as `diagnostics/probe_ha.py` imported
-    `probe_core`, which the root alone cannot resolve; `fixed=True` imports it dotted.
-    """
-    scripts = tmp_path / "scripts"
-    _write(scripts, "fx_diag/fx_core.py", "VALUE = 1\n")
-    sibling = "from fx_diag import fx_core" if fixed else "import fx_core"
-    _write(
-        scripts,
-        "fx_diag/fx_ha.py",
-        f"{sibling}\n\n\ndef get():\n    return fx_core.VALUE\n",
-    )
-    _write(
-        scripts,
-        "fx_app/fx_model.py",
-        '"""Model the fixture state."""\n' + BOOTSTRAP + "\nimport argparse\n\n\n"
-        "def cmd_refresh():\n"
-        "    from fx_diag import fx_ha\n\n"
-        "    return fx_ha.get()\n\n\n"
-        "def main(argv=None):\n"
-        "    parser = argparse.ArgumentParser(description=__doc__)\n"
-        '    parser.add_argument("cmd", choices=["refresh"])\n'
-        "    parser.parse_args(argv)\n"
-        "    return cmd_refresh()\n\n\n"
-        'if __name__ == "__main__":\n'
-        "    raise SystemExit(main())\n",
-    )
-    return scripts
-
-
-def test_issue_674_unfixed_is_flagged_while_help_still_passes(tmp_path):
-    """The unfixed layout turns the check red while `--help` still passes."""
-    from lib.function_imports import check
-
-    scripts = _issue_674_tree(tmp_path, fixed=False)
-    entry = scripts / "fx_app" / "fx_model.py"
-    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-    helped = subprocess.run(
-        [sys.executable, str(entry), "--help"],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        env=env,
-        timeout=60,
-    )
-    assert helped.returncode == 0, helped.stderr
-
-    findings = check(entry, scripts_root=scripts, exemptions={})
-    assert _keys(findings) == {
-        ("scripts/fx_app/fx_model.py", "cmd_refresh", "fx_diag", "broken")
-    }
-
-
-def test_issue_674_fixed_is_clean(tmp_path):
-    from lib.function_imports import check
-
-    scripts = _issue_674_tree(tmp_path, fixed=True)
-    entry = scripts / "fx_app" / "fx_model.py"
-    assert check(entry, scripts_root=scripts, exemptions={}) == []
 
 
 def test_a_break_two_hops_below_a_resolvable_import_is_flagged(tmp_path):

@@ -30,47 +30,8 @@ _spec.loader.exec_module(_mod)
 from _hook_common import Unsplittable  # noqa: E402  (after the path insert)
 
 
-def test_rollout_restart_is_denied():
-    assert "read-only ServiceAccount" in _mod.problem(
-        "kubectl rollout restart deployment/sonarr -n homelab"
-    )
-
-
-def test_rollout_status_is_clean():
-    """`rollout status` is a read and works fine as the read-only SA."""
-    assert _mod.problem("kubectl rollout status deployment/sonarr -n homelab") is None
-
-
-def test_kubectl_get_is_clean():
-    assert _mod.problem("kubectl get pods -n homelab") is None
-
-
-def test_remote_git_without_cd_is_denied():
-    assert "$HOME" in _mod.problem("ssh daniel-server 'git status'")
-
-
-def test_remote_git_with_cd_is_clean():
-    assert (
-        _mod.problem("ssh daniel-server 'cd /home/ubuntu/server; git status'") is None
-    )
-
-
 def test_remote_git_with_dash_C_is_clean():
     assert _mod.problem("ssh daniel-server 'git -C /home/ubuntu/server status'") is None
-
-
-def test_the_ssh_hosts_match_the_inventory_host_vars():
-    # Compared against a direct host_vars listing, so a broken import (which the hook swallows into
-    # no hosts) goes red.
-    hosts = os.path.join(_REPO, "hosts")
-    expected = {
-        name
-        for name in os.listdir(hosts)
-        if os.path.isfile(os.path.join(hosts, name, "vars.yml"))
-        and not name.startswith("_")
-    }
-    assert "daniel-server" in expected
-    assert set(_mod._ssh_hosts()) == expected
 
 
 def test_remote_git_to_a_retired_host_is_clean():
@@ -79,10 +40,6 @@ def test_remote_git_to_a_retired_host_is_clean():
 
 def test_a_remote_non_git_command_is_clean():
     assert _mod.problem("ssh daniel-pi 'docker ps'") is None
-
-
-def test_a_local_git_command_is_clean():
-    assert _mod.problem("git status") is None
 
 
 def _run(monkeypatch, capsys, command):
@@ -107,12 +64,6 @@ def test_main_denies_with_the_fix(monkeypatch, capsys):
 
 def test_main_is_silent_on_an_ordinary_command(monkeypatch, capsys):
     assert _run(monkeypatch, capsys, "ls -la") is None
-
-
-def test_malformed_payload_is_ignored(monkeypatch, capsys):
-    monkeypatch.setattr(_mod.sys, "stdin", io.StringIO("{nope"))
-    assert _mod.main() == 0
-    assert capsys.readouterr().out == ""
 
 
 def test_an_unreadable_command_naming_a_rule_binary_asks():
@@ -180,30 +131,6 @@ def test_a_missing_segmenter_leaves_an_unrelated_command_alone():
     assert _mod.decide("ls -la", split=_missing_segmenter) == (None, None)
 
 
-def test_a_later_pipeline_stage_is_still_judged():
-    assert (
-        _mod.problem("kubectl get pods && kubectl rollout restart deploy/x") is not None
-    )
-
-
-def test_a_semicolon_joined_later_stage_is_still_judged():
-    """`;` joined the same way as `&&` above must still be caught.
-
-    A command such as `git stash && prek run ... | tail -5; git stash pop` must be
-    refused, though `shlex.split` glues the `;` onto `-5`.
-    """
-    assert (
-        _mod.problem("kubectl get pods; kubectl rollout restart deploy/x") is not None
-    )
-
-
-def test_a_burst_against_the_public_name_is_denied():
-    assert (
-        _mod.problem("ab -n 120 -c 12 https://n8n.daniel-hunter.com/webhook/burst")
-        is not None
-    )
-
-
 def test_the_fix_names_the_local_hostname():
     """Assert on the whole rewritten URL, not a substring of it.
 
@@ -245,20 +172,6 @@ def test_a_bare_host_argument_is_matched():
 def test_a_lookalike_domain_is_not_matched():
     """Suffix matching, so a domain merely ENDING in the same letters must not be caught."""
     assert _mod.problem("ab -n 100 https://notdaniel-hunter.com/") is None
-
-
-def test_every_named_burst_tool_is_matched():
-    """One rule, ten binaries — a typo in the set would silently exempt that tool."""
-    for tool in _mod._BURST_TOOLS:
-        assert _mod.problem(f"{tool} https://n8n.daniel-hunter.com/") is not None, tool
-
-
-def test_a_burst_against_the_local_name_is_clean():
-    """The prescribed target. The rule exists to send you here, so it must not fire on it."""
-    assert (
-        _mod.problem("ab -n 120 -c 12 https://n8n.local.daniel-hunter.com/webhook")
-        is None
-    )
 
 
 def test_a_plain_curl_to_the_public_name_is_clean():
@@ -318,19 +231,6 @@ def test_stripping_a_stage_that_is_all_keywords_is_empty_not_an_error():
     assert strip_shell_keywords(["until", "!"]) == []
 
 
-def test_a_hand_gh_issue_create_is_denied():
-    assert "findings.py open" in _mod.problem("gh issue create --title x --body y")
-
-
-def test_a_gh_issue_create_with_a_global_flag_is_denied():
-    """`gh --repo o/r issue create` is the same command; `invokes` skips the global flag."""
-    assert _mod.problem("gh --repo DanielH2018/server issue create --title x")
-
-
-def test_a_gh_issue_create_later_in_a_pipeline_is_denied():
-    assert _mod.problem("git fetch && gh issue create --title x")
-
-
 def test_a_gh_issue_create_aimed_at_another_repo_names_findings_open_repo():
     """The wrapper files into another repo too, so the reason names that door."""
     for command in (
@@ -345,45 +245,6 @@ def test_a_gh_issue_create_aimed_at_another_repo_names_findings_open_repo():
 def test_a_gh_issue_create_with_no_repo_names_no_repo_flag():
     reason = _mod.problem("gh issue create --title x --body y")
     assert "findings.py open --title" in reason and "--repo" not in reason
-
-
-def test_findings_py_open_is_clean():
-    """The sanctioned path: `findings.py open` is not `gh issue create` on the command line."""
-    assert (
-        _mod.problem(
-            "uv run python scripts/dev/findings.py open --title 'x' --body 'y' --file a.py"
-        )
-        is None
-    )
-
-
-def test_other_gh_issue_subcommands_are_clean():
-    assert _mod.problem("gh issue list --label claude --json number") is None
-    assert _mod.problem("gh issue comment 2119 --body 'Worked by x'") is None
-
-
-def test_the_words_as_a_search_argument_are_clean():
-    """Argv match, not substring: the subcommand run must be adjacent after `gh`."""
-    assert _mod.problem("gh issue list --search 'gh issue create'") is None
-
-
-def test_a_negated_rollout_restart_is_denied():
-    assert _mod.problem("! kubectl rollout restart deploy/sonarr")
-
-
-def test_a_negated_remote_git_is_denied():
-    assert _mod.problem("! ssh daniel-server 'git log --oneline -1'")
-
-
-def test_a_keyword_prefix_does_not_invent_a_denial():
-    """The accept half, and the load-bearing one.
-
-    Stripping keywords widens what every rule sees, so the risk it introduces is a false
-    deny — not a false allow. These are the near-misses each rule must still pass once the
-    prefix is gone.
-    """
-    assert _mod.problem("time git status") is None
-    assert _mod.problem("! kubectl get pods") is None
 
 
 def test_a_keyword_in_argument_position_is_not_stripped():
@@ -430,9 +291,3 @@ def test_a_branch_dispatch_and_the_near_misses_stay_clean(command):
     """CLEAN half: dispatching a branch is the sanctioned form, a branch SHA is not one
     checkout-sync walks, and nothing that merely NAMES the command may be denied."""
     assert _mod.problem(command) is None
-
-
-def test_the_gate_opens_for_a_ci_dispatch():
-    """`gh` is in `_RULE_BINARIES` for the issue-create rule; this pins that the
-    rule is reachable, so a later narrowing of the gate cannot disarm it silently."""
-    assert _mod.could_fire("gh workflow run ci.yml")

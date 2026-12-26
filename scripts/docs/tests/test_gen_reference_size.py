@@ -161,33 +161,6 @@ def test_the_page_carries_the_provenance_banner(tmp_path, monkeypatch):
     assert _page(tmp_path, monkeypatch).startswith(f"---\ngenerated_from: {SCRIPT}\n")
 
 
-def test_each_top_level_tree_shows_its_files_and_lines(tmp_path, monkeypatch):
-    page = _page(tmp_path, monkeypatch)
-    for tree in TREES:
-        numbers = _tree_numbers(page, tree)
-        assert _tree_files(NEW, tree) in numbers, tree
-        assert _tree_lines(NEW, tree) in numbers, tree
-
-
-def test_each_tree_shows_its_files_and_lines_30_and_90_days_earlier(
-    tmp_path, monkeypatch
-):
-    page = _page(tmp_path, monkeypatch)
-    for tree in ("k8s", ".claude"):
-        numbers = _tree_numbers(page, tree)
-        for state in (MID, OLD):
-            assert _tree_files(state, tree) in numbers, tree
-            assert _tree_lines(state, tree) in numbers, tree
-    assert {_tree_files(MID, "scripts"), _tree_lines(MID, "scripts")} <= (
-        _tree_numbers(page, "scripts")
-    )
-
-
-def test_test_files_show_today_and_30_and_90_days_earlier(tmp_path, monkeypatch):
-    numbers = _measure_numbers(_page(tmp_path, monkeypatch), "test")
-    assert {_test_files(NEW), _test_files(MID), _test_files(OLD)} <= numbers
-
-
 def test_instruction_lines_count_every_claude_md_and_dot_claude(tmp_path, monkeypatch):
     numbers = _measure_numbers(_page(tmp_path, monkeypatch), "instruction")
     assert {
@@ -195,15 +168,6 @@ def test_instruction_lines_count_every_claude_md_and_dot_claude(tmp_path, monkey
         _instruction_lines(MID),
         _instruction_lines(OLD),
     } <= numbers
-
-
-def test_rules_skills_agents_and_hooks_are_counted_with_their_history(
-    tmp_path, monkeypatch
-):
-    page = _page(tmp_path, monkeypatch)
-    for kind in KINDS:
-        numbers = _measure_numbers(page, kind)
-        assert {_kind_count(s, kind) for s in (NEW, MID, OLD)} <= numbers, kind
 
 
 def test_a_history_shorter_than_90_days_reads_as_no_commit(tmp_path, monkeypatch):

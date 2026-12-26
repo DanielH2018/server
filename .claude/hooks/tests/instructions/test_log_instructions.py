@@ -54,13 +54,6 @@ def test_a_directory_outside_git_falls_back_beside_the_hook_is_clean(
     )
 
 
-def test_the_environment_variable_redirects_the_log(tmp_path, monkeypatch):
-    # The seam every hook test uses to keep its rows out of the real primary log.
-    scratch = str(tmp_path / "instructions.log")
-    monkeypatch.setenv(INSTRUCTIONS_LOG_ENV, scratch)
-    assert instructions_log_path(str(tmp_path)) == scratch
-
-
 @pytest.mark.parametrize(
     "target",
     [

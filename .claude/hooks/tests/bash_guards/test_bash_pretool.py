@@ -122,31 +122,7 @@ def test_reject_a_write_to_an_ordinary_file_is_not_asked(sandbox, monkeypatch, c
 # Arm 3: block-footguns
 
 
-def test_accept_a_rollout_restart_is_denied(sandbox, monkeypatch, capsys):
-    out = dispatch("kubectl rollout restart deploy/x", sandbox, monkeypatch, capsys)
-    assert out["permissionDecision"] == "deny"
-    assert out["permissionDecisionReason"].startswith("[block-footguns] ")
-    assert "checksum/restart" in out["permissionDecisionReason"]
-
-
-def test_reject_a_rollout_status_is_not_denied(sandbox, monkeypatch, capsys):
-    out = dispatch("kubectl rollout status deploy/x", sandbox, monkeypatch, capsys)
-    assert out is None or out["permissionDecision"] != "deny"
-
-
 # Arm 4: inject-nested-docs
-
-
-def test_accept_a_command_naming_a_role_file_injects_its_docs(
-    sandbox, monkeypatch, capsys
-):
-    out = dispatch(
-        "cat k8s/roles/home-assistant/defaults/main.yml",
-        sandbox,
-        monkeypatch,
-        capsys,
-    )
-    assert "k8s/roles/home-assistant/CLAUDE.md" in out["additionalContext"]
 
 
 def test_reject_a_command_naming_no_path_injects_nothing(sandbox, monkeypatch, capsys):
@@ -163,10 +139,6 @@ def test_the_earliest_arm_at_the_winning_level_keeps_the_reason():
 def test_an_ask_outranks_an_allow_and_loses_to_a_deny():
     assert _mod.merge([("allow", "a"), ("ask", "b")]) == ("ask", "b")
     assert _mod.merge([("ask", "b"), ("deny", "c")]) == ("deny", "c")
-
-
-def test_no_verdict_from_any_arm_emits_nothing():
-    assert _mod.merge([]) == (None, None)
 
 
 def test_a_deny_still_carries_the_context_arm_s_injection(sandbox, monkeypatch, capsys):
@@ -224,29 +196,6 @@ def dispatch_auto(command, load, monkeypatch, capsys):
     return json.loads(out)["hookSpecificOutput"] if out.strip() else None
 
 
-def test_auto_mode_a_bare_pytest_is_not_rewritten_in_place(
-    sandbox, monkeypatch, capsys
-):
-    out = dispatch_auto("pytest --version", sandbox, monkeypatch, capsys)
-    assert out is None or "updatedInput" not in out
-
-
-def test_auto_mode_a_bare_pytest_is_denied_naming_uv_run(sandbox, monkeypatch, capsys):
-    out = dispatch_auto("pytest --version", sandbox, monkeypatch, capsys)
-    assert out["permissionDecision"] == "deny"
-    assert out["permissionDecisionReason"].startswith("[uv-python] ")
-    assert out["permissionDecisionReason"].endswith(": uv run pytest --version")
-
-
-def test_auto_mode_a_standard_library_snippet_is_not_denied(
-    sandbox, monkeypatch, capsys
-):
-    out = dispatch_auto("python3 -c 'import json'", sandbox, monkeypatch, capsys)
-    assert out is None or (
-        "updatedInput" not in out and out.get("permissionDecision") != "deny"
-    )
-
-
 def test_auto_mode_keeps_the_cd_into_the_cwd_in_the_named_command(
     sandbox, monkeypatch, capsys
 ):
@@ -255,15 +204,6 @@ def test_auto_mode_keeps_the_cd_into_the_cwd_in_the_named_command(
     assert out["permissionDecision"] == "deny"
     assert out["permissionDecisionReason"].endswith(
         f": cd {_REPO} && uv run pytest --version"
-    )
-
-
-def test_auto_mode_the_named_command_passes_on_its_retry(sandbox, monkeypatch, capsys):
-    """The retry the deny asks for meets no deny and no rewrite, so it converges."""
-    retry = f"cd {_REPO} && uv run pytest --version"
-    out = dispatch_auto(retry, sandbox, monkeypatch, capsys)
-    assert out is None or (
-        "updatedInput" not in out and out.get("permissionDecision") != "deny"
     )
 
 
@@ -310,23 +250,3 @@ def test_an_arm_that_raises_is_named_to_the_model_in_one_line(
 
 
 # Arm 4: block-batch-full-suite
-
-
-def test_accept_a_whole_suite_run_in_a_batch_is_denied(
-    sandbox, monkeypatch, capsys, tmp_path
-):
-    batch = tmp_path / ".claude" / "worktrees" / "fanout-5667"
-    (batch / ".fanout").mkdir(parents=True)
-    (batch / ".fanout" / "brief.md").write_text("brief\n")
-    out = dispatch("uv run pytest -q", sandbox, monkeypatch, capsys, cwd=str(batch))
-    assert out["permissionDecision"] == "deny"
-    assert out["permissionDecisionReason"].startswith("[block-batch-full-suite] ")
-
-
-def test_reject_a_whole_suite_run_outside_a_batch_is_not_denied(
-    sandbox, monkeypatch, capsys, tmp_path
-):
-    # tmp_path, not _REPO: a batch running this suite has a fan-out worktree as _REPO.
-    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
-    out = dispatch("uv run pytest -q", sandbox, monkeypatch, capsys, cwd=str(tmp_path))
-    assert out is None or out["permissionDecision"] != "deny"

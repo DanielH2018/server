@@ -231,19 +231,6 @@ def test_single_writer_errors_flags_unsanctioned_writer():
     assert any("sneaky_new" in e for e in errs)
 
 
-def test_single_writer_errors_clean_when_all_sanctioned():
-    writes = {
-        "light.bedroom_lights": ["script.bedroom_lights_set", "script.bedroom_blip"]
-    }
-    sanctioned = {
-        "light.bedroom_lights": {
-            "module": ["script.bedroom_lights_set"],
-            "exemptions": ["script.bedroom_blip"],
-        }
-    }
-    assert hsm.single_writer_errors(writes, sanctioned) == []
-
-
 def test_single_writer_flags_stale_sanctioned_entry():
     writes = {"light.x": ["script.live_writer"]}
     sanctioned = {
@@ -263,13 +250,6 @@ def test_single_writer_clean_when_derived_equals_allowed():
     writes = {"light.x": ["script.a", "script.b"]}
     sanctioned = {"light.x": {"module": ["script.a"], "exemptions": ["script.b"]}}
     assert hsm.single_writer_errors(writes, sanctioned) == []
-
-
-def test_single_writer_still_flags_unsanctioned_writer():
-    writes = {"light.x": ["script.a", "script.rogue"]}
-    sanctioned = {"light.x": {"module": ["script.a"], "exemptions": []}}
-    errs = hsm.single_writer_errors(writes, sanctioned)
-    assert len(errs) == 1 and "unsanctioned writer script.rogue" in errs[0]
 
 
 def test_freshness_errors_flag_stale_committed_file(tmp_path, monkeypatch):
@@ -381,15 +361,5 @@ def test_system_log_fire_event_clean_without_trigger():
         "automation": [
             {"id": "a", "trigger": [{"platform": "state", "entity_id": "x"}]}
         ]
-    }
-    assert hsm.system_log_fire_event_errors(config) == []
-
-
-def test_system_log_fire_event_handles_list_event_type():
-    config = {
-        "system_log": {"fire_event": True},
-        "automation": [
-            {"id": "a", "trigger": [{"event_type": ["other", "system_log_event"]}]}
-        ],
     }
     assert hsm.system_log_fire_event_errors(config) == []

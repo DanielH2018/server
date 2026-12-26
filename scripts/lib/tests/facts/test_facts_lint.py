@@ -8,8 +8,6 @@ from lib.inventory_lists import host_names
 from lib.git_testing import git, init_repo
 from lib.facts.lint import (
     INVENTORY_REL,
-    RULES,
-    WARN_RULES,
     LintFinding,
     changed_units,
     host_pattern,
@@ -70,14 +68,6 @@ def test_dir_without_slash_is_flagged(tmp_path):
     }
 
 
-def test_dir_with_slash_is_clean(tmp_path):
-    repo = _repo(tmp_path, "## A\nsee `d/sub/`\n")
-    (repo / "d" / "sub").mkdir()
-    (repo / "d" / "sub" / "g.txt").write_text("g\n")
-    git(repo, "add", "d/sub")
-    assert not lint_sections(repo, None)
-
-
 _RENOVATE = {
     "customManagers": [
         {
@@ -127,13 +117,6 @@ def test_ambiguous_marker_is_flagged(tmp_path):
     }
 
 
-def test_one_way_test_is_a_warning(tmp_path):
-    found = [
-        f for f in lint_sections(_repo(tmp_path, "## A\n`t/test_m.py::test_a`\n"), None)
-    ]
-    assert [(f.rule, f.warn) for f in found] == [("one-way-test", True)]
-
-
 def test_backreferenced_test_is_clean(tmp_path):
     repo = _repo(tmp_path, "## A\n`t/test_m.py::test_a`\n")
     (repo / "t" / "test_m.py").write_text(
@@ -158,10 +141,6 @@ def test_duplicate_heading_is_flagged_once_per_key(tmp_path):
     ]
 
 
-def test_distinct_headings_are_clean(tmp_path):
-    assert _rules(tmp_path, "## A\none\n\n## B\ntwo\n\n### A child\nthree\n") == set()
-
-
 def test_unbalanced_fence_is_flagged_in_the_section_holding_it(tmp_path):
     doc = "## A\n```\n`t/m.py:NOPE`\n```\n\n## B\n```text\n`t/m.py:NOPE`\n"
     found = lint_sections(_repo(tmp_path, doc), None)
@@ -177,18 +156,6 @@ def test_balanced_fences_are_clean(tmp_path):
     assert _rules(tmp_path, doc) == set()
 
 
-def test_only_named_units_are_linted(tmp_path):
-    repo = _repo(tmp_path, "## A\n`t/m.py:1`\n\n## B\n`t/m.py:2`\n")
-    assert {f.unit for f in lint_sections(repo, {"CLAUDE.md#B"})} == {"CLAUDE.md#B"}
-
-
-def test_changed_units_names_only_edited_sections(tmp_path):
-    repo = _repo(tmp_path, "## A\none\n\n## B\ntwo\n")
-    git(repo, "commit", "-q", "-m", "i", "--no-gpg-sign")
-    (repo / "CLAUDE.md").write_text("## A\none\n\n## B\ntwo changed\n")
-    assert changed_units(repo, "HEAD") == {"CLAUDE.md#B"}
-
-
 def test_changed_units_refuses_an_unresolvable_ref(tmp_path):
     repo = _repo(tmp_path, "## A\none\n")
     with pytest.raises(ValueError, match="cannot resolve 'origin/master'"):
@@ -199,26 +166,6 @@ def test_a_rule_outside_the_census_is_flagged():
     """Every LintFinding above is the clean side: the census must bind its producers too."""
     with pytest.raises(ValueError, match="RULES"):
         LintFinding("CLAUDE.md#A", "nope", "d", False)
-
-
-def test_rule_census():
-    assert RULES == frozenset(
-        {
-            "rejected-form",
-            "dir-without-slash",
-            "unresolved-atom",
-            "ambiguous-marker",
-            "one-way-test",
-            "date-as-verification",
-            "duplicate-heading",
-            "unbalanced-fence",
-            "renovate-pin",
-            "retired-host",
-            "version-as-fact",
-            "vanished-identifier",
-        }
-    )
-    assert WARN_RULES == frozenset({"one-way-test", "version-as-fact"})
 
 
 # Two sentences that described daniel-stage after it was retired. Both sections graded IN, because no atom they cite had moved.

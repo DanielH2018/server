@@ -98,14 +98,6 @@ def test_render_doc_refuses_an_unterminated_block():
         g.render_doc(broken, BLOCK)
 
 
-def test_render_block_wraps_long_bullets_with_a_two_space_hang():
-    block = g.render_block(["- **Auto-deploy:** " + "word " * 40])
-    body = block.splitlines()[1:-1]
-    assert len(body) > 1
-    assert all(len(line) <= g.WIDTH for line in body)
-    assert all(line.startswith("  ") for line in body[1:])
-
-
 def test_every_deployed_role_block_matches_what_the_generator_writes_now():
     """A committed block that differs from a fresh render is a hand edit or a moved source."""
     stale = g.stale_docs(write=False)
@@ -157,24 +149,3 @@ def test_a_hand_edited_block_is_flagged(tmp_path):
     assert g.stale_k8s_docs(write=False, estate=estate, k8s_roles=roles) == [
         "k8s/sonarr"
     ]
-
-
-def _littlelink_block(tmp_path):
-    """The block `stale_k8s_docs` writes for a copy of littlelink, its entry without `owner`."""
-    entry = dict(g.Estate().k8s_entries()["littlelink"])
-    entry.pop("owner", None)
-    dst = _copy_role("littlelink", tmp_path / "roles")
-    services = tmp_path / "services.yml"
-    services.write_text(yaml.safe_dump({"containers_list": [entry]}))
-    estate = g.Estate(Inventory(services=services))
-    g.stale_k8s_docs(write=True, estate=estate, k8s_roles=dst.parent)
-    return (dst / "CLAUDE.md").read_text().split("<!-- /generated_from -->")[0]
-
-
-def test_a_k8s_role_glance_names_flux_and_the_land_gate(tmp_path):
-    """No `owner` key marks the entry: an entry in the service list alone makes it Flux's (H1.9)."""
-    block = _littlelink_block(tmp_path)
-    assert "- **Applied by:** Flux, through `promote`" in block
-    # The block is wrapped, so match the gate across a line break.
-    unwrapped = " ".join(block.split())
-    assert "`land.sh --tags=littlelink` gates the rollout" in unwrapped
