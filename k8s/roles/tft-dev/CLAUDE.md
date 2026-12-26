@@ -19,6 +19,8 @@ within a second of an edit. `k8s/roles/tft-assistant/CLAUDE.md` says how to use 
   entry in `k8s/services.yml` renders the `.local.` name alone.
 - **Authelia is the only login.** `tft dev` checks nobody's identity, and its notes go to a
   scratch store that each restart empties.
+- **The route shares tft-assistant's rate limit, `rate-limit-tft-assistant`.** The page asks for the
+  same icons as the live one, and the edge's default burst refuses some of them on a first visit.
 - `probe.py health tft-dev` finds no workload and skips. The verification is the page loading
   at `tft-dev.local.<domain>`.
 - The route works only while ufw on daniel-box admits the port from the cluster (the `ufw:`

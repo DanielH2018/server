@@ -98,6 +98,7 @@ def _store(
     config_key: str,
     data_path: str,
     port: int,
+    cpu_limit: str,
     mem_limit_mib: int,
     extra_ports: Sequence[tuple[str, int]] = (),
 ) -> list[Manifest]:
@@ -138,7 +139,7 @@ def _store(
             ready, port, 30, 30, timeoutSeconds=5, failureThreshold=6
         ),
         "resources": workload.container_resources(
-            cpu_limit="1",
+            cpu_limit=cpu_limit,
             mem_limit=f"{mem_limit_mib}Mi",
             cpu_request="50m",
             mem_request="128Mi",
@@ -183,6 +184,7 @@ def loki(ctx: Context) -> list[Manifest]:
         "loki.yaml",
         "/loki",
         3100,
+        cpu_limit="2",
         mem_limit_mib=2048,
     )
 
@@ -195,6 +197,7 @@ def tempo(ctx: Context) -> list[Manifest]:
         "config.yaml",
         "/var/tempo",
         3200,
+        cpu_limit="1",
         mem_limit_mib=1024,
         extra_ports=[("otlp-grpc", 4317)],
     )
