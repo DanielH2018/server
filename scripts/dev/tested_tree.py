@@ -27,8 +27,8 @@ the PR's last push, not the one the batch tested. The landing compares them befo
 and master's run compares them again after (`docs/deploy/ci/ci-throughput.md`).
 
 `prove-check` asks the same of one check that the gate does not cover, by its check-run name.
-The required checks outside the gate (`flux-deletion-drill`, `renovate config validator` and
-`pull + boot changed images`) ran on the batch's pull request beside the gate, on the same tip.
+The required checks outside the gate (`flux-deletion-drill` and `renovate config validator`)
+ran on the batch's pull request beside the gate, on the same tip.
 The record on the member's head names the batch's run, that run names the tip, and the check
 passes on the member when it was green there. While it is still running there, the command
 waits for it, because the member's own run would start the same work from the beginning.

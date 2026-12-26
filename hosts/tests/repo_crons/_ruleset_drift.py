@@ -27,7 +27,6 @@ CRON_PATH_LINE = "export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 # whatever the comparison did.
 DECLARED = [
     "prek (lint + validate + tests + secrets)",
-    "pull + boot changed images",
     "renovate config validator",
     "flux-deletion-drill",
 ]

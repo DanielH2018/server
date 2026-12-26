@@ -38,7 +38,6 @@ Run: uv run pytest scripts/lib/tests/script_census/test_entry_points_answer_help
 import ast
 import importlib
 import inspect
-import io
 import os
 import re
 import subprocess
@@ -228,7 +227,6 @@ WORK_BEFORE_HELP = (
     "home_assistant.validate_ha_config",
     "dev.k8s_autodeploy_counts",
     "grafana.export_grafana_dashboards",
-    "dev.smoke_extract",
     "validate.refresh_vendored_schemas",
 )
 
@@ -263,9 +261,8 @@ HOST_ARGV_DEFAULTERS = (
     "validate.jinja_bash_collisions",
     "home_assistant.validate_ha_config",
     "dev.k8s_autodeploy_counts",
-    # These three called `answer_help(__doc__)` with no argv at all.
+    # These two called `answer_help(__doc__)` with no argv at all.
     "grafana.export_grafana_dashboards",
-    "dev.smoke_extract",
     "validate.refresh_vendored_schemas",
 )
 
@@ -281,7 +278,6 @@ def _refuse_every_subprocess(argv, *args, **kwargs):
 # output directory, set under a regular file so its first mkdir fails.
 REFUSED_BOUNDARY = {
     "grafana.export_grafana_dashboards": (subprocess, "run", _refuse_every_subprocess),
-    "dev.smoke_extract": (sys, "stdin", io.StringIO("+    image: nginx:1.27\n")),
     "validate.refresh_vendored_schemas": (
         "validate.refresh_vendored_schemas.SCHEMA_DIR",
         REPO / "pyproject.toml" / "schemas",

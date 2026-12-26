@@ -2,8 +2,8 @@
 """Report a scheduled workflow's result on master as one GitHub issue per report.
 
 No deploy gate reads the scheduled runs of the workflows `REPORTS` names (pytest-sweep,
-prune-artifacts, renovate-config-canary, host-test-image and stale-branches), so a red one reaches the
-operator through the issue this tool keeps: it opens the issue on the first red run, comments on it while the workflow
+prune-artifacts, renovate-config-canary, host-test-image, stale-branches and
+flux-deletion-drill-weekly), so a red one reaches the operator through the issue this tool keeps: it opens the issue on the first red run, comments on it while the workflow
 stays red, and closes it on the next green run. At most one such issue per report is open
 at a time, found by its exact title in `REPORTS`. pytest-sweep files two reports, one for the
 test suite and one for its checks that are not tests, so either closes on its own green.
@@ -145,6 +145,16 @@ REPORTS = {
             "`git push origin --delete <branch>`. An empty list means the report could not "
             "read the open PRs, the claims or origin's branches; the step log names which. "
             "`scripts/dev/stale_branches.py` has the rules."
+        ),
+        cancel_is_timeout=True,
+    ),
+    "flux-deletion-drill-weekly": Report(
+        workflow="flux-deletion-drill-weekly",
+        title="Weekly Flux deletion drill is red",
+        note=(
+            "A case of `.github/workflows/flux-deletion-drill.yml` fails on master. Its "
+            "`break-glass` and `fresh-cluster` cases rehearse `docs/recovery/break-glass.md`, "
+            "so read the failed step's `case=` line before relying on that runbook."
         ),
         cancel_is_timeout=True,
     ),

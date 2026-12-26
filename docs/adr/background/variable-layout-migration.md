@@ -86,7 +86,7 @@ move. The order is ADR-0030's. As built:
 | `render_diff_gates.py:RENDER_TREES` | adds `estate` | closed: the render reads no estate |
 | `builder_python.py:PYTHON_PIN` | reads `estate/vars.yml`, then the old path until step 7 | falls back to the unit's interpreter |
 | `bootstrap_anchor.py`, `bootstrap-host.sh`, `bootstrap_case.py` | read `estate/vars.yml`, then the old path until step 7 | closed: bootstrap stops |
-| `render-diff.yml`, `image-leg.yml`, `image-smoke.yml` | match the new paths too | open: a check does not run |
+| `render-diff.yml`, `image-leg.yml` | match the new paths too | open: a check does not run |
 
 The T2 approval floor and the claude-land approval list stay as they are. Neither lists
 `inventory/`: the operator ruled that the inventory lands without approval
