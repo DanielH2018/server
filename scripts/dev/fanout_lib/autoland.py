@@ -49,6 +49,7 @@ from dev.fanout_lib import coordinators, operator_hold, operator_waits, own_surf
 from dev.fanout_lib.clean import sweep_runs
 from dev.fanout_lib.lander_read import ELIGIBLE, INELIGIBLE
 from dev.fanout_lib.launch_gates import LOCAL_HOST, live_batch_cap
+from dev.fanout_lib.status import held_batches
 from dev.fanout_lib.target import SERVER
 from dev.fanout_lib.transport import Tools
 from lib.cli_help import ArgumentParser
@@ -218,10 +219,11 @@ def run(
     dry_run: bool = False,
     out: Callable[[str], None] = print,
     gauge: Path | None = None,
-) -> int:
+) -> tuple[int, dict[str, str] | None]:
     """One pass: read, then judge every candidate PR and print one line for each.
 
-    Returns 0, or 1 when GitHub could not be read. With `gauge`, a pass that read both sources
+    Returns the exit code, 0 or 1 when GitHub could not be read, and the rulings: PR number to
+    why it is ineligible, "" for an eligible one, or None when a source could not be read. With `gauge`, a pass that read both sources
     also writes the waiting gauge there (`fanout_lib/operator_waits.py`). A dry run writes
     nothing and sweeps nothing.
     """
@@ -232,25 +234,25 @@ def run(
         records = json.loads(proc.stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         out(f"{SERVER_HOST} records unreadable, nothing judged: {tail(str(exc))}")
-        return 0
+        return 0, None
     try:
         prs = {int(p["number"]): p for p in b.open_prs()}
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
         out(f"GitHub unreadable, nothing judged: {tail(str(exc))}")
-        return 1
+        return 1, None
     newest = newest_per_pr(records if isinstance(records, list) else [])
     candidates = {n: r for n, r in newest.items() if n in prs}
     out(f"{len(newest)} PRs in the last records, {len(candidates)} still open")
-    for number, rec in sorted(candidates.items()):
-        why = b.judge(rec, prs[number])
+    ruled = {str(n): b.judge(r, prs[n]) for n, r in sorted(candidates.items())}
+    for number, why in ruled.items():
         ruling = f"{INELIGIBLE}{why}" if why else ELIGIBLE
-        out(f"#{number} batch {rec.get('batch')}: {ruling}")
+        out(f"#{number} batch {candidates[int(number)].get('batch')}: {ruling}")
     if dry_run:
-        return 0
+        return 0, ruled
     if gauge is not None:
         write_waits(b, candidates, prs, gauge, out, state / operator_waits.STAMPS_FILE)
     clean_landed(b, state, prs, out)
-    return 0
+    return 0, ruled
 
 
 def clean_landed(
@@ -336,12 +338,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--primary", type=Path, help=SUPPRESS)
     p.add_argument("--state-dir", type=Path, default=STATE_DIR)
     args = p.parse_args(argv)
-    code = run(
+    code, ruled = run(
         Boundaries(), args.state_dir, args.dry_run, gauge=operator_waits.TEXTFILE
     )
     # After the pass whatever it returned: the check reads this host's worktrees and manifests, so
     # it runs even when daniel-server or GitHub could not be read.
-    coordinators.report(args.state_dir, dry_run=args.dry_run)
+    coordinators.report(
+        args.state_dir,
+        dry_run=args.dry_run,
+        read=lambda: coordinators.projects(
+            holds=lambda batches: held_batches(batches, Tools(), ruled)
+        ),
+    )
     return code
 
 

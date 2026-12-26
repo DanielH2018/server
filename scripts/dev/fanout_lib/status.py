@@ -5,7 +5,7 @@ import re
 import subprocess
 
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 import dataclasses
 from dataclasses import dataclass
 from functools import partial
@@ -470,7 +470,10 @@ def with_ruling(s: BatchStatus, ruling: str | None) -> BatchStatus:
     else:
         step = NEXT_STEP.get(operator_waits.reason_of(ruling or ""), UNRULED_STEP)
     # The next step comes first: a surface ruling lists every file, and the line is cut.
-    text = f"needs input: #{_pr_number(s.pr_url)} is not landed; {step}."
+    state = (
+        "may be merged, GitHub did not answer" if s.pr_unconfirmed else "is not landed"
+    )
+    text = f"needs input: #{_pr_number(s.pr_url)} {state}; {step}."
     if ruling:
         text += f" Its ruling: {ruling}"
     return dataclasses.replace(
@@ -497,6 +500,7 @@ def with_rulings(
     pairs: Sequence[tuple[Batch, BatchStatus | None]],
     tools: Tools,
     asked_forge: bool = False,
+    ruled: Mapping[str, str] | None = None,
 ) -> list[tuple[Batch, BatchStatus | None]]:
     """`pairs` with each server batch that stopped at its PR read through `with_ruling`.
 
@@ -508,15 +512,17 @@ def with_rulings(
         tools: the process boundary.
         asked_forge: whether the caller asked GitHub which of the PRs merged. Without that
             answer a batch with no ruling stays `done`, because its PR may have been landed.
+        ruled: the rulings as `lander_read.rulings` returns them, or None to read the journal.
     """
     mine = [s.pr_url for b, s in pairs if s is not None and _stopped_at_pr(b, s)]
     if not mine:
         return list(pairs)
-    try:
-        command = rulings_command([_pr_number(url) for url in mine])
-        ruled = rulings(tools.run(LANDS, command, STATUS_TIMEOUT_S, None).stdout)
-    except subprocess.TimeoutExpired:
-        ruled = {}
+    if ruled is None:
+        try:
+            command = rulings_command([_pr_number(url) for url in mine])
+            ruled = rulings(tools.run(LANDS, command, STATUS_TIMEOUT_S, None).stdout)
+        except subprocess.TimeoutExpired:
+            ruled = {}
     out = []
     for b, s in pairs:
         if s is not None and _stopped_at_pr(b, s):
@@ -528,7 +534,7 @@ def with_rulings(
 
 
 def held_batches(
-    batches: Sequence[Batch], tools: Tools
+    batches: Sequence[Batch], tools: Tools, ruled: Mapping[str, str] | None = None
 ) -> dict[tuple[str, str], tuple[str, str]]:
     """`(host, batch id)` -> (state, reason) of each batch that stands still until someone acts.
 
@@ -537,11 +543,14 @@ def held_batches(
     its MemoryHigh is held as `throttled`, with `unit_state.throttled_note` as the reason. It
     asks the hosts and never the forge, so `place runs` can call it over every run. A pass
     rules on open PRs only, so a batch whose PR was landed and whose tree still stands is not
-    held.
+    held. A pass hands over its own rulings as `ruled`: the journal read inside a pass sees a
+    unit that still runs, and takes an earlier pass's line about a PR landed since.
     """
     own = host_statuses(batches, tools)
     held = {}
-    for (b, before), (_, s) in zip(own, with_rulings(own, tools), strict=True):
+    for (b, before), (_, s) in zip(
+        own, with_rulings(own, tools, ruled=ruled), strict=True
+    ):
         if s is None or before is None:
             continue
         if s.throttled:

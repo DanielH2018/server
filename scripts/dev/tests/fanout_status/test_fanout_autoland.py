@@ -68,7 +68,7 @@ class _Pass:
         self.lines = []
 
     def run(self, tmp_path, **kw):
-        rc = autoland.run(
+        rc, self.ruled = autoland.run(
             self.boundaries, tmp_path / "state", out=self.lines.append, **kw
         )
         return rc, "\n".join(self.lines)

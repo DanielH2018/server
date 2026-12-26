@@ -152,11 +152,18 @@ def test_an_eligible_pr_reads_as_the_coordinators_to_land(tmp_path):
     assert f"needs input: #1500 is not landed; {ELIGIBLE_STEP}. {PR}" in row["line"]
 
 
-@pytest.mark.parametrize("answered", [True, False], ids=["open", "github-unread"])
-def test_a_pr_no_pass_ruled_on_is_checked_for_an_operator_step_first(answered):
+@pytest.mark.parametrize(
+    ("answered", "state"),
+    [
+        (True, "is not landed"),
+        (False, "may be merged, GitHub did not answer"),
+    ],
+    ids=["open", "github-unread"],
+)
+def test_a_pr_no_pass_ruled_on_is_checked_for_an_operator_step_first(answered, state):
     row, tier = _collect("", answered=answered)
     assert (row["state"], tier) == (BatchState.NEEDS_INPUT, FANOUT_PLACE_FAILED)
-    assert f"needs input: #1500 is not landed; {UNRULED_STEP}." in row["line"]
+    assert f"needs input: #1500 {state}; {UNRULED_STEP}." in row["line"]
 
 
 @pytest.mark.parametrize(
@@ -201,6 +208,14 @@ def test_a_batch_is_held_only_while_a_pass_rules_on_its_pr(tmp_path, ran_as):
     assert [state for state, _ in held.values()] == (
         [BatchState.NEEDS_INPUT] if ran_as == "newest" else []
     )
+
+
+def test_a_pass_holds_by_its_own_rulings_not_by_an_earlier_passs_line(tmp_path):
+    """Its unit reads `activating`, so the journal still offers the line of a PR landed since."""
+    tools, run = fake_tools()
+    earlier = _pass(tmp_path, ran_as="earlier", unit="activating")
+    run.answers_by_call = [ok(STOPPED_AT_ITS_PR), ok(earlier)]
+    assert held_batches([B], tools, ruled={}) == {}
 
 
 def test_the_wait_probe_wakes_on_a_pr_its_coordinator_lands(tmp_path):
