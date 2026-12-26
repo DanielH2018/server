@@ -35,7 +35,7 @@ def test_lint_changed_since_scopes_to_edited_sections(tmp_path, capsys):
     assert main(["lint", "--repo", str(repo), "--changed-since", "HEAD"]) == 1
     out = capsys.readouterr().out
     assert "CLAUDE.md#Style" in out and "CLAUDE.md#Gate" not in out
-    assert out.splitlines()[-1].startswith("fix: .claude/rules/facts.md")
+    assert out.splitlines()[-1].startswith("fix: docs/claude/fact-status.md")
 
 
 def test_lint_with_unresolvable_ref_is_usage_error(tmp_path, capsys):
@@ -69,7 +69,7 @@ def test_lint_leads_with_a_count_and_groups_rows_of_one_section_and_rule(
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == "2 error"
     assert len(lines) == 3 and "CLAUDE.md#Style x2" in lines[1]
-    assert lines[2].startswith("fix: .claude/rules/facts.md")
+    assert lines[2].startswith("fix: docs/claude/fact-status.md")
 
 
 def test_lint_flags_a_value_only_a_built_in_renovate_manager_bumps(tmp_path, capsys):
