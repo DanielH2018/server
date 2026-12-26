@@ -39,11 +39,12 @@ updates it.
   host's `users:` entry, which the arm then expires. A test holds the two together.
 - **The Remote Control host ships without an enable link** while `claude_code_rc_enabled` is
   false, and reconcile never restarts it (`policy: manual`).
-- **The peer login follows `claude_agent_ssh_login_enabled`.** The package cannot read
-  daniel-box's agent key, so the component's `claude_agent_peer_public_key` default carries its
-  public half. `claude-agent-setup` installs exactly that one line as the agent's `authorized_keys`,
-  so a rotation replaces the old key. Once the toggle is false, the setup script removes the file
-  and the agent leaves `ssh-users`. A blank key leaves the file as it is.
+- **Two keys log in to the agent, both from daniel-box alone.** The operator's machine key
+  (`ssh_machine_key` in `hosts/daniel-box/vars.yml`) logs in on both hosts. The agent's own peer
+  key logs in where `claude_agent_ssh_login_enabled` is true. The package cannot read that key, so
+  the component's `claude_agent_peer_public_key` default carries its public half.
+  `claude-agent-setup` installs the rendered lines as the whole `authorized_keys` file, so a
+  rotation replaces the old key, and it refuses a line without a `from=` pin and `restrict`.
 - **The name and settings of the lander are pinned in `hosts/components/claude-code/templates/claude-land-pins.j2`.** The unit,
   the polkit rule and the agent's profile import it, so no inventory value repoints the
   lander. A block var would pin nothing here, because the host package renderer puts the
@@ -361,26 +362,27 @@ two steps of one unit.
   the mirror's `verified.json`. A gap that outlasts a few runs means a session holds the lock
   or the stage fails a check, and the journal's `status=` lines say which.
 
-## Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
+## Autonomous-role contract (`claude-update`, the weekly update of Claude Code)
 
 `homelab-claude-update.timer` runs `hosts/components/claude-code/templates/claude-update.sh.j2` as
 `sys_user` every Sunday, at 09:30 UTC on daniel-box and at 11:30 UTC on daniel-server
 (`claude_code_update_schedule`).
 
-- **Scope:** the operator's `~/.local/bin/claude`, which `homelab-claude-rc.service` and the
-  fan-out batches the operator launches run. The agent user, triage, the Renovate agent and the desktop
-  app each have a copy of their own, which this run never touches.
-- **The agent user's copy may stay old while that user runs no sessions.** Prometheus held no
-  session of that user from 2026-12-03 to 2026-12-24. `claude-agent-browser` only registers an
-  MCP server with the copy, and a session opened by hand as `claude` updates it. A second
-  weekly run would add a unit, a check file and two alert rules for a copy with no use on
-  record. Either of two changes ends the exemption, and the update then has to cover the copy:
-  - `claude_code_user` is set to the agent, so the phone host runs the copy. The same PR
-    extends the update
-    (`hosts/tests/host_checks/test_claude_update.py::test_the_update_covers_the_copy_the_phone_host_runs`).
-  - Fan-out batches are launched as `claude`. A batch runs the launching user's copy
-    (`scripts/dev/fanout_lib/launch.py:unit_path`), and no check notices this. Before you make
-    a practice of it, extend the update on each host those batches run on.
+- **Scope:** `~/.local/bin/claude` of the operator, then of the agent user. A batch runs the copy
+  of the user it runs as (`scripts/dev/fanout_lib/launch.py:unit_path`), and so does
+  `homelab-claude-rc.service`
+  (`hosts/tests/host_checks/test_claude_update.py::test_the_update_covers_the_operators_copy_and_the_agents`).
+  Triage, the Renovate agent and the desktop app each have a copy of their own, which this run
+  never touches.
+- **The agent follows the operator, not the release channel.** After the script,
+  `hosts/components/claude-code/templates/claude-update-agent.sh.j2` runs as root in the same unit.
+  It reads the version the operator's launcher starts and runs `claude install <version>` as the
+  agent
+  (`hosts/tests/host_checks/test_claude_update.py::test_the_agent_gets_the_version_the_operator_runs`).
+  So both users' batches run one release, and a release the operator's half took back reaches
+  neither. `claude update` as the agent would not do this. On 2026-12-26 it left the agent on
+  2.1.296 while the operator ran 2.1.354, because the stable channel was behind the
+  `minimumVersion` both users' settings name.
 - **Mode:** `claude_code_update_enabled`, true on both hosts. False in a host's
   `hosts/<host>/vars.yml` drops the timer, its unit and its script from that host's next package
   version, and the toggle-gated `legacy:` entry removes the check file. The PR that sets it false
@@ -388,8 +390,8 @@ two steps of one unit.
 - **Authoritative sources:** the release channel that `autoUpdatesChannel` names in the
   operator's `settings.json`, which the dotfiles repo owns.
 - **Abort valves:** `claude update` gets 240 seconds, inside the unit's 5-minute limit. After a
-  failure, a timeout or a version that does not start, the script points the launcher back at
-  the version it found
+  failure, a timeout or a version that does not start, the script points the operator's launcher
+  back at the version it found
   (`hosts/tests/host_checks/test_claude_update.py::test_a_failed_update_keeps_the_version_it_found`).
   A run missed while the host was off is not caught up, because names may not resolve at boot.
 - **daniel-server follows daniel-box.** `claude_code_update_after` makes its run ask Prometheus
@@ -399,7 +401,9 @@ two steps of one unit.
   A release published between the two slots reaches daniel-server first.
 - **No batch starts a session during an update.** The script holds
   `~/.local/state/claude-update.lock` until the launcher is final, and each batch phase waits
-  for it (`scripts/dev/fanout_lib/update_wait.py:wait_for_update`).
+  for it (`scripts/dev/fanout_lib/update_wait.py:wait_for_update`). The agent's half holds the
+  agent's own lock
+  (`hosts/tests/host_checks/test_claude_update.py::test_the_agents_batches_wait_for_the_agents_install`).
 - **Running sessions keep their version.** Each version is a file of its own, and the update moves
   the launcher link. A running session keeps its own file, which the installer does not
   delete while the session lives. A batch starts `claude` again for its review, fix and resume
@@ -409,6 +413,8 @@ two steps of one unit.
   `claude-update.prom`, which `CheckFailed` and `CheckNotReporting` read. A failed
   update stays red until a clean run: `sudo systemctl start homelab-claude-update.service`. On
   daniel-server, start it on daniel-box first when that host's last run is over a day old.
+  The check file covers the operator's copy. When the agent's launcher does not start the
+  operator's version, the unit fails and `SystemdUnitsFailed` pages.
 - **Next-run review:** when batches fail in a new way early in the week, compare the two
   versions in the last `status=` line before you debug the batch.
 
