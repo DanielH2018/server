@@ -587,7 +587,7 @@ powers up in.
 
 | Key | Value | Status | Action | Why |
 |---|---|---|---|---|
-| `power_on_behavior` | `on` | intended | re-apply | No automation turns the plug on, so a power cut must not leave the purifier off. |
+| `power_on_behavior` | `on` | deliberate | re-apply | No automation turns the plug on, so a power cut must not leave the purifier off. |
 
 ### Desk Surge Protector Strip
 
