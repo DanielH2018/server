@@ -507,8 +507,6 @@ ignore_names = [
   "off_the_list",
   # bundle.py: the census that every shared kind has a footprint rule.
   "rules_missing",
-  # host_package.py: the homelab-tools check in test_renderer_host_tools.py.
-  "installed_paths",
   # restart.py: the rendered-tree restart censuses under scripts/renderer/tests/.
   "any_pod_template",
   # land_lib/options.py: the deploy-tools conftest clears each knob before every test.
