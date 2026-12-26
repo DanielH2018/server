@@ -3,10 +3,11 @@
 Streamable-HTTP MCP server. Five tools read. Two write by adding text: `create_note` makes a
 new note and `append_to_note` adds to the end of one. Two change existing text:
 `replace_section` rewrites one heading's section and `move_note` moves a note and fixes the
-links to it. No tool deletes a note. livesync-cli pushes a write to every Obsidian device,
-and LiveSync's revision history undoes a bad one. Every request except a GET of `/health`, `/health/jwks` or
-the protected-resource metadata needs an Authelia access token, which oauth_resource.py checks;
-one without gets 401 and the challenge claude.ai's connector follows to sign in.
+links to it. No tool deletes a note. livesync-cli pushes a write to every Obsidian device. A
+device's LiveSync history undoes a bad one, to a version that device had already downloaded.
+Every request except a GET of `/health`, `/health/jwks` or the protected-resource metadata
+needs an Authelia access token, which oauth_resource.py checks; one without gets 401 and the
+challenge claude.ai's connector follows to sign in.
 `/health/jwks` answers 503 while Authelia's signing keys are stale, for blackbox to probe.
 An authenticated request answered 400 logs a warning naming its transport headers, its JSON-RPC
 method and the server's reason, never its body or token, so a refused MCP handshake explains

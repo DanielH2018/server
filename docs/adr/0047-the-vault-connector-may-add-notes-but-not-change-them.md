@@ -44,8 +44,11 @@ prompt can show it.
 
 ## Consequences
 
-- **LiveSync's revision history is the undo.** The server keeps no copy of its own. A bad
-  append is removed by editing the note on a device, or by restoring an earlier revision.
+- **A device's LiveSync history is the undo.** The server keeps no copy of its own. A bad
+  append is removed by editing the note on a device, or by restoring an earlier version on a
+  device that has one.
+  [ADR-0049](0049-the-vault-connector-may-replace-a-section-and-move-a-note.md) has which
+  versions a device keeps.
 - **Two edits at once leave a LiveSync conflict.** The daemon pushes the server's append as a
   new revision. A device that edited the same note at the same time produces a conflict that
   Obsidian shows, not a lost version. This holds only while the server appends in place and
