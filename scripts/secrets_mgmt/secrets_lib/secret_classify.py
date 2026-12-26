@@ -9,8 +9,8 @@ The tiers themselves, and the cadence each carries, are documented in
 `docs/reference/secrets.md`.
 """
 
-# An `internal`, `external` or `pinned` key is not recognisable by name, so its tier comes from a
-# registry edit after its first `sync`.
+# Only a username is recognisable by name. Every other `ignore`, `internal`, `external` or `pinned`
+# key gets its tier from a registry edit after its first `sync`.
 _IGNORE_SUFFIX = ("_user", "_username")
 
 

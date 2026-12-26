@@ -48,8 +48,7 @@ def config_install(ctx: Context, log: AgentLog) -> Manifest:
     script = (
         "install -m 644 /seed/acquis.yaml /etc/crowdsec/ && "
         "install -d /etc/crowdsec/parsers/s02-enrich && "
-        "install -m 644 /seed/whitelist.yaml /seed/trusted-remote-whitelist.yaml "
-        "/seed/authenticated-app-whitelist.yaml "
+        "install -m 644 /seed/whitelist.yaml /seed/authenticated-app-whitelist.yaml "
         "/etc/crowdsec/parsers/s02-enrich/ && "
         f"install -m 640 /dev/null {log.directory}/{log.file}"
     )

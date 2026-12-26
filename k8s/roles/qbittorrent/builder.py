@@ -19,7 +19,8 @@ from renderer.template_filters.homepage_tiles import netpol_callers
 
 VERIFY_SA = "qbittorrent-verify"
 JOB_SCRIPT = "qbittorrent_job.py"
-PREFS_CHECK = "qbittorrent-prefs-check"
+LOGIN_SECRET = "qbittorrent-webui-login"
+PREFS_APP = "qbittorrent-prefs"
 RUN = "qbittorrent-run"
 TMP = "qbittorrent-tmp"
 
@@ -52,15 +53,13 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
                 netpol_callers(entry),
             )
         ],
-        "prefs-check-configmap.yaml": [prefs_check_configmap(ctx)],
-        "prefs-check-cronjob.yaml": [prefs_check_cronjob(ctx)],
-        "prefs-check-secret.yaml": [prefs_check_secret(ctx)],
         "secret.yaml": [pod_secret(ctx, "qbittorrent-mullvad")],
         # An alias for the `wireguard:8080` host the *arr databases store; the same pod.
         "service-wireguard.yaml": [
             webui_service(ctx, "wireguard", ctx["qbittorrent_k8s_webui_port"])
         ],
         "service.yaml": [webui_service(ctx, "qbittorrent", entry["port"])],
+        "webui-login-secret.yaml": [webui_login_secret(ctx)],
     }
 
 
@@ -214,21 +213,7 @@ def deployment(ctx: Context) -> Manifest:
     }
 
 
-def prefs_check_configmap(ctx: Context) -> Manifest:
-    """The drift check's code: `prefs_check.py` and what it imports.
-
-    No secret goes in here. The WebUI login reaches the pod from the
-    `qbittorrent-prefs-check` Secret through `secretKeyRef`.
-    """
-    return {
-        "apiVersion": "v1",
-        "kind": "ConfigMap",
-        "metadata": {"name": PREFS_CHECK, "namespace": ctx["k8s_namespace"]},
-        "data": role_scripts(ctx, "files/prefs_check.py"),
-    }
-
-
-def prefs_check_secret(ctx: Context) -> Manifest:
+def webui_login_secret(ctx: Context) -> Manifest:
     """The WebUI login as `QBT_CREDENTIALS`: the username, a newline, then the password.
 
     One value holding both, never a field each. A field whose whole value is one secret is
@@ -241,96 +226,12 @@ def prefs_check_secret(ctx: Context) -> Manifest:
     """
     return opaque_secret(
         ctx,
-        PREFS_CHECK,
+        LOGIN_SECRET,
         {
             "credentials": f"{ctx['qbittorrent_username']}\n"
             f"{ctx['qbittorrent_password']}"
         },
     )
-
-
-def prefs_check_cronjob(ctx: Context) -> Manifest:
-    container = {
-        "name": PREFS_CHECK,
-        "image": ctx["k8s_python_image"],
-        "imagePullPolicy": "IfNotPresent",
-        "command": ["python3", "/config/prefs_check.py"],
-        "env": [
-            {"name": "QBT_URL", "value": webui_url(ctx)},
-            # The ConfigMap mount is read-only, so Python cannot write __pycache__ there.
-            {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
-            workload.secret_env("QBT_CREDENTIALS", PREFS_CHECK, "credentials"),
-        ],
-        "securityContext": workload.hardened_security_context(),
-        "volumeMounts": [
-            {
-                "name": "qbittorrent-prefs-check-code",
-                "mountPath": "/config",
-                "readOnly": True,
-            }
-        ],
-        "resources": workload.container_resources(
-            cpu_limit=ctx["qbittorrent_k8s_prefs_check_cpu_limit"],
-            mem_limit=ctx["qbittorrent_k8s_prefs_check_mem_limit"],
-            cpu_request=ctx["qbittorrent_k8s_prefs_check_cpu_request"],
-            mem_request=ctx["qbittorrent_k8s_prefs_check_mem_request"],
-        ),
-    }
-    return {
-        "apiVersion": "batch/v1",
-        "kind": "CronJob",
-        "metadata": {"name": PREFS_CHECK, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            "schedule": ctx["qbittorrent_k8s_prefs_check_schedule"],
-            # The host cron ran on daniel-box's clock, which is Etc/UTC.
-            "timeZone": "Etc/UTC",
-            "concurrencyPolicy": "Forbid",
-            # A missed day is not made up: the next run reports the same drift.
-            "startingDeadlineSeconds": 3600,
-            "successfulJobsHistoryLimit": 1,
-            "failedJobsHistoryLimit": 2,
-            "jobTemplate": {
-                "metadata": {"labels": {"app": PREFS_CHECK}},
-                "spec": {
-                    "activeDeadlineSeconds": ctx[
-                        "qbittorrent_k8s_prefs_check_deadline_seconds"
-                    ],
-                    "ttlSecondsAfterFinished": ctx[
-                        "qbittorrent_k8s_prefs_check_job_ttl_seconds"
-                    ],
-                    # No retry: a pod retry would log in again, and the next run is a day
-                    # away anyway.
-                    "backoffLimit": 0,
-                    "template": {
-                        "metadata": {
-                            "labels": {
-                                "app": PREFS_CHECK,
-                                "netpol-baseline": "enforced",
-                            }
-                        },
-                        "spec": {
-                            "restartPolicy": "Never",
-                            "enableServiceLinks": False,
-                            "automountServiceAccountToken": False,
-                            "securityContext": {
-                                "runAsUser": ctx["puid"],
-                                "runAsGroup": ctx["pgid"],
-                                "runAsNonRoot": True,
-                            },
-                            "priorityClassName": "homelab-best-effort",
-                            "containers": [container],
-                            "volumes": [
-                                {
-                                    "name": "qbittorrent-prefs-check-code",
-                                    "configMap": {"name": PREFS_CHECK},
-                                }
-                            ],
-                        },
-                    },
-                },
-            },
-        },
-    }
 
 
 def webui_url(ctx: Context) -> str:
@@ -406,7 +307,7 @@ def verify_job(ctx: Context) -> list[Manifest]:
         env=[
             {"name": "QBT_JOB", "value": "verify"},
             {"name": "QBT_URL", "value": webui_url(ctx)},
-            workload.secret_env("QBT_CREDENTIALS", PREFS_CHECK, "credentials"),
+            workload.secret_env("QBT_CREDENTIALS", LOGIN_SECRET, "credentials"),
             {"name": "EGRESS_URL", "value": ctx["qbittorrent_k8s_verify_egress_url"]},
             {"name": "MODCACHE_DIR", "value": "/modcache"},
             {"name": "QBITTORRENT_ROLL_DIGEST8", "value": roll_digest8(ctx)},
@@ -442,23 +343,22 @@ def prefs_job(ctx: Context) -> list[Manifest]:
     serving WebUI. A roll is when a reverted `qbittorrent-config` claim meets a new pod, and
     the apply writes nothing when the preferences already match.
 
-    DECIDED: the pod carries `app: qbittorrent-prefs-check`, the drift check's label, which
-    qbittorrent's `netpol_from` already lists. The caller census is the drift check's: one dial,
-    to qbittorrent's WebUI port, through the role-owned fence.
+    The caller census: the pod carries `app: qbittorrent-prefs`, which qbittorrent's
+    `netpol_from` lists, and dials qbittorrent's WebUI port through the role-owned fence.
     """
     return script_job(
         ctx,
         "qbittorrent-prefs",
         # No retry: each rejected login counts toward web_ui_max_auth_fail_count (5).
         head={"backoffLimit": 0, "activeDeadlineSeconds": 180},
-        app=PREFS_CHECK,
+        app=PREFS_APP,
         scheduling={},
         run_as=(65534, 65534),
         container="apply-prefs",
         env=[
             {"name": "QBT_JOB", "value": "apply-prefs"},
             {"name": "QBT_URL", "value": webui_url(ctx)},
-            workload.secret_env("QBT_CREDENTIALS", PREFS_CHECK, "credentials"),
+            workload.secret_env("QBT_CREDENTIALS", LOGIN_SECRET, "credentials"),
             {"name": "QBITTORRENT_ROLL_DIGEST8", "value": roll_digest8(ctx)},
         ],
         mounts=[],

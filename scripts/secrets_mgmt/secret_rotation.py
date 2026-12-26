@@ -43,7 +43,8 @@ Tiers (and default rotation cadence):
                  the provider console; audit-only
   pinned   730d  MUST NOT be naively swapped (authelia storage encryption key) — needs a
                  dedicated migration command or backups/DB break
-  ignore   —     not a rotatable secret (domain, usernames, static interface addresses)
+  ignore   —     not rotated by itself: a username, an ID or an address, or a digest or key ID
+                 that changes only with the credential it belongs to
 """
 
 import argparse

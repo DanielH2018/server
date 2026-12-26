@@ -1088,11 +1088,11 @@ before you count on them:
   [the no-backup volumes](longhorn-disaster-recovery.md#what-is-and-isnt-in-the-backupstore)
   are rebuilt.
 
-The B2 lock does not make every surviving backup restorable. A Longhorn backup uploads only
-the blocks that changed, so the older base blocks that a recent backup still references
-carry no lock. A backup whose base blocks were deleted fails its restore even though its
-`.cfg` survived. ADR-0041's *Consequences* has the detail, and
-[#9685](https://github.com/DanielH2018/server/issues/9685) tracks the gap.
+The B2 lock covers the older blocks too. A Longhorn backup uploads only the blocks that
+changed, so a recent backup still needs base blocks that are months old. The daily sweep renews
+the lock of every current object, whatever its age: on 2026-12-25 it renewed all 1,185. The
+locks lapse 7 days after the sweep stops, and a backup that lost a base block fails its restore
+even though its `.cfg` survived. ADR-0041's *Consequences* has the detail.
 
 1. To stop further deletes, revoke the key that did them before you restore anything. In the
     Backblaze console (kit item 5), delete the Longhorn application key; in the Cloudflare
@@ -1434,7 +1434,7 @@ what each source records — not what "should" have happened.
 |---|---|---|
 | k3s etcd restore (full, onto a replacement host) | **Partly, and ongoing.** The `--list-only` leg runs weekly by cron and has been verified since 2026-08-22. The full restore first passed 2026-09-11 — `offbox-daniel-box-1789094702.zip` restored in a throwaway guest on daniel-server and served 8 namespaces, 72 Deployments, 45 PVCs, 48 CRDs and 51 Secrets — and runs monthly since. A second guest joins the restored server as a k3s agent in the same monthly drill. Still not drilled: the restore onto a REPLACEMENT HOST, daniel-server rejoining under its own name, and the Longhorn reattach. | `docs/recovery/k3s-etcd-restore.md`, *The full drill runs monthly in a throwaway guest* |
 | A dead daniel-box recovered from daniel-server's copies (*daniel-box is dead, daniel-server survives*) | **No.** The snapshot restore into a guest is the row above. Not drilled: daniel-server rejoining under its own name, Longhorn finding the replicas on its disk, and the salvage of a volume whose other replica is gone. | [#12780](https://github.com/DanielH2018/server/issues/12780), closed as not planned on 2026-12-22 |
-| Longhorn volume restore | **Yes, and ongoing.** First attempt 2026-08-15 failed on a B2 cap (not the data); retry 2026-08-16 passed (`traefik-acme`, ~21s, verified real data). Scheduled nightly since 2026-08-19, rotating one volume per night over the full backup set since 2026-08-20. | `docs/recovery/longhorn-disaster-recovery.md`: "Assurance gap (known, narrowing)" |
+| Longhorn volume restore | **Yes, and ongoing.** First attempt 2026-08-15 failed on a B2 cap (not the data); retry 2026-08-16 passed (`traefik-acme`, ~21s, verified real data). Scheduled nightly since 2026-08-19, rotating over the full backup set since 2026-08-20, two volumes a night since 2026-12-26. | `docs/recovery/longhorn-disaster-recovery.md`: "Assurance gap (known, narrowing)" |
 | Restoring one claim, or one file, on a healthy cluster (*Restoring one claim on a healthy cluster*) | **Partly.** The restore of one backup into a throwaway volume is the nightly drill's, so the row above covers it. Not drilled: the Flux suspend, the swap of a live app's claim onto the restored volume, the resume, and the copy of a file back into a live claim. | `docs/recovery/longhorn-disaster-recovery.md`, *Restoring one claim on a healthy cluster* |
 | SOPS decrypt with the recovery age key alone (no host key) | **Yes, once.** Passed 2026-11-20 on daniel-server, which held no key for the file. The operator cloned the repo from GitHub, and the decrypt failed with no key loaded. With the recovery key in the shell's environment and no other key present, `sops` decrypted `longhorn_b2_endpoint`. A first attempt loaded the cluster key by mistake and failed, which is why item 1 says how to tell the two apart. Not drilled: the same decrypt from item 8's bundle instead of GitHub. | [#8522](https://github.com/DanielH2018/server/issues/8522); the steps are *Annual drill* below |
 | SOPS onboarding (`age-keygen` → `sops updatekeys` → onboard) | **Yes, routinely** — the standard way every host (daniel-pi, whose key was removed on 2026-10-03, and daniel-box) was onboarded. Never specifically exercised as a *total-loss* recovery (starting from the recovery key rather than a host's own fresh key). | *Adding a host* in `docs/deploy/host-packages.md`; the `sops_setup` role created the key until H7.24b |

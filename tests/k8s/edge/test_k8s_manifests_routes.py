@@ -102,6 +102,7 @@ def test_every_https_route_carries_tls():
         "peanut",
         "pihole",
         "prowlarr",
+        "qbittorrent",
         "slskd",
         "speedtest",
         "texbrain",

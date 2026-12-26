@@ -164,9 +164,8 @@ See repo-root `CLAUDE.md` for shared conventions.
   `docs/adr/0050-the-vault-connector-route-admits-only-anthropics-egress.md`.** A delete
   tool, or one that overwrites a whole note, needs a new ruling from the operator.
 - **No CrowdSec allowlist covers claude.ai.** Anthropic's ranges are shared by every user's
-  connectors, and the trusted-remote whitelist keeps to `/32` exits. A connector
-  sends one unauthenticated request per sign-in, then a few metadata reads, so the first live
-  sign-in is the check that CrowdSec and Cloudflare let it through.
+  connectors. A connector sends one unauthenticated request per sign-in, then a few metadata
+  reads, so the first live sign-in is the check that CrowdSec and Cloudflare let it through.
 - **The connector signs in as a public client, with no secret.** The operator
   ruled so (`k8s/roles/authelia/CLAUDE.md`, *OIDC clients*).
   To add the connector on claude.ai, give the Client ID `vault-mcp` and leave the secret blank.

@@ -183,7 +183,7 @@ def _job_outcome(job: Mapping | None) -> str:
 
 # Only daily and weekly shapes; any other schedule returns None and the caller fails closed rather
 # than guess an interval.
-_DAILY_SCHEDULE = re.compile(r"^\s*\d+\s+\d+\s+\*\s+\*\s+\*\s*$")
+_DAILY_SCHEDULE = re.compile(r"^\s*\d+\s+\d+(?:,\d+)*\s+\*\s+\*\s+\*\s*$")
 _WEEKLY_SCHEDULE = re.compile(r"^\s*\d+\s+\d+\s+\*\s+\*\s+[0-6]\s*$")
 
 # 2x, not 1x: a run firing a few minutes late is normal jitter, not a stalled CronJob.
@@ -191,7 +191,10 @@ CRONJOB_STALE_MULTIPLIER = 2
 
 
 def _schedule_interval_seconds(schedule: str | None) -> int | None:
-    """Seconds between firings for a daily or weekly CronJob `schedule`, or None if neither."""
+    """The longest wait between firings of a daily or weekly `schedule`, or None if neither.
+
+    Several fixed hours a day count as daily, because no gap between them exceeds a day.
+    """
     if not schedule:
         return None
     if _DAILY_SCHEDULE.match(schedule):

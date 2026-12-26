@@ -11,9 +11,9 @@ finding and why the prefs plane is shaped this way.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=qbittorrent` gates the rollout
-- **Images:** `ghcr.io/danielh2018/qbittorrent` (built here), `python` (`k8s_python_image`),
-  `lscr.io/linuxserver/wireguard` (`k8s_wireguard_image`)
-- **Route:** `qbittorrent.<domain>` · `qbittorrent.local.<domain>`, Authelia one_factor
+- **Images:** `ghcr.io/danielh2018/qbittorrent` (built here), `lscr.io/linuxserver/wireguard`
+  (`k8s_wireguard_image`)
+- **Route:** `qbittorrent.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** `qbittorrent-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
   (media-local))
 <!-- /generated_from -->
@@ -159,36 +159,15 @@ The Job starts after the sidecar's five-minute startupProbe window
 (`scripts/renderer/builders/wireguard.py:sidecar`). Run `apply_prefs.py` by hand after a PVC restore that
 no roll follows — the docs page has the command.
 
-### The daily drift check is log-only, and does not apply anything
-
-The `qbittorrent-prefs-check` CronJob (`k8s/roles/qbittorrent/builder.py:prefs_check_cronjob`, schedule
-`k8s/roles/qbittorrent/defaults/main.yml:qbittorrent_k8s_prefs_check_schedule` on
-Etc/UTC) runs `files/prefs_check.py`, which runs `files/apply_prefs.py --dry-run` against the
-WebUI Service and prints one `qbittorrent-prefs-check: <verdict>` line to the pod log. **It never
-writes to qBittorrent** — the prefs Job applies on a roll, and a hand run applies between rolls. It deliberately pages
-nobody and reads the script's exit codes as a contract (`EXIT_DRIFT` is 3, `--dry-run` only);
-the docs page has why.
-
-- **The pod carries `app: qbittorrent-prefs-check`, never `app: qbittorrent`.** The WebUI
-  Service and the compat `wireguard` Service select `app=qbittorrent`.
-  qbittorrent's `netpol_from` admits the check's label, and this role renders that fence.
-- **The login reaches it from the `qbittorrent-prefs-check` Secret** as one two-line value,
-  `QBT_CREDENTIALS` (`k8s/roles/qbittorrent/builder.py:prefs_check_secret` says why it is not a key each). The
-  ConfigMap that stages the code holds no secret.
-- **Flux gates it in `qbittorrent-verify`.** `flux_cronjob_gates` in `defaults/main.yml` names
-  it, so the renderer copies its jobTemplate into `qbittorrent-prefs-check-deploy-gate-<spec
-  digest8>`, a verify gate. The Job starts once the tag is Ready, so it meets a rolled-out pod
-  rather than the sidecar's startup window. It carries no ownerReference to the CronJob, so
-  `concurrencyPolicy: Forbid` does not keep the 06:37 firing off it; the check only reads, so
-  an overlap is harmless.
-- **No daniel-box cron runs it.**
+**Nothing reports a preference changed by hand.** It stays until the next revision that rolls the
+pod, when the prefs Job writes `DESIRED` again. To read drift before that, run `apply_prefs.py
+--dry-run`, which exits `k8s/roles/qbittorrent/files/apply_prefs.py:EXIT_DRIFT`.
 
 ## The Flux Jobs of `builder.py:verify`
 
 The builder writes two Jobs into `qbittorrent-verify`
-(`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_qbittorrents_fence_admits_both_job_pods_on_the_webui_port`),
-beside the drift check's gate Job
-(`k8s/roles/qbittorrent/defaults/main.yml:flux_cronjob_gates`). Both run
+(`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_qbittorrents_fence_admits_both_job_pods_on_the_webui_port`).
+Both run
 `k8s/roles/qbittorrent/files/qbittorrent_job.py` with no `pods/exec` grant
 (`k8s/roles/qbittorrent/builder.py:verify`):
 
@@ -203,12 +182,12 @@ beside the drift check's gate Job
   startup window has passed by then, because `<tag>-verify` starts once the tag is Ready. It
   reruns safely: a second run writes nothing
   (`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_a_second_apply_writes_nothing`).
-- **Their pods reuse two labels the fence already admits**, `qbittorrent-reach-probe` and
-  `qbittorrent-prefs-check`
-  (`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_qbittorrents_fence_admits_both_job_pods_on_the_webui_port`);
-  each function's `DECIDED:` note says why
-  (`k8s/roles/qbittorrent/builder.py:verify_job`,
-  `k8s/roles/qbittorrent/builder.py:prefs_job`).
+- **Their pods carry the two caller labels the fence admits**, `qbittorrent-reach-probe` and
+  `qbittorrent-prefs`, never `app: qbittorrent`, which the WebUI Services select
+  (`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_qbittorrents_fence_admits_both_job_pods_on_the_webui_port`).
+- **The login reaches both from the `qbittorrent-webui-login` Secret** as one two-line value,
+  `QBT_CREDENTIALS` (`k8s/roles/qbittorrent/builder.py:webui_login_secret` says why it is not a
+  key each).
 - **The script cannot import `apply_prefs.py`**, because the Job census admits no
   `urllib.request`. Both import the values from
   `k8s/roles/qbittorrent/files/desired_prefs.py:DESIRED`. `tests/test_qbittorrent_job.py`

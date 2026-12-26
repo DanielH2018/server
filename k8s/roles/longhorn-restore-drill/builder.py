@@ -80,7 +80,7 @@ def cronjob(ctx: Context) -> Manifest:
                         "longhorn_restore_drill_job_ttl_seconds"
                     ],
                     # No retry: the script retries a failed volume itself, once, on the
-                    # next night's slot.
+                    # next slot.
                     "backoffLimit": 0,
                     "template": {
                         "metadata": labels,

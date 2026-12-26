@@ -104,12 +104,13 @@ def build_rows(
     rows: list[ServiceRow] = []
     autodeploy = f"n/a: applied by {owner_stance()}"
     for entry in estate.services:
+        route = k8s_route(entry, k8s_roles)
         rows.append(
             ServiceRow(
                 name=entry["name"],
                 node=node_placement(k8s_roles / entry["name"], pv_nodes),
-                route=k8s_route(entry, k8s_roles),
-                auth_tier=auth_tier(entry),
+                route=route,
+                auth_tier=auth_tier(entry, route),
                 backup_tier=backup_tier(
                     entry,
                     k8s_namespace,

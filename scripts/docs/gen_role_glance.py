@@ -83,7 +83,7 @@ from docs.catalog_lib.catalog_backup import (
 )
 from docs.catalog_lib.catalog_facts import auth_tier, k8s_route
 from docs.catalog_lib.catalog_model import K3S_DEFAULTS, K8S_ROLES
-from docs.catalog_lib.route_facts import NO_PAGE
+from docs.catalog_lib.route_facts import NO_PAGE, NO_ROUTE, route_label
 from lib.cli_help import ArgumentParser
 from lib.estate import Estate, role_defaults
 from lib.render_guard import entry_tags
@@ -201,7 +201,6 @@ def glance_lines(
     built once by the caller that renders every role; built here for a single-role call,
     whose tier lists derive the R2 set from the repo's service list.
     """
-    name = entry["name"]
     defaults = role_defaults(role_dir)
     tags = ",".join(entry_tags(entry))
     lines = [f"- **Applied by:** {owner_stance(tags)}"]
@@ -221,7 +220,8 @@ def glance_lines(
         lines.append(f"- **{label}:** {', '.join(images)}")
 
     route = k8s_route(entry, k8s_roles)
-    if route.startswith("no route"):
+    auth = auth_tier(entry, route)
+    if route == NO_ROUTE:
         writer = "its builder writes" if has_builder(role_dir) else "the role renders"
         lines.append(f"- **Route:** none ({writer} no `ingressroute.yaml`)")
     else:
@@ -229,17 +229,17 @@ def glance_lines(
             route.removesuffix(" (LAN only)"),
             route.endswith(" (LAN only)"),
         )
-        page = route != NO_PAGE
+        page = not route.startswith(NO_PAGE)
         if not page:
             # A glance is not linkified, and a caller of the API still needs its name.
-            route = f"{entry.get('hostname') or name}.local.<domain>"
+            route = f"{route_label(role_dir, entry)}.local.<domain>"
         hosts = " · ".join(f"`{h.strip()}`" for h in route.split("·"))
         reach = ", ".join(
             ([] if page else [NO_PAGE]) + (["LAN only"] if lan_only else [])
         )
         reach = f" ({reach})" if reach else ""
         # The catalogue's "none (public/no-auth)" reads wrong beside "(LAN only)".
-        auth = auth_tier(entry).replace("none (public/no-auth)", "no Authelia")
+        auth = auth.replace("none (public/no-auth)", "no Authelia")
         lines.append(f"- **Route:** {hosts}{reach}, {auth}")
 
     claims = claim_tiers(

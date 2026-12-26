@@ -275,7 +275,6 @@ def _seed_etc(etc) -> None:
         ("acquis.yaml", etc),
         ("profiles.yaml", etc),
         ("whitelist.yaml", enrich),
-        ("trusted-remote-whitelist.yaml", enrich),
     ):
         (directory / name).write_text(seed[name])
         (directory / name).chmod(0o644)

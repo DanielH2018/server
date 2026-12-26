@@ -477,9 +477,6 @@ def redis_networkpolicy(ctx: Context) -> Manifest:
 def crowdsec_secret(ctx: Context) -> Manifest:
     """What the agent's config seed installs, and the agent's LAPI password."""
     whitelist = role_file(ctx, "files/crowdsec-whitelist.yaml", role="crowdsec")
-    remote = role_file(
-        ctx, "files/crowdsec-trusted-remote-whitelist.yaml", role="crowdsec"
-    )
     apps = role_file(
         ctx, "files/crowdsec-authenticated-app-whitelist.yaml", role="crowdsec"
     )
@@ -495,7 +492,6 @@ def crowdsec_secret(ctx: Context) -> Manifest:
                 "  type: authelia\n"
             ),
             "whitelist.yaml": f"{whitelist}\n",
-            "trusted-remote-whitelist.yaml": f"{remote}\n",
             "authenticated-app-whitelist.yaml": f"{apps}\n",
         },
     )
