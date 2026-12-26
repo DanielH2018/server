@@ -107,7 +107,7 @@ needs, decides which one.
   `tests/k8s/edge/test_netpol_from.py` fails if a policy name renders from two roles.
 - **In the workload's own role**, when the workload's deploy depends on the policy:
   - A workload in `netpol_baseline_exempt_workloads` keeps its complete fence beside it:
-    headlamp, n8n, registry, prowlarr's flaresolverr and karakeep's chrome. Exempt, it is
+    headlamp, n8n, zot, prowlarr's flaresolverr and karakeep's chrome. Exempt, it is
     fenced by nothing else.
     headlamp's single-caller fence is `netpol_from` on its entry with `netpol_role_owned: true`,
     and flaresolverr's calls `edge.networkpolicy` directly because its port is a prowlarr
