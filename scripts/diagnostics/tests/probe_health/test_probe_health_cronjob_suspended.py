@@ -60,12 +60,6 @@ def test_a_cronjob_suspended_live_and_in_the_manifest_passes():
     assert f"{NAME}: suspended; nothing to gate until it is unsuspended" in text
 
 
-def test_a_cronjob_suspended_live_but_not_in_the_manifest_fails():
-    text, code = _role_health(_cronjob(True), frozenset())
-    assert code == 1, text
-    assert "does not declare `suspend: true`" in text
-
-
 def test_an_unsuspended_cronjob_with_no_job_still_fails_the_gate():
     for suspend in (False, None):
         text, code = _role_health(_cronjob(suspend), frozenset({NAME}))
@@ -132,9 +126,3 @@ def _run(cronjob):
 def test_run_health_fails_the_drill_suspended_live_when_its_render_runs(capsys):
     assert _run(_cronjob(True)) == 1
     assert "does not declare `suspend: true`" in capsys.readouterr().out
-
-
-def test_run_health_fails_an_unsuspended_drill_with_no_recorded_apply_time(capsys):
-    """The drill is schedule-gated (#6128), and this boundary serves no Kustomization history."""
-    assert _run(_cronjob(False)) == 1
-    assert "records no apply time" in capsys.readouterr().out

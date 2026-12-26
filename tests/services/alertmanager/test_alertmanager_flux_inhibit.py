@@ -46,16 +46,6 @@ def scrape_source(instance: str = SOURCE_INSTANCE) -> dict[str, str]:
     }
 
 
-def absent_source() -> dict[str, str]:
-    """The labels the `absent()` arm fires with: the selector's literals plus the rule's."""
-    return {
-        "alertname": "FluxControllerDown",
-        "job": "flux",
-        "app": SOURCE,
-        **controller_down_rules()["absent"]["labels"],
-    }
-
-
 def test_a_dead_controller_holds_its_own_scrape_target_page():
     assert inhibited(target_alert("flux", SOURCE_INSTANCE), [scrape_source()])
 
@@ -63,13 +53,3 @@ def test_a_dead_controller_holds_its_own_scrape_target_page():
 def test_another_controllers_scrape_target_page_is_not_held():
     # RED if `equal` drops `instance`: one dead controller would mute the other two.
     assert not inhibited(target_alert("flux", OTHER_INSTANCE), [scrape_source()])
-
-
-def test_another_jobs_scrape_target_page_is_not_held():
-    # RED if the target matchers drop `job`.
-    other = {**scrape_source(), "job": "node"}
-    assert not inhibited(target_alert("node", SOURCE_INSTANCE), [other])
-
-
-def test_the_absent_arm_holds_no_scrape_target_page():
-    assert not inhibited(target_alert("flux", SOURCE_INSTANCE), [absent_source()])

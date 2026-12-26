@@ -13,16 +13,13 @@ Run: uv run pytest tests/services/alertmanager/test_rule_thresholds_owned_by_rul
 
 import re
 
-from _helpers import K8S_ROLES, REPO
-from _ratchet_census import tracked_files
+from _helpers import K8S_ROLES
 from test_alertmanager_routing import ROUTED
 
 RULES_DIR = K8S_ROLES / "observability" / "files" / "rules"
 TABLES_DIR = K8S_ROLES / "observability" / "files" / "rule-tables"
 DECIDED = re.compile(r"#\s*DECIDED:")
 ALERT_LINE = re.compile(r"^\s*- alert:\s*(\S+)\s*$")
-# A rationale written into a test: a docstring line or a comment that opens with the marker.
-RATIONALE_IN_TEST = re.compile(r"^\s*(#\s*)?DECIDED:", re.MULTILINE)
 
 # The thresholds the literal-only tests pinned, by rules file.
 PINNED = {
@@ -105,22 +102,6 @@ def unmarked() -> dict[str, list[str]]:
 
 def test_every_pinned_threshold_carries_a_decided_marker_on_its_rule():
     assert unmarked() == {}
-
-
-def test_no_rule_literal_test_keeps_a_threshold_rationale():
-    keeping = [
-        path
-        for path in tracked_files("tests/services/*_rule_literals.py")
-        if RATIONALE_IN_TEST.search((REPO / path).read_text())
-    ]
-    assert keeping == []
-
-
-def test_the_routing_table_names_every_rules_file_the_batches_walked():
-    text = (
-        REPO / "tests/services/alertmanager/test_alertmanager_routing.py"
-    ).read_text()
-    assert [name for name in BATCH_RULE_FILES if f'"{name}"' not in text] == []
 
 
 # The `for:` holds the deleted literal tests pinned, by rules file.

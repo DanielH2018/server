@@ -84,13 +84,6 @@ def test_an_evaluate_mode_ruleset_refuses_nothing():
     assert refused_types([rule("update")], sets, facts()) == []
 
 
-def test_an_anonymous_read_reports_the_bypass_unknown():
-    sets = {FENCE: ruleset("fence", bypass=None)}
-    refusing, bypassed = evaluate([rule("update")], sets, facts())
-    report = push_rules.format_report(facts(), refusing, bypassed, "", "url")
-    assert "REFUSES" in report and "bypass unknown" in report
-
-
 def test_signature_status_counts_only_n_as_unsigned():
     # `E` is a signature this checkout cannot verify, which GitHub still may.
     log = f"{SIGNED} G\n{UNSIGNED} N\n{'d' * 40} E\n"

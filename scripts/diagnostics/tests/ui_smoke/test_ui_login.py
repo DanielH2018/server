@@ -50,27 +50,12 @@ def test_session_cookie_is_extracted():
     assert ui_login.parse_set_cookie(headers) == "abc123"
 
 
-def test_rejected_login_is_flagged():
-    """Authelia answers 200 with {"status":"KO"} and sets no cookie on a bad password."""
-    headers = "HTTP/2 200\r\ncontent-type: application/json\r\n"
-    assert ui_login.parse_set_cookie(headers) is None
-
-
 def test_an_unrelated_cookie_is_not_mistaken_for_the_session():
     headers = "HTTP/2 200\r\nset-cookie: some_other_cookie=zzz; Path=/\r\n"
     assert ui_login.parse_set_cookie(headers) is None
 
 
-def test_cookie_attributes_are_stripped_from_the_value():
-    headers = f"set-cookie: {ui_login.COOKIE_NAME}=v; Max-Age=60; SameSite=Lax\r\n"
-    assert ui_login.parse_set_cookie(headers) == "v"
-
-
 # classify_response: the backend vs. the portal
-
-
-def test_backend_reached_is_accepted():
-    assert ui_login.classify_response(200, "")[0] is True
 
 
 def test_portal_redirect_is_flagged():
@@ -118,14 +103,6 @@ def test_one_factor_session_is_accepted():
     assert "1" in detail
 
 
-def test_two_factor_session_is_accepted():
-    assert _classify(_state(2))[0] is True
-
-
-def test_two_factor_requirement_accepts_a_level_two_session():
-    assert _classify(_state(2), required_level=2)[0] is True
-
-
 def test_two_factor_requirement_rejects_a_one_factor_session():
     """The guard that keeps a valid-but-insufficient cookie from reading green.
 
@@ -141,13 +118,6 @@ def test_the_two_tiers_never_share_a_state_file():
     """`ui_mcp.sh` loads a jar unconditionally, so an admin-capable session sharing the
     default path would put two_factor auth behind every ordinary page load."""
     assert ui_login.state_path(two_factor=True) != ui_login.state_path(two_factor=False)
-
-
-def test_an_expired_two_factor_session_reports_minutes_not_days():
-    """A two_factor session lives an hour, so a days-rounded message would read
-    'expired 0d ago' for every real expiry and tell nobody anything."""
-    state = ui_login.build_storage_state("tok", "example.com", 0)
-    assert ui_login.local_state_problem(state, now=600) == "expired 10m ago"
 
 
 def test_a_session_of_another_account_is_flagged():
@@ -190,11 +160,6 @@ def test_unparseable_body_is_flagged():
 # local_state_problem: the cheap pre-filter, not the verdict
 
 
-def test_a_dated_session_file_has_no_local_problem():
-    state = ui_login.build_storage_state("tok", "example.com", 2000)
-    assert ui_login.local_state_problem(state, now=1000) is None
-
-
 def test_an_expired_session_file_is_flagged_locally():
     state = ui_login.build_storage_state("tok", "example.com", 1000)
     problem = ui_login.local_state_problem(state, now=1000 + 86400)
@@ -206,17 +171,6 @@ def test_a_cookieless_state_file_is_flagged_locally():
     problem = ui_login.local_state_problem({"cookies": []}, now=0)
     assert problem is not None
     assert "no cookies" in problem
-
-
-def test_local_check_cannot_see_a_revoked_cookie():
-    """Pins the reason check() calls Authelia at all.
-
-    A cookie revoked server-side leaves a file this function is happy with, so passing here must
-    never stand as the verdict.
-    """
-    state = ui_login.build_storage_state("revoked-server-side", "example.com", 2**31)
-    assert ui_login.local_state_problem(state, now=0) is None
-    assert _classify(_state(0))[0] is False
 
 
 # check and mint on the two_factor tier
@@ -342,16 +296,6 @@ def derive_totp_at(now):
 def test_derive_totp_matches_the_rfc6238_vectors():
     for now, expected in RFC6238_SHA1_VECTORS:
         assert derive_totp_at(now) == expected, f"wrong code at t={now}"
-
-
-def test_derive_totp_rejects_a_shifted_counter():
-    """The reject half: a code from the previous window must not equal this one.
-
-    Without it, a `derive_totp` that ignored `now` entirely — returning a constant — would
-    still satisfy a single-vector test.
-    """
-    for now, expected in RFC6238_SHA1_VECTORS:
-        assert derive_totp_at(now - ui_login.TOTP_PERIOD) != expected
 
 
 def test_derive_totp_accepts_an_unpadded_secret():

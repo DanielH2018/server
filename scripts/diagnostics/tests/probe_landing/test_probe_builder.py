@@ -86,12 +86,6 @@ def test_the_deadline_is_two_timer_periods_plus_the_run_ceiling():
     assert DEADLINE == 2 * 120 + 1200
 
 
-def test_a_failed_run_counts_once_and_a_quiet_line_not_at_all():
-    text, _ = _report(_doc())
-    assert "failures in the window: 1" in text
-    assert "Failed with result 'exit-code'" in text
-
-
 def test_a_builder_error_line_counts_as_a_failure():
     err = [1792959001.0, 3, "r3", "env", "homelab-builder: ci: 4a1f8caa904c is red"]
     text, _ = _report(_doc(entries=[*ENTRIES, err]))

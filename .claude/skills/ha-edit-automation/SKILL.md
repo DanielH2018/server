@@ -139,10 +139,8 @@ The change reaches the cluster when its PR merges and `promote` publishes it (Co
      `scripts/diagnostics/tests/probe_workloads/test_probe_ha.py::test_automation_load_errors_flags_missing_and_unavailable`).
    - **Assert something still PROVIDES every referenced entity**: `uv run python scripts/diagnostics/probe.py ha
      verify-entities` — it diffs `state/external_entities.yml` against live HA and exits non-zero
-     on anything that vanished
-     (`scripts/diagnostics/tests/probe_workloads/test_probe_ha.py::test_vanished_snapshot_entities_reports_only_absent_ids`)
-     or that Home Assistant only restored
-     (`scripts/diagnostics/tests/probe_workloads/test_probe_ha.py::test_a_restored_entity_has_no_provider_and_an_unavailable_one_does`).
+     on anything that vanished or that Home Assistant only restored
+     (`scripts/diagnostics/tests/probe_workloads/test_probe_ha_properties.py::test_an_id_vanished_exactly_when_it_is_absent_or_restored`).
      A restored id has two causes, and the output names what to do for each.
      Run it every deploy, not only when you touched entities. Nothing
      else in this repo can see a disappearance: `validate_ha_config.py` resolves references against

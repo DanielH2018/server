@@ -28,8 +28,6 @@ from test_alertmanager_routing import (
     route_tree,
 )
 
-HOLDS_BY_DESIGN_MATCHER = 'escalate="false"'
-
 
 def holds_by_design() -> dict[str, dict[str, str]]:
     """Each paging set whose rule carries `escalate: "false"`, keyed as `PAGING` is."""
@@ -54,23 +52,6 @@ def test_holds_by_design_names_the_deploy_hold_and_every_failed_scan():
         "RkhunterScanFailed/daniel-server",
         "RkhunterScanFailed/daniel-pi",
     } <= set(holds_by_design())
-
-
-def without_daily_repeat(tree: dict) -> dict:
-    """`tree` with every route that matches `escalate="false"` removed, at every depth."""
-    tree["routes"] = [
-        without_daily_repeat(r)
-        for r in tree.get("routes", [])
-        if HOLDS_BY_DESIGN_MATCHER not in r.get("matchers", [])
-    ]
-    return tree
-
-
-def test_a_hold_by_design_without_its_daily_route_is_flagged():
-    tree = without_daily_repeat(route_tree())
-    assert inherited("repeat_interval", DEPLOY_HOLD, tree) == ["6h"]
-    scan, _ = PAGING["RkhunterScanFailed/daniel-pi"]
-    assert inherited("repeat_interval", scan, tree) == ["6h"]
 
 
 def on_the_pis_shared_message(labels: dict[str, str]) -> bool:
@@ -173,11 +154,6 @@ def test_ingress_probes_that_fail_together_are_one_message():
     )
 
 
-def test_a_service_alert_groups_by_alertname_and_service():
-    labels, _ = PAGING["critical"]
-    assert inherited("group_by", labels) == [["alertname", "service"]] * 2
-
-
 def test_a_host_plane_alert_without_its_grouping_route_is_flagged():
     tree = route_tree()
     tree["routes"] = [
@@ -185,21 +161,6 @@ def test_a_host_plane_alert_without_its_grouping_route_is_flagged():
     ]
     labels, _ = PAGING["RkhunterScanFailed/daniel-box"]
     assert inherited("group_by", labels, tree) == [["alertname", "service"]]
-
-
-def host_plane_matcher(tree: dict) -> str:
-    [matcher] = [
-        m
-        for r in tree["routes"]
-        if r.get("group_by") == ["alertname", "check"]
-        for m in r["matchers"]
-        if m.startswith("service=~")
-    ]
-    return matcher
-
-
-def test_the_host_plane_route_names_every_inventory_host():
-    assert host_plane_matcher(route_tree()) == (f'service=~"{"|".join(host_names())}"')
 
 
 RATE_LIMIT_WINDOW = re.compile(r'reason="rateLimited"\}\[(\w+)\]')

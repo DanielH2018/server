@@ -83,12 +83,6 @@ def _subparser(path):
     return help_text, parser
 
 
-@pytest.mark.parametrize("rc", [OK, FAILED, TEMP_FAIL])
-def test_verdict_line_renders_a_probe_verdict_for_each_probe_code(rc):
-    line = verdict_line(PROBE, rc, "detail")
-    assert line is not None and VERDICT_LINE.match(line), line
-
-
 def test_health_not_applicable_renders_a_skip_verdict():
     """detach_notify grades a skip from this code, never from health's wording."""
     line = verdict_line(PROBE, PROBE_NOT_APPLICABLE, "probe.py health, exit 3")

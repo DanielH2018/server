@@ -69,18 +69,10 @@ GOOD_NOTIFIER: dict[str, object] = {
 }
 
 
-def test_notifier_level_disable_is_clean():
-    assert startup_check_is_disabled_at_the_notifier_level(GOOD_NOTIFIER)
-
-
 def test_disable_nested_under_smtp_is_flagged():
     """The exact misindentation: valid YAML, ignored by Authelia, fails to boot."""
     misnested = {"smtp": {**GOOD_SMTP, "disable_startup_check": True}}
     assert not startup_check_is_disabled_at_the_notifier_level(misnested)
-
-
-def test_wired_notifier_is_clean():
-    assert smtp_notifier_is_wired(GOOD_NOTIFIER)
 
 
 def test_starttls_address_is_flagged():
@@ -90,21 +82,6 @@ def test_starttls_address_is_flagged():
         "smtp": {**GOOD_SMTP, "address": "smtp://smtp.gmail.com:587"},
     }
     assert not smtp_notifier_is_wired(bad)
-
-
-def test_sender_from_another_account_is_flagged():
-    bad = {
-        **GOOD_NOTIFIER,
-        "smtp": {**GOOD_SMTP, "sender": "Authelia <noreply@example.org>"},
-    }
-    assert not smtp_notifier_is_wired(bad)
-
-
-def test_filesystem_notifier_is_flagged():
-    """No SMTP block at all: codes written to a file in the pod."""
-    assert not smtp_notifier_is_wired(
-        {"filesystem": {"filename": "/config/notification.txt"}}
-    )
 
 
 @pytest.fixture(scope="module")

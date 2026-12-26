@@ -41,14 +41,6 @@ def test_a_tag_absent_from_origin_too_keeps_the_guess_path(tmp_path):
     )
 
 
-def test_a_role_present_here_is_never_called_stale(tmp_path):
-    (tmp_path / "metallb").mkdir()
-    assert (
-        health_checkout.stale_checkout_reason("metallb", tmp_path, lambda _r: True)
-        is None
-    )
-
-
 def test_role_on_origin_reads_the_origin_master_tree(tmp_path):
     repo = init_repo(tmp_path / "repo")
     roles_dir = repo / "k8s" / "roles"

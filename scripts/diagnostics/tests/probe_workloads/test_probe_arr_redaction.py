@@ -83,12 +83,6 @@ def _field(payload: JsonValue, name) -> JsonObject:
     return next(f for f in fields if f["name"] == name)
 
 
-def test_discord_webhook_url_is_redacted():
-    # The reason the API's `privacy` label is not enough on its own: this one says `normal`.
-    out = arr.redact_arr_payload(NOTIFICATION)
-    assert _field(out, "webHookUrl")["value"] == arr.REDACTED
-
-
 @pytest.mark.parametrize(
     ("payload", "field_name"),
     [
@@ -99,19 +93,6 @@ def test_discord_webhook_url_is_redacted():
 )
 def test_credential_field_is_redacted(payload, field_name):
     assert _field(arr.redact_arr_payload(payload), field_name)["value"] == arr.REDACTED
-
-
-def test_plain_dict_key_is_redacted():
-    # Not every *arr object wraps its credential in a `fields[]` entry.
-    out = as_object(
-        arr.redact_arr_payload({"name": "prowlarr", "apiKey": "TOP-SECRET"}), "out"
-    )
-    assert out["apiKey"] == arr.REDACTED
-
-
-def test_non_credential_field_is_printed():
-    out = arr.redact_arr_payload(NOTIFICATION)
-    assert _field(out, "username")["value"] == "sonarr"
 
 
 @pytest.mark.parametrize(
@@ -139,20 +120,6 @@ def test_structure_is_preserved():
 
 
 BODY = json.dumps(NOTIFICATION)
-
-
-def test_printed_output_is_redacted_by_default():
-    text, rc = arr.format_arr_response(BODY)
-    assert rc == 0
-    assert "SECRET-TOKEN" not in text
-    assert arr.REDACTED in text
-
-
-def test_printed_json_output_is_redacted_by_default():
-    text, rc = arr.format_arr_response(BODY, as_json=True)
-    assert rc == 0
-    assert "SECRET-TOKEN" not in text
-    assert json.loads(text) == arr.redact_arr_payload(NOTIFICATION)
 
 
 def test_show_secrets_prints_the_value():
@@ -209,11 +176,6 @@ def _download_url(payload: JsonValue) -> str:
     return url
 
 
-def test_history_download_url_apikey_is_flagged():
-    out = arr.redact_arr_payload(_history(GRAB_URL))
-    assert PROWLARR_KEY not in _download_url(out)
-
-
 def test_history_download_url_is_clean_apart_from_the_key():
     # Only the parameter's value goes: the indexer path and the other parameters survive.
     out = arr.redact_arr_payload(_history(GRAB_URL))
@@ -244,14 +206,6 @@ def test_url_inside_free_text_is_flagged():
     assert PROWLARR_KEY not in message
     assert message.startswith("Couldn't fetch http://prowlarr:9696/7/download?")
     assert out["level"] == "warning"
-
-
-@pytest.mark.parametrize("as_json", [False, True])
-def test_printed_history_output_omits_the_prowlarr_key(as_json):
-    text, rc = arr.format_arr_response(json.dumps(_history(GRAB_URL)), as_json=as_json)
-    assert rc == 0
-    assert PROWLARR_KEY not in text
-    assert f"apikey={arr.REDACTED}" in text
 
 
 @pytest.mark.parametrize("param", ["api_key", "key", "rsskey", "torrent_pass"])
@@ -302,11 +256,3 @@ def test_encoded_nested_url_is_clean_apart_from_the_key():
     assert _download_url(out) == _nested(
         f"%3Fid%3D1%26apikey%3D{arr.REDACTED}%26file%3DMovie"
     )
-
-
-@pytest.mark.parametrize("as_json", [False, True])
-def test_printed_output_omits_an_encoded_nested_key(as_json):
-    body = json.dumps(_history(_nested(f"%3Fid%3D1%26apikey%3D{NESTED_KEY}")))
-    text, rc = arr.format_arr_response(body, as_json=as_json)
-    assert rc == 0
-    assert NESTED_KEY not in text

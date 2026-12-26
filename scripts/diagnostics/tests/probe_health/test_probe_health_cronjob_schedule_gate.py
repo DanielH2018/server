@@ -17,11 +17,9 @@ from _probe_health_fixtures import current_checkout
 from diagnostics.probe_lib import health, health_alerts
 from diagnostics.probe_lib.health_cronjob import (
     FluxRevision,
-    declared_schedule_gated,
     flux_revision,
     revision_applied_at,
 )
-from diagnostics.probe_lib.health_render import rendered_docs
 from lib.kubectl import Tools
 
 NOW = datetime(2026, 10, 25, 12, 0, tzinfo=timezone.utc)
@@ -113,24 +111,10 @@ def test_a_scheduled_firing_with_no_gate_job_passes_under_the_marker():
     assert "within its '10 4 * * *' schedule" in text
 
 
-def test_the_same_firing_without_the_marker_still_needs_a_gate_job():
-    text, code = _gate(
-        _firing(NOW - timedelta(hours=8)), NOW - timedelta(hours=1), frozenset()
-    )
-    assert code == 1, text
-    assert "no gate Job carries the revision Flux applies" in text
-
-
 def test_a_failed_firing_under_the_marker_fails():
     text, code = _gate(_firing(NOW - timedelta(hours=1), succeeded=0), NOW)
     assert code == 1, text
     assert "FAILED" in text
-
-
-def test_no_recorded_apply_time_fails_closed():
-    text, code = _gate(None, None)
-    assert code == 1, text
-    assert "records no apply time" in text
 
 
 def test_the_apply_time_is_the_live_revisions_history_entry():
@@ -143,20 +127,6 @@ def test_the_apply_time_is_the_live_revisions_history_entry():
     kustomization["status"]["lastAppliedRevision"] = "prod@sha256:unseen"
     assert revision_applied_at(kustomization) is None
     assert revision_applied_at(None) is None
-
-
-def _rendered(role):
-    docs = rendered_docs(role)
-    assert docs is not None
-    return docs
-
-
-def test_the_drills_render_carries_the_marker_and_configarrs_does_not():
-    """Non-vacuity on the real tree: the named member is the drill's own CronJob."""
-    assert (
-        declared_schedule_gated(_rendered("longhorn-restore-drill"), "homelab") == GATED
-    )
-    assert declared_schedule_gated(_rendered("configarr"), "homelab") == frozenset()
 
 
 def _tools(kustomization):

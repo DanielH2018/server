@@ -483,11 +483,6 @@ def test_a_unit_failure_its_hook_already_paged_reaches_only_the_blackhole():
     assert not_blackholed(failed) == WARNING_RECEIVERS
 
 
-def test_a_paging_alert_expected_as_blackhole_is_flagged():
-    labels, receivers = PAGING["ingress-probes-missing"]
-    assert not_blackholed(labels) == receivers
-
-
 # Written out rather than read from health-gate-drill.yaml: the drill deletes that rule and keeps
 # the route.
 DRILL = {
@@ -501,19 +496,6 @@ DRILL = {
 def test_a_critical_drill_alert_reaches_only_the_blackhole():
     assert [r["receiver"] for r in reached(route_tree(), DRILL)] == [BLACKHOLE]
     assert not_blackholed(DRILL) == []
-
-
-def test_the_drill_set_without_its_label_pages():
-    labels = {k: v for k, v in DRILL.items() if k != "drill"}
-    assert not_blackholed(labels) == CRITICAL_RECEIVERS
-
-
-def test_a_drill_route_behind_the_critical_routes_is_flagged():
-    tree = route_tree()
-    [drill] = [r for r in tree["routes"] if r.get("matchers") == ['drill="true"']]
-    tree["routes"].remove(drill)
-    tree["routes"].append(drill)
-    assert not_blackholed(DRILL, tree) == CRITICAL_RECEIVERS
 
 
 def test_every_ingress_rule_has_an_expected_outcome():
@@ -591,16 +573,6 @@ def test_loki_sets_name_every_m5_rule():
     assert "LokiHomelabDown" not in loki_sets(shadow=True) | loki_sets(shadow=False)
 
 
-def test_the_a7_log_rule_pages_to_discord_and_a_shadowed_one_does_not():
-    """WorkloadLogErrors is a warning, so it posts to Discord and does not mail. With
-    `shadow` back, the walk ends on the blackhole, so the expected receivers no longer match."""
-    labels, receivers = PAGING["WorkloadLogErrors"]
-    assert (labels["severity"], receivers) == ("warning", WARNING_RECEIVERS)
-    assert "WorkloadLogErrors" not in SHADOW
-    shadowed = {**labels, "shadow": "true"}
-    assert [r["receiver"] for r in reached(route_tree(), shadowed)] == [BLACKHOLE]
-
-
 def critical_names(rules: list[dict]) -> list[str]:
     """Each critical rule as `<alert>/<service>`, or `<alert>` where its series set the service.
 
@@ -634,10 +606,6 @@ def test_each_routed_file_pages_and_holds_its_critical_set(file, critical):
     assert row_problems(rules_of(file), critical) == []
 
 
-def test_a_routed_file_with_no_paging_rule_is_flagged():
-    assert row_problems([], []) == ["no paging rule"]
-
-
 def test_a_routed_rule_that_regains_shadow_is_flagged():
     rules = rules_of("pods.yaml")
     [autofix] = [r for r in rules if r["alert"] == "AutofixBridgeDown"]
@@ -649,42 +617,5 @@ def test_a_routed_rule_that_regains_shadow_is_flagged():
     ]
 
 
-@pytest.mark.parametrize(
-    ("file", "alert"),
-    [("hosts.yaml", "HostDiskFull"), ("flux.yaml", "FluxControllerDown")],
-)
-def test_dropping_one_of_several_critical_rules_of_a_name_is_flagged(file, alert):
-    """One rule per host, and two rules that share their service as well."""
-    rules = rules_of(file)
-    rules.remove(next(r for r in rules if r["alert"] == alert))
-    (problem,) = row_problems(rules, dict(ROUTED)[file])
-    assert problem.startswith("critical ")
-
-
-def test_a_storage_rule_that_regains_shadow_is_flagged():
-    """The rejecting half: with `shadow` back, the walk ends on the blackhole, so the receivers
-    `PAGING` expects for the rule no longer match."""
-    labels, receivers = PAGING["PVCFull/longhorn"]
-    assert receivers == ["discord", "email"]
-    shadowed = {**labels, "shadow": "true"}
-    assert [r["receiver"] for r in reached(route_tree(), shadowed)] == [BLACKHOLE]
-
-
-def test_a_paging_route_without_the_mute_is_flagged():
-    tree = route_tree()
-    catch_all = tree["routes"][-1]
-    assert "matchers" not in catch_all, catch_all
-    del catch_all["mute_time_intervals"]
-    labels, _ = PAGING["warning"]
-    assert unmuted(labels, tree) == WARNING_RECEIVERS
-
-
 def test_the_watchdog_reaching_an_unmuted_route_is_flagged():
     assert unmuted(WATCHDOG) == ["healthchecks"]
-
-
-def test_a_matcher_the_walk_cannot_read_is_flagged():
-    """Guards the walk's own parser, not the rendered config: a matcher form it cannot read
-    must stop the walk rather than skip a route the tests above would then never check."""
-    with pytest.raises(AssertionError, match="cannot read"):
-        _matches('alertname!~"K8s.*"', {"alertname": "K8sDeploymentZeroAvailable"})

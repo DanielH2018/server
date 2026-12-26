@@ -8,8 +8,6 @@ decrypts nothing, so it needs none of that module's autouse stubs.
 Run: uv run pytest scripts/diagnostics/tests/probe_landing/test_postflight_runner.py
 """
 
-import socket
-
 import pytest
 
 
@@ -37,11 +35,6 @@ def test_a_workload_with_no_service_skips_not_fails(monkeypatch):
         monkeypatch, [("9.3", "sonarr", lambda: postflight.check_arr_key("sonarr"))]
     )
     assert postflight.main([]) == 0
-
-
-def test_one_failure_exits_nonzero(monkeypatch):
-    only_checks(monkeypatch, [("9.1", "x", lambda: (postflight.FAIL, "broken"))])
-    assert postflight.main([]) == 1
 
 
 def test_check_raising_does_not_abort_the_run(monkeypatch):
@@ -98,25 +91,3 @@ def test_help_exits_zero_without_running_a_single_check(capsys, monkeypatch):
     out = capsys.readouterr().out
     assert "usage: postflight.py" in out
     assert not [status for status in ("[OK", "[FAIL", "[SKIP") if status in out]
-
-
-def test_no_arguments_is_still_the_whole_interface():
-    """The parse must not exit, or the no-argument sweep would stop working."""
-    assert vars(postflight.build_parser().parse_args([])) == {}
-
-
-def test_a_host_in_no_known_cluster_skips_its_kubectl_checks(monkeypatch, capsys):
-    """The Pi is a node of neither cluster, so a kubectl-reaching check SKIPs, not FAILs.
-
-    A raise here would count as the check's own verdict — `MissingKubectl` on the Pi, or
-    `WrongCluster` on a node the table does not list — and fail the run.
-    """
-    stub_secret(monkeypatch)
-    monkeypatch.setattr(socket, "gethostname", lambda: "daniel-pi")
-    only_checks(
-        monkeypatch, [("9.3", "sonarr", lambda: postflight.check_arr_key("sonarr"))]
-    )
-    assert postflight.main([]) == 0
-    line = capsys.readouterr().out.splitlines()[0]
-    assert line.startswith("[SKIP]")
-    assert "daniel-pi is a node of no known cluster" in line

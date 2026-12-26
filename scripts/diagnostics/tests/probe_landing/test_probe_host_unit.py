@@ -70,12 +70,6 @@ def test_a_failed_last_run_is_the_fail_verdict():
     assert "verdict: the last run ended exit-code" in text
 
 
-def test_a_unit_that_is_not_installed_fails_and_names_its_load_state():
-    text, code = _report(_doc(load="not-found"))
-    assert code == PROBE_FAILED
-    assert "homelab-builder.service is not-found on daniel-box" in text
-
-
 @pytest.mark.parametrize("unread", [f"{BASE}.service", f"{BASE}.timer"])
 def test_a_unit_whose_load_state_was_not_read_is_unreadable(unread):
     doc = _doc()

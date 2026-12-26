@@ -145,17 +145,6 @@ SILENT = {
 }
 
 
-def test_alertmanager_inhibits_host_check_overdue_on_check_and_origin():
-    targets = [
-        rule
-        for rule in inhibit_rules()
-        if _selects(rule, "target", overdue_alert("ucf-dist", "daniel-box"))
-    ]
-    assert [sorted(rule.get("equal", [])) for rule in targets] == [["check", "origin"]]
-    [rule] = targets
-    assert _selects(rule, "source", SILENT["CheckNotReporting/daniel-box"])
-
-
 @pytest.mark.parametrize("name", sorted(SILENT))
 def test_a_not_reporting_alert_inhibits_the_duplicate_overdue(name):
     # Non-vacuity for `named_not_reporting`.

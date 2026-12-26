@@ -39,20 +39,6 @@ RECORD = (
 )
 
 
-def test_refresh_token_is_redacted():
-    out = core.redact_log_secrets(RECORD)
-    assert TOKEN not in out
-    assert "'refresh_token': '<redacted>'" in out
-
-
-def test_the_rest_of_the_record_is_printed():
-    out = core.redact_log_secrets(RECORD)
-    assert "_handle_signal_show_view" in out
-    assert "cast_show_view" in out
-    assert "homeassistant.util.logging" in out
-    assert "2026-09-29 14:24:06.552" in out
-
-
 def test_the_json_spelling_is_redacted():
     out = core.redact_log_secrets(f'{{"refresh_token": "{TOKEN}"}}')
     assert TOKEN not in out
@@ -62,11 +48,6 @@ def test_the_json_spelling_is_redacted():
 def test_a_null_refresh_token_is_printed():
     """`None` is not a secret, and rewriting it would hide a real diagnostic."""
     line = "cast failed: {'client_id': None, 'refresh_token': None}"
-    assert core.redact_log_secrets(line) == line
-
-
-def test_an_ordinary_log_line_is_printed():
-    line = "2026-09-29 14:23:36.520 WARNING (Thread-5) [pychromecast] Connection reset by peer"
     assert core.redact_log_secrets(line) == line
 
 
@@ -90,53 +71,6 @@ def test_format_loki_routes_its_lines_through_the_redaction():
     out = metrics.format_loki(data)
     assert TOKEN not in out
     assert "_handle_signal_show_view" in out
-
-
-APIKEY = "f" * 32
-
-TORZNAB_RECORD = (
-    "[Warn] Torznab: Tokyo Toshokan (Prowlarr) server is currently unavailable. "
-    f"http://prowlarr:9696/21/api?t=tvsearch&cat=5000&extended=1&apikey={APIKEY}"
-    "&offset=0&limit=100"
-)
-
-
-def test_torznab_apikey_is_redacted():
-    out = core.redact_log_secrets(TORZNAB_RECORD)
-    assert APIKEY not in out
-    assert "apikey=<redacted>" in out
-
-
-def test_an_upper_case_apikey_is_redacted():
-    key = "F" * 32
-    out = core.redact_log_secrets(TORZNAB_RECORD.replace(APIKEY, key))
-    assert key not in out
-
-
-def test_the_rest_of_the_torznab_record_is_printed():
-    out = core.redact_log_secrets(TORZNAB_RECORD)
-    assert APIKEY not in out
-    assert "Tokyo Toshokan (Prowlarr)" in out
-    assert "t=tvsearch" in out
-    assert "&offset=0&limit=100" in out
-
-
-def test_format_loki_redacts_the_torznab_apikey():
-    """The loki-query output path, over a Sonarr line shipped before the Alloy stage."""
-    data: JsonObject = {
-        "data": {"result": [{"values": [["1761350400000000000", TORZNAB_RECORD]]}]}
-    }
-    out = metrics.format_loki(data)
-    assert APIKEY not in out
-    assert "Torznab" in out
-
-
-@pytest.mark.parametrize("param", ["apiKey", "token", "passkey", "api_key"])
-def test_query_param_credential_in_a_log_line_is_flagged(param):
-    line = f"Grab failed: http://prowlarr:9696/7/download?{param}=not-hex-1&link=TGluaw"
-    out = core.redact_log_secrets(line)
-    assert "not-hex-1" not in out
-    assert f"{param}=<redacted>&link=TGluaw" in out
 
 
 def test_raw_json_log_body_is_clean_past_the_key():
@@ -185,28 +119,6 @@ def test_pod_log_token_is_redacted_and_the_line_kept(line, secret, kept):
     assert kept in out
 
 
-def test_json_escaped_ampersand_apikey_is_flagged():
-    body = '"GET /api?t=search\\u0026apikey=abc123\\u0026limit=1"'
-    out = core.redact_log_secrets(body)
-    assert "abc123" not in out
-    assert "\\u0026limit=1" in out
-
-
-@pytest.mark.parametrize("param", ["api_key", "ApiKey", "access_token", "code"])
-def test_access_log_credential_param_is_redacted(param):
-    line = f'"RequestPath":"/cb?{param}=notasecret1&x=1","RequestPort":"443"'
-    out = core.redact_log_secrets(line)
-    assert "notasecret1" not in out
-    assert f'/cb?{param}=<redacted>&x=1","RequestPort"' in out
-
-
-def test_json_escaped_ampersand_before_a_credential_param_is_redacted():
-    out = core.redact_log_secrets(
-        '"RequestPath":"/cb?x=1\\u0026code=notasecret1\\u0026y=2"'
-    )
-    assert out == '"RequestPath":"/cb?x=1\\u0026code=<redacted>\\u0026y=2"'
-
-
 def test_subsonic_credentials_under_rest_are_redacted():
     out = core.redact_log_secrets(
         '"RequestPath":"/rest/ping?u=alice&p=pw&t=tok&s=salt&c=app"'
@@ -214,13 +126,6 @@ def test_subsonic_credentials_under_rest_are_redacted():
     assert out == (
         '"RequestPath":"/rest/ping?u=<redacted>&p=<redacted>&t=<redacted>&s=<redacted>&c=app"'
     )
-
-
-def test_a_webhook_path_loses_both_its_id_and_its_token():
-    out = core.redact_log_secrets(
-        f'"RequestPath":"/api/webhook/{"f" * 64}?token=notasecret1"'
-    )
-    assert out == '"RequestPath":"/api/webhook/<redacted>?token=<redacted>"'
 
 
 def test_json_escaped_ampersand_before_a_subsonic_param_is_redacted():

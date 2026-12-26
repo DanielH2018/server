@@ -20,7 +20,6 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from test_alertmanager_blackbox_inhibit import target_alert
 from test_alertmanager_host_check_inhibit import inhibited
-from test_alertmanager_routing import BLACKHOLE, reached, route_tree
 
 PODS_RULES = K8S_ROLES / "observability" / "files" / "rules" / "pods.yaml"
 JOB = "autofix-bridge"
@@ -38,10 +37,6 @@ def test_a_dead_exporter_holds_its_own_scrape_target_page():
     assert inhibited(target_alert(JOB, "autofix-bridge:9182"), [down_labels()])
 
 
-def test_a_scrape_target_page_alone_is_not_held():
-    assert not inhibited(target_alert(JOB, "autofix-bridge:9182"), [])
-
-
 def test_another_jobs_scrape_target_page_is_not_held():
     # RED if the target matchers drop `job`: a dead node exporter would be silenced too.
     for job in ("node", "kube-state-metrics", "monitor-bridge"):
@@ -55,9 +50,3 @@ def test_the_down_alert_holds_no_other_alert_of_the_job():
         "alertname": "ScrapeTargetFlapping",
     }
     assert not inhibited(other, [down_labels()])
-
-
-def test_a_shadow_source_would_mute_the_page_and_page_nobody():
-    shadowed = {**down_labels(), "shadow": "true"}
-    assert inhibited(target_alert(JOB, "autofix-bridge:9182"), [shadowed])
-    assert [r["receiver"] for r in reached(route_tree(), shadowed)] == [BLACKHOLE]

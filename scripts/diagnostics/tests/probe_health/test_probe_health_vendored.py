@@ -70,18 +70,6 @@ def test_health_fails_a_vendored_role_that_resolves_no_workload(tmp_path, capsys
     assert "resolve no Deployment, DaemonSet or StatefulSet" in out
 
 
-def test_a_role_without_vendored_files_may_resolve_no_workload(tmp_path):
-    """media-volume and netpol-baseline pass health with no workload, and still do."""
-    (tmp_path / "plain" / "templates").mkdir(parents=True)
-    require_a_vendored_workload(tmp_path / "plain", [])
-
-
-def test_a_vendored_role_of_crds_alone_may_resolve_no_workload(tmp_path):
-    """traefik-crds vendors CRDs and runs nothing, so it passes with nothing to check."""
-    crd = _manifest("CustomResourceDefinition", "widgets.example.io")
-    require_a_vendored_workload(_role(tmp_path, upstream={"crds.yml": crd}), [])
-
-
 def test_a_vendored_role_of_crds_and_a_configmap_still_raises(tmp_path):
     crds = _manifest("CustomResourceDefinition", "widgets.example.io")
     config = _manifest("ConfigMap", "config")

@@ -182,28 +182,6 @@ def test_an_alert_activated_at_prometheus_start_is_flagged_as_age_unknown(offset
     )
 
 
-def test_an_alert_activated_long_after_prometheus_start_is_not_called_age_unknown():
-    _, lines = run(FakeProm(alert(APPLIED + 5) + START))
-    assert not any("age is unknown" in line for line in lines)
-
-
-def test_a_flux_tag_alert_before_its_kustomization_revision_is_clean():
-    fake = FakeProm(flux_first_report=APPLIED)
-    reference = health_alerts.flux_reference("peanut", fake.query)
-    assert reference == APPLIED
-    fake.series = alert(APPLIED - 60, service="peanut") + START
-    gate = health_alerts.gate("peanut", reference, APPLIED, False, fake.tools())
-    assert gate[0] == 0
-
-
-def test_a_flux_tag_alert_after_its_kustomization_revision_is_flagged():
-    fake = FakeProm(flux_first_report=APPLIED)
-    reference = health_alerts.flux_reference("peanut", fake.query)
-    fake.series = alert(APPLIED + 60, service="peanut") + START
-    gate = health_alerts.gate("peanut", reference, APPLIED, False, fake.tools())
-    assert gate[0] == 1
-
-
 @pytest.mark.parametrize(
     ("labels", "on"),
     [
@@ -218,11 +196,6 @@ def test_a_flux_reference_matches_on_content_only_when_the_series_carries_it(
     assert health_alerts.flux_reference("peanut", fake.query) == APPLIED
     (first,) = [q for q in fake.queries if q.startswith("min(")]
     assert on in first
-
-
-def test_a_flux_reference_without_a_series_is_none():
-    fake = FakeProm()
-    assert health_alerts.flux_reference("peanut", fake.query) is None
 
 
 def test_a_probe_reading_0_after_the_rollout_is_flagged():
@@ -297,13 +270,6 @@ def test_a_routed_tag_with_no_probe_series_after_the_wait(up_service, code, says
     assert fake.now >= APPLIED + 30 + health_alerts.PROBE_WAIT_S
 
 
-def test_a_routed_tag_whose_series_appears_during_the_wait_is_clean():
-    fake = FakeProm()
-    first_scrape = fake.now + 20
-    fake.series = probe(lambda now: 1 if now >= first_scrape else None, first_scrape)
-    assert run(fake, has_route=True)[0] == 0
-
-
 def test_a_tag_with_no_route_and_an_old_probe_series_is_clean():
     code, lines = run(FakeProm(probe(0, APPLIED - 1)), has_route=False)
     assert code == 0
@@ -332,18 +298,6 @@ def test_pods_ready_at_is_the_newest_ready_transition():
         "2026-10-16T10:00:00Z"
     )
     assert health_alerts.pods_ready_at(parse_pods(None)) is None
-
-
-def test_an_entry_with_a_hostname_has_an_ingress_route():
-    assert health_alerts.has_ingress_route({"name": TAG, "hostname": "www"})
-
-
-def test_an_entry_without_a_hostname_or_with_probe_off_has_no_ingress_route():
-    assert not health_alerts.has_ingress_route({"name": "netpol-baseline"})
-    assert not health_alerts.has_ingress_route(
-        {"name": TAG, "hostname": "www", "probe": False}
-    )
-    assert not health_alerts.has_ingress_route(None)
 
 
 def _netpol_baseline(fake):

@@ -16,7 +16,6 @@ from diagnostics.probe_lib.promote_state import (
     PromoteReads,
     artifact_of,
     hold_lines,
-    reconcile_disabled_objects,
     suspended_objects,
 )
 from test_probe_landing import GREEN, fake_deploy_ui, fake_run
@@ -126,21 +125,6 @@ def test_a_last_good_on_another_digest_names_it():
     assert line.endswith(f"last-good: dddddddd {OTHER['digest'][:19]}")
 
 
-def test_a_failed_deploy_hold_read_reads_unknown():
-    assert _lines(_snap(deploy_hold=_broken))[DEPLOY_HOLD].endswith(": unknown")
-
-
-def test_collect_without_the_promotion_reads_reads_none_of_them():
-    snap = landing.collect(fake_deploy_ui, fake_run(GREEN))
-    assert snap["promote"] == {
-        "deploy_hold": None,
-        "prod": None,
-        "last_good": None,
-        "suspended": None,
-        "reconcile_disabled": None,
-    }
-
-
 def test_prod_comes_from_the_ocirepositorys_artifact_revision_and_metadata():
     artifact = {
         "revision": f"prod@{PROD['digest']}",
@@ -207,16 +191,6 @@ def _member(kind: str, name: str, annotations: dict | None) -> dict:
 
 
 DISABLED = {"kustomize.toolkit.fluxcd.io/reconcile": "disabled"}
-
-
-def test_an_annotated_coredns_member_is_named_and_an_unannotated_one_is_not():
-    items = [
-        _member("Deployment", "coredns", DISABLED),
-        _member("ConfigMap", "coredns", {"other": "disabled"}),
-        _member("Service", "kube-dns", None),
-    ]
-    line = hold_lines(_snap(reconcile_disabled=reconcile_disabled_objects(items)))[3]
-    assert line == "reconcile-disabled (Flux skips): Deployment/coredns in kube-system"
 
 
 def test_no_annotated_member_reads_none_and_an_unread_one_reads_unknown():

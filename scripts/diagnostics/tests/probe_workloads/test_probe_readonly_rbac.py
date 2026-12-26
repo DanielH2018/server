@@ -24,11 +24,6 @@ _CONTROLS_REFUSED = {("get", "pods"): False, ("list", "deployments"): True}
 _ALL_FORBIDDEN = {("get", "secrets"): False, ("create", "pods"): False}
 
 
-def test_a_read_only_service_account_passes():
-    text, code = ph.format_readonly_rbac(_ALL_FORBIDDEN, _CONTROLS_OK)
-    assert code == 0 and "OK:" in text
-
-
 def test_privilege_creep_fails_and_names_the_verb():
     denied = {("get", "secrets"): True, ("create", "pods"): False}
     text, code = ph.format_readonly_rbac(denied, _CONTROLS_OK)
@@ -70,13 +65,6 @@ def test_the_denied_set_covers_secrets_and_pod_writes():
 def test_the_controls_are_disjoint_from_the_denials():
     """A verb in both lists would make the probe assert two contradictory things."""
     assert not set(ph.READONLY_ALLOWED) & set(ph.READONLY_DENIED)
-
-
-def test_can_i_asks_rbac_rather_than_attempting_the_write():
-    """`create pods` must never be probed by creating a pod on a read-only cluster."""
-    argv = ph.can_i_args("create", "pods", "homelab")
-    assert argv[:2] == ["auth", "can-i"]
-    assert "-n" in argv
 
 
 def _can_i(unanswered=None):

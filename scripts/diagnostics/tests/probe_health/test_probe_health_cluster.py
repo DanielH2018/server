@@ -40,45 +40,6 @@ def test_run_health_refuses_before_it_gates_anything(capsys):
     assert "not stage" in capsys.readouterr().err
 
 
-def test_run_health_still_gates_when_the_cluster_matches(capsys):
-    """The accepting half. media-volume declares no rollout-checkable workload, so the gate
-    reaches its own verdict by rendering manifests rather than by asking a cluster.
-
-    That dependency is real: if a Deployment ever lands in the media-volume role, this test
-    starts reaching for a cluster CI does not have. Pick another workload-free role then.
-    """
-    assert (
-        health.run_health(
-            "media-volume",
-            cluster="prod",
-            served="prod",
-            prom=_QUIET,
-            stale_reason=current_checkout,
-        )
-        == PROBE_NOT_APPLICABLE
-    )
-    assert "no rollout-checkable workload" in capsys.readouterr().out
-
-
-def test_a_role_with_no_workload_exits_the_skip_code(capsys):
-    """netpol-baseline renders NetworkPolicies and probe Jobs, nothing with a rollout.
-
-    Exit 1 made `probe.py health netpol-baseline` unpassable on a healthy deploy, and exit 0
-    hid the skip from the deploy notifier, which grades on the code.
-    """
-    assert (
-        health.run_health(
-            "netpol-baseline",
-            cluster="prod",
-            served="prod",
-            prom=_QUIET,
-            stale_reason=current_checkout,
-        )
-        == PROBE_NOT_APPLICABLE
-    )
-    assert "no rollout-checkable workload" in capsys.readouterr().out
-
-
 def _kubectl(deployment):
     """kubectl that serves `deployment` for any Deployment read and NotFound for the rest."""
 

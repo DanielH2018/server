@@ -140,11 +140,6 @@ def test_match_automation_none_for_unknown():
     assert ha.match_automation(_HA_STATES, "does_not_exist") is None
 
 
-def test_match_automation_ignores_non_automation_domain():
-    # "tower_fan" is a fan, not an automation — must not match.
-    assert ha.match_automation(_HA_STATES, "tower_fan") is None
-
-
 def test_ha_curl_argv_reads_header_from_stdin_config():
     argv = core.ha_curl_argv("http://h:8123/api/states/x")
     assert "--config" in argv and "-" in argv
@@ -297,74 +292,8 @@ def test_automation_load_errors_flags_missing_and_unavailable():
     ]
 
 
-def test_automation_load_errors_clean_when_all_loaded():
-    from diagnostics.probe_lib.ha import automation_load_errors
-
-    expected = {"a", "b"}
-    live: list[JsonObject] = [
-        {"entity_id": "automation.a", "state": "on", "attributes": {"id": "a"}},
-        {"entity_id": "automation.b", "state": "off", "attributes": {"id": "b"}},
-    ]
-    assert automation_load_errors(expected, live) == []
-
-
-def test_automation_load_errors_tolerates_missing_attributes():
-    from diagnostics.probe_lib.ha import automation_load_errors
-
-    expected = {"a"}
-    live: list[JsonObject] = [
-        {"entity_id": "automation.weird", "state": "on", "attributes": None},
-        {"entity_id": "automation.nope", "state": "on"},  # no attributes key
-        {"entity_id": "automation.a", "state": "on", "attributes": {"id": "a"}},
-    ]
-    assert automation_load_errors(expected, live) == []
-
-
-def test_verify_automations_subcommand_parses():
-    from diagnostics.probe_lib.subcommands import build_parser
-
-    ns = build_parser().parse_args(["ha", "verify-automations"])
-    assert ns.cmd == "ha" and ns.ha_cmd == "verify-automations"
-
-
-def test_snapshot_entity_ids_parses_list_items():
-    from diagnostics.probe_lib.ha import snapshot_entity_ids
-
-    text = (
-        "# generated\n"
-        "entities:\n"
-        "  - sensor.pixel_watch_3_do_not_disturb_sensor\n"
-        "  - binary_sensor.aqara_fp300_presence\n"
-        "  - not_an_entity\n"
-    )
-    assert snapshot_entity_ids(text) == {
-        "sensor.pixel_watch_3_do_not_disturb_sensor",
-        "binary_sensor.aqara_fp300_presence",
-    }
-
-
-def test_vanished_snapshot_entities_reports_only_absent_ids():
-    # fact: .claude/skills/ha-edit-automation/SKILL.md#5. Deploy + confirm it loaded
-    from diagnostics.probe_lib.ha import vanished_snapshot_entities
-
-    snapshot = {"sensor.a", "sensor.gone", "sensor.b"}
-    live = ["sensor.a", "sensor.b", "sensor.extra_not_in_snapshot"]
-    # Only snapshot ids missing live are reported; live-only ids are not the gate's business.
-    assert vanished_snapshot_entities(snapshot, live) == ["sensor.gone"]
-    assert vanished_snapshot_entities(snapshot, list(snapshot)) == []
-
-
 GONE = {"state": "unavailable", "attributes": {"restored": True}}
 DOWN = {"state": "unavailable", "attributes": {}}
-
-
-def test_a_restored_entity_has_no_provider_and_an_unavailable_one_does():
-    # fact: .claude/skills/ha-edit-automation/SKILL.md#5. Deploy + confirm it loaded
-    states: list[JsonObject] = [
-        {"entity_id": "sensor.removed", **GONE},
-        {"entity_id": "sensor.battery_flat", **DOWN},
-    ]
-    assert ha.provided_entity_ids(states) == {"sensor.battery_flat"}
 
 
 def test_verify_entities_fails_on_a_restored_id_and_an_absent_one(monkeypatch, capsys):
@@ -386,15 +315,6 @@ def test_verify_entities_fails_on_a_restored_id_and_an_absent_one(monkeypatch, c
     absent, restored = out.split("Restored, ")
     assert f"  {missing}\n" in absent and f"  {removed}\n" not in absent
     assert f"  {removed}\n" in restored and "do not refresh" in restored
-
-
-def test_verify_entities_snapshot_path_exists():
-    """Same pinning as the automations gate — the snapshot must be readable and parseable."""
-    from diagnostics.probe_lib.ha import EXTERNAL_ENTITIES_YAML, snapshot_entity_ids
-
-    assert os.path.isfile(EXTERNAL_ENTITIES_YAML), f"{EXTERNAL_ENTITIES_YAML} missing"
-    with open(EXTERNAL_ENTITIES_YAML, encoding="utf-8") as f:
-        assert snapshot_entity_ids(f.read()), "no entity ids parsed from the snapshot"
 
 
 def test_verify_automations_path_exists():

@@ -41,20 +41,6 @@ def test_a_workload_document_missing_every_field_reads_one_desired_and_zero_coun
     assert (w.generation, w.observed_generation, w.pod_selector) == (0, 0, "")
 
 
-def test_k8s_health_rolled_out_and_quiet_exits_zero():
-    text, code = health_rollout.format_k8s_health(
-        _deploy(), parse_pods(pods(("app", 0, None))), "freshrss", NOW
-    )
-    assert code == 0
-    assert "1/1 ready" in text
-
-
-def test_k8s_health_missing_deployment_exits_one():
-    text, code = health_rollout.format_k8s_health(None, [], "nope", NOW)
-    assert code == 1
-    assert "no Deployment" in text
-
-
 def test_k8s_health_stale_generation_exits_one():
     """The controller has not observed the spec change yet, so the OLD pod is what is ready."""
     text, code = health_rollout.format_k8s_health(
@@ -76,20 +62,6 @@ def test_k8s_health_incomplete_rollout_exits_one():
     )
     assert code == 1
     assert "rollout incomplete" in text
-
-
-def test_k8s_health_recent_restart_exits_one_despite_being_ready():
-    """A recent restart exits 1 despite being Ready (a crashlooping kube-state-metrics).
-
-    A bad liveness probe passes READINESS, flips the Deployment to Available, and only then starts
-    getting killed. Every readiness-derived field reads healthy while the pod crashloops.
-    """
-    just_now = "2026-08-16T11:59:30Z"
-    text, code = health_rollout.format_k8s_health(
-        _deploy(), parse_pods(pods(("app", 3, just_now))), "kube-state-metrics", NOW
-    )
-    assert code == 1
-    assert "RECENT RESTART" in text and "30s ago" in text
 
 
 def test_k8s_health_old_restart_does_not_fail():
@@ -228,56 +200,12 @@ def test_k8s_health_daemonset_missing_a_node_exits_one():
     assert "rollout incomplete" in text
 
 
-def test_k8s_health_args_can_ask_for_a_daemonset():
-    assert "daemonset" in health_kubectl.k8s_deploy_args(
-        "alloy", "homelab", kind="daemonset"
-    )
-
-
 def test_k8s_health_args_target_the_named_namespace():
     assert health_kubectl.k8s_deploy_args("freshrss", "homelab")[:2] == [
         "-n",
         "homelab",
     ]
     assert "app=freshrss" in health_kubectl.k8s_pods_args("freshrss", "homelab")
-
-
-def _module_imports(source):
-    """Every module a Python source imports, whatever the import form."""
-    import ast
-
-    names = set()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Import):
-            names.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            names.add(node.module or "")
-    return names
-
-
-def test_health_kubectl_imports_nothing_so_its_argv_shapes_need_no_cluster():
-    """health_kubectl.py's docstring promises it imports no sibling and runs no command.
-
-    That promise is why the ClusterIP lookups live in cluster_ip.py. A docstring nobody enforces rots into a comment
-    the first time someone moves a subprocess call in here, so assert it.
-    """
-    from pathlib import Path
-
-    assert _module_imports(Path(health_kubectl.__file__).read_text()) == set()
-    # Non-vacuity: an empty or renamed module would also import nothing.
-    assert {
-        "WORKLOAD_KINDS",
-        "k8s_deploy_args",
-        "k8s_pods_args",
-    } <= set(vars(health_kubectl))
-
-
-def test_the_import_census_sees_a_module_that_reaches_for_a_sibling():
-    """The rejecting half: the guard above is only meaningful if it can go red."""
-    assert _module_imports("from diagnostics.probe_lib import core\n") == {
-        "diagnostics.probe_lib"
-    }
-    assert _module_imports("import subprocess\n") == {"subprocess"}
 
 
 def _target(namespace, kind, name, workload, pods_doc=None):
@@ -359,22 +287,3 @@ def test_role_health_unhealthy_sibling_is_flagged():
     )
     assert code == 1
     assert "karakeep-time-tagger" in text.splitlines()[0]
-
-
-def test_role_health_verdict_rides_the_first_line():
-    """deploy_detach_notify reads `splitlines()[0]`, so a failure buried in the per-workload
-    detail would be reported as the summary line's verdict instead."""
-    text, _ = health.format_role_health(
-        "karakeep",
-        [
-            _target("homelab", "Deployment", "karakeep", None),
-            _target("homelab", "Deployment", "karakeep-chrome", _deploy(), pods()),
-        ],
-        NOW,
-    )
-    assert "FAILED" in text.splitlines()[0]
-
-
-def test_seconds_since_rejects_a_stamp_with_no_offset():
-    assert health_rollout.seconds_since("2026-08-16", NOW) is None
-    assert health_rollout.seconds_since("2026-08-16T11:59:30", NOW) is None

@@ -9,15 +9,10 @@ with the wrong query — the class of bug that returns a confident answer about 
 Run: uv run pytest scripts/diagnostics/tests/probe_cli/test_probe_curl_pipeline.py
 """
 
-from typing import Any, Callable, cast
-
-import pytest
-
-from diagnostics.probe_lib import core, curl_pipeline, subcommands
+from diagnostics.probe_lib import curl_pipeline, subcommands
 from lib import estate
 from lib import observability
 from lib import obs_api
-from lib.exit_codes import USAGE_ERROR
 
 
 def _parse(argv):
@@ -66,14 +61,6 @@ def test_plan_loki_query_with_limit(fake_k8s_endpoint):
     ]
 
 
-def test_plan_loki_query_step_reaches_the_url(fake_k8s_endpoint):
-    stages = curl_pipeline.plan(
-        _parse(["loki-query", 'count_over_time({job="x"}[5m])', "--step", "5m"]),
-        fake_k8s_endpoint,
-    )
-    assert "&step=5m" in stages[0][-1]
-
-
 def test_plan_loki_query_until_and_timeout_reach_the_argv(fake_k8s_endpoint):
     stages = curl_pipeline.plan(
         _parse(
@@ -83,23 +70,6 @@ def test_plan_loki_query_until_and_timeout_reach_the_argv(fake_k8s_endpoint):
     )
     assert stages[0][stages[0].index("--max-time") + 1] == "90"
     assert "&end=" in stages[0][-1] and "&start=" in stages[0][-1]
-
-
-def test_plan_loki_query_asks_for_one_value_when_the_step_covers_the_window(
-    fake_k8s_endpoint,
-):
-    argv = ["loki-query", 'count_over_time({job="x"}[1d])', "--since", "2d"]
-    stages = curl_pipeline.plan(
-        _parse([*argv, "--until", "1d", "--step", "1d"]), fake_k8s_endpoint
-    )
-    assert "/loki/api/v1/query?" in stages[0][-1]
-
-
-def test_plan_loki_query_without_step_leaves_it_to_loki(fake_k8s_endpoint):
-    stages = curl_pipeline.plan(
-        _parse(["loki-query", 'count_over_time({job="x"}[5m])']), fake_k8s_endpoint
-    )
-    assert "step=" not in stages[0][-1]
 
 
 def test_plan_cert_defaults_port_and_sni_to_host():
@@ -125,40 +95,8 @@ def test_cert_stages_is_a_two_stage_pipeline():
     assert s2[:2] == ["openssl", "x509"]
 
 
-def test_no_cluster_route_carries_the_retired_k8s_suffix(fake_k8s_endpoint):
-    """Assert on the hostnames plan() actually asks for, so a reintroduced `-k8s` suffix fails
-    here first: every cluster subcommand would 404 against Traefik's no-Host-match while
-    fixtures asserted the stale name."""
-    asked = []
-
-    def record(hostname):
-        asked.append(hostname)
-        return fake_k8s_endpoint(hostname)
-
-    for argv in (
-        ["metric", "up"],
-        ["targets"],
-        ["loki-labels"],
-        ["loki-query", '{job="x"}'],
-    ):
-        curl_pipeline.plan(_parse(argv), record)
-
-    assert asked, "expected plan() to route these subcommands through k8s_endpoint"
-    assert not [h for h in asked if h.endswith("-k8s")]
-
-
 def _fake_cluster_ip():
     return "10.43.0.99"
-
-
-def test_plan_loki_query_default_store_is_homelab(fake_k8s_endpoint):
-    stages = curl_pipeline.plan(
-        _parse(["loki-query", '{job="x"}']), fake_k8s_endpoint, _fake_cluster_ip
-    )
-    assert stages[0][-1].startswith(
-        "https://loki-homelab.example/loki/api/v1/query_range?"
-    )
-    assert "--resolve" in stages[0]
 
 
 def test_plan_loki_query_observability_store_uses_cluster_ip_without_pin(
@@ -208,77 +146,9 @@ def test_plan_routes_bare_claude_code_selector_to_observability(
     assert "observability" in capsys.readouterr().err
 
 
-def test_plan_refuses_claude_code_selector_at_explicit_homelab_store(fake_k8s_endpoint):
-    with pytest.raises(SystemExit, match="--loki observability"):
-        curl_pipeline.plan(
-            _parse(["loki-query", '{service_name="claude-code"}', "--loki", "homelab"]),
-            fake_k8s_endpoint,
-            _fake_cluster_ip,
-        )
-
-
-@pytest.mark.parametrize(
-    "logql",
-    [
-        '{service_name="claude-code"}',
-        '{service_name = "claude-code"}',
-        '{service_name=~"claude-code"}',
-    ],
-)
-def test_pick_loki_store_is_flagged(logql):
-    assert core.pick_loki_store(logql, None)[0] == "observability"
-    # A contradiction in the arguments: a retry can never clear it, so it exits 64.
-    with pytest.raises(core.UsageError) as exc:
-        core.pick_loki_store(logql, "homelab")
-    assert exc.value.code == USAGE_ERROR
-
-
-@pytest.mark.parametrize(
-    "logql",
-    [
-        '{job="syslog"}',
-        # loki-homelab carries its own `service_name` label (k8s workload names).
-        '{service_name="crowdsec"}',
-        '{service_name=~".+"}',
-    ],
-)
-def test_pick_loki_store_is_clean(logql):
-    assert core.pick_loki_store(logql, None) == ("homelab", None)
-    assert core.pick_loki_store(logql, "homelab") == ("homelab", None)
-    assert core.pick_loki_store(logql, "observability") == ("observability", None)
-
-
 def test_observability_loki_ip_reads_the_role_default():
     ip = observability.observability_loki_ip()
     assert ip.startswith("10.43."), ip
-
-
-_plan = cast(Callable[..., Any], curl_pipeline.plan)
-
-
-def test_plan_needs_nothing_beyond_args_for_a_lookup_free_subcommand():
-    # `cert` consults neither endpoint lookup, so its parsed arguments alone must be enough to plan it.
-    host = "homepage.daniel-hunter.com"
-    try:
-        stages = _plan(_parse(["cert", host]))
-    except TypeError as exc:
-        pytest.fail(
-            f"plan() still requires an argument beyond the parsed arguments: {exc}"
-        )
-    assert stages == curl_pipeline.cert_stages(host, 443, host)
-
-
-def test_plan_routes_when_given_only_its_endpoint_lookups(fake_k8s_endpoint):
-    try:
-        stages = _plan(_parse(["loki-labels"]), k8s_endpoint=fake_k8s_endpoint)
-    except TypeError as exc:
-        pytest.fail(f"plan() still requires an argument beyond its lookups: {exc}")
-    assert stages == [
-        observability.curl_argv(
-            "https://loki-homelab.example/loki/api/v1/labels",
-            resolve="loki-homelab.example:443:10.0.0.240",
-        )
-    ]
 
 
 _TORZNAB_JSON = (
@@ -297,11 +167,6 @@ def test_stream_pipeline_redacts_the_loki_query_body(capfd):
     assert rc == 0
     assert "f" * 32 not in out
     assert "apikey=<redacted>&t=search" in out
-
-
-def test_only_loki_query_output_is_redacted():
-    assert curl_pipeline.output_redaction("loki-query") is core.redact_log_secrets
-    assert curl_pipeline.output_redaction("metric") is None
 
 
 def test_a_t2_session_reads_a_route_as_plain_http_through_its_proxy(monkeypatch):

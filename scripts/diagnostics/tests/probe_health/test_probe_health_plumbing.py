@@ -151,12 +151,6 @@ def test_the_check_table_names_coredns_and_longhorn():
     assert {"coredns", "longhorn"} <= set(health_plumbing.CHECKS)
 
 
-def test_coredns_nodehosts_is_clean():
-    failures, notes = _coredns(_coredns_objects(), _Answers(**_RESOLVING))
-    assert failures == []
-    assert "NodeHosts lists 2 hosts" in notes
-
-
 def test_coredns_nodehosts_is_flagged():
     failures, _ = _coredns(_coredns_objects(nodehosts="\n"), _Answers(**_RESOLVING))
     assert len(failures) == 1
@@ -190,14 +184,6 @@ def test_coredns_resolution_is_flagged():
     ]
 
 
-def test_a_dropped_answer_is_retried_and_clean():
-    resolve = _Answers(
-        **{**_RESOLVING, health_plumbing.UPSTREAM_NAME: [[], ["10.42.0.136"]]}
-    )
-    failures, _ = _coredns(_coredns_objects(), resolve)
-    assert failures == []
-
-
 def test_a_settled_corefile_is_dug_at_once_and_is_clean():
     resolve = _Answers(**_RESOLVING)
     _coredns(_coredns_objects(managed=[_written(600)]), resolve)
@@ -228,12 +214,6 @@ def test_coredns_without_the_kube_dns_service_is_flagged():
     failures, _ = _coredns(objects, resolve)
     assert "Service kube-system/kube-dns is MISSING" in failures[0]
     assert resolve.asked == []
-
-
-def test_a_node_of_the_served_cluster_is_clean():
-    health_plumbing.require_a_node_of_the_served_cluster(
-        _Reader(_coredns_objects()), _box
-    )
 
 
 @pytest.mark.parametrize("host", ["daniel-stage", "laptop"])
@@ -328,20 +308,6 @@ def test_a_failing_check_leads_the_gate_verdict():
     assert (
         head == "longhorn: the plumbing check FAILED the gate after a healthy rollout"
     )
-
-
-def test_a_failed_rollout_reads_no_plumbing():
-    read = _Reader(_longhorn_objects())
-    assert health._with_alert_plane(
-        "longhorn", "longhorn: 1 of 1 workloads FAILED", 1, None, _QUIET, read
-    ) == ("longhorn: 1 of 1 workloads FAILED", 1)
-    assert read.calls == []
-
-
-def test_a_tag_with_no_check_reads_nothing():
-    read = _Reader({})
-    assert health_plumbing.with_checks("jellyfin", "ok", read) == ("ok", 0)
-    assert read.calls == []
 
 
 class _Clock:

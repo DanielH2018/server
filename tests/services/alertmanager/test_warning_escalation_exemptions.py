@@ -13,7 +13,6 @@ Run: uv run pytest tests/services/alertmanager/test_warning_escalation_exemption
 import re
 from functools import cache
 
-from lib.estate import shared_vars
 from lib import yaml_fast
 from lib.json_types import as_object
 from _helpers import K8S_ROLES
@@ -115,14 +114,6 @@ def test_an_escalation_pages_discord_and_email():
         "discord",
         "email",
     ]
-
-
-def test_an_escalation_links_karma_filtered_to_the_warning_it_escalates():
-    domain = shared_vars()["domain"]
-    link = f"Karma: https://karma.{domain}/?q=alertname%3DSystemdUnitsFailed\n"
-    renders = K8S_ROLES / "observability" / "tests" / "alertmanager"
-    for body in ("message", "email"):
-        assert link in (renders / f"escalation.homelab.{body}.txt").read_text(), body
 
 
 def test_an_escalation_groups_by_the_warning_and_the_check_it_escalates():

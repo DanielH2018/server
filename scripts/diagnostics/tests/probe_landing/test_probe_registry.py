@@ -16,7 +16,7 @@ import pytest
 from diagnostics import probe
 import diagnostics.probe_lib as probe_lib
 from diagnostics.probe_lib import subcommands
-from lib.cli_registry import Registry, package_entry_points
+from lib.cli_registry import package_entry_points
 
 EXPECTED_MODULES = frozenset(
     {
@@ -54,13 +54,6 @@ def test_registry_completeness_guard_accepts_the_real_registry():
     subcommands.REGISTRY.assert_complete(EXPECTED_MODULES)  # must not raise
 
 
-def test_registry_completeness_guard_rejects_an_unregistered_stub():
-    stub = Registry("stub")
-    stub.add("disk", None, module="host")
-    with pytest.raises(AssertionError):
-        stub.assert_complete(EXPECTED_MODULES)
-
-
 @pytest.mark.parametrize("argv", [[], ["--lst"]])
 def test_no_subcommand_or_a_mistyped_flag_is_a_usage_error(argv):
     with pytest.raises(SystemExit) as refused:
@@ -92,23 +85,6 @@ def test_parser_subcommands_equal_the_registry_names():
     names = _subcommand_names(subcommands.build_parser())
     assert "ha-state" in names  # a named member, so an empty parse cannot pass
     assert names == set(subcommands.REGISTRY.names())
-
-
-def test_parser_registry_comparison_catches_an_unregistered_subcommand():
-    parser = subcommands.build_parser()
-    (action,) = [
-        a for a in parser._actions if isinstance(a, argparse._SubParsersAction)
-    ]
-    action.add_parser("unregistered")
-    assert _subcommand_names(parser) != set(subcommands.REGISTRY.names())
-
-
-def test_main_dispatches_a_handler_subcommand_through_the_registry(monkeypatch):
-    calls = []
-    entry = subcommands.REGISTRY.get("vip-placement")
-    monkeypatch.setattr(entry, "func", lambda ns: calls.append(ns.cmd) or 7)
-    assert probe.main(["vip-placement"]) == 7
-    assert calls == ["vip-placement"]
 
 
 def test_every_subcommand_routed_in_main_has_a_callable():

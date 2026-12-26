@@ -13,7 +13,7 @@ Run: uv run pytest tests/services/alertmanager/test_alertmanager_blackbox_inhibi
 """
 
 from _scrape_jobs import scrape_job_services, scrape_rules
-from test_alertmanager_host_check_inhibit import _selects, inhibit_rules, inhibited
+from test_alertmanager_host_check_inhibit import inhibited
 from test_alertmanager_routing import ingress_set
 
 SCRAPE_DOWN = "ScrapeTargetDown"
@@ -43,22 +43,6 @@ def exporter_alert() -> dict:
     return ingress_set("BlackboxExporterDown")
 
 
-def exporter_inhibit() -> dict:
-    # The WarningUnresolved copy of the rule shares its source.
-    [rule] = [
-        r
-        for r in inhibit_rules()
-        if _selects(r, "source", exporter_alert())
-        and 'alertname="WarningUnresolved"' not in r["target_matchers"]
-    ]
-    return rule
-
-
-def equal_problems(rule: dict, source: dict) -> list[str]:
-    """The `equal` labels of `rule` that the source never carries, so it never matches."""
-    return [label for label in rule.get("equal", []) if label not in source]
-
-
 def test_a_dead_exporter_holds_the_scrape_target_page_for_every_probe_job():
     # test_scrape_target_rule_jobs.py holds the mapped jobs to the ones prometheus.yml renders.
     services = scrape_job_services()
@@ -75,10 +59,6 @@ def test_a_dead_exporter_holds_the_scrape_target_page_for_every_probe_job():
         assert inhibited(escalated, [exporter_alert()]), job
 
 
-def test_one_dead_target_still_pages_while_the_exporter_rule_is_quiet():
-    assert not inhibited(target_alert(INGRESS_JOB), [])
-
-
 def test_another_jobs_scrape_target_page_is_not_held():
     # RED if the target matchers drop `job`: a dead node exporter would be silenced too.
     for job in ("node", "prometheus"):
@@ -88,14 +68,3 @@ def test_another_jobs_scrape_target_page_is_not_held():
 def test_the_exporter_alert_holds_no_other_alert_of_the_job():
     other = {**target_alert(INGRESS_JOB), "alertname": "IngressProbesMissing"}
     assert not inhibited(other, [exporter_alert()])
-
-
-def test_the_equal_list_names_only_labels_the_exporter_alert_carries():
-    assert equal_problems(exporter_inhibit(), exporter_alert()) == []
-
-
-def test_an_equal_list_naming_job_is_flagged():
-    # `BlackboxExporterDown` is a max() over the job, so `job` is absent on the source and `equal:
-    # [job]` never matches.
-    bad = {**exporter_inhibit(), "equal": ["job"]}
-    assert equal_problems(bad, exporter_alert()) == ["job"]

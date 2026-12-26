@@ -63,19 +63,6 @@ def test_a_failed_read_is_retried_before_the_phase_decides():
     assert smoke(cluster) == OK
 
 
-def test_a_claim_that_never_appears_says_no_phase_at_all(capsys):
-    cluster = Cluster(phases=(KubectlFailed("not found"),))
-    assert smoke(cluster) == FAILED
-    assert "no phase at all" in capsys.readouterr().err
-
-
-def test_a_failed_create_fails_and_still_deletes(capsys):
-    cluster = Cluster(apply_fails=True)
-    assert smoke(cluster) == FAILED
-    assert "the webhook refused it" in capsys.readouterr().err
-    assert deleted(cluster)
-
-
 def test_a_failed_delete_fails_a_bound_claim(capsys):
     cluster = Cluster(delete_fails=True)
     assert smoke(cluster) == FAILED

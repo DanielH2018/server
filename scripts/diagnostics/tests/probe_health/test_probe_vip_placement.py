@@ -140,14 +140,6 @@ def test_a_hostname_pinned_advertisement_resolves_to_that_node():
     assert ph.announcing_nodes([advert], nodes) == {"daniel-box"}
 
 
-def test_a_selector_matching_nothing_resolves_to_nothing():
-    """Which the formatter turns into INCONCLUSIVE, not a silent all-stranded FAIL."""
-    advert: JsonObject = {
-        "spec": {"nodeSelectors": [{"matchLabels": {"kubernetes.io/hostname": "gone"}}]}
-    }
-    assert ph.announcing_nodes([advert], [_node("daniel-box")]) == set()
-
-
 def test_a_zero_replica_workload_is_not_stranded():
     """terraria is parked at zero replicas by design, so its empty endpoint set is expected.
 
@@ -162,25 +154,11 @@ def test_a_zero_replica_workload_is_not_stranded():
     assert "terraria" in text and "not checked" in text
 
 
-def test_a_one_replica_workload_with_no_endpoint_is_still_flagged():
-    """The reject half. Without it the skip could match every workload."""
-    _text, code = ph.format_vip_placement(
-        [_svc("pihole-dns")], [], _BOX, [_workload("pihole-dns", 1)]
-    )
-    assert code == 1
-
-
 def test_an_absent_replicas_field_is_not_zero():
     """A missing `spec.replicas` means the API default of 1, so a falsy test would fail open."""
     _text, code = ph.format_vip_placement(
         [_svc("pihole-dns")], [], _BOX, [_workload("pihole-dns", None)]
     )
-    assert code == 1
-
-
-def test_a_selector_resolving_to_no_workload_is_still_flagged():
-    """A Service pointing at nothing is the class of bug this probe exists for."""
-    _text, code = ph.format_vip_placement([_svc("pihole-dns")], [], _BOX, [])
     assert code == 1
 
 

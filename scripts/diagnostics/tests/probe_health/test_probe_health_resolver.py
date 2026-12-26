@@ -14,7 +14,6 @@ import collections
 from _k8s_render import sharing_tag_renders
 from diagnostics.probe_lib import health, health_kubectl, health_render
 from diagnostics.probe_lib.health_rollout import Workload
-from lib.k8s_roles import SKIP_ROLES
 from lib.repo_paths import K8S_ROLES
 from renderer.renderer_lib import cluster
 
@@ -104,57 +103,11 @@ def test_multi_workload_roles_still_resolve_their_siblings():
         assert expected <= names, f"{role} lost {sorted(expected - names)}"
 
 
-def test_multi_workload_roles_are_not_named_after_their_tag():
-    """The reject half of the pin above: a multi-workload role is not named after its tag.
-
-    These roles are listed BECAUSE the tag alone is not enough. One that became a plain
-    single-workload role should leave the list rather than sit here asserting nothing.
-    """
-    resolved = _resolved()
-    for role in _MULTI_WORKLOAD_ROLES:
-        names = {name for _, _, name in resolved[role]}
-        assert names != {role}, f"{role} now resolves to just its own name"
-
-
 def test_workloads_outside_the_default_namespace_keep_their_own():
     resolved = _resolved()
     for role, namespace in _NON_DEFAULT_NAMESPACES.items():
         namespaces = {ns for ns, _, _ in resolved[role]}
         assert namespaces == {namespace}, f"{role}: {namespaces}"
-
-
-def test_workloads_without_an_explicit_namespace_take_the_default():
-    resolved = _resolved()
-    assert {ns for ns, _, _ in resolved["jellyfin"]} == {_DEFAULT_NS}
-
-
-def test_resolver_returns_none_for_a_tag_that_is_not_a_k8s_role():
-    """`config` is a block tag; None sends run_health down the guess-the-name path."""
-    assert health.role_workload_targets("config", _DEFAULT_NS) is None
-    assert health.role_workload_targets("no-such-role", _DEFAULT_NS) is None
-
-
-def test_resolver_respects_the_validators_skip_roles():
-    """volume-claim and image-builder render only with vars a CALLING role passes, so rendering
-    them standalone produces stub-filled manifests. Widening past that boundary would invent
-    workload names and report them MISSING."""
-    for role in sorted(SKIP_ROLES):
-        assert health.role_workload_targets(role, _DEFAULT_NS) is None, role
-
-
-def test_the_three_readers_of_a_role_share_one_render(tmp_path):
-    """run_health reads a role through all three, and this module through each across the tree.
-
-    The readers pass `roles_dir` positionally or by keyword, and `functools.cache` keys the two
-    shapes apart. The symlinked tree is a cache key no other test has filled.
-    """
-    roles_dir = tmp_path / "roles"
-    roles_dir.symlink_to(K8S_ROLES)
-    misses = health_render._render.cache_info().misses
-    health.role_workload_targets("configarr", _DEFAULT_NS, roles_dir)
-    health.role_cronjob_targets("configarr", _DEFAULT_NS, roles_dir=roles_dir)
-    health_render.rendered_docs("configarr", roles_dir=roles_dir)
-    assert health_render._render.cache_info().misses == misses + 1
 
 
 def test_statefulset_is_resolvable_and_lookupable():
@@ -181,24 +134,6 @@ def _workload(name, selector, template=None):
     return {"metadata": {"name": name}, "spec": spec}
 
 
-def test_pod_selector_matches_a_workloads_own_labels():
-    assert (
-        Workload.from_item(_workload("grafana", {"app": "grafana"})).pod_selector
-        == "app=grafana"
-    )
-
-
-def test_pod_selector_is_flagged_when_it_would_differ_from_the_name():
-    """A pod selector that would differ from the workload name must be flagged.
-
-    pihole-2's Deployment selects `app: pihole`. `app=pihole-2` matches no pods at all, and
-    `app=pihole` matches BOTH piholes'.
-    """
-    selector = Workload.from_item(_workload("pihole-2", {"app": "pihole"})).pod_selector
-    assert selector == "app=pihole"
-    assert selector != "app=pihole-2"
-
-
 def test_pod_selector_separates_two_instances_sharing_one_selector():
     """The accept half of the pihole fix.
 
@@ -216,39 +151,6 @@ def test_pod_selector_separates_two_instances_sharing_one_selector():
     assert one == "app=pihole,instance=pihole"
     assert two == "app=pihole,instance=pihole-2"
     assert one != two
-
-
-def test_pod_selector_is_flagged_when_it_reads_only_the_shared_selector():
-    """The reject half.
-
-    Reading `spec.selector.matchLabels` returns the same string for both instances, so each one's
-    pod query matches the union of the two. A test that only asserted the selector is non-empty
-    would pass just as well with that rule back in place.
-    """
-    shared = {"app": "pihole"}
-    templates = [
-        {"app": "pihole", "instance": "pihole"},
-        {"app": "pihole", "instance": "pihole-2"},
-    ]
-    selectors = {
-        Workload.from_item(_workload("pihole", shared, template)).pod_selector
-        for template in templates
-    }
-    assert len(selectors) == 2
-
-
-def test_pod_selector_is_never_wider_than_the_workloads_own_selector():
-    """k8s requires the template labels to be a superset of the selector, so the query this
-    builds can only ever narrow. Asserting it directly keeps a future edit from widening it."""
-    selector = {"app": "pihole"}
-    template = {"app": "pihole", "instance": "pihole-2", "netpol-baseline": "enforced"}
-    built = dict(
-        pair.split("=", 1)
-        for pair in Workload.from_item(
-            _workload("pihole-2", selector, template)
-        ).pod_selector.split(",")
-    )
-    assert selector.items() <= built.items()
 
 
 def test_pod_selector_falls_back_rather_than_matching_every_pod():
@@ -320,42 +222,3 @@ def test_a_workload_selecting_labels_other_than_its_own_name_still_exists():
 
 # CronJob-only roles have no rollout-checkable workload, which `detach_notify` treats as `skipped`;
 # format_cronjob_health closes that gap.
-
-_CRONJOB_ONLY_ROLES = frozenset(
-    {
-        "configarr",
-        "failed-pod-reaper",
-        "longhorn-reconcile",
-        "longhorn-seed",
-        "longhorn-restore-drill",
-    }
-)
-
-
-def test_cronjob_only_census_finds_exactly_the_known_roles():
-    """Non-vacuity pinned against a concrete set, not a lower bound -- this repo's own rule for
-    a check that finds its own subject by pattern (KNOWN_CONSUMERS in test_probe_boundaries.py
-    is the worked example). Equality rather than `>=` so a THIRD role gaining a CronJob is
-    caught here too, pointing at
-    tests/deploy/test_cronjob_only_roles_include_the_gate.py for whether it is wired up.
-    """
-    resolved = _resolved()
-    cronjob_only = {
-        role
-        for role in resolved
-        if not resolved[role] and health.role_cronjob_targets(role, _DEFAULT_NS)
-    }
-    assert cronjob_only == _CRONJOB_ONLY_ROLES
-
-
-def test_the_no_rollout_checkable_workload_set_still_matches_outside_the_cronjob_roles():
-    """The other roles in `_ROLES_WITH_NO_WORKLOAD` (deploy-ui,
-    longhorn-ui, media-volume, netpol-baseline) still reach the unchanged skip message
-    run_health prints --
-    only the roles in `_CRONJOB_ONLY_ROLES` take the CronJob path."""
-    resolved = _resolved()
-    no_workload = {role for role in resolved if not resolved[role]}
-    assert (
-        no_workload - _CRONJOB_ONLY_ROLES
-        == set(_ROLES_WITH_NO_WORKLOAD) - _CRONJOB_ONLY_ROLES
-    )

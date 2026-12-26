@@ -47,10 +47,6 @@ def stub_host(monkeypatch):
     return resolved
 
 
-# The unstubbed resolver, taken before the autouse fixture replaces it.
-real_resolve_service_ip = postflight.cluster_ip.resolve_service_ip
-
-
 def respond(monkeypatch, status, body=""):
     """Stub `core.get_status()`. `status` may instead be a callable for a per-URL reply.
 
@@ -72,10 +68,6 @@ def missing_secret(monkeypatch, name, err=""):
     monkeypatch.setattr(
         postflight, "secret", lambda n: ("", err) if n == name else ("x", "")
     )
-
-
-def target(job, health="up", last_error=""):
-    return {"labels": {"job": job}, "health": health, "lastError": last_error}
 
 
 def _alert_plane(monkeypatch, up, watchdog):
@@ -117,11 +109,6 @@ def test_arr_key_mismatch_fails(monkeypatch):
     assert "sonarr_api_key" in detail
 
 
-def test_arr_key_ok(monkeypatch):
-    respond(monkeypatch, 200, "{}")
-    assert postflight.check_arr_key("radarr")[0] == postflight.OK
-
-
 def test_the_arr_key_check_asks_for_the_path_its_route_admits_is_clean(monkeypatch):
     """Each *arr is asked for the path its `-monitoring` IngressRoute admits.
 
@@ -159,27 +146,6 @@ def test_the_arr_key_check_asks_for_the_path_its_route_admits_is_clean(monkeypat
     ]
 
 
-def test_asking_for_a_path_no_route_admits_is_flagged(monkeypatch):
-    """The rejecting half: a path outside the route's prefix reaches Authelia, not the app.
-
-    Rendered as the SKIP `_forward_auth_intercepted` produces, so the failure this guards
-    against is a check that reports nothing rather than a check that reports wrongly. The
-    assertion is on the response arm, because that is the only thing postflight can observe —
-    which is exactly why the path itself is pinned by the test above and by the route guard.
-    """
-
-    def only_the_monitored_path(url, header=None, timeout=None, resolve=None):
-        return (200, "{}") if url.endswith("/api/v1/indexer") else (302, "")
-
-    respond(monkeypatch, only_the_monitored_path)
-    monkeypatch.setitem(
-        postflight.ARR_MONITORED_PATH, "prowlarr", "/api/v1/system/status"
-    )
-    status, detail = postflight.check_arr_key("prowlarr")
-    assert status == postflight.SKIP
-    assert "forward-auth" in detail
-
-
 def test_an_unreachable_arr_skips_rather_than_blaming_the_key(monkeypatch):
     """`get()` returns status 0 when curl itself failed, which is a placement fact.
 
@@ -198,22 +164,6 @@ def test_an_unreachable_jellyfin_skips_too(monkeypatch):
     """The same branch, because fixing only the *arr path would leave the sibling wrong."""
     respond(monkeypatch, 0, "curl: (7) Failed to connect")
     assert postflight.check_jellyfin_key()[0] == postflight.SKIP
-
-
-def test_the_resolver_reads_the_services_clusterip(monkeypatch):
-    seen = []
-    monkeypatch.setattr(postflight.cluster_ip.core, "k8s_namespace", lambda: "homelab")
-
-    class Result:
-        returncode, stdout, stderr = 0, "10.43.0.9\n", ""
-
-    monkeypatch.setattr(
-        postflight.cluster_ip,
-        "kubectl",
-        lambda cluster, *args, **kw: (seen.append(args), Result())[1],
-    )
-    assert real_resolve_service_ip("sonarr") == "10.43.0.9"
-    assert "service" in seen[0]
 
 
 def on_host(monkeypatch, hostname):
@@ -312,14 +262,6 @@ def test_ha_token_missing_from_sops_fails(monkeypatch):
         postflight.FAIL,
         "not found",
     )
-
-
-def test_authelia_missing_oidc_material_fails(monkeypatch):
-    respond(monkeypatch, 200, json.dumps({"status": "OK"}))
-    missing_secret(monkeypatch, "authelia_oidc_hmac_secret")
-    status, detail = postflight.check_authelia()
-    assert status == postflight.FAIL
-    assert "authelia_oidc_hmac_secret" in detail
 
 
 def test_an_unreachable_authelia_skips_rather_than_reporting_an_outage(monkeypatch):

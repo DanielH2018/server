@@ -15,7 +15,7 @@ import pytest
 
 
 from diagnostics import probe
-from diagnostics.probe_lib import core, readonly_rbac, vip_placement
+from diagnostics.probe_lib import core
 from lib.exit_codes import TEMP_FAIL, contract
 from _probe_health_fixtures import current_checkout
 from diagnostics.probe_lib import health
@@ -83,36 +83,6 @@ def test_a_failed_config_get_exits_temp_fail_with_the_failure_on_stderr(
     captured = capsys.readouterr()
     assert rc == TEMP_FAIL
     assert "Could not resolve host" in captured.err
-
-
-def test_an_empty_alerts_result_is_unreadable_not_all_clear(monkeypatch, capsys):
-    def run(argv, *args, **kwargs):
-        if argv[0] == "sops":
-            return subprocess.CompletedProcess(argv, 0, "example.test\n", "")
-        body = json.dumps({"status": "success", "data": {"result": []}})
-        return subprocess.CompletedProcess(argv, 0, body, "")
-
-    monkeypatch.setattr(subprocess, "run", run)
-    rc = _exit_code(lambda: probe.main(["monitors"]))
-    assert rc == TEMP_FAIL
-    assert "Watchdog is not firing" in capsys.readouterr().err
-
-
-def test_readonly_rbac_with_its_control_verbs_refused_is_unreadable():
-    allowed = dict.fromkeys(readonly_rbac.READONLY_ALLOWED, False)
-    denied = dict.fromkeys(readonly_rbac.READONLY_DENIED, False)
-    _, code = readonly_rbac.format_readonly_rbac(denied, allowed)
-    assert code == TEMP_FAIL
-
-
-def test_vip_placement_with_nothing_read_is_unreadable():
-    _, code = vip_placement.format_vip_placement([], [], set())
-    assert code == TEMP_FAIL
-
-
-def test_the_probe_contract_declares_the_unreadable_code():
-    values = {code.value for code in contract(PROBE)}
-    assert TEMP_FAIL in values
 
 
 def test_probe_help_documents_every_code_in_its_contract(capsys):

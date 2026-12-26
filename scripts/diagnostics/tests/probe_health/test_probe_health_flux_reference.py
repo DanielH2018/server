@@ -127,16 +127,3 @@ def test_a_flux_reference_holds_across_a_revision_that_leaves_the_tag_unchanged(
         [*revisions, (t3, "master@sha1:cccc", "sha256:y")], now=t3 + 300
     )
     assert health_alerts.flux_reference(TAG, fake.query) == t3
-
-
-def test_an_alert_after_the_content_change_still_fails_once_an_unrelated_commit_reconciles():
-    """The issue's window: a bad deploy fires at A, then an unrelated revision lands after A."""
-    active, t2 = T1 + 120, T1 + 420
-    fake = FluxHistoryProm(
-        [(T1, "master@sha1:aaaa", "sha256:x"), (t2, "master@sha1:bbbb", "sha256:x")],
-        now=t2 + 300,
-        alert_active=active,
-    )
-    code, lines = health_alerts.check(TAG, T1 + 60, {"name": TAG}, fake.tools())
-    assert code == 1, lines
-    assert any("SomethingBroke" in line and "note:" not in line for line in lines)

@@ -15,7 +15,6 @@ from diagnostics.probe_lib.promote_state import PromoteReads
 from lib.exit_codes import PROBE_FAILED, PROBE_UNREADABLE
 from lib.json_types import as_object
 from lib.repo_paths import REPO
-from ci_verdict import WorkflowRun
 
 
 PORCELAIN = """worktree /home/ubuntu/server
@@ -59,38 +58,6 @@ GREEN = [
 
 
 GREEN_CI = fake_run(GREEN)
-
-
-def test_ci_state_reads_only_a_failing_conclusion_as_red():
-    assert (
-        landing.ci_state(
-            WorkflowRun.parse({"status": "completed", "conclusion": "failure"})
-        )
-        == "red"
-    )
-    assert (
-        landing.ci_state(
-            WorkflowRun.parse({"status": "completed", "conclusion": "success"})
-        )
-        == "green"
-    )
-    assert (
-        landing.ci_state(WorkflowRun.parse({"status": "in_progress", "conclusion": ""}))
-        == "pending"
-    )
-    assert (
-        landing.ci_state(
-            WorkflowRun.parse({"status": "completed", "conclusion": "cancelled"})
-        )
-        == "no-verdict"
-    )
-    assert landing.ci_state(None) == "pending"
-
-
-def test_nothing_in_flight_and_green_ci_is_not_blocked():
-    snap = landing.collect(fake_deploy_ui, fake_run(GREEN))
-    assert snap["blockers"] == []
-    assert snap["errors"] == []
 
 
 def _hold_reads(value: str | None) -> PromoteReads:

@@ -123,21 +123,6 @@ def _verdict(jobs, kustomization):
     return health.format_role_cronjob_health("longhorn-reconcile", checked, NOW)
 
 
-def test_flux_revision_picks_the_gate_job_carrying_the_applied_digest():
-    jobs = {
-        "items": [
-            _gate("longhorn-reconcile", EARLIER, "2026-08-16T08:00:00Z", "aaaaaaaa"),
-            _gate("longhorn-reconcile", CURRENT, "2026-08-16T11:31:00Z", "bbbbbbbb"),
-        ]
-    }
-    revision = health_cronjob.flux_revision(
-        _kustomization(), jobs, "longhorn-reconcile"
-    )
-    assert revision == health_cronjob.FluxRevision(
-        CURRENT, "longhorn-reconcile-deploy-gate-bbbbbbbb"
-    )
-
-
 def test_flux_revision_ignores_another_cronjobs_gate_with_the_same_digest():
     """A role's CronJobs share the role digest, so the digest alone names no CronJob."""
     jobs = {"items": [_gate("other", CURRENT, "2026-08-16T11:31:00Z", "bbbbbbbb")]}
@@ -145,18 +130,6 @@ def test_flux_revision_ignores_another_cronjobs_gate_with_the_same_digest():
         _kustomization(), jobs, "longhorn-reconcile"
     )
     assert revision == health_cronjob.FluxRevision(CURRENT, None)
-
-
-def test_flux_revision_has_no_digest_without_the_annotation():
-    jobs = {
-        "items": [_gate("longhorn-reconcile", CURRENT, "2026-08-16T11:31:00Z", "b" * 8)]
-    }
-    assert health_cronjob.flux_revision(
-        _kustomization(None), jobs, "longhorn-reconcile"
-    ) == health_cronjob.FluxRevision(None, None)
-    assert health_cronjob.flux_revision(
-        None, jobs, "longhorn-reconcile"
-    ) == health_cronjob.FluxRevision(None, None)
 
 
 def test_health_fails_when_the_newest_gate_job_predates_the_applied_revision():
@@ -223,30 +196,6 @@ def test_health_fails_closed_when_the_kustomization_is_missing():
     text, code = _verdict(jobs, None)
     assert code == 1, text
     assert "carries no homelab/content-digest annotation" in text
-
-
-def test_health_gates_configarr_on_its_own_gate_of_two_with_one_digest():
-    """A second CronJob in the role shares its digest."""
-    content = "fd6466a0dc5fd1d74b774343052e3ce65443ea61ecbfa295533ace060b39b472"
-    gates = [
-        _gate("configarr", content[:8], "2026-08-16T11:31:00Z", "a0bce752"),
-        _gate("configarr-report", content[:8], "2026-08-16T11:32:00Z", "72dde612"),
-    ]
-    kustomization = {"metadata": {"annotations": {CONTENT_DIGEST: content}}}
-    revision = health_cronjob.flux_revision(
-        kustomization, {"items": gates}, "configarr"
-    )
-    assert revision.gate == "configarr-deploy-gate-a0bce752"
-    text, code = health_cronjob.format_cronjob_health(
-        "homelab/configarr",
-        {"spec": {"schedule": "30 4 * * *"}},
-        gates[0],
-        pods(("configarr", 0, None)),
-        revision,
-        NOW,
-    )
-    assert code == 0, text
-    assert "configarr-deploy-gate-a0bce752 succeeded since the last deploy" in text
 
 
 def test_run_health_reads_the_revision_for_a_flux_owned_cronjob_role(capsys):

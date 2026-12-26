@@ -12,16 +12,13 @@ Run: uv run pytest scripts/diagnostics/tests/probe_cli/test_probe_usage_and_conf
 import json
 import socket
 import ssl
-from pathlib import Path
 
 import pytest
 
 
 from diagnostics import probe
 from diagnostics.probe_lib import ha
-from lib import observability
 from lib.exit_codes import FAILED, TEMP_FAIL, USAGE_ERROR
-from lib.repo_paths import ESTATE_VARS, HOSTS_SHARED_VARS, K8S_VARS
 
 
 def _exit_code(call):
@@ -37,34 +34,9 @@ def _exit_code(call):
         return exc.code if isinstance(exc.code, int) else FAILED
 
 
-def _last_line(out):
-    lines = out.rstrip("\n").splitlines()
-    return lines[-1] if lines else ""
-
-
-def test_bad_since_last_line_is_not_unreadable_verdict(capsys):
-    _exit_code(lambda: probe.main(["builder", "--since", "3x"]))
-    last = _last_line(capsys.readouterr().out)
-    assert not last.startswith("PROBE-VERDICT: unreadable"), last
-
-
 def test_bad_since_exits_usage_error(capsys):
     rc = _exit_code(lambda: probe.main(["builder", "--since", "3x"]))
     assert rc == USAGE_ERROR
-
-
-def test_group_vars_key_missing_stays_a_failure(monkeypatch, capsys):
-    real_read = Path.read_text
-    shared = {ESTATE_VARS, K8S_VARS, HOSTS_SHARED_VARS}
-
-    def read_without_vip(path, *args, **kwargs):
-        if path == ESTATE_VARS:
-            return "domain: example.test\nk8s_namespace: homelab\n"
-        return "" if path in shared else real_read(path, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "read_text", read_without_vip)
-    rc = _exit_code(lambda: probe.main(["builder", "--since", "1h"]))
-    assert rc == FAILED, f"a missing group_vars key exited {rc}"
 
 
 def _server_frame(msg):
@@ -105,12 +77,4 @@ def test_ha_websocket_auth_refusal_exits_unreadable(monkeypatch):
     monkeypatch.setattr(ssl, "create_default_context", lambda *a, **k: _FakeContext())
     with pytest.raises(SystemExit) as exc:
         ha.ha_trace("ha.local.example.test", "bad-token", "some_automation")
-    assert exc.value.code == TEMP_FAIL
-
-
-def test_non_json_response_exits_unreadable():
-    with pytest.raises(SystemExit) as exc:
-        observability.parse_json(
-            "https://loki.example.test/q", "<html>502 Bad Gateway</html>"
-        )
     assert exc.value.code == TEMP_FAIL

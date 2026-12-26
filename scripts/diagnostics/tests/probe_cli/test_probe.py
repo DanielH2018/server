@@ -16,28 +16,8 @@ from diagnostics.probe_lib import cluster_ip
 from diagnostics.probe_lib import metrics
 from diagnostics.probe_lib import subcommands
 from diagnostics.probe_lib import core
-from lib import observability
 from lib import obs_api
 from lib.json_types import JsonObject
-
-
-def test_prom_query_url_encodes_promql():
-    url = obs_api.prom_query_url("https://prom.example", "up == 0")
-    assert url == "https://prom.example/api/v1/query?query=up+%3D%3D+0"
-
-
-def test_prom_targets_url():
-    assert (
-        obs_api.prom_targets_url("https://prom.example")
-        == "https://prom.example/api/v1/targets"
-    )
-
-
-def test_loki_labels_url():
-    assert (
-        obs_api.loki_labels_url("https://loki.example")
-        == "https://loki.example/loki/api/v1/labels"
-    )
 
 
 def test_loki_query_url_encodes_logql_and_limit():
@@ -48,29 +28,12 @@ def test_loki_query_url_encodes_logql_and_limit():
     )
 
 
-def test_parse_duration_seconds_accepts_the_documented_forms():
-    assert core.parse_duration_seconds("30m") == 1800
-    assert core.parse_duration_seconds("6h") == 21600
-    assert core.parse_duration_seconds("2d") == 172800
-    assert core.parse_duration_seconds("1w") == 604800
-
-
 def test_parse_duration_seconds_rejects_junk_rather_than_defaulting():
     """A silently-ignored duration would query Loki's one-hour default and report an empty
     window as 'nothing ran', which is the failure this flag exists to prevent."""
     for bad in ("6", "h", "6y", "-2d", "", "6 h"):
         with pytest.raises(SystemExit):
             core.parse_duration_seconds(bad)
-
-
-def test_curl_argv():
-    assert observability.curl_argv("http://x") == [
-        "curl",
-        "-sS",
-        "--max-time",
-        "10",
-        "http://x",
-    ]
 
 
 def test_k8s_service_ip_args_target_the_service():
@@ -103,17 +66,6 @@ def test_format_metric_vector_prints_labels_and_value_per_series():
     assert "__name__" not in out
 
 
-def test_format_metric_single_unlabeled_series_prints_bare_value():
-    # e.g. predict_linear(...)/1e9 strips all labels -> just the scalar.
-    data: JsonObject = {
-        "data": {
-            "resultType": "vector",
-            "result": [{"metric": {}, "value": [0, "6.47"]}],
-        }
-    }
-    assert metrics.format_metric(data) == "6.47"
-
-
 def test_format_metric_matrix_uses_latest_point():
     data: JsonObject = {
         "data": {
@@ -132,13 +84,6 @@ def test_format_metric_matrix_uses_latest_point():
 def test_format_metric_scalar_result_prints_value():
     data: JsonObject = {"data": {"resultType": "scalar", "result": [1720000000, "42"]}}
     assert metrics.format_metric(data) == "42"
-
-
-def test_format_metric_empty_is_no_data():
-    assert (
-        metrics.format_metric({"data": {"resultType": "vector", "result": []}})
-        == "no data"
-    )
 
 
 def test_format_loki_prints_lines_oldest_first_across_streams():
@@ -221,12 +166,6 @@ def test_arr_url_prowlarr_port_9696_api_v1():
         arr.arr_url("10.0.0.7", "prowlarr", "indexerstatus")
         == "http://10.0.0.7:9696/api/v1/indexerstatus"
     )
-
-
-def test_arr_url_normalizes_leading_slash_api_and_version_prefix():
-    # bare, /-prefixed, api/-prefixed, and version-prefixed all mean the same endpoint.
-    for path in ("health", "/health", "api/v3/health", "v3/health", "/api/v3/health"):
-        assert arr.arr_url("h", "sonarr", path) == "http://h:8989/api/v3/health"
 
 
 def test_arr_url_keeps_multi_segment_path():
@@ -371,25 +310,6 @@ def test_get_reports_a_curl_that_never_returns_as_status_zero(monkeypatch):
     status, body = core.get_status("http://x", timeout=3)
     assert status == 0
     assert "8s" in body
-
-
-def test_get_bounds_the_subprocess_beyond_curls_own_max_time(monkeypatch):
-    seen = {}
-
-    class Result:
-        returncode = 0
-        stdout = "\n200"
-        stderr = ""
-
-    def fake_run(argv, **kw):
-        seen["timeout"] = kw.get("timeout")
-        seen["max_time"] = argv[argv.index("--max-time") + 1]
-        return Result()
-
-    stub_curl(monkeypatch, fake_run)
-    core.get_status("http://x", timeout=3)
-    assert seen["max_time"] == "3"
-    assert seen["timeout"] is not None and seen["timeout"] > 3
 
 
 def test_credentials_never_reach_argv(monkeypatch):

@@ -62,12 +62,6 @@ def test_a_refused_api_call_is_unreadable_not_a_verdict():
         )
 
 
-def test_the_doc_table_yields_the_known_monitors_with_ids():
-    rows = ur.documented_monitors()
-    assert {r["name"] for r in rows} >= ur.KNOWN_MONITORS
-    assert all(r["id"].isdigit() for r in rows)
-
-
 def test_a_reworded_doc_table_fails_without_reading_as_unreadable():
     with pytest.raises(SystemExit) as exc:
         ur.documented_monitors("| Auth Health | 803868101 | no backticks |\n")

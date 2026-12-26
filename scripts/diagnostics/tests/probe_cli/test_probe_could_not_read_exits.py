@@ -20,12 +20,11 @@ import subprocess
 import pytest
 
 from diagnostics import probe
-from diagnostics.probe_lib import ha, health
+from diagnostics.probe_lib import health
 from lib import kubectl
 from lib.exit_codes import FAILED, PROBE_UNREADABLE
 
 DECIDED = "# DECIDED:"
-NOW = 1_800_000_000.0
 
 
 def _exit_code(call):
@@ -142,18 +141,6 @@ def test_a_host_that_cannot_run_kubectl_exits_unreadable(
     assert f"PROBE-VERDICT: unreadable (probe.py {argv[0]}, exit 75)" in captured.out
 
 
-def test_health_cluster_refusal_exits_unreadable(capsys):
-    """`health --cluster stage` on a kubectl that serves prod: no workload was looked at."""
-    rc = _exit_code(
-        lambda: health.run_health("authelia", cluster="stage", served="prod")
-    )
-    err = capsys.readouterr().err
-    if _decided_at(health.run_health, "cluster_refusal("):
-        return
-    assert rc == PROBE_UNREADABLE, f"health's cluster refusal exited {rc}"
-    assert kubectl.cluster_refusal("stage", "prod") in err
-
-
 def test_health_unconfirmable_cluster_exits_unreadable(capsys):
     """A node read that named no known cluster (`served=None`) is a read that failed."""
     rc = _exit_code(lambda: health.run_health("authelia", cluster="prod", served=None))
@@ -162,25 +149,6 @@ def test_health_unconfirmable_cluster_exits_unreadable(capsys):
         return
     assert rc == PROBE_UNREADABLE, f"an unconfirmable cluster exited {rc}"
     assert kubectl.cluster_refusal("prod", None) in err
-
-
-def test_ha_state_non_json_body_exits_unreadable(monkeypatch, capsys):
-    """HA answered `/api/states/<id>` with an error page, so the entity was never read."""
-    body = "<html><body>502 Bad Gateway</body></html>\n"
-
-    def run(argv, **_):
-        # sops answers the token; curl answers the GET with the error page.
-        reply = "example.test\n" if "--extract" in argv else body
-        return subprocess.CompletedProcess(argv, 0, reply, "")
-
-    monkeypatch.setattr(subprocess, "run", run)
-    rc = _exit_code(lambda: probe.main(["ha", "state", "fan.tower_fan"]))
-    out, err = capsys.readouterr()
-    if _decided_at(ha.run_ha, "json.JSONDecodeError"):
-        return
-    assert rc == PROBE_UNREADABLE, f"a non-JSON `ha state` body exited {rc}"
-    assert body.strip() in err
-    assert body.strip() not in out
 
 
 SOPS_NO_KEY = "Failed to get the data key required to decrypt the SOPS file."

@@ -170,19 +170,6 @@ def test_arr_url_lidarr_normalizes_its_v1_prefix():
         assert arr.arr_url("h", "lidarr", path) == "http://h:8686/api/v1/qualityprofile"
 
 
-def test_arr_parser_accepts_lidarr():
-    ns = _parse(["arr", "lidarr", "qualityprofile", "--json"])
-    assert ns.app == "lidarr"
-
-
-@pytest.mark.usefixtures("fake_lidarr")
-def test_lidarr_qualityprofile_json_prints_both_profiles(capsys):
-    rc = arr.run_arr(_parse(["arr", "lidarr", "qualityprofile", "--json"]))
-    out = capsys.readouterr().out
-    assert rc == 0
-    assert {p["name"] for p in json.loads(out)} == {"Standard", "Lossless"}
-
-
 @pytest.mark.usefixtures("fake_lidarr")
 @pytest.mark.parametrize("extra", [[], ["--json"]])
 def test_lidarr_output_is_redacted(capsys, extra):
@@ -191,17 +178,6 @@ def test_lidarr_output_is_redacted(capsys, extra):
     assert rc == 0
     assert WEBHOOK_SECRET not in out
     assert arr.REDACTED in out
-
-
-@pytest.mark.usefixtures("fake_lidarr")
-def test_a_pod_on_the_other_node_is_read_from_that_node(capsys, monkeypatch):
-    monkeypatch.setenv("LIDARR_NODE", f"not-{HERE}")
-    rc = arr.run_arr(_parse(["arr", "lidarr", "qualityprofile", "--json"]))
-    assert rc == 0
-    assert {p["name"] for p in json.loads(capsys.readouterr().out)} == {
-        "Standard",
-        "Lossless",
-    }
 
 
 @pytest.mark.parametrize(

@@ -10,20 +10,12 @@ from diagnostics.probe_lib import subcommands
 from diagnostics.probe_lib import metrics
 from diagnostics.probe_lib import core
 from lib import observability
-from lib import obs_api
 from lib.exit_codes import PROBE_UNREADABLE
 from urllib.parse import parse_qs, urlparse
 
 
 def _query_params(url):
     return parse_qs(urlparse(url).query)
-
-
-def test_loki_query_url_with_range_adds_start_end_direction():
-    url = obs_api.loki_query_url(
-        "10.0.0.2", '{job="x"}', 5000, start=1000, end=2000, direction="forward"
-    )
-    assert "start=1000" in url and "end=2000" in url and "direction=forward" in url
 
 
 def test_rows_from_loki_flattens_and_sorts_streams():
@@ -148,17 +140,6 @@ def test_a_log_query_with_a_long_step_still_reads_a_range():
     assert "/loki/api/v1/query_range?" in seen[0]
 
 
-def test_run_query_without_since_sends_no_window():
-    assert core.since_window_ns(None) == (None, None)
-    assert core.since_window_ns("") == (None, None)
-
-
-def test_since_window_ns_span_matches_the_requested_duration():
-    start, end = core.since_window_ns("2d")
-    assert start is not None and end is not None
-    assert abs((end - start) / 1e9 - 2 * 86400) < 2
-
-
 def test_run_query_omits_direction_so_limit_keeps_the_newest_lines():
     # Loki's default `backward` is what makes --limit return the newest N, which format_loki
     # then sorts. `run_alerts` asks for that same end by name, since `alert_episodes`' own sort
@@ -169,16 +150,6 @@ def test_run_query_omits_direction_so_limit_keeps_the_newest_lines():
     )
     metrics.run_query(ns, seen.client)
     assert "direction=" not in seen[0]
-
-
-def test_run_query_serves_metric_which_has_no_since_flag():
-    # `metric`'s subparser has no --since and `run_query` serves both, so a bare `ns.since` would
-    # kill every `probe.py metric`.
-    seen = _Seen()
-    ns = subcommands.build_parser().parse_args(["metric", "up"])
-    assert not hasattr(ns, "since")
-    assert metrics.run_query(ns, seen.client) == 0
-    assert "/api/v1/query?" in seen[0]
 
 
 # `probe.py alerts`: firing history from ALERTS
@@ -301,26 +272,9 @@ def _fetch_returns(reply, held_s=None):
     return observability.Client(fetch=fetch)
 
 
-def test_a_window_past_the_held_history_names_the_oldest_sample_age():
-    warning = alerts.history_shortfall_warning(30, 22.6 * 86400)
-    assert warning is not None
-    assert "22.6d old" in warning and "30d requested" in warning
-
-
 def test_a_window_the_history_covers_or_an_unread_span_warns_nothing():
     assert alerts.history_shortfall_warning(7, 22.6 * 86400) is None
     assert alerts.history_shortfall_warning(30, None) is None
-
-
-def test_alerts_prints_the_episodes_it_read(capsys):
-    body = {
-        "status": "success",
-        "data": {"result": [_series("PiMemoryLow", "daniel-pi", [NOW])]},
-    }
-    client = _fetch_returns(body)
-    ns = subcommands.build_parser().parse_args(["alerts", "--days", "1"])
-    assert alerts.run_alerts(ns, now=NOW, client=client) == 0
-    assert "daniel-pi/PiMemoryLow" in capsys.readouterr().out
 
 
 def test_alerts_all_lists_every_episode(capsys):

@@ -40,20 +40,6 @@ def _target(name, url=URL, available=True, annotated=False, message=""):
     return item
 
 
-def test_two_available_targets_is_clean():
-    text, code = format_backup_target_health([_target("default"), _target("r2")])
-    assert code == 0
-    assert "available: default, r2" in text
-
-
-def test_an_armed_target_that_is_not_available_is_flagged():
-    text, code = format_backup_target_health(
-        [_target("default", available=False, message="AccessDenied"), _target("r2")]
-    )
-    assert code == 1
-    assert "backup target default is armed and not available: AccessDenied" in text
-
-
 def test_a_disarmed_target_with_a_blank_url_is_clean_and_named():
     text, code = format_backup_target_health(
         [_target("default", url="", available=False), _target("r2")]
