@@ -36,7 +36,6 @@ import re
 import subprocess
 import sys as _sys
 import time
-from argparse import SUPPRESS
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -334,8 +333,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--dry-run", action="store_true", help="judge and log, write nothing"
     )
-    # Read by nothing: homelab-daniel-box's unit passes it until its next package installs.
-    p.add_argument("--primary", type=Path, help=SUPPRESS)
     p.add_argument("--state-dir", type=Path, default=STATE_DIR)
     args = p.parse_args(argv)
     code, ruled = run(

@@ -110,9 +110,7 @@ def _inflight(landings: list[dict], **turn) -> dict:
         "turn": {
             "turn_held": True,
             "slots": {"used": 2, "of": 6},
-            "next": {"held": False, "pr": ""},
             "batch": None,
-            "jobs": None,
         }
         | turn,
         "ended_prs": [],
@@ -193,40 +191,16 @@ def test_a_lagging_checkout_is_a_note_not_a_failure_or_an_empty_queue_is_flagged
     assert "unavailable" not in html
 
 
-def _jobs_gauge(jobs: dict | None) -> str:
-    html = page_eval(f"pipeline({json.dumps(_inflight([], jobs=jobs))})")
-    return html[html.index('title="CI jobs') : html.index('<div class="pipe">')]
-
-
-def test_the_pipeline_gauges_the_ci_jobs_in_flight_against_the_cap_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    jobs = {"running": 13, "of": 20, "read_at": 0, "stale": False}
-    gauge = _jobs_gauge(jobs)
-    assert gauge.startswith(
-        'title="CI jobs queued or running, against the cap of 20"><span class="mute">CI</span>'
-    )
-    assert "13/20 jobs" in gauge and 'max="20" value="13"' in gauge
-    assert "stale" not in gauge and "<b>13/20" in gauge
-
-
 def test_a_gauge_at_its_cap_warns_and_one_past_it_reads_as_a_failure_is_flagged():
     # fact: docs/deploy/landing/deploy-page.md#Landing queue
     at, past = (
-        {"running": n, "of": 20, "read_at": 0, "stale": False} for n in (20, 39)
+        page_eval(
+            f"pipeline({json.dumps(_inflight([], slots={'used': used, 'of': 6}))})"
+        )
+        for used in (6, 7)
     )
-    assert '<b class="warn-text">20/20 jobs</b>' in _jobs_gauge(at)
-    assert '<b class="unavail">39/20 jobs</b>' in _jobs_gauge(past)
-
-
-def test_a_stale_or_missing_ci_jobs_count_says_so_on_its_gauge_is_flagged():
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    stale = {"running": 13, "of": 20, "read_at": 0, "stale": True}
-    past_cap = _jobs_gauge(stale | {"running": 45})
-    assert re.search(
-        r'<b class="mute">45/20 jobs</b><span class="mute">read \d+h ago', past_cap
-    )
-    assert "<meter" not in past_cap and "unavail" not in past_cap
-    assert "not counted" in _jobs_gauge(None)
+    assert '<b class="warn-text">6/6 in use</b>' in at
+    assert '<b class="unavail">7/6 in use</b>' in past
 
 
 def _lanes(html: str) -> dict[str, list[str]]:
@@ -237,32 +211,26 @@ def _lanes(html: str) -> dict[str, list[str]]:
     return {name: re.findall(r"/pull/(\d+)", body) for name, body in found}
 
 
-def test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_is_clean():
+def test_the_pipeline_shows_each_landing_in_its_stage_and_the_batch_as_a_group_is_clean():
     # fact: docs/deploy/landing/deploy-page.md#Landing queue
     inflight = _inflight(
         [
             _row("1", "turn", state="testing"),
             _row("7", "waiting", 1),
-            _row("2", "waiting", 2, state="ahead"),
+            _row("2", "waiting", 2),
             _row("3", "waiting", 3),
             _row("4", "", state="a-newer-state"),
         ],
-        next={"held": True, "pr": "2"},
         batch={"pr": "1", "prs": ["1", "7"]},
     )
     html = page_eval(f"pipeline({json.dumps(inflight)})")
     lanes = _lanes(html)
     assert lanes == {
-        "before the turn": ["2", "1", "3"],
+        "before the turn": ["2", "3"],
         "in the turn": ["1", "7", "1", "7"],
         "after the merge": [],
         "other": ["4"],
     }
-    assert 'class="card ahead"' in html and "run in flight behind" in html
-    assert (
-        '<span class="mute">next grant</span><b><a href="https://github.com/DanielH2018/server/pull/2"'
-        in html
-    )
     assert "a-newer-state" in html
 
 

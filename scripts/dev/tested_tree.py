@@ -41,12 +41,6 @@ from GitHub, stacks the heads on the run's base itself (`lib/tree_stack.py`), an
 record for a head only when the last stacked tree is the tree the run tested. One member that
 is not an open pull request from a branch of this repository means no member gets a record.
 
-A batch whose landing started its run before its turn is stacked on the batch ahead of it,
-and its body names that batch's pull requests on a `Stacked on:` line (`land_lib/batch_stack.py`).
-The command stacks those heads on the run's base first, open or merged, and answers no record
-for them: their own run recorded one. A member's recorded tree then holds the batch ahead, so
-it matches the member's squash merge only once that batch has merged.
-
 It fails safe in every direction: any error, any missing status and any mismatch answers
 `proven=false`, and the run then sweeps in full. `stack-batch` answers no record on any
 error. Each command exits 0 in all of those cases, so a broken lookup never turns a run red
@@ -78,7 +72,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator
 from functools import cache
 from pathlib import Path
 from typing import NamedTuple
@@ -107,8 +101,6 @@ CREATOR = "github-actions[bot]"
 BODY_ENV = "BATCH_BODY"
 # The line of that body that names the batch's members, as the landing writes it.
 _MEMBERS = re.compile(r"^Members:((?:[ \t]+#[0-9]+)+)[ \t]*\r?$", re.MULTILINE)
-# The line that names the pull requests of the batch this one was stacked on, if it was.
-_STACKED_ON = re.compile(r"^Stacked on:((?:[ \t]+#[0-9]+)+)[ \t]*\r?$", re.MULTILINE)
 # A landing batch holds up to six pull requests (`queue_machine.MAX_STACKED`).
 MAX_MEMBERS = 6
 
@@ -404,27 +396,15 @@ def batch_members(body: str) -> list[int]:
     return _numbers(body, _MEMBERS)
 
 
-def batch_stacked_on(body: str) -> list[int]:
-    """The pull requests of the batch that a batch's body says it was stacked on, in order.
-
-    Empty for a batch stacked on master, and for a line the gate cannot read one way, as
-    `batch_members` reads its own. The members then stack to another tree than the run
-    tested, and nothing is recorded.
-    """
-    return _numbers(body, _STACKED_ON)
-
-
-def _head(get: Get, repo: str, number: int, merged_counts: bool) -> str | None:
+def _head(get: Get, repo: str, number: int) -> str | None:
     """The head of pull request `number`, or None when the batch may not stack it.
 
-    It must come from a branch of this repository, and be open, or merged when
-    `merged_counts`.
+    It must be open and come from a branch of this repository.
     """
     pull = as_object(get(f"repos/{repo}/pulls/{number}"), "pull")
     head = as_object(pull["head"], "pull.head")
     source = as_object(head["repo"], "pull.head.repo")
-    stackable = pull["state"] == "open" or (merged_counts and pull["merged"] is True)
-    if not stackable or source["full_name"] != repo:
+    if pull["state"] != "open" or source["full_name"] != repo:
         return None
     return _sha(head, "pull.head")
 
@@ -436,31 +416,24 @@ def stack_batch(
     base: str,
     tested: str,
     cwd: str | Path = ".",
-    stacked_on: Sequence[int] = (),
 ) -> tuple[list[Record], str]:
     """The tree a batch's run tested for each member, to record on the member's head.
 
     `get` maps an API path to its decoded JSON, and raises on any failure. The repository at
-    `cwd` must hold `base`, and its `origin` must serve the heads of the members and of
-    `stacked_on`.
+    `cwd` must hold `base`, and its `origin` must serve the members' heads.
 
     Every member gets a record, or none does when the batch cannot be read, stacked or
     matched to the tested tree.
-
-    Args:
-        stacked_on: The pull requests of the batch this one was stacked on. Their heads are
-            stacked on `base` before the members', and get no record.
 
     Returns:
         The members' records in order, and what they hold or why there are none.
     """
     if not members:
         return [], "nothing: the pull request's body names no batch members"
-    numbers = [*stacked_on, *members]
     try:
         heads = []
-        for number in numbers:
-            head = _head(get, repo, number, merged_counts=number in stacked_on)
+        for number in members:
+            head = _head(get, repo, number)
             if head is None:
                 return [], (
                     f"nothing: #{number} is not an open pull request from a branch of "
@@ -471,7 +444,7 @@ def stack_batch(
         stacked = stack(cwd, base, heads)
     except Conflict as conflict:
         return [], (
-            f"nothing: #{numbers[conflict.index]} does not merge onto the run's base "
+            f"nothing: #{members[conflict.index]} does not merge onto the run's base "
             "and the pull requests before it"
         )
     except (*_BAD_LOOKUP, subprocess.SubprocessError) as exc:
@@ -482,9 +455,7 @@ def stack_batch(
             f"nothing: the members stack to tree {last[:8]}, and the run tested "
             f"{tested[:8]}"
         )
-    own = zip(
-        members, heads[len(stacked_on) :], stacked[len(stacked_on) :], strict=True
-    )
+    own = zip(members, heads, stacked, strict=True)
     records = [Record(number, head, tree) for number, head, (_, tree) in own]
     return records, "stacked " + ", ".join(f"#{r.number} {r.head[:8]}" for r in records)
 
@@ -549,7 +520,6 @@ def main(
                 batch_members(body),
                 args.base,
                 args.tested_tree,
-                stacked_on=batch_stacked_on(body),
             )
         answers = ["records=" + " ".join(f"{n}:{h}:{t}" for n, h, t in records)]
         print(told)

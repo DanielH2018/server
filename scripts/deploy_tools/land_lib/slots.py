@@ -236,8 +236,6 @@ def _why(rule: Rule, asked: QueueState) -> str:
             )
         case Rule.WINDOW_STACKED:
             return "it changes what Flux applies inside the weekly reboot's no-promotion window"
-        case Rule.NEXT:
-            return "this landing holds the next grant, under which a landing merges nothing"
 
 
 def _read(ln: Landing, lock: Locker, asked: QueueState, fact: Fact) -> QueueState:
@@ -255,8 +253,6 @@ def _read(ln: Landing, lock: Locker, asked: QueueState, fact: Fact) -> QueueStat
             return replace(asked, in_window=bool(in_window))
         case Fact.PAST_MERGE:
             return replace(asked, past_merge=_held_by_another(lock, SLOT_NAMES))
-        case Fact.AHEAD | Fact.JOBS | Fact.MASTER:
-            raise ValueError(f"no rule for a merge reads {fact}")
 
 
 def _ask(ln: Landing, kind: Kind, stacked: bool = False) -> str:
@@ -270,7 +266,6 @@ def _ask(ln: Landing, kind: Kind, stacked: bool = False) -> str:
         Place(ln.opts.pr, kind=kind),
         Asks.MERGE,
         stacked=stacked,
-        holds_next=ln.give_up_next is not None,
     )
     while True:
         (grant,) = queue_machine.schedule(asked)

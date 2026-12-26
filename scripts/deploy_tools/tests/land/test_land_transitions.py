@@ -12,7 +12,6 @@ import pytest
 from _land_fakes import EPOCH, PRIMARY, Fakes, build_classifier, build_tools
 from _land_turn_fakes import HEAD, MERGED, OPEN, START_VIEW
 from deploy_tools import land
-from deploy_tools.land_lib import next_grant
 from deploy_tools.land_lib.options import Options
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.transitions import EVENT, HOLD_READ
@@ -213,31 +212,6 @@ def test_the_line_into_queued_says_whether_the_landing_stands_with_a_draft(
     drafts = {m["to"]: m.get("draft") for m in _moves(calls)}
     assert drafts.pop("queued") == str(is_draft).lower()
     assert set(drafts.values()) == {None}
-
-
-def test_the_line_into_testing_says_whether_the_holder_published_a_tip_since_its_take(
-    landing,
-):
-    ln, calls = landing()
-    for state in (State.QUEUED, State.HOLDING):
-        ln.transitions.enter(state)
-    next_grant.publish(ln, lambda *_: "", next_grant.Tip(HEAD, ("999",)))
-    for state in (State.TESTING, State.YIELDED, State.QUEUED, State.HOLDING):
-        ln.transitions.enter(state)
-    ln.transitions.enter(State.TESTING)
-    moves = _moves(calls)
-    assert [m["tip"] for m in moves if m["to"] == "testing"] == ["true", "false"]
-    assert [m.get("tip") for m in moves if m["to"] != "testing"] == [None] * 5
-
-
-def test_a_tip_published_from_armed_is_named_by_the_next_state(landing):
-    # A landing handed the turn enters no Holding: it holds the turn from Armed.
-    ln, calls = landing()
-    ln.transitions.enter(State.ARMED)
-    next_grant.publish(ln, lambda *_: "", next_grant.Tip(HEAD, ("999",)))
-    ln.transitions.enter(State.TESTING)
-    lines = {m["to"]: m for m in _moves(calls)}
-    assert lines["testing"]["tip"] == "true"
 
 
 def test_a_landing_that_times_out_in_the_turn_ends_on_merge_timeout(land_run):

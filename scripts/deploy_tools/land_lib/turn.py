@@ -45,14 +45,6 @@ waits for the turn: a batch that tested its PR was not green and the holder's ow
 red, and it forms no batch of its own (`batch.py`). One whose place reads `split` waits on in
 the line until the holder's own run settles it, and lands alone if it takes the turn first.
 
-One waiting draft at a time holds the `next` grant, a second lock beside the turn's
-(`next_grant.py`). It starts its batch's CI run stacked on the commit the turn's holder
-tests, so the run overlaps the holder's run and merges. It merges nothing under the grant.
-It cancels that run and gives the grant up once the holder publishes that its batch is red
-or another commit (`batch_ahead._drop_ahead`). Once it holds the turn it keeps that run only while master's tip holds the tree the run was
-stacked on, and otherwise cancels the run and stacks again (`batch_ahead._kept`). A landing that
-goes on without the turn cancels the run too.
-
 The turn is not a safety gate. A landing that cannot take it within `merge_timeout`, or
 cannot reach `TURN_HOST`, goes on without it and merges as a landing without the turn does.
 
@@ -546,15 +538,9 @@ def _wait(
     Each poll stands first, which refreshes the place and reads the other tickets, and tries
     the lock only when `queue_machine.schedule` grants the turn. Off the turn host, the stand
     and the try are one ssh session (`_OneSession`), so every poll runs one ssh command; a
-    place whose holder answers `alone` stands again with no head. A poll that leaves a draft
-    waiting asks for the `next` grant (`ln.start_ahead`), under which the landing starts its
-    batch's run on the tip the holder tests, and enters Ahead once that run has started. A
-    later poll asks again, and goes back to Queued when the run stands for nothing and no
-    new run starts. A poll that leaves the draft with no grant writes why as the state
-    record's `reason`. Each poll with a draft first lets `ln.refuse_before_turn` end the
-    landing `merge-conflict`, for a head that conflict found under the grant has reached
-    master. The grant ends with this wait. Each poll adds its seconds to `ln.ledger.turn_wait`
-    as it passes, so a landing that ends during the wait, or after it, still records the wait.
+    place whose holder answers `alone` stands again with no head. Each poll adds its seconds
+    to `ln.ledger.turn_wait` as it passes, so a landing that ends during the wait, or after
+    it, still records the wait.
 
     Args:
         place: This landing's place, which keeps its ticket from one wait to the next.
@@ -572,8 +558,6 @@ def _wait(
     ln.transitions.enter(State.QUEUED, draft=bool(draft))
     try:
         while True:
-            # Before the stand: the ssh session it opens waits only 3 heartbeats to try.
-            ln.refuse_before_turn(draft)
             answer, others = poll.stand(draft)
             if answer.word == line.MERGED:
                 _merged_by_holder(ln, answer)
@@ -623,10 +607,6 @@ def _wait(
                 )
                 ln.transitions.enter(State.NO_TURN)
                 return None, waited
-            if draft and ln.start_ahead:
-                ln.give_up_next, no_next = ln.start_ahead(me, others)
-                ahead = ln.give_up_next and ln.ahead_run
-                ln.transitions.enter(State.AHEAD if ahead else State.QUEUED, no_next)
             waiting(
                 "waiting for the landing turn: "
                 + (
@@ -641,10 +621,6 @@ def _wait(
             ln.ledger.turn_wait = before + waited
     finally:
         poll.close()
-        # The `next` grant ends with the wait, so the landing that holds it merges nothing.
-        if ln.give_up_next:
-            ln.give_up_next()
-            ln.give_up_next = None
         place.leave()
 
 
