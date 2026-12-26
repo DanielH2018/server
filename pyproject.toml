@@ -435,6 +435,8 @@ ignore_names = [
   "server_version", "protocol_version", "daemon_threads", "keep_trailing_newline",
   # The `sys` flag the interpreter reads before it writes a .pyc.
   "dont_write_bytecode",
+  # `host_fixtures.VARIANTS`, read by the script `host_packages.py:_RENDER_FIXTURES` holds as text.
+  "VARIANTS",
   # The importlib.abc.InspectLoader override whose exec_module runs the code it returns.
   "get_code",
   # A BaseHTTPRequestHandler override and the attribute its log methods read.
