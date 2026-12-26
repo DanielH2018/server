@@ -83,10 +83,10 @@ meter::-moz-meter-bar{border-radius:999px;background:var(--green)}meter:-moz-met
 .lane{background:var(--base);border:1px solid var(--line);border-radius:var(--r-s);padding:10px 10px 8px}
 .lane h3{margin:0 2px 6px;font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--mute);text-transform:uppercase}
 .st{font-size:12px;color:var(--mute);margin:4px 2px 2px}.st.busy{color:var(--text);font-weight:600}
-/* A card's dot carries what its left edge used to: who holds the turn, who is next, how a landing ended. */
+/* A card's dot carries what its left edge used to: who holds the turn, how a landing ended. */
 .card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-s);padding:7px 10px 7px 26px;margin:4px 0 6px;font-size:13px;overflow-wrap:anywhere;--dot:var(--blue)}
 .card::before{content:"";position:absolute;left:10px;top:13px;width:8px;height:8px;border-radius:50%;background:var(--dot)}
-.card.turn,.card.tone-ok{--dot:var(--green)}.card.ahead,.card.tone-warn{--dot:var(--yellow)}.card.dead,.card.tone-bad{--dot:var(--red)}.card.tone-none{--dot:var(--mute)}
+.card.turn,.card.tone-ok{--dot:var(--green)}.card.tone-warn{--dot:var(--yellow)}.card.dead,.card.tone-bad{--dot:var(--red)}.card.tone-none{--dot:var(--mute)}
 .card[class*=tone-]{border-color:var(--line)}.card.turn{border-color:color-mix(in srgb,var(--green) 50%,transparent)}.card.dead,.card.unknown{opacity:.7}
 .batch{border:1px dashed var(--surface1);border-radius:var(--r-s);padding:6px 8px 2px;margin:4px 0 6px}
 .runs{margin:14px 0 0;border-top:1px solid var(--line);padding-top:12px}.runs summary{cursor:pointer;font-weight:600;font-size:14px}.runs[open] summary{margin-bottom:8px}
@@ -193,10 +193,7 @@ function gateGauges(g){if(!g)return '';
   return gate('deploy hold',h&&h.active,h?(h.active?`<span class="unavail">held ${dur(h.age_s)}</span>`:'none'):'',g.hold_unavailable)
     +gate('master CI',c&&c.tone!=='ok',c?`<span class="chip tone-${esc(c.tone)}">${esc(c.state)}</span>${c.url?` <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.sha)}</a>`:''}`:'',g.master_ci_unavailable);}
 function gauges(t,holder,g){const lock=(name,held,pr)=>`<div class="gauge${held?' on':''}"><span class="mute">${name}</span><b>${held?(pr?prLink(pr):'held'):'free'}</b></div>`;
-  return `<div class="gauges">${lock('landing turn',t.turn_held,holder&&holder.pr)}${lock('next grant',t.next.held,t.next.pr)}<div class="gauge${t.slots.used?' on':''}"><span class="mute">slots</span>${capped(t.slots.used,t.slots.of,'in use')}${capMeter(t.slots.used,t.slots.of)}</div>${jobsGauge(t.jobs)}${gateGauges(g)}</div>`;}
-// The CI jobs a landing asking for the next grant last counted; it writes no count while none asks,
-// so a stale count is no alarm: it reads muted, with its age and no bar.
-const jobsGauge=j=>`<div class="gauge${j&&!j.stale&&j.running?' on':''}" title="CI jobs queued or running${j?`, against the cap of ${j.of}`:''}"><span class="mute">CI</span>${!j?'<b>not counted</b>':j.stale?`<b class="mute">${j.running}/${j.of} jobs</b><span class="mute">read ${ago(j.read_at)}</span>`:capped(j.running,j.of,'jobs')+capMeter(j.running,j.of)}</div>`;
+  return `<div class="gauges">${lock('landing turn',t.turn_held,holder&&holder.pr)}<div class="gauge${t.slots.used?' on':''}"><span class="mute">slots</span>${capped(t.slots.used,t.slots.of,'in use')}${capMeter(t.slots.used,t.slots.of)}</div>${gateGauges(g)}</div>`;}
 // One lane per live stage the daemon sends, one row per state, a card per landing in that state.
 // The holder's batch members show inside its card's group; a state no stage names gets a lane.
 let lastInflight=null;
@@ -205,9 +202,8 @@ function pipeline(b){if(!b.turn)return '';const live=b.landings,t=b.turn,holder=
   const staged=new Set(b.stages.flatMap(s=>s.states.map(x=>x.state)));
   const other=[...new Map(live.filter(l=>!staged.has(l.state)).map(l=>[l.state,{state:l.state,label:l.label}])).values()];
   const lanes=[...b.stages.filter(s=>s.live),...(other.length?[{name:'other',states:other}]:[])];
-  const card=l=>{const cls=l.alive===false?'dead':l.alive===null?'unknown':l.queue==='turn'?'turn':l.pr===t.next.pr?'ahead':'';
-    const behind=l.pr===t.next.pr&&holder&&holder.pr!==l.pr?` · run in flight behind ${prLink(holder.pr)}`:'';
-    return `<div class="card ${cls}${folded.has('pr:'+l.pr)?' mini':''}">${foldBtn('pr:'+l.pr)}${prLink(l.pr)}<span class="rest">${l.title?` <span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)} · ${aged(l.state,l.in_state_s)}</span>${prog(l.progress)+why(l.reason)}<br><span class="cap">${inBatch(l)?word(l.label)+' · ':''}${queueWord(l)}${behind}</span></span></div>`;};
+  const card=l=>{const cls=l.alive===false?'dead':l.alive===null?'unknown':l.queue==='turn'?'turn':'';
+    return `<div class="card ${cls}${folded.has('pr:'+l.pr)?' mini':''}">${foldBtn('pr:'+l.pr)}${prLink(l.pr)}<span class="rest">${l.title?` <span class="mute">${esc(l.title)}</span>`:''}<br><span class="mute">${esc(l.host)} · ${aged(l.state,l.in_state_s)}</span>${prog(l.progress)+why(l.reason)}<br><span class="cap">${inBatch(l)?word(l.label)+' · ':''}${queueWord(l)}</span></span></div>`;};
   const group=l=>holder&&l.pr===holder.pr&&t.batch?`<div class="batch"><span class="mute">batch ${t.batch.prs.map(prLink).join(' ')}</span>${card(l)}${live.filter(inBatch).map(card).join('')}</div>`:card(l);
   const row=s=>{const c=live.filter(l=>l.state===s.state&&!inBatch(l)).map(group).join('');
     return c?`<div class="st busy">${esc(s.label)}</div>${c}`:'';};

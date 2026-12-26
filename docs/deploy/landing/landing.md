@@ -400,21 +400,6 @@ jobs. Every landing that merges its PR directly takes the turn.
   drafts wait in the line for the next holder to stack. Otherwise each of them prints `a
   batch that tested PR #N was not green; it lands alone`, leaves the line and gets a run of
   its own.
-- One waiting draft at a time starts its batch's run before its turn, under the `next`
-  grant (`land_lib/core/queue_machine.py:schedule`, `land_lib/next_grant.py`). The holder
-  of the turn writes the commit its run tests beside the line, and the oldest draft outside
-  the holder's batch stacks its own batch on that commit, while the run fits under GitHub's
-  20-job cap. Its log prints `holding the next grant: started the run of #N ... before the
-  turn`. It merges nothing until it holds the turn. Then it prints `keeping the run` when
-  master holds the tree the run was stacked on, and merges its batch. Otherwise it prints
-  `the run PR #N started before its turn stands for nothing: ...; cancelling the run, and
-  the batch is stacked again`, and forms its batch on master as any holder does. When the holder's batch turns
-  red first, the waiting draft prints `... stands for nothing: the landing that holds the
-  turn tests <commit>, not <commit>; cancelling the run and giving the next grant up` on
-  its next poll, before its turn. `LAND_BATCH=0` turns this off
-  with batches. To see who holds the grant, read
-  `/run/lock/homelab-land-line/tip.<uid>` and `/proc/locks` on daniel-box; the deploy UI
-  does not show it ([#10743](https://github.com/DanielH2018/server/issues/10743)).
 - A draft that waits in line runs no tests on daniel-box. A trial from 2026-12-04 to
   2026-12-24 did that, and it flagged about 5% of the landings that failed in CI
   (`docs/deploy/landing/landing-architecture.md`, *Tried and removed: a waiting draft's tests
@@ -1482,7 +1467,7 @@ uv run python scripts/diagnostics/probe.py loki-query '{job="syslog"} |= "event=
 A landing that reads a `DEPLOY_HOLD` barring k8s PRs writes
 `event=land_hold pr=<n> at=<epoch seconds> hold=<why>` at each such read, for its own PR or
 for a draft it would stack. No transition line names that bar, though it refuses a landing
-in its turn, withholds the `next` grant and leaves a draft out of a batch.
+in its turn and leaves a draft out of a batch.
 
 A usage error annotates nothing. argparse raises before a `Landing` or a `Ledger` exists, so the
 only line it could write is `pr=unknown verdict=aborted` — a row meaning "you typed the command

@@ -593,22 +593,3 @@ def test_a_batch_that_overruns_its_budget_answers_no_record_and_says_why(
     assert tested_tree.main(argv, hung, budget_s=1) == 0
     assert output.read_text() == "records=\n"
     assert "stacking failed: TimeoutError" in capsys.readouterr().out
-
-
-@pytest.mark.parametrize("ahead_merged", [True, False])
-def test_a_batch_stacked_on_another_records_its_own_members_once_that_one_merged(
-    tmp_path, monkeypatch, capsys, ahead_merged
-):
-    """#2's batch was stacked on #1's, so its run tested the tree that holds both."""
-    checkout, base, heads, trees = _batch(tmp_path)
-    monkeypatch.chdir(checkout)
-    ahead = {**_pull(heads[0], state="closed"), "merged": ahead_merged}
-    body = "Members: #2\nStacked on: #1\n"
-    pulls = [ahead, _pull(heads[1])]
-    records = _main_records(tmp_path, monkeypatch, body, pulls, base, trees[-1])
-    told = capsys.readouterr().out
-    if ahead_merged:
-        assert records == f"2:{heads[1]}:{trees[1]}"
-        assert told.startswith(f"stacked #2 {heads[1][:8]}")
-    else:
-        assert records == "" and "nothing: #1 is not an open pull request" in told

@@ -117,7 +117,7 @@ class Landing:
         self.tested_on = ""
         self.tested_head = ""
         self.batch: list[Any] = []
-        # When the run that tested `batch` started, in epoch seconds, under the `next` grant too.
+        # When the run that tested `batch` started, in epoch seconds.
         self.batch_started = 0.0
         # The seconds the run of this landing's batch took, which its merge wait counts.
         self.batched_s = 0
@@ -147,27 +147,6 @@ class Landing:
         self.turn_lost: Callable[[], bool] = lambda: False
         # Whether this landing holds the turn; a batch member reads the holder's.
         self.holds_turn: Callable[[], bool] = lambda: self.give_back_turn is not None
-        # Asks for or keeps the `next` grant on a poll that leaves a draft waiting for the
-        # turn, and returns the call that gives the grant up and why it holds none;
-        # `batch.forming` sets it.
-        self.start_ahead: (
-            Callable[[Any, Any], tuple[Callable[[], None] | None, str]] | None
-        ) = None
-        # The run this landing last failed to start under the `next` grant
-        # (`queue_state.FailedStart`), or None.
-        self.next_failed_start: Any = None
-        # Ends the landing `merge-conflict` before a try of the turn with the draft head it
-        # is given, when master holds a conflict found under the `next` grant
-        # (`batch_ahead.refuse_conflict`); `batch.forming` sets it.
-        self.refuse_before_turn: Callable[[str], None] = lambda head: None
-        # Gives the `next` grant up; set only while this landing holds it, and `schedule`
-        # bars its merge for as long.
-        self.give_up_next: Callable[[], None] | None = None
-        # The run this landing started under the `next` grant (`batch_stack.Run`), until it holds
-        # the turn and keeps or discards it.
-        self.ahead_run: Any = None
-        # Told the head a branch update made, once the turn has started that head's run.
-        self.announce_run: Callable[[str], None] = lambda head: None
         # The head `changed_paths` last read the PR's file list at, and that list.
         self._changed: tuple[str, tuple[str, ...]] | None = None
 
