@@ -9,7 +9,7 @@ the component, and the short form of each contract.
 `hosts/components/claude-code/` ships Claude Code's host half in `homelab-daniel-server`
 and `homelab-daniel-box`: the Remote Control host, the cgroup
 metrics, the caps, the two alerts, rootq, the agent user and its home, the agent's lander, the
-server-batch lander, the pipeline timeline, the weekly runs summary, the memory store copy, triage,
+server-batch lander, the pipeline timeline, the memory store copy, triage,
 the homelab-ui browser toolchain, and the artifacts node's peer sync and OTLP-door heartbeat.
 The dotfiles repo installs the operator's own Claude Code, and `homelab-claude-update.timer`
 updates it.
