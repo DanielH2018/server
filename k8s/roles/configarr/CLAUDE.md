@@ -151,12 +151,18 @@ such a capture scored 100 and cleared the profile's floor of 0.
   because that run performs the reconcile.
   `tests/services/alert_rules/test_pod_producer_rule_literals.py` pins the name pattern and
   the age limit to the role.
-- **A Loki rule judges the log, because the exit code can lie.** A sync can log an error and
-  still exit 0, which `ConfigarrSyncFailed` reads as a success. `ConfigarrSyncLoggedError`, in
-  `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`, fires on any line with an `ERROR` or
-  `FATAL` level prefix in the configarr container's log over the last 26h. The pattern is
+- **A failed sync runs once more before anything pages.** `STOP_ON_ERROR` ends a run non-zero
+  when an instance fails, so the Job's `backoffLimit: 1` starts a second pod, and the first
+  instance that fails keeps the later ones from syncing in that run. `ConfigarrSyncFailed` holds
+  10m, longer than the Job's deadline, so it judges the finished Job
+  (`k8s/roles/configarr/tests/test_configarr_gate.py::test_the_reconcile_gate_is_a_rerun_safe_mutation_the_sync_rules_count`).
+- **A Loki rule judges the log, because the exit code can lie.** A sync can log an error outside
+  an instance's own result and exit 0, which `ConfigarrSyncFailed` reads as a success. `ConfigarrSyncLoggedError`, in
+  `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`, fires when two pods each logged a
+  line with an `ERROR` or `FATAL` level prefix over the last 26h, so a failed run and its clean
+  second run stay quiet. The pattern is
   anchored to the line start, so the `Error CFs: 0` count inside an INFO line never matches.
-  The alert stays firing until the error line is 26h old, even after a clean sync.
+  The alert stays firing until only one such pod is under 26h old, even after a clean sync.
   `tests/services/alert_rules/test_pod_producer_rule_literals.py::test_the_configarr_rules_name_what_the_role_renders_is_clean`
   pins the window to `configarr_k8s_max_age_hours` and the pattern to configarr's line shapes.
 - **`flux_cronjob_gates` in `defaults/main.yml` names the gate Job.** The renderer copies the

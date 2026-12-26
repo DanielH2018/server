@@ -13,6 +13,7 @@ import urllib.parse
 
 from bridge.config import Config
 from bridge.sources import Sources
+from bridge.streaks import confirmed
 from bridge.types import (
     CheckResult,
     JsonObject,
@@ -72,8 +73,9 @@ def check_b2_storage(
     """Throttled B2 storage-headroom probe. (ok, msg).
 
     A completed listing is cached whatever its verdict, because B2 billed it: an up verdict for
-    B2_STORAGE_INTERVAL_S, a down one for LOCK_DOWN_RETRY_S. So a bucket over the threshold is
-    listed once an hour, and the check can stay down for up to an hour after space is freed.
+    B2_STORAGE_INTERVAL_S, a down one for LOCK_DOWN_RETRY_S once a second listing confirms it
+    (`bridge.streaks.confirmed`). So a bucket over the threshold is listed twice, then once an
+    hour, and the check can stay down for up to an hour after space is freed.
 
     A listing that raises is not cached, and the next cycle retries. It is far more likely to be
     a transient 5xx than a cap, which b2_reachable owns, and holding it for an hour would outlast
@@ -113,7 +115,8 @@ def check_b2_storage(
         )
     except Exception as e:
         return CheckResult(False, "B2 storage probe failed: %s" % e, ["probe failed"])
-    src.state.b2_storage = (now, result)
+    if confirmed(src.state, "b2_storage", result.ok):
+        src.state.b2_storage = (now, result)
     return result
 
 
@@ -217,7 +220,9 @@ def check_b2_reachable(
 
       * A response from B2 — success, or an HTTPError such as the 403 carrying
         `transaction_cap_exceeded` — reached the API and was billed. Cached for
-        B2_PROBE_INTERVAL_S (30 min), so a cap breach is not re-spent every cycle.
+        B2_PROBE_INTERVAL_S (30 min), so a cap breach is not re-spent every cycle. The first
+        such failure is not cached (`bridge.streaks.confirmed`): the next cycle probes again, so
+        one 5xx clears inside the rule's `for: 10m` at the cost of one more billed probe.
       * Anything else (DNS, connect, timeout) never reached B2 and was billed nothing.
         _get_json wraps exactly this class as RuntimeError while re-raising HTTPError untouched,
         which is what makes the two separable here. Cached for B2_TRANSPORT_RETRY_S (one cycle).
@@ -247,6 +252,8 @@ def check_b2_reachable(
     except Exception as e:
         # Never reached B2, so nothing was billed — retry on the next cycle.
         ok, msg, ttl = False, "B2 unreachable: %s" % e, cfg.B2_TRANSPORT_RETRY_S
+    if not confirmed(src.state, "b2_reachable", ok):
+        ttl = 0
     src.state.b2_probe["ts"] = now
     src.state.b2_probe["ok"] = ok
     src.state.b2_probe["msg"] = msg
@@ -261,8 +268,9 @@ def check_b2_object_lock(
 
     Every answer from B2 is cached, a refusal included, because each probe costs two Class C
     calls: an up verdict for B2_LOCK_PROBE_INTERVAL_S, a down one for LOCK_DOWN_RETRY_S, so a
-    lock the operator fixes clears within the hour. A transport failure was billed nothing, so it raises and the next cycle probes again. Empty
-    credentials disable the check.
+    lock the operator fixes clears within the hour. A first down verdict is not cached, so the
+    next cycle confirms it (`bridge.streaks.confirmed`). A transport failure was billed nothing,
+    so it raises and the next cycle probes again. Empty credentials disable the check.
     """
     if not cfg.B2_PROBE_KEY_ID or not cfg.B2_PROBE_APPLICATION_KEY:
         return True, "B2 Object Lock check disabled (no credentials)"
@@ -306,6 +314,7 @@ def check_b2_object_lock(
         result = CheckResult(
             False, "B2 refused the Object Lock read: %s" % e, ["read refused"]
         )
-    cache["ts"] = now
-    cache["ok"], cache["msg"] = result
+    if confirmed(src.state, "b2_object_lock", result.ok):
+        cache["ts"] = now
+        cache["ok"], cache["msg"] = result
     return result

@@ -234,9 +234,6 @@ def render_daniel_server_with(tmp_path, **overrides):
 
 
 AUTHORIZED_KEYS = "/usr/lib/homelab/claude-agent/authorized_keys"
-SETUP = "/usr/lib/homelab/claude-agent-setup"
-REMOVAL = 'drop "$home/.ssh/authorized_keys"'
-INSTALL = 'place root root 0644 "$templates/authorized_keys"'
 OLD_KEY = (
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOLDOLDOLDOLDOLDOLDOLDOLDOLDOLDOLDOLDOLD peers"
 )
@@ -245,18 +242,13 @@ NEW_KEY = (
 )
 
 
-def test_the_peer_login_off_ships_no_key_and_the_setup_removes_the_old_one(tmp_path):
+def test_the_peer_login_off_takes_the_peers_key_out(tmp_path):
     package = render_daniel_server_with(
         tmp_path,
         claude_agent_ssh_login_enabled=False,
         claude_agent_peer_public_key=OLD_KEY,
     )
-    assert AUTHORIZED_KEYS not in package.files
-    setup = text(package, SETUP)
-    assert REMOVAL in setup
-    assert INSTALL not in setup
-    # `usermod -G` sets the whole list, so leaving ssh-users out drops the membership.
-    assert "ssh-users" not in setup
+    assert OLD_KEY not in text(package, AUTHORIZED_KEYS)
 
 
 def test_a_rotated_peer_key_replaces_the_old_one_in_authorized_keys(tmp_path):
@@ -267,21 +259,9 @@ def test_a_rotated_peer_key_replaces_the_old_one_in_authorized_keys(tmp_path):
     )
     # Pinned to the key host's address, so a copy of the key works from nowhere else.
     assert (
-        package.files[AUTHORIZED_KEYS][0].decode()
-        == f'from="10.0.0.215",restrict {NEW_KEY}\n'
+        text(package, AUTHORIZED_KEYS).splitlines()[-1]
+        == f'from="10.0.0.215",restrict {NEW_KEY}'
     )
-    setup = text(package, SETUP)
-    assert INSTALL in setup
-    assert REMOVAL not in setup
-    assert "ssh-users" in setup
-
-
-def test_a_blank_peer_key_ships_no_file_and_leaves_the_one_ansible_wrote(tmp_path):
-    package = render_daniel_server_with(
-        tmp_path, claude_agent_ssh_login_enabled=True, claude_agent_peer_public_key=""
-    )
-    assert AUTHORIZED_KEYS not in package.files
-    assert REMOVAL not in text(package, SETUP)
 
 
 VISUDO = shutil.which("visudo") or "/usr/sbin/visudo"

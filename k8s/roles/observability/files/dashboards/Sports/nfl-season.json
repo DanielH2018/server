@@ -213,7 +213,7 @@
               },
               {
                 "id": "custom.minWidth",
-                "value": 130
+                "value": 145
               }
             ]
           },
@@ -588,7 +588,7 @@
               },
               {
                 "id": "custom.minWidth",
-                "value": 95
+                "value": 105
               }
             ]
           },

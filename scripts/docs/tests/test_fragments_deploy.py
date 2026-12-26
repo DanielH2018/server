@@ -46,6 +46,7 @@ def test_land_exit_codes_include_every_code_land_sh_can_exit_with():
         1: "LAND_FAILED",
         64: "LAND_BAD_ARGS",
         75: "LAND_GAVE_UP",
+        77: "LAND_NEEDS_APPROVAL",
     }
 
 

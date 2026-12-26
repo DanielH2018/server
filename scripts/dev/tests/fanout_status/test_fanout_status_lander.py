@@ -6,10 +6,12 @@ Run: uv run pytest scripts/dev/tests/fanout_status/test_fanout_status_lander.py
 """
 
 import json
+from dataclasses import replace
 
 import pytest
 
 from dev.fanout_lib import operator_waits, own_surface, wait_probe
+from dev.fanout_lib.account import OWN
 from dev.fanout_lib.branch_pr import BranchPrs
 from dev.fanout_lib.brief import LANDS
 from dev.fanout_lib.manifest import Batch, Manifest, save
@@ -21,6 +23,7 @@ from dev.fanout_lib.status import (
     UNRULED_STEP,
     collect,
     held_batches,
+    landing_step,
 )
 from dev.fanout_lib.status_view import one_line
 from lib.exit_codes import FANOUT_PLACE_FAILED, FANOUT_PLACE_OK
@@ -59,6 +62,10 @@ def _pass(tmp_path, ran_as="newest", unit="inactive", record=None, pr=None) -> s
 
 SURFACE = {"files": [{"path": ".claude/rules/python-layout.md"}]}
 HELD = "#1500 is not landed; land it with land.sh"
+
+
+def _step(step: str, account=OWN) -> str:
+    return landing_step(step, "1500", account)
 
 
 def _collect(lander: str, held=None, answered: bool = True) -> tuple[dict, int]:
@@ -149,7 +156,9 @@ def test_a_question_is_shown_before_what_the_review_record_says(
 def test_an_eligible_pr_reads_as_the_coordinators_to_land(tmp_path):
     row, tier = _collect(_pass(tmp_path))
     assert (row["state"], tier) == (BatchState.NEEDS_INPUT, FANOUT_PLACE_FAILED)
-    assert f"needs input: #1500 is not landed; {ELIGIBLE_STEP}. {PR}" in row["line"]
+    assert (
+        f"needs input: #1500 is not landed; {_step(ELIGIBLE_STEP)}. {PR}" in row["line"]
+    )
 
 
 @pytest.mark.parametrize(
@@ -163,7 +172,7 @@ def test_an_eligible_pr_reads_as_the_coordinators_to_land(tmp_path):
 def test_a_pr_no_pass_ruled_on_is_checked_for_an_operator_step_first(answered, state):
     row, tier = _collect("", answered=answered)
     assert (row["state"], tier) == (BatchState.NEEDS_INPUT, FANOUT_PLACE_FAILED)
-    assert f"needs input: #1500 {state}; {UNRULED_STEP}." in row["line"]
+    assert f"needs input: #1500 {state}; {_step(UNRULED_STEP)}." in row["line"]
 
 
 @pytest.mark.parametrize(
@@ -196,7 +205,7 @@ def test_a_ruling_from_an_earlier_pass_holds_only_while_the_newest_runs(
     tmp_path, unit, step
 ):
     row, _tier = _collect(_pass(tmp_path, ran_as="earlier", unit=unit, pr=SURFACE))
-    assert f"#1500 is not landed; {step}" in row["line"]
+    assert f"#1500 is not landed; {_step(step)}" in row["line"]
 
 
 @pytest.mark.parametrize("ran_as", ["newest", "earlier"])
@@ -240,6 +249,18 @@ def test_runs_shows_a_pr_its_coordinator_lands_in_place_of_standing(tmp_path, ca
     count, _run, batch = capsys.readouterr().out.splitlines()
     assert count == "1 needs-input"
     assert f"b on daniel-server: {B.branch} #1 needs input: {HELD}" in batch
+
+
+def test_an_agent_users_pr_is_landed_as_that_user(tmp_path):
+    """Its `land.sh` hands the PR to the lander that holds the approval list."""
+    b = replace(B, user="claude", branch="worktree-claude+fanout-b")
+    tools, run = fake_tools(branch_prs={b.branch: [PR]})
+    run.answers_by_call = [ok(STOPPED_AT_ITS_PR), ok(_pass(tmp_path))]
+    (row,), _ = collect(Manifest("r", "o", [b]), tools, one_line)
+    assert (
+        'land it as claude: `ssh claude@daniel-box "bash -lc '
+        "'cd /var/lib/claude/server && ./scripts/deploy_tools/land.sh --pr 1500 "
+    ) in row["line"]
 
 
 def test_every_reason_a_ruling_names_has_a_next_step():

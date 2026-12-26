@@ -85,7 +85,7 @@ def throttled_note(b: Batch, props: dict[str, str]) -> str:
         return ""
     return (
         f"throttled: {current / GIB:.2f} GiB over its MemoryHigh of {high / GIB:.2f} GiB, "
-        f"full memory pressure {pressure:.0f}%; on {b.host} run `systemctl --user "
+        f"full memory pressure {pressure:.0f}%; on {b.login} run `systemctl --user "
         f"set-property --runtime {b.unit} MemoryHigh={props.get('MemoryMax') or 'infinity'}` "
         "or stop the batch"
     )

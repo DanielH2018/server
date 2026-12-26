@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 import pytest
 from _jobs_layout import jobs_configmaps, write_jobs_dir
 from _k8s_render import render_role_template
-from lib import yaml_fast
+from lib import check_exporter, yaml_fast
 from lib.json_types import as_object, as_object_list
 
 import appsec_verify
@@ -46,9 +46,13 @@ def test_the_home_allowlist_runs_a_minute_after_each_discovery_slot(cronjob):
     assert _minutes("crowdsec-home-allowlist") == list(range(1, 60, period))
 
 
-def test_every_timeout_ends_a_hung_run_before_its_next_slot():
+def test_a_job_that_hangs_twice_reports_inside_its_deadline():
     for job in cj.JOBS:
         assert job.timeout_s < job.period * 60, job.tag
+        # A slot lost to the second run starts the next one a period later.
+        two_runs = 2 * job.timeout_s + cj.RECHECK_S
+        deadline_s = job.period * 60 * check_exporter.DEADLINE_PERIODS
+        assert job.period * 60 + two_runs < deadline_s, job.tag
 
 
 def _run(job_tag, returncode=0, stdout="", raises=None):
@@ -67,6 +71,7 @@ def _run(job_tag, returncode=0, stdout="", raises=None):
         runner=runner,
         out=printed.append,
         export=lambda tag, ok, at: exported.append((tag, ok)),
+        sleep=lambda seconds: None,
     )
     return rc, printed, exported
 
@@ -89,6 +94,9 @@ def test_a_failed_run_prints_down_and_logs_the_lines_above_its_summary():
     assert rc == 1
     assert printed == [
         "crowdsec-appsec-verify: Traceback line",
+        "crowdsec-appsec-verify: running again in 30s, "
+        "first run: no enabled appsec-configs",
+        "crowdsec-appsec-verify: Traceback line",
         "crowdsec-appsec-verify: status=down no enabled appsec-configs",
     ]
     assert exported == [("crowdsec-appsec-verify", False)]
@@ -96,9 +104,10 @@ def test_a_failed_run_prints_down_and_logs_the_lines_above_its_summary():
 
 def test_a_run_with_no_output_names_its_script_and_exit_code():
     _, printed, _ = _run("crowdsec-appsec-verify", returncode=2)
-    assert printed == [
-        "crowdsec-appsec-verify: status=down appsec_verify.py exited 2 with no output"
-    ]
+    assert (
+        printed[-1]
+        == "crowdsec-appsec-verify: status=down appsec_verify.py exited 2 with no output"
+    )
 
 
 def test_a_run_past_its_timeout_is_down():
@@ -106,10 +115,10 @@ def test_a_run_past_its_timeout_is_down():
         "crowdsec-remote-allowlist",
         raises=subprocess.TimeoutExpired(cmd="x", timeout=1),
     )
-    assert printed == [
+    assert printed[-1] == (
         "crowdsec-remote-allowlist: status=down "
         "remote_allowlist.py killed after its 180s timeout"
-    ]
+    )
     assert exported == [("crowdsec-remote-allowlist", False)]
 
 
@@ -145,7 +154,7 @@ def test_the_bouncer_prune_logs_and_exports_nothing():
         "crowdsec-bouncer-prune", returncode=1, stdout="refused: no live row\n"
     )
     assert exported == []
-    assert printed == ["crowdsec-bouncer-prune: status=down refused: no live row"]
+    assert printed[-1] == "crowdsec-bouncer-prune: status=down refused: no live row"
 
 
 class _Alive:

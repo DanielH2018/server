@@ -60,6 +60,7 @@ def _run(job_tag: str, returncode: int) -> list[tuple]:
         runner=lambda argv, **kw: subprocess.CompletedProcess(argv, returncode, "x\n"),
         out=lambda line: None,
         export=lambda tag, ok, now: recorded.append((tag, ok)),
+        sleep=lambda seconds: None,
     )
     return recorded
 

@@ -12,6 +12,7 @@ from deploy_tools.land_lib.host_wait import HostTarget
 from deploy_tools.land_lib.outcome import Outcome
 from deploy_tools.land_lib.landing import Classification
 from deploy_tools.land_lib.tools import Classifier
+from deploy_tools.promote_lib.wait import WaitResult, WaitVerdict
 from lib.git_testing import commit, git, init_repo
 
 
@@ -136,7 +137,8 @@ def test_a_landing_that_an_unmoved_bundle_does_not_excuse_still_waits(
 
 
 def test_deploy_phase_stamps_the_ledger_and_the_gated_tree(landing):
-    ln, _ = _ready(landing)
+    applied = WaitResult(WaitVerdict.SETTLED, detail="1 applied", tags=("sonarr",))
+    ln, _ = _ready(landing, Fakes(land_wait=[applied]))
     ln.flux_tags = ["sonarr"]
     deploy.deploy_phase(ln)
     assert ln.ledger.tags_label == "sonarr" and ln.ledger.t_deploy is not None

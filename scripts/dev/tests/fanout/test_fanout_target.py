@@ -6,6 +6,7 @@ claim each differ from this repo's, and the claim has to fall between the tree a
 Run: uv run pytest scripts/dev/tests/fanout/test_fanout_target.py
 """
 
+import dataclasses
 import json
 import shlex
 import shutil
@@ -25,7 +26,8 @@ from dev.fanout_lib.launch import (
     unit_name,
 )
 from dev.fanout_lib.hook_settings import batch_hook_settings
-from dev.fanout_lib.target import SERVER_TARGET, Target, resolve, server_checkout
+from dev.fanout_lib.account import AGENT, OWN, server_checkout
+from dev.fanout_lib.target import SERVER_TARGET, Target, resolve, server_target
 from lib.git_testing import (
     commit,
     git,
@@ -48,7 +50,14 @@ def test_a_register_findings_can_judge_resolves_to_its_checkout_and_default_bran
     target = resolve("DanielH2018/dotfiles", lambda checkout: "origin/main")
     assert target.checkout == str(Path.home() / ".local/share/chezmoi")
     assert target.base == "origin/main" and target.base_branch == "main"
-    assert resolve("DanielH2018/server") is SERVER_TARGET
+    assert resolve("DanielH2018/server") == SERVER_TARGET
+
+
+def test_another_users_batch_resolves_to_its_own_clone_and_only_of_this_repo():
+    assert resolve("DanielH2018/server", account=AGENT) == server_target(AGENT)
+    assert server_target(AGENT).checkout == "/var/lib/claude/server"
+    with pytest.raises(ValueError, match="claude has no checkout"):
+        resolve("DanielH2018/dotfiles", lambda checkout: "origin/main", AGENT)
 
 
 def test_the_server_checkout_is_the_agent_users_clone_when_its_profile_names_one():
@@ -268,11 +277,14 @@ def test_the_snapshot_holds_origin_master_while_the_primary_checkout_lags(
     git(tmp_path, "clone", "-q", str(origin), str(upstream))
     commit(upstream, "new", **{script: "new\n"})
     git(upstream, "push", "-q", "origin", "master")
-    target = Target("DanielH2018/dotfiles", str(tmp_path / "dot"), "origin/main")
+    account = dataclasses.replace(OWN, checkout=str(server))
+    target = Target(
+        "DanielH2018/dotfiles", str(tmp_path / "dot"), "origin/main", account
+    )
     wt = Path(target.checkout) / ".claude/worktrees/fanout-763"
     wt.mkdir(parents=True)
 
-    proc_run(["bash", "-c", snapshot_command("763", target, str(server))], check=True)
+    proc_run(["bash", "-c", snapshot_command("763", target)], check=True)
 
     assert (server / script).read_text() == "old\n"  # the lagging checkout, untouched
     snap = wt / ".fanout" / "server"

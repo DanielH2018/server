@@ -23,6 +23,7 @@ from deploy_tools.land_lib.options import (
 )
 from deploy_tools.land_lib.outcome import Outcome, VerdictFile
 from deploy_tools.land_lib.pr_json import parse_file
+from lib.exit_codes import LAND_NEEDS_APPROVAL
 
 HEAD = "c" * 40
 PREFIX = "worktree-claude+"
@@ -298,9 +299,10 @@ def test_an_unapproved_approval_path_is_recorded_as_needs_approval(landing, tmp_
         approval_paths=_approval_paths(tmp_path),
         approver=APPROVER,
     )
-    with pytest.raises(Outcome):
+    with pytest.raises(Outcome) as exc:
         merge.arm_merge(ln)
-    assert ln.ledger.cause == "needs-approval"
+    assert exc.value.cause == "needs-approval"
+    assert exc.value.rc == LAND_NEEDS_APPROVAL
 
 
 def test_the_verdict_file_carries_the_landings_cause(land_run, monkeypatch, tmp_path):
@@ -309,11 +311,16 @@ def test_the_verdict_file_carries_the_landings_cause(land_run, monkeypatch, tmp_
     monkeypatch.setenv(APPROVAL_PATHS_ENV, _approval_paths(tmp_path))
     monkeypatch.setenv(APPROVER_ENV, APPROVER)
     verdict = tmp_path / "999.verdict"
-    land_run(
+    rc, out, *_ = land_run(
         ["--arm-merge", "--await-merge", "--verdict-file", str(verdict)],
         _fakes(pr_files=_CHANGES_AN_APPROVAL_PATH, pr_reviews=[]),
     )
-    assert VerdictFile.parse(verdict.read_text()).cause == "needs-approval"
+    written = VerdictFile.parse(verdict.read_text())
+    assert written.cause == "needs-approval"
+    assert written.line.startswith("VERDICT: refused ")
+    assert rc == LAND_NEEDS_APPROVAL
+    assert f"cause=needs-approval exit={LAND_NEEDS_APPROVAL} " in out
+    assert " next=operator " in out
 
 
 def test_the_approvers_approval_of_the_head_lifts_the_refusal(landing, tmp_path):

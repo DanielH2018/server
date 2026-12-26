@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from dev.fanout_lib.launch import SNAPSHOT_PATHS, SYSTEM_PROMPT_FILE
+from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.resume import RESUME_SNAPSHOT_PATHS, resume_command
 from dev.fanout_lib.review.held_hooks import HELD_TREES, HOOKS_DIR, RULES_DIR
 from _fanout_fakes import as_operator
@@ -19,7 +20,8 @@ from _ratchet_census import tracked_files
 
 
 def test_the_resume_command_runs_masters_pipeline_from_a_fresh_snapshot_of_it():
-    cmd = as_operator(resume_command("7", "fanout-7"))
+    b = Batch("7", "daniel-box", "/x", "worktree-fanout-7", "fanout-7", [7], "")
+    cmd = as_operator(resume_command(b))
     snapshot = "/home/ubuntu/server/.claude/worktrees/fanout-7/.fanout/server"
     assert f"rm -rf {snapshot};" in cmd
     assert f"env PYTHONPATH={snapshot}/scripts " in cmd

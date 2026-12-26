@@ -44,7 +44,8 @@ class Decision:
         hold: what `decide` writes to DEPLOY_HOLD itself: T's SHA on a `held` from the
             forward-only gate or the backstop, `<T> suspended-changed=<tags>` on one from the
             suspended-tag check, else empty.
-        bundles: `prod`'s and T's bundle files by `prod` and `target`, for `--bundle-dir`.
+        bundles: `prod`'s and T's bundle files by `prod` and `target`, for `--bundle-dir`, and
+            `last-good`'s by `last-good`, None when it names `prod`'s digest.
         recorded: the newest status on `prod`'s commit for each name in T's changed set, by
             name, for `--bundle-dir`. Empty when the set holds no dependent. On `last-good`'s
             commit when T supersedes.
@@ -130,16 +131,17 @@ def _promotion(
     against, against_commit = (
         (last_good_bundle, lower) if supersedes else (prod_bundle, prod)
     )
+    base_bundle, soak_base = prod_bundle, None
+    if last_good is not None and last_good != prod_digest:
+        base_bundle = last_good_bundle or _pull(reads, last_good, "last-good's bundle")
+        soak_base = base_bundle
     # Runs after every other read, so no wait separates the clock from the move.
     if why := reboot_window.deferral(
         reads.reboot,
-        lambda: verify.expected_set(target_bundle, against).timeout_s,
+        lambda: verify.expected_set(target_bundle, against, soak_base).timeout_s,
         reads.now,
     ):
         return Decision("deferred", reason=f"{target} is {why}")
-    base_bundle = prod_bundle
-    if last_good is not None and last_good != prod_digest:
-        base_bundle = last_good_bundle or _pull(reads, last_good, "last-good's bundle")
     # A first run has no `last-good`, which therefore lacks every tag T carries.
     base = verify.bundle_digests(base_bundle) if base_bundle is not None else {}
     flagged = reads.forward_only(target)
@@ -178,7 +180,7 @@ def _promotion(
         no_reset=tuple(sorted(no_reset)),
         stateful=tuple(record["stateful"]),
         stateful_record=record,
-        bundles={"prod": against, "target": target_bundle},
+        bundles={"prod": against, "target": target_bundle, "last-good": soak_base},
         recorded=recorded,
         supersedes=supersedes,
         hold_read=hold_read,
@@ -250,7 +252,7 @@ def _pull(reads: Reads, digest: str, what: str) -> dict[str, bytes]:
 
 
 def hand_off(decision: Decision, bundle_dir: Path | None) -> Decision:
-    """Write a `promote` decision's two bundles and its stateful record under `bundle_dir`.
+    """Write a `promote` decision's bundles and its stateful record under `bundle_dir`.
 
     `verify` reads the bundles, and `promote.py hold` reads the record.
 
@@ -263,7 +265,11 @@ def hand_off(decision: Decision, bundle_dir: Path | None) -> Decision:
         if target is None:
             raise ValueError("decide pulled no bundle for T")
         verify.write_handoff(
-            bundle_dir, decision.bundles.get("prod"), target, decision.recorded
+            bundle_dir,
+            decision.bundles.get("prod"),
+            target,
+            decision.recorded,
+            decision.bundles.get("last-good"),
         )
         stateful.write(bundle_dir, decision.stateful_record)
     except (OSError, ValueError) as err:

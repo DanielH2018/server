@@ -109,9 +109,10 @@ def promote_timeout(
     - the OCIRepository interval and the largest `retryInterval`.
 
     `soak` carries no edges and holds a worker of its own from the start of the rollout,
-    waiting at run time for the rest. So when it is changed its
-    `timeout` is a parallel term: the first two terms together never fall below it, and it
-    takes no place in the queue.
+    waiting at run time for the rest, so it takes no place in the queue. When it is changed the
+    wait adds what the Job needs once the changed names are Ready (`_judging_s`). Its whole
+    `timeout` is not a term: the render sizes that for every Kustomization in the bundle,
+    whichever ones T changes.
 
     The root `homelab` is always expected and is not in the bundle, so its `timeout` is the
     floor of the first two terms together, and its `retryInterval` the floor of the last. A
@@ -172,10 +173,22 @@ def promote_timeout(
     )
     waiting = [timeouts[name] for name in moved - {SOAK} if name in timeouts]
     queueing = queueing_s(waiting, concurrent)
-    soak = timeouts.get(SOAK, 0) if SOAK in moved else 0
+    judging = _judging_s(docs, timeouts[SOAK]) if SOAK in moved & set(timeouts) else 0
     total = (
-        max(chain + queueing, soak, ROOT_TIMEOUT_S)
+        max(chain + queueing, ROOT_TIMEOUT_S)
         + OCI_INTERVAL_S
         + largest_retry_s(docs)
+        + judging
     )
     return min(total, cap_s)
+
+
+def _judging_s(docs: list[dict], soak_timeout: int) -> int:
+    """The part of `soak`'s `timeout` that is not its wait for other Kustomizations.
+
+    `scripts/renderer/renderer_lib/soak.py:soak_files` renders that `timeout` as this module's
+    figure for every other Kustomization in the bundle, plus the longest soak wait and two
+    margins. This takes the first term off again, with the arguments the render passes.
+    """
+    others = [d for d in docs if (d.get("metadata") or {}).get("name") != SOAK]
+    return max(0, soak_timeout - promote_timeout(others))

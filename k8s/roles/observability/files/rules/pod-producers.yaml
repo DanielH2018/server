@@ -9,8 +9,11 @@
 # THE LITERALS. tests/services/alert_rules/test_pod_producer_rule_literals.py pins configarr's
 # age limit and Job-name pattern to the role.
 #
-# NO `for:` ON A FAILED RULE. A run that fails is a verdict, not a sample. The stale and absent rules hold 5m or 10m, because a
-# restart or a rolled kube-state-metrics leaves a gap that is not a fault.
+# WHERE THE SECOND READING IS. The sidecar runs a failed job again before it exports the
+# verdict, so its Failed rules carry no `for:`. configarr's Job runs a failed sync again, and
+# ConfigarrSyncFailed holds 10m, longer than the Job's deadline, so it judges the Job and not its
+# first pod. The stale and absent rules hold 5m or 10m, because a restart or a rolled
+# kube-state-metrics leaves a gap that is not a fault.
 groups:
   - name: pod-producers
     rules:
@@ -112,6 +115,7 @@ groups:
             unless on ()
               (kube_job_status_succeeded{namespace="homelab", job_name=~"configarr-([0-9]+|deploy-gate-[0-9a-f]{8})"} > 0)
           )
+        for: 10m
         labels:
           severity: warning
           service: configarr

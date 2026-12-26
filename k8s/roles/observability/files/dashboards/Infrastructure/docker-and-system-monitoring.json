@@ -76,7 +76,7 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 4,
+        "h": 5,
         "w": 4,
         "x": 0,
         "y": 0
@@ -97,6 +97,10 @@
           "values": false
         },
         "showPercentChange": false,
+        "text": {
+          "titleSize": 13,
+          "valueSize": 15
+        },
         "textMode": "auto",
         "wideLayout": true
       },
@@ -140,7 +144,7 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 4,
+        "h": 5,
         "w": 4,
         "x": 4,
         "y": 0
@@ -223,7 +227,7 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 4,
+        "h": 5,
         "w": 4,
         "x": 8,
         "y": 0
@@ -244,6 +248,10 @@
           "values": false
         },
         "showPercentChange": false,
+        "text": {
+          "titleSize": 13,
+          "valueSize": 15
+        },
         "textMode": "auto",
         "wideLayout": true
       },
@@ -308,7 +316,7 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 4,
+        "h": 5,
         "w": 4,
         "x": 12,
         "y": 0
@@ -329,6 +337,10 @@
           "values": false
         },
         "showPercentChange": false,
+        "text": {
+          "titleSize": 13,
+          "valueSize": 15
+        },
         "textMode": "auto",
         "wideLayout": true
       },
@@ -391,7 +403,7 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 4,
+        "h": 5,
         "w": 4,
         "x": 16,
         "y": 0
@@ -412,6 +424,10 @@
           "values": false
         },
         "showPercentChange": false,
+        "text": {
+          "titleSize": 13,
+          "valueSize": 15
+        },
         "textMode": "auto",
         "wideLayout": true
       },
@@ -479,7 +495,7 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 4,
+        "h": 5,
         "w": 4,
         "x": 20,
         "y": 0
@@ -500,6 +516,10 @@
           "values": false
         },
         "showPercentChange": false,
+        "text": {
+          "titleSize": 13,
+          "valueSize": 15
+        },
         "textMode": "auto",
         "wideLayout": true
       },
@@ -600,7 +620,7 @@
         "h": 6,
         "w": 4,
         "x": 0,
-        "y": 4
+        "y": 5
       },
       "id": 19,
       "options": {
@@ -742,7 +762,7 @@
         "h": 6,
         "w": 4,
         "x": 4,
-        "y": 4
+        "y": 5
       },
       "id": 5,
       "options": {
@@ -909,7 +929,7 @@
         "h": 6,
         "w": 4,
         "x": 8,
-        "y": 4
+        "y": 5
       },
       "id": 28,
       "options": {
@@ -1079,7 +1099,7 @@
         "h": 6,
         "w": 4,
         "x": 12,
-        "y": 4
+        "y": 5
       },
       "id": 13,
       "options": {
@@ -1220,7 +1240,7 @@
         "h": 6,
         "w": 4,
         "x": 16,
-        "y": 4
+        "y": 5
       },
       "id": 20,
       "options": {
@@ -1514,7 +1534,7 @@
         "h": 6,
         "w": 4,
         "x": 20,
-        "y": 4
+        "y": 5
       },
       "id": 3,
       "options": {
@@ -1627,7 +1647,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 10
+        "y": 11
       },
       "id": 8,
       "options": {
@@ -1740,7 +1760,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 10
+        "y": 11
       },
       "id": 9,
       "options": {
@@ -1853,7 +1873,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 17
+        "y": 18
       },
       "id": 1,
       "options": {
@@ -1957,7 +1977,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 17
+        "y": 18
       },
       "id": 10,
       "options": {
@@ -2062,7 +2082,7 @@
         "h": 10,
         "w": 8,
         "x": 16,
-        "y": 24
+        "y": 25
       },
       "id": 36,
       "options": {
@@ -2163,7 +2183,7 @@
         "h": 10,
         "w": 8,
         "x": 0,
-        "y": 24
+        "y": 25
       },
       "id": 37,
       "options": {
@@ -2264,7 +2284,7 @@
         "h": 10,
         "w": 8,
         "x": 8,
-        "y": 24
+        "y": 25
       },
       "id": 35,
       "options": {

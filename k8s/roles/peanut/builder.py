@@ -19,7 +19,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 
 def secret(ctx: Context) -> Manifest:
-    """The web login and `settings.yml`, which names the upsd login PeaNUT reads with.
+    """The web login, its session key and `settings.yml`, which names PeaNUT's upsd login.
 
     The upsd login is the read-only `homeassistant` one. The `upsmon` primary login would
     let a reader of this Secret power off both nodes.
@@ -39,6 +39,7 @@ def secret(ctx: Context) -> Manifest:
         "stringData": {
             "WEB_USERNAME": ctx["peanut_username"],
             "WEB_PASSWORD": ctx["peanut_password"],
+            "AUTH_SECRET": ctx["peanut_auth_secret"],
             "settings.yml": settings,
         },
     }
@@ -79,6 +80,8 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "TZ", "value": ctx["tz"]},
             secret_env("WEB_USERNAME"),
             secret_env("WEB_PASSWORD"),
+            # Signs the login session. Unset, each boot makes a new key and ends every session.
+            secret_env("AUTH_SECRET"),
         ],
         "volumeMounts": [
             {"name": "peanut-config", "mountPath": "/config"},

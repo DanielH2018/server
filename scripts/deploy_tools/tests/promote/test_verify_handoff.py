@@ -25,6 +25,14 @@ def test_the_handoff_carries_the_record_beside_the_bundles(tmp_path):
     assert verify_handoff.read_recorded(tmp_path) == {}, "no record excuses nothing"
 
 
+def test_the_handoff_carries_last_good_only_when_it_is_not_prod(tmp_path):
+    verify_handoff.write_handoff(tmp_path / "same", PROD, CHANGED)
+    assert verify_handoff.read_last_good(tmp_path / "same") is None
+    verify_handoff.write_handoff(tmp_path / "held", CHANGED, CHANGED, last_good=PROD)
+    assert verify_handoff.read_last_good(tmp_path / "held") == PROD
+    assert verify_handoff.read_handoff(tmp_path / "held") == (CHANGED, CHANGED)
+
+
 def test_a_first_run_hands_on_no_prod(tmp_path):
     verify_handoff.write_handoff(tmp_path, None, CHANGED)
     assert verify_handoff.read_handoff(tmp_path) == (None, CHANGED)

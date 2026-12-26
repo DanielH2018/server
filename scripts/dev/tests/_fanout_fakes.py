@@ -3,8 +3,8 @@
 import subprocess
 from dataclasses import dataclass, field
 
+from dev.fanout_lib.account import OWN
 from dev.fanout_lib.branch_pr import BranchPrs
-from dev.fanout_lib.target import SERVER_CHECKOUT
 from dev.fanout_lib.transport import Tools
 from dev.findings_lib.issue_model import Issue, IssueState
 
@@ -14,11 +14,11 @@ OPERATOR_CHECKOUT = "/home/ubuntu/server"
 def as_operator(text: str) -> str:
     """`text` with this run's server checkout written as the operator's `/home/ubuntu/server`.
 
-    A command the fan-out builds names `SERVER_CHECKOUT`, which is the checkout the suite runs
+    A command the fan-out builds names `OWN.checkout`, which is the checkout the suite runs
     in (a CI runner's, for one). The tests spell their expectations against the operator's path,
     so each normalises the command here instead of repeating the derivation in every assertion.
     """
-    return text.replace(SERVER_CHECKOUT, OPERATOR_CHECKOUT)
+    return text.replace(OWN.checkout, OPERATOR_CHECKOUT)
 
 
 HOST_KEY = (
@@ -86,6 +86,7 @@ def fake_tools(
     multiplexed=False,
     landings=0,
     tracked=(),
+    agent_hosts=(),
 ) -> tuple[Tools, FakeRun]:
     """Build a Tools whose boundaries answer from tables, plus the FakeRun behind it.
 
@@ -116,6 +117,7 @@ def fake_tools(
             instead. The default of none keeps every launch test off deploy-ui.
         tracked: the tracked files an issue's cited paths resolve against, so no test reads
             this checkout's index.
+        agent_hosts: the hosts whose ordinary batches run as the agent user.
 
     Returns:
         The Tools and the FakeRun it holds, so a test can script and read the calls.
@@ -195,6 +197,7 @@ def fake_tools(
         multiplexed=lambda: multiplexed,
         landings=landings_in_flight,
         tracked=lambda: frozenset(tracked),
+        agent_hosts=agent_hosts,
     ), run
 
 

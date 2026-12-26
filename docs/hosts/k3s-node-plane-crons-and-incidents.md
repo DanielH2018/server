@@ -241,8 +241,9 @@ files.
 
 The same task file joins each node's WiFi link, named by `k3s_node_wifi_link`, to the home
 network. It renders `/etc/netplan/80-homelab-wifi-fallback.yaml` from the SOPS keys
-`wifi_ssid` and `wifi_password`. The link takes a DHCP address with its routes pinned at
-metric 600, behind the wired link's 100. It is `optional`, so boot does not wait for it to
+`wifi_ssid` and `wifi_password`. The link takes a DHCP address, or the static one that
+`k3s_node_wifi_standby_address` names, with its routes pinned at metric 600, behind the wired
+link's 100. It is `optional`, so boot does not wait for it to
 associate. daniel-box uses `wlp4s0`, a MediaTek MT7922. daniel-server uses `wlo1`, an Intel
 AX201. The installer's `00-installer-config-wifi.yaml` already joined `wlo1`, and the role's
 file merges on top of it.
@@ -291,13 +292,33 @@ bound to its static link every minute (`hosts/components/k3s-server/templates/wi
 and `WiredGatewayUnreachable` pages once three minutes of runs get no reply while the link
 keeps carrier.
 
-The same ARP behaviour has a cost with the cable in. Both links answer a broadcast ARP
-request, so a client can learn the WiFi MAC for an address the wired link carries. MetalLB's
-speaker builds an ARP responder on every link that is up, `wlo1` included, so on daniel-box
-this covers the VIPs as well as `server_ip`. daniel-server shows no such flux: the Pi and
-daniel-box both held the `enp88s0` MAC for 10.0.0.161 on 2026-10-15. Adding
-`interfaces: [eno1]` to the `homelab-l2` L2Advertisement stops the flux for the VIPs, at the
-price of the VIPs not failing over.
+### With the cable in, only the wired link may answer for the node's addresses
+
+By default both links answer a broadcast ARP request, so a client can learn the WiFi card's
+hardware address for an address the wired link carries. The node then replies out of the wired
+link, and a new connection may never complete. On 2026-12-26 a Windows computer on WiFi could not
+open SSH to daniel-box for this reason. daniel-pi and daniel-server held the right address at the
+time, so a check from one host proves little.
+
+Three things teach the wrong address:
+
+- **The kernel** answers for `server_ip` on both links, because `arp_ignore` and `arp_filter` are 0.
+- **MetalLB's speaker** answers for the VIPs on every link that is up. No kernel setting reaches it.
+- **The node's own traffic to the router.** The WiFi lease adds a /32 route to the router, which
+  beats the wired /24 at any metric. The node's ARP request for the router then goes out over WiFi
+  with `server_ip` as its sender, and every device on the LAN hears it.
+
+`k3s_node_wifi_standby_address` closes all three on the node that sets it, and keeps the failover.
+`hosts/components/wifi-standby/CLAUDE.md` explains how. An unset node keeps the behaviour above.
+
+A VM running daniel-box's kernel and `systemd-networkd` proved the switch on 2026-12-26, with the
+rendered files and a stand-in for the speaker. It covered a boot with the cable in and with it out,
+a pull, a return, a restart of `systemd-networkd` and a VXLAN tunnel to a second node. The link a real WiFi card
+makes was not part of it.
+
+Two other designs were turned down. An active-backup bond renames the link that flannel, the pin,
+the alerts and the `.link` file all name. A WiFi link kept down until the wire fails hides a wrong
+password until the outage.
 
 The fallback covers a failed cable, NIC or switch port on one node. It does not cover a dead
 gateway, which is also the access point. A WiFi link carries a fraction of the wired
@@ -313,15 +334,14 @@ fallback out, empty `k3s_node_wifi_link`: the next package drops the file.
 To check the fallback, unplug the node's cable and confirm three things. First, `ip route get
 1.1.1.1` names the WiFi link. Second, the other node reaches `server_ip`, by `ping` and by
 `kubectl get nodes` reading both `Ready`. Third, a pod on one node reaches a pod on the other.
-On daniel-box, also check that a LAN client reaches the Traefik VIP. A client's cached
-ethernet MAC can take minutes to expire.
+On daniel-box, also check that a LAN client reaches the Traefik VIP. Without the standby address a
+client's cached hardware address can take minutes to expire. With it, allow one minute.
 
-After the first apply on daniel-box, check for flux with the cable in. On daniel-pi,
-`ip neigh show` for 10.0.0.215, the Traefik VIP and the Pi-hole VIP must each name
-`c8:ff:bf:0d:2c:c4`, the `eno1` MAC, and not `4c:23:38:b6:e0:43`, the `wlp4s0` MAC. A day
-later, `ip -s link show wlp4s0` should show only a few hundred MB, as `wlo1` does on
-daniel-server. If either check fails, empty `k3s_node_wifi_link` for daniel-box and run the
-tag again.
+To check that WiFi is silent with the cable in, compare each neighbour entry with
+`cat /sys/class/net/eno1/address` on daniel-box. On daniel-pi, on daniel-server and on a WiFi
+client, clear the entry, open a connection, then read `ip neigh show` (`arp -a` on Windows) for
+10.0.0.215, the Traefik VIP and the Pi-hole VIP. On daniel-box, `journalctl -t wifi-standby` has no
+line from the last few minutes, and `ip route get 10.0.0.1` names `eno1`.
 
 ## Two smaller traps
 

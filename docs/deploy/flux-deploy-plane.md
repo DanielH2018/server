@@ -1343,7 +1343,7 @@ promotion verifying across the reboot would therefore hold.
 
 `scripts/deploy_tools/chained_timeout.py:promote_timeout` derives `verify`'s wait from T's bundle and its changed set, the same set
 `verify` expects, so the two cannot disagree. With `dependsOn` edges, a Kustomization starts
-only after its dependencies finish, so the wait sums four terms, with the soak beside them:
+only after its dependencies finish, so the wait sums five terms:
 
 - **The longest path.** The longest `dependsOn` path in T's bundle that ends at a changed
   name. A changed name on the path counts its own `timeout`. An unchanged ancestor counts no
@@ -1366,9 +1366,15 @@ only after its dependencies finish, so the wait sums four terms, with the soak b
   `k8s_rollout_batch_width`, 5, the width the deploy play rolls workloads at, plus one worker
   for the soak. Without the term `verify` would time out on such a revision and write a false
   hold.
-- **The soak, beside the chain.** `soak` has no edges and holds its own worker from the start
-  of the rollout, so it is in neither term above. When it is in the set, the first two terms
-  together never fall below its `timeout`, which bounds the soak Job's whole run.
+- **What the soak needs once the changed names are Ready.** `soak` has no edges and holds its
+  own worker from the start of the rollout, so it is in neither term above. The render sizes its
+  `timeout` for every Kustomization in the bundle, so `verify` takes that wait off and keeps the
+  rest: the fleet's longest soak wait and two minutes, 18.5 minutes in all with a 15-minute rule
+  (`chained_timeout.py:_judging_s`). `verify` may therefore give up on a stuck change while the
+  Job still waits. The Job ends within a poll once `homelab` moves off R, which a reset or the
+  next promotion does. When `prod` and `last-good` differ, as after a hold with no reset, the
+  soak judges what T changes against `last-good`. The first two terms then count those names
+  too, and the expected statuses do not change.
 - **The `OCIRepository` interval**, 15 seconds.
 - **The largest `retryInterval`**, 2 minutes on every Kustomization the renderer writes.
 
@@ -1405,20 +1411,21 @@ A wait shorter than a verification is safe and costs a promotion. `decide` gives
   minutes;
 - a rotation that changes `cluster-vars` and the one tag that substitutes from it: the same
   32.4 minutes for the tags;
-- the soak, which every set holding a tag also holds: its `timeout` is the tags' chain with
-  every Kustomization in the bundle counted as changed, plus the fleet's longest soak wait and
-  two minutes. It is longer than the tags' terms, so it sets the wait. For a bundle holding that
-  rotation's two Kustomizations alone, with a longest soak wait of 210 seconds, the wait is
-  40.2 minutes. `land-wait` restates that figure as `wait.py:PROMOTE_TIMEOUT_S` and gives up at twice it. The soak's chain counts
-  every Kustomization in the bundle, so it grows by a 10-minute queueing round for each five
-  more 10-minute ones. Once Graham's bound is the smaller, each added Kustomization no longer
-  than the longest adds a fifth of its `timeout`. With the 16 tags published at `0758aa3f5`
-  the soak's `timeout` is 4350s, and `verify` waits 74.8 minutes. So `land-wait` also reads the listed `soak` Kustomization's
-  `timeout` each poll, and gives up no sooner than twice `verify`'s wait on it
-  (`wait.py:soak_deadline_s`). A lander unit's `LAND_DEADLINE` caps the wait below that,
-  and `docs/deploy/landing/landing.md` says how the units size it (#5427). While a verification of an earlier commit is in flight, M's `decide` waits on
-  it, so `land-wait` counts its timeout again from each poll that reads one, for up to
-  `IN_FLIGHT_WAIT_S`;
+- the soak, which every set holding a tag also holds, adds its longest wait and two minutes. For
+  a bundle holding that rotation's two Kustomizations alone, with a longest soak wait of 210
+  seconds, the wait is 37.9 minutes. `land-wait` restates that figure as
+  `wait.py:PROMOTE_TIMEOUT_S` and gives up at twice it;
+- in the bundle published on 2026-12-26, a change to one tag and its dependents waits 1.0 to 1.8
+  hours for 60 of the 77 tags, 2.0 for sonarr, 2.9 for valheim, 3.1 for jellyfin and up to 4.2 for
+  the rest below the cap. `home-assistant`, `authelia`, `crowdsec`, `traefik`, `traefik-crds`,
+  `homelab-namespace` and `cluster-vars` reach the cap;
+- `land-wait` holds no bundle to size a wait from, so each poll it reads the listed `soak`
+  Kustomization's `timeout`, which no `verify` outlasts by more than the interval and the
+  retry, and gives up no sooner than twice that sum (`wait.py:soak_deadline_s`). A hold
+  that `settle` writes ends it sooner. A lander unit's `LAND_DEADLINE` caps the wait below that,
+  and `docs/deploy/landing/landing.md` says how the units size it (#5427). While a verification
+  of an earlier commit is in flight, M's `decide` waits on it, so `land-wait` counts its timeout
+  again from each poll that reads one, for up to `IN_FLIGHT_WAIT_S`;
 - a revision that changes every caller of `workload.pod_shell` queues in rounds of up
   to each role's `timeout`, so it can reach the cap. The soak's own chain already does: on
   2026-10-23 the published bundle's 115 Kustomizations, all counted as changed, chain to
@@ -2057,7 +2064,8 @@ from. The Job's exit is the `flux/soak` status.
 - **Its timeout.** The Job starts beside the tags, so its wait for them to read Ready at R,
   `--wait-seconds`, is `chained_timeout.promote_timeout` over the bundle's other
   Kustomizations with every one counted as changed. The render cannot know which ones R
-  changes. `activeDeadlineSeconds` adds the fleet's longest soak wait, which is the map's
+  changes, so a Job can outlast `verify` on a stuck change (*The timeout follows the chain*).
+  `activeDeadlineSeconds` adds the fleet's longest soak wait, which is the map's
   largest entry plus 90 s, and a minute. The Job stops waiting on an alert before that
   deadline. The Kustomization's `timeout` adds another minute. With the eleven tags published on
   2026-10-17, that is 3210s, 3450s and 3510s.

@@ -72,6 +72,7 @@ _STATE_BY_RC = {
     1: State.FAILED,
     64: State.BAD_ARGUMENTS,
     75: State.GAVE_UP,
+    77: State.FAILED,
 }
 
 # `gave-up` is land.sh's 75, remapped; `deferred` is the one 75 that is not a resume point.

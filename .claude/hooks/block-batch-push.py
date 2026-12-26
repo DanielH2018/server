@@ -184,9 +184,10 @@ def _refusal(destination: str, current: str, batch: str) -> str:
     """Why a push or PR to `destination` from checked-out branch `current` is refused."""
     if str(_SCRIPTS) not in sys.path:
         sys.path.insert(0, str(_SCRIPTS))
+    from dev.fanout_lib.account import running_account
     from dev.fanout_lib.target import branch_name
 
-    own = branch_name(batch)
+    own = branch_name(batch, running_account())
     opening = f"This is fan-out batch {batch}, and its push and PR go only to its own branch, `{own}`. "
     if not current:
         return (

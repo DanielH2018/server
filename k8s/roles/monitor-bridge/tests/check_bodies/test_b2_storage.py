@@ -171,7 +171,7 @@ def test_a_name_only_cursor_still_paginates(cfg):
     assert "startFileId" not in sent[1]
 
 
-# How long a verdict holds: an up listing a day, a down one an hour, a failed one not at all.
+# How long a verdict holds: an up listing a day, a confirmed down one an hour, a failed one not at all.
 
 
 @pytest.fixture
@@ -195,7 +195,7 @@ def test_a_bucket_over_the_threshold_is_listed_once_an_hour(b2_cfg):
         checks.b2.check_b2_storage(b2_cfg, src, now=1000.0 + 300 * cycle)
         for cycle in range(36)
     ]
-    assert len(src.queries("post_json")) == 3
+    assert len(src.queries("post_json")) == 4
     assert not any(ok for ok, _ in results)
     assert {CheckResult.of(r).details for r in results} == {("storage over 80%",)}
     assert "(checked" not in results[0][1]

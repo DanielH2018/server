@@ -110,7 +110,7 @@ def projects(
         ]
         held = holds(standing) if standing else {}
         waiting = tuple(
-            (b.batch, b.host, held[(b.host, b.batch)][0])
+            (b.batch, b.login, held[(b.host, b.batch)][0])
             for b in standing
             if (b.host, b.batch) in held
         )

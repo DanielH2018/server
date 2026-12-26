@@ -3,13 +3,15 @@
 Description=Land the agent user's PR #%i
 After=network-online.target
 Wants=network-online.target
-# A refused or failed landing pages Discord, exit 75 too, since nothing re-runs this unit.
+# A failed landing pages Discord, and so does a refused one or exit 75, since nothing re-runs this
+# unit. A refusal for want of the operator's approval does not (`SuccessExitStatus=` below).
 # /var/lib/{{ pins.unit }}/<n>.verdict says why.
 OnFailure=homelab-alert@%n.service
 
 [Service]
 Type=oneshot
-# The operator's user: land.sh uses its gh token, decrypts secrets and runs Ansible with become.
+# The operator's user: land.sh merges with its gh token, works in its checkout and reads its
+# kubeconfig. On daniel-server it also uses its ssh key to reach the landing turn on daniel-box.
 # Agent sessions can only START this unit (polkit 50-claude-land.rules); the instance name is their
 # only input.
 User={{ sys_user }}
@@ -30,6 +32,8 @@ Environment=LAND_APPROVER={{ pins.approver }}
 StateDirectory={{ pins.unit }}
 StateDirectoryMode=0755
 SyslogLevel=notice
+# land.sh's LAND_NEEDS_APPROVAL: an expected end, which land.sh reports to the session that asked.
+SuccessExitStatus=77
 # A landing systemd kills leaves its verdict reading PENDING, or no file if killed in the lock wait,
 # so the session reads this unit's Result too. 19h covers LAND_DEADLINE, LAND_WINDOW_GRACE and the
 # flock wait.

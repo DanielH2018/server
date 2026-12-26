@@ -5,6 +5,7 @@ The brief `render_brief` writes is `test_fanout_brief.py`.
 Run: uv run pytest scripts/dev/tests/fanout/test_fanout_launch.py
 """
 
+import dataclasses
 import json
 import subprocess
 from datetime import UTC, datetime
@@ -12,6 +13,7 @@ from datetime import UTC, datetime
 import pytest
 
 from dev.findings_lib.issue_model import Issue, IssueState
+from dev.fanout_lib.account import AGENT, OWN
 from dev.fanout_lib.launch import (
     REVIEW_RUNTIME_MAX_S,
     RUNTIME_MAX_S,
@@ -37,7 +39,7 @@ from dev.fanout_lib.manifest import (
     unused_run_id,
 )
 from dev.fanout_lib.sizing import DEFAULT
-from dev.fanout_lib.transport import REPO
+from dev.fanout_lib.target import server_target
 from _fanout_fakes import as_operator, fake_tools, ok
 
 from lib.proc_testing import fake_bin
@@ -177,19 +179,19 @@ def test_the_systemd_run_command_is_a_transient_user_service_reading_the_brief()
     )
 
 
-def test_the_unit_finds_claude_and_uv_under_the_launching_users_home():
+def test_the_unit_finds_claude_and_uv_under_the_home_of_the_user_it_runs_as():
     """The agent user's home is /var/lib/claude, and it cannot read /home/ubuntu."""
-    cmd = systemd_run_command("b", home="/var/lib/claude")
+    cmd = systemd_run_command("b", server_target(AGENT))
     assert "-p Environment=PATH=/var/lib/claude/.local/bin:" in cmd
     assert "-p Environment=HOME=/var/lib/claude " in cmd
     assert "/home/ubuntu/.local" not in cmd
 
 
-def test_systemd_run_itself_finds_the_executable_under_the_launching_users_home():
+def test_systemd_run_itself_finds_the_executable_under_that_users_home():
     """systemd-run resolves `claude`/`uv` in its caller's PATH, not the unit's; a non-interactive
     ssh as the agent user has no ~/.local/bin, so every launch there failed."""
     for review in (False, True):
-        cmd = systemd_run_command("b", home="/var/lib/claude", review=review)
+        cmd = systemd_run_command("b", server_target(AGENT), review=review)
         assert f"env PATH={unit_path('/var/lib/claude')} systemd-run " in cmd
 
 
@@ -215,7 +217,7 @@ def test_a_server_review_unit_runs_the_worktrees_script_not_the_primary_checkout
     """The primary checkout can predate the script while the worktree is at origin/master;
     every review unit on such a host failed to spawn."""
     cmd = systemd_run_command("b", review=True)
-    assert f"{REPO}/scripts/dev/fanout.py" not in cmd
+    assert f"{OWN.checkout}/scripts/dev/fanout.py" not in cmd
     assert " scripts/dev/fanout.py review --batch b " in cmd
 
 
@@ -258,7 +260,8 @@ def _fake_uv(home, exit_code: int):
 
 def _run_sync_then_cat(home):
     """Run the sync step, then `cat`, as the launch chain does, with the brief on stdin."""
-    cmd = venv_sync_command("b", home=str(home)) + " && cat"
+    account = dataclasses.replace(OWN, home=str(home))
+    cmd = venv_sync_command("b", server_target(account)) + " && cat"
     return subprocess.run(
         ["bash", "-c", cmd], input="BRIEF", capture_output=True, text=True, timeout=30
     )

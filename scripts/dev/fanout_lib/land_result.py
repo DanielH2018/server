@@ -9,7 +9,9 @@ the `next` field where the line has one, which is `land_lib/outcome.py:NEXT`'s r
 import re
 from collections.abc import Mapping
 
-from deploy_tools.land_lib.outcome import NEXT, Next
+from deploy_tools.land_lib.outcome import NEXT, Cause, Next
+from dev.fanout_lib.account import AGENT, OWN, Account
+from lib.inventory_lists import LANDING_HOST
 
 # Restated from `land_lib.outcome` and `promote_lib.wait`; a batch's unit runs without the
 # project's dependencies `wait` imports. `scripts/dev/tests/fanout/test_fanout_land_result.py`
@@ -19,6 +21,11 @@ NEXT_RERUN = "rerun"
 NEXT_FOLLOW_LAND = "follow:land"
 REFUSED = "refused"
 PROMOTE_HELD = "promote-held"
+# The refusals that clear with no act by anyone: the lander's checkout catches up with master, or a
+# failed read is made again.
+TRANSIENT_CAUSES = frozenset(
+    {Cause.CHECKOUT_BEHIND, Cause.MASTER_MOVED, Cause.READ_FAILED}
+)
 HOLD_OWN = "own"
 HOLD_OTHER = "other"
 # The verdicts whose `NEXT` row is `done`, for a reader that has a `VERDICT:` line and no
@@ -35,9 +42,20 @@ _VERDICT_DETAIL = re.compile(r"^VERDICT: \S+ \((.*)\)$")
 PARKED = "parked:"
 
 
-def reland_command(pr: str) -> str:
-    """The command that lands PR number `pr` again and waits for its verdict."""
-    return f"land.sh --pr {pr} --arm-merge --await-merge --detach && cc-wait land {pr}"
+def reland_command(pr: str, account: Account = OWN) -> str:
+    """The command that lands PR number `pr` again and waits for its verdict.
+
+    The agent user's PR goes through that user's `land.sh` on the landing host, which hands it to
+    the lander that holds the approval list. `account` is the batch's, which inside a batch's
+    unit is the running user.
+    """
+    land = f"land.sh --pr {pr} --arm-merge --await-merge --detach && cc-wait land {pr}"
+    if account.prefix != AGENT.prefix:
+        return land
+    return (
+        f"ssh {AGENT.login(LANDING_HOST)} "
+        f"\"bash -lc 'cd {AGENT.checkout} && ./scripts/deploy_tools/{land}'\""
+    )
 
 
 def last_verdict(text: str) -> tuple[str, str]:
@@ -60,6 +78,11 @@ def finished(result: Mapping[str, str], verdict: str = "") -> bool:
 def another_has_it(result: Mapping[str, str]) -> bool:
     """Whether `land.sh` started no landing because another landing of the PR is live."""
     return result.get("next") == NEXT_FOLLOW_LAND
+
+
+def clears_by_itself(result: Mapping[str, str]) -> bool:
+    """Whether `land.sh` refused before the merge for one of `TRANSIENT_CAUSES`."""
+    return result.get("verdict") == REFUSED and result.get("cause") in TRANSIENT_CAUSES
 
 
 def park_line(result: Mapping[str, str], verdict_line: str = "") -> str:

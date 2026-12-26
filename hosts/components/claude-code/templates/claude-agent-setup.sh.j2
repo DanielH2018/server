@@ -37,7 +37,7 @@ as_agent() {
 }
 
 # `usermod -G` sets the whole list, so a group dropped here is left.
-groups=({{ claude_code_worktree_holders_group }} {{ claude_code_rootq_socket_group }}{{ ' systemd-journal' if claude_code_agent_journal_access else '' }}{{ ' ssh-users' if claude_agent_ssh_login_enabled else '' }})
+groups=({{ claude_code_worktree_holders_group }} {{ claude_code_rootq_socket_group }}{{ ' systemd-journal' if claude_code_agent_journal_access else '' }} ssh-users)
 for group in "${groups[@]}"; do
   getent group "$group" > /dev/null || groupadd --system "$group"
 done
@@ -106,19 +106,12 @@ dir 2750 "$home"
 dir 0755 "$home/.local"
 dir 0755 "$home/.local/bin"
 dir 0750 "$home/.ssh"
-{% if claude_agent_ssh_login_enabled %}
-# authorized_keys is root-owned in a .ssh the agent owns; a blank key ships no file, and an existing
-# one stays.
-if [ -e "$templates/authorized_keys" ]; then
-  if [ "$(wc -l < "$templates/authorized_keys")" -ne 1 ] || ! grep -Eq '^from="[0-9.]+",restrict ssh-ed25519 ' "$templates/authorized_keys"; then
-    echo "claude-agent-setup: $templates/authorized_keys is not one pinned, restricted ssh-ed25519 line" >&2
-    exit 1
-  fi
-  place root root 0644 "$templates/authorized_keys" "$home/.ssh/authorized_keys"
+# authorized_keys is root-owned in a .ssh the agent owns.
+if [ ! -s "$templates/authorized_keys" ] \
+  || grep -Evq '^from="[0-9.]+",restrict ssh-ed25519 [A-Za-z0-9+/]+ ' "$templates/authorized_keys"; then
+  fail "$templates/authorized_keys holds a line that is not a pinned, restricted ssh-ed25519 key, or no line"
 fi
-{% else %}
-drop "$home/.ssh/authorized_keys"
-{% endif %}
+place root root 0644 "$templates/authorized_keys" "$home/.ssh/authorized_keys"
 dir 0755 "$home/.config"
 dir 0755 "$home/.config/git"
 dir {{ '0710' if claude_code_agent_operator_read else '0700' }} "$home/.config/gh"

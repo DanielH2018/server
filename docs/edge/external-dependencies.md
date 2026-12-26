@@ -34,9 +34,8 @@ The router also holds two address settings:
 - **The Pi's DHCP reservation.** The reserved address must equal `server_ip` in
   `hosts/daniel-pi/vars.yml`, because no package pins the address. A mismatch breaks ssh,
   the 51822/udp forward and every check that names the Pi.
-- **The MetalLB pool outside the DHCP scope.** `k3s_metallb_pool` in
-  `k8s/roles/metallb/defaults/main.yml` and `k3s_metallb_ingress_vip` in `k8s/vars.yml` must
-  sit outside the range the router hands out. Otherwise the router can lease a VIP to another
+- **The MetalLB pool outside the DHCP scope.** `k3s_metallb_pool` and
+  `k3s_metallb_ingress_vip` in `k8s/vars.yml` must sit outside the range the router hands out. Otherwise the router can lease a VIP to another
   device, and the edge or LAN DNS answers from the wrong machine.
 
 ## Cloudflare

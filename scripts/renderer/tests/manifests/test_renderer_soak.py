@@ -225,6 +225,23 @@ def test_the_wait_covers_a_slow_tags_own_timeout_and_w_follows(tmp_path):
     assert timeout == deadline + soak.DEADLINE_MARGIN_S
 
 
+@pytest.mark.parametrize("slowest", ["50m", "6h"], ids=["under-the-cap", "past-it"])
+def test_verify_waits_for_what_r_changed_and_then_as_long_as_the_job_may_judge(
+    tmp_path, slowest
+):
+    """`verify` recovers the Job's judging time from the `timeout` this render writes."""
+    rules = _rules(
+        tmp_path, _alert("Long", "15m", severity="critical", service="bento-pdf")
+    )
+    others = [_ks("bento-pdf", "10m"), _ks("sonarr", slowest)]
+    files = soak.soak_files(R1, TAGS, DIRECTORIES, rules=rules, kustomizations=others)
+    wait, _, timeout = _budget(files)
+    waited = promote_timeout(
+        [*others, _doc(files, "flux/soak.yaml")], {"bento-pdf", soak.SOAK}
+    )
+    assert waited == promote_timeout(others, {"bento-pdf"}) + timeout - wait
+
+
 def test_a_dependency_chain_lengthens_the_wait_past_either_timeout(tmp_path):
     """The red half of a budget sized from W alone: two chained tags need both timeouts."""
     chained = [_ks("bento-pdf", "10m"), _ks("sonarr", "10m", "bento-pdf")]

@@ -48,7 +48,7 @@ from typing import NoReturn
 
 from deploy_tools.land_lib import gh_read
 from deploy_tools.land_lib.landing import BRANCH, Landing
-from deploy_tools.land_lib.outcome import Cause, say
+from deploy_tools.land_lib.outcome import Cause, Verdict, say
 from deploy_tools.land_lib.pr_json import (
     PrFile,
     PrReview,
@@ -57,6 +57,7 @@ from deploy_tools.land_lib.pr_json import (
     parse_review,
     touched_paths,
 )
+from lib.exit_codes import LAND_FAILED, LAND_NEEDS_APPROVAL
 from lib.json_types import JsonObject
 
 # GitHub's REST files endpoint returns at most 3000 files, so a PR at the cap may hide a path.
@@ -361,7 +362,8 @@ def approval_problem(reviews: list[PrReview], approver: str, head: str) -> str:
 
 
 def _refuse(ln: Landing, why: str, cause: Cause | None = None) -> NoReturn:
-    ln.die(f"refused by the landing policy: {why}", 1, cause=cause)
+    rc = LAND_NEEDS_APPROVAL if cause == Cause.NEEDS_APPROVAL else LAND_FAILED
+    ln.die(f"refused by the landing policy: {why}", rc, Verdict.REFUSED, cause)
 
 
 def _list[T](ln: Landing, what: str, parse: Callable[[JsonObject], T]) -> list[T]:
@@ -423,8 +425,7 @@ def check(ln: Landing) -> str:
                 _list(ln, "reviews", parse_review), o.approver, head
             )
             if problem:
-                ln.ledger.cause = Cause.NEEDS_APPROVAL
-                _refuse(ln, f"{why}; {problem}")
+                _refuse(ln, f"{why}; {problem}", Cause.NEEDS_APPROVAL)
             say(f"{o.approver} approved {head[:8]}, lifting the approval-path refusal")
             ln.approved_head = head
     if o.require_approval and ln.approved_head != head:
@@ -432,8 +433,8 @@ def check(ln: Landing) -> str:
             _refuse(ln, "it needs the operator's approval, and no approver is set")
         problem = approval_problem(_list(ln, "reviews", parse_review), o.approver, head)
         if problem:
-            ln.ledger.cause = Cause.NEEDS_APPROVAL
-            _refuse(ln, f"it needs the operator's approval; {problem}")
+            why = f"it needs the operator's approval; {problem}"
+            _refuse(ln, why, Cause.NEEDS_APPROVAL)
         say(f"{o.approver} approved {head[:8]}")
         ln.approved_head = head
     again = ln.view("headRefOid").get("headRefOid") or ""

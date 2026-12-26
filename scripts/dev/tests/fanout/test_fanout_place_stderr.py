@@ -47,7 +47,7 @@ def _read_with_a_bad_host_and_no_keys(tmp_path):
         tools,
         ["read"],
         [
-            "fanout.py: warning: could not read the GitHub account's registered signing "
+            "fanout.py: warning: could not read the GitHub accounts' registered signing "
             "keys (HTTP 502 try again)",
             "fanout.py: warning: daniel-server: headroom read failed (255): ssh: connect "
             "to host Connection refused",

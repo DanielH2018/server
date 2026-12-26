@@ -149,6 +149,9 @@ checks each gate suppresses.
   cache-successes-only idiom (which retries on failure), would spend the budget it is watching.
   The cached verdict is still pushed every cycle so the push monitor's heartbeat stays alive.
   Empty credentials disable the check (stays up).
+  **The first refusal after a good answer is not cached.** The next cycle probes again, so one
+  5xx clears inside the rule's `for: 10m`, and a lasting refusal costs one more billed probe
+  (`k8s/roles/monitor-bridge/files/bridge/streaks.py:confirmed`).
   **A failure that never reached B2 takes a short TTL instead** (`B2_TRANSPORT_RETRY_S`, one
   INTERVAL). Only an answer from B2 costs a transaction, so the argument for the long cache does
   not cover a DNS/connect/timeout failure, and `_get_json`'s contract makes the two separable: it
@@ -174,7 +177,8 @@ checks each gate suppresses.
   FLOOR. A key with no `bucketId` also reads `down`, because a bucket-scoped key is the only
   kind that can size one bucket. A completed listing is cached, since each 1000 versions costs
   one Class C call and a budget guard must not be a real part of the spend: an `up` verdict for
-  `B2_STORAGE_INTERVAL_S` (86400), a `down` one for `LOCK_DOWN_RETRY_S` (an hour). A held verdict
+  `B2_STORAGE_INTERVAL_S` (86400), a `down` one for `LOCK_DOWN_RETRY_S` (an hour) once a second
+  listing on the next cycle confirms it. A held verdict
   keeps its details and ends in `(checked Nh ago)`. After space is freed, the row can therefore
   stay `down` for up to an hour. A listing that fails is not cached, and the next cycle retries:
   `b2_reachable` owns the cap signal, a listing failure is more often a 5xx, and one held for an
@@ -190,7 +194,7 @@ checks each gate suppresses.
   holds `bypassGovernance`. `up` means the bucket is set up for the daily sweep, not that any
   object is locked: longhorn-backup-health's checks 9 and 10 report whether the sweep ran. Any answer from B2 is cached, a
   refusal included, because B2 billed it: an `up` verdict for `B2_LOCK_PROBE_INTERVAL_S` (a
-  day), a `down` one for `LOCK_DOWN_RETRY_S` (an hour), so a fixed lock clears within the hour. A transport failure raises and the next cycle
+  day), a `down` one for `LOCK_DOWN_RETRY_S` (an hour) once the next cycle confirms it, so a fixed lock clears within the hour. A transport failure raises and the next cycle
   probes again. Behind `b2_reachable`, and its rule shares the gate's `for: 10m`, because the
   row reads 0 whenever the gate does. The record is ADR-0041.)
 - **`r2_usage`** (Cloudflare's GraphQL Analytics API, `r2StorageAdaptiveGroups` +
@@ -236,9 +240,9 @@ checks each gate suppresses.
   Longhorn and k3s write with (`R2_S3_KEY_ID`, `R2_S3_SECRET_KEY`). A canary must be zero
   bytes: k3s lists every non-empty object under the prefix as a ready snapshot, which would
   hide a stale one from backup health's check 12. A verdict or a 4xx refusal is cached: an `up` one for
-  `R2_LOCK_PROBE_INTERVAL_S` (a day), a `down` one for `LOCK_DOWN_RETRY_S` (an hour). A missing
-  lock deletes each canary the probe uploads, so it uploads and deletes at most one canary an
-  hour, and a fixed lock clears within the hour.
+  `R2_LOCK_PROBE_INTERVAL_S` (a day), a `down` one for `LOCK_DOWN_RETRY_S` (an hour) once
+  the next cycle confirms it. A missing lock deletes each canary the probe uploads, so it uploads
+  and deletes two canaries five minutes apart, then one an hour, and a fixed lock clears within the hour.
   A transport failure, a 5xx or a 429 raises, and the next cycle probes again. It does not see a rule widened
   over `longhorn/`. Behind `wan_reachable`. Runbook: `longhorn-backup-tiering`, *The R2 lock
   canary*.)

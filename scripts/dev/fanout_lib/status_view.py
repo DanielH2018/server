@@ -137,7 +137,7 @@ def runs_lines(
             elif not b.removed_at and b.sweep_stopped:
                 when = f"sweep-stopped: {b.sweep_kept.line}"
             issues = ",".join(f"#{n}" for n in b.issues)
-            lines.append(f"  {b.batch} on {b.host}: {b.branch} {issues} {when}")
+            lines.append(f"  {b.batch} on {b.login}: {b.branch} {issues} {when}")
     if hidden:
         lines.append(f"{hidden} run(s) with no standing batch; --all lists them")
     return lines

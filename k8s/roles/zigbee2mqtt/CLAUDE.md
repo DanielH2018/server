@@ -55,6 +55,13 @@ See repo-root `CLAUDE.md` for shared conventions.
   **Per-device settings** (exposed as HA number/select entities) are also Z2M-owned device state —
   e.g. the FP300 presence tuning (`presence_detection_options`/`motion_sensitivity`/`absence_delay_timer`,
   see `k8s/roles/home-assistant/docs/lighting-and-presence.md`). Re-apply via `zigbee2mqtt/<name>/set` after a re-pair.
+- **The group `Bedroom Bulbs` carries every command to the bedroom lights.** It holds `Lamp`,
+  `Left Light` and `Right Light`, and Home Assistant's `light.bedroom_lights` has it as its only member
+  (`k8s/roles/home-assistant/files/configuration.yaml`). `groups.yaml` keeps it, and each bulb keeps its own
+  membership, so a re-paired bulb must be added again. To make it, use *Groups* in the Z2M UI, or publish
+  `{"friendly_name":"Bedroom Bulbs"}` to `zigbee2mqtt/bridge/request/group/add` and then
+  `{"group":"Bedroom Bulbs","device":"<name>"}` to `zigbee2mqtt/bridge/request/group/members/add` for each
+  bulb. Each add needs the bulb's reply, so repeat one whose answer is not `"status":"ok"`.
 - **Renaming a device keeps its HA entity_ids (sticky, IEEE-based unique_id) but MOVES its raw MQTT
   topic** to `zigbee2mqtt/<new name>`. So a rename is zero-cascade for entities
   referenced by `entity_id` (e.g. the bulbs in the `light.bedroom_lights` group, the Tap Dial's

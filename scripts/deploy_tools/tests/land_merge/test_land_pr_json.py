@@ -104,6 +104,7 @@ def _pull(**fields):
         ("state", _pull(state="closed", merged=True), {"state": "MERGED"}),
         ("isDraft,headRefOid", _pull(), {"isDraft": False, "headRefOid": "abc"}),
         ("isDraft", _pull(draft=True), {"isDraft": True}),
+        ("body", _pull(body=None), {"body": ""}),
     ],
 )
 def test_the_rest_filter_answers_as_gh_pr_view_does(fields, pull, view):

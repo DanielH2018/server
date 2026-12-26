@@ -191,7 +191,7 @@ wheels = [
 [[package]]
 name = "claude-worktree"
 version = "0.1.0"
-source = { git = "https://github.com/DanielH2018/dotfiles?subdirectory=home%2Fdot_local%2Fshare%2Fclaude-worktree&rev=7f7eb696f22d5308e6127bc85baad45f0634319e#7f7eb696f22d5308e6127bc85baad45f0634319e" }
+source = { git = "https://github.com/DanielH2018/dotfiles?subdirectory=home%2Fdot_local%2Fshare%2Fclaude-worktree&rev=d57e778faf4ea9b005449a05a90ca3d265a7c19c#d57e778faf4ea9b005449a05a90ca3d265a7c19c" }
 
 [[package]]
 name = "click"
@@ -1408,7 +1408,7 @@ dev = [
 ]
 lint = [
     { name = "actionlint-py" },
-    { name = "claude-worktree", git = "https://github.com/DanielH2018/dotfiles?subdirectory=home%2Fdot_local%2Fshare%2Fclaude-worktree&rev=7f7eb696f22d5308e6127bc85baad45f0634319e" },
+    { name = "claude-worktree", git = "https://github.com/DanielH2018/dotfiles?subdirectory=home%2Fdot_local%2Fshare%2Fclaude-worktree&rev=d57e778faf4ea9b005449a05a90ca3d265a7c19c" },
     { name = "mkdocs-material", specifier = ">=9.5" },
     { name = "mkdocs-redirects", specifier = "==1.2.3" },
     { name = "pyright", extras = ["nodejs"], specifier = "==1.1.414" },

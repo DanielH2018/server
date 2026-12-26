@@ -482,14 +482,13 @@ _PROFILE_ENV = {"RUN_HOOK_PROJECT_DIR": "/nonexistent/agent-profile-checkout"}
 _READS_SERVER_CHECKOUT = f"""
 import sys
 
-sys.path.insert(0, {str(REPO / "scripts" / "dev")!r})
 sys.path.insert(0, {str(REPO / "scripts")!r})
-from fanout_lib.target import SERVER_CHECKOUT
+from dev.fanout_lib.account import OWN
 from lib.repo_paths import PRIMARY_CHECKOUT
 
 
 def test_the_server_checkout_is_the_primary_one_not_the_profiles():
-    assert SERVER_CHECKOUT == str(PRIMARY_CHECKOUT)
+    assert OWN.checkout == str(PRIMARY_CHECKOUT)
 """
 
 

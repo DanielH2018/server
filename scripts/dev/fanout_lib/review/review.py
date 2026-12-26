@@ -30,7 +30,7 @@ THE PHASES, each one `claude -p` in the batch's worktree:
    `needs input:`, and nothing lands it.
 4b. pushed — for a batch that lands here, and for another repo's batch, the PR's head must be
    the head the last review read. A fix whose push was refused leaves the PR behind it, and
-   that batch ends `needs input:` naming both heads. `server_lands` makes the same comparison
+   that batch ends `needs input:` naming both heads. `pipeline_lands` makes the same comparison
    for this repo's batch on a host that does not land. While the PR waits on an operator
    ruling, this line and the one for a failed review name that step and no `land.sh`
    command.
@@ -91,7 +91,6 @@ import json
 from deploy_tools.land_lib.detach import batch_log_dir
 from dev.fanout_lib.batch_state import RAN_NOTHING
 from dev.fanout_lib.branch_pr import OwnPr, needs_input_report, worktree_own_pr
-from dev.fanout_lib.brief import lands
 from dev.fanout_lib.review.batch_run import BatchRun, drops_hooks
 from dev.fanout_lib.review.review_prompts import (
     apply_prompt,
@@ -108,9 +107,9 @@ from dev.fanout_lib.review.review_ci import (
     left_to_a_person,
     needs_input,
     operator_held,
+    pipeline_lands,
     pr_head,
     ready_gate,
-    server_lands,
 )
 from dev.fanout_lib.land_result import last_verdict
 from dev.fanout_lib.review.ci_resume import repair
@@ -220,9 +219,7 @@ class Pipeline(BatchRun):
         self.save()
         # A PR this pipeline or a person lands stays a draft, since `land.sh` gives it its one CI
         # run. Any other is marked ready, since a draft gets no CI.
-        lands_it = held is None and (
-            lands(self.host, self.target.repo) or server_lands(self, self.record.head)
-        )
+        lands_it = held is None and pipeline_lands(self, self.record.head)
         waits = not lands_it and not self.record.person_lands
         ready = ready_gate(self) if waits else None
         final = held or ready
@@ -274,7 +271,7 @@ class Pipeline(BatchRun):
 
     def _unpushed(self) -> dict | None:
         """A `needs input:` report when the PR's head is not the head the last review read."""
-        # `server_lands` compares the two heads for these batches.
+        # `pipeline_lands` compares the two heads for these batches.
         if awaits_ci(self.host, self.target):
             return None
         behind = self._behind()

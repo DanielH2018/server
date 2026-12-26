@@ -360,7 +360,9 @@ Examples:
   itself. A new key therefore adds a new line and leaves the old one, which you remove from
   each host's `authorized_keys` by hand once the new version installs.
   `hosts/tests/host_config/test_ssh_machine_keys_pinned.py` names the hosts each key logs in
-  to.
+  to. daniel-box's key also logs in as the `claude` agent user on daniel-box and daniel-server.
+  `claude-agent-setup` writes that user's whole `authorized_keys`, so the new version replaces
+  the old line there.
 - `authelia_oidc_rsa_key_content`: generate a new RSA private key in PEM form, such as with
   `openssl genrsa 4096`, and pipe it into `secret.py set`. The value is multi-line, so it has a
   Secret of its own, `authelia-oidc-jwk`, rendered from

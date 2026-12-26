@@ -405,8 +405,8 @@ def test_every_outside_secret_declares_the_keys_its_owning_role_renders(fleet):
         )
 
 
-def test_the_outside_role_test_resolves_peanuts_three_references(fleet):
-    """peanut is the named member: two `secretKeyRef`s and a `secretName` volume."""
+def test_the_outside_role_test_resolves_both_kinds_of_peanut_reference(fleet):
+    """peanut is the named member: it reads its Secret by `secretKeyRef` and as a volume."""
     (deployment,) = [
         obj
         for t in fleet.tags
@@ -417,15 +417,16 @@ def test_the_outside_role_test_resolves_peanuts_three_references(fleet):
     template = any_pod_template(deployment)
     assert template is not None
     assert pod_references(template) == {("Secret", "peanut-secrets")}
-    named = [
+    by_env = {
         env["valueFrom"]["secretKeyRef"]["name"]
         for c in template["spec"]["containers"]
         for env in c.get("env") or []
         if "secretKeyRef" in (env.get("valueFrom") or {})
-    ] + [
+    }
+    by_volume = {
         v["secret"]["secretName"] for v in template["spec"]["volumes"] if "secret" in v
-    ]
-    assert named == ["peanut-secrets"] * 3
+    }
+    assert by_env == by_volume == {"peanut-secrets"}
     assert outside_references(fleet, {"peanut"}) == []
 
 

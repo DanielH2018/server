@@ -181,6 +181,8 @@ ALLOWED = {
         "core/queue_machine",
         "core/queue_state",
     },
+    # The check the PR body leaves for after the deploy, which a settled end repeats.
+    "owed_check": {"landing", "gh_read"},
     # The read that ends --await-merge on a check GitHub never finishes.
     "stuck_checks": {"landing", "gh_read"},
     # The read that ends --await-merge on a merge refused while a required check has failed.
@@ -264,6 +266,7 @@ ALLOWED = {
         "outcome",
         "batch",
         "merge",
+        "owed_check",
         "turn",
         "slots",
         "classify",

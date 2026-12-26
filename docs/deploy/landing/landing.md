@@ -584,8 +584,8 @@ the landing, and a re-run checks the new head. `--verdict-file <path>` writes `P
 the landing's result line and a `cause=` line, for a unit to hand on to the agent that started
 it (`land_lib/outcome.py:VerdictFile`). A landing
 that sets neither setting is unchanged, and `--any-author` lifts neither.
-`homelab-claude-land@<n>.service` (the `claude-code` component's template, shipped in daniel-box's
-host package) sets all four for the `claude` agent user's PRs, and a polkit rule lets that user
+`homelab-claude-land@<n>.service` (the `claude-code` component's template, shipped in the host
+packages of daniel-box and daniel-server) sets all four for the `claude` agent user's PRs, and a polkit rule lets that user
 start it and do nothing else. That user's profile sets `LAND_HANDOFF_UNIT=homelab-claude-land`,
 so its own `land.sh` starts the unit and reports the
 unit's verdict line and exit code as its own (`land_lib/handoff.py`).
@@ -605,6 +605,13 @@ seconds for GitHub to catch up, and closes any issue still open. It leaves an is
 after the merge and an issue in another repo open. A failed read or close keeps the verdict token
 and the exit code, and its message and remedy end the `VERDICT:` line's detail. `cc-wait land`
 prints that line, through a lander unit too. A PR merged without `land.sh` gets no such check.
+
+**A settled landing repeats the check the PR body leaves for after the deploy.** The PR
+template's `Check after the deploy:` line says how to exercise the change itself, which the
+health gate cannot see. `land_lib/owed_check.py` reads the text up to the next heading and ends
+the `VERDICT: settled` detail with `check owed: <text>`, so the session that lands a PR sees it
+when another one wrote the body. A body with no such line, or with `none`, adds nothing. A
+failed read says so and keeps the verdict.
 
 **Open the PR with `--fill` and a body file — the same evasion, one command earlier.**
 The worktree-containment check judges a command on its TEXT, so `gh pr create --title "…"` is
@@ -783,7 +790,8 @@ because nothing applies a setup role on its own.
 merged work is not swept in. `gh` paginates that list at 100 files, so it falls back to
 the diff from `--since` to the merge commit when the count disagrees — the only reason `--since`
 exists. That range is wider than the PR, which is the safe direction, and the promotion's changed
-set still names the k8s tags it gates. `--tags` overrides the scope entirely.
+set still names the k8s tags it gates. `--tags` replaces the tags the PR's paths derive, and
+the changed set's own tags still join it.
 
 ### Which landings wait on promotion
 
@@ -827,6 +835,13 @@ Instead it reads the cluster every 30 seconds:
   first parent (`scripts/deploy_tools/changed_set.py`). A file that is missing or unreadable
   widens the wait to every Kustomization, and the progress line says so. `sha-<merge commit>`
   is usually not published when the wait starts, so the wait widens until it is.
+- **A service master has since removed.** A re-run landing can expect a Kustomization that a
+  later commit removed, and which therefore never returns. Once `homelab` has settled on R, the
+  wait leaves out each expected name the cluster lacks and R's own `digests.json` does not list
+  (`scripts/deploy_tools/tests/promote/test_promote_land_wait.py::test_a_service_the_applied_bundle_no_longer_lists_is_not_waited_on`).
+  The health gate leaves its tag out too, and the `promoted:` line names it. A name R lists and
+  the cluster lacks keeps the wait going, because the promotion failed to create it. So does any
+  absent name while R's `digests.json` cannot be read.
 - **`settled`.** Every expected Kustomization is Ready, and its
   `status.lastAppliedOriginRevision` names the merge commit or a commit R that descends from
   it. When the changed set holds `soak`, as it does whenever it holds a tag, R must also carry
@@ -1045,8 +1060,10 @@ A field the landing never reached reads `-`.
       after its retries, before anything merged. GitHub never answered or refused the
       caller's rate, so the PR needs no fix and `next=rerun`. A 4xx answer carries no cause,
       and neither does a read that fails once the PR has merged.
-    - `needs-approval` beside `refused`: the landing policy needs the operator's approval,
-      and the operator's latest review does not approve the head, so `next=operator`.
+    - `needs-approval` beside `refused` and exit 77: the landing policy needs the operator's
+      approval, and the operator's latest review does not approve the head, so
+      `next=operator`. No other ending exits 77, so `homelab-claude-land@<n>.service` lists
+      it in `SuccessExitStatus=` and ends inactive, not failed.
 - `sha` is the merge commit's first 8 characters, and `merge` is the whole commit. A landing
   that merged nothing prints `-` for both.
 - `tags` counts the tags the landing waited on. After the promotion wait that is every tag

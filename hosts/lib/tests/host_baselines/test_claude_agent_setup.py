@@ -25,6 +25,8 @@ KUBECONFIG = (
 
 __all__ = ["rendered"]
 
+LOGIN_KEY = 'from="10.0.0.215",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 ubuntu\n'
+
 
 @pytest.fixture
 def agent_home(rendered):
@@ -49,6 +51,7 @@ def agent_home(rendered):
         "ssh-config",
     ):
         (paths["templates"] / name).write_text(f"{name}\n")
+    (paths["templates"] / "authorized_keys").write_text(LOGIN_KEY)
     (paths["operator_home"] / ".kube").mkdir(parents=True)
     (paths["operator_home"] / ".kube" / "config").write_text(KUBECONFIG)
     shutil.rmtree(paths["dryrun_token"].parent, ignore_errors=True)
@@ -177,17 +180,35 @@ def test_a_link_at_a_file_the_setup_writes_is_replaced_and_its_target_left_alone
     assert (agent_home["home"] / ".profile").read_text() == "profile\n"
 
 
-def test_a_link_at_the_login_the_setup_removes_is_removed_and_its_target_left_alone(
+def test_a_link_at_the_login_keys_is_replaced_and_its_target_left_alone(
     rendered, agent_home
 ):
-    # daniel-box leaves the peer login off, so the setup removes the file.
     login = agent_home["home"] / ".ssh" / "authorized_keys"
     login.parent.mkdir()
     os.symlink(agent_home["decoy"] / "keep", login)
     result = run_setup(rendered)
     assert result.returncode == 0, result.stderr
-    assert not login.is_symlink() and not login.exists()
+    assert not login.is_symlink() and login.read_text() == LOGIN_KEY
     assert untouched(agent_home["decoy"])
+
+
+@pytest.mark.parametrize(
+    "keys",
+    [
+        "",
+        LOGIN_KEY + "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 unpinned\n",
+        LOGIN_KEY + 'from="10.0.0.215",restrict \n',
+    ],
+    ids=["no line", "an unpinned key", "a blank key"],
+)
+def test_the_setup_refuses_login_keys_that_are_not_all_pinned_and_restricted(
+    rendered, agent_home, keys
+):
+    (agent_home["templates"] / "authorized_keys").write_text(keys)
+    result = run_setup(rendered)
+    assert result.returncode != 0
+    assert "authorized_keys holds a line" in result.stderr
+    assert not (agent_home["home"] / ".ssh" / "authorized_keys").exists()
 
 
 def test_a_link_to_a_login_replaces_a_file_or_a_link_and_leaves_the_old_target_alone(

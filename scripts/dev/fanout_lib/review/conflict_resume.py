@@ -25,7 +25,7 @@ resume that pushed nothing and a batch with no session to resume all end `needs 
 with the conflicting files named.
 
 A daniel-server batch that lands its own draft takes the same path. Its rebased head is put
-to `review_ci.server_lands` again, as a CI fix's head is. A head that check holds is left
+to `review_ci.pipeline_lands` again, as a CI fix's head is. A head that check holds is left
 reviewed and unlanded, and the report carries the command that lands it.
 
 A BATCH THAT HAS ENDED. A PR the pipeline did not land is landed by hand after its unit has
@@ -38,13 +38,12 @@ from functools import partial
 
 
 from dev.fanout_lib.review.batch_run import BatchRun
-from dev.fanout_lib.brief import lands
 from dev.fanout_lib.review.delta_confirm import split_confirmed
 from dev.fanout_lib.review.review_ci import (
     land_draft,
     left_to_a_person,
+    pipeline_lands,
     pr_head,
-    server_lands,
 )
 from dev.fanout_lib.review.review_land import (
     LAND_MARGIN_S,
@@ -144,7 +143,7 @@ def resolve(pipe: BatchRun, landing: Landing) -> tuple[Landing, dict | None]:
     for one that ran after the batch had ended. `pipe.record` names the PR and the head the
     last review read, and `pipe.session` the implementer's session.
 
-    A PR this host's pipeline does not land (`review_ci.server_lands`) stops at its reviewed
+    A PR this host's pipeline does not land (`review_ci.pipeline_lands`) stops at its reviewed
     head, and the report says what comes next (`review_land.left_reviewed`).
 
     Returns the landing that ended last, and the `needs input:` report that ends the batch
@@ -177,7 +176,7 @@ def resolve(pipe: BatchRun, landing: Landing) -> tuple[Landing, dict | None]:
     held = _review(pipe, files, before, after)
     if held:
         return landing, held
-    if not lands(pipe.host, pipe.target.repo) and not server_lands(pipe, after):
+    if not pipeline_lands(pipe, after):
         return landing, left_reviewed(
             record.pr, "conflict resolution", after, record.land_hold
         )

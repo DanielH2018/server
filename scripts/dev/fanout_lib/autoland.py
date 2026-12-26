@@ -1,19 +1,19 @@
-"""Say who each finished daniel-server fan-out batch's open PR waits on. It lands nothing.
+"""Say who each finished fan-out batch's open PR waits on. It lands nothing.
 
-WHY. A daniel-server batch lands its own PR when its review pipeline can
-(`review/review_ci.py:server_lands`). A PR the pipeline did not land waits for the session that
+WHY. A daniel-server batch, and a batch of the agent user on either host, lands its own PR when
+its review pipeline can (`review/review_ci.py:pipeline_lands`). A PR the pipeline did not land waits for the session that
 coordinates the batch, which runs `land.sh`. This command runs on daniel-box from
 `homelab-claude-fanout-server-lander.timer`, judges each such PR and prints one line for it, and
 `place status` reads those lines back through `lander_read.py`. The unit, this subcommand and the
 state directory keep the name they had when the command also landed PRs: the unit ships in a host
 package and the code in the checkout, so a rename would fail each pass between the two.
 
-THE RULE has two halves, both in `problems`. The review record that daniel-server
-wrote (`~/.local/state/fanout-review/<batch>-<stamp>.json`, read in ONE ssh call because
-`ufw limit ssh` rejects 6 connections in 30 seconds) must show a batch that was reviewed, ended
+THE RULE has two halves, both in `problems`. The review record the batch
+wrote (`~/.local/state/fanout-review/<batch>-<stamp>.json`, read in ONE ssh call per login in
+`LOGINS` because `ufw limit ssh` rejects 6 connections in 30 seconds) must show a batch that was reviewed, ended
 `pr`, passed its CI gate, and left no finding. A `--no-review` batch writes no record, so no pass
 names it. The PR read from GitHub must then still be the one the record reviewed: open, on
-`worktree-fanout-<batch>`, at the head the record names, with no operator step in its body. A PR
+the batch's own branch, at the head the record names, with no operator step in its body. A PR
 that passes both halves is its coordinator's to land with no further check.
 
 THE WAITING GAUGE. A pass also writes what waits on a person (`operator_waits.py`).
@@ -26,9 +26,9 @@ THE COORDINATOR CHECK. Each pass ends with `coordinators.report`, which pages th
 for a coordinator project whose session is gone while a batch waits on it. It logs a line per
 change and never changes the exit status either.
 
-DECIDED: a daniel-server that cannot be read is a logged line and exit 0, not a failure,
-because the host is off for reboots and maintenance. A failed GitHub read exits 1, because it
-means this host's own credentials broke.
+DECIDED: a login that cannot be read is a logged line and exit 0, not a failure, because a host is
+off for reboots and maintenance. A failed GitHub read exits 1, because it means this host's own
+credentials broke.
 """
 
 import json
@@ -45,6 +45,7 @@ from dev.findings_lib.boundaries import FindingsTools
 from dev.findings_lib.gh_calls import load_issues
 from dev.findings_lib.issue_model import Issue
 from dev.fanout_lib import coordinators, operator_hold, operator_waits, own_surface
+from dev.fanout_lib.account import AGENT, AGENT_HOSTS
 from dev.fanout_lib.clean import sweep_runs
 from dev.fanout_lib.lander_read import ELIGIBLE, INELIGIBLE
 from dev.fanout_lib.launch_gates import LOCAL_HOST, live_batch_cap
@@ -55,6 +56,8 @@ from lib.cli_help import ArgumentParser
 from lib.gh import gh
 
 SERVER_HOST = "daniel-server"
+# Where the batches this command judges leave their records.
+LOGINS = (SERVER_HOST, *(AGENT.login(host) for host in AGENT_HOSTS))
 # Records older than this are not read. A PR that waited longer than two days has a reason.
 RECORD_WINDOW_S = 48 * 3600
 READ_TIMEOUT_S = 30.0
@@ -66,7 +69,7 @@ PR_FIELDS = (
     "number,headRefName,headRefOid,baseRefName,body,author,files,isCrossRepository"
 )
 
-# Runs on daniel-server with `python3 -I -`, so nothing needs shell quoting.
+# Runs at each login with `python3 -I -`, so nothing needs shell quoting.
 READER = f"""\
 import json, pathlib, time
 d = pathlib.Path.home() / ".local" / "state" / "fanout-review"
@@ -102,15 +105,17 @@ class Boundaries:
     """Every process boundary this command crosses, so a test replaces one field.
 
     Attributes:
-        tools: the fan-out transport; `tools.run` is the one ssh call to daniel-server.
+        tools: the fan-out transport; `tools.run` is the one ssh call to each login.
+        logins: where the review records are read.
         open_prs: the open PRs of the repo, as `gh pr list --json PR_FIELDS` decodes them.
-        local_records: daniel-box's own recent review records, for the waiting gauge.
+        local_records: this user's own recent review records on daniel-box, for the waiting gauge.
         clock: the epoch second now.
         testpaths_only: whether the PR at this head changes `pyproject.toml` only in `testpaths`.
         clean: clean every landed batch's worktree, given the branches of the open PRs.
     """
 
     tools: Tools = field(default_factory=Tools)
+    logins: Sequence[str] = LOGINS
     open_prs: Callable[[], list[dict]] = lambda: read_open_prs()
     local_records: Callable[[], list[dict]] = lambda: operator_waits.read_local_records(
         READER
@@ -208,6 +213,23 @@ def _record_problem(rec: dict, pr: dict) -> str:
     return ""
 
 
+def read_records(
+    tools: Tools, login: str, out: Callable[[str], None]
+) -> list[dict] | None:
+    """The recent review records at `login`, or None having printed why they were not read."""
+    try:
+        proc = tools.run(login, "python3 -I -", READ_TIMEOUT_S, READER)
+        if proc.returncode != 0:
+            raise OSError(f"exit {proc.returncode}: {tail(proc.stderr)}")
+        records = json.loads(proc.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        out(f"{login} records unreadable, its PRs not judged: {tail(str(exc))}")
+        return None
+    return (
+        [r for r in records if isinstance(r, dict)] if isinstance(records, list) else []
+    )
+
+
 def tail(text: str) -> str:
     return " ".join(text.split())[-300:]
 
@@ -222,24 +244,20 @@ def run(
     """One pass: read, then judge every candidate PR and print one line for each.
 
     Returns the exit code, 0 or 1 when GitHub could not be read, and the rulings: PR number to
-    why it is ineligible, "" for an eligible one, or None when a source could not be read. With `gauge`, a pass that read both sources
-    also writes the waiting gauge there (`fanout_lib/operator_waits.py`). A dry run writes
-    nothing and sweeps nothing.
+    why it is ineligible, "" for an eligible one, or None when GitHub or every login could not
+    be read. With `gauge`, a pass that read every source also writes the waiting gauge there
+    (`fanout_lib/operator_waits.py`). A dry run writes nothing and sweeps nothing.
     """
-    try:
-        proc = b.tools.run(SERVER_HOST, "python3 -I -", READ_TIMEOUT_S, READER)
-        if proc.returncode != 0:
-            raise OSError(f"exit {proc.returncode}: {tail(proc.stderr)}")
-        records = json.loads(proc.stdout)
-    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
-        out(f"{SERVER_HOST} records unreadable, nothing judged: {tail(str(exc))}")
+    read = [read_records(b.tools, login, out) for login in b.logins]
+    records = [rec for recs in read if recs is not None for rec in recs]
+    if all(recs is None for recs in read):
         return 0, None
     try:
         prs = {int(p["number"]): p for p in b.open_prs()}
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
         out(f"GitHub unreadable, nothing judged: {tail(str(exc))}")
         return 1, None
-    newest = newest_per_pr(records if isinstance(records, list) else [])
+    newest = newest_per_pr(records)
     candidates = {n: r for n, r in newest.items() if n in prs}
     out(f"{len(newest)} PRs in the last records, {len(candidates)} still open")
     ruled = {str(n): b.judge(r, prs[n]) for n, r in sorted(candidates.items())}
@@ -248,7 +266,7 @@ def run(
         out(f"#{number} batch {candidates[int(number)].get('batch')}: {ruling}")
     if dry_run:
         return 0, ruled
-    if gauge is not None:
+    if gauge is not None and None not in read:
         write_waits(b, candidates, prs, gauge, out, state / operator_waits.STAMPS_FILE)
     clean_landed(b, state, prs, out)
     return 0, ruled

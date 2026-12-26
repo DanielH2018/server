@@ -233,7 +233,7 @@ claude_code_agent_is_primary: true
 
 # Lands PR <n> as sys_user; the agent user may start the unit and nothing else.
 # False removes the rule, the unit and the approval list; a landing already running finishes.
-claude_code_lander_enabled: false
+claude_code_lander_enabled: true
 # Pins are literals in templates/claude-land-pins.j2: a template's own assignment outranks
 # inventory.
 # The approval list is literal in claude-land-approval-paths.j2, so inventory cannot override it.

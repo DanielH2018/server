@@ -80,7 +80,7 @@ k3s_longhorn_snapshot_data_integrity: enabled
 # `0 0 */7 * *` is a day-of-month step (UTC): 1st, 8th, 15th, 22nd, 29th. To fire early, land a
 # one-shot daily minute, then revert.
 # Never use `*/N`: a stranded full-hash schedule risks OOM-killing the storage control plane.
-k3s_longhorn_snapshot_data_integrity_cronjob: "0 0 */7 * *"
+k3s_longhorn_snapshot_data_integrity_cronjob: "5 16 * * *"
 
 # Whether a replica rebuild may skip a snapshot file when both copies hold the same stored checksum.
 # Quoted, because Longhorn reads "true" or "false" and a bare YAML true renders "True". To turn it

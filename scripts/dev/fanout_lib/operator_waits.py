@@ -5,8 +5,8 @@ counted them as they happened. Over 2026-10-13 to 10-18, 15 PRs idled more than 
 their first land attempt, 207h in all. Every one was opened between 21:00 and 05:00 UTC, and
 the lander held four of them about 10h each for touching its own surface.
 
-WHERE IT RUNS. `fanout.py land-server` already reads daniel-server's review records over one
-ssh call and the open PRs in one `gh` call, and `autoland.problems` already says why each PR
+WHERE IT RUNS. `fanout.py land-server` already reads daniel-server's review records and the
+agent user's, over one ssh call each, and the open PRs in one `gh` call, and `autoland.problems` already says why each PR
 is held. A timer of its own would repeat both reads against the `ufw limit ssh` budget. So
 the pass writes the gauge after it has judged every PR, from what it already read, plus one
 local read: daniel-box's own review records.
@@ -22,12 +22,11 @@ WHAT COUNTS. Only a reason that a person must clear:
 
 An eligible PR waits on the session that coordinates the batch and is not counted. So does a
 reason in `COORDINATOR_REASONS`: a head that moved since the review, a CI gate
-that did not pass, a record that ended `pr` with no completed review, and a batch that ran as an agent user,
-whose PR only a `land.sh` run as that user on daniel-box hands to the agent's lander. `reason_of` names those too, so
-`place status` reads them as `needs-input`, and the gauge leaves them out. A PR-based wait ends when its PR closes or merges, so a record
+that did not pass, and a record that ended `pr` with no completed review. `reason_of` names
+those too, so `place status` reads them as `needs-input`, and the gauge leaves them out. A PR-based wait ends when its PR closes or merges, so a record
 counts only while its PR is open. Its age runs from the record's save time, which is when
-the batch handed the PR over. On daniel-box, a batch lands its own PR whatever it touches,
-so a daniel-box record counts only as `needs-input` or `findings-remain`.
+the batch handed the PR over. On daniel-box, the operator's batch lands its own PR whatever it
+touches, so its record counts only as `needs-input` or `findings-remain`.
 
 DECIDED: issues held for the operator (`operator-assist`, `operator-only`) are not counted.
 They are parked for the operator by design, so their oldest age would always be the largest and
@@ -39,9 +38,9 @@ and `until` when a later pass sees it held for another reason or not at all. The
 how many waits are open; the stamps say which PR's wait ended when, and
 `scripts/dev/pipeline_timeline.py` joins them into `waited_h`. A stamp has the pass's resolution (10 minutes).
 
-A pass that could not read daniel-server or GitHub writes nothing. The file then ages, and
+A pass that could not read one of those records or GitHub writes nothing. The file then ages, and
 node-exporter's `node_textfile_mtime_seconds` shows that, where a write of zeros would
-report the server's waits as cleared.
+report the unread waits as cleared.
 """
 
 import json
@@ -65,7 +64,7 @@ REASONS = (
     "needs-input",
 )
 # Rulings each pass repeats until the batch's coordinator acts. Not gauge labels.
-COORDINATOR_REASONS = ("head-moved", "ci-gate", "review-incomplete", "agent-lands")
+COORDINATOR_REASONS = ("head-moved", "ci-gate", "review-incomplete")
 _PROBLEM_REASONS = (
     (
         re.compile(r"^it changes the lander's own surface|at the listing cap$"),
@@ -80,7 +79,6 @@ _PROBLEM_REASONS = (
     (re.compile(r"^the head moved since the review "), "head-moved"),
     (re.compile(r"^the CI gate did not pass "), "ci-gate"),
     (re.compile(r"^the review did not complete "), "review-incomplete"),
-    (re.compile(r"^the batch ran as the '[^']+' agent user"), "agent-lands"),
 )
 _BOX_REASONS = frozenset({"findings-remain", "needs-input"})
 _STAMP = re.compile(r"-(\d{8}T\d{6}Z)\.json$")
@@ -103,8 +101,8 @@ def reason_of(problem: str) -> str:
 def counted_reason(host: str, problem: str) -> str:
     """The reason the gauge counts `problem` under for `host` ("server" or "box"), else "".
 
-    Only a reason in `REASONS` counts. On daniel-box a batch lands its own PR whatever it
-    touches, so only the reasons in `_BOX_REASONS` hold it.
+    Only a reason in `REASONS` counts. "box" is a record of the operator's on daniel-box, whose
+    batch lands its own PR whatever it touches, so only the reasons in `_BOX_REASONS` hold it.
     """
     reason = reason_of(problem)
     if reason not in REASONS or (host == "box" and reason not in _BOX_REASONS):
@@ -132,8 +130,8 @@ def waits(
     """Each reason's wait start times.
 
     Args:
-        judged: (problem text, record) for each daniel-server PR still open.
-        box: (problem text, record) for each daniel-box PR still open.
+        judged: (problem text, record) for each PR `autoland.run` ruled on.
+        box: (problem text, record) for each PR of the operator's daniel-box batches still open.
     """
     out: dict[str, list[float]] = {r: [] for r in REASONS}
     for host, pairs in (("server", judged), ("box", box)):

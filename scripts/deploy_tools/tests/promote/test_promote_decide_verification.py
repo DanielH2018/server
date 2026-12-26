@@ -45,6 +45,18 @@ def _digests(unclassified: str = "u", **footprints: str) -> dict[str, bytes]:
     return bundle_files(body)
 
 
+def _sonarr_at_an_hour(**footprints: str) -> dict[str, bytes]:
+    """A bundle of bento-pdf at 10m and sonarr at 60m, each at its given footprint."""
+    flux = {
+        name: yaml.safe_dump(tag_kustomization(name, False, timeout))
+        for name, timeout in (("bento-pdf", "10m"), ("sonarr", "60m"))
+    }
+    return {
+        **_digests(**footprints),
+        **{f"flux/{name}.yaml": text.encode() for name, text in flux.items()},
+    }
+
+
 def _decide(world, monkeypatch, capsys, trigger: str = ""):
     """`decide` through the CLI with `--bundle-dir`, as the promote job runs it."""
     bundle_dir = world.tmp_path / "verify-input"
@@ -90,6 +102,26 @@ def test_a_promotion_hands_both_bundles_to_verify(world, monkeypatch, capsys):
     assert prod is not None
     assert json.loads(prod["digests.json"])["bento-pdf"]["footprint"] == "a"
     assert json.loads(target["digests.json"])["bento-pdf"]["footprint"] == "b"
+
+
+def test_a_promotion_after_a_kept_hold_waits_for_what_the_soak_judges(world):
+    """`prod` was left on a failed sonarr change, whose hold is cleared, and T changes
+    bento-pdf. The soak compares T with `last-good`, so it also waits for sonarr."""
+    good, held, *_, tip = world.commits
+    world.publish(good, files=_sonarr_at_an_hour(sonarr="a", bento_pdf="a"))
+    world.set_last_good(good)
+    world.set_prod(held, files=_sonarr_at_an_hour(sonarr="b", bento_pdf="a"))
+    world.transport.tags["held"] = digest_of(held)
+    world.publish(tip, files=_sonarr_at_an_hour(sonarr="b", bento_pdf="b"))
+    decision = promote.decide(_reads(world))
+    assert decision.verdict == "promote", decision.reason
+    bundle_dir = world.tmp_path / "verify-input"
+    promote.hand_off(decision, bundle_dir)
+    prod, target = verify_handoff.read_handoff(bundle_dir)
+    last_good = verify_handoff.read_last_good(bundle_dir)
+    expected = vp.expected_set(target, prod, last_good)
+    assert expected.names == {"homelab", "bento-pdf"}
+    assert expected.timeout_s > 60 * 60 > vp.expected_set(target, prod).timeout_s
 
 
 def test_a_failed_pull_of_sha_t_is_an_error_and_moves_nothing(

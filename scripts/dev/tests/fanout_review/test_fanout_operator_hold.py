@@ -1,7 +1,7 @@
 """A PR that waits on an operator ruling is landed by no pipeline and ruled ineligible.
 
 The daniel-box path is the review pipeline's own landing (`review_ci.land_draft`); the
-daniel-server path is `own_surface.pr_problems`, which `server_lands` and the ruling timer ask.
+daniel-server path is `own_surface.pr_problems`, which `pipeline_lands` and the ruling timer ask.
 
 Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_operator_hold.py
 """
@@ -110,8 +110,7 @@ def test_the_reviewers_operator_ruling_refuses_the_landing_and_reaches_the_lande
     assert held == operator_hold.REVIEW + ask
 
 
-def test_an_agent_users_batch_is_held_for_daniel_box_and_the_operators_is_not():
-    """Its branch and login match neither pin, so the reason names the host that can land it."""
+def test_an_agent_users_batch_lands_under_that_users_own_branch_and_login_only():
     # fact: docs/claude/sessions/claude-agent-user.md#The fan-out agent on daniel-server
     agent = {
         **LANDABLE,
@@ -119,10 +118,13 @@ def test_an_agent_users_batch_is_held_for_daniel_box_and_the_operators_is_not():
         "author": {"login": "claudemachineacct1"},
         "body": CLEAN,
     }
-    held = own_surface.pr_problems(agent, "1345")
-    assert held == own_surface.AGENT_HOLD.format("claude")
-    assert operator_waits.reason_of(held) == "agent-lands"
-    assert own_surface.pr_problems({**LANDABLE, "body": CLEAN}, "1345") == ""
+    assert own_surface.pr_problems(agent, "1345") == ""
+    operators_login = {**agent, "author": {"login": "DanielH2018"}}
+    assert "author" in own_surface.pr_problems(operators_login, "1345")
+    agents_login = {**LANDABLE, "author": {"login": "claudemachineacct1"}}
+    assert "author" in own_surface.pr_problems({**agents_login, "body": CLEAN}, "1345")
+    other = {**agent, "headRefName": "worktree-someone+fanout-1345"}
+    assert "head branch" in own_surface.pr_problems(other, "1345")
 
 
 def test_every_hold_reason_reads_as_an_operator_step():

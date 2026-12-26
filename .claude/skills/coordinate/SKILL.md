@@ -207,6 +207,9 @@ Land and re-land **only the PRs of your own runs**, without asking, inside `CLAU
 *When to wait*. A review batch lands its own draft on either host, so most PRs need nothing
 from you. `place status` names the ones that do.
 
+- **A `claude` batch's PR is landed as `claude`.** Use the ssh command `place status` prints. A
+  plain `land.sh` is for one that ended `refused` with cause `needs-approval`, after you have
+  read its whole diff (issue-fanout, *A PR of the `claude` user's*).
 - **A daniel-server PR its own batch did not land is yours**
   (`docs/claude/sessions/issue-claiming-and-fanout.md`, *Who lands a daniel-server batch's PR*). It reads
   `needs-input: #N is not landed` in `place status`, with the next step and the ruling a timer

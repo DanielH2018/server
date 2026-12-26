@@ -34,6 +34,7 @@ import sys as _sys
 from deploy_tools.land_lib.detach import UntrustedLogDir, batch_log_dir
 from dev.fanout_lib.brief import _snapshot_root, _worktree_path
 from dev.fanout_lib import operator_waits
+from dev.fanout_lib.account import AGENT_HOSTS
 from dev.fanout_lib.branch_pr import BranchPrs
 from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.record_store import STATE_DIR, saved_records
@@ -90,7 +91,7 @@ def stop_post(batch: str, target: Target) -> str:
         f"exec env PYTHONPATH={copy}/scripts "
         f"uv run --no-project --no-python-downloads --python {HEADLESS_PYTHON} "
         f"{script} --batch {batch} --unit {target.unit_prefix}-{batch} "
-        f"--branch {branch_name(batch)} --repo {target.repo} >>.fanout/notify.log 2>&1"
+        f"--branch {branch_name(batch, target.account)} --repo {target.repo} >>.fanout/notify.log 2>&1"
     )
     return shlex.quote(f'ExecStopPost=-/bin/sh -c "{command}"')
 
@@ -169,12 +170,12 @@ def gauge_counts(
 ) -> bool:
     """Whether the ruling timer's `needs-input` gauge carries the age of this stopped batch.
 
-    The gauge reads the operator user's review records and the open PRs. So it misses a batch of
-    another repo, an agent user's batch, a `--no-review` batch, and a batch whose PR is not
-    open. A batch that waits for an operator ruling is counted, but it is the operator's at
+    The gauge reads the operator's review records, the agent user's on each of `AGENT_HOSTS`, and
+    the open PRs. So it misses a batch of another repo, an agent user's batch on another host, a
+    `--no-review` batch, and a batch whose PR is not open. A batch that waits for an operator ruling is counted, but it is the operator's at
     once, so it reads as False too. So does a PR list GitHub did not return.
     """
-    if b.repo != SERVER or branch_prefix(b.branch):
+    if b.repo != SERVER or (branch_prefix(b.branch) and b.host not in AGENT_HOSTS):
         return False
     name, record = next(saved_records(state_dir, b.batch), ("", {}))
     saved = operator_waits.saved_at({"file": name})

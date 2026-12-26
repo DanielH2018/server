@@ -121,11 +121,11 @@ def default_log_dir() -> Path:
     return _user_log_dir()
 
 
-def _user_log_dir() -> Path:
+def _user_log_dir(user: str = "") -> Path:
     root = os.environ.get(LOG_ROOT_ENV)
-    if root:
+    if root and not user:
         return Path(root)
-    user = pwd.getpwuid(os.geteuid()).pw_name
+    user = user or pwd.getpwuid(os.geteuid()).pw_name
     return FALLBACK_LOG_DIR.with_name(f"{FALLBACK_LOG_DIR.name}-{user}")
 
 
@@ -133,7 +133,7 @@ class UntrustedLogDir(Exception):
     """A batch's log directory exists and is not a plain directory this user owns."""
 
 
-def batch_log_path(worktree: str | Path) -> Path:
+def batch_log_path(worktree: str | Path, user: str = "") -> Path:
     """Where the landings of the fan-out batch in `worktree` write their logs. Reads nothing.
 
     The directory is `<checkout>-fanout-<batch>` under the per-user landing directory, outside
@@ -145,11 +145,11 @@ def batch_log_path(worktree: str | Path) -> Path:
     landings alone. `$CLAUDE_JOB_DIR` is ignored: a reader on the dispatcher's side cannot
     know a batch session's job directory.
 
-    This names the path for a command that runs on another host. A reader on this host calls
-    `batch_log_dir`.
+    This names the path for a command that runs on another host, or as `user` when the batch
+    runs as another user. A reader on this host calls `batch_log_dir`.
     """
     path = Path(worktree)
-    return _user_log_dir() / f"{path.parent.parent.parent.name}-{path.name}"
+    return _user_log_dir(user) / f"{path.parent.parent.parent.name}-{path.name}"
 
 
 def batch_log_dir(worktree: str | Path) -> Path:
@@ -184,14 +184,16 @@ def trusted_dir_test(path: Path) -> str:
     return f"[ -d {quoted} ] && [ ! -L {quoted} ] && [ -O {quoted} ]"
 
 
-def fresh_batch_log_dir_command(worktree: str | Path) -> str:
+def fresh_batch_log_dir_command(worktree: str | Path, user: str = "") -> str:
     """The shell that gives a new batch an empty, private log directory.
+
+    `user` is as `batch_log_path` takes it.
 
     An existing directory is renamed to `<dir>.<UTC stamp>`, never deleted: it may hold the
     `merged after` line of a landed batch of the same name, and the `/tmp` age rule ages the
     renamed copy out as it does any other log.
     """
-    quoted = shlex.quote(str(batch_log_path(worktree)))
+    quoted = shlex.quote(str(batch_log_path(worktree, user)))
     return (
         f"{{ ! {{ [ -e {quoted} ] || [ -L {quoted} ]; }} || "
         f'mv {quoted} {quoted}."$(date -u +%Y%m%dT%H%M%SZ)"; }} && '

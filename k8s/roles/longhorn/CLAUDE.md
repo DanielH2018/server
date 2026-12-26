@@ -106,7 +106,8 @@ A bad apply here detaches volumes under every stateful service while host probes
     `tests/longhorn/test_longhorn_csi_secret_grant.py::test_the_patched_render_is_clean`
     fails a render in which the account still reads Secrets cluster-wide. Under
     `prune: false` the live objects stay until the operator deletes them (**operator-only**).
-- **The builder writes the Settings, the no-backup class and two NetworkPolicies**
+- **The builder writes the Settings, the no-backup class, two NetworkPolicies and one admission
+  policy with its binding**
   (`k8s/roles/longhorn/builder.py`; `docs/deploy/homelab-render.md`, *A role's builder*).
   - `settings` writes the nine `Setting` objects, each from one
     `k3s_longhorn_*` key in `defaults/main.yml`. Flux owns each Setting's `value`. longhorn-manager keeps its own
@@ -119,6 +120,7 @@ A bad apply here detaches volumes under every stateful service while host probes
     the manager's metrics port.
   - `ui_policy` writes the policy that admits Traefik and homepage's
     Longhorn widget to the UI, and nothing else.
+  - `instance_manager_tolerations` writes the admission policy of the next section.
 - **A DataEngineSpecific Setting's value is a JSON map serialised as a string.**
   `default-replica-count` and both `snapshot-data-integrity` Settings render
   `{"v1":"...","v2":"..."}` in the compact form the manager stores, so the render equals the
@@ -153,7 +155,40 @@ A bad apply here detaches volumes under every stateful service while host probes
 - **The v1 instance-manager has a CPU request and no memory request**. longhorn-manager
   builds its pod with only the CPU requirement, and no Setting, annotation or CR field carries
   memory. An admission mutation could add one but is rejected. The `DECIDED:` marker beside
-  `k3s_longhorn_csi_sidecar_memory_request` in `defaults/main.yml` has the reasons.
+  `k3s_longhorn_csi_sidecar_memory_request` in `defaults/main.yml` has the reasons. That ruling
+  covers `resources` alone, and the mutation in the next section touches no resource.
+
+## An instance-manager pod has no time limit on a lost node, and the operator deletes the policy
+
+- **`k8s/roles/longhorn/builder.py:instance_manager_tolerations` keeps the pod on a node that goes
+  away.** Kubernetes gives every pod 300 s on an unreachable node and then queues its deletion.
+  The kubelet carries that out when the node returns, and the volumes the pod serves abort while
+  in use. The policy removes `tolerationSeconds` from the pod's `not-ready` and `unreachable`
+  tolerations at creation.
+  `tests/longhorn/test_longhorn_instance_manager_tolerations.py::test_any_other_toleration_is_left_alone`
+  holds it to those two.
+- **A pod picks the policy up only when it is created.** Never restart or delete an
+  instance-manager pod to apply a change here, because that cuts off every volume it serves. The
+  weekly restart recreates both.
+- **The application pods still leave a lost node after their own 300 s.** The policy keeps the
+  engine alive for their unmount and nothing more.
+- **No pre-merge check compiles the expression.** `scripts/validate/cluster_dry_run.py` skips a
+  MutatingAdmissionPolicy, and the role's tests evaluate only the predicate. A CEL error fails
+  the Flux apply of this forward-only tag, so run a changed expression against a throwaway
+  `kube-apiserver` of the cluster's version first.
+- **`failurePolicy: Ignore` covers a failing expression, not every refusal.** In Kubernetes 1.37
+  an API server that has not loaded its OpenAPI schema yet can answer the create with a 503.
+  longhorn-manager retries the create after a backoff.
+- **Longhorn's `taint-toleration` setting is no substitute.** Longhorn documents it as not for
+  `kubernetes.io` keys, and it would also hold the CSI sidecar Deployments' pods on the
+  dead node.
+- **While the node is away its volumes read `unknown`, not `faulted`.** `LonghornVolumeDegraded`
+  excludes `unknown`, so `K8sNodeNotReady` is the alert for the outage.
+- **To remove the policy, land the revert before the delete**, or Flux applies it again. The tag
+  renders `prune: false`, so once the revert has promoted the operator deletes the binding and
+  then the policy (**operator-only**):
+  `sudo k3s kubectl delete mutatingadmissionpolicybinding,mutatingadmissionpolicy longhorn-instance-manager-tolerations`.
+  A running pod keeps its unlimited tolerations until it is recreated.
 
 ## Host tasks and the backup plane
 

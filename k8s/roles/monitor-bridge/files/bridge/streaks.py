@@ -41,7 +41,8 @@ class B2ProbeCache(TypedDict):
     """The B2 gate's last verdict and how long to hold it.
 
     `ttl` is chosen per outcome by `checks.b2.check_b2_reachable`: a billed answer from B2 holds
-    B2_PROBE_INTERVAL_S, a transport failure holds B2_TRANSPORT_RETRY_S. It seeds at 0, meaning
+    B2_PROBE_INTERVAL_S, or 0 for a first down one, and a transport failure holds
+    B2_TRANSPORT_RETRY_S. It seeds at 0, meaning
     "nothing is cached yet, probe now": the first cycle probes regardless, because `ts` is 0 and
     every real clock is further from it than any interval.
     """
@@ -94,6 +95,23 @@ def cached_success(
     return result
 
 
+def confirmed(state: "State", check: str, ok: bool) -> bool:
+    """Whether a throttled check may cache the verdict it just read.
+
+    An up verdict may be cached, and so may a down one that follows another. The first down
+    verdict may not, so the next cycle reads the source again before the rule's `for:` ends.
+    Without that second read, one refused request would stay down for the whole cache time.
+
+    Args:
+      state: Holds the consecutive-down count, which this call advances or resets.
+      check: The check's name.
+      ok: The verdict just read. Call this once per read, never for a cached verdict.
+    """
+    count = 0 if ok else state.down_streaks.get(check, 0) + 1
+    state.down_streaks[check] = count
+    return count != 1
+
+
 def _never_probed() -> ProbeCache:
     return {"ts": None, "ok": True, "msg": ""}
 
@@ -104,7 +122,7 @@ class State:
 
     Attributes:
       down_streaks: Consecutive-down count per check name, advanced through `down_streak()` and
-        reset to 0 by each check on an `ok` result.
+        reset to 0 by each check on an `ok` result, or through `confirmed()`.
       n8n_streaks: Per-workflow consecutive-failure streaks (`checks.service.check_n8n`).
       b2_probe: The B2 gate's cache (`checks.b2.check_b2_reachable`).
       b2_storage: When the last completed B2 listing ran and its verdict, or None before the

@@ -89,16 +89,18 @@ def _facts(stdout: str) -> dict[str, dict[str, str]]:
 
 
 def board(batches: Sequence[Batch], tools: Tools) -> list[BoardRow]:
-    """One row per batch, read with one call per host.
+    """One row per batch, read with one call per login.
 
-    A host that times out, or whose reply carries no board block, gives each of its batches
+    A login that times out, or whose reply carries no board block, gives each of its batches
     `unread`.
     """
     rows = []
-    for host in sorted({b.host for b in batches}):
-        mine = [b for b in batches if b.host == host]
+    for login in sorted({b.login for b in batches}):
+        mine = [b for b in batches if b.login == login]
         try:
-            stdout = tools.run(host, board_command(mine), STATUS_TIMEOUT_S, None).stdout
+            stdout = tools.run(
+                login, board_command(mine), STATUS_TIMEOUT_S, None
+            ).stdout
         except subprocess.TimeoutExpired:
             stdout = ""
         facts = _facts(stdout)

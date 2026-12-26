@@ -53,7 +53,7 @@ from dev.fanout_lib.batch_state import RAN_NOTHING
 from dev.fanout_lib.land_result import FINISHED_VERDICTS, last_verdict, reland_command
 from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.review.api import MERGE_CONFLICT, PR_CI_RED
-from dev.fanout_lib.target import SERVER, SERVER_TARGET
+from dev.fanout_lib.target import SERVER, SERVER_TARGET, server_target
 from dev.fanout_lib.transport import Tools, registered_keys
 from dev.fanout_lib.unit_state import unit_props_command
 from lib.cli_help import error
@@ -155,7 +155,7 @@ class Resumable:
 def read_command(b: Batch) -> str:
     """One call on the batch's host: unit state, worktree, own landing log, conflicting files."""
     git = f"git -C {b.worktree}"
-    logs = detach.batch_log_path(b.worktree)
+    logs = detach.batch_log_path(b.worktree, b.user)
     return (
         f"{unit_props_command(b)}; "
         f"echo '--- tree'; test -d {b.worktree}/.fanout && echo standing; "
@@ -262,7 +262,7 @@ def resumable(
         dirs: where landings run outside the unit write on this host; `log_dirs()` by
             default. A test passes its own.
     """
-    name = f"{b.batch} on {b.host}"
+    name = f"{b.batch} on {b.login}"
     relaunch = (
         f"`fanout.py place launch --batch {','.join(str(n) for n in b.issues)}`, which "
         f"finishes the open PR on {b.branch} when one is left"
@@ -278,7 +278,7 @@ def resumable(
             "land.sh verdict to resume on; bring its branch up to date with that repo's tools"
         )
     try:
-        proc = tools.run(b.host, read_command(b), READ_TIMEOUT_S, None)
+        proc = tools.run(b.login, read_command(b), READ_TIMEOUT_S, None)
     except subprocess.TimeoutExpired:
         return f"{name}: the read of its host timed out; run the same command again"
     head, sections = _sections(proc.stdout)
@@ -327,7 +327,7 @@ def resumable(
         own = sections.get("landing", "").strip()
         if own:
             path, _, text = own.partition("\n")
-            logs.append(LandingLog(f"{b.host}:{path}", text))
+            logs.append(LandingLog(f"{b.login}:{path}", text))
     files = conflicting(sections.get("conflicts", ""))
     if logs:
         last = max(logs, key=lambda entry: entry.stamp)
@@ -343,10 +343,11 @@ def resumable(
     else:
         return (
             f"{name}: found no landing log for #{pr}, in "
-            f"{b.host}:{detach.batch_log_path(b.worktree)} "
+            f"{b.login}:{detach.batch_log_path(b.worktree, b.user)} "
             f"or under {', '.join(str(d) for d in dirs)}, and its branch merges cleanly "
             f"with {SERVER_TARGET.base}; "
-            f"name the log with --log <path>, or land the PR with `{reland_command(pr)}` "
+            "name the log with --log <path>, or land the PR with "
+            f"`{reland_command(pr, b.account)}` "
             "once a person has cleared any hold in the batch's last report"
         )
     # A unit killed before it reports leaves the last run's report in place.
@@ -365,25 +366,26 @@ def resumable(
     return Resumable(b, url, line, landed)
 
 
-def resume_command(batch: str, unit: str, rung: sizing.Rung = sizing.DEFAULT) -> str:
-    """The one call that restarts this repo's finished `batch` for a merge conflict.
+def resume_command(b: Batch, rung: sizing.Rung = sizing.DEFAULT) -> str:
+    """The one call that restarts `b`, a finished batch of this repo, for a merge conflict.
 
     It clears a failed unit of the same name, replaces the batch's snapshot with master's
     `RESUME_SNAPSHOT_PATHS`, writes its own stdin to `launch.RESUME_REQUEST`, and starts the unit
     `launch.launch` would with `launch.RESUME_FLAG`. It makes no worktree and removes none.
     """
-    wt = launch_mod.worktree_path(batch)
+    target = server_target(b.account)
+    wt = launch_mod.worktree_path(b.batch, target)
     return " && ".join(
         [
-            f"{{ systemctl --user reset-failed {unit} 2>/dev/null; "
+            f"{{ systemctl --user reset-failed {b.unit} 2>/dev/null; "
             f"rm -rf {launch_mod.snapshot_root(wt)}; }}",
-            launch_mod.snapshot_command(
-                batch, SERVER_TARGET, paths=RESUME_SNAPSHOT_PATHS
-            ),
+            launch_mod.snapshot_command(b.batch, target, RESUME_SNAPSHOT_PATHS),
             launch_mod._step(
                 f"cat > {wt}/{launch_mod.RESUME_REQUEST}", "request write"
             ),
-            launch_mod.systemd_run_command(batch, review=True, rung=rung, resume=True),
+            launch_mod.systemd_run_command(
+                b.batch, target, review=True, rung=rung, resume=True
+            ),
         ]
     )
 
@@ -397,9 +399,7 @@ def resume_batch(tools: Tools, b: Batch, request: str, rung: sizing.Rung) -> Non
         launch.LaunchError: the call failed or timed out. The worktree and its branch are left as
             they were, whichever step failed.
     """
-    proc = launch_mod._run(
-        tools, b.host, resume_command(b.batch, b.unit, rung), request, "resume"
-    )
+    proc = launch_mod._run(tools, b.login, resume_command(b, rung), request, "resume")
     if proc.returncode != 0:
         step = launch_mod._attribute_failure(proc.stderr) or "resume command"
         raise launch_mod.LaunchError(
@@ -481,18 +481,21 @@ def _resume_locked(
     good = readings(tools, registered, [b.host], root)
     if isinstance(good, int):
         return good
-    if placement([b.batch], good, b.host, root, tools.multiplexed()) is None:
+    placed = placement(
+        [b.batch], good, b.host, root, tools.multiplexed(), lambda *_: b.user
+    )
+    if placed is None:
         return FANOUT_PLACE_NOTHING_PLACED
     try:
         resume_batch(tools, b, found.request, sizing.by_name(b.rung))
     except launch_mod.LaunchError as exc:
-        error(" ".join(f"{b.batch} on {b.host}: {exc}".split()))
+        error(" ".join(f"{b.batch} on {b.login}: {exc}".split()))
         return FANOUT_PLACE_FAILED
     resumed = found.batch.resumed_for_conflict()
     run.batches[index] = resumed
     manifest_mod.save(run, root=root)
     print(
-        f"run {run.run_id}: resumed {b.batch} on {b.host} for {found.pr} "
+        f"run {run.run_id}: resumed {b.batch} on {b.login} for {found.pr} "
         f"(resume {resumed.conflict_resumes} of {MAX_RESUMES}); "
         f"wait with cc-wait fanout {run.run_id}"
     )

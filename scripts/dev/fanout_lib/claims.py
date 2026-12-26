@@ -189,8 +189,8 @@ def claim_batch_branch(
         None when every issue was claimed, else the reason to report.
     """
     numbers = [str(n) for n in issues]
-    common = ["--worktree", branch_name(batch), "--repo", target.repo]
-    common += ["--continues", branch_name(batch)]
+    branch = branch_name(batch, target.account)
+    common = ["--worktree", branch, "--repo", target.repo, "--continues", branch]
     launcher = ["--launched-by", orchestrator] if orchestrator else []
     try:
         claimed = tools.findings(["claim", *numbers, *common, *launcher])
@@ -214,7 +214,7 @@ def release_batch_branch(
         "release",
         *(str(n) for n in issues),
         "--worktree",
-        branch_name(batch),
+        branch_name(batch, target.account),
         "--repo",
         target.repo,
         "--reason",
@@ -249,7 +249,7 @@ def claim_all(tools: Tools, batches: dict[str, list[int]], target: Target) -> in
 
 
 def claim_batch(
-    tools: Tools, batch: str, issues: list[int], holder: str
+    tools: Tools, batch: str, issues: list[int], holder: str, target: Target
 ) -> tuple[str, list[int], bool]:
     """Claim one batch's issues, dropping the refused ones and renaming the batch to match.
 
@@ -261,7 +261,7 @@ def claim_batch(
         issues, and whether any was dropped. An empty `claimed` means launch nothing.
     """
     claimed, refusals = claim_for_orchestrator(
-        tools, issues, holder, branch_name(batch)
+        tools, issues, holder, branch_name(batch, target.account)
     )
     for reason in refusals:
         warn(f"{batch}: dropped {reason}")

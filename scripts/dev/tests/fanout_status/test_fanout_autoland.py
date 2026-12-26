@@ -19,9 +19,7 @@ from dev.fanout_lib.autoland import Boundaries
 from dev.fanout_lib.lander_read import ELIGIBLE
 
 HEAD = "a" * 40
-CLEAN_BODY = (
-    "## What changed, and why\n\nFixes it.\n\n## Deploy\n- [ ] Deployed after merge\n"
-)
+CLEAN_BODY = "## What changed, and why\n\nFixes it.\n\n## Verification\n\n**Check after the deploy:** none\n"
 
 
 def _record(number=5001, **over):
@@ -64,6 +62,7 @@ class _Pass:
             tools=self.tools,
             open_prs=lambda: prs,
             clean=lambda tools, open_branches, out: self.swept.append(open_branches),
+            logins=(autoland.SERVER_HOST,),
         )
         self.lines = []
 
@@ -261,7 +260,20 @@ def test_an_unreadable_daniel_server_is_a_logged_line_and_exit_zero(tmp_path):
     run = _Pass([], [_pr()], ssh=down)
     rc, text = run.run(tmp_path)
     assert rc == 0
-    assert "daniel-server records unreadable, nothing judged: exit 255" in text
+    assert "daniel-server records unreadable, its PRs not judged: exit 255" in text
+
+
+def test_each_logins_records_are_judged_when_another_login_is_unreadable(tmp_path):
+    down = subprocess.CompletedProcess([], 255, "", "ssh: connect: refused")
+    run = _Pass([_record()], [_pr()])
+    run.boundaries.logins = ("claude@daniel-box", autoland.SERVER_HOST)
+    run.ssh.answers["claude@daniel-box"] = down
+    gauge = tmp_path / "waits.prom"
+    _, text = run.run(tmp_path, gauge=gauge)
+    assert "claude@daniel-box records unreadable" in text
+    assert f"#5001 batch 5001: {ELIGIBLE}" in text
+    # A gauge from half the records would clear the other half's alert.
+    assert not gauge.exists()
 
 
 def test_an_unreadable_github_exits_one(tmp_path):

@@ -37,7 +37,7 @@ def test_the_log_line_names_each_bulb_when_they_differ(lamp, line):
 def test_the_check_logs_what_the_bulbs_answer_not_what_was_shown():
     home = FakeHome(datetime(2026, 12, 21, 12, tzinfo=timezone.utc))
     home.light(**WARM)
-    home.on_sleep = lambda: home.bulbs.update({LAMP: OFF})
+    home.really = {LAMP: OFF}
     assert home.run_automation(CHECK)
     *asked, (service, line) = home.calls
     assert [data["topic"] for _, data in asked] == [

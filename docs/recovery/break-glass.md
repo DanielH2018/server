@@ -591,6 +591,10 @@ What happens without any action:
   `node-down-pod-deletion-policy` is `do-nothing`, and the `DECIDED:` comment on
   `k3s_longhorn_node_down_pod_deletion_policy` in `k8s/roles/longhorn/defaults/main.yml`
   says why. Their volumes stay attached to the dead node until step 3 below.
+- **Longhorn's `instance-manager` pod on daniel-server stays too**, and the volumes attached
+  there read `unknown`. An admission policy exempts the pod from the 300 s limit
+  (`k8s/roles/longhorn/builder.py:instance_manager_tolerations`). Leave it alone: step 3 works
+  without its deletion.
 - **`nut` cannot move.** It is pinned to daniel-server because the UPS is USB-attached there.
   While daniel-server is down, daniel-box gets no power-loss shutdown signal and runs to battery
   end on a power cut.
@@ -599,7 +603,8 @@ Steps:
 
 1. Confirm daniel-server is down rather than cut off. Check its console or power. If it is
    still running but unreachable from daniel-box, fix the network instead: step 3 would start a
-   second copy of each stateful pod against the other replica.
+   second copy of each stateful pod against the other replica. The old copy's storage engine can
+   survive daniel-server's return, because nothing deletes its `instance-manager` pod.
 2. Stop nothing first. daniel-box takes the pods that fit, and the rest wait by priority
    class. If daniel-box runs short of memory, or a pod waits, follow *one node is down and the
    survivor runs short of memory* below.

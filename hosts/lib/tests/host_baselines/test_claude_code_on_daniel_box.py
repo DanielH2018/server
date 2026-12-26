@@ -33,13 +33,13 @@ SLICE_ONE = (
     f"{UNITS}/claude-stop-alert@.service",
     f"{UNITS}/fanout-alert@.service",
     f"{UNITS}/homelab-rootq.socket",
+    f"{UNITS}/homelab-claude-land@.service",
+    "/usr/share/polkit-1/rules.d/50-claude-land.rules",
+    "/etc/claude-land/approval-paths",
     "/etc/sudoers.d/homelab-rootq",
     "/usr/lib/homelab/secret-templates/var/lib/claude/.config/gh/hosts.yml",
 )
 SLICE_TWO = (
-    f"{UNITS}/homelab-claude-land@.service",
-    "/usr/share/polkit-1/rules.d/50-claude-land.rules",
-    "/etc/claude-land/approval-paths",
     f"{UNITS}/homelab-claude-fanout-server-lander.timer",
     f"{UNITS}/homelab-claude-pipeline-timeline.timer",
     f"{UNITS}/homelab-claude-memory-sync.timer",
@@ -98,6 +98,13 @@ def test_daniel_box_ships_each_slice_two_subject(box):
     assert [path for path in SLICE_TWO if path not in box.files] == []
     # The packaged units page through homelab-alert@, which the failure-alert component ships.
     assert f"{UNITS}/homelab-alert@.service" in box.files
+
+
+def test_daniel_server_ships_the_agents_lander(server):
+    # fact: docs/claude/sessions/claude-agent-user.md#Landing through the lander
+    lander = [path for path in SLICE_ONE if "claude-land" in path]
+    assert len(lander) == 3
+    assert [path for path in lander if path not in server.files] == []
 
 
 def test_daniel_server_ships_no_slice_two_subject(server):

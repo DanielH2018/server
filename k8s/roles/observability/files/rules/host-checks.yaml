@@ -879,6 +879,7 @@ groups:
               up{job="node",origin="daniel-box"} == 1
           )
       )
+    for: 5m
     labels:
       severity: critical
       service: daniel-box
@@ -900,6 +901,7 @@ groups:
               up{job="node-pi",origin="daniel-pi"} == 1
           )
       )
+    for: 5m
     labels:
       severity: critical
       service: daniel-pi
@@ -921,6 +923,7 @@ groups:
               up{job="node-pi5",origin="daniel-pi5"} == 1
           )
       )
+    for: 5m
     labels:
       severity: critical
       service: daniel-pi5
@@ -942,6 +945,7 @@ groups:
               up{job="node",origin="daniel-server"} == 1
           )
       )
+    for: 5m
     labels:
       severity: critical
       service: daniel-server
