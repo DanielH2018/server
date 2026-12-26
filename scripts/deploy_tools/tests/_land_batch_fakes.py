@@ -11,9 +11,7 @@ from datetime import UTC, datetime
 from itertools import pairwise
 from typing import Any
 
-from _land_fakes import Fakes
-from deploy_tools.land_lib import batch, batch_ahead, line, pr_json, turn
-from deploy_tools.land_lib.core.queue_state import Place
+from deploy_tools.land_lib import batch, line, pr_json, turn
 from deploy_tools.land_lib.tools import CiVerdict
 from lib.exit_codes import CI_GREEN, CI_PENDING, CI_RED
 
@@ -39,10 +37,6 @@ def head_of(pr: str) -> str:
 
 def _iso(epoch: float) -> str:
     return datetime.fromtimestamp(epoch, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _tree_id(tree: frozenset[str]) -> str:
-    return ",".join(sorted(tree))
 
 
 def _refused(status: int, message: str) -> subprocess.CalledProcessError:
@@ -114,14 +108,6 @@ class GitHub:
         # Each commit's tree, as the heads merged into it. A commit not made here is a PR's
         # head, whose tree is that head.
         self.trees: dict[str, frozenset[str]] = {MASTER: frozenset()}
-        # Each run in progress, by its id: the seconds since it started and its unfinished jobs.
-        self.live_runs: dict[int, tuple[int, Any]] = {}
-        # Whether GitHub lists a run for a commit it is asked about.
-        self.lists_the_tips_run = True
-        # The commit of each run listed as live by its id, and each commit whose run was
-        # cancelled, in order.
-        self._live_on: dict[int, str] = {}
-        self.cancelled: list[str] = []
         # The shared fakes' record of every call the model handed on to them.
         self.calls: list = []
 
@@ -179,29 +165,6 @@ class GitHub:
             }
         if path == "git/ref/heads/master":
             return {"sha": self.master}
-        if path == "commits/master":
-            return {"sha": self.master, "tree": _tree_id(self.tree(self.master))}
-        if path.startswith("git/commits/"):
-            return {"tree": _tree_id(self.tree(path.removeprefix("git/commits/")))}
-        if path.startswith("actions/runs?head_sha=") and "select" in args[-1]:
-            run = 100 + len(self._live_on)
-            self._live_on[run] = path.split("=")[1].split("&")[0]
-            return [run]
-        if path.startswith("actions/runs?head_sha="):
-            return [{"id": 1, "started": _iso(0)}] if self.lists_the_tips_run else []
-        if (method, path.rsplit("/", 1)[-1]) == ("POST", "cancel"):
-            self.cancelled.append(self._live_on[int(path.split("/")[2])])
-            return None
-        if path.startswith("actions/runs?status=in_progress"):
-            now = self._tools.now()
-            return [
-                {"id": run, "started": _iso(now - age)}
-                for run, (age, _) in self.live_runs.items()
-            ]
-        if path.startswith("actions/runs?status="):
-            return []
-        if path.startswith("actions/runs/"):
-            return self.live_runs[int(path.split("/")[2])][1]
         if (method, path) == ("POST", "git/refs"):
             name = sent["ref"].removeprefix("refs/heads/")
             self.branches[name] = sent["sha"]
@@ -336,56 +299,6 @@ def timed(ln, hub) -> dict[str, float]:
         line=the_line,
     )
     return noted
-
-
-# The other landing's batch, which holds the turn while this landing's own PR waits.
-AHEAD = ("5", "6")
-
-
-def waiting_behind(batch_of, turns=(False, True), fetch_rc=(0,), **build):
-    """PR 999 waiting for a turn that `AHEAD`'s landing holds, with 7 in the line behind it.
-
-    Returns the landing, the repository model, the line and the tip the holder published.
-    """
-    ln, hub, the_line = batch_of(
-        drafts=("7",),
-        fakes=Fakes(turn=list(turns), fetch_rc=list(fetch_rc)),
-        over={"6": {}},
-        **build,
-    )
-    # 6 still stands in the line: its holder merges it, so no other landing stacks it.
-    the_line("join", "6", head_of("6"), ticket_of("6"))
-    tip = hub.tip_of(*AHEAD)
-    the_line("publish", AHEAD[0], tip, *AHEAD)
-    return ln, hub, the_line, tip
-
-
-def ask_next(ln):
-    """PR 999's ask for the `next` grant, with 6 and 7 as the other places."""
-    me = Place(OWN, head_of(OWN), 1)
-    others = tuple(Place(pr, ticket=int(ticket_of(pr))) for pr in ("6", "7"))
-    return batch_ahead.start_ahead(ln, me, others)
-
-
-def releases(ln) -> list:
-    """The lock names of each `next` grant `ln` gives back, in order."""
-    released = []
-    ln.tools = replace(
-        ln.tools, try_slot=lambda names, cap: lambda: released.append(names)
-    )
-    return released
-
-
-def merging_ahead(hub, ln, *merged: str):
-    """`ln.tools`, with the holder's batch merging `merged` during the landing's first sleep."""
-    slept = []
-
-    def sleep(seconds):
-        if not slept:
-            hub.merge_outside(*merged)
-        slept.append(seconds)
-
-    return replace(ln.tools, sleep=sleep)
 
 
 def standing(the_line) -> list[tuple[str, str]]:

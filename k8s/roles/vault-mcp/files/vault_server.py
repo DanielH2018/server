@@ -51,7 +51,6 @@ if __name__ == "__main__":
         print((__doc__ or "").strip())
         sys.exit(0)
 
-from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from starlette.concurrency import run_in_threadpool
@@ -62,6 +61,7 @@ from starlette.responses import JSONResponse, PlainTextResponse
 import safe_reads
 import vault_notes
 import oauth_resource
+from refusing_server import RefusingServer
 
 if TYPE_CHECKING:
     from starlette.applications import Starlette
@@ -80,7 +80,9 @@ VAULT = vault_notes.Vault(
 )
 
 _allowed = [safe_reads.allowed_hosts_and_origins(host) for host in HOSTS]
-mcp = MCPServer("vault")
+mcp = RefusingServer(
+    "vault", refusals=(vault_notes.NoteNotFound, vault_notes.WriteRefused)
+)
 _transport_security = (
     TransportSecuritySettings(
         allowed_hosts=list(dict.fromkeys(h for hosts, _ in _allowed for h in hosts)),

@@ -4,8 +4,7 @@
 not read is None there, and `schedule` asks for it with a `Read` or a `ReadKind`. The landing
 builds the state from what it reads: `turn._wait` from its own place and the fresh tickets
 its stand reads, `batch_members.choose` from the drafts' places the line lists (`line.py`), and
-`slots._ask` from the hold, the no-promotion window and the slots, and
-`batch_ahead.start_ahead` from the tip the turn's holder published and the CI jobs in flight.
+`slots._ask` from the hold, the no-promotion window and the slots.
 """
 
 from dataclasses import dataclass
@@ -42,9 +41,6 @@ class Asks(Enum):
     MEMBERS = "members"
     # Whether its PR may merge now. A draft asks before its run too.
     MERGE = "merge"
-    # Whether it may start its batch's run on the tip the turn's holder tests, before the
-    # turn frees. A draft asks on each poll that leaves it waiting for the turn.
-    NEXT = "next"
 
 
 class Fact(Enum):
@@ -53,11 +49,6 @@ class Fact(Enum):
     HOLD = "hold"
     WINDOW = "window"
     PAST_MERGE = "past-merge"
-    # The PRs of the batch the turn's holder tests (`QueueState.ahead`).
-    AHEAD = "ahead"
-    JOBS = "jobs"
-    # The tree of master's tip (`QueueState.master`).
-    MASTER = "master"
 
 
 class Rule(Enum):
@@ -68,27 +59,6 @@ class Rule(Enum):
     WINDOW = "window"
     # A k8s draft inside the no-promotion window, which no holder stacks.
     WINDOW_STACKED = "window-stacked"
-    # A landing that holds the `next` grant, which ends before any merge.
-    NEXT = "next"
-
-
-class NextRule(Enum):
-    """The rule that withholds the `next` grant from a waiting draft."""
-
-    # The turn's holder published no commit to stack on, or published that its batch is red.
-    NO_TIP = "no-tip"
-    # The turn's holder stacked the draft in its own batch.
-    IN_BATCH = "in-batch"
-    OLDER_TICKET = "older-ticket"
-    # A PR of a kind no batch holds (`NO_BATCH`).
-    LANDS_ALONE = "lands-alone"
-    # The jobs in flight leave no room under the cap for one more run's peak.
-    JOB_CAP = "job-cap"
-    # The draft's run did not start, `queue_machine.START_TRIES` times in a row, on the
-    # commit the holder still publishes and the draft's head.
-    START_FAILED = "start-failed"
-    # The draft's head does not merge onto the commit the holder still publishes.
-    CONFLICTS = "conflicts"
 
 
 @dataclass(frozen=True)
@@ -102,8 +72,6 @@ class Place:
         ticket: When its landing first asked for the turn, in nanoseconds on the turn host's
             clock. 0 for a place a landing on older code wrote, which holds no ticket.
         kind: What its PR changes, or None while its files are not read.
-        conflicts_on: The commit a holder published that its head does not merge onto, as
-            its own landing found under the `next` grant, or "".
         bulk: Whether its landing is one of the many a fan-out or a milestone lands
             (`lane.py`). A bulk place ranks behind every single-task place that asked
             less than `queue_machine.BULK_BEHIND_NS` after it.
@@ -113,35 +81,7 @@ class Place:
     head: str = ""
     ticket: int = 0
     kind: Kind | None = None
-    conflicts_on: str = ""
     bulk: bool = False
-
-
-@dataclass(frozen=True)
-class FailedStart:
-    """A run that did not start under the `next` grant, and how often in a row it failed.
-
-    Attributes:
-        tip: The commit the holder published, which the run was to stack on.
-        head: The draft's head.
-        tries: The starts in a row that failed on this `tip` and `head`.
-        conflict_tree: The tree of `tip` when the head does not merge onto it; "" for a
-            start that failed for any other reason, a GitHub error included.
-    """
-
-    tip: str
-    head: str
-    tries: int
-    conflict_tree: str = ""
-
-    @staticmethod
-    def after(
-        last: "FailedStart | None", tip: str, head: str, conflict_tree: str
-    ) -> "FailedStart":
-        """The failure that follows `last`: one more try on its tip and head, else the first."""
-        again = last is not None and (last.tip, last.head) == (tip, head)
-        tries = last.tries + 1 if last and again else 1
-        return FailedStart(tip, head, tries, conflict_tree)
 
 
 @dataclass(frozen=True)
@@ -159,21 +99,6 @@ class QueueState:
         hold: Why `DEPLOY_HOLD` refuses a k8s PR, or "" when it does not.
         in_window: Whether the weekly reboot's no-promotion window is open.
         past_merge: Whether another landing holds a landing slot.
-        ahead: The PRs whose merges make the tip the turn's holder published, in order, or
-            () when it published none. No other landing stacks one of them.
-        tip: The commit the turn's holder published, read with `ahead`, or "" when it
-            published none.
-        ahead_red: Whether the turn's holder published that its batch's run is red, read
-            with `ahead`. Its record then names no commit until its own run's.
-        jobs: The CI jobs to count as in flight: `queue_machine.run_jobs` of each live run.
-        holds_next: Whether `me` holds the `next` grant.
-        stacked_on: The tree of the tip the landing's own batch was stacked on under the
-            `next` grant, or "" for a landing that started no such run.
-        run_on: For `Asks.NEXT`, the commit that the run `me` started under the `next` grant
-            was stacked on, or "" while it holds no such run.
-        failed_start: For `Asks.NEXT`, the run `me` last failed to start under the grant,
-            or None.
-        master: The tree of master's tip.
     """
 
     me: Place
@@ -184,15 +109,6 @@ class QueueState:
     hold: str | None = None
     in_window: bool | None = None
     past_merge: bool | None = None
-    ahead: tuple[str, ...] | None = None
-    tip: str = ""
-    ahead_red: bool = False
-    jobs: int | None = None
-    holds_next: bool = False
-    stacked_on: str = ""
-    run_on: str = ""
-    failed_start: FailedStart | None = None
-    master: str | None = None
 
 
 @dataclass(frozen=True)
@@ -205,48 +121,6 @@ class Stack:
     """The holder may stack the draft at `place` behind the grants before this one."""
 
     place: Place
-
-
-@dataclass(frozen=True)
-class Next:
-    """The landing may start its batch's run stacked on the tip the turn's holder tests.
-
-    It takes the lock of the `next` grant first, and starts nothing while another landing
-    holds that lock. The grant ends with the landing's wait for the turn, and a landing
-    merges nothing while it holds the grant.
-    """
-
-
-@dataclass(frozen=True)
-class Keep:
-    """The run the holder started under the `next` grant stands for its batch.
-
-    Master's tip holds the tree the run was stacked on, so the holder stacks nothing again.
-    """
-
-
-@dataclass(frozen=True)
-class Drop:
-    """The run the landing started under the `next` grant stands for nothing.
-
-    The turn's holder published a commit other than the one the run was stacked on, so
-    master never holds the run's tree. The landing cancels the run, gives the grant up and
-    asks again.
-    """
-
-
-@dataclass(frozen=True)
-class Withheld:
-    """A rule keeps the waiting draft from the `next` grant now.
-
-    Attributes:
-        rule: The rule.
-        before: For `NextRule.OLDER_TICKET`, the place that ranks first
-            (`queue_machine.order`).
-    """
-
-    rule: NextRule
-    before: Place | None = None
 
 
 @dataclass(frozen=True)
@@ -275,4 +149,4 @@ class Barred:
     rule: Rule
 
 
-Grant = Turn | Stack | Next | Keep | Drop | Merge | Read | ReadKind | Barred | Withheld
+Grant = Turn | Stack | Merge | Read | ReadKind | Barred

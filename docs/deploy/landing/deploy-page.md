@@ -91,9 +91,8 @@ title and the master CI read below.
   A landing in `yielded` also shows the record's `reason`, what it gave the turn back to wait
   for, such as the seconds to a quota's reset
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_stepped_out_landing_shows_what_it_waits_for_in_its_row_and_card_is_clean`).
-  The *Changes* row and `probe.py landing` name it too. A waiting draft's record carries
-  why it holds no `next` grant in the same field, which the page shows the same way. A
-  record without the field reads as no reason.
+  The *Changes* row and `probe.py landing` name it too. A record without the field
+  reads as no reason.
   `LABELS` holds a label for every member of
   `scripts/deploy_tools/land_lib/core/landing_state.py:State`
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_every_landing_state_has_a_label_is_clean`), and a state it does not know reads
@@ -109,8 +108,7 @@ title and the master CI read below.
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_landings_of_both_hosts_carry_state_progress_and_queue_is_clean`).
   The newest of `queued`, `holding`, `yielded`, `no-turn`, `rejoining` and `merged` in a
   record's history places it: `holding` holds the turn, `queued` waits and `yielded` stepped
-  out. A landing in `ahead` keeps the place its `queued` gave it. The waiting rank by their
-  place in the line, as the turn serves them (`scripts/deploy_tools/land_lib/core/queue_machine.py:order`):
+  out. The waiting rank by their place in the line, as the turn serves them (`scripts/deploy_tools/land_lib/core/queue_machine.py:order`):
   by the time each first asked, with a bulk landing ranked an hour behind its own.
   Each row carries `bulk`, read from the same place, so a bulk landing's drop in position
   has a visible cause
@@ -147,14 +145,11 @@ title and the master CI read below.
 - **The turn's locks** show above the table as gauges: the turn lock and the slots in use,
   both from `/proc/locks` through `flock.holder_pid` (`turn`;
   `scripts/deploy_tools/tests/land/test_land_status.py::test_turn_locks_count_the_slots_in_use_is_clean`).
-- **The `next` grant** is the lock `homelab-land-next.lock`, and its holder is the live
-  landing in `ahead`: a waiting draft whose batch's CI run started before its turn
-  (`scripts/deploy_tools/land_lib/next_grant.py`). The lock's pid can be an ssh session's, so
-  the state names the PR, and a held lock with no landing in `ahead` reads as held by no PR
-  (`scripts/deploy_tools/tests/land/test_land_status.py::test_the_next_lock_names_the_landing_whose_run_started_ahead_is_clean`).
-  `turn.batch` is the holder's record `tip.<uid>`: the PRs its run tests. It counts only
+- **The batch in the turn** shows as a group in the pipeline view. `turn.batch` is the
+  holder's record `tip.<uid>`: the PRs its batch's run tests
+  (`scripts/deploy_tools/tests/land/test_land_status.py::test_the_batch_in_the_turn_is_the_one_its_holder_published_is_clean`). It counts only
   while the PR it names holds the turn, because a dead holder's record stays behind
-  (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_free_next_lock_names_no_holder_and_a_stale_tip_no_batch_is_flagged`).
+  (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_record_of_no_batch_in_the_turn_names_none_is_flagged`).
 - **The pipeline view** sits between the gauges and the table. `scripts/deploy_tools/land_lib/land_status.py:STAGES` groups
   every state into one of four stages, before the turn, in the turn, after the merge and
   ended (`scripts/deploy_tools/tests/land/test_land_status.py::test_every_landing_state_is_in_exactly_one_stage_is_clean`).
@@ -165,36 +160,17 @@ title and the master CI read below.
   names no stage itself
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_pipeline_draws_a_lane_for_each_live_stage_and_names_none_itself_is_clean`).
   An ended landing is reached from *Recently finished landings* or the `ended` stage filter
-  on *Changes*. The `ahead` row comes before `queued`, because
-  `queue_machine` grants `next` only to the first-ranked place outside the holder's batch, so
-  that landing takes the turn next. The holder's batch members show in a group with the holder's
-  card, and the card of the `next` holder names the landing whose run it is stacked behind. A
-  state no stage names gets a lane of its own, by its raw name
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_pipeline_shows_each_landing_in_its_stage_with_the_pair_overlapping_is_clean`).
+  on *Changes*. The holder's batch members show in a group with the holder's card.
+  A state no stage names gets a lane of its own, by its raw name
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_pipeline_shows_each_landing_in_its_stage_and_the_batch_as_a_group_is_clean`).
   A lane draws only its occupied states, so a lane with no landing is its heading alone. A
   failed read draws no lane at all, only its `unavailable` line.
   `/api/inflight` carries the PR of each landing that ended within `ENDED_SHOWN_S` as
   `ended_prs`
   (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_the_inflight_read_names_the_pr_of_each_landing_that_ended_in_the_last_hour_is_clean`).
   The page reads it only to keep an ended landing's fold key while its PR is in it.
-- **The CI jobs queued or running** show as a gauge of `queue_machine.JOB_CAP`, labelled
-  `CI`. Its `title` says the count is jobs queued or running against the cap, because a count
-  past the cap is jobs waiting in GitHub's queue, and the daemon makes no GitHub call for them
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_pipeline_gauges_the_ci_jobs_in_flight_against_the_cap_is_clean`). A landing that asks for the `next` grant counts the jobs
-  (`scripts/deploy_tools/land_lib/next_grant.py:jobs_in_flight`) and writes the count beside
-  the line as `jobs.<uid>`. The file's mtime is when the count was read
-  (`scripts/deploy_tools/tests/land_merge/test_land_batch_ahead.py::test_the_jobs_in_flight_are_written_beside_the_line_for_the_deploy_ui`).
-  `turn.jobs` is the newest count
-  (`scripts/deploy_tools/tests/land/test_land_status.py::test_the_ci_jobs_in_flight_are_the_newest_count_against_the_cap_is_clean`).
-  A count older than `line.FRESH_S` reads `stale`, because no landing writes one while none
-  asks for the grant
-  (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_ci_jobs_count_older_than_the_lines_freshness_reads_stale_is_flagged`).
-  The slots gauge and the jobs gauge turn yellow at the cap, and the count reads red past it
+- **The slots gauge** turns yellow at the cap, and the count reads red past it
   (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_gauge_at_its_cap_warns_and_one_past_it_reads_as_a_failure_is_flagged`).
-  A stale count is no alarm, however far past the cap: the page draws it muted, with its
-  age (`45/20 jobs`, `read 14m ago`) and no bar. It shows `not counted` when no landing has
-  written one
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_stale_or_missing_ci_jobs_count_says_so_on_its_gauge_is_flagged`).
 - **The deploy hold and master CI** show as two more gauges, because they decide a landing
   after its merge. `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_gates.py:GateReader`
   reads both once per `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_gates.py:CACHE_S`

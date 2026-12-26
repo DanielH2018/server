@@ -149,11 +149,11 @@ def _bars(member: Landing, head: str) -> str:
     return why
 
 
-def choose(ln: Landing, head: str, ahead: tuple[str, ...] = ()) -> list[Member]:
+def choose(ln: Landing, head: str) -> list[Member]:
     """The drafts in the line this landing may stack behind its own `head`, oldest first.
 
     `queue_machine.schedule` names them: it decides the order and the cap, and leaves out a
-    PR that must land alone and a PR of the batch `ahead`. This reads each draft's files as
+    PR that must land alone. This reads each draft's files as
     `schedule` asks for them, and runs the checks outside the queue's rules (`_bars`) on
     each draft it grants.
     """
@@ -177,7 +177,6 @@ def choose(ln: Landing, head: str, ahead: tuple[str, ...] = ()) -> list[Member]:
         Place(ln.opts.pr, head, kind=kind, bulk=lane.bulk(ln)),
         Asks.MEMBERS,
         tuple(waiting),
-        ahead=ahead,
     )
     # DECIDED: the landing's code is compared with master here, once, and not again before a
     # member's merge. Until the last member merges, master moves only by this batch's own

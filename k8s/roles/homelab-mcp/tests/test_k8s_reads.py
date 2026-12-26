@@ -3,6 +3,7 @@
 import pytest
 
 import k8s_reads
+from safe_reads import ToolRefused
 
 
 @pytest.mark.parametrize("name", ["homelab", "promtail-cmlg4", "a", "kube-system"])
@@ -180,6 +181,6 @@ def test_claude_event_rows_project_the_whitelist():
 
 
 def test_claude_loki_base_or_raise_names_the_dark_state():
-    with pytest.raises(RuntimeError, match="dark"):
+    with pytest.raises(ToolRefused, match="dark"):
         k8s_reads.claude_loki_base_or_raise("")
     assert k8s_reads.claude_loki_base_or_raise("http://x:3100") == "http://x:3100"

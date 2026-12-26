@@ -7,7 +7,7 @@ The read sees the landings of both hosts from the turn host alone. A landing wri
 state record, `<pr>.<uid>.state`, into the line's directory there at each change of state
 (`transitions.py`), through ssh from daniel-server. The same directory holds each waiting
 landing's place, with its ticket, and the holder's record `tip.<uid>` (`line.py`). The turn,
-`next`, slot and PR locks are files beside that directory, read from `/proc/locks`
+slot and PR locks are files beside that directory, read from `/proc/locks`
 (`flock.holder_pid`), so the read takes no lock and cannot make a landing's own attempt
 fail. Off the turn host it refuses, because that host's directory holds no landing.
 
@@ -31,7 +31,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from deploy_tools.land_lib import line, next_grant, lock_files, slots, turn
+from deploy_tools.land_lib import line, lock_files, slots, turn
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.core.queue_state import Place
@@ -52,7 +52,6 @@ MAX_RECORD_BYTES = 64 * 1024
 _RECORD_NAME = re.compile(r"\d+\.\d+\.state")
 _PLACE_NAME = re.compile(r"\d+")
 _TIP_NAME = re.compile(r"tip\.\d+")
-_JOBS_NAME = re.compile(r"jobs\.\d+")
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 
 LABELS: dict[str, str] = {
@@ -60,7 +59,6 @@ LABELS: dict[str, str] = {
     State.HANDED_OFF: "Handed off",
     State.OWN_RUN: "Own CI run",
     State.QUEUED: "Queued",
-    State.AHEAD: "Next grant, run started",
     State.HOLDING: "Holding the turn",
     State.YIELDED: "Yielded",
     State.TESTING: "Testing",
@@ -80,8 +78,6 @@ LABELS: dict[str, str] = {
 
 AFTER_MERGE = "after the merge"
 # The pipeline's stages, in order, each with its states in the order the deploy UI lists them.
-# `ahead` precedes `queued`: `queue_machine` grants `next` only to the first-ranked place outside
-# the holder's batch, so that landing takes the turn next.
 STAGES: tuple[tuple[str, tuple[State, ...]], ...] = (
     (
         "before the turn",
@@ -89,7 +85,6 @@ STAGES: tuple[tuple[str, tuple[State, ...]], ...] = (
             State.ARMED,
             State.HANDED_OFF,
             State.OWN_RUN,
-            State.AHEAD,
             State.QUEUED,
             State.YIELDED,
             State.NO_TURN,
@@ -180,8 +175,7 @@ class Record:
     Attributes:
         history: Each state before `state`, oldest first, with the epoch second it began.
         since: The epoch second the landing entered `state`.
-        reason: What a landing in `yielded` gave the turn back to wait for, or why a draft in
-            `queued` or `ahead` holds no `next` grant, or "". A record
+        reason: What a landing in `yielded` gave the turn back to wait for, or "". A record
             a landing on older code wrote has no such field, which reads as "".
         cause, tags, next: An ended landing's `transitions.Ending`, its verdict's cause, its
             deploy tags and its `next` action. Each reads as "" or no tags before the verdict,
@@ -370,39 +364,6 @@ def _tip(directory: Path) -> tuple[str, tuple[str, ...]] | None:
 
 
 @dataclass(frozen=True)
-class Jobs:
-    """The CI jobs in flight against GitHub's cap, as a landing last counted them.
-
-    Attributes:
-        running: The jobs queued or running, as `next_grant.jobs_in_flight` counts them.
-        of: The cap, `queue_machine.JOB_CAP`.
-        read_at: The epoch second the count was read.
-        stale: Whether the count is older than `line.FRESH_S`, the age at which the line
-            reads a landing as gone.
-    """
-
-    running: int
-    of: int
-    read_at: float
-    stale: bool
-
-
-def _jobs(directory: Path, now: float) -> Jobs | None:
-    """The newest count of the CI jobs in flight, or None when no landing wrote one."""
-    try:
-        names = [p for p in directory.iterdir() if _JOBS_NAME.fullmatch(p.name)]
-        newest = max(names, key=lambda p: p.lstat().st_mtime_ns, default=None)
-        read_at = newest.lstat().st_mtime if newest else 0.0
-    except OSError:
-        return None
-    words = _words(newest) if newest else []
-    if len(words) != 1 or not (words[0].isascii() and words[0].isdigit()):
-        return None
-    stale = now - read_at > line.FRESH_S
-    return Jobs(int(words[0]), queue_machine.JOB_CAP, read_at, stale)
-
-
-@dataclass(frozen=True)
 class Passed:
     """A state a landing passed through, and the epoch second it began."""
 
@@ -503,14 +464,6 @@ def landings(records: Sequence[Record], hostname: str, lock_dir: Path) -> list[L
 
 
 @dataclass(frozen=True)
-class Held:
-    """Whether a lock is held, and the PR whose landing holds it, or ""."""
-
-    held: bool
-    pr: str
-
-
-@dataclass(frozen=True)
 class Slots:
     used: int
     of: int
@@ -530,26 +483,18 @@ class TurnLocks:
 
     Attributes:
         batch: The batch the holder of the turn tests, or None when it names none.
-        jobs: The CI jobs in flight, or None when no landing has counted them.
     """
 
     turn_held: bool
     slots: Slots
-    next: Held
     batch: Batch | None
-    jobs: Jobs | None
 
 
-def turn_locks(lock_dir: Path, rows: Sequence[Landing], now: float) -> TurnLocks:
-    """The turn and `next` locks, the slots in use, the batch in the turn and the jobs.
+def turn_locks(lock_dir: Path, rows: Sequence[Landing]) -> TurnLocks:
+    """The turn's lock, the slots in use and the batch in the turn.
 
-    The jobs are the count a landing asking for the `next` grant last wrote beside the line,
-    stale past `line.FRESH_S` of `now`.
-
-    The `next` lock names its holder by the live landing in `ahead`,
-    because the lock's pid can be an ssh session's. The holder's record also outlives its
-    landing, so its batch counts only while the PR it names holds the turn in `rows`. A lock
-    file that does not exist is free.
+    The holder's record outlives its landing, so its batch counts only while the PR it names
+    holds the turn in `rows`. A lock file that does not exist is free.
 
     Raises:
         OSError: `/proc/locks` cannot be read.
@@ -560,17 +505,11 @@ def turn_locks(lock_dir: Path, rows: Sequence[Landing], now: float) -> TurnLocks
 
     live = [r for r in rows if r.alive]
     turn_pr = next((r.pr for r in live if r.queue == "turn"), "")
-    next_held = held(next_grant.LOCK_NAME)
-    next_pr = (
-        next((r.pr for r in live if r.state == State.AHEAD), "") if next_held else ""
-    )
     tip = _tip(lock_dir / line.DIR.name)
     return TurnLocks(
         turn_held=held(turn.LOCK.name),
         slots=Slots(sum(held(n) for n in slots.SLOT_NAMES), len(slots.SLOT_NAMES)),
-        next=Held(next_held, next_pr),
         batch=Batch(*tip) if tip and tip[0] == turn_pr else None,
-        jobs=_jobs(lock_dir / line.DIR.name, now),
     )
 
 
@@ -664,7 +603,7 @@ def read(
     return Status(
         landings=tuple(rows),
         unavailable=found.unavailable,
-        turn=turn_locks(lock_dir, rows, now),
+        turn=turn_locks(lock_dir, rows),
         ended=tuple(sorted(ended, key=lambda r: r.since, reverse=True)),
         stages=stages(),
         verdicts={v: Hint(*hint) for v, hint in HINTS.items()},
