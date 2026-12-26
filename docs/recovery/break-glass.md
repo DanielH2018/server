@@ -741,7 +741,8 @@ Check these before you start:
     ```
 
     When it fails or logs a hold, read `journalctl -u homelab-updater -u homelab-reconcile`, fix
-    the cause, and run `sudo /usr/lib/homelab/homelab-updater --clear-hold --install-newest`.
+    the cause, and run `sudo /usr/lib/homelab/homelab-updater --clear-hold --install-newest`. A fix
+    that is a newer host package installs by itself.
 10. To accept the rebuild, run these reads on daniel-box. An agent can run them.
 
     ```bash

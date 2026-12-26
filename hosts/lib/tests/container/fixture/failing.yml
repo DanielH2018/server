@@ -1,0 +1,12 @@
+# The head fixture plus an enabled unit that fails to start, so reconcile fails and the host holds.
+description: Fixture host package for the host_packages container cases
+components: [reconcile]
+maintainer_scripts: [preinst, postinst, prerm]
+depends: [tree]
+files:
+  - {src: units/homelab-fixture-kept.service, dst: /usr/lib/systemd/system/homelab-fixture-kept.service}
+  - {src: units/homelab-fixture-failing.service, dst: /usr/lib/systemd/system/homelab-fixture-failing.service}
+  - {src: units/updater-timer.conf, dst: /usr/lib/systemd/system/homelab-updater.timer.d/50-homelab.conf}
+enable:
+  homelab-fixture-kept.service: multi-user.target
+  homelab-fixture-failing.service: multi-user.target

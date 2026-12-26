@@ -192,7 +192,7 @@ the same series. The board has three parts:
   still owed a restart.
 - **Builder against hosts.** The versions `homelab_repo_published_info` says the builder serves,
   beside the version `homelab_host_applied_info` says each host last applied, and the version
-  `homelab_package_installed_info` says each host holds of every other installed `homelab-*`
+  `homelab_package_installed_info` says each host holds of every installed `homelab-*`
   package.
 
 Every query keys on the scrape's `origin` label rather than the producer's `host` label,
