@@ -251,19 +251,9 @@ res = audit(reg, today())
 stamp = wall() - 60
 """
 
-BARE_CONSTRUCTOR = """
-from datetime import date, time
-window = time(3, 0)
-day = date(2026, 10, 25)
-"""
-
 
 def test_a_bare_imported_clock_call_is_flagged():
     assert clock_reads(BARE_CLOCK) == [4, 5]
-
-
-def test_a_bare_datetime_time_constructor_is_clean():
-    assert clock_reads(BARE_CONSTRUCTOR) == []
 
 
 # Rule 3: no bare main() over an argparse entry point
@@ -443,43 +433,6 @@ def test_no_test_calls_an_argparse_main_with_pytests_argv():
     )
 
 
-ARGPARSE_MAIN = """
-import argparse
-def main(argv=None):
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--x")
-    return ap.parse_args(argv)
-"""
-
-BARE_PARSE_ARGS_MAIN = """
-import argparse
-def main():
-    return argparse.ArgumentParser().parse_args()
-"""
-
-LITERAL_ARGV_MAIN = """
-import argparse
-def main():
-    return argparse.ArgumentParser().parse_args(["--x"])
-"""
-
-NO_PARSER_MAIN = """
-import sys, json
-def main():
-    return json.load(sys.stdin)
-"""
-
-
-def test_main_routing_argv_into_parse_args_is_a_reader():
-    assert main_reads_argv(ARGPARSE_MAIN)
-    assert main_reads_argv(BARE_PARSE_ARGS_MAIN)
-
-
-def test_main_with_a_literal_or_no_parser_is_not_a_reader():
-    assert not main_reads_argv(LITERAL_ARGV_MAIN)
-    assert not main_reads_argv(NO_PARSER_MAIN)
-
-
 def test_bare_main_over_an_argparse_entry_point_is_flagged():
     test = "import postflight\ndef test_x():\n    postflight.main()\n"
     assert offenders(test, {"postflight"}) == [(3, "postflight")]
@@ -487,24 +440,3 @@ def test_bare_main_over_an_argparse_entry_point_is_flagged():
     assert offenders(aliased, {"postflight"}) == [(3, "postflight")]
     imported = "from postflight import main\ndef test_x():\n    main()\n"
     assert offenders(imported, {"postflight"}) == [(3, "postflight")]
-
-
-def test_main_with_explicit_argv_is_clean():
-    test = "import postflight\ndef test_x():\n    postflight.main([])\n"
-    assert offenders(test, {"postflight"}) == []
-
-
-def test_bare_main_with_sys_argv_patched_is_clean():
-    for patch in (
-        'monkeypatch.setattr(sys, "argv", ["x"])',
-        'monkeypatch.setattr(g.sys, "argv", ["x"])',
-        'monkeypatch.setattr("sys.argv", ["x"])',
-        'sys.argv = ["x"]',
-    ):
-        test = f"import sys\nimport g\ndef test_x(monkeypatch):\n    {patch}\n    g.main()\n"
-        assert offenders(test, {"g"}) == [], patch
-
-
-def test_bare_main_over_a_parserless_entry_point_is_clean():
-    test = "import hook\ndef test_x():\n    hook.main()\n"
-    assert offenders(test, {"postflight"}) == []

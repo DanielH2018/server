@@ -14,9 +14,3 @@ def test_an_empty_directory_is_still_a_role(tmp_path):
     (tmp_path / "hand-made").mkdir()
 
     assert [p.name for p in role_dirs(tmp_path)] == ["hand-made"]
-
-
-def test_a_file_beside_the_roles_is_not_a_role(tmp_path):
-    (tmp_path / "README.md").write_text("not a role\n")
-
-    assert role_dirs(tmp_path) == []

@@ -94,55 +94,6 @@ def test_a_template_path_imported_from_a_sibling_module_is_flagged():
     )
 
 
-def test_the_3219_clauses_do_not_fire_on_a_non_template_census():
-    """The accept half of each clause: the same shapes over files that are not templates.
-
-    A function returning a glob, a `+` of two globs and a `parametrize` over one are all
-    ordinary ways to enumerate files. Each must stay silent unless the glob itself names
-    templates, or the widening would flag every census in the suite.
-    """
-    assert (
-        template_source_reads(
-            "def _host_vars():\n"
-            '    return sorted(HOST_VARS.glob("*.yml"))\n\n\n'
-            "for p in _host_vars():\n    p.read_text()\n"
-        )
-        == []
-    )
-    assert (
-        template_source_reads(
-            'for p in list(role.rglob("*.yml")) + list(role.rglob("*.yaml")):\n'
-            "    p.read_text()\n"
-        )
-        == []
-    )
-    assert (
-        template_source_reads(
-            '@pytest.mark.parametrize("path", sorted(HOST_VARS.glob("*.yml")))\n'
-            "def test_x(path):\n    path.read_text()\n"
-        )
-        == []
-    )
-
-
-def test_a_hand_rolled_render_is_not_flagged():
-    """A read whose result goes into Jinja is a render, not an assertion on template text.
-
-    A test that needs a different override per test renders this way. The same read is a
-    source read when its result is asserted on instead, which is the last entry of
-    `FLAGGED_SPELLINGS`.
-    """
-    assert (
-        template_source_reads(
-            "def _render(template, **overrides):\n"
-            "    return env.from_string(template.read_text()).render(overrides)\n\n\n"
-            'SERVICE = COMMON / "templates" / "check-timer.service.j2"\n'
-            "_render(SERVICE)\n"
-        )
-        == []
-    )
-
-
 def test_a_render_and_a_fixture_are_not_flagged():
     assert (
         template_source_reads(

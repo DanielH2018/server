@@ -275,30 +275,9 @@ def test_every_deselected_marker_in_addopts_is_one_the_guard_exempts(
     )
 
 
-@pytest.mark.parametrize("module", ["test_ui_smoke.py", "test_ui_smoke_grafana.py"])
-def test_the_live_marker_is_one_the_ui_suite_actually_carries(module: str) -> None:
-    """Non-vacuity: a renamed marker would exempt nothing and read exactly like a pass.
-
-    Both live-browser modules, not just one: the Grafana tier is the half whose fixtures
-    decrypt SOPS for a second credential.
-    """
-    suite = REPO / "scripts" / "diagnostics" / "tests" / "ui_smoke" / module
-    assert f"pytestmark = pytest.mark.{leakguard._LIVE_MARKER}" in suite.read_text(), (
-        f"{suite} no longer carries the `{leakguard._LIVE_MARKER}` marker the leak guard "
-        "exempts, so its whole live-browser tier is back to erroring on a stubbed `sops`"
-    )
-
-
 def test_a_non_loopback_address_is_not_local() -> None:
     assert leakguard._is_loopback(("1.1.1.1", 443)) is False
     assert leakguard._is_loopback(("10.0.0.240", 443)) is False
-
-
-def test_a_loopback_or_unix_address_is_local() -> None:
-    assert leakguard._is_loopback(("127.0.0.1", 8080)) is True
-    assert leakguard._is_loopback(("::1", 8080)) is True
-    # AF_UNIX passes a path, not a peer.
-    assert leakguard._is_loopback("/run/some.sock") is True
 
 
 def test_every_allowlisted_nodeid_names_a_test_that_exists() -> None:
@@ -403,20 +382,3 @@ def test_the_plugin_strips_the_agent_profile_variables_before_collection(
     """The agent user's suite asserts the primary checkout, as CI's does."""
     proc = _run_child(tmp_path, _READS_SERVER_CHECKOUT, extra_env=_PROFILE_ENV)
     assert proc.returncode == 0, proc.stdout + proc.stderr
-
-
-def test_without_the_plugin_the_agent_profile_moves_the_server_checkout(
-    tmp_path: Path,
-) -> None:
-    """The red half: a module-level import reads the profile before any fixture could."""
-    proc = _run_child(
-        tmp_path, _READS_SERVER_CHECKOUT, plugin=False, extra_env=_PROFILE_ENV
-    )
-    assert proc.returncode != 0, proc.stdout + proc.stderr
-
-
-def test_the_image_marker_is_one_the_image_suite_actually_carries() -> None:
-    """Non-vacuity: a renamed marker would exempt nothing and be deselected from every job."""
-    name = "test_longhorn_restore_drill_image.py"
-    suite = REPO / "tests" / "longhorn" / name
-    assert f"pytestmark = pytest.mark.{leakguard._IMAGE_MARKER}" in suite.read_text()

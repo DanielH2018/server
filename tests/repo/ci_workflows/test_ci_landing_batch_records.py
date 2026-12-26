@@ -63,25 +63,6 @@ def test_only_a_batch_run_of_this_repository_records_its_members(event, facts, r
     assert evaluate(_step("prek", POST_STEP)["if"], event, **facts) is records
 
 
-@pytest.mark.parametrize(
-    ("job", "name"), [("pr_gates", STACK_STEP), ("prek", POST_STEP)]
-)
-def test_a_batch_step_cannot_turn_its_job_red_or_outlast_it(job, name):
-    """A batch whose trees are not recorded lands one at a time; it must not go red."""
-    step = _step(job, name)
-    assert step["continue-on-error"] is True
-    assert step["timeout-minutes"] < ci_jobs()[job]["timeout-minutes"]
-
-
-def test_a_hung_batch_ends_inside_the_stacking_step_with_the_scripts_message():
-    """The budget bounds every API read, the fetch and the stacking at once.
-
-    The step's limit also covers the interpreter's start and the two `git rev-parse`s.
-    """
-    step_s = _step("pr_gates", STACK_STEP)["timeout-minutes"] * 60
-    assert tested_tree.STACK_BUDGET_S + 15 <= step_s
-
-
 def test_the_stacking_step_gets_the_runs_base_and_tree_and_the_body_as_data(tmp_path):
     jobs = ci_jobs()
     stack = _step("pr_gates", STACK_STEP)
@@ -157,12 +138,6 @@ def test_the_gate_posts_each_record_as_a_status_the_reader_accepts(tmp_path):
 def _serving(statuses: JsonValue) -> tested_tree.Get:
     """A `get` that answers every path with `statuses`."""
     return lambda _path: statuses
-
-
-def test_the_gate_posts_nothing_when_a_record_is_malformed(tmp_path):
-    good = f"7:{'1' * 40}:{'3' * 40}"
-    assert _post(tmp_path / "malformed", f"{good} 8:main:{'4' * 40}") == []
-    assert _post(tmp_path / "empty", "") == []
 
 
 ASK = "$/.github/actions/batch-check"

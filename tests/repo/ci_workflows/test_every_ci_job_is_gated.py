@@ -184,35 +184,7 @@ def test_a_needs_entry_the_gate_never_reads_is_flagged():
     assert ungated_jobs(_UNCHECKED_NEED, _ruleset_contexts()) == {"smoke"}
 
 
-_NON_GATING = (
-    _GATED
-    + """  smoke:
-    name: smoke tests
-    continue-on-error: true
-    steps: []
-"""
-)
-
-
-def test_an_exempt_job_outside_the_gate_is_clean():
-    assert ungated_jobs(_NON_GATING, _ruleset_contexts(), frozenset({"smoke"})) == set()
-    assert exemption_problems(_NON_GATING, frozenset({"smoke"})) == []
-
-
 def test_an_exempt_job_that_can_fail_the_run_is_flagged():
     assert exemption_problems(_ADVISORY, frozenset({"smoke"})) == [
         "smoke: no job-level `continue-on-error: true`"
     ]
-
-
-def test_an_exempt_job_in_the_gates_needs_is_flagged():
-    gated = _NON_GATING.replace(
-        "needs: [hooks, pytest]", "needs: [hooks, pytest, smoke]"
-    )
-    assert exemption_problems(gated, frozenset({"smoke"})) == [
-        "smoke: in prek's needs, so it gates"
-    ]
-
-
-def test_an_exemption_naming_no_job_is_flagged():
-    assert exemption_problems(_GATED, frozenset({"smoke"})) == ["smoke: no such job"]

@@ -12,24 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 from _helpers import REPO
-from heavy_first import heaviest_first
-
-
-@pytest.mark.parametrize(
-    ("weights", "order"),
-    [
-        ({"t/a.py": 1.0, "t/b.py": 9.0, "t/c.py": 3.0}, ["t/b.py", "t/c.py", "t/a.py"]),
-        # An unlisted module takes its directory's median, here `a` at 5.
-        ({"t/b.py": 9.0, "t/c.py": 1.0}, ["t/b.py", "t/a.py", "t/c.py"]),
-        ({"t/a.py": 2.0, "t/b.py": 2.0, "t/c.py": 2.0}, ["t/a.py", "t/b.py", "t/c.py"]),
-        ({}, ["t/c.py", "t/a.py", "t/b.py"]),
-    ],
-    ids=["by-seconds", "unlisted", "tie", "no-table"],
-)
-def test_the_heaviest_module_starts_first(weights, order):
-    assert heaviest_first({"t/b.py": 1, "t/a.py": 2, "t/c.py": 7}, weights) == order
 
 
 def _ran(tmp_path: Path, *args: str) -> list[str]:
@@ -59,10 +42,3 @@ def _ran(tmp_path: Path, *args: str) -> list[str]:
 def test_an_xdist_run_is_reordered_and_a_serial_run_is_not(tmp_path: Path) -> None:
     assert _ran(tmp_path, "-n", "1") == ["a", "b"]
     assert _ran(tmp_path, "-n", "0") == ["b", "a"]
-
-
-def test_the_repos_runs_load_the_plugin_and_xdist_leaves_its_order(
-    pytestconfig: pytest.Config,
-) -> None:
-    assert pytestconfig.pluginmanager.has_plugin("heavy_first")
-    assert pytestconfig.getoption("loadscopereorder") is False

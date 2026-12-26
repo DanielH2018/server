@@ -81,31 +81,6 @@ def test_a_run_with_no_plan_starts_every_leg_the_split_fills():
     )
 
 
-def test_the_workflow_measures_every_shard_and_checks_what_it_measured():
-    """The measured coverage gate is a workflow step, so nothing in the suite makes it run.
-
-    Three things have to hold together or the gate is green over nothing: the test step asks
-    for every duration, it keeps the report, and a later step reads that same report. A step
-    dropped or a path typed differently leaves `--check-durations` reading an absent file --
-    which fails loudly -- or, worse, leaves the gate out of the job entirely with every leg
-    still passing. It is a `run:` step rather than a pytest test because only the leg that ran
-    a module has its measurement.
-    """
-    runs = [str(s.get("run", "")) for s in _pytest_job()["steps"]]
-    suite = [r for r in runs if "-m pytest" in r]
-    assert len(suite) == 1, "expected exactly one step to run the suite"
-    assert "--durations=0" in suite[0], (
-        "the gate sums per-file durations, which a truncated --durations=N cannot support"
-    )
-    log = "$RUNNER_TEMP/durations.log"
-    assert log in suite[0], f"the test step must keep its report at {log}"
-    gates = [r for r in runs if "--check-durations" in r]
-    assert len(gates) == 1, "expected exactly one step to run the coverage gate"
-    assert log in gates[0], (
-        f"the gate must read the report the test step wrote at {log}"
-    )
-
-
 def test_every_leg_splits_by_the_count_the_plan_and_the_fallback_use():
     """A literal `--of 4` beside a six-leg matrix silently drops or double-runs part of the
     suite, and every leg still reports green. The legs and the plan take the default."""

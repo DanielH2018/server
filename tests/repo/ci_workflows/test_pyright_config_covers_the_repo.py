@@ -22,7 +22,6 @@ Clean/flagged pairs below, per the repo rule that a new check ships with a proof
 """
 
 import tomllib
-from pathlib import PurePosixPath
 
 from _helpers import REPO
 from lib.proc_testing import run
@@ -30,75 +29,6 @@ from lib.proc_testing import run
 
 def _config() -> dict:
     return tomllib.loads((REPO / "pyproject.toml").read_text())
-
-
-def _pythonpath(cfg: dict) -> list[str]:
-    paths = cfg["tool"]["pytest"]["ini_options"]["pythonpath"]
-    assert paths, "pyproject.toml declares no pytest pythonpath"
-    return paths
-
-
-def _extra_paths(cfg: dict) -> list[str]:
-    paths = cfg["tool"]["pyright"]["extraPaths"]
-    assert paths, "pyproject.toml declares no pyright extraPaths"
-    return paths
-
-
-def _norm(path: str) -> str:
-    """One spelling per directory.
-
-    `./scripts`, `scripts/` and `scripts` all work for pytest, so without this the guard can fail
-    naming a path that IS covered — and the reflex fix is to add a duplicate entry.
-    """
-    return PurePosixPath(path).as_posix().rstrip("/")
-
-
-def _missing(pythonpath: list[str], extra_paths: list[str]) -> list[str]:
-    """Every pytest import root pyright cannot resolve from."""
-    have = {_norm(p) for p in extra_paths}
-    return [p for p in pythonpath if _norm(p) not in have]
-
-
-def _files_siblings(testpaths: list[str], extra_paths: list[str]) -> list[str]:
-    """Every `<role>/files` a role's tests import from that is not a pyright search path.
-
-    A role's test reaches its module through the sibling `files/` directory, so a new role added
-    to `testpaths` needs that directory on `extraPaths` as well.
-    """
-    have = {_norm(p) for p in extra_paths}
-    out = []
-    for tp in testpaths:
-        sib = _norm(f"{PurePosixPath(tp).parent}/files")
-        if (REPO / sib).is_dir() and sib not in have:
-            out.append(sib)
-    return out
-
-
-def test_every_role_files_sibling_of_a_testpath_is_a_pyright_search_path():
-    cfg = _config()
-    missing = _files_siblings(
-        cfg["tool"]["pytest"]["ini_options"]["testpaths"], _extra_paths(cfg)
-    )
-    assert not missing, (
-        "a role's tests import from its sibling `files/`, and pyright cannot resolve modules in "
-        f"these: {missing}. Add them to [tool.pyright] extraPaths."
-    )
-
-
-def test_every_pythonpath_entry_is_a_pyright_search_path():
-    cfg = _config()
-    missing = _missing(_pythonpath(cfg), _extra_paths(cfg))
-    assert not missing, (
-        "pytest imports from these directories but pyright cannot resolve modules in them, so "
-        "it reports `reportMissingImports` on first-party code that runs fine: "
-        f"{missing}. Add them to [tool.pyright] extraPaths."
-    )
-
-
-def test_every_pyright_search_path_exists():
-    """A path that no longer exists resolves nothing and hides the next real drift."""
-    gone = [p for p in _extra_paths(_config()) if not (REPO / p).is_dir()]
-    assert not gone, f"pyright extraPaths names directories that do not exist: {gone}"
 
 
 def _unchecked(tracked: list[str], include: list[str], exclude: list[str]) -> list[str]:

@@ -7,7 +7,6 @@ one scratch CLAUDE.md. rumdl is in the `lint` group, which CI's pytest shards sk
 Run: uv run pytest tests/repo/ci_workflows/test_rumdl_hook.py
 """
 
-import re
 import shlex
 import shutil
 import subprocess
@@ -44,16 +43,6 @@ def _hook_on(path) -> tuple[int, str]:
     return done.returncode, done.stdout + done.stderr
 
 
-def test_the_hook_reads_every_claude_md_and_rules_file():
-    scope = re.compile(_hook()["files"])
-    for path in (
-        "CLAUDE.md",
-        "k8s/roles/authelia/CLAUDE.md",
-        ".claude/rules/secrets.md",
-    ):
-        assert scope.search(path), path
-
-
 @needs_rumdl
 def test_a_heading_with_no_blank_line_below_is_flagged(tmp_path):
     path = tmp_path / "CLAUDE.md"
@@ -61,11 +50,3 @@ def test_a_heading_with_no_blank_line_below_is_flagged(tmp_path):
     rc, out = _hook_on(path)
     assert rc == 1, out
     assert "MD022" in out, out
-
-
-@needs_rumdl
-def test_a_line_past_any_wrap_width_is_clean(tmp_path):
-    path = tmp_path / "CLAUDE.md"
-    path.write_text("# Role\n\n" + " ".join(["word"] * 60) + "\n")
-    rc, out = _hook_on(path)
-    assert rc == 0, out

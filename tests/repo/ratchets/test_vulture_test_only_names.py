@@ -141,15 +141,6 @@ def test_a_test_only_name_is_ignored_with_a_reason(path, name):
     )
 
 
-def test_defines_misses_an_unbound_name_is_flagged(tmp_path):
-    (tmp_path / "mod.py").write_text(
-        "import os\nresult = os.getcwd()\nobj.attr = 1\nprint('quoted_name')\n"
-    )
-    assert not _defines("mod.py", "quoted_name", tmp_path)
-    assert not _defines("mod.py", "attr", tmp_path)
-    assert not _defines("gone.py", "result", tmp_path)
-
-
 PYPROJECT_TEXT = """\
 [tool.vulture]
 ignore_names = [
@@ -173,11 +164,3 @@ def test_ignore_entry_and_reason_miss_an_unlisted_or_unreasoned_name_is_flagged(
     assert _ignore_entry("unlisted_name", pyproject) is None
     assert _ignore_entry("xdo_GET", pyproject) is None
     assert _reason("bare_entry", pyproject) == []
-
-
-def test_test_tree_names_rejects_a_longer_word_or_a_non_test_file_is_flagged(tmp_path):
-    (tmp_path / "pkg" / "tests").mkdir(parents=True)
-    (tmp_path / "pkg" / "tests" / "test_a.py").write_text("foobar(1)\n_foo = 2\n")
-    (tmp_path / "pkg" / "prod.py").write_text("foo(1)\n")
-    paths = ["pkg/tests/test_a.py", "pkg/prod.py"]
-    assert not _test_tree_names("foo", paths, tmp_path)

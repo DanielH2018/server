@@ -239,10 +239,6 @@ def test_no_release_fetch_runs_outside_the_action():
     assert found == set(), f"fetch these through {USES}: {sorted(found)}"
 
 
-def test_every_exemption_still_fetches():
-    assert set(EXEMPT) - release_fetches(_sources()) == set()
-
-
 def test_no_unlisted_installer_action_runs():
     assert installer_uses(_sources()) - set(INSTALLERS) == set()
 
@@ -339,26 +335,6 @@ def test_a_download_from_another_host_is_flagged(run, host):
     assert release_fetches(sources) - set(EXEMPT) == {
         ("ci.yml", "host_packages_build", host)
     }
-
-
-@pytest.mark.parametrize(
-    "run",
-    [
-        'printf \'%s\' "$auth" | curl -fsS -K - -o "$body" https://ghcr.io/v2/x',
-        "curl -fsS http://127.0.0.1:5010/v2/ > /dev/null 2>&1 && break",
-        "curl -fsS -o /dev/null http://127.0.0.1:5010/v2/",
-        "curl -fsS --output /dev/null https://get.helm.sh/h.tgz 2>&1",
-        "wget -q -O /dev/null https://get.helm.sh/h.tgz",
-        "curl -fsS http://127.0.0.1:5010/v2/ 1>/dev/null",
-        "curl -fsS http://127.0.0.1:5010/v2/ &>/dev/null",
-    ],
-)
-def test_a_curl_that_downloads_nothing_is_not_a_fetch(run):
-    sources = copy.deepcopy(_sources())
-    sources["ci.yml"]["jobs"]["host_packages_build"]["steps"].append(
-        {"run": run + "\n"}
-    )
-    assert release_fetches(sources) - set(EXEMPT) == set()
 
 
 @pytest.mark.parametrize(

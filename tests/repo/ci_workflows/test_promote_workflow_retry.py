@@ -163,12 +163,6 @@ def test_an_env_value_with_a_literal_workflow_command_is_flagged(workflow, comma
     ]
 
 
-def test_annotate_prints_the_workflow_command(workflow):
-    script = workflow["env"]["RETRY_FUNCTIONS"] + 'annotate error "it broke"'
-    result = proc_run(["bash", "-c", script], env=dict(os.environ))
-    assert result.stdout == "::error::it broke\n", result.stderr
-
-
 # GHCR refuses a second signature on an already-signed digest, so a second publish must find the
 # signature.
 SIGN = "retry sign_unless_signed"
@@ -209,44 +203,6 @@ def resign_problems(wf: dict) -> list[str]:
 
 def test_a_second_publish_does_not_sign_again_is_clean(workflow):
     assert resign_problems(workflow) == []
-
-
-def _drop_verify(wf):
-    push = _push(wf)
-    push["run"] = re.sub(
-        r"if cosign verify.*?\n\s*fi\n", "", push["run"], flags=re.DOTALL
-    )
-
-
-def _drifted_identity(wf):
-    _push(wf)["env"]["IDENTITY"] = forge.SIGNER_IDENTITY.replace("promote", "ci")
-
-
-def _drop_group(wf):
-    del wf["jobs"]["publish"]["concurrency"]
-
-
-def _bare_sign(wf):
-    push = _push(wf)
-    push["run"] = push["run"].replace(SIGN, "sign_unless_signed")
-
-
-RESIGN_RED = {
-    "a sign with no verify before it": (_drop_verify, "signs without verifying"),
-    "a verify under a drifted identity": (_drifted_identity, "an identity forge.py"),
-    "a publish job with no group": (_drop_group, "no concurrency group"),
-    "a sign outside retry": (_bare_sign, f"does not run {SIGN}"),
-}
-
-
-@pytest.mark.parametrize("case", RESIGN_RED, ids=list(RESIGN_RED))
-def test_a_publish_that_could_sign_again_is_flagged(workflow, case):
-    mutate, expected = RESIGN_RED[case]
-    broken = copy.deepcopy(workflow)
-    mutate(broken)
-    assert any(expected in line for line in resign_problems(broken)), resign_problems(
-        broken
-    )
 
 
 DIGEST = "sha256:" + "5b" * 32

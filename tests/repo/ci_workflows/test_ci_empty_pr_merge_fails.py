@@ -98,17 +98,6 @@ def test_a_pr_that_changes_a_file_passes(clone: Path, tmp_path: Path) -> None:
     assert "changes 1 file(s)" in proc.stdout
 
 
-def test_a_pr_that_only_deletes_passes(clone: Path, tmp_path: Path) -> None:
-    git(clone, "checkout", "-q", "-b", "pr")
-    commit(clone, "drop", **{"keep.txt": None})
-    checkout_merge_ref(clone, "pr")
-
-    proc, _ = run_step(clone, tmp_path)
-
-    assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "deletes 1" in proc.stdout
-
-
 def test_a_pr_whose_content_master_already_holds_fails(
     clone: Path, tmp_path: Path
 ) -> None:

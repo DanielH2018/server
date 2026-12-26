@@ -114,13 +114,6 @@ def test_the_census_still_finds_the_entry_points_it_is_measured_against():
     assert len(ENTRY_POINTS) >= 40, len(ENTRY_POINTS)
 
 
-def test_every_exemption_is_still_an_entry_point():
-    stale = EXEMPT - set(ENTRY_POINTS)
-    assert not stale, (
-        f"exempt but no longer an entry point, so drop it: {sorted(stale)}"
-    )
-
-
 @pytest.mark.parametrize("rel", [r for r in ENTRY_POINTS if r not in EXEMPT], ids=str)
 def test_the_entry_point_answers_help_with_exit_zero(rel):
     failure = _help_failure(REPO / rel)

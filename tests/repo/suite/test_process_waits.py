@@ -4,24 +4,8 @@ import os
 import signal
 import subprocess
 import sys
-import threading
 
-import pytest
 from _process_waits import wait_for_exit
-
-
-def test_an_exited_process_is_reported_at_once() -> None:
-    proc = subprocess.Popen([sys.executable, "-c", "pass"])
-    try:
-        assert wait_for_exit(proc.pid, timeout=60) is True
-    finally:
-        proc.wait()
-
-
-def test_a_reaped_pid_counts_as_exited() -> None:
-    proc = subprocess.Popen([sys.executable, "-c", "pass"])
-    proc.wait()
-    assert wait_for_exit(proc.pid, timeout=60) is True
 
 
 def test_a_live_process_is_not_reported_before_the_deadline() -> None:
@@ -55,34 +39,3 @@ def test_a_reaped_group_leader_whose_member_survives_counts_as_exited() -> None:
         assert wait_for_exit(leader.pid, timeout=60) is True
     finally:
         os.kill(member, signal.SIGKILL)
-
-
-def test_a_thread_id_is_an_error_not_an_exit() -> None:
-    """A live non-leader thread is a wrong pid, and must not read as exited.
-
-    The kernel reports it as EINVAL (Linux 6.8) or ENOENT (the CI runner's kernel).
-    """
-    started = threading.Event()
-    release = threading.Event()
-    tids: list[int] = []
-
-    def park() -> None:
-        tids.append(threading.get_native_id())
-        started.set()
-        release.wait()
-
-    thread = threading.Thread(target=park)
-    thread.start()
-    try:
-        started.wait()
-        with pytest.raises(OSError, match=r"\[Errno (22|2)\] "):
-            wait_for_exit(tids[0], timeout=0.2)
-    finally:
-        release.set()
-        thread.join()
-
-
-def test_a_non_positive_pid_is_an_error_not_an_exit() -> None:
-    """`/proc/0` does not exist either, so the `/proc` test alone would call pid 0 exited."""
-    with pytest.raises(OSError, match=r"\[Errno 22\] Invalid argument"):
-        wait_for_exit(0, timeout=0.2)

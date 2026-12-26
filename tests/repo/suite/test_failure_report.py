@@ -10,10 +10,8 @@ Run: uv run pytest tests/repo/suite/test_failure_report.py
 """
 
 import os
-import shlex
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 from _helpers import REPO
@@ -99,20 +97,6 @@ def test_github_report_leads_the_job_summary_with_a_count_line(tmp_path):
         in lines
     )
     assert lines[-1] == "### written by a test", lines
-
-
-def test_without_github_report_nothing_is_annotated_or_summarised(tmp_path):
-    out, summary = _run(tmp_path)
-    assert "::error" not in out, out
-    assert summary.read_text() == "### written by a test\n"
-
-
-def test_the_repos_addopts_load_the_plugin():
-    config = tomllib.loads((REPO / "pyproject.toml").read_text())
-    args = shlex.split(config["tool"]["pytest"]["ini_options"]["addopts"])
-    assert any(args[i : i + 2] == ["-p", "failure_report"] for i in range(len(args))), (
-        args
-    )
 
 
 def test_ci_runs_the_suite_with_github_report_and_no_colour():

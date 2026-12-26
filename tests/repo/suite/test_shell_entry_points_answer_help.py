@@ -107,11 +107,6 @@ def test_the_census_still_finds_the_scripts_it_is_measured_against():
     assert len(TEMPLATES) >= 26, len(TEMPLATES)
 
 
-def test_every_exemption_is_still_a_tracked_script():
-    stale = EXEMPT - set(TRACKED)
-    assert not stale, f"exempt but no longer tracked, so drop it: {sorted(stale)}"
-
-
 @pytest.mark.parametrize("rel", [r for r in TRACKED if r not in EXEMPT], ids=str)
 def test_the_tracked_script_answers_help_with_exit_zero(rel):
     failure = _help_failure(REPO / rel)

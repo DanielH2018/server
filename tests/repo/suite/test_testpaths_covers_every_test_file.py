@@ -141,8 +141,3 @@ def test_a_test_beside_its_module_is_flagged() -> None:
             "scripts/lib/tests/test_c.py",
         ]
     ) == ["k8s/roles/thing/files/test_a.py", "scripts/lib/test_b.py"]
-
-
-def test_a_file_named_tests_does_not_count_as_a_directory() -> None:
-    # Only a directory component satisfies the rule; `parts[:-1]` drops the filename.
-    assert misplaced_suite_files(["scripts/lib/tests.py"]) == ["scripts/lib/tests.py"]

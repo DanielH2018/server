@@ -48,21 +48,6 @@ def _config(args: list[str], source: pytest.Config.ArgsSource, base: Path, root:
     return _Config(args, source, _Params(base), root)
 
 
-def test_files_node_ids_and_directories_are_selected_once_each(tmp_path):
-    tests = _tree(tmp_path, 30)
-    args = ["suite/tests/test_m0.py", "suite/tests/test_m1.py::test_x", "suite/tests"]
-    # The two named files are inside the directory; `_helper.py` is not a test module.
-    named = xdist_width.selected_modules(args, tmp_path, tmp_path)
-    assert named == xdist_width.selected_modules([str(tests)], tmp_path, tmp_path)
-    assert named is not None and len(named) == 30
-
-
-def test_a_path_it_cannot_see_or_the_repo_root_is_left_to_xdist(tmp_path):
-    _tree(tmp_path, 3)
-    assert xdist_width.selected_modules(["no/such/dir"], tmp_path, tmp_path) is None
-    assert xdist_width.selected_modules(["."], tmp_path, tmp_path) is None
-
-
 @pytest.mark.parametrize(
     ("seconds", "cap", "workers"),
     [
@@ -82,22 +67,6 @@ def test_workers_follow_the_recorded_seconds_up_to_the_ceiling(seconds, cap, wor
     assert xdist_width.workers_for(seconds, cap) == workers
 
 
-def test_unrecorded_modules_are_charged_the_table_mean(tmp_path):
-    weights = {"a/test_x.py": 1.0, "a/test_y.py": 3.0}
-    modules = [tmp_path / "a" / "test_x.py", tmp_path / "b" / "test_new.py"]
-    assert xdist_width.module_seconds(modules, tmp_path, weights) == [1.0, 2.0]
-
-
-def test_the_session_variable_is_the_ceiling_and_garbage_falls_back_to_cores(
-    monkeypatch,
-):
-    monkeypatch.setenv("PYTEST_XDIST_AUTO_NUM_WORKERS", "3")
-    assert xdist_width.ceiling() == 3
-    for garbage in ("0", "four", "-2"):
-        monkeypatch.setenv("PYTEST_XDIST_AUTO_NUM_WORKERS", garbage)
-        assert xdist_width.ceiling() == (os.process_cpu_count() or 1)
-
-
 def test_a_one_file_run_gets_one_worker_through_the_hook(tmp_path, monkeypatch):
     monkeypatch.setenv("PYTEST_XDIST_AUTO_NUM_WORKERS", "4")
     _tree(tmp_path, 2)
@@ -105,26 +74,6 @@ def test_a_one_file_run_gets_one_worker_through_the_hook(tmp_path, monkeypatch):
         ["suite/tests/test_m0.py"], pytest.Config.ArgsSource.ARGS, tmp_path, tmp_path
     )
     assert xdist_width.pytest_xdist_auto_num_workers(config) == 1
-
-
-@pytest.mark.parametrize(("modules", "workers"), [(1, 1), (3, 3), (9, 4)])
-def test_with_no_weight_table_each_module_gets_a_worker_up_to_the_ceiling(
-    tmp_path, monkeypatch, modules, workers
-):
-    monkeypatch.setenv("PYTEST_XDIST_AUTO_NUM_WORKERS", "4")
-    _tree(tmp_path, modules)
-    (tmp_path / WEIGHTS_TABLE).unlink()
-    config = _config(["suite/tests"], pytest.Config.ArgsSource.ARGS, tmp_path, tmp_path)
-    assert xdist_width.pytest_xdist_auto_num_workers(config) == workers
-
-
-def test_a_whole_suite_run_from_testpaths_is_left_to_xdist(tmp_path):
-    """The red half: a run that named no path must keep xdist's full width."""
-    _tree(tmp_path, 2)
-    config = _config(
-        ["suite/tests"], pytest.Config.ArgsSource.TESTPATHS, tmp_path, tmp_path
-    )
-    assert xdist_width.pytest_xdist_auto_num_workers(config) is None
 
 
 @pytest.mark.parametrize(

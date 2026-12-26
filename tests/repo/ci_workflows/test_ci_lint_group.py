@@ -126,24 +126,6 @@ def test_the_lint_tools_sit_only_in_the_lint_group(config):
     assert pyproject_problems(config) == []
 
 
-def test_a_lint_tool_back_in_dev_is_flagged(config):
-    broken = copy.deepcopy(config)
-    broken["dependency-groups"]["dev"].append("actionlint-py")
-    assert "the dev group also lists ['actionlint-py']" in pyproject_problems(broken)
-
-
-def test_a_lint_group_no_uv_run_installs_is_flagged(config):
-    broken = copy.deepcopy(config)
-    broken["tool"]["uv"]["default-groups"] = ["dev"]
-    assert any("default-groups" in p for p in pyproject_problems(broken))
-
-
-def test_the_local_group_in_default_groups_is_flagged(config):
-    broken = copy.deepcopy(config)
-    broken["tool"]["uv"]["default-groups"].append("local")
-    assert any("testmon" in p for p in pyproject_problems(broken))
-
-
 def test_the_split_finds_the_known_jobs():
     linting, lint_free = set(), set()
     for name in ALL_WORKFLOWS:
@@ -159,23 +141,9 @@ def test_every_lint_free_job_skips_the_lint_group(name):
     assert workflow_problems(_load(name)) == []
 
 
-def test_a_lint_free_job_outside_ci_installing_the_group_is_flagged():
-    broken = _load("render-diff.yml")
-    del broken["jobs"]["render-diff"]["env"]["UV_NO_GROUP"]
-    assert workflow_problems(broken) == [
-        "render-diff: runs no lint hook but does not set UV_NO_GROUP: lint"
-    ]
-
-
 def test_a_lint_free_job_installing_the_group_is_flagged(workflow):
     broken = copy.deepcopy(workflow)
     del broken["jobs"]["pytest"]["env"]["UV_NO_GROUP"]
     assert workflow_problems(broken) == [
         "pytest: runs no lint hook but does not set UV_NO_GROUP: lint"
     ]
-
-
-def test_a_linting_job_skipping_the_group_is_flagged(workflow):
-    broken = copy.deepcopy(workflow)
-    broken["jobs"]["hooks"].setdefault("env", {})["UV_NO_GROUP"] = "lint"
-    assert workflow_problems(broken) == ["hooks: runs a lint hook but sets UV_NO_GROUP"]

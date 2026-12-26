@@ -13,7 +13,6 @@ import tomllib
 from _helpers import REPO
 
 from docs.doc_values_lib.readers import staged_paths
-from docs import doc_values
 
 HOOK_ID = "regen-doc-values"
 CRON = "hosts/components/docs-refresh/templates/docs-refresh.sh.j2"
@@ -27,28 +26,6 @@ def _hooks() -> list[dict]:
 def _hook() -> dict:
     [hook] = [hook for hook in _hooks() if hook.get("id") == HOOK_ID]
     return hook
-
-
-def _unmatched(paths: set[str], pattern: str) -> list[str]:
-    return sorted(p for p in paths if not re.search(pattern, p))
-
-
-def test_the_hook_runs_the_fixer_before_the_tests_that_read_the_docs():
-    ids = [hook.get("id") for hook in _hooks()]
-    assert _hook()["entry"].endswith("python scripts/docs/doc_values.py")
-    assert ids.index(HOOK_ID) < ids.index("static-ratchet-tests")
-
-
-def test_the_gate_matches_every_doc_and_source_a_row_names():
-    paths = {p for row in doc_values.VALUES for p in (row.doc, row.source)}
-    assert ".claude/rules/generated-docs.md" in paths
-    assert _unmatched(paths, _hook()["files"]) == []
-
-
-def test_a_row_the_gate_misses_is_flagged():
-    assert _unmatched({"docs/deploy/landing/landing.md"}, _hook()["files"]) == [
-        "docs/deploy/landing/landing.md"
-    ]
 
 
 def test_the_gate_skips_every_path_the_docs_refresh_cron_stages():

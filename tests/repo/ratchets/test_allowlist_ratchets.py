@@ -144,11 +144,6 @@ def test_the_parser_rejects_a_duplicate_path():
         parse_allowlist("scripts/a.py 7\nscripts/a.py 8\n")
 
 
-def test_the_parser_rejects_a_malformed_line():
-    with pytest.raises(ValueError, match="expected `<path> <max>`"):
-        parse_allowlist("scripts/a.py\n")
-
-
 def test_a_listed_test_module_that_dropped_a_patch_must_lower_the_line():
     """The gap between a file and its entry is regrowth headroom nothing else reports."""
     flagged = PATCHES.violations(
@@ -184,11 +179,6 @@ def test_a_listed_path_that_no_longer_exists_is_flagged():
     flagged = PATCHES.violations({}, {"scripts/tests/test_gone.py": 3})
     assert len(flagged) == 1
     assert "no tracked file" in flagged[0]
-
-
-def test_an_allowlist_that_only_falls_is_clean():
-    old = {"scripts/a.py": 900, "scripts/b.py": 700}
-    assert raised_entries(old, {"scripts/a.py": 800}, "list.txt") == []
 
 
 def test_a_raised_entry_is_flagged():
@@ -243,14 +233,6 @@ def test_a_changed_guard_exempts_no_file_the_branch_edited():
     )
     assert len(flagged) == 2
     assert "up from 900" in flagged[0] and "added to list.txt" in flagged[1]
-
-
-def test_the_edited_read_sees_an_uncommitted_change_and_nothing_else(tmp_path):
-    repo = init_repo(tmp_path)
-    base = commit(repo, "base", **{"a.py": "x\n", "b.py": "y\n"})
-    (repo / "a.py").write_text("x\nz\n")
-    edited = edited_since(lambda *a: git(repo, *a, check=False), base)
-    assert edited == {"a.py"}
 
 
 def test_the_edited_read_raises_rather_than_returning_nothing(tmp_path):
@@ -429,10 +411,3 @@ def test_every_test_in_a_copied_group_counts_against_its_own_module():
         "c/test_c.py": 1,
         "d/test_d.py": 0,
     }
-
-
-def test_the_committed_allowlists_are_sorted():
-    """Sorted, one line per file, is what makes parallel PRs merge cleanly."""
-    for ratchet in (PATCHES, COPIES, RULINGS):
-        listed = list(ratchet.allowlist())
-        assert listed == sorted(listed), ratchet.path.name

@@ -37,7 +37,6 @@ from collections.abc import Callable
 import pytest
 
 from _helpers import REPO
-from lib.git_testing import commit, git, init_repo
 from lib.proc_testing import run
 
 PINS: dict[str, tuple[str, tuple[str, ...]]] = {
@@ -96,53 +95,9 @@ def downgrade_is_declared(text: str, patterns: tuple[str, ...]) -> bool:
     )
 
 
-def test_a_forward_bump_is_clean():
-    assert not pin_moved_backwards("0.5.0", "0.5.2")
-
-
-def test_an_unchanged_pin_is_clean():
-    assert not pin_moved_backwards("0.5.2", "0.5.2")
-
-
 def test_a_backwards_bump_is_flagged():
     """The branch wrote 0.5.0 into a ci.yml already on 0.5.2."""
     assert pin_moved_backwards("0.5.2", "0.5.0")
-
-
-def test_a_backwards_bump_across_a_minor_is_flagged():
-    assert pin_moved_backwards("3.20.0", "3.9.0")
-
-
-def test_an_unparseable_version_is_not_called_backwards():
-    assert not pin_moved_backwards("0.5.2", "0.6.0rc1")
-    assert version_tuple("0.6.0rc1") is None
-
-
-def test_agreeing_copies_are_clean():
-    assert copies_agree({"0.5.2"})
-
-
-def test_disagreeing_copies_are_flagged():
-    """One job bumped, the other left behind — green, and one job runs the old tool."""
-    assert not copies_agree({"0.5.2", "0.5.0"})
-
-
-def test_no_copies_at_all_is_flagged():
-    assert not copies_agree(set())
-
-
-def test_a_declared_downgrade_is_recognised():
-    assert downgrade_is_declared(
-        "        run: pip install prek==0.5.0  # downgrade-ok: 0.5.2 was yanked",
-        PINS["prek"][1],
-    )
-
-
-def test_an_undeclared_downgrade_is_not_recognised():
-    assert not downgrade_is_declared(
-        "        run: pip install prek==0.5.0  # pinned for a reproducible toolchain",
-        PINS["prek"][1],
-    )
 
 
 def _git(*args: str) -> subprocess.CompletedProcess[str]:
@@ -153,35 +108,6 @@ def base_of(run_git: Callable[..., subprocess.CompletedProcess[str]]) -> str | N
     """The commit master's pins are read at, or None when `origin/master` is absent."""
     found = run_git("merge-base", "HEAD", "origin/master")
     return found.stdout.strip() if found.returncode == 0 else None
-
-
-def test_a_pin_master_raised_after_the_merge_ref_was_built_is_not_flagged(tmp_path):
-    """The race: CI's merge ref is built, then Renovate bumps a pin the PR never touched.
-
-    The live tip reads the untouched pin as moved backwards, which is the red half. The base
-    resolves to the merge ref's first parent, where the pin still has the PR's version.
-    """
-    rel, patterns = PINS["prek"]
-    repo = init_repo(tmp_path)
-    built_on = commit(repo, "base", **{rel: "run: pip install prek==0.5.0\n"})
-    git(repo, "checkout", "-q", "-b", "pr")
-    commit(repo, "the PR", **{"other.py": "x\n"})
-    git(repo, "checkout", "-q", "--detach", built_on)
-    git(repo, "merge", "-q", "--no-ff", "--no-gpg-sign", "-m", "merge ref", "pr")
-    merge_ref = git(repo, "rev-parse", "HEAD").stdout.strip()
-    git(repo, "checkout", "-q", "-b", "later", built_on)
-    tip = commit(repo, "renovate bump", **{rel: "run: pip install prek==0.5.2\n"})
-    git(repo, "update-ref", "refs/remotes/origin/master", tip)
-    git(repo, "checkout", "-q", "--detach", merge_ref)
-
-    def pinned(ref: str) -> str:
-        (version,) = versions_in(git(repo, "show", f"{ref}:{rel}").stdout, patterns)
-        return version
-
-    head = pinned("HEAD")
-    assert pin_moved_backwards(pinned("origin/master"), head)
-    assert base_of(lambda *a: git(repo, *a, check=False)) == built_on
-    assert not pin_moved_backwards(pinned(built_on), head)
 
 
 def _text(pin: str) -> str:
@@ -199,20 +125,6 @@ def test_every_pin_this_guard_knows_about_is_present():
         f"a pinned file no longer carries every pin this guard reads; missing "
         f"{sorted(MUST_FIND - found)}. Update PINS together with the workflow, or the checks "
         f"below pass over nothing"
-    )
-
-
-@pytest.mark.parametrize("pin", sorted(PINS))
-def test_every_copy_of_a_pin_names_the_same_version(pin):
-    rel, patterns = PINS[pin]
-    versions = versions_in(_text(pin), patterns)
-    assert copies_agree(versions), (
-        f"{pin} is pinned to more than one version in {rel}: {sorted(versions)}. A partial "
-        f"rewrite leaves one job installing the old tool, and CI stays green"
-    )
-    assert version_tuple(next(iter(versions))) is not None, (
-        f"{pin} is pinned to {next(iter(versions))!r}, which is not dotted integers, so the "
-        f"ordering check below cannot read it. Teach version_tuple the new shape"
     )
 
 

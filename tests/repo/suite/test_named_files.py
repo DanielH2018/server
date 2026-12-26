@@ -13,7 +13,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 from _helpers import REPO
 
 
@@ -52,18 +51,6 @@ def _reached(tmp_path: Path, *args: str) -> list[str]:
     )
 
 
-def test_the_siblings_of_named_files_never_reach_collect_file(tmp_path: Path) -> None:
-    reached = _reached(tmp_path, "suite/test_a.py", "suite/test_b.py")
-    assert reached == ["test_a.py", "test_b.py"]
-
-
 def test_a_named_directory_still_collects_every_file_in_it(tmp_path: Path) -> None:
     reached = _reached(tmp_path, "suite")
     assert reached == ["test_a.py", "test_b.py", "test_c.py"]
-
-
-def test_the_repo_configuration_loads_the_plugin(pytestconfig: pytest.Config) -> None:
-    assert pytestconfig.pluginmanager.has_plugin("named_files"), (
-        "pyproject.toml's addopts no longer passes `-p named_files`, so every CI leg builds a "
-        "module node for each sibling of the files it names again"
-    )

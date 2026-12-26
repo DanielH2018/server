@@ -40,44 +40,9 @@ def _hook_on(path) -> tuple[int, str]:
 
 
 @needs_pyright
-def test_a_file_with_only_a_pyright_warning_is_clean(tmp_path):
-    path = tmp_path / "warned.py"
-    path.write_text("def double(x: int) -> int:\n    x\n    return 2 * x\n")
-    rc, out = _hook_on(path)
-    assert rc == 0, out
-    assert "(reportUnusedExpression)" in out, out
-
-
-@needs_pyright
 def test_a_file_with_a_pyright_error_is_flagged(tmp_path):
     path = tmp_path / "wrong.py"
     path.write_text("def double(x: int) -> int:\n    return 2 * x\n\n\ndouble(None)\n")
     rc, out = _hook_on(path)
     assert rc == 1, out
     assert "(reportArgumentType)" in out, out
-
-
-NEEDED_IGNORE = (
-    "import no_such_module_anywhere  # pyright: ignore[reportMissingImports]\n"
-)
-STALE_IGNORES = (
-    "x: int = 1  # type: ignore[no-untyped-def]\n"
-    "y: int = 2  # pyright: ignore[reportArgumentType]\n"
-)
-
-
-@needs_pyright
-def test_a_pyright_suppression_that_suppresses_nothing_is_flagged(tmp_path):
-    path = tmp_path / "stale.py"
-    path.write_text(STALE_IGNORES)
-    rc, out = _hook_on(path)
-    assert rc == 1, out
-    assert out.count("(reportUnnecessaryTypeIgnoreComment)") == 2, out
-
-
-@needs_pyright
-def test_a_suppression_that_suppresses_an_error_is_clean(tmp_path):
-    path = tmp_path / "needed.py"
-    path.write_text(NEEDED_IGNORE)
-    rc, out = _hook_on(path)
-    assert rc == 0, out

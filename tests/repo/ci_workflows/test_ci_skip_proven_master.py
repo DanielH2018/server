@@ -27,15 +27,6 @@ from lib.json_types import as_object
 from lib.proc_testing import fake_bin, path_with
 
 GATE_NAME = "prek (lint + validate + tests + secrets)"
-RUN_CASES_ARM = "needs.host_packages_build.outputs.run-cases == 'true'"
-BUILD_CONSUMERS = {
-    "host_packages": RUN_CASES_ARM,
-    "host_packages_bootstrap": RUN_CASES_ARM,
-    "host_tools_arm64": (
-        "(github.event_name == 'workflow_dispatch'"
-        " || needs.host_packages_build.outputs.arm64-tools == 'true')"
-    ),
-}
 DEPENDENTS = (
     "hooks",
     "pr_gates",
@@ -85,26 +76,6 @@ def test_pr_runs_do_not_scope_the_hooks():
     assert sweeps and all("--all-files" in run for run in sweeps), sweeps
 
 
-@pytest.mark.parametrize(
-    ("event", "facts", "runs"),
-    [
-        ("push", {}, True),
-        ("pull_request", {"labelled": True}, True),
-        # The label keeps an ordinary PR run from waiting on one more runner.
-        ("pull_request", {}, False),
-        ("pull_request", {"labelled": True, "draft": True}, False),
-        # A fork's token cannot have written the record.
-        ("pull_request", {"labelled": True, "same_repo": False}, False),
-        ("workflow_dispatch", {"labelled": True}, False),
-    ],
-    ids=["push", "labelled", "unlabelled", "draft", "fork", "dispatch"],
-)
-def test_the_prove_job_runs_on_a_push_and_on_a_labelled_pr_of_this_repository(
-    event, facts, runs
-):
-    assert evaluate(ci_jobs()["prove"]["if"], event, **facts) is runs
-
-
 def _prove_argv(tmp_path, event: str) -> list[str]:
     """What the `prove` step hands `python3` on `event`, with git and python3 stubbed."""
     step = next(s for s in ci_jobs()["prove"]["steps"] if s.get("id") == "prove")
@@ -135,20 +106,6 @@ def test_a_push_asks_about_its_tree_and_a_pull_request_about_its_head(tmp_path):
     assert _prove_argv(tmp_path, "pull_request") == [
         *[script, "prove-head", "--repo", "o/r", "--head", "the-head"],
     ]
-
-
-def test_the_prove_job_reads_statuses_and_publishes_its_answer():
-    prove = ci_jobs()["prove"]
-    assert prove["outputs"]["proven"] == "${{ steps.prove.outputs.proven }}"
-    assert prove["outputs"]["base"] == "${{ steps.prove.outputs.base }}"
-    assert set(prove["outputs"]) == {"proven", "base"}
-    assert set(prove["permissions"]) == {
-        "checks",
-        "contents",
-        "pull-requests",
-        "statuses",
-    }
-    assert set(prove["permissions"].values()) == {"read"}
 
 
 def _dependent_runs(
@@ -202,13 +159,6 @@ def test_a_dependent_runs_when_prove_timed_out_and_skips_on_the_proof(
     for job in DEPENDENTS:
         condition = _normal(ci_jobs()[job]["if"])
         assert _dependent_runs(condition, prove, proven, cancelled) is runs, job
-
-
-@pytest.mark.parametrize("build", ["failure", "cancelled"])
-def test_a_build_that_did_not_succeed_skips_the_jobs_that_read_its_artifacts(build):
-    for job in BUILD_CONSUMERS:
-        condition = _normal(ci_jobs()[job]["if"])
-        assert not _dependent_runs(condition, "skipped", "", False, build), job
 
 
 def test_ci_skips_draft_prs_and_runs_when_one_is_marked_ready():

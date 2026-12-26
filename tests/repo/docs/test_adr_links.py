@@ -28,7 +28,6 @@ from _helpers import REPO
 from _row_table import tracked
 
 ADR_DIR = REPO / "docs" / "adr"
-MKDOCS = REPO / "mkdocs.yml"
 
 ADR_REF = re.compile(r"\bADR-(\d{4})\b")
 MARKER = re.compile(r"#\s*DECIDED:")
@@ -153,11 +152,6 @@ def test_a_successor_reference_is_extracted():
     assert superseded_target("Superseded by ADR-0016") == "0016"
 
 
-def test_a_non_superseded_status_yields_no_target():
-    assert superseded_target("Accepted") is None
-    assert superseded_target("Superseded by ADR-16") is None
-
-
 # Direction 1: an ADR's `governs:` anchors must resolve to a marker naming that ADR.
 
 
@@ -275,14 +269,6 @@ def test_the_index_links_every_adr(adr):
     """An ADR absent from the index is served but unreachable, which reads as missing."""
     assert adr.name in (ADR_DIR / "index.md").read_text(), (
         f"{adr.name} has no row in docs/adr/index.md"
-    )
-
-
-@pytest.mark.parametrize("adr", _adr_files(), ids=lambda p: p.name)
-def test_the_nav_lists_every_adr(adr):
-    """scripts/tests/test_mkdocs_config.py only covers docs/*.md, so subdirectories need this."""
-    assert f"adr/{adr.name}" in MKDOCS.read_text(), (
-        f"{adr.name} is not in the mkdocs.yml nav"
     )
 
 

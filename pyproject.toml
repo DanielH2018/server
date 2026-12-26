@@ -490,7 +490,7 @@ ignore_names = [
   "refresh_pending", "last_heartbeat",
   # Guard libraries: a guard under a tests/ directory is the designed caller.
   # citations.py: the guards that read a citation out of a line of prose.
-  # test_documented_paths_exist.py, test_census_rows_text.py, test_failure_class_detectors.py.
+  # test_documented_paths_exist.py, test_census_rows_text.py.
   "node_citations", "line_numbered_citations", "guard_path_citations",
   "macro_citations", "heading_pointers", "names_a_part",
   # invocation_sites.py: the sources test_invoker_paths_resolve.py walks.

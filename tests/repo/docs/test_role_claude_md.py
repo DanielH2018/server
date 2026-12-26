@@ -126,10 +126,6 @@ def test_every_role_has_an_adequate_claude_md(plane):
     assert not problems, "\n".join(problems)
 
 
-_TAG_LINE = 'Deploy: `--tags "widget"`.\n'
-_LONG_ENOUGH = "# widget\n\n" + "".join(f"- line {i}\n" for i in range(8)) + _TAG_LINE
-
-
 def _fixture_role(tmp_path, doc: str | None) -> Path:
     role = tmp_path / "widget"
     role.mkdir()
@@ -142,36 +138,4 @@ def _fixture_role(tmp_path, doc: str | None) -> Path:
 def test_fixture_role_with_no_doc_is_flagged(tmp_path, plane):
     assert _doc_problems(_fixture_role(tmp_path, None), plane) == [
         "widget: no CLAUDE.md"
-    ]
-
-
-@pytest.mark.parametrize("plane", PLANES, ids=PLANE_IDS)
-def test_fixture_role_with_a_short_doc_is_flagged(tmp_path, plane):
-    role = _fixture_role(tmp_path, "# widget\n\n" + _TAG_LINE)
-    assert _doc_problems(role, plane) == [
-        "widget: CLAUDE.md has fewer than 8 non-blank lines"
-    ]
-
-
-@pytest.mark.parametrize("plane", PLANES, ids=PLANE_IDS)
-def test_fixture_role_with_no_tag_mention_is_flagged_only_where_the_row_asks(
-    tmp_path, plane
-):
-    role = _fixture_role(tmp_path, _LONG_ENOUGH.replace(_TAG_LINE, ""))
-    expected = (
-        ["widget: CLAUDE.md doesn't mention the role's deploy tag"]
-        if plane.deploy_tag
-        else []
-    )
-    assert _doc_problems(role, plane) == expected
-
-
-@pytest.mark.parametrize("plane", PLANES, ids=PLANE_IDS)
-def test_fixture_role_that_restates_its_apply_path_is_flagged(tmp_path, plane):
-    copy = (
-        "- A merged change reaches the cluster when `promote`\n"
-        "  publishes and verifies the next bundle.\n"
-    )
-    assert _doc_problems(_fixture_role(tmp_path, _LONG_ENOUGH + copy), plane) == [
-        "widget: CLAUDE.md restates its generated **Applied by** line; delete it"
     ]

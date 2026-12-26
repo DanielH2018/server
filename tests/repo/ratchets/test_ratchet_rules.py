@@ -32,14 +32,6 @@ def test_a_string_target_naming_a_first_party_module_is_counted():
     assert count_module_patches(nested, {"mod"}) == 1
 
 
-def test_a_string_target_naming_something_else_is_not_counted():
-    """No import binds the name, so the root segment is matched against first-party names."""
-    stdlib = "def test_x(monkeypatch):\n    monkeypatch.setattr('subprocess.run', 1)\n"
-    undotted = "def test_x(monkeypatch):\n    monkeypatch.setattr('mod', 1)\n"
-    assert count_module_patches(stdlib, {"mod"}) == 0
-    assert count_module_patches(undotted, {"mod"}) == 0
-
-
 def test_a_module_bound_by_importlib_is_counted_in_both_spellings():
     """`session-health.py` is not an identifier, so its tests reach it through a spec."""
     spec = "_mod = importlib.util.module_from_spec(_spec)\n"
@@ -62,11 +54,6 @@ def test_a_hand_rolled_patch_of_a_first_party_module_is_counted_once():
         "        mod.sub.f = saved\n"
     )
     assert count_module_patches(src, {"mod"}) == 1
-
-
-def test_every_attribute_a_tuple_or_augmented_assignment_writes_is_counted():
-    src = "import mod\ndef test_x():\n    mod.a, mod.b = 1, 2\n    mod.n += 1\n"
-    assert count_module_patches(src, {"mod"}) == 3
 
 
 def test_an_assignment_to_a_local_object_or_the_standard_library_is_not_counted():

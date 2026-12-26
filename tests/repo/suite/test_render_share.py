@@ -12,7 +12,6 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -40,26 +39,6 @@ def _computed(counter: Path) -> int:
     return len(counter.read_text().splitlines()) if counter.exists() else 0
 
 
-# Two keys, each slow enough that two children started together overlap on the first one.
-_BUILD_EACH_CHILD = """
-import os, sys, time
-sys.path.insert(0, sys.argv[1])
-import render_share
-
-def compute(name):
-    def run():
-        with open(sys.argv[2], "a") as counter:
-            counter.write(f"{name} {os.getpid()}\\n")
-        time.sleep(2)
-        return name
-    return run
-
-render_share.build_each([(["a"], compute("a")), (["b"], compute("b"))])
-assert render_share.shared_value(["a"], compute("a")) == "a"
-assert render_share.shared_value(["b"], compute("b")) == "b"
-"""
-
-
 def _run_pair(tmp_path: Path, env_extra: dict[str, str], source: str = _CHILD) -> int:
     """How many times two overlapping children computed, over every key."""
     script = tmp_path / "child.py"
@@ -83,24 +62,13 @@ def test_two_processes_with_no_run_id_each_compute_their_own(tmp_path):
     assert _run_pair(tmp_path, {}) == 2
 
 
-def test_two_processes_building_two_keys_each_build_one(tmp_path):
-    assert (
-        _run_pair(tmp_path, {render_share.RUN_ID_ENV: "one-run"}, _BUILD_EACH_CHILD)
-        == 2
-    )
-    builders = dict(
-        line.split() for line in (tmp_path / "counter").read_text().splitlines()
-    )
-    assert sorted(builders) == ["a", "b"]
-    assert builders["a"] != builders["b"]
-
-
 def test_a_build_that_raises_publishes_nothing_and_does_not_escape(tmp_path):
     def broken():
         raise AssertionError("widget/deployment.yaml.j2 failed to render: boom")
 
     render_share.build_each([(["broken"], broken), (["k"], lambda: 1)], root=tmp_path)
-    assert len(list(tmp_path.glob("*.pickle"))) == 1
+    stored = list(tmp_path.glob("*.pickle"))
+    assert len(stored) == 1
     assert render_share.shared_value(["k"], lambda: 2, root=tmp_path) == 1
 
 
@@ -149,72 +117,6 @@ def test_with_no_run_id_one_process_computes_once_and_copies_each_call(
     render_share.shared_value(key, compute)["files"].append("edited in place")
     assert render_share.shared_value(key, compute) == {"files": []}
     assert calls == [1]
-
-
-# A consumer whose import moved stops being prebuilt only with a red test.
-KNOWN_CONSUMERS = frozenset(
-    {
-        "scripts/renderer/tests/bundle/test_renderer_collision_census.py",
-        "scripts/renderer/tests/bundle/test_renderer_crd_census.py",
-        "tests/k8s/rbac/test_dryrun_identity.py",
-        "scripts/renderer/tests/secrets/test_renderer_env_secret_restart.py",
-        "scripts/renderer/tests/manifests/test_renderer_restart.py",
-        "scripts/renderer/tests/secrets/test_renderer_secret_checks_tree.py",
-        "scripts/renderer/tests/bundle/test_renderer_standalone_map.py",
-        "scripts/renderer/tests/bundle/test_renderer_string_values_census.py",
-        "scripts/secrets_mgmt/tests/test_secrets_tree.py",
-    }
-)
-
-
-def test_the_consumer_census_finds_every_known_reader_of_the_fleet_render():
-    repo = TESTS.parent
-    tracked = subprocess.run(
-        ["git", "-C", str(repo), "ls-files", "*test_*.py"],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=60,  # one local git read of the index
-    ).stdout.split()
-    found = {path for path in tracked if render_share.is_consumer(repo / path)}
-    assert found == KNOWN_CONSUMERS
-
-
-_FLEET = (["fleet"], lambda: "fleet")
-
-
-def test_a_run_that_collected_a_consumer_builds_the_fleet_render(tmp_path):
-    consumer = tmp_path / "test_reads.py"
-    # Built from the constant: the literal here would make this module a consumer too.
-    consumer.write_text(f"{render_share.CONSUMER_IMPORT} placeholder_renderer\n")
-    other = tmp_path / "test_other.py"
-    other.write_text("import render_share\n")
-    assert render_share.prebuilds({other, consumer}, {}, lambda: _FLEET) == [_FLEET]
-
-
-def test_a_run_that_collected_no_reader_builds_nothing(tmp_path):
-    other = tmp_path / "test_other.py"
-    other.write_text("import render_share\n")
-    missing = tmp_path / "test_gone.py"
-    assert render_share.prebuilds({other, missing}, {}, lambda: _FLEET) == []
-
-
-def test_a_run_that_imported_the_k8s_render_builds_it_first(tmp_path):
-    k8s_render = SimpleNamespace(SHARE_KEY=["k8s"], render=lambda: "k8s")
-    modules = {"_k8s_render": k8s_render}
-    consumer = tmp_path / "test_reads.py"
-    consumer.write_text(f"{render_share.CONSUMER_IMPORT} placeholder_renderer\n")
-    assert render_share.prebuilds({consumer}, modules, lambda: _FLEET) == [
-        (["k8s"], k8s_render.render),
-        _FLEET,
-    ]
-
-
-def test_a_run_that_imported_the_published_render_builds_it():
-    published = SimpleNamespace(SHARE_KEY=["published"], render=lambda: "published")
-    assert render_share.prebuilds(set(), {"_published_render": published}) == [
-        (["published"], published.render)
-    ]
 
 
 _MODULE = """

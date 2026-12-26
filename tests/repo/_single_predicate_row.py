@@ -210,6 +210,10 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         }
     ),
     allow={
+        "tests/repo/ci_workflows/test_ci_apt_fallback_mirror.py": (
+            "a join of the setup action's first step against the apt steps of every "
+            "workflow's jobs"
+        ),
         "tests/repo/ci_workflows/test_ci_contexts_match_workflows.py": (
             "a join of await_ci's required contexts against estate/vars.yml's "
             "ci_required_contexts and ci.yml's job names"
@@ -218,15 +222,9 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
             "a join of pyproject.toml's lint group and default groups against every "
             "workflow that installs the project"
         ),
-        "tests/repo/docs/test_claude_md_paragraphs_have_one_home.py": (
-            "a join of each long CLAUDE.md paragraph against every other operator doc"
-        ),
         "tests/repo/ci_workflows/test_doc_values_hook.py": (
             "a join of the prek hook's `files` pattern against the paths the doc_values "
             "rows name and the paths the docs-refresh cron stages"
-        ),
-        "tests/repo/docs/test_failure_class_detectors.py": (
-            "a join of docs/claude/review/failure-classes.md against the detector tests it cites"
         ),
         "tests/repo/ci_workflows/test_host_package_case_inputs_census.py": (
             "a join of the render step's CASE_INPUTS against the modules the cases "
@@ -265,10 +263,6 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         "tests/repo/ci_workflows/test_release_fetches_use_pinned_tool.py": (
             "a join of every workflow's release fetches against the pinned-tool action "
             "and the tools it fetches"
-        ),
-        "tests/repo/ci_workflows/test_static_ratchet_hook.py": (
-            "a join of the prek hooks' entries and `files` gates against the modules "
-            "they name, their import closure and ci.yml's prek steps"
         ),
         "tests/repo/suite/test_testpaths_covers_every_test_file.py": (
             "a join of pyproject.toml's testpaths against every tracked test file"

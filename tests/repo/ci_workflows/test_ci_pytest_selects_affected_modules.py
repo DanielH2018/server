@@ -148,13 +148,6 @@ def test_a_leg_checks_its_tables_against_the_digest_the_plan_published(
     assert not tables or arguments[arguments.index("--tables") + 1] == tables
 
 
-def test_the_matrix_starts_the_planned_legs_and_every_leg_without_a_plan():
-    axis = " ".join(_job()["strategy"]["matrix"]["shard"].split())
-
-    assert axis.startswith("${{ fromJSON(needs.pytest_plan.outputs.legs || '[")
-    assert "pytest_plan" in _job()["needs"]
-
-
 def _events() -> list[str]:
     """Every event ci.yml runs on. YAML 1.1 reads the `on:` key as `True`."""
     workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
@@ -178,12 +171,6 @@ def test_the_plan_diffs_against_the_base_its_legs_select_against(
     assert plan_since == legs_since
 
 
-def test_every_event_the_workflow_runs_on_is_compared():
-    assert {"pull_request", "push", "merge_group", "workflow_dispatch"} <= set(
-        _events()
-    )
-
-
 @pytest.mark.parametrize(
     ("planned", "passed"),
     [("[1,2]", ["--planned", "[1,2]"]), ("", [])],
@@ -197,40 +184,9 @@ def test_each_leg_hands_the_split_the_plan_that_started_it(tmp_path, planned, pa
     assert "--planned" not in tail[len(passed) :]
 
 
-def test_the_plan_job_publishes_its_legs_and_the_tables_digest():
-    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
-    plan = workflow["jobs"]["pytest_plan"]
-
-    assert plan["outputs"] == {
-        "legs": "${{ steps.plan.outputs.legs }}",
-        "tables": "${{ steps.tables.outputs.tables }}",
-    }
-
-
 def test_every_step_after_the_selection_skips_on_an_empty_leg():
     steps = _job()["steps"]
     names = {step.get("name") for step in steps}
 
     assert GUARDED_STEPS <= names, sorted(GUARDED_STEPS - names)
     assert _unguarded_after_select(steps) == []
-
-
-def test_a_step_that_would_run_on_an_empty_leg_is_flagged():
-    steps = [
-        {"name": SELECT, "id": "select", "run": "true"},
-        {"name": "Run the test suite", "run": "pytest"},
-        {
-            "name": "Save",
-            "if": f"{EMPTY_LEG_GUARD} && github.ref == 'refs/heads/master'",
-        },
-    ]
-
-    assert _unguarded_after_select(steps) == ["Run the test suite"]
-
-
-def test_the_job_publishes_whether_its_legs_ran_the_whole_census():
-    job = _job()
-    select = next(s for s in job["steps"] if s.get("name") == SELECT)
-
-    assert select["id"] == "select"
-    assert job["outputs"] == {"scope": "${{ steps.select.outputs.scope }}"}

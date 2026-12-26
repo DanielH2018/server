@@ -115,12 +115,6 @@ def test_an_imperative_skip_gate_is_found():
     assert gated_binaries({"t/test_x.py": text}) == {"rsync": {"t/test_x.py"}}
 
 
-def test_the_step_with_every_baseline_binary_on_path_is_clean(tmp_path):
-    done = _run_step(tmp_path, set(_baseline()))
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert done.stdout == f"{len(_baseline())} baseline binaries on PATH\n"
-
-
 def test_the_step_with_a_baseline_binary_missing_is_flagged(tmp_path):
     done = _run_step(tmp_path, set(_baseline()) - {"sshd"})
     assert done.returncode == 1

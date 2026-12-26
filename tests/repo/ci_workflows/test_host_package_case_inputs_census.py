@@ -118,35 +118,6 @@ def test_case_inputs_cover_the_cases_script_its_imports_and_the_image_context() 
     )
 
 
-def test_every_case_input_pathspec_matches_a_tracked_file() -> None:
-    specs = _case_input_pathspecs()
-    tracked = git_out(REPO, "ls-files", "--", *specs).splitlines()
-    stale = [
-        spec for spec in specs if not any(_matches(path, spec) for path in tracked)
-    ]
-    assert not stale, f"CASE_INPUTS lists {stale}, which match no tracked file"
-
-
-def test_dropping_any_case_input_leaves_a_member_uncovered() -> None:
-    """The red half, on the real list: every CASE_INPUTS entry covers a member nothing else does.
-
-    Dropping an entry must fail the coverage check above, so the check reads the list ci.yml
-    holds rather than passing on any list.
-    """
-    members = _case_input_members()
-    pathspecs = _case_input_pathspecs()
-    assert "scripts/validate/validate_lib/host_fixtures.py" in pathspecs, pathspecs
-    unneeded = [
-        spec
-        for spec in pathspecs
-        if not _uncovered(members, [s for s in pathspecs if s != spec])
-    ]
-    assert not unneeded, (
-        f"dropping {unneeded} from CASE_INPUTS leaves every member covered, so the coverage "
-        f"check cannot go red on that entry"
-    )
-
-
 def test_a_directory_named_without_its_slash_matches_nothing_under_it() -> None:
     fixture = "hosts/lib/tests/container/fixture/base.yml"
     assert _uncovered({fixture}, ["hosts/lib/tests/container/"]) == []

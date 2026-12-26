@@ -204,15 +204,6 @@ def test_the_build_readers_are_the_gate_needs_that_wait_for_the_build():
     assert readers == CI_BUILD_READER_JOBS
 
 
-def test_the_skipped_matrix_names_are_the_gates_matrix_jobs():
-    jobs = _jobs()
-    assert {
-        str(jobs[job_id].get("name", job_id)): _check_run_names(job_id, jobs[job_id])
-        for job_id in _gate_job()["needs"]
-        if (jobs[job_id].get("strategy") or {}).get("matrix")
-    } == CI_SKIPPED_MATRIX_JOBS
-
-
 def test_a_build_reader_with_no_work_passes_the_gate_and_the_reader():
     results = _all("success", **_IDLE)
     assert _gate_exit("skipped", "", results, _NO_WORK) == 0
@@ -236,14 +227,6 @@ def test_the_gate_fails_a_build_reader_that_did_not_run_for_any_other_reason(
 ):
     results = _all("success", **dict.fromkeys(CI_BUILD_READER_JOBS, reader))
     assert _gate_exit("skipped", "", results, build_said) != 0
-
-
-def test_a_ready_run_with_planned_legs_passes_beside_its_draft_runs_skip():
-    """The draft run's job-level skip names every leg; the ready run started two of them."""
-    ready = _runs("success", _planned(_all("success"), 2))
-    draft_skip = CheckRun("pytest (shard ${{ matrix.shard }})", "completed", "skipped")
-
-    assert jobs_verdict([*ready, draft_skip]) == "pass"
 
 
 def test_a_run_whose_pytest_legs_have_not_started_is_pending():

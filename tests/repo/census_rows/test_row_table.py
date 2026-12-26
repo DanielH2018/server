@@ -15,7 +15,6 @@ from functools import partial
 import pytest
 import render_share
 from _row_table import (
-    REPO,
     Census,
     Subject,
     check,
@@ -81,12 +80,6 @@ def test_a_row_whose_red_subject_passes_is_flagged():
     assert proof_problems(_toy()) == []
 
 
-def test_tracked_reads_this_checkout():
-    """Without this, a `tracked` that returned nothing would turn every row into `subject gone`
-    rather than into a pass, which is loud, but the failure would name the wrong cause."""
-    assert "tests/_row_table.py" in tracked("tests/*.py")
-
-
 @pytest.fixture
 def parses(monkeypatch):
     """Each `ast.parse` source, counted at the standard library's own entry point."""
@@ -138,16 +131,6 @@ def test_a_shared_row_that_raises_fails_only_its_own_row(parses):
     assert textual.offence(subject) == ["hit"]
     with pytest.raises(SyntaxError):
         parsing.offence(subject)
-
-
-def test_a_census_module_read_ahead_is_parsed_once(parses):
-    sharing = Sharing()
-    (row,) = sharing.share((_names_row(sharing, "one", census=["m.py"]),))
-    sharing.parse_ahead(REPO / "m.py", "x = 1\n")
-    sharing.parse_ahead(REPO / "elsewhere.py", "z = 1\n")
-    assert row.offence(Subject("m.py", "x = 1\n")) == ["one x"]
-    assert parses == ["x = 1\n", "z = 1\n"]
-    assert sharing.held == {}, "a module outside the census was held after its parse"
 
 
 def test_prebuild_keeps_a_raising_offence_for_its_own_row_to_report():

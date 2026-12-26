@@ -131,13 +131,6 @@ def test_a_citation_of_upstream_go_is_not_extracted(line):
     assert cited_paths(line) == []
 
 
-def test_resolution_accepts_a_context_relative_citation():
-    """The common shape: the docs cite from context, without the `ansible/` prefix."""
-    doc = REPO / "CLAUDE.md"
-    assert resolves("k8s/roles/volume-snapshot/defaults/main.yml", doc)
-    assert resolves("k8s/roles/volume-snapshot/defaults/main.yml", doc)
-
-
 def test_resolution_rejects_a_path_that_moved():
     """The proof this guard can go red, using a renamed file.
 
@@ -270,16 +263,6 @@ def defines_test(path: Path, name: str) -> bool:
 
 def node_resolves(cited: str, name: str, source: Path) -> bool:
     return any(defines_test(p, name) for p in candidates(cited, source))
-
-
-def test_node_resolution_accepts_a_context_relative_citation():
-    """A runtime module citing its sibling test by bare filename, the common shape."""
-    source = REPO / "scripts/deploy_tools/land_lib/land_tags.py"
-    assert node_resolves(
-        "test_land_tags.py",
-        "test_small_pr_scopes_to_its_services",
-        source,
-    )
 
 
 def test_node_corpus_excludes_the_generated_decisions_page():

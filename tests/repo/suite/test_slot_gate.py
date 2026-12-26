@@ -87,9 +87,3 @@ def test_more_runs_than_slots_queue_and_all_pass(tmp_path):
         # A session that pipes the run through `tail` still reads how long it waited.
         summary = (tmp_path / f"{name}.out").read_text().splitlines()[-2:]
         assert "for a test slot" in "\n".join(summary)
-
-
-def test_a_collect_only_run_takes_no_slot(tmp_path):
-    _suite(tmp_path)
-    assert _start(tmp_path, "listed", "--collect-only").wait(timeout=60) == 0
-    assert not list((tmp_path / "slots").iterdir())

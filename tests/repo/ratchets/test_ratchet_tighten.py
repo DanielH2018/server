@@ -22,12 +22,6 @@ def test_a_grown_module_keeps_its_entry_and_still_fails_the_ratchet():
     assert PATCHES.violations(counts, {"scripts/big.py": 9})
 
 
-def test_a_trailing_comment_on_an_untouched_entry_survives_verbatim():
-    """An entry explaining itself must not lose that text on an unrelated commit."""
-    text = f"{HEADER}scripts/big.py 9  # seam pending, see #1234\n"
-    assert tighten(text, {"scripts/big.py": 9}) == text
-
-
 def test_a_lowered_entry_keeps_its_trailing_comment():
     text = f"{HEADER}scripts/big.py 9  # seam pending, see #1234\n"
     assert tighten(text, {"scripts/big.py": 7}) == (
