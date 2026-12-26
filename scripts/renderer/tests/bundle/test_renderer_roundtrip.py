@@ -301,8 +301,9 @@ def test_the_flux_crds_that_opt_out_of_substitution_are_clean(
 ):
     # The CRDs carry `kustomize.toolkit.fluxcd.io/substitute: disabled`, and the Kustomization
     # CRD's description holds a literal `${`. An escape there would come back as `$${`.
+    # traefik is here because a round trip where no role substitutes is refused.
     out = tmp_path / "rt"
-    assert _main("roundtrip", "--out", str(out), "--role", "flux") == 0
+    assert _main("roundtrip", "--out", str(out), "--role", "flux", "traefik") == 0
     assert capsys.readouterr().out.count(" 0 differences, ") == 2
 
 

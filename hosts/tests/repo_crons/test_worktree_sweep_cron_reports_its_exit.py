@@ -21,6 +21,7 @@ import pytest
 from lib._claude_worktree import REQUIRED_INTERFACE
 from _shell_render import render_shell_script
 from lib.git_testing import commit, git, git_out, init_repo, scrubbed_env
+from lib.repo_paths import REPO
 from lib.proc_testing import fake_bin, run, write_exec
 from lib.worktree_testing import PACKAGE, ignore_foreign_slice_holds_env
 
@@ -102,6 +103,7 @@ def _run(
         **(scrubbed_env() if env is None else env),
         "CREDENTIALS_DIRECTORY": str(credentials),
         "HOME": str(home),
+        "HOMELAB_LIB_DIR": str(REPO / "hosts/components/check-lib/files"),
     }
     result = run(["bash", str(script)], env=env)
     return result, pinged.read_text().strip() if pinged.exists() else ""

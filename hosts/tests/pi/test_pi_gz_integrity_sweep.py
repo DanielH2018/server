@@ -29,6 +29,7 @@ from lib.proc_testing import run as launch
 from _pi_health import COMPONENT, COMPONENT_DEFAULTS, run
 from _shell_render import render_shell_script
 
+CHECK_LIB_DIR = COMPONENT.parent / "check-lib" / "files"
 SWEEP = (COMPONENT.parent.name, COMPONENT.name, "pi-gz-integrity.sh.j2")
 
 # Read, not restated: a test carrying its own number would pass after someone lowered the real one
@@ -58,7 +59,8 @@ def sweep(tmp_path, roots, floor=FLOOR):
     state = tmp_path / "state" / "gz-integrity.state"
     script = write_exec(tmp_path / "pi-gz-integrity.sh", _render(roots, state, floor))
 
-    done = launch(["bash", str(script)])
+    env = {**os.environ, "HOMELAB_LIB_DIR": str(CHECK_LIB_DIR)}
+    done = launch(["bash", str(script)], env=env)
     assert done.returncode == 0, f"sweep failed: {done.stderr}"
 
     verdict, detail = state.read_text().splitlines()
