@@ -107,7 +107,7 @@ def test_the_hook_runs_every_expected_module_and_each_exists():
         "hosts/daniel-box/vars.yml",
         "pyproject.toml",
         ".github/workflows/ci.yml",
-        ".github/workflows/image-smoke.yml",
+        ".github/workflows/image-leg.yml",
         ".github/actions/setup-uv/action.yml",
         "k8s/roles/monitor-bridge/files/notify.sh",
         ".claude/agents/skeptic.md",

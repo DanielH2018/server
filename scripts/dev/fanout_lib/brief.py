@@ -248,7 +248,7 @@ def drafts_pr(target: Target) -> bool:
     holds it, on daniel-server only when `review_ci.server_lands` passes it. A PR held for a
     person (`Record.person_lands`) stays a draft until that person's `land.sh`, and
     `review_ci.ready_gate` marks any other PR ready. Another repo's CI does not
-    skip drafts, so a draft there would only stop `autoland` from landing it.
+    skip drafts, so a draft there would save no run.
     """
     return target.is_server
 

@@ -21,11 +21,14 @@ merge adds: the venv gains it when `homelab-checkout-sync` next runs.
 |---|---|
 | every target's applied SHA is the merge or descends from it, with reconcile at 1 | returns |
 | a target reached only through shared packages: each one's installed SHA instead | returns |
-| a target's `homelab_host_reconcile_ok` at 0 | `deploy-failed`, exit 1 |
+| a target's `homelab_host_reconcile_ok` at 0, and it cannot or did not get past it with this merge | `deploy-failed`, exit 1 |
 | a target's first-parent package ships no enable link for the updater's timer | `deferred`, exit 75 |
 | a target's deadline is more than 45 minutes away | `deferred`, exit 75 |
 | a target is still unsettled past its deadline | `deferred`, exit 75 |
 | a target it would defer on has no package published at or after the merge, and the builder's reason is not `ok`, `canary` or `no-green` | `unbuilt`, exit 75 |
+
+A held host installs each newer version of its own package once, so a target held on an older
+version still waits for its attempt (`stuck`). One held at its deadline ends `deploy-failed`.
 
 A target's deadline is the second updater fire after the wait's first query plus 10 minutes,
 read from the first parent's rendered schedule. That query follows master CI going green at
@@ -388,7 +391,7 @@ class HostState:
     Attributes:
         applied: The `sha` label of each `homelab_host_applied_info` series, 12 hex digits.
         installed: The `sha` label of each `homelab_package_installed_info` series, by its
-            `package` label: what dpkg holds of each shared package the host installs.
+            `package` label: what dpkg holds of each `homelab-*` package.
         reconcile_ok: `homelab_host_reconcile_ok`, or None when the series is absent.
         last_success: `homelab_host_update_success_timestamp_seconds`, or None when absent.
     """
@@ -400,10 +403,7 @@ class HostState:
 
 
 def read_states(targets: list[HostTarget], reads: HostReads) -> dict[str, HostState]:
-    """Each target host's state. A host Prometheus reports nothing for is absent.
-
-    The installed shared packages are queried only when a target has a `via` to settle on.
-    """
+    """Each target host's state. A host Prometheus reports nothing for is absent."""
     selector = '{host=~"%s"}' % "|".join(t.host for t in targets)
     states: dict[str, HostState] = {}
     for sample in query(APPLIED + selector, reads):
@@ -411,9 +411,7 @@ def read_states(targets: list[HostTarget], reads: HostReads) -> dict[str, HostSt
         states.setdefault(labels["host"], HostState()).applied.append(
             labels.get("sha", "")
         )
-    shared = "|".join(t.host for t in targets if t.via)
-    installed = query(INSTALLED + '{host=~"%s"}' % shared, reads) if shared else []
-    for sample in installed:
+    for sample in query(INSTALLED + selector, reads):
         labels = sample["metric"]
         state = states.setdefault(labels["host"], HostState())
         state.installed.setdefault(labels["package"], []).append(labels.get("sha", ""))
@@ -470,6 +468,45 @@ def settled(
     )
 
 
+def _held(state: HostState | None) -> bool:
+    return state is not None and state.reconcile_ok == 0
+
+
+def stuck(
+    target: HostTarget,
+    state: HostState | None,
+    merge: str,
+    primary: Path,
+    reads: HostReads,
+) -> bool:
+    """Whether `target` is held and no updater run gets it past the hold with `merge`.
+
+    The updater tries a newer host package past a hold once, and never a shared package alone.
+    So a held host is stuck when the merge reaches it only through shared packages, or when the
+    host package it holds already covers the merge. A host whose updater predates the host
+    package's installed series is stuck too, because that updater never goes past a hold.
+    """
+    if state is None or not _held(state):
+        return False
+    own = state.installed.get(package_of(target.host), [])
+    return (
+        bool(target.via)
+        or not own
+        or any(covers(sha, merge, primary, reads) for sha in own)
+    )
+
+
+def _finish_held(ln: Landing, head: str, hosts: list[str]) -> None:
+    ln.ledger.cause = Cause.RECONCILE_HELD
+    ln.finish(
+        Verdict.DEPLOY_FAILED,
+        1,
+        f"{head} — reconcile failed on {', '.join(hosts)}, which holds its updates until a "
+        f"newer version of its package reconciles. Merge the fix, or fix the cause and run "
+        f"`{CLEAR_HOLD}` on each held host",
+    )
+
+
 def wait_for_hosts(
     ln: Landing,
     targets: list[HostTarget],
@@ -506,16 +543,10 @@ def wait_for_hosts(
             held = [
                 t.host
                 for t in pending
-                if (states.get(t.host) or HostState()).reconcile_ok == 0
+                if stuck(t, states.get(t.host), merge, primary, reads)
             ]
             if held:
-                ln.ledger.cause = Cause.RECONCILE_HELD
-                ln.finish(
-                    Verdict.DEPLOY_FAILED,
-                    1,
-                    f"{head} — reconcile failed on {', '.join(held)}, which holds every "
-                    f"update. Fix the cause, then run `{CLEAR_HOLD}` on each held host",
-                )
+                _finish_held(ln, head, held)
             pending = [
                 t
                 for t in pending
@@ -531,6 +562,8 @@ def wait_for_hosts(
         if green_at is None:
             green_at = now
             unwaitable = _unwaitable(pending, green_at, deadlines)
+            if held := [h for h in unwaitable if _held((states or {}).get(h))]:
+                _finish_held(ln, head, held)
             if unwaitable:
                 _defer(
                     ln,
@@ -543,6 +576,8 @@ def wait_for_hosts(
                     Cause.UPDATER_NOT_DUE,
                 )
         late = [t for t in pending if now > deadlines[t.host]]
+        if held := [t.host for t in late if _held((states or {}).get(t.host))]:
+            _finish_held(ln, head, held)
         if late:
             reasons = _late(late, states, deadlines)
             _defer(ln, head, reasons, late, merge, green_at, reads, None)

@@ -31,9 +31,9 @@
 # State lives in the ConfigMap longhorn-restore-drill-stamps, not on this host. The run reads it
 # once with `get` and writes each stamp with a merge `patch`. Keys: `last-success`,
 # `candidates`, `excluded_oversize` and `excluded_nopvc`; `attempts.<pvc>`,
-# `retries.<pvc>` and `seen.<pvc>` hold an epoch; `success.<pvc>` holds the epoch the drill
-# passed at; `sqlite.<pvc>` and `postgres.<pvc>` hold `<epoch> checked=<n>`, the databases of each
-# kind on that last pass.
+# `retries.<pvc>`, `failing.<pvc>` and `seen.<pvc>` hold an epoch; `success.<pvc>` holds the
+# epoch the drill passed at; `sqlite.<pvc>` and `postgres.<pvc>` hold `<epoch> checked=<n>`, the
+# databases of each kind on that last pass.
 set -uo pipefail
 
 for arg in "$@"; do
@@ -58,7 +58,9 @@ STATE_CM="longhorn-restore-drill-stamps"
 # written only after the assertions pass. Selecting on attempts rather than successes is what
 # stops one permanently broken volume from starving the others. `retries.<pvc>` is the marker
 # for a failed attempt that has already been re-drilled, which bounds the retry below to once per
-# failure. `seen.<pvc>` is when a candidate joined the rotation.
+# failure. `failing.<pvc>` is the first retry since the volume last passed, and check 13 pages on
+# it; a later retry overwrites `retries.<pvc>`, so that key alone would clear the page while the
+# retry runs. `seen.<pvc>` is when a candidate joined the rotation.
 # `candidates` is the eligible set, refreshed every run for the heartbeat's coverage check to
 # read.
 # `excluded_oversize` holds the backed-up volumes the actualSize cap keeps OUT of that set, one
@@ -256,7 +258,9 @@ PVC_NS="${PVC_NS:-$FALLBACK_NS}"
 # shares this epoch.
 ATTEMPT_AT=$(date +%s)
 if [[ -n "$RETRY" ]]; then
-  stamp_set "attempts.${PVC}" "$ATTEMPT_AT" "retries.${PVC}" "$ATTEMPT_AT" \
+  FAILING_SINCE=$(stamp_epoch "failing.${PVC}")
+  (( FAILING_SINCE > $(stamp_epoch "success.${PVC}") )) || FAILING_SINCE="$ATTEMPT_AT"
+  stamp_set "attempts.${PVC}" "$ATTEMPT_AT" "retries.${PVC}" "$ATTEMPT_AT" "failing.${PVC}" "$FAILING_SINCE" \
     || fail "cannot stamp the attempt for ${PVC} in ${STATE_CM}"
   echo "longhorn-restore-drill: RETRY: ${PVC} failed its last attempt — re-drilling ahead of the rotation"
 else

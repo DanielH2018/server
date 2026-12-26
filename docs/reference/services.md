@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/service_catalog.py
-generated_at: 2026-12-25 23:20 UTC
-generated_sha: d0efd3e69
+generated_at: 2026-12-26 13:12 UTC
+generated_sha: 8f0d4e736
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,86 +12,85 @@ generated_sha: d0efd3e69
 
 # Services
 
-76 service(s), each a k3s role. The Node column says where its pods can run. `pinned` names the only node they schedule on, so they stop when it goes down. `prefers` names the node they run on while it is up; they move to another node when it is down. `free` lets the scheduler pick. A role with no pods in its render configures something installed elsewhere, or routes to a backend outside the cluster.
+75 service(s), each a k3s role that Flux applies, through `promote`, after its change merges. The Node column says where its pods can run. `pinned` names the only node they schedule on, so they stop when it goes down. `prefers` names the node they run on while it is up; they move to another node when it is down. `free` lets the scheduler pick. A role with no pods in its render configures something installed elsewhere, or routes to a backend outside the cluster.
 
-| Service | Node | Route | Auth | Backup tier | Auto-deploy |
-|---|---|---|---|---|---|
-| airflow | prefers daniel-server | <span class="fqdn" data-host="airflow">airflow.&lt;domain&gt;</span> · <span class="fqdn" data-host="airflow.local">airflow.local.&lt;domain&gt;</span> | Authelia two_factor | daily -> R2 | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| artifacts | pinned daniel-box | <span class="fqdn" data-host="artifacts">artifacts.&lt;domain&gt;</span> · <span class="fqdn" data-host="artifacts.local">artifacts.local.&lt;domain&gt;</span> | Authelia one_factor | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| authelia | pinned daniel-box | <span class="fqdn" data-host="auth">auth.&lt;domain&gt;</span> · <span class="fqdn" data-host="auth.local">auth.local.&lt;domain&gt;</span> | none (public/no-auth) | daily -> R2; no backup (StorageClass longhorn-nobackup) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| autofix-bridge | pinned daniel-box | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| bazarr | pinned daniel-box (local PV media-data): bazarr; free: bazarr-providers-check | <span class="fqdn" data-host="bazarr.local">bazarr.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | weekly -> B2 (default target); not Longhorn (media-local) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| bento-pdf | prefers daniel-server | <span class="fqdn" data-host="bento-pdf.local">bento-pdf.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| blackbox-exporter | free | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| cloudflare-ddns | prefers daniel-server | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| cluster-base | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| code-server | pinned daniel-box | <span class="fqdn" data-host="code-server">code-server.&lt;domain&gt;</span> · <span class="fqdn" data-host="code-server.local">code-server.local.&lt;domain&gt;</span> | Authelia two_factor | no backup (listed in k3s_longhorn_nobackup_volumes); weekly -> B2 (default target) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| configarr | free | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| coredns | free | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| crowdsec | pinned daniel-box | no route (infra role) | none (no route) | no backup (listed in k3s_longhorn_nobackup_volumes) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| deploy-ui | no pods in its render | <span class="fqdn" data-host="deploy">deploy.&lt;domain&gt;</span> · <span class="fqdn" data-host="deploy.local">deploy.local.&lt;domain&gt;</span> | Authelia two_factor | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| docs | pinned daniel-box | <span class="fqdn" data-host="docs">docs.&lt;domain&gt;</span> · <span class="fqdn" data-host="docs.local">docs.local.&lt;domain&gt;</span> | Authelia one_factor | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| dri-device-plugin | every node | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| failed-pod-reaper | free | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| flux | free | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| freshrss | prefers daniel-server | <span class="fqdn" data-host="freshrss">freshrss.&lt;domain&gt;</span> · <span class="fqdn" data-host="freshrss.local">freshrss.local.&lt;domain&gt;</span> | Authelia one_factor | weekly -> B2 (default target) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| game-stats | prefers daniel-server | no route (infra role) | none (no route) | weekly -> B2 (default target) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| gpu-exporter | every node | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| headlamp | prefers daniel-server | <span class="fqdn" data-host="headlamp">headlamp.&lt;domain&gt;</span> · <span class="fqdn" data-host="headlamp.local">headlamp.local.&lt;domain&gt;</span> | Authelia one_factor | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| home-assistant | pinned daniel-box | <span class="fqdn" data-host="home-assistant">home-assistant.&lt;domain&gt;</span> · <span class="fqdn" data-host="home-assistant.local">home-assistant.local.&lt;domain&gt;</span> | none (public/no-auth) | daily -> R2 | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| homelab-mcp | pinned daniel-box | no browser page (LAN only) | none (public/no-auth) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| homepage | prefers daniel-server or daniel-pi5 | <span class="fqdn" data-host="homepage">homepage.&lt;domain&gt;</span> · <span class="fqdn" data-host="homepage.local">homepage.local.&lt;domain&gt;</span> | Authelia one_factor | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| ical-proxy | prefers daniel-server | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| jellyfin | pinned daniel-box | <span class="fqdn" data-host="jellyfin">jellyfin.&lt;domain&gt;</span> · <span class="fqdn" data-host="jellyfin.local">jellyfin.local.&lt;domain&gt;</span> | none (public/no-auth) | weekly -> B2 (default target); not Longhorn (media-local) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| jupyterlab | prefers daniel-server | <span class="fqdn" data-host="jupyter.local">jupyter.local.&lt;domain&gt;</span> (LAN only) | Authelia two_factor | weekly -> B2 (default target) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| karakeep | free: karakeep-archive-pruner; prefers daniel-server: karakeep-chrome, karakeep-meilisearch, karakeep-time-tagger, karakeep | <span class="fqdn" data-host="karakeep">karakeep.&lt;domain&gt;</span> · <span class="fqdn" data-host="karakeep.local">karakeep.local.&lt;domain&gt;</span> | Authelia one_factor | no backup (StorageClass longhorn-nobackup); weekly -> B2 (default target) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| karma | free | <span class="fqdn" data-host="karma">karma.&lt;domain&gt;</span> · <span class="fqdn" data-host="karma.local">karma.local.&lt;domain&gt;</span> | Authelia two_factor | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| lidarr | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="lidarr">lidarr.&lt;domain&gt;</span> · <span class="fqdn" data-host="lidarr.local">lidarr.local.&lt;domain&gt;</span> | Authelia one_factor | no backup (listed in k3s_longhorn_nobackup_volumes); not Longhorn (media-local); weekly -> B2 (default target) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| littlelink | prefers daniel-server | <span class="fqdn" data-host="www">www.&lt;domain&gt;</span> · <span class="fqdn" data-host="www.local">www.local.&lt;domain&gt;</span> | none (public/no-auth) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| livesync | prefers daniel-server | no browser page (public) | none (public/no-auth) | weekly -> B2 (default target) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| loki-homelab | every node: alloy; prefers daniel-server: loki-homelab | no browser page (LAN only) | none (public/no-auth) | no backup (StorageClass longhorn-nobackup) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| longhorn | every node: longhorn-manager; free: longhorn-driver-deployer, longhorn-global-manager, longhorn-ui | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| longhorn-backup | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| longhorn-reconcile | free | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| longhorn-restore-drill | free | no route (infra role) | none (no route) | no declared tier (runtime claim named by a shell variable) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| longhorn-seed | free | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| longhorn-ui | no pods in its render | <span class="fqdn" data-host="longhorn.local">longhorn.local.&lt;domain&gt;</span> (LAN only) | Authelia two_factor | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| maintainerr | prefers daniel-server | <span class="fqdn" data-host="maintainerr">maintainerr.&lt;domain&gt;</span> · <span class="fqdn" data-host="maintainerr.local">maintainerr.local.&lt;domain&gt;</span> | Authelia two_factor | weekly -> B2 (default target) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| media-volume | no pods in its render | no route (infra role) | none (no route) | not Longhorn (media-local) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| metallb | free: controller; every node: speaker | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| monitor-bridge | pinned daniel-box | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| mosquitto | pinned daniel-box | no route (infra role) | none (no route) | no backup (StorageClass longhorn-nobackup) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| n8n | free: n8n-export; prefers daniel-box: n8n-runners, n8n | <span class="fqdn" data-host="n8n">n8n.&lt;domain&gt;</span> · <span class="fqdn" data-host="n8n.local">n8n.local.&lt;domain&gt;</span> | Authelia two_factor | weekly -> B2 (default target); daily -> R2 | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| navidrome | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="navidrome">navidrome.&lt;domain&gt;</span> · <span class="fqdn" data-host="navidrome.local">navidrome.local.&lt;domain&gt;</span> | Authelia one_factor | weekly -> B2 (default target); not Longhorn (media-local) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| netpol-baseline | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| node-exporter | every node | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| nut | pinned daniel-server | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| nut-exporter | prefers daniel-server | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| observability | pinned daniel-box: alertmanager, kube-state-metrics, prometheus; every node: otel-collector; prefers daniel-box: grafana; free: loki, tempo | <span class="fqdn" data-host="grafana">grafana.&lt;domain&gt;</span> · <span class="fqdn" data-host="grafana.local">grafana.local.&lt;domain&gt;</span> | Authelia one_factor | no backup (StorageClass longhorn-nobackup) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| peanut | prefers daniel-server | <span class="fqdn" data-host="peanut.local">peanut.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| pihole | pinned daniel-box | <span class="fqdn" data-host="pihole.local">pihole.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no backup (StorageClass longhorn-nobackup) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| pihole-exporter | prefers daniel-server | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| prowlarr | free: prowlarr-app-keys; prefers daniel-server: prowlarr, flaresolverr | <span class="fqdn" data-host="prowlarr.local">prowlarr.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | weekly -> B2 (default target) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| qbittorrent | pinned daniel-box (local PV media-data): qbittorrent; free: qbittorrent-prefs-check | <span class="fqdn" data-host="qbittorrent">qbittorrent.&lt;domain&gt;</span> · <span class="fqdn" data-host="qbittorrent.local">qbittorrent.local.&lt;domain&gt;</span> | Authelia one_factor | weekly -> B2 (default target); not Longhorn (media-local) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| qui | prefers daniel-server | <span class="fqdn" data-host="qui">qui.&lt;domain&gt;</span> · <span class="fqdn" data-host="qui.local">qui.local.&lt;domain&gt;</span> | Authelia one_factor | weekly -> B2 (default target) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| radarr | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="radarr">radarr.&lt;domain&gt;</span> · <span class="fqdn" data-host="radarr.local">radarr.local.&lt;domain&gt;</span> | Authelia one_factor | weekly -> B2 (default target); not Longhorn (media-local) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| slskd | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="slskd.local">slskd.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no backup (StorageClass longhorn-nobackup); not Longhorn (media-local) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| smartctl-exporter | every node | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| sonarr | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="sonarr">sonarr.&lt;domain&gt;</span> · <span class="fqdn" data-host="sonarr.local">sonarr.local.&lt;domain&gt;</span> | Authelia one_factor | weekly -> B2 (default target); not Longhorn (media-local) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| speedtest | prefers daniel-server | <span class="fqdn" data-host="speedtest.local">speedtest.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no backup (StorageClass longhorn-nobackup) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| sports-db | prefers daniel-server | no route (infra role) | none (no route) | no backup (listed in k3s_longhorn_nobackup_volumes) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| system-upgrade | unknown (required node affinity not on kubernetes.io/hostname) | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| texbrain | prefers daniel-server | <span class="fqdn" data-host="texbrain.local">texbrain.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| tft-assistant | pinned daniel-server | <span class="fqdn" data-host="tft">tft.&lt;domain&gt;</span> · <span class="fqdn" data-host="tft.local">tft.local.&lt;domain&gt;</span> | Authelia one_factor | no backup (StorageClass longhorn-nobackup); weekly -> B2 (default target) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| tft-dev | no pods in its render | <span class="fqdn" data-host="tft-dev.local">tft-dev.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| traefik | pinned daniel-box | no route (infra role) | none (no route) | daily -> R2 | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| traefik-crds | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| valheim | pinned daniel-box | no route (infra role) | none (no route) | weekly -> B2 (default target); no backup (StorageClass longhorn-nobackup) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| vault-mcp | free | no browser page (public) | none (public/no-auth) | no backup (StorageClass longhorn-nobackup) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| vaultwarden | free | <span class="fqdn" data-host="vaultwarden.local">vaultwarden.local.&lt;domain&gt;</span> (LAN only) | none (public/no-auth) | daily -> R2 | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| wg-easy | pinned daniel-box | <span class="fqdn" data-host="wg-easy.local">wg-easy.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | weekly -> B2 (default target) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| zigbee2mqtt | pinned daniel-box | <span class="fqdn" data-host="zigbee2mqtt.local">zigbee2mqtt.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | daily -> R2 | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
-| zot | pinned daniel-box: zot; free: zot-tagger | no route (infra role) | none (no route) | no backup (StorageClass longhorn-nobackup) | n/a: applied by Flux, through `promote`; `land.sh` gates the rollout |
+| Service | Node | Route | Auth | Backup tier |
+|---|---|---|---|---|
+| airflow | prefers daniel-server | <span class="fqdn" data-host="airflow">airflow.&lt;domain&gt;</span> · <span class="fqdn" data-host="airflow.local">airflow.local.&lt;domain&gt;</span> | Authelia two_factor | daily -> R2 |
+| artifacts | pinned daniel-box | <span class="fqdn" data-host="artifacts">artifacts.&lt;domain&gt;</span> · <span class="fqdn" data-host="artifacts.local">artifacts.local.&lt;domain&gt;</span> | Authelia one_factor | no PVC (stateless) |
+| authelia | pinned daniel-box | <span class="fqdn" data-host="auth">auth.&lt;domain&gt;</span> · <span class="fqdn" data-host="auth.local">auth.local.&lt;domain&gt;</span> | none (public/no-auth) | daily -> R2; no backup (StorageClass longhorn-nobackup) |
+| autofix-bridge | pinned daniel-box | no route (infra role) | none (no route) | no PVC (stateless) |
+| bento-pdf | prefers daniel-server | <span class="fqdn" data-host="bento-pdf.local">bento-pdf.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no PVC (stateless) |
+| blackbox-exporter | free | no route (infra role) | none (no route) | no PVC (stateless) |
+| cloudflare-ddns | prefers daniel-server | no route (infra role) | none (no route) | no PVC (stateless) |
+| cluster-base | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) |
+| code-server | pinned daniel-box | <span class="fqdn" data-host="code-server">code-server.&lt;domain&gt;</span> · <span class="fqdn" data-host="code-server.local">code-server.local.&lt;domain&gt;</span> | Authelia two_factor | no backup (listed in k3s_longhorn_nobackup_volumes); weekly -> B2 (default target) |
+| configarr | free | no route (infra role) | none (no route) | no PVC (stateless) |
+| coredns | free | no route (infra role) | none (no route) | no PVC (stateless) |
+| crowdsec | pinned daniel-box | no route (infra role) | none (no route) | no backup (listed in k3s_longhorn_nobackup_volumes) |
+| deploy-ui | no pods in its render | <span class="fqdn" data-host="deploy">deploy.&lt;domain&gt;</span> · <span class="fqdn" data-host="deploy.local">deploy.local.&lt;domain&gt;</span> | Authelia two_factor | no PVC (stateless) |
+| docs | pinned daniel-box | <span class="fqdn" data-host="docs">docs.&lt;domain&gt;</span> · <span class="fqdn" data-host="docs.local">docs.local.&lt;domain&gt;</span> | Authelia one_factor | no PVC (stateless) |
+| dri-device-plugin | every node | no route (infra role) | none (no route) | no PVC (stateless) |
+| failed-pod-reaper | free | no route (infra role) | none (no route) | no PVC (stateless) |
+| flux | free | no route (infra role) | none (no route) | no PVC (stateless) |
+| freshrss | prefers daniel-server | <span class="fqdn" data-host="freshrss">freshrss.&lt;domain&gt;</span> · <span class="fqdn" data-host="freshrss.local">freshrss.local.&lt;domain&gt;</span> | Authelia one_factor | weekly -> B2 (default target) |
+| game-stats | prefers daniel-server | no route (infra role) | none (no route) | weekly -> B2 (default target) |
+| gpu-exporter | every node | no route (infra role) | none (no route) | no PVC (stateless) |
+| headlamp | prefers daniel-server | <span class="fqdn" data-host="headlamp">headlamp.&lt;domain&gt;</span> · <span class="fqdn" data-host="headlamp.local">headlamp.local.&lt;domain&gt;</span> | Authelia one_factor | no PVC (stateless) |
+| home-assistant | pinned daniel-box | <span class="fqdn" data-host="home-assistant">home-assistant.&lt;domain&gt;</span> · <span class="fqdn" data-host="home-assistant.local">home-assistant.local.&lt;domain&gt;</span> | none (public/no-auth) | daily -> R2 |
+| homelab-mcp | pinned daniel-box | no browser page (LAN only) | none (public/no-auth) | no PVC (stateless) |
+| homepage | prefers daniel-server or daniel-pi5 | <span class="fqdn" data-host="homepage">homepage.&lt;domain&gt;</span> · <span class="fqdn" data-host="homepage.local">homepage.local.&lt;domain&gt;</span> | Authelia one_factor | no PVC (stateless) |
+| ical-proxy | prefers daniel-server | no route (infra role) | none (no route) | no PVC (stateless) |
+| jellyfin | pinned daniel-box | <span class="fqdn" data-host="jellyfin">jellyfin.&lt;domain&gt;</span> · <span class="fqdn" data-host="jellyfin.local">jellyfin.local.&lt;domain&gt;</span> | none (public/no-auth) | weekly -> B2 (default target); not Longhorn (media-local) |
+| jupyterlab | prefers daniel-server | <span class="fqdn" data-host="jupyter.local">jupyter.local.&lt;domain&gt;</span> (LAN only) | Authelia two_factor | weekly -> B2 (default target) |
+| karakeep | free: karakeep-archive-pruner; prefers daniel-server: karakeep-chrome, karakeep-meilisearch, karakeep-time-tagger, karakeep | <span class="fqdn" data-host="karakeep">karakeep.&lt;domain&gt;</span> · <span class="fqdn" data-host="karakeep.local">karakeep.local.&lt;domain&gt;</span> | Authelia one_factor | no backup (StorageClass longhorn-nobackup); weekly -> B2 (default target) |
+| karma | free | <span class="fqdn" data-host="karma">karma.&lt;domain&gt;</span> · <span class="fqdn" data-host="karma.local">karma.local.&lt;domain&gt;</span> | Authelia two_factor | no PVC (stateless) |
+| lidarr | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="lidarr">lidarr.&lt;domain&gt;</span> · <span class="fqdn" data-host="lidarr.local">lidarr.local.&lt;domain&gt;</span> | Authelia one_factor | no backup (listed in k3s_longhorn_nobackup_volumes); not Longhorn (media-local); weekly -> B2 (default target) |
+| littlelink | prefers daniel-server | <span class="fqdn" data-host="www">www.&lt;domain&gt;</span> · <span class="fqdn" data-host="www.local">www.local.&lt;domain&gt;</span> | none (public/no-auth) | no PVC (stateless) |
+| livesync | prefers daniel-server | no browser page (public) | none (public/no-auth) | weekly -> B2 (default target) |
+| loki-homelab | every node: alloy; prefers daniel-server: loki-homelab | no browser page (LAN only) | none (public/no-auth) | no backup (StorageClass longhorn-nobackup) |
+| longhorn | every node: longhorn-manager; free: longhorn-driver-deployer, longhorn-global-manager, longhorn-ui | no route (infra role) | none (no route) | no PVC (stateless) |
+| longhorn-backup | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) |
+| longhorn-reconcile | free | no route (infra role) | none (no route) | no PVC (stateless) |
+| longhorn-restore-drill | free | no route (infra role) | none (no route) | no declared tier (runtime claim named by a shell variable) |
+| longhorn-seed | free | no route (infra role) | none (no route) | no PVC (stateless) |
+| longhorn-ui | no pods in its render | <span class="fqdn" data-host="longhorn.local">longhorn.local.&lt;domain&gt;</span> (LAN only) | Authelia two_factor | no PVC (stateless) |
+| maintainerr | prefers daniel-server | <span class="fqdn" data-host="maintainerr">maintainerr.&lt;domain&gt;</span> · <span class="fqdn" data-host="maintainerr.local">maintainerr.local.&lt;domain&gt;</span> | Authelia two_factor | weekly -> B2 (default target) |
+| media-volume | no pods in its render | no route (infra role) | none (no route) | not Longhorn (media-local) |
+| metallb | free: controller; every node: speaker | no route (infra role) | none (no route) | no PVC (stateless) |
+| monitor-bridge | pinned daniel-box | no route (infra role) | none (no route) | no PVC (stateless) |
+| mosquitto | pinned daniel-box | no route (infra role) | none (no route) | no backup (StorageClass longhorn-nobackup) |
+| n8n | free: n8n-export; prefers daniel-box: n8n-runners, n8n | <span class="fqdn" data-host="n8n">n8n.&lt;domain&gt;</span> · <span class="fqdn" data-host="n8n.local">n8n.local.&lt;domain&gt;</span> | Authelia two_factor | weekly -> B2 (default target); daily -> R2 |
+| navidrome | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="navidrome">navidrome.&lt;domain&gt;</span> · <span class="fqdn" data-host="navidrome.local">navidrome.local.&lt;domain&gt;</span> | Authelia one_factor | weekly -> B2 (default target); not Longhorn (media-local) |
+| netpol-baseline | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) |
+| node-exporter | every node | no route (infra role) | none (no route) | no PVC (stateless) |
+| nut | pinned daniel-server | no route (infra role) | none (no route) | no PVC (stateless) |
+| nut-exporter | prefers daniel-server | no route (infra role) | none (no route) | no PVC (stateless) |
+| observability | pinned daniel-box: alertmanager, kube-state-metrics, prometheus; every node: otel-collector; prefers daniel-box: grafana; free: loki, tempo | <span class="fqdn" data-host="grafana">grafana.&lt;domain&gt;</span> · <span class="fqdn" data-host="grafana.local">grafana.local.&lt;domain&gt;</span> | Authelia one_factor | no backup (StorageClass longhorn-nobackup) |
+| peanut | prefers daniel-server | <span class="fqdn" data-host="peanut.local">peanut.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no PVC (stateless) |
+| pihole | pinned daniel-box | <span class="fqdn" data-host="pihole.local">pihole.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no backup (StorageClass longhorn-nobackup) |
+| pihole-exporter | prefers daniel-server | no route (infra role) | none (no route) | no PVC (stateless) |
+| prowlarr | free: prowlarr-app-keys; prefers daniel-server: prowlarr, flaresolverr | <span class="fqdn" data-host="prowlarr.local">prowlarr.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | weekly -> B2 (default target) |
+| qbittorrent | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="qbittorrent.local">qbittorrent.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | weekly -> B2 (default target); not Longhorn (media-local) |
+| qui | prefers daniel-server | <span class="fqdn" data-host="qui">qui.&lt;domain&gt;</span> · <span class="fqdn" data-host="qui.local">qui.local.&lt;domain&gt;</span> | Authelia one_factor | weekly -> B2 (default target) |
+| radarr | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="radarr">radarr.&lt;domain&gt;</span> · <span class="fqdn" data-host="radarr.local">radarr.local.&lt;domain&gt;</span> | Authelia one_factor | weekly -> B2 (default target); not Longhorn (media-local) |
+| slskd | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="slskd.local">slskd.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no backup (StorageClass longhorn-nobackup); not Longhorn (media-local) |
+| smartctl-exporter | every node | no route (infra role) | none (no route) | no PVC (stateless) |
+| sonarr | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="sonarr">sonarr.&lt;domain&gt;</span> · <span class="fqdn" data-host="sonarr.local">sonarr.local.&lt;domain&gt;</span> | Authelia one_factor | weekly -> B2 (default target); not Longhorn (media-local) |
+| speedtest | prefers daniel-server | <span class="fqdn" data-host="speedtest.local">speedtest.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no backup (StorageClass longhorn-nobackup) |
+| sports-db | prefers daniel-server | no route (infra role) | none (no route) | no backup (listed in k3s_longhorn_nobackup_volumes) |
+| system-upgrade | unknown (required node affinity not on kubernetes.io/hostname) | no route (infra role) | none (no route) | no PVC (stateless) |
+| texbrain | prefers daniel-server | <span class="fqdn" data-host="texbrain.local">texbrain.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no PVC (stateless) |
+| tft-assistant | pinned daniel-server | <span class="fqdn" data-host="tft">tft.&lt;domain&gt;</span> · <span class="fqdn" data-host="tft.local">tft.local.&lt;domain&gt;</span> | Authelia one_factor | no backup (StorageClass longhorn-nobackup); weekly -> B2 (default target) |
+| tft-dev | no pods in its render | <span class="fqdn" data-host="tft-dev.local">tft-dev.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | no PVC (stateless) |
+| traefik | pinned daniel-box | no route (infra role) | none (no route) | daily -> R2 |
+| traefik-crds | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) |
+| valheim | pinned daniel-box | no route (infra role) | none (no route) | weekly -> B2 (default target); no backup (StorageClass longhorn-nobackup) |
+| vault-mcp | free | no browser page (public) | none (public/no-auth) | no backup (StorageClass longhorn-nobackup) |
+| vaultwarden | free | <span class="fqdn" data-host="vaultwarden.local">vaultwarden.local.&lt;domain&gt;</span> (LAN only) | none (public/no-auth) | daily -> R2 |
+| wg-easy | pinned daniel-box | <span class="fqdn" data-host="wg-easy.local">wg-easy.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | weekly -> B2 (default target) |
+| zigbee2mqtt | pinned daniel-box | <span class="fqdn" data-host="zigbee2mqtt.local">zigbee2mqtt.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | daily -> R2 |
+| zot | pinned daniel-box: zot; free: zot-tagger | no route (infra role) | none (no route) | no backup (StorageClass longhorn-nobackup) |
 
 ## Underivable facts
 

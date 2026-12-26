@@ -1,7 +1,7 @@
-"""A PR that waits on an operator ruling is landed by neither the pipeline nor the server lander.
+"""A PR that waits on an operator ruling is landed by no pipeline and ruled ineligible.
 
 The daniel-box path is the review pipeline's own landing (`review_ci.land_draft`); the
-daniel-server path is `own_surface.pr_problems`, which `server_lands` and the server lander ask.
+daniel-server path is `own_surface.pr_problems`, which `server_lands` and the ruling timer ask.
 
 Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_operator_hold.py
 """

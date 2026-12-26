@@ -55,6 +55,7 @@ def test_the_page_runs_from_the_operators_checkout_on_the_hosts_address(
     assert (
         f"$$(kubectl -n {context['k8s_namespace']} get service tft-assistant" in unit
     ), "systemd reads a single $ as its own variable"
+    assert "SuccessExitStatus=143\n" in unit, "a normal stop reads as a failure"
     assert "homelab-tft-dev.service" in manifest["enable_links"]
 
 

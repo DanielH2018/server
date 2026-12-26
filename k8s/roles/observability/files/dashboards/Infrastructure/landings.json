@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "Where a landing's time goes, one point per land.sh run. land.sh sends a logfmt line to syslog from the landing process, a datagram to /dev/log under the tag landing-annotation, Alloy ships it to Loki, and this board reads it. wait_merge is `--await-merge` polling until the PR merged; wait_ci is master CI on the merge commit, plus any wait on a newer tip when another PR merged mid-landing; deploy is the wait on the promotion that applies the merge, because no landing runs deploy.sh since #7349. Earlier rows booked the scoped deploy.sh run under deploy. Empty phases were never reached (a `blocked` landing has no wait_ci). `cause` names which stop a `deploy-failed` verdict was. Four other verdicts carry one too: `unhealthy`, with `outside-diff`; `deferred`, with `promote-timeout`, `gate-unreadable`, `gate-stale` or `updater-not-due`; `ci-red`, with `own-red`; and `refused`, with `master-moved`, `needs-approval` or `pr-closed`. Rows before #7349 also show the retired `tip-outran-retries` with `deploy-exit-4`. Every other verdict leaves it empty, and the cause panel counts every landing whose cause is not empty. Rows written before H7.49a, which stopped land.sh running the GitOps tick, also carry the retired `tick`, `lock`, `holder` and `kick` fields; Loki's 744h retention drops the last of them around 2026-12-07, and no panel reads them. Every panel drops the test fixtures the `land.sh` suite wrote to the real syslog until 2026-09-03 (`_no_syslog` in scripts/deploy_tools/tests/conftest.py closed the leak). They are 8,282 of the 8,777 records Loki holds, and the discriminator is the PR id alone: `pr` 939, 999 and 999999 are the numbers the fixtures pass, and `pr=unknown` was an argparse failure that reached the EXIT trap before the ledger had a PR, so those rows carry no sha and no phase timing. Issue #1304 stopped the emitter writing `unknown` rows at all, so the ones in Loki are historic and the filter keeps dropping them for the rest of the 744h retention window. The regex is anchored because `pr !~ \"999\"` unanchored also eats `pr=999999` and would eat a real PR 1999 later. Do NOT add `sha!=\"\"`: a real landing that aborts before the merge has an empty sha too, and filtering on it removes most genuine `aborted` rows. CLI equivalent: `uv run python scripts/diagnostics/probe.py loki-query '{job=\"syslog\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\"'`.",
+  "description": "Where a landing's time goes, one point per land.sh run. land.sh sends a logfmt line to syslog from the landing process, a datagram to /dev/log under the tag landing-annotation, Alloy ships it to Loki, and this board reads it. wait_merge is `--await-merge` polling until the PR merged; wait_ci is master CI on the merge commit, plus any wait on a newer tip when another PR merged mid-landing; deploy is the wait on the promotion that applies the merge, because no landing runs deploy.sh since #7349. Earlier rows booked the scoped deploy.sh run under deploy. Empty phases were never reached (a `blocked` landing has no wait_ci). `cause` names which stop a `deploy-failed` verdict was. Four other verdicts carry one too: `unhealthy`, with `outside-diff`; `deferred`, with `promote-timeout`, `gate-unreadable`, `gate-stale` or `updater-not-due`; `ci-red`, with `own-red`; and `refused`, with `master-moved`, `needs-approval` or `pr-closed`. Rows before #7349 also show the retired `tip-outran-retries` with `deploy-exit-4`. Every other verdict leaves it empty, and the cause panel counts every landing whose cause is not empty. Rows written before H7.49a, which stopped land.sh running the GitOps tick, also carry the retired `tick`, `lock`, `holder` and `kick` fields; Loki's 744h retention drops the last of them around 2026-12-07, and no panel reads them. Every panel drops the test fixtures the `land.sh` suite wrote to the real syslog until 2026-09-03 (`_no_syslog` in scripts/deploy_tools/tests/conftest.py closed the leak). They are 8,282 of the 8,777 records Loki holds, and the discriminator is the PR id alone: `pr` 939, 999 and 999999 are the numbers the fixtures pass, and `pr=unknown` was an argparse failure that reached the EXIT trap before the ledger had a PR, so those rows carry no sha and no phase timing. Issue #1304 stopped the emitter writing `unknown` rows at all, so the ones in Loki are historic and the filter keeps dropping them for the rest of the 744h retention window. The regex is anchored because `pr !~ \"999\"` unanchored also eats `pr=999999` and would eat a real PR 1999 later. Do NOT add `sha!=\"\"`: a real landing that aborts before the merge has an empty sha too, and filtering on it removes most genuine `aborted` rows. CLI equivalent: `uv run python scripts/diagnostics/probe.py loki-query '{job=\"syslog\", program=\"landing-annotation\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\"'`.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -54,7 +54,7 @@
             "type": "loki",
             "uid": "bf4q19tuivta8e"
           },
-          "expr": "max_over_time({job=\"syslog\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep wait_merge | unwrap wait_merge [$__interval])",
+          "expr": "max_over_time({job=\"syslog\", program=\"landing-annotation\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep wait_merge | unwrap wait_merge [$__interval])",
           "legendFormat": "wait_merge",
           "refId": "A"
         },
@@ -63,7 +63,7 @@
             "type": "loki",
             "uid": "bf4q19tuivta8e"
           },
-          "expr": "max_over_time({job=\"syslog\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep wait_ci | unwrap wait_ci [$__interval])",
+          "expr": "max_over_time({job=\"syslog\", program=\"landing-annotation\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep wait_ci | unwrap wait_ci [$__interval])",
           "legendFormat": "wait_ci",
           "refId": "B"
         },
@@ -72,7 +72,7 @@
             "type": "loki",
             "uid": "bf4q19tuivta8e"
           },
-          "expr": "max_over_time({job=\"syslog\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep deploy | unwrap deploy [$__interval])",
+          "expr": "max_over_time({job=\"syslog\", program=\"landing-annotation\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep deploy | unwrap deploy [$__interval])",
           "legendFormat": "deploy",
           "refId": "C"
         },
@@ -81,7 +81,7 @@
             "type": "loki",
             "uid": "bf4q19tuivta8e"
           },
-          "expr": "max_over_time({job=\"syslog\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep total | unwrap total [$__interval])",
+          "expr": "max_over_time({job=\"syslog\", program=\"landing-annotation\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep total | unwrap total [$__interval])",
           "legendFormat": "total",
           "refId": "D"
         },
@@ -90,7 +90,7 @@
             "type": "loki",
             "uid": "bf4q19tuivta8e"
           },
-          "expr": "max_over_time({job=\"syslog\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep turn_wait | unwrap turn_wait [$__interval])",
+          "expr": "max_over_time({job=\"syslog\", program=\"landing-annotation\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep turn_wait | unwrap turn_wait [$__interval])",
           "legendFormat": "turn_wait",
           "refId": "E"
         }
@@ -198,7 +198,7 @@
             "type": "loki",
             "uid": "bf4q19tuivta8e"
           },
-          "expr": "quantile_over_time(0.5, {job=\"syslog\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep wait_merge | unwrap wait_merge [$__range])",
+          "expr": "quantile_over_time(0.5, {job=\"syslog\", program=\"landing-annotation\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep wait_merge | unwrap wait_merge [$__range])",
           "legendFormat": "median wait_merge",
           "queryType": "instant",
           "refId": "A"
@@ -208,7 +208,7 @@
             "type": "loki",
             "uid": "bf4q19tuivta8e"
           },
-          "expr": "quantile_over_time(0.5, {job=\"syslog\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep wait_ci | unwrap wait_ci [$__range])",
+          "expr": "quantile_over_time(0.5, {job=\"syslog\", program=\"landing-annotation\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep wait_ci | unwrap wait_ci [$__range])",
           "legendFormat": "median wait_ci",
           "queryType": "instant",
           "refId": "B"
@@ -218,7 +218,7 @@
             "type": "loki",
             "uid": "bf4q19tuivta8e"
           },
-          "expr": "quantile_over_time(0.5, {job=\"syslog\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep deploy | unwrap deploy [$__range])",
+          "expr": "quantile_over_time(0.5, {job=\"syslog\", program=\"landing-annotation\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep deploy | unwrap deploy [$__range])",
           "legendFormat": "median deploy",
           "queryType": "instant",
           "refId": "C"
@@ -228,7 +228,7 @@
             "type": "loki",
             "uid": "bf4q19tuivta8e"
           },
-          "expr": "quantile_over_time(0.5, {job=\"syslog\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep total | unwrap total [$__range])",
+          "expr": "quantile_over_time(0.5, {job=\"syslog\", program=\"landing-annotation\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep total | unwrap total [$__range])",
           "legendFormat": "median total",
           "queryType": "instant",
           "refId": "D"
@@ -301,7 +301,7 @@
             "type": "loki",
             "uid": "bf4q19tuivta8e"
           },
-          "expr": "sum_over_time({job=\"syslog\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep turn_wait | unwrap turn_wait [$__range])",
+          "expr": "sum_over_time({job=\"syslog\", program=\"landing-annotation\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | keep turn_wait | unwrap turn_wait [$__range])",
           "legendFormat": "total turn_wait",
           "queryType": "instant",
           "refId": "A"
@@ -359,7 +359,7 @@
             "type": "loki",
             "uid": "bf4q19tuivta8e"
           },
-          "expr": "sum by (verdict) (count_over_time({job=\"syslog\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" [$__range]))",
+          "expr": "sum by (verdict) (count_over_time({job=\"syslog\", program=\"landing-annotation\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" [$__range]))",
           "legendFormat": "{{verdict}}",
           "refId": "A"
         }
@@ -416,7 +416,7 @@
             "type": "loki",
             "uid": "bf4q19tuivta8e"
           },
-          "expr": "sum by (cause) (count_over_time({job=\"syslog\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | cause!=\"\" [$__range]))",
+          "expr": "sum by (cause) (count_over_time({job=\"syslog\", program=\"landing-annotation\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\" | cause!=\"\" [$__range]))",
           "legendFormat": "{{cause}}",
           "refId": "A"
         }
@@ -453,7 +453,7 @@
             "type": "loki",
             "uid": "bf4q19tuivta8e"
           },
-          "expr": "{job=\"syslog\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\"",
+          "expr": "{job=\"syslog\", program=\"landing-annotation\"} |= \"event=landing\" | logfmt | pr !~ \"^(939|999|999999|unknown)$\"",
           "refId": "A"
         }
       ],

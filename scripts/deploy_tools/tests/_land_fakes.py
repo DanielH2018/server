@@ -21,7 +21,7 @@ from typing import Any
 
 from deploy_tools.land_lib.health_gate import GateResult
 from deploy_tools.land_lib import fresh, landing as landing_mod
-from deploy_tools.land_lib import next_grant, pr_json, turn
+from deploy_tools.land_lib import pr_json, turn
 from _land_attempt_fakes import Attempts
 from _land_host_fakes import host_fakes
 from _land_pin_fakes import pin_fakes
@@ -128,8 +128,6 @@ class Fakes:
     tested_base: dict[str, str] = field(default_factory=dict)
     compare: list[list[str] | Exception] = field(default_factory=lambda: [[]])
     record: Attempts = field(default_factory=Attempts)
-    # What compare from master's tip to the head answers: the commits the head is behind.
-    behind_by: int = 1
     # What `closing_refs`' GraphQL read answers, one entry per call.
     closing_refs: list[dict | Exception] = field(default_factory=lambda: [{}])
     # What each try for the turn answers; a process is a turn held over that ssh session.
@@ -272,9 +270,6 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         if args[0] == "api" and args[-1].endswith("/reviews"):
             calls.append(("gh:reviews", args, kwargs))
             return _page(f.pr_reviews)
-        if args[0] == "api" and "/compare/master..." in args[1]:
-            calls.append(("gh:behind", args, kwargs))
-            return f.behind_by
         if args[0] == "api" and "/compare/" in args[1]:
             answer = compare_seq(*args, **kwargs)
             if isinstance(answer, Exception):
@@ -409,9 +404,6 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
     slot_seq = _seq(f.slot, calls, "try_slot")
 
     def try_slot(names, cap):
-        if list(names) == [next_grant.LOCK_NAME]:
-            calls.append(("try_next", (), {}))
-            return lambda: calls.append(("release_next", (), {}))
         answer = slot_seq(cap)
         if isinstance(answer, Exception):
             raise answer
@@ -449,9 +441,9 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
     line_seq = _seq(f.line, calls, "line")
 
     def line(op, *args):
-        # A state record is no move in the line, so it takes no answer from `f.line`. Neither
-        # is the holder's tip, which this line never holds.
-        if op in ("record", "publish", "tip"):
+        # Neither a state record nor the holder's record is a move in the line, so neither
+        # takes an answer from `f.line`.
+        if op in ("record", "publish"):
             calls.append((op, args, {}))
             return ""
         answer = line_seq(op, *args)

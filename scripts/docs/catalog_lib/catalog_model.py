@@ -32,7 +32,6 @@ class ServiceRow:
         auth_tier: Whether the route sits behind Authelia, read from `gated`, and
             the policy its entry declares (`auth_tier`) when it does.
         backup_tier: The Longhorn backup tier(s) its PVC(s) fall into.
-        autodeploy: What applies this service's changes.
     """
 
     name: str
@@ -40,4 +39,3 @@ class ServiceRow:
     route: str
     auth_tier: str
     backup_tier: str
-    autodeploy: str

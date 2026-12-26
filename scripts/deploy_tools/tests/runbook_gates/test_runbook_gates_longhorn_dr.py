@@ -59,7 +59,7 @@ BOTH_ARMED = {
 SYNCED = {
     "items": [
         _backup_volume(
-            "pvc-old-a-1234", "default", ("homelab", "bazarr-config"), "pvc-old-a"
+            "pvc-old-a-1234", "default", ("homelab", "radarr-config"), "pvc-old-a"
         ),
         _backup_volume("pvc-old-b-5678", "r2", ("homelab", "authelia-config")),
         _backup_volume("pvc-old-c-9abc", "default", None),
@@ -140,7 +140,7 @@ def test_no_live_volume_or_a_restored_one_is_clean():
     restored = {
         "items": [
             _volume(
-                "pvc-new-1", ("homelab", "bazarr-config"), "s3://...?backup=b&volume=v"
+                "pvc-new-1", ("homelab", "radarr-config"), "s3://...?backup=b&volume=v"
             )
         ]
     }
@@ -150,20 +150,20 @@ def test_no_live_volume_or_a_restored_one_is_clean():
 def test_an_empty_volume_under_a_backed_up_name_is_flagged():
     live = {
         "items": [
-            _volume("pvc-new-1", ("homelab", "bazarr-config")),
+            _volume("pvc-new-1", ("homelab", "radarr-config")),
             _volume("pvc-new-2", ("homelab", "no-backup-here")),
         ]
     }
     assert gates.provisioned_empty(_backup_volumes(SYNCED), _volumes(live)) == [
-        "homelab/bazarr-config is bound to pvc-new-1, provisioned empty — "
+        "homelab/radarr-config is bound to pvc-new-1, provisioned empty — "
         "a deploy ran before the restore (backup volume pvc-old-a-1234)"
     ]
 
 
 def test_the_original_volume_an_etcd_restore_brings_back_is_flagged_as_such():
-    live = {"items": [_volume("pvc-old-a", ("homelab", "bazarr-config"))]}
+    live = {"items": [_volume("pvc-old-a", ("homelab", "radarr-config"))]}
     assert gates.provisioned_empty(_backup_volumes(SYNCED), _volumes(live)) == [
-        "homelab/bazarr-config is bound to its original volume pvc-old-a, "
+        "homelab/radarr-config is bound to its original volume pvc-old-a, "
         "never lost or brought back as an object by an etcd restore — a healthy one "
         "needs no restore; delete a faulted one, to restore pvc-old-a-1234, only when "
         "daniel-server is up and holds no usable copy "
@@ -177,9 +177,9 @@ def test_a_backup_volume_without_a_pvc_label_has_no_name_to_collide_with():
 
     assert pvc(_backup_volume("x", "default", None)) is None
     assert pvc({"status": {"labels": {"KubernetesStatus": "not json"}}}) is None
-    assert pvc(_backup_volume("x", "default", ("homelab", "bazarr-config"))) == (
+    assert pvc(_backup_volume("x", "default", ("homelab", "radarr-config"))) == (
         "homelab",
-        "bazarr-config",
+        "radarr-config",
     )
 
 
@@ -201,7 +201,7 @@ def test_all_gates_passing_exits_zero():
             3,
             {
                 "volumes": {
-                    "items": [_volume("pvc-new-1", ("homelab", "bazarr-config"))]
+                    "items": [_volume("pvc-new-1", ("homelab", "radarr-config"))]
                 }
             },
         ),

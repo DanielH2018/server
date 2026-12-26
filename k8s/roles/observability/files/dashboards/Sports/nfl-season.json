@@ -210,6 +210,10 @@
               {
                 "id": "max",
                 "value": 0.3
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 130
               }
             ]
           },
@@ -239,6 +243,58 @@
                     "url": "/d/nfl-season/nfl-season?var-player=${__data.fields.passer_id}&${season:queryparam}"
                   }
                 ]
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Team"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 65
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Dropbacks"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total EPA"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CPOE"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 65
               }
             ]
           }
@@ -264,7 +320,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT passer_id,\n  (array_agg(passer_name ORDER BY week DESC))[1] AS \"QB\",\n  string_agg(DISTINCT team, '/') AS \"Team\",\n  sum(dropbacks) AS \"Dropbacks\",\n  round((sum(qb_epa) / sum(dropbacks))::numeric, 3) AS \"EPA per dropback\",\n  round(sum(qb_epa)::numeric, 1) AS \"Total EPA\",\n  round((sum(cpoe * cpoe_throws) / nullif(sum(cpoe_throws), 0))::numeric, 1) AS \"CPOE\"\nFROM nfl_mart.qb_week\nWHERE season = $season AND season_type = 'REG'\nGROUP BY passer_id\nHAVING sum(dropbacks) >= 10 * (SELECT count(DISTINCT week) FROM nfl_mart.qb_week WHERE season = $season AND season_type = 'REG')\nORDER BY \"EPA per dropback\" DESC",
+          "rawSql": "SELECT passer_id,\n  (array_agg(passer_name ORDER BY week DESC))[1] AS \"QB\",\n  round((sum(qb_epa) / sum(dropbacks))::numeric, 3) AS \"EPA per dropback\",\n  string_agg(DISTINCT team, '/') AS \"Team\",\n  sum(dropbacks) AS \"Dropbacks\",\n  round(sum(qb_epa)::numeric, 1) AS \"Total EPA\",\n  round((sum(cpoe * cpoe_throws) / nullif(sum(cpoe_throws), 0))::numeric, 1) AS \"CPOE\"\nFROM nfl_mart.qb_week\nWHERE season = $season AND season_type = 'REG'\nGROUP BY passer_id\nHAVING sum(dropbacks) >= 10 * (SELECT count(DISTINCT week) FROM nfl_mart.qb_week WHERE season = $season AND season_type = 'REG')\nORDER BY \"EPA per dropback\" DESC",
           "refId": "A"
         }
       ],
@@ -286,12 +342,50 @@
             "showPoints": "always",
             "spanNulls": false
           },
-          "decimals": 0,
-          "max": 1,
-          "min": 0,
-          "unit": "percentunit"
+          "decimals": 0
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Target share"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Carry share"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 10,
@@ -491,6 +585,46 @@
               {
                 "id": "max",
                 "value": 100
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Game"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Date"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Home spread"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 100
               }
             ]
           }
@@ -516,7 +650,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT gameday AS \"Date\", away_team || ' @ ' || home_team AS \"Game\",\n  0 - spread_line AS \"Home spread\",\n  round((100 * home_win_probability)::numeric, 1) AS \"Home win %\"\nFROM nfl_model.predictions\nWHERE season = $season AND week = (SELECT min(week) FROM nfl_model.predictions WHERE season = $season AND home_score IS NULL)\nORDER BY gameday, game_id",
+          "rawSql": "SELECT away_team || ' @ ' || home_team AS \"Game\",\n  round((100 * home_win_probability)::numeric, 1) AS \"Home win %\",\n  to_char(gameday, 'Mon FMDD') AS \"Date\",\n  0 - spread_line AS \"Home spread\"\nFROM nfl_model.predictions\nWHERE season = $season AND week = (SELECT min(week) FROM nfl_model.predictions WHERE season = $season AND home_score IS NULL)\nORDER BY gameday, game_id",
           "refId": "A"
         }
       ],
@@ -618,7 +752,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT gameday AS \"Date\", away_team || ' @ ' || home_team AS \"Game\",\n  away_score || '-' || home_score AS \"Score\",\n  round((100 * home_win_probability)::numeric, 1) AS \"Home win %\",\n  round((100 * nflverse_home_vegas_wp)::numeric, 1) AS \"nflverse vegas_wp %\",\n  CASE WHEN home_won IS NULL THEN 'tie'\n       WHEN (home_win_probability >= 0.5) = (home_won = 1) THEN 'yes' ELSE 'no' END AS \"Model right\"\nFROM nfl_model.predictions\nWHERE season = $season AND home_score IS NOT NULL AND week = coalesce((SELECT min(week) FROM nfl_model.predictions WHERE season = $season AND home_score IS NULL) - 1, (SELECT max(week) FROM nfl_model.predictions WHERE season = $season AND home_score IS NOT NULL))\nORDER BY gameday, game_id",
+          "rawSql": "SELECT to_char(gameday, 'Mon FMDD') AS \"Date\", away_team || ' @ ' || home_team AS \"Game\",\n  away_score || '-' || home_score AS \"Score\",\n  round((100 * home_win_probability)::numeric, 1) AS \"Home win %\",\n  round((100 * nflverse_home_vegas_wp)::numeric, 1) AS \"nflverse vegas_wp %\",\n  CASE WHEN home_won IS NULL THEN 'tie'\n       WHEN (home_win_probability >= 0.5) = (home_won = 1) THEN 'yes' ELSE 'no' END AS \"Model right\"\nFROM nfl_model.predictions\nWHERE season = $season AND home_score IS NOT NULL AND week = coalesce((SELECT min(week) FROM nfl_model.predictions WHERE season = $season AND home_score IS NULL) - 1, (SELECT max(week) FROM nfl_model.predictions WHERE season = $season AND home_score IS NOT NULL))\nORDER BY gameday, game_id",
           "refId": "A"
         }
       ],

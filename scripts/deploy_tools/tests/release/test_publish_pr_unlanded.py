@@ -208,13 +208,13 @@ def test_a_cancelled_run_does_not_excuse_a_red_check_outside_the_gate():
             "gh pr view": _rollup_view(
                 (_SHARD, "CANCELLED"),
                 (CI_GATE_NAME, "FAILURE"),
-                ("image-smoke", "FAILURE"),
+                ("flux-deletion-drill", "FAILURE"),
             ),
         }
     )
     out = _unlanded(rec)
     assert out.rc == publish_pr.UNLANDED_PR_RED
-    assert "failed checks (image-smoke)" in out.message
+    assert "failed checks (flux-deletion-drill)" in out.message
 
 
 _APP_ONLY_ROLLUP = '[{"name": "GitGuardian Security Checks", "conclusion": "SUCCESS"}]'

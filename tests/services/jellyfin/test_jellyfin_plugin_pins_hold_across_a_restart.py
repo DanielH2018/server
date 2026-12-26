@@ -125,8 +125,8 @@ def test_an_installer_turns_auto_update_off_on_every_start(container, tmp_path):
 
 def test_the_sweep_guard_rejects_an_installer_that_exits_early(tmp_path):
     """Red proof: an early exit before the sweep must fail the check."""
-    installer = script("install-webhook")
-    early = '    print("webhook " + VERSION + " already installed")'
+    installer = script("install-intro-skipper")
+    early = '    print("intro-skipper " + VERSION + " already installed")'
     assert early in installer, "fixture drift: the already-installed branch moved"
     with pytest.raises(AssertionError):
         _assert_pin_holds(
@@ -138,7 +138,7 @@ def test_the_auto_update_guard_rejects_an_installer_that_leaves_the_flag_alone(
     tmp_path,
 ):
     """Red proof: an installer that writes no flag must fail the check."""
-    installer = script("install-webhook")
+    installer = script("install-intro-skipper")
     victim = '        meta["autoUpdate"] = False'
     assert victim in installer, "fixture drift: the autoUpdate pin moved"
     with pytest.raises(AssertionError):

@@ -61,6 +61,10 @@ See repo-root `CLAUDE.md` for shared conventions.
   segment raises ValueError when `Vault` is built. A hidden path raises the same
   `NoteNotFound` as a missing one, and no walk follows a symlink. Every tool reads through
   `Vault`, so a tool that read `/vault` directly would skip the rule.
+- **`NoteNotFound` and `WriteRefused` are the only vault exceptions whose message the client reads.**
+  `k8s/roles/homelab-mcp/files/refusing_server.py:RefusingServer`, which this image carries,
+  reports those two types. Any other exception gives the client the tool's name alone and logs
+  a traceback, so a new kind of refusal raises one of the two.
 - **Two writes add text, two change it, and the daemon pushes each to every device.**
   `k8s/roles/vault-mcp/files/vault_notes.py:Vault.create_note` refuses an existing note, a hidden or excluded path, a path through a
   symlink, a character Obsidian refuses in a name, and a segment that differs from an existing
@@ -74,10 +78,11 @@ See repo-root `CLAUDE.md` for shared conventions.
   `create_note` does, renames the file, then rewrites each visible body link the move broke.
   It leaves links in frontmatter, code fences and hidden notes as written. No write stages a
   temporary file under `/vault`, because the daemon would push it as a note. No tool deletes a
-  note or overwrites a whole one, by ADR-0049; LiveSync's revision history undoes a bad
-  write. The tools' MCP annotations mark the reads read-only, the two adding writes
-  non-destructive, and `replace_section` and `move_note` destructive, so a client's approval
-  prompt can tell them apart.
+  note or overwrites a whole one, by ADR-0049. A device's LiveSync history undoes a bad write
+  only to a version that device had already downloaded, and ADR-0049 has the test. The tools'
+  MCP annotations mark the reads read-only, the two adding writes non-destructive, and
+  `replace_section` and `move_note` destructive, so a client's approval prompt can tell them
+  apart.
 - **The server refuses to start without `VAULT_MCP_EXCLUDE_PATHS`.** An unset variable
   would show the excluded folders, so
   `k8s/roles/vault-mcp/files/vault_notes.py:exclude_paths_from_env` exits. An empty value

@@ -227,6 +227,22 @@
               {
                 "id": "unit",
                 "value": "m"
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Alert"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 220
               }
             ]
           }
@@ -274,14 +290,15 @@
               "Time": true
             },
             "indexByName": {
-              "Value": 4,
-              "alertname": 1,
-              "service": 0,
-              "severity": 2,
-              "shadow": 3
+              "Value": 1,
+              "alertname": 0,
+              "service": 2,
+              "severity": 3,
+              "shadow": 4
             },
             "renameByName": {
-              "Value": "Firing minutes"
+              "Value": "Firing minutes",
+              "alertname": "Alert"
             }
           }
         }
@@ -300,6 +317,7 @@
             "align": "auto"
           },
           "mappings": [],
+          "noValue": "No alert is firing",
           "thresholds": {
             "mode": "absolute",
             "steps": [

@@ -58,6 +58,24 @@ def test_the_retry_marker_is_written_when_the_retry_runs(drill) -> None:
     assert drill.epoch(f"attempts.{FAILED}") > _FAILED_AT
 
 
+@pytest.mark.parametrize(
+    ("last_pass", "kept"),
+    [
+        pytest.param(_OLD_AT, True, id="no-pass-since-so-the-first-retry-is-kept"),
+        pytest.param(_FAILED_AT - 10, False, id="a-pass-since-starts-a-new-failure"),
+    ],
+)
+def test_the_first_retry_since_the_last_pass_is_what_the_page_reads(
+    drill, last_pass, kept
+) -> None:
+    """Check 13 pages on `failing.<pvc>`, so a second failed retry must not move it."""
+    first_retry = _FAILED_AT - 100
+    drill.seed({f"failing.{FAILED}": first_retry, f"success.{FAILED}": last_pass})
+    drill()
+    expected = first_retry if kept else drill.epoch(f"retries.{FAILED}")
+    assert drill.epoch(f"failing.{FAILED}") == expected > 0
+
+
 def test_a_volume_that_succeeded_is_not_owed_a_retry(drill) -> None:
     """A success at or after the attempt is that attempt's own success."""
     drill.seed({f"success.{FAILED}": _FAILED_AT})
@@ -73,4 +91,4 @@ def test_a_stale_success_does_not_cover_a_later_failed_attempt(drill) -> None:
 def test_a_pinned_run_does_not_spend_the_retry(drill) -> None:
     """A pin filters the eligible set to one name, so the scan would always name the pin."""
     assert selected(drill, drill([OLDEST])) == OLDEST
-    assert not [key for key in drill.cm if key.startswith("retries.")]
+    assert not [key for key in drill.cm if key.startswith(("retries.", "failing."))]

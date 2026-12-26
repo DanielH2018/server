@@ -2,8 +2,7 @@
 
 Split from host_package_builder.py, which imports it. The grading itself is
 `ci_verdict.ci_verdict`. The `host-lib` component installs both modules in /usr/lib/homelab.
-checkout_sync.py imports `CiSettings`, `read_check_pages` and `token_refused`, and
-renovate-notify imports `read_check_pages`. Stdlib only.
+checkout_sync.py imports `CiSettings`, `read_check_pages` and `token_refused`. Stdlib only.
 """
 
 import urllib.error

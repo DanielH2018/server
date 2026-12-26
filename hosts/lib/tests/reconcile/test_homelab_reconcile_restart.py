@@ -435,8 +435,6 @@ def test_the_pis_real_manifest_runs_the_secrets_step_once_for_its_credentials(
         "systemd-journald.service",
         "auditd.service",
         "systemd-modules-load.service",
-        "postfix.service",
-        "sysstat.service",
     ):
         live_unit(node, unit)
     node.state["users"] = {"node_exporter": 904}  # the ids the Pi's package declares

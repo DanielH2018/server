@@ -290,13 +290,9 @@ claude_code_triage_poll_storm_size: 3
 # False removes the unit, script and config, and keeps /var/lib/claude-restart.
 claude_code_restart_enabled: false
 
-# Runs `fanout.py land-server` on daniel-box; false stops the timer, and server batches stop at
-# their PR.
+# Runs `fanout.py land-server` on daniel-box, which lands nothing; false stops the timer, and with
+# it the waiting gauge, the worktree sweep and the coordinator check.
 claude_code_fanout_server_lander_enabled: false
-# land.sh's policy (LAND_REQUIRE_*); autoland.py holds the same two values, and a test holds them
-# equal.
-claude_code_fanout_server_lander_branch_prefix: worktree-fanout-
-claude_code_fanout_server_lander_author: DanielH2018
 
 # Two inputs sit in the journal, which rotates after ~10 days; a daily run copies them out first.
 claude_code_pipeline_timeline_enabled: false
@@ -379,11 +375,3 @@ claude_code_dotfiles_mirror_repo: https://github.com/DanielH2018/dotfiles.git
 # and refuse to start without it. False drops the timer, its unit, the code and the config from
 # the next package version, and keeps what was last published.
 claude_code_config_render_enabled: false
-
-# homelab-claude-weekly-summary.timer runs files/claude_weekly_summary.py as root every Monday
-# at 09:00 UTC. Each run posts to the alerts webhook one summary of the previous ISO week's
-# triage runs and Renovate ticks: counts, cost, denials, and each run that acted or needs a
-# look. It only reads the run records. True only in hosts/daniel-box/vars.yml, where triage and the
-# Renovate agent ship. False drops the timer, its units and the config from the next package
-# version, and keeps the posted-week record.
-claude_code_weekly_summary_enabled: false

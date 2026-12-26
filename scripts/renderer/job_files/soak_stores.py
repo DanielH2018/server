@@ -1,4 +1,4 @@
-"""When source-controller first stored `homelab`'s artifact, by two records a restart keeps.
+"""When source-controller first stored an OCIRepository's artifact, by records a restart keeps.
 
 A source-controller restart re-stamps the artifact's `lastUpdateTime`, so `flux_soak.bound_t0`
 dates T0 from these records instead whenever one holds R's first store. `flux_soak.py` imports
@@ -12,6 +12,15 @@ from soak_reads import parse_time
 
 # source-controller's annotation naming the artifact revision a `NewArtifact` Event stored.
 EVENT_REVISION_KEY = "source.toolkit.fluxcd.io/revision"
+FLUX_NAMESPACE = "flux-system"
+
+
+def stores(name: str) -> str:
+    """kube-state-metrics' series for the OCIRepository `name`, one per revision it reported."""
+    return (
+        'gotk_resource_info{customresource_kind="OCIRepository",'
+        f'exported_namespace="{FLUX_NAMESPACE}",name="{name}"}}'
+    )
 
 
 def first_store(events: Iterable[Mapping], revision: str) -> float | None:
@@ -36,7 +45,7 @@ def first_store(events: Iterable[Mapping], revision: str) -> float | None:
 def stored_after(result: list, revision: str, gap: float) -> float | None:
     """The last time kube-state-metrics reported another revision before its run of `revision`.
 
-    `result` is `flux_soak.STORES` over a range. The answer precedes `revision`'s first store,
+    `result` is `stores` over a range. The answer precedes `revision`'s first store,
     which happened between that report and the next one. None when no other revision's report
     precedes the run, since the range may then have cut the run's start; when the latest report
     names another revision; or when the run's first report follows that report by more than

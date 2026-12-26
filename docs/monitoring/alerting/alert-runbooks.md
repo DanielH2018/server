@@ -370,10 +370,6 @@ unreadable, the rotated-log integrity verdict is bad or stale, or `/var/log` is 
   upgrade ran by hand outside a planned window (#9940). Fix the cause if there is one, then
   reboot.
 
-#### `renovate-notify`
-
-- The alert says nothing about Renovate itself. Its daily timer did not fire, or the run failed.
-
 #### `renovate-running` and `renovate-lookups`
 
 One hourly run writes both verdicts, so both stop together. The alert says nothing about Renovate
@@ -589,14 +585,24 @@ fallback never engages.
 
 ### `PiWatchdogFailed`
 
-`watchdog.service` on daniel-pi has not been active for 30 minutes. Only `wd_keepalive` can
-feed the hardware watchdog then, and systemd can fail to start it: on 2026-12-03 a restart
-logged `Failed to enqueue OnFailure=wd_keepalive.service job`.
+The last `pi-watchdog-health` line in `/var/log/pi-health/health.log` on daniel-pi names one of
+two causes. Loki holds the same lines.
+
+**`watchdog.service` has not been active for 30 minutes.** Only `wd_keepalive` can feed the
+hardware watchdog then, and systemd can fail to start it: on 2026-12-03 a restart logged
+`Failed to enqueue OnFailure=wd_keepalive.service job`.
 
 - A stop, or a daemon that died, is the cause. A restart leaves the daemon running and raises
   nothing.
 - Run `sudo systemctl start watchdog` on daniel-pi.
-- The `pi-watchdog-health` lines in `/var/log/pi-health/health.log` date the stop.
+- The first line that names the state dates the stop.
+
+**The daemon rebooted the board in the last day.** The line ends with the daemon's own reason.
+
+- `/var/lib/pi-health/watchdog.log` holds the errors the daemon logged before it, such as
+  `file table overflow detected!` or a failed write to `/dev/watchdog`.
+- The alert clears a day after the reboot. To clear it earlier, run
+  `truncate -s 0 /var/lib/pi-health/watchdog.log` on daniel-pi.
 
 ### `PiAuditFailed`
 
@@ -754,7 +760,7 @@ when it stops, not here (`scripts/dev/fanout_lib/notify.py:gauge_counts`).
 - To see why the batch stopped, read its line in `fanout.py place status <run-id>`. `fanout.py
   place runs` lists the run ids.
 - Finish the batch: land the PR, resume it with `fanout.py place resume`, or close the PR and run
-  `fanout.py place abandon`. The alert clears at the next lander pass after the PR merges or
+  `fanout.py place abandon`. The alert clears at the timer's next pass after the PR merges or
   closes, within 10 minutes.
 - A batch that waits for an operator ruling paged when it stopped, and this alert fires for it
   too when the ruling takes longer than 3 hours.

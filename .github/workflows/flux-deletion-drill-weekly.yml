@@ -1,0 +1,68 @@
+name: flux-deletion-drill-weekly
+
+# Runs every case of flux-deletion-drill.yml on master's head once a week. A pull request runs the
+# drill only when it changes a file that decides what Flux deletes, so this run is what finds a
+# break-glass or fresh-cluster case that a change to zot, a tool pin or the runbook broke.
+#
+# It is its own workflow because `scheduled_report.py watch` dates a schedule with no run yet from
+# the commit that added the workflow file, and the drill's file is older than its schedule. The
+# check run here is named `drill / flux-deletion-drill`, so it never answers for the required one.
+#
+# A red run reaches the operator through one GitHub issue, which `scripts/dev/scheduled_report.py`
+# opens on a red run and closes on the next green one.
+on:
+  schedule:
+    - cron: "13 6 * * 1"
+  workflow_dispatch: # after a fix, so a green run closes the issue before the next Monday
+
+# One run per ref, so a dispatch on a branch never cancels master's run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  drill:
+    permissions: # what the called job asks for; a caller that grants less fails at startup
+      actions: read
+      checks: read
+      contents: read
+      statuses: read
+    uses: $/.github/workflows/flux-deletion-drill.yml
+
+  report:
+    needs: drill
+    if: ${{ always() && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read  # the scheduled-run reads of the stopped-schedule watch
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0 # the stopped-schedule watch reads when a workflow file was added
+          filter: blob:none # added_at reads commits and trees, never file contents
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+        with:
+          uv: "false"
+      - name: Open, update or close the drill issue
+        env:
+          PYTHONPATH: scripts
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.drill.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python scripts/dev/scheduled_report.py report --report "$GITHUB_WORKFLOW" \
+            --repo "$GITHUB_REPOSITORY" --result "$RESULT" --run-url "$RUN_URL"
+      # always(), so a failed report above never skips the watch, and a failed watch fails no report.
+      - name: Open or close each stopped-schedule issue
+        if: ${{ always() }}
+        env:
+          PYTHONPATH: scripts
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/dev/scheduled_report.py watch --repo "$GITHUB_REPOSITORY"

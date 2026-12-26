@@ -30,6 +30,7 @@ REPORTED = frozenset(
         SWEEP,
         ".github/workflows/prune-artifacts.yml",
         CANARY,
+        ".github/workflows/flux-deletion-drill-weekly.yml",
         HOST_IMAGE,
         ".github/workflows/stale-branches.yml",
     }

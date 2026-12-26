@@ -97,7 +97,6 @@ def test_every_https_route_carries_tls():
 @pytest.mark.parametrize(
     "name",
     [
-        "bazarr",
         "bento-pdf",
         "peanut",
         "pihole",

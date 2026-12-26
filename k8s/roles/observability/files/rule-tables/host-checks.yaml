@@ -98,11 +98,11 @@ groups:
       # LonghornBackupHealthFailed fires once per problem class: the producer writes one
       # homelab_check_detail series per class, so a second problem while the check is red opens
       # a second alert. The second arm pages a red verdict that named no class, such as a reader
-      # that crashed.
+      # that crashed. LonghornRestoreTestFailed pages the failed-restore class.
       - alert: LonghornBackupHealthFailed
         hosts: {component: k3s-host-checks}
         expr: |
-          homelab_check_detail{check="longhorn-backup-health",origin="${host}"} == 1
+          homelab_check_detail{check="longhorn-backup-health",detail!="failed-restore",origin="${host}"} == 1
           or
           (
               homelab_check_success{check="longhorn-backup-health",origin="${host}"} == 0
@@ -121,6 +121,29 @@ groups:
             that is overdue. `journalctl -t longhorn-backup-health` names the check. Read
             docs/recovery/longhorn-disaster-recovery.md after it.
           runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
+      # One series, so one alert, per volume that failed its restore test and the retry. The
+      # series ends only when that volume passes a test. The value is whole days until the last
+      # copy that passed a test is deleted: 0 when none is left, -1 when the run could not tell.
+      - alert: LonghornRestoreTestFailed
+        hosts: {component: k3s-host-checks}
+        expr: homelab_restore_failed_days_left{check="longhorn-backup-health",origin="${host}"}
+        # A run that cannot read the drill's stamps writes no series for 10 minutes, and that is
+        # no pass.
+        keep_firing_for: 25m
+        labels:
+          severity: critical
+          service: ${host}
+        annotations:
+          summary: >-
+            ${host}: {{ $labels.volume }} failed its restore test twice{{ if gt $value 0.0 }}; its
+            last good copy is deleted in about {{ $value }} day{{ if gt $value 1.0 }}s{{ end }}{{
+            else if eq $value 0.0 }}; no tested copy is left{{ end }}.
+          description: >-
+            The newest backup of {{ $labels.volume }} failed the restore drill and its one retry.
+            A backup store that refuses reads fails good data too, so read the reason first:
+            docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
+            volume passes a test.
+          runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
       # DECIDED: a failed scan holds until someone reviews it by hand, so each of these two rules
       # carries escalate: "false" and Alertmanager repeats it daily. A scan that stops running holds
       # by no design, so CheckNotReporting still escalates.
@@ -429,12 +452,12 @@ groups:
           severity: critical
           service: ${host}
         annotations:
-          summary: '${host}: the homelab package reconcile failed, so it installs no newer package.'
+          summary: '${host}: the homelab package reconcile failed, so it holds for a newer version.'
           description: >-
-            Read `journalctl -u homelab-updater -u homelab-reconcile` on ${host}, fix the
-            cause, then run `sudo /usr/lib/homelab/homelab-updater --clear-hold`.
-            homelab_host_reconcile_ok has read 0 for 15 minutes, so ${host} installs no newer
-            homelab package.
+            Read `journalctl -u homelab-updater -u homelab-reconcile` on ${host} and fix the
+            cause. A newer host package installs by itself, once. Otherwise run
+            `sudo /usr/lib/homelab/homelab-updater --clear-hold`. homelab_host_reconcile_ok has
+            read 0 for 15 minutes.
           runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
       # One rule per host so `service` stays a literal. The age is read from
       # homelab_host_reboot_pending_since_seconds, not the file mtime, which every package change
@@ -494,11 +517,11 @@ groups:
           severity: warning
           service: daniel-pi
         annotations:
-          summary: 'daniel-pi: watchdog.service is not active.'
+          summary: 'daniel-pi: the watchdog daemon is stopped, or it rebooted the board.'
           description: >-
-            watchdog.service on daniel-pi has not been active for 30 minutes, so only
-            wd_keepalive can feed the hardware watchdog, and its start can fail.
-            Run `sudo systemctl start watchdog` on daniel-pi.
+            Either watchdog.service on daniel-pi has not been active for 30 minutes, or the daemon
+            rebooted the board in the last day. Run `grep watchdog-health
+            /var/log/pi-health/health.log | tail -1` on daniel-pi to read which, and the reason.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piwatchdogfailed
       # A suspended auditd keeps its unit active, so the producer reads audit.log's age. `for`
       # outlasts a boot:

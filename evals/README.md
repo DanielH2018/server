@@ -198,10 +198,11 @@ and re-running it, not by reasoning:
    `k8s/roles/traefik/templates/middleware.yaml.j2`, which does not exist, for an orphaned
    compression middleware; compression is attached entrypoint-wide in `dynamic.yaml.j2`, so the
    finding was false against any live file. #4020 replaced it with an open, true finding on a
-   live file: bazarr hand-writes the NetworkPolicy that prowlarr, which its header calls the same
+   live file: bazarr hand-wrote the NetworkPolicy that prowlarr, which its header calls the same
    shape, renders from the shared macro (#3712). It was picked because the claim checks against
    the file as written, and because rendering from the macro edits the file rather than
-   deleting it. The same
+   deleting it. Both cases moved to n8n's hand-written peer helper when
+   the Bazarr role was removed. The same
    change rebuilt eight cases that passed the sweep but cited retired `roles/containers/` roles,
    and one of them, `homelab-review/002`, also carried a settled "Pi images are unpinned"
    decision that the Pi's digest pins had made false. #4045 widened the check from Compose role

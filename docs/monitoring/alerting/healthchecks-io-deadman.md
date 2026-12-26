@@ -209,7 +209,7 @@ The checks' scripts are `0755`, so anything inlined in them is readable by every
 on daniel-box. The ping key spoofs every check in the project, so each unit takes it as the
 credential `healthchecks_ping_key`, which only that unit's process can read.
 
-The `host-maintenance` component ships the weekly reboot to all three hosts. Its unit takes the key as the credential `healthchecks_ping_key` through `ImportCredential=`. A host without the key still reboots: the unit starts without the credential, and the script's `-r` guard skips the ping.
+The `host-maintenance` component ships the weekly reboot to every host. Its unit takes the key as the credential `healthchecks_ping_key` through `ImportCredential=`. A host without the key still reboots: the unit starts without the credential, and the script's `-r` guard skips the ping.
 
 **HISTORY — the shared ping file.** `initial_setup` wrote one ping file on every host, with the same content, mode and owner as the k3s role's task, because its two pinging crons ran on hosts the k3s role did not write it on (#2806). H7.55b deleted both roles, and the host package removes the file from the Pi and daniel-server.
 

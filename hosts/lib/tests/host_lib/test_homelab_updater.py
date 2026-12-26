@@ -8,7 +8,7 @@ Run: uv run pytest hosts/lib/tests/host_lib/test_homelab_updater.py
 """
 
 import pytest
-from _updater_host import EARLIER, NOW, V1, V2, Host
+from _updater_host import EARLIER, NOW, V1, V2, V3, Host
 from _updater_host import reconcile_ok as _ok
 
 
@@ -164,6 +164,151 @@ def test_a_host_killed_after_its_install_runs_reconcile_on_the_next_common_path(
     assert host.hold.exists()
 
 
+# A newer host package goes past the hold, once per version.
+
+
+def _held_on_v2(host: Host) -> None:
+    """V2 was installed over V1 and did not reconcile."""
+    host.succeeded_before()
+    host.publish(V2)
+    host.state["reconcile"] = "fail"
+    assert host.run().returncode == 1
+    assert _names(host, V2)
+
+
+def _names(host: Host, version: str) -> bool:
+    return (
+        host.hold.read_text()
+        == f"homelab-updater {version}\nhomelab-daniel-pi {version}\n"
+    )
+
+
+def test_a_held_host_installs_a_newer_version_and_clears_the_hold_when_it_reconciles(
+    host,
+):
+    _held_on_v2(host)
+    host.publish(V3)
+    host.state["reconcile"] = "ok"
+
+    result = host.run()
+
+    assert result.returncode == 0, result.stderr
+    assert host.state["installed"]["homelab-daniel-pi"] == ["ii ", V3]
+    assert not host.hold.exists()
+    assert _ok(host.metrics()) == "1"
+
+
+def test_a_held_host_never_retries_the_version_that_failed(host):
+    _held_on_v2(host)
+    host.state["reconcile"] = "ok"
+
+    result = host.run()
+
+    assert result.returncode == 0, result.stderr
+    assert (host.installs(), host.reconciles()) == ([], 0)
+    assert _names(host, V2)
+    assert _ok(host.metrics()) == "0"
+
+
+def test_a_newer_version_that_fails_too_is_tried_once_and_the_hold_says_so(host):
+    _held_on_v2(host)
+    host.publish(V3)
+
+    second = host.run()
+
+    assert second.returncode == 1
+    assert f"{V3} did not reconcile either, after {V2} failed" in second.stderr
+    assert _names(host, V3)
+    assert _ok(host.metrics()) == "0"
+
+    third = host.run()
+
+    assert third.returncode == 0, third.stderr
+    assert (host.installs(), host.reconciles()) == ([], 0)
+
+
+def test_a_newer_version_whose_install_failed_is_not_tried_again(host):
+    _held_on_v2(host)
+    host.publish(V3)
+    host.state["install_failures"] = 1
+    host.state["install_output"] = "E: Could not get lock"
+
+    assert host.run().returncode == 1
+    assert host.reconciles() == 0
+    # A rerun of reconcile on V2 leaves V3 named, though dpkg still holds V2.
+    assert host.run("--clear-hold").returncode == 1
+    assert _names(host, V3)
+
+    host.run()
+
+    assert host.installs() == []
+
+
+def test_a_newer_shared_package_alone_does_not_go_past_the_hold(host):
+    _held_on_v2(host)
+    host.with_tools(installed=V1, published=V3)
+    host.state["repo"]["homelab-updater"] = [V3]
+
+    result = host.run()
+
+    assert result.returncode == 0, result.stderr
+    assert (host.installs(), host.reconciles()) == ([], 0)
+
+
+def test_a_hand_downgrade_does_not_bring_the_failed_version_back(host):
+    _held_on_v2(host)
+    host.state["installed"]["homelab-daniel-pi"] = ["ii ", V1]
+
+    host.run()
+
+    assert host.installs() == []
+
+
+@pytest.mark.parametrize(
+    "hold",
+    [
+        "held\n",
+        "",
+        f"homelab-updater {V1}\nhomelab-daniel-pi {V1}\nleave this held\n",
+        f"homelab-updater {V1}\nhomelab-daniel-pi -\n",
+        f"homelab-daniel-pi {V1}\n",
+    ],
+)
+def test_a_hold_the_updater_did_not_write_stays_whatever_is_published(host, hold):
+    host.succeeded_before()
+    host.hold.write_text(hold)
+    host.publish(V3)
+
+    result = host.run()
+
+    assert result.returncode == 0, result.stderr
+    assert host.calls("apt-get") == []
+    assert host.hold.read_text() == hold
+
+
+def test_a_held_host_with_an_interrupted_dpkg_stays_held(host):
+    _held_on_v2(host)
+    host.publish(V3)
+    host.state["audit"] = "The following packages are only half configured"
+
+    result = host.run()
+
+    assert result.returncode == 0, result.stderr
+    assert host.calls("apt-get") == []
+    assert ["dpkg", "--configure", "-a"] not in host.calls("dpkg")
+
+
+def test_a_failed_fetch_on_a_held_host_keeps_the_hold_and_its_metric(host):
+    _held_on_v2(host)
+    host.publish(V3)
+    host.prom.unlink()
+    host.state["update_exit"] = 100
+
+    assert host.run().returncode == 1
+    assert _names(host, V2)
+    assert _ok(host.metrics()) == "0"
+
+
 # Both --clear-hold levers.
 
 
@@ -245,6 +390,7 @@ def test_an_installed_shared_package_with_a_newer_one_published_is_named(host):
     ]
     assert host.state["installed"]["homelab-tools"] == ["ii ", V2]
     assert host.installed_rows() == [
+        f'{{host="daniel-pi",package="homelab-daniel-pi",sha="aaaaaaaaaaaa",version="{V1}"}} 1',
         f'{{host="daniel-pi",package="homelab-updater",sha="aaaaaaaaaaaa",version="{V1}"}} 1',
         f'{{host="daniel-pi",package="homelab-tools",sha="bbbbbbbbbbbb",version="{V2}"}} 1',
     ]
@@ -259,7 +405,8 @@ def test_a_half_installed_shared_package_reports_no_installed_version(host):
     host.run()
 
     assert host.installed_rows() == [
-        f'{{host="daniel-pi",package="homelab-updater",sha="aaaaaaaaaaaa",version="{V1}"}} 1'
+        f'{{host="daniel-pi",package="homelab-daniel-pi",sha="aaaaaaaaaaaa",version="{V1}"}} 1',
+        f'{{host="daniel-pi",package="homelab-updater",sha="aaaaaaaaaaaa",version="{V1}"}} 1',
     ]
 
 

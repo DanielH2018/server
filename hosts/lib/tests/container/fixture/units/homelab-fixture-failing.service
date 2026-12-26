@@ -1,0 +1,11 @@
+# The unit the `failing` fixture enables. Its start fails, which fails the reconcile that starts it.
+[Unit]
+Description=Fixture unit whose start fails
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/false
+
+[Install]
+WantedBy=multi-user.target

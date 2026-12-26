@@ -17,13 +17,11 @@ import pytest
 from deploy_tools import land
 from deploy_tools.land_lib import (
     line,
-    next_grant,
     lock_files,
     slots,
     land_status,
     turn,
 )
-from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.outcome import (
     HINTS,
@@ -174,15 +172,13 @@ def test_waiting_landings_rank_by_their_ticket_in_the_line_is_clean(lock_dir, re
     # fact: docs/deploy/landing/deploy-page.md#Landing queue
     _landing(records, "10", "daniel-box", [(State.QUEUED, NOW - 50)])
     _landing(records, "20", "daniel-box", [(State.QUEUED, NOW - 30)])
-    _landing(
-        records, "30", "daniel-box", [(State.QUEUED, NOW - 10), (State.AHEAD, NOW - 5)]
-    )
+    _landing(records, "30", "daniel-box", [(State.QUEUED, NOW - 10)])
     # 10 stepped out and came back, so it entered `queued` first but holds the newest ticket.
     the_line = line.here(records)
     for pr, asked in (("10", NOW - 20), ("20", NOW - 40), ("30", NOW - 60)):
         the_line("join", pr, line.NO_HEAD, str(int(asked * 1e9)))
     assert [(r["pr"], r["state"], r["position"]) for r in _rows(lock_dir)] == [
-        ("30", "ahead", 1),
+        ("30", "queued", 1),
         ("20", "queued", 2),
         ("10", "queued", 3),
     ]
@@ -307,67 +303,44 @@ def test_every_verdict_has_a_hint_and_every_next_action_a_label_is_clean(lock_di
 def test_turn_locks_count_the_slots_in_use_is_clean(lock_dir, hold):
     # fact: docs/deploy/landing/deploy-page.md#Landing queue
     hold(*slots.SLOT_NAMES[:2])
-    assert asdict(land_status.turn_locks(lock_dir, [], NOW)) == {
+    assert asdict(land_status.turn_locks(lock_dir, [])) == {
         "turn_held": False,
         "slots": {"used": 2, "of": len(slots.SLOT_NAMES)},
-        "next": {"held": False, "pr": ""},
         "batch": None,
-        "jobs": None,
     }
 
 
-def _jobs_written(records, count: str, at: float) -> dict:
-    """The `turn.jobs` read after a landing wrote `count` beside the line at epoch `at`."""
-    line.here(records)("jobs", count)
-    os.utime(records / f"jobs.{os.getuid()}", (at, at))
-    return _printed(records.parent)["turn"]["jobs"]
-
-
-def test_the_ci_jobs_in_flight_are_the_newest_count_against_the_cap_is_clean(records):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    assert _jobs_written(records, "13", NOW - 30) == {
-        "running": 13,
-        "of": queue_machine.JOB_CAP,
-        "read_at": NOW - 30,
-        "stale": False,
-    }
-
-
-def test_a_ci_jobs_count_older_than_the_lines_freshness_reads_stale_is_flagged(
-    records,
-):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    got = _jobs_written(records, "13", NOW - line.FRESH_S - 1)
-    assert (got["running"], got["stale"]) == (13, True)
-
-
-def _pipeline(lock_dir, records, hold, held_names, tip=("101", "a" * 40, "101", "7")):
-    """The holder 101 in the turn, 202 waiting in `ahead`, and the holder's record `tip`."""
+def _batch_in_the_turn(lock_dir, records, hold, *published):
+    """The batch read while 101 holds the turn, 303 waits, and a holder `published` its record."""
     _landing(records, "101", "daniel-box", [(State.HOLDING, NOW - 60)])
-    _landing(records, "202", "daniel-box", [(State.AHEAD, NOW - 30)])
     _landing(records, "303", "daniel-box", [(State.QUEUED, NOW - 20)])
-    line.here(records)("publish", *tip)
-    hold(turn.LOCK.name, *held_names)
-    return _printed(lock_dir)["turn"]
+    # Another user's landing held the turn before this one, and left its record behind.
+    theirs = records / f"tip.{os.getuid() + 1}"
+    theirs.write_text(f"101 {'c' * 40} 101 5\n")
+    os.utime(theirs, (1, 1))
+    line.here(records)("publish", *published)
+    hold(turn.LOCK.name)
+    return _printed(lock_dir)["turn"]["batch"]
 
 
-def test_the_next_lock_names_the_landing_whose_run_started_ahead_is_clean(
+def test_the_batch_in_the_turn_is_the_one_its_holder_published_is_clean(
     lock_dir, records, hold
 ):
     # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    got = _pipeline(lock_dir, records, hold, [next_grant.LOCK_NAME])
-    assert got["next"] == {"held": True, "pr": "202"}
-    assert got["batch"] == {"pr": "101", "prs": ["101", "7"]}
+    got = _batch_in_the_turn(lock_dir, records, hold, "101", "a" * 40, "101", "7")
+    assert got == {"pr": "101", "prs": ["101", "7"]}
 
 
-def test_a_free_next_lock_names_no_holder_and_a_stale_tip_no_batch_is_flagged(
-    lock_dir, records, hold
+@pytest.mark.parametrize(
+    "published",
+    [("99", "b" * 40, "99"), ("101", line.NO_HEAD)],
+    ids=["a-holder-that-gave-the-turn-up", "a-holder-that-tests-no-batch"],
+)
+def test_a_record_of_no_batch_in_the_turn_names_none_is_flagged(
+    lock_dir, records, hold, published
 ):
     # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    got = _pipeline(lock_dir, records, hold, [], tip=("99", "b" * 40, "99"))
-    assert (got["next"], got["batch"]) == ({"held": False, "pr": ""}, None)
-    line.here(records)("publish", "101", line.NO_HEAD)
-    assert _printed(lock_dir)["turn"]["batch"] is None
+    assert _batch_in_the_turn(lock_dir, records, hold, *published) is None
 
 
 def test_ended_landings_come_newest_first_with_their_verdicts_is_clean(

@@ -113,7 +113,7 @@ in Settings → Devices & services → Add integration, with the settings below.
 from `GET /api/config/config_entries/entry` on 2026-12-09. No credential is recorded here.
 
 - **MQTT** (`mqtt`): broker `mosquitto`, port 1883, the in-namespace Service of the
-  `mosquitto` role. It authenticates as the broker's single user, the SOPS keys
+  `mosquitto` role. It authenticates as the broker's shared user, the SOPS keys
   `mqtt_username` and `mqtt_password`. Every Zigbee2MQTT entity arrives through it by MQTT
   discovery.
 - **Network UPS Tools** (`nut`): host `nut.homelab.svc.cluster.local`, port 3493, the
@@ -146,8 +146,8 @@ from `GET /api/config/config_entries/entry` on 2026-12-09. No credential is reco
     rollout.
   - **Inferred.** s6 runs as root and HA runs as `puid`, and without the `KILL` capability root
     cannot signal another user's process. The container dropped `KILL` in every measurement above,
-    the Docker one included. Nobody has seen the refusal in this container. Pi-hole lacks `KILL`
-    too, and its log shows `Operation not permitted`.
+    the Docker one included. Nobody has seen the refusal in this container. Pi-hole had
+    the same fault, and its log showed `Operation not permitted`.
   - **Not yet known.** `builder.py:deployment` adds `KILL` (operator, 2026-12-23), and the second
     restart after that deploy decides it. The first restart still stops a pod that has no `KILL`. If
     the second start logs the line again, reopen #13209 with the log lines.
@@ -155,11 +155,12 @@ from `GET /api/config/config_entries/entry` on 2026-12-09. No credential is reco
   API-based integrations work fine. **Local device discovery** (mDNS/SSDP, Bluetooth, Zigbee/Z-Wave
   USB dongles) generally needs host networking and/or device passthrough — which is incompatible
   with the ingress-routed setup here. It has never been needed: the Zigbee coordinator is
-  network-attached (SLZB-06M over TCP), which is also what let the whole smart-home stack move
+  network-attached (an SLZB-06MU over TCP), which is also what let the whole smart-home stack move
   hosts at slice 5. Revisit only if you add local hardware. `configuration.yaml` therefore
   lists `default_config`'s integrations explicitly and leaves out bluetooth, dhcp, ssdp, usb
-  and zeroconf. `tests/ha_config/test_configuration_lists_default_config.py` fails on each HA bump
-  until someone re-derives the list from the new version's manifest.
+  and zeroconf. `tests/ha_config/test_configuration_lists_default_config.py` fails on each
+  monthly HA release until someone re-derives the list from the new version's manifest. A bug-fix
+  release passes, so an integration added in one goes unnoticed until the next monthly release.
 
 ## Slow rollouts come from the image pull, not the volume
 

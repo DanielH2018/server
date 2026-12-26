@@ -206,10 +206,8 @@ OUTSIDE_THE_TREE: Mapping[str, str] = MappingProxyType(
         "nut_ha_password": "Home Assistant's NUT integration",
         "prowlarr_api_key": "the Prowlarr indexers in Sonarr, Radarr and Lidarr",
         "qbittorrent_password": "the qBittorrent download client in Sonarr, Radarr and Lidarr",
-        "radarr_api_key": "Bazarr's config on the bazarr-config PVC and Prowlarr's Radarr "
-        "application",
-        "sonarr_api_key": "Bazarr's config on the bazarr-config PVC and Prowlarr's Sonarr "
-        "application",
+        "radarr_api_key": "Prowlarr's Radarr application",
+        "sonarr_api_key": "Prowlarr's Sonarr application",
     }
 )
 

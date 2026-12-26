@@ -88,7 +88,7 @@ def test_a_kept_copy_whose_md5_is_not_dpkgs_digest_is_fetched_again(host):
 
 def test_a_path_no_installed_package_lists_as_a_conffile_is_skipped(host):
     status, state = host
-    paths = ["/etc/tool.old", "/etc/gone.conf", "/etc/postfix/main.cf"]
+    paths = ["/etc/tool.old", "/etc/gone.conf", "/etc/unowned.conf"]
     assert seed(state, status, paths) == (0, [])
     assert not (status.parent / "fetched").exists()
 

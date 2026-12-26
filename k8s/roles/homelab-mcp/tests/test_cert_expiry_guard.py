@@ -25,7 +25,7 @@ import pytest
 from lib import obs_api
 
 
-class _MCPServer:
+class _RefusingServer:
     def __init__(self, *_a, **_k):
         pass
 
@@ -46,8 +46,8 @@ def app(monkeypatch):
     monkeypatch.setitem(sys.modules, "mcp.server", _stub("mcp.server"))
     monkeypatch.setitem(
         sys.modules,
-        "mcp.server.mcpserver",
-        _stub("mcp.server.mcpserver", MCPServer=_MCPServer),
+        "refusing_server",
+        _stub("refusing_server", RefusingServer=_RefusingServer),
     )
     monkeypatch.setitem(
         sys.modules,

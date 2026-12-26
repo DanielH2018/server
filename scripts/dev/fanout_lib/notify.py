@@ -12,7 +12,7 @@ ask, and the orchestrator dies with its session.
 
 A `needs-input` batch with an open PR is the one that waits. Its orchestrator finishes most of
 them within 3 hours, so `FanoutBatchNeedsInput` pages for one once it has stood for 3
-hours. That rule reads the gauge each server-lander pass writes, so the page waits only for a
+hours. That rule reads the gauge each ruling pass writes, so the page waits only for a
 batch the gauge counts (`gauge_counts`). Every other batch pages at once.
 
 Usage::
@@ -167,7 +167,7 @@ def gauge_counts(
     state_dir: Path = STATE_DIR,
     clock: Callable[[], float] = time.time,
 ) -> bool:
-    """Whether the server lander's `needs-input` gauge carries the age of this stopped batch.
+    """Whether the ruling timer's `needs-input` gauge carries the age of this stopped batch.
 
     The gauge reads the operator user's review records and the open PRs. So it misses a batch of
     another repo, an agent user's batch, a `--no-review` batch, and a batch whose PR is not

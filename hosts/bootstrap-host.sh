@@ -599,7 +599,8 @@ if [ -z "$clone" ]; then
     [ -n "$host_deb" ] || die "apt-get download wrote no homelab-$host .deb"
     create_declared_users "$host_deb"
     apt-get install -y homelab-tools || die "apt-get install homelab-tools failed"
-    apt-get install -y homelab-updater "homelab-$host" ||
+    # rkhunter Recommends a mail server, whose stock configuration listens on every address.
+    apt-get install -y --no-install-recommends homelab-updater "homelab-$host" ||
         die "apt-get install homelab-updater homelab-$host failed"
 else
     phase_start=$(date +%s)
@@ -694,7 +695,7 @@ else
     set -- "$work"/debs/homelab-tools_*.deb "$work"/debs/homelab-updater_*.deb \
         "$work/debs/homelab-$host"_*.deb
     create_declared_users "$3"
-    apt-get install -y "$@" || die "apt-get install of the local build failed"
+    apt-get install -y --no-install-recommends "$@" || die "apt-get install of the local build failed"
     phase "the apt-get install"
 fi
 # A tmpfiles.d line that names a user the package declares fails until sysusers creates it.

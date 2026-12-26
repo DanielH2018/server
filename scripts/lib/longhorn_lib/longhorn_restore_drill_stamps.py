@@ -2,12 +2,12 @@
 """The restore drill's stamps, as the Longhorn backup-plane heartbeat and the other readers read them.
 
 The drill, the `longhorn-restore-drill` CronJob, writes its state to the ConfigMap
-`longhorn-restore-drill-stamps` in its namespace for checks 7 and 8 to read. The ConfigMap holds
-`last-success`, `candidates`, `excluded_oversize` and `excluded_nopvc` as text, `seen.<pvc>` as
-the epoch the drill first saw a candidate, and `success.<pvc>` as the epoch of that candidate's
-last passing drill. Checks 7 and 8, runbook_gates_lib/longhorn_upgrade.py and
-scripts/docs/reference/state.py all read through `from_configmap`, so the four readers cannot
-disagree on what the drill recorded. An absent ConfigMap, or one with no `last-success`, is a
+`longhorn-restore-drill-stamps` in its namespace for checks 7, 8 and 13 to read. The ConfigMap
+holds `last-success`, `candidates`, `excluded_oversize` and `excluded_nopvc` as text, `seen.<pvc>`
+as the epoch the drill first saw a candidate, `success.<pvc>` as the epoch of that candidate's
+last passing drill, and `failing.<pvc>` as the epoch of its first retry since that pass. Checks 7,
+8 and 13, runbook_gates_lib/longhorn_upgrade.py and scripts/docs/reference/state.py all read
+through `from_configmap`, so the readers cannot disagree on what the drill recorded. An absent ConfigMap, or one with no `last-success`, is a
 drill that has never passed, and every reader reports it as one.
 """
 
@@ -37,10 +37,10 @@ def _parse_oversize(lines: list[str]) -> list[tuple[str, int]]:
 
 @dataclass(frozen=True)
 class DrillStamps:
-    """Everything checks 7 and 8 read, from one store.
+    """Everything checks 7, 8 and 13 read, from one store.
 
-    `where` names the store in a message. `seen` holds only the entries the store carries;
-    `seen_default` is the time a candidate with no entry is judged from.
+    `where` names the store in a message. `seen` and `failing` hold only the entries the store
+    carries; `seen_default` is the time a candidate with no `seen` entry is judged from.
     """
 
     where: str
@@ -49,6 +49,7 @@ class DrillStamps:
     seen: dict[str, float] = field(default_factory=dict)
     seen_default: float | None = None
     success: dict[str, str] = field(default_factory=dict)
+    failing: dict[str, float] = field(default_factory=dict)
     excluded_oversize: list[tuple[str, int]] = field(default_factory=list)
     excluded_nopvc: list[str] = field(default_factory=list)
 
@@ -79,6 +80,17 @@ def _created_at(doc: dict) -> float | None:
         return None
 
 
+def _epochs(data: dict[str, str], key: str, candidates: list[str]) -> dict[str, float]:
+    """Each candidate's `<key>.<pvc>` epoch, without the candidates that hold no number there."""
+    epochs = {}
+    for cand in candidates:
+        try:
+            epochs[cand] = float(data[f"{key}.{cand}"])
+        except KeyError, ValueError:
+            continue
+    return epochs
+
+
 def from_configmap(doc: dict | None, namespace: str) -> DrillStamps:
     """The drill's state from its ConfigMap, `doc`, which is None when the ConfigMap does not exist.
 
@@ -92,12 +104,6 @@ def from_configmap(doc: dict | None, namespace: str) -> DrillStamps:
         return DrillStamps(where=where, last_success=None)
     data = doc.get("data") or {}
     candidates = _lines(data.get("candidates"))
-    seen = {}
-    for cand in candidates:
-        try:
-            seen[cand] = float(data["seen." + cand])
-        except KeyError, ValueError:
-            continue
     success = {
         cand: data["success." + cand].rstrip("\n")
         for cand in candidates
@@ -108,9 +114,10 @@ def from_configmap(doc: dict | None, namespace: str) -> DrillStamps:
         where=where,
         last_success=None if last_success is None else last_success.rstrip("\n"),
         candidates=candidates,
-        seen=seen,
+        seen=_epochs(data, "seen", candidates),
         seen_default=_created_at(doc),
         success=success,
+        failing=_epochs(data, "failing", candidates),
         excluded_oversize=_parse_oversize(_lines(data.get("excluded_oversize"))),
         excluded_nopvc=_lines(data.get("excluded_nopvc")),
     )

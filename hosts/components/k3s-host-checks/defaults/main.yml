@@ -6,10 +6,10 @@
 # Check 10 tells 'fired and failed' from 'stopped' by it.
 k3s_cron_fired_stamp_dir: /var/lib/longhorn-cron-fired
 # Nightly cadence: allows two consecutive failed or skipped nights.
-# Move it with the cadence: check 7's stamp age is the drill's only alert path.
+# Move it with the cadence: check 7's stamp age is what reports a drill that has stopped.
 k3s_longhorn_restore_drill_max_age_days: 3
 # Slack on top of one rotation cycle: check 8's window is (candidate count + this) days.
-# It catches a volume that always fails, which check 7's global stamp hides, and absorbs retry
+# It catches a volume that is never drilled, which check 7's global stamp hides, and absorbs retry
 # nights. It also absorbs volumes joining the rotation: an untested volume goes first, so each
 # one delays every other volume's turn by a night.
 k3s_longhorn_restore_drill_coverage_slack_days: 10

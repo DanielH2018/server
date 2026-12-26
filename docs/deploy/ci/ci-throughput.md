@@ -40,15 +40,24 @@ succeeded, and the build's output said `false` for it: `run-cases` for the cases
 skipped required job as a pass.
 
 **A required context in its own workflow may skip at job level on a draft only.** The
-`flux-deletion-drill` and `pull + boot changed images` jobs are required contexts with no
-gate in front of them, so their skip is the pass GitHub reads. On a draft that pass merges
+`flux-deletion-drill` job is a required context with no gate in front of it, so its skip is
+the pass GitHub reads. On a draft that pass merges
 nothing: GitHub refuses to merge a draft, every landing marks the PR ready first
-(`merge._mark_ready`), and the `ready_for_review` event in each workflow's `types` starts
+(`merge._mark_ready`), and the `ready_for_review` event in the workflow's `types` starts
 the run that counts. `ci_verdict` takes the worst outcome per check name, so once the ready
-run registers, the draft run's skip no longer decides. On a ready PR both jobs still start a
-runner and scope themselves out step by step. A `paths:` filter would leave the required
+run registers, the draft run's skip no longer decides. On a ready PR the job still starts a
+runner and scopes itself out step by step. A `paths:` filter would leave the required
 context waiting as `Expected`. A job-level skip would need an earlier job to decide the scope, and
 that job takes the same slot.
+
+**The deletion drill runs its cases for a diff that can change what Flux deletes, and once a
+week.** The scope step of `.github/workflows/flux-deletion-drill.yml` lists the files, and
+`tests/repo/ci_workflows/test_flux_deletion_drill_scope.py` fails when a file that writes `prune`,
+`deletionPolicy` or the prune label is on neither that list nor its list of exceptions.
+`.github/workflows/flux-deletion-drill-weekly.yml` runs every case on master each Monday and
+opens an issue when one is red. A change to zot or to the break-glass runbook is drilled by that
+weekly run, not on its pull request. To drill such a change before it lands, run
+`gh workflow run flux-deletion-drill.yml --ref <branch>`.
 
 ### The workflows beside `ci.yml`, counted
 
@@ -57,7 +66,9 @@ on 2026-11-19 to 02:30 on 2026-11-20
 ([#9650](https://github.com/DanielH2018/server/issues/9650)). The count below reads each
 run's job from GitHub's jobs listing. A flux-deletion-drill run found nothing to do when its
 `Fetch the pinned flux CLI` step skipped. An image-smoke run found nothing to do when its
-`Pull + boot each image` step skipped.
+`Pull + boot each image` step skipped. The operator ruled on 2026-12-25 to delete image-smoke
+([#13553](https://github.com/DanielH2018/server/issues/13553)): each of its six failures since
+2026-08-25 was a rate limit, a dropped connection or a local image name.
 
 | Workflow | Runs | Runs with nothing to do | Their slot-seconds | All slot-seconds |
 |---|---|---|---|---|
@@ -66,8 +77,8 @@ run's job from GitHub's jobs listing. A flux-deletion-drill run found nothing to
 | Bootstrap drill | 78 | 0 | 0 | 29,661 |
 | render-diff | 169 | 0 | 0 | 9,707 |
 
-- **flux-deletion-drill and image-smoke skip a draft at job level.** Both triggered on every
-  push to a draft, about three runs a merge. A run on a draft takes no runner.
+- **flux-deletion-drill skips a draft at job level.** It triggered on every push to a draft,
+  about three runs a merge. A run on a draft takes no runner.
 - **render-diff has no run with nothing to do.** It has a `paths:` filter and no step that
   scopes the job out, so every run that starts does its work. The Bootstrap drill had the same
   shape until the `fresh-cluster` case of flux-deletion-drill took over its checks on 2026-12-22.
@@ -769,7 +780,7 @@ Who opens a draft, and what lands it:
   no run is spent before the landing. A landing that ends `pr-ci-red` resumes the batch's
   agent once, and the pipeline lands the PR again.
 - **A fan-out batch on daniel-server** lands its draft the same way since option B below,
-  unless the rule of the server lander holds the PR for a person. **HISTORY —** Until option B its
+  unless `own_surface.pr_problems` holds the PR for a person. **HISTORY —** Until option B its
   pipeline marked the PR ready, waited for that run, and the lander unit on daniel-box
   landed it, as the operator chose on 2026-11-14. From 2026-11-08 to 2026-11-14 the review
   pipeline wrote 245 batch records on daniel-server and 187 on daniel-box, so 57% of
@@ -788,10 +799,10 @@ The operator ruled on its two preconditions on 2026-11-15:
 
 **Option B, ruled by the operator on 2026-11-15: build it, whatever the measurement shows.**
 A daniel-server review pipeline lands its own draft (`review_ci.server_lands`). It does so
-only for a PR the server lander would land unattended: `own_surface.pr_problems` holds a
+only for a PR `own_surface.pr_problems` passes. That rule holds a
 PR that changes the landing code, the fan-out tooling, `secrets/`, `.github/`, `.claude/`
 or the `claude-code` component, and one whose body names an operator step. A held PR
-stays a draft with no run, and the server lander leaves it for a person, whose `land.sh`
+stays a draft with no run for a person, whose `land.sh`
 marks it ready at its turn ([#9896](https://github.com/DanielH2018/server/issues/9896)). A CI fix that reaches a held path ends the batch `needs input`. A plain daniel-server
 batch still stops at its PR.
 
@@ -890,13 +901,13 @@ B3 lands in four steps, each one exercised before the next:
    landing merges a head a batch tested only while master is still the commit the batch
    stacked it on, and master's run compares the tree again after.
 
-   The required checks beside the gate ask too. `flux-deletion-drill`, `renovate config
-   validator` and `pull + boot changed images` each run once on the batch's tip, and the
+   The required checks beside the gate ask too. `flux-deletion-drill` and `renovate config
+   validator` each run once on the batch's tip, and the
    gate's record says nothing about them. Each starts with `.github/actions/batch-check`,
    which runs `tested_tree.py prove-check`: the record names the batch's run, that run names
    its tip, and the check passes on the member when it was green there. A check still running
    on the tip is waited for, and a red, skipped or missing one is run in full. In the 7 days
-   to 2026-12-24 these three, not the gate, were the last to finish on 153 of 200 merged
+   to 2026-12-24 these two and the image check deleted since, not the gate, were the last to finish on 153 of 200 merged
    members. The landing holds its turn through that wait, 20,134 s in total. Had each ended
    with the gate, the same merges would have taken 12,899 s.
 1. **The batch's gate records each member's tree (#8721).** On a PR from a `queue/` branch
@@ -905,10 +916,7 @@ B3 lands in four steps, each one exercised before the next:
    tree for a head only when the last rebuilt tree is the tree the run tested
    (`tested_tree.py stack-batch`). The gate posts those records once every job has
    passed. The rebuild runs beside the tests, so the landing does not wait on it: inside
-   the gate it cost 8 to 14 s of checkout and stacking on every batch (#11439). A
-   batch whose landing started its run before its turn names the batch it is stacked on in
-   a `Stacked on:` line, and `pr_gates` stacks those heads first and answers no record for
-   them. The
+   the gate it cost 8 to 14 s of checkout and stacking on every batch (#11439). The
    run tested only that last tree, and the record on an earlier member names a tree the
    run never checked out: the decision under *What a batch proves* accepts that. A batch
    the run cannot rebuild is not red: its members land one at a time. A batch's run
@@ -1054,9 +1062,9 @@ B3 lands in four steps, each one exercised before the next:
 
 Four facts about the workflows shaped those steps:
 
-- Only the `prek` gate reports on a push to master. The other three required contexts
-  report on a pull request alone, and two of them, `pull + boot changed images` and
-  `flux-deletion-drill`, run on a draft's pushes. A draft member therefore lacks only the
+- Only the `prek` gate reports on a push to master. The other two required contexts
+  report on a pull request alone, and both skip a draft, which reads as a pass. A draft
+  member therefore lacks only the
   gate, and GitHub refuses to merge a draft, so the landing marks it ready and its run must
   pass the gate. Without step 1 that run is a full sweep.
 - The render-diff and cluster-pin gates take the run's base as `HEAD^1`, so on a batch they

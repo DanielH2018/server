@@ -229,7 +229,7 @@ NEW_HEAD_WAIT_S = 60
 NEW_HEAD_POLL_S = 3
 
 
-def update_for_run(ln: Landing, head: str, draft: bool) -> tuple[bool, str]:
+def update_for_run(ln: Landing, head: str, draft: bool) -> bool:
     """Update the PR's branch at `head` from master, for the run its turn is about to start.
 
     For a draft, waits up to `NEW_HEAD_WAIT_S` for GitHub to show the new head, so the ready
@@ -237,9 +237,7 @@ def update_for_run(ln: Landing, head: str, draft: bool) -> tuple[bool, str]:
     has.
 
     Returns:
-        Whether the branch was updated, and the head the run tests when that head's tree is
-        master's with the PR merged: the head the update made, or `head` itself when it
-        needed no update and master's tip is its ancestor. "" when neither is known.
+        Whether the branch was updated.
 
     Raises:
         Outcome: `merge-conflict`, when GitHub refuses the update as a conflict.
@@ -247,37 +245,21 @@ def update_for_run(ln: Landing, head: str, draft: bool) -> tuple[bool, str]:
     try:
         moved = master_paths_since(ln, head)
         if not moved:
-            return False, head if _holds_master(ln, head) else ""
+            return False
         update_branch(ln, head, moved)
     except Outcome as exc:
         if exc.verdict == Verdict.MERGE_CONFLICT:
             raise
         say(f"{exc.error}; going on with the run the PR has")
-        return False, ""
+        return False
     waited = 0
     while draft and waited < NEW_HEAD_WAIT_S:
         seen = ln.view("state,mergeable,headRefOid").get("headRefOid") or head
         if seen != head:
-            return True, seen
+            return True
         ln.tools.sleep(NEW_HEAD_POLL_S)
         waited += NEW_HEAD_POLL_S
-    return True, ""
-
-
-def _holds_master(ln: Landing, head: str) -> bool:
-    """Whether master's tip is an ancestor of `head`; False when GitHub cannot say.
-
-    No path moved since the base `head`'s last run tested does not answer this: that base can
-    be newer than the head's merge base.
-    """
-    url = f"repos/{{owner}}/{{repo}}/compare/{BRANCH}...{head}"
-    try:
-        behind = ln.read(
-            lambda: ln.tools.gh_json("api", url, "--jq", ".behind_by"), "gh api compare"
-        )
-    except gh_read.GhReadFailed, ValueError:
-        return False
-    return isinstance(behind, int) and behind == 0
+    return True
 
 
 def _why(exc: subprocess.CalledProcessError | subprocess.TimeoutExpired) -> str:

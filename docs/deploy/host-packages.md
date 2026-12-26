@@ -117,10 +117,10 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
   the same component or package spec ships failed to start in that run, and logs
   `keeping <entry>: <unit> failed to start`. The failed start already fails the run, so the host
   holds, and the entry retires on the first run after the unit starts. A held host runs no
-  reconcile until `--clear-hold`. A unit reconcile did not try to start blocks nothing: a
+  reconcile until a newer host package or `--clear-hold`. A unit reconcile did not try to start blocks nothing: a
   `manual`, `windowed` or masked one.
 - **The overlap while a host holds.** The keep is per spec, so old and new schedulers can both run
-  until `--clear-hold`. A failed timer keeps every cron of its spec, including one whose own timer
+  until the hold clears. A failed timer keeps every cron of its spec, including one whose own timer
   started: a failed `homelab-apt-autoremove.timer` keeps `Weekly system restart` beside a running
   `homelab-reboot.timer`. A kept cron also overlaps its own timer once that timer starts outside
   reconcile, by hand or at boot. The trade favours a job that runs twice over one that does not
@@ -320,11 +320,12 @@ reconcile.
 
 ### Getting a host out of one of these holds
 
-A fault in these arms holds the host like any failed reconcile. The updater stops installing
-until a version reconciles. `hosts/lib/tests/reconcile/test_reconcile_hold_way_out.py` drives the real
+A fault in these arms holds the host like any failed reconcile. The updater then installs only a
+newer host package, once per version, until one reconciles.
+`hosts/lib/tests/reconcile/test_reconcile_hold_way_out.py` drives the real
 updater against the real reconcile through a uid mismatch. It proves that `--clear-hold` alone
-keeps the hold while the fault stands, and that installing a version which declares the live uid
-clears it. The commands are the ones in *Clearing a host's hold* (**operator-only**).
+keeps the hold while the fault stands, and that a version which declares the live uid
+clears it, on a timer run and by hand. The commands are the ones in *Clearing a host's hold* (**operator-only**).
 
 ## The `udev` arm
 
@@ -344,8 +345,9 @@ The first two carry `severity="critical"`. The third carries `severity="warning"
 
 - **`HostReconcileFailed`** fires when `homelab_host_reconcile_ok` has read 0 on a host for 15
   minutes. The updater writes 0 on every run while the host holds after a failed reconcile,
-  so the host installs nothing newer until the hold clears. Read `journalctl -u
-  homelab-updater -u homelab-reconcile` on the host and fix the cause. Then clear the hold
+  so the alert stands through each newer version that fails too. Read `journalctl -u
+  homelab-updater -u homelab-reconcile` on the host and fix the cause. When the fix is a newer
+  host package, merging it is enough (*Clearing a host's hold*). Otherwise clear the hold
   with one of the updater's two levers, run as root on the host:
     - `/usr/lib/homelab/homelab-updater --clear-hold` reruns reconcile against the installed
       packages and clears the hold if it passes;
@@ -387,8 +389,10 @@ as root on the held host, from a LAN session:
     sudo /usr/lib/homelab/homelab-updater --clear-hold
     ```
 
-1. When the installed package itself makes reconcile fail, wait until the builder has
-   published the fix or the revert. Then clear the hold and install the newest versions:
+1. When the installed package itself makes reconcile fail, merge the fix or the revert. The held
+   host installs it by itself once the builder publishes it (*What a held host still installs*).
+   To install it at once, or when the fix is only in a shared package such as `homelab-tools`,
+   clear the hold and install the newest versions:
 
     ```bash
     sudo /usr/lib/homelab/homelab-updater --clear-hold --install-newest
@@ -396,6 +400,29 @@ as root on the held host, from a LAN session:
 
     A failure writes the hold again. With nothing newer published, this acts as
     `--clear-hold`.
+
+### What a held host still installs
+
+The hold names the updater and the host package that failed. A timer run on a held host installs
+a published host package newer than the one the hold names, with the newest shared packages beside
+it, and runs reconcile. The fetch is the one every run makes, so an index apt cannot verify
+installs nothing.
+
+- **Each version is tried once.** The updater writes the newer version into the hold before it
+  touches `dpkg`. A version that fails to install, fails reconcile or is cut off is never retried.
+  The hold never moves to a lower version, so a hand downgrade does not bring a failed version back.
+- **A second failure keeps the hold.** `HostReconcileFailed` goes on firing, and the updater logs
+  `<package> <version> did not reconcile either, after <version> failed`.
+- **A newer shared package alone does not end the hold,** because reconcile would run again on the
+  host package that failed. Nor does the updater go past the hold while `dpkg --audit` lists an
+  interrupted install. Both wait for `--clear-hold --install-newest`.
+- **To stop a host on purpose, mask its timer** (*Stopping updates on one host*). Neither the timer
+  nor the poll starts the updater then. A hold file whose content is not exactly the updater's own
+  two lines also stays until `--clear-hold`.
+
+The updater reads no other stop. `DEPLOY_HOLD` holds `promote` and never held a host package, and
+the restart broker reads `/etc/claude-restart/hold` itself.
+`scripts/validate/validate_lib/hold_case.py` runs the whole path against real apt and systemd.
 
 ## The timers the Pi package ships
 
@@ -406,7 +433,7 @@ as root on the held host, from a LAN session:
   about 15 minutes of a publish;
 - `homelab-pi-sd-health.timer`, `homelab-pi-gz-integrity.timer`,
   `homelab-pi-watchdog-health.timer` and `homelab-pi-audit-health.timer` run the heartbeats of
-  `hosts/components/pi-heartbeats/`;
+  `hosts/components/pi-heartbeats/`, which also ships `homelab-pi-watchdog-log.service`;
 - `homelab-crowdsec-probe.timer` (H5.14, `hosts/components/crowdsec-probe/`) runs CrowdSec's edge
   probe once a minute, as the same user as the heartbeats;
 - `homelab-pi-power-wake.timer` (`hosts/components/pi-power-wake/`) looks once a minute for mains
@@ -518,7 +545,7 @@ packages (`homelab-updater`, `homelab-tools`) never wait on the gate.
 
 The usual rollback is a revert on master. A version counts first-parent commits, so the
 builder builds the reverted tree at a higher version, and each host installs it at its next
-updater fire. A held host needs `--clear-hold --install-newest` once the revert is published.
+updater fire, a held host included.
 
 To put one host on an older version at once, use the copy the pool keeps. The signer never
 deletes a published `.deb`. On the host, from a LAN session:
@@ -1460,12 +1487,12 @@ Every `k3s` subcommand needs root.
     ```
 
     When reconcile fails in this run, the updater writes `/var/lib/homelab-updater/hold`. A
-    held host installs nothing, and every later updater run exits 0 with `held since a failed
-    reconcile` in its journal, so `dpkg-query` keeps printing the same version. A failed
+    held host installs only a newer host package, and every other updater run exits 0 with `held
+    since a failed reconcile` in its journal, so `dpkg-query` keeps printing the same version. A failed
     reconcile in the verify step writes no hold, because only the updater writes it, but the
     same failure here does. Read the cause in `journalctl -u homelab-reconcile`. When the fix is
-    a newer package, wait until the builder has published it, then clear the hold and install
-    it:
+    a newer host package, the host installs it once the builder has published it. To install it
+    at once, clear the hold by hand:
 
     ```bash
     sudo /usr/lib/homelab/homelab-updater --clear-hold --install-newest
@@ -1511,8 +1538,8 @@ Every `k3s` subcommand needs root.
 A host that fails the verify step stays stopped, with its updater timer masked. When a package
 fixes the failure, merge it and wait until the builder has published it, then take the resume
 step: its updater run installs the fix before it reconciles. A host resumed before the fix was
-published is already held, so run `sudo /usr/lib/homelab/homelab-updater --clear-hold
---install-newest` on it once the fix is published, then continue from the Prometheus read. A
+published is already held, and it installs the fix by itself once that is published. Then continue
+from the Prometheus read. A
 host that fails the Prometheus read holds, so mask its timer again.
 Either host keeps its pause label. Its rollback is a
 rebuild on the previous release with `bootstrap-host.sh`. A cluster node follows *Rebuilding a

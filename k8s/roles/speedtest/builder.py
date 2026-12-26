@@ -35,7 +35,8 @@ def deployment(ctx: Context) -> Manifest:
         "image": ctx["speedtest_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
-        # The s6 privilege-drop set plus NET_BIND_SERVICE for :80.
+        # The s6 privilege-drop set plus NET_BIND_SERVICE for :80. KILL lets root's s6 signal abc:
+        # without it the pod runs out its whole grace, and a host shutdown cuts off its volume.
         #
         # Read-only root: the LSIO init detects it and skips the PUID/PGID usermod, so abc keeps
         # the image's uid 911 and the init re-owns /config to it.
@@ -46,6 +47,7 @@ def deployment(ctx: Context) -> Manifest:
                 "SETGID",
                 "FOWNER",
                 "DAC_OVERRIDE",
+                "KILL",
                 "NET_BIND_SERVICE",
             ],
         ),
@@ -73,6 +75,8 @@ def deployment(ctx: Context) -> Manifest:
             # floor flags a pin that degrades.
             {"name": "SPEEDTEST_SERVERS", "value": "41671"},
             {"name": "PRUNE_RESULTS_OLDER_THAN", "value": "30"},
+            # The results page alone needs no app login. Authelia still gates the route.
+            {"name": "PUBLIC_DASHBOARD", "value": "true"},
         ],
         "envFrom": [{"secretRef": {"name": NAME}}],
         "volumeMounts": [

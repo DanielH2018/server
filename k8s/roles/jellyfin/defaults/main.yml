@@ -111,29 +111,6 @@ jellyfin_k8s_introskipper_guid: "c83d86bb-a1e0-4c35-a113-e2101cf4ee6b"
 jellyfin_k8s_introskipper_url: "https://github.com/intro-skipper/intro-skipper/releases/download/12.0/v12.0.8.0/intro-skipper-v12.0.8.0.zip"
 jellyfin_k8s_introskipper_sha256: "a898f2e451a5421e02d09efb9c11d7fe3226ea122605260a3c57811ce01963ff"
 
-# One Webhook major per Jellyfin line (21 -> 10.11.8, 22 -> 12.0.0); a plugin for a NEWER server is
-# rejected silently.
-# Pins the MD5 from the official manifest (no GitHub asset digest); the zip carries its own
-# meta.json.
-jellyfin_k8s_webhook_version: "22.0.0.0"
-jellyfin_k8s_webhook_target_abi: "12.0.0.0"
-jellyfin_k8s_webhook_url: "https://repo.jellyfin.org/files/plugin/webhook/webhook_22.0.0.0.zip"
-jellyfin_k8s_webhook_md5: "1bb9033caa69ff54ef56cfa8669b5ac5"
-
-# Third-party, not in the official manifest: targetAbi and digest come from its own manifest and
-# release asset.
-# Take the tag line jellyfin_k8s_image runs; the 12 line has three-part tags, so pin as written
-# (12.0.1).
-jellyfin_k8s_mergeversions_version: "12.0.1"
-# targetAbi and guid come from danieladov/JellyfinPluginManifest; the checksum is the sha256 GitHub
-# reports, not the manifest's MD5.
-jellyfin_k8s_mergeversions_target_abi: "12.0.0.0"
-jellyfin_k8s_mergeversions_guid: "f21bbed8-3a97-4d8b-88b2-48aaa65427cb"
-jellyfin_k8s_mergeversions_url: "https://github.com/danieladov/jellyfin-plugin-mergeversions/releases/download/12.0.1/Jellyfin.Plugin.MergeVersions.zip"
-jellyfin_k8s_mergeversions_sha256: "57c6ccb6a3926e47d2492b00fc2ee5c41b1871275dc85be281fb4e923041ec89"
-# The zip carries ONLY the DLL, so the init container writes the manifest from the guid, name and
-# targetAbi above.
-
 # No SSO-Auth plugin: upstream has no Jellyfin 12 build (newest 4.0.0.4 declares ABI 10.11.0.0);
 # the sweep removes it.
 # `auth_exempt` on a PUBLIC route means local accounts only (no OIDC, no 2FA); gating it breaks

@@ -35,15 +35,15 @@ loop to auto-tag bookmarks
 - **The `.local` monitoring route bypasses only `/api/v1/users/me/stats`**, the one path
   homepage's widget reads.
 
-## No screenshots; the pruner only logs until `karakeep_k8s_pruner_apply` is true
+## No screenshots; the nightly pruner deletes while `karakeep_k8s_pruner_apply` is true
 
 - **Karakeep takes no screenshots** (`CRAWLER_STORE_SCREENSHOT=false` in
   `k8s/roles/karakeep/builder.py:deployment`). The operator ruled that screenshots cost more backup storage than they are worth. No mount could keep
   them alone out of the weekly backup. The `karakeep-stores-no-screenshots` row of
   `tests/k8s/rendered_properties/_image_property_rows.py` is the guard. The archive pruner
   detaches the screenshots stored earlier, 30 days after each bookmark is archived.
-- **`karakeep-archive-pruner`** (CronJob) prunes archived bookmarks by age, and only logs a
-  dry run while `karakeep_k8s_pruner_apply` is false. Rules: `files/karakeep_archive_pruner.py`.
+- **`karakeep-archive-pruner`** (CronJob) prunes archived bookmarks by age. Setting
+  `karakeep_k8s_pruner_apply` to false makes it log a dry run instead. Rules: `files/karakeep_archive_pruner.py`.
 
 ## The pruner's gate Job runs once per revision; a failed run holds it
 
@@ -124,6 +124,12 @@ holds both rules to the CronJob's rendered name, schedule and deadline.
 - **chrome opens public pages only.** The `karakeep-chrome-egress` policy leaves out every
   private range, so a bookmark of a LAN page has no snapshot
   (`tests/k8s/edge/test_internet_only_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
+- **The app reaches the internet, DNS, `karakeep-chrome` and `karakeep-meilisearch`, and no other
+  private address**, through the `karakeep-egress` policy
+  (`tests/k8s/edge/test_internet_only_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).
+  The app itself also refuses a private address for a page, a feed or a webhook. A LAN target
+  therefore needs both `CRAWLER_ALLOWED_INTERNAL_HOSTNAMES` and an entry in the policy's `to_apps`
+  (`scripts/renderer/builders/edge.py:internet_only_egress`).
 - Reverting `karakeep-data` alone desyncs the search index until a manual reindex.
 - **Every path headless chromium writes needs its own emptyDir**, because `karakeep-chrome`
   runs on a read-only root. Add a path to `CHROME_WRITABLE_PATHS` in

@@ -17,6 +17,8 @@ Environment=KUBECONFIG=/home/{{ sys_user }}/.kube/config
 ExecStart=/bin/sh -c 'ip=$$(kubectl -n {{ k8s_namespace }} get service tft-assistant -o jsonpath={.spec.clusterIP}) && exec /usr/bin/uv run tft dev --host {{ server_ip }} --port {{ tft_dev_port }} --source "http://$$ip:8080"'
 Restart=on-failure
 RestartSec=5
+# `uv run` exits 143 when systemd stops the unit.
+SuccessExitStatus=143
 SyslogLevel=notice
 SyslogIdentifier=tft-dev
 

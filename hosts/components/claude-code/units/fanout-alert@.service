@@ -1,6 +1,6 @@
 # Shipped by the claude-code component. A fan-out batch that stops without finishing starts an
 # instance named by its unit, through polkit (50-claude-fanout-alert.rules). The fan-out tooling
-# names the unit, so its name is fixed. The server lander starts a `:no-coordinator` instance,
+# names the unit, so its name is fixed. The ruling timer starts a `:no-coordinator` instance,
 # named for a coordinator project's worktree, when that project's session is gone.
 [Unit]
 Description=Page Discord that fan-out work %i stopped without finishing

@@ -58,7 +58,7 @@ def test_the_census_separates_the_host_plane_from_the_k8s_plane():
     consumers = tree_consumers("discord_alert_webhook")
 
     assert consumers["daniel-box"] == "host", (
-        "daniel-box's renovate-notify is a host-plane consumer, which Flux cannot reach; if it "
+        "daniel-box's failure-alert is a host-plane consumer, which Flux cannot reach; if it "
         "stops being classified as a host package, `secret.py set` stops encrypting the file for "
         "daniel-box"
     )

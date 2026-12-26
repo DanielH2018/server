@@ -15,7 +15,6 @@
   - `claude-guardrail-ack`: it posts only a change that no `.deb` md5, `main` dotfiles render or quiet settings key explains. A failed post retries next run.
   - `claude-dotfiles-mirror`: it records a tag only when the operator's key signed it and it descends from the last record.
   - `claude-config-render`: it renders only the verified commit, a refused publish keeps the last version, and no session starts without its file.
-  - `claude-weekly-summary`: one post per ISO week; a week already posted posts nothing, and a failed post records nothing.
   - `claude-update`: it runs once a week for at most 5 minutes, a failed run leaves the launcher on the version it found, and daniel-server updates only after a good run on daniel-box.
   - `sync-artifacts`: only on the artifacts node, one run at a time, deleting only what the peer already deleted.
   - `claude-memory-sync`: one-way and read-only at the target, skipped while the source `MEMORY.md` is empty.
@@ -23,7 +22,7 @@
   - `homelab-claude-restart@`: its per-workload and daily restart caps are pins no inventory value moves, and only the operator touches `/etc/claude-restart/hold`.
   - `claude-clone-sync` and `claude-dotfiles-sync`: the clone sync skips unless the clone is a clean `master`; the dotfiles sync refuses a source without the agent variant.
   - `claude-worktree-sweep`: a host that lists this component lists `worktree-sweep` too, or the unit fails.
-  - `claude-fanout-server-lander`: it starts each eligible PR once, and `land.sh` pins the merge to the head it checked.
+  - `claude-fanout-server-lander`: it lands nothing. It rules on each open server-batch PR, sweeps finished batches' worktrees and pages for a project with no coordinator.
   - `claude-pipeline-timeline`: a failed pull joins the last copy, a failed `gh` read pages, and the unit's start timeout bounds a run.
 
 This component ships Claude Code's host setup. Its `templates/`, `files/` and
@@ -274,21 +273,6 @@ does, the reasons and the tests that hold it. Read a unit's section there before
 - **Next-run review:** compare `source.json` with the mirror's `verified.json`. A gap that outlasts a
   few runs means a held lock or a stage that fails a check.
 
-## Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
-
-- **Scope:** it reads the run records its config lists and posts one message about the ISO week before
-  its own. A new kind of record needs a reader in `READERS` and a row in
-  `hosts/components/claude-code/templates/claude-weekly-summary.json.j2`. Text a session or an alert wrote is defused
-  before it is posted
-  (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_mention_in_a_diagnosis_or_an_episode_is_defused`).
-- **Mode:** `claude_code_weekly_summary_enabled`.
-- **Authoritative sources:** triage's `runs/<episode>.json`, the Renovate agent's `runs.jsonl` and the
-  run's own `posted.json`.
-- **Abort valves:** a week already posted posts nothing, and a failed post records nothing
-  (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_failed_post_reports_down_and_the_next_run_posts_again`).
-- **Evidence:** the post, `journalctl -t claude-weekly-summary` and `claude-weekly-summary.prom`.
-- **Next-run review:** read each post for an unreadable count or a harness problem.
-
 ## Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
 
 - **Scope:** the operator's `~/.local/bin/claude`. The agent user, triage, the Renovate agent and the
@@ -423,29 +407,24 @@ enabled timer again, so mask it. After a rollback on daniel-box, mask it on dani
   imports no Healthchecks.io key, so that the agent never holds it.
 - **Next-run review:** after a page, check that no removed worktree held unlanded work.
 
-## Autonomous-role contract (`claude-fanout-server-lander`, a landing with no session behind it)
+## Autonomous-role contract (`claude-fanout-server-lander`, the rulings on server batches' PRs)
 
-- **Scope:** it starts `land.sh` for each daniel-server batch's PR that
-  `scripts/dev/fanout_lib/autoland.py:problems` passes and
-  `scripts/dev/fanout_lib/operator_hold.py:hold` does not hold, each from its own `origin/master`
-  worktree. It also sweeps finished batches' worktrees and pages once for a coordinator project
-  with a parked batch that no session holds.
-- **Mode:** `claude_code_fanout_server_lander_enabled`. False leaves every server batch at its PR, and
-  the PR that sets it also deletes the `FanoutBatchNeedsInput` rule and its delay in
-  `scripts/dev/fanout_lib/notify.py:gauge_counts`. `fanout.py land-server --dry-run` starts nothing.
+- **Scope:** it lands nothing. Each pass prints whether each reviewed daniel-server batch's open PR
+  passes `scripts/dev/fanout_lib/autoland.py:problems`, and `place status` reads those lines. It
+  also sweeps finished batches' worktrees and pages once for a coordinator project
+  with a waiting batch that no session holds.
+- **Mode:** `claude_code_fanout_server_lander_enabled`. The PR that sets it to false also deletes the
+  `FanoutBatchNeedsInput` rule and its delay in
+  `scripts/dev/fanout_lib/notify.py:gauge_counts`. `fanout.py land-server --dry-run` writes nothing.
 - **Authoritative sources:** daniel-server's review records and the open PRs as this pass reads them.
-- **Abort valves:** a PR is started once, and `land.sh` refuses a second landing of a live one. The unit
-  sets `LAND_REQUIRE_BRANCH_PREFIX`, which pins the merge to the checked head, and
-  `LAND_REQUIRE_AUTHOR`.
+- **Abort valves:** the sweep keeps a tree with an active unit, a change or an unmerged branch.
 - **Evidence:** one `eligible` or `ineligible` line per PR under
   `journalctl -u homelab-claude-fanout-server-lander`. An unreadable daniel-server exits 0, because the
   host is off for maintenance. An unreadable GitHub exits 1 and pages.
-- **Next-run review:** before widening the rule, read a week of `ineligible` reasons and verdicts.
+- **Next-run review:** before widening the rule, read a week of `ineligible` reasons.
 
-`KillMode=process` in the unit is load-bearing. The detached landing leaves a user-manager
-service's cgroup only, so a system unit's default kill would end it when the oneshot exits.
-`--primary` is `claude_code_operator_checkout`, never `claude_code_rc_workdir`: git refuses the agent's
-clone as dubious ownership, and `ubuntu` cannot write to it.
+The unit's working directory is `claude_code_operator_checkout`, never `claude_code_rc_workdir`:
+git refuses the agent's clone as dubious ownership, and `ubuntu` cannot write to it.
 
 ## Autonomous-role contract (`claude-pipeline-timeline`, a daily snapshot of the PR timeline)
 

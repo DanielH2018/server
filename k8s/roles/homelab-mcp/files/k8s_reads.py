@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import re
 
+from safe_reads import ToolRefused
+
 _NAME_RE = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
 
 
@@ -135,7 +137,7 @@ def claude_event_rows(parsed: list[dict]) -> list[dict]:
 def claude_loki_base_or_raise(url: str) -> str:
     """The observability Loki base URL, or a clear error while the tool is dark."""
     if not url:
-        raise RuntimeError(
+        raise ToolRefused(
             "claude_code_events and claude_code_usage are dark: CLAUDE_LOKI_URL is unset, "
             "so this deploy cannot reach the observability Loki. query_metric and "
             "query_logs (homelab Loki) still work."

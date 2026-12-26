@@ -26,6 +26,7 @@ COMMANDS = (
 
 V1 = "0.100+gaaaaaaaaaaaa"
 V2 = "0.101+gbbbbbbbbbbbb"
+V3 = "0.102+gcccccccccccc"
 NOW = "1760000000"
 EARLIER = "1750000000"
 

@@ -405,7 +405,7 @@ def backup_tier(
 def owner_stance(tags: str = "") -> str:
     """What applies a k8s service, as one clause.
 
-    The glance and the catalogue print it in place of the deploy tag, because no Ansible path deploys such a tag.
+    The glance prints it in place of the deploy tag, because no Ansible path deploys such a tag.
 
     Args:
         tags: the entry's deploy tags, comma-joined. When given, the gate names them as a

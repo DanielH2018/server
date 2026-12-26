@@ -10,7 +10,7 @@ homepage_k8s_image: ghcr.io/gethomepage/homepage:v2.11.0@sha256:4a82cc6e2cd63d70
 k8s_autodeploy: true
 k8s_autodeploy_reason: "stateless RollingUpdate Deployment, no PVC (config is rendered templates, not runtime state), readinessProbe, digest-pinned image"
 
-homepage_k8s_cpu_limit: "500m"
+homepage_k8s_cpu_limit: "1000m"
 # The request is the 7-day p95 working set (226Mi) rounded up, and the limit puts it at 59%.
 homepage_k8s_mem_limit: 384Mi
 homepage_k8s_cpu_request: "50m"

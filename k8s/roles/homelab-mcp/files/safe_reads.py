@@ -14,6 +14,11 @@ import ssl
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
 
+
+class ToolRefused(ValueError):
+    """A call a tool declines; the client reads the message, so it holds no internals."""
+
+
 # docker-proxy runs CONTAINERS=1, so GET /containers/{id}/json returns the
 # container's full Config incl. Env (its secrets) and haproxy can't body-filter.
 # The MCP must never pass those through: build the reply from an explicit
@@ -331,20 +336,20 @@ def resolve_within_jail(root: Path, rel: str) -> Path:
     of the jail is caught by the containment check too.
     """
     if "\x00" in rel:
-        raise ValueError("path contains null byte")
+        raise ToolRefused("path contains null byte")
     if PurePosixPath(rel).is_absolute():
-        raise ValueError("absolute paths are not allowed")
+        raise ToolRefused("absolute paths are not allowed")
     root_resolved = root.resolve()
     candidate = (root_resolved / rel).resolve()
     if candidate != root_resolved and root_resolved not in candidate.parents:
-        raise ValueError("path escapes the jail")
+        raise ToolRefused("path escapes the jail")
     # Re-check the denylist on the RESOLVED path. read_file runs path_is_denied on
     # the pre-resolution name only, so a benignly-named symlink pointing at a denied
     # file inside the jail (e.g. -> vars/secrets.yml) would otherwise slip through.
     if candidate != root_resolved and path_is_denied(
         str(candidate.relative_to(root_resolved))
     ):
-        raise ValueError("path resolves to a denied file")
+        raise ToolRefused("path resolves to a denied file")
     return candidate
 
 
@@ -409,7 +414,7 @@ def docker_base_or_raise(url: str) -> str:
     The Phase G cluster-API successor replaces these tools; until then the error says so.
     """
     if not url:
-        raise RuntimeError(
+        raise ToolRefused(
             "container tools are dark: the cluster is barred from the Docker socket "
             "(Security M1). Use the cluster-API successors instead — list_pods, "
             "workload_status, list_nodes, pod_logs. The Docker-plane originals "
