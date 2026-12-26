@@ -9,21 +9,13 @@ unit reads.
 Run: uv run pytest .claude/hooks/tests/session_health/test_session_health_fanout_locks.py
 """
 
-import importlib.util
 import os
 import types
 from datetime import UTC, datetime
 
+from _session_health import hook as _mod
 from lib.proc_testing import fake_bin, live_session_lock, path_with
 
-_HOOK = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "session-health.py",
-)
-_spec = importlib.util.spec_from_file_location("session_health", _HOOK)
-assert _spec and _spec.loader, "spec_from_file_location found no loader"
-_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_mod)
 
 _ACTIVE_UNIT = "fanout-200"
 _SYSTEMCTL = f"""#!/bin/sh
@@ -34,10 +26,6 @@ esac
 """
 # `other_live_sessions` takes no `now=`, so the lock is dated far back to stay past `GRACE_S`.
 _LOCKED_AT = datetime(2026, 1, 1, tzinfo=UTC).timestamp()
-
-
-def _result(stdout):
-    return types.SimpleNamespace(stdout=stdout, stderr="", returncode=0)
 
 
 def _locked_tree(root, name, reason):
@@ -53,54 +41,36 @@ def _locked_tree(root, name, reason):
     return f"worktree {tree}\nHEAD bbb\nbranch refs/heads/{name}\nlocked {reason}\n\n"
 
 
-def _scan(tmp_path, monkeypatch, show_all, more=()):
+def test_the_scan_leaves_out_a_finished_batch_and_a_project_no_process_holds(
+    tmp_path, monkeypatch
+):
     stubs = fake_bin(tmp_path / "bin", systemctl=_SYSTEMCTL)
     monkeypatch.setenv("PATH", path_with(stubs))
     porcelain = "worktree /repo\nHEAD aaa\nbranch refs/heads/master\n\n" + "".join(
-        [
-            _locked_tree(tmp_path, "finished-batch", "fanout-100"),
-            _locked_tree(tmp_path, "running-batch", _ACTIVE_UNIT),
-            _locked_tree(tmp_path, "claude-session", live_session_lock()),
-            *(_locked_tree(tmp_path, name, reason) for name, reason in more),
-        ]
+        _locked_tree(tmp_path, name, reason)
+        for name, reason in (
+            ("finished-batch", "fanout-100"),
+            ("running-batch", _ACTIVE_UNIT),
+            ("claude-session", live_session_lock()),
+            ("dead-project", "coordinator: project Backups"),
+        )
     )
 
     def run(cmd, *_a, **_k):
-        return _result(porcelain if cmd[:2] == ["git", "worktree"] else "")
+        out = porcelain if cmd[:2] == ["git", "worktree"] else ""
+        return types.SimpleNamespace(stdout=out, stderr="", returncode=0)
 
-    return _mod.other_live_sessions(
-        "/repo", run=run, git_dirty=lambda *a, **k: False, show_all=show_all
-    )
+    def scan(show_all):
+        return _mod.other_live_sessions(
+            "/repo", run=run, git_dirty=lambda *a, **k: False, show_all=show_all
+        )
 
-
-def test_the_banner_counts_live_sessions_plus_active_fanout_units(
-    tmp_path, monkeypatch
-):
-    assert _scan(tmp_path, monkeypatch, show_all=False) == [
-        "  2 other live sessions, no overlap with this branch — "
-        f"`{_mod.SESSIONS_COMMAND}` lists them"
-    ]
-
-
-def test_the_sessions_listing_omits_a_tree_whose_fanout_unit_finished(
-    tmp_path, monkeypatch
-):
-    lines = _scan(tmp_path, monkeypatch, show_all=True)
-    assert sorted(lines) == [
+    assert sorted(scan(show_all=True)) == [
         "  • claude-session — no commits yet",
         "  • running-batch — no commits yet",
     ]
-
-
-def test_the_sessions_listing_omits_a_coordinator_project_no_process_holds(
-    tmp_path, monkeypatch
-):
-    dead = [("dead-project", "coordinator: project Backups")]
-    lines = _scan(tmp_path, monkeypatch, show_all=True, more=dead)
-    assert sorted(lines) == [
-        "  • claude-session — no commits yet",
-        "  • running-batch — no commits yet",
-    ]
+    [count] = scan(show_all=False)
+    assert count.startswith("  2 other live sessions")
 
 
 def test_sessions_names_each_project_no_live_session_holds():

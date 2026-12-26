@@ -67,8 +67,8 @@ def inline_margins(
 def rule_globs(rule_text: str) -> list[str]:
     """The `paths:` globs in a rule file's YAML frontmatter, parsed without a YAML library.
 
-    The block-list form is what this repo's three rule files use; the flow form is accepted
-    so a fourth written that way still matches.
+    Reads the block-list form alone, which `test_every_rule_glob_matches_a_tracked_file`
+    holds every rule file to.
     """
     if not rule_text.startswith("---"):
         return []
@@ -76,12 +76,6 @@ def rule_globs(rule_text: str) -> list[str]:
     frontmatter = rule_text[3:end] if end != -1 else rule_text[3:]
     globs, in_paths = [], False
     for line in frontmatter.splitlines():
-        flow = re.match(r"^paths:\s*\[(.*)\]\s*$", line)
-        if flow:
-            globs.extend(
-                g.strip().strip(_QUOTES) for g in flow.group(1).split(",") if g.strip()
-            )
-            continue
         if re.match(r"^paths:\s*$", line):
             in_paths = True
             continue

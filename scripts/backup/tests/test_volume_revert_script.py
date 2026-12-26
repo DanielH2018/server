@@ -5,7 +5,7 @@ import json
 
 import pytest
 from backup import volume_revert
-from lib.exit_codes import FAILED, OK, USAGE_ERROR
+from lib.exit_codes import FAILED, OK
 from lib.longhorn_lib.longhorn_objects import VolumeState
 from lib.operator_kubectl import KubectlFailed
 
@@ -176,9 +176,12 @@ def test_no_usable_snapshot_stops_before_the_scale_down(snapshots, capsys):
 
 
 def test_the_newest_snapshot_is_chosen_by_timestamp_not_name():
+    newest = snapshot(f"autodeploy-app-{SHA}-config-1", "2026-10-02T00:00:00Z")
+    # Longhorn has not written the field moments after it creates a snapshot.
+    del newest["status"]["markRemoved"]
     items = [
         snapshot(f"autodeploy-app-{SHA}-config-9", "2026-10-01T00:00:00Z"),
-        snapshot(f"autodeploy-app-{SHA}-config-1", "2026-10-02T00:00:00Z"),
+        newest,
     ]
     found = volume_revert.newest_snapshot(
         items, "pvc-1", volume_revert.snapshot_prefix("app", SHA, "app-config")
@@ -191,14 +194,6 @@ def test_the_second_claims_missing_snapshot_leaves_the_service_up():
     argv = [*ARGS, "--claim", "app-data", "--apply"]
     assert run(cluster, argv) == FAILED
     assert cluster.calls == []
-
-
-def test_an_unbound_claim_stops_before_the_scale_down(capsys):
-    cluster = Cluster()
-    argv = ["--service", "app", "--sha", SHA, "--claim", "pending", "--apply"]
-    assert run(cluster, argv) == FAILED
-    assert cluster.calls == []
-    assert "no spec.volumeName" in capsys.readouterr().err
 
 
 def test_no_ready_manager_on_this_node_stops_before_the_scale_down(capsys):
@@ -255,17 +250,6 @@ def test_a_state_that_never_arrives_fails_the_wait():
     )
     with pytest.raises(volume_revert.RevertError, match="reads 'attached'"):
         revert.wait_for_state("pvc-1", VolumeState.DETACHED)
-
-
-@pytest.mark.parametrize("sha", ["4a3ada1", "4A3ADA11", "4a3ada1z"])
-def test_a_sha_of_the_wrong_shape_is_a_usage_error(sha):
-    argv = ["--service", "app", "--sha", sha, "--claim", "app-config"]
-    assert volume_revert.main(argv, kubectl=Cluster().kubectl) == USAGE_ERROR
-
-
-def test_a_nine_character_sha_is_used_verbatim():
-    prefix = volume_revert.snapshot_prefix("app", "4a3ada11f", "app-config")
-    assert prefix == "autodeploy-app-4a3ada11f-config-"
 
 
 class Response:

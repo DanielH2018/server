@@ -4,7 +4,7 @@ The calendar widget keeps every event it ever fetched until the page reloads, so
 shows a checked-off or rescheduled task on two days. These run the rendered script under node
 with a fake document, window and clock, and record whether it asked for a reload.
 
-Skipped where node is absent, like scripts/tests/test_table_filter_js.py.
+Skipped where node is absent, like scripts/tests/test_fqdn_links_js.py.
 
 Run: uv run pytest tests/services/homepage/test_homepage_reload_on_return.py
 """

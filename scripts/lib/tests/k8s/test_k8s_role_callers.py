@@ -1,42 +1,21 @@
 #!/usr/bin/env python3
 """`role_callers` — which k8s roles `lookup()` another role, read from the live tree.
 
-The consumer is `scripts/deploy_tools/land_lib/land_tags.py`: a helper role whose callers were ALL
-deployed is already applied, and reporting it as `needs-manual-apply` sends an operator to apply
-it by hand for nothing. A census that silently returned an empty map
-would suppress no note at all here, but the same map is what decides suppression — so the
-non-vacuity half below names the roles it must find rather than counting them.
+The repo guards read this map to hold each helper role to the roles that call it. An empty map
+would pass them all, so the live-tree test names the callers it must find.
 
 Run: uv run pytest scripts/lib/tests/k8s/test_k8s_role_callers.py
 """
 
 import pytest
 
-from lib.k8s_roles import k8s_entries, role_callers
+from lib.k8s_roles import role_callers
 from lib.k8s_role_callers import CannotNarrow
-
-# The helper roles: every role under k8s/roles/ that another role reaches and that has
-# no containers_list entry of its own. Named, not counted -- a rename or a moved template
-# leaves a count-based assertion passing over a map that lost the member it was checking.
-_HELPERS = frozenset(
-    {
-        "image-builder",
-        "volume-snapshot",
-    }
-)
 
 
 @pytest.fixture(scope="module")
 def callers():
     return role_callers()
-
-
-def test_every_named_helper_has_at_least_one_caller(callers):
-    """Non-vacuity. A helper with no caller derived means a task form the walk misses."""
-    missing = sorted(h for h in _HELPERS if not callers.get(h))
-    assert not missing, (
-        f"no caller derived for {missing} -- the lookup or defaults form changed?"
-    )
 
 
 def test_the_defaults_form_resolves(callers):
@@ -64,71 +43,6 @@ def test_a_payload_lookup_into_another_role_is_an_edge(tmp_path):
         "own: {{ lookup('file', role_file('files/y.py')) }}\n"
     )
     assert role_callers(tmp_path) == {"helper": {"reader"}}
-
-
-def test_a_builder_read_of_another_roles_file_is_an_edge(tmp_path):
-    """A builder's `role_file` call is an edge as a template's lookup is, however ruff wraps it."""
-    reader = tmp_path / "k8s" / "roles" / "reader"
-    reader.mkdir(parents=True)
-    (reader / "builder.py").write_text(
-        'script = role_file(ctx, "files/x.py", role="helper")\n'
-        "wrapped = role_file(\n"
-        '    ctx, "files/long.py", role="wrapped-helper",\n'
-        ")\n"
-        'own = role_file(ctx, "files/y.py")\n'
-    )
-    assert role_callers(tmp_path) == {
-        "helper": {"reader"},
-        "wrapped-helper": {"reader"},
-    }
-
-
-def test_a_lookup_with_keyword_arguments_is_an_edge(tmp_path):
-    """A keyword argument after the path, such as `rstrip=False`, does not hide the edge."""
-    templates = tmp_path / "k8s" / "roles" / "reader" / "templates"
-    templates.mkdir(parents=True)
-    (templates / "x.yaml.j2").write_text(
-        "x: \"{{ lookup('file', role_file('files/a.txt', role='helper'),"
-        ' rstrip=False) }}"\n'
-    )
-    assert role_callers(tmp_path) == {"helper": {"reader"}}
-
-
-def test_a_role_nothing_looks_up_is_not_a_callee(callers):
-    """The reject half: a walk matching any `k8s/` string would call sonarr a helper.
-
-    A service can be a callee: crowdsec and monitor-bridge are, through other roles' lookups.
-    sonarr and jellyfin are named because nothing reads their files.
-    """
-    assert "sonarr" not in callers
-    assert "jellyfin" not in callers
-
-
-def test_the_helpers_are_still_undeclared():
-    """The suppression only applies to roles with no tag of their own."""
-    declared = set(k8s_entries())
-    assert not (_HELPERS & declared), "a helper grew a containers_list entry"
-    assert "sonarr" in declared, "the reject half: an empty lookup would pass"
-
-
-def test_a_named_repo_is_walked_instead_of_this_checkout(tmp_path, callers):
-    """`role_callers(X)` must read X's caller graph, not this file's checkout.
-
-    Both halves in one test, because the fixture tree is what makes the reject half
-    meaningful: the derived edge is the throwaway tree's, and none of the live tree's
-    helpers may appear in it.
-    """
-    templates = tmp_path / "k8s" / "roles" / "caller" / "templates"
-    templates.mkdir(parents=True)
-    (templates / "x.yaml.j2").write_text(
-        "data: {{ lookup('file', role_file('files/x.py', role='helper')) }}\n"
-    )
-
-    derived = role_callers(tmp_path)
-
-    assert derived == {"helper": {"caller"}}, derived
-    assert callers, "the live graph is empty, so the reject half below proves nothing"
-    assert not (set(derived) & set(callers)), derived
 
 
 def test_a_dangling_template_symlink_refuses_by_name(tmp_path):

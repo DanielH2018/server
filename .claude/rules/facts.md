@@ -32,7 +32,7 @@ it, because no detector reaches prose that describes the tree and cites nothing.
 ## Sections and the citation grammar
 
 A span in backticks is a citation only in one of these forms
-(`scripts/lib/facts/citations.py:FORMS`): a path, where a directory keeps its slash, a Python symbol or
+(`scripts/lib/facts/citations.py:_PATTERNS`): a path, where a directory keeps its slash, a Python symbol or
 class member, a dotted YAML key, a test node, or a marker cited by its opening words.
 
 ```text

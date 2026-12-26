@@ -60,14 +60,6 @@ def homelab_tools_amd64_pin(tool: str) -> tuple[str, str]:
     return pin["version"], pin["sha256"]
 
 
-def _slash_regex(pattern: str) -> re.Pattern:
-    """A Renovate `matchCurrentValue` value, wrapped /like/this/."""
-    assert pattern.startswith("/") and pattern.endswith("/"), (
-        f"expected a /regex/ matchCurrentValue: {pattern}"
-    )
-    return re.compile(pattern[1:-1])
-
-
 def _minimatch_to_regex(glob: str) -> re.Pattern:
     """Renovate `matchFileNames` entries are minimatch globs, not regexes — `**` crosses `/`,
     a single `*` doesn't. Anchored full-match, repo-relative, forward-slash paths only."""
@@ -84,44 +76,6 @@ def _minimatch_to_regex(glob: str) -> re.Pattern:
             out.append(re.escape(glob[i]))
             i += 1
     return re.compile("^" + "".join(out) + "$")
-
-
-def _disabling_currentvalue_rules(package_rules: list[dict]) -> list[dict]:
-    """packageRules that disable a dependency by matching its `currentValue` (e.g.
-
-    the /^latest$/ rule that started this whole guard — see
-    test_no_k8s_role_image_is_disabled_by_a_package_rule).
-
-    Deliberately excludes package-NAME disables (e.g. postgres's `matchPackageNames` rule) — those
-    are a targeted, reviewed exemption for one dependency, not a value-shaped trap that can silently
-    swallow a whole class of images the way the currentValue rule did.
-    """
-    return [
-        r
-        for r in package_rules
-        if r.get("enabled") is False and "matchCurrentValue" in r
-    ]
-
-
-def _is_disabled_by_packagerule(
-    current_value: str, rel_path: str, rules: list[dict]
-) -> dict | None:
-    """The rule that disables `current_value` for `rel_path`, or None if none do.
-
-    A rule with no `matchFileNames` applies everywhere; one with `matchFileNames` applies only
-    where at least one of its globs matches. A rule without file scoping would match every
-    `currentValue: latest` regardless of file, silently disabling deliberately digest-pinned
-    images.
-    """
-    for rule in rules:
-        if not _slash_regex(rule["matchCurrentValue"]).search(current_value):
-            continue
-        file_globs = rule.get("matchFileNames")
-        if file_globs is None or any(
-            _minimatch_to_regex(g).match(rel_path) for g in file_globs
-        ):
-            return rule
-    return None
 
 
 # Both n8n FROMs pin a channel tag with a digest beside it, so a digest bump shows no version
@@ -236,9 +190,8 @@ def _resolve_setting(
 ):
     """The value of `field` Renovate would resolve for a dep, walking packageRules in order.
 
-    Later rules win a field they set, so the last matching rule that sets `field` decides —
-    this mirrors `_is_disabled_by_packagerule`'s walk, for an arbitrary field instead of
-    `enabled`. Rule ORDER is what this reads, which is why a guard on a rule that overrides an
+    Later rules win a field they set, so the last matching rule that sets `field` decides.
+    Rule ORDER is what this reads, which is why a guard on a rule that overrides an
     earlier one asserts through here rather than against the rule's own body. `dep_type` is
     the manager's `depTypeTemplate`; a rule with `matchDepTypes` matches only a dep carrying
     one of them. `manager` is the manager that extracts the dep; it defaults to custom.regex,
@@ -266,17 +219,3 @@ def _resolve_setting(
         if field in rule:
             value = rule[field]
     return value
-
-
-def _resolve_group_name(
-    dep_name: str,
-    rel_path: str,
-    update_type: str,
-    datasource: str,
-    rules: list[dict] = _PACKAGE_RULES,
-    dep_type: str | None = None,
-) -> str | None:
-    """The `groupName` Renovate would resolve for a dep. `_resolve_setting` for one field."""
-    return _resolve_setting(
-        "groupName", dep_name, rel_path, update_type, datasource, rules, dep_type
-    )

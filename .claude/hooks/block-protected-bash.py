@@ -3,10 +3,8 @@
 #   reason: an arm of bash-pretool.py, which run-hook.sh runs through `uv run python`
 """PreToolUse(Bash) guard: the file rules the Edit tool had, and a read-only agent's writes.
 
-Usage: `bash-pretool.py` loads this file as an arm on PreToolUse:Bash, and it also runs
-standalone. It reads the hook JSON payload on stdin. It prints an `ask` or `deny` decision JSON
-object or nothing, and it exits 0. `-h` or `--help` prints this text and exits 0 without reading
-stdin.
+Usage: `bash-pretool.py` loads this file as an arm on PreToolUse:Bash and calls `decision`,
+which returns an `ask` or a `deny` with its reason, or None.
 
 WHY A SECOND SURFACE. `block-protected-edits.py` denies edits to generated docs pages and to
 SOPS-encrypted files — but it is wired at matcher `Edit|Write|MultiEdit|NotebookEdit`, and auto
@@ -29,17 +27,14 @@ TWO ARMS, AND THE DECISION EACH TAKES ON PURPOSE.
      may not redirect into a file outside /tmp, run a file-changing command such as `rm` or
      `mv` on one, or run a git or gh verb outside a read-only set. The arm's DECIDED marker
      says why this write is a deny when arm 1's is an ask.
-
-Reads the hook JSON on stdin. Emits a decision or stays silent -> normal permission flow.
 """
 
 import importlib.util
 import os
 import re
-import sys
 from types import ModuleType
 
-from _hook_common import BashCall, emit_pretooluse_decision, read_payload
+from _hook_common import BashCall
 from hooklib.read_only_agents import read_only_decision
 
 
@@ -117,26 +112,3 @@ def decision(call: BashCall) -> tuple[str, str] | None:
         return denied
     verdict, reason = decide(call.command, repo_root)
     return (verdict, reason) if verdict and reason is not None else None
-
-
-def main() -> int:
-    """Read the hook payload from stdin and gate a Bash command via `decision`.
-
-    Emits the PreToolUse deny or ask decision it returns; ignores non-Bash tool calls and
-    commands `decide` has no opinion on. Always returns 0.
-    """
-    event = read_payload()
-    call = event.bash() if event else None
-    if call is None:
-        return 0
-    verdict = decision(call)
-    if verdict:
-        emit_pretooluse_decision("block-protected-bash", *verdict)
-    return 0
-
-
-if __name__ == "__main__":
-    if any(arg in ("-h", "--help") for arg in sys.argv[1:]):
-        print(__doc__.strip())
-        sys.exit(0)
-    sys.exit(main())

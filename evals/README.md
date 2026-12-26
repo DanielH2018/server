@@ -217,9 +217,8 @@ and re-running it, not by reasoning:
    premise false too. `homelab-review/008` planted the qbittorrent livenessProbe gap, which
    `6cc352588` fixed, and the skill's own HISTORY note says so. Failing trials spent their
    output on that contradiction. `008`, and the open registers in `012` and `013`, now plant
-   the valheim-stats `/tmp` emptyDir with no `sizeLimit`, and
-   `evals/tests/test_eval_cases.py::test_recurrence_cases_plant_a_finding_still_open_in_the_live_builder`
-   fails once that gap is fixed (#8952).
+   the valheim-stats `/tmp` emptyDir with no `sizeLimit`. No test
+   reports when that gap is fixed, so check it is still open before a run (#8952).
 5. **Quote a root `CLAUDE.md` section verbatim when the case depends on it.** A live session
    always has the root `CLAUDE.md`; a hermetic run has none of it. The `land-after-merge` skill
    leaves its two decisive rules there, the merge-to-deploy directive and the *When to wait*

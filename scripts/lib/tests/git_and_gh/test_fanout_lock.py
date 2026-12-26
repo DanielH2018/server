@@ -49,11 +49,11 @@ def _batch_worktree(tmp_path) -> Worktree:
 @pytest.mark.parametrize("target", [SERVER_TARGET, OTHER_REPO])
 @pytest.mark.parametrize("batch", ["8529", "8381-8384-8383"])
 def test_every_unit_name_launch_locks_with_is_a_fanout_reason(target, batch):
-    assert fanout_lock.is_fanout_reason(unit_name(batch, target))
+    assert fanout_lock.REASON.fullmatch(unit_name(batch, target))
 
 
 def test_a_claude_session_reason_is_not_a_fanout_reason():
-    assert not fanout_lock.is_fanout_reason("claude session x (pid 1 start 2)")
+    assert not fanout_lock.REASON.fullmatch("claude session x (pid 1 start 2)")
 
 
 def test_a_merged_tree_whose_batch_unit_is_gone_is_removable(tmp_path):

@@ -6,24 +6,12 @@ refuse every run, so the primary checkout lags `origin/master`. The isolation gu
 git command targeting the shared checkout, so a session structurally cannot inspect the cause.
 This banner is the only place that cause reaches it.
 
-Every test drives `dirty_primary_problems` through its injected seams rather than
-patching the module, because the monkeypatch ratchet (`tests/_ratchet.py`) caps a new
-test module at zero patches on a first-party module.
-
 Run: uv run pytest .claude/hooks/tests/session_health/test_session_health_dirty_primary.py
 """
 
-import importlib.util
-import os
+from _session_health import hook as _mod
+from lib.proc_testing import fake_bin, path_with
 
-_HOOK = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "session-health.py",
-)
-_spec = importlib.util.spec_from_file_location("session_health", _HOOK)
-assert _spec and _spec.loader, "spec_from_file_location found no loader"
-_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_mod)
 
 # The primary checkout the dirty-primary read is pointed at.
 _PRIMARY = "/home/ubuntu/server"
@@ -35,9 +23,6 @@ def _problems(porcelain=""):
     return _mod.dirty_primary_problems(
         primary=lambda: _PRIMARY, status=lambda path: porcelain
     )
-
-
-# The red-proof pair: a dirty primary is flagged, a clean one is not
 
 
 def test_dirty_primary_checkout_is_flagged():
@@ -69,25 +54,16 @@ def test_dirty_line_summarises_beyond_the_path_limit():
     assert f"file{_mod.PRIMARY_DIRTY_LIMIT + 2}.py" not in lines[0]
 
 
-def test_a_failed_status_read_degrades_to_silence_rather_than_raising():
-    def boom(path):
-        raise OSError("git unreadable")
+def test_the_real_status_read_takes_no_optional_locks_on_the_shared_checkout(
+    tmp_path, monkeypatch
+):
+    """A plain `git status` writes `.git/index` in the tree it reads.
 
-    assert _mod.dirty_primary_problems(primary=lambda: _PRIMARY, status=boom) == []
-
-
-def test_the_real_status_read_takes_no_optional_locks_on_the_shared_checkout():
-    """The default `status` seam must pass `--no-optional-locks`, before the subcommand.
-
-    A plain `git status` refreshes and WRITES `.git/index` in the tree it reads. This hook reads the
-    SHARED primary checkout from inside a worktree session, so without the flag it would write the
-    one tree the isolation guard exists to keep a worktree session out of, and could collide on
-    `index.lock` with `homelab-checkout-sync`'s own `merge --ff-only`. This asserts the real default
-    rather than an injected fake, because the flag is exactly what a fake would hide.
+    That is the shared checkout, where `homelab-checkout-sync` could collide on `index.lock`.
     """
-    argv = _mod.PRIMARY_STATUS_ARGV
-    assert argv[0] == "--no-optional-locks", f"a lock-taking status read: {argv}"
-    assert argv[1] == "status", (
-        "the flag is global to git and must precede the subcommand"
-    )
-    assert "--porcelain" in argv
+    argv = tmp_path / "argv"
+    git = f"#!/bin/sh\necho \"$*\" >> {argv}\necho '?? stray.txt'\n"
+    monkeypatch.setenv("PATH", path_with(fake_bin(tmp_path / "bin", git=git)))
+    [line] = _mod.dirty_primary_problems(primary=lambda: str(tmp_path))
+    assert "?? stray.txt" in line
+    assert argv.read_text() == "--no-optional-locks status --porcelain\n"

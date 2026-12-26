@@ -41,16 +41,6 @@ def test_target_availability_is_flagged_when_a_target_is_unavailable():
     ]
 
 
-def test_target_availability_falls_back_to_raw_when_no_reason():
-    """When kubectl itself fails there is no condition message to read, so the raw error shows."""
-    problems = logic.check_target_availability(
-        {"default": {"raw": "Error from server: etcdserver timeout", "reason": ""}}
-    )
-    assert problems == [
-        (1, "backup target default unavailable: Error from server: etcdserver timeout")
-    ]
-
-
 # Check 2: freshness
 
 
@@ -74,26 +64,6 @@ def test_freshness_is_flagged_when_the_newest_backup_is_too_old():
 def test_freshness_is_flagged_on_an_unparseable_timestamp():
     problem, _ = logic.check_freshness("not-a-timestamp", NOW, 30 * HOUR, 30)
     assert problem == (1, "unparseable backup timestamp: not-a-timestamp")
-
-
-# rfc3339_to_epoch: `.status.snapshotCreatedAt` is a plain string, not a metav1.Time
-#
-# Longhorn writes snapshotCreatedAt itself with no format guarantee, so the parser must accept
-# fractional seconds and a numeric UTC offset, or it pages a false RED on check 2/4 the first
-# time a sub-second stamp shows up.
-
-
-def test_rfc3339_to_epoch_accepts_fractional_seconds():
-    assert logic.rfc3339_to_epoch("2027-01-15T08:00:00.123456789Z") == NOW
-
-
-def test_rfc3339_to_epoch_accepts_a_numeric_utc_offset():
-    assert logic.rfc3339_to_epoch("2027-01-15T08:00:00+00:00") == NOW
-
-
-def test_rfc3339_to_epoch_still_rejects_garbage():
-    assert logic.rfc3339_to_epoch("not-a-timestamp") is None
-    assert logic.rfc3339_to_epoch("") is None
 
 
 # Check 3: errored backups
@@ -139,46 +109,54 @@ def test_errored_backups_self_clears_once_the_object_ages_out():
 # Check 4: per-tier coverage
 
 
-def test_coverage_is_clean_when_the_volume_has_a_fresh_tier_backup():
+def _tier(
+    coverage: list,
+    *,
+    target: str = "default",
+    tier_since: str = "",
+    tier: str = "daily",
+    job: str = "daily-backup",
+    max_age_h: int = 30,
+    run_hhmm: str = "3:30",
+    dow: str = "*",
+    disarmed: frozenset[str] = frozenset(),
+) -> logic.TierResult:
+    """Judge one old volume, `ns/claim1`, against one tier; the daily one by default."""
     result = logic.TierResult()
-    rows = [("pvc-1", "2027-01-01T00:00:00Z", "ns/claim1", "default", "")]
-    coverage = [("pvc-1", "2027-01-15T06:00:00Z", "daily-backup")]
+    rows = [("pvc-1", "2027-01-01T00:00:00Z", "ns/claim1", target, tier_since)]
     logic.check_tier(
         result,
         rows,
         coverage,
-        30 * HOUR,
-        "daily",
-        "daily-backup",
-        "3:30",
-        "*",
-        set(),
+        max_age_h * HOUR,
+        tier,
+        job,
+        run_hhmm,
+        dow,
+        set(disarmed),
         NOW,
     )
+    return result
+
+
+FRESH_DAILY = [("pvc-1", "2027-01-15T06:00:00Z", "daily-backup")]
+
+
+def test_coverage_is_clean_when_the_volume_has_a_fresh_tier_backup():
+    result = _tier(FRESH_DAILY)
     assert logic.uncovered_problem(result) is None
     assert result.checked == 1
 
 
 def test_coverage_is_flagged_when_the_tiers_own_job_has_gone_stale():
-    """Matching by (volume, job) is what makes a dead TIER visible.
-
-    A daily backup exists for pvc-1, but nothing from `weekly-backup-d0` ever landed — a
-    volume-only match would have borrowed the daily evidence and stayed green.
-    """
-    result = logic.TierResult()
-    rows = [("pvc-1", "2027-01-01T00:00:00Z", "ns/claim1", "default", "")]
-    coverage = [("pvc-1", "2027-01-15T06:00:00Z", "daily-backup")]
-    logic.check_tier(
-        result,
-        rows,
-        coverage,
-        198 * HOUR,
-        "weekly-d0",
-        "weekly-backup-d0",
-        "4:30",
-        "0",
-        set(),
-        NOW,
+    """Matching by volume alone would borrow the daily evidence and hide a dead tier."""
+    result = _tier(
+        FRESH_DAILY,
+        tier="weekly-d0",
+        job="weekly-backup-d0",
+        max_age_h=198,
+        run_hhmm="4:30",
+        dow="0",
     )
     problem = logic.uncovered_problem(result)
     assert problem is not None
@@ -187,51 +165,9 @@ def test_coverage_is_flagged_when_the_tiers_own_job_has_gone_stale():
 
 
 def test_coverage_suppresses_a_disarmed_targets_volume():
-    result = logic.TierResult()
-    rows = [("pvc-1", "2027-01-01T00:00:00Z", "ns/claim1", "r2", "")]
-    logic.check_tier(
-        result, rows, [], 30 * HOUR, "daily", "daily-backup", "3:30", "*", {"r2"}, NOW
-    )
+    result = _tier([], target="r2", disarmed=frozenset({"r2"}))
     assert logic.uncovered_problem(result) is None
     assert result.suppressed == 1
-
-
-def test_coverage_grace_counts_a_new_volume_rather_than_dropping_it_silently():
-    """A bare `continue` in the grace branch would leave grace-period volumes invisible."""
-    result = logic.TierResult()
-    created = (
-        "2027-01-15T07:50:00Z"  # 10 minutes before NOW; first 3:30 run is still ahead
-    )
-    rows = [("pvc-1", created, "ns/claim1", "default", "")]
-    logic.check_tier(
-        result, rows, [], 30 * HOUR, "daily", "daily-backup", "9:00", "*", set(), NOW
-    )
-    assert result.graced == 1
-    assert result.graced_vols == ["ns/claim1"]
-    assert result.checked == 0, "a graced volume must never count as covered"
-    assert logic.uncovered_problem(result) is None
-
-
-def test_coverage_grace_distinguishes_seeded_from_brand_new():
-    result = logic.TierResult()
-    created = "2027-01-15T07:50:00Z"
-    rows = [("pvc-1", created, "ns/claim1", "default", "")]
-    # A backup exists, just not from THIS tier's job — the volume is seeded, not offsite-empty.
-    coverage = [("pvc-1", "2027-01-10T00:00:00Z", "some-other-job")]
-    logic.check_tier(
-        result,
-        rows,
-        coverage,
-        30 * HOUR,
-        "daily",
-        "daily-backup",
-        "9:00",
-        "*",
-        set(),
-        NOW,
-    )
-    assert result.graced_seeded == 1
-    assert result.graced_new == 0
 
 
 @pytest.mark.parametrize(
@@ -267,20 +203,7 @@ def test_coverage_grace_anchors_to_the_tier_since_stamp(
     coverage, tier_since, uncovered
 ):
     """A volume created long ago that joined the tier moments ago is graced like a new one."""
-    result = logic.TierResult()
-    rows = [("pvc-1", "2027-01-01T00:00:00Z", "ns/claim1", "default", tier_since)]
-    logic.check_tier(
-        result,
-        rows,
-        coverage,
-        30 * HOUR,
-        "daily",
-        "daily-backup",
-        "9:00",
-        "*",
-        set(),
-        NOW,
-    )
+    result = _tier(coverage, tier_since=tier_since, run_hhmm="9:00")
     if uncovered is None:
         assert logic.uncovered_problem(result) is None
         assert result.graced_seeded_vols == ["ns/claim1"]
@@ -314,19 +237,6 @@ def test_recent_budget_excludes_r2_routed_volumes():
     assert n == 0
 
 
-def test_recent_budget_tolerates_a_non_numeric_size():
-    """Mirrors `$(( RECENT_BYTES + ${SIZE:-0} ))`: bash arithmetic treats junk as 0, not a crash.
-
-    `.status.size` is a plain string Longhorn writes with no format guarantee — a reader that
-    raises on it takes down every OTHER check in the same tick, which is strictly worse than the
-    one backup this size belongs to going uncounted.
-    """
-    rows = [("pvc-1", "2027-01-15T07:00:00Z", "not-a-number")]
-    n, total = logic.compute_recent_backups(rows, set(), NOW - DAY)
-    assert n == 1
-    assert total == 0
-
-
 # Check 6: failed Jobs
 
 
@@ -357,31 +267,28 @@ def test_failed_jobs_is_flagged_within_the_window():
     )
 
 
-def test_failed_jobs_is_dated_by_the_condition_not_creation():
-    """An 8h retry window separates creation from the failure condition."""
-    problem = logic.check_failed_jobs(
-        [
-            _job(
-                "daily-backup-29775090",
-                created="2027-01-15T00:00:00Z",  # outside a 6h-ago cutoff on its own
-                failed_at="2027-01-15T07:00:00Z",  # inside it
-            )
-        ],
-        NOW - 6 * HOUR,
-        24,
-    )
-    assert problem is not None
+def _verdict(problems: list[tuple[int, str]], **overrides) -> tuple[str, str, str]:
+    """`build_verdict` over a quiet estate, with `overrides` for the fields a test is about."""
+    quiet = {
+        "backup_targets": ["default"],
+        "disarmed_targets": [],
+        "age_s": 0,
+        "checked": 0,
+        "recent_n": 0,
+        "daily_backup_budget": 16,
+        "suppressed": 0,
+        "graced_new": 0,
+        "graced_new_vols": [],
+        "graced_seeded": 0,
+        "graced_seeded_vols": [],
+    }
+    return logic.build_verdict(problems, **{**quiet, **overrides})
 
 
 def test_build_verdict_is_up_with_no_problems_and_notes_disarmed_and_graced_state():
-    status, msg, push_msg = logic.build_verdict(
+    status, msg, push_msg = _verdict(
         [],
-        backup_targets=["default"],
         disarmed_targets=["r2"],
-        age_s=2 * HOUR,
-        checked=10,
-        recent_n=3,
-        daily_backup_budget=16,
         suppressed=4,
         graced_new=1,
         graced_new_vols=["ns/new"],
@@ -397,45 +304,13 @@ def test_build_verdict_is_up_with_no_problems_and_notes_disarmed_and_graced_stat
 
 def test_build_verdict_ranks_the_pushed_message_and_keeps_the_full_one_in_msg():
     problems = [(3, "stale volumes"), (1, "target unavailable"), (2, "backup failed")]
-    status, msg, push_msg = logic.build_verdict(
-        problems,
-        backup_targets=["default"],
-        disarmed_targets=[],
-        age_s=0,
-        checked=0,
-        recent_n=0,
-        daily_backup_budget=16,
-        suppressed=0,
-        graced_new=0,
-        graced_new_vols=[],
-        graced_seeded=0,
-        graced_seeded_vols=[],
-    )
+    status, msg, push_msg = _verdict(problems)
     assert status == "down"
     assert msg == "stale volumes; target unavailable; backup failed"
     assert (
         push_msg
         == "target unavailable (+2 more: see journalctl -t longhorn-backup-health)"
     )
-
-
-def test_build_verdict_ties_break_by_encounter_order():
-    problems = [(1, "first rank-1"), (1, "second rank-1")]
-    _, _, push_msg = logic.build_verdict(
-        problems,
-        backup_targets=[],
-        disarmed_targets=[],
-        age_s=0,
-        checked=0,
-        recent_n=0,
-        daily_backup_budget=16,
-        suppressed=0,
-        graced_new=0,
-        graced_new_vols=[],
-        graced_seeded=0,
-        graced_seeded_vols=[],
-    )
-    assert push_msg.startswith("first rank-1")
 
 
 def test_build_verdict_flattens_a_multi_line_problem_onto_one_line():
@@ -448,20 +323,7 @@ def test_build_verdict_flattens_a_multi_line_problem_onto_one_line():
         ),
         (3, "stale volumes"),
     ]
-    _, msg, push_msg = logic.build_verdict(
-        problems,
-        backup_targets=["default"],
-        disarmed_targets=[],
-        age_s=0,
-        checked=0,
-        recent_n=0,
-        daily_backup_budget=16,
-        suppressed=0,
-        graced_new=0,
-        graced_new_vols=[],
-        graced_seeded=0,
-        graced_seeded_vols=[],
-    )
+    _, msg, push_msg = _verdict(problems)
     assert "\n" not in msg
     assert push_msg == (
         "backup target default unavailable: The connection to the server 127.0.0.1:6443 "

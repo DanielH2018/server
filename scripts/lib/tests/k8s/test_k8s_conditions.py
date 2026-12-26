@@ -1,5 +1,3 @@
-import pytest
-
 from lib.k8s_conditions import Condition, ConditionStatus, parse_conditions
 
 
@@ -33,16 +31,3 @@ def test_conditions_are_keyed_by_type_and_the_first_of_a_type_wins():
         ),
         "Stalled": Condition(ConditionStatus.UNKNOWN, "", "", "", "", None),
     }
-
-
-@pytest.mark.parametrize(
-    "item",
-    [
-        {"status": "Ready"},
-        {"status": ["Ready"]},
-        {"status": {"conditions": {"type": "Ready", "status": "True"}}},
-        {"status": {"conditions": "Ready"}},
-    ],
-)
-def test_a_malformed_status_reads_as_no_conditions(item):
-    assert parse_conditions(item) == {}

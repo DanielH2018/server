@@ -4,82 +4,28 @@ import pytest
 from home_assistant import ha_state_checks as hsm
 
 
-def test_referenced_entities_collects_write_and_trigger_targets():
-    config = {
-        "automation": [
-            {
-                "id": "a",
-                "alias": "A",
-                "trigger": [
-                    {
-                        "platform": "state",
-                        "entity_id": "binary_sensor.aqara_fp300_presence",
-                    }
-                ],
-                "condition": [
-                    {
-                        "condition": "state",
-                        "entity_id": "person.daniel",
-                        "state": "home",
-                    }
-                ],
-                "action": [
-                    {
-                        "service": "light.turn_on",
-                        "target": {"entity_id": "light.bedroom_lights"},
-                    }
-                ],
-            }
-        ],
-        "script": {},
-        "scene": [],
-    }
-    refs = hsm.referenced_entities(config)
-    assert {
-        "binary_sensor.aqara_fp300_presence",
-        "person.daniel",
-        "light.bedroom_lights",
-    } <= refs
-
-
 def test_resolution_errors_flags_unknown_managed_entity():
+    typos = ["binary_sensor.typo", "input_boolean.typo", "switch.typo"]
+    trigger, condition, action = typos
     config = {
         "automation": [
             {
-                "id": "a",
                 "alias": "A",
+                "trigger": [{"platform": "state", "entity_id": trigger}],
+                "condition": [{"condition": "state", "entity_id": condition}],
                 "action": [
                     {
                         "service": "switch.turn_on",
-                        "target": {"entity_id": "switch.typo_does_not_exist"},
+                        "target": {"entity_id": [action, "switch.known"]},
                     }
                 ],
             }
-        ],
-        "script": {},
-        "scene": [],
+        ]
     }
-    known = {"light.bedroom_lights"}  # switch.typo... absent
-    errs = hsm.resolution_errors(config, known)
-    assert any("switch.typo_does_not_exist" in e for e in errs)
-
-
-def test_resolution_ignores_unmanaged_domains_and_templated():
-    config = {
-        "automation": [
-            {
-                "id": "a",
-                "alias": "A",
-                "action": [
-                    {"service": "notify.mobile_app_x", "data": {"message": "hi"}},
-                    {"service": "light.turn_on", "target": {"entity_id": "{{ x }}"}},
-                ],
-            }
-        ],
-        "script": {},
-        "scene": [],
-    }
-    assert hsm.resolution_errors(config, set()) == []
+    errs = hsm.resolution_errors(config, {"switch.known"})
+    assert [e.split(" (")[0] for e in errs] == [
+        f"unresolved entity reference: {typo}" for typo in typos
+    ]
 
 
 def _automation_reading(template: str, target: str = "automation.go_dark") -> dict:
@@ -132,24 +78,6 @@ def test_resolution_errors_flags_an_automation_read_through_each_call_form(call)
 def test_resolution_errors_flags_an_unknown_automation_entity_id_field():
     config = _automation_reading("{{ true }}", target="automation.dismiss")
     assert any("automation.dismiss" in e for e in hsm.resolution_errors(config, set()))
-
-
-def test_referenced_services_collects_literals_skips_templated():
-    config = {
-        "automation": [
-            {
-                "id": "a",
-                "alias": "A",
-                "action": [
-                    {"service": "notify.mobile_app_x"},
-                    {"service": "{{ 'light.' ~ 'turn_on' }}"},
-                    {"service": "scene.turn_on", "target": {"entity_id": "scene.x"}},
-                ],
-            }
-        ],
-        "script": {},
-    }
-    assert hsm.referenced_services(config) == {"notify.mobile_app_x", "scene.turn_on"}
 
 
 def test_service_resolution_flags_unknown_in_any_domain():

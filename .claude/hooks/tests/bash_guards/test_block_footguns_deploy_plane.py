@@ -8,21 +8,10 @@ writes `PROD_DIGEST` asks the operator, and setting a hold or reading either var
 Run: uv run pytest .claude/hooks
 """
 
-import importlib.util
-import os
-import sys
-
 import pytest
+from _hook_testing import load_hook
 
-_HOOK = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "block-footguns.py",
-)
-sys.path.insert(0, os.path.dirname(_HOOK))
-_spec = importlib.util.spec_from_file_location("block_footguns", _HOOK)
-assert _spec and _spec.loader, "spec_from_file_location found no loader"
-_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_mod)
+_mod = load_hook("block-footguns")
 
 _REPO = "-R DanielH2018/server"
 

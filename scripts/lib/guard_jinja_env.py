@@ -16,7 +16,6 @@ filtered environment as ``register_ansible_filters(make_env(...))`` from one imp
 The module has two tiers. Its TOP LEVEL is the light tier, and carries ``ansible_bool``
 for ``lib.k8s_context``. ``register_ansible_filters`` is the heavy tier, and imports the
 filter modules when it is first called. Nothing here loads ansible-core.
-``test_the_light_tier_loads_no_ansible_core`` pins that.
 
 Imported as ``from lib.guard_jinja_env import ...`` after the caller's own ``sys.path``
 bootstrap puts ``scripts/`` on the path (``.claude/rules/python-layout.md``).
@@ -34,7 +33,6 @@ from lib.render_guard import (
     SHARED_TPL,
     StubUndefined,
     make_env,
-    render_or_error,
 )
 
 __all__ = [
@@ -47,7 +45,6 @@ __all__ = [
     "make_env",
     "register_ansible_filters",
     "repo_filters",
-    "render_template",
     "template_env",
 ]
 
@@ -267,19 +264,3 @@ def template_env(
     # jinja2 leaves `Environment.globals` unannotated, so its inferred type rejects a callable.
     cast(dict[str, Any], env.globals)["lookup"] = file_lookup
     return env
-
-
-def render_template(path: Path, ctx: dict) -> str:
-    """Render one template and return the text, RAISING RuntimeError if it will not render.
-
-    The raising form is for a caller checking one template. A sweep over the tree wants every
-    failure rather than the first, so it uses ``render_or_error`` directly and reports the
-    string.
-
-    Raises:
-        RuntimeError: Carrying ``render_or_error``'s message, when the render fails.
-    """
-    rendered, err = render_or_error(template_env(path.parent), path.name, ctx)
-    if rendered is None:
-        raise RuntimeError(err)
-    return rendered

@@ -1,16 +1,9 @@
 """Shared fixtures for the SessionStart hook tests.
 
-`test_the_hook_can_import_the_worktree_library_when_run_as_a_subprocess` runs session-health.py as
-a real subprocess (deliberately -- see that test's own docstring), which means `main()` runs
-for real and reaches whatever it reaches: `gh pr list` once per stale worktree candidate (an
-authenticated GitHub API call), and `curl` against the live Prometheus endpoint. `sops` stays
-fenced although `main()` does not reach it, because the probes read `domain` from inventory: a
-probe path that decrypts then hits the stub, not the real age key. A main() test that
-hand-rolled its own monkeypatches instead of going through `_run_main` would let `stale_worktree_lines` run for real too and
-make `gh` calls. None of that is what either test is checking.
-
-`lib.proc_testing` writes the stubs and the `PATH`; what stays here is WHICH binaries are fenced
-and what their bodies record.
+`test_the_hook_can_import_the_worktree_library_when_run_as_a_subprocess` runs session-health.py
+as a real subprocess, so `main()` reaches `curl` against the live Prometheus, and would reach
+`gh` for each stale worktree. `sops` is fenced too, so a probe path that starts to decrypt hits
+the stub and not the real age key.
 """
 
 import sys

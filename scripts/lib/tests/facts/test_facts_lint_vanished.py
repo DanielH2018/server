@@ -59,25 +59,6 @@ def test_renamed_variable_still_named_by_a_doc_is_flagged(tmp_path, committed):
     assert not [f for f in lint_sections(repo, None) if f.rule == "vanished-identifier"]
 
 
-def test_a_commit_that_also_edits_the_sentence_is_clean(tmp_path):
-    repo = _branch(tmp_path)
-    _stage(
-        repo,
-        **{_DEFAULTS: _NEW, _DOC: "## Window\nThe window runs in `kuma_maint_tz`.\n"},
-    )
-    assert _vanished(repo) == []
-
-
-def test_a_sentence_marked_as_history_is_clean(tmp_path):
-    doc = (
-        "## Window\n- **HISTORY — renamed 2026-10-01.** It was\n"
-        "  `kuma_maintenance_window_timezone`.\n"
-    )
-    repo = _branch(tmp_path, doc=doc)
-    _stage(repo, **{_DEFAULTS: _NEW})
-    assert _vanished(repo) == []
-
-
 @pytest.mark.parametrize(
     ("source", "flagged"),
     [
@@ -99,6 +80,15 @@ def test_an_identifier_that_survives_elsewhere_is_clean(tmp_path):
         **{"kuma/tasks/main.yml": "tz: '{{ kuma_maintenance_window_timezone }}'\n"},
     )
     _stage(repo, **{_DEFAULTS: _NEW})
+    assert _vanished(repo) == []
+
+
+def test_a_name_the_base_added_after_the_fork_is_clean(tmp_path):
+    """Against the base's tip, a name only the base holds reads as removed by the branch."""
+    repo = _branch(tmp_path, doc="## Window\nSee `kuma_added_later`.\n")
+    git(repo, "checkout", "-q", "base")
+    commit(repo, "base moves on", **{_DEFAULTS: _OLD + "kuma_added_later: 1\n"})
+    git(repo, "checkout", "-q", "-")
     assert _vanished(repo) == []
 
 

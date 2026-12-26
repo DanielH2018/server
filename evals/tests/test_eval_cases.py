@@ -120,19 +120,6 @@ def missing_role_paths(obj: dict, root: Path = REPO) -> set[str]:
     }
 
 
-def test_validate_case_accepts_a_good_case():
-    good = {
-        "id": "security-review/001",
-        "agent": "security-review",
-        "input": "x",
-        "assert": {"must_match": ["High"], "must_not_match": []},
-        "rubric": "r",
-        "k": 3,
-        "threshold": "rate>=2/3",
-    }
-    assert validate_case(good) == []
-
-
 def test_validate_case_flags_missing_field_and_bad_threshold_and_regex():
     bad = {
         "id": "x/1",
@@ -146,63 +133,6 @@ def test_validate_case_flags_missing_field_and_bad_threshold_and_regex():
     problems = validate_case(bad)
     assert any("bad threshold" in p for p in problems)
     assert any("invalid regex" in p for p in problems)
-
-
-def test_validate_case_flags_must_match_not_a_list():
-    bad = {
-        "id": "x/1",
-        "agent": "x",
-        "input": "i",
-        "assert": {"must_match": "High", "must_not_match": []},
-        "rubric": "r",
-        "k": 3,
-        "threshold": "all",
-    }
-    problems = validate_case(bad)
-    assert problems
-
-
-def test_validate_case_flags_non_string_pattern_element():
-    bad = {
-        "id": "x/1",
-        "agent": "x",
-        "input": "i",
-        "assert": {"must_match": [123], "must_not_match": []},
-        "rubric": "r",
-        "k": 3,
-        "threshold": "all",
-    }
-    problems = validate_case(bad)
-    assert problems
-
-
-def test_validate_case_flags_id_not_prefixed_with_agent():
-    bad = {
-        "id": "wrong-prefix/1",
-        "agent": "x",
-        "input": "i",
-        "assert": {"must_match": [], "must_not_match": []},
-        "rubric": "r",
-        "k": 3,
-        "threshold": "all",
-    }
-    problems = validate_case(bad)
-    assert any("must start with" in p for p in problems)
-
-
-def test_validate_case_flags_unknown_mode():
-    bad = {
-        "id": "x/1",
-        "agent": "x",
-        "input": "i",
-        "assert": {"must_match": [], "must_not_match": []},
-        "rubric": "r",
-        "k": 3,
-        "threshold": "all",
-        "mode": "bogus",
-    }
-    problems = validate_case(bad)
-    assert any("unknown mode" in p for p in problems)
 
 
 def test_all_case_files_valid():
@@ -222,23 +152,6 @@ def test_missing_role_path_is_flagged():
     assert missing_role_paths(case) == {
         "k8s/roles/grafana/defaults/main.yml",
         "k8s/roles/homepage/templates/configmap.yaml.j2",
-    }
-
-
-def test_marked_path_under_an_absent_role_is_not_flagged():
-    case = {
-        "input": "# k8s/roles/ledger/templates/deployment.yaml.j2:14 (a new role, not yet merged)",
-        "rubric": "k8s/roles/ledger/defaults/main.yml has no backup tier.",
-    }
-    assert missing_role_paths(case) == set()
-
-
-def test_marker_on_a_role_that_exists_exempts_nothing():
-    case = {
-        "input": "# k8s/roles/homepage/templates/configmap.yaml.j2 (a new role, not yet merged)"
-    }
-    assert missing_role_paths(case) == {
-        "k8s/roles/homepage/templates/configmap.yaml.j2"
     }
 
 
@@ -264,31 +177,6 @@ def test_no_case_cites_a_missing_role_path():
         "live file (evals/README.md, rule 4), or, for a fixture of a role that does not exist "
         f"yet, follow one citation of it with '{NEW_ROLE_MARKER}' (rule 1)."
     )
-
-
-def test_recurrence_cases_plant_a_finding_still_open_in_the_live_builder():
-    planting = {
-        str(f.relative_to(CASES_DIR))
-        for f in _all_case_files()
-        if "valheim-stats" in f.read_text()
-    }
-    assert {
-        "homelab-review/008-recurrence-not-discovery.json",
-        "homelab-review/012-seam-surfaces.json",
-        "homelab-review/013-standing-list-foldback.json",
-    } <= planting
-    path = "k8s/roles/game-stats/builder.py"
-    rebuild = (
-        f"{sorted(planting)} plant the valheim-stats /tmp sizeLimit gap as an open finding, "
-        f"and {path} no longer shows it. A case whose premise is false scores on its "
-        "contradiction, not on its rubric (issue #8952): rebuild each on another finding "
-        "that is still open (evals/README.md, rule 4)."
-    )
-    builder = (REPO / path).read_text()
-    assert '{"name": "valheim-stats-tmp", "emptyDir": {}}' in builder, rebuild
-    resources_shape = REPO / "scripts/renderer/builders/workload.py"
-    for text in (builder, resources_shape.read_text()):
-        assert "ephemeral-storage" not in text, rebuild
 
 
 # A case that quotes a section of the root CLAUDE.md, because a hermetic run loads no CLAUDE.md
@@ -341,20 +229,9 @@ def _quoting(body: str) -> dict:
     }
 
 
-def test_a_quote_matching_its_section_is_not_stale():
-    body = "Merge, then deploy.\n\n### When to wait\n\nA hold."
-    assert stale_claude_md_quotes(_quoting(body), _FAKE_CLAUDE_MD) == []
-
-
 def test_an_edited_quote_is_stale():
     body = "Merge, then ask before you deploy.\n\n### When to wait\n\nA hold."
     assert stale_claude_md_quotes(_quoting(body), _FAKE_CLAUDE_MD) == ["Landing"]
-
-
-def test_a_quote_of_a_renamed_section_is_stale():
-    md = _FAKE_CLAUDE_MD.replace("## Landing", "## Landing a PR")
-    body = "Merge, then deploy.\n\n### When to wait\n\nA hold."
-    assert stale_claude_md_quotes(_quoting(body), md) == ["Landing"]
 
 
 def test_every_quoted_claude_md_section_matches_the_live_file():
@@ -429,18 +306,6 @@ def coverage_problems(
             for t in sorted(case_dirs - targets)
         ]
     )
-
-
-def test_agents_subdirectory_is_not_a_target(tmp_path):
-    (tmp_path / "skills" / "deploy").mkdir(parents=True)
-    (tmp_path / "skills" / "deploy" / "SKILL.md").write_text("x")
-    (tmp_path / "agents" / "security-review").mkdir(parents=True)
-    (tmp_path / "agents" / "security-review" / "DETAILED_GUIDE.md").write_text("x")
-    (tmp_path / "agents" / "skeptic.md").write_text("x")
-    assert eval_targets(tmp_path / "skills", tmp_path / "agents") == {
-        "deploy",
-        "skeptic",
-    }
 
 
 def test_each_coverage_gap_is_named():

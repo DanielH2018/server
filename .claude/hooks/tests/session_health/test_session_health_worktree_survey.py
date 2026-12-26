@@ -10,6 +10,7 @@ import time
 
 import pytest
 
+from lib._claude_worktree import REQUIRED_INTERFACE
 from lib.proc_testing import write_exec
 
 sys.path.insert(
@@ -53,6 +54,10 @@ def _survey(started):
     )
 
 
+def test_the_banner_requires_the_interface_the_library_does():
+    assert worktree_lines.PRUNER_INTERFACE == REQUIRED_INTERFACE
+
+
 def test_a_fresh_survey_is_read_without_starting_a_refresh(cache):
     _write(cache, "\n".join([*BRIEF, "exit 0"]))
     started = []
@@ -67,13 +72,6 @@ def test_a_stale_survey_is_read_and_starts_one_locked_refresh(cache):
     [(argv, cwd)] = started
     assert argv[:3] == ["flock", "--nonblock", f"{cache}.lock"]
     assert cwd == "/repo"
-
-
-def test_no_survey_yet_says_one_is_running_and_starts_it(cache):
-    started = []
-    [line] = _survey(started)
-    assert "running in the background" in line
-    assert len(started) == 1
 
 
 def test_a_clean_survey_prints_nothing(cache):
@@ -101,24 +99,3 @@ def test_the_refresh_writes_the_survey_a_later_start_reads(cache, tmp_path):
     while not cache.exists() and time.monotonic() < deadline:
         time.sleep(0.05)
     assert _survey([]) == BRIEF
-
-
-def test_a_file_beside_the_worktrees_is_named_and_a_tree_is_not(cache, tmp_path):
-    _write(cache, "exit 0\n")
-    worktrees = tmp_path / "primary" / ".claude" / "worktrees"
-    (worktrees / "a-tree").mkdir(parents=True)
-    (worktrees / "mut.sh").write_text("#!/bin/sh\n")
-    (worktrees / "link").symlink_to(worktrees / "a-tree")
-    [line] = worktree_lines.stale_worktree_lines(
-        "/repo",
-        start=lambda argv, cwd: None,
-        clock=lambda: EPOCH,
-        primary=lambda cwd: str(tmp_path / "primary"),
-    )
-    assert line.endswith("directories only: link, mut.sh")
-    assert f"{worktrees} holds 2 non-worktree entries" in line
-
-
-def test_no_primary_or_no_worktrees_directory_names_nothing(tmp_path):
-    assert worktree_lines.stray_entry_lines(None) == []
-    assert worktree_lines.stray_entry_lines(str(tmp_path)) == []

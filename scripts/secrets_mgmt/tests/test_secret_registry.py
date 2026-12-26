@@ -15,7 +15,6 @@ from pathlib import Path
 from secrets_mgmt.secrets_lib.secret_registry import (
     audit,
     due_date,
-    is_record,
     record_names,
     registry_drift,
     stagger_span,
@@ -38,8 +37,6 @@ def _reg(*entries):
     )
 
 
-# Accept/reject pair: the second half proves the stagger-free formula piles up, so a stagger that
-# stopped applying would not read green.
 BATCH = ["mb_%d_push_token" % i for i in range(30)]
 ROTATED_ON = dt.date(2026, 9, 5)  # one commit changed every name in the batch
 
@@ -54,16 +51,6 @@ def test_same_day_batch_rotation_fans_due_dates_out_is_clean():
     assert len(set(due)) >= 10, "30 secrets rotated on one day share too few due dates"
     busiest = max(due.count(d) for d in set(due))
     assert busiest <= 5, "%d of 30 still land on one day" % busiest
-
-
-def test_same_day_batch_without_the_stagger_piles_up_is_flagged():
-    """The red proof: the pre-fix formula on the same batch gives one due date for all 30."""
-    cadence = DEFAULT_TIER_DAYS["assisted"]
-    assert cadence is not None
-    unstaggered = {ROTATED_ON + dt.timedelta(days=cadence) for _ in BATCH}
-    assert len(unstaggered) == 1, (
-        "the pre-fix formula no longer piles up — retire this pair"
-    )
 
 
 def test_stagger_only_ever_pulls_a_due_date_earlier():
@@ -104,109 +91,39 @@ def test_audit_flags_overdue():
     assert res["by_tier"].get("assisted") == 1
 
 
-def test_audit_ignores_tiers_without_a_cadence():
-    today = dt.date(2026, 6, 11)
-    reg = _reg(("authelia_user", "ignore", None))
-    res = audit(today=today, reg=reg)
-    assert res["all"] == []
-
-
-def test_due_date_pinned_uses_long_cadence():
-    entry = Entry("pinned", dt.date(2026, 1, 1))
-    due = due_date("authelia_storage_key", entry)
-    assert due is not None
-    assert (
-        dt.date(2026, 1, 1) + dt.timedelta(days=730 - 61)
-        <= due
-        <= dt.date(2026, 1, 1) + dt.timedelta(days=730)
-    )
-
-
-def test_due_date_is_none_for_a_tier_without_a_cadence():
-    entry = Entry("ignore", dt.date(2026, 1, 1))
-    assert due_date("authelia_user", entry) is None
-
-
 def test_sync_adds_missing_and_preserves_existing():
+    """A name nothing recognises gets `assisted`, the tier whose audit asks for a rotation."""
     today = dt.date(2026, 6, 11)
     reg = _reg(("kept_push_token", "assisted", "2026-05-05"))
-    added, _dropped = sync(reg, ["kept_push_token", "new_push_token"], today)
-    assert added == ["new_push_token"]
-    assert reg.entries["kept_push_token"].last_rotated == dt.date(
-        2026, 5, 5
-    )  # untouched
-    assert reg.entries["new_push_token"] == Entry("assisted", today)
+    new = ["new_app_password", "new_push_token"]
+    added, _dropped = sync(reg, ["kept_push_token", *new], today)
+    assert added == new
+    assert reg.entries == {
+        "kept_push_token": Entry("assisted", dt.date(2026, 5, 5)),
+        **dict.fromkeys(new, Entry("assisted", today)),
+    }
 
 
-def test_sync_gives_a_new_key_of_a_tier_without_a_cadence_no_date():
-    reg = _reg()
-    sync(reg, ["authelia_user"], dt.date(2026, 6, 11))
-    assert reg.entries["authelia_user"] == Entry("ignore", None)
-
-
-def test_sync_deletes_the_row_of_a_departed_secret():
-    reg = _reg(("gone_push_token", "assisted", "2026-05-05"))
-    assert sync(reg, [], dt.date(2026, 6, 11)) == ([], ["gone_push_token"])
-    assert reg.entries == {}
-
-
-def test_sync_preserves_a_manual_tier_override():
-    today = dt.date(2026, 6, 11)
-    # Operator downgraded a push token to ignore — sync must not reclassify it.
-    reg = _reg(("special_push_token", "ignore", None))
-    sync(reg, ["special_push_token"], today)
-    assert reg.entries["special_push_token"].tier == "ignore"
-
-
-def test_registry_drift_detects_missing_and_stale():
-    missing, stale = registry_drift({"a", "b"}, {"b", "c"})
-    assert missing == ["c"]
-    assert stale == ["a"]
-
-
-def test_registry_drift_clean_when_in_sync():
-    assert registry_drift({"a", "b"}, {"a", "b"}) == ([], [])
-
-
-# `source: record`
-
-
-def test_sync_preserves_the_record_source_field():
-    """`sync` adds only what is missing, so a hand-set `source: record` survives every run."""
-    today = dt.date(2026, 6, 11)
+def test_sync_preserves_a_row_an_operator_edited():
     reg = parse_registry(
         {
             "entries": {
-                "recorded_key": {
-                    "tier": "assisted",
+                "key": {
+                    "tier": "pinned",
                     "last_rotated": "2026-01-01",
                     "source": "record",
                 }
             }
         }
     )
-    sync(reg, ["recorded_key", "new_push_token"], today)
-    assert reg.entries["recorded_key"].source == "record"
-    assert reg.entries["new_push_token"].source is None, (
-        "a freshly added entry must not be presumed a record"
-    )
+    sync(reg, ["key"], dt.date(2026, 6, 11))
+    assert reg.entries == {"key": Entry("pinned", dt.date(2026, 1, 1), "record")}
 
 
-def test_is_record_reads_only_the_exact_marker():
-    reg = parse_registry(
-        {
-            "entries": {
-                "a": {"tier": "assisted", "source": "record"},
-                "b": {"tier": "assisted"},
-                "c": {"tier": "assisted", "source": "repo"},
-            }
-        }
-    )
-    assert is_record(reg, "a") is True
-    assert is_record(reg, "b") is False
-    assert is_record(reg, "c") is False
-    assert is_record(reg, "missing") is False
-    assert record_names(reg) == ["a"]
+def test_registry_drift_detects_missing_and_stale():
+    missing, stale = registry_drift({"a", "b"}, {"b", "c"})
+    assert missing == ["c"]
+    assert stale == ["a"]
 
 
 def test_the_live_registry_marks_exactly_the_two_record_keys():

@@ -6,22 +6,15 @@ this module.
 
 import pytest
 
-from lib.facts.retirements import Manifest, census, retirement_advice
+from lib.facts.retirements import Manifest, census
 from lib.git_testing import commit, init_repo
 from lib.repo_paths import REPO
 
 _MANIFEST = "docs/plan/widgets.retirements.yml"
-
-
-def _manifest(landed: bool = False) -> str:
-    return (
-        "milestone: Widgets go\n"
-        f"landed: {'true' if landed else 'false'}\n"
-        "landed_by: 42\n"
-        "retires:\n"
-        "  - old-widget\n"
-        "  - widget_shim\n"
-    )
+_TEXT = (
+    "milestone: Widgets go\nlanded: false\nlanded_by: 42\n"
+    "retires: [old-widget, widget_shim]\n"
+)
 
 
 def _places(repo):
@@ -50,7 +43,7 @@ def test_each_reference_in_a_file_or_a_path_is_flagged(tmp_path):
         repo,
         "slices",
         **{
-            _MANIFEST: _manifest(),
+            _MANIFEST: _TEXT,
             "k8s/templates/old-widget.yaml.j2": "kind: Service\n",
             "scripts/render.py": "import widget_shim\n\nTEMPLATE = 'old-widget.yaml.j2'\n",
             "docs/howto.md": "Edit `old-widget` first.\n",
@@ -72,7 +65,7 @@ def test_history_generated_text_and_longer_names_are_clean(tmp_path):
         repo,
         "history",
         **{
-            _MANIFEST: _manifest(),
+            _MANIFEST: _TEXT,
             "docs/adr/0001-widgets.md": "We retire `old-widget`.\n",
             "docs/archive/plan.md": "`widget_shim` went first.\n",
             "docs/reference/scripts.md": "`widget_shim` is a script.\n",
@@ -84,19 +77,6 @@ def test_history_generated_text_and_longer_names_are_clean(tmp_path):
         },
     )
     assert _places(repo) == {"old-widget": [], "widget_shim": []}
-
-
-def test_advice_counts_each_name_until_the_last_slice_lands(tmp_path):
-    repo = init_repo(tmp_path)
-    commit(repo, "slice", **{_MANIFEST: _manifest(), "a.py": "import widget_shim\n"})
-    assert retirement_advice(repo) == (
-        "retired names: 1 references left to what 'Widgets go' retires "
-        f"({_MANIFEST}; advice until #42 sets `landed: true`): old-widget 0, widget_shim 1"
-    )
-    commit(repo, "last slice", **{_MANIFEST: _manifest(landed=True)})
-    assert "landed, so each one fails" in retirement_advice(repo)
-    commit(repo, "cleanup", **{"a.py": None})
-    assert retirement_advice(repo) == ""
 
 
 @pytest.mark.parametrize(

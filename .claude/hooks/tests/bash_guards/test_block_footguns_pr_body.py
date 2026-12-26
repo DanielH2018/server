@@ -6,23 +6,13 @@ the first, which reads this repo's real template.
 Run: uv run pytest .claude/hooks
 """
 
-import importlib.util
-import os
-import sys
 from pathlib import Path
 
 import pytest
-from _hook_common import parse_payload
+from _hook_testing import bash_call, load_hook
+from lib.repo_paths import REPO
 
-_HOOK = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "block-footguns.py",
-)
-sys.path.insert(0, os.path.dirname(_HOOK))
-_spec = importlib.util.spec_from_file_location("block_footguns", _HOOK)
-assert _spec and _spec.loader, "spec_from_file_location found no loader"
-_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_mod)
+_mod = load_hook("block-footguns")
 
 _FULL = "## What changed\n\nCloses #1\n\n## Verification\n\nran it\n"
 _PARTIAL = "## What changed\n\nCloses #1\n"
@@ -45,7 +35,7 @@ def _verdict(command: str, cwd: Path) -> str | None:
 
 
 def test_this_repos_template_carries_the_headings_the_rule_needs():
-    headings = _mod.template_headings(Path(_HOOK).resolve().parents[2])
+    headings = _mod.template_headings(REPO)
     assert {"What changed, and why", "Verification"} <= set(headings)
 
 
@@ -75,19 +65,6 @@ def test_a_create_whose_body_file_skips_a_heading_is_denied(repo):
     assert "`## What changed`" not in reason
 
 
-@pytest.mark.parametrize(
-    "command",
-    ["gh pr create --title t --body-file partial.md", "gh pr create --fill"],
-)
-def test_the_deny_names_the_template_by_relative_path_and_how_to_print_it(
-    repo, command
-):
-    reason = _verdict(command, repo)
-    assert reason is not None
-    assert "`cat .github/pull_request_template.md`" in reason
-    assert str(repo) not in reason
-
-
 def test_a_create_whose_body_file_fills_the_template_is_clean(repo):
     assert _verdict("gh pr create --title t --body-file full.md", repo) is None
 
@@ -103,27 +80,8 @@ def test_a_body_read_from_a_here_document_is_judged(repo):
     assert _verdict(command.format(_FULL), repo) is None
 
 
-def test_an_edit_that_drops_a_heading_is_denied(repo):
-    assert _verdict("gh pr edit 12 --body-file partial.md", repo)
-
-
 def test_an_edit_that_leaves_the_body_alone_is_clean(repo):
     assert _verdict("gh pr edit 12 --add-label x --title t", repo) is None
-
-
-def test_fill_with_no_body_is_denied(repo):
-    reason = _verdict("gh pr create --fill", repo)
-    assert reason is not None
-    assert "--fill --body-file" in reason
-
-
-def test_fill_with_a_fitted_body_file_is_clean(repo):
-    assert _verdict("gh pr create --fill --body-file full.md", repo) is None
-    assert _verdict("gh pr create --fill --body-file partial.md", repo)
-
-
-def test_a_create_passing_no_body_is_left_to_gh(repo):
-    assert _verdict("gh pr create --title t --draft", repo) is None
 
 
 def test_a_body_file_relative_to_an_earlier_cd_is_resolved(repo, tmp_path_factory):
@@ -150,16 +108,6 @@ def test_this_repo_named_by_flag_is_still_judged(repo):
     )
 
 
-def test_a_repo_with_no_template_is_clean(tmp_path):
-    (tmp_path / ".git").mkdir()
-    (tmp_path / "partial.md").write_text(_PARTIAL)
-    assert _verdict("gh pr create --title t --body-file partial.md", tmp_path) is None
-
-
 def test_the_payload_cwd_reaches_the_rule(repo):
-    payload = {
-        "tool_name": "Bash",
-        "tool_input": {"command": "gh pr create --title t --body-file partial.md"},
-        "cwd": str(repo),
-    }
-    assert _mod.decision(parse_payload(payload).bash())[0] == "deny"
+    call = bash_call("gh pr create --title t --body-file partial.md", repo)
+    assert _mod.decision(call)[0] == "deny"

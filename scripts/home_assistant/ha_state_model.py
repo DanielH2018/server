@@ -20,8 +20,7 @@ import yaml
 
 from lib.cli_help import ArgumentParser
 
-from lib import yaml_fast
-from lib.json_types import as_object, JsonObject, as_list, as_object_list
+from lib.json_types import JsonObject, as_object_list
 
 from home_assistant.validate_ha_config import ROLE_DIR, HAConfigLoader, assemble_config
 from validate.validate_lib.scratch import SCRATCH_ROOT
@@ -234,7 +233,7 @@ def _threshold_sensors(config: dict) -> list[dict]:
 
 
 def extract_thresholds(config: dict) -> list[dict]:
-    """Each threshold binary_sensor -> {entity, name, bound, source}.
+    """Each threshold binary_sensor -> {entity, name}.
 
     The derived entity id is binary_sensor.<slug(name)> (how HA names a platform sensor from its
     `name`).
@@ -242,13 +241,10 @@ def extract_thresholds(config: dict) -> list[dict]:
     out = []
     for s in _threshold_sensors(config):
         name = s.get("name", "")
-        bound = "upper" if "upper" in s else "lower"
         out.append(
             {
                 "entity": f"binary_sensor.{slugify(name)}",
                 "name": name,
-                "bound": bound,
-                "source": s.get("entity_id"),
             }
         )
     return out
@@ -445,16 +441,6 @@ def config_services(config: dict) -> set[str]:
         for domain in ("script", "shell_command")
         for name in (config.get(domain) or {})
     }
-
-
-def load_external_services() -> set[str]:
-    if not EXTERNAL_SERVICES_YAML.is_file():
-        return set()
-    doc = as_object(
-        yaml_fast.safe_load(EXTERNAL_SERVICES_YAML.read_text()) or {},
-        str(EXTERNAL_SERVICES_YAML),
-    )
-    return {str(service) for service in as_list(doc.get("services", []), "services")}
 
 
 def cmd_refresh(

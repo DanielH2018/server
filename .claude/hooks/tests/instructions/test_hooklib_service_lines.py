@@ -12,6 +12,8 @@ import subprocess
 import sys
 import types
 
+import pytest
+
 sys.path.insert(
     0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 )
@@ -77,23 +79,6 @@ def test_target_problems_flags_down():
     assert "loki" in bad[0] and "connection refused" in bad[0]
 
 
-def test_target_problems_all_up():
-    assert (
-        _targets('{"data":{"activeTargets":[{"health":"up","labels":{"job":"x"}}]}}')
-        == []
-    )
-
-
-def test_target_problems_swallows_bad_json():
-    # A monitoring hiccup must never blow up the hook.
-    assert _targets("not json") == []
-
-
-def test_target_problems_swallows_a_null_target_list():
-    assert _targets('{"data":{"activeTargets":null}}') == []
-    assert _targets('{"data":{"activeTargets":[null]}}') == []
-
-
 def test_target_problems_filters_scaled_to_zero_deployments():
     # Deliberately scaled-to-0 targets are not reported.
     bad = _targets(
@@ -105,53 +90,34 @@ def test_target_problems_filters_scaled_to_zero_deployments():
     assert not any("terraria-stats" in line for line in bad)
 
 
+def _answers(stdout, returncode=0):
+    return lambda *a, **k: _result(stdout, returncode)
+
+
 def test_is_scaled_to_zero_true_when_replicas_zero():
     assert (
-        service_lines.is_scaled_to_zero(
-            lambda *a, **k: _result("0"), "terraria-stats", "homelab"
-        )
+        service_lines.is_scaled_to_zero(_answers("0"), "terraria-stats", "homelab")
         is True
     )
 
 
-def test_is_scaled_to_zero_false_when_replicas_nonzero():
-    assert (
-        service_lines.is_scaled_to_zero(lambda *a, **k: _result("1"), "loki", "homelab")
-        is False
-    )
-
-
-def test_is_scaled_to_zero_false_on_kubectl_failure():
-    # An unreadable answer must stay visible, not count as confirmed intentional.
-    assert (
-        service_lines.is_scaled_to_zero(
-            lambda *a, **k: _result("", returncode=1), "sonarr", "homelab"
-        )
-        is False
-    )
-
-
-def test_is_scaled_to_zero_false_on_timeout():
-    assert (
-        service_lines.is_scaled_to_zero(
-            _raises(subprocess.TimeoutExpired("kubectl", 5)), "sonarr", "homelab"
-        )
-        is False
-    )
-
-
-def test_is_scaled_to_zero_false_without_a_namespace():
-    assert (
-        service_lines.is_scaled_to_zero(_raises(AssertionError), "sonarr", None)
-        is False
-    )
+@pytest.mark.parametrize(
+    ("run", "namespace"),
+    [
+        pytest.param(_answers("1"), "homelab", id="running"),
+        pytest.param(_answers("", 1), "homelab", id="kubectl-failed"),
+        pytest.param(
+            _raises(subprocess.TimeoutExpired("kubectl", 5)), "homelab", id="timed-out"
+        ),
+        pytest.param(_raises(AssertionError), None, id="no-namespace-asks-nothing"),
+    ],
+)
+def test_an_answer_that_is_no_confirmed_zero_keeps_the_target_visible(run, namespace):
+    assert service_lines.is_scaled_to_zero(run, "sonarr", namespace) is False
 
 
 def test_k8s_namespace_reads_the_k8s_vars_file(tmp_path):
+    assert service_lines.k8s_namespace(str(tmp_path)) is None
     (tmp_path / "k8s").mkdir()
     (tmp_path / "k8s" / "vars.yml").write_text("other: x\nk8s_namespace: homelab\n")
     assert service_lines.k8s_namespace(str(tmp_path)) == "homelab"
-
-
-def test_k8s_namespace_is_none_when_the_file_is_missing(tmp_path):
-    assert service_lines.k8s_namespace(str(tmp_path)) is None

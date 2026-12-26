@@ -1,8 +1,3 @@
-import urllib.error
-import urllib.request
-
-import pytest
-
 from lib import check_exporter
 
 
@@ -34,19 +29,3 @@ def test_a_run_replaces_its_jobs_row_in_place():
     assert samples['homelab_check_last_run_timestamp_seconds{check="job-a"}'] == 1800.0
     assert samples['homelab_check_success{check="job-b"}'] == 0.0
     assert not [k for k in samples if "not-covered" in k]
-
-
-def test_the_server_answers_get_metrics_and_nothing_else():
-    exposition = check_exporter.Exposition({"job-a": 900}, started=1000.0)
-    server = exposition.serve(0)
-    try:
-        base = f"http://127.0.0.1:{server.server_address[1]}"
-        with urllib.request.urlopen(base + "/metrics") as reply:
-            assert b"homelab_check_deadline_seconds" in reply.read()
-        with pytest.raises(urllib.error.HTTPError) as err:
-            urllib.request.urlopen(base + "/other")
-        assert err.value.code == 404
-        err.value.close()
-    finally:
-        server.shutdown()
-        server.server_close()

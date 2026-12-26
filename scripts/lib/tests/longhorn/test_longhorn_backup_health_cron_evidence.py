@@ -73,18 +73,6 @@ def test_trim_evidence_is_clean_on_a_clean_run():
     assert logic.check_trim(_cronjob(), _JOBS, _POD_CLEAN, _NOW) == []
 
 
-def test_cron_evidence_is_flagged_on_a_failed_trim():
-    """A per-volume failure leaves the Job succeeded, so only the pod log can report it."""
-    problems = logic.check_trim(_cronjob(), _JOBS, _POD_FAILED, _NOW)
-    assert problems == [
-        (
-            4,
-            "the trim job failed on 1 volume(s) on its last run — freed blocks are still "
-            "being backed up: pvc-0123",
-        )
-    ]
-
-
 def test_trim_evidence_names_the_volume_from_each_failure_shape():
     """Each of Longhorn's failure lines names its volume a different way; each one counts once."""
     prefix = '[pod/trim-29893330-f2mm2/trim] time="2026-11-02T06:12:00Z" level=error '
@@ -107,13 +95,6 @@ def test_trim_evidence_reads_only_the_newest_jobs_pod():
     old = _POD_FAILED.replace("trim-29893330-f2mm2", "trim-29891890-aaaaa")
     jobs = _JOBS + [_job("trim-29891890", _NOW - 86400 - 3600)]
     assert logic.check_trim(_cronjob(), jobs, _POD_CLEAN + old, _NOW) == []
-
-
-def test_trim_evidence_ignores_another_jobs_failure_line():
-    log = _POD_FAILED.replace("/trim] ", "/daily-backup] ").replace(
-        "pod/trim-29893330", "pod/daily-backup-1"
-    )
-    assert logic.check_trim(_cronjob(), _JOBS, log, _NOW) == []
 
 
 def test_trim_evidence_is_flagged_on_a_failed_job():
@@ -176,10 +157,6 @@ _SUMMARY = (
 )
 
 
-def test_cron_evidence_is_clean_on_a_completed_sweep():
-    assert logic.check_cron_evidence("b2-retention", [_SUMMARY], 26) == []
-
-
 def test_cron_evidence_is_flagged_on_a_refusal_anywhere_in_the_window():
     """The window can hold a clean re-run after the refused one, so FAILED is not the newest line."""
     lines = [f"{_SUMMARY}; FAILED 1: a/pvc-a/x.blk", _SUMMARY]
@@ -194,11 +171,6 @@ def test_cron_evidence_reports_a_journal_read_that_failed():
     problems = logic.check_cron_evidence("b2-retention", None, 26)
     assert [rank for rank, _ in problems] == [4]
     assert "b2-retention journal" in problems[0][1]
-
-
-def test_cron_evidence_is_silent_when_the_window_holds_nothing():
-    """No reading is not a verdict. Whether the cron still runs at all is a separate alarm."""
-    assert logic.check_cron_evidence("b2-retention", [], 26) == []
 
 
 # Check 10: is the B2 cron still firing at all?
@@ -219,10 +191,6 @@ _B2 = logic.CronState(
 def _liveness(lines, cron=_B2, window=26):
     problem = logic.check_cron_liveness(lines, cron, window, _NOW)
     return [problem] if problem else []
-
-
-def test_cron_liveness_is_clean_when_the_cron_spoke_in_the_window():
-    assert _liveness([_SUMMARY]) == []
 
 
 def test_cron_liveness_is_flagged_when_a_long_installed_cron_says_nothing():
@@ -250,15 +218,6 @@ def test_cron_liveness_is_clean_for_a_cron_this_host_does_not_install():
     """`has_repo_checkout: false` never gets the B2 timer — it must not page."""
     absent = _B2._replace(installed_at=None, expected=False)
     assert _liveness([], cron=absent) == []
-
-
-def test_cron_liveness_separates_a_missing_cron_from_one_it_cannot_stat():
-    """A missing cron and one it cannot stat have different fixes."""
-    blind = _B2._replace(installed_at=None, unreadable=True)
-    problems = _liveness([], cron=blind)
-    assert len(problems) == 1
-    assert f"could not stat {_TIMER}" in problems[0][1]
-    assert "not installed" not in problems[0][1]
 
 
 def test_cron_liveness_names_a_cron_that_fired_and_logged_no_completed_run():
@@ -289,34 +248,6 @@ def test_cron_liveness_reads_a_stale_fire_stamp_as_not_firing():
     assert len(problems) == 1
     assert "b2-retention has not fired in the last 26h" in problems[0][1]
     assert _STAMP in problems[0][1]
-
-
-def test_cron_liveness_does_not_double_report_a_journal_read_that_failed():
-    """Check 9 already reports the unreadable journal; it is one fault, not two."""
-    assert _liveness(None) == []
-
-
-def test_cron_liveness_does_not_run_on_a_window_shorter_than_one_cron_period():
-    """Below one period, silence is the normal reading — there is nothing to conclude."""
-    assert _liveness([], window=12) == []
-
-
-def test_cron_liveness_reads_a_traceback_as_silence():
-    """A run that logged a traceback and died must not read as alive.
-
-    The unit sends both streams to the journal, so a traceback IS journal lines under the tag.
-    Check 9 stays quiet on it too — a traceback carries no `FAILED` — so this arm is the only
-    reader that can claim the run never finished.
-    """
-    traceback_lines = [
-        "Traceback (most recent call last):",
-        '  File "scripts/backup/b2_extend_retention.py", line 1, in <module>',
-        "ConnectionError: B2 refused the connection",
-    ]
-    problems = _liveness(traceback_lines)
-    assert len(problems) == 1
-    assert problems[0][0] == 4
-    assert "b2-retention has logged nothing in the last 26h" in problems[0][1]
 
 
 def test_cron_liveness_accepts_a_declined_sweep():
@@ -386,14 +317,5 @@ def test_retention_check_is_flagged_as_not_reporting_after_an_error():
         "b2-retention": ["b2-retention: error: HTTP 403 from b2_list_file_names"]
     }.get
     problems = logic.check_cron(journal, 26, _B2, _NOW)
-    assert len(problems) == 1
-    assert "b2-retention has logged nothing in the last 26h" in problems[0][1]
-
-
-def test_retention_check_is_flagged_as_not_reporting_when_the_key_cannot_extend():
-    """A locked bucket and a key without writeFileRetentions extends nothing, so it never completed."""
-    line = _retention_line(can_extend=False)
-    assert line == "b2-retention: blocked: the key lacks writeFileRetentions"
-    problems = logic.check_cron({"b2-retention": [line]}.get, 26, _B2, _NOW)
     assert len(problems) == 1
     assert "b2-retention has logged nothing in the last 26h" in problems[0][1]

@@ -146,8 +146,7 @@ def _absolute_out(argv: list[str], out: str) -> list[str]:
     The generators ran under `cwd=REPO`, which is what made the relative paths in
     `GENERATORS` land in the repo. In-process there is no cwd to set, and only
     `gen_doc_fragments` resolves its own output against `REPO`. The table keeps relative
-    paths -- `test_every_generator_output_lands_under_docs` reads them -- so the driver
-    absolutises them on the way in instead.
+    paths, so the driver absolutises them on the way in instead.
     """
     argv = list(argv)
     for flag in ("--out", "--out-dir"):

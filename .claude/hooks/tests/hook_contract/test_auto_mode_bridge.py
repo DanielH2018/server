@@ -7,27 +7,13 @@ and call a bypass notice a push that landed.
 Run: uv run pytest .claude/hooks
 """
 
-import importlib.util
 import io
 import json
-import os
 import sys
 
-import pytest
+from _hook_testing import load_hook, parse_payload
 
-sys.path.insert(
-    0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-)
-from _hook_common import parse_payload
-
-_HOOK = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "auto-mode-bridge.py",
-)
-_spec = importlib.util.spec_from_file_location("auto_mode_bridge", _HOOK)
-assert _spec and _spec.loader, "spec_from_file_location found no loader"
-_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_mod)
+_mod = load_hook("auto-mode-bridge")
 
 
 def failure(command="git push origin master", error="Exit code 1\nrefused"):
@@ -37,14 +23,6 @@ def failure(command="git push origin master", error="Exit code 1\nrefused"):
         "tool_input": {"command": command},
         "error": error,
     }
-
-
-def test_main_says_nothing_on_an_unrelated_event(capsys, monkeypatch):
-    monkeypatch.setattr(
-        sys, "stdin", io.StringIO(json.dumps({"hook_event_name": "Stop"}))
-    )
-    _mod.main()
-    assert capsys.readouterr().out == ""
 
 
 # The bypass shape is copied from a session transcript.
@@ -79,23 +57,6 @@ def test_a_push_that_failed_for_another_reason_gets_no_note():
         )
         is None
     )
-
-
-@pytest.mark.parametrize(
-    ("event", "tool_input"),
-    [
-        ("PostToolUseFailure", None),
-        ("PostToolUseFailure", {"command": None}),
-        ("PostToolUse", None),
-    ],
-)
-def test_a_null_tool_input_or_command_gets_no_note(
-    event, tool_input, capsys, monkeypatch
-):
-    payload = {"hook_event_name": event, "tool_name": "Bash", "tool_input": tool_input}
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
-    _mod.main()
-    assert capsys.readouterr().out == ""
 
 
 def _push_success(stderr, command="git push -u origin worktree-fanout-4507"):

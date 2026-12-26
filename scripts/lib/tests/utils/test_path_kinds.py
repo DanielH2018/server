@@ -1,9 +1,13 @@
-from lib.path_kinds import is_doc, is_test_only_path
+from lib.path_kinds import is_test_only_path, moves_the_bundle
 
 
-def test_a_markdown_file_is_a_doc_and_a_template_is_not():
-    assert is_doc("docs/deploy/landing/landing.md")
-    assert not is_doc("k8s/roles/docs/templates/config/default.conf.j2")
+def test_only_a_doc_no_role_ships_or_a_test_leaves_the_bundle_still():
+    shipped = "k8s/roles/x/files/a.md"
+    assert not moves_the_bundle(
+        ["docs/a.md", "tests/test_a.py", "k8s/roles/x/CLAUDE.md"]
+    )
+    assert moves_the_bundle([shipped])
+    assert moves_the_bundle(["docs/a.md", shipped])
 
 
 def test_a_path_under_a_tests_directory_is_test_only():

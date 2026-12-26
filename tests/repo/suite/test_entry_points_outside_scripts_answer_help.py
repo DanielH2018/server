@@ -38,7 +38,7 @@ SHIPPED_BESIDE = (
 
 MUST_FIND = frozenset(
     {
-        ".claude/hooks/block-footguns.py",
+        ".claude/hooks/block-protected-edits.py",
         "k8s/roles/crowdsec/files/crowdsec_verify.py",
         "k8s/roles/monitor-bridge/files/check.py",
         "k8s/roles/ical-proxy/files/ical_proxy.py",

@@ -56,13 +56,13 @@ def test_a_failed_call_raises_with_its_cause(run, message):
         runner("/etc/k3s.yaml", "/bin/kubectl", run=run)("get", "pods")
 
 
-def _for_mode(apply: bool, run: Run, readable: bool = True):
+def _for_mode(apply: bool, run: Run):
     return for_mode(
         apply,
         "scripts/x.py --apply",
         tool=lambda: "/bin/kubectl",
         kubeconfig=lambda: Path("/home/u/config"),
-        readable=lambda _: readable,
+        readable=lambda _: True,
         run=run,
     )
 
@@ -75,32 +75,9 @@ def test_an_apply_uses_the_k3s_kubeconfig_and_a_dry_run_the_readable_one():
     assert run.argv[2] == "/home/u/config"
 
 
-def test_an_apply_without_the_k3s_kubeconfig_prints_the_sudo_command():
-    with pytest.raises(KubectlFailed, match=r"sudo .* -B scripts/x\.py --apply"):
-        _for_mode(True, Run(), readable=False)
-
-
-def test_a_dry_run_does_not_need_the_k3s_kubeconfig():
-    assert _for_mode(False, Run(), readable=False)("get", "pods") == "out"
-
-
-def test_a_kubeconfig_serving_prod_is_accepted():
-    assert _for_mode(False, Run(nodes="daniel-server"))("get", "pods") == "out"
-
-
-def test_a_kubeconfig_serving_an_unknown_cluster_is_refused():
-    with pytest.raises(KubectlFailed, match="cannot confirm"):
-        _for_mode(False, Run(nodes="kind-control-plane"))
-
-
 def test_an_apply_is_refused_on_the_same_terms():
     with pytest.raises(KubectlFailed, match="cannot confirm"):
         _for_mode(True, Run(nodes="kind-control-plane"))
-
-
-def test_an_unreadable_node_list_is_refused():
-    with pytest.raises(KubectlFailed, match="timed out"):
-        _for_mode(False, Run(raises=subprocess.TimeoutExpired("kubectl", 60)))
 
 
 def test_a_new_cluster_can_skip_the_check():

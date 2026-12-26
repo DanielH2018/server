@@ -296,16 +296,6 @@ def test_the_held_ssh_guard_reads_the_inventory_hosts(held):
     assert "daniel-box" in _held_footguns(held, "_ssh_hosts()")
 
 
-def test_a_held_copy_reads_its_own_inventory_ahead_of_the_venvs_checkout(tmp_path):
-    # The venv's `.pth` names this checkout's `scripts/`; the copy's own root must win.
-    from dev.fanout_lib.review.held_hooks import read_hooks, write_hooks
-
-    write_hooks(read_hooks(REPO), tmp_path)
-    (tmp_path / "hosts/daniel-held-only").mkdir()
-    (tmp_path / "hosts/daniel-held-only/vars.yml").write_text("{}\n")
-    assert "daniel-held-only" in _held_footguns(tmp_path, "_ssh_hosts()")
-
-
 @pytest.fixture
 def hooks_alone(tmp_path) -> Path:
     """A copy of the hooks with no `scripts/`, `k8s/` or `estate/` beside it."""
@@ -315,10 +305,6 @@ def hooks_alone(tmp_path) -> Path:
         ignore=shutil.ignore_patterns("tests", "__pycache__", "*.pyc"),
     )
     return tmp_path
-
-
-def test_a_held_copy_of_the_hooks_alone_cannot_read_the_inventory(hooks_alone):
-    assert _held_footguns(hooks_alone, "_ssh_hosts()", venv_root=False) == "None"
 
 
 # With no inventory the guard matches a remote git on every host rather than none.

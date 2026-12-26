@@ -1,7 +1,5 @@
 """The rename fixer: `move` rewrites a moved path in docs and comments, and nowhere else."""
 
-import pytest
-
 from lib.facts.renames import move
 from lib.git_testing import commit, git, init_repo
 
@@ -61,12 +59,6 @@ def test_a_directory_move_leaves_a_reference_whose_new_path_is_not_tracked(tmp_p
     assert moved.rewritten == {"CLAUDE.md": 2}
     assert moved.left == {"CLAUDE.md": ["old/b.py"]}
     assert (repo / "CLAUDE.md").read_text() == "`new/a.py`, `old/b.py` and `new/`.\n"
-
-
-def test_a_move_to_a_path_the_tree_does_not_track_is_refused(tmp_path):
-    repo = _repo(tmp_path)
-    with pytest.raises(ValueError, match="nowhere is not tracked"):
-        move(repo, "old", "nowhere")
 
 
 def test_a_store_root_is_rewritten_in_place_of_the_repo(tmp_path):

@@ -23,7 +23,6 @@ bootstrap puts ``scripts/`` on the path (`.claude/rules/python-layout.md`).
 
 import copy
 import functools
-import subprocess
 import sys
 from collections.abc import Iterable, Iterator
 from typing import Any, cast
@@ -62,7 +61,6 @@ __all__ = [
     "StubUndefined",
     "dump_numbered",
     "entry_tags",
-    "entry_tags_at",
     "host_files",
     "host_layer",
     "k8s_services",
@@ -72,7 +70,6 @@ __all__ = [
     "pad_to_source_newlines",
     "render_or_error",
     "service_tags_at",
-    "service_tags_at_or_none",
     "services_file",
 ]
 
@@ -284,35 +281,6 @@ def k8s_services_at(ref: str, cwd: Path) -> tuple[ContainerEntry, ...]:
     )
 
 
-def entry_tags_at(ref: str, cwd: Path) -> dict[str, set[str]]:
-    """Entry name -> the tags that entry declares, AT ``ref``.
-
-    The answer ``ctx.declared`` cannot give: ``service_tags_at`` returns a flat set of tag
-    strings, so nothing in it says that an entry also declares a second tag, as ``n8n-images``
-    did.
-    """
-    return {
-        entry["name"]: set(entry_tags(entry)) for entry in k8s_services_at(ref, cwd)
-    }
-
-
 def service_tags_at(ref: str, cwd: Path) -> set[str]:
     """Every name that selects a service AT ``ref``."""
     return {tag for entry in k8s_services_at(ref, cwd) for tag in entry_tags(entry)}
-
-
-def service_tags_at_or_none(ref: str, cwd: Path) -> set[str] | None:
-    """``service_tags_at``, answering None for a read that cannot be trusted.
-
-    AN EMPTY READ IS DAMAGE, NEVER EVIDENCE. An empty set says no service is declared, which
-    for a caller validating deploy tags refuses every tag there is, and for one classifying
-    roles marks every changed role unregistered. A ref this checkout cannot resolve raises
-    inside ``git``, and an empty answer is indistinguishable from that here, so both become
-    None and the caller falls back to the tree it can read. ``yaml_fast.UnparsableYaml`` is in
-    the set because a service list that does not parse at ``ref`` is a damaged read like any
-    other.
-    """
-    try:
-        return service_tags_at(ref, cwd) or None
-    except subprocess.SubprocessError, OSError, ValueError, yaml_fast.UnparsableYaml:
-        return None

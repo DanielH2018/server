@@ -260,8 +260,8 @@ def _print_dry_run(args: Args, buckets: list[tuple[str, list, bool]]) -> None:
     because it is short, while the spend is per stored block, so the deletion cost has to
     survive someone reading only this output. The flag table is in `--help`; a 20-line
     banner on every dry run buries the count. ENFORCED:
-    scripts/backup/tests/test_longhorn_reap_backups_cli.py
-    ::test_every_modes_dry_run_prints_the_per_block_cost
+    scripts/backup/tests/test_longhorn_reap_backups_modes_cli.py
+    ::test_every_modes_dry_run_names_its_candidate_and_cost_and_deletes_nothing
     """
     if args.mode == STRAYS_MODE:
         print(

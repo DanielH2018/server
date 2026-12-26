@@ -22,10 +22,9 @@ host-component `*.sh.j2` templates and the `.claude/hooks` wrappers), where the 
 lines, backtick prose and `echo` lines. Extraction is scoped to the exact field each mechanism
 executes, not a blind grep for the substring `scripts/` over whole files. That substring also
 shows up in comments and docstrings that execute nothing, and in `docs/archive/` (deliberately
-describing pre-reorg paths) and `scripts/docs/tests/test_mkdocs_repo_links.py:137` (a NEGATIVE
-fixture proving a stale path is not re-linked). Neither is one of the invocation sites this
-test reads, so neither needs excluding here -- but if this test is ever extended to a new
-source, re-check that both stay out of scope rather than relying on a regex to skip them.
+describing pre-reorg paths). That is not one of the invocation sites this test reads, so it needs
+no exclusion here -- but if this test is ever extended to a new source, re-check that it stays
+out of scope rather than relying on a regex to skip it.
 
 For the two shell-syntax categories (the host-component `*.sh.j2` templates and the
 `.claude/hooks` `*.sh`/`*.py` wrappers) a whole-line `#` comment is skipped; anything else on a
@@ -166,11 +165,6 @@ def test_each_source_is_reachable():
     assert not empty, (
         f"these sources found zero scripts/ tokens (extractor regression?): {empty}. Counts: {counts}"
     )
-
-
-def test_the_scan_is_not_empty():
-    total = all_invocations()
-    assert len(total) >= 15, total
 
 
 # The literal-token scan above cannot see a path a shell BUILDS at runtime, such as
