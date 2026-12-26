@@ -100,7 +100,7 @@ that reports rather than actuates.
       reached the phone, UPS on battery included (#9598). The `critical_away` flag of that
       design is replaced by `alert_class`.
 - **A message has no buttons** (operator, 2026-12-25). `bedroom_notify` takes no `actions`, and nothing
-  listens for `mobile_app_notification_action`.
+  listens for a tap on one.
 - **Update-available digest (since 2026-06-18).** `automation.update_available_digest` (homelab-wide,
   no `bedroom_` prefix) — Sunday 10:00, notifies a digest of any `update.*` entity that is `on`
   (Zigbee/sensor firmware + Marketplace integrations — the gap Renovate doesn't cover; LSIO container HA has

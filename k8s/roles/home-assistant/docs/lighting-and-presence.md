@@ -363,7 +363,7 @@ and the bedtime/wake routines that drive them.
   loop), and only the Tap Dial — not the dashboard tile / the app — had been
   engaging manual-off. Confirmed live via the logbook (an off by voice →
   `presence_on` numeric-state relight 36s later). It counts a change as manual only when
-  **`trigger.to_state.context.user_id is not none`**. The dashboard and the
+  **`context.user_id is not none`**. The dashboard and the
   companion app set a `user_id`; none of the automations do. `parent_id is none` cannot tell the
   two apart: an automation started by an MQTT, time or time_pattern trigger runs in a root
   context, so every Tap Dial and wake-ramp write also has no `parent_id` (#8384). The known miss is a light change made outside HA
