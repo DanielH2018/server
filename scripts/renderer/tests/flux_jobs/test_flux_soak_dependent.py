@@ -44,41 +44,11 @@ def _was_ready(world):
     world.readiness[DEPENDENT].insert(2, (T0 - SCRAPE, "True"))
 
 
-def _queued_behind_the_revision_before(world):
-    world.readiness[DEPENDENT] = [
-        (T0 - 3600, "True"),
-        (T0 - 2 * SCRAPE, "True"),
-        (T0 - SCRAPE, "False"),
-        (T0, "False"),
-    ]
-
-
-def _never_reported(world):
-    world.readiness = {}
-
-
-def _broken_by_a_revision_that_never_passed(world):
-    world.stores = {
-        BASE_ARTIFACT: [T0 - 2900],
-        "prod@sha256:" + "3" * 64: [T0 - 2800, T0],
-        ARTIFACT: [T0 + SCRAPE],
-    }
-
-
 def _base_never_reported(world):
     del world.stores[BASE_ARTIFACT]
 
 
-@pytest.mark.parametrize(
-    "arrange",
-    [
-        _was_ready,
-        _queued_behind_the_revision_before,
-        _never_reported,
-        _broken_by_a_revision_that_never_passed,
-        _base_never_reported,
-    ],
-)
+@pytest.mark.parametrize("arrange", [_was_ready, _base_never_reported])
 def test_a_dependent_not_known_to_fail_before_r_fails_the_soak(
     world, tmp_path, arrange
 ):

@@ -20,8 +20,8 @@ This split rendered all 612 cluster files byte-identical on 2026-11-25.
 | `hosts/vars.yml` | 17 | `has_*` (6), `unattended_upgrades_origins_patterns`, `docker_engine_packages`, `loki_route_witness_boot_grace_s`, `ops_cron_host`, `staging_net_cidr`, `etcd_drill_full_cron`, `etcd_drill_full_deadline_s`, `claude_agent_ssh_*` (3), `server_git_tree_lock` |
 | `k8s/vars.yml` | 43 | every other key: `k3s_*`, `k8s_*`, `dns_k8s_*`, `crowdsec_k8s_*`, the VIPs and the Zigbee ids |
 
-`has_github_cli` and `has_chezmoi` have no reader but one test. Step 1 settles whether they are
-deleted instead of moved.
+`has_chezmoi` has no reader but one test. Step 1 settles whether it is deleted instead of moved.
+`has_github_cli` has no reader at all.
 
 ## Steps
 

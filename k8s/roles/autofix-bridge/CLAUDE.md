@@ -34,7 +34,7 @@ the container's name, because it names the *check* and the rules select it. A gr
   `builder.py:script_configmap` embeds every module `autofix.py` imports into the rendered ConfigMap
   `autofix-bridge-script`, so an edit to any of the five changes this role's render, and an
   edit to `check_exporter.py` rolls the crowdsec and monitor-bridge pods too. The renderer's restart annotation (`RESTART_ANNOTATION` in
-  `scripts/renderer/renderer_lib/restart.py`) hashes the ConfigMap into the pod template. `scripts/renderer/tests/manifests/test_renderer_autofix_bridge_script.py` holds both the
+  `scripts/renderer/renderer_lib/restart.py`) hashes the ConfigMap into the pod template. `scripts/renderer/tests/manifests/test_renderer_monitor_bridge_script.py` holds both the
   embed and the checksum.
 - Manifests: `builder.py:deployment`, which carries every setting as an `env` value,
   the `autofix-bridge-env` Secret from

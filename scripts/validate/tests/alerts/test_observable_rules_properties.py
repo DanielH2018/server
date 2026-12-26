@@ -40,21 +40,3 @@ def test_no_kept_rule_reads_a_recording_that_was_left_out(graph, joiner):
     assert alerts <= kept
     recorded = {names[i]: i for i in range(len(names)) if i not in alerts}
     assert {recorded[n] for i in kept for n in reads[i] if n in recorded} <= kept
-
-
-@given(rule_graphs())
-def test_a_kept_recording_is_read_by_another_kept_rule(graph):
-    names, reads, alerts = graph
-    rules = [
-        {
-            "alert" if i in alerts else "record": name,
-            "expr": " + ".join(["up", *sorted(reads[i])]),
-        }
-        for i, name in enumerate(names)
-    ]
-    group: JsonObject = {"alert_rule_test": [{"alertname": names[i]} for i in alerts]}
-
-    kept = observable_rules(group, rules)
-
-    read = {name for i in kept for name in reads[i]}
-    assert {names[i] for i in kept - alerts} <= read

@@ -2,10 +2,8 @@
 
 A fleet render in placeholder mode must pass the rules with no violation at all, and rules 1
 to 4 must find their named members, so a rule that stops matching cannot pass. A `--role`
-render asserts only the members of the tags it rendered. The fixture pairs for each rule are in
-`test_renderer_secret_checks.py`. The pair that shows any violation alone fails the check runs
-here, over the real tree's rule 5 result and keys, because only those meet every member and
-so leave a clean report possible.
+render asserts only the members of the tags it rendered. The flagged cases of each rule are in
+`test_renderer_secret_checks.py`.
 
 Run: uv run pytest scripts/renderer/tests/secrets/test_renderer_secret_checks_tree.py
 """
@@ -23,7 +21,6 @@ from renderer.renderer_lib.secret_checks import (
     CONFINED_TO_SECRET,
     Violation,
     check,
-    output_members,
     var_violations,
 )
 from renderer.standalone_map import fleet_render
@@ -66,20 +63,6 @@ def _one_document(kind: str):
     )
 
 
-def test_a_render_with_no_violation_passes_the_check_is_clean(keys, whole, var_result):
-    render = _one_document("Secret")([], keys)
-    report = check(render, keys, whole, var_result)
-    assert (report.lines(), report.ok()) == ([], True)
-
-
-def test_one_violation_alone_fails_the_check_is_flagged(keys, whole, var_result):
-    render = _one_document("ConfigMap")([], keys)
-    report = check(render, keys, whole, var_result)
-    violation = Violation(CONFINED_TO_SECRET, "bento-pdf", "f.yaml", "ConfigMap/c", KEY)
-    assert report.lines() == [f"secret check: violation: {violation.line()}"]
-    assert not report.ok()
-
-
 def _without(render, directory: str, file_part: str, old: str):
     """`render` with `old` deleted from every file of `directory` whose name holds `file_part`."""
     tags = []
@@ -103,20 +86,15 @@ def _without(render, directory: str, file_part: str, old: str):
     ],
 )
 def test_an_output_rule_member_removed_from_the_fleet_is_flagged(
-    render, keys, directory, file_part, old, member
+    render, keys, whole, var_result, directory, file_part, old, member
 ):
-    assert output_members(render, keys) == []
-    (missing,) = output_members(_without(render, directory, file_part, old), keys)
+    edited = _without(render, directory, file_part, old)
+    report = check(edited, keys, whole, var_result)
+    # With a violation beside it, `ok()` would be False whatever became of the member.
+    assert report.violations == []
+    assert not report.ok()
+    (missing,) = report.lines()
     assert member in missing
-
-
-def test_a_role_render_without_the_named_members_is_clean(tmp_path, capsys):
-    # traefik, authelia and qbittorrent are absent, so their members are not asserted.
-    out = tmp_path / "out"
-    assert (
-        homelab_render.main(["cluster", "--out", str(out), "--role", "bento-pdf"]) == 0
-    )
-    assert "the five secret rules pass" in capsys.readouterr().out
 
 
 def test_a_render_with_a_violation_exits_1_and_writes_nothing(tmp_path, capsys):

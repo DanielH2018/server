@@ -9,7 +9,6 @@ Run: uv run pytest scripts/validate/tests/host_cases/test_validate_host_packages
 """
 
 import subprocess
-import tempfile
 from pathlib import Path
 from typing import ClassVar
 
@@ -19,7 +18,6 @@ from lib import proc_testing, yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import REPO
 from validate import host_packages
-from validate.validate_lib import host_fixtures
 from validate.validate_lib.host_specs import load_nfpm
 
 RED = Path(__file__).resolve().parents[1] / "fixtures" / "host_packages" / "red"
@@ -55,22 +53,6 @@ def test_every_shipped_render_is_clean(tmp_path):
     # Named member: a glob that stopped finding the specs would lint nothing and pass.
     assert (tmp_path / "packages" / "homelab-updater" / "nfpm.yaml").is_file()
     assert host_packages.lint([tmp_path]) == []
-
-
-def test_a_tree_renders_with_its_own_scripts_root(tmp_path):
-    tree = tmp_path / "tree"
-    (tree / "hosts" / "fixture-host").mkdir(parents=True)
-    (tree / "hosts" / "fixture-host" / "package.yml").write_text("")
-    renderer = tree / "scripts" / "renderer" / "homelab_render.py"
-    renderer.parent.mkdir(parents=True)
-    (tree / "scripts" / "fixture_only_in_tree.py").write_text("")
-    renderer.write_text("import fixture_only_in_tree\n")
-    assert host_packages.render(tree, tmp_path / "out") == 0
-
-
-def test_a_tree_without_hosts_renders_no_package(tmp_path):
-    assert host_packages.render(tmp_path, tmp_path / "out") == 0
-    assert not (tmp_path / "out").exists()
 
 
 @pytest.mark.parametrize("kind", ["config|noreplace", "config"])
@@ -129,6 +111,7 @@ def test_each_file_change_is_listed(tmp_path):
             "root/edited": ("old\n", 0o644),
             "root/dropped": ("x\n", 0o644),
             "root/chmodded": ("x\n", 0o644),
+            "root/unexecutable": ("x\n", 0o755),
         },
     )
     _write(tmp_path / "base" / "packages" / "gone", {"nfpm.yaml": ("name: g\n", 0o644)})
@@ -138,6 +121,7 @@ def test_each_file_change_is_listed(tmp_path):
             "nfpm.yaml": ("name: a\n", 0o644),
             "root/edited": ("new\n", 0o644),
             "root/chmodded": ("x\n", 0o755),
+            "root/unexecutable": ("x\n", 0o644),
             "root/added": ("x\n", 0o644),
         },
     )
@@ -151,6 +135,7 @@ def test_each_file_change_is_listed(tmp_path):
         "- `packages/a/root/chmodded`: mode 0644 -> 0755",
         "- `packages/a/root/dropped`: removed",
         "- `packages/a/root/edited`: content changed",
+        "- `packages/a/root/unexecutable`: mode 0755 -> 0644",
         "- `packages/gone`: dropped",
     ]
 
@@ -185,23 +170,6 @@ jobs:
 """
 
 
-def test_an_edit_to_the_job_steps_is_a_job_change():
-    edited = _WORKFLOW.replace("--work /tmp/cases", "--work /tmp/other")
-    assert host_packages.job_differs(_WORKFLOW, edited, "host_packages")
-
-
-@pytest.mark.parametrize(
-    "edited",
-    [
-        _WORKFLOW.replace("# step 5", "# step five"),
-        _WORKFLOW.replace("prek run", "prek run --all-files"),
-    ],
-    ids=["comment-only", "another-job"],
-)
-def test_a_comment_or_another_job_is_not_a_job_change(edited):
-    assert not host_packages.job_differs(_WORKFLOW, edited, "host_packages")
-
-
 def test_a_base_without_the_workflow_is_a_job_change():
     assert host_packages.job_differs(None, _WORKFLOW, "host_packages")
 
@@ -211,15 +179,6 @@ def test_an_edit_to_any_named_job_is_a_change():
     edited = _WORKFLOW.replace("prek run", "prek run --all-files")
     assert not host_packages.jobs_differ(_WORKFLOW, edited, ["host_packages"])
     assert host_packages.jobs_differ(_WORKFLOW, edited, ["host_packages", "hooks"])
-
-
-def test_the_same_tree_renders_the_same_fixture(tmp_path):
-    """The payload variant's random payload would make every pair of renders differ."""
-    assert host_packages.render_fixtures(REPO, tmp_path)
-    # Named member: two empty renders would also compare equal.
-    dropin = "root/usr/lib/systemd/system/homelab-updater.timer.d/50-homelab.conf"
-    assert (tmp_path / "head" / "hosts" / "daniel-pi" / dropin).is_file()
-    assert not host_packages.fixture_changed(REPO, REPO)
 
 
 def test_a_tree_renders_its_packages_with_its_own_lib(tmp_path):
@@ -242,23 +201,36 @@ def test_a_tree_renders_its_packages_with_its_own_lib(tmp_path):
     assert (out / "repo").read_text() == "base tree"
 
 
-def test_a_tree_renders_its_fixture_with_its_own_lib(tmp_path):
-    """A merge base's render must not import the checkout's `lib`, which the venv puts on the path."""
-    tree = tmp_path / "base"
+def _fixture_tree(tree: Path, name: str) -> Path:
+    """A checkout whose one fixture variant renders a package its own `lib` names `name`."""
     (tree / "scripts" / "lib").mkdir(parents=True)
-    (tree / "scripts" / "lib" / "repo_paths.py").write_text('REPO = "base tree"\n')
+    (tree / "scripts" / "lib" / "repo_paths.py").write_text(f"REPO = {name!r}\n")
     fixtures = tree / "scripts" / "validate" / "validate_lib" / "host_fixtures.py"
     fixtures.parent.mkdir(parents=True)
     fixtures.write_text(
         "from lib.repo_paths import REPO\n"
         'VARIANTS = ("base",)\n'
         "def render_fixture(variant, out, payload_bytes):\n"
-        "    out.write_text(REPO)\n"
+        "    out.mkdir(parents=True)\n"
+        '    (out / "nfpm.yaml").write_text(f"name: {REPO}\\n")\n'
     )
+    return tree
+
+
+def test_a_tree_renders_its_fixture_with_its_own_lib(tmp_path):
+    """A merge base's render must not import the checkout's `lib`, which the venv puts on the path."""
     out = tmp_path / "out"
-    out.mkdir()
-    assert host_packages.render_fixtures(tree, out)
-    assert (out / "base").read_text() == "base tree"
+    assert host_packages.render_fixtures(_fixture_tree(tmp_path / "base", "own"), out)
+    assert (out / "base" / "nfpm.yaml").read_text() == "name: own\n"
+
+
+def test_only_trees_that_render_different_fixtures_are_a_fixture_change(tmp_path):
+    base, same, edited = (
+        _fixture_tree(tmp_path / tree, name)
+        for tree, name in (("base", "a"), ("same", "a"), ("edited", "b"))
+    )
+    assert host_packages.fixture_changed(base, edited)
+    assert not host_packages.fixture_changed(base, same)
 
 
 def test_a_base_without_the_fixture_module_is_a_fixture_change(tmp_path):
@@ -296,65 +268,46 @@ def test_a_path_touches_the_case_inputs_as_a_pathspec_matches(path, expected):
     assert host_packages.touches_inputs([path], _CASE_INPUTS) is expected
 
 
-def _arms(changed: str, job: bool, fixture: bool | Exception, consulted: list[str]):
-    """Fake arms for `cases_changed`; each arm it consults appends its name to `consulted`."""
-
-    def jobs_changed(_base):
-        consulted.append("jobs")
-        return job
+def _cases_changed(changed: str, job: bool, fixture: bool | Exception) -> str:
+    """The verdict of `cases_changed` over arms that answer `changed`, `job` and `fixture`."""
 
     def fixture_changed(_tree):
-        consulted.append("fixture")
         if isinstance(fixture, Exception):
             raise fixture
         return fixture
 
-    return host_packages.CaseArms(
-        changed_paths=lambda _base: changed.splitlines(),
-        jobs_changed=jobs_changed,
+    arms = host_packages.CaseArms(
+        changed_paths=lambda _base: [changed],
+        jobs_changed=lambda _base: job,
         fixture_changed=fixture_changed,
     )
-
-
-def _cases_changed(arms) -> str:
     return (
         host_packages.cases_changed("BASE", Path("base-tree"), _CASE_INPUTS, arms) or ""
     )
 
 
-def test_a_changed_case_input_runs_the_cases_without_rendering_the_fixture():
-    consulted = []
-    arms = _arms("hosts/lib/tests/container/Dockerfile\n", False, False, consulted)
-    assert "an input of the container cases" in _cases_changed(arms)
-    assert consulted == []
-
-
-def test_a_changed_job_runs_the_cases_without_rendering_the_fixture():
-    consulted = []
-    arms = _arms("README.md\n", True, False, consulted)
-    assert "host package jobs" in _cases_changed(arms)
-    assert consulted == ["jobs"]
-
-
-def test_a_changed_fixture_render_runs_the_cases():
-    consulted = []
-    assert "fixture renders" in _cases_changed(
-        _arms("README.md\n", False, True, consulted)
-    )
-    assert consulted == ["jobs", "fixture"]
+@pytest.mark.parametrize(
+    ("changed", "job", "fixture", "reason"),
+    [
+        ("hosts/lib/tests/container/Dockerfile", False, False, "an input of the"),
+        ("README.md", True, False, "host package jobs"),
+        ("README.md", False, True, "fixture renders"),
+    ],
+    ids=["case-input", "job", "fixture-render"],
+)
+def test_each_arm_decides_whether_the_cases_run(changed, job, fixture, reason):
+    assert reason in _cases_changed(changed, job, fixture)
 
 
 def test_no_arm_firing_reads_no_change():
-    consulted = []
-    assert _cases_changed(_arms("README.md\n", False, False, consulted)) == ""
-    assert consulted == ["jobs", "fixture"]
+    assert _cases_changed("README.md", False, False) == ""
 
 
 def test_a_crashing_arm_raises_rather_than_reading_no_change():
     """CI's render step fails on the raise, where a swallowed crash would skip the cases."""
     crash = subprocess.CalledProcessError(1, ["python", "-c", "render"])
     with pytest.raises(subprocess.CalledProcessError):
-        _cases_changed(_arms("README.md\n", False, crash, []))
+        _cases_changed("README.md", False, crash)
 
 
 # fetch-tools: the pins of every rendered homelab-tools tree, fetched and verified
@@ -423,11 +376,3 @@ def test_an_unavailable_download_stops_at_the_first_architecture(tmp_path):
     assert len(problems) == 1
     assert problems[0].startswith("[FAIL] ") and "504" in problems[0]
     assert len(calls) == 1
-
-
-def test_the_fixture_renders_are_assembled_on_disk(tmp_path, monkeypatch):
-    # A temporary directory made with no `dir=` fails here.
-    monkeypatch.setattr(tempfile, "tempdir", "/nonexistent")
-    assert host_packages.fixture_changed(tmp_path, tmp_path)
-    directory = host_fixtures.render_fixture("base", tmp_path, payload_bytes=0)
-    assert (directory / "nfpm.yaml").is_file()

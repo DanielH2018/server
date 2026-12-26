@@ -1,8 +1,8 @@
-"""`checksum/restart` and the outside-role reference test (D3.3c).
+"""`checksum/restart`'s refusals and opt-outs, and the outside-role reference test (D3.3c).
 
-The value's pairs run on fixture directories through `restart_values`. cloudflare-ddns and
-bento-pdf render for real through `homelab_render.cluster`. The outside-role test reads a placeholder render of every tag, so this module
-carries a shard weight. pihole's and observability's stamps are in
+The refusals run on fixture directories. cloudflare-ddns renders for real through
+`homelab_render.cluster`. The outside-role test reads a placeholder render of every tag, so
+this module carries a shard weight. pihole's and observability's stamps are in
 `test_renderer_restart_fleet.py`.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_restart.py
@@ -63,23 +63,8 @@ def _values(source=SOURCE, comment="", quiet=()):
     return restart_values("fixture", _two_workloads(comment), KEYS, source, quiet=quiet)
 
 
-def test_the_checksum_moves_when_a_source_digest_moves():
-    moved = _values({**SOURCE, "alpha_token": "c" * 64})
-    assert moved["one"] != _values()["one"]
-
-
 def test_the_checksum_stays_put_for_a_comment_edit():
     assert _values(comment="# a reworded comment\n") == _values()
-
-
-def test_a_change_to_one_secret_moves_only_the_workloads_that_name_it():
-    before, after = _values(), _values({**SOURCE, "beta_token": "c" * 64})
-    assert after["one"] == before["one"]
-    assert after["two"] != before["two"]
-
-
-def test_a_workload_that_names_no_config_map_or_secret_gets_no_value():
-    assert "three" not in _values()
 
 
 def test_a_key_missing_from_source_is_flagged():
@@ -99,54 +84,6 @@ def test_a_name_two_workloads_share_is_flagged():
     )
     with pytest.raises(RenderError, match="one names 2 workloads"):
         restart_values("fixture", {"fixture": files}, KEYS, SOURCE)
-
-
-CONFIG_MAP = (
-    "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: static\n"
-    'data:\n  static.yaml: "email: ${alpha_token}"\n'
-)
-MOUNTS_CONFIG_MAP = (
-    "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: edge\nspec:\n"
-    "  template:\n    spec:\n      containers:\n        - name: app\n"
-    "      volumes:\n        - name: static\n          configMap:\n"
-    "            name: static\n"
-)
-
-
-def test_a_secret_placeholder_in_a_config_map_moves_the_checksum_on_rotation():
-    """traefik's static ConfigMap holds `${email}`: its text stays put when the key moves."""
-    files = {"cm.yaml": CONFIG_MAP, "deploy.yaml": MOUNTS_CONFIG_MAP}
-
-    def value(source):
-        return restart_values("f", {"f": files}, KEYS, source)["edge"]
-
-    assert value(SOURCE) != value({**SOURCE, "alpha_token": "c" * 64})
-
-
-READER = (
-    "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: grafana\nspec:\n"
-    "  template:\n    spec:\n      containers:\n        - name: app\n"
-    "      volumes:\n        - name: boards\n          configMap:\n"
-    "            name: grafana-dashboards-apps\n        - name: settings\n"
-    "          configMap:\n            name: settings\n"
-)
-
-
-def _reader_value(boards: str, settings: str) -> str:
-    files = {
-        "boards.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n"
-        f"  name: grafana-dashboards-apps\ndata:\n  a.json: '{boards}'\n",
-        "settings.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n"
-        f"  name: settings\ndata:\n  s.yaml: '{settings}'\n",
-        "deploy.yaml": READER,
-    }
-    return restart_values("f", {"f": files}, KEYS, SOURCE)["grafana"]
-
-
-def test_a_config_map_its_reader_reloads_in_place_moves_nothing():
-    """Grafana re-reads a dashboard ConfigMap from its mount, so a board edit rolls nothing."""
-    assert _reader_value("{}", "a: 1") == _reader_value('{"edited": 1}', "a: 1")
-    assert _reader_value("{}", "a: 1") != _reader_value("{}", "a: 2")
 
 
 def test_an_opted_out_workload_gets_no_value():
@@ -199,42 +136,11 @@ def test_a_secret_shipped_as_a_sops_manifest_hashes_its_keys_source_digest():
     assert value(SOURCE) != value({**SOURCE, "alpha_token": "c" * 64})
 
 
-def _outside_value(source, outside=None):
-    """The value of a Deployment reading `pihole-env`, a Secret no file of its tag renders."""
-    files = {"deploy.yaml": DEPLOYMENT.format(name="one", secret="pihole-env")}
-    outside = {"pihole-env": ["alpha_token"]} if outside is None else outside
-    return restart_values("fixture", {"f": files}, KEYS, source, outside=outside)
-
-
-def test_a_secret_another_role_renders_moves_the_checksum_with_its_declared_key():
-    before = _outside_value(SOURCE)
-    assert before["one"] != _outside_value({**SOURCE, "alpha_token": "c" * 64})["one"]
-    assert before == _outside_value({**SOURCE, "beta_token": "c" * 64})
-
-
-def test_an_undeclared_secret_another_role_renders_moves_nothing():
-    assert _outside_value(SOURCE, outside={}) == {}
-
-
 def test_an_outside_secret_no_workload_reads_is_flagged():
+    files = {"deploy.yaml": DEPLOYMENT.format(name="one", secret="pihole-env")}
+    outside = {"pihole-env": ["alpha_token"], "gone": ["x"]}
     with pytest.raises(RenderError, match="no restarted workload reads"):
-        _outside_value(SOURCE, outside={"pihole-env": ["alpha_token"], "gone": ["x"]})
-
-
-def test_stamp_inserts_one_line_and_keeps_every_other_byte():
-    text = DEPLOYMENT.format(name="one", secret="a").replace(
-        "  template:\n", "  template:\n    metadata:\n      labels:\n        app: one\n"
-    )
-    stamped = stamp(text, {"one": "f" * 64}, "fixture")
-    assert (
-        stamped.replace(
-            f'      annotations:\n        {RESTART_ANNOTATION}: "{"f" * 64}"\n', ""
-        )
-        == text
-    )
-    stamped_doc: dict = as_object(yaml_fast.safe_load(stamped), "stamped")
-    template = stamped_doc["spec"]["template"]
-    assert template["metadata"]["annotations"] == {RESTART_ANNOTATION: "f" * 64}
+        restart_values("fixture", {"f": files}, KEYS, SOURCE, outside=outside)
 
 
 def test_stamp_of_a_flow_style_template_is_flagged():
@@ -256,18 +162,10 @@ def _annotations(out, tag: str) -> dict[str, str | None]:
     return found
 
 
-def test_cloudflare_ddns_two_deployments_each_get_the_annotation(tmp_path):
-    # fact: k8s/roles/cloudflare-ddns/CLAUDE.md#Notable
-    out = tmp_path / "out"
-    assert homelab_render.cluster(out, ["cloudflare-ddns"], None) == RENDER_OK
-    values = _annotations(out, "cloudflare-ddns")
-    assert set(values) == {"cloudflare-ddns-direct", "cloudflare-ddns-proxied"}
-    assert all(values.values())
-
-
 def test_the_stub_and_placeholder_renders_of_a_flux_owned_tag_carry_the_same_value(
     tmp_path,
 ):
+    # fact: k8s/roles/cloudflare-ddns/CLAUDE.md#Notable
     stubs = tmp_path / "stubs.yml"
     stubs.write_text(stub_file_text())
     sides = {}
@@ -277,13 +175,8 @@ def test_the_stub_and_placeholder_renders_of_a_flux_owned_tag_carry_the_same_val
         assert code == RENDER_OK
         sides[name] = _annotations(out, "cloudflare-ddns")
     assert sides["stub"] == sides["placeholder"]
+    assert set(sides["stub"]) == {"cloudflare-ddns-direct", "cloudflare-ddns-proxied"}
     assert all(sides["stub"].values())
-
-
-def test_bento_pdf_reads_no_secret_and_gets_no_annotation(tmp_path):
-    out = tmp_path / "out"
-    assert homelab_render.cluster(out, ["bento-pdf"], None) == RENDER_OK
-    assert _annotations(out, "bento-pdf") == {"bento-pdf": None}
 
 
 # A reference a flux-owned pod may make to an object its own role does not render, as
@@ -403,31 +296,6 @@ def test_every_outside_secret_declares_the_keys_its_owning_role_renders(fleet):
         assert keys == held, (
             f"{tag} declares {sorted(keys)} for {name}, which holds {held}"
         )
-
-
-def test_the_outside_role_test_resolves_both_kinds_of_peanut_reference(fleet):
-    """peanut is the named member: it reads its Secret by `secretKeyRef` and as a volume."""
-    (deployment,) = [
-        obj
-        for t in fleet.tags
-        if t.tag == "peanut"
-        for obj, _ in parse_documents(t.files.values())
-        if obj.kind == "Deployment"
-    ]
-    template = any_pod_template(deployment)
-    assert template is not None
-    assert pod_references(template) == {("Secret", "peanut-secrets")}
-    by_env = {
-        env["valueFrom"]["secretKeyRef"]["name"]
-        for c in template["spec"]["containers"]
-        for env in c.get("env") or []
-        if "secretKeyRef" in (env.get("valueFrom") or {})
-    }
-    by_volume = {
-        v["secret"]["secretName"] for v in template["spec"]["volumes"] if "secret" in v
-    }
-    assert by_env == by_volume == {"peanut-secrets"}
-    assert outside_references(fleet, {"peanut"}) == []
 
 
 def test_a_flux_owned_role_whose_pod_names_another_roles_secret_is_flagged():

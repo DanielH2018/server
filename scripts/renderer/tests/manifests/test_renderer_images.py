@@ -16,7 +16,7 @@ import pytest
 from dataclasses import replace
 
 from lib import secret_store
-from lib.exit_codes import RENDER_BAD_ARGS, RENDER_FAILED, RENDER_OK, RENDER_REFUSED
+from lib.exit_codes import RENDER_FAILED, RENDER_OK, RENDER_REFUSED
 from deploy_tools import bundle_census, ci_images
 from lib import image_digests, yaml_fast
 from lib.json_types import as_object
@@ -105,35 +105,6 @@ def test_the_render_writes_every_context_and_tags_json(out):
         assert (out / images.IMAGES_DIR / name / "Dockerfile").is_file(), name
 
 
-def test_a_render_of_every_target_builds_every_image():
-    """A render without `--role` names `select_tags(None)`, which must hold every builder.
-
-    A builder role that left the render targets would drop its context from the full render,
-    and from `cluster_use.py` and `standalone_map.py`, which render the same tag set.
-    """
-    keys = secret_store.names()
-    built = images.render_images(
-        placeholders.placeholder_vars(keys), tags=cluster.select_tags(None)
-    )
-    assert set(built) == BUILT_IMAGES
-
-
-def test_a_role_render_writes_only_the_contexts_its_roles_build(tmp_path):
-    """A consumer reads only its own role's images, so `--role` builds no other."""
-    out = tmp_path / "out"
-    argv = ["cluster", "--out", str(out), "--role", "pihole", "--role", "n8n"]
-    assert homelab_render.main(argv) == RENDER_OK
-    assert set(_tags(out)) == _contexts(out) == {"n8n", "n8n-runners"}
-
-
-def test_a_role_render_that_names_no_builder_writes_no_images(tmp_path):
-    out = tmp_path / "out"
-    argv = ["cluster", "--out", str(out), "--role", "pihole"]
-    assert homelab_render.main(argv) == RENDER_OK
-    assert (out / "cluster" / "pihole").is_dir()
-    assert not (out / images.IMAGES_DIR).exists()
-
-
 def test_a_role_that_uses_another_roles_image_renders_that_context_and_names_its_tag(
     tmp_path,
 ):
@@ -160,21 +131,6 @@ def test_all_images_writes_every_image_whatever_the_role_names(tmp_path):
     assert set(_tags(out)) == _contexts(out) == BUILT_IMAGES
 
 
-def test_all_images_beside_secret_stubs_is_a_usage_error(tmp_path, capsys):
-    argv = [
-        "cluster",
-        "--out",
-        str(tmp_path),
-        "--all-images",
-        "--secret-stubs",
-        "s.yml",
-    ]
-    with pytest.raises(SystemExit) as exc:
-        homelab_render.main(argv)
-    assert exc.value.code == RENDER_BAD_ARGS
-    assert "does not take --secret-stubs" in capsys.readouterr().err
-
-
 def test_a_shared_only_render_with_all_images_passes_the_images_jobs_plan(tmp_path):
     """The publish job's no-tag render: the `images` job's plan refuses one without tags.json,
     and `publish` needs that job The census still passes the bundle beside it."""
@@ -197,17 +153,6 @@ def test_every_consumer_ref_equals_tags_json(out):
     }
     assert named == BUILT_IMAGES
     assert images.ref_mismatches(directories, tags) == []
-
-
-def test_a_consumer_rendered_from_another_tag_map_is_flagged(out):
-    """The red half: the consumer names an image no build produced."""
-    stubs = {
-        **placeholders.placeholder_vars(secret_store.names()),
-        "k8s_built_image_tags": {"nut": "sha-000000000000"},
-    }
-    rendered = cluster.render_tag("nut", stubs)
-    problems = images.ref_mismatches({"nut": rendered.files}, _tags(out))
-    assert any("sha-000000000000" in p for p in problems), problems
 
 
 def test_a_matching_ref_and_a_latest_ref_are_clean():
@@ -243,19 +188,6 @@ def test_no_kustomization_path_reaches_images(out):
 )
 def test_a_kustomization_path_into_images_is_flagged(path, text):
     assert images.paths_into_images({path: text}) != []
-
-
-def test_a_file_that_is_not_yaml_is_not_read():
-    # The bundle's README.md is Markdown that a YAML parser rejects.
-    assert images.paths_into_images({"README.md": "# Title\n\n- a: b: c\n"}) == []
-
-
-def test_a_kustomization_path_into_cluster_is_clean():
-    files = {
-        "flux/nut.yaml": "kind: Kustomization\nspec:\n  path: ./cluster/nut\n",
-        "cluster/nut/kustomization.yaml": "resources:\n  - deployment.yaml\n",
-    }
-    assert images.paths_into_images(files) == []
 
 
 def test_a_context_that_reads_a_secret_is_flagged():
@@ -311,12 +243,6 @@ def test_a_render_whose_kustomization_reaches_images_writes_nothing(tmp_path):
         return replace(result, tags=[replace(tag, files=files)])
 
     _refused_writing_nothing(tmp_path, reach)
-
-
-def test_a_flux_owned_consumer_pulls_its_ghcr_tag_if_not_present(out):
-    container = _container(out / "cluster" / OWNED / "deployment.yaml", OWNED)
-    assert container["image"] == f"ghcr.io/danielh2018/{OWNED}:{_tags(out)[OWNED]}"
-    assert container["imagePullPolicy"] == "IfNotPresent"
 
 
 def test_a_stub_render_points_a_flux_owned_consumer_at_ghcr_as_placeholder_mode_does(

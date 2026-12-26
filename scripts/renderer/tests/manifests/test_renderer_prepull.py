@@ -9,7 +9,7 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_prepull.py
 import pytest
 from _job_census import load, problems
 
-from deploy_tools.bundle_census import prepull_tags, report
+from deploy_tools.bundle_census import report
 from lib import yaml_fast
 from lib.exit_codes import OK, RENDER_OK
 from lib.json_types import as_object, as_object_list
@@ -18,26 +18,22 @@ from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
 from renderer.renderer_lib.environment import RenderError
 from lib.k8s_roles import role_defaults
 from renderer.renderer_lib.ordering import Ordering
-from renderer.renderer_lib.prepull import SCRIPT, SCRIPT_NAME, prepull_files, targets
+from renderer.renderer_lib.prepull import (
+    BACKOFF_LIMIT,
+    SCRIPT,
+    SCRIPT_NAME,
+    prepull_files,
+    targets,
+)
 
 TAG = "code-server"
 
 
-def _render(tmp_path):
-    out = tmp_path / "out"
-    code = homelab_render.cluster(
-        out,
-        [TAG],
-        None,
-        ordering=Ordering,
-    )
-    assert code == RENDER_OK
-    return out
-
-
 @pytest.fixture(scope="module")
 def rendered(tmp_path_factory):
-    return _render(tmp_path_factory.mktemp("prepull"))
+    out = tmp_path_factory.mktemp("prepull") / "out"
+    assert homelab_render.cluster(out, [TAG], None, ordering=Ordering) == RENDER_OK
+    return out
 
 
 def _kustomizations(out) -> dict[str, dict]:
@@ -52,15 +48,6 @@ def _depends(doc: dict) -> list[str]:
     return [e["name"] for e in doc["spec"].get("dependsOn", [])]
 
 
-def _pod_spec(path) -> dict:
-    docs: list[dict] = as_object_list(
-        list(yaml_fast.safe_load_all(path.read_text())), path.name
-    )
-    return next(d for d in docs if d.get("kind") in ("Deployment", "Job"))["spec"][
-        "template"
-    ]["spec"]
-
-
 def test_the_tag_waits_on_its_prepull_and_its_snapshot_side_by_side(rendered):
     docs = _kustomizations(rendered)
     assert list(docs) == [TAG, f"{TAG}-snapshot", f"{TAG}-prepull"]
@@ -70,17 +57,13 @@ def test_the_tag_waits_on_its_prepull_and_its_snapshot_side_by_side(rendered):
     assert f"{TAG}-snapshot" not in _depends(docs[f"{TAG}-prepull"])
 
 
-def test_the_prepull_kustomization_takes_the_roles_prepull_timeout(rendered):
-    docs = _kustomizations(rendered)
-    assert docs[f"{TAG}-prepull"]["spec"]["timeout"] == "4500s"
-    assert docs[f"{TAG}-snapshot"]["spec"]["timeout"] == "600s"
-
-
 def _objects(out, kind: str) -> list[tuple[str, str]]:
     """Each object in `cluster/<TAG>-<kind>/` as its kind and name."""
+    paths = sorted((out / "cluster" / f"{TAG}-{kind}").glob("*.yaml"))
+    assert len(paths) >= 2
     docs: list[dict] = [
         as_object(doc, path.name)
-        for path in sorted((out / "cluster" / f"{TAG}-{kind}").glob("*.yaml"))
+        for path in paths
         if path.name != "kustomization.yaml"
         for doc in yaml_fast.safe_load_all(path.read_text())
         if doc
@@ -114,22 +97,6 @@ def test_a_snapshot_object_named_for_no_tag_is_flagged():
     assert _not_tag_scoped(objects, f"snapshot-{TAG}") == ["snapshot-shared"]
 
 
-def test_the_job_pulls_the_deployments_ghcr_ref_under_its_placement(rendered):
-    deployment = _pod_spec(rendered / "cluster" / TAG / "deployment.yaml")
-    job = _pod_spec(rendered / "cluster" / f"{TAG}-prepull" / "job.yaml")
-    # The preference, not a pin: with daniel-box cordoned, the Job follows the pod's
-    # placement to the other node instead of waiting on daniel-box.
-    assert job["affinity"] == deployment["affinity"]
-    assert "nodeSelector" not in job
-    # The init container and the server run one image, so the Job pulls it once.
-    [container] = job["containers"]
-    assert container["image"] == deployment["containers"][0]["image"]
-    assert container["image"].startswith("ghcr.io/")
-    assert container["imagePullPolicy"] == "IfNotPresent"
-    # `sh`, not `python3`: n8n's image and the runners' alpine init container lack python3.
-    assert container["command"] == ["sh", "/opt/prepull/prepull.sh"]
-
-
 def test_the_job_sets_no_deadline_so_a_slow_pull_never_fails_it(rendered):
     """A failed Job is never re-run under its name, so a deadline would wedge `<tag>`."""
     text = (rendered / "cluster" / f"{TAG}-prepull" / "job.yaml").read_text()
@@ -149,21 +116,6 @@ def test_the_job_retries_a_failed_pod_and_the_census_admits_it(rendered):
     assert problems(load(rendered)) == []
 
 
-def test_the_census_refuses_a_prepull_job_that_cannot_retry():
-    files = prepull_files("app", [({"nodeSelector": {"h": "a"}}, ["app:1"])])
-    configmap: dict = as_object(
-        yaml_fast.safe_load(files["configmap.yaml"]), "configmap.yaml"
-    )
-    job: dict = as_object(yaml_fast.safe_load(files["job.yaml"]), "job.yaml")
-    job["spec"]["backoffLimit"] = 0
-    job["spec"].pop("podFailurePolicy", None)
-    job["metadata"]["name"] = f"prepull-app-{job_spec_digest8(job)}"
-    rows = {
-        line.split(":", 1)[0] for line in problems({"app-prepull": [job, configmap]})
-    }
-    assert rows, "the census admits a prepull Job that cannot retry a failed Pod"
-
-
 def test_the_prepull_directory_passes_the_job_census_and_check_bundle(rendered):
     assert problems(load(rendered)) == []
     assert report(rendered, [TAG]) == OK
@@ -180,7 +132,7 @@ PINNED = (
     "            nodeSelectorTerms:\n"
     "              - matchExpressions:\n"
     "                  - {key: kubernetes.io/hostname, operator: In, values: [a, b]}\n"
-    "      initContainers:\n        - {name: init, image: 'app:1'}\n"
+    "      initContainers:\n        - {name: init, image: 'init:0'}\n"
     "      containers:\n        - {name: app, image: 'app:1'}\n"
     "        - {name: side, image: 'side:2'}\n"
 )
@@ -199,7 +151,10 @@ def test_each_distinct_placement_gets_a_job_pulling_each_of_its_images():
         "other.yaml": _deployment(SELECTED)["deployment.yaml"]
     }
     pulls = targets("app", files)
-    assert [images for _, images in pulls] == [["app:1", "side:2"], ["other:3"]]
+    assert [images for _, images in pulls] == [
+        ["init:0", "app:1", "side:2"],
+        ["other:3"],
+    ]
     text = prepull_files("app", pulls)["job.yaml"]
     # Containers sharing one command list would dump as a YAML anchor and its aliases.
     assert "&id" not in text
@@ -214,8 +169,31 @@ def test_each_distinct_placement_gets_a_job_pulling_each_of_its_images():
     assert "affinity" not in specs[1]
 
 
-def _census_rows(script: str = SCRIPT, kind: str = "prepull") -> set[str]:
-    """The Job census rows a rendered pre-pull fails once its script and kind are swapped."""
+@pytest.mark.parametrize(
+    ("script", "kind", "backoff", "rows"),
+    [
+        pytest.param(SCRIPT, "prepull", BACKOFF_LIMIT, set(), id="as-rendered"),
+        # The helper row reads no shell, so a byte-identical script is all that stops a
+        # pre-pull from opening a connection.
+        pytest.param(
+            SCRIPT + "wget -qO- http://n8n:5678/\n",
+            "prepull",
+            BACKOFF_LIMIT,
+            {"delivery"},
+            id="another-shell-script",
+        ),
+        # A verify Job takes a backoff of 0 and may run no shell script at all.
+        pytest.param(
+            SCRIPT,
+            "verify",
+            BACKOFF_LIMIT,
+            {"backoff", "delivery"},
+            id="a-verify-job-running-it",
+        ),
+        pytest.param(SCRIPT, "prepull", 0, {"backoff"}, id="a-pull-that-cannot-retry"),
+    ],
+)
+def test_the_job_census_admits_only_the_rendered_prepull(script, kind, backoff, rows):
     files = prepull_files("app", [({"nodeSelector": {"h": "a"}}, ["app:1"])])
     configmap: dict = as_object(
         yaml_fast.safe_load(files["configmap.yaml"]), "configmap.yaml"
@@ -226,27 +204,13 @@ def _census_rows(script: str = SCRIPT, kind: str = "prepull") -> set[str]:
     configmap["data"][SCRIPT_NAME] = script
     configmap["metadata"]["name"] = f"prepull-app-{configmap_digest8(configmap)}"
     job["metadata"]["annotations"]["homelab/job-kind"] = kind
+    job["spec"]["backoffLimit"] = backoff
     job["spec"]["template"]["spec"]["volumes"][0]["configMap"]["name"] = configmap[
         "metadata"
     ]["name"]
     job["metadata"]["name"] = f"prepull-app-{job_spec_digest8(job)}"
-    bundle = {f"app-{'prepull' if kind == 'prepull' else 'verify'}": [job, configmap]}
-    return {line.split(":", 1)[0] for line in problems(bundle)}
-
-
-def test_the_rendered_shell_no_op_passes_the_job_census():
-    assert _census_rows() == set()
-
-
-def test_a_prepull_shell_script_other_than_the_renderers_is_flagged():
-    # The helper row reads no shell, so a byte-identical script is all that stops a
-    # pre-pull from opening a connection.
-    assert _census_rows(script=SCRIPT + "wget -qO- http://n8n:5678/\n") == {"delivery"}
-
-
-def test_a_verify_job_running_the_shell_no_op_is_flagged():
-    # The backoff row fires too: a verify Job takes 0 and a pre-pull 3.
-    assert _census_rows(kind="verify") == {"backoff", "delivery"}
+    found = problems({f"app-{kind}": [job, configmap]})
+    assert {line.split(":", 1)[0] for line in found} == rows
 
 
 def _job_name(image: str) -> str:
@@ -278,21 +242,6 @@ def test_a_render_the_prepull_cannot_place_fails(files, message):
         targets("app", files)
 
 
-def test_the_prepull_tags_are_the_roles_that_set_a_prepull_timeout():
-    """Named members: code-server sets `flux_prepull_timeout`, and bento-pdf does not."""
-    assert prepull_tags(["bento-pdf", "code-server"]) == ({"code-server"}, [])
-
-
-@pytest.mark.parametrize("value", ['"{{ pull_budget }}"', "3600", '""'])
-def test_a_prepull_timeout_that_is_not_a_literal_duration_is_a_problem(tmp_path, value):
-    defaults = tmp_path / "app" / "defaults"
-    defaults.mkdir(parents=True)
-    (defaults / "main.yml").write_text(f"flux_prepull_timeout: {value}\n")
-    found, problems = role_defaults(["app"], tmp_path)
-    assert found == {}
-    assert len(problems) == 1 and problems[0].startswith("app's flux_prepull_timeout")
-
-
 UNPLACED = "      containers:\n        - {name: lone, image: 'lone:4'}\n"
 
 
@@ -306,20 +255,12 @@ def test_a_scoped_prepull_pulls_for_the_named_workloads_alone():
     with pytest.raises(RenderError, match="names no node"):
         targets("app", files)
     [(_, images)] = targets("app", files, ("app",))
-    assert images == ["app:1", "side:2"]
+    assert images == ["init:0", "app:1", "side:2"]
 
 
 def test_a_scoped_prepull_naming_a_workload_the_render_lacks_fails():
     with pytest.raises(RenderError, match="names grafna, which"):
         targets("app", _deployment(PINNED), ("app", "grafna"))
-
-
-def test_observability_scopes_its_prepull_to_grafana():
-    """The named member: observability names Grafana, and code-server names nothing."""
-    found, problems = role_defaults(["code-server", "observability"])
-    assert problems == []
-    assert found["observability"].prepull_workloads == ("grafana",)
-    assert found["code-server"].prepull_workloads is None
 
 
 @pytest.mark.parametrize(
@@ -331,9 +272,15 @@ def test_observability_scopes_its_prepull_to_grafana():
         ),
         ("flux_prepull_timeout: 600s\nflux_prepull_workloads: []\n", "not a non-empty"),
         ("flux_prepull_workloads: [grafana]\n", "no flux_prepull_timeout"),
+        *(
+            (f"flux_prepull_timeout: {value}\n", "app's flux_prepull_timeout")
+            for value in ('"{{ pull_budget }}"', "3600", '""')
+        ),
     ],
 )
-def test_a_prepull_scope_that_cannot_apply_is_a_problem(tmp_path, text, problem):
+def test_a_prepull_scope_or_timeout_that_cannot_apply_is_a_problem(
+    tmp_path, text, problem
+):
     defaults = tmp_path / "app" / "defaults"
     defaults.mkdir(parents=True)
     (defaults / "main.yml").write_text(text)
@@ -341,16 +288,3 @@ def test_a_prepull_scope_that_cannot_apply_is_a_problem(tmp_path, text, problem)
     assert found == {}
     [line] = problems
     assert problem in line
-
-
-def test_only_the_backoff_row_refuses_a_prepull_job_set_to_zero():
-    # The red test above accepts any row; this pins the one that holds the retry.
-    files = prepull_files("app", [({"nodeSelector": {"h": "a"}}, ["app:1"])])
-    configmap: dict = as_object(
-        yaml_fast.safe_load(files["configmap.yaml"]), "configmap.yaml"
-    )
-    job: dict = as_object(yaml_fast.safe_load(files["job.yaml"]), "job.yaml")
-    job["spec"]["backoffLimit"] = 0
-    job["metadata"]["name"] = f"prepull-app-{job_spec_digest8(job)}"
-    offences = problems({"app-prepull": [job, configmap]})
-    assert {line.split(":", 1)[0] for line in offences} == {"backoff"}

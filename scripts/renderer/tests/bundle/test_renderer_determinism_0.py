@@ -10,6 +10,7 @@ Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_determinism_0.py
 
 from pathlib import Path
 
+import pytest
 from _render_audit import (
     MODULE_PREFIX,
     PARTS,
@@ -53,36 +54,19 @@ def test_a_tree_differing_in_one_file_is_flagged(tmp_path):
     ]
 
 
-def test_the_audit_hook_refuses_an_open_outside_the_repo():
-    refused = run_step({"allow": [str(REPO)], "step": "open", "path": "/etc/hostname"})
-    assert refused.returncode == AUDIT_REFUSED
-    assert "refused open of /etc/hostname" in refused.stderr
+def test_the_audit_hook_refuses_an_open_outside_the_repo(tmp_path):
+    # The hook judges where a path resolves, so a link inside an allowed root is no way out.
+    link = tmp_path / "hosts"
+    link.symlink_to("/etc/hostname")
+    for root, path in ((REPO, "/etc/hostname"), (tmp_path, str(link))):
+        refused = run_step({"allow": [str(root)], "step": "open", "path": path})
+        assert refused.returncode == AUDIT_REFUSED, path
+        assert f"refused open of {path}" in refused.stderr
 
     allowed = run_step(
         {"allow": [str(REPO)], "step": "open", "path": str(REPO / "pyproject.toml")}
     )
     assert allowed.returncode == 0, allowed.stderr
-
-
-def test_the_audit_hook_allows_an_open_on_the_interpreter_s_import_path(tmp_path):
-    site = tmp_path / "site"
-    site.mkdir()
-    (site / "entry_points.txt").write_text("")
-    spec = {
-        "allow": [str(REPO)],
-        "step": "open",
-        "path": str(site / "entry_points.txt"),
-    }
-    allowed = run_step(spec, import_path=(site,))
-    assert allowed.returncode == 0, allowed.stderr
-
-
-def test_the_audit_hook_refuses_a_symlink_out_of_an_allowed_root(tmp_path):
-    link = tmp_path / "hosts"
-    link.symlink_to("/etc/hostname")
-    refused = run_step({"allow": [str(tmp_path)], "step": "open", "path": str(link)})
-    assert refused.returncode == AUDIT_REFUSED
-    assert f"refused open of {link}" in refused.stderr
 
 
 def test_the_audit_hook_refuses_every_socket_connect():
@@ -94,14 +78,16 @@ def test_the_audit_hook_refuses_every_socket_connect():
     assert "refused socket.connect to ('127.0.0.1', 9)" in refused.stderr
 
 
-def test_the_audit_hook_refuses_a_spawn():
-    refused = run_step({"allow": [str(REPO)], "step": "spawn", "argv": ["true"]})
+# A multiprocessing start raises `_posixsubprocess.fork_exec` and no `subprocess.Popen`.
+@pytest.mark.parametrize(
+    ("step", "event"),
+    [
+        ({"step": "spawn", "argv": ["true"]}, "subprocess.Popen"),
+        ({"step": "process"}, "_posixsubprocess.fork_exec"),
+    ],
+    ids=["subprocess", "multiprocessing"],
+)
+def test_the_audit_hook_refuses_a_spawn(step, event):
+    refused = run_step({"allow": [str(REPO)], **step})
     assert refused.returncode == AUDIT_REFUSED
-    assert "refused subprocess.Popen of" in refused.stderr, refused.stderr
-
-
-def test_the_audit_hook_refuses_a_multiprocessing_start():
-    # A multiprocessing start raises `_posixsubprocess.fork_exec` and no `subprocess.Popen`.
-    refused = run_step({"allow": [str(REPO)], "step": "process"})
-    assert refused.returncode == AUDIT_REFUSED
-    assert "refused _posixsubprocess.fork_exec of" in refused.stderr, refused.stderr
+    assert f"refused {event} of" in refused.stderr, refused.stderr

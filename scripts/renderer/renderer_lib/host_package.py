@@ -97,10 +97,6 @@ class Package:
     checks: dict[str, Check] = field(default_factory=dict)
     retry_reasons: dict[str, str] = field(default_factory=dict)
 
-    def installed_paths(self) -> list[str]:
-        """Every path the package installs: its files and the path of each pinned tool."""
-        return sorted({*self.files, *(tool_path(tool) for tool in self.tools)})
-
     def units(self) -> list[str]:
         """The unit files the package installs under `/usr/lib/systemd/system/`, by name.
 

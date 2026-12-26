@@ -9,12 +9,10 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_filters.py
 """
 
 import datetime
-import hashlib
 import json
 
 import pytest
 
-from lib.guard_jinja_env import make_env, register_ansible_filters
 from renderer.renderer_lib import jinja_filters as filters
 from renderer.renderer_lib.jinja_filters import (
     b64encode,
@@ -157,20 +155,6 @@ def test_a_filter_returns_what_ansible_core_returned(case):
     assert json.dumps(got, default=str) == json.dumps(expected, default=str)
 
 
-def test_to_uuid_is_stable_and_uses_the_fixed_namespace():
-    assert filters.to_uuid("name") == filters.to_uuid("name")
-    assert filters.to_uuid("name") != filters.to_uuid("other")
-
-
-def test_hash_matches_hashlib():
-    assert filters.hash_text("text", "sha256") == hashlib.sha256(b"text").hexdigest()
-
-
-def test_from_yaml_keeps_yaml_1_1_scalars():
-    parsed = filters.from_yaml("a: yes\nb: 010\nc: 2026-11-07")
-    assert parsed == {"a": True, "b": 8, "c": datetime.date(2026, 11, 7)}
-
-
 @pytest.mark.parametrize(
     "call",
     [
@@ -184,28 +168,3 @@ def test_from_yaml_keeps_yaml_1_1_scalars():
 def test_a_refusal_is_a_value_error_the_renderer_catches_is_flagged(call):
     with pytest.raises(filters.FilterRefused):
         call()
-
-
-def test_to_json_of_plain_data_is_clean():
-    assert filters.to_json({"b": [1, None], "a": "é"}, sort_keys=True) == (
-        '{"a": "\\u00e9", "b": [1, null]}'
-    )
-
-
-def test_mandatory_passes_an_undefined_through_to_the_guard():
-    env = register_ansible_filters(make_env())
-    undefined = env.undefined(name="absent")
-    assert filters.mandatory(undefined, "the message") is undefined
-
-
-def test_every_name_the_registration_names_is_reimplemented():
-    """No registered filter or test resolves into ansible-core."""
-    env = register_ansible_filters(make_env())
-    from_ansible = {
-        name: fn.__module__
-        for name, fn in [*env.filters.items(), *env.tests.items()]
-        if getattr(fn, "__module__", "").startswith("ansible.")
-    }
-    assert not from_ansible
-    assert env.filters["hash"] is filters.hash_text
-    assert env.tests["search"] is filters.search

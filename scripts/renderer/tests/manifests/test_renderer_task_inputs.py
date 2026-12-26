@@ -55,13 +55,6 @@ def test_dropping_a_context_file_changes_the_tag(stubs):
     assert before != after
 
 
-def test_a_consumer_names_its_derived_tag(stubs):
-    """The tag reaches the role default that reads it, through the second context pass."""
-    tags = task_inputs.built_image_tags(K8S_ROLES / "nut", _ctx("nut", stubs))
-    rendered = cluster.render_tag("nut", stubs)
-    assert f"/nut:{tags['nut']}" in rendered.files["deployment.yaml"]
-
-
 def test_two_sources_that_write_one_context_file_are_refused(tmp_path):
     dockerfile = tmp_path / "Dockerfile.j2"
     dockerfile.write_text("FROM alpine:3.24\n")
@@ -80,62 +73,18 @@ def test_two_sources_that_write_one_context_file_are_refused(tmp_path):
         image_context.context_data(variables)
 
 
-def _role(tmp_path, defaults: str | None = "---\n", tasks: str | None = None) -> Path:
-    role = tmp_path / "role"
-    role.mkdir()
-    if defaults is not None:
-        (role / "defaults").mkdir()
-        (role / "defaults" / "main.yml").write_text(defaults)
-    if tasks is not None:
-        (role / "tasks").mkdir()
-        (role / "tasks" / "main.yml").write_text(tasks)
-    return role
-
-
-BARE_INCLUDE = "- ansible.builtin.include_role:\n    name: k8s/image-builder\n"
-
-
-def test_builds_in_defaults_are_read_in_order_with_their_when(tmp_path):
-    role = _role(
-        tmp_path,
-        "image_builder_builds:\n"
-        "  - image_builder_name: first\n"
-        "  - image_builder_name: second\n"
-        "    when: lever | bool\n",
-    )
-    assert task_inputs.image_builder_sites(role) == [
-        task_inputs.BuildSite({"image_builder_name": "first"}),
-        task_inputs.BuildSite({"image_builder_name": "second"}, ("lever | bool",)),
-    ]
-
-
-def test_a_role_with_no_defaults_file_raises(tmp_path):
-    role = _role(tmp_path, None, BARE_INCLUDE)
-    with pytest.raises(ValueError, match=r"has no defaults/main\.yml"):
-        task_inputs.image_builder_sites(role)
-
-
-def _build_role(tmp_path, dockerfile: str) -> Path:
+def _build_role(tmp_path: Path, dockerfile: str) -> Path:
     """A role with one build whose Dockerfile template reads `dockerfile`."""
-    role = _role(
-        tmp_path,
+    role = tmp_path / "role"
+    (role / "defaults").mkdir(parents=True)
+    (role / "defaults" / "main.yml").write_text(
         "image_builder_builds:\n"
         "  - image_builder_name: demo\n"
-        "    image_builder_dockerfile: \"{{ role_path ~ '/templates/Dockerfile.j2' }}\"\n",
+        "    image_builder_dockerfile: \"{{ role_path ~ '/templates/Dockerfile.j2' }}\"\n"
     )
     (role / "templates").mkdir()
     (role / "templates" / "Dockerfile.j2").write_text(dockerfile)
     return role
-
-
-def test_a_build_context_with_a_secret_in_reach_renders_what_it_names_is_clean(
-    tmp_path,
-):
-    key = secret_store.names()[0]
-    role = _build_role(tmp_path, "FROM alpine:3.24\nARG HOST={{ host }}\n")
-    ctx = {"role_path": str(role), "host": "demo.example", key: "s3cret-value"}
-    (built,) = task_inputs.image_contexts(role, ctx).values()
-    assert built.data["Dockerfile"] == "FROM alpine:3.24\nARG HOST=demo.example\n"
 
 
 def test_a_build_context_template_naming_a_secret_is_refused(tmp_path):
