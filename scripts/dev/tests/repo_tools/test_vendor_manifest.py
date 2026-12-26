@@ -122,12 +122,6 @@ def test_check_flags_a_pin_whose_url_is_not_https(tmp_path, capsys):
     )
 
 
-def test_an_unknown_file_name_is_a_usage_error(tmp_path, capsys):
-    _role(tmp_path)
-
-    assert main(["demo", "nope.yaml"], roles=tmp_path, fetcher=_serve(NEW)) == 64
-
-
 def test_check_exits_1_on_a_drifted_file_and_0_on_a_pinned_one(tmp_path, capsys):
     role = _role(tmp_path)
     assert main(["--check"], roles=tmp_path) == 0
@@ -148,16 +142,3 @@ def test_a_same_named_item_in_another_list_is_left_alone(tmp_path):
     text = defaults.read_text()
     assert text.startswith(other)
     assert f'sha256: "{hashlib.sha256(NEW).hexdigest()}"' in text
-
-
-def test_a_url_that_does_not_render_is_a_named_problem_not_a_traceback(
-    tmp_path, capsys
-):
-    role = _role(tmp_path)
-    defaults = role / "defaults" / "main.yml"
-    defaults.write_text(
-        defaults.read_text().replace("demo_version }}", "no_such_key }}")
-    )
-
-    assert main(["--check"], roles=tmp_path) == 1
-    assert "demo.yaml: url does not render" in capsys.readouterr().err

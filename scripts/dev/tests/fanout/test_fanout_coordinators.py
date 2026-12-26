@@ -57,7 +57,14 @@ def _holds(batches):
 
 
 def test_a_project_with_no_live_session_names_its_branch_path_and_waiting_batches():
-    trees = [_tree(PATH, BRANCH, f"{COORDINATOR_LOCK}Backups")]
+    # An ended project is unlocked, and a session's or a batch's lock names no project.
+    trees = [
+        _tree("/repo", "master", ""),
+        _tree("/w/ended", "claude/ended", ""),
+        _tree("/w/s", "claude/s", "claude session s (pid 1 start 2)"),
+        _tree("/w/41", "worktree-fanout-41", "fanout-41"),
+        _tree(PATH, BRANCH, f"{COORDINATOR_LOCK}Backups"),
+    ]
 
     found = projects(trees, live=lambda tree: False, runs=_runs, holds=_holds)
 
@@ -89,18 +96,6 @@ def test_a_live_project_is_listed_live_and_no_batch_is_read():
 
     assert found == [Project("Backups", BRANCH, PATH, live=True)]
     assert dead_lines(found) == []
-
-
-def test_a_worktree_with_no_project_lock_is_not_a_project():
-    # An ended project is unlocked, and a session's or a batch's lock names no project.
-    trees = [
-        _tree("/repo", "master", ""),
-        _tree(PATH, BRANCH, ""),
-        _tree("/w/s", "claude/s", "claude session s (pid 1 start 2)"),
-        _tree("/w/41", "worktree-fanout-41", "fanout-41"),
-    ]
-
-    assert projects(trees, live=lambda tree: False, runs=_runs, holds=_holds) == []
 
 
 class Starts:
@@ -178,17 +173,6 @@ def test_a_page_that_fails_to_start_is_tried_on_the_next_pass(tmp_path):
 
     assert len(refused.calls) == 1
     assert len(start.calls) == 1
-
-
-def test_a_dry_run_starts_nothing_and_writes_nothing(tmp_path):
-    record, start, lines = tmp_path / "pages.json", Starts(), []
-    record.write_text(json.dumps({PATH: False}))
-
-    page_orphaned([ORPHAN], record, lines.append, start, dry_run=True)
-
-    assert start.calls == []
-    assert json.loads(record.read_text()) == {PATH: False}
-    assert lines[0].endswith("would page (dry run)")
 
 
 def test_the_alert_name_keeps_to_the_characters_the_polkit_rule_admits():

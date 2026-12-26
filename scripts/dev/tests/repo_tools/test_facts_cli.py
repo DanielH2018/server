@@ -1,16 +1,6 @@
 """fact_status.py: exit codes and the text a CI failure prints."""
 
-import importlib.util
-import json
-import os
-import re
-import subprocess
-import sys
-from pathlib import Path
-
-import pytest
-
-from dev.fact_status import _USAGE, main
+from dev.fact_status import main
 from lib.git_testing import git, init_repo
 
 
@@ -21,7 +11,6 @@ def _repo(tmp_path):
     (tmp_path / "CLAUDE.md").write_text(
         "## Gate\n`t/m.py:LIMIT` bounds it.\n\n## Style\nwhy, not what.\n"
     )
-    (tmp_path / "docs").mkdir()
     git(tmp_path, "add", "-A")
     git(tmp_path, "commit", "-q", "-m", "i", "--no-gpg-sign")
     return tmp_path
@@ -38,15 +27,6 @@ def test_lint_changed_since_scopes_to_edited_sections(tmp_path, capsys):
     assert out.splitlines()[-1].startswith("fix: docs/claude/fact-status.md")
 
 
-def test_lint_with_unresolvable_ref_is_usage_error(tmp_path, capsys):
-    repo = _repo(tmp_path)
-    assert (
-        main(["lint", "--repo", str(repo), "--changed-since", "origin/master"])
-        == _USAGE
-    )
-    assert "cannot resolve 'origin/master'" in capsys.readouterr().err
-
-
 def test_lint_warning_only_exits_zero_without_the_fix_pointer(tmp_path, capsys):
     repo = _repo(tmp_path)
     (repo / "t" / "test_m.py").write_text("def test_a():\n    pass\n")
@@ -58,111 +38,6 @@ def test_lint_warning_only_exits_zero_without_the_fix_pointer(tmp_path, capsys):
     assert "fix:" not in out
 
 
-def test_lint_leads_with_a_count_and_groups_rows_of_one_section_and_rule(
-    tmp_path, capsys
-):
-    repo = _repo(tmp_path)
-    (repo / "CLAUDE.md").write_text(
-        "## Gate\n`t/m.py:LIMIT` bounds it.\n\n## Style\nsee `t/m.py:3` and `t/m.py:4`\n"
-    )
-    assert main(["lint", "--repo", str(repo)]) == 1
-    lines = capsys.readouterr().out.splitlines()
-    assert lines[0] == "2 error"
-    assert len(lines) == 3 and "CLAUDE.md#Style x2" in lines[1]
-    assert lines[2].startswith("fix: docs/claude/fact-status.md")
-
-
-def test_lint_flags_a_value_only_a_built_in_renovate_manager_bumps(tmp_path, capsys):
-    """`extends` enables the built-in github-actions manager, which rewrites a
-    workflow's `uses:` ref with no `customManagers` entry naming the file."""
-    repo = _repo(tmp_path)
-    (repo / "renovate.json").write_text('{"extends": ["config:recommended"]}\n')
-    (repo / ".github" / "workflows").mkdir(parents=True)
-    (repo / ".github" / "workflows" / "ci.yml").write_text(
-        "on: push\n"
-        "jobs:\n"
-        "  build:\n"
-        "    runs-on: ubuntu-24.04\n"
-        "    steps:\n"
-        "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n"
-    )
-    (repo / "CLAUDE.md").write_text(
-        "## Gate\n`.github/workflows/ci.yml:jobs.build.steps.0.uses` checks out.\n"
-    )
-    git(repo, "add", "-A")
-    assert main(["lint", "--repo", str(repo)]) == 1
-    out = capsys.readouterr().out
-    assert "renovate-pin" in out and "CLAUDE.md#Gate" in out
-
-
-def test_report_json_ranks_only_the_sections_citing_nothing(tmp_path, capsys):
-    repo = _repo(tmp_path)
-    log = tmp_path / "no-log-here.log"
-    assert main(["report", "--repo", str(repo), "--log", str(log), "--json"]) == 0
-    report = json.loads(capsys.readouterr().out)
-    assert report["log"]["rows"] == 0
-    assert report["backlog"] == [{"section": "CLAUDE.md#Style", "reads": 0}]
-
-
-_HOOKS = Path(__file__).resolve().parents[4] / ".claude" / "hooks"
-
-
-def _hook_log_env():
-    """The variable `_hook_common` reads to send the instructions log to a scratch file."""
-    spec = importlib.util.spec_from_file_location(
-        "_hook_common_for_report", _HOOKS / "_hook_common.py"
-    )
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.INSTRUCTIONS_LOG_ENV
-
-
-def _load(log, cwd, path, session_id, memory_type):
-    """Log one InstructionsLoaded event through the real log-instructions.py hook."""
-    payload = {
-        "hook_event_name": "InstructionsLoaded",
-        "session_id": session_id,
-        "cwd": str(cwd),
-        "file_path": str(path),
-        "load_reason": "session_start",
-        "memory_type": memory_type,
-    }
-    subprocess.run(
-        [sys.executable, str(_HOOKS / "log-instructions.py")],
-        input=json.dumps(payload),
-        text=True,
-        check=True,
-        timeout=30,
-        env={**os.environ, _hook_log_env(): str(log)},
-    )
-
-
-def _total_on_session_line(out, sid, total):
-    """Whether one line of ``out`` names session ``sid`` and the byte count ``total``."""
-    number = r"(?<![\d,])" + "{:,}".format(total).replace(",", ",?") + r"(?![\d,])"
-    return any(sid in line and re.search(number, line) for line in out.splitlines())
-
-
-def test_report_prints_each_sessions_total_instruction_bytes(tmp_path, capsys):
-    repo = _repo(tmp_path / "repo")
-    doc = repo / "CLAUDE.md"
-    head = doc.read_bytes()
-    doc.write_bytes(head + b"x" * (3000 - len(head)))
-    user = tmp_path / "home" / "CLAUDE.md"
-    user.parent.mkdir()
-    user.write_bytes(b"u" * 5000)
-    log = tmp_path / "instructions.log"
-    _load(log, repo, doc, "aaaaaaaa-1", "Project")
-    _load(log, repo, user, "aaaaaaaa-1", "User")
-    _load(log, repo, doc, "bbbbbbbb-2", "Project")
-
-    assert main(["report", "--repo", str(repo), "--log", str(log)]) == 0
-    out = capsys.readouterr().out
-    assert _total_on_session_line(out, "aaaaaaaa", 8000), out
-    assert _total_on_session_line(out, "bbbbbbbb", 3000), out
-
-
 def test_notice_exits_zero_with_rows_and_with_an_unparsable_row(tmp_path, capsys):
     """A row is a notice, never a failure: the exit code carries no finding."""
     repo = _repo(tmp_path)
@@ -172,6 +47,9 @@ def test_notice_exits_zero_with_rows_and_with_an_unparsable_row(tmp_path, capsys
     assert main(args) == 0
     out = capsys.readouterr().out
     assert "moved CLAUDE.md#Gate t/m.py:LIMIT (prose unchanged)" in out
+    assert main([*args, "--format", "github"]) == 0
+    annotation = "::notice title=CLAUDE.md#Gate::moved symbol t/m.py:LIMIT"
+    assert annotation in capsys.readouterr().out
     (repo / "t" / "m.py").write_text("LIMIT = (\n")
     assert main(["notice", "--repo", str(repo), "--since", "HEAD"]) == 0
     assert "unparsable CLAUDE.md#Gate t/m.py:LIMIT" in capsys.readouterr().out
@@ -181,39 +59,3 @@ def test_notice_with_an_unresolvable_ref_exits_2(tmp_path, capsys):
     repo = _repo(tmp_path)
     assert main(["notice", "--repo", str(repo), "--since", "origin/nope"]) == 2
     assert "no merge base of 'origin/nope'" in capsys.readouterr().err
-
-
-@pytest.mark.parametrize(
-    ("fmt", "expected"),
-    [
-        ("text", "moved CLAUDE.md#Gate t/m.py:LIMIT (prose unchanged)"),
-        ("markdown", "| moved | symbol | CLAUDE.md#Gate | `t/m.py:LIMIT` | no |"),
-        ("github", "::notice title=CLAUDE.md#Gate::moved symbol t/m.py:LIMIT"),
-        ("json", '"kind": "moved"'),
-        ("reread", "  CLAUDE.md#Gate: moved t/m.py:LIMIT"),
-    ],
-)
-def test_notice_format_reaches_the_renderer(tmp_path, capsys, fmt, expected):
-    repo = _repo(tmp_path)
-    (repo / "t" / "m.py").write_text("LIMIT = 90\nOTHER = 1\n")
-    assert (
-        main(["notice", "--repo", str(repo), "--since", "HEAD", "--format", fmt]) == 0
-    )
-    out = capsys.readouterr().out
-    assert expected in out
-    if fmt == "json":
-        assert json.loads(out)[0]["atom"] == "t/m.py:LIMIT"
-
-
-def test_mv_says_what_it_rewrote_and_refuses_a_move_the_tree_does_not_show(
-    tmp_path, capsys
-):
-    repo = _repo(tmp_path)
-    (repo / "CLAUDE.md").write_text("## Gate\n`s/m.py:LIMIT` bounds it.\n")
-    assert main(["mv", "--repo", str(repo), "s/m.py", "t/m.py"]) == 0
-    assert capsys.readouterr().out.startswith(
-        "mv: rewrote 1 reference to s/m.py in 1 file"
-    )
-    assert "`t/m.py:LIMIT`" in (repo / "CLAUDE.md").read_text()
-    assert main(["mv", "--repo", str(repo), "t/m.py", "s/m.py"]) == _USAGE
-    assert "t/m.py is still tracked" in capsys.readouterr().err

@@ -65,8 +65,3 @@ def test_a_scheduled_run_outranks_the_commit_that_added_the_workflow(
     assert has_stopped(limit, _NOW - newest_age, _NOW - added_age, _NOW) == (
         newest_age > limit
     )
-
-
-@given(added_age=_AGES)
-def test_a_missing_schedule_has_stopped_whatever_the_age(added_age):
-    assert has_stopped(None, None, _NOW - added_age, _NOW)

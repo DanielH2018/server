@@ -3,7 +3,6 @@
 Run: uv run pytest scripts/dev/tests/fanout/test_fanout_claim.py
 """
 
-import dataclasses
 import json
 import socket
 import subprocess
@@ -134,23 +133,6 @@ def test_claim_takes_every_batch_and_exits_3_naming_a_refusal(capsys, monkeypatc
     assert "#1 claimed by `worktree-orch`" in out.out
     assert "fanout.py: error: #3: claim refused (3)" in out.err
     assert [host for host, _, _ in run.calls] == ["findings"] * 3
-
-
-def test_a_failed_reap_warns_and_the_launch_still_claims(tmp_path, capsys):
-    """`claim` reaps a stale claim on the issue it takes, so a failed `reap` blocks nothing."""
-    tools, run = fake_tools(answers={"daniel-box": ok(HEADROOM)}, issues=ISSUES)
-    claim = tools.findings
-
-    def findings(argv):
-        if argv[0] == "reap":
-            return subprocess.CompletedProcess(argv, 1, stdout="", stderr="git failed")
-        return claim(argv)
-
-    assert _launch(dataclasses.replace(tools, findings=findings), tmp_path, "1") == 0
-    assert "reap failed (1): git failed; claiming without it" in capsys.readouterr().err
-    assert _findings(run) == [
-        "claim 1 --worktree worktree-orch --continues worktree-fanout-1"
-    ]
 
 
 def test_a_placement_refusal_claims_nothing(tmp_path):

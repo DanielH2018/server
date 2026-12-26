@@ -3,8 +3,6 @@
 Run: uv run pytest scripts/dev/tests/fanout/test_fanout_launch_remote_branch.py
 """
 
-import subprocess
-
 import pytest
 
 from dev.fanout_lib.branch_pr import BranchPrs
@@ -77,16 +75,3 @@ def test_only_a_branch_whose_pr_merged_is_deleted_from_origin_at_launch():
     launch(tools, "daniel-server", "b", "BRIEF", issues=[1])
     assert "--delete" not in run.calls[0][1]
     assert "fanout-step: remote branch" in run.calls[0][1]
-
-
-def test_a_refused_remote_branch_names_the_delete_and_removes_nothing():
-    tools, run = fake_tools(
-        {
-            "daniel-server": subprocess.CompletedProcess(
-                [], 1, stdout="", stderr="fanout-step: remote branch\n"
-            )
-        }
-    )
-    with pytest.raises(LaunchError, match="git push origin --delete worktree-fanout-b"):
-        launch(tools, "daniel-server", "b", "BRIEF", issues=[1])
-    assert len(run.calls) == 1

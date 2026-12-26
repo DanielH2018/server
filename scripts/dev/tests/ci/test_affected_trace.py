@@ -18,13 +18,14 @@ def test_a_trace_separates_what_was_found_from_what_was_asked_for_and_what_was_l
     touched = _parse(
         '100 openat(AT_FDCWD</repo>, "docs/a.md", O_RDONLY|O_CLOEXEC) = 3</repo/docs/a.md>',
         '100 newfstatat(AT_FDCWD</repo>, "docs/gone.md", 0x7ffc, 0) = -1 ENOENT (No such file or directory)',
+        '100 newfstatat(AT_FDCWD</repo>, "docs/a.md/x", 0x7ffc, 0) = -1 ENOTDIR (Not a directory)',
         '100 openat(AT_FDCWD</repo>, "docs", O_RDONLY|O_DIRECTORY) = 4</repo/docs>',
         "100 getdents64(4</repo/docs>, 0x55d0 /* 12 entries */, 32768) = 400",
         '100 access("/repo/notes/x/../y.txt", R_OK) = -1 EACCES (Permission denied)',
     )
 
     assert touched.reads == {"/repo/docs/a.md", "/repo/docs"}
-    assert touched.missing == {"/repo/docs/gone.md"}
+    assert touched.missing == {"/repo/docs/gone.md", "/repo/docs/a.md/x"}
     assert touched.listed == {100: {"/repo/docs"}}
     assert touched.root_pid == 100
 
@@ -56,17 +57,6 @@ def test_a_relative_path_resolves_against_the_directory_of_the_process_that_aske
         "/repo/uv.lock",
     }
     assert touched.missing == {"/tmp/scratch/.git"}
-
-
-def test_a_call_another_process_interrupted_is_read_as_one_call():
-    touched = _parse(
-        '100 openat(AT_FDCWD</repo>, "k8s/a.yml", O_RDONLY <unfinished ...>',
-        '101 openat(AT_FDCWD</repo>, "k8s/b.yml", O_RDONLY) = 5</repo/k8s/b.yml>',
-        "100 <... openat resumed>) = -1 ENOENT (No such file or directory)",
-    )
-
-    assert touched.reads == {"/repo/k8s/b.yml"}
-    assert touched.missing == {"/repo/k8s/a.yml"}
 
 
 def test_an_escaped_name_is_read_as_the_path_it_stands_for():

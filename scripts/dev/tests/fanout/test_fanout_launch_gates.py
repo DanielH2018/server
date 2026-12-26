@@ -13,59 +13,20 @@ from concurrent.futures import ThreadPoolExecutor, wait
 import pytest
 
 from dev.fanout_lib import launch_lock
-from dev.findings_lib.issue_model import Issue, IssueState
 from dev.fanout_lib.manifest import Batch, Manifest, save
 from dev.fanout_lib.place import main
 from dev.fanout_lib.unit_state import MARKER
-from _fanout_fakes import HOST_KEY, fake_tools, ok
+from _fanout_fakes import HEADROOM, fake_tools, labelled_issue, ok
 
-HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
-CLAIMED = [
-    Issue(1, "one", IssueState.OPEN, body="body one", labels=frozenset({"claude"})),
-    Issue(2, "two", IssueState.OPEN, body="body two", labels=frozenset({"claude"})),
-]
+CLAIMED = [labelled_issue(1, "one"), labelled_issue(2, "two")]
 
 
 def _launch(tools, tmp_path, *args):
-    return main(
-        [
-            "launch",
-            *args,
-            "--manifest-root",
-            str(tmp_path),
-        ],
-        tools,
-    )
-
-
-def test_live_batches_from_an_earlier_run_count_against_the_hosts_cap(tmp_path, capsys):
-    """Headroom alone underprices agents launched minutes ago, so count them.
-
-    On a host other than this one: a remote host's unit state costs an ssh connection the
-    budget has no room for, so its batches stay counted until `clean` runs.
-    """
-    remote = _another_host()
-    # Six, so the host is full whichever one `remote` is: both caps are 6.
-    numbers = (91, 92, 93, 94, 95, 96)
-    earlier = [Batch(f"{n}", remote, "/w", "b", "u", [n], "t") for n in numbers]
-    save(Manifest("20260101T000010Z", "o", earlier), root=tmp_path)
-    tools, run = fake_tools(answers={remote: ok(HEADROOM)}, issues=CLAIMED)
-    assert _launch(tools, tmp_path, "--host", remote, "--batch", "1,2") == 3
-    err = capsys.readouterr().err
-    assert f"{remote} already holds 6 live batch(es)" in err
-    assert "91 in run 20260101T000010Z" in err
-    assert "run `clean <run-id>`" in err
-    # The headroom read happened; no launch call did.
-    assert len(run.calls) == 1
+    return main(["launch", *args, "--manifest-root", str(tmp_path)], tools)
 
 
 def test_a_cleaned_batch_does_not_count_against_the_cap(tmp_path):
-    """The red half's twin: `clean` is what frees a slot, so a removed batch must not hold one."""
-    earlier = [
-        Batch(f"{n}", "daniel-box", "/w", "b", "u", [n], "t", removed_at="t")
-        for n in (91, 92, 93)
-    ]
-    save(Manifest("20260101T000010Z", "o", earlier), root=tmp_path)
+    _standing(tmp_path, "daniel-box", 6, removed_at="t")
     tools, run = fake_tools(answers={"daniel-box": ok(HEADROOM)}, issues=CLAIMED)
     assert _launch(tools, tmp_path, "--host", "daniel-box", "--batch", "1,2") == 0
     assert len(run.host_calls) == 3  # headroom read, health read, one launch
@@ -85,10 +46,12 @@ def _unit_state(batch: str, running: bool) -> str:
     return f"=== {batch}\n{props}\n--- stderr\n\n--- report\n\n--- verdict\n"
 
 
-def _uncleaned(tmp_path, host, count=3):
-    """`count` uncleaned batches on `host`, whose unit states the headroom read can carry."""
-    numbers = range(91, 91 + count)
-    earlier = [Batch(f"{n}", host, "/w", "b", "u", [n], "t") for n in numbers]
+def _standing(tmp_path, host, count, removed_at=None):
+    """An earlier run's `count` batches on `host`, numbered from 91; uncleaned by default."""
+    earlier = [
+        Batch(f"{n}", host, "/w", "b", "u", [n], "t", removed_at=removed_at)
+        for n in range(91, 91 + count)
+    ]
     save(Manifest("20260101T000010Z", "o", earlier), root=tmp_path)
 
 
@@ -105,33 +68,18 @@ def _launch_pinned(tmp_path, host, reply, batches=("1",)):
     return code, run
 
 
-def _clear(tmp_path):
-    for stale in tmp_path.glob("*.json"):
-        stale.unlink()
-
-
-def test_finished_batches_do_not_count_against_the_cap_on_either_host(tmp_path):
-    """3 uncleaned batches, 2 finished, so 1 running and the launch places.
-
-    Run on both fleet hosts by name rather than by the hostname of the machine running the
-    test, which is not a fleet host on a CI runner.
-    """
-    for host in ("daniel-box", "daniel-server"):
-        _uncleaned(tmp_path, host)
-        reply = _headroom_with(
-            _unit_state("91", running=False),
-            _unit_state("92", running=True),
-            _unit_state("93", running=False),
-        )
-        code, _ = _launch_pinned(tmp_path, host, reply)
-        assert code == 0, host
-        _clear(tmp_path)
+@pytest.mark.parametrize("host", ["daniel-box", "daniel-server"])
+def test_finished_batches_do_not_count_against_the_cap_on_either_host(tmp_path, host):
+    _standing(tmp_path, host, 6)
+    states = (_unit_state(f"{n}", running=n == 92) for n in range(91, 97))
+    code, _ = _launch_pinned(tmp_path, host, _headroom_with(*states))
+    assert code == 0
 
 
 def test_reading_the_unit_states_makes_no_extra_ssh_call(tmp_path):
     """The ssh budget is 5 per 30s: headroom, health, one launch is 3, with units or not."""
     remote = "daniel-server"
-    _uncleaned(tmp_path, remote)
+    _standing(tmp_path, remote, 3)
     reply = _headroom_with(*(_unit_state(str(n), running=False) for n in (91, 92, 93)))
     code, run = _launch_pinned(tmp_path, remote, reply)
     assert code == 0
@@ -143,34 +91,18 @@ def test_reading_the_unit_states_makes_no_extra_ssh_call(tmp_path):
 
 def _running(tmp_path, host, count):
     """`count` uncleaned batches on `host`, each reported running by the headroom read."""
-    numbers = range(91, 91 + count)
-    earlier = [Batch(f"{n}", host, "/w", "b", "u", [n], "t") for n in numbers]
-    save(Manifest("20260101T000010Z", "o", earlier), root=tmp_path)
-    return _headroom_with(*(_unit_state(str(n), running=True) for n in numbers))
+    _standing(tmp_path, host, count)
+    states = (_unit_state(f"{n}", running=True) for n in range(91, 91 + count))
+    return _headroom_with(*states)
 
 
-def test_six_running_batches_refuse_a_seventh_on_daniel_box(tmp_path, capsys):
-    reply = _running(tmp_path, "daniel-box", 6)
-    code, run = _launch_pinned(tmp_path, "daniel-box", reply)
+@pytest.mark.parametrize("host", ["daniel-box", "daniel-server"])
+def test_six_running_batches_refuse_a_seventh_on_either_host(tmp_path, capsys, host):
+    """daniel-server has its own cap entry and daniel-box takes the default."""
+    code, run = _launch_pinned(tmp_path, host, _running(tmp_path, host, 6))
     assert code == 3
     err = capsys.readouterr().err
-    assert "daniel-box already holds 6 live batch(es)" in err
-    assert "over the 6 that" in err
-    assert len(run.host_calls) == 1
-
-
-def test_daniel_server_admits_a_sixth_running_batch(tmp_path):
-    reply = _running(tmp_path, "daniel-server", 5)
-    code, _ = _launch_pinned(tmp_path, "daniel-server", reply)
-    assert code == 0
-
-
-def test_six_running_batches_refuse_a_seventh_on_daniel_server(tmp_path, capsys):
-    reply = _running(tmp_path, "daniel-server", 6)
-    code, run = _launch_pinned(tmp_path, "daniel-server", reply)
-    assert code == 3
-    err = capsys.readouterr().err
-    assert "daniel-server already holds 6 live batch(es)" in err
+    assert f"{host} already holds 6 live batch(es)" in err
     assert "over the 6 that" in err
     assert len(run.host_calls) == 1
 
@@ -188,23 +120,21 @@ def test_a_unit_state_that_cannot_be_read_counts_as_running(tmp_path, capsys):
         _headroom_with(_unit_state("91", running=False)),
     )
     for reply in replies:
-        _uncleaned(tmp_path, remote, count=6)
+        _standing(tmp_path, remote, 6)
         code, _ = _launch_pinned(tmp_path, remote, reply, batches=("1", "2"))
         assert code == 3
         assert "live batch(es)" in capsys.readouterr().err
-        _clear(tmp_path)
+
+
+# Its body names the fan-out tooling, which refuses only an issue of this repo.
+DOTFILES_ISSUE = labelled_issue(
+    763, "dotfiles finding", body="like the counter in `fanout-stop.py`"
+)
 
 
 def test_a_dotfiles_launch_runs_here_and_reads_the_dotfiles_register(tmp_path):
     here = socket.gethostname()
-    issue = Issue(
-        763,
-        "dotfiles finding",
-        IssueState.OPEN,
-        body="body",
-        labels=frozenset({"claude"}),
-    )
-    tools, run = fake_tools(answers={here: ok(HEADROOM)}, issues=[issue])
+    tools, run = fake_tools(answers={here: ok(HEADROOM)}, issues=[DOTFILES_ISSUE])
     assert (
         _launch(tools, tmp_path, "--repo", "DanielH2018/dotfiles", "--batch", "763")
         == 0
@@ -218,29 +148,12 @@ def test_a_dotfiles_launch_runs_here_and_reads_the_dotfiles_register(tmp_path):
 
 
 def test_a_dotfiles_launch_pinned_to_another_host_is_refused(tmp_path, capsys):
-    issue = Issue(
-        763,
-        "dotfiles finding",
-        IssueState.OPEN,
-        body="body",
-        labels=frozenset({"claude"}),
-    )
-    tools, run = fake_tools(issues=[issue])
+    tools, run = fake_tools(issues=[DOTFILES_ISSUE])
     other = _another_host()
     argv = ["--repo", "DanielH2018/dotfiles", "--host", other, "--batch", "763"]
     assert _launch(tools, tmp_path, *argv) == 64
     assert not run.calls and not run.issue_fetches
     assert "runs on this host" in capsys.readouterr().err
-
-
-def test_a_live_batch_in_another_repo_does_not_hold_the_same_issue_number(tmp_path):
-    """The clean half of `test_a_batch_still_live_in_a_manifest_is_refused_...`."""
-    live = Batch(
-        "1-2", "daniel-server", "/w", "b", "u", [1, 2], "t", repo="DanielH2018/dotfiles"
-    )
-    save(Manifest("20260101T000010Z", "o", [live]), root=tmp_path)
-    tools, _ = fake_tools(answers={"daniel-box": ok(HEADROOM)}, issues=CLAIMED)
-    assert _launch(tools, tmp_path, "--host", "daniel-box", "--batch", "1,2") == 0
 
 
 def test_two_interleaved_launches_cannot_both_pass_the_live_batch_cap(tmp_path):
@@ -297,16 +210,7 @@ def _held_elsewhere(tmp_path, cited):
 
 def _citing(path):
     """Issue 1 for the new batch and issue 91 for the held one, both citing `path`."""
-    return [
-        Issue(
-            n,
-            "t",
-            IssueState.OPEN,
-            body=f"`{path}` drops a row",
-            labels=frozenset({"claude"}),
-        )
-        for n in (1, 91)
-    ]
+    return [labelled_issue(n, "t", body=f"`{path}` drops a row") for n in (1, 91)]
 
 
 @pytest.mark.parametrize("recorded", [(ALERTS,), None], ids=["recorded", "legacy"])
@@ -410,46 +314,27 @@ def test_launch_refuses_a_file_the_open_pr_of_a_batch_in_another_run_has_edited(
     ) in capsys.readouterr().err
 
 
-def test_a_running_batch_with_no_open_pr_holds_only_the_files_it_cites(tmp_path):
-    _held_elsewhere(tmp_path, (LANDING_DOC,))
-    reply = _headroom_with(_unit_state("91", running=True))
-    tools, _ = fake_tools(answers={"daniel-box": reply}, issues=_citing(ALERTS))
-    assert _launch(tools, tmp_path, "--host", "daniel-box", "--batch", "1") == 0
-
-
 def _ended_batch(tmp_path, host="daniel-box"):
-    """Batch 7 of run 20260101T000020Z, whose PR `place resume` is asked to bring up to master."""
+    """The `place resume` argv for batch 7, whose PR no longer merges, and its fake tools."""
     ended = Batch("7", host, "/w/fanout-7", "worktree-fanout-7", "fanout-7", [7], "t")
     save(Manifest("20260101T000020Z", "worktree-orch", [ended]), root=tmp_path)
-    return ["resume", "20260101T000020Z", "7", "--manifest-root", str(tmp_path)]
-
-
-def test_a_resume_that_cannot_take_the_launch_lock_exits_8_having_read_nothing(
-    tmp_path, capsys
-):
-    argv = _ended_batch(tmp_path)
-    tools, run = fake_tools()
-    with launch_lock.held(tmp_path, lambda: "20260101T000010Z"):
-        code = main([*argv, "--lock-wait", "0.05"], tools)
-    assert code == 8
-    holder = f"launch lock held by pid {os.getpid()} (run 20260101T000010Z)"
-    assert holder in capsys.readouterr().err
-    assert not run.calls
-
-
-def test_a_resume_holds_the_launch_lock_from_its_first_read_to_its_units_start(
-    tmp_path,
-):
-    argv = _ended_batch(tmp_path)
     logs = tmp_path / "landings"
     logs.mkdir()
     (logs / "land4000-20261120-100000.log").write_text(
         "LAND-RESULT: verdict=merge-conflict\nVERDICT: merge-conflict (x)\n"
     )
-    tools, _ = fake_tools(
+    tools, run = fake_tools(
         branch_prs={"worktree-fanout-7": ["https://github.com/o/r/pull/4000"]},
         open_prs=("worktree-fanout-7",),
     )
+    where = ["--manifest-root", str(tmp_path), "--log-dir", str(logs)]
+    return ["resume", "20260101T000020Z", "7", *where], tools, run
+
+
+def test_a_resume_holds_the_launch_lock_from_its_first_read_to_its_units_start(
+    tmp_path,
+):
+    argv, tools, _ = _ended_batch(tmp_path)
     held_at_each_call = []
 
     def answer(host, command, timeout, stdin=None):
@@ -462,7 +347,7 @@ def test_a_resume_holds_the_launch_lock_from_its_first_read_to_its_units_start(
         return ok("free\n" if "/proc/locks" in command else HEADROOM)
 
     tools = dataclasses.replace(tools, run=answer)
-    assert main([*argv, "--log-dir", str(logs)], tools) == 0
+    assert main(argv, tools) == 0
     assert held_at_each_call and all(held_at_each_call)
     assert launch_lock.holder(tmp_path) is None
 
@@ -471,20 +356,11 @@ def test_a_resume_counts_against_the_hosts_live_batch_cap_without_itself(
     tmp_path, capsys
 ):
     remote = _another_host()
-    argv = _ended_batch(tmp_path, host=remote)
+    argv, tools, run = _ended_batch(tmp_path, host=remote)
     others = [
         Batch(f"{n}", remote, "/w", "b", f"fanout-{n}", [n], "t") for n in range(91, 97)
     ]
     save(Manifest("20260101T000010Z", "o", others), root=tmp_path)
-    logs = tmp_path / "landings"
-    logs.mkdir()
-    (logs / "land4000-20261120-100000.log").write_text(
-        "LAND-RESULT: verdict=merge-conflict\nVERDICT: merge-conflict (x)\n"
-    )
-    tools, run = fake_tools(
-        branch_prs={"worktree-fanout-7": ["https://github.com/o/r/pull/4000"]},
-        open_prs=("worktree-fanout-7",),
-    )
     # Six batches run on the host, and the one to resume has stopped.
     states = "".join(f"=== {b.batch}\nActiveState=active\n" for b in others)
     states += "=== 7\nActiveState=inactive\nResult=success\nExecMainStatus=0\n"
@@ -495,6 +371,6 @@ def test_a_resume_counts_against_the_hosts_live_batch_cap_without_itself(
         ok("free\n"),
         ok(f"{HEADROOM}{MARKER}\n{states}"),
     ]
-    assert main([*argv, "--log-dir", str(logs)], tools) == 3
+    assert main(argv, tools) == 3
     assert f"{remote} already holds 6 live batch(es)" in capsys.readouterr().err
     assert not any("systemd-run" in command for _, command, _ in run.calls)

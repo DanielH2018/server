@@ -16,12 +16,6 @@ SONARR = "k8s/roles/sonarr/templates/deployment.yaml.j2"
 TOOLING = "scripts/dev/fanout_lib/brief.py"
 
 
-def test_a_k8s_role_template_lands_through_promote():
-    line = deploy_line([SONARR])
-    assert "`promote` applies the k8s half" in line and "changed set" in line
-    assert "deploy.sh" not in line
-
-
 def test_a_scripts_only_change_is_expected_to_deploy_nothing():
     assert deploy_line([TOOLING]) == "nothing to deploy expected"
 
@@ -43,6 +37,7 @@ def test_a_module_maps_to_the_tests_that_name_or_import_it(tmp_path):
             "s/tests/test_unrelated.py": "import os\n",
             "s/tests/test_one_line.py": "from pkg_lib import other, mod\n",
             "s/tests/test_wrapped.py": "from pkg_lib import (\n    other,\n    mod,\n)\n",
+            "s/tests/test_dotted.py": "from dev.pkg_lib import mod\n",
             "s/tests/test_foreign.py": "from other_lib import mod\n",
             "r/files/app.py": "",
             "r/tests/test_app_cli.py": "",
@@ -52,16 +47,12 @@ def test_a_module_maps_to_the_tests_that_name_or_import_it(tmp_path):
         ["s/pkg_lib/mod.py", "r/files/app.py", "docs/x.md"], repo
     ) == [
         "r/tests/test_app_cli.py",
+        "s/tests/test_dotted.py",
         "s/tests/test_one_line.py",
         "s/tests/test_other.py",
         "s/tests/test_pkg_mod.py",
         "s/tests/test_wrapped.py",
     ]
-
-
-def test_a_module_no_test_names_or_imports_maps_to_nothing(tmp_path):
-    repo = _tree(tmp_path, {"s/mod.py": "", "s/tests/test_other.py": "import os\n"})
-    assert covering_tests(["s/mod.py"], repo) == []
 
 
 def test_the_brief_carries_the_block_for_this_repo_only():

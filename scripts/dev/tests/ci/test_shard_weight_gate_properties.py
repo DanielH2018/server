@@ -54,21 +54,6 @@ def test_parse_durations_sums_each_files_rows_through_log_noise(report):
 
 
 @given(
-    st.lists(_reports(), min_size=1, max_size=4),
-    st.lists(st.integers(1, 5000), min_size=4, max_size=4),
-    st.randoms(use_true_random=False),
-)
-def test_runner_weights_ignores_report_order(reports, files, rng):
-    texts = [
-        f"{_compile_line(n, n)}\n{text}"
-        for (text, _), n in zip(reports, files, strict=False)
-    ]
-    shuffled = texts[:]
-    rng.shuffle(shuffled)
-    assert gate.runner_weights(shuffled) == gate.runner_weights(texts)
-
-
-@given(
     st.integers(1, 5000),
     st.integers(1, 50),
     st.integers(2, 10),

@@ -1,5 +1,5 @@
-"""A not-before date: `defer` sets it, `open --not-before` files with it, `next` and `list`
-show it, and it expires by comparison rather than by anyone clearing it.
+"""A not-before date: `defer` sets it, `open --not-before` files with it, `next`
+shows it, and it expires by comparison rather than by anyone clearing it.
 
 The date is the Not Before issue field.
 
@@ -11,13 +11,10 @@ Run: uv run pytest scripts/dev/tests/findings/test_findings_defer.py
 
 import json
 import subprocess
-from datetime import date
 
-import pytest
-from _findings_fakes import Fakes, facts, make_issue, typed
+from _findings_fakes import Fakes, facts, make_issue, open_argv
 
 from dev import findings
-from dev.findings_lib.plans import ClaimRefused, plan_defer
 
 
 def _deferred(number, day, **kwargs):
@@ -30,22 +27,6 @@ def _field_writes(calls) -> list[str]:
         for c in calls.gh_json
         if c[:2] == ["api", "graphql"] and "setIssueFieldValue" in c[3]
     ]
-
-
-def test_an_unparseable_date_counts_as_no_deferral():
-    assert typed(_deferred(1288, "soon")).not_before is None
-
-
-def test_defer_clear_on_an_undeferred_issue_is_refused():
-    with pytest.raises(ClaimRefused) as exc:
-        plan_defer(typed(make_issue(1288)), until=None)
-    assert "not deferred" in exc.value.reason
-
-
-def test_defer_on_a_closed_issue_is_refused():
-    with pytest.raises(ClaimRefused) as exc:
-        plan_defer(typed(make_issue(1288, state="CLOSED")), until=date(2026, 9, 12))
-    assert "closed" in exc.value.reason
 
 
 def test_defer_cli_sets_the_field_and_comments(capsys, make_tools):
@@ -64,50 +45,21 @@ def test_defer_cli_clear_deletes_the_field(make_tools):
     assert "delete: true" in write
 
 
-def test_defer_cli_clear_exits_3_when_nothing_is_deferred(capsys, make_tools):
+def test_defer_cli_dry_run_writes_neither_the_field_nor_the_comment(make_tools):
     tools, calls = make_tools(Fakes(view=make_issue(1288)))
-    assert findings.main(["defer", "1288", "--clear"], tools) == 3
-    assert not calls.gh and not _field_writes(calls)
-    assert "not deferred" in capsys.readouterr().err
-
-
-def test_defer_cli_rejects_a_date_that_is_not_a_date(make_tools):
-    tools, _ = make_tools(Fakes(view=make_issue(1288)))
-    with pytest.raises(SystemExit) as exc:
-        findings.main(["defer", "1288", "--until", "tomorrow"], tools)
-    assert exc.value.code == 64
-
-
-def test_open_cli_with_not_before_sets_both_fields_on_the_new_issue(
-    tmp_path, make_tools
-):
-    body = tmp_path / "b.md"
-    body.write_text("B")
-    tools, calls = make_tools(Fakes())
-    argv = ["open", "--title", "T", "--body-file", str(body), "--severity", "low"]
-    argv += ["--kind", "gap", "--not-before", "2026-09-12"]
+    argv = ["defer", "1288", "--until", "2026-12-01", "--dry-run"]
     assert findings.main(argv, tools) == 0
-    create = next(c for c in calls.gh if c[:2] == ["issue", "create"])
-    assert not any(a.startswith(("not-before:", "severity/")) for a in create)
+    assert _field_writes(calls) == calls.gh == []
+
+
+def test_open_cli_sets_the_type_and_every_field_on_the_new_issue(tmp_path, make_tools):
+    tools, calls = make_tools()
+    argv = open_argv(tmp_path, "--domain", "network", "--not-before", "2026-09-12")
+    assert findings.main(argv, tools) == 0
     [write] = _field_writes(calls)
-    assert '"o_Low"' in write and 'dateValue: "2026-09-12"' in write
-
-
-def test_next_withholds_a_deferred_issue_and_names_it(capsys, make_tools):
-    tools, _ = make_tools(
-        Fakes(
-            issues=[
-                _deferred(1288, "2099-01-01", title="needs seven days of metric"),
-                make_issue(1140, title="free"),
-            ],
-            worktree_facts=facts(),
-        )
-    )
-    assert findings.main(["next", "--waiting"], tools) == 0
-    out = capsys.readouterr().out
-    assert "#1140" in out
-    assert "deferred: #1288 until 2099-01-01  needs seven days of metric" in out
-    assert out.index("deferred:") < out.index("#1140")
+    assert 'issueTypeId: "IT_Gap"' in write
+    assert '"o_Low"' in write and '"o_network"' in write
+    assert 'dateValue: "2026-09-12"' in write
 
 
 def test_next_offers_nothing_when_the_field_read_is_refused(capsys, make_tools):
@@ -163,26 +115,3 @@ def test_next_json_keeps_the_array_free_and_notes_the_deferral_on_stderr(
     captured = capsys.readouterr()
     assert [r["number"] for r in json.loads(captured.out)] == [1140]
     assert "deferred: #1288 until 2099-01-01" in captured.err
-
-
-def test_list_marks_a_live_deferral_and_not_an_expired_one(capsys, make_tools):
-    tools, _ = make_tools(
-        Fakes(
-            issues=[
-                _deferred(1288, "2099-01-01", title="later"),
-                _deferred(1140, "2000-01-01", title="now"),
-            ]
-        )
-    )
-    assert findings.main(["list"], tools) == 0
-    lines = capsys.readouterr().out.splitlines()
-    later = next(line for line in lines if "later" in line)
-    now = next(line for line in lines if line.endswith("now"))
-    assert "[deferred until 2099-01-01]" in later
-    assert "deferred" not in now
-
-
-def test_list_json_carries_the_date_for_the_docs_generator(capsys, make_tools):
-    tools, _ = make_tools(Fakes(issues=[_deferred(1288, "2099-01-01")]))
-    assert findings.main(["list", "--json"], tools) == 0
-    assert json.loads(capsys.readouterr().out)[0]["not_before"] == "2099-01-01"

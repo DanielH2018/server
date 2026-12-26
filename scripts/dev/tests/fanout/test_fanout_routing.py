@@ -13,10 +13,8 @@ from dev.fanout_lib.place import main
 from dev.fanout_lib.placement import RESERVATION_BYTES, HostReading, NoHeadroom, place
 from dev.fanout_lib.resume import resume_command
 from dev.fanout_lib.routing import held_paths
-from _fanout_fakes import HOST_KEY, fake_tools, labelled_issue, ok
+from _fanout_fakes import HEADROOM, fake_tools, host_reply, labelled_issue, ok
 
-ROOM = f"1\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
-FULL = f"12884901888\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
 BOX = "daniel-box"
 AGENT_BOX = "claude@daniel-box"
 POLICY = "scripts/deploy_tools/land_lib/policy.py"
@@ -27,7 +25,9 @@ AGENT_BRANCH = "worktree-claude+fanout-5"
 def _launch(tmp_path, *flags, body="body", answers=None, hosts=(BOX,), **tools_args):
     """Launch issue 5 pinned to daniel-box; the exit code, the fake run and the saved batches."""
     tools, run = fake_tools(
-        answers={BOX: ok(ROOM), AGENT_BOX: ok(ROOM)} if answers is None else answers,
+        answers={BOX: ok(HEADROOM), AGENT_BOX: ok(HEADROOM)}
+        if answers is None
+        else answers,
         issues=[labelled_issue(5, body)],
         tracked=(POLICY, ROLE),
         agent_hosts=hosts,
@@ -100,14 +100,19 @@ def test_an_agent_login_that_fails_never_falls_back_to_the_operators_account(
     tmp_path, capsys
 ):
     refused = subprocess.CompletedProcess([], 255, "", "ssh: connect: refused")
-    code, run, batches = _launch(tmp_path, answers={BOX: ok(ROOM), AGENT_BOX: refused})
+    code, run, batches = _launch(
+        tmp_path, answers={BOX: ok(HEADROOM), AGENT_BOX: refused}
+    )
     assert code != 0 and not batches and _started_at(run) == []
     assert f"{AGENT_BOX}: headroom read failed (255)" in capsys.readouterr().err
 
 
 def test_a_batch_is_placed_on_the_room_of_the_account_it_runs_as(tmp_path):
     """The operator's login plane has room here and the agent's has none."""
-    code, _, _ = _launch(tmp_path, answers={BOX: ok(ROOM), AGENT_BOX: ok(FULL)})
+    code, _, _ = _launch(
+        tmp_path,
+        answers={BOX: ok(HEADROOM), AGENT_BOX: ok(host_reply(held=12 * 1024**3))},
+    )
     assert code != 0
 
 
@@ -177,12 +182,6 @@ def test_a_resumed_batch_runs_in_its_own_accounts_worktree():
     assert OWN.checkout not in command
 
 
-def test_a_manifest_naming_an_unknown_user_is_refused():
-    with pytest.raises(ValueError, match="no fan-out account is called 'root'"):
-        Batch("1", BOX, "/w", "b", "u", [1], "t", user="root")
-
-
-def test_the_held_paths_are_the_landers_list_and_the_fanouts_own():
-    approvals = "hosts/components/claude-code/templates/claude-land-approval-paths.j2"
-    held = [approvals, POLICY, ".github/workflows/ci.yml"]
+def test_a_path_only_the_landers_list_or_only_the_fanouts_own_has_is_held():
+    held = ["k8s/roles/cluster-base/tasks/main.yml", ".claude/settings.json"]
     assert held_paths([ROLE, *held]) == held

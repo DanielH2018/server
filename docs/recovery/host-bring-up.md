@@ -39,8 +39,7 @@ OS/hardware steps around the script that those don't.
 ```bash
 git config --global user.name  "your_username"
 git config --global user.email "your_email@example.com"
-git config --global credential.helper store
-git clone https://github.com/DanielH2018/server.git   # use a GitHub PAT as the password
+git clone https://github.com/DanielH2018/server.git   # public, so no login
 ```
 
 Clone it to **`/home/<user>/server`, as the user named by `sys_user`** (`ubuntu`, in

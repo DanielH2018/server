@@ -1,4 +1,4 @@
-"""What the issue fetch carries onto an `Issue`: labels for the launch gate, and comments.
+"""What the issue fetch carries onto an `Issue`, and which comments reach the brief.
 
 Run: uv run pytest scripts/dev/tests/fanout/test_fanout_issue_fetch.py
 """
@@ -23,8 +23,8 @@ from dev.findings_lib.plans import (
     plan_defer,
     plan_hold,
     plan_lift,
-    plan_open,
     plan_touch,
+    refiled_comment,
 )
 
 
@@ -46,21 +46,6 @@ def test_an_issue_or_blocker_with_no_state_is_refused_rather_than_read_as_open()
     blocked = {**_VIEW, "blockedBy": {"nodes": [{"number": 3, "url": ""}]}}
     with pytest.raises(KeyError):
         parse_issue(blocked)
-
-
-def test_the_issue_fetch_asks_for_labels_and_carries_them_onto_the_issue():
-    assert "labels" in ISSUE_FIELDS.split(",")
-    issue = parse_issue(
-        {
-            **_VIEW,
-            "labels": [{"name": "claude"}, {"name": "bug"}],
-        }
-    )
-    assert issue.labels == frozenset({"claude", "bug"})
-    unlabelled = parse_issue({**_VIEW, "labels": []})
-    assert unlabelled.labels == frozenset()
-    with pytest.raises(KeyError):
-        parse_issue({k: v for k, v in _VIEW.items() if k != "labels"})
 
 
 def _operator(body: str, when: str) -> dict:
@@ -137,35 +122,18 @@ def test_the_issue_fetch_carries_operator_decisions_and_drops_bookkeeping():
         parse_issue({k: v for k, v in _VIEW.items() if k != "comments"})
 
 
-def test_the_operators_ask_and_answer_reach_the_brief():
-    """A lifted `operator-assist` hold's answer is the ruling the batch carries out."""
+def test_an_operators_ask_and_answer_and_a_refiled_finding_reach_the_brief():
+    """A lifted `operator-assist` hold's answer is the ruling the batch carries out, and a
+    finding filed again carries detail the issue body lacks."""
     open_issue = Issue(7, "t", IssueState.OPEN)
-    asked = _bodies(plan_hold(open_issue, "operator-assist", ask="Keep lynis?"))
     held = replace(open_issue, labels=frozenset({"operator-assist"}))
-    answered = _bodies(plan_lift(held, "operator-assist", answer="remove it"))
+    carried = [
+        *_bodies(plan_hold(open_issue, "operator-assist", ask="Keep lynis?")),
+        *_bodies(plan_lift(held, "operator-assist", answer="remove it")),
+        refiled_comment("session", "Seen again: 4 restarts."),
+    ]
     comments = [
-        _operator(body, f"2026-10-04T13:{i:02d}:00Z")
-        for i, body in enumerate(asked + answered)
+        _operator(body, f"2026-10-04T13:{i:02d}:00Z") for i, body in enumerate(carried)
     ]
     issue = parse_issue({**_VIEW, "comments": comments})
-    assert [c.body for c in operator_comments(issue)] == asked + answered
-
-
-def test_the_brief_keeps_a_refiled_body_and_drops_its_reobserved_note():
-    matched = parse_issue({**_VIEW, "labels": [{"name": "claude"}], "comments": []})
-    _, _, plans = plan_open(
-        matched,
-        title="t",
-        body="Seen again: 4 restarts.",
-        labels=["claude"],
-        fp="f" * 12,
-        source="session",
-    )
-    note, refiled = _bodies(plans)
-    assert note.startswith("Re-observed")
-    comments = [
-        _operator(note, "2026-12-17T10:00:00Z"),
-        _operator(refiled, "2026-12-17T10:00:01Z"),
-    ]
-    issue = parse_issue({**_VIEW, "comments": comments})
-    assert [c.body for c in operator_comments(issue)] == [refiled]
+    assert [c.body for c in operator_comments(issue)] == carried

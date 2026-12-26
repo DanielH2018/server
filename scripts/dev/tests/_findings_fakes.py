@@ -21,6 +21,7 @@ import re
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 
 from dev.findings_lib.issue_model import DOMAINS, LABELS, Issue, parse_issue
 from dev.fanout_lib.batch_holds import BatchHold
@@ -104,6 +105,14 @@ def make_issue(
     }
 
 
+def open_argv(tmp_path: Path, *flags: str, body: str = "B") -> list[str]:
+    """`open` argv for a low gap titled `T`, whose body file holds ``body``, then ``flags``."""
+    path = tmp_path / "b.md"
+    path.write_text(body)
+    argv = "open --title T --severity low --kind gap --body-file".split()
+    return [*argv, str(path), *flags]
+
+
 def typed(raw: dict) -> Issue:
     """``raw``, a gh issue object such as `make_issue` builds, parsed into an `Issue`.
 
@@ -147,7 +156,6 @@ class Fakes:
     issues: list[dict] = field(default_factory=list)
     labels: set[str] | None = None
     view: dict | None = None
-    # Answers the `pr list` key, for Task 5's `next`.
     prs: list[dict] = field(default_factory=list)
     url: str = CREATED_URL
     # Left None it asserts: the default 'no worktrees, git ok' would make every claim read stale.

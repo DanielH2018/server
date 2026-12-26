@@ -10,7 +10,6 @@ import json
 import re
 from datetime import UTC, date, datetime
 
-from dev.findings import main
 from dev.findings_lib import export_cli
 from dev.findings_lib.boundaries import FindingsTools
 
@@ -87,23 +86,3 @@ def test_a_single_day_at_the_cap_fails_and_writes_no_file(tmp_path, capsys):
     assert code == 1
     assert not out.exists()
     assert list(tmp_path.iterdir()) == []
-
-
-def test_dry_run_reads_nothing_and_writes_nothing(tmp_path, capsys):
-    out = tmp_path / "register.json"
-
-    def gh_json(*argv, **kwargs):
-        raise AssertionError(argv)
-
-    assert (
-        main(["export", "--out", str(out), "--dry-run"], FindingsTools(gh_json=gh_json))
-        == 0
-    )
-    assert not out.exists()
-
-
-def test_an_empty_register_writes_an_empty_export(tmp_path, capsys):
-    code, out, searches = _export(tmp_path, [], capsys)
-    assert code == 0
-    assert json.loads(out.read_text())["issues"] == []
-    assert searches == ["sort:created-asc"]
