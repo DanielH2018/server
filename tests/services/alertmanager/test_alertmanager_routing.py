@@ -74,6 +74,7 @@ ROUTED = [
         "edge.yaml",
         [
             "CertExpiringSoon/traefik",
+            "LanCannotReachEdge/traefik",
         ],
     ),
     (

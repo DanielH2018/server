@@ -182,6 +182,22 @@ Traefik serves a certificate that expires within 14 days, so its ACME renewal ha
 - Read Traefik's log for the ACME error.
 - Run `uv run scripts/diagnostics/probe.py cert <host>` for the chain Traefik serves.
 
+### `LanCannotReachEdge`
+
+daniel-pi asks the shared ingress address (`k3s_metallb_ingress_vip`) once a minute. At least 10
+of its last 15 checks got no answer, while Traefik's check inside the cluster passed. A device in
+the house then waits or fails on every `.local.` page. Pi-hole's own shared address can fail the
+same way.
+
+- From another machine on the LAN, run `ip neigh show <address>` after a failed request. The
+  hardware address it prints is the network card that answered.
+- On daniel-box, compare it with `ip -br link`. While the cable is in, only the wired card may
+  answer for the shared addresses. If the WiFi card does, take it down with
+  `sudo ip link set <wifi card> down`.
+- If the wired card answered, read its link and errors with `ip -s link show <wired card>`, then
+  the MetalLB speaker's log on daniel-box.
+- If other machines on the LAN reach the address, the fault is daniel-pi's own link.
+
 ### `IngressProbeFailedCritical`
 
 The `blackbox_exporter` probe of a home-critical ingress route has failed for 2 minutes.
