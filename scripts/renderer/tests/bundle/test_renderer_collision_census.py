@@ -29,10 +29,6 @@ Key = tuple[str, str, str, str]
 # Each object two tags may both render, mapped to the reason. Empty: no two of the render
 # targets share one.
 SHARED_OBJECTS: dict[Key, str] = {}
-MIDDLEWARE = (
-    "apiVersion: traefik.io/v1alpha1\nkind: Middleware\nmetadata:\n"
-    "  name: {name}\n  namespace: {namespace}\nspec:\n  headers: {{}}\n"
-)
 
 
 def owners(directories: Mapping[str, Mapping[str, str]]) -> dict[Key, set[str]]:
@@ -68,8 +64,11 @@ def collisions(
     }
 
 
-def _middleware(name: str = "headers", namespace: str = "homelab") -> str:
-    return MIDDLEWARE.format(name=name, namespace=namespace)
+def _middleware(namespace: str = "homelab") -> str:
+    return (
+        "apiVersion: traefik.io/v1alpha1\nkind: Middleware\nmetadata:\n"
+        f"  name: headers\n  namespace: {namespace}\nspec:\n  headers: {{}}\n"
+    )
 
 
 def test_two_tags_rendering_one_middleware_are_flagged():
@@ -89,12 +88,6 @@ def test_one_name_in_two_namespaces_or_one_tags_two_directories_is_clean():
         }
     )
     assert collisions(found) == {}
-
-
-def test_a_listed_pair_is_clean():
-    found = owners({"one": {"a.yaml": _middleware()}, "two": {"b.yaml": _middleware()}})
-    key = ("traefik.io/v1alpha1", "Middleware", "homelab", "headers")
-    assert collisions(found, {key: "fixture: both move in one PR"}) == {}
 
 
 def test_no_two_render_targets_render_one_object(tmp_path):

@@ -71,25 +71,17 @@ def test_an_edit_outside_homelab_tools_pins_moves_no_stamp_entry(tmp_path):
     assert bootstrap_kit.tree_stamp(tree) == before
 
 
-def test_the_kit_pins_name_the_three_files_the_offline_branch_checks():
-    pins = kit_pins(SCRIPT_TEXT, "amd64")
-    assert set(pins) == {
-        "install.sh",
-        NFPM_ARCHIVE,
-        "uv-x86_64-unknown-linux-gnu.tar.gz",
-    }
-    assert pins["install.sh"][1] == bootstrap_kit.script_value(
-        SCRIPT_TEXT, "K3S_INSTALL_SHA256"
-    )
-    assert all(len(sha256) == 64 for _, sha256 in pins.values())
-
-
-def test_the_arm64_kit_pins_name_the_arm64_archives_at_their_own_digests():
+def test_each_architectures_kit_pins_name_its_archives_at_their_own_digests():
     amd64, arm64 = (
         kit_pins(SCRIPT_TEXT, "amd64"),
         kit_pins(SCRIPT_TEXT, "arm64"),
     )
 
+    assert set(amd64) == {
+        "install.sh",
+        NFPM_ARCHIVE,
+        "uv-x86_64-unknown-linux-gnu.tar.gz",
+    }
     assert set(arm64) == {
         "install.sh",
         NFPM_ARCHIVE.replace("x86_64", "arm64"),
@@ -97,7 +89,7 @@ def test_the_arm64_kit_pins_name_the_arm64_archives_at_their_own_digests():
     }
     assert arm64["install.sh"] == amd64["install.sh"]
     assert {s for _, s in arm64.values()} & {s for _, s in amd64.values()} == {
-        amd64["install.sh"][1]
+        bootstrap_kit.script_value(SCRIPT_TEXT, "K3S_INSTALL_SHA256")
     }
 
 

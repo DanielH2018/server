@@ -6,43 +6,11 @@ Every case runs over a real localhost socket, because `flux_job_connect.refused`
 Run: uv run pytest scripts/renderer/tests/flux_jobs/test_flux_job_verify.py
 """
 
-import http.server
 import socket
-import threading
 
 import pytest
 
 import flux_job_verify
-
-
-class _Status(http.server.BaseHTTPRequestHandler):
-    status = 200
-
-    def do_GET(self):
-        self.send_response(self.status)
-        self.send_header("Content-Length", "0")
-        self.end_headers()
-
-    def log_message(self, format, *args):
-        pass
-
-
-@pytest.fixture
-def serve():
-    """Starts a server answering every GET with a status, and shuts each down after the test."""
-    servers = []
-
-    def start(status: int) -> str:
-        handler = type("Handler", (_Status,), {"status": status})
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        servers.append(server)
-        return f"http://127.0.0.1:{server.server_address[1]}/"
-
-    yield start
-    for server in servers:
-        server.shutdown()
-        server.server_close()
 
 
 @pytest.fixture

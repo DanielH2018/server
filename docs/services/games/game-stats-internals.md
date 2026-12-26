@@ -99,5 +99,6 @@ script and `stats_lib.py` with `role_scripts`. The scripts never pass through Ji
 Because the ConfigMap is part of the render, a script edit changes the render. The
 `checksum/restart` that the renderer stamps hashes the ConfigMap into the pod that mounts it.
 `scripts/renderer/tests/manifests/test_renderer_game_stats_restart.py` is the guard: the
-ConfigMap carries both keys the pod imports, the pod runs the entry script from the mount,
-and an edit to either file moves the pod's `checksum/restart`.
+ConfigMap carries both keys the pod imports, and the pod runs the entry script from the mount.
+`scripts/renderer/tests/manifests/test_renderer_restart_properties.py` holds that an edit
+to a mounted ConfigMap moves the pod's `checksum/restart`.

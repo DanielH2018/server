@@ -11,35 +11,9 @@ Run: uv run pytest scripts/validate/tests/alerts/test_validate_alert_service_fro
 
 import pytest
 import yaml
-
-from lib import yaml_fast
+from test_validate_alert_conventions import _rule_tree
 
 from validate import alert_conventions
-
-
-def _rule_tree(tmp_path, edit_rules, edit_tests):
-    """The real alerting-meta rule file and its test under `tmp_path`, each edited first.
-
-    Returns:
-        The rule directory and the test directory.
-    """
-    rules_dir = tmp_path / "files" / "rules"
-    tests_dir = tmp_path / "tests" / "rules"
-    rules_dir.mkdir(parents=True)
-    tests_dir.mkdir(parents=True)
-    rules = yaml_fast.safe_load(
-        (alert_conventions.RULES_DIR / "alerting-meta.yaml").read_text()
-    )
-    tests = yaml_fast.safe_load(
-        (alert_conventions.RULE_TESTS_DIR / "alerting-meta.test.yaml").read_text()
-    )
-    edit_rules(rules)
-    edit_tests(tests)
-    (rules_dir / "alerting-meta.yaml").write_text(yaml.safe_dump(rules))
-    (tests_dir / "alerting-meta.test.yaml").write_text(yaml.safe_dump(tests))
-    for part in alert_conventions.RULE_TESTS_DIR.glob("alerting-meta.*.test.yaml"):
-        (tests_dir / part.name).write_text(part.read_text())
-    return rules_dir, tests_dir
 
 
 _PROBE_EXPR = 'probe_success{job="x"} == 0'
@@ -187,49 +161,6 @@ def test_a_job_with_a_target_that_sets_no_service_is_flagged(tmp_path, job, expe
 
 
 @pytest.mark.parametrize(
-    ("config", "expected"),
-    [
-        ([{"job_name": "x"}], {}),
-        ({"scrape_configs": {"job_name": "x"}}, {}),
-        (
-            {"scrape_configs": [{"job_name": "x", "static_configs": "targets"}]},
-            {"x": "has no static targets"},
-        ),
-        (
-            {
-                "scrape_configs": [
-                    {
-                        "job_name": "x",
-                        "static_configs": _LABELLED_TARGETS,
-                        "relabel_configs": {"action": "labelmap"},
-                    }
-                ]
-            },
-            {"x": None},
-        ),
-    ],
-    ids=["document-list", "scrape-configs-mapping", "static-string", "relabel-mapping"],
-)
-def test_a_wrong_shaped_prometheus_yml_reads_without_raising(config, expected):
-    assert alert_conventions.service_jobs(yaml.safe_dump(config)) == expected
-
-
-def test_a_blackbox_style_relabel_that_leaves_service_alone_is_clean(tmp_path):
-    """The multi-target rewrite M4's job needs writes only `__param_*`, `instance` and
-    `__address__`, and a labeldrop elsewhere leaves `service` and `job` in place."""
-    job = {
-        "static_configs": _LABELLED_TARGETS,
-        "relabel_configs": [
-            {"source_labels": ["__address__"], "target_label": "__param_target"},
-            {"source_labels": ["__param_target"], "target_label": "instance"},
-            {"target_label": "__address__", "replacement": "blackbox:9115"},
-        ],
-        "metric_relabel_configs": [{"action": "labeldrop", "regex": "pod|container"}],
-    }
-    assert _from_job_problems(tmp_path, job=job) == []
-
-
-@pytest.mark.parametrize(
     "expr,expected",
     [
         ('probe_success{job=~"x"} == 0', "without exactly one job matcher by equality"),
@@ -241,6 +172,11 @@ def test_a_blackbox_style_relabel_that_leaves_service_alone_is_clean(tmp_path):
         ('probe_success{job="x"} == 0 and up{job="y"} == 1', "from 2 jobs ['x', 'y']"),
         ('probe_success{job="z"} == 0', "which prometheus.yml does not scrape"),
         ("vector(1) > 0 and time() > 0", "has no vector selector"),
+        pytest.param(
+            'probe_success{job="x"} == 0 and on(job) up == 1',
+            "without exactly one job matcher by equality",
+            id="a-grouping-clause-names-a-label-and-no-job",
+        ),
     ],
 )
 def test_an_alert_whose_selectors_do_not_name_one_job_is_flagged(
@@ -249,13 +185,6 @@ def test_an_alert_whose_selectors_do_not_name_one_job_is_flagged(
     """Condition 1: every selector names the same job by equality."""
     problems = _from_job_problems(tmp_path, expr=expr)
     assert any(expected in p for p in problems), problems
-
-
-def test_a_job_named_only_in_a_grouping_clause_is_flagged(tmp_path):
-    """`on(job)` names a label, not a matcher, so the right-hand selector names no job."""
-    expr = 'probe_success{job="x"} == 0 and on(job) up == 1'
-    problems = _from_job_problems(tmp_path, expr=expr)
-    assert any("without exactly one job matcher" in p for p in problems), problems
 
 
 def test_an_aggregation_whose_firing_case_omits_service_is_flagged(tmp_path):

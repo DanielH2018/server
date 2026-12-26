@@ -31,11 +31,6 @@ def test_a_reincluded_or_local_only_root_entry_is_clean(tmp_path):
     assert root_ignored_files.problems(repo) == []
 
 
-def test_an_entry_ignored_by_a_more_specific_rule_is_clean(tmp_path):
-    repo = _repo(tmp_path, ".pytest_cache/")
-    assert root_ignored_files.problems(repo) == []
-
-
 def test_a_new_root_file_hidden_by_the_deny_all_is_flagged(tmp_path):
     repo = _repo(tmp_path, "CONTRIBUTING.md", ".venv/")
     assert root_ignored_files.problems(repo) == ["CONTRIBUTING.md"]

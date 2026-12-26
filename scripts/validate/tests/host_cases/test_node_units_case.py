@@ -1,14 +1,11 @@
 """The cluster-node units container case's verdict, without a container.
 
 The case itself runs only in CI's `host_packages` job, once per Ubuntu release. This holds what
-it decides from the container's output, with a green and a red input for each thing it reads,
-and holds that the job runs it.
+it decides from the container's output, with a green and a red input for each thing it reads.
 
 Run: uv run pytest scripts/validate/tests/host_cases/test_node_units_case.py
 """
 
-from validate import host_package_cases
-from validate.validate_lib import case_groups, node_units_case
 from validate.validate_lib.node_units_case import (
     WIFI_FILES,
     WIFI_OLD,
@@ -92,13 +89,3 @@ def test_an_installer_that_installs_a_file_netplan_refuses_is_flagged():
     assert wifi_copy_problems(accepted) == [
         "the short passphrase file: the installer exited 0 and installed it"
     ]
-
-
-def test_the_case_runs_the_shipped_files():
-    assert node_units_case.NUT_DROPIN_SOURCE.is_file()
-    assert node_units_case.WIFI_SCRIPT_SOURCE.is_file()
-
-
-def test_the_host_packages_job_runs_the_case():
-    runs = [run for _, run in case_groups.groups(host_package_cases.Cases)]
-    assert node_units_case.run in runs

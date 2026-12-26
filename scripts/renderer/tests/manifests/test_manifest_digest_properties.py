@@ -1,9 +1,7 @@
-"""Properties of the digest a verify Job's name embeds: `from_yaml_all`, canonical JSON, sha256.
+"""Properties of the digests a Job's name embeds: of its spec, and of the ConfigMap it mounts.
 
-Each test but the last renders the expression the verify templates use, in the renderer's
-own environment, over multi-document streams that `yaml.safe_dump_all` writes from generated
-objects. The last calls `digest8`, the same digest a builder takes of its objects. The
-property tests run under the profile `tests/hypothesis_profiles.py` loads.
+A Job's pod template is immutable, so a change the digest misses keeps the name and never
+runs. The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_manifest_digest_properties.py
 """
@@ -11,19 +9,11 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_manifest_digest_propert
 import string
 
 import pytest
-import yaml
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
-from lib.repo_paths import SHARED_TPL
 from renderer.builders.secret_ref import SecretRef
-from renderer.renderer_lib.digest8 import digest8
-from renderer.renderer_lib.environment import renderer_env
-
-DIGEST = renderer_env(SHARED_TPL).from_string(
-    "{{ (text | from_yaml_all | to_json(sort_keys=True, separators=(',', ':'))"
-    " | hash('sha256'))[:8] }}"
-)
+from renderer.renderer_lib.digest8 import configmap_digest8, digest8, job_spec_digest8
 
 _WORD = st.text(string.ascii_lowercase + string.digits, min_size=1, max_size=8)
 _SCALAR = st.one_of(
@@ -41,53 +31,36 @@ _VALUE = st.recursive(
     ),
     max_leaves=12,
 )
-_DOCUMENTS = st.lists(
-    st.dictionaries(_WORD, _VALUE, min_size=1, max_size=4), min_size=1, max_size=3
+_MAPPING = st.dictionaries(_WORD, _VALUE, max_size=4)
+_JOB_SPECS = st.fixed_dictionaries(
+    {
+        "backoffLimit": st.integers(0, 3),
+        "activeDeadlineSeconds": st.integers(1, 600),
+        "template": _MAPPING,
+    }
 )
+_TEXTS = st.dictionaries(_WORD, st.text(max_size=12), max_size=3)
+_CONFIGMAPS = st.fixed_dictionaries({"data": _TEXTS, "binaryData": _TEXTS})
 
 
-def _digest(text: str) -> str:
-    return DIGEST.render(text=text)
-
-
-def _write(documents: list[object], indent: int) -> str:
-    return yaml.safe_dump_all(
-        documents, explicit_start=True, sort_keys=False, indent=indent, width=10**6
-    )
-
-
-def _reordered(value: object) -> object:
-    """`value` with every mapping's keys in reverse order."""
-    if isinstance(value, dict):
-        return {k: _reordered(v) for k, v in reversed(list(value.items()))}
-    if isinstance(value, list):
-        return [_reordered(v) for v in value]
-    return value
-
-
-@st.composite
-def _rewrites(draw) -> tuple[str, str]:
-    """One stream written twice: as dumped, and reindented and reordered with comments added."""
-    documents = draw(_DOCUMENTS)
-    plain = _write(documents, indent=2)
-    lines = _write([_reordered(d) for d in documents], indent=4).splitlines()
-    for at in sorted(
-        draw(st.lists(st.integers(0, len(lines)), max_size=4)), reverse=True
-    ):
-        lines.insert(at, draw(st.sampled_from(["# a note", "  # indented", ""])))
-    return plain, "\n".join(lines) + "\n"
-
-
-@given(_rewrites())
-def test_comments_indentation_and_key_order_leave_the_digest_alone(rewrite):
-    plain, rewritten = rewrite
-    assert _digest(rewritten) == _digest(plain)
-
-
-@given(_DOCUMENTS, _DOCUMENTS)
-def test_different_objects_digest_differently(first, second):
-    assume(first != second)
-    assert _digest(_write(first, indent=2)) != _digest(_write(second, indent=2))
+@pytest.mark.parametrize(
+    ("digest", "objects"),
+    [
+        (lambda spec: job_spec_digest8({"spec": spec}), _JOB_SPECS),
+        (configmap_digest8, _CONFIGMAPS),
+    ],
+    ids=["job-spec", "configmap"],
+)
+@given(data=st.data())
+def test_a_change_to_any_field_moves_the_digest_and_key_order_does_not(
+    digest, objects, data
+):
+    before = data.draw(objects)
+    field = data.draw(st.sampled_from(sorted(before)))
+    after = before | {field: data.draw(objects)[field]}
+    assume(after != before)
+    assert digest(after) != digest(before)
+    assert digest(dict(reversed(before.items()))) == digest(before)
 
 
 def _around(inner: st.SearchStrategy) -> st.SearchStrategy:

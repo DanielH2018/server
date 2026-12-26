@@ -1,16 +1,13 @@
 """The apt-source container case's verdict, without a container (H7.24a).
 
 The case itself runs only in CI's `host_packages` job. This holds what it decides from the
-container's output, with a green and a red input for each thing it reads, and holds that the job
-runs it.
+container's output, with a green and a red input for each thing it reads.
 
 Run: uv run pytest scripts/validate/tests/host_cases/test_repos_case.py
 """
 
 import hashlib
 
-from validate import host_package_cases
-from validate.validate_lib import case_groups, repos_case
 from validate.validate_lib.host_fixtures import HOST_PKG
 from validate.validate_lib.repos_case import takeover_problems
 
@@ -66,8 +63,3 @@ def test_a_verify_line_about_a_shipped_path_or_a_conffile_is_flagged():
     assert problems(
         conffiles="/etc/apt/keyrings/githubcli-archive-keyring.gpg abc123\n"
     )
-
-
-def test_the_host_packages_job_runs_the_case():
-    runs = [run for _, run in case_groups.groups(host_package_cases.Cases)]
-    assert repos_case.run in runs

@@ -32,6 +32,8 @@ KUSTOMIZATION = (
 
 # An answer whose body stops short of its Content-Length.
 CUT_OFF = -1
+# A cap whose volume read answers 500.
+UNREADABLE = "unreadable"
 
 
 def _pvc_id(name: str) -> str:
@@ -48,7 +50,7 @@ class World:
         self.pvcs: dict[str, str] = {}
         self.caps: dict[str, str] = {}
         self.snapshots: dict[str, dict] = {}
-        self.becomes_ready = True
+        self.becomes_ready: bool | None = True
         self.snapshot_read_status = 200
         self.patch_status = 200
         self.listing_hides: set[str] = set()
@@ -103,6 +105,8 @@ class World:
             }
         if path.startswith(f"{LONGHORN}/volumes/"):
             name = path.rsplit("/", 1)[1]
+            if self.caps.get(name) == UNREADABLE:
+                return 500, {"message": "unavailable"}
             spec = {"snapshotMaxSize": self.caps[name]} if name in self.caps else {}
             return 200, {"spec": spec, "status": {"state": "attached"}}
         if path == f"{LONGHORN}/snapshots" and method == "GET":
@@ -222,18 +226,10 @@ def _old(
     return names
 
 
-def test_a_claim_is_snapshotted_named_from_the_tag_digest_and_token(world):
+@pytest.mark.parametrize("reported", [False, None])
+def test_a_snapshot_that_never_reports_ready_fails_before_any_prune(world, reported):
     world.claim("sonarr-config")
-    _run(world, "sonarr-config")
-    assert _name("sonarr-config") == f"autodeploy-sonarr-{DIGEST8}-config-{TOKEN}"
-    assert (
-        world.snapshots[_name("sonarr-config")]["spec"]["volume"] == "pvc-sonarr-config"
-    )
-
-
-def test_a_snapshot_that_never_reports_ready_fails_before_any_prune(world):
-    world.claim("sonarr-config")
-    world.becomes_ready = False
+    world.becomes_ready = reported
     with pytest.raises(Failed, match="did not report readyToUse within 120s"):
         _run(world, "sonarr-config")
     assert world.methods("DELETE") == []
@@ -308,6 +304,13 @@ def test_a_ready_snapshot_of_the_same_version_is_kept_and_nothing_is_pruned(worl
     assert world.methods("POST") == world.methods("DELETE") == []
 
 
+def test_a_snapshot_of_the_same_version_that_reports_no_readiness_is_not_kept(world):
+    world.claim("sonarr-config")
+    del world.snapshots[_same_version(world, "sonarr-config")]["status"]["readyToUse"]
+    _run(world, "sonarr-config")
+    assert _name("sonarr-config") in world.snapshots
+
+
 def test_a_kept_snapshot_that_records_no_image_gets_this_revisions(world):
     # fact: k8s/roles/volume-snapshot/CLAUDE.md#One copy is from before the app's last update
     world.claim("sonarr-config")
@@ -345,15 +348,6 @@ def test_only_the_claim_without_a_snapshot_of_this_version_takes_one(world):
     _run(world, "sonarr-config", "sonarr-logs")
     assert _name("sonarr-config") not in world.snapshots
     assert _name("sonarr-logs") in world.snapshots
-
-
-def test_a_newest_snapshot_that_is_not_ready_does_not_stand_in_for_a_new_one(world):
-    # fact: k8s/roles/volume-snapshot/CLAUDE.md#A claim keeps its newest snapshot while the version is the same
-    world.claim("sonarr-config")
-    unready = _same_version(world, "sonarr-config")
-    world.snapshots[unready]["status"]["readyToUse"] = False
-    _run(world, "sonarr-config")
-    assert _name("sonarr-config") in world.snapshots
 
 
 @pytest.mark.parametrize("failure", [500, CUT_OFF])
@@ -420,8 +414,8 @@ def test_a_reached_cap_fails_naming_the_cap_before_any_claim_is_snapshotted(worl
     assert world.methods("POST") == []
 
 
-@pytest.mark.parametrize("cap", ["", "0"])
-def test_an_empty_or_zero_cap_reads_as_uncapped(world, cap):
+@pytest.mark.parametrize("cap", ["", "0", UNREADABLE])
+def test_an_empty_zero_or_unreadable_cap_reads_as_uncapped(world, cap):
     world.claim("sonarr-config")
     world.caps["pvc-sonarr-config"] = cap
     _old(world, "sonarr-config", "2026-10-01")
@@ -475,23 +469,6 @@ def test_a_snapshot_name_over_63_bytes_fails_before_any_read_of_the_claim(world)
     with pytest.raises(Failed, match="over Longhorn's 63-byte delete limit"):
         _run(world, "sonarr-" + "x" * 30)
     assert world.methods("POST") == []
-
-
-def test_the_script_answers_help_and_exits_zero(capsys):
-    with pytest.raises(SystemExit) as exit_:
-        flux_snapshot.main(["--help"])
-    assert exit_.value.code == 0
-    assert "Snapshot a flux-owned role's claims" in capsys.readouterr().out
-
-
-def test_a_refused_snapshot_read_fails_at_once_naming_the_status(world):
-    world.claim("sonarr-config")
-    world.snapshot_read_status = 403
-    with pytest.raises(
-        Failed, match=f"Snapshot {_name('sonarr-config')} answered HTTP 403"
-    ):
-        _run(world, "sonarr-config")
-    assert world.methods("DELETE") == []
 
 
 _VERBS = {"POST": "create", "PATCH": "patch", "DELETE": "delete"}

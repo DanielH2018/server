@@ -10,7 +10,8 @@ Run: uv run pytest scripts/renderer/tests/host/test_renderer_host_arms_state.py
 import json
 
 import pytest
-from test_renderer_host_arms import _manifest, _reconcile, _render
+from test_renderer_host_arms import _render, _with
+from test_renderer_host_manifest import _manifest, _reconcile
 
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
@@ -18,6 +19,7 @@ from renderer.renderer_lib.cluster import RenderRefused
 
 UUID = "6f1c8e2a-0b1d-4c3e-8a5f-1234567890ab"
 NET = f"<network><name>staging</name><uuid>{UUID}</uuid><bridge name='{{{{ bridge }}}}'/></network>\n"
+PLAIN_NET = f"<network><name>staging</name><uuid>{UUID}</uuid></network>\n"
 CLAUDE = {
     "name": "claude",
     "uid": 1001,
@@ -76,31 +78,30 @@ def test_a_network_renders_with_the_host_context_and_reconcile_accepts_the_secti
 
 
 @pytest.mark.parametrize(
-    "xml",
+    ("xml", "name"),
     [
-        pytest.param("<network><name>staging</name></network>", id="no-uuid"),
+        pytest.param(
+            "<network><name>staging</name></network>", "staging", id="no-uuid"
+        ),
         pytest.param(
             "<network><name>staging</name><uuid>not-a-uuid</uuid></network>",
+            "staging",
             id="bad-uuid",
         ),
+        pytest.param(PLAIN_NET, "other", id="name"),
+        pytest.param(PLAIN_NET.replace("staging", "../x"), "../x", id="path-in-name"),
         pytest.param(
-            f"<network><name>other</name><uuid>{UUID}</uuid></network>", id="name"
+            f"<filter name='staging'><uuid>{UUID}</uuid></filter>", "staging", id="root"
         ),
-        pytest.param(f"<filter name='staging'><uuid>{UUID}</uuid></filter>", id="root"),
-        pytest.param("<network><name>staging</name>", id="not-xml"),
+        pytest.param("<network><name>staging</name>", "staging", id="not-xml"),
     ],
 )
-def test_xml_that_pins_no_uuid_or_misnames_the_object_fails_the_render(hosts, xml):
-    component, sources = libvirt(xml)
+def test_xml_that_pins_no_uuid_or_misnames_the_object_fails_the_render(
+    hosts, xml, name
+):
+    component, sources = libvirt(xml, name=name)
 
     with pytest.raises(RenderRefused, match="libvirt"):
-        _render_xml(hosts, component, sources)
-
-
-def test_a_libvirt_entry_with_a_path_in_its_name_fails_the_render(hosts):
-    component, sources = libvirt(name="../x")
-
-    with pytest.raises(RenderRefused, match="plain name"):
         _render_xml(hosts, component, sources)
 
 
@@ -206,34 +207,13 @@ def test_an_edit_the_arm_would_refuse_fails_the_render(hosts, edits):
         _render(hosts, {"lines": edits})
 
 
-def test_two_edits_of_one_path_may_name_one_action_and_a_third_may_name_none(hosts):
-    other = {**SYSCTL, "line": "vm.dirty_ratio=5", "regexp": "^vm.dirty_ratio"}
-
-    manifest = _manifest(
-        _render(
-            hosts,
-            {
-                "lines": [
-                    {**SYSCTL, "activate": "sysctl"},
-                    {**other, "activate": "sysctl"},
-                    other | {"line": "vm.dirty_ratio=6"},
-                ]
-            },
-        )
-    )
-
-    assert manifest["activations"] == {"/etc/sysctl.conf": "sysctl"}
-
-
 # Where the keys may appear
-
-
-PLAIN_NET = f"<network><name>staging</name><uuid>{UUID}</uuid></network>\n"
 
 
 @pytest.mark.parametrize(
     "component",
     [
+        pytest.param((_with(), {}), id="ufw"),
         pytest.param(libvirt(PLAIN_NET), id="libvirt"),
         pytest.param(({"users": [CLAUDE]}, {}), id="users"),
         pytest.param(({"lines": [SYSCTL]}, {}), id="lines"),

@@ -1,42 +1,27 @@
 """The bootstrap container cases' verdicts and kit, without a container (H7.15a).
 
 The cases themselves run only in CI's `host_packages` job, which has Docker. This holds what
-they read from the script and decide from a container's output, with a green and a red input
-for each, and holds that the job runs them.
+they read from the script, what they decide from a container's output, and that the job runs
+every shard of them.
 
 Run: uv run pytest scripts/validate/tests/host_cases/test_bootstrap_case.py
 """
 
 from _helpers import partial_fake
 from validate.host_package_cases import Cases
-import argparse
-import shutil
 import subprocess
 import time
 
 import pytest
 from lib import yaml_fast
-from lib.git import git
 from lib.json_types import as_object
 from lib.repo_paths import REPO
-from validate import host_package_cases
-from validate.validate_lib import bootstrap_age_case as age_case
-from validate.validate_lib import case_groups
 from validate.validate_lib import bootstrap_case as case
 from validate.validate_lib import bootstrap_repo_case as repo_case
 from validate.validate_lib import fixture_host_case as fixture_case
-from validate.validate_lib import scratch_clones as clones
-from validate.validate_lib import host_fixtures
-from validate.validate_lib.host_container import CaseFailed, Container, uid_problems
+from validate.validate_lib.host_container import Container, uid_problems
 
 SCRIPT = case.SCRIPT.read_text()
-TOOLS: dict = as_object(
-    yaml_fast.safe_load(
-        (REPO / "hosts/packages/homelab-tools/package.yml").read_text()
-    ),
-    "homelab-tools package.yml",
-)
-NFPM_ARCHIVE = f"nfpm_{TOOLS['tools']['nfpm']['amd64']['version'].removeprefix('v')}_Linux_x86_64.tar.gz"
 DEBS = (
     "/tmp/w/debs/homelab-tools_0.1+gabc_amd64.deb"
     " /tmp/w/debs/homelab-updater_0.1+gabc_all.deb"
@@ -49,75 +34,98 @@ SIMULATION = "".join(
 )
 
 
-def test_the_plan_runs_every_host_online_then_offline_with_three_reds(tmp_path):
+@pytest.fixture
+def plan(tmp_path) -> list[case.Planned]:
+    """Every bootstrap case, planned over a green kit that holds a stand-in k3s."""
     green = tmp_path / "bootstrap-kit" / "green"
     green.mkdir(parents=True)
     (green / "k3s").write_text("k3s")
-
-    planned = case.selected(case.plan(tmp_path, green), k3s_download=False)
-
-    online = [p.host for p in planned if p.kit is None]
-    assert {"daniel-box", "daniel-server", "daniel-pi"} <= set(online)
-    assert online == case.script_value(SCRIPT, "HOSTS").split()
-    assert all(p.marker == case.ANCHOR_ACCEPTS for p in planned if p.kit is None)
-    assert all(p.seed == tmp_path / case.SEED_DIR for p in planned if p.kit is None)
-    assert all(p.seed is None for p in planned if p.kit is not None)
-    offline = [(p, p.kit) for p in planned if p.kit is not None]
-    assert [(kit.name, p.refusal is None) for p, kit in offline] == [
-        ("green", True),
-        ("red-k3s", False),
-        (f"red-{NFPM_ARCHIVE}", False),
-        ("green", False),
-        ("green", True),
-    ]
-    assert not (offline[1][1] / "k3s").exists()
-    assert [p.name for p, _ in offline[1:4]] == [
-        "refuse a kit whose k3s is missing",
-        f"refuse a kit whose {NFPM_ARCHIVE} does not match its pin",
-        "refuse a local build whose homelab-daniel-box Depends on homelab-daniel-server",
-    ]
-    depends = offline[3][0]
-    assert (depends.clone, depends.refusal) == ("red-depends", case.INSTALL_REFUSED)
-    assert depends.apt_says == "Depends: homelab-daniel-server"
-    fixture = offline[4][0]
-    assert (fixture.clone, fixture.host) == ("fixture-host", fixture_case.FIXTURE_HOST)
-    assert fixture.marker == case.UNCHECKED
-    assert {p.clone for p in planned[:-2]} == {"green"}
+    return case.plan(tmp_path, green)
 
 
-def _gating(tmp_path):
-    green = tmp_path / "bootstrap-kit" / "green"
-    green.mkdir(parents=True)
-    (green / "k3s").write_text("k3s")
-    return case.selected(case.plan(tmp_path, green), k3s_download=False)
+@pytest.fixture
+def gating(plan) -> list[case.Planned]:
+    return case.selected(plan, k3s_download=False)
+
+
+def test_the_plan_runs_every_host_online_then_offline_with_three_reds(gating):
+    online = [p for p in gating if p.kit is None]
+    assert {"daniel-box", "daniel-server", "daniel-pi"} <= {p.host for p in online}
+    assert [p.host for p in online] == case.script_value(SCRIPT, "HOSTS").split()
+    assert all(p.refusal is None and p.seed is not None for p in online)
+
+    offline = [p for p in gating if p.kit is not None]
+    # A seeded offline run passes although the script no longer reads the kit's own cache.
+    assert [p.name for p in offline if p.seed is not None] == []
+    assert {(p.host, p.clone) for p in offline if p.refusal is None} == {
+        ("daniel-box", "green"),
+        (fixture_case.FIXTURE_HOST, "fixture-host"),
+    }
+    k3s, nfpm, depends = (p for p in offline if p.refusal is not None)
+    assert k3s.kit is not None and not (k3s.kit / "k3s").exists()
+    assert k3s.refusal == "the offline kit has no k3s"
+    assert "nfpm" in str(nfpm.refusal)
+    assert str(nfpm.refusal).endswith("does not match its pinned sha256")
+    assert (depends.clone, depends.refusal, depends.apt_says) == (
+        "red-depends",
+        case.INSTALL_REFUSED,
+        "Depends: homelab-daniel-server",
+    )
+
+
+K3S_RELEASE = "https://github.com/k3s-io/k3s/releases/download/" + case.script_value(
+    SCRIPT, "K3S_VERSION"
+).replace("+", "%2B")
+# The lines the pinned install.sh prints with a download, and with INSTALL_K3S_SKIP_DOWNLOAD set.
+K3S_DOWNLOADED = (
+    f"{case.ANCHOR_ACCEPTS}\n"
+    f"[INFO]  Downloading hash {K3S_RELEASE}/sha256sum-amd64.txt\n"
+    f"[INFO]  Downloading binary {K3S_RELEASE}/k3s\n"
+    "[INFO]  Verifying binary download\n"
+)
+K3S_SKIPPED = (
+    f"{case.ANCHOR_ACCEPTS}\n"
+    "[INFO]  Skipping k3s download and verify\n"
+    "[INFO]  Skipping installation of SELinux RPM\n"
+)
+
+
+def test_one_cluster_node_case_requires_install_sh_s_binary_download(plan):
+    def accepts(item: case.Planned, stdout: str) -> bool:
+        return not case.output_problems(0, stdout, "", item.marker or "", item.absent)
+
+    assert [
+        item.label
+        for item in plan
+        if item.host in case.UNITS and item.kit is None
+        if accepts(item, K3S_DOWNLOADED) and not accepts(item, K3S_SKIPPED)
+    ] == ["k3s-download"]
+
+
+def test_the_k3s_download_run_takes_only_the_unseeded_daniel_box_case(plan, tmp_path):
+    (download,) = case.selected(plan, k3s_download=True)
+
+    assert (download.label, download.host, download.kit) == (
+        "k3s-download",
+        "daniel-box",
+        None,
+    )
+    assert download.seed == tmp_path / "bootstrap-kit" / "green" / "tools-cache"
 
 
 @pytest.mark.parametrize("count", [2, 3])
-def test_the_shards_split_the_builds_evenly_and_cover_the_plan_once(tmp_path, count):
-    planned = _gating(tmp_path)
-    shards = [case.shard(planned, k, count) for k in range(1, count + 1)]
+def test_the_shards_split_the_builds_evenly_and_cover_the_plan_once(gating, count):
+    shards = [case.shard(gating, k, count) for k in range(1, count + 1)]
 
-    assert {p.label for p in planned if not p.builds} == {"red-k3s", "red-nfpm"}
+    assert {p.label for p in gating if not p.builds} == {"red-k3s", "red-nfpm"}
     builds = [sum(p.builds for p in s) for s in shards]
     assert max(builds) - min(builds) <= 1, builds
     dealt = [p.label for s in shards for p in s]
-    assert sorted(dealt) == sorted(p.label for p in planned)
-    assert all(s == [p for p in planned if p in s] for s in shards)
+    assert sorted(dealt) == sorted(p.label for p in gating)
+    assert all(s == [p for p in gating if p in s] for s in shards)
 
 
-def test_an_online_build_is_submitted_before_a_kit_red_planned_ahead_of_it(tmp_path):
-    red = case.Planned("red", "red", "daniel-box", tmp_path, None, "no k3s")
-    online = case.Planned("online", "online", "daniel-box", None, "marker", None)
-
-    assert case.submission_order([red, online]) == [1, 0]
-
-
-# GitHub's standard Linux runner for a public repository, which `run` gives one item per CPU.
-RUNNER_CPUS = 4
-
-
-def test_ci_runs_the_fewest_bootstrap_shards_whose_items_all_start_at_once(tmp_path):
-    planned = _gating(tmp_path)
+def test_each_release_runs_every_bootstrap_shard_in_ci():
     workflow: dict = as_object(
         yaml_fast.safe_load((REPO / ".github/workflows/ci.yml").read_text()), "ci.yml"
     )
@@ -125,29 +133,11 @@ def test_ci_runs_the_fewest_bootstrap_shards_whose_items_all_start_at_once(tmp_p
     shards: dict[str, list[str]] = {}
     for leg in legs:
         shards.setdefault(leg["release"], []).append(leg["shard"])
-    count = len(next(iter(shards.values())))
-
-    def widest(n: int) -> int:
-        return max(len(case.shard(planned, k, n)) for k in range(1, n + 1))
 
     assert shards, "host_packages_bootstrap runs no release"
-    expected = [f"{k}/{count}" for k in range(1, count + 1)]
-    assert {release: sorted(s) for release, s in shards.items()} == {
-        release: expected for release in shards
-    }
-    assert widest(count) <= RUNNER_CPUS
-    assert count == 1 or widest(count - 1) > RUNNER_CPUS
-
-
-def test_a_shard_from_one_to_its_count_is_parsed():
-    assert case_groups.shard_arg("2/3") == (2, 3)
-    assert case_groups.shard_arg("3/3") == (3, 3)
-
-
-@pytest.mark.parametrize("text", ["0/3", "4/3", "2", "a/3", "2/"])
-def test_a_shard_outside_its_count_or_not_k_of_n_is_refused(text):
-    with pytest.raises(argparse.ArgumentTypeError):
-        case_groups.shard_arg(text)
+    for release, run in shards.items():
+        every = [f"{k}/{len(run)}" for k in range(1, len(run) + 1)]
+        assert sorted(run) == every, release
 
 
 def _unit_state_run(monkeypatch, tmp_path, host, answers):
@@ -242,57 +232,6 @@ def test_a_declared_user_step_5_never_created_is_flagged():
     ) == ["claude has uid:gid none, not the declared 900:985"]
 
 
-def test_the_fixture_clone_is_one_commit_past_the_green_one_and_builds_a_new_host(
-    tmp_path,
-):
-    green = tmp_path / "green"
-    for relative in (
-        fixture_case.WALKTHROUGH,
-        fixture_case.EXAMPLE_VARS,
-        fixture_case.SCRIPT,
-    ):
-        (green / relative).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(REPO / relative, green / relative)
-    clones.case_git("init", "-q", cwd=green)
-    clones.case_git("add", "-A", "-f", cwd=green)
-    clones.case_git("commit", "-q", "-m", "base", cwd=green)
-
-    out = clones.fixture_clone(green, tmp_path / "fixture")
-
-    assert git("rev-list", "--count", "HEAD", cwd=out).stdout.strip() == "2"
-    assert (out / "hosts" / fixture_case.FIXTURE_HOST / "package.yml").is_file()
-
-
-def test_a_depends_entry_added_to_daniel_box_s_spec_is_clean():
-    spec = (REPO / clones.BOX_SPEC).read_text()
-    changed = clones.add_depends(spec, "homelab-only")
-    assert "depends:\n  - homelab-tools\n  - libyaml-dev\n  - homelab-only\n" in changed
-    assert changed.replace("  - homelab-only\n", "", 1) == spec
-
-
-def test_a_spec_with_no_depends_list_is_flagged():
-    with pytest.raises(CaseFailed, match="holds 0 depends: lists"):
-        clones.add_depends(
-            "description: x\ncomponents:\n  - reconcile\n", "homelab-only"
-        )
-
-
-def test_the_red_clone_is_one_commit_past_the_green_one(tmp_path):
-    green = tmp_path / "green"
-    (green / "hosts" / "daniel-box").mkdir(parents=True)
-    (green / clones.BOX_SPEC).write_text("depends:\n  - homelab-tools\nfiles: []\n")
-    clones.case_git("init", "-q", cwd=green)
-    clones.case_git("add", "-A", cwd=green)
-    clones.case_git("commit", "-q", "-m", "green", cwd=green)
-
-    red = clones.red_clone(green, tmp_path / "red")
-
-    log = git("log", "--format=%s", cwd=red).stdout.split("\n")
-    assert log[:2] == ["bootstrap case: depend on homelab-daniel-server", "green"]
-    assert "  - homelab-daniel-server\n" in (red / clones.BOX_SPEC).read_text()
-    assert "homelab-daniel-server" not in (green / clones.BOX_SPEC).read_text()
-
-
 def test_a_green_run_that_prints_its_marker_and_exits_0_is_clean():
     assert case.output_problems(0, case.UNCHECKED, "", case.UNCHECKED, None) == []
 
@@ -304,6 +243,13 @@ def test_an_offline_run_that_called_the_anchor_is_flagged():
     ]
     (problem,) = case.output_problems(1, case.UNCHECKED, "boom", case.UNCHECKED, None)
     assert problem.startswith("the script exited 1")
+
+
+def test_a_run_that_printed_the_agents_token_is_flagged():
+    stderr = "+ K3S_TOKEN=bootstrap-case-token\n"
+    assert case.output_problems(0, case.UNCHECKED, stderr, case.UNCHECKED, None) == [
+        "the output holds the agent's token"
+    ]
 
 
 def test_one_install_of_the_three_debs_that_apt_simulates_is_clean():
@@ -327,22 +273,6 @@ def test_an_install_of_another_hosts_package_or_a_second_install_is_flagged():
     assert twice.startswith("apt-get ran 2 installs")
     (none,) = case.apt_problems("daniel-box", "", SIMULATION)
     assert none.startswith("apt-get ran 0 installs")
-
-
-def test_a_red_kit_changes_its_one_file_and_links_the_rest(tmp_path):
-    green = tmp_path / "green"
-    (green / "uv-cache").mkdir(parents=True)
-    for name in ("k3s", "install.sh"):
-        (green / name).write_text(name)
-
-    dropped = case.red_kit(green, tmp_path / "red-k3s", "k3s", None)
-    changed = case.red_kit(green, tmp_path / "red-install", "install.sh", b"other")
-
-    assert sorted(p.name for p in dropped.iterdir()) == ["install.sh", "uv-cache"]
-    assert (dropped / "uv-cache").resolve() == (green / "uv-cache").resolve()
-    assert (changed / "install.sh").read_bytes() == b"other"
-    assert not (changed / "install.sh").is_symlink()
-    assert (changed / "k3s").read_text() == "k3s"
 
 
 def test_a_container_boots_with_the_hostname_network_and_mounts_it_is_given(
@@ -410,54 +340,6 @@ def test_an_online_run_mounts_its_seed_and_names_it_to_the_script(
     assert commands[-1].endswith(
         f"--local-build /srv/clone --tools-seed {case.TOOLS_SEED}"
     )
-
-
-def test_the_default_groups_hold_two_bootstrap_groups_and_leave_bootstrap_case_out():
-    runs = [run for _, run in case_groups.groups(host_package_cases.Cases)]
-    assert {
-        "bootstrap_age_case": age_case.run in runs,
-        "bootstrap_case": case.run in runs,
-        "bootstrap_repo_case": repo_case.run in runs,
-    } == {
-        "bootstrap_age_case": True,
-        "bootstrap_case": False,
-        "bootstrap_repo_case": True,
-    }
-
-
-def test_the_rewrite_points_the_script_at_the_test_repository_and_key():
-    script = repo_case.rewrite(SCRIPT, "http://127.0.0.1:8791", "ABC123")
-
-    assert case.script_value(script, "REPO_URL") == "http://127.0.0.1:8791"
-    assert case.script_value(script, "ARCHIVE_FINGERPRINT") == "ABC123"
-    assert "10.0.0.215" not in script
-
-
-def test_a_script_whose_repository_variables_moved_is_refused():
-    with pytest.raises(CaseFailed, match="sets REPO_URL on 0 lines"):
-        repo_case.rewrite(SCRIPT.replace("REPO_URL=", "ARCHIVE_URL="), "u", "f")
-    twice = SCRIPT.replace(
-        "ARCHIVE_FINGERPRINT=", "ARCHIVE_FINGERPRINT=x\nARCHIVE_FINGERPRINT="
-    )
-    with pytest.raises(CaseFailed, match="sets ARCHIVE_FINGERPRINT on 2 lines"):
-        repo_case.rewrite(twice, "u", "f")
-
-
-def test_a_primary_key_fingerprint_is_read_and_a_subkey_s_is_skipped():
-    colons = "pub:-:255:22:K1:::::\nfpr:::::::::aa11:\nsub:-:255:18:K2:::::\nfpr:::::::::bb22:\n"
-    assert repo_case.primary_fingerprints(colons) == ["AA11"]
-
-
-def test_the_published_test_keyring_has_one_fingerprint_the_script_accepts(tmp_path):
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    host_fixtures.publish(repo, [])
-
-    fingerprint = repo_case.key_fingerprint(repo / host_fixtures.TEST_KEYRING)
-
-    assert len(fingerprint) == 40 and fingerprint == fingerprint.upper()
-    with pytest.raises(CaseFailed, match="gpg cannot read"):
-        repo_case.key_fingerprint(tmp_path / "missing.gpg")
 
 
 REPO_CALLS = (

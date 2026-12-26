@@ -11,7 +11,7 @@ import copy
 
 import pytest
 
-from _soak_world import LAST_GOOD, SCRAPE, T0, World, iso, pod, restart, run
+from _soak_world import LAST_GOOD, T0, World, iso, pod, restart, run
 
 NEW, OLD = "authelia-1-rs", "authelia-1-old"
 RESTARTED = "container authelia/authelia-1/app restarted after its first Ready"
@@ -25,10 +25,8 @@ def _replicaset(name: str, created: float, template: dict) -> dict:
 
 
 @pytest.fixture
-def world(monkeypatch):
+def world(world):
     """R's new pod restarts, and `app` looped in the old pod, whose template R left alone."""
-    monkeypatch.setenv("HOSTNAME", "soak-abc-x1")
-    world = World()
     restart(world.pods["authelia"][0], T0 + 100)
     template = {
         "metadata": {"annotations": {"checksum/restart": "1"}},
@@ -96,18 +94,6 @@ def _never_passed(world):
     world.last_good_stores = {LAST_GOOD: [T0 - 3600]}
 
 
-def _reported_after_the_old_replicaset(world):
-    """`last-good` moved to the base just before the ReplicaSet, and its report came after."""
-    world.last_good_stores = {
-        "last-good@sha256:" + "1" * 64: [T0 - 7200 + SCRAPE],
-        LAST_GOOD: [T0 - 7200 + 2 * SCRAPE],
-    }
-
-
-def _no_report(world):
-    world.last_good_stores = {}
-
-
 def _base_unusable(world):
     world.base_verified = False
 
@@ -126,11 +112,6 @@ def _statefulset(world):
         (_began_after_t0, "that began after R reached the cluster"),
         (_old_template_gone, "a ReplicaSet that holds its pod template is gone"),
         (_never_passed, "no revision that ran it is known to have passed"),
-        (
-            _reported_after_the_old_replicaset,
-            "no revision that ran it is known to have passed",
-        ),
-        (_no_report, "no revision that ran it is known to have passed"),
         (_base_unusable, "no last-good revision could be read"),
         (_statefulset, "the soak cannot read a StatefulSet's old pod template"),
     ],

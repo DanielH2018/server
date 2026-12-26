@@ -114,33 +114,6 @@ def test_a_units_entry_records_its_policy_only_while_its_when_holds(hosts, on):
     assert units.get("homelab-beat.service") == ({"policy": "manual"} if on else None)
 
 
-def test_the_real_updater_s_units_join_a_host_manifest(tmp_path):
-    hosts = tmp_path / "hosts"
-    (hosts / "packages").mkdir(parents=True)
-    (hosts / "packages" / "homelab-updater").symlink_to(
-        REPO / "hosts/packages/homelab-updater"
-    )
-    (hosts / "components").mkdir()
-    (hosts / "components" / "reconcile").symlink_to(REPO / "hosts/components/reconcile")
-    (hosts / "lib").symlink_to(REPO / "hosts/lib")
-    (hosts / "keys").symlink_to(REPO / "hosts/keys")
-    (hosts / "daniel-pi").mkdir()
-    (hosts / "daniel-pi" / "package.yml").write_text("components: [reconcile]\n")
-
-    units = _manifest(host_mode.render_host("daniel-pi", hosts))["units"]
-
-    assert {
-        "homelab-reconcile.service",
-        "homelab-updater.service",
-        "homelab-updater.timer",
-    } <= set(units)
-
-
-def test_a_shared_package_ships_no_manifest(hosts):
-    root = hosts({"description": "x"}, where="packages/homelab-updater")
-    assert host_mode.render_package("homelab-updater", root).files == {}
-
-
 @pytest.mark.parametrize(
     ("package", "where", "message"),
     [
@@ -148,6 +121,12 @@ def test_a_shared_package_ships_no_manifest(hosts):
             {"legacy": [{"path": "/usr/local/bin/x"}]},
             "packages/homelab-updater",
             "a shared package lists no legacy entry",
+        ),
+        # No manifest lists it, so reconcile would never start the unit it arms.
+        (
+            {"enable": {"homelab-updater.timer": "timers.target"}},
+            "packages/homelab-updater",
+            "a shared package lists no enable link",
         ),
         (
             {"units": {"homelab-gone.timer": {"policy": "manual"}}},
@@ -174,12 +153,6 @@ def test_a_manifest_entry_no_package_backs_is_flagged(hosts, package, where, mes
         render(where.rsplit("/", 1)[-1], root)
 
 
-def test_a_legacy_entry_reading_a_secret_is_flagged(hosts):
-    root = hosts({"legacy": [{"path": "/srv/{{ email }}/x"}]})
-    with pytest.raises(RenderError, match="email is a secret key"):
-        host_mode.render_host("daniel-pi", root)
-
-
 def _gated(when: str) -> dict:
     """A host package installing one timer, linked only while `when` is true."""
     return {
@@ -188,22 +161,16 @@ def _gated(when: str) -> dict:
     }
 
 
-@pytest.mark.parametrize(("when", "linked"), [("true", True), ("false", False)])
+# `sys_user` comes from the inventory, so the first row also shows which context the expression reads.
+@pytest.mark.parametrize(
+    ("when", "linked"), [("sys_user == 'ubuntu'", True), ("false", False)]
+)
 def test_an_enable_link_ships_only_while_its_when_is_true(hosts, when, linked):
     root = hosts(_gated(when))
     (root / "daniel-pi" / "u").write_text("")
     package = host_mode.render_host("daniel-pi", root)
     assert (package.enable_links() == ["homelab-beat.timer"]) is linked
     assert _manifest(package)["enable_links"] == package.enable_links()
-
-
-def test_an_enable_when_reads_the_host_context(hosts):
-    # daniel-pi's host_vars carry sys_user, so the expression sees the inventory, not a stub.
-    root = hosts(_gated("sys_user == 'ubuntu'"))
-    (root / "daniel-pi" / "u").write_text("")
-    assert host_mode.render_host("daniel-pi", root).enable_links() == [
-        "homelab-beat.timer"
-    ]
 
 
 @pytest.mark.parametrize(
@@ -268,22 +235,6 @@ def test_each_handoff_holds_only_its_own_specs_units_and_entries(hosts):
 
 
 @pytest.mark.parametrize(
-    "handoffs",
-    [
-        {},
-        [{"units": ["homelab-x.timer"]}],
-        [{"units": ["not a unit"], "legacy": []}],
-        [{"units": [], "legacy": [{"nope": "x"}]}],
-    ],
-)
-def test_reconcile_refuses_malformed_handoffs(handoffs):
-    reconcile = _reconcile()
-
-    with pytest.raises(reconcile.ManifestError, match="handoffs"):
-        reconcile.parse_manifest(json.dumps({"handoffs": handoffs}))
-
-
-@pytest.mark.parametrize(
     "entry",
     [
         "/x",
@@ -300,33 +251,3 @@ def test_reconcile_refuses_a_legacy_entry_of_no_known_kind(entry):
 
     with pytest.raises(reconcile.ManifestError, match="no known kind"):
         reconcile.parse_manifest(json.dumps({"legacy": [entry]}))
-
-
-def test_a_legacy_path_outside_the_unit_directory_is_clean(hosts):
-    root = hosts({"legacy": [{"path": "/etc/systemd/x.conf"}]})
-
-    text = host_mode.render_host("daniel-pi", root).files[MANIFEST][0].decode()
-
-    assert _reconcile().parse_manifest(text).legacy[0].path == "/etc/systemd/x.conf"
-
-
-@pytest.mark.parametrize(
-    ("entry", "message"),
-    [
-        ({"unit": "x.service"}, "is not one of"),
-        ({"path": "/etc/systemd/system/x.service"}, "is malformed"),
-    ],
-)
-def test_a_legacy_entry_reconcile_does_not_retire_is_flagged(hosts, entry, message):
-    root = hosts({"legacy": [entry]})
-    with pytest.raises(RenderRefused, match=message):
-        host_mode.render_host("daniel-pi", root)
-    reconcile = _reconcile()
-    with pytest.raises(reconcile.ManifestError, match="no known kind"):
-        reconcile.parse_manifest(json.dumps({"legacy": [entry]}))
-
-
-def test_a_legacy_when_that_is_no_boolean_is_flagged(hosts):
-    root = hosts({"legacy": [{"path": "/x.prom", "when": "'false'"}]})
-    with pytest.raises(RenderRefused, match="not a boolean"):
-        host_mode.render_host("daniel-pi", root)

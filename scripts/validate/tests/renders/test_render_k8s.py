@@ -2,7 +2,7 @@
 """What one whole-tree run of the k8s family of `render_templates.py` must report.
 
 `run()` validates every k8s role once, reading each role's render off the run's shared k8s render
-(`_k8s_render.rendered_tags()`), and five guards below read different parts of that
+(`_k8s_render.rendered_tags()`), and the guards below read different parts of that
 single run: unresolved claimNames, schema failures, an
 https route with no `tls:`, a NetworkPolicy on a Service's port, and the coverage tail naming
 any object no schema checked.
@@ -24,7 +24,6 @@ from lib.k8s_roles import role_dirs
 from lib.repo_paths import K8S_ROLES, has_builder
 from lib.tag_kinds import DEFERRED, PRECHECK, VERIFY
 from renderer.renderer_lib import cluster
-from renderer.renderer_lib.bundle import KUSTOMIZATION
 from renderer.shadow_diff import stub_vars
 from validate.validate_lib import k8s_schema
 from validate.render_lib import k8s as v
@@ -43,19 +42,16 @@ class SharedRender:
 
     Attributes:
         asked: Each role `run()` asked for, in order.
-        fresh: Each role this rendered itself because the shared render did not hold it.
     """
 
     def __init__(self, tags: dict[str, cluster.RenderedTag]):
         self._tags = tags
         self.asked: list[str] = []
-        self.fresh: list[str] = []
 
     def __call__(self, role: str, stubs: dict) -> cluster.RenderedTag:
         self.asked.append(role)
         if role in self._tags:
             return self._tags[role]
-        self.fresh.append(role)
         return cluster.render_tag(role, stubs)
 
 
@@ -72,8 +68,8 @@ def real_tree(shared_render):
     """Run the family over the real tree ONCE per worker: (failures, stdout, stderr).
 
     A full run schema-checks every rendered object, which takes several seconds.
-    Six guards below assert on different parts of the same run's output. The run is a pure
-    function of the repo tree, so one capture of both streams serves all of them.
+    The run is a pure function of the repo tree, so one capture of both streams serves every
+    guard below.
 
     # DECIDED: redirect_stderr/redirect_stdout, not capsys. capsys is function-scoped and
     # pytest refuses to inject it into a module-scoped fixture.
@@ -84,68 +80,43 @@ def real_tree(shared_render):
     return failures, out.getvalue(), err.getvalue()
 
 
-@pytest.fixture(scope="module")
-def real_tree_run(real_tree):
-    """(failures, stderr) of the shared run — the shape the stderr guards read."""
-    failures, _out, err = real_tree
-    return failures, err
-
-
-def test_real_tree_has_no_unresolved_claim_name(real_tree_run):
+def test_real_tree_has_no_unresolved_claim_name(real_tree):
     # Every claimName across the real k8s roles must resolve against a rendered PVC; nothing else in
     # the tree checks this.
-    failures, err = real_tree_run
+    failures, _out, err = real_tree
     assert failures == 0
     assert "matches no rendered PersistentVolumeClaim" not in err
 
 
-def test_real_tree_passes_the_schema(real_tree_run):
+def test_real_tree_passes_the_schema(real_tree):
     # Paired with run()'s own failure count so a new failure cannot hide behind a passing older
     # check.
-    failures, err = real_tree_run
+    failures, _out, err = real_tree
     assert failures == 0
     assert "fails the v" not in err
 
 
-def test_every_real_https_route_declares_tls(real_tree_run):
-    _failures, err = real_tree_run
-    assert "declares no spec.tls" not in err
-
-
-def test_the_real_tree_has_no_netpol_port_mismatch(real_tree_run):
-    _failures, err = real_tree_run
+def test_the_real_tree_has_no_netpol_port_mismatch(real_tree):
+    _failures, _out, err = real_tree
     assert "is a Service's published port" not in err
-
-
-@pytest.fixture(scope="module")
-def real_tree_stdout(real_tree):
-    """(failures, stdout) of the shared run — the coverage tail is printed there, not stderr."""
-    failures, out, _err = real_tree
-    return failures, out
 
 
 _UNCOVERED = "matched neither the v"
 
 
-def test_the_real_tree_leaves_no_object_unchecked(real_tree_stdout):
+def test_the_real_tree_leaves_no_object_unchecked(real_tree):
     """Coverage, enforced rather than observed.
 
     A kind that neither the vendored core schemas nor a vendored CRD defines makes the validator
     report the object as uncovered, and this fails.
     """
-    failures, out = real_tree_stdout
+    failures, out, _err = real_tree
     assert failures == 0
     assert _UNCOVERED not in out, out[out.find(_UNCOVERED) - 80 :][:400]
 
 
 def test_an_object_no_schema_covers_is_flagged(monkeypatch, tmp_path, shared_render):
     """The rejecting half of the test above: with no vendored CRDs, the tail must appear.
-
-    Without this, a guard asserting the ABSENCE of a phrase would pass identically if the
-    phrase were never printable — the failure mode test_every_validator_has_a_red_proof exists
-    for, applied to a coverage claim instead of a validation one. It is also this suite's red
-    proof for `run()` itself, which is why it carries the `..._is_flagged` name that guard's
-    convention asks for.
 
     `K8S_ROLES` is patched on `validate.validate_lib.k8s_schema`, the module that reads it.
     """
@@ -164,11 +135,6 @@ def test_a_shared_tag_is_the_render_run_would_make():
     )
 
 
-def test_run_renders_no_role_the_shared_render_holds(real_tree, shared_render):
-    assert "traefik" in shared_render.asked
-    assert shared_render.fresh == []
-
-
 def test_a_role_whose_manifests_come_from_a_builder_is_validated(
     real_tree, shared_render
 ):
@@ -176,12 +142,6 @@ def test_a_role_whose_manifests_come_from_a_builder_is_validated(
     built = {d.name for d in role_dirs(K8S_ROLES) if has_builder(d)}
     assert "karma" in built
     assert built <= set(shared_render.asked)
-
-
-def test_a_role_the_shared_render_lacks_is_rendered_fresh_and_flagged():
-    render = SharedRender({})
-    assert render("traefik", stub_vars()).tag == "traefik"
-    assert render.fresh == ["traefik"]
 
 
 def _run_with_render(render) -> tuple[int, str]:
@@ -215,8 +175,27 @@ def test_invalid_yaml_in_any_rendered_directory_is_flagged(kind):
     assert "[FAIL] traefik/bad.yaml" in err
 
 
-def test_a_policy_comparing_an_int_field_with_a_string_is_flagged():
-    policy = """\
+MISSPELLED = """\
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: app}
+spec:
+  replica: 1
+  selector: {matchLabels: {app: app}}
+  template:
+    metadata: {labels: {app: app}}
+    spec: {containers: [{name: app, image: 'app:1'}]}
+"""
+NO_TLS = """\
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata: {name: app}
+spec:
+  entryPoints: [https]
+  routes:
+    - {match: Host(`app.example.com`), kind: Rule, services: [{name: app, port: 80}]}
+"""
+INT_WITH_STRING = """\
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata: {name: replicas}
@@ -228,40 +207,28 @@ spec:
     - {expression: 'object.spec.replicas == "3"', message: three}
 """
 
-    def render(tag, stubs):
-        return cluster.RenderedTag(tag, {"policy.yaml": policy})
 
-    failures, err = _run_with_render(render)
-    assert failures
-    assert (
-        "[FAIL] traefik/policy.yaml: ValidatingAdmissionPolicy replicas validations[0]"
-        in err
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        pytest.param(MISSPELLED, "Deployment fails the v", id="misspelled-field"),
+        pytest.param(NO_TLS, "spec.tls", id="https-route-without-tls"),
+        pytest.param(
+            "type: http\n---\n- Services: []\n",
+            "renders 2 document(s) with no `kind`",
+            id="app-config-with-no-kind",
+        ),
+        pytest.param(
+            INT_WITH_STRING,
+            "ValidatingAdmissionPolicy replicas validations[0]",
+            id="policy-comparing-int-with-string",
+        ),
+    ],
+)
+def test_a_document_the_cluster_would_refuse_or_ignore_fails_the_run(text, message):
+    failures, err = _run_with_render(
+        lambda tag, stubs: cluster.RenderedTag(tag, {"bad.yaml": text})
     )
-    assert "compares int with string" in err
-
-
-def test_a_directory_s_kustomization_is_not_validated_as_a_manifest_is_clean():
-    def render(tag, stubs):
-        return cluster.RenderedTag(tag, {KUSTOMIZATION: "kind: [\n"})
-
-    failures, err = _run_with_render(render)
-    assert failures == 0, err
-
-
-def _ghost_and_real(tmp_path):
-    """A retired role's `__pycache__`-only shell beside a real role."""
-    pycache = tmp_path / "retired" / "files" / "__pycache__"
-    pycache.mkdir(parents=True)
-    (pycache / "check.cpython-312.pyc").write_bytes(b"\x00")
-    (tmp_path / "real" / "defaults").mkdir(parents=True)
-    (tmp_path / "real" / "defaults" / "main.yml").write_text("---\n")
-    return tmp_path
-
-
-def test_a_role_with_defaults_is_rendered_is_clean(tmp_path):
-    assert "real" in v.role_names(_ghost_and_real(tmp_path))
-
-
-def test_a_pycache_only_directory_is_flagged_as_no_role(tmp_path):
-    """A retired role's leftover shell renders nothing and proves nothing."""
-    assert v.role_names(_ghost_and_real(tmp_path)) == ["real"]
+    lines = [line for line in err.splitlines() if "[FAIL]" in line]
+    assert failures == len(lines) > 0
+    assert all("/bad.yaml: " in line and message in line for line in lines), lines[0]

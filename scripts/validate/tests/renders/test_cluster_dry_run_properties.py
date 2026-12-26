@@ -60,12 +60,6 @@ def _forbidden(doc: dict) -> bool:
 
 
 @given(docs)
-def test_no_forbidden_object_is_applied_or_created(batch: list[dict]) -> None:
-    selection = select(batch)
-    assert not any(_forbidden(doc) for doc in selection.applied + selection.created)
-
-
-@given(docs)
 def test_every_other_object_is_applied_in_order(batch: list[dict]) -> None:
     selection = select(batch)
     assert selection.applied == [

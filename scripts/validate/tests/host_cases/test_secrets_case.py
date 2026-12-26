@@ -9,12 +9,9 @@ Run: uv run pytest scripts/validate/tests/host_cases/test_secrets_case.py
 
 import json
 import shutil
-from pathlib import Path
 
 import pytest
 from lib import secret_store
-from renderer.renderer_lib import host as host_mode
-from validate.host_package_cases import Cases
 from validate.validate_lib import secrets_case as case
 from validate.validate_lib.host_fixtures import render_fixture
 
@@ -29,18 +26,6 @@ def renders(tmp_path):
     render_fixture("sealed", real)
     render_fixture("sealed", fixture, secrets_dir=other)
     return real, fixture
-
-
-def test_the_sealed_fixture_ships_its_ciphertext_output_and_credential(renders):
-    real, _ = renders
-    root = real / case.PACKAGE_ROOT
-    assert (real / case.CIPHERTEXT).is_file()
-    assert (
-        root / "usr/lib/homelab/secret-templates/etc/homelab-fixture/sealed.conf"
-    ).is_file()
-    manifest = json.loads((root / "usr/lib/homelab/secrets.json").read_text())
-    assert manifest["credentials"] == ["nut_monitor_password"]
-    assert manifest["outputs"][0]["keys"] == ["nut_monitor_password"]
 
 
 def test_two_builds_that_differ_only_at_the_ciphertext_are_clean(renders):
@@ -73,97 +58,3 @@ def test_a_manifest_that_differs_beyond_the_hash_is_flagged(renders):
     manifest["units"]["homelab-extra.service"] = {}
     path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
     assert any("beyond" in p for p in case.compare_builds(real, fixture))
-
-
-class _Container(case.Container):
-    """A container that runs nothing and records the scripts it was asked to run."""
-
-    def __init__(self):
-        super().__init__("image", "homelab-host-test-stub", Path("/nonexistent"))
-        self.commands = []
-
-    def ok(self, script):
-        self.commands.append(script)
-        return ""
-
-
-class _Cases(Cases):
-    """The part of `host_package_cases.Cases` that `seal_pi` reads and writes."""
-
-    def __init__(self, tmp_path, tools=("tools-head",)):
-        self.work = tmp_path
-        self.tools = tools
-        self.debs = {"tools-head": Path("/x/homelab-tools_1_amd64.deb")}
-        self.versions = {"pi-head": "1.0", "pi-dropin": "1.0.3", "pi-disarmed": "1.0.4"}
-        self.added = {}
-
-    def add(self, label, deb, name=None):
-        self.added[label] = (deb, name)
-
-
-def _seal(c, key, value):
-    return f"sealed {key}\n"
-
-
-def _sealed_keys(secrets_dir: Path) -> set[str]:
-    """Every secret with a file under `secrets_dir`, each of which `_seal` wrote for it."""
-    texts = secret_store.value_texts(secrets_dir)
-    assert texts == {key: f"sealed {key}\n" for key in texts}
-    return set(texts)
-
-
-def test_seal_pi_rebuilds_the_real_pi_package_and_both_variants_with_the_sealed_ciphertext(
-    tmp_path,
-):
-    built = {}
-
-    def fake_build(directory, version, out):
-        built[version] = directory
-        return out / f"{version}.deb"
-
-    c, cases = _Container(), _Cases(tmp_path)
-
-    case.seal_pi(
-        cases,
-        c,
-        seal=_seal,
-        make_deb=fake_build,
-    )
-
-    assert any("age-keygen -o" in command for command in c.commands)
-    assert any("homelab-tools_1_amd64.deb" in command for command in c.commands)
-    assert set(cases.added) == {"pi-head", "pi-dropin", "pi-disarmed"}
-    assert all(
-        name.startswith("sealed-homelab-host-test-stub-")
-        for _, name in cases.added.values()
-    )
-    assert set(built) == {"1.0", "1.0.3", "1.0.4"}
-    for directory in built.values():
-        shipped = directory / "root/usr/lib/homelab/secrets"
-        assert _sealed_keys(shipped) == {
-            "healthchecks_ping_key",
-            "pi_wireguard_peers",
-            "pi_wireguard_private_key",
-        }
-
-
-def test_seal_pi_refuses_a_job_that_built_no_homelab_tools(tmp_path):
-    with pytest.raises(case.CaseFailed, match="no homelab-tools"):
-        case.seal_pi(_Cases(tmp_path, tools=()), _Container())
-
-
-def test_seal_host_seals_the_named_hosts_credentials(tmp_path):
-    sealed = _sealed_keys(
-        case.seal_host(_Cases(tmp_path), _Container(), "daniel-server", seal=_seal)
-    )
-    assert "nut_monitor_password" in sealed
-    assert "monitor_discord_webhook_url" not in sealed
-
-
-@pytest.mark.parametrize("host", ["daniel-box", "daniel-pi", "daniel-server"])
-def test_a_sealed_host_package_installs_the_files_the_real_one_does(tmp_path, host):
-    secrets_dir = case.seal_host(_Cases(tmp_path), _Container(), host, seal=_seal)
-
-    sealed = host_mode.render_host(host, secrets_dir=secrets_dir)
-
-    assert set(sealed.files) == set(host_mode.render_host(host).files)

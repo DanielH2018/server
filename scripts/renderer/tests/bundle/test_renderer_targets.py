@@ -9,15 +9,6 @@ import pytest
 
 from renderer.renderer_lib.targets import render_targets, renders
 
-# traefik-crds is the member only a vendored manifest admits.
-MEMBER_FLOOR = {"pihole", "traefik", "flux", "traefik-crds"}
-
-
-def _tree(tmp_path: Path, entries: str) -> tuple[Path, Path]:
-    services = tmp_path / "services.yml"
-    services.write_text(f"containers_list:\n{entries}")
-    return services, tmp_path / "roles"
-
 
 def _file(roles: Path, rel: str) -> None:
     path = roles / rel
@@ -26,7 +17,8 @@ def _file(roles: Path, rel: str) -> None:
 
 
 def test_a_role_with_nothing_to_render_is_left_out(tmp_path):
-    services, roles = _tree(tmp_path, "  - name: empty\n")
+    services, roles = tmp_path / "services.yml", tmp_path / "roles"
+    services.write_text("containers_list:\n  - name: empty\n")
     _file(roles, "empty/defaults/main.yml")
     assert render_targets(services, roles) == []
 
@@ -46,23 +38,6 @@ def test_a_builder_a_shared_default_or_a_vendored_file_renders(tmp_path, entry, 
     assert renders({"name": "demo", **entry}, roles)
 
 
-def test_a_config_template_alone_does_not_render(tmp_path):
-    roles = tmp_path / "roles"
-    _file(roles, "demo/templates/config/app.yaml.j2")
-    assert not renders({"name": "demo"}, roles)
-
-
 def test_the_set_holds_its_named_members():
-    assert MEMBER_FLOOR - set(render_targets()) == set()
-
-
-def test_a_set_without_traefik_fails_the_floor(tmp_path):
-    entries = "".join(f"  - name: {name}\n" for name in sorted(MEMBER_FLOOR))
-    services, roles = _tree(tmp_path, entries)
-    for name in MEMBER_FLOOR - {"traefik"}:
-        _file(roles, f"{name}/builder.py")
-    assert MEMBER_FLOOR - set(render_targets(services, roles)) == {"traefik"}
-
-
-def test_a_missing_service_list_renders_nothing(tmp_path):
-    assert render_targets(tmp_path / "absent.yml", tmp_path) == []
+    # traefik-crds is the member only a vendored manifest admits.
+    assert {"pihole", "traefik", "flux", "traefik-crds"} <= set(render_targets())

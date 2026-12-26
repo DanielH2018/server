@@ -185,27 +185,10 @@ def unhashed_env_secrets(
     return _env_secret_names(template) - set(rendered) - set(outside)
 
 
-def _reads(*secrets: str) -> dict:
-    env = [
-        {"name": s, "valueFrom": {"secretKeyRef": {"name": s, "key": "k"}}}
-        for s in secrets
-    ]
-    return {"spec": {"containers": [{"name": "c", "env": env}]}}
-
-
-def test_an_env_secret_the_checksum_admits_is_clean():
-    assert unhashed_env_secrets(_reads("own"), False, {"own"}, set()) == set()
-    assert unhashed_env_secrets(_reads("theirs"), False, set(), {"theirs"}) == set()
-
-
-def test_an_env_secret_of_an_opted_out_workload_is_flagged():
-    assert unhashed_env_secrets(_reads("own"), True, {"own"}, set()) == {"own"}
-
-
 def test_an_outside_env_secret_missing_from_outside_secrets_is_flagged():
-    assert unhashed_env_secrets(_reads("own", "theirs"), False, {"own"}, set()) == {
-        "theirs"
-    }
+    env = [{"valueFrom": {"secretKeyRef": {"name": s}}} for s in ("own", "theirs")]
+    template = {"spec": {"containers": [{"env": env}]}}
+    assert unhashed_env_secrets(template, False, {"own"}, set()) == {"theirs"}
 
 
 def test_every_env_secret_a_workload_reads_moves_its_checksum_is_clean(

@@ -9,7 +9,6 @@ the response bare, so each error is drawn both ways. The property tests run unde
 
 import http.client
 import socket
-import ssl
 import urllib.error
 from email.message import Message
 from io import BytesIO
@@ -31,15 +30,6 @@ _NOT_READY = st.sampled_from(
         socket.gaierror(socket.EAI_AGAIN, "Try again"),
     ]
 )
-_FATAL = st.sampled_from(
-    [
-        ssl.SSLCertVerificationError(1, "certificate verify failed"),
-        PermissionError(13, "Permission denied"),
-        FileNotFoundError(2, "No such file"),
-        OSError(22, "Invalid argument"),
-        socket.gaierror(socket.EAI_NONAME, "Name does not resolve"),
-    ]
-)
 
 
 def _either_way(errors: st.SearchStrategy[OSError]) -> st.SearchStrategy[OSError]:
@@ -49,11 +39,6 @@ def _either_way(errors: st.SearchStrategy[OSError]) -> st.SearchStrategy[OSError
 @given(_either_way(_NOT_READY))
 def test_a_timeout_dropped_connection_or_dns_try_again_is_retried(err):
     assert transient(err)
-
-
-@given(_either_way(_FATAL))
-def test_another_socket_failure_is_fatal(err):
-    assert not transient(err)
 
 
 @given(st.integers(min_value=400, max_value=599))

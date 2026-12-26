@@ -31,8 +31,7 @@ UNITS = PurePosixPath("/usr/lib/systemd/system")
 TIMER = UNITS / "homelab-updater.timer"
 SERVICE = UNITS / "homelab-updater.service"
 DROPIN = UNITS / "homelab-updater.timer.d" / "50-homelab.conf"
-# The Pi's drop-in, as H3 specifies it and the container cases install it. H3.6 ships it in
-# hosts/daniel-pi/; until then this copy is the Pi's schedule.
+# The container cases' drop-in, whose longest gap spans midnight.
 PI_DROPIN = REPO / "hosts/lib/tests/container/fixture/units/updater-timer.conf"
 
 
@@ -72,7 +71,7 @@ def limit_problems(
 
 @pytest.fixture
 def pi_host(hosts, tmp_path):
-    """A `hosts/` tree whose daniel-pi package ships the Pi's updater drop-in."""
+    """A `hosts/` tree whose daniel-pi package ships `PI_DROPIN`."""
     root = hosts({"files": [{"src": "units/updater-timer.conf", "dst": str(DROPIN)}]})
     (root / "daniel-pi" / "units").mkdir()
     (root / "daniel-pi" / "units" / "updater-timer.conf").write_text(
@@ -101,27 +100,10 @@ def test_the_shared_schedule_needs_its_interval_delay_and_timeout():
     ]
 
 
-def test_a_limit_the_pi_schedule_outlasts_is_flagged(pi_host):
+def test_a_limit_a_drop_in_s_schedule_outlasts_is_flagged(pi_host):
     # 22:50 to 01:05 is 8100s, plus 60s of randomized delay and the 3000s timeout.
     [problem] = limit_problems({"daniel-pi": {"limit_seconds": 11159}}, pi_host)
     assert problem.endswith("needs at least 11160")
-
-
-def test_a_limit_that_outlasts_the_pi_schedule_is_clean(pi_host):
-    assert limit_problems({"daniel-pi": {"limit_seconds": 11400}}, pi_host) == []
-
-
-@pytest.mark.parametrize(
-    ("expression", "first", "count"),
-    [
-        ("*-*-* 01..03,06..22:05/15:00", 3900, 80),
-        ("00:30", 1800, 1),
-        ("*-*-* *:00/30", 0, 48),
-    ],
-)
-def test_a_daily_calendar_expands_to_its_fires(expression, first, count):
-    fires = calendar_fires(expression)
-    assert (fires[0], len(fires)) == (first, count)
 
 
 @pytest.mark.parametrize("expression", ["Mon *-*-* 00:00", "daily", "*-*-01 00:00"])

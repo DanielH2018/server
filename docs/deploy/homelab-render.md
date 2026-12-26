@@ -666,9 +666,8 @@ Secret, and rule 2 the escaped `$${` in qbittorrent's `qbittorrent-netns-reset` 
 takes its names from the files, so it has no list to hold. A `--role` render asserts a member only
 for the tags it rendered. Rule 5 reads the whole tree of defaults and vars files on every run.
 
-`scripts/renderer/tests/secrets/test_renderer_secret_checks.py` holds each rule's `_is_clean` and
-`_is_flagged` pair, and `test_renderer_secret_checks_tree.py` the fleet render and the named
-members.
+`scripts/renderer/tests/secrets/test_renderer_secret_checks.py` holds each rule's flagged
+cases, and `test_renderer_secret_checks_tree.py` the clean fleet render and the named members.
 
 ### Manifests placeholder mode leaves out
 
@@ -1024,7 +1023,6 @@ runs in a worker, and only the controller sees the whole session. So the test re
 on its report with `record_property`, xdist carries the report back to the controller, and the
 `pytest_terminal_summary` hook in `scripts/renderer/tests/conftest.py` writes them to the file
 `RENDER_DIGEST_FILE` names.
-`test_renderer_digest_log.py` runs a pytest session of its own under `-n 2` to prove that path.
 
 A directory's line depends on its own files alone, so the four modules' lines together hold
 every directory, whichever shards the modules ran on. None writes the `total` line. On a pull
