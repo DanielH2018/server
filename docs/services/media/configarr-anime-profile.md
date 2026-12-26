@@ -1,4 +1,4 @@
-# configarr record — the Anime local custom formats and the cutoff
+# Configarr Anime Profile
 
 Working-out moved off `k8s/roles/configarr/CLAUDE.md`, which a session reads on every touch of
 the role. The role doc keeps the rules. This page keeps the table of five local custom formats

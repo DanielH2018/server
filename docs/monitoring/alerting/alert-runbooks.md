@@ -1,4 +1,4 @@
-# Alert runbooks
+# Alert Runbooks
 
 Each critical alert links its runbook as its `runbook_url`, and the notification prints it as
 its `Runbook:` line. This page holds the runbook of each critical alert that no other page
@@ -118,7 +118,7 @@ Renovate digests.
 - Rotate the named webhook in SOPS with the `add-secret` skill's flow, then let `promote`
   redeploy its consumer. A host gets the value through its package. For `discord_alert_webhook`,
   also set GitHub's `DEPLOY_DISCORD_WEBHOOK` copy by hand, as
-  [Secret rotation](../../deploy/secret-rotation.md) says.
+  [Secret Rotation](../../deploy/secret-rotation.md) says.
 
 ### `DomainRegistrationExpiring`
 

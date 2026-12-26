@@ -1,6 +1,6 @@
 ---
 id: "0012"
-title: A deploy is not finished until the rollout completes and the pod stays up
+title: A Deploy Waits for Healthy Pods
 status: Accepted
 date: 2026-08-20
 governs:
@@ -8,7 +8,7 @@ governs:
   - "scripts/renderer/job_files/flux_soak.py#W is this alone, by the operator"
 ---
 
-# ADR-0012: A deploy is not finished until the rollout completes and the pod stays up
+# A Deploy Waits for Healthy Pods
 
 ## Status
 

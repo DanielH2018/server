@@ -1,4 +1,4 @@
-# Healthchecks.io — the off-premises dead-man's switch
+# Healthchecks.io Missed-Run Alerts
 
 Every heartbeat in this homelab writes a verdict that Prometheus reads and Alertmanager pages.
 Both run on the cluster those heartbeats watch. A cluster or WAN outage therefore silences the

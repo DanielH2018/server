@@ -1,4 +1,4 @@
-# longhorn-restore-drill record — the full text behind the drill's rules
+# Longhorn Restore Drill
 
 Working-out moved off `k8s/roles/longhorn-restore-drill/CLAUDE.md`, which a session reads on
 every touch of the role. The role doc keeps one short rule per section. This page keeps each

@@ -1,4 +1,4 @@
-# Why the zigbee2mqtt container restarts
+# Why Zigbee2MQTT Restarts
 
 Loki holds three exit classes for 2026-10-15 to 2026-11-14. Loki lines carry pod-local time from
 the `TZ` env, and alerts are UTC. `k8s/roles/zigbee2mqtt/CLAUDE.md` has what handles each one.
@@ -30,4 +30,4 @@ The adapter disconnects of December 2026 fall into the first two classes:
   lost power or rebooted.
 
 Neither class explains the failing bulb commands, which began a day before the 2026-12-16 event.
-[Why commands to the bedroom bulbs fail](zigbee2mqtt-bulb-routes.md) has that evidence.
+[Why Bedroom Bulb Commands Fail](zigbee2mqtt-bulb-routes.md) has that evidence.

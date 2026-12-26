@@ -1,12 +1,12 @@
 ---
 id: "0047"
-title: The vault connector may add notes and append to them, but not change or delete them
+title: Claude May Add Vault Notes
 status: Accepted
 date: 2026-12-04
 governs: []
 ---
 
-# ADR-0047: The vault connector may add notes and append to them, but not change or delete them
+# Claude May Add Vault Notes
 
 ## Status
 

@@ -1,4 +1,4 @@
-# Production backprop
+# From Production Signals to Findings
 
 `scripts/dev/backprop.py` compares production signal with a stated target, attributes each
 gap to the file that owns it, and files the gap into the findings register. Fan-out then

@@ -1,4 +1,4 @@
-# Longhorn backup tiering — the kopiaignore rules, translated
+# Longhorn Backup Tiers
 
 > **Current arming state (checked here, not restated in prose below):**
 > `k3s_longhorn_backup_armed` / `k3s_longhorn_r2_armed` in

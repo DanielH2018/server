@@ -1,12 +1,12 @@
 ---
 id: "0011"
-title: One lock serialises every path that writes the git tree
+title: One Lock for Every Git Tree Write
 status: Accepted
 date: 2026-08-23
 governs: []
 ---
 
-# ADR-0011: One lock serialises every path that writes the git tree
+# One Lock for Every Git Tree Write
 
 ## Status
 

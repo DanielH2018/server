@@ -1,4 +1,4 @@
-# Pi-hole DNS continuity record
+# Pi-hole DNS
 
 Two Pi-hole instances exist so a deploy never takes LAN DNS down.
 `k8s/roles/pihole/CLAUDE.md` keeps the operating rules, within the inject hook's

@@ -1,4 +1,4 @@
-# Observability dashboards and telemetry record
+# Dashboards and Telemetry
 
 Evidence and history behind `k8s/roles/observability/CLAUDE.md`, which keeps the rules a session loads on every touch of the role (#2925, #2993). The first half covers the Grafana boards: how a board round-trips, the panel-query traps a 2026-09-10 audit measured, and the B2 usage board that was removed. The second half covers the Grafana OIDC measurements, the four behaviours that make an idle telemetry stack look broken, the commands that exercise the pipeline end to end, and how Claude spend splits by session kind.
 

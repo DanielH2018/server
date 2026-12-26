@@ -327,6 +327,24 @@ def test_the_nav_lists_every_adr(adr):
     )
 
 
+def replaced_in_nav(nav_text: str) -> set[str]:
+    """The ids of the records under the sidebar's *Replaced Decisions* group."""
+    _, _, after = nav_text.partition("- Replaced Decisions:\n")
+    group = re.match(r"(?: +- .+: adr/\d{4}.*\n)*", after)
+    return set(re.findall(r"adr/(\d{4})", group.group(0) if group else ""))
+
+
+def test_the_sidebar_lists_a_superseded_record_under_replaced_decisions():
+    """A superseded record among the live ones tells a reader that it still holds."""
+    superseded = {
+        str(fm["id"])
+        for fm in map(_frontmatter, _adr_files())
+        if superseded_target(str(fm["status"]))
+    }
+    assert "0013" in superseded
+    assert replaced_in_nav(MKDOCS.read_text()) == superseded
+
+
 def test_the_template_is_not_treated_as_a_record():
     """template.md is a form. It carries a placeholder id and must stay out of the set."""
     assert (ADR_DIR / "template.md").is_file()

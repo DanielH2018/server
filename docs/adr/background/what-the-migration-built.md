@@ -1,4 +1,4 @@
-# What the target-architecture migration built
+# How the Lab Fits Together
 
 The target-architecture migration ran from 2026-10-11 to 2026-11-12. It replaced the GitOps
 deployer, Uptime Kuma and the Ansible-era plays with three planes that each have one write path from git.
@@ -32,8 +32,8 @@ the log rules. monitor-bridge is an exporter for the checks that only it can rea
 `Watchdog` rule always fires to Healthchecks.io, so an Alertmanager outage still pages.
 
 - Decision: [ADR-0026](../0026-one-alert-plane-on-prometheus-and-alertmanager.md).
-- The checks monitor-bridge still owns: [monitor-bridge checks](../../monitoring/observability/monitor-bridge-checks.md).
-- The off-site deadman: [Healthchecks.io deadman](../../monitoring/alerting/healthchecks-io-deadman.md).
+- The checks monitor-bridge still owns: [Monitor Bridge Checks](../../monitoring/observability/monitor-bridge-checks.md).
+- The off-site deadman: [Healthchecks.io Missed-Run Alerts](../../monitoring/alerting/healthchecks-io-deadman.md).
 
 ## Hosts: each host is configured by its own package
 
@@ -48,8 +48,8 @@ Compose services ship in its own package. system-upgrade-controller upgrades k3s
   [ADR-0021](../0021-the-host-package-builder-trusts-master-plus-green-ci.md).
 - k3s upgrades: [ADR-0025](../0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md)
   and [the k3s upgrade runbook](../../recovery/upgrades/k3s-upgrade.md).
-- Packages, components and bring-up: [Host packages](../../deploy/host-packages.md) and
-  [Host bring-up](../../recovery/host-bring-up.md).
+- Packages, components and bring-up: [Host Packages](../../deploy/host-packages.md) and
+  [Setting Up a New Host](../../recovery/host-bring-up.md).
 
 ## Docs: facts are generated or pointed at
 

@@ -1,12 +1,12 @@
 ---
 id: "0008"
-title: New Longhorn volumes use 16 MiB blocks
+title: 16 MiB Longhorn Blocks
 status: Accepted
 date: 2026-08-16
 governs: []
 ---
 
-# ADR-0008: New Longhorn volumes use 16 MiB blocks
+# 16 MiB Longhorn Blocks
 
 ## Status
 

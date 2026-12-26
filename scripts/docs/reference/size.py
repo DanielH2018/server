@@ -147,7 +147,7 @@ def render_markdown(snaps: list[Snapshot | None]) -> str:
             does not reach back that far.
     """
     columns = [_label(d) for d in OFFSETS]
-    parts = [generated_banner(SOURCE), "# Repo size\n"]
+    parts = [generated_banner(SOURCE), "# Repo Size\n"]
     parts.append(
         "Tracked files and lines at the last commit before 00:00 UTC on the day in "
         "`generated_at`, and at the last commit before 00:00 UTC 30 and 90 days earlier. "

@@ -1,12 +1,12 @@
 ---
 id: "0053"
-title: Each secret has one file, encrypted to the machines that read it
+title: Each Secret Has Its Own File
 status: Accepted
 date: 2026-12-24
 governs: []
 ---
 
-# ADR-0053: Each secret has one file, encrypted to the machines that read it
+# Each Secret Has Its Own File
 
 ## Status
 

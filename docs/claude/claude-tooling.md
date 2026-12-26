@@ -1,4 +1,4 @@
-# Claude tooling in this repo — reference
+# Claude Tools in This Repo
 
 The long form of `CLAUDE.md` → *Claude Tooling in This Repo*. That section keeps one directive
 per tool, the part that has to be in context whether or not anyone opens this page. Everything

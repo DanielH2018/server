@@ -1,13 +1,13 @@
 ---
 id: "0051"
-title: A design finding is graded by what leaving the code costs, and keeps the medium floor
+title: How Design Findings Are Graded
 status: Accepted
 date: 2026-12-18
 governs:
   - "scripts/dev/fanout_lib/review/review_record.py#DECIDED: a design finding keeps the medium floor"
 ---
 
-# ADR-0051: A design finding is graded by what leaving the code costs, and keeps the medium floor
+# How Design Findings Are Graded
 
 ## Status
 

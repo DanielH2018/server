@@ -1,6 +1,6 @@
 ---
 id: "0046"
-title: Python builders render the cluster manifests, and Jinja keeps the text payloads and host packages
+title: Python Builds the Cluster Manifests
 status: Accepted
 date: 2026-12-03
 governs:
@@ -10,7 +10,7 @@ governs:
   - "scripts/renderer/renderer_lib/task_inputs.py#the secrets leave `ctx` here"
 ---
 
-# ADR-0046: Python builders render the cluster manifests, and Jinja keeps the text payloads and host packages
+# Python Builds the Cluster Manifests
 
 ## Status
 

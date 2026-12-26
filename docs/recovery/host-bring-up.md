@@ -1,4 +1,4 @@
-# Host Bring-Up Runbook
+# Setting Up a New Host
 
 One-time, low-level steps to get a **new physical host** ready for this repo.
 `hosts/bootstrap-host.sh` brings the host up, and a host's setup plane ships in its host
@@ -196,7 +196,7 @@ hand-created grey-cloud `*.local.<domain>` wildcard that internal routing falls 
 `DECIDED` block in `k8s/roles/pihole/templates/config/pihole-dnsmasq.conf.j2` says why),
 router port-forwards for Traefik, both WireGuard endpoints and Valheim, a Backblaze B2 bucket
 for the Longhorn backup plane (kopia retired 2026-08-13), and the off-box UptimeRobot
-dead-man's-switch. [External dependencies](../edge/external-dependencies.md) lists each
+dead-man's-switch. [External Dependencies](../edge/external-dependencies.md) lists each
 setting and what breaks without it.
 Rebuilding rather than bringing up a new host? Follow
 [`docs/recovery/longhorn-disaster-recovery.md`](longhorn-disaster-recovery.md), the current

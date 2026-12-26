@@ -1,13 +1,13 @@
 ---
 id: "0023"
-title: Fact support is a diff notice, and the lock is retired
+title: Fact Checks Are a Notice on Each Change
 status: Accepted
 date: 2026-10-17
 governs:
   - ".github/workflows/ci.yml#the notice never blocks a merge"
 ---
 
-# ADR-0023: Fact support is a diff notice, and the lock is retired
+# Fact Checks Are a Notice on Each Change
 
 Amends [ADR-0019](0019-fact-support-stops-at-the-repo-store.md). ADR-0019's scope still
 stands: fact support covers `CLAUDE.md` sections only. What changes is how a section learns

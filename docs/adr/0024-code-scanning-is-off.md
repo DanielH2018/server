@@ -1,12 +1,12 @@
 ---
 id: "0024"
-title: Code scanning is off
+title: Code Scanning Is Off
 status: Accepted
 date: 2026-10-18
 governs: []
 ---
 
-# ADR-0024: Code scanning is off
+# Code Scanning Is Off
 
 Supersedes [ADR-0016](0016-code-scanning-stays-on-default-setup.md).
 

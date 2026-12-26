@@ -1,4 +1,4 @@
-# monitor-bridge checks: the per-check record
+# Monitor Bridge Checks
 
 The measurements, incidents and retirements behind every threshold check the
 `monitor-bridge` pod evaluates. Since M6 batch A6's Cutover-2 it serves each verdict as a

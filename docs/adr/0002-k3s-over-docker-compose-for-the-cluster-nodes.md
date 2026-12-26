@@ -1,12 +1,12 @@
 ---
 id: "0002"
-title: k3s replaces Docker Compose on the two cluster nodes
+title: k3s Runs the Cluster
 status: Accepted
 date: 2026-08-01
 governs: []
 ---
 
-# ADR-0002: k3s replaces Docker Compose on the two cluster nodes
+# k3s Runs the Cluster
 
 ## Status
 

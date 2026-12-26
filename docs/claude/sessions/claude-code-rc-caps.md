@@ -1,4 +1,4 @@
-# claude-rc caps — the derivations behind the memory bounds
+# Memory Limits for Claude Sessions
 
 The role doc `hosts/components/claude-code/CLAUDE.md` keeps the rules. This page keeps the
 live phone check, the arguments that settled which slice carries the fleet bound, and the

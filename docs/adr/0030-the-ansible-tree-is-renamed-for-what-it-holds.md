@@ -1,12 +1,12 @@
 ---
 id: "0030"
-title: The ansible/ tree is renamed for what it holds, after its installed readers accept both paths
+title: The Ansible Folder Is Renamed
 status: Accepted
 date: 2026-11-13
 governs: []
 ---
 
-# ADR-0030: The ansible/ tree is renamed for what it holds, after its installed readers accept both paths
+# The Ansible Folder Is Renamed
 
 ## Status
 

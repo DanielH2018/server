@@ -10,7 +10,7 @@ generated_sha: 34b382c86
     To change what appears here, change the generator or the source it reads.
 
 
-# Decision markers
+# Decision Notes in the Code
 
 732 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 

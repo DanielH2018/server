@@ -104,7 +104,7 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
     from lib.docs_provenance import generated_banner
 
     parts = [generated_banner("scripts/docs/reference/hosts.py")]
-    parts.append("# Hosts\n")
+    parts.append("# All Hosts\n")
     parts.append(f"{len(rows)} host(s) in `hosts/`.\n")
 
     for row in sorted(rows, key=lambda r: r["name"]):

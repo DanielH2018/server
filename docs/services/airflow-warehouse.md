@@ -1,4 +1,4 @@
-# Airflow warehouse
+# Airflow Warehouse
 
 Airflow 3 on daniel-server rolls short-retention sources up into a Postgres warehouse every
 night, so Grafana can show trends over months instead of days. The nine slices of the

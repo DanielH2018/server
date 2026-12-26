@@ -1,6 +1,6 @@
-# What each NetworkPolicy slice settled
+# Lessons from Fencing the Pods
 
-The per-slice record for [Default-deny ingress NetworkPolicies](networkpolicy-default-deny.md).
+The per-slice record for [Network Rules Between Pods](networkpolicy-default-deny.md).
 Each section is what one deploy answered by observation rather than by prediction, kept because
 the answers are load-bearing: slice 2 depends on slice 1's, slice 4's mosquitto rule depends on
 another, and slice 5's four decisions govern how the baseline selects pods today.

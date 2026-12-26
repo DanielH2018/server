@@ -1,12 +1,12 @@
 ---
 id: "0020"
-title: Flux applies the cluster from a promoted artifact
+title: Flux Deploys the Cluster
 status: Accepted
 date: 2026-10-12
 governs: []
 ---
 
-# ADR-0020: Flux applies the cluster from a promoted artifact
+# Flux Deploys the Cluster
 
 ## Status
 

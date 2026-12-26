@@ -1,4 +1,4 @@
-# n8n community node packages — where they live, and how to list them
+# n8n Community Packages
 
 `k8s/roles/n8n/CLAUDE.md` is the role doc, and it carries the one rule this page's
 detail reduces to: an installed community package is PVC state, so restoring a fresh

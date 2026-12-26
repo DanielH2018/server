@@ -1,12 +1,12 @@
 ---
 id: "0017"
-title: The tree lock guards the tree, and per-service locks guard the cluster
+title: Separate Locks for the Tree and Each Service
 status: Superseded by ADR-0029
 date: 2026-09-11
 governs: []
 ---
 
-# ADR-0017: The tree lock guards the tree, and per-service locks guard the cluster
+# Separate Locks for the Tree and Each Service
 
 Amends [ADR-0011](0011-one-lock-serialises-every-deploy-path.md). ADR-0011's decision — one
 lock on every path that reads or writes the git tree — still stands. What changes is how long

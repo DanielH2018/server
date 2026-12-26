@@ -1,4 +1,4 @@
-# Host baseline record
+# What Every Host Runs
 
 The traps, derivations and measured incidents behind the host baseline every machine in
 the homelab runs, which the host packages ship; the `initial_setup` role that applied it
@@ -251,7 +251,7 @@ push to Kuma, which M6 batch B2's Cutover-2 removed. B2's token PR retired both 
   weights table and the affected-tests table, refreshing the first from CI's logs (#2274,
   #9013) and recording one twelfth of the second under `strace` on each run (#8458). The
   nightly `tables` job of `.github/workflows/pytest-sweep.yml` builds both, and they are
-  outside git ([CI throughput](../deploy/ci/ci-throughput.md)).
+  outside git ([CI Speed and Limits](../deploy/ci/ci-throughput.md)).
 - **The site follows twice a day, and the repo once a week.** Every run builds the site from the
   pages it generated. `save_due` opens a pull request only when the last save on master is a week
   old, because 56 of them merged in the 30 days to 2026-12-25 and most moved only dates and
@@ -362,5 +362,5 @@ future AMD or NVIDIA host with `has_igpu: true` needs its own flag before it lis
 
 ## See also
 
-- [Pi host tuning record](pi-host-tuning-record.md) — the Pi's own tuning, including the
+- [Raspberry Pi Tuning](pi-host-tuning-record.md) — the Pi's own tuning, including the
   `has_rsyslog: false` mask that keeps the `rsyslog-filter` component off the Pi.

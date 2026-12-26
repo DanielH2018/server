@@ -1,4 +1,4 @@
-# CrowdSec record — the incidents, the measurements and the start without the internet
+# CrowdSec Firewall
 
 Working-out moved off `k8s/roles/crowdsec/CLAUDE.md`, which a session reads on
 every touch of the WAF. The role doc keeps the rules; this page keeps the incident each rule was

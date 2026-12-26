@@ -1,13 +1,13 @@
 ---
 id: "0049"
-title: The vault connector may replace a section and move a note, but not delete or overwrite a whole note
+title: Claude May Edit and Move Vault Notes
 status: Accepted
 date: 2026-12-07
 governs:
   - "k8s/roles/vault-mcp/files/vault_server.py#DECIDED: a write may add text, replace one section or move a note"
 ---
 
-# ADR-0049: The vault connector may replace a section and move a note, but not delete or overwrite a whole note
+# Claude May Edit and Move Vault Notes
 
 ## Status
 

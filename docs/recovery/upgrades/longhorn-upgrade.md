@@ -1,4 +1,4 @@
-# Longhorn upgrade runbook
+# Upgrading Longhorn
 
 Longhorn holds every PVC in the cluster, supports **no downgrade**, and since v1.5.0 supports
 **only one minor version per hop**. So an upgrade is a ladder of discrete hops, each with its own

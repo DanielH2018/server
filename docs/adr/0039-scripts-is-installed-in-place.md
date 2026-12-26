@@ -1,6 +1,6 @@
 ---
 id: "0039"
-title: scripts/ is installed in place as the one import root, and each tree's own root goes first
+title: How Scripts Import Each Other
 status: Accepted
 date: 2026-11-19
 governs:
@@ -8,7 +8,7 @@ governs:
   - "scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py#a shared module keeps its own insert of `hosts/lib`"
 ---
 
-# ADR-0039: scripts/ is installed in place as the one import root, and each tree's own root goes first
+# How Scripts Import Each Other
 
 ## Status
 

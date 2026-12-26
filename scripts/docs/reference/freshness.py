@@ -33,7 +33,7 @@ def render_markdown(pages: list[PageFreshness]) -> str:
     from lib.docs_provenance import generated_banner
 
     parts = [generated_banner("scripts/docs/reference/freshness.py")]
-    parts.append("# Doc freshness\n")
+    parts.append("# Doc Freshness\n")
     parts.append(
         f"{len(pages)} hand-written page(s). *Changed* is the page's last commit; *moved* "
         "counts the repo files the page names whose last commit is later than that. A moved "

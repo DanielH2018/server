@@ -1,12 +1,12 @@
 ---
 id: "0018"
-title: The repository stays public, and CI stays on GitHub-hosted runners
+title: "CI Only on GitHub's Runners"
 status: Superseded by ADR-0032
 date: 2026-09-28
 governs: []
 ---
 
-# ADR-0018: The repository stays public, and CI stays on GitHub-hosted runners
+# CI Only on GitHub's Runners
 
 ## Status
 

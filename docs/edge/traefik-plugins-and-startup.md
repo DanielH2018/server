@@ -1,4 +1,4 @@
-# Traefik record
+# Traefik Plugins and Startup
 
 `k8s/roles/traefik/CLAUDE.md` is the role doc, and it keeps the rules. This page is the working-out behind them, in two halves. The first half covers startup: the outage that bought the startupProbe, how a plugin that does not load fails, how both plugins ship with the pod, and how to change one. The second half covers client identity and TLS: the incidents that fixed each `X-Forwarded-For`, origin-pull and 421 rule, the verification commands, and the source trail for `allowEmptyServices`. A session reads it when it edits the plugin, probe, routing or TLS wiring (#2989).
 

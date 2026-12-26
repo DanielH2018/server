@@ -1,4 +1,4 @@
-# Alert plane rule catalogue
+# Alert Rules
 
 This page holds the catalogue and the cutover history behind the alert-plane rules in
 `k8s/roles/observability/CLAUDE.md`. That file keeps the rules a session follows when it edits

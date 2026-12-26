@@ -1,12 +1,12 @@
 ---
 id: "NNNN"
-title: Short present-tense statement of the decision
+title: What Was Decided, in a Few Plain Words
 status: Accepted
 date: YYYY-MM-DD
 governs: []
 ---
 
-# ADR-NNNN: Short present-tense statement of the decision
+# What Was Decided, in a Few Plain Words
 
 ## Status
 

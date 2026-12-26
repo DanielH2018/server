@@ -1,4 +1,4 @@
-# headlamp — plugins, and the measurements behind the OIDC login rules
+# Headlamp Plugins and Login
 
 The role's operating rules are `k8s/roles/headlamp/CLAUDE.md`: the two-identities
 grant, and the OIDC values that must agree. This page holds the plugin mechanics and the

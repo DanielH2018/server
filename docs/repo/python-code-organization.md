@@ -1,4 +1,4 @@
-# Python code organization
+# Python Code Organization
 
 How the first-party Python in this repo is laid out, which layout decisions are settled and
 why, and the conventions a new module follows.

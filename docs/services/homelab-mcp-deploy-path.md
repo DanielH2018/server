@@ -1,4 +1,4 @@
-# homelab-mcp — how the image, the route and the rollout reach the cluster
+# Homelab MCP Server Deploys
 
 The role's operating rules are `k8s/roles/homelab-mcp/CLAUDE.md`. This page holds the deploy mechanics and the outage that shaped the health route, kept off the file the inject hook loads on every touch of the role.
 

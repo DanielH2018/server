@@ -1,13 +1,13 @@
 ---
 id: "0045"
-title: A routed service sits behind Authelia unless its entry records why it does not
+title: Services Need a Login by Default
 status: Accepted
 date: 2026-12-02
 governs:
   - "scripts/lib/container_entry.py#a routed entry is gated unless it records why not"
 ---
 
-# ADR-0045: A routed service sits behind Authelia unless its entry records why it does not
+# Services Need a Login by Default
 
 ## Status
 

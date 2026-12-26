@@ -1,12 +1,12 @@
 ---
 id: "0025"
-title: "SUC upgrades k3s, and `homelab-k3s-restart` restarts it"
+title: How k3s Is Upgraded and Restarted
 status: Accepted
 date: 2026-10-24
 governs: []
 ---
 
-# ADR-0025: SUC upgrades k3s, and `homelab-k3s-restart` restarts it
+# How k3s Is Upgraded and Restarted
 
 ## Status
 

@@ -1,4 +1,4 @@
-# Authelia sessions, second factors and the SSO traps
+# Authelia Sessions and Second Factors
 
 Working-out moved off `k8s/roles/authelia/CLAUDE.md` (#2997), which a session reads on
 every touch of the SSO gate. The role doc keeps the access-control rule, the OIDC client list and

@@ -1,4 +1,4 @@
-# k3s node plane: the backup crons' derivations and the measured incidents
+# k3s Backups and Checks on the Hosts
 
 Working-out moved off the k3s setup role's `CLAUDE.md` (#2997, deleted by H7.55b), which a session read on every
 touch of the node plane. daniel-box's host package ships the node plane's units, in the

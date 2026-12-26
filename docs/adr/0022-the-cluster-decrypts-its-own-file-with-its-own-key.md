@@ -1,12 +1,12 @@
 ---
 id: "0022"
-title: The cluster decrypts its own file with its own key, and never secrets.yml
+title: The Cluster Decrypts Its Own Secrets
 status: Accepted
 date: 2026-10-15
 governs: []
 ---
 
-# ADR-0022: The cluster decrypts its own file with its own key, and never secrets.yml
+# The Cluster Decrypts Its Own Secrets
 
 Amends [ADR-0003](0003-sops-with-age-for-secrets-at-rest.md). ADR-0003's decision still
 stands: secrets live in the repo, encrypted with SOPS to age recipients, and

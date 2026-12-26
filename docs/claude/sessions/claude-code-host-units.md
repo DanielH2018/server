@@ -1,4 +1,4 @@
-# Claude Code's host units
+# Claude Code Services on the Hosts
 
 `hosts/components/claude-code/` ships Claude Code's host setup to daniel-server and daniel-box. This
 page says what each unit does and why. `hosts/components/claude-code/CLAUDE.md` holds the rules for editing

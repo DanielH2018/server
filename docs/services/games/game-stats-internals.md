@@ -1,4 +1,4 @@
-# game-stats internals — the Valheim parser, and how `stats_lib.py` reaches a pod
+# Game Stats
 
 `k8s/roles/game-stats/CLAUDE.md` is the role doc: what each exporter is, where its
 SQLite lives and which knobs cross a role boundary. This page is what a session needs only

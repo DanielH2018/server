@@ -1,4 +1,4 @@
-# External dependencies: router, Cloudflare and accounts
+# External Dependencies
 
 The lab depends on settings that no render, package or cron in this repo writes. The router,
 the Cloudflare zone and a set of third-party accounts hold them. This page lists each setting

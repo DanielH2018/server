@@ -1,4 +1,4 @@
-# Claude as its own UNIX user on daniel-box
+# Claude's Own User Account
 
 Claude sessions on daniel-box run as a dedicated `claude` UNIX user instead of `ubuntu`. The
 operator approved the design on 2026-10-04. This page describes the design that runs, the rules

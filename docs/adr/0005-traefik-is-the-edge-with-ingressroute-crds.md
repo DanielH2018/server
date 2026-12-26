@@ -1,12 +1,12 @@
 ---
 id: "0005"
-title: Traefik is the cluster edge, routed by IngressRoute CRDs
+title: Traefik as the Web Entry Point
 status: Accepted
 date: 2026-08-01
 governs: []
 ---
 
-# ADR-0005: Traefik is the cluster edge, routed by IngressRoute CRDs
+# Traefik as the Web Entry Point
 
 ## Status
 

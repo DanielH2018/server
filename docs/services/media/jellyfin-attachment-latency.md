@@ -1,4 +1,4 @@
-# Jellyfin font attachments — why playback start waits 5-8 seconds
+# Why Jellyfin Playback Starts Slowly
 
 Jellyfin serves the first play of an MKV with many embedded fonts slowly. The player fetches
 every font before it renders ASS subtitles, and the last fetch returns 5 to 8 seconds after the

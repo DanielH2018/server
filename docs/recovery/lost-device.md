@@ -1,4 +1,4 @@
-# A lost phone, tablet or computer
+# A Lost Phone or Computer
 
 What to close when a personal device is lost or stolen, in order. The first section closes the
 known ways that device can run a command on a server. Every step is **operator-only**. Work from

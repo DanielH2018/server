@@ -1,12 +1,12 @@
 ---
 id: "0041"
-title: The B2 weekly bucket and the R2 etcd snapshots are locked, and the R2 daily tier is not
+title: Locked Backup Buckets
 status: Accepted
 date: 2026-11-20
 governs: []
 ---
 
-# ADR-0041: The B2 weekly bucket and the R2 etcd snapshots are locked, and the R2 daily tier is not
+# Locked Backup Buckets
 
 ## Status
 

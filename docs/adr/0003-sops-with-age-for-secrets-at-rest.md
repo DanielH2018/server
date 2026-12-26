@@ -1,12 +1,12 @@
 ---
 id: "0003"
-title: Secrets are encrypted at rest with SOPS and age, in the repo
+title: Secrets Encrypted in Git
 status: Accepted
 date: 2026-08-01
 governs: []
 ---
 
-# ADR-0003: Secrets are encrypted at rest with SOPS and age, in the repo
+# Secrets Encrypted in Git
 
 ## Status
 

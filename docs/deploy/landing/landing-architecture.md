@@ -1,4 +1,4 @@
-# Landing architecture: an explicit state machine with property-tested invariants
+# How Landing Is Built
 
 The operator asked on 2026-11-27 for a landing pipeline that is robust, well defined and
 optimised from start to finish, and that can be tested, maintained and extended. This page is

@@ -1,12 +1,12 @@
 ---
 id: "0036"
-title: A selected pull-request run proves its tree, and a nightly sweep is the net for a stale row
+title: Pull Requests Run Only Affected Tests
 status: Accepted
 date: 2026-11-19
 governs: []
 ---
 
-# ADR-0036: A selected pull-request run proves its tree, and a nightly sweep is the net for a stale row
+# Pull Requests Run Only Affected Tests
 
 ## Status
 

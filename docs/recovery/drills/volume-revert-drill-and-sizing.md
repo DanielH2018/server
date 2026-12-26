@@ -1,4 +1,4 @@
-# volume-revert drill, timeout sizing and the Longhorn API findings
+# Volume Revert Timing
 
 `scripts/backup/volume_revert.py` performs the revert. The Ansible-era role this page describes,
 `k8s/volume-revert`, was deleted in H7.55 after the 2026-11-08 drill passed through the script.

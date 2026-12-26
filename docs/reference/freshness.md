@@ -10,7 +10,7 @@ generated_sha: 61391a863
     To change what appears here, change the generator or the source it reads.
 
 
-# Doc freshness
+# Doc Freshness
 
 136 hand-written page(s). *Changed* is the page's last commit; *moved* counts the repo files the page names whose last commit is later than that. A moved source does not prove the page is wrong -- it marks the page to reread next. The generated reference pages are not listed: they are rebuilt from the tree.
 

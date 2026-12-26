@@ -1,12 +1,12 @@
 ---
 id: "0013"
-title: daniel-pi stays on Docker and out of the cluster
+title: daniel-pi on Docker
 status: Superseded by ADR-0052
 date: 2026-08-01
 governs: []
 ---
 
-# ADR-0013: daniel-pi stays on Docker and out of the cluster
+# daniel-pi on Docker
 
 ## Status
 

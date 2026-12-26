@@ -1,4 +1,4 @@
-# `renovate-agent` — what bounds a run, and what its digest measures
+# Renovate Agent
 
 Working-out moved off `hosts/components/renovate-agent/CLAUDE.md` (#2995), which a session
 reads on every touch of the unattended agent. The role doc keeps the arming procedure and the
