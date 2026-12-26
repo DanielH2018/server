@@ -11,6 +11,9 @@ A slot is a `flock` on a file, so a killed run frees its slot. A run whose ances
 takes none: a test that starts its own pytest would otherwise wait for its parent forever.
 `/proc/locks` names the holders, so this holds for a child whose environment was cleared.
 
+A run that holds a slot gets a CPU-time limit of `CPU_LIMIT_S` for each of its processes, so one
+stuck in a loop ends and frees its slot.
+
 `tests/slot_gate.py` takes a slot for every pytest run, and `scripts/dev/run_slot.py` for any
 other command. `docs/claude/sessions/claude-code-rc-caps.md`, *Two test slots on daniel-box*,
 has the measurements.
@@ -23,6 +26,7 @@ Typical usage example:
 
 import contextlib
 import os
+import resource
 import socket
 import sys
 import time
@@ -42,6 +46,7 @@ SLOT_NAMES = ("homelab-run-slot-0.lock", "homelab-run-slot-1.lock")
 # check with no count admits every run that starts together.
 SECOND_SLOT_FLOOR_BYTES = 8 * 1024**3
 POLL_S = 1.0
+CPU_LIMIT_S = 2 * 60 * 60
 _MEMINFO = Path("/proc/meminfo")
 
 
@@ -147,6 +152,18 @@ def announce(line: str) -> None:
 
 
 @contextlib.contextmanager
+def _cpu_limited() -> Generator[None]:
+    """Limit the CPU time of this process, and of each child it starts in the `with` body."""
+    soft, hard = resource.getrlimit(resource.RLIMIT_CPU)
+    limits = [CPU_LIMIT_S, *(n for n in (soft, hard) if n != resource.RLIM_INFINITY)]
+    resource.setrlimit(resource.RLIMIT_CPU, (min(limits), hard))
+    try:
+        yield
+    finally:
+        resource.setrlimit(resource.RLIMIT_CPU, (soft, hard))
+
+
+@contextlib.contextmanager
 def hold(
     say: Callable[[str], None] = announce,
     available: Callable[[], int] = mem_available,
@@ -187,7 +204,8 @@ def hold(
     if waited:
         say(f"got a test slot after {waited:.0f}s")
     try:
-        yield waited
+        with _cpu_limited():
+            yield waited
     finally:
         os.close(fd)
 

@@ -171,6 +171,10 @@
       "description": "longhorn_volume_actual_size_bytes, the top 10 volumes. Legend is the PVC name (the volume label is the PV's UUID and not legible on its own).",
       "fieldConfig": {
         "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
           "unit": "bytes"
         },
         "overrides": []
@@ -407,6 +411,10 @@
       "description": "sum by (volume) (longhorn_snapshot_actual_size_bytes) — retained snapshots are what makes the nightly trim reclaim nothing even though old data is logically gone. This metric carries no pvc label, so the query joins the claim's name from longhorn_volume_actual_size_bytes.",
       "fieldConfig": {
         "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
           "unit": "bytes"
         },
         "overrides": []

@@ -453,7 +453,7 @@ substring like `FreshRSS` also matches `Login · FreshRSS` and scores a broken a
 
 **The title is read back after the page settles, not taken from the navigate report.** A
 single-page app can pass through a title of its own before applying its configured one —
-homepage momentarily reads `Homepage` before `My Awesome Homepage` — and the report captures
+homepage momentarily reads `Homepage` before `Home` — and the report captures
 whichever moment load-complete caught. A single read fails a service whose title is correct
 half a second later, and looks like a rename.
 

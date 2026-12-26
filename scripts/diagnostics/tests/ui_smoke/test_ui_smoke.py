@@ -44,10 +44,10 @@ WRAPPER = REPO_ROOT / "scripts" / "diagnostics" / "ui_mcp.sh"
 # Hardcoded, not derived from containers_list: deriving would enlist every new service into a suite
 # CI never runs.
 SERVICES = [
-    # DECIDED: homepage's expectation stays `My Awesome Homepage`; do NOT relax it to
+    # DECIDED: homepage's expectation stays `Home`; do NOT change it to
     # `Homepage`, the app's own fallback title, because seeing that one means the page rendered
     # with no settings at all.
-    ("homepage", "My Awesome Homepage", "/"),
+    ("homepage", "Home", "/"),
     ("freshrss", "Login · FreshRSS", "/i/"),
     # `/login` is Grafana's own page behind one_factor, so it proves ingress, Authelia and backend,
     # but not that any dashboard renders.

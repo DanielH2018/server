@@ -2,7 +2,7 @@
 
 Fetches two Google Calendar ICS feeds and one Obsidian Tasks gist feed on a background
 refresh loop, processes each (caps overlapping recurring series, and — for the Obsidian feed —
-hoists a clickable link, a stable UID and drops LOCATION per VTODO), and serves the cached, processed result at /calendar{1,2,4}.ics.
+hoists a clickable link, a stable UID and a due date, and drops LOCATION, per VTODO), and serves the cached, processed result at /calendar{1,2,4}.ics.
 
 A failed refresh keeps serving the last good copy, so /calendar<n>.ics answers 200 however
 stale it is. /health answers 503, naming each stale feed, once a configured feed has gone
@@ -22,6 +22,7 @@ Environment (all optional; the deployment sets them from env-secret and the mani
     GOOGLE_ICS_URL_2    second Google Calendar ICS feed, served at /calendar2.ics
     OBSIDIAN_GIST_URL   Obsidian Tasks gist feed, served at /calendar4.ics
     REFRESH_INTERVAL    seconds between feed refreshes (default 900)
+    TZ                  the zone whose date an undated Obsidian task is due on (default UTC)
 """
 
 import sys
@@ -215,8 +216,8 @@ def stable_uid(raw_text: dict[str, str]) -> str:
     return hashlib.sha1(f"{description}::{summary}".encode()).hexdigest()
 
 
-def process_obsidian_ics(raw_ics: str) -> str:
-    """Give each Obsidian VTODO a clickable URL, a stable UID, and drop LOCATION.
+def process_obsidian_ics(raw_ics: str, today: Callable[[], date] = date.today) -> str:
+    """Give each Obsidian VTODO a clickable URL, a stable UID and a date, and drop LOCATION.
 
     The obsidian-to-ical-plugin emits the note's deep link only in DESCRIPTION and as
     a malformed LOCATION (raw ALTREP text) — never as a URL property — and stamps a
@@ -229,6 +230,9 @@ def process_obsidian_ics(raw_ics: str) -> str:
     Time-block tags come off the SUMMARY first, before the UID is hashed: stable_uid
     derives from the summary, so retagging a task would otherwise mint a new UID and
     leave the old row behind as a duplicate.
+
+    Homepage puts a task that has none of DTSTART, DUE and COMPLETED at the minute the page
+    loads, so such a task becomes due today, all day.
     """
     calendar = icalendar.Calendar.from_ical(raw_ics)
     todos = calendar.walk("VTODO")
@@ -242,6 +246,8 @@ def process_obsidian_ics(raw_ics: str) -> str:
         todo.pop("LOCATION", None)
         if link and "URL" not in todo:
             todo.add("URL", obsidian_deep_link(link.group(0)))
+        if not {"DTSTART", "DUE", "COMPLETED"} & set(todo):
+            todo.add("DUE", today())
     return calendar.to_ical().decode()
 
 

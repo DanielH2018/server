@@ -28,6 +28,15 @@
         "uid": "EGdsQqhVk"
       },
       "description": "Cumulative CLI sessions since the collector started.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          }
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 4,
         "w": 4,
@@ -51,7 +60,7 @@
           "refId": "A"
         }
       ],
-      "title": "Sessions",
+      "title": "Sessions since collector start",
       "type": "stat"
     },
     {
@@ -61,6 +70,10 @@
       },
       "fieldConfig": {
         "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
           "unit": "s"
         },
         "overrides": []
@@ -88,7 +101,7 @@
           "refId": "A"
         }
       ],
-      "title": "Active time",
+      "title": "Active time since collector start",
       "type": "stat"
     },
     {
@@ -99,6 +112,10 @@
       "description": "Sums cost_usd over every api_request event in the dashboard's time range. An API-equivalent estimate, not an invoice, on a subscription plan.",
       "fieldConfig": {
         "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
           "decimals": 2,
           "noValue": "0",
           "unit": "currencyUSD"
@@ -137,6 +154,15 @@
         "uid": "EGdsQqhVk"
       },
       "description": "Populates once code is edited in a session.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          }
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 4,
         "w": 4,
@@ -160,7 +186,7 @@
           "refId": "A"
         }
       ],
-      "title": "Lines of code changed",
+      "title": "Lines changed since collector start",
       "type": "stat"
     },
     {
@@ -169,6 +195,15 @@
         "uid": "EGdsQqhVk"
       },
       "description": "Populates on git commits made via Claude Code.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          }
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 4,
         "w": 4,
@@ -192,7 +227,7 @@
           "refId": "A"
         }
       ],
-      "title": "Commits",
+      "title": "Commits since collector start",
       "type": "stat"
     },
     {
@@ -201,6 +236,15 @@
         "uid": "EGdsQqhVk"
       },
       "description": "Populates on PRs created via Claude Code.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          }
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 4,
         "w": 4,
@@ -224,7 +268,7 @@
           "refId": "A"
         }
       ],
-      "title": "Pull requests",
+      "title": "Pull requests since collector start",
       "type": "stat"
     },
     {
@@ -329,7 +373,7 @@
           "refId": "A"
         }
       ],
-      "title": "Cumulative tokens by type",
+      "title": "Cumulative tokens by type since the collector started",
       "type": "timeseries"
     },
     {
@@ -340,6 +384,10 @@
       "description": "Sums cost_usd over every api_request event in the dashboard's time range. An API-equivalent estimate, not an invoice, on a subscription plan.",
       "fieldConfig": {
         "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
           "decimals": 2,
           "unit": "currencyUSD"
         },
@@ -665,9 +713,13 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Sums cost_usd over every api_request event in the dashboard's time range. An API-equivalent estimate, not an invoice, on a subscription plan. Splits spend between interactive use and automation. The bar named Value #A holds the events that carry no entrypoint.",
+      "description": "Sums cost_usd over every api_request event in the dashboard's time range. An API-equivalent estimate, not an invoice, on a subscription plan. Splits spend between interactive use and automation. The bar named unlabelled holds the events that carry no entrypoint.",
       "fieldConfig": {
         "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
           "decimals": 2,
           "unit": "currencyUSD"
         },
@@ -694,7 +746,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (app_entrypoint) (sum_over_time({service_name=~\"claude-code.*\"} | event_name=`api_request` | unwrap cost_usd [$__range]))",
+          "expr": "label_replace(sum by (app_entrypoint) (sum_over_time({service_name=~\"claude-code.*\"} | event_name=`api_request` | unwrap cost_usd [$__range])), \"app_entrypoint\", \"unlabelled\", \"app_entrypoint\", \"^$\")",
           "legendFormat": "{{app_entrypoint}}",
           "queryType": "instant",
           "refId": "A"
@@ -770,7 +822,7 @@
           "refId": "A"
         }
       ],
-      "title": "Code edit decisions",
+      "title": "Code edit decisions since the collector started",
       "type": "timeseries"
     },
     {
@@ -1088,7 +1140,7 @@
       "type": "table"
     }
   ],
-  "refresh": "30s",
+  "refresh": "5m",
   "schemaVersion": 39,
   "tags": [
     "claude-code",
