@@ -63,6 +63,7 @@ def test_cluster_renders_littlelink_in_the_c1_layout(out, stub_file):
         "deployment.yaml",
         "ingressroute.yaml",
         "kustomization.yaml",
+        "networkpolicy.yaml",
         "service.yaml",
     ]
     kustomization: dict = as_object(
