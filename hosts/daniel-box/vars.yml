@@ -5,6 +5,7 @@ server_ip: 10.0.0.215
 k3s_node_static_link: eno1
 # MediaTek MT7922, the fallback uplink while eno1 has no carrier.
 k3s_node_wifi_link: wlp4s0
+k3s_node_wifi_standby_address: 10.0.0.250
 # Cloud-init image: the drop-in is sshd's real config; the bare path is never loaded.
 ssh_config_path: /etc/ssh/sshd_config.d/50-cloud-init.conf
 # Public half of the ubuntu user's id_ed25519, which unattended units log in to the peers with. A
