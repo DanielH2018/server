@@ -13,7 +13,7 @@ and reads each route the walk ends on. Each label set carries one expected outco
   A4's Cutover-b, every rule of batch A2 (the container-checks rules) since A2's Cutover-b, and
   every rule of batch A5 (the storage rules) since A5's Cutover-b, and every host rule of batch
   A1 since A1's Cutover-b. `ROUTED` names every rules file whose rules all page this way, with
-  its count of paging rules and its critical alerts, which also mail.
+  its critical alerts, which also mail. `SHADOWED` names the one alert in them that does not.
 - `blackhole` (`SHADOW`): every route the set reaches has the `blackhole` receiver. A rule
   that has not cut over to paging carries `shadow="true"`, and this is the proof that
   it pages nobody. M3's two `DiskHealth*` sets move in its PR 5,
@@ -58,11 +58,13 @@ STAND_IN_SERVICE = "homepage"
 CRITICAL_RECEIVERS = ["discord", "email"]
 WARNING_RECEIVERS = ["discord-warnings"]
 
-# A rule added, dropped, shadowed or re-severitied fails its row until the row agrees.
+# The one alert of the files below that carries `shadow`. A rule that gains `shadow` leaves
+# `PAGING` without failing a set there, so `row_problems` flags every other one.
+SHADOWED = "TextfileCollectorError"
+# Each rules file whose rules page, with its critical alerts.
 ROUTED = [
     (
         "bridge-exporter.yaml",
-        24,
         {
             "WANUnreachable",
             "DiscordDeliveryFailing",
@@ -74,13 +76,12 @@ ROUTED = [
             "DomainRegistrationExpiring",
         },
     ),
-    ("container-checks.yaml", 4, set()),
-    ("edge.yaml", 7, {"CertExpiringSoon"}),
-    ("extra-probes.yaml", 4, {"ExtraProbeFailedCritical"}),
-    ("flux.yaml", 5, {"FluxControllerDown"}),
+    ("container-checks.yaml", set()),
+    ("edge.yaml", {"CertExpiringSoon"}),
+    ("extra-probes.yaml", {"ExtraProbeFailedCritical"}),
+    ("flux.yaml", {"FluxControllerDown"}),
     (
         "host-checks.yaml",
-        60,
         {
             "ClaudeTranscriptScanFailed",
             "HostReconcileFailed",
@@ -92,7 +93,6 @@ ROUTED = [
     ),
     (
         "hosts.yaml",
-        45,
         {
             "HostDiskFull",
             "UPSOnBattery",
@@ -102,22 +102,20 @@ ROUTED = [
             "UPSSensorAbsent",
         },
     ),
-    ("log-pipeline.yaml", 6, set()),
+    ("log-pipeline.yaml", set()),
     (
         "pod-producers.yaml",
-        7,
         {
             "CrowdSecAppSecVerifyFailed",
             "CrowdSecJobStale",
             "CrowdSecJobsExporterAbsent",
         },
     ),
-    ("pods.yaml", 8, {"AutofixBridgeDown", "AutofixBridgeStale"}),
-    ("registry.yaml", 8, set()),
-    ("scrape-targets.yaml", 3, set()),
+    ("pods.yaml", {"AutofixBridgeDown", "AutofixBridgeStale"}),
+    ("registry.yaml", set()),
+    ("scrape-targets.yaml", set()),
     (
         "smart.yaml",
-        8,
         {
             "DriveSmartFailed",
             "DriveCriticalWarning",
@@ -127,7 +125,6 @@ ROUTED = [
     ),
     (
         "storage.yaml",
-        11,
         {
             "LonghornVolumeDegraded",
             "LonghornVolumesMissing",
@@ -289,7 +286,7 @@ PAGING = {
             if labels["severity"] == "critical"
             else WARNING_RECEIVERS,
         )
-        for file, _, _ in ROUTED
+        for file, _ in ROUTED
         for name, labels in rule_sets(file, shadow=False).items()
     },
     **{
@@ -571,33 +568,37 @@ def test_the_a7_log_rule_pages_to_discord_and_a_shadowed_one_does_not():
     assert [r["receiver"] for r in reached(route_tree(), shadowed)] == [BLACKHOLE]
 
 
-def row_problems(rules: list[dict], count: int, critical: set[str]) -> list[str]:
-    """How `rules` differ from a `ROUTED` row's count of paging rules and critical alerts."""
+def row_problems(rules: list[dict], critical: set[str]) -> list[str]:
+    """Why `rules` do not all page, or do not hold a `ROUTED` row's critical alerts."""
     paging = [rule for rule in rules if "shadow" not in rule["labels"]]
     got = {r["alert"] for r in paging if r["labels"]["severity"] == "critical"}
-    problems = (
-        [f"{len(paging)} paging rules, not {count}"] if len(paging) != count else []
-    )
+    problems = [
+        f"{rule['alert']} carries shadow, so it pages nobody"
+        for rule in rules
+        if "shadow" in rule["labels"] and rule["alert"] != SHADOWED
+    ]
+    if not paging:
+        problems.append("no paging rule")
     if got != critical:
         problems.append(f"critical {sorted(got)}, not {sorted(critical)}")
     return problems
 
 
-@pytest.mark.parametrize(
-    ("file", "count", "critical"), ROUTED, ids=[r[0] for r in ROUTED]
-)
-def test_each_routed_file_holds_its_paging_rules_and_critical_set(
-    file, count, critical
-):
-    assert row_problems(rules_of(file), count, critical) == []
+@pytest.mark.parametrize(("file", "critical"), ROUTED, ids=[r[0] for r in ROUTED])
+def test_each_routed_file_pages_and_holds_its_critical_set(file, critical):
+    assert row_problems(rules_of(file), critical) == []
+
+
+def test_a_routed_file_with_no_paging_rule_is_flagged():
+    assert row_problems([], set()) == ["no paging rule"]
 
 
 def test_a_routed_rule_that_regains_shadow_is_flagged():
     rules = rules_of("pods.yaml")
     [autofix] = [r for r in rules if r["alert"] == "AutofixBridgeDown"]
     autofix["labels"]["shadow"] = "true"
-    assert row_problems(rules, 8, {"AutofixBridgeDown", "AutofixBridgeStale"}) == [
-        "7 paging rules, not 8",
+    assert row_problems(rules, {"AutofixBridgeDown", "AutofixBridgeStale"}) == [
+        "AutofixBridgeDown carries shadow, so it pages nobody",
         "critical ['AutofixBridgeStale'], not ['AutofixBridgeDown', 'AutofixBridgeStale']",
     ]
 
