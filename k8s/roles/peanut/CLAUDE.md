@@ -16,9 +16,9 @@ UPS state of its own; the physical UPS is USB-attached to daniel-server via the 
 - **Pinned `tag@sha256`**.
 - **Port:** 8080
 - **No PVC** — `/config` and `/app/config` are `emptyDir`, seeded at boot.
-- **Secrets:** `peanut_username`, `peanut_password` (web UI login), `nut_ha_password`
-  (upsd's read-only login, shared with Home Assistant, which PeaNUT uses to poll `upsd`) —
-  see `k8s/roles/peanut/builder.py:secret`. The published render holds a `${<key>}` placeholder for
+- **Secrets:** `peanut_username`, `peanut_password` (web UI login), `peanut_auth_secret` (signs
+  the login session, so a login outlives a restart), `nut_ha_password` (upsd's read-only login,
+  shared with Home Assistant, which PeaNUT uses to poll `upsd`) — see `k8s/roles/peanut/builder.py:secret`. The published render holds a `${<key>}` placeholder for
   each, and Flux substitutes the values from the `homelab-cluster-vars` Secret. The
   Kustomization depends on `cluster-vars`, so a rotated value is live before peanut reconciles.
 - **A changed value rolls the pod.** The builder writes no annotation for it:
