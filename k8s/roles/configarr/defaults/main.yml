@@ -11,7 +11,7 @@ k8s_autodeploy_reason: "CronJob gated on every revision by a gate Job in configa
 # jobTemplate (scripts/renderer/renderer_lib/cronjob_gate.py). It performs the reconcile, so it
 # is a post-apply mutation. The sync converges on its config, so a second run reports no change;
 # the rerun_safe test fails the rendered config on the shapes that would break that. It keeps the
-# CronJob's backoffLimit: 0, and its Job keeps `app: configarr`, which is sonarr's and radarr's
+# CronJob's backoffLimit, and its Job keeps `app: configarr`, which is sonarr's and radarr's
 # admission.
 flux_cronjob_gates:
   configarr:

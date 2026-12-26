@@ -496,6 +496,8 @@ groups:
                   up{job="${job}",origin="${host}"} == 1
               )
           )
+        # One scrape that serves no textfile metric reads as a host that never updated.
+        for: 5m
         labels:
           severity: critical
           service: ${host}

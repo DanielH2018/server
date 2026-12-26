@@ -149,8 +149,10 @@ def test_the_reconcile_gate_is_a_rerun_safe_mutation_the_sync_rules_count(render
     assert re.fullmatch(pattern, job["metadata"]["name"])
     assert job["metadata"]["labels"] == {"app": "configarr"}
     assert job["spec"]["template"]["metadata"]["labels"]["app"] == "configarr"
-    # The CronJob's own value, kept: a retried sync would report a transient outage as clean.
-    assert job["spec"]["backoffLimit"] == 0
+    # A sync that logs an error exits non-zero, and the Job runs it once more.
+    [container] = job["spec"]["template"]["spec"]["containers"]
+    assert {"name": "STOP_ON_ERROR", "value": "true"} in container["env"]
+    assert job["spec"]["backoffLimit"] == 1
 
 
 def test_the_reconcile_waits_for_both_arrs_to_read_ready(tmp_path):

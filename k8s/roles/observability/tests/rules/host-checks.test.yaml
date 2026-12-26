@@ -454,7 +454,7 @@ tests:
       - eval_time: 59m
         alertname: HostUpdateStale
         exp_alerts: []
-      - eval_time: 61m
+      - eval_time: 67m
         alertname: HostUpdateStale
         exp_alerts:
           - exp_labels:
@@ -489,7 +489,10 @@ tests:
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x10'
     alert_rule_test:
-      - eval_time: 5m
+      - eval_time: 4m
+        alertname: HostUpdateStale
+        exp_alerts: []
+      - eval_time: 6m
         alertname: HostUpdateStale
         exp_alerts:
           - exp_labels:
@@ -516,20 +519,20 @@ tests:
         exp_alerts: []
 
   # daniel-pi's last success stays at 0 while node-pi answers (`up` at 1). HostUpdateStale is
-  # quiet at 1491 minutes (89460s) and fires at 1501 (90060s) for daniel-pi alone: no other
+  # quiet at 1491 minutes (89460s) and fires at 1507 (90060s and the 5m hold) for daniel-pi alone: no other
   # host has series here. 1491 minutes is one day between the daily 03:05 fires,
   # then the next fire's delay and full run.
   - interval: 1m
     input_series:
       - series: 'homelab_host_update_success_timestamp_seconds{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '0x1510'
+        values: '0x1515'
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
-        values: '1x1510'
+        values: '1x1515'
     alert_rule_test:
       - eval_time: 1491m
         alertname: HostUpdateStale
         exp_alerts: []
-      - eval_time: 1501m
+      - eval_time: 1507m
         alertname: HostUpdateStale
         exp_alerts:
           - exp_labels:
@@ -563,7 +566,10 @@ tests:
       - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
         values: '1x10'
     alert_rule_test:
-      - eval_time: 5m
+      - eval_time: 4m
+        alertname: HostUpdateStale
+        exp_alerts: []
+      - eval_time: 6m
         alertname: HostUpdateStale
         exp_alerts:
           - exp_labels:

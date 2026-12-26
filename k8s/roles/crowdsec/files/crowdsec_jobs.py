@@ -19,7 +19,8 @@ Each job but the prune exports its verdict as gauges on `/metrics`, on the port 
 `scripts/lib/check_exporter.py`, which the pod mounts at `lib/check_exporter.py`.
 
 Each run is a child `python3` process, so a job that crashes or hangs cannot stop this one. A
-run that outlives its timeout is killed and reported as down. A job still running when its next
+run that outlives its timeout is killed and counts as failed. A job that fails is run once more
+after RECHECK_S, and only a second failure is reported as down. A job still running when its next
 slot comes is skipped for that slot, as `concurrencyPolicy: Forbid` would skip it. This process
 takes the child's exit code and last output line as the verdict, prints
 `<tag>: status=<up|down> <summary>` to stdout, and records the verdict for `/metrics`. Each
@@ -33,7 +34,7 @@ not exist.
 Usage:
 
     python3 /jobs/crowdsec_jobs.py               # the sidecar's command; runs until SIGTERM
-    python3 /jobs/crowdsec_jobs.py --run <tag>   # one run of one job now, then exit
+    python3 /jobs/crowdsec_jobs.py --run <tag>   # one job now, run again if it fails, then exit
 
 `--run` exits with the job's own exit code and prints as a scheduled run does. `-h` and
 `--help` print this text and exit 0.
@@ -56,6 +57,8 @@ from lib import check_exporter
 
 JOBS_DIR = Path(__file__).resolve().parent
 STARTUP_GRACE_S = 120
+# How long a failed job waits before its second run, long enough for a restarting API to answer.
+RECHECK_S = 30
 
 
 class Running(Protocol):
@@ -73,8 +76,9 @@ class Job:
         script: the module under JOBS_DIR that the run starts.
         period: minutes between runs.
         offset: the minute of each period the run starts at.
-        timeout_s: how long a run may take before it is killed and reported down. Each is
-            below its period, so a hung run is reported before its next slot.
+        timeout_s: how long one run may take before it is killed. Each is below its period. A
+            job that hangs twice takes its next slot too, and still reports inside the
+            exporter's deadline of `check_exporter.DEADLINE_PERIODS` periods.
         exports: whether the job's verdict is served on `/metrics`.
     """
 
@@ -193,15 +197,37 @@ def run_job(
     runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     out: Callable[[str], None] = emit,
     export: Callable[[str, bool, float], None] | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> int:
-    """Runs `job` once, prints its verdict and records it for `/metrics`.
+    """Runs `job`, prints its verdict and records it for `/metrics`.
+
+    A run that fails is started once more after RECHECK_S, and only the second run is the
+    verdict, so one failed `kubectl` or `cscli` call exports nothing. Every job only converges a
+    list or reads one, so a second run is safe.
 
     `export` is `Exposition.record`'s signature. Only a job that exports records, and
     only the scheduler passes it: a `--run` is a second process that serves nothing.
 
     Returns:
-        The run's exit code, 1 for a run killed at its timeout.
+        The last run's exit code, 1 for a run killed at its timeout.
     """
+    returncode, status, summary = _run_once(job, runner, out)
+    if returncode != 0:
+        out(f"{job.tag}: running again in {RECHECK_S}s, first run: {summary}")
+        sleep(RECHECK_S)
+        returncode, status, summary = _run_once(job, runner, out)
+    out(f"{job.tag}: status={status} {summary}")
+    if job.exports and export is not None:
+        export(job.tag, returncode == 0, time.time())
+    return returncode
+
+
+def _run_once(
+    job: Job,
+    runner: Callable[..., subprocess.CompletedProcess],
+    out: Callable[[str], None],
+) -> tuple[int, str, str]:
+    """One child run: its exit code, then `outcome`'s status and summary."""
     try:
         done = runner(
             [sys.executable, str(JOBS_DIR / job.script)],
@@ -222,10 +248,7 @@ def run_job(
         # the only place they survive.
         for line in output.splitlines()[:-1]:
             out(f"{job.tag}: {line}")
-    out(f"{job.tag}: status={status} {summary}")
-    if job.exports and export is not None:
-        export(job.tag, returncode == 0, time.time())
-    return returncode
+    return returncode, status, summary
 
 
 def start_thread(job: Job) -> threading.Thread:

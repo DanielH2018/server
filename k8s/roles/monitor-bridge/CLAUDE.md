@@ -90,6 +90,10 @@ and Alertmanager's inhibit rules hold its page behind the gate's. A row names it
   (`k8s/roles/monitor-bridge/files/check.py:DECIDED: suppression stays keyed`). A new
   node-exporter scrape job fails
   `k8s/roles/monitor-bridge/tests/check_bodies/test_check_exporters.py::test_every_node_exporter_job_is_mapped_in_exporter_dependent`.
+- **A throttled row reads a first down verdict again on the next cycle**, before it caches it
+  (`k8s/roles/monitor-bridge/files/bridge/streaks.py:confirmed`), so one refused request clears
+  inside the rule's `for: 10m`
+  (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_confirmed_down.py::test_one_refused_probe_clears_before_the_rule_pages`).
 - **The `*_CONSECUTIVE` streaks** (`k8s/roles/monitor-bridge/files/bridge/streaks.py:down_streak`)
   are the per-check hysteresis: a held cycle exports 1 with a `down streak n/N` note, so a
   streak delays a page, never suppresses one. The `startup_grace` rows' rules carry `for: 10m`
@@ -121,15 +125,15 @@ Three conventions hold across all of them:
 The `r2_etcd_lock` row is the bridge's only write. Every other row reads.
 
 - **Scope.** It uploads one zero-byte `etcd-snapshots/lock-canary-<date>` a day to the R2
-  bucket, or at most one an hour while the lock is missing, because each down probe deletes
-  its own canary. It deletes only keys under that prefix
+  bucket. While the lock is missing it uploads a second one to confirm the first down probe,
+  then at most one an hour, because each down probe deletes its own canary. It deletes only keys under that prefix
   (`k8s/roles/monitor-bridge/files/checks/r2.py:check_r2_etcd_lock`). A non-empty canary would
   read to k3s as a ready snapshot
   (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_bucket_locks.py::test_a_refused_delete_of_yesterdays_canary_is_clean`).
 - **Abort valve.** Empty `R2_S3_KEY_ID` or `R2_S3_SECRET_KEY` disables the row. An `up`
-  verdict holds for `R2_LOCK_PROBE_INTERVAL_S` and a `down` one for `LOCK_DOWN_RETRY_S`, so a
-  missing lock touches canaries at most hourly, never per cycle
-  (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_bucket_locks.py::test_a_missing_lock_uploads_at_most_one_canary_an_hour`).
+  verdict holds for `R2_LOCK_PROBE_INTERVAL_S` and a confirmed `down` one for
+  `LOCK_DOWN_RETRY_S`, so a missing lock touches canaries hourly, never per cycle
+  (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_bucket_locks.py::test_a_missing_lock_uploads_a_canary_an_hour_after_the_confirming_one`).
 - **Required evidence.** The row's verdict, and `R2EtcdLockNotHolding` while it is down.
 - **Next-run review.** `probe.py monitors --checks r2_etcd_lock` prints the last run's note.
 

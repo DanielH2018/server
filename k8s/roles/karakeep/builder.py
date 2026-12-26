@@ -280,7 +280,8 @@ def archive_pruner_cronjob(ctx: Context) -> Manifest:
                     "ttlSecondsAfterFinished": ctx[
                         "karakeep_k8s_pruner_job_ttl_seconds"
                     ],
-                    "backoffLimit": 0,
+                    # A run recomputes its list, so the second one only finishes the first.
+                    "backoffLimit": 1,
                     "template": {"metadata": {"labels": labels}, "spec": pod},
                 }
             },

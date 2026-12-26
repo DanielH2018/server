@@ -18,6 +18,7 @@ from bridge import sigv4
 from bridge.config import Config
 from bridge.sources import Sources
 from bridge.parsing import FETCH_BODY_MAX
+from bridge.streaks import confirmed
 from bridge.types import CheckResult, JsonValue, as_list, as_object, as_object_list
 from verdicts.storage import (
     R2_CANARY_PREFIX,
@@ -246,7 +247,8 @@ def check_r2_etcd_lock(
 
     A verdict, or a 4xx refusal, is cached: an up one for R2_LOCK_PROBE_INTERVAL_S, a down one
     for LOCK_DOWN_RETRY_S, so a missing lock does not touch a canary every cycle and a fixed
-    one clears within the hour. A transport failure, a 5xx or a 429 raises,
+    one clears within the hour. A first down verdict is not cached, so the next cycle confirms
+    it (`bridge.streaks.confirmed`). A transport failure, a 5xx or a 429 raises,
     which exports a down row, and the next cycle probes again. Empty credentials disable the
     check.
     """
@@ -275,6 +277,7 @@ def check_r2_etcd_lock(
         result = CheckResult(
             False, "R2 refused the lock canary: %s" % e, ["request refused"]
         )
-    cache["ts"] = now
-    cache["ok"], cache["msg"] = result
+    if confirmed(src.state, "r2_etcd_lock", result.ok):
+        cache["ts"] = now
+        cache["ok"], cache["msg"] = result
     return result

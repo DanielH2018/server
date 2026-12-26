@@ -28,6 +28,9 @@ def cronjob(ctx: Context) -> Manifest:
         "name": "configarr",
         "image": ctx["configarr_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
+        # A failed instance ends the run non-zero, so the Job runs the sync again. Without it
+        # configarr logs the error and exits 0.
+        "env": [{"name": "STOP_ON_ERROR", "value": "true"}],
         # configarr writes its guide clones to /app/repos; /tmp is the one other path Node
         # or git may touch.
         "securityContext": workload.hardened_security_context(),
@@ -71,9 +74,9 @@ def cronjob(ctx: Context) -> Manifest:
                 "spec": {
                     "activeDeadlineSeconds": ctx["configarr_k8s_timeout"],
                     "ttlSecondsAfterFinished": ctx["configarr_k8s_job_ttl_seconds"],
-                    # No retry, load-bearing: a retried failed sync would end as Success,
-                    # and a transient *arr outage would look like a clean night.
-                    "backoffLimit": 0,
+                    # One more sync after a failed one, so an *arr that was restarting pages
+                    # nobody. ConfigarrSyncFailed fires when the second fails too.
+                    "backoffLimit": 1,
                     "template": {
                         "metadata": {
                             "labels": {

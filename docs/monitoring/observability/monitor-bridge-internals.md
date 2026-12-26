@@ -49,7 +49,8 @@ The rules below shaped those memberships.
   and fails open on a Loki error, so it keeps its own verdict and sits in no gate set.
 - **`b2_reachable`**: the gate runs one `b2_authorize_account` (Class C) and one
   `b2_download_file_by_name` (Class B) per `B2_PROBE_INTERVAL_S` (1800 s) with a BILLED
-  outcome cached, because the fault it detects is a transaction cap. A
+  outcome cached, because the fault it detects is a transaction cap. The first refusal is
+  probed again on the next cycle before it is cached. A
   failure that never reached B2 takes the short `B2_TRANSPORT_RETRY_S` TTL.
 - **`wan_reachable`**: the gate reads two provider URLs by hostname and is DOWN only when
   NEITHER answers, so one provider's outage cannot silence a dependent reading the other. Its
