@@ -32,7 +32,7 @@
     "version": 2,
     "wifis": {
       "{{ k3s_node_wifi_link }}": {
-{%- if k3s_node_wifi_standby_address %}
+{% if k3s_node_wifi_standby_address %}
         "dhcp4": false,
         "optional": true,
         "addresses": ["{{ k3s_node_wifi_standby_address }}/32"],
@@ -42,12 +42,12 @@
         ],
         "dhcp6": true,
         "dhcp6-overrides": {"route-metric": 600, "use-dns": false},
-{%- else %}
+{% else %}
         "dhcp4": true,
         "optional": true,
         "dhcp4-overrides": {"route-metric": 600, "use-dns": false},
         "dhcp6-overrides": {"use-dns": false},
-{%- endif %}
+{% endif %}
         "ra-overrides": {"use-dns": false},
         "access-points": {
           "{{ wifi_ssid }}": {"password": "{{ wifi_password }}"}
