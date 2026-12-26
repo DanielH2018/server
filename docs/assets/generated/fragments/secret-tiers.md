@@ -2,10 +2,10 @@
 | Tier | Cadence | Registered |
 |---|---|---|
 | `assisted` | 365 d | 44 |
-| `internal` | — | 41 |
+| `internal` | — | 42 |
 | `external` | 365 d | 11 |
 | `external-90d` | 90 d | 1 |
 | `pinned` | 730 d | 5 |
 | `ignore` | — | 23 |
 
-125 secrets are registered.
+126 secrets are registered.
