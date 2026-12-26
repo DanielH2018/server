@@ -561,6 +561,7 @@ def main(now: float | None = None) -> int:
             volume_by_pvc,
             backups.completed(backup_list or []),
             cluster_state.job_retains_by_name(recurring_jobs),
+            cluster_state.run_times(job_crons),
             now_s,
         )
     failed_restores_problem = restores.problem(failed_restores)

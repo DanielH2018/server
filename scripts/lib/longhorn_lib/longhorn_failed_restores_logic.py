@@ -9,10 +9,11 @@ Kept apart from longhorn_backup_health_logic.py. Same contract:
 stdlib only, every input injected, no cluster needed to test it.
 """
 
-import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from . import longhorn_backups as backups
+from .longhorn_backup_health_logic import first_run_after
 from .longhorn_backups import rfc3339_to_epoch
 from .longhorn_restore_drill_stamps import DrillStamps
 
@@ -28,8 +29,8 @@ DRILL_RUN_MAX_S = 3900
 class FailedRestore:
     """A volume whose newest backup failed its restore test and the retry.
 
-    `days_left` is the days until the newest copy that passed a test is deleted: 0 when no such
-    copy is left, None when the run could not work it out.
+    `days_left` is the whole days until the newest copy that passed a test is deleted, and 1 on
+    its last day. It is 0 when no such copy is left, and None when the run could not work it out.
     """
 
     pvc: str
@@ -43,18 +44,11 @@ class FailedRestore:
         return f"{self.pvc} (last tested copy kept {self.days_left}d more)"
 
 
-def _job_period_s(job: str) -> int | None:
-    if job == backups.DAILY_JOB:
-        return DAY_S
-    if job.startswith(backups.WEEKLY_SHARD_PREFIX):
-        return 7 * DAY_S
-    return None
-
-
 def _days_left(
     copies: list[backups.Backup],
     passed_s: int,
-    retains: dict[str, int],
+    retains: Mapping[str, int],
+    run_times: Mapping[str, str | None],
     now_s: float,
 ) -> int | None:
     """Days until the one of `copies` the drill last passed on is deleted.
@@ -62,29 +56,39 @@ def _days_left(
     See FailedRestore.days_left for the two values that are not a count.
 
     The drill restores the newest completed copy, so the copy it passed on is the newest one
-    taken by then. Its job deletes it once `retain` newer copies exist, which is `retain` periods
-    after it was taken. A missed backup only keeps it longer.
+    taken by then. Its job deletes it on the run that makes `retain` newer copies of that job.
+    The newer copies are counted, not derived from the copy's age, because a hand-seeded backup
+    carries the job's label and uses up a slot.
     """
-    tested = [
-        (taken_s, copy.job)
-        for copy in copies
-        if (taken_s := rfc3339_to_epoch(copy.created)) is not None
-        and taken_s <= passed_s
-    ]
+    dated = [(rfc3339_to_epoch(copy.created) or 0.0, copy.job) for copy in copies]
+    tested = [(taken_s, job) for taken_s, job in dated if 0 < taken_s <= passed_s]
     if not tested:
         return 0
-    taken_s, job = max(tested)
-    period_s, retain = _job_period_s(job), retains.get(job)
-    if period_s is None or not retain:
+    tested_s, job = max(tested)
+    if job == backups.DAILY_JOB:
+        dow, period_s = "*", DAY_S
+    elif job.startswith(backups.WEEKLY_SHARD_PREFIX):
+        dow, period_s = job.removeprefix(backups.WEEKLY_SHARD_PREFIX), 7 * DAY_S
+    else:
         return None
-    return max(1, math.ceil((taken_s + retain * period_s - now_s) / DAY_S))
+    next_run_s, retain = (
+        first_run_after(now_s, run_times.get(job), dow),
+        retains.get(job),
+    )
+    if not next_run_s or not retain:
+        return None
+    newer = sum(taken_s > tested_s and by == job for taken_s, by in dated)
+    runs_after_next = max(retain - newer - 1, 0)
+    left_s = next_run_s + runs_after_next * period_s - now_s
+    return max(int(left_s // DAY_S), 1)
 
 
 def failed_restores(
     stamps: DrillStamps,
-    volumes: dict[str, str],
+    volumes: Mapping[str, str],
     completed: list[backups.Backup],
-    retains: dict[str, int],
+    retains: Mapping[str, int],
+    run_times: Mapping[str, str | None],
     now_s: float,
 ) -> list[FailedRestore]:
     """Each candidate that failed its test and the retry, and has not passed one since.
@@ -99,6 +103,7 @@ def failed_restores(
         days are unknown.
       completed: every completed backup.
       retains: each RecurringJob's `spec.retain`.
+      run_times: each RecurringJob's `H:MM` run time, as `cluster_state.run_times` gives it.
       now_s: the epoch the run judges from.
     """
     failed = []
@@ -111,7 +116,7 @@ def failed_restores(
         days = None
         if pvc in volumes:
             copies = [copy for copy in completed if copy.volume == volumes[pvc]]
-            days = _days_left(copies, passed_s, retains, now_s)
+            days = _days_left(copies, passed_s, retains, run_times, now_s)
         failed.append(FailedRestore(pvc, days))
     return failed
 

@@ -218,7 +218,7 @@ tests:
               volume: notes-data
             exp_annotations:
               summary: >-
-                daniel-box: notes-data failed its restore test twice; its last good copy is deleted in 7 days.
+                daniel-box: notes-data failed its restore test twice; its last good copy is deleted in about 7 days.
               description: >-
                 The newest backup of notes-data failed the restore drill and its one retry. A backup store
                 that refuses reads fails good data too, so read the reason first:
@@ -252,7 +252,7 @@ tests:
               volume: last-data
             exp_annotations:
               summary: >-
-                daniel-box: last-data failed its restore test twice; its last good copy is deleted in 1 day.
+                daniel-box: last-data failed its restore test twice; its last good copy is deleted in about 1 day.
               description: >-
                 The newest backup of last-data failed the restore drill and its one retry. A backup store
                 that refuses reads fails good data too, so read the reason first:
@@ -306,7 +306,7 @@ tests:
               volume: last-data
             exp_annotations:
               summary: >-
-                daniel-box: last-data failed its restore test twice; its last good copy is deleted in 1 day.
+                daniel-box: last-data failed its restore test twice; its last good copy is deleted in about 1 day.
               description: >-
                 The newest backup of last-data failed the restore drill and its one retry. A backup store
                 that refuses reads fails good data too, so read the reason first:

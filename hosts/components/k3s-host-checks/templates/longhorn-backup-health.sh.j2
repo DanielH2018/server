@@ -170,7 +170,7 @@ fi
 # LonghornRestoreTestFailed names the volume and the days from this series.
 if [[ "$STATUS" == "down" && -n "${FAILED_RESTORES[*]}" ]]; then
   DETAIL_LINES+=(
-    "# HELP homelab_restore_failed_days_left Days until the newest copy that passed a restore test is deleted, per volume that failed its test and the retry. 0: none is left. -1: unknown."
+    "# HELP homelab_restore_failed_days_left Whole days until the newest copy that passed a restore test is deleted, per volume that failed its test and the retry. 0: none is left. -1: unknown."
     "# TYPE homelab_restore_failed_days_left gauge"
   )
   for failed in "${FAILED_RESTORES[@]}"; do

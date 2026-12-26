@@ -179,7 +179,7 @@ def test_reader_pages_on_a_configmap_with_no_last_success_beside_a_fresh_directo
 @pytest.mark.parametrize(
     ("failed_fetch", "days"),
     [
-        pytest.param("", "4", id="passed-ten-days-ago-on-a-copy-kept-fourteen"),
+        pytest.param("", "12", id="one-newer-copy-of-the-fourteen-the-job-keeps"),
         pytest.param("backups", "-1", id="still-named-when-the-backup-list-fails"),
     ],
 )

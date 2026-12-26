@@ -122,7 +122,7 @@ groups:
             docs/recovery/longhorn-disaster-recovery.md after it.
           runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
       # One series, so one alert, per volume that failed its restore test and the retry. The
-      # series ends only when that volume passes a test. The value is the days until the last
+      # series ends only when that volume passes a test. The value is whole days until the last
       # copy that passed a test is deleted: 0 when none is left, -1 when the run could not tell.
       - alert: LonghornRestoreTestFailed
         hosts: {component: k3s-host-checks}
@@ -136,8 +136,8 @@ groups:
         annotations:
           summary: >-
             ${host}: {{ $labels.volume }} failed its restore test twice{{ if gt $value 0.0 }}; its
-            last good copy is deleted in {{ $value }} day{{ if gt $value 1.0 }}s{{ end }}{{ else if
-            eq $value 0.0 }}; no tested copy is left{{ end }}.
+            last good copy is deleted in about {{ $value }} day{{ if gt $value 1.0 }}s{{ end }}{{
+            else if eq $value 0.0 }}; no tested copy is left{{ end }}.
           description: >-
             The newest backup of {{ $labels.volume }} failed the restore drill and its one retry.
             A backup store that refuses reads fails good data too, so read the reason first:

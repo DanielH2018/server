@@ -144,8 +144,8 @@ groups:
     annotations:
       summary: >-
         daniel-box: {{ $labels.volume }} failed its restore test twice{{ if gt $value 0.0 }}; its last
-        good copy is deleted in {{ $value }} day{{ if gt $value 1.0 }}s{{ end }}{{ else if eq $value 0.0
-        }}; no tested copy is left{{ end }}.
+        good copy is deleted in about {{ $value }} day{{ if gt $value 1.0 }}s{{ end }}{{ else if eq $value
+        0.0 }}; no tested copy is left{{ end }}.
       description: >-
         The newest backup of {{ $labels.volume }} failed the restore drill and its one retry. A backup
         store that refuses reads fails good data too, so read the reason first: docs/recovery/longhorn-disaster-recovery.md

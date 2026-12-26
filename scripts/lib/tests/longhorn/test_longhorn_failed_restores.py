@@ -17,9 +17,11 @@ from lib.longhorn_lib.longhorn_restore_drill_stamps import DrillStamps
 
 HOUR = 3600
 DAY = 86400
-NOW = 1_800_000_000
+NOW = 1_800_000_000  # 2027-01-15T08:00:00Z, a Friday
 LAST_PASS = NOW - 14 * DAY
-RETAINS = {"daily-backup": 21, "weekly-backup-d2": 2}
+WEEKLY = "weekly-backup-d2"
+RETAINS = {"daily-backup": 3, WEEKLY: 2}
+RUN_TIMES = {"daily-backup": "3:30", WEEKLY: "4:30"}
 
 
 def _stamps(success: dict[str, int], failing: dict[str, int]) -> DrillStamps:
@@ -39,7 +41,8 @@ def _backup(taken_s: int, job: str = "daily-backup", volume: str = "pvc-1") -> B
 
 def _named(stamps: DrillStamps) -> list[str]:
     return [
-        volume.pvc for volume in logic.failed_restores(stamps, {}, [], {}, float(NOW))
+        volume.pvc
+        for volume in logic.failed_restores(stamps, {}, [], {}, {}, float(NOW))
     ]
 
 
@@ -75,15 +78,21 @@ def test_a_volume_that_failed_its_test_and_the_retry_is_flagged(success):
     [
         pytest.param(
             [_backup(LAST_PASS - HOUR), _backup(LAST_PASS + DAY)],
-            7,
-            "last tested copy kept 7d more",
-            id="the-daily-copy-it-passed-on",
-        ),
-        pytest.param(
-            [_backup(LAST_PASS - DAY + HOUR, "weekly-backup-d2")],
             1,
             "last tested copy kept 1d more",
-            id="a-weekly-copy-past-its-two-weeks-but-not-yet-deleted",
+            id="a-daily-copy-goes-on-the-second-run-from-now",
+        ),
+        pytest.param(
+            [_backup(LAST_PASS - HOUR, WEEKLY)],
+            10,
+            "last tested copy kept 10d more",
+            id="a-weekly-copy-outlives-one-more-run",
+        ),
+        pytest.param(
+            [_backup(LAST_PASS - HOUR, WEEKLY), _backup(NOW - DAY, WEEKLY)],
+            3,
+            "last tested copy kept 3d more",
+            id="a-hand-seeded-copy-uses-up-a-slot",
         ),
         pytest.param(
             [_backup(LAST_PASS + DAY), _backup(LAST_PASS - HOUR, volume="pvc-2")],
@@ -104,7 +113,7 @@ def test_the_message_says_how_long_the_last_tested_copy_is_kept(
 ):
     stamps = _stamps({"notes": LAST_PASS}, {"notes": NOW - 2 * HOUR})
     failed = logic.failed_restores(
-        stamps, {"notes": "pvc-1"}, completed, RETAINS, float(NOW)
+        stamps, {"notes": "pvc-1"}, completed, RETAINS, RUN_TIMES, float(NOW)
     )
     assert [volume.days_left for volume in failed] == [days_left]
     assert logic.problem(failed) == (
