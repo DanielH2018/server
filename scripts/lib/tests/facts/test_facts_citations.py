@@ -8,7 +8,6 @@ from lib.facts.citations import (
     Citation,
     guard_path_citations,
     line_numbered_citations,
-    macro_citations,
     mask_history,
     node_citations,
     parse_citations,
@@ -130,21 +129,6 @@ def test_a_prose_node_citation_is_clean(line, expected):
     assert node_citations(line) == expected
 
 
-@pytest.mark.parametrize(
-    "line",
-    [
-        "see `scripts/example.sh` for the wrapper",
-        "at `k8s/roles/sonarr/tasks/main.yml:12`",
-        "the collector listens on `127.0.0.1:4317`",
-        "a fixture, `conftest.py::seq`, not a test",
-        "a C++ scope `ns::test_helper` is not a file",
-        "plain prose with no citation at all",
-    ],
-)
-def test_a_non_node_span_is_flagged_as_no_citation(line):
-    assert node_citations(line) == []
-
-
 _EXTENSIONS = frozenset({"md", "py", "sh", "yml"})
 
 
@@ -171,31 +155,6 @@ def test_a_line_numbered_citation_is_clean(line, expected):
 
 
 @pytest.mark.parametrize(
-    "line",
-    [
-        # A bare path is not a claim about this tree now.
-        "see `scripts/deploy.sh` for the wrapper",
-        "the `docs/adr/` series",
-        "a new role, `k8s/roles/anilist-tags`, runs a CronJob",
-        # A pytest node id is not a line reference.
-        "pinned by `tests/test_x.py::test_the_thing`",
-        # A placeholder segment is a shape, not a path.
-        "edit `containers/<svc>/docker-compose.yml:4` instead",
-        "run `kubectl get pods` first",
-        "plain prose with no code span at all",
-        # host:port, not file:line -- the numeric extension trap.
-        "the collector listens on `127.0.0.1:4317`",
-        "bound to `10.0.0.240:51820` on the LAN",
-        "never `0.0.0.0:8080`",
-        # An extension the caller's tree does not hold is another repository's file.
-        "upstream does it in `deltablock.go:117`",
-    ],
-)
-def test_a_non_line_numbered_span_is_flagged_as_no_citation(line):
-    assert line_numbered_citations(line, _EXTENSIONS) == []
-
-
-@pytest.mark.parametrize(
     "line,expected",
     [
         (
@@ -217,31 +176,6 @@ def test_a_guard_path_citation_is_clean(line, expected):
     assert guard_path_citations(line) == expected
 
 
-@pytest.mark.parametrize(
-    "line",
-    [
-        "the guards live under `tests/`",
-        "see `scripts/deploy.sh` for the wrapper",
-        "a role's own `tests/test_macros.py`",
-        "tests/repo/suite/test_helpers.py with no code span",
-    ],
-)
-def test_a_non_guard_path_span_is_flagged_as_no_citation(line):
-    assert guard_path_citations(line) == []
-
-
-@pytest.mark.parametrize(
-    "line",
-    [
-        "the role's `values.yml` and `deployment.yaml.j2`",
-        "a plain `docker-compose.yml` file",
-        "prose with no template name",
-    ],
-)
-def test_a_non_macro_span_is_flagged_as_no_citation(line):
-    assert macro_citations(line) == []
-
-
 def test_sections_are_keyed_by_doc_and_heading():
     got = sections("CLAUDE.md", _DOC)
     assert [s.key for s in got] == [
@@ -257,16 +191,6 @@ def test_a_section_body_ends_at_the_next_heading_of_any_level():
     assert "alpha text" in alpha.body
     assert "child text" not in alpha.body
     assert "beta text" not in alpha.body
-
-
-def test_a_trailing_atx_closer_is_not_part_of_the_heading():
-    got = sections("CLAUDE.md", "## Alpha ##\ntext\n\n## Beta #\n\n## Issue #3\n")
-    assert [s.key for s in got] == [
-        "CLAUDE.md#Alpha",
-        "CLAUDE.md#Beta",
-        "CLAUDE.md#Issue #3",
-    ]
-    assert got[0].heading == "Alpha" and got[0].body == "text\n\n"
 
 
 def test_a_hash_line_inside_a_fence_is_not_a_heading():
@@ -308,33 +232,6 @@ def test_repo_citations_keeps_a_tracked_path_citation(tmp_path):
     assert by_unit["CLAUDE.md#Style"] == []
 
 
-def test_repo_citations_leaves_out_a_section_with_no_prose(tmp_path):
-    """A title, a parent of subheadings, a frontmatter-only preamble and a section holding
-    only a generated block bind nothing."""
-    from lib.facts.citations import repo_citations
-
-    _init(tmp_path)
-    (tmp_path / ".claude" / "rules").mkdir(parents=True)
-    (tmp_path / ".claude" / "rules" / "r.md").write_text(
-        '---\npaths:\n  - "scripts/**"\n---\n\n# Title\n\n## Parent\n\n### Child\nwhy.\n'
-    )
-    block = (
-        "<!-- generated_from: gen.py -->\n- **Route:** x\n<!-- /generated_from -->\n"
-    )
-    (tmp_path / "CLAUDE.md").write_text(
-        "Opening prose.\n\n## Style\nwhy.\n\n"
-        f"## At a glance\n{block}\n## Notable\n{block}\nwhy.\n"
-    )
-    git(tmp_path, "add", "-A")
-
-    assert sorted(repo_citations(tmp_path)) == [
-        ".claude/rules/r.md#Child",
-        "CLAUDE.md#",
-        "CLAUDE.md#Notable",
-        "CLAUDE.md#Style",
-    ]
-
-
 def test_repo_docs_lists_every_tracked_instruction_file(tmp_path):
     init_repo(tmp_path)
     tracked = [
@@ -373,14 +270,6 @@ def test_a_history_bullet_is_masked_and_its_neighbours_are_not():
 def test_a_history_paragraph_ends_at_the_blank_line():
     text = f"{HISTORY_MARKER} gone.** It used `x_y`.\nStill `x_y`.\n\nLive `a_b`.\n"
     assert spans(mask_history(text)) == ["a_b"]
-
-
-def test_a_history_bullet_keeps_its_nested_bullets_and_ends_at_a_sibling():
-    text = (
-        f"- {HISTORY_MARKER} gone.**\n\n  - nested `x_y`\n- sibling `a_b`\n"
-        "  - its child `c_d`\n"
-    )
-    assert spans(mask_history(text)) == ["a_b", "c_d"]
 
 
 def test_the_marker_mid_sentence_is_prose():

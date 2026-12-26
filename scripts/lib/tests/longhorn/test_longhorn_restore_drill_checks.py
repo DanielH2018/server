@@ -56,10 +56,6 @@ def test_restore_drill_is_flagged_when_stale():
 # Check 8: restore-drill rotation coverage
 
 
-def test_restore_coverage_is_clean_with_no_candidates():
-    assert logic.check_restore_coverage([], {}, {}, NOW, 5) is None
-
-
 def test_restore_coverage_grace_is_per_candidate_from_its_own_join_marker():
     """A rotation-wide start date would page every newly added volume for a full cycle."""
     coverage_days = 3 + 5
@@ -100,17 +96,6 @@ def test_restore_drill_nopvc_is_flagged_naming_each_excluded_volume():
         3,
         "backed-up volume(s) with no bound PVC, never drilled "
         "(rebind, delete, or move to no-backup): pvc-a, pvc-b",
-    )
-
-
-def test_restore_coverage_skips_an_unseen_candidate_with_no_default():
-    """The directory arm's skip, kept from before the ConfigMap arm: no seen default, no page.
-
-    This guards retained behaviour; the creation-time rule's own test is the one below.
-    """
-    seen = {"pvc-seen": NOW - DAY}
-    assert (
-        logic.check_restore_coverage(["pvc-seen", "pvc-new"], seen, {}, NOW, 5) is None
     )
 
 

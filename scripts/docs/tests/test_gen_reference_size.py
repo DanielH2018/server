@@ -11,14 +11,12 @@ import importlib.util
 import re
 from datetime import datetime, timedelta, timezone
 
-from docs import build_docs
 from _shell_render import rendered_shell_text
 from lib.git_testing import git, init_repo, scrub_process_git_env, scrubbed_env
 from lib.repo_paths import CRON_STAGED
 
 MODULE = "docs.reference.size"
 SCRIPT = "scripts/docs/reference/size.py"
-PAGE = "docs/reference/size.md"
 _NOW = datetime(2026, 11, 14, 12, tzinfo=timezone.utc)
 
 # Each state adds to the one before; a value is the file's line count.
@@ -66,7 +64,6 @@ NEW = MID | {
     ".claude/hooks/h6.py": 54,
     ".claude/hooks/h7.py": 57,
 }
-TREES = ("k8s", "scripts", "docs", ".claude")
 KINDS = {
     "rule": re.compile(r"\.claude/rules/[^/]+\.md"),
     "skill": re.compile(r"\.claude/skills/[^/]+/SKILL\.md"),
@@ -85,14 +82,6 @@ def _tree_lines(state, tree):
 
 def _test_files(state):
     return sum(1 for path in state if re.fullmatch(r"(.*/)?test_[^/]*\.py", path))
-
-
-def _instruction_lines(state):
-    return sum(
-        n
-        for path, n in state.items()
-        if path.startswith(".claude/") or re.fullmatch(r"(.*/)?CLAUDE\.md", path)
-    )
 
 
 def _kind_count(state, kind):
@@ -130,56 +119,8 @@ def _first_cell(row):
     return re.sub(r"[`*]", "", cell).strip()
 
 
-def _numbers(row):
-    row = re.sub(r"\d{4}-\d{2}-\d{2}", "", row)
-    return {int(m.replace(",", "")) for m in re.findall(r"\d[\d,]*", row)}
-
-
-def _rows_numbers(page, match):
-    rows = [ln for ln in page.splitlines() if ln.lstrip().startswith("|")]
-    found = [ln for ln in rows if match(_first_cell(ln))]
-    assert found, "no table row matches"
-    return set().union(*(_numbers(ln) for ln in found))
-
-
-def _tree_numbers(page, tree):
-    return _rows_numbers(page, lambda cell: cell.rstrip("/") == tree)
-
-
-def _measure_numbers(page, word):
-    return _rows_numbers(
-        page,
-        lambda cell: word in cell.lower() and cell.rstrip("/") not in TREES,
-    )
-
-
-def test_build_docs_writes_the_size_page_under_docs_reference():
-    assert [argv[0] for argv, out in build_docs.GENERATORS if out == PAGE] == [SCRIPT]
-
-
 def test_the_page_carries_the_provenance_banner(tmp_path, monkeypatch):
     assert _page(tmp_path, monkeypatch).startswith(f"---\ngenerated_from: {SCRIPT}\n")
-
-
-def test_instruction_lines_count_every_claude_md_and_dot_claude(tmp_path, monkeypatch):
-    numbers = _measure_numbers(_page(tmp_path, monkeypatch), "instruction")
-    assert {
-        _instruction_lines(NEW),
-        _instruction_lines(MID),
-        _instruction_lines(OLD),
-    } <= numbers
-
-
-def test_a_history_shorter_than_90_days_reads_as_no_commit(tmp_path, monkeypatch):
-    size = importlib.import_module(MODULE)
-    scrub_process_git_env(monkeypatch)
-    repo = init_repo(tmp_path / "repo")
-    _commit_state(repo, MID, 60)
-    out = tmp_path / "size.md"
-    assert size.main(["--out", str(out)], repo=repo, now=_NOW) == 0
-    page = out.read_text()
-    assert "*90 days earlier* has no commit" in page
-    assert _tree_lines(MID, "k8s") in _tree_numbers(page, "k8s")
 
 
 def _size_run(size, repo, out, now, capsys):

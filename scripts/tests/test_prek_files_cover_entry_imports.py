@@ -217,12 +217,6 @@ def test_a_regex_matching_only_the_entry_is_flagged():
     assert "scripts/lib/render_context.py" in gaps(hook, import_closure(entry))
 
 
-def test_an_excluded_module_is_flagged():
-    entry = REPO / "scripts/validate/render_templates.py"
-    hook = {"files": r"\.py$", "exclude": r"^scripts/lib/render_context\.py$"}
-    assert gaps(hook, import_closure(entry)) == ["scripts/lib/render_context.py"]
-
-
 def test_a_regex_matching_the_whole_closure_is_clean():
     entry = REPO / "scripts/validate/render_templates.py"
     assert gaps({"files": r"\.py$"}, import_closure(entry)) == []

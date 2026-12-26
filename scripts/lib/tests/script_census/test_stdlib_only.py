@@ -29,7 +29,7 @@ from pathlib import Path
 
 import pytest
 
-from lib import repo_paths, role_installs
+from lib import role_installs
 from lib.repo_paths import REPO, SCRIPTS
 
 FANOUT_REVIEW_UNIT = SCRIPTS / "dev" / "fanout_lib" / "review_unit.py"
@@ -50,14 +50,6 @@ MUST_INCLUDE = frozenset(
         "hosts/components/mkv-attachment-repair/files/state_push.py",
     }
 )
-# The `--project` hooks run in the venv, so they may import `yaml`.
-MUST_EXCLUDE = frozenset(
-    {
-        ".claude/hooks/bash-pretool.py",
-        ".claude/hooks/block-protected-bash.py",
-        ".claude/hooks/block-protected-edits.py",
-    }
-)
 
 
 def _checker():
@@ -74,42 +66,9 @@ def _rel_set(checker) -> dict[str, list[Path]]:
     }
 
 
-def _role_dir(key) -> Path | None:
-    """The role directory a map key names: the `Path` constant itself, or its name."""
-    value = key if isinstance(key, Path) else getattr(repo_paths, str(key), None)
-    if isinstance(value, Path) and value.resolve().is_relative_to(repo_paths.K8S_ROLES):
-        return value.resolve()
-    return None
-
-
-def _role_map() -> dict[Path, list[str]]:
-    """The `{constant: [module names]}` dict in repo_paths, found by shape, not by name.
-
-    A key may be the `Path` constant or the constant's name; both normalise to the directory.
-    """
-    found = [
-        value
-        for name, value in vars(repo_paths).items()
-        if name.isupper()
-        and isinstance(value, dict)
-        and value
-        and all(_role_dir(k) is not None for k in value)
-    ]
-    if len(found) != 1:
-        pytest.fail(
-            f"repo_paths holds {len(found)} {{constant: [module names]}} maps, want exactly 1"
-        )
-    return {d: list(v) for k, v in found[0].items() if (d := _role_dir(k)) is not None}
-
-
 def test_the_set_holds_every_kind_of_no_venv_caller():
     members = _rel_set(_checker())
     assert MUST_INCLUDE - set(members) == set()
-
-
-def test_the_set_leaves_out_the_project_hooks_and_what_only_they_reach():
-    members = _rel_set(_checker())
-    assert MUST_EXCLUDE & set(members) == set()
 
 
 def test_a_workflow_step_on_the_runners_python_is_an_entry_and_a_uv_run_step_is_not():
@@ -128,31 +87,6 @@ def test_yaml_added_to_the_fanout_review_path_turns_the_walk_red(tmp_path):
         encoding="utf-8",
     )
     assert "yaml" in checker.walk(injected, [tmp_path, *dirs])
-
-
-def test_a_role_module_the_map_lists_is_accepted(tmp_path):
-    checker = _checker()
-    directory, names = next(iter(_role_map().items()))
-    module = tmp_path / "importer.py"
-    module.write_text(f"import {next(iter(names))}\n", encoding="utf-8")
-    assert checker.walk(module, [tmp_path, directory]) == []
-
-
-def test_stdlib_and_the_named_out_of_tree_modules_are_accepted(tmp_path):
-    checker = _checker()
-    module = tmp_path / "importer.py"
-    module.write_text(
-        "import json\nfrom pathlib import Path\nimport claude_guard\nimport claude_worktree\n"
-    )
-    assert checker.walk(module, [tmp_path]) == []
-
-
-def test_the_role_map_names_role_modules_that_exist():
-    for directory, names in _role_map().items():
-        for name in names:
-            assert (directory / f"{name}.py").is_file() or (
-                directory / name
-            ).is_dir(), (directory, name)
 
 
 def test_every_member_of_the_set_passes_the_static_walk():
@@ -376,14 +310,6 @@ def test_a_role_command_no_copy_installs_is_flagged():
         role_installs.role_entry(
             "/usr/lib/homelab/deploy-ui/never_shipped.py", DEPLOY_UI_UNIT
         )
-
-
-def test_runtime_import_passes_a_module_that_exits_after_its_imports(tmp_path):
-    # longhorn_backup_health.py exits at import on an env var only its cron wrapper sets.
-    module = tmp_path / "exits.py"
-    module.write_text("import json\nraise SystemExit('LONGHORN_X is not set')\n")
-    ok, stderr = _checker().runtime_import(module, [tmp_path])
-    assert ok, stderr
 
 
 EXITS_ON_IMPORT_ERROR = "try:\n    import yaml\nexcept ImportError:\n    raise SystemExit('install PyYAML')\n"

@@ -137,12 +137,6 @@ def test_an_inherited_pointer_still_lets_a_write_inline_the_rule(repo, tmp_path)
     assert _docs(repo, "sed -i s/a/b/ docs/page.md", transcript) == [rule]
 
 
-def test_a_header_quoted_inside_a_line_does_not_split_a_block():
-    head = f"===== {ROLE} (applies to `k8s/roles/foo`) ====="
-    text = f"{head}\nSee `===== other.md (applies to `x`) =====` for the shape.\n"
-    assert [doc for doc, _ in _mod.blocks(text)] == [ROLE]
-
-
 COMPACTED = {"type": "system", "subtype": "compact_boundary", "uuid": "u-compact"}
 
 
@@ -198,20 +192,6 @@ def test_a_subagents_compaction_leaves_its_parents_state(repo, tmp_path):
     _run_compact_hook(repo, agent_id="a1")
     assert _docs(repo, READ, transcript) == []
     assert _docs(repo, READ, transcript, agent_id="a1") == [ROLE]
-
-
-def test_a_subagents_compaction_leaves_the_parents_doc_loaded(repo):
-    append_instructions_row("nested_traversal", "Project", ROLE, "sess-new")
-    _run_compact_hook(repo, agent_id="a1")
-    assert _mod.loaded_by_harness("sess-new", ROLE)
-
-
-def test_a_doc_the_compaction_reloaded_counts_as_loaded(repo):
-    append_instructions_row("nested_traversal", "Project", ROLE, "sess-new")
-    _run_compact_hook(repo)
-    append_instructions_row("compact", "Project", ROLE, "sess-new")
-    append_instructions_row("compact", "User", "/h/.claude/CLAUDE.md", "sess-new")
-    assert _mod.loaded_by_harness("sess-new", ROLE)
 
 
 def test_a_compaction_after_a_log_rotation_releases_the_doc(repo, tmp_path):

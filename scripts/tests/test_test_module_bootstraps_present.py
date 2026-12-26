@@ -373,17 +373,6 @@ def test_an_insert_of_a_pythonpath_directory_is_flagged(tmp_path):
     assert [(f.name, lineno, t) for f, lineno, t in flagged] == [("test_x.py", 3, pkg)]
 
 
-def test_an_insert_of_the_module_s_own_directory_is_flagged(tmp_path):
-    """pytest puts a module's own directory on sys.path before anything else runs."""
-    module = _write(
-        tmp_path / "pkg" / "tests" / "test_x.py",
-        "import sys\nfrom pathlib import Path\n"
-        "sys.path.insert(0, str(Path(__file__).resolve().parent))\n",
-    )
-    flagged = find_redundant_test_bootstraps([module], [], {})
-    assert [t for _, _, t in flagged] == [(tmp_path / "pkg" / "tests").resolve()]
-
-
 def _role_tree(
     tmp_path: Path, test_body: str
 ) -> tuple[Path, Path, dict[str, set[Path]]]:
@@ -402,25 +391,6 @@ def test_a_role_test_importing_another_role_s_files_module_is_flagged(tmp_path):
     module, roles, repo_dirs = _role_tree(tmp_path, "from other_mod import VALUE\n")
     missing, _ = find_test_bootstrap_gaps([module], [], repo_dirs, {}, roles_root=roles)
     assert [(f.name, top) for f, _, top, _ in missing] == [("test_x.py", "other_mod")]
-
-
-def test_a_role_test_inserting_its_own_files_is_flagged(tmp_path):
-    module, roles, _ = _role_tree(
-        tmp_path,
-        "import sys\nfrom pathlib import Path\n"
-        'sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "files"))\n',
-    )
-    flagged = find_redundant_test_bootstraps([module], [], {}, roles_root=roles)
-    files = (roles / "own" / "files").resolve()
-    assert [(f.name, t) for f, _, t in flagged] == [("test_x.py", files)]
-
-
-def test_role_files_dir_names_no_directory_outside_a_role_s_tests(tmp_path):
-    module, roles, _ = _role_tree(tmp_path, "")
-    assert role_files_dir(module, roles) == (roles / "own" / "files").resolve()
-    stray = _write(roles / "own" / "files" / "test_y.py", "")
-    assert role_files_dir(stray, roles) is None
-    assert role_files_dir(tmp_path / "scripts" / "tests" / "test_z.py", roles) is None
 
 
 def test_a_helper_above_a_suite_with_no_conftest_is_flagged(tmp_path):

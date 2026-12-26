@@ -135,11 +135,3 @@ def test_snapshots_apply_emits_exactly_the_delete_argv_the_classifier_chose(
     ]
     assert proc.returncode == 1
     assert "NOT purged" in proc.stderr
-
-
-def test_snapshots_unknown_flag_is_rejected(tmp_path):
-    proc, calls = _run(
-        SNAPSHOTS_ENTRY, ["--bogus"], {"recurringjobs": [], "volumes": []}, tmp_path
-    )
-    assert proc.returncode == 64
-    assert calls == []

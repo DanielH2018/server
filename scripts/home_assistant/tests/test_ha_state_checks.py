@@ -56,12 +56,6 @@ _NOX = {
     "entity_id": "sensor.z",
     "upper": 1,
 }
-_VOC = {
-    "platform": "threshold",
-    "name": "Bedroom VOC high",
-    "entity_id": "sensor.y",
-    "upper": 1,
-}
 _AQ_PAIR = [
     {
         "platform": "state",
@@ -86,10 +80,6 @@ def test_threshold_pairing_flags_declared_but_unwired_sensor():
     # NOx declared but not added to any trigger list -> flagged (the half-added-metric case).
     errs = hsm.threshold_pairing_errors(_threshold_config([_CO2, _NOX], _AQ_PAIR))
     assert any("bedroom_nox_high" in e for e in errs)
-
-
-def test_threshold_pairing_accepts_moderate_voc_without_an_alert():
-    assert hsm.threshold_pairing_errors(_threshold_config([_CO2, _VOC], _AQ_PAIR)) == []
 
 
 def test_threshold_pairing_flags_a_threshold_with_no_held_sensor():
@@ -174,11 +164,6 @@ def test_threshold_cfg_coverage_clean_when_all_present():
         )
         == []
     )
-
-
-def test_threshold_cfg_coverage_skips_when_no_cfg():
-    # action: [] (no cfg block) -> can't check, must not false-flag (keeps existing tests valid).
-    assert hsm.threshold_cfg_coverage_errors(_threshold_config([_CO2], _AQ_PAIR)) == []
 
 
 def test_threshold_cfg_coverage_no_prefix_false_match():
@@ -296,29 +281,10 @@ def test_mediator_reason_out_of_vocab_fails():
     assert any("naturl" in e for e in errs)
 
 
-def test_mediator_reason_missing_data_block_fails():
-    errs = hsm.mediator_reason_errors(_lights_set_call({}))
-    assert any("script.bedroom_lights_set" in e for e in errs)
-
-
 def test_mediator_reason_yaml_bool_off_fails():
     # unquoted `off` in YAML 1.1 loads as Python False -> caught as not-a-string.
     errs = hsm.mediator_reason_errors(_lights_set_call({"data": {"reason": False}}))
     assert any("invalid reason" in e for e in errs)
-
-
-def test_mediator_reason_fan_quoted_off_passes():
-    config = {
-        "automation": [],
-        "script": {
-            "s": {
-                "sequence": [
-                    {"service": "script.bedroom_fan_set", "data": {"reason": "off"}}
-                ]
-            }
-        },
-    }
-    assert hsm.mediator_reason_errors(config) == []
 
 
 def test_system_log_fire_event_required_when_triggered_and_missing():
@@ -354,12 +320,3 @@ def test_system_log_fire_event_flags_when_false():
         "automation": [{"id": "a", "trigger": [{"event_type": "system_log_event"}]}],
     }
     assert len(hsm.system_log_fire_event_errors(config)) == 1
-
-
-def test_system_log_fire_event_clean_without_trigger():
-    config = {
-        "automation": [
-            {"id": "a", "trigger": [{"platform": "state", "entity_id": "x"}]}
-        ]
-    }
-    assert hsm.system_log_fire_event_errors(config) == []

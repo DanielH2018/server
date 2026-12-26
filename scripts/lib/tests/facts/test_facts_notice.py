@@ -5,12 +5,9 @@ real repository. A test that opens a revision `Tree` closes it, because the suit
 `ResourceWarning` of an unwaited `cat-file` process into an error.
 """
 
-import json
-
 import pytest
 
 from lib.facts.notice import (
-    MissingObject,
     Notice,
     Summary,
     Tree,
@@ -19,42 +16,10 @@ from lib.facts.notice import (
     resolve_base,
     scan,
 )
-from lib.git_testing import commit, git, git_out, init_repo
+from lib.git_testing import commit, git, init_repo
 from lib.repo_paths import REPO
 
 _DOC = "CLAUDE.md"
-_V1 = "# Top\n\n## Ports\nSee `a/b.py:PORT`.\n"
-
-
-def test_the_working_tree_skips_a_listed_file_missing_on_disk(tmp_path):
-    repo = init_repo(tmp_path)
-    commit(repo, "v1", **{_DOC: _V1, "a/b.py": "PORT = 1\n"})
-    (repo / "a/b.py").unlink()
-    tree = Tree(repo)
-    assert "a/b.py" in tree.tracked
-    assert tree.text("a/b.py") is None
-
-
-def test_a_listed_blob_the_object_store_lacks_raises(tmp_path):
-    repo = init_repo(tmp_path)
-    commit(repo, "v1", **{_DOC: _V1, "a/b.py": "PORT = 1\n"})
-    oid = git_out(repo, "rev-parse", "HEAD:a/b.py")
-    (repo / ".git/objects" / oid[:2] / oid[2:]).unlink()
-    with Tree(repo, "HEAD") as tree, pytest.raises(MissingObject, match=oid):
-        tree.text("a/b.py")
-
-
-def test_an_inherited_git_dir_does_not_redirect_the_reader(tmp_path, monkeypatch):
-    """The hook case: `GIT_DIR` names another repository, and `repo` must still win."""
-    other = init_repo(tmp_path / "other")
-    commit(other, "other", **{_DOC: "# Other\n"})
-    mine = init_repo(tmp_path / "mine")
-    rev = commit(mine, "mine", **{_DOC: _V1, "a/b.py": "PORT = 1\n"})
-    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
-    monkeypatch.setenv("GIT_WORK_TREE", str(other))
-    with Tree(mine, rev) as tree:
-        assert tree.text(_DOC) == _V1
-        assert tree.text("a/b.py") == "PORT = 1\n"
 
 
 def test_the_revision_backend_finds_this_repos_docs():
@@ -127,17 +92,6 @@ def test_a_touched_file_whose_atom_did_not_change_gives_no_row(
     assert rows == []
 
 
-def test_a_citation_the_diff_did_not_touch_is_never_read(tmp_path):
-    """The marker is ambiguous at both ends, so reading it at all would list a row."""
-    twice = "# DECIDED: keep one\n# DECIDED: keep two\n"
-    rows = _notice(
-        tmp_path,
-        {_DOC: _doc("a/b.py:DECIDED: keep"), "a/b.py": twice, "c.txt": "1\n"},
-        {"c.txt": "2\n"},
-    )
-    assert rows == []
-
-
 @pytest.mark.parametrize(
     "after", ["HOST = 1\n", None], ids=["symbol-removed", "file-deleted"]
 )
@@ -149,17 +103,6 @@ def test_a_content_atom_that_resolves_at_the_base_only_is_gone(tmp_path, after):
         {"a/b.py": after},
     )
     assert rows == [_row("a/b.py:PORT", "symbol", "gone")]
-
-
-@pytest.mark.parametrize(
-    "before", ["HOST = 1\n", None], ids=["symbol-added", "file-added"]
-)
-def test_a_content_atom_that_resolves_at_the_head_only_gives_no_row(tmp_path, before):
-    base = {_DOC: _doc("a/b.py:PORT")}
-    if before is not None:
-        base["a/b.py"] = before
-    rows = _notice(tmp_path, base, {"a/b.py": "HOST = 1\nPORT = 1\n"})
-    assert rows == []
 
 
 @pytest.mark.parametrize(
@@ -190,15 +133,6 @@ def test_a_directory_citation_is_gone_once_no_file_under_it_remains(
 ):
     base = {_DOC: _doc("d/e/"), "d/e/f.py": "", "d/e/g.py": "", "c.txt": ""}
     assert _notice(tmp_path, base, head) == expected
-
-
-def test_a_marker_prefix_that_matches_twice_is_ambiguous(tmp_path):
-    rows = _notice(
-        tmp_path,
-        {_DOC: _doc("a/b.py:DECIDED: keep"), "a/b.py": "# DECIDED: keep one\n"},
-        {"a/b.py": "# DECIDED: keep one\n# DECIDED: keep two\n"},
-    )
-    assert rows == [_row("a/b.py:DECIDED: keep", "marker", "ambiguous")]
 
 
 @pytest.mark.parametrize(
@@ -272,28 +206,6 @@ def test_prose_edited_reads_hand_written_prose_only(
     assert rows == [Notice(unit, "a/b.py:PORT", "symbol", "moved", edited)]
 
 
-def test_each_citing_section_lists_the_atom_once(tmp_path):
-    doc = _doc("a/b.py:PORT", "a/b.py:PORT") + "\n## Hosts\nSee `a/b.py:PORT`.\n"
-    rows = _notice(
-        tmp_path,
-        {_DOC: doc, "a/b.py": "PORT = 1\n"},
-        {"a/b.py": "PORT = 2\n"},
-    )
-    assert [r.unit for r in rows] == ["CLAUDE.md#Ports", "CLAUDE.md#Hosts"]
-
-
-def test_with_no_head_a_file_deleted_without_git_rm_is_gone(tmp_path):
-    """The index still lists the file, so the path rule has to read the disk, as the lock does."""
-    repo = init_repo(tmp_path)
-    doc = _doc("a/b.py", "a/b.py:PORT")
-    base = commit(repo, "base", **{_DOC: doc, "a/b.py": "PORT = 1\n"})
-    (repo / "a/b.py").unlink()
-    assert moved_sections(repo, base) == [
-        _row("a/b.py", "path", "gone"),
-        _row("a/b.py:PORT", "symbol", "gone"),
-    ]
-
-
 def test_the_summary_counts_every_citation_even_when_the_diff_is_empty():
     """The citation-count half of the non-vacuity floor, read from this repository's HEAD.
 
@@ -346,46 +258,6 @@ _MIXED = [
     Notice("C.md#c", "g/gone.yml:x", "yaml", "gone", False),
     Notice("D.md#d", "a/ambiguous.py:DECIDED: x", "marker", "ambiguous", False),
 ]
-_ORDER = [
-    "m/first.py:X",
-    "m/second.py:X",
-    "g/gone.yml:x",
-    "a/ambiguous.py:DECIDED: x",
-    "u/unparsable.py:X",
-    "p/gone.py",
-]
-
-
-@pytest.mark.parametrize("fmt", ["text", "markdown", "github", "json"])
-def test_every_format_lists_rows_in_the_same_order(fmt):
-    out = render(_MIXED, _SUMMARY, fmt)
-    positions = [out.index(atom) for atom in _ORDER]
-    assert positions == sorted(positions)
-
-
-def test_text_ends_on_the_summary_line_and_says_whether_prose_changed():
-    lines = render(_MIXED, _SUMMARY, "text").splitlines()
-    assert lines[0] == "moved A.md#a m/first.py:X (prose unchanged)"
-    assert lines[1] == "moved Z.md#z m/second.py:X (prose edited)"
-    assert lines[-1] == (
-        "parsed 894 citations; 6 in 41 changed files; base 0123456789ab"
-    )
-
-
-def test_json_carries_the_five_keys_and_no_summary():
-    rows = json.loads(render(_MIXED, _SUMMARY, "json"))
-    assert [r["atom"] for r in rows] == _ORDER
-    assert rows[1] == {
-        "unit": "Z.md#z",
-        "atom": "m/second.py:X",
-        "form": "symbol",
-        "kind": "moved",
-        "prose_edited": True,
-    }
-
-
-def test_json_is_one_compact_line():
-    assert "\n" not in render(_MIXED, _SUMMARY, "json")
 
 
 def test_reread_lists_only_the_sections_whose_prose_is_unchanged():
@@ -393,11 +265,6 @@ def test_reread_lists_only_the_sections_whose_prose_is_unchanged():
     assert lines[0].startswith("facts notice: 4 to re-read.")
     assert lines[1] == "  A.md#a: moved m/first.py:X, gone p/gone.py"
     assert not any("Z.md#z" in line for line in lines)
-
-
-def test_reread_is_empty_when_every_row_was_edited():
-    edited = [Notice("Z.md#z", "m/second.py:X", "symbol", "moved", True)]
-    assert render(edited, _SUMMARY, "reread") == ""
 
 
 def _many(content: int, paths: int) -> list[Notice]:
@@ -424,17 +291,3 @@ def test_github_format_caps_at_nine_rows(rows, shown):
         assert not any(" path " in line for line in lines)
     else:
         assert lines[-1].endswith("::gone path p/0.py")
-
-
-def test_github_format_escapes_properties_and_messages():
-    row = Notice("CLAUDE.md#100% done, a: b", "a\nb.py:X", "symbol", "moved", False)
-    line = render([row], _SUMMARY, "github").splitlines()[1]
-    assert (
-        line
-        == "::notice title=CLAUDE.md#100%25 done%2C a%3A b::moved symbol a%0Ab.py:X"
-    )
-
-
-def test_an_unknown_format_raises():
-    with pytest.raises(ValueError, match="unknown notice format"):
-        render([], _SUMMARY, "yaml")

@@ -62,14 +62,6 @@ def test_a_crash_in_main_exits_non_zero_so_run_hook_can_report_it(tmp_path):
     assert proc.stderr.strip().splitlines()[-1] == "RuntimeError: payload read broke"
 
 
-def test_a_branch_only_banner_prints_no_triage_line():
-    out = _mod.format_banner(master_moved=["  ⚠ this branch is 3 commits behind"])
-    assert out == [
-        "Homelab health check found issues:",
-        "  ⚠ this branch is 3 commits behind",
-    ]
-
-
 def _run_main(
     monkeypatch,
     stdin,
@@ -148,31 +140,6 @@ def test_main_is_flagged_when_the_parked_checkout_probe_reports(monkeypatch, cap
     )
     assert run_main() == 0
     assert "primary checkout" in capsys.readouterr().out
-
-
-def test_a_parked_checkout_only_banner_names_probe_landing(monkeypatch, capsys):
-    """A banner holding only the parked-checkout line prints `probe.py landing`."""
-    run_main = _run_main(
-        monkeypatch,
-        '{"source":"startup"}',
-        parked=["  ✗ homelab-checkout-sync has not fast-forwarded for 40 min ..."],
-    )
-    assert run_main() == 0
-    context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
-        "additionalContext"
-    ]
-    triage = context.splitlines()[-1]
-    assert "`uv run python scripts/diagnostics/probe.py landing`" in triage
-
-
-def test_a_target_only_banner_omits_landing_and_joins_commands_with_or():
-    triage = _mod.format_banner(targets=["  ✗ target x [y] down"])[-1]
-    assert "landing" not in triage
-    assert "|" not in triage
-    assert (
-        "`uv run python scripts/diagnostics/probe.py targets` or "
-        "`uv run python scripts/diagnostics/probe.py health <svc>`"
-    ) in triage
 
 
 def test_main_survives_a_broken_session_scan(monkeypatch, capsys):

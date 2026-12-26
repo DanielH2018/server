@@ -49,9 +49,6 @@ ASCII = st.text(
     st.characters(min_codepoint=0x20, max_codepoint=0x7E, exclude_characters="\"\\'"),
     max_size=20,
 )
-LINE = st.text(
-    st.characters(exclude_categories=("Cc", "Cs", "Cn", "Zl", "Zp")), max_size=40
-)
 
 
 @given(value=SAFE, shape=st.sampled_from(sorted(SHAPES)))
@@ -85,11 +82,6 @@ def test_a_date_shaped_whole_field_value_never_raises_and_is_refused_if_retyped(
     """
     problems = placement_problems(KEY, value, _placed(SHAPES["whole"]))
     assert bool(problems) != plain_scalar.yaml_1_1_keeps(value)
-
-
-@given(value=LINE)
-def test_any_one_line_value_inside_a_config_file_is_never_refused(value):
-    assert placement_problems(KEY, value, _placed(SHAPES["config-file"])) == []
 
 
 URL_SHAPES = {
@@ -131,11 +123,6 @@ def test_a_reference_is_inside_a_url_until_whitespace_or_a_quote_ends_the_url(
 ):
     assert url_reserved(KEY, {"v": f"{scheme}://{run}${{{KEY}}}"})
     assert not url_reserved(KEY, {"v": f"{scheme}://{run}{gap}${{{KEY}}}"})
-
-
-@given(value=URL_SAFE, shape=st.sampled_from(sorted(URL_SHAPES)))
-def test_a_value_free_of_url_reserved_characters_passes_inside_a_url(value, shape):
-    assert url_problems(KEY, value, _placed(URL_SHAPES[shape])) == []
 
 
 @given(

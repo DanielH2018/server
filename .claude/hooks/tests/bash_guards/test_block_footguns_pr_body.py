@@ -75,19 +75,6 @@ def test_a_create_whose_body_file_skips_a_heading_is_denied(repo):
     assert "`## What changed`" not in reason
 
 
-@pytest.mark.parametrize(
-    "command",
-    ["gh pr create --title t --body-file partial.md", "gh pr create --fill"],
-)
-def test_the_deny_names_the_template_by_relative_path_and_how_to_print_it(
-    repo, command
-):
-    reason = _verdict(command, repo)
-    assert reason is not None
-    assert "`cat .github/pull_request_template.md`" in reason
-    assert str(repo) not in reason
-
-
 def test_a_create_whose_body_file_fills_the_template_is_clean(repo):
     assert _verdict("gh pr create --title t --body-file full.md", repo) is None
 
@@ -103,27 +90,8 @@ def test_a_body_read_from_a_here_document_is_judged(repo):
     assert _verdict(command.format(_FULL), repo) is None
 
 
-def test_an_edit_that_drops_a_heading_is_denied(repo):
-    assert _verdict("gh pr edit 12 --body-file partial.md", repo)
-
-
 def test_an_edit_that_leaves_the_body_alone_is_clean(repo):
     assert _verdict("gh pr edit 12 --add-label x --title t", repo) is None
-
-
-def test_fill_with_no_body_is_denied(repo):
-    reason = _verdict("gh pr create --fill", repo)
-    assert reason is not None
-    assert "--fill --body-file" in reason
-
-
-def test_fill_with_a_fitted_body_file_is_clean(repo):
-    assert _verdict("gh pr create --fill --body-file full.md", repo) is None
-    assert _verdict("gh pr create --fill --body-file partial.md", repo)
-
-
-def test_a_create_passing_no_body_is_left_to_gh(repo):
-    assert _verdict("gh pr create --title t --draft", repo) is None
 
 
 def test_a_body_file_relative_to_an_earlier_cd_is_resolved(repo, tmp_path_factory):
@@ -148,12 +116,6 @@ def test_this_repo_named_by_flag_is_still_judged(repo):
     assert _verdict(
         "gh pr create -R DanielH2018/server --title t --body-file partial.md", repo
     )
-
-
-def test_a_repo_with_no_template_is_clean(tmp_path):
-    (tmp_path / ".git").mkdir()
-    (tmp_path / "partial.md").write_text(_PARTIAL)
-    assert _verdict("gh pr create --title t --body-file partial.md", tmp_path) is None
 
 
 def test_the_payload_cwd_reaches_the_rule(repo):

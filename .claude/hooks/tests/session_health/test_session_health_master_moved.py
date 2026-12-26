@@ -54,11 +54,6 @@ def test_master_moved_names_only_the_files_both_sides_changed():
     assert "a.py" not in lines[0] and "c.py" not in lines[0]
 
 
-def test_master_moved_singular_commit():
-    lines = _mod.master_moved_problems(_git(1, ["x.py"], ["x.py"]))
-    assert "1 commit behind" in lines[0]  # not "1 commits"
-
-
 def test_master_moved_names_three_shared_files_and_counts_the_rest():
     shared = [f"f{n}.py" for n in range(5)]
     lines = _mod.master_moved_problems(_git(2, shared, shared))

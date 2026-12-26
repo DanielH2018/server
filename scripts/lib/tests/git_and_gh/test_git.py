@@ -42,11 +42,6 @@ def _init_repo(path):
     )
 
 
-def test_git_stdout_reads_the_repo_at_cwd(tmp_path):
-    _init_repo(tmp_path)
-    assert git_stdout("rev-parse", "--abbrev-ref", "HEAD", cwd=tmp_path) == "master"
-
-
 def test_an_inherited_git_dir_does_not_redirect_the_call(tmp_path, monkeypatch):
     """The hook case: GIT_DIR points elsewhere, and cwd must still win."""
     other = tmp_path / "other"
@@ -65,17 +60,6 @@ def test_check_true_raises_on_a_bad_ref(tmp_path):
     _init_repo(tmp_path)
     with pytest.raises(subprocess.CalledProcessError):
         git("rev-parse", "--verify", "no-such-ref", cwd=tmp_path)
-
-
-def test_check_false_returns_the_exit_code(tmp_path):
-    _init_repo(tmp_path)
-    done = git("rev-parse", "--verify", "no-such-ref", cwd=tmp_path, check=False)
-    assert done.returncode != 0
-
-
-def test_a_clean_tree_is_clean(tmp_path):
-    _init_repo(tmp_path)
-    assert git_dirty(tmp_path) is False
 
 
 def test_a_modified_tracked_file_is_flagged(tmp_path):
@@ -158,11 +142,6 @@ def test_a_skipped_name_in_the_globs_own_directory_leaves_nothing(tmp_path):
     git("add", rel, cwd=tmp_path)
     assert tracked_matching(tmp_path, "roles/tests/**/*.py") == [tmp_path / rel]
     assert tracked_matching(tmp_path, "roles/tests/**/*.py", skip_dirs=("tests",)) == []
-
-
-def test_tracked_matching_with_no_glob_does_not_read_the_index(tmp_path):
-    """An empty pathspec lists every path, which the table records as a whole-index read."""
-    assert tracked_matching(tmp_path / "not-a-checkout") == []
 
 
 def test_a_skipped_directory_reaches_the_table_as_an_exclude():

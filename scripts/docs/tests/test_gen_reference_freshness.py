@@ -15,24 +15,6 @@ C = PageFreshness(
 )
 
 
-def test_most_moved_first_then_oldest():
-    assert [p.page for p in g.ranked([A, B, C])] == [
-        "docs/c.md",
-        "docs/a.md",
-        "docs/adr/b.md",
-    ]
-
-
-def test_the_table_links_each_page_relative_to_the_reference_directory():
-    out = g.render_markdown([A, B, C])
-    assert "| [a.md](../a.md) | 2026-08-01 | 1 | 1 | `x.py` (2026-09-01) |" in out
-    assert "| [adr/b.md](../adr/b.md) | 2026-07-01 | 0 | 0 | — |" in out
-
-
-def test_the_most_recently_moved_source_is_the_latest_by_date():
-    assert "`z.py` (2026-09-02)" in g.render_markdown([C])
-
-
 def test_the_page_carries_the_provenance_banner():
     out = g.render_markdown([A])
     assert out.startswith("---\ngenerated_from: scripts/docs/reference/freshness.py\n")

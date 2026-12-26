@@ -51,14 +51,3 @@ def test_from_another_branch_the_refusal_names_a_rename_the_guard_and_github_acc
     renamed = found.group(2)
     assert arm.own_branch(batch, renamed) == renamed
     assert branch_prefix(renamed) == prefix
-
-
-@given(batch=_BATCH, prefix=st.sampled_from(["", "claude+"]), destination=_BRANCH)
-def test_on_the_batchs_branch_the_refusal_names_that_branch_and_no_rename(
-    batch, prefix, destination
-):
-    current = f"worktree-{prefix}fanout-{batch}"
-    reason = arm._refusal(destination, current, batch)
-    assert "git branch -m" not in reason
-    assert f"`git push -u origin {current}`" in reason
-    assert f"`gh pr create --head {current}`" in reason

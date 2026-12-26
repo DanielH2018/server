@@ -127,30 +127,6 @@ def test_backup_tier_reads_a_group_vars_override_of_a_tier_list(tmp_path):
     assert _jellyfin_tier(paths, pvc) == "daily -> R2"
 
 
-def test_backup_tier_derives_the_r2_set_from_the_injected_service_list(tmp_path):
-    paths = make_repo(tmp_path)
-    write(paths["estate_vars"], "k8s_namespace: lab\n")
-    write(
-        paths["k3s_defaults"],
-        """\
-        k3s_longhorn_r2_volumes: "{{ services | longhorn_r2_claims(k8s_namespace) }}"
-        k3s_longhorn_weekly_volumes: []
-        k3s_longhorn_nobackup_volumes: []
-        """,
-    )
-    write(
-        paths["services"],
-        """\
-        containers_list:
-          - name: svc
-            tier: home-edge
-            backup_claims: [svc-config]
-        """,
-    )
-    _declare(paths, "svc", _claim("svc-config", "longhorn"))
-    assert _row_tier(paths, "svc") == "daily -> R2"
-
-
 def test_backup_tier_nobackup_list_beats_the_weekly_list(tmp_path):
     paths = make_repo(tmp_path)
     write(

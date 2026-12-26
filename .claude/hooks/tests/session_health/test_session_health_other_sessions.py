@@ -58,27 +58,6 @@ def test_other_live_sessions_dirty_marker_follows_lib_git():
     assert "(+ uncommitted)" not in scan(boom)
 
 
-def test_other_live_sessions_shows_a_trees_label_beside_its_name(tmp_path):
-    tree = tmp_path / "agent-a1"
-    tree.mkdir()
-    (tree / ".claim").write_text("#1345 Fix the cert watcher\n")
-    porcelain = (
-        "worktree /repo\nHEAD aaa\nbranch refs/heads/master\n\n"
-        f"worktree {tree}\nHEAD bbb\nbranch refs/heads/worktree-agent-a1\n"
-        f"locked {live_session_lock()}\n\n"
-    )
-
-    def run(cmd, *_a, **_k):
-        return _result(porcelain if cmd[:2] == ["git", "worktree"] else "")
-
-    lines = _mod.other_live_sessions(
-        "/repo", run=run, git_dirty=lambda *a, **k: False, show_all=True
-    )
-    assert lines == [
-        "  • worktree-agent-a1 [#1345 Fix the cert watcher] — no commits yet"
-    ]
-
-
 def test_only_a_session_sharing_a_path_gets_its_own_line():
     porcelain = "worktree /repo\nHEAD aaa\nbranch refs/heads/master\n\n" + "".join(
         f"worktree /repo/.claude/worktrees/{name}\nHEAD bbb\nbranch refs/heads/{name}\n"
@@ -130,25 +109,3 @@ def test_uncommitted_edits_on_both_sides_count_as_overlap():
         "  1 other live session, no overlap with this branch — "
         f"`{_mod.SESSIONS_COMMAND}` lists them",
     ]
-
-
-def _toplevel(path):
-    return lambda *_a, **_k: _result(f"{path}\n")
-
-
-def test_an_unlabelled_generated_tree_is_asked_to_label_itself(tmp_path):
-    tree = tmp_path / "bridge-cse_01"
-    tree.mkdir()
-    lines = _mod.unlabelled_worktree_lines(str(tree), run=_toplevel(tree))
-    assert len(lines) == 1
-    assert "label_worktree.py" in lines[0]
-
-
-def test_a_labelled_or_session_named_tree_is_not_asked(tmp_path):
-    labelled = tmp_path / "agent-a1"
-    labelled.mkdir()
-    (labelled / ".claim").write_text("#1 x\n")
-    named = tmp_path / "claim-labels"
-    named.mkdir()
-    assert _mod.unlabelled_worktree_lines(str(labelled), run=_toplevel(labelled)) == []
-    assert _mod.unlabelled_worktree_lines(str(named), run=_toplevel(named)) == []

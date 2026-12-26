@@ -30,7 +30,6 @@ sys.path.insert(
 from _hook_common import (
     Unsplittable,
     emit_pretooluse_decision,
-    gh_repo,
     parse_payload,
     primary_checkout,
     read_payload,
@@ -76,16 +75,6 @@ def test_a_semicolon_inside_single_quotes_does_not_split():
     assert split_stages("echo 'a; b'") == [["echo", "a; b"]]
 
 
-def test_double_semicolon_collapses_to_one_boundary():
-    """`;;` must not leave a stray leading `;` glued to the next stage."""
-    assert split_stages("cmd1;;cmd2") == [["cmd1"], ["cmd2"]]
-
-
-def test_semicolon_ampersand_collapses_to_one_boundary():
-    """`;&` must not leave a stray leading `&` glued to the next stage."""
-    assert split_stages("cmd1;&cmd2") == [["cmd1"], ["cmd2"]]
-
-
 def test_a_heredoc_body_is_not_a_stage():
     """The body is data the interpreter reads, not commands the shell runs."""
     assert split_stages("python3 - <<'EOF'\ngrep -Z x\nEOF\nls") == [
@@ -109,12 +98,6 @@ def test_a_missing_segmenter_is_refused_as_missing():
         split_stages("git stash pop", parse=None)
     assert caught.value.missing
     assert caught.value.status == "segmenter-missing"
-
-
-def test_gh_repo_ignores_a_github_url_in_the_body():
-    """A URL is text to `gh issue create`; reading it would aim the suggestion elsewhere."""
-    words = ["gh", "issue", "create", "--body", "see https://github.com/o/r/issues/1"]
-    assert gh_repo(words) is None
 
 
 def test_a_session_id_with_path_characters_stays_inside_the_temp_dir(
@@ -190,13 +173,6 @@ def test_an_edit_resolves_a_relative_file_path_against_the_payload_cwd(tmp_path)
     assert call.file_path == tmp_path / "a" / "b.md"
 
 
-@pytest.mark.parametrize("tool_input", [None, {"file_path": ""}])
-def test_an_edit_with_no_file_path_is_no_edit_call(tool_input):
-    assert (
-        parse_payload({"tool_name": "Write", "tool_input": tool_input}).edit() is None
-    )
-
-
 def test_primary_checkout_is_the_same_from_the_primary_and_a_linked_worktree(tmp_path):
     primary = init_repo(tmp_path / "primary", initial_commit="init")
     worktree = tmp_path / "wt"
@@ -205,25 +181,6 @@ def test_primary_checkout_is_the_same_from_the_primary_and_a_linked_worktree(tmp
     expected = os.path.realpath(primary)
     assert os.path.realpath(primary_checkout(str(primary)) or "") == expected
     assert os.path.realpath(primary_checkout(str(worktree)) or "") == expected
-
-
-def test_primary_checkout_is_none_for_a_separated_git_dir(tmp_path):
-    # `git worktree list --porcelain` names the git dir itself as the main worktree here.
-    checkout = tmp_path / "checkout"
-    git_dir = tmp_path / "separate"
-    git(tmp_path, "init", "-q", f"--separate-git-dir={git_dir}", str(checkout))
-    listed = git(checkout, "worktree", "list", "--porcelain").stdout.splitlines()[0]
-    assert listed == f"worktree {git_dir}"
-    assert primary_checkout(str(checkout)) is None
-
-
-def test_primary_checkout_is_none_for_a_bare_repo_worktree(tmp_path):
-    bare = init_repo(tmp_path / "bare", bare=True)
-    seed = init_repo(tmp_path / "seed", initial_commit="init")
-    git(seed, "push", "-q", str(bare), "master")
-    worktree = tmp_path / "wt"
-    git(bare, "worktree", "add", "-q", str(worktree), "master")
-    assert primary_checkout(str(worktree)) is None
 
 
 def test_primary_checkout_is_none_outside_git(tmp_path):

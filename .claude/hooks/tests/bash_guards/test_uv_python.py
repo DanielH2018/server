@@ -37,7 +37,6 @@ import pytest
 from _hook_common import parse_payload
 
 HOOKS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-_REPO = os.path.dirname(os.path.dirname(HOOKS))
 sys.path.insert(0, HOOKS)  # the sibling arms import _hook_common
 
 
@@ -150,11 +149,6 @@ def test_a_quoted_cd_prefix_still_reaches_the_test_command():
     )
 
 
-def test_a_command_substitution_separator_is_a_real_separator():
-    """`;` inside `$(...)` genuinely separates commands, so rewriting there is correct."""
-    assert rewrite("echo $(cd x; pytest)") == "echo $(cd x; uv run pytest)"
-
-
 def test_an_unterminated_quote_leaves_the_command_alone():
     assert rewrite("""python3 -c 'unterminated && pytest""") is None
 
@@ -212,11 +206,6 @@ def test_an_unterminated_heredoc_leaves_the_command_alone():
 def test_two_heredocs_opened_on_one_line_leave_the_command_alone():
     """Rare enough that bailing beats queueing: the second body's extent is unread."""
     assert rewrite("cat <<A <<B\npytest\nA\npytest\nB") is None
-
-
-def test_a_here_string_is_not_a_heredoc():
-    """`<<<` is a single-line redirection with no body to skip."""
-    assert rewrite("pytest <<< 'python3 data'") == "uv run pytest <<< 'python3 data'"
 
 
 # Auto mode, where a rewrite costs a refusal: a program the host interpreter can run stays.

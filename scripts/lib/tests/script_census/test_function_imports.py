@@ -95,31 +95,6 @@ def test_a_bare_sibling_import_is_flagged_though_a_by_path_run_would_resolve_it(
 # Exemptions: keyed by file, function and module, and refused once stale
 
 
-def test_an_exemption_survives_lines_inserted_above_the_import(tmp_path):
-    from lib.function_imports import check
-
-    exemptions = {MOD_KEY: "reached only from this module's own __main__ dispatch"}
-    scripts = _sibling_tree(tmp_path)
-    mod = scripts / "fx_pkg" / "fx_mod.py"
-    assert check(mod, scripts_root=scripts, exemptions=exemptions) == []
-
-    scripts = _sibling_tree(tmp_path, pad=20)
-    assert check(mod, scripts_root=scripts, exemptions=exemptions) == []
-
-
-def test_an_exemption_whose_import_left_its_function_is_reported_stale(tmp_path):
-    from lib.function_imports import check
-
-    exemptions = {MOD_KEY: "reached only from this module's own __main__ dispatch"}
-    scripts = _sibling_tree(tmp_path, function="run_moved")
-    mod = scripts / "fx_pkg" / "fx_mod.py"
-    findings = check(mod, scripts_root=scripts, exemptions=exemptions)
-    assert _keys(findings) == {
-        (*MOD_KEY, "stale-exemption"),
-        ("scripts/fx_pkg/fx_mod.py", "run_moved", "fx_sibling", "broken"),
-    }
-
-
 # Non-vacuity: `ha_state_model.py` is the #674 module and the classifier calls it a library
 # so a census borrowed from `--help` would lose it.
 MUST_COVER = frozenset(

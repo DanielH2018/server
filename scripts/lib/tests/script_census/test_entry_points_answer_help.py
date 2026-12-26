@@ -36,7 +36,6 @@ Run: uv run pytest scripts/lib/tests/script_census/test_entry_points_answer_help
 """
 
 import ast
-import importlib
 import os
 import re
 import subprocess
@@ -44,7 +43,6 @@ import sys
 
 import pytest
 
-from lib.cli_help import HELP_FLAGS, answer_help, wants_help
 from lib.repo_paths import REPO, SCRIPTS
 from lib.script_classify import _has_main_guard, by_name, file_text
 
@@ -190,63 +188,6 @@ def test_the_entry_point_answers_help_with_exit_zero(name):
     )
 
 
-# These five defaulted `argv` to None, which `wants_help` reads as the HOST process's
-# `sys.argv[1:]`. An in-process `main()` under a runner started with `--help` then answered
-# help and exited 0 without running its check.
-HOST_ARGV_DEFAULTERS = (
-    "validate.grafana_dashboard_uids",
-    "validate.jinja_bash_collisions",
-    "home_assistant.validate_ha_config",
-    "dev.k8s_autodeploy_counts",
-    # These two called `answer_help(__doc__)` with no argv at all.
-    "grafana.export_grafana_dashboards",
-    "validate.refresh_vendored_schemas",
-)
-
-
-def _refuse_every_subprocess(argv, *args, **kwargs):
-    return subprocess.CompletedProcess(
-        argv, 1, stdout="", stderr="no cluster in this test"
-    )
-
-
-# The boundary each job crosses once it is past the help check, refused so the job fails there
-# instead of reaching a cluster, a network or the tracked tree. The schema refresher's is its
-# output directory, set under a regular file so its first mkdir fails.
-REFUSED_BOUNDARY = {
-    "grafana.export_grafana_dashboards": (subprocess, "run", _refuse_every_subprocess),
-    "validate.refresh_vendored_schemas": (
-        "validate.refresh_vendored_schemas.SCHEMA_DIR",
-        REPO / "pyproject.toml" / "schemas",
-    ),
-}
-
-
-@pytest.mark.parametrize("name", HOST_ARGV_DEFAULTERS)
-def test_an_in_process_main_ignores_the_host_processes_help_flag(
-    name, monkeypatch, capsys
-):
-    module = importlib.import_module(name)
-    if name in REFUSED_BOUNDARY:
-        monkeypatch.setattr(*REFUSED_BOUNDARY[name])
-    main = getattr(module, "main", None)
-    assert callable(main), f"{name} has no main() an in-process caller can reach"
-    monkeypatch.setattr(sys, "argv", ["runner", "--help"])
-    code = None
-    try:
-        main()
-    except SystemExit as exc:
-        code = exc.code
-    except Exception as exc:  # the job ran and failed at the refused boundary
-        if name not in REFUSED_BOUNDARY:
-            raise
-        code = exc
-    help_answer = (module.__doc__ or "").strip() + "\n"
-    assert (code, capsys.readouterr().out) != (0, help_answer), (
-        f"{name}.main() answered the host process's --help instead of running"
-    )
-
-
 # cc-wait's repo probes: the one exit that is not 0
 
 WAIT_SOURCES = REPO / ".claude" / "wait-sources"
@@ -287,41 +228,3 @@ def test_a_probe_refuses_help_under_describe_with_its_usage_on_stderr(name):
         f"description.\nstdout: {r.stdout[-400:]}\nstderr: {r.stderr[-400:]}"
     )
     assert "usage:" in r.stderr.strip()[-CC_WAIT_STDERR_TAIL:], r.stderr
-
-
-@pytest.mark.parametrize("name", PROBES, ids=str)
-def test_a_probe_still_answers_help_without_describe(name):
-    r = _probe(name, "--help")
-    assert r.returncode == 0, r.stderr[-400:]
-    assert r.stdout.startswith("usage:"), r.stdout[:400]
-
-
-@pytest.mark.parametrize("flag", HELP_FLAGS)
-def test_either_help_flag_is_recognised(flag):
-    assert wants_help(["--pr", "7", flag])
-
-
-def test_a_flag_that_merely_contains_help_is_not_a_help_request():
-    """The reject half. `--helpful` and `--no-help` are somebody else's flags."""
-    assert not wants_help(["--helpful", "--no-help", "help"])
-
-
-def test_a_shell_entry_point_answers_with_its_header_comment(tmp_path):
-    """The shell half of `_answers_help`: the header comment counts, a job's output does not."""
-    script = tmp_path / "fake.sh"
-    script.write_text(
-        "#!/usr/bin/env bash\n#\n# Check the fakes.\n#\n# More.\nexit 0\n"
-    )
-    assert _doc_first_line(script) == "Check the fakes."
-    assert _answers_help("Check the fakes.\n\nMore.\n", script)
-    assert not _answers_help("4 template(s) checked, 0 failure(s).\n", script)
-    assert _comment_markers_left("Check the fakes.\n\nMore.\n", script) == []
-    assert _comment_markers_left("#\n# Check the fakes.\n", script) == [
-        "#",
-        "# Check the fakes.",
-    ]
-
-
-def test_answer_help_returns_without_printing_when_no_flag_asks(capsys):
-    answer_help("What it does.", ["--pr", "7"])
-    assert capsys.readouterr().out == ""

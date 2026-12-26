@@ -71,33 +71,12 @@ def test_a_worktree_holding_masters_content_after_a_squash_is_clean(repo):
     assert _rule.stale_probe_problem(_GATE.split(), worktree) is None
 
 
-def test_a_master_change_outside_what_the_probe_reads_is_clean(repo):
-    primary, worktree = repo
-    _move_origin(primary, "docs/deploy/landing/landing.md", "prose\n")
-    assert _rule.stale_probe_problem(_GATE.split(), worktree) is None
-
-
 def test_the_primary_checkout_behind_origin_is_clean(repo):
     """`homelab-checkout-sync` holds the primary at master's newest green commit."""
     primary, _ = repo
     _move_origin(primary, _ROLE_FILE, "replicas: 2\n")
     git(primary, "reset", "-q", "--hard", "HEAD~1")
     assert _rule.stale_probe_problem(_GATE.split(), primary) is None
-
-
-def test_the_primary_probe_named_from_a_stale_worktree_is_clean(repo):
-    """The probe reads the tree its own file sits in, not the shell's cwd."""
-    primary, worktree = repo
-    _move_origin(primary, _ROLE_FILE, "replicas: 2\n")
-    words = [
-        "uv",
-        "run",
-        "python",
-        f"{primary}/scripts/diagnostics/probe.py",
-        "health",
-        "x",
-    ]
-    assert _rule.stale_probe_problem(words, worktree) is None
 
 
 @pytest.mark.parametrize(

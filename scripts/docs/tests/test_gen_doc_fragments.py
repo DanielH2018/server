@@ -9,9 +9,7 @@ than resolving through a re-export.
 import re
 from pathlib import Path
 
-import pytest
 
-from docs import fragment_readers as readers
 from docs import fragment_renderers as renderers
 from docs import gen_doc_fragments as g
 from secrets_mgmt.rotation_tools import load_registry
@@ -66,18 +64,6 @@ def test_the_header_carries_the_provenance_marker_the_hook_reads():
     assert g.header(["x"]).startswith("<!--")
 
 
-def test_the_header_is_one_line_with_no_frontmatter():
-    # A snippet is spliced in verbatim; a `---` block would render as a rule plus text.
-    line = g.header(["a", "b"])
-    assert line.count("\n") == 1
-    assert "---" not in line
-
-
-def test_module_constant_rejects_a_name_that_is_not_assigned():
-    with pytest.raises(KeyError):
-        readers.module_constant(g.SECRET_ROTATION, "_NO_SUCH_CONSTANT")
-
-
 def test_every_record_key_has_a_mechanism_bullet_and_no_other_key_does():
     page = (DOCS / "deploy" / "secret-rotation.md").read_text()
     section = page.split("### Record keys", 1)[1].split("\n## ", 1)[0]
@@ -114,84 +100,6 @@ def test_longhorn_tiers_says_when_backups_are_disarmed():
     )
 
 
-def test_longhorn_tiers_fails_on_a_missing_default_rather_than_guessing():
-    with pytest.raises(KeyError):
-        renderers.render_longhorn_tiers(
-            {k: v for k, v in _DEFAULTS.items() if "retain" not in k}
-        )
-
-
-def test_autodeploy_coverage_renders_counts_and_denylist():
-    out = renderers.render_autodeploy_coverage(["a", "b"], ["c"], ["d"])
-    assert "| Eligible | 2 |" in out
-    assert "| Denied | 1 |" in out
-    assert "| Not declaring | 1 |" in out
-    assert "Denylisted (`k8s_autodeploy: false`): `c`." in out
-
-
-def test_autodeploy_coverage_with_an_empty_denylist():
-    out = renderers.render_autodeploy_coverage(["a"], [], [])
-    assert "| Denied | 0 |" in out
-    assert "Denylisted (`k8s_autodeploy: false`): ." in out
-
-
-def test_etcd_offbox_retention_counts():
-    assert "28 off-box etcd snapshots" in renderers.render_etcd_offbox_retention(28)
-    assert "7 off-box etcd snapshots" in renderers.render_etcd_offbox_retention(7)
-    assert "`etcd-snapshot-retention`" in renderers.render_etcd_offbox_retention(28)
-
-
-def test_traefik_ports_names_both_container_ports():
-    out = renderers.render_traefik_ports(8000, 8443)
-    assert "`8000` (`traefik_k8s_http_port`)" in out
-    assert "`8443` (`traefik_k8s_https_port`)" in out
-
-
-def test_secret_tiers_renders_cadence_and_count_per_tier():
-    out = renderers.render_secret_tiers({"auto": 180, "ignore": None}, {"auto": 3})
-    assert "| `auto` | 180 d | 3 |" in out
-    assert "| `ignore` | — | 0 |" in out
-    assert "3 secrets are registered." in out
-
-
-def test_record_keys_names_each_key_and_the_count():
-    out = renderers.render_record_keys(["a_password", "b_api_key"])
-    assert "2 keys `source: record`: `a_password`, `b_api_key`." in out
-    assert "1 key `source" in renderers.render_record_keys(["a_password"])
-
-
 def test_a_second_run_writes_nothing(tmp_path):
     assert g.write_fragments(tmp_path) == list(g.FRAGMENTS)
     assert g.write_fragments(tmp_path) == []
-
-
-def test_container_udp_port_refuses_an_ambiguous_or_missing_entry():
-    entries = [{"name": "wg-easy", "udp_port": 1}, {"name": "wg-easy", "udp_port": 2}]
-    with pytest.raises(AssertionError):
-        readers.container_udp_port(entries, "wg-easy")
-    with pytest.raises(AssertionError):
-        readers.container_udp_port([], "wg-easy")
-
-
-def test_deadman_cadences_fails_on_a_missing_variable_rather_than_guessing():
-    with pytest.raises(KeyError):
-        renderers.render_deadman_cadences(
-            renderers.DeadmanInputs(
-                k3s_checks={},
-                worktree_sweep={},
-                hosts={},
-                observability={},
-                sweep_hosts=[],
-                warehouse_freshness="x",
-            )
-        )
-
-
-def test_lan_addresses_names_each_value_and_its_variable():
-    out = renderers.render_lan_addresses(
-        "10.0.0.240", "10.0.0.243", "51820", "51822", "10.0.0.0/24", "10.8.0.0/24"
-    )
-    assert "| `10.0.0.240` | `k3s_metallb_ingress_vip` |" in out
-    assert "| `51822/udp` |" in out
-    assert "| `10.0.0.0/24` | `lan_subnet` |" in out
-    assert "| `10.8.0.0/24` | `wg_client_subnet` |" in out

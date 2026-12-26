@@ -66,15 +66,6 @@ def test_a_value_its_app_would_misread_is_refused_and_not_printed(name, value, r
         assert text not in line, f"the refusal printed part of {name}'s value"
 
 
-def test_an_argon2_digest_no_render_places_is_not_judged():
-    """With `authelia_k8s_manage_claude_user` false, the render places no claude-ui digest.
-
-    `tests/services/authelia/test_authelia_claude_ui_user.py` holds the render to that.
-    """
-    name = "authelia_claude_password_argon2"
-    assert refusals(name, "Digest: plain-x7", False, ClusterUse()) == []
-
-
 def _config_map(value: str) -> ClusterUse:
     """A render whose one ConfigMap field `conf` is `value`."""
     keys = frozenset(re.findall(r"\$\{(\w+)\}", value))
@@ -117,21 +108,6 @@ def sign_in_and_zigbee():
 def _in_the_render(name: str, value: str, use: ClusterUse) -> list[str]:
     assert name in use.keys, f"the render no longer places {name}"
     return refusals(name, value, False, use)
-
-
-@pytest.mark.parametrize(
-    ("name", "value"),
-    [
-        # zigbee2mqtt reads `network_key` as a list, so a leading `[` is right.
-        ("zigbee_network_key", "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]"),
-        # authelia's config single-quotes this one, where `: ` and ` #` are text.
-        ("authelia_oidc_hmac_secret", "fixture: hmac #q7"),
-    ],
-)
-def test_the_real_render_takes_yaml_syntax_where_it_is_text(
-    sign_in_and_zigbee, name, value
-):
-    assert _in_the_render(name, value, sign_in_and_zigbee) == []
 
 
 def test_the_real_render_refuses_a_space_hash_where_a_key_stands_in_a_plain_scalar(

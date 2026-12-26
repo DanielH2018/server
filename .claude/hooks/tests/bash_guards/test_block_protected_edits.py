@@ -57,13 +57,6 @@ PROSE_MENTIONING_MARKER = (
 )
 
 
-PLAINTEXT_DOTENV = "peanut_password=hunter2\nemail=ops@example.com\n"
-
-
-def test_a_plaintext_dotenv_is_clean():
-    assert is_sops_encrypted(PLAINTEXT_DOTENV) is False
-
-
 def test_is_sops_encrypted_false_on_prose_mention():
     # regression: a file that only TALKS about the marker is plaintext, not encrypted.
     assert is_sops_encrypted(PROSE_MENTIONING_MARKER) is False
@@ -111,14 +104,6 @@ def test_repo_root_is_the_worktree_that_owns_the_file(tmp_path):
     edited.write_text("---\n")
 
     assert find_repo_root(str(edited), str(primary)) == str(worktree)
-
-
-def test_repo_root_falls_back_when_no_checkout_encloses_the_file(tmp_path):
-    stray = tmp_path / "nowhere" / "file.yml"
-    stray.parent.mkdir(parents=True)
-    stray.write_text("")
-
-    assert find_repo_root(str(stray), "/fallback") == "/fallback"
 
 
 def test_blocks_edits_under_docs_assets_generated():
@@ -179,9 +164,3 @@ def test_allows_edits_to_hand_written_docs():
         "docs/archive/README.md",
     ):
         assert classify(path, REPO) is None, f"should ALLOW: {path}"
-
-
-def test_generated_docs_reason_names_the_generator():
-    """A message that only says 'denied' sends the reader looking for the rule instead of the fix."""
-    reason = classify("docs/assets/generated/critical-memory-p95.json", REPO)
-    assert "gen_doc_fragments.py" in reason

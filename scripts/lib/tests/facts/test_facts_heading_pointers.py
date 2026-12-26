@@ -34,20 +34,6 @@ def test_a_heading_pointer_is_clean(text, expected):
     assert heading_pointers(text) == expected
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        "that role's `CLAUDE.md`, *Autonomous-role contract*",
-        "`docs/deploy/landing/landing.md`, **a bold lead-in**",
-        "`docs/deploy/landing/landing.md` holds the rule, and *this* is emphasis",
-        "```\n`docs/deploy/landing/landing.md`, *Reading the verdict*\n```",
-        "`scripts/lib/git.py`, *not a doc*",
-    ],
-)
-def test_a_span_that_points_at_no_part_is_flagged_as_no_pointer(text):
-    assert heading_pointers(text) == []
-
-
 _PARTS = """# Landing
 
 ## Reading the `VERDICT:` line

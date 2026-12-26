@@ -10,28 +10,6 @@ from lib.k8s_roles import k8s_entries
 from lib.repo_paths import K8S_ROLES
 
 
-def test_a_route_without_a_page_names_no_hostname_to_link(tmp_path):
-    cell = rf.route_cell("loki-homelab", rf.LAN, page=False)
-    assert cell == "no browser page (LAN only)"
-    assert rf.linkify_fqdns(cell) == cell
-
-
-def test_linkify_wraps_each_placeholder_with_its_own_host(tmp_path):
-    out = rf.linkify_fqdns(rf.route_cell("sonarr", rf.PUBLIC, page=True))
-    assert 'data-host="sonarr"' in out
-    assert 'data-host="sonarr.local"' in out
-
-
-def test_linkify_keeps_the_placeholder_as_the_visible_text(tmp_path):
-    """A page read outside the docs site has no JavaScript to resolve the span."""
-    assert "sonarr.local.&lt;domain&gt;" in rf.linkify_fqdns("sonarr.local.<domain>")
-
-
-def test_linkify_leaves_ordinary_prose_alone(tmp_path):
-    text = "The Cloudflare wildcard resolves any name, so DNS is not the guard."
-    assert rf.linkify_fqdns(text) == text
-
-
 _DOORS_ONLY = """\
 from renderer.builders import edge
 

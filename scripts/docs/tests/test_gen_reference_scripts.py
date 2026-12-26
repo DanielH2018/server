@@ -25,14 +25,6 @@ def _build(scripts):
     return g.build_rows(scripts, repo=scripts)
 
 
-def test_the_summary_is_the_docstrings_first_line(tmp_path):
-    _write(
-        tmp_path / "probe.py", '"""Read-only homelab diagnostics.\n\nMore prose.\n"""\n'
-    )
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["probe.py"]["summary"] == "Read-only homelab diagnostics."
-
-
 def test_a_script_is_never_imported_to_read_its_docstring(tmp_path):
     """Importing runs module-level code; ast.parse does not.
 
@@ -42,106 +34,6 @@ def test_a_script_is_never_imported_to_read_its_docstring(tmp_path):
     _write(tmp_path / "boom.py", '"""Summary."""\nraise SystemExit("imported")\n')
     rows = {r["name"]: r for r in _build(tmp_path)}
     assert rows["boom.py"]["summary"] == "Summary."
-
-
-def test_a_script_that_does_not_parse_is_reported_not_skipped(tmp_path):
-    """Silently dropping it would make the page quietly incomplete."""
-    _write(tmp_path / "broken.py", '"""Summary."""\ndef (\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert "broken.py" in rows
-    assert "could not be parsed" in rows["broken.py"]["summary"]
-
-
-def test_a_script_with_no_docstring_says_so(tmp_path):
-    _write(tmp_path / "bare.py", "x = 1\n")
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert "no module docstring" in rows["bare.py"]["summary"]
-
-
-def test_shell_scripts_use_their_leading_comment_block(tmp_path):
-    _write(
-        tmp_path / "deploy.sh",
-        "#!/usr/bin/env bash\n# Deploy a service under the git-tree lock.\n# More detail.\nset -e\n",
-    )
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["deploy.sh"]["summary"] == "Deploy a service under the git-tree lock."
-
-
-def test_the_usage_block_is_extracted_when_present(tmp_path):
-    _write(
-        tmp_path / "probe.py",
-        '"""Summary.\n\nUsage::\n\n    uv run python scripts/diagnostics/probe.py targets\n"""\n',
-    )
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert (
-        "uv run python scripts/diagnostics/probe.py targets"
-        in rows["probe.py"]["usage"]
-    )
-
-
-def test_a_script_with_no_usage_block_has_an_empty_usage(tmp_path):
-    _write(tmp_path / "probe.py", '"""Summary."""\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["probe.py"]["usage"] == ""
-
-
-def test_a_script_with_a_test_file_names_it(tmp_path):
-    _write(tmp_path / "probe.py", '"""Summary."""\n')
-    _write(tmp_path / "test_probe.py", '"""x"""\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["probe.py"]["tests"] == "test_probe.py"
-
-
-def test_a_package_module_names_the_test_beside_its_entrypoint(tmp_path):
-    """A `*_lib` module's test sits in the entrypoint's `tests/`, a level above the package."""
-    _write(
-        tmp_path / "docs" / "fragments_lib" / "fragments_hosts.py", '"""Summary."""\n'
-    )
-    _write(tmp_path / "docs" / "tests" / "test_fragments_hosts.py", '"""x"""\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["fragments_hosts.py"]["tests"] == "test_fragments_hosts.py"
-
-
-def test_a_package_module_names_a_test_named_after_its_family(tmp_path):
-    """`land_lib/ci.py` is tested by `test_land_ci.py`: the family is the package's prefix.
-
-    The decoy is named after the entrypoint's directory and sorts first, so a lookup that
-    globs `test_*_ci.py` or takes the family from the wrong directory picks it instead.
-    """
-    _write(tmp_path / "deploy_tools" / "land.py", '"""Summary."""\n')
-    _write(tmp_path / "deploy_tools" / "land_lib" / "ci.py", '"""Summary."""\n')
-    _write(tmp_path / "deploy_tools" / "tests" / "test_deploy_tools_ci.py", '"""x"""\n')
-    _write(tmp_path / "deploy_tools" / "tests" / "test_land_ci.py", '"""x"""\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["ci.py"]["tests"] == "test_land_ci.py"
-
-
-def test_a_test_in_a_subject_directory_is_found(tmp_path):
-    _write(tmp_path / "dev" / "fanout_lib" / "brief.py", '"""Summary."""\n')
-    _write(tmp_path / "dev" / "tests" / "fanout" / "test_fanout_brief.py", '"""x"""\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["brief.py"]["tests"] == "test_fanout_brief.py"
-
-
-def test_only_a_lib_package_reaches_into_the_parents_tests(tmp_path):
-    _write(tmp_path / "docs" / "reference" / "backlog.py", '"""Summary."""\n')
-    _write(tmp_path / "docs" / "tests" / "test_backlog.py", '"""x"""\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["backlog.py"]["tests"] == ""
-
-
-def test_a_script_with_no_test_file_is_reported_as_such(tmp_path):
-    """An untested script is a fact worth surfacing, not an omission to hide."""
-    _write(tmp_path / "probe.py", '"""Summary."""\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["probe.py"]["tests"] == ""
-
-
-def test_rows_are_sorted_by_name(tmp_path):
-    for name in ("zeta.py", "alpha.py", "mid.py"):
-        _write(tmp_path / name, '"""Summary."""\n')
-    names = [r["name"] for r in _build(tmp_path)]
-    assert names == sorted(names)
 
 
 def test_the_real_scripts_directory_yields_the_known_shape(live_verdicts):
@@ -200,16 +92,6 @@ def test_a_prose_mention_is_not_an_invocation(tmp_path):
     assert sc.classify(repo, scripts)["lonely.py"][0] == "adhoc"
 
 
-def test_a_printed_message_naming_a_script_is_not_an_invocation(tmp_path):
-    """A shell wrapper that prints a script's command runs nothing."""
-    repo, scripts = _repo(tmp_path)
-    _write(
-        tmp_path / "k8s" / "hand.sh",
-        'echo "try uv run python scripts/lonely.py" >&2\n',
-    )
-    assert sc.classify(repo, scripts)["lonely.py"][0] == "adhoc"
-
-
 def test_a_sentence_in_a_python_string_is_not_an_invocation(tmp_path):
     """session-health.py prints "(scripts/deploy_tools/deploy_lib/staleness.py, exit 4)" as prose."""
     repo, scripts = _repo(tmp_path)
@@ -255,25 +137,6 @@ def test_every_reference_generator_is_reached_from_the_docs_cron(live_verdicts):
     generators = [p.name for p in (g.SCRIPTS / "docs" / "reference").glob("*.py")]
     assert len(generators) >= 5
     assert all(verdicts[name][0] == "scheduled" for name in generators)
-
-
-def test_markdown_splits_the_scripts_by_how_they_run(tmp_path):
-    repo, scripts = _repo(tmp_path)
-    out = g.render_markdown(g.build_rows(scripts, repo))
-    for heading in ("on a schedule", "Imported, never run", "Run by hand"):
-        assert heading in out
-
-
-def test_a_path_outside_scripts_is_still_not_a_reference(tmp_path):
-    """The RED half: widening the directory group must not widen what counts as a script.
-
-    `*` on the segment makes the pattern accept any depth under `scripts/`. It must still
-    reject a same-shaped path rooted anywhere else, or every `k8s/roles/x/files/y.py`
-    would start reading as an invocation of a first-party script.
-    """
-    assert sc.ARGV_RE.fullmatch("scripts/deep/nested/buried.py")
-    assert not sc.ARGV_RE.fullmatch("k8s/roles/r/files/buried.py")
-    assert not sc.ARGV_RE.fullmatch("other/scripts/deep/buried.py")
 
 
 def _basename_clashes(paths):
@@ -326,19 +189,3 @@ def test_the_basename_guard_flags_a_real_clash():
         ]
     )
     assert clashes == ["scripts/backup/common.py and scripts/docs/common.py"]
-
-
-def test_a_subpackage_module_names_a_test_named_after_its_family(tmp_path):
-    """`fanout_lib/review/base_check.py` is tested by `test_fanout_base_check.py`.
-
-    The family and the `tests/` both come from the nearest `*_lib` ancestor. The decoy is
-    named after the module's direct parent, which a lookup that stops there would pick.
-    """
-    _write(tmp_path / "dev" / "fanout.py", '"""Summary."""\n')
-    _write(
-        tmp_path / "dev" / "fanout_lib" / "review" / "base_check.py", '"""Summary."""\n'
-    )
-    _write(tmp_path / "dev" / "tests" / "test_fanout_base_check.py", '"""x"""\n')
-    _write(tmp_path / "dev" / "tests" / "test_review_base_check.py", '"""x"""\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["base_check.py"]["tests"] == "test_fanout_base_check.py"

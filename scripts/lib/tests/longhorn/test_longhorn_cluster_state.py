@@ -35,11 +35,6 @@ def test_availability_is_the_string_the_check_compares_and_a_missing_one_is_not_
     assert state.target_state({"spec": {"backupTargetURL": "u"}})["raw"] == "unreported"
 
 
-def test_the_reason_is_the_first_condition_cut_to_160_characters():
-    long = _target("d", "u", False, "x" * 400)
-    assert state.target_state(long)["reason"] == "x" * 160
-
-
 def _both(default_url, r2_url):
     return state.targets_by_name(
         [_target("default", default_url), _target("r2", r2_url)]

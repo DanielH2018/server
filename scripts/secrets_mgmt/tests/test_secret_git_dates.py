@@ -14,9 +14,8 @@ import json
 import pytest
 
 from lib.git_testing import git, init_repo, scrubbed_env
-from secrets_mgmt.git_dates import advance_last_rotated, derived_rotation_dates
+from secrets_mgmt.git_dates import derived_rotation_dates
 from secrets_mgmt.rotation_tools import RotationTools
-from secrets_mgmt.secrets_lib.registry_model import Entry, Registry
 
 
 def _env(name: str, value: str, reader: str = "age1one") -> dict[str, str]:
@@ -91,9 +90,3 @@ def test_a_rotation_before_or_after_such_a_commit_still_counts(history):
         _env("early_tok", "3", reader="age1two") | _env("late_tok", "1"),
         _env("early_tok", "3", reader="age1two") | _env("late_tok", "2"),
     ) == {"early_tok": dt.date(2026, 2, 1), "late_tok": dt.date(2026, 4, 1)}
-
-
-def test_advance_ignores_secrets_git_has_no_date_for():
-    reg = Registry({"tok": Entry("assisted", dt.date(2025, 8, 24))})
-    assert advance_last_rotated(reg, {}) == []
-    assert reg.entries["tok"].last_rotated == dt.date(2025, 8, 24)

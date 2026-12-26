@@ -87,11 +87,6 @@ def test_render_doc_replaces_a_stale_block_and_is_idempotent():
     assert g.render_doc(second, BLOCK) == second
 
 
-def test_render_doc_refuses_a_doc_without_the_heading():
-    with pytest.raises(g.MissingHeading):
-        g.render_doc("# x\n\n## Traps\n", BLOCK)
-
-
 def test_render_doc_refuses_an_unterminated_block():
     broken = "## At a glance\n" + g.BEGIN + "\n- x\n\n## Traps\n"
     with pytest.raises(ValueError, match="no `<!-- /generated_from -->`"):

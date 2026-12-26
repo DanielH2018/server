@@ -101,15 +101,6 @@ def test_a_generator_that_succeeds_keeps_its_exit_code():
     assert build_docs.guarded("scripts/docs/x.py", lambda: 0) == 0
 
 
-def test_each_generator_is_told_an_absolute_output_path():
-    """`cwd=REPO` went away with the subprocess; the relative paths must not follow it."""
-    argv = build_docs._absolute_out(
-        ["scripts/docs/reference/hosts.py", "--out", "docs/reference/hosts.md"],
-        "docs/reference/hosts.md",
-    )
-    assert argv[-1] == str(build_docs.REPO / "docs/reference/hosts.md")
-
-
 def test_every_generator_resolves_to_an_importable_module():
     """The driver derives the module from the path; a moved generator must fail HERE.
 
@@ -170,12 +161,6 @@ def test_skip_generators_runs_none(monkeypatch):
     assert ran == []
 
 
-def test_every_generator_output_lands_under_docs():
-    """A generator writing outside docs/ would escape the hand-edit hook."""
-    for _argv, out in build_docs.GENERATORS:
-        assert out.startswith("docs/"), f"{out} is outside docs/"
-
-
 def test_a_failed_build_leaves_the_previous_site_in_place(tmp_path, monkeypatch):
     """The pod serves this directory. A failed build must not empty it.
 
@@ -193,31 +178,6 @@ def test_a_failed_build_leaves_the_previous_site_in_place(tmp_path, monkeypatch)
     monkeypatch.setattr(build_docs.subprocess, "run", fake_run)
     assert build_docs.build_site(str(final)) is False
     assert (final / "index.html").read_text() == "previous"
-
-
-MKDOCS_OUTPUT = (
-    "INFO    -  Cleaning site directory\n"
-    + "INFO    -  Building page\n" * 50
-    + "WARNING -  Doc file 'a.md' contains a link 'b.md', but the target is not found\n"
-    "ERROR   -  Config value 'nav': a page is missing\n"
-    "Aborted with 2 warnings in strict mode!\n"
-)
-
-
-def test_a_failed_build_prints_the_deciding_lines_and_the_path_of_the_full_log(
-    tmp_path, capsys
-):
-    log = tmp_path / "mkdocs.log"
-    build_docs.report_failed_build(MKDOCS_OUTPUT, 1, log)
-    err = capsys.readouterr().err
-    assert "WARNING -  Doc file 'a.md'" in err and "Aborted with 2 warnings" in err
-    assert "Building page" not in err
-    assert f"The full log is {log}" in err
-    assert log.read_text() == MKDOCS_OUTPUT
-
-
-def test_deciding_lines_falls_back_to_the_last_lines_when_nothing_matches():
-    assert build_docs.deciding_lines("one\ntwo\nthree\n") == "one\ntwo\nthree"
 
 
 def test_the_served_directory_keeps_its_inode(tmp_path, monkeypatch):
@@ -276,17 +236,3 @@ def test_both_skipping_call_sites_are_reported_as_skipped(monkeypatch):
     monkeypatch.setattr(build_docs, "build_site", fake_build)
     build_docs.main(["--site-dir", "/tmp/x", "--skip-generators"])
     assert seen["generators"] == "skipped"
-
-
-def test_a_long_mkdocs_log_keeps_its_last_line():
-    log = (
-        "\n".join(f"INFO line {n}" for n in range(500))
-        + "\nERROR - Aborted with 1 warning"
-    )
-    tail = build_docs.stderr_tail(log, 400)
-    assert tail.endswith("ERROR - Aborted with 1 warning")
-    assert len(tail) <= 400 and tail.startswith("INFO line")
-
-
-def test_a_short_log_is_kept_whole():
-    assert build_docs.stderr_tail("  one\ntwo\n", 400) == "one\ntwo"

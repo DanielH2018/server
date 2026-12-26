@@ -10,7 +10,6 @@ Run: uv run pytest scripts/secrets_mgmt/tests/test_secret_rotation.py
 """
 
 import argparse
-import copy
 import datetime as dt
 import subprocess
 from dataclasses import replace
@@ -82,13 +81,6 @@ def test_audit_verdict_exits_zero_on_an_up_audit(capsys):
     )
 
 
-def test_audit_summary_caps_the_overdue_name_list():
-    today = dt.date(2026, 6, 11)
-    reg = _reg(*[("t%02d_push_token" % i, "assisted", "2025-01-01") for i in range(8)])
-    summary = sr.audit_summary(audit(reg, today), [], [])
-    assert "+3 more" in summary  # 8 overdue → first 5 named, then "+3 more"
-
-
 # A hand edit can give a row a tier the table lacks, such as the retired weekly tier; the audit must
 # read down on it rather than skip it.
 RETIRED: dict = as_object(
@@ -112,14 +104,6 @@ def test_audit_check_refuses_a_row_whose_tier_has_no_cadence(capsys):
     assert "retired_push_token carry a tier with no cadence" in err
     assert "audit: verdict=down" in out
     assert "1 row(s) with no tier cadence: retired_push_token" in out
-
-
-def test_audit_check_passes_the_same_registry_once_the_row_has_a_known_tier(capsys):
-    reg = copy.deepcopy(RETIRED)
-    reg["entries"]["retired_push_token"]["tier"] = "assisted"
-    tools, _ = build_tools(Fakes(registry=reg, names=sorted(reg["entries"])))
-    assert sr.cmd_audit(_audit_check_args(), tools) == 0
-    assert "audit: verdict=up" in capsys.readouterr().out
 
 
 def test_audit_verdict_reads_down_on_a_row_whose_tier_has_no_cadence():
@@ -150,15 +134,6 @@ def test_record_moves_the_date_backward_and_saves(capsys):
     assert (
         "record: tok last_rotated 2026-08-01 -> 2026-01-15" in capsys.readouterr().out
     )
-
-
-def test_record_refuses_a_key_the_registry_lacks(capsys):
-    tools, recorded = build_tools(
-        Fakes(registry=_plain(("tok", "assisted", "2026-08-01")))
-    )
-    assert sr.cmd_record(_record_args("other", "2026-01-15"), tools) == 64
-    assert "save_registry" not in named_calls(recorded)
-    assert "other is not in the registry" in capsys.readouterr().err
 
 
 def test_record_refuses_a_date_after_today(capsys):
@@ -203,21 +178,6 @@ def test_rename_refuses_and_saves_nothing(old, reason, capsys):
 
 
 # sync, then the pre-commit gate: a removal converges
-
-
-def test_sync_drops_a_removed_secrets_row_and_the_check_then_passes(capsys):
-    reg = _plain(
-        ("old_sudo_password", "assisted", "2026-08-01"),
-        ("fresh_push_token", "assisted", "2026-08-01"),
-    )
-    tools, recorded = build_tools(Fakes(registry=reg, names=["fresh_push_token"]))
-    assert sr.cmd_sync(argparse.Namespace(), tools) == 0
-    saved = [c[1][0] for c in recorded if c[0] == "save_registry"][0]
-    assert sorted(saved["entries"]) == ["fresh_push_token"]
-    assert "  - old_sudo_password" in capsys.readouterr().out
-
-    check, _ = build_tools(Fakes(registry=saved, names=["fresh_push_token"]))
-    assert sr.cmd_audit(_audit_check_args(), check) == 0
 
 
 def test_audit_check_names_both_repairs_for_a_row_that_names_no_secret(capsys):

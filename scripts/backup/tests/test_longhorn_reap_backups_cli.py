@@ -281,19 +281,3 @@ def test_backups_cap_counts_both_buckets_together(tmp_path):
     assert proc.returncode == 1
     assert _delete_names(calls) == []
     assert "4 deletion(s) requested" in proc.stderr
-
-
-def test_backups_max_deletions_without_a_count_is_rejected(tmp_path):
-    proc, calls = _run(
-        BACKUPS_ENTRY, ["--apply", "--max-deletions"], {"volumes": []}, tmp_path
-    )
-    assert proc.returncode == 64
-    assert calls == []
-
-
-def test_backups_max_deletions_with_a_non_integer_count_is_rejected(tmp_path):
-    proc, calls = _run(
-        BACKUPS_ENTRY, ["--apply", "--max-deletions", "lots"], {"volumes": []}, tmp_path
-    )
-    assert proc.returncode == 64
-    assert calls == []

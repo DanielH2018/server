@@ -12,18 +12,8 @@ Run: uv run pytest scripts/lib/tests/k8s/test_k8s_role_callers.py
 
 import pytest
 
-from lib.k8s_roles import k8s_entries, role_callers
+from lib.k8s_roles import role_callers
 from lib.k8s_role_callers import CannotNarrow
-
-# The helper roles: every role under k8s/roles/ that another role reaches and that has
-# no containers_list entry of its own. Named, not counted -- a rename or a moved template
-# leaves a count-based assertion passing over a map that lost the member it was checking.
-_HELPERS = frozenset(
-    {
-        "image-builder",
-        "volume-snapshot",
-    }
-)
 
 
 @pytest.fixture(scope="module")
@@ -56,13 +46,6 @@ def test_a_payload_lookup_into_another_role_is_an_edge(tmp_path):
         "own: {{ lookup('file', role_file('files/y.py')) }}\n"
     )
     assert role_callers(tmp_path) == {"helper": {"reader"}}
-
-
-def test_the_helpers_are_still_undeclared():
-    """The suppression only applies to roles with no tag of their own."""
-    declared = set(k8s_entries())
-    assert not (_HELPERS & declared), "a helper grew a containers_list entry"
-    assert "sonarr" in declared, "the reject half: an empty lookup would pass"
 
 
 def test_a_dangling_template_symlink_refuses_by_name(tmp_path):

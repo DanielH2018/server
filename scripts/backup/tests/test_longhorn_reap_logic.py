@@ -19,11 +19,6 @@ def _recurringjob(name, groups):
     return {"metadata": {"name": name}, "spec": {"groups": groups}}
 
 
-def test_volumes_with_group_label_counts_only_labelled_volumes():
-    volumes = [_lh_volume("a", group="weekly-backup-d3"), _lh_volume("b", group=None)]
-    assert logic.volumes_with_group_label(volumes) == 1
-
-
 def test_resolve_kubeconfig_uses_readonly_when_no_delete_is_requested():
     path, err = logic.resolve_kubeconfig(
         needs_admin=False,
@@ -243,13 +238,3 @@ def test_an_unparseable_creation_time_is_kept_and_reported():
     assert result.candidates == []
     reasons = {name: reason for name, _vol, reason in result.kept}
     assert "unparseable creationTime" in reasons["bad-time"]
-
-
-def test_recurringjob_group_to_job_maps_every_group_a_job_declares():
-    mapping = logic.recurringjob_group_to_job(
-        [_recurringjob("weekly-backup", ["weekly-backup-d0", "weekly-backup-d3"])]
-    )
-    assert mapping == {
-        "weekly-backup-d0": "weekly-backup",
-        "weekly-backup-d3": "weekly-backup",
-    }

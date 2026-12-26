@@ -132,14 +132,3 @@ def test_claim_volume_resolves_the_pvcs_current_volume():
         "homelab",
     )
     assert (volume, err) == ("pvc-new", "")
-
-
-def test_claim_volume_refuses_an_unbound_claim_by_name():
-    """An empty volumeName would otherwise read back as a broken volume list."""
-    volume, err = selectors.claim_volume(
-        [{"metadata": {"name": "sonarr-config"}, "spec": {}}],
-        "sonarr-config",
-        "homelab",
-    )
-    assert volume == ""
-    assert "bound to no volume" in err

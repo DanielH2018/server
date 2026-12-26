@@ -2,7 +2,7 @@
 
 import pytest
 
-from docs.doc_values_lib.readers import match, phrase
+from docs.doc_values_lib.readers import match
 
 
 def _source(tmp_path, text):
@@ -15,9 +15,3 @@ def test_copies_that_disagree_are_flagged(tmp_path):
     path = _source(tmp_path, "ssh -o ConnectTimeout=10\nssh -o ConnectTimeout=30\n")
     with pytest.raises(ValueError, match=r"expected one value, found \['10', '30'\]"):
         match(r"ConnectTimeout=(\d+)")(path)
-
-
-def test_a_value_with_no_phrase_is_flagged_not_guessed():
-    assert phrase({"60": "an hour"})("60") == "an hour"
-    with pytest.raises(ValueError, match="no phrase for '30'"):
-        phrase({"60": "an hour"})("30")

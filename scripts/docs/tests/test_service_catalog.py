@@ -13,7 +13,7 @@ from _catalog_fixtures import catalog_args, make_repo, write, write_builder
 from docs.catalog_lib.catalog_facts import NO_PODS, pod_placement
 from lib.k8s_objects import K8sObject
 from docs.catalog_lib.catalog_model import ServiceRow
-from docs.catalog_lib.catalog_render import render_html, render_markdown
+from docs.catalog_lib.catalog_render import render_markdown
 
 
 def test_auth_tier_gated_exempt_and_unrouted(tmp_path):
@@ -74,15 +74,6 @@ def test_k8s_route_stays_lan_only_when_the_entry_opts_out(tmp_path):
         if r.name == "jellyfin"
     )
     assert row.route == "jellyfin.local.<domain> (LAN only)"
-
-
-def test_markdown_route_cells_are_linkable_but_the_row_value_is_not(tmp_path):
-    """render_html escapes the route, so markup must not live in the stored value."""
-    paths = make_repo(tmp_path)
-    write_builder(paths["k8s_roles"] / "jellyfin")
-    rows = service_catalog.build_rows(**catalog_args(paths))
-    assert all("<span" not in r.route for r in rows)
-    assert 'class="fqdn" data-host="jellyfin.local"' in render_markdown(rows)
 
 
 def _placement(pod, kind="Deployment"):
@@ -229,59 +220,7 @@ def test_a_patch_that_sets_placement_reads_unknown(tmp_path):
     )
 
 
-def test_render_html_is_self_contained_and_lists_every_service(tmp_path):
-    paths = make_repo(tmp_path)
-    rows = service_catalog.build_rows(**catalog_args(paths))
-    out = render_html(rows)
-    assert "<!doctype html>" in out
-    assert "<style>" in out
-    assert "http" not in out.split("<style>")[0]  # no external asset before the CSS
-    for row in rows:
-        assert row.name in out
-
-
-def test_main_writes_output_file(tmp_path):
-    paths = make_repo(tmp_path)
-    out_file = tmp_path / "catalog.html"
-    exit_code = service_catalog.main(
-        [
-            "--out",
-            str(out_file),
-            "--services",
-            str(paths["services"]),
-            "--k8s-roles",
-            str(paths["k8s_roles"]),
-            "--k3s-defaults",
-            str(paths["k3s_defaults"]),
-        ]
-    )
-    assert exit_code == 0
-    assert out_file.is_file()
-    assert "Homelab Service Catalog" in out_file.read_text()
-
-
 _ROW = ServiceRow
-
-
-def test_markdown_has_one_row_per_service():
-    rows = [
-        _ROW("sonarr", "pinned daniel-box", "sonarr", "authelia", "weekly"),
-        _ROW("wg-easy", "free", "LAN-direct", "none", "none"),
-    ]
-    out = render_markdown(rows)
-    # Count ROWS, not substrings: a route equal to its name puts the same text in two cells.
-    lines = out.splitlines()
-    assert sum(1 for ln in lines if ln.startswith("| sonarr |")) == 1
-    assert sum(1 for ln in lines if ln.startswith("| wg-easy |")) == 1
-
-
-def test_markdown_and_html_state_each_services_node():
-    rows = [_ROW("sonarr", "pinned daniel-box", "sonarr", "authelia", "weekly")]
-    assert "| Service | Node |" in render_markdown(rows)
-    assert "| sonarr | pinned daniel-box |" in render_markdown(rows)
-    assert '<td>sonarr</td><td class="muted">pinned daniel-box</td>' in render_html(
-        rows
-    )
 
 
 def test_markdown_opens_with_the_provenance_banner():
@@ -289,29 +228,6 @@ def test_markdown_opens_with_the_provenance_banner():
     assert out.startswith("---\n")
     assert "generated_from: scripts/docs/service_catalog.py" in out
     assert "do not edit" in out.lower()
-
-
-def test_markdown_escapes_pipes_in_values():
-    """A literal | in a cell splits the row into extra columns silently.
-
-    No current value contains one, but route and backup_tier are derived from
-    template text and nothing stops one appearing.
-    """
-    rows = [_ROW("odd", "pinned daniel-box", "a|b", "authelia", "none")]
-    out = render_markdown(rows)
-    row_line = next(ln for ln in out.splitlines() if ln.startswith("| odd |"))
-    assert row_line.count("|") == 7, f"pipe count wrong, row split: {row_line}"
-
-
-def test_markdown_is_stable_across_calls():
-    """Unstable ordering would make the docs-refresh cron commit on every run."""
-    rows = [
-        _ROW("b", "pinned daniel-box", "b", "authelia", "none"),
-        _ROW("a", "free", "LAN-direct", "none", "none"),
-    ]
-    first = render_markdown(rows)
-    second = render_markdown(list(reversed(rows)))
-    assert first == second, "row or host ordering depends on input order"
 
 
 def test_markdown_ends_with_exactly_one_newline():

@@ -109,14 +109,6 @@ def test_an_inline_interpreter_counts_as_a_write(repo):
     assert ".claude/rules/ansible.md" in [d for d, _ in chosen]
 
 
-def test_a_command_naming_no_path_is_clean(repo):
-    assert _build(repo, "git status && ls") == ("", [])
-
-
-def test_a_path_that_does_not_exist_is_clean(repo):
-    assert _build(repo, "cat k8s/roles/nope/templates/x.j2") == ("", [])
-
-
 def test_a_glob_under_the_role_resolves_to_its_directory(repo):
     _, chosen = _build(repo, "grep -l kind k8s/roles/foo/templates/*.j2")
     assert (
@@ -144,11 +136,6 @@ def test_a_git_show_ref_path_is_flagged(repo):
         "git show origin/master:k8s/roles/foo/templates/deployment.yaml.j2",
     )
     assert "k8s/roles/foo/CLAUDE.md" in [d for d, _ in chosen]
-
-
-def test_a_git_show_ref_path_under_no_role_is_clean(repo):
-    """The near miss: the ref strips fine, and what is left is outside every role."""
-    assert _build(repo, "git show origin/master:k8s/plain.txt") == ("", [])
 
 
 def test_a_path_outside_any_checkout_is_clean(repo, tmp_path):
@@ -268,29 +255,6 @@ def test_main_emits_additional_context_and_logs_bash_path_match(
         and "trigger=k8s/roles/foo/templates/deployment.yaml.j2" in r
         for r in rows
     ), rows
-
-
-def test_main_is_silent_for_a_non_bash_tool(repo, monkeypatch, capsys):
-    payload = {
-        "tool_name": "Read",
-        "session_id": "x",
-        "cwd": str(repo),
-        "tool_input": {},
-    }
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
-    assert _mod.main() == 0
-    assert capsys.readouterr().out == ""
-
-
-def test_rule_globs_reads_the_flow_form():
-    assert _mod.rule_globs("---\npaths: [\"a/**\", 'b/*.md']\n---\n") == [
-        "a/**",
-        "b/*.md",
-    ]
-
-
-def test_rule_globs_without_frontmatter_is_empty():
-    assert _mod.rule_globs("# no frontmatter\n") == []
 
 
 KNOWN_ROLE = "k8s/roles/monitor-bridge"

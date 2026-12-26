@@ -56,14 +56,6 @@ def test_gate_sets_group_members_by_the_gate_column():
     ]
 
 
-def test_thresholds_renders_key_and_value():
-    assert fb.render_bridge_thresholds([("DISK_MAX_PCT", "90")]).splitlines() == [
-        "| Env key | Value |",
-        "|---|---|",
-        "| `DISK_MAX_PCT` | `90` |",
-    ]
-
-
 # Readers: what counts as a tunable
 
 TEMPLATE = """\

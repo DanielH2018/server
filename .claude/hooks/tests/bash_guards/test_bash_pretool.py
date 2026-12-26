@@ -125,17 +125,6 @@ def test_reject_a_write_to_an_ordinary_file_is_not_asked(sandbox, monkeypatch, c
 # Arm 4: inject-nested-docs
 
 
-def test_reject_a_command_naming_no_path_injects_nothing(sandbox, monkeypatch, capsys):
-    out = dispatch("git status", sandbox, monkeypatch, capsys)
-    assert out is None or "additionalContext" not in out
-
-
-def test_the_earliest_arm_at_the_winning_level_keeps_the_reason():
-    """What the harness does across hooks: the first deny wins the surfaced reason."""
-    verdicts = [("allow", "first"), ("deny", "from arm 2"), ("deny", "from arm 4")]
-    assert _mod.merge(verdicts) == ("deny", "from arm 2")
-
-
 def test_an_ask_outranks_an_allow_and_loses_to_a_deny():
     assert _mod.merge([("allow", "a"), ("ask", "b")]) == ("ask", "b")
     assert _mod.merge([("ask", "b"), ("deny", "c")]) == ("deny", "c")

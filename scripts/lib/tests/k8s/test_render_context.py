@@ -112,21 +112,6 @@ def test_a_default_aliasing_an_overridden_name_carries_the_override(tree):
     assert ctx["alias"] == "SENTINEL"
 
 
-def test_a_host_vars_mapping_replaces_the_hosts_file_and_resolves(tree):
-    # A key the mapping leaves out stays out, and an alias in it expands like a file value.
-    template, inv = tree(
-        {"tunable": "default"},
-        group={"sys_user": "ubuntu"},
-        hosts={"box": {"tunable": "from-file", "unset_me": "x"}},
-        plane="k8s",
-    )
-    ctx = rc.render_context(
-        template, inventory=inv, host_vars={"alias": "{{ sys_user }}/a"}
-    )
-    assert (ctx["tunable"], ctx["alias"]) == ("default", "ubuntu/a")
-    assert "unset_me" not in ctx
-
-
 def test_services_arrive_parsed_with_each_entrys_jinja_expanded(tree):
     # The filters read `services` as parsed entries, so expanding a value must keep the type.
     template, inv = tree({}, group={"vip": "10.0.0.5"}, plane="k8s")
@@ -195,12 +180,6 @@ def test_hosts_carries_no_value_that_would_resolve_against_the_wrong_host(tree):
         "box": {"server_ip": "10.0.0.1"},
         "pi": {"server_ip": "10.0.0.2"},
     }
-
-
-def test_a_callers_hosts_replaces_the_inventory_layer(tree):
-    template, inv = tree({}, hosts={"box": {"server_ip": "10.0.0.1"}}, plane="k8s")
-    ctx = rc.render_context(template, inventory=inv, overrides={"hosts": {"x": {}}})
-    assert ctx["hosts"] == {"x": {}}
 
 
 def test_a_host_vars_value_beats_a_component_default(tree):

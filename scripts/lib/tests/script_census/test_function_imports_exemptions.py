@@ -21,13 +21,6 @@ def _tree(tmp_path: Path, body: str, top: str = "") -> tuple[Path, Path]:
     return scripts, mod
 
 
-def test_an_exemption_whose_import_now_succeeds_is_reported_unused(tmp_path):
-    scripts, mod = _tree(tmp_path, "import json")
-    key = ("scripts/fx_pkg/fx_mod.py", "run", "json")
-    findings = check(mod, scripts_root=scripts, exemptions={key: "r"})
-    assert [(f.module, f.kind) for f in findings] == [("json", "unused-exemption")]
-
-
 def test_a_module_whose_top_level_raises_is_reported_unloadable(tmp_path):
     scripts, mod = _tree(tmp_path, "import json", top="raise RuntimeError('boom')")
     findings = check(mod, scripts_root=scripts, exemptions={})

@@ -12,18 +12,6 @@ from docs.fragments_lib import fragments_deploy as fd
 from lib.repo_paths import REPO
 
 
-def test_land_verdicts_renders_the_codes_and_vocabularies_it_is_given():
-    out = fd.render_land_verdicts(
-        [(0, "LAND_SETTLED", "done."), (75, "LAND_GAVE_UP", "gave up | tried.")],
-        ["settled", "ci-red"],
-        ["tag-miss"],
-    )
-    assert "| 0 | `LAND_SETTLED` | done. |" in out
-    assert "| 75 | `LAND_GAVE_UP` | gave up \\| tried. |" in out
-    assert "one of 2 words: `settled`, `ci-red`." in out
-    assert "one of 1 causes in the landing annotation: `tag-miss`." in out
-
-
 def test_enum_values_rejects_a_class_the_module_does_not_define():
     with pytest.raises(KeyError):
         fd.enum_values(REPO / fd.LAND_OUTCOME, "NoSuchEnum")

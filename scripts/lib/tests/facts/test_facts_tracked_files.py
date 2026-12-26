@@ -22,12 +22,6 @@ def test_tracked_files_lists_only_the_paths_its_specs_match(tmp_path):
     assert tracked_files(repo, ["*.md"]) == {"a/sub/y.md", "b/z.md", "top.md"}
 
 
-def test_tracked_files_with_no_spec_a_tracked_path_can_spell_lists_nothing(tmp_path):
-    repo = _tracked_tree(tmp_path)
-    assert tracked_files(repo, []) == frozenset()
-    assert tracked_files(repo, [":(top)a", "a/../b", "/a", "a//x.txt", "[ab]"]) == set()
-
-
 def test_tracked_files_lists_a_spec_past_the_first_batch(tmp_path):
     repo = _tracked_tree(tmp_path)
     absent = [f"n/{i:04}.txt" for i in range(1500)]

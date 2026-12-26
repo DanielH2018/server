@@ -236,9 +236,6 @@ ROWS = (
         min_matches=200,
         must_find=YAML_FAST_USERS,
         allow={
-            "scripts/lib/tests/utils/test_yaml_fast.py": (
-                "asserts the swap's equivalence by comparing the two parsers"
-            ),
             "hosts/tests/repo_crons/test_github_ruleset_drift.py": (
                 "one function-local call on a path that runs once"
             ),

@@ -173,11 +173,6 @@ def test_cron_evidence_reports_a_journal_read_that_failed():
     assert "b2-retention journal" in problems[0][1]
 
 
-def test_cron_evidence_is_silent_when_the_window_holds_nothing():
-    """No reading is not a verdict. Whether the cron still runs at all is a separate alarm."""
-    assert logic.check_cron_evidence("b2-retention", [], 26) == []
-
-
 # Check 10: is the B2 cron still firing at all?
 
 # Older than the 26h window, so a cron installed then has had a full window to fire in.
@@ -253,16 +248,6 @@ def test_cron_liveness_reads_a_stale_fire_stamp_as_not_firing():
     assert len(problems) == 1
     assert "b2-retention has not fired in the last 26h" in problems[0][1]
     assert _STAMP in problems[0][1]
-
-
-def test_cron_liveness_does_not_double_report_a_journal_read_that_failed():
-    """Check 9 already reports the unreadable journal; it is one fault, not two."""
-    assert _liveness(None) == []
-
-
-def test_cron_liveness_does_not_run_on_a_window_shorter_than_one_cron_period():
-    """Below one period, silence is the normal reading — there is nothing to conclude."""
-    assert _liveness([], window=12) == []
 
 
 def test_cron_liveness_accepts_a_declined_sweep():

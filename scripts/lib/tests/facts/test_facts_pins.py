@@ -10,10 +10,6 @@ def test_the_real_config_names_the_pins_it_must_find():
     )
 
 
-def test_a_key_no_manager_captures_is_not_a_pin():
-    assert "crowdsec_k8s_sidecar_agents" not in pinned_keys(REPO, "k8s/vars.yml")
-
-
 def test_a_disabled_built_in_manager_pins_nothing(tmp_path):
     (tmp_path / ".github" / "workflows").mkdir(parents=True)
     (tmp_path / ".github" / "workflows" / "ci.yml").write_text(

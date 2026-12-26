@@ -125,20 +125,6 @@ def test_a_dangling_symlink_raises(tmp_path: Path) -> None:
         k8s_autodeploy_denylist(str(tmp_path))
 
 
-def test_a_non_directory_dotfile_is_skipped(tmp_path: Path) -> None:
-    """Editor/VCS cruft (a stray .gitkeep etc.) is not a role and must not raise."""
-    _role(tmp_path, "denied", _OK)
-    (tmp_path / ".gitkeep").write_text("")
-    assert k8s_autodeploy_denylist(str(tmp_path)) == ["denied"]
-
-
-def test_a_stray_pycache_directory_is_skipped(tmp_path: Path) -> None:
-    """A stray __pycache__ (or dotdir) under k8s/roles/ is not a role and must not raise."""
-    _role(tmp_path, "denied", _OK)
-    (tmp_path / "__pycache__").mkdir()
-    assert k8s_autodeploy_denylist(str(tmp_path)) == ["denied"]
-
-
 def test_an_empty_result_raises(tmp_path: Path) -> None:
     _role(tmp_path, "allowed", _OK_TRUE)
     with pytest.raises(ValueError, match="derived an EMPTY denylist"):

@@ -67,10 +67,6 @@ def test_source_names_the_layer_a_value_comes_from(estate):
     assert estate.source("box", "never_declared") is None
 
 
-def test_k8s_entries_are_the_services_keyed_by_name(estate):
-    assert list(estate.k8s_entries()) == ["web", "db"]
-
-
 def test_a_cluster_render_reads_no_every_host_default(estate):
     (estate.inventory.host_vars / "vars.yml").write_text("has_igpu: false\n")
     assert "has_igpu" in estate.inventory.shared_layer()

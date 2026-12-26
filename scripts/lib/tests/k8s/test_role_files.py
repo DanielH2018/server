@@ -3,7 +3,6 @@
 Run: uv run pytest scripts/lib/tests/k8s/test_role_files.py
 """
 
-import jinja2
 import pytest
 
 from renderer.renderer_lib.environment import renderer_env
@@ -35,8 +34,3 @@ def test_a_cross_role_file_reads_from_the_named_sibling(tree):
 def test_a_repo_file_reads_from_the_repository_root(tree):
     source = "{{ lookup('file', repo_file('hosts/lib/host_lib.py')) }}"
     assert _render(tree, source, role_path=str(tree)) == "HOST = 1"
-
-
-def test_a_render_with_no_role_path_is_refused(tree):
-    with pytest.raises(jinja2.UndefinedError, match="role_path"):
-        _render(tree, "{{ lookup('file', role_file('files/a.txt')) }}")

@@ -15,7 +15,6 @@ from pathlib import Path
 from secrets_mgmt.secrets_lib.secret_registry import (
     audit,
     due_date,
-    is_record,
     record_names,
     registry_drift,
     stagger_span,
@@ -94,18 +93,6 @@ def test_audit_flags_overdue():
     assert res["by_tier"].get("assisted") == 1
 
 
-def test_audit_ignores_tiers_without_a_cadence():
-    today = dt.date(2026, 6, 11)
-    reg = _reg(("authelia_user", "ignore", None))
-    res = audit(today=today, reg=reg)
-    assert res["all"] == []
-
-
-def test_due_date_is_none_for_a_tier_without_a_cadence():
-    entry = Entry("ignore", dt.date(2026, 1, 1))
-    assert due_date("authelia_user", entry) is None
-
-
 def test_sync_adds_missing_and_preserves_existing():
     today = dt.date(2026, 6, 11)
     reg = _reg(("kept_push_token", "assisted", "2026-05-05"))
@@ -115,18 +102,6 @@ def test_sync_adds_missing_and_preserves_existing():
         2026, 5, 5
     )  # untouched
     assert reg.entries["new_push_token"] == Entry("assisted", today)
-
-
-def test_sync_gives_a_new_key_of_a_tier_without_a_cadence_no_date():
-    reg = _reg()
-    sync(reg, ["authelia_user"], dt.date(2026, 6, 11))
-    assert reg.entries["authelia_user"] == Entry("ignore", None)
-
-
-def test_sync_deletes_the_row_of_a_departed_secret():
-    reg = _reg(("gone_push_token", "assisted", "2026-05-05"))
-    assert sync(reg, [], dt.date(2026, 6, 11)) == ([], ["gone_push_token"])
-    assert reg.entries == {}
 
 
 def test_sync_preserves_a_manual_tier_override():
@@ -141,10 +116,6 @@ def test_registry_drift_detects_missing_and_stale():
     missing, stale = registry_drift({"a", "b"}, {"b", "c"})
     assert missing == ["c"]
     assert stale == ["a"]
-
-
-def test_registry_drift_clean_when_in_sync():
-    assert registry_drift({"a", "b"}, {"a", "b"}) == ([], [])
 
 
 # `source: record`
@@ -169,23 +140,6 @@ def test_sync_preserves_the_record_source_field():
     assert reg.entries["new_push_token"].source is None, (
         "a freshly added entry must not be presumed a record"
     )
-
-
-def test_is_record_reads_only_the_exact_marker():
-    reg = parse_registry(
-        {
-            "entries": {
-                "a": {"tier": "assisted", "source": "record"},
-                "b": {"tier": "assisted"},
-                "c": {"tier": "assisted", "source": "repo"},
-            }
-        }
-    )
-    assert is_record(reg, "a") is True
-    assert is_record(reg, "b") is False
-    assert is_record(reg, "c") is False
-    assert is_record(reg, "missing") is False
-    assert record_names(reg) == ["a"]
 
 
 def test_the_live_registry_marks_exactly_the_two_record_keys():

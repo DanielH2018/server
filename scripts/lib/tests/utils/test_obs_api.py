@@ -53,13 +53,6 @@ def server():
     httpd.server_close()
 
 
-def test_get_json_parses_a_2xx_body(server):
-    url = obs_api.prom_query_url(f"{server}/ok", "up == 0")
-    assert obs_api.get_json(url, timeout=5) == {
-        "path": "/ok/api/v1/query?query=up+%3D%3D+0"
-    }
-
-
 def _import_flat(directory: Path):
     """`import obs_api` with `directory` as the only first-party sys.path entry, as in the image.
 

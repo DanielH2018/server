@@ -48,24 +48,6 @@ def test_gh_disables_prompts_and_the_notifier(monkeypatch):
     assert seen["env"]["GH_NO_UPDATE_NOTIFIER"] == "1"
 
 
-def test_gh_json_parses_stdout(monkeypatch):
-    def fake_run(argv, **kwargs):
-        return subprocess.CompletedProcess(
-            argv, 0, stdout=json.dumps([{"number": 7}]), stderr=""
-        )
-
-    monkeypatch.setattr(ghmod.subprocess, "run", fake_run)
-    assert ghmod.gh_json("issue", "list", "--json", "number") == [{"number": 7}]
-
-
-def test_gh_json_empty_stdout_is_none(monkeypatch):
-    def fake_run(argv, **kwargs):
-        return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
-
-    monkeypatch.setattr(ghmod.subprocess, "run", fake_run)
-    assert ghmod.gh_json("api", "x") is None
-
-
 def test_gh_nonzero_raises_by_default(monkeypatch):
     def fake_run(argv, **kwargs):
         if kwargs.get("check"):

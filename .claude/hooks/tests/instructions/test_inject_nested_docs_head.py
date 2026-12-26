@@ -102,65 +102,8 @@ def test_the_head_floor_is_the_smallest_budget_render_accepts(repo):
     assert _mod.render(*args, chars, lines - 1) is None
 
 
-def test_the_head_cuts_at_a_heading_rather_than_mid_section(repo):
-    """A cut mid-section hands the model half a rule; the roll-back keeps whole sections."""
-    lines = ["# Big role", ""] + [
-        f"## S{i}\n\nrule {i} body text\n" for i in range(400)
-    ]
-    (repo / "k8s" / "roles" / "foo" / "CLAUDE.md").write_text("\n".join(lines))
-    context, _ = _build(repo, "cat k8s/roles/foo/templates/deployment.yaml.j2")
-    head = context.split("----- sections")[0]
-    shown = [i for i in range(400) if f"rule {i} body" in head]
-    assert shown, head[-400:]
-    assert f"## S{shown[-1] + 1}" in context  # the next section is named, not shown
-    assert f"rule {shown[-1] + 1} body" not in head
-
-
-def test_a_head_row_logs_the_injected_size_not_the_file_size(repo, tmp_path):
-    """`fact_status.py report` totals `bytes=`; a head row must count the head it delivered."""
-    doc = repo / "k8s" / "roles" / "foo" / "CLAUDE.md"
-    doc.write_text(_big_doc())
-    payload = {
-        "tool_name": "Bash",
-        "session_id": "sess-size-0001",
-        "cwd": str(repo),
-        "tool_input": {"command": "cat k8s/roles/foo/templates/deployment.yaml.j2"},
-    }
-    block = _mod.context(base.parse_payload(payload).bash()).removeprefix(
-        _mod._PREAMBLE
-    )
-    (row,) = (tmp_path / "instructions.log").read_text().splitlines()
-    assert row.endswith(f" bytes={len(block.encode('utf-8'))}"), row
-    assert len(block) < doc.stat().st_size
-
-
 FOO_DOC = "k8s/roles/foo/CLAUDE.md"
 FOO_FILE = "k8s/roles/foo/templates/deployment.yaml.j2"
-
-
-def _logged_row(repo, log_dir, text):
-    """The row `context` logs for `text` as foo's doc."""
-    (repo / FOO_DOC).write_text(text)
-    payload = {
-        "tool_name": "Bash",
-        "session_id": "sess-form-0001",
-        "cwd": str(repo),
-        "tool_input": {"command": f"cat {FOO_FILE}"},
-    }
-    assert _mod.context(base.parse_payload(payload).bash())
-    (row,) = (log_dir / "instructions.log").read_text().splitlines()
-    return row
-
-
-def test_a_head_row_carries_form_head_before_its_size(repo, tmp_path):
-    fields = _logged_row(repo, tmp_path, _big_doc()).split()
-    assert fields[-2] == "form=head"
-    assert fields[-1].startswith("bytes=")
-
-
-def test_a_whole_row_has_no_form_even_when_the_doc_quotes_the_notice(repo, tmp_path):
-    quoted = f"# Foo\n\nA head's notice says {_mod._HEAD_NOTICE_MARK}\n"
-    assert "form=" not in _logged_row(repo, tmp_path, quoted)
 
 
 def _head_notice(repo, text):

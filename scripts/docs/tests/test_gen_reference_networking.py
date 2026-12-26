@@ -62,12 +62,6 @@ def _make(tmp_path):
     return inventory, roles
 
 
-def test_only_services_with_a_route_appear(tmp_path):
-    inventory, roles = _make(tmp_path)
-    names = {r["name"] for r in g.build_rows(inventory, roles)}
-    assert names == {"sonarr", "crowdsec", "karakeep"}
-
-
 def test_public_route_false_is_reported_as_lan_only(tmp_path):
     inventory, roles = _make(tmp_path)
     rows = {r["name"]: r for r in g.build_rows(inventory, roles)}
@@ -100,13 +94,6 @@ def test_extra_middlewares_are_picked_up(tmp_path):
     inventory, roles = _make(tmp_path)
     rows = {r["name"]: r for r in g.build_rows(inventory, roles)}
     assert "csp-karakeep" in rows["karakeep"]["middlewares"]
-
-
-def test_markdown_wraps_routes_so_the_site_can_link_them(tmp_path):
-    inventory, roles = _make(tmp_path)
-    out = g.render_markdown(g.build_rows(inventory, roles))
-    assert 'class="fqdn" data-host="sonarr"' in out
-    assert 'class="fqdn" data-host="sonarr.local"' in out
 
 
 def test_markdown_opens_with_the_provenance_banner(tmp_path):

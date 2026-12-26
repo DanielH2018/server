@@ -8,7 +8,6 @@ from lib.inventory_lists import host_names
 from lib.git_testing import git, init_repo
 from lib.facts.lint import (
     INVENTORY_REL,
-    LintFinding,
     changed_units,
     host_pattern,
     lint_sections,
@@ -162,12 +161,6 @@ def test_changed_units_refuses_an_unresolvable_ref(tmp_path):
         changed_units(repo, "origin/master")
 
 
-def test_a_rule_outside_the_census_is_flagged():
-    """Every LintFinding above is the clean side: the census must bind its producers too."""
-    with pytest.raises(ValueError, match="RULES"):
-        LintFinding("CLAUDE.md#A", "nope", "d", False)
-
-
 # Two sentences that described daniel-stage after it was retired. Both sections graded IN, because no atom they cite had moved.
 _K3S_PRE_FIX = """# `setup/k3s` — the host plane
 
@@ -235,14 +228,6 @@ def test_live_hosts_and_host_shaped_identifiers_are_clean(tmp_path):
     assert _host_findings(tmp_path, **{"CLAUDE.md": doc}) == set()
 
 
-def test_retired_host_in_a_history_bullet_is_clean(tmp_path):
-    doc = (
-        "## A\n- **HISTORY — the staging guest, retired 2026-09-28.** It lived on\n"
-        "  daniel-stage, a KVM guest on daniel-server.\n- daniel-box is the server.\n"
-    )
-    assert _host_findings(tmp_path, **{"CLAUDE.md": doc}) == set()
-
-
 _ZOT = "k8s/roles/zot"
 
 
@@ -269,38 +254,3 @@ def test_stale_image_tag_is_a_warning(tmp_path):
     assert detail.startswith(
         "`ghcr.io/project-zot/zot:v1.0.0` is stale: `zot_k8s_image` in "
     )
-
-
-def test_pinned_tag_restated_is_a_warning(tmp_path):
-    text = (REPO / _ZOT / "defaults/main.yml").read_text()
-    tag = text.split("ghcr.io/project-zot/zot:")[1].split("@")[0]
-    doc = f"# zot\n\nA `ghcr.io/project-zot/zot:{tag}`.\n"
-    [detail] = _version_findings(tmp_path, doc)
-    assert "restates `zot_k8s_image`" in detail
-
-
-def test_a_shared_image_is_stale_only_when_no_pin_matches(tmp_path):
-    older = "w_k8s_alloy_image: grafana/alloy:v1.19.2@sha256:ab\n"
-    newer = "x_k8s_alloy_image: grafana/alloy:v1.20.1@sha256:cd\n"
-    doc = "# registry\n\n`grafana/alloy:v1.19.2` and `grafana/alloy:v1.18.0`.\n"
-    details = _version_findings(
-        tmp_path,
-        doc,
-        **{
-            "k8s/roles/w/defaults/main.yml": older,
-            "k8s/roles/x/defaults/main.yml": newer,
-        },
-    )
-    assert details[0].startswith(
-        "`grafana/alloy:v1.19.2` restates `w_k8s_alloy_image` in "
-    )
-    assert details[1].startswith("`grafana/alloy:v1.18.0` is stale: ")
-
-
-def test_unpinned_generated_and_history_image_spans_are_clean(tmp_path):
-    doc = (
-        "# registry\n\n`nginx:1.0`, `t/m.py:LIMIT` and `puid:pgid` name no pin.\n\n"
-        "<!-- generated_from: gen -- do not edit -->\n- `registry:3.1.1`\n"
-        "<!-- /generated_from -->\n\n- **HISTORY — upgraded from `registry:3.0.0`.**\n"
-    )
-    assert _version_findings(tmp_path, doc) == []

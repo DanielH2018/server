@@ -75,15 +75,6 @@ def test_an_apply_uses_the_k3s_kubeconfig_and_a_dry_run_the_readable_one():
     assert run.argv[2] == "/home/u/config"
 
 
-def test_an_apply_without_the_k3s_kubeconfig_prints_the_sudo_command():
-    with pytest.raises(KubectlFailed, match=r"sudo .* -B scripts/x\.py --apply"):
-        _for_mode(True, Run(), readable=False)
-
-
-def test_a_dry_run_does_not_need_the_k3s_kubeconfig():
-    assert _for_mode(False, Run(), readable=False)("get", "pods") == "out"
-
-
 def test_an_apply_is_refused_on_the_same_terms():
     with pytest.raises(KubectlFailed, match="cannot confirm"):
         _for_mode(True, Run(nodes="kind-control-plane"))

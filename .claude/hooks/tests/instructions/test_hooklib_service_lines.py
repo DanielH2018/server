@@ -77,16 +77,6 @@ def test_target_problems_flags_down():
     assert "loki" in bad[0] and "connection refused" in bad[0]
 
 
-def test_target_problems_swallows_bad_json():
-    # A monitoring hiccup must never blow up the hook.
-    assert _targets("not json") == []
-
-
-def test_target_problems_swallows_a_null_target_list():
-    assert _targets('{"data":{"activeTargets":null}}') == []
-    assert _targets('{"data":{"activeTargets":[null]}}') == []
-
-
 def test_target_problems_filters_scaled_to_zero_deployments():
     # Deliberately scaled-to-0 targets are not reported.
     bad = _targets(

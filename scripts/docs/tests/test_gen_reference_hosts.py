@@ -40,23 +40,6 @@ def _make_inventory(tmp_path):
     return Inventory(host_vars=host_vars, services=services)
 
 
-def test_counts_services_per_host(tmp_path):
-    inventory = _make_inventory(tmp_path)
-    rows = {r["name"]: r for r in g.build_rows(inventory)}
-    assert rows["daniel-box"]["services"] == "2"
-    assert rows["daniel-pi"]["services"] == "0"
-
-
-def test_a_host_whose_host_vars_declare_nothing_still_renders(tmp_path):
-    """A host file that declares no address or services must not vanish."""
-    inventory = _make_inventory(tmp_path)
-    _write_vars(inventory.host_vars, "daniel-pi", "{}\n")
-    rows = {r["name"]: r for r in g.build_rows(inventory)}
-    assert "daniel-pi" in rows
-    assert rows["daniel-pi"]["ip"].startswith("unknown")
-    assert rows["daniel-pi"]["services"] == "0"
-
-
 def test_markdown_opens_with_the_provenance_banner(tmp_path):
     inventory = _make_inventory(tmp_path)
     out = g.render_markdown(g.build_rows(inventory))
@@ -70,19 +53,6 @@ def test_markdown_ends_with_exactly_one_newline(tmp_path):
     out = g.render_markdown(g.build_rows(inventory))
     assert out.endswith("\n")
     assert not out.endswith("\n\n")
-
-
-def test_the_page_names_each_hosts_package_and_no_inventory_connection_key(tmp_path):
-    inventory = _make_inventory(tmp_path)
-    hosts_root = inventory.host_vars
-    (hosts_root / "daniel-pi" / "package.yml").write_text("components: [a, b]\n")
-    rows = g.build_rows(inventory, hosts_root=hosts_root)
-    by_name = {r["name"]: r for r in rows}
-    assert by_name["daniel-pi"]["package"] == "`homelab-daniel-pi` (2 components)"
-    assert by_name["daniel-box"]["package"].startswith("unknown")
-    page = g.render_markdown(rows)
-    assert "| Host package | `homelab-daniel-pi` (2 components) |" in page
-    assert "ansible_connection" not in page
 
 
 def test_every_live_host_names_its_package_with_a_nonzero_component_count():

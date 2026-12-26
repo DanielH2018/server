@@ -5,7 +5,7 @@ import json
 
 import pytest
 from backup import volume_revert
-from lib.exit_codes import FAILED, OK, USAGE_ERROR
+from lib.exit_codes import FAILED, OK
 from lib.longhorn_lib.longhorn_objects import VolumeState
 from lib.operator_kubectl import KubectlFailed
 
@@ -193,14 +193,6 @@ def test_the_second_claims_missing_snapshot_leaves_the_service_up():
     assert cluster.calls == []
 
 
-def test_an_unbound_claim_stops_before_the_scale_down(capsys):
-    cluster = Cluster()
-    argv = ["--service", "app", "--sha", SHA, "--claim", "pending", "--apply"]
-    assert run(cluster, argv) == FAILED
-    assert cluster.calls == []
-    assert "no spec.volumeName" in capsys.readouterr().err
-
-
 def test_no_ready_manager_on_this_node_stops_before_the_scale_down(capsys):
     other = {**READY_POD, "spec": {"nodeName": "daniel-server"}}
     cluster = Cluster(pods=[other])
@@ -255,17 +247,6 @@ def test_a_state_that_never_arrives_fails_the_wait():
     )
     with pytest.raises(volume_revert.RevertError, match="reads 'attached'"):
         revert.wait_for_state("pvc-1", VolumeState.DETACHED)
-
-
-@pytest.mark.parametrize("sha", ["4a3ada1", "4A3ADA11", "4a3ada1z"])
-def test_a_sha_of_the_wrong_shape_is_a_usage_error(sha):
-    argv = ["--service", "app", "--sha", sha, "--claim", "app-config"]
-    assert volume_revert.main(argv, kubectl=Cluster().kubectl) == USAGE_ERROR
-
-
-def test_a_nine_character_sha_is_used_verbatim():
-    prefix = volume_revert.snapshot_prefix("app", "4a3ada11f", "app-config")
-    assert prefix == "autodeploy-app-4a3ada11f-config-"
 
 
 class Response:

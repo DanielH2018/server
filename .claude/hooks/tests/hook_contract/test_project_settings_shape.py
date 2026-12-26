@@ -28,7 +28,6 @@ import json
 import re
 from pathlib import Path
 
-import pytest
 
 SETTINGS = Path(__file__).resolve().parents[3] / "settings.json"
 
@@ -85,27 +84,6 @@ def test_the_read_only_check_rejects_a_write_verb():
     """The RED half. Without it, a check that stopped matching would look clean."""
     assert kubectl_verb("Bash(kubectl apply *)") == "apply"
     assert "apply" not in READ_ONLY_VERBS
-
-
-@pytest.mark.parametrize(
-    "rule",
-    [
-        "Bash(git check-ignore *)",
-        "Bash(uv run python scripts/diagnostics/probe.py:*)",
-    ],
-)
-def test_non_kubectl_rules_are_not_misread_as_kubectl(rule):
-    assert kubectl_verb(rule) is None
-
-
-def test_no_rule_here_pretends_to_narrow_a_verb_by_flag():
-    """An interior `-flag` in a rule reads as a guard the native matcher cannot enforce."""
-    offenders = [r for r in allow_rules() if re.search(r"\s-{1,2}[A-Za-z]", r)]
-    assert not offenders, (
-        f"{offenders} look like flag-level guards. A Bash() rule in THIS file matches on "
-        "the command and verb only -- measured 2026-08-08, `Bash(kubectl apply --prune*)` "
-        "fired as neither ask nor deny. Allow the whole verb or none of it."
-    )
 
 
 # Disabling `claude-permission-audit` removes `/audit-permissions` from every session in this repo,

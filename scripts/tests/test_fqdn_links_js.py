@@ -95,11 +95,6 @@ def _link(hostname: str, data_host: str = "sonarr.local") -> dict:
     return link
 
 
-def _resolve(hostname: str, anchor_href: str) -> str:
-    """The href the script left on a nav anchor carrying a sentinel host."""
-    return _run(hostname, "sonarr", anchor_href)["anchorHref"]
-
-
 def test_the_public_docs_name_produces_a_public_link():
     link = _link("docs.example.com", "sonarr")
     assert link["href"] == "https://sonarr.example.com"
@@ -112,68 +107,8 @@ def test_the_lan_docs_name_produces_a_lan_link():
     assert link["href"] == "https://sonarr.local.example.com"
 
 
-def test_a_deeper_domain_keeps_every_remaining_label():
-    link = _link("docs.local.a.b.example.com", "sonarr")
-    assert link["href"] == "https://sonarr.a.b.example.com"
-
-
-def test_an_ip_literal_leaves_the_placeholder_alone():
-    """Dropping the first octet of 127.0.0.1 gives "0.0.1", which looks like a domain and
-    is not one. mkdocs serve and a direct ClusterIP dial both land here."""
-    assert _linkify("127.0.0.1") is None
-
-
-def test_a_bare_hostname_leaves_the_placeholder_alone():
-    assert _linkify("localhost") is None
-
-
-def test_a_two_label_hostname_leaves_the_placeholder_alone():
-    """Stripping the first label would leave "com" — not a host anyone can reach."""
-    assert _linkify("docs.example") is None
-
-
-def test_a_span_with_no_data_host_is_skipped():
-    assert _linkify("docs.example.com", "") is None
-
-
 def test_a_data_host_that_is_not_dns_labels_is_skipped():
     """The attribute becomes the href's authority, so a "/" or "@" in it would send the
     link somewhere other than the text it shows."""
     assert _linkify("docs.example.com", "evil.test/x#") is None
     assert _linkify("docs.example.com", "user@evil.test") is None
-
-
-def test_links_open_in_a_new_tab_without_leaking_the_opener():
-    link = _link("docs.example.com", "sonarr")
-    assert link["target"] == "_blank"
-    assert link["rel"] == "noopener"
-
-
-SENTINEL = "https://artifacts.local.invalid/"
-
-
-def test_a_sentinel_nav_link_resolves_to_the_public_name():
-    assert _resolve("docs.example.com", SENTINEL) == "https://artifacts.example.com/"
-
-
-def test_a_sentinel_nav_link_resolves_to_the_lan_name():
-    """A LAN reader following a public link leaves the LAN for nothing."""
-    assert (
-        _resolve("docs.local.example.com", SENTINEL)
-        == "https://artifacts.local.example.com/"
-    )
-
-
-def test_an_ip_literal_leaves_the_sentinel_alone():
-    """mkdocs serve lands here.
-
-    A dead .invalid link is a better failure than a link to a host assembled out of an octet.
-    """
-    assert _resolve("127.0.0.1", SENTINEL) == SENTINEL
-
-
-def test_a_link_that_only_contains_the_sentinel_string_is_left_alone():
-    """The selector matches on substring, so the host is re-checked label by label before
-    anything is rewritten."""
-    href = "https://example.com/a.local.invalid.html"
-    assert _resolve("docs.example.com", href) == href

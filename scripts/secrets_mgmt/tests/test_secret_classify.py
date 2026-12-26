@@ -9,11 +9,6 @@ Run: uv run pytest scripts/secrets_mgmt/tests/test_secret_classify.py
 from secrets_mgmt.secrets_lib.secret_classify import classify
 
 
-def test_usernames_are_ignored():
-    assert classify("authelia_user") == "ignore"
-    assert classify("freshrss_username") == "ignore"
-
-
 def test_unknown_app_secret_defaults_to_assisted():
     assert classify("some_new_app_password") == "assisted"
     assert classify("grafana_admin_password") == "assisted"

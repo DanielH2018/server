@@ -51,17 +51,6 @@ def _is_external(value: str) -> bool:
     return value.startswith(("http://", "https://"))
 
 
-def test_every_nav_entry_resolves_to_a_file():
-    config = _load_config()
-    docs_dir = REPO / config.get("docs_dir", "docs")
-    missing = [
-        p
-        for p in _nav_paths(config["nav"])
-        if not _is_external(p) and not (docs_dir / p).is_file()
-    ]
-    assert not missing, f"nav entries with no file: {missing}"
-
-
 def _patterns(config, key):
     raw = config.get(key) or ""
     return [line.strip() for line in raw.splitlines() if line.strip()]

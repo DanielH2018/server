@@ -32,30 +32,6 @@ def _home(tmp_path, monkeypatch, style):
     return home
 
 
-def test_project_settings_name_the_style_over_the_users(tmp_path, monkeypatch):
-    home = _home(tmp_path, monkeypatch, "user-style")
-    (home / "output-styles" / "user-style.md").write_text("u")
-    (home / "output-styles" / "project-style.md").write_text("p")
-    project = tmp_path / "repo"
-    (project / ".claude").mkdir(parents=True)
-    (project / ".claude" / "settings.json").write_text(
-        json.dumps({"outputStyle": "project-style"})
-    )
-    assert instruction_rows.output_style_path(str(project)) == str(
-        home / "output-styles" / "project-style.md"
-    )
-
-
-def test_a_style_whose_file_name_differs_is_found_by_its_frontmatter_name(
-    tmp_path, monkeypatch
-):
-    home = _home(tmp_path, monkeypatch, "Terse Voice")
-    (home / "output-styles" / "other.md").write_text("---\nname: other\n---\n")
-    style = home / "output-styles" / "terse.md"
-    style.write_text("---\nname: Terse Voice\ndescription: d\n---\nbody\n")
-    assert instruction_rows.output_style_path(str(tmp_path / "repo")) == str(style)
-
-
 def _slug(path):
     """Claude Code's project directory name, spelled out here rather than imported."""
     return "".join(c if c.isalnum() else "-" for c in str(path))

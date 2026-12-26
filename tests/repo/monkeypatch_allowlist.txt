@@ -21,7 +21,6 @@
 # To see a file's count, lower its entry here by 1 and run the guard -- the failure names
 # the real number:
 #   uv run pytest tests/repo/ratchets/test_allowlist_ratchets.py -k no_test_module_patches
-.claude/hooks/tests/bash_guards/test_block_footguns.py 1
 hosts/components/deploy-ui/tests/test_deploy_ui_app.py 1
 k8s/roles/autofix-bridge/tests/test_autofix.py 9
 scripts/backup/tests/test_longhorn_reap_delete_transport.py 3
@@ -38,7 +37,7 @@ scripts/diagnostics/tests/ui_smoke/test_ui_smoke_helpers.py 2
 scripts/docs/tests/test_build_docs.py 12
 scripts/home_assistant/tests/test_ha_state_checks.py 2
 scripts/home_assistant/tests/test_ha_state_model.py 3
-scripts/lib/tests/git_and_gh/test_gh.py 4
+scripts/lib/tests/git_and_gh/test_gh.py 2
 scripts/lib/tests/git_and_gh/test_worktrees.py 4
 scripts/validate/tests/host_cases/test_bootstrap_case_concurrent.py 6
 scripts/validate/tests/host_cases/test_host_package_cases_concurrent.py 3

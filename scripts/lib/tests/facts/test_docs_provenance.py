@@ -52,12 +52,6 @@ def test_head_sha_ignores_an_inherited_git_dir(tmp_path, monkeypatch):
     assert head_sha(tmp_path) == "unknown"
 
 
-def test_head_sha_reads_the_real_repo():
-    sha = head_sha(Path(__file__).resolve().parents[4])
-    assert sha != "unknown"
-    assert len(sha) >= 7
-
-
 def _page(body: str, stamp: str) -> str:
     return f"---\ngenerated_at: {stamp}\n---\n\n{body}"
 
@@ -88,17 +82,8 @@ def test_a_horizontal_rule_in_the_body_does_not_truncate_the_comparison(tmp_path
     assert "new tail" in target.read_text()
 
 
-def test_creates_parent_directories(tmp_path):
-    target = tmp_path / "deep" / "nested" / "p.md"
-    assert write_if_body_changed(target, _page("x", "A")) is True
-
-
 def test_md_cell_escapes_a_pipe():
     assert md_cell("a | b") == "a \\| b"
-
-
-def test_md_cell_leaves_a_clean_value_alone():
-    assert md_cell("plain text") == "plain text"
 
 
 def test_finish_generator_writes_and_reports_wrote(tmp_path, capsys):

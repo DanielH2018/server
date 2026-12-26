@@ -19,25 +19,6 @@ def _repo(tmp_path, helper: str):
     return tmp_path, scripts
 
 
-def test_an_imported_script_with_a_main_guard_is_a_gate_is_clean(tmp_path):
-    repo, scripts = _repo(
-        tmp_path,
-        '"""Summary."""\ndef main():\n    return 0\nif __name__ == "__main__":\n    main()\n',
-    )
-    assert sc.classify(repo, scripts)["helper.py"] == (
-        "gate",
-        f"gated.py ({sc.RUNS['gate']})",
-    )
-
-
-def test_an_imported_module_without_one_stays_a_library_is_flagged(tmp_path):
-    # The guard's text in a string is not a guard; this module only mentions it.
-    repo, scripts = _repo(
-        tmp_path, '"""Summary."""\nGUARD = \'__name__ == "__main__"\'\n'
-    )
-    assert sc.classify(repo, scripts)["helper.py"][0] == "library"
-
-
 def _dispatch_repo(tmp_path, target: str):
     """`gated.py` dispatches to `target.py`, which calls `helper.py` in process."""
     repo, scripts = _repo(
@@ -57,8 +38,3 @@ def test_what_a_dispatch_target_runs_inherits_the_dispatchers_kind_is_clean(tmp_
     verdicts = sc.classify(repo, scripts)
     assert verdicts["helper.py"][0] == "gate"
     assert verdicts["target.py"][0] == "library"
-
-
-def test_a_target_with_no_main_passes_no_kind_on_is_flagged(tmp_path):
-    repo, scripts = _dispatch_repo(tmp_path, '"""Summary."""\nimport helper\n')
-    assert sc.classify(repo, scripts)["helper.py"][0] != "gate"

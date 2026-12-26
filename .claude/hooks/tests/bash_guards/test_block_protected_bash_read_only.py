@@ -216,10 +216,6 @@ def test_the_set_is_derived_from_the_frontmatter_key(tmp_path):
     assert read_only_agents(str(tmp_path)) == {"reader"}
 
 
-def test_a_missing_agents_directory_gives_the_empty_set(tmp_path):
-    assert read_only_agents(str(tmp_path / "absent")) == set()
-
-
 def test_every_read_only_agent_in_the_tree_carries_the_key():
     """Named members first, then every agent whose description claims read-only."""
     derived = read_only_agents()

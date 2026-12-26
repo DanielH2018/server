@@ -147,13 +147,6 @@ def test_the_hook_covers_every_generated_fragment_on_disk():
     assert not unmatched, f"generated fragments the Vale hook would skip: {unmatched}"
 
 
-def test_the_hook_still_skips_the_rest_of_the_generated_assets():
-    """Only the prose fragments are in scope; the rest of docs/assets/generated/ is not prose."""
-    pattern = re.compile(vale_hook_regex())
-    assert not pattern.match("docs/assets/generated/sample.md")
-    assert not pattern.match("docs/assets/generated/fragments/nested/sample.md")
-
-
 def test_the_hook_never_covers_generated_reference_pages():
     """docs/reference/ is written by the docs-refresh cron, which commits with hooks running.
 

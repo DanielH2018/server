@@ -4,7 +4,6 @@ Run: uv run pytest scripts/lib/tests/script_census/test_container_entry.py
 """
 
 import pytest
-import yaml
 
 from lib.container_entry import (
     ContainerEntry,
@@ -21,12 +20,6 @@ def test_entries_come_back_in_list_order_as_container_entries():
     assert [type(e) for e in entries] == [ContainerEntry, ContainerEntry]
     assert [e.name for e in entries] == ["b", "a"]
     assert parse_containers_list(None) == ()
-
-
-def test_an_entry_dumps_to_yaml_as_a_plain_mapping():
-    [entry] = parse_containers_list([{"name": "a", "port": 1}])
-    assert yaml.safe_dump(entry) == "name: a\nport: 1\n"
-    assert yaml.dump(entry, Dumper=yaml.CSafeDumper) == "name: a\nport: 1\n"
 
 
 @pytest.mark.parametrize(

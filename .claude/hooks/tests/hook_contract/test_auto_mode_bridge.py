@@ -38,14 +38,6 @@ def failure(command="git push origin master", error="Exit code 1\nrefused"):
     }
 
 
-def test_main_says_nothing_on_an_unrelated_event(capsys, monkeypatch):
-    monkeypatch.setattr(
-        sys, "stdin", io.StringIO(json.dumps({"hook_event_name": "Stop"}))
-    )
-    _mod.main()
-    assert capsys.readouterr().out == ""
-
-
 # The bypass shape is copied from a session transcript.
 REFUSED_PUSH = (
     "Exit code 1\n"

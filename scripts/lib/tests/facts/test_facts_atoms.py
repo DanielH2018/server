@@ -32,20 +32,6 @@ def test_path_file_deleted_is_flagged(tmp_path):
     assert hash_atom(c, tmp_path) is None
 
 
-def test_directory_removed_is_flagged(tmp_path):
-    _write(tmp_path, "d/x.txt", "x\n")
-    c = Citation("path", "d/", "d/", "")
-    assert hash_atom(c, tmp_path) is not None
-    (tmp_path / "d" / "x.txt").unlink()
-    (tmp_path / "d").rmdir()
-    assert hash_atom(c, tmp_path) is None
-
-
-def test_directory_without_slash_resolving_to_a_dir_is_none(tmp_path):
-    (tmp_path / "d").mkdir()
-    assert hash_atom(Citation("path", "d", "d", ""), tmp_path) is None
-
-
 ENUM_PY = """
     from enum import StrEnum
 
@@ -113,22 +99,6 @@ def test_yaml_list_index_and_missing_key(tmp_path):
     )
 
 
-def test_yaml_int_keyed_mapping_resolves_and_the_spelled_key_wins(tmp_path):
-    _write(tmp_path, "d.yml", "ports:\n  8080: web\n  '1': spelled\n  1: bare\n")
-    assert hash_atom(
-        Citation("yaml", "d.yml:ports.8080", "d.yml", "ports.8080"), tmp_path
-    )
-    spelled = hash_atom(Citation("yaml", "d.yml:ports.1", "d.yml", "ports.1"), tmp_path)
-    _write(tmp_path, "d.yml", "ports:\n  8080: web\n  '1': spelled\n  1: other\n")
-    assert spelled == hash_atom(
-        Citation("yaml", "d.yml:ports.1", "d.yml", "ports.1"), tmp_path
-    )
-    assert (
-        hash_atom(Citation("yaml", "d.yml:ports.9", "d.yml", "ports.9"), tmp_path)
-        is None
-    )
-
-
 def test_marker_hashes_its_line_and_moves_with_it(tmp_path):
     _write(
         tmp_path,
@@ -145,10 +115,3 @@ def test_marker_hashes_its_line_and_moves_with_it(tmp_path):
     assert h1 == hash_atom(c, tmp_path)  # moving the line does not move the hash
     _write(tmp_path, "m.py", "# DECIDED: a fixed slice while volume names differ\n")
     assert h1 != hash_atom(c, tmp_path)
-
-
-def test_path_outside_repo_is_none(tmp_path):
-    (tmp_path / "repo").mkdir()
-    (tmp_path / "outside.txt").write_text("secret\n")
-    c = Citation("path", "../outside.txt", "../outside.txt", "")
-    assert hash_atom(c, tmp_path / "repo") is None

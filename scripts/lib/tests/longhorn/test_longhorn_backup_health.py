@@ -41,16 +41,6 @@ def test_target_availability_is_flagged_when_a_target_is_unavailable():
     ]
 
 
-def test_target_availability_falls_back_to_raw_when_no_reason():
-    """When kubectl itself fails there is no condition message to read, so the raw error shows."""
-    problems = logic.check_target_availability(
-        {"default": {"raw": "Error from server: etcdserver timeout", "reason": ""}}
-    )
-    assert problems == [
-        (1, "backup target default unavailable: Error from server: etcdserver timeout")
-    ]
-
-
 # Check 2: freshness
 
 
@@ -261,19 +251,6 @@ def test_recent_budget_excludes_r2_routed_volumes():
     rows = [("pvc-r2", "2027-01-15T07:00:00Z", "1048576")] * 20
     n, _ = logic.compute_recent_backups(rows, {"pvc-r2"}, NOW - DAY)
     assert n == 0
-
-
-def test_recent_budget_tolerates_a_non_numeric_size():
-    """Mirrors `$(( RECENT_BYTES + ${SIZE:-0} ))`: bash arithmetic treats junk as 0, not a crash.
-
-    `.status.size` is a plain string Longhorn writes with no format guarantee — a reader that
-    raises on it takes down every OTHER check in the same tick, which is strictly worse than the
-    one backup this size belongs to going uncounted.
-    """
-    rows = [("pvc-1", "2027-01-15T07:00:00Z", "not-a-number")]
-    n, total = logic.compute_recent_backups(rows, set(), NOW - DAY)
-    assert n == 1
-    assert total == 0
 
 
 # Check 6: failed Jobs

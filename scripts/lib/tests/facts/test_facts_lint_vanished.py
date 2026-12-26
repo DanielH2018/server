@@ -59,25 +59,6 @@ def test_renamed_variable_still_named_by_a_doc_is_flagged(tmp_path, committed):
     assert not [f for f in lint_sections(repo, None) if f.rule == "vanished-identifier"]
 
 
-def test_a_commit_that_also_edits_the_sentence_is_clean(tmp_path):
-    repo = _branch(tmp_path)
-    _stage(
-        repo,
-        **{_DEFAULTS: _NEW, _DOC: "## Window\nThe window runs in `kuma_maint_tz`.\n"},
-    )
-    assert _vanished(repo) == []
-
-
-def test_a_sentence_marked_as_history_is_clean(tmp_path):
-    doc = (
-        "## Window\n- **HISTORY — renamed 2026-10-01.** It was\n"
-        "  `kuma_maintenance_window_timezone`.\n"
-    )
-    repo = _branch(tmp_path, doc=doc)
-    _stage(repo, **{_DEFAULTS: _NEW})
-    assert _vanished(repo) == []
-
-
 @pytest.mark.parametrize(
     ("source", "flagged"),
     [

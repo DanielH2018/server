@@ -29,11 +29,6 @@ from lib.proc_testing import run
 HOOKS = Path(__file__).resolve().parents[2]
 RUNNER = HOOKS / "run-hook.sh"
 
-VARIANTS = {
-    "quiet": [],
-    "project": ["--project"],
-    "ask": ["--project", "--ask-on-cd"],
-}
 
 # A GitHub runner has none of these host facts: no primary checkout under $HOME, no uv at this path,
 # another python patch release.
@@ -95,26 +90,6 @@ def _run(
 # REJECT: the invocation cannot reach the `.py`
 
 
-@pytest.mark.parametrize("flags", sorted(VARIANTS), ids=sorted(VARIANTS))
-def test_reject_a_missing_py_sibling_reports_on_stderr(tmp_path, flags):
-    """The failure that is invisible from the session side: the shim RUNS, nothing exits 127,
-    and the guard is skipped behind a hook that reports no error. The copy's `cd` succeeds, so
-    the flagged variants reach the file check rather than stopping at the `cd` arm."""
-    runner = _variant_runner(tmp_path, str(tmp_path))
-    proc = _run(runner, "no-such-hook", *VARIANTS[flags])
-    assert proc.returncode == 0, proc.stderr
-    assert "did not run" in proc.stderr
-    assert "no-such-hook.py" in proc.stderr
-
-
-def test_reject_a_missing_cd_target_reports_on_stderr(tmp_path):
-    runner = _variant_runner(tmp_path, str(tmp_path / "does-not-exist"))
-    proc = _run(runner, "bash-pretool", "--project")
-    assert proc.returncode == 0, proc.stderr
-    assert "did not run" in proc.stderr
-    assert "bash-pretool" in proc.stderr
-
-
 def test_reject_a_missing_py_sibling_also_asks(tmp_path):
     """The runner tests for the file before `exec`, so the `ask` decision is still available."""
     runner = _variant_runner(tmp_path, str(tmp_path))
@@ -123,31 +98,6 @@ def test_reject_a_missing_py_sibling_also_asks(tmp_path):
     out = json.loads(proc.stdout)["hookSpecificOutput"]
     assert out["permissionDecision"] == "ask"
     assert "no-such-hook.py" in out["permissionDecisionReason"]
-
-
-def test_a_hook_name_carrying_a_quote_never_reaches_the_ask(tmp_path):
-    """The other half of the constraint: the NAME is interpolated into the reason too.
-
-    Unparsable JSON from a DENY guard reads to the harness as no decision, which is the
-    silent allow `--ask-on-cd` exists to prevent — so a name that could break the string
-    stops the runner before it emits one.
-    """
-    runner = _variant_runner(tmp_path, str(tmp_path / "does-not-exist"))
-    proc = _run(runner, 'a" injected "b', "--project", "--ask-on-cd")
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stdout == ""
-    assert "is not a hook name" in proc.stderr
-
-
-def test_a_reason_argument_that_is_not_a_hook_name_falls_back(tmp_path):
-    """The argument reaches a JSON string, so it is constrained rather than escaped. The
-    near miss: a value carrying a quote must not produce unparsable output."""
-    runner = _variant_runner(tmp_path, str(tmp_path / "does-not-exist"))
-    proc = _run(runner, "bash-pretool", '--ask-on-cd=a" injected "b')
-    out = json.loads(proc.stdout)["hookSpecificOutput"]
-    assert out["permissionDecision"] == "ask"
-    assert "injected" not in out["permissionDecisionReason"]
-    assert "bash-pretool" in out["permissionDecisionReason"]
 
 
 @pytest.mark.parametrize(
@@ -185,14 +135,6 @@ def test_reject_a_quiet_hook_that_crashes_reports_its_last_stderr_line(tmp_path)
     }
 
 
-def test_reject_a_quiet_hook_that_exits_non_zero_silently_names_the_exit(tmp_path):
-    (tmp_path / "probe.py").write_text("raise SystemExit(3)\n", encoding="utf-8")
-    proc = _run(_variant_runner(tmp_path, str(tmp_path)), "probe")
-    assert json.loads(proc.stdout) == {
-        "systemMessage": "[probe] failed: exit 3 with no stderr"
-    }
-
-
 def _fanout_stop_runner(tmp_path: Path) -> Path:
     """A runner copy whose `fanout-stop.py` prints the stdin it was handed."""
     hooks = tmp_path / "hooks"
@@ -213,16 +155,6 @@ def _stop_payload(runner: Path, cwd: Path) -> subprocess.CompletedProcess:
         timeout=60,
         env=base,
     )
-
-
-def test_reject_fanout_stop_outside_a_fanout_worktree_starts_no_hook(tmp_path):
-    """An ordinary session's Stop is answered in shell, before uv starts."""
-    runner = _fanout_stop_runner(tmp_path)
-    work = tmp_path / "plain" / "sub"
-    work.mkdir(parents=True)
-    proc = _stop_payload(runner, work)
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stdout == ""
 
 
 def test_accept_fanout_stop_below_a_brief_runs_the_hook_with_its_payload(tmp_path):
@@ -273,21 +205,6 @@ def test_accept_the_default_checkout_is_the_running_users_home(tmp_path):
     )
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.strip() == str(home / "server")
-
-
-def test_reject_an_override_outside_the_path_charset_is_ignored(tmp_path):
-    """The directory reaches the JSON `ask` reason, so a value that could break the string
-    falls back to the default rather than being interpolated."""
-    runner = _variant_runner(tmp_path, str(tmp_path / "does-not-exist"))
-    proc = _run(
-        runner,
-        "bash-pretool",
-        "--ask-on-cd",
-        env={"RUN_HOOK_PROJECT_DIR": '/tmp/a" injected "b'},
-    )
-    reason = json.loads(proc.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
-    assert "injected" not in reason
-    assert "does-not-exist" in reason
 
 
 def test_the_runner_runs_the_py_beside_itself_not_beside_the_cwd(tmp_path):

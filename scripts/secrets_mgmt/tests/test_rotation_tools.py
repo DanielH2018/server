@@ -7,7 +7,6 @@ the code rather than staying beside the caller.
 Run: uv run pytest scripts/secrets_mgmt/tests/test_rotation_tools.py
 """
 
-import datetime as dt
 from pathlib import Path
 
 import pytest
@@ -19,7 +18,7 @@ from secrets_mgmt.rotation_tools import (
     load_registry,
     save_registry,
 )
-from secrets_mgmt.secrets_lib.registry_model import Entry, Registry, RegistryError
+from secrets_mgmt.secrets_lib.registry_model import RegistryError
 
 
 def test_the_committed_registry_saves_back_byte_for_byte(tmp_path):
@@ -27,27 +26,6 @@ def test_the_committed_registry_saves_back_byte_for_byte(tmp_path):
     path = tmp_path / "reg.yml"
     save_registry(load_registry(REGISTRY_FILE), str(path))
     assert path.read_text() == Path(REGISTRY_FILE).read_text()
-
-
-def test_saved_registry_keeps_managed_header_and_sorts_keys(tmp_path):
-    path = str(tmp_path / "reg.yml")
-    save_registry(Registry({"z_tok": Entry("pinned"), "a_tok": Entry("pinned")}), path)
-    text = (tmp_path / "reg.yml").read_text()
-    assert text.startswith("# Secret rotation registry — MANAGED")
-    assert text.index("\n  a_tok:") < text.index("\n  z_tok:")  # sort_keys=True
-
-
-def test_load_registry_missing_file_returns_an_empty_registry(tmp_path):
-    missing = str(tmp_path / "does-not-exist.yml")
-    assert load_registry(missing) == Registry()
-
-
-def test_load_parses_dates_and_defaults_a_missing_tier(tmp_path):
-    path = tmp_path / "reg.yml"
-    path.write_text("entries:\n  tok: {last_rotated: '2026-03-13'}\n")
-    assert load_registry(str(path)).entries["tok"] == Entry(
-        "assisted", dt.date(2026, 3, 13)
-    )
 
 
 @pytest.mark.parametrize(

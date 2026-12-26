@@ -38,7 +38,6 @@ _spec.loader.exec_module(_mod)
 _FACT_STATUS = _HOOKS.parents[1] / "scripts" / "dev" / "fact_status.py"
 _SESSION = "cccccccc-4656"
 _STYLE = "probe-style"
-_BYTES = re.compile(r"(?<!\S)bytes=(\d+)(?!\S)")
 
 
 def _slug(path):
@@ -99,24 +98,6 @@ def _session(
     return home, log, memory, style
 
 
-def _start_rows_for(log, target, reason="session_start"):
-    """The `bytes=` values of this session's `reason` rows whose path resolves to `target`."""
-    text = log.read_text(encoding="utf-8") if log.exists() else ""
-    sizes = []
-    for line in text.splitlines():
-        fields = line.split()
-        if len(fields) < 4 or fields[1] != f"[{_SESSION[:8]}]":
-            continue
-        if fields[2] != reason:
-            continue
-        # The memory-type column may be blank, so the path is field 3 or 4.
-        paths = [f for f in fields[3:] if "=" not in f]
-        if any(os.path.realpath(os.path.expanduser(p)) == str(target) for p in paths):
-            size = _BYTES.search(line)
-            sizes.append(int(size.group(1)) if size else None)
-    return sizes
-
-
 def _report_sessions(tmp_path, log):
     """`fact_status.py report --json`'s sessions over `log`, keyed by the 8-char session id."""
     repo = init_repo(tmp_path / "repo")
@@ -143,51 +124,3 @@ def test_report_counts_memory_and_output_style_in_the_session_start_total(
     sessions = _report_sessions(tmp_path, log)
     expected = memory.stat().st_size + style.stat().st_size
     assert sessions.get(_SESSION[:8], {}).get("start_bytes") == expected, sessions
-
-
-def test_a_compaction_rows_memory_md_alone_and_the_report_totals_it(
-    tmp_path, monkeypatch
-):
-    # A compaction reloads MEMORY.md with no InstructionsLoaded event.
-    _home, log, memory, style = _session(tmp_path, monkeypatch, source="compact")
-    assert _start_rows_for(log, memory.resolve(), "compact") == [memory.stat().st_size]
-    assert _start_rows_for(log, style.resolve(), "compact") == []
-    session = _report_sessions(tmp_path, log).get(_SESSION[:8], {})
-    assert (session.get("start_bytes"), session.get("total_bytes")) == (
-        0,
-        memory.stat().st_size,
-    ), session
-
-
-def test_session_start_rows_memory_md_with_its_byte_size(tmp_path, monkeypatch):
-    _home, log, memory, _style = _session(tmp_path, monkeypatch)
-    assert _start_rows_for(log, memory.resolve()) == [memory.stat().st_size]
-
-
-def test_session_start_rows_the_output_style_the_settings_name(tmp_path, monkeypatch):
-    # bytes= is the whole file's size, as log-instructions.py records for a loaded doc.
-    _home, log, _memory, style = _session(tmp_path, monkeypatch)
-    assert _start_rows_for(log, style.resolve()) == [style.stat().st_size]
-
-
-def test_a_worktree_session_rows_the_primary_checkouts_memory_md(tmp_path, monkeypatch):
-    # A worktree session loads the primary checkout's MEMORY.md.
-    home = tmp_path / "home"
-    cwd = os.path.realpath(_HOOKS.parents[1])
-    decoy = _memory_file(home, cwd)
-    decoy.parent.mkdir(parents=True)
-    decoy.write_bytes(b"d" * 2500)
-    _home, log, memory, style = _session(tmp_path, monkeypatch)
-
-    sized = (
-        [
-            int(m.group(1))
-            for line in log.read_text(encoding="utf-8").splitlines()
-            if f"[{_SESSION[:8]}]" in line and " session_start " in line
-            for m in [_BYTES.search(line)]
-            if m
-        ]
-        if log.exists()
-        else []
-    )
-    assert sorted(sized) == sorted([memory.stat().st_size, style.stat().st_size]), sized

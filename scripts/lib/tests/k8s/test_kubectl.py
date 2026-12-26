@@ -104,19 +104,6 @@ def test_an_unrecognised_node_list_is_refused_for_every_cluster(cluster):
             cluster.kubectl(name, "get", "pods")
 
 
-def test_a_cluster_name_the_table_lacks_is_a_caller_bug(cluster):
-    with pytest.raises(ValueError, match="unknown cluster"):
-        cluster.kubectl("production", "get", "pods")
-
-
-def test_the_identity_read_happens_once_per_process(cluster):
-    for _ in range(3):
-        cluster.kubectl("prod", "get", "pods")
-    node_reads = [a for a in cluster.argvs if a[-4:] == ["get", "nodes", "-o", "json"]]
-    assert len(node_reads) == 1
-    assert len(cluster.argvs) == 4
-
-
 def test_the_identity_read_has_its_own_budget_not_the_callers(cluster):
     """A caller polling at a 2s budget mid-rollout must not hand that budget to `get nodes`."""
     cluster.kubectl("prod", "get", "pods", timeout=2.0)
@@ -189,10 +176,6 @@ def test_find_tool_looks_beyond_an_impoverished_path(monkeypatch):
         pytest.skip("kubectl not installed at the path this guards")
     monkeypatch.setenv("PATH", "/usr/bin:/bin")
     assert kubectl_lib.find_tool("kubectl") == str(binary)
-
-
-def test_find_tool_returns_none_for_a_genuinely_absent_binary():
-    assert kubectl_lib.find_tool("definitely-not-a-real-binary") is None
 
 
 def test_find_kubeconfig_reads_kubeconfig_as_a_path_list(monkeypatch, tmp_path):

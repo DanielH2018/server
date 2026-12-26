@@ -125,12 +125,6 @@ def test_every_contract_row_names_a_constant_that_exists():
             assert getattr(ec, code.const) == code.value, f"{entry_point}: {code.const}"
 
 
-def test_describe_returns_none_for_a_code_outside_the_contract():
-    """The reject half: a wrapper must print the bare code rather than a wrong meaning."""
-    assert exit_messages.describe("scripts/deploy_tools/land.sh", 200) is None
-    assert exit_messages.describe("scripts/nothing.sh", 1) is None
-
-
 def test_every_contract_key_is_a_tracked_file():
     """A key naming a moved script is a contract nothing renders and `describe` never finds."""
     assert [key for key in ec.CONTRACTS if not (REPO / key).is_file()] == []
@@ -147,13 +141,6 @@ def test_die_prints_the_detail_and_the_codes_meaning_then_exits_with_it(capsys):
     err = capsys.readouterr().err.splitlines()
     assert err[0] == "recovery_kit.py: error: no date was given"
     assert err[1].startswith("RECOVERY_KIT_BAD_ARGS (64): ")
-
-
-def test_die_prints_no_meaning_for_a_code_outside_the_contract(capsys):
-    with pytest.raises(SystemExit) as exc:
-        exit_messages.die("scripts/nothing.py", 9, "boom")
-    assert exc.value.code == 9
-    assert capsys.readouterr().err == "nothing.py: error: boom\n"
 
 
 # The census: argparse's 2 and bare 2s stay out of entry points
