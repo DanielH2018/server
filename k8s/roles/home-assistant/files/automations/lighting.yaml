@@ -545,6 +545,41 @@
                    copy_from in (state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control_brightness') or []),
                    copy_from in (state_attr('switch.bedroom_adaptive_lighting_bedroom', 'manual_control_color') or [])) }}
 
+# HA shows what Zigbee2MQTT last assumed of a bulb, so only a read finds one that missed a command. The log
+# lines are what docs/services/zigbee2mqtt-bulb-routes.md counts. 14:30 and 44:30 are the end of a color fade.
+- id: bedroom_bulb_check
+  alias: Bedroom bulb check
+  description: Twice an hour while the bedroom lights are on, ask each bulb what it really shows, and log whether the three agree.
+  mode: single
+  trigger:
+    - platform: time_pattern
+      minutes: 14
+      seconds: 30
+    - platform: time_pattern
+      minutes: 44
+      seconds: 30
+  condition:
+    - condition: state
+      entity_id: light.bedroom_lights
+      state: "on"
+  action:
+    - variables:
+        bulbs: "{{ state_attr('light.bedroom_lights', 'entity_id') }}"
+    - repeat:
+        for_each: "{{ bulbs }}"
+        sequence:
+          - service: mqtt.publish
+            data:
+              topic: "zigbee2mqtt/{{ repeat.item.split('.')[1] }}/get"
+              payload: '{"state": "", "brightness": "", "color_temp": ""}'
+    # Zigbee2MQTT waits up to 10 s for a bulb's reply.
+    - delay: "00:00:15"
+    - service: system_log.write
+      data:
+        level: info
+        logger: bedroom.bulb_check
+        message: "{% from 'lighting.jinja' import bulb_check %}Bulb check: {{ bulb_check(expand(bulbs)) }}"
+
 # AL keeps `manual_control` in memory and adapts every lit bulb as it loads, before any automation can
 # run. So configuration.yaml loads it with `only_once: true`, which holds that back, and this turns it
 # off once the bulbs that were paused before are paused again.

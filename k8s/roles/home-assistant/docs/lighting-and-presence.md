@@ -220,6 +220,10 @@ and the bedtime/wake routines that drive them.
   `reason` from the declared vocabulary (`MEDIATOR_REASONS`) — a missing/typo'd reason or the
   unquoted-`off`→YAML-`false` no-op fails CI. Add a new reason to `MEDIATOR_REASONS` when you add
   one to the mediator.
+- **The bulbs are asked what they really show twice an hour (`bedroom_bulb_check`).** Home Assistant
+  shows what Zigbee2MQTT last assumed of a bulb, so a bulb that missed a command can look right. The
+  check reads all three while the lights are on and writes one log line, and it changes no light.
+  `docs/services/zigbee2mqtt-bulb-routes.md` counts the lines.
 - **A bulb that rejoins Zigbee copies the bulbs that stayed (`bedroom_bulb_rejoin_sync`).** A bulb
   misses every command sent while it is off the mesh, and `light.bedroom_lights` shows no mismatch,
   because the group ignores an unavailable member. When one bulb comes back, the automation waits

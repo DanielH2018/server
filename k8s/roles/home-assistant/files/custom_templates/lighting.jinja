@@ -322,6 +322,21 @@ False
 {{ live[0].entity_id if ns.agree else '' }}
 {%- endmacro -%}
 
+{# What a check of the bulbs (HA state objects) found: "in step", or what each bulb shows. An unreachable
+   bulb is not compared. #}
+{%- macro bulb_check(bulbs) -%}
+{%- if bulb_to_copy(bulbs) != '' -%}
+in step
+{%- else -%}
+out of step:
+{%- for b in bulbs %} {{ b.attributes.friendly_name }} {{ b.state }}
+{%- if b.state == 'on' %} {{ b.attributes.brightness }} {{ b.attributes.color_temp_kelvin or b.attributes.xy_color }}
+{%- endif -%}
+{{ '' if loop.last else ',' }}
+{%- endfor -%}
+{%- endif -%}
+{%- endmacro -%}
+
 {# Whether a peer had held its state for 30 s when the bulb rejoined (both epoch seconds). A
    Zigbee2MQTT or HA restart returns all three bulbs within about 5 s of each other, so a younger
    peer may itself be a stale rejoiner. #}
