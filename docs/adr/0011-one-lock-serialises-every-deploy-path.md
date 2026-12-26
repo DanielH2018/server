@@ -12,13 +12,13 @@ governs: []
 
 Accepted. The exit-code half was settled on 2026-08-23.
 
-Amended by [ADR-0017](0017-the-tree-lock-guards-the-tree-not-the-cluster.md). The lock still
+Amended by [Separate Locks for the Tree and Each Service](0017-the-tree-lock-guards-the-tree-not-the-cluster.md). The lock still
 guards the tree and nothing else; what changed is that `scripts/deploy.sh` holds it only for a
 snapshot of `HEAD` and takes per-service locks for the playbook itself. Read the two together:
 everything below about what the lock is for, and about contention being a resume point, is
 unchanged.
 
-Amended by [ADR-0029](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
+Amended by [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
 2026-11-12. The decision stands: `scripts/lib/tree_lock.py` still names the tree lock. The
 holders that *Context* and *Decision* name, the GitOps timer and `./scripts/deploy.sh`, are
 gone: H7.52 retired the timer, and H7.53 deleted `deploy.sh` and the deployer. The holders
@@ -27,7 +27,7 @@ holds none. Since 2026-11-19 docs-refresh works in its own worktree, writes the 
 checkout not at all, and takes no lock. Since 2026-11-20 eval-run does the same, so
 `homelab-checkout-sync` is the only holder.
 
-ADR-0029 also supersedes ADR-0017, so the ADR-0017 note above is history: nothing holds the
+[Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md) also supersedes [Separate Locks for the Tree and Each Service](0017-the-tree-lock-guards-the-tree-not-the-cluster.md), so the [Separate Locks for the Tree and Each Service](0017-the-tree-lock-guards-the-tree-not-the-cluster.md) note above is history: nothing holds the
 tree lock for a snapshot, and nothing takes a per-service lock. Slices H7.53 to H7.57 make
 these statements below history too. They stay as written:
 
@@ -38,13 +38,13 @@ these statements below history too. They stay as written:
 - *Decision*, the holders `scripts/deploy.sh` and `gitops-deploy.service`, and "a deploy
   targeting the Pi takes it too": H7.53 deleted both holders. H7.55 deleted the playbooks,
   and H7.56 removed ansible-core, so nothing deploys to the Pi from this checkout. The Pi
-  installs its own package ([ADR-0013](0013-daniel-pi-stays-on-docker.md)).
+  installs its own package ([daniel-pi on Docker](0013-daniel-pi-stays-on-docker.md)).
 - *Consequences*, "`scripts/deploy.sh` uses the same contract" and "`--check` runs
   unlocked": H7.53 deleted `deploy.sh` and its `--check` and `--dry-run` flags.
 - *Consequences*, the deployer timeout test that computed the largest legal `-w`: H7.53
   deleted it with the deployer.
 - *Governs*, the `# DECIDED: contention exits 75` marker in `gitops-deploy.service.j2`:
-  H7.53 deleted the template and its marker. H7.57 accepted ADR-0029, which records the
+  H7.53 deleted the template and its marker. H7.57 accepted [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md), which records the
   result.
 
 ## Context

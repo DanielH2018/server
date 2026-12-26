@@ -12,7 +12,7 @@ governs:
 ## Status
 
 Accepted on 2026-12-02. The operator approved the reorganisation that this record governs.
-It supersedes in part [ADR-0001](0001-mkdocs-site-with-generated-reference.md), whose
+It supersedes in part [This Docs Site](0001-mkdocs-site-with-generated-reference.md), whose
 *Decision* kept every hand-written page where it was.
 
 Amended on 2026-12-16. The operator approved listing generated pages outside the Reference
@@ -23,7 +23,7 @@ rejects a hand edit protects it. The *Decision* below still binds every hand-wri
 
 ## Context
 
-ADR-0001 left the hand-written pages flat under `docs/`. The nav named each page in place,
+[This Docs Site](0001-mkdocs-site-with-generated-reference.md) left the hand-written pages flat under `docs/`. The nav named each page in place,
 because moving one would break every reference to it in `CLAUDE.md`, the role docs and the
 skills. Nothing could find those references: the guards covered relative Markdown links,
 nav entries and line-numbered citations, and not a bare `docs/<page>.md` in prose, a

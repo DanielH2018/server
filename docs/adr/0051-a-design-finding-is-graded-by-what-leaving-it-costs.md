@@ -14,12 +14,12 @@ governs:
 Accepted on 2026-12-18. The operator chose option (b) of
 [#12649](https://github.com/DanielH2018/server/issues/12649): "Let's go with B for the design
 category." This record is the revisit that
-[ADR-0038](0038-design-is-checked-where-code-is-written.md) asks for, and it refines that
-record's reviewer category. ADR-0038's decision otherwise stands.
+[Design Checks While Writing Code](0038-design-is-checked-where-code-is-written.md) asks for, and it refines that
+record's reviewer category. The [Design Checks While Writing Code](0038-design-is-checked-where-code-is-written.md) record's decision otherwise stands.
 
 ## Context
 
-ADR-0038 gave the fan-out reviewer a `design` category, and set a revisit trigger: fewer than
+[Design Checks While Writing Code](0038-design-is-checked-where-code-is-written.md) gave the fan-out reviewer a `design` category, and set a revisit trigger: fewer than
 one `design` finding in five reaching the fix round over 50 reviewed batches.
 
 The review records on both hosts met that trigger. They were read on 2026-12-18 for #12649:
@@ -67,9 +67,9 @@ share that reached the fix round. The share is read from each record's `actionab
 
 Severity stays the one lever, so a design finding still has to clear the confidence floor.
 A reviewer that grades a local finding `medium` sends the fix round code it would not have
-touched. ADR-0038's rule that a `design` finding only takes code out bounds what that costs.
+touched. The [Design Checks While Writing Code](0038-design-is-checked-where-code-is-written.md) record's rule that a `design` finding only takes code out bounds what that costs.
 
-The rubric is prose in the reviewer's prompt, as ADR-0038's restriction is. Nothing checks
+The rubric is prose in the reviewer's prompt, as the [Design Checks While Writing Code](0038-design-is-checked-where-code-is-written.md) record's restriction is. Nothing checks
 how the reviewer applies it. The `design findings:` line is the measure.
 
 The rubric judges what the diff adds. A change whose approach is the wrong shape, as the

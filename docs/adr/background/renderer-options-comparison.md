@@ -4,8 +4,8 @@ Design comparison, written 2026-12-03 for
 [#10096](https://github.com/DanielH2018/server/issues/10096). It weighs three ways to change
 the cluster render: improve the Jinja renderer in place, move to Helm, or move to Python
 builders. Each was prototyped on karma, sonarr and authelia at base commit `9c106e8e7`.
-[ADR-0046](../0046-python-builders-render-the-cluster-manifests.md) records the ruling, and
-[ADR-0037](../0037-the-renderer-keeps-jinja-after-ansible.md) was an input to it.
+[Python Builds the Cluster Manifests](../0046-python-builders-render-the-cluster-manifests.md) records the ruling, and
+[The Renderer Keeps Jinja](../0037-the-renderer-keeps-jinja-after-ansible.md) was an input to it.
 
 ## How it was measured
 
@@ -126,7 +126,7 @@ Without the cost of the move, builders is the better end state:
 
 Builders still keeps Jinja for text payloads and host packages, and rule 5 for each payload
 template that names a secret. In place keeps text manifests, the full rule 5 proof and
-indentation as a class of bug, which ADR-0037 accepted.
+indentation as a class of bug, which [The Renderer Keeps Jinja](../0037-the-renderer-keeps-jinja-after-ansible.md) accepted.
 
 ## Migration cost
 

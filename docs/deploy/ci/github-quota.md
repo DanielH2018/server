@@ -6,7 +6,7 @@ the operator's own terminal. This page records what exhausts the quota, the desi
 contains a burst inside the session that caused it, and the slices that build it.
 
 **Status: accepted on 2026-11-14.**
-[ADR-0034](../../adr/0034-github-quota-is-budgeted-per-session-in-the-wrappers.md) records the
+[A GitHub API Budget per Session](../../adr/0034-github-quota-is-budgeted-per-session-in-the-wrappers.md) records the
 decision. The ledger records and refuses nothing.
 
 | Slice | What it delivers | State |

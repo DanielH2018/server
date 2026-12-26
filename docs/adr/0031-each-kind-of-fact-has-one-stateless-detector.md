@@ -16,13 +16,13 @@ said that earlier decisions were open to reversal, and ruled on the two question
 left open:
 
 1. The notice may block merges again, under the two thresholds that
-   [ADR-0023](0023-fact-support-is-a-diff-notice.md), *Status*, states.
+   [Fact Checks Are a Notice on Each Change](0023-fact-support-is-a-diff-notice.md), *Status*, states.
 2. A replica memory store becomes read-only. An outbox for memories written on a replica
    host is deferred until a count justifies it.
 
-Amends [ADR-0019](0019-fact-support-stops-at-the-repo-store.md): fact support covers
-`.claude/rules`, skills and agents as well as `CLAUDE.md`. ADR-0019's ruling on memory
-stands. Amends [ADR-0023](0023-fact-support-is-a-diff-notice.md): the notice stays
+Amends [Fact Checks Cover Only the Repo](0019-fact-support-stops-at-the-repo-store.md): fact support covers
+`.claude/rules`, skills and agents as well as `CLAUDE.md`. The [Fact Checks Cover Only the Repo](0019-fact-support-stops-at-the-repo-store.md) record's ruling on memory
+stands. Amends [Fact Checks Are a Notice on Each Change](0023-fact-support-is-a-diff-notice.md): the notice stays
 advisory until G9's measurement passes, and G9 records the flip in its own ADR.
 
 G9's measurement ran on 2026-11-13 and failed its first threshold: 3 of the 48 moved rows
@@ -125,7 +125,7 @@ deleted at the next sync without a message. G8 makes it fail at once and names t
 |---|---|
 | A claim state computed from git history, attested at the last edit | A text diff cannot show that a reader checked a sentence |
 | A changed-since-written state for memory, read from the `modified` key | The same inference, on a baseline nobody maintains |
-| Memory checked by this repo's facts library | A dotfiles hook cannot import it inside its time budget, and ADR-0019 assigns the check to `memory-upkeep.py` |
+| Memory checked by this repo's facts library | A dotfiles hook cannot import it inside its time budget, and [Fact Checks Cover Only the Repo](0019-fact-support-stops-at-the-repo-store.md) assigns the check to `memory-upkeep.py` |
 | A debt register, a frozen baseline, a reopen marker | They exist only to manage stored or inferred state |
 | State lines injected when a session reads a doc | It needs the state model, several hooks and a cache |
 | A private git repository for memory | Eight findings for a 47-file store, and it makes unattended sessions on a replica host writers |

@@ -10,15 +10,15 @@ governs: []
 
 ## Status
 
-Superseded by [ADR-0052](0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md) on
-2026-12-22. ADR-0052 keeps the Pi out of the cluster and takes Docker off it. The decision was
+Superseded by [daniel-pi Runs WireGuard Without Docker](0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md) on
+2026-12-22. [daniel-pi Runs WireGuard Without Docker](0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md) keeps the Pi out of the cluster and takes Docker off it. The decision was
 accepted on 2026-08-01, with
-[ADR-0002](0002-k3s-over-docker-compose-for-the-cluster-nodes.md).
+[k3s Runs the Cluster](0002-k3s-over-docker-compose-for-the-cluster-nodes.md).
 
 Amended 2026-10-28: the Pi's services ship in its host package, and `ansible/roles/containers/`
 is retired (*Amendment* below).
 
-Amended by [ADR-0029](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
+Amended by [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
 2026-11-12. The amendment's line "`-e target=daniel-pi` stays for the setup plays" no longer
 holds: the setup plays are deleted. The Pi's setup plane ships in `homelab-daniel-pi`,
 `homelab-docker-engine.service` moves the Docker engine, and nothing reaches the Pi over SSH
@@ -35,7 +35,7 @@ H7.53 to H7.57 make these statements below history. They stay as written:
 - *Amendment*, "`-e target=daniel-pi` stays for the setup plays" and "`initial_setup.yml`
   and the Docker engine upgrade still reach the Pi over SSH": H7.55 deleted
   `initial_setup.yml` and the setup roles, and H7.56 removed ansible-core and the Pi's empty
-  `containers_list` key. H7.57 accepted ADR-0029, which records the result.
+  `containers_list` key. H7.57 accepted [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md), which records the result.
 
 ## Context
 

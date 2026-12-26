@@ -12,10 +12,10 @@ governs: []
 
 Accepted.
 
-Amended by [ADR-0023](0023-fact-support-is-a-diff-notice.md). The lock is retired by a
+Amended by [Fact Checks Are a Notice on Each Change](0023-fact-support-is-a-diff-notice.md). The lock is retired by a
 measured replacement, not by this record's criterion.
 
-Amended by [ADR-0031](0031-each-kind-of-fact-has-one-stateless-detector.md). Fact support
+Amended by [One Check per Kind of Fact](0031-each-kind-of-fact-has-one-stateless-detector.md). Fact support
 also covers `.claude/rules`, skills and agents. This record's ruling on memory stands.
 
 ## Context
@@ -84,4 +84,4 @@ this record is the only tracked trace of it.
 
 None. The decision is a scope, and no single line enforces it.
 `relations.py` held the four remaining statuses until
-[ADR-0023](0023-fact-support-is-a-diff-notice.md) retired them with the lock.
+[Fact Checks Are a Notice on Each Change](0023-fact-support-is-a-diff-notice.md) retired them with the lock.

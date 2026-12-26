@@ -14,14 +14,14 @@ Accepted. The operator approved starting slice D1 on 2026-10-12, when this recor
 `Proposed`. The last pull request of slice D6 (D6.21) completed it from what D5 and D6 paid
 and set it to `Accepted`.
 
-This record supersedes [ADR-0010](0010-pull-based-gitops-over-argo-and-flux.md), whose status
+This record supersedes [A Homemade Deployer over Argo CD and Flux](0010-pull-based-gitops-over-argo-and-flux.md), whose status
 reads `Superseded by ADR-0020`. The operator ruled on 2026-11-06, in the session that orchestrates slice D6, to approve this
-record and to amend ADR-0012 and ADR-0017. Each of those two carries a dated *Amendment*
-section that names the statements this record overtakes. ADR-0011 stays unchanged.
+record and to amend [A Deploy Waits for Healthy Pods](0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md) and [Separate Locks for the Tree and Each Service](0017-the-tree-lock-guards-the-tree-not-the-cluster.md). Each of those two carries a dated *Amendment*
+section that names the statements this record overtakes. [One Lock for Every Git Tree Write](0011-one-lock-serialises-every-deploy-path.md) stays unchanged.
 
 ## Context
 
-[ADR-0010](0010-pull-based-gitops-over-argo-and-flux.md) kept the homelab's own pull-based
+[A Homemade Deployer over Argo CD and Flux](0010-pull-based-gitops-over-argo-and-flux.md) kept the homelab's own pull-based
 deployer and deferred Flux. It rested on three premises: the deployer's decision logic had no
 controller-native equivalent, Ansible had to stay the renderer and the secret plane, and
 `daniel-box` had little memory to spare.
@@ -31,10 +31,10 @@ section *Cluster deploy plane*. The deployer's decision logic grew from 1,928 to
 Five path narrowings exist "because a path moved while the rendered bytes did not"
 ([#2810](https://github.com/DanielH2018/server/issues/2810)). Flux decrypts age natively.
 `daniel-box` read 44% to 54% memory in slice D1's readings of 2026-10-11 and 2026-10-12,
-where ADR-0010 recorded 65%. These figures are context for the decision at the time, not live
+where [A Homemade Deployer over Argo CD and Flux](0010-pull-based-gitops-over-argo-and-flux.md) recorded 65%. These figures are context for the decision at the time, not live
 settings.
 
-On 2026-10-12 the operator was asked whether to approve starting D1, which ADR-0010 deferred.
+On 2026-10-12 the operator was asked whether to approve starting D1, which [A Homemade Deployer over Argo CD and Flux](0010-pull-based-gitops-over-argo-and-flux.md) deferred.
 The answer was:
 
 > The Target Architecture docs are the source of truth
@@ -58,7 +58,7 @@ holds through the `DEPLOY_HOLD` repository variable.
 
 The GitOps deployer keeps the host plane. It applies a setup-role change as
 `initial_setup.yml --tags <role>` until slice H7 retires it. `daniel-pi` stays on Docker
-([ADR-0013](0013-daniel-pi-stays-on-docker.md)).
+([daniel-pi on Docker](0013-daniel-pi-stays-on-docker.md)).
 
 ## Consequences
 
@@ -185,8 +185,8 @@ on 2026-10-12.
 - The deployer's setup arm, its fast-forward and `deploy_ui` stay until slice H7.
 - `hold_sha` covers the host plane only, and `DEPLOY_HOLD` covers the cluster.
 
-**ADR-0012 and ADR-0017 differ from the tree, and each carries an *Amendment* section.** The
-operator ruled on 2026-11-06 that ADR-0011 stays unchanged, because its decision, one lock on
+**[A Deploy Waits for Healthy Pods](0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md) and [Separate Locks for the Tree and Each Service](0017-the-tree-lock-guards-the-tree-not-the-cluster.md) differ from the tree, and each carries an *Amendment* section.** The
+operator ruled on 2026-11-06 that [One Lock for Every Git Tree Write](0011-one-lock-serialises-every-deploy-path.md) stays unchanged, because its decision, one lock on
 every path that writes the git tree, still holds for the host plane.
 
 ## Governs

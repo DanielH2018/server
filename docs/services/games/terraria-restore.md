@@ -56,7 +56,7 @@ An image is a candidate when the repro below, run against that image, produces z
      `tests/k8s/edge/test_netpol_probe_targets.py`.
 
    This grep lists every such text on the revert branch. The deploy-ui tests' synthetic
-   `"issue #822"` reason is test data and stays. The revert conflicts on ADR 0033's Terraria
+   `"issue #822"` reason is test data and stays. The revert conflicts on the [Game Servers Are Started from the Deploy Page](../../adr/0033-game-server-replicas-are-runtime-state.md) record's Terraria
    bullet; resolve the conflict by keeping the bullet that links this page:
 
    ```bash

@@ -27,7 +27,7 @@ defaults are cluster configuration, which ships only through the same hand-run p
 
 The [target architecture](../archive/design.md) (*Host plane*) fixes
 system-upgrade-controller (SUC) as the upgrade mechanism for k3s, and Flux as the deploy
-plane ([ADR-0020](0020-flux-applies-the-cluster-from-a-promoted-artifact.md)). Slice H6
+plane ([Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md)). Slice H6
 weighs no other k3s upgrade mechanism. This ADR does not decide whether to use SUC. It
 records the operator's approval to reverse the "nothing automated" rule, and the limits
 under which the reversal is safe.

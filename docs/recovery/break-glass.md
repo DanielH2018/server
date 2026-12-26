@@ -422,7 +422,7 @@ one. Then every value in those files needs rotating, by item 11's *A lost or exp
 
 ### The offline vault export
 
-The `vaultwarden-data` backup goes to R2, which carries no object lock (ADR 0007), and its
+The `vaultwarden-data` backup goes to R2, which carries no object lock ([Daily Backups to R2, Weekly to B2](../adr/0007-backup-tiering-r2-daily-b2-weekly.md)), and its
 restore needs the cluster. The operator therefore keeps a password-protected export of the
 vault outside the lab. *Scenario: the password vault is unreachable* imports it. This page does
 not say where the export is kept. Every step is **operator-only**:
@@ -444,7 +444,7 @@ another password manager.
 ## Rebuild a host, never restore a disk image
 
 To bring a lost host back, rebuild it with `hosts/bootstrap-host.sh`. A whole-disk image
-taken before that host moved to its package (ADR 0029) is not a supported restore path.
+taken before that host moved to its package ([Each Host Has Its Own Package](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md)) is not a supported restore path.
 
 Such an image brings back the Ansible-era files, and nothing removes them. Reconcile reports
 no drift for them. The files are:
@@ -774,7 +774,7 @@ Check these before you start:
     Then prove the backup VPN, which is **operator-only**. Follow *Prove the path from outside the
     LAN* in `docs/edge/wireguard-private-homelab-access.md`, with a client config from before the
     rebuild. The encrypted secrets hold the keys, so nothing is restored by hand
-    ([ADR-0052](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md)).
+    ([daniel-pi Runs WireGuard Without Docker](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md)).
 11. To retire the old key after acceptance, remove it from the Pi's line, run step 5's
     commands, and merge through a PR. Item 12 says when a lost or exposed card also
     means rotating the file's values.
@@ -1074,9 +1074,9 @@ because no session holds a credential that can read versions, change a bucket or
 key. No part of it has been drilled.
 
 What survives depends on the locks
-[ADR-0041](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) sets.
+[Locked Backup Buckets](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) sets.
 The operator applies them by hand, in
-[Bucket immutability](../adr/background/longhorn-backup-tiering.md#bucket-immutability-adr-0041) steps 2, 2b and 3
+[Bucket immutability](../adr/background/longhorn-backup-tiering.md#bucket-immutability) steps 2, 2b and 3
 ([#9699](https://github.com/DanielH2018/server/issues/9699)), so check that they exist
 before you count on them:
 
@@ -1109,7 +1109,7 @@ The B2 lock covers the older blocks too. A Longhorn backup uploads only the bloc
 changed, so a recent backup still needs base blocks that are months old. The daily sweep renews
 the lock of every current object, whatever its age: on 2026-12-25 it renewed all 1,185. The
 locks lapse 7 days after the sweep stops, and a backup that lost a base block fails its restore
-even though its `.cfg` survived. ADR-0041's *Consequences* has the detail.
+even though its `.cfg` survived. The [Locked Backup Buckets](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) record's *Consequences* has the detail.
 
 1. To stop further deletes, revoke the key that did them before you restore anything. In the
     Backblaze console (kit item 5), delete the Longhorn application key; in the Cloudflare
@@ -1465,7 +1465,7 @@ what each source records — not what "should" have happened.
 | Planned shutdown of the whole lab (*a planned shutdown of the whole lab*) | **Partly, once.** On 2026-12-25 the operator powered both nodes off together with `systemctl poweroff`, and all 48 attached volumes were healthy about 6 minutes after the boots. Not drilled: the wake hold, which was left off to test the wake. The UPS chain's `upsmon -c fsd` drill ran once, on 2026-11-08 (FSD at 12:58:23): both hosts powered off, and neither returned until #7628's firmware change, which no run has re-proved. | `hosts/components/host-maintenance/templates/homelab-reboot.j2`; `k8s/roles/nut/CLAUDE.md`; [#7415](https://github.com/DanielH2018/server/issues/7415) |
 | daniel-pi waking the nodes, after a power cut or by hand (*power returns after both nodes went down*) | **Partly, once.** On 2026-12-25 the operator unplugged the signal device, powered both nodes off and plugged it in again. The Pi recorded the outage and sent each node one wake, and each booted within 22 seconds of it. A packet sent by hand woke daniel-server on 2026-12-23. Not drilled: a real loss of mains, and a wake after the UPS chain's own shutdown. | `hosts/components/pi-power-wake/CLAUDE.md`; [#13341](https://github.com/DanielH2018/server/issues/13341); [#12756](https://github.com/DanielH2018/server/issues/12756) |
 | The return after a power cut, and the damaged-image fix (*power returns after both nodes went down*) | **Partly, once.** On 2026-12-15 the operator powered both servers off by hand, a planned shutdown that cut power hard, and daniel-box was down from 15:39 to 20:12 UTC. The operator deleted the four failing pods and ran `crictl rmi` for their images on daniel-box, and every replacement recovered. The replacements ran on daniel-server, so a fresh pull on the node that held the damaged image is untested. | [#12157](https://github.com/DanielH2018/server/issues/12157) |
-| Recovery from a deleted or emptied backup store (*a backup store was deleted or emptied*) | **No.** ADR-0041 is Accepted, and its scratch-bucket step 1 passed on 2026-11-21 ([#9699 comment](https://github.com/DanielH2018/server/issues/9699#issuecomment-7065073692)). No run has un-hidden B2 versions or restored from them. | [ADR-0041](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md); [#9699](https://github.com/DanielH2018/server/issues/9699) |
+| Recovery from a deleted or emptied backup store (*a backup store was deleted or emptied*) | **No.** [Locked Backup Buckets](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) is Accepted, and its scratch-bucket step 1 passed on 2026-11-21 ([#9699 comment](https://github.com/DanielH2018/server/issues/9699#issuecomment-7065073692)). No run has un-hidden B2 versions or restored from them. | [Locked Backup Buckets](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md); [#9699](https://github.com/DanielH2018/server/issues/9699) |
 | Full total-loss sequence end to end (etcd + Longhorn + redeploy, in order, on hardware with nothing pre-existing) | **No.** Each piece above has partial or full drill coverage on its own; the sequence has not been run together. | inferred from the above — no doc claims otherwise |
 
 ## Annual drill

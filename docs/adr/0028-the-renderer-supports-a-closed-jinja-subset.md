@@ -25,7 +25,7 @@ intended.
 ## Decision
 
 The cluster render accepts the constructs and the variable semantics below, and nothing else.
-Since ADR-0046's builders took the manifests ([#11187](https://github.com/DanielH2018/server/issues/11187)), the subset governs the text payloads a
+Since the [Python Builds the Cluster Manifests](0046-python-builders-render-the-cluster-manifests.md) record's builders took the manifests ([#11187](https://github.com/DanielH2018/server/issues/11187)), the subset governs the text payloads a
 builder embeds and the role defaults' expressions; no cluster manifest is a Jinja template.
 `scripts/renderer/renderer_lib/dialect.py` holds the list. `renderer_env` refuses any other
 filter, test or lookup with an error that names it, and a census holds every template and variable
@@ -129,7 +129,7 @@ key that does not resolve still fails the render.
 **Amended 2026-12-21 (#12773):** the render keys are gone. A role's builder states what they
 held (`docs/deploy/homelab-render.md`, *A role's builder*).
 
-**Amended 2026-11-25 (ADR-0042):** a k8s render merges no `host_vars` file, so the third layer
+**Amended 2026-11-25 ([Variables Live with What They Describe](0042-each-variable-lives-with-what-it-describes.md)):** a k8s render merges no `host_vars` file, so the third layer
 is gone. `hosts` also carries `render_gid` and `claude_code_triage_enabled`.
 
 A value resolves after the layers merge, so a default that names a variable reads the winning

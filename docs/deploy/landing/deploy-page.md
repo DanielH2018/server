@@ -666,7 +666,7 @@ some down) or `missing`.
 Deployment the game lists, together
 (`hosts/components/deploy-ui/tests/test_deploy_ui_game_control.py::test_start_and_stop_scale_every_deployment_of_the_game_is_clean`).
 `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_game_control.py:GameControl`
-owns the games' reads and writes, and `App` routes to it as `App.games`. No template renders those counts (ADR-0033), so Flux leaves
+owns the games' reads and writes, and `App` routes to it as `App.games`. No template renders those counts ([Game Servers Are Started from the Deploy Page](../../adr/0033-game-server-replicas-are-runtime-state.md)), so Flux leaves
 them where the panel sets them.
 
 - **Each write is a PATCH to the Deployment's `/scale` path, through `curl`.** The token is the

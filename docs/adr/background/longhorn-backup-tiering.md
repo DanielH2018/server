@@ -41,7 +41,7 @@ Four volumes moved to Cloudflare R2 on 2026-08-15 (`5ef0dc8e`) so the TLS materi
 store and the two home-automation stores survive a B2 account-level failure — cap, billing,
 or key revocation — that would take the whole B2 target with it. The Airflow warehouse
 (`airflow-postgres-data`) joined them on 2026-11-20 through its entry's `r2_backup_claims`:
-it holds daily history its sources discard within a week (ADR 0007). Restoring them means
+it holds daily history its sources discard within a week ([Daily Backups to R2, Weekly to B2](../0007-backup-tiering-r2-daily-b2-weekly.md)). Restoring them means
 selecting the `r2` target, not `default`; see
 [`longhorn-disaster-recovery.md`](../../recovery/longhorn-disaster-recovery.md).
 
@@ -321,7 +321,7 @@ the drain's `b2_list_file_versions` above, one level up.
 **The operator can take the saving early, at the cost of the recovery week.** The operator
 ruled on 2026-12-07 that a hidden version may be deleted before the lifecycle rule removes it.
 `scripts/backup/purge_hidden_versions.py` deletes every version of each Longhorn name whose current
-version is a hide marker. A hidden block is still under its ADR-0041 governance retention for
+version is a hide marker. A hidden block is still under its [Locked Backup Buckets](../0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) governance retention for
 up to 7 days, so the delete bypasses it, and only the operator's master key holds
 `bypassGovernance`. A purged prune cannot be undone. The dry run splits the billed total
 into current, hidden, superseded and outside-the-prefix bytes, so it shows whether a purge
@@ -337,9 +337,9 @@ uv run python scripts/backup/purge_hidden_versions.py
 
 If the hidden bytes explain the excess, run it again with `--apply`.
 
-## Bucket immutability (ADR-0041)
+## Bucket immutability
 
-[ADR-0041](../0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) locks the B2 weekly bucket
+[Locked Backup Buckets](../0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) locks the B2 weekly bucket
 with per-object Object Lock retentions and the R2 etcd snapshots with a bucket lock rule. It
 leaves the R2 daily tier unlocked. The B2 bucket has file lock enabled and **no default
 retention**: the daily sweep sets each object's retention. monitor-bridge's `b2_object_lock`
@@ -427,7 +427,7 @@ the only thing that sets a lock, and it is blocked until the key it reads holds
 `writeFileRetentions`. A green `b2_object_lock` row means the bucket is set up, not that any
 object is locked. The sweep reads the Longhorn key: the operator chose it over a separate
 sweep key on 2026-11-22 ([#9787](https://github.com/DanielH2018/server/issues/9787)), and
-ADR-0041's *`writeFileRetentions` lets a leaked key lock objects for good* records the cost.
+the [Locked Backup Buckets](../0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) record's *`writeFileRetentions` lets a leaked key lock objects for good* records the cost.
 So step 2b is step 2a with `writeFileRetentions` added to the new key's list: one key and one
 rotation. The new key must not hold `bypassGovernance`.
 
@@ -464,7 +464,7 @@ however old their upload.
   `b2_object_lock` row does not read the sweep, because the pod cannot read daniel-box's
   journal and the checks already own that signal.
 
-Longhorn's `full-backup-interval` was the other candidate, and ADR-0041 records why it was
+Longhorn's `full-backup-interval` was the other candidate, and [Locked Backup Buckets](../0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) records why it was
 rejected: a full backup re-uploads every block as a new version, and the replaced versions
 stay billed for a week, so the bucket would carry about two copies of the referenced set
 against the 10 GB free tier.
@@ -590,7 +590,7 @@ The longhorn-reconcile job leaves the old volume alone meanwhile. The volume sit
 `no-backup` group, and the job takes a claim out of it only when the live claim is on
 `longhorn` (`k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py:desired_labels`). Nothing
 is uploaded from the old 2 MiB-block volume. The recreated volume takes the 16 MiB block size
-(ADR 0008).
+([16 MiB Longhorn Blocks](../0008-16-mib-longhorn-blocks.md)).
 
 The Obsidian clients keep their own copies of the vault throughout. Sync pauses while
 `livesync` is at zero replicas, and the clients push what they changed once it is back.

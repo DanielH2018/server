@@ -685,7 +685,7 @@ Each batch unit also carries its own runaway limits on memory, swap and PIDs, se
 `systemd_run_command` in `scripts/dev/fanout_lib/launch.py`. The memory limit is a multiple of
 the reservation, so a batch that placement priced as normal never reaches it. A batch that
 does reach it is OOM-killed alone, and `status` prints its line as `failed … result=oom-kill`.
-[ADR-0027](../../adr/0027-fanout-batches-stay-on-host-cgroups.md) records why the limits sit on host
+[Claude Batches Run on the Hosts](../../adr/0027-fanout-batches-stay-on-host-cgroups.md) records why the limits sit on host
 cgroups rather than on k8s pods.
 
 `clean` records each removal in the manifest, because the act destroys its own evidence: the
@@ -1405,7 +1405,7 @@ holds the pipeline's internals, which the orchestrator takes no action on.
 
 **Thresholds.** The reviewer returns each finding with a severity and a confidence. A `design`
 finding names code the change added that the repo would not miss, and its fix only takes code
-out ([ADR-0038](../../adr/0038-design-is-checked-where-code-is-written.md)). A `correctness`
+out ([Design Checks While Writing Code](../../adr/0038-design-is-checked-where-code-is-written.md)). A `correctness`
 finding keeps its severity when the change admits the gap
 ([*What the saved reviews showed*](../review/reviewer-eval.md#what-the-saved-reviews-showed)). A
 finding of severity medium or worse, or a test the reviewer marks vacuous at any severity, resumes
@@ -1448,7 +1448,7 @@ Three facts from that protocol shape the skill:
   (`scripts/dev/fanout_lib/batch_holds.py:DECIDED: a server batch stays claimed`).
 - **A landing takes no tree lock.** No local script applies a k8s workload: `promote` and Flux
   do, and `land.sh` only waits on them
-  ([ADR-0017](../../adr/0017-the-tree-lock-guards-the-tree-not-the-cluster.md)). So two agents landing
+  ([Separate Locks for the Tree and Each Service](../../adr/0017-the-tree-lock-guards-the-tree-not-the-cluster.md)). So two agents landing
   disjoint services proceed together. A `land.sh` exit 75 is a resume point to retry, not a
   failure to report.
 - **Width follows memory headroom, not a count.** `scripts/dev/fanout.py place` reads the

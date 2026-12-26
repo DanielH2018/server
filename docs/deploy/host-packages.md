@@ -295,7 +295,7 @@ before an enable of UFW applies it.
 - **To change a file another package owns, use the first of these that fits:** a drop-in directory
   the program reads; the line arm, for a conffile or a file no package owns; a homelab copy that a
   unit drop-in names. Never ship the owned path, because `dpkg` then refuses the unpack and every
-  later update stops. Never divert it (ADR-0029).
+  later update stops. Never divert it ([Each Host Has Its Own Package](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md)).
 - **The arms delete nothing they did not record.** The users arm expires a user that leaves the
   list with `usermod --expiredate 1` and never deletes one, and clears the date when a later
   list declares the user again. The libvirt arm removes only a name

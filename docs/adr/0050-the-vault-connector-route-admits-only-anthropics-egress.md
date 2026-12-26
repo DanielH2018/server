@@ -17,7 +17,7 @@ outbound ranges.
 
 ## Context
 
-[ADR-0043](0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md) put the vault on a
+[Claude Can Read the Obsidian Vault](0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md) put the vault on a
 public route with no Authelia middleware, because claude.ai's connector cannot pass
 forward-auth. The app checks every token itself: Authelia's signature, the `vault-mcp`
 client and the operator's pinned `sub`. Any internet address could still reach the app and

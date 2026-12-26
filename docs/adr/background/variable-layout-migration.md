@@ -1,7 +1,7 @@
 # Where Variables Live
 
 The order of work for
-[ADR-0042](../0042-each-variable-lives-with-what-it-describes.md), which dissolves `inventory/`.
+[Variables Live with What They Describe](../0042-each-variable-lives-with-what-it-describes.md), which dissolves `inventory/`.
 The record holds the reasons. This page holds the steps, and each one can land and stop.
 
 ## Before step 1
@@ -75,7 +75,7 @@ render does not reach a branch that is off, so the whole suite runs too.
 ### Step 3: gates and installed readers accept both layouts
 
 No file moves. A host package installs after its merge, so each reader must be live before the
-move. The order is ADR-0030's. As built:
+move. The order is the one in [The Ansible Folder Is Renamed](../0030-the-ansible-tree-is-renamed-for-what-it-holds.md). As built:
 
 | Reader | Change | Fails if late |
 |---|---|---|

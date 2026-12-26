@@ -20,7 +20,7 @@ The operator chose daniel-box as the source on 2026-10-01. The copy is one-way a
   leaves there, directories included, so a session's write fails at once with
   `EACCES: permission denied`. Before 2026-11-14 the write succeeded, and the next run replaced
   or deleted the file without a message
-  ([ADR-0031](../../adr/0031-each-kind-of-fact-has-one-stateless-detector.md)). A lesson learned on
+  ([One Check per Kind of Fact](../../adr/0031-each-kind-of-fact-has-one-stateless-detector.md)). A lesson learned on
   daniel-server belongs in daniel-box's store, a `CLAUDE.md` rule or a `findings.py` issue.
 
 The read-only target needs no second step. rsync, running as the files' owner, adds the

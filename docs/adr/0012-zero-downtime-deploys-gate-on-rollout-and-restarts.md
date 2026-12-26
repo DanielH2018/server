@@ -19,7 +19,7 @@ the two gates below describe only the Ansible path. A flux-owned tag gates on th
 which the second paragraph of *Decision* describes. The rationale is unchanged: applying is
 not shipping, and an unreadable signal fails closed.
 
-Amended by [ADR-0029](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
+Amended by [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
 2026-11-12. The decision stands for the Flux path: the soak Job and `promote.py verify` gate
 every k8s deploy. Slices H7.53 to H7.57 removed the Ansible path, so these statements are
 history. They stay as written:
@@ -30,13 +30,13 @@ history. They stay as written:
   gates survive as the soak Job's floor and as `probe.py health`, which `land.sh` runs after
   a promotion.
 - *Context*, "An Ansible deploy applies manifests and returns": no Ansible deploy runs.
-- The ADR-0020 amendment's "`deploy.sh` refuses a k8s tag with exit 5" and *Consequences*'
+- The [Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md) amendment's "`deploy.sh` refuses a k8s tag with exit 5" and *Consequences*'
   "`--detach` returning is not a verified deploy": H7.53 deleted `deploy.sh`, its
   `--detach` flag and the `refuse_k8s_tags` check. A host change ships in the host's package
-  (ADR-0029), and no setup-plane deploy is left to detach.
+  ([Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md)), and no setup-plane deploy is left to detach.
 - *Governs*, "the shared rollout tasks" and `k8s/roles/manifests/files/flux_soak.py`:
-  the soak Job's script is `scripts/renderer/job_files/flux_soak.py`, as the ADR-0020
-  amendment says. H7.57 accepted ADR-0029, which records the result.
+  the soak Job's script is `scripts/renderer/job_files/flux_soak.py`, as the [Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md)
+  amendment says. H7.57 accepted [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md), which records the result.
 
 Amended on 2026-12-24. The operator ruled that the soak Job waits past W only while an alert
 that can fail it is pending. W had been the longest hold among the changed services, up to
@@ -121,10 +121,10 @@ returned 5xx for 17 minutes.
 **`--detach` returning is not a verified deploy.** It backgrounds the rollout wait, which is
 most of the deploy.
 
-## Amendment 2026-11-06: ADR-0020 supersedes this record in part
+## Amendment 2026-11-06: Flux replaces part of this
 
-The operator approved [ADR-0020](0020-flux-applies-the-cluster-from-a-promoted-artifact.md) and
-this note on 2026-11-06. The decision text above stays as accepted. ADR-0020 overtakes the
+The operator approved [Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md) and
+this note on 2026-11-06. The decision text above stays as accepted. [Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md) overtakes the
 statements below, because every k8s `containers_list` entry is Flux-owned and
 `ansible/deploy.yml` holds no k8s play.
 

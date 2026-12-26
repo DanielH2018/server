@@ -14,12 +14,12 @@ server-side, with prune and wait. No other path applies a k8s workload,
 and a bad change reverts through `promote` or holds through the `DEPLOY_HOLD` repository
 variable.
 
-- Decision: [ADR-0020](../0020-flux-applies-the-cluster-from-a-promoted-artifact.md).
+- Decision: [Flux Deploys the Cluster](../0020-flux-applies-the-cluster-from-a-promoted-artifact.md).
 - The renderer and the Jinja subset it supports:
-  [ADR-0028](../0028-the-renderer-supports-a-closed-jinja-subset.md) and
+  [A Limited Jinja for Templates](../0028-the-renderer-supports-a-closed-jinja-subset.md) and
   [the render contract](../../deploy/homelab-render.md).
 - The cluster's own SOPS file and age key:
-  [ADR-0022](../0022-the-cluster-decrypts-its-own-file-with-its-own-key.md).
+  [The Cluster Decrypts Its Own Secrets](../0022-the-cluster-decrypts-its-own-file-with-its-own-key.md).
 - How a change reaches the cluster: [Flux deploy plane](../../deploy/flux-deploy-plane.md),
   [Deploying](../../deploy/deploying.md) and [Landing](../../deploy/landing/landing.md).
 
@@ -31,7 +31,7 @@ textfile metric, `blackbox_exporter` runs the ingress probes, and the `loki-home
 the log rules. monitor-bridge is an exporter for the checks that only it can read. A
 `Watchdog` rule always fires to Healthchecks.io, so an Alertmanager outage still pages.
 
-- Decision: [ADR-0026](../0026-one-alert-plane-on-prometheus-and-alertmanager.md).
+- Decision: [One Alert System](../0026-one-alert-plane-on-prometheus-and-alertmanager.md).
 - The checks monitor-bridge still owns: [Monitor Bridge Checks](../../monitoring/observability/monitor-bridge-checks.md).
 - The off-site deadman: [Healthchecks.io Missed-Run Alerts](../../monitoring/alerting/healthchecks-io-deadman.md).
 
@@ -43,10 +43,10 @@ builds only a master commit with a green CI verdict. `dpkg` removes a file the p
 shipping, and the reconcilers in `homelab-reconcile` own the state `dpkg` cannot. The Pi's
 Compose services ship in its own package. system-upgrade-controller upgrades k3s.
 
-- Decision: [ADR-0029](../0029-each-host-is-configured-by-its-own-package-not-ansible.md).
+- Decision: [Each Host Has Its Own Package](../0029-each-host-is-configured-by-its-own-package-not-ansible.md).
 - What the builder trusts:
-  [ADR-0021](../0021-the-host-package-builder-trusts-master-plus-green-ci.md).
-- k3s upgrades: [ADR-0025](../0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md)
+  [What the Host Package Builder Trusts](../0021-the-host-package-builder-trusts-master-plus-green-ci.md).
+- k3s upgrades: [How k3s Is Upgraded and Restarted](../0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md)
   and [the k3s upgrade runbook](../../recovery/upgrades/k3s-upgrade.md).
 - Packages, components and bring-up: [Host Packages](../../deploy/host-packages.md) and
   [Setting Up a New Host](../../recovery/host-bring-up.md).
@@ -57,7 +57,7 @@ Compose services ship in its own package. system-upgrade-controller upgrades k3s
 `docs/reference/`, in `# DECIDED:` markers and in `--help` text. A non-blocking CI notice lists
 the `CLAUDE.md` sections that cite code a PR changed.
 
-- Decision: [ADR-0023](../0023-fact-support-is-a-diff-notice.md).
+- Decision: [Fact Checks Are a Notice on Each Change](../0023-fact-support-is-a-diff-notice.md).
 - The generated pages: [Reference](../../reference/services.md) and
   [Decisions](../../reference/decisions.md).
 
@@ -70,5 +70,5 @@ a live page. The git tag `archive-2026-12` holds every plan, and
 [the archive index](../../archive/README.md#plans-that-left-the-tree) says how to search it.
 
 The docs-guard slices G6 to G11 ran past the migration's end.
-[ADR-0031](../0031-each-kind-of-fact-has-one-stateless-detector.md) opened them on
+[One Check per Kind of Fact](../0031-each-kind-of-fact-has-one-stateless-detector.md) opened them on
 2026-11-13, and G11, the last, closed on 2026-12-16.

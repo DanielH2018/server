@@ -14,7 +14,7 @@ Accepted. The operator ruled on 2026-11-20, on
 [#8511](https://github.com/DanielH2018/server/issues/8511), with the B2 half resting on a
 premise the source reading could not confirm: that B2 accepts Longhorn's version-less delete
 of a locked version. Step 1 of
-[Bucket immutability](background/longhorn-backup-tiering.md#bucket-immutability-adr-0041) ran a real
+[Bucket immutability](background/longhorn-backup-tiering.md#bucket-immutability) ran a real
 Longhorn backup and backup deletion against a lock-enabled scratch bucket on 2026-11-21
 ([#9699](https://github.com/DanielH2018/server/issues/9699#issuecomment-7065073692)). The
 premise held, but the step also showed that the first draft's bucket default retention fails
@@ -46,7 +46,7 @@ Three shapes were on the table:
 
 The question that decided between them was whether a Longhorn prune tolerates an object it
 cannot delete. A prune that fails retries, and a retry storm against B2 is a known cost
-([ADR-0007](0007-backup-tiering-r2-daily-b2-weekly.md)).
+([Daily Backups to R2, Weekly to B2](0007-backup-tiering-r2-daily-b2-weekly.md)).
 
 **The spike, from the source.** Longhorn v1.13.0 pins backupstore `57b3845ad4ef`. Its S3
 driver deletes each object with one `DeleteObject` call that carries a `Key` and no

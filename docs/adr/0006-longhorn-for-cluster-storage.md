@@ -11,7 +11,7 @@ governs: []
 ## Status
 
 Accepted. Decided as part of the k3s migration
-([ADR-0002](0002-k3s-over-docker-compose-for-the-cluster-nodes.md)).
+([k3s Runs the Cluster](0002-k3s-over-docker-compose-for-the-cluster-nodes.md)).
 
 ## Context
 

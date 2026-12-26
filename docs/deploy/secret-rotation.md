@@ -547,7 +547,7 @@ instance of this discipline, and the history entry shows the retirement variant:
 - **HISTORY — `kopia_password`** was removed on 2026-08-13 (8edb11cd) and the kopia B2 repo it
   anchored was deleted after the first verified Longhorn-only nightly. The residual hidden
   object versions were hard-purged on 2026-08-14, so the value opens nothing
-  ([ADR-0014](../adr/0014-kopia-retired-longhorn-owns-the-b2-credentials.md)). It is the worked
+  ([Longhorn Replaces Kopia for Backups](../adr/0014-kopia-retired-longhorn-owns-the-b2-credentials.md)). It is the worked
   example of a pinned secret leaving the registry: the anchored data is destroyed first, and
   only then does the key go. The B2 account keys are a separate thing and still live: they are
   Longhorn's backup-target credential, renamed `kopia_b2_*` to `longhorn_b2_*` on 2026-09-09.
