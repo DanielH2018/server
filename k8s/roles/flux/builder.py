@@ -25,7 +25,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "components.yaml": components(ctx),
         "github-status-secret.yaml": [github_status_secret(ctx)],
         "networkpolicy.yaml": [prometheus_fence(ctx)],
-        "secret.yaml": [discord_secret(ctx), break_glass_key(ctx)],
+        "secret.yaml": [break_glass_key(ctx)],
     }
 
 
@@ -80,16 +80,6 @@ def github_status_secret(ctx: Context) -> Manifest:
             "githubAppPrivateKey": ctx["flux_github_app_private_key"],
         },
     )
-
-
-def discord_secret(ctx: Context) -> Manifest:
-    """The Secret the `discord` Provider takes its address from.
-
-    notification-controller reads a Provider's Secret through the API on each event, so a
-    rotated value needs no controller restart. The Provider object, which the read-only identity can read, holds no
-    webhook.
-    """
-    return _secret(ctx, "flux-discord", {"address": ctx["discord_alert_webhook"]})
 
 
 def break_glass_key(ctx: Context) -> Manifest:
@@ -210,14 +200,12 @@ def sync(ctx: Context) -> list[Manifest]:
         )
     else:
         homelab = _followed(ctx, "homelab", ctx["flux_artifact_tag"])
-    # While the lever is false the render drops `verify-drill`. No Kustomization reads it,
-    # and the `deploy-errors` Alert does not name it, so the signature drill posts nothing.
+    # While the lever is false the render drops `verify-drill`. No Kustomization reads it.
     drill = (
         [_followed(ctx, "verify-drill", "verify-drill")]
         if ctx["flux_verify_drill"]
         else []
     )
-    kustomizations = [{"kind": "Kustomization", "name": "*"}]
     return [
         homelab,
         # `settle` moves the `last-good` tag to each verified commit. No Kustomization
@@ -257,12 +245,6 @@ def sync(ctx: Context) -> list[Manifest]:
         ),
         _notification(
             ctx,
-            "Provider",
-            "discord",
-            {"type": "discord", "secretRef": {"name": "flux-discord"}},
-        ),
-        _notification(
-            ctx,
             "Alert",
             "commit-status",
             {
@@ -270,20 +252,9 @@ def sync(ctx: Context) -> list[Manifest]:
                 # info includes error events, so a failure reaches GitHub as a `failure`
                 # status too.
                 "eventSeverity": "info",
-                "eventSources": kustomizations,
+                "eventSources": [{"kind": "Kustomization", "name": "*"}],
             },
         ),
-        _notification(
-            ctx,
-            "Alert",
-            "deploy-errors",
-            {
-                "providerRef": {"name": "discord"},
-                "eventSeverity": "error",
-                "eventSources": [
-                    *kustomizations,
-                    {"kind": "OCIRepository", "name": "homelab"},
-                ],
-            },
-        ),
+        # DECIDED: no Alert posts to Discord (operator ruling, 2026-12-26). It posted every
+        # error at once, most of which the next retry cleared; `FluxNotReady` pages the rest.
     ]

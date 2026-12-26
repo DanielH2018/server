@@ -125,18 +125,6 @@ def test_verify_drill_renders_only_while_its_lever_is_on():
     }
 
 
-def test_deploy_errors_names_no_drill_source():
-    # fact: k8s/roles/flux/CLAUDE.md#The verify drill
-    docs = _sync_docs(flux_verify_drill=True)
-    alert = next(
-        d
-        for d in docs
-        if d["kind"] == "Alert" and d["metadata"]["name"] == "deploy-errors"
-    )
-    sources = {(s["kind"], s["name"]) for s in alert["spec"]["eventSources"]}
-    assert sources == {("Kustomization", "*"), ("OCIRepository", "homelab")}, sources
-
-
 def identity_admits(docs: list[dict], subject: str, issuer: str) -> bool:
     """Whether the OCIRepository `homelab` accepts a keyless signature from `subject`/`issuer`.
 

@@ -420,11 +420,7 @@ def test_no_controller_reads_the_notification_secrets_through_its_pod_spec():
     it. That holds only while no controller pod reads these Secrets, because
     notification-controller reads them through the API on each event."""
     secrets = _rendered_secret_names()
-    assert secrets == {
-        "flux-github-status",
-        "flux-discord",
-        "flux-break-glass-key",
-    }, secrets
+    assert secrets == {"flux-github-status", "flux-break-glass-key"}, secrets
     refs = pod_secret_refs(_flux_docs())
     assert set(refs) == CONTROLLERS, refs
     assert not any(names & secrets for names in refs.values()), refs
@@ -440,5 +436,5 @@ def test_pod_secret_refs_is_flagged_on_an_envfrom_secret():
     )
     deployment["spec"]["template"]["spec"]["containers"][0].setdefault(
         "envFrom", []
-    ).append({"secretRef": {"name": "flux-discord"}})
-    assert pod_secret_refs(docs)["notification-controller"] == {"flux-discord"}
+    ).append({"secretRef": {"name": "flux-github-status"}})
+    assert pod_secret_refs(docs)["notification-controller"] == {"flux-github-status"}
