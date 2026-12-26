@@ -11,9 +11,9 @@ Prometheus. `rule_problems` holds the role's rule files to these conventions:
   `"true"`;
 - every alert carries a `service` from one of three sources:
     - a literal label;
-    - the join shape (`service_from_mapping`): a `group_left(service)` join to a
-      workload-service recording rule, with a `label_replace` that maps a workload the join
-      misses to `service="unmapped"`;
+    - the join shape (`service_from_mapping`): a `group_left(service)` join to a recording rule
+      that maps a workload or a scrape job to its service, with a `label_replace` that maps
+      what the join misses to `service="unmapped"`;
     - its scrape job's targets (`service_from_job`). Every vector selector in the expression
       names one job by equality, every target of that job in the rendered `prometheus.yml`
       sets `service` in its `labels` (`service_jobs`), and every `exp_alerts` entry for the
@@ -67,10 +67,11 @@ MAX_GROUP_EVALUATIONS = 250_000
 
 SEVERITIES = frozenset({"critical", "warning", "info"})
 
-# The join takes `service` from a workload-service recording rule, with a fallback for an alert
-# whose workload the join misses; without it the alert is dropped.
+# The join takes `service` from a mapping's recording rule, with a fallback for an alert whose
+# workload or scrape job the mapping misses; without it the alert is dropped.
 SERVICE_JOIN = re.compile(
-    r"group_left\s*\(\s*service\s*\)\s*homelab:(?:deployment|daemonset|pod)_service:info\b"
+    r"group_left\s*\(\s*service\s*\)[\s(]*"
+    r"homelab:(?:deployment|daemonset|pod|scrape_job)_service:info\b"
 )
 SERVICE_FALLBACK = re.compile(r'"service"\s*,\s*"unmapped"\s*,\s*""\s*,\s*""')
 WATCHDOG = "Watchdog"
@@ -130,7 +131,7 @@ def names_a_metric(expr: str) -> bool:
 def service_from_mapping(expr: str) -> str | None:
     """Why an alert with no literal `service` fails to take one from its expression, or None.
 
-    Read lexically, like `names_a_metric`: the expression must join a workload-service
+    Read lexically, like `names_a_metric`: the expression must join a service mapping's
     recording rule with `group_left(service)` and map what the join misses to
     `service="unmapped"`.
     """
@@ -138,7 +139,7 @@ def service_from_mapping(expr: str) -> str | None:
         return "carries no service label, so no health gate reads it"
     if not SERVICE_FALLBACK.search(expr):
         return (
-            'takes service from a workload-service join with no service="unmapped" '
+            'takes service from a mapping join with no service="unmapped" '
             "fallback, so a missing mapping silences it"
         )
     return None
@@ -427,7 +428,7 @@ def rule_file_problems(
             else:
                 _job, why = service_from_job(expr, jobs or {})
                 reason = why and (
-                    "carries no service label, takes none from a workload-service join, "
+                    "carries no service label, takes none from a mapping join, "
                     f"and cannot take it from its scrape job: the expression {why}"
                 )
             if reason:

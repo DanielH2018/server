@@ -298,6 +298,18 @@ label_replace(
 """
 
 
+# The shape scrape-targets.yaml writes, with the fallback inside the join's right side.
+_MAPPED_JOB_EXPR = """
+(up == 0)
+* on(job) group_left(service)
+(
+    homelab:scrape_job_service:info
+  or on(job)
+    label_replace(group by (job) (up), "service", "unmapped", "", "")
+)
+"""
+
+
 def _take_service_from(expr):
     def edit(rules):
         rule = _reload_rule(rules)
@@ -307,8 +319,9 @@ def _take_service_from(expr):
     return edit
 
 
-def test_an_alert_taking_service_from_the_mapping_join_is_clean(tmp_path):
-    edit = _take_service_from(_MAPPED_EXPR)
+@pytest.mark.parametrize("expr", [_MAPPED_EXPR, _MAPPED_JOB_EXPR])
+def test_an_alert_taking_service_from_the_mapping_join_is_clean(tmp_path, expr):
+    edit = _take_service_from(expr)
     assert _rule_problems(*_rule_tree(tmp_path, edit_rules=edit)) == []
 
 
