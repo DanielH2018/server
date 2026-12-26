@@ -41,6 +41,7 @@ automations: trigger order, `for:` timers across a restart, `mode: restart`, res
 | `bedroom/clock.py` | An event loop that jumps from one timer to the next, so a day needs no waiting |
 | `bedroom/room.py` | The room itself: bulbs, fan, plug, person, readings and radio faults. It outlives a restart |
 | `bedroom/home.py` | Boots, stops and kills Home Assistant with the shipped files |
+| `bedroom/log.py` | Copies every error Home Assistant logs into the day's journal |
 | `stand_ins/` | Two integrations that show the room to Home Assistant in place of MQTT and the vendors' clouds |
 | `bedroom/day.py` | The events and faults a day can hold, and the random generator |
 | `bedroom/promises/` | The promises |

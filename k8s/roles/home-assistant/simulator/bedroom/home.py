@@ -6,7 +6,6 @@ or a disk database are left out; `LEFT_OUT` names them.
 """
 
 import asyncio
-import logging
 import random
 import re
 import shutil
@@ -16,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
 from bedroom.clock import Clock, VirtualLoop
+from bedroom.log import tap_log, untap_log
 from bedroom.room import TRACKER, Room
 
 if TYPE_CHECKING:
@@ -66,17 +66,6 @@ ENTITY_ID = (
 ARM_AFTER = 12  # seconds from a start's first render until its triggers are armed
 
 
-class LogTap(logging.Handler):
-    """Copies Home Assistant's errors into the room's journal."""
-
-    def __init__(self, room: Room):
-        super().__init__(logging.ERROR)
-        self.room = room
-
-    def emit(self, record: logging.LogRecord) -> None:
-        self.room.note("log", logger=record.name, message=record.getMessage())
-
-
 class Home:
     """One house over time. `room` is the truth; `hass` is None while Home Assistant is down."""
 
@@ -94,8 +83,7 @@ class Home:
         self._random = random.Random(seed)
         self._config = work / "config"
         self._build_config(files, adaptive_lighting)
-        self._tap = LogTap(self.room)
-        logging.getLogger().addHandler(self._tap)
+        tap_log(self.room)
 
     def _build_config(self, files: Path, adaptive_lighting: Path) -> None:
         shutil.copytree(files, self._config)
@@ -110,7 +98,7 @@ class Home:
 
     def move_out(self) -> None:
         """Undo what this house did to the process, so another can follow."""
-        logging.getLogger().removeHandler(self._tap)
+        untap_log()
         sys.path.remove(str(self._config))
         for name in [n for n in sys.modules if n.split(".")[0] == "custom_components"]:
             del sys.modules[name]
