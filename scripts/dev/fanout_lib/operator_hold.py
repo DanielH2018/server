@@ -1,8 +1,8 @@
 """Whether a fan-out PR waits on an operator ruling, the one check every landing path asks.
 
-A review batch's PR is landed by its own pipeline (`review_ci.land_draft`, on either host), by
-the server lander (`autoland.problems`), or held for a person (`own_surface.pr_problems`). Each
-asks `hold` before it lands. Two sources hold a PR:
+A review batch's PR is landed by its own pipeline (`review_ci.land_draft`, on either host), or
+held for a person (`own_surface.pr_problems`). Each asks `hold`, and so does the ruling a
+coordinator reads before it lands one (`autoland.problems`). Two sources hold a PR:
 
 - The reviewer's `operator_ruling` field (`review_prompts.FINDINGS_SCHEMA`), which names a
   ruling only the operator can give. The record keeps it as `operator_ask`.

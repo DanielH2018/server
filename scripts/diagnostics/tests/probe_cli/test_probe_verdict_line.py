@@ -36,7 +36,6 @@ VERDICT_SUBCOMMANDS = (
     ("alerts",),
     ("b2-longhorn",),
     ("landing",),
-    ("lander",),
     ("builder",),
     ("ha", "verify-automations"),
     ("ha", "verify-entities"),

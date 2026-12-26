@@ -699,7 +699,7 @@ that snapshot and removes the directory. So the code that judges a batch is mast
 hosts, whatever commit the host's primary checkout stands at. `homelab-checkout-sync` moves
 each host's primary checkout only to a green commit, and a parked sync leaves it further
 behind. The snapshot costs about 0.1 seconds and 30 MB of temporary space per leg, and adds
-no ssh call. The sweep that the server-batch lander runs (`clean.sweep_runs`) uses the same leg.
+no ssh call. The sweep that the ruling timer runs (`clean.sweep_runs`) uses the same leg.
 
 ### A deep landing queue holds a launch
 
@@ -953,7 +953,7 @@ reason, as a batch that needs attention (exit tier 1). The unit's stop does not 
 2026-12-23, 184 of these pages were sent, and the session that owned the batch had finished 156
 of the batches within 3 hours. `scripts/dev/fanout_lib/notify.py:notify` therefore starts no page
 for one, and the `FanoutBatchNeedsInput` alert reads its age from
-`homelab_awaiting_operator_oldest_seconds{reason="needs-input"}`, which each server lander pass
+`homelab_awaiting_operator_oldest_seconds{reason="needs-input"}`, which each pass of the ruling timer
 writes. The delay costs 3 hours when the owning session has died.
 
 These still page when the unit stops:
@@ -961,60 +961,45 @@ These still page when the unit stops:
 - `failed`, `no-pr`, `no-verdict` and `no-report`;
 - a `needs-input` batch with no open PR, or of another repo;
 - a batch that ends `operator ruling asked`, because the operator must act on it;
-- a `needs-input` batch the server lander does not count, because no alert would follow: a
+- a `needs-input` batch the ruling timer does not count, because no alert would follow: a
   `--no-review` batch, which writes no record, and an agent user's batch, whose records the
-  lander does not read (`scripts/dev/fanout_lib/notify.py:gauge_counts`);
+  timer does not read (`scripts/dev/fanout_lib/notify.py:gauge_counts`);
 - a batch whose PR GitHub could not be asked about.
 
-A daniel-server batch that stops at its PR is landed by the server lander, whose logs are on
-daniel-box in `~/.local/state/fanout-server-lander/logs`. `status` reads the newest
-`land<pr>-*.log` there and reports the batch `landed`, `parked` by the same rule, or
-`needs-input` naming the verdict. That directory belongs to the user the lander runs as, so a
-session of another user reads none and reports `done`.
-
-A PR that merged with no lander result reads `landed`: a coordinator landed it by hand.
-`status` takes the merged state from the answer GitHub already gave for the branch's PRs
-(`scripts/dev/fanout_lib/status.py:with_own_pr`), so it costs no call.
-
-With no result yet, `status` reads the ruling the lander made on the PR from the lander unit's
-journal, in the same call to daniel-box. Each lander pass prints one line per candidate PR,
-and `scripts/dev/fanout_lib/lander_read.py:lander_rulings` takes the newest pass's line.
-
-- A ruling the lander does not clear itself reads `needs-input: the server lander will not
-  land #N`, followed by the next step and the ruling.
-  `scripts/dev/fanout_lib/operator_waits.py:reason_of` decides which rulings those are. Four
-  wait on a person: the surface the lander itself runs from, an operator step in the PR body,
-  findings left after the fix round, and a batch that ended `needs-input`, which includes one
-  whose review did not complete. Three wait on the batch's coordinator, because the lander
-  judges the same review record on every pass: a head that moved since the review, a CI gate
-  that did not pass, and a record that ended `pr` with no completed review. `place runs` lists the batch the same way, and `cc-wait fanout` names it as a
-  batch that needs a hand.
-- Any other ruling, such as a draft, stays `done (awaiting the server lander: <ruling>)`.
-- A PR the newest pass did not name reads `done (awaiting the server lander)`. The lander
-  has not passed since the PR opened, or the PR has no review record the lander reads.
-
-**The awaiting state ends.** A batch reads `awaiting the server lander` for at most
-`scripts/dev/fanout_lib/status.py:AWAIT_LANDER_S`, 30 minutes from the last write of its
-report, unless the lander has started a landing of the PR. Past that, `place status` reads
-`needs-input: the server lander has not taken #N in 30 minutes`, and the coordinator runs
-`probe.py lander` and lands the PR. A landing the lander started ends in its own
-`LAND-RESULT:` line, which `status` reads. `place runs` does not apply the bound, because it
-never asks GitHub whether the PR merged. `place status` does not apply it either on a poll
-where GitHub could not be asked for the batch's PR. That batch keeps its state and the PR
-URL its final text names, the count line names it, and its `status --json` row carries
+**A daniel-server batch that stops at its PR reads `needs-input: #N is not landed`.** Nothing
+lands such a PR by itself, so the line names the next step for the batch's coordinator
+(`scripts/dev/fanout_lib/status.py:with_ruling`). A PR that merged reads `landed`. `status`
+takes the merged state from the answer GitHub already gave for the branch's PRs
+(`scripts/dev/fanout_lib/status.py:with_own_pr`), so it costs no call. When GitHub could not
+be asked, the batch still reads `needs-input`, and its `status --json` row carries
 `pr_unconfirmed`.
 
-`cc-wait fanout` stays `running` while a batch awaits the lander, and its detail counts
-those batches. The row `status --json` prints carries `awaiting_lander`, which is the field
-the probe reads (`scripts/dev/fanout_lib/wait_probe.py:read`). So the wait ends only once
-every PR is `landed` or named as needing a hand.
+The next step comes from the ruling a timer on daniel-box made on the PR,
+`homelab-claude-fanout-server-lander`. This page calls it the ruling timer. It lands nothing. Each
+pass prints one line per open PR of a reviewed server batch, and
+`scripts/dev/fanout_lib/lander_read.py:rulings` takes the newest pass's line from the unit's
+journal in one call to daniel-box.
 
-DECIDED: `status` reads the ruling the lander recorded and does not evaluate
+- An eligible PR passed every check, so the step is `land.sh` alone.
+- An ineligible PR gets the step for its reason
+  (`scripts/dev/fanout_lib/operator_waits.py:reason_of`). Only an operator step goes to the
+  operator. The others are the coordinator's: the landing code's own surface, findings left
+  after the fix round, a batch that ended `needs-input`, a head that moved since the review, a
+  CI gate that did not pass, a review that did not complete, and a batch that ran as an agent
+  user.
+- A PR the newest pass did not name has no ruling. No pass has run since the PR opened, or the
+  PR has no review record, as after `--no-review`. The step is to read the PR for an operator
+  step before `land.sh`.
+
+`cc-wait fanout` names such a batch as one that needs a hand. `place runs` never asks GitHub
+whether a PR merged, so it lists the batch the same way only while the newest pass names its PR
+(`scripts/dev/fanout_lib/status.py:held_batches`).
+
+DECIDED: `status` reads the ruling the timer recorded and does not evaluate
 `autoland.problems` itself. That function needs the review record and the PR's file list
 from GitHub, which is one more GitHub call on every `status` and every `cc-wait fanout`
 poll. The journal read adds no ssh connection and no GitHub call. Its cost is age: a ruling
-is as old as the newest pass, ten minutes at most, so a batch reads `awaiting` until the
-first pass after its PR opens.
+is as old as the newest pass, ten minutes at most.
 
 **`clean` keeps a parked batch whose PR has not merged.** A claim expires with its worktree,
 and the open PR still holds the edits, so removing the tree would free the issues for a
@@ -1063,7 +1048,7 @@ root coordinator                 primary checkout, edits nothing, talks to the o
 ├── sub-coordinator: project A   own locked worktree, holds the project's context
 │   └── fanout.py place launch   places each batch on the host with headroom
 │       ├── batch on daniel-box     → PR → its own land.sh
-│       └── batch on daniel-server  → PR → its own land.sh, or the server lander
+│       └── batch on daniel-server  → PR → its own land.sh, or its sub-coordinator's
 └── sub-coordinator: project B
     └── fanout.py place launch
         └── batch on either host
@@ -1141,7 +1126,7 @@ under *Decisions, with their dates*.
   runs as many batches as `launch` accepts, and sequences one only where a rule requires
   it (`.claude/skills/coordinate/SKILL.md`, step 5).
 - **2026-11-15: a sub-coordinator lands without asking.** It lands and re-lands only the
-  PRs of its own runs, after `probe.py lander`, inside root `CLAUDE.md`'s *When to wait*.
+  PRs of its own runs, inside root `CLAUDE.md`'s *When to wait*.
   On 2026-11-19 the operator dropped a second limit, under which a PR that changes code
   `land.py` imports waited for approval.
 - **2026-11-15: one approval covers one milestone plus the grouping rules.** The operator
@@ -1225,15 +1210,18 @@ under *Decisions, with their dates*.
 ### Who lands a daniel-server batch's PR
 
 A review batch lands its own draft on either host. On daniel-server it does so when the PR
-passes the PR rule the server lander applies
+passes `scripts/dev/fanout_lib/own_surface.py:pr_problems`
 (`scripts/dev/fanout_lib/review/review_ci.py:server_lands`), so the park outcomes reach the
-sub-coordinator through one path for both hosts. The server lander
-(`scripts/dev/fanout_lib/autoland.py`) keeps two cases: a `--no-review` batch, which stops
-at its PR, and a review batch whose PR the rule holds.
+sub-coordinator through one path for both hosts. Every other daniel-server PR is the
+sub-coordinator's to land with `land.sh`. The operator ruled on 2026-12-25 to remove the timer
+that landed the eligible ones
+([#13561](https://github.com/DanielH2018/server/issues/13561)): its newest landing was from
+2026-11-15, because a batch lands its own PR. The cost is that a batch which dies between its
+review and its landing waits for the session that started it.
 
 A PR that waits on an operator ruling is landed by no path, on either host.
 `scripts/dev/fanout_lib/operator_hold.py:hold` is the one check: `land_draft` asks it before
-every landing, and `own_surface.pr_problems` asks it for `server_lands` and the server lander.
+every landing, and `own_surface.pr_problems` asks it for `server_lands` and the ruling timer.
 It holds a PR in four cases:
 
 - The reviewer set `operator_ruling` in its structured output. The record keeps it as
@@ -1245,7 +1233,7 @@ It holds a PR in four cases:
 
 On daniel-box the batch ends `needs input: operator ruling asked, so the pipeline did not
 land the PR: <reason>`, and `land_hold` in its record names the reason. On daniel-server the
-PR stays a draft, and `place status` reads `needs-input: the server lander will not land #N`
+PR stays a draft, and `place status` reads `needs-input: #N is not landed`
 with that reason. When something else holds the PR too, such as the own-surface rule or a head
 that moved since the review, the operator reason comes first and the other follows it as
 `(also held: <reason>)` (`scripts/dev/fanout_lib/operator_hold.py:first`). A long question is
@@ -1268,24 +1256,16 @@ command.
 | Server batch outcome | Who acts |
 |---|---|
 | A review batch whose PR passes the rule | The batch, through its own `land.sh`. A park reaches the sub-coordinator as it does for a daniel-box batch. |
-| A review batch whose PR the rule holds | The batch leaves the PR a draft with no CI and stops, and its review comment says `Not landed by the pipeline:` with the reason. After the next lander pass, `place status` reads `needs-input: the server lander will not land #N` with the next step: the sub-coordinator lands the PR, and `land.sh` marks it ready at its turn, or passes an operator step to the operator. |
-| A PR the lander rules ineligible for a reason it clears itself (a draft) | Nobody yet. `place status` reads `done (awaiting the server lander: <ruling>)`, for 30 minutes at most. |
+| A review batch whose PR the rule holds | The batch leaves the PR a draft with no CI and stops, and its review comment says `Not landed by the pipeline:` with the reason. `place status` reads `needs-input: #N is not landed` with the next step: the sub-coordinator lands the PR, and `land.sh` marks it ready at its turn, or passes an operator step to the operator. |
+| A PR that passes the rule and that its batch did not land | The sub-coordinator, with `land.sh`. |
 | A PR whose head moved since the review | The sub-coordinator. It reads the commits pushed since the review, then lands the PR with `land.sh`. |
 | A PR whose CI gate did not pass | The sub-coordinator. It reads the PR's checks, then lands the PR with `land.sh` once they pass. |
 | A PR whose review did not complete, on either host | The sub-coordinator. The batch ends `needs input: the review did not complete` and leaves the PR a draft with no CI. The sub-coordinator reviews the diff, then lands the PR with `land.sh`, which marks it ready at its turn. |
-| A PR that awaited the lander for 30 minutes with no landing started | The sub-coordinator. `place status` reads `needs-input: the server lander has not taken #N in 30 minutes`; it runs `probe.py lander`, then lands the PR with `land.sh`. |
 | A PR its coordinator landed by hand | Nobody. `place status` reads `landed`. |
-| A `--no-review` batch that qualifies for the server lander | The server lander. The sub-coordinator never lands it. |
-| A server lander landing refused before merge | The server lander, which starts the PR again once the rule clears (`scripts/dev/fanout_lib/autoland.py:refused_for_now`). |
-| A server lander landing that merged, then ended `deploy-failed` on another project's hold | The sub-coordinator, after `cc-wait landing-clear`. The server lander leaves every other ended landing for a person. |
+| A `--no-review` batch | The sub-coordinator. It reads the PR for an operator step, then lands it with `land.sh`. |
 
-`place status` says whose the PR is: a `needs-input` line that names the server lander is
-the sub-coordinator's, and `awaiting the server lander` is not. Before a sub-coordinator
-runs `land.sh` on any server batch's PR, it still runs `probe.py lander`, which shows
-whether a landing of the PR started since that ruling and how it ended. The probe is not a
-guard against a second
-landing: `land.sh` refuses one while a landing of the PR is live (`docs/deploy/landing/landing.md`, *One
-landing of a PR at a time*).
+`land.sh` refuses a second landing of a PR while one is live
+(`docs/deploy/landing/landing.md`, *One landing of a PR at a time*).
 
 A re-land of a PR that merged behind a hold starts no promotion, and clearing the hold
 starts none either (`docs/deploy/landing/landing.md`, *A PR that merged behind a hold*). The skill states
@@ -1314,7 +1294,7 @@ git reports the tree as already locked.
 ### A project with no live sub-coordinator is reported
 
 A coordinator's lock outlives its session, so nothing in the lock says the session is gone.
-The dead project's `parked` batches and the PRs the server lander holds then wait on
+The dead project's `parked` batches and its unlanded PRs then wait on
 nobody, and the root can start a replacement only on a turn the operator types
 ([#9533](https://github.com/DanielH2018/server/issues/9533)).
 
@@ -1331,18 +1311,18 @@ turns, so an idle sub-coordinator reads live. `classify` still reads the lock th
 
 For a project with no live session, the read names the branch, the worktree and each
 batch `scripts/dev/fanout_lib/status.py:held_batches` returns: a `parked` batch, a PR
-the server lander refuses to land, or a running batch `throttled` over its MemoryHigh.
+no landing took, or a running batch `throttled` over its MemoryHigh.
 Two callers use it:
 
 - `uv run python .claude/hooks/session-health.py --sessions` prints one line per project
   with no live session, and leaves that worktree out of the live sessions it lists.
-- Each pass of the server lander ends with `scripts/dev/fanout_lib/coordinators.py:report`.
+- Each pass of the ruling timer ends with `scripts/dev/fanout_lib/coordinators.py:report`.
   It pages the operator through `fanout-alert@fanout-coordinator-<worktree>:no-coordinator`
   when a project with no live session also holds a waiting batch. No session polls.
 
 The page is sent on the second pass in a row that reads the project so, and once. A desktop
 session's process restarts mid-session, so one pass with no process in the worktree is not
-a death. The lander forgets the project when a pass reads it live or with nothing waiting,
+a death. The timer forgets the project when a pass reads it live or with nothing waiting,
 so a later death pages again
 (`scripts/dev/tests/fanout/test_fanout_coordinators.py::test_a_project_that_recovers_and_is_orphaned_again_pages_again`).
 

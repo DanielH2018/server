@@ -15,11 +15,10 @@ ONE DEFINITION OF A BATCH'S STATE. This runs `fanout_lib.place.main(["status", <
 that decides a batch's state and its exit tier (the issue-fanout skill documents both). A
 regex over the text lines would break silently when their wording changes.
 
-THE STATE. `running` while any batch runs unthrottled, could not be read, or is `done` with
-its PR still the server lander's to land (the row's `awaiting_lander` field), with a count of the finished
-batches as its detail, and the name of each one that needs a hand. `status` ends an awaiting
-batch as `landed` or as `needs-input` (`status.AWAIT_LANDER_S` bounds a wait the lander
-never ends), so this wait ends with it. A Monitor running `cc-wait
+THE STATE. `running` while any batch runs unthrottled or could not be read, with a count of
+the finished batches as its detail, and the name of each one that needs a hand. A
+daniel-server batch whose PR its coordinator still has to land reads `needs-input`
+(`status.with_ruling`), so it ends the wait as `needs-attention`. A Monitor running `cc-wait
 fanout` therefore prints one line each time a batch finishes, and nothing in between. Once no batch runs, the worst exit tier `status` returned
 decides:
 
@@ -110,10 +109,9 @@ def describe() -> dict:
 
 
 def read(run_ids: list[str], status: StatusReader = read_status) -> Reading[State]:
-    """The runs' state: `running` until no batch runs or awaits the lander, then the worst tier's."""
+    """The runs' state: `running` until no batch runs, then the worst tier's."""
     tiers: list[int] = []
     running: list[str] = []
-    awaiting: list[str] = []
     finished: list[tuple[str, str, str]] = []
     throttled: list[tuple[str, str]] = []
     for run_id in run_ids:
@@ -124,26 +122,22 @@ def read(run_ids: list[str], status: StatusReader = read_status) -> Reading[Stat
                 throttled.append((row["batch"], row["line"]))
             elif row["state"] in _OPEN:
                 running.append(row["batch"])
-            elif row.get("awaiting_lander"):
-                awaiting.append(row["batch"])
             else:
                 finished.append((row["batch"], row["state"], row["line"]))
     finished.sort()
     throttled.sort()
-    if not running and not awaiting and not finished and not throttled:
+    if not running and not finished and not throttled:
         # No row is an unreadable output, not a finished run: the worst tier of an empty
         # read is 0, which would end the wait as `finished`. Unreadable is a failed read,
         # which cc-wait retries and then gives up on with exit 2.
         raise Unreadable(f"no batch row in `status` output for {', '.join(run_ids)}")
-    if running or awaiting:
+    if running:
         # Counts, not names: cc-wait prints a line whenever the detail changes, so a finish still
         # prints once. A batch needing a hand keeps its name.
         stuck = [f"{batch} {THROTTLED}" for batch, _ in throttled] + [
             f"{batch} {state}" for batch, state, _ in finished if state not in _SUCCESS
         ]
         detail = f"{len(running)} running; {len(finished)} finished"
-        if awaiting:
-            detail += f"; {len(awaiting)} awaiting the server lander"
         if throttled:
             detail += f"; {len(throttled)} {THROTTLED}"
         if stuck:

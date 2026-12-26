@@ -764,7 +764,7 @@ when it stops, not here (`scripts/dev/fanout_lib/notify.py:gauge_counts`).
 - To see why the batch stopped, read its line in `fanout.py place status <run-id>`. `fanout.py
   place runs` lists the run ids.
 - Finish the batch: land the PR, resume it with `fanout.py place resume`, or close the PR and run
-  `fanout.py place abandon`. The alert clears at the next lander pass after the PR merges or
+  `fanout.py place abandon`. The alert clears at the timer's next pass after the PR merges or
   closes, within 10 minutes.
 - A batch that waits for an operator ruling paged when it stopped, and this alert fires for it
   too when the ruling takes longer than 3 hours.
