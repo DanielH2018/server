@@ -184,6 +184,153 @@ tests:
                 docs/recovery/longhorn-disaster-recovery.md after it.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
 
+  # Four volumes failed their restore test and the retry, so each opens its own alert and
+  # LonghornBackupHealthFailed stays quiet. One run writes no series at minutes 20 to 29, which
+  # is no pass. notes-data passes at minute 40, and its alert alone clears.
+  - interval: 1m
+    input_series:
+      - series: 'homelab_check_success{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0x80'
+      - series: 'homelab_check_detail{check="longhorn-backup-health", detail="failed-restore", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x80'
+      - series: 'homelab_restore_failed_days_left{check="longhorn-backup-health", volume="notes-data", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '7x19 _x10 7x9 _x40'
+      - series: 'homelab_restore_failed_days_left{check="longhorn-backup-health", volume="old-data", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0x19 _x10 0x50'
+      - series: 'homelab_restore_failed_days_left{check="longhorn-backup-health", volume="last-data", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x19 _x10 1x50'
+      - series: 'homelab_restore_failed_days_left{check="longhorn-backup-health", volume="odd-data", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '-1x19 _x10 -1x50'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LonghornBackupHealthFailed
+        exp_alerts: []
+      - eval_time: 28m
+        alertname: LonghornRestoreTestFailed
+        exp_alerts:
+          - exp_labels:
+              check: longhorn-backup-health
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              severity: critical
+              service: daniel-box
+              volume: notes-data
+            exp_annotations:
+              summary: >-
+                daniel-box: notes-data failed its restore test twice; its last good copy is deleted in 7 days.
+              description: >-
+                The newest backup of notes-data failed the restore drill and its one retry. A backup store
+                that refuses reads fails good data too, so read the reason first:
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
+                volume passes a test.
+              runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
+          - exp_labels:
+              check: longhorn-backup-health
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              severity: critical
+              service: daniel-box
+              volume: old-data
+            exp_annotations:
+              summary: >-
+                daniel-box: old-data failed its restore test twice; no tested copy is left.
+              description: >-
+                The newest backup of old-data failed the restore drill and its one retry. A backup store
+                that refuses reads fails good data too, so read the reason first:
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
+                volume passes a test.
+              runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
+          - exp_labels:
+              check: longhorn-backup-health
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              severity: critical
+              service: daniel-box
+              volume: last-data
+            exp_annotations:
+              summary: >-
+                daniel-box: last-data failed its restore test twice; its last good copy is deleted in 1 day.
+              description: >-
+                The newest backup of last-data failed the restore drill and its one retry. A backup store
+                that refuses reads fails good data too, so read the reason first:
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
+                volume passes a test.
+              runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
+          - exp_labels:
+              check: longhorn-backup-health
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              severity: critical
+              service: daniel-box
+              volume: odd-data
+            exp_annotations:
+              summary: >-
+                daniel-box: odd-data failed its restore test twice.
+              description: >-
+                The newest backup of odd-data failed the restore drill and its one retry. A backup store
+                that refuses reads fails good data too, so read the reason first:
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
+                volume passes a test.
+              runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
+      - eval_time: 75m
+        alertname: LonghornRestoreTestFailed
+        exp_alerts:
+          - exp_labels:
+              check: longhorn-backup-health
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              severity: critical
+              service: daniel-box
+              volume: old-data
+            exp_annotations:
+              summary: >-
+                daniel-box: old-data failed its restore test twice; no tested copy is left.
+              description: >-
+                The newest backup of old-data failed the restore drill and its one retry. A backup store
+                that refuses reads fails good data too, so read the reason first:
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
+                volume passes a test.
+              runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
+          - exp_labels:
+              check: longhorn-backup-health
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              severity: critical
+              service: daniel-box
+              volume: last-data
+            exp_annotations:
+              summary: >-
+                daniel-box: last-data failed its restore test twice; its last good copy is deleted in 1 day.
+              description: >-
+                The newest backup of last-data failed the restore drill and its one retry. A backup store
+                that refuses reads fails good data too, so read the reason first:
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
+                volume passes a test.
+              runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
+          - exp_labels:
+              check: longhorn-backup-health
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              severity: critical
+              service: daniel-box
+              volume: odd-data
+            exp_annotations:
+              summary: >-
+                daniel-box: odd-data failed its restore test twice.
+              description: >-
+                The newest backup of odd-data failed the restore drill and its one retry. A backup store
+                that refuses reads fails good data too, so read the reason first:
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
+                volume passes a test.
+              runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
+
   - interval: 1m
     input_series:
       - series: 'node_textfile_scrape_error{instance="daniel-box", job="node", origin="daniel-box"}'

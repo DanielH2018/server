@@ -30,7 +30,7 @@
 # The reader issues up to 18 kubectl calls (+1 BackupTarget list that carries each target's arm
 # state, URL, availability and reason, +1 RecurringJob list that carries the run times, +1 backup
 # list that checks 2 to 5 share, +9 per-tier, +1 r2-set, +1 Job list that check 6 and the trim
-# arm share, +1 restore-drill stamp ConfigMap for checks 7 and 8, +1 RecurringJob pod-log read
+# arm share, +1 restore-drill stamp ConfigMap for checks 7, 8 and 13, +1 RecurringJob pod-log read
 # that checks 9 and 11 share, +1 trim CronJob for checks 9 and 10, +1 ETCDSnapshotFile list for
 # check 12), each with a 30s timeout, plus
 # the B2 arm's journalctl read at 10s — a 550s worst case against this script's 600s
@@ -100,6 +100,7 @@ export LONGHORN_ETCD_DROP_IN="/etc/rancher/k3s/config.yaml.d/50-homelab.yaml"
 # Stdout and stderr are captured separately: a merged stderr warning could become STATUS and ping
 # `/fail`.
 DETAILS=()
+FAILED_RESTORES=()
 if ! ERR_FILE=$(mktemp /tmp/longhorn-backup-health.XXXXXX); then
   STATUS=down
   MSG="longhorn backup health reader failed: mktemp could not create a stderr capture file"
@@ -118,6 +119,8 @@ else
       LAST_LINE="$line"
     elif [[ "$line" =~ ^detail$'\t'([a-z0-9-]+)$ ]]; then
       DETAILS+=("${BASH_REMATCH[1]}")
+    elif [[ "$line" =~ ^failed-restore$'\t'([a-z0-9.-]+)$'\t'(-1|[0-9]+)$ ]]; then
+      FAILED_RESTORES+=("volume=\"${BASH_REMATCH[1]}\"} ${BASH_REMATCH[2]}")
     elif [[ "$line" == log$'\t'* ]]; then
       echo "${line#log$'\t'}" >&2
     fi
@@ -126,7 +129,7 @@ else
   # on an undefined status, so treat it as a reader crash.
   if [[ $RC -ne 0 || -z "$LAST_LINE" ]]; then
     STATUS=down
-    DETAILS=()
+    DETAILS=() FAILED_RESTORES=()
     MSG="longhorn backup health reader failed: ${ERR:-${OUT:-(no output)}}"
     # The reader never logged its verdict on this path, so log here: it is the failure with no other
     # journalctl record.
@@ -141,7 +144,7 @@ else
       echo "status=down reader printed an unrecognized status: ${FLAT_OUT}" >&2
       MSG="longhorn backup health reader printed an unrecognized status: ${FLAT_OUT}"
       STATUS=down
-      DETAILS=()
+      DETAILS=() FAILED_RESTORES=()
     elif [[ -n "$ERR" ]]; then
       # A green run's stderr may hold a kubectl RBAC or uv warning; log it too.
       echo "status=${STATUS} stderr: ${ERR}" >&2
@@ -162,6 +165,16 @@ if [[ "$STATUS" == "down" && -n "${DETAILS[*]}" ]]; then
   )
   for detail in "${DETAILS[@]}"; do
     DETAIL_LINES+=("homelab_check_detail{check=\"longhorn-backup-health\",detail=\"${detail}\"} 1")
+  done
+fi
+# LonghornRestoreTestFailed names the volume and the days from this series.
+if [[ "$STATUS" == "down" && -n "${FAILED_RESTORES[*]}" ]]; then
+  DETAIL_LINES+=(
+    "# HELP homelab_restore_failed_days_left Days until the newest copy that passed a restore test is deleted, per volume that failed its test and the retry. 0: none is left. -1: unknown."
+    "# TYPE homelab_restore_failed_days_left gauge"
+  )
+  for failed in "${FAILED_RESTORES[@]}"; do
+    DETAIL_LINES+=("homelab_restore_failed_days_left{check=\"longhorn-backup-health\",${failed}")
   done
 fi
 write_check_textfile longhorn-backup-health "$SUCCESS" "$(date +%s)" "$DEADLINE_S" "${DETAIL_LINES[@]}" \

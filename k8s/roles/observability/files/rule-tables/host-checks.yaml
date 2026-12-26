@@ -98,11 +98,11 @@ groups:
       # LonghornBackupHealthFailed fires once per problem class: the producer writes one
       # homelab_check_detail series per class, so a second problem while the check is red opens
       # a second alert. The second arm pages a red verdict that named no class, such as a reader
-      # that crashed.
+      # that crashed. LonghornRestoreTestFailed pages the failed-restore class.
       - alert: LonghornBackupHealthFailed
         hosts: {component: k3s-host-checks}
         expr: |
-          homelab_check_detail{check="longhorn-backup-health",origin="${host}"} == 1
+          homelab_check_detail{check="longhorn-backup-health",detail!="failed-restore",origin="${host}"} == 1
           or
           (
               homelab_check_success{check="longhorn-backup-health",origin="${host}"} == 0
@@ -121,6 +121,29 @@ groups:
             that is overdue. `journalctl -t longhorn-backup-health` names the check. Read
             docs/recovery/longhorn-disaster-recovery.md after it.
           runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
+      # One series, so one alert, per volume that failed its restore test and the retry. The
+      # series ends only when that volume passes a test. The value is the days until the last
+      # copy that passed a test is deleted: 0 when none is left, -1 when the run could not tell.
+      - alert: LonghornRestoreTestFailed
+        hosts: {component: k3s-host-checks}
+        expr: homelab_restore_failed_days_left{check="longhorn-backup-health",origin="${host}"}
+        # A run that cannot read the drill's stamps writes no series for 10 minutes, and that is
+        # no pass.
+        keep_firing_for: 25m
+        labels:
+          severity: critical
+          service: ${host}
+        annotations:
+          summary: >-
+            ${host}: {{ $labels.volume }} failed its restore test twice{{ if gt $value 0.0 }}; its
+            last good copy is deleted in {{ $value }} day{{ if gt $value 1.0 }}s{{ end }}{{ else if
+            eq $value 0.0 }}; no tested copy is left{{ end }}.
+          description: >-
+            The newest backup of {{ $labels.volume }} failed the restore drill and its one retry.
+            A backup store that refuses reads fails good data too, so read the reason first:
+            docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
+            volume passes a test.
+          runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
       # DECIDED: a failed scan holds until someone reviews it by hand, so each of these two rules
       # carries escalate: "false" and Alertmanager repeats it daily. A scan that stops running holds
       # by no design, so CheckNotReporting still escalates.

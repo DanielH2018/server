@@ -900,7 +900,7 @@ target is proven on the nights its own volumes are drilled. R2 restores are free
 month, zero egress), and the 16 MiB block change of 2026-08-19 cut B2's per-restore cost eightfold
 — a whole cycle now costs less than one day's measured baseline Class B spend.
 
-**Checks 7 and 8 of the backup heartbeat watch it**, and they answer different questions. Check 7
+**Checks 7, 8 and 13 of the backup heartbeat watch it**, and they answer different questions. Check 7
 is liveness: the drill writes the ConfigMap's `last-success` key only after its data
 assertions pass, and check 7 pages when that stamp is missing, unparseable, or older than
 `k3s_longhorn_restore_drill_max_age_days` (3 — two tolerated bad nights). It fails closed: a drill
@@ -915,6 +915,10 @@ candidate volume restored. It reads the candidate list the drill publishes to th
 fresh deploy does not page for volumes whose turn has not come, and neither does a volume that
 joins the backup set later. A rotation-wide start date would flag every such volume the day it
 joined.
+
+Check 13 names a volume that failed its drill and the one retry. `LonghornRestoreTestFailed`
+pages it as a critical alert of its own, one per volume, about an hour after the failed retry
+starts. *A volume failed its restore test twice* below has the steps.
 
 The candidate list is written after the drill's `actualSize` cap
 (`k3s_longhorn_restore_drill_max_actual_bytes`), so a volume that grows past the cap would leave
@@ -931,7 +935,7 @@ one volume name per line, and the heartbeat pages naming it. A volume that is bo
 and unbound is listed only in `excluded_oversize`. The page clears on the next drill run after a
 PVC is bound to the volume again, the volume is deleted, or it moves to `no-backup`.
 
-**The drill's stamps live in a ConfigMap.** The drill, checks 7 and 8, gate 2 of
+**The drill's stamps live in a ConfigMap.** The drill, checks 7, 8 and 13, gate 2 of
 `docs/recovery/upgrades/longhorn-upgrade.md` and the drill's row of `docs/reference/state.md` each use the
 ConfigMap `longhorn-restore-drill-stamps` in `k8s_namespace` (`homelab`).
 The drill reads it once per run with `get` and writes each stamp with a merge `patch`. A missing
@@ -948,6 +952,7 @@ ConfigMap that does not exist fails the run with `stamp ConfigMap absent`. The k
 | `success.<pvc>` | the epoch of the candidate's last passing drill |
 | `sqlite.<pvc>`, `postgres.<pvc>` | `<epoch> checked=<n>`, the databases of each kind on the last passing drill; only the drill reads these |
 | `attempts.<pvc>`, `retries.<pvc>` | the epoch of the last attempt and retry; only the drill reads these |
+| `failing.<pvc>` | the epoch of the first retry since the candidate's last pass, which check 13 compares with `success.<pvc>` |
 
 An absent ConfigMap, or one with no `last-success`, is a drill that has never passed: check 7
 pages, the upgrade gate fails gate 2, and the state page shows the row as never run. No reader
@@ -964,3 +969,25 @@ What is still not covered: each night proves two volumes, so at any moment the f
 (set 2026-08-19) new volumes cost ~8x less to restore, but existing volumes remain at 2 MiB until
 recreated. Lean on the 7-day hidden-version window (`daysFromHidingToDeleting: 7` on the bucket)
 if something looks wrong mid-restore.
+
+### A volume failed its restore test twice
+
+`LonghornRestoreTestFailed` names the volume. It also says how many days the last good copy is
+kept: the newest backup that passed a test, until its job's `retain` deletes it. The copies made
+since then are untested, and the newest of them failed.
+
+The alert stays until that volume passes a test. Another volume's pass does not clear it, and
+neither does a third failure. A volume that leaves the drill's candidates clears it too, and the
+oversize, no-PVC and tier checks report that volume.
+
+1. Read the reason: `probe.py loki-query '{container="longhorn-restore-drill"} |= "FAIL"'`.
+2. If the backup store refused the read, the data may be good. `cannot find volume.cfg in
+   backupstore` is how B2 at its daily cap reads. Fix the store first, then go to step 4.
+3. If the restored data is bad, find out whether the live volume is bad too. If the live volume is
+   good, take a backup of it with `backupMode: full`, which is **operator-only**. An ordinary
+   backup skips every block the store already holds, the damaged one included. If the live volume
+   is bad, restore the last good copy before its job deletes it (*Restoring one claim on a healthy
+   cluster*).
+4. Test the volume again without waiting for its turn. The pinned Job is **operator-only**, and
+   `docs/hosts/k3s-node-plane-crons-and-incidents.md` has its command. A pass clears the alert
+   within about 40 minutes.
