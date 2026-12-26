@@ -1,14 +1,9 @@
 # Deploying a Change
 
-No script here deploys a workload by hand. `promote` and Flux apply every k8s change, and the
-host packages apply the host plane, the Pi's services included. This page says which path
-applies a change and what replaced the retired GitOps deployer.
-
-H7.52 retired `gitops-deploy.timer`, and H7.53
-([#7962](https://github.com/DanielH2018/server/issues/7962)) deleted its code with
-`scripts/deploy.sh`. [The GitOps deployer](../archive/gitops-deployer.md) and
-[the archived role page](../archive/gitops-deploy-role.md) hold its record, its rules and the
-incidents behind them.
+A change reaches the homelab in one of two ways. `promote` and Flux apply every k8s change, and
+the host packages apply each host's own setup, the Pi's services included. No script deploys a
+workload by hand. This page says which path applies a change, how to check it before and after the
+merge, and how to retire a service.
 
 !!! warning "A merge is not a deploy"
     `promote` and Flux apply every k8s change after master CI, an image-pin bump and a
@@ -24,9 +19,8 @@ incidents behind them.
   `gh workflow run promote.yml -R DanielH2018/server --ref master -f sha=<sha>`.
 - **Anything under `hosts/`:** the builder publishes the package and the
   host's updater installs it ([Host Packages](host-packages.md)). `land.sh` waits for that host.
-- **A host's setup or a new host's bring-up:** H7.55 deleted the setup roles and the bring-up
-  playbooks. A host's setup ships in its host package, as the bullet above says, and
-  `hosts/bootstrap-host.sh` brings up a new host. [Host Packages](host-packages.md) orders the
+- **A host's setup or a new host's bring-up:** a host's setup ships in its host package, as the
+  bullet above says, and `hosts/bootstrap-host.sh` brings up a new host. [Host Packages](host-packages.md) orders the
   steps for daniel-box and daniel-server, and [Break Glass](../recovery/break-glass.md) for the Pi.
 
 Flux follows the promoted artifact and applies every service's render, so no local command
@@ -111,8 +105,7 @@ ingress probes (`docs/claude/claude-tooling.md` has the selector).
 
 - An Authelia 302 fires in the middleware before the backend is reached, so a redirect proves
   the edge is up and nothing about the workload.
-- Nineteen dead Grafana panels rendered nothing for 55 minutes behind a 1/1 pod, with clean
-  migrations and zero errors.
+- Grafana panels can render nothing behind a 1/1 pod, with clean migrations and no errors.
 
 So exercise the thing you actually changed as well.
 
@@ -158,8 +151,6 @@ kubectl -n longhorn-system get backupvolumes.longhorn.io | grep <pvc-name>
    `--max-deletions` a run.
 1. Delete the BackupVolume by hand. It outlives its backups, and the reaper skips a backup that
    carries no `RecurringJob` label.
-
-The healthchecks-config retirement (#3499) left its B2 backups behind this way (#3519).
 
 ## The deploy queue page
 
