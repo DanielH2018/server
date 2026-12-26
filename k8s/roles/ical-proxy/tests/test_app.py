@@ -24,7 +24,9 @@ OBS = "obsidian://open?vault=My_Vault&file=10%20Tasks%20&%20Habits/Source.md"
 OBS_ENCODED = "obsidian://open?vault=My_Vault&file=10%20Tasks%20%26%20Habits/Source.md"
 
 
-def _todo(summary, description, location=None, uid="test-uid"):
+def _todo(
+    summary, description, location=None, uid="test-uid", when="DUE;VALUE=DATE:20260719"
+):
     lines = [
         "BEGIN:VTODO",
         f"UID:{uid}",
@@ -34,7 +36,7 @@ def _todo(summary, description, location=None, uid="test-uid"):
     if location is not None:
         lines.append(f"LOCATION:{location}")
     lines += [
-        "DUE;VALUE=DATE:20260719",
+        *([when] if when else []),
         "STATUS:NEEDS-ACTION",
         f"DESCRIPTION:{description}",
         "END:VTODO",
@@ -124,6 +126,22 @@ def test_uid_differs_for_different_tasks():
     shave = _extract_uid(app.process_obsidian_ics(_calendar(_todo("🔲 Shave", OBS))))
     mow = _extract_uid(app.process_obsidian_ics(_calendar(_todo("🔲 Mow lawn", OBS))))
     assert shave != mow
+
+
+@pytest.mark.parametrize(
+    ("when", "due"),
+    [
+        pytest.param(None, date(2026, 12, 26), id="undated is due today"),
+        pytest.param("DUE;VALUE=DATE:20260719", date(2026, 7, 19), id="due keeps it"),
+        pytest.param("DTSTART;VALUE=DATE:20260719", None, id="a start date is a date"),
+        pytest.param("COMPLETED:20260719T120000Z", None, id="completed stays past"),
+    ],
+)
+def test_only_a_task_with_no_date_becomes_due_today(when, due):
+    out = app.process_obsidian_ics(
+        _calendar(_todo("Shave", OBS, when=when)), today=lambda: date(2026, 12, 26)
+    )
+    assert _only_todo(out).decoded("DUE", None) == due
 
 
 def test_strips_time_of_day_tag_from_summary():

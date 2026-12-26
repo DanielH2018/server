@@ -28,11 +28,12 @@ hash, so the panels returned data with unreadable legends. They also counted the
 series beside the 118 real containers (measured 2026-09-30).
 
 On 2026-09-30 (#2806) the panels were re-keyed rather than deleted, because every one of them
-returns data. CPU, memory and swap select `container!=""` and group by
+returns data. CPU and memory select `container!=""` and group by
 `namespace, pod, container`. Network selects `container="", pod!=""` and groups by
 `namespace, pod`, because the network namespace belongs to the pod sandbox and no
 `container!=""` series carries a network counter. The dead `containergroup` variable, which read
-a Docker label no series has, was dropped.
+a Docker label no series has, was dropped. The swap panel went on 2026-12-26, because no
+container here swaps and it drew a flat 0.
 
 This board is the only compact view of host totals beside per-container usage. The host panels
 read node_exporter (`job=~"$server"`), one line per host, because cAdvisor's `id="/"` network

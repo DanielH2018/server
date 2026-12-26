@@ -30,6 +30,9 @@ repo-root `CLAUDE.md` for shared conventions.
   `homelab-cluster-vars` Secret. The Kustomization depends on `cluster-vars`, so a rotated
   value is live before speedtest reconciles, and the restart checksum rolls the pod.
   `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps.
+- **The results page needs no app login** (`PUBLIC_DASHBOARD` in
+  `k8s/roles/speedtest/builder.py:deployment`). `/admin` still asks for the app's own login, and
+  Authelia gates the whole route.
 - **`ADMIN_EMAIL` and `ADMIN_PASSWORD` seed the first admin only.** They come from the SOPS keys
   `speedtest_admin_email` and `speedtest_admin_password`, and the app reads them when it
   creates the admin in an empty database. A rebuilt instance therefore comes back with the same

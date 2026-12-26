@@ -42,6 +42,18 @@ with run_slots.hold(print, available=lambda: int(sys.argv[1])):
     print("ran", flush=True)
 """
 
+# Prints how a child in a busy loop ended, then whether the holder's own limit is back. The loop
+# ends by itself, so a missing limit leaves no process behind.
+_STUCK_CHILD = """import resource, subprocess, sys
+from lib import run_slots
+run_slots.CPU_LIMIT_S = 1
+loop = "import time\\nend = time.monotonic() + 15\\nwhile time.monotonic() < end: pass"
+before = resource.getrlimit(resource.RLIMIT_CPU)
+with run_slots.hold(print, available=lambda: 0):
+    print(subprocess.run([sys.executable, "-c", loop], check=False).returncode)
+print(resource.getrlimit(resource.RLIMIT_CPU) == before)
+"""
+
 
 @pytest.fixture
 def slot_env(tmp_path, monkeypatch) -> dict[str, str]:
@@ -155,6 +167,12 @@ def test_a_killed_holder_frees_its_slot_for_the_run_that_waits(start):
     first.send_signal(signal.SIGKILL)
     assert _line(second).startswith("got a test slot after ")
     assert _line(second) == "held"
+
+
+def test_a_child_stuck_in_a_loop_is_ended_while_a_slot_is_held(slot_env):
+    """The holder lifts its own limit when it lets the slot go."""
+    done = run([sys.executable, "-c", _STUCK_CHILD], env=slot_env, timeout=30)
+    assert done.stdout.split() == [str(-signal.SIGXCPU), "True"], done.stderr
 
 
 def test_a_run_started_under_a_holder_takes_no_slot_of_its_own(slot_env):

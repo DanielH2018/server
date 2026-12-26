@@ -12,8 +12,8 @@ one-to-one:
   * a docs page -- `docs/deploy/secret-rotation.md` -- links to that page.
 
 A role path such as `k8s/roles/netpol-baseline/tasks/main.yml` is deliberately NOT
-linked. The Services page documents *netpol-baseline*: its route, auth, backup tier and
-auto-deploy status. It documents nothing about that file, and `tasks/main.yml` and
+linked. The Services page documents *netpol-baseline*: its node, route, auth and
+backup tier. It documents nothing about that file, and `tasks/main.yml` and
 `defaults/main.yml` would both land on the same row, telling the reader nothing about either.
 A link that answers a question the reader did not ask is worse than the plain code span.
 

@@ -52,7 +52,6 @@ tr:hover td { background: var(--surface0); }
 .badge-auth { background: var(--green); }
 .badge-noauth { background: var(--yellow); }
 .badge-unknown { background: var(--red); }
-.badge-na { background: var(--overlay0); }
 .muted { color: var(--overlay0); }
 """
 
@@ -69,20 +68,8 @@ def _auth_badge(tier: str) -> str:
     return _badge(tier, "badge-noauth")
 
 
-def _autodeploy_badge(text: str) -> str:
-    if text.startswith(UNKNOWN):
-        cls = "badge-unknown"
-    elif text.startswith("eligible"):
-        cls = "badge-auth"
-    elif text.startswith("n/a"):
-        cls = "badge-na"
-    else:
-        cls = "badge-noauth"
-    return _badge(text, cls)
-
-
 # The fields whose cell can read `UNKNOWN`, which both renderings count.
-_FIELDS = ("node", "route", "auth_tier", "backup_tier", "autodeploy")
+_FIELDS = ("node", "route", "auth_tier", "backup_tier")
 
 
 def _count_unknown(rows: list[ServiceRow], field: str) -> int:
@@ -103,15 +90,16 @@ def render_markdown(rows: list[ServiceRow]) -> str:
     parts = [generated_banner("scripts/docs/service_catalog.py")]
     parts.append("# Services\n")
     parts.append(
-        f"{len(rows)} service(s), each a k3s role. The Node column says where its pods "
+        f"{len(rows)} service(s), each a k3s role that Flux applies, through `promote`, after "
+        "its change merges. The Node column says where its pods "
         "can run. `pinned` names the only node they schedule on, so they stop when it goes "
         "down. `prefers` names the node they run on while it is up; they move to another "
         "node when it is down. `free` lets the scheduler pick. A role with no pods in its "
         "render configures something installed elsewhere, or routes to a backend outside "
         "the cluster.\n"
     )
-    parts.append("| Service | Node | Route | Auth | Backup tier | Auto-deploy |")
-    parts.append("|---|---|---|---|---|---|")
+    parts.append("| Service | Node | Route | Auth | Backup tier |")
+    parts.append("|---|---|---|---|---|")
     for row in sorted(rows, key=lambda r: r.name):
         cells = (
             row.name,
@@ -119,7 +107,6 @@ def render_markdown(rows: list[ServiceRow]) -> str:
             linkify_fqdns(row.route),
             row.auth_tier,
             row.backup_tier,
-            row.autodeploy,
         )
         parts.append("| " + " | ".join(_md_cell(c) for c in cells) + " |")
 
@@ -161,13 +148,12 @@ def render_html(rows: list[ServiceRow]) -> str:
         f'<td class="muted">{html.escape(r.route)}</td>'
         f"<td>{_auth_badge(r.auth_tier)}</td>"
         f'<td class="muted">{html.escape(r.backup_tier)}</td>'
-        f"<td>{_autodeploy_badge(r.autodeploy)}</td>"
         "</tr>"
         for r in sorted(rows, key=lambda r: r.name)
     )
     table = (
         "<table><thead><tr><th>Service</th><th>Node</th><th>Route</th>"
-        "<th>Auth</th><th>Backup tier</th><th>Auto-deploy</th></tr></thead>"
+        "<th>Auth</th><th>Backup tier</th></tr></thead>"
         f"<tbody>{body}</tbody></table>"
     )
 
