@@ -181,9 +181,9 @@ Nothing pages when it does (#2749). `k3s_oidc_issuer_urls` in
 `hosts/components/k3s-server/component.yml` points the apiserver at two names Authelia serves
 behind Traefik, so every boot races workloads this same apiserver schedules. `oidc.go` retries the
 discovery fetch every 10s, which normally makes the race free. It is not free when Traefik answers
-the first fetch with a 421: the connection keeps that answer, and the apiserver never redials. The
-mechanism is in the Traefik record's *Why a 421 outlives the misconfiguration that caused it*
-(`docs/edge/traefik-plugins-and-startup.md`).
+the first fetch with a 421: the connection keeps that answer, and the apiserver never redials. [When a
+client keeps getting a 421](../edge/traefik-plugins-and-startup.md#when-a-client-keeps-getting-a-421)
+has the mechanism.
 
 On 2026-09-27 the wedge left 3924 `oidc authenticator: initializing plugin` errors in
 `/var/log/k3s.log` from 07:40:23Z with no success, one per issuer, so Headlamp login was dead for

@@ -150,7 +150,7 @@ reach pod stdout (verified over 7 days against a DB holding 424 alerts younger t
 `crowdsecurity/grafana-dashboards` is Prometheus-only and ships the same panel set this repo
 already carries, so it cannot fill the gap either.
 
-## How CrowdSec starts without the internet (#13245)
+## How CrowdSec starts without the internet
 
 Upstream's entrypoint, `/docker_start.sh`, makes three kinds of call at every start, and exits 1
 when one fails: it asks `version.crowdsec.net` which hub branch matches its release, it fetches

@@ -64,7 +64,7 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   bump it, move `traefik_k8s_bouncer_plugin_version` and run
   `uv run python scripts/dev/vendor_manifest.py traefik`. CI fails a bump without the refresh,
   and an edit to the copy (`tests/k8s/flux/test_vendored_manifests_match_their_pins.py`).
-- **Do not break the live pod to see a failed load — it is measured**, in the record's section on
+- **Do not break the live pod to see a failed load — it is measured**, in that page's section on
   a wrong mount.
 - **The bouncer runs with `metricsUpdateIntervalSeconds: 0`**, because nothing reads its usage
   metrics. The `DECIDED: no usage-metrics ticker` comment in `builder_lib/middlewares.py` has the

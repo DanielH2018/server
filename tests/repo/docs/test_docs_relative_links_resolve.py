@@ -22,12 +22,14 @@ Run: uv run pytest tests/repo/docs/test_docs_relative_links_resolve.py
 import re
 from pathlib import Path
 
+from _doc_anchors import anchors
 from _helpers import REPO
 from lib.proc_testing import run
 
 
-# The fragment is stripped: an anchor is a heading, which this guard does not resolve.
 _LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]*?)(?:#[^)]*)?\)")
+
+_ANCHOR_LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s#:]*)#([^)\s]+)\)")
 
 # An absolute path is resolved by mkdocs against the docs root, not the filesystem.
 _NOT_A_RELATIVE_PATH = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|/|<|\{|$)", re.IGNORECASE)
@@ -40,6 +42,17 @@ def broken_links(text: str, base: Path) -> list[str]:
         for m in _LINK.finditer(text)
         if not _NOT_A_RELATIVE_PATH.match(target := m.group(1))
         and not (base / target).exists()
+    ]
+
+
+def broken_anchors(page: Path) -> list[str]:
+    """Links in `page` to a heading that its target page does not have."""
+    return [
+        f"{path}#{anchor}"
+        for path, anchor in _ANCHOR_LINK.findall(page.read_text())
+        if (target := page.parent / path if path else page).suffix == ".md"
+        and target.is_file()
+        and anchor not in anchors(target)
     ]
 
 
@@ -69,6 +82,23 @@ def test_every_relative_link_on_the_docs_site_resolves():
         if (links := broken_links(doc.read_text(), doc.parent))
     }
     assert not broken, f"relative links pointing at nothing: {broken}"
+
+
+def test_every_link_to_a_heading_on_the_docs_site_resolves():
+    """The Scripts page is exempt: a build hook writes its anchors, so its Markdown has none."""
+    pages = [p for p in site_pages() if p != REPO / "docs/reference/scripts.md"]
+    broken = {str(doc): links for doc in pages if (links := broken_anchors(doc))}
+    assert not broken, f"links to a heading the page does not have: {broken}"
+
+
+def test_a_link_to_a_heading_is_clean_until_the_heading_moves(tmp_path):
+    page = tmp_path / "here.md"
+    page.write_text("[x](there.md#a-421-outlives-it) and [y](#own)\n\n## Own\n")
+    there = tmp_path / "there.md"
+    there.write_text("## A `421` outlives it\n")
+    assert broken_anchors(page) == []
+    there.write_text("## Renamed\n")
+    assert broken_anchors(page) == ["there.md#a-421-outlives-it"]
 
 
 def test_a_link_to_a_real_sibling_is_clean(tmp_path):
