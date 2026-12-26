@@ -145,7 +145,7 @@ and all three were repaired in that pass.
   and correctly stays on `loki-homelab`, so the two `uid` values coexist in one file on purpose.
 
 **A panel that is empty because nothing happened is not a defect.** CrowdSec emits `cs_buckets`,
-`cs_bucket_created_total` and `cs_bucket_overflowed_total` only once a bucket exists, so those
+`cs_bucket_instantiation_total` and `cs_bucket_overflowed_total` only once a bucket exists, so those
 panels stay blank until a scenario fires and come alive during the incident you want them for.
 Distinguish that from a dead selector by asking whether the metric is absent over a RANGE, not at
 an instant: `prowlarr_indexer_queries_total` returns nothing instantaneously and 14 series over

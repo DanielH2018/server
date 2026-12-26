@@ -320,7 +320,8 @@
         },
         "tooltip": {
           "mode": "multi"
-        }
+        },
+        "xTickLabelSpacing": 100
       },
       "targets": [
         {
@@ -538,7 +539,8 @@
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
-        }
+        },
+        "xTickLabelSpacing": 100
       },
       "targets": [
         {
@@ -593,7 +595,8 @@
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
-        }
+        },
+        "xTickLabelSpacing": 100
       },
       "targets": [
         {
@@ -604,7 +607,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, entrypoint AS metric, sum(value) AS value FROM claude.usage_daily WHERE metric = 'cost_usd' AND $__timeFilter(day) GROUP BY 1, 2 ORDER BY 1",
+          "rawSql": "SELECT day::timestamptz AS time, COALESCE(NULLIF(entrypoint, ''), 'unlabelled') AS metric, sum(value) AS value FROM claude.usage_daily WHERE metric = 'cost_usd' AND $__timeFilter(day) GROUP BY 1, 2 ORDER BY 1",
           "refId": "A"
         }
       ],
@@ -648,7 +651,8 @@
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
-        }
+        },
+        "xTickLabelSpacing": 100
       },
       "targets": [
         {
@@ -753,7 +757,8 @@
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
-        }
+        },
+        "xTickLabelSpacing": 100
       },
       "targets": [
         {
@@ -808,7 +813,8 @@
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
-        }
+        },
+        "xTickLabelSpacing": 100
       },
       "targets": [
         {
@@ -863,7 +869,8 @@
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
-        }
+        },
+        "xTickLabelSpacing": 100
       },
       "targets": [
         {
@@ -918,7 +925,8 @@
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
-        }
+        },
+        "xTickLabelSpacing": 100
       },
       "targets": [
         {
@@ -973,7 +981,8 @@
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
-        }
+        },
+        "xTickLabelSpacing": 100
       },
       "targets": [
         {
@@ -1179,7 +1188,8 @@
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
-        }
+        },
+        "xTickLabelSpacing": 100
       },
       "targets": [
         {
@@ -1234,7 +1244,8 @@
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
-        }
+        },
+        "xTickLabelSpacing": 100
       },
       "targets": [
         {
@@ -1289,7 +1300,8 @@
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
-        }
+        },
+        "xTickLabelSpacing": 100
       },
       "targets": [
         {
@@ -1344,7 +1356,8 @@
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
-        }
+        },
+        "xTickLabelSpacing": 100
       },
       "targets": [
         {
