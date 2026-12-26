@@ -61,83 +61,115 @@ WARNING_RECEIVERS = ["discord-warnings"]
 # The one alert of the files below that carries `shadow`. A rule that gains `shadow` leaves
 # `PAGING` without failing a set there, so `row_problems` flags every other one.
 SHADOWED = "TextfileCollectorError"
-# Each rules file whose rules page, with its critical alerts.
+# Each rules file whose rules page, with one `critical_names` entry per critical rule.
 ROUTED = [
     (
         "bridge-exporter.yaml",
-        {
-            "WANUnreachable",
-            "DiscordDeliveryFailing",
-            "R2FreeTierHeadroomLow",
-            "MonitorBridgeDown",
-            "BridgeCheckStale",
-            "B2Unreachable",
-            "B2FreeTierHeadroomLow",
-            "DomainRegistrationExpiring",
-        },
+        [
+            "B2FreeTierHeadroomLow/b2",
+            "B2Unreachable/b2",
+            "BridgeCheckStale/monitor-bridge",
+            "DiscordDeliveryFailing/discord",
+            "DomainRegistrationExpiring/domain",
+            "MonitorBridgeDown/monitor-bridge",
+            "R2FreeTierHeadroomLow/r2",
+            "WANUnreachable/wan",
+        ],
     ),
-    ("container-checks.yaml", set()),
-    ("edge.yaml", {"CertExpiringSoon"}),
-    ("extra-probes.yaml", {"ExtraProbeFailedCritical"}),
-    ("flux.yaml", {"FluxControllerDown"}),
+    ("container-checks.yaml", []),
+    (
+        "edge.yaml",
+        [
+            "CertExpiringSoon/traefik",
+        ],
+    ),
+    (
+        "extra-probes.yaml",
+        [
+            "ExtraProbeFailedCritical",
+        ],
+    ),
+    (
+        "flux.yaml",
+        [
+            "FluxControllerDown/flux",
+            "FluxControllerDown/flux",
+        ],
+    ),
     (
         "host-checks.yaml",
-        {
-            "ClaudeTranscriptScanFailed",
-            "HostReconcileFailed",
-            "HostUpdateStale",
-            "LonghornBackupHealthFailed",
-            "WiredGatewayUnreachable",
-            "WiredLinkDown",
-        },
+        [
+            "ClaudeTranscriptScanFailed/daniel-box",
+            "ClaudeTranscriptScanFailed/daniel-server",
+            "HostReconcileFailed/daniel-box",
+            "HostReconcileFailed/daniel-pi",
+            "HostReconcileFailed/daniel-pi5",
+            "HostReconcileFailed/daniel-server",
+            "HostUpdateStale/daniel-box",
+            "HostUpdateStale/daniel-pi",
+            "HostUpdateStale/daniel-pi5",
+            "HostUpdateStale/daniel-server",
+            "LonghornBackupHealthFailed/daniel-box",
+            "WiredGatewayUnreachable/daniel-box",
+            "WiredGatewayUnreachable/daniel-server",
+            "WiredLinkDown/daniel-box",
+            "WiredLinkDown/daniel-server",
+        ],
     ),
     (
         "hosts.yaml",
-        {
-            "HostDiskFull",
-            "UPSOnBattery",
-            "UPSBatteryLow",
-            "UPSRuntimeLow",
-            "UPSReplaceBattery",
-            "UPSSensorAbsent",
-        },
+        [
+            "HostDiskFull/daniel-box",
+            "HostDiskFull/daniel-server",
+            "UPSBatteryLow/nut-exporter",
+            "UPSOnBattery/nut-exporter",
+            "UPSReplaceBattery/nut-exporter",
+            "UPSRuntimeLow/nut-exporter",
+            "UPSSensorAbsent/nut-exporter",
+        ],
     ),
-    ("log-pipeline.yaml", set()),
+    ("log-pipeline.yaml", []),
     (
         "pod-producers.yaml",
-        {
-            "CrowdSecAppSecVerifyFailed",
-            "CrowdSecJobStale",
-            "CrowdSecJobsExporterAbsent",
-        },
+        [
+            "CrowdSecAppSecVerifyFailed/crowdsec",
+            "CrowdSecJobStale/crowdsec",
+            "CrowdSecJobsExporterAbsent/crowdsec",
+        ],
     ),
-    ("pods.yaml", {"AutofixBridgeDown", "AutofixBridgeStale"}),
-    ("registry.yaml", set()),
-    ("scrape-targets.yaml", set()),
+    (
+        "pods.yaml",
+        [
+            "AutofixBridgeDown/autofix-bridge",
+            "AutofixBridgeStale/autofix-bridge",
+        ],
+    ),
+    ("registry.yaml", []),
+    ("scrape-targets.yaml", []),
     (
         "smart.yaml",
-        {
-            "DriveSmartFailed",
-            "DriveCriticalWarning",
-            "DriveMediaErrors",
-            "DriveSpareLow",
-        },
+        [
+            "DriveCriticalWarning/smartctl-exporter",
+            "DriveMediaErrors/smartctl-exporter",
+            "DriveSmartFailed/smartctl-exporter",
+            "DriveSpareLow/smartctl-exporter",
+        ],
     ),
     (
         "storage.yaml",
-        {
-            "LonghornVolumeDegraded",
-            "LonghornVolumesMissing",
-            "PVCFull",
-            "PVCBelowFreeFloor",
-            "PVCFreeFloorUnmonitored",
-            "PVCCoverageShortfall",
-            "LonghornSnapshotNearCap",
-            "LonghornSnapshotCapUnmonitored",
-            "LonghornDiskOverSchedulingFloor",
-            "KubeletCSIMountReadOnly",
-            "EtcdDBNearQuota",
-        },
+        [
+            "EtcdDBNearQuota/etcd",
+            "KubeletCSIMountReadOnly/longhorn",
+            "LonghornDiskOverSchedulingFloor/longhorn",
+            "LonghornSnapshotCapUnmonitored/longhorn",
+            "LonghornSnapshotNearCap/longhorn",
+            "LonghornVolumeDegraded/longhorn",
+            "LonghornVolumesMissing/longhorn",
+            "PVCBelowFreeFloor/longhorn",
+            "PVCCoverageShortfall/longhorn",
+            "PVCFreeFloorUnmonitored/longhorn",
+            "PVCFull/longhorn",
+        ],
     ),
 ]
 
@@ -568,10 +600,22 @@ def test_the_a7_log_rule_pages_to_discord_and_a_shadowed_one_does_not():
     assert [r["receiver"] for r in reached(route_tree(), shadowed)] == [BLACKHOLE]
 
 
-def row_problems(rules: list[dict], critical: set[str]) -> list[str]:
-    """Why `rules` do not all page, or do not hold a `ROUTED` row's critical alerts."""
+def critical_names(rules: list[dict]) -> list[str]:
+    """Each critical rule as `<alert>/<service>`, or `<alert>` where its series set the service.
+
+    A repeated name is two rules, so a list and not a set: rules can share both.
+    """
+    return sorted(
+        "/".join([rule["alert"], *filter(None, [rule["labels"].get("service")])])
+        for rule in rules
+        if rule["labels"]["severity"] == "critical"
+    )
+
+
+def row_problems(rules: list[dict], critical: list[str]) -> list[str]:
+    """Why `rules` do not all page, or do not hold a `ROUTED` row's critical rules."""
     paging = [rule for rule in rules if "shadow" not in rule["labels"]]
-    got = {r["alert"] for r in paging if r["labels"]["severity"] == "critical"}
+    got = critical_names(paging)
     problems = [
         f"{rule['alert']} carries shadow, so it pages nobody"
         for rule in rules
@@ -580,7 +624,7 @@ def row_problems(rules: list[dict], critical: set[str]) -> list[str]:
     if not paging:
         problems.append("no paging rule")
     if got != critical:
-        problems.append(f"critical {sorted(got)}, not {sorted(critical)}")
+        problems.append(f"critical {got}, not {critical}")
     return problems
 
 
@@ -590,17 +634,30 @@ def test_each_routed_file_pages_and_holds_its_critical_set(file, critical):
 
 
 def test_a_routed_file_with_no_paging_rule_is_flagged():
-    assert row_problems([], set()) == ["no paging rule"]
+    assert row_problems([], []) == ["no paging rule"]
 
 
 def test_a_routed_rule_that_regains_shadow_is_flagged():
     rules = rules_of("pods.yaml")
     [autofix] = [r for r in rules if r["alert"] == "AutofixBridgeDown"]
     autofix["labels"]["shadow"] = "true"
-    assert row_problems(rules, {"AutofixBridgeDown", "AutofixBridgeStale"}) == [
+    assert row_problems(rules, critical_names(rules_of("pods.yaml"))) == [
         "AutofixBridgeDown carries shadow, so it pages nobody",
-        "critical ['AutofixBridgeStale'], not ['AutofixBridgeDown', 'AutofixBridgeStale']",
+        "critical ['AutofixBridgeStale/autofix-bridge'], not "
+        "['AutofixBridgeDown/autofix-bridge', 'AutofixBridgeStale/autofix-bridge']",
     ]
+
+
+@pytest.mark.parametrize(
+    ("file", "alert"),
+    [("hosts.yaml", "HostDiskFull"), ("flux.yaml", "FluxControllerDown")],
+)
+def test_dropping_one_of_several_critical_rules_of_a_name_is_flagged(file, alert):
+    """One rule per host, and two rules that share their service as well."""
+    rules = rules_of(file)
+    rules.remove(next(r for r in rules if r["alert"] == alert))
+    (problem,) = row_problems(rules, dict(ROUTED)[file])
+    assert problem.startswith("critical ")
 
 
 def test_a_storage_rule_that_regains_shadow_is_flagged():
