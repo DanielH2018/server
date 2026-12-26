@@ -41,7 +41,9 @@ def _ran(tmp_path: Path, *args: str) -> list[str]:
     (tmp_path / "pytest.ini").write_text("[pytest]\n")
     env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
     env["PYTHONPATH"] = os.pathsep.join([str(REPO / "tests"), str(REPO / "scripts")])
-    flags = ["-v", "-p", "heavy_first", "--dist", "loadscope", "--no-loadscope-reorder"]
+    # The nightly sweep installs pytest-randomly, which would shuffle this run too.
+    flags = ["-v", "-p", "heavy_first", "-p", "no:randomly"]
+    flags += ["--dist", "loadscope", "--no-loadscope-reorder"]
     done = subprocess.run(
         [sys.executable, "-m", "pytest", *flags, *args, "test_b.py", "test_a.py"],
         cwd=tmp_path,
