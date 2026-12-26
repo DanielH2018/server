@@ -246,7 +246,11 @@
               },
               {
                 "id": "custom.minWidth",
-                "value": 65
+                "value": 70
+              },
+              {
+                "id": "custom.filterable",
+                "value": false
               }
             ]
           },
@@ -324,7 +328,11 @@
               },
               {
                 "id": "custom.minWidth",
-                "value": 90
+                "value": 125
+              },
+              {
+                "id": "custom.filterable",
+                "value": false
               }
             ]
           },
@@ -336,7 +344,7 @@
             "properties": [
               {
                 "id": "custom.minWidth",
-                "value": 170
+                "value": 150
               }
             ]
           },

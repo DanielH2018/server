@@ -230,7 +230,7 @@
               },
               {
                 "id": "custom.minWidth",
-                "value": 90
+                "value": 135
               }
             ]
           },
@@ -242,7 +242,7 @@
             "properties": [
               {
                 "id": "custom.minWidth",
-                "value": 220
+                "value": 200
               }
             ]
           }
