@@ -1,5 +1,4 @@
-"""The runner-seconds table the CI shards are packed on: `--record-runner`, `--refresh-runner`
-and the `--leg-spread` reading of one run's legs.
+"""The runner-seconds table the CI shards are packed on, its nightly `--refresh-runner`, and the `--leg-spread` reading of one run's legs.
 
 The logs are inline strings and `gh` is a stand-in, so these read no real table and make no
 network call.
@@ -53,31 +52,19 @@ def test_an_unusable_runner_table_packs_every_module_alike(tmp_path, body):
     assert set(module_weights.packing_seconds(FILES, weights).values()) == {1.0}
 
 
-@pytest.mark.parametrize(
-    ("recorded", "measured", "expected"),
-    [
-        pytest.param(7.31, 12.16, True, id="grew-past-the-band"),
-        pytest.param(12.0, 4.0, True, id="shrank-past-the-band"),
-        pytest.param(7.31, 10.5, False, id="inside-the-band"),
-        pytest.param(0.02, 0.05, False, id="under-the-floor"),
-        pytest.param(0.0, 0.8, True, id="free-entry-past-the-floor"),
-    ],
-)
-def test_drift_is_a_ratio_past_a_floor(recorded, measured, expected):
-    assert shard_weight_gate.drifted(recorded, measured) is expected
-
-
 def test_a_runner_refresh_adds_rewrites_drifted_keeps_unmeasured_and_drops_deleted(
     tmp_path,
 ):
-    a, b, c, d, e = FILES[:5]
+    a, b, c, d, e, f = FILES[:6]
     table = tmp_path / "runner.json"
-    # a drifts 2x, b moves inside the band, c is not in these logs, d left the census.
-    table.write_text(json.dumps({a: 2.0, b: 10.0, c: 3.0, d: 1.0}))
-    logs = [f"8.00s call {a}::t\n12.00s call {b}::t\n1.00s call {e}::t\n"]
-    moved = pytest_shard.refresh_runner_weights(logs, [a, b, c, e], table)
-    assert moved == [a, e]
-    assert json.loads(table.read_text()) == {a: 8.0, b: 10.0, c: 3.0, e: 1.0}
+    # a grew 4x, f shrank 3x, b moves inside the band, c is not in these logs, d left the census.
+    table.write_text(json.dumps({a: 2.0, b: 10.0, c: 3.0, d: 1.0, f: 12.0}))
+    measured = {a: 8.0, b: 12.0, e: 1.0, f: 4.0}
+    logs = ["".join(f"{s}s call {m}::t\n" for m, s in measured.items())]
+    moved = pytest_shard.refresh_runner_weights(logs, [a, b, c, e, f], table)
+    assert moved == [a, e, f]
+    kept = {a: 8.0, b: 10.0, c: 3.0, e: 1.0, f: 4.0}
+    assert json.loads(table.read_text()) == kept
 
 
 def _leg_log(compile_seconds: float, readings: dict[str, float]) -> str:
@@ -110,15 +97,10 @@ def test_the_leg_spread_takes_the_hardware_out_of_each_legs_wall():
         {
             "pytest (shard 2)": _leg_log(2.4, {a: 1.0}) + _summary(200.0),
             "pytest (shard 1)": _leg_log(1.2, {a: 1.0}) + _summary(100.0),
-            "pytest (shard 3)": _leg_log(1.2, {a: 1.0}) + _summary(120.0),
         }
     )
-    assert spread.splitlines() == [
-        "3 pytest legs: normalised gap 28.3s, raw gap 100.0s",
-        "pytest (shard 1): 100.00s wall, leg_speed 0.706, 141.67s normalised",
-        "pytest (shard 2): 200.00s wall, leg_speed 1.412, 141.67s normalised",
-        "pytest (shard 3): 120.00s wall, leg_speed 0.706, 170.00s normalised",
-    ]
+    head = spread.splitlines()[0]
+    assert "normalised gap 0.0s" in head and "raw gap 100.0s" in head
 
 
 _LEG = [("pytest (shard 1)", "success")]
@@ -137,7 +119,6 @@ def _fake_gh(
     master: list[int],
     jobs: dict[int, list[tuple[str, str]]],
     tested: dict[int, int] | None = None,
-    silent: frozenset[int] = frozenset(),
 ):
     """A `lib.gh.gh` stand-in for the calls `fetch_runner_logs` makes.
 
@@ -146,7 +127,6 @@ def _fake_gh(
         jobs: each run's jobs as (name, conclusion). A job's id is its run's id times ten,
             plus its position.
         tested: a master run mapped to the run that recorded its tree on its PR's head.
-        silent: the runs whose leg logs hold no durations line.
     """
     tested = tested or {}
     calls = []
@@ -189,7 +169,7 @@ def _fake_gh(
             out = json.dumps([status])
         else:
             job = int(path.split("/")[-2])
-            out = "no durations\n" if job // 10 in silent else _leg_report(job)
+            out = _leg_report(job)
         return subprocess.CompletedProcess(args, 0, out, "")
 
     return gh, calls

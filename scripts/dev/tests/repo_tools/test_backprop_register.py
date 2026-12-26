@@ -9,6 +9,7 @@ from _backprop_fakes import FakeFindings
 from dev import backprop
 from dev.backprop_lib import register
 from dev.backprop_lib.register import Gap, Issue
+from lib.exit_codes import PROBE_UNREADABLE
 
 NOW = datetime(2026, 12, 2, tzinfo=UTC).timestamp()
 DAY = 86400.0
@@ -114,13 +115,12 @@ def test_a_run_exits_1_only_when_a_write_failed(
     assert capsys.readouterr().out.splitlines()[-1] == line
 
 
-def test_a_failed_write_outranks_an_unread_source_in_the_exit_code(monkeypatch):
+def test_a_run_whose_sources_are_unread_exits_with_the_code_the_unit_pages_on(
+    monkeypatch,
+):
     for name in backprop.SIGNALS:
         monkeypatch.setitem(backprop.SIGNALS, name, (_unread, "gap(s)"))
-    monkeypatch.setitem(
-        backprop.SIGNALS, "alerts", (_filed(1, "", "HTTP 403"), "gap(s)")
-    )
-    assert backprop.main(["all", "--file-findings"]) == 1
+    assert backprop.main(["all", "--file-findings"]) == PROBE_UNREADABLE
 
 
 def _named(name):
@@ -142,6 +142,14 @@ def test_a_new_gap_is_filed_ahead_of_open_findings_ranked_above_it():
     ]
     head = register.report(out, "gap(s)").splitlines()[0]
     assert head.endswith("; 1 past the write limit")
+
+
+def test_a_dry_run_decides_and_writes_nothing():
+    findings = FakeFindings({})
+    budget = register.Budget(writes=3, file=False)
+    out = register.settle("alerts", [_gap()], budget, findings)
+    assert [a.kind for a in out.actions] == ["open"]
+    assert findings.writes == []
 
 
 def test_a_failed_lookup_stops_a_signal_before_it_writes():

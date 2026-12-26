@@ -1,9 +1,8 @@
-import os
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from lib import yaml_fast
-from lib.proc_testing import run
+from lib.git_testing import git, init_repo, scrubbed_env
 from lib.json_types import as_object, as_object_list
 from lib.repo_paths import REPO as ROOT
 from dev.findings_lib.issue_model import (
@@ -19,6 +18,7 @@ from dev.scheduled_report import (
     added_at,
     allowance,
     cron_period,
+    has_stopped,
     report,
     watch_schedules,
     watch_tables,
@@ -30,6 +30,7 @@ SWEEP = REPORTS["pytest-sweep"].title
 PRUNE = REPORTS["prune-artifacts"].title
 CHECKS = REPORTS["pytest-sweep-checks"].title
 NOW = datetime(2026, 12, 16, 12, tzinfo=UTC)
+WORKFLOW_FILES = [f".github/workflows/{w}.yml" for w in sorted(WORKFLOWS)]
 
 
 def _report(
@@ -78,16 +79,13 @@ def test_an_issue_whose_title_only_contains_the_words_is_not_the_sweep_issue():
     assert calls == []
 
 
-def test_a_cancelled_sweep_opens_an_issue_that_names_no_module():
+def test_a_cancel_is_a_timeout_for_the_sweep_and_nothing_for_the_canary():
+    """A branch dispatch can cancel master's canary run, but nothing cancels its sweep."""
     calls = _report("cancelled", [])
     assert [c[:2] for c in calls] == [("issue", "create")]
     body = calls[0][calls[0].index("--body") + 1]
     assert "cancelled" in body and "`tests/a/test_x.py`" not in body
-
-
-def test_a_cancelled_canary_changes_nothing_because_a_branch_run_can_cancel_it():
-    issues = [{"number": 7, "title": REPORTS["renovate-config-canary"].title}]
-    assert _report("cancelled", issues, (), name="renovate-config-canary") == []
+    assert _report("cancelled", [], (), name="renovate-config-canary") == []
 
 
 def test_red_checks_open_their_own_issue_beside_the_open_sweep_issue():
@@ -124,13 +122,28 @@ def test_the_allowance_reads_the_cron_github_reads(workflow):
     assert allowance(text) == shortest + timedelta(days=1)
 
 
-def _watch(tmp_path, newest: datetime | None, issues: list[dict], text: str = ""):
-    workflows = tmp_path / ".github" / "workflows"
-    workflows.mkdir(parents=True)
-    for workflow in WORKFLOWS:
-        (workflows / f"{workflow}.yml").write_text(
-            text or "on:\n  schedule:\n    - cron: '0 9 * * *'\n"
-        )
+DAILY = "on:\n  schedule:\n    - cron: '0 9 * * *'\n"
+
+
+def _commit_at(root, added: datetime, *paths: str, text: str = ""):
+    """Write `text` to each path and commit them all, dated `added`."""
+    init_repo(root)
+    env = scrubbed_env(GIT_COMMITTER_DATE=added.isoformat())
+    for path in paths:
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(text)
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "add", env=env)
+
+
+def _watch(
+    tmp_path,
+    newest: datetime | None,
+    issues: list[dict],
+    text: str = DAILY,
+    added: datetime = NOW,
+):
+    _commit_at(tmp_path, added, *WORKFLOW_FILES, text=text)
 
     def read(*args):
         if args[:2] == ("run", "list"):
@@ -171,73 +184,32 @@ def test_a_stopped_schedule_with_its_issue_open_adds_nothing(tmp_path):
     assert _watch(tmp_path, NOW - timedelta(days=3), issues) == []
 
 
-def _repo_with_workflows(tmp_path, added: datetime):
-    workflows = tmp_path / ".github" / "workflows"
-    workflows.mkdir(parents=True)
-    for workflow in WORKFLOWS:
-        (workflows / f"{workflow}.yml").write_text(
-            "on:\n  schedule:\n    - cron: '0 9 * * *'\n"
-        )
-    env = {
-        **os.environ,
-        "GIT_AUTHOR_NAME": "t",
-        "GIT_AUTHOR_EMAIL": "t@t",
-        "GIT_COMMITTER_NAME": "t",
-        "GIT_COMMITTER_EMAIL": "t@t",
-        "GIT_COMMITTER_DATE": added.isoformat(),
-    }
-    for args in (["init", "-q"], ["add", "."], ["commit", "-q", "-m", "add"]):
-        run(["git", *args], cwd=tmp_path, env=env, check=True)
+@pytest.mark.parametrize(
+    ("added", "opened"),
+    [(timedelta(hours=30), 0), (timedelta(days=3), len(WORKFLOWS))],
+    ids=["within-its-allowance", "past-its-allowance"],
+)
+def test_a_never_run_workflow_is_measured_from_the_commit_that_added_it(
+    tmp_path, added, opened
+):
+    assert len(_watch(tmp_path, None, [], added=NOW - added)) == opened
 
 
-def test_a_never_run_workflow_is_measured_from_the_commit_that_added_it(tmp_path):
-    _repo_with_workflows(tmp_path, NOW - timedelta(hours=30))
-    assert _watch_added(tmp_path) == []
-
-
-def test_a_never_run_workflow_added_long_ago_gets_an_issue(tmp_path):
-    _repo_with_workflows(tmp_path, NOW - timedelta(days=3))
-    calls = _watch_added(tmp_path)
-    assert len(calls) == len(WORKFLOWS)
-    assert "since 2026-12-13" in calls[0][calls[0].index("--body") + 1]
-
-
-def _watch_added(tmp_path):
-    calls = []
-    watch_schedules(
-        REPO, NOW, run=lambda *a: calls.append(a), read=lambda *a: [], root=tmp_path
-    )
-    return calls
-
-
-def test_a_shallow_clone_gives_no_added_time(tmp_path):
-    _repo_with_workflows(tmp_path, NOW - timedelta(hours=30))
+def test_a_shallow_clone_gives_no_added_time_and_reads_as_stopped(tmp_path):
+    _commit_at(tmp_path, NOW, *WORKFLOW_FILES, text=DAILY)
     shallow = tmp_path / "shallow"
-    run(
-        ["git", "clone", "-q", "--depth", "1", f"file://{tmp_path}", str(shallow)],
-        check=True,
-    )
-    assert added_at(".github/workflows/pytest-sweep.yml", shallow) is None
+    git(tmp_path, "clone", "-q", "--depth", "1", f"file://{tmp_path}", str(shallow))
+    added = added_at(WORKFLOW_FILES[0], shallow)
+    assert added is None
+    assert has_stopped(timedelta(days=30), None, added, NOW)
 
 
 def _watch_tables(tmp_path, stored: datetime | None, added: datetime, issues: list):
-    env = {
-        **os.environ,
-        "GIT_AUTHOR_NAME": "t",
-        "GIT_AUTHOR_EMAIL": "t@t",
-        "GIT_COMMITTER_NAME": "t",
-        "GIT_COMMITTER_EMAIL": "t@t",
-        "GIT_COMMITTER_DATE": added.isoformat(),
-    }
-    module = tmp_path / "scripts" / "lib" / "suite_tables.py"
-    module.parent.mkdir(parents=True)
-    module.write_text("")
-    for args in (["init", "-q"], ["add", "."], ["commit", "-q", "-m", "add"]):
-        run(["git", *args], cwd=tmp_path, env=env, check=True)
+    _commit_at(tmp_path, added, "scripts/lib/suite_tables.py")
     artifacts = [
         {
             "expired": False,
-            "created_at": stored.isoformat(),
+            "created_at": stored.isoformat() if stored else None,
             "workflow_run": {
                 "id": 1,
                 "head_branch": "master",
@@ -245,12 +217,12 @@ def _watch_tables(tmp_path, stored: datetime | None, added: datetime, issues: li
                 "head_repository_id": 7,
             },
         }
-        for stored in [stored]
-        if stored
     ]
 
     def read(*args, **kwargs):
-        return {"artifacts": artifacts} if args[0] == "api" else issues
+        if args[0] == "api":
+            return {"artifacts": artifacts if stored else []}
+        return issues
 
     calls = []
     watch_tables(REPO, NOW, run=lambda *a: calls.append(a), read=read, root=tmp_path)

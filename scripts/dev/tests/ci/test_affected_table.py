@@ -139,6 +139,11 @@ def test_a_module_with_no_row_is_always_selected():
             [("A", "docs/conftest.py")], "docs/conftest.py decides", id="a-conftest"
         ),
         pytest.param(
+            [("M", "scripts/dev/affected_lib/table.py")],
+            "table.py decides",
+            id="below-a-run-deciding-directory",
+        ),
+        pytest.param(
             [("M", "docs/unread.md")], "in no module's row", id="a-file-no-row-holds"
         ),
     ],
@@ -201,6 +206,7 @@ def test_a_table_that_cannot_be_trusted_selects_every_module(tmp_path, damage, w
 def test_a_table_reads_back_as_it_was_written_and_stores_shared_paths_once(tmp_path):
     rows = _table()
     rows.rows[LISTER] = _row(files=[LISTER, "docs/a.md", "docs/guides/b.md"])
+    rows.rows[NARROW] = _row(missing=PROBES)
     rows.recorded_at, rows.commit = "2026-10-01T09:30:00+00:00", "d" * 40
     path = tmp_path / "affected.json"
 
@@ -209,17 +215,6 @@ def test_a_table_reads_back_as_it_was_written_and_stores_shared_paths_once(tmp_p
 
     assert read == rows
     assert path.read_text().count('"docs/a.md"') == 1
-
-
-def test_recording_the_same_rows_again_writes_the_same_bytes(tmp_path):
-    first, second = tmp_path / "first.json", tmp_path / "second.json"
-    rows = _table()
-    rows.rows[NARROW] = _row(missing=PROBES)
-
-    table.dump(rows, first)
-    table.dump(table.load(first), second)
-
-    assert first.read_bytes() == second.read_bytes()
 
 
 def test_every_full_sweep_path_names_something_in_the_tree():

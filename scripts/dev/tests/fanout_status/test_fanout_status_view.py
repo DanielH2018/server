@@ -1,4 +1,4 @@
-"""The default views of `place status`, `place runs` and `place launch`: a count, then exceptions.
+"""The default views of `place status` and `place runs`: a count, then exceptions.
 
 Run: uv run pytest scripts/dev/tests/fanout_status/test_fanout_status_view.py
 """
@@ -13,7 +13,7 @@ from _fanout_fakes import fake_tools, ok
 PR = "https://github.com/o/r/pull/9"
 
 
-def _row(batch, state, pr_url="", text="", unconfirmed=False):
+def _row(batch, state, pr_url="", text=""):
     line = f"{batch} on daniel-box: {state}"
     if pr_url:
         line += f" {pr_url}"
@@ -24,7 +24,7 @@ def _row(batch, state, pr_url="", text="", unconfirmed=False):
         "state": state,
         "pr_url": pr_url,
         "line": line,
-        "pr_unconfirmed": unconfirmed,
+        "pr_unconfirmed": False,
     }
 
 
@@ -60,27 +60,15 @@ def test_status_keeps_a_done_batch_and_its_url_when_github_cannot_be_asked(
     done = Batch("1", "daniel-box", "/w1", "b1", "u1", [1], "t")
     save(Manifest("20260101T000011Z", "o", [done]), root=tmp_path)
     tools, _ = fake_tools(answers={"daniel-box": ok(DONE)}, branch_prs={"b1": None})
-    argv = ["status", "20260101T000011Z", "--json", "--manifest-root", str(tmp_path)]
+    argv = ["status", "20260101T000011Z", "--manifest-root", str(tmp_path)]
     assert main(argv, tools) == 0
+    count, batch = capsys.readouterr().out.splitlines()
+    counts, _, note = count.partition("; ")
+    assert (counts, batch) == ("1 done", f"1 on daniel-box: done {PR}")
+    assert "asked for the PR of 1," in note
+    assert main([*argv, "--json"], tools) == 0
     [row] = json.loads(capsys.readouterr().out)
     assert (row["state"], row["pr_url"], row["pr_unconfirmed"]) == ("done", PR, True)
-
-
-def test_status_names_the_batches_github_could_not_be_asked_about_once():
-    rows = [
-        _row("3", "running"),
-        _row("4", "done", PR, unconfirmed=True),
-        _row("6", "done", PR, unconfirmed=True),
-    ]
-    count, *batches = status_lines(rows, show_all=False)
-    counts, _, note = count.partition("; ")
-    assert counts == "1 running, 2 done"
-    assert "4, 6" in note
-    assert batches == [
-        "3 on daniel-box: running",
-        f"4 on daniel-box: done {PR}",
-        f"6 on daniel-box: done {PR}",
-    ]
 
 
 def test_runs_names_a_batch_the_sweep_stopped_on_with_its_kept_line():

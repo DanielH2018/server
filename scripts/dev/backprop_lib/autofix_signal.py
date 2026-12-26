@@ -14,6 +14,7 @@ A window with no autofix-bridge line at all is unreadable, because the bridge lo
 """
 
 import re
+from collections.abc import Callable
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -155,6 +156,9 @@ def find_gaps(
     return gaps
 
 
+type Metric = Callable[[str, float, tuple[str, ...]], dict[tuple[str, ...], int]]
+
+
 def _metric(
     logql: str, now: float, labels: tuple[str, ...]
 ) -> dict[tuple[str, ...], int]:
@@ -187,13 +191,13 @@ def _metric(
     return counts
 
 
-def read_counts(now: float) -> dict[tuple[str, str], int]:
+def read_counts(now: float, metric: Metric = _metric) -> dict[tuple[str, str], int]:
     """Actions per (app, raw reason) in the window, after proving the bridge logged at all."""
-    if not any(_metric(_ANY, now, ()).values()):
+    if not any(metric(_ANY, now, ()).values()):
         raise Unreadable(f"no autofix-bridge line in Loki in {WINDOW_DAYS}d")
     return {
         (app, reason): n
-        for (app, reason), n in _metric(_ACTIONS, now, ("app", "reason")).items()
+        for (app, reason), n in metric(_ACTIONS, now, ("app", "reason")).items()
     }
 
 

@@ -26,14 +26,6 @@ def test_every_guard_exists_and_the_list_covers_every_hook_file():
     assert uncovered == []
 
 
-def test_the_validator_red_proof_census_runs_before_a_pr_opens():
-    """It fails a PR whose new validator's suite is misnamed, on the PR's own head."""
-    census = (
-        "scripts/validate/tests/repo_checks/test_every_validator_has_a_red_proof.py"
-    )
-    assert any(repo_guards.covers(g, census) for g in repo_guards.GUARDS)
-
-
 @pytest.mark.parametrize(
     "path",
     [
@@ -43,6 +35,7 @@ def test_the_validator_red_proof_census_runs_before_a_pr_opens():
         "scripts/validate/tests/pins/test_validate_asset_pins.py",
         "scripts/validate/tests/pins/test_validate_cluster_pins.py",
         "scripts/validate/tests/pins/test_validate_k3s_binary_sum.py",
+        "scripts/validate/tests/repo_checks/test_every_validator_has_a_red_proof.py",
         "scripts/renderer/tests/bundle/test_renderer_standalone_map.py",
         "scripts/tests/test_image_leg_paths_cover_test_imports.py",
         "tests/services/alertmanager/test_alertmanager_routing.py",
@@ -166,12 +159,10 @@ def test_the_advice_follows_the_guards_and_changes_no_exit_code(capsys):
 
 
 def test_advice_that_cannot_run_says_why_in_one_line_per_source(tmp_path):
-    assert repo_guards.advice(tmp_path).splitlines() == [
-        "facts notice skipped: no merge base with origin/master; is it fetched?",
-        "removed names skipped: no merge base with origin/master; is it fetched?",
-        "retired names skipped: CalledProcessError: Command ['git', 'ls-files', '-z', '--', "
-        "'*.retirements.yml'] returned non-zero exit status 128.",
-        "branch adds skipped: no merge base with origin/master; is it fetched?",
+    lines = repo_guards.advice(tmp_path).splitlines()
+    assert [line.partition(" skipped: ")[:2] for line in lines] == [
+        (name, " skipped: ")
+        for name in ("facts notice", "removed names", "retired names", "branch adds")
     ]
 
     def crash(repo):

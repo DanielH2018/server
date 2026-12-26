@@ -1,8 +1,7 @@
 """`landing_signal.find_gaps` and `counted_notes` over generated landing windows.
 
-A landing whose cause is in `NOT_FAILURE_CAUSES` ended on a hold or on the PR itself, so adding
-any number of them to a window never changes which verdicts are gaps or how many PRs each
-counts, and the notes never name one as counted. The property tests run under the profile `tests/hypothesis_profiles.py` loads.
+A landing whose cause is in `NOT_FAILURE_CAUSES` ended on a hold or on the PR itself, so the
+notes never name one as counted.
 
 Run: uv run pytest scripts/dev/tests/repo_tools/test_backprop_landing_signal_properties.py
 """

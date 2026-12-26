@@ -41,11 +41,10 @@ def test_an_alert_under_its_budget_is_not_a_gap():
     assert alert_signal.find_gaps(_cleared("FooDown", 4), NOW, STEP) == []
 
 
-def test_a_critical_alert_has_the_tighter_budget():
-    gaps = alert_signal.find_gaps(
-        _cleared("FooDown", 2, severity="critical"), NOW, STEP
-    )
-    assert [g.budget for g in gaps] == [2]
+def test_a_critical_security_alert_has_the_tighter_budget_and_is_the_operators():
+    episodes = _cleared("FooDown", 2, service="authelia", severity="critical")
+    [gap] = alert_signal.find_gaps(episodes, NOW, STEP)
+    assert (gap.budget, gap.reserve, gap.domain) == (2, True, "security")
 
 
 def test_one_step_blips_shadow_alerts_and_alerts_firing_now_are_left_out():
@@ -78,10 +77,9 @@ def test_rule_source_prefers_the_hand_written_table_over_the_generated_rules():
     )
 
 
-def _own(closed="2026-11-20", outcome="fixed"):
-    return Issue(
-        7, f"FooDown (svc){register.TITLE_SUFFIXES['alerts']}", outcome, closed
-    )
+def _own(closed="2026-11-20"):
+    title = f"FooDown (svc){register.TITLE_SUFFIXES['alerts']}"
+    return Issue(7, title, "fixed", closed)
 
 
 def test_a_fix_is_confirmed_once_a_whole_window_after_it_stayed_under_budget():

@@ -46,7 +46,6 @@ def test_a_blocker_line_ending_in_a_pr_url_is_flagged():
         parse_status([SERVER], HELD_WITH_A_PR_URL)[0],
         "daniel-server",
         SERVER.branch,
-        lambda *_: "",
         str,
     )
     assert line.startswith(f"b on daniel-server: needs-input {PR} ") and tier == 1

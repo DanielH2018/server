@@ -1,7 +1,4 @@
-"""repo_guards --drop-candidates proposes a guard only when the CI failure survey counted no failure in it.
-
-The tests run the entry point as a subprocess against the fake GitHub `test_ci_failures.py`
-uses, so they hold whether `repo_guards` imports `ci_failures` or runs it.
+"""repo_guards --drop-candidates run as a subprocess, against the fake GitHub of `test_ci_failures.py`.
 
 Run: uv run pytest scripts/dev/tests/ci/test_repo_guards_survey.py
 """
@@ -41,16 +38,15 @@ _FROZEN_CLOCK = (
 )
 
 
-def _red_run(
-    run_id: int, created: datetime, *modules: str, branch: str = "fix-guard"
-) -> dict:
-    """A CI run red on its only attempt, its pytest step's summary naming each module."""
+def _red_run(run_id: int, module: str, branch: str) -> dict:
+    """A CI run red on its only attempt, its pytest step's summary naming `module`."""
+    created = NOW - timedelta(days=1)
     stamp = created.strftime("%Y-%m-%dT%H:%M:%S")
     lines = [
         "##[group]Run uv run pytest",
         "##[endgroup]",
         "=== short test summary info ===",
-        *(f"FAILED {m}::test_case - assert 1 == 2" for m in modules),
+        f"FAILED {module}::test_case - assert 1 == 2",
         "##[error]Process completed with exit code 1.",
     ]
 
@@ -83,13 +79,13 @@ def _red_run(
     }
 
 
-def _report(tmp_path: Path, *runs: dict, flags: tuple[str, ...] = ()) -> str:
-    """Run `--drop-candidates --weeks 1` against a fake GitHub holding `runs`; return stdout."""
+def _cited_report(tmp_path: Path, *runs: dict) -> str:
+    """Run `--drop-candidates --cited` over the last week of a fake GitHub holding `runs`."""
     fake = f"#!{sys.executable} -IS\n{FAKE_GITHUB.read_text()}"
     stubs = fake_bin(tmp_path / "bin", gh=fake, ghread=fake)
     (stubs / "world.json").write_text(json.dumps(runs))
     argv = [sys.executable, "-c", _FROZEN_CLOCK, NOW.isoformat(), str(SCRIPT)]
-    argv += ["--drop-candidates", "--weeks", "1", *flags]
+    argv += ["--drop-candidates", "--weeks", "1", "--cited"]
     done = run(argv, cwd=REPO, stub_bin=stubs)
     assert done.returncode == 0, f"exited {done.returncode}: {done.stderr}"
     return done.stdout
@@ -99,12 +95,10 @@ def test_cited_counts_a_master_failure_and_not_a_pr_branch_failure(tmp_path):
     """Only a red attempt on master keeps a citing file off the `--cited` list."""
     cited = [p for p in repo_guards.citing_checks() if p.startswith("tests/repo/")]
     on_master, on_pr = cited[:2]
-    yesterday = NOW - timedelta(days=1)
-    out = _report(
+    out = _cited_report(
         tmp_path,
-        _red_run(46000000003, yesterday, on_master, branch="master"),
-        _red_run(46000000004, yesterday, on_pr),
-        flags=("--cited",),
+        _red_run(46000000003, on_master, "master"),
+        _red_run(46000000004, on_pr, "fix-guard"),
     )
     lines = out.splitlines()
     listed = {line.split()[0] for line in lines[1:]}

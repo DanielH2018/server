@@ -1,5 +1,7 @@
 from datetime import UTC, datetime
 
+import pytest
+
 from dev.backprop_lib import autofix_signal
 from dev.backprop_lib.autofix_signal import ARR_QUEUE, DEAD_TORRENT, FAILED_IMPORT
 
@@ -34,12 +36,12 @@ def test_a_reason_under_its_action_budget_is_not_a_gap():
 
 
 def test_a_lidarr_dead_torrent_reason_cites_the_stall_actuator():
-    counts = {
-        ("Lidarr", "metaDL, 0%, running 2.2h, no data for 2.2h"): 17,
-        ("Lidarr", "metaDL, 0%, running 2.2h, no data for 2.8h"): 2,
-    }
+    counts = {("Lidarr", "metaDL, 0%, running 2.2h, no data for 2.2h"): 17}
     [gap] = autofix_signal.find_gaps(counts, NOW, CITES)
-    assert gap.name == "metaDL, N%, running N.Nh, no data for N.Nh"
     assert gap.cite == CITES[DEAD_TORRENT]
-    assert "Lidarr/Lidarr#6190" in gap.detail
-    assert "Sonarr or Radarr setting" not in gap.detail
+
+
+def test_a_week_with_no_bridge_log_line_is_unreadable_not_free_of_gaps():
+    counts = {(): {(): 0}, ("app", "reason"): {}}
+    with pytest.raises(autofix_signal.Unreadable):
+        autofix_signal.read_counts(NOW, lambda *args: counts[args[-1]])

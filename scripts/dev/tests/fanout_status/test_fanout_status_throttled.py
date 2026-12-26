@@ -34,7 +34,7 @@ STALLED = _running(str(int(4.78 * GIB)), str(4 * GIB), "97.31")
 def test_a_unit_stalled_over_its_memory_high_is_flagged():
     # fact: .claude/skills/issue-fanout/SKILL.md#3. Spawn
     st = parse_status([B], STALLED)[0]
-    line, tier = status_line(st, B.host, B.branch, lambda *_: "", str)
+    line, tier = status_line(st, B.host, B.branch, str)
     assert st.state == "running" and st.throttled and tier == 1
     assert (
         "on daniel-box run `systemctl --user set-property --runtime fanout-b.service "

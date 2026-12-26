@@ -11,6 +11,7 @@ from dev.affected_lib import record, table, trace, traced_pytest
 from dev.affected_lib.pathspec import WHOLE_INDEX, Spec
 
 from _helpers import REPO
+from lib.proc_testing import fake_bin, path_with
 
 TRACE_TEST = "scripts/dev/tests/ci/test_affected_trace.py"
 TABLE_TEST = "scripts/dev/tests/ci/test_affected_table.py"
@@ -30,6 +31,7 @@ def test_a_row_keeps_what_the_run_touched_in_the_tracked_tree(tmp_path):
         },
         missing={
             f"{root}/docs/new.md",
+            f"{root}/docs/a.md/pyvenv.cfg",
             f"{root}/lib/sub/deeper/y.py",
             f"{root}/.venv/absent.py",
             f"{root}/lib/__pycache__/x.cpython-315.pyc",
@@ -53,35 +55,9 @@ def test_a_row_keeps_what_the_run_touched_in_the_tracked_tree(tmp_path):
         files=frozenset({"docs/a.md"}),
         # The child's own listing of `lib` stays; the launcher's import-system one does not.
         dirs=frozenset({"docs", "lib"}),
-        missing=table.Missing.of({"docs/new.md", "lib/sub/deeper/y.py"}),
+        # A path under a tracked file is recorded as that file.
+        missing=table.Missing.of({"docs/new.md", "docs/a.md", "lib/sub/deeper/y.py"}),
         tree=frozenset(),
-    )
-
-
-def test_a_path_under_a_tracked_file_is_recorded_as_that_file(tmp_path):
-    (tmp_path / "scripts").mkdir()
-    (tmp_path / "scripts/b2_drain.py").touch()
-    tracked = frozenset({TRACE_TEST, "scripts/b2_drain.py"})
-    touched = trace.Touched(
-        missing={
-            f"{tmp_path}/scripts/b2_drain.py/conda-meta/history",
-            f"{tmp_path}/scripts/b2_drain.py/pyvenv.cfg",
-        }
-    )
-
-    row = record.reduce(touched, set(), tmp_path, tracked)
-
-    assert row.missing == table.Missing.of({"scripts/b2_drain.py"})
-    rows = table.Table()
-    rows.rows[TRACE_TEST] = row
-    rows.rows[TABLE_TEST] = table.Row(
-        frozenset({"scripts/b2_drain.py"}), frozenset(), table.Missing(), frozenset()
-    )
-    after = frozenset({TRACE_TEST, TABLE_TEST, "scripts/b2_drain.py/x.py"})
-    changes = [("D", "scripts/b2_drain.py"), ("A", "scripts/b2_drain.py/x.py")]
-    selection = table.select(rows, changes, [TRACE_TEST, TABLE_TEST], after)
-    assert selection.modules == [TABLE_TEST, TRACE_TEST] and not selection.full, (
-        selection.reason
     )
 
 
@@ -93,27 +69,6 @@ def test_a_path_under_a_tracked_file_is_recorded_as_that_file(tmp_path):
             "",
             {Spec("*.md"), Spec("docs/")},
             id="ls-files-from-the-root-keeps-its-pathspecs",
-        ),
-        pytest.param(
-            ("/usr/bin/git", "grep", "-l", "x", "--", "k8s/"),
-            "",
-            {Spec("k8s/")},
-            id="grep-keeps-the-pathspecs-after-its-separator",
-        ),
-        pytest.param(
-            ("git", "ls-files", "-z"), "", {WHOLE_INDEX}, id="no-pathspec-at-the-root"
-        ),
-        pytest.param(
-            ("git", "ls-files", "-z", "k8s/roles"),
-            "",
-            {Spec("k8s/roles")},
-            id="ls-files-pathspec-with-no-separator",
-        ),
-        pytest.param(
-            ("git", "ls-files", "docs", "--", "*.md"),
-            "",
-            {Spec("docs"), Spec("*.md")},
-            id="ls-files-pathspecs-either-side-of-the-separator",
         ),
         pytest.param(
             ("git", "ls-files", "-x", "*.md", "docs"),
@@ -134,81 +89,16 @@ def test_a_path_under_a_tracked_file_is_recorded_as_that_file(tmp_path):
             id="a-relative-directory-to-change-to",
         ),
         pytest.param(
-            ("git", "-C", "{repo}/docs", "ls-files", "--", "*.md"),
-            "",
-            {Spec("docs/*.md")},
-            id="an-absolute-directory-to-change-to",
-        ),
-        pytest.param(
-            ("git", "-C", "{repo}", "ls-files", "-z"),
-            "/docs",
-            {WHOLE_INDEX},
-            id="changed-to-the-root",
-        ),
-        pytest.param(
-            ("git", "ls-files", "--", "*.md"),
-            "/docs",
-            {Spec("docs/*.md")},
-            id="started-below-root",
-        ),
-        pytest.param(
-            ("git", "ls-files", "-z"),
-            "/k8s/roles",
-            {Spec("k8s/roles/")},
-            id="no-pathspec-below-root",
-        ),
-        pytest.param(
             ("git", "ls-files", "--", "*.md"),
             "-sibling",
             {WHOLE_INDEX},
             id="started-outside-the-repository",
         ),
         pytest.param(
-            ("git", "ls-files", "{repo}/k8s/roles/x/files"),
-            "/k8s",
-            {Spec("k8s/roles/x/files")},
-            id="absolute-pathspec-in-the-repository",
-        ),
-        pytest.param(
             ("git", "ls-files", "/elsewhere/docs"),
             "",
             {WHOLE_INDEX},
             id="absolute-pathspec-outside-the-repository",
-        ),
-        pytest.param(
-            (
-                "git",
-                "ls-files",
-                "--",
-                "hosts/*",
-                "k8s",
-                ":(exclude)hosts/*.json",
-                ":!*.md",
-            ),
-            "",
-            {
-                Spec("hosts/*", ("*.md", "hosts/*.json")),
-                Spec("k8s", ("*.md", "hosts/*.json")),
-            },
-            id="each-positive-pathspec-keeps-its-commands-excludes",
-        ),
-        pytest.param(
-            ("git", "grep", "-l", "x", "--", ":!*tests/*", ":^*.md"),
-            "",
-            {Spec("", ("*.md", "*tests/*"))},
-            id="only-excludes-list-the-root",
-        ),
-        pytest.param(
-            ("git", "ls-files", "--", ":!*.md"),
-            "/docs",
-            {Spec("docs/", ("docs/*.md",))},
-            id="only-excludes-below-root",
-        ),
-        pytest.param(
-            ("git", "diff", "--name-only", "HEAD", "--", ":!*.md"),
-            "/docs",
-            {Spec("", ("docs/*.md",))},
-            id="diff-with-only-excludes-below-root",
         ),
         pytest.param(
             ("git", "grep", "-l", "x", "--", "k8s", ":!/docs"),
@@ -241,22 +131,10 @@ def test_a_path_under_a_tracked_file_is_recorded_as_that_file(tmp_path):
             id="exclude-with-glob-magic",
         ),
         pytest.param(
-            ("git", "diff", "--quiet", "HEAD", "--", "a.py"),
-            "",
-            {Spec("a.py")},
-            id="diff-keeps-the-pathspecs-after-its-separator",
-        ),
-        pytest.param(
             ("git", "log", "--format=%cs", "--name-only", "--", "*.md"),
             "/docs",
             {Spec("docs/*.md")},
             id="log-keeps-the-pathspecs-after-its-separator",
-        ),
-        pytest.param(
-            ("git", "diff", "--name-only", "HEAD", "--"),
-            "/docs",
-            {WHOLE_INDEX},
-            id="diff-with-no-pathspec-below-root",
         ),
         pytest.param(
             ("git", "log", "--follow", "--name-only", "--", "docs/a.md"),
@@ -276,8 +154,7 @@ def test_a_path_under_a_tracked_file_is_recorded_as_that_file(tmp_path):
 def test_a_run_that_read_gits_index_keeps_the_pathspecs_it_read_through(
     tmp_path, argv, cwd, tree
 ):
-    if argv is not None:
-        argv = tuple(arg.format(repo=tmp_path) for arg in argv)
+    """The cases git's own listing cannot check; `test_affected_pathspec_properties.py` has the rest."""
     touched = trace.Touched(index_reads={trace.Start(argv, f"{tmp_path}{cwd}")})
 
     row = record.reduce(touched, set(), tmp_path, frozenset())
@@ -419,24 +296,41 @@ def test_a_directory_a_test_also_listed_is_not_the_harnesss_alone():
     assert traced_pytest.harness_only(log) == {"/repo/scripts/lib"}
 
 
-def test_a_refresh_records_each_module_of_the_queue():
-    rows = table.Table()
+@pytest.mark.parametrize(
+    ("summary", "code", "refusal"),
+    [
+        pytest.param("3 passed in 0.10s", 0, None, id="passed"),
+        pytest.param(
+            "3 passed, 1 skipped in 0.10s", 0, "skipped a test on this host", id="skip"
+        ),
+        pytest.param("1 failed, 2 passed in 0.10s", 1, "pytest exit 1", id="failed"),
+    ],
+)
+def test_only_a_run_that_passed_every_test_gives_its_module_a_row(
+    tmp_path, monkeypatch, summary, code, refusal
+):
+    strace = f"""while [ "$1" != -o ]; do shift; done
+: > "$2"
+echo "{summary}"
+exit {code}
+"""
+    monkeypatch.setenv("PATH", path_with(fake_bin(tmp_path / "bin", strace=strace)))
 
-    recorded, refused = record.refresh(
-        rows, [TRACE_TEST, TABLE_TEST], REPO, record=lambda *_: EMPTY
-    )
+    row = record.record_module(TRACE_TEST, tmp_path, frozenset(), "/none")
 
-    assert recorded == [TRACE_TEST, TABLE_TEST] and not refused
-    assert set(rows.rows) == {TRACE_TEST, TABLE_TEST}
+    assert row == (refusal or EMPTY)
 
 
-def test_a_refused_module_loses_the_row_it_had():
+def test_a_refresh_records_the_queue_and_a_refused_module_loses_the_row_it_had():
     rows = table.Table()
     rows.rows[TRACE_TEST] = EMPTY
 
     recorded, refused = record.refresh(
-        rows, [TRACE_TEST], REPO, record=lambda *_: "pytest exit 1"
+        rows,
+        [TRACE_TEST, TABLE_TEST],
+        REPO,
+        record=lambda module, *_: EMPTY if module == TABLE_TEST else "pytest exit 1",
     )
 
-    assert not recorded and refused == {TRACE_TEST: "pytest exit 1"}
-    assert TRACE_TEST not in rows.rows
+    assert recorded == [TABLE_TEST] and refused == {TRACE_TEST: "pytest exit 1"}
+    assert set(rows.rows) == {TABLE_TEST}

@@ -166,12 +166,12 @@ def test_the_parser_agrees_with_the_shared_grammar_fixture(case):
     assert parsed.library_reason == case["library"]
 
 
-# Census: the verdict the generator exists for
-
-
 def test_census_flags_a_file_that_declares_nothing_by_name():
-    with pytest.raises(g.HookDeclarationError, match=r"1 hook file\(s\).*silent\.sh"):
-        g.census({"declared.sh": DECLARED, "silent.sh": "#!/bin/bash\necho\n"})
+    silent = {"silent.py": "import sys\n", "silent.sh": "#!/bin/bash\necho\n"}
+    with pytest.raises(
+        g.HookDeclarationError, match=r"2 hook file\(s\).*silent\.py, silent\.sh"
+    ):
+        g.census({"declared.sh": DECLARED, **silent})
 
 
 def test_census_is_clean_when_every_file_declares_something():

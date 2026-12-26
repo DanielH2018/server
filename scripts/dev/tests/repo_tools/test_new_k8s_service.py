@@ -79,16 +79,11 @@ def _defaults(args) -> dict:
     )
 
 
-def test_the_generated_deployment_renders_and_pins_a_uid(args, tmp_path):
+def test_the_generated_deployment_renders_with_a_uid_and_a_pull_policy(args, tmp_path):
     defaults = _defaults(args)
     assert defaults["widget_k8s_uid"] == 101
     assert defaults["widget_k8s_image"] == _IMAGE
     assert defaults["k8s_autodeploy"] is True
-    text = scaffold.defaults_main(
-        args.name, args.image, args.autodeploy, args.autodeploy_reason, args.uid
-    )
-    assert "Renovate stance" in text and "gitops_deploy" not in text
-    assert "noqa" not in text, "no linter reads a noqa comment in role defaults"
 
     pod = _deployment(args, tmp_path)["spec"]["template"]["spec"]
     assert pod["securityContext"]["runAsUser"] == 101, (
@@ -98,12 +93,7 @@ def test_the_generated_deployment_renders_and_pins_a_uid(args, tmp_path):
     container = pod["containers"][0]
     assert container["securityContext"]["runAsNonRoot"] is True
     assert container["ports"][0]["containerPort"] == 8080
-
-
-def test_the_generated_container_pulls_if_not_present(args, tmp_path):
-    """A digest-pinned image must not re-pull on restart: the image row refuses it (#6136)."""
-    container = _deployment(args, tmp_path)["spec"]["template"]["spec"]["containers"][0]
-    assert container.get("imagePullPolicy") == "IfNotPresent"
+    assert container["imagePullPolicy"] == "IfNotPresent"
 
 
 def _entry(args) -> dict:

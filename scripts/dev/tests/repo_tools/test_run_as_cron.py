@@ -1,19 +1,10 @@
 #!/usr/bin/env python3
-"""Tests for the cron-environment reproduction wrapper.
-
-These invoke the script rather than importing anything: the whole point of
-`run_as_cron.sh` is the environment it builds for a child process, and that is only
-observable by running it. A test that asserted on the script's text would pass while
-the environment it constructs was wrong — the argparse-only failure this repo has
-already paid for once.
-
-Every check here is paired: an assertion that the wrapper flags the bad case, and an
-assertion that it does NOT flag the good one. A guard that fires on everything is
-indistinguishable from a guard that fires on nothing.
+"""The environment `run_as_cron.sh` gives a child process, read by running it.
 
 Run: uv run pytest scripts/dev/tests/repo_tools/test_run_as_cron.py
 """
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -22,9 +13,10 @@ SCRIPT = Path(__file__).resolve().parents[2] / "run_as_cron.sh"
 EMPTY_SUCCESS_EXIT = 66
 
 
-def run(*args: str) -> subprocess.CompletedProcess[str]:
+def run(*args: str, **env: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [str(SCRIPT), *args],
+        env={**os.environ, **env},
         capture_output=True,
         text=True,
         timeout=60,
@@ -39,7 +31,7 @@ def test_a_failing_command_s_exit_code_survives() -> None:
 def test_kubeconfig_is_absent_from_the_child_environment() -> None:
     # An interactive shell exports KUBECONFIG and cron does not; k3s's kubectl then falls back to a
     # root-owned file and returns nothing.
-    result = run("--", "echo [${KUBECONFIG-unset}]")
+    result = run("--", "echo [${KUBECONFIG-unset}]", KUBECONFIG="/k")
     assert result.returncode == 0
     assert "[unset]" in result.stdout
 

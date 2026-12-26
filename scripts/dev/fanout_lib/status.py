@@ -328,9 +328,10 @@ def reconciled(
 ) -> BatchStatus:
     """`s`, read as `landed` with its merged PR's url when it is a `no-report` GitHub merged.
 
-    Only a `no-report` batch asks the forge, so every other state costs no network call. A PR
-    from `earlier_prs`, which merged before this launch, belongs to an earlier launch of the
-    same branch name and leaves the batch `no-report`.
+    Only the forge tells a batch that finished and removed its own worktree from one that died
+    before writing a report: both leave a unit that exited 0 and no report. Every other state
+    costs no network call. A PR from `earlier_prs`, which merged before this launch, belongs to an
+    earlier launch of the same branch name and leaves the batch `no-report`.
     """
     if s.state != BatchState.NO_REPORT:
         return s
@@ -344,9 +345,7 @@ def status_line(
     s: BatchStatus,
     host: str,
     branch: str,
-    merged_pr: Callable[[str, str], str],
     one_line: Callable[[str], str],
-    repo: str = SERVER,
 ) -> tuple[str, int]:
     """Render one batch's status line, and the exit tier it contributes.
 
@@ -355,18 +354,11 @@ def status_line(
     landing it owes did not finish. Any other batch stops at `gh pr create`, so a PR url alone is
     `done` there.
 
-    A `no-report` batch is reconciled here rather than left as it was parsed: `merged_pr`
-    is the only oracle that can tell a batch which finished and removed its own worktree
-    from one that died before writing a report, since both leave a unit that exited 0 and
-    no report to read.
-
     Args:
-        s: the parsed status.
+        s: the parsed status, a `no-report` one already through `reconciled`.
         host: where the batch ran (`Batch.login`), for the line's prefix.
-        branch: the batch's branch, the key `merged_pr` is asked about.
-        merged_pr: (branch, repo) -> merged PR url, or "" when GitHub knows of none.
+        branch: the batch's branch, which a `no-report` line names.
         one_line: collapse the agent's final text to one line.
-        repo: the repo the batch's branch lives in, which `merged_pr` asks about.
 
     Returns:
         The line to print, and the exit tier: 0 for running/done/landed, 1 for an
@@ -374,7 +366,6 @@ def status_line(
         a PR with no `VERDICT:` line (`no-verdict`), for a parked landing (`parked`) and for
         a `running` batch that is `throttled`, 5 for a genuine failure.
     """
-    s = reconciled(s, branch, merged_pr, repo)
     state = s.state
     line = f"{s.batch} on {host}: {state}"
     if s.note:
@@ -634,8 +625,7 @@ def collect(
             rows.append(row(b, BatchState.UNREAD, line))
             tiers.append(FANOUT_PLACE_UNREAD)
             continue
-        # Already reconciled, so `status_line` must not ask the forge a second time.
-        line, tier = status_line(st, b.login, b.branch, lambda *_: "", one_line, b.repo)
+        line, tier = status_line(st, b.login, b.branch, one_line)
         tiers.append(tier)
         rows.append(row(b, st.state, line, st))
     return rows, exit_tier(tiers)

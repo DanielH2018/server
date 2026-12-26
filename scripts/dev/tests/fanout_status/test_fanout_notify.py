@@ -34,11 +34,11 @@ PR = "https://github.com/DanielH2018/server/pull/1500"
 EXITED_0 = {"SERVICE_RESULT": "success", "EXIT_CODE": "exited", "EXIT_STATUS": "0"}
 
 
-def fanout(tmp_path: Path, result: str | None, verdict: str = "") -> Path:
+def fanout(tmp_path: Path, result: str | None, verdict: str = "", **more) -> Path:
     d = tmp_path / ".fanout"
     d.mkdir()
     if result is not None:
-        line = {"type": "result", "result": result}
+        line = {"type": "result", "result": result, **more}
         (d / "report.json").write_text(json.dumps(line) + "\n")
     if verdict:
         logs = batch_log_dir(tmp_path)
@@ -163,35 +163,33 @@ def test_a_needs_input_batch_the_delayed_alert_would_miss_pages_at_once(
     assert calls == [page_command(unit, "needs-input")], line
 
 
-def test_a_resume_that_ran_nothing_pages_nobody(tmp_path) -> None:
-    d = fanout(tmp_path, None)
-    report = {"type": "result", "result": "needs input: held.", "ran_nothing": True}
-    (d / "report.json").write_text(json.dumps(report) + "\n")
+PARKED = (
+    f"parked: merged, unverified behind DEPLOY_HOLD abc\nVERDICT: deploy-failed\n{PR}"
+)
+
+
+@pytest.mark.parametrize(
+    ("report", "merged", "state"),
+    [
+        ({"result": f"Opened {PR}.", "verdict": "VERDICT: settled"}, "", "done"),
+        ({"result": PARKED, "verdict": "VERDICT: deploy-failed"}, "", "parked"),
+        # The agent removed its report, and the forge holds the merged PR.
+        ({"result": None}, PR, "landed"),
+        (
+            {"result": "needs input: held.", "ran_nothing": True},
+            "",
+            "needs-input, a resume that ran nothing",
+        ),
+    ],
+    ids=["landed", "parked", "tidied-after-the-merge", "resume-that-ran-nothing"],
+)
+def test_a_batch_that_needs_nobody_pages_nothing(
+    tmp_path, report, merged, state
+) -> None:
     run = Recorder()
-    notify(B, EXITED_0, d, no_merge, run, lambda _: False)
-    assert run.calls == []
-
-
-def test_a_landed_batch_pages_nothing(tmp_path) -> None:
-    run = Recorder()
-    d = fanout(tmp_path, f"Opened {PR}.", verdict="VERDICT: settled")
-    assert notify(B, EXITED_0, d, no_merge, run) == "fanout-b: done, no page"
-    assert run.calls == []
-
-
-def test_a_parked_batch_reads_parked_and_pages_nothing(tmp_path) -> None:
-    run = Recorder()
-    report = f"parked: merged, unverified behind DEPLOY_HOLD abc\nVERDICT: deploy-failed\n{PR}"
-    d = fanout(tmp_path, report, verdict="VERDICT: deploy-failed")
-    assert notify(B, EXITED_0, d, no_merge, run) == "fanout-b: parked, no page"
-    assert run.calls == []
-
-
-def test_a_tidied_batch_whose_pr_merged_pages_nothing(tmp_path) -> None:
-    # No report, because the agent removed it, and the forge holds the merged PR.
-    run = Recorder()
-    line = notify(B, EXITED_0, fanout(tmp_path, None), lambda *_: PR, run)
-    assert line == "fanout-b: landed, no page"
+    d = fanout(tmp_path, **report)
+    line = notify(B, EXITED_0, d, lambda *_: merged, run, lambda _: False)
+    assert line == f"fanout-b: {state}, no page"
     assert run.calls == []
 
 

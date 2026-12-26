@@ -237,33 +237,14 @@ def _gate(conclusion) -> JsonObject:
     return {"check_runs": [run | {"conclusion": conclusion}]}
 
 
-def _history(gates):
-    """A `get` serving the commit listing and each ancestor's check-runs; counts the reads."""
-    listing = _chain(SQUASH, *gates)
-    asked = []
-
-    def get(path: str) -> JsonValue:
-        if "/check-runs" in path:
-            sha = path.split("/commits/")[1].split("/")[0]
-            asked.append(sha)
-            if isinstance(gates[sha], Exception):
-                raise gates[sha]
-            return gates[sha]
-        return listing
-
-    return get, asked
-
-
 PARENT, GRANDPARENT = "1" * 40, "2" * 40
-
-
 GREEN, RED, UNFINISHED = _gate("success"), _gate("failure"), {"check_runs": []}
 GREAT = "3" * 40
 
 
 def push_api(gates, recorded):
     """A `get` for SQUASH on top of `gates`, whose `recorded` commits' PRs recorded their trees."""
-    history, _ = _history(gates)
+    listing = _chain(SQUASH, *gates)
     records = {"b" + sha[1:]: _status(tree=tree_of(sha)) for sha in recorded}
 
     def get(path: str) -> JsonValue:
@@ -272,7 +253,11 @@ def push_api(gates, recorded):
             return [{"merge_commit_sha": sha, "head": {"sha": "b" + sha[1:]}}]
         if "/statuses" in path:
             return records.get(sha, [])
-        return history(path)
+        if "/check-runs" not in path:
+            return listing
+        if isinstance(gates[sha], Exception):
+            raise gates[sha]
+        return gates[sha]
 
     return get
 
@@ -352,10 +337,12 @@ def test_a_push_with_no_green_ancestor_within_the_walk_is_unproven(
         ("Members: #7 #8 and more", []),
         ("Members: #7\nMembers: #8", []),
         ("Members: #7 #7", []),
+        ("Members: #\u0661", []),
+        ("Members: #\U0001d7cf #2", []),
     ],
     ids=[
         *["named", "crlf", "six", "seven", "bare", "inline", "trailing"],
-        *["two-lines", "repeated"],
+        *["two-lines", "repeated", "arabic-digit", "styled-digit"],
     ],
 )
 def test_a_batch_names_its_members_on_one_line_or_names_none(body, members):
@@ -444,32 +431,23 @@ def test_a_batch_the_gate_refuses_or_cannot_rebuild_answers_no_record(
     assert why in told
 
 
-def _main_records(tmp_path, monkeypatch, body, pulls, base, tested) -> str:
-    """Run `stack-batch` in the cwd with this body; the `records=` value it wrote."""
-    output = tmp_path / "github-output"
-    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
-    monkeypatch.setenv(tested_tree.BODY_ENV, body)
-    argv = ["stack-batch", "--repo", REPO_NAME, "--base", base, "--tested-tree", tested]
-
-    def get(path: str) -> JsonValue:
-        return pulls[int(path.rsplit("/", 1)[1]) - 1]
-
-    assert tested_tree.main(argv, get) == 0
-    (line,) = output.read_text().splitlines()
-    name, _, value = line.partition("=")
-    assert name == "records"
-    return value
-
-
 def test_main_answers_the_records_of_the_batch_its_body_names_and_exits_zero(
     tmp_path, monkeypatch, capsys
 ):
     checkout, base, heads, trees = _batch(tmp_path)
     monkeypatch.chdir(checkout)
-    body = "A batch.\n\nMembers: #1 #2\n"
-    pulls = [_pull(h) for h in heads]
-    records = _main_records(tmp_path, monkeypatch, body, pulls, base, trees[-1])
-    assert records == f"1:{heads[0]}:{trees[0]} 2:{heads[1]}:{trees[1]}"
+    output = tmp_path / "github-output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv(tested_tree.BODY_ENV, "A batch.\n\nMembers: #1 #2\n")
+    argv = ["stack-batch", "--repo", REPO_NAME, "--base", base]
+    argv += ["--tested-tree", trees[-1]]
+
+    def get(path: str) -> JsonValue:
+        return _pull(heads[int(path.rsplit("/", 1)[1]) - 1])
+
+    assert tested_tree.main(argv, get) == 0
+    records = f"1:{heads[0]}:{trees[0]} 2:{heads[1]}:{trees[1]}"
+    assert output.read_text() == f"records={records}\n"
     assert "stacked #1" in capsys.readouterr().out
 
 

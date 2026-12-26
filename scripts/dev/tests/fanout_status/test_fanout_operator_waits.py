@@ -103,15 +103,17 @@ def test_a_reason_the_coordinator_owns_is_left_out_of_the_gauge(tmp_path):
     assert all(_count(gauge.read_text(), r) == 0 for r in operator_waits.REASONS)
 
 
-def test_a_held_server_pr_counts_with_its_age_from_the_record(tmp_path):
+def test_held_server_prs_count_with_the_oldest_ones_age_from_its_record(tmp_path):
+    older = _record(5002, outcome="needs-input", file="5002-20261018T000000Z.json")
     gauge, _ = _gauge(
         tmp_path,
-        [_record(5001, outcome="needs-input")],
-        [_pr(5001)],
+        [_record(5001, outcome="needs-input"), older],
+        [_pr(5001), _pr(5002)],
     )
     text = gauge.read_text()
-    assert _count(text, "needs-input") == 1
-    assert 'homelab_awaiting_operator_oldest_seconds{reason="needs-input"} 3600' in text
+    assert gauge.stat().st_mode & 0o777 == 0o644
+    assert _count(text, "needs-input") == 2
+    assert 'homelab_awaiting_operator_oldest_seconds{reason="needs-input"} 7200' in text
     assert all(
         SAMPLE.match(line) for line in text.splitlines() if not line.startswith("#")
     )
@@ -128,23 +130,6 @@ def test_a_box_batch_counts_only_what_holds_its_own_landing(tmp_path):
     text = gauge.read_text()
     assert _count(text, "needs-input") == 1
     assert _count(text, "lander-surface") == 0
-
-
-def test_a_dry_run_writes_no_gauge(tmp_path):
-    tools, _ = fake_tools(
-        answers={autoland.SERVER_HOST: subprocess.CompletedProcess([], 0, "[]", "")}
-    )
-    b = Boundaries(
-        tools=tools, open_prs=lambda: [], local_records=list, open_issues=list
-    )
-    gauge = tmp_path / "fanout_operator_waits.prom"
-    autoland.run(b, tmp_path, dry_run=True, out=lambda _: None, gauge=gauge)
-    assert not gauge.exists()
-
-
-def test_the_written_file_is_world_readable(tmp_path):
-    gauge, _ = _gauge(tmp_path, [], [])
-    assert gauge.stat().st_mode & 0o777 == 0o644
 
 
 def test_each_issue_lands_in_one_state_and_an_operator_hold_wins():

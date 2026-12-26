@@ -6,14 +6,13 @@ Run: uv run pytest scripts/dev/tests/fanout_status/test_fanout_status.py
 import dataclasses
 import subprocess
 
-from dev.findings_lib.issue_model import Issue, IssueState
 from dev.fanout_lib.manifest import Batch, Manifest, save
 from dev.fanout_lib.status import (
     parse_status,
     status_line,
 )
 from dev.fanout_lib.place import main
-from _fanout_fakes import HOST_KEY, fake_tools, ok
+from _fanout_fakes import HEADROOM, HOST_KEY, fake_tools, labelled_issue, ok
 
 B = Batch(
     "b",
@@ -24,19 +23,19 @@ B = Batch(
     [1],
     "t",
 )
-HEADROOM = f"1\n12884901888\n1\n12884901888\n0\n33554432\n{HOST_KEY}\n"
 
+EXITED_0 = "=== b\nActiveState=inactive\nResult=success\nExecMainStatus=0\n--- stderr\n--- report\n"
 RUNNING = "=== b\nActiveState=active\nResult=success\nExecMainStatus=0\n--- stderr\n--- report\n"
 LANDED = "--- verdict\nVERDICT: settled\n"
 DONE = (
-    "=== b\nActiveState=inactive\nResult=success\nExecMainStatus=0\n--- stderr\n--- report\n"
-    '{"type":"result","result":"Opened https://github.com/DanielH2018/server/pull/1500 for #1."}\n'
+    EXITED_0
+    + '{"type":"result","result":"Opened https://github.com/DanielH2018/server/pull/1500 for #1."}\n'
     + LANDED
 )
 # The same batch, stopped the moment `gh pr create` returned: a PR and no verdict anywhere.
 OPENED_BUT_NOT_LANDED = (
-    "=== b\nActiveState=inactive\nResult=success\nExecMainStatus=0\n--- stderr\n--- report\n"
-    '{"type":"result","result":"Opened https://github.com/DanielH2018/server/pull/1500 for #1."}\n'
+    EXITED_0
+    + '{"type":"result","result":"Opened https://github.com/DanielH2018/server/pull/1500 for #1."}\n'
 )
 FAILED = "=== b\nActiveState=failed\nResult=exit-code\nExecMainStatus=1\n--- stderr\nError: not logged in\n--- report\n"
 VANISHED = "=== b\nActiveState=inactive\nResult=success\nExecMainStatus=\n--- stderr\n--- report\n"
@@ -53,19 +52,17 @@ DONE_WITH_STRAY_MARKER_IN_STDERR = (
 # The same shape as DONE — the unit exited 0 and systemd calls it a success — but the
 # session itself reports failure, the way renovate_agent's agent_logic reads that stream.
 DONE_SHAPED_BUT_ERRORED = (
-    "=== b\nActiveState=inactive\nResult=success\nExecMainStatus=0\n--- stderr\n--- report\n"
-    '{"type":"result","result":"gave up part way","is_error":true,'
+    EXITED_0 + '{"type":"result","result":"gave up part way","is_error":true,'
     '"terminal_reason":"max turns reached",'
     '"permission_denials":[{"tool_name":"Bash"},{"tool_name":"Write"}]}\n'
 )
 
 STOPPED_ON_A_PROGRESS_REPORT = (
-    "=== b\nActiveState=inactive\nResult=success\nExecMainStatus=0\n--- stderr\n--- report\n"
-    '{"type":"result","result":"Tests pass. Next I will open the PR."}\n'
+    EXITED_0 + '{"type":"result","result":"Tests pass. Next I will open the PR."}\n'
 )
 STOPPED_ON_A_BLOCKER = (
-    "=== b\nActiveState=inactive\nResult=success\nExecMainStatus=0\n--- stderr\n--- report\n"
-    '{"type":"result","result":"Fixed the parser.\\nneeds input: which host owns the apply?"}\n'
+    EXITED_0
+    + '{"type":"result","result":"Fixed the parser.\\nneeds input: which host owns the apply?"}\n'
 )
 # Timed out: systemd stopped the unit and the killed process wrote no report; exit status can still
 # read 0.
@@ -81,17 +78,15 @@ OOM_KILLED = (
 
 
 def _launch(tools, tmp_path, *extra):
-    return main(
-        [
-            "launch",
-            "--batch",
-            "1",
-            "--manifest-root",
-            str(tmp_path),
-            *extra,
-        ],
-        tools,
-    )
+    root = ["--manifest-root", str(tmp_path)]
+    return main(["launch", "--batch", "1", *root, *extra], tools)
+
+
+def _status(tools, tmp_path, *batches):
+    """The exit code of `place status --all` over one run of `batches`."""
+    save(Manifest("20260101T000000Z", "o", list(batches)), root=tmp_path)
+    root = ["--manifest-root", str(tmp_path)]
+    return main(["status", "20260101T000000Z", "--all", *root], tools)
 
 
 def _brief(run) -> str:
@@ -157,7 +152,7 @@ def test_a_unit_stopped_by_its_runtime_cap_is_failed_not_tidied_up():
 
 def test_an_oom_killed_batch_names_the_kill_on_its_failed_line():
     st = parse_status([B], OOM_KILLED)[0]
-    line, tier = status_line(st, "daniel-box", B.branch, lambda *_: "", str)
+    line, tier = status_line(st, "daniel-box", B.branch, str)
     assert st.state == "failed" and tier == 5
     assert "(exit 9) result=oom-kill" in line
 
@@ -165,7 +160,7 @@ def test_an_oom_killed_batch_names_the_kill_on_its_failed_line():
 def test_cli_launch_reports_no_headroom_when_the_host_is_uncapped(tmp_path):
     tools, run = fake_tools(
         answers={"daniel-box": ok(f"1\nmax\n1\nmax\n0\n33554432\n{HOST_KEY}\n")},
-        issues=[Issue(1, "t", IssueState.OPEN, body="b", labels=frozenset({"claude"}))],
+        issues=[labelled_issue(1, "t")],
     )
     assert _launch(tools, tmp_path) == 3
     # NoHeadroom stops before any launch call.
@@ -177,7 +172,7 @@ def test_a_failed_and_a_successful_health_read_both_surface_in_the_brief(tmp_pat
     # run under its root.
     tools, run = fake_tools(
         answers={"daniel-box": ok(HEADROOM)},
-        issues=[Issue(1, "t", IssueState.OPEN, body="b", labels=frozenset({"claude"}))],
+        issues=[labelled_issue(1, "t")],
     )
     run.answers_by_call = [
         ok(HEADROOM),
@@ -191,15 +186,7 @@ def test_a_failed_and_a_successful_health_read_both_surface_in_the_brief(tmp_pat
 
     tools, run = fake_tools(
         answers={"daniel-server": ok(HEADROOM)},
-        issues=[
-            Issue(
-                1,
-                "t",
-                IssueState.OPEN,
-                body="k8s/roles/sonarr/tasks/main.yml",
-                labels=frozenset({"claude"}),
-            )
-        ],
+        issues=[labelled_issue(1, "t", body="k8s/roles/sonarr/tasks/main.yml")],
     )
     run.answers_by_call = [ok(HEADROOM), ok("sonarr line one\nsonarr line two\n")]
     assert _launch(tools, tmp_path / "second-run", "--host", "daniel-server") == 0
@@ -211,7 +198,7 @@ def test_a_failed_and_a_successful_health_read_both_surface_in_the_brief(tmp_pat
 def test_a_health_read_timeout_surfaces_in_the_brief(tmp_path):
     tools, run = fake_tools(
         answers={"daniel-box": ok(HEADROOM)},
-        issues=[Issue(1, "t", IssueState.OPEN, body="b", labels=frozenset({"claude"}))],
+        issues=[labelled_issue(1, "t")],
     )
     run.answers_by_call = [
         ok(HEADROOM),
@@ -222,24 +209,20 @@ def test_a_health_read_timeout_surfaces_in_the_brief(tmp_path):
 
 
 def test_cli_status_reads_a_refused_ssh_as_unread(tmp_path, capsys):
-    save(Manifest("20260101T000000Z", "o", [B]), root=tmp_path)
     tools, fake_run = fake_tools()
     fake_run.answers_by_call = [
         subprocess.CompletedProcess([], 255, "", "ssh: connect: Connection refused")
     ]
-    argv = ["status", "20260101T000000Z", "--manifest-root", str(tmp_path)]
-    assert main(argv, tools) == 75
+    assert _status(tools, tmp_path, B) == 75
     out = capsys.readouterr().out
     assert "b on daniel-box: host not read" in out and "failed" not in out
 
 
 def test_cli_status_reads_a_host_whose_command_exits_1(tmp_path, capsys):
     """The status command's last `grep` exits 1 on a healthy host with no landing logs."""
-    save(Manifest("20260101T000000Z", "o", [B]), root=tmp_path)
     tools, fake_run = fake_tools()
     fake_run.answers_by_call = [subprocess.CompletedProcess([], 1, FAILED, "")]
-    argv = ["status", "20260101T000000Z", "--manifest-root", str(tmp_path)]
-    assert main(argv, tools) == 5
+    assert _status(tools, tmp_path, B) == 5
     assert "b on daniel-box: failed" in capsys.readouterr().out
 
 
@@ -250,14 +233,12 @@ def test_cli_status_ranks_a_failed_batch_over_another_hosts_read_timeout(
     timed_out = Batch(
         "2", "daniel-server", "/w/2", "worktree-fanout-2", "fanout-2", [2], "t"
     )
-    run = Manifest("20260101T000003Z", "o", [B, timed_out])
-    save(run, root=tmp_path)
     tools, fake_run = fake_tools()
     fake_run.answers_by_call = [
         ok(FAILED),
         subprocess.TimeoutExpired(cmd="ssh", timeout=30.0),
     ]
-    code = main(["status", run.run_id, "--manifest-root", str(tmp_path)], tools)
+    code = _status(tools, tmp_path, B, timed_out)
     out = capsys.readouterr().out
     assert "2 on daniel-server: host not read" in out
     assert "b on daniel-box: failed" in out
@@ -267,10 +248,8 @@ def test_cli_status_ranks_a_failed_batch_over_another_hosts_read_timeout(
 def test_cli_status_keeps_a_tidied_up_batch_unresolved_when_no_pr_merged(
     tmp_path, capsys
 ):
-    run = Manifest("20260101T000010Z", "o", [B])
-    save(run, root=tmp_path)
     tools, _ = fake_tools(answers={"daniel-box": ok(FINISHED_AND_TIDIED)})
-    code = main(["status", run.run_id, "--manifest-root", str(tmp_path)], tools)
+    code = _status(tools, tmp_path, B)
     assert code == 1
     out = capsys.readouterr().out
     assert "b on daniel-box: no-report" in out
@@ -278,35 +257,20 @@ def test_cli_status_keeps_a_tidied_up_batch_unresolved_when_no_pr_merged(
 
 
 def test_cli_status_still_exits_5_for_a_batch_that_crashed(tmp_path, capsys):
-    run = Manifest("20260101T000011Z", "o", [B])
-    save(run, root=tmp_path)
     tools, _ = fake_tools(
         answers={"daniel-box": ok(FAILED)},
         merged_prs={B.branch: "https://github.com/o/r/pull/1699"},
     )
-    code = main(["status", run.run_id, "--manifest-root", str(tmp_path)], tools)
+    code = _status(tools, tmp_path, B)
     assert code == 5
     assert "b on daniel-box: failed (exit 1)" in capsys.readouterr().out
 
 
 def test_cli_status_reports_a_cleaned_batch_without_reading_the_host(tmp_path, capsys):
     """F6: `clean` resets the unit and deletes report.json, which parse_status reads as failed."""
-    cleaned = Batch(
-        "b",
-        "daniel-box",
-        "/w",
-        "worktree-fanout-b",
-        "fanout-b",
-        [1],
-        "t",
-        "2026-09-10T12:00:00+00:00",
-    )
-    run = Manifest("20260101T000005Z", "o", [cleaned])
-    save(run, root=tmp_path)
+    cleaned = dataclasses.replace(B, removed_at="2026-09-10T12:00:00+00:00")
     tools, calls = fake_tools()
-    code = main(
-        ["status", run.run_id, "--all", "--manifest-root", str(tmp_path)], tools
-    )
+    code = _status(tools, tmp_path, cleaned)
     assert code == 0
     assert not calls.calls
     assert (
@@ -315,12 +279,12 @@ def test_cli_status_reports_a_cleaned_batch_without_reading_the_host(tmp_path, c
     )
 
 
-def test_a_landing_host_batch_with_a_pr_and_no_verdict_is_not_done(tmp_path, capsys):
+def test_a_landing_host_batch_with_a_pr_and_no_verdict_is_not_done():
     """The flagged half; DONE is the clean half with the same unit properties."""
     stopped = parse_status([B], OPENED_BUT_NOT_LANDED)[0]
     assert stopped.state == "no-verdict"
     assert stopped.pr_url == "https://github.com/DanielH2018/server/pull/1500"
-    line, tier = status_line(stopped, "daniel-box", B.branch, lambda *_: "", str)
+    line, tier = status_line(stopped, "daniel-box", B.branch, str)
     assert tier == 1
     assert stopped.pr_url in line and "land.sh printed no VERDICT" in line
     assert parse_status([B], DONE)[0].state == "done"
@@ -331,29 +295,20 @@ def test_the_agents_own_verdict_line_finishes_a_batch_whose_land_log_was_unreada
     assert parse_status([B], echoed)[0].state == "done"
 
 
-def test_a_daniel_server_batch_is_done_on_the_pr_url_alone():
-    """It is told to stop at `gh pr create`, so there is no verdict for it to owe."""
-    remote = Batch(
-        "b", "daniel-server", "/w/b", "worktree-fanout-b", "fanout-b", [1], "t"
+def test_a_batch_that_stops_at_its_pr_is_done_on_the_pr_url_alone():
+    """A daniel-server batch and another repo's owe no verdict."""
+    for own in ({"host": "daniel-server"}, {"repo": "DanielH2018/dotfiles"}):
+        stopped = dataclasses.replace(B, **own)
+        assert parse_status([stopped], OPENED_BUT_NOT_LANDED)[0].state == "done", own
+
+
+def test_another_repos_batch_does_not_land_on_this_repos_merged_pr(tmp_path, capsys):
+    """Both repos name a batch branch `worktree-fanout-<n>`."""
+    tools, _ = fake_tools(answers={"daniel-box": ok(FINISHED_AND_TIDIED)})
+    pr = "https://github.com/DanielH2018/server/pull/1699"
+    tools = dataclasses.replace(
+        tools, merged_pr=lambda _branch, repo: pr if repo == B.repo else ""
     )
-    assert parse_status([remote], OPENED_BUT_NOT_LANDED)[0].state == "done"
-
-
-def test_a_dotfiles_batch_on_the_landing_host_is_done_on_the_pr_url_alone():
-    """The clean half of `test_a_landing_host_batch_with_a_pr_and_no_verdict_is_not_done`."""
     dotfiles = dataclasses.replace(B, repo="DanielH2018/dotfiles")
-    assert parse_status([dotfiles], OPENED_BUT_NOT_LANDED)[0].state == "done"
-
-
-def test_a_tidied_up_batch_is_reconciled_against_its_own_repo():
-    unresolved = parse_status([B], FINISHED_AND_TIDIED)[0]
-    asked = []
-    status_line(
-        unresolved,
-        "daniel-box",
-        B.branch,
-        lambda branch, repo: asked.append((branch, repo)) or "",
-        str,
-        "DanielH2018/dotfiles",
-    )
-    assert asked == [(B.branch, "DanielH2018/dotfiles")]
+    assert _status(tools, tmp_path, dotfiles) == 1
+    assert "b on daniel-box: no-report" in capsys.readouterr().out

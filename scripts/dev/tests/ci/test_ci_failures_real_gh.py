@@ -1,8 +1,7 @@
 """`scripts/dev/ci_failures.py` on what real `gh` does and the fake in `test_ci_failures.py` does not.
 
-Real `gh run view --log-failed` returns a failed job's whole log labelled `UNKNOWN STEP`, and it
-can fail on an expired log. The overlays below replace the fake's functions to serve those shapes.
-This module also holds the red-attempt membership rule and the survey's failure paths.
+Real `gh run view --log-failed` labels a failed job's whole log `UNKNOWN STEP`, and it can fail on
+an expired log. The overlays below replace the fake's functions to make a read fail.
 
 Run: uv run pytest scripts/dev/tests/ci/test_ci_failures_real_gh.py
 """
@@ -114,14 +113,14 @@ def search(query):
 
 
 def _survey_with(
-    tmp_path: Path, overlay: str, *runs: dict, flags: tuple[str, ...] = ()
+    tmp_path: Path, overlay: str, *runs: dict
 ) -> subprocess.CompletedProcess[str]:
     """Run the survey against the fake with `overlay` replacing some of its functions."""
     source = FAKE_GITHUB.read_text().removesuffix("main()\n") + overlay + "main()\n"
     fake = f"#!{sys.executable} -IS\n{source}"
     stubs = fake_bin(tmp_path / "bin", gh=fake, ghread=fake)
     (stubs / "world.json").write_text(json.dumps(runs))
-    argv = [sys.executable, str(SCRIPT), "--since", SINCE, "--until", UNTIL, *flags]
+    argv = [sys.executable, str(SCRIPT), "--since", SINCE, "--until", UNTIL]
     return run(argv, cwd=REPO, stub_bin=stubs)
 
 

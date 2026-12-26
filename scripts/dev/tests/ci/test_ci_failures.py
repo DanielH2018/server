@@ -94,17 +94,17 @@ def _green_attempt() -> dict:
     )
 
 
-def _pytest_job(job_id: int, *modules: str, job: str = "pytest") -> dict:
-    """A job whose failed step prints pytest's short summary naming each module."""
+def _pytest_job(job_id: int, module: str) -> dict:
+    """A job whose failed step prints pytest's short summary naming `module`."""
     return _job(
         job_id,
-        job,
+        "pytest",
         _step(
             "Run the suite",
             "##[group]Run uv run pytest",
             "##[endgroup]",
             "=== short test summary info ===",
-            *(f"FAILED tests/repo/{m}.py::test_case - assert 1 == 2" for m in modules),
+            f"FAILED tests/repo/{module}.py::test_case - assert 1 == 2",
             "##[error]Process completed with exit code 1.",
         ),
     )
@@ -123,26 +123,6 @@ def _survey(
         f"ci_failures.py exited {done.returncode}: {done.stderr}"
     )
     return done
-
-
-def _rerun_green_on_master() -> dict:
-    """Red on attempt 1, green on attempt 2."""
-    return _run(
-        42041106424,
-        _attempt(
-            _job(
-                127294768714,
-                "host_packages (24.04, 3.12)",
-                _step("Run the updater cases in systemd containers", number=9),
-            ),
-            _job(
-                127309241974,
-                "prek (lint + validate + tests + secrets)",
-                _step("Require every half to have succeeded", number=2),
-            ),
-        ),
-        _green_attempt(),
-    )
 
 
 def test_render_diff_pr_body_echo_is_clean(tmp_path):
@@ -244,8 +224,9 @@ def test_flaky_section_tallies_only_runs_green_on_a_rerun(tmp_path):
 
 
 def test_the_last_line_counts_red_and_flaky_attempts(tmp_path):
-    still_red = _run(48000000003, _attempt(_pytest_job(98000000003, "test_broken")))
-    out = _survey(tmp_path, _rerun_green_on_master(), still_red).stdout
+    flaky = _run(48000000002, _attempt(_pytest_job(98000000002, "a")), _green_attempt())
+    still_red = _run(48000000003, _attempt(_pytest_job(98000000003, "b")))
+    out = _survey(tmp_path, flaky, still_red).stdout
     assert out.splitlines()[-1] == "CI-FAILURES: red=2 flaky=1", out
 
 

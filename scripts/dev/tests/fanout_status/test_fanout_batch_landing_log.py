@@ -27,12 +27,13 @@ SYSTEMCTL = (
 )
 
 
-def _batch(tmp_path):
-    worktree = tmp_path / "fanout-b"
+def _batch(tmp_path, name="b"):
+    worktree = tmp_path / f"fanout-{name}"
     (worktree / ".fanout").mkdir(parents=True)
     report = {"type": "result", "result": f"Opened {PR_URL} for #1."}
     (worktree / ".fanout" / "report.json").write_text(json.dumps(report) + "\n")
-    return Batch("b", LANDS, str(worktree), "worktree-fanout-b", "fanout-b", [1], "t")
+    unit = f"fanout-{name}"
+    return Batch(name, LANDS, str(worktree), f"worktree-{unit}", unit, [1], "t")
 
 
 def _plant(batch, text):
@@ -46,13 +47,11 @@ def _on_the_host(tmp_path, command):
     return run(["bash", "-c", command], env=scrubbed_env(), stub_bin=stubs).stdout
 
 
-def test_status_reads_the_verdict_from_the_batchs_log_directory(tmp_path):
-    batch = _batch(tmp_path)
-    before = _on_the_host(tmp_path, status_command([batch]))
-    assert parse_status([batch], before)[0].state == "no-verdict"
-    _plant(batch, "deploying\nVERDICT: settled (deployed)\n")
-    after = _on_the_host(tmp_path, status_command([batch]))
-    assert parse_status([batch], after)[0].state == "done"
+def test_status_reads_each_batchs_verdict_past_one_with_no_landing_log(tmp_path):
+    batches = [_batch(tmp_path, "a"), _batch(tmp_path)]
+    _plant(batches[1], "deploying\nVERDICT: settled (deployed)\n")
+    out = _on_the_host(tmp_path, status_command(batches))
+    assert [s.state for s in parse_status(batches, out)] == ["no-verdict", "done"]
 
 
 def test_status_does_not_read_a_log_directory_that_is_a_symlink(tmp_path):

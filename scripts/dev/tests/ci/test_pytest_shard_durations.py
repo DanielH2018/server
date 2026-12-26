@@ -1,17 +1,4 @@
-"""The measured shard-weight check.
-
-`shard_weight_gate.durations_complaints` is what CI's `--check-durations` step runs against the
-durations report its own test step produced. Every complaint annotates; none fails the run.
-
-Its arms read that one report. `heavy_unweighted` asks whether a costly file is MISSING from the
-table; `stale_overweight` and `heavy_underweighted` ask whether a recorded number is still
-roughly what the file costs. They are exercised through `durations_complaints` with an explicit
-weights dict rather than through the CLI. The CLI tests below replace the table it loads, since
-a checkout holds one only after a fetch.
-
-`test_the_parser_reads_a_report_pytest_just_wrote` drives a real pytest subprocess on purpose:
-every other test here feeds the parser a frozen string, so a change to pytest's report format
-would leave them all green over a parser that had stopped matching anything.
+"""CI's `--check-durations` step: the report parser, and the annotation that never fails a run.
 
 Run: uv run pytest scripts/dev/tests/ci/test_pytest_shard_durations.py
 """
@@ -22,25 +9,9 @@ from dev import pytest_shard
 from dev import shard_weight_gate
 from lib.proc_testing import run
 
-REPORT = """============================== slowest durations ===============================
-21.40s call     scripts/heavy/tests/test_new_module.py::test_the_long_one
-4.10s setup    scripts/heavy/tests/test_new_module.py::test_the_long_one
-0.90s call     scripts/heavy/tests/test_new_module.py::test_the_short_one
-17.31s call     tests/k8s/workloads/test_secret_consumer_census.py::test_every_consumer
-0.01s call     scripts/dev/tests/repo_tools/test_run_as_cron.py::test_a_shell_builtin_still_runs
-
-(58 durations < 0.005s hidden.  Use -vv to show these durations.)
-"""
-
-NEW_MODULE = "scripts/heavy/tests/test_new_module.py"
-
 
 def test_the_parser_reads_a_report_pytest_just_wrote(tmp_path):
-    """Non-vacuity against the installed pytest, not against a string this file also wrote.
-
-    A frozen sample proves the regex matches a format someone typed out; only a real run
-    proves it matches the format pytest emits today.
-    """
+    """A frozen sample would stay green over a change to pytest's report format."""
     module = tmp_path / "test_measured_sample.py"
     module.write_text("import time\n\n\ndef test_sleeps():\n    time.sleep(0.05)\n")
     proc = run(
@@ -65,21 +36,22 @@ def test_the_parser_reads_a_report_pytest_just_wrote(tmp_path):
     assert totals[module.name] >= 0.05
 
 
+NEW_MODULE = "scripts/heavy/tests/test_new_module.py"
 POLE = "tests/repo/test_pole.py"
 
 
-def _run_cli(tmp_path, report: str, weights: dict[str, float] | None = None) -> int:
-    """`--check-durations` over `report`, against a table that records `weights`."""
+def _run_cli(tmp_path, report: str) -> int:
+    """`--check-durations` over `report`, against a table that records `POLE` alone."""
     log = tmp_path / "durations.log"
     log.write_text(report)
-    recorded = {POLE: 30.0} if weights is None else weights
-    return pytest_shard.main(["--check-durations", str(log)], weights=lambda: recorded)
+    argv = ["--check-durations", str(log)]
+    return pytest_shard.main(argv, weights=lambda: {POLE: 30.0})
 
 
 def test_the_cli_annotates_a_heavy_unweighted_module_and_exits_zero(tmp_path, capsys):
     """The contract with `ci.yml`: a bad weight reaches the run as an annotation naming what
     repairs it, and never fails the leg."""
-    assert _run_cli(tmp_path, REPORT) == 0
+    assert _run_cli(tmp_path, f"21.40s call     {NEW_MODULE}::test_long\n") == 0
     printed = capsys.readouterr().out
     assert printed.startswith("::warning::") and NEW_MODULE in printed
     assert "--refresh-runner" in printed

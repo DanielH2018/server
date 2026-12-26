@@ -1,5 +1,7 @@
 from datetime import UTC, datetime
 
+import pytest
+
 from dev.backprop_lib import sweep_signal
 from dev.backprop_lib.sweep_signal import Failure, SweepRun
 from lib import yaml_fast
@@ -73,18 +75,19 @@ def _jobs_doc(sweep: str, checks: str) -> JsonValue:
     }
 
 
-def test_a_run_red_only_in_its_checks_job_reads_as_a_green_night():
-    doc = _jobs_doc("success", "failure")
-    runs = sweep_signal.read_runs(NOW, api=lambda path: doc)
-    assert [(r.run_id, r.failed) for r in runs] == [(3, False)]
-
-
-def test_a_run_whose_sweep_job_failed_reads_as_a_failed_night():
-    doc = _jobs_doc("failure", "success")
+@pytest.mark.parametrize(
+    ("sweep", "checks", "failed"),
+    [
+        pytest.param("success", "failure", False, id="red-only-in-its-checks-job"),
+        pytest.param("failure", "success", True, id="red-in-its-sweep-job"),
+    ],
+)
+def test_a_night_is_as_red_as_its_sweep_job(sweep, checks, failed):
+    doc = _jobs_doc(sweep, checks)
     runs = sweep_signal.read_runs(
         NOW, api=lambda path: [] if "annotations" in path else doc
     )
-    assert [(r.run_id, r.failed) for r in runs] == [(3, True)]
+    assert [(r.run_id, r.failed) for r in runs] == [(3, failed)]
 
 
 def test_the_sweep_job_name_is_the_workflows():

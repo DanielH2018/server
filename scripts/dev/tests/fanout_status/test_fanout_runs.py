@@ -43,12 +43,15 @@ def test_runs_lists_every_manifest_and_skips_an_unreadable_one(tmp_path, capsys)
     b2 = Batch("2-3", "daniel-server", "/w2", "worktree-fanout-2-3", "u2", [2, 3], "t")
     save(Manifest("20260101T000010Z", "worktree-a", [b1]), root=tmp_path)
     save(Manifest("20260102T000010Z", "worktree-b", [b2]), root=tmp_path)
+    # The earliest run id, so a read that stopped at it would list no run.
+    _write(tmp_path, "20251231T000010Z", _entry(unit="u1; touch /w2"))
     (tmp_path / "20260103T000010Z.json").write_text("{truncated")
     _write(tmp_path, "20260104T000010Z", "not an object")
     assert _runs(tmp_path) == 0
     out = capsys.readouterr().out
     assert "20260101T000010Z  orchestrator worktree-a" in out
     assert "2-3 on daniel-server: worktree-fanout-2-3 #2,#3 standing" in out
+    assert "20251231T000010Z" not in out
     assert "20260103T000010Z" not in out
     assert "20260104T000010Z" not in out
 
@@ -90,12 +93,6 @@ def test_a_batch_key_this_build_does_not_know_survives_a_rewrite(tmp_path):
 def test_a_batch_field_a_command_names_must_be_a_plain_word(name, value):
     with pytest.raises(ValueError, match=f"batch {name} .* is not a plain word"):
         Batch.from_json(_entry(**{name: value}))
-
-
-def test_a_run_holding_a_field_that_is_not_a_plain_word_is_not_listed(tmp_path):
-    _write(tmp_path, "20260101T000010Z", _entry())
-    _write(tmp_path, "20260102T000010Z", _entry(unit="u1; touch /w2"))
-    assert [r.run_id for r in all_runs(tmp_path)] == ["20260101T000010Z"]
 
 
 def test_runs_shows_a_parked_batch_with_its_reason_in_place_of_standing(

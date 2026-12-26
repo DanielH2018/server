@@ -1,4 +1,4 @@
-"""Every batch state has its exit tier, and the string form `status --json` prints.
+"""Every batch state has its exit tier.
 
 Run: uv run pytest scripts/dev/tests/fanout_status/test_fanout_batch_state.py
 """
@@ -32,5 +32,5 @@ TIERS = {
 @pytest.mark.parametrize("state", list(BatchState))
 def test_every_state_has_its_exit_tier(state):
     s = BatchStatus("7", state, "", "", 0, "")
-    _line, tier = status_line(s, "daniel-box", "b", lambda *_: "", str)
+    _line, tier = status_line(s, "daniel-box", "b", str)
     assert tier == TIERS[state]

@@ -1,4 +1,4 @@
-"""`run_slot.py` runs any command in a test slot and names the slots' holders.
+"""`run_slot.py` exits with the code of the command it runs.
 
 Run: uv run pytest scripts/dev/tests/ci/test_run_slot.py
 """
