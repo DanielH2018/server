@@ -55,9 +55,9 @@ class Rollup:
       metric: The value of the `metric` column.
       query: PromQL whose series are the metric's keys.
       key_labels: The labels joined with `/` into the `key` column.
-      expected: The keys every day must carry. None checks only `min_rows`.
+      expected: The keys every day must carry, with no gap of `MAX_GAP_S` or longer. A key
+        outside it, such as a host on the day it joins, may gap. None checks only `min_rows`.
       min_rows: The fewest rows a day may hold.
-      gap_limit_s: A key's longest allowed gap. None checks no gap.
       bounds: The range every sample must fall in, inclusive.
     """
 
@@ -67,7 +67,6 @@ class Rollup:
     key_labels: tuple[str, ...] = ("instance",)
     expected: frozenset[str] | None = None
     min_rows: int = 1
-    gap_limit_s: int | None = MAX_GAP_S
 
 
 ROLLUPS = (
@@ -104,15 +103,14 @@ ROLLUPS = (
         bounds=(0.0, 86400.0),
         expected=EXPECTED_UPS,
     ),
-    # kubelet reports only claims a running pod mounts, so gaps are legitimate: no gap check, count
-    # floor.
+    # kubelet reports only claims a running pod mounts, so gaps are legitimate: no expected keys,
+    # count floor.
     Rollup(
         "volume_used_bytes",
         "max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes)",
         bounds=(0.0, 2.0**50),
         key_labels=("namespace", "persistentvolumeclaim"),
         min_rows=20,
-        gap_limit_s=None,
     ),
     Rollup(
         "volume_used_pct",
@@ -121,7 +119,6 @@ ROLLUPS = (
         bounds=(0.0, 100.0),
         key_labels=("namespace", "persistentvolumeclaim"),
         min_rows=20,
-        gap_limit_s=None,
     ),
 )
 
@@ -175,10 +172,7 @@ def series_problems(
             )
         low, high = rollup.bounds
         for row in mine:
-            if (
-                rollup.gap_limit_s is not None
-                and row["max_gap_s"] >= rollup.gap_limit_s
-            ):
+            if row["key"] in (rollup.expected or ()) and row["max_gap_s"] >= MAX_GAP_S:
                 problems.append(
                     f"{day}: {name} {row['key']} has a {row['max_gap_s'] // 60}-minute gap"
                 )

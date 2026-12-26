@@ -49,6 +49,9 @@ follows. This page holds why the warehouse exists, the decisions behind it, and 
   day's min, mean, max and p95. Each metric is a `Rollup` row in
   `k8s/roles/airflow/files/dags/homelab_warehouse/prom_series.py:ROLLUPS`, which also sets
   what its `check` holds it to. A new Prometheus metric is a new row there and needs no DDL.
+  An hour-long gap fails the day only for a key the metric's `expected` names. A host that
+  joins mid-day therefore loads its partial row and passes. `daniel-pi5` is not expected, so
+  its gaps show only in `max_gap_s`.
 - **The volume rows are filesystem usage of mounted claims**, from kubelet, not Longhorn's
   `actualSize` (ADR 0006). Kubelet reports only a claim a running pod mounts, so a CronJob's
   claim gaps legitimately: the `volume_*` metrics check a floor on the row count and no gap.

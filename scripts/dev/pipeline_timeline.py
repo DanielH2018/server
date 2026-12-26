@@ -58,8 +58,8 @@ It also prints the CI re-run count, how many re-runs passed and the jobs that fa
 re-run, which tracks the flake rate. A flake that passed leaves no job name in the record.
 
 `pr_to_land` is the idle gap a person or a hold accounts for, and `held_by` names the
-autolander's reason when it gave one. Only daniel-server batches pass the autolander, so a
-daniel-box PR's `held_by` is always empty.
+autolander's reason when it gave one. The autolander rules on daniel-server batches and on the
+`claude` user's, so `held_by` is always empty for a PR of the operator's from daniel-box.
 
 The summary also prints the share of the window with N fan-out batches live. A long
 `issue_to_batch` while that share sits at 0 or 1 means the launches, not the slots, are what
