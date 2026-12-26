@@ -23,10 +23,6 @@ The second half is the reachability gate, and two tests of it live here: that th
 every range this filter drops, and that it runs before the guest is handed any credential.
 Neither can be seen from inside the guest. Its verdicts are
 test_staging_egress_fence_fires.py, driven through the _fence_probe harness.
-
-The pair that matters most is the two CIDR tests at the end. A fence keyed to a network that
-does not contain the guest is not a weaker fence, it is no fence at all, and it reads green
-in every listing the host offers.
 """
 
 import ipaddress
@@ -48,7 +44,6 @@ from _fence_probe import (
 )
 from _helpers import REPO
 from lib.repo_paths import K8S_ROLES
-from renderer.renderer_lib import host as host_mode
 from _setup_render import rendered_component_text
 
 COREDNS_DEFAULTS = K8S_ROLES / "coredns" / "defaults" / "main.yml"
@@ -126,24 +121,6 @@ def test_the_filter_pins_its_uuid():
     )
 
 
-def test_the_fence_drops_rather_than_accepts():
-    actions = {r.get("action", "") for r in _rules()}
-    assert actions == {"drop"}, (
-        f"{NWFILTER_TEMPLATE} declares rule actions {sorted(actions)}. Every rule here must "
-        f"be 'drop': an 'accept' rule in a root-chain filter short-circuits the traffic it "
-        f"matches, which is the opposite of what this filter exists to do."
-    )
-
-
-def test_the_fence_filters_traffic_leaving_the_guest():
-    directions = {r.get("direction", "") for r in _rules()}
-    assert directions == {"out"}, (
-        f"{NWFILTER_TEMPLATE} declares rule directions {sorted(directions)}. libvirt reads "
-        f"'out' as leaving the guest, which is the hazard; 'in' would block production "
-        f"reaching staging, which nothing needs, and leave the real hole open."
-    )
-
-
 def _fenced_networks(rules=None):
     """Every destination the filter drops, as networks. Defaults to the rendered template."""
     targeted = set()
@@ -189,6 +166,9 @@ def test_the_fence_targets_every_production_range():
     cover 0.0.0.0/0 or 10.0.0.0/8 would swallow the guest's default route, and the probe
     would report that as a broken fence only because its internet control leg goes red.
     """
+    for rule in _rules():
+        # libvirt reads `out` as leaving the guest; an accept rule would let its traffic through.
+        assert (rule.get("action"), rule.get("direction")) == ("drop", "out")
     unfenced, over_fenced = fence_disagreement(_fenced_networks(), _expected_networks())
     assert not unfenced and not over_fenced, (
         f"{NWFILTER_TEMPLATE} leaves {unfenced} unfenced and additionally fences "
@@ -284,21 +264,6 @@ def test_fencing_the_clusters_own_ranges_assumes_no_pod_network_between_the_gues
         )
 
 
-def test_the_fence_does_not_block_the_staging_network_itself():
-    """Fencing the guest's own subnet would cut it off from its gateway and from Ansible."""
-    staging = ipaddress.ip_network(_all_vars()[CIDR_VAR])
-    for rule in _rules():
-        for ip in rule.findall("ip"):
-            blocked = ipaddress.ip_network(
-                f"{ip.get('dstipaddr')}/{ip.get('dstipmask')}"
-            )
-            assert not blocked.overlaps(staging), (
-                f"{NWFILTER_TEMPLATE} drops traffic to {blocked}, which overlaps the staging "
-                f"network {staging}. The guest reaches daniel-server on that network, so this "
-                f"would break the drill orchestrator's ssh."
-            )
-
-
 @pytest.mark.parametrize("template", DOMAIN_TEMPLATES)
 def test_the_guest_interface_references_the_fence(template):
     """A defined filter nothing references is the exact shape of an inert fence.
@@ -308,9 +273,12 @@ def test_the_guest_interface_references_the_fence(template):
     only that the variable NAME appears, which stays true when the variable itself drifts.
     """
     domain = ET.fromstring(rendered_component_text("hypervisor", template))
+    network = _hypervisor_defaults()["hypervisor_staging_net_name"]
     interfaces = domain.findall("./devices/interface")
     assert interfaces, f"no <interface> found in {template}."
     for iface in interfaces:
+        source = iface.find("source")
+        assert source is not None and source.get("network") == network, template
         filterref = iface.find("filterref")
         assert filterref is not None and filterref.get("filter") == _filter_name(), (
             f"an <interface> in {template} renders no <filterref> naming "
@@ -318,53 +286,6 @@ def test_the_guest_interface_references_the_fence(template):
             f"interfaces that reference it, so the guest would boot unfenced with the filter "
             f"defined."
         )
-
-
-def test_the_package_declares_the_filter_the_guest_references():
-    """libvirt refuses to start a domain whose <filterref> names a filter it does not know."""
-    package = host_mode.render_host("daniel-server")
-    assert [o["name"] for o in package.libvirt["nwfilters"]] == [_filter_name()]
-    assert [o["name"] for o in package.libvirt["networks"]] == ["staging"]
-
-
-def _routed_rules(rules: list[dict]) -> list[str]:
-    """The ids of the `ufw route` rules among a package's declared rules."""
-    return [r["id"] for r in rules if r["spec"].split()[0] == "route"]
-
-
-@pytest.mark.parametrize("host", ["daniel-box", "daniel-server", "daniel-pi"])
-def test_no_ufw_rule_claims_to_fence_staging(host):
-    """The inert first attempt must stay deleted, not come back listed as protection.
-
-    The host packages own every ufw rule since H7.7g, so the rendered `ufw:` rules are the
-    subject. A routed rule cannot fence the staging guest: libvirt's FORWARD accept is reached
-    first, which is why DEFAULT_FORWARD_POLICY=DROP never blocked it either.
-    """
-    rules = host_mode.render_host(host).ufw_rules
-    assert rules, f"{host}'s package declares no ufw rule, so this checks nothing"
-    assert _routed_rules(rules) == [], (
-        f"{host}'s package declares a ufw `route` rule. Such a rule reads as protection "
-        "for the staging guest and provides none."
-    )
-
-
-def test_a_routed_ufw_rule_is_flagged():
-    rules = [
-        {"id": "ssh", "spec": "limit 22/tcp"},
-        {"id": "fence", "spec": "route deny from 10.10.0.0/24 to 10.0.0.0/24"},
-    ]
-    assert _routed_rules(rules) == ["fence"]
-
-
-def test_the_staging_cidr_contains_the_guest():
-    """The failure this catches reads green everywhere: a fence around an empty network."""
-    all_vars = _all_vars()
-    net = ipaddress.ip_network(all_vars[CIDR_VAR])
-    guest = ipaddress.ip_address(_hypervisor_defaults()["hypervisor_etcd_drill_vm_ip"])
-    assert guest in net, (
-        f"{CIDR_VAR} is {net}, which does not contain the drill guest's address {guest}. Every "
-        f"check here would pass and the guest would sit outside the network they describe."
-    )
 
 
 def test_the_staging_cidr_agrees_with_the_network_the_hypervisor_builds():

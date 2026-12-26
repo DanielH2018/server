@@ -40,14 +40,6 @@ TEMPLATE_SOURCE_READERS = {
         "the tmpfiles `d` line's owner and mode are the subject, and the file is a one-line "
         "package path, not a shell script with a render to run"
     ),
-    "k8s/workloads/test_priority_class_is_derived_from_tier.py": (
-        "whether a tiered role's `pod_shell(...)` call passes a literal class or the derived "
-        "one — both render the same `priorityClassName`, so only the source tells them apart"
-    ),
-    "k8s/workloads/test_read_only_root.py": (
-        "the count of `writable_root=` reasons at call sites is the subject; the render "
-        "drops the reason and leaves only the absent `readOnlyRootFilesystem`"
-    ),
     "services/apps/test_n8n_build_is_pinned.py": (
         "Renovate's `matchString` runs against `Dockerfile.j2` on disk, braces intact; a "
         "render is not what Renovate sees"
@@ -61,31 +53,6 @@ TEMPLATE_SOURCE_READERS = {
         "`tmp_path` the derivation's unit tests build, and the caller-rendered roles "
         "`_k8s_render` skips, all denylisted. Every role the render reaches reads its render, "
         "and `test_the_render_reaches_every_auto_deployable_role` holds the denylisted half"
-    ),
-    "longhorn/test_longhorn_reap_never_scheduled.py": (
-        "the host components' unit templates, which no render covers, and the synthetic "
-        "`.service.j2` and `.timer.j2` under `tmp_path` the red proofs write. A schedule is "
-        "forbidden by name, so the source is the subject"
-    ),
-    "k8s/workloads/test_root_needs_dac_capability.py": (
-        "the fallback for the one template no render reaches, pihole's macro-only "
-        "Deployment template. The census itself spans "
-        "all three planes off five renders, and "
-        "`test_the_render_reaches_every_role_template` holds that nothing else falls back"
-    ),
-    "k8s/workloads/test_volume_names_descriptive.py": (
-        "the fallback for the templates `_k8s_render` skips: every role it reaches is "
-        "checked from its render, and the skipped ones from source, because airflow's and "
-        "pihole's macro templates declare volumes no render reaches. "
-        "`test_the_source_fallback_is_only_the_templates_the_render_skips` holds the "
-        "volume-bearing members of that fallback (#3224)"
-    ),
-    "k8s/workloads/test_checksum_annotations_documented.py": (
-        "the `*.yaml`/`*.yml` task files, which no render covers, plus the fallback for the "
-        "four kinds of template `_k8s_render` skips — an unrendered role, a `*.sh.j2`, a "
-        "`Dockerfile*` and a nested `templates/config/*.j2`. Every manifest template reads its "
-        "render, and `test_every_source_fallback_is_a_template_no_render_covers` holds that "
-        "nothing else falls back"
     ),
     "hosts/tests/host_config/test_nut_host_secondary.py": (
         "whether the two push-token expressions carry `| mandatory`, which decides whether an "
@@ -105,11 +72,8 @@ KNOWN_MEMBERS = frozenset(
         "services/homepage/_homepage_config.py",
         "services/jellyfin/_jellyfin_plugins.py",
         "services/authelia/test_authelia_access_tiers.py",
-        "services/monitor_bridge/test_monitor_bridge_modules.py",
         "longhorn/_restore_drill.py",
-        "longhorn/test_daily_group_membership_is_the_r2_list.py",
         "longhorn/test_longhorn_reap_never_scheduled.py",
-        "longhorn/test_longhorn_restore_drill_byte_floor.py",
         "repo/_render_gate.py",
         "repo/census_rows/test_census_rows_roles.py",
         "repo/suite/test_render_gate.py",
@@ -119,7 +83,6 @@ KNOWN_MEMBERS = frozenset(
         "deploy/_autodeploy_claims.py",
         "deploy/test_k8s_autodeploy_rollout_gates.py",
         "k8s/_manifest_guards.py",
-        "k8s/workloads/test_checksum_annotations_documented.py",
         "k8s/workloads/test_root_needs_dac_capability.py",
         "k8s/workloads/test_volume_names_descriptive.py",
         "k8s/edge/test_tls_cert_resolver_optional.py",

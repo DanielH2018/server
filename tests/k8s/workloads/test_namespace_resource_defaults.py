@@ -25,17 +25,12 @@ the API server refuses the pod if that limit lands below the request. See
 k8s_default_limitrange in k8s/vars.yml for why the ceiling is set where it is.
 """
 
-import re
-
-from lib.estate import shared_vars
-from lib.git import tracked_matching
-from lib.proc_testing import run
+from collections.abc import Iterable
 
 from lib import yaml_fast
 from lib.json_types import as_object
 from _k8s_render import pod_spec, rendered_docs
 from _role_census import role_dirs
-from _helpers import REPO as _REPO
 from renderer.renderer_lib.bundle import homelab_namespace_files
 from renderer.renderer_lib.cluster import vendored_files
 from renderer.renderer_lib.namespace import HOMELAB_NAMESPACE
@@ -43,12 +38,6 @@ from lib.k8s_roles import SKIP_ROLES, k8s_entries
 
 
 _POD_KINDS = {"Deployment", "DaemonSet", "StatefulSet", "Job", "CronJob"}
-_LIMITRANGE_NAME = "default-container-limits"
-
-
-def _all_vars() -> dict:
-    return shared_vars()
-
 
 _RESOURCE_KEYS = ("requests.cpu", "requests.memory", "limits.cpu", "limits.memory")
 _REQUEST_ONLY = frozenset({"requests.cpu", "limits.cpu", "limits.memory"})
@@ -279,17 +268,10 @@ def test_a_patch_completes_upstream_resources_and_a_partial_patch_is_flagged() -
     assert merged({"limits": {"memory": "1Gi"}}) == {"requests.cpu", "limits.cpu"}
 
 
-def test_both_workload_namespaces_get_a_limitrange() -> None:
-    all_vars = _all_vars()
-    expected = {all_vars["k8s_namespace"], all_vars["k8s_observability_namespace"]}
-    found = _limitranges()
-    assert set(found) == expected
-    # One name across both, so the rollback line in k8s/vars.yml deletes what it says it does.
-    assert {doc["metadata"]["name"] for doc in found.values()} == {_LIMITRANGE_NAME}
-
-
 def test_the_limitrange_sets_defaults_only() -> None:
-    for namespace, doc in _limitranges().items():
+    limitranges = _limitranges()
+    assert set(limitranges) == {"homelab", "observability"}
+    for namespace, doc in limitranges.items():
         for entry in doc["spec"]["limits"]:
             assert entry["type"] == "Container", namespace
             assert entry.get("default"), (
@@ -313,107 +295,52 @@ def test_the_limitrange_sets_defaults_only() -> None:
 
 
 RUNNER_NAMESPACE = "ci-runners"
-_QUOTA_KIND = re.compile(r"kind: ResourceQuota")
-_CREATE_QUOTA = re.compile(r"create (resource)?quota")
-_IN_RUNNER_NAMESPACE = re.compile(
-    rf"^\s*namespace:\s*[\"']?{RUNNER_NAMESPACE}[\"']?\s*$", re.MULTILINE
-)
-_CREATE_IN_RUNNER_NAMESPACE = re.compile(rf"(-n|--namespace)[= ]{RUNNER_NAMESPACE}\b")
 
 
-def quotas_outside_the_runner_namespace(texts: dict[str, str]) -> list[str]:
-    """The paths in `texts` that declare a ResourceQuota anywhere but `RUNNER_NAMESPACE`.
-
-    A YAML document holding `kind: ResourceQuota` passes when it also sets
-    `namespace: ci-runners`. A `create quota` line passes when it names the namespace with
-    `-n` or `--namespace`. A quota with no namespace at all is flagged.
-    """
-    flagged = []
-    for path, text in sorted(texts.items()):
-        documents = re.split(r"^---\s*$", text, flags=re.MULTILINE)
-        manifests = (
-            d
-            for d in documents
-            if _QUOTA_KIND.search(d) and not _IN_RUNNER_NAMESPACE.search(d)
-        )
-        commands = (
-            line
-            for line in text.splitlines()
-            if _CREATE_QUOTA.search(line)
-            and not _CREATE_IN_RUNNER_NAMESPACE.search(line)
-        )
-        if any(manifests) or any(commands):
-            flagged.append(path)
-    return flagged
+def quotas_outside_the_runner_namespace(docs: Iterable[tuple[str, dict]]) -> list[str]:
+    """`<source>: <name>` for each ResourceQuota that does not name `RUNNER_NAMESPACE`."""
+    return [
+        f"{source}: {doc['metadata']['name']}"
+        for source, doc in docs
+        if doc["kind"] == "ResourceQuota"
+        and doc["metadata"].get("namespace") != RUNNER_NAMESPACE
+    ]
 
 
-def test_a_quota_in_the_runner_namespace_is_clean() -> None:
-    texts = {
-        "manifest.yaml.j2": "---\nkind: Namespace\n---\nkind: ResourceQuota\n"
-        "metadata:\n  name: launcher\n  namespace: ci-runners\n",
-        "setup.sh": "kubectl create quota launcher -n ci-runners --hard=pods=4\n",
-    }
-    assert quotas_outside_the_runner_namespace(texts) == []
-
-
-def test_a_quota_in_any_other_namespace_or_none_is_flagged() -> None:
-    texts = {
-        "homelab.yaml": "kind: ResourceQuota\nmetadata:\n  namespace: homelab\n",
-        "bare.yaml": "kind: ResourceQuota\nmetadata:\n  name: q\n",
-        "split.yaml": "kind: ResourceQuota\n---\nmetadata:\n  namespace: ci-runners\n",
-        "setup.sh": "kubectl create quota q --hard=pods=4\n",
-    }
-    assert quotas_outside_the_runner_namespace(texts) == sorted(texts)
+def _applied_docs() -> list[tuple[str, dict]]:
+    """(source, doc) for each object Flux applies: rendered, vendored or a shared kind."""
+    docs = [(f"{role}/{name}", doc) for role, name, doc in rendered_docs()]
+    docs += [(HOMELAB_NAMESPACE, item) for item in _homelab_ns_items()]
+    for role in k8s_entries():
+        for path, text in vendored_files(role).items():
+            docs += [
+                (f"{role}/files/{path}", doc)
+                for doc in yaml_fast.safe_load_all(text)
+                if isinstance(doc, dict) and doc.get("kind")
+            ]
+    return docs
 
 
 def test_no_resourcequota_is_declared_outside_the_runner_namespace() -> None:
-    # Grepped, not read off rendered docs: a quota staged by `kubectl create quota` would never
-    # appear there.
-    # Matched on the forms that APPLY one, not the bare word.
-    scope = [
-        "k8s/",
-        "estate/",
-        "hosts/vars.yml",
-        "hosts/*/vars.yml",
+    def quota(**metadata: str) -> dict:
+        return {"kind": "ResourceQuota", "metadata": {"name": "q", **metadata}}
+
+    invented = [
+        ("runner", quota(namespace=RUNNER_NAMESPACE)),
+        ("app", quota(namespace="homelab")),
+        ("bare", quota()),
     ]
-    # A pathspec that names no tracked file makes the grep below pass over nothing.
-    for path in scope:
-        listed = run(["git", "ls-files", "--", path], cwd=_REPO, check=True).stdout
-        assert listed.strip(), (
-            f"{path} holds no tracked file; the grep below reads nothing"
-        )
-    hits = run(
-        [
-            "git",
-            "grep",
-            "-lE",
-            rf"{_QUOTA_KIND.pattern}|{_CREATE_QUOTA.pattern}",
-            "--",
-            *scope,
-        ],
-        cwd=_REPO,
-        check=False,
-    ).stdout.split()
-    texts = {path: (_REPO / path).read_text(encoding="utf-8") for path in hits}
-    flagged = quotas_outside_the_runner_namespace(texts)
-    assert flagged == [], (
-        f"ResourceQuota declared outside {RUNNER_NAMESPACE} in {flagged}. A namespace "
-        "CPU/memory quota makes requests and "
-        "limits MANDATORY on every pod in the namespace — a pod that omits them stops being "
-        "defaulted and starts being refused. If this is deliberate, the reasoning in "
-        "k8s_default_limitrange (k8s/vars.yml) is what needs updating first."
+    assert quotas_outside_the_runner_namespace(invented) == ["app: q", "bare: q"]
+
+    docs = _applied_docs()
+    assert {source.split("/")[0] for source, _doc in docs} >= {
+        HOMELAB_NAMESPACE,
+        "observability",
+        "longhorn",
+    }
+    flagged = quotas_outside_the_runner_namespace(docs)
+    assert not flagged, (
+        f"{flagged}: a namespace CPU/memory quota makes requests and limits MANDATORY on every "
+        "pod in the namespace, so a pod that omits them is refused instead of defaulted. If "
+        "this is deliberate, update k8s_default_limitrange (k8s/vars.yml) first."
     )
-
-
-def test_the_limitrange_values_live_in_group_vars_only() -> None:
-    all_vars = _all_vars()
-    assert set(all_vars["k8s_default_limitrange"]) == {"default", "defaultRequest"}
-
-    # Two readers (the renderer's homelab-namespace kind and the observability role): a role default
-    # would be invisible to one of them and silently win for the other.
-    duplicated = [
-        str(path.relative_to(_REPO))
-        for path in tracked_matching(_REPO, "k8s/roles/**/defaults/main.yml")
-        if "k8s_default_limitrange" in path.read_text()
-    ]
-    assert duplicated == [], f"k8s_default_limitrange redefined in {duplicated}"

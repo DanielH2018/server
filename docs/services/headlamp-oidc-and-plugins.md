@@ -19,8 +19,9 @@ not cut the login short. The token grants only the read-only `view` binding, whi
 leaked one is worth.
 
 To change the length, edit `lifespans.custom.headlamp`. Every other client keeps the global
-lifespans. `test_headlamp_login_lasts_eighteen_hours` in
-`tests/k8s/edge/test_k8s_headlamp_oidc.py` pins the value.
+lifespans. Authelia refuses to start on a client lifespan that `lifespans.custom` does not define, and
+`tests/k8s/edge/test_k8s_headlamp_oidc.py::test_every_lifespan_a_client_names_is_defined` holds
+that.
 
 ## Why the dashboard uses the OIDC Group
 
@@ -109,7 +110,7 @@ ServiceAccount can read Deployments.
   that grants `get` on `services/proxy` for `prometheus:9090` only. The API server makes the network
   hop, so `netpol_baseline_obs_node_cidrs` admits it and nothing on the headlamp pod does.
 - **Empty charts with no error** mean the label, the Service name and port, and the Role's
-  `resourceNames` disagree. `tests/k8s/rbac/test_k8s_manifests_rbac.py` checks that they agree.
+  `resourceNames` disagree. No test checks that they agree.
 - **Charts are off per browser.** The "Show Prometheus metrics" button on a workload's detail page
   turns them on. The browser stores the choice, so the repo cannot pre-enable it.
 - **CPU, network and filesystem charts read `No Data`, and memory works.** The plugin hardcodes

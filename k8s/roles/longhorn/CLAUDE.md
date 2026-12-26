@@ -59,14 +59,12 @@ A bad apply here detaches volumes under every stateful service while host probes
   as the Kustomization's `patches:`, and each names its target by kind, name and namespace.
   - `longhorn-manager.yaml` adds a memory request and no limit to the manager container.
     A kustomize patch is copied verbatim and cannot read a variable, so
-    `tests/longhorn/test_longhorn_control_plane_resources.py::test_manager_patch_holds_the_value_of_the_defaults_key`
+    `tests/longhorn/test_longhorn_control_plane_resources.py::test_each_patch_holds_the_value_of_its_defaults_key`
     holds the literal equal to `k3s_longhorn_manager_memory_request`.
   - `longhorn-global-manager.yaml` gives the Deployment v1.13 added a memory request, no
     limit, and two replicas instead of upstream's three. The replicas elect one
     leader, so on two nodes a third adds no failover.
-    `tests/longhorn/test_longhorn_control_plane_resources.py::test_global_manager_patch_requests_the_defaults_value_and_no_limit`
-    and `::test_global_manager_patch_holds_the_replicas_of_the_defaults_key` hold the
-    literals equal to `k3s_longhorn_global_manager_memory_request` and
+    The same test holds the literals equal to `k3s_longhorn_global_manager_memory_request` and
     `k3s_longhorn_global_manager_replicas`.
   - `longhorn-ui.yaml`, `longhorn-driver-deployer.yaml` and `longhorn-manager-pre-pull.yaml`
     give requests and limits to the four containers upstream ships with no `resources`:
@@ -74,10 +72,10 @@ A bad apply here detaches volumes under every stateful service while host probes
     manager DaemonSet's `pre-pull-share-manager-image` sidecar. None of them
     sits in the storage data path, so unlike the manager they take a limit. The sidecar has
     its own file because `longhorn-manager.yaml` names only the manager container.
-    `tests/longhorn/test_longhorn_control_plane_resources.py::test_unsized_upstream_containers_get_the_defaults_requests_and_limits`
-    holds each block equal to its `k3s_longhorn_*_resources` key in `defaults/main.yml`, and
-    `tests/longhorn/test_longhorn_control_plane_resources.py::test_no_vendored_longhorn_workload_runs_besteffort`
-    fails a render that leaves any upstream Deployment or DaemonSet without a request.
+    The same test holds each block equal to its `k3s_longhorn_*_resources` key in
+    `defaults/main.yml`, and
+    `tests/k8s/workloads/test_namespace_resource_defaults.py::test_every_vendored_container_sets_requests_and_limits_or_is_exempt`
+    fails a render that leaves an upstream container without a request or a limit and not exempt.
   - `longhorn-manager-update-strategy.yaml` rolls the manager DaemonSet one pod at a time
     instead of upstream's `maxUnavailable: 100%`. The manager pods serve the
     admission webhook every claim's dry run calls, so one pod keeps serving it through a

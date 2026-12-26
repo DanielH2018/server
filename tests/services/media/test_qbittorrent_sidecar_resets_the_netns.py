@@ -3,14 +3,13 @@
 The pod's network namespace outlives the sidecar container, so a container restart inherits the
 dead wg0, wg-quick's policy rules, the LAN routes and the kill-switch REJECT from the previous
 one, and the Mullvad mod cannot bring a tunnel up behind them. That deadlock survives every
-container restart and clears only on a pod delete. `files/netns-reset.sh` is what makes a container restart equivalent to that delete;
-these guards hold the wiring that gets it run, and the two properties of the script itself that
-a functional test cannot see without a netns: it gates before it tears down, and it fails closed.
-The default-route restore runs against a stub `ip`, because it is a decision on what `ip` prints.
+container restart and clears only on a pod delete. `files/netns-reset.sh` makes a container
+restart equivalent to that delete. These tests hold the wiring that runs it, then run it against
+stub `iptables-restore` and `ip`: it gates before it tears down, and it fails closed.
 """
 
 import os
-import re
+from pathlib import Path
 
 from _helpers import K8S_ROLES
 from _k8s_render import rendered_role_docs
@@ -69,80 +68,65 @@ def test_the_gate_scopes_to_the_uid_qbittorrent_actually_runs_as():
     )
 
 
-def test_the_gate_goes_up_before_the_stale_tunnel_comes_down():
-    # The uid-scoped REJECT must be in place before wg0 is deleted, or the window between reset and
-    # PostUp leaks.
-    text = SCRIPT.read_text()
-    gate = text.index("--uid-owner ${uid}")
-    teardown = text.index("ip link del wg0")
-    assert gate < teardown, "install the uid gate before deleting wg0"
-    assert re.search(r"^\s*exit 1\s*$", text[gate:teardown], re.M), (
-        "a failed gate install must exit non-zero before anything is torn down"
-    )
-    assert "-m owner --uid-owner ${uid}" in text and "! -o wg0" in text, (
-        "the gate scopes to qbittorrent's uid and exempts traffic leaving via wg0"
-    )
-
-
-def test_the_gate_exempts_wireguards_own_carrier_packets():
-    # `-o wg0` is not enough: WireGuard's encrypted carrier on eth0 still belongs to the originating
-    # socket, so the gate must exempt fwmark 51820, as the mod's own kill-switch does.
-    gate_line = next(
-        line for line in SCRIPT.read_text().splitlines() if "--uid-owner ${uid}" in line
-    )
-    assert "-m mark ! --mark 51820" in gate_line, (
-        "the uid gate must exempt WireGuard's fwmark-51820 carrier packets, or it rejects "
-        "the tunnel it is meant to force traffic through"
-    )
-
-
 STUB_IP = """#!/bin/sh
 echo "ip $*" >> "$STUB_DIR/calls"
 case "$*" in
-  "-4 route show default") cat "$STUB_DIR/main_default" 2>/dev/null ;;
-  "-4 route show table 51819 default") cat "$STUB_DIR/stashed_default" 2>/dev/null ;;
-  "link show wg0") exit 1 ;;
+  "-4 route show default") cat "$STUB_DIR/main_default" ;;
+  "-4 route show table 51819 default") cat "$STUB_DIR/stashed_default" ;;
 esac
-exit 0
 """
+STUB_RESTORE = """#!/bin/sh
+echo gate >> "$STUB_DIR/calls"
+cat > "$STUB_DIR/rules"
+exit "$RESTORE_RC"
+"""
+ROUTE = "default via 10.42.1.1 dev eth0"
 
 
-def _run_reset(tmp_path, main_default="", stashed_default=""):
-    stubs = fake_bin(
-        tmp_path / "bin",
-        ip=STUB_IP,
-        **{"iptables-restore": "#!/bin/sh\ncat >/dev/null\n"},
-    )
-    (tmp_path / "main_default").write_text(main_default)
-    (tmp_path / "stashed_default").write_text(stashed_default)
+def _run_reset(
+    tmp_path: Path, main: str = "", stashed: str = "", restore_rc: int = 0
+) -> tuple[int, list[str], str]:
+    """The script's exit code, its `iptables-restore` and `ip` calls in order, and its output."""
+    stubs = fake_bin(tmp_path / "bin", ip=STUB_IP, **{"iptables-restore": STUB_RESTORE})
+    (tmp_path / "main_default").write_text(main)
+    (tmp_path / "stashed_default").write_text(stashed)
     env = {
         **os.environ,
         "STUB_DIR": str(tmp_path),
+        "RESTORE_RC": str(restore_rc),
         "LAN_NETWORKS": "10.42.0.0/15",
         "PUID": "1000",
     }
-    result = run(["sh", str(SCRIPT)], env=env, stub_bin=stubs, check=True)
-    return (tmp_path / "calls").read_text().splitlines(), result.stdout
+    done = run(["sh", str(SCRIPT)], env=env, stub_bin=stubs)
+    return done.returncode, (tmp_path / "calls").read_text().splitlines(), done.stdout
+
+
+def test_the_gate_goes_up_before_the_stale_tunnel_comes_down(tmp_path):
+    # Without the fwmark exemption the gate rejects WireGuard's encrypted carrier on eth0, which
+    # still belongs to qbittorrent's socket.
+    rc, calls, _out = _run_reset(tmp_path, stashed=ROUTE)
+    assert rc == 0
+    assert (
+        "-A OUTPUT ! -o wg0 -m mark ! --mark 51820 -m owner --uid-owner 1000 "
+        "-m addrtype ! --dst-type LOCAL -j REJECT"
+    ) in (tmp_path / "rules").read_text().splitlines()
+    assert calls[0] == "gate", calls
+    assert {"ip link del wg0", f"ip -4 route add {ROUTE}"} <= set(calls), calls
+
+
+def test_a_gate_that_cannot_be_installed_leaves_the_netns_untouched(tmp_path):
+    rc, calls, _out = _run_reset(tmp_path, stashed=ROUTE, restore_rc=1)
+    assert (rc, calls) == (1, ["gate"])
 
 
 def test_a_start_with_a_default_route_stashes_it_in_the_netns(tmp_path):
-    calls, _out = _run_reset(tmp_path, main_default="default via 10.42.1.1 dev eth0\n")
-    assert "ip -4 route replace default via 10.42.1.1 dev eth0 table 51819" in calls, (
-        calls
-    )
+    _rc, calls, _out = _run_reset(tmp_path, main=ROUTE)
+    assert f"ip -4 route replace {ROUTE} table 51819" in calls, calls
 
 
 def test_a_start_after_a_failed_tunnel_restores_the_default_route(tmp_path):
     # LSIO's svc-wireguard deletes the default route when a tunnel fails to come up; the route
     # belongs to the pod netns, and without it no later start reaches CoreDNS or Mullvad.
-    calls, out = _run_reset(
-        tmp_path, stashed_default="default via 10.42.1.1 dev eth0\n"
-    )
-    assert "ip -4 route add default via 10.42.1.1 dev eth0" in calls, calls
+    _rc, calls, out = _run_reset(tmp_path, stashed=ROUTE)
+    assert f"ip -4 route add {ROUTE}" in calls, calls
     assert "restoring default via 10.42.1.1" in out
-
-
-def test_the_default_route_comes_back_only_after_the_gate():
-    # The route is what opens eth0 to qbittorrent's uid, so the REJECT must already be in place.
-    text = SCRIPT.read_text()
-    assert text.index("--uid-owner ${uid}") < text.index("ip -4 route add $saved")

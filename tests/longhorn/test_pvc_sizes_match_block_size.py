@@ -1,38 +1,15 @@
-#!/usr/bin/env python3
 """Every Longhorn PVC size must be an integer multiple of the backup block size.
 
-Longhorn's admission webhook enforces this, and it matters because
-`default-backup-block-size` is 16 MiB rather than 2 MiB. A 100Mi PVC is a multiple of 2 MiB and
-not of 16 MiB, so the webhook refuses it:
-
-    admission webhook "validator.longhorn.io" denied the request: volume size 104857600 must
-    be an integer multiple of the backup block size 16777216
-
-The failure mode is the dangerous part. Existing volumes are untouched — the constraint is
-checked at *creation*. So a violating PVC keeps serving indefinitely and only fails when
-something recreates it: a node rebuild, a restore, a disaster-recovery bring-up. That is
-precisely the path the 16 MiB change exists to make survivable, so a silent violation here
-converts a cost optimisation into a recovery failure.
-
-The census reads the RENDERED manifests. Reading the templates meant resolving each
-`storage: {{ var }}` against a hand-merged map of role defaults and group_vars, and reading the
-`pvc()` macro's third argument with a regex because a claim built through that macro (folded
-into `scripts/renderer/builders/role.py:claim`) had no `storage:` line of its own. The render resolves both —
-Ansible's own context resolves the variable, and the macro expands — so the var map, the
-macro-call regex and the floor assertion that watched for their resolution falling over are all
-gone with their subject. What replaces them is `KNOWN_SIZED_ROLES`: a census that stops naming a
-role fails there rather than passing on fewer claims.
+Longhorn's admission webhook refuses any other size, but only at creation: a 100Mi PVC on the
+16 MiB block size keeps serving and fails when a node rebuild or a restore recreates it. Both the
+sizes and the block size are read from the rendered manifests.
 
 Run: uv run pytest tests/longhorn/test_pvc_sizes_match_block_size.py
 """
 
 import re
 
-from lib import yaml_fast
-from lib.json_types import as_object
-from _helpers import K8S_ROLES
-from _k8s_render import rendered_docs
-
+from _k8s_render import rendered_docs, rendered_role_docs
 
 UNITS = {"Ki": 1024, "Mi": 1024**2, "Gi": 1024**3, "Ti": 1024**4}
 SIZE_RE = re.compile(r"^(\d+)(Ki|Mi|Gi|Ti)$")
@@ -44,15 +21,24 @@ KNOWN_SIZED_ROLES = frozenset(
 )
 
 
-LONGHORN_DEFAULTS = K8S_ROLES / "longhorn" / "defaults" / "main.yml"
+def block_size_mib() -> str:
+    """The value of the one `default-backup-block-size` Setting the `longhorn` role renders."""
+    (setting,) = [
+        doc
+        for _role, _name, doc in rendered_role_docs("longhorn")
+        if doc["kind"] == "Setting"
+        and doc["metadata"]["name"] == "default-backup-block-size"
+    ]
+    return setting["value"]
 
 
 def block_size_bytes() -> int:
-    defaults: dict = as_object(
-        yaml_fast.safe_load(LONGHORN_DEFAULTS.read_text()), "defaults/main.yml"
-    )
-    mib = defaults["k3s_longhorn_backup_block_size"]
-    return int(mib) * UNITS["Mi"]
+    return int(block_size_mib()) * UNITS["Mi"]
+
+
+def test_backup_block_size_is_a_value_longhorn_accepts() -> None:
+    """Longhorn takes 2 or 16 MiB and ignores any other value, reporting success."""
+    assert block_size_mib() in ("2", "16")
 
 
 def _requested_size(doc: dict) -> str | None:
@@ -75,17 +61,6 @@ def declared_sizes() -> list[tuple[str, str]]:
     )
 
 
-def test_the_census_names_every_role_that_sizes_a_volume() -> None:
-    """Guard the guard: a census that reached nothing would pass every assertion below."""
-    sizes = declared_sizes()
-    roles = {where.split("/")[0] for where, _ in sizes}
-    assert KNOWN_SIZED_ROLES <= roles, (
-        f"the render census no longer reaches {sorted(KNOWN_SIZED_ROLES - roles)} — it is "
-        f"checking {len(sizes)} sizes across {sorted(roles)}"
-    )
-    assert len(sizes) >= 18, f"only {len(sizes)} volume sizes found: {sizes}"
-
-
 def size_problem(where: str, size: str, block: int) -> str | None:
     """Why `size` at `where` breaks the block-size rule, or None when it holds."""
     match = SIZE_RE.match(size)
@@ -105,6 +80,8 @@ def size_problem(where: str, size: str, block: int) -> str | None:
 
 def test_pvc_size_is_a_multiple_of_the_backup_block_size() -> None:
     block = block_size_bytes()
+    unread = KNOWN_SIZED_ROLES - {where.split("/")[0] for where, _ in declared_sizes()}
+    assert not unread, f"the render census no longer reaches {sorted(unread)}"
     problems = [
         problem
         for where, size in declared_sizes()

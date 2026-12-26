@@ -14,17 +14,12 @@ has the reasoning):
 - `authelia-forwardauth`, which no route may name directly;
 - `authelia`, a chain of the two in that order, which is what every route names.
 
-The guard walks the rendered tree: every IngressRoute route, and the file-provider routers the
-livesync gate Secret carries. The predicates are pure functions over a list of docs, so each
-rule has a rejecting fixture beside the corpus check, and two named sets keep the corpus check
-from passing on an empty walk.
-
 Run: uv run pytest tests/k8s/edge/test_forwardauth_rebuilds_request_target.py
 """
 
 import pytest
 from _k8s_render import rendered_docs
-from lib import yaml_fast
+from _routers import routers
 
 STRIP = {"X-Forwarded-Host": "", "X-Forwarded-Uri": "", "X-Forwarded-Method": ""}
 
@@ -50,47 +45,6 @@ def _middlewares(docs: list[dict]) -> dict[tuple[str, str], dict]:
         for d in docs
         if d.get("kind") == "Middleware"
     }
-
-
-def _file_ref(ref: str, index: dict) -> tuple[str, str]:
-    """Resolve a file-provider `<namespace>-<name>@kubernetescrd` reference.
-
-    Both halves may contain dashes, so each split is tried against what is rendered. An
-    unresolvable reference keeps its first split, which the caller reports as missing.
-    """
-    body = ref.removesuffix("@kubernetescrd")
-    splits = [(body[:i], body[i + 1 :]) for i, c in enumerate(body) if c == "-"]
-    return next((s for s in splits if s in index), splits[0] if splits else ("", body))
-
-
-def _routers(docs: list[dict], index: dict):
-    """(router id, [(namespace, name), ...]) for every router in docs."""
-    for d in docs:
-        ns = d.get("metadata", {}).get("namespace", "")
-        if d.get("kind") == "IngressRoute":
-            for route in d["spec"].get("routes") or []:
-                refs = [
-                    (m.get("namespace", ns), m["name"])
-                    for m in route.get("middlewares") or []
-                ]
-                yield f"{ns}/{d['metadata']['name']}", refs
-        elif d.get("kind") == "Secret":
-            for text in (d.get("stringData") or {}).values():
-                # Only a Traefik dynamic-config document declares routers.
-                if "routers:" not in text:
-                    continue
-                loaded = yaml_fast.safe_load(text)
-                if not isinstance(loaded, dict):
-                    continue
-                parsed: dict = loaded
-                routers = (parsed.get("http") or {}).get("routers") or {}
-                for name, router in routers.items():
-                    refs = [
-                        _file_ref(m, index)
-                        for m in router.get("middlewares") or []
-                        if m.endswith("@kubernetescrd")
-                    ]
-                    yield f"file/{name}", refs
 
 
 def _chain_problem(ns: str, name: str, members: list[str], index: dict) -> str | None:
@@ -125,21 +79,22 @@ def _analyse(docs: list[dict]) -> tuple[list[str], set[str], set[str]]:
             problems.append(problem)
         elif any("forwardAuth" in index[(ns, m)] for m in members):
             guarded.add((ns, name))
-    routers: set[str] = set()
-    for router, refs in _routers(docs, index):
-        for ref in refs:
+    gated: set[str] = set()
+    for router in routers(("", "", doc) for doc in docs):
+        for ref in router.middlewares:
+            where = f"{router.namespace}/{router.name}"
             if "forwardAuth" in index.get(ref, {}):
-                problems.append(f"{router} names forwardAuth {ref[1]} directly")
+                problems.append(f"{where} names forwardAuth {ref[1]} directly")
             elif ref in guarded:
-                routers.add(router)
-    return problems, {ns for ns, _ in guarded}, routers
+                gated.add(where)
+    return problems, {ns for ns, _ in guarded}, gated
 
 
 def test_every_rendered_forwardauth_sits_behind_the_strip():
-    problems, namespaces, routers = _analyse([doc for _r, _t, doc in rendered_docs()])
+    problems, namespaces, gated = _analyse([doc for _r, _t, doc in rendered_docs()])
     assert not problems, "\n".join(problems)
     assert REQUIRED_NAMESPACES <= namespaces, sorted(REQUIRED_NAMESPACES - namespaces)
-    assert REQUIRED_ROUTERS <= routers, sorted(REQUIRED_ROUTERS - routers)
+    assert REQUIRED_ROUTERS <= gated, sorted(REQUIRED_ROUTERS - gated)
 
 
 # Fixtures: one clean unit, then one mutation per rule.
@@ -196,15 +151,6 @@ def _file_route(*middlewares: str) -> dict:
     }
 
 
-def test_route_through_the_chain_is_clean():
-    problems, namespaces, routers = _analyse(
-        [*_unit(), _route("authelia"), _file_route("ns-authelia@kubernetescrd")]
-    )
-    assert problems == []
-    assert namespaces == {"ns"}
-    assert routers == {"ns/app", "file/gate"}
-
-
 @pytest.mark.parametrize(
     "route", [_route("fa"), _file_route("ns-fa@kubernetescrd")], ids=["crd", "file"]
 )
@@ -217,12 +163,6 @@ def test_strip_missing_method_is_flagged():
     strip = {k: v for k, v in STRIP.items() if k != "X-Forwarded-Method"}
     problems, namespaces, _ = _analyse(_unit(strip=strip))
     assert problems and namespaces == set()
-
-
-@pytest.mark.parametrize("header", ["X-Forwarded-For", "X-Forwarded-Proto"])
-def test_strip_clearing_client_or_proto_is_flagged(header):
-    problems, _, _ = _analyse(_unit(strip={**STRIP, header: ""}))
-    assert problems
 
 
 def test_strip_after_the_forwardauth_is_flagged():

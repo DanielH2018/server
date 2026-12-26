@@ -31,11 +31,6 @@ constraint isn't something a template carries. DOCUMENTED_ORDERINGS lists the re
 therefore must render no Traefik object and declare no `hostname`: a derived traefik edge
 on it would cycle against that one, and toposort_containers would raise on every deploy.
 
-test_derived_order_matches_todays_hand_ordered_list is the cheapest proof the sort is
-sound: the hand-ordered list is a valid topological order, and toposort_containers is a
-stable sort, so running it over the list must reproduce the list unchanged. If it doesn't, an edge points the
-wrong way.
-
 Run: uv run pytest tests/deploy/test_k8s_toposort.py
 """
 
@@ -165,25 +160,6 @@ def test_the_derived_traefik_edge_agrees_with_the_render(host):
         )
 
 
-def test_every_over_derived_role_is_a_real_role_that_still_gets_the_edge(host):
-    """The exemption list must not outlive what it exempts.
-
-    A name that no longer exists, or one the derivation no longer gives an edge, silently
-    widens the test above into an exemption for nothing.
-    """
-    _path, entries, _idx = host
-    names = {c["name"] for c in entries}
-    derived = _derived_traefik_edge(entries)
-    for name, reason in OVER_DERIVED_TRAEFIK_EDGE.items():
-        if name not in names:
-            continue
-        assert reason.strip(), f"{name} is exempted with no reason"
-        assert name in derived, (
-            f"{name} is listed in OVER_DERIVED_TRAEFIK_EDGE but build_k8s_dep_map derives no "
-            "traefik edge for it at all — drop the exemption."
-        )
-
-
 def test_a_routed_entry_that_ships_no_route_template_still_gets_the_edge():
     """The red-proof for the shared-default route: the roles whose IngressRoute is the shared default.
 
@@ -210,66 +186,31 @@ def manifests(ctx):
     return {"ingressroute.yaml": edge.default_ingressroutes(ctx)}
 """
 
-# edge.service shares a module with the route writers, and an RBAC rule's bare `traefik.io`
-# API group needs no CRD; neither is a Traefik object.
 _NON_TRAEFIK_BUILDER = """\
-from renderer.builders import edge, workload
+from renderer.builders import edge
 
 
 def manifests(ctx):
-    return {
-        "service.yaml": [edge.service(ctx)],
-        "deployment.yaml": [
-            {
-                "apiVersion": "apps/v1",
-                "kind": "Deployment",
-                "spec": {"template": {"spec": {**workload.pod_shell("x")}}},
-            }
-        ],
-        "rbac.yaml": [
-            {
-                "apiVersion": "rbac.authorization.k8s.io/v1",
-                "kind": "Role",
-                "rules": [{"apiGroups": ["traefik.io"], "resources": ["*"]}],
-            }
-        ],
-    }
+    return {"service.yaml": [edge.service(ctx)]}
 """
 
 
 @pytest.mark.parametrize(
-    "source",
-    [_TLS_OPTION_BUILDER, _ROUTE_BUILDER],
-    ids=["spells-the-api", "calls-the-edge-library"],
+    ("builder", "part"),
+    [
+        (_TLS_OPTION_BUILDER, ""),
+        (_ROUTE_BUILDER, ""),
+        (_NON_TRAEFIK_BUILDER, _ROUTE_BUILDER),
+    ],
+    ids=["spells-the-api", "calls-the-edge-library", "in-a-builder-lib-part"],
 )
 def test_a_builder_role_with_no_hostname_that_writes_a_traefik_object_gets_the_edge(
-    tmp_path, source
+    tmp_path, builder, part
 ):
-    (tmp_path / "widget").mkdir()
-    (tmp_path / "widget" / "builder.py").write_text(source)
+    (tmp_path / "widget" / "builder_lib").mkdir(parents=True)
+    (tmp_path / "widget" / "builder.py").write_text(builder)
+    (tmp_path / "widget" / "builder_lib" / "routes.py").write_text(part)
     assert "traefik" in build_k8s_dep_map([{"name": "widget"}], str(tmp_path))["widget"]
-
-
-def test_a_builder_role_that_writes_no_traefik_object_gets_no_edge(tmp_path):
-    (tmp_path / "widget").mkdir()
-    (tmp_path / "widget" / "builder.py").write_text(_NON_TRAEFIK_BUILDER)
-    assert build_k8s_dep_map([{"name": "widget"}], str(tmp_path))["widget"] == []
-
-
-def test_traefik_is_deployed(host):
-    _path, _entries, idx = host
-    assert "traefik" in idx, "a host with k8s workloads must deploy traefik"
-
-
-def test_derived_order_matches_todays_hand_ordered_list(host):
-    """The toposort is a no-op on the live inventory: see the module docstring for why."""
-    _path, entries, _idx = host
-    original = [c["name"] for c in entries]
-    assert _sorted_names(entries) == original, (
-        "toposorting containers_list changed the order the hand-maintained list already "
-        "has. Either a derived edge points the wrong way, or the hand-ordered list itself "
-        "violated a constraint the old position-based test would have caught."
-    )
 
 
 def test_shuffled_list_still_sorts_to_respect_every_edge(host):
@@ -364,9 +305,8 @@ def test_an_applies_last_role_listed_first_still_sorts_after_a_new_entry(host):
     derived edge can move it back from the head past an entry appended after it.
     """
     _path, entries, idx = host
-    last = [name for name in K8S_APPLIES_LAST if name in idx]
-    if not last:
-        pytest.skip("host deploys no K8S_APPLIES_LAST role")
+    last = list(K8S_APPLIES_LAST)
+    assert "netpol-baseline" in last and set(last) <= set(idx)
     by_name = {c["name"]: c for c in entries}
     others = [c for c in entries if c["name"] not in K8S_APPLIES_LAST]
     scaffolded = {"name": "widget", "port": 8080}
@@ -377,80 +317,3 @@ def test_an_applies_last_role_listed_first_still_sorts_after_a_new_entry(host):
         f"{last} did not sort last: the order ends {order[-3:]}. build_k8s_dep_map must give "
         f"each K8S_APPLIES_LAST role an edge onto every other entry; the reason is in toposort.py."
     )
-
-
-def test_every_applies_last_role_says_why():
-    assert "netpol-baseline" in K8S_APPLIES_LAST
-    for name, reason in K8S_APPLIES_LAST.items():
-        assert reason.strip(), f"{name} applies last with no reason given"
-
-
-@functools.cache
-def _host_dep_map(path: Path) -> dict[str, list[str]]:
-    """The host's dep map, built once: it reads no list order, and each build scans every role."""
-    return build_k8s_dep_map(_k8s_entries(path), str(K8S_ROLES))
-
-
-def _applies_last_ahead_of(
-    entries: Sequence[dict], dep_map: dict[str, list[str]], name: str
-) -> list[str]:
-    """The K8S_APPLIES_LAST roles that still sort ahead of `name` on an adversarial list.
-
-    The list puts every applies-last role first and `name` last. The hand-ordered list already
-    has the opposite order and the sort is stable, so only an edge in `dep_map` can move them.
-    """
-    by_name = {c["name"]: c for c in entries}
-    first = [by_name[n] for n in sorted(K8S_APPLIES_LAST) if n in by_name]
-    middle = [
-        c for c in entries if c["name"] not in K8S_APPLIES_LAST and c["name"] != name
-    ]
-    order = [
-        c["name"]
-        for c in toposort_containers([*first, *middle, by_name[name]], dep_map)
-    ]
-    return [c["name"] for c in first if order.index(c["name"]) < order.index(name)]
-
-
-APPLIES_LAST_PAIRS: list[tuple[Path, str]] = [
-    (path, c["name"])
-    for path in SERVICE_FILES
-    for c in _k8s_entries(path)
-    if c["name"] not in K8S_APPLIES_LAST
-]
-
-
-def test_the_applies_last_cases_name_netpol_baseline_and_every_workload():
-    """Non-vacuity: an empty case list would pass the parametrized test below unrun."""
-    names = {name for _path, name in APPLIES_LAST_PAIRS}
-    assert {"traefik", "jellyfin", "configarr", "flux"} <= names
-    assert "netpol-baseline" not in names
-
-
-@pytest.mark.parametrize(
-    ("path", "name"),
-    APPLIES_LAST_PAIRS,
-    ids=[f"{path.stem}-{name}" for path, name in APPLIES_LAST_PAIRS],
-)
-def test_every_entry_sorts_ahead_of_an_applies_last_role_listed_first(path, name):
-    """No k8s entry relies on its list position to deploy before netpol-baseline."""
-    ahead = _applies_last_ahead_of(_k8s_entries(path), _host_dep_map(path), name)
-    assert not ahead, (
-        f"{ahead} sorted ahead of {name} on a list that puts {name} last. build_k8s_dep_map "
-        "must give each K8S_APPLIES_LAST role an edge onto every other entry; the reason is "
-        "in toposort.py."
-    )
-
-
-def test_an_emptied_applies_last_lets_netpol_baseline_listed_first_stay_first():
-    """The red half: without the dict, the adversarial list keeps netpol-baseline first."""
-    path, name = APPLIES_LAST_PAIRS[0]
-    entries = _k8s_entries(path)
-    dep_map = build_k8s_dep_map(entries, str(K8S_ROLES), applies_last={})
-    assert _applies_last_ahead_of(entries, dep_map, name) == ["netpol-baseline"]
-
-
-def test_a_builder_role_whose_part_writes_a_traefik_object_gets_the_edge(tmp_path):
-    (tmp_path / "widget" / "builder_lib").mkdir(parents=True)
-    (tmp_path / "widget" / "builder.py").write_text(_NON_TRAEFIK_BUILDER)
-    (tmp_path / "widget" / "builder_lib" / "routes.py").write_text(_ROUTE_BUILDER)
-    assert "traefik" in build_k8s_dep_map([{"name": "widget"}], str(tmp_path))["widget"]

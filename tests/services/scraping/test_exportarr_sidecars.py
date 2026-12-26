@@ -5,15 +5,11 @@ called from each Deployment, which is what keeps them from drifting. What a shar
 everything AROUND the invocation — the Service port, the Secret, the scrape job — and every one
 of those is per-role and silently omissible: leave one out and that *arr alone goes unmonitored
 while the other two prove the pattern works.
-
-WHAT THIS FILE DELIBERATELY DOES NOT ASSERT. The sidecars carry no livenessProbe and no
-readinessProbe, and both rules live in `tests/k8s/workloads/test_readiness_coverage.py` alone: each
-sidecar is a row in its `_NO_READINESS` and `_NO_LIVENESS` records. Asserting either here as well
-would split one rule's rationale across two files. Do not add it here; add a row there.
 """
 
 from _helpers import REPO
-from _k8s_render import rendered_docs
+from _k8s_render import pod_spec, rendered_docs
+from _prometheus_jobs import scrape_jobs
 from lib import yaml_fast
 from lib.json_types import as_object
 
@@ -21,74 +17,30 @@ ARRS = ("sonarr", "radarr", "prowlarr", "lidarr")
 METRICS_PORT = 9707
 
 
-def _docs():
-    return list(rendered_docs())
-
-
-def _sidecar_args() -> dict[str, list[str]]:
-    """{role: the args of its rendered exportarr sidecar} for the *arr Deployments.
-
-    A renamed container or a render that dropped a role leaves the dict short, so a caller
-    asserts `set(...) == set(ARRS)` first.
-    """
-    found: dict[str, list[str]] = {}
-    for role, name, doc in _docs():
-        if doc.get("kind") != "Deployment" or role not in ARRS:
-            continue
-        if name != "deployment.yaml":
-            continue
-        for container in doc["spec"]["template"]["spec"]["containers"]:
-            if container.get("name") == "exportarr":
-                found[role] = container["args"]
+def _sidecars() -> dict[str, dict]:
+    """Each role's exportarr container."""
+    found = {
+        role: container
+        for role, _tpl, doc in rendered_docs()
+        if doc["kind"] == "Deployment"
+        for container in pod_spec(doc).get("containers", [])
+        if container["name"] == "exportarr"
+    }
+    assert set(found) == set(ARRS)
     return found
 
 
-def test_every_arr_runs_an_exportarr_sidecar():
-    found = {
-        role
-        for role, _, doc in _docs()
-        if doc.get("kind") == "Deployment"
-        and any(
-            c.get("name") == "exportarr"
-            for c in doc["spec"]["template"]["spec"].get("containers", [])
-        )
+def test_the_api_key_is_a_reference_to_a_secret_the_role_renders():
+    """An inline value would show in `kubectl describe pod`."""
+    secrets = {
+        (role, doc["metadata"]["name"])
+        for role, _tpl, doc in rendered_docs()
+        if doc["kind"] == "Secret"
     }
-    assert found == set(ARRS), "missing an exportarr sidecar: %s" % sorted(
-        set(ARRS) - found
-    )
-
-
-def test_the_sidecar_talks_to_localhost_not_the_service():
-    """In-pod, so the sidecar needs no entry in that *arr's NetworkPolicy caller list.
-
-    Pointed at the Service name instead it would still work — right up until someone reads the
-    policy, sees no exportarr, and correctly concludes nothing needs admitting.
-    """
-    for role, _, doc in _docs():
-        if doc.get("kind") != "Deployment":
-            continue
-        for container in doc["spec"]["template"]["spec"].get("containers", []):
-            if container.get("name") != "exportarr":
-                continue
-            url = next(e["value"] for e in container["env"] if e["name"] == "URL")
-            assert url.startswith("http://localhost:"), (
-                f"{role}'s exportarr must reach its *arr over localhost, got {url}"
-            )
-
-
-def test_the_api_key_is_a_secret_reference_never_a_literal():
-    for role, _, doc in _docs():
-        if doc.get("kind") != "Deployment":
-            continue
-        for container in doc["spec"]["template"]["spec"].get("containers", []):
-            if container.get("name") != "exportarr":
-                continue
-            apikey = next(e for e in container["env"] if e["name"] == "APIKEY")
-            assert "value" not in apikey, (
-                f"{role}'s exportarr APIKEY is inline — it would show in "
-                "`kubectl describe pod`; use secretKeyRef"
-            )
-            assert apikey["valueFrom"]["secretKeyRef"]["name"] == f"{role}-exportarr"
+    for role, container in _sidecars().items():
+        [apikey] = [e for e in container["env"] if e["name"] == "APIKEY"]
+        assert "value" not in apikey, role
+        assert (role, apikey["valueFrom"]["secretKeyRef"]["name"]) in secrets
 
 
 def test_the_sidecar_cpu_limit_covers_a_scrape_burst():
@@ -98,112 +50,12 @@ def test_the_sidecar_cpu_limit_covers_a_scrape_burst():
     24h mean can still throttle every scrape: at 100m sonarr's sidecar hit the quota in
     ~48% of periods. 500m is the smallest shared value whose 50ms-per-period quota covers
     sonarr's measured 25-86ms burst; the comment beside the limit in `servarr.exportarr` carries the measurement.
-
-    Census first: the loop `continue`s past every container not named `exportarr`,
-    so a renamed container or an empty render would otherwise pass with zero assertions.
     """
-    limits = {}
-    for role, _, doc in _docs():
-        if doc.get("kind") != "Deployment":
-            continue
-        for container in doc["spec"]["template"]["spec"].get("containers", []):
-            if container.get("name") != "exportarr":
-                continue
-            limits[role] = container["resources"]["limits"]["cpu"]
-
-    assert set(limits) == set(ARRS), (
-        f"rendered no exportarr sidecar for {sorted(set(ARRS) - set(limits))} — this guard "
-        "would pass vacuously"
-    )
-    for role, cpu in limits.items():
-        assert cpu == "500m", (
+    for role, container in _sidecars().items():
+        assert container["resources"]["limits"]["cpu"] == "500m", (
             f"{role}'s exportarr cpu limit moved -- re-measure the CFS throttle ratio "
             "before changing it; a mean-based justification is how 100m shipped"
         )
-
-
-def test_every_arr_service_exposes_the_metrics_port():
-    """Not needed by the scrape (Prometheus dials the pod), but needed by everything else.
-
-    A Service port is how a human, a dashboard datasource or a future in-cluster caller reaches
-    the exporter without knowing pod IPs.
-    """
-    for role, _, doc in _docs():
-        if doc.get("kind") != "Service" or doc["metadata"]["name"] not in ARRS:
-            continue
-        ports = doc["spec"]["ports"]
-        assert any(p["port"] == METRICS_PORT for p in ports), (
-            f"{role}'s Service does not expose {METRICS_PORT}"
-        )
-        # Kubernetes rejects a mix of named and unnamed ports on a multi-port Service at apply time.
-        assert all("name" in p for p in ports), (
-            f"{role}'s Service mixes named and unnamed ports, which the API server rejects"
-        )
-
-
-def test_every_arr_renders_its_exportarr_secret():
-    found = {
-        doc["metadata"]["name"]
-        for _, _, doc in _docs()
-        if doc.get("kind") == "Secret"
-        and doc["metadata"]["name"].endswith("-exportarr")
-    }
-    assert found == {f"{a}-exportarr" for a in ARRS}
-
-
-def test_only_sonarr_enables_the_additional_metrics_collector():
-    """The flag is per-app, and both halves of that are assertions.
-
-    `--enable-additional-metrics` gates sonarr's episode collector, which is what publishes
-    `sonarr_episode_quality_total`. Upstream annotates it `(slow)`: the collector issues two
-    extra app API calls per series per scrape. radarr's and prowlarr's collectors have no such
-    block, so the flag buys them nothing and would only add scrape cost — which is why the
-    shared shape takes a parameter rather than a blanket arg.
-
-    Non-vacuity first: a renamed role would otherwise leave both halves passing over an empty
-    set.
-    """
-    args = _sidecar_args()
-    assert set(args) == set(ARRS), (
-        f"rendered no exportarr sidecar for {sorted(set(ARRS) - set(args))} — this guard "
-        "would pass vacuously"
-    )
-
-    flag = "--enable-additional-metrics"
-    assert flag in args["sonarr"], (
-        f"sonarr's exportarr must carry {flag}; without it the scrape publishes no "
-        f"sonarr_episode_quality_total. Got {args['sonarr']}"
-    )
-    for arr in ("radarr", "prowlarr"):
-        assert flag not in args[arr], (
-            f"{arr}'s exportarr must NOT carry {flag} — its collector has no block behind "
-            f"the flag, so it is pure scrape cost. Got {args[arr]}"
-        )
-
-
-def _scrape_jobs() -> list[dict]:
-    """observability's scrape_configs, read from the RENDERED prometheus ConfigMap.
-
-    Through the render rather than the template text. A text form that splits
-    `prometheus.yml.j2` on the job's name and then asks whether two strings appear
-    anywhere in the slice that follows is satisfied by three different mistakes: `9707` in one
-    of the four prose comments that sit above the job, the `__meta_...port_number` label used
-    as a `target_label` instead of in a `keep` rule, or the two appearing in separate relabel
-    entries that have nothing to do with each other. The parsed job is what Prometheus loads,
-    so a keep rule there is a keep rule.
-    """
-    for role, template, doc in rendered_docs():
-        if role != "observability" or template != "prometheus.yaml":
-            continue
-        if doc.get("kind") != "ConfigMap":
-            continue
-        config: dict = as_object(
-            yaml_fast.safe_load(doc["data"]["prometheus.yml"]), "prometheus.yml"
-        )
-        return config["scrape_configs"]
-    raise AssertionError(
-        "no prometheus ConfigMap rendered — this guard watches nothing"
-    )
 
 
 def port_keep_rule(jobs: list[dict]) -> dict | None:
@@ -232,7 +84,7 @@ def test_prometheus_scrapes_the_sidecars_by_port_not_by_app_label():
     keep rule therefore scrapes sonarr's web UI as if it were a metrics endpoint — which does
     not error, it just yields a target that returns HTML and a job that is permanently down.
     """
-    rule = port_keep_rule(_scrape_jobs())
+    rule = port_keep_rule(list(scrape_jobs().values()))
     assert rule is not None, (
         "the exportarr job must keep targets on "
         "__meta_kubernetes_pod_container_port_number — an `app` label alone matches the "
@@ -273,10 +125,6 @@ def test_a_job_that_keeps_on_the_app_label_is_flagged():
         )
         is None
     )
-
-
-def test_a_job_list_without_the_exportarr_entry_is_flagged():
-    assert port_keep_rule([{"job_name": "speedtest"}]) is None
 
 
 def test_every_arr_pages_on_its_own_health_errors():

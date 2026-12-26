@@ -312,9 +312,8 @@ upstream's `docker_start.sh`. They copy the staged config into `/etc/crowdsec` a
 into `/var/lib/crowdsec/data`, download the hub's newer ones there, and edit YAML with `yq -i`,
 which writes its temp file to `/tmp`.
 Each of these containers therefore needs an emptyDir at `/etc/crowdsec` and at `/tmp`, and
-the `crowdsec-entrypoint-write-paths-are-emptydirs` row holds all three workloads
-(`tests/k8s/rendered_properties/_read_only_path_property_rows.py:CROWDSEC_ENTRYPOINTS`,
-`tests/k8s/rendered_properties/_read_only_path_property_rows.py:CROWDSEC_WRITABLE_PATHS`).
+the `read-only-write-paths-are-emptydirs` row holds all three workloads
+(`tests/k8s/rendered_properties/_read_only_path_property_rows.py:WRITABLE_PATHS`).
 
 One write still targets the image root. A Go panic writes its crash file through the
 `/var/lib/crowdsec/data/trace` link into the image's `/staging`, and that write fails. The

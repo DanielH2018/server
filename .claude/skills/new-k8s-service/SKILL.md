@@ -86,12 +86,10 @@ service. A PVC is a `k8s_claims` entry and a Secret a `render_secrets` entry in
 `defaults/main.yml`, and the renderer writes each file. A NetworkPolicy is another file that
 `manifests` returns, from `edge.networkpolicy`.
 
-**One census a new role always joins**, which `prek` does not run and CI does — the
-scaffolder names it when it finishes:
-
-- `BORN_FENCED_ROLES` in `tests/k8s/edge/test_netpol_baseline_labels.py`, with the sentence
-  saying why Traefik is the pod's only caller. A service that dials out drops the
-  `netpol-baseline: enforced` pod label and gets its own NetworkPolicy instead.
+**Every pod in `homelab` or `observability` carries one of two fence labels**, and
+`tests/k8s/edge/test_netpol_baseline_labels.py` refuses a pod with neither. The scaffolded pod
+carries `netpol-baseline: enforced`, which admits Traefik and Prometheus. For a tighter fence,
+swap it for `netpol-baseline-exempt: "true"` and give the role its own NetworkPolicy.
 
 The new role moves the Renovate stance docs fragment. The `regen-doc-fragments` prek hook
 rewrites it on your commit and fails once, so stage what it wrote and commit again.
@@ -110,9 +108,9 @@ container's resources are `workload.container_resources`. The rows of
 `tests/repo/_builder_shape_rows.py` refuse a field these shapes own written out by hand.
 
 **Name every `volumes[].name` for the workload or component that owns it** — `sonarr-config`,
-never `config` — so a mount reads unambiguously in a diff or a `kubectl describe`. ENFORCED by
-`tests/k8s/workloads/test_volume_names_descriptive.py`, which also catches the half-finished rename
-(a `volumeMounts` entry with no matching volume) that no schema check can see.
+never `config` — so a mount reads unambiguously in a diff or a `kubectl describe`.
+`tests/k8s/workloads/test_volume_names_descriptive.py` catches the half-finished rename: a mount with
+no matching volume, a volume nothing mounts, or a name declared twice. No schema check can see those.
 
 App config a builder embeds with `payload` goes in `templates/config/`, and static assets
 in `files/`. `Dockerfile*` may sit in `templates/` directly.
@@ -153,8 +151,7 @@ The scaffolder appends the entry to `containers_list` in
 `k8s/services.yml`, at the end
 of the list but ahead of netpol-baseline. **The entry is born owned by Flux**, because Flux
 applies every k8s entry, and no `owner` key marks it. netpol-baseline is ordered after every other entry, because it
-is in `K8S_APPLIES_LAST`, and `test_derived_order_matches_todays_hand_ordered_list` holds the
-list to the sorted order. Otherwise, where in the list doesn't matter: the renderer toposorts
+is in `K8S_APPLIES_LAST`. Otherwise, where in the list doesn't matter: the renderer toposorts
 on `build_k8s_dep_map` / `toposort_containers` (`scripts/renderer/template_filters/toposort.py`), and
 three edges are derived automatically —
 

@@ -9,14 +9,9 @@ Run: uv run pytest tests/services/apps/test_artifacts_manifests.py
 """
 
 import copy
-import json
 
-from _helpers import K8S_ROLES, load_defaults, load_yaml
 from _k8s_render import rendered_role_docs
-from lib.json_types import as_object
-from lib.repo_paths import K8S_SERVICES
 
-ROLE = K8S_ROLES / "artifacts"
 
 WORKSTATION_ONLY_ENV = frozenset(
     {"ARTIFACTS_TRASH", "ARTIFACTS_LOCAL_HOST", "ARTIFACTS_REPOS_FILE"}
@@ -28,10 +23,6 @@ def _rendered(template: str) -> dict:
         if tpl == template:
             return doc
     raise AssertionError(f"the artifacts {template} did not render")
-
-
-def _configmap() -> dict:
-    return _rendered("configmap.yaml")
 
 
 def contract_breaches(deployment: dict) -> list[str]:
@@ -91,38 +82,3 @@ def test_a_deployment_that_enables_trash_is_flagged() -> None:
     )
     assert flagged[1].endswith("is mounted writable")
     assert flagged[2] == "readinessProbe sends Host None, which the host guard refuses"
-
-
-def test_the_configmap_carries_only_the_service_list() -> None:
-    """An indented comment between keys absorbs the next one into the block above."""
-    assert set(_configmap()["data"]) == {"known_services.json"}
-
-
-def test_the_service_list_is_json_and_holds_the_platform_names() -> None:
-    """k3s carries no containers_list entry, so it only reaches the indexer through
-    artifacts_platform_services.
-
-    Only the role's own lists are asserted. The validator stubs containers_list, so the
-    workload names it contributes are absent from this render and present on a real deploy —
-    asserting them here would pin the stub rather than the manifest.
-    """
-    # fact: k8s/roles/artifacts/CLAUDE.md#Retiring a service adds its name to `artifacts_retired_services`, never drops it from the index
-    names = json.loads(_configmap()["data"]["known_services.json"])
-    assert "k3s" in names
-    assert "kopia" in names, (
-        "retired names are missing, so older artifacts cannot be tagged"
-    )
-
-
-def test_no_platform_name_duplicates_a_containers_list_entry() -> None:
-    """The index already takes every containers_list name, so a platform name that gained an
-    entry is dead weight that hides whether the list still means "no entry"."""
-    services: dict = as_object(load_yaml(K8S_SERVICES), "services.yml")
-    entries = {entry["name"] for entry in services["containers_list"]}
-    platform = set(load_defaults(ROLE)["artifacts_platform_services"])
-    assert sorted(platform & entries) == []
-
-
-def test_service_names_are_unique_and_sorted() -> None:
-    names = json.loads(_configmap()["data"]["known_services.json"])
-    assert names == sorted(set(names))

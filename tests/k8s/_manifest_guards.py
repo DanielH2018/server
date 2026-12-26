@@ -6,7 +6,7 @@
 
 import functools
 
-from lib.estate import host_vars, shared_vars
+from lib.estate import shared_vars
 from lib import yaml_fast
 from lib.render_context import render_context
 from lib.container_entry import ContainerEntry
@@ -20,10 +20,6 @@ from lib.repo_paths import K3S_DEFAULTS
 K8S = K8S_ROLES
 
 ALL_VARS_VALUES = shared_vars()
-
-BOX_VARS = host_vars("daniel-box")
-
-SERVER_VARS = host_vars("daniel-server")
 
 
 def _k8s_entries() -> tuple[ContainerEntry, ...]:

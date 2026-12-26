@@ -212,8 +212,8 @@ end the window sooner.
   `puid` or `pgid` in the estate takes an image rebuild.
 - **`config-install` runs as `puid`/`pgid`, the uid baked into abc.** The init re-owns
   `/config` to abc on every start, so a mismatch hands the claim to the wrong uid.
-  `tests/services/apps/test_home_assistant_runs_read_only.py` holds the image and the init
-  container to the estate.
+  `tests/services/apps/test_arr_apps_run_read_only.py` holds the image to the estate, and
+  `tests/services/apps/test_home_assistant_runs_read_only.py` the init container.
 - **The rename doubles the pull.** An image layer cannot record a rename, so the rename
   layer stores the whole Python tree a second time, and a full pull measured 1379.7 MB.
   Seeding the tree into an emptyDir instead would copy it on every start.

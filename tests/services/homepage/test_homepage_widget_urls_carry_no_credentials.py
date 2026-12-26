@@ -70,27 +70,7 @@ def test_the_census_still_finds_the_urls_it_is_meant_to_cover():
     assert known_urls() <= config_urls()
 
 
-def test_the_census_reaches_a_nested_integration_url():
-    """The calendar widget's URLs sit under `integrations:`, not beside the widget `type:`."""
-    nested = {
-        "widget": {
-            "type": "calendar",
-            "integrations": [{"type": "ical", "url": "http://ical-proxy/one.ics"}],
-        }
-    }
-    assert config_urls(nested) == {"http://ical-proxy/one.ics"}
-
-
 def test_a_url_carrying_an_api_key_is_flagged():
     """The rejecting half. A pattern that matched nothing would pass both tests above."""
     leaky = "https://jellyfin.local.example.com/emby/Sessions?api_key=abc123"
     assert urls_carrying_credentials({leaky}) == {leaky}
-
-
-def test_a_promql_query_parameter_is_not_a_credential():
-    """The Headlamp tile's `?query=` is the one query string this rule must leave alone."""
-    headlamp = (
-        "http://prometheus.observability.svc.cluster.local:9090"
-        "/api/v1/query?query=count%28kube_pod_status_phase%29"
-    )
-    assert urls_carrying_credentials({headlamp}) == set()

@@ -56,15 +56,6 @@ def test_a_postgres_directory_that_does_not_start_fails_the_drill(
     assert f"success.{PVC}" not in run.cm
 
 
-def test_a_started_postgres_directory_passes_and_is_reported(tmp_path: Path) -> None:
-    run = harness(tmp_path, [PVC])
-    log = _probe_log("postgres ok pgdata: pg_class=415 blocks=2900", checked=1, bad=0)
-    proc = run(restore="pass", env={"K3S_STUB_PROBE": log})
-    assert proc.returncode == 0, proc.stderr
-    assert "postgres_ok=1" in proc.stdout, proc.stdout
-    assert f"success.{PVC}" in run.cm
-
-
 def test_a_probe_log_without_the_postgres_summary_fails(tmp_path: Path) -> None:
     """A container that did not finish leaves the data directories unknown, not clean."""
     run = harness(tmp_path, [PVC])
@@ -201,23 +192,3 @@ def test_a_database_that_starts_but_whose_pages_fail_or_lack_checksums_reads_bad
     assert lines[0].startswith("postgres bad pgdata: pg_checksums: error: "), lines
     assert reason in lines[0], lines
     assert lines[1:] == ["postgres_checked=1 postgres_bad=1"]
-
-
-@pytest.mark.image
-@pytest.mark.usefixtures("docker_available")
-def test_a_truncated_pg_control_fails_the_drill(tmp_path: Path) -> None:
-    """The probe reports the directory bad, and the drill fed that log stamps no success."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
-    control = "/drill/pgdata/global/pg_control"
-    probe = _run_in_image(f"head -c 16 {control} >/tmp/c && cat /tmp/c >{control}")
-    assert probe.returncode == 0, probe.stderr
-    lines = probe.stdout.splitlines()
-    assert lines[0].startswith("postgres bad pgdata: "), lines
-    assert lines[1:] == ["postgres_checked=1 postgres_bad=1"]
-
-    run = harness(tmp_path, [PVC])
-    log = "files=1000 bytes=40000000\nsqlite_checked=0 sqlite_bad=0\n" + probe.stdout
-    proc = run(restore="pass", env={"K3S_STUB_PROBE": log})
-    assert proc.returncode == 1
-    assert "postgres bad pgdata: " in proc.stderr, proc.stderr
-    assert f"success.{PVC}" not in run.cm

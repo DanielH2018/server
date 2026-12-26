@@ -1,69 +1,27 @@
-"""A `cancelled` check-run holds the CI verdict at pending, and the operator docs say so.
+"""A `cancelled` check-run holds the CI verdict at pending.
 
-Two merges in quick succession cancel the first run, so a merge commit whose merge was
-immediately followed by another reads `completed cancelled` forever, so without this a gate on
-that commit's own check-runs waits on a run that can never go green.
-
-`hosts/lib/ci_verdict.py` already gets this right. What these guard is that it keeps getting it right,
-and that the doc keeps naming the constant an operator would go read.
+Two merges in quick succession cancel the first run, so that merge commit reads
+`completed cancelled` forever. Read as a failure it pages on an ordinary push, and read as a pass
+it ships an unverified commit.
 """
 
-from ci_verdict import _CI_NO_VERDICT_CONCLUSIONS, CheckRun, ci_verdict
-from _helpers import REPO
+import pytest
+from ci_verdict import CheckRun, ci_verdict
 
-REQUIRED = frozenset({"prek (lint + validate + tests + secrets)"})
-CLAUDE_MD = (REPO / "CLAUDE.md").read_text()
-# `docs/deploy/landing/landing.md` owns the rule; the root CLAUDE.md keeps a pointer.
-LANDING_DOC = (REPO / "docs" / "deploy/landing/landing.md").read_text()
+JOB = "prek (lint + validate + tests + secrets)"
 
 
-def _run(conclusion, name="prek (lint + validate + tests + secrets)"):
-    return CheckRun(name, "completed", conclusion)
-
-
-def test_a_cancelled_required_run_is_pending():
-    """The accepting half: cancelled means no verdict for this SHA, so the tick defers."""
-    assert ci_verdict([_run("cancelled")], REQUIRED) == "pending", (
-        "a cancelled run must hold at pending — mapping it to fail pages on an ordinary "
-        "back-to-back push, and mapping it to pass ships an unverified commit"
-    )
-
-
-def test_a_genuinely_failed_run_still_fails():
-    """The rejecting half, without which the test above is satisfied by always returning pending."""
-    assert ci_verdict([_run("failure")], REQUIRED) == "fail"
-
-
-def test_the_other_no_verdict_conclusions_are_pending_too():
-    for conclusion in ("stale", "skipped_by_concurrency", None):
-        assert ci_verdict([_run(conclusion)], REQUIRED) == "pending", (
-            f"{conclusion!r} is in _CI_NO_VERDICT_CONCLUSIONS but does not read as pending"
-        )
-
-
-def test_cancelled_is_declared_no_verdict():
+@pytest.mark.parametrize(
+    ("conclusion", "verdict"),
+    [
+        ("cancelled", "pending"),
+        ("stale", "pending"),
+        ("skipped_by_concurrency", "pending"),
+        (None, "pending"),
+        ("failure", "fail"),
+    ],
+)
+def test_cancelled_is_declared_no_verdict(conclusion: str | None, verdict: str) -> None:
     # fact: CLAUDE.md#The procedure
-    assert "cancelled" in _CI_NO_VERDICT_CONCLUSIONS
-
-
-def test_the_operator_docs_name_the_constant():
-    """`docs/deploy/landing/landing.md` owns the rule; the root doc keeps a pointer; both name the constant.
-
-    Textual on purpose. The behavioural tests above cover `ci_verdict`, and this covers the
-    half a reader acts on — the rule that a cancelled run is no verdict. A rename of the
-    constant must break both docs rather than hide; a reword of either leaves this green.
-    """
-    assert "_CI_NO_VERDICT_CONCLUSIONS" in LANDING_DOC, (
-        "docs/deploy/landing/landing.md owns the cancelled rule and must keep naming the constant that "
-        "decides it, or the operator has no way to check the rule still holds"
-    )
-    assert "cancelled" in LANDING_DOC, (
-        "docs/deploy/landing/landing.md must say what a cancelled conclusion means, or an operator polls a "
-        "run that can never go green"
-    )
-    assert (
-        "_CI_NO_VERDICT_CONCLUSIONS" in CLAUDE_MD
-        and "`docs/deploy/landing/landing.md` owns the rule" in CLAUDE_MD
-    ), (
-        "the root CLAUDE.md pointer must name the constant and the page that owns the rule"
-    )
+    run = CheckRun(JOB, "completed", conclusion)
+    assert ci_verdict([run], frozenset({JOB})) == verdict

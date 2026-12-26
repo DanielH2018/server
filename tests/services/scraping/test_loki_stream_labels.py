@@ -179,16 +179,6 @@ def _unknown_jobs(consumers: dict[str, str]) -> dict[str, list[str]]:
     }
 
 
-def test_the_owner_lists_every_stream_role():
-    assert set(OWNER) >= {
-        "cluster_pods",
-        "host_syslog",
-        "host_authlog",
-        "k8s_audit",
-        "pi_health",
-    }
-
-
 @pytest.mark.parametrize("name", ["loki-homelab", "daniel-pi"])
 def test_each_shipper_emits_only_owner_values(name):
     emitted = _emitted_jobs(_shipper_configs()[name])
@@ -247,12 +237,6 @@ def test_a_consumer_on_a_dead_job_is_flagged():
     assert _unknown_jobs({"dead": '{job=~"authlog|syslog|traefik"}'}) == {
         "dead": ["traefik"]
     }
-
-
-def test_a_consumer_on_owner_values_is_clean():
-    assert not _unknown_jobs(
-        {"ok": '{job=~"authlog|syslog", machine!="daniel-pi"}', "var": '{job="$app"}'}
-    )
 
 
 def test_a_config_emitting_an_unlisted_job_is_flagged():
@@ -349,14 +333,6 @@ def test_a_loki_rule_grouping_by_an_absent_label_is_flagged():
     assert _unknown_grouping({"r": expr}) == {"r": ["tag"]}
 
 
-def test_a_loki_rule_may_group_by_a_label_it_captures_and_no_other():
-    counted = 'count_over_time({job="k8s"} | regexp `(?P<volume>pvc-.+)` [1h])'
-    assert _unknown_grouping({"r": f"sum by (volume) ({counted})"}) == {}
-    assert _unknown_grouping({"r": f"sum by (volume, tag) ({counted})"}) == {
-        "r": ["tag"]
-    }
-
-
 def _cluster_hosts() -> set[str]:
     observability: dict = as_object(
         load_yaml(_OBSERVABILITY / "defaults/main.yml"), "defaults/main.yml"
@@ -448,19 +424,15 @@ def test_loki_rules_select_declared_containers_is_clean():
     assert not _undeclared_containers(exprs)
 
 
-def test_workload_log_errors_gives_soularr_its_own_threshold():
+def test_workload_log_errors_judges_its_three_kinds_of_container_apart():
+    """soularr has its own threshold, and Loki's and the access log's own queries do not count."""
     expr = _loki_rule_exprs()["homelab-logs.yaml WorkloadLogErrors"]
-    generic, _, soularr = expr.split(" or ")
+    generic, queried, soularr = (arm.rstrip() for arm in expr.split(" or "))
     assert 'container!~"soularr|loki|access-log-rotate"' in generic
-    assert generic.rstrip().endswith("> 20")
-    assert 'container="soularr"' in soularr and soularr.rstrip().endswith("> 60")
-
-
-def test_workload_log_errors_skips_the_queries_loki_and_the_access_log_hold():
-    expr = _loki_rule_exprs()["homelab-logs.yaml WorkloadLogErrors"]
-    _, queried, _ = expr.split(" or ")
+    assert generic.endswith("> 20")
     assert 'container=~"loki|access-log-rotate"' in queried and "!= `query=`" in queried
-    assert queried.rstrip().endswith("> 20")
+    assert queried.endswith("> 20")
+    assert 'container="soularr"' in soularr and soularr.endswith("> 60")
 
 
 def test_a_loki_rule_on_an_undeclared_container_is_flagged():

@@ -18,15 +18,10 @@ Run: uv run pytest tests/services/apps/test_n8n_deprecated_defaults_are_pinned.p
 
 import json
 
+import pytest
+
 from _k8s_render import render_role_template, rendered_role_docs
 
-BROKER_VARS = frozenset(
-    {
-        "N8N_RUNNERS_TASK_TIMEOUT",
-        "N8N_COMPRESSION_NODE_MAX_DECOMPRESSED_SIZE_BYTES",
-        "N8N_COMPRESSION_NODE_MAX_ZIP_ENTRIES",
-    }
-)
 RUNNER_VARS = frozenset(
     {"N8N_RUNNERS_TASK_TIMEOUT", "N8N_RUNNERS_AUTO_SHUTDOWN_TIMEOUT"}
 )
@@ -40,30 +35,28 @@ def unpinned_runner_vars(config: dict, launcher_env: set[str]) -> set[str]:
     return missing
 
 
-def _config(*allowed_lists):
-    return {"task-runners": [{"allowed-env": list(a)} for a in allowed_lists]}
-
-
-def test_both_runners_passing_both_set_variables_is_clean():
-    config = _config(RUNNER_VARS, RUNNER_VARS)
-    assert unpinned_runner_vars(config, set(RUNNER_VARS)) == set()
-
-
-def test_a_runner_with_only_env_overrides_is_flagged():
-    config = {
-        "task-runners": [
+@pytest.mark.parametrize(
+    ("second_runner", "launcher_env", "unpinned"),
+    [
+        pytest.param(
+            {"env-overrides": dict.fromkeys(RUNNER_VARS, "60")},
+            RUNNER_VARS,
+            RUNNER_VARS,
+            id="only-env-overrides",
+        ),
+        pytest.param(
             {"allowed-env": list(RUNNER_VARS)},
-            {"env-overrides": {v: "60" for v in RUNNER_VARS}},
-        ]
-    }
-    assert unpinned_runner_vars(config, set(RUNNER_VARS)) == set(RUNNER_VARS)
-
-
-def test_an_allowed_variable_the_launcher_does_not_hold_is_flagged():
-    config = _config(RUNNER_VARS, RUNNER_VARS)
-    assert unpinned_runner_vars(config, {"N8N_RUNNERS_TASK_TIMEOUT"}) == {
-        "N8N_RUNNERS_AUTO_SHUTDOWN_TIMEOUT"
-    }
+            {"N8N_RUNNERS_TASK_TIMEOUT"},
+            {"N8N_RUNNERS_AUTO_SHUTDOWN_TIMEOUT"},
+            id="allowed-but-not-in-the-launcher",
+        ),
+    ],
+)
+def test_a_launcher_that_leaves_a_timeout_unpinned_is_flagged(
+    second_runner: dict, launcher_env: set[str], unpinned: set[str]
+):
+    config = {"task-runners": [{"allowed-env": list(RUNNER_VARS)}, second_runner]}
+    assert unpinned_runner_vars(config, set(launcher_env)) == unpinned
 
 
 def _env(name: str) -> dict[str, str]:
@@ -76,28 +69,16 @@ def _env(name: str) -> dict[str, str]:
     raise AssertionError(f"n8n renders no Deployment named {name}")
 
 
-def _env_names(name: str) -> set[str]:
-    return set(_env(name))
-
-
-def test_the_n8n_deployment_sets_the_broker_side_defaults():
-    assert BROKER_VARS <= _env_names("n8n")
-
-
 def test_every_runner_receives_both_timeouts_from_the_launcher():
     config = json.loads(render_role_template("n8n", "config/n8n-task-runners.json.j2"))
     assert {r["runner-type"] for r in config["task-runners"]} == {
         "javascript",
         "python",
     }
-    assert unpinned_runner_vars(config, _env_names("n8n-runners")) == set()
+    assert unpinned_runner_vars(config, set(_env("n8n-runners"))) == set()
 
 
 def test_broker_and_runners_hold_one_task_timeout():
     broker = _env("n8n")["N8N_RUNNERS_TASK_TIMEOUT"]
     runners = _env("n8n-runners")["N8N_RUNNERS_TASK_TIMEOUT"]
     assert broker == runners == "60"
-
-
-def test_the_runners_enabled_deprecation_is_cleared():
-    assert "N8N_RUNNERS_ENABLED" not in _env("n8n")

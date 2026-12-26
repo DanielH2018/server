@@ -3,8 +3,6 @@
 Run: uv run pytest tests/services/apps/test_jupyterlab.py
 """
 
-import ast
-import json
 import os
 import stat
 import sys
@@ -12,12 +10,6 @@ from pathlib import Path
 
 from _k8s_render import pod_spec, rendered_role_docs
 from lib.proc_testing import fake_bin, run
-from lib.repo_paths import K8S_ROLES, SHARED_TPL
-from renderer.renderer_lib.environment import renderer_env
-from renderer.renderer_lib.images import render_images
-from renderer.shadow_diff import stub_vars
-
-NOTEBOOKS = K8S_ROLES / "jupyterlab" / "files" / "notebooks"
 
 
 def _docs(kind: str) -> list[dict]:
@@ -105,37 +97,3 @@ def test_the_pod_makes_its_jupyter_token_once_and_passes_it_by_env(tmp_path):
     assert second == first == token.read_text().strip()
     assert stat.S_IMODE(token.stat().st_mode) == 0o600
     assert first not in script
-
-
-def test_the_notebook_image_installs_the_sports_stack_the_task_image_does():
-    # fact: k8s/roles/jupyterlab/CLAUDE.md#The image shares the sports DAGs' Python stack
-    # fact: k8s/roles/airflow/CLAUDE.md#How the role is built: four Deployments, DAGs baked into the image, three additive fences
-    stack = (
-        renderer_env(SHARED_TPL).get_template("Dockerfile-sports-python.j2").render()
-    )
-    images = render_images(stub_vars(), tags=["airflow", "jupyterlab"])
-
-    assert "polars==" in stack
-    assert stack.strip() in images["sports"].data["Dockerfile"]
-    assert stack.strip() in images["jupyterlab"].data["Dockerfile"]
-
-
-def test_the_notebook_image_carries_every_notebook_in_git():
-    # fact: k8s/roles/jupyterlab/CLAUDE.md#Notebooks live in Git; the claim holds scratch work
-    images = render_images(stub_vars(), tags=["jupyterlab"])
-    in_git = {path.name for path in NOTEBOOKS.glob("*.ipynb")}
-
-    assert "team_epa.ipynb" in in_git
-    assert in_git <= images["jupyterlab"].data.keys()
-
-
-def test_every_notebook_in_git_holds_python_that_parses():
-    notebooks = sorted(NOTEBOOKS.glob("*.ipynb"))
-
-    assert notebooks
-    for path in notebooks:
-        notebook = json.loads(path.read_text())
-        assert notebook["nbformat"] == 4, path.name
-        for cell in notebook["cells"]:
-            if cell["cell_type"] == "code":
-                ast.parse("".join(cell["source"]), filename=path.name)

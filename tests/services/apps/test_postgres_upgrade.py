@@ -123,38 +123,22 @@ def test_the_migrate_phase_adds_a_next_instance_that_restores_the_current_one(ro
         "app": f"{role.instance}-next"
     }
     assert script.keys() == {postgres.RESTORE_INIT}
-    env = {e["name"]: e.get("value") for e in _container(successor)["env"]}
-    assert env["PG_RESTORE_SOURCE_HOST"] == role.instance
-    assert env["PG_RESTORE_MARKER"] == postgres.RESTORE_MARKER
+    env = {e["name"]: e for e in _container(successor)["env"]}
+    assert env["PG_RESTORE_SOURCE_HOST"]["value"] == role.instance
+    assert env["PG_RESTORE_MARKER"]["value"] == postgres.RESTORE_MARKER
+    # The dump logs in to the current instance with the successor's own password.
+    assert env["POSTGRES_PASSWORD"] in _container(current)["env"]
+    assert "secretKeyRef" in env["POSTGRES_PASSWORD"]["valueFrom"]
 
-
-@pytest.mark.parametrize("role", ROLES, ids=lambda role: role.name)
-def test_the_next_instance_authenticates_with_the_current_instances_password(role):
-    docs = _docs(role, "migrate")
-
-    def password(name: str) -> dict:
-        env = {e["name"]: e for e in _container(docs[("Deployment", name)])["env"]}
-        return env["POSTGRES_PASSWORD"]["valueFrom"]["secretKeyRef"]
-
-    assert password(f"{role.instance}-next") == password(role.instance)
-
-
-@pytest.mark.parametrize("role", ROLES, ids=lambda role: role.name)
-def test_the_migrate_phase_declares_the_next_claim_beside_the_current_one(role):
-    claims = _claims(_docs(role, "migrate"))
-
+    claims = _claims(docs)
     assert claims.keys() == {role.claim, role.next_claim}
     assert claims[role.next_claim]["spec"] == claims[role.claim]["spec"]
 
-
-@pytest.mark.parametrize("role", ROLES, ids=lambda role: role.name)
-def test_the_migrate_fence_admits_the_next_instance_to_the_current_one(role):
-    fence = _docs(role, "migrate")[("NetworkPolicy", f"{role.instance}-callers")]
-    [rule] = fence["spec"]["ingress"]
+    fence = docs[("NetworkPolicy", f"{role.instance}-callers")]["spec"]
+    [rule] = fence["ingress"]
     [expression] = rule["from"][0]["podSelector"]["matchExpressions"]
-
     assert expression["values"] == [*role.callers, f"{role.instance}-next"]
-    assert fence["spec"]["podSelector"] == {"matchLabels": {"app": role.instance}}
+    assert fence["podSelector"] == {"matchLabels": {"app": role.instance}}
 
 
 @pytest.mark.parametrize("role", ROLES, ids=lambda role: role.name)
@@ -202,48 +186,28 @@ def test_a_next_major_instance_is_unready_while_the_restore_marker_exists(
     assert ready()
 
 
-@pytest.mark.parametrize("role", ROLES, ids=lambda role: role.name)
-def test_the_current_instances_readiness_probe_ignores_the_marker(role):
-    command = _readiness(_docs(role, "migrate")[("Deployment", role.instance)])
-
-    assert command[0] == "pg_isready"
-
-
-def test_an_unknown_phase_is_refused():
-    with pytest.raises(ValueError, match="migarte"):
-        postgres.Upgrade("migarte", "postgres:20", "claim-20")
-
-
 @pytest.mark.parametrize(
-    ("image", "claim"), [("", "claim-20"), ("postgres:20", "")], ids=["image", "claim"]
+    ("phase", "image", "claim", "refusal"),
+    [
+        pytest.param("migarte", "postgres:20", "claim-20", "migarte", id="typo"),
+        *(
+            pytest.param(phase, image, claim, "next image and a next claim")
+            for phase in ("migrate", "cutover")
+            for image, claim in (("", "claim-20"), ("postgres:20", ""))
+        ),
+    ],
 )
-@pytest.mark.parametrize("phase", ["migrate", "cutover"])
-def test_a_phase_beyond_off_with_no_next_image_or_claim_is_refused(phase, image, claim):
-    with pytest.raises(ValueError, match="next image and a next claim"):
+def test_an_unknown_phase_or_one_with_no_next_image_or_claim_is_refused(
+    phase, image, claim, refusal
+):
+    with pytest.raises(ValueError, match=refusal):
         postgres.Upgrade(phase, image, claim)
 
 
-@pytest.mark.parametrize("phase", ["migrate", "cutover"])
-def test_a_phase_beyond_off_with_a_next_image_and_claim_is_accepted(phase):
-    assert postgres.Upgrade(phase, "postgres:20", "claim-20").phase == phase
-
-
-AIRFLOW = ROLES[1]
-AIRFLOW_WRITERS = ("airflow", "airflow-scheduler", "airflow-dag-processor")
-
-
-def test_airflow_runs_no_writer_while_its_postgres_migrates():
-    docs = _docs(AIRFLOW, "migrate")
-
-    assert {
-        name: docs[("Deployment", name)]["spec"]["replicas"] for name in AIRFLOW_WRITERS
-    } == dict.fromkeys(AIRFLOW_WRITERS, 0)
-
-
-@pytest.mark.parametrize("phase", ["off", "cutover"])
-def test_airflow_runs_its_writers_outside_the_migrate_phase(phase):
-    docs = _docs(AIRFLOW, phase)
-
-    assert {
-        name: docs[("Deployment", name)]["spec"]["replicas"] for name in AIRFLOW_WRITERS
-    } == dict.fromkeys(AIRFLOW_WRITERS, 1)
+@pytest.mark.parametrize(
+    ("phase", "replicas"), [("off", 1), ("migrate", 0), ("cutover", 1)]
+)
+def test_airflow_runs_its_writers_except_while_its_postgres_migrates(phase, replicas):
+    docs = _docs(ROLES[1], phase)
+    for name in ("airflow", "airflow-scheduler", "airflow-dag-processor"):
+        assert docs[("Deployment", name)]["spec"]["replicas"] == replicas, name

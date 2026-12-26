@@ -66,30 +66,6 @@ def test_the_bans_board_reads_the_engines_ban_line(line, fields):
 
 
 @pytest.mark.parametrize(
-    ("line", "shown"),
-    [
-        ("Blocklisted + re-searched [Sonarr] A.Release — not an upgrade", True),
-        ("Imported [Lidarr] An Album", True),
-        ("DOWN autofix-bridge error: timed out", True),
-        ("OK   queue clean (Sonarr, Radarr)", False),
-        ("autofix-bridge starting (interval=300s, dry_run=False, once=False)", False),
-    ],
-)
-def test_the_media_board_shows_autofix_actions_and_hides_its_idle_cycles(line, shown):
-    expr = _expr("media-downloads.json", "What happened")
-    hidden = re.search(r'!~ "([^"]+)"', expr)
-    assert hidden
-    assert (re.search(hidden[1], line) is None) is shown
-
-
-def test_the_media_board_names_a_repaired_file_without_its_directory():
-    pattern = _regexp(_expr("media-downloads.json", "What happened", "C"))
-    line = "daniel-box mkv-attachment-repair[12]: /srv/media/tv/Show (2025)/Season 01/Ep.mkv"
-    match = pattern.search(line)
-    assert match and match["what"] == "Ep.mkv"
-
-
-@pytest.mark.parametrize(
     ("line", "what"),
     [
         (

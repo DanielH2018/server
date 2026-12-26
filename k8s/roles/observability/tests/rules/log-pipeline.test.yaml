@@ -33,7 +33,7 @@ tests:
   - interval: 1m
     input_series:
       - series: 'loki_write_dropped_entries_total{job="alloy", instance="a:12345", reason="ingester_error"}'
-        values: '0+200x120'
+        values: '0+60x120'
       - series: 'node_boot_time_seconds{job="node", origin="daniel-box"}'
         values: '0x120'
     alert_rule_test:
@@ -44,7 +44,7 @@ tests:
               severity: warning
               service: loki-homelab
             exp_annotations:
-              summary: 'loki-homelab: the log shippers dropped 12000 entries in the last hour.'
+              summary: 'loki-homelab: the log shippers dropped 3600 entries in the last hour.'
               description: >-
                 Alloy gave up on more than 3000 log entries in an hour, so those lines never
                 reached Loki. Read loki_write_dropped_entries_total by reason and instance, then
@@ -57,7 +57,7 @@ tests:
   - interval: 1m
     input_series:
       - series: 'loki_write_dropped_entries_total{job="alloy", instance="a:12345", reason="ingester_error"}'
-        values: '0+200x120'
+        values: '0+60x120'
       - series: 'node_boot_time_seconds{job="node", origin="daniel-box"}'
         values: '4800x120'
     alert_rule_test:
@@ -81,7 +81,7 @@ tests:
   - interval: 1m
     input_series:
       - series: 'loki_discarded_samples_total{job="loki-homelab", reason="rate_limited"}'
-        values: '0+200x120'
+        values: '0+60x120'
       - series: 'node_boot_time_seconds{job="node", origin="daniel-box"}'
         values: '0x120'
     alert_rule_test:
@@ -93,7 +93,7 @@ tests:
               severity: warning
               service: loki-homelab
             exp_annotations:
-              summary: 'loki-homelab: discarded 12000 entries as rate_limited in the last hour.'
+              summary: 'loki-homelab: discarded 3600 entries as rate_limited in the last hour.'
               description: >-
                 Loki discarded more than 3000 entries in an hour for the reason rate_limited.
                 too_far_behind means entries arrived outside Loki's accept window, a clock or
@@ -104,7 +104,7 @@ tests:
   - interval: 1m
     input_series:
       - series: 'loki_discarded_samples_total{job="loki-internal", reason="line_too_long"}'
-        values: '0+200x120'
+        values: '0+60x120'
       - series: 'node_boot_time_seconds{job="node", origin="daniel-box"}'
         values: '0x120'
     alert_rule_test:
@@ -117,7 +117,7 @@ tests:
               service: observability
             exp_annotations:
               summary: >-
-                observability: the telemetry Loki discarded 12000 entries as line_too_long in the
+                observability: the telemetry Loki discarded 3600 entries as line_too_long in the
                 last hour.
               description: >-
                 The telemetry Loki discarded more than 3000 entries in an hour for the reason
@@ -127,9 +127,9 @@ tests:
   - interval: 1m
     input_series:
       - series: 'loki_discarded_samples_total{job="loki-homelab", reason="too_far_behind"}'
-        values: '0+200x120'
+        values: '0+60x120'
       - series: 'loki_discarded_samples_total{job="loki-homelab", reason="rate_limited"}'
-        values: '0+200x120'
+        values: '0+60x120'
       - series: 'node_boot_time_seconds{job="node", origin="daniel-box"}'
         values: '0x120'
     alert_rule_test:
@@ -141,7 +141,7 @@ tests:
               severity: warning
               service: loki-homelab
             exp_annotations:
-              summary: 'loki-homelab: discarded 12000 entries as rate_limited in the last hour.'
+              summary: 'loki-homelab: discarded 3600 entries as rate_limited in the last hour.'
               description: >-
                 Loki discarded more than 3000 entries in an hour for the reason rate_limited.
                 too_far_behind means entries arrived outside Loki's accept window, a clock or
@@ -151,7 +151,7 @@ tests:
   - interval: 1m
     input_series:
       - series: 'loki_discarded_samples_total{job="loki-homelab", reason="too_far_behind"}'
-        values: '0+200x450'
+        values: '0+60x450'
       - series: 'node_boot_time_seconds{job="node", origin="daniel-box"}'
         values: '0x450'
     alert_rule_test:
@@ -163,7 +163,7 @@ tests:
               severity: warning
               service: loki-homelab
             exp_annotations:
-              summary: 'loki-homelab: discarded 12000 entries as too_far_behind in the last hour.'
+              summary: 'loki-homelab: discarded 3600 entries as too_far_behind in the last hour.'
               description: >-
                 Loki discarded more than 3000 entries in an hour for the reason too_far_behind.
                 too_far_behind means entries arrived outside Loki's accept window, a clock or
@@ -173,7 +173,7 @@ tests:
   - interval: 1m
     input_series:
       - series: 'otelcol_exporter_send_failed_log_records{job="otel-collector-internal", instance="c:8888", exporter="loki"}'
-        values: '0+1x40'
+        values: '0x22 1x20'
       - series: 'up{job="otel-collector-internal", instance="c:8888"}'
         values: '1x40'
     alert_rule_test:
@@ -305,7 +305,7 @@ tests:
   - interval: 1m
     input_series:
       - series: 'tempodb_blocklist_tenant_index_errors_total{job="tempo-internal", instance="t:3200"}'
-        values: '0+1x40'
+        values: '0x22 1x20'
     alert_rule_test:
       - eval_time: 30m
         alertname: TempoBlocklistPollFailing

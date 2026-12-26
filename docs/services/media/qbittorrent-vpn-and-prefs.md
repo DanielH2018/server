@@ -19,7 +19,7 @@ is up, and both stay.
 The gate also exempts `fwmark` 51820. WireGuard wraps qbittorrent's packets in UDP that still
 belongs to qbittorrent's socket. Without the exemption the tunnel looks up and the pod reads
 Ready, but qbittorrent only times out (`DHT: 0 nodes`).
-`test_the_gate_exempts_wireguards_own_carrier_packets` holds the exemption.
+`test_the_gate_goes_up_before_the_stale_tunnel_comes_down` holds the exemption.
 
 **Check a gate change by the REJECT rule's packet counter after a uid-1000 attempt**, never with
 a `curl` as root, because the gate exempts root:

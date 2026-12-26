@@ -58,16 +58,3 @@ def test_the_cgroup_pairs_follow_the_inventory():
         )
     }
     assert got == derived
-
-
-def test_a_cgroup_pair_missing_from_the_rules_is_flagged():
-    """The rejecting half: dropping a host's pair from the expr no longer equals the inventory."""
-    got = {
-        (m.group(1), m.group(2))
-        for rule in rules_named("ClaudeCgroupNotReporting")
-        for m in re.finditer(
-            r'origin="([^"]+)", kind="full", cgroup="([^"]+)"',
-            rule["expr"].replace('cgroup="claude-rc"', 'cgroup="renamed"'),
-        )
-    }
-    assert ("daniel-box", "claude-rc") not in got

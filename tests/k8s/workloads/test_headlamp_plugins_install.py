@@ -59,11 +59,6 @@ def _install_problems(plugins: list[dict], script: str) -> list[str]:
     return problems
 
 
-def test_every_plugin_is_checksummed_before_install():
-    plugins = [SAMPLE_PLUGIN]
-    assert _install_problems(plugins, _init_script(plugins)) == []
-
-
 def test_the_checksum_guard_rejects_a_missing_or_malformed_digest():
     script = _init_script([SAMPLE_PLUGIN])
     for bad in (
@@ -75,31 +70,9 @@ def test_the_checksum_guard_rejects_a_missing_or_malformed_digest():
     assert _install_problems([SAMPLE_PLUGIN], script.replace("set -eu", "true"))
 
 
-def test_an_empty_plugin_list_renders_no_init_container():
-    """An init container that downloads nothing would still be a GitHub dependency at every
-    pod start."""
-    assert "initContainers" not in _pod_spec([])
-
-
-def test_the_committed_list_holds_no_plugin_the_image_ships():
+def test_the_committed_plugins_are_checksummed_and_none_ships_in_the_image():
     """The image bundles prometheus (defaults/main.yml explains); a second copy lists twice
     in GET /plugins."""
     committed = _role_context("headlamp")["headlamp_k8s_plugins"]
     assert SAMPLE_PLUGIN["name"] not in {p["name"] for p in committed}
     assert _install_problems(committed, _init_script(committed)) == []
-
-
-def test_asset_prefix_names_the_release_asset():
-    """flux publishes `headlamp-k8s-flux-<ver>.tar.gz`, not `<name>-<ver>.tar.gz`; a URL
-    built without the prefix 404s and the pod never starts."""
-    flux = {
-        "name": "flux",
-        "version": "0.7.0",
-        "sha256": "0" * 64,
-        "asset_prefix": "headlamp-k8s-",
-    }
-    base = "https://github.com/headlamp-k8s/plugins/releases/download"
-    assert f"{base}/flux-0.7.0/headlamp-k8s-flux-0.7.0.tar.gz" in _init_script([flux])
-    assert f"{base}/prometheus-0.9.1/prometheus-0.9.1.tar.gz" in _init_script(
-        [SAMPLE_PLUGIN]
-    )

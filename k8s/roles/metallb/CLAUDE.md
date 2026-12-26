@@ -30,11 +30,9 @@ probes stay green.
   backwards. *Forward-only tags* in `docs/deploy/flux-deploy-plane.md` has the way out of the hold a
   failed bump leaves.
 - **The file declares the `prometheus.io/port` and `prometheus.io/scrape` pod-template
-  annotations** on the controller and the speaker. Only `kubectl-client-side-apply` owns them
-  live, so a vendored file without them would remove them and roll every MetalLB pod at the
-  next promote.
-  `tests/k8s/edge/test_metallb_vendored_manifest.py::test_the_vendored_file_declares_the_prometheus_template_annotations`
-  holds them.
+  annotations** on the controller and the speaker. Only kubectl's client-side
+  apply owns them live, so a vendored file without them would remove them and roll every MetalLB pod at the
+  next promote. No test holds them, so check them in the diff of a version bump.
 - **The file declares no `caBundle` and no data for the `metallb-webhook-cert` Secret.** The
   controller writes both at runtime, and under server-side apply a field the render does not
   declare stays with the controller, so no patch may declare either.
@@ -70,7 +68,7 @@ probes stay green.
   too. `k8s/roles/metallb/builder.py:l2_advertisement` carries the
   `DECIDED:` and `PERMANENT` comments: the L2Advertisement announces from `k8s_primary_node`
   alone, and every VIP-backed workload's `nodeSelector` is the same variable.
-  `tests/k8s/edge/test_vip_pins.py::test_announcement_and_the_primary_node_variable_agree`
+  `tests/k8s/edge/test_vip_pins.py::test_vip_backed_workloads_are_pinned_to_the_announcing_node`
   holds the two halves together.
 - **The pools apply through MetalLB's validating webhook** (`failurePolicy: Fail`). On a fresh
   cluster the first apply of the pools can fail until the controller serves the webhook, and

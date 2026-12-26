@@ -95,13 +95,6 @@ def test_every_unwrap_collapses_to_one_series_per_field():
     assert _unwraps_that_keep_per_landing_labels(exprs) == []
 
 
-def test_an_unwrap_that_keeps_per_landing_labels_would_be_caught():
-    planted = '{job="syslog"} | logfmt | unwrap total [$__range]'
-    assert _unwraps_that_keep_per_landing_labels([*_board_exprs(), planted]) == [
-        planted
-    ]
-
-
 def _labels_the_board_groups_by_but_the_ledger_omits(exprs: list[str]) -> set[str]:
     """The `sum by (x)` labels in `exprs` that no `key=` in a sample annotation supplies."""
     grouped = {
@@ -118,13 +111,6 @@ def _labels_the_board_groups_by_but_the_ledger_omits(exprs: list[str]) -> set[st
 def test_every_label_the_board_groups_by_is_one_the_ledger_writes():
     missing = _labels_the_board_groups_by_but_the_ledger_omits(_board_exprs())
     assert not missing, missing
-
-
-def test_a_label_the_ledger_does_not_write_would_be_caught():
-    planted = ['sum by (not_a_real_label) (count_over_time({job="syslog"} [$__range]))']
-    assert _labels_the_board_groups_by_but_the_ledger_omits(
-        [*_board_exprs(), *planted]
-    ) == {"not_a_real_label"}
 
 
 def _cause_panel() -> dict:
@@ -205,18 +191,6 @@ def test_no_panel_counts_a_transition_line_as_a_landing():
     ] == []
 
 
-def test_the_cause_panel_selects_on_a_non_empty_cause():
-    """The panel selects `cause!=""`, not `verdict="deploy-failed"`.
-
-    The reader half too: writing `cause` into the annotation splits nothing on its own,
-    so this asserts a panel reads it, not merely that the field can be parsed.
-    """
-    expr = _cause_expr()
-    assert re.search(r'\|\s*cause\s*!=\s*""', expr), expr
-    assert 'verdict="deploy-failed"' not in expr, expr
-    assert any("by (verdict)" in e for e in _board_exprs())
-
-
 @pytest.mark.parametrize(
     ("verdict", "cause"),
     _CAUSE_BESIDE_ANOTHER_VERDICT,
@@ -236,66 +210,6 @@ def test_the_cause_panel_counts_a_cause_beside_any_verdict(verdict, cause):
         Ledger(pr="1", t_start=0.0, verdict=Verdict.SETTLED), 0, 3.0
     )
     assert not _selects(expr, no_cause), (expr, no_cause)
-
-
-def test_the_cause_panel_title_does_not_name_deploy_failed_alone():
-    title = _cause_panel()["title"]
-    if Verdict.DEPLOY_FAILED.value in title:
-        assert all(v.value in title for v, _ in _CAUSE_BESIDE_ANOTHER_VERDICT), title
-
-
-def test_the_board_description_names_every_verdict_that_carries_a_cause():
-    """The description's `cause` sentence said it is empty beside every other verdict."""
-    description = json.loads(_BOARD.read_text())["description"]
-    missing = [
-        v.value
-        for v, _ in _CAUSE_BESIDE_ANOTHER_VERDICT
-        if f"`{v.value}`" not in description
-    ]
-    assert not missing, missing
-
-
-def test_the_board_filters_on_a_literal_the_ledger_writes():
-    literals = {
-        m.group(1) for e in _board_exprs() for m in re.finditer(r'\|=\s*"([^"]+)"', e)
-    }
-    assert literals
-    for literal in literals:
-        assert literal in _sample_line(), literal
-
-
-def test_a_field_the_ledger_does_not_write_would_be_caught():
-    """The rejecting half, driven through the same comparison the real test uses.
-
-    Asserting only that the sample line lacks `not_a_real_phase` proves nothing about the
-    comparison -- it would pass with the subtraction deleted. A planted expr must be
-    reported as missing.
-    """
-    planted = ['{job="syslog"} | logfmt | unwrap not_a_real_phase [$__interval]']
-    assert _fields_the_board_unwraps_but_the_ledger_omits(
-        [*_board_exprs(), *planted]
-    ) == {"not_a_real_phase"}
-
-
-def test_an_unreached_stamp_leaves_its_field_empty():
-    line = annotation_line(Ledger(pr="1", t_start=0.0), 75, 5.0)
-    assert " wait_merge= " in line and "verdict=aborted" in line
-
-
-def test_the_datasource_uid_matches_the_provisioned_one():
-    uids = set(re.findall(r'"uid":\s*"([^"]+)"', _BOARD.read_text())) - {"landings"}
-    assert uids == {"bf4q19tuivta8e"}, uids
-
-
-def test_a_deploy_failed_line_names_its_cause():
-    """`deploy-failed` alone
-    live", so the cause rides on the same line. Every other verdict leaves it empty, like an
-    unreached stamp."""
-    line = annotation_line(
-        Ledger(pr="1", t_start=0.0, verdict="deploy-failed", cause="tag-miss"), 1, 3.0
-    )
-    assert "verdict=deploy-failed cause=tag-miss " in line
-    assert " cause= " in annotation_line(Ledger(pr="1", t_start=0.0), 75, 5.0)
 
 
 _FIXTURE_FILTER = '| pr !~ "^(939|999|999999|unknown)$"'
@@ -320,7 +234,28 @@ def test_every_panel_drops_the_land_sh_test_fixtures():
     assert _exprs_without_the_fixture_filter(_board_exprs()) == []
 
 
-def test_a_panel_without_the_fixture_filter_would_be_caught():
-    """The rejecting half: the check must name an unfiltered expr, not pass vacuously."""
-    planted = '{job="syslog"} |= "event=landing" | logfmt'
-    assert _exprs_without_the_fixture_filter([*_board_exprs(), planted]) == [planted]
+_LOST_LABELS = '{job="syslog"} | logfmt | unwrap total [$__range]'
+_NO_FIXTURE_FILTER = '{job="syslog"} |= "event=landing" | logfmt'
+
+
+@pytest.mark.parametrize(
+    ("check", "planted", "problem"),
+    [
+        (
+            _fields_the_board_unwraps_but_the_ledger_omits,
+            '{job="syslog"} | logfmt | unwrap not_a_real_phase [$__interval]',
+            {"not_a_real_phase"},
+        ),
+        (
+            _labels_the_board_groups_by_but_the_ledger_omits,
+            'sum by (not_a_real_label) (count_over_time({job="syslog"} [$__range]))',
+            {"not_a_real_label"},
+        ),
+        (_unwraps_that_keep_per_landing_labels, _LOST_LABELS, [_LOST_LABELS]),
+        (_exprs_without_the_fixture_filter, _NO_FIXTURE_FILTER, [_NO_FIXTURE_FILTER]),
+    ],
+    ids=["field", "label", "per-landing-labels", "fixture-filter"],
+)
+def test_a_planted_expr_would_be_caught(check, planted, problem):
+    """The rejecting half of each board check, over the real board plus one planted expr."""
+    assert check([*_board_exprs(), planted]) == problem

@@ -108,4 +108,5 @@ PVC_CLASS = {
     "homelab/zot-data": "longhorn-nobackup",
     "homelab/authelia-config": "longhorn",
     "homelab/orphan": "longhorn",
+    "homelab/traefik-acme": "longhorn",
 }

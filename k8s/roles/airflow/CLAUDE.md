@@ -99,24 +99,22 @@ the catalogue of what each DAG loads.
   A source's own credential, such as `HA_TOKEN`, reaches only the `load` that reads it,
   through `secret_env`. The airflow Secret carries `sports_db_writer_password` as `SPORTS_WRITER_PASSWORD`. Their
   image is the scheduler's, written into the ConfigMap's text.
-  `tests/services/apps/test_airflow_task_image.py::test_the_task_pod_template_names_the_schedulers_image_at_ghcr`
+  `tests/services/apps/test_airflow_task_image.py::test_the_task_pods_name_the_schedulers_image_and_the_sports_image_at_ghcr`
   holds the two equal.
 - **A task that needs more than the stdlib runs on the `sports` image.** The role builds it
   from `k8s/roles/airflow/templates/Dockerfile-sports.j2`, which includes Airflow's Dockerfile
   and adds dbt in its own venv at `/opt/dbt`. Polars and a pinned nflreadpy come from
   `k8s/templates/Dockerfile-sports-python.j2`, which the jupyterlab role's image includes too, so a
-  notebook imports the versions a DAG does
-  (`tests/services/apps/test_jupyterlab.py::test_the_notebook_image_installs_the_sports_stack_the_task_image_does`).
+  notebook imports the versions a DAG does.
   It includes the
   Dockerfile rather than naming Airflow's GHCR tag in a `FROM`, because a pull request builds
   its images unpushed, so a new Airflow tag is not yet there to pull. Both images therefore bake
-  the same DAGs
-  (`tests/services/apps/test_airflow_task_image.py::test_the_sports_image_bakes_every_file_the_airflow_image_does`).
+  the same DAGs.
   A task selects it with an `executor_config` whose `base` container names
   `os.environ.get("SPORTS_IMAGE")`. `k8s/roles/airflow/builder.py:_env` gives every Airflow
   container that env; the
   dag-processor reads it when it parses the DAG
-  (`tests/services/apps/test_airflow_task_image.py::test_the_dag_processor_and_task_pods_name_the_sports_image_at_ghcr`).
+  (`tests/services/apps/test_airflow_task_image.py::test_the_task_pods_name_the_schedulers_image_and_the_sports_image_at_ghcr`).
   This needs no RBAC, where a KubernetesPodOperator would need a grant to create pods.
 - **The dbt project is `k8s/roles/airflow/files/dbt/`**, which the sports image holds at
   `/opt/sports-dbt`. Its build context is flat, so a new project file is a key under the

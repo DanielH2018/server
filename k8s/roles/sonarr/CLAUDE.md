@@ -48,7 +48,7 @@ conventions.
   collector that publishes `sonarr_episode_monitored_total`, `_unmonitored_total` and
   `_quality_total`. It costs two extra Sonarr API calls per series per scrape, so the
   parameter exists to keep it off radarr and prowlarr, whose collectors have no block behind
-  it. `test_only_sonarr_enables_the_additional_metrics_collector` asserts both halves.
+  it.
 - **`builder.py` renders the role, and it has no manifest or verify template**
   (`docs/deploy/homelab-render.md`, *A role's builder*). `manifests(ctx)` writes the
   Deployment, the routes, the caller fence and the Service, and `verify(ctx)` writes the

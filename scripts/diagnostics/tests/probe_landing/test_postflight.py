@@ -144,7 +144,7 @@ def test_a_credential_check_reads_a_response_status(
 def test_the_arr_key_check_asks_for_the_path_its_route_admits_is_clean(monkeypatch):
     """Any other path falls through to the app's Authelia'd route, so the check always SKIPs.
 
-    tests/k8s/edge/test_arr_monitoring_routes_admit_postflight.py holds the paths themselves.
+    tests/k8s/edge/test_host_read_doors.py holds the paths themselves.
     """
     seen = []
 

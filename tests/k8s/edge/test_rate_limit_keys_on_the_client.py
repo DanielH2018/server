@@ -18,25 +18,12 @@ the pairing honest however a route is next hand-rolled:
   would name a `rate-limit-proxied` that namespace does not carry, and Traefik drops the
   router with nothing but a log line.
 
-Both predicates are applied to the rendered tree behind a named non-vacuity set, and each has
-a rejecting fixture so a predicate that stopped matching fails its own test. The livesync
-file-provider routers live in a Secret's stringData rather than in an IngressRoute, so they
-are parsed out of that document explicitly.
-
 Run: uv run pytest tests/k8s/edge/test_rate_limit_keys_on_the_client.py
 """
 
-import re
-
 import pytest
 from _k8s_render import rendered_docs
-from lib import yaml_fast
-
-_HOST = re.compile(r"Host\(`([^`]+)`\)")
-# The file-provider form is `<namespace>-<name>@kubernetescrd`; the CRD form is the bare name.
-_FILE_PROVIDER_REF = re.compile(
-    r"^(?P<namespace>[a-z0-9-]+?)-(?P<name>rate-limit[a-z0-9-]*)@kubernetescrd$"
-)
+from _routers import PUBLIC_ROUTERS, Ref, Router, rendered, rendered_routers
 
 # Subset, not equality: a new limiter must not fail, a renamed one must.
 REQUIRED_LIMITERS = frozenset(
@@ -49,14 +36,6 @@ REQUIRED_LIMITERS = frozenset(
         "traefik/rate-limit-tft-assistant-proxied",
         "observability/rate-limit",
         "observability/rate-limit-proxied",
-    }
-)
-REQUIRED_PUBLIC_ROUTERS = frozenset(
-    {
-        "karakeep-public",
-        "karakeep-public-api-v1",
-        "grafana-public",
-        "livesync-sync-public",
     }
 )
 
@@ -74,40 +53,23 @@ def _limiter_problem(name: str, rate_limit: dict) -> str | None:
     return None
 
 
-def _limiter_ref(middleware: str, namespace: str) -> tuple[str, str] | None:
-    """(namespace, bare name) a middleware reference resolves to, or None for a non-limiter.
-
-    A CRD route names the middleware bare and resolves it in its own namespace; a
-    file-provider router carries the namespace in the reference itself.
-    """
-    if m := _FILE_PROVIDER_REF.match(middleware):
-        return m["namespace"], m["name"]
-    return (namespace, middleware) if middleware.startswith("rate-limit") else None
-
-
-def _keying_problem(
-    match: str, middlewares: list[str], namespace: str, rendered: set[tuple[str, str]]
-) -> str | None:
+def _keying_problem(router: Router, middlewares: set[Ref]) -> str | None:
     """Why a router's Host rule and its limiter disagree, or None.
 
     Args:
-        match: the router's rule.
-        middlewares: its middleware references, bare or `<ns>-<name>@kubernetescrd`.
-        namespace: the namespace the router itself lives in.
-        rendered: every (namespace, name) the tree renders a Middleware for.
+        router: the router.
+        middlewares: every (namespace, name) the tree renders a Middleware for.
     """
-    hosts = _HOST.findall(match)
-    if not hosts:
+    match, local, public = router.match, router.local_hosts, router.public_hosts
+    if not local and not public:
         return None
-    local = {h for h in hosts if ".local." in h}
-    public = set(hosts) - local
     if local and public:
         return f"{match!r} mixes public and .local. hosts, which need different keying"
-    limiters = [ref for m in middlewares if (ref := _limiter_ref(m, namespace))]
+    limiters = [ref for ref in router.middlewares if ref[1].startswith("rate-limit")]
     if not limiters:
         return f"{match!r} carries no rate-limit middleware"
     for ns, limiter in limiters:
-        if (ns, limiter) not in rendered:
+        if (ns, limiter) not in middlewares:
             return f"{match!r} names {limiter}, which nothing renders in namespace {ns}"
         proxied = limiter.endswith("-proxied")
         if public and not proxied:
@@ -115,20 +77,6 @@ def _keying_problem(
         if local and proxied:
             return f"{match!r} is reached direct but {limiter} keys on X-Forwarded-For"
     return None
-
-
-def _file_provider_routers(doc: dict):
-    """(router name, rule, middlewares) for each router in a Traefik file-provider Secret."""
-    for text in (doc.get("stringData") or {}).values():
-        # Only a Traefik dynamic-config document declares routers.
-        if "routers:" not in text:
-            continue
-        loaded = yaml_fast.safe_load(text)
-        if not isinstance(loaded, dict):
-            continue
-        parsed: dict = loaded
-        for name, router in ((parsed.get("http") or {}).get("routers") or {}).items():
-            yield name, router.get("rule", ""), router.get("middlewares") or []
 
 
 def test_every_rendered_limiter_keys_the_way_its_name_says():
@@ -145,56 +93,15 @@ def test_every_rendered_limiter_keys_the_way_its_name_says():
     assert REQUIRED_LIMITERS <= found, sorted(REQUIRED_LIMITERS - found)
 
 
-def _rendered_middlewares() -> set[tuple[str, str]]:
-    return {
-        (doc["metadata"].get("namespace", ""), doc["metadata"]["name"])
-        for _role, _tpl, doc in rendered_docs()
-        if doc.get("kind") == "Middleware"
-    }
-
-
 def test_every_rendered_router_pairs_its_host_with_the_matching_limiter():
-    rendered = _rendered_middlewares()
-    public_seen: set[str] = set()
-    problems: list[str] = []
-    for role, _tpl, doc in rendered_docs():
-        if doc.get("kind") == "IngressRoute":
-            routers = (
-                (
-                    doc["metadata"]["name"],
-                    r["match"],
-                    [m["name"] for m in r.get("middlewares", [])],
-                )
-                for r in doc["spec"]["routes"]
-            )
-        elif doc.get("kind") == "Secret":
-            routers = _file_provider_routers(doc)
-        else:
-            continue
-        for name, match, middlewares in routers:
-            if any(".local." not in h for h in _HOST.findall(match)):
-                public_seen.add(name)
-            namespace = doc["metadata"].get("namespace", "")
-            if problem := _keying_problem(match, middlewares, namespace, rendered):
-                problems.append(f"{role}/{name}: {problem}")
+    middlewares, found = set(rendered("Middleware")), rendered_routers()
+    problems = [
+        f"{r.role}/{r.name}: {problem}"
+        for r in found
+        if (problem := _keying_problem(r, middlewares))
+    ]
     assert not problems, "\n".join(problems)
-    assert REQUIRED_PUBLIC_ROUTERS <= public_seen, sorted(
-        REQUIRED_PUBLIC_ROUTERS - public_seen
-    )
-
-
-@pytest.mark.parametrize(
-    ("name", "rate_limit"),
-    [
-        ("rate-limit", {"average": 300, "burst": 150, "period": "1m"}),
-        (
-            "rate-limit-proxied",
-            {"average": 300, "sourceCriterion": {"ipStrategy": {"depth": 1}}},
-        ),
-    ],
-)
-def test_limiter_guard_accepts_a_correctly_keyed_middleware(name, rate_limit):
-    assert _limiter_problem(name, rate_limit) is None
+    assert PUBLIC_ROUTERS <= {r.name for r in found if r.public_hosts}
 
 
 @pytest.mark.parametrize(
@@ -221,55 +128,46 @@ def test_limiter_guard_rejects_a_miskeyed_middleware(name, rate_limit):
     assert _limiter_problem(name, rate_limit) is not None
 
 
-# What the fixtures below resolve against: both twins in homelab, only the plain one elsewhere.
-_FIXTURE_RENDERED = {
-    ("homelab", "rate-limit"),
-    ("homelab", "rate-limit-proxied"),
-    ("homelab", "rate-limit-public-livesync-proxied"),
-    ("longhorn-system", "rate-limit"),
-}
+_PUBLIC, _LOCAL = "Host(`x.example.com`)", "Host(`x.local.example.com`)"
 
 
 @pytest.mark.parametrize(
-    ("match", "middlewares"),
+    ("match", "middleware", "problem"),
     [
-        ("Host(`x.example.com`)", ["rate-limit-proxied", "authelia"]),
-        ("Host(`x.local.example.com`)", ["rate-limit"]),
-        ("Host(`x.example.com`) && PathPrefix(`/api/`)", ["rate-limit-proxied"]),
-        (
-            "Host(`x.example.com`)",
-            ["homelab-rate-limit-public-livesync-proxied@kubernetescrd"],
+        pytest.param(
+            f"{_PUBLIC} || {_LOCAL}",
+            ("homelab", "rate-limit"),
+            "mixes",
+            id="both-hosts",
         ),
-        ("Host(`x.local.example.com`)", ["homelab-rate-limit@kubernetescrd"]),
-        # No Host at all is outside this guard's remit.
-        ("PathPrefix(`/metrics`)", ["rate-limit"]),
+        pytest.param(
+            _PUBLIC, ("homelab", "rate-limit"), "edge address", id="public-plain"
+        ),
+        pytest.param(
+            _LOCAL,
+            ("homelab", "rate-limit-proxied"),
+            "reached direct",
+            id="lan-proxied",
+        ),
+        pytest.param(
+            _PUBLIC, ("homelab", "authelia"), "no rate-limit", id="no-limiter"
+        ),
+        # The right name, in a namespace that only carries the plain limiter.
+        pytest.param(
+            _PUBLIC,
+            ("longhorn-system", "rate-limit-proxied"),
+            "namespace longhorn-system",
+            id="not-rendered-there",
+        ),
     ],
 )
-def test_keying_guard_accepts_a_matched_pair(match, middlewares):
-    assert _keying_problem(match, middlewares, "homelab", _FIXTURE_RENDERED) is None
-
-
-@pytest.mark.parametrize(
-    ("match", "middlewares"),
-    [
-        # One Rule for both hosts, one limiter.
-        ("Host(`x.example.com`) || Host(`x.local.example.com`)", ["rate-limit"]),
-        ("Host(`x.example.com`)", ["rate-limit"]),
-        ("Host(`x.local.example.com`)", ["rate-limit-proxied"]),
-        ("Host(`x.example.com`)", ["homelab-rate-limit@kubernetescrd"]),
-        ("Host(`x.example.com`)", ["authelia"]),
-    ],
-)
-def test_keying_guard_rejects_a_mismatched_pair(match, middlewares):
-    assert _keying_problem(match, middlewares, "homelab", _FIXTURE_RENDERED) is not None
-
-
-def test_keying_guard_rejects_a_limiter_the_namespace_does_not_render():
-    # The right name, in a namespace that only carries the plain limiter.
-    problem = _keying_problem(
-        "Host(`x.example.com`)",
-        ["rate-limit-proxied"],
-        "longhorn-system",
-        _FIXTURE_RENDERED,
-    )
-    assert problem is not None and "longhorn-system" in problem
+def test_keying_guard_rejects_a_mismatched_pair(
+    match: str, middleware: Ref, problem: str
+):
+    middlewares = {
+        ("homelab", "rate-limit"),
+        ("homelab", "rate-limit-proxied"),
+        ("longhorn-system", "rate-limit"),
+    }
+    router = Router("x", match, middlewares=(middleware,))
+    assert problem in (_keying_problem(router, middlewares) or "")

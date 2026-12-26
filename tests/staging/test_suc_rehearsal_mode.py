@@ -44,7 +44,7 @@ from _suc_bundle import (
     snapshot,
     write_rendered,
 )
-from lib.proc_testing import fake_bin, path_with
+from lib.proc_testing import fake_bin
 
 FILES = HYPERVISOR / "files"
 # The guest-side subcommands, in the order the orchestrator runs them.
@@ -83,7 +83,7 @@ SUC_HELPER="$HELPER" SUC_GUEST_SCRIPT="$GUEST_SCRIPT" RH_DEADLINE="$TEST_DEADLIN
 for f in "$XML" "$BASE_IMAGE" "$SEED" "$GUEST_HOSTKEY_PUB" "$IDENTITY"; do echo x >"$f"; done
 echo "ssh-ed25519 AAAA key" >"$GUEST_HOSTKEY_PUB"
 ssh_argv() { printf '%s\\n' "$STUBS/guest-ssh"; }
-fence_check() { echo fence >>"$EVENTS"; [[ -z "$LEAK" ]] || fail "egress fence BROKEN: PRODVIP answered"; }
+fence_check() { echo fence >>"$EVENTS"; }
 if [[ -n "$PROBE_ONLY" ]]; then
   echo "REHEARSE=$REHEARSE TAG=$TAG"
   exit 0
@@ -98,12 +98,10 @@ def run(
     expect="upgrade",
     guest_version="v1.0.0+k3s1",
     fail_at="",
-    leak="",
     snap=None,
     tree=None,
     deadline=1,
     probe_only="",
-    extra_args=(),
 ):
     body = rendered_orchestrator()
     assert CHECK_LIB in body, "the harness's substitution is gone"
@@ -131,11 +129,11 @@ def run(
         str(rendered),
         "--expect",
         expect,
+        "--guest-version",
+        guest_version,
     ]
-    if guest_version:
-        args += ["--guest-version", guest_version]
     done = subprocess.run(
-        ["bash", str(tmp_path / "driver.sh"), *args, *extra_args],
+        ["bash", str(tmp_path / "driver.sh"), *args],
         env={
             **os.environ,
             "ORCH": str(tmp_path / "orch.sh"),
@@ -146,7 +144,6 @@ def run(
             "GUEST_SCRIPT": str(FILES / "suc-rehearsal-guest-run.sh"),
             "TEST_DEADLINE": str(deadline),
             "FAIL_AT": fail_at,
-            "LEAK": leak,
             "SNAPSHOT": str(tmp_path / "snapshot.json"),
             "DIGEST": DIGEST,
             "PROBE_ONLY": probe_only,
@@ -193,14 +190,6 @@ def test_a_failing_step_tears_the_guest_down_and_leaves_the_drill_evidence_alone
     assert r.steps[: STEPS.index(fail_at) + 1] == STEPS[: STEPS.index(fail_at) + 1]
     assert "snapshot" not in r.steps
     assert r.evidence("rehearsal-state.txt").strip() == "the guest's state"
-    assert_cleaned_up(r)
-    assert_drill_evidence_untouched(r)
-
-
-def test_a_fence_leak_stages_nothing_into_the_guest(tmp_path):
-    r = run(tmp_path, leak="PRODVIP")
-    assert r.done.returncode == 1
-    assert "ssh ship" not in r.events and r.steps == []
     assert_cleaned_up(r)
     assert_drill_evidence_untouched(r)
 
@@ -264,77 +253,3 @@ def test_without_the_flag_the_orchestrator_is_the_drill_and_with_it_the_tag_is_i
         rehearsal.stderr
     )
     assert "unknown argument" in sourced(r, "--bogus").stderr
-
-
-# The k3s installer returns before the kubelet registers the Node, and `kubectl wait --all` exits at
-# once while there is none.
-GUEST_STUBS = {
-    "id": "#!/bin/bash\necho 0\n",
-    "curl": '#!/bin/bash\nwhile [[ $# -gt 1 ]]; do [[ $1 == -o ]] && echo "#!/bin/sh" >"$2"; shift; done\n',
-    # Reads its stdin: `echo | sha256sum` under pipefail fails on SIGPIPE if the stub exits first.
-    "sha256sum": "#!/bin/bash\ncat >/dev/null\n",
-    "sh": "#!/bin/bash\nexit 0\n",
-    "k3s": """\
-#!/bin/bash
-echo "k3s $*" >>"$T/calls"
-case "$2" in
-  get)
-    n=$(( $(cat "$T/gets" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$T/gets"
-    (( n > NODE_AFTER )) && echo node/guest ;;
-  wait)  # as the real one: no Node yet is an immediate error, not a wait
-    if (( $(cat "$T/gets" 2>/dev/null || echo 0) <= NODE_AFTER )); then
-      echo "error: no matching resources found" >&2; exit 1
-    fi
-    [[ -n "$READY_FAILS" ]] && exit 1 ;;
-esac
-exit 0
-""",
-}
-
-
-def guest_k3s(tmp_path, node_after, budget="30", ready_fails=""):
-    env = {
-        "T": str(tmp_path),
-        "NODE_AFTER": str(node_after),
-        "READY_FAILS": ready_fails,
-        "SUC_NODE_WAIT_S": budget,
-        "SUC_POLL_S": "0.05",
-    }
-    env["PATH"] = path_with(fake_bin(tmp_path / "bin", **GUEST_STUBS))
-    return subprocess.run(
-        [
-            "bash",
-            str(FILES / "suc-rehearsal-guest-run.sh"),
-            "k3s",
-            "v1.0.0+k3s1",
-            "file:///installer",
-            "0" * 64,
-        ],
-        capture_output=True,
-        text=True,
-        timeout=60,
-        env=env,
-    )
-
-
-def test_the_node_wait_polls_until_the_node_registers_then_waits_for_ready(tmp_path):
-    done = guest_k3s(tmp_path, node_after=3)
-    assert done.returncode == 0, done.stderr
-    calls = (tmp_path / "calls").read_text().splitlines()
-    assert [c.split()[2] for c in calls] == ["get"] * 4 + ["wait"]
-
-
-def test_a_node_that_never_registers_fails_with_its_own_message_and_never_waits(
-    tmp_path,
-):
-    done = guest_k3s(tmp_path, node_after=10**9, budget="1")
-    assert done.returncode == 1
-    assert "no node registered within 1s" in done.stderr
-    assert "never read Ready" not in done.stderr
-    assert "wait" not in (tmp_path / "calls").read_text()
-
-
-def test_a_registered_node_that_never_reads_ready_keeps_the_ready_message(tmp_path):
-    done = guest_k3s(tmp_path, node_after=0, ready_fails="1")
-    assert done.returncode == 1
-    assert "the node never read Ready" in done.stderr

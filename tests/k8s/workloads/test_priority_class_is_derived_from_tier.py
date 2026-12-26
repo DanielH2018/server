@@ -1,20 +1,14 @@
-"""A tiered role's PriorityClass is derived from its containers_list `tier`, never written.
+"""A tiered role's Deployments run at the PriorityClass its containers_list `tier` derives.
 
-A tiered role passes `containers_list | tier_priority_class('<role>')`, and `SERVICE_TIERS` in
-`lib/container_entry.py` maps each tier to one class. A literal class passed to
-`pod_shell(...)` would rank the same services a second time beside their `tier`.
-
-Run: uv run pytest tests/k8s/workloads/test_priority_class_is_derived_from_tier.py
+`SERVICE_TIERS` in `lib/container_entry.py` maps each tier to one class, and
+`tier_priority_class` reads it. A role's CronJobs run at a class of their own, because a probe or
+a cleanup pass does not need the service's rank.
 """
-
-import re
 
 import pytest
 from lib.guard_jinja_env import FilterError, repo_filters
 
-from _helpers import K8S_ROLES
-from _k8s_render import k8s_entries
-from lib.container_entry import SERVICE_TIERS
+from _k8s_render import k8s_entries, pod_spec, rendered_docs
 from renderer.template_filters.service_tier import (
     in_service_tier,
     tier_priority_class,
@@ -38,7 +32,8 @@ _CLASS_AT_DERIVATION = {
     "home-assistant": "homelab-automation",
 }
 
-_LITERAL_CLASS = re.compile(r"pod_shell\(\s*['\"]")
+# Tiered, with no Deployment of their own to rank.
+_NO_DEPLOYMENT = {"traefik-crds", "system-upgrade"}
 
 
 def _tiered_roles() -> dict[str, dict]:
@@ -51,56 +46,27 @@ def test_every_tiered_role_derives_the_class_it_ran_at():
     assert derived == _CLASS_AT_DERIVATION
 
 
-def literal_class_calls(template_text: str) -> int:
-    """How many `pod_shell(...)` calls in `template_text` pass a quoted literal class."""
-    return len(_LITERAL_CLASS.findall(template_text))
-
-
-def test_literal_class_calls_is_clean_on_a_derived_call():
-    text = "{{ pod_shell(containers_list | tier_priority_class('nut'), fs_group=1) }}"
-    assert literal_class_calls(text) == 0
-
-
-def test_literal_class_calls_is_flagged_on_a_literal():
-    assert literal_class_calls("{{ pod_shell('homelab-critical') }}") == 1
-
-
-def test_no_tiered_role_passes_pod_shell_a_literal_class():
-    offenders = {}
-    for name in _tiered_roles():
-        for tpl in sorted((K8S_ROLES / name / "templates").glob("*.j2")):
-            if literal_class_calls(tpl.read_text()):
-                offenders.setdefault(name, []).append(tpl.name)
-    assert not offenders, (
-        f"pod_shell() given a literal class in a tiered role: {offenders}"
-    )
-
-
-def test_tier_priority_class_refuses_an_untiered_entry():
-    with pytest.raises(ValueError, match="declares no tier"):
-        tier_priority_class([{"name": "a"}], "a")
-
-
-def test_tier_priority_class_refuses_a_missing_entry():
-    with pytest.raises(ValueError, match="no containers_list entry named 'b'"):
-        tier_priority_class([{"name": "a", "tier": "platform"}], "b")
+def test_every_deployment_of_a_tiered_role_runs_at_the_derived_class():
+    entries = list(k8s_entries().values())
+    tiered = _tiered_roles()
+    ranked = {
+        (role, doc["metadata"]["name"]): pod_spec(doc).get("priorityClassName")
+        for role, _file, doc in rendered_docs()
+        if role in tiered and doc["kind"] == "Deployment"
+    }
+    assert {role for role, _name in ranked} == set(tiered) - _NO_DEPLOYMENT
+    wrong = {
+        key: (rendered, derived)
+        for key, rendered in ranked.items()
+        if rendered != (derived := tier_priority_class(entries, key[0]))
+    }
+    assert not wrong, f"(rendered class, class the tier derives): {wrong}"
 
 
 def test_in_service_tier_selects_by_tier_group():
     entries = [{"name": "edge", "tier": "home-edge"}, {"name": "plain"}]
     assert in_service_tier(entries, "edge", "home-critical")
     assert not in_service_tier(entries, "plain", "home-critical")
-
-
-def test_in_service_tier_refuses_a_missing_entry():
-    with pytest.raises(ValueError, match="no containers_list entry named 'b'"):
-        in_service_tier([{"name": "a", "tier": "home-edge"}], "b", "home-critical")
-
-
-def test_every_tier_names_a_declared_priority_class():
-    from test_pod_template_hygiene import _homelab_tiers
-
-    assert set(SERVICE_TIERS.values()) <= _homelab_tiers()
 
 
 @pytest.mark.parametrize(

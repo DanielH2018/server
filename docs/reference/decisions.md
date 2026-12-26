@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-26 23:28 UTC
-generated_sha: b8aa4d86c
+generated_at: 2026-12-27 00:01 UTC
+generated_sha: d005fda16
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: b8aa4d86c
 
 # Decision Notes in the Code
 
-728 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+726 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 !!! warning "Possible duplicates"
     Two markers below have a near-identical first sentence once case and whitespace are normalised — usually the same trade-off decided twice, or a marker copied and never specialised. Worth a look, not a verdict.
@@ -342,7 +342,8 @@ generated_sha: b8aa4d86c
 | no 2-minute alert for daniel-pi's own scrape. A Pi that stays down pages through ScrapeTargetDown{job="node-pi"} in scrape-targets.yaml. | `k8s/roles/observability/files/rules/extra-probes.yaml` | 2026-12-25 |
 | 30m, and the floor is the worst inter-restart SPACING, not the CrashLoopBackOff 5-min backoff cap. A crash loop can restart 19 minutes apart, and a window inside that spacing resolves and refires in every gap. | `k8s/roles/observability/files/rules/k8s-workloads.yaml` | 2026-12-25 |
 | no Alertmanager inhibit takes this alert as its source. Holding daniel-server's other alerts back could hide a second fault. | `k8s/roles/observability/files/rules/k8s-workloads.yaml` | 2026-12-23 |
-| the later page is the price of expressing the grace in PromQL. A real drop inside the 4800s hold pages when the hold ends. tests/services/alert_rules/test_scrape_target_rule_jobs.py pins each number below as a literal. | `k8s/roles/observability/files/rules/log-pipeline.yaml` | 2026-12-25 |
+| the later page is the price of expressing the grace in PromQL. A real drop inside the 4800s hold pages when the hold ends. | `k8s/roles/observability/files/rules/log-pipeline.yaml` | 2026-12-25 |
+| 3000 sits between ordinary churn, which tops out near 1020 an hour, and the smallest genuine burst, 6261. | `k8s/roles/observability/files/rules/log-pipeline.yaml` | 2026-12-27 |
 | service is the deploy tag of the role that deploys the target, with `k3s`, `daniel-pi` and `exportarr` where no single role does. The blackbox jobs carry `blackbox-exporter`, because a failed scrape of one says nothing about the probed service. | `k8s/roles/observability/files/rules/scrape-targets.yaml` | 2026-12-25 |
 | `for: 15m`, the bridge's 3-cycle streak kept as is, to ride out a drain or reboot. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | `for: 15m`, the bridge's 3-cycle streak kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
@@ -846,9 +847,9 @@ generated_sha: b8aa4d86c
 | BLE001 and ARG005 stay off. A lambda with an unused argument is a callback, and the blind excepts outside tests sit at boundaries built not to crash, such as the hooks and the monitor-bridge checks. ([Checks for Dead and Copied Code](../adr/0040-dead-names-copied-tests-and-unused-parameters-are-gated.md)) | `pyproject.toml` | 2026-12-25 |
 | `git ls-files`, not `rglob`. | `tests/_helpers.py` | 2026-12-25 |
 | shared docs, not deep copies. Every copy would spend part of what the cache saves. A test that needs to mutate a doc must copy it itself; `render_share` enforces the rule through `mutated()`. | `tests/_k8s_render.py` | 2026-12-25 |
-| an entry has to MATCH its file, not merely bound it. This module said the | `tests/_ratchet.py` | 2026-09-05 |
+| an entry has to MATCH its file, not merely bound it. | `tests/_ratchet.py` | 2026-12-26 |
 | a changed guard may RAISE an entry, not only add one, because a widening finds patches that were always there in files that already have a line. A file the branch edited gets no exemption. | `tests/_ratchet.py` | 2026-12-25 |
-| an entry has to MATCH its file, not merely bound it. The reasoning, and the stance this reversed, are in this module's docstring. | `tests/_ratchet.py` | 2026-09-05 |
+| an entry has to MATCH its file, not merely bound it, as this module's docstring says. | `tests/_ratchet.py` | 2026-12-26 |
 | the string form counts, resolved against `first_party` rather than `bound`, because it is the object form's equal at runtime and holds the module's own dotted name. | `tests/_ratchet_patches.py` | 2026-12-25 |
 | keep each module's hits, not its tree, because holding every tree costs hundreds of MiB per process, and the hits are a few strings per module. | `tests/_row_table.py` | 2026-12-25 |
 | the class is accepted for the services whose regression is cheap, and fenced by the auto-deploy denylist for the ones whose regression is not, because an image that publishes no version tag has no better pin. | `tests/deploy/test_channel_tag_digest_pins_stay_off_autodeploy.py` | 2026-09-10 |
@@ -856,7 +857,6 @@ generated_sha: b8aa4d86c
 | the discriminator is the PR id, never an empty `sha`, because a real landing that | `tests/deploy/test_landing_annotations.py` | 2026-12-25 |
 | the sweep draws 3 times the `ci` count, and only a module the sweep found a bug in keeps 10 times, because 10 times everywhere adds about 15 minutes a night. | `tests/hypothesis_profiles.py` | 2026-12-17 |
 | `ci` gives up Hypothesis's local-constant inputs so its draws do not depend on the session's module set; `sweep` keeps them. Hypothesis has no setting for this, and reading the attribute above fails at load if an upgrade renames it. | `tests/hypothesis_profiles.py` | 2026-12-04 |
-| categories with one pinned member each, not a literal list of all the files, because the set churns with every `templates/config/*.j2`, which carries no annotation. | `tests/k8s/workloads/test_checksum_annotations_documented.py` | 2026-12-25 |
 | MetalLB's controller and speaker carry no memory limit, because an OOM kill would drop the load balancer (operator ruling 2026-11-14). | `tests/k8s/workloads/test_namespace_resource_defaults.py` | 2026-11-14 |
 | the wrapper shims a hand-built PATH per binary, never by prepending the whole stub directory, which would put every shim in FRONT of the test's own stubs. A name is shimmed only when its first match on the child's PATH is the real binary. | `tests/leakguard.py` | 2026-12-25 |
 | the check runs once per module, not once per test, because a per-test comparison would | `tests/render_share.py` | 2026-12-25 |
@@ -876,5 +876,3 @@ generated_sha: b8aa4d86c
 | role-doc size has no CI gate, by the operator's ruling, because the inject hook delivers a doc over its budget as its head plus an outline of the sections it cut. `.claude/hooks/inject-nested-docs.py --report` prints each doc's margin. | `tests/repo/docs/test_role_claude_md.py` | 2026-12-25 |
 | a real socket, UDP. #2159 asked for no live socket, but the exempt half has to prove that an exempt test reaches the real syscall. UDP makes it a route lookup and nothing more, whose errno depends on the host's routing. | `tests/repo/suite/test_leakguard.py` | 2026-12-25 |
 | runbook_url is a public URL (`docs.<domain>`, never `docs.local.<domain>`, which does not | `tests/services/alert_rules/test_alert_runbook_urls.py` | 2026-12-02 |
-| the 3000-entry threshold of LogShipperDroppingEntries and LokiDiscardingEntries came from the gap between churn and bursts, not from a streak: hourly churn tops out near 1,000 entries, and the smallest genuine burst is about 6,000. | `tests/services/alert_rules/test_scrape_target_rule_jobs.py` | 2026-10-30 |
-| a method call on `module.NAME` is not a patch. On an unbound name, `mod.gone.clear()` raises AttributeError, so the test fails loudly and this guard has nothing to catch. | `tests/services/monitor_bridge/test_monitor_bridge_modules.py` | 2026-10-09 |

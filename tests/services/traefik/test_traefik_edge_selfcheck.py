@@ -35,26 +35,21 @@ from _k8s_render import (
 )
 
 _ROLE = "traefik"
-# A cluster without the bouncer plugin has neither the failure mode nor the probe.
-_WITHOUT_CROWDSEC = {"traefik_k8s_manage_crowdsec": False}
 
 
-def _render(template: str, overrides: dict | None = None) -> str:
-    return render_role_template(_ROLE, template, overrides)
-
-
-def _traefik_container(overrides: dict | None = None) -> dict:
-    doc: dict = as_object(
-        yaml_fast.safe_load(_render("deployment.yaml", overrides)),
-        "deployment.yaml",
-    )
+def _traefik_container(deployment: str | None = None) -> dict:
+    """The traefik container of a rendered deployment.yaml, by default the inventory's."""
+    text = deployment or render_role_template(_ROLE, "deployment.yaml")
+    doc: dict = as_object(yaml_fast.safe_load(text), "deployment.yaml")
     containers = doc["spec"]["template"]["spec"]["containers"]
     return next(c for c in containers if c["name"] == "traefik")
 
 
 def _selfcheck_route() -> dict:
     doc: dict = as_object(
-        yaml_fast.safe_load(_render("edge-selfcheck-ingressroute.yaml")),
+        yaml_fast.safe_load(
+            render_role_template(_ROLE, "edge-selfcheck-ingressroute.yaml")
+        ),
         "edge-selfcheck-ingressroute.yaml",
     )
     assert doc["kind"] == "IngressRoute", doc["kind"]
@@ -205,22 +200,12 @@ def test_the_route_is_a_traefik_service_not_a_kubernetes_one() -> None:
         assert "port" not in service, service
 
 
-def test_the_probe_is_absent_without_crowdsec() -> None:
-    """The probe is gated on traefik_k8s_manage_crowdsec. A cluster without the bouncer plugin
-    has no crowdsec Middleware and no plugin failure mode, so the probe would only be a way for
-    the edge to crashloop — and defaults/main.yml is explicit that a false failure there is a
-    real hazard."""
-    assert _traefik_container(_WITHOUT_CROWDSEC).get("startupProbe") is None
-
-
-def test_the_route_ships_only_where_the_probe_does() -> None:
-    """The builder writes the route only with `traefik_k8s_manage_crowdsec`, the flag that
-    also gates the probe."""
-
-    def files(overrides: dict) -> set[str]:
-        texts = render_texts(overrides, only=frozenset({_ROLE}))
-        return {name for _role, name, _text in texts}
-
-    route = "edge-selfcheck-ingressroute.yaml"
-    assert route in files({"traefik_k8s_manage_crowdsec": True})
-    assert route not in files(_WITHOUT_CROWDSEC)
+def test_without_crowdsec_neither_the_probe_nor_its_route_ships() -> None:
+    """The two gates sit in different files. A probe with no router never passes, so turning the
+    bouncer off would take the single Traefik pod, and the edge, down."""
+    off = {"traefik_k8s_manage_crowdsec": False}
+    files = {
+        name: text for _role, name, text in render_texts(off, only=frozenset({_ROLE}))
+    }
+    assert "edge-selfcheck-ingressroute.yaml" not in files
+    assert "startupProbe" not in _traefik_container(files["deployment.yaml"])

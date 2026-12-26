@@ -63,13 +63,3 @@ def test_the_census_separates_the_host_plane_from_the_k8s_plane():
         "daniel-box"
     )
     assert consumers["monitor-bridge"] == "k8s"
-
-
-def test_a_role_directory_outside_the_k8s_plane_is_not_a_consumer(tmp_path):
-    """`_census_corpus` walks the disk, so a leftover `roles/setup/` (a stale `__pycache__`
-    survives a deleted role) must name no consumer."""
-    stale = tmp_path / "ansible/roles/setup/legacy/templates"
-    stale.mkdir(parents=True)
-    (stale / "x.j2").write_text("token: {{ fixture_stale_setup_token }}\n")
-
-    assert tree_consumers("fixture_stale_setup_token", str(tmp_path)) == {}

@@ -19,10 +19,8 @@ The scripts run for real against a temporary plugins directory. Nothing here rea
 network: the pinned directory is seeded first, so every installer takes its already-installed
 branch.
 
-Each script comes out of the RENDERED Deployment (`_jellyfin_plugins`), which is also what
-supplies the pinned version and the DLL names the seed needs. Cutting them out of
-the templates meant a hand-rolled `{{ var }}` substitution standing in for Jinja — one that
-resolved a role default and could not see an inventory override at all.
+Each script comes out of the RENDERED Deployment (`_jellyfin_plugins`), which also supplies the
+pinned version and the DLL names the seed needs.
 
 Run: uv run pytest tests/services/jellyfin/test_jellyfin_plugin_pins_hold_across_a_restart.py
 """
@@ -36,7 +34,6 @@ from _jellyfin_plugins import (
     INSTALLERS,
     PLUGIN_ROOT,
     plugin_constants,
-    init_containers,
     script,
 )
 from lib.proc_testing import run
@@ -78,68 +75,20 @@ def _run(installer: str, plugins) -> str:
     return done.stdout
 
 
-def _assert_pin_holds(installer: str, plugins) -> None:
-    name = _seed(installer, plugins)
-    version = plugin_constants(installer)["VERSION"]
-    out = _run(installer, plugins)
+@pytest.mark.parametrize("container", INSTALLERS)
+def test_an_installer_sweeps_a_newer_sibling_it_did_not_install(container, tmp_path):
+    installer = script(container)
+    pinned = f"{_seed(installer, tmp_path)}_{plugin_constants(installer)['VERSION']}"
+    out = _run(installer, tmp_path)
 
     assert "already installed" in out, (
         f"the installer downloaded instead of taking its already-installed branch: {out}"
     )
-    assert sorted(p.name for p in plugins.iterdir()) == [f"{name}_{version}"], (
+    assert sorted(p.name for p in tmp_path.iterdir()) == [pinned], (
         f"a directory the pin does not name survived the sweep. Jellyfin loads the newest "
         f"version it finds, so an unpinned build keeps running behind a green rollout.\n{out}"
     )
-
-
-def _assert_auto_update_off(installer: str, plugins) -> None:
-    name = _seed(installer, plugins)
-    version = plugin_constants(installer)["VERSION"]
-    _run(installer, plugins)
-
-    meta = json.loads((plugins / f"{name}_{version}" / "meta.json").read_text())
+    meta = json.loads((tmp_path / pinned / "meta.json").read_text())
     assert meta.get("autoUpdate") is False, (
-        f"{name}'s meta.json does not carry autoUpdate: false, so Jellyfin's `Update Plugins` "
-        f"task downloads an unpinned build again on the next run: {meta}"
+        f"Jellyfin's `Update Plugins` task downloads an unpinned build again: {meta}"
     )
-
-
-def test_the_census_finds_every_installer():
-    """A named census, so a renamed container fails here rather than testing nothing."""
-    declared = init_containers()
-    missing = [name for name in INSTALLERS if name not in declared]
-    assert not missing, (
-        f"the rendered Deployment no longer declares: {missing}. It has: {sorted(declared)}"
-    )
-
-
-@pytest.mark.parametrize("container", INSTALLERS)
-def test_an_installer_sweeps_a_newer_sibling_it_did_not_install(container, tmp_path):
-    _assert_pin_holds(script(container), tmp_path)
-
-
-@pytest.mark.parametrize("container", INSTALLERS)
-def test_an_installer_turns_auto_update_off_on_every_start(container, tmp_path):
-    _assert_auto_update_off(script(container), tmp_path)
-
-
-def test_the_sweep_guard_rejects_an_installer_that_exits_early(tmp_path):
-    """Red proof: an early exit before the sweep must fail the check."""
-    installer = script("install-intro-skipper")
-    early = '    print("intro-skipper " + VERSION + " already installed")'
-    assert early in installer, "fixture drift: the already-installed branch moved"
-    with pytest.raises(AssertionError):
-        _assert_pin_holds(
-            installer.replace(early, early + "\n    raise SystemExit(0)", 1), tmp_path
-        )
-
-
-def test_the_auto_update_guard_rejects_an_installer_that_leaves_the_flag_alone(
-    tmp_path,
-):
-    """Red proof: an installer that writes no flag must fail the check."""
-    installer = script("install-intro-skipper")
-    victim = '        meta["autoUpdate"] = False'
-    assert victim in installer, "fixture drift: the autoUpdate pin moved"
-    with pytest.raises(AssertionError):
-        _assert_auto_update_off(installer.replace(victim, "        pass", 1), tmp_path)

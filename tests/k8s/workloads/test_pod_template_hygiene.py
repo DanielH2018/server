@@ -108,24 +108,6 @@ def priority_offence(
 # Red proof: the specs the predicate accepts and the ones it rejects
 
 
-def test_priority_offence_is_clean_on_a_homelab_tier():
-    assert (
-        priority_offence({"priorityClassName": "homelab-critical"}, _homelab_tiers())
-        is None
-    )
-
-
-def test_priority_offence_is_clean_on_an_allowlisted_system_class():
-    assert (
-        priority_offence(
-            {"priorityClassName": "system-node-critical"},
-            _homelab_tiers(),
-            allowed="system-node-critical",
-        )
-        is None
-    )
-
-
 @pytest.mark.parametrize(
     "pod",
     [

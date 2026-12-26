@@ -1,22 +1,13 @@
-#!/usr/bin/env python3
-"""Guards that every `storageClassName: longhorn` PVC is routed to a backup tier.
+"""Every `storageClassName: longhorn` PVC is routed to a backup tier.
 
-A `longhorn`-class PVC in none of the three routing lists in
-`hosts/components/k3s-server/defaults/main.yml` is labelled by the `longhorn-reconcile` role's
-`files/longhorn_reconcile.py` into recurring group `default` — daily backups to B2, retain 14 — against the weekly-only policy in
-`docs/adr/background/longhorn-backup-tiering.md`, *Tier map*. This guard asserts that every bound `longhorn`-class
-PVC appears in one of the three lists;
-`test_longhorn_storageclass.py::test_every_routed_volume_is_a_real_pvc` only checks the
-list -> PVC direction, so a PVC a role declares and no list names is invisible to it.
+A `longhorn`-class PVC in none of the three routing lists is labelled by the `longhorn-reconcile`
+role's `files/longhorn_reconcile.py` into recurring group `default`, daily backups against the
+weekly-only policy in `docs/adr/background/longhorn-backup-tiering.md`.
+`test_longhorn_storageclass.py::test_every_routed_volume_is_a_real_pvc` checks the list -> PVC
+direction.
 
-The class check is EXACT (`== "longhorn"`, never a substring): `longhorn-nobackup` is a
-real, separate StorageClass 13 PVCs use to opt out of the backup plane structurally, and
-a substring match would demand list membership for every one of them.
-
-Namespace comes off the rendered PVC document or the resolved `k8s_namespace` Jinja
-context, never a hardcoded literal — `test_longhorn_storageclass.py:178` hardcodes
-`homelab`, which would silently miss the `observability` namespace's PVCs (observability's
-prometheus/loki/tempo/grafana volumes) were any of them ever moved onto `longhorn`.
+The class check is exact, because `longhorn-nobackup` is a separate StorageClass whose PVCs opt out
+of the backup plane. The namespace comes off the rendered PVC.
 
 Run: uv run pytest tests/longhorn/test_every_longhorn_pvc_has_a_tier.py
 """
@@ -95,26 +86,14 @@ def test_every_longhorn_pvc_has_a_tier():
     defaults = resolved_tier_lists(load_defaults(LONGHORN_RECONCILE_ROLE))
     lists = {name: set(defaults.get(name) or []) for name in _ROUTING_LISTS}
     declared = _longhorn_class_pvcs()
-    assert len(declared) >= 25, (
-        f"only found {len(declared)} longhorn-class PVCs — the collector stopped matching "
-        "a template or task shape rather than the fleet actually shrinking"
-    )
+    missing = _KNOWN_LONGHORN_PVCS - declared
+    assert not missing, f"the census no longer finds {sorted(missing)}"
     uncovered = _uncovered(declared, lists)
     assert not uncovered, (
         "these PVCs are on storageClassName: longhorn but appear in none of "
         f"{_ROUTING_LISTS} — an unrouted longhorn-class volume defaults to daily backups "
         "on B2 at retain 14 (the longhorn-reconcile role's files/longhorn_reconcile.py), against "
         f"the weekly-only policy in docs/adr/background/longhorn-backup-tiering.md: {sorted(uncovered)}"
-    )
-
-
-def test_census_finds_every_known_longhorn_pvc():
-    """Non-vacuity floor: the collector must still find named `k8s_claims` PVCs."""
-    declared = _longhorn_class_pvcs()
-    missing = _KNOWN_LONGHORN_PVCS - declared
-    assert not missing, (
-        f"the census no longer finds {sorted(missing)} — a template or task shape it reads "
-        "moved, not that these PVCs disappeared"
     )
 
 

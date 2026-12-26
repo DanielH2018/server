@@ -218,9 +218,9 @@ scrape job. This table is generated from that column.
   a runtime module, and `tests/repo/monkeypatch_allowlist.txt` has no row for this role.
 - **A test that does patch one must patch the module that READS the name, and a module reads it
   qualified** (`bridge.net.prom_vector` at call time, never `from bridge.net import prom_vector`).
-  Getting it wrong is silent, so `tests/services/monitor_bridge/test_monitor_bridge_modules.py`
-  re-derives every patched `(module, name)` pair by AST, and `test_bridge_patch_boundary.py` beside it
-  fails a runtime module that from-imports a patched name.
+  Getting it wrong is silent, so `tests/services/monitor_bridge/test_bridge_patch_boundary.py`
+  derives every patched `(module, name)` pair by AST, and fails a runtime module that from-imports a
+  patched name.
 - **Per-check state is a parameter too.** Every streak counter and probe cache is a field of
   `bridge.streaks.State`, which `Sources` builds once, so a check reads `src.state.down_streaks` and a
   fresh `FakeSources` starts zeroed. A test whose cycles each build their own fake hands them one

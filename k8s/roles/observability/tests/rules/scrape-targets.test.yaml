@@ -269,7 +269,7 @@ tests:
       - series: 'up{job="node-pi", instance="daniel-pi"}'
         values: '1x10 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1'
     alert_rule_test:
-      - eval_time: 15m
+      - eval_time: 20m
         alertname: ScrapeTargetFlapping
         exp_alerts: []
       - eval_time: 40m

@@ -12,9 +12,8 @@ renovate.json's no-automerge rule read one list.
 
 Both counts read `lib.k8s_roles.k8s_autodeploy_denylist` and the same source
 `tests/deploy/_autodeploy.py`'s `_auto_deployable` reads for eligibility: each role's
-own `k8s_autodeploy` declaration in `k8s/roles/<role>/defaults/main.yml`. The guard test's
-`test_every_role_is_either_denied_or_declares_itself_deployable` asserts the two sets partition
-every role exactly, so eligible + denylist always equals the role count.
+own `k8s_autodeploy` declaration in `k8s/roles/<role>/defaults/main.yml`. The denylist
+refuses a role that declares no stance, so eligible + denylist equals the role count.
 """
 
 import argparse
@@ -51,10 +50,9 @@ def all_role_names() -> list[str]:
 def autodeploy_stances() -> tuple[list[str], list[str], list[str]]:
     """Every k8s role, partitioned into eligible / denied / not-declaring.
 
-    Eligible and denied come from `eligible_roles()` and `k8s_autodeploy_denylist()`, which
-    `test_every_role_is_either_denied_or_declares_itself_deployable` asserts partition every
-    role that declares a stance. Not-declaring is the remainder, which `k8s_autodeploy_denylist`
-    refuses, so it reads empty on the tree.
+    Eligible and denied come from `eligible_roles()` and `k8s_autodeploy_denylist()`.
+    Not-declaring is the remainder, which `k8s_autodeploy_denylist` refuses, so it reads empty
+    on the tree.
 
     Returns:
         `(eligible, denied, not_declaring)`, each sorted.

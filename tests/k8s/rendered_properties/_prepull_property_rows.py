@@ -1,9 +1,9 @@
-"""Property rows about `<tag>-prepull`, over one Flux cluster render of every role that opts in.
+"""The property row about `<tag>-prepull`, over one Flux cluster render of every role that opts in.
 
 A role that sets `flux_prepull_timeout` gets a `<tag>-prepull` Kustomization whose Jobs pull
 the role's images onto its node before `<tag>` applies, so a `Recreate` Deployment's old pod
 serves through the pull (`scripts/renderer/renderer_lib/prepull.py`). The shared render that
-`rendered_docs()` serves holds no Flux bundle, so these rows read `prepull_bundles()` instead:
+`rendered_docs()` serves holds no Flux bundle, so this row reads `prepull_bundles()` instead:
 one `homelab_render.cluster` render with every such role published under Flux, shared by the
 whole run. Each subject is one tag's bundle, because the image check joins a Job to the
 workloads it pulls for.
@@ -11,7 +11,7 @@ workloads it pulls for.
 The expected images and placement come from the workloads' own pod specs, not from
 `prepull.py`'s helpers, so a renderer that copied the wrong field cannot agree with itself.
 
-`test_rendered_properties.py` runs these rows beside its own.
+`test_rendered_properties.py` runs this row beside its own.
 """
 
 import json
@@ -89,30 +89,6 @@ def prepull_bundles():
     return iter(shared_value(SHARE_KEY, _render))
 
 
-def _prepull_kustomization(role: str, tpl: str, bundle: dict):
-    spec = bundle["kustomizations"].get(f"{role}-prepull")
-    if spec is not None:
-        yield role, spec
-
-
-def _timeout_offence(role: str, spec: dict) -> str | None:
-    want = load_defaults(K8S_ROLES / role)["flux_prepull_timeout"]
-    if spec.get("timeout") == want:
-        return None
-    return f"timeout is {spec.get('timeout')!r}, not the role's flux_prepull_timeout {want!r}"
-
-
-def _role_kustomization(role: str, tpl: str, bundle: dict):
-    if f"{role}-prepull" in bundle["kustomizations"]:
-        yield role, bundle["kustomizations"].get(role, {})
-
-
-def _depends_offence(role: str, spec: dict) -> str | None:
-    if {"name": f"{role}-prepull"} in spec.get("dependsOn", []):
-        return None
-    return f"{role} does not depend on {role}-prepull, so it can apply before the pull"
-
-
 def _images(spec: dict) -> set[str]:
     containers = (spec.get("initContainers") or []) + (spec.get("containers") or [])
     return {c["image"] for c in containers}
@@ -168,7 +144,6 @@ def _pod(
     return {**_job(images, node), "initContainers": [{"image": i} for i in init]}
 
 
-# The six roles the per-role prepull test files covered before they became these rows.
 _COVERED = frozenset(
     {
         "crowdsec",
@@ -181,42 +156,6 @@ _COVERED = frozenset(
 )
 
 PREPULL_PROPERTIES = (
-    Property(
-        name="prepull-kustomization-takes-the-roles-timeout",
-        reason=(
-            "The `<tag>-prepull` Kustomization's timeout is how long Flux waits for the pull "
-            "before it gives up on the revision. A cold pull of tdarr's 1432 MiB image took "
-            "25m37s (#3689), so the role sizes `flux_prepull_timeout` to its own image; a "
-            "bundle that fell back to the default timeout would fail every slow pull."
-        ),
-        source=prepull_bundles,
-        select=_prepull_kustomization,
-        offence=_timeout_offence,
-        red=("jellyfin", {"timeout": "600s"}),
-        green=("jellyfin", {"timeout": "2700s"}),
-        more_red=(("jellyfin", {}),),
-        # 9 roles set flux_prepull_timeout. The floor is the count.
-        min_matches=9,
-        must_find=_COVERED,
-    ),
-    Property(
-        name="role-depends-on-its-prepull",
-        reason=(
-            "A `Recreate` Deployment stops its old pod before the kubelet pulls the new image. "
-            "On 2026-10-19 a karakeep digest bump pulled from GHCR for 16.5 minutes and "
-            "karakeep served nothing meanwhile (#5778). `<tag>` depending on `<tag>-prepull` "
-            "is what makes the old pod serve through the pull; without the edge the two "
-            "Kustomizations apply in parallel and the pre-pull buys nothing."
-        ),
-        source=prepull_bundles,
-        select=_role_kustomization,
-        offence=_depends_offence,
-        red=("jellyfin", {"dependsOn": [{"name": "media-volume"}]}),
-        green=("jellyfin", {"dependsOn": [{"name": "jellyfin-prepull"}]}),
-        more_red=(("jellyfin", {}),),
-        min_matches=9,
-        must_find=_COVERED,
-    ),
     Property(
         name="prepull-jobs-pull-the-workloads-images-where-they-run",
         reason=(

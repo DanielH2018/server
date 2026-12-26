@@ -243,8 +243,9 @@ The first drill's record, a false green and its re-dispatch, is in `docs/deploy/
 `homelab-manifests` repository instead of GHCR. It reads zot anonymously over plain HTTP, so it
 names no pull credential, and verifies against the Secret
 `flux-break-glass-key`, which holds the public half of the operator's break-glass cosign key and
-nothing else. The default is `false`, and `tests/k8s/flux/test_flux_sync.py` pins the
-production render. Normal operation reads the Secret nowhere, because the production source
+nothing else. The default is `false`, and
+`scripts/renderer/tests/manifests/test_renderer_bootstrap_documents.py::test_sync_pin_problems_is_clean_on_the_render`
+pins the production render. Normal operation reads the Secret nowhere, because the production source
 verifies keyless against the `promote` identity. The runbook is in `docs/recovery/break-glass.md`
 (*GitHub, GHCR or Sigstore is unreachable*), and operator-only to run. `flux-deletion-drill`
 renders this role with the lever on and a throwaway key, so a change to

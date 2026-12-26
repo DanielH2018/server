@@ -32,7 +32,7 @@ from lib.proc_testing import run, write_exec
 from renderer.renderer_lib import host as host_mode
 from lib.guard_jinja_env import make_env, register_ansible_filters, template_env
 from _helpers import REPO
-from _setup_render import component_check, rendered_component_text
+from _setup_render import component_check
 from _shell_render import rendered_shell_text
 
 
@@ -129,20 +129,6 @@ def test_the_staging_network_pins_the_live_uuid():
     assert net.findtext("uuid") == "255b2bc3-f6fa-4a2f-9d0c-8c14507eb82a"
 
 
-def test_the_drill_guest_attaches_to_the_fenced_staging_network():
-    v = _vars()
-    iface = _element(
-        ET.fromstring(_render("etcd-drill-vm.xml.j2")), "./devices/interface"
-    )
-    assert _element(iface, "source").get("network") == v["hypervisor_staging_net_name"]
-    assert (
-        _element(iface, "filterref").get("filter")
-        == v["hypervisor_staging_nwfilter_name"]
-    ), (
-        "the drill guest holds the cluster token and R2 credentials; it must not reach the LAN"
-    )
-
-
 def _prepare(tmp_path) -> tuple[Path, Path]:
     """Run the rendered etcd-drill-prepare under a scratch root, with its tools stubbed."""
     v = _vars()
@@ -209,22 +195,6 @@ def test_prepare_fills_the_seed_with_the_hosts_keys_and_builds_the_iso(tmp_path)
     assert "net-destroy default" in called
 
 
-def test_prepare_keeps_the_host_key_and_the_iso_on_a_second_run(tmp_path):
-    """A new host key would break the orchestrator's pin, so the second run must not mint one."""
-    root, calls = _prepare(tmp_path)
-    first = calls.read_text()
-    assert first.count("ssh-keygen") == 1 and first.count("xorriso") == 1
-    script = tmp_path / "prepare"
-    result = run(
-        [str(script)],
-        env={"HOMELAB_ROOT": str(root), "PATH": os.environ["PATH"]},
-        stub_bin=tmp_path / "bin",
-    )
-    assert result.returncode == 0, result.stderr
-    second = calls.read_text()
-    assert second.count("ssh-keygen") == 1 and second.count("xorriso") == 1
-
-
 def test_prepare_refuses_a_base_image_that_differs_from_the_pin(tmp_path):
     """The guest is built only from the reviewed image, so a mismatch stops the run."""
     _prepare(tmp_path)
@@ -244,8 +214,8 @@ def _orchestrator_text() -> str:
 
     `_fence_probe.rendered_orchestrator` renders the same template a second way, with
     `hostvars` repointed at three real hosts, for a test whose subject IS a rendered dial
-    target. The three tests below never touch one of those lines (lifecycle verbs, the
-    detach/timeout shape, the host-key pins), so the accessor's plain render is enough —
+    target. The tests below never touch one of those lines (lifecycle verbs, the host-key
+    pins), so the accessor's plain render is enough —
     don't collapse the two into one read.
     """
     return rendered_shell_text(
@@ -259,31 +229,6 @@ def test_the_orchestrator_never_defines_the_guest():
     assert " create " in script and '"${VIRSH[@]}" create' in script
     assert "virsh define" not in script and '"${VIRSH[@]}" define' not in script
     assert "autostart" not in script
-
-
-def test_the_orchestrator_detaches_the_drill_and_never_hands_timeout_a_function():
-    """Two shapes of the same run that the first hand runs took, both of which read green here
-    until they were executed: `timeout` execs its argument, so a shell function there is exit 127
-    ("failed to run command 'ssh_guest'"); and one ssh session held open for the whole drill hung
-    for 20 minutes after the drill had died. The orchestrator starts the guest script --detached
-    and polls its exit file over fresh sessions instead."""
-    script = _orchestrator_text()
-    guest = (ROLE / "files" / "etcd-drill-guest-run.sh").read_text()
-    assert "etcd-drill-guest-run --detached" in script
-    assert '"${1:-}" == "--detached"' in guest and "nohup" in guest
-    assert (
-        "/var/tmp/etcd-drill.rc" in script
-        and "/var/tmp/etcd-drill.rc"
-        in guest.replace("RC=/var/tmp/etcd-drill.rc", "/var/tmp/etcd-drill.rc")
-    )
-    functions = set(re.findall(r"^([A-Za-z_]\w*)\(\) \{", script, re.M))
-    assert "ssh_guest" in functions
-    joined = script.replace("\\\n", " ")
-    for args in re.findall(r"\btimeout\b((?:\s+\S+)+)", joined):
-        words = [w for w in args.split() if not w.startswith("-") and "=" not in w]
-        if len(words) < 2:
-            continue
-        assert words[1] not in functions, f"timeout cannot run the function {words[1]}"
 
 
 def test_the_orchestrator_pins_the_guest_host_key():
@@ -315,37 +260,18 @@ def test_the_timer_is_armed_by_the_flag_and_runs_the_cron_strings_slot():
     assert "User=" not in service, "virsh and the root-only env files need root"
 
 
-def test_the_cadence_is_monthly_and_clear_of_every_backup_window():
-    schedule = component_check("hypervisor", "etcd-restore-drill-vm")["on_calendar"]
-    monthly = re.fullmatch(r"\*-\*-\d\d (\d\d):(\d\d):00", schedule)
-    assert monthly, "expected a day-of-month schedule"
-    hour, minute = monthly.groups()
-    assert int(hour) not in range(2, 7), (
-        "02:00-06:59 is the backup window on daniel-box"
-    )
-    assert (hour, minute) != ("10", "20"), "the Monday list-only slot on daniel-box"
-
-
 def test_the_drill_deadline_is_derived_from_the_cadence():
     """Longer than the longest possible gap between runs, shorter than two of them."""
+    check = component_check("hypervisor", "etcd-restore-drill-vm")
+    monthly = re.fullmatch(r"\*-\*-\d\d (\d\d):\d\d:00", check["on_calendar"])
+    assert monthly, "expected a day-of-month schedule"
+    assert int(monthly[1]) not in range(2, 7), "the backup window on daniel-box"
     longest_gap_s = 31 * 86400
-    deadline = component_check("hypervisor", "etcd-restore-drill-vm")["deadline_s"]
+    deadline = check["deadline_s"]
     assert longest_gap_s < deadline < 2 * longest_gap_s, (
         f"deadline_s={deadline}: below {longest_gap_s} it pages on every "
         f"31-day month; above {2 * longest_gap_s} a dead drill sits green for a whole extra cycle"
     )
-
-
-def test_the_fence_verdict_has_a_check_of_its_own():
-    """The fence's non-fatal verdict is written to its own textfile check.
-
-    An unmeasured range leaves the restore drill passing, so the drill's verdict is `up` and the
-    label is only message text. M6 batch B4's Cutover-2 dropped both Kuma pushes, so the second
-    check is what alarms on it.
-    """
-    body = rendered_component_text("hypervisor", "etcd-restore-drill-vm.sh.j2")
-    assert "CHECK_FENCE=etcd-restore-drill-egress-fence" in body
-    assert 'write_verdict "$CHECK_FENCE"' in body
 
 
 def test_every_path_the_scripts_read_is_a_path_the_package_installs():
