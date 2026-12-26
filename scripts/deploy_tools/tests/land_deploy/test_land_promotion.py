@@ -306,6 +306,15 @@ def test_a_settled_wait_that_names_a_suspended_tag_gates_the_rest(land_run):
     assert [c[1] for c in calls if c[0] == "gate"] == [(["texbrain"],)]
 
 
+def test_a_tag_the_applied_bundle_no_longer_lists_is_not_gated(land_run):
+    """The merge commit still declares texbrain, so only the wait's tags can leave it out."""
+    fakes = _fakes(k8s_tags={MERGE_SHA: {"bento-pdf", "texbrain"}})
+    rc, out, _, calls, logline = land_run(["--tags", "bento-pdf,texbrain"], fakes)
+    assert rc == 0 and "VERDICT: settled" in out
+    assert [c[1] for c in calls if c[0] == "gate"] == [(["bento-pdf"],)]
+    assert "tags=bento-pdf " in logline
+
+
 def test_an_unreadable_ownership_map_after_the_wait_gates_every_changed_name(land_run):
     """Asked too much, a gate fails loudly; asked too little, it passes over a broken tag."""
     fakes = _fakes(
@@ -356,7 +365,8 @@ def test_a_tag_no_k8s_entry_declares_is_flagged(land_run):
 
 
 def test_a_tag_a_k8s_entry_declares_is_clean(land_run):
-    fakes = Fakes(k8s_tags={MERGE_SHA: {"sonarr"}})
+    applied = replace(SETTLED_BENTO, tags=("sonarr",))
+    fakes = Fakes(k8s_tags={MERGE_SHA: {"sonarr"}}, land_wait=[applied])
     rc, out, _, calls, logline = land_run(["--tags", "sonarr"], fakes)
     assert rc == 0 and "VERDICT: settled" in out
     assert "cause=tag-miss" not in logline

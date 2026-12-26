@@ -790,7 +790,8 @@ because nothing applies a setup role on its own.
 merged work is not swept in. `gh` paginates that list at 100 files, so it falls back to
 the diff from `--since` to the merge commit when the count disagrees — the only reason `--since`
 exists. That range is wider than the PR, which is the safe direction, and the promotion's changed
-set still names the k8s tags it gates. `--tags` overrides the scope entirely.
+set still names the k8s tags it gates. `--tags` replaces the tags the PR's paths derive, and
+the changed set's own tags still join it.
 
 ### Which landings wait on promotion
 
@@ -834,6 +835,13 @@ Instead it reads the cluster every 30 seconds:
   first parent (`scripts/deploy_tools/changed_set.py`). A file that is missing or unreadable
   widens the wait to every Kustomization, and the progress line says so. `sha-<merge commit>`
   is usually not published when the wait starts, so the wait widens until it is.
+- **A service master has since removed.** A re-run landing can expect a Kustomization that a
+  later commit removed, and which therefore never returns. Once `homelab` has settled on R, the
+  wait leaves out each expected name the cluster lacks and R's own `digests.json` does not list
+  (`scripts/deploy_tools/tests/promote/test_promote_land_wait.py::test_a_service_the_applied_bundle_no_longer_lists_is_not_waited_on`).
+  The health gate leaves its tag out too, and the `promoted:` line names it. A name R lists and
+  the cluster lacks keeps the wait going, because the promotion failed to create it. So does any
+  absent name while R's `digests.json` cannot be read.
 - **`settled`.** Every expected Kustomization is Ready, and its
   `status.lastAppliedOriginRevision` names the merge commit or a commit R that descends from
   it. When the changed set holds `soak`, as it does whenever it holds a tag, R must also carry
