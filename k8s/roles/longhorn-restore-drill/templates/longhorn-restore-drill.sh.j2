@@ -11,8 +11,9 @@
 #
 # Restores the newest backup of one small volume from R2 or B2 into a NEW volume, mounts it in a
 # throwaway pod, checks the data is real, every SQLite database on it passes
-# `PRAGMA integrity_check` and every Postgres data directory on it starts and answers a catalog
-# query, then tears everything down. The live volume is never touched.
+# `PRAGMA integrity_check` and every Postgres data directory on it starts, answers a catalog
+# query and passes `pg_checksums --check`, then tears everything down. The live volume is never
+# touched.
 #
 # This exists because "the backup completed" and "the backup restores" are different claims.
 # The backup-plane heartbeat watches Longhorn's own objects; none of them can tell you whether
@@ -451,7 +452,8 @@ PY
 )
 # The Postgres dir is copied and chowned, then single-user mode replays the WAL; `postmaster.pid` is
 # dropped as its PID can name a live process. Either marker finds a directory, so one that lost
-# `pg_control` or `pg_wal` is started and reads as bad.
+# `pg_control` or `pg_wal` is started and reads as bad. `pg_checksums` runs after the replay: it
+# refuses a cluster that was not shut down, and the replay repairs a page the snapshot tore.
 PG_CHECK=$(cat <<'PG'
 root=$1 scratch=$2
 copy=$scratch/pg
@@ -471,12 +473,17 @@ while IFS= read -r data; do
       | gosu postgres postgres --single -D "$copy" template1 2>&1)
   fi
   n=$(printf '%s\n' "$out" | sed -n 's/.* 1: n = "\([0-9][0-9]*\)".*/\1/p' | head -1)
-  if [ -n "$n" ]; then
-    echo "postgres ok ${rel:-.}: pg_class=$n"
+  blocks=
+  if [ -n "$n" ] && out=$(gosu postgres pg_checksums --check -D "$copy" 2>&1); then
+    blocks=$(printf '%s\n' "$out" | sed -n 's/^Blocks scanned: *\([0-9][0-9]*\)$/\1/p')
+  fi
+  if [ -n "$blocks" ]; then
+    echo "postgres ok ${rel:-.}: pg_class=$n blocks=$blocks"
   else
     bad=$((bad + 1))
-    reason=$(printf '%s\n' "$out" | grep -m1 -E 'FATAL|PANIC|ERROR|cp:' | tr -s ' \t' ' ')
-    echo "postgres bad ${rel:-.}: ${reason:-no catalog answer}"
+    reason=$(printf '%s\n' "$out" | grep -m1 -E 'FATAL|PANIC|ERROR|cp:|pg_checksums: error:' \
+      | tr -s ' \t' ' ')
+    echo "postgres bad ${rel:-.}: ${reason:-no catalog answer or block count}"
   fi
   rm -rf "$copy"
 done <"$list"
@@ -585,7 +592,7 @@ fi
   || fail "restored volume for ${PVC} holds ${SQLITE_BAD} SQLite database(s) that fail PRAGMA integrity_check: $(grep '^sqlite bad ' <<<"$PROBE" | tr '\n' ';')"
 
 (( PG_BAD == 0 )) \
-  || fail "restored volume for ${PVC} holds ${PG_BAD} Postgres data directory(s) that fail to start and answer a catalog query: $(grep '^postgres bad ' <<<"$PROBE" | tr '\n' ';')"
+  || fail "restored volume for ${PVC} holds ${PG_BAD} Postgres data directory(s) that fail to start, answer a catalog query or pass pg_checksums: $(grep '^postgres bad ' <<<"$PROBE" | tr '\n' ';')"
 
 # The stamp is written ONLY here, after both assertions pass. Check 7 reads its contents, so
 # stamping earlier — or on any failure path — would report a broken drill as a healthy one. The
