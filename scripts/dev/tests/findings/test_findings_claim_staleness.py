@@ -1,18 +1,10 @@
-"""When a claim expires.
-
-The pairing matters: a rule that calls everything stale and a rule that calls nothing
-stale are indistinguishable from the passing side of a single test.
-"""
-
-from datetime import UTC, datetime
-
+"""When a claim expires."""
 
 from dev.findings_lib.claim import claim_is_live
 from lib.proc_testing import live_session_lock
 from lib.worktrees import Worktree, memoised_merged
 
 WT = "worktree-issue-1132"
-NOW = datetime(2026, 9, 21, 12, 0, 0, tzinfo=UTC)
 PATH = "/home/ubuntu/server/.claude/worktrees/issue-1132"
 
 
@@ -33,8 +25,8 @@ def _always(_arg):
     return True
 
 
-def test_claim_is_not_stale_when_its_worktree_is_dirty_with_a_dead_owner():
-    live, reason = claim_is_live(WT, [_tree()], dirty=_always, merged=_never)
+def test_claim_is_not_stale_when_its_merged_worktree_is_dirty_with_a_dead_owner():
+    live, reason = claim_is_live(WT, [_tree()], dirty=_always, merged=_always)
     assert live is True
     assert "uncommitted" in reason
 
@@ -57,12 +49,7 @@ def _raises_missing_dir(arg):
 
 
 def test_a_prunable_worktree_holds_its_claim_instead_of_crashing():
-    """The accepting half: an unreadable worktree is a held claim, not a traceback.
-
-    `git worktree list --porcelain` keeps listing a worktree whose directory was removed by
-    hand, so `dirty` runs git in a directory that does not exist and raises. That took
-    `claims`, `reap` and `next` down at once under an error blaming gh.
-    """
+    """`git worktree list` keeps a worktree whose directory was removed by hand."""
     live, reason = claim_is_live(
         WT, [_tree()], dirty=_raises_missing_dir, merged=_never
     )
@@ -78,24 +65,14 @@ def test_an_unlocked_merged_clean_tree_no_process_works_in_is_stale():
     assert "merged, clean, unlocked" in reason
 
 
-def _counting_ask():
-    """(ask, calls): an `is_merged` stand-in that records every call it is asked to make."""
+def test_two_different_worktrees_each_get_their_own_answer():
+    """A memo ignoring its key would read a live orchestrator as merged and reap its claims."""
     calls: list[tuple[str, str, str]] = []
 
     def ask(repo, head, branch=""):
         calls.append((repo, head, branch))
         return False
 
-    return ask, calls
-
-
-def test_two_different_worktrees_each_get_their_own_answer():
-    """The rejecting half: the memo is keyed on the TREE, so it must not answer for another.
-
-    A cache ignoring its key would return one verdict for every worktree, which is how a
-    live orchestrator would read as merged and have its claims reaped.
-    """
-    ask, calls = _counting_ask()
     merged = memoised_merged("/repo", ask)
     one = Worktree(path="/w/one", head="abc", branch="b1", locked=False)
     two = Worktree(path="/w/two", head="def", branch="b2", locked=False)

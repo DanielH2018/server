@@ -14,58 +14,53 @@ from pathlib import Path
 import pytest
 
 from dev.fanout_lib.clean import clean_one, delete_branch
-from lib.git_testing import git, init_repo, scrub_process_git_env
+from lib.git_testing import commit, git, git_out, init_repo, scrub_process_git_env
 from lib.worktree_testing import ignore_foreign_slice_holds
 from lib.repo_paths import REPO as REPO_ROOT
-from lib.worktrees import Worktree, parse_worktree_list, remove
+from lib.worktrees import Worktree, parse_worktree_list
 
 
-def _init_scratch_repo(path: Path) -> None:
-    init_repo(path, initial_commit="init")
+def _repo_with_worktree(tmp_path: Path, monkeypatch, branch: str) -> tuple[Path, Path]:
+    """A scratch repo and a worktree of it on `branch`.
+
+    `remove()` and `clean_one`'s own `git branch -D` call take no environment argument, so
+    the scrub covers this whole process: under a git hook they would inherit `GIT_DIR`, which
+    `-C <scratch repo>` does not override.
+    """
+    scrub_process_git_env(monkeypatch)
+    repo = init_repo(tmp_path / "repo", initial_commit="init")
+    wt = tmp_path / "wt"
+    git(repo, "worktree", "add", "-q", "-b", branch, str(wt))
+    return repo, wt
 
 
-def _worktree_list(repo: Path) -> str:
-    return git(repo, "worktree", "list", "--porcelain").stdout
+def _registered(repo: Path) -> list[Worktree]:
+    return parse_worktree_list(git(repo, "worktree", "list", "--porcelain").stdout)
+
+
+def _clean(repo: Path, wt: Path, merged: bool = True) -> tuple[str, str]:
+    """`clean_one` on `wt` with the merge check answered and every other seam real."""
+    tree = next(t for t in _registered(repo) if t.path == str(wt))
+    return clean_one(str(repo), tree, ask=lambda *a, **k: merged)
 
 
 def _branches(repo: Path) -> str:
     return git(repo, "branch", "--list").stdout
 
 
-def _scrub_git_env(monkeypatch) -> None:
-    """Strip every inherited `GIT_*` var for the rest of this test's process.
-
-    `remove()` and `clean_one`'s own `git branch -D` call take no environment argument, so
-    this is the only way to keep their subprocess calls off the real repository: a suite run
-    from inside a git hook inherits `GIT_DIR`, and `-C <scratch repo>` does not override an
-    inherited `GIT_DIR`.
-    """
-    scrub_process_git_env(monkeypatch)
-
-
-def test_a_missing_worktree_directory_is_deregistered_and_its_merged_branch_dropped(
-    tmp_path, monkeypatch
+@pytest.mark.parametrize("merged", [True, False], ids=["landed", "unmerged"])
+def test_a_missing_worktree_directory_is_deregistered_and_only_a_landed_branch_goes(
+    tmp_path, monkeypatch, merged
 ):
-    """A worktree `rm -rf`'d by hand rather than through the normal
-    removal path stays registered (`prunable`, per git's own porcelain label). `clean_one`
-    must deregister it instead of crashing in the real `is_dirty` on a cwd that no longer
-    exists — this passes no `dirty` override, so the real default proves that.
-    """
-    _scrub_git_env(monkeypatch)
-    repo = tmp_path / "repo"
-    _init_scratch_repo(repo)
-    wt = tmp_path / "wt"
-    git(repo, "worktree", "add", "-q", "-b", "gone-branch", str(wt))
+    """A tree removed with `rm -rf` stays registered, and `is_dirty` raises on its cwd."""
+    repo, wt = _repo_with_worktree(tmp_path, monkeypatch, "gone-branch")
     shutil.rmtree(wt)
-    porcelain = _worktree_list(repo)
-    assert "prunable" in porcelain  # the scenario this test exists to cover
-    tree = next(t for t in parse_worktree_list(porcelain) if t.path == str(wt))
 
-    state, why = clean_one(str(repo), tree, ask=lambda *a, **k: True, remover=remove)
+    state, why = _clean(repo, wt, merged)
 
     assert state == "removed" and "already gone" in why
-    assert str(wt) not in _worktree_list(repo)
-    assert "gone-branch" not in _branches(repo)
+    assert str(wt) not in [t.path for t in _registered(repo)]
+    assert ("gone-branch" in _branches(repo)) is not merged
 
 
 def _with_origin(tmp_path, repo: Path) -> None:
@@ -75,32 +70,28 @@ def _with_origin(tmp_path, repo: Path) -> None:
 
 def test_a_present_merged_worktree_drops_its_origin_branch_too(tmp_path, monkeypatch):
     """The ruleset blocks GitHub's delete-on-merge, so `clean_one` removes origin's copy."""
-    _scrub_git_env(monkeypatch)
     ignore_foreign_slice_holds(monkeypatch)
-    repo = tmp_path / "repo"
-    _init_scratch_repo(repo)
+    repo, wt = _repo_with_worktree(tmp_path, monkeypatch, "done-branch")
     _with_origin(tmp_path, repo)
-    wt = tmp_path / "wt"
-    git(repo, "worktree", "add", "-q", "-b", "done-branch", str(wt))
     git(repo, "push", "-q", "origin", "done-branch")
-    tree = next(
-        t for t in parse_worktree_list(_worktree_list(repo)) if t.path == str(wt)
-    )
 
-    state, why = clean_one(str(repo), tree, ask=lambda *a, **k: True, remover=remove)
-
-    assert (state, why) == ("removed", "")
+    assert _clean(repo, wt) == ("removed", "")
     assert git(repo, "ls-remote", "--heads", "origin", "done-branch").stdout == ""
 
 
-def test_an_origin_copy_that_has_not_landed_keeps_both_branches(tmp_path, monkeypatch):
-    _scrub_git_env(monkeypatch)
-    repo = tmp_path / "repo"
-    _init_scratch_repo(repo)
+def _origin_ahead_of_its_branch(tmp_path: Path, monkeypatch) -> Path:
+    """A repo whose origin holds a commit on `done-branch` that the local branch lacks."""
+    scrub_process_git_env(monkeypatch)
+    repo = init_repo(tmp_path / "repo", initial_commit="init")
     _with_origin(tmp_path, repo)
     git(repo, "branch", "done-branch")
-    git(repo, "commit", "-q", "--allow-empty", "-m", "unlanded", "--no-gpg-sign")
+    commit(repo, "unlanded", **{"a.txt": "a\n"})
     git(repo, "push", "-q", "origin", "master:refs/heads/done-branch")
+    return repo
+
+
+def test_an_origin_copy_that_has_not_landed_keeps_both_branches(tmp_path, monkeypatch):
+    repo = _origin_ahead_of_its_branch(tmp_path, monkeypatch)
 
     ok, why = delete_branch(str(repo), "done-branch", landed=lambda *a: False)
 
@@ -109,21 +100,22 @@ def test_an_origin_copy_that_has_not_landed_keeps_both_branches(tmp_path, monkey
     assert "done-branch" in _branches(repo)
 
 
-def test_a_missing_worktree_directory_keeps_its_unmerged_branch(tmp_path, monkeypatch):
-    _scrub_git_env(monkeypatch)
-    repo = tmp_path / "repo"
-    _init_scratch_repo(repo)
-    wt = tmp_path / "wt"
-    git(repo, "worktree", "add", "-q", "-b", "gone-branch", str(wt))
-    shutil.rmtree(wt)
-    tree = next(
-        t for t in parse_worktree_list(_worktree_list(repo)) if t.path == str(wt)
-    )
+def test_a_push_that_lands_after_the_tip_was_judged_keeps_origins_branch(
+    tmp_path, monkeypatch
+):
+    repo = _origin_ahead_of_its_branch(tmp_path, monkeypatch)
 
-    state, why = clean_one(str(repo), tree, ask=lambda *a, **k: False, remover=remove)
+    def landed_then_pushed(*_: str) -> bool:
+        commit(repo, "later", **{"a.txt": "b\n"})
+        git(repo, "push", "-q", "origin", "master:refs/heads/done-branch")
+        return True
 
-    assert state == "removed" and "already gone" in why
-    assert "gone-branch" in _branches(repo)
+    ok, why = delete_branch(str(repo), "done-branch", landed=landed_then_pushed)
+
+    assert not ok and why.startswith("origin copy: ")
+    later = git_out(repo, "rev-parse", "master")
+    assert later in git(repo, "ls-remote", "--heads", "origin", "done-branch").stdout
+    assert "done-branch" in _branches(repo)
 
 
 def test_a_worktree_whose_submodule_gitdir_dangles_is_kept_and_names_the_git_error(
@@ -131,18 +123,11 @@ def test_a_worktree_whose_submodule_gitdir_dangles_is_kept_and_names_the_git_err
 ):
     """`git status` fatals in a worktree whose submodule `.git` file points nowhere.
 
-    `is_dirty` raises `CalledProcessError` there, and the traceback reached the operator as
-    a truncated `clean failed (exit 1)` line saying nothing about the cause. Real git and
-    the real `is_dirty` throughout — a `dirty` fake raising on cue would still pass if
-    `git_dirty` were later given `check=False`, which is the dangerous change.
+    The real `is_dirty`, because a fake raising on cue would still pass if `git_dirty` were
+    given `check=False`.
     """
-    _scrub_git_env(monkeypatch)
-    upstream = tmp_path / "sub-upstream"
-    _init_scratch_repo(upstream)
-    repo = tmp_path / "repo"
-    _init_scratch_repo(repo)
-    wt = tmp_path / "wt"
-    git(repo, "worktree", "add", "-q", "-b", "broken-sub", str(wt))
+    upstream = init_repo(tmp_path / "sub-upstream", initial_commit="init")
+    repo, wt = _repo_with_worktree(tmp_path, monkeypatch, "broken-sub")
     git(
         wt,
         "-c",
@@ -158,11 +143,8 @@ def test_a_worktree_whose_submodule_gitdir_dangles_is_kept_and_names_the_git_err
     # The scenario this test exists to cover: git itself cannot read the tree.
     with pytest.raises(subprocess.CalledProcessError):
         git(wt, "status", "--porcelain")
-    tree = next(
-        t for t in parse_worktree_list(_worktree_list(repo)) if t.path == str(wt)
-    )
 
-    state, why = clean_one(str(repo), tree, ask=lambda *a, **k: True, remover=remove)
+    state, why = _clean(repo, wt)
 
     assert state == "kept"
     # git 2.56 reworded the dangling-gitfile fatal; accept either version's text.
@@ -177,39 +159,29 @@ def test_a_worktree_whose_submodule_gitdir_dangles_is_kept_and_names_the_git_err
 
 
 def _merged_tree_under_the_repo_gitignore(
-    tmp_path: Path,
-) -> tuple[Path, Path, Worktree]:
-    """A scratch repo whose one commit is THIS repo's `.gitignore`, and a worktree on it.
+    tmp_path: Path, monkeypatch
+) -> tuple[Path, Path]:
+    """A worktree with a scratch draft in it, on a commit of THIS repo's `.gitignore`.
 
     The real file, not a hand-written ignore line: a copy would pass with the rule deleted.
     `add -f`, because the file's own `/*` deny ignores `.gitignore` while it is untracked.
     """
-    repo = tmp_path / "repo"
-    _init_scratch_repo(repo)
-    (repo / ".gitignore").write_text((REPO_ROOT / ".gitignore").read_text())
-    (repo / "README.md").write_text("x\n")
-    git(repo, "add", "-f", ".gitignore", "README.md")
-    git(repo, "commit", "-q", "-m", "gitignore", "--no-gpg-sign")
-    wt = tmp_path / "wt"
-    git(repo, "worktree", "add", "-q", "-b", "drafted-branch", str(wt))
+    repo, wt = _repo_with_worktree(tmp_path, monkeypatch, "drafted-branch")
+    (wt / ".gitignore").write_text((REPO_ROOT / ".gitignore").read_text())
+    (wt / "README.md").write_text("x\n")
+    git(wt, "add", "-f", ".gitignore", "README.md")
+    git(wt, "commit", "-q", "-m", "gitignore", "--no-gpg-sign")
     (wt / ".claude" / "scratch").mkdir(parents=True)
     (wt / ".claude" / "scratch" / "pr-4428.md").write_text("PR body draft\n")
-    tree = next(
-        t for t in parse_worktree_list(_worktree_list(repo)) if t.path == str(wt)
-    )
-    return repo, wt, tree
+    return repo, wt
 
 
 def test_a_merged_tree_holding_only_a_scratch_draft_is_removed(tmp_path, monkeypatch):
-    """An agent's `.claude/scratch/` PR-body draft kept a merged fan-out tree as
-    'uncommitted changes', and the kept tree held one of its host's batch slots."""
-    _scrub_git_env(monkeypatch)
+    """A kept tree holds one of its host's batch slots."""
     ignore_foreign_slice_holds(monkeypatch)
-    repo, wt, tree = _merged_tree_under_the_repo_gitignore(tmp_path)
+    repo, wt = _merged_tree_under_the_repo_gitignore(tmp_path, monkeypatch)
 
-    state, why = clean_one(str(repo), tree, ask=lambda *a, **k: True, remover=remove)
-
-    assert (state, why) == ("removed", "")
+    assert _clean(repo, wt) == ("removed", "")
     assert not wt.exists()
     assert "drafted-branch" not in _branches(repo)
 
@@ -224,11 +196,10 @@ def test_a_merged_tree_holding_only_a_scratch_draft_is_removed(tmp_path, monkeyp
 def test_a_merged_tree_with_other_changes_beside_a_scratch_draft_is_kept(
     tmp_path, monkeypatch, extra
 ):
-    _scrub_git_env(monkeypatch)
-    repo, wt, tree = _merged_tree_under_the_repo_gitignore(tmp_path)
+    repo, wt = _merged_tree_under_the_repo_gitignore(tmp_path, monkeypatch)
     (wt / extra).write_text("unlanded work\n")
 
-    state, why = clean_one(str(repo), tree, ask=lambda *a, **k: True, remover=remove)
+    state, why = _clean(repo, wt)
 
     assert state == "kept" and "uncommitted" in why
     assert (wt / extra).exists()

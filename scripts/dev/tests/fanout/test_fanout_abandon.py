@@ -12,14 +12,12 @@ import dataclasses
 import json
 import subprocess
 from functools import partial
-from unittest import mock
 
 import pytest
 
 from dev.fanout_lib import abandon
 from dev.fanout_lib.abandon import remote_abandon_command
 from dev.fanout_lib.branch_pr import BranchPrs
-from dev.fanout_lib.clean import live_process_scan
 from dev.fanout_lib.manifest import (
     Batch,
     Manifest,
@@ -29,12 +27,10 @@ from dev.fanout_lib.manifest import (
     save,
 )
 from dev.fanout_lib.place import main
-from lib.git_testing import git, init_repo, scrubbed_env
-from lib.proc_testing import fake_bin, path_with, run
+from lib.git_testing import git, init_repo
 from _fanout_fakes import HOST_KEY, fake_tools, ok
+from _chain_fakes import BRANCH, UNIT, execute_chain, stubbed_bin
 
-BRANCH = "worktree-fanout-x"
-UNIT = "fanout-x"
 RUN_ID = "20260101T000010Z"
 
 
@@ -54,33 +50,9 @@ def _scratch_with_an_unmerged_locked_worktree(tmp_path):
 
 
 def _run_chain(tmp_path, repo, worktree, unit_active=False, proc_root=None):
-    """Run the chain under bash with a `systemctl` stub, so no real user manager is reached.
-
-    `proc_root` is the directory the chain's in-use scan walks. It defaults to an empty one,
-    because the scan forks per pid and the host's process count then sets the test's cost.
-    Only a test that needs the scan to find a live process passes `/proc`.
-    """
-    if proc_root is None:
-        proc_root = tmp_path / "proc"
-        proc_root.mkdir()
-    bin_dir = tmp_path / "bin"
-    rc = 0 if unit_active else 3
-    fake_bin(
-        bin_dir,
-        systemctl=(
-            f'#!/bin/sh\necho "$@" >> {bin_dir / "systemctl-calls"}\n'
-            f'case "$2" in is-active) exit {rc} ;; esac\nexit 0\n'
-        ),
-    )
-    batch = Batch("x", "h", str(worktree), BRANCH, UNIT, [1], "t")
-    # `remote_abandon_command` takes no proc-root seam, so the scan it calls is wrapped here.
-    scan = partial(live_process_scan, proc_root=str(proc_root))
-    with mock.patch.object(abandon, "live_process_scan", scan):
-        cmd = remote_abandon_command(batch, repo=str(repo))
-    assert str(repo) in cmd and "/home/ubuntu/server" not in cmd
-    env = scrubbed_env()
-    env["PATH"] = path_with(str(bin_dir), env=env)
-    return run(["bash", "-c", cmd], env=env)
+    command = partial(remote_abandon_command, repo=str(repo))
+    stubs = stubbed_bin(tmp_path, unit_active=unit_active)
+    return execute_chain(command, abandon, repo, worktree, stubs, proc_root)
 
 
 def _state(repo):
@@ -132,17 +104,11 @@ def test_abandon_records_the_removal_and_releases_under_the_orchestrator(tmp_pat
         None,
     )
 
-
-def test_abandoning_the_last_batch_retires_the_manifest_with_its_removal(tmp_path):
-    """The retired copy carries the last `removed_at`, so `status` reads the run as cleaned."""
-    save(Manifest(RUN_ID, "worktree-orch", [B1]), root=tmp_path)
-    tools, _calls = fake_tools(answers={"daniel-box": ok("removed: /w1 (abandoned)")})
-    assert (
-        main(["abandon", RUN_ID, "1-2", "--manifest-root", str(tmp_path)], tools) == 0
-    )
+    # The retired copy carries every `removed_at`, so `status` reads the run as cleaned.
+    assert main(["abandon", RUN_ID, "3", "--manifest-root", str(tmp_path)], tools) == 0
     assert not manifest_path(RUN_ID, tmp_path).exists()
-    written = json.loads(retired_path(RUN_ID, tmp_path).read_text())
-    assert [b["removed_at"] is not None for b in written["batches"]] == [True]
+    retired = json.loads(retired_path(RUN_ID, tmp_path).read_text())
+    assert all(b["removed_at"] for b in retired["batches"])
 
 
 def test_abandon_of_a_kept_tree_releases_nothing_and_exits_1(tmp_path):
@@ -152,15 +118,6 @@ def test_abandon_of_a_kept_tree_releases_nothing_and_exits_1(tmp_path):
     written = json.loads(manifest_path(RUN_ID, tmp_path).read_text())
     assert written["batches"][0]["removed_at"] is None
     assert not [c for c in calls.calls if c[0] == "findings"]
-
-
-def test_a_failed_release_prints_the_command_to_retry(tmp_path, capsys):
-    tools, _calls = fake_tools(
-        answers={"daniel-box": ok("removed: /w3 (abandoned)")}, findings_exit=1
-    )
-    assert _abandon(tools, tmp_path, "3") == 1
-    out = capsys.readouterr().err
-    assert "run: findings.py release 3 --worktree worktree-orch --reason" in out
 
 
 def _findings_answering(tools, returncode, stderr):
@@ -183,7 +140,9 @@ def test_a_release_refused_for_another_holder_is_a_failure(tmp_path, capsys):
     refusal = "#3 refused: claimed by `worktree-other`, not by `worktree-orch`\n"
     tools = _findings_answering(tools, 3, refusal)
     assert _abandon(tools, tmp_path, "3") == 1
-    assert "release failed (3)" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "release failed (3)" in err
+    assert "run: findings.py release 3 --worktree worktree-orch --reason" in err
 
 
 def test_a_tree_a_live_process_still_uses_is_kept(tmp_path):
@@ -224,7 +183,13 @@ def _host_read(state="inactive", tree="standing\n", own_log="", merge=CONFLICTS)
 
 
 def _resume(
-    tmp_path, batch=RESUMED, reads=None, landing=CONFLICT_LOG, args=(), **forge
+    tmp_path,
+    batch=RESUMED,
+    reads=None,
+    landing=CONFLICT_LOG,
+    merge=CONFLICTS,
+    args=(),
+    **forge,
 ):
     """Run `place resume` on `batch`, with the coordinator's own landing log `landing`."""
     save(Manifest(RUN_ID, "worktree-orch", [batch]), root=tmp_path / "runs")
@@ -235,7 +200,8 @@ def _resume(
     forge = {"branch_prs": {batch.branch: [PR]}, "open_prs": (batch.branch,), **forge}
     tools, run = fake_tools(**forge)
     # The batch's host, the landing locks' host, the headroom read, then the unit's start.
-    run.answers_by_call = reads or [_host_read(), ok("free\n"), ok(HEADROOM), ok("")]
+    ended = [_host_read(merge=merge), ok("free\n"), ok(HEADROOM), ok("")]
+    run.answers_by_call = [*(reads or ended)]
     argv = ["resume", RUN_ID, batch.batch, "--log-dir", str(logs), *args]
     code = main([*argv, "--manifest-root", str(tmp_path / "runs")], tools)
     return code, run
@@ -245,21 +211,43 @@ def _started(run):
     return [call for call in run.host_calls if "systemd-run" in call[1]]
 
 
-def test_resume_restarts_a_finished_batch_on_the_verdict_of_a_landing_run_outside_it(
-    tmp_path, capsys
+CI_RED = "VERDICT: pr-ci-red (PR #4000's CI failed: pytest (shard 5))"
+
+
+@pytest.mark.parametrize(
+    ("changed", "line", "landed"),
+    [
+        pytest.param({}, CONFLICT, "20261120-100000", id="landing-conflicted"),
+        # A PR that conflicts when it is marked ready gets no CI run, so no landing either.
+        pytest.param(
+            {"landing": ""},
+            "VERDICT: merge-conflict (PR #4000 conflicts with origin/master in "
+            "2 file(s), read with git merge-tree; no landing has run on it)",
+            "",
+            id="conflict-before-any-landing",
+        ),
+        pytest.param(
+            {
+                "landing": "LAND-RESULT: verdict=pr-ci-red cause=- pr=4000 exit=1\n"
+                f"{CI_RED}\n",
+                "merge": "tree0\nexit=0\n",
+            },
+            CI_RED,
+            "20261120-100000",
+            id="ci-red-without-a-conflict",
+        ),
+    ],
+)
+def test_resume_restarts_a_finished_batch_on_its_open_pr(
+    tmp_path, capsys, changed, line, landed
 ):
-    code, run = _resume(tmp_path)
+    code, run = _resume(tmp_path, **changed)
     assert code == 0
     ((host, command, request),) = _started(run)
     assert host == "daniel-box" and "--resume-conflict" in command
     assert request is not None
-    assert json.loads(request) == {
-        "pr": PR,
-        "line": CONFLICT,
-        "landed": "20261120-100000",
-    }
-    (batch,) = load(RUN_ID, tmp_path / "runs").batches
-    assert batch.conflict_resumes == 1
+    assert json.loads(request) == {"pr": PR, "line": line, "landed": landed}
+    assert load(RUN_ID, tmp_path / "runs").batches[0].conflict_resumes == 1
     assert capsys.readouterr().out == (
         f"run {RUN_ID}: resumed 7 on daniel-box for {PR} (resume 1 of 2); "
         f"wait with cc-wait fanout {RUN_ID}\n"
@@ -362,39 +350,6 @@ def test_resume_lands_on_the_open_pr_of_a_branch_whose_earlier_pr_merged(tmp_pat
     assert json.loads(request)["pr"] == PR
 
 
-def test_resume_takes_a_pr_that_conflicts_with_master_before_any_landing(tmp_path):
-    # A PR that conflicts when it is marked ready gets no CI run, so no landing either.
-    code, run = _resume(tmp_path, landing="")
-    assert code == 0
-    ((_, command, request),) = _started(run)
-    assert "--resume-conflict" in command
-    assert request is not None
-    assert json.loads(request) == {
-        "pr": PR,
-        "line": "VERDICT: merge-conflict (PR #4000 conflicts with origin/master in "
-        "2 file(s), read with git merge-tree; no landing has run on it)",
-        "landed": "",
-    }
-    assert load(RUN_ID, tmp_path / "runs").batches[0].conflict_resumes == 1
-
-
-def test_resume_takes_a_landing_that_ended_with_its_ci_red(tmp_path):
-    red = "VERDICT: pr-ci-red (PR #4000's CI failed: pytest (shard 5))"
-    landing = f"LAND-RESULT: verdict=pr-ci-red cause=- pr=4000 exit=1\n{red}\n"
-    reads = [_host_read(merge="tree0\nexit=0\n"), ok("free\n"), ok(HEADROOM), ok("")]
-    code, run = _resume(tmp_path, reads=reads, landing=landing)
-    assert code == 0
-    ((_, command, request),) = _started(run)
-    assert "--resume-conflict" in command
-    assert request is not None
-    assert json.loads(request) == {
-        "pr": PR,
-        "line": red,
-        "landed": "20261120-100000",
-    }
-    assert load(RUN_ID, tmp_path / "runs").batches[0].conflict_resumes == 1
-
-
 def test_the_batchs_own_landing_decides_when_it_is_newer_than_a_sessions(tmp_path):
     # A session's `land.sh` settled, then the batch's own landing conflicted.
     own = (
@@ -406,9 +361,8 @@ def test_the_batchs_own_landing_decides_when_it_is_newer_than_a_sessions(tmp_pat
     assert code == 0 and len(_started(run)) == 1
 
 
-@pytest.mark.parametrize("name", ["landing.log", "land4000-retry3.log"])
-def test_a_log_with_another_name_gives_the_time_its_landing_printed(tmp_path, name):
-    renamed = tmp_path / name
+def test_a_log_named_with_the_flag_gives_the_time_its_landing_printed(tmp_path):
+    renamed = tmp_path / "land4000-retry3.log"
     renamed.write_text(
         f"  2026-11-20T09:15:02Z took the landing turn after 0s\n{CONFLICT_LOG}"
     )

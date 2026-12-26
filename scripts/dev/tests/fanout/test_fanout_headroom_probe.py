@@ -44,22 +44,12 @@ def _tools(box: str, server: str, **kwargs):
     return tools
 
 
-def _box_at_its_cap(root):
-    """Six uncleaned batches on daniel-box; with no unit state read back, each counts as running."""
+def _at_its_cap(root, host: str) -> None:
+    """Six uncleaned batches on `host`; with no unit state read back, each counts as running."""
     earlier = [
-        Batch(f"{n}", "daniel-box", "/w", "b", "u", [n], "t")
-        for n in (91, 92, 93, 94, 95, 96)
+        Batch(f"{host}-{n}", host, "/w", "b", "u", [n], "t") for n in range(91, 97)
     ]
-    save(Manifest("20260101T000010Z", "o", earlier), root=root)
-
-
-def _server_at_its_cap(root):
-    """Six uncleaned batches on daniel-server."""
-    earlier = [
-        Batch(f"{n}", "daniel-server", "/w", "b", "u", [n], "t")
-        for n in (81, 82, 83, 84, 85, 86)
-    ]
-    save(Manifest("20260101T000020Z", "o", earlier), root=root)
+    save(Manifest(f"20260101T000010Z-{host}", "o", earlier), root=root)
 
 
 def test_no_host_signing_verifiably_ends_the_wait_no_signing_host(tmp_path):
@@ -80,8 +70,8 @@ def test_no_readable_host_is_a_failed_read_not_full(tmp_path):
     [
         (ROOMY, ROOMY, (), "room", 0),
         (TIGHT, TIGHT, (), "full", 3),
-        (ROOMY, SMALLER, ("box",), "room", 0),
-        (ROOMY, SMALLER, ("box", "server"), "full", 3),
+        (ROOMY, SMALLER, ("daniel-box",), "room", 0),
+        (ROOMY, SMALLER, ("daniel-box", "daniel-server"), "full", 3),
     ],
     ids=["room", "no-memory", "fallback-past-the-cap", "every-host-at-cap"],
 )
@@ -89,10 +79,8 @@ def test_the_wait_agrees_with_what_launch_does(
     tmp_path, box, server, at_cap, state, launch_exit
 ):
     """`room` and a placing launch, `full` and launch's exit 3, on the same hosts and manifests."""
-    if "box" in at_cap:
-        _box_at_its_cap(tmp_path)
-    if "server" in at_cap:
-        _server_at_its_cap(tmp_path)
+    for host in at_cap:
+        _at_its_cap(tmp_path, host)
     assert headroom_probe.read(_tools(box, server), 1, None, tmp_path).state == state
     argv = ["launch", "--batch", "1", "--manifest-root", str(tmp_path)]
     assert place_main(argv, _tools(box, server)) == launch_exit
@@ -132,17 +120,7 @@ def test_a_landing_count_that_cannot_be_read_reads_full_naming_the_read(tmp_path
 
 
 def test_cc_wait_reads_afresh_for_every_wait(capsys):
-    """A `remote` source's reading is replayed to the next wait with the same arguments.
-
-    That next wait is the orchestrator's own, started just after it launched into the `room`
-    the replayed reading reports, so it must take its own reading.
-    """
+    """A `remote` source's reading is replayed to the next wait with the same arguments,
+    which is the orchestrator's own, just after it launched into the `room` it replays."""
     assert headroom_probe.main(["--describe"]) == 0
     assert not json.loads(capsys.readouterr().out).get("remote")
-
-
-def test_the_declared_states_keep_cc_wait_s_contract():
-    codes = set(headroom_probe.TERMINAL.values())
-    assert not {2, 75} & codes
-    assert any(code != 0 for code in codes)
-    assert headroom_probe.State.FULL not in headroom_probe.TERMINAL

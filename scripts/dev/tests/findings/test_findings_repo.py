@@ -78,7 +78,8 @@ def test_next_with_repo_reads_the_open_prs_of_that_repo(capsys):
 def test_a_worktree_reading_subcommand_refuses_a_repo_with_no_known_checkout(capsys):
     """Judged against this repo's worktrees, every claim on the unknown repo would read
     stale, and `reap` would release all of them."""
-    for argv in (["reap"], ["claims"], ["next"], ["claim", "1", "--worktree", WT]):
+    claim = ["claim", "1", "--worktree", WT]
+    for argv in (["reap"], ["claims"], ["next"], ["new-issues"], claim):
         tools, calls = build_tools(Fakes(worktree_facts=live_worktree(WT)))
         assert main([*argv, "--repo", "someone/else"], tools) == 64, argv
         assert calls.none() and not calls.checkouts

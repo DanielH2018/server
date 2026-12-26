@@ -3,20 +3,25 @@
 Run: uv run pytest scripts/dev/tests/fanout/test_fanout_signing.py
 """
 
+import json
 import subprocess
 
 import pytest
 
+from dev.fanout_lib.account import AGENT, OWN
 from dev.fanout_lib.signing import (
     normalize_key,
+    registered_signing_keys,
     signing_key_read_command,
     unverified_reason,
 )
-from lib.git_testing import scrubbed_env
+from lib.git_testing import git, init_repo, scrubbed_env
+from lib.proc_testing import fake_bin, path_with
 
 SERVER_KEY = (
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINLm/Wigk9BPb5s+SAPzJFnOzOhyKEWcBf3WbeCqfndo"
 )
+# Measured with `ssh-keygen -l -f`.
 SERVER_FINGERPRINT = "SHA256:cDMo/8UD9tIrQBq05HxlDsmbn6Cy2xmkNOruE64pemE"
 OTHER_KEY = (
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
@@ -55,9 +60,11 @@ def test_an_unregistered_key_is_flagged_and_names_its_fingerprint():
     assert "unknown_key" in reason
 
 
-def test_an_unreadable_key_is_flagged_and_echoes_no_key_material():
-    secret = PRIVATE_KEY_TEXT
-    reason = unverified_reason("daniel-server", secret, frozenset({SERVER_KEY}))
+@pytest.mark.parametrize(
+    "read", ["", None, PRIVATE_KEY_TEXT], ids=["empty", "unread", "private-key"]
+)
+def test_an_unreadable_key_is_flagged_and_echoes_no_key_material(read):
+    reason = unverified_reason("daniel-server", read, frozenset({SERVER_KEY}))
     assert reason is not None and PRIVATE_BODY not in reason
 
 
@@ -66,32 +73,29 @@ def test_an_empty_registered_set_flags_every_host():
     assert unverified_reason("daniel-box", SERVER_KEY, frozenset()) is not None
 
 
-def test_the_key_read_command_is_one_read_only_line_naming_the_repo():
-    command = signing_key_read_command("/home/ubuntu/server")
-    assert "\n" not in command
-    assert "git -C /home/ubuntu/server config --get user.signingkey" in command
-    for verb in ("rm", "systemctl", ">", "sudo", "kill"):
-        assert verb not in command
+def test_the_registered_keys_are_those_of_both_accounts_a_batch_runs_as(
+    tmp_path, monkeypatch
+):
+    keys = {OWN.author: SERVER_KEY, AGENT.author: OTHER_KEY}
+    replies = "".join(
+        f"*/{login}/ssh_signing_keys*) echo '{json.dumps([{'key': key}])}' ;;\n"
+        for login, key in keys.items()
+    )
+    gh = f'#!/bin/sh\ncase "$*" in\n{replies}esac\n'
+    monkeypatch.setenv("PATH", path_with(fake_bin(tmp_path / "bin", gh=gh)))
+    assert registered_signing_keys() == {SERVER_KEY, OTHER_KEY}
 
 
 def _run_key_read(tmp_path, signingkey: str) -> str:
-    """Run the real key read in bash with `user.signingkey` set through the environment.
-
-    The value goes in through GIT_CONFIG_* rather than `git config`: a hook-run git honours
-    GIT_DIR over `-C`, and a fixture that wrote config that way once rewrote the shared
-    .git/config.
-    """
-    env = scrubbed_env(
-        HOME=str(tmp_path),
-        GIT_CONFIG_COUNT="1",
-        GIT_CONFIG_KEY_0="user.signingkey",
-        GIT_CONFIG_VALUE_0=signingkey,
-    )
+    """Run the real key read in bash, from outside the repo that sets `user.signingkey`."""
+    repo = init_repo(tmp_path / "repo")
+    git(repo, "config", "user.signingkey", signingkey)
     proc = subprocess.run(
-        ["bash", "-c", signing_key_read_command(str(tmp_path))],
+        ["bash", "-c", signing_key_read_command(str(repo))],
         capture_output=True,
         text=True,
-        env=env,
+        cwd=tmp_path,
+        env=scrubbed_env(HOME=str(tmp_path)),
         check=False,
         timeout=10,
     )

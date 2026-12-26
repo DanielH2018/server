@@ -1,6 +1,6 @@
 """`findings.main` syncs the Project board for every issue a subcommand wrote, and only those."""
 
-from _findings_fakes import Fakes, build_tools, live_worktree, make_issue
+from _findings_fakes import Fakes, build_tools, live_worktree, make_issue, open_argv
 
 from dev.findings import main
 
@@ -8,13 +8,8 @@ WT = "worktree-issue-1132"
 
 
 def test_open_syncs_the_issue_it_created(tmp_path):
-    body = tmp_path / "b.md"
-    body.write_text("B")
-    tools, calls = build_tools(Fakes())
-
-    argv = ["open", "--title", "T", "--body-file", str(body)]
-    assert main([*argv, "--severity", "low", "--kind", "gap"], tools) == 0
-
+    tools, calls = build_tools()
+    assert main(open_argv(tmp_path), tools) == 0
     assert calls.board == [([42], None)]
 
 

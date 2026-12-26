@@ -37,6 +37,7 @@ def test_a_module_maps_to_the_tests_that_name_or_import_it(tmp_path):
             "s/tests/test_unrelated.py": "import os\n",
             "s/tests/test_one_line.py": "from pkg_lib import other, mod\n",
             "s/tests/test_wrapped.py": "from pkg_lib import (\n    other,\n    mod,\n)\n",
+            "s/tests/test_dotted.py": "from dev.pkg_lib import mod\n",
             "s/tests/test_foreign.py": "from other_lib import mod\n",
             "r/files/app.py": "",
             "r/tests/test_app_cli.py": "",
@@ -46,6 +47,7 @@ def test_a_module_maps_to_the_tests_that_name_or_import_it(tmp_path):
         ["s/pkg_lib/mod.py", "r/files/app.py", "docs/x.md"], repo
     ) == [
         "r/tests/test_app_cli.py",
+        "s/tests/test_dotted.py",
         "s/tests/test_one_line.py",
         "s/tests/test_other.py",
         "s/tests/test_pkg_mod.py",

@@ -26,7 +26,7 @@ from dev.fanout_lib.manifest import (
     path as manifest_path,
     save,
 )
-from dev.fanout_lib.target import Target
+from dev.fanout_lib.target import Target, resolve
 from dev.fanout_lib.transport import Tools
 from dev.fanout_lib.place import main
 from lib.git_testing import commit, git, init_repo, scrubbed_env
@@ -46,22 +46,8 @@ B = Batch(
 )
 
 
-def _tree(*, locked: bool = False, lock_reason: str = "") -> Worktree:
-    return Worktree(
-        path=B.worktree,
-        head="abc",
-        branch=B.branch,
-        locked=locked,
-        lock_reason=lock_reason,
-    )
-
-
-def _noop_unlocker(repo, path):
-    pass
-
-
-def _noop_locker(repo, path, reason):
-    pass
+def _tree(path: str = B.worktree, lock_reason: str = "") -> Worktree:
+    return Worktree(path, "abc", B.branch, bool(lock_reason), lock_reason)
 
 
 def test_a_removed_tree_whose_branch_refuses_to_delete_is_reported_as_kept():
@@ -71,8 +57,6 @@ def test_a_removed_tree_whose_branch_refuses_to_delete_is_reported_as_kept():
         ask=lambda *a, **k: True,
         dirty=lambda p: False,
         remover=lambda r, t: (True, ""),
-        unlocker=_noop_unlocker,
-        locker=_noop_locker,
         brancher=lambda repo, branch: (False, "error: branch is checked out"),
     )
     assert state == "kept"
@@ -89,23 +73,17 @@ def test_a_parked_batch_is_kept_until_its_pr_has_merged(tmp_path, merged, verdic
     (tmp_path / ".fanout" / "report.json").write_text(json.dumps(report) + "\n")
     got = clean_one(
         "/r",
-        dataclasses.replace(_tree(), path=str(tmp_path)),
+        _tree(str(tmp_path)),
         ask=lambda *a, **k: merged,
         dirty=lambda p: False,
         remover=lambda r, t: (True, ""),
-        unlocker=_noop_unlocker,
-        locker=_noop_locker,
         brancher=lambda r, b: (True, ""),
     )
     assert got == verdict
 
 
 def test_the_lock_is_released_only_for_a_tree_about_to_be_removed():
-    """Ruling 13 (amended): classify judges an in-memory unlocked copy, so it never needs
-    the real lock touched to reach a verdict. The real `git worktree lock`/`unlock` fire
-    only around an actual removal — never on a KEEP.
-    """
-    tree = _tree(locked=True, lock_reason="fanout-b")
+    tree = _tree(lock_reason="fanout-b")
     calls = []
 
     def unlocker(repo, path):
@@ -265,21 +243,11 @@ def test_an_unmerged_batch_is_kept_by_masters_clean_one(tmp_path, capsys):
     assert manifest_path(manifest.run_id, tmp_path / "runs").exists()
 
 
-def _porcelain(*paths: str, locked_reason: str | None = None) -> str:
-    lock_line = f"locked {locked_reason}\n" if locked_reason else ""
-    return "".join(
-        f"worktree {p}\nHEAD abc\nbranch refs/heads/worktree-fanout-b\n{lock_line}\n"
-        for p in paths
-    )
+def _porcelain(path: str) -> str:
+    return f"worktree {path}\nHEAD abc\nbranch refs/heads/{B.branch}\n\n"
 
 
 def test_cmd_clean_one_default_ask_merges_into_the_targets_base():
-    """Every other test here injects `ask`, so none built the default one. A worktree path
-    once rebound the name holding the Target, and every real `clean` died on
-    `'PosixPath' object has no attribute 'base'` with this file green.
-    """
-    from dev.fanout_lib.target import resolve
-
     seen = {}
 
     def fake_clean_one(checkout, tree, *, ask, **_):
@@ -314,7 +282,6 @@ def test_cmd_clean_one_matches_a_symlinked_path_spelling(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "already gone" not in out
     assert "kept:" in out
-    assert Path(link).resolve() == Path(real).resolve()
 
 
 def _manifest(tmp_path, batches):

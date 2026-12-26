@@ -1,8 +1,4 @@
-"""Tests for verify-by: what the body stores, how it parses back, and what `verify` prints.
-
-A verify-by is prose, so nothing here runs a command and neither does the code under test.
-The parser cases are named in `PARSER_CASES` and asserted present by name, so renaming one
-fails saying which member went missing rather than quietly checking a smaller set.
+"""Verify-by: what the body stores, how it parses back, and what `verify --all` prints.
 
 Run: uv run pytest scripts/dev/tests/findings/test_findings_verify.py
 """

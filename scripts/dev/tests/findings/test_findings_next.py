@@ -115,9 +115,6 @@ def test_a_review_leftover_ranks_after_every_fresh_issue_whatever_its_severity()
     assert [r["number"] for r in rows] == [3, 2, 1]
 
 
-# main(["next", ...]): the handler's own plumbing, not just pickable()
-
-
 def test_next_json_prints_the_tracked_file_a_bare_filename_names(capsys):
     ci_yml = ".github/workflows/ci.yml"
     issue = {**make_issue(9224), "body": "`ci.yml` fetches the tool inline"}
@@ -129,13 +126,7 @@ def test_next_json_prints_the_tracked_file_a_bare_filename_names(capsys):
 
 
 def test_next_text_render_marks_a_stale_claim_and_names_reap(capsys):
-    """`next`'s whole text render was uncovered — every other test passes `--json`.
-
-    One test for the three things it prints: the row, the marker naming who holds a stale
-    claim, and the note pointing at `reap`. `next` offering a stale-claimed issue is the
-    behaviour `pickable` pins; this pins that the operator is TOLD, which is the half that
-    turned a correct offer into an unexplained exit 3 from `claim`.
-    """
+    """An unexplained offer of a stale-claimed issue reads as free, so the row names the holder."""
     stale_wt = "worktree-gone"
     free = make_issue(1140, title="nobody holds this")
     held = make_issue(
@@ -163,14 +154,17 @@ def test_next_json_names_the_stale_claim_holder_and_null_for_a_free_issue(capsys
 
 
 def test_next_json_offers_a_fanout_tooling_issue_marked_solo_only(capsys):
-    tooling = make_issue(1150)
-    tooling["body"] = "Fix `fanout_place.py stop`."
-    tools, _ = build_tools(
-        Fakes(issues=[tooling, make_issue(1151)], worktree_facts=facts())
-    )
+    tooling = {**make_issue(1150), "body": "Fix `fanout_place.py stop`."}
+    prose = make_issue(5400, title="The fan-out review strands a correct fix")
+    issues = [tooling, prose, make_issue(1151)]
+    tools, _ = build_tools(Fakes(issues=issues, worktree_facts=facts()))
     assert main(["next", "--json"], tools) == 0
     rows = json.loads(capsys.readouterr().out)
-    assert {r["number"]: r["solo_only"] for r in rows} == {1150: True, 1151: False}
+    assert {r["number"]: r["solo_only"] for r in rows} == {
+        1150: True,
+        5400: True,
+        1151: False,
+    }
 
 
 def test_an_issue_an_open_pr_closes_is_neither_listed_nor_claimable(capsys):
@@ -237,42 +231,18 @@ def test_next_leaves_out_an_open_issue_without_the_claude_label(capsys):
     assert [r["number"] for r in json.loads(capsys.readouterr().out)] == [8]
 
 
-def test_next_json_marks_an_issue_whose_title_names_the_fanout_review_solo_only(
-    capsys,
-):
-    prose = make_issue(5400, title="The fan-out review strands a correct fix")
-    tools, _ = build_tools(
-        Fakes(issues=[prose, make_issue(1151)], worktree_facts=facts())
-    )
-    assert main(["next", "--json"], tools) == 0
-    rows = json.loads(capsys.readouterr().out)
-    assert {r["number"]: r["solo_only"] for r in rows} == {5400: True, 1151: False}
-
-
-def test_next_json_does_not_mark_another_repos_issue_solo_only(capsys):
-    """A dotfiles batch cannot edit this repo's pipeline, so the gate's reason is absent."""
-    tooling = make_issue(829)
-    tooling["body"] = "The hint must name `scripts/dev/fanout.py place launch`."
-    tools, _ = build_tools(Fakes(issues=[tooling], worktree_facts=facts()))
-    assert main(["next", "--json", "--repo", "DanielH2018/dotfiles"], tools) == 0
-    rows = json.loads(capsys.readouterr().out)
-    assert {r["number"]: r["solo_only"] for r in rows} == {829: False}
-
-
-def test_next_json_resolves_no_bare_filename_of_another_repos_issue(capsys):
-    hook = {**make_issue(829), "body": "`session-health.py` prints the banner twice"}
-    here = frozenset({".claude/hooks/session-health.py"})
-    tools, _ = build_tools(Fakes(issues=[hook], worktree_facts=facts(), tracked=here))
+def test_next_json_reads_no_file_of_this_repo_into_another_repos_issue(capsys):
+    """A dotfiles batch cannot edit this repo's files, so none blocks or marks its issue."""
+    issue = {**make_issue(829), "body": "`fanout_place.py` prints the hint twice"}
+    here = frozenset({"scripts/dev/fanout_place.py"})
+    tools, _ = build_tools(Fakes(issues=[issue], worktree_facts=facts(), tracked=here))
     assert main(["next", "--json", "--repo", "DanielH2018/dotfiles"], tools) == 0
     (row,) = json.loads(capsys.readouterr().out)
-    assert row["paths"] == []
+    assert (row["paths"], row["solo_only"]) == ([], False)
 
 
 def test_next_withholds_a_live_claim_when_the_git_read_fails(capsys):
-    """The safety-critical branch: a git-read failure must not read as "no claims are live".
-
-    Pins the withhold end to end through `main`, not just through `pickable`.
-    """
+    """A failed git read must not read as "no claims are live"."""
     held = make_issue(1132, comments=[claim_comment(WT, None, "t")])
     tools, _ = build_tools(Fakes(issues=[held], worktree_facts=facts(ok=False)))
     assert main(["next", "--json"], tools) == 0
@@ -280,28 +250,17 @@ def test_next_withholds_a_live_claim_when_the_git_read_fails(capsys):
     assert rows == []
 
 
-def test_next_limit_bounds_the_list(capsys):
-    """`--limit` had no test at all, so the slice could be deleted outright."""
-    tools, _ = build_tools(
-        Fakes(issues=[make_issue(1132), make_issue(1140)], worktree_facts=facts())
-    )
-    assert main(["next", "--limit", "1", "--json"], tools) == 0
-    assert len(json.loads(capsys.readouterr().out)) == 1
+def test_next_returns_every_pickable_issue_unless_limited(capsys):
+    """An orchestrator takes the array for the whole free set, so a default cut is silent.
 
-
-def test_next_with_no_limit_returns_every_pickable_issue(capsys):
-    """The accepting half, and the operator-requested change it guards.
-
-    A default `--limit` of 10 truncates silently. An orchestrator read `next --json`, got 10
-    rows and took them for the whole free set while 12 more sat invisible. A view blind to
-    real state that does not announce it is a silent failure, so the default is unbounded
-    and `--limit N` is the opt-in bound. Eleven issues, so a reintroduced default of 10
-    fails here rather than passing by coincidence.
+    Eleven issues, so a default limit of 10 fails here.
     """
     issues = [make_issue(1100 + n) for n in range(11)]
     tools, _ = build_tools(Fakes(issues=issues, worktree_facts=facts()))
     assert main(["next", "--json"], tools) == 0
     assert len(json.loads(capsys.readouterr().out)) == 11
+    assert main(["next", "--json", "--limit", "1"], tools) == 0
+    assert len(json.loads(capsys.readouterr().out)) == 1
 
 
 MILESTONES = "repos/DanielH2018/server/milestones"

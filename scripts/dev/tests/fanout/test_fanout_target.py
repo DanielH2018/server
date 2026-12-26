@@ -100,14 +100,6 @@ def test_the_exclude_step_hides_fanout_in_a_linked_worktree_and_appends_once(
     assert exclude.count(".fanout/") == 1
 
 
-def test_a_dotfiles_unit_reads_the_system_prompt_from_its_snapshot_of_this_repo():
-    cmd = systemd_run_command("763", DOTFILES)
-    prompt = f"{SNAPSHOT}/{SYSTEM_PROMPT_FILE}"
-    assert f"--append-system-prompt-file {prompt}" in cmd
-    assert f"-p WorkingDirectory={DOT_WT} " in cmd
-    assert (REPO_ROOT / SYSTEM_PROMPT_FILE).is_file()
-
-
 def _settings_arg(cmd: str) -> dict | None:
     """The JSON `--settings` value in a systemd-run line, as the shell would hand it over."""
     argv = shlex.split(cmd)
@@ -196,6 +188,9 @@ def test_a_dotfiles_launch_claims_between_the_tree_and_the_agent():
         "--continues worktree-fanout-763"
     )
     assert " systemd-run --user --unit fanout-dotfiles-763 " in start
+    assert f"-p WorkingDirectory={DOT_WT} " in start
+    assert f"--append-system-prompt-file {SNAPSHOT}/{SYSTEM_PROMPT_FILE}" in start
+    assert (REPO_ROOT / SYSTEM_PROMPT_FILE).is_file()
     assert batch.repo == "DanielH2018/dotfiles" and batch.worktree == DOT_WT
 
 

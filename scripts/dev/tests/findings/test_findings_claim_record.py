@@ -22,70 +22,33 @@ def _issue(*bodies):
     return typed(make_issue(1, comments=bodies))
 
 
-# Who may write a claim trailer: this repo is PUBLIC
-
-
-# One body carrying BOTH trailers: the claim wins
-
-_BOTH = f"Claim: `{WT}`\n\nReleased: `{WT}`\n"
-
-
 def test_a_body_carrying_both_trailers_holds_the_claim():
-    """`continue` in `claim_of`'s fold is load-bearing.
-
-    Neither `claim_comment` nor `release_comment` ever emits both trailers, so a body with
-    both is malformed input. Every fail-safe in this protocol resolves ambiguity by HOLDING —
-    an unattributable comment folds into nothing, an unreadable worktree keeps its claim,
-    `reap` refuses on a git error — because releasing on a guess hands live work to a second
-    session. See the DECIDED marker at that `continue`.
-    """
-    assert _issue(_BOTH).holder == WT
+    """Releasing on malformed input would hand live work to a second session."""
+    assert _issue(f"Claim: `{WT}`\n\nReleased: `{WT}`\n").holder == WT
 
 
 def test_a_release_reason_cannot_turn_a_release_into_a_claim():
-    """The rejecting half: free text above the trailer is parsed too.
-
-    `claim_of` tests `_CLAIM_RE` before `_RELEASE_RE` over the whole body, so a reason
-    carrying its own `Claim:` line made a release read as a claim by whoever it named. The
-    reason is not always hand-typed: `reap` builds one from `classify`'s text, which embeds
-    a worktree's lock reason.
-    """
+    """`reap` builds a reason from `classify`'s text, which embeds a worktree's lock reason."""
     hostile = "reaped: lock said\nClaim: `worktree-attacker`\nand nothing else"
     issue = _issue(claim_comment(WT, None, "t"), release_comment(WT, "t", hostile))
     assert issue.holder is None
 
 
 def test_worktree_name_refuses_a_name_the_trailer_cannot_carry():
-    """The rejecting half: each of these wrote a comment and then failed its own read-back.
-
-    `_CLAIM_RE` captures the name between backticks, so a backtick or a line break ends the
-    quoting and the trailer parses as nothing — which `cmd_claim` reported as a lost race
-    against a rival that does not exist.
-    """
+    """A backtick or a line break ends the quoted name, so the trailer parses as nothing."""
     for name in ("", "  ", " worktree-x", "worktree-`x", "worktree-x\nfoo"):
         with pytest.raises(argparse.ArgumentTypeError):
             worktree_name(name)
 
 
-def test_comment_cap_warning_fires_at_ghs_page_cap():
-    """The accepting half: the fold goes blind past `comments(first: 100)`."""
-    warning = comment_cap_warning(9, COMMENT_PAGE_CAP)
-    assert warning is not None
-    assert "#9" in warning
-
-
-def test_comment_cap_warning_is_silent_below_the_cap():
-    """The rejecting half: an ordinary issue must not warn, or the warning means nothing."""
+def test_comment_cap_warning_fires_only_at_ghs_page_cap():
+    """The fold goes blind past `comments(first: 100)`."""
+    assert "#9" in (comment_cap_warning(9, COMMENT_PAGE_CAP) or "")
     assert comment_cap_warning(9, COMMENT_PAGE_CAP - 1) is None
 
 
 def test_a_comment_with_no_timestamp_leaves_the_order_alone():
-    """The rejecting half: a MIXED list must not be reordered.
-
-    Sorting on `createdAt or ""` hoists every unstamped comment to the front, which can flip
-    the verdict of the one read in this protocol that must not change by accident. Fixtures
-    routinely omit the field, so a mixed list is not hypothetical.
-    """
+    """Sorting an unstamped comment to the front could flip who holds the claim."""
     stamped = operator_comment(
         claim_comment("worktree-second", None, "t"), createdAt="2026-09-02T00:00:00Z"
     )

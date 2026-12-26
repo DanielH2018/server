@@ -12,8 +12,9 @@ every live session on this host shares — and the isolation guard cannot see it
 reads Bash tool command text and this is a pytest subprocess.
 
 The chain's `systemctl --user reset-failed` goes to a recording stub on PATH rather than this
-host's real user manager, which is what leakguard requires. `test_the_chain_resets_the_units_failed_state`
-asserts the stub recorded a call, so the stub cannot silently stop being reached.
+host's real user manager, which is what leakguard requires.
+`test_an_active_unit_is_kept_and_nothing_is_touched` reads its record, so the stub cannot
+silently stop being reached.
 
 Run: uv run pytest scripts/dev/tests/fanout/test_fanout_clean_chain.py
 """
@@ -24,31 +25,15 @@ import shutil
 import socket
 import threading
 from functools import partial
-from unittest import mock
 
 import pytest
 
 from dev.fanout_lib import clean
 from dev.fanout_lib.clean import live_process_scan, remote_clean_command
-from dev.fanout_lib.manifest import Batch
-from lib.git_testing import git, git_out, init_repo, scrubbed_env
-from lib.proc_testing import fake_bin, path_with, run
+from lib.git_testing import git, git_out, init_repo
+from lib.proc_testing import fake_bin
 from lib.socket_testing import listening, short_socket_path
-
-BRANCH = "worktree-fanout-x"
-UNIT = "fanout-x"
-
-
-def _scrubbed_env(extra_path=None):
-    """`lib.git_testing.scrubbed_env`, with `extra_path` prepended to PATH.
-
-    The chain under test runs through a stub `bin` directory, which is the one thing the
-    shared scrub does not know about.
-    """
-    env = scrubbed_env()
-    if extra_path:
-        env["PATH"] = path_with(extra_path, env=env)
-    return env
+from _chain_fakes import BRANCH, UNIT, execute_chain, stubbed_bin
 
 
 def _branches(repo):
@@ -83,57 +68,9 @@ def _scratch_with_a_gone_worktree(tmp_path):
     return repo, worktree, tip
 
 
-def _stub_bin(tmp_path, gh_prints=None, unit_active=False, gh_script=None):
-    """A bin directory to prepend to PATH, holding the stubs this chain must not escape.
-
-    `systemctl` is always stubbed and records its arguments to `systemctl-calls`; the chain
-    resets a transient unit, which on this host would reach the real user manager. Its
-    `is-active` answers `unit_active` — 0 for active, 3 for inactive, systemctl's own codes —
-    and every other verb exits 0. A stub that exited 0 for everything would read every unit
-    as active and send every chain down the refusal branch.
-
-    `gh_prints=None` models a host with no `gh` — as a stub that exits 127 printing nothing,
-    which is what an absent binary looks like from inside the chain's pipeline. Simply
-    leaving `gh` out of the directory would not: PATH still reaches this host's REAL `gh`,
-    and leakguard catches that as a live call to the forge.
-    """
-    bin_dir = tmp_path / "bin"
-    is_active_rc = 0 if unit_active else 3
-    return fake_bin(
-        bin_dir,
-        systemctl=(
-            f'#!/bin/sh\necho "$@" >> {bin_dir / "systemctl-calls"}\n'
-            f'case "$2" in is-active) exit {is_active_rc} ;; esac\nexit 0\n'
-        ),
-        gh=(
-            gh_script
-            if gh_script is not None
-            else '#!/bin/sh\necho "gh: command not found" >&2\nexit 127\n'
-            if gh_prints is None
-            else f"#!/bin/sh\nprintf '%s' {shlex.quote(gh_prints)}\n"
-        ),
-    )
-
-
 def _run_chain(repo, worktree, stub_bin, proc_root=None):
-    """Run the chain under bash, its in-use scan walking `proc_root`.
-
-    `proc_root` defaults to an empty directory, because the scan forks per pid and the host's
-    process count then sets the test's cost: about 4s a test on daniel-box against 1.6s on a CI
-    runner. Only a test that needs the
-    scan to find a live process passes `/proc`.
-    """
-    if proc_root is None:
-        proc_root = stub_bin.parent / "proc"
-        proc_root.mkdir()
-    batch = Batch("x", "h", str(worktree), BRANCH, UNIT, [1], "t")
-    # `remote_clean_command` takes no proc-root seam, so the scan it calls is wrapped here.
-    scan = partial(live_process_scan, proc_root=str(proc_root))
-    with mock.patch.object(clean, "live_process_scan", scan):
-        cmd = remote_clean_command(batch, repo=str(repo), server=str(repo))
-    # The guard that makes running this safe: never let it name the shared checkout.
-    assert str(repo) in cmd and "/home/ubuntu/server" not in cmd
-    return run(["bash", "-c", cmd], env=_scrubbed_env(extra_path=str(stub_bin)))
+    command = partial(remote_clean_command, repo=str(repo), server=str(repo))
+    return execute_chain(command, clean, repo, worktree, stub_bin, proc_root)
 
 
 def _gh_merged_head_and_compare(merged_head, status):
@@ -153,7 +90,7 @@ def test_a_branch_inside_the_merged_pr_head_is_deleted(tmp_path):
     """
     repo, worktree, _tip = _scratch_with_a_gone_worktree(tmp_path)
     gh = _gh_merged_head_and_compare("1" * 40, "ahead")
-    proc = _run_chain(repo, worktree, _stub_bin(tmp_path, gh_script=gh))
+    proc = _run_chain(repo, worktree, stubbed_bin(tmp_path, gh_script=gh))
     assert proc.stdout.strip() == f"removed: {worktree} (already gone)"
     assert BRANCH not in _branches(repo)
 
@@ -162,7 +99,7 @@ def test_a_branch_with_commits_the_merged_pr_head_lacks_survives(tmp_path):
     """The reject half: a diverged tip holds work nothing proves landed."""
     repo, worktree, _tip = _scratch_with_a_gone_worktree(tmp_path)
     gh = _gh_merged_head_and_compare("1" * 40, "diverged")
-    proc = _run_chain(repo, worktree, _stub_bin(tmp_path, gh_script=gh))
+    proc = _run_chain(repo, worktree, stubbed_bin(tmp_path, gh_script=gh))
     assert "unmerged, tree gone" in proc.stdout
     assert BRANCH in _branches(repo)
 
@@ -170,7 +107,7 @@ def test_a_branch_with_commits_the_merged_pr_head_lacks_survives(tmp_path):
 def test_a_gh_that_answers_nothing_leaves_the_branch_alone(tmp_path):
     """An unauthenticated or offline gh must read as not-merged, never as merged."""
     repo, worktree, _tip = _scratch_with_a_gone_worktree(tmp_path)
-    proc = _run_chain(repo, worktree, _stub_bin(tmp_path, ""))
+    proc = _run_chain(repo, worktree, stubbed_bin(tmp_path, ""))
     assert "unmerged, tree gone" in proc.stdout
     assert BRANCH in _branches(repo)
 
@@ -179,7 +116,7 @@ def test_a_failed_fetch_stops_the_chain_and_touches_nothing(tmp_path):
     """Without a fresh `origin`, the merged check could judge a stale tip, so nothing runs."""
     repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
     git(repo, "remote", "set-url", "origin", str(tmp_path / "no-such-origin.git"))
-    proc = _run_chain(repo, worktree, _stub_bin(tmp_path, f"{tip}\n"))
+    proc = _run_chain(repo, worktree, stubbed_bin(tmp_path, f"{tip}\n"))
     assert proc.stdout.strip() == ""
     assert BRANCH in _branches(repo)
     assert str(worktree) in _registrations(repo)
@@ -193,7 +130,7 @@ def test_an_active_unit_is_kept_and_nothing_is_touched(tmp_path):
     batch that has not committed yet looks like.
     """
     repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
-    stub_bin = _stub_bin(tmp_path, f"{tip}\n", unit_active=True)
+    stub_bin = stubbed_bin(tmp_path, f"{tip}\n", unit_active=True)
     proc = _run_chain(repo, worktree, stub_bin)
     assert proc.stdout.strip() == (
         f"kept: {worktree} — unit {UNIT} still active; stop it first"
@@ -229,7 +166,7 @@ def test_a_directory_that_is_no_longer_a_checkout_reads_as_gone(tmp_path):
     """
     repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
     (worktree / ".remember" / "logs").mkdir(parents=True)
-    stub_bin = _stub_uv(_stub_bin(tmp_path, f"{tip}\n"))
+    stub_bin = _stub_uv(stubbed_bin(tmp_path, f"{tip}\n"))
     proc = _run_chain(repo, worktree, stub_bin)
     assert proc.stdout.strip() == f"removed: {worktree} (already gone)"
     assert not worktree.exists()
@@ -245,7 +182,7 @@ def test_a_stub_a_live_process_still_uses_is_kept_not_deleted(tmp_path):
     holder = subprocess.Popen(["sleep", "60"], cwd=worktree)
     try:
         proc = _run_chain(
-            repo, worktree, _stub_bin(tmp_path, f"{tip}\n"), proc_root="/proc"
+            repo, worktree, stubbed_bin(tmp_path, f"{tip}\n"), proc_root="/proc"
         )
     finally:
         holder.kill()
@@ -364,7 +301,7 @@ def test_a_merged_branchs_origin_copy_is_deleted(tmp_path):
     """The ruleset blocks GitHub's delete-on-merge, so the chain removes origin's copy."""
     repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
     git(repo, "push", "-q", "origin", BRANCH)
-    proc = _run_chain(repo, worktree, _stub_bin(tmp_path, f"{tip}\n"))
+    proc = _run_chain(repo, worktree, stubbed_bin(tmp_path, f"{tip}\n"))
     assert proc.stdout.strip() == f"removed: {worktree} (already gone)"
     assert _origin_heads(repo) == ""
     assert BRANCH not in _branches(repo)
@@ -374,7 +311,7 @@ def test_an_origin_copy_that_has_not_landed_keeps_both_branches(tmp_path):
     """Origin's tip is neither the landed local tip nor a merged head: work nothing landed."""
     repo, worktree, tip = _scratch_with_a_gone_worktree(tmp_path)
     git(repo, "push", "-q", "origin", f"master:refs/heads/{BRANCH}")
-    proc = _run_chain(repo, worktree, _stub_bin(tmp_path, f"{tip}\n"))
+    proc = _run_chain(repo, worktree, stubbed_bin(tmp_path, f"{tip}\n"))
     assert proc.stdout.startswith(f"kept: {worktree} — branch {BRANCH} not deleted: ")
     assert "has not landed" in proc.stdout
     assert BRANCH in _origin_heads(repo)

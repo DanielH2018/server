@@ -1,5 +1,5 @@
 """A native "blocked by" relationship: `block` plans it, `open --blocked-by` files with it,
-`next`, `claim` and `list` read it, and it frees the issue the moment its blocker closes.
+`next` and `claim` read it, and it frees the issue the moment its blocker closes.
 
 Run: uv run pytest scripts/dev/tests/findings/test_findings_block.py
 """
@@ -10,7 +10,7 @@ import subprocess
 from datetime import date
 
 import pytest
-from _findings_fakes import Fakes, facts, make_issue, typed
+from _findings_fakes import Fakes, facts, make_issue, open_argv, typed
 
 from dev import findings
 from dev.findings_lib.gh_calls import blocker_hints
@@ -88,12 +88,8 @@ def test_block_cli_writes_the_relationship(capsys, make_tools):
 
 
 def test_open_blocked_by_adds_the_relationship_after_create(tmp_path, make_tools):
-    body = tmp_path / "body.md"
-    body.write_text("details")
-    tools, calls = make_tools(Fakes())
-    argv = ["open", "--title", "T", "--body-file", str(body), "--severity", "low"]
-    argv += ["--kind", "gap", "--blocked-by", "7178"]
-    assert findings.main(argv, tools) == 0
+    tools, calls = make_tools()
+    assert findings.main(open_argv(tmp_path, "--blocked-by", "7178"), tools) == 0
     kinds = [c[:2] for c in calls.gh]
     assert kinds.index(["issue", "create"]) < kinds.index(["issue", "edit"])
     assert calls.gh[-1][-2:] == ["--add-blocked-by", "7178"]
@@ -113,21 +109,6 @@ def test_next_withholds_a_blocked_issue_and_names_its_blocker(capsys, make_tools
     captured = capsys.readouterr()
     assert [r["number"] for r in json.loads(captured.out)] == [1140]
     assert "blocked: #7195 by #7178  retire the redaction" in captured.err
-
-
-def test_list_marks_an_open_blocker_and_not_a_closed_one(capsys, make_tools):
-    tools, _ = make_tools(
-        Fakes(
-            issues=[
-                blocked(1, _blocker(9), title="waits"),
-                blocked(2, _blocker(8, state="CLOSED"), title="free"),
-            ]
-        )
-    )
-    assert findings.main(["list"], tools) == 0
-    lines = capsys.readouterr().out.splitlines()
-    assert "[blocked by #9]" in next(line for line in lines if "waits" in line)
-    assert "blocked" not in next(line for line in lines if line.endswith("free"))
 
 
 def test_hints_name_the_block_command_for_an_open_blocker_and_flag_a_closed_one(
@@ -160,17 +141,10 @@ def test_defer_cli_hints_at_block_when_the_body_names_a_wait(capsys, make_tools)
     assert "findings.py block 7195 --on 7178" in capsys.readouterr().err
 
 
-def _open_argv(tmp_path, body):
-    path = tmp_path / "body.md"
-    path.write_text(body)
-    argv = ["open", "--title", "T", "--body-file", str(path), "--severity", "low"]
-    return argv + ["--kind", "gap"]
-
-
 def test_a_failed_hint_lookup_still_files_the_finding(tmp_path, capsys, make_tools):
     failure = subprocess.CalledProcessError(1, ["gh"], stderr="rate limited")
     tools, calls = make_tools(Fakes(json_errors={"issue view": failure}))
-    argv = _open_argv(tmp_path, "Retire it once #7178 closes.")
+    argv = open_argv(tmp_path, body="Retire it once #7178 closes.")
     assert findings.main(argv, tools) == 0
     assert any(c[:2] == ["issue", "create"] for c in calls.gh)
     assert "hint: could not look up" in capsys.readouterr().err

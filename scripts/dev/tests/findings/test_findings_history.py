@@ -6,6 +6,7 @@ care what gh was asked assert on the argv rather than on the filtering gh would 
 
 import json
 
+import pytest
 from _findings_fakes import Fakes, build_tools, foreign_comment, make_issue
 
 from dev.findings import main
@@ -90,47 +91,31 @@ def test_the_closing_pr_comes_from_a_keyword_or_from_close_fixed(capsys):
     ]
 
 
-def test_a_fixed_by_line_from_outside_the_repo_names_no_pr(capsys):
-    """The rejecting half: this repo is public, so any account can write the line."""
-    issue = _closed(
-        2, reason="COMPLETED", comments=[foreign_comment("Fixed by PR #1.")]
-    )
-    rows, _ = _rows(capsys, ["history", "x"], [issue])
-    assert rows[0]["prs"] == []
+_SERVER_PR = "Fixed by PR DanielH2018/server#8879."
+_DOTFILES = ["--repo", "DanielH2018/dotfiles"]
 
 
-def test_a_close_fixed_line_naming_another_repos_pr_reads_back_as_no_pr(capsys):
-    """The round trip of #8886: what `close --fixed --pr --repo` writes on the dotfiles
-    register names a server PR, so dotfiles history must not report it as dotfiles PR N."""
-    tools, calls = build_tools(Fakes(view=make_issue(1395)))
-    argv = [
-        "close",
-        "1395",
-        "--fixed",
-        "--pr",
-        "8879",
-        "--repo",
-        "DanielH2018/dotfiles",
-    ]
-    assert main(argv, tools) == 0
-    (close,) = [c for c in calls.gh if c[:2] == ["issue", "close"]]
-    written = close[close.index("--comment") + 1]
-    capsys.readouterr()
-    closed = _closed(1395, reason="COMPLETED", comments=[written])
-    rows, _ = _rows(
-        capsys, ["history", "x", "--repo", "DanielH2018/dotfiles"], [closed]
-    )
-    assert rows[0]["prs"] == []
-
-
-def test_a_fixed_by_line_qualified_with_the_register_names_its_pr(capsys):
-    """#8886 names `owner/name#N` as the form a cross-repo close writes; the parser must
-    accept it, or a server PR that closed a server issue that way would vanish."""
-    issue = _closed(
-        2, reason="COMPLETED", comments=["Fixed by PR DanielH2018/server#8879."]
-    )
-    rows, _ = _rows(capsys, ["history", "x"], [issue])
-    assert rows[0]["prs"] == [8879]
+@pytest.mark.parametrize(
+    ("register", "comment", "prs"),
+    [
+        ([], _SERVER_PR, [8879]),
+        (_DOTFILES, _SERVER_PR, []),
+        (_DOTFILES, "Fixed by PR #1400.", [1400]),
+        ([], foreign_comment("Fixed by PR #1."), []),
+    ],
+    ids=[
+        "qualified-with-its-own-register",
+        "a-pr-of-another-repo",
+        "bare-on-another-register",
+        "written-by-an-outsider",
+    ],
+)
+def test_a_fixed_by_line_names_only_a_pr_of_its_own_register(
+    register, comment, prs, capsys
+):
+    closed = _closed(2, reason="COMPLETED", comments=[comment])
+    rows, _ = _rows(capsys, ["history", "x", *register], [closed])
+    assert rows[0]["prs"] == prs
 
 
 def test_history_file_keeps_only_findings_whose_body_cites_the_path(capsys):
@@ -166,15 +151,11 @@ def test_history_file_matches_a_root_file_and_not_its_namesakes(capsys):
     assert [r["number"] for r in rows] == [1]
 
 
-def test_history_warns_when_the_search_fills_its_limit(capsys):
+def test_history_warns_only_when_the_search_fills_its_limit(capsys):
     tools, _ = build_tools(Fakes(issues=[make_issue(n) for n in (1, 2)]))
     assert main(["history", "x", "--limit", "2"], tools) == 0
     assert "warning: 2 search hits" in capsys.readouterr().err
-
-
-def test_history_does_not_warn_below_its_limit(capsys):
-    tools, _ = build_tools(Fakes(issues=[make_issue(1)]))
-    assert main(["history", "x", "--limit", "2"], tools) == 0
+    assert main(["history", "x", "--limit", "3"], tools) == 0
     assert "warning" not in capsys.readouterr().err
 
 
@@ -231,9 +212,3 @@ def test_a_settle_reason_from_outside_the_repo_is_not_printed(capsys):
     )
     rows, _ = _rows(capsys, ["history", "x"], [issue])
     assert rows[0]["reason"] == "the operator's ruling"
-
-
-def test_a_bare_fixed_by_line_on_another_register_names_its_own_pr(capsys):
-    issue = _closed(1395, reason="COMPLETED", comments=["Fixed by PR #1400."])
-    rows, _ = _rows(capsys, ["history", "x", "--repo", "DanielH2018/dotfiles"], [issue])
-    assert rows[0]["prs"] == [1400]

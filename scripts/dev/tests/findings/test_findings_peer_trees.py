@@ -1,7 +1,7 @@
 """The other host's worktree list, and the claims it holds when this host has no worktree.
 
-`test_findings_reap_peer_host.py` covers `reap` holding a claim the peer registers. This module
-covers the reader itself, the failed-read direction, and `claim`'s reap on the way past.
+Both hosts' operator checkouts make unprefixed branches, so only the peer's list tells a claim
+made there from one whose worktree is gone.
 
 Run: uv run pytest scripts/dev/tests/findings/test_findings_peer_trees.py
 """
@@ -21,6 +21,7 @@ OTHER = "worktree-issue-1132"
 MINE_TREE = Worktree(
     path="/w/mine", head="abc1234", branch=MINE, locked=True, lock_reason="held"
 )
+PEER_TREE = Worktree(f"/w/{OTHER}", "abc1234", OTHER, False, "")
 PORCELAIN = (
     "worktree /home/ubuntu/server\nHEAD aaa\nbranch refs/heads/master\n\n"
     f"worktree /home/ubuntu/server/.claude/worktrees/issue-1132\nHEAD bbb\n"
@@ -59,45 +60,37 @@ def test_a_failed_or_empty_peer_read_is_none_not_an_empty_list():
         assert peer_worktree_list("/c", run, local_host="daniel-server") is None
 
 
-def _peer(trees):
-    """A `peer_worktrees` fake returning ``trees``, and the list each call appends to."""
-    calls = []
-
-    def read(*args):
-        calls.append(args)
-        return trees
-
-    return read, calls
+def _tools(trees, *held: tuple[int, str]):
+    """Tools and calls for one issue per (number, holder), whose peer host registers ``trees``."""
+    issues = [make_issue(n, comments=[claim_comment(wt, None, "t")]) for n, wt in held]
+    view = {i["number"]: i for i in issues}
+    tools, calls = build_tools(
+        Fakes(issues=issues, view=view, worktree_facts=facts([MINE_TREE]))
+    )
+    return dataclasses.replace(tools, peer_worktrees=lambda *_args: trees), calls
 
 
 def test_reap_holds_a_claim_with_no_local_worktree_when_the_peer_cannot_be_read(capsys):
-    issue = make_issue(1132, comments=[claim_comment(OTHER, None, "t")])
-    tools, calls = build_tools(Fakes(issues=[issue], worktree_facts=facts()))
-    tools = dataclasses.replace(tools, peer_worktrees=_peer(None)[0])
+    tools, calls = _tools(None, (1132, OTHER))
     assert main(["reap"], tools) == 0
-    assert not any("--remove-label" in c for c in calls.gh)
+    assert calls.gh == []
     out = capsys.readouterr().out
     assert "reap: 0 stale claim(s) released" in out
     # Stdout, because the weekly sweep relays only reap's stdout on exit 0.
     assert "could not be read; held 1 claim(s) with no worktree here: #1132" in out
 
 
-def test_reap_prints_no_peer_warning_when_the_peer_was_read(capsys):
-    peer_tree = Worktree(f"/w/{OTHER}", "abc1234", OTHER, False, "")
-    issue = make_issue(1132, comments=[claim_comment(OTHER, None, "t")])
-    tools, _ = build_tools(Fakes(issues=[issue], worktree_facts=facts()))
-    tools = dataclasses.replace(tools, peer_worktrees=_peer([peer_tree])[0])
+def test_reap_holds_a_claim_whose_worktree_the_peer_host_registers(capsys):
+    tools, calls = _tools([PEER_TREE], (1132, OTHER), (6841, "worktree-gone"))
     assert main(["reap"], tools) == 0
-    assert "warning" not in capsys.readouterr().out
+    assert [c[:3] for c in calls.gh] == [["issue", "comment", "6841"]]
+    out = capsys.readouterr().out
+    assert "reap: 1 stale claim(s) released" in out
+    assert "could not be read" not in out
 
 
 def test_claim_does_not_reap_a_claim_the_peer_registers(capsys):
-    issue = make_issue(1132, comments=[claim_comment(OTHER, None, "t")])
-    tools, calls = build_tools(
-        Fakes(issues=[issue], view=issue, worktree_facts=facts([MINE_TREE]))
-    )
-    peer_tree = Worktree(f"/w/{OTHER}", "abc1234", OTHER, False, "")
-    tools = dataclasses.replace(tools, peer_worktrees=_peer([peer_tree])[0])
+    tools, calls = _tools([PEER_TREE], (1132, OTHER))
     assert main(["claim", "1132", "--worktree", MINE], tools) == 3
     assert f"already claimed by `{OTHER}`" in capsys.readouterr().err
-    assert not any("Released: `" in a for c in calls.gh for a in c)
+    assert calls.gh == []

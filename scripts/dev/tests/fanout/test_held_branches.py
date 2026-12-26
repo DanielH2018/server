@@ -50,15 +50,17 @@ def test_open_pr_heads_names_the_head_of_every_open_pr(tmp_path, monkeypatch):
     assert open_pr_heads(str(tmp_path)) == {"claude/open", "worktree-open"}
 
 
-def test_open_pr_heads_is_unread_when_gh_fails(tmp_path, monkeypatch):
-    _gh(monkeypatch, tmp_path, "exit 1\n")
-
-    assert open_pr_heads(str(tmp_path)) is None
-
-
-def test_open_pr_heads_is_unread_when_the_list_is_cut_off(tmp_path, monkeypatch):
-    # A list at the limit may be missing the one branch that matters.
-    _gh(monkeypatch, tmp_path, "printf 'a\\nb\\n'\n")
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param("exit 1\n", id="gh-failed"),
+        pytest.param("printf 'a\\nb\\n'\n", id="list-cut-off-at-the-limit"),
+    ],
+)
+def test_open_pr_heads_is_unread_when_the_list_is_not_whole(
+    tmp_path, monkeypatch, body
+):
+    _gh(monkeypatch, tmp_path, body)
 
     assert open_pr_heads(str(tmp_path), limit=2) is None
 

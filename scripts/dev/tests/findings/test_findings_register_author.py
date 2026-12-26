@@ -1,8 +1,8 @@
 """Only the operator's issues and the workflow reports reach a session as work.
 
-Any collaborator can open a `claude`-labelled issue, and `next`, `show` and `claim` hand its
-body to a session. The two loaders in `gh_calls` drop or refuse an issue another account
-opened, unless a workflow opened it with the `workflow-report` label.
+Any collaborator can open a `claude`-labelled issue, and `next` and `claim` hand its body to a
+session. The two loaders in `gh_calls` drop or refuse an issue another account opened, unless a
+workflow opened it with the `workflow-report` label.
 """
 
 import pytest

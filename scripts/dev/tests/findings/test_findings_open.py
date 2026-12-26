@@ -9,7 +9,8 @@ Run: uv run pytest scripts/dev/tests/findings/test_findings_open.py
 
 import subprocess
 
-from _findings_fakes import Fakes, aimed_at, make_issue, typed
+import pytest
+from _findings_fakes import Fakes, aimed_at, make_issue, open_argv
 from dev import findings
 from dev.findings_lib.issue_model import (
     LABELS,
@@ -21,20 +22,8 @@ from dev.findings_lib.plans import plan_open
 
 _LABELS = ["claude", "operator-only"]
 _HOLDER = "worktree-issue-3"
-
-
-def _open_argv(body):
-    return [
-        "open",
-        "--title",
-        "T",
-        "--body-file",
-        str(body),
-        "--severity",
-        "low",
-        "--kind",
-        "gap",
-    ]
+_MATCHING = ("--file", "a.py:1")
+_FP = fingerprint("T", "a.py:1")
 
 
 def test_open_with_no_match_plans_a_create_with_every_label():
@@ -55,29 +44,6 @@ def test_open_with_no_match_plans_a_create_with_every_label():
     assert "--project" not in argv
 
 
-def test_open_with_a_fixed_match_comments_then_reopens(issue):
-    existing = issue(3, state="CLOSED", fp="f" * 12)
-    outcome, code, plans = plan_open(
-        typed(existing), title="T", body="B", labels=_LABELS, fp="f" * 12, source="s"
-    )
-    assert (outcome, code) == ("reopened", 0)
-    assert plans[0][:3] == ["issue", "comment", "3"]
-    assert "regression" in plans[0][plans[0].index("--body") + 1].lower()
-    assert plans[-1] == ["issue", "reopen", "3"]
-
-
-def test_open_adds_the_no_vetted_remediation_label():
-    _, _, plans = plan_open(
-        None,
-        title="T",
-        body="B",
-        labels=_LABELS + ["no-vetted-remediation"],
-        fp="f" * 12,
-        source="s",
-    )
-    assert "no-vetted-remediation" in plans[0]
-
-
 def test_open_with_verify_by_stores_it_in_the_created_body():
     _, _, plans = plan_open(
         None,
@@ -94,103 +60,71 @@ def test_open_with_verify_by_stores_it_in_the_created_body():
     assert body.index("## Verify-by") < body.index("Fingerprint: `")
 
 
-def test_open_cli_exits_3_on_refuted(tmp_path, issue, make_tools):
-    body = tmp_path / "b.md"
-    body.write_text("B")
-    fp = fingerprint("T", "a.py:1")
-    refuted = issue(3, state="CLOSED", labels=("refuted",), fp=fp)
-    tools, calls = make_tools(Fakes(issues=[refuted]))
-    argv = [*_open_argv(body), "--file", "a.py:1"]
-    assert findings.main(argv, tools) == 3
+@pytest.mark.parametrize("label", ["refuted", "accepted"])
+def test_open_cli_exits_3_on_a_settled_match(
+    label, tmp_path, capsys, issue, make_tools
+):
+    """Exit 3 is what the review skill reads as 'already decided'; 0 would be silent."""
+    settled = issue(3, state="CLOSED", labels=(label,), fp=_FP)
+    tools, calls = make_tools(Fakes(issues=[settled]))
+    assert findings.main(open_argv(tmp_path, *_MATCHING), tools) == 3
+    assert f"#3 {label}" in capsys.readouterr().out
     assert not calls.gh
 
 
-def test_open_review_leftover_applies_the_label(tmp_path, make_tools):
-    body = tmp_path / "b.md"
-    body.write_text("B")
-    tools, calls = make_tools(Fakes(issues=[]))
-    assert findings.main([*_open_argv(body), "--review-leftover"], tools) == 0
+@pytest.mark.parametrize(
+    ("flag", "label"),
+    [
+        ("--no-vetted-remediation", "no-vetted-remediation"),
+        ("--review-leftover", "review-leftover"),
+        ("--reserve", "operator-only"),
+    ],
+)
+def test_open_flag_labels_the_issue_it_creates(flag, label, tmp_path, make_tools):
+    tools, calls = make_tools()
+    assert findings.main(open_argv(tmp_path, flag), tools) == 0
     create = next(c for c in calls.gh if c[:2] == ["issue", "create"])
-    assert "review-leftover" in create
+    assert label in create
 
 
-def test_open_review_leftover_labels_an_open_issue_the_dedup_matched(
-    tmp_path, issue, make_tools
+@pytest.mark.parametrize(
+    ("state", "labels", "added"),
+    [("OPEN", (), 1), ("CLOSED", (), 1), ("OPEN", ("review-leftover",), 0)],
+    ids=["open", "closed-and-reopened", "already-labelled"],
+)
+def test_open_review_leftover_labels_the_issue_the_dedup_matched(
+    state, labels, added, tmp_path, issue, make_tools
 ):
     """The fix round filed it first, so the leftover re-file matches; a touch drops the flag."""
-    body = tmp_path / "b.md"
-    body.write_text("B")
-    fp = fingerprint("T", "a.py:1")
-    argv = [*_open_argv(body), "--file", "a.py:1", "--review-leftover"]
+    tools, calls = make_tools(
+        Fakes(issues=[issue(3, state=state, labels=labels, fp=_FP)])
+    )
+    argv = open_argv(tmp_path, *_MATCHING, "--review-leftover")
+    assert findings.main(argv, tools) == 0
     add = ["issue", "edit", "3", "--add-label", "review-leftover"]
-
-    tools, calls = make_tools(Fakes(issues=[issue(3, fp=fp)]))
-    assert findings.main(argv, tools) == 0
-    assert add in calls.gh
-
-    labelled = issue(3, labels=("review-leftover",), fp=fp)
-    tools, calls = make_tools(Fakes(issues=[labelled]))
-    assert findings.main(argv, tools) == 0
-    assert add not in calls.gh
-
-
-def test_open_review_leftover_labels_a_fixed_issue_it_reopens(
-    tmp_path, issue, make_tools
-):
-    body = tmp_path / "b.md"
-    body.write_text("B")
-    fixed = issue(3, state="CLOSED", fp=fingerprint("T", "a.py:1"))
-    tools, calls = make_tools(Fakes(issues=[fixed]))
-    argv = [*_open_argv(body), "--file", "a.py:1", "--review-leftover"]
-    assert findings.main(argv, tools) == 0
-    assert ["issue", "reopen", "3"] in calls.gh
-    assert ["issue", "edit", "3", "--add-label", "review-leftover"] in calls.gh
+    assert calls.gh.count(add) == added
+    assert (["issue", "reopen", "3"] in calls.gh) == (state == "CLOSED")
 
 
 def test_open_cli_says_when_a_match_drops_no_vetted_remediation(
     tmp_path, capsys, issue, make_tools
 ):
-    body = tmp_path / "b.md"
-    body.write_text("B")
-    matched = issue(3, fp=fingerprint("T", "a.py:1"))
-    tools, calls = make_tools(Fakes(issues=[matched]))
-    argv = [*_open_argv(body), "--file", "a.py:1", "--no-vetted-remediation"]
+    tools, calls = make_tools(Fakes(issues=[issue(3, fp=_FP)]))
+    argv = open_argv(tmp_path, *_MATCHING, "--no-vetted-remediation")
     assert findings.main(argv, tools) == 0
     assert "#3 matched without `no-vetted-remediation`" in capsys.readouterr().err
-    assert [
-        "issue",
-        "edit",
-        "3",
-        "--add-label",
-        "no-vetted-remediation",
-    ] not in calls.gh
-
-
-def test_open_cli_exits_3_on_accepted(tmp_path, capsys, issue, make_tools):
-    """Exit 3 is what the review skill reads as 'already decided'; 0 would be silent."""
-    body = tmp_path / "b.md"
-    body.write_text("B")
-    fp = fingerprint("T", "a.py:1")
-    accepted = issue(3, state="CLOSED", labels=("accepted",), fp=fp)
-    tools, calls = make_tools(Fakes(issues=[accepted]))
-    argv = [*_open_argv(body), "--file", "a.py:1"]
-    assert findings.main(argv, tools) == 3
-    assert "#3 accepted" in capsys.readouterr().out
-    assert not calls.gh
+    add = ["issue", "edit", "3", "--add-label", "no-vetted-remediation"]
+    assert add not in calls.gh
 
 
 def test_open_cli_regression_puts_its_paragraph_in_the_reopened_body(
     tmp_path, issue, make_tools
 ):
-    body = tmp_path / "b.md"
-    body.write_text(
-        "Alert fired 9 times.\n\nRegression: 9 since it closed on 2026-12-01."
-    )
-    fp = fingerprint("T", "a.py:1")
-    closed = issue(3, state="CLOSED", fp=fp)
+    detail = "Alert fired 9 times.\n\nRegression: 9 since it closed on 2026-12-01."
+    closed = issue(3, state="CLOSED", fp=_FP)
     closed["body"] = closed["body"].replace("review-2026-08-15", "backprop")
     tools, calls = make_tools(Fakes(issues=[closed]))
-    argv = [*_open_argv(body), "--file", "a.py:1", "--source", "backprop"]
+    argv = open_argv(tmp_path, *_MATCHING, "--source", "backprop", body=detail)
     assert findings.main(argv, tools) == 0
     edit = next(
         c for c in calls.gh if c[:3] == ["issue", "edit", "3"] and "--body" in c
@@ -198,53 +132,27 @@ def test_open_cli_regression_puts_its_paragraph_in_the_reopened_body(
     assert "Regression: 9 since it closed" in edit[edit.index("--body") + 1]
 
 
+@pytest.mark.parametrize("holders", [[_HOLDER], []], ids=["claimed", "unclaimed"])
 def test_open_cli_reopen_releases_a_claim_the_closed_issue_still_carries(
-    tmp_path, issue, make_tools
+    holders, tmp_path, issue, make_tools
 ):
-    """The closing mechanism the spec names is the PR body's `Closes #<n>`, which GitHub
-    honours directly — it posts no release comment.
-    `plan_open` then reopens that issue for a later re-observation, and the stale claim
-    comes back LIVE: it blocks `claim` and withholds the issue from `next` for as long as
-    the claiming worktree exists, which for an orchestrator can be a long time.
-    The release comes first, because a rerun on an issue already reopened posts none.
+    """A PR body's `Closes #<n>` closes the issue with no release comment, so the claim would
+    come back live. The release goes first: a rerun on an issue already reopened posts none.
     """
-    body = tmp_path / "b.md"
-    body.write_text("B")
-    fp = fingerprint("T", "a.py:1")
-    closed = issue(
-        3,
-        state="CLOSED",
-        fp=fp,
-        comments=[claim_comment(_HOLDER, None, "t")],
-    )
+    held = [claim_comment(h, None, "t") for h in holders]
+    closed = issue(3, state="CLOSED", fp=_FP, comments=held)
     tools, calls = make_tools(Fakes(issues=[closed]))
-    argv = [*_open_argv(body), "--file", "a.py:1"]
-    assert findings.main(argv, tools) == 0
-    release = next(
-        i for i, c in enumerate(calls.gh) if f"Released: `{_HOLDER}`" in c[-1]
-    )
-    assert release < calls.gh.index(["issue", "reopen", "3"])
-
-
-def test_open_cli_reopen_writes_no_release_when_nothing_holds_the_issue(
-    tmp_path, issue, make_tools
-):
-    """The rejecting half: an unclaimed reopen posts the regression note and nothing else."""
-    body = tmp_path / "b.md"
-    body.write_text("B")
-    fp = fingerprint("T", "a.py:1")
-    tools, calls = make_tools(Fakes(issues=[issue(3, state="CLOSED", fp=fp)]))
-    argv = [*_open_argv(body), "--file", "a.py:1"]
-    assert findings.main(argv, tools) == 0
-    assert ["issue", "reopen", "3"] in calls.gh
-    assert not any("Released: `" in a for c in calls.gh for a in c)
+    assert findings.main(open_argv(tmp_path, *_MATCHING), tools) == 0
+    before_reopen = calls.gh[: calls.gh.index(["issue", "reopen", "3"])]
+    released = [c[-1] for c in calls.gh if "Released: `" in c[-1]]
+    assert released == [c[-1] for c in before_reopen if "Released: `" in c[-1]]
+    assert len(released) == len(holders)
+    assert all(f"Released: `{_HOLDER}`" in body for body in released)
 
 
 def test_open_cli_prints_the_created_number(tmp_path, capsys, make_tools):
-    body = tmp_path / "b.md"
-    body.write_text("B")
     tools, _ = make_tools()
-    assert findings.main(_open_argv(body), tools) == 0
+    assert findings.main(open_argv(tmp_path), tools) == 0
     assert "#42 created" in capsys.readouterr().out
 
 
@@ -256,67 +164,27 @@ def _mutations(calls) -> list[str]:
     ]
 
 
-def test_open_cli_types_the_new_issue_and_labels_no_kind(tmp_path, make_tools):
-    body = tmp_path / "b.md"
-    body.write_text("B")
-    tools, calls = make_tools()
-    assert findings.main(_open_argv(body), tools) == 0
-    create = next(c for c in calls.gh if c[:2] == ["issue", "create"])
-    assert not any(a.startswith("kind/") for a in create)
-    [write] = _mutations(calls)
-    assert 'issueTypeId: "IT_Gap"' in write and '"o_Low"' in write
-
-
-def test_open_cli_writes_the_domain_into_the_field_and_labels_no_domain(
-    tmp_path, make_tools
-):
-    body = tmp_path / "b.md"
-    body.write_text("B")
-    tools, calls = make_tools()
-    assert findings.main(_open_argv(body) + ["--domain", "network"], tools) == 0
-    create = next(c for c in calls.gh if c[:2] == ["issue", "create"])
-    assert not any(a.startswith("domain/") for a in create)
-    [write] = _mutations(calls)
-    assert '"IF_dom"' in write and '"o_network"' in write
-
-
 def test_open_cli_fills_the_domain_a_matched_issue_lacks(tmp_path, make_tools):
-    body = tmp_path / "b.md"
-    body.write_text("B")
     matched = {
         **make_issue(3, fp=fingerprint("T", None)),
         "fields": {"Severity": "High"},
         "issueType": {"name": "Improvement"},
     }
     tools, calls = make_tools(Fakes(issues=[matched], view=matched))
-    assert findings.main(_open_argv(body) + ["--domain", "cicd"], tools) == 0
+    assert findings.main(open_argv(tmp_path, "--domain", "cicd"), tools) == 0
     [write] = _mutations(calls)
-    assert '"o_cicd"' in write and '"o_Low"' not in write
+    assert '"o_cicd"' in write
+    assert '"o_Low"' not in write and "issueTypeId" not in write
 
 
 def test_open_cli_fills_the_type_and_severity_a_matched_issue_lacks(
     tmp_path, make_tools
 ):
-    body = tmp_path / "b.md"
-    body.write_text("B")
     matched = make_issue(3, fp=fingerprint("T", None))
     tools, calls = make_tools(Fakes(issues=[matched], view=matched))
-    assert findings.main(_open_argv(body), tools) == 0
+    assert findings.main(open_argv(tmp_path), tools) == 0
     [write] = _mutations(calls)
     assert 'issueTypeId: "IT_Gap"' in write and '"o_Low"' in write
-
-
-def test_open_cli_leaves_a_matched_issue_that_holds_both_alone(tmp_path, make_tools):
-    body = tmp_path / "b.md"
-    body.write_text("B")
-    matched = {
-        **make_issue(3, fp=fingerprint("T", None)),
-        "fields": {"Severity": "High"},
-        "issueType": {"name": "Improvement"},
-    }
-    tools, calls = make_tools(Fakes(issues=[matched], view=matched))
-    assert findings.main(_open_argv(body), tools) == 0
-    assert _mutations(calls) == []
 
 
 # --repo: filing into another repo's register
@@ -332,10 +200,8 @@ def _commands(calls):
 def test_open_cli_with_repo_aims_every_read_and_write_there(tmp_path, make_tools):
     """A dedup read against this repo while the create went elsewhere would re-file the
     finding on every run, so the reads carry the flag as well as the writes."""
-    body = tmp_path / "b.md"
-    body.write_text("B")
     tools, calls = make_tools(Fakes(labels=set(LABELS) - {"claude"}))
-    assert findings.main([*_open_argv(body), "--repo", _OTHER], tools) == 0
+    assert findings.main(open_argv(tmp_path, "--repo", _OTHER), tools) == 0
     assert {"label list", "issue list", "label create", "issue create"} <= _commands(
         calls
     )
@@ -344,10 +210,8 @@ def test_open_cli_with_repo_aims_every_read_and_write_there(tmp_path, make_tools
 
 def test_open_cli_dry_run_with_repo_prints_the_repo(tmp_path, capsys, make_tools):
     """`run` prints the plan without reaching `tools`, so the flag has to be in the plan."""
-    body = tmp_path / "b.md"
-    body.write_text("B")
     tools, calls = make_tools()
-    argv = [*_open_argv(body), "--repo", _OTHER, "--dry-run"]
+    argv = open_argv(tmp_path, "--repo", _OTHER, "--dry-run")
     assert findings.main(argv, tools) == 0
     out = capsys.readouterr().out
     assert out.startswith("gh issue create") and f"--repo {_OTHER}\n" in out
@@ -355,28 +219,22 @@ def test_open_cli_dry_run_with_repo_prints_the_repo(tmp_path, capsys, make_tools
 
 
 def test_open_propagates_a_create_failure(tmp_path, make_tools):
-    body = tmp_path / "b.md"
-    body.write_text("B")
     other = subprocess.CalledProcessError(1, "gh", stderr="HTTP 422: label not found")
     tools, _ = make_tools(Fakes(gh_errors={"issue create": other}))
-    assert findings.main(_open_argv(body), tools) == 1
+    assert findings.main(open_argv(tmp_path), tools) == 1
 
 
 def test_open_creates_a_missing_label_before_the_issue(tmp_path, make_tools):
-    body = tmp_path / "b.md"
-    body.write_text("B")
     tools, calls = make_tools(Fakes(labels=set(LABELS) - {"claude"}))
-    assert findings.main(_open_argv(body), tools) == 0
+    assert findings.main(open_argv(tmp_path), tools) == 0
     assert calls.gh[0][:3] == ["label", "create", "claude"]
     assert calls.gh[1][:2] == ["issue", "create"]
 
 
 def test_a_gh_timeout_exits_1(tmp_path, capsys, make_tools):
-    body = tmp_path / "b.md"
-    body.write_text("B")
     slow = subprocess.TimeoutExpired("gh", 60)
     tools, calls = make_tools(Fakes(json_errors={"issue list": slow}))
-    assert findings.main(_open_argv(body), tools) == 1
+    assert findings.main(open_argv(tmp_path), tools) == 1
     assert "gh failed:" in capsys.readouterr().err
     # Which read timed out: `cmd_open` syncs labels first, and that one answered.
     assert [argv[:2] for argv in calls.gh_json] == [

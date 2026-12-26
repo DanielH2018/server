@@ -1,9 +1,7 @@
 """A dead orchestrator's claims stay live while a batch it launched is still running.
 
-Every fixture holds the claim under an orchestrator worktree whose lock owner is dead, clean
-and merged: `classify` calls it REMOVABLE, so the worktree alone reads every claim stale. The
-running-batch read is what decides, and each `_is_held` test has an `_is_stale` twin where the
-batch has finished, so a read that holds everything and one that holds nothing both fail.
+Every fixture holds the claim under an orchestrator worktree `classify` calls REMOVABLE, so the
+running-batch read decides. `next` has the `_is_stale` twin, where the batch has finished.
 
 Run: uv run pytest scripts/dev/tests/findings/test_findings_claim_batch_holds.py
 """
