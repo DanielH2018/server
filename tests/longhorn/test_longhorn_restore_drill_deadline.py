@@ -19,6 +19,7 @@ from _restore_drill import DRILL_DEFAULTS, harness, render
 from _helpers import load_yaml
 from lib import yaml_fast
 from lib.json_types import as_object
+from lib.longhorn_lib.longhorn_failed_restores_logic import DRILL_RUN_MAX_S
 from renderer import homelab_render
 
 TAG = "longhorn-restore-drill"
@@ -51,6 +52,13 @@ def test_the_deadline_clears_the_restore_timeout_plus_the_probe_bound() -> None:
     assert deadline < DAY_SECONDS // 4, (
         "the deadline must sit far below the daily period"
     )
+
+
+def test_the_backup_check_judges_a_retry_only_once_its_run_must_be_over() -> None:
+    """A smaller bound in check 13 would page on a retry that is still restoring."""
+    job = _cronjob()["spec"]["jobTemplate"]["spec"]
+    grace = job["template"]["spec"]["terminationGracePeriodSeconds"]
+    assert DRILL_RUN_MAX_S >= job["activeDeadlineSeconds"] + grace
 
 
 def test_the_pass_line_reports_the_probe_time_the_bound_limits(tmp_path: Path) -> None:

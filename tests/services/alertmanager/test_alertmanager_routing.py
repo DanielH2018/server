@@ -110,6 +110,7 @@ ROUTED = [
             "HostUpdateStale/daniel-pi5",
             "HostUpdateStale/daniel-server",
             "LonghornBackupHealthFailed/daniel-box",
+            "LonghornRestoreTestFailed/daniel-box",
             "WiredGatewayUnreachable/daniel-box",
             "WiredGatewayUnreachable/daniel-server",
             "WiredLinkDown/daniel-box",
