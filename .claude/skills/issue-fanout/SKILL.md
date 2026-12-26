@@ -287,7 +287,8 @@ On daniel-server, and for a batch run as `claude` on either host, it does so onl
 draft for a person to land. A PR held only because it could not be read or its head moved is
 marked ready, and the pipeline waits for its CI with `cc-wait gh-ci --pr`.
 The landing marks the draft ready, or a landing batch tests it with other drafts, so the PR's
-first CI run is the one it merges on (`docs/deploy/ci/ci-throughput.md`, D9). A landing that ends
+first CI run is the one it merges on (`docs/deploy/ci/ci-throughput.md`,
+*Who opens a draft, and what lands it*). A landing that ends
 `pr-ci-red` resumes the agent once, and the pipeline lands the PR again. It also resumes the agent for each verdict in `scripts/dev/fanout_lib/review/review_land.py:RESUME_VERDICTS`,
 which are `scripts/deploy_tools/land_lib/outcome.py:Verdict.UNHEALTHY`,
 `scripts/deploy_tools/land_lib/outcome.py:Verdict.DEPLOY_FAILED` and

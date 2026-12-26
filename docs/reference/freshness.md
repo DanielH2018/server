@@ -1,10 +1,10 @@
 ---
 generated_from: scripts/docs/reference/freshness.py
-generated_at: 2026-12-25 18:17 UTC
-generated_sha: 61391a863
+generated_at: 2026-12-26 23:28 UTC
+generated_sha: b8aa4d86c
 ---
 
-!!! warning "Generated file — do not edit"
+??? note "Generated page: how to change it"
     This page is rendered from this repository by `scripts/docs/reference/freshness.py`. Hand edits are
     overwritten by the next run, and a prek hook rejects them at commit time.
     To change what appears here, change the generator or the source it reads.
@@ -12,141 +12,144 @@ generated_sha: 61391a863
 
 # Doc Freshness
 
-136 hand-written page(s). *Changed* is the page's last commit; *moved* counts the repo files the page names whose last commit is later than that. A moved source does not prove the page is wrong -- it marks the page to reread next. The generated reference pages are not listed: they are rebuilt from the tree.
+137 hand-written page(s). *Changed* is the page's last commit; *moved* counts the repo files the page names whose last commit is later than that. A moved source does not prove the page is wrong -- it marks the page to reread next. The generated reference pages are not listed: they are rebuilt from the tree.
 
 | Page | Changed | Sources named | Moved since | Most recently moved |
 |---|---|---|---|---|
-| [adr/background/variable-layout-migration.md](../adr/background/variable-layout-migration.md) | 2026-12-10 | 32 | 28 | `k8s/vars.yml` (2026-12-25) |
-| [repo/python-code-organization.md](../repo/python-code-organization.md) | 2026-12-23 | 44 | 24 | `pyproject.toml` (2026-12-25) |
-| [deploy/ci/github-quota.md](../deploy/ci/github-quota.md) | 2026-12-03 | 25 | 14 | `scripts/diagnostics/probe.py` (2026-12-25) |
-| [adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md) | 2026-12-23 | 14 | 11 | `CLAUDE.md` (2026-12-25) |
-| [claude/review/harness-articles-2026-12-09.md](../claude/review/harness-articles-2026-12-09.md) | 2026-12-22 | 16 | 9 | `scripts/dev/fanout_lib/brief.py` (2026-12-25) |
-| [claude/review/production-backprop.md](../claude/review/production-backprop.md) | 2026-12-23 | 13 | 9 | `scripts/diagnostics/probe.py` (2026-12-25) |
-| [recovery/upgrades/k3s-upgrade.md](../recovery/upgrades/k3s-upgrade.md) | 2026-12-23 | 21 | 9 | `renovate.json` (2026-12-25) |
-| [services/headlamp-oidc-and-plugins.md](../services/headlamp-oidc-and-plugins.md) | 2026-12-17 | 11 | 8 | `renovate.json` (2026-12-25) |
-| [services/karakeep-image-and-prepull-record.md](../services/karakeep-image-and-prepull-record.md) | 2026-12-22 | 13 | 8 | `k8s/roles/karakeep/defaults/main.yml` (2026-12-25) |
-| [adr/0016-code-scanning-stays-on-default-setup.md](../adr/0016-code-scanning-stays-on-default-setup.md) | 2026-12-23 | 9 | 8 | `scripts/deploy_tools/land_lib/land_tags.py` (2026-12-25) |
-| [edge/external-dependencies.md](../edge/external-dependencies.md) | 2026-12-23 | 12 | 8 | `hosts/daniel-pi/vars.yml` (2026-12-25) |
-| [adr/0042-each-variable-lives-with-what-it-describes.md](../adr/0042-each-variable-lives-with-what-it-describes.md) | 2026-12-03 | 7 | 7 | `hosts/daniel-box/package.yml` (2026-12-25) |
-| [adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md](../adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md) | 2026-12-24 | 14 | 7 | `k8s/services.yml` (2026-12-25) |
-| [deploy/landing/landing-architecture.md](../deploy/landing/landing-architecture.md) | 2026-12-24 | 33 | 7 | `scripts/deploy_tools/promote_lib/serial.py` (2026-12-25) |
-| [services/games/terraria-restore.md](../services/games/terraria-restore.md) | 2026-12-03 | 6 | 6 | `estate/vars.yml` (2026-12-25) |
-| [adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md](../adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md) | 2026-12-23 | 7 | 6 | `.github/workflows/ci.yml` (2026-12-25) |
-| [adr/0044-docs-pages-live-in-directories-that-mirror-the-nav.md](../adr/0044-docs-pages-live-in-directories-that-mirror-the-nav.md) | 2026-12-16 | 5 | 5 | `CLAUDE.md` (2026-12-25) |
-| [adr/0038-design-is-checked-where-code-is-written.md](../adr/0038-design-is-checked-where-code-is-written.md) | 2026-12-18 | 5 | 5 | `CLAUDE.md` (2026-12-25) |
-| [adr/0040-dead-names-copied-tests-and-unused-parameters-are-gated.md](../adr/0040-dead-names-copied-tests-and-unused-parameters-are-gated.md) | 2026-12-18 | 7 | 5 | `pyproject.toml` (2026-12-25) |
-| [recovery/drills/longhorn-restore-drill-record.md](../recovery/drills/longhorn-restore-drill-record.md) | 2026-12-23 | 23 | 5 | `k8s/services.yml` (2026-12-25) |
-| [recovery/upgrades/longhorn-upgrade.md](../recovery/upgrades/longhorn-upgrade.md) | 2026-12-23 | 17 | 5 | `k8s/roles/longhorn/defaults/main.yml` (2026-12-25) |
-| [adr/background/renderer-options-comparison.md](../adr/background/renderer-options-comparison.md) | 2026-12-10 | 4 | 4 | `scripts/renderer/shadow_diff.py` (2026-12-25) |
-| [adr/0027-fanout-batches-stay-on-host-cgroups.md](../adr/0027-fanout-batches-stay-on-host-cgroups.md) | 2026-12-12 | 7 | 4 | `scripts/dev/fanout_lib/launch_gates.py` (2026-12-25) |
-| [claude/fact-status.md](../claude/fact-status.md) | 2026-12-21 | 5 | 4 | `.claude/rules/facts.md` (2026-12-25) |
-| [claude/review/opus-5-6-article-2026-12-21.md](../claude/review/opus-5-6-article-2026-12-21.md) | 2026-12-22 | 8 | 4 | `CLAUDE.md` (2026-12-25) |
-| [services/homelab-mcp-deploy-path.md](../services/homelab-mcp-deploy-path.md) | 2026-12-22 | 4 | 4 | `k8s/roles/homelab-mcp/files/app.py` (2026-12-25) |
-| [adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md](../adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md) | 2026-12-24 | 6 | 4 | `scripts/deploy_tools/promote.py` (2026-12-25) |
-| [monitoring/alerting/uptime-robot-monitors.md](../monitoring/alerting/uptime-robot-monitors.md) | 2026-12-24 | 9 | 4 | `scripts/diagnostics/probe.py` (2026-12-25) |
-| [recovery/drills/volume-snapshot-drills.md](../recovery/drills/volume-snapshot-drills.md) | 2026-12-24 | 11 | 4 | `k8s/roles/volume-snapshot/CLAUDE.md` (2026-12-25) |
-| [adr/0024-code-scanning-is-off.md](../adr/0024-code-scanning-is-off.md) | 2026-11-26 | 3 | 3 | `.github/workflows/ci.yml` (2026-12-25) |
-| [adr/0001-mkdocs-site-with-generated-reference.md](../adr/0001-mkdocs-site-with-generated-reference.md) | 2026-12-02 | 3 | 3 | `scripts/docs/service_catalog.py` (2026-12-25) |
-| [adr/0045-a-routed-service-is-gated-unless-it-records-why-not.md](../adr/0045-a-routed-service-is-gated-unless-it-records-why-not.md) | 2026-12-02 | 3 | 3 | `k8s/services.yml` (2026-12-25) |
-| [adr/0037-the-renderer-keeps-jinja-after-ansible.md](../adr/0037-the-renderer-keeps-jinja-after-ansible.md) | 2026-12-03 | 3 | 3 | `docs/deploy/homelab-render.md` (2026-12-25) |
-| [services/email-to-rss.md](../services/email-to-rss.md) | 2026-12-10 | 3 | 3 | `.github/workflows/ci.yml` (2026-12-25) |
-| [services/n8n-community-packages.md](../services/n8n-community-packages.md) | 2026-12-17 | 3 | 3 | `k8s/roles/n8n/CLAUDE.md` (2026-12-25) |
-| [adr/0051-a-design-finding-is-graded-by-what-leaving-it-costs.md](../adr/0051-a-design-finding-is-graded-by-what-leaving-it-costs.md) | 2026-12-18 | 4 | 3 | `scripts/dev/fanout_lib/review/review_record.py` (2026-12-25) |
-| [adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md](../adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md) | 2026-12-22 | 3 | 3 | `k8s/roles/observability/templates/config/alertmanager.yml.j2` (2026-12-25) |
-| [services/code-server-image-and-volumes.md](../services/code-server-image-and-volumes.md) | 2026-12-22 | 4 | 3 | `docs/deploy/flux-deploy-plane.md` (2026-12-25) |
-| [adr/0028-the-renderer-supports-a-closed-jinja-subset.md](../adr/0028-the-renderer-supports-a-closed-jinja-subset.md) | 2026-12-23 | 6 | 3 | `scripts/renderer/shadow_diff.py` (2026-12-25) |
-| [adr/background/networkpolicy-slice-answers.md](../adr/background/networkpolicy-slice-answers.md) | 2026-12-23 | 5 | 3 | `k8s/services.yml` (2026-12-25) |
-| [services/media/qbittorrent-vpn-and-prefs.md](../services/media/qbittorrent-vpn-and-prefs.md) | 2026-12-24 | 9 | 3 | `scripts/diagnostics/probe.py` (2026-12-25) |
-| [services/sports-analytics.md](../services/sports-analytics.md) | 2026-12-24 | 13 | 3 | `CLAUDE.md` (2026-12-25) |
-| [adr/0015-d2-for-hand-authored-diagrams.md](../adr/0015-d2-for-hand-authored-diagrams.md) | 2026-09-01 | 2 | 2 | `scripts/docs/build_docs.py` (2026-12-22) |
-| [adr/0019-fact-support-stops-at-the-repo-store.md](../adr/0019-fact-support-stops-at-the-repo-store.md) | 2026-11-13 | 2 | 2 | `CLAUDE.md` (2026-12-25) |
-| [adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md](../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md) | 2026-12-02 | 2 | 2 | `hosts/components/github-checks/templates/github-ruleset-drift.sh.j2` (2026-12-25) |
-| [adr/0034-github-quota-is-budgeted-per-session-in-the-wrappers.md](../adr/0034-github-quota-is-budgeted-per-session-in-the-wrappers.md) | 2026-12-02 | 2 | 2 | `scripts/lib/gh.py` (2026-12-22) |
-| [adr/0033-game-server-replicas-are-runtime-state.md](../adr/0033-game-server-replicas-are-runtime-state.md) | 2026-12-10 | 2 | 2 | `tests/k8s/rendered_properties/_rbac_property_rows.py` (2026-12-22) |
-| [recovery/drills/volume-revert-drill-and-sizing.md](../recovery/drills/volume-revert-drill-and-sizing.md) | 2026-12-10 | 3 | 2 | `docs/recovery/drills/volume-snapshot-drills.md` (2026-12-24) |
-| [adr/0035-skeptic-and-implementer-carry-no-maxturns.md](../adr/0035-skeptic-and-implementer-carry-no-maxturns.md) | 2026-12-12 | 2 | 2 | `.claude/skills/homelab-review/SKILL.md` (2026-12-25) |
-| [adr/0023-fact-support-is-a-diff-notice.md](../adr/0023-fact-support-is-a-diff-notice.md) | 2026-12-22 | 4 | 2 | `CLAUDE.md` (2026-12-25) |
-| [adr/0031-each-kind-of-fact-has-one-stateless-detector.md](../adr/0031-each-kind-of-fact-has-one-stateless-detector.md) | 2026-12-22 | 4 | 2 | `CLAUDE.md` (2026-12-25) |
-| [claude/review/reviewer-eval.md](../claude/review/reviewer-eval.md) | 2026-12-22 | 6 | 2 | `scripts/dev/fanout_lib/review/batch_run.py` (2026-12-24) |
-| [edge/pihole-dns-continuity-record.md](../edge/pihole-dns-continuity-record.md) | 2026-12-22 | 3 | 2 | `scripts/diagnostics/probe.py` (2026-12-25) |
-| [services/zigbee2mqtt-restarts.md](../services/zigbee2mqtt-restarts.md) | 2026-12-22 | 2 | 2 | `k8s/roles/zigbee2mqtt/CLAUDE.md` (2026-12-24) |
-| [adr/0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md](../adr/0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md) | 2026-12-23 | 6 | 2 | `hosts/components/k3s-server/defaults/main.yml` (2026-12-25) |
-| [adr/0039-scripts-is-installed-in-place.md](../adr/0039-scripts-is-installed-in-place.md) | 2026-12-23 | 10 | 2 | `pyproject.toml` (2026-12-25) |
-| [edge/wireguard-private-homelab-access.md](../edge/wireguard-private-homelab-access.md) | 2026-12-24 | 3 | 2 | `k8s/services.yml` (2026-12-25) |
-| [services/media/jellyfin-plugins.md](../services/media/jellyfin-plugins.md) | 2026-12-24 | 7 | 2 | `k8s/roles/volume-snapshot/CLAUDE.md` (2026-12-25) |
-| [adr/0002-k3s-over-docker-compose-for-the-cluster-nodes.md](../adr/0002-k3s-over-docker-compose-for-the-cluster-nodes.md) | 2026-11-13 | 1 | 1 | `scripts/diagnostics/probe.py` (2026-12-25) |
-| [adr/0006-longhorn-for-cluster-storage.md](../adr/0006-longhorn-for-cluster-storage.md) | 2026-11-13 | 1 | 1 | `tests/longhorn/test_pvc_sizes_match_block_size.py` (2026-12-17) |
-| [adr/0008-16-mib-longhorn-blocks.md](../adr/0008-16-mib-longhorn-blocks.md) | 2026-11-13 | 1 | 1 | `tests/longhorn/test_pvc_sizes_match_block_size.py` (2026-12-17) |
-| [adr/0010-pull-based-gitops-over-argo-and-flux.md](../adr/0010-pull-based-gitops-over-argo-and-flux.md) | 2026-11-19 | 2 | 1 | `scripts/validate/render_lib/k8s.py` (2026-12-22) |
-| [adr/0011-one-lock-serialises-every-deploy-path.md](../adr/0011-one-lock-serialises-every-deploy-path.md) | 2026-11-20 | 1 | 1 | `scripts/lib/tree_lock.py` (2026-11-26) |
-| [adr/0009-networkpolicy-default-deny-ingress.md](../adr/0009-networkpolicy-default-deny-ingress.md) | 2026-11-25 | 1 | 1 | `k8s/roles/netpol-baseline/defaults/main.yml` (2026-12-25) |
-| [adr/0018-the-repository-stays-public-and-ci-stays-hosted.md](../adr/0018-the-repository-stays-public-and-ci-stays-hosted.md) | 2026-11-26 | 2 | 1 | `tests/repo/census_rows/test_census_rows_workflows.py` (2026-12-24) |
-| [adr/0050-the-vault-connector-route-admits-only-anthropics-egress.md](../adr/0050-the-vault-connector-route-admits-only-anthropics-egress.md) | 2026-12-11 | 1 | 1 | `k8s/roles/vault-mcp/builder.py` (2026-12-24) |
-| [services/media/configarr-anime-profile.md](../services/media/configarr-anime-profile.md) | 2026-12-17 | 4 | 1 | `k8s/roles/configarr/CLAUDE.md` (2026-12-25) |
-| [services/artifacts-star-list.md](../services/artifacts-star-list.md) | 2026-12-22 | 1 | 1 | `k8s/roles/artifacts/CLAUDE.md` (2026-12-25) |
-| [services/games/valheim-modding.md](../services/games/valheim-modding.md) | 2026-12-22 | 1 | 1 | `k8s/roles/valheim/CLAUDE.md` (2026-12-24) |
-| [adr/0021-the-host-package-builder-trusts-master-plus-green-ci.md](../adr/0021-the-host-package-builder-trusts-master-plus-green-ci.md) | 2026-12-23 | 5 | 1 | `hosts/lib/checkout_sync.py` (2026-12-25) |
-| [adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) | 2026-12-23 | 3 | 1 | `hosts/components/k3s-server/component.yml` (2026-12-25) |
-| [how-the-lab-fits-together.md](../how-the-lab-fits-together.md) | 2026-12-23 | 1 | 1 | `CLAUDE.md` (2026-12-25) |
-| [services/games/game-stats-internals.md](../services/games/game-stats-internals.md) | 2026-12-23 | 4 | 1 | `scripts/renderer/tests/manifests/test_renderer_game_stats_restart.py` (2026-12-25) |
-| [adr/0007-backup-tiering-r2-daily-b2-weekly.md](../adr/0007-backup-tiering-r2-daily-b2-weekly.md) | 2026-12-24 | 4 | 1 | `docs/recovery/break-glass.md` (2026-12-25) |
-| [edge/crowdsec-waf-record.md](../edge/crowdsec-waf-record.md) | 2026-12-24 | 8 | 1 | `k8s/roles/authelia/builder.py` (2026-12-25) |
-| [edge/traefik-plugins-and-startup.md](../edge/traefik-plugins-and-startup.md) | 2026-12-24 | 11 | 1 | `k8s/roles/traefik/defaults/main.yml` (2026-12-25) |
-| [services/zigbee2mqtt-bulb-routes.md](../services/zigbee2mqtt-bulb-routes.md) | 2026-12-24 | 1 | 1 | `scripts/diagnostics/probe.py` (2026-12-25) |
-| [adr/0017-the-tree-lock-guards-the-tree-not-the-cluster.md](../adr/0017-the-tree-lock-guards-the-tree-not-the-cluster.md) | 2026-11-20 | 0 | 0 | — |
-| [adr/0004-authelia-is-the-single-sign-on-layer.md](../adr/0004-authelia-is-the-single-sign-on-layer.md) | 2026-12-02 | 0 | 0 | — |
-| [services/media/jellyfin-attachment-latency.md](../services/media/jellyfin-attachment-latency.md) | 2026-12-02 | 0 | 0 | — |
-| [adr/0047-the-vault-connector-may-add-notes-but-not-change-them.md](../adr/0047-the-vault-connector-may-add-notes-but-not-change-them.md) | 2026-12-07 | 1 | 0 | — |
-| [adr/0049-the-vault-connector-may-replace-a-section-and-move-a-note.md](../adr/0049-the-vault-connector-may-replace-a-section-and-move-a-note.md) | 2026-12-07 | 1 | 0 | — |
-| [adr/0005-traefik-is-the-edge-with-ingressroute-crds.md](../adr/0005-traefik-is-the-edge-with-ingressroute-crds.md) | 2026-12-17 | 0 | 0 | — |
-| [adr/0013-daniel-pi-stays-on-docker.md](../adr/0013-daniel-pi-stays-on-docker.md) | 2026-12-23 | 0 | 0 | — |
-| [adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md](../adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md) | 2026-12-24 | 2 | 0 | — |
-| [adr/0046-python-builders-render-the-cluster-manifests.md](../adr/0046-python-builders-render-the-cluster-manifests.md) | 2026-12-24 | 2 | 0 | — |
-| [adr/0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md](../adr/0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md) | 2026-12-24 | 2 | 0 | — |
-| [recovery/vaultwarden-move.md](../recovery/vaultwarden-move.md) | 2026-12-24 | 1 | 0 | — |
-| [adr/0003-sops-with-age-for-secrets-at-rest.md](../adr/0003-sops-with-age-for-secrets-at-rest.md) | 2026-12-25 | 5 | 0 | — |
-| [adr/0014-kopia-retired-longhorn-owns-the-b2-credentials.md](../adr/0014-kopia-retired-longhorn-owns-the-b2-credentials.md) | 2026-12-25 | 3 | 0 | — |
-| [adr/0022-the-cluster-decrypts-its-own-file-with-its-own-key.md](../adr/0022-the-cluster-decrypts-its-own-file-with-its-own-key.md) | 2026-12-25 | 4 | 0 | — |
-| [adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md](../adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md) | 2026-12-25 | 18 | 0 | — |
-| [adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md) | 2026-12-25 | 1 | 0 | — |
-| [adr/0053-each-secret-has-one-file-encrypted-to-its-readers.md](../adr/0053-each-secret-has-one-file-encrypted-to-its-readers.md) | 2026-12-25 | 3 | 0 | — |
-| [adr/background/longhorn-backup-tiering.md](../adr/background/longhorn-backup-tiering.md) | 2026-12-25 | 15 | 0 | — |
-| [adr/background/networkpolicy-default-deny.md](../adr/background/networkpolicy-default-deny.md) | 2026-12-25 | 4 | 0 | — |
-| [adr/index.md](../adr/index.md) | 2026-12-25 | 4 | 0 | — |
-| [claude/claude-shell-permissions.md](../claude/claude-shell-permissions.md) | 2026-12-25 | 9 | 0 | — |
-| [claude/claude-tooling.md](../claude/claude-tooling.md) | 2026-12-25 | 89 | 0 | — |
-| [claude/review/failure-classes.md](../claude/review/failure-classes.md) | 2026-12-25 | 24 | 0 | — |
-| [claude/sessions/claude-agent-user.md](../claude/sessions/claude-agent-user.md) | 2026-12-25 | 70 | 0 | — |
-| [claude/sessions/claude-code-rc-caps.md](../claude/sessions/claude-code-rc-caps.md) | 2026-12-25 | 12 | 0 | — |
-| [claude/sessions/claude-memory-sync.md](../claude/sessions/claude-memory-sync.md) | 2026-12-25 | 5 | 0 | — |
-| [claude/sessions/issue-claiming-and-fanout.md](../claude/sessions/issue-claiming-and-fanout.md) | 2026-12-25 | 46 | 0 | — |
-| [deploy/ci/ci-throughput.md](../deploy/ci/ci-throughput.md) | 2026-12-25 | 47 | 0 | — |
-| [deploy/deploying.md](../deploy/deploying.md) | 2026-12-25 | 21 | 0 | — |
-| [deploy/flux-deploy-plane.md](../deploy/flux-deploy-plane.md) | 2026-12-25 | 93 | 0 | — |
-| [deploy/homelab-render.md](../deploy/homelab-render.md) | 2026-12-25 | 82 | 0 | — |
-| [deploy/host-packages.md](../deploy/host-packages.md) | 2026-12-25 | 60 | 0 | — |
-| [deploy/landing/landing.md](../deploy/landing/landing.md) | 2026-12-25 | 57 | 0 | — |
-| [deploy/secret-rotation.md](../deploy/secret-rotation.md) | 2026-12-25 | 24 | 0 | — |
-| [edge/authelia-sessions-and-crowdsec-init.md](../edge/authelia-sessions-and-crowdsec-init.md) | 2026-12-25 | 15 | 0 | — |
-| [hosts/host-baseline-record.md](../hosts/host-baseline-record.md) | 2026-12-25 | 26 | 0 | — |
-| [hosts/hypervisor-libvirt-internals.md](../hosts/hypervisor-libvirt-internals.md) | 2026-12-25 | 12 | 0 | — |
-| [hosts/k3s-node-plane-crons-and-incidents.md](../hosts/k3s-node-plane-crons-and-incidents.md) | 2026-12-25 | 17 | 0 | — |
-| [hosts/pi-host-tuning-record.md](../hosts/pi-host-tuning-record.md) | 2026-12-25 | 29 | 0 | — |
-| [hosts/security-tools.md](../hosts/security-tools.md) | 2026-12-25 | 10 | 0 | — |
-| [index.md](../index.md) | 2026-12-25 | 3 | 0 | — |
-| [monitoring/alerting/alert-plane-rules.md](../monitoring/alerting/alert-plane-rules.md) | 2026-12-25 | 44 | 0 | — |
-| [monitoring/alerting/alert-runbooks.md](../monitoring/alerting/alert-runbooks.md) | 2026-12-25 | 31 | 0 | — |
-| [monitoring/alerting/autofix-bridge-actuators.md](../monitoring/alerting/autofix-bridge-actuators.md) | 2026-12-25 | 5 | 0 | — |
-| [monitoring/alerting/healthchecks-io-deadman.md](../monitoring/alerting/healthchecks-io-deadman.md) | 2026-12-25 | 14 | 0 | — |
-| [monitoring/observability/loki-homelab-pipelines.md](../monitoring/observability/loki-homelab-pipelines.md) | 2026-12-25 | 11 | 0 | — |
-| [monitoring/observability/monitor-bridge-checks.md](../monitoring/observability/monitor-bridge-checks.md) | 2026-12-25 | 48 | 0 | — |
-| [monitoring/observability/monitor-bridge-internals.md](../monitoring/observability/monitor-bridge-internals.md) | 2026-12-25 | 45 | 0 | — |
-| [monitoring/observability/observability-dashboards.md](../monitoring/observability/observability-dashboards.md) | 2026-12-25 | 19 | 0 | — |
-| [recovery/break-glass.md](../recovery/break-glass.md) | 2026-12-25 | 52 | 0 | — |
-| [recovery/host-bring-up.md](../recovery/host-bring-up.md) | 2026-12-25 | 21 | 0 | — |
-| [recovery/k3s-etcd-restore.md](../recovery/k3s-etcd-restore.md) | 2026-12-25 | 13 | 0 | — |
-| [recovery/longhorn-disaster-recovery.md](../recovery/longhorn-disaster-recovery.md) | 2026-12-25 | 22 | 0 | — |
-| [repo/renovate/renovate-agent-bounds-and-digest.md](../repo/renovate/renovate-agent-bounds-and-digest.md) | 2026-12-25 | 43 | 0 | — |
-| [services/airflow-warehouse.md](../services/airflow-warehouse.md) | 2026-12-25 | 8 | 0 | — |
-| [services/homepage-widgets-and-layout.md](../services/homepage-widgets-and-layout.md) | 2026-12-25 | 26 | 0 | — |
-| [services/media/prowlarr-deploy-and-sizing.md](../services/media/prowlarr-deploy-and-sizing.md) | 2026-12-25 | 8 | 0 | — |
+| [This Docs Site](../adr/0001-mkdocs-site-with-generated-reference.md) | 2026-12-26 | 0 | 0 | — |
+| [k3s Runs the Cluster](../adr/0002-k3s-over-docker-compose-for-the-cluster-nodes.md) | 2026-12-26 | 0 | 0 | — |
+| [Secrets Encrypted in Git](../adr/0003-sops-with-age-for-secrets-at-rest.md) | 2026-12-26 | 5 | 0 | — |
+| [Authelia for Every Login](../adr/0004-authelia-is-the-single-sign-on-layer.md) | 2026-12-26 | 0 | 0 | — |
+| [Traefik as the Web Entry Point](../adr/0005-traefik-is-the-edge-with-ingressroute-crds.md) | 2026-12-26 | 2 | 0 | — |
+| [Longhorn for Cluster Storage](../adr/0006-longhorn-for-cluster-storage.md) | 2026-12-26 | 1 | 0 | — |
+| [Daily Backups to R2, Weekly to B2](../adr/0007-backup-tiering-r2-daily-b2-weekly.md) | 2026-12-26 | 3 | 0 | — |
+| [16 MiB Longhorn Blocks](../adr/0008-16-mib-longhorn-blocks.md) | 2026-12-26 | 1 | 0 | — |
+| [Pods Refuse Traffic by Default](../adr/0009-networkpolicy-default-deny-ingress.md) | 2026-12-26 | 1 | 0 | — |
+| [A Homemade Deployer over Argo CD and Flux](../adr/0010-pull-based-gitops-over-argo-and-flux.md) | 2026-12-26 | 0 | 0 | — |
+| [One Lock for Every Git Tree Write](../adr/0011-one-lock-serialises-every-deploy-path.md) | 2026-12-26 | 0 | 0 | — |
+| [A Deploy Waits for Healthy Pods](../adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md) | 2026-12-26 | 5 | 0 | — |
+| [daniel-pi on Docker](../adr/0013-daniel-pi-stays-on-docker.md) | 2026-12-26 | 0 | 0 | — |
+| [Longhorn Replaces Kopia for Backups](../adr/0014-kopia-retired-longhorn-owns-the-b2-credentials.md) | 2026-12-26 | 0 | 0 | — |
+| [Diagrams Drawn in D2](../adr/0015-d2-for-hand-authored-diagrams.md) | 2026-12-26 | 0 | 0 | — |
+| [Code Scanning on Default Setup](../adr/0016-code-scanning-stays-on-default-setup.md) | 2026-12-26 | 2 | 0 | — |
+| [Separate Locks for the Tree and Each Service](../adr/0017-the-tree-lock-guards-the-tree-not-the-cluster.md) | 2026-12-26 | 0 | 0 | — |
+| [CI Only on GitHub's Runners](../adr/0018-the-repository-stays-public-and-ci-stays-hosted.md) | 2026-12-26 | 1 | 0 | — |
+| [Fact Checks Cover Only the Repo](../adr/0019-fact-support-stops-at-the-repo-store.md) | 2026-12-26 | 2 | 0 | — |
+| [Flux Deploys the Cluster](../adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md) | 2026-12-26 | 7 | 0 | — |
+| [What the Host Package Builder Trusts](../adr/0021-the-host-package-builder-trusts-master-plus-green-ci.md) | 2026-12-26 | 4 | 0 | — |
+| [The Cluster Decrypts Its Own Secrets](../adr/0022-the-cluster-decrypts-its-own-file-with-its-own-key.md) | 2026-12-26 | 2 | 0 | — |
+| [Fact Checks Are a Notice on Each Change](../adr/0023-fact-support-is-a-diff-notice.md) | 2026-12-26 | 3 | 0 | — |
+| [Code Scanning Is Off](../adr/0024-code-scanning-is-off.md) | 2026-12-26 | 3 | 0 | — |
+| [How k3s Is Upgraded and Restarted](../adr/0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md) | 2026-12-26 | 4 | 0 | — |
+| [One Alert System](../adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md) | 2026-12-26 | 3 | 0 | — |
+| [Claude Batches Run on the Hosts](../adr/0027-fanout-batches-stay-on-host-cgroups.md) | 2026-12-26 | 5 | 0 | — |
+| [A Limited Jinja for Templates](../adr/0028-the-renderer-supports-a-closed-jinja-subset.md) | 2026-12-26 | 7 | 0 | — |
+| [Each Host Has Its Own Package](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md) | 2026-12-26 | 9 | 0 | — |
+| [The Ansible Folder Is Renamed](../adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md) | 2026-12-26 | 14 | 0 | — |
+| [One Check per Kind of Fact](../adr/0031-each-kind-of-fact-has-one-stateless-detector.md) | 2026-12-26 | 4 | 0 | — |
+| [Heavy CI Jobs May Run in the Cluster](../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md) | 2026-12-26 | 2 | 0 | — |
+| [Game Servers Are Started from the Deploy Page](../adr/0033-game-server-replicas-are-runtime-state.md) | 2026-12-26 | 3 | 0 | — |
+| [A GitHub API Budget per Session](../adr/0034-github-quota-is-budgeted-per-session-in-the-wrappers.md) | 2026-12-26 | 2 | 0 | — |
+| [No Turn Limit for Two Claude Agents](../adr/0035-skeptic-and-implementer-carry-no-maxturns.md) | 2026-12-26 | 2 | 0 | — |
+| [Pull Requests Run Only Affected Tests](../adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md) | 2026-12-26 | 6 | 0 | — |
+| [The Renderer Keeps Jinja](../adr/0037-the-renderer-keeps-jinja-after-ansible.md) | 2026-12-26 | 3 | 0 | — |
+| [Design Checks While Writing Code](../adr/0038-design-is-checked-where-code-is-written.md) | 2026-12-26 | 5 | 0 | — |
+| [How Scripts Import Each Other](../adr/0039-scripts-is-installed-in-place.md) | 2026-12-26 | 10 | 0 | — |
+| [Checks for Dead and Copied Code](../adr/0040-dead-names-copied-tests-and-unused-parameters-are-gated.md) | 2026-12-26 | 8 | 0 | — |
+| [Locked Backup Buckets](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) | 2026-12-26 | 3 | 0 | — |
+| [Variables Live with What They Describe](../adr/0042-each-variable-lives-with-what-it-describes.md) | 2026-12-26 | 8 | 0 | — |
+| [Claude Can Read the Obsidian Vault](../adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md) | 2026-12-26 | 2 | 0 | — |
+| [Docs Folders Match the Sidebar](../adr/0044-docs-pages-live-in-directories-that-mirror-the-nav.md) | 2026-12-26 | 5 | 0 | — |
+| [Services Need a Login by Default](../adr/0045-a-routed-service-is-gated-unless-it-records-why-not.md) | 2026-12-26 | 3 | 0 | — |
+| [Python Builds the Cluster Manifests](../adr/0046-python-builders-render-the-cluster-manifests.md) | 2026-12-26 | 2 | 0 | — |
+| [Claude May Add Vault Notes](../adr/0047-the-vault-connector-may-add-notes-but-not-change-them.md) | 2026-12-26 | 1 | 0 | — |
+| [zot Serves Container Images](../adr/0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md) | 2026-12-26 | 3 | 0 | — |
+| [Claude May Edit and Move Vault Notes](../adr/0049-the-vault-connector-may-replace-a-section-and-move-a-note.md) | 2026-12-26 | 1 | 0 | — |
+| [Only Anthropic Reaches the Vault Connector](../adr/0050-the-vault-connector-route-admits-only-anthropics-egress.md) | 2026-12-26 | 1 | 0 | — |
+| [How Design Findings Are Graded](../adr/0051-a-design-finding-is-graded-by-what-leaving-it-costs.md) | 2026-12-26 | 4 | 0 | — |
+| [daniel-pi Runs WireGuard Without Docker](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md) | 2026-12-26 | 1 | 0 | — |
+| [Each Secret Has Its Own File](../adr/0053-each-secret-has-one-file-encrypted-to-its-readers.md) | 2026-12-26 | 3 | 0 | — |
+| [Longhorn Backup Tiers](../adr/background/longhorn-backup-tiering.md) | 2026-12-26 | 14 | 0 | — |
+| [Network Rules Between Pods](../adr/background/networkpolicy-default-deny.md) | 2026-12-26 | 6 | 0 | — |
+| [Lessons from Fencing the Pods](../adr/background/networkpolicy-slice-answers.md) | 2026-12-26 | 2 | 0 | — |
+| [Renderer Options Compared](../adr/background/renderer-options-comparison.md) | 2026-12-26 | 1 | 0 | — |
+| [Where Variables Live](../adr/background/variable-layout-migration.md) | 2026-12-26 | 12 | 0 | — |
+| [All Decisions](../adr/index.md) | 2026-12-26 | 6 | 0 | — |
+| [Shell Permissions](../claude/claude-shell-permissions.md) | 2026-12-26 | 7 | 0 | — |
+| [Claude Tools in This Repo](../claude/claude-tooling.md) | 2026-12-26 | 85 | 0 | — |
+| [Checking Facts in Instruction Files](../claude/fact-status.md) | 2026-12-26 | 13 | 0 | — |
+| [Recurring Failure Classes](../claude/review/failure-classes.md) | 2026-12-26 | 22 | 0 | — |
+| [Claude Code Harness Articles](../claude/review/harness-articles-2026-12-09.md) | 2026-12-26 | 3 | 0 | — |
+| [Opus 5.6 Article](../claude/review/opus-5-6-article-2026-12-21.md) | 2026-12-26 | 1 | 0 | — |
+| [From Production Signals to Findings](../claude/review/production-backprop.md) | 2026-12-26 | 12 | 0 | — |
+| [Measuring the Fan-Out Reviewer](../claude/review/reviewer-eval.md) | 2026-12-26 | 7 | 0 | — |
+| [Claude's Own User Account](../claude/sessions/claude-agent-user.md) | 2026-12-26 | 70 | 0 | — |
+| [Claude Code Services on the Hosts](../claude/sessions/claude-code-host-units.md) | 2026-12-26 | 72 | 0 | — |
+| [Memory Limits for Claude Sessions](../claude/sessions/claude-code-rc-caps.md) | 2026-12-26 | 13 | 0 | — |
+| [Copying Claude's Memory Files](../claude/sessions/claude-memory-sync.md) | 2026-12-26 | 5 | 0 | — |
+| [Claiming Issues and Fan-Out](../claude/sessions/issue-claiming-and-fanout.md) | 2026-12-26 | 45 | 0 | — |
+| [CI Speed and Limits](../deploy/ci/ci-throughput.md) | 2026-12-26 | 40 | 0 | — |
+| [GitHub API Quota](../deploy/ci/github-quota.md) | 2026-12-26 | 9 | 0 | — |
+| [Deploying a Change](../deploy/deploying.md) | 2026-12-26 | 21 | 0 | — |
+| [How Flux Deploys](../deploy/flux-deploy-plane.md) | 2026-12-26 | 95 | 0 | — |
+| [Rendering Manifests](../deploy/homelab-render.md) | 2026-12-26 | 81 | 0 | — |
+| [Host Packages](../deploy/host-packages.md) | 2026-12-26 | 62 | 0 | — |
+| [The Deploy Page](../deploy/landing/deploy-page.md) | 2026-12-26 | 39 | 0 | — |
+| [How Landing Is Built](../deploy/landing/landing-architecture.md) | 2026-12-26 | 32 | 0 | — |
+| [Landing a Pull Request](../deploy/landing/landing.md) | 2026-12-26 | 59 | 0 | — |
+| [Secret Rotation](../deploy/secret-rotation.md) | 2026-12-26 | 24 | 0 | — |
+| [Authelia Sessions and Second Factors](../edge/authelia-sessions-and-crowdsec-init.md) | 2026-12-26 | 13 | 0 | — |
+| [CrowdSec Firewall](../edge/crowdsec-waf-record.md) | 2026-12-26 | 7 | 0 | — |
+| [External Dependencies](../edge/external-dependencies.md) | 2026-12-26 | 10 | 0 | — |
+| [Pi-hole DNS](../edge/pihole-dns-continuity-record.md) | 2026-12-26 | 4 | 0 | — |
+| [Traefik Plugins and Startup](../edge/traefik-plugins-and-startup.md) | 2026-12-26 | 9 | 0 | — |
+| [Private Access with WireGuard](../edge/wireguard-private-homelab-access.md) | 2026-12-26 | 2 | 0 | — |
+| [What Every Host Runs](../hosts/host-baseline-record.md) | 2026-12-26 | 19 | 0 | — |
+| [Virtual Machines on daniel-server](../hosts/hypervisor-libvirt-internals.md) | 2026-12-26 | 10 | 0 | — |
+| [k3s Backups and Checks on the Hosts](../hosts/k3s-node-plane-crons-and-incidents.md) | 2026-12-26 | 18 | 0 | — |
+| [Raspberry Pi Tuning](../hosts/pi-host-tuning-record.md) | 2026-12-26 | 13 | 0 | — |
+| [Security Tools](../hosts/security-tools.md) | 2026-12-26 | 11 | 0 | — |
+| [How the Lab Fits Together](../how-the-lab-fits-together.md) | 2026-12-26 | 0 | 0 | — |
+| [Homelab Docs](../index.md) | 2026-12-26 | 3 | 0 | — |
+| [Alert Rules](../monitoring/alerting/alert-plane-rules.md) | 2026-12-26 | 47 | 0 | — |
+| [Alert Runbooks](../monitoring/alerting/alert-runbooks.md) | 2026-12-26 | 33 | 0 | — |
+| [Automatic Fixes](../monitoring/alerting/autofix-bridge-actuators.md) | 2026-12-26 | 5 | 0 | — |
+| [Healthchecks.io Missed-Run Alerts](../monitoring/alerting/healthchecks-io-deadman.md) | 2026-12-26 | 13 | 0 | — |
+| [Uptime Robot Monitors](../monitoring/alerting/uptime-robot-monitors.md) | 2026-12-26 | 7 | 0 | — |
+| [Log Filtering and Redaction](../monitoring/observability/loki-homelab-pipelines.md) | 2026-12-26 | 11 | 0 | — |
+| [Monitor Bridge Checks](../monitoring/observability/monitor-bridge-checks.md) | 2026-12-26 | 23 | 0 | — |
+| [How Monitor Bridge Works](../monitoring/observability/monitor-bridge-internals.md) | 2026-12-26 | 44 | 0 | — |
+| [Dashboards and Telemetry](../monitoring/observability/observability-dashboards.md) | 2026-12-26 | 19 | 0 | — |
+| [Break Glass](../recovery/break-glass.md) | 2026-12-26 | 52 | 0 | — |
+| [Longhorn Restore Drill](../recovery/drills/longhorn-restore-drill-record.md) | 2026-12-26 | 23 | 0 | — |
+| [Volume Revert Timing](../recovery/drills/volume-revert-drill-and-sizing.md) | 2026-12-26 | 3 | 0 | — |
+| [Volume Snapshots and Rollback](../recovery/drills/volume-snapshot-drills.md) | 2026-12-26 | 10 | 0 | — |
+| [Setting Up a New Host](../recovery/host-bring-up.md) | 2026-12-26 | 21 | 0 | — |
+| [Restoring the k3s Control Plane](../recovery/k3s-etcd-restore.md) | 2026-12-26 | 13 | 0 | — |
+| [Longhorn Disaster Recovery](../recovery/longhorn-disaster-recovery.md) | 2026-12-26 | 23 | 0 | — |
+| [A Lost Phone or Computer](../recovery/lost-device.md) | 2026-12-26 | 0 | 0 | — |
+| [Upgrading k3s](../recovery/upgrades/k3s-upgrade.md) | 2026-12-26 | 23 | 0 | — |
+| [Upgrading Longhorn](../recovery/upgrades/longhorn-upgrade.md) | 2026-12-26 | 17 | 0 | — |
+| [Moving a Password Vault](../recovery/vaultwarden-move.md) | 2026-12-26 | 1 | 0 | — |
+| [Python Code Organization](../repo/python-code-organization.md) | 2026-12-26 | 46 | 0 | — |
+| [Renovate Agent](../repo/renovate/renovate-agent-bounds-and-digest.md) | 2026-12-26 | 42 | 0 | — |
+| [Airflow Warehouse](../services/airflow-warehouse.md) | 2026-12-26 | 7 | 0 | — |
+| [Starred Artifacts](../services/artifacts-star-list.md) | 2026-12-26 | 1 | 0 | — |
+| [code-server Image and Storage](../services/code-server-image-and-volumes.md) | 2026-12-26 | 4 | 0 | — |
+| [Email to RSS](../services/email-to-rss.md) | 2026-12-26 | 3 | 0 | — |
+| [Game Stats](../services/games/game-stats-internals.md) | 2026-12-26 | 5 | 0 | — |
+| [Restoring Terraria](../services/games/terraria-restore.md) | 2026-12-26 | 7 | 0 | — |
+| [Valheim Mods](../services/games/valheim-modding.md) | 2026-12-26 | 2 | 0 | — |
+| [Headlamp Plugins and Login](../services/headlamp-oidc-and-plugins.md) | 2026-12-26 | 10 | 0 | — |
+| [Homelab MCP Server Deploys](../services/homelab-mcp-deploy-path.md) | 2026-12-26 | 4 | 0 | — |
+| [Homepage Widgets and Layout](../services/homepage-widgets-and-layout.md) | 2026-12-26 | 26 | 0 | — |
+| [Karakeep Image](../services/karakeep-image-and-prepull-record.md) | 2026-12-26 | 11 | 0 | — |
+| [Configarr Anime Profile](../services/media/configarr-anime-profile.md) | 2026-12-26 | 4 | 0 | — |
+| [Why Jellyfin Playback Starts Slowly](../services/media/jellyfin-attachment-latency.md) | 2026-12-26 | 0 | 0 | — |
+| [Jellyfin Plugins](../services/media/jellyfin-plugins.md) | 2026-12-26 | 5 | 0 | — |
+| [Prowlarr and FlareSolverr](../services/media/prowlarr-deploy-and-sizing.md) | 2026-12-26 | 5 | 0 | — |
+| [qBittorrent VPN and Settings](../services/media/qbittorrent-vpn-and-prefs.md) | 2026-12-26 | 7 | 0 | — |
+| [n8n Community Packages](../services/n8n-community-packages.md) | 2026-12-26 | 3 | 0 | — |
+| [Sports Analytics](../services/sports-analytics.md) | 2026-12-26 | 9 | 0 | — |
+| [Why Bedroom Bulb Commands Fail](../services/zigbee2mqtt-bulb-routes.md) | 2026-12-26 | 1 | 0 | — |
+| [Why Zigbee2MQTT Restarts](../services/zigbee2mqtt-restarts.md) | 2026-12-26 | 2 | 0 | — |
