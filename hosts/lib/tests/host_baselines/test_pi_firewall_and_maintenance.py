@@ -1,7 +1,7 @@
 """The Pi's last three `initial_setup` subjects as packaged components.
 
-`integrity-scans`, `postfix`, `accounting`, `host-maintenance` and `ssh-firewall`, with
-the Pi package's own ufw rules, replace initial_setup's scans, mail, accounting, maintenance crons and ufw
+`integrity-scans`, `accounting`, `host-maintenance` and `ssh-firewall`, with
+the Pi package's own ufw rules, replace initial_setup's scans, accounting, maintenance crons and ufw
 tasks on daniel-pi. These tests hold what the move must keep: rkhunter runs without AIDE and
 downloads nothing, the weekly reboot refuses after a failed validation, and reconcile adopts the
 Pi's Ansible-era firewall rules in place. `test_shared_host_baseline.py` holds the timers, the
@@ -50,13 +50,6 @@ def test_the_rkhunter_scan_downloads_no_data_files(package):
     assert "ExecStart=/usr/lib/homelab/rkhunter-check\n" in unit
     assert "--update" not in unit
     assert "WEB_CMD" not in _text(package, "/etc/rkhunter.conf.local")
-
-
-def test_the_postfix_and_sysstat_edits_restart_their_daemon(package):
-    assert package.activations["/etc/postfix/main.cf"] == "try-restart:postfix.service"
-    assert package.activations["/etc/default/sysstat"] == "try-restart:sysstat.service"
-    postfix = {e["line"] for e in package.lines if e["path"] == "/etc/postfix/main.cf"}
-    assert "inet_interfaces = loopback-only" in postfix
 
 
 def _reboot(package, tmp_path: Path, *, validate_failed: bool):

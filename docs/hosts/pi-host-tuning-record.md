@@ -21,7 +21,7 @@ task carry a tag it did not obviously belong to:
   config.txt path detection is `[gpu-mem, watchdog]`, so a scoped run still gets the facts it
   consumes.
 - `log2ram` also covers the log RAM-budget tasks — the journald cap, acct retention, the auditd
-  cap and its rotation cleanup, sysstat retention. They exist only because of the tmpfs.
+  cap and its rotation cleanup. They exist only because of the tmpfs.
 - `sd-health` and `recovery-health` each create `/etc/homelab/interim/`, so either tag alone
   stages its heartbeat's push-token file into a directory that exists.
 
@@ -116,8 +116,8 @@ bring it to about 93 MB, which leaves about 35 MB of headroom. That sum includes
 `wtmp`. From 2026-11-29 to 2026-12-03, Prometheus recorded at most 85 MB of `/var/log`
 use on daniel-pi, above the 80 MB that #10140's verify-by asks for.
 `test_the_whole_sd_copy_fits_under_the_log2ram_boot_guard` in
-`hosts/lib/tests/host_baselines/test_pi_log_tmpfs.py` sums the journal, pacct, auditd and
-sysstat caps and the measured rest of the tree against `SIZE`.
+`hosts/lib/tests/host_baselines/test_pi_log_tmpfs.py` sums the journal, pacct and
+auditd caps and the measured rest of the tree against `SIZE`.
 
 **A smaller archive size needs a one-time vacuum by hand.** journald never resizes an archive
 it has written. It deletes the oldest only once `SystemMaxFiles` newer ones exist, so the
@@ -175,9 +175,14 @@ of 13.02 on 2026-11-10 is the exception: the daemon ran and the Pi stayed up.
 
 On 2026-11-25 the file times on the card show the sequence. `apt-daily-upgrade` started at
 05:27:21, the kernel removal ran from 05:29 to 05:39, and `/var/mail/root` was last written at
-05:53:32. The daemon mails root before it reboots the board (`admin` in `watchdog.conf(5)`).
-Only root can read that mail, and nobody has read it. To read it on the Pi, run
-`sudo tail -20 /var/mail/root`.
+05:53:32. The daemon mails root before one of its own tests reboots the board (`admin` in
+`watchdog.conf(5)`), but only on a host with a mail server, and the Pi has none since the purge
+of postfix. With the load tests off, two tests can still do that: a failed write to
+`/dev/watchdog`, and a file table too full to open `/proc/uptime`. The daemon also logs the
+reason, but `/var/log` is a tmpfs and the reset loses it. So `homelab-pi-watchdog-log.service`
+follows the daemon's errors into `/var/lib/pi-health/watchdog.log` on the card, and
+`PiWatchdogFailed` fires for the day after such a reboot. A hung kernel or a dead daemon never
+sent mail. To read the old mail on the Pi, run `sudo tail -20 /var/mail/root`.
 
 A watchdog reboot in the middle of a kernel install can leave the Pi unable to boot. On
 2026-11-24 the install wrote the initial RAM disk image at 05:45 and the boot firmware at
@@ -324,9 +329,8 @@ The caps themselves, set when the tmpfs was 81% full on 2026-06-11:
   `/var/log/unattended-upgrades`. With the drop-in, a reset loses only what the run wrote
   since it started.
 - auditd is capped to a 12 MB ceiling. Its free-space thresholds have their own section below.
-- `HISTORY=2` cuts sysstat's shipped 7 days — 18 sa/sar files, 9.9 MB — to 2.
 
-**Every cap here is a cap, never a disable.** `sar`, `lastcomm` and `ausearch` each have a
+**Every cap here is a cap, never a disable.** `lastcomm` and `ausearch` each have a
 triage row in `docs/hosts/security-tools.md`, so a census that finds no machine consumer has not
 found that nothing reads them.
 
@@ -910,5 +914,5 @@ Pi ships no notice-level journal line to Loki. #9926 tracks that gap.
 
 ## See also
 
-- [Security tools](security-tools.md) — the triage rows for `sar`, `lastcomm` and `ausearch`,
+- [Security tools](security-tools.md) — the triage rows for `lastcomm` and `ausearch`,
   whose retention the log RAM budget caps.

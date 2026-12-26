@@ -1,0 +1,24 @@
+# Shipped by homelab-daniel-pi with its enable link.
+#
+# Follows the watchdog daemon's errors into a file on the SD card. The daemon logs why it reboots
+# the board, then resets it about 6 seconds later, and the journal is on log2ram's tmpfs. The daemon
+# syncs the card before the reset, so the line in this file survives. pi-watchdog-health reports it
+# after the boot.
+[Unit]
+Description=Keep the Pi watchdog daemon's errors across a reset
+# A follower started before log2ram mounts /var/log would watch the directory under the mount.
+After=log2ram.service
+
+[Service]
+# journald stores notice and above (MaxLevelStore=notice); this covers journalctl's stderr.
+SyslogLevel=notice
+User={{ sys_user }}
+SupplementaryGroups=adm
+StateDirectory=pi-health
+# The shell opens the file as User=; StandardOutput=append: would create it owned by root.
+ExecStart=/bin/sh -c 'exec /usr/bin/journalctl -f -q -n 0 -p err -t watchdog -o short-iso >>/var/lib/pi-health/watchdog.log'
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

@@ -15,7 +15,6 @@
   - `claude-guardrail-ack`: it posts only a change that no `.deb` md5, `main` dotfiles render or quiet settings key explains. A failed post retries next run.
   - `claude-dotfiles-mirror`: it records a tag only when the operator's key signed it and it descends from the last record.
   - `claude-config-render`: it renders only the verified commit, a refused publish keeps the last version, and no session starts without its file.
-  - `claude-weekly-summary`: one post per ISO week; a week already posted posts nothing, and a failed post records nothing.
   - `claude-update`: it runs once a week for at most 5 minutes, a failed run leaves the launcher on the version it found, and daniel-server updates only after a good run on daniel-box.
   - `sync-artifacts`: only on the artifacts node, one run at a time, deleting only what the peer already deleted.
   - `claude-memory-sync`: one-way and read-only at the target, skipped while the source `MEMORY.md` is empty.
@@ -273,21 +272,6 @@ does, the reasons and the tests that hold it. Read a unit's section there before
   `claude-config-render.prom`, which says that the timer runs, not that the newest tag is published.
 - **Next-run review:** compare `source.json` with the mirror's `verified.json`. A gap that outlasts a
   few runs means a held lock or a stage that fails a check.
-
-## Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
-
-- **Scope:** it reads the run records its config lists and posts one message about the ISO week before
-  its own. A new kind of record needs a reader in `READERS` and a row in
-  `hosts/components/claude-code/templates/claude-weekly-summary.json.j2`. Text a session or an alert wrote is defused
-  before it is posted
-  (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_mention_in_a_diagnosis_or_an_episode_is_defused`).
-- **Mode:** `claude_code_weekly_summary_enabled`.
-- **Authoritative sources:** triage's `runs/<episode>.json`, the Renovate agent's `runs.jsonl` and the
-  run's own `posted.json`.
-- **Abort valves:** a week already posted posts nothing, and a failed post records nothing
-  (`hosts/components/claude-code/tests/test_claude_weekly_summary.py::test_a_failed_post_reports_down_and_the_next_run_posts_again`).
-- **Evidence:** the post, `journalctl -t claude-weekly-summary` and `claude-weekly-summary.prom`.
-- **Next-run review:** read each post for an unreadable count or a harness problem.
 
 ## Autonomous-role contract (`claude-update`, the weekly update of the operator's Claude Code)
 

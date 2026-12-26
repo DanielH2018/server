@@ -207,36 +207,6 @@ Each result shows the user, process, timestamp, and whether the action succeeded
 
 ---
 
-## sysstat
-
-**What it does:** Collects system performance data on a schedule (CPU, memory, I/O, network) and stores historical records. Not a security tool directly, but useful for spotting anomalies — for example, unexpected I/O at 3 AM may indicate something scanning the disk.
-
-**Check historical data:**
-
-```bash
-# CPU usage history for today
-sar -u
-
-# Memory history
-sar -r
-
-# Disk I/O history
-sar -d
-
-# Network history
-sar -n DEV
-
-# Narrow to a time range
-sar -u 08:00:00 10:00:00
-
-# Query a past date (replace DD with day number)
-sar -u -f /var/log/sysstat/saDD
-```
-
-Historical data is stored in `/var/log/sysstat/`.
-
----
-
 ## acct (Process Accounting)
 
 **What it does:** Records every command executed on the system — who ran it, when, how long it ran, and how much CPU it used. Runs at the kernel level, so unlike bash history it cannot be cleared or disabled by a normal user.
@@ -301,7 +271,6 @@ sudo unattended-upgrade --dry-run --debug
 | `RkhunterScanFailed` | `sudo journalctl -t rkhunter-check --since -7d` and `/var/log/rkhunter.log` |
 | `AideCheckFailed` | `sudo journalctl -t aide-check --since -7d` |
 | Unusual commands run as root | `sudo lastcomm` |
-| Unusual I/O or CPU activity | `sar -d` / `sar -u` |
 | Failed SSH logins | `sudo grep -E 'Failed\|Invalid user\|Connection closed by authenticating' /var/log/auth.log` |
 | Auto-patch history | `sudo grep Install /var/log/unattended-upgrades/unattended-upgrades.log` |
 | Any security cron warning | `sudo grep -E 'rkhunter\|aide\|apt-autoremove\|dpkg-purge' /var/log/syslog` |

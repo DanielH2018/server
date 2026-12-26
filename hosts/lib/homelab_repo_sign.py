@@ -31,7 +31,10 @@ that reads the tree through the "other" bits.
 
 State, all under `SIGNER_DIR` (`/var/lib/homelab-signer`):
 
-  * `state.json`: the fingerprint that signed the published `Release`, and the last failure;
+  * `state.json`: the fingerprint that signed the published `Release`, the SHA-256 of
+    `index-cache.db`, and the last failure;
+  * `index-cache.db`: `apt-ftparchive`'s cache of each pool file's index row. It is disposable:
+    a run rebuilds one that is missing or does not match its recorded SHA-256;
   * `refused/<UTC time>/`: each refused `staged/` set, kept for the operator;
   * `homelab_repo.prom`: `homelab_repo_published_info{package,sha,version} 1` for the newest
     published version of each package, which the unit's `ExecStopPost=-+` line copies into
@@ -50,8 +53,10 @@ Run: /usr/bin/python3 homelab_repo_sign.py
 `--help` prints this text and exits 0.
 """
 
+import contextlib
 import email.utils
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -81,6 +86,8 @@ COMPONENT = "main"
 ARCHITECTURES = ("amd64", "arm64")
 VALID_SECONDS = 7 * 24 * 3600
 RESIGN_AFTER_SECONDS = 24 * 3600
+# Two of these and two uncached runs fit in the unit's TimeoutStartSec= of 10 minutes.
+CACHED_INDEX_SECONDS = 180
 
 _CHOSEN = re.compile(r"[0-9a-f]{12}")
 _PACKAGE = re.compile(r"homelab-[a-z0-9][a-z0-9.+-]*")
@@ -156,6 +163,8 @@ class Signer:
         self.incoming = self.signer_dir / "incoming"
         self.snapshots = self.repo / ".snapshots"
         self.dists = self.repo / "dists"
+        # Outside repo/, which homelab-apt-repo.service serves.
+        self.index_cache = self.signer_dir / "index-cache.db"
         self.state: dict = {}
         self.staged_fd: int | None = None
 
@@ -355,7 +364,10 @@ class Signer:
             )
             if target.parent != pool:
                 raise Refusal(f"{target.name} would land outside the pool")
-            if not target.exists():
+            if target.exists():
+                # The cache compares mtimes in whole seconds, so it can miss a replacement.
+                self.drop_index_cache()
+            else:
                 self.new_in_pool.append(target)
             write_textfile(target, copy.read_bytes())
             written.append(target)
@@ -448,18 +460,18 @@ class Signer:
         self.write_prom(suite)
 
     def write_indexes(self, suite: Path) -> None:
+        # Popped, so a run that fails part-way records no digest for the next one to trust.
+        if self.state.pop("index_cache", None) != self.index_cache_digest():
+            self.drop_index_cache()
         # apt-ftparchive dates the Release and sets Valid-Until to that moment plus ValidTime, so
         # they are VALID_SECONDS apart.
         for arch in ARCHITECTURES:
             binary = suite / COMPONENT / f"binary-{arch}"
             binary.mkdir(parents=True)
-            index = self._tool(
-                [self.apt_ftparchive, "--arch", arch, "packages", f"pool/{COMPONENT}"],
-                "index",
-                cwd=self.repo,
-            )
+            index = self.packages_index(arch)
             (binary / "Packages").write_bytes(index)
             (binary / "Packages.gz").write_bytes(gzip.compress(index, mtime=0))
+        self.state["index_cache"] = self.index_cache_digest()
         options = {
             "Origin": SUITE,
             "Label": SUITE,
@@ -474,6 +486,50 @@ class Signer:
             argv += ["-o", f"APT::FTPArchive::Release::{key}={value}"]
         release = self._tool([*argv, "release", "."], "index", cwd=suite)
         (suite / "Release").write_bytes(release)
+
+    def packages_index(self, arch: str) -> bytes:
+        """The `Packages` text for `arch`, the same bytes with the cache or without it."""
+        packages = ["--arch", arch, "packages", f"pool/{COMPONENT}"]
+        # Without AlwaysStat the tool serves a cached row for a file that changed under its name.
+        cache = [
+            "-o",
+            "APT::FTPArchive::AlwaysStat=true",
+            "--db",
+            str(self.index_cache),
+        ]
+        try:
+            proc = self.run(
+                [self.apt_ftparchive, *cache, *packages],
+                cwd=self.repo,
+                capture_output=True,
+                check=False,
+                timeout=CACHED_INDEX_SECONDS,
+            )
+            problem = proc.stderr.decode(errors="replace").strip()
+            # A cache the tool cannot open or write leaves its exit code at 0.
+            if proc.returncode == 0 and not problem:
+                return proc.stdout
+        except (OSError, subprocess.SubprocessError) as exc:
+            problem = f"{type(exc).__name__}: {exc}"
+        host_log(f"indexing {arch} without the cache: {problem}", stream=sys.stderr)
+        self.drop_index_cache()
+        return self._tool([self.apt_ftparchive, *packages], "index", cwd=self.repo)
+
+    def index_cache_digest(self) -> str | None:
+        """The cache file's SHA-256, or None when there is no readable cache.
+
+        apt-ftparchive does not detect a damaged cache: one flipped bit can change the index
+        under exit code 0, and a zeroed page can hang the tool.
+        """
+        try:
+            with open(self.index_cache, "rb") as handle:
+                return hashlib.file_digest(handle, "sha256").hexdigest()
+        except OSError:
+            return None
+
+    def drop_index_cache(self) -> None:
+        with contextlib.suppress(OSError):
+            self.index_cache.unlink(missing_ok=True)
 
     def sign(self, suite: Path, fingerprint: str) -> None:
         # The `!` makes gpg sign with that exact key, never a subkey or the second key in the home
