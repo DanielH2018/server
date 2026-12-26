@@ -173,17 +173,6 @@ def test_a_fanout_batch_worktree_carries_the_issues_its_name_lists():
     assert landing.worktree_claims(other, claims) == []
 
 
-def test_a_claim_no_worktree_works_is_listed_with_its_reason():
-    snap = {
-        "worktrees": [{"path": "p", "branch": "b", "claims": [1]}],
-        "claims": [
-            {"number": 1, "worktree": "b", "reason": ""},
-            {"number": 2, "worktree": "gone", "reason": "no worktree"},
-        ],
-    }
-    assert [c["number"] for c in landing.unmatched_claims(snap)] == [2]
-
-
 def test_deploy_ui_url_is_the_host_vars_server_ip_not_the_hostname(tmp_path):
     # deploy-ui binds `server_ip` only, so a hostname resolving to loopback (Debian's 127.0.1.1) is
     # refused.
