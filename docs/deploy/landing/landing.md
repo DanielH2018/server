@@ -584,8 +584,8 @@ the landing, and a re-run checks the new head. `--verdict-file <path>` writes `P
 the landing's result line and a `cause=` line, for a unit to hand on to the agent that started
 it (`land_lib/outcome.py:VerdictFile`). A landing
 that sets neither setting is unchanged, and `--any-author` lifts neither.
-`homelab-claude-land@<n>.service` (the `claude-code` component's template, shipped in daniel-box's
-host package) sets all four for the `claude` agent user's PRs, and a polkit rule lets that user
+`homelab-claude-land@<n>.service` (the `claude-code` component's template, shipped in the host
+packages of daniel-box and daniel-server) sets all four for the `claude` agent user's PRs, and a polkit rule lets that user
 start it and do nothing else. That user's profile sets `LAND_HANDOFF_UNIT=homelab-claude-land`,
 so its own `land.sh` starts the unit and reports the
 unit's verdict line and exit code as its own (`land_lib/handoff.py`).

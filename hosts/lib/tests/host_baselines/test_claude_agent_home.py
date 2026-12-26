@@ -86,6 +86,8 @@ def rendered(tmp_path_factory):
         .replace(SCRIPT, str(script))
         .replace("/home/$operator/", f"{paths['operator_home']}/")
         .replace(DRYRUN_TOKEN, str(paths["dryrun_token"]))
+        # Only root can give a file to root.
+        .replace("place root root ", 'place "$agent" "$operator" ')
     )
     paths["setup"] = root / "claude-agent-setup"
     paths["setup"].write_text(paths["setup_text"])

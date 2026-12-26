@@ -1,7 +1,7 @@
 # Shipped by a host's package while claude_code_update_enabled. Started by
 # homelab-claude-update.timer.
 [Unit]
-Description=Update the Claude Code of {{ sys_user }} and write the claude-update textfile verdict
+Description=Update Claude Code and write the claude-update textfile verdict
 
 [Service]
 Type=oneshot
@@ -16,5 +16,9 @@ Environment="CLAUDE_UPDATE_PROM_URLS={{ claude_code_triage_prom_urls | join(' ')
 # The script gives up before this, so a hung download still leaves a verdict.
 TimeoutStartSec=5min
 ExecStart=/usr/lib/homelab/claude-update
+{% if claude_code_agent_user_enabled %}
+# The + runs it as root, which alone reads one user's launcher and starts the other's.
+ExecStartPost=+/usr/lib/homelab/claude-update-agent
+{% endif %}
 SyslogLevel=notice
 SyslogIdentifier=claude-update
