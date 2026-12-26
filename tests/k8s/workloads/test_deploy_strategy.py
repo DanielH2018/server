@@ -39,7 +39,6 @@ _RECREATE = {
         "lidarr",
         "lidarr",
     ): "sqlite config DB; two instances would double-run import jobs",
-    ("bazarr", "bazarr"): "sqlite config DB",
     ("maintainerr", "maintainerr"): "sqlite DB on an RWO Longhorn volume",
     ("qui", "qui"): "sqlite DB on an RWO Longhorn volume",
     ("airflow", "airflow-postgres"): "Postgres on an RWO Longhorn volume; one writer",

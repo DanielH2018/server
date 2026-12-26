@@ -149,7 +149,7 @@ def test_a_pr_the_lander_holds_for_a_person_reads_as_the_coordinators(tmp_path):
 def test_a_question_for_the_operator_is_shown_before_any_other_hold(
     tmp_path, pr, other
 ):
-    ask = "Should the read-only root go to bazarr first?"
+    ask = "Should the read-only root go to qbittorrent first?"
     row, tier = _collect(_pass(tmp_path, record={"operator_ask": ask}, pr=pr))
     line = row["line"]
     assert (row["state"], tier) == (BatchState.NEEDS_INPUT, FANOUT_PLACE_FAILED)
@@ -160,8 +160,8 @@ def test_a_question_for_the_operator_is_shown_before_any_other_hold(
 
 # A real review's question, longer than a status line keeps.
 LONG_ASK = (
-    "k8s/roles/bazarr/builder.py: the issue said to try the read-only root on a role without "
-    "the stateful hold first, so should this untried read-only root go to bazarr first, where "
+    "k8s/roles/qbittorrent/builder.py: the issue said to try the read-only root on a role without "
+    "the stateful hold first, so should this untried read-only root go to qbittorrent first, where "
     "a failed start writes a hold that only the operator can clear?"
 )
 

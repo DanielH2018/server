@@ -43,7 +43,6 @@ CHECKS: tuple[PushCheck, ...] = (
     # Not startup-graced: its own ARR_FETCH_CONSECUTIVE streak covers the reboot transient longer,
     # and compounding both would only delay a page.
     PushCheck(name="arr_queue", fn=service.check_arr_queue),
-    PushCheck(name="bazarr", fn=service.check_bazarr, gate="startup_grace"),
     PushCheck(name="prowlarr_indexers", fn=service.check_prowlarr_indexers, gate="startup_grace"),
     PushCheck(name="maintainerr", fn=service.check_maintainerr, gate="prometheus"),
     # Under EXPORTER_DEPENDENT["node"] in check.py as well.

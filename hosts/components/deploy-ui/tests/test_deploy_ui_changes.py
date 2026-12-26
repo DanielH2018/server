@@ -478,7 +478,7 @@ def test_a_merged_unhealthy_pr_clears_once_a_later_landing_of_its_tags_settles_i
 ):
     # fact: docs/deploy/landing/deploy-page.md#Needs attention
     _ended(tmp_path, "72", Verdict.UNHEALTHY, UNHEALTHY)
-    settled = Ending("", ("radarr", "sonarr", "bazarr"), Next.DONE)
+    settled = Ending("", ("radarr", "sonarr", "lidarr"), Next.DONE)
     _ended(tmp_path, "75", Verdict.SETTLED, settled, NOW - 100)
     app = _left_app(make_app, {"72": "MERGED"}, unpromoted_s=0)
     rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}

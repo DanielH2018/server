@@ -120,7 +120,8 @@ def deployment(ctx: Context) -> Manifest:
         # from the estate (templates/Dockerfile.j2). The torrents tree on media-data is owned
         # by the estate uid, mode 2775 and 2755, so abc must be that uid to write a download.
         # DECIDED: a baked uid over LSIO's non-root mode (runAsUser plus a /run chowned to it).
-        # LSIO does not support non-root on a read-only root; bazarr's builder has the rest.
+        # Non-root mode would drop these five capabilities, but LSIO does not support it on a
+        # read-only root.
         "securityContext": workload.hardened_security_context(
             add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE"],
         ),

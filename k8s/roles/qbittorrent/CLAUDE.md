@@ -86,8 +86,8 @@ the pod's default route.
   On a read-only root the LinuxServer init skips the `usermod` that applies `PUID`. The
   torrents tree on `media-data` is owned by the estate uid with mode 2775 or 2755, so
   qBittorrent must run as that uid to write a download. `templates/Dockerfile.j2` therefore
-  sets abc's uid and gid from the estate's `puid` and `pgid` at build time, as bazarr's image
-  does. The sidecar's egress gate fences the `PUID` env, which names the same uid. Changing
+  sets abc's uid and gid from the estate's `puid` and `pgid` at build time.
+  The sidecar's egress gate fences the `PUID` env, which names the same uid. Changing
   either in the estate takes an image rebuild, which a content-tag change triggers. `/run` is
   a Memory emptyDir and `/tmp` a disk emptyDir; upstream's init and qBittorrent write nothing
   else outside `/config` and the torrents mount.

@@ -122,7 +122,6 @@ def test_the_corpus_covers_every_role_except_a_named_set():
 # Each member was measured live by cgroup or container id.
 
 _LSIO_CHOWN_THEN_DROP = {
-    ("bazarr", "bazarr"),
     ("code-server", "code-server"),
     ("freshrss", "freshrss"),
     ("home-assistant", "home-assistant"),

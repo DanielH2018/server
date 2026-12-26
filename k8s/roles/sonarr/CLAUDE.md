@@ -63,7 +63,7 @@ conventions.
   applies `PUID`, and every `DOCKER_MODS` entry. The show folders on `media-data` are owned by
   the estate uid with mode 2755, so the app must run as that uid to import into them. Each
   role's `templates/Dockerfile.j2` therefore sets abc's uid and gid from the estate's `puid`
-  and `pgid` at build time, as bazarr's does. `/run` is a Memory emptyDir
+  and `pgid` at build time. `/run` is a Memory emptyDir
   and `/tmp` a disk emptyDir. `TMPDIR` names `/tmp`, because the image's `/run/<app>-temp`
   sits on the 64Mi `/run` and the scheduled backup copies the whole database there.
   `tests/services/apps/test_arr_apps_run_read_only.py` holds these properties. Changing
