@@ -63,10 +63,6 @@ def _snapshot_cap_gib(path: _Path) -> str:
     return str(int(size.removesuffix("Gi")) * int(factor))
 
 
-def _scored_formats(path: _Path) -> str:
-    return str(sum(1 for cf in json.loads(path.read_text()) if cf["score"]))
-
-
 # source -> (doc, pattern, read) for each sentence that states a value from that source.
 VALUES = rows(
     {
@@ -105,11 +101,6 @@ VALUES = rows(
                 r"\*\*([-+]\d+)\*\* \| milder",
                 _cf_score("local-anime-multisub-tags"),
             ),
-        ],
-        _role("configarr", "files/baseline/anime-cf-scores.json"): [
-            (_CONFIGARR, r"\*\*(\d+) scored bespoke", _scored_formats),
-            (_CONFIGARR, r"the (\d+) bespoke CFs", _scored_formats),
-            (_CONFIGARR_PROFILE, r"lists the (\d+) non-zero", _scored_formats),
         ],
         _role("configarr", "files/baseline/anime-profile.json"): [
             (

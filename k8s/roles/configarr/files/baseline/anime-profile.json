@@ -11,7 +11,10 @@
         "resolution": 0
       },
       "items": [],
-      "allowed": false
+      "allowed": false,
+      "minSize": 1,
+      "maxSize": 199.9,
+      "preferredSize": 194.9
     },
     {
       "quality": {
@@ -21,7 +24,10 @@
         "resolution": 480
       },
       "items": [],
-      "allowed": false
+      "allowed": false,
+      "minSize": 5,
+      "maxSize": 1000,
+      "preferredSize": 995
     },
     {
       "name": "WEB 480p",
@@ -34,7 +40,10 @@
             "resolution": 480
           },
           "items": [],
-          "allowed": false
+          "allowed": false,
+          "minSize": 5,
+          "maxSize": 1000,
+          "preferredSize": 995
         },
         {
           "quality": {
@@ -44,7 +53,10 @@
             "resolution": 480
           },
           "items": [],
-          "allowed": false
+          "allowed": false,
+          "minSize": 5,
+          "maxSize": 1000,
+          "preferredSize": 995
         }
       ],
       "allowed": false,
@@ -58,7 +70,10 @@
         "resolution": 480
       },
       "items": [],
-      "allowed": false
+      "allowed": false,
+      "minSize": 5,
+      "maxSize": 1000,
+      "preferredSize": 995
     },
     {
       "quality": {
@@ -68,7 +83,10 @@
         "resolution": 480
       },
       "items": [],
-      "allowed": false
+      "allowed": false,
+      "minSize": 5,
+      "maxSize": 1000,
+      "preferredSize": 995
     },
     {
       "quality": {
@@ -78,7 +96,10 @@
         "resolution": 576
       },
       "items": [],
-      "allowed": false
+      "allowed": false,
+      "minSize": 5,
+      "maxSize": 1000,
+      "preferredSize": 995
     },
     {
       "quality": {
@@ -88,7 +109,10 @@
         "resolution": 720
       },
       "items": [],
-      "allowed": true
+      "allowed": true,
+      "minSize": 5,
+      "maxSize": 1000,
+      "preferredSize": 995
     },
     {
       "quality": {
@@ -98,7 +122,8 @@
         "resolution": 1080
       },
       "items": [],
-      "allowed": false
+      "allowed": false,
+      "minSize": 4
     },
     {
       "name": "WEB 720p",
@@ -111,7 +136,10 @@
             "resolution": 720
           },
           "items": [],
-          "allowed": true
+          "allowed": true,
+          "minSize": 5,
+          "maxSize": 1000,
+          "preferredSize": 995
         },
         {
           "quality": {
@@ -121,7 +149,10 @@
             "resolution": 720
           },
           "items": [],
-          "allowed": true
+          "allowed": true,
+          "minSize": 5,
+          "maxSize": 1000,
+          "preferredSize": 995
         }
       ],
       "allowed": true,
@@ -135,7 +166,10 @@
         "resolution": 720
       },
       "items": [],
-      "allowed": true
+      "allowed": true,
+      "minSize": 5,
+      "maxSize": 1000,
+      "preferredSize": 995
     },
     {
       "name": "WEB 1080p",
@@ -148,7 +182,10 @@
             "resolution": 1080
           },
           "items": [],
-          "allowed": true
+          "allowed": true,
+          "minSize": 5,
+          "maxSize": 1000,
+          "preferredSize": 995
         },
         {
           "quality": {
@@ -158,7 +195,10 @@
             "resolution": 1080
           },
           "items": [],
-          "allowed": true
+          "allowed": true,
+          "minSize": 5,
+          "maxSize": 1000,
+          "preferredSize": 995
         },
         {
           "quality": {
@@ -168,7 +208,10 @@
             "resolution": 1080
           },
           "items": [],
-          "allowed": true
+          "allowed": true,
+          "minSize": 5,
+          "maxSize": 1000,
+          "preferredSize": 995
         },
         {
           "quality": {
@@ -178,7 +221,10 @@
             "resolution": 1080
           },
           "items": [],
-          "allowed": true
+          "allowed": true,
+          "minSize": 5,
+          "maxSize": 1000,
+          "preferredSize": 995
         }
       ],
       "allowed": true,
@@ -192,7 +238,10 @@
         "resolution": 1080
       },
       "items": [],
-      "allowed": true
+      "allowed": true,
+      "minSize": 5,
+      "maxSize": 1000,
+      "preferredSize": 995
     },
     {
       "quality": {
@@ -202,7 +251,10 @@
         "resolution": 2160
       },
       "items": [],
-      "allowed": false
+      "allowed": false,
+      "minSize": 5,
+      "maxSize": 1000,
+      "preferredSize": 995
     },
     {
       "name": "WEB 2160p",
@@ -215,7 +267,10 @@
             "resolution": 2160
           },
           "items": [],
-          "allowed": false
+          "allowed": false,
+          "minSize": 5,
+          "maxSize": 1000,
+          "preferredSize": 995
         },
         {
           "quality": {
@@ -225,7 +280,10 @@
             "resolution": 2160
           },
           "items": [],
-          "allowed": false
+          "allowed": false,
+          "minSize": 5,
+          "maxSize": 1000,
+          "preferredSize": 995
         }
       ],
       "allowed": false,
@@ -239,7 +297,10 @@
         "resolution": 2160
       },
       "items": [],
-      "allowed": false
+      "allowed": false,
+      "minSize": 5,
+      "maxSize": 1000,
+      "preferredSize": 995
     },
     {
       "quality": {
@@ -249,7 +310,10 @@
         "resolution": 2160
       },
       "items": [],
-      "allowed": false
+      "allowed": false,
+      "minSize": 5,
+      "maxSize": 1000,
+      "preferredSize": 995
     }
   ],
   "minFormatScore": 0,
@@ -259,6 +323,11 @@
     {
       "format": 91,
       "name": "Fake/Mislabeled Remux Groups",
+      "score": -10000
+    },
+    {
+      "format": 96,
+      "name": "Raw TV Recordings",
       "score": -10000
     },
     {

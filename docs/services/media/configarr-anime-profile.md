@@ -1,9 +1,9 @@
 # configarr record — the Anime local custom formats and the cutoff
 
 Working-out moved off `k8s/roles/configarr/CLAUDE.md`, which a session reads on every touch of
-the role. The role doc keeps the rules. This page keeps the table of the five local custom
-formats (CFs) Configarr manages in Sonarr's `Anime` profile, and why `cutoffFormatScore` stays
-at 400. Since 2026-12-17 the profile takes TRaSH's `anime` size preset, not `series`.
+the role. The role doc keeps the rules. This page keeps the table of five local custom formats
+(CFs) that Configarr adds to the hand-made ones in Sonarr's `Anime` profile, and why
+`cutoffFormatScore` stays at 400. Since 2026-12-17 the profile takes TRaSH's `anime` size preset, not `series`.
 
 ## The five local custom formats
 
@@ -25,9 +25,12 @@ stays under the cutoff and keeps upgrading until Sonarr finds a listed release. 
 and a release that trips only the milder +100 title CF scores ~105 and stays *permanently*
 upgrade-eligible. That is intended: the cutoff stays 400 so such an episode keeps searching.
 The accepted cost (2026-07-18 review) is ongoing RSS/search churn for it plus a hard delete
-on each upgrade — Sonarr's recycle bin is off, so an upgrade has no undo. The live CF
-definitions stay in Sonarr's DB (on its Longhorn PVC, backed up to B2).
-`k8s/roles/configarr/files/baseline/anime-profile.json` is a read-only snapshot of the Anime
-profile and its CF scores, and `anime-cf-scores.json` beside it lists the 52 non-zero scores
-— this repo's only git record of them. A test holds the Anime entry's qualities and cutoff to
-the snapshot; the scores in it are documentation, not something applied.
+on each upgrade — Sonarr's recycle bin is off, so an upgrade has no undo.
+
+## The hand-made formats
+
+The operator's `Anime Profile N_N_N` formats and their scores are the
+`configarr_k8s_anime_formats` table in `k8s/roles/configarr/defaults/main.yml`, and Configarr
+writes them to Sonarr. A Sonarr built from nothing gets the whole scheme on its first sync.
+`k8s/roles/configarr/files/baseline/anime-profile.json` is a snapshot of the live profile, and a
+test holds the sync config's qualities, cutoff and scores to it.
