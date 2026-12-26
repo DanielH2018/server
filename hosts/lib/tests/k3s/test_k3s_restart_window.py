@@ -41,7 +41,7 @@ EXEMPT = {
     "homelab-claude-worktree-sweep.timer": "prunes the agent's git worktrees; never touches k3s",
     "homelab-claude-dotfiles-sync.timer": "syncs the dotfiles clone; never touches k3s",
     "homelab-claude-memory-sync.timer": "copies the memory store to daniel-server; never touches k3s",
-    "homelab-claude-fanout-server-lander.timer": "lands a merged PR over ssh; reads no cluster state",
+    "homelab-claude-fanout-server-lander.timer": "reads review records over ssh and open PRs; reads no cluster state",
     "homelab-claude-triage-poll.timer": "polls monitors and starts a session only on an alert episode",
     "homelab-claude-agent-browser.timer": "installs the agent's browser pins; never touches k3s",
     "homelab-claude-pipeline-timeline.timer": "joins GitHub, journals and review records; no cluster",

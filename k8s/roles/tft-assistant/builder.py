@@ -131,6 +131,10 @@ def deployment(ctx: Context) -> Manifest:
                     "nodeSelector": {
                         "kubernetes.io/hostname": ctx["tft_assistant_k8s_node"]
                     },
+                    # Both processes are PID 1 with no SIGTERM handler, so the kernel drops the
+                    # signal and a longer grace only delays the kill. A host shutdown cuts off
+                    # the volumes of a pod that is still running at 30 seconds.
+                    "terminationGracePeriodSeconds": 5,
                     "containers": [web, crawler],
                     "volumes": [
                         {

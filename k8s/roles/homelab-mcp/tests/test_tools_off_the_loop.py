@@ -1,4 +1,7 @@
-"""Every homelab-mcp tool waits on its backend in a worker thread, through the real MCP SDK.
+"""homelab-mcp's tools through the real MCP SDK: threading, and what a failed call reports.
+
+Every tool waits on its backend in a worker thread. A refusal reaches the client with its
+reason, and a crash with the tool's name alone.
 
 app.py imports `obs_api` by the bare name the image gives it, so the repo's copy under
 `scripts/diagnostics/probe_lib` takes that name for the import.
@@ -10,7 +13,9 @@ import sys
 import threading
 
 import pytest
+from mcp import Client
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import TextContent
 
 from lib import obs_api
 
@@ -84,3 +89,46 @@ def test_a_tool_waits_on_its_backend_off_the_event_loop(app, monkeypatch, tool):
         asyncio.run(call_while_the_loop_ticks())
     assert isinstance(raised.value.__cause__, _BackendCalled)
     assert seen_during_wait == [True]
+
+
+def _client_error(app, tool, arguments):
+    """The text an MCP client reads from a call that must fail."""
+
+    async def call():
+        async with Client(app.mcp) as client:
+            return await client.call_tool(tool, arguments)
+
+    result = asyncio.run(call())
+    assert result.is_error
+    (content,) = result.content
+    assert isinstance(content, TextContent)
+    return content.text
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "reason"),
+    [
+        ("pod_logs", {"name": "a/b"}, "invalid pod name"),
+        ("read_file", {"path": "big.txt"}, "file exceeds 256KB read cap"),
+        ("read_file", {"path": "../x"}, "path escapes the jail"),
+        ("list_containers", {}, "container tools are dark"),
+        ("claude_code_events", {}, "CLAUDE_LOKI_URL is unset"),
+    ],
+)
+def test_a_refusal_tells_the_client_why(
+    app, monkeypatch, tmp_path, tool, arguments, reason
+):
+    (tmp_path / "big.txt").write_bytes(b"x" * (app.FILE_MAX_BYTES + 1))
+    monkeypatch.setattr(app, "FILE_ROOT", tmp_path)
+    monkeypatch.setattr(app, "DOCKER_PROXY", "")
+    monkeypatch.setattr(app, "CLAUDE_LOKI", "")
+    assert reason in _client_error(app, tool, arguments)
+
+
+def test_a_malformed_backend_answer_tells_the_client_only_the_tool_name(
+    app, monkeypatch
+):
+    # fact: k8s/roles/homelab-mcp/CLAUDE.md#A tool raises `ToolRefused` to tell the client why, and any other exception stays hidden
+    monkeypatch.setattr(app.obs_api, "get_json", lambda url: {"data": None})
+    error = _client_error(app, "query_metric", {"promql": "up"})
+    assert error == "Error executing tool query_metric"

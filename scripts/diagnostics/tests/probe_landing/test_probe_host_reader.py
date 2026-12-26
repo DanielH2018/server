@@ -4,7 +4,6 @@ The READER tests run the real script with the local `python3`, the path `read_ho
 the host it reads, against files in `tmp_path`.
 """
 
-import os
 import subprocess
 
 
@@ -50,19 +49,6 @@ def test_the_reader_resolves_a_leading_tilde_to_the_reading_users_home(
     }
 
 
-def test_landing_logs_report_their_verdict_rc_and_liveness(tmp_path):
-    (tmp_path / "land6319-1.log").write_text("x\nVERDICT: settled (PR #6319)\n")
-    (tmp_path / "land6319-1.rc").write_text("0\n")
-    (tmp_path / "land6320-1.log").write_text("running\n")
-    (tmp_path / "land6320-1.pid").write_text(f"{os.getpid()}\n")
-    rows = _local({"logs": [str(tmp_path), "land*-*.log", 0]})["logs"]["rows"]
-    by_name = {r["name"]: r for r in rows}
-    assert by_name["land6319-1.log"]["verdict"] == "VERDICT: settled (PR #6319)"
-    assert by_name["land6319-1.log"]["rc"] == "0\n"
-    assert by_name["land6320-1.log"]["alive"] is True
-    assert by_name["land6320-1.log"]["verdict"] is None
-
-
 def test_a_failed_transport_is_unreadable_not_empty():
     def refused(argv, **_):
         return subprocess.CompletedProcess(argv, 255, "", "ssh: connect refused")
@@ -102,27 +88,6 @@ def test_a_unit_duration_reads_in_seconds_and_a_missing_one_raises():
     )
     with pytest.raises(ValueError, match="no TimeoutStartSec= line"):
         host_reader.unit_span_s("[Service]\n", "TimeoutStartSec")
-
-
-def test_a_log_directory_behind_an_untraversable_parent_is_unreadable_not_absent(
-    tmp_path,
-):
-    """The agent user on daniel-box cannot traverse the operator's 0750 home."""
-    logs = tmp_path / "home" / "logs"
-    logs.mkdir(parents=True)
-    home = tmp_path / "home"
-    mode = home.stat().st_mode
-    home.chmod(0o000)
-    try:
-        if os.access(home, os.X_OK):
-            pytest.skip("running as root, which traverses a 0000 directory")
-        read = _local({"logs": [str(logs), "land*-*.log", 0]})["logs"]
-    finally:
-        home.chmod(mode)
-    assert read["status"] == "unreadable"
-    assert _local({"logs": [str(tmp_path / "gone"), "*", 0]})["logs"] == {
-        "status": "absent"
-    }
 
 
 def test_a_pi_read_from_off_the_landing_host_hops_through_it():

@@ -56,7 +56,8 @@ least recently attempted and the attempt stamp is refreshed whatever the outcome
 failed volume waited a full 26-night cycle against check 8's 31-day window and paged first. The
 bound is the `retries.<pvc>` key, stamped with the attempt: a volume that fails its retry waits
 for its own rotation slot, so a permanently broken volume costs two runs a cycle rather than
-every run.
+every run. `LonghornRestoreTestFailed` pages that volume. It reads the `failing.<pvc>` key, the
+first retry since the volume's last pass, because each later retry overwrites `retries.<pvc>`.
 
 **The drill's state is the ConfigMap `longhorn-restore-drill-stamps`, not a host directory**
 (H2.3c). The script reads it once per run and writes each stamp with a merge `patch`. It runs as
@@ -88,7 +89,9 @@ Each check below reports a `down` verdict. The script writes that verdict to
 `homelab_check_detail{detail="<class>"}` series per problem class, a slug naming the check
 section, such as `tier-coverage` or `etcd-s3`. The rule fires once per class, so a second
 problem during a red window opens its own alert. A red verdict with no class, such as a crashed
-reader, fires the rule's bare arm.
+reader, fires the rule's bare arm. The `failed-restore` class is the exception:
+`LonghornRestoreTestFailed` pages it, once per volume, from
+`homelab_restore_failed_days_left{volume="<pvc>"}`.
 
 **The trim is Longhorn's `trim` RecurringJob since H2.2c, so its evidence is the cluster's.**
 The `longhorn-backup` role declares the job, and Longhorn runs it from a CronJob of the same name

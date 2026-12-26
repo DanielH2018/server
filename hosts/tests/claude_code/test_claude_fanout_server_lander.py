@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
-"""claude-fanout-server-lander lands finished daniel-server batches' PRs.
+"""claude-fanout-server-lander rules on finished daniel-server batches' open PRs.
 
-The rule that decides a PR is `scripts/dev/fanout_lib/autoland.py`, tested in
+The rule is `scripts/dev/fanout_lib/autoland.py`, tested in
 `scripts/dev/tests/fanout_status/test_fanout_autoland.py`. This module pins what the rule cannot see about
 its unit:
 
-1. `KillMode=process`. A detached landing leaves a user-manager service's cgroup only, so the
-   default kill of this system unit would end every landing when the oneshot exits.
-2. `SyslogLevel=notice`. This host's journald stores notice and above, so without it the one
-   line per candidate PR is dropped.
-3. The two `LAND_REQUIRE_*` values, held equal to the ones the command checks itself.
-4. The arming. True only on daniel-box, and false must remove the units, not leave a timer.
+1. `SyslogLevel=notice`. This host's journald stores notice and above, so without it the one
+   line per candidate PR is dropped, and `place status` reads those lines.
+2. The arming. True only on daniel-box, and false must remove the units, not leave a timer.
 
 Run: uv run pytest hosts/tests/claude_code/test_claude_fanout_server_lander.py
 """
@@ -20,7 +17,6 @@ import re
 from _agent_package import render_daniel_server_with
 from _helpers import load_yaml, REPO
 from _setup_render import CLAUDE_CODE, render_component_text
-from dev.fanout_lib import own_surface
 from lib.estate import host_vars
 from lib.json_types import as_object
 
@@ -34,14 +30,6 @@ TIMER = "claude-fanout-server-lander.timer.j2"
 
 def _render(template: str = SERVICE, **overrides: object) -> str:
     return render_component_text("claude-code", template, overrides)
-
-
-def test_a_detached_landing_survives_the_oneshot_that_started_it():
-    unit = _render()
-    assert re.search(r"^KillMode=process$", unit, re.M), (
-        "the default control-group kill ends every landing when this oneshot exits"
-    )
-    assert "TimeoutStartSec=" in unit
 
 
 def test_the_one_line_per_candidate_reaches_the_journal():
@@ -64,15 +52,6 @@ def test_the_command_runs_in_a_checkout_the_operator_owns_not_the_agents_clone()
     )
     assert "/var/lib/claude/server" not in unit
     assert re.search(r"^WorkingDirectory=/home/ubuntu/server$", unit, re.M)
-    assert "land-server --primary /home/ubuntu/server" in unit
-
-
-def test_land_sh_is_pinned_to_the_batches_branch_and_author():
-    unit = _render()
-    prefix = re.search(r"^Environment=LAND_REQUIRE_BRANCH_PREFIX=(.*)$", unit, re.M)
-    author = re.search(r"^Environment=LAND_REQUIRE_AUTHOR=(.*)$", unit, re.M)
-    assert prefix and prefix.group(1) == own_surface.BRANCH_PREFIX
-    assert author and author.group(1) == own_surface.AUTHOR
 
 
 def test_the_timer_runs_every_ten_minutes_by_default():

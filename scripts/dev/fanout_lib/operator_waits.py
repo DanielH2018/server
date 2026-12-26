@@ -1,4 +1,4 @@
-"""The textfile gauge of fan-out work that waits on a person, written by each lander pass.
+"""The textfile gauge of fan-out work that waits on a person, written by each ruling pass.
 
 WHY. Most of the fan-out pipeline's idle hours are work that waits on a person, and nothing
 counted them as they happened. Over 2026-10-13 to 10-18, 15 PRs idled more than 2h before
@@ -20,9 +20,8 @@ WHAT COUNTS. Only a reason that a person must clear:
 - `findings-remain`: findings left after the fix round, which hold the batch.
 - `needs-input`: the batch ended `needs-input`, as one whose review did not complete does.
 
-A transient reason, such as a draft, waits on the pipeline and is not counted. A reason in
-`COORDINATOR_REASONS` waits on the session that coordinates the batch, because the lander
-judges the same review record on every pass: a head that moved since the review, a CI gate
+An eligible PR waits on the session that coordinates the batch and is not counted. So does a
+reason in `COORDINATOR_REASONS`: a head that moved since the review, a CI gate
 that did not pass, a record that ended `pr` with no completed review, and a batch that ran as an agent user,
 whose PR only a `land.sh` run as that user on daniel-box hands to the agent's lander. `reason_of` names those too, so
 `place status` reads them as `needs-input`, and the gauge leaves them out. A PR-based wait ends when its PR closes or merges, so a record
@@ -65,7 +64,7 @@ REASONS = (
     "findings-remain",
     "needs-input",
 )
-# Rulings the lander repeats until the batch's coordinator acts. Not gauge labels.
+# Rulings each pass repeats until the batch's coordinator acts. Not gauge labels.
 COORDINATOR_REASONS = ("head-moved", "ci-gate", "review-incomplete", "agent-lands")
 _PROBLEM_REASONS = (
     (
@@ -91,7 +90,7 @@ STAMP_KEEP_S = 60 * 86400
 
 
 def reason_of(problem: str) -> str:
-    """The waiting reason a `problems` text names, or "" for a ruling the lander clears itself.
+    """The waiting reason a `problems` text names, or "" for one it does not name.
 
     One of `REASONS`, which wait on a person, or of `COORDINATOR_REASONS`.
     """

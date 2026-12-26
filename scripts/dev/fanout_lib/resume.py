@@ -25,8 +25,7 @@ stamp sorts by time. The newest of these is the PR's last landing:
 - the batch's own, in `detach.batch_log_path` of its worktree, which outlives the worktree;
 - a session's own `land.sh`, in `detach.default_log_dir()`, which is where `cc-wait land`
   looks for it. That is the directory of the session that runs `place resume`, so the
-  command finds a landing its caller started;
-- the server lander's, under `autoland.STATE_DIR`.
+  command finds a landing its caller started.
 
 `--log` names a log anywhere else, and then no other is read. A log with another name has the
 time of the first timed line the landing printed (`outcome.say`). A file's own times are never
@@ -70,9 +69,6 @@ from lib.exit_codes import (
 MAX_RESUMES = 2
 RESUMED_VERDICTS = frozenset({MERGE_CONFLICT, PR_CI_RED})
 READ_TIMEOUT_S = 60.0
-# Restated from `autoland.STATE_DIR / "logs"` because `place clean-one` imports this module with no
-# site-packages.
-LANDER_LOGS = Path.home() / ".local" / "state" / "fanout-server-lander" / "logs"
 LOCK_TIMEOUT_S = 30.0
 _STAMP = re.compile(r"land\d+-(\d{8}-\d{6})\.log$")
 # The time that opens a line `land_lib.outcome.say` prints with `at`.
@@ -211,7 +207,7 @@ def local_logs(pr: str, dirs: Sequence[Path]) -> list[LandingLog]:
 
 def log_dirs() -> list[Path]:
     """Where a landing run outside the batch's unit writes its log on this host."""
-    return [detach.default_log_dir(), LANDER_LOGS]
+    return [detach.default_log_dir()]
 
 
 def live_landing(tools: Tools, pr: str) -> str:

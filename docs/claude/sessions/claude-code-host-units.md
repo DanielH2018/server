@@ -9,7 +9,7 @@ the component, and the short form of each contract.
 `hosts/components/claude-code/` ships Claude Code's host half in `homelab-daniel-server`
 and `homelab-daniel-box`: the Remote Control host, the cgroup
 metrics, the caps, the two alerts, rootq, the agent user and its home, the agent's lander, the
-server-batch lander, the pipeline timeline, the memory store copy, triage,
+server-batch ruling timer, the pipeline timeline, the memory store copy, triage,
 the homelab-ui browser toolchain, and the artifacts node's peer sync and OTLP-door heartbeat.
 The dotfiles repo installs the operator's own Claude Code, and `homelab-claude-update.timer`
 updates it.
@@ -120,7 +120,7 @@ updates it.
   `[a-z0-9_]+`. ENFORCED: `hosts/tests/claude_code/test_claude_stop_alert.py`.
 - **A timer that stops firing pages through a textfile, because `OnFailure=` sees only a failed
   run**. The clone, dotfiles and memory syncs, the agent's worktree sweep, the triage
-  poller, the fan-out server lander and the config render write `<unit>.prom` from the `ExecStartPost=` in `hosts/components/claude-code/templates/timer-textfile.j2`.
+  poller, the fan-out ruling timer and the config render write `<unit>.prom` from the `ExecStartPost=` in `hosts/components/claude-code/templates/timer-textfile.j2`.
   `CheckNotReporting` pages a stale file on each host that arms the timer. The entry in
   `component.yml` holds the timer's period and the deadline. The triage poll is on no list, so its
   service derives the deadline from `claude_code_triage_poll_interval`, which must stay `<N>min`.
@@ -678,32 +678,31 @@ week. A host that lists the `claude-code` component lists
 - **Next-run review:** after a `homelab-alert@` page, read the unit's `--brief` lines and
   check that no removed worktree held unlanded work before the next run.
 
-## Autonomous-role contract (`claude-fanout-server-lander`, a landing with no session behind it)
+## Autonomous-role contract (`claude-fanout-server-lander`, the rulings on server batches' PRs)
 
-A daniel-server fan-out batch stops at its PR, and this timer lands the PRs that qualify. A
-daniel-server review batch lands its own draft when
-`scripts/dev/fanout_lib/own_surface.py:pr_problems` passes it, so this timer sees only plain
-batches and the PRs that rule holds, which stay drafts with no CI gate and which it leaves for
-a person. `homelab-claude-land@` cannot do it: that unit
-admits only the `claude` user and pins the author and branch prefix of the agent's PRs, while a
-server batch runs as `ubuntu` on `worktree-fanout-<batch>`. A batch run as `claude` is the
-other way round: `pr_problems` holds it with `scripts/dev/fanout_lib/own_surface.py:AGENT_HOLD`,
-and only a `land.sh` run as `claude` on daniel-box lands it.
+This timer lands nothing. It says who each unlanded daniel-server PR waits on, sweeps finished
+batches' worktrees and pages for a project with no coordinator. A daniel-server review batch
+lands its own draft when `scripts/dev/fanout_lib/own_surface.py:pr_problems` passes it, and the
+session that coordinates the batch lands every other PR. The unit, the subcommand `land-server`
+and the state directory keep the names they had when the timer also landed PRs, because the unit
+ships in a host package and the code in the checkout, and a rename would fail each pass between
+the two. A batch run as `claude` is held with
+`scripts/dev/fanout_lib/own_surface.py:AGENT_HOLD`, and only a `land.sh` run as `claude` on
+daniel-box lands it.
 
 - **Scope:** every 10 minutes, `fanout.py land-server` reads the review records of the last 48
   hours from daniel-server in one ssh call, reads the repo's open PRs in one `gh` call, and
-  starts `land.sh --pr <n> --arm-merge --await-merge --detach` for each PR that passes
-  `scripts/dev/fanout_lib/autoland.py:problems`. That means a batch that ran its review phase,
-  ended `pr`, passed its CI gate and left no finding, whose PR is open, not a draft, still at
-  the head the review read, and that `scripts/dev/fanout_lib/operator_hold.py:hold` does not
-  hold: no `operator_ruling` from its review, no unchecked box under an operator or
-  before-merge heading, no hold wording in the body, and a body the lander could read. A `--no-review` batch writes no record, so it never
-  lands. Neither does a PR touching the landing path's code (`scripts/deploy_tools/`, `scripts/lib/`), the
+  prints one ruling for each PR both name
+  (`scripts/dev/fanout_lib/autoland.py:problems`). An eligible PR comes from a batch that ran
+  its review phase, ended `pr`, passed its CI gate and left no finding. It is still at
+  the head the review read, and `scripts/dev/fanout_lib/operator_hold.py:hold` does not
+  hold it: no `operator_ruling` from its review, no unchecked box under an operator or
+  before-merge heading, no hold wording in the body, and a body the pass could read. A
+  `--no-review` batch writes no record, so no pass names it. A PR is ineligible when it touches the landing path's code (`scripts/deploy_tools/`, `scripts/lib/`), the
   fan-out tooling, `secrets/`, `.github/`, `.claude/` or `hosts/components/claude-code/`. One narrowing
   applies. A PR passes when its only `pyproject.toml` change is to
   `[tool.pytest.ini_options].testpaths`, judged by parsing the file at the merge base and at the
-  head, and a read or parse failure holds it. Each landing runs from its own `origin/master` worktree under
-  `~/.local/state/fanout-server-lander/checkouts/`, never from the primary checkout.
+  head, and a read or parse failure holds it.
 - **Worktree sweep:** at most every 6 hours
   (`scripts/dev/fanout_lib/autoland.py:clean_landed`), a pass also runs `place clean`'s legs
   over every live run manifest in `ubuntu`'s `~/.claude/fanout/`, newest first, for up to 15
@@ -720,48 +719,37 @@ and only a `land.sh` run as `claude` on daniel-box lands it.
 - **Coordinator check:** each pass ends with
   `scripts/dev/fanout_lib/coordinators.py:report`. It lists the worktrees locked for a
   coordinator project, and for each one no live process holds, the batches that read `parked`
-  or that this lander does not land. A project with such a batch pages the operator once,
+  or whose PR this pass ruled on. A project with such a batch pages the operator once,
   on the second pass in a row that reads it so, through
   `fanout-alert@fanout-coordinator-<worktree>:no-coordinator.service`
   (`scripts/dev/tests/fanout/test_fanout_coordinators.py::test_an_orphaned_project_pages_once_on_its_second_pass`).
   It starts no session and changes no worktree, lock, claim or PR. The record of what it
   paged is `~/.local/state/fanout-server-lander/coordinator-pages.json`. A failed read logs a
   line and never changes the exit status. `--dry-run` logs the page it would send.
-- **Primary:** the unit's working directory and `--primary` are `claude_code_operator_checkout`,
-  which `ubuntu` owns. They are never `claude_code_rc_workdir`, the agent's clone on daniel-box:
+- **Checkout:** the unit's working directory is `claude_code_operator_checkout`,
+  which `ubuntu` owns. It is never `claude_code_rc_workdir`, the agent's clone on daniel-box:
   git refuses that clone as dubious ownership, and `ubuntu` cannot write to it.
 - **Mode:** `claude_code_fanout_server_lander_enabled`, true only in `hosts/daniel-box/vars.yml`.
-  Setting it to false drops the timer and its units from the next package version, and every
-  server batch stops at its PR. `fanout.py land-server --dry-run` judges and logs
-  without starting anything.
+  Setting it to false drops the timer and its units from the next package version. `place status` then
+  names no reason for an unlanded server PR, nothing sweeps the worktrees, and no page names a
+  project with no coordinator. `fanout.py land-server --dry-run` judges and logs, and writes
+  nothing.
 - **Authoritative sources:** daniel-server's review records under
   `~/.local/state/fanout-review/`, and the open PRs as `gh pr list` reads them at this pass.
-  The logs of the lander itself and the live `land.py` processes say which PRs it already started.
-- **Abort valves:** a run starts every eligible PR, and the landing turn and the landing slots
-  order and bound the landings. A PR is started once: a log in `~/.local/state/fanout-server-lander/logs/`, or
-  a live `land.py --pr <n>` process on daniel-box, skips it. `land.sh` refuses a second
-  landing of a PR while one is live on either host, and the lander logs that start as
-  `another landing has it`. The unit sets
-  `LAND_REQUIRE_BRANCH_PREFIX`, which makes `land.sh`
-  pin the merge to the head it checked, and `LAND_REQUIRE_AUTHOR`.
+- **Abort valves:** none for the rulings, which change nothing outside daniel-box. The sweep
+  keeps `clean`'s refusals, named above.
 - **Evidence:** `journalctl -u homelab-claude-fanout-server-lander` has one line per candidate PR,
-  `eligible` or `ineligible` with the reason. Each landing's own `VERDICT:` is in its
-  `land<pr>-*.log`, and `cc-wait land <pr> --log-dir ~/.local/state/fanout-server-lander/logs`
-  waits on it. An unreadable daniel-server logs a line and exits 0, because the host is off for
+  `eligible` or `ineligible` with the reason. An unreadable daniel-server logs a line and exits 0, because the host is off for
   maintenance; an unreadable GitHub exits 1 and pages. A pass that read both also writes
   `homelab_awaiting_operator{reason}` and its `_oldest_seconds` twin to
   `/var/lib/node-exporter-textfile/fanout_operator_waits.prom`: the PRs and batches that wait
   on a person (`scripts/dev/fanout_lib/operator_waits.py`). `FanoutBatchNeedsInput` pages on
-  that age for a batch that ended `needs-input`, so disarming the lander also deletes that rule
+  that age for a batch that ended `needs-input`, so disarming the timer also deletes that rule
   and the delay in `scripts/dev/fanout_lib/notify.py:gauge_counts`.
   Each clean run also writes `claude-fanout-server-lander.prom`, which pages a timer that
   stopped. Disarming adds both files to the component's toggle-gated `legacy:` entries, so the
   reconcile that drops the timer also removes them.
-- **Next-run review:** before raising the pace cap or widening the rule, read a week of
-  `ineligible` reasons and the verdicts of the landings it started.
-
-`KillMode=process` in the unit is load-bearing. The detached landing leaves a user-manager
-service's cgroup only, so a system unit's default kill would end it when the oneshot exits.
+- **Next-run review:** before widening the rule, read a week of `ineligible` reasons.
 
 Each pass also stamps every PR held for a counted reason into
 `~/.local/state/fanout-server-lander/operator-waits.json`: `{"pr", "reason", "since"}` on the

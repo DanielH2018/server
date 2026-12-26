@@ -176,6 +176,21 @@ def test_each_problem_class_the_reader_names_is_a_detail_series(tmp_path):
     }
 
 
+def test_each_volume_that_failed_its_restore_test_is_a_series_of_its_days(tmp_path):
+    reader = (
+        "printf 'detail\\tfailed-restore\\nfailed-restore\\tnotes-data\\t7\\n"
+        "failed-restore\\tairflow-postgres-data-19\\t-1\\n"
+        "down\\tvolumes failed\\n'\n"
+    )
+    textfile_dir = _run(tmp_path, "longhorn-backup-health", uv_body=reader)
+    series = _series(textfile_dir, "longhorn-backup-health")
+    name = 'homelab_restore_failed_days_left{check="longhorn-backup-health",volume='
+    assert {k: v for k, v in series.items() if k.startswith(name)} == {
+        f'{name}"notes-data"}}': "7",
+        f'{name}"airflow-postgres-data-19"}}': "-1",
+    }
+
+
 def test_a_crashed_reader_writes_red_with_no_detail_series(tmp_path):
     reader = "printf 'detail\\ttier-coverage\\n'\nexit 1\n"
     textfile_dir = _run(tmp_path, "longhorn-backup-health", uv_body=reader)

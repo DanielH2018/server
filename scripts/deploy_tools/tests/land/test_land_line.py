@@ -71,26 +71,6 @@ def test_a_stand_reads_every_other_fresh_waiting_place_with_its_ticket(
     assert _waiting(the_line) == [f"10 {HEAD} 0", f"7 {HEAD} 5", f"9 {MOVED} 3"]
 
 
-def test_a_stand_reads_the_conflict_a_place_recorded_for_its_own_head_until_it_leaves(
-    the_line, tmp_path
-):
-    tip = "c" * 40
-    the_line("join", "9", MOVED, "3")
-    the_line("join", "8", HEAD, "4")
-    the_line("conflict", "9", MOVED, tip)
-    # A record for a head the place no longer names stands for nothing.
-    the_line("conflict", "8", MOVED, tip)
-    _, others = line.Place(the_line, "7", print).stand(HEAD)
-    assert {(p.pr, p.ticket, p.conflicts_on) for p in others} == {
-        ("9", 3, tip),
-        ("8", 4, ""),
-    }
-    the_line("leave", "9")
-    the_line("join", "9", MOVED, "3")
-    assert "9 3" in the_line("stand", "7", HEAD, "5").splitlines()
-    assert not (tmp_path / "line" / f"9.{os.getuid()}.conflict").exists()
-
-
 def test_an_answer_keeps_a_places_ticket_and_an_older_landings_format(
     the_line, tmp_path
 ):
@@ -103,16 +83,14 @@ def test_an_answer_keeps_a_places_ticket_and_an_older_landings_format(
 
 
 def test_a_bulk_place_keeps_its_mark_through_a_stand_and_an_answer(the_line, tmp_path):
-    tip = "c" * 40
     the_line("join", "9", MOVED, "3", line.BULK)
-    the_line("conflict", "9", MOVED, tip)
     the_line("join", "8", HEAD, "4")
     # A landing on older code reads the first `@` word as the ticket, and no answer.
     assert (tmp_path / "line" / "9").read_text().split() == [MOVED, "@3", line.BULK]
     _, others = line.Place(the_line, "7", print).stand(HEAD)
-    assert {(p.pr, p.ticket, p.bulk, p.conflicts_on) for p in others} == {
-        ("9", 3, True, tip),
-        ("8", 4, False, ""),
+    assert {(p.pr, p.ticket, p.bulk) for p in others} == {
+        ("9", 3, True),
+        ("8", 4, False),
     }
     assert [(p.pr, p.bulk) for p in line.waiting(the_line, "7")] == [
         ("8", False),
@@ -317,21 +295,15 @@ def test_a_record_removes_this_users_records_left_over_a_day_ago_and_nothing_els
     )
 
 
-def test_the_tip_is_the_newest_holders_record_of_any_user_and_takes_no_place(
+def test_a_publish_from_either_host_replaces_the_holders_record_and_takes_no_place(
     the_line, tmp_path, ssh_here
 ):
     the_line("join", "7", HEAD, "1")
-    assert the_line("tip") == ""
-    # Another user's landing held the turn before this one, and left its record behind.
-    theirs = tmp_path / "line" / f"tip.{os.getuid() + 1}"
-    theirs.write_text(f"5 {MOVED} 5 6\n")
-    os.utime(theirs, (1, 1))
-    over_ssh = line.over_ssh("turn-host", tmp_path / "line")
-    assert over_ssh("tip") == f"5 {MOVED} 5 6"
-    over_ssh("publish", "7", HEAD, "7", "9")
-    assert the_line("tip") == f"7 {HEAD} 7 9"
+    record = tmp_path / "line" / f"tip.{os.getuid()}"
+    line.over_ssh("turn-host", tmp_path / "line")("publish", "7", HEAD, "7", "9")
+    assert record.read_text() == f"7 {HEAD} 7 9\n"
     the_line("publish", "7", line.NO_HEAD)
-    assert the_line("tip") == f"7 {line.NO_HEAD}"
+    assert record.read_text() == f"7 {line.NO_HEAD}\n"
     assert _waiting(the_line) == [f"7 {HEAD} 1"]
 
 
@@ -344,7 +316,6 @@ def test_a_link_or_a_fifo_at_a_places_name_is_read_as_no_place_without_blocking(
     elsewhere.write_text(f"{MOVED} @3\n")
     (lines / "9").symlink_to(elsewhere)
     os.mkfifo(lines / "8")
-    os.mkfifo(lines / f"tip.{os.getuid() + 1}")
 
     def turn_host(*args: str) -> str:
         done = subprocess.run(
@@ -357,7 +328,6 @@ def test_a_link_or_a_fifo_at_a_places_name_is_read_as_no_place_without_blocking(
         return done.stdout.strip()
 
     assert turn_host("stand", "7", HEAD, "5") == "5"
-    assert turn_host("tip") == ""
 
 
 def test_a_turn_host_that_does_not_answer_the_line_raises_oserror(

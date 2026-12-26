@@ -6,6 +6,7 @@ from hypothesis import strategies as st
 
 from diagnostics.probe_lib import core
 from safe_reads import (
+    ToolRefused,
     allowed_hosts_and_origins,
     bearer_token_valid,
     cert_target_allowed,
@@ -331,7 +332,7 @@ def test_bearer_token_valid():
 
 
 def test_docker_base_raises_a_named_error_while_dark():
-    with pytest.raises(RuntimeError, match="container tools are dark"):
+    with pytest.raises(ToolRefused, match="container tools are dark"):
         docker_base_or_raise("")
 
 

@@ -780,7 +780,7 @@ Who opens a draft, and what lands it:
   no run is spent before the landing. A landing that ends `pr-ci-red` resumes the batch's
   agent once, and the pipeline lands the PR again.
 - **A fan-out batch on daniel-server** lands its draft the same way since option B below,
-  unless the rule of the server lander holds the PR for a person. **HISTORY —** Until option B its
+  unless `own_surface.pr_problems` holds the PR for a person. **HISTORY —** Until option B its
   pipeline marked the PR ready, waited for that run, and the lander unit on daniel-box
   landed it, as the operator chose on 2026-11-14. From 2026-11-08 to 2026-11-14 the review
   pipeline wrote 245 batch records on daniel-server and 187 on daniel-box, so 57% of
@@ -799,10 +799,10 @@ The operator ruled on its two preconditions on 2026-11-15:
 
 **Option B, ruled by the operator on 2026-11-15: build it, whatever the measurement shows.**
 A daniel-server review pipeline lands its own draft (`review_ci.server_lands`). It does so
-only for a PR the server lander would land unattended: `own_surface.pr_problems` holds a
+only for a PR `own_surface.pr_problems` passes. That rule holds a
 PR that changes the landing code, the fan-out tooling, `secrets/`, `.github/`, `.claude/`
 or the `claude-code` component, and one whose body names an operator step. A held PR
-stays a draft with no run, and the server lander leaves it for a person, whose `land.sh`
+stays a draft with no run for a person, whose `land.sh`
 marks it ready at its turn ([#9896](https://github.com/DanielH2018/server/issues/9896)). A CI fix that reaches a held path ends the batch `needs input`. A plain daniel-server
 batch still stops at its PR.
 
@@ -916,10 +916,7 @@ B3 lands in four steps, each one exercised before the next:
    tree for a head only when the last rebuilt tree is the tree the run tested
    (`tested_tree.py stack-batch`). The gate posts those records once every job has
    passed. The rebuild runs beside the tests, so the landing does not wait on it: inside
-   the gate it cost 8 to 14 s of checkout and stacking on every batch (#11439). A
-   batch whose landing started its run before its turn names the batch it is stacked on in
-   a `Stacked on:` line, and `pr_gates` stacks those heads first and answers no record for
-   them. The
+   the gate it cost 8 to 14 s of checkout and stacking on every batch (#11439). The
    run tested only that last tree, and the record on an earlier member names a tree the
    run never checked out: the decision under *What a batch proves* accepts that. A batch
    the run cannot rebuild is not red: its members land one at a time. A batch's run
