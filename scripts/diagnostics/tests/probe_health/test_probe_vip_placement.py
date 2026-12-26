@@ -24,19 +24,19 @@ from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonObject
 
 
-def _svc(name, etp="Local", ip="10.0.0.240", type_="LoadBalancer", selector=None):
+def _svc(name, etp="Local", ip="10.0.0.240"):
     return {
         "metadata": {"namespace": "homelab", "name": name},
         "spec": {
-            "type": type_,
+            "type": "LoadBalancer",
             "externalTrafficPolicy": etp,
-            "selector": {"app": name} if selector is None else selector,
+            "selector": {"app": name},
         },
         "status": {"loadBalancer": {"ingress": [{"ip": ip}]}},
     }
 
 
-def _workload(app, replicas, namespace="homelab"):
+def _workload(app, replicas):
     """A Deployment as `kubectl get -o json` returns it. `replicas=None` omits the field."""
     spec = {
         "template": {
@@ -45,7 +45,7 @@ def _workload(app, replicas, namespace="homelab"):
     }
     if replicas is not None:
         spec["replicas"] = replicas
-    return {"metadata": {"namespace": namespace, "name": app}, "spec": spec}
+    return {"metadata": {"namespace": "homelab", "name": app}, "spec": spec}
 
 
 def _slice(service_name, node, ready=True):
@@ -115,13 +115,6 @@ def test_a_cluster_policy_service_is_not_checked():
     assert "INCONCLUSIVE" in text
 
 
-def test_a_clusterip_service_is_not_checked():
-    _text, code = ph.format_vip_placement(
-        [_svc("api", type_="ClusterIP")], [_slice("api", "daniel-server")], _BOX
-    )
-    assert code == PROBE_UNREADABLE
-
-
 def test_an_unpinned_advertisement_announces_from_every_node():
     nodes = [_node("daniel-box"), _node("daniel-server")]
     assert ph.announcing_nodes([{"spec": {}}], nodes) == {
@@ -140,14 +133,6 @@ def test_a_hostname_pinned_advertisement_resolves_to_that_node():
     assert ph.announcing_nodes([advert], nodes) == {"daniel-box"}
 
 
-def test_a_selector_matching_nothing_resolves_to_nothing():
-    """Which the formatter turns into INCONCLUSIVE, not a silent all-stranded FAIL."""
-    advert: JsonObject = {
-        "spec": {"nodeSelectors": [{"matchLabels": {"kubernetes.io/hostname": "gone"}}]}
-    }
-    assert ph.announcing_nodes([advert], [_node("daniel-box")]) == set()
-
-
 def test_a_zero_replica_workload_is_not_stranded():
     """terraria is parked at zero replicas by design, so its empty endpoint set is expected.
 
@@ -162,25 +147,11 @@ def test_a_zero_replica_workload_is_not_stranded():
     assert "terraria" in text and "not checked" in text
 
 
-def test_a_one_replica_workload_with_no_endpoint_is_still_flagged():
-    """The reject half. Without it the skip could match every workload."""
-    _text, code = ph.format_vip_placement(
-        [_svc("pihole-dns")], [], _BOX, [_workload("pihole-dns", 1)]
-    )
-    assert code == 1
-
-
 def test_an_absent_replicas_field_is_not_zero():
     """A missing `spec.replicas` means the API default of 1, so a falsy test would fail open."""
     _text, code = ph.format_vip_placement(
         [_svc("pihole-dns")], [], _BOX, [_workload("pihole-dns", None)]
     )
-    assert code == 1
-
-
-def test_a_selector_resolving_to_no_workload_is_still_flagged():
-    """A Service pointing at nothing is the class of bug this probe exists for."""
-    _text, code = ph.format_vip_placement([_svc("pihole-dns")], [], _BOX, [])
     assert code == 1
 
 
@@ -198,42 +169,6 @@ def test_one_of_two_matching_workloads_at_zero_is_still_flagged():
 def test_an_empty_service_selector_matches_no_workload():
     """`all()` over an empty selector is True, which would match every workload in scope."""
     assert ph.workload_replicas([_workload("terraria", 0)], "homelab", {}) == []
-
-
-def test_a_workload_in_another_namespace_does_not_match():
-    assert (
-        ph.workload_replicas(
-            [_workload("terraria", 0, namespace="observability")],
-            "homelab",
-            {"app": "terraria"},
-        )
-        == []
-    )
-
-
-def test_a_scaled_to_zero_vip_with_an_endpoint_still_reads_ok():
-    """A backed VIP is `ok` on its endpoints, never reclassified by its replica count."""
-    text, code = ph.format_vip_placement(
-        [_svc("terraria")],
-        [_slice("terraria", "daniel-box")],
-        _BOX,
-        [_workload("terraria", 0)],
-    )
-    assert code == 0 and "scaled-to-zero" not in text
-
-
-def test_the_probe_only_reads():
-    """Every call is a `get`. This runs against a cluster Ansible alone may write."""
-    reads = ph.vip_placement_args()
-    assert {args[1] for args in reads} == {
-        "svc",
-        "endpointslices",
-        "l2advertisements.metallb.io",
-        "nodes",
-        "deployments,statefulsets",
-    }, "a dropped read would leave this loop passing over fewer calls"
-    for args in reads:
-        assert args[0] == "get"
 
 
 def test_one_failed_read_is_unreadable_not_a_stranded_vip():

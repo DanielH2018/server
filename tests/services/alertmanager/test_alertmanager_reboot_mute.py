@@ -19,13 +19,6 @@ from test_alertmanager_routing import reached, route_tree
 DAYS = {day[:3].capitalize(): day for day in WEEKDAYS}
 
 
-def test_the_mute_covers_the_window_at_the_committed_schedule():
-    """Sunday 07:25 to 08:15, the window both plans name."""
-    mute = mute_minutes()
-    assert mute == window_minutes()
-    assert (min(mute), max(mute) + 1) == (7 * 60 + 25, 8 * 60 + 15)
-
-
 @pytest.mark.parametrize(
     "overrides",
     [

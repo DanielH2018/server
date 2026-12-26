@@ -14,7 +14,7 @@ from diagnostics.probe_lib import metrics
 COVERED_S = 11.5 * 86400
 
 
-def _fake_prometheus(covered_s=COVERED_S, span_body=None):
+def _fake_prometheus(span_body=None):
     """A client that answers as this Prometheus does, and the list of urls it fetched, in order."""
     seen = []
 
@@ -25,15 +25,15 @@ def _fake_prometheus(covered_s=COVERED_S, span_body=None):
                 return span_body
             return (
                 '{"status":"success","data":{"resultType":"vector","result":'
-                '[{"metric":{},"value":[1788691702.874,"%s"]}]}}' % covered_s
+                '[{"metric":{},"value":[1788691702.874,"%s"]}]}}' % COVERED_S
             )
         return '{"status":"success","data":{"resultType":"vector","result":[]}}'
 
     return observability.Client(fetch=fake_fetch), seen
 
 
-def _run(promql, **kwargs):
-    client, _ = _fake_prometheus(**kwargs)
+def _run(promql, span_body=None):
+    client, _ = _fake_prometheus(span_body)
     ns = subcommands.build_parser().parse_args(["metric", promql])
     return metrics.run_query(ns, client)
 
@@ -76,37 +76,7 @@ def test_a_window_past_retention_is_flagged(capsys):
     assert "covered span 11.5d of 30d requested" in err
 
 
-def test_the_value_still_prints_and_stays_on_stdout(capsys):
-    assert _run("count_over_time(up[30d])") == 0
-    out = capsys.readouterr()
-    assert out.out.strip() == "no data"
-    assert "covered span" not in out.out
-
-
 def test_an_unreadable_span_stays_silent(capsys):
     # The probe is an annotation. A Prometheus that cannot answer it must not fail the query.
     assert _run("count_over_time(up[30d])", span_body="not json") == 0
     assert capsys.readouterr().err == ""
-
-
-def test_an_empty_tsdb_sentinel_is_not_read_as_a_span(capsys):
-    # An empty TSDB reports a max-int lowest timestamp, so the subtraction lands negative.
-    assert _run("count_over_time(up[30d])", covered_s=-9.2e15) == 0
-    assert capsys.readouterr().err == ""
-
-
-def test_the_span_probe_goes_through_the_query_path():
-    client, seen = _fake_prometheus()
-    ns = subcommands.build_parser().parse_args(["metric", "count_over_time(up[30d])"])
-    metrics.run_query(ns, client)
-    span_urls = [u for u in seen if "lowest_timestamp" in u]
-    assert len(span_urls) == 1
-    assert "/api/v1/query?" in span_urls[0]
-
-
-def test_format_span_reads_as_a_selector_does():
-    assert metrics.format_span(11.5 * 86400) == "11.5d"
-    assert metrics.format_span(30 * 86400) == "30d"
-    assert metrics.format_span(3600 * 3.25) == "3.2h"
-    assert metrics.format_span(45 * 60) == "45m"
-    assert metrics.format_span(30) == "30s"

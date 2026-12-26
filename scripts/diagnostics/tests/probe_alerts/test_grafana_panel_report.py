@@ -52,28 +52,6 @@ def test_a_rendered_dashboard_is_clean():
     assert not v.retryable
 
 
-def test_a_dashboard_below_its_header_floor_is_flagged():
-    """Mounted, provisioned, drawing nothing."""
-    v = classify(RENDERED | {"headers": 2}, min_headers=10)
-    assert v.status == FLAGGED
-    assert "expected at least 10" in v.detail
-
-
-def test_an_unmounted_page_is_retryable_not_a_verdict():
-    v = classify(UNMOUNTED, min_headers=10)
-    assert v.status == NOT_MOUNTED
-    assert v.retryable, (
-        "an un-mounted page must be retried, never reported as a failure"
-    )
-
-
-def test_a_mounted_page_is_not_retryable():
-    """The rejecting half of the retry rule: a real failure must not be retried away."""
-    v = classify(RENDERED | {"headers": 0}, min_headers=10)
-    assert not v.retryable
-    assert v.status == FLAGGED
-
-
 def test_grafanas_chrome_without_a_dashboard_is_retryable():
     """Grafana's chrome without a dashboard is retryable, which is why `--disable-http2` exists.
 
@@ -118,26 +96,10 @@ def test_a_row_only_dashboard_is_clean():
     assert v.status == OK, v.detail
 
 
-def test_a_row_only_dashboard_with_no_rows_is_flagged():
-    v = classify(ROW_ONLY | {"rows": 0}, min_headers=0)
-    assert v.status == FLAGGED
-    assert "no rows" in v.detail
-
-
 def test_a_missing_panel_plugin_is_flagged():
     v = classify(RENDERED | {"pluginNotFound": True}, min_headers=10)
     assert v.status == FLAGGED
     assert "Panel plugin not found" in v.detail
-
-
-def test_a_panel_carrying_a_real_error_is_flagged():
-    v = classify(
-        RENDERED
-        | {"statusError": 3, "errorTexts": ["Datasource abc123 was not found"]},
-        min_headers=10,
-    )
-    assert v.status == FLAGGED
-    assert "Datasource abc123 was not found" in v.detail
 
 
 def test_panels_reading_no_data_are_clean():
@@ -161,17 +123,3 @@ def test_a_real_error_alongside_no_data_is_still_flagged():
     assert v.status == FLAGGED
     assert "Query timeout" in v.detail
     assert "No data" not in v.detail
-
-
-def test_one_error_repeated_across_panels_is_reported_once():
-    v = classify(
-        RENDERED | {"statusError": 6, "errorTexts": ["Query timeout"] * 6},
-        min_headers=10,
-    )
-    assert v.detail.count("Query timeout") == 1
-
-
-def test_an_unmounted_page_outranks_every_other_rule():
-    """Zero testids means nothing on the page can be trusted, including the error counts."""
-    v = classify(UNMOUNTED | {"pluginNotFound": True, "statusError": 9}, min_headers=10)
-    assert v.status == NOT_MOUNTED

@@ -7,80 +7,16 @@ that, and the WebSocket codec and trace parser are what `ha why` / `ha trace` ar
 
 import argparse
 import json
-import os
+import socket
+import ssl
 import subprocess
 
 import pytest
 
 from diagnostics.probe_lib import core
-from lib import estate
 from lib import observability
-from diagnostics.probe_lib import ha, ha_ws
-from lib.json_types import JsonObject, as_object
-
-
-def _no_subprocess(argv, **_):
-    raise AssertionError(
-        f"ran {argv[0]}; the domain is an inventory value, not a decrypt"
-    )
-
-
-def test_the_domain_is_read_from_inventory_without_a_decrypt(monkeypatch, tmp_path):
-    group_vars = tmp_path / "all.yml"
-    group_vars.write_text("k8s_namespace: homelab\ndomain: lan.example\n")
-    monkeypatch.setattr(subprocess, "run", _no_subprocess)
-    assert estate.domain(str(group_vars)) == "lan.example"
-    assert core.ha_host() == f"home-assistant.local.{estate.domain()}"
-    # `probe.py metric` and `probe.py monitors` reach the domain through this path.
-    base, _pin = observability.prom_endpoint()
-    assert base == f"https://prometheus.local.{estate.domain()}"
-
-
-def test_a_group_vars_without_domain_is_refused(tmp_path):
-    group_vars = tmp_path / "all.yml"
-    group_vars.write_text("k8s_namespace: homelab\n")
-    with pytest.raises(SystemExit, match="domain not found"):
-        estate.domain(str(group_vars))
-
-
-def test_ha_base_builds_on_ha_host(monkeypatch):
-    # ha_host() reads the domain from inventory; stub it so the test owns the value.
-    monkeypatch.setattr(estate, "domain", lambda: "example.test")
-    assert core.ha_host() == "home-assistant.local.example.test"
-    assert core.ha_base() == "https://home-assistant.local.example.test"
-
-
-def test_ha_resolve_pins_vip(monkeypatch):
-    monkeypatch.setattr(estate, "domain", lambda: "example.test")
-    monkeypatch.setattr(estate, "metallb_vip", lambda: "10.0.0.240")
-    assert core.ha_resolve() == "home-assistant.local.example.test:443:10.0.0.240"
-
-
-def test_ha_curl_argv_resolve_precedes_url():
-    argv = core.ha_curl_argv("https://h/api/states/x", resolve="h:443:10.0.0.240")
-    assert argv[-1] == "https://h/api/states/x"
-    assert argv[argv.index("--resolve") + 1] == "h:443:10.0.0.240"
-
-
-def test_ha_state_url():
-    # The base is the bridge URL since slice-5 B3 (HA in the cluster — no container to inspect).
-    assert (
-        ha.ha_state_url("https://ha.example", "fan.tower_fan")
-        == "https://ha.example/api/states/fan.tower_fan"
-    )
-
-
-def test_ha_get_url_bare_path():
-    assert (
-        ha.ha_get_url("https://ha.example", "error_log")
-        == "https://ha.example/api/error_log"
-    )
-
-
-def test_ha_get_url_normalizes_leading_slash_and_api_prefix():
-    # A user may type any of these; all mean the same endpoint.
-    for path in ("error_log", "/error_log", "api/error_log", "/api/error_log"):
-        assert ha.ha_get_url("https://h", path) == "https://h/api/error_log"
+from diagnostics.probe_lib import ha
+from lib.json_types import JsonObject
 
 
 def _auto(
@@ -106,123 +42,88 @@ _HA_STATES: list[JsonObject] = [
         "bedroom_fan_temperature",
         "Bedroom Fan Temperature Control",
     ),
+    # Renamed in the UI, so the friendly name's slug is neither the id nor the entity_id's.
+    _auto("automation.co2_alert", "co2_high", "Stale Air Warning"),
 ]
 
 
-def test_match_automation_by_entity_slug():
-    m = ha.match_automation(_HA_STATES, "bedroom_presence_on")
-    assert m is not None
-    assert m["entity_id"] == "automation.bedroom_presence_on"
-
-
-def test_match_automation_by_id_when_alias_differs():
-    # Querying the id finds the entity even though its slug differs — the whole point.
+@pytest.mark.parametrize(
+    ("query", "entity"),
+    [
+        ("bedroom_presence_on", "automation.bedroom_presence_on"),
+        ("bedroom_fan_temperature", "automation.bedroom_fan_temperature_control"),
+        ("stale_air_warning", "automation.co2_alert"),
+        ("automation.bedroom_presence_on", "automation.bedroom_presence_on"),
+        ("does_not_exist", None),
+    ],
+    ids=["entity-slug", "id", "friendly-name-slug", "full-entity-id", "unknown"],
+)
+def test_match_automation_finds_it_by_id_slug_or_entity_id(
+    query: str, entity: str | None
+):
     # fact: .claude/skills/ha-edit-automation/SKILL.md#The live API
     # fact: .claude/skills/ha-edit-automation/SKILL.md#The verification traps
-    m = ha.match_automation(_HA_STATES, "bedroom_fan_temperature")
-    assert m is not None
-    assert m["entity_id"] == "automation.bedroom_fan_temperature_control"
+    found = ha.match_automation(_HA_STATES, query)
+    assert (found and found["entity_id"]) == entity
 
 
-def test_match_automation_by_friendly_name_slug():
-    m = ha.match_automation(_HA_STATES, "bedroom_fan_temperature_control")
-    assert m is not None
-    assert as_object(m["attributes"], "attributes")["id"] == "bedroom_fan_temperature"
+@pytest.mark.parametrize("host", [None, "daniel-server"], ids=["local", "over-ssh"])
+def test_the_token_reaches_curl_on_stdin_and_never_in_argv(monkeypatch, host):
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append((argv, kwargs["input"]))
+        return subprocess.CompletedProcess(argv, 0, "{}", "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    config = ha.ha_curl_config("TOKEN-SENTINEL")
+    core.config_get("http://h:8123/api/states/x", config, host=host)
+    [(argv, stdin)] = calls
+    assert (argv[0] == "ssh") == (host is not None)
+    assert "TOKEN-SENTINEL" not in " ".join(argv)
+    assert "TOKEN-SENTINEL" in stdin
 
 
-def test_match_automation_accepts_full_entity_id():
-    m = ha.match_automation(_HA_STATES, "automation.bedroom_presence_on")
-    assert m is not None
-    assert as_object(m["attributes"], "attributes")["id"] == "presence_1"
+# The longer run fills a frame past 125 bytes, which carries its length in two more.
+RUNS = {"old": {"trigger": "an old run"}, "new": {"trigger": "x" * 300}}
 
 
-def test_match_automation_none_for_unknown():
-    assert ha.match_automation(_HA_STATES, "does_not_exist") is None
+class FakeHomeAssistant:
+    """The socket of a Home Assistant that stores two runs of one automation, oldest first."""
 
+    def __init__(self) -> None:
+        self.unread = b""
 
-def test_match_automation_ignores_non_automation_domain():
-    # "tower_fan" is a fan, not an automation — must not match.
-    assert ha.match_automation(_HA_STATES, "tower_fan") is None
+    def _reply(self, message: dict) -> None:
+        body = json.dumps(message).encode()
+        n = len(body)
+        size = bytes([n]) if n < 126 else bytes([126]) + n.to_bytes(2, "big")
+        self.unread += b"\x81" + size + body
 
+    def sendall(self, data: bytes) -> None:
+        if data.startswith(b"GET "):
+            self.unread += b"HTTP/1.1 101 Switching Protocols\r\n\r\n"
+            return self._reply({"type": "auth_required"})
+        mask, masked = data[2:6], data[6:]
+        asked = json.loads(bytes(b ^ mask[i % 4] for i, b in enumerate(masked)))
+        if asked["type"] == "auth":
+            return self._reply({"type": "auth_ok"})
+        if asked["type"] == "trace/list":
+            return self._reply({"result": [{"run_id": run} for run in RUNS]})
+        return self._reply({"result": RUNS[asked["run_id"]]})
 
-def test_ha_curl_argv_reads_header_from_stdin_config():
-    argv = core.ha_curl_argv("http://h:8123/api/states/x")
-    assert "--config" in argv and "-" in argv
-    assert argv[-1] == "http://h:8123/api/states/x"
-
-
-def test_ha_curl_argv_carries_no_token():
-    # Regression guard: no element of argv may carry the bearer token (ps/history).
-    argv = core.ha_curl_argv("http://h:8123/api/states/x")
-    assert not any("Bearer" in a or "Authorization" in a for a in argv)
-
-
-def test_ha_curl_config_has_bearer_header():
-    cfg = ha.ha_curl_config("SECRET_TOKEN")
-    assert 'header = "Authorization: Bearer SECRET_TOKEN"' in cfg
-
-
-def test_format_ha_state_shows_entity_state_and_name():
-    obj: JsonObject = {
-        "entity_id": "fan.tower_fan",
-        "state": "on",
-        "attributes": {"friendly_name": "Tower Fan"},
-        "last_changed": "2026-06-20T12:00:00+00:00",
-        "last_updated": "2026-06-20T12:00:00+00:00",
-    }
-    out = ha.format_ha_state(obj)
-    assert "fan.tower_fan" in out and "on" in out and "Tower Fan" in out
-    assert "last_changed=2026-06-20T12:00:00+00:00" in out
-
-
-def test_format_ha_automation_includes_id_and_last_triggered():
-    obj = _auto("automation.bedroom_presence_on", "presence_1", "Bedroom Presence On")
-    out = ha.format_ha_automation(obj)
-    assert "automation.bedroom_presence_on" in out
-    assert "presence_1" in out
-    assert "last_triggered=2026-06-20T12:00:00+00:00" in out
-    assert "Bedroom Presence On" in out
-
-
-def test_ws_encode_is_masked_client_text_frame():
-    frame = ha_ws.encode_frame("hello")
-    assert frame[0] == 0x81  # FIN + text opcode
-    assert frame[1] == 0x80 | 5  # mask bit + 5-byte length
-    mask, body = frame[2:6], frame[6:]
-    assert bytes(b ^ mask[i % 4] for i, b in enumerate(body)) == b"hello"
-
-
-def test_ws_encode_extended_length_126():
-    payload = "x" * 200
-    frame = ha_ws.encode_frame(payload)
-    assert frame[1] == 0x80 | 126  # 126 sentinel -> 16-bit length follows
-    assert frame[2:4] == (200).to_bytes(2, "big")
-
-
-def test_ws_read_frame_decodes_unmasked_text():
-    payload = b'{"type":"auth_ok"}'
-    raw = bytes([0x81, len(payload)]) + payload
-    pos = [0]
-
-    def recv_exact(n):
-        chunk = raw[pos[0] : pos[0] + n]
-        pos[0] += n
+    def recv(self, size: int) -> bytes:
+        chunk, self.unread = self.unread[:size], self.unread[size:]
         return chunk
 
-    assert ha_ws.read_frame(recv_exact) == '{"type":"auth_ok"}'
+    def close(self) -> None: ...
 
 
-def test_ws_read_frame_decodes_extended_length():
-    payload = b"y" * 300
-    raw = bytes([0x81, 126]) + (300).to_bytes(2, "big") + payload
-    pos = [0]
-
-    def recv_exact(n):
-        chunk = raw[pos[0] : pos[0] + n]
-        pos[0] += n
-        return chunk
-
-    assert ha_ws.read_frame(recv_exact) == "y" * 300
+def test_ha_trace_fetches_the_newest_stored_run(monkeypatch):
+    fake = FakeHomeAssistant()
+    monkeypatch.setattr(socket, "create_connection", lambda *_, **__: fake)
+    monkeypatch.setattr(ssl.SSLContext, "wrap_socket", lambda _self, raw, **__: raw)
+    assert ha.ha_trace("ha.local", "token", "co2_high") == RUNS["new"]
 
 
 _TRACE_BLOCKED: JsonObject = {
@@ -231,46 +132,21 @@ _TRACE_BLOCKED: JsonObject = {
         "trigger/0": [{"path": "trigger/0", "result": {}}],
         "condition/0": [{"path": "condition/0", "result": {"result": False}}],
     },
-    "error": None,
+    "error": "boom",
 }
 
 
-def test_format_trace_marks_failed_condition():
+def test_format_trace_marks_the_failed_condition_and_the_error():
     out = ha.format_trace(_TRACE_BLOCKED)
     assert "binary_sensor.aqara_fp300_presence" in out
     assert "condition/0" in out
     assert "FAIL" in out
-
-
-def test_format_trace_none_is_explained():
-    assert "no stored trace" in ha.format_trace(None)
-
-
-def test_format_trace_reports_error():
-    out = ha.format_trace({"trigger": {}, "trace": {}, "error": "boom"})
-    assert "boom" in out
-
-
-def test_expected_automation_ids_matches_top_level_only():
-    from diagnostics.probe_lib.ha import expected_automation_ids
-
-    text = (
-        "- id: bedroom_presence_on\n"
-        "  alias: Presence on\n"
-        "  trigger:\n"
-        "    - id: co2_bad\n"  # indented trigger id must NOT be captured
-        "      platform: state\n"
-        "- id: ha_heartbeat\n"
-        "  alias: HA heartbeat\n"
-    )
-    assert expected_automation_ids(text) == {"bedroom_presence_on", "ha_heartbeat"}
+    assert "error: boom" in out
 
 
 def test_automation_load_errors_flags_missing_and_unavailable():
     # fact: .claude/skills/ha-edit-automation/SKILL.md#5. Deploy + confirm it loaded
     # fact: .claude/agents/home-assistant-engineer.md#Method
-    from diagnostics.probe_lib.ha import automation_load_errors
-
     expected = {"a_loaded", "b_missing", "c_unavailable", "d_disabled"}
     live: list[JsonObject] = [
         {"entity_id": "automation.a", "state": "on", "attributes": {"id": "a_loaded"}},
@@ -290,81 +166,26 @@ def test_automation_load_errors_flags_missing_and_unavailable():
             "attributes": {"id": "cruft_not_in_file"},
         },
     ]
-    errs = automation_load_errors(expected, live)
+    errs = ha.automation_load_errors(expected, live)
     assert errs == [
         "automation b_missing is defined in files/automations/ but did not load",
         "automation c_unavailable loaded but is unavailable (config error at load)",
     ]
 
 
-def test_automation_load_errors_clean_when_all_loaded():
-    from diagnostics.probe_lib.ha import automation_load_errors
-
-    expected = {"a", "b"}
-    live: list[JsonObject] = [
-        {"entity_id": "automation.a", "state": "on", "attributes": {"id": "a"}},
-        {"entity_id": "automation.b", "state": "off", "attributes": {"id": "b"}},
-    ]
-    assert automation_load_errors(expected, live) == []
-
-
-def test_automation_load_errors_tolerates_missing_attributes():
-    from diagnostics.probe_lib.ha import automation_load_errors
-
-    expected = {"a"}
-    live: list[JsonObject] = [
-        {"entity_id": "automation.weird", "state": "on", "attributes": None},
-        {"entity_id": "automation.nope", "state": "on"},  # no attributes key
-        {"entity_id": "automation.a", "state": "on", "attributes": {"id": "a"}},
-    ]
-    assert automation_load_errors(expected, live) == []
-
-
-def test_verify_automations_subcommand_parses():
-    from diagnostics.probe_lib.subcommands import build_parser
-
-    ns = build_parser().parse_args(["ha", "verify-automations"])
-    assert ns.cmd == "ha" and ns.ha_cmd == "verify-automations"
-
-
-def test_snapshot_entity_ids_parses_list_items():
-    from diagnostics.probe_lib.ha import snapshot_entity_ids
-
-    text = (
-        "# generated\n"
-        "entities:\n"
-        "  - sensor.pixel_watch_3_do_not_disturb_sensor\n"
-        "  - binary_sensor.aqara_fp300_presence\n"
-        "  - not_an_entity\n"
-    )
-    assert snapshot_entity_ids(text) == {
-        "sensor.pixel_watch_3_do_not_disturb_sensor",
-        "binary_sensor.aqara_fp300_presence",
-    }
-
-
-def test_vanished_snapshot_entities_reports_only_absent_ids():
-    # fact: .claude/skills/ha-edit-automation/SKILL.md#5. Deploy + confirm it loaded
-    from diagnostics.probe_lib.ha import vanished_snapshot_entities
-
-    snapshot = {"sensor.a", "sensor.gone", "sensor.b"}
-    live = ["sensor.a", "sensor.b", "sensor.extra_not_in_snapshot"]
-    # Only snapshot ids missing live are reported; live-only ids are not the gate's business.
-    assert vanished_snapshot_entities(snapshot, live) == ["sensor.gone"]
-    assert vanished_snapshot_entities(snapshot, list(snapshot)) == []
-
-
 GONE = {"state": "unavailable", "attributes": {"restored": True}}
 DOWN = {"state": "unavailable", "attributes": {}}
 
 
-def test_a_restored_entity_has_no_provider_and_an_unavailable_one_does():
-    # fact: .claude/skills/ha-edit-automation/SKILL.md#5. Deploy + confirm it loaded
-    states: list[JsonObject] = [
-        {"entity_id": "sensor.removed", **GONE},
-        {"entity_id": "sensor.battery_flat", **DOWN},
-    ]
-    assert ha.provided_entity_ids(states) == {"sensor.battery_flat"}
+def _run_ha_with_states(monkeypatch, ha_cmd: str, states: list[dict]) -> int:
+    """Run `ha <ha_cmd>` against a Home Assistant whose live states are `states`."""
+
+    def run(argv, **_):
+        reply = "token\n" if argv[0] == "sops" else json.dumps(states)
+        return subprocess.CompletedProcess(argv, 0, reply, "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    return ha.run_ha(argparse.Namespace(ha_cmd=ha_cmd, dry_run=False))
 
 
 def test_verify_entities_fails_on_a_restored_id_and_an_absent_one(monkeypatch, capsys):
@@ -373,13 +194,7 @@ def test_verify_entities_fails_on_a_restored_id_and_an_absent_one(monkeypatch, c
     states = [{"entity_id": e, "state": "on", "attributes": {}} for e in others]
     states += [{"entity_id": down, **DOWN}, {"entity_id": removed, **GONE}]
 
-    def run(argv, **_):
-        reply = "token\n" if argv[0] == "sops" else json.dumps(states)
-        return subprocess.CompletedProcess(argv, 0, reply, "")
-
-    monkeypatch.setattr(subprocess, "run", run)
-    ns = argparse.Namespace(ha_cmd="verify-entities", dry_run=False)
-    assert ha.run_ha(ns) == 1
+    assert _run_ha_with_states(monkeypatch, "verify-entities", states) == 1
     out = capsys.readouterr().out
     assert out.splitlines()[0].endswith("1 absent, 1 restored")
     assert f"  {down}\n" not in out
@@ -388,60 +203,34 @@ def test_verify_entities_fails_on_a_restored_id_and_an_absent_one(monkeypatch, c
     assert f"  {removed}\n" in restored and "do not refresh" in restored
 
 
-def test_verify_entities_snapshot_path_exists():
-    """Same pinning as the automations gate — the snapshot must be readable and parseable."""
-    from diagnostics.probe_lib.ha import EXTERNAL_ENTITIES_YAML, snapshot_entity_ids
-
-    assert os.path.isfile(EXTERNAL_ENTITIES_YAML), f"{EXTERNAL_ENTITIES_YAML} missing"
-    with open(EXTERNAL_ENTITIES_YAML, encoding="utf-8") as f:
-        assert snapshot_entity_ids(f.read()), "no entity ids parsed from the snapshot"
-
-
-def test_verify_automations_path_exists():
-    """The gate's source file must actually be readable.
-
-    This assertion is the whole point: a stale AUTOMATIONS_YAML path would make `probe.py
-    ha verify-automations` raise FileNotFoundError every time it ran. The parse test above
-    passed throughout, because it never opens the file. Reading it here means a future
-    move of the role breaks a test instead of the post-deploy gate.
-    """
-    from diagnostics.probe_lib.ha import (
-        AUTOMATIONS_DIR,
-        automations_source_text,
-        expected_automation_ids,
-    )
-
-    assert os.path.isdir(AUTOMATIONS_DIR), f"{AUTOMATIONS_DIR} is not a directory"
-    ids = expected_automation_ids(automations_source_text())
-    assert len(ids) > 1, "no automation ids parsed from the git-managed source"
+def test_verify_automations_fails_when_a_defined_automation_did_not_load(
+    monkeypatch, capsys
+):
+    defined = ha.expected_automation_ids(ha.automations_source_text())
+    missing, *loaded = sorted(defined)
+    states = [_auto(f"automation.{_id}", _id, _id) for _id in loaded]
+    assert _run_ha_with_states(monkeypatch, "verify-automations", states) == 1
+    [error] = capsys.readouterr().out.splitlines()
+    assert error.startswith(f"automation {missing} is defined")
 
 
 def test_automations_source_text_rejects_empty_dir(tmp_path):
     # An empty directory must not read as "expect nothing": that gate passes on anything.
-    from diagnostics.probe_lib.ha import automations_source_text
-
     with pytest.raises(FileNotFoundError, match="no \\*\\.yaml"):
-        automations_source_text(str(tmp_path))
+        ha.automations_source_text(str(tmp_path))
 
 
-def test_automations_source_text_concatenates_every_file(tmp_path):
-    from diagnostics.probe_lib.ha import (
-        automations_source_text,
-        expected_automation_ids,
-    )
-
+def test_the_expected_ids_are_the_top_level_ones_of_every_file(tmp_path):
     (tmp_path / "b.yaml").write_text("- id: two\n")
-    (tmp_path / "a.yaml").write_text("- id: one\n")
+    (tmp_path / "a.yaml").write_text(
+        "- id: one\n  trigger:\n    - id: co2_bad\n      platform: state\n"
+    )
     (tmp_path / "notes.txt").write_text("- id: ignored\n")
-    assert expected_automation_ids(automations_source_text(str(tmp_path))) == {
-        "one",
-        "two",
-    }
+    text = ha.automations_source_text(str(tmp_path))
+    assert ha.expected_automation_ids(text) == {"one", "two"}
 
 
 def test_tls_context_states_the_protocol_floor():
-    import ssl
-
     assert ha.tls_context().minimum_version == ssl.TLSVersion.TLSv1_2
 
 

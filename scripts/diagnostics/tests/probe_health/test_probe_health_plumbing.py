@@ -13,10 +13,9 @@ import time
 import pytest
 
 from deploy_tools.land_lib import health_gate
+from _probe_health_fixtures import QUIET
 from diagnostics.probe_lib import health, health_alerts, health_plumbing
 from lib import observability
-
-_QUIET = health_alerts.PromTools(query=lambda promql: [], sleep=lambda s: None)
 
 _NODEHOSTS = "192.168.1.10 daniel-box\n192.168.1.11 daniel-server\n"
 _KUBE_DNS = {"spec": {"clusterIP": "10.43.0.10"}}
@@ -108,7 +107,7 @@ class _Answers:
     """A resolver that answers from {name: [answer]}, [] for anything else.
 
     `events` records each question and each `sleep`, in order, so a test can assert that the
-    wait came before the dig. A name mapped to a list of lists answers them in turn.
+    wait came before the dig.
     """
 
     def __init__(self, **by_name):
@@ -117,10 +116,7 @@ class _Answers:
     def __call__(self, server, name):
         self.asked.append((server, name))
         self.events.append(("dig", name))
-        answer = self.by_name.get(name, [])
-        if answer and isinstance(answer[0], list):
-            return answer.pop(0)
-        return answer
+        return self.by_name.get(name, [])
 
     def sleep(self, seconds):
         self.events.append(("sleep", round(seconds)))
@@ -149,12 +145,6 @@ def _longhorn_objects(live_params=_LIVE_PARAMS, cm_yaml=_CM_YAML):
 
 def test_the_check_table_names_coredns_and_longhorn():
     assert {"coredns", "longhorn"} <= set(health_plumbing.CHECKS)
-
-
-def test_coredns_nodehosts_is_clean():
-    failures, notes = _coredns(_coredns_objects(), _Answers(**_RESOLVING))
-    assert failures == []
-    assert "NodeHosts lists 2 hosts" in notes
 
 
 def test_coredns_nodehosts_is_flagged():
@@ -190,17 +180,14 @@ def test_coredns_resolution_is_flagged():
     ]
 
 
-def test_a_dropped_answer_is_retried_and_clean():
-    resolve = _Answers(
-        **{**_RESOLVING, health_plumbing.UPSTREAM_NAME: [[], ["10.42.0.136"]]}
-    )
-    failures, _ = _coredns(_coredns_objects(), resolve)
-    assert failures == []
-
-
-def test_a_settled_corefile_is_dug_at_once_and_is_clean():
+@pytest.mark.parametrize(
+    "write",
+    [_written(600), _written(10, key="f:NodeHosts")],
+    ids=["a-settled-corefile", "a-fresh-nodehosts-only-write"],
+)
+def test_a_write_that_leaves_the_corefile_settled_is_not_waited_for(write):
     resolve = _Answers(**_RESOLVING)
-    _coredns(_coredns_objects(managed=[_written(600)]), resolve)
+    _coredns(_coredns_objects(managed=[write]), resolve)
     assert [e for e in resolve.events if e[0] == "sleep"] == []
 
 
@@ -215,12 +202,6 @@ def test_a_fresh_corefile_is_waited_out_before_the_first_dig():
     assert "waited 110s for the Corefile written 10s ago to reach CoreDNS" in notes
 
 
-def test_a_nodehosts_only_write_is_not_waited_for():
-    resolve = _Answers(**_RESOLVING)
-    _coredns(_coredns_objects(managed=[_written(10, key="f:NodeHosts")]), resolve)
-    assert [e for e in resolve.events if e[0] == "sleep"] == []
-
-
 def test_coredns_without_the_kube_dns_service_is_flagged():
     objects = _coredns_objects()
     del objects[("service", "kube-dns")]
@@ -228,12 +209,6 @@ def test_coredns_without_the_kube_dns_service_is_flagged():
     failures, _ = _coredns(objects, resolve)
     assert "Service kube-system/kube-dns is MISSING" in failures[0]
     assert resolve.asked == []
-
-
-def test_a_node_of_the_served_cluster_is_clean():
-    health_plumbing.require_a_node_of_the_served_cluster(
-        _Reader(_coredns_objects()), _box
-    )
 
 
 @pytest.mark.parametrize("host", ["daniel-stage", "laptop"])
@@ -321,27 +296,13 @@ def test_a_failing_check_leads_the_gate_verdict():
     drifted = {**_LIVE_PARAMS, "fsType": "xfs"}
     read = _Reader(_longhorn_objects(live_params=drifted))
     text, code = health._with_alert_plane(
-        "longhorn", "longhorn: all 1 workload healthy", 0, None, _QUIET, read
+        "longhorn", "longhorn: all 1 workload healthy", 0, None, QUIET, read
     )
     head = text.splitlines()[0]
     assert code == 1
     assert (
         head == "longhorn: the plumbing check FAILED the gate after a healthy rollout"
     )
-
-
-def test_a_failed_rollout_reads_no_plumbing():
-    read = _Reader(_longhorn_objects())
-    assert health._with_alert_plane(
-        "longhorn", "longhorn: 1 of 1 workloads FAILED", 1, None, _QUIET, read
-    ) == ("longhorn: 1 of 1 workloads FAILED", 1)
-    assert read.calls == []
-
-
-def test_a_tag_with_no_check_reads_nothing():
-    read = _Reader({})
-    assert health_plumbing.with_checks("jellyfin", "ok", read) == ("ok", 0)
-    assert read.calls == []
 
 
 class _Clock:

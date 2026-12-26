@@ -1,7 +1,7 @@
 """Live Grafana smoke: does a dashboard actually draw its panels, past Grafana's own login?
 
 **Split out of `test_ui_smoke.py`** rather than written apart from it: this tier is the
-self-contained half. It shares that module's `McpClient` and wrapper path by importing them,
+self-contained half. It shares that module's `McpClient` and `mcp_session` by importing them,
 exactly as `test_ui_smoke_helpers.py` already does.
 
 The tiers in `test_ui_smoke.py` stop at Grafana's login page, which proves ingress -> Authelia
@@ -31,7 +31,7 @@ import pytest
 
 from diagnostics.grafana_panel_report import classify
 from diagnostics.ui_login import AGENT_USER
-from test_ui_smoke import WRAPPER, McpClient
+from test_ui_smoke import McpClient, mcp_session
 
 pytestmark = pytest.mark.ui
 
@@ -216,17 +216,7 @@ def grafana(domain):
     Module-scoped for the same reason `browser` is: one Chromium and one login for the
     whole tier.
     """
-    client = McpClient([str(WRAPPER)])
-    try:
-        client.call(
-            "initialize",
-            {
-                "protocolVersion": "2024-11-05",
-                "capabilities": {},
-                "clientInfo": {"name": "ui-smoke-grafana", "version": "1"},
-            },
-        )
-        client.notify("notifications/initialized")
+    with mcp_session() as client:
         page = GrafanaPage(client, f"https://grafana.local.{domain}")
         assert page.login() == AGENT_USER, (
             "Grafana logged in as someone other than claude-agent — check "
@@ -234,8 +224,6 @@ def grafana(domain):
         )
         assert page.role() == "Viewer", "claude-agent can change Grafana"
         yield page
-    finally:
-        client.close()
 
 
 @pytest.mark.parametrize(

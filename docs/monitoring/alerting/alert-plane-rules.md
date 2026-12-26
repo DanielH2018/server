@@ -130,7 +130,7 @@ escalation still pages.
 The triage poll's hook-paged `SystemdUnitsFailed` also inhibits `ClaudeTriagePollNotReporting`
 on the same `origin`, and that rule's `for: 7m` lets the source fire first at every phase of the
 5-minute check, so a poll that fails every tick pages once
-(`tests/services/alertmanager/test_alertmanager_triage_poll_inhibit.py`). That
+(`tests/services/alertmanager/test_alertmanager_inhibits.py`). That
 rule is pending when `HostCheckOverdue` would fire, so `HostCheckOverdue` skips a check with a
 pending `*NotReporting` rule, and fires 2 minutes after that rule, held by it.
 A check's unit therefore fails only when no verdict was written (*The producer metric contract*,
@@ -268,10 +268,10 @@ one service join.
 
 - `BlackboxExporterDown` holds back `ScrapeTargetDown` for the jobs `blackbox-ingress` and
   `blackbox-extra` through an Alertmanager inhibit, so a dead exporter pages once
-  (`tests/services/alertmanager/test_alertmanager_blackbox_inhibit.py`).
+  (`tests/services/alertmanager/test_alertmanager_inhibits.py`).
 - `FluxControllerDown`'s `up == 0` arm holds back `ScrapeTargetDown` for the same `job` and
   `instance`, so a dead Flux controller pages once, as a critical
-  (`tests/services/alertmanager/test_alertmanager_flux_inhibit.py`).
+  (`tests/services/alertmanager/test_alertmanager_inhibits.py`).
 - `AutofixBridgeDown` holds back `ScrapeTargetDown` for the same job through an inhibit in
   `alertmanager.yml.j2`, so one dead exporter pages once.
 

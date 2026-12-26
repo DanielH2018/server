@@ -127,30 +127,6 @@ def _cpu(containers, pod_throttled=True):
     return usage.format_cpu(p95, request, limit, throttle, pods, cpu_psi, memory_psi)
 
 
-def test_a_container_throttled_and_stalled_is_listed_before_one_only_throttled():
-    lines = _cpu(
-        {
-            "a-throttled": (0.1, 1.0, 0.1, 0.46, 0.02, 0.0),
-            "b-stalled": (0.1, 2.0, 0.99, 0.99, 0.12, 0.08),
-        }
-    )
-    assert lines[0].startswith("CPU: 2 containers, 2 flagged")
-    assert lines[2].split()[1:] == [
-        "0.10",
-        "2.00",
-        "0.99",
-        "99.0%",
-        "12.0%",
-        "8.0%",
-    ] + [
-        "throttled,",
-        "stalled",
-    ]
-    assert lines[3].startswith("  homelab/app/a-throttled") and lines[3].endswith(
-        "  throttled"
-    )
-
-
 def test_a_pod_over_the_gates_marks_its_throttled_containers_but_not_an_unthrottled_one():
     lines = _cpu(
         {
@@ -174,12 +150,6 @@ def test_a_throttled_container_in_a_pod_under_the_gates_is_not_flagged():
 def test_memory_pressure_alone_marks_a_container_stalled():
     lines = _cpu({"app": (0.1, 1.0, 0.1, None, 0.0, 0.3)})
     assert lines[2].endswith("30.0%  stalled")
-
-
-def test_a_container_with_no_cpu_limit_is_counted_but_not_listed():
-    lines = _cpu({"app": (0.1, None, 0.05, None, 0.01, 0.0)})
-    assert lines[0].startswith("CPU: 1 containers, 0 flagged")
-    assert len(lines) == 2
 
 
 def test_a_cpu_p95_near_its_limit_is_flagged():

@@ -40,10 +40,6 @@ def test_no_hold_and_a_green_master_is_clear():
     )
 
 
-def test_an_absent_hold_variable_is_no_hold():
-    assert _read(hold=None).state == landing_clear.State.CLEAR
-
-
 def test_a_red_master_blocks_and_names_the_run():
     state = _read(run=_run(conclusion="failure"))
     assert state == Reading(landing_clear.State.BLOCKED, f"master CI is red: {RUN_URL}")

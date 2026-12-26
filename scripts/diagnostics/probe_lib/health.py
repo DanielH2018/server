@@ -180,10 +180,8 @@ def role_cronjob_targets(
     a role that deploys both a Deployment and a CronJob is gated on the Deployment,
     not on this. A CronJob-only role is gated by a Job in `<tag>-verify` at each revision;
     this is the read-only, after-the-fact check for the same claim `probe.py health` already
-    makes for a Deployment. Two censuses pin the CronJob-only roles from opposite sides, and
-    both assert equality rather than a lower bound so another role cannot join unnoticed:
-    scripts/diagnostics/tests/probe_health/test_probe_health_resolver.py from the health-gate side, and
-    tests/deploy/test_cronjob_only_roles_include_the_gate.py from the deploy side.
+    makes for a Deployment. `tests/deploy/test_cronjob_only_roles_include_the_gate.py` pins the
+    CronJob-only roles by equality, so another role cannot join unnoticed.
     """
     targets = _role_kind_targets(role, default_namespace, {"CronJob"}, roles_dir)
     if targets is None:

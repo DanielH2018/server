@@ -98,9 +98,6 @@ TEMPLATE_SOURCE_READERS = {
         "which ROLES name `nut_monitor_password` — every render of that secret is the same "
         "`STUB`, so the census has to key on the variable name"
     ),
-    "services/alertmanager/test_smtp_wiring.py": (
-        "a `# DECIDED:` comment in authelia's config-secret template, which no render carries"
-    ),
     "deploy/_autodeploy.py": (
         "the fallback for a role no render reaches: the synthetic `widget_role` trees under "
         "`tmp_path` the derivation's unit tests build, and the caller-rendered roles "
@@ -151,7 +148,6 @@ KNOWN_MEMBERS = frozenset(
         "services/jellyfin/_jellyfin_plugins.py",
         "services/authelia/test_authelia_access_tiers.py",
         "services/monitor_bridge/test_monitor_bridge_modules.py",
-        "services/alertmanager/test_smtp_wiring.py",
         "longhorn/_restore_drill.py",
         "longhorn/test_daily_group_membership_is_the_r2_list.py",
         "longhorn/test_longhorn_reap_never_scheduled.py",
@@ -330,7 +326,7 @@ def test_a_new_host_guard_reading_a_role_template_is_named_as_an_offender():
 def test_a_new_longhorn_guard_reading_a_role_template_is_named_as_an_offender():
     """The `longhorn/` directory, and the reason the keys carry one.
 
-    `services/test_smtp_wiring.py` is exempt; a `longhorn/` module of the same basename is
+    `services/apps/test_n8n_build_is_pinned.py` is exempt; a `longhorn/` module of the same basename is
     not, so a basename-keyed exemption would have waved this read through.
     """
     source = (
@@ -340,12 +336,12 @@ def test_a_new_longhorn_guard_reading_a_role_template_is_named_as_an_offender():
     found = offenders(
         {
             "longhorn/test_new_guard.py": source,
-            "longhorn/test_smtp_wiring.py": source,
+            "longhorn/test_n8n_build_is_pinned.py": source,
         }
     )
     assert sorted(found) == [
+        "longhorn/test_n8n_build_is_pinned.py",
         "longhorn/test_new_guard.py",
-        "longhorn/test_smtp_wiring.py",
     ], found
 
 

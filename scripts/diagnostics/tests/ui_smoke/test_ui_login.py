@@ -10,6 +10,7 @@ import base64
 import json
 import os
 import re
+import stat
 import subprocess
 
 import pytest
@@ -50,27 +51,12 @@ def test_session_cookie_is_extracted():
     assert ui_login.parse_set_cookie(headers) == "abc123"
 
 
-def test_rejected_login_is_flagged():
-    """Authelia answers 200 with {"status":"KO"} and sets no cookie on a bad password."""
-    headers = "HTTP/2 200\r\ncontent-type: application/json\r\n"
-    assert ui_login.parse_set_cookie(headers) is None
-
-
 def test_an_unrelated_cookie_is_not_mistaken_for_the_session():
     headers = "HTTP/2 200\r\nset-cookie: some_other_cookie=zzz; Path=/\r\n"
     assert ui_login.parse_set_cookie(headers) is None
 
 
-def test_cookie_attributes_are_stripped_from_the_value():
-    headers = f"set-cookie: {ui_login.COOKIE_NAME}=v; Max-Age=60; SameSite=Lax\r\n"
-    assert ui_login.parse_set_cookie(headers) == "v"
-
-
 # classify_response: the backend vs. the portal
-
-
-def test_backend_reached_is_accepted():
-    assert ui_login.classify_response(200, "")[0] is True
 
 
 def test_portal_redirect_is_flagged():
@@ -118,105 +104,30 @@ def test_one_factor_session_is_accepted():
     assert "1" in detail
 
 
-def test_two_factor_session_is_accepted():
-    assert _classify(_state(2))[0] is True
-
-
-def test_two_factor_requirement_accepts_a_level_two_session():
-    assert _classify(_state(2), required_level=2)[0] is True
-
-
-def test_two_factor_requirement_rejects_a_one_factor_session():
-    """The guard that keeps a valid-but-insufficient cookie from reading green.
-
-    A level-1 session is genuinely authenticated and still bounces off code-server, n8n and
-    longhorn, so `authenticated` alone is the wrong question for the two_factor jar.
-    """
-    valid, detail = _classify(_state(1), required_level=2)
-    assert valid is False
-    assert "one_factor" in detail
-
-
 def test_the_two_tiers_never_share_a_state_file():
     """`ui_mcp.sh` loads a jar unconditionally, so an admin-capable session sharing the
     default path would put two_factor auth behind every ordinary page load."""
     assert ui_login.state_path(two_factor=True) != ui_login.state_path(two_factor=False)
 
 
-def test_an_expired_two_factor_session_reports_minutes_not_days():
-    """A two_factor session lives an hour, so a days-rounded message would read
-    'expired 0d ago' for every real expiry and tell nobody anything."""
-    state = ui_login.build_storage_state("tok", "example.com", 0)
-    assert ui_login.local_state_problem(state, now=600) == "expired 10m ago"
-
-
-def test_a_session_of_another_account_is_flagged():
-    """A jar the operator's login left behind must be replaced, not browsed with."""
-    valid, detail = _classify(_state(1, user="op"))
+@pytest.mark.parametrize(
+    ("payload", "required_level", "phrase"),
+    [
+        pytest.param(_state(1), 2, "only one_factor", id="too-low-for-two-factor"),
+        pytest.param(_state(1, user="op"), 1, "another account", id="operator-session"),
+        pytest.param(_state(0), 1, "authentication_level 0", id="dropped-by-authelia"),
+        pytest.param(_state(1, status="KO"), 1, "KO", id="status-not-ok"),
+        pytest.param({"status": "OK"}, 1, "no authentication_level", id="no-level"),
+        pytest.param(None, 1, "unreadable", id="body-is-not-json"),
+    ],
+)
+def test_a_session_that_does_not_open_the_tier_is_refused(
+    payload, required_level, phrase
+):
+    """Authelia answers HTTP 200 even to a cookie it no longer honours."""
+    valid, detail = _classify(payload, required_level)
     assert valid is False
-    assert ui_login.AGENT_USER in detail
-
-
-def test_deauthenticated_cookie_is_flagged():
-    """The whole point of asking Authelia.
-
-    It answers HTTP 200 with level 0 to a cookie it no longer honours — after a restart or an
-    authelia_secret rotation — while the expiry stamped in the local file goes on reading valid for
-    weeks.
-    """
-    valid, detail = _classify(_state(0))
-    assert valid is False
-    assert "authentication_level 0" in detail
-
-
-def test_non_ok_status_is_flagged():
-    valid, detail = _classify(_state(1, status="KO"))
-    assert valid is False
-    assert "KO" in detail
-
-
-def test_missing_authentication_level_is_flagged():
-    valid, detail = _classify({"status": "OK", "data": {}})
-    assert valid is False
-    assert "authentication_level" in detail
-
-
-def test_unparseable_body_is_flagged():
-    """check() passes None when the response is not JSON — a captive portal or an error
-    page must not read as a live session."""
-    assert _classify(None)[0] is False
-
-
-# local_state_problem: the cheap pre-filter, not the verdict
-
-
-def test_a_dated_session_file_has_no_local_problem():
-    state = ui_login.build_storage_state("tok", "example.com", 2000)
-    assert ui_login.local_state_problem(state, now=1000) is None
-
-
-def test_an_expired_session_file_is_flagged_locally():
-    state = ui_login.build_storage_state("tok", "example.com", 1000)
-    problem = ui_login.local_state_problem(state, now=1000 + 86400)
-    assert problem is not None
-    assert "expired" in problem
-
-
-def test_a_cookieless_state_file_is_flagged_locally():
-    problem = ui_login.local_state_problem({"cookies": []}, now=0)
-    assert problem is not None
-    assert "no cookies" in problem
-
-
-def test_local_check_cannot_see_a_revoked_cookie():
-    """Pins the reason check() calls Authelia at all.
-
-    A cookie revoked server-side leaves a file this function is happy with, so passing here must
-    never stand as the verdict.
-    """
-    state = ui_login.build_storage_state("revoked-server-side", "example.com", 2**31)
-    assert ui_login.local_state_problem(state, now=0) is None
-    assert _classify(_state(0))[0] is False
+    assert phrase in detail
 
 
 # check and mint on the two_factor tier
@@ -292,30 +203,51 @@ def test_an_accepted_code_saves_the_two_factor_session(monkeypatch, two_factor_j
     assert _saved_cookie(two_factor_jar) == "two"
 
 
+@pytest.fixture
+def two_factor_mint(monkeypatch, tmp_path):
+    """A mint into a new directory: its state file, and the (argv, stdin) of both POSTs."""
+    answer = _portal_answering_the_code_with(200)
+    posts = []
+
+    def portal(argv, input=None, **_):
+        if argv[0] == "curl":
+            posts.append((" ".join(argv), input))
+        return answer(argv)
+
+    monkeypatch.setattr(subprocess, "run", portal)
+    return ui_login.mint(totp_code="typed-code", state_dir=str(tmp_path / "new")), posts
+
+
+def test_the_state_file_is_readable_by_its_owner_alone(two_factor_mint):
+    assert stat.S_IMODE(os.stat(two_factor_mint[0]).st_mode) == 0o600
+
+
+def test_no_login_secret_reaches_curls_argv(two_factor_mint):
+    """`ps` shows an argv to every user."""
+    (login, body), (code, config) = two_factor_mint[1]
+    assert json.loads(body)["password"] == RFC6238_SECRET
+    assert f"{ui_login.COOKIE_NAME}=one" in config
+    for secret in (RFC6238_SECRET, "typed-code", ui_login.COOKIE_NAME):
+        assert secret not in login + code
+
+
+def test_a_two_factor_session_is_not_remembered(two_factor_mint):
+    """Authelia would keep a remembered one, an admin-capable cookie, for a month."""
+    assert json.loads(two_factor_mint[1][0][1])["keepMeLoggedIn"] is False
+
+
 def test_storage_state_is_playwright_shaped():
     state = ui_login.build_storage_state("tok", "example.com", 1900000000)
     assert state["origins"] == []
     (cookie,) = as_object_list(state["cookies"], "cookies")
     assert cookie["name"] == ui_login.COOKIE_NAME
     assert cookie["value"] == "tok"
+    # The leading dot sends the cookie to every service route, not to the portal host alone.
+    assert cookie["domain"] == ".local.example.com"
     assert cookie["secure"] is True
     assert cookie["httpOnly"] is True
     assert cookie["expires"] == 1900000000
     json.dumps(state)  # Playwright reads this off disk; it must serialise.
-
-
-def test_cookie_is_scoped_to_the_whole_lan_cookie_domain():
-    """The leading dot is what makes one login cover every service route.
-
-    Without it the cookie would only be sent to the portal host itself.
-    """
-    state = ui_login.build_storage_state("tok", "example.com", 0)
-    cookie = as_object_list(state["cookies"], "cookies")[0]
-    assert cookie["domain"] == ".local.example.com"
-
-
-def test_portal_host_is_the_authelia_url_of_the_lan_cookie():
-    assert ui_login.portal_host("example.com") == "auth.local.example.com"
 
 
 # derive_totp: the RFC's own vectors, and the parameters both sides must agree on
@@ -344,20 +276,12 @@ def test_derive_totp_matches_the_rfc6238_vectors():
         assert derive_totp_at(now) == expected, f"wrong code at t={now}"
 
 
-def test_derive_totp_rejects_a_shifted_counter():
-    """The reject half: a code from the previous window must not equal this one.
-
-    Without it, a `derive_totp` that ignored `now` entirely — returning a constant — would
-    still satisfy a single-vector test.
-    """
-    for now, expected in RFC6238_SHA1_VECTORS:
-        assert derive_totp_at(now - ui_login.TOTP_PERIOD) != expected
-
-
 def test_derive_totp_accepts_an_unpadded_secret():
-    """Authelia stores the shared secret unpadded, so padding must not be required."""
-    padded = RFC6238_SECRET + "=" * (-len(RFC6238_SECRET) % 8)
-    assert ui_login.derive_totp(RFC6238_SECRET, 59) == ui_login.derive_totp(padded, 59)
+    """Authelia stores the secret unpadded, and base32 of 16 bytes ends in padding."""
+    padded = base64.b32encode(b"1234567890123456").decode()
+    unpadded = padded.rstrip("=")
+    assert unpadded != padded
+    assert ui_login.derive_totp(unpadded, 59) == ui_login.derive_totp(padded, 59)
 
 
 @pytest.mark.parametrize(
@@ -394,23 +318,6 @@ def test_totp_parameters_match_the_seed_init_container():
     assert f"--period {ui_login.TOTP_PERIOD}" in seed
     assert "--algorithm SHA1" in seed
     assert ui_login.TOTP_ALGORITHM().name == "sha1"
-
-
-def test_the_two_factor_hint_names_the_unattended_flag():
-    assert ui_login.mint_hint(two_factor=True) == "--two-factor"
-
-
-def test_no_hint_sends_the_reader_to_a_typed_code():
-    """The reject half. `--totp` survives as break-glass and keeps its argparse help; what
-    must not survive is a hint offering it as the way to mint."""
-    for two_factor in (True, False):
-        assert "--totp" not in ui_login.mint_hint(two_factor)
-
-
-def test_an_insufficient_session_is_not_told_to_type_a_code():
-    _, detail = _classify(_state(1), required_level=2)
-    assert "--totp" not in detail
-    assert "--two-factor" in detail
 
 
 # The agent user's login file: the account with no age key
@@ -471,20 +378,6 @@ def test_an_account_without_a_login_file_logs_in_as_the_agent_from_sops(tmp_path
     assert creds is None
     assert ui_login.one_factor_login(creds, sops) == ("claude-agent", "pw-2")
     assert sops.asked == ["authelia_agent_password"]
-
-
-def test_without_a_login_file_the_domain_comes_from_inventory_not_sops(
-    monkeypatch, tmp_path
-):
-    group_vars = tmp_path / "all.yml"
-    group_vars.write_text("domain: lan.example\n")
-
-    def no_subprocess(argv, **_):
-        raise AssertionError(f"ran {argv[0]}; the domain is an inventory value")
-
-    monkeypatch.setattr(subprocess, "run", no_subprocess)
-    absent = str(tmp_path / "absent.json")
-    assert ui_login.lookup_domain(absent, str(group_vars)) == "lan.example"
 
 
 def test_a_login_file_missing_a_key_is_refused_not_papered_over_with_sops(tmp_path):

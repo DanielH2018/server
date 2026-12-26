@@ -51,9 +51,8 @@ line would break a JSON document or a command list. The prefix is not bare `VERD
 landing's log carries `probe.py health` output and is grepped for `^VERDICT:`.
 A subcommand whose declaration carries an exit clause is a verdict subcommand. `ha` judges
 only the nested subcommands `scripts/diagnostics/probe_lib/ha.py:VERDICT_HA_SUBCOMMANDS` names.
-`scripts/diagnostics/tests/probe_landing/test_probe_registry.py` checks that the subcommands the
-parser accepts equal the registry's names, and that every `probe_lib` module with a
-`run_*`/`main` entry point is registered.
+`scripts/diagnostics/tests/probe_landing/test_probe_registry.py` checks that every `probe_lib`
+module with a `run_*`/`main` entry point is registered.
 
 ### Measurements and invariant checks: `usage`, `vip-placement`, `readonly-rbac`, `stray-claims`, `uptime-robot`
 
@@ -407,12 +406,6 @@ then `mcp__homelab-ui__browser_close` followed by any `mcp__homelab-ui__browser_
 
 The `-m ui` suite is unaffected either way — it launches its own server per run, so it reads the
 state file as it stands.
-
-`scripts/diagnostics/tests/ui_smoke/test_ui_state_reload.py` (marker `ui`) guards this procedure, so a
-`@playwright/mcp` bump that changes what `browser_close` disposes fails a test. It launches its
-own server against a private state file (`UI_MCP_STATE_PATH`, which `ui_mcp.sh` takes in place
-of the tier's shared jar), so it can swap the file under a running server without touching the
-session other sessions read.
 
 ### `--check` asks Authelia, never the clock
 

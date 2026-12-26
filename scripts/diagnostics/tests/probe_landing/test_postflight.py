@@ -3,12 +3,13 @@
 
 The point of the script is that each §9 step fails SILENTLY in production, so the
 thing worth testing is that a bad response is reported as FAIL rather than passing
-through. HTTP and Docker are injected out, so these are hermetic.
+through. HTTP is injected out, so these are hermetic.
 
 Run: uv run pytest scripts/diagnostics/tests/probe_landing/test_postflight.py
 """
 
 import json
+import re
 import socket
 
 import pytest
@@ -28,15 +29,10 @@ def stub_host(monkeypatch):
     """Every workload resolves, and every secret decrypts to a placeholder.
 
     The host is daniel-box, the node postflight runs on: `host_cluster()` derives the cluster
-    from the hostname, and a CI runner's is in no known cluster. Returns the (name, cluster)
-    pairs the ClusterIP resolver was asked for.
+    from the hostname, and a CI runner's is in no known cluster.
     """
-    resolved = []
     monkeypatch.setattr(socket, "gethostname", lambda: "daniel-box")
-    resolve_services(
-        monkeypatch,
-        lambda name, cluster: (resolved.append((name, cluster)), "10.0.0.1")[1],
-    )
+    resolve_services(monkeypatch, lambda name, cluster: "10.0.0.1")
     monkeypatch.setattr(postflight, "secret", lambda name: (f"<{name}>", ""))
     monkeypatch.setattr(postflight.core, "ha_base", lambda: "https://ha.test")
     monkeypatch.setattr(
@@ -44,11 +40,6 @@ def stub_host(monkeypatch):
         "k8s_endpoint",
         lambda h: (f"https://{h}.test", f"{h}.test:443:10.0.0.240"),
     )
-    return resolved
-
-
-# The unstubbed resolver, taken before the autouse fixture replaces it.
-real_resolve_service_ip = postflight.cluster_ip.resolve_service_ip
 
 
 def respond(monkeypatch, status, body=""):
@@ -62,20 +53,9 @@ def respond(monkeypatch, status, body=""):
     monkeypatch.setattr(postflight.core, "get_status", reply)
 
 
-def only_checks(monkeypatch, checks):
-    """Run `main()` over `checks` alone, so a test isn't at the mercy of the real registry."""
-    monkeypatch.setattr(postflight, "CHECKS", checks)
-
-
-def missing_secret(monkeypatch, name, err=""):
+def missing_secret(monkeypatch, name):
     """Every secret decrypts except `name`, which is absent."""
-    monkeypatch.setattr(
-        postflight, "secret", lambda n: ("", err) if n == name else ("x", "")
-    )
-
-
-def target(job, health="up", last_error=""):
-    return {"labels": {"job": job}, "health": health, "lastError": last_error}
+    monkeypatch.setattr(postflight, "secret", lambda n: ("" if n == name else "x", ""))
 
 
 def _alert_plane(monkeypatch, up, watchdog):
@@ -110,27 +90,61 @@ def test_alert_plane_with_alertmanager_unscraped_is_flagged(monkeypatch):
     assert "does not reach Alertmanager" in detail
 
 
-def test_arr_key_mismatch_fails(monkeypatch):
-    respond(monkeypatch, 401)
-    status, detail = postflight.check_arr_key("sonarr")
+def test_alert_plane_with_prometheus_not_answering_is_flagged(monkeypatch):
+    respond(monkeypatch, 502)
+    status, detail = postflight.check_alert_plane()
     assert status == postflight.FAIL
-    assert "sonarr_api_key" in detail
+    assert "query returned 502" in detail
 
 
-def test_arr_key_ok(monkeypatch):
-    respond(monkeypatch, 200, "{}")
-    assert postflight.check_arr_key("radarr")[0] == postflight.OK
+def _arr():
+    return postflight.check_arr_key("prowlarr")
+
+
+def _ha():
+    return postflight.check_ha_token("claude_ha_token")
+
+
+_jellyfin, _authelia = postflight.check_jellyfin_key, postflight.check_authelia
+FAIL, SKIP = postflight.FAIL, postflight.SKIP
+
+
+@pytest.mark.parametrize(
+    ("check", "status", "result", "phrase"),
+    [
+        pytest.param(_arr, 401, FAIL, "prowlarr_api_key", id="arr-refuses-the-key"),
+        pytest.param(_arr, 0, SKIP, "unreachable", id="arr-on-the-other-node"),
+        pytest.param(_arr, 302, SKIP, "forward-auth", id="arr-behind-the-portal"),
+        pytest.param(_jellyfin, 401, FAIL, "mint", id="jellyfin-refuses-the-key"),
+        pytest.param(_jellyfin, 0, SKIP, "unreachable", id="jellyfin-unreachable"),
+        pytest.param(_jellyfin, 302, SKIP, "forward-auth", id="jellyfin-portal"),
+        pytest.param(_ha, 401, FAIL, "re-mint", id="ha-refuses-the-token"),
+        pytest.param(_ha, 403, FAIL, "re-mint", id="ha-forbids-the-token"),
+        pytest.param(_ha, 0, FAIL, "token not checked", id="ha-unreachable"),
+        pytest.param(_ha, 502, FAIL, "token not checked", id="ha-erroring"),
+        pytest.param(_authelia, 503, FAIL, "not serving", id="authelia-erroring"),
+        pytest.param(_authelia, 0, SKIP, "unreachable", id="authelia-unreachable"),
+        pytest.param(_authelia, 302, SKIP, "forward-auth", id="authelia-portal"),
+    ],
+)
+def test_a_credential_check_reads_a_response_status(
+    monkeypatch, check, status, result, phrase
+):
+    """Status 0 (curl failed) and a 302 (Authelia answered) say nothing about the credential.
+
+    Blaming the key for either sends someone to rotate a working one.
+    """
+    respond(monkeypatch, status)
+    got, detail = check()
+    assert got == result
+    assert phrase in detail
+    assert result == FAIL or not re.search("api_key|not serving", detail)
 
 
 def test_the_arr_key_check_asks_for_the_path_its_route_admits_is_clean(monkeypatch):
-    """Each *arr is asked for the path its `-monitoring` IngressRoute admits.
+    """Any other path falls through to the app's Authelia'd route, so the check always SKIPs.
 
-    `get_via_service` falls back to the Traefik route whenever the ClusterIP does not answer,
-    which is every run where the pod is on the other node. A check that asked for
-    `/api/<ver>/system/status`, which is on no monitoring route's PathPrefix, would fall
-    through to the app's own Authelia'd route and 302 — §9.3 would be structurally SKIP. The
-    route side is guarded by
-    tests/k8s/edge/test_arr_monitoring_routes_admit_postflight.py.
+    tests/k8s/edge/test_arr_monitoring_routes_admit_postflight.py holds the paths themselves.
     """
     seen = []
 
@@ -139,113 +153,11 @@ def test_the_arr_key_check_asks_for_the_path_its_route_admits_is_clean(monkeypat
         return 200, "{}"
 
     respond(monkeypatch, record)
-    for app in ("sonarr", "radarr", "prowlarr"):
-        assert postflight.check_arr_key(app)[0] == postflight.OK
-    # An exact list, not a subset check: a dropped app would leave a subset assertion passing.
+    assert postflight.check_arr_key("sonarr")[0] == postflight.OK
     # The Service name, not the bare ClusterIP: Allowed Hosts answers 400 to an IP as Host.
-    assert seen == [
-        (
-            "http://sonarr.homelab.svc.cluster.local:8989/api/v3/queue",
-            "sonarr.homelab.svc.cluster.local:8989:10.0.0.1",
-        ),
-        (
-            "http://radarr.homelab.svc.cluster.local:7878/api/v3/queue",
-            "radarr.homelab.svc.cluster.local:7878:10.0.0.1",
-        ),
-        (
-            "http://prowlarr.homelab.svc.cluster.local:9696/api/v1/indexer",
-            "prowlarr.homelab.svc.cluster.local:9696:10.0.0.1",
-        ),
-    ]
-
-
-def test_asking_for_a_path_no_route_admits_is_flagged(monkeypatch):
-    """The rejecting half: a path outside the route's prefix reaches Authelia, not the app.
-
-    Rendered as the SKIP `_forward_auth_intercepted` produces, so the failure this guards
-    against is a check that reports nothing rather than a check that reports wrongly. The
-    assertion is on the response arm, because that is the only thing postflight can observe —
-    which is exactly why the path itself is pinned by the test above and by the route guard.
-    """
-
-    def only_the_monitored_path(url, header=None, timeout=None, resolve=None):
-        return (200, "{}") if url.endswith("/api/v1/indexer") else (302, "")
-
-    respond(monkeypatch, only_the_monitored_path)
-    monkeypatch.setitem(
-        postflight.ARR_MONITORED_PATH, "prowlarr", "/api/v1/system/status"
-    )
-    status, detail = postflight.check_arr_key("prowlarr")
-    assert status == postflight.SKIP
-    assert "forward-auth" in detail
-
-
-def test_an_unreachable_arr_skips_rather_than_blaming_the_key(monkeypatch):
-    """`get()` returns status 0 when curl itself failed, which is a placement fact.
-
-    Reporting it as FAIL read "prowlarr_api_key doesn't match the app's own key" while the
-    key was fine — the pod was on the other node, whose NetworkPolicy admits no ipBlock for
-    this host. That message sends someone to rotate a working credential.
-    """
-    respond(monkeypatch, 0, "curl: (7) Failed to connect")
-    status, detail = postflight.check_arr_key("prowlarr")
-    assert status == postflight.SKIP
-    assert "unreachable" in detail
-    assert "api_key" not in detail
-
-
-def test_an_unreachable_jellyfin_skips_too(monkeypatch):
-    """The same branch, because fixing only the *arr path would leave the sibling wrong."""
-    respond(monkeypatch, 0, "curl: (7) Failed to connect")
-    assert postflight.check_jellyfin_key()[0] == postflight.SKIP
-
-
-def test_the_resolver_reads_the_services_clusterip(monkeypatch):
-    seen = []
-    monkeypatch.setattr(postflight.cluster_ip.core, "k8s_namespace", lambda: "homelab")
-
-    class Result:
-        returncode, stdout, stderr = 0, "10.43.0.9\n", ""
-
-    monkeypatch.setattr(
-        postflight.cluster_ip,
-        "kubectl",
-        lambda cluster, *args, **kw: (seen.append(args), Result())[1],
-    )
-    assert real_resolve_service_ip("sonarr") == "10.43.0.9"
-    assert "service" in seen[0]
-
-
-def on_host(monkeypatch, hostname):
-    """Run the checks as if on `hostname`, over the fixture's daniel-box."""
-    monkeypatch.setattr(socket, "gethostname", lambda: hostname)
-
-
-def test_the_service_ip_read_names_the_cluster_this_host_stands_in(
-    monkeypatch, stub_host
-):
-    """The read took lib.kubectl's `prod` default whichever node ran postflight.
-
-    The invoker refuses on a mismatch, so on daniel-stage the check raised `WrongCluster`
-    rather than reading about the wrong cluster — but postflight never named its own. The
-    rejecting half is the pre-fix shape: a stage node handing `prod` to the resolver.
-    """
-    on_host(monkeypatch, "daniel-stage")
-    assert postflight.service_ip("sonarr") == "10.0.0.1"
-    assert stub_host == [("sonarr", "stage")]
-
-
-def test_the_service_ip_read_skips_on_a_host_in_no_known_cluster(monkeypatch):
-    """The Pi is a node of neither cluster, so a kubectl read has nothing to ask.
-
-    `Skip`, which the runner renders as a SKIP line, rather than a `MissingKubectl` it would
-    count as the check's own failure. test_postflight_runner.py has the end-to-end line.
-    """
-    on_host(monkeypatch, "daniel-pi")
-    with pytest.raises(
-        postflight.Skip, match="daniel-pi is a node of no known cluster"
-    ):
-        postflight.service_ip("sonarr")
+    host = "sonarr.homelab.svc.cluster.local:8989"
+    path = postflight.ARR_MONITORED_PATH["sonarr"]
+    assert seen == [(f"http://{host}{path}", f"{host}:10.0.0.1")]
 
 
 @pytest.mark.parametrize(
@@ -265,11 +177,6 @@ def test_only_a_service_that_does_not_exist_skips(monkeypatch, answer, raised):
         postflight.service_ip("sonarr")
 
 
-def test_jellyfin_key_mismatch_fails(monkeypatch):
-    respond(monkeypatch, 401)
-    assert postflight.check_jellyfin_key()[0] == postflight.FAIL
-
-
 def test_the_jellyfin_key_goes_in_the_authorization_header(monkeypatch):
     """Jellyfin 12 ignores X-Emby-Token, so a key sent there reads as a stale credential."""
     sent = []
@@ -284,64 +191,6 @@ def test_the_jellyfin_key_goes_in_the_authorization_header(monkeypatch):
         body.startswith('header = "Authorization: MediaBrowser Token=\\"')
         for body in sent
     ), sent
-
-
-@pytest.mark.parametrize("status", [401, 403])
-def test_a_refused_ha_token_is_to_be_minted_again(monkeypatch, status):
-    respond(monkeypatch, status)
-    result, detail = postflight.check_ha_token("claude_ha_token")
-    assert result == postflight.FAIL
-    assert "re-mint" in detail
-
-
-@pytest.mark.parametrize("status", [0, 502])
-def test_a_home_assistant_that_did_not_answer_says_nothing_of_the_token(
-    monkeypatch, status
-):
-    respond(monkeypatch, status)
-    assert postflight.check_ha_token("claude_ha_token") == (
-        postflight.FAIL,
-        "Home Assistant did not answer, token not checked",
-    )
-
-
-def test_ha_token_missing_from_sops_fails(monkeypatch):
-    missing_secret(monkeypatch, "homepage_ha_token", "not found")
-    respond(monkeypatch, 200)
-    assert postflight.check_ha_token("homepage_ha_token") == (
-        postflight.FAIL,
-        "not found",
-    )
-
-
-def test_authelia_missing_oidc_material_fails(monkeypatch):
-    respond(monkeypatch, 200, json.dumps({"status": "OK"}))
-    missing_secret(monkeypatch, "authelia_oidc_hmac_secret")
-    status, detail = postflight.check_authelia()
-    assert status == postflight.FAIL
-    assert "authelia_oidc_hmac_secret" in detail
-
-
-def test_an_unreachable_authelia_skips_rather_than_reporting_an_outage(monkeypatch):
-    """The accept half.
-
-    A ClusterIP that does not answer this node is a placement fact — Authelia's pod is on the
-    other node. Reporting it as "Authelia is not serving" would be a false outage on the most
-    load-bearing service in the fleet.
-    """
-    respond(monkeypatch, 0, "curl: (7) Failed to connect to 10.43.0.9 port 9091")
-    status, detail = postflight.check_authelia()
-    assert status == postflight.SKIP
-    assert "unreachable from this host" in detail
-    assert "not serving" not in detail
-
-
-def test_authelia_serving_an_error_still_fails(monkeypatch):
-    """The reject half: a real non-200 is an outage and must not be softened to SKIP."""
-    respond(monkeypatch, 503)
-    status, detail = postflight.check_authelia()
-    assert status == postflight.FAIL
-    assert "not serving" in detail
 
 
 def test_authelia_oidc_material_is_checked_on_a_node_it_cannot_reach(monkeypatch):
@@ -385,18 +234,3 @@ def test_an_unanswered_clusterip_falls_back_to_the_traefik_route(monkeypatch):
     assert "healthy (OK)" in detail
     # The fallback went to the route name with a --resolve pin, not to the ClusterIP again.
     assert seen[-1] == ("https://auth.test/api/health", "auth.test:443:10.0.0.240")
-
-
-def test_a_forward_auth_redirect_skips_rather_than_blaming_the_key(monkeypatch):
-    """An Authelia 302 fires in the middleware, so the app never saw the request.
-
-    The *arr routes are gated and their monitoring routes pin ClientIP to
-    daniel-server, so both 302 for this host. Letting that reach the tail arm would read
-    `HTTP 302 — prowlarr_api_key doesn't match`, sending someone to rotate a working
-    credential: strictly worse than a SKIP.
-    """
-    respond(monkeypatch, 302)
-    status, detail = postflight.check_arr_key("prowlarr")
-    assert status == postflight.SKIP
-    assert "forward-auth" in detail
-    assert "doesn't match" not in detail

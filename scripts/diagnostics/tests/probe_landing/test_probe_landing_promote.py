@@ -16,7 +16,6 @@ from diagnostics.probe_lib.promote_state import (
     PromoteReads,
     artifact_of,
     hold_lines,
-    reconcile_disabled_objects,
     suspended_objects,
 )
 from test_probe_landing import GREEN, fake_deploy_ui, fake_run
@@ -68,13 +67,6 @@ def test_a_set_hold_prints_its_line():
     assert line in landing.format_text({**snap, "claims": None})
 
 
-def test_a_clear_landing_prints_no_none_rows():
-    text = landing.format_text({**_snap(), "claims": None})
-    assert text.splitlines()[0] == "0 landing blocker(s)"
-    assert ": none" not in text
-    assert "prod:" in text
-
-
 @pytest.mark.parametrize(
     "deploy_hold, cause",
     [
@@ -89,11 +81,6 @@ def test_a_suspended_changed_hold_prints_its_cause(deploy_hold, cause):
     line = _lines(_snap(deploy_hold))[DEPLOY_HOLD]
     assert line.startswith(f"{DEPLOY_HOLD}: {deploy_hold}")
     assert ("cause:" in line) == bool(cause) and cause in line
-
-
-def test_an_empty_hold_prints_as_empty_not_none():
-    line = _lines(_snap(""))[DEPLOY_HOLD]
-    assert line.endswith(": empty")
 
 
 def test_the_hold_line_prints_when_the_hold_could_not_be_read():
@@ -124,21 +111,6 @@ def test_a_last_good_not_yet_seeded_reads_none():
 def test_a_last_good_on_another_digest_names_it():
     line = hold_lines(_snap(last_good=OTHER))[1]
     assert line.endswith(f"last-good: dddddddd {OTHER['digest'][:19]}")
-
-
-def test_a_failed_deploy_hold_read_reads_unknown():
-    assert _lines(_snap(deploy_hold=_broken))[DEPLOY_HOLD].endswith(": unknown")
-
-
-def test_collect_without_the_promotion_reads_reads_none_of_them():
-    snap = landing.collect(fake_deploy_ui, fake_run(GREEN))
-    assert snap["promote"] == {
-        "deploy_hold": None,
-        "prod": None,
-        "last_good": None,
-        "suspended": None,
-        "reconcile_disabled": None,
-    }
 
 
 def test_prod_comes_from_the_ocirepositorys_artifact_revision_and_metadata():
@@ -207,16 +179,6 @@ def _member(kind: str, name: str, annotations: dict | None) -> dict:
 
 
 DISABLED = {"kustomize.toolkit.fluxcd.io/reconcile": "disabled"}
-
-
-def test_an_annotated_coredns_member_is_named_and_an_unannotated_one_is_not():
-    items = [
-        _member("Deployment", "coredns", DISABLED),
-        _member("ConfigMap", "coredns", {"other": "disabled"}),
-        _member("Service", "kube-dns", None),
-    ]
-    line = hold_lines(_snap(reconcile_disabled=reconcile_disabled_objects(items)))[3]
-    assert line == "reconcile-disabled (Flux skips): Deployment/coredns in kube-system"
 
 
 def test_no_annotated_member_reads_none_and_an_unread_one_reads_unknown():

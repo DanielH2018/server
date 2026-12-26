@@ -1,7 +1,7 @@
 """`ui_mcp.sh` installs the browser its playwright-mcp drives before the server starts.
 
-Each test runs the wrapper with `NODE_BIN` pointing at stub `playwright-mcp` and `uv` binaries,
-and `UI_MCP_STATE_PATH` set so no login is minted. Nothing reaches the network.
+Each test runs the wrapper with `NODE_BIN` pointing at stub `playwright-mcp` and `uv` binaries.
+The stub `uv` passes the session check, so no login is minted and nothing reaches the network.
 """
 
 import os
@@ -29,7 +29,6 @@ def launch(
         **os.environ,
         "NODE_BIN": str(node_bin),
         "XDG_RUNTIME_DIR": str(tmp_path),
-        "UI_MCP_STATE_PATH": str(tmp_path / "state.json"),
     }
     result = subprocess.run(
         ["bash", str(WRAPPER)], env=env, capture_output=True, text=True, timeout=60

@@ -96,15 +96,6 @@ def test_no_module_binds_a_patched_helper_by_name_is_clean():
     assert not problems, "\n".join(problems)
 
 
-def test_an_import_through_the_module_attribute_is_clean():
-    source = (
-        "from diagnostics.probe_lib import core\n"
-        "from lib import estate, observability\n"
-        "from lib.observability import Unreadable, prom_endpoint\n"
-    )
-    assert bound_patched_names(source, "ok.py") == []
-
-
 @pytest.mark.parametrize(
     ("module", "name"),
     [(module, name) for module, names in PATCHED.items() for name in sorted(names)],

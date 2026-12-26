@@ -51,20 +51,13 @@ export PATH="$NODE_BIN:$PATH"
 # stdout is the MCP stream, so the installer's progress goes to stderr.
 playwright-mcp install-browser chromium >&2
 
-# `UI_MCP_STATE_PATH` uses a caller-owned state file and skips the mint: test_ui_state_reload.py
-# swaps it under a running server. Its config gets its own name.
-if [[ -n "${UI_MCP_STATE_PATH:-}" ]]; then
-  STATE_PATH="$UI_MCP_STATE_PATH"
-  CONFIG_PATH="$RUNTIME_DIR/playwright-mcp-private-$(basename "$STATE_PATH").json"
-else
-  if ! uv --directory "$REPO_ROOT" run python scripts/diagnostics/ui_login.py --check "${TIER_ARGS[@]}" >/dev/null 2>&1; then
-    # Only on a failed check: Authelia accepts a TOTP code once, so a mint on every launch would
-    # fail the second of two launches inside 30 seconds.
-    uv --directory "$REPO_ROOT" run python scripts/diagnostics/ui_login.py "${TIER_ARGS[@]}" >&2
-  fi
-
-  STATE_PATH="$(uv --directory "$REPO_ROOT" run python scripts/diagnostics/ui_login.py --path "${TIER_ARGS[@]}")"
+if ! uv --directory "$REPO_ROOT" run python scripts/diagnostics/ui_login.py --check "${TIER_ARGS[@]}" >/dev/null 2>&1; then
+  # Only on a failed check: Authelia accepts a TOTP code once, so a mint on every launch would
+  # fail the second of two launches inside 30 seconds.
+  uv --directory "$REPO_ROOT" run python scripts/diagnostics/ui_login.py "${TIER_ARGS[@]}" >&2
 fi
+
+STATE_PATH="$(uv --directory "$REPO_ROOT" run python scripts/diagnostics/ui_login.py --path "${TIER_ARGS[@]}")"
 DOMAIN="$(uv --directory "$REPO_ROOT" run python scripts/diagnostics/ui_login.py --domain)"
 VIP="$(awk -F': *' '/^k3s_metallb_ingress_vip:/ {print $2; exit}' \
   "$REPO_ROOT/k8s/vars.yml")"
