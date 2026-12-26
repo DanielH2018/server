@@ -19,11 +19,13 @@ existing user or group. A user still missing after sysusers is a fault too.
 The arm never deletes a user. A user that leaves the list is expired with `usermod --expiredate
 1`, and removing its home is an operator step. The arm expires only a name its own record
 holds, and it expires nothing while the declared list is empty, so a revert to a version that
-declares no users leaves them alone. Each name the floor kept is drift.
+declares no users leaves them alone. Each name the floor kept is drift. When a list declares
+an expired user again, the arm clears the date with `usermod --expiredate ''`.
 
 The record is {"names": [...], "expired": [...]}. `names` holds the declared users and the
-ones the arm has yet to expire. `expired` holds each name the arm expired that the package does
-not declare again. The weekly AIDE check reads it to explain the expiry date `usermod` writes.
+ones the arm has yet to expire. `expired` holds each name the arm expired and has not restored:
+a declared name stays in it while the run faults the user or `usermod` fails, so the next run
+tries again. The weekly AIDE check reads it to explain the expiry date `usermod` writes.
 """
 
 import re
@@ -100,6 +102,14 @@ def expire(name: str) -> str:
     return "failed"
 
 
+def unexpire(name: str) -> bool:
+    """Clear the expiry date of an existing user. Return whether it worked."""
+    if run("usermod", "--expiredate", "", name).returncode == 0:
+        return True
+    log(f"cannot clear the expiry date of {name}", ERR)
+    return False
+
+
 def reconcile(section: dict | None, prev: dict | None) -> tuple[bool, dict | None, int]:
     """Run the arm. Return whether it succeeded, its record for applied.json, and its drift."""
     if section is None and prev is None:
@@ -115,7 +125,12 @@ def reconcile(section: dict | None, prev: dict | None) -> tuple[bool, dict | Non
             log("systemd-sysusers did not leave every declared user in place", ERR)
     names = {user["name"] for user in users}
     stale = sorted(set((prev or {}).get("names") or []) - names)
-    expired = set((prev or {}).get("expired") or []) - names
+    expired = set((prev or {}).get("expired") or [])
+    for name in sorted(expired & names):
+        if verdicts[name] == "live" and not unexpire(name):
+            ok = False
+        elif verdicts[name] != "fault":
+            expired.remove(name)
     drift = 0
     for name in stale:
         if not users:

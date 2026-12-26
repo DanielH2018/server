@@ -297,7 +297,8 @@ before an enable of UFW applies it.
   unit drop-in names. Never ship the owned path, because `dpkg` then refuses the unpack and every
   later update stops. Never divert it (ADR-0029).
 - **The arms delete nothing they did not record.** The users arm expires a user that leaves the
-  list with `usermod --expiredate 1` and never deletes one. The libvirt arm removes only a name
+  list with `usermod --expiredate 1` and never deletes one, and clears the date when a later
+  list declares the user again. The libvirt arm removes only a name
   its own record holds, so libvirt's `default` network is never touched. The line arm never
   removes a line. Removing a user's home, or a line, is an operator step.
 - **An empty declaration is a floor.** A revert to a version that declares no users, or no
