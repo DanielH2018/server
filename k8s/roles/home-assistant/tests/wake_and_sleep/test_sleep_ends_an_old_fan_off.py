@@ -18,7 +18,6 @@ LEVEL = "input_number.bedroom_fan_expected_level"
 WATCH = "binary_sensor.pixel_watch_3_bedtime_mode"
 MINUTE = 60
 TAP_DIAL = automation("lighting.yaml", "bedroom_tap_dial_control")
-BUTTONS = automation("alerts.yaml", "bedroom_notification_action")
 
 
 class Bedroom(HomeSim):
@@ -41,7 +40,6 @@ class Bedroom(HomeSim):
                 "bedroom_fan_off_stamp",
                 "bedroom_fan_manual_detect",
                 "bedroom_fan_temperature",
-                "bedroom_sleep_mode_fan",
                 "bedroom_bedtime",
             ),
             sensors=(),
@@ -92,15 +90,6 @@ def _watch(home: Bedroom) -> None:
     home.set(WATCH, "on")
 
 
-def _prompt_button(home: Bedroom) -> None:
-    data = SimpleNamespace(action="BEDROOM_START_BEDTIME")
-    home.fire(BUTTONS, event=SimpleNamespace(data=data))
-
-
-def _sleep_switch(home: Bedroom) -> None:
-    home.set(SLEEP, "on", user_id="daniel")
-
-
 def _hold_button_3(home: Bedroom) -> None:
     _press(home, "button_3_hold_release")
 
@@ -129,9 +118,7 @@ def _override_switch(home: Bedroom) -> None:
     home.set(MANUAL, "on", user_id="daniel")
 
 
-@pytest.mark.parametrize(
-    "start_sleep", [_one_press, _watch, _prompt_button, _sleep_switch]
-)
+@pytest.mark.parametrize("start_sleep", [_one_press, _watch])
 @pytest.mark.parametrize(
     ("age", "fan"),
     [
@@ -173,7 +160,7 @@ def test_a_second_off_on_a_fan_that_is_off_counts_from_then(again):
     assert home.state(FAN) == "off"
 
 
-@pytest.mark.parametrize("start_sleep", [_one_press, _sleep_switch])
+@pytest.mark.parametrize("start_sleep", [_one_press, _watch])
 def test_a_hand_set_speed_stays_whatever_its_age(start_sleep):
     home = Bedroom()
     _dial_up(home)
@@ -183,7 +170,7 @@ def test_a_hand_set_speed_stays_whatever_its_age(start_sleep):
     assert home.state(MANUAL) == "on"
 
 
-@pytest.mark.parametrize("start_sleep", [_one_press, _watch, _sleep_switch])
+@pytest.mark.parametrize("start_sleep", [_one_press, _watch])
 def test_an_off_is_as_old_after_a_restart_as_before_it(start_sleep):
     home = Bedroom()
     _hold_button_3(home)
@@ -262,7 +249,7 @@ SLEPT_OFFS = pytest.mark.parametrize(
 
 
 @SLEPT_OFFS
-@pytest.mark.parametrize("start_sleep", [_one_press, _watch, _sleep_switch])
+@pytest.mark.parametrize("start_sleep", [_one_press, _watch])
 @pytest.mark.parametrize(
     ("awake", "fan"),
     [
@@ -299,7 +286,7 @@ def test_an_off_that_sleep_kept_is_as_old_after_a_restart(switch_off):
     assert home.state(FAN) == "on"
 
 
-@pytest.mark.parametrize("start_sleep", [_one_press, _watch, _sleep_switch])
+@pytest.mark.parametrize("start_sleep", [_one_press, _watch])
 @pytest.mark.parametrize(
     ("age", "fan"),
     [
@@ -329,7 +316,7 @@ def test_an_off_given_while_the_fan_is_unavailable_has_an_age():
     assert home.state(FAN) == "on"
 
 
-@pytest.mark.parametrize("start_sleep", [_one_press, _watch, _sleep_switch])
+@pytest.mark.parametrize("start_sleep", [_one_press, _watch])
 def test_a_hand_set_speed_stays_when_the_fan_is_unavailable_at_sleep(start_sleep):
     home = Bedroom()
     _dial_up(home)

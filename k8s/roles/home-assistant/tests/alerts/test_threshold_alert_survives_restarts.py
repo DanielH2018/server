@@ -6,8 +6,8 @@ import pytest
 from home_sim import STARTUP_SECONDS, HomeSim, seconds, templates, thresholds
 
 ROWS = thresholds()
-MODERATE_VOC = "binary_sensor.bedroom_voc_high"
-ALERTING = [threshold for threshold in ROWS if threshold != MODERATE_VOC]
+SILENT = ("binary_sensor.bedroom_co2_high", "binary_sensor.bedroom_voc_high")
+ALERTING = [threshold for threshold in ROWS if threshold not in SILENT]
 HOUR = 3600
 SETTLE = 6 * 60
 
@@ -129,8 +129,10 @@ def test_a_reading_that_cleared_while_ha_was_down_still_recovers(threshold: str)
     assert (row.alerts(), row.recoveries()) == (1, 1)
 
 
-def test_moderate_voc_pushes_nothing():
-    row = Row(MODERATE_VOC)
+@pytest.mark.parametrize("threshold", SILENT)
+def test_moderate_co2_and_voc_do_nothing(threshold: str):
+    row = Row(threshold)
+    row.home.set("light.bedroom_lights", "on", {"brightness": 90})
     row.read(row.bad)
     row.read(row.clear)
     assert row.home.calls == []
@@ -145,7 +147,16 @@ def test_moderate_voc_pushes_nothing():
             ["Bedroom VOC no longer severe (300)"],
             id="VOC has no moderate alert to follow it",
         ),
-        pytest.param("binary_sensor.bedroom_co2_severe", "1500", [], id="CO2 has one"),
+        pytest.param(
+            "binary_sensor.bedroom_co2_severe",
+            "1500",
+            ["Bedroom CO2 no longer severe (1500)"],
+            id="CO2 has none either",
+        ),
+        pytest.param(
+            "binary_sensor.bedroom_pm2_5_severe", "60", [], id="PM2.5 has one"
+        ),
+        pytest.param("binary_sensor.bedroom_nox_severe", "100", [], id="NOx has one"),
     ],
 )
 def test_a_severe_alert_says_so_when_no_moderate_recovery_will(
@@ -166,16 +177,16 @@ def test_an_outage_of_a_clear_reading_pushes_nothing():
 
 
 def test_a_spike_past_both_tiers_during_a_restart_sends_only_the_severe_alert():
-    row = Row("binary_sensor.bedroom_co2_severe")
+    row = Row("binary_sensor.bedroom_pm2_5_severe")
     row.restart(row.bad)
     assert [push["tag"] for push in row.home.pushes()] == [row.tag]
 
 
 def test_the_alert_names_the_source_reading():
-    row = Row("binary_sensor.bedroom_co2_high")
+    row = Row("binary_sensor.bedroom_pm2_5_high")
     row.read(row.bad)
     (push,) = row.home.pushes()
-    assert push["message"] == "Bedroom CO2 is 1101"
+    assert push["message"] == "Bedroom PM2.5 is 41"
 
 
 def test_every_hold_outlasts_the_startup_before_triggers_arm():
@@ -191,7 +202,7 @@ def test_every_hold_outlasts_the_startup_before_triggers_arm():
     [pytest.param(8, 0, id="nightlight"), pytest.param(90, 1, id="lit")],
 )
 def test_an_air_alert_flashes_only_a_room_lit_above_the_nightlight(brightness, pulses):
-    row = Row("binary_sensor.bedroom_co2_high")
+    row = Row("binary_sensor.bedroom_pm2_5_high")
     row.home.set("light.bedroom_lights", "on", {"brightness": brightness})
     row.read(row.bad)
     services = [service for service, _ in row.home.calls]

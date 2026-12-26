@@ -62,7 +62,7 @@ WARNING_RECEIVERS = ["discord-warnings"]
 ROUTED = [
     (
         "bridge-exporter.yaml",
-        25,
+        24,
         {
             "WANUnreachable",
             "DiscordDeliveryFailing",
@@ -114,7 +114,7 @@ ROUTED = [
     ),
     ("pods.yaml", 8, {"AutofixBridgeDown", "AutofixBridgeStale"}),
     ("registry.yaml", 8, set()),
-    ("scrape-targets.yaml", 51, set()),
+    ("scrape-targets.yaml", 3, set()),
     (
         "smart.yaml",
         8,

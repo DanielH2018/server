@@ -125,9 +125,9 @@ def test_a_live_row_this_checkout_lacks_is_not_called_ruleless():
 
 
 def test_a_table_row_with_no_series_reads_not_exported():
-    text, code = _report(_check("n8n"), names=["n8n", "bazarr"])
+    text, code = _report(_check("n8n"), names=["n8n", "speedtest"])
     assert code == PROBE_OK
-    assert _line(text, "bazarr").endswith("not exported")
+    assert _line(text, "speedtest").endswith("not exported")
 
 
 def test_a_name_narrows_the_rows_and_an_unknown_one_is_refused():

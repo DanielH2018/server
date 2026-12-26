@@ -13,6 +13,10 @@ governs:
 
 Accepted.
 
+Amended on 2026-12-03, when Terraria retired. The decision governs the two Valheim Deployments,
+the server and its exporter. The text below keeps the four Deployments and the `inventory/` path
+it was written against.
+
 ## Context
 
 The Terraria and Valheim servers run when someone wants to play and are parked the rest of

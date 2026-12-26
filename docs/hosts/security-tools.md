@@ -143,7 +143,7 @@ sudo /usr/lib/homelab/aide-check
 sudo mv /var/lib/aide/aide.db.held /var/lib/aide/aide.db
 ```
 
-The verdict stays DOWN until the next run. To clear it, run `sudo /usr/lib/homelab/aide-check` again. That run scans the whole filesystem, so it takes about an hour.
+The verdict stays DOWN until the next run. To clear it, run `sudo /usr/lib/homelab/aide-check` again. That run scans the whole filesystem and takes a few minutes: 2 on daniel-box and 3 on daniel-server in December 2026.
 
 **Check for findings:**
 

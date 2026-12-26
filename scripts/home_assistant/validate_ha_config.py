@@ -114,10 +114,6 @@ class HAConfigLoader(yaml.SafeLoader):
         return super().construct_mapping(node, deep=deep)
 
 
-# The init container installs these from a Secret at run time; they load as a placeholder here.
-# Any other missing target is an error.
-RUNTIME_INCLUDES = frozenset({"google_service_account.json"})
-
 # Detects a cyclic include (a -> b -> a) instead of an uncaught RecursionError.
 _INCLUDE_STACK: set[Path] = set()
 
@@ -133,8 +129,6 @@ def _include_target(loader: HAConfigLoader, node: yaml.Node) -> str:
 
 def _construct_include(loader: HAConfigLoader, node: yaml.Node) -> object:
     name = _include_target(loader, node)
-    if name in RUNTIME_INCLUDES:
-        return f"<include {name}>"
     target = (loader._root / name).resolve()
     mark = node.start_mark
     if not target.is_file():

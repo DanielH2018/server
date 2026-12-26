@@ -560,8 +560,7 @@ types it, in every directory. A
 
 - **Caps render for both users.** The component ships the login-slice cap for the operator's
   user ID 1000 while `claude_code_login_uids` names it. Each host's `package.yml` ships the same
-  cap for the agent's user ID, which it declares as a literal: 995 on daniel-server, 996 on
-  daniel-box. The pytest fan-out cap is one `/usr/lib/environment.d` file that every user
+  cap for the agent's user ID, which it declares as a literal: 900 on both hosts. The pytest fan-out cap is one `/usr/lib/environment.d` file that every user
   manager reads. Sessions started as either account carry the same `MemoryHigh`,
   `MemorySwapMax` and `PYTEST_XDIST_AUTO_NUM_WORKERS` as `claude-rc.service`, under the fleet
   bound on `user.slice`.

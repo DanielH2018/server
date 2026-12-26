@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/secrets.py
-generated_at: 2026-12-25 18:17 UTC
-generated_sha: 61391a863
+generated_at: 2026-12-26 00:09 UTC
+generated_sha: 34b382c86
 ---
 
 !!! warning "Generated file — do not edit"
@@ -12,7 +12,7 @@ generated_sha: 61391a863
 
 # Secrets
 
-130 secret(s) in the rotation registry (`secrets/secret_rotation.yml`).
+128 secret(s) in the rotation registry (`secrets/secret_rotation.yml`).
 
 !!! note "Names and dates only"
     This page is generated from the plaintext rotation registry. No secret VALUE is read here, and the generator never opens the encrypted store or invokes the decryption tool — a test enforces that.
@@ -38,7 +38,6 @@ needs a human to mint the new value in the app, then `secret.py set` it.
 |---|---|---|---|
 | `airflow_github_token` | 2026-11-20 | 2027-10-31 | 310 |
 | `airflow_ha_token` | 2026-11-19 | 2027-10-26 | 305 |
-| `arr_discord_webhook_url` | 2026-09-07 | 2027-08-30 | 248 |
 | `authelia_agent_password` | 2026-10-09 | 2027-09-30 | 279 |
 | `authelia_agent_password_argon2` | 2026-10-15 | 2027-09-17 | 266 |
 | `authelia_claude_password` | 2026-09-06 | 2027-08-20 | 238 |
@@ -135,7 +134,6 @@ no reminder: no provider issued it, and nothing accepts it from the internet wit
 | `airflow_warehouse_reader_password` | 2026-11-19 | never (no interval for this tier) | n/a |
 | `airflow_warehouse_writer_password` | 2026-11-19 | never (no interval for this tier) | n/a |
 | `authelia_redis_password` | 2026-09-10 | never (no interval for this tier) | n/a |
-| `bazarr_api_key` | 2026-08-30 | never (no interval for this tier) | n/a |
 | `code_server_password` | 2026-08-30 | never (no interval for this tier) | n/a |
 | `crowdsec_k8s_agent_password` | 2026-08-09 | never (no interval for this tier) | n/a |
 | `crowdsec_k8s_bouncer_api_key` | 2026-08-09 | never (no interval for this tier) | n/a |

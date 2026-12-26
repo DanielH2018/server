@@ -79,8 +79,10 @@ down.
 ## The probe checks every SQLite file and Postgres directory
 
 - **Every SQLite file must pass `PRAGMA integrity_check`, and every Postgres directory must
-  start**, or the run fails before the success stamps
+  start and pass `pg_checksums --check`**, or the run fails before the success stamps
   (`tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_a_corrupt_database_fails_the_drill_and_stamps_no_success`).
+- **A Postgres database made without page checksums reads bad**, because nothing can check its
+  pages (`tests/longhorn/test_longhorn_restore_drill_postgres.py::test_a_database_that_starts_but_whose_pages_fail_or_lack_checksums_reads_bad`).
 - **A file the probe cannot read fails the run**
   (`tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_a_file_the_probe_cannot_read_ends_it_red`).
 - **A volume with fewer databases than its `sqlite.<pvc>` or `postgres.<pvc>` stamp fails the run

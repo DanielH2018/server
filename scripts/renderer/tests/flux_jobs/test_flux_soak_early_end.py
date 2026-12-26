@@ -1,7 +1,7 @@
 """When the soak Job's wait ends: at W, unless an alert that can fail it is pending there.
 
-Every service of the fixture shares a 300s hold and sonarr also has a 3600s rule. `_soak_world.W`
-ends at `T0 + 60 + W`, 450s after T0. `Episode` moves an alert through Prometheus' pending and
+Every service of the fixture shares a 300s hold and sonarr also has a 3600s rule. W counts
+neither: it ends at `T0 + 60 + _soak_world.W`, 150s after T0. `Episode` moves an alert through Prometheus' pending and
 firing states as the fake clock moves. The property test runs under the profile
 `tests/hypothesis_profiles.py` loads.
 
@@ -87,6 +87,15 @@ def test_an_alert_pending_at_w_that_clears_passes_and_the_line_prints_the_whole_
     assert err.count("soak: waiting on pending: Down0 on sonarr\n") == 1
 
 
+@pytest.mark.parametrize("starts", [60, 149], ids=["at-ready", "at-ws-last-second"])
+def test_an_alert_that_starts_inside_w_is_waited_on_until_it_fires(
+    world, tmp_path, starts
+):
+    play(world, Episode(starts, 300, service="authelia"))
+    assert run(world, tmp_path) == (1, "failed-services: authelia\n")
+    assert 0 <= world.now - (T0 + starts + 300) < POLL
+
+
 def test_a_restart_while_the_soak_waits_on_an_alert_fails(world, tmp_path, capsys):
     def crash(w):
         if w.now == W_ENDS + POLL:
@@ -113,9 +122,9 @@ _STUCK = 100_000
     ("starts", "wait_seconds", "ends"),
     [
         (50, 600, READY + LONGEST),
-        (440, 600, T0 + 440 + LONGEST),
-        # The fake clock starts at T0 + 300.
-        (440, 60, T0 + 300 + 60 + LONGEST),
+        (140, 600, T0 + 140 + LONGEST),
+        # The fake clock starts at T0 + 100.
+        (140, 30, T0 + 100 + 30 + LONGEST),
     ],
     ids=["the-changed-services-hold", "a-late-alerts-own-hold", "the-jobs-deadline"],
 )
@@ -142,9 +151,9 @@ def test_a_failed_read_while_the_soak_waits_on_an_alert_is_retried(world, tmp_pa
 def test_an_alert_firing_at_t0_that_a_prometheus_restart_made_pending_ends_at_w(
     world, tmp_path
 ):
-    world.prometheus_started = T0 + 200
-    world.firing_at_t0 = [alert(service="sonarr", alertname="Down0")]
-    play(world, Episode(250, 3600))
+    world.prometheus_started = T0 + 110
+    world.active_at_t0 = [(alert(service="sonarr", alertname="Down0"), "firing")]
+    play(world, Episode(120, 3600))
     assert run(world, tmp_path) == (0, "")
     assert world.now == W_ENDS
 
@@ -161,7 +170,7 @@ INPUTS = flux_soak.Inputs(
 @st.composite
 def _episode(draw) -> Episode:
     service = draw(st.sampled_from(sorted(SERVICES)))
-    starts = draw(st.integers(min_value=0, max_value=2000))
+    starts = draw(st.integers(min_value=0, max_value=300))
     lasts = draw(st.none() | st.integers(min_value=1, max_value=4000))
     return Episode(
         starts,

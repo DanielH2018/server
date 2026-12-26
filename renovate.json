@@ -815,7 +815,6 @@
         "docker"
       ],
       "matchPackageNames": [
-        "lscr.io/linuxserver/bazarr",
         "lscr.io/linuxserver/freshrss",
         "lscr.io/linuxserver/jellyfin",
         "lscr.io/linuxserver/speedtest-tracker"

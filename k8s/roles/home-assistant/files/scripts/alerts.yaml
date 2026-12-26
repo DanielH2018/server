@@ -84,10 +84,6 @@ bedroom_notify:
       description: This is an "all clear" — while away it cancels the held alert with the same tag instead of being delivered.
       required: false
       example: true
-    actions:
-      description: List of {action, title} button dicts for actionable notifications (phone only).
-      required: false
-      example: "[{action: BEDROOM_BOOST_FAN, title: Boost fan}]"
   mode: parallel
   max: 10
   sequence:
@@ -158,7 +154,6 @@ bedroom_notify:
           tag: "{{ tag }}"
           channel: "{{ channel }}"
           importance: "{{ importance }}"
-          actions: "{{ actions | default([]) }}"
     - if: "{{ watch | default(false) }}"
       then:
         - service: notify.mobile_app_pixel_watch_3

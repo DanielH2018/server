@@ -58,15 +58,31 @@ def test_a_critical_alert_still_pending_after_t0_passes(world, tmp_path):
     assert run(world, tmp_path) == (0, "")
 
 
-@pytest.mark.parametrize(("restarted", "code"), [(T0 + 200, 0), (T0 - 600, 1)])
-def test_a_no_for_alert_reactivated_by_a_prometheus_restart_after_t0_passes(
-    world, tmp_path, restarted, code
+@pytest.mark.parametrize("state", ["firing", "pending"])
+@pytest.mark.parametrize(("restarted", "code"), [(T0 + 70, 0), (T0 - 600, 1)])
+def test_an_alert_active_at_t0_reactivated_by_a_prometheus_restart_passes(
+    world, tmp_path, restarted, code, state
 ):
     # The red half: with Prometheus up since before T0, the same activeAt is a new alert.
     world.prometheus_started = restarted
-    world.alerts = [(alert(alertname="AlertmanagerNotificationsFailing"), T0 + 210)]
-    world.firing_at_t0 = [alert(alertname="AlertmanagerNotificationsFailing")]
+    world.alerts = [(alert(alertname="AlertmanagerNotificationsFailing"), T0 + 80)]
+    world.active_at_t0 = [(alert(alertname="AlertmanagerNotificationsFailing"), state)]
     assert run(world, tmp_path)[0] == code
+
+
+def test_an_alert_active_before_t0_is_reported_and_one_after_it_fails(
+    world, tmp_path, capsys
+):
+    world.alerts = [
+        (alert(alertname="Old"), T0 - 60),
+        (alert(alertname="New"), T0 + 60),
+    ]
+    assert run(world, tmp_path) == (1, "failed-services: authelia\n")
+    lines = capsys.readouterr().err.splitlines()
+    assert lines == [
+        "soak: advisory: authelia: alert Old was active before R",
+        "soak: authelia: alert New fired after T0",
+    ]
 
 
 # Step 16: the scope.

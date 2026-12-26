@@ -1,5 +1,5 @@
 ---
-# The morning wake sequence and the bedtime prompt/sleep-mode entry. Conventions: see README.md in this directory.
+# The morning wake sequence and the bedtime/sleep-mode entry. Conventions: see README.md in this directory.
 
 # `alarm` runs the wake ramp. `fallback` ends a night that has no wake ahead or running: at 09:00, or
 # when a later alarm is cancelled after that.
@@ -48,8 +48,7 @@
                   now().timestamp() - state_attr('input_datetime.bedroom_last_wake', 'timestamp') | float(0)) | bool }}
         light_on: "{{ is_state('light.bedroom_lights', 'on') }}"
     # Daily hygiene (BOTH triggers): clear every overnight override (3 booleans + AL sleep) via the
-    # shared script so sleep state / manual-off can't persist into the day. Single source of truth
-    # with the test-harness reset (script.bedroom_clear_overrides).
+    # shared script so sleep state / manual-off can't persist into the day.
     - service: script.bedroom_clear_overrides
     - if: "{{ is_state('person.daniel', 'home') }}"
       then:
@@ -207,38 +206,6 @@
         tag: sleep_morning
         alert_class: comfort
 
-# Only a person's toggle (user_id set) reaches the mediator; programmatic callers re-apply the fan
-# themselves.
-- id: bedroom_sleep_mode_fan
-  alias: Bedroom sleep mode fan reapply
-  description: Re-apply the fan (via the bedroom_fan_set mediator) when sleep_mode is toggled directly, so its level cap engages/releases at once.
-  mode: single
-  trigger:
-    - platform: state
-      entity_id: input_boolean.bedroom_sleep_mode
-      from: "off"
-      to: "on"
-    - platform: state
-      entity_id: input_boolean.bedroom_sleep_mode
-      from: "on"
-      to: "off"
-  condition:
-    - condition: template
-      value_template: "{{ trigger.to_state.context.user_id is not none }}"
-    - condition: state
-      entity_id: person.daniel
-      state: "home"
-  action:
-    - if: "{{ trigger.to_state.state == 'on' }}"
-      then:
-        - service: script.bedroom_fan_end_old_off
-    - condition: state
-      entity_id: input_boolean.bedroom_fan_manual
-      state: "off"
-    - service: script.bedroom_fan_set
-      data:
-        reason: "auto"
-
 # Gated on home so it never sets up sleep or turns the fan on while away. Charging is deliberately
 # NOT a trigger.
 - id: bedroom_bedtime
@@ -255,44 +222,3 @@
       state: "home"
   action:
     - service: script.bedroom_bedtime
-
-# Bedtime prompt: at wind-down time (alarm − 9h, or 20:00 on a night with no wind-down of its own — see
-# sensor.bedroom_winddown_start), if you're in the bedroom and haven't started bedtime, send a nudge
-# with a "Start now" button (-> BEDROOM_START_BEDTIME -> script.bedroom_bedtime). Gated on present +
-# not already in sleep mode + home, so it only nudges when you're around and haven't gone to bed.
-- id: bedroom_bedtime_prompt
-  alias: Bedroom bedtime prompt
-  description: At wind-down time (alarm − 9h, or 20:00 on a night with no wind-down of its own), if present and not yet in sleep mode, prompt to start the bedtime routine.
-  mode: single
-  trigger:
-    - platform: time
-      at: sensor.bedroom_winddown_start
-      id: dynamic
-    - platform: time
-      at: "20:00:00"
-      id: fallback
-  condition:
-    - condition: state
-      entity_id: binary_sensor.aqara_fp300_presence
-      state: "on"
-    - condition: state
-      entity_id: input_boolean.bedroom_sleep_mode
-      state: "off"
-    - condition: state
-      entity_id: person.daniel
-      state: "home"
-    - condition: template
-      value_template: >-
-        {% from 'lighting.jinja' import fallback_prompt_due %}
-        {{ trigger.id == 'dynamic'
-           or fallback_prompt_due(as_timestamp(states('sensor.bedroom_winddown_start'), none), as_timestamp(now())) | bool }}
-  action:
-    - service: script.bedroom_notify
-      data:
-        title: "🌙 Ready for bed?"
-        message: "Tap to start the bedtime routine."
-        tag: bedtime_prompt
-        alert_class: comfort
-        actions:
-          - action: BEDROOM_START_BEDTIME
-            title: Start now

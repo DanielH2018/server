@@ -16,9 +16,6 @@ Two shapes are out of scope, and both drop out on their own structure rather tha
   straight back off, and `bedroom_color_track` cannot run against lights that are off;
 * a templated `color_temp_kelvin` — that is the `al_ct` read, which is the helper's own shape.
 
-`bedroom_preview_wake` is the one named exemption: it is test-only (driven solely by
-`script.bedroom_run_scenario`) and deliberately does not touch production tracker state.
-
 The assertion is value-agnostic — it pins the tracker literal to the color literal, not to 2200 —
 so a deliberate retune of a ramp's warmth passes as long as both move together.
 """
@@ -31,9 +28,6 @@ FILES = Path(__file__).resolve().parents[2] / "files"
 
 TRACKER = "input_number.bedroom_light_expected_color_temp"
 LIGHTS = "light.bedroom_lights"
-
-# Test-only writers, exempt from the invariant. Keep this list as short as the reason is specific.
-ALLOWED_UNARMED = frozenset({"bedroom_preview_wake"})
 
 # Non-vacuity: a YAML reshape that empties the subject set would pass `all(...)` over nothing.
 MUST_SCAN = frozenset({"bedroom_apply_wake", "bedroom_lights_set", "bedroom_blip"})
@@ -116,8 +110,6 @@ def test_the_scan_still_sees_the_scripts_this_invariant_exists_for():
 def test_every_fixed_color_write_arms_the_color_tracker():
     offenders = {}
     for name, body in _scripts().items():
-        if name in ALLOWED_UNARMED:
-            continue
         for sequence in _sequences(body):
             unarmed = unarmed_fixed_color_writes(sequence)
             if unarmed:

@@ -2,7 +2,7 @@
 
 On a fallback morning sensor.bedroom_wake_start is unavailable, or dated tomorrow, and only
 input_datetime.bedroom_last_wake marks the wake. A gate that built its window from wake_start alone
-let bedroom_absence_off cut the fallback ramp and ended the purifier hold at 06:00.
+let bedroom_absence_off cut the fallback ramp.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -69,12 +69,6 @@ def test_the_window_sensor_is_on_during_a_fallback_ramp():
     tomorrow = (NOW + timedelta(days=1)).isoformat()
     assert _render(state, tomorrow, fallback_start) == "True"
     assert _render(state, "unavailable", NOW - timedelta(days=1)) == "False"
-
-
-def test_the_purifier_hold_spans_a_fallback_ramp():
-    state = _template_entity("bedroom_purifier_hold")["state"]
-    assert _render(state, "unavailable", NOW - timedelta(minutes=20)) == "True"
-    assert _render(state, "unavailable", NOW - timedelta(minutes=50)) == "False"
 
 
 def _window_gate(steps: list) -> str:

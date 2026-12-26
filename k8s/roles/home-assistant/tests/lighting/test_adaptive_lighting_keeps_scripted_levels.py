@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 import yaml
 from fake_home import AL, LAMP, LEFT, OFF, RIGHT, FakeHome, automation
-from jinja_harness import render_template
 
 FILES = Path(__file__).resolve().parents[2] / "files"
 LIGHTS = "light.bedroom_lights"
@@ -116,30 +115,12 @@ def test_a_scene_level_in_percent_is_flagged():
 def test_color_tracking_runs_only_while_adaptive_lighting_is_paused(
     manual_color, expected
 ):
-    automations = yaml.safe_load((FILES / "automations" / "lighting.yaml").read_text())
-    (track,) = [a for a in automations if a["id"] == "bedroom_color_track"]
-    attributes = {
-        ("switch.bedroom_adaptive_lighting_bedroom", "manual_control_color"): (
-            manual_color
-        ),
-        (LIGHTS, "color_mode"): "color_temp",
-        (LIGHTS, "color_temp_kelvin"): 2250,
-    }
-    templates = [
-        c["value_template"]
-        for c in track["condition"]
-        if c["condition"] == "template" and "now()" not in c["value_template"]
-    ]
-    rendered = {
-        render_template(
-            template,
-            is_state=lambda entity_id, state: False,
-            states={"input_number.bedroom_light_expected_color_temp": "2200"}.get,
-            state_attr=lambda entity_id, name: attributes[(entity_id, name)],
-        )
-        for template in templates
-    }
-    assert (rendered == {"True"}) is expected
+    home = FakeHome(NOON)
+    home.light(brightness_pct=45, color_mode="color_temp", color_temp_kelvin=2700)
+    home.attributes[(AL, "color_temp_kelvin")] = 2900
+    home.attributes[(AL, "manual_control_color")] = manual_color
+    track = automation("lighting.yaml", "bedroom_color_track")
+    assert home.run_automation(track) is expected
 
 
 SLEEP_SWITCH = "switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom"
