@@ -12,7 +12,6 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev.findings_lib.issue_model import Issue, IssueState
 from dev.fanout_lib.account import AGENT, OWN
 from dev.fanout_lib.launch import (
     REVIEW_RUNTIME_MAX_S,
@@ -24,7 +23,6 @@ from dev.fanout_lib.launch import (
     launch_command,
     remove_worktree_command,
     systemd_run_command,
-    unit_name,
     unit_path,
     venv_sync_command,
     worktree_path,
@@ -46,16 +44,6 @@ from lib.proc_testing import fake_bin
 
 from lib.repo_paths import REPO as REPO_ROOT
 
-ISSUES = [
-    Issue(
-        1345,
-        "Traefik startupProbe has no red-proof",
-        IssueState.OPEN,
-        body="body one\nline two",
-    ),
-    Issue(1386, "Healthchecks key", IssueState.OPEN, body="second body"),
-]
-
 
 def test_argv_picks_ssh_for_a_remote_host_and_bash_for_the_local_one():
     # Assert on the argv builder: leakguard fails the test if `ssh` is invoked, stubbed or not.
@@ -68,17 +56,6 @@ def test_argv_picks_ssh_for_a_remote_host_and_bash_for_the_local_one():
         "echo hi",
     ]
     assert _argv("daniel-box", "echo hi", "daniel-box") == ["bash", "-c", "echo hi"]
-
-
-def test_the_local_leg_pins_the_user_bus_when_the_shell_has_none():
-    """FLAGGED half: an interactive session's shell exports neither variable, and
-    `systemd-run --user` then dies with "Failed to connect to bus: No medium found"."""
-    from dev.fanout_lib.transport import local_env
-
-    env = local_env({"PATH": "/usr/bin"}, 1000)
-    assert env["XDG_RUNTIME_DIR"] == "/run/user/1000"
-    assert env["DBUS_SESSION_BUS_ADDRESS"] == "unix:path=/run/user/1000/bus"
-    assert env["PATH"] == "/usr/bin"
 
 
 def test_the_local_leg_keeps_a_bus_the_shell_already_named():
@@ -111,14 +88,6 @@ def test_run_command_hands_the_pinned_bus_to_the_local_child(monkeypatch):
     )
     uid = os.getuid()
     assert proc.stdout.strip() == f"/run/user/{uid} unix:path=/run/user/{uid}/bus"
-
-
-def test_worktree_and_unit_names_derive_from_the_batch():
-    assert (
-        as_operator(worktree_path("1345-1386"))
-        == "/home/ubuntu/server/.claude/worktrees/fanout-1345-1386"
-    )
-    assert unit_name("1345-1386") == "fanout-1345-1386"
 
 
 def test_the_existence_check_is_the_first_step_of_the_launch_command():

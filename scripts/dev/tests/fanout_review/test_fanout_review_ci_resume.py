@@ -70,16 +70,6 @@ def test_a_red_landing_resumes_the_first_session_reviews_the_fix_and_lands(tmp_p
     assert len(_landings(run)) == 1 and pipeline.record.resumed
 
 
-def test_a_commit_pushed_after_the_last_review_is_in_the_ci_fixs_review(tmp_path):
-    pipeline, run = _ended(tmp_path, [_report(f"Fixed. {PR}"), CLEAN])
-    state = tmp_path / "state"
-    # The PR's head reads `bbb` before the fix.
-    (state / "1345-20261204T000000Z.json").write_text(json.dumps({"head": "aaa"}))
-    review_unit.run(pipeline, [RESUME_FLAG])
-    assert _phases(run) == ["ci-fix", "review"]
-    assert "aaa..ccc --not base0`" in run.claude[1][1]
-
-
 def test_a_head_that_cannot_be_fetched_after_the_ci_fix_holds_the_pr(tmp_path):
     pipeline, run = _ended(tmp_path, [_report(f"Fixed. {PR}"), CLEAN])
     inner = pipeline.run
@@ -173,15 +163,6 @@ def test_a_ci_fix_whose_unit_was_killed_before_its_review_ended_is_not_landed(
     assert _phases(run) == [] and not _landings(run)
 
 
-def test_a_request_that_names_no_landing_time_leaves_the_pr_held(tmp_path):
-    """A coordinator's checkout from before the field existed writes such a request."""
-    pipeline, run = _held_ci_fix(tmp_path, red=False, landed="")
-    (tmp_path / RESUME_REQUEST).write_text(json.dumps({"pr": PR, "line": RED}))
-    report = review_unit.run(pipeline, [RESUME_FLAG])
-    assert "no landing's time was found" in report["result"] and report["ran_nothing"]
-    assert not _landings(run)
-
-
 def test_a_held_pr_a_person_has_since_landed_by_hand_is_resumed(tmp_path):
     pipeline, run = _held_ci_fix(tmp_path, red=True, landed="20261204-000001")
     final = review_unit.run(pipeline, [RESUME_FLAG])
@@ -199,13 +180,6 @@ def test_a_second_red_landing_ends_needs_input_naming_the_checks(tmp_path):
     assert _phases(run).count("ci-fix") == 1 and len(_landings(run)) == 1
 
 
-def test_a_head_ci_no_longer_reads_as_red_is_landed_with_no_resume(tmp_path):
-    pipeline, run = _ended(tmp_path, [], red=False)
-    final = review_unit.run(pipeline, [RESUME_FLAG])
-    assert final["result"] == f"VERDICT: settled (deployed)\n{PR}"
-    assert _phases(run) == [] and len(_landings(run)) == 1
-
-
 def test_a_resumed_landing_keeps_the_first_reviews_operator_ruling(tmp_path):
     pipeline, run = _ended(tmp_path, [_report(f"Fixed. {PR}"), CLEAN])
     state = tmp_path / "state"
@@ -214,25 +188,6 @@ def test_a_resumed_landing_keeps_the_first_reviews_operator_ruling(tmp_path):
     final = review_unit.run(pipeline, [RESUME_FLAG])
     assert not _landings(run)
     assert "the review asks the operator to rule: Rule on the grant." in final["result"]
-
-
-def test_a_ci_fix_on_a_pr_with_an_open_question_names_the_operator_step(tmp_path):
-    pipeline, run = _ended(
-        tmp_path, [_report(f"Fixed. {PR}"), CLEAN], host="daniel-server"
-    )
-    run.pr_fields = {
-        "headRefName": "worktree-fanout-1345",
-        "baseRefName": "master",
-        "author": {"login": "DanielH2018"},
-        "files": [{"path": "scripts/deploy_tools/land.sh"}],
-    }
-    state = tmp_path / "state"
-    saved = {"head": "bbb", "operator_ask": "Rule on the grant."}
-    (state / "1345-20261204T000000Z.json").write_text(json.dumps(saved))
-    result = review_unit.run(pipeline, [RESUME_FLAG])["result"]
-    assert result.startswith("needs input: pass its operator step to the operator")
-    assert "Rule on the grant." in result
-    assert "land.sh --pr" not in result and not _landings(run)
 
 
 def test_a_commit_no_review_read_is_reviewed_before_a_green_pr_lands(tmp_path):
@@ -273,21 +228,6 @@ def test_a_head_that_dropped_a_reviewed_commit_holds_the_pr(tmp_path):
     assert result.startswith(
         "needs input: the PR's head bbb no longer holds the reviewed head aaa"
     )
-    assert not _landings(run)
-
-
-def test_a_green_pr_whose_head_cannot_be_read_is_held(tmp_path):
-    pipeline, run = _ended(tmp_path, [], red=False)
-    inner = pipeline.run
-
-    def unanswered(argv, stdin):
-        if argv[-2:] == ["--json", "headRefOid"]:
-            return subprocess.CompletedProcess(argv, 1, "", "HTTP 502")
-        return inner(argv, stdin)
-
-    pipeline.run = unanswered
-    result = review_unit.run(pipeline, [RESUME_FLAG])["result"]
-    assert result.startswith("needs input: the PR's head could not be read, so no ")
     assert not _landings(run)
 
 

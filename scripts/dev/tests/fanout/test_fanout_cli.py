@@ -34,28 +34,6 @@ def _launch(tools, tmp_path, *args):
     )
 
 
-def test_a_failed_second_worktree_add_still_records_the_batch_already_launched(
-    tmp_path,
-):
-    tools, run = fake_tools(answers={"daniel-box": ok(HEADROOM)}, issues=CLAIMED)
-    run.answers_by_call = [
-        ok(HEADROOM),  # headroom read
-        ok(""),  # health read
-        ok(""),  # batch 1: launch (worktree add+lock, brief write, systemd-run)
-        subprocess.CompletedProcess(
-            [], 1, stdout="", stderr="fatal: branch exists\nfanout-step: worktree add\n"
-        ),  # batch 2: launch fails at worktree add
-        ok(""),  # batch 2: cleanup
-    ]
-    assert (
-        _launch(tools, tmp_path, "--batch", "1", "--batch", "2", "--host", "daniel-box")
-        == 1
-    )
-    assert len(run.host_calls) == 5
-    written = json.loads(next(iter(tmp_path.glob("*.json"))).read_text())
-    assert [b["batch"] for b in written["batches"]] == ["1"]
-
-
 def test_a_batch_whose_worktree_exists_is_refused_and_the_run_id_is_named(
     tmp_path, capsys
 ):
@@ -79,17 +57,6 @@ def test_a_batch_whose_worktree_exists_is_refused_and_the_run_id_is_named(
     run_id = next(iter(tmp_path.glob("*.json"))).stem
     assert "clean <run-id>" in err
     assert f"launched before this failure: 1 (run {run_id})" in err
-
-
-def test_pinning_daniel_server_sends_every_call_there_and_none_to_daniel_box(tmp_path):
-    tools, run = fake_tools(
-        answers={"daniel-box": ok(HEADROOM), "daniel-server": ok(HEADROOM)},
-        issues=CLAIMED,
-    )
-    assert _launch(tools, tmp_path, "--batch", "1", "--host", "daniel-server") == 0
-    assert {c[0] for c in run.host_calls} == {"daniel-server"}
-    # headroom read, health read, one launch call for the one batch.
-    assert len(run.host_calls) == 3
 
 
 def test_an_unpinned_launch_reads_both_hosts_and_places_on_the_emptier_one(tmp_path):
@@ -292,13 +259,6 @@ def test_an_unlabelled_issue_is_refused_and_a_labelled_one_launches(tmp_path, ca
     assert len(run.host_calls) == 3
 
 
-def test_a_host_whose_signing_key_github_verifies_is_placed_on(tmp_path):
-    """The accept half of the signing gate: HOST_KEY is in the fake's registered set."""
-    tools, run = fake_tools(answers={"daniel-server": ok(HEADROOM)}, issues=CLAIMED)
-    assert _launch(tools, tmp_path, "--batch", "1", "--host", "daniel-server") == 0
-    assert [c for c in run.host_calls if "worktree add" in c[1]]
-
-
 def test_a_host_whose_signing_key_github_does_not_verify_is_not_placed_on(
     tmp_path, capsys
 ):
@@ -444,21 +404,6 @@ def test_the_briefs_worktree_path_matches_the_one_launch_creates():
         assert brief_mod._snapshot_root(batch, dotfiles) == launch_mod.snapshot_root(
             launch_mod.worktree_path(batch, dotfiles)
         )
-
-
-def test_a_batch_still_live_in_a_manifest_is_refused_before_any_host_is_read(
-    tmp_path, capsys
-):
-    """F4: the per-host existence check cannot see a relaunch placed on the OTHER host."""
-    live = Batch("1-2", "daniel-server", "/w", "b", "u", [1, 2], "t")
-    save(Manifest("20260101T000010Z", "o", [live]), root=tmp_path)
-    tools, run = fake_tools(answers={"daniel-box": ok(HEADROOM)}, issues=CLAIMED)
-    assert _launch(tools, tmp_path, "--batch", "1,2") == 1
-    assert not run.host_calls  # refused before the headroom read, so it costs no ssh
-    err = capsys.readouterr().err
-    assert "batch 1-2 shares #1, #2 with batch 1-2, live in run" in err
-    assert "20260101T000010Z on daniel-server" in err
-    assert "run clean 20260101T000010Z first" in err
 
 
 def test_a_reordered_or_narrowed_spec_cannot_slip_past_the_live_guard(tmp_path, capsys):

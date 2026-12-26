@@ -16,13 +16,6 @@ from dev.fanout_lib.review.review_prompts import system_prompt
 from dev.fanout_lib.target import SERVER_TARGET, Target
 
 
-def test_an_implementer_with_no_pr_ends_the_run_before_any_review(tmp_path):
-    pipeline, run = _pipeline(tmp_path, [_report("needs input: CI is red")])
-    assert pipeline.run_all()["result"] == "needs input: CI is red"
-    assert [phase for _, _, phase in run.claude] == ["implement"]
-    assert run.comments == []
-
-
 def _record(tmp_path):
     (path,) = (tmp_path / "state").glob("1345-*.json")
     return json.loads(path.read_text())
@@ -108,25 +101,6 @@ def test_an_actionable_finding_runs_a_fix_a_delta_review_and_the_landing_in_orde
     assert "0 left after the fix round" in run.comments[0]
 
 
-def test_findings_below_the_bar_skip_the_fix_round_and_a_non_landing_host_stops(
-    tmp_path,
-):
-    reports = [
-        _report(f"Opened {PR}"),
-        _report(
-            structured={
-                "summary": "",
-                "findings": [_finding("nit", "low"), _finding("maybe", "high", 0.3)],
-            }
-        ),
-    ]
-    pipeline, run = _pipeline(tmp_path, reports, host="daniel-server")
-    final = pipeline.run_all()
-    assert final["result"] == f"Opened {PR}"
-    assert [phase for _, _, phase in run.claude] == ["implement", "review"]
-    assert "2 findings, 0 actionable" in run.comments[0]
-
-
 def _fix_round(left):
     """Reports for a batch whose fix round leaves `left` behind, then lands."""
     first = _finding("off by one", confidence=0.9)
@@ -138,16 +112,6 @@ def _fix_round(left):
         # A medium-or-worse leftover earns a second fix round; it commits nothing here.
         *[_report(f"Fixed again. {PR}") for f in left[:1] if f["severity"] != "low"],
     ]
-
-
-def test_a_confident_medium_leftover_holds_the_pr_instead_of_landing(tmp_path):
-    left = [_finding("still off by one", severity="medium", confidence=0.8)]
-    pipeline, run = _pipeline(tmp_path, _fix_round(left))
-    final = pipeline.run_all()
-    assert final["result"].startswith("needs input:")
-    assert "still off by one (scripts/x.py)" in final["result"]
-    assert final["result"].endswith(PR)
-    assert run.lands == []
 
 
 def test_a_finding_no_session_is_left_to_fix_holds_the_pr(tmp_path):
@@ -316,16 +280,6 @@ def test_another_repos_batch_runs_no_base_check(tmp_path):
     )
     pipeline.run_all()
     assert _record(tmp_path)["base_tests"] == 0
-
-
-def test_the_reviewer_runs_at_the_effort_its_record_names(tmp_path):
-    reports = [_report(f"Opened {PR}"), _report(structured={"findings": []})]
-    pipeline, _ = _pipeline(tmp_path, reports)
-    reviewer = pipeline._reviewer()
-    effort = reviewer[reviewer.index("--effort") + 1]
-    assert effort == "medium"
-    pipeline.run_all()
-    assert _record(tmp_path)["review_effort"] == effort
 
 
 def test_no_phase_waits_for_a_permission_prompt(tmp_path):

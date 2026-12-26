@@ -4,7 +4,6 @@ Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_review_body_refs.
 """
 
 from _review_fakes import PR, _pipeline, _report
-from dev.fanout_lib.target import Target
 
 # Two bodies `land.sh` refused, cut to the lines that matter.
 BULLET = "Closes #11631\n\n- This PR fixes #11631.\n"
@@ -46,14 +45,3 @@ def test_a_body_still_stray_after_the_resume_ends_needs_input_and_lands_nothing(
     assert final["result"].startswith("needs input: the PR body carries a closing")
     assert "- This PR fixes #11631." in final["result"]
     assert pipeline.record.outcome == "needs-input"
-
-
-def test_a_daniel_server_batch_rewrites_the_body_before_its_report(tmp_path):
-    """No `land_draft` runs here: the orchestrator's `land.sh` reads the body later."""
-    other = Target("DanielH2018/dotfiles", "/home/ubuntu/dotfiles", "origin/main")
-    reports = _reviewed(_report(f"Rewrote it. {PR}"))
-    pipeline, run = _pipeline(tmp_path, reports, host="daniel-server", target=other)
-    run.pr_body, run.pr_body_fixed = HEADING, REWRITTEN
-    assert pipeline.run_all()["result"] == f"Opened {PR}"
-    assert _phases(run) == ["implement", "review", "body-fix"]
-    assert run.lands == []

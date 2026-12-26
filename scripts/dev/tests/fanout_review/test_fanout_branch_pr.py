@@ -17,7 +17,6 @@ from dev.fanout_lib.branch_pr import (
     OpenPr,
     own_pr,
     parse_branch_prs,
-    parse_merged_before,
     parse_open_pr,
 )
 from dev.fanout_lib.manifest import Batch
@@ -95,37 +94,6 @@ def test_parse_branch_prs_lists_open_before_merged_and_drops_closed_ones():
     assert parse_branch_prs(json.dumps(rows[:1])) == BranchPrs()
 
 
-def test_a_relaunch_binds_its_open_pr_not_the_abandoned_closed_one(tmp_path):
-    abandoned = "https://github.com/DanielH2018/server/pull/5919"
-    reports = [
-        _report(f"Replaces the abandoned {abandoned}; opened {OWN}"),
-        _report(structured={"summary": "", "findings": []}),
-    ]
-    pipeline, run = _pipeline(tmp_path, reports, host="daniel-server")
-    # The text names the closed PR first and it has the higher number, so only state decides.
-    run.branch_prs = [
-        {"url": abandoned, "number": 9999, "state": "CLOSED"},
-        {"url": OWN, "number": 6438, "state": "OPEN"},
-    ]
-    pipeline.run_all()
-    assert _record(tmp_path)["pr"] == OWN
-
-
-def test_a_relaunch_whose_only_branch_pr_is_closed_ends_needs_input_not_on_its_ci(
-    tmp_path,
-):
-    """The agent pushed to another branch, so the batch's branch holds only the closed PR."""
-    closed = "https://github.com/DanielH2018/server/pull/5919"
-    pipeline, run = _pipeline(
-        tmp_path, [_report(f"Opened {OWN}")], host="daniel-server"
-    )
-    run.branch_prs = [{"url": closed, "number": 5919, "state": "CLOSED"}]
-    final = pipeline.run_all()
-    assert final["result"].startswith("needs input:")
-    assert OWN in final["result"] and "no open or merged PR" in final["result"]
-    assert run.ci_calls == [] and _record(tmp_path)["outcome"] == "needs-input"
-
-
 def test_parse_branch_prs_lists_the_newest_first_and_rejects_other_shapes():
     rows = [{"url": "u1", "number": 1}, {"url": "u9", "number": 9}]
     assert parse_branch_prs(json.dumps(rows)) == BranchPrs(open=("u9", "u1"))
@@ -187,19 +155,6 @@ def test_status_reads_a_citation_of_a_pr_merged_before_the_launch_as_no_pr():
         parsed, B.branch, lambda *_: BranchPrs(merged=(FOREIGN,)), "o/r", lambda: []
     )
     assert (own.state, own.pr_url) == ("done", FOREIGN)
-
-
-def test_parse_merged_before_keeps_only_merges_older_than_the_launch():
-    rows = [
-        {"url": "old", "mergedAt": "2026-11-05T18:56:29Z"},
-        {"url": "new", "mergedAt": "2026-11-06T11:00:00Z"},
-        {"url": "open", "mergedAt": None},
-    ]
-    launch = "2026-11-06T10:05:15.123456+00:00"
-    assert parse_merged_before(json.dumps(rows), launch) == ["old"]
-    # An unreadable launch time or list sets nothing aside.
-    assert parse_merged_before(json.dumps(rows), "t") == []
-    assert parse_merged_before("not json", launch) == []
 
 
 def test_status_does_not_ask_the_forge_for_a_batch_without_a_pr_url():

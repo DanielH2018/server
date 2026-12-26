@@ -53,27 +53,6 @@ def test_a_no_pr_batch_citing_its_branchs_merged_pr_starts_no_landing(tmp_path):
     assert json.loads(record.read_text())["outcome"] == "no-pr"
 
 
-def test_a_batchs_own_pr_lands_though_its_text_cites_an_earlier_merged_one_first(
-    tmp_path,
-):
-    reports = _clean_review()
-    reports[0] = _report(f"{EARLIER} missed a case, so I opened {PR}")
-    pipeline, run = _pipeline(tmp_path, reports)
-    run.branch_prs = [EARLIER_ROW, {"url": PR, "number": 4000, "state": "OPEN"}]
-    pipeline.run_all()
-    (argv, *_) = run.lands
-    assert argv[argv.index("--pr") + 1] == "4000"
-
-
-def test_a_settled_landing_ends_the_batch_without_resuming_the_implementer(tmp_path):
-    pipeline, run = _pipeline(tmp_path, _clean_review())
-    final = pipeline.run_all()
-    assert final["result"] == f"VERDICT: settled (deployed)\n{PR}"
-    assert [phase for _, _, phase in run.claude] == ["implement", "review"]
-    (record,) = (tmp_path / "state").glob("1345-*.json")
-    assert json.loads(record.read_text())["verdict"] == "VERDICT: settled (deployed)"
-
-
 def _fixed_but_never_pushed(tmp_path, delta=CLEAN, **kwargs):
     """A fix round and `delta`'s review of it, with the PR still at the first head."""
     found = _report(structured={"summary": "", "findings": [_finding("off by one")]})

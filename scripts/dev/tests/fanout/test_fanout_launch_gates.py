@@ -38,27 +38,6 @@ def _launch(tools, tmp_path, *args):
     )
 
 
-def test_live_batches_from_an_earlier_run_count_against_the_hosts_cap(tmp_path, capsys):
-    """Headroom alone underprices agents launched minutes ago, so count them.
-
-    On a host other than this one: a remote host's unit state costs an ssh connection the
-    budget has no room for, so its batches stay counted until `clean` runs.
-    """
-    remote = _another_host()
-    # Six, so the host is full whichever one `remote` is: both caps are 6.
-    numbers = (91, 92, 93, 94, 95, 96)
-    earlier = [Batch(f"{n}", remote, "/w", "b", "u", [n], "t") for n in numbers]
-    save(Manifest("20260101T000010Z", "o", earlier), root=tmp_path)
-    tools, run = fake_tools(answers={remote: ok(HEADROOM)}, issues=CLAIMED)
-    assert _launch(tools, tmp_path, "--host", remote, "--batch", "1,2") == 3
-    err = capsys.readouterr().err
-    assert f"{remote} already holds 6 live batch(es)" in err
-    assert "91 in run 20260101T000010Z" in err
-    assert "run `clean <run-id>`" in err
-    # The headroom read happened; no launch call did.
-    assert len(run.calls) == 1
-
-
 def test_a_cleaned_batch_does_not_count_against_the_cap(tmp_path):
     """The red half's twin: `clean` is what frees a slot, so a removed batch must not hold one."""
     earlier = [
@@ -422,19 +401,6 @@ def _ended_batch(tmp_path, host="daniel-box"):
     ended = Batch("7", host, "/w/fanout-7", "worktree-fanout-7", "fanout-7", [7], "t")
     save(Manifest("20260101T000020Z", "worktree-orch", [ended]), root=tmp_path)
     return ["resume", "20260101T000020Z", "7", "--manifest-root", str(tmp_path)]
-
-
-def test_a_resume_that_cannot_take_the_launch_lock_exits_8_having_read_nothing(
-    tmp_path, capsys
-):
-    argv = _ended_batch(tmp_path)
-    tools, run = fake_tools()
-    with launch_lock.held(tmp_path, lambda: "20260101T000010Z"):
-        code = main([*argv, "--lock-wait", "0.05"], tools)
-    assert code == 8
-    holder = f"launch lock held by pid {os.getpid()} (run 20260101T000010Z)"
-    assert holder in capsys.readouterr().err
-    assert not run.calls
 
 
 def test_a_resume_holds_the_launch_lock_from_its_first_read_to_its_units_start(

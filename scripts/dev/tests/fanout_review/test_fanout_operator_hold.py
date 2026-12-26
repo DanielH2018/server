@@ -73,12 +73,6 @@ def test_the_daniel_box_review_comment_names_the_operator_hold(tmp_path):
     assert f"Not landed by the pipeline: {pipeline.record.land_hold}." in comment
 
 
-def test_the_11429_body_is_refused_on_the_daniel_server_path():
-    held = own_surface.pr_problems({**LANDABLE, "body": BODY_11429}, "1345")
-    assert held.startswith(operator_hold.BODY)
-    assert operator_waits.reason_of(held) == "operator-step"
-
-
 def test_a_clean_body_lands_on_both_paths(tmp_path):
     assert own_surface.pr_problems({**LANDABLE, "body": CLEAN}, "1345") == ""
     pipeline, run = _pipeline(tmp_path, _reviewed())

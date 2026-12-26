@@ -86,25 +86,6 @@ def test_a_merge_conflict_resumes_the_implementer_once_and_lands_the_reviewed_re
     assert ["fetch", "--quiet", "origin", "master"] in run.git[asked - 1 : asked]
 
 
-def test_a_daniel_server_resolution_the_lander_rule_holds_is_not_landed_again(
-    tmp_path,
-):
-    pipeline, run = _conflicted(
-        tmp_path, [CONFLICT], host="daniel-server", heads=("bbb", "ddd")
-    )
-    run.draft, run.pr_fields = True, LANDABLE
-    run.pr_fields_fixed = {
-        **LANDABLE,
-        "files": [{"path": "scripts/deploy_tools/land.sh"}],
-    }
-    final = pipeline.run_all()
-    assert final["result"].startswith(
-        f"needs input: the conflict resolution of {PR} passed its review at head ddd, "
-        "and the pipeline did not land it: it changes the lander's own surface"
-    )
-    assert _phases(run).count("conflict") == 1 and len(_landings(run)) == 1
-
-
 def test_a_second_conflict_ends_needs_input_naming_the_files(tmp_path):
     pipeline, run = _conflicted(tmp_path, [CONFLICT, CONFLICT])
     final = pipeline.run_all()

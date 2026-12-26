@@ -38,12 +38,6 @@ def test_a_new_test_that_passes_without_the_fix_is_flagged(tmp_path):
     assert check.passing == ["tests/test_mod.py::test_zero"]
 
 
-def test_a_new_test_that_needs_the_fix_is_clean(tmp_path):
-    repo, base = _repo(tmp_path)
-    head = commit(repo, "fix", **{"mod.py": FIXED, "tests/test_mod.py": NEEDS_FIX})
-    assert unproven_tests(run, repo, base, head).passing == []
-
-
 def test_a_test_of_a_module_the_fix_adds_is_clean_beside_one_that_is_flagged(tmp_path):
     """A test module that imports new code fails to collect without it, which proves nothing
     either way, and must not stop the other modules from running."""

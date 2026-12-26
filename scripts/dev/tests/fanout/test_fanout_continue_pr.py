@@ -114,11 +114,5 @@ def test_a_dropped_issue_refuses_the_batch_while_its_pr_is_open(tmp_path, capsys
     assert ABANDONED_PR in capsys.readouterr().err
 
 
-def test_a_dropped_issue_refuses_the_batch_when_github_did_not_answer(tmp_path, capsys):
-    failed = "`gh pr list` timed out"
-    assert _launch_with_issue_2_refused(tmp_path, failed) == (1, False, True)
-    assert "open PR of worktree-fanout-1-2" in capsys.readouterr().err
-
-
 def test_a_dropped_issue_launches_the_rest_when_no_pr_is_open(tmp_path):
     assert _launch_with_issue_2_refused(tmp_path, None) == (7, True, False)

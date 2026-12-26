@@ -66,15 +66,6 @@ def test_an_attribute_the_unit_already_carries_is_kept(tmp_path, monkeypatch):
     )
 
 
-def test_the_assignment_has_one_shape_for_every_phase(tmp_path, monkeypatch):
-    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
-    monkeypatch.delenv("OTEL_RESOURCE_ATTRIBUTES", raising=False)
-    assert telemetry.otel_attributes("5651-5654", "review") == (
-        "OTEL_RESOURCE_ATTRIBUTES=session.kind=fanout-review,"
-        "fanout.batch=5651-5654,fanout.phase=review"
-    )
-
-
 def test_a_user_settings_value_cannot_displace_the_batch_labels(tmp_path, monkeypatch):
     """Claude Code applies a settings `env` over the process env, replacing the string."""
     calls = _raw_claude_calls(

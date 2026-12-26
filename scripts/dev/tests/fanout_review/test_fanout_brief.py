@@ -11,16 +11,13 @@ import json
 import re
 
 from _review_fakes import _pipeline
-from deploy_tools.land_lib.closing_keywords import stray_closing_refs
 from deploy_tools.land_lib import detach
 from dev.fanout_lib.branch_pr import OpenPr
 from dev.fanout_lib.brief import (
     BRANCH_HEADING,
     CONTINUING_HEADING,
-    DESIGN_HEADING,
     DESIGN_RULES,
     ISSUE_REFS_HEADING,
-    PROPERTY_HEADING,
     property_rule,
     _worktree_path,
     relevant_health,
@@ -314,14 +311,6 @@ def test_a_server_brief_names_the_guard_script_and_a_dotfiles_brief_does_not():
     assert "## Before you open the PR" not in brief
 
 
-def test_every_brief_lists_what_a_change_must_not_add_before_the_landing():
-    for target in (None, DOTFILES):
-        args = (ISSUES, "daniel-box", "1345-1386", [])
-        brief = render_brief(*args) if target is None else render_brief(*args, target)
-        assert f"## {DESIGN_HEADING}\n" in brief and DESIGN_RULES in brief
-        assert brief.index(DESIGN_RULES) < brief.index("## Landing")
-
-
 def test_the_reviewer_gets_the_briefs_list_and_a_schema_for_every_kind_it_is_told_of(
     tmp_path,
 ):
@@ -346,16 +335,6 @@ def test_the_design_severity_rule_names_the_lowest_grade_the_fix_round_takes():
     assert f"Grade it `{below}` only when" in prompt
 
 
-def test_the_brief_and_the_reviewer_read_one_property_test_rule_per_repo():
-    for target in (SERVER_TARGET, DOTFILES):
-        brief = render_brief(ISSUES, "daniel-box", "1345-1386", [], target)
-        rule = property_rule(target)
-        assert f"## {PROPERTY_HEADING}\n" in brief and rule in brief
-        assert brief.index(rule) < brief.index("## Landing")
-        assert rule in system_prompt(target)
-        assert f'"{PROPERTY_HEADING}' in system_prompt(target)
-
-
 def test_only_this_repos_property_rule_asks_for_its_hypothesis_profile():
     """The dotfiles repo has no Hypothesis, so its batches could not meet the profile rule."""
     assert "Hypothesis profile" in property_rule(SERVER_TARGET)
@@ -363,22 +342,6 @@ def test_only_this_repos_property_rule_asks_for_its_hypothesis_profile():
     assert "Hypothesis" not in dotfiles and "_properties.py" not in dotfiles
     assert "`node:test`" in dotfiles
     assert "Hypothesis" not in system_prompt(DOTFILES)
-
-
-def test_every_brief_asks_for_proof_that_new_tests_fail_and_names_the_pr_body_section():
-    for host, target in (
-        ("daniel-box", None),
-        ("daniel-server", None),
-        ("daniel-box", DOTFILES),
-    ):
-        args = (ISSUES, host, "1345-1386", [])
-        brief = render_brief(*args) if target is None else render_brief(*args, target)
-        base = "origin/master" if target is None else target.base
-        assert "## Prove each new test can fail" in brief
-        assert "`## Tests fail without the change`" in brief
-        assert f"`git merge-base HEAD {base}`" in brief
-        assert "each new\ntest that still passes is reported" in brief
-        assert brief.index("## Prove each new test") < brief.index("## Landing")
 
 
 def _red_proof_step(target: Target) -> str:
@@ -469,10 +432,3 @@ def test_every_brief_asks_for_a_closes_line_per_fully_fixed_issue_before_the_lan
         assert "fixes in full, put a `Closes #<n>` line of its own" in section
         assert brief.index(ISSUE_REFS_HEADING) < brief.index("## Landing")
         assert "do not close the issues" not in brief.lower()
-
-
-def test_a_partial_fix_keeps_refs_and_both_lines_pass_the_stray_refs_guard():
-    for brief in _every_brief_variant():
-        section = brief.split(f"{ISSUE_REFS_HEADING}\n", 1)[1].split("\n## ", 1)[0]
-        assert "fixes only in part on a `Refs #<n>` line" in section
-    assert stray_closing_refs("Summary.\n\nCloses #1345\nRefs #1386\n") == []

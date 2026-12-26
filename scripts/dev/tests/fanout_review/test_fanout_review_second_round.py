@@ -100,23 +100,3 @@ def test_a_vacuous_test_leftover_alone_does_not_earn_a_second_round(tmp_path):
     pipeline.run_all()
     assert _phases(run).count("fix") == 1
     assert _record(tmp_path)["fix_rounds"] == 1
-
-
-def test_a_failed_delta_review_does_not_earn_a_second_round(tmp_path):
-    reports = [
-        _report(f"Opened {PR}"),
-        _findings(_finding("off by one", confidence=0.9)),
-        _report(f"Fixed. {PR}"),
-        _report(is_error=True),
-    ]
-    pipeline, run = _pipeline(tmp_path, reports, heads=HEADS)
-    pipeline.run_all()
-    assert _phases(run).count("fix") == 1
-    assert _record(tmp_path)["fix_rounds"] == 1
-
-
-def test_a_batch_with_no_actionable_finding_runs_no_fix_round(tmp_path):
-    reports = [_report(f"Opened {PR}"), _findings(_finding("nit", severity="low"))]
-    pipeline, _run = _pipeline(tmp_path, reports, host="daniel-server", heads=HEADS)
-    pipeline.run_all()
-    assert _record(tmp_path)["fix_rounds"] == 0

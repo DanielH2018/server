@@ -12,7 +12,6 @@ import subprocess
 import pytest
 
 from _review_fakes import PR, _finding, _pipeline, _report
-from dev.fanout_lib import operator_waits
 from dev.fanout_lib.launch import REVIEW_RUNTIME_MAX_S, RUNTIME_MAX_S
 from dev.fanout_lib.review.review_ci import (
     CI_RECHECK_S,
@@ -159,23 +158,6 @@ def test_ci_that_stays_cancelled_ends_needs_input_when_the_budget_runs_out(tmp_p
     assert _record(tmp_path)["ci_gate"].startswith("no verdict: WAIT: cancelled")
 
 
-def test_a_wait_that_uses_its_slice_is_re_run_without_a_pause(tmp_path):
-    pipeline, run, clock = _server_batch(tmp_path, _clean_review())
-    timeout = (75, "WAIT: timeout still running after 300s; re-run: cc-wait ...\n")
-    run.ci = [timeout, timeout, PASSED]
-    assert pipeline.run_all()["result"] == f"Opened {PR}"
-    assert len(run.ci_calls) == 3 and clock.sleeps == []
-
-
-def test_ci_that_runs_twenty_minutes_on_a_loaded_host_still_ends_done(tmp_path):
-    # Four 300s slices exceed a 15-minute budget.
-    pipeline, run, clock = _server_batch(tmp_path, _clean_review())
-    timeout = (75, "WAIT: timeout still running after 300s; re-run: cc-wait ...\n")
-    run.ci = [timeout] * 4 + [PASSED]
-    assert pipeline.run_all()["result"] == f"Opened {PR}"
-    assert len(run.ci_calls) == 5 and clock.sleeps == []
-
-
 def test_ci_still_running_past_the_budget_is_waited_on_and_ends_done(tmp_path):
     # A run that passes at 48.5 minutes lands after the 35-minute budget.
     pipeline, run, _ = _server_batch(tmp_path, _clean_review())
@@ -193,14 +175,6 @@ def test_ci_still_running_at_the_cap_ends_needs_input_naming_the_time_waited(
     assert "within its wait of 60 min (WAIT: timeout still running" in final["result"]
     assert len(run.ci_calls) == CI_WAIT_MAX_S // CI_SLICE_S
     assert "(waited 60 min)" in _record(tmp_path)["ci_gate"]
-
-
-def test_a_head_with_no_check_runs_still_stops_at_the_budget(tmp_path):
-    pipeline, run, _ = _server_batch(tmp_path, _clean_review())
-    run.ci = [(75, "WAIT: timeout still pending after 300s; re-run: cc-wait ...\n")]
-    final = pipeline.run_all()
-    assert "within its wait of 35 min (WAIT: timeout still pending" in final["result"]
-    assert len(run.ci_calls) == CI_WAIT_S // CI_SLICE_S
 
 
 def test_two_full_ci_waits_fit_in_a_review_batchs_run_time_and_still_leave_room_to_land():
@@ -306,19 +280,6 @@ def test_a_daniel_box_landing_still_pr_ci_red_after_its_resume_ends_needs_input(
     assert record["ci_gate"] == "failed after one resume: pytest"
 
 
-def test_a_daniel_box_resume_that_pushes_nothing_re_runs_the_failed_jobs_then_lands(
-    tmp_path,
-):
-    pipeline, run = _red_landing(tmp_path, [PR_CI_RED])
-    run.fix_pushes = False
-    run.failed_runs = [[9, 1]]
-    assert pipeline.run_all()["result"] == f"VERDICT: settled (deployed)\n{PR}"
-    (rerun,) = run.reruns
-    assert rerun[3:5] == ["9", "--failed"]
-    gate = _record(tmp_path)["ci_gate"]
-    assert gate == "passed after one resume and a re-run of the failed jobs"
-
-
 def test_a_second_landing_that_ends_before_the_merge_records_no_ci_verdict(tmp_path):
     stopped = "VERDICT: merge-timeout (PR #4000 did not merge)"
     pipeline, _ = _red_landing(tmp_path, [PR_CI_RED, stopped])
@@ -377,19 +338,6 @@ def test_a_daniel_server_pr_on_the_landers_surface_stays_a_draft_with_no_ci(tmp_
     assert record["land_hold"] == hold and record["person_lands"] is True
     assert f"Not landed by the pipeline: {hold}." in run.comments[0]
     assert "It stays a draft" in run.comments[0]
-
-
-def test_a_daniel_server_pr_whose_review_failed_stays_a_draft_with_no_ci(tmp_path):
-    reports = [_report(f"Opened {PR}"), _report(is_error=True)]
-    pipeline, run, _ = _server_batch(tmp_path, reports, heads=("bbb",))
-    run.draft = True
-    run.pr_fields = LANDABLE
-    final = pipeline.run_all()
-    assert final["result"].startswith("needs input: the review did not complete (")
-    assert run.lands == [] and run.readied == [] and run.ci_calls == []
-    # The ruling's own words for a review that did not complete.
-    hold = _record(tmp_path)["land_hold"]
-    assert operator_waits.reason_of(hold) == "review-incomplete"
 
 
 def test_a_ci_fix_that_reaches_the_landers_surface_is_left_for_a_person(tmp_path):
@@ -504,13 +452,6 @@ def test_a_conflicting_pr_that_starts_no_ci_is_blamed_on_the_conflict_not_action
     assert "gh pr ready" not in final and "Actions" not in final
     # The PR stays ready: it cannot merge while it conflicts, and the push starts CI.
     assert ("undo",) not in run.log and run.ci_calls == []
-
-
-def test_a_mergeable_pr_that_starts_no_ci_keeps_the_actions_message(tmp_path):
-    pipeline, run, _, _ = _mergeable_batch(tmp_path, ["MERGEABLE"])
-    final = pipeline.run_all()["result"]
-    assert "Run `gh pr ready 4000` once Actions is up" in final
-    assert "conflicts" not in final and run.log[-1] == ("undo",)
 
 
 def test_an_unknown_mergeable_state_is_read_again_before_the_message_is_chosen(

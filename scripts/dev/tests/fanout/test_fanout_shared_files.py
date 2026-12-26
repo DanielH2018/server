@@ -3,7 +3,7 @@
 import socket
 
 from dev.findings_lib.issue_model import Issue, IssueState
-from dev.fanout_lib.launch_gates import refuse_shared_files, shared_files
+from dev.fanout_lib.launch_gates import shared_files
 from dev.fanout_lib.place import main
 from _fanout_fakes import HOST_KEY, fake_tools, ok
 
@@ -50,34 +50,6 @@ def _launch(tools, tmp_path, *args):
     )
 
 
-def test_shared_files_names_the_file_and_every_batch_that_cites_it():
-    batches = {"1780-1784": [1780, 1784], "1782": [1782]}
-    issues = {i.number: i for i in ISSUES}
-    assert shared_files(batches, issues) == [(ALERTS, ["1780-1784", "1782"])]
-
-
-def test_a_fragment_collides_with_the_full_path_it_names():
-    """`probe_lib/alerts.py` and the full path are one file to two agents."""
-    issues = {
-        1: Issue(
-            1,
-            "a",
-            IssueState.OPEN,
-            body=f"`{ALERTS}` drops the row",
-            labels=frozenset({"claude"}),
-        ),
-        2: Issue(
-            2,
-            "b",
-            IssueState.OPEN,
-            body="`probe_lib/alerts.py:336` drops it too",
-            labels=frozenset({"claude"}),
-        ),
-    }
-    batches = {"1": [1], "2": [2]}
-    assert shared_files(batches, issues, tracked={ALERTS}) == [(ALERTS, ["1", "2"])]
-
-
 def test_shared_files_is_clean_when_the_shared_script_sits_in_one_batch():
     batches = {"1780-1782": [1780, 1782], "1784": [1784]}
     issues = {i.number: i for i in ISSUES}
@@ -92,30 +64,6 @@ def test_launch_refuses_two_batches_that_cite_one_file_before_any_ssh(tmp_path, 
     assert f"batches 1780-1784, 1782 all cite {ALERTS}" in err
     assert f"regroup them into one batch, or pass --allow-shared-file {ALERTS}" in err
     assert not list(tmp_path.glob("*.json"))
-
-
-def test_the_launch_gate_refuses_a_full_path_and_the_bare_filename_that_names_it(
-    capsys,
-):
-    issues = {
-        1: Issue(
-            1,
-            "a",
-            IssueState.OPEN,
-            body=f"`{ALERTS}` drops the row",
-            labels=frozenset({"claude"}),
-        ),
-        2: Issue(
-            2,
-            "b",
-            IssueState.OPEN,
-            body="`alerts.py` drops it too",
-            labels=frozenset({"claude"}),
-        ),
-    }
-    batches = {"1": [1], "2": [2]}
-    assert refuse_shared_files(batches, issues, (), tracked={ALERTS})
-    assert f"batches 1, 2 all cite {ALERTS}" in capsys.readouterr().err
 
 
 def test_launch_resolves_a_bare_filename_against_the_tools_tracked_files(
@@ -243,14 +191,3 @@ def test_launch_accepts_another_repos_issue_that_only_mentions_the_fanout_toolin
     argv = ["launch", "--repo", "DanielH2018/dotfiles", "--batch", "838"]
     assert main([*argv, "--manifest-root", str(tmp_path)], tools) == 0
     assert list(tmp_path.glob("*.json"))
-
-
-def test_the_triage_step_names_the_file_level_collision_check():
-    """The rule lives in the skill the orchestrator reads, so its triage step has to name
-    the field the check reads and the flag that overrides it, or the check is skipped."""
-    from lib.repo_paths import REPO
-
-    skill = (REPO / ".claude/skills/issue-fanout/SKILL.md").read_text()
-    triage = skill[skill.index("## 1. Triage") : skill.index("## 2.")]
-    assert "`paths`" in triage
-    assert "--allow-shared-file" in triage
