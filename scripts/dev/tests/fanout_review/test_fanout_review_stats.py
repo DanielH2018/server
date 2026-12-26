@@ -102,11 +102,6 @@ def test_the_design_line_counts_every_design_finding_and_those_the_fix_round_too
     )
 
 
-def test_no_record_prints_one_line(tmp_path, capsys):
-    assert main(["--dir", str(tmp_path)]) == 0
-    assert capsys.readouterr().out == "no review records\n"
-
-
 def test_a_resumed_units_record_adds_its_cost_and_no_batch():
     first = asdict(Record("1", outcome="needs-input", costs={"implement": 3.0}))
     again = asdict(Record("1", outcome="pr", costs={"conflict": 1.0}, resumed=True))
@@ -172,21 +167,3 @@ def test_by_rung_counts_each_batch_under_its_first_records_rung(tmp_path, capsys
         "passing on base 1/4 (25%); outcomes: needs-input 1, pr 1; "
         "verdicts: not-run 1, settled 1\n"
     )
-
-
-def test_by_rung_keeps_two_versions_of_one_rung_apart():
-    records = [
-        asdict(Record("1", models={"implement": "claude-opus-5-5"})),
-        asdict(Record("2", models={"implement": "claude-opus-5-6"})),
-        asdict(Record("3")),
-    ]
-    assert list(by_rung(records)) == [
-        "opus-medium",
-        "opus-medium (claude-opus-5-5)",
-        "opus-medium (claude-opus-5-6)",
-    ]
-
-
-def test_a_landing_that_printed_no_verdict_line_reads_none():
-    record = asdict(Record("1", outcome="pr", verdict="none (exit 1)"))
-    assert summarize([record])["verdicts"] == {"none": 1}

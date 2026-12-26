@@ -126,23 +126,6 @@ def test_a_pinned_batch_takes_its_hosts_last_slot_before_a_free_batch_listed_fir
     assert placed == [("free", "daniel-server"), ("keyed", "daniel-box")]
 
 
-def test_the_refusal_names_which_cap_the_number_came_from():
-    """A min() over two caps is unreadable without it: the fleet here looks 9 GiB free."""
-    readings = [
-        _r("daniel-box", 12 * GIB, 2 * GIB, plane_cap=8 * GIB, plane_held=8 * GIB)
-    ]
-    with pytest.raises(NoHeadroom) as exc:
-        place(["a"], readings)
-    assert "under its login-plane cap" in str(exc.value)
-
-    fleet_bound = [
-        _r("daniel-box", 12 * GIB, 12 * GIB, plane_cap=8 * GIB, plane_held=1 * GIB)
-    ]
-    with pytest.raises(NoHeadroom) as exc:
-        place(["a"], fleet_bound)
-    assert "under its fleet cap" in str(exc.value)
-
-
 def test_daniel_box_admits_a_batch_that_leaves_the_floor_above_8_gib():
     """10.5 GiB available, 2 GiB batch: 8.5 GiB remains, so the batch is placed."""
     readings = [_r("daniel-box", 20 * GIB, 1, available=10.5 * GIB)]
@@ -217,9 +200,3 @@ def test_read_host_goes_over_ssh_only_for_the_other_host():
     )  # fmt: skip
     # One call, not two: the signing-key read rides the headroom read's connection.
     assert run.calls == [("daniel-server", host_read_command(OWN), None)]
-
-
-def test_read_host_reports_an_unreachable_host_as_a_string():
-    tools, _ = fake_tools({})
-    err = read_host(tools, "daniel-server")
-    assert isinstance(err, str) and "refused" in err

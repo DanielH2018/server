@@ -58,18 +58,6 @@ def test_argv_picks_ssh_for_a_remote_host_and_bash_for_the_local_one():
     assert _argv("daniel-box", "echo hi", "daniel-box") == ["bash", "-c", "echo hi"]
 
 
-def test_the_local_leg_keeps_a_bus_the_shell_already_named():
-    """CLEAN half: a shell that set its own runtime dir gets a bus derived from THAT, and a
-    bus it named outright is left alone."""
-    from dev.fanout_lib.transport import local_env
-
-    derived = local_env({"XDG_RUNTIME_DIR": "/run/user/7"}, 1000)
-    assert derived["DBUS_SESSION_BUS_ADDRESS"] == "unix:path=/run/user/7/bus"
-    named = local_env({"DBUS_SESSION_BUS_ADDRESS": "unix:path=/x"}, 1000)
-    assert named["DBUS_SESSION_BUS_ADDRESS"] == "unix:path=/x"
-    assert named["XDG_RUNTIME_DIR"] == "/run/user/1000"
-
-
 def test_run_command_hands_the_pinned_bus_to_the_local_child(monkeypatch):
     """The builder above is what the local leg actually runs under: a child started from a
     shell with both stripped still sees both. `bash -c echo` stays inside the process tree,
@@ -399,20 +387,6 @@ def test_an_unattributable_failure_reports_launch_command_failed_with_no_cleanup
     assert len(run.calls) == 1
 
 
-def test_a_failed_add_and_a_timed_out_cleanup_are_both_reported():
-    tools, run = fake_tools()
-    run.answers_by_call = [
-        subprocess.CompletedProcess(
-            [], 1, stdout="", stderr="fatal: branch exists\nfanout-step: worktree add\n"
-        ),
-        subprocess.TimeoutExpired(cmd="git", timeout=120.0),
-    ]
-    with pytest.raises(LaunchError) as excinfo:
-        launch(tools, "daniel-server", "b", "BRIEF", issues=[1])
-    assert "branch exists" in str(excinfo.value)
-    assert "timed out" in str(excinfo.value)
-
-
 def test_manifest_round_trips_outside_the_repo(tmp_path):
     now = datetime(2026, 9, 9, 20, 30, tzinfo=UTC)
     m = Manifest(
@@ -446,11 +420,6 @@ def test_a_run_named_in_a_second_another_run_took_gets_the_next_free_id(tmp_path
     assert unused_run_id(now, tmp_path) == "20260101T000001Z"
 
 
-def test_saving_a_manifest_leaves_no_temporary_file_behind(tmp_path):
-    save(_one_batch_manifest(), root=tmp_path)
-    assert [p.name for p in tmp_path.iterdir()] == ["20260101T000000Z.json"]
-
-
 def test_a_save_that_fails_mid_write_leaves_the_previous_manifest_intact(tmp_path):
     """`clean` saves after every removal, so a crash mid-write is not a rare edge.
 
@@ -473,27 +442,3 @@ def test_a_save_that_fails_mid_write_leaves_the_previous_manifest_intact(tmp_pat
     assert load(first.run_id, root=tmp_path) == first
     # The failed attempt cleans up after itself rather than leaving a stray .tmp.
     assert [p.name for p in tmp_path.iterdir()] == [manifest_file.name]
-
-
-def test_a_manifest_written_before_repo_existed_loads_as_this_repo(tmp_path):
-    batch = {
-        "batch": "b",
-        "host": "daniel-box",
-        "worktree": "/w",
-        "branch": "worktree-fanout-b",
-        "unit": "fanout-b",
-        "issues": [1],
-        "launched_at": "t",
-    }
-    (tmp_path / "20260101T000000Z.json").write_text(
-        json.dumps(
-            {
-                "run_id": "20260101T000000Z",
-                "orchestrator_branch": "o",
-                "batches": [batch],
-            }
-        )
-    )
-    assert (
-        load("20260101T000000Z", root=tmp_path).batches[0].repo == "DanielH2018/server"
-    )

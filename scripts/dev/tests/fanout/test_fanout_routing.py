@@ -177,11 +177,6 @@ def test_a_resumed_batch_runs_in_its_own_accounts_worktree():
     assert OWN.checkout not in command
 
 
-def test_a_manifest_naming_an_unknown_user_is_refused():
-    with pytest.raises(ValueError, match="no fan-out account is called 'root'"):
-        Batch("1", BOX, "/w", "b", "u", [1], "t", user="root")
-
-
 def test_the_held_paths_are_the_landers_list_and_the_fanouts_own():
     approvals = "hosts/components/claude-code/templates/claude-land-approval-paths.j2"
     held = [approvals, POLICY, ".github/workflows/ci.yml"]

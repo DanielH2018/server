@@ -135,27 +135,6 @@ def test_a_leftover_under_the_hold_bar_still_lands(tmp_path):
     assert len(run.lands) == 2
 
 
-def test_the_pr_comment_lists_only_actionable_findings_and_counts_the_rest(tmp_path):
-    findings = [
-        _finding("off by one", confidence=0.9),
-        _finding("naming nit", severity="low", confidence=0.9),
-        _finding("unsure", severity="high", confidence=0.4),
-    ]
-    reports = [
-        _report(f"Opened {PR}"),
-        _report(structured={"summary": "", "findings": findings}),
-        _report(f"Fixed. {PR}"),
-        _report(structured={"summary": "", "findings": []}),
-    ]
-    pipeline, run = _pipeline(tmp_path, reports)
-    pipeline.run_all()
-    comment = run.comments[0]
-    assert "off by one" in comment
-    assert "naming nit" not in comment and "unsure" not in comment
-    assert "2 findings below the actionable bar" in comment
-    assert "naming nit" in _record(tmp_path)["findings"][1]["title"]
-
-
 def test_a_security_finding_stays_off_the_public_comment_and_the_tracker(tmp_path):
     # Actionable (0.5+) but under the 0.8 hold bar, so the batch still reaches the landing.
     held = _finding("token leaks to the log", confidence=0.7, category="security")

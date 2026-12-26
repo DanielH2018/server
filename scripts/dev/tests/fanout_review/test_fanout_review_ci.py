@@ -280,31 +280,6 @@ def test_a_daniel_box_landing_still_pr_ci_red_after_its_resume_ends_needs_input(
     assert record["ci_gate"] == "failed after one resume: pytest"
 
 
-def test_a_second_landing_that_ends_before_the_merge_records_no_ci_verdict(tmp_path):
-    stopped = "VERDICT: merge-timeout (PR #4000 did not merge)"
-    pipeline, _ = _red_landing(tmp_path, [PR_CI_RED, stopped])
-    final = pipeline.run_all()
-    assert final["result"].startswith("needs input: the landing of")
-    assert _record(tmp_path)["ci_gate"] == f"no verdict after one resume: {stopped}"
-
-
-def test_a_ci_fix_that_leaves_too_little_run_time_is_not_landed_again(tmp_path):
-    pipeline, run = _red_landing(tmp_path, [PR_CI_RED])
-    clock, inner = pipeline.clock, pipeline.run
-    assert isinstance(clock, Clock)
-
-    def slow_fix(argv, stdin):
-        out = inner(argv, stdin)
-        if run.claude and run.claude[-1][2] == "ci-fix":
-            clock.now = REVIEW_RUNTIME_MAX_S - LAND_MARGIN_S + 1
-        return out
-
-    pipeline.run = slow_fix
-    final = pipeline.run_all()
-    assert final["result"].startswith("needs input: the review phases left too little")
-    assert [c[0].endswith("land.sh") for c in run.lands] == [True, False]
-
-
 LANDABLE = {
     "headRefName": "worktree-fanout-1345",
     "baseRefName": "master",

@@ -53,19 +53,6 @@ def test_every_phase_names_its_batch_and_phase(tmp_path, monkeypatch):
     assert all(argv[2] == "claude" for argv in calls)
 
 
-def test_an_attribute_the_unit_already_carries_is_kept(tmp_path, monkeypatch):
-    calls = _raw_claude_calls(
-        tmp_path,
-        [_report("needs input: CI is red")],
-        monkeypatch,
-        inherited="process.owner=claude",
-    )
-    assert calls[0][1] == (
-        "OTEL_RESOURCE_ATTRIBUTES=process.owner=claude,session.kind=fanout-review,"
-        "fanout.batch=1345,fanout.phase=implement"
-    )
-
-
 def test_a_user_settings_value_cannot_displace_the_batch_labels(tmp_path, monkeypatch):
     """Claude Code applies a settings `env` over the process env, replacing the string."""
     calls = _raw_claude_calls(

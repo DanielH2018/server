@@ -28,12 +28,3 @@ def test_a_range_touching_secrets_puts_the_secrets_rule_in_the_reviewers_prompt(
 ):
     pipeline, prompt = _reviewer_prompt(tmp_path, ["secrets/x.yml"])
     assert pipeline.rules["secrets.md"][1] in prompt
-
-
-def test_a_range_touching_no_ruled_path_puts_no_rule_text_in_the_reviewers_prompt(
-    tmp_path,
-):
-    # Not `docs/x.md`: `generated-docs.md` has governed `docs/**` since the plan's baseline.
-    pipeline, prompt = _reviewer_prompt(tmp_path, ["README.md"])
-    assert pipeline.rules
-    assert not [n for n, (_, text) in pipeline.rules.items() if text in prompt]

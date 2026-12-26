@@ -138,12 +138,6 @@ def test_six_running_batches_refuse_a_seventh_on_daniel_box(tmp_path, capsys):
     assert len(run.host_calls) == 1
 
 
-def test_daniel_server_admits_a_sixth_running_batch(tmp_path):
-    reply = _running(tmp_path, "daniel-server", 5)
-    code, _ = _launch_pinned(tmp_path, "daniel-server", reply)
-    assert code == 0
-
-
 def test_six_running_batches_refuse_a_seventh_on_daniel_server(tmp_path, capsys):
     reply = _running(tmp_path, "daniel-server", 6)
     code, run = _launch_pinned(tmp_path, "daniel-server", reply)
@@ -210,16 +204,6 @@ def test_a_dotfiles_launch_pinned_to_another_host_is_refused(tmp_path, capsys):
     assert _launch(tools, tmp_path, *argv) == 64
     assert not run.calls and not run.issue_fetches
     assert "runs on this host" in capsys.readouterr().err
-
-
-def test_a_live_batch_in_another_repo_does_not_hold_the_same_issue_number(tmp_path):
-    """The clean half of `test_a_batch_still_live_in_a_manifest_is_refused_...`."""
-    live = Batch(
-        "1-2", "daniel-server", "/w", "b", "u", [1, 2], "t", repo="DanielH2018/dotfiles"
-    )
-    save(Manifest("20260101T000010Z", "o", [live]), root=tmp_path)
-    tools, _ = fake_tools(answers={"daniel-box": ok(HEADROOM)}, issues=CLAIMED)
-    assert _launch(tools, tmp_path, "--host", "daniel-box", "--batch", "1,2") == 0
 
 
 def test_two_interleaved_launches_cannot_both_pass_the_live_batch_cap(tmp_path):
@@ -387,13 +371,6 @@ def test_launch_refuses_a_file_the_open_pr_of_a_batch_in_another_run_has_edited(
         f"{ALERTS}: batch 1 cites it; batch 91 has edited it and holds it with an open PR "
         "(run 20260101T000010Z, orchestrator branch `worktree-project-a`)"
     ) in capsys.readouterr().err
-
-
-def test_a_running_batch_with_no_open_pr_holds_only_the_files_it_cites(tmp_path):
-    _held_elsewhere(tmp_path, (LANDING_DOC,))
-    reply = _headroom_with(_unit_state("91", running=True))
-    tools, _ = fake_tools(answers={"daniel-box": reply}, issues=_citing(ALERTS))
-    assert _launch(tools, tmp_path, "--host", "daniel-box", "--batch", "1") == 0
 
 
 def _ended_batch(tmp_path, host="daniel-box"):

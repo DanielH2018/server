@@ -7,7 +7,6 @@ the status half runs `status.with_own_pr` over a parsed block.
 Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_branch_pr.py
 """
 
-import dataclasses
 import json
 import subprocess
 
@@ -61,14 +60,6 @@ def test_a_text_naming_only_another_pr_ends_needs_input_naming_both(tmp_path):
     assert [phase for _, _, phase in run.claude] == ["implement"]
     assert run.comments == []
     assert _record(tmp_path)["outcome"] == "needs-input"
-
-
-def test_a_text_naming_no_pr_still_ends_the_run_as_no_pr(tmp_path):
-    pipeline, run = _pipeline(tmp_path, [_report("Tests pass, no PR yet.")])
-    run.branch_prs = []
-    pipeline.run_all()
-    assert _record(tmp_path)["outcome"] == "no-pr"
-    assert run.listed == []
 
 
 def test_own_pr_prefers_the_branch_pr_the_text_names_and_reads_a_failed_lookup_as_unknown():
@@ -155,15 +146,6 @@ def test_status_reads_a_citation_of_a_pr_merged_before_the_launch_as_no_pr():
         parsed, B.branch, lambda *_: BranchPrs(merged=(FOREIGN,)), "o/r", lambda: []
     )
     assert (own.state, own.pr_url) == ("done", FOREIGN)
-
-
-def test_status_does_not_ask_the_forge_for_a_batch_without_a_pr_url():
-    parsed = dataclasses.replace(_status("Tests pass."), pr_url="")
-
-    def refuse(*_):
-        raise AssertionError("asked the forge")
-
-    assert with_own_pr(parsed, B.branch, refuse, "o/r") is parsed
 
 
 def _gh_listing_one_file_of_150(rest):

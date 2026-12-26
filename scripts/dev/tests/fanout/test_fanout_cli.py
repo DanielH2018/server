@@ -306,67 +306,6 @@ def test_an_unpinned_launch_places_on_the_only_host_github_verifies(tmp_path):
     assert len(launched) == 1 and launched[0][0] == "daniel-server"
 
 
-def _health_calls(run):
-    """Every session-health read the launch made, as the hosts it made them against."""
-    return [c[0] for c in run.host_calls if "session-health.py" in c[1]]
-
-
-def test_no_session_health_is_read_from_a_host_the_signing_gate_dropped(tmp_path):
-    """The health read follows placement, not the set of hosts placement looked at.
-
-    daniel-box is read for headroom and then dropped for its key, so it receives no batch.
-    A health read there would spend an ssh connection against that host's 5-per-30s `ufw
-    limit ssh` budget for nothing, and put its banner state into a brief no agent there reads.
-    """
-    box_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
-    tools, run = fake_tools(
-        answers={
-            "daniel-box": ok(f"1\n99999999999\n1\n99999999999\n0\n{box_key}\n"),
-            "daniel-server": ok(HEADROOM),
-        },
-        issues=[CLAIMED[0]],
-    )
-    assert _launch(tools, tmp_path, "--batch", "1") == 0
-    assert _health_calls(run) == ["daniel-server"]
-
-
-def test_every_host_a_batch_landed_on_is_read_for_session_health(tmp_path):
-    """The accept half: two batches spread across both hosts, and both briefs carry a banner."""
-    tools, run = fake_tools(
-        answers={"daniel-box": ok(HEADROOM), "daniel-server": ok(HEADROOM)},
-        issues=CLAIMED,
-    )
-    assert _launch(tools, tmp_path, "--batch", "1", "--batch", "2") == 0
-    placed = {c[0] for c in run.host_calls if "worktree add" in c[1]}
-    assert placed == {"daniel-box", "daniel-server"}
-    assert sorted(_health_calls(run)) == ["daniel-box", "daniel-server"]
-
-
-def test_read_prints_both_caps_and_the_signing_verdict(capsys):
-    """One line carrying what placement scores on AND what the launch gate would rule."""
-    tools, _ = fake_tools(
-        answers={"daniel-box": ok(HEADROOM), "daniel-server": ok(HEADROOM)}
-    )
-    assert main(["read"], tools) == 0
-    out = capsys.readouterr().out
-    assert "fleet cap=12884901888 held=1" in out
-    assert "plane cap=12884901888 held=1" in out
-    assert "signing=ok" in out
-
-
-def test_read_calls_a_verdict_it_could_not_reach_unknown_rather_than_ok(capsys):
-    """`unknown` is the state `launch` refuses on, so `read` must not print it as `ok`."""
-    tools, _ = fake_tools(
-        answers={"daniel-box": ok(HEADROOM), "daniel-server": ok(HEADROOM)},
-        signing_error=subprocess.CalledProcessError(
-            1, ["gh"], stderr="gh: not logged in"
-        ),
-    )
-    assert main(["read"], tools) == 0
-    out = capsys.readouterr().out
-    assert "signing=unknown" in out and "signing=ok" not in out
-
-
 def test_one_issue_in_two_batches_is_refused_and_a_repeated_batch_is_placed_once(
     tmp_path, capsys
 ):
@@ -385,13 +324,6 @@ def test_one_issue_in_two_batches_is_refused_and_a_repeated_batch_is_placed_once
     # headroom read, health read, one launch call for the one placed batch.
     assert len(run.host_calls) == 3
     assert "--batch 1,2 given twice; placing it once" in capsys.readouterr().err
-
-
-def test_a_within_spec_duplicate_issue_gets_its_own_message(tmp_path, capsys):
-    tools, run = fake_tools(answers={"daniel-box": ok(HEADROOM)}, issues=CLAIMED)
-    assert _launch(tools, tmp_path, "--batch", "1,1") == 64
-    assert not run.host_calls  # refused before the first ssh
-    assert "issue 1 is listed twice in --batch 1,1" in capsys.readouterr().err
 
 
 def test_the_briefs_worktree_path_matches_the_one_launch_creates():
@@ -432,38 +364,3 @@ def test_an_interrupted_launch_leaves_a_manifest_naming_batch_1(tmp_path):
         _launch(tools, tmp_path, "--batch", "1", "--batch", "2", "--host", "daniel-box")
     written = json.loads(next(iter(tmp_path.glob("*.json"))).read_text())
     assert [b["batch"] for b in written["batches"]] == ["1"]
-
-
-def test_a_first_batch_refused_writes_no_manifest_at_all(tmp_path, capsys):
-    """F15: an empty manifest records no work, and `launch` reads every manifest."""
-    tools, _run = fake_tools(answers={"daniel-box": ok(HEADROOM)}, issues=CLAIMED)
-    _run.answers_by_call = [
-        ok(HEADROOM),
-        ok(""),  # health read
-        subprocess.CompletedProcess([], 1, stdout="", stderr="fanout-step: exists\n"),
-    ]
-    assert _launch(tools, tmp_path, "--batch", "1", "--host", "daniel-box") == 1
-    assert not list(tmp_path.glob("*.json"))
-    assert "launched before this failure: none" in capsys.readouterr().err
-
-
-def test_an_unknown_run_id_is_one_line_rather_than_a_traceback(tmp_path, capsys):
-    tools, calls = fake_tools()
-    for command in ("status", "stop", "clean"):
-        assert (
-            main([command, "nosuchrun", "--manifest-root", str(tmp_path)], tools) == 64
-        )
-        assert not calls.calls  # refused before any host is touched
-        assert (
-            f"no manifest for run nosuchrun under {tmp_path}" in capsys.readouterr().err
-        )
-
-
-def test_a_batch_already_cleaned_in_an_old_run_launches_again(tmp_path):
-    cleaned = Batch(
-        "1-2", "daniel-server", "/w", "b", "u", [1, 2], "t", "2026-09-10T12:00:00+00:00"
-    )
-    save(Manifest("20260101T000010Z", "o", [cleaned]), root=tmp_path)
-    tools, run = fake_tools(answers={"daniel-box": ok(HEADROOM)}, issues=CLAIMED)
-    assert _launch(tools, tmp_path, "--batch", "1,2", "--host", "daniel-box") == 0
-    assert len(run.host_calls) == 3

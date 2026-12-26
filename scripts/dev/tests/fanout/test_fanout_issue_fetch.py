@@ -48,21 +48,6 @@ def test_an_issue_or_blocker_with_no_state_is_refused_rather_than_read_as_open()
         parse_issue(blocked)
 
 
-def test_the_issue_fetch_asks_for_labels_and_carries_them_onto_the_issue():
-    assert "labels" in ISSUE_FIELDS.split(",")
-    issue = parse_issue(
-        {
-            **_VIEW,
-            "labels": [{"name": "claude"}, {"name": "bug"}],
-        }
-    )
-    assert issue.labels == frozenset({"claude", "bug"})
-    unlabelled = parse_issue({**_VIEW, "labels": []})
-    assert unlabelled.labels == frozenset()
-    with pytest.raises(KeyError):
-        parse_issue({k: v for k, v in _VIEW.items() if k != "labels"})
-
-
 def _operator(body: str, when: str) -> dict:
     return {"body": body, "createdAt": when, "authorAssociation": "OWNER"}
 

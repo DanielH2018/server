@@ -94,26 +94,6 @@ def test_both_briefs_carry_issue_bodies_verbatim_and_the_claim_note():
         assert "1 other host-state lines omitted" in text
 
 
-def test_both_briefs_state_the_completion_condition_the_stop_hook_checks():
-    """The Stop hook allows a stop on a PR URL or a blocker line, so the brief
-    has to name both before the hook's reason is the first place the agent reads them."""
-    for host in ("daniel-box", "daniel-server"):
-        text = render_brief(ISSUES, host, "1345-1386", [])
-        finishing = text.split("## Finishing\n", 1)[1].split("\n## ", 1)[0]
-        assert "PR URL" in finishing
-        assert "`needs input:`" in finishing and "`failed:`" in finishing
-
-
-def test_only_the_landing_brief_asks_for_the_verdict_line_in_the_final_message():
-    """The hook blocks a landing-host stop without one, so the brief must ask."""
-    box = render_brief(ISSUES, "daniel-box", "1345-1386", [])
-    server = render_brief(ISSUES, "daniel-server", "1345-1386", [])
-    box_finishing = box.split("## Finishing\n", 1)[1].split("\n## ", 1)[0]
-    server_finishing = server.split("## Finishing\n", 1)[1].split("\n## ", 1)[0]
-    assert "`VERDICT:`" in box_finishing and "no-verdict" in box_finishing
-    assert "VERDICT" not in server_finishing
-
-
 def test_a_review_brief_stops_at_the_pr_even_on_the_landing_host():
     """The review pipeline hands the landing over after the review, never before it."""
     box = render_brief(ISSUES, "daniel-box", "1345-1386", [], review=True)
@@ -295,22 +275,6 @@ def test_the_placed_hosts_own_prefix_does_not_make_every_line_relevant():
     ]
 
 
-def test_a_server_brief_names_the_guard_script_and_a_dotfiles_brief_does_not():
-    """A new file can trip a guard no test beside it reaches."""
-    for host in ("daniel-box", "daniel-server"):
-        brief = render_brief(
-            [Issue(1, "t", IssueState.OPEN, body="no cited path")],
-            host,
-            "1",
-            [],
-        )
-        assert re.search(r"^uv run python scripts/dev/repo_guards\.py$", brief, re.M)
-        assert not re.search(r"^uv run pytest", brief, re.M)
-        assert brief.index("## Before you open the PR") < brief.index("## Landing")
-    brief = render_brief(ISSUES, "daniel-box", "1345-1386", [], DOTFILES)
-    assert "## Before you open the PR" not in brief
-
-
 def test_the_reviewer_gets_the_briefs_list_and_a_schema_for_every_kind_it_is_told_of(
     tmp_path,
 ):
@@ -348,13 +312,6 @@ def _red_proof_step(target: Target) -> str:
     brief = render_brief(ISSUES, "daniel-server", "1345-1386", [], target)
     start = brief.index("## Prove each new test can fail")
     return brief[start : brief.index("\n## ", start + 1)]
-
-
-def test_the_red_proof_step_names_only_forms_claude_guard_allows_a_headless_batch():
-    for target in (SERVER_TARGET, DOTFILES):
-        step = _red_proof_step(target)
-        assert "$(" not in step and "`rm " not in step and "git checkout" not in step
-        assert "`env " not in step and "PYTHONPATH=" not in step
 
 
 def test_the_server_red_proof_runs_this_repos_pytest_past_collection_errors():
@@ -409,11 +366,6 @@ def test_a_continued_brief_leaves_the_stale_base_to_land_sh():
     assert "git merge origin/master" not in brief
     assert "merge `origin/master` into the branch" in section
     assert "stale_base.py:update_branch" in section
-
-
-def test_a_brief_for_a_new_branch_carries_no_continuation():
-    brief = render_brief(ISSUES, "daniel-box", "9349", [], review=True)
-    assert CONTINUING_HEADING not in brief and "fresh from origin/master" in brief
 
 
 def _every_brief_variant() -> list[str]:

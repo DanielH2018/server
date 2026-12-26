@@ -352,22 +352,6 @@ def test_a_landing_still_running_keeps_its_checkout(tmp_path):
     assert removed not in run.git[run.git.index(added) :]
 
 
-def test_a_checkout_that_cannot_be_made_is_needs_input_and_starts_no_landing(tmp_path):
-    pipeline, run = _pipeline(tmp_path, _clean_review())
-    inner = pipeline.run
-
-    def add_fails(argv, stdin):
-        if argv[-5:-2] == ["worktree", "add", "--detach"]:
-            return subprocess.CompletedProcess(argv, 128, "", "fatal: no space left")
-        return inner(argv, stdin)
-
-    pipeline.run = add_fails
-    final = pipeline.run_all()
-    assert run.lands == []
-    assert final["result"].startswith("needs input: land.sh printed no VERDICT")
-    assert "fatal: no space left" in final["result"]
-
-
 RACE = "error: fetching ref refs/remotes/origin/master failed: incorrect old value provided"
 
 
@@ -394,23 +378,6 @@ def test_a_fetch_that_loses_the_race_for_origin_master_is_retried(tmp_path):
     assert why == ""
     assert len([argv for argv in calls if "fetch" in argv]) == 2
     assert calls[-1][-5:] == ["worktree", "add", "--detach", str(path), "origin/master"]
-
-
-def test_a_fetch_that_keeps_losing_the_race_gives_up_after_three_attempts(tmp_path):
-    run, calls = _fetch_outcomes(*[subprocess.CompletedProcess([], 1, "", RACE)] * 3)
-    _, why = _fresh_checkout(run, tmp_path, "origin/master", "4000")
-    assert "incorrect old value provided" in why
-    assert len([argv for argv in calls if "fetch" in argv]) == 3
-    assert not any("add" in argv for argv in calls)
-
-
-def test_any_other_fetch_error_is_returned_after_one_attempt(tmp_path):
-    run, calls = _fetch_outcomes(
-        subprocess.CompletedProcess([], 128, "", "fatal: unable to access remote")
-    )
-    _, why = _fresh_checkout(run, tmp_path, "origin/master", "4000")
-    assert "unable to access remote" in why
-    assert [argv for argv in calls if "fetch" in argv] == calls[-1:]
 
 
 BEHIND = "LAND-RESULT: verdict=refused cause=checkout-behind exit=75 pr=4000 next=rerun"

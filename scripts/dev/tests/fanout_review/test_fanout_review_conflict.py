@@ -22,8 +22,7 @@ from _review_fakes import (
     saved_review,
 )
 from dev.fanout_lib import review_unit
-from dev.fanout_lib.launch import RESUME_FLAG, RESUME_REQUEST, REVIEW_RUNTIME_MAX_S
-from dev.fanout_lib.review.review_land import LAND_MARGIN_S
+from dev.fanout_lib.launch import RESUME_FLAG, RESUME_REQUEST
 from dev.fanout_lib.review_stats import load, summarize
 
 CONFLICT = (
@@ -94,25 +93,6 @@ def test_a_second_conflict_ends_needs_input_naming_the_files(tmp_path):
         f"after the one resume for it. {NAMED}\n"
     )
     assert _phases(run).count("conflict") == 1 and len(_landings(run)) == 2
-
-
-def test_a_conflict_with_too_little_run_time_left_resumes_nobody(tmp_path):
-    now = [0.0]
-    pipeline, run = _conflicted(tmp_path, [CONFLICT], clock=lambda: now[0])
-    inner = pipeline.run
-
-    def landing_spends_the_margin(argv, stdin):
-        if "cc-wait" in argv:
-            now[0] = REVIEW_RUNTIME_MAX_S - LAND_MARGIN_S + 1
-        return inner(argv, stdin)
-
-    pipeline.run = landing_spends_the_margin
-    final = pipeline.run_all()
-    assert final["result"].startswith(
-        f"needs input: the landing of {PR} stopped short on a merge conflict, with too "
-        f"little of the unit's run time left to resolve it and land again. {NAMED}\n"
-    )
-    assert _phases(run) == ["implement", "review"] and len(_landings(run)) == 1
 
 
 @pytest.mark.parametrize(

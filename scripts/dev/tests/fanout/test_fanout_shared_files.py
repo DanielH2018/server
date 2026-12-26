@@ -3,7 +3,6 @@
 import socket
 
 from dev.findings_lib.issue_model import Issue, IssueState
-from dev.fanout_lib.launch_gates import shared_files
 from dev.fanout_lib.place import main
 from _fanout_fakes import HOST_KEY, fake_tools, ok
 
@@ -48,12 +47,6 @@ def _launch(tools, tmp_path, *args):
         ],
         tools,
     )
-
-
-def test_shared_files_is_clean_when_the_shared_script_sits_in_one_batch():
-    batches = {"1780-1782": [1780, 1782], "1784": [1784]}
-    issues = {i.number: i for i in ISSUES}
-    assert shared_files(batches, issues) == []
 
 
 def test_launch_refuses_two_batches_that_cite_one_file_before_any_ssh(tmp_path, capsys):

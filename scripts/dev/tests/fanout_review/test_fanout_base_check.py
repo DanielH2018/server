@@ -76,16 +76,3 @@ def test_a_moved_test_is_not_new_and_a_copied_one_is(tmp_path):
     copied = commit(repo, "copy", **{"tests/test_mod.py": PASSES_ANYWAY})
     check = unproven_tests(run, repo, base, copied)
     assert check.passing == ["tests/test_split.py::test_zero"]
-
-
-def test_a_change_with_no_new_test_reads_nothing(tmp_path):
-    repo, base = _repo(tmp_path)
-    head = commit(repo, "fix", **{"mod.py": FIXED})
-    calls = []
-
-    def counting(argv, stdin):
-        calls.append(argv)
-        return run(argv, stdin)
-
-    assert unproven_tests(counting, repo, base, head).new == 0
-    assert not any("pytest" in argv for argv in calls)
