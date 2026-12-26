@@ -83,34 +83,19 @@ works and the measurements behind flaresolverr's sizes.
 - **The failure behind the backoff is in Prowlarr's log, not Lidarr's.** Search Prowlarr's
   log for `Cloudflare protection detected for [<indexer>]` and `Unable to connect to
   <indexer>`. Each 429 follows one of these lines.
-- **The search page of `tokyotosho.info`, indexer 21, sits behind a Cloudflare challenge, and
-  its RSS page does not.** Over 2026-12-03 to 2026-12-10, all 62 term searches to it logged `Cloudflare
-  protection detected`, and no RSS fetch did. The RSS fetches failed only on Cloudflare's 522,
-  30 times. All 87 of Lidarr's 429 bodies from indexer 21 in that week read `Indexer is
-  disabled till`, and none named a query limit (#11514).
+- **`Tokyo Toshokan` is removed.** 63 of 211 searches to it failed and nothing was downloaded
+  from it, so the operator deleted it from Prowlarr on 2026-12-26. Restoring an older
+  `prowlarr-config` snapshot brings it back.
 - **A search reaches flaresolverr only when the indexer carries the FlareSolverr proxy's
   tag.** Prowlarr routes a request through an indexer proxy by matching tags. Tags and
   proxies are UI state in `prowlarr.db`, and nothing in this repo writes them.
-- **Indexer 21 must carry the FlareSolverr proxy's tag.** The operator added it on
-  2026-12-10. Read back from Prowlarr's API that day, the `Flaresolverr` proxy (Settings ->
-  Indexers) carried tag `2`, and indexer 21 carried tags `[3, 2]`. To check it, open
-  the indexer under Indexers in the UI, or GET `/api/v1/indexer/21` and
-  `/api/v1/indexerproxy` with the API key, and compare the `tags` fields. Restoring a
-  `prowlarr-config` snapshot older than 2026-12-10 drops the tag. After such a restore, add
-  the tag again in the UI.
-- **The tag ended the challenge failures, and the 429s continued.** In the 24 hours ending
-  2026-12-11 13:25 UTC, Prowlarr logged no `Cloudflare protection detected` line for indexer
-  21. Lidarr and Sonarr still logged 6 `prowlarr:9696/21/` 429 lines. Each one followed an
-  `Unable to connect to Tokyo Toshokan` line within a minute: Cloudflare's 522 on the RSS
-  page, which means the site's origin did not answer. No setting here removes a 522.
-- **FlareSolverr's timeouts in that window were 1337x's, not indexer 21's.** FlareSolverr
-  logged 9 `Error solving the challenge. Timeout after 60.0 seconds.` lines in the same 24
-  hours. Each one came within 7 seconds of a Prowlarr line naming 1337x, either `Request for
-  1337x failed with exception ... flaresolverr:8191` or `1337x server is currently
-  unavailable ... Http request timed out`. The 429s that followed went to indexer 15, which
-  Lidarr names `1337x (Prowlarr)`, not to indexer 21. Indexer 21 logged no term search in
-  that window, and its RSS fetches got the 522 straight from Cloudflare, so none of its
-  requests reached FlareSolverr (#11881).
+  To check an indexer, open it under Indexers in the UI and compare its tags with those of the
+  `Flaresolverr` proxy (Settings -> Indexers).
+- **1337x caused FlareSolverr's timeouts.** In the 24 hours ending 2026-12-11 13:25 UTC,
+  FlareSolverr logged 9 `Error solving the challenge. Timeout after 60.0 seconds.` lines. Each
+  one came within 7 seconds of a Prowlarr line naming 1337x, either `Request for 1337x failed
+  with exception ... flaresolverr:8191` or `1337x server is currently unavailable ... Http
+  request timed out` (#11881).
 - **FlareSolverr's own error line names no indexer.** To attribute one, read Prowlarr's log
   for the same second: the `Cardigann: Request for <indexer> failed with exception` line
   names the indexer whose challenge failed. FlareSolverr logs only at `warning`, so a
@@ -121,8 +106,8 @@ works and the measurements behind flaresolverr's sizes.
   the 2048Mi limit. A larger CPU or memory limit therefore does not shorten these solves.
 - **A Query Limit or a slower backlog search does not stop these 429s.** A Query Limit is a
   second source of 429s: Prowlarr answers `User configurable Indexer Query Limit of N ...
-  reached` once it is spent. Spacing Lidarr's searches changes nothing either, because every
-  term search meets the challenge, whatever the pacing.
+  reached` once it is spent. Spacing Lidarr's searches changes nothing either, because a site
+  behind a Cloudflare challenge puts it before every search, whatever the pacing.
 
 ## The rollout wait and flaresolverr's memory
 
