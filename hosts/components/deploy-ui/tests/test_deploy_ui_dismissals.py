@@ -63,7 +63,7 @@ def by_hand(tmp_path, request):
 
 
 def test_a_dismissed_row_needs_nothing_and_stays_until_restored_is_clean(by_hand):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     app = _app(by_hand)
     key = _row(app)["dismiss"]
     assert _row(app)["needs_action"] and key
@@ -77,7 +77,7 @@ def test_a_dismissed_row_needs_nothing_and_stays_until_restored_is_clean(by_hand
 
 
 def test_a_dismissal_survives_a_daemon_restart_is_clean(by_hand):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     app = _app(by_hand)
     _press(app, "/api/dismiss", _row(app)["dismiss"])
     assert not _row(_app(by_hand))["needs_action"]
@@ -86,7 +86,8 @@ def test_a_dismissal_survives_a_daemon_restart_is_clean(by_hand):
 def test_a_later_landing_of_the_same_pr_shows_its_flag_again_is_flagged(
     tmp_path, by_hand
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Rules for editing the daemon and the page
     app = _app(by_hand)
     _press(app, "/api/dismiss", _row(app)["dismiss"])
     _ended(tmp_path, "77", NOW - 600, Verdict.NEEDS_MANUAL_APPLY, BY_HAND)
@@ -98,7 +99,7 @@ def test_a_later_landing_of_the_same_pr_shows_its_flag_again_is_flagged(
 def test_only_a_landing_waiting_on_an_apply_by_hand_is_dismissed_is_flagged(
     tmp_path, by_hand
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     _ended(tmp_path, "76", ENDED, Verdict.DEPLOY_FAILED, SOAK_FAILED)
     app = _app(by_hand)
     soak = _row(app, "76")
@@ -111,7 +112,7 @@ def test_only_a_landing_waiting_on_an_apply_by_hand_is_dismissed_is_flagged(
 
 
 def test_a_dismiss_for_a_row_that_carries_none_is_refused_is_flagged(tmp_path, by_hand):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     key = _row(_app(by_hand))["dismiss"]
     closed = _left_app(by_hand, {"77": "CLOSED"}, 0)
     assert key not in {r["dismiss"] for r in closed.change_view.changes()["changes"]}
@@ -120,7 +121,7 @@ def test_a_dismiss_for_a_row_that_carries_none_is_refused_is_flagged(tmp_path, b
 
 
 def test_a_dismiss_before_any_changes_read_is_taken_is_clean(by_hand):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     key = _row(_app(by_hand))["dismiss"]
     restarted = _app(by_hand)
     assert _press(restarted, "/api/dismiss", key)[0] == 200
@@ -128,7 +129,7 @@ def test_a_dismiss_before_any_changes_read_is_taken_is_clean(by_hand):
 
 
 def test_a_partial_status_read_drops_no_dismissal_is_flagged(tmp_path, by_hand):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     app = _app(by_hand)
     _press(app, "/api/dismiss", _row(app)["dismiss"])
     (record,) = _records(tmp_path).glob("77.*.state")
@@ -143,7 +144,7 @@ def test_a_partial_status_read_drops_no_dismissal_is_flagged(tmp_path, by_hand):
 
 
 def test_a_prune_the_daemon_cannot_write_is_named_is_flagged(tmp_path, by_hand):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     app = _app(by_hand)
     expired = {_row(app)["dismiss"]: NOW, "70.daniel-box.1.0": NOW}
     (tmp_path / "logs").mkdir(exist_ok=True)
@@ -155,7 +156,7 @@ def test_a_prune_the_daemon_cannot_write_is_named_is_flagged(tmp_path, by_hand):
 
 
 def test_an_unreadable_store_keeps_every_flag_is_flagged(tmp_path, by_hand):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     app = _app(by_hand)
     _press(app, "/api/dismiss", _row(app)["dismiss"])
     (tmp_path / "logs" / FILE_NAME).write_text("not json")
@@ -164,7 +165,7 @@ def test_an_unreadable_store_keeps_every_flag_is_flagged(tmp_path, by_hand):
 
 
 def test_a_dismissal_the_daemon_cannot_store_is_refused_is_flagged(tmp_path, by_hand):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     (tmp_path / "logs").write_text("a file where the state dir goes")
     app = _app(by_hand)
     status, said = _press(app, "/api/dismiss", _row(app)["dismiss"])
@@ -173,7 +174,7 @@ def test_a_dismissal_the_daemon_cannot_store_is_refused_is_flagged(tmp_path, by_
 
 
 def test_a_failed_status_read_drops_no_dismissal_is_flagged(by_hand):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     app = _app(by_hand)
     key = _row(app)["dismiss"]
     _press(app, "/api/dismiss", key)
@@ -185,7 +186,7 @@ def test_a_failed_status_read_drops_no_dismissal_is_flagged(by_hand):
 
 @node
 def test_a_by_hand_row_carries_dismiss_and_a_dismissed_one_restore_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Needs attention
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     row = {
         "pr": "77",
         "title": "",

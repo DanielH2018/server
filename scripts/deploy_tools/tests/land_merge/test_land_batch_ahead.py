@@ -206,7 +206,7 @@ def test_a_kept_runs_seconds_beside_merged_count_from_before_the_holders_turn(ba
 def test_a_draft_that_started_its_run_under_next_waits_in_ahead_until_its_turn(
     batch_of,
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     ln, hub, *_ = waiting_behind(batch_of)
     ln.tools = merging_ahead(hub, ln, *AHEAD)
     land(ln)
@@ -509,7 +509,7 @@ def test_the_jobs_in_flight_are_the_unfinished_jobs_of_every_live_run(batch_of):
 def test_the_jobs_in_flight_are_written_beside_the_line_for_the_deploy_ui(
     batch_of, tmp_path
 ):
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     ln, hub, the_line = batch_of()
     hub.live_runs.update({11: (OLD, 4), 13: (2 * OLD, 9)})
     next_grant.jobs_in_flight(ln, the_line, next_grant.Tip("a" * 40, ("5",)))

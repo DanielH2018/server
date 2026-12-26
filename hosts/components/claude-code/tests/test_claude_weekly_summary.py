@@ -78,7 +78,7 @@ class World:
 
 
 def test_a_drill_weeks_records_render_the_summary(tmp_path):
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
     world = World(tmp_path)
     world.triage(
         triage_record(
@@ -144,7 +144,7 @@ def test_a_drill_weeks_records_render_the_summary(tmp_path):
     ],
 )
 def test_a_tick_whose_open_prs_could_not_be_read_is_listed(tmp_path, landed, detail):
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
     world = World(tmp_path)
     world.tick(
         run_record(
@@ -162,7 +162,7 @@ def test_a_tick_whose_open_prs_could_not_be_read_is_listed(tmp_path, landed, det
 
 
 def test_the_window_holds_sunday_2359_and_drops_the_next_monday_0000(tmp_path):
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
     world = World(tmp_path)
     for episode_id, started in (
         ("before", "2026-11-08 23:59 UTC"),
@@ -183,7 +183,7 @@ def test_the_window_holds_sunday_2359_and_drops_the_next_monday_0000(tmp_path):
 
 
 def test_a_catch_up_run_later_in_the_week_covers_the_same_week(tmp_path):
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
     world = World(tmp_path)
     tuesday = dt.datetime(2026, 11, 17, 3, 0, tzinfo=dt.UTC).timestamp()
 
@@ -191,7 +191,7 @@ def test_a_catch_up_run_later_in_the_week_covers_the_same_week(tmp_path):
 
 
 def test_a_quiet_week_still_posts_its_count_lines(tmp_path):
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
     world = World(tmp_path)
 
     assert world.run() == (True, "2026-W46 posted: 0 runs")
@@ -203,6 +203,7 @@ def test_a_quiet_week_still_posts_its_count_lines(tmp_path):
 
 
 def test_a_mention_in_a_diagnosis_or_an_episode_is_defused(tmp_path):
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
     world = World(tmp_path)
     world.triage(
@@ -223,7 +224,7 @@ def test_a_mention_in_a_diagnosis_or_an_episode_is_defused(tmp_path):
 
 
 def test_a_run_that_asked_for_a_restart_shows_the_brokers_verdict(tmp_path):
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
     world = World(tmp_path)
     for episode_id, restart in (
         ("e-1", {"name": "docs", "verdict": "restarted", "cause": "", "detail": "x"}),
@@ -247,7 +248,7 @@ def test_a_run_that_asked_for_a_restart_shows_the_brokers_verdict(tmp_path):
 
 
 def test_harness_problems_from_both_sources_get_their_own_section(tmp_path):
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
     world = World(tmp_path)
     world.triage(
         triage_record(
@@ -284,7 +285,7 @@ def test_harness_problems_from_both_sources_get_their_own_section(tmp_path):
 
 
 def test_an_unparseable_record_is_counted_and_the_run_stays_up(tmp_path):
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
     world = World(tmp_path)
     world.runs.mkdir(parents=True)
     (world.runs / "broken.json").write_text("{not json")
@@ -298,6 +299,7 @@ def test_an_unparseable_record_is_counted_and_the_run_stays_up(tmp_path):
 
 
 def test_a_failed_post_reports_down_and_the_next_run_posts_again(tmp_path):
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
     world = World(tmp_path)
     world.deliver = False
@@ -313,7 +315,7 @@ def test_a_failed_post_reports_down_and_the_next_run_posts_again(tmp_path):
 
 
 def test_a_rerun_of_a_posted_week_posts_nothing(tmp_path):
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
     world = World(tmp_path)
     world.run()
 
@@ -322,7 +324,7 @@ def test_a_rerun_of_a_posted_week_posts_nothing(tmp_path):
 
 
 def test_the_config_reads_the_record_paths_the_controllers_pin():
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-weekly-summary`, one post a week about the unattended runs)
     config = json.loads(
         render_component_text("claude-code", "claude-weekly-summary.json.j2")
     )

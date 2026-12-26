@@ -610,7 +610,7 @@ restarting, and leaves a report to read later. The four rulings:
 - **The budget** is 6 runs a day, $3 to diagnose and $25 to fix. One run goes at a time, and a
   storm of monitors going down together gets one run.
 
-`hosts/components/claude-code/CLAUDE.md` holds the operating contracts for `claude-triage@` and
+`docs/claude/sessions/claude-code-host-units.md` holds the operating contracts for `claude-triage@` and
 `homelab-claude-restart@`: scope, identity, mode, authoritative sources, abort valves, evidence
 and the next-run review, each tied to its test. This section holds the design, the operator's rulings and the
 operator's drills. Where the two overlap, the contract is the one to change.

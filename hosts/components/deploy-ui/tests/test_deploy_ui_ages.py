@@ -41,7 +41,7 @@ def _live(pr: str, testing_s: float) -> Landing:
 
 
 def test_a_state_reads_its_high_percentile_once_enough_passages_are_read_is_clean():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Landing queue
+    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     lengths = [100, 200, 300, 400, 500, 600, 700, 800, 900]
     few = [_ended(str(n), n) for n in lengths[: MIN_SAMPLES - 1]]
     assert usual(few, []) == {}
