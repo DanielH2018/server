@@ -865,6 +865,22 @@ That makes a relaunch the path for a scope change after the PR is open: post the
 the issue, `abandon` the batch, and relaunch it. The brief carries the issue's operator
 comments, and the batch's review phase reads what the relaunch pushes.
 
+### A batch proves its hooks loaded before it starts
+
+Claude Code drops a whole settings file when one hook entry in it is malformed. It prints nothing
+and exits 0, and the session then runs without that file's guards. So every batch runs its own
+command line with `--init-only` first, which runs the start-up hooks and makes no model request
+(`scripts/dev/fanout_lib/hook_proof.py:hook_problem`). It takes one to two seconds. A review batch
+does it before every phase.
+
+The check asks for a sign from each settings source the session loads: the `--settings` JSON, the
+user's `settings.json` and this repo's `.claude/settings.json`. When one is missing, `claude` is not
+started. `place status` shows the batch as failed, and its final text names the file that did not
+load. To see a malformed entry, run `claude doctor` in the batch's worktree. Then fix the file and
+relaunch the batch.
+
+The check does not cover the triage and Renovate agents, which run from host packages.
+
 ### What a batch's commits skip on daniel-server
 
 While its implementer writes code, a review batch of this repo on daniel-server skips the
