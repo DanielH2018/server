@@ -22,7 +22,7 @@ C1 in [the contracts](../archive/contracts.md) defines the interface.
   entries once, before any template reads `services`. It refuses a malformed entry, so a
   template filter never sees one.
 - `scripts/renderer/builders/` holds the builder path of
-  [ADR-0046](../adr/0046-python-builders-render-the-cluster-manifests.md): a role with a
+  [Python Builds the Cluster Manifests](../adr/0046-python-builders-render-the-cluster-manifests.md): a role with a
   `builder.py` renders its manifests through it (*A role's builder*).
 - `scripts/renderer/renderer_lib/derived.py:content_tag` computes each built image's tag
   (*Derived values*), and `scripts/renderer/renderer_lib/targets.py:render_targets` lists the
@@ -262,7 +262,7 @@ below to what the builder returns, and checks the builder's list against the rol
 
 ### A role's builder
 
-ADR-0046 rules that a Python builder renders each role's manifests, and that Jinja keeps the
+[Python Builds the Cluster Manifests](../adr/0046-python-builders-render-the-cluster-manifests.md) rules that a Python builder renders each role's manifests, and that Jinja keeps the
 text payloads. `scripts/renderer/renderer_lib/cluster.py:render_tag` renders a role through
 its `k8s/roles/<role>/builder.py` (`scripts/lib/repo_paths.py:has_builder`). A role with no
 builder renders nothing, and `render_tag` refuses one that declares manifests, claims or
@@ -494,7 +494,7 @@ writer against the YAML 1.2 core schema's own resolution rules with generated st
 
 ## The Jinja dialect the renderer accepts
 
-[ADR-0028](../adr/0028-the-renderer-supports-a-closed-jinja-subset.md) specifies the Jinja subset
+[A Limited Jinja for Templates](../adr/0028-the-renderer-supports-a-closed-jinja-subset.md) specifies the Jinja subset
 the cluster render accepts: every filter, test and lookup, and the variable semantics.
 `scripts/renderer/renderer_lib/dialect.py` holds the three literal sets. `renderer_env` holds
 only those filters and tests and refuses any other lookup, so a template off the list fails the
@@ -641,7 +641,7 @@ they are. A payload template renders through `payload()` in its builder's child,
 transforms a secret, as `{{ K | upper }}` does, makes the two builds differ and the role is
 refused. A transform that leaves a token unchanged, such as `trim` or `indent` on a
 single-line key, ships the secret whole and without the transform. Two more things ship
-unchecked, as ADR-0046 accepts: a secret replaced by a constant, as `{% if K == 'x' %}`
+unchecked, as [Python Builds the Cluster Manifests](../adr/0046-python-builders-render-the-cluster-manifests.md) accepts: a secret replaced by a constant, as `{% if K == 'x' %}`
 does, and a branch no render reaches.
 
 A build's Dockerfile and context templates render in the parent, so no token stands in for a
@@ -708,7 +708,7 @@ No check reads a template for the name of such a secret. Every role writes its
 `render_sops_manifests` entries through its builder, and a payload template renders through
 that builder, so a template that names one ships the key's placeholder. Rule 4 refuses that
 placeholder in any render that reaches the template, and rule 3 refuses it outside a Secret.
-A branch no render reaches goes unchecked, one of the losses ADR-0046 accepts, and a `--role`
+A branch no render reaches goes unchecked, one of the losses [Python Builds the Cluster Manifests](../adr/0046-python-builders-render-the-cluster-manifests.md) accepts, and a `--role`
 render checks only the tags it rendered, which CI's full render covers.
 
 ## The round trip

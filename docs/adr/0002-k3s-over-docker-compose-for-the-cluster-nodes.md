@@ -12,7 +12,7 @@ governs: []
 
 Accepted. Decided 2026-08-01, executed by 2026-08-14.
 
-Amended by [ADR-0020](0020-flux-applies-the-cluster-from-a-promoted-artifact.md). Flux applies the
+Amended by [Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md). Flux applies the
 cluster, so the paragraph under *Consequences* that names Ansible as the only write path describes
 the cluster before that move.
 

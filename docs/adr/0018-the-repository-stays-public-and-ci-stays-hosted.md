@@ -10,11 +10,11 @@ governs: []
 
 ## Status
 
-Superseded by [ADR-0032](0032-cis-heavy-jobs-may-run-on-runner-pods.md). The decision was
+Superseded by [Heavy CI Jobs May Run in the Cluster](0032-cis-heavy-jobs-may-run-on-runner-pods.md). The decision was
 accepted on 2026-09-28.
 
-ADR-0032 keeps the repository public and lets two jobs run on runner pods in the cluster. This
-record's objection to a runner as a host process stands, and ADR-0032 restates it.
+[Heavy CI Jobs May Run in the Cluster](0032-cis-heavy-jobs-may-run-on-runner-pods.md) keeps the repository public and lets two jobs run on runner pods in the cluster. This
+record's objection to a runner as a host process stands, and [Heavy CI Jobs May Run in the Cluster](0032-cis-heavy-jobs-may-run-on-runner-pods.md) restates it.
 
 ## Context
 
@@ -56,7 +56,7 @@ The spike priced that configuration. Every figure below is its 2026-09-22 measur
 
 Going private also costs something the spike did not price. GitHub offers CodeQL default setup
 at no cost on public repositories and requires a paid plan for code scanning on private ones,
-so the arrangement ADR-0016 records would need re-deciding. Nobody has priced that, and it is
+so the arrangement [Code Scanning on Default Setup](0016-code-scanning-stays-on-default-setup.md) records would need re-deciding. Nobody has priced that, and it is
 one more reason the visibility change is a larger decision than the runner it enables.
 
 ## Decision
@@ -64,7 +64,7 @@ one more reason the visibility change is a larger decision than the runner it en
 The repository stays public, and every CI job stays on GitHub-hosted runners. No
 `github_runner` role is built, and the `workflow-runners-are-pinned` row of
 `tests/repo/census_rows/test_census_rows_workflows.py` keeps rejecting the `self-hosted` label. Secrets stay out of the tree in the SOPS and age form
-ADR-0003 records, which is what makes a world-readable tree safe to publish.
+[Secrets Encrypted in Git](0003-sops-with-age-for-secrets-at-rest.md) records, which is what makes a world-readable tree safe to publish.
 
 ## Consequences
 
@@ -101,7 +101,7 @@ actively unsafe.
 ## Governs
 
 No line in the tree enforces this. A repository's visibility is a GitHub setting, in the same
-way ADR-0016's code-scanning choice is, so `governs:` is empty. The nearest thing to
+way the [Code Scanning on Default Setup](0016-code-scanning-stays-on-default-setup.md) record's code-scanning choice is, so `governs:` is empty. The nearest thing to
 enforcement is the `workflow-runners-are-pinned` row of
 `tests/repo/census_rows/test_census_rows_workflows.py`, which rejects the
 `self-hosted` label — it fails by accident of its regexes rather than by referencing this

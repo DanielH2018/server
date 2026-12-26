@@ -19,7 +19,7 @@ reads, and how many a prune has to list. Every axis of Backblaze B2 cost is coun
 transactions, so the block size is the multiplier on all of them at once.
 
 This came up while fitting usage inside caps the operator had declined to raise
-([ADR-0007](0007-backup-tiering-r2-daily-b2-weekly.md)). Cadence and exclusions reduce how
+([Daily Backups to R2, Weekly to B2](0007-backup-tiering-r2-daily-b2-weekly.md)). Cadence and exclusions reduce how
 often and how much is written; block size reduces the transaction cost of everything that
 still is.
 

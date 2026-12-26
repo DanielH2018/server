@@ -10,10 +10,10 @@ governs: []
 
 ## Status
 
-Superseded by [ADR-0045](0045-a-routed-service-is-gated-unless-it-records-why-not.md).
+Superseded by [Services Need a Login by Default](0045-a-routed-service-is-gated-unless-it-records-why-not.md).
 The decision was accepted on 2026-08-01.
 
-ADR-0045 keeps Authelia as the SSO layer at the edge and makes the gate the default: a routed
+[Services Need a Login by Default](0045-a-routed-service-is-gated-unless-it-records-why-not.md) keeps Authelia as the SSO layer at the edge and makes the gate the default: a routed
 entry opts out with `auth_exempt: <reason>` instead of opting in with `use_authelia: true`.
 
 ## Context
@@ -23,7 +23,7 @@ there are enough of them that per-app accounts are not a credible answer. Someth
 sit in front.
 
 Traefik supports forward-auth as a middleware
-([ADR-0005](0005-traefik-is-the-edge-with-ingressroute-crds.md)), so a gate at the edge costs
+([Traefik as the Web Entry Point](0005-traefik-is-the-edge-with-ingressroute-crds.md)), so a gate at the edge costs
 one middleware reference per route and requires nothing of the application behind it. That is
 what makes it viable across the many services that were never written to be behind SSO. (The
 [Services reference](../reference/services.md) has the current set and which of them the gate

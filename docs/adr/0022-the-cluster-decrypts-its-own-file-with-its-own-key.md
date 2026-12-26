@@ -8,18 +8,18 @@ governs: []
 
 # The Cluster Decrypts Its Own Secrets
 
-Amends [ADR-0003](0003-sops-with-age-for-secrets-at-rest.md). ADR-0003's decision still
+Amends [Secrets Encrypted in Git](0003-sops-with-age-for-secrets-at-rest.md). That record's decision still
 stands: secrets live in the repo, encrypted with SOPS to age recipients, and
-`secrets/secrets.yml` stays their source. What changes is who decrypts. ADR-0003 has one
+`secrets/secrets.yml` stays their source. What changes is who decrypts. [Secrets Encrypted in Git](0003-sops-with-age-for-secrets-at-rest.md) has one
 decrypting party, a host that runs Ansible. This record adds a second, the cluster, and
 limits it to files written for it.
 
 ## Status
 
-Accepted. The operator accepted it on 2026-10-15 in PR D3.1's review. The answer was "Yes" to "accept ADR-0022 and the cluster recipient?" The same answer accepted the second operator-only decision in that PR: adding the cluster recipient to the two cluster creation rules in `secrets/.sops.yaml`. Slice H4 extends this record with per-host files
-(design.md, *Amend ADR-0003*); the *Amendment* section at the end of this record carries that extension.
+Accepted. The operator accepted it on 2026-10-15 in PR D3.1's review. The answer was "Yes" to "accept this record and the cluster recipient?" The same answer accepted the second operator-only decision in that PR: adding the cluster recipient to the two cluster creation rules in `secrets/.sops.yaml`. Slice H4 extends this record with per-host files
+(design.md, *Amend [Secrets Encrypted in Git](0003-sops-with-age-for-secrets-at-rest.md)*); the *Amendment* section at the end of this record carries that extension.
 
-Amended by [ADR-0029](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
+Amended by [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
 2026-11-12. Both decisions stand: the cluster decrypts its own files with its own key, and
 each host decrypts its own file with its own key. Slices H7.53 to H7.57 make these
 statements below history. They stay as written:
@@ -27,26 +27,26 @@ statements below history. They stay as written:
 - The introduction's "a host that runs Ansible" and *Context*'s
   "`community.sops.sops_decrypt` runs on the Ansible controller": H7.53 deleted `deploy.sh`, H7.55 deleted the
   playbooks, and H7.56 removed ansible-core and its collections. No deploy-time lookup
-  remains, as the ADR-0029 note on [ADR-0003](0003-sops-with-age-for-secrets-at-rest.md)
+  remains, as the [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md) note on [Secrets Encrypted in Git](0003-sops-with-age-for-secrets-at-rest.md)
   records.
 - *Consequences*, "the *Notable* section of `ansible/roles/setup/sops_setup/CLAUDE.md`
   carries the runbook": H7.55 deleted the `sops_setup` role and its `CLAUDE.md`. The header
   of `secrets/.sops.yaml` and *Changing secrets.yml's recipients* in
-  [the secret-rotation runbook](../deploy/secret-rotation.md) carry it. H7.57 accepted ADR-0029,
+  [the secret-rotation runbook](../deploy/secret-rotation.md) carry it. H7.57 accepted [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md),
   which records the result.
 
-Superseded in part by [ADR-0053](0053-each-secret-has-one-file-encrypted-to-its-readers.md) on
+Superseded in part by [Each Secret Has Its Own File](0053-each-secret-has-one-file-encrypted-to-its-readers.md) on
 2026-12-24. The keys stand: the cluster and each host still decrypt with a key of their own. The
 storage is history: the cluster file, the per-host files, `secrets.yml` as their source and the two
 tools that copied values between them no longer exist.
 
 ## Context
 
-ADR-0003 decrypts at deploy time. `community.sops.sops_decrypt` runs on the Ansible
+[Secrets Encrypted in Git](0003-sops-with-age-for-secrets-at-rest.md) decrypts at deploy time. `community.sops.sops_decrypt` runs on the Ansible
 controller, with the age key of the host that runs the deploy. The cluster holds no key and
 receives rendered Secrets that already carry plaintext.
 
-[ADR-0020](0020-flux-applies-the-cluster-from-a-promoted-artifact.md) proposes that Flux apply
+[Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md) proposes that Flux apply
 the cluster from a promoted artifact. Flux then renders a role's Secrets itself, so the
 cluster must decrypt something. Flux's `kustomize-controller` decrypts SOPS natively, with an
 age key held in a Secret in `flux-system`. *The cluster file* in
@@ -93,7 +93,7 @@ is encrypted without the cluster key, so the cluster cannot decrypt it.
 
 **Every `sops` command runs from `secrets/`, or with `--config secrets/.sops.yaml`.** SOPS
 resolves `.sops.yaml` from the working directory. Run from the repo root without `--config`,
-it finds no creation rule. This held under ADR-0003 too, and three rules raise the cost of
+it finds no creation rule. This held under [Secrets Encrypted in Git](0003-sops-with-age-for-secrets-at-rest.md) too, and three rules raise the cost of
 forgetting it.
 
 **A value is encrypted twice, once per file.** A rotated value reaches the cluster only after
@@ -105,7 +105,7 @@ registry does not track it. Rotating it is operator-only (*Rotating the cluster 
 in [the secret-rotation runbook](../deploy/secret-rotation.md)). Losing both copies means generating a new key and re-encrypting the
 cluster files from a host, which needs no value from the cluster.
 
-**ADR-0003's "auto-encrypts" wording is narrower than it reads.** A creation rule applies
+**The [Secrets Encrypted in Git](0003-sops-with-age-for-secrets-at-rest.md) record's "auto-encrypts" wording is narrower than it reads.** A creation rule applies
 only when `sops` itself encrypts a file. It chooses recipients and options. It does not
 encrypt a file that an editor writes under `vars/`.
 
@@ -134,7 +134,7 @@ Three options existed:
   `/add-secret` PR and every rotation would publish a package for every host.
 - **Give each host its own file.** The host decrypts a file that holds only the keys its tree
   names. An operator tool copies each value from `secrets.yml`, and CI checks the copy against
-  `secrets.yml`'s ciphertext. This is the option ADR-0022 already chose for the cluster.
+  `secrets.yml`'s ciphertext. This is the option this record already chose for the cluster.
 
 ### Amendment decision
 

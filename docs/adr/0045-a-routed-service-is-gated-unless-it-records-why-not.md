@@ -11,13 +11,13 @@ governs:
 
 ## Status
 
-Accepted. It supersedes [ADR-0004](0004-authelia-is-the-single-sign-on-layer.md), whose
+Accepted. It supersedes [Authelia for Every Login](0004-authelia-is-the-single-sign-on-layer.md), whose
 decision it restates with one change: the gate is the default, not something a route opts
 into.
 
 ## Context
 
-ADR-0004 made Authelia the SSO layer, enforced at the edge by a forward-auth middleware that
+[Authelia for Every Login](0004-authelia-is-the-single-sign-on-layer.md) made Authelia the SSO layer, enforced at the edge by a forward-auth middleware that
 the shared route macro attached when an entry set `use_authelia: true`. On 2026-12-02 that
 flag sat on 42 `containers_list` entries, 31 true and 11 false.
 

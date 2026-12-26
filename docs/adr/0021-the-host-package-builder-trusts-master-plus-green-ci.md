@@ -14,7 +14,7 @@ governs:
 Accepted. The operator chose option (a) of the three options below
 on 2026-10-14, with the answer "(a) Master + green CI."
 
-Amended by [ADR-0029](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
+Amended by [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
 2026-11-12. The decision stands: the builder builds a commit on `origin/master`'s
 first-parent chain with a green CI verdict, and checks no signature. The GitOps deployer that
 *Context*, *Decision* and *Consequences* use as the anchor's precedent is gone: H7.52
@@ -31,7 +31,7 @@ below history. They stay as written:
   argument holds with the package in place of the tick.
 - *Decision*, "the C5 anchor the GitOps deployer already uses"; and *Consequences*, "true of
   the two k3s nodes through the GitOps deployer": the anchor is the builder's and
-  `homelab-checkout-sync`'s. H7.56 removed ansible-core, and H7.57 accepted ADR-0029, which
+  `homelab-checkout-sync`'s. H7.56 removed ansible-core, and H7.57 accepted [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md), which
   records the result.
 
 ## Context

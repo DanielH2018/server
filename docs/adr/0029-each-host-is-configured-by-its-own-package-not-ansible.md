@@ -12,12 +12,12 @@ governs:
 ## Status
 
 Accepted on 2026-11-12. The operator approved this record and ruled that
-ADR-0001, ADR-0003, ADR-0011 and ADR-0013 each carry an "Amended by ADR-0029" note
+[This Docs Site](0001-mkdocs-site-with-generated-reference.md), [Secrets Encrypted in Git](0003-sops-with-age-for-secrets-at-rest.md), [One Lock for Every Git Tree Write](0011-one-lock-serialises-every-deploy-path.md) and [daniel-pi on Docker](0013-daniel-pi-stays-on-docker.md) each carry an "Amended by this record" note
 (*Amendments* below). From the post-migration audit, also on 2026-11-12
-([#8178](https://github.com/DanielH2018/server/issues/8178)), the operator added ADR-0012,
-ADR-0021 and ADR-0022 to that list.
+([#8178](https://github.com/DanielH2018/server/issues/8178)), the operator added [A Deploy Waits for Healthy Pods](0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md),
+[What the Host Package Builder Trusts](0021-the-host-package-builder-trusts-master-plus-green-ci.md) and [The Cluster Decrypts Its Own Secrets](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md) to that list.
 
-This record supersedes [ADR-0017](0017-the-tree-lock-guards-the-tree-not-the-cluster.md) and
+This record supersedes [Separate Locks for the Tree and Each Service](0017-the-tree-lock-guards-the-tree-not-the-cluster.md) and
 the bring-up sections of the setup roles' `CLAUDE.md` files.
 
 ## Context
@@ -57,7 +57,7 @@ Each host is configured by three Debian packages: `homelab-<hostname>`, `homelab
 and `homelab-tools`. homelab-render renders each host's package tree from the repository,
 and `nfpm` builds it. The LAN builder on daniel-box builds a commit on `origin/master`'s
 first-parent chain with a green CI verdict
-([ADR-0021](0021-the-host-package-builder-trusts-master-plus-green-ci.md)), signs the apt
+([What the Host Package Builder Trusts](0021-the-host-package-builder-trusts-master-plus-green-ci.md)), signs the apt
 repository and publishes it. Each host's `homelab-updater` timer installs its own package,
 so a host pulls only what is addressed to it. `dpkg` removes a file the package stops
 shipping. Four reconcilers in `homelab-reconcile` own the state `dpkg` cannot: `ufw`, libvirt,
@@ -66,7 +66,7 @@ package owns as a conffile.
 
 `hosts/bootstrap-host.sh` replaces the three bring-up playbooks, so a first install and
 every later update share one code path. system-upgrade-controller upgrades k3s
-([ADR-0025](0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md)). The operator's
+([How k3s Is Upgraded and Restarted](0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md)). The operator's
 user-level tooling is configured by chezmoi. ansible-core, its collections, every playbook
 and every setup role are deleted, and the GitOps deployer is retired.
 
@@ -178,7 +178,7 @@ because every open branch conflicts with it.
   tried once. Every other way out needs root, so it is operator-only.
   `docs/deploy/host-packages.md` has the procedure.
 - **The signing key is root-equivalent on every host,** so only the LAN builder holds it.
-  A compromised merge path reaches every host, the Pi included, as ADR-0021 records.
+  A compromised merge path reaches every host, the Pi included, as [What the Host Package Builder Trusts](0021-the-host-package-builder-trusts-master-plus-green-ci.md) records.
 - **A hand edit to a shipped file is reverted on the next version.** `dpkg --verify`
   reports it in between.
 - **The setup roles' bring-up sections are superseded.** `docs/deploy/host-packages.md` and
@@ -190,53 +190,53 @@ because every open branch conflicts with it.
 
 ## Amendments
 
-The operator ruled on 2026-11-12 that seven records gain an "Amended by ADR-0029" note in
-their *Status*, and that this record supersedes ADR-0017. Each decision text is unchanged.
+The operator ruled on 2026-11-12 that seven records gain an "Amended by this record" note in
+their *Status*, and that this record supersedes [Separate Locks for the Tree and Each Service](0017-the-tree-lock-guards-the-tree-not-the-cluster.md). Each decision text is unchanged.
 Each note names which of slices H7.53 to H7.57 removed the statements it marks as history.
 
-- **[ADR-0001](0001-mkdocs-site-with-generated-reference.md).** Its title says the
+- **[This Docs Site](0001-mkdocs-site-with-generated-reference.md).** Its title says the
   reference pages are generated from the Ansible tree. The generators under `scripts/docs/`
   read the setup roles until H7.18a. Since H7.18a they read `hosts/*/package.yml`, the
   component units and the timers, and no playbook or setup role is left to read. The
   decision, a MkDocs site with generated reference pages, stands, and the title stays as the
   record's name.
-- **[ADR-0003](0003-sops-with-age-for-secrets-at-rest.md).** Its decision says the
+- **[Secrets Encrypted in Git](0003-sops-with-age-for-secrets-at-rest.md).** Its decision says the
   `community.sops.sops_decrypt` lookup decrypts values at deploy time. ansible-core and the
-  collections are gone, so no deploy-time lookup remains. ADR-0022 already records the two
+  collections are gone, so no deploy-time lookup remains. [The Cluster Decrypts Its Own Secrets](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md) already records the two
   readers that replaced it: the cluster decrypts its own file with its own key, and a host
   decrypts its own per-host file with its own key. `secrets.yml` stays the encrypted source
   of record.
-- **[ADR-0011](0011-one-lock-serialises-every-deploy-path.md).** The decision stands:
+- **[One Lock for Every Git Tree Write](0011-one-lock-serialises-every-deploy-path.md).** The decision stands:
   `scripts/lib/tree_lock.py` still guards the tree lock. `deploy.sh` and
   `gitops-deploy.service` are no longer holders: H7.52 retired the deployer's timer, and
   H7.53 deleted `deploy.sh` and the deployer's code. `homelab-checkout-sync` and the crons
   that write the tree (docs-refresh and eval-run) still take the tree lock. Since 2026-11-20
-  neither cron takes it: each commits in its own worktree, and ADR-0011's amendment names
+  neither cron takes it: each commits in its own worktree, and the [One Lock for Every Git Tree Write](0011-one-lock-serialises-every-deploy-path.md) record's amendment names
   the one holder left.
-- **[ADR-0012](0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md).** Its two gates
-  describe the Ansible deploy path, and its ADR-0020 amendment says `deploy.sh` refuses a
+- **[A Deploy Waits for Healthy Pods](0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md).** Its two gates
+  describe the Ansible deploy path, and its [Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md) amendment says `deploy.sh` refuses a
   k8s tag. H7.53 deleted `deploy.sh`, H7.55 deleted `ansible/deploy.yml`, and H7.56 removed
   ansible-core, so no Ansible path remains. The soak Job and `promote.py verify` gate every
   k8s deploy, and the rationale stands.
-- **[ADR-0013](0013-daniel-pi-stays-on-docker.md).** Its 2026-10-28 amendment says
+- **[daniel-pi on Docker](0013-daniel-pi-stays-on-docker.md).** Its 2026-10-28 amendment says
   "`-e target=daniel-pi` stays for the setup plays." The setup plays are deleted. The Pi's
   setup plane ships in `homelab-daniel-pi`, and `homelab-docker-engine.service` moves the
   Docker engine. Nothing reaches the Pi over SSH with `-e target=daniel-pi`.
-- **[ADR-0021](0021-the-host-package-builder-trusts-master-plus-green-ci.md).** It cites
+- **[What the Host Package Builder Trusts](0021-the-host-package-builder-trusts-master-plus-green-ci.md).** It cites
   the GitOps deployer as the anchor's precedent and the `homelab_builder` role as the path to
   the signing key. H7.53 deleted the deployer, and H7.55 deleted the role. The anchor stands,
   and `homelab-checkout-sync` and the builder's own package take those places.
-- **[ADR-0022](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md).** It cites
+- **[The Cluster Decrypts Its Own Secrets](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md).** It cites
   `ansible/roles/setup/sops_setup/CLAUDE.md` for the recipient runbook, which H7.55 deleted.
   The header of `secrets/.sops.yaml` and `docs/deploy/secret-rotation.md` carry the runbook. Both
   decryption decisions stand.
 
-### ADR-0017 is superseded
+### The record on separate locks is superseded
 
-[ADR-0017](0017-the-tree-lock-guards-the-tree-not-the-cluster.md) decided how long
+[Separate Locks for the Tree and Each Service](0017-the-tree-lock-guards-the-tree-not-the-cluster.md) decided how long
 `deploy.sh` held the tree lock and which per-service locks a deploy took. H7.53 deleted
 `deploy.sh`, its snapshot step and the deployer's lock code, and H7.55 deleted the
-playbooks, so nothing it decides has a subject. Its tree-lock half stands, through ADR-0011.
+playbooks, so nothing it decides has a subject. Its tree-lock half stands, through [One Lock for Every Git Tree Write](0011-one-lock-serialises-every-deploy-path.md).
 No ADR uses a "Retired" status, so this record supersedes it.
 
 ## Governs

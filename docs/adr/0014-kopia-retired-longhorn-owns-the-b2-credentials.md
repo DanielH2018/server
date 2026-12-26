@@ -14,7 +14,7 @@ Accepted.
 
 2026-12-24: the `RENAMED_FROM` table that *Decision* and *Consequences* name no longer exists. Each
 secret has a file of its own
-([ADR-0053](0053-each-secret-has-one-file-encrypted-to-its-readers.md)), and a new file is no
+([Each Secret Has Its Own File](0053-each-secret-has-one-file-encrypted-to-its-readers.md)), and a new file is no
 rotation evidence, so a rename keeps its date without an entry.
 
 ## Context
@@ -23,7 +23,7 @@ Kopia backed up host paths to Backblaze B2 for roughly two years and accumulated
 knowledge in the process: its ignore rules encoded what was and was not worth backing up.
 
 Once workload state moved onto Longhorn volumes
-([ADR-0006](0006-longhorn-for-cluster-storage.md)), Longhorn's own backup target covered
+([Longhorn for Cluster Storage](0006-longhorn-for-cluster-storage.md)), Longhorn's own backup target covered
 everything on a persistent volume. Kopia was left backing up progressively less, while still
 holding B2 credentials and still costing transactions against the same account cap.
 
@@ -48,7 +48,7 @@ commit, and the registry rows carry the pre-rename dates over by hand. The proce
 
 Kopia's ignore rules were not discarded. They were translated into Longhorn's vocabulary
 before the retirement — see
-[ADR-0007](0007-backup-tiering-r2-daily-b2-weekly.md).
+[Daily Backups to R2, Weekly to B2](0007-backup-tiering-r2-daily-b2-weekly.md).
 
 ## Consequences
 

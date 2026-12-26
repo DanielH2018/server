@@ -17,7 +17,7 @@ Built on 2026-11-26 by commit e0e996849, which split the shared variables into `
 and `hosts/` and deleted `inventory/`. No layer check has landed yet, so no line carries a
 marker.
 
-[ADR-0030](0030-the-ansible-tree-is-renamed-for-what-it-holds.md) named `inventory/`. Its other
+[The Ansible Folder Is Renamed](0030-the-ansible-tree-is-renamed-for-what-it-holds.md) named `inventory/`. Its other
 rows stay in force, so its status does not change. The order of work is in
 [the migration plan](background/variable-layout-migration.md).
 
@@ -25,7 +25,7 @@ rows stay in force, so its status does not change. The order of work is in
 
 `inventory/` keeps Ansible's layout: `group_vars/all.yml` for every host and one
 `host_vars/<host>.yml` each. Ansible is gone
-([ADR-0029](0029-each-host-is-configured-by-its-own-package-not-ansible.md)), and the layout has
+([Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md)), and the layout has
 three costs.
 
 - **A host is described in two trees.** `hosts/daniel-box/package.yml` says what the host runs,

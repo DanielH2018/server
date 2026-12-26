@@ -12,16 +12,16 @@ governs: []
 
 Accepted on 2026-12-04. The operator ruled that day to give Claude write access in two steps
 ([#10535](https://github.com/DanielH2018/server/issues/10535)). This record is step 1. It
-supersedes in part [ADR-0043](0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md),
+supersedes in part [Claude Can Read the Obsidian Vault](0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md),
 whose *Decision* made the server read-only. Step 2, replacing a section and moving a note, is
 [#11358](https://github.com/DanielH2018/server/issues/11358). The operator ruled for it on
 2026-12-07, and
-[ADR-0049](0049-the-vault-connector-may-replace-a-section-and-move-a-note.md) supersedes the
+[Claude May Edit and Move Vault Notes](0049-the-vault-connector-may-replace-a-section-and-move-a-note.md) supersedes the
 add-only rule below.
 
 ## Context
 
-ADR-0043 exposed the Obsidian vault to Claude read-only and deferred writes to a second
+[Claude Can Read the Obsidian Vault](0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md) exposed the Obsidian vault to Claude read-only and deferred writes to a second
 decision. The `livesync-cli` daemon already syncs `/vault` both ways, so a file the server
 writes there reaches CouchDB and every Obsidian device. Claude Duet asks for approval before
 sending, paying or deleting, but its classifier does not necessarily treat a note edit as
@@ -47,7 +47,7 @@ prompt can show it.
 - **A device's LiveSync history is the undo.** The server keeps no copy of its own. A bad
   append is removed by editing the note on a device, or by restoring an earlier version on a
   device that has one.
-  [ADR-0049](0049-the-vault-connector-may-replace-a-section-and-move-a-note.md) has which
+  [Claude May Edit and Move Vault Notes](0049-the-vault-connector-may-replace-a-section-and-move-a-note.md) has which
   versions a device keeps.
 - **Two edits at once leave a LiveSync conflict.** The daemon pushes the server's append as a
   new revision. A device that edited the same note at the same time produces a conflict that
@@ -57,7 +57,7 @@ prompt can show it.
   case-sensitive, but the Obsidian devices usually are not, so two such names would collide
   on a phone. `create_note` refuses them, and any character Obsidian refuses in a file name.
 - **The way back to read-only is the mount and the two tools.** Restoring `readOnly: true`
-  on the mount and removing both tools returns the server to ADR-0043's state. No setting
+  on the mount and removing both tools returns the server to the [Claude Can Read the Obsidian Vault](0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md) record's state. No setting
   switches writes off.
 - **Step 2 needs a third decision.** `replace_section` and `move_note` change existing text,
   so they stay out until the operator rules on

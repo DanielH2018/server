@@ -12,14 +12,14 @@ governs: []
 
 Accepted.
 
-Amended by [ADR-0029](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
+Amended by [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
 2026-11-12. The title names the Ansible tree, and the reference generators under `scripts/docs/`
 no longer read it: since H7.18a they read `hosts/*/package.yml`, the component units and the
 timers, because no playbook or setup role is left to read. The decision, a MkDocs site with
 generated reference pages, stands, and the title stays as the record's name.
 
-Superseded in part by [ADR-0044](0044-docs-pages-live-in-directories-that-mirror-the-nav.md)
-on 2026-12-02. The *Decision* kept the hand-written documents where they were. ADR-0044 moves
+Superseded in part by [Docs Folders Match the Sidebar](0044-docs-pages-live-in-directories-that-mirror-the-nav.md)
+on 2026-12-02. The *Decision* kept the hand-written documents where they were. [Docs Folders Match the Sidebar](0044-docs-pages-live-in-directories-that-mirror-the-nav.md) moves
 each one into the directory of its nav section, and a redirect keeps each old URL working.
 The rest of this record stands.
 

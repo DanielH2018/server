@@ -8,7 +8,7 @@ governs: []
 
 # Code Scanning Is Off
 
-Supersedes [ADR-0016](0016-code-scanning-stays-on-default-setup.md).
+Supersedes [Code Scanning on Default Setup](0016-code-scanning-stays-on-default-setup.md).
 
 ## Status
 
@@ -16,7 +16,7 @@ Accepted.
 
 ## Context
 
-ADR-0016 kept CodeQL on GitHub's default setup and removed false positives in code. Default
+[Code Scanning on Default Setup](0016-code-scanning-stays-on-default-setup.md) kept CodeQL on GitHub's default setup and removed false positives in code. Default
 setup cannot be narrowed by path or by event: it runs on every pull request and on every
 push to master.
 
@@ -28,7 +28,7 @@ landing pays. In that window a master push run waited a median of 6 minutes for 
 job.
 
 #5526 named three options: drop languages, move to an advanced-setup workflow that runs on
-push and weekly only, or turn code scanning off. CodeQL's record is in ADR-0016: to
+push and weekly only, or turn code scanning off. CodeQL's record is in [Code Scanning on Default Setup](0016-code-scanning-stays-on-default-setup.md): to
 2026-09-02 it raised 44 alerts, 12 fixed in code and 31 dismissed by hand as false
 positives.
 
@@ -45,7 +45,7 @@ required check names it.
 - **CI loses a static-analysis pass on every pull request.** prek still runs ruff, ty,
   gitleaks, the repo's guard hooks and the test suite. The 12 alerts fixed in code measure
   what CodeQL caught. The 31 hand dismissals measure what it cost.
-- **The `# DECIDED:` markers that ADR-0016 governs stay.** Each states a TLS floor
+- **The `# DECIDED:` markers that [Code Scanning on Default Setup](0016-code-scanning-stays-on-default-setup.md) governs stay.** Each states a TLS floor
   explicitly. That is correct code with or without a scanner.
 - **Comments that name a CodeQL rule as the reason for a code shape describe history.**
   Nothing re-checks them. Examples are in `tests/repo/census_rows/test_census_rows_python.py` and

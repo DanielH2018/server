@@ -12,7 +12,7 @@ governs: []
 
 Accepted.
 
-2026-10-15: [ADR-0022](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md) amends
+2026-10-15: [The Cluster Decrypts Its Own Secrets](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md) amends
 this decision, and the operator accepted it the same day: the cluster decrypts its own cluster
 file with its own age key, and never `secrets.yml`.
 
@@ -20,12 +20,12 @@ file with its own age key, and never `secrets.yml`.
 the same day: a host that runs from a package decrypts its own per-host file with its own key,
 and never `secrets.yml`.
 
-Amended by [ADR-0029](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
+Amended by [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
 2026-11-12. The `community.sops.sops_decrypt` lookup that the decision names no longer exists,
 because ansible-core and its collections are deleted. The two readers above replaced it, and
 `secrets.yml` stays the encrypted source of record.
 
-Amended by [ADR-0053](0053-each-secret-has-one-file-encrypted-to-its-readers.md) on 2026-12-24.
+Amended by [Each Secret Has Its Own File](0053-each-secret-has-one-file-encrypted-to-its-readers.md) on 2026-12-24.
 Each secret has a file of its own, so `secrets.yml` no longer exists and nothing in this repo sets
 `diff=sops`. The rest of the decision stands.
 

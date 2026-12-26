@@ -25,7 +25,7 @@ Every figure is a measurement from 2026-11-12.
 - **The hosts cannot replace the hosted pool.** daniel-box and daniel-server hold about 15
   idle cores between them, against the 80 cores of 20 hosted runners. daniel-box is also
   bound by memory rather than CPU
-  ([ADR-0027](../../adr/0027-fanout-batches-stay-on-host-cgroups.md)).
+  ([Claude Batches Run on the Hosts](../../adr/0027-fanout-batches-stay-on-host-cgroups.md)).
 
 ## When a job may skip at job level
 
@@ -94,7 +94,7 @@ run's job from GitHub's jobs listing. A flux-deletion-drill run found nothing to
 A pull-request run's `pytest` legs run a selection (#8458, ruled by the operator on
 2026-11-15), and so does a push to master that is not proven. A dispatch runs every module.
 A push is proven, and runs nothing, when a pull-request run tested its tree on a good parent
-([ADR-0036](../../adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md)).
+([Pull Requests Run Only Affected Tests](../../adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md)).
 
 - **The table.** The affected-tests table holds, for each test module, the tracked files its
   own run resolved, the directories it listed, the paths it asked for and did not find, and
@@ -1410,7 +1410,7 @@ code was older than master's cost 7.
 operator ruled out a paid GitHub plan, whose Pro tier allows 40 concurrent hosted jobs. The cap
 is therefore relieved only by taking fewer slots. *What 2026-11-20 measured* below holds the
 evidence and what would reopen the question.
-[ADR-0032](../../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md) stands: it sets the conditions
+[Heavy CI Jobs May Run in the Cluster](../../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md) stands: it sets the conditions
 a runner would exist under, and no runner exists.
 
 **The operator took Phase C out of the plan on 2026-11-18.** The plan ends
@@ -1470,7 +1470,7 @@ Three facts decided against runner pods:
 The question reopens on one of three changes. The heavy jobs of launcher-dispatched runs come
 to hold more than about a third of the slots at the cap. The operator reopens the runner
 controller's credential or paid capacity. The repository goes private, which is the question
-of [ADR-0018](../../adr/0018-the-repository-stays-public-and-ci-stays-hosted.md).
+of [CI Only on GitHub's Runners](../../adr/0018-the-repository-stays-public-and-ci-stays-hosted.md).
 
 ### Phase C as it was planned
 
@@ -1489,8 +1489,8 @@ One full run spends 1,243 of its 1,424 runner-seconds in seven jobs: `hooks` and
 `pytest` shards (run 43354559178). Those seven would move to runner pods in the cluster. The
 other eight jobs stay hosted, because they are short or need what a pod does not have.
 
-1. **C1, done.** [ADR-0032](../../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md) supersedes
-   ADR-0018, and the `github-checks` component alerts on a fork approval policy other than
+1. **C1, done.** [Heavy CI Jobs May Run in the Cluster](../../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md) supersedes
+   [CI Only on GitHub's Runners](../../adr/0018-the-repository-stays-public-and-ci-stays-hosted.md), and the `github-checks` component alerts on a fork approval policy other than
    `all_external_contributors`.
 1. **C2, paused.** A launcher on daniel-box starts one runner pod for each heavy job of a run
    it dispatches, and the `workflow-runners-are-pinned` row accepts the one `runs-on` expression
@@ -1535,7 +1535,7 @@ what has changed it:
   2026-11-19 left open whether the suite needs a writable checkout.
 - **A quota is allowed in one namespace.**
   `test_no_resourcequota_is_declared_outside_the_runner_namespace` refuses a ResourceQuota
-  anywhere but `ci-runners`, the runner namespace ADR-0032 bounds with one.
+  anywhere but `ci-runners`, the runner namespace [Heavy CI Jobs May Run in the Cluster](../../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md) bounds with one.
 - **The heaviest module rendered the tree twice.** `test_render_k8s.py` hands the
   validator each role's render from the run's shared k8s render, which other modules on the
   leg build anyway. Its tests took 12.8 s on daniel-box and take 1.8 s. A leg where it is
@@ -1547,12 +1547,12 @@ The order of work is R1, C1, B2, B3 and then B4.
 
 The decisions, all the operator's:
 
-- **Whether a runner may run in the cluster. Decided on 2026-11-13: yes, in a pod.** ADR-0018
+- **Whether a runner may run in the cluster. Decided on 2026-11-13: yes, in a pod.** [CI Only on GitHub's Runners](../../adr/0018-the-repository-stays-public-and-ci-stays-hosted.md)
   keeps every job hosted, because a runner on the host would run a fork's code beside the age
   key, a `gh` token and a cluster node. A runner pod holds none of the three: it has no host
   mount, no ServiceAccount token and no privilege, and it runs one job. Two things stay
   true. No egress NetworkPolicy fences the runner pods, so a job in a pod can reach
-  the LAN. A container escape would land on a production node. ADR-0032 is the record.
+  the LAN. A container escape would land on a production node. [Heavy CI Jobs May Run in the Cluster](../../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md) is the record.
 - **Which credential registers a runner. Decided on 2026-11-13: it stays on daniel-box.** The
   launcher mints a one-job runner configuration with the token the lander uses, and creates the
   pod that holds it. A runner therefore exists only while a dispatched run waits for it. The
@@ -1594,4 +1594,4 @@ answer on every machine.
 
 - [Landing a Pull Request](../landing/landing.md) holds the turn, the line and the batch as built.
 - [Self-hosted runner spike](../../archive/self-hosted-runner-spike.md) holds the 2026-09-22
-  measurements behind ADR-0018.
+  measurements behind [CI Only on GitHub's Runners](../../adr/0018-the-repository-stays-public-and-ci-stays-hosted.md).

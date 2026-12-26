@@ -418,6 +418,7 @@ def render_markdown(rows: list[dict[str, str]], root: Path = REPO) -> str:
     Returns:
         The full page as Markdown text, ending in a single trailing newline.
     """
+    from docs.reader_text import plain
     from lib.docs_provenance import generated_banner, md_cell
 
     parts = [generated_banner("scripts/docs/reference/decisions.py")]
@@ -443,7 +444,7 @@ def render_markdown(rows: list[dict[str, str]], root: Path = REPO) -> str:
         for row_a, row_b in duplicates:
             parts.append(
                 f"    * `{row_a['path']}` and `{row_b['path']}`: "
-                f"{md_cell(row_a['first_sentence'])}"
+                f"{md_cell(plain(row_a['first_sentence'], root))}"
             )
         parts.append("")
 
@@ -469,7 +470,7 @@ def render_markdown(rows: list[dict[str, str]], root: Path = REPO) -> str:
         parts.append("|---|---|---|")
         for row in sorted(plane_rows, key=lambda r: (r["path"], int(r["line"]))):
             parts.append(
-                f"| {md_cell(row['text'])} | `{row['path']}` | {row['decided']} |"
+                f"| {md_cell(plain(row['text'], root))} | `{row['path']}` | {row['decided']} |"
             )
         parts.append("")
 

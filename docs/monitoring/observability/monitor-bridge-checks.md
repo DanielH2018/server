@@ -196,7 +196,7 @@ checks each gate suppresses.
   refusal included, because B2 billed it: an `up` verdict for `B2_LOCK_PROBE_INTERVAL_S` (a
   day), a `down` one for `LOCK_DOWN_RETRY_S` (an hour) once the next cycle confirms it, so a fixed lock clears within the hour. A transport failure raises and the next cycle
   probes again. Behind `b2_reachable`, and its rule shares the gate's `for: 10m`, because the
-  row reads 0 whenever the gate does. The record is ADR-0041.)
+  row reads 0 whenever the gate does. The record is [Locked Backup Buckets](../../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md).)
 - **`r2_usage`** (Cloudflare's GraphQL Analytics API, `r2StorageAdaptiveGroups` +
   `r2OperationsAdaptiveGroups` in ONE POST: month-to-date storage bytes, Class A and Class B
   operation counts as a percentage of the free tier (10 GB / 1M / 10M), `down` past
@@ -229,7 +229,7 @@ checks each gate suppresses.
   which point drop the `bucketName` filter rather than raising the thresholds.
   Empty `CF_ACCOUNT_ID`/`CF_ANALYTICS_TOKEN`/`R2_BUCKET` disables the check (stays up). Pure
   `r2_month_start()`/`r2_classify_operations()`/`r2_usage_verdict()` are unit-tested.)
-- **`r2_etcd_lock`** (`files/checks/r2.py:check_r2_etcd_lock`. Proves ADR-0041's R2 lock rule
+- **`r2_etcd_lock`** (`files/checks/r2.py:check_r2_etcd_lock`. Proves the [Locked Backup Buckets](../../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) record's R2 lock rule
   over `etcd-snapshots/` by its effect, because R2's S3 API cannot read a rule. Once a day it
   lists `etcd-snapshots/lock-canary-*`, uploads today's zero-byte canary unless one is listed,
   and tries to delete the newest earlier canary younger than the lock, or today's on a first

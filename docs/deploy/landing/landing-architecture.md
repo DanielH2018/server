@@ -627,7 +627,7 @@ live here. Each is ranked by the turn time it frees against the complexity it ad
    ([#10603](https://github.com/DanielH2018/server/issues/10603)). The operator ruled on
    2026-12-24 that Prometheus evaluates its rules every 15 s, which takes W for most changes from
    240 s to 210 s. The same day the operator ruled that the soak waits past 210 s only while an
-   alert that can fail it is pending (ADR-0012). Of 204 soaks in the 7 days to 2026-12-24, 82
+   alert that can fail it is pending ([A Deploy Waits for Healthy Pods](../../adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md)). Of 204 soaks in the 7 days to 2026-12-24, 82
    waited longer than 210 s, up to 990 s, for rules with a long `for:`. Two of the 82 had such an
    alert pending at 210 s, and both cleared. None had one that started later. The accepted cost:
    a crash or a fast alert that starts after 210 s pages but does not stop the deploy. On
@@ -645,7 +645,7 @@ Do not rebuild this without a new reason to expect a different result. From 2026
 affected tests there, on the merge of its head onto master
 ([#10521](https://github.com/DanielH2018/server/issues/10521),
 [#11256](https://github.com/DanielH2018/server/issues/11256)). The run only logged its verdict,
-because ADR-0032 names four ways a host verdict can differ from the hosted one. The aim was
+because [Heavy CI Jobs May Run in the Cluster](../../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md) names four ways a host verdict can differ from the hosted one. The aim was
 to name a red PR before it cost a turn. The operator approved the removal on 2026-12-24
 ([#13379](https://github.com/DanielH2018/server/issues/13379)).
 
@@ -902,6 +902,6 @@ daniel-server.
   invariant and table tests, and the call-order tests that only pin a sequence retire as each
   slice lands.
 - **Rulings that stay.** D9 (drafts run no CI), D10, the
-  slot count, ADR-0032's runner pods, and every `DECIDED:` marker under
+  slot count, the [Heavy CI Jobs May Run in the Cluster](../../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md) record's runner pods, and every `DECIDED:` marker under
   `land_lib/`. Each becomes a named constant or invariant in the core, with its marker moved
   beside it.

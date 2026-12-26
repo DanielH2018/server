@@ -8,13 +8,13 @@ governs: []
 
 # Separate Locks for the Tree and Each Service
 
-Amends [ADR-0011](0011-one-lock-serialises-every-deploy-path.md). ADR-0011's decision — one
+Amends [One Lock for Every Git Tree Write](0011-one-lock-serialises-every-deploy-path.md). That record's decision — one
 lock on every path that reads or writes the git tree — still stands. What changes is how long
 that lock is held and what else a deploy takes.
 
 ## Status
 
-Superseded by [ADR-0029](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
+Superseded by [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
 2026-11-12. The decision was accepted on 2026-09-11. The text below stays as written, because
 the record of a decision that was later reversed is worth more than a rewrite.
 
@@ -26,16 +26,16 @@ Slices H7.53 to H7.57 removed every subject this record decides:
   *Governs* names went with those files.
 - H7.55 deleted `initial_setup.yml` and the other playbooks, so no broad apply is left to
   take `all` exclusively.
-- H7.56 removed ansible-core, and H7.57 accepted ADR-0029, which records the result.
+- H7.56 removed ansible-core, and H7.57 accepted [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md), which records the result.
 
-The tree-lock half survives through [ADR-0011](0011-one-lock-serialises-every-deploy-path.md),
-which ADR-0029 amends: `homelab-checkout-sync` and the crons that write the tree still take
+The tree-lock half survives through [One Lock for Every Git Tree Write](0011-one-lock-serialises-every-deploy-path.md),
+which [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md) amends: `homelab-checkout-sync` and the crons that write the tree still take
 `/var/lock/server-git-tree.lock`. k8s changes deploy only through `promote` and Flux. No code
 under `scripts/`, `hosts/` or `ansible/` takes a per-service lock.
 
 ## Context
 
-ADR-0011 says the lock guards the tree. `scripts/deploy.sh` held it for the whole playbook.
+[One Lock for Every Git Tree Write](0011-one-lock-serialises-every-deploy-path.md) says the lock guards the tree. `scripts/deploy.sh` held it for the whole playbook.
 
 Measured over the runs since 2026-09-04, a routine deploy held
 `/var/lock/server-git-tree.lock` for p50 102s, p75 146s, p90 295s. 93 of 147 routine runs paid
@@ -49,7 +49,7 @@ PR takes to reach the cluster.
 
 Two options were rejected. Releasing the lock early without a snapshot leaves the playbook
 rendering from a tree the GitOps tick can `git pull` underneath it, which is the exact hazard
-ADR-0011 was written for. Giving every deploy its own full clone pays a clone per deploy and
+[One Lock for Every Git Tree Write](0011-one-lock-serialises-every-deploy-path.md) was written for. Giving every deploy its own full clone pays a clone per deploy and
 puts a second object store on disk.
 
 ## Decision
@@ -142,10 +142,10 @@ snapshot: the full run's tag enumeration (`deploy_tags.py list` through `uv run`
 per run (`REAP_MAX_PER_RUN`; the rest wait for the next locked run), so a slow venv or a root
 full of dead directories cannot turn "seconds" into the deployer's whole `TimeoutStartSec`.
 
-## Amendment 2026-11-06: ADR-0020 supersedes this record in part
+## Amendment 2026-11-06: Flux replaces part of this
 
-The operator approved [ADR-0020](0020-flux-applies-the-cluster-from-a-promoted-artifact.md) and
-this note on 2026-11-06. The decision text above stays as accepted. ADR-0020 overtakes the
+The operator approved [Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md) and
+this note on 2026-11-06. The decision text above stays as accepted. [Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md) overtakes the
 statements below for the k8s plane. They still describe the host plane and the Pi.
 
 - *Decision* and *Consequences*, per-tag locks and "two deploys of different services run

@@ -35,7 +35,7 @@ to those entries. Its hourly CronJob sets each Volume's `spec.backupTargetName` 
 The daily tier holds the TLS material every route depends on, the SSO store behind every
 authenticated route, the home-automation stores that are slow to rebuild by hand, the
 password vault, n8n's workflow export, and the Airflow warehouse, whose daily history its
-sources discard within a week. ADR-0007's amendments record each addition. They are on
+sources discard within a week. The [Daily Backups to R2, Weekly to B2](../adr/0007-backup-tiering-r2-daily-b2-weekly.md) record's amendments record each addition. They are on
 **both**
 targets' worth of protection in the sense that matters: a B2 account-level failure (cap,
 billing, key revocation) does not take them with it.

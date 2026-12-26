@@ -12,7 +12,7 @@ governs: []
 
 Accepted. The operator accepted it on 2026-10-24.
 
-Amended by [ADR-0029](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
+Amended by [Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
 2026-11-19. The decision stands: every check pages through Alertmanager, and Uptime Kuma is
 retired. Two statements below no longer hold.
 

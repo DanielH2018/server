@@ -12,15 +12,15 @@ governs: []
 
 Accepted. The operator chose it on 2026-12-22, and on 2026-12-24 asked for every secret to move.
 It supersedes the storage half of
-[ADR-0022](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md) and amends
-[ADR-0003](0003-sops-with-age-for-secrets-at-rest.md).
+[The Cluster Decrypts Its Own Secrets](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md) and amends
+[Secrets Encrypted in Git](0003-sops-with-age-for-secrets-at-rest.md).
 
 Two decisions of those records stand. A secret lives in the repo, encrypted with SOPS to age
 keys. The cluster and each host decrypt with a key of their own.
 
 ## Context
 
-One file, `secrets/secrets.yml`, held every value. ADR-0022 kept it from the cluster and the
+One file, `secrets/secrets.yml`, held every value. [The Cluster Decrypts Its Own Secrets](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md) kept it from the cluster and the
 hosts, so each of them got a second file with copies of the values it reads. That made up to five
 encrypted copies of one value.
 

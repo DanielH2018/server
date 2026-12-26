@@ -14,7 +14,7 @@ governs:
 Accepted. The operator chose this path on 2026-10-31.
 
 Amended on 2026-11-25. The egress reason in *Decision* does not hold: a re-test found egress
-enforced ([ADR-0009](0009-networkpolicy-default-deny-ingress.md)). The other reasons do, and
+enforced ([Pods Refuse Traffic by Default](0009-networkpolicy-default-deny-ingress.md)). The other reasons do, and
 the decision stands.
 
 ## Context
@@ -43,7 +43,7 @@ A move to pods would cost the following:
 - The orchestrator would need a ServiceAccount that can create Jobs, and a role that can
   create pods can escalate through the pod spec. That breaks the rule that Ansible is the only
   write path to the cluster, and it puts `cluster-base` RBAC under the approval floor that the lander checks.
-- Egress NetworkPolicies are not enforced on the k3s box (ADR-0009), so pods would not fence
+- Egress NetworkPolicies are not enforced on the k3s box ([Pods Refuse Traffic by Default](0009-networkpolicy-default-deny-ingress.md)), so pods would not fence
   agents any better than the host does.
 - The lander unit that polkit lets the agent start, `rootq-socket`, the worktree-holders
   socket, `dockrun` and the worktree-keyed claims have no pod equivalent that keeps the

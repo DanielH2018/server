@@ -11,7 +11,7 @@ governs: []
 ## Status
 
 Accepted. The operator decided it on 2026-12-22: "You can take it off docker completely." It
-supersedes [ADR-0013](0013-daniel-pi-stays-on-docker.md). It keeps that record's other half: the
+supersedes [daniel-pi on Docker](0013-daniel-pi-stays-on-docker.md). It keeps that record's other half: the
 Pi is not a k3s node.
 
 The five steps below are carried out in this repo. Two parts are the operator's, by hand. The
@@ -21,7 +21,7 @@ operator purges Docker from the Pi. Flux never prunes a claim, so the operator a
 
 ## Context
 
-ADR-0013 kept Docker on the Pi for a set of small services. By 2026-12-22 the metrics viewer, the
+[daniel-pi on Docker](0013-daniel-pi-stays-on-docker.md) kept Docker on the Pi for a set of small services. By 2026-12-22 the metrics viewer, the
 node exporter and the log shipper had left it. One service was left, the backup VPN in the
 wg-easy container, beside autoheal and a socket proxy that exist to restart that container.
 

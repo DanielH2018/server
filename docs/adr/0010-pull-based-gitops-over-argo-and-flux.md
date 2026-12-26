@@ -10,10 +10,10 @@ governs: []
 
 ## Status
 
-Superseded by [ADR-0020](0020-flux-applies-the-cluster-from-a-promoted-artifact.md). The
+Superseded by [Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md). The
 decision was accepted on 2026-08-21, when no controller was installed and none was scheduled.
 
-ADR-0020 moves the cluster's deploy plane to Flux. The GitOps deployer this record kept applies
+[Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md) moves the cluster's deploy plane to Flux. The GitOps deployer this record kept applies
 the host plane only, until slice H7 retires it. The text below stays as written, because the
 record of a decision that was later reversed is worth more than a rewrite.
 

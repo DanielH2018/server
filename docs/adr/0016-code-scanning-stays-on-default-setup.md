@@ -12,7 +12,7 @@ governs:
 
 ## Status
 
-Superseded by [ADR-0024](0024-code-scanning-is-off.md) on 2026-10-18: code scanning is off.
+Superseded by [Code Scanning Is Off](0024-code-scanning-is-off.md) on 2026-10-18: code scanning is off.
 
 ## Context
 

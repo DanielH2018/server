@@ -14,13 +14,13 @@ governs:
 
 ## Status
 
-Accepted. Supersedes [ADR-0037](0037-the-renderer-keeps-jinja-after-ansible.md).
+Accepted. Supersedes [The Renderer Keeps Jinja](0037-the-renderer-keeps-jinja-after-ansible.md).
 
 ## Context
 
-ADR-0037 kept Jinja for the cluster render after Ansible retired. On 2026-11-25 the operator
+[The Renderer Keeps Jinja](0037-the-renderer-keeps-jinja-after-ansible.md) kept Jinja for the cluster render after Ansible retired. On 2026-11-25 the operator
 asked for a fresh comparison ([#10096](https://github.com/DanielH2018/server/issues/10096)),
-with ADR-0037's conclusion as an input and not the answer. Three options were prototyped on
+with the conclusion of [The Renderer Keeps Jinja](0037-the-renderer-keeps-jinja-after-ansible.md) as an input and not the answer. Three options were prototyped on
 karma, sonarr and authelia and run through the real render pipeline:
 
 - improve the Jinja renderer in place;
@@ -121,7 +121,7 @@ and placeholder mode.
   that names a secret the bundle ships whole, in any render that reaches it. The four accepted
   losses above cover the rest. A transform that leaves a token unchanged, such as `trim` or
   `indent` on a single-line key, ships the secret whole and without the transform.
-- ADR-0028's closed Jinja subset narrows to payload templates and host packages.
+- The [Limited Jinja for Templates](0028-the-renderer-supports-a-closed-jinja-subset.md) record's closed Jinja subset narrows to payload templates and host packages.
 - Reversing this means porting the builders back to templates behind the same normalised-render
   check.
 

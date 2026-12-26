@@ -4,7 +4,7 @@ Flux's source controller, Kustomize controller and notification controller run i
 `flux-system` namespace. They follow the promoted artifact, and Flux applies every k8s service
 from it, Flux itself included. No other path deploys a workload
 on the cluster. The decision is
-[ADR-0020](../adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md). A rebuilt cluster
+[Flux Deploys the Cluster](../adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md). A rebuilt cluster
 gets Flux from *Bootstrapping Flux on a rebuilt cluster* below, and a broken Flux is
 recovered by *Recovering Flux by hand*.
 

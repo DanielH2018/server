@@ -11,12 +11,12 @@ governs:
 
 ## Status
 
-Accepted. It follows ADR-0038, which put design in front of the fan-out reviewer and set
+Accepted. It follows [Design Checks While Writing Code](0038-design-is-checked-where-code-is-written.md), which put design in front of the fan-out reviewer and set
 every gate aside.
 
 ## Context
 
-ADR-0038 found that each design standard reached the tree as a sweep, and that no sweep left a
+[Design Checks While Writing Code](0038-design-is-checked-where-code-is-written.md) found that each design standard reached the tree as a sweep, and that no sweep left a
 check behind. The same day the operator asked for the gates it had set aside. Each candidate
 was measured on `master` before it was built, and the measurement decided which became a gate.
 
@@ -49,7 +49,7 @@ A read of 8 of the 44 `ARG001` and `ARG002` hits outside tests found 3 dead para
 slots a fixed signature must accept. The hits inside tests are fakes that mirror the signature
 of what they replace. The 84 blind excepts outside tests cluster where a broad catch is the
 design: hooks that must not crash a session, monitor-bridge checks that must not take the
-exporter down, and the byte-pinned karakeep script. No commit in ADR-0038's rework sample was
+exporter down, and the byte-pinned karakeep script. No commit in the [Design Checks While Writing Code](0038-design-is-checked-where-code-is-written.md) record's rework sample was
 about a broad except.
 
 ## Decision
@@ -91,7 +91,7 @@ Nothing stops a session listing a dead name in `ignore_names`, or adding its fil
 per-file ignores. The entry is visible in the diff, and for the ratchets the merge-base check
 refuses a raised entry.
 
-Two options from ADR-0038 wait on other work, and each has a finding that holds its design:
+Two options from [Design Checks While Writing Code](0038-design-is-checked-where-code-is-written.md) wait on other work, and each has a finding that holds its design:
 
 - A census of raw-dict signatures outside parse modules waits on the parse-at-the-boundary
   findings (#9393). Once they landed, the census was measured at 569 signatures, and fewer
@@ -100,7 +100,7 @@ Two options from ADR-0038 wait on other work, and each has a finding that holds 
 - A retirement manifest for a migration waits on the next migration (#9394). It is the only
   option that reaches the larger half of the rework, the code a migration made obsolete.
 
-#9390 repeats ADR-0038's rework sample, with the starting value of each count above. Revisit
+#9390 repeats the [Design Checks While Writing Code](0038-design-is-checked-where-code-is-written.md) record's rework sample, with the starting value of each count above. Revisit
 this decision on its result: if the share of rework that removes wrong-shape code has not
 fallen, or if `ignore_names` has grown mostly by dead code that sessions chose to list, the
 gates cost more than they return.
@@ -126,15 +126,15 @@ this decision stands.
 - The sixth was written after the gates: the static secret-use check, 6,852 lines with its
   tests, written on 2026-12-10 and deleted on 2026-12-17. Fan-out batches under the `design`
   reviewer built and grew it. Its mistake was the approach, not a name or a parameter, and
-  none of these gates or of ADR-0038's set-aside options reaches that class.
+  none of these gates or of the [Design Checks While Writing Code](0038-design-is-checked-where-code-is-written.md) record's set-aside options reaches that class.
 - `ignore_names` gained 21 names in 12 commits and lost 4. Each gained name has a caller
   vulture cannot read, so none is dead code a session chose to list.
 - The share made obsolete did not move (18 of 34, then 12 of 22). The retirement manifest
   (#9394) is the option that reaches it.
 
-ADR-0038's `design` category met its own revisit trigger: 10 of 313 `design` findings reached
+The [Design Checks While Writing Code](0038-design-is-checked-where-code-is-written.md) record's `design` category met its own revisit trigger: 10 of 313 `design` findings reached
 the fix round over about 993 batches. #12649 holds that evidence, and
-[ADR-0051](0051-a-design-finding-is-graded-by-what-leaving-it-costs.md) records the ruling.
+[How Design Findings Are Graded](0051-a-design-finding-is-graded-by-what-leaving-it-costs.md) records the ruling.
 
 ## Governs
 

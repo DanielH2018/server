@@ -15,12 +15,12 @@ Accepted on 2026-12-07. The operator ruled that day to build step 2 of the vault
 write access as
 [#11358](https://github.com/DanielH2018/server/issues/11358) filed it. This record supersedes
 in part
-[ADR-0047](0047-the-vault-connector-may-add-notes-but-not-change-them.md), whose *Decision*
+[Claude May Add Vault Notes](0047-the-vault-connector-may-add-notes-but-not-change-them.md), whose *Decision*
 allowed only writes that add text.
 
 ## Context
 
-ADR-0047 gave Claude two writes that only add text, `create_note` and `append_to_note`, and
+[Claude May Add Vault Notes](0047-the-vault-connector-may-add-notes-but-not-change-them.md) gave Claude two writes that only add text, `create_note` and `append_to_note`, and
 held the writes that change existing text for a third decision. The open question was whether
 Duet's approval prompt fires on such a write. On step 1, Duet asked the operator before
 calling `create_note`, so the prompt fires for an additive write. Whether it fires for an
@@ -64,7 +64,7 @@ tool deletes a note or overwrites a whole one.
   `replace_section` and to `move_note`, as it did for `create_note`. If it does not, that
   finding reopens this decision.
 - **The way back is to remove the two tools.** Removing `replace_section` and `move_note`
-  returns the server to ADR-0047's state. No setting switches them off.
+  returns the server to the [Claude May Add Vault Notes](0047-the-vault-connector-may-add-notes-but-not-change-them.md) record's state. No setting switches them off.
 
 ## Governs
 

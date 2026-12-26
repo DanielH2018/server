@@ -12,13 +12,13 @@ governs:
 ## Status
 
 Accepted. It supersedes
-[ADR-0018](0018-the-repository-stays-public-and-ci-stays-hosted.md), which kept every job on
-GitHub-hosted runners. The half of ADR-0018 that keeps the repository public stands, and this
+[CI Only on GitHub's Runners](0018-the-repository-stays-public-and-ci-stays-hosted.md), which kept every job on
+GitHub-hosted runners. The half of [CI Only on GitHub's Runners](0018-the-repository-stays-public-and-ci-stays-hosted.md) that keeps the repository public stands, and this
 record restates it.
 
 ## Context
 
-**The cost that forced the question is a queue, not a bill.** ADR-0018 weighed a runner against
+**The cost that forced the question is a queue, not a bill.** [CI Only on GitHub's Runners](0018-the-repository-stays-public-and-ci-stays-hosted.md) weighed a runner against
 the Actions bill, and a public repository has none. That is still true. What a landing waits on
 is GitHub's limit on concurrent hosted jobs: with several sessions landing at once, a run's jobs
 wait for a free runner. [CI Speed and Limits](../deploy/ci/ci-throughput.md) holds the measurements. At the time
@@ -33,12 +33,12 @@ The stand-in for a hosted run therefore has to be the same workflow on a real ru
 fails where the hosted job fails. The operator ruled on 2026-11-13 that such a runner may run in
 the cluster, in a pod.
 
-**ADR-0018's objection was to a runner on a host.** A host process runs a job beside the age key
+**The [CI Only on GitHub's Runners](0018-the-repository-stays-public-and-ci-stays-hosted.md) record's objection was to a runner on a host.** A host process runs a job beside the age key
 that decrypts `secrets/secrets.yml`, a `gh` token that can administer the repository, and a
 cluster node's own credentials. A pod can be denied all three, and the API server can enforce
 the denial.
 
-**The other two options stay closed.** A runner as a host process is what ADR-0018 refused, and
+**The other two options stay closed.** A runner as a host process is what [CI Only on GitHub's Runners](0018-the-repository-stays-public-and-ci-stays-hosted.md) refused, and
 nothing about a host has changed. A private repository removes fork pull requests, but GitHub
 does not enforce rulesets on a private repository on the free plan, which opened the merge gate
 for nine hours on 2026-09-21 (#3610), and code scanning needs a paid plan there.
@@ -46,7 +46,7 @@ for nine hours on 2026-09-21 (#3610), and code scanning needs a paid plan there.
 **A pod adds a way to start code on a node, not code the nodes do not already run.** Every tree
 a runner pod tests is a branch of this repository. Agent sessions run the same hooks and the same
 test suite on daniel-box and daniel-server, as a user with a home directory and a `gh` login
-([ADR-0027](0027-fanout-batches-stay-on-host-cgroups.md)). The question a pod raises is
+([Claude Batches Run on the Hosts](0027-fanout-batches-stay-on-host-cgroups.md)). The question a pod raises is
 therefore who can start a job on one.
 
 **Two repository settings answer that, and both can lapse.** The interaction limit
@@ -77,7 +77,7 @@ other job stays on GitHub-hosted runners. A runner exists only under these condi
 
 **A job in a pod can reach the LAN.** No egress policy fences the runner pods. One would be
 enforced after the first seconds of a pod's life
-([ADR-0009](0009-networkpolicy-default-deny-ingress.md), amended on 2026-11-25).
+([Pods Refuse Traffic by Default](0009-networkpolicy-default-deny-ingress.md), amended on 2026-11-25).
 A job can reach every LAN service that asks for no login. The agent sessions' own test runs have
 the same reach.
 
@@ -93,7 +93,7 @@ exposure and does not remove it.
 move to a job of their own before a pod's verdict gates anything.
 
 **The pods' memory is outside the agent fleet's bound.** A pod lives under `kubepods`, and the
-fleet cap ADR-0027 describes bounds `user.slice`. The runner role sets its own limit, and
+fleet cap [Claude Batches Run on the Hosts](0027-fanout-batches-stay-on-host-cgroups.md) describes bounds `user.slice`. The runner role sets its own limit, and
 [CI Speed and Limits](../deploy/ci/ci-throughput.md) records the measurement that sizes it.
 
 **The cluster gets a second write path.** The launcher on daniel-box creates each runner pod
@@ -115,7 +115,7 @@ slice that adds the runner role. That slice changes the row to accept the one `r
 expression the routing needs and nothing else.
 
 **A fork's pull request still runs on GitHub's machines with a read-only token**, after a
-collaborator approves it, as under ADR-0018.
+collaborator approves it, as under [CI Only on GitHub's Runners](0018-the-repository-stays-public-and-ci-stays-hosted.md).
 
 **Reversing this means deleting the runner role, and a new record.** If the repository goes
 private, the free plan stops enforcing the rulesets, which is a larger failure than the one this

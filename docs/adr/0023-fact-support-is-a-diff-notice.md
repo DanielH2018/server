@@ -9,9 +9,9 @@ governs:
 
 # Fact Checks Are a Notice on Each Change
 
-Amends [ADR-0019](0019-fact-support-stops-at-the-repo-store.md). ADR-0019's scope still
+Amends [Fact Checks Cover Only the Repo](0019-fact-support-stops-at-the-repo-store.md). That record's scope still
 stands: fact support covers `CLAUDE.md` sections only. What changes is how a section learns
-that a diff moved an atom it cites. ADR-0019 keeps `docs/facts.lock` and its blocking hash
+that a diff moved an atom it cites. [Fact Checks Cover Only the Repo](0019-fact-support-stops-at-the-repo-store.md) keeps `docs/facts.lock` and its blocking hash
 test. This record replaces both with the diff notice that slice G1 built.
 
 ## Status
@@ -31,10 +31,10 @@ everything in #2" answered a list of six rulings, and so accepted each one:
 
 Slice G2's later PRs, which delete the lock, merge only after master carries this record.
 
-The plan named this record ADR-0020. D1's ADR took 0020 first, and ADR-0021 and ADR-0022
+The plan named this record [Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md). D1's ADR took 0020 first, and [What the Host Package Builder Trusts](0021-the-host-package-builder-trusts-master-plus-green-ci.md) and [The Cluster Decrypts Its Own Secrets](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md)
 followed it, so this record takes the next free number.
 
-Amended by [ADR-0031](0031-each-kind-of-fact-has-one-stateless-detector.md). The operator
+Amended by [One Check per Kind of Fact](0031-each-kind-of-fact-has-one-stateless-detector.md). The operator
 ruled on 2026-11-13 that the notice may block again once slice G9 measures its yield. G9
 measured it the same day and stopped: 3 of the 48 moved rows that nobody edited left a
 false sentence, against the 20% the gate needed. The notice never blocks a merge, as this
@@ -51,7 +51,7 @@ without those tests. None of the 50 rows graded had left a false sentence.
 
 ## Context
 
-**ADR-0019's criterion is not met.** ADR-0019 retires the lock when `fact_status.py report
+**The [Fact Checks Cover Only the Repo](0019-fact-support-stops-at-the-repo-store.md) record's criterion is not met.** [Fact Checks Cover Only the Repo](0019-fact-support-stops-at-the-repo-store.md) retires the lock when `fact_status.py report
 --days 60` shows fewer than two actual moves across the symbol, YAML, test and marker forms.
 At `70591c307` the content forms showed 10 potential moves and 3 actual. PR 1 ran the report
 again on 2026-10-17 at 21:55Z, on `origin/master` at `b645456b8`. The lock is younger than
@@ -182,10 +182,10 @@ suite test runs it over every section, blocking on every error rule rather than 
 citation resolution. The diff notice is the only signal that a diff moved a cited atom, and
 it never blocks a merge.
 
-ADR-0019's criterion did not decide this. The report shows 7 actual content moves in 60 days,
+The [Fact Checks Cover Only the Repo](0019-fact-support-stops-at-the-repo-store.md) record's criterion did not decide this. The report shows 7 actual content moves in 60 days,
 and the criterion fires below two. The lock is retired because the notice measured the same
 moves without it: every one of the 15 content-form lock moves in 60 days was `listed`, with
-no `miss`. The notice covers the sections that ADR-0019's criterion was measuring.
+no `miss`. The notice covers the sections that the [Fact Checks Cover Only the Repo](0019-fact-support-stops-at-the-repo-store.md) record's criterion was measuring.
 
 The notice keeps `gone` rows. They cost no annotation slot, because path rows sort after
 content rows. Of the 4 in the 60-day replay, 2 led to a prose edit. G1's own window held

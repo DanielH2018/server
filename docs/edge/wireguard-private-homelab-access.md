@@ -228,7 +228,7 @@ not a bridge-placement problem. Don't go looking for the old `monitoring`-networ
 ## The Pi's backup VPN
 
 `daniel-pi` runs a second VPN with the kernel's own WireGuard, with no container and no web page
-([ADR-0052](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md)). It is the way in when
+([daniel-pi Runs WireGuard Without Docker](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md)). It is the way in when
 the cluster is down. `homelab-wireguard.service` starts `wg0` at boot. The Pi renders its config
 from two secrets, `pi_wireguard_private_key` and `pi_wireguard_peers`, and the
 `hosts/components/pi-wireguard/` component holds the rest.

@@ -22,14 +22,14 @@ that taught those readers both paths had installed. Step 2 settled the other row
 below.
 
 2026-12-24: `secrets.yml` and the walk over its history no longer exist
-([ADR-0053](0053-each-secret-has-one-file-encrypted-to-its-readers.md)), so what this record says
+([Each Secret Has Its Own File](0053-each-secret-has-one-file-encrypted-to-its-readers.md)), so what this record says
 about reading that file at two paths is history.
 
 ## Context
 
 `ansible/` no longer holds Ansible. No playbook exists, no role has `tasks/`, ansible-core is
 absent from the lock, and `ansible/roles/` holds only `k8s/`
-([ADR-0029](0029-each-host-is-configured-by-its-own-package-not-ansible.md)). All five
+([Each Host Has Its Own Package](0029-each-host-is-configured-by-its-own-package-not-ansible.md)). All five
 reviewers of the post-migration audit named the directory name as the root cause of the drift
 they found. The name still drives rule globs, agent briefs, test paths and module names.
 
