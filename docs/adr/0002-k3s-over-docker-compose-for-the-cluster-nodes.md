@@ -8,67 +8,54 @@ governs: []
 
 # k3s Runs the Cluster
 
+The cluster runs k3s, with one control plane on `daniel-box`. The decision holds. Flux applies the
+cluster, and a third node, `daniel-pi5`, has joined as an agent.
+
 ## Status
 
-Accepted. Decided 2026-08-01, executed by 2026-08-14.
-
-Amended by [Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md). Flux applies the
-cluster, so the paragraph under *Consequences* that names Ansible as the only write path describes
-the cluster before that move.
+Accepted on 2026-08-01, and carried out by 2026-08-14.
+[Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md) changed how a
+change reaches the cluster.
 
 ## Context
 
-The homelab ran roughly 50 services as Docker Compose stacks split across `daniel-box` and
-`daniel-server`, deployed by Ansible. Three goals drove a change: headroom, a use for
-`daniel-server` once `daniel-box` proved the stronger machine on both CPU and memory, and
-resilience against a single host's failure.
+About 50 services ran as Docker Compose stacks split across `daniel-box` and `daniel-server`. Three
+goals drove a change: headroom, a use for `daniel-server` once `daniel-box` proved the stronger
+machine, and resilience against one host's failure.
 
-Docker Swarm was the obvious cheaper option and was rejected on a specific ground. Swarm
-reschedules containers but not their data, and every service here bind-mounts local state,
-so a rescheduled container would come up pointing at a directory that does not exist on its
-new host. Rescheduling without the data is not resilience.
+Docker Swarm was the cheaper option. It was rejected because Swarm reschedules containers but not
+their data. Every service bind-mounted local state, so a rescheduled container would have pointed at
+a directory that did not exist on its new host.
 
-Two nodes cannot form a quorum, so a highly available control plane was never on the table:
-three managers would be needed. The choice was therefore between a single-control-plane
-orchestrator and staying on Compose.
+Two nodes cannot form a quorum, and a highly available control plane needs three. The choice was
+therefore between a single-control-plane orchestrator and staying on Compose.
 
 ## Decision
 
-k3s, with a single control plane on `daniel-box` and `daniel-server` as an agent. Longhorn
-provides replicated storage so that a rescheduled pod finds its data, which is the thing
-Swarm could not offer. `--cluster-init` is used even for the single server, to keep a third
-node possible later.
+k3s, with a single control plane on `daniel-box` and `daniel-server` as an agent. Longhorn provides
+replicated storage, so a rescheduled pod finds its data, which Swarm could not offer. The server
+runs with `--cluster-init` to keep a highly available control plane possible later.
 
-The migration ran service by service with the Docker stack live throughout, so every step
-had a per-service rollback and there was no big-bang cutover.
+The migration ran service by service with the Docker stack live throughout. Every step had a
+per-service rollback, and there was no big-bang cutover.
 
 ## Consequences
 
-**`daniel-box` is a single point of failure for the control plane.** Accepted knowingly:
-two nodes cannot form a quorum, so the alternative was not a better cluster but no cluster.
+**`daniel-box` is a single point of failure for the control plane.** Accepted knowingly: two nodes
+cannot form a quorum, so the alternative was no cluster.
 
-**Docker is gone from both cluster nodes.** It was uninstalled from `daniel-server` on
-2026-08-14, which is the migration's end state. Anything that shelled out to `docker` on
-those hosts broke — `probe.py health` died with `FileNotFoundError: 'docker'` on both nodes
-for two days afterwards, because its only mode was the Docker one.
+**Docker is gone from both cluster nodes.** Anything that shells out to `docker` on them fails.
 
-**Ansible became the only write path to the cluster.** Plain `kubectl` authenticates as a
-read-only ServiceAccount and `sudo` is denied, so a change reaches the cluster through a
-playbook or not at all. That is a deliberate consequence, not an accident, but it means
-every fix is a deploy.
+**`promote` and Flux are the write path to the cluster's workloads.** Plain `kubectl` authenticates
+as a read-only ServiceAccount and `sudo` is denied. Every fix is therefore a deploy. Flux removes an
+object it owns once the repo stops rendering it.
 
-**`kubectl apply` leaves things behind.** A manifest removed from a role keeps serving as an
-orphaned object, and a key removed from a Secret stays live once ownership breaks. Both read
-green from the repo side, so neither is visible without diffing rendered names against live
-ones.
+## What changed since
 
-**The inventory pins both nodes to `connection=local`.** A one-shot play written for a
-remote host silently runs on the wrong box.
-
-**Portainer was retired with the Compose stacks**, which orphaned the Pi's `portainer-agent`,
-the `portainer_manager_host` flag and a firewall rule admitting `daniel-server`. All three
-were removed together — the only intrusion into the otherwise out-of-scope Pi, and a removal
-rather than a change to what it runs.
+- `daniel-pi5` is a k3s agent node, with a taint that keeps most pods off it. `daniel-box` is still
+  the only control plane.
+- As decided, Ansible applied the cluster.
+  [Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md) replaced it.
 
 ## Governs
 
