@@ -191,18 +191,6 @@ def _wait_for_migrations(ctx: Context) -> Manifest:
     return _container(ctx, "airflow-wait-for-migrations", args, resources)
 
 
-def _job_check(job_type: str) -> Manifest:
-    """The liveness probe that asks Airflow whether this pod's `job_type` job is alive."""
-    command = ["airflow", "jobs", "check", "--job-type", job_type, "--local"]
-    return {
-        "exec": {"command": command},
-        "initialDelaySeconds": 120,
-        "periodSeconds": 60,
-        "timeoutSeconds": 30,
-        "failureThreshold": 5,
-    }
-
-
 def _pod_shell(uid: int, service_account: str | None = None) -> Manifest:
     """The pod shell of every Airflow pod: best-effort, non-root as `uid`, with its fsGroup."""
     return workload.pod_shell(
@@ -312,7 +300,13 @@ def scheduler_deployment(ctx: Context, health_port: int) -> Manifest:
                 "AIRFLOW__SCHEDULER__SCHEDULER_HEALTH_CHECK_SERVER_PORT": port,
             }
         ),
-        livenessProbe=_job_check("SchedulerJob"),
+        livenessProbe={
+            "httpGet": {"path": "/health", "port": health_port},
+            "initialDelaySeconds": 120,
+            "periodSeconds": 60,
+            "timeoutSeconds": 30,
+            "failureThreshold": 5,
+        },
     )
     # One scheduler and one migrator: a rolling update would run two against one schema.
     account = "airflow-scheduler"
@@ -320,13 +314,30 @@ def scheduler_deployment(ctx: Context, health_port: int) -> Manifest:
 
 
 def dag_processor_deployment(ctx: Context) -> Manifest:
-    """Parses the DAG files baked into the image and writes them to the metadata database."""
+    """Parses the DAG files baked into the image and writes them to the metadata database.
+
+    A DAG file changes only with the image, and a new pod parses every file as it starts.
+    """
+    command = ["airflow", "jobs", "check", "--job-type", "DagProcessorJob", "--local"]
     container = _container(
         ctx,
         "airflow-dag-processor",
         ["airflow", "dag-processor"],
         _resources(ctx, "dag_processor"),
-        livenessProbe=_job_check("DagProcessorJob"),
+        env=_values(
+            {
+                "AIRFLOW__DAG_PROCESSOR__MIN_FILE_PROCESS_INTERVAL": "600",
+                "AIRFLOW__DAG_PROCESSOR__PRINT_STATS_INTERVAL": "600",
+            }
+        ),
+        # Each check starts a whole `airflow` program, about 7 CPU-seconds.
+        livenessProbe={
+            "exec": {"command": command},
+            "initialDelaySeconds": 120,
+            "periodSeconds": 900,
+            "timeoutSeconds": 30,
+            "failureThreshold": 2,
+        },
     )
     init = _wait_for_migrations(ctx)
     return _platform_deployment(ctx, "RollingUpdate", init, container)
