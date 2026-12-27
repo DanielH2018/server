@@ -139,13 +139,18 @@ checks the data is real, and tears everything down.
 - **A B2 restore that did not pass closes B2 until the next UTC day**, because it may have met the
   cap. Its one retry waits for that day. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_b2_budget.py::test_a_restore_that_failed_today_waits_for_the_next_day_to_be_retried`.
-- **A refusal by B2 reads as a refusal.** The restore wait reads Longhorn's `FailedRestore` events
-  on the Volume and stops at the first one that names a cap or a missing `volume.cfg`. The `FAIL:`
-  line says the backup was `NOT TESTED`, and the run leaves `failing.<pvc>` as it was, so
-  `LonghornRestoreTestFailed` does not page. Longhorn reports any error on `volume.cfg` as a missing
-  file, so the drill cannot tell a spent cap from a lost file. A volume that B2 keeps
-  refusing gets no new `success.<pvc>`, so check 8 names it once the coverage window passes. ENFORCED:
-  `tests/longhorn/test_longhorn_restore_drill_b2_budget.py::test_a_refused_retry_says_so_and_is_not_recorded_as_a_failed_restore`.
+- **A spent cap reads as a spent cap.** The restore wait reads Longhorn's `FailedRestore` events on
+  the Volume. When one names an exceeded cap, the run stops, its `FAIL:` line says the backup was
+  `NOT TESTED`, and it leaves `failing.<pvc>` as it was, so `LonghornRestoreTestFailed` does not
+  page. ENFORCED:
+  `tests/longhorn/test_longhorn_restore_drill_b2_budget.py::test_a_capped_retry_stops_at_once_and_is_not_recorded_as_a_failed_restore`.
+- **A missing `volume.cfg` is ambiguous, so it still pages after the retry.** Longhorn reports any
+  error on that file as a missing file: a spent cap, a lost file or a network fault. The drill keeps
+  waiting, because Longhorn retries a restore that did not start. At the timeout the `FAIL:` line
+  says `NOT TESTED` and names the cap as one cause. The retry runs on a later UTC day, so a second
+  such failure is weak evidence of a spent cap. ENFORCED:
+  `tests/longhorn/test_longhorn_restore_drill_b2_budget.py::test_a_retry_that_never_reads_volume_cfg_names_the_cap_and_still_pages`,
+  `tests/longhorn/test_longhorn_restore_drill_b2_budget.py::test_a_restore_error_that_is_not_this_runs_cap_does_not_end_the_wait`.
 
 ## The schedule is the post-deploy gate; no gate Job runs a restore
 

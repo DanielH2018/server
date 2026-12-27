@@ -19,7 +19,7 @@
 # The backup-plane heartbeat watches Longhorn's own objects; none of them can tell you whether
 # the bytes in the bucket come back. A drill that meets B2's spent daily cap surfaces as
 # `cannot find .../volume.cfg in backupstore` and reads exactly like data loss, so the restore wait
-# below names that refusal for what it is. A drill that
+# below names the cap as a cause. A drill that
 # silently stops looks identical to one that was never scheduled, which this script and check 7
 # of longhorn-backup-health.sh guard between them.
 #
@@ -365,20 +365,20 @@ YAML
 
 APPLY_ERR=$($KUBECTL apply -f "$MANIFEST" 2>&1 >/dev/null) || fail "could not create the drill volume: ${APPLY_ERR}"
 
-# B2's refusal of this restore, or nothing. Longhorn records it only as an event on the Volume. A
-# later drill of the same PVC reuses the Volume's name, so an event older than this attempt is
-# another run's. Longhorn reads any error on volume.cfg as a missing file, so that text cannot tell a
-# spent cap from a lost file. Check 8 names a volume B2 keeps refusing.
-b2_refusal() {
+# The last restore error on this Volume that matches $1, or nothing, for a volume on B2. Longhorn
+# records it only as an event. A later drill of the same PVC reuses the Volume's name, so an event
+# older than this attempt is another run's.
+b2_error() {
   [[ "$TARGET" == "$B2_TARGET" ]] || return 0
   $KUBECTL -n longhorn-system get events --field-selector "involvedObject.name=${DRILL}" -o json 2>/dev/null \
-    | jq -r --argjson since "$ATTEMPT_AT" '
+    | jq -r --argjson since "$ATTEMPT_AT" --arg text "$1" '
         [.items[]
          | select(.reason == "FailedRestore" and (.lastTimestamp | fromdateiso8601) >= $since)
          | .message
-         | select(test("cap[ _]exceeded|cannot find [^ ]*volume[.]cfg in backupstore"; "i"))]
+         | select(test($text; "i"))]
         | last // empty | gsub("\\s+"; " ")'
 }
+CHECK_CAPS="check Caps & Alerts in the Backblaze console before you judge the backup"
 
 # Poll, not `kubectl wait`: restoreRequired is a status field, not a Condition.
 DEADLINE=$(( $(date +%s) + {{ k3s_longhorn_restore_drill_timeout_s }} ))
@@ -386,14 +386,21 @@ while :; do
   STATE=$($KUBECTL -n longhorn-system get volume "$DRILL" \
     -o jsonpath='{.status.state} {.status.restoreRequired}' 2>/dev/null)
   [[ "$STATE" == "detached false" ]] && break
-  REFUSAL=$(b2_refusal)
+  REFUSAL=$(b2_error 'cap[ _]exceeded')
   if [[ -n "$REFUSAL" ]]; then
-    # An untested backup is not a failed one, so a refused retry must not page check 13.
+    # An untested backup is not a failed one, so a capped retry must not page check 13.
     [[ -z "$RETRY" ]] || stamp_set "failing.${PVC}" "$FAILING_BEFORE" \
-      || fail "B2 refused the read of ${PVC}, and ${STATE_CM} still records it as a failed restore: ${REFUSAL}"
-    fail "B2 refused the read, so the backup of ${PVC} was NOT TESTED. This is how a spent daily cap reads: check Caps & Alerts in the Backblaze console before you judge the backup. Longhorn said: ${REFUSAL}"
+      || fail "B2's daily cap is spent, and ${STATE_CM} still records ${PVC} as a failed restore: ${REFUSAL}"
+    fail "B2's daily cap is spent, so the backup of ${PVC} was NOT TESTED: ${CHECK_CAPS}. Longhorn said: ${REFUSAL}"
   fi
-  (( $(date +%s) > DEADLINE )) && fail "restore did not finish in {{ k3s_longhorn_restore_drill_timeout_s }}s (last state: ${STATE:-unknown})"
+  if (( $(date +%s) > DEADLINE )); then
+    # Longhorn reads any error on volume.cfg as a missing file: a spent cap, a lost file, or a network
+    # fault it retries past. So this text neither ends the wait early nor holds back check 13.
+    REFUSAL=$(b2_error 'cannot find [^ ]*volume[.]cfg in backupstore')
+    [[ -z "$REFUSAL" ]] \
+      || fail "B2 never served volume.cfg, so the backup of ${PVC} was NOT TESTED. A spent daily cap reads this way, and so does a lost file: ${CHECK_CAPS}. Longhorn said: ${REFUSAL}"
+    fail "restore did not finish in {{ k3s_longhorn_restore_drill_timeout_s }}s (last state: ${STATE:-unknown})"
+  fi
   sleep 10
 done
 

@@ -988,9 +988,10 @@ neither does a third failure. A volume that leaves the drill's candidates clears
 oversize, no-PVC and tier checks report that volume.
 
 1. Read the reason: `probe.py loki-query '{container="longhorn-restore-drill"} |= "FAIL"'`.
-2. If the backup store refused the read, the data may be good. The drill recognises B2's refusal,
-   writes `NOT TESTED` in its `FAIL:` line and does not raise this alert for it. A read refused in
-   another way still can. Fix the store first, then go to step 4.
+2. If the backup store refused the read, the data may be good. The drill
+   writes `NOT TESTED` in its `FAIL:` line then. An error that names an exceeded cap does not raise
+   this alert. A missing `volume.cfg` does, because a spent cap and a lost file read the same: check
+   the console's *Caps & Alerts* page. Fix the store first, then go to step 4.
 3. If the restored data is bad, find out whether the live volume is bad too. If the live volume is
    good, take a backup of it with `backupMode: full`, which is **operator-only**. An ordinary
    backup skips every block the store already holds, the damaged one included. If the live volume

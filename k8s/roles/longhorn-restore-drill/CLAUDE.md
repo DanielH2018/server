@@ -78,8 +78,10 @@ down.
 - **The second run of a day restores from B2 only inside
   `k3s_longhorn_restore_drill_b2_daily_budget_bytes`**, and takes an R2 volume otherwise
   (`tests/longhorn/test_longhorn_restore_drill_b2_budget.py::test_the_second_run_of_a_day_restores_only_what_the_budget_leaves`).
-- **A restore B2 refused reads `NOT TESTED`, and never pages as a failed restore**
-  (`tests/longhorn/test_longhorn_restore_drill_b2_budget.py::test_a_refused_retry_says_so_and_is_not_recorded_as_a_failed_restore`).
+- **A restore that met the cap reads `NOT TESTED` and does not page as a failed restore**
+  (`tests/longhorn/test_longhorn_restore_drill_b2_budget.py::test_a_capped_retry_stops_at_once_and_is_not_recorded_as_a_failed_restore`).
+- **A retry that only reports a missing `volume.cfg` still pages**, because a lost file reads the same
+  (`tests/longhorn/test_longhorn_restore_drill_b2_budget.py::test_a_retry_that_never_reads_volume_cfg_names_the_cap_and_still_pages`).
 
 ## The schedule is the post-deploy gate; no gate Job runs a restore
 

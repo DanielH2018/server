@@ -88,9 +88,13 @@ def test_a_restore_that_failed_today_waits_for_the_next_day_to_be_retried(
 
 
 def test_a_pinned_run_ignores_the_budget_and_counts_against_it(tmp_path: Path) -> None:
-    run = _drill(tmp_path, BUDGET, _MIDNIGHT)
-    assert selected(run, run([LARGE], env=_CLOCK)) == LARGE
-    assert selected(run, run(env=_CLOCK)) == ON_R2
+    spent = _drill(tmp_path, BUDGET, _MIDNIGHT)
+    assert selected(spent, spent([LARGE], env=_CLOCK)) == LARGE
+
+    (tmp_path / "fresh-day").mkdir()
+    fresh = _drill(tmp_path / "fresh-day", BUDGET, _MIDNIGHT - 1)
+    assert selected(fresh, fresh([SMALL], env=_CLOCK)) == SMALL
+    assert selected(fresh, fresh(env=_CLOCK)) == ON_R2
 
 
 def test_a_run_with_nothing_left_to_restore_skips_without_failing(
@@ -118,42 +122,57 @@ def _record_event(run: Harness, message: str, at: int = _NOON) -> None:
     (run.fixtures / "events.json").write_text(json.dumps({"items": [event]}))
 
 
-@pytest.mark.parametrize("message", [_NO_VOLUME_CFG, _CAP])
-def test_a_refused_retry_says_so_and_is_not_recorded_as_a_failed_restore(
-    tmp_path: Path, message: str
-) -> None:
-    """Check 13 pages a volume whose `failing.<pvc>` is newer than its last pass.
-
-    A run that does not stop at the refusal exits 9 at its first `sleep`.
-    """
-    run = _drill(tmp_path, BUDGET // 4, _MIDNIGHT - 1, passed=False)
-    _record_event(run, message)
-    waits = {
+def _waiting(on_sleep: str) -> dict[str, str]:
+    """A restore that never finishes unless `on_sleep`, which runs between polls, changes that."""
+    return {
+        **_CLOCK,
         "K3S_STUB_VOLSTATE": "detached true",
-        "BASH_FUNC_sleep%%": "() { exit 9; }",
+        "BASH_FUNC_sleep%%": f"() {{ {on_sleep}; }}",
     }
-    proc = run(restore="pass", env={**_CLOCK, **waits})
+
+
+def test_a_capped_retry_stops_at_once_and_is_not_recorded_as_a_failed_restore(
+    tmp_path: Path,
+) -> None:
+    """Check 13 pages a volume whose `failing.<pvc>` is newer than its last pass."""
+    run = _drill(tmp_path, BUDGET // 4, _MIDNIGHT - 1, passed=False)
+    _record_event(run, _CAP)
+    proc = run(restore="pass", env=_waiting("exit 9"))
     assert proc.returncode == 1
-    assert "NOT TESTED" in proc.stderr and "Caps & Alerts" in proc.stderr, proc.stderr
-    assert message in proc.stderr
+    assert "daily cap is spent" in proc.stderr and "NOT TESTED" in proc.stderr
+    assert _CAP in proc.stderr
     assert run.epoch(f"failing.{FIRST}") <= run.epoch(f"success.{FIRST}")
     assert run.epoch(f"retries.{FIRST}") == _NOON
 
 
+def test_a_retry_that_never_reads_volume_cfg_names_the_cap_and_still_pages(
+    tmp_path: Path,
+) -> None:
+    """A lost file reads the same as a spent cap, so check 13 keeps its stamp."""
+    run = _drill(tmp_path, BUDGET // 4, _MIDNIGHT - 1, passed=False)
+    _record_event(run, _NO_VOLUME_CFG)
+    past_timeout = _NOON + _defaults["k3s_longhorn_restore_drill_timeout_s"] + 1
+    proc = run(
+        restore="pass", env=_waiting(f"date() {{ printf '%s' {past_timeout}; }}")
+    )
+    assert proc.returncode == 1
+    assert "NOT TESTED" in proc.stderr and "Caps & Alerts" in proc.stderr, proc.stderr
+    assert _NO_VOLUME_CFG in proc.stderr
+    assert run.epoch(f"failing.{FIRST}") == _NOON
+
+
 @pytest.mark.parametrize(
-    ("on_r2", "at"),
+    ("message", "on_r2", "at"),
     [
-        pytest.param({FIRST}, _NOON, id="r2-has-no-cap"),
-        pytest.param(set(), _NOON - 1, id="an-earlier-runs-event"),
+        pytest.param(_NO_VOLUME_CFG, set(), _NOON, id="longhorn-retried-past-it"),
+        pytest.param(_CAP, {FIRST}, _NOON, id="r2-has-no-cap"),
+        pytest.param(_CAP, set(), _NOON - 1, id="an-earlier-runs-event"),
     ],
 )
-def test_an_event_that_is_not_b2s_refusal_of_this_run_is_ignored(
-    tmp_path: Path, on_r2: set[str], at: int
+def test_a_restore_error_that_is_not_this_runs_cap_does_not_end_the_wait(
+    tmp_path: Path, message: str, on_r2: set[str], at: int
 ) -> None:
-    """The restore finishes on the second poll, so a run that ignores the event passes."""
     run = harness(tmp_path, [FIRST], on_r2=on_r2)
-    _record_event(run, _NO_VOLUME_CFG, at)
-    finish = {"BASH_FUNC_sleep%%": '() { K3S_STUB_VOLSTATE="detached false"; }'}
-    env = {**_CLOCK, "K3S_STUB_VOLSTATE": "detached true", **finish}
-    proc = run(restore="pass", env=env)
+    _record_event(run, message, at)
+    proc = run(restore="pass", env=_waiting('K3S_STUB_VOLSTATE="detached false"'))
     assert proc.returncode == 0, proc.stderr
