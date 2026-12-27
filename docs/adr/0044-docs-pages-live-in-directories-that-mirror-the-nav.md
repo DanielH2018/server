@@ -24,6 +24,11 @@ was.
   services* opens Services, *Decision markers* sits under Decisions, and *Scripts*, *Repo size* and
   *Doc freshness* sit under The Repo. Their files stay in `docs/reference/`, because the
   docs-refresh cron stages only that folder and a hook protects it from hand edits.
+- **A page about one service's internals is not on the site** (2026-12-27). The operator wants the
+  sidebar and the search to hold only pages they use. A page that only explains how one service is
+  built, or records one investigation, lives in `k8s/roles/<role>/docs/`, and the role's `CLAUDE.md`
+  names it. A page with steps the operator takes stays. A removed page's old address redirects to
+  *All Services*.
 
 ## Context
 

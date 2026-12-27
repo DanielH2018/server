@@ -53,7 +53,6 @@ refusal before any merge. The unit lists 3 in `SuccessExitStatus=`, so a refusal
 inactive rather than failed and `SystemdUnitsFailed` pages only for a landing that went wrong.
 """
 
-import json
 import os
 import re
 import sys
@@ -65,21 +64,28 @@ sys.path.append("/usr/lib/homelab")
 from agent_toolbox import BEHIND, REFUSED, STALE, TOOLS, AgentTools, log
 from ci_verdict import parse_commit_statuses
 from host_lib import atomic_write
+from pr_checks import (
+    APPROVER,
+    REFUSED_EXIT,
+    SHA,
+    pr_number,
+    read_api,
+    read_pr,
+    read_tag_push,
+    shape_problems,
+    unmerged,
+    why_approval,
+)
 from renovate_floor import (
     FLOOR_FILE,
     Routine,
-    TagPush,
     floor_hits,
     pusher_problem,
     read_floor,
     soak_passed,
     soak_problem,
-    parse_tag_push,
 )
-from renovate_identity import BRANCH_PREFIX, GH_AUTHOR, PayloadError, RenovatePR
 
-# The login whose approval of the head lets land.sh land a PR the floor check flags.
-APPROVER = "DanielH2018"
 BASE = "master"
 DENIED_SLUG = "k8s_autodeploy-false"
 # `--frozen`: a rewritten uv.lock would dirty the primary checkout, which parks
@@ -93,10 +99,6 @@ DENYLIST_ARGV = (
     "--denylist",
 )
 RESULTS_DIR = "/var/lib/renovate-agent-land"
-# The exit code of a refusal before any merge, which the unit counts as a success.
-REFUSED_EXIT = 3
-# A refusal is one line of a Discord digest, which holds 2000 characters.
-REASONS_SHOWN = 3
 # gh returns at most 100 changed files, so a PR at the cap may hide a denied path past it.
 FILE_CAP = 100
 # land.sh waits on the PR's CI, the merge, master CI, the promotion and the health gate.
@@ -104,13 +106,8 @@ FILE_CAP = 100
 # timeout before systemd kills it mid-deploy.
 # LAND_DEADLINE's 41460 plus the 22200 LAND_WINDOW_GRACE the reboot window may add.
 LAND_TIMEOUT_S = 63660
-PR_FIELDS = (
-    "number,author,isCrossRepository,baseRefName,state,headRefName,headRefOid,files"
-)
 # ADR-0042's variables files.
 VARS_FILE = re.compile(r"^(?:estate/|k8s/vars\.yml$|hosts/(?:[^/]+/)?vars\.yml$)")
-_PR_NUMBER = re.compile(r"[1-9][0-9]{0,6}")
-_SHA = re.compile(r"[0-9a-f]{40}")
 _K8S_ROLE = re.compile(r"^k8s/roles/([^/]+)/")
 _VERDICT = re.compile(r"^VERDICT: .*$", re.MULTILINE)
 _CAUSE = re.compile(r"^LAND-RESULT: .*\bcause=(\S+)", re.MULTILINE)
@@ -118,11 +115,6 @@ _NEEDS = re.compile(r"^LAND-RESULT: .*\bneeds=([0-9a-f]{40})\b", re.MULTILINE)
 _ROLE_LIST = re.compile(r"[a-z0-9_-]+(?:,[a-z0-9_-]+)*")
 # land.py prints `VERDICT: refused` for a crash too, then re-raises, so a traceback follows it.
 TRACEBACK = "Traceback (most recent call last):"
-
-
-def pr_number(arg: str) -> int | None:
-    """`arg` as a PR number, or None for anything but a plain positive integer."""
-    return int(arg) if _PR_NUMBER.fullmatch(arg) else None
 
 
 def denied_roles(output: str) -> frozenset[str] | None:
@@ -138,25 +130,9 @@ def denied_roles(output: str) -> frozenset[str] | None:
 
 def refusals(pr: dict, denied: frozenset[str]) -> list[str]:
     """Every reason `pr` may not be landed unattended. An empty list means land it."""
-    try:
-        renovate = RenovatePR.from_gh(pr)
-    except PayloadError as exc:
-        return [f"GitHub's answer does not parse as a PR: {exc}"]
-    reasons = []
-    if not renovate.is_renovate:
-        reasons.append(f"its author is not {GH_AUTHOR}")
-    if pr.get("isCrossRepository") is not False:
-        reasons.append("its head branch is not in this repository")
-    if pr.get("baseRefName") != BASE:
-        reasons.append(f"its base is not {BASE}")
-    if pr.get("state") != "OPEN":
-        reasons.append("it is not open")
-    if not renovate.on_renovate_branch:
-        reasons.append(f"its head branch is not {BRANCH_PREFIX}...")
-    if DENIED_SLUG in renovate.head_ref:
+    reasons = shape_problems(pr, BASE)
+    if DENIED_SLUG in str(pr.get("headRefName")):
         reasons.append(f"its head branch carries {DENIED_SLUG}")
-    if not _SHA.fullmatch(pr.get("headRefOid") or ""):
-        reasons.append("GitHub returned no head SHA to pin the landing to")
     paths = sorted({f.get("path", "") for f in pr.get("files") or []})
     if any(VARS_FILE.match(path) for path in paths):
         reasons.append("it changes a variables file, which can reach a denylisted role")
@@ -169,19 +145,6 @@ def refusals(pr: dict, denied: frozenset[str]) -> list[str]:
                 f"{path} is in {match.group(1)}, which declares k8s_autodeploy: false"
             )
     return reasons
-
-
-def read_api(tools: AgentTools, path: str) -> list[dict] | None:
-    """Every entry of the REST listing at `path`, across all pages, or None on a failed read."""
-    rc, out = tools.run(["gh", "api", "--paginate", "--slurp", path])
-    try:
-        pages = json.loads(out) if rc == 0 else None
-    except json.JSONDecodeError:
-        return None
-    if not isinstance(pages, list) or not all(isinstance(p, list) for p in pages):
-        return None
-    entries = [entry for page in pages for entry in page]
-    return entries if all(isinstance(e, dict) for e in entries) else None
 
 
 def approval_reasons(
@@ -217,33 +180,13 @@ def read_both(
     def read(path: str) -> tuple[str, str]:
         compare = f"repos/{repo}/compare/{BASE}...{head}"
         base = get("--jq", ".merge_base_commit.sha", compare).strip()
-        if not _SHA.fullmatch(base):
+        if not SHA.fullmatch(base):
             raise ValueError("GitHub named no merge base")
         raw = ("-H", "Accept: application/vnd.github.raw+json")
         contents = f"repos/{repo}/contents/{path}?ref="
         return get(*raw, contents + base), get(*raw, contents + head)
 
     return read
-
-
-def read_tag_push(tools: AgentTools) -> Callable[[str], TagPush]:
-    """A reader of what Docker Hub serves for a `python` tag, raising ValueError on any failure."""
-
-    def read(tag: str) -> TagPush:
-        url = f"https://hub.docker.com/v2/repositories/library/python/tags/{tag}"
-        rc, out = tools.run(["curl", "-fsS", "--max-time", "30", url])
-        if rc != 0:
-            raise ValueError(f"Docker Hub's answer could not be read (curl exit {rc})")
-        return parse_tag_push(out)
-
-    return read
-
-
-def why_approval(reasons: list[str]) -> str:
-    """The first `REASONS_SHOWN` of `reasons` as one line, with a count of the rest."""
-    shown = "; ".join(reasons[:REASONS_SHOWN])
-    more = len(reasons) - REASONS_SHOWN
-    return f"{shown}; and {more} more" if more > 0 else shown
 
 
 def land_argv(land: str, number: int, head: str, approve: bool) -> list[str]:
@@ -274,20 +217,6 @@ def refusal_mark(output: str, head: str) -> str:
     if cause == ["checkout-behind"] and needs:
         return f"{BEHIND}{needs[0]} at {head}: "
     return REFUSED
-
-
-def unmerged(tools: AgentTools, repo: str, number: int) -> bool:
-    """Whether GitHub's REST API reports PR `number` not merged; False when the read fails.
-
-    REST, because the refusal this tells apart is often GraphQL's quota running out, and the
-    two quotas are separate. land.sh merges the PR itself, so once it exits nothing merges it.
-    """
-    rc, out = tools.run(["gh", "api", f"repos/{repo}/pulls/{number}"])
-    try:
-        pr = json.loads(out) if rc == 0 else None
-    except json.JSONDecodeError:
-        return False
-    return isinstance(pr, dict) and pr.get("merged") is False
 
 
 def main(
@@ -328,15 +257,9 @@ def main(
     denied = denied_roles(out)
     if denied is None:
         return refuse("k8s_autodeploy_counts.py --denylist printed no list")
-    rc, out = tools.run(
-        ["gh", "pr", "view", str(number), "--repo", repo, "--json", PR_FIELDS]
-    )
-    try:
-        pr = json.loads(out) if rc == 0 else None
-    except json.JSONDecodeError:
-        pr = None
-    if not isinstance(pr, dict):
-        return refuse(f"cannot read the PR from GitHub (gh exit {rc})")
+    pr = read_pr(tools, repo, number)
+    if pr is None:
+        return refuse("cannot read the PR from GitHub")
     reasons = refusals(pr, denied)
     if reasons:
         return refuse("; ".join(reasons))

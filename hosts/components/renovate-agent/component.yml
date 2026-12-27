@@ -44,8 +44,8 @@ outputs:
     persist: false
     link: true
 files:
-  # Root-owned: the agent's user runs these and the lander runs land_renovate_pr.py, and neither may
-  # change what the other runs.
+  # Root-owned: the agent's user runs these and the landers run land_*_pr.py, and neither may change
+  # what the other runs.
   - {src: files/renovate_agent.py, dst: /usr/lib/homelab/renovate-agent/renovate_agent.py, mode: "0755"}
   - {src: files/renovate_session.py, dst: /usr/lib/homelab/renovate-agent/renovate_session.py}
   - {src: files/agent_toolbox.py, dst: /usr/lib/homelab/renovate-agent/agent_toolbox.py}
@@ -53,7 +53,11 @@ files:
   - {src: files/branch_rebuild.py, dst: /usr/lib/homelab/renovate-agent/branch_rebuild.py}
   - {src: files/checkout_wait.py, dst: /usr/lib/homelab/renovate-agent/checkout_wait.py}
   - {src: files/agent_logic.py, dst: /usr/lib/homelab/renovate-agent/agent_logic.py}
+  - {src: files/renovate_repos.py, dst: /usr/lib/homelab/renovate-agent/renovate_repos.py}
+  - {src: files/pr_checks.py, dst: /usr/lib/homelab/renovate-agent/pr_checks.py}
   - {src: files/land_renovate_pr.py, dst: /usr/lib/homelab/renovate-agent/land_renovate_pr.py, mode: "0755"}
+  - {src: files/land_dotfiles_pr.py, dst: /usr/lib/homelab/renovate-agent/land_dotfiles_pr.py, mode: "0755"}
+  - {src: files/dotfiles_pins.py, dst: /usr/lib/homelab/renovate-agent/dotfiles_pins.py}
   - {src: files/renovate_floor.py, dst: /usr/lib/homelab/renovate-agent/renovate_floor.py}
   - {src: files/t2-approval-floor, dst: /usr/lib/homelab/t2-approval-floor}
   - {src: templates/prompt.txt.j2, dst: /usr/lib/homelab/renovate-agent/prompt.txt}
@@ -65,6 +69,7 @@ files:
   - {src: templates/homelab-renovate-agent-session.service.j2, dst: /usr/lib/systemd/system/homelab-renovate-agent-session.service}
   - {src: templates/homelab-renovate-agent.timer.j2, dst: /usr/lib/systemd/system/homelab-renovate-agent.timer}
   - {src: "templates/renovate-agent-land@.service.j2", dst: "/usr/lib/systemd/system/renovate-agent-land@.service"}
+  - {src: "templates/homelab-renovate-agent-land-dotfiles@.service.j2", dst: "/usr/lib/systemd/system/homelab-renovate-agent-land-dotfiles@.service"}
   - {src: templates/50-renovate-agent-land.rules.j2, dst: /usr/share/polkit-1/rules.d/50-renovate-agent-land.rules}
   - {src: templates/50-renovate-agent-session.rules.j2, dst: /usr/share/polkit-1/rules.d/50-renovate-agent-session.rules}
   # HostCheckOverdue is plain YAML and cannot read renovate_agent_enabled, so a disarmed agent says
@@ -99,3 +104,4 @@ one_failure_pages:
   homelab-renovate-agent.service: A second run would start a second paid session that merges pull requests.
   homelab-renovate-agent-session.service: The session of that run, which a second run would pay for again.
   renovate-agent-land@.service: A landing merges and deploys, and land.sh retries its own reads.
+  homelab-renovate-agent-land-dotfiles@.service: It merges to the dotfiles main, and fails only when nothing says whether it did.

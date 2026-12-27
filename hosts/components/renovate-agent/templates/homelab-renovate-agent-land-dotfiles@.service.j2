@@ -1,0 +1,34 @@
+{% import 'templates/renovate-agent-pins.j2' as pins with context -%}
+# Shipped by the renovate-agent component.
+[Unit]
+Description=Land dotfiles Renovate PR #%i for the unattended Renovate agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# The operator's user, whose token may merge to the dotfiles main and whose checkout bin/land-sync
+# moves. The agent's session runs as {{ pins.user }} and cannot start this unit; the runner,
+# {{ pins.ctl_user }}, may, through the polkit rule 50-renovate-agent-land.rules.
+# land_dotfiles_pr.py re-reads the PR from GitHub, so the instance name is the only input.
+User={{ sys_user }}
+WorkingDirectory=/home/{{ sys_user }}/.local/share/chezmoi
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=HOME=/home/{{ sys_user }}
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=RENOVATE_AGENT_DOTFILES_REPO={{ pins.dotfiles_repo }}
+Environment=RENOVATE_AGENT_DOTFILES_DIR=/home/{{ sys_user }}/.local/share/chezmoi
+Environment=RENOVATE_AGENT_REPO_DIR={{ renovate_agent_repo_dir }}
+# The runner reads <n>.verdict here as {{ pins.ctl_user }}, so the directory is world-readable.
+StateDirectory=renovate-agent-land-dotfiles
+StateDirectoryMode=0755
+SyslogLevel=notice
+# Room for land_dotfiles_pr.py's LOCK_WAIT_S and SYNC_TIMEOUT_S and its reads of GitHub.
+TimeoutStartSec=90min
+# REFUSED_EXIT: a refusal before any merge is an expected end, so SystemdUnitsFailed stays quiet.
+SuccessExitStatus=3
+# Replaces any earlier run's verdict, which a script that never started would leave to be read as
+# this run's.
+ExecStartPre=/bin/sh -c 'echo "VERDICT: none (the lander did not start)" > "$1"' sh /var/lib/renovate-agent-land-dotfiles/%i.verdict
+ExecStart=/usr/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} \
+  /usr/lib/homelab/renovate-agent/land_dotfiles_pr.py %i

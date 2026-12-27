@@ -1,7 +1,7 @@
 # homelab-mcp — the read-only MCP server backing Claude's cluster tools
 
 Serves the 20 `@mcp.tool()` functions in `files/app.py`, all read-only.
-`docs/services/homelab-mcp-deploy-path.md`, *The tool groups*, names them. See repo-root
+`k8s/roles/homelab-mcp/docs/homelab-mcp-deploy-path.md`, *The tool groups*, names them. See repo-root
 `CLAUDE.md` for shared conventions.
 
 ## At a glance
@@ -63,8 +63,8 @@ Serves the 20 `@mcp.tool()` functions in `files/app.py`, all read-only.
   requires no token — `_BearerAuth` in `files/app.py` exempts that path, and it returns the bare
   string `ok`. It exists so the `blackbox-extra` job's `http_body_ok` probe of
   `mcp.local/health` can prove the edge ROUTES, matching the body
-  (`docs/services/homelab-mcp-deploy-path.md` has the outage behind it). Changing that router to a
-  PathPrefix would open more than `/health`; a test asserts it stays an exact Path.
+  (`k8s/roles/homelab-mcp/docs/homelab-mcp-deploy-path.md` has the outage behind it).
+  Changing that router to a PathPrefix would open more than `/health`; a test asserts it stays an exact Path.
 
 ## The pod is pinned to daniel-box, so a cordoned or down node leaves it Pending
 
@@ -99,5 +99,5 @@ Serves the 20 `@mcp.tool()` functions in `files/app.py`, all read-only.
   so dropping one from the builder's `rbac.yaml` deletes it live at the next promotion.
   Deleting the Kustomization deletes them too, because the tag takes the default deletion policy.
 - Flux renders the pull of `ghcr.io/danielh2018/homelab-mcp:<content tag>`.
-  `docs/services/homelab-mcp-deploy-path.md` has the image build, the rollout and the
+  `k8s/roles/homelab-mcp/docs/homelab-mcp-deploy-path.md` has the image build, the rollout and the
   Deployment shape.

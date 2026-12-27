@@ -57,7 +57,7 @@ goes into `WRITABLE_PATHS` in `tests/k8s/rendered_properties/_read_only_path_pro
 
 ## A config edit alone triggers these: a credential in `key:`, `ingress: false`, `homepage_widget: true`, group names
 
-`docs/services/homepage-widgets-and-layout.md` holds the grid and stat-block derivations, the
+`k8s/roles/homepage/docs/homepage-widgets-and-layout.md` holds the grid and stat-block derivations, the
 per-widget record, and the reasons and incidents behind every rule below. Read it before you
 change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
 
@@ -112,7 +112,7 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
   (`getServerSideProps`), so the first load of a fresh pod shows the configured tiles. A
   browser tab reading `Homepage` instead of the configured title means the page rendered with
   no settings: check the `homepage-config` Secret and the `seed-config` initContainer.
-  `docs/services/homepage-widgets-and-layout.md` has the measurement.
+  `k8s/roles/homepage/docs/homepage-widgets-and-layout.md` has the measurement.
 
 ## Flux prunes the cluster-scoped RBAC, and substitutes each widget credential into the config Secret
 

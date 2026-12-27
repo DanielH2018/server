@@ -10,14 +10,18 @@ with its own token once the session has ended:
     {"action": "rerun", "pr": 71}
     {"action": "refresh", "pr": 71}
     {"action": "land", "pr": 71}
+    {"action": "land", "pr": 1717, "repo": "dotfiles"}
 
-A `land` request nominates a PR; the session never lands one. After the other
-requests, the runner starts `renovate-agent-land@<n>` for each nomination in file order, one at
-a time, and grades how each ended. It goes on after `settled`, `nothing-to-deploy` or a refusal
-before any merge, the lander's own or land.sh's, and starts no further landing after anything
-else. The lander marks that refusal by starting its verdict line with `REFUSED: `. It drops a
-nomination past the run's landing cap, one for a PR the run closed, and any once the run's
-deadline has passed.
+`repo` names the repository the PR is in, and a request without it means the server repository.
+The runner's token writes to that one alone, so a dotfiles PR takes only a `land` request.
+
+A `land` request nominates a PR; the session never lands one. After the other requests, the runner
+starts the PR's lander (`renovate_repos.LANDERS`) for each nomination in file order, one at a time,
+and grades how each ended. It goes on after `settled`, `nothing-to-deploy`, `unsynced` or a refusal
+before any merge, the lander's own or land.sh's. The lander marks that refusal by starting its
+verdict line with `REFUSED: `. After anything else the runner starts no further landing in that PR's
+repository, and the other repository's landings go on. It drops a nomination past the run's landing
+cap, one for a PR the run closed, and any once the run's deadline has passed.
 
 A `refresh` request asks Renovate to rebuild the PR's branch on master, through the repo's
 `scripts/dev/renovate_rebase.py`. Refreshes go last, so that the branch is built on what the run
@@ -39,7 +43,7 @@ after one the runner starts no landing and no refresh. It still carries out the 
 
 A request is read only when it is a regular file under `MAX_BYTES`, opened without following
 a link and without blocking, so a symlink, a FIFO or a device node is refused rather than
-read. A request for a PR outside the run's census of open Renovate PRs is dropped. Every
+read. A request for a PR outside its repository's census of open Renovate PRs is dropped. Every
 outcome, done or refused, is one line of `REQUEST_LOG`. Stdlib only, like the rest of the
 agent.
 """
@@ -48,22 +52,21 @@ import json
 import os
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from agent_toolbox import BEHIND, REFUSED, STALE, AgentTools
+from agent_toolbox import BEHIND, REFUSED, STALE, UNSYNCED, AgentTools
 from branch_rebuild import Remedy, rebuild, refresh
 from checkout_wait import CheckoutWait
 from host_lib import UnitEnd, read_regular, start_unit
+from renovate_repos import LANDERS, SERVER, PRRef
 
 REQUESTS_DIR = "requests"
 REQUEST_LOG = "requests.jsonl"
 MAX_BYTES = 16 * 1024
 MAX_REQUESTS = 50
 MAX_BODY = 4000
-ACTIONS = ("close", "comment", "rerun", "refresh", "land")
-VERDICT_DIR = "/var/lib/renovate-agent-land"
 # land.sh's VERDICT: states after which the next nomination may land.
 GOES_ON = ("settled", "nothing-to-deploy")
 # The refusals a retry may clear, in the digest's words.
@@ -89,10 +92,26 @@ class Outcome:
     action: str = ""
     pr: int = 0
     retried: tuple[str, ...] = ()
+    repo: str = SERVER
+
+    @property
+    def ref(self) -> PRRef:
+        return PRRef(self.repo, self.pr)
 
 
-def parse(data: bytes, census: set[int]) -> dict:
-    """The request in `data`, or raise ValueError naming what is wrong with it."""
+class Request(NamedTuple):
+    """One valid request."""
+
+    action: str
+    ref: PRRef
+    body: str
+
+
+def parse(data: bytes, census: Mapping[str, set[int]]) -> Request:
+    """The request in `data`, or raise ValueError naming what is wrong with it.
+
+    `census` holds the open Renovate PRs the run counted, by repository.
+    """
     try:
         request = json.loads(data)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -100,9 +119,16 @@ def parse(data: bytes, census: set[int]) -> dict:
     if not isinstance(request, dict):
         raise ValueError("not a JSON object")
     action, pr = request.get("action"), request.get("pr")
-    if action not in ACTIONS:
-        raise ValueError(f"action {action!r} is not one of {', '.join(ACTIONS)}")
-    if not isinstance(pr, int) or isinstance(pr, bool) or pr not in census:
+    repo = request.get("repo", SERVER)
+    if not isinstance(repo, str) or repo not in LANDERS:
+        raise ValueError(f"repo {repo!r} is not one of {', '.join(LANDERS)}")
+    actions = LANDERS[repo].actions
+    if action not in actions:
+        raise ValueError(
+            f"action {action!r} is not one of {', '.join(actions)} for {repo}"
+        )
+    counted = census.get(repo, set())
+    if not isinstance(pr, int) or isinstance(pr, bool) or pr not in counted:
         raise ValueError(f"PR {pr!r} is not an open Renovate PR this run counted")
     body = request.get("body", "")
     if action in ("close", "comment"):
@@ -110,17 +136,17 @@ def parse(data: bytes, census: set[int]) -> dict:
             raise ValueError("a comment needs a non-empty string body")
         if len(body) > MAX_BODY:
             raise ValueError(f"its body is over {MAX_BODY} characters")
-    return {"action": action, "pr": pr, "body": body}
+    return Request(action, PRRef(repo, pr), body)
 
 
-def _carry_out(request: dict, repo: str, tools: AgentTools) -> tuple[bool, str]:
-    pr, action = str(request["pr"]), request["action"]
+def _carry_out(request: Request, repo: str, tools: AgentTools) -> tuple[bool, str]:
+    pr, action = str(request.ref.number), request.action
     if action == "comment":
-        argv = ["gh", "pr", "comment", pr, "--repo", repo, "--body", request["body"]]
+        argv = ["gh", "pr", "comment", pr, "--repo", repo, "--body", request.body]
     elif action == "close":
         argv = ["gh", "pr", "close", pr, "--repo", repo]
-        if request["body"]:
-            argv += ["--comment", request["body"]]
+        if request.body:
+            argv += ["--comment", request.body]
     else:
         return _rerun(pr, repo, tools)
     rc, out = tools.run(argv)
@@ -214,22 +240,23 @@ def grade(end: UnitEnd, verdict: str) -> LandGrade:
         if line.startswith("VERDICT: ")
         else ""
     )
-    if state in GOES_ON:
+    if state in GOES_ON or line.startswith(UNSYNCED):
         return LandGrade(True, True, line)
     return LandGrade(False, False, line or "the lander left no verdict")
 
 
 def _land(
-    pr: int,
+    pr: PRRef,
     tools: AgentTools,
     timeout: int,
 ) -> LandGrade:
     """Start the lander for `pr`, wait for it, and grade how it ended."""
-    end = start_unit(f"renovate-agent-land@{pr}.service", tools.run, timeout)
+    lander = LANDERS[pr.repo]
+    end = start_unit(f"{lander.template}@{pr.number}.service", tools.run, timeout)
     if end.result == "deadline":
         # The lander keeps running in its own unit; only this wait ended.
         return LandGrade(False, False, "still running at the run's deadline")
-    verdict = tools.read_file(os.path.join(VERDICT_DIR, f"{pr}.verdict"))
+    verdict = tools.read_file(os.path.join(lander.verdict_dir, f"{pr.number}.verdict"))
     if not verdict:
         return LandGrade(
             False, False, "the lander's verdict file is missing, empty or unreadable"
@@ -238,19 +265,20 @@ def _land(
 
 
 def _land_retrying(
-    pr: int,
-    land: Callable[[int], LandGrade],
+    pr: PRRef,
+    land: Callable[[PRRef], LandGrade],
     remedy: Callable[[int, Retryable], Remedy],
 ) -> tuple[LandGrade, tuple[str, ...]]:
     """Land `pr`, and again after each cause a retry may clear; the grade, and the causes retried.
 
     `remedy` is called at most once per cause, so `land` runs at most three times. A retry that
-    cannot start merged nothing, so the run goes on.
+    cannot start merged nothing, so the run goes on. Only land.sh's refusals are retryable, so
+    `remedy` always gets a PR of the server repository.
     """
     graded, after = land(pr), ""
     retried: tuple[str, ...] = ()
     while (refusal := graded.retryable) and refusal.cause not in retried:
-        remedied = remedy(pr, refusal)
+        remedied = remedy(pr.number, refusal)
         if not remedied.retried:
             before = f"{after}, then " if after else ""
             why = f"{before}refused for {refusal.cause} and not retried: {remedied.problem}"
@@ -267,36 +295,37 @@ def _land_retrying(
 
 
 def _land_all(
-    nominated: list[tuple[str, int]],
-    closed: set[int],
+    nominated: list[tuple[str, PRRef]],
+    closed: set[PRRef],
     tools: AgentTools,
     max_lands: int,
     deadline: float,
     clock: Callable[[], float],
     remedy: Callable[[int, Retryable], Remedy],
-) -> tuple[list[Outcome], set[int]]:
+) -> tuple[list[Outcome], set[PRRef]]:
     """Land each nomination in turn; the outcomes, and the PRs a landing may have merged.
 
     `remedy` clears the cause of a refusal so that the lander may start again. A retry does not
-    count against `max_lands`.
+    count against `max_lands`, which the repositories share. A landing that goes wrong stops the
+    later ones in its own repository only.
     """
     outcomes: list[Outcome] = []
-    maybe_merged: set[int] = set()
-    started, stopped = 0, ""
+    maybe_merged: set[PRRef] = set()
+    started = 0
+    stopped: dict[str, str] = {}
 
-    def land(pr: int) -> LandGrade:
+    def land(pr: PRRef) -> LandGrade:
         return _land(pr, tools, max(1, int(deadline - clock())))
 
     for name, pr in nominated:
         if pr in closed:
             detail = "not landed: the run closed it"
-        elif stopped:
-            detail = f"not landed: {stopped}"
+        elif pr.repo in stopped:
+            detail = f"not landed: {stopped[pr.repo]}"
         elif started >= max_lands:
             detail = f"not landed: over the run's {max_lands} landings"
         elif clock() >= deadline:
-            stopped = "the run's deadline passed"
-            detail = f"not landed: {stopped}"
+            detail = "not landed: the run's deadline passed"
         else:
             started += 1
             graded, retried = _land_retrying(pr, land, remedy)
@@ -304,17 +333,21 @@ def _land_all(
             if graded.landed or not graded.go_on:
                 maybe_merged.add(pr)
             if not graded.go_on:
-                stopped = f"#{pr} stopped the run: {detail}"
-            outcomes.append(Outcome(name, graded.landed, detail, "land", pr, retried))
+                stopped[pr.repo] = f"{pr} stopped the run: {detail}"
+            outcomes.append(
+                Outcome(
+                    name, graded.landed, detail, "land", pr.number, retried, pr.repo
+                )
+            )
             continue
-        outcomes.append(Outcome(name, False, detail, "land", pr))
+        outcomes.append(Outcome(name, False, detail, "land", pr.number, repo=pr.repo))
     return outcomes, maybe_merged
 
 
 def _refresh_all(
-    stale: list[tuple[str, int]],
-    gone: set[int],
-    rebuilt: set[int],
+    stale: list[tuple[str, PRRef]],
+    gone: set[PRRef],
+    rebuilt: set[PRRef],
     repo_dir: str,
     tools: AgentTools,
     deadline: float,
@@ -332,14 +365,14 @@ def _refresh_all(
         elif clock() >= deadline:
             done, detail = False, "not refreshed: the run's deadline passed"
         else:
-            done, detail = refresh(pr, repo_dir, tools)
-        outcomes.append(Outcome(name, done, detail, "refresh", pr))
+            done, detail = refresh(pr.number, repo_dir, tools)
+        outcomes.append(Outcome(name, done, detail, "refresh", pr.number, repo=pr.repo))
     return outcomes
 
 
 def carry_out(
     requests_dir: str,
-    census: set[int],
+    census: Mapping[str, set[int]],
     repo: str,
     repo_dir: str,
     tools: AgentTools,
@@ -352,12 +385,15 @@ def carry_out(
 ) -> list[Outcome]:
     """Read every request in `requests_dir`, carry out the valid ones and log each outcome.
 
+    `census` holds the open Renovate PRs the run counted, by repository name. `repo` is the server
+    repository's `owner/name` and `repo_dir` its clone.
+
     Landings follow every close, comment and rerun, under `max_lands` and `deadline`, and
     refreshes follow the landings. After a `session_stopped` neither is started.
     """
     outcomes: list[Outcome] = []
-    nominated: list[tuple[str, int]] = []
-    stale: list[tuple[str, int]] = []
+    nominated: list[tuple[str, PRRef]] = []
+    stale: list[tuple[str, PRRef]] = []
     waiting = {"land": nominated, "refresh": stale}
     try:
         dir_fd = os.open(requests_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -379,20 +415,27 @@ def carry_out(
                 except ValueError as exc:
                     outcomes.append(Outcome(name, False, f"refused: {exc}"))
                     continue
-                if (queue := waiting.get(request["action"])) is not None:
-                    if request["pr"] not in [pr for _, pr in queue]:
-                        queue.append((name, request["pr"]))
+                if (queue := waiting.get(request.action)) is not None:
+                    if request.ref not in [pr for _, pr in queue]:
+                        queue.append((name, request.ref))
                     continue
                 done, detail = _carry_out(request, repo, tools)
                 outcomes.append(
-                    Outcome(name, done, detail, request["action"], request["pr"])
+                    Outcome(name, done, detail, request.action, request.ref.number)
                 )
         finally:
             os.close(dir_fd)
-    closed = {o.pr for o in outcomes if o.action == "close" and o.done}
+    closed = {o.ref for o in outcomes if o.action == "close" and o.done}
     if session_stopped:
         outcomes += [
-            Outcome(name, False, "not done: the session was stopped", action, pr)
+            Outcome(
+                name,
+                False,
+                "not done: the session was stopped",
+                action,
+                pr.number,
+                repo=pr.repo,
+            )
             for action, queue in waiting.items()
             for name, pr in queue
         ]
@@ -416,14 +459,15 @@ def carry_out(
             remedy,
         )
         outcomes += lands
-        rebuilt = {o.pr for o in lands if STALE_BASE in o.retried}
+        rebuilt = {o.ref for o in lands if STALE_BASE in o.retried}
         outcomes += _refresh_all(
             stale, closed | merged, rebuilt, repo_dir, tools, deadline, clock
         )
     stamp = int(time.time())
     with open(os.path.join(state_dir, REQUEST_LOG), "a", encoding="utf-8") as log_file:
         for o in outcomes:
-            line = {"at": stamp, "file": o.name, "action": o.action, "pr": o.pr}
+            line = {"at": stamp, "file": o.name, "action": o.action}
+            line |= {"repo": o.repo, "pr": o.pr}
             line |= {"done": o.done, "retried": o.retried, "detail": o.detail}
             log_file.write(json.dumps(line) + "\n")
     return outcomes

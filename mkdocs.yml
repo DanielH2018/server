@@ -95,16 +95,16 @@ plugins:
         k3s-node-plane-crons-and-incidents.md: hosts/k3s-node-plane-crons-and-incidents.md
         hypervisor-libvirt-internals.md: hosts/hypervisor-libvirt-internals.md
         headlamp-oidc-and-plugins.md: services/headlamp-oidc-and-plugins.md
-        homepage-widgets-and-layout.md: services/homepage-widgets-and-layout.md
+        homepage-widgets-and-layout.md: reference/services.md
         n8n-community-packages.md: services/n8n-community-packages.md
         email-to-rss.md: services/email-to-rss.md
-        artifacts-star-list.md: services/artifacts-star-list.md
+        artifacts-star-list.md: reference/services.md
         airflow-warehouse-plan.md: services/airflow-warehouse.md
         services/airflow-warehouse-plan.md: services/airflow-warehouse.md
         jellyfin-plugins.md: services/media/jellyfin-plugins.md
-        jellyfin-attachment-latency.md: services/media/jellyfin-attachment-latency.md
+        jellyfin-attachment-latency.md: reference/services.md
         qbittorrent-vpn-and-prefs.md: services/media/qbittorrent-vpn-and-prefs.md
-        game-stats-internals.md: services/games/game-stats-internals.md
+        game-stats-internals.md: reference/services.md
         valheim-modding.md: services/games/valheim-modding.md
         renovate-notify-internals.md: repo/renovate/renovate-agent-bounds-and-digest.md
         services/renovate/renovate-notify-internals.md: repo/renovate/renovate-agent-bounds-and-digest.md
@@ -133,6 +133,16 @@ plugins:
         github-label-audit.md: archive/github-label-audit.md
         claude/review/github-label-audit.md: archive/github-label-audit.md
         production-backprop.md: claude/review/production-backprop.md
+        # Pages that left the site for their role's own docs/ (ADR-0044).
+        services/homepage-widgets-and-layout.md: reference/services.md
+        services/zigbee2mqtt-bulb-routes.md: reference/services.md
+        services/zigbee2mqtt-restarts.md: reference/services.md
+        services/artifacts-star-list.md: reference/services.md
+        services/homelab-mcp-deploy-path.md: reference/services.md
+        services/karakeep-image-and-prepull-record.md: reference/services.md
+        services/code-server-image-and-volumes.md: reference/services.md
+        services/media/jellyfin-attachment-latency.md: reference/services.md
+        services/games/game-stats-internals.md: reference/services.md
 
 # The generators cannot bake an FQDN in: they parse the tree statically and `domain` is
 # SOPS-sourced.
@@ -189,28 +199,20 @@ nav:
       - k3s Backups and Checks on the Hosts: hosts/k3s-node-plane-crons-and-incidents.md
       - Virtual Machines on daniel-server: hosts/hypervisor-libvirt-internals.md
       - Security Tools: hosts/security-tools.md
+  # A page here is one the operator uses. One service's internals live in the role's own docs/.
   - Services:
       - All Services: reference/services.md
       - Headlamp Plugins and Login: services/headlamp-oidc-and-plugins.md
-      - Homepage Widgets and Layout: services/homepage-widgets-and-layout.md
       - n8n Community Packages: services/n8n-community-packages.md
-      - Why Bedroom Bulb Commands Fail: services/zigbee2mqtt-bulb-routes.md
-      - Why Zigbee2MQTT Restarts: services/zigbee2mqtt-restarts.md
       - Email to RSS: services/email-to-rss.md
-      - Starred Artifacts: services/artifacts-star-list.md
       - Airflow Warehouse: services/airflow-warehouse.md
       - Sports Analytics: services/sports-analytics.md
-      - Karakeep Image: services/karakeep-image-and-prepull-record.md
-      - Homelab MCP Server Deploys: services/homelab-mcp-deploy-path.md
-      - code-server Image and Storage: services/code-server-image-and-volumes.md
       - Media:
           - Jellyfin Plugins: services/media/jellyfin-plugins.md
-          - Why Jellyfin Playback Starts Slowly: services/media/jellyfin-attachment-latency.md
           - qBittorrent VPN and Settings: services/media/qbittorrent-vpn-and-prefs.md
           - Configarr Anime Profile: services/media/configarr-anime-profile.md
           - Prowlarr and FlareSolverr: services/media/prowlarr-deploy-and-sizing.md
       - Games:
-          - Game Stats: services/games/game-stats-internals.md
           - Valheim Mods: services/games/valheim-modding.md
           - Restoring Terraria: services/games/terraria-restore.md
   - Reference:

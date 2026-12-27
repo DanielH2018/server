@@ -4,7 +4,8 @@ Jellyfin, transcoding on the AMD GPU the `dri-device-plugin` role advertises. It
 shared `media-data` library and owns its own config volume.
 
 This file holds the rules. `docs/services/media/jellyfin-plugins.md` holds the per-plugin record
-and the decisions behind them.
+and the decisions behind them. `k8s/roles/jellyfin/docs/jellyfin-attachment-latency.md` has why the
+first play of a file with many fonts starts slowly, a cost the operator accepted.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
