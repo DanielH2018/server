@@ -48,7 +48,7 @@ import bridge.common
 import lidarr_imports
 import lidarr_stalls
 from lib import check_exporter
-from bridge.common import HTTP_TIMEOUT, _env, only_title_holds, sanitize
+from bridge.common import HTTP_TIMEOUT, _env, full_records, only_title_holds, sanitize
 
 INTERVAL = int(_env("INTERVAL", "300"))
 HEARTBEAT_FILE = _env("HEARTBEAT_FILE", "/tmp/heartbeat")
@@ -521,8 +521,9 @@ def run_lidarr(state: CycleState, now: float, actuator: LidarrActuator) -> str:
 def run_arr_queues(state: CycleState) -> tuple[bool, str]:
     """One Sonarr and Radarr poll+decide+act cycle over `state`.
 
-    Returns (ok, msg) for the cycle's verdict. Raises on an unreachable *arr / failed mutation, which
-    cycle_verdict() converts to a descriptive `down`.
+    Returns (ok, msg) for the cycle's verdict. Raises on an unreachable *arr, a queue reply that
+    is not a full page, or a failed mutation, which cycle_verdict() converts to a descriptive
+    `down`.
     """
     apps = [
         (
@@ -545,11 +546,7 @@ def run_arr_queues(state: CycleState) -> tuple[bool, str]:
     candidates = {}  # item_key -> (app_name, base, key, item)
     for app_name, base, url, key in configured:
         data = _request(url, headers={"X-Api-Key": key})
-        if not isinstance(data, dict):
-            raise ValueError("%s queue returned no JSON object" % app_name)
-        records = data.get("records", [])
-        if not isinstance(records, list):
-            raise ValueError("%s queue records is not a list" % app_name)
+        records = full_records(data, "%s's queue" % app_name)
         for item in [QueueItem.from_record(r) for r in records]:
             if is_candidate(item, DANGEROUS_MSG_PATTERNS):
                 candidates[item_key(app_name, item)] = (app_name, base, key, item)

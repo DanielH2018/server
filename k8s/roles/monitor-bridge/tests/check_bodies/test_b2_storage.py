@@ -160,3 +160,19 @@ def test_a_failed_listing_is_retried_on_the_next_cycle(b2_cfg):
     ok, msg = checks.b2.check_b2_storage(b2_cfg, second, now=1300.0)
     assert ok
     assert "(checked" not in msg
+
+
+@pytest.mark.parametrize(
+    ("entry", "ok", "details"),
+    [
+        ({"action": "upload"}, False, ("probe failed",)),
+        ({"action": "hide", "contentLength": 0}, True, ()),
+    ],
+    ids=["no_length", "length_zero"],
+)
+def test_a_version_with_no_length_fails_the_probe_and_a_zero_does_not(
+    b2_cfg, entry, ok, details
+):
+    src = _storage_src(lambda url, payload, headers=None: {"files": [entry]})
+    result = CheckResult.of(checks.b2.check_b2_storage(b2_cfg, src, now=1000.0))
+    assert (result.ok, result.details) == (ok, details)

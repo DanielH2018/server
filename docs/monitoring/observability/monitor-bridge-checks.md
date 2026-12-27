@@ -39,6 +39,8 @@ internals page lists which checks each gate suppresses.
     nothing else reporting it.
   - **An unreachable app** waits `ARR_FETCH_CONSECUTIVE` (3 cycles, 15 minutes), because each
     rollout of the app refuses connections for a while.
+  - **Also down** on the first reply that has no `records` list or no `totalRecords`, or that holds
+    fewer records than `totalRecords` (`bridge/common.py:full_records`).
   - **Sonarr's self-clearing title holds wait** `ARR_TITLE_HOLD_GRACE_H` (48). Sonarr applies "TBA
     title and recently aired" itself and releases it when the title arrives, or 48h after the episode
     aired. The wait applies only when every reason on the item is self-clearing, never to
@@ -93,7 +95,7 @@ internals page lists which checks each gate suppresses.
   - **Down** past `B2_STORAGE_MAX_PCT` (80) of `B2_STORAGE_CAP_BYTES` (10 GB). It sums every file
     version, hidden ones and unfinished large files included, because B2 bills them.
   - **Also down** when the listing hits `B2_STORAGE_MAX_PAGES` (50), since the total is then only a
-    floor, and when the key has no `bucketId`.
+    floor, when the key has no `bucketId`, and when a listed version has no length.
   - **Caching:** each 1000 versions costs a Class C call. An `up` verdict holds for
     `B2_STORAGE_INTERVAL_S` (a day). A `down` one holds for `LOCK_DOWN_RETRY_S` (an hour) once the
     next cycle confirms it, so after you free space the row can stay down for an hour. The message

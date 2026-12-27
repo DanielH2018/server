@@ -77,7 +77,8 @@ class Cycles(RuleBasedStateMachine):
     def urlopen(self, req, timeout=None):
         if req.get_method() == "GET":
             records = [_queue_item(k, k in self.candidates) for k in KEYS]
-            return _Response(json.dumps({"records": records}).encode())
+            page = {"totalRecords": len(records), "records": records}
+            return _Response(json.dumps(page).encode())
         if req.get_method() == "DELETE":
             self.deleted.append(KEYS[int(req.full_url.split("?")[0].rsplit("/", 1)[1])])
         return _Response()

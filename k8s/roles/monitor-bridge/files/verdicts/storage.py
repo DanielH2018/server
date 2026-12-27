@@ -65,6 +65,10 @@ def b2_sum_versions(pages: list[dict]) -> tuple[int, int]:
     Sums `contentLength` across ALL versions, including hidden ones and the unfinished large-file
     parts that a plain object listing omits — those bill as stored bytes, and omitting them is the
     specific way this number reads lower than the invoice.
+
+    Raises:
+      ValueError: A version carries neither `contentLength` nor `size`. An explicit 0 is valid,
+        because B2 lists a hide marker with one.
     """
     total = 0
     count = 0
@@ -73,7 +77,9 @@ def b2_sum_versions(pages: list[dict]) -> tuple[int, int]:
             size = f.get("contentLength")
             if size is None:
                 size = f.get("size")
-            total += int(size or 0)
+            if size is None:
+                raise ValueError("B2 listed a file version with no length")
+            total += int(size)
             count += 1
     return total, count
 

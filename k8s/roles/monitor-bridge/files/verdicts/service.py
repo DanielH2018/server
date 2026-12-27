@@ -16,7 +16,7 @@ live here.
 from collections.abc import Collection
 from datetime import datetime, timedelta, timezone
 
-from bridge.common import only_title_holds, sanitize
+from bridge.common import full_records, only_title_holds, sanitize
 from bridge.types import CheckResult
 
 
@@ -195,7 +195,7 @@ def host_packages(
 
 
 def queue_warnings(
-    queue_json: dict,
+    page: object,
     app_name: str,
     now: datetime | None = None,
     title_hold_grace_h: float = 48.0,
@@ -228,10 +228,13 @@ def queue_warnings(
     which the title rule does not produce. It never applies to `trackedDownloadStatus == "error"`. The four remaining
     episodes in that 14-day window were "Not a Custom Format upgrade for existing episode
     file(s)" and keep paging.
+
+    Raises:
+      ValueError: The reply is not a full page, so an item needing review could be missing.
     """
     now = now or datetime.now(timezone.utc)
     offenders = []
-    for item in queue_json.get("records", []):
+    for item in full_records(page, "%s's queue" % app_name):
         status = item.get("trackedDownloadStatus")
         state = item.get("trackedDownloadState")
         messages = item.get("statusMessages") or []
