@@ -1,7 +1,8 @@
 """Whether a time falls inside a window around a weekly UTC instant.
 
-The triage poller and the restart broker import it from /usr/lib/homelab, where the `host-lib`
-component installs it. Both ask whether the mute around the weekly reboot is open. Stdlib only.
+Its importers find it in /usr/lib/homelab, where the `host-lib` component installs it. The triage
+poller and the restart broker ask whether the mute around the weekly reboot is open, and
+timer_slot.py asks whether a weekly timer's slot is. Stdlib only.
 
 Typical usage example:
 

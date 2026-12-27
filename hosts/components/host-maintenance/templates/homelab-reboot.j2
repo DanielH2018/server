@@ -3,13 +3,24 @@
 # homelab-reboot.timer.
 #
 # Usage: homelab-reboot
-# Takes no arguments. It refuses while /run/homelab/validate-failed exists: reconcile writes that
+# Takes no arguments. Outside the slot of homelab-reboot.timer, or on a clock that NTP has not
+# synchronized, it does nothing and exits 0: a clock correction after a power loss starts the timer
+# at any time (timer_slot.py). It exits 1 when it cannot read the timer or the clock.
+#
+# Inside the slot it refuses while /run/homelab/validate-failed exists: reconcile writes that
 # flag when a changed config failed its validation, and a reboot would bring the host up on the
 # config that failed. Otherwise it pings this host's `weekly-reboot-{{ inventory_hostname }}`
 # Healthchecks.io check and schedules the reboot {{ weekly_reboot_shutdown_delay_minutes }}
-# minutes ahead. The reboot happens even when the ping fails. A refusal sends no ping, so the
-# check's deadline pages. Running it by hand reboots the host.
+# minutes ahead. The reboot happens even when the ping fails. A run that does not reboot sends no
+# ping, so the check's deadline pages. To reboot the host by hand, use `systemctl reboot`.
 set -u
+
+"${HOMELAB_LIB_DIR:-/usr/lib/homelab}/timer_slot.py" homelab-reboot.timer
+case $? in
+  0) ;;
+  3) exit 0 ;;
+  *) exit 1 ;;
+esac
 
 # HOMELAB_ROOT prefixes the flag's path, as it does in reconcile. Only the tests set it.
 VALIDATE_FAILED="${HOMELAB_ROOT:-}/run/homelab/validate-failed"

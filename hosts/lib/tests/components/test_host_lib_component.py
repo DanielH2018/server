@@ -130,7 +130,9 @@ def repeated_modules(files: Files) -> set[str]:
     return {name for name in HOSTS_LIB_MODULES if names.count(name) > 1}
 
 
-@pytest.mark.parametrize("host", ["daniel-box", "daniel-server", "daniel-pi"])
+@pytest.mark.parametrize(
+    "host", ["daniel-box", "daniel-server", "daniel-pi", "daniel-pi5"]
+)
 def test_each_host_package_ships_what_its_scripts_import_is_clean(host):
     files = host_mode.render_host(host).files
     assert unresolved(files) == set()

@@ -4,13 +4,15 @@
 # - homelab-apt-autoremove and homelab-dpkg-purge run templates/host-maintenance.sh.j2. It writes the textfile
 #   verdict CheckFailed and CheckNotReporting read.
 # - homelab-reboot pings this host's `weekly-reboot-<host>` Healthchecks.io check, then schedules
-#   the reboot `weekly_reboot_shutdown_delay_minutes` ahead. It refuses while
+#   the reboot `weekly_reboot_shutdown_delay_minutes` ahead. Outside its timer's slot, or on a clock
+#   that NTP has not synchronized, it does nothing (hosts/lib/timer_slot.py). It refuses while
 #   /run/homelab/validate-failed exists, which reconcile writes when a changed config failed its
 #   validation, so a host never reboots into a config that did not validate. A refusal skips the
 #   ping, so the Healthchecks.io deadman pages.
 # - homelab-firmware-update, on a `has_fwupd` host (daniel-box alone), runs the same
 #   wrapper's `firmware-update` job: fwupdmgr refreshes its metadata and stages any update, and the
-#   weekly reboot 30 minutes later commits it. It writes the `firmware-update` textfile.
+#   weekly reboot 30 minutes later commits it. It writes the `firmware-update` textfile. The same
+#   slot check guards the start its timer makes, and never a hand start.
 # - homelab-systemd-units runs templates/systemd-units-check.sh.j2 every 5 minutes. It counts the failed
 #   system units and writes the `systemd-units` textfile the SystemdUnitsFailed and
 #   CheckNotReporting rules read, so a unit with no OnFailure= hook and no verdict
@@ -25,7 +27,10 @@
 # credential `healthchecks_ping_key`, so each host package lists that key.
 #
 # Each unit sets its Environment= explicitly, so it does not depend on a login PATH.
+#
+# A host that lists this component lists `host-lib`, whose weekly_window.py the slot check imports.
 files:
+  - {lib: timer_slot.py, dst: /usr/lib/homelab/timer_slot.py, mode: "0755"}
   - {src: templates/host-maintenance.sh.j2, dst: /usr/lib/homelab/host-maintenance, mode: "0755"}
   - {src: units/homelab-apt-autoremove.service, dst: /usr/lib/systemd/system/homelab-apt-autoremove.service}
   - {src: units/homelab-dpkg-purge.service, dst: /usr/lib/systemd/system/homelab-dpkg-purge.service}

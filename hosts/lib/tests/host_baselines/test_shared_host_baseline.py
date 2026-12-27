@@ -7,13 +7,15 @@ ships stays in that host's module: `test_pi_*`, `test_box_*` and `test_server_*`
 Run: uv run pytest hosts/lib/tests/host_baselines/test_shared_host_baseline.py
 """
 
+import datetime as dt
 import json
 import re
 
 import pytest
-from test_pi_firewall_and_maintenance import _reboot
+from test_pi_firewall_and_maintenance import _reboot, slot_check, slot_of
 
 from lib.estate import REPO_INVENTORY
+from lib.proc_testing import fake_bin, run
 from lib.render_context import render_context
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
@@ -41,6 +43,11 @@ ALLOW_SSH_ROOT_USER = {
     "daniel-pi5": "unset",
     "daniel-box": "no",
     "daniel-server": "no",
+}
+# The jobs besides the reboot that a clock correction must not start, and the host of each.
+SLOT_CHECKED = {
+    "homelab-firmware-update": "daniel-box",
+    "homelab-kernel-upgrade": "daniel-pi",
 }
 HOMELAB_TOOLS = ("uv", "vale", "flux", "dyff")
 
@@ -126,7 +133,7 @@ def test_the_scans_source_the_check_library_and_load_no_credential(hostname, pac
 
 
 def test_the_weekly_reboot_pings_this_hosts_check(hostname, package, tmp_path, context):
-    result, calls = _reboot(package, tmp_path, validate_failed=False)
+    result, calls = _reboot(package, tmp_path)
 
     assert result.returncode == 0, result.stderr
     delay = context["weekly_reboot_shutdown_delay_minutes"]
@@ -135,6 +142,73 @@ def test_the_weekly_reboot_pings_this_hosts_check(hostname, package, tmp_path, c
         f"https://hc-ping.com/fixture-key/weekly-reboot-{hostname}",
         f"shutdown -r +{delay}",
     ]
+
+
+@pytest.mark.parametrize(
+    ("offset", "runs"),
+    [
+        pytest.param(dt.timedelta(seconds=-1), False, id="just-before"),
+        pytest.param(dt.timedelta(minutes=15, seconds=59), True, id="latest-start"),
+        pytest.param(dt.timedelta(minutes=16), False, id="too-late"),
+        pytest.param(dt.timedelta(days=-1), False, id="right-time-wrong-day"),
+        pytest.param(dt.timedelta(hours=12), False, id="right-day-wrong-time"),
+    ],
+)
+def test_the_weekly_reboot_runs_only_inside_its_slot(package, tmp_path, offset, runs):
+    """A correction of the clock after a power loss starts the timer at any time."""
+    at = slot_of(package, "homelab-reboot.timer") + offset
+
+    result, calls = _reboot(package, tmp_path, at=at)
+
+    assert result.returncode == 0, result.stdout
+    assert [call.split()[0] for call in calls] == (["curl", "shutdown"] if runs else [])
+
+
+def test_the_weekly_reboot_trusts_no_clock_ntp_has_not_synchronized(package, tmp_path):
+    """The clock can read a Sunday of months ago, inside the slot, until NTP corrects it."""
+    old_sunday = slot_of(package, "homelab-reboot.timer") - dt.timedelta(weeks=14)
+
+    result, calls = _reboot(package, tmp_path, at=old_sunday, synchronized=False)
+
+    assert result.returncode == 0, result.stdout
+    assert calls == []
+
+
+def test_a_failed_validation_does_not_fail_a_run_outside_the_slot(package, tmp_path):
+    late = slot_of(package, "homelab-reboot.timer") + dt.timedelta(hours=12)
+
+    result, calls = _reboot(package, tmp_path, at=late, validate_failed=True)
+
+    assert result.returncode == 0, result.stdout
+    assert calls == []
+
+
+def test_a_clock_that_cannot_be_read_fails_the_weekly_reboot(package, tmp_path):
+    """A skip would look like the expected end, so the unit must fail."""
+    result, calls = _reboot(package, tmp_path, timedatectl="exit 1\n")
+
+    assert result.returncode == 1, result.stdout
+    assert calls == []
+
+
+@pytest.mark.parametrize("job", sorted(SLOT_CHECKED))
+def test_a_clock_correction_starts_no_firmware_or_kernel_write(job, tmp_path):
+    """The timer's start is refused outside the slot; a hand start names no timer and runs."""
+    package = host_mode.render_host(SLOT_CHECKED[job])
+    timer = f"{job}.timer"
+    unit = _text(package, f"{UNITS}/{job}.service")
+    assert "\nExecCondition=/usr/lib/homelab/timer_slot.py $TRIGGER_UNIT\n" in unit
+    slot = slot_of(package, timer)
+
+    def check(at: dt.datetime, *argv: str) -> int:
+        lib_dir, queries = slot_check(package, tmp_path / f"{at:%H%M}", timer, at)
+        stubs = fake_bin(tmp_path / f"{at:%H%M}" / "bin", **queries)
+        return run([str(lib_dir / "timer_slot.py"), *argv], stub_bin=stubs).returncode
+
+    late = slot + dt.timedelta(hours=1)
+    assert check(slot, timer) == 0
+    assert check(late, timer) == 3
+    assert check(late) == 0
 
 
 @pytest.mark.parametrize(

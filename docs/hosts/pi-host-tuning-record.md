@@ -262,7 +262,8 @@ boot.
   run.
 - `homelab-kernel-upgrade.timer` runs `apt-get install --only-upgrade linux-raspi` on Sunday at
   06:00 UTC, `pi_kernel_upgrade_lead_minutes` (90) before the weekly reboot. The reboot waits for an
-  install that runs late, then boots the new kernel.
+  install that runs late, then boots the new kernel. An install that ends more than 15 minutes
+  after the reboot's slot opens misses it, and the kernel boots a week later.
 - `homelab-apt-autoremove` removes the unused kernels on Sunday at 02:00.
 
 Alertmanager mutes every daniel-pi alert from 06:00 until the `weekly-reboot` mute opens at 07:25. A
