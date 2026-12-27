@@ -50,7 +50,7 @@ def _item(state, status, messages, age_h):
 def test_a_title_hold_inside_the_grace_is_held_in_either_state(
     state, status, messages, age_h
 ):
-    queue = {"records": [_item(state, status, messages, age_h)]}
+    queue = {"totalRecords": 1, "records": [_item(state, status, messages, age_h)]}
     assert queue_warnings(queue, "Sonarr", NOW, GRACE_H) == []
 
 
@@ -61,7 +61,7 @@ def test_a_title_hold_inside_the_grace_is_held_in_either_state(
     age_h=st.floats(min_value=GRACE_H, max_value=24 * 365),
 )
 def test_a_title_hold_past_the_grace_is_flagged(state, status, messages, age_h):
-    queue = {"records": [_item(state, status, messages, age_h)]}
+    queue = {"totalRecords": 1, "records": [_item(state, status, messages, age_h)]}
     assert len(queue_warnings(queue, "Sonarr", NOW, GRACE_H)) == 1
 
 
@@ -76,12 +76,13 @@ def test_a_title_hold_beside_any_other_reason_is_flagged(
     state, messages, other, position, age_h
 ):
     mixed = messages[:position] + [other] + messages[position:]
-    queue = {"records": [_item(state, "warning", mixed, age_h)]}
+    queue = {"totalRecords": 1, "records": [_item(state, "warning", mixed, age_h)]}
     assert len(queue_warnings(queue, "Sonarr", NOW, GRACE_H)) == 1
 
 
 def _flagged_inside_the_grace(item: dict) -> bool:
-    return len(queue_warnings({"records": [item]}, "Sonarr", NOW, GRACE_H)) == 1
+    queue = {"totalRecords": 1, "records": [item]}
+    return len(queue_warnings(queue, "Sonarr", NOW, GRACE_H)) == 1
 
 
 def test_queue_warnings_tba_with_import_failed_still_flagged():

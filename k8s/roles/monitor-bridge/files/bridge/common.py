@@ -156,3 +156,24 @@ def only_title_holds(messages: Iterable[str]) -> bool:
     """
     stripped = [m.strip() for m in messages]
     return bool(stripped) and all(m in SELF_CLEARING_TITLE_HOLDS for m in stripped)
+
+
+def full_records(page: object, what: str) -> list[dict]:
+    """The records of an *arr paged reply that holds every record the app has.
+
+    Args:
+      page: The parsed reply.
+      what: The app and list it came from, such as "Sonarr's queue", for the error message.
+
+    Raises:
+      ValueError: The reply is not a page, or it holds fewer records than the app's total.
+    """
+    records = page.get("records") if isinstance(page, dict) else None
+    total = page.get("totalRecords") if isinstance(page, dict) else None
+    if not isinstance(records, list) or not isinstance(total, int):
+        raise ValueError("%s answered no page of records" % what)
+    if total > len(records):
+        raise ValueError(
+            "%s holds %d records and returned %d" % (what, total, len(records))
+        )
+    return records

@@ -91,7 +91,8 @@ def check_arr_queue(
 
     The QUEUE verdict below is deliberately ungraced: a poisoned release sitting in the queue
     is not a transient, and delaying it is what this check exists to prevent.
-    pageSize=250 mirrors n8n's page cap — ample for a homelab queue.
+    A reply that is not a full page is ungraced too: queue_warnings raises, and the check reads
+    down on that cycle. pageSize=250 is ample for a homelab queue.
 
     The ONE exception to that ungraced queue verdict is Sonarr's self-clearing title hold,
     held for `ARR_TITLE_HOLD_GRACE_H`. It is not a fault waiting to be diagnosed:
@@ -135,7 +136,7 @@ def check_arr_queue(
             return CheckResult(held, note, ["%s unreachable" % app_name])
         offenders.extend(
             queue_warnings(
-                as_object(data, "%s queue" % app_name),
+                data,
                 app_name,
                 now,
                 cfg.ARR_TITLE_HOLD_GRACE_H,

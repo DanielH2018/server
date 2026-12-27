@@ -27,7 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 import lidarr_stalls
-from bridge.common import sanitize
+from bridge.common import full_records, sanitize
 
 APP = "Lidarr"
 FAILED_STATE = "importFailed"
@@ -216,7 +216,7 @@ def failed_imports(page: object) -> list[FailedImport]:
     """
     found: dict[str, FailedImport] = {}
     refused = set()
-    for r in lidarr_stalls.full_records(page, "queue"):
+    for r in full_records(page, "Lidarr's queue"):
         if not r.get("downloadId"):
             continue
         download = r["downloadId"].lower()
@@ -394,7 +394,7 @@ def plan(request: Request, lidarr: tuple[str, str], item: FailedImport) -> Plan:
         % (url, urllib.parse.quote(item.download_id), QUEUE_PAGE_SIZE),
         headers=headers,
     )
-    events = lidarr_stalls.full_records(history, "history")
+    events = full_records(history, "Lidarr's history")
     if any(e.get("eventType") == "trackFileImported" for e in events):
         return Plan(item, DISMISS, "its files were imported")
     albums = [

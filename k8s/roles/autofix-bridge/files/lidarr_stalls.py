@@ -24,6 +24,8 @@ import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from bridge.common import full_records
+
 APP = "Lidarr"
 CATEGORY = "lidarr"
 DEAD_STATES = frozenset({"stalledDL", "metaDL"})
@@ -132,24 +134,6 @@ def parse_torrents(rows: object) -> list[Torrent]:
     ]
 
 
-def full_records(page: object, what: str) -> list[dict]:
-    """The records of one full Lidarr page.
-
-    Raises:
-        ValueError: The answer is not a page, or the page holds fewer records than Lidarr's
-            total.
-    """
-    if not isinstance(page, dict):
-        raise ValueError("Lidarr's %s answered no page" % what)
-    records = page["records"]
-    if page["totalRecords"] > len(records):
-        raise ValueError(
-            "Lidarr's %s holds %d records and returned %d"
-            % (what, page["totalRecords"], len(records))
-        )
-    return records
-
-
 def queue_ids(page: object) -> dict[str, int]:
     """{lowercase info-hash: queue record id} from one page of Lidarr's `queue`.
 
@@ -158,7 +142,7 @@ def queue_ids(page: object) -> dict[str, int]:
     """
     return {
         r["downloadId"].lower(): r["id"]
-        for r in full_records(page, "queue")
+        for r in full_records(page, "Lidarr's queue")
         if r.get("downloadId")
     }
 
