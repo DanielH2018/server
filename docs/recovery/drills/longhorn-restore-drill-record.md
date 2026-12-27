@@ -28,7 +28,7 @@ editing the role.
 ## What the drill is and what it writes (the autonomous-role contract)
 
 The CronJob `longhorn-restore-drill` (`k8s/roles/longhorn-restore-drill/builder.py:cronjob`) runs
-`templates/longhorn-restore-drill.sh.j2` from the script ConfigMap at 02:10 and 04:10 UTC. Each
+`templates/longhorn-restore-drill.sh.j2` from the script ConfigMap at 12:10 and 14:10 UTC. Each
 run restores the newest backup of ONE volume into a NEW volume, mounts it in a throwaway pod,
 checks the data is real, and tears everything down.
 
@@ -51,7 +51,7 @@ checks the data is real, and tears everything down.
   `tests/longhorn/test_longhorn_restore_drill_deadline.py::test_the_deadline_clears_the_restore_timeout_plus_the_probe_bound`.
 - **Hand runs are operator-only.** The agent's kubeconfig cannot create a Job. The plain and the
   pinned form are in `docs/hosts/k3s-node-plane-crons-and-incidents.md`, and both run outside the
-  02:10 and 04:10 UTC slots. A pinned run stamps `success.<pvc>` and not `last-success`.
+  12:10 and 14:10 UTC slots. A pinned run stamps `success.<pvc>` and not `last-success`.
 - **Next-run review.** Before widening scope, read the last week of pod logs for the retries
   and the `FAIL:` lines.
 
@@ -88,7 +88,7 @@ checks the data is real, and tears everything down.
   only when the API server receives the policy. To check that, run a server-side dry run as the
   drill's ServiceAccount, which is operator-only.
 
-## A SIGKILL leaves leftovers; a stuck one blocks every nightly drill
+## A SIGKILL leaves leftovers; a stuck one blocks every scheduled drill
 
 - **The next run sweeps what a SIGKILL leaves.** A TERM pending while bash parses a `$(` runs no
   trap, so SIGKILL skips `cleanup`. Bash offers no setting that closes this race, and an OOM kill
@@ -96,7 +96,7 @@ checks the data is real, and tears everything down.
   it reads the candidates, and logs a `SWEPT:` line. A delete that fails or outlasts
   `longhorn_restore_drill_delete_timeout_seconds` fails the run and keeps the Volume, which is how
   the next run finds the leftover again. A stuck leftover, such as a pod Terminating on a lost node,
-  therefore blocks every nightly drill and the stamps it refreshes, with a `FAIL:` line each night,
+  therefore blocks every scheduled drill and the stamps it refreshes, with a `FAIL:` line each run,
   until check 7 reports `last-success` as stale. A younger Volume stays, because it can belong to a
   live hand run. The sweep deletes no Backup, because the drill creates its Volume in the
   `no-backup` group and a leftover is never backed up. Longhorn's label rule would otherwise put
@@ -117,6 +117,35 @@ checks the data is real, and tears everything down.
   `tests/longhorn/test_longhorn_restore_drill_empty_waiver.py::test_an_undeclared_volume_that_restores_empty_fails_and_stamps_nothing`,
   `tests/longhorn/test_longhorn_restore_drill_empty_waiver.py::test_a_filled_declared_volume_fails_and_stamps_nothing`,
   `tests/longhorn/test_longhorn_restore_drill_retry.py::test_a_retry_already_spent_leaves_the_rotation_alone`.
+
+## The drill never spends the B2 download cap a weekly backup needs
+
+- **Both slots follow the day's backup jobs.** On 2026-12-27 the drill restored `karakeep-data` at
+  02:10 UTC and `livesync-data` at 04:10 UTC, both from B2. Together they spent B2's daily download
+  cap, and `weekly-backup-d0` then failed on all three of its volumes at 04:30. The cap counts per
+  UTC day, so a drill that starts after the backup jobs cannot take it from them. The slots also
+  miss the trim, the Sunday reboots and the k3s restart window. ENFORCED:
+  `tests/longhorn/test_longhorn_restore_drill.py::test_both_drill_slots_follow_the_days_backup_jobs_and_clear_each_other`.
+- **A budget bounds the day's B2 restores.**
+  `k8s/roles/longhorn-restore-drill/defaults/main.yml:k3s_longhorn_restore_drill_b2_daily_budget_bytes`
+  holds it, with what it was measured from. The drill counts each backup's `status.size`, which is
+  uncompressed and so is the most a restore can download. The two days it was measured from:
+  `jellyfin-config` alone, a 2,736 MiB backup, received 1.31 GB and passed. `karakeep-data` and
+  `livesync-data`, 2,800 and 656 MiB, received 1.78 GB and spent the cap. The day's first B2 restore may be any
+  volume, so `karakeep-data` and `jellyfin-config` keep their turn. After it, a run takes the
+  least recently tried volume that is on R2 or still fits. ENFORCED:
+  `tests/longhorn/test_longhorn_restore_drill_b2_budget.py::test_the_second_run_of_a_day_restores_only_what_the_budget_leaves`,
+  `tests/longhorn/test_longhorn_restore_drill_b2_budget_properties.py::test_no_second_b2_restore_of_a_day_passes_the_budget_and_nothing_is_kept_out_for_good`.
+- **A B2 restore that did not pass closes B2 until the next UTC day**, because it may have met the
+  cap. Its one retry waits for that day. ENFORCED:
+  `tests/longhorn/test_longhorn_restore_drill_b2_budget.py::test_a_restore_that_failed_today_waits_for_the_next_day_to_be_retried`.
+- **A refusal by B2 reads as a refusal.** The restore wait reads Longhorn's `FailedRestore` events
+  on the Volume and stops at the first one that names a cap or a missing `volume.cfg`. The `FAIL:`
+  line says the backup was `NOT TESTED`, and the run leaves `failing.<pvc>` as it was, so
+  `LonghornRestoreTestFailed` does not page. Longhorn reports any error on `volume.cfg` as a missing
+  file, so the drill cannot tell a spent cap from a lost file. The volume's next weekly backup fails
+  when the file is lost, and the backup checks page that. ENFORCED:
+  `tests/longhorn/test_longhorn_restore_drill_b2_budget.py::test_a_refused_retry_says_so_and_is_not_recorded_as_a_failed_restore`.
 
 ## The schedule is the post-deploy gate; no gate Job runs a restore
 

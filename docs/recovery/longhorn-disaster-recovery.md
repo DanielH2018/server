@@ -200,8 +200,9 @@ the per-volume map and each exclusion's rationale:
    again, and the storm ratchet is documented in
    [`b2-transaction-cap-monitoring-gaps.md`](../archive/b2-transaction-cap-monitoring-gaps.md).
 
-   **A cap denial does NOT surface as a 403 here.** The denied metadata GET arrives as
-   `cannot find volume.cfg in backupstore` — which reads exactly like the backup is
+   **A cap denial does NOT surface as a 403 here.** B2 has a daily cap on download bandwidth and one
+   on Class B transactions, and either one refuses every read. The denied metadata read arrives as
+   `cannot find backupstore/volumes/…/volume.cfg in backupstore` — which reads exactly like the backup is
    missing, that is, like data loss, at the worst possible moment. That is what the first
    drill hit (below). If you see it, check the caps in the B2 console **before**
    concluding anything about the backup: stop, blank the target (a
@@ -379,7 +380,7 @@ files.
 **Every step that writes is operator-only.** It needs the k3s admin kubeconfig, so each command
 runs as `sudo k3s kubectl`. The read-only steps use plain `kubectl` and are safe for anyone.
 
-**Neither procedure has been drilled against a live app.** The nightly restore drill
+**Neither procedure has been drilled against a live app.** The daily restore drill
 (*Assurance gap* below) runs the restore into a throwaway volume, so the Volume spec here is
 the drill's (`k8s/roles/longhorn-restore-drill/templates/longhorn-restore-drill.sh.j2`). The
 suspend, the rebind under the claim's name, the resume and the file copy have never run.
@@ -483,7 +484,7 @@ The steps, all operator-only:
     ```
 
 1. Restore the backup into a new volume. Name it `recover-<pvc>`, never `restore-drill-<pvc>`:
-    the nightly drill deletes every object with that prefix. Copy the size, the block size
+    the daily drill deletes every object with that prefix. Copy the size, the block size
     and the target from *Find the volume and the backup*. Copy the source volume's
     `recurring-job-group.longhorn.io/*` labels too, and never the drill's `no-backup` label,
     which puts the volume in no backup job. Leave `numberOfReplicas` out, so the
@@ -587,14 +588,14 @@ The steps, all operator-only:
     the data in the app itself.
 1. Within the hour, the `longhorn-reconcile` CronJob sets the restored volume's group labels
     and backup target from its claim. The command under *Two targets* shows the result. The
-    nightly drill adds the volume to its rotation under the new name.
+    daily drill adds the volume to its rotation under the new name.
 1. Once the app is verified, delete the damaged volume. Delete its `Released` PV with
     `sudo k3s kubectl delete pv <vol>`, then the Longhorn volume `<vol>` in the Longhorn UI.
     Until then, the old data and the snapshot from step 1 stay recoverable.
 
 ### Recovering one file
 
-This procedure restores into a throwaway volume, as the nightly drill does, and copies the file
+This procedure restores into a throwaway volume, as the daily drill does, and copies the file
 out. The live claim stays bound and the app keeps running until you copy the file back. Every
 step that writes is operator-only.
 
@@ -861,18 +862,19 @@ kernel session.
 
 ## Assurance gap (known, narrowing)
 
-Backups are verified to *complete* (the backup-plane heartbeat) and to *restore*, one volume
-per night, rotating over the whole backup set. What the tiers do not give you is
-simultaneity. See the nightly drill below for what the fleet-wide claim actually is.
+Backups are verified to *complete* (the backup-plane heartbeat) and to *restore*, two volumes
+a day, rotating over the whole backup set. What the tiers do not give you is
+simultaneity. See the daily drill below for what the fleet-wide claim actually is.
 
 The first restore drill (2026-08-15, `traefik-acme`) failed on a B2 Class-B cap, not on the
 data, and the cap surfaced as `cannot find volume.cfg in backupstore` (step 3). The retry on
 2026-08-16 passed. A restore `Volume` CR needs `spec.backupTargetName`, or it resolves
 against the volume's default target.
 
-**Scheduled since 2026-08-19; nightly and rotating since 2026-08-20.**
+**Scheduled since 2026-08-19; daily and rotating since 2026-08-20.**
 The CronJob `longhorn-restore-drill` in `homelab` (`k8s/roles/longhorn-restore-drill/`,
-script `longhorn-restore-drill.sh.j2`) is scheduled for 02:10 and 04:10 UTC every night. Each run restores the
+script `longhorn-restore-drill.sh.j2`) is scheduled for 12:10 and 14:10 UTC every day, after
+that day's backup jobs. Each run restores the
 newest backup of ONE volume into a throwaway volume,
 checks the restored filesystem has files and clears a byte floor, then tears everything down. It
 resolves the backup, volume and size from the cluster — the hand-run version pinned all three, and
@@ -881,27 +883,34 @@ a pinned backup ID dies the day retention deletes it.
 **Which volume rotates.** Candidates are every volume carrying a
 `recurring-job-group.longhorn.io/*` label other than `no-backup` — the same selector check 4 uses,
 and the only one that cannot drift from what the RecurringJobs really select. Each run drills
-the least-recently-*attempted* candidate, so a full cycle takes one night per two candidates.
+the least-recently-*attempted* candidate that the day's B2 budget allows, so a full cycle takes
+about one day per two candidates.
 The drill writes the candidates to the `candidates` key of the ConfigMap
 `longhorn-restore-drill-stamps`, one per line, so half that key's line count is the cycle length
-in nights. Ordering by attempt rather than by success
+in days. Ordering by attempt rather than by success
 is deliberate: a volume that fails every drill would otherwise stay the least-recently succeeded
-forever, be picked every night, and starve every other candidate.
+forever, be picked every run, and starve every other candidate.
 
 A candidate with no Completed backup is skipped rather than failed — check 4 already pages
 per-volume for that, and failing here would burn a rotation slot re-reporting it.
 
 The rotation covers **both targets**. The drill was pinned to a B2 volume until 2026-08-20,
 because B2 is the store under a transaction cap and drilling an R2 volume proves Cloudflare
-instead. That still holds per-night, and stops mattering once every volume comes up in turn: each
-target is proven on the nights its own volumes are drilled. R2 restores are free (10M Class B per
+instead. That still holds for each run, and stops mattering once every volume comes up in turn: each
+target is proven on the days its own volumes are drilled. R2 restores are free (10M Class B per
 month, zero egress), and the 16 MiB block change of 2026-08-19 cut B2's per-restore cost eightfold
 — a whole cycle now costs less than one day's measured baseline Class B spend.
+
+**B2's daily download cap does bound the drill.** On 2026-12-27 two B2 restores before 04:30 UTC
+spent it, and that day's weekly backup failed. A drill therefore runs only after the day's backup
+jobs, and `k3s_longhorn_restore_drill_b2_daily_budget_bytes` limits what one UTC day restores from
+B2 (`docs/recovery/drills/longhorn-restore-drill-record.md`, *The drill never spends the B2 download
+cap a weekly backup needs*).
 
 **Checks 7, 8 and 13 of the backup heartbeat watch it**, and they answer different questions. Check 7
 is liveness: the drill writes the ConfigMap's `last-success` key only after its data
 assertions pass, and check 7 pages when that stamp is missing, unparseable, or older than
-`k3s_longhorn_restore_drill_max_age_days` (3 — two tolerated bad nights). It fails closed: a drill
+`k3s_longhorn_restore_drill_max_age_days` (3 — two tolerated bad days). It fails closed: a drill
 that has never run is reported, not skipped.
 
 Check 8 is coverage, and rotation is what made it necessary — a green check 7 now means one
@@ -962,7 +971,7 @@ coverage window passes instead of skipping it. Check 8 also pages at once when t
 list is non-empty and no candidate has a seen entry, because that means the drill's state did
 not persist.
 
-What is still not covered: each night proves two volumes, so at any moment the fleet-wide claim is
+What is still not covered: each day proves two volumes, so at any moment the fleet-wide claim is
 "every volume restored within the last cycle," not "every volume restores right now." A full-cluster restore is also still rationed: at 16 MiB blocks
 (set 2026-08-19) new volumes cost ~8x less to restore, but existing volumes remain at 2 MiB until
 recreated. Lean on the 7-day hidden-version window (`daysFromHidingToDeleting: 7` on the bucket)
@@ -979,8 +988,9 @@ neither does a third failure. A volume that leaves the drill's candidates clears
 oversize, no-PVC and tier checks report that volume.
 
 1. Read the reason: `probe.py loki-query '{container="longhorn-restore-drill"} |= "FAIL"'`.
-2. If the backup store refused the read, the data may be good. `cannot find volume.cfg in
-   backupstore` is how B2 at its daily cap reads. Fix the store first, then go to step 4.
+2. If the backup store refused the read, the data may be good. The drill recognises B2's refusal,
+   writes `NOT TESTED` in its `FAIL:` line and does not raise this alert for it. A read refused in
+   another way still can. Fix the store first, then go to step 4.
 3. If the restored data is bad, find out whether the live volume is bad too. If the live volume is
    good, take a backup of it with `backupMode: full`, which is **operator-only**. An ordinary
    backup skips every block the store already holds, the damaged one included. If the live volume
