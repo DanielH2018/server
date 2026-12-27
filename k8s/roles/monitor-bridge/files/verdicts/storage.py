@@ -59,20 +59,37 @@ R2_CLASS_B_ACTIONS = frozenset(
 R2_FREE_ACTIONS = frozenset({"DeleteObject", "DeleteBucket", "AbortMultipartUpload"})
 
 
-def b2_sum_versions(pages: list[dict]) -> tuple[int, int]:
-    """(total_bytes, version_count) over an iterable of b2_list_file_versions payloads.
+class B2Usage(NamedTuple):
+    """What a bucket's version listing adds up to.
 
-    Sums `contentLength` across ALL versions, including hidden ones and the unfinished large-file
-    parts that a plain object listing omits — those bill as stored bytes, and omitting them is the
-    specific way this number reads lower than the invoice.
+    Attributes:
+      total_bytes: Bytes summed across every version. It leaves out the parts of unfinished large
+        uploads, which B2 bills but lists at length 0.
+      versions: How many versions the listing holds, unfinished uploads included.
+      unfinished: How many of them are unfinished large uploads.
+    """
+
+    total_bytes: int
+    versions: int
+    unfinished: int
+
+
+def b2_sum_versions(pages: list[dict]) -> B2Usage:
+    """The usage over an iterable of b2_list_file_versions payloads.
+
+    Sums `contentLength` across ALL versions, including the hidden ones that a plain object
+    listing omits and B2 bills. An unfinished large upload is a `start` entry, which B2 lists with
+    `contentLength` 0, so it is counted and not sized. Reading its bytes takes one `b2_list_parts`
+    call per upload.
 
     Raises:
       RuntimeError: A page has no `files` list. An empty list is valid.
       ValueError: A version carries neither `contentLength` nor `size`. An explicit 0 is valid,
-        because B2 lists a hide marker with one.
+        because B2 lists a hide marker and an unfinished upload with one.
     """
     total = 0
     count = 0
+    unfinished = 0
     for page in pages:
         files: list[dict] = as_object_list(page.get("files"), "B2 listing files")
         for f in files:
@@ -83,12 +100,13 @@ def b2_sum_versions(pages: list[dict]) -> tuple[int, int]:
                 raise ValueError("B2 listed a file version with no length")
             total += int(size)
             count += 1
-    return total, count
+            if f.get("action") == "start":
+                unfinished += 1
+    return B2Usage(total, count, unfinished)
 
 
 def b2_storage_verdict(
-    used_bytes: float,
-    versions: int,
+    usage: B2Usage,
     truncated: bool,
     cap: float,
     max_pct: float,
@@ -97,8 +115,7 @@ def b2_storage_verdict(
     """(ok, msg) for B2 storage headroom against the free-tier cap.
 
     Args:
-      used_bytes: Bytes summed across every file version in the bucket.
-      versions: How many file versions that sum covered.
+      usage: The bucket's summed version listing.
       truncated: Whether the listing hit its page cap before the cursor cleared.
       cap: The free-tier byte allowance. 0 or absent means "not configured", reported as a fault.
       max_pct: The percentage of `cap` this check tolerates.
@@ -106,12 +123,16 @@ def b2_storage_verdict(
     """
     if not cap:
         return CheckResult(False, "B2 storage cap not configured", ["cap unset"])
-    pct = 100.0 * used_bytes / cap
-    detail = "%.2f GB of %.0f GB (%.0f%%), %d versions" % (
-        used_bytes / 1000**3,
-        cap / 1000**3,
-        pct,
-        versions,
+    pct = 100.0 * usage.total_bytes / cap
+    detail = (
+        "%.2f GB of %.0f GB (%.0f%%), %d versions, %d unfinished uploads not sized"
+        % (
+            usage.total_bytes / 1000**3,
+            cap / 1000**3,
+            pct,
+            usage.versions,
+            usage.unfinished,
+        )
     )
     if truncated:
         # A truncated walk is a failure: under-reporting is the dangerous direction.

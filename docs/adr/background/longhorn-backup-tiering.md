@@ -231,7 +231,7 @@ allows deleting a hidden version before the lifecycle rule removes it.
 `scripts/backup/purge_hidden_versions.py` deletes every version of each Longhorn name whose current
 version is a hide marker. A hidden block is still under its [Locked Backup Buckets](../0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) governance retention for
 up to 7 days, so the delete bypasses it, and only the operator's master key holds
-`bypassGovernance`. A purged prune cannot be undone. The dry run splits the billed total
+`bypassGovernance`. A purged prune cannot be undone. The dry run splits the listed total
 into current, hidden, superseded and outside-the-prefix bytes, so it shows whether a purge
 brings the bucket under the 80% line before anything is deleted.
 

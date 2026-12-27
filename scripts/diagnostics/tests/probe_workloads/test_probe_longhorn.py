@@ -70,6 +70,20 @@ def test_b2_longhorn_lines_exits_on_a_b2_error_rather_than_returning_a_partial_l
         b2_api.b2_longhorn_lines("k", "s", "bucket", _transport=fake)
 
 
+def test_b2_longhorn_lines_exits_on_an_object_with_no_length_and_lists_a_zero():
+    empty = {"fileName": "longhorn/empty.cfg", "contentLength": 0}
+    pages = iter([AUTH, {"files": [empty]}])
+    assert b2_api.b2_longhorn_lines(
+        "k", "s", "bucket", _transport=lambda *_args: next(pages)
+    ) == ["empty.cfg;0"]
+
+    pages = iter([AUTH, {"files": [empty, {"fileName": "longhorn/a.blk"}]}])
+    with pytest.raises(SystemExit, match=r"longhorn/a\.blk with no length"):
+        b2_api.b2_longhorn_lines(
+            "k", "s", "bucket", _transport=lambda *_args: next(pages)
+        )
+
+
 def test_parse_longhorn_listing_separates_data_from_metadata():
     vols = b2_api.parse_longhorn_listing(LSF)
     assert vols["pvc-authelia"]["blocks"] == 2

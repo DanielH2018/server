@@ -94,7 +94,10 @@ internals page lists which checks each gate suppresses.
 - **`b2_storage`** sizes the B2 bucket the `B2_PROBE_*` key is scoped to
   (`files/checks/b2.py:check_b2_storage`).
   - **Down** past `B2_STORAGE_MAX_PCT` (80) of `B2_STORAGE_CAP_BYTES` (10 GB). It sums every file
-    version, hidden ones and unfinished large files included, because B2 bills them.
+    version, hidden ones included, because B2 bills them.
+  - **Limit:** the sum leaves out unfinished large uploads, so it can read lower than the bill. B2
+    bills their parts but lists each upload with a length of 0. The message names how many there
+    are. Reading their bytes takes one `b2_list_parts` call per upload.
   - **Also down** when the listing hits `B2_STORAGE_MAX_PAGES` (50), since the total is then only a
     floor, when the key has no `bucketId`, and when a page has no `files` list or a
     listed version has no length.

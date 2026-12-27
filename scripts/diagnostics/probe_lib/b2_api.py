@@ -10,7 +10,7 @@ from collections.abc import Iterable, Mapping
 
 from lib.observability import DEFAULT_TIMEOUT, Unreadable
 
-from lib.b2 import B2Error, B2Session, Transport, http_json
+from lib.b2 import B2Error, B2Session, Transport, file_length, http_json
 from lib.longhorn_lib import longhorn_backups
 
 LONGHORN_PREFIX = "longhorn"
@@ -34,7 +34,7 @@ def b2_longhorn_lines(
 
     A B2 error on any call exits with B2's message rather than returning what was listed so
     far: a listing cut short by `transaction_cap_exceeded` would otherwise read as a store
-    holding fewer blocks than it does.
+    holding fewer blocks than it does. An object listed with no length exits the same way.
     """
     strip = prefix.rstrip("/") + "/"
     try:
@@ -43,17 +43,12 @@ def b2_longhorn_lines(
         )
         if not session.bucket_id:
             session.lookup_bucket(bucket)
-        files = session.list_files(strip)
+        return [
+            f"{entry.get('fileName', '').removeprefix(strip)};{file_length(entry)}"
+            for entry in session.list_files(strip)
+        ]
     except B2Error as exc:
         raise Unreadable(f"B2 request failed: {exc}") from None
-
-    lines = []
-    for entry in files:
-        name = entry.get("fileName", "")
-        if name.startswith(strip):
-            name = name[len(strip) :]
-        lines.append(f"{name};{entry.get('contentLength', 0)}")
-    return lines
 
 
 def parse_longhorn_listing(lines: Iterable[str]) -> dict[str, dict[str, int]]:
@@ -81,13 +76,9 @@ def parse_longhorn_listing(lines: Iterable[str]) -> dict[str, dict[str, int]]:
         if len(parts) < i + 4:  # volumes/<aa>/<bb>/<volume>/...
             continue
         v = vols.setdefault(parts[i + 3], {"blocks": 0, "block_bytes": 0, "cfgs": 0})
-        try:
-            nbytes = int(size)
-        except ValueError:
-            nbytes = 0
         if path.endswith(".blk"):
             v["blocks"] += 1
-            v["block_bytes"] += nbytes
+            v["block_bytes"] += int(size)
         elif path.endswith(".cfg"):
             v["cfgs"] += 1
     return vols

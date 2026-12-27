@@ -145,8 +145,8 @@ def io_config(
         # The TTL for a failure that never reached B2 is one INTERVAL, not B2_PROBE_INTERVAL_S: a
         # connection that never landed costs no transaction, so the next cycle re-probes.
         B2_TRANSPORT_RETRY_S=_num("B2_TRANSPORT_RETRY_S"),
-        # Listing versions is the only way to see the real number: hidden and unfinished versions
-        # bill as stored bytes but do not appear in a plain object listing.
+        # Listing versions is the only way to see hidden versions, which bill as stored bytes but
+        # do not appear in a plain object listing. Unfinished uploads bill too, and list at 0 bytes.
         B2_STORAGE_CAP_BYTES=_num("B2_STORAGE_CAP_BYTES", str(10 * 1000**3)),
         B2_STORAGE_MAX_PCT=_num("B2_STORAGE_MAX_PCT"),
         # Daily, because a full listing costs one Class C call per 1000 versions and a budget guard

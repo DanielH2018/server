@@ -102,11 +102,9 @@ def check_b2_storage(
                 "B2 key is not bucket-scoped (no bucketId) — cannot size a bucket"
             )
         pages, truncated = b2_list_versions(cfg, src, api_url, token, bucket_id)
-        used, versions = b2_sum_versions(pages)
         result = CheckResult.of(
             b2_storage_verdict(
-                used,
-                versions,
+                b2_sum_versions(pages),
                 truncated,
                 cfg.B2_STORAGE_CAP_BYTES,
                 cfg.B2_STORAGE_MAX_PCT,
