@@ -211,7 +211,7 @@ the caps or the schedule cannot quietly widen it.
   `renovate-agent.prom` verdict, written only on exit 0 to node_exporter's textfile directory
   from a root-run `ExecStartPost`: the agent's own user has no write there and must
   not gain it. `CheckNotReporting` reads it, and `RenovateAgentLandsNothing` fires after 14
-  sessions in a row that landed no PR of this repo; a dotfiles landing does not reset the count. `docs/repo/renovate/renovate-agent-bounds-and-digest.md`
+  sessions in a row that had an open PR of this repo and landed none; a dotfiles landing does not reset the count. `docs/repo/renovate/renovate-agent-bounds-and-digest.md`
   has the full delta vocabulary, the crash path, and why a `permission denials:` line is the one
   to act on.
   A digest the host could not deliver waits in `<STATE_DIR>/discord-spool/` and goes out,

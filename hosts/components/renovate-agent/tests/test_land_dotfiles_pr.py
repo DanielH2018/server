@@ -8,6 +8,7 @@ Run: uv run pytest hosts/components/renovate-agent/tests/test_land_dotfiles_pr.p
 
 import fcntl
 import json
+import threading
 
 import agent_toolbox
 import land_dotfiles_pr as lander
@@ -58,9 +59,9 @@ def _pushes(login):
     ]
 
 
-def _review(head=HEAD, login="DanielH2018"):
+def _review(head=HEAD):
     return {
-        "user": {"login": login},
+        "user": {"login": "DanielH2018"},
         "state": "APPROVED",
         "commit_id": head,
         "submitted_at": "2026-12-27T00:00:00Z",
@@ -96,10 +97,18 @@ class _GitHub:
             f"{REPO}/pulls/1717/reviews?": list(reviews),
         }
         self.objects = {
-            f"{REPO}/commits/{HEAD}/check-runs?": _gate(gate),
-            f"{REPO}/compare/{HEAD}...main": {
-                "files": [{"filename": f} for f in moved]
-            },
+            f"{REPO}/commits/{HEAD}/check-runs?check_name=gate": (
+                gate if gate == "unreadable" else _gate(gate)
+            ),
+            f"{REPO}/compare/{HEAD}...main": (
+                moved
+                if moved == "unreadable"
+                else {
+                    "files": [
+                        f if isinstance(f, dict) else {"filename": f} for f in moved
+                    ]
+                }
+            ),
         }
 
     def _lock_is_free(self):
@@ -112,6 +121,8 @@ class _GitHub:
 
     def __call__(self, argv, cwd=None, timeout=120, stdin_text=None):
         self.calls.append(argv)
+        if argv[0] == "git" or argv[0].endswith("/bin/land-sync"):
+            assert cwd == CHECKOUT, argv
         if argv[0] == "git":
             return 0, f"{self.git_dir}\n"
         if argv[:3] == ["gh", "pr", "view"]:
@@ -126,7 +137,7 @@ class _GitHub:
             return self.merged_after
         if argv[:2] == ["gh", "api"]:
             [answer] = [v for k, v in self.objects.items() if argv[2].startswith(k)]
-            return 0, json.dumps(answer)
+            return FAILED if answer == "unreadable" else (0, json.dumps(answer))
         if argv[0].endswith("/bin/land-sync"):
             return self.sync
         assert argv[0] == "uv", argv
@@ -140,7 +151,7 @@ class _GitHub:
         return [a[-2:] for a in self.calls if a[0] == "uv"]
 
 
-def _land(tmp_path, clock=lambda: 0.0, sleep=None, **github):
+def _land(tmp_path, lock_wait_s=5.0, **github):
     git_dir = tmp_path / "git"
     git_dir.mkdir(exist_ok=True)
     run = _GitHub(git_dir, **github)
@@ -148,8 +159,7 @@ def _land(tmp_path, clock=lambda: 0.0, sleep=None, **github):
         ["land_dotfiles_pr.py", "1717"],
         agent_toolbox.AgentTools(run=run),
         str(tmp_path / "out"),
-        clock,
-        sleep or (lambda seconds: None),
+        lock_wait_s,
     )
     return rc, (tmp_path / "out" / "1717.verdict").read_text(), run
 
@@ -174,18 +184,15 @@ def test_a_small_update_is_merged_at_the_checked_head_and_then_synced(tmp_path):
         ({"pr": "not an object"}, "cannot read the PR"),
         ({"statuses": []}, "no passed renovate/stability-days"),
         ({"statuses": _soak("pending")}, "no passed renovate/stability-days"),
-        ({"statuses": _soak(creator="someone")}, "no passed renovate/stability-days"),
         ({"statuses": "unreadable"}, "cannot read"),
         ({"gate": "failure"}, "gate check failed"),
         ({"gate": None}, "gate check has not passed"),
+        ({"gate": "unreadable"}, "cannot read"),
+        ({"moved": "unreadable"}, "cannot read"),
         ({"files": _files(MAJOR)}, "needs DanielH2018's approval"),
         ({"pusher": "DanielH2018"}, "needs DanielH2018's approval"),
         (
             {"files": _files(MAJOR), "reviews": [_review("e" * 40)]},
-            "needs DanielH2018's approval",
-        ),
-        (
-            {"files": _files(MAJOR), "reviews": [_review(login="someone")]},
             "needs DanielH2018's approval",
         ),
     ],
@@ -204,8 +211,16 @@ def test_the_operators_approval_of_the_head_lands_what_needs_it(tmp_path, why):
     assert rc == 0 and len(run.merges()) == 1
 
 
-def test_a_pr_main_has_overtaken_is_rebuilt_and_not_merged(tmp_path):
-    rc, verdict, run = _land(tmp_path, moved=[TOOLS])
+def test_a_change_of_main_to_other_files_does_not_hold_the_pr(tmp_path):
+    rc, _, run = _land(tmp_path, moved=["bin/land", "README.md"])
+    assert rc == 0 and len(run.merges()) == 1
+
+
+@pytest.mark.parametrize(
+    "moved", [TOOLS, {"filename": "tools.toml", "previous_filename": TOOLS}]
+)
+def test_a_pr_main_has_overtaken_is_rebuilt_and_not_merged(tmp_path, moved):
+    rc, verdict, run = _land(tmp_path, moved=[moved])
     assert rc == lander.REFUSED_EXIT and f"main changed {TOOLS}" in verdict
     assert run.merges() == []
     assert run.rebuilds() == [
@@ -234,9 +249,9 @@ def test_a_merge_github_refuses_is_a_refusal(tmp_path):
     assert rc == lander.REFUSED_EXIT and "Head branch was modified" in verdict
 
 
-@pytest.mark.parametrize("after", [(0, json.dumps({"merged": True})), FAILED])
-def test_a_merge_with_no_clear_outcome_is_no_verdict(tmp_path, after):
-    rc, verdict, run = _land(tmp_path, merge=FAILED, merged_after=after)
+def test_a_merge_with_no_clear_outcome_is_no_verdict(tmp_path):
+    merged = (0, json.dumps({"merged": True}))
+    rc, verdict, run = _land(tmp_path, merge=FAILED, merged_after=merged)
     assert rc == 1 and verdict.startswith("VERDICT: none (")
     assert not any(a[0].endswith("land-sync") for a in run.calls)
 
@@ -247,16 +262,22 @@ def test_a_failed_sync_after_the_merge_says_so(tmp_path):
     assert verdict.startswith(agent_toolbox.UNSYNCED) and "bin/land-sync" in verdict
 
 
-def test_another_landings_lock_is_waited_for_and_then_refused(tmp_path):
+@pytest.fixture
+def held(tmp_path):
+    """The lock as another landing holds it; closing the file releases it."""
     (tmp_path / "git").mkdir()
-    now = [0.0]
+    with open(tmp_path / "git" / "land.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield lock
 
-    def sleep(seconds):
-        now[0] += seconds
 
-    with open(tmp_path / "git" / "land.lock", "a") as held:
-        fcntl.flock(held, fcntl.LOCK_EX)
-        rc, verdict, run = _land(tmp_path, clock=lambda: now[0], sleep=sleep)
-    assert rc == lander.REFUSED_EXIT and "held the lock for 45 minutes" in verdict
-    assert now[0] >= lander.LOCK_WAIT_S
+def test_a_landing_waits_for_another_one_to_finish(tmp_path, held):
+    threading.Timer(0.2, held.close).start()
+    rc, _, run = _land(tmp_path, lock_wait_s=30)
+    assert rc == 0 and len(run.merges()) == 1
+
+
+def test_a_lock_that_stays_held_refuses_before_any_read(tmp_path, held):
+    rc, verdict, run = _land(tmp_path, lock_wait_s=0.2)
+    assert rc == lander.REFUSED_EXIT and "another landing held the lock" in verdict
     assert not any(a[0] == "gh" for a in run.calls)

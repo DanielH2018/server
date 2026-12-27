@@ -38,9 +38,9 @@ for an argument that is not a PR number.
 import fcntl
 import json
 import os
+import signal
 import sys
-import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
 from urllib.parse import quote
 
@@ -70,7 +70,6 @@ GATE = "gate"
 RESULTS_DIR = LANDERS[DOTFILES].verdict_dir
 # `bin/land` holds the lock while CI runs on its head, for up to 30 minutes.
 LOCK_WAIT_S = 2700
-LOCK_POLL_S = 5
 # `bin/land-sync` waits for a bench to end.
 SYNC_TIMEOUT_S = 900
 # GitHub's compare lists at most this many files, so a longer change may hide one.
@@ -82,35 +81,33 @@ class Refusal(Exception):
 
 
 @contextmanager
-def landing_lock(
-    checkout: str,
-    tools: AgentTools,
-    clock: Callable[[], float],
-    sleep: Callable[[float], None],
-) -> Iterator[None]:
+def landing_lock(checkout: str, tools: AgentTools, wait_s: float) -> Iterator[None]:
     """Hold the lock `bin/land` takes, the one landing at a time across every worktree.
 
+    It blocks in the kernel's queue rather than polling, because `bin/land` blocks there too and a
+    poll would lose to every waiting landing. No child inherits the lock: Python opens files
+    close-on-exec.
+
     Raises:
-        Refusal: the lock's directory is unreadable, or the lock was held for `LOCK_WAIT_S`.
+        Refusal: the lock's directory is unreadable, or the lock was held for `wait_s`.
     """
     rc, out = tools.run(
         ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=checkout
     )
     if rc != 0:
         raise Refusal(f"cannot find the lock of {checkout}")
+
+    def give_up(_signum: int, _frame: object) -> None:
+        raise Refusal(f"another landing held the lock for {wait_s / 60:.0f} minutes")
+
     with open(os.path.join(out.strip(), "land.lock"), "a") as lock:
-        give_up = clock() + LOCK_WAIT_S
-        while True:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if clock() >= give_up:
-                    minutes = LOCK_WAIT_S // 60
-                    raise Refusal(
-                        f"another landing held the lock for {minutes} minutes"
-                    ) from None
-                sleep(LOCK_POLL_S)
+        handler = signal.signal(signal.SIGALRM, give_up)
+        signal.setitimer(signal.ITIMER_REAL, wait_s)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, handler)
         yield
 
 
@@ -241,8 +238,7 @@ def main(
     argv: list[str],
     tools: AgentTools = TOOLS,
     results_dir: str = RESULTS_DIR,
-    clock: Callable[[], float] = time.monotonic,
-    sleep: Callable[[float], None] = time.sleep,
+    lock_wait_s: float = LOCK_WAIT_S,
 ) -> int:
     """Check PR `argv[1]`, land it if every check passes, and record the outcome."""
     number = pr_number(argv[1]) if len(argv) == 2 else None
@@ -261,7 +257,7 @@ def main(
     server = os.environ.get("RENOVATE_AGENT_REPO_DIR", "/home/ubuntu/server")
     ref = PRRef(DOTFILES, number)
     try:
-        with landing_lock(checkout, tools, clock, sleep):
+        with landing_lock(checkout, tools, lock_wait_s):
             head = check(number, repo, checkout, server, tools)
             log(f"{ref} passed every check; merging {head[:8]}")
             landed = merge(number, head, repo, tools)

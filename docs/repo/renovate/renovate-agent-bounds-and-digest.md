@@ -516,8 +516,9 @@ whether the agent is worth its cost is a count over one file rather than a read 
   after the run, the six measured fields are absent, `reason` says so, and `landed` is still there.
 - `crashed` — the wrapper threw. `report_crash` writes this line before its Discord post.
 
-The PR fields at the top level are this repo's. The `dotfiles` object holds the same fields for the
-dotfiles repo, so the count of sessions that landed nothing keeps measuring this one. A line in
+The PR fields at the top level are this repo's, and the `dotfiles` object holds the same fields for the
+dotfiles repo. `landed` is written only for a repository that had an open Renovate PR when the run
+started, so a session that had dotfiles PRs alone has none at the top level. A line in
 `requests.jsonl` names its repository in `repo`.
 
 The PR fields come from the census, not from the session's summary. `left_open` is the PRs
@@ -548,7 +549,7 @@ The file gains one line a day and is never rotated.
 **An agent that lands nothing pages.** Each session writes `homelab_renovate_agent_unlanded_sessions`,
 the newest sessions in a row whose `landed`, this repo's landings, is empty, and the unit's `ExecStopPost` publishes it.
 `RenovateAgentLandsNothing` fires at 14, two weeks of daily sessions, and stays quiet while the agent
-is disarmed. A skipped tick neither counts nor ends the row.
+is disarmed. A skipped tick, and a session with no open PR of this repo, neither count nor end the row.
 
 ## The alive verdict
 

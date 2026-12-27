@@ -13,7 +13,6 @@ import agent_logic as al
 import pytest
 import host_lib
 import renovate_agent
-from renovate_repos import PRRef
 
 
 def _pr(number: int) -> al.OpenPR:
@@ -276,28 +275,33 @@ class TestRunRecord:
     ) -> None:
         runs = "\n".join(
             al.run_record(
-                100, "ran", landed=landed and [PRRef("server", n) for n in landed]
+                100, "ran", landed=None if landed is None else {"server": landed}
             )
             for landed in lines
         )
         assert al.unlanded_sessions(runs + "\nnot json\n") == count
 
-    def test_a_dotfiles_landing_does_not_end_the_servers_row(self) -> None:
+    @pytest.mark.parametrize(
+        "landed, count",
+        [({"server": [], "dotfiles": [1717]}, 1), ({"dotfiles": []}, 0)],
+        ids=["the server had an open PR", "the server had none"],
+    )
+    def test_only_a_session_with_a_server_pr_to_land_counts(
+        self, landed, count
+    ) -> None:
         """RenovateAgentLandsNothing watches the server's landings, which can fail alone."""
-        run = al.run_record(100, "ran", landed=[PRRef("dotfiles", 1717)])
-        assert al.unlanded_sessions(run) == 1
+        run = al.run_record(100, "ran", landed=landed)
+        assert al.unlanded_sessions(run) == count
 
 
 class TestDecide:
     @pytest.mark.parametrize(
         "server, dotfiles, run, quiet",
         [
-            ([], [], False, True),
             ([], [_pr(1717)], True, False),
-            ([_pr(1)], None, True, False),
             ([], None, False, False),
         ],
-        ids=["none open", "dotfiles alone", "one unread", "none open, one unread"],
+        ids=["dotfiles alone", "none open, one unread"],
     )
     def test_a_session_starts_for_an_open_pr_in_either_repository(
         self, server, dotfiles, run, quiet

@@ -49,8 +49,13 @@ def _action(commit, version):
             ["    image: grafana/loki:3.7.9"],
             ["    image: grafana/loki:3.7.10"],
         ),
+        (
+            "package-lock.json",
+            ['"version": "9.1.0",', f'"integrity": "sha512-{"A" * 86}=="'],
+            ['"version": "9.1.1",', f'"integrity": "sha512-{"B" * 86}=="'],
+        ),
     ],
-    ids=["image digest", "machine tools", "CI action", "image tag"],
+    ids=["image digest", "machine tools", "CI action", "image tag", "test package"],
 )
 def test_a_small_version_bump_needs_no_approval(path, removed, added):
     assert dotfiles_pins.pin_problems([_file(path, removed, added)]) == []
@@ -60,6 +65,13 @@ def test_a_small_version_bump_needs_no_approval(path, removed, added):
     "entry, names",
     [
         (_file(TOOLS, ['rg = "15.2.0"'], ['rg = "16.0.0"']), "a major version"),
+        (
+            _file(
+                TOOLS, ['a = "1.2.3"', 'b = "1.2.3"'], ['a = "1.2.4"', 'b = "2.0.0"']
+            ),
+            "a major version",
+        ),
+        (_file(TOOLS, ['a = "1.2.3 3.1"'], ['a = "1.2.4 4.0"']), "a major version"),
         (_file(TOOLS, ['uv = "0.14.0"'], ['uv = "0.13.9"']), "goes back"),
         (_file(TOOLS, ['uv = "0.13.9"'], ['uv = "0.14.0-rc1"']), "more than version"),
         (
@@ -72,17 +84,24 @@ def test_a_small_version_bump_needs_no_approval(path, removed, added):
         ),
         (_file(TOOLS, ['uv = "0.13.9"'], ['uv = "0.14.0"', "x = 1"]), "adds or remove"),
         (_file("bin/land", ["v=1.2.3"], ["v=1.2.4"]), "not a file of version pins"),
+        (
+            _file("home/package.json", ["1.2.3"], ["1.2.4"]),
+            "not a file of version pins",
+        ),
         (_file(TOOLS, [], ['uv = "0.14.0"'], status="added"), "edited in place"),
         ({"filename": TOOLS, "status": "modified"}, "edited in place"),
     ],
     ids=[
         "major",
+        "major on a later line",
+        "major later on the line",
         "downgrade",
         "pre-release",
         "another image",
         "commit moved under one version",
         "extra line",
         "another file",
+        "a pin file's name in another directory",
         "new file",
         "no patch shown",
     ],

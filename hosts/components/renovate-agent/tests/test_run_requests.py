@@ -285,18 +285,40 @@ def test_a_dotfiles_pr_lands_through_its_own_unit_whatever_its_number(tmp_path):
 @pytest.mark.parametrize("stopped", [DOTFILES, SERVER])
 def test_a_landing_that_goes_wrong_stops_its_own_repository_alone(tmp_path, stopped):
     requests, _ = _run(tmp_path)
-    bad = 1717 if stopped == DOTFILES else 80
+    bad, other, good = (
+        (1717, SERVER, 80) if stopped == DOTFILES else (80, DOTFILES, 1717)
+    )
     gh = _lander(
         tmp_path, verdicts={bad: "VERDICT: none (x)"}, results={bad: "exit-code"}
     )
+    # The bad one first, so that every other nomination waits behind it.
+    for place, (repo, pr) in enumerate(((stopped, bad), (other, good), (stopped, 71))):
+        _write(requests, f"{place}.json", {"action": "land", "pr": pr, "repo": repo})
+    outcomes = _carry(tmp_path, requests, gh)
+    assert [(str(o.ref), o.done) for o in outcomes] == [
+        (f"{stopped}#{bad}", False),
+        (f"{other}#{good}", True),
+        (f"{stopped}#71", False),
+    ]
+    assert f"{stopped}#{bad} stopped the run" in outcomes[-1].detail
+
+
+def test_an_unsynced_landing_does_not_stop_the_next_one(tmp_path):
+    requests, _ = _run(tmp_path)
+    gh = _lander(tmp_path, verdicts={1717: f"{agent_toolbox.UNSYNCED}(x)"})
     _nominate_dotfiles(requests, 1717, 71)
-    _nominate(requests, 80, 71)
-    outcomes = _carry(tmp_path, requests, gh, max_lands=4)
-    landed = {str(o.ref) for o in outcomes if o.done}
-    other = SERVER if stopped == DOTFILES else DOTFILES
-    assert landed == {f"{other}#{pr}" for pr in CENSUS[other] & {71, 80, 1717}}
-    [held] = [o for o in outcomes if "stopped the run" in o.detail]
-    assert str(held.ref) == f"{stopped}#71"
+    assert [o.done for o in _carry(tmp_path, requests, gh)] == [True, True]
+
+
+def test_closing_a_pr_does_not_hold_its_namesake_in_the_other_repository(tmp_path):
+    requests, _ = _run(tmp_path)
+    gh = _lander(tmp_path)
+    _write(requests, "0-close.json", {"action": "close", "pr": 71, "body": "x"})
+    _nominate_dotfiles(requests, 71)
+    assert all(o.done for o in _carry(tmp_path, requests, gh))
+    lines = (tmp_path / "requests.jsonl").read_text().splitlines()
+    logged = [(r["action"], r["repo"], r["pr"]) for r in map(json.loads, lines)]
+    assert logged == [("close", SERVER, 71), ("land", DOTFILES, 71)]
 
 
 def test_both_repositories_share_the_landing_cap(tmp_path):
@@ -312,7 +334,10 @@ def test_both_repositories_share_the_landing_cap(tmp_path):
 @pytest.mark.parametrize(
     "request_, names",
     [
-        ({"action": "close", "pr": 1717, "repo": DOTFILES}, "not one of land"),
+        (
+            {"action": "close", "pr": 1717, "repo": DOTFILES},
+            "not one of land for dotfiles",
+        ),
         ({"action": "land", "pr": 80, "repo": DOTFILES}, "not an open Renovate PR"),
         ({"action": "land", "pr": 1717}, "not an open Renovate PR"),
         ({"action": "land", "pr": 71, "repo": "o/other"}, "repo 'o/other' is not"),

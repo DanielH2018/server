@@ -347,7 +347,14 @@ def main(tools: AgentTools = TOOLS, config_path: str = CONFIG) -> int:
         f"{repo}: {CENSUS_UNREAD}" for repo, change in moved.items() if change is None
     ]
     reason = "; ".join(filter(None, (outcome.error, *unread)))
-    record_run(state_dir, run_record(now, result, reason, moved, outcome, landed))
+    landed_by_repo = {
+        repo: [ref.number for ref in landed if ref.repo == repo]
+        for repo, prs in before.items()
+        if prs
+    }
+    record_run(
+        state_dir, run_record(now, result, reason, moved, outcome, landed_by_repo)
+    )
     atomic_write(
         os.path.join(state_dir, UNLANDED_FILE),
         unlanded_textfile(

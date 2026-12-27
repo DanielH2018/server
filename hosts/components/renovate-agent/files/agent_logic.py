@@ -216,7 +216,7 @@ def run_record(
     reason: str = "",
     moved: Mapping[str, Delta | None] | None = None,
     outcome: Outcome | None = None,
-    landed: Iterable[PRRef] | None = None,
+    landed: Mapping[str, Iterable[int]] | None = None,
 ) -> str:
     """One JSON line for `runs.jsonl`, the per-tick record the usage count reads.
 
@@ -229,10 +229,13 @@ def run_record(
     rebase mid-session moves `updatedAt` as well. `landed` is the PRs the run's own lander
     landed, where `merged` also counts one that anybody else merged during the run.
 
-    These fields hold the server repository's PRs. The `dotfiles` object holds the same fields for
-    that repository, so its landings never reset the count of sessions that landed no server PR. A
-    repository whose open PRs could not be read has none of the measured fields, `reason` names
-    it, and `landed` still says what the run landed there.
+    These fields hold the server repository's PRs, and the `dotfiles` object holds the same fields
+    for that repository. A repository whose open PRs could not be read after the run has none of
+    the measured fields, `reason` names it, and its `landed` still says what the run landed.
+
+    `landed` has an entry only for a repository that had an open Renovate PR when the run started.
+    So a session that had dotfiles PRs alone writes no `landed` for the server repository, and
+    `unlanded_sessions` does not count it.
     """
     rec: dict = {"ts": ts, "result": result, "reason": reason}
     by_repo: dict[str, dict] = {SERVER: rec, DOTFILES: {}}
@@ -249,10 +252,8 @@ def run_record(
             rec["session_id"] = outcome.session_id
         if problems := harness_problems(outcome.summary):
             rec["harness_problems"] = problems
-    if landed is not None:
-        refs = list(landed)
-        for repo, fields in by_repo.items():
-            fields["landed"] = [ref.number for ref in refs if ref.repo == repo]
+    for repo, numbers in (landed or {}).items():
+        by_repo[repo]["landed"] = list(numbers)
     if by_repo[DOTFILES]:
         rec[DOTFILES] = by_repo[DOTFILES]
     return json.dumps(rec, sort_keys=True)
@@ -264,8 +265,8 @@ UNLANDED_METRIC = "homelab_renovate_agent_unlanded_sessions"
 def unlanded_sessions(runs: str) -> int:
     """How many of the newest sessions in `runs`, in a row, landed no server PR.
 
-    `runs` is `runs.jsonl`. A line with no `landed` field is no session, or is older than the
-    field, so it neither counts nor ends the row.
+    `runs` is `runs.jsonl`. A line with no `landed` field is no session, had no open server PR to
+    land, or is older than the field, so it neither counts nor ends the row.
     """
     count = 0
     for line in reversed(runs.splitlines()):

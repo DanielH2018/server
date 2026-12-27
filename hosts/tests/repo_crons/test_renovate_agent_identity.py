@@ -394,6 +394,18 @@ def test_the_lock_wait_and_the_landing_both_fit_inside_the_units_timeout() -> No
     assert int(flock_wait) + landing + SCRIPT_OVERHEAD_S <= timeout
 
 
+def test_the_dotfiles_landers_unit_sets_every_name_its_script_reads() -> None:
+    """The script has a default for each, so a misspelt name would go unnoticed."""
+    script = (COMPONENT / "files" / "land_dotfiles_pr.py").read_text()
+    read = set(re.findall(r'"(RENOVATE_AGENT_\w+)"', script))
+    envs = directive(render(DOTFILES_LANDER, MOVED), "Environment")
+    unit = dict(e.split("=", 1) for e in envs)
+    assert read == {name for name in unit if name.startswith("RENOVATE_AGENT_")}
+    checkout = f"/home/{OPERATOR}/.local/share/chezmoi"
+    assert unit["RENOVATE_AGENT_DOTFILES_DIR"] == checkout
+    assert directive(render(DOTFILES_LANDER, MOVED), "User") == [OPERATOR]
+
+
 def test_the_dotfiles_landers_waits_fit_inside_its_units_timeout() -> None:
     """A lander systemd stops leaves no verdict, and may have merged."""
     timeout = _seconds(directive(render(DOTFILES_LANDER), "TimeoutStartSec")[-1])
