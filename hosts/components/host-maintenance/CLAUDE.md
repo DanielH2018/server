@@ -9,11 +9,14 @@
 - **Mode (explicit and reversible):** each timer's enable link arms it; dropping the component, or
   `has_fwupd` for the firmware update, stops the timer on the install that drops it.
 - **Authoritative sources:** apt's own autoremove list, the `rc` rows of `dpkg -l`, and
-  fwupdmgr's refreshed LVFS metadata. The reboot reads only reconcile's
-  `/run/homelab/validate-failed` flag. The systemd-units check reads `systemctl`'s failed
+  fwupdmgr's refreshed LVFS metadata. The reboot reads its timer's `OnCalendar=`, the clock with
+  its NTP state, and reconcile's `/run/homelab/validate-failed` flag. The systemd-units check reads `systemctl`'s failed
   units, and the ucf-dist check reads the ctime of each `*.ucf-dist` and `*.dpkg-dist` copy
   under `/etc`.
-- **Abort valves:** the reboot refuses on reconcile's validation flag. The systemd-units check starts
+- **Abort valves:** outside its timer's slot, or on a clock NTP has not synchronized, the reboot
+  does nothing and its unit does not fail (`hosts/lib/timer_slot.py:refusal`). The timer's start of
+  the firmware update and of the autoremove meets the same check, and a hand start does not. Inside the slot the reboot refuses on
+  reconcile's validation flag, and its unit fails. The systemd-units check starts
   one job again at most once in 6 hours, and never one that names an `OnFailure=` hook.
 - **Required evidence:** a `weekly-restart`, `apt-autoremove`, `dpkg-purge`, `fwupd-auto` or
   `systemd-units` line in
@@ -21,4 +24,7 @@
   `firmware-update`, `systemd-units` and `ucf-dist` textfiles.
 - **Next-run review:** after a `CheckFailed` alert for `apt-autoremove`, `dpkg-purge` or
   `firmware-update`, read that job's journal lines on the host before its next run,
-  and check what the run removed or staged before re-running it by hand.
+  and check what the run removed or staged before re-running it by hand. A host that was off across
+  the slot of `firmware-update` or `apt-autoremove` reports `CheckNotReporting` for it until the next
+  Sunday, or until `sudo systemctl start homelab-<check>`. A `weekly-restart` line that starts
+  `not running the job of` says why a restart was skipped.

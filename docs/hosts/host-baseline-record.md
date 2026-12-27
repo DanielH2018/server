@@ -102,7 +102,8 @@ says what each scan reports and how to clear it.
 - The first rkhunter and AIDE baselines stay on the host. `hosts/bootstrap-host.sh` creates them.
 - `hosts/bootstrap-host.sh` masks Debian's own `dailyaidecheck.timer`, which would run a second,
   nightly full scan.
-- The weekly reboot refuses while `homelab-reconcile` has its validation flag set.
+- The weekly reboot refuses while `homelab-reconcile` has its validation flag set. It also does
+  nothing outside its slot, because a clock correction after a power loss starts its timer.
 - The weekly firmware update runs only where `has_fwupd` is true, which is daniel-box.
 - AIDE reads only `/usr/lib/homelab/aide.conf`, never Debian's config. It selects only the trees
   the check pages on, so no exclusion list has to name Longhorn, containerd or worktrees.
@@ -247,6 +248,13 @@ budget.
   previous shutdown's time until the first NTP step, and that step is an info line nobody stores.
   To find the step, compare `__MONOTONIC_TIMESTAMP` with `__REALTIME_TIMESTAMP` in the journal. A
   jump in their difference is the step, and every wall time before it is early by that amount.
+- **The step starts each calendar timer whose slot lies in the gap.** `hosts/lib/timer_slot.py`
+  stops the weekly reboot, the firmware update, the autoremove and daniel-pi's kernel install from
+  running then.
+- **daniel-pi5's hardware clock has no battery, and it runs `chrony`.** Its package starts
+  `chronyd` with `-s`, which restores the drift file's time at boot
+  (`hosts/daniel-pi5/units/chrony-dropin.conf`). The step after a power loss is then the outage
+  plus up to about an hour.
 
 ## The iGPU gate
 
