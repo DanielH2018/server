@@ -219,8 +219,19 @@ The `crowdsec` Deployment has had no available replica for 5 minutes. Traefik re
 and its request filter from that pod.
 
 - Read the events and the log of the `crowdsec` pod in the `homelab` namespace.
-- If web pages fail too, use `kubectl` and not a web page for the repair. The pages return within
-  about a minute of the pod.
+- Traefik refuses every web page once an hour of reads has failed. From then on, use `kubectl` and
+  not a web page for the repair. The pages return within about a minute of the pod.
+
+### `CrowdSecNotReadByTraefik`
+
+Traefik and `crowdsec` both run, but `crowdsec` has counted no ban list read from Traefik for
+over 10 minutes. Either the reads do not arrive, or `crowdsec` refuses Traefik's key. Traefik refuses every
+web page once an hour of reads has failed.
+
+- Read the `handleStreamTicker` lines in the `traefik` pod's log. A 403 is a refused key, and a
+  timeout is a network fault.
+- Check the `crowdsec` target of Prometheus. If Prometheus cannot read it, the count is missing and
+  Traefik may be fine.
 
 ### `CrowdSecAppSecVerifyFailed`
 

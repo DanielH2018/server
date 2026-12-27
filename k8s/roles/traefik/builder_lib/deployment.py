@@ -7,6 +7,7 @@ from renderer.builders.role import Context, Manifest
 from renderer.template_filters.service_tier import tier_priority_class
 
 from .configs import LOG_DIRECTORY, LOG_FILE, bouncer_files
+from .middlewares import bouncer_checksum
 
 LOG = crowdsec.AgentLog("traefik-logs", LOG_DIRECTORY, LOG_FILE)
 
@@ -59,9 +60,9 @@ def _startup_probe() -> Manifest:
             "port": "https",
             "scheme": "HTTPS",
         },
-        # 3 minutes of tolerance (36 x 5s). The bouncer's own updateMaxFailure: 5 gives roughly
-        # 6 minutes before a dead LAPI turns into a blanket 403, so this window closes well
-        # inside the one case where a healthy edge could still fail the probe.
+        # 3 minutes of tolerance (36 x 5s). The bouncer's updateMaxFailure gives an hour before a
+        # dead LAPI turns into a blanket 403, so this window closes well inside the one case where
+        # a healthy edge could still fail the probe.
         "periodSeconds": 5,
         "failureThreshold": 36,
         # 3s, not 1s: each attempt is a full TLS handshake plus the middleware chain, and 1s can
@@ -298,6 +299,11 @@ def deployment(ctx: Context) -> Manifest:
         pod["initContainers"] = init
     pod["containers"] = containers
     pod["volumes"] = _volumes(ctx, acme, crowdsec_on, gate)
+    template_metadata: Manifest = {
+        "labels": {"app": "traefik", "netpol-baseline": "enforced"}
+    }
+    if crowdsec_on:
+        template_metadata["annotations"] = {"checksum/bouncer": bouncer_checksum(ctx)}
     return {
         "apiVersion": "apps/v1",
         "kind": "Deployment",
@@ -309,9 +315,7 @@ def deployment(ctx: Context) -> Manifest:
             "replicas": 1,
             "selector": {"matchLabels": {"app": "traefik"}},
             "template": {
-                "metadata": {
-                    "labels": {"app": "traefik", "netpol-baseline": "enforced"}
-                },
+                "metadata": template_metadata,
                 "spec": pod,
             },
         },

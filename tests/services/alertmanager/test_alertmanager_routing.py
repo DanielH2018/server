@@ -151,6 +151,7 @@ ROUTED = [
         [
             "AutheliaSessionStoreDown/authelia",
             "CrowdSecDown/crowdsec",
+            "CrowdSecNotReadByTraefik/crowdsec",
             "K8sNodeNotReady/daniel-server",
         ],
     ),
