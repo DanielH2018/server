@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Unattended Renovate agent — runs once per daily systemd-timer tick.
 
-Spends one headless Claude Code session (`claude -p "/renovate-prs"`) on the repo's open
-Renovate PRs, then posts a Discord digest keyed on the MEASURED change in the open-PR set.
+Spends one headless Claude Code session (`claude -p "/renovate-prs"`) on the open Renovate PRs of
+the server repository and the dotfiles repository, then posts a Discord digest keyed on the
+MEASURED change in each repository's open-PR set.
 The unit's ExecStartPost writes the textfile verdict that CheckNotReporting reads.
 
 The tick is gated before it costs anything: no open Renovate PRs means no session. The decision
@@ -19,7 +20,7 @@ Usage: renovate_agent.py   (takes no arguments; -h/--help prints this text)
 Run by renovate-agent.service from renovate-agent.timer (daily), installed as
 /usr/lib/homelab/renovate-agent/renovate_agent.py. To start a tick by hand, run
 `sudo systemctl start renovate-agent`. RENOVATE_AGENT_CONFIG overrides the config path.
-REPO, REPO_DIR, EXCHANGE_DIR and SESSION_USER are required in the config file.
+REPO, DOTFILES_REPO, REPO_DIR, EXCHANGE_DIR and SESSION_USER are required in the config file.
 """
 
 import json
@@ -27,6 +28,7 @@ import os
 import shutil
 import sys
 import time
+from collections.abc import Mapping
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.append("/usr/lib/homelab")
@@ -43,7 +45,7 @@ from agent_logic import (
     unlanded_sessions,
     unlanded_textfile,
 )
-from agent_toolbox import TOOLS, AgentTools, log, read_file
+from agent_toolbox import TOOLS, UNSYNCED, AgentTools, log, read_file
 from host_lib import (
     atomic_write,
     fresh_dir,
@@ -54,6 +56,7 @@ from host_lib import (
     start_unit,
 )
 from renovate_identity import RenovatePR
+from renovate_repos import DOTFILES, SERVER
 from renovate_session import OUT_DIR, OUTPUT_FILE
 from run_requests import REQUESTS_DIR, Outcome, carry_out
 
@@ -63,8 +66,6 @@ from run_requests import REQUESTS_DIR, Outcome, carry_out
 CONFIG = os.environ.get("RENOVATE_AGENT_CONFIG", "/etc/renovate-agent/config.env")
 USER_AGENT = "renovate-agent"
 SESSION_OUTPUT_MAX = 1 << 20
-# The census lists every open PR and filters locally, so the cap covers all authors.
-OPEN_PR_LIMIT = 200
 # One JSON line per tick under STATE_DIR, from agent_logic.run_record.
 RUNS_FILE = "runs.jsonl"
 # The unit's ExecStopPost copies it to node_exporter for RenovateAgentLandsNothing.
@@ -84,43 +85,19 @@ def discord_spool(state_dir: str) -> str:
     return os.path.join(state_dir, "discord-spool")
 
 
-def _open_pr_listing(repo: str, tools: AgentTools) -> tuple[int, str]:
-    """Every open PR in `repo`, with its author and `updatedAt`.
-
-    Never `gh pr list --author`: with that flag gh runs a GraphQL `search(` query, and the
-    search index is eventually consistent. The after-census runs seconds after the session
-    exits, so the index can still omit a PR the session just opened, or list one it just
-    merged. Without `--author`, gh reads `repository.pullRequests`, which is current.
-    """
-    return tools.run(
-        [
-            "gh",
-            "pr",
-            "list",
-            "--repo",
-            repo,
-            "--state",
-            "open",
-            "--limit",
-            str(OPEN_PR_LIMIT),
-            "--json",
-            # `updatedAt` is the one field a comment-only triage moves.
-            "number,title,url,updatedAt,author,headRefName",
-        ]
-    )
-
-
 def _renovate_prs(listing: str) -> list[OpenPR]:
+    """The Renovate PRs in a slurped REST listing of open PRs."""
     prs = []
-    for p in json.loads(listing):
-        renovate = RenovatePR.from_gh(p)
+    for p in (pr for page in json.loads(listing) for pr in page):
+        renovate = RenovatePR.from_rest(p)
         if renovate.is_renovate:
             prs.append(
                 OpenPR(
                     number=renovate.number,
-                    title=p.get("title", ""),
-                    url=p.get("url", ""),
-                    updated_at=p.get("updatedAt") or "",
+                    title=p.get("title") or "",
+                    url=p.get("html_url") or "",
+                    # The one field a comment-only triage moves.
+                    updated_at=p.get("updated_at") or "",
                 )
             )
     return prs
@@ -131,17 +108,24 @@ def open_prs(repo: str, tools: AgentTools | None = None) -> list[OpenPR]:
 
     Raising rather than returning [] matters: a failed `gh` call that read as "no open PRs"
     would make the tick skip quietly, which is indistinguishable from the healthy steady state.
+
+    The REST listing, filtered here by author. GitHub documents it as open to any token on a public
+    repository, and the runner's token is scoped to the server repository. It is current, where a
+    search by author reads an index that can still list a PR merged seconds ago.
     """
-    rc, out = _open_pr_listing(repo, tools or TOOLS)
+    path = f"repos/{repo}/pulls?state=open&per_page=100"
+    rc, out = (tools or TOOLS).run(["gh", "api", "--paginate", "--slurp", path])
     if rc != 0:
-        raise RuntimeError(f"gh pr list failed (exit {rc}): {out.strip()[:300]}")
+        raise RuntimeError(
+            f"listing {repo}'s open PRs failed (exit {rc}): {out.strip()[:300]}"
+        )
     return _renovate_prs(out)
 
 
 def pr_states(
     repo: str, numbers: list[int], tools: AgentTools | None = None
 ) -> dict[int, str]:
-    """GitHub's state (`MERGED`, `CLOSED`) for each PR that left the open set during the run.
+    """`MERGED` or `CLOSED` for each PR that left the open set during the run.
 
     A failed lookup leaves its PR out rather than raising: the session has already run, and a
     crash here would lose the digest that reports it. `delta` reads a missing PR as `unread`,
@@ -149,32 +133,49 @@ def pr_states(
     """
     states: dict[int, str] = {}
     for n in numbers:
-        rc, out = (tools or TOOLS).run(
-            ["gh", "pr", "view", str(n), "--repo", repo, "--json", "state"]
-        )
+        rc, out = (tools or TOOLS).run(["gh", "api", f"repos/{repo}/pulls/{n}"])
         if rc != 0:
-            log(f"gh pr view #{n} failed (exit {rc}): {out.strip()[:200]}")
+            log(f"reading {repo}#{n} failed (exit {rc}): {out.strip()[:200]}")
             continue
         try:
-            states[n] = str(json.loads(out).get("state") or "")
+            pr = json.loads(out)
+            merged, state = pr.get("merged"), str(pr.get("state") or "")
         except ValueError, AttributeError:
-            log(f"gh pr view #{n} returned unparseable output: {out.strip()[:200]}")
+            log(f"reading {repo}#{n} returned unparseable output: {out.strip()[:200]}")
+            continue
+        states[n] = "MERGED" if merged is True else state.upper()
     return states
 
 
-def measured_delta(repo: str, before: list[OpenPR], tools: AgentTools) -> Delta | None:
-    """What moved since `before`, or None when the open PRs cannot be read again.
+def dotfiles_prs(repo: str, tools: AgentTools) -> list[OpenPR] | None:
+    """The dotfiles repository's open Renovate PRs, or None when they cannot be read.
+
+    A failed read does not stop the run, which still has the server repository's PRs to work on.
+    """
+    try:
+        return open_prs(repo, tools)
+    except (RuntimeError, ValueError) as exc:
+        log(f"{DOTFILES}: {CENSUS_UNREAD}: {exc}")
+        return None
+
+
+def measured_delta(
+    repo: str, before: list[OpenPR] | None, tools: AgentTools
+) -> Delta | None:
+    """What moved since `before`, or None when the open PRs cannot be read before or after.
 
     The run has landed what it landed by then, so a failed read is logged rather than raised: a
     crash would lose the digest, the run record and the gauge. There is no retry, because a
     short one does not outlast a rate limit.
     """
+    if before is None:
+        return None
     try:
         after = open_prs(repo, tools)
         gone = sorted({p.number for p in before} - {p.number for p in after})
         return delta(before, after, pr_states(repo, gone, tools))
     except (RuntimeError, ValueError) as exc:
-        log(f"{CENSUS_UNREAD}: {exc}")
+        log(f"{repo}: {CENSUS_UNREAD} after the run: {exc}")
         return None
 
 
@@ -198,13 +199,13 @@ def request_line(request: Outcome) -> str:
     and never reach the journal, where loki-homelab's rules read them.
     """
     done = "done" if request.done else "not done"
-    return f"request {request.action or 'refused'} #{request.pr} {done}"
+    return f"request {request.action or 'refused'} {request.ref} {done}"
 
 
 def landings(requests: list[Outcome]) -> list[str]:
     """One digest line for each nomination the runner did not land, with why."""
     return [
-        f"#{r.pr} {r.detail}" for r in requests if r.action == "land" and not r.done
+        f"{r.ref} {r.detail}" for r in requests if r.action == "land" and not r.done
     ]
 
 
@@ -242,7 +243,13 @@ def main(tools: AgentTools = TOOLS, config_path: str = CONFIG) -> int:
     deadline = time.time() + int(cfg.get("RUN_TIMEOUT_S", "14400"))
     missing = [
         k
-        for k in ("REPO", "REPO_DIR", "EXCHANGE_DIR", "SESSION_USER")
+        for k in (
+            "REPO",
+            "DOTFILES_REPO",
+            "REPO_DIR",
+            "EXCHANGE_DIR",
+            "SESSION_USER",
+        )
         if not cfg.get(k)
     ]
     if missing:
@@ -260,7 +267,11 @@ def main(tools: AgentTools = TOOLS, config_path: str = CONFIG) -> int:
     requests_dir = fresh_dir(exchange, REQUESTS_DIR)
     out = fresh_dir(exchange, OUT_DIR)
 
-    before = open_prs(cfg["REPO"], tools)
+    slugs = {SERVER: cfg["REPO"], DOTFILES: cfg["DOTFILES_REPO"]}
+    before: Mapping[str, list[OpenPR] | None] = {
+        SERVER: open_prs(slugs[SERVER], tools),
+        DOTFILES: dotfiles_prs(slugs[DOTFILES], tools),
+    }
     gate = decide(before)
     if not gate.run:
         log(f"skipping: {gate.reason}")
@@ -282,7 +293,7 @@ def main(tools: AgentTools = TOOLS, config_path: str = CONFIG) -> int:
     timed_out = end.result in ("timeout", "deadline")
     rc = 0 if end.result == "success" else max(end.status, 1)
     outcome = parse_run(stdout, rc, timed_out)
-    census = {p.number for p in before}
+    census = {repo: {p.number for p in prs or []} for repo, prs in before.items()}
     requests = carry_out(
         requests_dir,
         census,
@@ -302,14 +313,18 @@ def main(tools: AgentTools = TOOLS, config_path: str = CONFIG) -> int:
     shutil.rmtree(out, ignore_errors=True)
     shutil.rmtree(requests_dir, ignore_errors=True)
 
-    landed = [r.pr for r in requests if r.action == "land" and r.done]
-    moved = measured_delta(cfg["REPO"], before, tools)
-    if moved is not None:
-        log(
-            f"resolved={moved.resolved} closed={moved.closed} unread={moved.unread} touched="
-            f"{moved.touched} remaining={moved.remaining} "
-            f"ok={outcome.ok}"
-        )
+    done = [r for r in requests if r.action == "land" and r.done]
+    landed = [r.ref for r in done]
+    moved = {
+        repo: measured_delta(slugs[repo], prs, tools) for repo, prs in before.items()
+    }
+    for repo, change in moved.items():
+        if change is not None:
+            log(
+                f"{repo}: resolved={change.resolved} closed={change.closed} "
+                f"unread={change.unread} touched={change.touched} "
+                f"remaining={change.remaining} ok={outcome.ok}"
+            )
     for message in render_digest(
         outcome,
         moved,
@@ -317,14 +332,21 @@ def main(tools: AgentTools = TOOLS, config_path: str = CONFIG) -> int:
         transcript or log_path,
         landings(requests),
         landed,
-        [(r.pr, r.retried) for r in requests if r.retried and r.done],
+        [(r.ref, r.retried) for r in done if r.retried],
+        [
+            r.detail.removeprefix(UNSYNCED)
+            for r in done
+            if r.detail.startswith(UNSYNCED)
+        ],
     ):
         tools.discord_post(webhook, message, USER_AGENT, log=log, spool_dir=spool)
 
     now = int(time.time())
     result = "ran" if outcome.ok else "failed"
-    unread = CENSUS_UNREAD if moved is None else ""
-    reason = "; ".join(filter(None, (outcome.error, unread)))
+    unread = [
+        f"{repo}: {CENSUS_UNREAD}" for repo, change in moved.items() if change is None
+    ]
+    reason = "; ".join(filter(None, (outcome.error, *unread)))
     record_run(state_dir, run_record(now, result, reason, moved, outcome, landed))
     atomic_write(
         os.path.join(state_dir, UNLANDED_FILE),

@@ -13,6 +13,7 @@ import agent_logic as al
 import pytest
 import host_lib
 import renovate_agent
+from renovate_repos import PRRef
 
 
 def _pr(number: int) -> al.OpenPR:
@@ -57,7 +58,7 @@ class TestParseRun:
 
 def _digest(raw: str, moved: al.Delta, timed_out: bool = False) -> str:
     outcome = al.parse_run(raw, 0, timed_out)
-    return al.render_digest(outcome, moved, "daniel-box", "/log")[0]
+    return al.render_digest(outcome, {"server": moved}, "daniel-box", "/log")[0]
 
 
 class TestRenderDigest:
@@ -72,8 +73,8 @@ class TestRenderDigest:
 
     def test_a_run_that_resolved_a_pr_is_clean(self) -> None:
         text = _digest(_result(), al.delta([_pr(1), _pr(2)], [_pr(2)], {1: "MERGED"}))
-        assert "resolved #1" in text
-        assert "still open: #2" in text
+        assert "resolved server#1" in text
+        assert "still open: server#2" in text
 
     def test_a_superseded_pr_is_flagged_not_resolved(self) -> None:
         """Closing a `manual —` bump in favour of a hand-off PR lands nothing."""
@@ -84,12 +85,12 @@ class TestRenderDigest:
         head = text.splitlines()[0]
         assert "resolved" not in head
         assert head.startswith("⚠️")
-        assert "closed without merging (superseded or dropped): #1" in text
+        assert "closed without merging (superseded or dropped): server#1" in text
 
     def test_an_unread_state_is_flagged_not_resolved(self) -> None:
         text = _digest(_result(), al.delta([_pr(1)], [], {}))
         assert "resolved" not in text.splitlines()[0]
-        assert "state unreadable: #1" in text
+        assert "state unreadable: server#1" in text
 
     def test_a_failed_run_leads_with_the_failure(self) -> None:
         text = _digest("", al.delta([_pr(1)], [_pr(1)], {}), timed_out=True)
@@ -107,7 +108,7 @@ class TestRenderDigest:
     ) -> None:
         [measured] = al.render_digest(
             al.parse_run(_result(result=""), 0, False),
-            al.delta([_pr(1)], [_pr(1)], {}),
+            {"server": al.delta([_pr(1)], [_pr(1)], {})},
             "daniel-box",
             "/log",
             ["#1 " + "x" * 3000],
@@ -119,7 +120,7 @@ class TestRenderDigest:
 class _FakeHost:
     """Answers every process `main()` reaches up to the session unit's end.
 
-    `prs` is what `gh pr list` returns. `transcript`, when set, is what the session unit leaves
+    `prs` are the open PRs of the server repository. `transcript`, when set, is what the session unit leaves
     as its transcript in `out`.
     """
 
@@ -140,19 +141,20 @@ class _FakeHost:
             return 0, ""
         if argv[:2] == ["systemctl", "show"]:
             return 0, "Result=success\nExecMainStatus=0\n"
+        if argv[-1].startswith("repos/o/dots/pulls?"):
+            return 0, "[[]]"
         if argv[0] == "gh":
-            return 0, json.dumps(
-                [
-                    {
-                        "number": n,
-                        "title": f"Update dep {n}",
-                        "url": f"u/{n}",
-                        "author": {"login": "app/renovate"},
-                        "headRefName": "renovate/dep",
-                    }
-                    for n in self.prs
-                ]
-            )
+            listed = [
+                {
+                    "number": n,
+                    "title": f"Update dep {n}",
+                    "html_url": f"u/{n}",
+                    "user": {"login": "renovate[bot]"},
+                    "head": {"ref": "renovate/dep"},
+                }
+                for n in self.prs
+            ]
+            return 0, json.dumps([listed])
         raise AssertionError(
             f"main() reached a process this test does not answer: {argv}"
         )
@@ -184,55 +186,39 @@ class TestPrStates:
         assert renovate_agent.pr_states("o/r", [1], tools) == {}
 
 
+def _listed(number: int, login: str) -> dict:
+    return {
+        "number": number,
+        "title": "t",
+        "updated_at": "2026-09-30T06:00:00Z",
+        "user": {"login": login},
+        "head": {"ref": "renovate/dep"},
+    }
+
+
+# Two pages, as `--slurp` joins them.
 _LISTING = json.dumps(
-    [
-        {
-            "number": 60,
-            "title": "r",
-            "updatedAt": "2026-09-30T06:00:00Z",
-            "author": {"login": "app/renovate"},
-            "headRefName": "renovate/dep",
-        },
-        {
-            "number": 50,
-            "title": "t",
-            "updatedAt": "2026-09-30T06:10:00Z",
-            "author": {"login": "me"},
-            "headRefName": "renovate/dep",
-        },
-        {
-            "number": 40,
-            "title": "o",
-            "author": {"login": "someone"},
-            "headRefName": "renovate/dep",
-        },
-    ]
+    [[_listed(60, "renovate[bot]"), _listed(50, "me")], [_listed(40, "renovate[bot]")]]
 )
 
 
 def _listing_tools() -> renovate_agent.AgentTools:
-    """A gh that answers the repository listing, and refuses the search form."""
+    """A gh that answers the whole listing of open PRs, and refuses any other read."""
 
     def run(argv, cwd=None, timeout=120):
-        assert argv[:3] == ["gh", "pr", "list"]
-        assert "--author" not in argv, "--author makes gh read the lagging search index"
+        assert argv[:4] == ["gh", "api", "--paginate", "--slurp"]
+        assert argv[4].startswith("repos/o/r/pulls?state=open"), "search lags a merge"
         return 0, _LISTING
 
     return renovate_agent.AgentTools(run=run)
 
 
 class TestOpenPrs:
-    """The Renovate census: every open PR, kept to app/renovate's locally."""
+    """The Renovate census: every open PR, kept to Renovate's locally."""
 
     def test_the_census_keeps_only_renovates_prs(self) -> None:
         prs = renovate_agent.open_prs("o/r", _listing_tools())
-        assert prs == [
-            al.OpenPR(
-                number=60,
-                title="r",
-                updated_at="2026-09-30T06:00:00Z",
-            )
-        ]
+        assert [pr.number for pr in prs] == [60, 40]
 
     def test_a_failed_census_raises(self) -> None:
         tools = renovate_agent.AgentTools(run=lambda argv, **kw: (1, "HTTP 502"))
@@ -256,7 +242,7 @@ class TestRunRecord:
             {1: "MERGED", 2: "CLOSED"},
         )
         outcome = al.parse_run(_result(), 0, False)
-        rec = json.loads(al.run_record(100, "ran", "", moved, outcome))
+        rec = json.loads(al.run_record(100, "ran", "", {"server": moved}, outcome))
         assert rec["merged"] == [1] and rec["closed"] == [2]
         assert rec["left_open"] == [3]
         assert rec["touched"] == []
@@ -288,14 +274,44 @@ class TestRunRecord:
     def test_the_count_is_the_newest_sessions_in_a_row_that_landed_nothing(
         self, lines, count
     ) -> None:
-        runs = "\n".join(al.run_record(100, "ran", landed=landed) for landed in lines)
+        runs = "\n".join(
+            al.run_record(
+                100, "ran", landed=landed and [PRRef("server", n) for n in landed]
+            )
+            for landed in lines
+        )
         assert al.unlanded_sessions(runs + "\nnot json\n") == count
+
+    def test_a_dotfiles_landing_does_not_end_the_servers_row(self) -> None:
+        """RenovateAgentLandsNothing watches the server's landings, which can fail alone."""
+        run = al.run_record(100, "ran", landed=[PRRef("dotfiles", 1717)])
+        assert al.unlanded_sessions(run) == 1
+
+
+class TestDecide:
+    @pytest.mark.parametrize(
+        "server, dotfiles, run, quiet",
+        [
+            ([], [], False, True),
+            ([], [_pr(1717)], True, False),
+            ([_pr(1)], None, True, False),
+            ([], None, False, False),
+        ],
+        ids=["none open", "dotfiles alone", "one unread", "none open, one unread"],
+    )
+    def test_a_session_starts_for_an_open_pr_in_either_repository(
+        self, server, dotfiles, run, quiet
+    ) -> None:
+        """A repository that could not be read never makes the skip quiet."""
+        gate = al.decide({"server": server, "dotfiles": dotfiles})
+        assert (gate.run, gate.quiet) == (run, quiet)
 
 
 def _cfg(tmp_path) -> str:
     cfg = tmp_path / "config.env"
     cfg.write_text(
-        f"REPO=o/r\nREPO_DIR={tmp_path}\nEXCHANGE_DIR={tmp_path}/exchange\n"
+        f"REPO=o/r\nDOTFILES_REPO=o/dots\nREPO_DIR={tmp_path}\n"
+        f"EXCHANGE_DIR={tmp_path}/exchange\n"
         f"SESSION_USER=agent\nSTATE_DIR={tmp_path}/state\n"
     )
     return str(cfg)

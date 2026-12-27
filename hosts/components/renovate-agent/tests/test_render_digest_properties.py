@@ -23,7 +23,9 @@ _summaries = st.lists(_lines, max_size=12).map("\n".join)
 def test_the_summary_is_posted_whole_or_marked_as_cut(summary):
     result = json.dumps({"type": "result", "result": summary})
     outcome = al.parse_run(result, 0, False)
-    _, *quoted = al.render_digest(outcome, al.delta([], [], {}), "host", "/log")
+    _, *quoted = al.render_digest(
+        outcome, {"server": al.delta([], [], {})}, "host", "/log"
+    )
 
     assert len(quoted) <= 3
     assert all(0 < len(message) <= LIMIT for message in quoted)

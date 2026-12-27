@@ -1,7 +1,7 @@
 # Renovate Agent
 
 The Renovate agent is a daily timer on daniel-box that runs one headless Claude Code session over
-the repo's open Renovate pull requests. The session cannot push or merge: it nominates pull
+the open Renovate pull requests of this repo and of `DanielH2018/dotfiles`. The session cannot push or merge: it nominates pull
 requests, and a separate lander checks each one and lands it. A Discord digest reports what
 changed. `hosts/components/renovate-agent/CLAUDE.md` holds the editing rules and the
 autonomous-role contract.
@@ -21,12 +21,18 @@ autonomous-role contract.
   lander may try. *A stale base is retried once* below says when the runner uses it.
 - `checkout_wait.py` — the wait for the primary checkout to carry master's landing code. *Stale
   landing code is retried once* below says when the runner uses it.
+- `renovate_repos.py` — the two repositories, `PRRef`, which names a PR as `dotfiles#1717`, and each
+  repository's lander unit, verdict directory and permitted requests.
 - `land_renovate_pr.py` — the lander, run by `renovate-agent-land@<n>.service` rather than by
   the session. *The lander* below says why it is separate.
+- `land_dotfiles_pr.py` — the dotfiles repository's lander. *The dotfiles lander* below has its checks.
+- `dotfiles_pins.py` — whether a dotfiles change is only small version bumps.
+- `pr_checks.py` — the checks that each lander makes: the PR's author, base and branch, the operator's
+  approval, and whether GitHub reports a PR unmerged.
 - `renovate_floor.py` — the floor the lander reads: the paths that need the operator's approval, the
   digest-only and routine exceptions, the branch-pusher check and the soak-status check.
 - `renovate_identity.py`, which the `host-lib` component installs from `hosts/lib/` — Renovate's two GitHub logins,
-  `app/renovate` and `renovate[bot]`. The census, the author check in `land_renovate_pr.py`
+  `app/renovate` and `renovate[bot]`. The census, the author check in `pr_checks.py`
   and both floor checks read them there, as `renovate_dashboard.py` in the `github-checks`
   component does.
 - `ci_verdict.py`, which the `host-lib` component installs from `hosts/lib/` — `CommitStatus`, the parsed commit status the
@@ -118,7 +124,7 @@ writes a `land` request for each PR it would land, and lands nothing itself. Aft
 ends and the other requests are carried out, `files/run_requests.py` starts the lander for each
 nomination in file order, one at a time, with a plain `systemctl start` that blocks until the
 landing ends. It goes on after `VERDICT: settled`, `VERDICT: nothing-to-deploy` or a refusal
-before any merge, and starts no further landing after anything else. The `REFUSED: ` marker names
+before any merge, and starts no further landing in that repository after anything else. The `REFUSED: ` marker names
 that refusal, because land.sh prints `VERDICT: refused` for a PR that did merge too. The runner never
 reads the exit status for it: systemd unloads a unit that ended in success, and a later `systemctl
 show` reports status 0. It lands at most
@@ -127,7 +133,38 @@ show` reports status 0. It lands at most
 passed. A wait cut short by that deadline leaves the landing running in its own unit. The
 digest names each nomination the runner did not land, with why, and each PR that landed on a retry.
 
-**A stale base is retried once** (operator, 2026-12-24). land.sh refuses a head when
+**The dotfiles lander** (operator, 2026-12-27). `homelab-renovate-agent-land-dotfiles@<n>.service`
+runs `files/land_dotfiles_pr.py` as the operator's user, and the same polkit rule lets the runner
+start it. It holds `land.lock` in the dotfiles git directory, the lock `bin/land` takes, for up to
+45 minutes of waiting. Under it the lander does this:
+
+1. It refuses unless Renovate opened the PR from a `renovate/` branch into `main`, `renovate[bot]`'s
+   `renovate/stability-days` status passed, and the CI check `gate` passed.
+1. It reads every changed line. A bump of a version, a digest or an action's commit in a file of
+   pins is small. A new major version, a downgrade, a changed image name or variant, a commit that
+   moves under the same version, and a change to any other file each need the operator's approval of
+   the head. So does a push by any account but `renovate[bot]`.
+1. It compares the head with `main`. When `main` changed one of the PR's files since the branch was
+   cut, `gate` ran on a combination that no longer exists. The lander ticks Renovate's rebase box and
+   refuses, and a later run lands the new head. It does not tick for an approved head, because a new
+   head loses the approval.
+1. It merges through GitHub's API as a squash, pinned to the SHA it checked. GitHub signs the commit,
+   and the ruleset on `main` still demands the signature and the passed `gate`.
+
+After it lets go of the lock it runs `bin/land-sync`, which moves the primary dotfiles checkout's
+`main`. It stops there: the change reaches a machine at the next `chezmoi apply`. When the sync
+fails, the verdict is `unsynced`, and the digest carries it as `landed, needs a step`, because an
+apply from the old checkout would undo the landing.
+
+*Why it does not run `bin/land`.* That script rebases the branch and force-pushes it as the operator.
+The pusher check would then hold the PR for approval if `gate` failed there, the merged head would be
+one nobody checked, and the push would run the PR's own git hooks as the operator.
+
+*No token was added.* The lander uses the operator's `gh` login. The runner's and the session's tokens
+are scoped to this repo, and read the dotfiles repo over REST only because it is public. If it turned
+private, the runner could no longer list its PRs, and each digest would say so.
+
+**A stale base is retried once** (operator, 2026-12-24). This retry is for this repo's PRs. land.sh refuses a head when
 master changed one of the PR's files since the run that tested it. Beside `LAND_REQUIRE_HEAD` it
 gives that refusal the cause `head-stale`, and the lander then starts its line with
 `REFUSED: stale base at <head>: `. On that line alone, the runner does this before the next
@@ -359,7 +396,7 @@ The host package's render fails while no file holds one of the credentials. To a
 ## Exercising the wrapper without arming anything
 
 `RENOVATE_AGENT_CONFIG` overrides the config path, so the I/O shell can run end-to-end against a
-throwaway config before the timer exists. Point `REPO` at the real repo with the backlog empty and
+throwaway config before the timer exists. Point `REPO` and `DOTFILES_REPO` at repos with an empty backlog and
 the gate returns before it spends a session, which makes it a free pass through config parsing,
 the `gh` census and the return path:
 
@@ -407,15 +444,18 @@ lander runs `land.sh` in the primary checkout as the operator.
 
 `is_error: false` plus `terminal_reason: completed` means the process ended cleanly, not that any
 PR moved — a session that achieved nothing still writes a confident closing paragraph. So the
-wrapper censuses the open PRs authored by `app/renovate` **before and after**, and the digest's
-headline is that delta:
+wrapper censuses each repository's open PRs authored by `app/renovate` **before and after**, and the
+digest's headline is that delta. Every PR in it carries its repository, because the two number their
+PRs separately:
 
-- `resolved #a, #b` — those PR numbers left the open set and GitHub reports them `MERGED`.
+- `resolved server#a, dotfiles#b` — those PRs left the open set and GitHub reports them `MERGED`.
 - `ran and merged no Renovate PR` — PRs left the open set, but none merged. Each one is listed as
   `closed without merging` or `state unreadable`.
 - `ran and no Renovate PR changed state` — the failure that would otherwise read green.
-- `ran on <host>, and what moved is unknown` — the second census failed, for example on a rate
-  limit. The digest then says the open PRs could not be read, and names what the run landed.
+- `ran on <host>, and what moved in <repository> is unknown` — a census of that repository failed,
+  for example on a rate limit, and nothing is known to have merged. Whatever the headline, a line
+  then says that repository's open PRs could not be read, and names what the run landed there. A
+  failed first census of this repo stops the run; one of the dotfiles repo does not.
 - `FAILED — <reason>` — timeout, non-zero exit, or `is_error`.
 
 **The digest is up to four Discord messages.** The first holds what the wrapper measured. The
@@ -441,20 +481,19 @@ unit also sets `TasksMax`, `MemorySwapMax=0` and `CLAUDE_CODE_DISABLE_AUTO_MEMOR
 bounds.
 
 Leaving the open set is not landing. A session can close a Renovate PR without merging it,
-for one it judges superseded or dropped. So the wrapper runs `gh pr view <n> --json
-state` for every PR that left the open set, and only a `MERGED` one counts as resolved. A
+for one it judges superseded or dropped. So the wrapper reads `repos/<repo>/pulls/<n>` for every PR
+that left the open set, and only one whose `merged` is true counts as resolved. A
 failed lookup lands in `state unreadable`, never in `resolved`.
 
 The session opens no PR of its own. Its token has no contents write, so a `manual —` work order
 ends as a line in the session's summary for a person to finish. The census therefore
 reads only PRs authored by `app/renovate`.
 
-**The census filters the author locally, never with `gh pr list --author`.** With
-`--author`, gh runs a GraphQL `search(` query, and GitHub's search index is eventually consistent.
-The after-census runs seconds after the session exits, so the index can still list a Renovate PR
-just merged as open. Without the flag, gh reads `repository.pullRequests`, which is current.
-`_open_pr_listing` in `files/renovate_agent.py` is the listing the census reads, and
-`test_agent_logic.py::TestOpenPrs` refuses the flag.
+**The census lists every open PR over REST and filters the author locally, never with a search.**
+`gh pr list --author` runs a GraphQL `search(` query, and GitHub's search index is eventually
+consistent. The after-census runs seconds after the last landing, so the index can still list a
+Renovate PR just merged as open. `open_prs` in `files/renovate_agent.py` reads `repos/<repo>/pulls`,
+which is current, and `test_agent_logic.py::TestOpenPrs` refuses any other read.
 
 `permission denials:` on a digest line is the one to act on. Headless auto mode approving the
 session's writes is the assumption the whole design rests on; it was measured against Claude Code
@@ -477,6 +516,10 @@ whether the agent is worth its cost is a count over one file rather than a read 
   after the run, the six measured fields are absent, `reason` says so, and `landed` is still there.
 - `crashed` — the wrapper threw. `report_crash` writes this line before its Discord post.
 
+The PR fields at the top level are this repo's. The `dotfiles` object holds the same fields for the
+dotfiles repo, so the count of sessions that landed nothing keeps measuring this one. A line in
+`requests.jsonl` names its repository in `repo`.
+
 The PR fields come from the census, not from the session's summary. `left_open` is the PRs
 still open after the run, whether the session skipped them for the `k8s_autodeploy: false`
 denylist, for the PR cap, or after triaging them.
@@ -495,14 +538,15 @@ A 30-day count:
 jq -s --argjson since "$(date -d '-30 days' +%s)" '[.[] | select(.ts >= $since)]
   | {ticks: length, sessions: map(select(.result == "ran" or .result == "failed")) | length,
      merged: map(.merged // [] | length) | add, closed: map(.closed // [] | length) | add,
-     touched: map(.touched // [] | length) | add, cost_usd: map(.cost_usd // 0) | add}' \
+     touched: map(.touched // [] | length) | add,
+     dotfiles_merged: map(.dotfiles.merged // [] | length) | add, cost_usd: map(.cost_usd // 0) | add}' \
   /var/lib/renovate-agent-ctl/runs.jsonl
 ```
 
 The file gains one line a day and is never rotated.
 
 **An agent that lands nothing pages.** Each session writes `homelab_renovate_agent_unlanded_sessions`,
-the newest sessions in a row whose `landed` is empty, and the unit's `ExecStopPost` publishes it.
+the newest sessions in a row whose `landed`, this repo's landings, is empty, and the unit's `ExecStopPost` publishes it.
 `RenovateAgentLandsNothing` fires at 14, two weeks of daily sessions, and stays quiet while the agent
 is disarmed. A skipped tick neither counts nor ends the row.
 

@@ -1,0 +1,97 @@
+"""Only small version bumps of the dotfiles' pin files land without the operator.
+
+The accepted changes are lines Renovate wrote in real dotfiles PRs.
+
+Run: uv run pytest hosts/components/renovate-agent/tests/test_dotfiles_pins.py
+"""
+
+import dotfiles_pins
+import pytest
+
+TOOLS = "home/.chezmoidata/tools.toml"
+CI = ".github/workflows/ci.yml"
+IMAGE = "home/private_dot_claude/hooks/artifact-server/Dockerfile"
+OTEL = "home/claude-otel/docker-compose.yml"
+
+
+def _file(path, removed, added, status="modified"):
+    lines = [f"-{line}" for line in removed] + [f"+{line}" for line in added]
+    patch = "\n".join(["@@ -1 +1 @@", " unchanged", *lines])
+    return {"filename": path, "status": status, "patch": patch}
+
+
+def _action(commit, version):
+    return f"      - uses: actions/checkout@{commit * 40} # {version}"
+
+
+@pytest.mark.parametrize(
+    "path, removed, added",
+    [
+        (
+            IMAGE,
+            [f"FROM python:3.15-alpine@sha256:{'0' * 64}"],
+            [f"FROM python:3.15-alpine@sha256:{'1' * 64}"],
+        ),
+        (
+            TOOLS,
+            [
+                'uv = "0.13.17"',
+                'starship = { repo = "starship/starship", tag = "v1.28.0" }',
+            ],
+            [
+                'uv = "0.14.0"',
+                'starship = { repo = "starship/starship", tag = "v1.28.1" }',
+            ],
+        ),
+        (CI, [_action("a", "v4.4.0")], [_action("b", "v4.5.0")]),
+        (
+            OTEL,
+            ["    image: grafana/loki:3.7.9"],
+            ["    image: grafana/loki:3.7.10"],
+        ),
+    ],
+    ids=["image digest", "machine tools", "CI action", "image tag"],
+)
+def test_a_small_version_bump_needs_no_approval(path, removed, added):
+    assert dotfiles_pins.pin_problems([_file(path, removed, added)]) == []
+
+
+@pytest.mark.parametrize(
+    "entry, names",
+    [
+        (_file(TOOLS, ['rg = "15.2.0"'], ['rg = "16.0.0"']), "a major version"),
+        (_file(TOOLS, ['uv = "0.14.0"'], ['uv = "0.13.9"']), "goes back"),
+        (_file(TOOLS, ['uv = "0.13.9"'], ['uv = "0.14.0-rc1"']), "more than version"),
+        (
+            _file(OTEL, ["image: a/loki:3.7.9"], ["image: b/loki:3.7.10"]),
+            "more than version",
+        ),
+        (
+            _file(CI, [_action("a", "v4.4.0")], [_action("b", "v4.4.0")]),
+            "no new version",
+        ),
+        (_file(TOOLS, ['uv = "0.13.9"'], ['uv = "0.14.0"', "x = 1"]), "adds or remove"),
+        (_file("bin/land", ["v=1.2.3"], ["v=1.2.4"]), "not a file of version pins"),
+        (_file(TOOLS, [], ['uv = "0.14.0"'], status="added"), "edited in place"),
+        ({"filename": TOOLS, "status": "modified"}, "edited in place"),
+    ],
+    ids=[
+        "major",
+        "downgrade",
+        "pre-release",
+        "another image",
+        "commit moved under one version",
+        "extra line",
+        "another file",
+        "new file",
+        "no patch shown",
+    ],
+)
+def test_anything_more_than_a_small_bump_is_named(entry, names):
+    small = _file(IMAGE, ["FROM python:3.15.2"], ["FROM python:3.15.3"])
+    [problem] = dotfiles_pins.pin_problems([small, entry])
+    assert names in problem
+
+
+def test_an_empty_listing_is_no_small_bump():
+    assert dotfiles_pins.pin_problems([]) != []

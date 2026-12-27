@@ -28,6 +28,18 @@ def test_a_renovate_branch_pushed_by_anyone_else_is_not_renovate():
     assert pr.on_renovate_branch and not pr.is_renovate
 
 
+def test_a_rest_pull_request_names_the_same_author_and_branch():
+    pr = {
+        "number": 8,
+        "user": {"login": "renovate[bot]"},
+        "head": {"ref": "renovate/a"},
+    }
+    parsed = renovate_identity.RenovatePR.from_rest(pr)
+    assert parsed.is_renovate and parsed.on_renovate_branch
+    with pytest.raises(renovate_identity.PayloadError):
+        renovate_identity.RenovatePR.from_rest({**pr, "head": None})
+
+
 @pytest.mark.parametrize(
     "pr",
     [

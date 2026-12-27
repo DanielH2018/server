@@ -18,6 +18,7 @@ from pathlib import Path
 
 import claude_config_render
 import pytest
+import land_dotfiles_pr
 import run_requests
 from _helpers import REPO
 from _setup_render import COMPONENTS, render_component_text
@@ -25,6 +26,7 @@ from _unit_text import directive
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.proc_testing import run
+from renovate_repos import LANDERS, PRRef
 
 NAME = "renovate-agent"
 COMPONENT = COMPONENTS / NAME
@@ -34,6 +36,7 @@ SPEC: dict = as_object(
 )
 UNIT = "homelab-renovate-agent.service.j2"
 LANDER = "renovate-agent-land@.service.j2"
+DOTFILES_LANDER = "homelab-renovate-agent-land-dotfiles@.service.j2"
 PROMPT = "prompt.txt.j2"
 CONFIG_ENV = "config.env.j2"
 SESSION_UNIT = "homelab-renovate-agent-session.service.j2"
@@ -195,7 +198,8 @@ def test_the_session_holds_only_the_read_token_and_the_controller_the_write_one(
     ctl = render("ctl.env.j2", MOVED)
     assert f"\nGH_TOKEN={GH_SENTINEL}\n" in ctl
     assert GH_READ_SENTINEL not in ctl and CLAUDE_SENTINEL not in ctl
-    for template in (UNIT, SESSION_UNIT, LANDER, CONFIG_ENV, SESSION_CONF, PROMPT):
+    landers = (LANDER, DOTFILES_LANDER)
+    for template in (UNIT, SESSION_UNIT, *landers, CONFIG_ENV, SESSION_CONF, PROMPT):
         text = render(template, MOVED)
         assert not any(
             s in text for s in (GH_SENTINEL, GH_READ_SENTINEL, CLAUDE_SENTINEL)
@@ -204,7 +208,7 @@ def test_the_session_holds_only_the_read_token_and_the_controller_the_write_one(
         "/etc/renovate-agent/session.env"
     ]
     assert directive(render(UNIT), "EnvironmentFile") == ["/etc/renovate-agent/ctl.env"]
-    for template in (UNIT, SESSION_UNIT, LANDER):
+    for template in (UNIT, SESSION_UNIT, *landers):
         # `systemctl show` serves a unit's content to any local user.
         assert WEBHOOK_SENTINEL not in render(template, MOVED), template
     for path, keys in (
@@ -249,20 +253,30 @@ def test_the_runs_deadline_holds_the_session_and_one_whole_landing() -> None:
     assert _config("SESSION_TIMEOUT_S") + landing_s <= _config("RUN_TIMEOUT_S")
 
 
-def test_the_runner_lands_through_the_lander_the_polkit_rule_admits() -> None:
+@pytest.mark.parametrize(
+    "repo, script",
+    [("server", "land_renovate_pr.py"), ("dotfiles", "land_dotfiles_pr.py")],
+)
+def test_the_runner_lands_through_the_lander_the_polkit_rule_admits(
+    repo: str, script: str
+) -> None:
     """The runner starts the unit the rule admits and reads the file the lander writes."""
     # fact: hosts/components/renovate-agent/CLAUDE.md#Autonomous-role contract (it merges and deploys with no human in the loop)
     # fact: .claude/skills/renovate-prs/SKILL.md#6. Land them one at a time
     gh = _Starts()
-    run_requests._land(int(PR), run_requests.AgentTools(run=gh), 60)
-    unit = f"renovate-agent-land@{PR}.service"
+    run_requests._land(PRRef(repo, int(PR)), run_requests.AgentTools(run=gh), 60)
+    lander = LANDERS[repo]
+    unit = f"{lander.template}@{PR}.service"
     assert ["systemctl", "start", unit] in gh.calls
     rule = render("50-renovate-agent-land.rules.j2")
     pattern = re.search(r"if \(!/(.+?)/\.test\(action\.lookup\(\"unit\"\)\)\)", rule)
     assert pattern and re.fullmatch(pattern.group(1).strip("^$"), unit)
-    lander = (COMPONENT / "files" / "land_renovate_pr.py").read_text()
-    results = re.search(r'^RESULTS_DIR = "([^"]+)"', lander, re.M)
-    assert results and results.group(1) == run_requests.VERDICT_DIR
+    text = render(f"{lander.template}@.service.j2")
+    assert directive(text, "ExecStart")[0].endswith(f"/{script} %i")
+    assert directive(text, "SuccessExitStatus") == ["3"]
+    [state] = directive(text, "StateDirectory")
+    assert f"/var/lib/{state}" == lander.verdict_dir
+    assert f"{lander.verdict_dir}/%i.verdict" in directive(text, "ExecStartPre")[0]
 
 
 OVERLAY = COMPONENT / "files/claude-settings-overlay.json"
@@ -378,6 +392,14 @@ def test_the_lock_wait_and_the_landing_both_fit_inside_the_units_timeout() -> No
     (land_timeout,) = re.findall(r"^LAND_TIMEOUT_S = (\d+)$", script, re.MULTILINE)
     landing = max(int(deadline), int(land_timeout))
     assert int(flock_wait) + landing + SCRIPT_OVERHEAD_S <= timeout
+
+
+def test_the_dotfiles_landers_waits_fit_inside_its_units_timeout() -> None:
+    """A lander systemd stops leaves no verdict, and may have merged."""
+    timeout = _seconds(directive(render(DOTFILES_LANDER), "TimeoutStartSec")[-1])
+    waits = land_dotfiles_pr.LOCK_WAIT_S + land_dotfiles_pr.SYNC_TIMEOUT_S
+    # Ten reads of GitHub, each at its two-minute limit.
+    assert waits + 10 * 120 <= timeout
 
 
 def test_a_lock_wait_that_times_out_leaves_no_earlier_verdict(tmp_path) -> None:

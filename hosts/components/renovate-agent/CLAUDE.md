@@ -1,7 +1,9 @@
 # `hosts/components/renovate-agent` — the unattended Renovate agent
 
 A daily systemd timer that spends one headless Claude Code session
-(`claude -p "/renovate-prs"`) on the repo's open Renovate PRs, then posts a Discord digest.
+(`claude -p "/renovate-prs"`) on the open Renovate PRs of this repo and of
+`DanielH2018/dotfiles`, then posts a Discord digest that names each PR as `server#N` or
+`dotfiles#N`.
 Its digest is the only report of what is open and what needs manual work.
 `hosts/components/github-checks/` pages when Renovate itself stops or cannot look up a
 dependency. No job reports an update stuck in the dashboard's pending section, or a PR Renovate
@@ -51,7 +53,9 @@ The fence's one other opening is the loopback OTLP collector, where the session'
 goes with `process.owner=renovate-agent` and `session.kind=renovate`.
 It lands nothing: it nominates a PR with a `land` request, and after the session ends the
 runner starts `renovate-agent-land@<n>.service` for each nomination, which runs `land.sh` as
-`sys_user` on a PR the lander re-checks itself. When the time limit, the spend limit or a kill
+`sys_user` on a PR the lander re-checks itself. A dotfiles PR goes to
+`homelab-renovate-agent-land-dotfiles@<n>.service` instead, which runs no `land.sh` and deploys
+nothing (*The dotfiles repository* in the contract below). When the time limit, the spend limit or a kill
 stopped the session partway (operator ruling 2026-12-23), or it ended in an error, the runner
 starts no landing and no refresh.
 
@@ -164,10 +168,30 @@ the caps or the schedule cannot quietly widen it.
   on daniel-box, which the operator accepted with the 7 days. The rule is Renovate's alone:
   `homelab-claude-land@` and any lander that sets `LAND_APPROVAL_PATHS` refuse the same change
   (`hosts/components/renovate-agent/tests/test_renovate_routine.py::test_a_lander_that_reads_the_floor_file_still_refuses_a_routine_change`).
+- **The dotfiles repository** (operator ruling 2026-12-27: every small update lands unattended). The
+  same run reads its open Renovate PRs, and `files/land_dotfiles_pr.py` lands the ones the session
+  nominates. *Small* means that every changed line is a version, digest or commit bump in a file
+  that `files/dotfiles_pins.py:PIN_FILES` lists, with no new major version. That covers CI actions,
+  test packages, container images and the tools installed on the machines. Anything else needs the
+  operator's approval of the head.
+  **Never** a PR by another author, from outside a `renovate/` branch, without a passed `gate`, or
+  without Renovate's own passed `renovate/stability-days` status, whose absence refuses too.
+  **Never** a head another account pushed, without that approval. **Never** another head than the one
+  checked: GitHub's merge call carries its SHA. **Never** a push to the branch, so a PR that `main`
+  has overtaken is refused, and Renovate is asked to rebuild it for a later run
+  (ENFORCED: `hosts/components/renovate-agent/tests/test_land_dotfiles_pr.py` and
+  `test_dotfiles_pins.py` beside it).
+  **Never** a `chezmoi apply`: a landing changes no machine until some session or the operator applies.
+  **Never** another write there: the runner's and the session's tokens cover this repo alone, so the
+  runner refuses every other request for a dotfiles PR
+  (`hosts/components/renovate-agent/tests/test_run_requests.py::test_a_request_its_repository_does_not_take_is_refused`).
+  The lander merges with the operator's own login, as `land.sh` does here. The two repositories share
+  `max_prs` and the run's deadline. A landing that goes wrong stops only its own repository's rest,
+  and a dotfiles repository that cannot be read stops nothing: the digest says so.
 - **Mode (explicit + reversible):** `renovate_agent_enabled`, which ships `false` and daniel-box sets `true` (see *Arming
   it* above; `test_renovate_agent_unit.py` pins both directions).
-- **Authoritative sources:** the open PRs authored by `app/renovate` before and
-  after the session, the lander's verdict files, CI's own verdict through `land.sh`, and the
+- **Authoritative sources:** each repository's open PRs authored by `app/renovate` before and
+  after the session, both landers' verdict files, CI's own verdict through `land.sh`, and the
   health gate `land.sh` runs.
   Never the session's closing paragraph — it reads confident whatever happened.
 - **When it runs:** once a day, at the `renovate-agent` check's `on_calendar` in `component.yml`: after
@@ -187,7 +211,7 @@ the caps or the schedule cannot quietly widen it.
   `renovate-agent.prom` verdict, written only on exit 0 to node_exporter's textfile directory
   from a root-run `ExecStartPost`: the agent's own user has no write there and must
   not gain it. `CheckNotReporting` reads it, and `RenovateAgentLandsNothing` fires after 14
-  sessions in a row that landed no PR. `docs/repo/renovate/renovate-agent-bounds-and-digest.md`
+  sessions in a row that landed no PR of this repo; a dotfiles landing does not reset the count. `docs/repo/renovate/renovate-agent-bounds-and-digest.md`
   has the full delta vocabulary, the crash path, and why a `permission denials:` line is the one
   to act on.
   A digest the host could not deliver waits in `<STATE_DIR>/discord-spool/` and goes out,

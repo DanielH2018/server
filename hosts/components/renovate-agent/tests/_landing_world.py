@@ -144,7 +144,7 @@ def carry(tmp_path, world, deadline=18 * HOUR):
             json.dump({"action": "land", "pr": pr}, f)
     outcomes = run_requests.carry_out(
         requests,
-        {71, 80},
+        {"server": {71, 80}},
         "o/r",
         "/clone",
         agent_toolbox.AgentTools(run=world.run, read_file=world.read),
