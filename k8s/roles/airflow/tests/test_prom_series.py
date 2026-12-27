@@ -66,10 +66,10 @@ def test_a_recorded_day_passes_the_check_once_the_volume_floor_is_met():
 
 
 def test_a_host_missing_from_a_keyed_metric_fails_the_check():
-    rows = [r for r in rows_for("node_mem_used_pct") if r["key"] != "daniel-pi"]
+    rows = [r for r in rows_for("node_mem_used_pct") if r["key"] != "daniel-server"]
 
     assert check(rows, "node_mem_used_pct") == [
-        f"{DAY}: node_mem_used_pct has no row for daniel-pi"
+        f"{DAY}: node_mem_used_pct has no row for daniel-server"
     ]
 
 

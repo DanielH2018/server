@@ -34,7 +34,14 @@ _UNIT_KEYS = (
     "units",
     *sorted(ARM_KEYS),
 )
-_PACKAGE_KEYS = ("components", "description", "maintainer_scripts", "tools", "tools_on")
+_PACKAGE_KEYS = (
+    "components",
+    "description",
+    "maintainer_scripts",
+    "replaces",
+    "tools",
+    "tools_on",
+)
 
 # A `hosts/components/<name>/component.yml`.
 ComponentFile = keys_model("ComponentFile", (*_UNIT_KEYS, "checks", *RETRY_KEYS))

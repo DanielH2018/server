@@ -28,6 +28,7 @@ from validate.validate_lib import (
     hold_case,
     node_package_case,
     node_units_case,
+    rename_case,
     repos_case,
     secrets_case,
 )
@@ -38,6 +39,7 @@ MODULES = {
     "secrets_case": secrets_case,
     "conffile_case": conffile_case,
     "hold_case": hold_case,
+    "rename_case": rename_case,
     "repos_case": repos_case,
     "node_package_case": node_package_case,
     "node_units_case": node_units_case,
@@ -151,7 +153,7 @@ def test_a_case_with_no_verdict_passes_the_leg_and_is_counted_last(
     last = capfd.readouterr().err.splitlines()[-1]
     assert (status, last) == (
         0,
-        "[NO VERDICT] 1 no verdict, 13 passed; --all to list the passes: ['bootstrap_age_case']",
+        "[NO VERDICT] 1 no verdict, 14 passed; --all to list the passes: ['bootstrap_age_case']",
     )
 
 

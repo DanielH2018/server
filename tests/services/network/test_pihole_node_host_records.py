@@ -19,6 +19,9 @@ REQUIRED = ("daniel-box", "daniel-server")
 # The Pis answer under `.lan` only.
 HOSTS = ("daniel-pi", "daniel-pi5", "daniel-box", "daniel-server")
 
+# The Pi answers to both names while its hostname moves from one to the other.
+SECOND_NAMES = {"daniel-pi": ["daniel-pi0.lan"]}
+
 # Distinct per host so a record following the wrong host's entry reads as a crossed pairing.
 SENTINELS = {host: f"203.0.113.{n}" for n, host in enumerate(HOSTS, start=1)}
 
@@ -54,6 +57,7 @@ def test_each_hosts_records_follow_that_hosts_own_inventory_entry():
         sentinel = SENTINELS[host]
         records = rendered_records(host, sentinel)
         own = [f"{host}.lan"] + ([host] if host in REQUIRED else [])
+        own += SECOND_NAMES.get(host, [])
         for name in own:
             assert records.get(name) == sentinel, (
                 f"{name} answers {records.get(name)!r} after {host}'s server_ip moved to "
