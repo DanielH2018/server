@@ -131,8 +131,8 @@ checks the data is real, and tears everything down.
   holds it, with what it was measured from. The drill counts each backup's `status.size`, which is
   uncompressed and so is the most a restore can download. The two days it was measured from:
   `jellyfin-config` alone, a 2,736 MiB backup, received 1.31 GB and passed. `karakeep-data` and
-  `livesync-data`, 2,800 and 656 MiB, received 1.78 GB and spent the cap. The day's first B2 restore may be any
-  volume, so `karakeep-data` and `jellyfin-config` keep their turn. After it, a run takes the
+  `livesync-data`, 2,800 and 656 MiB, received 1.78 GB and spent the cap.
+  The day's first B2 restore may be any volume, so `karakeep-data` and `jellyfin-config` keep their turn. After it, a run takes the
   least recently tried volume that is on R2 or still fits. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_b2_budget.py::test_the_second_run_of_a_day_restores_only_what_the_budget_leaves`,
   `tests/longhorn/test_longhorn_restore_drill_b2_budget_properties.py::test_no_second_b2_restore_of_a_day_passes_the_budget_and_nothing_is_kept_out_for_good`.
