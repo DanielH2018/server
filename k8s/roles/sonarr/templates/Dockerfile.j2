@@ -4,7 +4,7 @@
 # bumps both together. See Dockerfile.j2 in k8s/roles/n8n for the full reasoning behind pinning
 # a built image's base.
 # The v5 beta channel; renovate.json's Sonarr rule offers only develop-5 tags.
-FROM lscr.io/linuxserver/sonarr:develop-5.0.0.3041-ls212@sha256:c8c4a3dcb49e1bd3ee19cf33e128837fdd6615e7a6b69cf02326133e193e4c29
+FROM lscr.io/linuxserver/sonarr:develop-5.0.0.3190-ls218@sha256:32c580d56da3fd982399f559d265301c72829fabddddf43e9403ae13a72772c1
 
 # abc's uid and gid, from the estate's puid and pgid. The pod runs on a read-only root, where the
 # init's init-adduser skips its usermod, so PUID and PGID no longer reach /etc/passwd at start;
