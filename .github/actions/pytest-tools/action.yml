@@ -133,7 +133,7 @@ runs:
     - name: Deploy the dotfiles packages the hooks and the pruner import
       shell: bash
       env:
-        DOTFILES_SHA: d57e778faf4ea9b005449a05a90ca3d265a7c19c
+        DOTFILES_SHA: 92e40fb661f98eb6ab35e97950b490464e2215ee
       run: |
         set -euo pipefail
         src="$RUNNER_TEMP/dotfiles"
