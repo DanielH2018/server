@@ -37,7 +37,7 @@ _KNOWN_CLAIMS = {
     ("homelab", "valheim-stats-data"): ("longhorn", "1Gi"),
     ("homelab", "mosquitto-data"): ("longhorn-nobackup", "1Gi"),
     ("homelab", "zot-data"): ("longhorn-nobackup", "80Gi"),
-    ("homelab", "loki-homelab-data"): ("longhorn-nobackup", "5Gi"),
+    ("homelab", "loki-homelab-data"): ("longhorn-nobackup", "10Gi"),
     ("homelab", "jellyfin-config"): ("longhorn", "8Gi"),
     ("homelab", "authelia-config"): ("longhorn", "1Gi"),
     ("homelab", "authelia-redis-data"): ("longhorn-nobackup", "1Gi"),

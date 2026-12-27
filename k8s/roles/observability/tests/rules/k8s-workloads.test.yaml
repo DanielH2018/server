@@ -84,6 +84,55 @@ tests:
               summary: 'homelab/sonarr: the rollout has stalled.'
               description: sonarr has had fewer updated replicas than it wants for 15 minutes.
 
+  # The two Deployments every web page depends on. A 3-minute roll is quiet, and an outage that
+  # starts at minute 10 pages after its 5m hold.
+  - interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="authelia-redis"}'
+        values: '1x2 0x2 1x3 0x10'
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="crowdsec"}'
+        values: '1x2 0x2 1x3 0x10'
+    alert_rule_test:
+      - alertname: AutheliaSessionStoreDown
+        eval_time: 14m
+        exp_alerts: []
+      - alertname: AutheliaSessionStoreDown
+        eval_time: 16m
+        exp_alerts:
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: homelab
+              deployment: authelia-redis
+              service: authelia
+              severity: critical
+            exp_annotations:
+              summary: 'authelia: the session store is down, so nobody can sign in.'
+              description: >-
+                authelia-redis has had no available replica for 5 minutes. The login page still loads
+                and Authelia's health check stays green, but no login can be saved.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#autheliasessionstoredown
+      - alertname: CrowdSecDown
+        eval_time: 14m
+        exp_alerts: []
+      - alertname: CrowdSecDown
+        eval_time: 16m
+        exp_alerts:
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: homelab
+              deployment: crowdsec
+              service: crowdsec
+              severity: critical
+            exp_annotations:
+              summary: 'crowdsec: no pod is running, and every web page depends on it.'
+              description: >-
+                The crowdsec Deployment has had no available replica for 5 minutes. Traefik reads its
+                ban list and its request filter from that pod. If web pages fail too, bring it back
+                first.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecdown
+
   # A 2-minute good dip inside a long outage (11 bad minutes, 2 good, 10 bad; the dip is
   # spec_replicas == 0, which falsifies the expression). The bridge's 300s cycle never saw the dip, so the alert must stay firing
   # across it, which `keep_firing_for: 5m` does and a bare `for: 10m` does not.

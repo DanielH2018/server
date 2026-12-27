@@ -434,7 +434,8 @@ holds the wait.
 
 A rule that reports one event must therefore stay firing for longer than the wait. It is either
 critical, or it reads a window well over 15 minutes, as `ContainerOOMKilled`,
-`ClaudeCgroupMemoryEvent` and `PiUndervoltage` read one hour.
+`ClaudeCgroupMemoryEvent` and `PiUndervoltage` read one hour, or it sets `keep_firing_for`, as
+`K3sUnplannedRestart` and `OtelCollectorExportFailing` do for 20 minutes.
 
 Discord gets no resolved notice for a warning. A critical posts through the `discord`
 receiver, which sends both the firing and the resolved message. Every other alert posts through
