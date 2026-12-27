@@ -1,6 +1,9 @@
 # The Pi's hardware and memory tuning. Only daniel-pi lists it. docs/hosts/pi-host-tuning-record.md has
 # the measurements behind every number here.
 #
+# A host that lists this component lists `host-maintenance`, which ships the timer_slot.py that
+# homelab-kernel-upgrade.service runs.
+#
 # Owners, from `dpkg -S` and `dpkg-query -W -f='${Conffiles}'` on the live Pi. Each path takes the
 # mechanism its owner allows:
 #
