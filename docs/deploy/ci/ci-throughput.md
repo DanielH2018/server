@@ -267,8 +267,9 @@ and 80 to 161 s on arm64. Three rules come with arm64:
 - **`arm-caches.yml` keeps the legs' caches warm.** A pull request restores its own caches and
   master's, and no other master run sets the test toolchain up on arm64. Without a cache,
   `uv sync` compiles `common-expression-language`, which ships no arm64 wheel for Python 3.15. The
-  workflow runs on every push to master, and the `arm-caches-saves-what-the-pytest-legs-restore`
-  row of `tests/repo/census_rows/test_census_rows_workflows.py` holds its keys equal to the legs'.
+  workflow runs on every push to master. No test holds its cache keys equal to the legs', so make a
+  change to the runner, the environment or the setup steps in both jobs. If the keys differ, the
+  legs still pass, but they start with cold caches and take longer.
 
 `pytest-sweep.yml` is the one writer of the pytest rewrite cache, and `ci.yml` legs restore its
 newest entry through the `pytest-rewrite-<os>-` prefix.
