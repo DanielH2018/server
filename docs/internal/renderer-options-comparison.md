@@ -2,7 +2,7 @@
 
 Python builders render the cluster manifests. Jinja renders the text payloads, such as config files
 and embedded scripts, and the host packages.
-[Python Builds the Cluster Manifests](../0046-python-builders-render-the-cluster-manifests.md)
+[Python Builds the Cluster Manifests](../adr/0046-python-builders-render-the-cluster-manifests.md)
 records that ruling. This page holds the measurements behind it, taken on 2026-12-03 against the
 Jinja renderer of that day.
 
@@ -10,7 +10,7 @@ Three options were weighed: improve the Jinja renderer in place, move to Helm, o
 builders. Each was prototyped on karma, sonarr and authelia at base commit `9c106e8e7`
 ([#10096](https://github.com/DanielH2018/server/issues/10096)). The Helm port was written but never
 rendered, because no Helm binary was available, so its figures are less certain.
-[The Renderer Keeps Jinja](../0037-the-renderer-keeps-jinja-after-ansible.md) was an input.
+[The Renderer Keeps Jinja](../adr/0037-the-renderer-keeps-jinja-after-ansible.md) was an input.
 
 ## How it was measured
 

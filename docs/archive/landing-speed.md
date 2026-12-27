@@ -302,7 +302,7 @@ That is 1 to 2 minutes of turn per batch, too little to build for.
 **The turn had no ordering on 2026-11-27.** Each waiting landing polled a non-blocking lock
 every 30 s (`turn._wait`), so the first poll after a release took the turn. The holder stacked
 drafts in PR-number order (`sorted(os.listdir)` in `line.py`), not in arrival order. Slice 3
-of [the landing architecture](../deploy/landing/landing-architecture.md) replaced both with tickets. Three landings ran
+of the landing architecture (`docs/internal/landing-architecture.md`) replaced both with tickets. Three landings ran
 out the 5520 s merge budget while later arrivals took the turn or were stacked. Not every one
 of those waits comes from the ordering: #10482 is serial, so no batch can carry it, and #10449's
 wait includes a serial wait. A proposed architecture, on branch `claude/landing-architecture`,
@@ -311,7 +311,7 @@ models the queue so the effect of the ordering is measured before a change is bu
 ## A run's jobs in flight
 
 Six full `ci.yml` runs of 2026-11-28 were read job by job, at the request that slice 7 of
-[the landing architecture](../deploy/landing/landing-architecture.md) keep a second run under GitHub's cap of
+the landing architecture (`docs/internal/landing-architecture.md`) keep a second run under GitHub's cap of
 20 concurrent jobs. A job counts from its creation to its end, queued or running.
 
 - Three runs with no host change, 46198967388, 46189269477 and 46183978263, have 12 jobs.
@@ -357,7 +357,7 @@ have caught most of the reds, and neither spends a runner slot or changes D9:
    selection holds all seven. Its false-red rate is unmeasured, so the first build only logs
    its verdict beside the hosted one, and at most about 2 such runs go at once
    ([ADR-0032](../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md)). It was built, measured
-   and removed on 2026-12-24; `docs/deploy/landing/landing-architecture.md`, *Tried and
+   and removed on 2026-12-24; `docs/internal/landing-architecture.md`, *Tried and
    removed: a waiting draft's tests on daniel-box*, has the result.
 
 ### The day's red landings, by cause

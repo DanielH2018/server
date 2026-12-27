@@ -44,8 +44,6 @@ SERIES_DDL = (
     "samples integer NOT NULL, max_gap_s integer NOT NULL, PRIMARY KEY (day, metric, key))",
 )
 
-NODE_HOSTS = EXPECTED_HOSTS | {"daniel-pi"}
-
 
 @dataclass(frozen=True)
 class Rollup:
@@ -56,7 +54,7 @@ class Rollup:
       query: PromQL whose series are the metric's keys.
       key_labels: The labels joined with `/` into the `key` column.
       expected: The keys every day must carry, with no gap of `MAX_GAP_S` or longer. A key
-        outside it, such as a host on the day it joins, may gap. None checks only `min_rows`.
+        outside it, such as the Pi on the day its name changes, may gap. None checks only `min_rows`.
       min_rows: The fewest rows a day may hold.
       bounds: The range every sample must fall in, inclusive.
     """
@@ -74,14 +72,14 @@ ROLLUPS = (
         "node_load5",
         "max by (instance) (node_load5)",
         bounds=(0.0, 256.0),
-        expected=NODE_HOSTS,
+        expected=EXPECTED_HOSTS,
     ),
     Rollup(
         "node_mem_used_pct",
         "max by (instance) (100 * (1 - node_memory_MemAvailable_bytes"
         " / node_memory_MemTotal_bytes))",
         bounds=(0.0, 100.0),
-        expected=NODE_HOSTS,
+        expected=EXPECTED_HOSTS,
     ),
     # i915 exposes only an RC6 idle counter, whose complement is the busy fraction.
     Rollup(

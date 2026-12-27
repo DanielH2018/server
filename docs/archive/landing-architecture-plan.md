@@ -1,6 +1,6 @@
 # The plan for the landing pipeline
 
-This is the design page that [How Landing Is Built](../deploy/landing/landing-architecture.md)
+This is the design page that `docs/internal/landing-architecture.md`
 replaced on 2026-12-26. Every step it plans is built, or was built and removed. It keeps the
 measurements, the options compared and each step's issue, and it is not kept current.
 

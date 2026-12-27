@@ -33,6 +33,8 @@ def test_the_survey_finds_the_live_pages():
     assert "docs/index.md" in names
     assert not any(n.startswith("docs/reference/") for n in names)
     assert not any(n.startswith("docs/archive/") for n in names)
+    # The table links each page, and a link to a page the site does not build fails the build.
+    assert not any(n.startswith("docs/internal/") for n in names)
     assert len(pages) >= 30
     # Nearly every page names something; a walk that found no sources anywhere is broken.
     assert sum(len(p.sources) for p in pages) >= 100

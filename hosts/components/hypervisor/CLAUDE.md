@@ -3,7 +3,8 @@
 Makes daniel-server able to run VMs. What it runs is the monthly etcd restore drill's two
 throwaway guests, plus the network and egress fence they attach to.
 
-This file holds the rules. `docs/hosts/hypervisor-libvirt-internals.md` holds the working-out behind
+This file holds the rules.
+`hosts/components/hypervisor/docs/hypervisor-libvirt-internals.md` holds the working-out behind
 them — the staging reap, the subnet census, the inert UFW attempt, the fence's tiles, the UUID
 collisions, what ships into the drill guest, and why nothing in the cluster reads this drill's
 local stamp.
@@ -61,7 +62,8 @@ Three mechanics decide whether a change lands:
 - **Editing a rule inside the filter needs no restart**, because the template pins the filter's
   UUID. `net-define` collides the same way, so `hypervisor_staging_net_uuid` pins the live
   network's. The arm's define reaches only the persistent config, so a changed DHCP
-  reservation also needs a live update by hand; `docs/hosts/hypervisor-libvirt-internals.md` has why.
+  reservation also needs a live update by hand;
+  `hosts/components/hypervisor/docs/hypervisor-libvirt-internals.md` has why.
 - **A referenced filter cannot be undefined** while a guest holds it. `virsh destroy` that
   domain first, then undefine, and the next reconcile defines it again.
 

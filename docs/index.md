@@ -29,9 +29,10 @@ This site says how the homelab works and what to do when it does not.
 | Claude Tooling | How the Claude Code sessions that work here are set up |
 
 *Artifacts* opens a separate site with the reports those sessions write. Finished plans and retired
-services are in [the archive](archive/README.md), which the sidebar leaves out. Nothing there is an
-instruction. How one service is built inside is not on this site: `k8s/roles/<role>/CLAUDE.md` in the
-repository holds it and names any longer page under that role's `docs/`.
+services are in [the archive](archive/README.md), which the sidebar and the search leave out. Nothing
+there is an instruction. How one service is built inside is not on this site:
+`k8s/roles/<role>/CLAUDE.md` in the repository holds it and names any longer page under that role's
+`docs/`. Notes on the tools behind the lab are in `docs/internal/`.
 
 ## Reading these pages when the site is down
 

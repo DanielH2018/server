@@ -27,7 +27,7 @@ _PIHOLE_NETPOL = "k8s/roles/netpol-baseline/builder.py"
 _ADMIN_UI_PORT = r"# The admin UI[\s\S]*?\[port\((\d+)\)\]"
 _NODE_EXPORTER = "k8s/roles/node-exporter/CLAUDE.md"
 _CONFIGARR = "k8s/roles/configarr/CLAUDE.md"
-_CONFIGARR_PROFILE = "docs/services/media/configarr-anime-profile.md"
+_CONFIGARR_PROFILE = "k8s/roles/configarr/docs/configarr-anime-profile.md"
 _CONFIGARR_CONFIG = "k8s/roles/configarr/templates/config/config.yml.j2"
 _LOKI = "k8s/roles/loki-homelab/CLAUDE.md"
 

@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/scripts.py
-generated_at: 2026-12-26 23:28 UTC
-generated_sha: b8aa4d86c
+generated_at: 2026-12-27 14:52 UTC
+generated_sha: f29652e28
 ---
 
 ??? note "Generated page: how to change it"
@@ -272,7 +272,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/diagnostics/probe_lib/health_backup_targets.py` | diagnostics | The `probe.py health longhorn-backup` verdict: do the BackupTargets read available? | imported by health.py | `test_probe_health_backup_targets.py` | — |
 | `scripts/diagnostics/probe_lib/health_checkout.py` | diagnostics | Whether `probe.py health <tag>` runs from a checkout older than the tag's k8s role. | imported by health.py, health_gate.py | `test_probe_health_checkout.py` | — |
 | `scripts/diagnostics/probe_lib/health_cronjob.py` | diagnostics | The CronJob half of `probe.py health` — a role with a CronJob and no rollout to gate on. | imported by health.py | — | — |
-| `scripts/deploy_tools/land_lib/health_gate.py` | deploy_tools | The health gate a landing ends with: `probe.py health` for every tag a promotion applied. | imported by _land_fakes.py, gate_grade.py, health_verdict.py, tools.py | — | — |
+| `scripts/deploy_tools/land_lib/health_gate.py` | deploy_tools | The health gate a landing ends with: `probe.py health` for every tag a promotion applied. | imported by _land_fakes.py, gate_grade.py, health_verdict.py, tools.py | `test_land_health_gate.py` | — |
 | `scripts/diagnostics/probe_lib/health_kubectl.py` | diagnostics | The kubectl argv builders `probe.py health` runs its queries through. | imported by health.py | — | — |
 | `scripts/diagnostics/probe_lib/health_plumbing.py` | diagnostics | The cluster-plumbing checks `probe.py health` adds for the `coredns` and `longhorn` tags. | imported by health.py | `test_probe_health_plumbing.py` | — |
 | `scripts/diagnostics/probe_lib/health_render.py` | diagnostics | What `probe.py health` reads off a role's render, built once per process. | imported by health.py | — | — |
@@ -315,7 +315,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/renderer/renderer_lib/images.py` | renderer | The image contexts a cluster render writes under `DIR/images/`. | imported by homelab_render.py, placeholders.py, snapshot.py | `test_renderer_images.py` | — |
 | `scripts/lib/import_closure.py` | lib | Which first-party files a script's imports run, read from the source without running it. | imported by payload.py, snapshot.py, soak.py, stdlib_only.py | `test_import_closure.py` | — |
 | `scripts/renderer/template_filters/ingress_probes.py` | renderer | The filter deriving the ingress probe targets from `containers_list`. | imported by guard_jinja_env.py, health_alerts.py | — | — |
-| `scripts/deploy_tools/land_lib/core/invariants.py` | deploy_tools | The invariants of `docs/deploy/landing/landing-architecture.md` that the queue's decisions bear on. | no `__main__` guard; imported by test_land_queue_machine.py, test_land_queue_schedule.py | — | — |
+| `scripts/deploy_tools/land_lib/core/invariants.py` | deploy_tools | The invariants of `docs/internal/landing-architecture.md` that the queue's decisions bear on. | no `__main__` guard; imported by test_land_queue_machine.py | — | — |
 | `scripts/lib/inventory_lists.py` | lib | The host list and the Pi's service list, read with no YAML or Jinja import. | imported by _dialect_tree.py, alerts.py, brief.py, builder.py, estate.py, fixture_host_case.py, gen_doc_fragments.py, gen_host_rules.py, host_unit.py, hosts.py, kubectl.py, land_result.py, landing_blockers.py, launch_gates.py, lint.py, networking.py, node_package_case.py, pi_plane.py, render_context.py, render_guard.py, run_slots.py, ssh.py | `test_inventory_lists.py` | — |
 | `scripts/lib/invocation_sites.py` | lib | Where a `scripts/...` path can be executed from, read once for two different questions. | imported by script_classify.py | — | — |
 | `scripts/renderer/builders/isolation.py` | renderer | A role's builder, run in processes of its own that read no secret value ([Python Builds the Cluster Manifests](../adr/0046-python-builders-render-the-cluster-manifests.md)). | imported by role.py | — | — |

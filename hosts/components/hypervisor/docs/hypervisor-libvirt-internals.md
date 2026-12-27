@@ -3,7 +3,7 @@
 daniel-server runs KVM and libvirt for one job: throwaway guests that drill restores. A monthly
 timer restores an etcd snapshot in a guest behind a network fence, then deletes the guest. No guest
 runs between drills. `hosts/components/hypervisor/CLAUDE.md` holds the editing rules, and
-[k3s etcd restore](../recovery/k3s-etcd-restore.md) is the restore the drill runs.
+[k3s etcd restore](../../../../docs/recovery/k3s-etcd-restore.md) is the restore the drill runs.
 
 ## What the drill does
 
@@ -189,7 +189,7 @@ production. It is run by hand and never scheduled. It also takes `--repo`, `--re
 
 `/usr/lib/homelab/etcd-restore-drill-vm --rehearse-bootstrap --repo <checkout>` rebuilds daniel-box
 in this guest with `bootstrap-host.sh`. It is run by hand and never scheduled.
-[The host packages runbook](../deploy/host-packages.md), *The guest drill*, has the command and the
+[The host packages runbook](../../../../docs/deploy/host-packages.md), *The guest drill*, has the command and the
 pass check. This is what the code does:
 
 - **Before the guest exists,** it renders `homelab-daniel-box` and `homelab-updater` from the

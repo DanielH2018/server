@@ -315,7 +315,8 @@ enabled timer again, so mask it. After a rollback on daniel-box, mask it on dani
   `claude_code_memory_sync_target_dir` (the operator's store)
   on `claude_code_memory_sync_target`, one-way, by the operator's decision. The copy
   strips every write bit from the target (`--chmod=a-w`), so a memory a daniel-server session
-  tries to write fails at once; `docs/claude/sessions/claude-memory-sync.md` has why.
+  tries to write fails at once;
+  `hosts/components/claude-code/docs/claude-memory-sync.md` has why.
 - **Mode:** `claude_code_memory_sync_enabled`, true only in `hosts/daniel-box/vars.yml`; false
   drops the timer and its units from the next package version.
 - **Authoritative sources:** the source store on this host. The target's own contents never
