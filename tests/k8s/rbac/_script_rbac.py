@@ -51,6 +51,7 @@ _RESOURCE_SPELLINGS = {
     ),
     ("", "persistentvolumes", False): ("pv", "persistentvolume", "persistentvolumes"),
     ("", "configmaps", True): ("cm", "configmap", "configmaps"),
+    ("", "events", True): ("ev", "event", "events"),
     ("apps", "deployments", True): (
         "deploy",
         "deployment",

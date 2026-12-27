@@ -17,8 +17,9 @@
 #
 # This exists because "the backup completed" and "the backup restores" are different claims.
 # The backup-plane heartbeat watches Longhorn's own objects; none of them can tell you whether
-# the bytes in the bucket come back. A drill that fails on a B2 Class-B cap at 100% surfaces as
-# `cannot find volume.cfg in backupstore` and reads exactly like data loss. A drill that
+# the bytes in the bucket come back. A drill that meets B2's spent daily cap surfaces as
+# `cannot find .../volume.cfg in backupstore` and reads exactly like data loss, so the restore wait
+# below names the cap as a cause. A drill that
 # silently stops looks identical to one that was never scheduled, which this script and check 7
 # of longhorn-backup-health.sh guard between them.
 #
@@ -51,6 +52,7 @@ OPERATOR_PIN=""
 [[ -n "${1:-}${RESTORE_DRILL_PIN:-}" ]] && OPERATOR_PIN="$PIN"
 FALLBACK_NS="{{ k8s_namespace }}"
 MAX_BYTES="{{ k3s_longhorn_restore_drill_max_actual_bytes }}"
+B2_TARGET="{{ 'b2_target' | longhorn_backup_name }}"
 STATE_NS="$FALLBACK_NS"
 STATE_CM="longhorn-restore-drill-stamps"
 # Per-volume bookkeeping, and the key families do different jobs. `attempts.<pvc>` drives the
@@ -145,8 +147,17 @@ done <<<"$LEFTOVERS"
 # Eligibility is by the recurring-job-group LABEL, which cannot drift from what is backed up, unlike
 # storageClassName.
 # A volume with no Completed Backup is skipped, not failed: check 4 already pages for it.
+# BACKED maps a volume to its newest Completed Backup: RFC3339 stamps in a fixed zone sort
+# chronologically, and `from_entries` keeps the last entry of a key. `size` is the backup's
+# uncompressed size, so it is the most a restore can download. A Backup without one counts as the
+# largest candidate.
 BACKED=$($KUBECTL -n longhorn-system get backups.longhorn.io -o json 2>/dev/null \
-  | jq -c '[.items[] | select(.status.state == "Completed") | .status.volumeName] | unique')
+  | jq -c --argjson max "$MAX_BYTES" '
+      [.items[] | select(.status.state == "Completed")]
+      | sort_by(.status.snapshotCreatedAt)
+      | map({key: .status.volumeName,
+             value: {name: .metadata.name, size: (.status.size | tonumber? // $max)}})
+      | from_entries')
 [[ -n "$BACKED" ]] || fail "cannot list backups — is the backup target reachable?"
 
 # actualSize, not spec.size: the cap bounds one run's egress and wall-clock, and what it excludes is
@@ -157,27 +168,28 @@ IN_BACKUP_GROUP='[.metadata.labels // {} | keys[]
                  | select(startswith("{{ 'label_prefix' | longhorn_backup_name }}"))
                  | ltrimstr("{{ 'label_prefix' | longhorn_backup_name }}")
                  | select(. != "{{ 'no_backup_group' | longhorn_backup_name }}")] | length > 0'
-ELIGIBLE=$(jq -r --argjson backed "$BACKED" --argjson max "$MAX_BYTES" '
+ELIGIBLE=$(jq -r --argjson backed "$BACKED" --argjson max "$MAX_BYTES" --arg b2 "$B2_TARGET" '
       [.items[]
        | select('"$IN_BACKUP_GROUP"')
        # .metadata.name, not .status.volumeName: a Volume CR has no such field, so it matched
        # nothing.
-       | select(.metadata.name as $v | $backed | index($v))
+       | select($backed[.metadata.name])
        | select(((.status.actualSize // 0) | tonumber) <= $max)
        | {pvc: (.status.kubernetesStatus.pvcName // ""),
           ns: (.status.kubernetesStatus.namespace // ""),
           vol: .metadata.name,
           size: (.spec.size | tostring),
           bs: ((.spec.backupBlockSize // 16777216) | tostring),
-          target: (.spec.backupTargetName // "{{ 'b2_target' | longhorn_backup_name }}"),
-          asize: (((.status.actualSize // 0) | tonumber) | tostring)}
+          target: (.spec.backupTargetName // $b2),
+          asize: (((.status.actualSize // 0) | tonumber) | tostring),
+          backup: $backed[.metadata.name]}
        | select(.pvc != "")]
       | sort_by(.pvc)[]
-      | [.pvc, .ns, .vol, .size, .bs, .target, .asize] | @tsv' <<<"$VOLUMES")
+      | [.pvc, .ns, .vol, .size, .bs, .target, .asize, .backup.name, .backup.size] | @tsv' <<<"$VOLUMES")
 OVERSIZE=$(jq -r --argjson backed "$BACKED" --argjson max "$MAX_BYTES" '
       [.items[]
        | select('"$IN_BACKUP_GROUP"')
-       | select(.metadata.name as $v | $backed | index($v))
+       | select($backed[.metadata.name])
        | select(((.status.actualSize // 0) | tonumber) > $max)
        | {name: ((.status.kubernetesStatus.pvcName // "") as $p
                  | if $p != "" then $p else .metadata.name end),
@@ -189,7 +201,7 @@ OVERSIZE=$(jq -r --argjson backed "$BACKED" --argjson max "$MAX_BYTES" '
 NOPVC=$(jq -r --argjson backed "$BACKED" --argjson max "$MAX_BYTES" '
       [.items[]
        | select('"$IN_BACKUP_GROUP"')
-       | select(.metadata.name as $v | $backed | index($v))
+       | select($backed[.metadata.name])
        | select(((.status.actualSize // 0) | tonumber) <= $max)
        | select((.status.kubernetesStatus.pvcName // "") == "")
        | .metadata.name]
@@ -220,6 +232,28 @@ while IFS= read -r cand; do
 done <<<"$CANDIDATE_LIST"
 stamp_set candidates "$CANDIDATE_LIST" "${SEEN_KV[@]}" || fail "cannot write the candidate list to ${STATE_CM}"
 
+# Keeps the rows this run may restore without spending B2's daily download cap, which counts per UTC
+# day. Any volume may be the day's first B2 restore, so one larger than the budget still gets its
+# turn, alone. A B2 restore that did not pass today may have met the cap, so it closes B2 until the
+# next UTC day and its retry waits for that day. This filter runs ahead of the retry pick for that
+# reason. A pinned run skips it, and its attempt still counts.
+if [[ -z "$PIN" ]]; then
+  ELIGIBLE=$(jq -nRr --argjson cm "$CM_JSON" --argjson midnight "$(( NOW - NOW % 86400 ))" \
+    --arg b2 "$B2_TARGET" --argjson budget "{{ k3s_longhorn_restore_drill_b2_daily_budget_bytes }}" '
+      def epoch($key): $cm.data[$key] | tonumber? // 0;
+      [inputs | split("\t") | {row: ., pvc: .[0], b2: (.[5] == $b2), bytes: (.[8] | tonumber)}] as $all
+      | [$all[] | select(.b2 and epoch("attempts." + .pvc) >= $midnight)] as $today
+      | any($today[]; epoch("success." + .pvc) < epoch("attempts." + .pvc)) as $unproven
+      | ([$today[].bytes] | add // 0) as $spent
+      | $all[]
+      | select((.b2 | not) or $today == [] or (($unproven | not) and $spent + .bytes <= $budget))
+      | .row | @tsv' <<<"$ELIGIBLE") || fail "cannot work out what is left of today's B2 budget"
+  if [[ -z "$ELIGIBLE" ]]; then
+    echo "longhorn-restore-drill: SKIP: today's B2 budget is spent and no candidate is on another target"
+    exit 0
+  fi
+fi
+
 # Least-recently-ATTEMPTED wins; a missing stamp is epoch 0, so a newly joined volume is drilled
 # next.
 CHOICE=$(while IFS=$'\t' read -r pvc rest; do
@@ -248,17 +282,18 @@ if [[ -z "$PIN" ]]; then
 fi
 [[ -n "$RETRY" ]] && CHOICE="$RETRY"
 
-IFS=$'\t' read -r PVC PVC_NS VOL SIZE BLOCKSIZE TARGET ACTUAL_SIZE <<<"$CHOICE"
-[[ -n "$PVC" && -n "$VOL" && -n "$SIZE" ]] || fail "could not select a volume to drill"
+IFS=$'\t' read -r PVC PVC_NS VOL SIZE BLOCKSIZE TARGET ACTUAL_SIZE BACKUP BACKUP_SIZE <<<"$CHOICE"
+[[ -n "$PVC" && -n "$VOL" && -n "$SIZE" && -n "$BACKUP" ]] || fail "could not select a volume to drill"
 PVC_NS="${PVC_NS:-$FALLBACK_NS}"
 
 # Stamped BEFORE the restore, which is the anti-starvation property: stamping on success only would
-# pick an always-failing volume nightly.
+# pick an always-failing volume every run.
 # DRILL is set afterwards, so a failed stamp leaves `cleanup` nothing to delete. The retry marker
 # shares this epoch.
 ATTEMPT_AT=$(date +%s)
 if [[ -n "$RETRY" ]]; then
-  FAILING_SINCE=$(stamp_epoch "failing.${PVC}")
+  FAILING_BEFORE=$(stamp_epoch "failing.${PVC}")
+  FAILING_SINCE="$FAILING_BEFORE"
   (( FAILING_SINCE > $(stamp_epoch "success.${PVC}") )) || FAILING_SINCE="$ATTEMPT_AT"
   stamp_set "attempts.${PVC}" "$ATTEMPT_AT" "retries.${PVC}" "$ATTEMPT_AT" "failing.${PVC}" "$FAILING_SINCE" \
     || fail "cannot stamp the attempt for ${PVC} in ${STATE_CM}"
@@ -268,15 +303,7 @@ else
 fi
 DRILL="restore-drill-${PVC}"
 
-# RFC3339 stamps in a fixed zone, so lexical order is chronological.
-BACKUP=$($KUBECTL -n longhorn-system get backups.longhorn.io -o json 2>/dev/null \
-  | jq -r --arg vol "$VOL" '
-      [.items[]
-       | select(.status.volumeName == $vol and .status.state == "Completed")]
-      | sort_by(.status.snapshotCreatedAt)
-      | last
-      | .metadata.name // ""')
-[[ -n "$BACKUP" ]] || fail "no Completed backup for ${PVC} (volume ${VOL})"
+echo "longhorn-restore-drill: RESTORING: ${PVC} from ${BACKUP} on target ${TARGET} (backup_bytes=${BACKUP_SIZE})"
 
 URL=$($KUBECTL -n longhorn-system get backuptarget "$TARGET" -o jsonpath='{.spec.backupTargetURL}' 2>/dev/null)
 [[ -n "$URL" ]] || fail "backup target ${TARGET} has no URL — is it disarmed?"
@@ -338,13 +365,42 @@ YAML
 
 APPLY_ERR=$($KUBECTL apply -f "$MANIFEST" 2>&1 >/dev/null) || fail "could not create the drill volume: ${APPLY_ERR}"
 
+# The last restore error on this Volume that matches $1, or nothing, for a volume on B2. Longhorn
+# records it only as an event. A later drill of the same PVC reuses the Volume's name, so an event
+# older than this attempt is another run's.
+b2_error() {
+  [[ "$TARGET" == "$B2_TARGET" ]] || return 0
+  $KUBECTL -n longhorn-system get events --field-selector "involvedObject.name=${DRILL}" -o json 2>/dev/null \
+    | jq -r --argjson since "$ATTEMPT_AT" --arg text "$1" '
+        [.items[]
+         | select(.reason == "FailedRestore" and (.lastTimestamp | fromdateiso8601) >= $since)
+         | .message
+         | select(test($text; "i"))]
+        | last // empty | gsub("\\s+"; " ")'
+}
+CHECK_CAPS="check Caps & Alerts in the Backblaze console before you judge the backup"
+
 # Poll, not `kubectl wait`: restoreRequired is a status field, not a Condition.
 DEADLINE=$(( $(date +%s) + {{ k3s_longhorn_restore_drill_timeout_s }} ))
 while :; do
   STATE=$($KUBECTL -n longhorn-system get volume "$DRILL" \
     -o jsonpath='{.status.state} {.status.restoreRequired}' 2>/dev/null)
   [[ "$STATE" == "detached false" ]] && break
-  (( $(date +%s) > DEADLINE )) && fail "restore did not finish in {{ k3s_longhorn_restore_drill_timeout_s }}s (last state: ${STATE:-unknown})"
+  REFUSAL=$(b2_error 'cap[ _]exceeded')
+  if [[ -n "$REFUSAL" ]]; then
+    # An untested backup is not a failed one, so a capped retry must not page check 13.
+    [[ -z "$RETRY" ]] || stamp_set "failing.${PVC}" "$FAILING_BEFORE" \
+      || fail "B2's daily cap is spent, and ${STATE_CM} still records ${PVC} as a failed restore: ${REFUSAL}"
+    fail "B2's daily cap is spent, so the backup of ${PVC} was NOT TESTED: ${CHECK_CAPS}. Longhorn said: ${REFUSAL}"
+  fi
+  if (( $(date +%s) > DEADLINE )); then
+    # Longhorn reads any error on volume.cfg as a missing file: a spent cap, a lost file, or a network
+    # fault it retries past. So this text neither ends the wait early nor holds back check 13.
+    REFUSAL=$(b2_error 'cannot find [^ ]*volume[.]cfg in backupstore')
+    [[ -z "$REFUSAL" ]] \
+      || fail "B2 never served volume.cfg, so the backup of ${PVC} was NOT TESTED. A spent daily cap reads this way, and so does a lost file: ${CHECK_CAPS}. Longhorn said: ${REFUSAL}"
+    fail "restore did not finish in {{ k3s_longhorn_restore_drill_timeout_s }}s (last state: ${STATE:-unknown})"
+  fi
   sleep 10
 done
 
@@ -575,7 +631,7 @@ PG_BAD=$(sed -n 's/^postgres_checked=[0-9]\{1,\} postgres_bad=\([0-9]\{1,\}\)$/\
 
 # A database that is missing, or that lost its header and has no sidecar, shows only as a lower
 # count. The stamps are written only on a pass, so the last PASSED turn is what this compares with:
-# a failed turn's count would fail a later healthy turn, or pass the next night's retry.
+# a failed turn's count would fail a later healthy turn, or pass the next run's retry.
 WORKSPACES="{{ k3s_longhorn_restore_drill_workspace_pvcs | join(' ') }}"
 FEWER="" DROPPED=""
 compare_count() {
@@ -602,7 +658,7 @@ fi
 # stamping earlier — or on any failure path — would report a broken drill as a healthy one. The
 # per-volume stamp below is written on a pinned run too.
 # DECIDED: an operator-pinned run leaves the global stamp alone. Check 7 reads it as "is the
-# NIGHTLY drill still running", so a hand run refreshing it would hide a dead cron.
+# SCHEDULED drill still running", so a hand run refreshing it would hide a dead cron.
 PASSED_AT=$(date +%s)
 if [[ -z "$OPERATOR_PIN" ]]; then
   stamp_set last-success "$PASSED_AT" "success.${PVC}" "$PASSED_AT" \
