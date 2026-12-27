@@ -50,7 +50,7 @@ def test_a_services_requests_sum_its_lan_public_and_api_routes_but_not_monitorin
     series = [
         _series(10, service=f"homelab-karakeep-{HASH}@kubernetescrd"),
         _series(200, service=f"homelab-karakeep-public-{HASH}@kubernetescrd"),
-        _series(3000, service=f"homelab-karakeep-public-api-v1-{HASH}@kubernetescrd"),
+        _series(3000, service=f"homelab-karakeep-public-api-trpc-{HASH}@kubernetescrd"),
         _series(9999, service=f"homelab-karakeep-monitoring-{HASH}@kubernetescrd"),
     ]
     routes = [("homelab", "karakeep"), ("homelab", "karakeep-public")]

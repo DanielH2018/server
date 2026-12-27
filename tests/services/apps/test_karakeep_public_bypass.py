@@ -12,10 +12,9 @@ Three invariants, each a predicate with a passing and a rejecting input, then ap
 rendered routes behind a non-vacuity assertion:
 
 - **No bypass prefix covers `/api/auth/`.** Traefik's `PathPrefix` is a plain string prefix,
-  so `/api/` covers it and `/api/v1/` does not.
-- **The bypass still covers what the clients call.** Narrowing to `/api/v1/` alone — which looks
-  like the obvious narrowing — would gate the extension's tRPC calls and the mobile upload, which
-  fail silently behind Authelia's 302.
+  so `/api/` covers it and `/api/trpc/` does not.
+- **The bypass still covers what the clients call.** Dropping one of its prefixes would gate the
+  extension's tRPC calls or the mobile upload, which fail silently behind Authelia's 302.
 - **No monitoring prefix covers `/api/auth/` either.** The `.local` `karakeep-monitoring`
   route (homepage's widget; ClientIP-gated to the bridge IP and the pod CIDR, no Authelia)
   must not carry `/api/` either, or the password form stays open to every pod. The first
@@ -39,7 +38,6 @@ CLIENT_PATHS = (
     "/api/trpc/bookmarks.getBookmarks?batch=1",
     "/api/assets",
     "/api/assets/0f3c2e1a-asset-id",
-    "/api/v1/bookmarks",
     "/api/health",
 )
 _PREFIX = re.compile(r"PathPrefix\(`([^`]+)`\)")

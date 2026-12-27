@@ -13,13 +13,9 @@ from _routers import Router, rendered_routers
 
 AUTHELIA_BYPASS_ROUTES = {
     # Native public bypasses on the unsuffixed names.
-    # karakeep's session-less callers are Bearer API-key clients that cannot pass 2FA. Four
+    # karakeep's session-less callers are Bearer API-key clients that cannot pass 2FA. Three
     # prefixes, not `/api/`: that width would reach next-auth's /api/auth/* and cookie-authenticated
     # children, where the app password is the only gate.
-    "karakeep-public-api-v1": (
-        "The REST API; every /api/v1 route sits behind the app's authMiddleware, which 401s "
-        "without a valid Bearer key or session."
-    ),
     "karakeep-public-api-trpc": (
         "What the extension and the mobile app actually speak; protected procedures 401 "
         "without a key. The public procedures are the account flows (apiKeys.exchange — the "

@@ -14,7 +14,7 @@ loop to auto-tag bookmarks
   (`karakeep_k8s_image`), `ghcr.io/karakeep-app/karakeep-chrome` (`karakeep_k8s_chrome_image`),
   `getmeili/meilisearch` (`karakeep_k8s_meili_image`)
 - **Route:** `karakeep.<domain>` · `karakeep.local.<domain>`, Authelia one_factor, not on
-  public /api/v1/, /api/trpc/, /api/assets, /api/health
+  public /api/trpc/, /api/assets, /api/health
 - **Claims:** `karakeep-meili` (no backup (StorageClass longhorn-nobackup)), `karakeep-data`
   (weekly -> B2 (default target))
 <!-- /generated_from -->
@@ -23,10 +23,13 @@ loop to auto-tag bookmarks
 
 ## The Authelia bypass: public API paths only, `/api/auth/*` stays behind it
 
-- **The bypass covers `/api/v1/`, `/api/trpc/`, `/api/assets` and `/api/health`.** The
-  browser extension and mobile app use Bearer tokens and cannot pass 2FA. `/api/health`
-  returns a constant body for the mobile app's connection test. `/api/version` stays behind
-  Authelia.
+- **The bypass covers `/api/trpc/`, `/api/assets` and `/api/health`.** The browser extension
+  and mobile app use Bearer tokens and cannot pass 2FA. `/api/health` returns a constant body
+  for the mobile app's connection test. `/api/version` stays behind Authelia.
+- **The REST API, `/api/v1/`, stays behind Authelia on both names.** Its callers are
+  workloads that reach `http://karakeep:3000` inside the cluster: the archive pruner, the
+  time tagger and FreshRSS's Karakeep button. A Bearer-key client outside the cluster
+  gets Authelia's redirect.
 - **The `/api/trpc/` bypass reaches `apiKeys.exchange`, which trades a password for an API
   key.** The app's limit on it keys on the client address only because `TRUSTED_PROXIES`
   lists `cloudflare_ips` (`k8s/roles/karakeep/builder.py:deployment`). Without that list,
