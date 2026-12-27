@@ -304,7 +304,7 @@ def test_check_flags_a_tree_that_holds_no_secret(fixture, monkeypatch, capsys):
     assert "holds no secret" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("path", ["shared.yml", "hosts/daniel-pi.sops.yaml"])
+@pytest.mark.parametrize("path", ["shared.yml", "hosts/daniel-pi0.sops.yaml"])
 def test_check_flags_a_second_store(fixture, monkeypatch, capsys, path):
     """A copy of a value beside its own file is one more place a rotation has to reach."""
     assert _run(fixture, monkeypatch, "check") == 0

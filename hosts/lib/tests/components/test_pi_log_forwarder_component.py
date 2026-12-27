@@ -41,7 +41,7 @@ Entry = tuple[dict[str, str], str, str]
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi")
+    return host_mode.render_host("daniel-pi0")
 
 
 def _text(package: host_mode.Package, dst: str) -> str:
@@ -165,7 +165,7 @@ def pi(tmp_path, package) -> Iterator[Pi]:
 @needs_rsyslogd
 def test_a_host_log_line_takes_the_time_it_starts_with_and_its_file_as_a_label(pi):
     now = datetime.now(UTC).replace(microsecond=0) - timedelta(hours=1)
-    line = f'{now.isoformat()} daniel-pi pi-sd-health: status=up a "quoted" back\\slash\ttab'
+    line = f'{now.isoformat()} daniel-pi0 pi-sd-health: status=up a "quoted" back\\slash\ttab'
     before = time.time()
     pi.health.write_text(f"{line}\nno time on this one\n")
     pi.start()
@@ -173,7 +173,7 @@ def test_a_host_log_line_takes_the_time_it_starts_with_and_its_file_as_a_label(p
     (labels, when, text), (_, untimed, _) = pi.loki.entries
     assert labels == {
         "job": "syslog",
-        "machine": "daniel-pi",
+        "machine": "daniel-pi0",
         "filename": str(pi.health),
     }
     assert (when, text) == (f"{int(now.timestamp())}000000000", line)

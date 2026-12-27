@@ -9,9 +9,9 @@
   midnight (`end_time` stops at 24:00), so a window that does is split into one entry per day.
   tests/services/alertmanager/test_alertmanager_reboot_mute.py holds it to that sum.
 
-  The `pi-kernel-upgrade` mute opens when daniel-pi's kernel install starts,
+  The `pi-kernel-upgrade` mute opens when daniel-pi0's kernel install starts,
   `pi_kernel_upgrade_lead_minutes` before the reboot's cron (homelab-kernel-upgrade.timer.j2 reads
-  the same variable), and closes where `weekly-reboot` opens. Only the daniel-pi route carries it.
+  the same variable), and closes where `weekly-reboot` opens. Only the daniel-pi0 route carries it.
 #}
 {% set reboot_cron = (weekly_reboot_weekday | int) * 1440 + (weekly_reboot_hour | int) * 60 + (weekly_reboot_minute | int) %}
 {% set mute_opens = reboot_cron - (weekly_reboot_mute_lead_minutes | int) %}
@@ -66,7 +66,7 @@
   group_interval: {{ pace }}
 {%   endif %}
 {%- endmacro %}
-{# daniel-pi's alerts clear and fire again within minutes while it is short of memory. #}
+{# daniel-pi0's alerts clear and fire again within minutes while it is short of memory. #}
 {% set pi_pace = "30m" %}
 {% set pi_mutes = ["weekly-reboot", "pi-kernel-upgrade"] %}
 global:
@@ -124,10 +124,10 @@ route:
       group_by: [alertname, escalated_from, check]
       routes:
         {{ paging_routes() | indent(8) }}
-    # daniel-pi's Sunday kernel install saturates its SD card, so the Pi's own alerts also take
+    # daniel-pi0's Sunday kernel install saturates its SD card, so the Pi's own alerts also take
     # the `pi-kernel-upgrade` mute. One fault on it fires several of its warnings, so they share
     # one message.
-    - matchers: ['service="daniel-pi"']
+    - matchers: ['service="daniel-pi0"']
       group_by: [alertname]
       routes:
         {{ paging_routes(pi_mutes, pace=pi_pace, warning_group_by=["service"]) | indent(8) }}

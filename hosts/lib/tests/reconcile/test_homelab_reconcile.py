@@ -454,7 +454,7 @@ def test_started_while_the_lock_is_held_reconcile_waits_and_reads_the_later_mani
 
 def test_a_package_not_ii_records_a_failed_result_and_acts_on_nothing(node):
     node.unit("homelab-pi-sd.timer", linked=True)
-    node.state["installed"]["homelab-daniel-pi"] = ["iU ", V2]
+    node.state["installed"]["homelab-daniel-pi0"] = ["iU ", V2]
 
     result = node.run()
 
@@ -462,7 +462,7 @@ def test_a_package_not_ii_records_a_failed_result_and_acts_on_nothing(node):
     assert node.actions() == []
     record = node.applied()["result"]
     assert record["ok"] is False
-    assert record["versions"] == {"homelab-updater": V1, "homelab-daniel-pi": V2}
+    assert record["versions"] == {"homelab-updater": V1, "homelab-daniel-pi0": V2}
     assert "last_ok" not in node.applied()
 
 

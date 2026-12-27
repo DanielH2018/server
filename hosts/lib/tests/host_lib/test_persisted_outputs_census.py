@@ -26,7 +26,7 @@ PERSISTED = {
 MEMBERS = {
     "homelab-daniel-server",
     "homelab-daniel-box",
-    "homelab-daniel-pi",
+    "homelab-daniel-pi0",
     "homelab-updater",
 }
 

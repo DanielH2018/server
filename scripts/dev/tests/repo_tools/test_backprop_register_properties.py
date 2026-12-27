@@ -18,7 +18,7 @@ from dev.backprop_lib import register
 from dev.backprop_lib.register import Gap, Issue
 
 ALERT = "FooDown"
-SERVICE = "daniel-pi"
+SERVICE = "daniel-pi0"
 NOW = datetime(2026, 12, 2, tzinfo=UTC).timestamp()
 GAP = Gap(
     ALERT, SERVICE, " recurs", tuple(NOW - 3600 * i for i in range(8)), 5, "low", ""

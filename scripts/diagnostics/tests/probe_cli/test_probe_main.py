@@ -240,7 +240,7 @@ def test_health_not_applicable_renders_a_skip_verdict():
     ids=["nothing-paging-is-ok", "a-critical-alert-is-fail"],
 )
 def test_monitors_ends_with_its_verdict(monkeypatch, capsys, firing, code, verdict):
-    labels = {"service": "daniel-pi", "severity": "critical"}
+    labels = {"service": "daniel-pi0", "severity": "critical"}
     result = [{"metric": {"alertname": name, **labels}} for name in firing]
     alerts = json.dumps({"status": "success", "data": {"result": result}})
 

@@ -88,7 +88,7 @@ def test_a_non_zero_drift_count_is_named_in_the_message_without_going_down(cfg):
         cfg,
         60,
         [_unbuilt(0)],
-        [_drift("daniel-pi", "ufw", 2), _drift("daniel-box", "legacy", 1)],
+        [_drift("daniel-pi0", "ufw", 2), _drift("daniel-box", "legacy", 1)],
     )
     assert ok, msg
-    assert "drift: daniel-box legacy=1, daniel-pi ufw=2" in msg
+    assert "drift: daniel-box legacy=1, daniel-pi0 ufw=2" in msg

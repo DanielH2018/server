@@ -1,6 +1,6 @@
 # The table scripts/dev/gen_host_rules.py renders into files/rules/host-checks.yaml: host checks
 # that write a node_exporter textfile, read from the `node` scrape job, or from `node-pi` for
-# daniel-pi. A rule with a `hosts:` selector renders one copy per host the selector takes from
+# daniel-pi0. A rule with a `hosts:` selector renders one copy per host the selector takes from
 # observability_expected_hosts, and the generator's docstring lists the selectors and the
 # `${...}` placeholders. The rendered file is plain YAML, never Jinja: builder.py:prometheus_rules
 # carries it verbatim. The producers follow the metric contract in
@@ -508,83 +508,83 @@ groups:
             ${host}. No homelab-updater run there has succeeded in ${limit}, or its exporter is up
             and serves no success timestamp. The runbook lists what leaves it stale.
           runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
-      # The daniel-pi verdicts that need a hold, each the `own_rule` of its check.
+      # The daniel-pi0 verdicts that need a hold, each the `own_rule` of its check.
       # `for` outlasts the stop an initial_setup apply holds on purpose; wd_keepalive keeps the
       # watchdog meanwhile.
       - alert: PiWatchdogFailed
-        hosts: [daniel-pi]
-        expr: homelab_check_success{check="pi-watchdog-health",origin="daniel-pi"} == 0
+        hosts: [daniel-pi0]
+        expr: homelab_check_success{check="pi-watchdog-health",origin="daniel-pi0"} == 0
         for: 30m
         labels:
           severity: warning
-          service: daniel-pi
+          service: daniel-pi0
         annotations:
-          summary: 'daniel-pi: the watchdog daemon is stopped, or it rebooted the board.'
+          summary: 'daniel-pi0: the watchdog daemon is stopped, or it rebooted the board.'
           description: >-
-            Either watchdog.service on daniel-pi has not been active for 30 minutes, or the daemon
+            Either watchdog.service on daniel-pi0 has not been active for 30 minutes, or the daemon
             rebooted the board in the last day. Run `grep watchdog-health
-            /var/log/pi-health/health.log | tail -1` on daniel-pi to read which, and the reason.
+            /var/log/pi-health/health.log | tail -1` on daniel-pi0 to read which, and the reason.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piwatchdogfailed
       # A suspended auditd keeps its unit active, so the producer reads audit.log's age. `for`
       # outlasts a boot:
       # log2ram restores the log with its old mtime and the Pi has no clock until NTP answers.
       - alert: PiAuditFailed
-        hosts: [daniel-pi]
-        expr: homelab_check_success{check="pi-audit-health",origin="daniel-pi"} == 0
+        hosts: [daniel-pi0]
+        expr: homelab_check_success{check="pi-audit-health",origin="daniel-pi0"} == 0
         for: 30m
         labels:
           severity: warning
-          service: daniel-pi
+          service: daniel-pi0
         annotations:
-          summary: 'daniel-pi: auditd is not writing its log.'
+          summary: 'daniel-pi0: auditd is not writing its log.'
           description: >-
-            pi-audit-health on daniel-pi has read status=down for 30 minutes: auditd.service is not
+            pi-audit-health on daniel-pi0 has read status=down for 30 minutes: auditd.service is not
             active, or /var/log/audit/audit.log has had no write for an hour. Read
-            `df -m /var/log` on daniel-pi, then run `sudo systemctl restart auditd`.
+            `df -m /var/log` on daniel-pi0, then run `sudo systemctl restart auditd`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piauditfailed
       # `for` spans two runs of the check, so a restart of the VPN between them pages nobody.
       - alert: PiWireguardFailed
-        hosts: [daniel-pi]
-        expr: homelab_check_success{check="pi-wireguard",origin="daniel-pi"} == 0
+        hosts: [daniel-pi0]
+        expr: homelab_check_success{check="pi-wireguard",origin="daniel-pi0"} == 0
         for: 10m
         labels:
           severity: warning
-          service: daniel-pi
+          service: daniel-pi0
         annotations:
-          summary: 'daniel-pi: the backup VPN is not running, or not on its own config.'
+          summary: 'daniel-pi0: the backup VPN is not running, or not on its own config.'
           description: >-
-            wg0 on daniel-pi is missing, or its key, port or device list differs from the config,
+            wg0 on daniel-pi0 is missing, or its key, port or device list differs from the config,
             so nobody can reach the LAN when the cluster's VPN is down. Run
             `sudo /usr/lib/homelab/pi-wireguard-check` there, then read the journal of
             homelab-wireguard.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piwireguardfailed
       # `for` outlasts an address that is not in the Pi's neighbour table yet after an install.
       - alert: PiPowerWakeFailed
-        hosts: [daniel-pi]
-        expr: homelab_check_success{check="pi-power-wake",origin="daniel-pi"} == 0
+        hosts: [daniel-pi0]
+        expr: homelab_check_success{check="pi-power-wake",origin="daniel-pi0"} == 0
         for: 30m
         labels:
           severity: warning
-          service: daniel-pi
+          service: daniel-pi0
         annotations:
-          summary: 'daniel-pi: a server stays off after a power cut until someone turns it on.'
+          summary: 'daniel-pi0: a server stays off after a power cut until someone turns it on.'
           description: >-
-            pi-power-wake on daniel-pi cannot do its job, or did it and a server is still off. It holds
+            pi-power-wake on daniel-pi0 cannot do its job, or did it and a server is still off. It holds
             no hardware address, sent wakes that failed, or the device that shows mains is silent for
             a day. Run `/usr/lib/homelab/pi-power-wake status` there, then read its journal.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pipowerwakefailed
       - alert: PiPowerWakeHeld
-        hosts: [daniel-pi]
-        expr: time() - (homelab_power_wake_held_since_timestamp_seconds{origin="daniel-pi"} > 0) > 86400
+        hosts: [daniel-pi0]
+        expr: time() - (homelab_power_wake_held_since_timestamp_seconds{origin="daniel-pi0"} > 0) > 86400
         labels:
           severity: warning
-          service: daniel-pi
+          service: daniel-pi0
         annotations:
-          summary: 'daniel-pi: waking the servers has been on hold for a day.'
+          summary: 'daniel-pi0: waking the servers has been on hold for a day.'
           description: >-
             /var/lib/pi-power-wake/do-not-wake was set more than a day ago, so the servers stay off
             after a power cut. Once the planned work is over, run
-            `/usr/lib/homelab/pi-power-wake release` on daniel-pi.
+            `/usr/lib/homelab/pi-power-wake release` on daniel-pi0.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pipowerwakeheld
       # A session a day, so 14 is two weeks. A skipped tick counts for nothing. A disarmed agent runs
       # no session, so the gauge it left behind is quiet.

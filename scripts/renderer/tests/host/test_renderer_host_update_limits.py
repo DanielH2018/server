@@ -71,10 +71,10 @@ def limit_problems(
 
 @pytest.fixture
 def pi_host(hosts, tmp_path):
-    """A `hosts/` tree whose daniel-pi package ships `PI_DROPIN`."""
+    """A `hosts/` tree whose daniel-pi0 package ships `PI_DROPIN`."""
     root = hosts({"files": [{"src": "units/updater-timer.conf", "dst": str(DROPIN)}]})
-    (root / "daniel-pi" / "units").mkdir()
-    (root / "daniel-pi" / "units" / "updater-timer.conf").write_text(
+    (root / "daniel-pi0" / "units").mkdir()
+    (root / "daniel-pi0" / "units" / "updater-timer.conf").write_text(
         PI_DROPIN.read_text()
     )
     return lambda host: host_mode.render_host(host, root)
@@ -102,7 +102,7 @@ def test_the_shared_schedule_needs_its_interval_delay_and_timeout():
 
 def test_a_limit_a_drop_in_s_schedule_outlasts_is_flagged(pi_host):
     # 22:50 to 01:05 is 8100s, plus 60s of randomized delay and the 3000s timeout.
-    [problem] = limit_problems({"daniel-pi": {"limit_seconds": 11159}}, pi_host)
+    [problem] = limit_problems({"daniel-pi0": {"limit_seconds": 11159}}, pi_host)
     assert problem.endswith("needs at least 11160")
 
 

@@ -76,7 +76,7 @@ def stanzas(config: str) -> dict[str, dict[str, str]]:
 
 def test_the_ssh_config_names_each_enabled_peer_with_the_agent_user() -> None:
     got = stanzas(
-        peer_config({"daniel-box": True, "daniel-server": True, "daniel-pi": False})
+        peer_config({"daniel-box": True, "daniel-server": True, "daniel-pi0": False})
     )
     assert list(got) == ["daniel-server"], (
         "the key host and a switched-off peer are out"

@@ -68,7 +68,7 @@ def _seconds(duration: str) -> float:
 @cache
 def pi_ip() -> str:
     # The Pi's own literal: reading the derived value would compare the render against itself.
-    return host_vars("daniel-pi")["server_ip"]
+    return host_vars("daniel-pi0")["server_ip"]
 
 
 def _scrape_jobs(role: str, tpl: str, doc: dict):
@@ -175,7 +175,7 @@ SCRAPE_PROPERTIES = (
     Property(
         name="pi-scrape-jobs-outlast-the-default-timeout",
         reason=(
-            "daniel-pi is the one host outside the cluster, and it is contended: load5 of "
+            "daniel-pi0 is the one host outside the cluster, and it is contended: load5 of "
             "2.4-6.6 on four slow cores, CPU PSI around 30% `some`. A scrape landing in a "
             "contended stretch takes seconds rather than its 0.2-0.6s median, and one crossing "
             "Prometheus' 10s default reads as `up == 0`: a single-cycle DOWN on the Cluster "

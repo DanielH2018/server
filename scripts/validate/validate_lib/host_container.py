@@ -2,7 +2,7 @@
 """A booted test container for the host_packages container cases, driven with `docker exec`.
 
 `scripts/validate/host_package_cases.py` runs the cases through it. The container runs the
-test image with systemd as PID 1 and hostname daniel-pi unless told otherwise, and serves the repository
+test image with systemd as PID 1 and hostname daniel-pi0 unless told otherwise, and serves the repository
 `host_fixtures.publish` writes with `python3 -m http.server` on 127.0.0.1:8791.
 """
 

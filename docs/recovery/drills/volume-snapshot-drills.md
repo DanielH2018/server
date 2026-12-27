@@ -132,7 +132,7 @@ for R.
 ### A verify Job that failed for an environmental reason
 
 A `<tag>-verify` Job can fail while R itself is sound. On 2026-11-12, `crowdsec-verify`
-failed because Prometheus could not scrape daniel-pi, which was out of memory and rebooting. Its log line names the cause: `crowdsec_verify.py` names the evidence channel and
+failed because Prometheus could not scrape daniel-pi0, which was out of memory and rebooting. Its log line names the cause: `crowdsec_verify.py` names the evidence channel and
 this section. Nothing applied R wrongly, so no volume needs a revert and no commit needs a
 forward revert.
 

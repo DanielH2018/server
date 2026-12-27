@@ -1,5 +1,5 @@
 # The Loki read-route witness as a packaged timer. Both cluster nodes list it, because which
-# source address a host arrives as depends on where traefik runs. daniel-pi is not in the
+# source address a host arrives as depends on where traefik runs. daniel-pi0 is not in the
 # route's ClientIP set, so it never lists this component.
 #
 # The unit writes loki-read-route-health.prom and exits 1 after a `down` verdict, so

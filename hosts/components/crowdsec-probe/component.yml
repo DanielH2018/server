@@ -1,4 +1,4 @@
-# crowdsec's edge probe timer on daniel-pi.
+# crowdsec's edge probe timer on daniel-pi0.
 #
 # The evidence half of crowdsec's off-cluster verify: the timer probes the edge VIP once a minute
 # and counts the answer by status in crowdsec-edge-probe.prom, in node_exporter's textfile

@@ -1,4 +1,4 @@
-"""What fills daniel-pi's 128 MB log2ram tmpfs, and what rotates it.
+"""What fills daniel-pi0's 128 MB log2ram tmpfs, and what rotates it.
 
 The caps on the journal, pacct and auditd must keep the SD copy under log2ram's boot
 guard, and logrotate must read and run each stanza that keeps pacct and log2ram.log bounded.
@@ -24,7 +24,7 @@ from test_pi_tuning_component import (
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi")
+    return host_mode.render_host("daniel-pi0")
 
 
 JOURNALD_CAP = "/etc/systemd/journald.conf.d/60-homelab-pi.conf"
@@ -105,7 +105,7 @@ def test_a_journal_cap_without_system_max_files_is_flagged():
 
 # logrotate.
 
-# acct 6.6.4's /etc/logrotate.d/acct on daniel-pi's Ubuntu 26.04.
+# acct 6.6.4's /etc/logrotate.d/acct on daniel-pi0's Ubuntu 26.04.
 STOCK_ACCT_LOGROTATE = (
     "/var/log/account/pacct {\n\tdaily\n\tcompress\n\tmissingok\n\tnotifempty\n"
     "\tdelaycompress\n\trotate 30\n\tstart 0\n\tcreate\n\tpostrotate\n"

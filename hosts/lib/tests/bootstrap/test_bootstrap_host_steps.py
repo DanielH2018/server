@@ -18,7 +18,7 @@ def test_the_pi_purges_only_what_is_installed(tmp_path):
     )
     host._stub("systemctl", f'echo "systemctl $*" >> {host.log}; [ "$1" != is-failed ]')
 
-    result = host.run("daniel-pi")
+    result = host.run("daniel-pi0")
 
     assert result.returncode == 0, result.stderr
     purge = [call for call in host.apt_calls() if call.startswith("purge")]
@@ -43,7 +43,7 @@ def test_a_fresh_pi_disables_masks_and_stops_rsyslog_and_wpa_supplicant_in_step_
     host = FakeHost(tmp_path)
     _pi_with_units(host, "enabled", 0)
 
-    result = host.run("daniel-pi", "--until", "4")
+    result = host.run("daniel-pi0", "--until", "4")
 
     assert result.returncode == 0, result.stderr
     writes = [
@@ -62,7 +62,7 @@ def test_resolved_stays_up_until_the_last_apt_call_of_step_5(tmp_path):
     host = FakeHost(tmp_path)
     _pi_with_units(host, "enabled", 0)
 
-    result = host.run("daniel-pi", "--until", "6")
+    result = host.run("daniel-pi0", "--until", "6")
 
     assert result.returncode == 0, result.stderr
     commands = host.commands()
@@ -88,7 +88,7 @@ def test_a_resolv_conf_still_linked_to_the_stub_stops_step_6(tmp_path):
         "../run/systemd/resolve/stub-resolv.conf"
     )
 
-    result = host.run("daniel-pi", "--until", "6")
+    result = host.run("daniel-pi0", "--until", "6")
 
     assert result.returncode == 1
     assert "/etc/resolv.conf is still a symlink" in result.stderr
@@ -196,7 +196,7 @@ def _touch(host: FakeHost, *paths: str) -> None:
 def test_a_fresh_host_gets_both_baselines_and_the_masked_daily_aide_timer(tmp_path):
     host = _scans_host(tmp_path)
 
-    result = host.run("daniel-pi")
+    result = host.run("daniel-pi0")
 
     assert result.returncode == 0, result.stderr
     commands = host.commands()
@@ -215,7 +215,7 @@ def test_a_rerun_reads_the_mask_and_rewrites_neither_baseline(tmp_path):
         "case $1 in is-enabled) echo masked; exit 1 ;; is-failed) exit 1 ;; esac",
     )
 
-    result = host.run("daniel-pi")
+    result = host.run("daniel-pi0")
 
     assert result.returncode == 0, result.stderr
     commands = host.commands()
@@ -239,8 +239,8 @@ def test_a_lost_database_on_a_host_that_had_one_is_refused_until_rebaseline(
     # Only the database under test is missing.
     _touch(host, log, *({RKHUNTER_DB, AIDE_DB} - {database}))
 
-    refused = host.run("daniel-pi")
-    forced = host.run("daniel-pi", "--rebaseline")
+    refused = host.run("daniel-pi0")
+    forced = host.run("daniel-pi0", "--rebaseline")
 
     assert refused.returncode == 1
     assert f"/{database} is missing, but /{log} shows" in refused.stderr
@@ -259,11 +259,11 @@ def test_a_failed_first_aideinit_keeps_its_marker_so_the_rerun_resumes(tmp_path)
         f"mkdir -p {aide_log.parent}; touch {aide_log}; exit 1",
     )
 
-    failed = host.run("daniel-pi")
+    failed = host.run("daniel-pi0")
     marker_after_failure = (host.root / PENDING_DIR / "aide-baseline.pending").exists()
     masked_after_failure = MASK in host.commands()
     host._stub("aideinit", f'echo "aideinit $*" >> {host.log}')
-    resumed = host.run("daniel-pi")
+    resumed = host.run("daniel-pi0")
 
     assert failed.returncode == 1
     assert "aideinit failed" in failed.stderr

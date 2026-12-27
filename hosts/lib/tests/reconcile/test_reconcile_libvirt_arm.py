@@ -12,7 +12,7 @@ from _reconcile_arms import base, metrics, settled
 from _reconcile_host import Node
 
 DIR = "/usr/lib/homelab/libvirt"
-DRIFT = 'homelab_host_reconcile_drift{host="daniel-pi",arm="libvirt"}'
+DRIFT = 'homelab_host_reconcile_drift{host="daniel-pi0",arm="libvirt"}'
 UUID = "6f1c8e2a-0b1d-4c3e-8a5f-1234567890ab"
 
 

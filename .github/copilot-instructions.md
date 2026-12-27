@@ -25,8 +25,8 @@ packages that configure each host.
 ### Container Management
 - When adding a new service, default to k3s: follow the `new-k8s-service` skill
   (`.claude/skills/new-k8s-service/SKILL.md`).
-- A service that must run on `daniel-pi` is a component under `hosts/components/`, listed in
-  `hosts/daniel-pi/package.yml`. No host runs Docker.
+- A service that must run on `daniel-pi0` is a component under `hosts/components/`, listed in
+  `hosts/daniel-pi0/package.yml`. No host runs Docker.
 - Set any secret with `uv run python scripts/secrets_mgmt/secret.py set <name>` and reference it
   as `{{ name }}` in templates.
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Pi audit-log heartbeat — shipped by homelab-daniel-pi (hosts/components/pi-heartbeats);
+# Pi audit-log heartbeat — shipped by homelab-daniel-pi0 (hosts/components/pi-heartbeats);
 # edits overwritten.
 #
 # Usage: pi-audit-health [-h|--help]
-# Takes no arguments. homelab-pi-audit-health.timer runs it every 5 minutes on daniel-pi, through
+# Takes no arguments. homelab-pi-audit-health.timer runs it every 5 minutes on daniel-pi0, through
 # homelab-pi-audit-health.service. It reads auditd.service's state from systemctl and the time of
 # the last write to /var/log/audit/audit.log, then writes pi-audit-health.prom to node_exporter's
 # textfile directory and one line to /var/log/pi-health/health.log. It never restarts auditd. To
@@ -26,7 +26,7 @@ done
 
 # shellcheck source=/dev/null
 source /usr/lib/homelab/homelab-check-lib.sh || {
-  echo "homelab-check-lib.sh missing — reinstall homelab-daniel-pi" >&2
+  echo "homelab-check-lib.sh missing — reinstall homelab-daniel-pi0" >&2
   exit 1
 }
 

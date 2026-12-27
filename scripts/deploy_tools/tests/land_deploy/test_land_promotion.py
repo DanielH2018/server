@@ -68,15 +68,15 @@ def test_a_pr_of_documents_and_tests_alone_waits_on_no_promotion(land_run, path)
     assert "land_wait" not in _names(calls)
 
 
-# The PR also changes daniel-pi's package, which the host wait after the promotion covers.
+# The PR also changes daniel-pi0's package, which the host wait after the promotion covers.
 _AND_A_HOST = {
     "gh_views": {
         "files,changedFiles": {
-            "files": [{"path": "hosts/daniel-pi/package.yml"}],
+            "files": [{"path": "hosts/daniel-pi0/package.yml"}],
             "changedFiles": 1,
         }
     },
-    "host_targets": [HostTarget("daniel-pi", armed=True)],
+    "host_targets": [HostTarget("daniel-pi0", armed=True)],
 }
 
 
@@ -99,7 +99,7 @@ def test_a_held_promotion_is_deploy_failed_with_promote_held(land_run):
     result = out.rstrip().splitlines()[-2]
     assert f" hold_sha=abc hold_owner=other merge={MERGE_SHA} " in result
     assert "it needs applying by hand: rotate it by hand" in out
-    assert "it also changes the package of daniel-pi" in out
+    assert "it also changes the package of daniel-pi0" in out
 
 
 def test_a_failed_soak_is_deploy_failed_with_soak_failed(land_run):
@@ -167,7 +167,7 @@ def test_a_suspended_tag_with_a_plane_owed_is_needs_manual_apply(land_run):
     rc, out, _, calls, _ = land_run([], fakes)
     assert rc == 1 and "VERDICT: needs-manual-apply" in out
     assert "it needs applying by hand: rotate it by hand" in out
-    assert "it also changes the package of daniel-pi" in out
+    assert "it also changes the package of daniel-pi0" in out
     assert "gate" not in _names(calls)
 
 
@@ -175,7 +175,7 @@ def test_a_suspended_tag_with_a_host_package_still_waits_for_the_host(land_run):
     fakes = _fakes(land_wait=[SUSPENDED_BENTO], **_AND_A_HOST)
     rc, out, _, calls, _ = land_run([], fakes)
     assert rc == 0 and "VERDICT: settled" in out
-    assert "hosts: daniel-pi" in out
+    assert "hosts: daniel-pi0" in out
     assert "did not wait" not in out
     assert "wait_for_hosts" in _names(calls)
     assert [c[1] for c in calls if c[0] == "gate"] == [([],)]

@@ -5,7 +5,7 @@ server_git_tree_lock: /var/lock/server-git-tree.lock
 unattended_upgrades_origins_patterns:
   - "origin=${distro_id},archive=${distro_codename}-updates"
   - "origin=gh,codename=stable"
-# Two missed daily runs. daniel-pi overrides it, because its upgrade runs once a week.
+# Two missed daily runs. daniel-pi0 overrides it, because its upgrade runs once a week.
 unattended_upgrades_max_age_days: 3
 has_igpu: false
 
@@ -20,7 +20,7 @@ loki_route_witness_boot_grace_s: 600
 # Needs the primary checkout, uv, gh and local kubectl, which only daniel-box carries together.
 ops_cron_host: daniel-box
 has_fwupd: false
-# daniel-pi overrides false: rsyslog is masked there (journald is the log of record).
+# daniel-pi0 overrides false: rsyslog is masked there (journald is the log of record).
 # ENFORCED by hosts/tests/host_config/test_journald_syslog_forwarding.py.
 has_rsyslog: true
 has_repo_checkout: true

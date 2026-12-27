@@ -27,7 +27,7 @@ def _names(entries):
 
 
 def test_the_pi_client_ip_is_the_pis_own_server_ip(ctx):
-    pi_ip = Estate().own_vars("daniel-pi")["server_ip"]
+    pi_ip = Estate().own_vars("daniel-pi0")["server_ip"]
     assert _render(ctx, "{{ k8s_pi_client_ip }}") == pi_ip
     # A bare `server_ip` would be some host's address, just the wrong one.
     assert "server_ip" not in ctx

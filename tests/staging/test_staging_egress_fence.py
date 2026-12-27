@@ -7,7 +7,7 @@ cluster token and the R2 write credentials for the whole backup bucket.
 The libvirt staging network is `<forward mode='nat'/>` with no destination constraint, so
 without an explicit rule the guest reaches the whole production LAN — and reaches it
 masqueraded as daniel-server, a trusted node. That defeats every source-IP control production
-has: authelia's `policy: bypass` rules are scoped to `lan_subnet`, and daniel-pi's wg-easy
+has: authelia's `policy: bypass` rules are scoped to `lan_subnet`, and daniel-pi0's wg-easy
 admin UI is unauthenticated on a LAN-only premise. Measured without a
 fence: MetalLB VIP 301, k3s API 401, wg-easy 200.
 

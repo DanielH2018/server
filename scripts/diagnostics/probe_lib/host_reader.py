@@ -5,7 +5,7 @@ journal, a textfile, a timer's next trigger.
 Every such read goes through `read_host`, which runs `READER` there with `python3 -I -` and
 parses the one JSON document it prints. On the host itself that is a local process; anywhere
 else it is ONE ssh call, because `ufw limit ssh` refuses a sixth connection in 30 seconds. A
-read of daniel-pi from a host other than daniel-box makes that call through daniel-box.
+read of daniel-pi0 from a host other than daniel-box makes that call through daniel-box.
 
 `READER` is stdlib-only. `read_host` writes the plan into it as a string literal, because
 `python3 -` reads the whole of stdin as the program. A plan is a JSON object with any of four

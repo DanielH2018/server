@@ -16,7 +16,7 @@ Prometheus query the host wait already uses:
 
 Typical usage example (`host_wait.py`'s, before it ends a landing `deferred`):
 
-    hosts = {"daniel-pi": frozenset({"homelab-daniel-pi"})}
+    hosts = {"daniel-pi0": frozenset({"homelab-daniel-pi0"})}
     unbuilt = unbuilt_hosts(hosts, merge, primary, reads, covers, query, green_at)
 """
 

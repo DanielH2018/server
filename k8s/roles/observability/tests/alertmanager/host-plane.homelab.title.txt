@@ -1,1 +1,1 @@
-[FIRING:3] RkhunterScanFailed (daniel-box, daniel-pi, daniel-server)
+[FIRING:3] RkhunterScanFailed (daniel-box, daniel-pi0, daniel-server)

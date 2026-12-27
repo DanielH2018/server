@@ -69,7 +69,7 @@ def test_a_new_node_in_a_cluster_does_not_make_it_unknown():
 def test_cluster_for_host_names_the_cluster_a_node_stands_in():
     assert kubectl_lib.cluster_for_host("daniel-server") == "prod"
     assert kubectl_lib.cluster_for_host("daniel-stage") == "stage"
-    assert kubectl_lib.cluster_for_host("daniel-pi") is None
+    assert kubectl_lib.cluster_for_host("daniel-pi0") is None
 
 
 def test_asking_for_staging_against_a_prod_kubectl_is_flagged():

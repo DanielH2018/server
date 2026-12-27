@@ -18,8 +18,8 @@ points one at a ``tmp_path`` tree; nothing here reads a module constant past it.
 Typical usage example:
 
     estate = Estate()
-    estate.vars("daniel-pi")["has_fwupd"]  # False
-    estate.source("daniel-pi", "has_fwupd")  # "group": only hosts/vars.yml declares it
+    estate.vars("daniel-pi0")["has_fwupd"]  # False
+    estate.source("daniel-pi0", "has_fwupd")  # "group": only hosts/vars.yml declares it
 """
 
 from dataclasses import dataclass

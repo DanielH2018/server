@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render a daniel-pi heartbeat script and run it under bash against stubs.
+"""Render a daniel-pi0 heartbeat script and run it under bash against stubs.
 
 Not a test module itself.
 

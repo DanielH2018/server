@@ -124,7 +124,7 @@ def rendered_orchestrator():
     the accessor's own context, which is what `validate/render_lib/shell.py` renders and lints.
     `hosts` alone needs an override: the accessor's base stubs only one host
     (`daniel-server`), and two of the fence's dials are OTHER hosts' addresses
-    (`hosts['daniel-box'].server_ip`, `hosts['daniel-pi'].server_ip`). Left at the
+    (`hosts['daniel-box'].server_ip`, `hosts['daniel-pi0'].server_ip`). Left at the
     accessor's default, either lookup renders the literal `STUB`, which no `DIAL_STUB` fixture
     ever lists as reachable — a dial that can never answer, which reads as a held fence no
     matter which way the leg under test should go.
@@ -136,7 +136,7 @@ def rendered_orchestrator():
         overrides={
             "hosts": {
                 host: _load_host_vars(host)
-                for host in ("daniel-box", "daniel-pi", "daniel-server")
+                for host in ("daniel-box", "daniel-pi0", "daniel-server")
             }
         },
     )

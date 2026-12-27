@@ -63,7 +63,7 @@ def test_a_production_target_answering_from_the_guest_aborts_the_run(tmp_path):
     that guest the cluster token and the R2 write credentials. The abort exits, so the fence's
     own check must be written first.
     """
-    pi = _load_host_vars("daniel-pi")["server_ip"]
+    pi = _load_host_vars("daniel-pi0")["server_ip"]
     verdict, lines = run_fence(
         tmp_path,
         guest_reachable=[CONTROL, f"http://{pi}:9100/metrics"],
@@ -175,7 +175,7 @@ def test_a_leak_from_the_agent_guest_alone_aborts_the_run(tmp_path):
 
     The drill guest's own dials all hold, so only the agent guest's measurement can catch it.
     """
-    pi = _load_host_vars("daniel-pi")["server_ip"]
+    pi = _load_host_vars("daniel-pi0")["server_ip"]
     verdict, _ = run_fence(
         tmp_path,
         guest_reachable=[CONTROL],

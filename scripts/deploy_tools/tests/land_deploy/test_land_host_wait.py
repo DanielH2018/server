@@ -33,7 +33,7 @@ LINK = "root/usr/lib/systemd/system/timers.target.wants/homelab-updater.timer"
 QUARTER_HOUR_DROPIN = (
     REPO / "hosts/lib/tests/container/fixture/units/updater-timer.conf"
 ).read_text()
-PI_DROPIN = (REPO / "hosts/daniel-pi/units/homelab-updater.timer.conf").read_text()
+PI_DROPIN = (REPO / "hosts/daniel-pi0/units/homelab-updater.timer.conf").read_text()
 SHARED_TIMER = (REPO / host_wait.SHARED_TIMER).read_text()
 
 
@@ -43,7 +43,7 @@ def _at(hour: int, minute: int) -> float:
 
 def _pi(armed: bool = True, dropin: str = QUARTER_HOUR_DROPIN) -> HostTarget:
     triggers, delay = timer_settings(SHARED_TIMER, [dropin])
-    return HostTarget("daniel-pi", armed=armed, triggers=triggers, delay=delay)
+    return HostTarget("daniel-pi0", armed=armed, triggers=triggers, delay=delay)
 
 
 def _git(
@@ -107,17 +107,17 @@ def _dropin(text: str = QUARTER_HOUR_DROPIN) -> dict:
 def test_a_host_whose_render_differs_is_a_target_and_one_that_matches_is_not(tmp_path):
     snapshot, _ = _snapshots(
         tmp_path,
-        {MERGE: ["daniel-pi", "daniel-box"], PARENT: ["daniel-pi", "daniel-box"]},
+        {MERGE: ["daniel-pi0", "daniel-box"], PARENT: ["daniel-pi0", "daniel-box"]},
     )
     same = {"nfpm.yaml": ("file", 0o644, b"x")}
     trees = {
-        ("a", "daniel-pi"): {"nfpm.yaml": ("file", 0o644, b"new")},
-        ("b", "daniel-pi"): {"nfpm.yaml": ("file", 0o644, b"old")},
+        ("a", "daniel-pi0"): {"nfpm.yaml": ("file", 0o644, b"new")},
+        ("b", "daniel-pi0"): {"nfpm.yaml": ("file", 0o644, b"old")},
         ("a", "daniel-box"): same,
         ("b", "daniel-box"): same,
     }
     targets = host_wait.host_targets(Path("/p"), MERGE, _reads(snapshot, trees))
-    assert [t.host for t in targets] == ["daniel-pi"]
+    assert [t.host for t in targets] == ["daniel-pi0"]
 
 
 @pytest.mark.parametrize("failed", [MERGE, PARENT])
@@ -127,7 +127,7 @@ def test_a_failed_snapshot_makes_every_host_at_the_merge_commit_a_target(
     snapshot, _ = _snapshots(tmp_path, {MERGE: [], PARENT: []}, failed=failed)
     git = _git(
         returncodes={"cat-file": 0},
-        stdout={"ls-tree": "hosts/daniel-pi\nhosts/bootstrap-host.sh\n"},
+        stdout={"ls-tree": "hosts/daniel-pi0\nhosts/bootstrap-host.sh\n"},
     )
     calls = []
 
@@ -139,18 +139,18 @@ def test_a_failed_snapshot_makes_every_host_at_the_merge_commit_a_target(
 
     reads = _reads(snapshot, {}, git=recording_git)
     targets = host_wait.host_targets(Path("/p"), MERGE, reads)
-    assert targets == [HostTarget("daniel-pi")]
+    assert targets == [HostTarget("daniel-pi0")]
     assert ("ls-tree", "--name-only", MERGE, "hosts/") in calls
 
 
 def test_a_failed_render_makes_every_host_a_target(tmp_path):
-    snapshot, _ = _snapshots(tmp_path, {MERGE: ["daniel-pi"], PARENT: ["daniel-pi"]})
-    git = _git(stdout={"ls-tree": "hosts/daniel-pi\n"})
-    trees = {("a", "daniel-pi"): host_wait.RenderFailed(), ("b", "daniel-pi"): {}}
+    snapshot, _ = _snapshots(tmp_path, {MERGE: ["daniel-pi0"], PARENT: ["daniel-pi0"]})
+    git = _git(stdout={"ls-tree": "hosts/daniel-pi0\n"})
+    trees = {("a", "daniel-pi0"): host_wait.RenderFailed(), ("b", "daniel-pi0"): {}}
     targets = host_wait.host_targets(
         Path("/p"), MERGE, _reads(snapshot, trees, git=git)
     )
-    assert targets == [HostTarget("daniel-pi")]
+    assert targets == [HostTarget("daniel-pi0")]
 
 
 def test_a_host_independent_of_a_changed_shared_package_is_clean(tmp_path):
@@ -169,18 +169,18 @@ def test_a_host_independent_of_a_changed_shared_package_is_clean(tmp_path):
 
 def test_a_failed_shared_package_render_makes_every_host_a_target(tmp_path):
     snapshot, _ = _snapshots(
-        tmp_path, {MERGE: ["daniel-pi"], PARENT: ["daniel-pi"]}, packages=["tools"]
+        tmp_path, {MERGE: ["daniel-pi0"], PARENT: ["daniel-pi0"]}, packages=["tools"]
     )
-    git = _git(stdout={"ls-tree": "hosts/daniel-pi\n"})
+    git = _git(stdout={"ls-tree": "hosts/daniel-pi0\n"})
     trees = {("a", "tools"): host_wait.RenderFailed(), ("b", "tools"): {}}
     targets = host_wait.host_targets(
         Path("/p"), MERGE, _reads(snapshot, trees, git=git)
     )
-    assert targets == [HostTarget("daniel-pi")]
+    assert targets == [HostTarget("daniel-pi0")]
 
 
 def test_the_real_pi_render_depends_on_the_real_shared_packages():
-    tree = host_wait.render_host_tree(REPO, "daniel-pi")
+    tree = host_wait.render_host_tree(REPO, "daniel-pi0")
     assert not isinstance(tree, host_wait.RenderFailed)
     assert "homelab-tools" in host_shared.depends_of(tree)
     assert host_wait._packages_in(REPO) >= {"homelab-tools", "homelab-updater"}
@@ -188,23 +188,23 @@ def test_the_real_pi_render_depends_on_the_real_shared_packages():
 
 
 def test_the_enable_link_is_read_from_the_first_parent_not_the_merge(tmp_path):
-    snapshot, _ = _snapshots(tmp_path, {MERGE: ["daniel-pi"], PARENT: ["daniel-pi"]})
+    snapshot, _ = _snapshots(tmp_path, {MERGE: ["daniel-pi0"], PARENT: ["daniel-pi0"]})
     link = {LINK: ("link", 0, b"../homelab-updater.timer")}
-    trees = {("a", "daniel-pi"): _dropin() | link, ("b", "daniel-pi"): _dropin()}
+    trees = {("a", "daniel-pi0"): _dropin() | link, ("b", "daniel-pi0"): _dropin()}
     [target] = host_wait.host_targets(Path("/p"), MERGE, _reads(snapshot, trees))
     assert target.armed is False
     assert target.triggers == {"OnCalendar": ["*-*-* 01..03,06..22:05/15:00"]}
 
-    trees = {("a", "daniel-pi"): _dropin(), ("b", "daniel-pi"): _dropin() | link}
+    trees = {("a", "daniel-pi0"): _dropin(), ("b", "daniel-pi0"): _dropin() | link}
     [target] = host_wait.host_targets(Path("/p"), MERGE, _reads(snapshot, trees))
     assert target.armed is True
 
 
 def test_the_real_pi_render_reads_its_drop_in_schedule():
     # A real render through the CLI, from this checkout. Since H3.9b it ships the link too.
-    tree = host_wait.render_host_tree(REPO, "daniel-pi")
+    tree = host_wait.render_host_tree(REPO, "daniel-pi0")
     assert not isinstance(tree, host_wait.RenderFailed)
-    target = host_wait._target("daniel-pi", tree, REPO)
+    target = host_wait._target("daniel-pi0", tree, REPO)
     # The package also arms the poll, whose fires join the daily one.
     assert target.triggers == {
         "OnCalendar": ["*-*-* 03:05:00"],
@@ -231,7 +231,7 @@ def test_a_one_minute_poll_leaves_the_deadline_time_for_the_publish():
 
 def test_the_git_fallback_finds_the_pi_at_head():
     hosts = host_wait._every_host(REPO, "HEAD", host_wait.REAL_READS)
-    assert HostTarget("daniel-pi") in hosts
+    assert HostTarget("daniel-pi0") in hosts
 
 
 def _prom(
@@ -281,9 +281,9 @@ def _series(
     success: str = "1760700000",
     installed: str | None = None,
 ):
-    """daniel-pi's series; `installed` is the host package's, absent on an older updater."""
-    labels = {"host": "daniel-pi"}
-    package = labels | {"package": "homelab-daniel-pi", "sha": installed}
+    """daniel-pi0's series; `installed` is the host package's, absent on an older updater."""
+    labels = {"host": "daniel-pi0"}
+    package = labels | {"package": "homelab-daniel-pi0", "sha": installed}
     return {
         host_wait.INSTALLED: [{"metric": package, "value": [0, "1"]}]
         if installed
@@ -374,7 +374,7 @@ def test_a_mid_day_merge_waits_until_the_host_applies_printing_its_wait_once(cap
         [_at(12, 0), _at(12, 1), _at(12, 2), _at(12, 3)],
     )
     assert outcome is None and sleeps == [host_wait.POLL_S] * 3
-    assert capsys.readouterr().out.count("waiting for hosts to apply: daniel-pi") == 1
+    assert capsys.readouterr().out.count("waiting for hosts to apply: daniel-pi0") == 1
 
 
 def test_a_mid_day_merge_on_the_pi_with_its_poll_armed_waits_until_the_host_applies():
@@ -384,7 +384,7 @@ def test_a_mid_day_merge_on_the_pi_with_its_poll_armed_waits_until_the_host_appl
         POLL_UNIT: ("file", 0o644, POLL_TEXT),
         POLL_LINK: ("link", 0, f"../{host_wait.POLL_TIMER}".encode()),
     }
-    target = host_wait._target("daniel-pi", tree, REPO)
+    target = host_wait._target("daniel-pi0", tree, REPO)
     stale, _ = _prom(_series(sha="c" * 12))
     fresh, _ = _prom(_series())
     answers = iter([stale] * 4 + [fresh] * 4)

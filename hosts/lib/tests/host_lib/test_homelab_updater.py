@@ -26,7 +26,7 @@ def test_a_reconciled_host_on_the_common_path_reports_success_without_reconcile(
     metrics = host.metrics()
     assert _ok(metrics) == "1"
     assert metrics["homelab_host_applied_info"] == (
-        f'{{host="daniel-pi",sha="aaaaaaaaaaaa",version="{V1}"}} 1'
+        f'{{host="daniel-pi0",sha="aaaaaaaaaaaa",version="{V1}"}} 1'
     )
     assert metrics["homelab_host_update_success_timestamp_seconds"].endswith(f" {NOW}")
     assert host.last_success.read_text().strip() == NOW
@@ -44,7 +44,7 @@ def test_a_failed_record_without_a_hold_starts_reconcile_and_a_second_failure_ho
 
     assert result.returncode == 1
     assert host.reconciles() == 1
-    assert host.hold.read_text() == f"homelab-updater {V1}\nhomelab-daniel-pi {V1}\n"
+    assert host.hold.read_text() == f"homelab-updater {V1}\nhomelab-daniel-pi0 {V1}\n"
     metrics = host.metrics()
     assert _ok(metrics) == "0"
     assert 'sha="cccccccccccc"' in metrics["homelab_host_applied_info"]
@@ -65,7 +65,7 @@ def test_a_failed_reconcile_after_an_install_holds_and_advances_nothing(host):
 
     assert result.returncode == 1
     assert [call[-2:] for call in host.installs()] == [
-        ["homelab-updater", "homelab-daniel-pi"]
+        ["homelab-updater", "homelab-daniel-pi0"]
     ]
     assert host.hold.exists()
     metrics = host.metrics()
@@ -98,7 +98,7 @@ def test_a_held_hosts_line_is_also_appended_to_the_log_file(host):
     assert earlier == "an earlier line"
     # A timestamp leads, because homelab-log-forwarder takes each line's time from it.
     assert line.startswith(
-        "2026-10-13T12:00:00+00:00 daniel-pi homelab-updater: held since"
+        "2026-10-13T12:00:00+00:00 daniel-pi0 homelab-updater: held since"
     )
     assert line.split(" ", 2)[2] in result.stderr
 
@@ -107,7 +107,7 @@ def test_a_host_killed_after_its_install_runs_reconcile_on_the_next_common_path(
     # The install landed V2 and the run died before step 7, so the record still names V1.
     host.state["installed"] = {
         "homelab-updater": ["ii ", V2],
-        "homelab-daniel-pi": ["ii ", V2],
+        "homelab-daniel-pi0": ["ii ", V2],
     }
     host.publish(V2)
     host.state["reconcile"] = "fail"
@@ -136,7 +136,7 @@ def _held_on_v2(host: Host) -> None:
 def _names(host: Host, version: str) -> bool:
     return (
         host.hold.read_text()
-        == f"homelab-updater {version}\nhomelab-daniel-pi {version}\n"
+        == f"homelab-updater {version}\nhomelab-daniel-pi0 {version}\n"
     )
 
 
@@ -150,7 +150,7 @@ def test_a_held_host_installs_a_newer_version_and_clears_the_hold_when_it_reconc
     result = host.run()
 
     assert result.returncode == 0, result.stderr
-    assert host.state["installed"]["homelab-daniel-pi"] == ["ii ", V3]
+    assert host.state["installed"]["homelab-daniel-pi0"] == ["ii ", V3]
     assert not host.hold.exists()
     assert _ok(host.metrics()) == "1"
 
@@ -200,9 +200,9 @@ def test_a_newer_shared_package_alone_does_not_go_past_the_hold(host):
     [
         "held\n",
         "",
-        f"homelab-updater {V1}\nhomelab-daniel-pi {V1}\nleave this held\n",
-        f"homelab-updater {V1}\nhomelab-daniel-pi -\n",
-        f"homelab-daniel-pi {V1}\n",
+        f"homelab-updater {V1}\nhomelab-daniel-pi0 {V1}\nleave this held\n",
+        f"homelab-updater {V1}\nhomelab-daniel-pi0 -\n",
+        f"homelab-daniel-pi0 {V1}\n",
     ],
 )
 def test_a_hold_the_updater_did_not_write_stays_whatever_is_published(host, hold):
@@ -235,7 +235,7 @@ def test_a_held_host_with_an_interrupted_dpkg_stays_held(host):
 def _held_on_a_failed_restart(host: Host) -> None:
     host.succeeded_before()
     host.reconciled_at(V1, ok=False)
-    host.hold.write_text(f"homelab-updater {V1}\nhomelab-daniel-pi {V1}\n")
+    host.hold.write_text(f"homelab-updater {V1}\nhomelab-daniel-pi0 {V1}\n")
 
 
 def test_clear_hold_reruns_reconcile_and_clears_the_hold_when_it_passes(host):
@@ -273,7 +273,7 @@ def test_install_newest_installs_the_fix_and_clears_the_hold_when_reconcile_pass
     result = host.run("--clear-hold", "--install-newest")
 
     assert result.returncode == 0, result.stderr
-    assert host.state["installed"]["homelab-daniel-pi"] == ["ii ", V2]
+    assert host.state["installed"]["homelab-daniel-pi0"] == ["ii ", V2]
     assert host.reconciles() == 1
     assert not host.hold.exists()
     assert f'version="{V2}"' in host.metrics()["homelab_host_applied_info"]
@@ -289,13 +289,13 @@ def test_an_installed_shared_package_with_a_newer_one_published_is_named(host):
 
     assert result.returncode == 0, result.stderr
     assert [call[-3:] for call in host.installs()] == [
-        ["homelab-updater", "homelab-daniel-pi", "homelab-tools"]
+        ["homelab-updater", "homelab-daniel-pi0", "homelab-tools"]
     ]
     assert host.state["installed"]["homelab-tools"] == ["ii ", V2]
     assert host.installed_rows() == [
-        f'{{host="daniel-pi",package="homelab-daniel-pi",sha="aaaaaaaaaaaa",version="{V1}"}} 1',
-        f'{{host="daniel-pi",package="homelab-updater",sha="aaaaaaaaaaaa",version="{V1}"}} 1',
-        f'{{host="daniel-pi",package="homelab-tools",sha="bbbbbbbbbbbb",version="{V2}"}} 1',
+        f'{{host="daniel-pi0",package="homelab-daniel-pi0",sha="aaaaaaaaaaaa",version="{V1}"}} 1',
+        f'{{host="daniel-pi0",package="homelab-updater",sha="aaaaaaaaaaaa",version="{V1}"}} 1',
+        f'{{host="daniel-pi0",package="homelab-tools",sha="bbbbbbbbbbbb",version="{V2}"}} 1',
     ]
 
 
@@ -308,8 +308,8 @@ def test_a_half_installed_shared_package_reports_no_installed_version(host):
     host.run()
 
     assert host.installed_rows() == [
-        f'{{host="daniel-pi",package="homelab-daniel-pi",sha="aaaaaaaaaaaa",version="{V1}"}} 1',
-        f'{{host="daniel-pi",package="homelab-updater",sha="aaaaaaaaaaaa",version="{V1}"}} 1',
+        f'{{host="daniel-pi0",package="homelab-daniel-pi0",sha="aaaaaaaaaaaa",version="{V1}"}} 1',
+        f'{{host="daniel-pi0",package="homelab-updater",sha="aaaaaaaaaaaa",version="{V1}"}} 1',
     ]
 
 
@@ -328,7 +328,7 @@ def test_a_half_installed_shared_package_is_reinstalled(host):
 
 @pytest.mark.parametrize(("status", "reinstalled"), [("iU ", True), ("ii ", False)])
 def test_a_half_installed_package_is_reinstalled(host, status, reinstalled):
-    host.state["installed"]["homelab-daniel-pi"] = [status, V1]
+    host.state["installed"]["homelab-daniel-pi0"] = [status, V1]
 
     result = host.run()
 
@@ -339,4 +339,4 @@ def test_a_half_installed_package_is_reinstalled(host, status, reinstalled):
     # An "ii " package is on the common path, where a reconciled record needs no reconcile.
     assert host.reconciles() == int(reinstalled)
     if reinstalled:
-        assert reinstalls[0][-1] == "homelab-daniel-pi"
+        assert reinstalls[0][-1] == "homelab-daniel-pi0"

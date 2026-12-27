@@ -41,7 +41,7 @@ def _tools(amd64: bytes, arm64: bytes) -> dict:
 
 
 def test_an_arch_all_shared_package_change_targets_every_dependent_host(tmp_path):
-    hosts = ["daniel-box", "daniel-pi"]
+    hosts = ["daniel-box", "daniel-pi0"]
     snapshot, _ = _snapshots(
         tmp_path, {MERGE: hosts, PARENT: hosts}, packages=["updater"]
     )
@@ -56,20 +56,20 @@ def test_an_arch_all_shared_package_change_targets_every_dependent_host(tmp_path
 
 
 def test_a_host_reached_only_through_a_shared_package_waits_on_that_package(tmp_path):
-    hosts = ["daniel-box", "daniel-pi"]
+    hosts = ["daniel-box", "daniel-pi0"]
     snapshot, _ = _snapshots(
         tmp_path, {MERGE: hosts, PARENT: hosts}, packages=["tools"]
     )
     trees = {
         **{(c, h): _nfpm("tools") for c in "ab" for h in hosts},
-        ("a", "daniel-pi"): {**_nfpm("tools"), "x": ("file", 0o644, b"new")},
+        ("a", "daniel-pi0"): {**_nfpm("tools"), "x": ("file", 0o644, b"new")},
         ("a", "tools"): _tools(b"a2", b"p2"),
         ("b", "tools"): _tools(b"a", b"p"),
     }
     targets = host_wait.host_targets(Path("/p"), MERGE, _reads(snapshot, trees))
     assert {t.host: t.via for t in targets} == {
         "daniel-box": {"tools"},
-        "daniel-pi": frozenset(),
+        "daniel-pi0": frozenset(),
     }
 
 

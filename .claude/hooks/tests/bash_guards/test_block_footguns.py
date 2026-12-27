@@ -14,7 +14,7 @@ _mod = load_hook("block-footguns")
 
 
 def test_a_remote_non_git_command_is_clean():
-    assert _mod.problem("ssh daniel-pi 'docker ps'") is None
+    assert _mod.problem("ssh daniel-pi0 'docker ps'") is None
 
 
 def test_an_unreadable_command_naming_a_rule_binary_asks():

@@ -184,10 +184,10 @@ Traefik serves a certificate that expires within 14 days, so its ACME renewal ha
 
 ### `LanCannotReachEdge`
 
-daniel-pi asks the shared ingress address (`k3s_metallb_ingress_vip`) once a minute. At least 10
+daniel-pi0 asks the shared ingress address (`k3s_metallb_ingress_vip`) once a minute. At least 10
 of its last 15 checks got no answer, while Traefik's check inside the cluster passed. A device in
 the house then waits or fails on every `.local.` page. Pi-hole's own shared address can fail the
-same way. The alert stays quiet while daniel-pi's own five-minute load is 2 or more, because a busy
+same way. The alert stays quiet while daniel-pi0's own five-minute load is 2 or more, because a busy
 Pi times out by itself.
 
 - From another machine on the LAN, run `ip neigh show <address>` after a failed request. The
@@ -198,7 +198,7 @@ Pi times out by itself.
   from the cable, until you run the same command with `up`.
 - If the wired card answered, read its link and errors with `ip -s link show <wired card>`, then
   the MetalLB speaker's log on daniel-box.
-- If other machines on the LAN reach the address, the fault is daniel-pi's own link.
+- If other machines on the LAN reach the address, the fault is daniel-pi0's own link.
 
 ### `IngressProbeFailedCritical`
 
@@ -588,7 +588,7 @@ Alertmanager repeats it daily.
 
 - The scan fails when rkhunter raised a warning, a suspect file or a possible rootkit, or when
   it wrote no summary.
-- rkhunter reports an account change only on daniel-pi. On a host that runs AIDE, the AIDE
+- rkhunter reports an account change only on daniel-pi0. On a host that runs AIDE, the AIDE
   check judges account changes and rkhunter's account tests are off. An account
   change clears on the next run.
 - `sudo systemctl start homelab-rkhunter-check.service` re-runs the scan. A DOWN run exits 0,
@@ -653,7 +653,7 @@ fallback never engages.
 
 ### `PiWatchdogFailed`
 
-The last `pi-watchdog-health` line in `/var/log/pi-health/health.log` on daniel-pi names one of
+The last `pi-watchdog-health` line in `/var/log/pi-health/health.log` on daniel-pi0 names one of
 two causes. Loki holds the same lines.
 
 **`watchdog.service` has not been active for 30 minutes.** Only `wd_keepalive` can feed the
@@ -662,7 +662,7 @@ hardware watchdog then, and systemd can fail to start it: on 2026-12-03 a restar
 
 - A stop, or a daemon that died, is the cause. A restart leaves the daemon running and raises
   nothing.
-- Run `sudo systemctl start watchdog` on daniel-pi.
+- Run `sudo systemctl start watchdog` on daniel-pi0.
 - The first line that names the state dates the stop.
 
 **The daemon rebooted the board in the last day.** The line ends with the daemon's own reason.
@@ -670,11 +670,11 @@ hardware watchdog then, and systemd can fail to start it: on 2026-12-03 a restar
 - `/var/lib/pi-health/watchdog.log` holds the errors the daemon logged before it, such as
   `file table overflow detected!` or a failed write to `/dev/watchdog`.
 - The alert clears a day after the reboot. To clear it earlier, run
-  `truncate -s 0 /var/lib/pi-health/watchdog.log` on daniel-pi.
+  `truncate -s 0 /var/lib/pi-health/watchdog.log` on daniel-pi0.
 
 ### `PiAuditFailed`
 
-`pi-audit-health` on daniel-pi has read `status=down` for 30 minutes. Either `auditd.service`
+`pi-audit-health` on daniel-pi0 has read `status=down` for 30 minutes. Either `auditd.service`
 is not active, or it is active and `/var/log/audit/audit.log` has had no write for an hour.
 
 - `auditd` suspends logging when `/var/log` runs out of space, and only a restart resumes it.
@@ -683,11 +683,11 @@ is not active, or it is active and `/var/log/audit/audit.log` has had no write f
 
 ### `PiWireguardFailed`
 
-`pi-wireguard-check` on daniel-pi has failed for 10 minutes. The backup VPN is not running, or
+`pi-wireguard-check` on daniel-pi0 has failed for 10 minutes. The backup VPN is not running, or
 it runs on another key, port, address or device list than its config. The cluster's VPN is not
 affected.
 
-- Run `sudo /usr/lib/homelab/pi-wireguard-check` on daniel-pi. `differ` in every field means
+- Run `sudo /usr/lib/homelab/pi-wireguard-check` on daniel-pi0. `differ` in every field means
   that `wg0` does not exist.
 - Read `journalctl -u homelab-wireguard -u homelab-secrets`. A failed decrypt leaves no config,
   and the service tries again every 30 seconds.
@@ -696,10 +696,10 @@ affected.
 
 ### `PiPowerWakeFailed`
 
-`pi-power-wake` on daniel-pi has failed its check for 30 minutes. Either a server is off after an
+`pi-power-wake` on daniel-pi0 has failed its check for 30 minutes. Either a server is off after an
 outage and the Pi did not get it back, or the Pi could not wake a server after the next one.
 
-- Run `/usr/lib/homelab/pi-power-wake status` on daniel-pi. `journalctl -t pi-power-wake` there
+- Run `/usr/lib/homelab/pi-power-wake status` on daniel-pi0. `journalctl -t pi-power-wake` there
   has the reason for each refusal.
 - **`outage recorded` for a host that is off.** Press its power button. `2 of 2 wakes tried` with an
   old `last wake` means that the packets did not leave the Pi.
@@ -711,11 +711,11 @@ outage and the Pi did not get it back, or the Pi could not wake a server after t
 
 ### `PiPowerWakeHeld`
 
-The do-not-wake file on daniel-pi is more than a day old, so the Pi wakes no server after an
+The do-not-wake file on daniel-pi0 is more than a day old, so the Pi wakes no server after an
 outage.
 
 - Once the planned work is over and both servers are up, run
-  `/usr/lib/homelab/pi-power-wake release` on daniel-pi.
+  `/usr/lib/homelab/pi-power-wake release` on daniel-pi0.
 - A release wakes a server that is still off when an outage took it down less than a day ago.
 
 ### The dotfiles user timers

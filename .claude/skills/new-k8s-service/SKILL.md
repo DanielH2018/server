@@ -6,9 +6,9 @@ allowed-tools: Read, Write, Edit, Grep, Glob, Bash
 
 # Adding a k3s service
 
-A new service belongs in `k8s/roles/<name>/` unless it must run on `daniel-pi`. No host runs
+A new service belongs in `k8s/roles/<name>/` unless it must run on `daniel-pi0`. No host runs
 Docker, so a Compose file deploys nothing. A service for the Pi is a component under
-`hosts/components/` that `hosts/daniel-pi/package.yml:components` lists, as
+`hosts/components/` that `hosts/daniel-pi0/package.yml:components` lists, as
 `hosts/components/pi-wireguard/` is.
 
 ## 1. The role — scaffold it, do not copy a sibling

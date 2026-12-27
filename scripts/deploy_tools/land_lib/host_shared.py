@@ -10,7 +10,7 @@ of another architecture installs, and a landing that waited on that host would e
 Typical usage example (`host_targets`'s, for each host whose own render is unchanged):
 
     changed = {"homelab-tools": changed_arches(new_tools, old_tools)}
-    via = changed_installs("daniel-pi", pi_tree, changed)
+    via = changed_installs("daniel-pi0", pi_tree, changed)
 """
 
 import re
@@ -25,7 +25,7 @@ NFPM = "nfpm.yaml"
 # counts as installing every architecture's deb, so the landing waits on it rather than skipping.
 HOST_ARCHES = {
     "daniel-box": "amd64",
-    "daniel-pi": "arm64",
+    "daniel-pi0": "arm64",
     "daniel-pi5": "arm64",
     "daniel-server": "amd64",
 }

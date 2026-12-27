@@ -77,7 +77,7 @@ def test_an_old_or_missing_stamp_fails_and_is_named(tmp_path, ages, named):
 
 
 def test_the_upgrade_limit_outlasts_each_hosts_own_schedule():
-    """daniel-pi upgrades on Saturdays alone, so a 3-day limit there would fail every week."""
+    """daniel-pi0 upgrades on Saturdays alone, so a 3-day limit there would fail every week."""
     limits = {
         host: int(
             re.findall(
@@ -88,7 +88,7 @@ def test_the_upgrade_limit_outlasts_each_hosts_own_schedule():
         )
         for host in HOSTS
     }
-    assert limits == {host: 9 if host == "daniel-pi" else 3 for host in HOSTS}
+    assert limits == {host: 9 if host == "daniel-pi0" else 3 for host in HOSTS}
 
 
 @pytest.mark.parametrize("unit", ["apt-daily", "apt-daily-upgrade"])

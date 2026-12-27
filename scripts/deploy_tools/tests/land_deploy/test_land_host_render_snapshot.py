@@ -17,7 +17,9 @@ def test_a_render_imports_the_snapshots_code_without_syncing(monkeypatch, tmp_pa
     monkeypatch.setenv("PATH", path_with(stubs))
     snapshot = tmp_path / "snapshot"
     snapshot.mkdir()
-    assert host_wait.render_host_tree(snapshot, "daniel-pi") == host_wait.RenderFailed()
+    assert (
+        host_wait.render_host_tree(snapshot, "daniel-pi0") == host_wait.RenderFailed()
+    )
     seen = (stubs / "uv.argv").read_text().splitlines()
     assert seen[:2] == [f"PYTHONPATH={snapshot / 'scripts'}", "UV_NO_SYNC=1"]
     assert seen[2:12] == [
@@ -29,6 +31,6 @@ def test_a_render_imports_the_snapshots_code_without_syncing(monkeypatch, tmp_pa
         host_wait.RENDERER,
         "host",
         "--host",
-        "daniel-pi",
+        "daniel-pi0",
         "--out",
     ]

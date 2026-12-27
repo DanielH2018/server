@@ -1,4 +1,4 @@
-"""The `host` fixture: a fake daniel-pi the updater suites run `homelab-updater` on."""
+"""The `host` fixture: a fake daniel-pi0 the updater suites run `homelab-updater` on."""
 
 import pytest
 from _updater_host import Host

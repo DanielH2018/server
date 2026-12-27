@@ -2,7 +2,7 @@
 
 WireGuard VPN with the wg-easy admin UI, running on daniel-box. This is the **server-side**
 instance: the endpoint a client is given by default, and the path back in when something else
-is broken. daniel-pi runs the backup way in, a second VPN with no web page
+is broken. daniel-pi0 runs the backup way in, a second VPN with no web page
 (`hosts/components/pi-wireguard/`). The router forwards both UDP ports
 (`docs/edge/external-dependencies.md`).
 

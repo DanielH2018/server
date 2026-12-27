@@ -389,7 +389,7 @@ groups:
       - alert: HostClockUnsynchronised
         hosts: all
         per_host:
-          daniel-pi:
+          daniel-pi0:
             annotations:
               description: >-
                 The kernel on {{ $labels.origin }} reports its clock unsynchronised, which breaks
@@ -413,7 +413,7 @@ groups:
       # past a warning's `group_wait`. node_exporter scales the alarm file from millivolts to volts,
       # so a set bit reads 0.001.
       - alert: PiUndervoltage
-        hosts: [daniel-pi, daniel-pi5]
+        hosts: [daniel-pi0, daniel-pi5]
         expr: |
           max_over_time(node_hwmon_in_lcrit_alarm_volts{origin="${host}"}[1h]) > 0
         labels:
@@ -425,12 +425,12 @@ groups:
             The Raspberry Pi firmware latched its low-critical voltage alarm: the 5V supply fell
             below its critical threshold, which corrupts SD cards and stalls USB devices. Check the
             power supply and cable. A clean reading later does not undo the damage.
-      # DECIDED: no load alert on daniel-pi (operator ruling, 2026-12-25). Its load rises during
+      # DECIDED: no load alert on daniel-pi0 (operator ruling, 2026-12-25). Its load rises during
       # its own scheduled jobs and leaves nothing to act on.
       # Available memory under 50 MB.
       # DECIDED: 50 MB available, the bridge's value kept as is.
       - alert: PiMemoryLow
-        hosts: [daniel-pi]
+        hosts: [daniel-pi0]
         expr: |
           node_memory_MemAvailable_bytes{origin="${host}"} < 50 * 1048576
         labels:
@@ -445,7 +445,7 @@ groups:
       # because log2ram's /var/log fills and flushes by design.
       # DECIDED: over 90% of a block device, the bridge's value kept as is.
       - alert: PiDiskFull
-        hosts: [daniel-pi, daniel-pi5]
+        hosts: [daniel-pi0, daniel-pi5]
         expr: |
           max by (origin, job, instance, device) (
             100 * (
@@ -466,7 +466,7 @@ groups:
             A filling SD card is the slow Pi death. Read `df -h` on the host.
       # No `for:`: a read-only remount does not self-heal.
       - alert: PiFilesystemReadOnly
-        hosts: [daniel-pi, daniel-pi5]
+        hosts: [daniel-pi0, daniel-pi5]
         expr: |
           node_filesystem_readonly{origin="${host}", mountpoint=~"/|/boot/firmware"} > 0
         labels:
@@ -480,7 +480,7 @@ groups:
             come back from it.
       # `for: 10m` is ScrapeTargetDown's floor; the undervoltage arm is PiUndervoltageMissing.
       - alert: PiMetricsMissing
-        hosts: [daniel-pi, daniel-pi5]
+        hosts: [daniel-pi0, daniel-pi5]
         expr: |
           label_replace(
             up{job="${job}", origin="${host}"} == 1
@@ -524,7 +524,7 @@ groups:
       # `up == 1`
       # start keeps a dead scrape ScrapeTargetDown's.
       - alert: PiUndervoltageMissing
-        hosts: [daniel-pi, daniel-pi5]
+        hosts: [daniel-pi0, daniel-pi5]
         expr: |
           label_replace(
             up{job="${job}", origin="${host}"} == 1

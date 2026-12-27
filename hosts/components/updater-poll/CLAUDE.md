@@ -6,7 +6,7 @@
   repository, and a start of homelab-updater.service. It installs nothing itself and writes only
   /var/lib/homelab-updater-poll/. The install, reconcile and their holds are the updater's.
 - **Mode (explicit and reversible):** the timer's enable link in the host package arms it, and
-  `updater_poll_interval` sets its period: one minute, or 15 on daniel-pi (hosts/daniel-pi/vars.yml).
+  `updater_poll_interval` sets its period: one minute, or 15 on daniel-pi0 (hosts/daniel-pi0/vars.yml).
   Dropping the link from a package version stops the timer on the install that drops it, and
   homelab-updater.timer alone remains. `systemctl stop homelab-updater-poll.timer` stops it until
   the next package install. Masking homelab-updater.timer stops the poll from starting the updater

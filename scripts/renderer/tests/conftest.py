@@ -35,7 +35,7 @@ def hosts(tmp_path):
         package: dict,
         components: dict[str, dict] | None = None,
         sources: dict[str, str] | None = None,
-        where: str = "daniel-pi",
+        where: str = "daniel-pi0",
     ):
         spec = root / where / "package.yml"
         spec.parent.mkdir(parents=True, exist_ok=True)

@@ -27,7 +27,7 @@ work already executed.
 |------|------|-------|
 | `daniel-box` | k3s server (control plane) | Runs the control plane and every service pinned to it. The rest are spread over both big nodes. Traefik edge, Authelia SSO + OIDC issuer, Pi-hole DNS, Longhorn storage, CrowdSec. Internet-exposed via Cloudflare, and the **public WireGuard endpoint** (wg-easy, 51820/udp — the router forward moved here). `homelab-checkout-sync` keeps its primary checkout at `origin/master`. |
 | `daniel-server` | k3s agent node | Intel XE iGPU, LVM storage, UPS hardware + the NUT shutdown chain. |
-| `daniel-pi` | Raspberry Pi, outside the cluster | **LAN-only** except one port: the router forwards 51822/udp to its backup WireGuard, a host service. Never on the tunnel. It runs host services and no containers. |
+| `daniel-pi0` | Raspberry Pi, outside the cluster | **LAN-only** except one port: the router forwards 51822/udp to its backup WireGuard, a host service. Never on the tunnel. It runs host services and no containers. |
 | `daniel-pi5` | k3s agent node, Raspberry Pi 5 | Tainted `homelab/host=daniel-pi5:NoSchedule`, so it runs only second copies of services that tolerate the taint. Longhorn and the DaemonSets stay off it. |
 
 ## Repository layout
@@ -86,7 +86,7 @@ flowchart TD
     media --- longhorn
     monitoring --- longhorn
 
-    subgraph pi["daniel-pi — host services, LAN-only"]
+    subgraph pi["daniel-pi0 — host services, LAN-only"]
       wg[backup WireGuard] --- logs[log forwarder]
     end
 ```
@@ -171,4 +171,4 @@ doesn't matter — the renderer toposorts on derived Traefik-CRD and authelia ed
 the name.
 
 A service that must run on the Pi is a component under `hosts/components/`, listed in
-`hosts/daniel-pi/package.yml`. See `CLAUDE.md` → "Project Overview".
+`hosts/daniel-pi0/package.yml`. See `CLAUDE.md` → "Project Overview".

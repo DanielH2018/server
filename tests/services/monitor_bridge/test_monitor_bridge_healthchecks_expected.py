@@ -29,7 +29,7 @@ WIRED_SLUGS = frozenset(
         "etcd-snapshot-offbox",
         "weekly-reboot-daniel-box",
         "weekly-reboot-daniel-server",
-        "weekly-reboot-daniel-pi",
+        "weekly-reboot-daniel-pi0",
         "weekly-reboot-daniel-pi5",
         "daniel-box-worktree-sweep",
         "daniel-server-worktree-sweep",

@@ -1,4 +1,4 @@
-# daniel-pi's own WireGuard: the backup way into the homelab when the cluster is down (ADR-0052).
+# daniel-pi0's own WireGuard: the backup way into the homelab when the cluster is down (ADR-0052).
 #
 # The two secrets are the server's private key and the device list: every line of wg0.conf below
 # the `[Interface]` section. Each has a file under secrets/values/. To add or remove a device, use

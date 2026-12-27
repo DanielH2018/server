@@ -36,7 +36,7 @@ def test_reconcile_adopts_the_ssh_and_join_rules_and_leaves_the_hand_added_rule(
     node = seeded_pi(package, tmp_path)
     node.state["host"] = HOST
     node.state["installed"][f"homelab-{HOST}"] = node.state["installed"].pop(
-        "homelab-daniel-pi"
+        "homelab-daniel-pi0"
     )
     node.state["users"] = {"claude": 900}
     # The package's filter restarts rsyslog, which the Pi fixture masks.

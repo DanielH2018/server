@@ -1,4 +1,4 @@
-# Periodic and unattended apt upgrades. No package lists either file (`dpkg -S` on daniel-pi), so
+# Periodic and unattended apt upgrades. No package lists either file (`dpkg -S` on daniel-pi0), so
 # dpkg takes the files over on unpack and no legacy entry is needed.
 #
 # The local policy keeps its extra origins in Origins-Pattern with the `::` append form, for two

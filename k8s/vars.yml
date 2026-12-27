@@ -156,7 +156,7 @@ k8s_tls_cert_resolver: cloudflare
 # guards compare the render against the literal in hosts/daniel-server/vars.yml.
 k8s_bridge_client_ip: "{{ hosts['daniel-server'].server_ip }}"
 # Consumers: loki-homelab's push-only IngressRoute allowlist and the Pi's static scrape jobs.
-k8s_pi_client_ip: "{{ hosts['daniel-pi'].server_ip }}"
+k8s_pi_client_ip: "{{ hosts['daniel-pi0'].server_ip }}"
 # A pod cannot reach the host forwarder at 127.0.0.1, so the scrape job and deploy-ui's
 # EndpointSlice need the node's routable address.
 k8s_node_client_ip: "{{ hosts['daniel-box'].server_ip }}"

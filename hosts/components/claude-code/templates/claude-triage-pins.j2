@@ -40,7 +40,7 @@ session's numeric uid, which hosts/daniel-box/package.yml declares. -#}
    A routed alert's rule must not select on log text a session controls (a test enforces it).
    SystemdUnitsFailed routes to `none`: a failed claude-triage@ or session unit raises it, so a
    route would let one run open the next, and homelab-alert@ already pages the failed unit.
-   DECIDED: the daniel-pi keys route to `none`. They fall together whenever the Pi runs out of
+   DECIDED: the daniel-pi0 keys route to `none`. They fall together whenever the Pi runs out of
    memory, and neither the session nor the restart broker reaches the Pi.
 
    ClaudeTriageNotDiagnosing routes to `none`, because triage cannot diagnose its own failure.
@@ -58,9 +58,9 @@ session's numeric uid, which hosts/daniel-box/package.yml declares. -#}
   "ClaudeTriageNotDiagnosing": "none",
   "CheckFailed": "none",
   "CheckNotReporting": "none",
-  "ScrapeTargetDown:daniel-pi": "none",
-  "ScrapeTargetFlapping:daniel-pi": "none",
-  "HostCheckOverdue:daniel-pi": "none",
+  "ScrapeTargetDown:daniel-pi0": "none",
+  "ScrapeTargetFlapping:daniel-pi0": "none",
+  "HostCheckOverdue:daniel-pi0": "none",
 } -%}
 {#- Keyed by unit instance; `service` is the deploy tag its alerts carry, which the poller routes
    nowhere.

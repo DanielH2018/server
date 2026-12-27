@@ -30,7 +30,7 @@ def test_host_names_lists_the_sorted_host_vars_stems_and_skips_a_template(tmp_pa
 
 def test_the_real_inventory_declares_the_three_hosts():
     """Non-vacuity against ground truth: the derived tuples elsewhere read this list."""
-    assert set(host_names()) >= {"daniel-box", "daniel-server", "daniel-pi"}
+    assert set(host_names()) >= {"daniel-box", "daniel-server", "daniel-pi0"}
 
 
 def test_k8s_nodes_are_the_hosts_that_set_a_k3s_node_link():
@@ -58,14 +58,14 @@ def test_k8s_host_is_the_primary_node_and_no_host_vars_declares_a_containers_lis
 
 
 def test_a_host_vars_file_declaring_a_containers_list_breaks_the_pin(tmp_path):
-    for name, item in (("daniel-box", "a"), ("daniel-pi", "b")):
+    for name, item in (("daniel-box", "a"), ("daniel-pi0", "b")):
         host_vars_file(name, tmp_path).parent.mkdir()
         host_vars_file(name, tmp_path).write_text(
             f"containers_list:\n  - name: {item}\n"
         )
     assert hosts_declaring_k8s(Inventory(host_vars=tmp_path)) == (
         "daniel-box",
-        "daniel-pi",
+        "daniel-pi0",
     )
 
 

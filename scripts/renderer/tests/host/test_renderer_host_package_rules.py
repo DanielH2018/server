@@ -20,9 +20,9 @@ UNITS = "/usr/lib/systemd/system"
 
 
 def _host(hosts, package: dict):
-    """A tree whose daniel-pi spec is `package`, with its `u` source written beside it."""
+    """A tree whose daniel-pi0 spec is `package`, with its `u` source written beside it."""
     root = hosts(package)
-    (root / "daniel-pi" / "u").write_text("[Unit]\n")
+    (root / "daniel-pi0" / "u").write_text("[Unit]\n")
     return root
 
 
@@ -41,7 +41,7 @@ def test_a_declared_enable_link_renders_an_nfpm_symlink_entry(hosts, unit, targe
         {"files": [{"src": "u", "dst": f"{UNITS}/{unit}"}], "enable": {unit: target}},
     )
 
-    entry = _contents(host_mode.render_host("daniel-pi", root)).get(
+    entry = _contents(host_mode.render_host("daniel-pi0", root)).get(
         f"{UNITS}/{target}.wants/{unit}"
     )
 
@@ -59,11 +59,11 @@ def test_a_declared_enable_link_is_written_as_a_relative_symlink(hosts, tmp_path
     )
     out = tmp_path / "out"
 
-    host_mode.write_packages([host_mode.render_host("daniel-pi", root)], out)
+    host_mode.write_packages([host_mode.render_host("daniel-pi0", root)], out)
 
     link = (
         out
-        / "hosts/daniel-pi/root/usr/lib/systemd/system/timers.target.wants/homelab-u.timer"
+        / "hosts/daniel-pi0/root/usr/lib/systemd/system/timers.target.wants/homelab-u.timer"
     )
     assert link.is_symlink()
     assert os.readlink(link) == "../homelab-u.timer"
@@ -81,4 +81,4 @@ def test_a_plain_file_entry_under_a_wants_directory_is_flagged(hosts):
         },
     )
     with pytest.raises(RenderRefused, match="wants"):
-        host_mode.render_host("daniel-pi", root)
+        host_mode.render_host("daniel-pi0", root)

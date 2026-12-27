@@ -1,4 +1,4 @@
-# Shipped by homelab-daniel-pi with its enable link.
+# Shipped by homelab-daniel-pi0 with its enable link.
 #
 # Daily at 01:40: after log2ram's own 23:55 daily sync, so /var/hdd.log holds the day's
 # rotation, and clear of the 00:00-00:10 cluster of logrotate and dpkg-db-backup.

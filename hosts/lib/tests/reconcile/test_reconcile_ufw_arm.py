@@ -39,7 +39,7 @@ LABELS = {
     "allow 80/tcp": "homelab:web",
 }
 
-DRIFT = 'homelab_host_reconcile_drift{host="daniel-pi",arm="ufw"}'
+DRIFT = 'homelab_host_reconcile_drift{host="daniel-pi0",arm="ufw"}'
 
 
 @pytest.fixture
@@ -304,7 +304,7 @@ def test_a_revert_that_drops_every_declaration_deletes_nothing_and_the_run_succe
     assert node.applied()["result"]["ok"] is True
     assert node.applied()["result"]["versions"] == {
         "homelab-updater": V1,
-        "homelab-daniel-pi": V1,
+        "homelab-daniel-pi0": V1,
     }
     assert f"{DRIFT} 3" in metrics(node)
 

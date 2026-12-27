@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "Every address CrowdSec banned, newest first: the address, its country, the rule it broke and how long the ban lasts. The lines are the CrowdSec engine's own log, kept for 744 hours (31 days) in the homelab Loki. The ban that crowdsec-verify places on daniel-pi to test the edge is left out.",
+  "description": "Every address CrowdSec banned, newest first: the address, its country, the rule it broke and how long the ban lasts. The lines are the CrowdSec engine's own log, kept for 744 hours (31 days) in the homelab Loki. The ban that crowdsec-verify places on daniel-pi0 to test the edge is left out.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,

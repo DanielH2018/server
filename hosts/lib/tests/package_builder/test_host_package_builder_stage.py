@@ -17,7 +17,7 @@ from test_host_package_builder import GREEN, git, metric
 from test_host_package_builder import builder as make_builder
 from test_host_package_builder_rollout import HostsBuilder, Prom, debs, edit, sign
 
-PI = "hosts/daniel-pi"
+PI = "hosts/daniel-pi0"
 LINK = Path("root/wants/x.timer")
 
 
@@ -48,11 +48,11 @@ def recorded(state: Path) -> list[str]:
 
 def test_a_package_with_a_dangling_link_is_published_whole_and_staged(lab):
     origin, state, _, _ = lab
-    edit(origin, "daniel-pi", "pi 1")
+    edit(origin, "daniel-pi0", "pi 1")
     assert go(lab) == 0
     link = state / "published" / PI / LINK
     assert link.is_symlink() and os.readlink(link) == "../x.timer"
-    assert "homelab-daniel-pi" in debs(state)
+    assert "homelab-daniel-pi0" in debs(state)
     assert metric(state)[0] == "ok"
 
 
@@ -87,35 +87,35 @@ def test_a_run_that_fails_after_publishing_leaves_the_package_to_stage_again(
     sign(state)
     assert recorded(state) == ["hosts/daniel-box", "packages/homelab-updater"]
 
-    edit(origin, "daniel-pi", "pi 1")
+    edit(origin, "daniel-pi0", "pi 1")
     assert go(lab, cls=FailsAfterPublish) == 1
     assert metric(state)[0] == "build"
     # The cause must reach the journal, because systemd's own lines do not name it.
     assert "OSError: the disk went away" in capsys.readouterr().err
     # The signer never ran: the failed run exited 1. Its deb sits in staged/ and is recorded.
-    assert "homelab-daniel-pi" in debs(state) and PI in recorded(state)
+    assert "homelab-daniel-pi0" in debs(state) and PI in recorded(state)
 
     assert go(lab) == 0
-    assert "homelab-daniel-pi" in debs(state), "the retry dropped the Pi's deb"
+    assert "homelab-daniel-pi0" in debs(state), "the retry dropped the Pi's deb"
 
 
 def test_a_deferred_package_leaves_published_so_it_builds_when_the_gate_closes(lab):
     origin, state, etc, _ = lab
-    edit(origin, "daniel-pi", "pi 1")
+    edit(origin, "daniel-pi0", "pi 1")
     assert go(lab) == 0, "one changed host package opens no gate"
-    assert "homelab-daniel-pi" in debs(state)
+    assert "homelab-daniel-pi0" in debs(state)
     # No sign(): the signer has not taken the Pi's deb when the next commit lands.
     edit(origin, "daniel-server", "server 1")
     gate_sha = edit(origin, "daniel-box", "box 1")
     assert go(lab) == 0
     assert debs(state) == ["homelab-daniel-server", "homelab-updater"], "canary alone"
-    assert not (state / "published" / "hosts" / "daniel-pi").exists()
+    assert not (state / "published" / "hosts" / "daniel-pi0").exists()
     sign(state)
 
     (etc / "release").write_text(gate_sha + "\n")
     assert go(lab) == 0
     # No second canary: the Pi and the box stage together.
-    assert debs(state) == ["homelab-daniel-box", "homelab-daniel-pi"]
+    assert debs(state) == ["homelab-daniel-box", "homelab-daniel-pi0"]
 
 
 def test_the_token_is_masked_in_a_logged_failure():

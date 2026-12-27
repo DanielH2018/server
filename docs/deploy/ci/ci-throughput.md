@@ -393,7 +393,7 @@ the line, so another landing can stack it.
   names an operator step. A held PR stays a draft with no run until a person starts its
   `land.sh`. A CI fix that reaches a held path ends the batch `needs input`. A plain
   daniel-server batch stops at its PR.
-- **A command for daniel-pi from daniel-server runs through daniel-box.** daniel-pi accepts no key
+- **A command for daniel-pi0 from daniel-server runs through daniel-box.** daniel-pi0 accepts no key
   from daniel-server, so `scripts/lib/ssh.py:ssh_argv` runs it through an ssh session on
   daniel-box.
 

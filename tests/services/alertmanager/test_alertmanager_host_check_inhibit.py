@@ -28,7 +28,7 @@ MATCHER = re.compile(r'^(\w+)\s*(=~|!~|!=|=)\s*"([^"]*)"$')
 STALE_ARM = re.compile(
     r'homelab_check_last_run_timestamp_seconds\{check="([^"]+)",origin="([^"]+)"\}'
 )
-HOSTS = ("daniel-box", "daniel-server", "daniel-pi")
+HOSTS = ("daniel-box", "daniel-server", "daniel-pi0")
 
 
 def _matcher(matcher: str, labels: dict[str, str]) -> bool:
@@ -91,7 +91,7 @@ def overdue_alert(check: str, origin: str) -> dict[str, str]:
         **rule["labels"],
         "check": check,
         "origin": origin,
-        "job": "node-pi" if origin == "daniel-pi" else "node",
+        "job": "node-pi" if origin == "daniel-pi0" else "node",
         "instance": f"{origin}:9100",
     }
 

@@ -2,7 +2,7 @@
 
 The aide-scan component's aide.conf selects only the trees aide-check pages on, so a sample of
 paged paths must be selected and a sample of churning, never-paged paths must not. A host that
-runs AIDE turns off rkhunter's passwd and group tests; daniel-pi, with no AIDE, keeps them.
+runs AIDE turns off rkhunter's passwd and group tests; daniel-pi0, with no AIDE, keeps them.
 
 Run: uv run pytest hosts/tests/host_checks/test_aide_config.py
 """

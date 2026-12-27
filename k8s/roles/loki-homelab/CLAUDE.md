@@ -99,7 +99,7 @@ rolls Loki alone.
 ## What the role persists, who reads it, and how Flux rolls it
 
 - **A separate `ingressroute-push` router**
-  (`k8s/roles/loki-homelab/builder.py:push_route`) is daniel-pi's push-only door.
+  (`k8s/roles/loki-homelab/builder.py:push_route`) is daniel-pi0's push-only door.
 - **Persists:** `loki-homelab-data` (`longhorn-nobackup`, 10Gi) — logs, `744h` retention (`168h` for `{job="k8s-audit"}`); treated
   as bulky and reconstructible in spirit, so the retention window is the real bound, not backup
   (`k8s/roles/loki-homelab/defaults/main.yml:loki_homelab_storage_class`,

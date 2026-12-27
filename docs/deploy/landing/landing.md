@@ -61,7 +61,7 @@ merge commit's first parent, which leaves the PR's own changes out.
 
 **A re-land also compares the commits master took after the merge**. A re-land is a
 landing that finds its PR merged when it starts. On 2026-12-11 a re-land of
-[#11979](https://github.com/DanielH2018/server/pull/11979) waited on daniel-pi again, because
+[#11979](https://github.com/DanielH2018/server/pull/11979) waited on daniel-pi0 again, because
 its checkout lacked the landing fix of
 [#12003](https://github.com/DanielH2018/server/pull/12003), which merged after that one. A
 landing that merges the PR itself skips this comparison, and so does one a fresh checkout runs.
@@ -1325,7 +1325,7 @@ The comparison is per deb: a shared package with tools renders one deb per archi
 host is a target only when its own architecture's deb or an `arch: all` deb differs
 (`land_lib/host_shared.py`). `land_lib/host_shared.py:HOST_ARCHES` names each host's
 architecture, and a test holds it equal to the hosts with a `package.yml`. A host it does not
-name counts as installing every architecture's deb, so the landing waits on it. A change confined to the amd64 `homelab-tools` deb publishes nothing for daniel-pi,
+name counts as installing every architecture's deb, so the landing waits on it. A change confined to the amd64 `homelab-tools` deb publishes nothing for daniel-pi0,
 so a landing that waited on it ended `deferred`.
 When no host differs, the candidate is cleared and the landing ends
 `nothing-to-deploy`. A render or snapshot that fails makes every host a target, so a failure
@@ -1366,12 +1366,12 @@ It ends `deferred` in three cases:
   the merge before the builder publishes it. Counted from the merge instead, the deadline
   had passed before CI went green on 24 of 51 host deferrals in the 14 days to 2026-11-09.
   Each host also arms `homelab-updater-poll.timer`, which starts the updater within a minute of
-  the publish on daniel-box and daniel-server and within 15 minutes on daniel-pi, so the poll's
+  the publish on daniel-box and daniel-server and within 15 minutes on daniel-pi0, so the poll's
   fires count too. The poll shortens the wait and never the deadline's allowance for the
   publish: an interval's second fire counts no sooner than 10 minutes after the first query
   (`land_lib/host_schedule.py:PUBLISH_S`), because the builder's timer, its build and the
   canary's gate all come before anything the poll can see. The deadline is about 21 minutes on
-  daniel-box and daniel-server, and about 41 on daniel-pi.
+  daniel-box and daniel-server, and about 41 on daniel-pi0.
 - The host is still unsettled past its deadline. The line gives the host's last success
   timestamp.
 

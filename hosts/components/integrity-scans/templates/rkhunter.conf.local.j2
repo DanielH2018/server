@@ -10,7 +10,7 @@ ALLOWHIDDENFILE=/etc/.updated
 ALLOWHIDDENFILE=/etc/.resolv.conf.systemd-resolved.bak
 
 # rkhunter reads PermitRootLogin only from sshd_config, never its Include drop-ins.
-# So `no` where the main file carries the line, `unset` where it does not (daniel-pi).
+# So `no` where the main file carries the line, `unset` where it does not (daniel-pi0).
 ALLOW_SSH_ROOT_USER={{ integrity_scans_rkhunter_allow_ssh_root_user }}
 {% if inventory_hostname in integrity_scans_squid_hosts %}
 

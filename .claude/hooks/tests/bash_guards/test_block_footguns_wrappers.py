@@ -19,7 +19,7 @@ _mod = load_hook("block-footguns")
 # One command per rule in `_RULES`; each rule judges a stage alone, reading no file and no cwd.
 _DENIED = {
     "rollout_restart_problem": "kubectl rollout restart deploy/x",
-    "remote_git_problem": "ssh daniel-pi 'git status'",
+    "remote_git_problem": "ssh daniel-pi0 'git status'",
     "burst_public_hostname_problem": "ab -n 100 https://sonarr.daniel-hunter.com/",
     "issue_create_by_hand_problem": "gh issue create --title x",
     "tag_move_problem": "crane tag ghcr.io/o/a:sha-1 prod",

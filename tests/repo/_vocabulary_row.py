@@ -120,7 +120,7 @@ VOCABULARY_COPIES_IMPORT_THEIR_OWNER = Census(
             "a.py",
             "GOES_ON = frozenset({Verdict.SETTLED, Verdict.NOTHING_TO_DEPLOY})\n",
         ),
-        Subject("b.py", 'NEVER_CANARY = ("daniel-pi", "daniel-box")\n'),
+        Subject("b.py", 'NEVER_CANARY = ("daniel-pi0", "daniel-box")\n'),
         Subject("c.py", 'ONE = ("settled",)\n'),
         Subject("d.py", 'MIXED = ("settled", "green")\n'),
     ),

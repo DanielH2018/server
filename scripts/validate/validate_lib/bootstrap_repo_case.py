@@ -14,8 +14,8 @@ daniel-box, so this case runs a scratch copy of the script with those two lines 
 
 Each rewrite must match exactly one line, so a rename of either variable fails the case rather
 than leaving the real value in place. The rest of the script runs unmodified on a container
-named daniel-pi, the host the repository path is for, with no k3s step. The repository serves
-the job's head builds of homelab-tools, homelab-updater and the real homelab-daniel-pi.
+named daniel-pi0, the host the repository path is for, with no k3s step. The repository serves
+the job's head builds of homelab-tools, homelab-updater and the real homelab-daniel-pi0.
 
 `bootstrap_case.py`'s apt-get shim records each call and turns `install` into
 `install --simulate`, so apt resolves the packages from the signed index and the image's Ubuntu
@@ -48,8 +48,8 @@ from validate.validate_lib.host_container import (
 )
 from validate.validate_lib.host_fixtures import TEST_KEYRING
 
-HOST = "daniel-pi"
-NAME = "bootstrap daniel-pi from a signed repository"
+HOST = "daniel-pi0"
+NAME = "bootstrap daniel-pi0 from a signed repository"
 REPO_URL = f"http://127.0.0.1:{PORT}"
 SCRATCH = "/srv/bootstrap-repo"
 INSTALLED = (

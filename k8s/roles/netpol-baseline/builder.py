@@ -679,11 +679,11 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
             "value": f"https://www.local.{ctx['domain']}/" if homelab else "",
         },
         {"name": "TARGETS", "value": json.dumps(leg_rows)},
-        # daniel-pi.lan is pihole-only, so it traverses `forward .`; the trailing dot skips the
+        # daniel-pi0.lan is pihole-only, so it traverses `forward .`; the trailing dot skips the
         # search list against `ndots:5`.
         {
             "name": "DNS_NAMES",
-            "value": "daniel-pi.lan.,daniel-pi.lan" if homelab else "",
+            "value": "daniel-pi0.lan.,daniel-pi0.lan" if homelab else "",
         },
         {"name": "NETPOL_VERIFY_DIGEST8", "value": render_digest8},
     ]

@@ -324,7 +324,7 @@ scrape_configs:
         regex: "9707"
       - source_labels: [__meta_kubernetes_pod_label_app]
         target_label: arr
-  # daniel-pi, the one host outside the cluster. A STATIC target, because the Pi runs no kubelet
+  # daniel-pi0, the one host outside the cluster. A STATIC target, because the Pi runs no kubelet
   # for pod discovery to find, and `origin` is set by hand because the rules select the Pi by it.
   #
   # `scrape_timeout: 30s`, because the Pi takes seconds to answer while its CPU is contended, and a
@@ -335,8 +335,8 @@ scrape_configs:
     static_configs:
       - targets: ['{{ k8s_pi_client_ip }}:9100']
         labels:
-          origin: daniel-pi
-          instance: daniel-pi
+          origin: daniel-pi0
+          instance: daniel-pi0
   # A cluster node with a static target: its host package runs the exporter, because a DaemonSet
   # pod on a Pi that is down would fail a deploy. The k3s-agent component's 9100 rule admits it.
   - job_name: node-pi5

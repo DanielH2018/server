@@ -789,10 +789,10 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
   | `ScrapeTargetDown` | `triage` | A scrape target |
   | `SystemdUnitsFailed` | `none` | A host unit. A failed triage unit raises it, and `homelab-alert@` already pages the unit |
   | `ClaudeTriageNotDiagnosing` | `none` | Triage itself, which cannot diagnose its own failure |
-  | `ScrapeTargetDown:daniel-pi` | `none` | The Pi's scrape targets. They fall together when the Pi runs out of memory, and neither the session nor the restart broker reaches the Pi |
-  | `ScrapeTargetFlapping:daniel-pi` | `none` | The Pi's scrape flaps, for the same reason |
+  | `ScrapeTargetDown:daniel-pi0` | `none` | The Pi's scrape targets. They fall together when the Pi runs out of memory, and neither the session nor the restart broker reaches the Pi |
+  | `ScrapeTargetFlapping:daniel-pi0` | `none` | The Pi's scrape flaps, for the same reason |
   | `CheckFailed`, `CheckNotReporting` | `none` | Any host check. The key holds no check name, so one route would open a run for every check |
-  | `HostCheckOverdue:daniel-pi` | `none` | A daniel-pi check's deadman, which falls with every Pi scrape flap |
+  | `HostCheckOverdue:daniel-pi0` | `none` | A daniel-pi0 check's deadman, which falls with every Pi scrape flap |
 
   The table is used instead of a severity floor because every down-class alert is a `warning`.
   A `critical` alert opens nothing until a route names it.

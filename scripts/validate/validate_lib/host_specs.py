@@ -11,7 +11,7 @@ Each load is the one place a malformed file is refused. Every validator under
 
 Typical usage example:
 
-    components = load_package(HOSTS / "daniel-pi" / "package.yml").components
+    components = load_package(HOSTS / "daniel-pi0" / "package.yml").components
 """
 
 from collections.abc import Mapping

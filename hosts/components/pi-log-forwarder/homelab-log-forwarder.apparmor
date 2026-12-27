@@ -1,6 +1,6 @@
 # What homelab-log-forwarder.service may read and run: its configuration, the logs it ships, its
 # state directory, and the helper with the programs the helper calls.
-# Shipped by homelab-daniel-pi (hosts/components/pi-log-forwarder); edits are overwritten.
+# Shipped by homelab-daniel-pi0 (hosts/components/pi-log-forwarder); edits are overwritten.
 abi <abi/5.0>,
 
 include <tunables/global>

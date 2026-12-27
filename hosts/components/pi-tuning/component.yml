@@ -1,4 +1,4 @@
-# The Pi's hardware and memory tuning. Only daniel-pi lists it. docs/hosts/pi-host-tuning-record.md has
+# The Pi's hardware and memory tuning. Only daniel-pi0 lists it. docs/hosts/pi-host-tuning-record.md has
 # the measurements behind every number here.
 #
 # A host that lists this component lists `host-maintenance`, which ships the timer_slot.py that
@@ -86,7 +86,7 @@ files:
   # Kernel packages install on Sunday, never in the daily unattended upgrade. The drop-in sorts
   # after the shared 52unattended-upgrades-local, whose kernel-removal setting it overrides.
   - {src: templates/apt-kernel-window.conf, dst: /etc/apt/apt.conf.d/53homelab-pi-kernel-window}
-  # DECIDED: daniel-pi's unattended upgrade runs with MinimalSteps off (operator, 2026-12-17).
+  # DECIDED: daniel-pi0's unattended upgrade runs with MinimalSteps off (operator, 2026-12-17).
   # Each small step re-solves the apt cache from swap on the SD card. The shared
   # unattended-upgrades component leaves daniel-box and daniel-server on the default.
   - {src: templates/apt-minimal-steps.conf, dst: /etc/apt/apt.conf.d/53homelab-pi-minimal-steps}
@@ -113,7 +113,7 @@ lines:
   # disables a test, and all three are declared because the daemon derives an unset one from
   # max-load-1. The line arm never removes a line, so a dropped declaration would leave its old
   # limit in place. The watchdog drop-in lets the restart finish.
-  # DECIDED: no load test on daniel-pi (operator, 2026-12-03). Load here counts tasks blocked on
+  # DECIDED: no load test on daniel-pi0 (operator, 2026-12-03). Load here counts tasks blocked on
   # the SD card, so an unattended upgrade passed every limit tried while the board still worked.
   - {path: /etc/watchdog.conf, line: "watchdog-device = /dev/watchdog", regexp: '^#?watchdog-device', activate: "try-restart:watchdog.service"}
   - {path: /etc/watchdog.conf, line: "max-load-1 = 0", regexp: '^#?max-load-1\s*=', activate: "try-restart:watchdog.service"}
@@ -139,8 +139,8 @@ lines:
   - {path: /etc/audit/auditd.conf, line: "admin_space_left_action = ROTATE", regexp: '^admin_space_left_action\s*=', activate: "try-restart:auditd.service"}
   # ubuntu-server depends on update-notifier-common, so the package stays and its conffile loses
   # both hooks.
-  - {path: /etc/apt/apt.conf.d/99update-notifier, line: "// DPkg::Post-Invoke hook removed by homelab-daniel-pi: it ran apt-check", regexp: '^\s*(//\s*)?DPkg::Post-Invoke\b'}
-  - {path: /etc/apt/apt.conf.d/99update-notifier, line: "// APT::Update::Post-Invoke-Success hook removed by homelab-daniel-pi: it ran apt-check", regexp: '^\s*(//\s*)?APT::Update::Post-Invoke-Success\b'}
+  - {path: /etc/apt/apt.conf.d/99update-notifier, line: "// DPkg::Post-Invoke hook removed by homelab-daniel-pi0: it ran apt-check", regexp: '^\s*(//\s*)?DPkg::Post-Invoke\b'}
+  - {path: /etc/apt/apt.conf.d/99update-notifier, line: "// APT::Update::Post-Invoke-Success hook removed by homelab-daniel-pi0: it ran apt-check", regexp: '^\s*(//\s*)?APT::Update::Post-Invoke-Success\b'}
 legacy:
   # The retired Ansible role's apt-timer drop-ins sort after 50-homelab.conf and override it.
   # Each directory follows its file, because reconcile removes only an empty one.

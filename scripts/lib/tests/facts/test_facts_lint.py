@@ -204,7 +204,7 @@ def _host_findings(tmp_path, **docs):
 
 def test_the_real_inventory_yields_every_host_and_their_prefix():
     hosts = frozenset(host_names(REPO / INVENTORY_REL))
-    assert hosts == {"daniel-box", "daniel-server", "daniel-pi", "daniel-pi5"}
+    assert hosts == {"daniel-box", "daniel-server", "daniel-pi0", "daniel-pi5"}
     rx = host_pattern(hosts)
     assert rx is not None and r"daniel\-[a-z0-9]+" in rx.pattern
 
@@ -222,9 +222,9 @@ def test_retired_host_is_flagged(tmp_path):
 
 def test_live_hosts_and_host_shaped_identifiers_are_clean(tmp_path):
     doc = (
-        "## A\nOn daniel-box. `-e target=daniel-pi` and **daniel-server**.\n"
+        "## A\nOn daniel-box. `-e target=daniel-pi0` and **daniel-server**.\n"
         "The site is www.daniel-hunter.com, and daniel-hunter.com/x too.\n"
-        "It writes `/srv/artifacts/daniel-box-claude` and `host_vars/daniel-pi.yml`.\n"
+        "It writes `/srv/artifacts/daniel-box-claude` and `host_vars/daniel-pi0.yml`.\n"
         "A retired name inside a path: `/srv/daniel-stage-old/` and `vm-daniel-stage`.\n"
     )
     assert _host_findings(tmp_path, **{"CLAUDE.md": doc}) == set()

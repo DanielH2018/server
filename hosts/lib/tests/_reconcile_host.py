@@ -1,4 +1,4 @@
-"""A fake daniel-pi for `hosts/lib/homelab-reconcile`: stub state, a manifest, and a runner.
+"""A fake daniel-pi0 for `hosts/lib/homelab-reconcile`: stub state, a manifest, and a runner.
 
 `_reconcile_stub.py` documents the stub's state. Reconcile runs under this interpreter.
 """
@@ -66,7 +66,7 @@ def _wrapper(command: str) -> str:
 
 
 class Node:
-    """A fake daniel-pi: the stub's state, the files reconcile reads, and a way to run it."""
+    """A fake daniel-pi0: the stub's state, the files reconcile reads, and a way to run it."""
 
     def __init__(self, tmp_path: Path) -> None:
         self.root = tmp_path / "root"
@@ -84,10 +84,10 @@ class Node:
         self.applied_path = self.root / "var/lib/homelab-reconcile/applied.json"
         self.manifest_path = self.root / "usr/lib/homelab/manifest.json"
         self.state: dict = {
-            "host": "daniel-pi",
+            "host": "daniel-pi0",
             "installed": {
                 "homelab-updater": ["ii ", V1],
-                "homelab-daniel-pi": ["ii ", V1],
+                "homelab-daniel-pi0": ["ii ", V1],
             },
             "units": {},
             "fail": [],

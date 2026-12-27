@@ -1,5 +1,5 @@
 # The weekly AIDE check, split from integrity-scans so a host package opts in by listing it.
-# daniel-pi does not, because a whole-root scan outgrows its memory.
+# daniel-pi0 does not, because a whole-root scan outgrows its memory.
 #
 # No unit loads a credential: the scan writes a textfile, and that is its only verdict.
 #

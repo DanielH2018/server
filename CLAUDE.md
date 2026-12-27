@@ -10,8 +10,8 @@ services stop when a node goes down, and the `docs-refresh` cron regenerates it.
   Longhorn storage, most workloads.
 - `daniel-server` — k3s agent node: Intel XE graphics, LVM storage, UPS hardware and the
   `nut_host` shutdown chain.
-- `daniel-pi` — Raspberry Pi, outside the cluster. Its work is host services, which its
-  `homelab-daniel-pi` package ships. It is LAN-only except its backup WireGuard, whose
+- `daniel-pi0` — Raspberry Pi, outside the cluster. Its work is host services, which its
+  `homelab-daniel-pi0` package ships. It is LAN-only except its backup WireGuard, whose
   51822/udp the router forwards.
 - `daniel-pi5` — k3s agent node on a Raspberry Pi 5. Its taint keeps every pod off it except
   one that tolerates `homelab/host=daniel-pi5`, and no deploy may wait on it.

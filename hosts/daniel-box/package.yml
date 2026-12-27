@@ -11,7 +11,7 @@
 # k8s/roles/nut/defaults/main.yml) and the console-attended `upsmon -c fsd` drill from
 # k8s/roles/nut/CLAUDE.md, because a broken chain looks like a working one while mains is up.
 #
-# The initial_setup subjects ship as the same components as daniel-pi and daniel-server: apt's
+# The initial_setup subjects ship as the same components as daniel-pi0 and daniel-server: apt's
 # unattended upgrades, the sshd drop-ins, the kernel, journald, limits and login hardening, the
 # scans (integrity-scans for rkhunter and aide-scan for AIDE), process accounting, the
 # maintenance timers (host-maintenance: the weekly reboot, apt autoremove, dpkg
@@ -19,7 +19,7 @@
 # ufw (ssh-firewall). The scans and the reboot read one more credential,
 # `healthchecks_ping_key`.
 #
-# The host baseline is the same components as daniel-pi and daniel-server: `host-hardening` ships
+# The host baseline is the same components as daniel-pi0 and daniel-server: `host-hardening` ships
 # the sudo cache, auditd's rules, the module blacklist, the core-dump drop-in, the apport drop-in,
 # the login banner and the base packages, and `rsyslog-filter` ships the info filter. No file needs
 # a credential, and `has_igpu` is false here, so no i915 option ships.
@@ -122,7 +122,7 @@ components:
   - gh-quota
   - host-hardening
   - rsyslog-filter
-  # `ssh daniel-pi` for every user: the /etc/hosts line and the Pi's pinned host key.
+  # `ssh daniel-pi0` for every user: the /etc/hosts line and the Pi's pinned host key.
   - pi-ssh-name
   # /tmp on the root filesystem, emptied at each boot (hosts/components/tmp-on-disk).
   - tmp-on-disk

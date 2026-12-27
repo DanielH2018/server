@@ -213,18 +213,18 @@ def test_a_health_line_naming_a_cited_role_or_host_is_kept_and_the_rest_counted(
             "t",
             IssueState.OPEN,
             # The placed host's own name must not make every `[daniel-box]` line relevant.
-            body="fix `k8s/roles/sonarr/tasks/main.yml` on daniel-pi from daniel-box",
+            body="fix `k8s/roles/sonarr/tasks/main.yml` on daniel-pi0 from daniel-box",
         )
     ]
     health = [
         "[daniel-box] ⚠ sonarr is owed a deploy",
-        "[daniel-box] ⚠ daniel-pi is unreachable",
+        "[daniel-box] ⚠ daniel-pi0 is unreachable",
         "[daniel-box] ⚠ radarr is owed a deploy",
         "[daniel-box] session-health read failed (timed out) — banner state unknown",
     ]
     assert relevant_health(health, issues) == [
         "[daniel-box] ⚠ sonarr is owed a deploy",
-        "[daniel-box] ⚠ daniel-pi is unreachable",
+        "[daniel-box] ⚠ daniel-pi0 is unreachable",
         "[daniel-box] session-health read failed (timed out) — banner state unknown",
         "(1 other host-state lines omitted: none names a role or host these issues cite)",
     ]

@@ -132,10 +132,10 @@ the lab is down. *The offline vault export* below is the operator's export routi
    wg-easy runs as a k8s workload (`k8s/roles/wg-easy/`). If daniel-box is rebuilt on new
    hardware, the forward's destination IP needs updating to match; the client subnet
    (`10.8.0.0/24`) and admin UI (`wg-easy.local.daniel-hunter.com`, behind Authelia) do not
-   change. The router also forwards `51822/udp` to `daniel-pi`, whose own VPN is the backup
+   change. The router also forwards `51822/udp` to `daniel-pi0`, whose own VPN is the backup
    way in when the cluster's endpoint is down. The operator confirmed that forward on
    2026-12-16. If the Pi is rebuilt, the forward's destination must match `server_ip` in
-   `hosts/daniel-pi/vars.yml`.
+   `hosts/daniel-pi0/vars.yml`.
    Both VPNs find the house by one internet name, `wireguard.<domain>`, and only the cluster
    updates that name. If both servers are off and the internet provider changes the house's
    address, neither VPN works from outside until a server is running again.
@@ -313,13 +313,13 @@ the lab is down. *The offline vault export* below is the operator's export routi
       Past revisions in git history still hold every secret encrypted to the retired user-home
       key, so deleting that key's private half is what closes it. Rotate each value through `docs/deploy/secret-rotation.md`.
    Source: `secrets/.sops.yaml`, and `hosts/bootstrap-host.sh` (step 3).
-12. **daniel-pi's host age key.** `/etc/homelab/age.key` (root, mode 0600) on the Pi is the
+12. **daniel-pi0's host age key.** `/etc/homelab/age.key` (root, mode 0600) on the Pi is the
     key `homelab-secrets.service` decrypts the Pi's secrets with: each file under
     `secrets/values/` whose secret the Pi reads. The
     Pi generated it at `hosts/bootstrap-host.sh` step 3 on 2026-10-24, so it exists at one
     path on one machine and nowhere else. Its
-    public half is the `daniel-pi` line of `secrets/.sops.yaml`.
-    - **To replace it** on a rebuilt Pi, follow *Scenario: daniel-pi must be rebuilt from a blank
+    public half is the `daniel-pi0` line of `secrets/.sops.yaml`.
+    - **To replace it** on a rebuilt Pi, follow *Scenario: daniel-pi0 must be rebuilt from a blank
       SD card*. `hosts/bootstrap-host.sh` step 3 creates a fresh key at the same path and prints
       the public key. No copy of the old key exists to restore. Add the new public key to the
       Pi's line, and keep the old one until the rebuild is accepted, because the old
@@ -351,7 +351,7 @@ The decision of 2026-10-30, and the ruling of 2026-11-09:
   rely on the recovery key (item 1) for the case where daniel-box is dead. daniel-server keeps
   its host key, `/etc/homelab/age.key` (item 11), which decrypts only the files under
   `secrets/values/` that the host reads.
-- **daniel-pi holds no user-home key**, since 2026-10-03.
+- **daniel-pi0 holds no user-home key**, since 2026-10-03.
 - **No script creates a user-home key.** The retired `sops_setup` role did. A new host needs
   only its host key, `/etc/homelab/age.key`, which step 3 of `hosts/bootstrap-host.sh`
   creates. *Adding a host* in
@@ -491,12 +491,12 @@ reconciled Flux, and each step links the page that holds its procedure. Every st
 1. Rebuild daniel-server by
    [Rebuilding daniel-server](../deploy/host-packages.md#rebuilding-daniel-server), once daniel-box
    serves its package repository. The agent joins with the token (item 2).
-1. Rebuild daniel-pi by *Scenario: daniel-pi must be rebuilt from a blank SD card* below.
+1. Rebuild daniel-pi0 by *Scenario: daniel-pi0 must be rebuilt from a blank SD card* below.
 1. Rebuild daniel-pi5 after the other hosts. It can wait, because it runs only second copies of
    services and holds no data. Run `hosts/bootstrap-host.sh daniel-pi5 --until 3`, which creates a
    fresh host key. Put its public key on the `daniel-pi5` line of `secrets/.sops.yaml`. Then
-   re-encrypt its files and merge them, as step 5 of *Scenario: daniel-pi must be rebuilt from a
-   blank SD card* does for daniel-pi. Then run the script to the end with `K3S_URL` and the token
+   re-encrypt its files and merge them, as step 5 of *Scenario: daniel-pi0 must be rebuilt from a
+   blank SD card* does for daniel-pi0. Then run the script to the end with `K3S_URL` and the token
    (item 2), which joins it as an agent.
    [Adding a host](../deploy/host-packages.md#adding-a-host) shows the same order.
 1. Run the post-deploy setup in
@@ -641,7 +641,7 @@ Steps:
    something restarts them, and daniel-box runs short of memory meanwhile. The steps are in
    [the `K8sNodesUnbalanced` runbook](../monitoring/alerting/alert-runbooks.md#k8snodesunbalanced).
 
-### Scenario: daniel-pi must be rebuilt from a blank SD card
+### Scenario: daniel-pi0 must be rebuilt from a blank SD card
 
 Every step is **operator-only**, except that an agent can run the reads in step 10. The operator
 works at the Pi's console and on daniel-box. These steps have never run on hardware (*Documented
@@ -662,7 +662,7 @@ Check these before you start:
     The script's step 5 also turns off SSH passwords, so add the operator's key here.
 
     ```yaml
-    hostname: daniel-pi
+    hostname: daniel-pi0
     ssh_authorized_keys:
       - <the operator's public key>
     ```
@@ -678,13 +678,13 @@ Check these before you start:
     ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
     ```
 
-    Write down the fingerprint the last line prints, because step 8 compares it. The address must equal `server_ip` in `hosts/daniel-pi/vars.yml`. No package
+    Write down the fingerprint the last line prints, because step 8 compares it. The address must equal `server_ip` in `hosts/daniel-pi0/vars.yml`. No package
     pins the address, so correct the router's DHCP reservation if it differs.
 4. To create the age key and run the one-time host steps, run the script through `sh`, because
     the boot partition is FAT. It prints the new public key.
 
     ```bash
-    sudo sh /boot/firmware/bootstrap-host.sh daniel-pi --until 4
+    sudo sh /boot/firmware/bootstrap-host.sh daniel-pi0 --until 4
     ```
 
     Script step 3 installs `age`. Its `apt-get update` can take up to an hour on this board,
@@ -692,7 +692,7 @@ Check these before you start:
     also creates the `ssh-users` group and adds `ubuntu`, because the package's
     `AllowGroups ssh-users` otherwise locks out `ubuntu`.
 
-5. To let the first package decrypt its secrets, add the new key to the `daniel-pi` line of
+5. To let the first package decrypt its secrets, add the new key to the `daniel-pi0` line of
     `secrets/.sops.yaml`, as `<old key>,<new key>`. **Do not remove the old key.** The
     backup VPN does not start without its config, and `homelab-secrets` cannot write that file
     until the package carries ciphertext for this key.
@@ -712,14 +712,14 @@ Check these before you start:
     Commit the files and merge them through a PR. The merged PR's host wait does not settle until
     step 9. A cluster service that reads one of these secrets restarts once.
 
-    Wait until `uv run python scripts/diagnostics/probe.py builder` lists a `homelab-daniel-pi`
+    Wait until `uv run python scripts/diagnostics/probe.py builder` lists a `homelab-daniel-pi0`
     version built from that merge.
 6. To install the packages and write the first integrity baselines, run the whole script. It
     takes over an hour on this board. When it stops, read the reason on stderr, fix the cause, and
     run the same command again. A rerun resumes an unfinished baseline.
 
     ```bash
-    sudo sh /boot/firmware/bootstrap-host.sh daniel-pi
+    sudo sh /boot/firmware/bootstrap-host.sh daniel-pi0
     ```
 
 7. To move `/var/log` to RAM, reboot the Pi, because `log2ram` mounts only at boot. After the
@@ -737,14 +737,14 @@ Check these before you start:
     `dailyaidecheck.timer`.
 8. To re-pin the host key, first trust it on daniel-box. The `pi-ssh-name` component pins the
     old key in `/etc/ssh/ssh_known_hosts`, and `ssh` refuses a changed key without asking. Run
-    `ssh-keygen -R` once for `daniel-pi` and once for the inventory's `server_ip`. Then run
-    `ssh -o GlobalKnownHostsFile=/dev/null daniel-pi true`, and answer `yes` only when the
+    `ssh-keygen -R` once for `daniel-pi0` and once for the inventory's `server_ip`. Then run
+    `ssh -o GlobalKnownHostsFile=/dev/null daniel-pi0 true`, and answer `yes` only when the
     `ED25519` fingerprint it shows equals the one from step 3. If they differ, stop: something
     other than the rebuilt Pi answered.
 
     Then write the key fields of
-    `ssh -o GlobalKnownHostsFile=/dev/null daniel-pi cat /etc/ssh/ssh_host_ed25519_key.pub` to
-    `ssh_host_ed25519_key` in `hosts/daniel-pi/vars.yml`, with the fingerprint in the
+    `ssh -o GlobalKnownHostsFile=/dev/null daniel-pi0 cat /etc/ssh/ssh_host_ed25519_key.pub` to
+    `ssh_host_ed25519_key` in `hosts/daniel-pi0/vars.yml`, with the fingerprint in the
     comment above it. That value is the repo's one copy of the key. Merge it through a PR.
     The next host package update on daniel-box and daniel-server ships the new
     `/etc/ssh/ssh_known_hosts`. Each other account that has the old key in its `known_hosts`, such as the agent user, needs the same `ssh-keygen -R`.
@@ -761,12 +761,12 @@ Check these before you start:
 10. To accept the rebuild, run these reads on daniel-box. An agent can run them.
 
     ```bash
-    uv run python scripts/diagnostics/probe.py metric 'homelab_host_applied_info{host="daniel-pi"}'
+    uv run python scripts/diagnostics/probe.py metric 'homelab_host_applied_info{host="daniel-pi0"}'
     uv run python scripts/diagnostics/probe.py metric 'node_textfile_scrape_error{job="node-pi"}'
     uv run python scripts/diagnostics/probe.py targets --pi
     ```
 
-    The first must name the version that `dpkg-query -W homelab-daniel-pi` prints on the Pi, and
+    The first must name the version that `dpkg-query -W homelab-daniel-pi0` prints on the Pi, and
     the second must read 0. A landing's host wait reads the first series, so a Pi that cannot
     write its textfile directory leaves every later host landing waiting.
 
@@ -908,8 +908,8 @@ Pausing those checks is the operator's choice, and this page has not tested it.
       node. Without that lock, a shutdown logs Longhorn's iSCSI sessions out under mounted
       filesystems. The comment on `k3s_graceful_shutdown` in
       `hosts/components/k3s-server/defaults/main.yml` explains it.
-3. To stop daniel-pi waking the nodes while you work, set its wake hold:
-   `ssh daniel-pi /usr/lib/homelab/pi-power-wake hold`. It prints `held since` and the time.
+3. To stop daniel-pi0 waking the nodes while you work, set its wake hold:
+   `ssh daniel-pi0 /usr/lib/homelab/pi-power-wake hold`. It prints `held since` and the time.
    Without the hold, work that also cuts the bedroom's power can look like an outage to the Pi.
 4. Power both nodes off at the same moment. Open a terminal on each, then run
    `sudo systemctl poweroff` on daniel-box and on daniel-server within a few seconds of each
@@ -920,7 +920,7 @@ Pausing those checks is the operator's choice, and this page has not tested it.
    through `upsmon`. It ran once, on 2026-11-08
    ([#7415](https://github.com/DanielH2018/server/issues/7415)): both hosts powered off,
    and neither returned until a later firmware change, which no run has re-proved.
-5. daniel-pi is not a k3s node, and the UPS chain does not arm it. This scenario leaves it
+5. daniel-pi0 is not a k3s node, and the UPS chain does not arm it. This scenario leaves it
    running, and its VPN stays a way in from outside the LAN while the cluster is off.
 6. When the power comes back, follow the next scenario. Its last two steps clear the promotion
    hold and the wake hold.
@@ -932,12 +932,12 @@ Longhorn recover a whole-cluster cold start on their own, so most steps are read
 agent can run every one of them. The three writes are **operator-only**: the damaged-image fix
 and the clears of the promotion hold and the wake hold.
 
-**After a power cut, daniel-pi wakes the nodes.** When mains returns before the UPS battery is
-empty, nothing in the nodes starts them again. `pi-power-wake` on daniel-pi
+**After a power cut, daniel-pi0 wakes the nodes.** When mains returns before the UPS battery is
+empty, nothing in the nodes starts them again. `pi-power-wake` on daniel-pi0
 (`hosts/components/pi-power-wake/CLAUDE.md`) watches a wall-powered device with no battery. Once
 it has answered for 5 minutes, the Pi sends each node a wake packet. It sends one more, 10 minutes
 later, to a node that is still down. So wait 20 minutes after mains returns, then press the power
-button of a node that is still off. `ssh daniel-pi /usr/lib/homelab/pi-power-wake status` prints
+button of a node that is still off. `ssh daniel-pi0 /usr/lib/homelab/pi-power-wake status` prints
 what the Pi recorded and sent. The Pi wakes nothing in these cases:
 
 - The wake hold is set.
@@ -947,7 +947,7 @@ what the Pi recorded and sent. The Pi wakes nothing in these cases:
 - The Pi restarted before the nodes went down, or it restarted later and has no time from NTP.
 - The device it watches is off the LAN.
 
-**To switch a server on when you are away from home, send the wake packet from daniel-pi by
+**To switch a server on when you are away from home, send the wake packet from daniel-pi0 by
 hand.** wg-easy runs in the cluster, so while daniel-box is off, connect through the Pi's own VPN
 (item 6 of *The recovery kit*). Then run this on the Pi, with `daniel-server` in place of
 `daniel-box` for the other node. It reads the LAN and the server's hardware address from the Pi
@@ -994,7 +994,7 @@ The packet wakes both servers from a full power-off. daniel-server woke on one s
       do not clear it here. Work it by *Before you clear `DEPLOY_HOLD` or resume a suspended
       tag*, above.
 7. If a planned shutdown set the wake hold, clear it once both nodes are up:
-   `ssh daniel-pi /usr/lib/homelab/pi-power-wake release`. `PiPowerWakeHeld` fires for a hold that
+   `ssh daniel-pi0 /usr/lib/homelab/pi-power-wake release`. `PiPowerWakeHeld` fires for a hold that
    is more than a day old.
 8. If daniel-server went down first or came back last, its pods may have moved to daniel-box, and
    they stay there. Once both nodes are Ready, move them back by
@@ -1456,14 +1456,14 @@ what each source records — not what "should" have happened.
 | Longhorn volume restore | **Yes, and ongoing.** First attempt 2026-08-15 failed on a B2 cap (not the data); retry 2026-08-16 passed (`traefik-acme`, ~21s, verified real data). Scheduled daily since 2026-08-19, rotating over the full backup set since 2026-08-20, two volumes a day since 2026-12-26. Every volume on a backup tier on 2026-12-27 had passed within the 30 days before it. No drill starts an app on restored data. | `docs/recovery/longhorn-disaster-recovery.md`: "Assurance gap (known, narrowing)" |
 | Restoring one claim, or one file, on a healthy cluster (*Restoring one claim on a healthy cluster*) | **Partly.** The restore of one backup into a throwaway volume is the daily drill's, so the row above covers it. Not drilled: the Flux suspend, the swap of a live app's claim onto the restored volume, the resume, and the copy of a file back into a live claim. | `docs/recovery/longhorn-disaster-recovery.md`, *Restoring one claim on a healthy cluster* |
 | SOPS decrypt with the recovery age key alone (no host key) | **Yes, once.** Passed 2026-11-20 on daniel-server, which held no key for the file. The operator cloned the repo from GitHub, and the decrypt failed with no key loaded. With the recovery key in the shell's environment and no other key present, `sops` decrypted `longhorn_b2_endpoint`. A first attempt loaded the cluster key by mistake and failed, which is why item 1 says how to tell the two apart. Not drilled: the same decrypt from item 8's bundle instead of GitHub. | [#8522](https://github.com/DanielH2018/server/issues/8522); the steps are *Annual drill* below |
-| SOPS onboarding (`age-keygen` → `sops updatekeys` → onboard) | **Yes, routinely** — the standard way every host (daniel-pi, whose key was removed on 2026-10-03, and daniel-box) was onboarded. Never specifically exercised as a *total-loss* recovery (starting from the recovery key rather than a host's own fresh key). | *Adding a host* in `docs/deploy/host-packages.md`; the `sops_setup` role, since deleted, created the key |
+| SOPS onboarding (`age-keygen` → `sops updatekeys` → onboard) | **Yes, routinely** — the standard way every host (daniel-pi0, whose key was removed on 2026-10-03, and daniel-box) was onboarded. Never specifically exercised as a *total-loss* recovery (starting from the recovery key rather than a host's own fresh key). | *Adding a host* in `docs/deploy/host-packages.md`; the `sops_setup` role, since deleted, created the key |
 | Re-keying a rebuilt daniel-box (*Re-keying a rebuilt daniel-box*) | **No.** No daniel-box rebuild has run on the package path. | no doc claims otherwise |
 | Reading the vault while it is down (*the password vault is unreachable*), and importing *The offline vault export* | **Partly, once.** On 2026-12-23 the operator unlocked a client offline: "Bitwarden unlocks in airplane mode." Not drilled: opening an entry offline, and the import of an export. | the operator's report of 2026-12-23 |
-| daniel-pi rebuild from a blank SD card (*daniel-pi must be rebuilt from a blank SD card*) | **No, and waived.** The operator ruled on 2026-11-08 not to run the rebuild at the Pi's console ([#7505](https://github.com/DanielH2018/server/issues/7505)). CI's bootstrap cases run the script in a container against stub or simulated installs, so they cover neither the console steps nor the WireGuard restore. | `scripts/validate/validate_lib/bootstrap_repo_case.py` |
+| daniel-pi0 rebuild from a blank SD card (*daniel-pi0 must be rebuilt from a blank SD card*) | **No, and waived.** The operator ruled on 2026-11-08 not to run the rebuild at the Pi's console ([#7505](https://github.com/DanielH2018/server/issues/7505)). CI's bootstrap cases run the script in a container against stub or simulated installs, so they cover neither the console steps nor the WireGuard restore. | `scripts/validate/validate_lib/bootstrap_repo_case.py` |
 | Break-glass promotion (*GitHub, GHCR or Sigstore is unreachable*) | **Partly.** `flux-deletion-drill` verifies a bundle signed with a throwaway key through the flux role's break-glass source form on a kind cluster, and refuses one signed with another key. Its `fresh-cluster` case, added on 2026-11-08, is written to run the fresh-cluster steps on a second kind cluster that resolves no name outside the cluster, on the node or in a pod: the controllers and zot run from image archives, and the zot role's render serves the bundle at `flux_break_glass_url`. Every case pushes to zot with a throwaway writer password and reads it anonymously, and the drill fails if zot takes a push with no credential. Read its `case=fresh-cluster` line in the latest run before you count it as drilled. Not drilled: the runbook on production, the `sops` decrypt of `zot_writer_password`, source-controller's fetch through zot's NetworkPolicy, k3s's image import directory, and the way back from the hostPath PV to Longhorn. | `.github/workflows/flux-deletion-drill.yml`, cases `break-glass`, `break-glass-red` and `fresh-cluster` |
 | Rebuilding a cluster node on the package path (`docs/deploy/host-packages.md`) | **Partly, once.** The guest drill passed on 2026-11-12 (run `20261112T165424Z`): `bootstrap-host.sh` rebuilt daniel-box in a guest, and k3s, CoreDNS and `ufw` came up. Not drilled: the token, etcd and signing-key restores, daniel-server's join, and real hardware. | `docs/deploy/host-packages.md`, *The guest drill* |
 | Planned shutdown of the whole lab (*a planned shutdown of the whole lab*) | **Partly, once.** On 2026-12-25 the operator powered both nodes off together with `systemctl poweroff`, and all 48 attached volumes were healthy about 6 minutes after the boots. Not drilled: the wake hold, which was left off to test the wake. The UPS chain's `upsmon -c fsd` drill ran once, on 2026-11-08 (FSD at 12:58:23): both hosts powered off, and neither returned until a later firmware change, which no run has re-proved. | `hosts/components/host-maintenance/templates/homelab-reboot.j2`; `k8s/roles/nut/CLAUDE.md`; [#7415](https://github.com/DanielH2018/server/issues/7415) |
-| daniel-pi waking the nodes, after a power cut or by hand (*power returns after both nodes went down*) | **Partly, once.** On 2026-12-25 the operator unplugged the signal device, powered both nodes off and plugged it in again. The Pi recorded the outage and sent each node one wake, and each booted within 22 seconds of it. A packet sent by hand woke daniel-server on 2026-12-23. Not drilled: a real loss of mains, and a wake after the UPS chain's own shutdown. | `hosts/components/pi-power-wake/CLAUDE.md`; [#13341](https://github.com/DanielH2018/server/issues/13341); [#12756](https://github.com/DanielH2018/server/issues/12756) |
+| daniel-pi0 waking the nodes, after a power cut or by hand (*power returns after both nodes went down*) | **Partly, once.** On 2026-12-25 the operator unplugged the signal device, powered both nodes off and plugged it in again. The Pi recorded the outage and sent each node one wake, and each booted within 22 seconds of it. A packet sent by hand woke daniel-server on 2026-12-23. Not drilled: a real loss of mains, and a wake after the UPS chain's own shutdown. | `hosts/components/pi-power-wake/CLAUDE.md`; [#13341](https://github.com/DanielH2018/server/issues/13341); [#12756](https://github.com/DanielH2018/server/issues/12756) |
 | The return after a power cut, and the damaged-image fix (*power returns after both nodes went down*) | **Partly, once.** On 2026-12-15 the operator powered both servers off by hand, a planned shutdown that cut power hard, and daniel-box was down from 15:39 to 20:12 UTC. The operator deleted the four failing pods and ran `crictl rmi` for their images on daniel-box, and every replacement recovered. The replacements ran on daniel-server, so a fresh pull on the node that held the damaged image is untested. | [#12157](https://github.com/DanielH2018/server/issues/12157) |
 | Recovery from a deleted or emptied backup store (*a backup store was deleted or emptied*) | **No.** [Locked Backup Buckets](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) is Accepted, and its scratch-bucket step 1 passed on 2026-11-21 ([#9699 comment](https://github.com/DanielH2018/server/issues/9699#issuecomment-7065073692)). No run has un-hidden B2 versions or restored from them. | [Locked Backup Buckets](../adr/0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md); [#9699](https://github.com/DanielH2018/server/issues/9699) |
 | Full total-loss sequence end to end (etcd + Longhorn + redeploy, in order, on hardware with nothing pre-existing) | **No.** Each piece above has partial or full drill coverage on its own; the sequence has not been run together. | inferred from the above — no doc claims otherwise |

@@ -1,4 +1,4 @@
-"""daniel-pi's node_exporter unit reads the textfile directory and the NIC the alerts use.
+"""daniel-pi0's node_exporter unit reads the textfile directory and the NIC the alerts use.
 
 homelab-updater writes `homelab_host.prom` into the directory and never creates it.
 
@@ -18,7 +18,7 @@ TMPFILES = "/usr/lib/tmpfiles.d/homelab-node-exporter.conf"
 TEXTFILE_DIR = "/var/lib/node-exporter-textfile"
 
 
-_shipped = partial(shipped_text, "daniel-pi")
+_shipped = partial(shipped_text, "daniel-pi0")
 
 
 def test_netclass_keeps_the_lan_nic_and_skips_loopback() -> None:
@@ -63,7 +63,7 @@ def textfile_dir_problems(tmpfiles: str, unit: str, sys_user: str) -> list[str]:
 
 
 def test_the_package_creates_the_textfile_directory_with_m3s_owner_and_mode() -> None:
-    sys_user = render_context(None, "daniel-pi", inventory=REPO_INVENTORY)["sys_user"]
+    sys_user = render_context(None, "daniel-pi0", inventory=REPO_INVENTORY)["sys_user"]
     unit = _shipped(UNIT)
     assert textfile_dir_problems(_shipped(TMPFILES), unit, sys_user) == []
     assert re.search(

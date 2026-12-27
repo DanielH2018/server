@@ -1,7 +1,7 @@
 # Rename daniel-pi to daniel-pi0
 
 **Status: the operator confirmed it on 2026-12-27 and asked for it to start that day. Slices 1 and
-2 are in progress.**
+2 are done, and slice 3 is in progress.**
 
 ## Recommendation
 
@@ -104,7 +104,7 @@ Each slice leaves a working home, and work can stop after any of them.
 
 ### Slice 1: prepare, with both names working
 
-Status: active. One pull request, by Claude.
+Status: done, in [#13735](https://github.com/DanielH2018/server/pull/13735) (`d9c5d9012`).
 
 ```diff
  scripts/renderer/          + a `replaces:` field for a host package
@@ -130,7 +130,8 @@ Status: active. One pull request, by Claude.
 
 ### Slice 2: dotfiles, with both names working
 
-Status: active. One pull request in the dotfiles repository, by Claude.
+Status: done, in [dotfiles #1724](https://github.com/DanielH2018/dotfiles/pull/1724) (`a67a41f2`). The operator
+still owes `chezmoi update` on the PC and the Mac.
 
 About 20 files name the host. The live ones are the ssh client config, the terminal launcher, the
 host lists in `.chezmoiignore` and `settings.base.json`, and claude-guard's trusted-host table and
@@ -146,7 +147,7 @@ by address, so no host-key question appears.
 
 ### Slice 3: rename in the repository
 
-Status: planned. One pull request, by Claude, merged only when the operator is ready for slice 4.
+Status: active. One pull request, by Claude, merged only when the operator is ready for slice 4.
 
 ```diff
 -hosts/daniel-pi/

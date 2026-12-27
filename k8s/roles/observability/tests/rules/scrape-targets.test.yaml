@@ -266,7 +266,7 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'up{job="node-pi", instance="daniel-pi"}'
+      - series: 'up{job="node-pi", instance="daniel-pi0"}'
         values: '1x10 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1 0x2 1'
     alert_rule_test:
       - eval_time: 20m
@@ -280,13 +280,13 @@ tests:
         exp_alerts:
           - exp_labels:
               job: node-pi
-              instance: daniel-pi
+              instance: daniel-pi0
               severity: warning
-              service: daniel-pi
+              service: daniel-pi0
             exp_annotations:
-              summary: "node-pi: Prometheus's scrapes of the target daniel-pi keep failing."
+              summary: "node-pi: Prometheus's scrapes of the target daniel-pi0 keep failing."
               description: >-
-                daniel-pi of job node-pi failed more than 30% of its scrapes over 30
+                daniel-pi0 of job node-pi failed more than 30% of its scrapes over 30
                 minutes, failing at least twice and answering in between, so it flaps rather
                 than staying down. Read the host's load and memory, then the exporter pod's
                 restarts and log.

@@ -114,7 +114,7 @@ def test_a_wait_unit_timeout_raised_to_10_minutes_is_flagged(
 @pytest.mark.parametrize(
     ("host", "leftovers"),
     [
-        ("daniel-pi", {"homelab", "ubuntu"}),
+        ("daniel-pi0", {"homelab", "ubuntu"}),
         ("daniel-box", {"homelab", "ubuntu", "github-cli"}),
         ("daniel-server", {"homelab", "ubuntu", "github-cli"}),
     ],

@@ -50,7 +50,7 @@ def gating(plan) -> list[case.Planned]:
 
 def test_the_plan_runs_every_host_online_then_offline_with_three_reds(gating):
     online = [p for p in gating if p.kit is None]
-    assert {"daniel-box", "daniel-server", "daniel-pi"} <= {p.host for p in online}
+    assert {"daniel-box", "daniel-server", "daniel-pi0"} <= {p.host for p in online}
     assert [p.host for p in online] == case.script_value(SCRIPT, "HOSTS").split()
     assert all(p.refusal is None and p.seed is not None for p in online)
 
@@ -195,7 +195,7 @@ PI_PASSWD = (
 def _baseline_run(monkeypatch, tmp_path, passwd: str):
     run = case.Bootstrap(
         partial_fake(Cases, image="img", work=tmp_path, python="3.12"),
-        "daniel-pi",
+        "daniel-pi0",
         tmp_path,
         None,
         "pi",
@@ -264,9 +264,9 @@ def test_an_install_apt_did_not_simulate_is_flagged():
 
 
 def test_an_install_of_another_hosts_package_or_a_second_install_is_flagged():
-    other = case.apt_problems("daniel-pi", CALLS, SIMULATION)
+    other = case.apt_problems("daniel-pi0", CALLS, SIMULATION)
     assert other[0].startswith("the install named")
-    assert "apt's simulation installs no homelab-daniel-pi" in other
+    assert "apt's simulation installs no homelab-daniel-pi0" in other
     (twice,) = case.apt_problems(
         "daniel-box", CALLS + f"install -y {DEBS}\n", SIMULATION
     )
@@ -295,7 +295,7 @@ def test_a_container_boots_with_the_hostname_network_and_mounts_it_is_given(
     assert named_run[named_run.index("--hostname") + 1] == "daniel-box"
     assert named_run[named_run.index("--network") + 1] == "none"
     assert "/a:/b:ro" in named_run
-    assert default_run[default_run.index("--hostname") + 1] == "daniel-pi"
+    assert default_run[default_run.index("--hostname") + 1] == "daniel-pi0"
     assert "--network" not in default_run
 
 
@@ -346,37 +346,37 @@ REPO_CALLS = (
     "update --error-on=any -o Dir::Etc::sourcelist=sources.list.d/homelab.sources"
     " -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0\n"
     "install -y homelab-tools\n"
-    "install -y --no-install-recommends homelab-updater homelab-daniel-pi\n"
+    "install -y --no-install-recommends homelab-updater homelab-daniel-pi0\n"
 )
 REPO_SIMULATION = (
     "".join(
         f"Inst {package} (0.1+gabc homelab:homelab [all])\n"
-        for package in ("homelab-tools", "homelab-updater", "homelab-daniel-pi")
+        for package in ("homelab-tools", "homelab-updater", "homelab-daniel-pi0")
     )
     + "Inst log2ram (1.7.2+ds-1build1 Ubuntu:26.04/resolute [all])\n"
 )
 
 
 def test_a_repository_install_of_the_three_packages_by_name_is_clean():
-    assert repo_case.apt_problems("daniel-pi", REPO_CALLS, REPO_SIMULATION) == []
+    assert repo_case.apt_problems("daniel-pi0", REPO_CALLS, REPO_SIMULATION) == []
 
 
 def test_a_pi_whose_simulation_installs_no_log2ram_is_flagged():
     without = REPO_SIMULATION.replace("Inst log2ram ", "Inst other ")
 
-    assert repo_case.apt_problems("daniel-pi", REPO_CALLS, without) == [
+    assert repo_case.apt_problems("daniel-pi0", REPO_CALLS, without) == [
         "apt's simulation installs no log2ram"
     ]
 
 
 def test_a_repository_install_that_missed_the_homelab_update_or_a_package_is_flagged():
     unchecked = REPO_CALLS.replace("--error-on=any ", "")
-    (problem,) = repo_case.apt_problems("daniel-pi", unchecked, REPO_SIMULATION)
+    (problem,) = repo_case.apt_problems("daniel-pi0", unchecked, REPO_SIMULATION)
     assert problem.startswith("apt-get ran updates")
     every_source = REPO_CALLS.replace(
         "sourcelist=sources.list.d/homelab.sources", "x=y"
     )
-    (problem,) = repo_case.apt_problems("daniel-pi", every_source, REPO_SIMULATION)
+    (problem,) = repo_case.apt_problems("daniel-pi0", every_source, REPO_SIMULATION)
     assert "does not read homelab.sources alone" in problem
     other_host = repo_case.apt_problems("daniel-box", REPO_CALLS, REPO_SIMULATION)
     assert other_host[0].startswith("apt-get ran installs")

@@ -56,7 +56,7 @@ ALLOWLIST: list[tuple[str, str]] = [
         "the source definition site for every fact this guard covers",
     ),
     (
-        r"^hosts/((daniel-box|daniel-pi|daniel-server|daniel-stage)/)?vars\.yml$",
+        r"^hosts/((daniel-box|daniel-pi0|daniel-server|daniel-stage)/)?vars\.yml$",
         "per-host source definitions; daniel-stage's MetalLB pool is a deliberately separate "
         "override, not a duplicate of the production one",
     ),

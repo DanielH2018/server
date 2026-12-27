@@ -31,7 +31,7 @@ def _render(
     timer: str | None = TIMER,
     when: str | None = None,
 ):
-    """daniel-pi's package with one component listing `checks`; `timer=None` ships no timer file."""
+    """daniel-pi0's package with one component listing `checks`; `timer=None` ships no timer file."""
     enable = {"target": "timers.target", "when": when} if when else "timers.target"
     component = {
         "files": [
@@ -47,7 +47,7 @@ def _render(
         component["files"].append({"src": "timer.j2", "dst": f"{UNITS}/{NAME}"})
         sources["timer.j2"] = timer
     root = hosts({"components": ["beat"]}, {"beat": component}, sources)
-    return host_mode.render_host("daniel-pi", root)
+    return host_mode.render_host("daniel-pi0", root)
 
 
 SHARED = {"timer": NAME, "about": "Beats. Down means it `stopped`."}

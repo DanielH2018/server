@@ -41,5 +41,5 @@ def test_hosts_that_differ_on_a_timers_schedule_get_a_row_each():
     rows = [r for r in g.build_timer_rows() if r["name"] == "homelab-updater.timer"]
     assert {r["host"] for r in rows} == {
         "daniel-box, daniel-pi5, daniel-server",
-        "daniel-pi",
+        "daniel-pi0",
     }

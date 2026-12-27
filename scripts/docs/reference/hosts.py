@@ -36,7 +36,7 @@ ROLES = {
     "UPS hardware behind the NUT shutdown chain.",
     "daniel-pi5": "k3s agent node, a Raspberry Pi 5 on an SD card. It is tainted, so only a "
     "workload that tolerates the taint runs here.",
-    "daniel-pi": "Raspberry Pi. Runs no containers: the backup WireGuard VPN, the power-wake "
+    "daniel-pi0": "Raspberry Pi. Runs no containers: the backup WireGuard VPN, the power-wake "
     "timer and the edge probe are host services.",
 }
 

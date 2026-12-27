@@ -88,7 +88,7 @@ def test_component_defaults_and_host_reach_the_render_context():
     path = v.COMPONENTS / "pi-heartbeats" / "templates" / "pi-sd-health.sh.j2"
     ctx = v.template_context(path)
     assert ctx["optimize_pi_gz_integrity_state_file"].startswith("/var/lib/")
-    assert ctx["server_ip"] == host_vars("daniel-pi")["server_ip"]
+    assert ctx["server_ip"] == host_vars("daniel-pi0")["server_ip"]
 
 
 def test_check_template_flags_a_script_the_package_would_ship_broken(tmp_path):

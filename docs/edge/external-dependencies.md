@@ -19,7 +19,7 @@ reservation.
 - **51820/udp to daniel-box.** The cluster's wg-easy (`k8s/roles/wg-easy/`) listens there, and a
   client gets this endpoint by default. Without the forward, a client away from home reaches
   nothing over that tunnel.
-- **51822/udp to daniel-pi.** The Pi's own WireGuard (`hosts/components/pi-wireguard/`) listens
+- **51822/udp to daniel-pi0.** The Pi's own WireGuard (`hosts/components/pi-wireguard/`) listens
   there, as the backup way in when the cluster's endpoint is down. Without the forward, a cluster
   outage leaves no remote way in. The operator confirmed this forward on 2026-12-16; no test from
   outside the LAN backs it.
@@ -31,7 +31,7 @@ reservation.
 The router also holds two address settings:
 
 - **The Pi's DHCP reservation.** The reserved address must equal `server_ip` in
-  `hosts/daniel-pi/vars.yml`, because no package pins the address. A mismatch breaks ssh, the
+  `hosts/daniel-pi0/vars.yml`, because no package pins the address. A mismatch breaks ssh, the
   51822/udp forward and every check that names the Pi.
 - **The MetalLB pool outside the DHCP scope.** `k3s_metallb_pool` and `k3s_metallb_ingress_vip`
   in `k8s/vars.yml` must sit outside the range the router hands out. Otherwise the router can

@@ -17,7 +17,7 @@ SOURCE_DIR = "/etc/apt/sources.list.d/"
 KEY_SHA256 = {
     "/etc/apt/keyrings/githubcli-archive-keyring.gpg": "6084d5d7bd8e288441e0e94fc6275570895da18e6751f70f057485dc2d1a811b",
 }
-HOSTS = ("daniel-box", "daniel-pi", "daniel-pi5", "daniel-server")
+HOSTS = ("daniel-box", "daniel-pi0", "daniel-pi5", "daniel-server")
 
 
 def shipped(files: dict[str, tuple[bytes, int]]) -> set[str]:
@@ -54,7 +54,7 @@ def render_files() -> dict[str, dict[str, tuple[bytes, int]]]:
 def test_each_real_host_ships_exactly_the_sources_it_uses_with_their_pinned_keys():
     files = render_files()
     assert {host: shipped(f) for host, f in files.items()} == {
-        "daniel-pi": set(),
+        "daniel-pi0": set(),
         "daniel-pi5": set(),
         "daniel-box": {"github-cli"},
         "daniel-server": {"github-cli"},

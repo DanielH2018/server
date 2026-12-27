@@ -54,12 +54,12 @@ def test_a_rendered_preinst_is_clean(tmp_path):
     templates.mkdir(parents=True)
     template = REPO / "hosts" / "lib" / "maintainer-scripts" / "preinst.j2"
     (templates / "preinst.j2").write_text(template.read_text())
-    (hosts / "daniel-pi").mkdir()
-    (hosts / "daniel-pi" / "package.yml").write_text("maintainer_scripts: [preinst]\n")
+    (hosts / "daniel-pi0").mkdir()
+    (hosts / "daniel-pi0" / "package.yml").write_text("maintainer_scripts: [preinst]\n")
 
-    preinst = host_mode.render_host("daniel-pi", hosts).scripts["preinst"].decode()
+    preinst = host_mode.render_host("daniel-pi0", hosts).scripts["preinst"].decode()
 
-    assert 'if [ "$(hostname)" != "daniel-pi" ]; then' in preinst
+    assert 'if [ "$(hostname)" != "daniel-pi0" ]; then' in preinst
     assert lint("preinst", preinst) == []
 
 
@@ -70,7 +70,7 @@ def test_a_rendered_preinst_is_clean(tmp_path):
         ("postinst", "dpkg-divert --add --rename /etc/nut/upsmon.conf"),
         ("prerm", "    systemctl stop ssh.service || true"),
         ("prerm", "systemctl stop homelab-updater.timer"),
-        ("preinst", "hostname daniel-pi"),
+        ("preinst", "hostname daniel-pi0"),
     ],
 )
 def test_a_line_outside_the_whitelist_is_flagged(name, line):

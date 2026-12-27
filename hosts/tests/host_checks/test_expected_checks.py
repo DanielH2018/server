@@ -43,7 +43,7 @@ class Listed(NamedTuple):
     own_rule: str = ""
 
 
-BOX, SERVER, PI = ("daniel-box",), ("daniel-server",), ("daniel-pi",)
+BOX, SERVER, PI = ("daniel-box",), ("daniel-server",), ("daniel-pi0",)
 NODES, PI5, EVERY = BOX + SERVER, ("daniel-pi5",), HOSTS
 # One check per line rather than ruff's one argument per line, which keeps the table short.
 # fmt: off

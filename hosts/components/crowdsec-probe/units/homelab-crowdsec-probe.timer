@@ -1,7 +1,7 @@
-# Shipped by homelab-daniel-pi with its enable link. Every minute, the cadence the verify Job
+# Shipped by homelab-daniel-pi0 with its enable link. Every minute, the cadence the verify Job
 # reads its 403 count against.
 [Unit]
-Description=Probe the edge VIP from daniel-pi every minute for crowdsec's off-cluster verify
+Description=Probe the edge VIP from daniel-pi0 every minute for crowdsec's off-cluster verify
 
 [Timer]
 OnBootSec=1min

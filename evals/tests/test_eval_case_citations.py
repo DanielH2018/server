@@ -56,16 +56,16 @@ def uncited_pattern_files(obj: dict, tracked: frozenset[str] | None = None) -> s
 def _citing(pattern: str) -> dict:
     return {
         "agent": "no-such-agent",
-        "input": "Evidence: `hosts/daniel-pi/vars.yml:48` and the role CLAUDE.md.",
+        "input": "Evidence: `hosts/daniel-pi0/vars.yml:48` and the role CLAUDE.md.",
         "assert": {"must_match": ["REFUTED", pattern], "must_not_match": []},
     }
 
 
 def test_a_pattern_naming_a_moved_file_is_flagged():
-    case = _citing(r"(CLAUDE\.md|docker-compose\.yml\.j2|daniel-pi\.yml)")
+    case = _citing(r"(CLAUDE\.md|docker-compose\.yml\.j2|daniel-pi0\.yml)")
     assert uncited_pattern_files(case, tracked=frozenset()) == {
         "docker-compose.yml.j2",
-        "daniel-pi.yml",
+        "daniel-pi0.yml",
     }
 
 

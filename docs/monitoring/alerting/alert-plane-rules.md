@@ -250,19 +250,19 @@ entry gives. A timer that is not listed here and has no deadline is a gap to fil
 
 Covered by a signal downstream of the timer:
 
-- `homelab-pi-gz-integrity` (daniel-pi) writes the verdict that `pi-sd-health` reads.
+- `homelab-pi-gz-integrity` (daniel-pi0) writes the verdict that `pi-sd-health` reads.
   `pi-sd-health` reports `down` on a verdict older than
   `hosts/components/pi-heartbeats/component.yml:optimize_pi_gz_integrity_max_age_h`, and
   `CheckFailed` pages it.
-- `homelab-log2ram-hold` (daniel-pi) also runs at every boot. An upgrade that gets past
+- `homelab-log2ram-hold` (daniel-pi0) also runs at every boot. An upgrade that gets past
   the hold unmounts the `/var/log` tmpfs, which `CheckFailed` pages for `pi-sd-health`.
 - `homelab-updater-poll` (every host) only shortens the wait for a published package.
-  `homelab-updater.timer` still runs, daily on daniel-pi and every 5 minutes on the two nodes,
+  `homelab-updater.timer` still runs, daily on daniel-pi0 and every 5 minutes on the two nodes,
   and `HostUpdateStale` pages an updater with no success inside the host's `limit_seconds`.
 - `homelab-promote-window-end` (daniel-box) only moves the Sunday promotion earlier. The
   `schedule:` cron in `.github/workflows/promote.yml` promotes later that day, and
   `PromotionStalled` pages a green commit that prod lacks.
-- `homelab-crowdsec-probe` (daniel-pi) exists only as evidence for the `crowdsec-verify`
+- `homelab-crowdsec-probe` (daniel-pi0) exists only as evidence for the `crowdsec-verify`
   Job. The Job fails, naming the evidence channel, when Prometheus counted no probe answer
   from the Pi (`k8s/roles/crowdsec/files/crowdsec_verify.py:COUNTER`).
 
@@ -280,13 +280,13 @@ A missed run delays work and hides no damage:
 - `homelab-claude-rc-restart` (daniel-box, daniel-server) is a weekly `try-restart` that
   adopts an update. A miss only delays the update, and a deadline would page from the
   install until the first run.
-- `homelab-kernel-upgrade` (daniel-pi) installs kernel packages before the Sunday reboot.
+- `homelab-kernel-upgrade` (daniel-pi0) installs kernel packages before the Sunday reboot.
   A missed Sunday leaves the kernel one week older. A hand stop lasts until the next package
   install, and `hosts/lib/tests/host_baselines/test_pi_kernel_window.py` holds the enable link.
 
 Two timers from the same survey are not exempt:
 
-- `homelab-pi-journal-warnings` (daniel-pi) has a deadline of its own.
+- `homelab-pi-journal-warnings` (daniel-pi0) has a deadline of its own.
   `CheckNotReporting` pages a stopped timer, because a stopped copy would
   otherwise show only after the hard reboot the copy exists for. A failed copy fails the
   unit, which `SystemdUnitsFailed` pages.
@@ -383,10 +383,10 @@ holds the interval to that sum, and
 `tests/services/alertmanager/test_alertmanager_routing.py::test_every_route_a_paging_alert_reaches_is_muted`
 walks the routing tree to prove the alerts reach the mute.
 
-daniel-pi's alerts are also muted from its kernel install to the reboot. The Pi installs
+daniel-pi0's alerts are also muted from its kernel install to the reboot. The Pi installs
 kernel packages `pi_kernel_upgrade_lead_minutes` before the reboot's cron, and the install
 saturates its SD card. The `pi-kernel-upgrade` interval runs from that start to the opening
-of `weekly-reboot`, and only the `service="daniel-pi"` route carries it. The Pi's timer and the
+of `weekly-reboot`, and only the `service="daniel-pi0"` route carries it. The Pi's timer and the
 interval read the one variable in `estate/vars.yml`.
 `tests/services/alertmanager/test_alertmanager_reboot_mute.py::test_the_pi_kernel_install_starts_when_its_mute_opens`
 holds the two together.
@@ -404,7 +404,7 @@ paging routes, because an alert stops at the first route it matches.
 `tests/services/alertmanager/test_alertmanager_grouping.py::test_a_host_plane_alert_groups_by_alertname_and_check_across_hosts`
 walks the tree with inheritance.
 
-daniel-pi's warnings share one message, grouped by `service`. After the first notice, that group
+daniel-pi0's warnings share one message, grouped by `service`. After the first notice, that group
 sends at most one message per `pi_pace`. When the Pi is
 short of memory its alerts clear and fire again within minutes, and each change was a message.
 The Pi's critical alerts keep the root pace. No message announces an alert that fires and clears between two of those messages.

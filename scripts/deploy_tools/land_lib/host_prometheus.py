@@ -6,7 +6,7 @@ defaults pin only when the loopback port refuses or times out.
 
 Typical usage example:
 
-    for sample in query('homelab_host_reconcile_ok{host="daniel-pi"}', reads):
+    for sample in query('homelab_host_reconcile_ok{host="daniel-pi0"}', reads):
         ...
 """
 

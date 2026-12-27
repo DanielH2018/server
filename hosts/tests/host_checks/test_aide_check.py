@@ -32,7 +32,7 @@ from _aide_check_run import (
 from _host_packages import HOSTS, shipped_text
 from test_rkhunter_check import _log, _run_check as _run_rkhunter
 
-# Each weekly scan's timer, and the hosts that must ship it. daniel-pi runs no AIDE.
+# Each weekly scan's timer, and the hosts that must ship it. daniel-pi0 runs no AIDE.
 WEEKLY_TIMERS = {
     "homelab-aide-check.timer": ("daniel-box", "daniel-server"),
     "homelab-rkhunter-check.timer": HOSTS,
@@ -115,7 +115,7 @@ def test_a_verdict_it_cannot_write_exits_non_zero(tmp_path, scan):
 
 @pytest.mark.parametrize("timer", WEEKLY_TIMERS)
 def test_the_timer_runs_a_slot_it_missed(timer):
-    """daniel-pi's timer was stopped over the 2026-11-09 03:00 slot and never ran it."""
+    """daniel-pi0's timer was stopped over the 2026-11-09 03:00 slot and never ran it."""
     for host in WEEKLY_TIMERS[timer]:
         text = shipped_text(host, f"/usr/lib/systemd/system/{timer}")
         assert re.search(r"^Persistent=true$", text, re.M), host

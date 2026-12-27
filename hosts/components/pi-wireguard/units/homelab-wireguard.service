@@ -1,4 +1,4 @@
-# Shipped by homelab-daniel-pi.
+# Shipped by homelab-daniel-pi0.
 [Unit]
 Description=The backup WireGuard VPN into the homelab
 Wants=homelab-secrets.service

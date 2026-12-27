@@ -17,7 +17,7 @@ import pytest
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.host_manifest import MANIFEST
 
-HOSTS = ("daniel-box", "daniel-server", "daniel-pi")
+HOSTS = ("daniel-box", "daniel-server", "daniel-pi0")
 SYS_USER = "ubuntu"
 # The Ubuntu image's users and groups; the installer creates the operator's.
 BASE = {"root", "adm", SYS_USER}
@@ -108,7 +108,7 @@ def test_every_declared_uid_sits_below_the_range_ubuntu_allocates_from_999_down(
     assert {"claude", "renovate-agent", "homelab-builder"} <= set(
         declared["daniel-box"]
     )
-    assert {"node_exporter"} <= set(declared["daniel-pi"])
+    assert {"node_exporter"} <= set(declared["daniel-pi0"])
     assert {
         (host, name, uid)
         for host, users in declared.items()
@@ -136,7 +136,7 @@ def test_every_declared_gid_is_its_users_uid(packages):
 
 def test_a_declared_gid_that_differs_from_the_uid_is_reported(packages):
     planted = b'g planted 985\nu planted 910:985 "Planted" /nonexistent /bin/false\n'
-    files = {**packages["daniel-pi"], SYSUSERS: (planted, 0o644)}
+    files = {**packages["daniel-pi0"], SYSUSERS: (planted, 0o644)}
 
     assert gids_off_their_uid(files) == {"planted 910:985"}
 

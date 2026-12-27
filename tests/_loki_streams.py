@@ -50,7 +50,7 @@ LOKI_STREAM_LABELS = _LOKI_STREAM_LABELS_OBSERVED | _alloy_relabel_targets()
 _PI_STREAMS = {
     role: labels
     for role, labels in LOKI_STREAMS.items()
-    if labels.get("machine") == "daniel-pi"
+    if labels.get("machine") == "daniel-pi0"
 }
 
 
@@ -64,7 +64,7 @@ def _selector_matches(selector, labels):
     """Whether a LogQL stream selector matches a stream carrying `labels`.
 
     Loki semantics: a matcher on an absent label compares against the empty string, so
-    `machine!="daniel-pi"` matches a stream with no `machine` label, and a regex is anchored.
+    `machine!="daniel-pi0"` matches a stream with no `machine` label, and a regex is anchored.
     """
     head = selector.split("}", 1)[0]
     for name, op, value in re.findall(r'(\w+)\s*(=~|!~|!=|=)\s*"([^"]*)"', head):

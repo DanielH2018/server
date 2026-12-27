@@ -18,7 +18,7 @@ def test_the_pi_creates_its_swap_file_before_its_first_apt(tmp_path):
     )
     host._stub("apt-get", f'echo "apt $*" >> {host.log}')
 
-    result = host.run("daniel-pi", "--until", "4")
+    result = host.run("daniel-pi0", "--until", "4")
 
     assert result.returncode == 0, result.stderr
     swap = host.root / "swapfile"
@@ -42,7 +42,7 @@ def test_a_pi_rerun_keeps_its_swap_file_and_fstab_line_and_formats_nothing(tmp_p
         f'if [ "$1" = --show=NAME ]; then echo {swap}; else echo "swapon $*" >> {host.log}; fi',
     )
 
-    result = host.run("daniel-pi", "--until", "4")
+    result = host.run("daniel-pi0", "--until", "4")
 
     assert result.returncode == 0, result.stderr
     assert swap.read_text() == "live swap"
@@ -50,7 +50,7 @@ def test_a_pi_rerun_keeps_its_swap_file_and_fstab_line_and_formats_nothing(tmp_p
     assert not [c for c in host.commands() if c.split()[0] in {"mkswap", "swapon"}]
 
 
-@pytest.mark.parametrize("hostname", ["daniel-pi", "daniel-server"])
+@pytest.mark.parametrize("hostname", ["daniel-pi0", "daniel-server"])
 def test_every_host_gets_ssh_users_and_the_networkd_dispatcher_mask_in_step_4(
     tmp_path, hostname
 ):

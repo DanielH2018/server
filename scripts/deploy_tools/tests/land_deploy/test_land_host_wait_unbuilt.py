@@ -39,8 +39,8 @@ def _published(package: str, sha: str) -> dict:
 
 
 def _fetch(published: list[dict], reason: str = "build", reconcile_ok: str = "1"):
-    """Prometheus: daniel-pi applied BEFORE, and the builder published `published`."""
-    host = {"host": "daniel-pi"}
+    """Prometheus: daniel-pi0 applied BEFORE, and the builder published `published`."""
+    host = {"host": "daniel-pi0"}
     series = {
         host_wait.APPLIED: [{"metric": host | {"sha": BEFORE}, "value": [0, "1"]}],
         host_wait.RECONCILE_OK: [{"metric": host, "value": [0, reconcile_ok]}],
@@ -93,12 +93,12 @@ def _ends_with(published: list[dict], reason: str = "build") -> Outcome:
 
 
 def test_a_publish_predating_the_merge_is_not_deferred_and_one_containing_it_is():
-    stale = _ends_with([_published("homelab-daniel-pi", BEFORE)])
+    stale = _ends_with([_published("homelab-daniel-pi0", BEFORE)])
     assert stale.verdict != Verdict.DEFERRED
     assert stale.verdict in {v.value for v in Verdict}
 
     for sha in (MERGE[:12], AFTER):
-        built = _ends_with([_published("homelab-daniel-pi", sha)])
+        built = _ends_with([_published("homelab-daniel-pi0", sha)])
         assert (built.verdict, built.rc) == ("deferred", 75)
         assert "next updater fire is at 2026-10-18 03:05 UTC" in built.detail
 
@@ -107,7 +107,7 @@ def test_another_host_package_published_at_the_merge_does_not_count_for_the_pi()
     outcome = _ends_with(
         [
             _published("homelab-daniel-box", MERGE[:12]),
-            _published("homelab-daniel-pi", BEFORE),
+            _published("homelab-daniel-pi0", BEFORE),
         ]
     )
     assert outcome.verdict != Verdict.DEFERRED
@@ -116,7 +116,7 @@ def test_another_host_package_published_at_the_merge_does_not_count_for_the_pi()
 def test_a_host_past_its_deadline_with_nothing_published_is_not_deferred():
     outcome, _, _ = _wait(
         _pi(),
-        _fetch([_published("homelab-daniel-pi", BEFORE)]),
+        _fetch([_published("homelab-daniel-pi0", BEFORE)]),
         _clock(_at(12, 0), _at(12, 30), _at(12, 32)),
     )
     assert outcome.verdict != Verdict.DEFERRED
@@ -125,13 +125,13 @@ def test_a_host_past_its_deadline_with_nothing_published_is_not_deferred():
 
 def test_a_healthy_builder_that_has_not_reached_the_merge_stays_deferred():
     for reason in ("ok", "canary", "no-green"):
-        outcome = _ends_with([_published("homelab-daniel-pi", BEFORE)], reason=reason)
+        outcome = _ends_with([_published("homelab-daniel-pi0", BEFORE)], reason=reason)
         assert (outcome.verdict, outcome.rc) == ("deferred", 75)
 
 
 def _builder_runs(fetches: list[float], publishes: list[list[dict]]):
     """The red fake, with the builder's last fetch and its publishes read in turn per query."""
-    stale = _fetch([_published("homelab-daniel-pi", BEFORE)])
+    stale = _fetch([_published("homelab-daniel-pi0", BEFORE)])
 
     def fetch(url: str, timeout: float) -> bytes:
         promql = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["query"][0]
@@ -148,8 +148,8 @@ def _builder_runs(fetches: list[float], publishes: list[list[dict]]):
 
 
 def test_a_failing_reason_fetched_before_the_merge_waits_for_the_builder_s_next_run():
-    stale = [_published("homelab-daniel-pi", BEFORE)]
-    built = [_published("homelab-daniel-pi", AFTER)]
+    stale = [_published("homelab-daniel-pi0", BEFORE)]
+    built = [_published("homelab-daniel-pi0", AFTER)]
     fixed = _builder_runs([_at(11, 58), _at(12, 2)], [stale, built])
     outcome, _, sleeps = _wait(DAILY, fixed, _clock(_at(12, 0)))
     assert sleeps >= 1
@@ -162,28 +162,28 @@ def test_a_failing_reason_fetched_before_the_merge_waits_for_the_builder_s_next_
 
 
 def test_a_builder_that_never_fetches_again_ends_unbuilt_past_its_fetch_deadline():
-    never = _builder_runs([_at(11, 58)], [[_published("homelab-daniel-pi", BEFORE)]])
+    never = _builder_runs([_at(11, 58)], [[_published("homelab-daniel-pi0", BEFORE)]])
     past = _at(12, 0) + fetch_deadline_s() + 1
     outcome, _, _ = _wait(DAILY, never, _clock(_at(12, 0), past))
     assert outcome.verdict == Verdict.UNBUILT
 
 
 def test_a_deferral_naming_the_updater_s_start_command_needs_the_operator():
-    built = _fetch([_published("homelab-daniel-pi", AFTER)])
+    built = _fetch([_published("homelab-daniel-pi0", AFTER)])
     _, line, _ = _wait(DAILY, built, _clock(_at(12, 0)))
     assert "verdict=deferred cause=updater-not-due " in line
     assert " next=operator " in line
 
 
 def test_a_held_reconcile_records_its_cause_and_needs_the_operator():
-    held = _fetch([_published("homelab-daniel-pi", AFTER)], reconcile_ok="0")
+    held = _fetch([_published("homelab-daniel-pi0", AFTER)], reconcile_ok="0")
     _, line, _ = _wait(DAILY, held, _clock(_at(12, 0)))
     assert "verdict=deploy-failed cause=reconcile-held " in line
     assert " next=operator " in line
 
 
 def test_a_deferral_past_the_host_s_deadline_is_done():
-    built = _fetch([_published("homelab-daniel-pi", AFTER)])
+    built = _fetch([_published("homelab-daniel-pi0", AFTER)])
     clock = _clock(_at(12, 0), _at(12, 30), _at(12, 32))
     _, line, _ = _wait(_pi(), built, clock)
     assert "verdict=deferred cause=- " in line
@@ -191,7 +191,7 @@ def test_a_deferral_past_the_host_s_deadline_is_done():
 
 
 def test_an_unbuilt_host_s_next_action_is_a_builder_repair():
-    stale = _fetch([_published("homelab-daniel-pi", BEFORE)])
+    stale = _fetch([_published("homelab-daniel-pi0", BEFORE)])
     _, line, _ = _wait(DAILY, stale, _clock(_at(12, 0)))
     assert "verdict=unbuilt cause=- exit=75 " in line
     assert " next=fix-builder-and-rerun " in line
@@ -199,7 +199,7 @@ def test_an_unbuilt_host_s_next_action_is_a_builder_repair():
 
 def test_a_shared_package_target_is_unbuilt_on_the_shared_package_not_its_own():
     tools = replace(DAILY, via=frozenset({"homelab-tools"}))
-    stale_host = _published("homelab-daniel-pi", BEFORE)
+    stale_host = _published("homelab-daniel-pi0", BEFORE)
 
     def ends_with(tools_sha: str) -> Outcome:
         published = [stale_host, _published("homelab-tools", tools_sha)]

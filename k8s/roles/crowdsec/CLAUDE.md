@@ -261,10 +261,10 @@ run only when the Job is renamed, which is on every revision that rolls the crow
 bouncer-key rotation included. A revision that rolls Traefik alone keeps the completed Job, so
 nothing re-proves the ban against that roll.
 
-- **`files/crowdsec_verify.py` bans daniel-pi through LAPI's machine API**, with no
+- **`files/crowdsec_verify.py` bans daniel-pi0 through LAPI's machine API**, with no
   `pods/exec`. It sends the same `POST /v1/alerts` that `cscli decisions add` sends, reads it
   back, and lifts it in a `finally`.
-- **The edge's answer comes from Prometheus.** The `homelab-crowdsec-probe` timer on daniel-pi
+- **The edge's answer comes from Prometheus.** The `homelab-crowdsec-probe` timer on daniel-pi0
   (`hosts/components/crowdsec-probe/`) probes the VIP every minute. The
   probe counts each answer as `loki_process_custom_crowdsec_edge_probe_total` by `status` in
   node_exporter's textfile directory, and Prometheus scrapes it as `node-pi`, a path that

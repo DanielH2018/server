@@ -1,5 +1,5 @@
 # sshd hardening. The sshd config is /etc/ssh/sshd_config on daniel-server and cloud-init's
-# 50-cloud-init.conf on daniel-pi and daniel-box. Two drop-ins carry the settings:
+# 50-cloud-init.conf on daniel-pi0 and daniel-box. Two drop-ins carry the settings:
 #
 # - 10-homelab.conf holds the settings. sshd keeps the first value it reads, and `10-` sorts
 #   before 50-cloud-init.conf, so the package's value wins over the lines already there.

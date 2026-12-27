@@ -39,16 +39,16 @@ def _rendered(package, dst="/usr/lib/homelab/x") -> str:
 def test_a_host_package_is_written_in_the_c1_layout(hosts, tmp_path):
     root = hosts(*_one("templates/x.sh.j2", "ip={{ server_ip }}\n"))
     out = tmp_path / "out"
-    host_mode.write_packages([host_mode.render_host("daniel-pi", root)], out)
+    host_mode.write_packages([host_mode.render_host("daniel-pi0", root)], out)
 
-    installed = out / "hosts" / "daniel-pi" / "root" / "usr" / "lib" / "homelab" / "x"
+    installed = out / "hosts" / "daniel-pi0" / "root" / "usr" / "lib" / "homelab" / "x"
     assert installed.read_text() == "ip=10.0.0.139\n"
     assert stat.S_IMODE(installed.stat().st_mode) == 0o755
     spec: dict = as_object(
-        yaml_fast.safe_load((out / "hosts" / "daniel-pi" / "nfpm.yaml").read_text()),
+        yaml_fast.safe_load((out / "hosts" / "daniel-pi0" / "nfpm.yaml").read_text()),
         "nfpm.yaml",
     )
-    assert (spec["name"], spec["arch"]) == ("homelab-daniel-pi", "all")
+    assert (spec["name"], spec["arch"]) == ("homelab-daniel-pi0", "all")
     assert spec["depends"] == ["python3 (>= 3.14)"]
     # The builder supplies the version, so two commits with one tree render the same spec.
     assert spec["version"] == "${HOMELAB_VERSION}"
@@ -73,7 +73,7 @@ def test_a_package_replaces_what_its_spec_names_and_conflicts_with_none(hosts):
     root = hosts(package | {"replaces": ["homelab-old"]}, components, files)
 
     spec: dict = as_object(
-        yaml_fast.safe_load(host_mode.render_host("daniel-pi", root).nfpm_spec()),
+        yaml_fast.safe_load(host_mode.render_host("daniel-pi0", root).nfpm_spec()),
         "nfpm.yaml",
     )
 
@@ -82,7 +82,7 @@ def test_a_package_replaces_what_its_spec_names_and_conflicts_with_none(hosts):
 
 
 def test_a_component_default_sits_beneath_host_vars(hosts):
-    # daniel-pi's host_vars set server_ip. As an override the default would win, which is
+    # daniel-pi0's host_vars set server_ip. As an override the default would win, which is
     # how a component default would beat the recovery cron's disarm (*Component variables*).
     root = hosts(
         *_one(
@@ -91,7 +91,7 @@ def test_a_component_default_sits_beneath_host_vars(hosts):
             defaults={"server_ip": "default", "beat_own": "on {{ server_ip }}"},
         )
     )
-    package = host_mode.render_host("daniel-pi", root)
+    package = host_mode.render_host("daniel-pi0", root)
     assert _rendered(package) == "10.0.0.139 on 10.0.0.139\n"
 
 
@@ -101,7 +101,7 @@ def test_a_template_reading_a_secret_is_flagged(hosts):
         *_one("templates/x.j2", "{{ email }}\n", defaults={"email": "a@example.org"})
     )
     with pytest.raises(RenderError, match="email is a secret key"):
-        host_mode.render_host("daniel-pi", root)
+        host_mode.render_host("daniel-pi0", root)
 
 
 def test_a_template_reading_an_inventory_alias_of_a_secret_is_flagged(hosts, tmp_path):
@@ -118,19 +118,19 @@ def test_a_template_reading_an_inventory_alias_of_a_secret_is_flagged(hosts, tmp
     )
     root = hosts(*_one("templates/x.j2", "{{ site }}\n"))
     with pytest.raises(RenderError, match=r"site is its inventory value.*'email'"):
-        host_mode.render_host("daniel-pi", root, inventory=inventory)
+        host_mode.render_host("daniel-pi0", root, inventory=inventory)
 
 
 def test_a_dollar_brace_in_a_template_renders_byte_for_byte(hosts):
     # Cluster mode's escape rewrites every one of these runs; host mode has no Flux step.
     root = hosts(*_one("templates/x.sh.j2", SHELL))
-    assert _rendered(host_mode.render_host("daniel-pi", root)) == SHELL
+    assert _rendered(host_mode.render_host("daniel-pi0", root)) == SHELL
 
 
 def test_a_static_file_is_copied_without_rendering(hosts):
     text = "{{ not_a_variable }} ${domain}\n"
     root = hosts(*_one("files/x.conf", text))
-    assert _rendered(host_mode.render_host("daniel-pi", root)) == text
+    assert _rendered(host_mode.render_host("daniel-pi0", root)) == text
 
 
 @pytest.mark.parametrize(
@@ -163,7 +163,7 @@ def test_a_static_file_is_copied_without_rendering(hosts):
 def test_a_malformed_component_is_flagged(hosts, component, message):
     root = hosts({"components": ["beat"]}, {"beat": component}, {"a": ""})
     with pytest.raises(RenderRefused, match=message):
-        host_mode.render_host("daniel-pi", root)
+        host_mode.render_host("daniel-pi0", root)
 
 
 @pytest.mark.parametrize("src", ["outside", "../outside", "link"])
@@ -177,7 +177,7 @@ def test_a_static_src_outside_the_component_is_flagged(hosts, tmp_path, src):
     spec = {"files": [{"src": entry, "dst": "/x"}]}
     (beat / "component.yml").write_text(yaml.safe_dump(spec))
     with pytest.raises(RenderRefused, match="is outside the component"):
-        host_mode.render_host("daniel-pi", root)
+        host_mode.render_host("daniel-pi0", root)
 
 
 def _link_in_beat(hosts, tmp_path, target, src="files/k.j2", text="x\n"):
@@ -196,7 +196,7 @@ def test_a_template_src_symlinked_out_of_the_component_is_flagged(hosts, tmp_pat
     outside.write_text("AGE-SECRET-KEY-not-a-real-key\n")
     root = _link_in_beat(hosts, tmp_path, outside)
     with pytest.raises(RenderRefused, match="is outside the component") as caught:
-        host_mode.render_host("daniel-pi", root)
+        host_mode.render_host("daniel-pi0", root)
     assert "AGE-SECRET-KEY" not in str(caught.value)
 
 
@@ -206,7 +206,7 @@ def test_an_include_symlinked_out_of_the_component_is_flagged(hosts, tmp_path):
     root = hosts(*_one("files/main.j2", "{% include 'files/part.j2' %}\n"))
     (root / "components" / "beat" / "files" / "part.j2").symlink_to(outside)
     with pytest.raises(RenderRefused, match="is outside the component") as caught:
-        host_mode.render_host("daniel-pi", root)
+        host_mode.render_host("daniel-pi0", root)
     assert "AGE-SECRET-KEY" not in str(caught.value)
 
 
@@ -215,14 +215,14 @@ def test_a_mode_with_a_special_bit_is_flagged(hosts, mode):
     component = {"files": [{"src": "a", "dst": "/x", "mode": mode}]}
     root = hosts({"components": ["beat"]}, {"beat": component}, {"a": ""})
     with pytest.raises(RenderRefused, match="bits above 0o777"):
-        host_mode.render_host("daniel-pi", root)
+        host_mode.render_host("daniel-pi0", root)
 
 
 @pytest.mark.parametrize("name", ["../x", "/etc", "a/b"])
 def test_a_component_name_that_is_not_plain_is_flagged(hosts, name):
     root = hosts({"components": [name]})
     with pytest.raises(RenderRefused, match="is not a plain name"):
-        host_mode.render_host("daniel-pi", root)
+        host_mode.render_host("daniel-pi0", root)
 
 
 def test_a_host_without_a_package_is_flagged_and_writes_nothing(tmp_path, capsys):
@@ -236,9 +236,9 @@ def test_a_host_without_a_package_is_flagged_and_writes_nothing(tmp_path, capsys
 def test_a_package_directory_left_by_an_earlier_render_is_flagged(hosts, tmp_path):
     root = hosts(*_one("files/x", ""))
     out = tmp_path / "out"
-    host_mode.write_packages([host_mode.render_host("daniel-pi", root)], out)
+    host_mode.write_packages([host_mode.render_host("daniel-pi0", root)], out)
     with pytest.raises(RenderRefused, match="render into an empty --out"):
-        host_mode.write_packages([host_mode.render_host("daniel-pi", root)], out)
+        host_mode.write_packages([host_mode.render_host("daniel-pi0", root)], out)
 
 
 def _lib(root, name="homelab-x", text="#!/bin/sh\necho ${HOME}\n"):
@@ -262,7 +262,7 @@ def test_a_lib_name_that_is_not_plain_is_flagged(hosts, name):
     root = hosts({"files": [{"lib": name, "dst": "/x"}]})
     _lib(root)
     with pytest.raises(RenderRefused, match="is not a plain name"):
-        host_mode.render_host("daniel-pi", root)
+        host_mode.render_host("daniel-pi0", root)
 
 
 @pytest.mark.parametrize(
@@ -274,7 +274,7 @@ def test_an_entry_naming_two_sources_is_flagged(hosts, sources):
     with pytest.raises(
         RenderRefused, match="names more than one of src, lib, key and shared"
     ):
-        host_mode.render_host("daniel-pi", root)
+        host_mode.render_host("daniel-pi0", root)
 
 
 def test_a_shared_file_is_copied_byte_for_byte(hosts):
@@ -284,7 +284,7 @@ def test_a_shared_file_is_copied_byte_for_byte(hosts):
     source = root.parent / host_mode.SHARED_FILES["homelab-check-lib.sh"]
     source.parent.mkdir(parents=True)
     source.write_text("check() { :; }\n")
-    assert host_mode.render_host("daniel-pi", root).files["/usr/lib/x.sh"] == (
+    assert host_mode.render_host("daniel-pi0", root).files["/usr/lib/x.sh"] == (
         b"check() { :; }\n",
         0o644,
     )
@@ -296,7 +296,7 @@ def test_a_shared_file_is_copied_byte_for_byte(hosts):
 def test_a_shared_name_off_the_allowlist_is_flagged(hosts, name):
     root = hosts({"files": [{"shared": name, "dst": "/x"}]})
     with pytest.raises(RenderRefused, match="is not one of"):
-        host_mode.render_host("daniel-pi", root)
+        host_mode.render_host("daniel-pi0", root)
 
 
 def _maintainer(root, name, text):
@@ -339,9 +339,9 @@ def test_a_maintainer_script_is_written_outside_root_and_named_in_the_spec(
 @pytest.mark.parametrize(
     ("scripts", "where", "message"),
     [
-        (["postrm"], "daniel-pi", "is not one of"),
+        (["postrm"], "daniel-pi0", "is not one of"),
         (["preinst"], "packages/homelab-updater", "only a host package lists it"),
-        (["postinst"], "daniel-pi", "does not exist"),
+        (["postinst"], "daniel-pi0", "does not exist"),
     ],
 )
 def test_a_maintainer_script_the_renderer_cannot_ship_is_flagged(
@@ -349,6 +349,8 @@ def test_a_maintainer_script_the_renderer_cannot_ship_is_flagged(
 ):
     root = hosts({"maintainer_scripts": scripts}, where=where)
     _maintainer(root, "preinst", "#!/bin/sh\n")
-    render = host_mode.render_host if where == "daniel-pi" else host_mode.render_package
+    render = (
+        host_mode.render_host if where == "daniel-pi0" else host_mode.render_package
+    )
     with pytest.raises(RenderRefused, match=message):
         render(where.rsplit("/", 1)[-1], root)

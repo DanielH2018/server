@@ -1,10 +1,10 @@
 # Raspberry Pi Tuning
 
-daniel-pi is a Raspberry Pi Zero 2 W with 512 MB of RAM, of which 452 MiB is usable. It runs host
+daniel-pi0 is a Raspberry Pi Zero 2 W with 512 MB of RAM, of which 452 MiB is usable. It runs host
 services only, outside the cluster. Its tuning fits it into that memory and spares its SD card. It
 swaps into compressed RAM first, keeps `/var/log` in RAM, and upgrades packages once a week.
 
-The `homelab-daniel-pi` package ships the settings from these directories:
+The `homelab-daniel-pi0` package ships the settings from these directories:
 
 - `hosts/components/pi-tuning/`: memory, logs, the watchdog, earlyoom and package updates.
   `hosts/components/pi-tuning/CLAUDE.md` holds the rules for editing its timers and units.
@@ -124,7 +124,7 @@ and a start that exited after about a second with status 1 identify the size gua
 The `log2ram` package stays on hold. Its upgrade unmounts `/var/log` and does not mount it again
 until a reboot. `homelab-log2ram-hold.service` applies the hold at every boot, on every reconcile run
 and daily at 05:05 UTC, so a hand `apt-mark unhold` never reaches an unattended upgrade. To check the
-hold, run `ssh daniel-pi apt-mark showhold`, which lists `log2ram`.
+hold, run `ssh daniel-pi0 apt-mark showhold`, which lists `log2ram`.
 
 To upgrade, run these three commands back to back on the Pi, so that nothing puts the hold back
 between them:
@@ -138,7 +138,7 @@ sudo reboot
 The boot mounts `/var/log` as a tmpfs again and restores the hold.
 
 A new upstream version also needs a new vendored copy of the script and a fresh diff. The
-`homelab-daniel-pi` package ships its own copy at `/usr/lib/homelab/log2ram`, which drops `--sparse`
+`homelab-daniel-pi0` package ships its own copy at `/usr/lib/homelab/log2ram`, which drops `--sparse`
 from both `rsync` commands.
 
 **Do not restore `--sparse`, and do not set `USE_RSYNC=false`.** `--sparse` with `--inplace` leaves
@@ -178,7 +178,7 @@ and `max-load-15` are all 0.
 
 **Keep all three at 0.** Load on this board counts tasks blocked on the SD card, not a hang, and an
 unattended upgrade passed every limit tried. The daemon derives an unset limit from `max-load-1`, and
-the `homelab-daniel-pi` package never removes a line it wrote.
+the `homelab-daniel-pi0` package never removes a line it wrote.
 
 Two tests can still make the daemon reboot the board: a failed write to `/dev/watchdog`, and a file
 table too full to open `/proc/uptime`. `homelab-pi-watchdog-log.service` copies the daemon's errors
@@ -244,7 +244,7 @@ The Pi also sets `Unattended-Upgrade::MinimalSteps "false"`, so the run installs
 With the default, unattended-upgrades re-solves the apt cache before each small step, and each solve
 swaps back in from the card. daniel-box and daniel-server keep the default.
 
-- An interrupted run can leave more packages half-configured. `sudo dpkg --configure -a` on daniel-pi
+- An interrupted run can leave more packages half-configured. `sudo dpkg --configure -a` on daniel-pi0
   repairs them.
 - To check the setting, run `apt-config dump | grep MinimalSteps`. To judge it, read the step gaps in
   `/var/log/unattended-upgrades/unattended-upgrades-dpkg.log` after a Saturday run. No gap should
@@ -252,7 +252,7 @@ swaps back in from the card. daniel-box and daniel-server keep the default.
 
 ### Kernel upgrades on Sunday
 
-**The unattended upgrade never installs or removes a kernel on daniel-pi.** One takes 20 to 35
+**The unattended upgrade never installs or removes a kernel on daniel-pi0.** One takes 20 to 35
 minutes and saturates the SD card. In two measured runs, full IO pressure read 69%, load reached 18
 and up to 19 tasks were blocked. A watchdog reset in the middle of one can leave the Pi unable to
 boot.
@@ -266,7 +266,7 @@ boot.
   after the reboot's slot opens misses it, and the kernel boots a week later.
 - `homelab-apt-autoremove` removes the unused kernels on Sunday at 02:00.
 
-Alertmanager mutes every daniel-pi alert from 06:00 until the `weekly-reboot` mute opens at 07:25. A
+Alertmanager mutes every daniel-pi0 alert from 06:00 until the `weekly-reboot` mute opens at 07:25. A
 fault that lasts still pages when that mute closes at 08:15. To install a kernel by hand, run
 `sudo systemctl start homelab-kernel-upgrade` on the Pi from a LAN session, then reboot. To pause the
 timer, run `sudo systemctl mask --now homelab-kernel-upgrade.timer`. To resume it, `unmask` it and
@@ -320,7 +320,7 @@ verdict. `CheckFailed` or the check's own alert reports a `down`, and
   every rotated `.gz` under `/var/log` and `/var/hdd.log`, and `pi-sd-health` reads its verdict.
   A verdict older than 26 hours, or fewer than 40 files, is also a `down`.
   `/var/hdd.log` matters most, because it is the copy on the card.
-- **A new heartbeat takes two steps.** The Pi installs the `homelab-daniel-pi` version that ships it,
+- **A new heartbeat takes two steps.** The Pi installs the `homelab-daniel-pi0` version that ships it,
   and `promote` publishes the `observability` rules that read it. Do both close together, or
   `CheckNotReporting` pages until the first verdict lands.
 
@@ -333,7 +333,7 @@ visible: query `{job="syslog"} |= "status=down"`. `LokiPiLogsSilent` fires when 
 
 The journal sits on the tmpfs, so a hard reboot erases it. `homelab-pi-journal-warnings.timer` copies
 its warning-and-above lines into `/var/log/pi-health/journal.log` every minute, about 8 KB a day. To
-read them, query `{machine="daniel-pi", filename="/var/log/pi-health/journal.log"}`. A hard reboot
+read them, query `{machine="daniel-pi0", filename="/var/log/pi-health/journal.log"}`. A hard reboot
 loses at most the last minute and the forwarder's 15 s batch.
 
 - **The cursor sits in `/run`, and every run passes `-b`.** A cursor kept on the card would point into
@@ -377,7 +377,7 @@ Step 4 of `hosts/bootstrap-host.sh` does this once, and it persists on a running
   `appstream` refresh ran for 53 minutes on 2026-11-05.
 - **Masked:** `rsyslog.service`, because journald is the log of record, and `wpa_supplicant.service`,
   because the Pi is wired. A mask survives a package update. `has_rsyslog: false` in
-  `hosts/daniel-pi/vars.yml` keeps the `rsyslog-filter` component off the Pi. Flip it if you unmask
+  `hosts/daniel-pi0/vars.yml` keeps the `rsyslog-filter` component off the Pi. Flip it if you unmask
   rsyslog.
 - **Removed:** rsyslog's text logs, and `/var/log/aide/aide.log` in step 7.
 

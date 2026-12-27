@@ -40,7 +40,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 def verify(ctx: Context) -> dict[str, list[Manifest]]:
     """`crowdsec-verify`: the Job that proves the edge enforces a LAPI ban.
 
-    The Job runs `files/crowdsec_verify.py` with no `pods/exec` grant. It bans daniel-pi
+    The Job runs `files/crowdsec_verify.py` with no `pods/exec` grant. It bans daniel-pi0
     through LAPI's machine API, reads the edge's answers to the Pi's probe from Prometheus,
     and lifts the ban in every exit path. It logs in as the `crowdsec-verify` machine, which
     the `lapi-register` initContainer on the crowdsec pod registers.
@@ -71,8 +71,8 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
         {"name": "LAPI_URL", "value": lapi},
         {"name": "LAPI_MACHINE", "value": name},
         workload.secret_env("LAPI_PASSWORD", name, "lapi_password"),
-        # daniel-pi's address, the client address Traefik sees for the Pi's probe.
-        {"name": "BAN_IP", "value": ctx["hosts"]["daniel-pi"]["server_ip"]},
+        # daniel-pi0's address, the client address Traefik sees for the Pi's probe.
+        {"name": "BAN_IP", "value": ctx["hosts"]["daniel-pi0"]["server_ip"]},
         # The decision outlives the window, and the script lifts it the moment it ends.
         {"name": "BAN_DURATION", "value": "15m"},
         {
