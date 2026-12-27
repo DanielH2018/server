@@ -50,11 +50,10 @@ _NO_READINESS = {
         "access-log-rotate",
     ): "sidecar; a tail/rotate hiccup must never gate the edge proxy's Service",
     ("authelia", "crowdsec-agent"): "same shape as traefik's sidecar; would gate SSO",
-    # No Service selects either pod; `airflow jobs check` is their liveness probe.
     (
         "airflow",
         "airflow-scheduler",
-    ): "no Service selects it; liveness is `airflow jobs check`",
+    ): "its Service serves only the health probe, which must still reach it to read the 503",
     (
         "airflow",
         "airflow-dag-processor",

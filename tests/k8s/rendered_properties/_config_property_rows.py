@@ -218,6 +218,35 @@ def _unbound_recovery_offence(role: str, data: dict) -> str | None:
 _UNBOUND_RECOVERS = "server:\n    infra-host-ttl: 60\n    infra-keep-probing: yes\n"
 
 
+# Airflow's own default for both is 30.
+_DAG_PROCESSOR_INTERVALS = (
+    "AIRFLOW__DAG_PROCESSOR__MIN_FILE_PROCESS_INTERVAL",
+    "AIRFLOW__DAG_PROCESSOR__PRINT_STATS_INTERVAL",
+)
+_DAG_PROCESSOR_MIN_INTERVAL_S = 600
+
+
+def _dag_processor_env(role: str, tpl: str, doc: dict):
+    if (
+        doc.get("kind") == "Deployment"
+        and doc["metadata"]["name"] == "airflow-dag-processor"
+    ):
+        (container,) = pod_spec(doc)["containers"]
+        yield (
+            "airflow-dag-processor",
+            {e["name"]: e.get("value") for e in container["env"]},
+        )
+
+
+def _dag_processor_offence(role: str, env: dict) -> str | None:
+    short = [
+        name
+        for name in _DAG_PROCESSOR_INTERVALS
+        if int(env.get(name, 30)) < _DAG_PROCESSOR_MIN_INTERVAL_S
+    ]
+    return f"{', '.join(short)} is under 600s or unset" if short else None
+
+
 CONFIG_PROPERTIES = (
     Property(
         name="alloy-emits-the-loki-labels-consumers-select-on",
@@ -356,5 +385,18 @@ CONFIG_PROPERTIES = (
         ),
         more_green=(("slskd", _slskd_env_pod(SLSKD_SHARED_DIR="/music")),),
         must_find=frozenset({"slskd"}),
+    ),
+    Property(
+        name="the-airflow-dag-processor-rests-between-parses",
+        reason=(
+            "The DAG files are baked into the image, so a re-parse finds nothing new. At "
+            "Airflow's defaults the parses and the stats table write about 50 MB of log a day."
+        ),
+        select=_dag_processor_env,
+        offence=_dag_processor_offence,
+        red=("airflow", dict.fromkeys(_DAG_PROCESSOR_INTERVALS, "30")),
+        green=("airflow", dict.fromkeys(_DAG_PROCESSOR_INTERVALS, "600")),
+        more_red=tuple(("airflow", {name: "600"}) for name in _DAG_PROCESSOR_INTERVALS),
+        must_find=frozenset({"airflow-dag-processor"}),
     ),
 )
