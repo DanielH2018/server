@@ -82,7 +82,7 @@ tracks, and the calendar spans all but one track per link row.
 The Calendar group is five columns wide. Its fifteen link tiles fill three rows, icon only:
 
 1. Gmail, YouTube, Reddit, Twitter, Jellyfin.
-1. GitHub, AniList, TFT Assistant, Grafana, Longhorn.
+1. GitHub, AniList, tactics.tools, TFT Assistant, Grafana.
 1. n8n, code-server, Deploy, Artifacts, Docs.
 
 Each name and description is hidden in CSS and stays in `services.yaml.j2`, because Homepage's

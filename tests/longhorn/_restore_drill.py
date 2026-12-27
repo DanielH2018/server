@@ -20,6 +20,7 @@ reports as NotFound (`--ignore-not-found`: rc 0, empty output). `K3S_STUB_GET_CM
 the read, and `K3S_STUB_PATCH_FAILS=<text>` fails any patch whose call contains the text.
 `K3S_STUB_DELETE_FAILS=<text>` fails any delete whose call contains the text. `K3S_STUB_PHASE` sets
 the probe pod's phase (default `Succeeded`), and `K3S_STUB_PROBE` its log (default `PASSING_PROBE`).
+`get events` prints `events.json` from the fixtures directory, or no event when it is absent.
 """
 
 import json
@@ -31,6 +32,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from lib.estate import group_var
+from lib.longhorn_lib.longhorn_backups import B2_TARGET, R2_TARGET
 from lib.proc_testing import run as launch
 from lib.repo_paths import K8S_ROLES
 
@@ -67,6 +69,8 @@ case "$*" in
     [[ "$K3S_STUB_RESTORE" == pass ]] || return 1 ;;
   *"delete "*)
     [[ -z "${K3S_STUB_DELETE_FAILS:-}" || "$*" != *"$K3S_STUB_DELETE_FAILS"* ]] || return 1 ;;
+  *"get events"*)
+    if [[ -f "$fixtures/events.json" ]]; then cat "$fixtures/events.json"; else printf '{"items":[]}'; fi ;;
   *"get volume restore-drill-"*) printf '%s' "${K3S_STUB_VOLSTATE:-detached false}" ;;
   *"get pod "*) printf '%s' "${K3S_STUB_PHASE:-Succeeded}" ;;
   *"logs "*) printf '%s\n' "${K3S_STUB_PROBE}" ;;
@@ -80,6 +84,7 @@ def volume(
     actual_size: int = 1024,
     bound: bool = True,
     labels: list[str] | None = None,
+    target: str = B2_TARGET,
 ) -> dict:
     """A tiered Volume CR named `pvc-<pvc>`; `bound=False` blanks its pvcName, as for a released PVC.
 
@@ -91,7 +96,11 @@ def volume(
             "name": f"pvc-{pvc}",
             "labels": dict.fromkeys(keys, "enabled"),
         },
-        "spec": {"size": "16777216", "backupBlockSize": "16777216"},
+        "spec": {
+            "size": "16777216",
+            "backupBlockSize": "16777216",
+            "backupTargetName": target,
+        },
         "status": {
             "actualSize": actual_size,
             "kubernetesStatus": {
@@ -103,7 +112,11 @@ def volume(
 
 
 def backup(
-    pvc: str, name: str = "", state: str = "Completed", taken: str = "2026-09-20"
+    pvc: str,
+    name: str = "",
+    state: str = "Completed",
+    taken: str = "2026-09-20",
+    size: int = 1024,
 ) -> dict:
     return {
         "metadata": {"name": name or f"backup-{pvc}"},
@@ -111,6 +124,7 @@ def backup(
             "state": state,
             "volumeName": f"pvc-{pvc}",
             "snapshotCreatedAt": f"{taken}T00:00:00Z",
+            "size": str(size),
         },
     }
 
@@ -217,13 +231,16 @@ def harness(
     no_pvc: set[str] | None = None,
     labels: dict[str, list[str]] | None = None,
     cm: bool = True,
+    on_r2: set[str] | None = None,
+    backup_sizes: dict[str, int] | None = None,
 ) -> Harness:
     """A rendered drill plus a runner: `run(argv, env=..., restore=...)` -> CompletedProcess.
 
     `actual_sizes` overrides a volume's `status.actualSize`, which the empty-content waiver reads
     to decide whether a declared-empty volume is still empty. `no_pvc` names the volumes whose
     `kubernetesStatus.pvcName` is empty. `labels` gives a volume its label keys in place of
-    the `default` group label. `cm=False` leaves the stamp ConfigMap absent.
+    the `default` group label. `cm=False` leaves the stamp ConfigMap absent. `on_r2` names the
+    volumes whose backups go to R2 instead of B2, and `backup_sizes` overrides a backup's size.
     """
     fixtures = tmp_path / "fixtures"
     fixtures.mkdir()
@@ -237,6 +254,7 @@ def harness(
                         sizes.get(p, 1024),
                         p not in (no_pvc or set()),
                         (labels or {}).get(p),
+                        R2_TARGET if p in (on_r2 or set()) else B2_TARGET,
                     )
                     for p in pvcs
                 ]
@@ -244,7 +262,14 @@ def harness(
         )
     )
     (fixtures / "backups.json").write_text(
-        json.dumps({"items": [backup(p) for p in (pvcs if backed is None else backed)]})
+        json.dumps(
+            {
+                "items": [
+                    backup(p, size=(backup_sizes or {}).get(p, 1024))
+                    for p in (pvcs if backed is None else backed)
+                ]
+            }
+        )
     )
     if cm:
         (fixtures / "cm.json").write_text(json.dumps({"data": {}}))

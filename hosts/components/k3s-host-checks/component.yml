@@ -71,8 +71,8 @@ checks:
     deadline_s: 90000
     severity: critical
     about: Compares the cluster token with its off-box stamp. Down means the token changed or the two could not be compared.
-  # Clear of every backup window (02:45 snapshot, 03:30 and 04:30 Longhorn, 02:10 and 04:10 drill) and of
-  # the 06:10 trim, on a day someone is around. The deadline is a week plus a day.
+  # Clear of every backup window (02:45 snapshot, 03:30 and 04:30 Longhorn), the 06:10 trim
+  # and the 12:10 and 14:10 Longhorn drills, on a day someone is around. The deadline is a week plus a day.
   etcd-restore-drill-list-only:
     timer: homelab-etcd-restore-drill.timer
     on_calendar: "Mon *-*-* 10:20:00"

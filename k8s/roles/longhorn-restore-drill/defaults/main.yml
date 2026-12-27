@@ -32,9 +32,9 @@ longhorn_restore_drill_mem_request: 64Mi
 # debugging only.
 # To drill one volume once, create a Job from the CronJob with RESTORE_DRILL_PIN=<pvc> (the role's
 # CLAUDE.md has the commands).
-# R2 volumes are in the rotation: each target is proven on the nights its own volumes come up.
+# R2 volumes are in the rotation: each target is proven on the days its own volumes come up.
 k3s_longhorn_restore_drill_pvc: ""
-# Skip a candidate whose actualSize exceeds this. Bounds one night's egress and wall-clock so a
+# Skip a candidate whose actualSize exceeds this. Bounds one run's egress and wall-clock so a
 # slow restore cannot read as a failed one. A backed-up volume excluded here is undrilled, and the
 # drill publishes it to `excluded_oversize` so the backup heartbeat pages naming it. Raise
 # this and the timeout below together. Compare `actualSize` from the Volume CR, never the
@@ -66,7 +66,16 @@ k3s_longhorn_restore_drill_workspace_pvcs:
 # DECIDED: 2700s, raised from 1800s with the cap above. To raise it further, raise
 # longhorn_restore_drill_deadline_seconds with it, or the Job dies before the restore times out.
 k3s_longhorn_restore_drill_timeout_s: 2700
-# Two volumes a day. The slots stand further apart than the Job's deadline plus its grace, so a run
-# never meets the leftovers of a killed one before the sweep takes them. Both miss the backup jobs
-# and the 06:10 trim.
-k3s_longhorn_restore_drill_cron: "10 2,4 * * *"
+# The most a UTC day's B2 restores may add up to, in the backups' own `status.size`. A day's first B2
+# restore may be larger, and then it is the only one. `status.size` is uncompressed, so a restore
+# downloads less than it.
+# DECIDED: 1 GiB, under B2's daily download cap, which the account cannot raise. MEASURED at
+# daniel-box's instance-manager pod: 1.31 GB received on 2026-12-26 passed, 1.78 GB on 2026-12-27
+# spent the cap. 0.1 to 0.2 GB per restore was other traffic.
+k3s_longhorn_restore_drill_b2_daily_budget_bytes: 1073741824
+# Two volumes a day, both after that day's backup jobs, because a restore from B2 can spend the
+# download cap the weekly backup needs, and the cap resets only at 00:00 UTC. The slots stand further
+# apart than the Job's deadline plus its grace, so a run never meets the leftovers of a killed one
+# before the sweep takes them. Both miss the 06:10 trim, the Sunday reboots and the 11:32 k3s
+# restart.
+k3s_longhorn_restore_drill_cron: "10 12,14 * * *"
