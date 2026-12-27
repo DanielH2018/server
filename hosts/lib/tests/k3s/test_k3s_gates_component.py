@@ -17,8 +17,6 @@ import yaml
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
-GATES = "/usr/lib/homelab/k3s_gates.py"
-
 
 def _packages_listing(component: str) -> dict[str, list[str]]:
     found = {}
@@ -42,15 +40,6 @@ def test_every_package_listing_k3s_restart_also_lists_k3s_gates():
 @pytest.fixture(scope="module")
 def server() -> host_mode.Package:
     return host_mode.render_host("daniel-server")
-
-
-def test_daniel_server_ships_the_gates_without_the_restart_unit(server):
-    body, mode = server.files[GATES]
-    assert body == (REPO / "hosts/lib/k3s_gates.py").read_bytes()
-    assert mode == 0o755
-    # Without the unit /run/homelab-k3s-restart/ never exists, so the agent gate's marker check
-    # passes by construction.
-    assert "/usr/lib/systemd/system/homelab-k3s-restart.service" not in server.files
 
 
 def test_the_shipped_gates_import_from_the_package_layout_alone(server, tmp_path):

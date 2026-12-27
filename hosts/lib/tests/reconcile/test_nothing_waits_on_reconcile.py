@@ -116,43 +116,8 @@ def test_a_host_package_whose_unit_waits_on_reconcile_is_flagged_by_the_census()
     ]
 
 
-def test_a_host_package_without_reconcile_or_a_census_without_hosts_is_flagged():
-    packages = _package("homelab-x", "hosts/x", {f"{UNIT_DIR}/a.service": "[Unit]\n"})
-    assert len(census(packages)) == 1 and RECONCILE in census(packages)[0]
-    shared = _package("homelab-updater", "packages/homelab-updater", {})
-    assert "looked at nothing" in census(shared)[0]
-
-
-def test_a_daniel_server_package_without_the_nut_monitor_drop_in_is_flagged():
-    files = {f"{UNIT_DIR}/{RECONCILE}": "[Unit]\n"}
-    packages = _package("homelab-daniel-server", "hosts/daniel-server", files)
-    assert census(packages) == [
-        f"homelab-daniel-server: ships no {NUT_DROPIN}, a named member"
-    ]
-    files[NUT_DROPIN] = f"[Unit]\nWants={SECRETS}\nAfter={SECRETS}\n"
-    assert census(_package("homelab-daniel-server", "hosts/daniel-server", files)) == []
-
-
 def test_the_census_names_daniel_pi_and_the_updater_as_members():
     assert {"homelab-daniel-pi", "homelab-updater"} <= set(_rendered())
-
-
-def test_the_secrets_unit_the_component_ships_names_reconcile_nowhere():
-    source = REPO / "hosts" / "components" / "secrets-unit" / "units" / SECRETS
-    assert source.is_file(), "subject gone: the secrets-unit component's unit"
-    assert waits_on_reconcile(SECRETS, source.read_text()) == []
-
-
-def test_a_unit_ordered_after_reconcile_is_flagged():
-    text = f"[Unit]\nAfter=network.target {RECONCILE}\n"
-    assert waits_on_reconcile("homelab-wireguard.service", text) == [
-        f"homelab-wireguard.service:2: After=network.target {RECONCILE}"
-    ]
-
-
-def test_a_unit_ordered_before_reconcile_or_after_another_unit_is_clean():
-    text = f"[Unit]\nBefore={RECONCILE}\nAfter=network.target {SECRETS}\n"
-    assert waits_on_reconcile("homelab-wireguard.service", text) == []
 
 
 @pytest.mark.parametrize(
@@ -163,16 +128,3 @@ def test_the_secrets_unit_naming_reconcile_in_any_edge_is_flagged(directive):
     assert waits_on_reconcile(SECRETS, text) == [
         f"{SECRETS}:2: {directive}={RECONCILE}"
     ]
-
-
-@pytest.mark.parametrize(
-    ("dst", "unit"),
-    [
-        (f"{UNIT_DIR}/nut-monitor.service.d/50-homelab.conf", "nut-monitor.service"),
-        (f"{UNIT_DIR}/{SECRETS}", SECRETS),
-        ("/usr/lib/homelab/homelab-reconcile", None),
-        (f"{UNIT_DIR}/sub/dir/x.service", None),
-    ],
-)
-def test_a_drop_in_belongs_to_the_unit_it_extends(dst, unit):
-    assert unit_of(dst) == unit

@@ -6,9 +6,7 @@ this module and calls `main(<command>, <args>)`. The stub reads the host it fake
 to `$STUB_STATE/calls.marshal`: the argv, and whether dpkg's frontend lock was free at that
 moment. `Node` in `_reconcile_host.py` owns both files' format.
 
-A reconcile run makes about 800 calls, so the module's top-level imports skip `json` and
-`fnmatch`, which pull in `re`, and `pathlib`. A handler that needs one imports it itself.
-`hosts/lib/tests/reconcile/test_reconcile_stub_imports.py` holds this.
+A run makes about 800 calls, so a handler imports `json`, `fnmatch` or `pathlib` itself.
 
 State keys:
     host: what `hostname` prints.
@@ -130,8 +128,6 @@ def systemctl(state: dict, args: list[str]) -> int:
     units = state["units"]
     if verb == "show":
         return _show(units, rest, state["fail"])
-    if verb == "list-units":
-        return _list_units(units, rest)
     if verb == "reset-failed":
         return _reset_failed(units, rest)
     if verb == "daemon-reload":
@@ -192,20 +188,6 @@ def _reset_failed(units: dict, names: list[str]) -> int:
     return code
 
 
-def _list_units(units: dict, args: list[str]) -> int:
-    """The loaded units matching the glob whose active state is in `--state=`, one per line."""
-    (states,) = [
-        a.removeprefix("--state=").split(",") for a in args if a.startswith("--state=")
-    ]
-    import fnmatch
-
-    (pattern,) = [a for a in args if not a.startswith("--")]
-    for name, known in sorted(units.items()):
-        if fnmatch.fnmatch(name, pattern) and known["active"] in states:
-            print(f"{name} loaded {known['active']} running")
-    return 0
-
-
 def _effects(state: dict, call: str) -> None:
     import json
     from pathlib import Path
@@ -230,10 +212,7 @@ def _show(units: dict, args: list[str], fail: list[str]) -> int:
     if "--value" in names:
         (unit,) = [name for name in names if name != "--value"]
         known = units.get(unit)
-        if "InvocationID" in args:
-            print(known.get("invocation", "inv0") if known else "")
-        else:
-            print(known["load"] if known else "not-found")
+        print(known.get("invocation", "inv0") if known else "")
         return 0
     import fnmatch
 

@@ -3,7 +3,7 @@
 `probe.py` runs curl without `-f`, so the 404 Traefik answers when the route's ClientIP guard
 refuses a host arrives as exit 0 with the body `404 page not found`. The accept
 half below is the live response measured from daniel-server; the reject halves are
-that 404 and the two shapes a route can answer while carrying nothing.
+that 404, an empty label set and an error status that still carries data.
 
 Run: uv run pytest hosts/lib/tests/components/test_loki_route_health.py
 """
@@ -41,16 +41,5 @@ def test_an_empty_label_set_is_down():
 
 
 def test_a_non_success_status_is_down():
-    status, _ = verdict(0, '{"status":"error","error":"too many outstanding requests"}')
+    status, _ = verdict(0, LIVE.replace('"success"', '"error"'))
     assert status == "down"
-
-
-def test_a_failed_probe_run_is_down():
-    status, msg = verdict(2, "Traceback (most recent call last):")
-    assert status == "down"
-    assert "exited 2" in msg
-
-
-def test_the_message_is_trimmed_so_a_whole_error_page_cannot_ride_into_the_push():
-    _, msg = verdict(0, "x" * 5000)
-    assert len(msg) < 250

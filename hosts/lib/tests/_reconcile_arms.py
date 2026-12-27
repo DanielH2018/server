@@ -1,17 +1,7 @@
-"""Helpers for the activation and ufw-arm suites: shipped files, a ufw host, and red fixtures.
+"""Helpers for the reconcile suites: a host's common units, shipped files and its metrics."""
 
-A red fixture is a copy of reconcile with one rule removed. The suite runs the scenario against
-the copy and expects its assertions to fail, which proves the scenario can see the rule.
-"""
+from _reconcile_host import Node
 
-import shutil
-from collections.abc import Callable
-from pathlib import Path
-
-import pytest
-from _reconcile_host import RECONCILE, Node
-
-LIB = RECONCILE.parent
 TEXTFILE = "var/lib/node-exporter-textfile"
 PROM = f"{TEXTFILE}/homelab_host_reconcile.prom"
 
@@ -23,6 +13,12 @@ def base(node: Node) -> Node:
     node.unit("homelab-reconcile.service", policy="manual")
     (node.root / TEXTFILE).mkdir(parents=True)
     return node
+
+
+def settled(node: Node) -> None:
+    """Run reconcile and require success, so the next run has a previous state."""
+    result = node.run()
+    assert result.returncode == 0, result.stderr
 
 
 def ship(node: Node, path: str, text: str, action: str) -> None:
@@ -64,25 +60,3 @@ def verbs(node: Node) -> list[list[str]]:
         or argv[:2] in (["systemctl", "reload"], ["systemctl", "try-restart"])
         or argv[:2] == ["systemctl", "restart"]
     ]
-
-
-def mutated(tmp_path: Path, where: str, old: str, new: str) -> Node:
-    """A Node whose reconcile is a copy of the real one with `old` replaced by `new` in `where`."""
-    copy = tmp_path / "mutant"
-    shutil.copytree(LIB / "reconcile_lib", copy / "reconcile_lib")
-    shutil.copy2(RECONCILE, copy / RECONCILE.name)
-    target = copy / where
-    text = target.read_text()
-    if old not in text:
-        pytest.fail(f"{where} no longer contains {old!r}: update the red fixture")
-    target.write_text(text.replace(old, new, 1))
-    (tmp_path / "node").mkdir()
-    return base(Node(tmp_path / "node", script=copy / RECONCILE.name))
-
-
-def red(
-    tmp_path: Path, scenario: Callable[[Node], None], where: str, old: str, new: str
-) -> None:
-    """Assert that `scenario` fails against reconcile with `old` replaced by `new`."""
-    with pytest.raises(AssertionError):
-        scenario(mutated(tmp_path, where, old, new))

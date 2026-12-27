@@ -623,7 +623,7 @@ journalctl -u deploy-ui --since -30d | grep -cE 'request method=GET path=/ |requ
 ```
 
 journald on daniel-box is capped at 1G (`SystemMaxUse`,
-`hosts/lib/tests/host_baselines/test_pi_sshd_apt_and_tuning.py::test_journald_and_limits_ship_as_drop_ins`), which held entries back to
+`hosts/components/host-tuning/templates/50-homelab-journald.conf`), which held entries back to
 2026-07-31 on 2026-09-30, so a 30-day window fits. `hosts/components/deploy-ui/files/deploy_ui.py:request_line`
 formats the line with `logfmt` from `host_lib`, so a path holding a space or a quote is quoted
 rather than split. The component installs `host_lib.py` beside the daemon for it. The `user`

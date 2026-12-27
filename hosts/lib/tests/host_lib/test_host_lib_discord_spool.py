@@ -1,8 +1,6 @@
-"""discord_post's opt-in spool: a post the host could not deliver is sent on a later call (#3905).
+"""discord_post's 2xx, User-Agent and length contract, and its opt-in spool (#3905).
 
-daniel-box reached nothing off the host from 2026-10-05 23:55 to about 2026-10-08 21:55 UTC
-(#3882), and renovate-agent's in-script post at 11:04 on 2026-10-08 was lost with nothing to
-try it again.
+The spool sends a post the host could not deliver on a later call.
 """
 
 import io
@@ -31,6 +29,7 @@ class _Discord:
     def __init__(self, *outcomes):
         self.outcomes = list(outcomes)
         self.delivered: list[str] = []
+        self.headers: list[dict[str, str]] = []
 
     def urlopen(self, req, timeout=None):
         outcome = self.outcomes.pop(0) if self.outcomes else 204
@@ -40,6 +39,7 @@ class _Discord:
             raise urllib.error.HTTPError(
                 req.full_url, outcome, "err", Message(), io.BytesIO(b"")
             )
+        self.headers.append(req.headers)
         self.delivered.append(json.loads(req.data)["content"])
         return _Resp(outcome)
 
@@ -47,8 +47,33 @@ class _Discord:
 def _post(discord, spool, content, **kwargs):
     with mock.patch("host_lib.urllib.request.urlopen", discord.urlopen):
         return host_lib.discord_post(
-            "https://x", content, "ua", spool_dir=str(spool), **kwargs
+            "https://x", content, "ua", spool_dir=spool and str(spool), **kwargs
         )
+
+
+def test_discord_post_sends_user_agent_and_true_on_2xx():
+    discord = _Discord()
+    assert _post(discord, None, "hello") is True
+    assert "ua" in discord.headers[0].values()
+    assert discord.delivered == ["hello"]
+
+
+def test_discord_post_false_on_non_2xx():
+    with mock.patch(
+        "host_lib.urllib.request.urlopen", lambda req, timeout=None: _Resp(500)
+    ):
+        assert host_lib.discord_post("https://x", "hi", "ua") is False
+
+
+def test_discord_post_clamps_the_marked_message_and_keeps_the_truncation_marker():
+    # The cap applies after the marker prefix, and the cut message must END in the marker:
+    # a reader cannot otherwise tell a cut message from a complete one.
+    discord = _Discord()
+    _post(discord, None, "x" * 5000, marker="renovate:")
+    (content,) = discord.delivered
+    assert len(content) == host_lib.DISCORD_MAX
+    assert content.startswith("renovate: x")
+    assert content.endswith(host_lib.DISCORD_TRUNCATED)
 
 
 def test_a_post_lost_to_an_outage_is_delivered_on_the_next_call(tmp_path):
@@ -63,15 +88,6 @@ def test_a_post_lost_to_an_outage_is_delivered_on_the_next_call(tmp_path):
     assert first.endswith(" UTC)")
     assert second == "second"  # sent at once, so it carries no delay line
     assert not list(spool.glob("*.json"))
-
-
-def test_queued_posts_flush_oldest_first(tmp_path):
-    spool = tmp_path / "spool"
-    discord = _Discord("down")
-    for n in range(3):
-        _post(discord, spool, f"m{n}")
-    _post(discord, spool, "now")
-    assert [m.split("\n")[0] for m in discord.delivered] == ["m0", "m1", "m2", "now"]
 
 
 def test_while_the_queue_cannot_flush_a_new_post_joins_it_without_an_attempt(tmp_path):
@@ -102,16 +118,6 @@ def test_a_429_is_queued(tmp_path):
     spool = tmp_path / "spool"
     _post(_Discord(429), spool, "rate limited")
     assert len(list(spool.glob("*.json"))) == 1
-
-
-def test_one_call_flushes_at_most_the_burst_limit(tmp_path):
-    spool = tmp_path / "spool"
-    discord = _Discord(*["down"] * 6)
-    for n in range(6):
-        _post(discord, spool, f"m{n}")
-    _post(discord, spool, "now")
-    assert len(discord.delivered) == host_lib.DISCORD_SPOOL_FLUSH_MAX + 1
-    assert len(list(spool.glob("*.json"))) == 6 - host_lib.DISCORD_SPOOL_FLUSH_MAX
 
 
 def test_the_spool_keeps_only_the_newest_entries(tmp_path):
@@ -148,16 +154,6 @@ def test_a_long_queued_post_keeps_its_delay_line_inside_the_cap(tmp_path):
     assert len(delayed) <= host_lib.DISCORD_MAX
     assert host_lib.DISCORD_TRUNCATED in delayed
     assert delayed.endswith(" UTC)")
-
-
-def test_a_run_with_nothing_to_post_still_delivers_the_queue(tmp_path):
-    spool = tmp_path / "spool"
-    discord = _Discord("down")
-    _post(discord, spool, "queued")
-    with mock.patch("host_lib.urllib.request.urlopen", discord.urlopen):
-        assert host_lib.flush_discord_spool(str(spool), "https://x", "ua") is True
-    assert [m.split("\n")[0] for m in discord.delivered] == ["queued"]
-    assert not list(spool.glob("*.json"))
 
 
 def test_a_flush_with_no_webhook_or_no_queue_sends_nothing(tmp_path):

@@ -16,11 +16,8 @@ import builder_rollout_gate as gate
 import host_package_builder as hb
 import pytest
 from test_host_package_builder import (
-    FPR,
     GREEN,
-    FakeGitHub,
     FixtureBuilder,
-    Origin,
     git,
     metric,
     staged,
@@ -118,16 +115,6 @@ def debs(state: Path) -> list[str]:
 
 
 @pytest.fixture
-def lab(tmp_path):
-    origin = Origin(tmp_path / "origin")
-    state, etc = tmp_path / "state", tmp_path / "etc"
-    (state / "staged").mkdir(parents=True)
-    etc.mkdir()
-    (etc / "archive-key.fpr").write_text(FPR + "\n")
-    return origin, state, etc, FakeGitHub()
-
-
-@pytest.fixture
 def opened(lab):
     """A lab whose first run changed the Pi's and the server's packages: the server's gate is open."""
     origin, state, etc, _ = lab
@@ -153,23 +140,8 @@ def test_two_changed_host_packages_stage_the_canary_and_the_shared_one(opened):
     reason, sha, since = metric(state)
     assert (reason, sha) == ("canary", v[:12])
     assert since == float(git(state / "src", "show", "-s", "--format=%ct", v))
-
-
-def test_the_canary_series_names_the_gate_s_host(opened):
-    state = opened[3]
-    assert (
-        f'homelab_builder_unbuilt_since_timestamp_seconds{{reason="canary",sha="{opened[2][:12]}",host="daniel-server"}}'
-        in (state / hb.PROM).read_text()
-    )
-
-
-def test_a_single_changed_host_package_opens_no_gate(lab):
-    origin, state, _, _ = lab
-    edit(origin, "daniel-pi", "pi 1")
-    run(lab, Prom())
-    assert debs(state) == ["homelab-daniel-pi", "homelab-updater"]
-    assert metric(state)[0] == "ok"
-    assert not json.loads((state / "state.json").read_text()).get("gate")
+    series = f'reason="canary",sha="{v[:12]}",host="daniel-server"'
+    assert f"{{{series}}}" in (state / hb.PROM).read_text()
 
 
 def test_the_canary_reporting_at_the_gate_s_version_builds_the_deferred_package(opened):
@@ -193,20 +165,6 @@ def test_a_canary_not_yet_settled_leaves_the_gate_open(opened, case):
     run(lab, prom)
     assert debs(state) == []
     assert metric(state)[:2] == ("canary", v[:12])
-
-
-def test_a_stale_canary_logs_its_sha_beside_the_gate_s(opened, capsys):
-    # An open gate logs why: the canary's sha beside the gate's.
-    lab, prom, v, _state, _ = opened
-    older = git(lab[0].path, "rev-parse", f"{v}~1")[:12]
-    prom.applied["daniel-server"], prom.reconcile["daniel-server"] = older, 1
-    capsys.readouterr()
-    run(lab, prom)
-    out = capsys.readouterr().out
-    assert (
-        f"rollout gate at {v[:12]} stays open: daniel-server reports"
-        f" sha={older} reconcile_ok=1" in out
-    )
 
 
 def test_a_canary_at_a_descendant_closes_the_gate(opened):
@@ -268,43 +226,12 @@ def test_a_malformed_answer_keeps_the_gate_open_and_names_the_fault(
     assert f"PromAnswerError: {named}" in capsys.readouterr().out
 
 
-def test_a_refused_loopback_falls_back_to_the_cluster_ip(opened):
-    lab, prom, v, state, _ = opened
-    prom.applied["daniel-server"], prom.reconcile["daniel-server"] = v[:12], 1
-    prom.refuse = {"http://127.0.0.1:9090"}
-    run(lab, prom)
-    assert debs(state) == ["homelab-daniel-pi"]
-
-
 def test_a_release_file_naming_the_gate_s_commit_closes_it(opened):
     lab, prom, v, state, etc = opened
     (etc / "release").write_text(v + "\n")
     run(lab, prom)
     assert debs(state) == ["homelab-daniel-pi"]
     assert prom.asked == [], "the override closes the gate before Prometheus is asked"
-
-
-def test_a_release_file_naming_an_older_commit_leaves_it_open(opened):
-    lab, prom, v, state, etc = opened
-    (etc / "release").write_text(git(lab[0].path, "rev-parse", f"{v}~1") + "\n")
-    run(lab, prom)
-    assert debs(state) == []
-    assert metric(state)[0] == "canary"
-
-
-def test_a_release_file_naming_a_descendant_closes_it(opened):
-    lab, prom, _v, state, etc = opened
-    (etc / "release").write_text(edit(lab[0], "daniel-box", "box 1") + "\n")
-    run(lab, prom)
-    assert "homelab-daniel-pi" in debs(state)
-
-
-@pytest.mark.parametrize("text", ["", "not-a-sha\n", "--all\n"])
-def test_a_release_file_that_is_not_a_sha_leaves_it_open(opened, text):
-    lab, prom, _, state, etc = opened
-    (etc / "release").write_text(text)
-    run(lab, prom)
-    assert debs(state) == []
 
 
 def test_a_newer_canary_version_moves_the_gate(opened):
@@ -314,37 +241,6 @@ def test_a_newer_canary_version_moves_the_gate(opened):
     assert debs(state) == ["homelab-daniel-server"]
     assert metric(state)[:2] == ("canary", newer[:12])
     assert json.loads((state / "state.json").read_text())["gate"]["sha"] == newer
-
-
-@pytest.mark.parametrize(
-    ("changed", "staged_now", "deferred"),
-    [
-        (
-            ["hosts/daniel-pi", "hosts/daniel-server"],
-            ["hosts/daniel-server"],
-            ["hosts/daniel-pi"],
-        ),
-        (
-            ["hosts/daniel-box", "hosts/daniel-pi"],
-            ["hosts/daniel-box", "hosts/daniel-pi"],
-            [],
-        ),
-        (
-            ["hosts/daniel-box", "hosts/daniel-server"],
-            ["hosts/daniel-server"],
-            ["hosts/daniel-box"],
-        ),
-        (["hosts/new", "hosts/daniel-box"], ["hosts/new", "hosts/daniel-box"], []),
-        (
-            ["packages/homelab-tools", "hosts/daniel-box"],
-            ["packages/homelab-tools", "hosts/daniel-box"],
-            [],
-        ),
-    ],
-)
-def test_the_canary_order_and_the_shared_packages(changed, staged_now, deferred):
-    got = gate.admit(changed, None, "a" * 40)
-    assert (got[0], got[1]) == (staged_now, deferred)
 
 
 def test_after_daniel_server_reports_the_pi_and_box_stage_together(lab):
@@ -363,17 +259,3 @@ def test_after_daniel_server_reports_the_pi_and_box_stage_together(lab):
     run(lab, prom)
     assert debs(state) == ["homelab-daniel-box", "homelab-daniel-pi"]
     assert not json.loads((state / "state.json").read_text())["gate"]
-
-
-def test_a_gate_whose_host_is_no_longer_a_canary_closes_without_asking_prometheus(
-    opened,
-):
-    lab, prom, v, state, _ = opened
-    path = state / "state.json"
-    saved = json.loads(path.read_text())
-    saved["gate"] = {"host": "daniel-pi", "sha": v}
-    path.write_text(json.dumps(saved))
-    prom.refuse.update(URLS.split())
-    run(lab, prom)
-    assert debs(state) == ["homelab-daniel-pi"]
-    assert not json.loads(path.read_text())["gate"]

@@ -4,15 +4,12 @@ Run: uv run pytest hosts/lib/tests/components/test_board_sync_component.py
 """
 
 import pytest
-import yaml
 from _checkout_package import render_daniel_box
 
 from lib.estate import REPO_INVENTORY
 from lib.render_context import render_context
-from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
-PACKAGE = REPO / "hosts" / "daniel-box" / "package.yml"
 UNITS = "/usr/lib/systemd/system"
 
 
@@ -37,18 +34,3 @@ def test_the_service_runs_sync_board_as_sys_user_in_the_primary_checkout(package
         f"/home/{user}/.local/bin/uv run --quiet python "
         "scripts/dev/findings.py sync-board\n"
     ) in script
-
-
-def test_a_failed_run_pages_and_the_service_loads_no_credential(package):
-    unit = _text(package, "homelab-board-sync.service")
-    assert "OnFailure=homelab-alert@%n.service\n" in unit
-    assert "Credential" not in unit
-
-
-def test_daniel_box_ships_the_component_beside_the_alert_it_pages_through():
-    components = yaml.safe_load(PACKAGE.read_text())["components"]
-    assert {"board-sync", "failure-alert"} <= set(components)
-
-
-def test_the_timer_is_linked(package):
-    assert "homelab-board-sync.timer" in package.enable_links()

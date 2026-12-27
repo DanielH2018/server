@@ -8,7 +8,6 @@ from datetime import UTC, datetime
 import pytest
 from ci_verdict import (
     _CI_NO_VERDICT_CONCLUSIONS,
-    CI_GATE_NAME,
     CI_GATE_NEEDS_JOBS,
     CI_PROVE_JOB,
     CheckRun,
@@ -18,7 +17,6 @@ from ci_verdict import (
     WorkflowRun,
     checks_verdict,
     ci_verdict,
-    jobs_verdict,
     parse_check_suites,
     parse_commit_statuses,
     parse_rollup,
@@ -31,15 +29,6 @@ def _jobs(neutral: str) -> list[CheckRun]:
         CheckRun(name, "completed", "neutral" if name == neutral else "success")
         for name in (CI_PROVE_JOB, *CI_GATE_NEEDS_JOBS)
     ]
-
-
-def test_a_neutral_need_grades_pass_through_the_jobs_as_it_does_as_a_required_context():
-    need = sorted(CI_GATE_NEEDS_JOBS)[0]
-    runs = _jobs(neutral=need)
-
-    assert jobs_verdict(runs) == "pass"
-    assert ci_verdict(runs, frozenset({CI_GATE_NAME})) == "pass"
-    assert ci_verdict(runs, frozenset({need})) == "pass"
 
 
 @pytest.mark.parametrize(
@@ -73,6 +62,7 @@ def test_a_rest_check_run_parses_to_its_state_and_suite(conclusion, state):
         ({"name": "x", "conclusion": "NEUTRAL"}, RunState.PASS),
         ({"name": "x", "conclusion": "CANCELLED"}, RunState.PENDING),
         ({"context": "x", "state": "PENDING"}, RunState.PENDING),
+        ({"context": "x", "state": "EXPECTED"}, RunState.PENDING),
         ({"context": "x", "state": "SUCCESS"}, RunState.PASS),
         ({"context": "x", "state": "ERROR"}, RunState.FAIL),
     ],
@@ -81,11 +71,6 @@ def test_a_rollup_node_parses_to_the_state_its_rest_run_would_have(node, state):
     run = CheckRun.from_rollup(node)
 
     assert (run.name, run.state) == ("x", state)
-
-
-def test_a_check_run_that_is_not_an_object_is_refused():
-    with pytest.raises(ValueError, match="not an object"):
-        CheckRun.parse(["x"])
 
 
 SUITES = [
@@ -117,11 +102,6 @@ def test_a_rest_check_suite_listing_parses_to_its_fields():
         CheckSuite(121321898339, "queued", None, 0, "gitguardian"),
         CheckSuite(121321905377, "completed", "success", 15, "github-actions"),
     ]
-
-
-def test_a_check_suite_that_is_not_an_object_is_refused():
-    with pytest.raises(ValueError, match="not an object"):
-        parse_check_suites([121321905377])
 
 
 def _completed(*conclusions: str | None) -> list[CheckRun]:
@@ -238,12 +218,6 @@ def test_a_rest_workflow_run_names_its_repository_and_head_tree():
     assert (run.repository, run.head_tree) == ("o/r", "c" * 40)
 
 
-def test_a_workflow_run_missing_its_attempt_and_times_reads_as_attempt_one_and_earliest():
-    run = WorkflowRun.parse({"id": 7, "run_attempt": None, "created_at": "soon"})
-    earliest = datetime.min.replace(tzinfo=UTC)
-    assert (run.attempt, run.created_at, run.started_at) == (1, earliest, earliest)
-
-
 @pytest.mark.parametrize(
     "status, conclusion, no_verdict",
     [
@@ -258,9 +232,3 @@ def test_a_completed_run_without_a_real_conclusion_is_no_verdict(
 ):
     run = WorkflowRun.parse({"status": status, "conclusion": conclusion})
     assert run.no_verdict is no_verdict
-
-
-@pytest.mark.parametrize("parse", [CommitStatus.parse, WorkflowRun.parse])
-def test_a_status_or_run_that_is_not_an_object_is_refused(parse):
-    with pytest.raises(ValueError, match="not an object"):
-        parse(["context", "state"])

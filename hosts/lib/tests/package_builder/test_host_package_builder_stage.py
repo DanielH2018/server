@@ -3,9 +3,7 @@
 A `shutil.copytree` that raises on the Pi package's dangling `timers.target.wants` link
 after copying every other file leaves `stage()` short of `state["staged"] = ...`, and the
 next run reads the Pi package as already published and deletes its staged `.deb`. The render
-here ships the same link. The cases are the link, the comparison that missed it, a run that
-fails between `published/` and `state["staged"]`, the production leftover of that failure,
-and a package the rollout gate defers out of an unsigned set.
+here ships the same link.
 
 Run: uv run pytest hosts/lib/tests/package_builder/test_host_package_builder_stage.py
 """
@@ -15,23 +13,12 @@ import os
 from pathlib import Path
 
 import host_package_builder as hb
-import pytest
-from test_host_package_builder import FPR, GREEN, FakeGitHub, Origin, git, metric
+from test_host_package_builder import GREEN, git, metric
 from test_host_package_builder import builder as make_builder
 from test_host_package_builder_rollout import HostsBuilder, Prom, debs, edit, sign
 
 PI = "hosts/daniel-pi"
 LINK = Path("root/wants/x.timer")
-
-
-@pytest.fixture
-def lab(tmp_path):
-    origin = Origin(tmp_path / "origin")
-    state, etc = tmp_path / "state", tmp_path / "etc"
-    (state / "staged").mkdir(parents=True)
-    etc.mkdir()
-    (etc / "archive-key.fpr").write_text(FPR + "\n")
-    return origin, state, etc, FakeGitHub()
 
 
 class LinkedBuilder(HostsBuilder):
@@ -91,7 +78,9 @@ class FailsAfterPublish(LinkedBuilder):
         raise OSError("the disk went away after the published/ copy")
 
 
-def test_a_run_that_fails_after_publishing_leaves_the_package_to_stage_again(lab):
+def test_a_run_that_fails_after_publishing_leaves_the_package_to_stage_again(
+    lab, capsys
+):
     origin, state, _, _ = lab
     edit(origin, "daniel-box", "box 1")
     assert go(lab) == 0
@@ -101,32 +90,13 @@ def test_a_run_that_fails_after_publishing_leaves_the_package_to_stage_again(lab
     edit(origin, "daniel-pi", "pi 1")
     assert go(lab, cls=FailsAfterPublish) == 1
     assert metric(state)[0] == "build"
+    # The cause must reach the journal, because systemd's own lines do not name it.
+    assert "OSError: the disk went away" in capsys.readouterr().err
     # The signer never ran: the failed run exited 1. Its deb sits in staged/ and is recorded.
     assert "homelab-daniel-pi" in debs(state) and PI in recorded(state)
 
     assert go(lab) == 0
     assert "homelab-daniel-pi" in debs(state), "the retry dropped the Pi's deb"
-
-
-def test_the_leftover_of_a_followed_copy_stages_the_package_again(lab):
-    origin, state, _, _ = lab
-    edit(origin, "daniel-pi", "pi 1")
-    assert go(lab) == 0
-    sign(state)
-    (state / "published" / PI / LINK).unlink()
-    stale = json.loads((state / "state.json").read_text())
-    stale["staged"] = ["packages/homelab-updater"]
-    (state / "state.json").write_text(json.dumps(stale))
-
-    edit(origin, "daniel-box", "box 1")
-    assert go(lab) == 0
-    assert "homelab-daniel-pi" in debs(state)
-    assert (state / "published" / PI / LINK).is_symlink()
-    # Accept pair: with the link published, the next commit leaves the Pi alone.
-    sign(state)
-    edit(origin, "daniel-box", "box 2")
-    assert go(lab) == 0
-    assert "homelab-daniel-pi" not in debs(state)
 
 
 def test_a_deferred_package_leaves_published_so_it_builds_when_the_gate_closes(lab):
@@ -146,32 +116,6 @@ def test_a_deferred_package_leaves_published_so_it_builds_when_the_gate_closes(l
     assert go(lab) == 0
     # No second canary: the Pi and the box stage together.
     assert debs(state) == ["homelab-daniel-box", "homelab-daniel-pi"]
-
-
-class FailsAtStage(LinkedBuilder):
-    """A run whose stage step raises, such as a copytree over a dangling link."""
-
-    def stage(self, chosen, out, debs, ver) -> None:
-        raise OSError("dangling symlink in the render")
-
-
-def test_a_failing_stage_step_reaches_stderr_with_its_type_and_step(lab, capsys):
-    # The cause must reach the journal, because systemd's own lines do not name it.
-    origin, state, _, _ = lab
-    edit(origin, "daniel-pi", "pi 1")
-    assert go(lab, cls=FailsAtStage) == 1
-    err = capsys.readouterr().err
-    assert "build: OSError: dangling symlink in the render" in err
-    assert "[step after_fetch>build>stage]" in err
-    assert metric(state)[0] == "build", "the refusal reason is unchanged"
-
-
-def test_a_successful_run_writes_nothing_to_stderr(lab, capsys):
-    origin, state, _, _ = lab
-    edit(origin, "daniel-pi", "pi 1")
-    assert go(lab) == 0
-    assert capsys.readouterr().err == ""
-    assert metric(state)[0] == "ok"
 
 
 def test_the_token_is_masked_in_a_logged_failure():

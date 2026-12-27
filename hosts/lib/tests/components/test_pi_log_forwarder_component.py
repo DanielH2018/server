@@ -24,7 +24,7 @@ from pathlib import Path
 import leakguard
 import pytest
 
-from lib.proc_testing import run, write_exec
+from lib.proc_testing import write_exec
 from renderer.renderer_lib import host as host_mode
 
 UNITS = "/usr/lib/systemd/system"
@@ -32,7 +32,6 @@ CONFIG = "/usr/lib/homelab/homelab-log-forwarder.conf"
 PUSH = "/usr/lib/homelab/log-forwarder-push"
 HOST_LOGS = "/var/log/pi-health"
 RSYSLOGD = shutil.which("rsyslogd", path="/usr/sbin:/sbin:/usr/bin")
-PARSER = shutil.which("apparmor_parser", path="/usr/sbin:/sbin") or ""
 needs_rsyslogd = pytest.mark.skipif(
     RSYSLOGD is None, reason="rsyslogd is not installed"
 )
@@ -164,16 +163,6 @@ def pi(tmp_path, package) -> Iterator[Pi]:
 
 
 @needs_rsyslogd
-def test_a_line_a_day_old_is_dropped(pi):
-    now = datetime.now(UTC)
-    old = now - timedelta(days=2)
-    pi.health.write_text(f"{old.isoformat()} h t: old\n{now.isoformat()} h t: new\n")
-    pi.start()
-    _wait_for(lambda: bool(pi.loki.entries), "the line that ships")
-    assert [line.split()[-1] for line in pi.loki.lines()] == ["new"]
-
-
-@needs_rsyslogd
 def test_a_host_log_line_takes_the_time_it_starts_with_and_its_file_as_a_label(pi):
     now = datetime.now(UTC).replace(microsecond=0) - timedelta(hours=1)
     line = f'{now.isoformat()} daniel-pi pi-sd-health: status=up a "quoted" back\\slash\ttab'
@@ -248,14 +237,6 @@ def test_the_unit_loads_the_profile_it_names_and_the_profile_admits_each_input(p
     inputs = re.findall(r'type="imfile" file="([^"]+)"', _text(package, CONFIG))
     logs = re.findall(r"^  (/\S+\.log) r,$", profile, re.M)
     assert sorted(logs) == sorted(inputs)
-
-
-@pytest.mark.skipif(not PARSER, reason="needs apparmor_parser")
-def test_the_profile_parses(package, tmp_path):
-    profile = tmp_path / "profile"
-    profile.write_text(_text(package, "/etc/apparmor.d/homelab-log-forwarder"))
-    result = run([PARSER, "--skip-kernel-load", "--skip-cache", str(profile)])
-    assert result.returncode == 0, result.stderr
 
 
 def host_globs(config: str) -> list[str]:

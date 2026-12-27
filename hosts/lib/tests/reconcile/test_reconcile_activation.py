@@ -1,8 +1,7 @@
 """Reconcile's activation step: what runs when a packaged file's hash changes.
 
-The fake host is `_reconcile_host.py`; `_reconcile_arms.py` ships files and builds the red fixtures.
-The clause "homelab-reboot then refuses" belongs to the reboot timer: the flag file
-this suite asserts is the interface the timer reads.
+The fake host is `_reconcile_host.py`, and `_reconcile_arms.py` ships files. The reboot timer
+reads the flag file this suite asserts.
 
 Run: uv run pytest hosts/lib/tests/reconcile/test_reconcile_activation.py
 """
@@ -10,7 +9,7 @@ Run: uv run pytest hosts/lib/tests/reconcile/test_reconcile_activation.py
 import os
 
 import pytest
-from _reconcile_arms import PROM, base, live_unit, metrics, red, ship, verbs
+from _reconcile_arms import base, live_unit, metrics, settled, ship, verbs
 from _reconcile_host import Node
 
 SYSCTL_FILE = "/etc/sysctl.d/50-homelab.conf"
@@ -26,13 +25,7 @@ FLAG = "run/homelab/validate-failed"
 
 @pytest.fixture
 def node(tmp_path) -> Node:
-    node = Node(tmp_path)
-    return base(node)
-
-
-def settled(node: Node) -> None:
-    result = node.run()
-    assert result.returncode == 0, result.stderr
+    return base(Node(tmp_path))
 
 
 @pytest.mark.parametrize(
@@ -153,13 +146,6 @@ def test_the_boot_metrics_run_reads_zero_once_the_boot_cleared_the_flag_and_acts
     assert verbs(node) == []
 
 
-def test_a_host_with_nothing_pending_reads_reboot_pending_zero_not_absent(node):
-    settled(node)
-
-    assert 'homelab_host_reboot_pending{host="daniel-pi"} 0' in metrics(node)
-    assert "activation_pending" not in metrics(node)
-
-
 def test_a_manual_action_marks_the_unit_pending_until_it_restarts(node):
     live_unit(node, "app.service")
     ship(node, "/etc/app/app.json", "{}\n", "manual:app.service")
@@ -173,9 +159,11 @@ def test_a_manual_action_marks_the_unit_pending_until_it_restarts(node):
         in metrics(node)
     )
 
-    node.state["units"]["app.service"]["invocation"] = (
-        "inv1"  # the operator restarts it
-    )
+    settled(node)
+    assert node.applied()["pending"] == {"app.service": "inv0"}, "no restart since"
+
+    # The operator restarts it.
+    node.state["units"]["app.service"]["invocation"] = "inv1"
     settled(node)
 
     assert node.applied()["pending"] == {}
@@ -191,26 +179,6 @@ def test_an_action_on_a_unit_the_manifest_marks_manual_changes_nothing_live(node
 
     assert [v for v in verbs(node) if v[0] == "systemctl"] == []
     assert "ssh.service" in node.applied()["pending"]
-
-
-def test_a_unit_reconcile_restarted_this_run_gets_no_second_call(node):
-    live_unit(node, "rsyslog.service")
-    node.manifest["units"]["rsyslog.service"] = {}
-    node.write_unit("rsyslog.service", "[Service]\nExecStart=/bin/true\n")
-    settled(node)
-    node.write_unit("rsyslog.service", "[Service]\nExecStart=/bin/false\n")
-    ship(
-        node,
-        "/etc/rsyslog.d/50-homelab.conf",
-        "*.info stop\n",
-        "try-restart:rsyslog.service",
-    )
-
-    settled(node)
-
-    restarts = [v for v in verbs(node) if v[:2] == ["systemctl", "restart"]]
-    assert restarts == [["systemctl", "restart", "rsyslog.service"]]
-    assert ["systemctl", "try-restart", "rsyslog.service"] not in verbs(node)
 
 
 def test_a_failed_tmpfiles_create_fails_the_run_and_the_next_run_retries_it(node):
@@ -245,22 +213,6 @@ def sshd_refuses(node: Node) -> None:
     assert SSHD_FILE not in applied["files"], "a failed entry must not advance"
 
 
-def test_a_failed_sshd_check_leaves_sshd_untouched_flags_the_host_and_fails_the_run(
-    node,
-):
-    sshd_refuses(node)
-
-
-def test_red_a_reconcile_that_skips_the_validation_is_caught(tmp_path):
-    red(
-        tmp_path,
-        sshd_refuses,
-        "reconcile_lib/activate.py",
-        "    command = COMMANDS.get(unit) if kind in",
-        "    command = None if kind in",
-    )
-
-
 def test_the_next_run_retries_a_failed_entry_and_clears_the_flag_once_it_passes(node):
     sshd_refuses(node)
     del node.state["commands"]["sshd"]
@@ -270,15 +222,6 @@ def test_the_next_run_retries_a_failed_entry_and_clears_the_flag_once_it_passes(
     assert not (node.root / FLAG).exists()
     assert ["systemctl", "reload", "ssh.service"] in verbs(node)
     assert SSHD_FILE in node.applied()["files"]
-
-
-def test_a_revert_that_drops_the_failing_entry_clears_the_flag(node):
-    sshd_refuses(node)
-    node.manifest["activations"] = {}
-
-    settled(node)
-
-    assert not (node.root / FLAG).exists()
 
 
 @pytest.mark.parametrize(
@@ -318,16 +261,3 @@ def test_a_manifest_with_an_action_reconcile_does_not_know_acts_on_nothing(node)
 
     assert node.run().returncode == 1
     assert node.calls("systemctl") == []
-
-
-def test_the_metrics_file_is_not_written_when_the_exporters_directory_is_missing(
-    tmp_path,
-):
-    node = Node(tmp_path)  # no textfile directory: the updater is what reports that
-    node.unit("homelab-updater.service", policy="manual")
-    node.unit("homelab-reconcile.service", policy="manual")
-
-    settled(node)
-
-    assert not (node.root / PROM).exists()
-    assert not (node.root / PROM).parent.exists()

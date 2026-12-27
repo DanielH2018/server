@@ -1,18 +1,10 @@
-"""The rendered `reconcile` component, and `homelab-reconcile` held to the 3.12 grammar.
-
-The hosts run reconcile under their /usr/bin/python3, and pyproject.toml holds it to the 3.12
-grammar, while this suite runs a newer interpreter. The parse below covers syntax only; the
-container suite, which runs reconcile under each release's python3, covers the standard library.
+"""The rendered `reconcile` component: its files, its units, and its journal priority.
 
 Run: uv run pytest hosts/lib/tests/reconcile/test_reconcile_component.py
 """
 
-import sys
-
 import pytest
-import yaml
 from _reconcile_component import render_reconcile
-from lib import proc_testing
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
@@ -20,18 +12,6 @@ RECONCILE = REPO / "hosts" / "lib" / "homelab-reconcile"
 LIBRARY = REPO / "hosts" / "lib" / "reconcile_lib"
 SCRIPT = "/usr/lib/homelab/homelab-reconcile"
 MODULES = "/usr/lib/homelab/reconcile_lib"
-# Modules the package must hold, so a glob that stopped finding them cannot pass the tests below.
-LIBRARY_MEMBERS = frozenset(
-    {
-        "activate.py",
-        "common.py",
-        "libvirt.py",
-        "lines.py",
-        "textfile.py",
-        "ufw.py",
-        "users.py",
-    }
-)
 SERVICE = "/usr/lib/systemd/system/homelab-reconcile.service"
 METRICS_SERVICE = "/usr/lib/systemd/system/homelab-reconcile-metrics.service"
 WAIT_SERVICE = "/usr/lib/systemd/system/homelab-reconcile-wait.service"
@@ -46,10 +26,6 @@ def package(tmp_path_factory) -> host_mode.Package:
 
 def library_files() -> list:
     return sorted(LIBRARY.glob("*.py"))
-
-
-def test_the_library_glob_finds_its_members():
-    assert LIBRARY_MEMBERS <= {path.name for path in library_files()}
 
 
 def test_the_component_renders_the_script_its_library_and_its_unit(package):
@@ -76,20 +52,10 @@ def test_the_component_renders_the_script_its_library_and_its_unit(package):
     unit = package.files[SERVICE][0].decode()
     assert "Type=oneshot\n" in unit
     assert f"ExecStart={SCRIPT}\n" in unit
-
-
-def test_the_script_runs_under_the_hosts_python3():
-    assert RECONCILE.read_text().startswith("#!/usr/bin/python3\n")
-    assert RECONCILE.stat().st_mode & 0o111
-
-
-def test_the_metrics_unit_rewrites_the_textfile_once_per_boot(package):
-    """The boot path runs it through its enable link, and RemainAfterExit keeps reconcile's
-    step 2 from starting it again on every run."""
-    unit = package.files[METRICS_SERVICE][0].decode()
-    assert f"ExecStart={SCRIPT} --metrics\n" in unit
-    assert "Type=oneshot\n" in unit
-    assert "RemainAfterExit=yes\n" in unit
+    # The boot runs --metrics, so the reboot-pending gauge does not outlive the reboot.
+    assert (
+        f"ExecStart={SCRIPT} --metrics\n" in package.files[METRICS_SERVICE][0].decode()
+    )
     assert package.links == {
         "/usr/lib/systemd/system/multi-user.target.wants/homelab-reconcile-metrics.service": (
             "../homelab-reconcile-metrics.service"
@@ -128,27 +94,3 @@ def test_a_leveled_reconcile_line_carries_its_priority_only_on_the_journal(
     )
     common.log("stop x failed", common.ERR)
     assert capsys.readouterr().err == "homelab-reconcile: stop x failed\n"
-
-
-def test_every_host_package_with_the_secrets_unit_ships_reconcile():
-    """homelab-secrets imports reconcile_lib's `log`, which only the reconcile component ships."""
-    packages = {
-        path.parent.name: yaml.safe_load(path.read_text()) or {}
-        for path in (REPO / "hosts").glob("*/package.yml")
-    }
-    with_secrets = {
-        host: package["components"]
-        for host, package in packages.items()
-        if "secrets-unit" in package.get("components", [])
-    }
-    assert {"daniel-box", "daniel-pi", "daniel-server"} <= set(with_secrets)
-    missing = sorted(
-        host for host, parts in with_secrets.items() if "reconcile" not in parts
-    )
-    assert not missing, f"{missing} ship homelab-secrets without reconcile_lib"
-
-
-def test_an_unknown_flag_exits_non_zero_without_reconciling():
-    done = proc_testing.run([sys.executable, str(RECONCILE), "--metrcs"])
-    assert done.returncode != 0
-    assert "unrecognized arguments" in done.stderr

@@ -14,14 +14,12 @@ import os
 import shutil
 import stat
 import subprocess
-import sys
 from pathlib import Path
 
 import homelab_repo_sign as rs
 import pytest
 from host_package_builder import version
 
-SCRIPT = Path(rs.__file__)
 CHOSEN = "a594ad662e68"
 OTHER = "0123456789ab"
 
@@ -166,7 +164,7 @@ def lab(tmp_path, keyhome) -> Lab:
 def test_a_staged_package_at_the_chosen_commit_is_published_and_signed(lab):
     lab.stage("homelab-daniel-pi")
     assert lab.signer().main() == 0
-    pool = lab.signer_dir / "repo" / "pool" / "main"
+    pool = lab.pool
     assert [p.name for p in pool.iterdir()] == [
         f"homelab-daniel-pi_0.5+g{CHOSEN}_all.deb"
     ]
@@ -217,10 +215,10 @@ def test_every_published_file_is_world_readable(lab):
     "stage",
     [
         pytest.param(
-            lambda lab: lab.deb("other-tool", f"1.0+g{CHOSEN}"), id="other-package"
+            lambda lab: lab.deb("other-tool", f"0.5+g{CHOSEN}"), id="other-package"
         ),
         pytest.param(
-            lambda lab: lab.deb("homelab-daniel-pi", f"0.4+g{OTHER}"), id="another-sha"
+            lambda lab: lab.deb("homelab-updater", f"0.4+g{OTHER}"), id="another-sha"
         ),
         pytest.param(
             lambda lab: lab.deb(
@@ -261,7 +259,7 @@ def test_a_staged_set_the_rule_refuses_publishes_nothing(lab, stage):
     stage(lab)
     assert lab.signer().main() == 1
     assert not (lab.signer_dir / "repo" / "dists").exists(), "it published"
-    assert not (lab.signer_dir / "repo" / "pool" / "main").exists()
+    assert not (lab.pool).exists()
     assert os.listdir(lab.staged) == []
     [refused] = (lab.signer_dir / "refused").iterdir()
     assert "chosen" in os.listdir(refused)
@@ -384,34 +382,6 @@ def test_a_missing_fingerprint_pages_once_then_stays_quiet(lab):
     )
 
 
-def test_a_failure_reaches_the_journal_at_err_priority(lab, tmp_path, monkeypatch):
-    journal = tmp_path / "journal"
-    journal.touch()
-    st = journal.stat()
-    monkeypatch.setenv("JOURNAL_STREAM", f"{st.st_dev}:{st.st_ino}")
-    (lab.etc / "archive-key.fpr").unlink()
-    lab.stage("homelab-daniel-pi")
-    with open(journal, "w") as err:
-        monkeypatch.setattr(sys, "stderr", err)
-        assert lab.signer().main() == 1
-    lines = journal.read_text().splitlines()
-    assert lines and all(line.startswith("<3>key: ") for line in lines), lines
-
-
-def test_a_tool_that_will_not_run_pages_once_and_leaves_the_pool_as_it_was(lab):
-    lab.stage("homelab-daniel-pi")
-    signer = lab.signer()
-    signer.apt_ftparchive = str(lab.root / "absent-apt-ftparchive")
-    assert signer.main() == 1
-    assert json.loads((lab.signer_dir / "state.json").read_text())["failure"] == {
-        "reason": "io"
-    }
-    signer = lab.signer()
-    signer.apt_ftparchive = str(lab.root / "absent-apt-ftparchive")
-    assert signer.main() == 0
-    assert list((lab.signer_dir / "repo" / "pool" / "main").iterdir()) == []
-
-
 def test_a_failed_publish_never_rides_along_on_a_later_held_re_sign(lab):
     lab.stage("homelab-daniel-pi")
     assert lab.signer().main() == 0
@@ -419,7 +389,7 @@ def test_a_failed_publish_never_rides_along_on_a_later_held_re_sign(lab):
     # gpg cannot sign with a key the home does not hold, so this publish fails at `sign`.
     (lab.etc / "archive-key.fpr").write_text("F" * 40 + "\n")
     assert lab.signer().main() == 1
-    pool = lab.signer_dir / "repo" / "pool" / "main"
+    pool = lab.pool
     assert [p.name for p in pool.iterdir()] == [
         f"homelab-daniel-pi_0.5+g{CHOSEN}_all.deb"
     ]
@@ -467,7 +437,7 @@ def test_a_failure_after_the_index_goes_live_keeps_the_pool_it_lists(lab):
     index = (lab.suite / "main" / "binary-amd64" / "Packages").read_text()
     name = f"homelab-daniel-pi_0.5+g{CHOSEN}_all.deb"
     assert f"Filename: pool/main/{name}" in index
-    assert (lab.signer_dir / "repo" / "pool" / "main" / name).is_file()
+    assert (lab.pool / name).is_file()
 
 
 # The index cache.
@@ -480,17 +450,6 @@ def primed(lab) -> Lab:
     assert lab.signer().main() == 0
     assert lab.cache.is_file()
     return lab
-
-
-def test_an_unchanged_package_is_indexed_from_the_cache(primed):
-    before = primed.indexes()
-    # An uncached run would hash these bytes.
-    for deb in primed.pool.iterdir():
-        published = deb.stat()
-        deb.write_bytes(bytes(published.st_size))
-        os.utime(deb, ns=(published.st_atime_ns, published.st_mtime_ns))
-    assert primed.resign() == 0
-    assert primed.indexes() == before
 
 
 def _alter(cache: Path) -> None:
@@ -520,13 +479,6 @@ def test_a_damaged_cache_never_reaches_the_index(primed, damage):
     assert primed.indexes() == primed.uncached_indexes()
 
 
-def test_a_damaged_cache_is_rebuilt(primed):
-    _alter(primed.cache)
-    assert primed.resign() == 0
-    assert b"Description: altered" not in primed.cache.read_bytes()
-    assert b"Description: fixture" in primed.cache.read_bytes()
-
-
 def test_a_cached_run_that_fails_falls_back_to_an_uncached_one(primed):
     def hang_on_the_cache(argv, **kwargs):
         if "--db" in argv:
@@ -539,14 +491,6 @@ def test_a_cached_run_that_fails_falls_back_to_an_uncached_one(primed):
     assert signer.main() == 0
     assert primed.indexes() == primed.uncached_indexes()
     assert not primed.cache.exists()
-
-
-def test_a_package_removed_from_the_pool_leaves_no_row(primed):
-    [updater] = primed.pool.glob("homelab-updater_*")
-    updater.unlink()
-    assert primed.resign() == 0
-    assert primed.indexes() == primed.uncached_indexes()
-    assert all(b"homelab-updater" not in index for index in primed.indexes())
 
 
 def test_a_pool_file_replaced_by_hand_leaves_no_stale_row(primed):

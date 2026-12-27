@@ -12,12 +12,14 @@ Run: uv run pytest hosts/lib/tests/package_builder/test_host_package_builder_ci_
 import json
 import urllib.parse
 
-from test_host_package_builder import (
-    GREEN,
-    _Response,
-    builder,
-    last_built,
+from ci_verdict import (
+    CI_GATE_NAME,
+    CI_GATE_NEEDS_JOBS,
+    CI_PROVE_JOB,
+    ci_verdict,
+    parse_check_runs,
 )
+from test_host_package_builder import _Response, builder
 
 CONTEXTS = frozenset({"prek"})
 PAGE_SIZE = 100
@@ -91,26 +93,16 @@ def test_a_read_short_of_total_count_grades_pending(lab):
     assert sha not in run.cache, "an incomplete read was cached"
 
 
-def test_a_required_check_only_on_page_two_is_read(lab):
+def test_a_gate_whose_jobs_all_passed_grades_pass_as_checkout_sync_grades_it(lab):
     origin, *_ = lab
     sha = origin.commit("a")
     run, github = paged_builder(lab)
-    github.runs[sha] = [
-        *FILLER,
-        {"name": "lint", "status": "completed", "conclusion": "success"},
-        PREK_PASS,
+    jobs = [
+        {"name": name, "status": "completed", "conclusion": "success"}
+        for name in (CI_PROVE_JOB, *CI_GATE_NEEDS_JOBS)
     ]
-    run = armed(run)
-    assert run.verdict(sha, CONTEXTS) == "pass"
+    github.runs[sha] = jobs
+    gate = frozenset({CI_GATE_NAME})
 
-
-def test_a_tip_red_on_page_two_is_never_built(lab):
-    origin, state, *_ = lab
-    parent = origin.commit("a")
-    tip = origin.commit("b")
-    run, github = paged_builder(lab)
-    github.runs = {parent: GREEN, tip: [*FILLER, PREK_PASS, PREK_FAIL]}
-    assert run.main() == 0
-    assert last_built(state) == parent, "packages were built from a red commit"
-    cache = json.loads((state / "ci-cache.json").read_text())
-    assert tip not in cache
+    assert ci_verdict(parse_check_runs(jobs), gate) == "pass"
+    assert armed(run).verdict(sha, gate) == "pass"

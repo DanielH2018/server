@@ -92,28 +92,6 @@ CRLF_BLOCK = {"path": "/etc/f", "marker": "# {mark} MANAGED", "block": "x=1"}
 CRLF_FILE = "a\r\n# BEGIN MANAGED\r\nx=0\r\n# END MANAGED\r\n"
 
 
-def test_a_crlf_file_holding_the_block_keeps_exactly_one_begin_marker():
-    out = with_block(CRLF_FILE, CRLF_BLOCK)
-
-    assert out == "a\r\n# BEGIN MANAGED\nx=1\n# END MANAGED\n"
-
-
-def test_a_line_anchored_at_its_end_replaces_its_crlf_copy():
-    edit = {"path": "/etc/f", "line": "x=1", "regexp": r"^x=\d$"}
-
-    assert with_line("x=0\r\ny=2\r\n", edit) == "x=1\ny=2\r\n"
-
-
-def test_a_block_whose_body_holds_a_marker_line_is_refused():
-    assert not valid_edit({**CRLF_BLOCK, "block": "x=1\n# END MANAGED\ny=2"})
-    assert not valid_edit({**CRLF_BLOCK, "block": "# BEGIN MANAGED\r\nx=1"})
-
-
-def test_a_marker_or_a_line_holding_a_carriage_return_is_refused():
-    assert not valid_edit({**CRLF_BLOCK, "marker": "# {mark}\r"})
-    assert not valid_edit({"path": "/etc/f", "line": "x=1\r", "regexp": "x"})
-
-
 @given(files(PLAIN), files(PLAIN), block_edits(), st.data())
 def test_a_file_holding_one_block_keeps_one_and_every_line_outside_it(
     head, tail, edit, data

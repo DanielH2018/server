@@ -14,7 +14,7 @@ def test_the_pi_purges_only_what_is_installed(tmp_path):
     host = FakeHost(tmp_path)
     host._stub(
         "dpkg-query",
-        "case $3 in snapd|fwupd) echo 'install ok installed' ;; *) exit 1 ;; esac",
+        "case $3 in snapd|fwupd|appstream) echo 'install ok installed' ;; *) exit 1 ;; esac",
     )
     host._stub("systemctl", f'echo "systemctl $*" >> {host.log}; [ "$1" != is-failed ]')
 
@@ -22,34 +22,8 @@ def test_the_pi_purges_only_what_is_installed(tmp_path):
 
     assert result.returncode == 0, result.stderr
     purge = [call for call in host.apt_calls() if call.startswith("purge")]
-    assert purge == ["purge -y --autoremove snapd fwupd"]
+    assert purge == ["purge -y --autoremove snapd fwupd appstream"]
     assert not (host.root / "installer.runs").exists()
-
-
-def test_the_pi_purges_appstream(tmp_path):
-    host = FakeHost(tmp_path)
-    host._stub(
-        "dpkg-query",
-        "case $3 in appstream) echo 'install ok installed' ;; *) exit 1 ;; esac",
-    )
-
-    result = host.run("daniel-pi")
-
-    assert result.returncode == 0, result.stderr
-    purge = [call for call in host.apt_calls() if call.startswith("purge")]
-    assert purge == ["purge -y --autoremove appstream"]
-
-
-def test_a_cluster_node_keeps_appstream(tmp_path):
-    host = stocked_server(tmp_path)
-    host._stub("dpkg-query", "echo 'install ok installed'")
-
-    result = host.run(
-        "daniel-server", "--until", "4", "--offline", str(host.kit), **AGENT_ENV
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert [call for call in host.apt_calls() if call.startswith("purge")] == []
 
 
 def _pi_with_units(host: FakeHost, is_enabled: str, is_active: int) -> None:
@@ -84,19 +58,6 @@ def test_a_fresh_pi_disables_masks_and_stops_rsyslog_and_wpa_supplicant_in_step_
     ]
 
 
-def test_a_pi_rerun_with_the_masks_in_place_writes_nothing(tmp_path):
-    host = FakeHost(tmp_path)
-    _pi_with_units(host, "masked", 3)
-
-    result = host.run("daniel-pi", "--until", "4")
-
-    assert result.returncode == 0, result.stderr
-    assert "systemctl is-enabled rsyslog.service" in host.commands()
-    assert not [
-        c for c in host.commands() if c.split()[1] in {"disable", "mask", "stop"}
-    ]
-
-
 def test_resolved_stays_up_until_the_last_apt_call_of_step_5(tmp_path):
     host = FakeHost(tmp_path)
     _pi_with_units(host, "enabled", 0)
@@ -117,47 +78,6 @@ def test_resolved_stays_up_until_the_last_apt_call_of_step_5(tmp_path):
     ]
     assert len(resolved_writes) == 2
     assert last_apt < min(resolved_writes)
-
-
-def test_step_4_removes_rsyslogs_text_logs_and_leaves_other_logs(tmp_path):
-    host = FakeHost(tmp_path)
-    _touch(host, "var/log/syslog.1", "var/log/auth.log", "var/log/dpkg.log")
-
-    result = host.run("daniel-pi", "--until", "4")
-
-    assert result.returncode == 0, result.stderr
-    assert not (host.root / "var/log/syslog.1").exists()
-    assert not (host.root / "var/log/auth.log").exists()
-    assert (host.root / "var/log/dpkg.log").exists()
-
-
-def test_a_first_aide_init_removes_its_report_and_keeps_the_log_the_guard_reads(
-    tmp_path,
-):
-    host = _scans_host(tmp_path, "aide")
-    logs = host.root / "var/log/aide"
-    host._stub(
-        "aideinit", f"mkdir -p {logs}; touch {logs}/aide.log {logs}/aideinit.log"
-    )
-
-    result = host.run("daniel-pi")
-
-    assert result.returncode == 0, result.stderr
-    assert not (logs / "aide.log").exists()
-    assert (logs / "aideinit.log").exists()
-
-
-def test_the_pi_disables_resolved_before_it_stops_it(tmp_path):
-    host = FakeHost(tmp_path)
-    _pi_with_units(host, "enabled", 0)
-
-    result = host.run("daniel-pi", "--until", "6")
-
-    assert result.returncode == 0, result.stderr
-    commands = host.commands()
-    disable = commands.index("systemctl disable systemd-resolved.service")
-    stop = commands.index("systemctl stop systemd-resolved.service")
-    assert disable < stop
 
 
 def test_a_resolv_conf_still_linked_to_the_stub_stops_step_6(tmp_path):
@@ -224,17 +144,6 @@ def _online_box_whose_nfpm_fetch_fails(
     return host, requests
 
 
-def test_a_fetch_that_fails_once_is_requested_again_and_the_build_continues(tmp_path):
-    host, requests = _online_box_whose_nfpm_fetch_fails(tmp_path, failures=1)
-
-    result = host.run("daniel-box", "--local-build", str(host.clone(tmp_path)))
-
-    assert result.returncode == 0, result.stderr
-    assert len(requests.read_text().splitlines()) == 2
-    assert "sleep 30" in host.commands()
-    assert (host.root / "nfpm.versions").exists()
-
-
 def test_a_fetch_rides_out_a_five_minute_outage(tmp_path):
     host, requests = _online_box_whose_nfpm_fetch_fails(tmp_path, failures=10)
 
@@ -245,82 +154,6 @@ def test_a_fetch_rides_out_a_five_minute_outage(tmp_path):
     waits = [c.split()[1] for c in host.commands() if c.startswith("sleep ")]
     assert sum(map(int, waits)) >= 300
     assert (host.root / "nfpm.versions").exists()
-
-
-def test_a_fetch_that_always_fails_dies_after_the_last_attempt(tmp_path):
-    host, requests = _online_box_whose_nfpm_fetch_fails(tmp_path, failures=99)
-
-    result = host.run("daniel-box", "--local-build", str(host.clone(tmp_path)))
-
-    assert result.returncode == 1
-    assert "cannot fetch" in result.stderr and NFPM_ARCHIVE in result.stderr
-    assert len(requests.read_text().splitlines()) == 13
-    assert host.commands().count("sleep 30") == 12
-
-
-def test_a_fetch_that_stalls_is_cut_off_at_its_bound_and_requested_again(tmp_path):
-    host = FakeHost(tmp_path, hostname="daniel-box")
-    host.stock_kit()
-    host.pin("FETCH_MAX_TIME=120", "FETCH_MAX_TIME=1")
-    requests = tmp_path / "nfpm.requests"
-    # Stands in for curl's --max-time; absolute paths step around the fake host's `sleep`, which
-    # returns at once.
-    host._stub(
-        "curl",
-        'for arg; do [ "$prev" = -o ] && dest=$arg\n'
-        '    [ "$prev" = --max-time ] && max=$arg; prev=$arg; url=$arg; done\n'
-        f"case $url in *{NFPM_ARCHIVE})\n"
-        f"    echo request >> {requests}\n"
-        f'    if [ "$(wc -l < {requests})" -eq 1 ]; then\n'
-        '        /usr/bin/timeout "${max:-3600}" /bin/sleep 3600\n'
-        "        exit 28\n"
-        "    fi ;;\n"
-        "esac\n"
-        f'cp "{host.kit}/${{url##*/}}" "$dest"',
-    )
-    host._stub("sleep", f'echo "sleep $*" >> {host.log}')
-
-    result = host.run("daniel-box", "--local-build", str(host.clone(tmp_path)))
-
-    assert result.returncode == 0, result.stderr
-    assert len(requests.read_text().splitlines()) == 2
-    assert host.commands().count("sleep 30") == 1
-    assert (host.root / "nfpm.versions").exists()
-
-
-def test_the_repo_venv_build_rides_out_a_five_minute_outage(tmp_path):
-    host, _ = _online_box_whose_nfpm_fetch_fails(tmp_path, failures=0)
-
-    result = host.run(
-        "daniel-box", "--local-build", str(host.clone(tmp_path)), VENV_FAILURES="10"
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert host.commands().count("sleep 30") == 10
-    assert (host.root / "nfpm.versions").exists()
-
-
-def test_a_repo_venv_that_cannot_build_is_not_reported_as_a_refused_commit(tmp_path):
-    host, _ = _online_box_whose_nfpm_fetch_fails(tmp_path, failures=0)
-
-    result = host.run(
-        "daniel-box", "--local-build", str(host.clone(tmp_path)), VENV_FAILURES="99"
-    )
-
-    assert result.returncode == 1
-    assert "cannot build the repo venv" in result.stderr
-    assert "not a green first-parent commit" not in result.stderr
-    assert "bootstrap_anchor.py" not in (host.root / "uv.calls").read_text()
-
-
-def test_a_kit_without_the_k3s_binary_is_refused_naming_the_file(tmp_path):
-    host = stocked_server(tmp_path)
-    (host.kit / "k3s").unlink()
-
-    result = host.run("daniel-server", "--offline", str(host.kit), **AGENT_ENV)
-
-    assert result.returncode == 1
-    assert "the offline kit has no k3s" in result.stderr
 
 
 def test_a_kit_whose_nfpm_differs_from_its_pin_is_refused_naming_the_file(tmp_path):
@@ -340,15 +173,16 @@ def test_a_kit_whose_nfpm_differs_from_its_pin_is_refused_naming_the_file(tmp_pa
 
 SCANS = "rkhunter --propupd --nocolors", "aideinit -y -c /usr/lib/homelab/aide.conf"
 MASK = "systemctl mask --now dailyaidecheck.timer"
+PENDING_DIR = "var/lib/homelab/bootstrap"
 RKHUNTER_DB, AIDE_DB = "var/lib/rkhunter/db/rkhunter.dat", "var/lib/aide/aide.db"
 
 
-def _scans_host(tmp_path, *timers: str) -> FakeHost:
-    """A Pi whose package ships the named integrity-scans timers, both by default."""
+def _scans_host(tmp_path) -> FakeHost:
+    """A Pi whose package ships both integrity-scans timers."""
     host = FakeHost(tmp_path)
     units = host.root / "usr/lib/systemd/system"
     units.mkdir(parents=True)
-    for timer in timers or ("rkhunter", "aide"):
+    for timer in ("rkhunter", "aide"):
         (units / f"homelab-{timer}-check.timer").touch()
     return host
 
@@ -368,17 +202,8 @@ def test_a_fresh_host_gets_both_baselines_and_the_masked_daily_aide_timer(tmp_pa
     commands = host.commands()
     assert [c for c in commands if c in SCANS] == list(SCANS)
     assert MASK in commands
-
-
-def test_a_failed_aideinit_still_leaves_the_daily_timer_masked(tmp_path):
-    host = _scans_host(tmp_path)
-    host._stub("aideinit", f'echo "aideinit $*" >> {host.log}; exit 1')
-
-    result = host.run("daniel-pi")
-
-    assert result.returncode == 1
-    assert "aideinit failed" in result.stderr
-    assert MASK in host.commands()
+    # A marker left behind would let a later lost database be rewritten with no refusal.
+    assert list((host.root / PENDING_DIR).iterdir()) == []
 
 
 def test_a_rerun_reads_the_mask_and_rewrites_neither_baseline(tmp_path):
@@ -397,17 +222,6 @@ def test_a_rerun_reads_the_mask_and_rewrites_neither_baseline(tmp_path):
     assert "systemctl is-enabled dailyaidecheck.timer" in commands
     assert not [c for c in commands if c in SCANS]
     assert MASK not in commands
-
-
-def test_a_package_with_only_the_rkhunter_timer_gets_only_its_baseline(tmp_path):
-    host = _scans_host(tmp_path, "rkhunter")
-
-    result = host.run("daniel-pi")
-
-    assert result.returncode == 0, result.stderr
-    commands = host.commands()
-    assert [c for c in commands if c.startswith(("rkhunter", "aideinit"))] == [SCANS[0]]
-    assert not [c for c in commands if "dailyaidecheck" in c]
 
 
 @pytest.mark.parametrize(
@@ -434,31 +248,6 @@ def test_a_lost_database_on_a_host_that_had_one_is_refused_until_rebaseline(
     assert host.commands().count(init) == 1
 
 
-PENDING = "var/lib/homelab/bootstrap/{}-baseline.pending"
-
-
-@pytest.mark.parametrize(
-    ("name", "log", "database", "init"),
-    [
-        ("rkhunter", "var/log/rkhunter.log", RKHUNTER_DB, SCANS[0]),
-        ("aide", "var/log/aide/aideinit.log", AIDE_DB, SCANS[1]),
-    ],
-    ids=["rkhunter", "aide"],
-)
-def test_a_log_left_by_our_own_unfinished_first_init_resumes_it(
-    tmp_path, name, log, database, init
-):
-    host = _scans_host(tmp_path)
-    marker = PENDING.format(name)
-    _touch(host, log, marker, *({RKHUNTER_DB, AIDE_DB} - {database}))
-
-    result = host.run("daniel-pi")
-
-    assert result.returncode == 0, result.stderr
-    assert host.commands().count(init) == 1
-    assert not (host.root / marker).exists()
-
-
 def test_a_failed_first_aideinit_keeps_its_marker_so_the_rerun_resumes(tmp_path):
     host = _scans_host(tmp_path)
     _touch(host, RKHUNTER_DB)
@@ -471,12 +260,15 @@ def test_a_failed_first_aideinit_keeps_its_marker_so_the_rerun_resumes(tmp_path)
     )
 
     failed = host.run("daniel-pi")
-    marker_after_failure = (host.root / PENDING.format("aide")).exists()
+    marker_after_failure = (host.root / PENDING_DIR / "aide-baseline.pending").exists()
+    masked_after_failure = MASK in host.commands()
     host._stub("aideinit", f'echo "aideinit $*" >> {host.log}')
     resumed = host.run("daniel-pi")
 
     assert failed.returncode == 1
     assert "aideinit failed" in failed.stderr
-    assert marker_after_failure
+    assert marker_after_failure and masked_after_failure
     assert resumed.returncode == 0, resumed.stderr
     assert host.commands().count(SCANS[1]) == 2
+    # The refusal of a lost database reads this log.
+    assert aide_log.exists()

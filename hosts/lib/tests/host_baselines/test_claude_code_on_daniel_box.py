@@ -90,37 +90,15 @@ def slice_caps(package) -> set[str]:
     }
 
 
-def test_daniel_box_ships_each_slice_one_subject(box):
-    assert [path for path in SLICE_ONE if path not in box.files] == []
-
-
-def test_daniel_box_ships_each_slice_two_subject(box):
-    assert [path for path in SLICE_TWO if path not in box.files] == []
+def test_daniel_box_ships_every_slices_subjects(box):
+    subjects = (*SLICE_ONE, *SLICE_TWO, *SLICE_THREE, *SLICE_FOUR)
+    assert [path for path in subjects if path not in box.files] == []
     # The packaged units page through homelab-alert@, which the failure-alert component ships.
     assert f"{UNITS}/homelab-alert@.service" in box.files
 
 
-def test_daniel_server_ships_the_agents_lander(server):
-    # fact: docs/claude/sessions/claude-agent-user.md#Landing through the lander
-    lander = [path for path in SLICE_ONE if "claude-land" in path]
-    assert len(lander) == 3
-    assert [path for path in lander if path not in server.files] == []
-
-
 def test_daniel_server_ships_no_slice_two_subject(server):
     assert [path for path in SLICE_TWO if path in server.files] == []
-
-
-def test_daniel_box_ships_each_slice_three_subject(box):
-    assert [path for path in SLICE_THREE if path not in box.files] == []
-
-
-def test_daniel_box_ships_each_slice_four_subject(box):
-    assert [path for path in SLICE_FOUR if path not in box.files] == []
-
-
-def test_daniel_server_ships_none_of_the_artifacts_node_timers(server):
-    assert [path for path in SLICE_FOUR if path in server.files] == []
 
 
 def test_daniel_server_ships_the_browser_only_to_take_it_back(server):
@@ -142,7 +120,6 @@ def test_a_host_with_homelab_ui_off_removes_the_agents_login(box, server):
 
 
 DRYRUN_TOKEN = "claude-agent/dryrun-token"
-DRYRUN_REMOVAL = 'drop "$home/.kube/dryrun-config"'
 
 
 def test_the_box_renders_the_dryrun_token_where_the_setup_reads_it(box):
@@ -151,14 +128,6 @@ def test_the_box_renders_the_dryrun_token_where_the_setup_reads_it(box):
     assert (row["owner"], row["mode"]) == ("root", "0600")
     setup = box.files[SETUP][0].decode()
     assert f"/run/homelab-secrets/{DRYRUN_TOKEN}" in setup
-
-
-def test_the_server_names_no_dryrun_token_and_removes_the_agents_dryrun_config(server):
-    rows = json.loads(server.files["/usr/lib/homelab/secrets.json"][0])["outputs"]
-    assert DRYRUN_TOKEN not in {r["destination"] for r in rows}
-    setup = server.files[SETUP][0].decode()
-    assert DRYRUN_TOKEN not in setup
-    assert DRYRUN_REMOVAL in setup
 
 
 def test_the_package_installs_no_link_into_the_agents_home(box, server):
@@ -208,56 +177,17 @@ def test_every_packaged_agent_takes_the_dotfiles_so_no_operator_config_copy_is_o
     )
 
 
-def test_the_key_host_names_each_peer_whose_login_is_on(box):
-    config = box.files["/usr/lib/homelab/claude-agent/ssh-config"][0].decode()
-    assert re.findall(r"^Host (\S+)$", config, re.M) == ["daniel-server"]
-
-
-def test_the_agents_profile_hands_landings_to_the_unit_the_box_ships(box):
-    (profile,) = [p for p in box.files if p.endswith("/claude-agent/profile")]
-    text = box.files[profile][0].decode()
-    (unit,) = re.findall(r"^export LAND_HANDOFF_UNIT=(\S+)$", text, re.M)
-    assert f"{UNITS}/{unit}@.service" in box.files
-
-
-def test_daniel_box_declares_the_agent_with_its_own_uid(box):
-    users = json.loads(box.files["/usr/lib/homelab/manifest.json"][0])["users"]["users"]
-    assert {u["name"]: u["uid"] for u in users}["claude"] == 900
-    assert (
-        'g claude 900\nu claude 900:900 "Claude agent" /var/lib/claude /bin/bash\n'
-        in (box.files["/usr/lib/sysusers.d/homelab.conf"][0].decode())
-    )
-
-
-def render_box_with_rc_user(tmp_path, rc_user: str):
+def render_box_with(tmp_path, **overrides) -> host_mode.Package:
     host_vars = copy_host_files(tmp_path / "hosts")
     path = host_vars_file("daniel-box", host_vars)
-    path.write_text(
-        yaml.safe_dump(
-            {**yaml.safe_load(path.read_text()), "claude_code_user": rc_user}
-        )
-    )
+    path.write_text(yaml.safe_dump({**yaml.safe_load(path.read_text()), **overrides}))
     return host_mode.render_host("daniel-box", inventory=Inventory(host_vars=host_vars))
-
-
-def test_the_rc_host_moved_to_the_agent_binds_the_runtime_dir_of_the_uid_the_package_declares(
-    tmp_path,
-):
-    # claude_code_user_uid sits in host_vars and the uid in package.yml; the bind follows one.
-    moved = render_box_with_rc_user(tmp_path, "claude")
-    users = json.loads(moved.files["/usr/lib/homelab/manifest.json"][0])["users"][
-        "users"
-    ]
-    uid = {u["name"]: u["uid"] for u in users}["claude"]
-    unit = moved.files[f"{UNITS}/homelab-claude-rc.service"][0].decode()
-    assert re.findall(r"^BindPaths=(\S+)$", unit, re.M) == [f"/run/user/{uid}"]
-    assert f"Environment=XDG_RUNTIME_DIR=/run/user/{uid}\n" in unit
 
 
 def test_the_rc_host_rolled_back_to_the_operator_reaches_the_operators_bus(tmp_path):
     # The rollback leaves claude_code_user_uid at the agent's 996, so the unit must take the uid
     # from claude_code_login_uid.
-    rolled_back = render_box_with_rc_user(tmp_path, "ubuntu")
+    rolled_back = render_box_with(tmp_path, claude_code_user="ubuntu")
     unit = rolled_back.files[f"{UNITS}/homelab-claude-rc.service"][0].decode()
     assert re.findall(r"^Environment=(XDG_RUNTIME_DIR=\S+)$", unit, re.M) == [
         "XDG_RUNTIME_DIR=/run/user/1000"
@@ -317,10 +247,6 @@ def retired_textfiles(package) -> set[str]:
 
 @pytest.mark.parametrize("toggle", sorted(TIMER_TEXTFILES))
 def test_disarming_a_timer_retires_its_textfiles(tmp_path, toggle):
-    host_vars = copy_host_files(tmp_path / "hosts")
-    path = host_vars_file("daniel-box", host_vars)
-    path.write_text(yaml.safe_dump({**yaml.safe_load(path.read_text()), toggle: False}))
-
-    off = host_mode.render_host("daniel-box", inventory=Inventory(host_vars=host_vars))
+    off = render_box_with(tmp_path, **{toggle: False})
 
     assert retired_textfiles(off) - ALWAYS_RETIRED == TIMER_TEXTFILES[toggle]

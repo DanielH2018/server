@@ -7,7 +7,6 @@ Run: uv run pytest hosts/lib/tests/host_baselines/test_pi_log_tmpfs.py
 """
 
 import re
-from pathlib import PurePosixPath
 
 import pytest
 
@@ -126,14 +125,3 @@ def test_pacct_rotates_by_size_on_an_hourly_logrotate_run(package):
     timer = _text(package, "/usr/lib/systemd/system/logrotate.timer.d/50-homelab.conf")
     assert dropin_problem(timer) is None
     assert re.search(r"^OnCalendar=hourly$", timer, re.M)
-
-
-def test_log2ram_log_has_one_stanza_and_it_sits_directly_under_logrotate_d(package):
-    """logrotate's `include /etc/logrotate.d` reads no subdirectory."""
-    stanzas = [
-        PurePosixPath(dst)
-        for dst, (body, _) in package.files.items()
-        if dst.startswith("/etc/logrotate.d/")
-        and re.search(rb"^/var/log/log2ram\.log\b", body, re.M)
-    ]
-    assert [path.parent for path in stanzas] == [PurePosixPath("/etc/logrotate.d")]

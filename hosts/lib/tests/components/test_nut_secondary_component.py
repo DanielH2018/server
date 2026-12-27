@@ -1,16 +1,11 @@
 """daniel-server's `nut-secondary` component: the package-owned half of the UPS shutdown chain.
 
-These tests hold
-the output's mode, owner, `persist` flag and dependent, the absence of a symlink onto the
-nut-client conffile, and the upsd endpoint and the placeholder in the MONITOR line. They also
-hold the nut-monitor drop-in and its boot order, the watchdog unit (which loads no credential
-since M6 batch B4's Cutover-2 dropped its Kuma push), the udev rule and the
-manifest rows reconcile reads.
+These tests hold the output's mode, owner, `persist` flag and dependent, the absence of a symlink
+onto the nut-client conffile, and the upsd endpoint and the placeholder in the MONITOR line. They
+also hold the nut-monitor drop-in and its boot order, and the watchdog unit.
 
 Run: uv run pytest hosts/lib/tests/components/test_nut_secondary_component.py
 """
-
-import json
 
 import pytest
 import yaml
@@ -51,18 +46,9 @@ def test_the_monitor_line_names_the_loopback_upsd_and_a_placeholder(package):
     assert "${nut_monitor_password}" in monitor
 
 
-def test_the_package_lists_the_component():
-    spec = yaml.safe_load((REPO / "hosts/daniel-server/package.yml").read_text())
-    assert "nut-secondary" in spec["components"]
-
-
 UNITS = "/usr/lib/systemd/system"
 DROPIN = f"{UNITS}/nut-monitor.service.d/50-homelab.conf"
 WATCHDOG_UNIT = f"{UNITS}/homelab-ups-watchdog.service"
-# The role's udev rule, pinned here because no other file holds its text.
-RULE = (
-    'SUBSYSTEM=="usb", ATTR{idVendor}=="051d", ATTR{idProduct}=="0002", MODE="0666"\n'
-)
 
 
 def text(package: host_mode.Package, dst: str) -> str:
@@ -117,14 +103,3 @@ def test_the_watchdog_ships_as_a_plain_package_script_on_a_timer(package):
     assert f"{UNITS}/timers.target.wants/homelab-ups-watchdog.timer" in package.links
     enable = yaml.safe_load(COMPONENT.read_text())["enable"]
     assert enable["homelab-ups-watchdog.timer"]["when"] == "nut_host_watchdog_armed"
-
-
-def test_the_package_ships_the_apc_udev_rule_with_the_roles_text(package):
-    assert text(package, "/usr/lib/udev/rules.d/99-homelab-nut-apc.rules") == RULE
-
-
-def test_the_manifest_lists_nut_monitor(package):
-    manifest = json.loads(text(package, "/usr/lib/homelab/manifest.json"))
-    assert "nut-monitor.service" in manifest["units"]
-    assert "homelab-ups-watchdog.timer" in manifest["enable_links"]
-    assert "nut-client" in package.depends

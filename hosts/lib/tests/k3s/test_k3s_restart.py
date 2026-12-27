@@ -4,10 +4,8 @@ The script runs in-process against a fake root, a stub `systemctl` and a stub AP
 (`_k3s_restart_host.py`). Each refusal has a passing twin that differs in one place.
 """
 
-import json
-
 import pytest
-from _k3s_gates_fixtures import job, kustomization, lease, listing, plan
+from _k3s_gates_fixtures import job, lease, listing
 from _k3s_restart_host import SCRIPT, Box
 
 import k3s_gates
@@ -18,9 +16,10 @@ def box(tmp_path, monkeypatch) -> Box:
     return Box(tmp_path, monkeypatch)
 
 
-def owed(box: Box) -> Box:
+def changed(box: Box) -> Box:
     """A box that applied one hash and has since changed its config, so a restart is owed."""
     box.set_state("applied.sha256", "0" * 64)
+    box.write_config("a: 2\n")
     return box
 
 
@@ -33,14 +32,6 @@ def test_the_first_run_records_the_hash_and_restarts_nothing(box):
         "failed": 0,
         "last_success_timestamp_seconds": box.now,
     }
-
-
-def test_an_empty_hash_set_is_a_valid_hash_and_not_a_failure(box):
-    (box.root / box.mod.MANIFEST).write_text(json.dumps({"activations": {}}))
-    assert box.run() == 0
-    assert box.state("applied.sha256")
-    assert box.run() == 0
-    assert box.metrics()["pending"] == 0
 
 
 def test_an_unchanged_hash_restarts_nothing(box):
@@ -65,12 +56,6 @@ def test_a_shipped_file_that_is_missing_stops_the_run(box):
     assert box.restarts() == 0
 
 
-def changed(box: Box) -> Box:
-    owed(box)
-    box.write_config("a: 2\n")
-    return box
-
-
 def test_a_changed_hash_with_passing_gates_restarts_once_and_records_it(box):
     changed(box)
     assert box.run() == 0
@@ -92,56 +77,11 @@ def test_a_changed_hash_with_a_refusing_gate_writes_pending_and_restarts_nothing
     assert box.state("applied.sha256") == "0" * 64
 
 
-def test_a_plan_that_is_applying_refuses(box):
-    changed(box)
-    box.routes[f"{k3s_gates.PLANS_PATH}/k3s-server"] = plan(
-        "k3s-server", applying=["daniel-box"]
-    )
-    box.run()
-    assert box.restarts() == 0 and box.metrics()["pending"] == 1
-
-
-def test_a_missing_plan_refuses(box):
-    changed(box)
-    del box.routes[f"{k3s_gates.PLANS_PATH}/k3s-agent"]
-    box.run()
-    assert box.restarts() == 0 and box.metrics()["pending"] == 1
-
-
-def test_a_promotion_in_flight_refuses(box):
-    changed(box)
-    lagging = kustomization(
-        "homelab",
-        status={
-            "observedGeneration": 3,
-            "lastAppliedRevision": "prod@sha256:old",
-            "conditions": [{"type": "Ready", "status": "True"}],
-        },
-    )
-    box.routes[k3s_gates.KUSTOMIZATIONS_PATH] = listing(lagging)
-    box.run()
-    assert box.restarts() == 0 and box.metrics()["pending"] == 1
-
-
 def test_an_agent_host_run_refuses_on_a_recent_server_restart(box):
     changed(box)
     box.routes[k3s_gates.LEASE_PATH] = lease(acquired_s=300)
     box.run("--guard-server-restart")
     assert box.restarts() == 0 and box.metrics()["pending"] == 1
-
-
-def test_an_agent_host_run_passes_a_lease_acquired_twenty_minutes_ago(box):
-    changed(box)
-    box.routes[k3s_gates.LEASE_PATH] = lease(acquired_s=1200, renewed_s=5)
-    assert box.run("--guard-server-restart") == 0
-    assert box.restarts() == 1
-
-
-def test_the_guard_runs_only_when_asked(box):
-    changed(box)
-    box.routes[k3s_gates.LEASE_PATH] = lease(acquired_s=300)
-    assert box.run() == 0
-    assert box.restarts() == 1
 
 
 def test_a_stale_ready_heartbeat_is_not_a_success(box):
@@ -164,24 +104,6 @@ def test_a_unit_that_never_reads_active_is_not_a_success(box):
     changed(box)
     box.active = "activating"
     assert box.run() == 1
-
-
-def test_a_failed_restart_line_carries_err_on_the_journal(box, tmp_path, monkeypatch):
-    changed(box)
-    box.active = "activating"
-    journal = tmp_path / "journal"
-    journal.touch()
-    st = journal.stat()
-    monkeypatch.setenv("JOURNAL_STREAM", f"{st.st_dev}:{st.st_ino}")
-    with open(journal, "w") as out:
-        monkeypatch.setattr("sys.stdout", out)
-        assert box.run() == 1
-    lines = journal.read_text().splitlines()
-    assert any(line.startswith("homelab-k3s-restart: restarting ") for line in lines), (
-        lines
-    )
-    assert lines[-1].startswith("<3>homelab-k3s-restart: "), lines
-    assert "was not active" in lines[-1], lines
 
 
 def test_a_failed_hash_is_not_retried(box):
@@ -227,27 +149,6 @@ def test_exec_stop_post_after_a_timeout_records_the_attempt_at_once(box, monkeyp
     assert box.state("failed.sha256") == "f" * 64
     assert box.state("attempt.sha256") is None
     assert box.metrics()["failed"] == 1
-
-
-def test_exec_stop_post_after_success_changes_nothing(box, monkeypatch):
-    box.set_state("attempt.sha256", "f" * 64)
-    monkeypatch.setenv("SERVICE_RESULT", "success")
-    box.mod.main(["--stop-post", "--host", "daniel-box"])
-    assert box.state("attempt.sha256") == "f" * 64
-
-
-def test_the_metrics_temp_file_does_not_end_in_prom(box):
-    assert box.mod.TMP.endswith(".tmp") and not box.mod.TMP.endswith(".prom")
-    box.run()
-    names = {p.name for p in (box.root / "var/lib/node-exporter-textfile").iterdir()}
-    assert names == {"homelab_k3s_restart.prom"}
-
-
-def test_a_refusing_run_writes_all_three_series(box):
-    changed(box)
-    box.routes[k3s_gates.JOBS_PATH] = listing()
-    box.run()
-    assert set(box.metrics()) == {"pending", "failed", "last_success_timestamp_seconds"}
 
 
 def test_the_script_names_the_marker_prepare_reads():

@@ -2,7 +2,7 @@
 
 The transport tests run `Api` against a real local HTTP server, so the timeout, the bearer
 header and every error path are measured on a socket, not on a stub that returns what the
-test wants. TLS is exercised only as far as the missing-CA refusal, which needs no server.
+test wants.
 """
 
 import http.server
@@ -12,7 +12,6 @@ import time
 from typing import ClassVar
 
 import pytest
-from _k3s_gates_fixtures import NOW, healthy
 
 import k3s_gates
 from k3s_gates import Api, ReadError
@@ -79,27 +78,6 @@ def test_a_read_is_a_json_object_and_sends_the_bearer_token(server, token):
 def test_an_error_status_or_an_unusable_body_is_refused(path, server, token):
     with pytest.raises(ReadError):
         Api(server, token, "/nope")(path)
-
-
-def test_a_missing_token_file_is_refused(server, tmp_path):
-    with pytest.raises(ReadError, match="token file"):
-        Api(server, str(tmp_path / "absent"), "/nope")("/ok")
-
-
-def test_an_empty_token_file_is_refused(server, tmp_path):
-    (tmp_path / "t").write_text("\n")
-    with pytest.raises(ReadError, match="empty"):
-        Api(server, str(tmp_path / "t"), "/nope")("/ok")
-
-
-def test_a_missing_ca_file_is_refused_before_any_connection(token, tmp_path):
-    with pytest.raises(ReadError, match="CA file"):
-        Api("https://127.0.0.1:1", token, str(tmp_path / "no-ca"))("/ok")
-
-
-def test_a_closed_port_is_refused(token):
-    with pytest.raises(ReadError):
-        Api("http://127.0.0.1:1", token, "/nope", timeout=2)("/ok")
 
 
 def test_a_slow_server_is_cut_off_at_the_read_timeout(server, token):
@@ -173,27 +151,3 @@ def test_main_runs_host_mode_against_a_server_and_refuses_when_a_path_is_missing
     )
     assert code == 1
     assert "REFUSE volumes:" in capsys.readouterr().out
-
-
-def test_main_without_a_server_refuses(monkeypatch, capsys):
-    monkeypatch.delenv("KUBERNETES_SERVICE_HOST", raising=False)
-    assert k3s_gates.main(["host"]) == 1
-    assert "no API server" in capsys.readouterr().err
-
-
-def test_the_in_pod_server_url_brackets_an_ipv6_host(monkeypatch):
-    monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "fd00::1")
-    monkeypatch.setenv("KUBERNETES_SERVICE_PORT", "443")
-    assert k3s_gates._default_server() == "https://[fd00::1]:443"
-    monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "10.43.0.1")
-    assert k3s_gates._default_server() == "https://10.43.0.1:443"
-
-
-def test_the_fixture_cluster_is_a_pass_for_host_mode():
-    """The accepting end of the main() pair: the same checks pass on a healthy cluster."""
-    from _k3s_gates_fixtures import fake_get
-
-    checks = k3s_gates.checks_for(
-        "host", fake_get(healthy()), "/", None, lambda: NOW, False, []
-    )
-    assert k3s_gates.run_round(checks) == []

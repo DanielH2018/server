@@ -113,7 +113,12 @@ def _add_key(tree: Path) -> None:
     _edit_sub(tree, SOPS, r"^keys:\n", f"keys:\n  {NEW_HOST}: age1new\n")
 
 
-ADDS = {"NAMED": _add_named, "CANARY_ORDER": _add_canary, "HOSTS": _add_script}
+ADDS = {
+    "NAMED": _add_named,
+    "CANARY_ORDER": _add_canary,
+    "HOSTS": _add_script,
+    SOPS: _add_key,
+}
 
 
 def test_the_tree_is_clean():
@@ -121,30 +126,14 @@ def test_the_tree_is_clean():
     assert census_problems(REPO) == []
 
 
-def test_a_host_in_every_set_is_clean(fixture_tree):
-    for add in ADDS.values():
-        add(fixture_tree)
-    _add_key(fixture_tree)
-
-    assert census_problems(fixture_tree) == []
-
-
 @pytest.mark.parametrize("left_out", sorted(ADDS))
 def test_a_host_missing_from_a_set_is_flagged_and_the_set_named(fixture_tree, left_out):
     for name, add in ADDS.items():
         if name != left_out:
             add(fixture_tree)
-    _add_key(fixture_tree)
 
     problems = census_problems(fixture_tree)
 
     assert len(problems) == 1, problems
     assert problems[0].startswith(f"{NEW_HOST}: ")
     assert left_out in problems[0]
-
-
-def test_a_host_with_no_key_is_flagged(fixture_tree):
-    for add in ADDS.values():
-        add(fixture_tree)
-
-    assert census_problems(fixture_tree) == [f"{NEW_HOST}: no key in {SOPS}"]

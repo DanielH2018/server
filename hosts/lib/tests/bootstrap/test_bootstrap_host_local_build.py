@@ -1,11 +1,9 @@
 """The shape of `hosts/bootstrap-host.sh`'s local build on a fake host: one install of the three
-packages, no dependency group in any `uv run`, the time each phase took, and the kit
-stamp an offline build checks first.
+packages, the users it creates first, and the kit stamp an offline build checks first.
 
 Run: uv run pytest hosts/lib/tests/bootstrap/test_bootstrap_host_local_build.py
 """
 
-import re
 import subprocess
 
 import pytest
@@ -72,46 +70,6 @@ def test_the_local_build_creates_the_users_the_host_deb_declares_before_the_inst
     assert commands.index(early) < commands.index(install)
 
 
-def test_the_offline_local_build_times_each_phase_on_stderr(tmp_path):
-    host = FakeHost(tmp_path, hostname="daniel-box")
-    host.stock_kit()
-
-    result = host.run(
-        "daniel-box",
-        "--local-build",
-        str(host.clone(tmp_path)),
-        "--offline",
-        str(host.kit),
-    )
-
-    assert result.returncode == 0, result.stderr
-    phases = re.findall(
-        r"^bootstrap-host: (.+) took \d+s$", result.stderr, re.MULTILINE
-    )
-    assert phases == [
-        "the nfpm and uv fetch",
-        "the git archive of the clone",
-        "the copy of the kit's caches",
-        "the host package render",
-        "the homelab-tools fetch",
-        "the three nfpm builds",
-        "the apt-get update",
-        "the apt-get install",
-    ]
-
-
-def test_every_uv_run_of_the_local_build_takes_no_dependency_group(tmp_path):
-    host = FakeHost(tmp_path, hostname="daniel-box")
-    host.stock_kit()
-
-    result = host.run("daniel-box", "--local-build", str(host.clone(tmp_path)))
-
-    assert result.returncode == 0, result.stderr
-    calls = (host.root / "uv.calls").read_text().splitlines()
-    assert len(calls) >= 3
-    assert [c for c in calls if "run --frozen --no-default-groups " not in c] == []
-
-
 def _offline_build(host: FakeHost, tmp_path) -> subprocess.CompletedProcess:
     return host.run(
         "daniel-box",
@@ -122,28 +80,27 @@ def _offline_build(host: FakeHost, tmp_path) -> subprocess.CompletedProcess:
     )
 
 
-def test_a_kit_stocked_for_another_uv_lock_is_refused_before_step_1(tmp_path):
+@pytest.mark.parametrize(
+    ("stamp", "differs"),
+    [
+        ({"lock": "version = 2\n"}, "uv.lock"),
+        ({"tools": TOOLS_SPEC.replace("version: v1", "version: v2")}, "homelab-tools"),
+    ],
+    ids=["uv.lock", "homelab-tools"],
+)
+def test_a_kit_stocked_for_other_pins_is_refused_before_step_1(
+    tmp_path, stamp, differs
+):
     host = FakeHost(tmp_path, hostname="daniel-box")
     host.stock_kit()
-    host.stamp_kit("version = 2\n")
+    host.stamp_kit(**stamp)
 
     result = _offline_build(host, tmp_path)
 
     assert result.returncode == 1
-    assert "kit-stamp differs from this run at uv.lock." in result.stderr
+    assert f"kit-stamp differs from this run at {differs}." in result.stderr
     assert f"stocked from: {'f' * 40}" in result.stderr
     assert host.written() == []
-
-
-def test_a_kit_whose_homelab_tools_pins_moved_is_refused_naming_them(tmp_path):
-    host = FakeHost(tmp_path, hostname="daniel-box")
-    host.stock_kit()
-    host.stamp_kit(tools=TOOLS_SPEC.replace("version: v1", "version: v2"))
-
-    result = _offline_build(host, tmp_path)
-
-    assert result.returncode == 1
-    assert "kit-stamp differs from this run at homelab-tools." in result.stderr
 
 
 @pytest.mark.parametrize("stamp", [None, ""], ids=["missing", "empty"])

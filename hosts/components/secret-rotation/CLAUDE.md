@@ -27,4 +27,4 @@
 
 ENFORCED: hosts/tests/host_checks/test_host_check_textfiles.py (the audit's behaviour
 against stubs) and
-hosts/lib/tests/components/test_secret_rotation_component.py (the units and the legacy entries).
+hosts/lib/tests/components/test_secret_rotation_component.py (the units).

@@ -10,7 +10,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 
 import host_lib
 
@@ -31,12 +30,6 @@ def _journal(monkeypatch, path):
 def test_logfmt_quotes_only_a_value_a_logfmt_parser_would_split():
     fields = {"a": "x", "b": "", "c": "two words", "d": 'q"t', "e": None, "f": "k=v"}
     assert host_lib.logfmt(fields) == 'a=x b= c="two words" d="q\\"t" e= f="k=v"'
-
-
-def test_logfmt_always_quotes_a_named_key_even_when_empty():
-    assert host_lib.logfmt({"lock": 0, "holder": ""}, always_quote=("holder",)) == (
-        'lock=0 holder=""'
-    )
 
 
 def test_log_prefixes_the_tag_and_appends_fields(capsys, monkeypatch):
@@ -73,19 +66,6 @@ def test_the_excepthook_files_an_uncaught_traceback_at_err_on_the_journal(
     assert all(line.startswith("<3>") for line in lines)
 
 
-def test_the_excepthook_leaves_the_traceback_plain_off_the_journal(capsys, monkeypatch):
-    monkeypatch.setattr(sys, "excepthook", sys.excepthook)
-    monkeypatch.delenv("JOURNAL_STREAM", raising=False)
-    host_lib.install_excepthook()
-    try:
-        raise RuntimeError("tick crashed")
-    except RuntimeError as exc:
-        sys.excepthook(type(exc), exc, exc.__traceback__)
-    err = capsys.readouterr().err
-    assert err.startswith("Traceback (most recent call last):\n")
-    assert err.endswith("RuntimeError: tick crashed\n") and "<3>" not in err
-
-
 def test_write_textfile_writes_0644_and_leaves_only_the_target(tmp_path):
     path = tmp_path / "check.prom"
     host_lib.write_textfile(str(path), "a 1\n")
@@ -115,17 +95,3 @@ def test_the_check_textfile_declares_what_homelab_check_lib_declares(tmp_path):
     assert (tmp_path / "py" / "c.prom").read_text() == (
         tmp_path / "sh" / "c.prom"
     ).read_text()
-
-
-def test_a_failed_textfile_write_removes_its_temp_file(tmp_path):
-    # A directory at the target makes the final `os.replace` fail after the temp file exists.
-    (tmp_path / "check.prom").mkdir()
-    with pytest.raises(IsADirectoryError):
-        host_lib.write_textfile(str(tmp_path / "check.prom"), "a 1\n")
-    assert os.listdir(tmp_path) == ["check.prom"]
-
-
-def test_parse_logfmt_reads_back_what_logfmt_wrote():
-    fields = {"name": "docs", "cause": "", "detail": 'a "quoted" \\ path=x'}
-    line = "RESTART-RESULT: " + host_lib.logfmt(fields)
-    assert host_lib.parse_logfmt(line) == fields

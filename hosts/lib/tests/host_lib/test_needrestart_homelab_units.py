@@ -56,7 +56,7 @@ MANIFEST = json.dumps(
 def test_a_policy_unit_and_a_template_instance_are_kept_and_a_plain_daemon_restarts(
     tmp_path,
 ):
-    """#8854: the 2026-11-15 homelab-tools upgrade restarted every one of these but k3s."""
+    # The last two names only start like a kept one: a name is matched whole.
     assert _verdicts(
         tmp_path,
         MANIFEST,
@@ -65,23 +65,17 @@ def test_a_policy_unit_and_a_template_instance_are_kept_and_a_plain_daemon_resta
         "renovate-agent-land@8828.service",
         "coredns-host.service",
         "deploy-ui.service",
+        "homelab-renovate-agent-setup.service",
+        "renovate-agent-landx@1.service",
     ) == {
         "homelab-renovate-agent.service": "kept",
         "k3s.service": "kept",
         "renovate-agent-land@8828.service": "kept",
         "coredns-host.service": "restarted",
         "deploy-ui.service": "restarted",
+        "homelab-renovate-agent-setup.service": "restarted",
+        "renovate-agent-landx@1.service": "restarted",
     }
-
-
-def test_a_name_is_matched_whole_not_as_a_prefix(tmp_path):
-    verdicts = _verdicts(
-        tmp_path,
-        MANIFEST,
-        "homelab-renovate-agent-setup.service",
-        "renovate-agent-landx@1.service",
-    )
-    assert set(verdicts.values()) == {"restarted"}
 
 
 @pytest.mark.parametrize("manifest", ["", "{not json", '{"units": []}'])

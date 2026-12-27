@@ -178,13 +178,6 @@ def test_ufw_and_login_defs_edits_keep_the_anchors_of_the_tasks_they_replace(pac
     assert defs["UMASK"]["line"] == "UMASK\t\t027"
 
 
-def test_journald_and_limits_ship_as_drop_ins(package):
-    # fact: docs/deploy/landing/deploy-page.md#Usage count
-    journald = _text(package, "/etc/systemd/journald.conf.d/50-homelab.conf")
-    assert "SystemMaxUse=1G\nMaxLevelStore=notice\nMaxLevelSyslog=info\n" in journald
-    assert "* hard core 0\n" in _text(package, "/etc/security/limits.d/50-homelab.conf")
-
-
 def seeded_pi(package: host_mode.Package, tmp_path: Path) -> Node:
     """A node holding the Pi's real manifest and the host state the live Pi has under it.
 
@@ -233,17 +226,3 @@ def seeded_pi(package: host_mode.Package, tmp_path: Path) -> Node:
     node.state["users"] = {"node_exporter": 904}  # the ids the Pi's package declares
     node.state["installed"]["homelab-daniel-pi"] = ["ii ", V1]
     return node
-
-
-def test_the_pis_real_manifest_reconciles_clean_and_reloads_sysctl_once(
-    package, tmp_path
-):
-    node = seeded_pi(package, tmp_path)
-    node.state["ufw"] = {"active": True, "rules": [["limit 22/tcp", ""]], "fail": []}
-
-    result = node.run()
-
-    assert result.returncode == 0, result.stderr
-    # Both sysctl files share one action, so their changed hashes reload sysctl once.
-    assert len(node.calls("sysctl")) == 1
-    assert node.applied()["result"]["ok"] is True

@@ -211,13 +211,12 @@ class FakeHost:
     def _stub(self, name: str, body: str) -> None:
         write_exec(self.bin / name, f"{body}\n")
 
-    def apt_stub(self, extra: str = "") -> None:
-        """Stub `apt-get` to log its call and write the .deb a download names, then run `extra`."""
+    def apt_stub(self) -> None:
+        """Stub `apt-get` to log its call and write the .deb a download names."""
         self._stub(
             "apt-get",
             f'echo "$*" >> {self.calls}; echo "apt-get $*" >> {self.log}\n'
-            'if [ "$1" = download ]; then : > "$2_0_amd64.deb"; fi\n'
-            f"{extra}",
+            'if [ "$1" = download ]; then : > "$2_0_amd64.deb"; fi\n',
         )
 
     def declare_users(self, conf: str) -> None:
@@ -274,10 +273,10 @@ class FakeHost:
             bootstrap_kit.stamp_text(entries, "f" * 40)
         )
 
-    def clone(self, tmp_path: Path, pin_file: str = "estate/vars.yml") -> Path:
-        """A one-commit git clone holding uv.lock, homelab-tools' package.yml and `pin_file`."""
+    def clone(self, tmp_path: Path) -> Path:
+        """A one-commit git clone holding uv.lock, homelab-tools' package.yml and the Python pin."""
         clone = tmp_path / "clone"
-        variables = clone / pin_file
+        variables = clone / "estate/vars.yml"
         variables.parent.mkdir(parents=True)
         variables.write_text(f'host_python_version: "{HOST_PYTHON}"\n')
         (clone / "uv.lock").write_text(UV_LOCK)
