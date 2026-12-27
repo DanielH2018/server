@@ -122,10 +122,17 @@ def _record_event(run: Harness, message: str, at: int = _NOON) -> None:
 def test_a_refused_retry_says_so_and_is_not_recorded_as_a_failed_restore(
     tmp_path: Path, message: str
 ) -> None:
-    """Check 13 pages a volume whose `failing.<pvc>` is newer than its last pass."""
+    """Check 13 pages a volume whose `failing.<pvc>` is newer than its last pass.
+
+    A run that does not stop at the refusal exits 9 at its first `sleep`.
+    """
     run = _drill(tmp_path, BUDGET // 4, _MIDNIGHT - 1, passed=False)
     _record_event(run, message)
-    proc = run(restore="pass", env={**_CLOCK, "K3S_STUB_VOLSTATE": "detached true"})
+    waits = {
+        "K3S_STUB_VOLSTATE": "detached true",
+        "BASH_FUNC_sleep%%": "() { exit 9; }",
+    }
+    proc = run(restore="pass", env={**_CLOCK, **waits})
     assert proc.returncode == 1
     assert "NOT TESTED" in proc.stderr and "Caps & Alerts" in proc.stderr, proc.stderr
     assert message in proc.stderr
