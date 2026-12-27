@@ -32,7 +32,10 @@ FOUND_A_BUG_EXAMPLES = 10 * CI_EXAMPLES
 # DECIDED: the sweep draws 3 times the `ci` count, and only a module the sweep found a bug in
 # keeps 10 times, because 10 times everywhere adds about 15 minutes a night.
 FOUND_A_BUG_UNDER_SWEEP = frozenset(
-    {"scripts/deploy_tools/tests/land/test_land_outcome_properties.py"}
+    {
+        "hosts/components/renovate-agent/tests/test_render_digest_properties.py",
+        "scripts/deploy_tools/tests/land/test_land_outcome_properties.py",
+    }
 )
 
 settings.register_profile(
