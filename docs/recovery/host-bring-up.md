@@ -54,7 +54,7 @@ the ones its package names; §5 below gives it a key for those.
 ## 3. Install uv
 
 `uv` runs the repo's Python tooling. The repo is a uv "virtual" project (`.python-version`
-pins 3.14), so `uv run` self-provisions Python and the runtime from `uv.lock`.
+pins the version), so `uv run` self-provisions Python and the runtime from `uv.lock`.
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -112,18 +112,13 @@ The package deliberately does **not** reboot for you — this is the machine run
 GuC only takes effect after a reboot, so do that when convenient, then confirm with
 `ls /dev/dri` and `dmesg | grep -i guc`.
 
-> This used to be a hand-run `echo … | sudo tee -a`, which appends a **duplicate** option
-> line every time it's run — daniel-server's `i915.conf` still carries the line twice from
-> exactly that. The package ships the whole file, so it holds the line once.
-
 `enable_guc` is an i915 option, and the package gates the file on `has_igpu` alone. Set the
 flag only on a host with an Intel GPU. i915 loads from the initramfs, so a change to the file
 goes live only after `sudo update-initramfs -u` and a reboot.
 
 If `/dev/dri/` is missing entirely the kernel has no i915 driver for this GPU, which needs
-an OEM kernel matching **this host's Ubuntu release** plus a reboot. Don't copy
-`linux-oem-22.04` from an older runbook onto a 24.04 host: there it's a transitional dummy
-package (verified on daniel-server, where the generic 6.8 kernel already provides i915).
+an OEM kernel matching **this host's Ubuntu release** plus a reboot. The generic kernel of
+Ubuntu 26.04 provides i915 on daniel-server, so check `modinfo i915` before you add one.
 
 ## 8. Install the host packages
 

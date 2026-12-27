@@ -265,6 +265,8 @@ groups:
             monitor-bridge authenticates against B2 at most every 30 minutes. A cap denial looks the
             same as data loss, so read the monitor-bridge log message before assuming either.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN b2_reachable '`.
+            If that line says `cap_exceeded`, the cap resets by itself at 00:00 UTC. After the reset,
+            re-run any weekly backup that failed.
           runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
       - alert: B2FreeTierHeadroomLow
         expr: homelab_check_success{job="monitor-bridge", check="b2_storage"} == 0

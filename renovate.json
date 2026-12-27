@@ -1148,7 +1148,8 @@
       "prBodyNotes": [
         "If this PR bumps `@anthropic-ai/claude-code`, finish the `Anthropic.claude-code` entry of `code_server_k8s_extensions` in `k8s/roles/code-server/defaults/main.yml` in the same PR: set its version and both version strings in its `linux-x64` URL, then run `uv run python scripts/validate/asset_pins.py --refresh 'code_server_k8s_extensions[Anthropic.claude-code]'`, which rewrites the sha256 of the decoded VSIX. Renovate has no datasource for the extension, so `test_the_cli_is_pinned_to_the_extension_release` stays red until both move together.",
         "If this PR bumps `rust-lang/rust`, run `uv run python scripts/validate/asset_pins.py --refresh rust-lang/rust` on this branch. It rewrites `code_server_k8s_rust_sha256` and `code_server_k8s_rust_src_sha256`; until then the image build fails at `sha256sum -c`. Compare each new digest with the `.sha256` file static.rust-lang.org publishes beside the tarball.",
-        "If this PR bumps `vadimcn/codelldb`, run `uv run python scripts/validate/asset_pins.py --refresh 'code_server_k8s_extensions[vadimcn.vscode-lldb]'` on this branch, and compare the new sha256 with the asset digest `gh release view v<version> -R vadimcn/codelldb --json assets` lists for codelldb-linux-x64.vsix."
+        "If this PR bumps `vadimcn/codelldb`, run `uv run python scripts/validate/asset_pins.py --refresh 'code_server_k8s_extensions[vadimcn.vscode-lldb]'` on this branch, and compare the new sha256 with the asset digest `gh release view v<version> -R vadimcn/codelldb --json assets` lists for codelldb-linux-x64.vsix.",
+        "Renovate tracks no other extension, so also bump the rest of `code_server_k8s_extensions` in this PR. The comment above that list in `k8s/roles/code-server/defaults/main.yml` has the steps."
       ],
       "groupSingleUpdates": true,
       "automerge": false

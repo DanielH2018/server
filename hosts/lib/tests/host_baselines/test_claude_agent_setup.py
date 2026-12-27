@@ -13,6 +13,7 @@ import os
 import shutil
 import stat
 import subprocess
+from pathlib import Path
 
 import pytest
 from test_claude_agent_home import mode, rendered
@@ -115,6 +116,17 @@ def test_the_setup_gives_each_path_its_mode_and_a_second_run_changes_nothing(
     assert os.readlink(home / ".config/homelab-ui/credentials.json") == UI_LOGIN
     assert os.readlink(home / ".config/gh/hosts.yml") == GH_LOGIN
     assert (home / ".profile").read_text() == "profile\n"
+
+
+def test_the_agents_chezmoi_is_the_packaged_one_even_over_an_older_copy(
+    rendered, agent_home
+):
+    chezmoi = agent_home["home"] / ".local/bin/chezmoi"
+    chezmoi.parent.mkdir(parents=True, exist_ok=True)
+    chezmoi.write_text("an older copy\n")
+    result = run_setup(rendered)
+    assert result.returncode == 0, result.stderr
+    assert Path(os.readlink(chezmoi)).name == "packaged-chezmoi"
 
 
 @pytest.mark.parametrize("drift", ["content", "mode"])

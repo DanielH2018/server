@@ -171,7 +171,8 @@ groups:
             textfile/claude_cgroup.prom and the claude-cgroup-metrics timer on the host.
       # A sensor's limit is 0.90 of its first plausible source, in order:
       # node_hwmon_temp_max_celsius, node_hwmon_temp_crit_celsius, then the part's rating
-      # (daniel-box's k10temp/Tctl at 100). A sensor with none takes a flat 85 raw. Every
+      # (daniel-box's k10temp/Tctl at 100). A sensor with none takes a flat 85 raw, or 75 on a
+      # Raspberry Pi, whose firmware slows the CPU from 80 so that it stays below 85. Every
       # series of one sensor shares one label set, so `or` keeps the first source that answers.
       # Chips matching nvme_ are NvmeTemperatureHot's.
       # DECIDED: HostTemperatureHot holds for 1h (12 x 300s), not 15 minutes, because daniel-box's
@@ -228,7 +229,7 @@ groups:
               or
                 (0.9 * ((node_hwmon_temp_crit_celsius{origin="${host}"} > 20) <= 150))
               or
-                (node_hwmon_temp_celsius{origin="${host}"} * 0 + 85)
+                (node_hwmon_temp_celsius{origin="${host}"} * 0 + 75)
             )
         for: 1h
         labels:
@@ -241,7 +242,7 @@ groups:
           description: >-
             {{ $labels.origin }} sensor {{ $labels.chip }}/{{ $labels.sensor }} has been at or over
             its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's
-            crit), else its crit, else its rated maximum, else a flat 85C. Read the sensor's chip on
+            crit), else its crit, else its rated maximum, else a flat 85C (75C on a Pi). Read the sensor's chip on
             Infrastructure/hardware-thermal.
       # The NVMe drives, which the two rules around this one exclude. Each sensor is compared with
       # 0.9 of the drive's own max (about 75C on daniel-box, 86C on daniel-server). A sensor
