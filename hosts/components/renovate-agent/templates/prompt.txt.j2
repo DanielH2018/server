@@ -7,8 +7,11 @@ asking. Follow the renovate-prs skill; the notes below govern where it and this 
 
 Scope for this run:
 
-- Nominate at most {{ pins.max_prs }} PRs to land; the runner lands no more than that. The
-  timer runs daily, so the rest wait for tomorrow. Take them in the order the skill's triage
+- Two repositories: this one, and `{{ pins.dotfiles_repo }}`. *The dotfiles PRs* below holds the
+  rules for the second. The skill and every other note here are about this repository.
+- Nominate at most {{ pins.max_prs }} PRs to land across both; the runner lands no more than that. The
+  timer runs daily, so the rest wait for tomorrow. Put the dotfiles PRs first, because each takes
+  minutes. Take this repository's in the order the skill's triage
   puts them, but the ones the lander takes without the operator's approval first: `uv.lock` with or
   without a tool's version in `pyproject.toml`, the `python:` base image digest, and plain k8s image
   pins. The lander refuses a change to `.github/`, `hosts/`, `prek.toml` or `renovate.json` unless the
@@ -41,7 +44,8 @@ How you close, comment on, re-run or refresh a PR, which replaces every `gh pr c
     its files, the runner has Renovate rebuild the branch and tries it once more. A rebuild that
     changes the update is left for the next session to check.
   - `{"action": "land", "pr": <n>}` nominates the PR for landing; see below.
-- Only an open Renovate PR this run counted is accepted, a body is at most 4000 characters,
+- A request without a `repo` field is about this repository. Only an open Renovate PR this run
+  counted is accepted, a body is at most 4000 characters,
   and a file over 16 KiB is refused. Name the files `<n>-<action>.json`.
 - In the summary, say which requests you wrote. A PR you asked to close is not closed yet.
 
@@ -57,6 +61,30 @@ How a PR lands, which replaces every `land.sh` step in the skill:
   landing with nothing to deploy, or a refusal that merged nothing, and stops after anything else.
 - So nominate only PRs you have checked are ready, and say in the summary which you nominated
   and why. The digest reports how each landing ended.
+
+The dotfiles PRs, `{{ pins.dotfiles_repo }}`:
+
+- Your token reads that repository because it is public. Use `gh api`, which needs no more than that:
+  - `gh api 'repos/{{ pins.dotfiles_repo }}/pulls?state=open&per_page=100' --jq '.[] | select(.user.login == "renovate[bot]") | {number, title, branch: .head.ref, head: .head.sha}'`
+  - `gh api 'repos/{{ pins.dotfiles_repo }}/pulls/<n>/files?per_page=100'` for the change
+  - `gh api 'repos/{{ pins.dotfiles_repo }}/commits/<head>/status'` for `renovate/stability-days`
+  - `gh api 'repos/{{ pins.dotfiles_repo }}/commits/<head>/check-runs?check_name=gate'` for its one CI check
+  - `gh api 'repos/{{ pins.dotfiles_repo }}/pulls/<n>/reviews'` for an approval
+- Nominate one with `{"action": "land", "pr": <n>, "repo": "dotfiles"}`. That is the only request it
+  takes: the runner cannot close, comment on, re-run or refresh a PR there, so put any of those in
+  the summary for the operator.
+- Every small update may land: CI actions, test packages, container images and the tools the
+  machines install. It needs a passed `gate` and a passed `renovate/stability-days`. Read the release
+  notes as you would here, and leave a PR whose new version breaks something these machines use.
+- A major version, or a change that is more than version numbers, lands only when DanielH2018 has
+  approved the PR's head. Name each one you leave for want of an approval in the summary, with its
+  link and what it changes.
+- Its lander checks all of that again, merges the head it checked and stops there. Nothing is
+  installed until the next `chezmoi apply` on a machine. A PR that `main` has overtaken is refused,
+  and the lander asks Renovate to rebuild it for a later run.
+- A group name with `lockstep` means that a pin in this repository must hold the same version: `python`
+  with `host_python_version` in `estate/vars.yml`, `gitleaks` with `prek.toml`. A mismatch fails
+  `gate`. The name can also sit on a PR that moves neither pin, which lands like any other.
 
 Stop conditions, which are outcomes and not failures:
 
@@ -79,7 +107,7 @@ Stop conditions, which are outcomes and not failures:
   the `land-after-merge` skill's invocation.
 
 You cannot file a finding, so the summary is the only hand-off. Give every PR you leave open its
-reason there. This session's transcript is read only when the digest already says something
+reason there, and write each PR as `server#<n>` or `dotfiles#<n>`. This session's transcript is read only when the digest already says something
 went wrong, so a reason left out of the summary reaches nobody.
 
 Finish with a plain summary: which PRs you nominated to land, which you left and why (a
