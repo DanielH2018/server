@@ -18,13 +18,12 @@ k8s CronJob whose command, or a ConfigMap it mounts, names the reaper (the CronJ
 Run: uv run pytest tests/longhorn/test_longhorn_reap_never_scheduled.py
 """
 
+import json
 from pathlib import Path
 
+import pytest
 from _helpers import REPO
 from _k8s_render import pod_spec, rendered_docs
-import json
-
-from lib.repo_paths import K3S_HOST_CHECKS
 
 COMPONENTS = REPO / "hosts" / "components"
 BACKUP_SCRIPTS = REPO / "scripts" / "backup"
@@ -59,16 +58,11 @@ def unit_texts(root: Path) -> dict[str, str]:
     return found
 
 
-def scheduled_texts(root: Path) -> dict[str, str]:
-    """Every scheduling surface under `root`, keyed by where it was read: its unit templates."""
-    return unit_texts(root)
-
-
 def scheduled_reapers(root: Path) -> list[tuple[str, str]]:
     """`(where, reaper)` for every schedule naming a reaper — empty when the contract holds."""
     return [
         (where, reaper)
-        for where, text in scheduled_texts(root).items()
+        for where, text in unit_texts(root).items()
         for reaper in sorted(REAPERS)
         if reaper in text
     ]
@@ -80,31 +74,15 @@ def test_both_reapers_exist_in_scripts_backup() -> None:
     assert not missing, f"reaper script(s) gone or renamed: {missing}"
 
 
-def test_census_finds_the_scheduled_heartbeat() -> None:
-    """Non-vacuity: the scanner must see a real schedule before its silence means anything.
-
-    The host components' unit templates are the one live surface; a silent scan must still
-    have read them.
-    """
-    texts = scheduled_texts(COMPONENTS)
-    assert "k3s-host-checks/units/homelab-etcd-token-drift.service.j2" in texts, (
-        "the census no longer reads the host components' unit templates"
-    )
-
-
 def test_no_host_component_schedules_a_reaper() -> None:
     """The contract itself: no unit template names either reaper."""
+    assert "k3s-host-checks/units/homelab-etcd-token-drift.service.j2" in unit_texts(
+        COMPONENTS
+    )
     assert scheduled_reapers(COMPONENTS) == [], (
         "a reaper is scheduled; they are operator-invoked only "
         "(hosts/components/k3s-host-checks/CLAUDE.md)"
     )
-
-
-def test_no_host_check_unit_runs_a_reaper() -> None:
-    """The k3s-host-checks timers carry the same contract, read from the component itself."""
-    units = sorted((K3S_HOST_CHECKS / "units").glob("*.j2"))
-    assert any(u.name == "homelab-longhorn-backup-health.service.j2" for u in units)
-    assert [u.name for u in units if "longhorn_reap" in u.read_text()] == []
 
 
 def test_a_scratch_unit_template_naming_a_reaper_is_flagged(tmp_path: Path) -> None:
@@ -117,16 +95,6 @@ def test_a_scratch_unit_template_naming_a_reaper_is_flagged(tmp_path: Path) -> N
     assert scheduled_reapers(tmp_path) == [
         ("scratch/templates/reap.service.j2", "longhorn_reap.py")
     ]
-
-
-def test_a_comment_naming_a_reaper_is_clean(tmp_path: Path) -> None:
-    """A unit template's comment is prose, the same as the defaults file's is."""
-    templates = tmp_path / "scratch" / "templates"
-    templates.mkdir(parents=True)
-    (templates / "other.service.j2").write_text(
-        "# never longhorn_reap.py here\n[Service]\nExecStart=/bin/true\n"
-    )
-    assert scheduled_reapers(tmp_path) == []
 
 
 # A CronJob that mounts a script ConfigMap names the reaper only in that ConfigMap's data.
@@ -226,33 +194,32 @@ def test_no_k8s_cronjob_runs_a_reaper() -> None:
     assert not missing, f"the CronJob arm never read {sorted(missing)}"
 
 
-def test_a_cronjob_command_naming_a_reaper_is_flagged() -> None:
-    job = _cronjob(["python3", "/repo/scripts/backup/longhorn_reap.py", "backups"])
-    assert cronjob_reapers([job])[0] == [("nightly", "command")]
-
-
-def test_a_reaper_inside_a_mounted_script_configmap_is_flagged() -> None:
-    """The arm's reason to exist: the command names only the script, the script the reaper."""
-    job = _cronjob(["sh", "/scripts/run.sh"], configmap="nightly-script")
-    script = _configmap(
-        "nightly-script", "python3 longhorn_reap.py snapshots --apply\n"
-    )
-    assert cronjob_reapers([job, script])[0] == [
-        ("nightly", "configmap/nightly-script")
-    ]
-
-
-def test_a_cronjob_naming_neither_is_clean() -> None:
-    job = _cronjob(["sh", "/scripts/run.sh"], configmap="nightly-script")
-    script = _configmap("nightly-script", "rsync -a /src /dst\n")
-    hits, read = cronjob_reapers([job, script])
-    assert hits == []
-    assert read == {("CronJob", "nightly"), ("ConfigMap", "nightly-script")}
-
-
-def test_a_mounted_configmap_the_render_does_not_hold_is_flagged() -> None:
-    """A script ConfigMap applied by a task, outside the render, would otherwise read as clean."""
-    job = _cronjob(["sh", "/scripts/run.sh"], configmap="applied-by-a-task")
-    assert cronjob_reapers([job])[0] == [
-        ("nightly", "configmap/applied-by-a-task (not rendered, so never read)")
-    ]
+@pytest.mark.parametrize(
+    ("command", "configmap", "hit"),
+    [
+        pytest.param(
+            ["python3", "/repo/scripts/backup/longhorn_reap.py", "backups"],
+            None,
+            "command",
+            id="in-the-command",
+        ),
+        pytest.param(
+            ["sh", "/scripts/run.sh"],
+            "nightly-script",
+            "configmap/nightly-script",
+            id="in-a-mounted-script",
+        ),
+        pytest.param(
+            ["sh", "/scripts/run.sh"],
+            "applied-by-a-task",
+            "configmap/applied-by-a-task (not rendered, so never read)",
+            id="in-a-script-the-render-does-not-hold",
+        ),
+    ],
+)
+def test_a_cronjob_that_can_run_a_reaper_is_flagged(
+    command: list[str], configmap: str | None, hit: str
+) -> None:
+    script = _configmap("nightly-script", "python3 longhorn_reap.py snapshots --apply")
+    docs = [_cronjob(command, configmap), script]
+    assert cronjob_reapers(docs)[0] == [("nightly", hit)]

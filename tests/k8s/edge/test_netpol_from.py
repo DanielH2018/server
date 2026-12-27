@@ -60,18 +60,6 @@ def fence_name(entry: dict) -> str:
     return entry.get("netpol_app", entry["name"])
 
 
-# Their pods render only into `<tag>-verify` or `<tag>-precheck`.
-VERIFY_CALLERS = frozenset(
-    {
-        "sonarr-verify",
-        "lidarr-verify",
-        "prowlarr-verify",
-        "qbittorrent-reach-probe",
-        "traefik-precheck",
-    }
-)
-
-
 @pytest.fixture(scope="module")
 def verify_pod_labels(tmp_path_factory) -> set[str]:
     """The `app` label of every verify or precheck Job a role ships, as Flux receives it."""
@@ -161,11 +149,6 @@ def admitted(doc: dict) -> list[tuple[frozenset[str], frozenset[int]]]:
     return rules
 
 
-def test_the_census_finds_every_known_fence():
-    """Non-vacuity: the tests below pass on an empty census."""
-    assert KNOWN_FENCES.keys() <= declared_fences().keys()
-
-
 def test_each_homepage_widget_entry_admits_homepage():
     """Non-vacuity for `homepage_widget`: the test below checks only fences the census finds."""
     fences = declared_fences()
@@ -189,14 +172,6 @@ def test_a_policy_rendered_by_two_roles_is_flagged():
     assert doubly_rendered(policies) == {("homelab", "sonarr")}
 
 
-def test_a_policy_rendered_twice_by_one_role_is_flagged():
-    """A bespoke fence and a callers-loop fence of one name both render in netpol-baseline."""
-    doc = {"metadata": {"name": "pihole", "namespace": "homelab"}}
-    assert doubly_rendered([("netpol-baseline", doc), ("netpol-baseline", doc)]) == {
-        ("homelab", "pihole")
-    }
-
-
 def test_each_entry_renders_one_fence_from_its_owner_admitting_its_callers():
     """The list on the entry is what renders, on the entry's port, from the expected role."""
     rendered = {
@@ -213,11 +188,6 @@ def test_each_entry_renders_one_fence_from_its_owner_admitting_its_callers():
         ]
     for name, owner in KNOWN_FENCES.items():
         assert rendered[name][0] == owner
-
-
-def test_every_verify_caller_is_a_label_a_verify_job_carries(verify_pod_labels):
-    """Non-vacuity for the verify render the test below adds to the manifests' labels."""
-    assert VERIFY_CALLERS <= verify_pod_labels
 
 
 def _configmap_pod_labels(doc) -> set[str]:

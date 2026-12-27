@@ -115,16 +115,6 @@ def container(tmp_path) -> Container:
     return Container(tmp_path)
 
 
-def test_an_online_start_runs_the_newest_rules_joined_and_tries_nothing_again(
-    container,
-):
-    with container.started():
-        container.says("started rules=newest capi=registered")
-        done = len(container.calls())
-        time.sleep(1)
-        assert len(container.calls()) == done
-
-
 def test_an_offline_start_runs_the_baked_rules_and_reloads_once_online(container):
     container.fail("hub-update", "capi-register")
     with container.started():

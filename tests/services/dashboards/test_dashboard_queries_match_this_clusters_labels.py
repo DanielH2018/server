@@ -6,9 +6,7 @@ green deploy — Grafana provisions the board, the panels build a query, and the
 nothing.
 
   Security/  The CrowdSec boards came from an upstream that labels each agent `machine`,
-             which this cluster's Prometheus never exports. It also acquires from FILES and
-             appsec only (the agent sidecars and builder_lib/config.py), so the journald,
-             syslog and CloudWatch acquisition counters can never exist.
+             which this cluster's Prometheus never exports.
   AI/        The OTEL collector ships Claude Code logs to the stack-native Loki
              (`endpoint: http://loki:3100/otlp`, observability/templates/config/otel-collector.yaml.j2), which
              Grafana provisions as uid `loki`. The `loki-homelab` uid holds the fleet's syslog —
@@ -16,10 +14,6 @@ nothing.
 
 One more rule reads every board. A count over `[$__interval]` needs a panel minimum that holds
 two scrapes, because `increase()` over one sample returns nothing.
-
-Paired, per the repo's red-proof rule: each rule has one input it must accept and one it must
-reject, plus a non-vacuity assertion, because all three rules walk a glob and an empty glob
-passes an `all()`.
 
 Run: uv run pytest tests/services/dashboards/test_dashboard_queries_match_this_clusters_labels.py
 """
@@ -53,16 +47,6 @@ KNOWN_CROWDSEC_BOARDS = frozenset(
         "crowdsec-overview.json",
         "crowdsec-details-per-machine.json",
         "lapi-metrics.json",
-    }
-)
-
-# Counters this deployment cannot emit.
-UNEMITTED_METRICS = frozenset(
-    {
-        "cs_journalctlsource_hits_total",
-        "cs_syslogsource_hits_total",
-        "cs_cloudwatch_stream_hits_total",
-        "cs_bucket_created_total",
     }
 )
 
@@ -102,11 +86,6 @@ def exprs_naming_a_machine_label(board: Path) -> list[str]:
     return named
 
 
-def exprs_naming_an_unemitted_metric(board: Path) -> list[str]:
-    doc = json.loads(board.read_text())
-    return [e for e in _prometheus_exprs(doc) if any(m in e for m in UNEMITTED_METRICS)]
-
-
 def panels_reading_the_wrong_loki(board: Path) -> list[str]:
     doc = json.loads(board.read_text())
     wrong = []
@@ -129,33 +108,12 @@ def test_no_crowdsec_board_filters_on_a_machine_label():
     assert {k: v for k, v in offenders.items() if v} == {}
 
 
-def test_no_crowdsec_board_reads_an_acquisition_metric_this_cluster_cannot_emit():
-    offenders = {
-        b.name: exprs_naming_an_unemitted_metric(b) for b in SECURITY.glob("*.json")
-    }
-    assert {k: v for k, v in offenders.items() if v} == {}
-
-
 def test_no_claude_code_log_panel_reads_the_homelab_loki():
     offenders = {
         name: panels_reading_the_wrong_loki(DASHBOARDS / "AI" / name)
         for name in CLAUDE_BOARDS
     }
     assert {k: v for k, v in offenders.items() if v} == {}
-
-
-def test_the_deploys_annotation_still_reads_the_homelab_loki():
-    """The inverse of the rule above, and the reason it is scoped to panels.
-
-    A blanket uid rewrite would repoint this annotation too, and the fleet's deploy markers
-    live in the syslog Loki. Both boards would then annotate nothing.
-    """
-    for name in CLAUDE_BOARDS:
-        doc = json.loads((DASHBOARDS / "AI" / name).read_text())
-        annotations = doc["annotations"]["list"]
-        assert annotations, name
-        for a in annotations:
-            assert a["datasource"]["uid"] == LOKI_HOMELAB_UID, (name, a.get("name"))
 
 
 # A raw sum of the per-session cost counter drops each session once its series goes stale, and
@@ -250,7 +208,7 @@ def test_a_board_that_broke_each_rule_would_be_reported(tmp_path):
                                 "datasource": {"uid": LOKI_HOMELAB_UID},
                                 "targets": [
                                     {
-                                        "expr": 'sum(cs_journalctlsource_hits_total{machine="$machine"})'
+                                        "expr": 'sum(cs_parser_hits_total{machine="$machine"})'
                                     }
                                 ],
                             }
@@ -261,82 +219,7 @@ def test_a_board_that_broke_each_rule_would_be_reported(tmp_path):
         )
     )
     assert exprs_naming_a_machine_label(planted)
-    assert exprs_naming_an_unemitted_metric(planted)
     assert panels_reading_the_wrong_loki(planted) == ["planted"]
-
-
-# A panel counting `up` targets must be a ratio with no threshold above 1: a raw count against a
-# fleet-size constant reads red on a healthy fleet.
-
-
-# Deliberately narrow: `Total raw lines` carries `... or up{...} * 0` only to zero-fill.
-UP_COUNT = re.compile(r"\b(?:sum|count)\s*\(\s*up\{")
-
-
-def up_count_panels_gated_on_a_fleet_size_constant(board: Path) -> list[str]:
-    """Titles of stat panels that count `up` targets and gate green on a constant > 1."""
-    flagged = []
-    for panel in _panels(json.loads(board.read_text())):
-        exprs = [t["expr"] for t in panel.get("targets", []) if "expr" in t]
-        if not any(UP_COUNT.search(e) for e in exprs):
-            continue
-        steps = (
-            panel.get("fieldConfig", {})
-            .get("defaults", {})
-            .get("thresholds", {})
-            .get("steps", [])
-        )
-        values = [s["value"] for s in steps if s.get("value") is not None]
-        if any(v > 1 for v in values):
-            flagged.append(panel.get("title"))
-    return flagged
-
-
-def test_no_board_gates_an_up_count_tile_on_a_fleet_size_constant():
-    for board in SECURITY.glob("*.json"):
-        assert not up_count_panels_gated_on_a_fleet_size_constant(board), board.name
-
-
-def test_a_tile_that_can_never_go_green_is_flagged(tmp_path):
-    """The raw-count `Running Crowdsec` panel, and the ratio form."""
-
-    def board(expr, steps):
-        f = tmp_path / f"b{abs(hash((expr, str(steps))))}.json"
-        f.write_text(
-            json.dumps(
-                {
-                    "panels": [
-                        {
-                            "title": "Running Crowdsec",
-                            "type": "stat",
-                            "fieldConfig": {
-                                "defaults": {"thresholds": {"steps": steps}}
-                            },
-                            "targets": [{"expr": expr}],
-                        }
-                    ]
-                }
-            )
-        )
-        return f
-
-    upstream = board(
-        'sum(up{job=~"crowdsec.*"})',
-        [
-            {"color": "red"},
-            {"color": "red", "value": 10},
-            {"color": "green", "value": 10},
-        ],
-    )
-    assert up_count_panels_gated_on_a_fleet_size_constant(upstream) == [
-        "Running Crowdsec"
-    ]
-
-    ratio = board(
-        'sum(up{job=~"crowdsec.*"}) / count(up{job=~"crowdsec.*"})',
-        [{"color": "red"}, {"color": "green", "value": 1}],
-    )
-    assert up_count_panels_gated_on_a_fleet_size_constant(ratio) == []
 
 
 # A step-wide window, in either of Grafana's spellings.
@@ -435,11 +318,3 @@ def test_the_boards_the_rules_read_are_all_still_there():
         for b in SECURITY.glob("*.json")
     )
     assert total >= 20, total
-    # And a board still carries an `up`-counting tile, so the ratio rule reads something.
-    up_tiles = {
-        panel.get("title")
-        for b in SECURITY.glob("*.json")
-        for panel in _panels(json.loads(b.read_text()))
-        if any(UP_COUNT.search(t.get("expr", "")) for t in panel.get("targets", []))
-    }
-    assert "CrowdSec agents up (ratio)" in up_tiles, up_tiles

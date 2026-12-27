@@ -100,8 +100,8 @@ authority is written here to keep a later edit from widening it.
   `longhorn`-class and off the no-backup list: for its shard when the claim is on the weekly
   list, else for `default`. Most no-backup volumes were never on a list: `longhorn-nobackup`
   excluded them at creation, and sweeping them into the daily set is the B2 transaction blowup
-  this job exists to prevent. `tests/longhorn/test_daily_group_membership_is_the_r2_list.py`
-  pins both ways out. A volume on no list that carries `default` as well as `no-backup`, or a
+  this job exists to prevent. The transition table of `tests/test_longhorn_reconcile.py`
+  holds both ways out. A volume on no list that carries `default` as well as `no-backup`, or a
   shard as well as `no-backup`, ends in `default` alone whatever its class, and a weekly-listed
   one ends in its shard alone. Longhorn already backs it up, and the `no-backup` group runs no
   job.

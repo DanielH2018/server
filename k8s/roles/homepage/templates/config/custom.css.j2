@@ -219,8 +219,8 @@ li.service:not(#my-calendar) .service-container > div > div {
  * TILES ARE MATCHED BY HREF, NOT BY POSITION. A `:nth-child` on the list would silently mislabel
  * a tile the next reorder — and the links above were reordered the same day. The block index
  * within a tile is still positional, because homepage renders a widget's blocks in the order its
- * component declares them; that order is the `fields:` list in services.yaml.j2, and the two are
- * ENFORCED to agree by tests/services/homepage/test_homepage_block_label_overrides.py.
+ * component declares them; that order is the `fields:` list in services.yaml.j2, and the two must
+ * agree.
  */
 li.service:has(a[href*="speedtest."]) .service-block:nth-child(1) > .font-bold,
 li.service:has(a[href*="karakeep."]) .service-block:nth-child(1) > .font-bold,

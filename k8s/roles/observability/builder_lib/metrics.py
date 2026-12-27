@@ -66,7 +66,7 @@ def alertmanager_read_route(ctx: Context) -> Manifest:
        the pod is on the other node. Pods and WireGuard peers are excluded.
 
     This is the host's only router. The silence-capable UI is Karma (k8s/roles/karma), which
-    reaches Alertmanager in-cluster. tests/k8s/edge/test_alertmanager_read_route.py is the
+    reaches Alertmanager in-cluster. tests/k8s/edge/test_host_read_doors.py is the
     guard.
     """
     clients = " || ".join(

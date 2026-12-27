@@ -240,19 +240,33 @@ def test_recent_budget_excludes_r2_routed_volumes():
 # Check 6: failed Jobs
 
 
-def _job(name, failed_at=None, created="2027-01-01T00:00:00Z"):
-    status = {"conditions": []}
+def _job(name, failed_at=None, failed="True"):
+    conditions = []
     if failed_at:
-        status["conditions"] = [
-            {"type": "Failed", "status": "True", "lastTransitionTime": failed_at}
+        conditions = [
+            {"type": "Failed", "status": failed, "lastTransitionTime": failed_at}
         ]
-    return {"metadata": {"name": name, "creationTimestamp": created}, "status": status}
+    metadata = {"name": name, "creationTimestamp": "2027-01-01T00:00:00Z"}
+    return {"metadata": metadata, "status": {"conditions": conditions}}
 
 
-def test_failed_jobs_is_clean_when_nothing_failed():
-    assert (
-        logic.check_failed_jobs([_job("daily-backup-1")], NOW - 24 * HOUR, 24) is None
-    )
+@pytest.mark.parametrize(
+    "job",
+    [
+        pytest.param(_job("daily-backup-1"), id="no-condition"),
+        pytest.param(
+            _job("daily-backup-1", failed_at="2027-01-15T07:00:00Z", failed="False"),
+            id="a-failed-condition-that-is-false",
+        ),
+        # Kubernetes keeps a failed Job, so without the age bound it pages forever.
+        pytest.param(
+            _job("daily-backup-1", failed_at="2027-01-10T07:00:00Z"),
+            id="a-failure-older-than-the-window",
+        ),
+    ],
+)
+def test_failed_jobs_is_clean_when_nothing_failed_lately(job):
+    assert logic.check_failed_jobs([job], NOW - 24 * HOUR, 24) is None
 
 
 def test_failed_jobs_is_flagged_within_the_window():
@@ -299,6 +313,7 @@ def test_build_verdict_is_up_with_no_problems_and_notes_disarmed_and_graced_stat
     assert msg == push_msg
     assert "DISARMED: r2 (4 volume(s) not checked)" in msg
     assert "1 volume(s) awaiting their first scheduled backup" in msg
+    assert "ns/new" in msg
     assert "2 volume(s) seeded but not yet in rotation" in msg
 
 

@@ -55,6 +55,13 @@ TRANSITIONS = [
         ["default"],
         id="delisted-longhorn-class-volume-returns-to-daily",
     ),
+    # The r2 list decides the backup target, never the group.
+    pytest.param(
+        "homelab/traefik-acme",
+        ["no-backup"],
+        ["default"],
+        id="r2-listed-longhorn-class-volume-returns-to-daily",
+    ),
     pytest.param(
         "homelab/prometheus-data",
         ["no-backup"],

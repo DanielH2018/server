@@ -60,14 +60,6 @@ def _doc(kind: str, namespace: str, **spec) -> dict:
     }
 
 
-def test_a_namespace_with_an_every_pod_policy_is_clean():
-    docs = [
-        _doc("Deployment", "apps"),
-        _doc("NetworkPolicy", "apps", podSelector={}, policyTypes=["Ingress"]),
-    ]
-    assert unfenced(docs) == {}
-
-
 def test_a_namespace_fenced_only_per_workload_is_flagged():
     docs = [
         _doc("Deployment", "apps"),

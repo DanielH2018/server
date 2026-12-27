@@ -36,7 +36,7 @@ def _weekly_result(shard: int, age_s: int, coverage: list) -> logic.TierResult:
 def test_a_weekly_volume_with_no_copy_is_never_graced_past_30_hours(shard, age_s):
     # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
     result = _weekly_result(shard, age_s, [])
-    assert result.graced == 0
+    assert (result.graced_new, result.graced_seeded) == (0, 0)
     assert result.uncovered == [
         f"ns/claim (weekly-d{shard}, no backup from weekly-backup-d{shard})"
     ]
@@ -47,8 +47,10 @@ def test_a_weekly_volume_with_no_copy_is_graced_while_the_seed_job_has_time(
     shard, age_s
 ):
     result = _weekly_result(shard, age_s, [])
-    assert result.graced_new_vols == ["ns/claim"]
+    assert (result.graced_new, result.graced_new_vols) == (1, ["ns/claim"])
     assert result.uncovered == []
+    # A volume with no backup never counts toward the covered total.
+    assert result.checked == 0
 
 
 @given(st.integers(0, 6), st.integers(0, 14 * 24 * HOUR_S))

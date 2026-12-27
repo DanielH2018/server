@@ -51,13 +51,6 @@ def test_a_retry_already_spent_leaves_the_rotation_alone(drill) -> None:
     assert selected(drill, drill()) == OLDEST
 
 
-def test_the_retry_marker_is_written_when_the_retry_runs(drill) -> None:
-    """What spends the budget. Written on the attempt, so a failed retry is still spent."""
-    drill()
-    assert drill.epoch(f"retries.{FAILED}") >= drill.epoch(f"attempts.{FAILED}")
-    assert drill.epoch(f"attempts.{FAILED}") > _FAILED_AT
-
-
 @pytest.mark.parametrize(
     ("last_pass", "kept"),
     [
@@ -82,13 +75,9 @@ def test_a_volume_that_succeeded_is_not_owed_a_retry(drill) -> None:
     assert selected(drill, drill()) == OLDEST
 
 
-def test_a_stale_success_does_not_cover_a_later_failed_attempt(drill) -> None:
-    """The comparison is success epoch vs attempt epoch, not merely "a success exists"."""
-    drill.seed({f"success.{FAILED}": _OLD_AT})
-    assert selected(drill, drill()) == FAILED
-
-
 def test_a_pinned_run_does_not_spend_the_retry(drill) -> None:
-    """A pin filters the eligible set to one name, so the scan would always name the pin."""
-    assert selected(drill, drill([OLDEST])) == OLDEST
+    """An operator who drills the failed volume by hand leaves its automatic retry owed."""
+    assert selected(drill, drill([FAILED])) == FAILED
     assert not [key for key in drill.cm if key.startswith(("retries.", "failing."))]
+    assert selected(drill, drill()) == FAILED
+    assert f"retries.{FAILED}" in drill.cm

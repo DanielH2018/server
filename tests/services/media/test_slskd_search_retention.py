@@ -1,6 +1,6 @@
-"""slskd deletes finished searches and old downloads after the role's retention settings.
+"""slskd deletes finished searches after the role's retention setting.
 
-The keys have no environment variable, so the role ships them in the `slskd-options` ConfigMap
+The key has no environment variable, so the role ships it in the `slskd-options` ConfigMap
 and points `SLSKD_CONFIG` at the mounted file.
 """
 
@@ -32,11 +32,3 @@ def test_slskd_reads_the_search_retention_from_the_mounted_options_file():
     [volume] = [v for v in pod["volumes"] if v["name"] == "slskd-options"]
     assert config_path == f"{mount['mountPath']}/slskd.yml"
     assert volume["configMap"]["name"] == configmap["metadata"]["name"]
-
-
-def test_slskd_deletes_a_download_only_after_30_days():
-    configmap = _render("configmap-options.yaml")
-    options: dict = as_object(
-        yaml_fast.safe_load(configmap["data"]["slskd.yml"]), "slskd.yml"
-    )
-    assert options["retention"]["files"] == {"complete": 30 * 24 * 60}

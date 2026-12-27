@@ -36,20 +36,15 @@ _PNPM_ADD = re.compile(
 _PINNED = re.compile(r"^[@A-Za-z0-9._/-]+@\d+\.\d+\.\d+$")
 
 
-def unpinned_npm_installs(dockerfile: str) -> list[str]:
-    """Every `npm install -g` or `pnpm add` package that carries no exact `@X.Y.Z` version.
-
-    Pure over the text so the red half below can hand it a floating line without editing the
-    tree. A `--flag` in the package list is skipped rather than reported as a package.
-    """
-    problems: list[str] = []
-    for m in [*_NPM_INSTALL.finditer(dockerfile), *_PNPM_ADD.finditer(dockerfile)]:
-        for pkg in m.group(1).split():
-            if pkg.startswith("-"):
-                continue
-            if not _PINNED.match(pkg):
-                problems.append(pkg)
-    return problems
+def npm_packages(dockerfile: str) -> list[str]:
+    """Every package an `npm install -g` or a `pnpm add` names, with its version."""
+    return [
+        package
+        for pattern in (_NPM_INSTALL, _PNPM_ADD)
+        for packages in pattern.findall(dockerfile)
+        for package in packages.split()
+        if not package.startswith("-")
+    ]
 
 
 def _fuzzball_manager() -> dict:
@@ -61,25 +56,11 @@ def _fuzzball_manager() -> dict:
     return matches[0]
 
 
-def test_the_dockerfile_installs_fuzzball() -> None:
-    """Non-vacuity: the guard below passes over nothing if the install line is renamed away."""
-    assert re.search(r"npm install -g fuzzball@", rendered_build_text("n8n")), (
-        "the n8n Dockerfile no longer installs fuzzball — update this guard with the package"
-    )
-
-
-def test_the_runners_dockerfile_adds_fuzzball() -> None:
-    """Non-vacuity for the runners image: its add line sits inside a multi-line RUN."""
-    assert re.search(
-        r"pnpm add fuzzball@", rendered_build_text("n8n", "Dockerfile-runners.j2")
-    ), (
-        "the runners Dockerfile no longer adds fuzzball — update this guard with the package"
-    )
-
-
 @pytest.mark.parametrize("template", ["Dockerfile.j2", "Dockerfile-runners.j2"])
 def test_every_npm_package_is_pinned_exactly(template: str) -> None:
-    assert not unpinned_npm_installs(rendered_build_text("n8n", template))
+    packages = npm_packages(rendered_build_text("n8n", template))
+    assert any(p.startswith("fuzzball@") for p in packages), packages
+    assert not [p for p in packages if not _PINNED.match(p)]
 
 
 def test_renovate_reads_the_pin_from_the_dockerfile() -> None:
@@ -100,35 +81,21 @@ def test_renovate_reads_the_pin_from_the_dockerfile() -> None:
         assert re.fullmatch(r"\d+\.\d+\.\d+", m.group("currentValue"))
 
 
-def test_a_pinned_install_is_clean() -> None:
-    assert unpinned_npm_installs("RUN npm install -g fuzzball@2.2.6\n") == []
-
-
-def test_a_bare_install_is_flagged() -> None:
-    assert unpinned_npm_installs("RUN npm install -g fuzzball\n") == ["fuzzball"]
-
-
-def test_a_bare_pnpm_add_is_flagged() -> None:
-    assert unpinned_npm_installs(
-        "RUN cd /opt/runners/extra-js \\\n    && /usr/local/bin/pnpm add fuzzball \\\n"
-        "    && ln -s a b\n"
-    ) == ["fuzzball"]
-
-
-def test_a_commented_pnpm_add_is_ignored() -> None:
-    assert (
-        unpinned_npm_installs("# a bare pnpm add fuzzball once pruned @n8n/di\n") == []
-    )
-
-
-def test_a_pinned_pnpm_add_is_clean() -> None:
-    assert (
-        unpinned_npm_installs("    && /usr/local/bin/pnpm add fuzzball@2.2.6 \\\n")
-        == []
-    )
-
-
-def test_a_range_pin_is_flagged() -> None:
-    assert unpinned_npm_installs("RUN npm install -g fuzzball@^2.2.0\n") == [
-        "fuzzball@^2.2.0"
-    ]
+@pytest.mark.parametrize(
+    ("line", "package"),
+    [
+        pytest.param("RUN npm install -g fuzzball\n", "fuzzball", id="bare-npm"),
+        pytest.param(
+            "RUN cd /opt/runners/extra-js \\\n    && /usr/local/bin/pnpm add fuzzball \\\n"
+            "    && ln -s a b\n",
+            "fuzzball",
+            id="bare-pnpm-in-a-multi-line-run",
+        ),
+        pytest.param(
+            "RUN npm install -g fuzzball@^2.2.0\n", "fuzzball@^2.2.0", id="range"
+        ),
+    ],
+)
+def test_a_floating_install_is_flagged(line: str, package: str) -> None:
+    assert npm_packages(line) == [package]
+    assert not _PINNED.match(package)

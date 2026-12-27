@@ -54,8 +54,7 @@ _KNOWN_CLAIMS = {
     ("observability", "grafana-data"): ("longhorn-nobackup", "1Gi"),
     ("observability", "tempo-data"): ("longhorn-nobackup", "5Gi"),
 }
-# Access modes are immutable, and the size/class pair above would pass a render that dropped the
-# entry's modes.
+# Access modes are immutable too; every other claim is ReadWriteOnce.
 _RWX_CLAIMS = {("homelab", "media-data")}
 
 
@@ -83,27 +82,17 @@ def test_known_claims_render_from_k8s_claims_with_their_live_spec():
         _key(doc): (
             doc["spec"]["storageClassName"],
             doc["spec"]["resources"]["requests"]["storage"],
+            doc["spec"]["accessModes"],
         )
         for _role, name, doc in _pvcs(rendered_docs())
         if _from_k8s_claims(name, doc)
     }
-    missing = {k: v for k, v in _KNOWN_CLAIMS.items() if found.get(k) != v}
+    expected = {
+        key: (*spec, ["ReadWriteMany" if key in _RWX_CLAIMS else "ReadWriteOnce"])
+        for key, spec in _KNOWN_CLAIMS.items()
+    }
+    missing = {k: v for k, v in expected.items() if found.get(k) != v}
     assert not missing, f"k8s_claims no longer renders {missing}; found {found}"
-
-
-def test_known_claims_render_their_live_access_modes():
-    found = {
-        _key(doc): doc["spec"]["accessModes"]
-        for _role, name, doc in _pvcs(rendered_docs())
-        if _from_k8s_claims(name, doc) and _key(doc) in _KNOWN_CLAIMS
-    }
-    wrong = {
-        key: modes
-        for key, modes in found.items()
-        if modes != (["ReadWriteMany"] if key in _RWX_CLAIMS else ["ReadWriteOnce"])
-    }
-    assert set(found) == set(_KNOWN_CLAIMS), set(_KNOWN_CLAIMS) - set(found)
-    assert not wrong, f"claims render the wrong accessModes: {wrong}"
 
 
 def test_a_claim_rendered_twice_is_flagged():

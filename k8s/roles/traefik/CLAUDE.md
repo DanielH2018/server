@@ -68,7 +68,8 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   a wrong mount.
 - **The bouncer runs with `metricsUpdateIntervalSeconds: 0`**, because nothing reads its usage
   metrics. The `DECIDED: no usage-metrics ticker` comment in `builder_lib/middlewares.py` has the
-  ruling, and `tests/services/traefik/test_traefik_bouncer_metrics_ticker_off.py` pins the value.
+  ruling, and the `the-bouncer-runs-no-usage-metrics-ticker` row of
+  `tests/k8s/rendered_properties/_edge_property_rows.py` pins the value.
   Changing it needs a pod restart, not just a Middleware edit.
 - **`cloudflare-realip` is written in this repo** (`files/cloudflare-realip/`), and gated with
   the bouncer so the startupProbe covers it.

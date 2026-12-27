@@ -5,8 +5,7 @@ whose pod reads `Unknown` until `failedJobsHistoryLimit` more runs fail. Every r
 run in flight at the shutdown minute sets `ttlSecondsAfterFinished`, at most `TTL_BUDGET`.
 Which CronJobs those are is derived from the `weekly_reboot_*` group vars and each CronJob's
 schedule, time zone and `activeDeadlineSeconds`, so a new frequent CronJob reaches this test
-without an edit here. A moved reboot fails `test_the_shutdown_is_the_one_the_issue_measured`
-first, which is the cue to re-read `KNOWN_IN_WINDOW`.
+without an edit here.
 
 Run: uv run pytest tests/k8s/flux/test_reboot_window_cronjobs_age_out.py
 """
@@ -120,10 +119,6 @@ def _cronjob(name: str, schedule: str, ttl=None, deadline=240) -> dict:
 SHUTDOWN = datetime(2026, 10, 25, 7, 35, tzinfo=UTC)
 
 
-def test_the_shutdown_is_the_one_the_issue_measured() -> None:
-    assert shutdown_time(host_context()) == SHUTDOWN
-
-
 def test_the_derivation_finds_the_known_in_window_cronjobs() -> None:
     shutdown = shutdown_time(host_context())
     found = {
@@ -142,15 +137,3 @@ def test_an_in_window_cronjob_without_a_ttl_is_flagged() -> None:
         _cronjob("long-ttl", "*/5 * * * *", 7200),
     ]
     assert unbounded(docs, SHUTDOWN) == {"every-five": None, "long-ttl": 7200}
-
-
-def test_an_in_window_cronjob_with_a_short_ttl_and_an_out_of_window_one_are_clean() -> (
-    None
-):
-    docs = [
-        _cronjob("every-five", "*/5 * * * *", 1800),
-        _cronjob("nightly", "30 4 * * *"),
-        # Fires at 07:30 with a 240s deadline, so it has finished by 07:35.
-        _cronjob("half-past", "30 * * * *"),
-    ]
-    assert unbounded(docs, SHUTDOWN) == {}

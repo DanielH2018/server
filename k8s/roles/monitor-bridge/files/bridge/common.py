@@ -31,9 +31,7 @@ drifted signatures (`check.push(token, ok, msg)` vs `autofix.push(ok, msg)`) and
 patch sites apiece. See bridge/parsing.py's header for the full argument on why a patched name
 can't just move without qualification or argument-passing.
 
-ENFORCED by tests/services/monitor_bridge/test_monitor_bridge_modules.py, which checks that every name a test
-patches is bound in the module it is patched on, and by
-tests/services/monitor_bridge/test_bridge_patch_boundary.py for the qualified-access rule across both bridges.
+ENFORCED by tests/services/monitor_bridge/test_bridge_patch_boundary.py, across both bridges.
 
 Ship path: this file is monitor-bridge's canonical copy. autofix-bridge stages a copy of it onto
 the node from here (`role_file('files/bridge/common.py', role='monitor-bridge')`), the

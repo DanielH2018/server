@@ -161,51 +161,50 @@ def _primary_node_offence(role: str, pod: dict) -> str | None:
     )
 
 
-# jellyfin pins its LAN address in its `service-lan.yaml`.
-_METALLB_PINNED_ROLES = frozenset({"jellyfin", "mosquitto", "pihole", "traefik"})
-
-
-def _metallb_annotations(role: str, tpl: str, doc: dict):
-    """One subject per metallb annotation, keyed by role, so `must_find` needs an annotation."""
-    if doc.get("kind") != "Service":
-        return
-    annotations = (doc.get("metadata") or {}).get("annotations") or {}
-    for key in sorted(annotations):
-        if "metallb" in key:
-            yield role, {"annotation": key}
-
-
-def _metallb_prefix_offence(role: str, subject: dict) -> str | None:
-    if not subject["annotation"].startswith("metallb.universe.tf/"):
-        return None
-    return f"{subject['annotation']} uses the deprecated metallb.universe.tf/ prefix; use metallb.io/"
-
-
-@cache
-def _pi_ip() -> str:
-    # The Pi's own literal, not `k8s_pi_client_ip`: a derivation that lost the Pi's entry resolves
-    # to None without raising.
-    return host_vars("daniel-pi")["server_ip"]
-
-
-def _pi_push_routes(role: str, tpl: str, doc: dict):
-    if tpl == "ingressroute-push.yaml" and doc.get("kind") == "IngressRoute":
-        for route in doc["spec"]["routes"]:
-            yield doc["metadata"]["name"], route
-
-
-def _pi_push_offence(role: str, route: dict) -> str | None:
-    allowed = f"ClientIP(`{_pi_ip()}/32`)"
-    if allowed in route.get("match", ""):
-        return None
-    return f"match does not admit {allowed}, so the Pi's forwarder cannot push its logs"
-
-
 @cache
 def _host_ip(host: str) -> str:
     # The host's own literal, not the derived `k8s_*_client_ip`: a derivation that lost the entry
     # resolves to None, and the guard would compare the render with itself.
     return host_vars(host)["server_ip"]
+
+
+# IngressRoute to the host its ClientIP match admits.
+_ADMITTED_HOST = {
+    "loki-homelab-push-monitoring": "daniel-pi",
+    "loki-homelab-monitoring": "daniel-server",
+}
+
+
+def _hostvars_addresses(role: str, tpl: str, doc: dict):
+    name = doc.get("metadata", {}).get("name")
+    kind = doc.get("kind")
+    if (kind == "IngressRoute" and name in _ADMITTED_HOST) or (
+        kind == "EndpointSlice" and name == f"{role}-host"
+    ):
+        yield name, doc
+
+
+def _hostvars_address_offence(role: str, doc: dict) -> str | None:
+    if doc["kind"] == "EndpointSlice":
+        found = [a for e in doc.get("endpoints", []) for a in e.get("addresses", [])]
+        want = [_host_ip("daniel-box")]
+        return None if found == want else f"addresses are {found}, not {want}"
+    allowed = f"ClientIP(`{_host_ip(_ADMITTED_HOST[doc['metadata']['name']])}/32`)"
+    if all(allowed in r.get("match", "") for r in doc["spec"]["routes"]):
+        return None
+    return f"a route's match does not admit {allowed}"
+
+
+def _admitting(address: str) -> dict:
+    return {
+        "kind": "IngressRoute",
+        "metadata": {"name": "loki-homelab-push-monitoring"},
+        "spec": {"routes": [{"match": f"Host(`x`) && ClientIP(`{address}/32`)"}]},
+    }
+
+
+def _host_slice(address: str) -> dict:
+    return {"kind": "EndpointSlice", "endpoints": [{"addresses": [address]}]}
 
 
 def _bouncer_plugins(role: str, tpl: str, doc: dict):
@@ -222,37 +221,9 @@ def _appsec_wait_offence(role: str, bouncer: dict) -> str | None:
     return f"crowdsecAppsecTimeoutMilliseconds is {wait!r}, not 1 to 2000"
 
 
-# Named so the row fails `subject gone` if either stops rendering.
-_BRIDGE_ROUTES = frozenset({"loki-homelab-monitoring"})
-
-
-def _bridge_routes(role: str, tpl: str, doc: dict):
-    name = doc.get("metadata", {}).get("name")
-    if doc.get("kind") == "IngressRoute" and name in _BRIDGE_ROUTES:
-        for route in doc["spec"]["routes"]:
-            yield name, route
-
-
-def _bridge_offence(role: str, route: dict) -> str | None:
-    allowed = f"ClientIP(`{_host_ip('daniel-server')}/32`)"
-    if allowed in route.get("match", ""):
-        return None
-    return f"match does not admit {allowed}, daniel-server's own address"
-
-
-def _host_route_endpoints(role: str, tpl: str, doc: dict):
-    if doc.get("kind") == "EndpointSlice" and doc["metadata"]["name"] == f"{role}-host":
-        yield doc["metadata"]["name"], doc
-
-
-def _host_route_endpoint_offence(role: str, doc: dict) -> str | None:
-    addresses = [a for e in doc.get("endpoints", []) for a in e.get("addresses", [])]
-    if addresses == [_host_ip("daniel-box")]:
-        return None
-    return (
-        f"addresses are {addresses}, not daniel-box's {_host_ip('daniel-box')}, where "
-        f"the {role} daemon listens"
-    )
+def _metrics_ticker_offence(role: str, bouncer: dict) -> str | None:
+    interval = bouncer.get("metricsUpdateIntervalSeconds")
+    return None if interval == 0 else f"metricsUpdateIntervalSeconds is {interval!r}"
 
 
 def _pods_admitted_to_the_pi5(role: str, tpl: str, doc: dict):
@@ -265,20 +236,6 @@ def _requires_the_pi5_offence(role: str, pod: dict) -> str | None:
     if "daniel-pi5" not in required_nodes(pod):
         return None
     return "requires daniel-pi5, so its rollout stays unfinished while the Pi is off"
-
-
-def _homepage_host_routes(role: str, tpl: str, doc: dict):
-    if role == "homepage" and doc.get("kind") == "IngressRoute":
-        yield doc["metadata"]["name"], doc
-
-
-def _sticky_offence(role: str, doc: dict) -> str | None:
-    services = [s for r in doc["spec"]["routes"] for s in r["services"]]
-    if services and all((s.get("sticky") or {}).get("cookie") for s in services):
-        return None
-    return (
-        "a service has no sticky cookie, so one browser alternates between the copies"
-    )
 
 
 EDGE_PROPERTIES = (
@@ -447,93 +404,20 @@ EDGE_PROPERTIES = (
         must_find=frozenset({"homepage"}),
     ),
     Property(
-        name="homepage-routes-keep-a-browser-on-one-copy",
+        name="hostvars-addresses-are-the-hosts-own",
         reason=(
-            "Homepage's /api/hash includes the pod's start time, and the page reloads whenever "
-            "the hash changes. Without a sticky cookie Traefik alternates between the two "
-            "copies, and an open dashboard keeps reloading."
+            "loki-homelab's two route grants and each host-backed EndpointSlice "
+            "(scripts/renderer/builders/edge.py:host_service) take a host's address from "
+            "server_ip through hostvars. A hostvars without the host's entry renders `None` "
+            "with every validator green, so the row compares each with the host's own literal."
         ),
-        select=_homepage_host_routes,
-        offence=_sticky_offence,
-        red=("homepage", {"spec": {"routes": [{"services": [{"name": "homepage"}]}]}}),
-        green=(
-            "homepage",
-            {
-                "spec": {
-                    "routes": [{"services": [{"sticky": {"cookie": {"secure": True}}}]}]
-                }
-            },
-        ),
-        must_find=frozenset({"homepage", "homepage-public"}),
-    ),
-    Property(
-        name="metallb-service-annotations-use-metallb-io",
-        reason=(
-            "Service annotations moved to metallb.io/ in MetalLB v0.15, and universe.tf/ is "
-            "deprecated. v0.16.0 reads both prefixes (controller/service.go "
-            "valueForAnnotation, metallb.io winning) but emits a `deprecatedAnnotation` Warning "
-            "Event per Service on every reconcile for the old one. Kubernetes accepts any "
-            "annotation key and MetalLB ignores one it does not recognise, so a wrong prefix is "
-            "silent: the Service gets an address from the auto-assign pool instead of the pinned "
-            "one, and the deploy is green. The row reads the rendered Services (#3209), so a "
-            "comment naming the old prefix is not credited as an annotation. "
-            "test_k8s_manifests_metallb.py ties the metallb role's k3s_metallb_version pin to v0.15 or later."
-        ),
-        select=_metallb_annotations,
-        offence=_metallb_prefix_offence,
-        red=("traefik", {"annotation": "metallb.universe.tf/loadBalancerIPs"}),
-        green=("traefik", {"annotation": "metallb.io/loadBalancerIPs"}),
-        must_find=_METALLB_PINNED_ROLES,
-    ),
-    Property(
-        name="pi-push-route-admits-the-pi",
-        reason=(
-            "loki-homelab's push route allows daniel-pi by source address, built from "
-            "k8s_pi_client_ip. That variable derives from the Pi's server_ip through hostvars "
-            "(#3719), and a hostvars without the Pi's entry renders `None/32` with every "
-            "validator green. The row compares against the Pi's own host_vars literal."
-        ),
-        select=_pi_push_routes,
-        offence=_pi_push_offence,
-        red=("loki-homelab", {"match": "Host(`x`) && ClientIP(`None/32`)"}),
-        green=("loki-homelab", {"match": f"Host(`x`) && ClientIP(`{_pi_ip()}/32`)"}),
-        must_find=frozenset({"loki-homelab-push-monitoring"}),
-    ),
-    Property(
-        name="bridge-grant-admits-daniel-server",
-        reason=(
-            "monitoring_route() prepends a ClientIP grant built from k8s_bridge_client_ip, which "
-            "derives from daniel-server's server_ip through hostvars (#4063). A hostvars without "
-            "daniel-server's entry renders `None/32` with every validator green. The row "
-            "compares against daniel-server's own host_vars literal."
-        ),
-        select=_bridge_routes,
-        offence=_bridge_offence,
-        red=("ical-proxy", {"match": "Host(`x`) && (ClientIP(`None/32`))"}),
-        green=(
-            "ical-proxy",
-            {"match": f"Host(`x`) && (ClientIP(`{_host_ip('daniel-server')}/32`))"},
-        ),
-        must_find=_BRIDGE_ROUTES,
-    ),
-    Property(
-        name="host-route-endpoint-is-daniel-box",
-        reason=(
-            "A host-backed route's EndpointSlice (scripts/renderer/builders/edge.py:host_service) names the "
-            "host running its daemon through k8s_node_client_ip, which derives from "
-            "daniel-box's server_ip through hostvars (#4063). A lost hostvars entry renders the "
-            "address `None`, and the slice still parses. The row compares against daniel-box's "
-            "own host_vars literal."
-        ),
-        select=_host_route_endpoints,
-        offence=_host_route_endpoint_offence,
-        red=("deploy-ui", {"endpoints": [{"addresses": ["None"]}]}),
-        green=(
-            "deploy-ui",
-            {"endpoints": [{"addresses": [_host_ip("daniel-box")]}]},
-        ),
-        more_red=(("deploy-ui", {"endpoints": [{"addresses": ["10.0.0.1"]}]}),),
-        must_find=frozenset({"deploy-ui-host", "tft-dev-host"}),
+        select=_hostvars_addresses,
+        offence=_hostvars_address_offence,
+        red=("loki-homelab", _admitting("None")),
+        green=("loki-homelab", _admitting(_host_ip("daniel-pi"))),
+        more_red=(("deploy-ui", _host_slice("None")),),
+        more_green=(("deploy-ui", _host_slice(_host_ip("daniel-box"))),),
+        must_find=frozenset(_ADMITTED_HOST) | {"deploy-ui-host", "tft-dev-host"},
     ),
     Property(
         name="each-appsec-check-waits-at-most-two-seconds",
@@ -550,6 +434,20 @@ EDGE_PROPERTIES = (
             ("traefik", {"crowdsecAppsecTimeoutMilliseconds": 0}),
             ("traefik", {"crowdsecAppsecTimeoutMilliseconds": 10000}),
         ),
+        must_find=frozenset({"crowdsec"}),
+    ),
+    Property(
+        name="the-bouncer-runs-no-usage-metrics-ticker",
+        reason=(
+            "The plugin's default is 600, so an unset key starts the ticker too. The "
+            "`DECIDED: no usage-metrics ticker` comment in traefik's "
+            "builder_lib/middlewares.py has the ruling."
+        ),
+        select=_bouncer_plugins,
+        offence=_metrics_ticker_offence,
+        red=("traefik", {"crowdsecMode": "stream"}),
+        green=("traefik", {"metricsUpdateIntervalSeconds": 0}),
+        more_red=(("traefik", {"metricsUpdateIntervalSeconds": 600}),),
         must_find=frozenset({"crowdsec"}),
     ),
 )

@@ -19,35 +19,9 @@ Run: uv run pytest tests/services/scraping/test_metric_drop_regexes.py
 """
 
 import re
-import sys as _sys
 
 import pytest
-from _helpers import REPO as _REPO
-
-_sys.path.insert(0, str(_REPO / "scripts" / "validate"))
-
-from lib import yaml_fast
-from lib.json_types import as_object
-
-from _k8s_render import rendered_docs
-
-
-def _scrape_jobs():
-    """Every scrape job out of the rendered prometheus ConfigMap, by job_name.
-
-    Parsed from the EMBEDDED prometheus.yml rather than the manifest, because the manifest only
-    ever sees it as an opaque block scalar — a broken inner config renders and applies cleanly.
-    """
-    for role, template, doc in rendered_docs():
-        if role != "observability" or template != "prometheus.yaml":
-            continue
-        if not isinstance(doc, dict) or doc.get("kind") != "ConfigMap":
-            continue
-        config: dict = as_object(
-            yaml_fast.safe_load(doc["data"]["prometheus.yml"]), "prometheus.yml"
-        )
-        return {job["job_name"]: job for job in config["scrape_configs"]}
-    pytest.fail("no prometheus ConfigMap rendered — this guard is watching nothing")
+from _prometheus_jobs import scrape_jobs
 
 
 def _drop_regexes(job):
@@ -61,7 +35,7 @@ def _drop_regexes(job):
 
 
 def _drops(job_name: str, metric: str) -> bool:
-    job = _scrape_jobs()[job_name]
+    job = scrape_jobs()[job_name]
     return any(pattern.match(metric) for pattern in _drop_regexes(job))
 
 
@@ -205,23 +179,6 @@ def test_the_drop_rule_does_not_reach_a_metric_something_reads(job, metric, why)
     )
 
 
-def test_the_longhorn_drop_is_separate_from_the_control_plane_macro():
-    """The macro's families are UNPREFIXED and belong to the kubelet job.
-
-    Folding the longhorn_-prefixed twins into control_plane_bucket_drop() would apply the
-    longhorn job's decision to the kubelet job by a route neither job's reader would expect.
-    """
-    jobs = _scrape_jobs()
-
-    kubelet_regexes = [p.pattern for p in _drop_regexes(jobs["kubernetes-kubelet"])]
-
-    assert kubelet_regexes, "the kubelet job lost its bucket drop entirely"
-    assert not any("longhorn_" in pattern for pattern in kubelet_regexes), (
-        "the control-plane bucket macro now names longhorn_ families, so it is being shared "
-        "between two jobs that made the decision separately"
-    )
-
-
 def test_the_kubelet_family_all_scrapes_at_one_minute():
     """Every job in the family sets its own 1m interval, because the retention cap is on BYTES.
 
@@ -229,7 +186,7 @@ def test_the_kubelet_family_all_scrapes_at_one_minute():
     container_* names that collide with the cadvisor job — so an interval mismatch here shows up
     as uneven sampling on series a consumer cannot tell apart.
     """
-    jobs = _scrape_jobs()
+    jobs = scrape_jobs()
 
     family = [
         "kube-state-metrics",
@@ -253,7 +210,7 @@ def _kept(job_name: str, labels: dict[str, str]) -> bool:
     Prometheus joins `source_labels` with `separator` (default `;`) and anchors the regex; a
     label the series lacks reads as the empty string.
     """
-    for rule in _scrape_jobs()[job_name].get("metric_relabel_configs") or []:
+    for rule in scrape_jobs()[job_name].get("metric_relabel_configs") or []:
         action = rule.get("action", "replace")
         if action not in ("keep", "drop"):
             continue

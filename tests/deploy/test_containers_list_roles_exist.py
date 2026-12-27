@@ -1,24 +1,15 @@
 #!/usr/bin/env python3
-"""Every `k8s/services.yml` entry must name a role that deploys it.
-
-AN ENTRY WITH NO ROLE DEPLOYS NOTHING. A k8s entry needs k8s/roles/<name>/.
+"""Every `k8s/services.yml` entry must name a role, k8s/roles/<name>/, or it deploys nothing.
 
 Run: uv run pytest tests/deploy/test_containers_list_roles_exist.py
 """
 
-import pytest
 from _helpers import K8S_ROLES
 from lib.render_guard import k8s_services
 
 
-ENTRIES = [pytest.param(entry, id=entry["name"]) for entry in k8s_services()]
-
-
-@pytest.mark.parametrize("entry", ENTRIES)
-def test_entry_resolves_to_a_deployable_role(entry):
-    role = K8S_ROLES / entry["name"]
-    assert role.is_dir(), f"{entry['name']} is a k8s service but {role} does not exist"
-
-
-def test_inventory_has_entries():
-    assert ENTRIES, "no service entries found: the file or schema changed"
+def test_entry_resolves_to_a_deployable_role() -> None:
+    names = {entry["name"] for entry in k8s_services()}
+    assert "traefik" in names
+    missing = sorted(name for name in names if not (K8S_ROLES / name).is_dir())
+    assert not missing, f"k8s services with no role directory: {missing}"

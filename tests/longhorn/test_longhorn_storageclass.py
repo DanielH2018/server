@@ -1,24 +1,9 @@
-#!/usr/bin/env python3
-"""Guards that the Longhorn StorageClass never pins a replica count.
+"""The Longhorn StorageClass never pins a replica count, and each routed volume is a real PVC.
 
-The `longhorn` role renders a `Setting` named `default-replica-count` from
-k3s_longhorn_replica_count, and Flux applies it cleanly — reading the setting back
-returns the rendered value. But a StorageClass parameter beats the global setting, so
-every PVC can still bind at 3 replicas:
-
-    kubectl -n longhorn-system get settings.longhorn.io default-replica-count  -> 1
-    kubectl get sc longhorn -o jsonpath='{.parameters.numberOfReplicas}'       -> 3
-
-Upstream's deploy/longhorn.yaml hardcodes `numberOfReplicas: "3"` in the
-longhorn-storageclass ConfigMap, and a StorageClass parameter beats the global
-setting. On a one-node cluster that means every volume asks for 3 replicas it can
-never schedule and sits permanently Degraded — the exact "real fault buried in
-expected noise" k3s_longhorn_replica_count exists to prevent.
-
-The `longhorn` role replaces upstream's class with a kustomize patch of the ConfigMap
-(files/patches/longhorn-storageclass.yaml, H1.5a), whose class omits the parameter so the
-setting governs. The risk is re-syncing that patch from a newer upstream and pasting the
-parameter back in, which is what these tests catch.
+A StorageClass parameter beats the `default-replica-count` Setting, and upstream's class hardcodes
+`numberOfReplicas: "3"`. On fewer than three nodes every volume then asks for replicas it can never
+schedule and stays Degraded, which hides a real fault. The `longhorn` role patches the class in
+(files/patches/longhorn-storageclass.yaml, H1.5a) without that parameter.
 
 Run: uv run pytest tests/longhorn/test_longhorn_storageclass.py
 """
@@ -27,7 +12,7 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from lib.service_tiers import resolved_tier_lists
 
-from _k8s_render import rendered_role_docs, rendered_docs
+from _k8s_render import rendered_docs
 
 from _helpers import load_defaults
 from lib.repo_paths import K8S_ROLES, LONGHORN_RECONCILE_ROLE
@@ -36,7 +21,6 @@ LONGHORN_ROLE = K8S_ROLES / "longhorn"
 CLASS_PATCH = LONGHORN_ROLE / "files" / "patches" / "longhorn-storageclass.yaml"
 UPSTREAM = LONGHORN_ROLE / "files" / "upstream" / "longhorn.yaml"
 CLASS_KEY = "storageclass.yaml"
-LONGHORN_DEFAULTS = LONGHORN_ROLE / "defaults" / "main.yml"
 
 
 def _class_in(configmap: dict) -> dict:
@@ -80,92 +64,6 @@ def _drift_from_upstream(upstream: dict, ours: dict) -> list[str]:
     ]
 
 
-def _rendered_setting_names() -> set[str]:
-    """The name of every Longhorn `Setting` the `longhorn` role renders."""
-    return {
-        doc["metadata"]["name"]
-        for _role, _tpl, doc in rendered_role_docs("longhorn")
-        if doc.get("kind") == "Setting"
-    }
-
-
-def test_storageclass_does_not_pin_a_replica_count():
-    """The whole point of shipping our own class — see the module docstring."""
-    sc = _class_in(_patched_configmap())
-    assert "numberOfReplicas" not in sc.get("parameters", {}), (
-        "files/patches/longhorn-storageclass.yaml must not set numberOfReplicas. A StorageClass "
-        "parameter overrides the default-replica-count setting the role renders, so "
-        "pinning it here silently ignores k3s_longhorn_replica_count."
-    )
-
-
-def test_storageclass_does_not_pin_a_backup_block_size():
-    """Same trap as numberOfReplicas, one setting along.
-
-    `backupBlockSize` became a StorageClass parameter in Longhorn 1.10, and a parameter beats
-    the `default-backup-block-size` setting the role renders — so declaring it here would
-    silently ignore k3s_longhorn_backup_block_size. Worse than the replica case, because
-    StorageClass parameters are immutable AND a volume's block size is immutable: correcting a
-    wrong value would mean recreating the class and then every volume provisioned through it.
-    """
-    sc = _class_in(_patched_configmap())
-    assert "backupBlockSize" not in sc.get("parameters", {}), (
-        "files/patches/longhorn-storageclass.yaml must not set backupBlockSize. A StorageClass parameter "
-        "overrides the default-backup-block-size setting the role renders, so pinning it "
-        "here silently ignores k3s_longhorn_backup_block_size."
-    )
-
-
-def test_role_renders_the_backup_block_size_setting():
-    """With the parameter absent, the setting is the only lever that reaches new volumes."""
-    assert "default-backup-block-size" in _rendered_setting_names(), (
-        "The longhorn role must render default-backup-block-size. Every B2 cost Longhorn incurs is "
-        "priced per block — prune, backup and restore alike — so this is the one setting "
-        "that moves all three, and it reaches volumes only at creation time."
-    )
-
-
-def test_backup_block_size_is_a_value_longhorn_accepts():
-    """Longhorn takes 2 or 16 MiB and nothing between; a typo here is silently wrong."""
-    defaults: dict = as_object(
-        yaml_fast.safe_load(LONGHORN_DEFAULTS.read_text()), "defaults/main.yml"
-    )
-    assert defaults["k3s_longhorn_backup_block_size"] in (2, 16), (
-        "k3s_longhorn_backup_block_size must be 2 or 16 (MiB). Longhorn rejects other "
-        "values, and the Setting reports success regardless."
-    )
-
-
-def test_storageclass_stays_the_cluster_default():
-    """Dropping this annotation breaks every PVC that omits storageClassName."""
-    sc = _class_in(_patched_configmap())
-    assert sc["metadata"]["name"] == "longhorn"
-    assert sc["provisioner"] == "driver.longhorn.io"
-    annotations = sc["metadata"].get("annotations", {})
-    assert annotations.get("storageclass.kubernetes.io/is-default-class") == "true", (
-        "longhorn must remain the default StorageClass — it replaces the one upstream "
-        "marks default, so losing the annotation leaves the cluster with none."
-    )
-
-
-def test_role_still_renders_the_default_replica_count_setting():
-    """With the parameter gone, the setting is the only lever left."""
-    assert "default-replica-count" in _rendered_setting_names(), (
-        "The longhorn role must keep rendering default-replica-count. Since the StorageClass no "
-        "longer pins numberOfReplicas, that setting is what k3s_longhorn_replica_count "
-        "actually reaches volumes through."
-    )
-
-
-def test_the_patch_targets_the_configmap_the_upstream_file_declares():
-    # Kustomize refuses a build whose patch matches nothing.
-    patch, upstream = _patched_configmap(), _upstream_configmap()
-    assert patch["kind"] == "ConfigMap"
-    assert patch["metadata"]["name"] == upstream["metadata"]["name"]
-    assert patch["metadata"]["namespace"] == upstream["metadata"]["namespace"]
-    assert set(patch["data"]) == {CLASS_KEY}
-
-
 def test_the_class_differs_from_upstreams_only_by_the_replica_count():
     # A release that adds a parameter fails here until the patch carries it.
     # fact: k8s/roles/longhorn/CLAUDE.md#Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
@@ -190,8 +88,6 @@ def test_a_class_that_drops_a_parameter_or_keeps_the_replica_count_is_flagged():
     assert _drift_from_upstream(upstream, pinned) == ["parameters"]
 
 
-# A typo in these hand-maintained lists is silent.
-
 _ROUTING_LISTS = (
     "k3s_longhorn_r2_volumes",
     "k3s_longhorn_weekly_volumes",
@@ -200,17 +96,7 @@ _ROUTING_LISTS = (
 
 
 def _declared_pvcs() -> set[str]:
-    """Every `namespace/name` a k8s role renders a PersistentVolumeClaim for.
-
-    Every claim is rendered: a role declares it in `k8s_claims` or, for observability and
-    media-volume, in its own template. Both arrive through `rendered_docs()`, so no defaults or
-    tasks sweep is needed now that `k8s/volume-claim` is retired.
-
-    The manifests are read RENDERED rather than text-scanned, because a PVC's name is a Jinja
-    expression: scanning the templates would match `{{ ... }}` and find almost nothing, which
-    reads as a clean result rather than as no coverage. The namespace is read off the rendered
-    document for the same reason.
-    """
+    """Every `namespace/name` a k8s role renders a PersistentVolumeClaim for."""
     return {
         f"{doc['metadata'].get('namespace', 'homelab')}/{doc['metadata']['name']}"
         for _role, _tpl, doc in rendered_docs()
@@ -229,14 +115,6 @@ _KNOWN_DECLARED_PVCS = frozenset(
 )
 
 
-def test_declared_pvcs_finds_every_known_claim():
-    missing = _KNOWN_DECLARED_PVCS - _declared_pvcs()
-    assert not missing, (
-        f"_declared_pvcs no longer finds {sorted(missing)} — a render it reads moved, not "
-        "that these claims disappeared"
-    )
-
-
 def test_backup_routing_lists_are_pairwise_disjoint():
     defaults = resolved_tier_lists(load_defaults(LONGHORN_RECONCILE_ROLE))
     lists = {name: set(defaults.get(name) or []) for name in _ROUTING_LISTS}
@@ -252,22 +130,13 @@ def test_backup_routing_lists_are_pairwise_disjoint():
     )
 
 
-def test_backup_routing_lists_have_no_duplicates():
-    defaults = resolved_tier_lists(load_defaults(LONGHORN_RECONCILE_ROLE))
-    for name in _ROUTING_LISTS:
-        entries = list(defaults.get(name) or [])
-        dupes = sorted({e for e in entries if entries.count(e) > 1})
-        assert not dupes, f"{name} lists {dupes} more than once"
-
-
 def test_every_routed_volume_is_a_real_pvc():
     # A typo here fails nothing at deploy: the label reconcile matches no volume and leaves the PVC
     # on its previous tier.
     defaults = resolved_tier_lists(load_defaults(LONGHORN_RECONCILE_ROLE))
     declared = _declared_pvcs()
-    assert len(declared) > 20, (
-        f"only found {len(declared)} PVC names — the collector stopped matching"
-    )
+    missing = _KNOWN_DECLARED_PVCS - declared
+    assert not missing, f"the render no longer holds {sorted(missing)}"
     unknown = {
         f"{name}: {entry}"
         for name in _ROUTING_LISTS

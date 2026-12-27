@@ -61,8 +61,9 @@ kubectl get networkpolicy -A                                                    
 ```
 
 A `netpol-baseline: enforced` label selects a pod only under `netpol_baseline_scope: label`. Some
-workloads carry it from their first deploy, and `BORN_FENCED_ROLES` in
-`tests/k8s/edge/test_netpol_baseline_labels.py` lists them.
+workloads carry it from their first deploy, and
+`tests/k8s/edge/test_netpol_baseline_labels.py` fails on a pod with neither the label nor the
+exemption.
 
 ## Roll back
 

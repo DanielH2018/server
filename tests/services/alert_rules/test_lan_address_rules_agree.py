@@ -58,11 +58,6 @@ def lan_services(role: str) -> list[dict]:
     ]
 
 
-def test_selector_matchers_reads_each_equality_matcher():
-    expr = 'absent(kube_service_status_load_balancer_ingress{a="1", ip="10.0.0.1"})'
-    assert selector_matchers(expr) == {"a": "1", "ip": "10.0.0.1"}
-
-
 @pytest.mark.parametrize(("name", "role"), RULES)
 def test_the_rule_selects_the_service_and_address_the_role_renders(name, role):
     services = lan_services(role)

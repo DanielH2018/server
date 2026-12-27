@@ -275,9 +275,8 @@ def append_entry(services: Path, entry: str) -> None:
     order — `scripts/renderer/template_filters/toposort.py` derives that from the entries and templates.
 
     A `K8S_APPLIES_LAST` entry (netpol-baseline) and the comment block above it stay after the
-    new entry. The deploy applies it last wherever it sits, but
-    `test_derived_order_matches_todays_hand_ordered_list` holds the list to the sorted order,
-    so an entry written after it would turn that test red.
+    new entry, so the list reads in the order the deploy applies. The deploy applies it last
+    wherever it sits.
 
     Raises:
         ValueError: if the file declares no `containers_list`, which means the anchor this
@@ -437,10 +436,9 @@ def next_steps(args: argparse.Namespace, role: Path) -> str:
         f"`manifests` returns in {(role / 'builder.py').relative_to(REPO)}. A Secret is a "
         f"`render_secrets` entry and a PVC a `k8s_claims` entry, both in "
         f"{(role / 'defaults' / 'main.yml').relative_to(REPO)}.\n"
-        f"\nOne census a new role always has to join, which `prek` does not run and CI does:\n"
-        f"  BORN_FENCED_ROLES in tests/k8s/edge/test_netpol_baseline_labels.py — add "
-        f"{args.name} with the sentence saying why Traefik is its only caller, or drop the "
-        f"`netpol-baseline: enforced` pod label and write the role its own NetworkPolicy.\n"
+        f"\nThe pod carries `netpol-baseline: enforced`, which admits Traefik and Prometheus. "
+        f"For a tighter fence, swap that label for `netpol-baseline-exempt` and write "
+        f"{args.name} its own NetworkPolicy.\n"
         f"The regen-doc-fragments prek hook rewrites the Renovate stance fragment on "
         f"your commit and fails once: stage what it wrote and commit again."
     )

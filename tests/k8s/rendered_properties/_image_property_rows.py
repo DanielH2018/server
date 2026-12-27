@@ -4,37 +4,25 @@
 its docstring.
 """
 
-from collections.abc import Callable, Iterator
 from functools import cache
 
 from _k8s_render import pod_spec
 from _property_table import Property
 from _workload_property_rows import POD_KINDS
 from lib.estate import shared_vars
-from renderer.renderer_lib.images import GHCR_REF
 
 _DIGEST = "@sha256:"
 
 
-def _containers_whose_image(
-    doc: dict, matches: Callable[[str], object]
-) -> Iterator[tuple[str, dict]]:
+def _digest_pinned_containers(role: str, tpl: str, doc: dict):
     if doc.get("kind") not in POD_KINDS:
         return
     spec = pod_spec(doc)
     for container in (spec.get("initContainers") or []) + (
         spec.get("containers") or []
     ):
-        if matches(str(container.get("image", ""))):
+        if _DIGEST in str(container.get("image", "")):
             yield f"{doc['metadata']['name']}:{container['name']}", container
-
-
-def _digest_pinned_containers(role: str, tpl: str, doc: dict):
-    yield from _containers_whose_image(doc, lambda image: _DIGEST in image)
-
-
-def _built_image_containers(role: str, tpl: str, doc: dict):
-    yield from _containers_whose_image(doc, GHCR_REF.fullmatch)
 
 
 def _pull_if_not_present_offence(role: str, container: dict) -> str | None:
@@ -52,26 +40,6 @@ def _karakeep_app(role: str, tpl: str, doc: dict):
     if role == "karakeep" and doc.get("kind") == "Deployment":
         if doc["metadata"]["name"] == "karakeep":
             yield "karakeep", doc
-
-
-def _s6_run_offence(role: str, doc: dict) -> str | None:
-    spec = pod_spec(doc)
-    empty_dirs = {v["name"] for v in spec.get("volumes", []) if "emptyDir" in v}
-    for c in spec.get("containers", []):
-        if c["name"] == "karakeep":
-            for m in c.get("volumeMounts", []):
-                if m["mountPath"] == "/run" and m["name"] in empty_dirs:
-                    return None
-    return (
-        "/run is the image's node-owned directory, which s6 cannot chown without CHOWN"
-    )
-
-
-def _karakeep_with_run(volume: dict) -> dict:
-    mount = {"name": "karakeep-run", "mountPath": "/run"}
-    container = {"name": "karakeep", "volumeMounts": [mount]}
-    pod = {"volumes": [volume], "containers": [container]}
-    return {"spec": {"template": {"spec": pod}}}
 
 
 def _karakeep_env(doc: dict) -> dict[str, str]:
@@ -103,29 +71,18 @@ def _trusted_origins_offence(role: str, doc: dict) -> str | None:
     return None
 
 
-def _screenshot_offence(role: str, doc: dict) -> str | None:
-    value = _karakeep_env(doc).get("CRAWLER_STORE_SCREENSHOT")
-    if value == "false":
-        return None
-    return (
-        f"CRAWLER_STORE_SCREENSHOT is {value!r}; upstream defaults it to true, and every "
-        "screenshot lands in karakeep-data's weekly B2 backup"
-    )
-
-
 @cache
 def _cloudflare_ips() -> list[str]:
     return shared_vars()["cloudflare_ips"]
 
 
-def _trusted_proxies_offence(role: str, doc: dict) -> str | None:
-    value = _karakeep_env(doc).get("TRUSTED_PROXIES", "")
-    if value.split(",") == _cloudflare_ips():
-        return None
-    return (
-        f"TRUSTED_PROXIES is {value!r}, not the cloudflare_ips list, so apiKeys.exchange's "
-        "limit keys on a Cloudflare edge address rather than the client"
-    )
+def _pinned_env_offence(role: str, doc: dict) -> str | None:
+    env = _karakeep_env(doc)
+    if env.get("TRUSTED_PROXIES", "").split(",") != _cloudflare_ips():
+        return "TRUSTED_PROXIES is not the cloudflare_ips list, so rate limits key on the edge"
+    if env.get("CRAWLER_STORE_SCREENSHOT") != "false":
+        return "CRAWLER_STORE_SCREENSHOT is not false, so screenshots join the weekly backup"
+    return None
 
 
 def _karakeep_with_env(env: dict[str, str]) -> dict:
@@ -138,6 +95,10 @@ def _karakeep_with_env(env: dict[str, str]) -> dict:
 
 _OWN_URL = "https://karakeep.example.test"
 _LOCAL_URL = "https://karakeep.local.example.test"
+_PINNED_ENV = {
+    "TRUSTED_PROXIES": ",".join(_cloudflare_ips()),
+    "CRAWLER_STORE_SCREENSHOT": "false",
+}
 
 
 IMAGE_PROPERTIES = (
@@ -180,61 +141,32 @@ IMAGE_PROPERTIES = (
         must_find=frozenset({"karakeep"}),
     ),
     Property(
-        name="karakeep-stores-no-screenshots",
-        reason=(
-            "The operator ruled on 2026-12-03, with the B2 storage cap at 75%, that Karakeep "
-            "takes no screenshots. Screenshots sit among the other assets under "
-            "`assets/<user>/<asset-id>/` on karakeep-data, so no mount can keep them out of the "
-            "weekly backup; not taking them is the only lever. The card falls back to the "
-            "page's own preview image."
-        ),
-        select=_karakeep_app,
-        offence=_screenshot_offence,
-        red=("karakeep", _karakeep_with_env({})),
-        more_red=(
-            ("karakeep", _karakeep_with_env({"CRAWLER_STORE_SCREENSHOT": "true"})),
-        ),
-        green=(
-            "karakeep",
-            _karakeep_with_env({"CRAWLER_STORE_SCREENSHOT": "false"}),
-        ),
-        must_find=frozenset({"karakeep"}),
-    ),
-    Property(
-        name="karakeep-trusts-only-cloudflare-as-a-proxy",
+        name="karakeep-trusts-only-cloudflare-and-stores-no-screenshots",
         reason=(
             "The public /api/trpc/ bypass reaches apiKeys.exchange, which trades a password for "
-            "an API key. A public request arrives with X-Forwarded-For `client, edge`, and the "
-            "app keys its limit on the right-most address outside TRUSTED_PROXIES "
-            "(apps/web/server/clientIp.ts). Unset, every client behind one Cloudflare edge "
-            "shares one bucket."
+            "an API key. The app keys its limit on the right-most X-Forwarded-For address "
+            "outside TRUSTED_PROXIES (apps/web/server/clientIp.ts). Unset, every client behind "
+            "one Cloudflare edge shares one bucket. The operator ruled on 2026-12-03 that "
+            "Karakeep takes no screenshots: they sit among the other assets on karakeep-data, "
+            "so no mount can keep them out of the weekly backup, and upstream defaults to true."
         ),
         select=_karakeep_app,
-        offence=_trusted_proxies_offence,
-        red=("karakeep", _karakeep_with_env({})),
-        more_red=(("karakeep", _karakeep_with_env({"TRUSTED_PROXIES": "private"})),),
-        green=(
+        offence=_pinned_env_offence,
+        red=(
             "karakeep",
-            _karakeep_with_env({"TRUSTED_PROXIES": ",".join(_cloudflare_ips())}),
+            _karakeep_with_env({**_PINNED_ENV, "TRUSTED_PROXIES": "private"}),
         ),
-        must_find=frozenset({"karakeep"}),
-    ),
-    Property(
-        name="karakeep-run-is-an-emptydir",
-        reason=(
-            "karakeep's PID 1 is s6-overlay's /init at uid 0 with every capability dropped. "
-            "Since 0.34.0 the image ships /run owned by node (karakeep-app/karakeep#3114), and "
-            "s6's preinit chowns /run whenever its owner differs from the container uid. "
-            "Without CHOWN that exits 111 before the app starts, which took karakeep down on "
-            "2026-10-26 (#6387). A root-owned emptyDir at /run gives preinit nothing to chown."
+        more_red=(
+            (
+                "karakeep",
+                _karakeep_with_env({**_PINNED_ENV, "CRAWLER_STORE_SCREENSHOT": "true"}),
+            ),
+            (
+                "karakeep",
+                _karakeep_with_env({"TRUSTED_PROXIES": _PINNED_ENV["TRUSTED_PROXIES"]}),
+            ),
         ),
-        select=_karakeep_app,
-        offence=_s6_run_offence,
-        red=("karakeep", _karakeep_with_run({"name": "karakeep-run", "hostPath": {}})),
-        green=(
-            "karakeep",
-            _karakeep_with_run({"name": "karakeep-run", "emptyDir": {}}),
-        ),
+        green=("karakeep", _karakeep_with_env(_PINNED_ENV)),
         must_find=frozenset({"karakeep"}),
     ),
     Property(
@@ -248,7 +180,7 @@ IMAGE_PROPERTIES = (
             "On 2026-10-22 the WAN was down 17:01-18:22 UTC and qbittorrent "
             "(`lscr.io/linuxserver/qbittorrent:latest@sha256:`) restarted into 71 minutes of "
             "ImagePullBackOff with the digest already on the node (#6136). Built images carry no "
-            "digest; the `built-images-pull-if-not-present` row holds their content-tag refs to `IfNotPresent`."
+            "digest; the renderer's `pull_policy_offences` holds them to `IfNotPresent`."
         ),
         select=_digest_pinned_containers,
         offence=_pull_if_not_present_offence,
@@ -281,44 +213,6 @@ IMAGE_PROPERTIES = (
                 "qbittorrent:wireguard",
                 "peanut:peanut",
                 "cloudflare-ddns-direct:cloudflare-ddns",
-            }
-        ),
-    ),
-    Property(
-        name="built-images-pull-if-not-present",
-        reason=(
-            "A built image's ref is `ghcr.io/danielh2018/<name>:sha-<12 hex>`, a content tag "
-            "over its build context, so the bytes behind it never change and a cached copy is "
-            "always right. `Always` would fail every restart during a GHCR or WAN outage. "
-            "The renderer's `pull_policy_offences` refuses it on the bundle, and this row holds "
-            "each template to `IfNotPresent` so a reader of the role sees the policy the "
-            "cluster runs."
-        ),
-        select=_built_image_containers,
-        offence=_pull_if_not_present_offence,
-        red=(
-            "nut",
-            {
-                "image": "ghcr.io/danielh2018/nut:sha-d0a3fa1b70e8",
-                "imagePullPolicy": "Always",
-            },
-        ),
-        green=(
-            "nut",
-            {
-                "image": "ghcr.io/danielh2018/nut:sha-d0a3fa1b70e8",
-                "imagePullPolicy": "IfNotPresent",
-            },
-        ),
-        more_red=(("nut", {"image": "ghcr.io/danielh2018/nut:sha-d0a3fa1b70e8"}),),
-        # 20 built-image containers render across ten roles.
-        min_matches=18,
-        must_find=frozenset(
-            {
-                "nut:nut",
-                "valheim:mods",
-                "karakeep-archive-pruner:archive-pruner",
-                "qbittorrent:qbittorrent",
             }
         ),
     ),

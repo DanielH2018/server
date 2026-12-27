@@ -66,12 +66,6 @@ def _role_relative_files(roles_dir: Path = _ROLES) -> list[str]:
     return [str(f.relative_to(REPO)) for f in roles_dir.rglob("*") if f.is_file()]
 
 
-def _file_pattern(pattern: str) -> re.Pattern[str]:
-    """A `managerFilePatterns` entry as a regex. Every entry here is the `/regex/` form."""
-    assert pattern.startswith("/") and pattern.endswith("/"), pattern
-    return re.compile(pattern[1:-1])
-
-
 def _in_file_scope(rel: str, file_names: list[str]) -> bool:
     """Whether a rule's `matchFileNames` (minimatch globs or `/regex/`) selects `rel`.
 
@@ -227,78 +221,29 @@ def test_the_per_package_census_finds_the_known_denied_groups() -> None:
     )
 
 
-# The pin-owner census: the role whose file the extract reads a dep from owns it
-
-
 def _dep(
     file: str, dep_name: str, datasource: str = "docker", package_name: str = "-"
 ) -> Row:
     return Row("regex", file, dep_name, datasource, "-", package_name)
 
 
-def test_a_dep_is_owned_by_the_role_whose_file_holds_it() -> None:
-    deps = [_dep("k8s/roles/traefik/defaults/main.yml", "vendor/plugin")]
-    assert pin_owner_roles("vendor/plugin", deps) == {"traefik"}
-    assert pin_owner_roles("vendor/other", deps) == set()
-
-
-def test_a_package_name_maps_the_pin_like_a_dep_name() -> None:
-    deps = [
-        _dep(
-            "k8s/roles/headlamp/defaults/main.yml",
-            "vendor-plugin/flux",
-            "github-releases",
-            "vendor/plugins",
-        )
-    ]
-    assert pin_owner_roles("vendor/plugins", deps) == {"headlamp"}
-    assert pin_owner_roles("vendor-plugin/flux", deps) == {"headlamp"}
-
-
-def test_a_dockerfile_pin_is_owned_by_the_role_that_builds_and_runs_it() -> None:
-    """n8n builds the image it runs, so the Dockerfile pin is n8n's alone."""
-    deps = [
-        Row(
-            "dockerfile",
-            "k8s/roles/n8n/templates/Dockerfile.j2",
-            "n8nio/n8n",
-            "docker",
-            "digest",
-            "-",
-        )
-    ]
-    assert pin_owner_roles("n8nio/n8n", deps) == {"n8n"}
-
-
-def test_a_dep_outside_the_roles_has_no_owner() -> None:
-    deps = [
-        _dep(
-            ".github/workflows/promote.yml",
-            "sigstore/cosign",
-            "github-release-attachments",
-        )
-    ]
-    assert pin_owner_roles("sigstore/cosign", deps) == set()
-
-
 def test_a_dep_in_another_datasource_does_not_own_the_pin() -> None:
     """karakeep's `_image:` names ghcr.io/astral-sh/uv; a github-releases rule for
-    astral-sh/uv is initial-setup's alone."""
+    astral-sh/uv is initial-setup's alone. A rule names a pin by depName or by packageName."""
     deps = [
         _dep("k8s/roles/karakeep/defaults/main.yml", "astral-sh/uv"),
         _dep(
             "k8s/roles/initial-setup/tasks/host-basics.yml",
-            "astral-sh/uv",
+            "uv-by-another-name",
             "github-releases",
+            "astral-sh/uv",
         ),
     ]
     assert pin_owner_roles("astral-sh/uv", deps) == {"karakeep", "initial-setup"}
-    assert pin_owner_roles("astral-sh/uv", deps, datasources={"github-releases"}) == {
-        "initial-setup"
-    }
+    for package in ("astral-sh/uv", "uv-by-another-name"):
+        owners = pin_owner_roles(package, deps, datasources={"github-releases"})
+        assert owners == {"initial-setup"}, package
 
-
-# The red-proof pair: the checker must accept an agreeing rule and reject a drifted one
 
 _DENYLIST = {"authelia", "traefik"}
 
@@ -310,73 +255,40 @@ def _rule_set(group: str, package: str = "vendor/plugin") -> list[dict]:
     ]
 
 
-def test_a_denied_owner_whose_rule_carries_the_marker_is_clean() -> None:
-    rules = _rule_set("plugin (manual — finish it; k8s_autodeploy: false)")
-    assert (
-        per_package_marker_problems(rules, {"vendor/plugin": {"traefik"}}, _DENYLIST)
-        == []
-    )
-
-
-def test_an_eligible_owner_whose_rule_omits_the_marker_is_clean() -> None:
-    rules = _rule_set("plugin (manual — finish it)")
-    assert (
-        per_package_marker_problems(rules, {"vendor/plugin": {"jellyfin"}}, _DENYLIST)
-        == []
-    )
-
-
-def test_a_denied_owner_whose_rule_omits_the_marker_is_flagged() -> None:
-    rules = _rule_set("plugin (manual — finish it)")
-    problems = per_package_marker_problems(
-        rules, {"vendor/plugin": {"traefik"}}, _DENYLIST
-    )
-    assert len(problems) == 1 and "['traefik']" in problems[0], problems
-
-
-def test_a_pin_no_role_owns_is_flagged() -> None:
-    rules = _rule_set("plugin (manual — finish it)")
-    problems = per_package_marker_problems(rules, {}, _DENYLIST)
-    assert len(problems) == 1 and "no manager reads" in problems[0], problems
-
-
-def test_a_pin_only_a_workflow_manager_reads_is_outside_the_census() -> None:
-    rules = _rule_set("plugin (manual — finish it)")
-    rules[1]["matchManagers"] = ["github-actions"]
-    assert per_package_marker_problems(rules, {}, _DENYLIST) == []
+@pytest.mark.parametrize(
+    ("owner", "marker", "problem"),
+    [
+        ("traefik", "; k8s_autodeploy: false", None),
+        ("jellyfin", "", None),
+        ("traefik", "", "['traefik']"),
+        ("jellyfin", "; k8s_autodeploy: false", "drop the marker"),
+        (None, "", "no manager reads"),
+    ],
+    ids=[
+        "denied-with-marker",
+        "eligible-without-marker",
+        "denied-without-marker",
+        "promoted-with-marker",
+        "no-owner",
+    ],
+)
+def test_a_rule_whose_marker_disagrees_with_its_owner_is_flagged(
+    owner: str | None, marker: str, problem: str | None
+) -> None:
+    owners = {"vendor/plugin": {owner}} if owner else {}
+    rules = _rule_set(f"plugin (manual — finish it{marker})")
+    problems = per_package_marker_problems(rules, owners, _DENYLIST)
+    assert len(problems) == (problem is not None), problems
+    assert problem is None or problem in problems[0], problems
 
 
 def test_a_rule_that_also_names_a_role_manager_stays_in_the_census() -> None:
     rules = _rule_set("plugin (manual — finish it)")
+    rules[1]["matchManagers"] = ["github-actions"]
+    assert per_package_marker_problems(rules, {}, _DENYLIST) == []
     rules[1]["matchManagers"] = ["github-actions", "custom.regex"]
     problems = per_package_marker_problems(rules, {}, _DENYLIST)
     assert len(problems) == 1 and "no manager reads" in problems[0], problems
-
-
-def test_no_role_file_is_read_by_a_non_role_manager() -> None:
-    """The exemption holds only while these managers' default patterns select no role file."""
-    for name, patterns in NON_ROLE_MANAGERS.items():
-        regexes = [_file_pattern(p) for p in patterns]
-        assert any(r.search(".github/workflows/promote.yml") for r in regexes), name
-        read = [f for f in _role_relative_files() if any(r.search(f) for r in regexes)]
-        assert not read, f"{name} reads role files {read}; their pins have an owner"
-
-
-def test_the_census_leaves_out_the_cosign_workflow_rule() -> None:
-    rules = _renovate()["packageRules"]
-    cosign = [
-        r for r in rules if str(r.get("groupName", "")).startswith("cosign (manual")
-    ]
-    assert len(cosign) == 1
-    assert cosign[0] not in per_package_manual_rules(rules)
-
-
-def test_a_promoted_owner_whose_rule_still_carries_the_marker_is_flagged() -> None:
-    rules = _rule_set("plugin (manual — finish it; k8s_autodeploy: false)")
-    problems = per_package_marker_problems(
-        rules, {"vendor/plugin": {"jellyfin"}}, _DENYLIST
-    )
-    assert len(problems) == 1 and "drop the marker" in problems[0], problems
 
 
 _WG_EASY = "ghcr.io/wg-easy/wg-easy"
@@ -399,9 +311,6 @@ def _wg_easy_problems(rule_extra: dict) -> list[str]:
 def test_a_rule_scoped_to_a_file_outside_the_roles_tree_is_clean() -> None:
     scope = ["hosts/components/wg-easy/component.yml"]
     assert _wg_easy_problems({"matchFileNames": scope}) == []
-
-
-def test_the_same_rule_without_its_file_scope_is_flagged() -> None:
     problems = _wg_easy_problems({})
     assert len(problems) == 1 and "['wg-easy']" in problems[0], problems
 

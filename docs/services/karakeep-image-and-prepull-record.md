@@ -85,8 +85,8 @@ degrades without meilisearch, so the init wait is the reason.
 
 Each port and caller list is a `netpol_fences` item with `role_owned: true` on the role's
 `containers_list` entry. `k8s/roles/karakeep/builder.py` renders each one.
-`tests/services/apps/test_karakeep_backend_policies.py` pins the ports and that the builder writes
-both files. `netpol_baseline_enforced` does not turn these two off: it is a netpol-baseline default,
+`tests/services/apps/test_karakeep_backend_policies.py` pins the ports.
+`netpol_baseline_enforced` does not turn these two off: it is a netpol-baseline default,
 which does not reach this role.
 
 ## A key rotation rolls meilisearch and the tagger; chrome is exempt
@@ -104,23 +104,21 @@ which does not reach this role.
   and the shm files that `--disable-dev-shm-usage` moves out of `/dev/shm`) and
   `/var/cache/fontconfig`. The fontconfig one fails quietly: chromium starts, logs
   `Fontconfig error: No writable cache directories` and rescans the fonts on every start. The
-  `karakeep-chrome-write-paths-are-emptydirs` row of
-  `tests/k8s/rendered_properties/_workload_property_rows.py` guards it. Add a path to its
-  `CHROME_WRITABLE_PATHS` when a chromium flag makes it write somewhere new.
+  `read-only-write-paths-are-emptydirs` row of
+  `tests/k8s/rendered_properties/_read_only_path_property_rows.py` guards it. Add a path to its
+  `WRITABLE_PATHS` when a chromium flag makes it write somewhere new.
 - **The app and meilisearch** write to `/run` and `/tmp`. s6-overlay writes only under `/run`, and
   `S6_READ_ONLY_ROOT=1` changes only preinit's check that `/run` is writable. The app's workers,
   `yt-dlp`, `monolith`, `gs` and SQLite's temp store write temp files to `/tmp`. Meilisearch keeps
   its database under `WORKDIR /meili_data` and spills index builds to `/tmp`, including during a
   `MEILI_UPGRADE_DB` migration. Each `/tmp` is a disk emptyDir, not Memory, so temp files do not
-  count against the memory limit. The `karakeep-read-only-write-paths-are-emptydirs` row of
-  `tests/k8s/rendered_properties/_read_only_path_property_rows.py` guards it.
+  count against the memory limit. The same row guards it.
 - **The time-tagger** writes only `/tmp`: the bookmark cache `/tmp/bookmarks.temp` and the liveness
   stamp `/tmp/healthy`. The same row holds its `/tmp` emptyDir.
 - **The app's `/run` is a Memory emptyDir.** The image ships `/run` owned by `node`. s6-overlay's
   preinit chowns `/run` to the container uid when the two differ, the container runs as root with
   every capability dropped, so the chown fails and the container exits 111. A root-owned emptyDir
-  leaves preinit nothing to change. The `karakeep-run-is-an-emptydir` row of
-  `tests/k8s/rendered_properties/_image_property_rows.py` guards it.
+  leaves preinit nothing to change. The same row guards it.
 
 ## What persists
 

@@ -63,14 +63,6 @@ def advertised_resources(args: list[str]) -> set[str]:
     return {f"{domain}/{device}" for device in devices}
 
 
-def test_advertised_resources_reads_the_device_name_and_honours_a_domain():
-    device = "name: dri\ngroups:\n  - count: 4\n"
-    assert advertised_resources(["--device", device]) == {"devic.es/dri"}
-    assert advertised_resources(["--domain", "squat.ai", "--device", device]) == {
-        "squat.ai/dri"
-    }
-
-
 def _consumer_names() -> dict[str, set[str]]:
     names: dict[str, set[str]] = {}
     for role, _tpl, doc in rendered_docs():
@@ -92,16 +84,6 @@ def _consumer_name() -> str:
         f"single name to compare against"
     )
     return requested.pop()
-
-
-def test_every_consumer_requests_the_same_resource_name():
-    # fact: k8s/roles/gpu-exporter/CLAUDE.md#The two nodes have different GPUs, so the exporter follows the pods
-    names = _consumer_names()
-    assert len(set().union(*names.values())) == 1, (
-        f"the GPU consumers disagree on the extended-resource name: {names}. A consumer "
-        f"requesting a name no node advertises sits Pending, and the scheduler message is the "
-        f"only place the mismatch appears."
-    )
 
 
 def ksm_label(resource: str) -> str:
@@ -160,11 +142,7 @@ def test_a_rule_watching_the_unsanitised_name_is_flagged():
 
 def test_the_plugin_advertises_the_name_the_consumers_request():
     # fact: k8s/roles/dri-device-plugin/CLAUDE.md#dri-device-plugin — advertises the AMD render node as a schedulable resource
-    advertised: set[str] = set()
-    for _role, _tpl, doc in rendered_role_docs(_PLUGIN_ROLE):
-        if doc.get("kind") == "DaemonSet":
-            for container in pod_spec(doc).get("containers") or []:
-                advertised |= advertised_resources(container.get("args") or [])
+    advertised = _plugin_advertised()
     assert advertised, (
         f"the rendered {_PLUGIN_ROLE} DaemonSet passes no --device, so it advertises nothing"
     )

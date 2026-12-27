@@ -20,16 +20,9 @@ def _snapshot_roles() -> dict[str, list[str]]:
 
 
 def test_every_snapshot_role_restores_its_own_replicas() -> None:
-    """`scripts/backup/volume_revert.py` scales to zero and never scales back.
+    """`scripts/backup/volume_revert.py` scales the claim's Deployments to zero.
 
-    It scales every Deployment that mounts a declared claim. That is only correct because the
-    apply which follows restores the workload, and it restores it only if the role itself
-    renders a Deployment mounting each declared claim, with an **explicit replica count**.
-
-    Nothing else in the repo enforces that. A role that opts into a snapshot but mounts the claim
-    from a StatefulSet, or omits `replicas:` and inherits the API server's default, would leave
-    its service at zero replicas after a rollback — the outage the rollback was meant to end.
-    This is the executable version of a sentence that otherwise lives only in a comment.
+    Only the apply that follows brings them back, and only from an explicit replica count.
     """
     # fact: k8s/roles/navidrome/CLAUDE.md#Parking it again
     roles = _snapshot_roles()

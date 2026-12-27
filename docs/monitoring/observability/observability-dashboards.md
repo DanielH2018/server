@@ -80,9 +80,7 @@ record, and `max()` drops them.
 
 exportarr registers its queue collector for Sonarr and Radarr whether or not the flag is set. The
 flag adds `sonarr_episode_monitored_total`, `_unmonitored_total` and `_quality_total`, at two extra
-API calls per series per scrape. Only Sonarr's sidecar sets it, and
-`tests/services/scraping/test_exportarr_sidecars.py::test_only_sonarr_enables_the_additional_metrics_collector`
-holds that. It takes Sonarr's scrape from about 18 ms to about 400 ms.
+API calls per series per scrape. Only Sonarr's sidecar sets it. It takes Sonarr's scrape from about 18 ms to about 400 ms.
 
 ## Two boards hold event logs
 

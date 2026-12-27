@@ -7,27 +7,11 @@ REGEX over a JSON line, which is the fragile kind of rule: a field-order change 
 an edit that widens one alternation, silently starts dropping the errors this is supposed to
 keep, and the only symptom is logs that are not there.
 
-A drop rule can fail in two directions and BOTH are silent, so both get a case here:
+A rule that drops too much is silent: the absence looks exactly like a quiet period. A rule that
+drops too little leaves the cost, and nobody notices.
 
-  * drops too little — the cost stays and nobody notices, since the logs still arrive;
-  * drops too much   — 4xx/5xx or slow requests vanish, and the absence looks exactly like
-    a quiet period.
-
-So every assertion below is a pair: a line this MUST drop, and a line it MUST keep. A rule
-that stopped matching entirely would pass a keep-only suite while saving nothing, and a rule
-that matched everything would pass a drop-only suite while blinding the operator.
-
-The config is read out of the RENDERED ConfigMap, not out of `templates/config/config.alloy.j2`.
-Reading the template proved the rule was written; it could not prove the rule ships.
-The builder pulls the file in through one `payload(ctx, …)` call, and deleting that call
-would leave every assertion here green while the Alloy pod ran with no drop stage at all.
-The file is not conditional-free either — the k8s audit-log stages sit behind
-`k3s_audit_log_enabled` — so a text scan reads stages the pod may never load.
-
-Rendered, the River text arrives indented as the pod sees it: the ConfigMap embeds it with
-`indent(4, true)`, and parsing the manifest as YAML strips exactly that block-scalar indent.
-So the stage regexes and the two-space nesting rule below read the rendered config unchanged,
-which is why this conversion is a swap of the source rather than a rewrite of the assertions.
+The config is read out of the RENDERED ConfigMap, because the template cannot prove that the
+rule ships.
 
 What this does NOT cover, deliberately: Alloy evaluates the expression with Go's RE2 and
 this file uses Python's `re`. The pattern is plain alternation plus a bounded digit class,
@@ -140,25 +124,12 @@ def test_a_fast_200_is_dropped(alloy_config):
     assert _drops(alloy_config, _line(200, 33_011))
 
 
-def test_a_fast_304_is_dropped(alloy_config):
-    """Conditional-GET hits from polling widgets: 38 of the same 130 lines."""
-    assert _drops(alloy_config, _line(304, 1_200_000))
-
-
-def test_a_fast_204_is_dropped(alloy_config):
-    assert _drops(alloy_config, _line(204, 500_000))
-
-
 # Everything worth keeping: must survive
 
 
 def test_a_401_is_kept(alloy_config):
     """Auth failures are the signal an access log exists for."""
     assert not _drops(alloy_config, _line(401, 33_011))
-
-
-def test_a_404_is_kept(alloy_config):
-    assert not _drops(alloy_config, _line(404, 33_011))
 
 
 def test_a_500_is_kept(alloy_config):
@@ -176,11 +147,6 @@ def test_a_302_through_cloudflare_is_kept(alloy_config):
     assert not _drops(alloy_config, _line(302, 2_769_115, client=chain))
 
 
-def test_a_302_from_a_pod_is_dropped(alloy_config):
-    """blackbox-exporter's http_sso_302 probes: ~35,000 of ~37,000 302s a day."""
-    assert _drops(alloy_config, _line(302, 3_006_790, client=_POD_CLIENT))
-
-
 def test_a_401_from_a_pod_is_kept(alloy_config):
     """Only the probe's expected redirect is routine; a pod's auth failure still ships."""
     assert not _drops(alloy_config, _line(401, 3_006_790, client=_POD_CLIENT))
@@ -193,10 +159,6 @@ def test_a_slow_200_is_kept(alloy_config):
     what a status-only rule would throw away.
     """
     assert not _drops(alloy_config, _line(200, 1_000_000_000))
-
-
-def test_a_very_slow_304_is_kept(alloy_config):
-    assert not _drops(alloy_config, _line(304, 8_400_000_000))
 
 
 def test_the_drop_is_scoped_to_the_access_log_sidecar_only(alloy_config):

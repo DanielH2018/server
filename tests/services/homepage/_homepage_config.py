@@ -1,15 +1,8 @@
 """homepage's app config as the POD receives it, shared by the guards over it.
 
-Every homepage config file — `services.yaml`, `settings.yaml`, `widgets.yaml`, `custom.css` —
-reaches the pod as one key of the `homepage-config` Secret, which the role's builder writes.
-A guard that read `templates/config/*.j2` as text would pay a price: a Jinja template is not
-loadable YAML, so it would hand-roll a line scanner and pin source literals (`{{ domain }}`,
-`{{ k8s_namespace }}`) that say nothing about what the pod ends up with. Rendered, the same files
-are ordinary YAML and CSS, so a guard asserts on the parsed document and a `fields:` list is a
-Python list rather than a regex group.
-
-The render itself comes from `_k8s_render.rendered_role_texts()`, which renders homepage alone or reuses
-the shared render of the tree, so reading the config here never renders a second time.
+Every homepage config file reaches the pod as one key of the `homepage-config` Secret, which the
+role's builder writes. Rendered, those files are ordinary YAML and JavaScript, so a guard asserts
+on the parsed document rather than on template text.
 
 Kept as a `_`-prefixed sibling because pytest prepends a
 test's own directory to `sys.path`, so each guard reaches this by bare name without it being
@@ -56,25 +49,6 @@ def services_yaml() -> list:
     return as_list(
         yaml_fast.safe_load(config_files()["services.yaml"]), "services.yaml"
     )
-
-
-@lru_cache(maxsize=1)
-def settings_yaml() -> dict:
-    """The parsed `settings.yaml`, which holds `layout:` and the widget providers."""
-    return as_object(
-        yaml_fast.safe_load(config_files()["settings.yaml"]), "settings.yaml"
-    )
-
-
-@lru_cache(maxsize=1)
-def widgets_yaml() -> list:
-    """The parsed `widgets.yaml`: the information-widget list, one `{type: options}` each."""
-    return as_list(yaml_fast.safe_load(config_files()["widgets.yaml"]), "widgets.yaml")
-
-
-def custom_css() -> str:
-    """`custom.css` as the pod serves it — plain CSS, with no Jinja left in it."""
-    return config_files()["custom.css"]
 
 
 def namespace() -> str:

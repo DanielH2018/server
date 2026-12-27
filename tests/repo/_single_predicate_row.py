@@ -230,9 +230,6 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
             "a join of the Vale version and sha256 CI installs against the "
             "homelab-tools package pin"
         ),
-        "tests/services/alert_rules/test_scrape_target_flap_rule.py": (
-            "a join of the flap rules against the promtool cases that exercise them"
-        ),
         "tests/services/alert_rules/test_host_check_rule_literals.py": (
             "a join of the rule file against the inventory, which #9019 rewrites"
         ),
@@ -269,13 +266,6 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         "tests/deploy/test_channel_tag_digest_pins_stay_off_autodeploy.py": (
             "a join of the roles' channel-tag digest pins against the auto-deploy denylist"
         ),
-        "tests/deploy/test_ci_cancelled_is_not_a_verdict.py": (
-            "runs ci_verdict over built check-runs, and joins its no-verdict constant "
-            "against CLAUDE.md and docs/deploy/landing/landing.md"
-        ),
-        "tests/deploy/test_land_help_names_every_verdict.py": (
-            "a join of land.py's --help verdict line against the Verdict enum"
-        ),
         "tests/deploy/test_landing_annotations.py": (
             "a join of the fields the land ledger writes, by running it, against the "
             "Landings dashboard's queries"
@@ -295,16 +285,12 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         "tests/repo/census_rows/test_shared_values_have_one_home.py": (
             "a join of the values the shared vars, the k8s roles and the host files define"
         ),
+        "tests/k8s/flux/test_staging_opt_out_flags_render.py": (
+            "a table of opt-out flags over the parsed defaults of two roles, where one flag "
+            "set false drops ACME, the livesync gate or CrowdSec from prod"
+        ),
         "tests/k8s/edge/test_netpol_probe_targets.py": (
-            "a join of netpol-baseline's probe targets against the game servers and the "
-            "k8s service list"
-        ),
-        "tests/k8s/workloads/test_uncovered_roles_justifications_resolve.py": (
-            "a join of the security-context test's exemption block against the role "
-            "templates and the tracked test modules"
-        ),
-        "tests/longhorn/test_weekly_and_nobackup_tiers_are_derived.py": (
-            "renders the Longhorn tier lists through the repo's Jinja filters"
+            "a join of netpol-baseline's probe targets against its map of plane to namespace"
         ),
     },
 )

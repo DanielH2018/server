@@ -43,9 +43,11 @@ to its web UI and to Subsonic clients.
   navidrome checks each request's username and token itself. Point an app at
   `navidrome.<domain>`; the `.local.` name still sends `/rest/` through Authelia. Each user
   needs a password set in navidrome for the app to log in with.
-- **Never enable navidrome's reverse-proxy auth** (`ND_REVERSEPROXYWHITELIST`,
+- **Never enable navidrome's reverse-proxy auth** (`ND_EXTAUTH_TRUSTEDSOURCES`,
+  `ND_EXTAUTH_USERHEADER`, or their older names `ND_REVERSEPROXYWHITELIST` and
   `ND_REVERSEPROXYUSERHEADER`). Navidrome honours the user header on `/rest/` too, so on the
-  unauthenticated route anyone could name any user.
+  unauthenticated route anyone could name any user
+  (`tests/services/media/test_navidrome_parked_route.py::test_navidrome_trusts_no_user_header_while_rest_skips_authelia`).
 - **A wrong password on `/rest/` answers HTTP 200.** The Subsonic protocol reports the failure
   in the body, so CrowdSec's status-based scenarios never see a failed login there. The edge
   rate limit and each user's password strength are what stand in front of it. No CrowdSec
@@ -58,7 +60,7 @@ to its web UI and to Subsonic clients.
   both off. Last.fm needs an API account and two secrets that this setup does not have.
 - **Each user turns on scrobbling in the UI:** Personal settings, ListenBrainz, then paste the
   user token from listenbrainz.org/settings. Nothing about it is in git.
-- **It stays in `BORN_FENCED_ROLES`** (`tests/k8s/edge/test_netpol_baseline_labels.py`).
+- **The pod stays under the baseline fence** (`tests/k8s/edge/test_netpol_baseline_labels.py`).
   Traefik and Prometheus are its only callers, and the baseline admits both.
 - **The pod reaches the internet and DNS, and no private address**, through the
   `navidrome-egress` policy

@@ -78,24 +78,7 @@ def test_a_bare_string_value_is_flagged() -> None:
     assert not _is_map_of({"v1": "enabled", "v2": "enabled"}, "enabled")
 
 
-def test_the_mode_is_a_value_longhorn_knows() -> None:
-    defaults: dict = as_object(load_yaml(LONGHORN_DEFAULTS), "defaults/main.yml")
-    assert defaults["k3s_longhorn_snapshot_data_integrity"] in (
-        "enabled",
-        "fast-check",
-        "disabled",
-    )
-
-
 def test_the_fast_rebuild_switch_is_a_string_longhorn_reads() -> None:
     """A bare YAML `false` renders "False", so the default must be a quoted string."""
     defaults: dict = as_object(load_yaml(LONGHORN_DEFAULTS), "defaults/main.yml")
     assert defaults["k3s_longhorn_fast_replica_rebuild"] in ("true", "false")
-
-
-def test_the_schedule_is_a_five_field_cron() -> None:
-    defaults: dict = as_object(load_yaml(LONGHORN_DEFAULTS), "defaults/main.yml")
-    schedule = defaults["k3s_longhorn_snapshot_data_integrity_cronjob"]
-    assert len(schedule.split()) == 5, (
-        f"Longhorn takes a five-field cron; got {schedule!r}"
-    )

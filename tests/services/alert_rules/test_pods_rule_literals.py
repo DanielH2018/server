@@ -232,31 +232,11 @@ def test_the_cloudflare_ddns_failure_rule_matches_favonia_failures_on_both_pods(
     assert "shadow" not in rule["labels"]
 
 
-def test_the_rules_find_every_named_alert():
-    # The named members: a rule table that lost an alert would pass an empty loop.
-    assert set(rules_by_name(RULES.read_text())) == {
-        "ArrAutoBlockFailing",
-        "AutofixBridgeDown",
-        "AutofixBridgeStale",
-        "CloudflareDdnsUnavailable",
-        "KarakeepArchivePrunerFailed",
-        "KarakeepArchivePrunerNotReporting",
-        "LonghornSeedFailed",
-        "N8nExportNotReporting",
-    }
-
-
 @pytest.mark.parametrize(
     ("old", "new", "alert"),
     [
         ('check="arr-autoblock"', 'check="arr-auto-block"', "ArrAutoBlockFailing"),
-        ('cronjob="n8n-export"', 'cronjob="n8n-exports"', "N8nExportNotReporting"),
         ("> 259200", "> 172800", "N8nExportNotReporting"),
-        (
-            'cronjob="karakeep-archive-pruner"',
-            'cronjob="karakeep-pruner"',
-            "KarakeepArchivePrunerFailed",
-        ),
         ("for: 1h", "for: 5m", "KarakeepArchivePrunerFailed"),
         (
             'cronjob="karakeep-archive-pruner"',
@@ -264,11 +244,6 @@ def test_the_rules_find_every_named_alert():
             "KarakeepArchivePrunerNotReporting",
         ),
         ("[72h]", "[48h]", "KarakeepArchivePrunerNotReporting"),
-        (
-            'cronjob="longhorn-seed"',
-            'cronjob="longhorn-seeds"',
-            "LonghornSeedFailed",
-        ),
         ('namespace="longhorn-system"', 'namespace="homelab"', "LonghornSeedFailed"),
         ("for: 3h", "for: 5m", "LonghornSeedFailed"),
         (

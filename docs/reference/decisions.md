@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-26 23:56 UTC
-generated_sha: 312ad1381
+generated_at: 2026-12-27 00:23 UTC
+generated_sha: 315bcd040
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: 312ad1381
 
 # Decision Notes in the Code
 
-728 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+726 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 !!! warning "Possible duplicates"
     Two markers below have a near-identical first sentence once case and whitespace are normalised — usually the same trade-off decided twice, or a marker copied and never specialised. Worth a look, not a verdict.
@@ -342,7 +342,8 @@ generated_sha: 312ad1381
 | no 2-minute alert for daniel-pi's own scrape. A Pi that stays down pages through ScrapeTargetDown{job="node-pi"} in scrape-targets.yaml. | `k8s/roles/observability/files/rules/extra-probes.yaml` | 2026-12-25 |
 | 30m, and the floor is the worst inter-restart SPACING, not the CrashLoopBackOff 5-min backoff cap. A crash loop can restart 19 minutes apart, and a window inside that spacing resolves and refires in every gap. | `k8s/roles/observability/files/rules/k8s-workloads.yaml` | 2026-12-25 |
 | no Alertmanager inhibit takes this alert as its source. Holding daniel-server's other alerts back could hide a second fault. | `k8s/roles/observability/files/rules/k8s-workloads.yaml` | 2026-12-23 |
-| the later page is the price of expressing the grace in PromQL. A real drop inside the 4800s hold pages when the hold ends. tests/services/alert_rules/test_scrape_target_rule_jobs.py pins each number below as a literal. | `k8s/roles/observability/files/rules/log-pipeline.yaml` | 2026-12-25 |
+| the later page is the price of expressing the grace in PromQL. A real drop inside the 4800s hold pages when the hold ends. | `k8s/roles/observability/files/rules/log-pipeline.yaml` | 2026-12-25 |
+| 3000 sits between ordinary churn, which tops out near 1020 an hour, and the smallest genuine burst, 6261. | `k8s/roles/observability/files/rules/log-pipeline.yaml` | 2026-12-26 |
 | service is the deploy tag of the role that deploys the target, with `k3s`, `daniel-pi` and `exportarr` where no single role does. The blackbox jobs carry `blackbox-exporter`, because a failed scrape of one says nothing about the probed service. | `k8s/roles/observability/files/rules/scrape-targets.yaml` | 2026-12-25 |
 | `for: 15m`, the bridge's 3-cycle streak kept as is, to ride out a drain or reboot. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | `for: 15m`, the bridge's 3-cycle streak kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
@@ -559,7 +560,7 @@ generated_sha: 312ad1381
 | before the merge, a stale checkout re-runs the landing from a fresh checkout of | `scripts/deploy_tools/land_lib/classify.py` | 2026-11-20 |
 | after the merge, a stale checkout hands the grading to a fresh checkout without | `scripts/deploy_tools/land_lib/classify.py` | 2026-11-14 |
 | a ready head master moved past while it waited gives the turn back and rejoins the line as a draft (the operator, 2026-11-15; docs/deploy/ci/ci-throughput.md, *What happens to a ready pull request at its turn*): merged as it stands, master sweeps in full. | `scripts/deploy_tools/land_lib/core/landing_machine.py` | 2026-11-28 |
-| 6. The operator set it on 2026-11-15 (docs/deploy/ci/ci-throughput.md, *The limit on live landings*): 6 to 7 live landings spent about 1,700 of the 5,000 core calls an hour and 2,250 of the 5,000 GraphQL calls. Lower it from data. | `scripts/deploy_tools/land_lib/core/queue_machine.py` | 2026-12-26 |
+| 6. The operator set it on 2026-11-15 (docs/deploy/ci/ci-throughput.md, *The limit on live landings*): 6 to 7 live landings spent about 1,700 of the 5,000 core calls an hour and 2,250 of the 5,000 GraphQL calls. Lower it from data. | `scripts/deploy_tools/land_lib/core/queue_machine.py` | 2026-12-27 |
 | 6. The operator raised it from 4 on 2026-11-27, because every batch was full while more PRs stood in line. A larger batch is red more often, and a red batch splits; lower it from the red-batch rate. | `scripts/deploy_tools/land_lib/core/queue_machine.py` | 2026-12-25 |
 | one hour, the most a bulk landing yields to single-task landings that asked after it, which bounds its wait however many of them arrive. Raise it if single-task sessions still wait on bulk ones; lower it if bulk landings are kept waiting. | `scripts/deploy_tools/land_lib/core/queue_machine.py` | 2026-12-11 |
 | the tip may hold a role change `promote` has not applied yet, and the gate then | `scripts/deploy_tools/land_lib/health_verdict.py` | 2026-11-09 |
@@ -856,7 +857,6 @@ generated_sha: 312ad1381
 | the discriminator is the PR id, never an empty `sha`, because a real landing that | `tests/deploy/test_landing_annotations.py` | 2026-12-25 |
 | the sweep draws 3 times the `ci` count, and only a module the sweep found a bug in keeps 10 times, because 10 times everywhere adds about 15 minutes a night. | `tests/hypothesis_profiles.py` | 2026-12-17 |
 | `ci` gives up Hypothesis's local-constant inputs so its draws do not depend on the session's module set; `sweep` keeps them. Hypothesis has no setting for this, and reading the attribute above fails at load if an upgrade renames it. | `tests/hypothesis_profiles.py` | 2026-12-04 |
-| categories with one pinned member each, not a literal list of all the files, because the set churns with every `templates/config/*.j2`, which carries no annotation. | `tests/k8s/workloads/test_checksum_annotations_documented.py` | 2026-12-25 |
 | MetalLB's controller and speaker carry no memory limit, because an OOM kill would drop the load balancer (operator ruling 2026-11-14). | `tests/k8s/workloads/test_namespace_resource_defaults.py` | 2026-11-14 |
 | the wrapper shims a hand-built PATH per binary, never by prepending the whole stub directory, which would put every shim in FRONT of the test's own stubs. A name is shimmed only when its first match on the child's PATH is the real binary. | `tests/leakguard.py` | 2026-12-25 |
 | the check runs once per module, not once per test, because a per-test comparison would | `tests/render_share.py` | 2026-12-25 |
@@ -876,5 +876,3 @@ generated_sha: 312ad1381
 | role-doc size has no CI gate, by the operator's ruling, because the inject hook delivers a doc over its budget as its head plus an outline of the sections it cut. `.claude/hooks/inject-nested-docs.py --report` prints each doc's margin. | `tests/repo/docs/test_role_claude_md.py` | 2026-12-25 |
 | a real socket, UDP. #2159 asked for no live socket, but the exempt half has to prove that an exempt test reaches the real syscall. UDP makes it a route lookup and nothing more, whose errno depends on the host's routing. | `tests/repo/suite/test_leakguard.py` | 2026-12-25 |
 | runbook_url is a public URL (`docs.<domain>`, never `docs.local.<domain>`, which does not | `tests/services/alert_rules/test_alert_runbook_urls.py` | 2026-12-02 |
-| the 3000-entry threshold of LogShipperDroppingEntries and LokiDiscardingEntries came from the gap between churn and bursts, not from a streak: hourly churn tops out near 1,000 entries, and the smallest genuine burst is about 6,000. | `tests/services/alert_rules/test_scrape_target_rule_jobs.py` | 2026-10-30 |
-| a method call on `module.NAME` is not a patch. On an unbound name, `mod.gone.clear()` raises AttributeError, so the test fails loudly and this guard has nothing to catch. | `tests/services/monitor_bridge/test_monitor_bridge_modules.py` | 2026-10-09 |

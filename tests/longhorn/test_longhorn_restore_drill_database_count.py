@@ -14,10 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from _helpers import load_yaml
-from _restore_drill import DRILL_DEFAULTS, Harness, harness
-from lib.json_types import as_object
-from test_every_longhorn_pvc_has_a_tier import longhorn_pvcs_by_role
+from _restore_drill import Harness, harness
 
 PVC = "some-config"
 WORKSPACE = "jupyterlab-work"
@@ -40,7 +37,7 @@ def _counts(run: Harness, pvc: str = PVC) -> tuple[str, str]:
 
 
 @pytest.mark.parametrize(
-    ("sqlite", "postgres", "kind"), [(1, 1, "sqlite"), (2, 0, "postgres")]
+    ("sqlite", "postgres", "kind"), [(2, 2, "sqlite"), (3, 1, "postgres")]
 )
 def test_a_volume_with_one_database_fewer_fails_and_keeps_its_stamps(
     tmp_path: Path, sqlite: int, postgres: int, kind: str
@@ -48,6 +45,8 @@ def test_a_volume_with_one_database_fewer_fails_and_keeps_its_stamps(
     # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
     run = harness(tmp_path, [PVC])
     assert _turn(run, 2, 1).returncode == 0
+    # A rise passes and moves the baseline, so a drop back to the first count is a loss.
+    assert _turn(run, 3, 2).returncode == 0
     before = {k: v for k, v in run.cm.items() if not k.startswith("attempts.")}
 
     proc = _turn(run, sqlite, postgres)
@@ -73,42 +72,9 @@ def test_a_corrupt_turn_leaves_the_last_passed_count_as_the_baseline(
     assert proc.returncode == 0, proc.stderr
 
 
-def test_a_corrupt_first_turn_sets_no_baseline(tmp_path: Path) -> None:
-    run = harness(tmp_path, [PVC])
-    assert _turn(run, 2, 0, sqlite_bad=1).returncode == 1
-    proc = _turn(run, 1, 0)
-    assert proc.returncode == 0, proc.stderr
-
-
-@pytest.mark.parametrize(("sqlite", "postgres"), [(2, 1), (3, 2)])
-def test_an_equal_or_higher_count_passes_and_updates_the_stamps(
-    tmp_path: Path, sqlite: int, postgres: int
-) -> None:
-    run = harness(tmp_path, [PVC])
-    run.seed({f"sqlite.{PVC}": "1700000000 checked=2"})
-    run.seed({f"postgres.{PVC}": "1700000000 checked=1"})
-    proc = _turn(run, sqlite, postgres)
-    assert proc.returncode == 0, proc.stderr
-    assert _counts(run) == (f"checked={sqlite}", f"checked={postgres}")
-    assert not run.cm[f"sqlite.{PVC}"].startswith("1700000000 ")
-    assert not run.cm[f"postgres.{PVC}"].startswith("1700000000 ")
-
-
 def test_a_workspace_volume_may_hold_fewer_databases(tmp_path: Path) -> None:
     run = harness(tmp_path, [WORKSPACE])
     assert _turn(run, 2, 1).returncode == 0
     proc = _turn(run, 1, 0)
     assert proc.returncode == 0, proc.stderr
     assert _counts(run, WORKSPACE) == ("checked=1", "checked=0")
-
-
-def test_every_exempt_workspace_is_a_declared_claim() -> None:
-    """A renamed claim would lose its exemption and leave a name here that exempts nothing."""
-    defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
-    exempt = {
-        f"homelab/{pvc}"
-        for pvc in defaults["k3s_longhorn_restore_drill_workspace_pvcs"]
-    }
-    by_role = longhorn_pvcs_by_role()
-    assert f"homelab/{WORKSPACE}" in exempt
-    assert exempt <= by_role["jupyterlab"] | by_role["code-server"]

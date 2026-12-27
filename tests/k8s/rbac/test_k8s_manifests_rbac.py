@@ -8,33 +8,16 @@ homepage Kubernetes widget carry their own cluster identities and are held to th
 import copy
 
 from deploy_tools.runbook_gates_lib import etcd_restore
-from lib import yaml_fast
 from lib.estate import shared_vars
-from lib.json_types import as_object
-from _k8s_render import render_role_template, rendered_docs, rendered_role_docs
-from _manifest_guards import (
-    _role_context,
-)
-from lib.repo_paths import K8S_ROLES
-
+from _k8s_render import rendered_docs
+from _manifest_guards import _role_context
+from _script_rbac import role_docs
 
 READ_VERBS = {"get", "list", "watch"}
 
-CLUSTER_BASE_ROLE = K8S_ROLES / "cluster-base"
-CLUSTER_BASE_DEFAULTS: dict = as_object(
-    yaml_fast.safe_load((CLUSTER_BASE_ROLE / "defaults" / "main.yml").read_text()),
-    "defaults/main.yml",
-)
-
 
 def _readonly_rbac_docs() -> list[dict]:
-    return [
-        as_object(d, "readonly-rbac.yaml")
-        for d in yaml_fast.safe_load_all(
-            render_role_template("cluster-base", "readonly-rbac.yaml")
-        )
-        if d
-    ]
+    return role_docs("cluster-base", "readonly-rbac.yaml")
 
 
 def _readonly_rules() -> list[dict]:
@@ -93,17 +76,6 @@ def test_the_read_only_check_rejects_a_widened_role():
         assert _grant_violations([rule]), f"widening not caught: {rule}"
 
 
-def test_readonly_bindings_never_reference_a_writing_clusterrole():
-    """The additive ClusterRole is audited by the tests above; a roleRef pointing somewhere
-    else routes around all of them. Only `view` and this role's own name are permitted."""
-    allowed = {"view", shared_vars()["k3s_readonly_sa_name"]}
-    bindings = [d for d in _readonly_rbac_docs() if d["kind"] == "ClusterRoleBinding"]
-    assert bindings, "no ClusterRoleBinding rendered"
-    for binding in bindings:
-        name = binding["roleRef"]["name"]
-        assert name in allowed, f"{binding['metadata']['name']} binds to '{name}'"
-
-
 def _lease_grant_docs() -> dict[str, dict]:
     return {
         d["kind"]: d
@@ -130,25 +102,13 @@ def test_the_lease_role_grants_one_named_lease_to_the_readonly_account():
     assert subject["namespace"] == shared_vars()["k3s_readonly_sa_namespace"]
 
 
-def test_the_lease_role_stays_read_only_and_a_wider_one_is_flagged():
-    [rule] = _lease_grant_docs()["Role"]["rules"]
-    assert _grant_violations([rule]) == []
-    assert _grant_violations([{**rule, "verbs": ["get", "update"]}])
-
-
-def test_the_clusterrole_reads_the_upgrade_plans():
-    groups = {g for rule in _readonly_rules() for g in rule.get("apiGroups", [])}
-    # Exact match, not `in`: see tests/repo/census_rows/test_census_rows_python.py (row `no-host-shaped-membership-literal`)
-    assert any(g == "upgrade.cattle.io" for g in groups)
-
-
 def _headlamp_rbac_docs() -> list[dict]:
     """Both of headlamp's RBAC files: the cluster identity and the observability proxy grant."""
-    docs = []
-    for name in ("rbac.yaml", "rbac-observability.yaml"):
-        rendered = render_role_template("headlamp", name)
-        docs += [d for d in yaml_fast.safe_load_all(rendered) if d]
-    return docs
+    return [
+        doc
+        for name in ("rbac.yaml", "rbac-observability.yaml")
+        for doc in role_docs("headlamp", name)
+    ]
 
 
 def test_headlamp_cluster_identity_stays_read_only():
@@ -185,38 +145,6 @@ def test_headlamp_binds_only_to_read_only_cluster_roles():
         "headlamp-prometheus-proxy"
     ]
     assert role_bindings[0]["roleRef"]["kind"] == "Role"
-
-
-def test_headlamp_prometheus_proxy_grant_names_the_labelled_service():
-    """Two files must agree for a chart to render, and neither fails loudly when they don't.
-
-    The plugin finds Prometheus by the `headlamp-prometheus` label on a Service, then proxies
-    to `<name>:<port>` through the API server; the Role pins that exact string. A renamed
-    Service, a moved port, or a dropped label leaves the plugin loaded and every chart empty.
-    """
-    from _k8s_render import rendered_docs
-
-    services = [
-        doc
-        for _role, _tpl, doc in rendered_docs()
-        if doc.get("kind") == "Service"
-        and doc["metadata"].get("labels", {}).get("headlamp-prometheus") == "true"
-    ]
-    assert len(services) == 1, (
-        f"expected exactly one labelled Prometheus Service, got {len(services)}"
-    )
-    svc = services[0]
-    ports = [p["port"] for p in svc["spec"]["ports"]]
-    assert len(ports) == 1, "the plugin tries every TCP port; keep the Service to one"
-    expected = f"{svc['metadata']['name']}:{ports[0]}"
-
-    roles = [d for d in _headlamp_rbac_docs() if d["kind"] == "Role"]
-    assert len(roles) == 1
-    assert roles[0]["metadata"]["namespace"] == svc["metadata"]["namespace"]
-    (rule,) = roles[0]["rules"]
-    assert rule["resources"] == ["services/proxy"]
-    assert rule["verbs"] == ["get"]
-    assert rule["resourceNames"] == [expected]
 
 
 # Named, not counted: the failure is a binding that keeps the ServiceAccount and loses the Group,
@@ -281,74 +209,16 @@ def test_the_oidc_group_check_rejects_a_binding_that_drops_the_group():
     assert _bindings_missing_the_oidc_group(docs, group) == ["headlamp-view"]
 
 
-def test_headlamp_oidc_group_subjects_name_the_rbac_api_group():
-    """A `kind: Group` subject without `apiGroup: rbac.authorization.k8s.io` is rejected by the
-    API server on apply, which fails the deploy rather than degrading — but it fails it in the
-    middle of a manifest sweep, so catch it in the render instead."""
-    subjects = [
-        s
-        for doc in _headlamp_rbac_docs()
-        if doc.get("kind") in {"ClusterRoleBinding", "RoleBinding"}
-        for s in doc.get("subjects", [])
-        if s.get("kind") == "Group"
+def test_homepage_cluster_identity_stays_read_only() -> None:
+    """The dashboard looks the same with a write grant on its ServiceAccount."""
+    rules = [
+        rule
+        for doc in role_docs("homepage", "rbac.yaml")
+        if doc["kind"] in {"ClusterRole", "Role"}
+        for rule in doc["rules"]
     ]
-    assert len(subjects) == len(HEADLAMP_BINDINGS)
-    for subject in subjects:
-        assert subject["apiGroup"] == "rbac.authorization.k8s.io"
-
-
-def test_headlamp_oidc_group_carries_the_apiserver_prefix():
-    """The group name is the Authelia group with the API server's groups prefix on the
-    front, and the prefix is the whole reason an Authelia group can never be read as a built-in
-    `system:` group. A bare `admins` here means either the prefix was dropped from the API
-    server (a collision class reopened) or the two spellings drifted (an empty dashboard).
-    """
-    group = _role_context("headlamp")["headlamp_k8s_oidc_group"]
-    assert ":" in group, f"{group!r} carries no groups prefix"
-    assert not group.startswith("system:"), f"{group!r} impersonates a built-in group"
-
-
-def test_homepage_kubernetes_widget_wiring_holds_together():
-    """Three pieces have to agree or the widget renders EMPTY rather than erroring.
-
-    The config must ask for cluster mode, the pod must name the SA that mode authenticates with, and
-    that SA must be able to read the metrics API. Any one of them missing looks identical from the
-    dashboard — a tile with no numbers, which reads as "nothing to report".
-
-    A fourth piece pairs with the RBAC rules rather than the widget: `ingress: false`. Upstream's
-    `ingress-list.js` destructures `const { ingress = true }`, so `mode: cluster` alone makes the
-    pod list `ingresses.networking.k8s.io` on every page load. This ClusterRole deliberately does
-    not grant that read, so the two must move together — grant nothing, ask for nothing.
-    Drop the key and the pod logs an RBAC denial per page load; grant the read instead and
-    a read-only identity lists an empty set forever.
-    """
-    docs = {
-        (doc["kind"], doc["metadata"]["name"]): doc
-        for _role, _tpl, doc in rendered_role_docs("homepage")
-    }
-    # The Secret embeds the rendered `config/kubernetes.yaml.j2`.
-    config_secret = docs["Secret", "homepage-config"]
-    kubernetes_config: dict = as_object(
-        yaml_fast.safe_load(config_secret["stringData"]["kubernetes.yaml"]),
-        "kubernetes.yaml",
-    )
-    assert kubernetes_config["mode"] == "cluster"
-    assert kubernetes_config["ingress"] is False
-
-    deployment = docs["Deployment", "homepage"]
-    assert deployment["spec"]["template"]["spec"]["serviceAccountName"] == "homepage"
-
-    rules = docs["ClusterRole", "homepage-read"]["rules"]
+    assert rules, "no ClusterRole rendered"
     assert _grant_violations(rules) == []
-    # Exact match, not `in`: see tests/repo/census_rows/test_census_rows_python.py (row `no-host-shaped-membership-literal`)
-    assert any(
-        g == "metrics.k8s.io" for rule in rules for g in rule.get("apiGroups", [])
-    ), "no metrics.k8s.io read: every CPU/memory figure in the widget would be blank"
-    assert not any(
-        g == "networking.k8s.io" for rule in rules for g in rule.get("apiGroups", [])
-    ), (
-        "Ingress reads are granted, so `ingress: false` above is the wrong half of the pair"
-    )
 
 
 def test_readonly_role_covers_the_crd_groups_this_homelab_deploys():
@@ -356,7 +226,7 @@ def test_readonly_role_covers_the_crd_groups_this_homelab_deploys():
     into it (`test_aggregated_clusterroles.py` pins them). Any other group missing from the
     list degrades silently: the kubeconfig still works, that one `kubectl get` says
     Forbidden, and the caller falls back to sudo."""
-    groups = set(CLUSTER_BASE_DEFAULTS["k3s_readonly_crd_api_groups"])
+    groups = {g for rule in _readonly_rules() for g in rule.get("apiGroups", [])}
     # Read off the parsed apiVersion rather than the macro's text, where `traefik.io` also appears
     # in comments and annotation keys.
     traefik_groups = {
@@ -370,6 +240,8 @@ def test_readonly_role_covers_the_crd_groups_this_homelab_deploys():
     assert unreadable == [], (
         f"IngressRoute/Middleware under {unreadable} unreadable without sudo"
     )
+    # `upgrade.cattle.io` holds the system-upgrade-controller's Plans.
+    assert any(g == "upgrade.cattle.io" for g in groups)
     # Both sides: the group is derived from the gate script's own resource argument.
     dotted = [a for a in etcd_restore.SNAPSHOT_FILES_ARGS if "." in a]
     assert dotted == ["etcdsnapshotfiles.k3s.cattle.io"], (

@@ -8,6 +8,8 @@ subprocess runs in `test_longhorn_backup_health_reader.py`.
 Run: uv run pytest scripts/lib/tests/longhorn/test_longhorn_restore_drill_checks.py
 """
 
+import pytest
+
 from lib.longhorn_lib import longhorn_backup_health_logic as logic
 
 HOUR = 3600.0
@@ -102,13 +104,16 @@ def test_restore_drill_nopvc_is_flagged_naming_each_excluded_volume():
     )
 
 
-def test_restore_coverage_flags_an_unseen_candidate_past_the_configmaps_creation_time():
-    """The ConfigMap arm's creation-time rule: no seen entry is judged from the ConfigMap's age."""
-    seen = {"pvc-seen": NOW - DAY}
+@pytest.mark.parametrize(("fleet", "window"), [(2, "7d"), (20, "25d")])
+def test_restore_coverage_flags_an_unseen_candidate_past_the_configmaps_creation_time(
+    fleet, window
+):
+    """A volume with no seen entry is judged from the ConfigMap's age, in a window of fleet + 5."""
+    seen = {f"pvc-{i}": NOW - DAY for i in range(1, fleet)}
     problem = logic.check_restore_coverage(
-        ["pvc-seen", "pvc-new"], seen, {}, NOW, 5, seen_default=NOW - 30 * DAY
+        [*seen, "pvc-new"], seen, {}, NOW, 5, seen_default=NOW - 30 * DAY
     )
-    assert problem == (3, "volume(s) not restore-proven in 7d: pvc-new")
+    assert problem == (3, f"volume(s) not restore-proven in {window}: pvc-new")
 
 
 def test_restore_coverage_is_flagged_at_once_when_no_candidate_has_a_seen_entry():

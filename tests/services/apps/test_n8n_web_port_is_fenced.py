@@ -58,17 +58,6 @@ def _rule(port, *apps, no_from=False):
     return rule
 
 
-def test_the_fenced_shape_is_clean():
-    assert web_port_is_fenced(
-        _policy(
-            [
-                _rule(WEB_PORT, *WEB_PEERS),
-                _rule(BROKER_PORT, "n8n-runners"),
-            ]
-        )
-    )
-
-
 @pytest.mark.parametrize(
     "rules",
     [

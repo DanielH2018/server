@@ -30,10 +30,6 @@ CSI_ACCOUNT = ("longhorn-system", "longhorn-csi-service-account")
 NAMED = "longhorn-csi-secret-bind"
 CLASS_PATCH = PATCHES / "longhorn-storageclass.yaml"
 NAMED_CLASSES = {"longhorn", "longhorn-nobackup"}
-DELETED = {
-    ("ClusterRoleBinding", "longhorn-csi-secret-bind"),
-    ("ClusterRole", "longhorn-csi-secret-role"),
-}
 
 
 def _docs(text: str) -> list[dict]:
@@ -130,10 +126,6 @@ def test_a_class_naming_a_csi_secret_is_flagged():
     assert _secret_parameters([_class("enc", **{secret: "key"})]) == [f"enc: {secret}"]
 
 
-def test_a_class_naming_no_csi_secret_is_clean():
-    assert _secret_parameters([_class("plain", fsType="ext4")]) == []
-
-
 def test_no_longhorn_class_needs_the_dropped_grant():
     # fact: k8s/roles/longhorn/CLAUDE.md#Each patch equals its defaults key; a class with a secret parameter needs two patches removed first
     # The delete patches are safe only while no class asks a CSI sidecar to read a Secret.
@@ -151,10 +143,12 @@ def test_the_patched_render_is_clean():
     assert _secret_grants(_docs(UPSTREAM.read_text()), _patch_docs()) == []
 
 
-def test_the_render_drops_both_upstream_objects():
-    assert DELETED <= _deleted(_patch_docs())
+def _target(doc: dict) -> tuple[str, str, str | None]:
+    return doc["kind"], doc["metadata"]["name"], doc["metadata"].get("namespace")
 
 
-def test_each_delete_patch_names_an_upstream_object():
-    upstream = {(d["kind"], d["metadata"]["name"]) for d in _docs(UPSTREAM.read_text())}
-    assert _deleted(_patch_docs()) - upstream == set()
+def test_each_patch_names_an_upstream_object():
+    """A patch whose target a release renamed changes nothing, or adds a stray object."""
+    targets = {_target(d) for d in _patch_docs()}
+    assert ("ConfigMap", "longhorn-storageclass", "longhorn-system") in targets
+    assert targets - {_target(d) for d in _docs(UPSTREAM.read_text())} == set()

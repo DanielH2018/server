@@ -32,6 +32,7 @@ Run: uv run pytest tests/services/alert_rules/test_alert_runbook_urls.py
 
 import re
 
+import pytest
 from lib.estate import shared_vars
 from _doc_anchors import anchors
 from _helpers import K8S_ROLES
@@ -54,8 +55,6 @@ CRITICAL = frozenset({"WANUnreachable", "HostFilesystemRemountedReadOnly"})
 DOCS = REPO / "docs"
 # Archived design docs explain why a rule exists; they are not where a paged reader goes.
 CITED_PAGE = re.compile(r"(?<![\w/.-])docs/((?!archive/)[\w/-]+)\.md\b")
-# Non-vacuity: an alert that must link its runbook, and the page it links.
-NAMED = ("HostReconcileFailed", "deploy/host-packages")
 _LABEL = r"\{\{ \$labels\.\w+ \}\}"
 # A summary's subject and the `: ` that ends it: one name, or label values joined by `/`.
 SUBJECT = re.compile(rf"(?:(?P<name>[\w.-]+)|{_LABEL}(?:/{_LABEL})*): \S")
@@ -219,24 +218,6 @@ def test_a_critical_rule_with_no_runbook_url_is_flagged():
     ]
 
 
-def test_a_critical_description_over_the_cap_is_flagged():
-    annotations = {"description": "a" * (DESCRIPTION_CAP + 1), "runbook_url": "u"}
-    rule = {
-        "alert": "X",
-        "labels": {"severity": "critical"},
-        "annotations": annotations,
-    }
-    assert notification_problems([("x.yaml", rule)]) == [
-        f"x.yaml/X: the description is {DESCRIPTION_CAP + 1} characters, over the "
-        f"{DESCRIPTION_CAP} cap; move the edge cases to the runbook"
-    ]
-
-
-def test_a_warning_without_a_runbook_is_clean():
-    rule = {"alert": "X", "labels": {"severity": "warning"}, "annotations": {}}
-    assert notification_problems([("x.yaml", rule)]) == []
-
-
 def test_a_warning_description_over_the_cap_is_flagged():
     rule = {
         "alert": "X",
@@ -290,12 +271,6 @@ def test_a_rendered_summary_over_the_cap_is_flagged():
     ]
 
 
-def test_a_long_template_that_renders_short_is_clean():
-    template = "longhorn: {{ with query " + "a" * SUMMARY_CAP + " }}{{ end }}"
-    rendered = {"X": ["longhorn: the volume is degraded."]}
-    assert summary_length_problems(_summarised(template), rendered) == []
-
-
 def test_a_plain_summary_over_the_cap_is_flagged_beside_a_short_render():
     summary = "longhorn: " + "a" * SUMMARY_CAP
     rendered = {"X": ["longhorn: short."]}
@@ -305,52 +280,29 @@ def test_a_plain_summary_over_the_cap_is_flagged_beside_a_short_render():
     ]
 
 
-def test_a_summary_no_test_renders_is_measured_as_its_source():
-    summary = "longhorn: " + "a" * SUMMARY_CAP
-    assert summary_length_problems(_summarised(summary), {}) == [
-        f"x.yaml/X: the summary {summary!r} is {len(summary)} characters, over the "
-        f"{SUMMARY_CAP} cap"
-    ]
-
-
-def test_a_summary_that_opens_with_the_symptom_is_flagged():
-    summary = "Failed system units on daniel-box: a.service."
-    assert summary_problems(_summarised(summary), HOSTS) == [
-        f"x.yaml/X: the summary {summary!r} does not open with its service or host and `: `"
-    ]
-
-
-def test_a_summary_whose_subject_is_another_service_is_flagged():
-    assert summary_problems(_summarised("traefik: the volume is degraded."), HOSTS) == [
-        "x.yaml/X: the summary's subject 'traefik' is neither the rule's service "
-        "'longhorn' nor an inventory host"
-    ]
-
-
-def test_a_summary_that_opens_with_the_rules_service_or_a_host_is_clean():
-    alerts = _summarised("longhorn: the volume is degraded.") + _summarised(
-        "daniel-box: the disk is past the scheduling floor."
-    )
-    assert summary_problems(alerts, HOSTS) == []
-
-
-def test_a_summary_whose_subject_is_the_series_labels_is_clean():
-    summary = "{{ $labels.namespace }}/{{ $labels.pod }}: a container was OOM-killed."
-    assert summary_problems(_summarised(summary, service=None), HOSTS) == []
+@pytest.mark.parametrize(
+    ("summary", "problem"),
+    [
+        pytest.param(
+            "Failed system units on daniel-box: a.service.",
+            "the summary 'Failed system units on daniel-box: a.service.' does not open with "
+            "its service or host and `: `",
+            id="opens-with-the-symptom",
+        ),
+        pytest.param(
+            "traefik: the volume is degraded.",
+            "the summary's subject 'traefik' is neither the rule's service 'longhorn' nor an "
+            "inventory host",
+            id="names-another-service",
+        ),
+    ],
+)
+def test_a_summary_with_the_wrong_subject_is_flagged(summary, problem):
+    assert summary_problems(_summarised(summary), HOSTS) == [f"x.yaml/X: {problem}"]
 
 
 def test_every_alert_links_the_runbook_its_description_cites_is_clean():
     assert runbook_problems(_alerts(), _base_url()) == []
-
-
-def test_the_named_alert_links_its_runbook():
-    alert, page = NAMED
-    urls = {
-        (rule.get("annotations") or {}).get("runbook_url")
-        for _name, rule in _alerts()
-        if rule["alert"] == alert
-    }
-    assert urls == {f"{_base_url()}{page}/"}
 
 
 def _rule(description: str, url: str | None = None) -> list[tuple[str, dict]]:
@@ -361,67 +313,46 @@ def _rule(description: str, url: str | None = None) -> list[tuple[str, dict]]:
 
 
 BASE = "https://docs.example.com/"
+RUNBOOKS = "monitoring/alerting/alert-runbooks"
 
 
-def test_a_cited_page_with_no_runbook_url_is_flagged():
-    assert runbook_problems(_rule("Read docs/deploy/host-packages.md."), BASE) == [
-        "x.yaml/X: the description cites docs/deploy/host-packages.md but the alert sets no "
-        f"runbook_url; add {BASE}deploy/host-packages/"
-    ]
-
-
-def test_a_design_doc_citation_with_no_runbook_url_is_clean():
-    cited = "See docs/archive/landing-speed.md."
-    assert runbook_problems(_rule(cited), BASE) == []
-
-
-def test_a_role_docs_citation_with_no_runbook_url_is_clean():
-    cited = "k8s/roles/home-assistant/docs/platform.md describes the loop."
-    assert runbook_problems(_rule(cited), BASE) == []
-
-
-def test_a_runbook_url_on_another_host_is_flagged():
-    url = "https://docs.local.other.org/deploy/host-packages/"
-    assert runbook_problems(_rule("Read it.", url), BASE) == [
-        f"x.yaml/X: runbook_url {url} is not {BASE}<page>/[#<anchor>]"
-    ]
-
-
-def test_a_runbook_url_on_the_lan_only_docs_host_is_flagged():
-    url = BASE.replace("docs.", "docs.local.") + "deploy/host-packages/"
-    assert runbook_problems(_rule("Read it.", url), BASE) == [
-        f"x.yaml/X: runbook_url {url} is not {BASE}<page>/[#<anchor>]"
-    ]
-
-
-def test_a_runbook_url_naming_no_page_is_flagged():
-    url = f"{BASE}no-such-page/"
-    assert runbook_problems(_rule("Read it.", url), BASE) == [
-        f"x.yaml/X: runbook_url {url} names no docs/no-such-page.md"
-    ]
-
-
-def test_a_runbook_url_naming_an_existing_heading_is_clean():
-    url = f"{_base_url()}monitoring/alerting/alert-runbooks/#wanunreachable"
-    assert runbook_problems(_rule("Read it.", url), _base_url()) == []
-
-
-def test_a_runbook_url_naming_no_heading_is_flagged():
-    url = f"{_base_url()}monitoring/alerting/alert-runbooks/#no-such-alert"
-    assert runbook_problems(_rule("Read it.", url), _base_url()) == [
-        f"x.yaml/X: runbook_url {url} names no heading of docs/monitoring/alerting/alert-runbooks.md"
-    ]
-
-
-def test_a_runbook_url_linking_another_page_than_the_cited_one_is_flagged():
-    problems = runbook_problems(
-        _rule(
+@pytest.mark.parametrize(
+    ("description", "url", "problem"),
+    [
+        pytest.param(
+            "Read docs/deploy/host-packages.md.",
+            None,
+            "the description cites docs/deploy/host-packages.md but the alert sets no "
+            f"runbook_url; add {BASE}deploy/host-packages/",
+            id="cited-page-not-linked",
+        ),
+        pytest.param(
+            "Read it.",
+            "https://docs.local.example.com/deploy/host-packages/",
+            "runbook_url https://docs.local.example.com/deploy/host-packages/ is not "
+            f"{BASE}<page>/[#<anchor>]",
+            id="lan-only-docs-host",
+        ),
+        pytest.param(
+            "Read it.",
+            f"{BASE}no-such-page/",
+            f"runbook_url {BASE}no-such-page/ names no docs/no-such-page.md",
+            id="no-such-page",
+        ),
+        pytest.param(
+            "Read it.",
+            f"{BASE}{RUNBOOKS}/#no-such-alert",
+            f"runbook_url {BASE}{RUNBOOKS}/#no-such-alert names no heading of docs/{RUNBOOKS}.md",
+            id="no-such-heading",
+        ),
+        pytest.param(
             "Read docs/recovery/upgrades/k3s-upgrade.md.",
             f"{BASE}deploy/host-packages/",
+            "runbook_url links deploy/host-packages, but the description cites "
+            "['recovery/upgrades/k3s-upgrade']",
+            id="another-page-than-the-cited-one",
         ),
-        BASE,
-    )
-    assert problems == [
-        "x.yaml/X: runbook_url links deploy/host-packages, but the description cites "
-        "['recovery/upgrades/k3s-upgrade']"
-    ]
+    ],
+)
+def test_a_broken_runbook_link_is_flagged(description, url, problem):
+    assert runbook_problems(_rule(description, url), BASE) == [f"x.yaml/X: {problem}"]

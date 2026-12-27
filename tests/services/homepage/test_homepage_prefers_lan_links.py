@@ -13,7 +13,7 @@ import json
 import pytest
 
 from _custom_js import needs_node, run_custom_js
-from _homepage_config import domain, tiles
+from _homepage_config import domain
 
 pytestmark = needs_node
 
@@ -51,12 +51,6 @@ def _hrefs(href: str, *steps: str) -> list[str]:
     return run_custom_js(_HARNESS, json.dumps([href, steps]))
 
 
-def test_a_link_takes_the_lan_name_and_keeps_its_path():
-    assert _hrefs(f"https://qui.{domain()}/dashboard", "lan") == [
-        f"https://qui.local.{domain()}/dashboard"
-    ]
-
-
 @pytest.mark.parametrize("probe", ["down", "error", "pending"])
 def test_a_link_stays_public_without_an_answer_from_the_lan(probe):
     href = f"https://jellyfin.{domain()}/"
@@ -64,19 +58,8 @@ def test_a_link_stays_public_without_an_answer_from_the_lan(probe):
 
 
 def test_leaving_the_lan_restores_the_public_link():
-    href = f"https://jellyfin.{domain()}/"
-    assert _hrefs(href, "lan", "pending")[-1] == href
-
-
-@pytest.mark.parametrize("label", ["n8n", "longhorn.local"])
-def test_a_link_with_one_working_name_is_left_alone(label):
-    href = f"https://{label}.{domain()}/"
-    assert _hrefs(href, "lan", "down") == [href, href]
-
-
-def test_a_link_to_another_site_is_left_alone():
-    assert _hrefs("https://github.com/", "lan") == ["https://github.com/"]
-
-
-def test_the_public_only_exception_matches_a_tile():
-    assert f"https://n8n.{domain()}/" in {body.get("href") for _, body in tiles()}
+    href = f"https://qui.{domain()}/dashboard"
+    assert _hrefs(href, "lan", "pending") == [
+        f"https://qui.local.{domain()}/dashboard",
+        href,
+    ]

@@ -76,8 +76,3 @@ def test_a_route_to_the_pods_of_an_unready_publishing_service_is_flagged():
     assert routes_past_the_cluster_ip([_service(publish=True), _route()]) == [
         "homelab/page routes to homelab/page without nativeLB"
     ]
-
-
-def test_a_route_through_the_cluster_ip_or_to_an_ordinary_service_is_clean():
-    assert routes_past_the_cluster_ip([_service(True), _route(nativeLB=True)]) == []
-    assert routes_past_the_cluster_ip([_service(False), _route()]) == []

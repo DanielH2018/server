@@ -69,38 +69,17 @@ def test_a_delete_passes_both_the_server_wait_and_the_subprocess_cap(
     )
 
 
-# Snapshots: manager-pod readiness
-
-
-def _pod(container_statuses=None):
-    status = {"phase": "Running", "podIP": "10.0.0.5"}
-    if container_statuses is not None:
-        status["containerStatuses"] = container_statuses
-    return {"spec": {"nodeName": "this-node"}, "status": status}
-
-
-def _kubectl_returning(*pods):
-    def fake_kubectl(*_args):
-        return 0, json.dumps({"items": list(pods)})
-
-    return fake_kubectl
-
-
-def test_purge_rejects_a_pod_with_no_containerstatuses():
-    # A pod whose containers have not started is not ready; it cannot serve the purge POST.
-    assert snapshots_mod._purge(_kubectl_returning(_pod()), "this-node", {"vol-a"}) == 1
-
-
-def test_purge_rejects_a_not_ready_container():
-    assert (
-        snapshots_mod._purge(
-            _kubectl_returning(_pod([{"ready": False}])), "this-node", {"vol-a"}
-        )
-        == 1
-    )
-
-
 # Snapshots: a rejected purge POST is counted
+
+
+def _kubectl_with_a_ready_manager(*_args):
+    status = {
+        "phase": "Running",
+        "podIP": "10.0.0.5",
+        "containerStatuses": [{"ready": True}],
+    }
+    pod = {"spec": {"nodeName": "this-node"}, "status": status}
+    return 0, json.dumps({"items": [pod]})
 
 
 def test_purge_returns_zero_when_every_post_is_accepted(monkeypatch):
@@ -108,7 +87,7 @@ def test_purge_returns_zero_when_every_post_is_accepted(monkeypatch):
         snapshots_mod.urllib.request, "urlopen", lambda *a, **k: _FakeResponse()
     )
     rc = snapshots_mod._purge(
-        _kubectl_returning(_pod([{"ready": True}])), "this-node", {"vol-a", "vol-b"}
+        _kubectl_with_a_ready_manager, "this-node", {"vol-a", "vol-b"}
     )
     assert rc == 0
 
@@ -119,7 +98,7 @@ def test_purge_counts_every_rejected_post(monkeypatch):
 
     monkeypatch.setattr(snapshots_mod.urllib.request, "urlopen", reject)
     rc = snapshots_mod._purge(
-        _kubectl_returning(_pod([{"ready": True}])), "this-node", {"vol-a", "vol-b"}
+        _kubectl_with_a_ready_manager, "this-node", {"vol-a", "vol-b"}
     )
     assert rc == 2, (
         "a run whose purges were all rejected reclaims nothing; returning 0 made it exit as a "

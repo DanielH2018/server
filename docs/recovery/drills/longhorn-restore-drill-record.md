@@ -38,9 +38,7 @@ checks the data is real, and tears everything down.
   its grace period, whichever PVC that Volume restored.
   `k8s/roles/longhorn-restore-drill/builder.py:rbac` grants exactly the calls the script makes.
   `tests/k8s/rbac/test_rbac_against_script_drill.py::test_the_drill_role_grants_every_call_its_script_makes`
-  holds that, and
-  `tests/k8s/rbac/test_rbac_against_script_drill.py::test_a_drill_role_without_the_volume_delete_wait_is_flagged`
-  is its red half.
+  holds that.
 - **Mode.** `suspend` in `k8s/roles/longhorn-restore-drill/builder.py:cronjob` is the lever, and it is `false`. Both runners
   name their restore `restore-drill-${PVC}` and `cleanup()` deletes that name on every exit, so a
   scheduled run beside a host-cron run could tear down the other's restore. The host cron file is
@@ -81,7 +79,6 @@ checks the data is real, and tears everything down.
   `tests/k8s/rbac/test_rbac_against_script_drill.py::test_the_admission_policy_matches_every_pv_and_pod_write_the_script_makes`,
   `tests/k8s/rbac/test_rbac_against_script_drill.py::test_the_admission_policy_denies_for_the_drill_service_account_alone`,
   `tests/longhorn/test_longhorn_restore_drill_admission.py::test_every_write_the_drill_makes_is_admitted`,
-  `tests/longhorn/test_longhorn_restore_drill_admission.py::test_every_validation_negated_refuses_the_drills_writes`,
   `tests/longhorn/test_longhorn_restore_drill_admission.py::test_a_write_outside_the_drills_shape_is_refused_by_its_one_rule`.
   Those tests evaluate the policy's CEL with cel-rust (`tests/_admission_cel.py`) against the
   Volume, PV, claim and probe pod a passing run of the script creates, and against one changed
@@ -106,7 +103,7 @@ checks the data is real, and tears everything down.
   the Volume in `default`, and `allow-recurring-job-while-volume-detached` lets the daily tick back
   up a detached Volume. The tier classifier reads no Volume label, so the role doc's *At a glance* reports this
   claim with no declared tier. ENFORCED:
-  `tests/longhorn/test_longhorn_restore_drill_state.py::test_the_drill_volume_is_created_out_of_the_default_backup_group`,
+  `tests/longhorn/test_longhorn_restore_drill_admission.py::test_every_write_the_drill_makes_is_admitted`,
   `tests/longhorn/test_longhorn_restore_drill_state.py::test_the_next_run_sweeps_a_leftover_past_the_deadline_and_grace`,
   `tests/longhorn/test_longhorn_restore_drill_state.py::test_a_volume_a_live_run_can_hold_is_not_swept`,
   `tests/longhorn/test_longhorn_restore_drill_state.py::test_a_leftover_that_cannot_be_removed_fails_the_run_before_any_restore`.
@@ -116,8 +113,8 @@ checks the data is real, and tears everything down.
 - **The drill's three bounds** are an operator pin, an empty-restore waiver with a size ceiling and
   one retry per failure. `docs/hosts/k3s-node-plane-crons-and-incidents.md` derives them, and a test
   holds each. ENFORCED:
-  `tests/longhorn/test_longhorn_restore_drill_operator_pin.py::test_argv_pin_drills_that_volume_not_the_rotations_pick`,
-  `tests/longhorn/test_longhorn_restore_drill_byte_floor.py::test_an_undeclared_volume_still_fails_with_no_files`,
+  `tests/longhorn/test_longhorn_restore_drill_operator_pin.py::test_a_pin_drills_that_volume_not_the_rotations_pick`,
+  `tests/longhorn/test_longhorn_restore_drill_empty_waiver.py::test_an_undeclared_volume_that_restores_empty_fails_and_stamps_nothing`,
   `tests/longhorn/test_longhorn_restore_drill_empty_waiver.py::test_a_filled_declared_volume_fails_and_stamps_nothing`,
   `tests/longhorn/test_longhorn_restore_drill_retry.py::test_a_retry_already_spent_leaves_the_rotation_alone`.
 
@@ -167,7 +164,6 @@ checks the data is real, and tears everything down.
   stamps. A pass writes `postgres.<pvc>` as `<epoch> checked=<n>`, and the `PASS:` line carries
   `postgres_ok=<n>`. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_postgres.py::test_a_postgres_directory_that_does_not_start_fails_the_drill`,
-  `tests/longhorn/test_longhorn_restore_drill_postgres.py::test_a_truncated_pg_control_fails_the_drill`,
   `tests/longhorn/test_longhorn_restore_drill_postgres.py::test_a_directory_that_lost_a_marker_is_checked_and_reads_bad`,
   `tests/longhorn/test_longhorn_restore_drill_postgres.py::test_a_database_that_starts_but_whose_pages_fail_or_lack_checksums_reads_bad`.
 - **A volume may not hold fewer databases than its stamps record.** The integrity checks cannot
@@ -191,13 +187,12 @@ checks the data is real, and tears everything down.
   names the JupyterLab and code-server workspaces, where deleting a scratch database is normal
   use. On those two volumes the drill does not notice a missing database, or one that lost its
   header and has no file beside it. ENFORCED:
-  `tests/longhorn/test_longhorn_restore_drill_database_count.py::test_a_workspace_volume_may_hold_fewer_databases`,
-  `tests/longhorn/test_longhorn_restore_drill_database_count.py::test_every_exempt_workspace_is_a_declared_claim`.
+  `tests/longhorn/test_longhorn_restore_drill_database_count.py::test_a_workspace_volume_may_hold_fewer_databases`.
 - **The probe's scratch emptyDir is capped.** Its `sizeLimit` is
   `k8s/roles/longhorn-restore-drill/defaults/main.yml:k3s_longhorn_restore_drill_max_actual_bytes`,
   the candidates' `actualSize` cap, which also bounds an operator-pinned run. A database copied
   there for the read-write check therefore always fits. ENFORCED:
-  `tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_the_scratch_copy_is_capped_at_the_candidate_size_cap`.
+  `tests/longhorn/test_longhorn_restore_drill_sqlite.py::test_the_probe_pod_runs_the_program_over_a_read_only_mount`.
 
 ## Required evidence is the pod log; the runner image is BusyBox
 
@@ -206,8 +201,7 @@ checks the data is real, and tears everything down.
   probe pod's 300-second bound limits, image pull included. Compare it against the bound for the
   largest SQLite candidates before raising the bound.
   `k8s/roles/longhorn-restore-drill/templates/longhorn-restore-drill.sh.j2:DECIDED: the probe bound stays 300 s, MEASURED`
-  holds the measured `probe=` range and the value at which to raise the bound. ENFORCED:
-  `tests/longhorn/test_longhorn_restore_drill_deadline.py::test_the_pass_line_reports_the_probe_time_the_bound_limits`.
+  holds the measured `probe=` range and the value at which to raise the bound.
   Read it with `probe.py loki-query '{container="longhorn-restore-drill"}'`. Backup health's check
   7 reads the stamp ConfigMap's `last-success`, and checks 8 and 13 read the per-volume keys, so a
   drill that stops running, or a volume that fails twice, pages through the stamps and not through

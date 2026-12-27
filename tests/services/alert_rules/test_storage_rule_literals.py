@@ -10,6 +10,7 @@ Run: uv run pytest tests/services/alert_rules/test_storage_rule_literals.py
 
 import re
 
+import pytest
 from _helpers import K8S_ROLES
 from _role_census import role_dirs
 from lib import yaml_fast
@@ -44,13 +45,6 @@ def allow_list_problems(text: str) -> list[str]:
 
 def test_the_degraded_rule_skips_the_states_the_k3s_gates_call_safe():
     assert allow_list_problems(RULES.read_text()) == []
-
-
-def test_a_state_dropped_from_the_allow_list_is_flagged():
-    text = RULES.read_text().replace('"healthy|unknown"', '"healthy"')
-    assert allow_list_problems(text) == [
-        f'LonghornVolumeDegraded: expr lacks `state!~"{safe_robustness()}"`'
-    ]
 
 
 def rule_expr(alert: str, text: str | None = None) -> str:
@@ -91,13 +85,6 @@ def valheim_floor_problems(text: str) -> list[str]:
 
 def test_the_valheim_floor_is_the_roles_own_transient():
     assert valheim_floor_problems(RULES.read_text()) == []
-
-
-def test_a_floor_that_leaves_the_roles_transient_behind_is_flagged():
-    text = RULES.read_text().replace("< 3221225472", "< 2147483648")
-    assert valheim_floor_problems(text) == [
-        "PVCBelowFreeFloor: expr lacks `< 3221225472`"
-    ]
 
 
 def roles_that_cap_a_volume() -> dict[str, str]:
@@ -153,21 +140,6 @@ def test_every_volume_a_role_caps_is_watched_by_the_snapshot_rules():
     assert snapshot_cap_problems(RULES.read_text()) == []
 
 
-def test_a_snapshot_rule_that_watches_another_claim_is_flagged():
-    text = RULES.read_text().replace('pvc="jellyfin-config"', 'pvc="other-config"')
-    assert snapshot_cap_problems(text) == [
-        'LonghornSnapshotNearCap: expr lacks `pvc="jellyfin-config"`',
-        'LonghornSnapshotCapUnmonitored: expr lacks `pvc="jellyfin-config"`',
-    ]
-
-
-def test_a_cap_that_no_longer_matches_the_claim_size_is_flagged():
-    text = RULES.read_text().replace(">= 17179869184 *", ">= 8589934592 *")
-    assert snapshot_cap_problems(text) == [
-        "LonghornSnapshotNearCap: expr lacks `>= 17179869184 *`"
-    ]
-
-
 def disk_floor_problems(text: str) -> list[str]:
     """`LonghornDiskOverSchedulingFloor` must page at k3s-host-checks' `k3s_disk_max_pct`.
 
@@ -197,11 +169,49 @@ def test_the_longhorn_disk_floor_is_the_host_checks_floor():
     assert disk_floor_problems(RULES.read_text()) == []
 
 
-def test_a_disk_floor_that_leaves_the_host_checks_floor_behind_is_flagged():
-    # 0.755 keeps `> 0.75` as a substring, so only a numeric comparison catches it.
-    text = RULES.read_text().replace(
-        "longhorn_disk_capacity_bytes) > 0.75", "longhorn_disk_capacity_bytes) > 0.755"
-    )
-    assert disk_floor_problems(text) == [
-        "LonghornDiskOverSchedulingFloor: pages above 0.755, not 0.75"
-    ]
+@pytest.mark.parametrize(
+    ("check", "old", "new", "problems"),
+    [
+        pytest.param(
+            allow_list_problems,
+            '"healthy|unknown"',
+            '"healthy"',
+            [f'LonghornVolumeDegraded: expr lacks `state!~"{safe_robustness()}"`'],
+            id="a-state-dropped-from-the-allow-list",
+        ),
+        pytest.param(
+            valheim_floor_problems,
+            "< 3221225472",
+            "< 2147483648",
+            ["PVCBelowFreeFloor: expr lacks `< 3221225472`"],
+            id="a-floor-below-valheims-transient",
+        ),
+        pytest.param(
+            snapshot_cap_problems,
+            'pvc="jellyfin-config"',
+            'pvc="other-config"',
+            [
+                'LonghornSnapshotNearCap: expr lacks `pvc="jellyfin-config"`',
+                'LonghornSnapshotCapUnmonitored: expr lacks `pvc="jellyfin-config"`',
+            ],
+            id="a-snapshot-rule-watching-another-claim",
+        ),
+        pytest.param(
+            snapshot_cap_problems,
+            ">= 17179869184 *",
+            ">= 8589934592 *",
+            ["LonghornSnapshotNearCap: expr lacks `>= 17179869184 *`"],
+            id="a-cap-that-is-not-twice-the-claim",
+        ),
+        # 0.755 keeps `> 0.75` as a substring, so only a numeric comparison catches it.
+        pytest.param(
+            disk_floor_problems,
+            "longhorn_disk_capacity_bytes) > 0.75",
+            "longhorn_disk_capacity_bytes) > 0.755",
+            ["LonghornDiskOverSchedulingFloor: pages above 0.755, not 0.75"],
+            id="a-disk-floor-off-the-host-checks-floor",
+        ),
+    ],
+)
+def test_a_drifted_storage_literal_is_flagged(check, old, new, problems):
+    assert check(RULES.read_text().replace(old, new)) == problems

@@ -135,7 +135,7 @@ datasources are not in `templates/config/grafana-datasources.yaml.j2`. `Warehous
 per folder and passes each board through the `grafana_deploy_annotated` filter, which adds the
 two deploy-annotation queries. The file joins the `observability` bundle, and Flux applies it
 server-side, which the 262144-byte annotation cap on a client-side apply of the Infrastructure
-folder needs. `tests/services/dashboards/test_dashboard_configmaps.py` renders the bundle and holds
+folder needs. `tests/services/dashboards/test_dashboard_configmaps.py` renders the role and holds
 every ConfigMap under the 1 MiB object cap.
 
 **Flux applies every key of a dashboard ConfigMap.** A board dropped from
@@ -221,7 +221,7 @@ the one route `alertmanager.local.<domain>` keeps.
   It admits `/api/v2/alerts` and `/api/v2/silences`, so `probe.py health` can name a silenced
   or inhibited gated alert and `probe.py monitors` can list active silences. It admits the LAN
   and the node addresses only, whatever `k8s_public_route` says.
-  `tests/k8s/edge/test_alertmanager_read_route.py` holds the door to `GET` and the two paths.
+  `tests/k8s/edge/test_host_read_doors.py` holds the door to `GET` and the two paths.
 
 ## The `observability-prepull` Kustomization pulls Grafana's image alone, before its `Recreate`
 

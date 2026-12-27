@@ -36,8 +36,8 @@ Prometheus `node_exporter` as a DaemonSet
   reads the whole body. The probe stays on `/metrics` because only a render times out on a
   wedged collector (a dead NFS mount). Readiness hits `/` (200, no collector work) at the usual 10s, since
   it only proves the listener is up before the Kustomization's `wait` calls the DaemonSet ready.
-  The `no-http-probe-on-a-metrics-route` and `node-exporter-keeps-a-metrics-probe` rows of
-  `tests/k8s/rendered_properties/test_rendered_properties.py` hold both.
+  The `no-http-probe-on-a-metrics-route` row of
+  `tests/k8s/rendered_properties/test_rendered_properties.py` refuses an `httpGet` there.
 
 ## The textfile collector directory
 

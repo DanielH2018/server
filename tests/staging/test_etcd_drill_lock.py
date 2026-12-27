@@ -1,4 +1,4 @@
-"""The drill orchestrator touches the guests only while it holds the drill's lock.
+"""The drill orchestrator's own path: its lock, and the verdict it writes for the drill's exit code.
 
 The whole rendered script runs under bash with a stub `virsh` that reports every guest as running,
 so any teardown shows up as a `destroy`, tagged with whether the lock was held at that moment.
@@ -12,8 +12,8 @@ import re
 
 import pytest
 
-from _fence_probe import CHECK_LIB, ROLE_CHECK_LIB, rendered_orchestrator
-from lib.proc_testing import fake_bin, run
+from _fence_probe import CHECK_LIB, ENTRYPOINT, ROLE_CHECK_LIB, rendered_orchestrator
+from lib.proc_testing import fake_bin, run, write_exec
 
 VIRSH = """\
 #!/bin/bash
@@ -22,24 +22,46 @@ case "$3" in
   destroy)
     if flock -n "$T/lock" true; then held=unlocked; else held=locked; fi
     echo "destroy $4 $held" >>"$T/destroys" ;;
+  domifaddr) echo "vnet0 52:54:00:00:00:01 ipv4 192.168.140.57/24" ;;
 esac
 """
 # The real one needs the deploy user's group.
 INSTALL = '#!/bin/bash\nmkdir -p "${@: -1}"\n'
+# The guests: the exit code can be read only once the drill was started detached.
+SSH = """\
+#!/bin/bash
+case "$*" in
+  *"tar -C"*) cat >/dev/null ;;
+  *"etcd-drill-guest-run --detached"*) touch "$T/started" ;;
+  *"cat /var/tmp/etcd-drill.rc"*) [[ -e "$T/started" ]] && cat "$T/rc" ;;
+esac
+exit 0
+"""
+# What a full drill reads before it builds a guest.
+INPUTS = (
+    "XML AGENT_XML BASE_IMAGE SEED GUEST_HOSTKEY_PUB IDENTITY S3_ENV AGENT_ENV "
+    "DRILL_SCRIPT GUEST_RUN_SCRIPT"
+).split()
 
 
 def run_drill(tmp_path, *args):
     body = rendered_orchestrator().replace(CHECK_LIB, str(ROLE_CHECK_LIB))
     # Every path below is absent or under tmp_path, so the run can reach no real guest or disk.
-    for name in ("LOCK", "LOG_ROOT", "DISK", "AGENT_DISK", "XML"):
+    for name in ("LOCK", "LOG_ROOT", "DISK", "AGENT_DISK", "STAMP_DIR", *INPUTS):
         body, count = re.subn(
             rf"^{name}=.*$", f'{name}="{tmp_path}/{name.lower()}"', body, flags=re.M
         )
         assert count == 1, name
-    (tmp_path / "drill.sh").write_text(body)
+    # The fence leg has its own tests.
+    head, _, _ = body.rpartition(ENTRYPOINT)
+    (tmp_path / "drill.sh").write_text(f"{head}fence_check() {{ :; }}\n{ENTRYPOINT}\n")
     (tmp_path / "disk").write_text("the running drill's disk")
     stubs = fake_bin(
-        tmp_path / "bin", virsh=VIRSH, install=INSTALL, logger="#!/bin/sh\n"
+        tmp_path / "bin",
+        virsh=VIRSH,
+        install=INSTALL,
+        ssh=SSH,
+        **dict.fromkeys(("logger", "sleep", "k3s", "qemu-img"), "#!/bin/sh\n"),
     )
     done = run(
         ["bash", str(tmp_path / "drill.sh"), *args],
@@ -80,3 +102,19 @@ def test_a_failed_drill_tears_down_only_while_it_holds_the_lock(tmp_path):
     assert len(destroys) == 4, destroys
     assert all(line.endswith(" locked") for line in destroys), destroys
     assert not (tmp_path / "disk").exists()
+
+
+@pytest.mark.parametrize(("rc", "success"), [("0", "1"), ("1", "0")])
+def test_the_drills_exit_code_decides_its_verdict_and_its_success_stamp(
+    tmp_path, rc, success
+):
+    for name in INPUTS:
+        write_exec(tmp_path / name.lower(), "K3S_TOKEN=token\nPORT=6443\n")
+    (tmp_path / "rc").write_text(rc)
+    done, _ = run_drill(tmp_path)
+    prom = (tmp_path / "etcd-restore-drill-vm.prom").read_text()
+    log = next((tmp_path / "log_root").glob("*/orchestrator.log")).read_text()
+    verdict = re.search(r"^homelab_check_success\{.*\} (\d)$", prom, re.M)
+    assert verdict and verdict[1] == success, done.stderr + log
+    assert (tmp_path / "stamp_dir" / "last-success-full").exists() is (rc == "0"), log
+    assert ("FAILED (exit 1)" in log) is (rc == "1"), log

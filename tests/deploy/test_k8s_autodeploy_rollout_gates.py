@@ -7,7 +7,6 @@ image exists and nothing else.
 
 from _autodeploy import (
     _auto_deployable,
-    _deployment_templates,
     _rendered_roles,
     _roles,
 )
@@ -48,43 +47,15 @@ def test_auto_deployable_roles_declare_a_readiness_probe() -> None:
 
 
 def test_readiness_probe_check_covers_every_deployment(widget_role) -> None:
-    """A probe on the primary Deployment doesn't excuse a probe-less second one.
-
-    An `any()` check would read this role as compliant — the primary has a probe, and
-    `any()` stops looking once one template has one. Checking each template individually is
-    what catches the second.
-    """
-    role = widget_role(
-        templates={},
-    )
-    (role / "templates" / "deployment.yaml.j2").write_text(
-        "apiVersion: apps/v1\n"
-        "kind: Deployment\n"
-        "metadata:\n"
-        "  name: widget\n"
-        "spec:\n"
-        "  template:\n"
-        "    spec:\n"
-        "      containers:\n"
-        "        - readinessProbe:\n"
-        "            httpGet:\n"
-        "              path: /\n"
-    )
-    (role / "templates" / "deployment-cache.yaml.j2").write_text(
-        "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: widget-cache\n"
-    )
-    assert _deployments_missing_readiness_probe(role) == ["deployment-cache.yaml.j2"]
-
-
-def test_the_workload_matcher_sees_daemonsets(widget_role) -> None:
-    """A DaemonSet-rendering role must be visible to the shape guards.
-
-    Matching only `kind: Deployment` would make a DaemonSet role render zero workloads and pass
-    every shape guard unchecked.
-    """
+    """A probe on the primary Deployment excuses neither a second Deployment nor a DaemonSet."""
     role = widget_role(
         templates={
-            "daemonset.yaml.j2": "apiVersion: apps/v1\nkind: DaemonSet\nmetadata:\n  name: widget\n"
+            "deployment.yaml.j2": "kind: Deployment\nspec:\n  readinessProbe: {}\n",
+            "deployment-cache.yaml.j2": "kind: Deployment\n",
+            "daemonset.yaml.j2": "kind: DaemonSet\n",
         },
     )
-    assert _deployment_templates(role) == ["daemonset.yaml.j2"]
+    assert _deployments_missing_readiness_probe(role) == [
+        "daemonset.yaml.j2",
+        "deployment-cache.yaml.j2",
+    ]

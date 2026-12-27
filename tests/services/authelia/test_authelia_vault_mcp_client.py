@@ -46,34 +46,29 @@ def test_the_vault_mcp_client_admits_only_the_operator_at_two_factor():
     }
 
 
-def test_the_vault_mcp_client_is_public_and_holds_no_secret():
-    (client,) = _vault_mcp_clients(_config()["identity_providers"]["oidc"])
-    assert client["public"] is True
-    assert client["token_endpoint_auth_method"] == "none"
-    assert "client_secret" not in client
-
-
 def test_the_vault_mcp_client_needs_s256_pkce_and_explicit_consent():
     (client,) = _vault_mcp_clients(_config()["identity_providers"]["oidc"])
     assert {
         key: client[key]
         for key in (
+            "public",
+            "token_endpoint_auth_method",
             "require_pkce",
             "pkce_challenge_method",
             "grant_types",
             "consent_mode",
         )
     } == {
+        "public": True,
+        "token_endpoint_auth_method": "none",
         "require_pkce": True,
         "pkce_challenge_method": "S256",
         "grant_types": ["authorization_code", "refresh_token"],
         "consent_mode": "explicit",
     }
-
-
-def test_the_consent_page_names_the_rule_the_operator_follows():
-    (client,) = _vault_mcp_clients(_config()["identity_providers"]["oidc"])
-    assert "approve only a sign-in you started yourself" in client["client_name"]
+    # Authelia refuses to start on a public client that has a secret.
+    assert "client_secret" not in client
+    assert "approve only a sign-in you started" in client["client_name"]
 
 
 def test_a_vault_mcp_grant_idles_out_after_seven_days():

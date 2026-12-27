@@ -120,5 +120,6 @@ not accepted on first connect.
   `CheckNotReporting` read them, and the run's
   `status=` and `fence=` syslog lines carry the messages.
 - **Next-run review:** read the last run's directory before changing the cadence or what ships
-  into the guest. `tests/staging/test_etcd_drill_vm.py` pins the fence, the host key, no
+  into the guest. `tests/staging/test_staging_egress_fence.py` pins the fence, and
+  `tests/staging/test_etcd_drill_vm.py` pins the host key, no
   `define` and the deadline.

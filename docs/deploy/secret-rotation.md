@@ -409,9 +409,8 @@ SOPS name.
 1. Set the new plaintext with `secret.py set "$KEY"`.
 2. Mint and validate the digest in a one-shot pod, because daniel-box has no Docker. The
    plaintext travels over stdin, so it never reaches the pod spec. The flags match the hashing
-   block in `configuration.yml.j2`, and
-   `tests/services/authelia/test_authelia_argon2_parameters_agree.py` holds the two equal. The
-   image is the one `authelia_k8s_image` names in the role's `defaults/main.yml`.
+   block in `configuration.yml.j2`, and `secret.py set` refuses a digest minted with other
+   parameters (`scripts/secrets_mgmt/value_rules.py:ARGON2_DIGEST`). The image is the one `authelia_k8s_image` names in the role's `defaults/main.yml`.
 
    ```bash
    sops -d --extract "[\"$KEY\"]" "secrets/values/$KEY.sops.env" \
