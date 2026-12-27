@@ -272,6 +272,10 @@
             icon: /icons/anilist.png
             href: https://anilist.co/
             description: anilist.co
+        - tactics.tools:
+            icon: /icons/tactics-tools.svg
+            href: https://tactics.tools/
+            description: tactics.tools
         - TFT Assistant:
             icon: /icons/tft-assistant.svg
             href: {{ services | homepage_href('tft-assistant', domain) }}
@@ -281,12 +285,6 @@
             icon: grafana.png
             href: {{ services | homepage_href('observability', domain) }}
             description: Metrics and dashboards
-        - Longhorn:
-            icon: longhorn.png
-            # LAN-only: Authelia is the entire access control on a UI that can delete volumes and
-            # their B2 backups.
-            href: {{ services | homepage_href('longhorn-ui', domain, lan=true) }}
-            description: Cluster storage
         - n8n:
             icon: n8n.png
             href: {{ services | homepage_href('n8n', domain) }}
