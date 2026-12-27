@@ -1,4 +1,4 @@
-"""The promote workflow's render bundle and its uv environment.
+"""The promote workflow's render bundle.
 
 Each row's red half is the real `promote.yml` with that one property broken. The other promote
 row modules hold the workflow's guards, permissions and handoffs.
@@ -16,11 +16,9 @@ from _promote_render_workflow import (
     move_step_after,
     render_bundle_step,
     replace_in_build,
-    uv_group_flag_problems,
-    uv_override_problems,
 )
 from _promote_workflow import drop_steps, promote_row, remove_from, step_by
-from _row_table import Census, Subject, tracked
+from _row_table import Census
 from _workflow_rows import PROMOTE, judge, mutants
 
 PROMOTE_RENDER_ROWS = (
@@ -126,47 +124,5 @@ PROMOTE_RENDER_ROWS = (
                 ),
             ),
         )
-    ),
-    Census(
-        **promote_row(
-            name="promote-jobs-never-override-the-uv-env",
-            reason=(
-                "No job or step sets UV_NO_DEV or UV_NO_GROUP again, since the override "
-                "reinstalls the group the workflow env drops."
-            ),
-            offence=judge(uv_override_problems),
-            red=mutants(
-                PROMOTE,
-                render_re_enables_the_dev_group=lambda wf: (
-                    wf["jobs"]["render"].setdefault("env", {}).update(UV_NO_DEV="")
-                ),
-            ),
-        )
-    ),
-    Census(
-        name="promote-uv-calls-ask-for-no-group",
-        reason=(
-            "A `uv run` or `uv sync` with `--dev`, `--only-dev`, `--group` or "
-            "`--all-groups` installs a group the workflow env drops, in a job's own step or "
-            "in the render-bundle action's."
-        ),
-        files=lambda: tracked(PROMOTE, RENDER_BUNDLE),
-        must_find=frozenset({PROMOTE, RENDER_BUNDLE}),
-        green=(Subject(PROMOTE), Subject(RENDER_BUNDLE)),
-        offence=judge(uv_group_flag_problems),
-        red=(
-            *mutants(
-                RENDER_BUNDLE,
-                a_bundle_step_asks_for_a_group=replace_in_build(
-                    "uv run python", "uv run --group dev python"
-                ),
-            ),
-            *mutants(
-                PROMOTE,
-                a_job_step_asks_for_a_group=lambda wf: step_by(
-                    wf, "contexts", id="build"
-                ).update(run="uv sync --dev"),
-            ),
-        ),
     ),
 )

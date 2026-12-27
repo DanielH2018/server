@@ -7,8 +7,7 @@ problem unless `EXEMPT` names its job and the release repo it fetches with the r
 a download from any other host, which reads as that host
 (`_release_fetch_census.py` says which invocations count), and so is
 a third-party installer action. Every exempt fetch is held to the action's own cache, retry and
-digest shape. A script a step runs is out of scope: the `a-downloading-script-runs-after-its-cache`
-row of the workflow-row table holds its downloads to a cache.
+digest shape. A script a step runs is out of scope.
 
 Run: uv run pytest tests/repo/ci_workflows/test_release_fetches_use_pinned_tool.py
 """
