@@ -242,7 +242,8 @@ the per-volume map and each exclusion's rationale:
    Plan on four days or more:
 
    1. Restore every R2 volume first. R2 has no download cap.
-   1. On the first B2 day, restore the small volumes: every weekly volume except the three below.
+   1. Over the first B2 day or two, restore the small volumes: every weekly volume except the three
+       below.
    1. Then restore `navidrome-data`, `karakeep-data` and `jellyfin-config`, one a day. Each of the
        last two needs most of a day's cap.
    1. Once a restored volume is attached to its running app, set its replica count to 2 in the
