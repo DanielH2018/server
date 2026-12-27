@@ -20,7 +20,7 @@ Ref = tuple[str, str]
 PUBLIC_ROUTERS = frozenset(
     {
         "karakeep-public",
-        "karakeep-public-api-v1",
+        "karakeep-public-api-trpc",
         "grafana-public",
         "livesync-sync-public",
     }

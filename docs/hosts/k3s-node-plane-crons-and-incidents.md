@@ -246,8 +246,12 @@ The fallback depends on `ignore_routes_with_linkdown` above. Without it, the pin
 no carrier, and traffic goes nowhere. With it, both nodes keep their addresses. `server_ip` stays
 on the wired link, and the kernel answers ARP for it on WiFi, because `arp_ignore` is 0. A peer
 that asks for the address again reaches the node over WiFi. flannel's VXLAN forwarding entries name
-no interface, so the kernel routes those packets over WiFi too. In an unplug test of daniel-box on
-2026-12-27, every scrape target at a pod address on daniel-server stayed up.
+no interface, so the kernel routes those packets over WiFi too.
+
+daniel-box's cable was out for 2 minutes 11 seconds on 2026-12-27. The internet answered again after
+0.18 seconds, all three nodes stayed Ready, and every scrape target at a pod address on
+daniel-server stayed up. Zigbee2MQTT lost its coordinator connection at the pull and at the return,
+and restarted itself in about 8 seconds each time. Nobody has pulled daniel-server's cable.
 
 A pod's traffic to another node's own address leaves with the WiFi link's address, because flannel
 masquerades it. Prometheus reaches a kubelet or a node exporter this way, and a pod reaches the API
@@ -306,8 +310,11 @@ leaves it empty keeps the behaviour above.
 
 A VM running daniel-box's kernel and `systemd-networkd` proved the switch on 2026-12-26, with the
 rendered files and a stand-in for the speaker. It covered a boot with the cable in and with it out,
-a pull, a return, a restart of `systemd-networkd` and a VXLAN tunnel to a second node. The link a
-real WiFi card makes was not part of it.
+a pull, a return, a restart of `systemd-networkd` and a VXLAN tunnel to a second node. The unplug
+test of 2026-12-27 repeated the pull and the return on daniel-box itself. daniel-pi held the WiFi
+card's hardware address for all six of the node's addresses while the cable was out, and the wired
+card's for all six about a minute after it was back. The node then restarted cleanly with the
+switch on.
 
 ### Limits, changes and checks
 
