@@ -59,6 +59,11 @@ that reports rather than actuates.
   critical" channel as a DND exception in Android (after the first critical alert creates it) — high
   importance alone doesn't pierce DND. Only **severe air quality** sets `pierce`; sensor-offline +
   air-quality set `watch`; battery/humidity/recoveries are routine (silent while quiet, phone-only).
+- **Every alert leaves a note under Home Assistant's bell**, whether it is pushed or held
+  (operator, 2026-12-27). Home Assistant sends a phone message once, and a failed send leaves only a
+  log line, so the note is the copy that remains. Its id is the alert's tag: a repeat replaces it, and
+  a recovery dismisses it. An alert with no recovery stays until someone dismisses it. A Home
+  Assistant restart clears every note.
 - **Away-hold.** While `person.daniel` is away, `script.bedroom_notify` parks an alert that can
   wait and pushes every other alert at once. `away` is `person.daniel` not in `home`, `unknown`
   or `unavailable`, so a tracker fault reads as home and the alert pushes.
@@ -85,11 +90,9 @@ that reports rather than actuates.
       never waits pushes, like its alert did.
     - **On arrival** (`automation.bedroom_flush_held_notifications`, `person.daniel` to `home`)
       the held alerts go to the phone as one "While you were out (N)" digest, one
-      `• title: message` line each. The automation fires
-      `flushed` only after the push succeeds, so a failed push leaves the alerts held for the
-      next arrival. Arriving with nothing held is silent.
-    - **An alert pushed while away also leaves a note in the HA panel**, keyed by its tag, and
-      its recovery dismisses the note.
+      `• title: message` line each. A renamed notify service aborts the automation before it fires
+      `flushed`, so the alerts stay held for the next arrival. A push that fails on its way to the
+      phone does not abort it. Arriving with nothing held is silent.
     - **To exercise the store and the flush**, fire a `bedroom_held_alert` event from Developer Tools
       → Events with `action: hold`, a `tag`, a `title` and a `message`. Then run
       `automation.bedroom_flush_held_notifications` with its conditions, so the phone gets one digest
