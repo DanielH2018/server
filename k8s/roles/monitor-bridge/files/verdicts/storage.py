@@ -16,7 +16,7 @@ tunable.
 from datetime import date, datetime, timedelta, timezone
 from typing import NamedTuple
 
-from bridge.types import CheckResult
+from bridge.types import CheckResult, as_object_list
 
 # Cloudflare's published Class A operations — the expensive, 1M/month arm. From the R2 pricing
 # page; an actionType in NEITHER list is counted here too, deliberately (see
@@ -67,13 +67,15 @@ def b2_sum_versions(pages: list[dict]) -> tuple[int, int]:
     specific way this number reads lower than the invoice.
 
     Raises:
+      RuntimeError: A page has no `files` list. An empty list is valid.
       ValueError: A version carries neither `contentLength` nor `size`. An explicit 0 is valid,
         because B2 lists a hide marker with one.
     """
     total = 0
     count = 0
     for page in pages:
-        for f in page.get("files") or []:
+        files: list[dict] = as_object_list(page.get("files"), "B2 listing files")
+        for f in files:
             size = f.get("contentLength")
             if size is None:
                 size = f.get("size")

@@ -30,7 +30,8 @@ internals page lists which checks each gate suppresses.
     successful executions. A workflow's streak resets once its latest error ages past
     `N8N_FAIL_WINDOW`, and every streak resets on a bridge restart.
   - **Access:** `n8n:5678` over `apps` with the `X-N8N-API-KEY` header, bypassing Authelia. An empty
-    `N8N_API_KEY` disables the check. An unreachable API is `down`.
+    `N8N_API_KEY` disables the check. An unreachable API, or a reply with no `data` list, is
+    `down`.
 - **`arr_queue`** watches the Sonarr and Radarr `/api/v3/queue`.
   - **Down when** an item has `trackedDownloadStatus == "warning"`, `trackedDownloadState ==
     "importBlocked"`, or `importPending` with `statusMessages`. The message names the release and app.
@@ -95,7 +96,8 @@ internals page lists which checks each gate suppresses.
   - **Down** past `B2_STORAGE_MAX_PCT` (80) of `B2_STORAGE_CAP_BYTES` (10 GB). It sums every file
     version, hidden ones and unfinished large files included, because B2 bills them.
   - **Also down** when the listing hits `B2_STORAGE_MAX_PAGES` (50), since the total is then only a
-    floor, when the key has no `bucketId`, and when a listed version has no length.
+    floor, when the key has no `bucketId`, and when a page has no `files` list or a
+    listed version has no length.
   - **Caching:** each 1000 versions costs a Class C call. An `up` verdict holds for
     `B2_STORAGE_INTERVAL_S` (a day). A `down` one holds for `LOCK_DOWN_RETRY_S` (an hour) once the
     next cycle confirms it, so after you free space the row can stay down for an hour. The message
