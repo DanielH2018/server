@@ -88,10 +88,21 @@ def test_a_dry_run_reports_the_hidden_bytes_and_deletes_nothing(capsys):
     assert code == 0
     assert transport.deletes() == []
     assert (
-        "weekly bills 3.34 GB: 2.00 GB in 1 hidden names (purgeable), 1.00 GB current, "
+        "weekly lists 3.34 GB: 2.00 GB in 1 hidden names (purgeable), 1.00 GB current, "
         "0.30 GB superseded, 0.04 GB outside"
     ) in out
     assert "pvc-a  2000.0 MB" in out
+
+
+def test_a_version_with_no_length_ends_the_run_before_any_delete(capsys):
+    unsized = _version(PRUNED, "pruned-old", "upload")
+    del unsized["contentLength"]
+    listing = {"files": [*VERSIONS["files"], unsized]}
+    transport = FakeTransport(_auth(), _buckets(), listing)
+    code, _, err = _run(transport, capsys, ["--apply"])
+    assert code == 75
+    assert f"B2 listed {PRUNED} with no length" in err
+    assert transport.deletes() == []
 
 
 def test_an_apply_deletes_a_pruned_name_upload_first_and_leaves_a_live_name(capsys):

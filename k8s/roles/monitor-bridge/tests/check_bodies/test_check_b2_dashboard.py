@@ -12,6 +12,7 @@ import pytest
 
 import checks.b2
 import checks.r2
+from verdicts.storage import B2Usage
 
 
 _TICK = chr(96)
@@ -42,8 +43,7 @@ def _dashboard_regexes(needle: str) -> set[str]:
 
 def _b2_line() -> tuple[bool, str]:
     return checks.b2.b2_storage_verdict(
-        used_bytes=5_100_000_000,
-        versions=1110,
+        B2Usage(total_bytes=5_100_000_000, versions=1110, unfinished=2),
         truncated=False,
         cap=10_000_000_000,
         max_pct=90,

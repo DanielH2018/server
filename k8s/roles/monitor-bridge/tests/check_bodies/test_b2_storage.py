@@ -12,18 +12,23 @@ import pytest
 from bridge.types import CheckResult
 import checks.b2
 from _fake_sources import FakeSources
+from verdicts.storage import B2Usage
 
 
 def test_sum_versions_counts_every_version_including_hidden():
-    """Hidden and unfinished versions bill as stored bytes and do NOT appear in a plain object
-    listing — omitting them is the specific way this number reads lower than the invoice."""
+    """A hidden version bills as stored bytes and does NOT appear in a plain object listing —
+    omitting it is one way this number reads lower than the invoice."""
     pages = [
-        {"files": [{"contentLength": 1000}, {"contentLength": 2000, "action": "hide"}]},
-        {"files": [{"contentLength": 3000, "action": "start"}]},
+        {
+            "files": [
+                {"contentLength": 0, "action": "hide"},
+                {"contentLength": 2000, "action": "upload"},
+            ]
+        },
+        {"files": [{"contentLength": 1000, "action": "upload"}]},
     ]
-    total, count = checks.b2.b2_sum_versions(pages)
-    assert total == 6000
-    assert count == 3
+    usage = checks.b2.b2_sum_versions(pages)
+    assert (usage.total_bytes, usage.versions) == (3000, 3)
 
 
 def test_verdict_treats_a_truncated_walk_as_failure():
@@ -33,10 +38,22 @@ def test_verdict_treats_a_truncated_walk_as_failure():
     report a smaller number confidently.
     """
     ok, msg = checks.b2.b2_storage_verdict(
-        1e9, 50000, True, cap=10e9, max_pct=80, max_pages=50
+        B2Usage(10**9, 50000, 0), True, cap=10e9, max_pct=80, max_pages=50
     )
     assert not ok
     assert "FLOOR" in msg
+
+
+@pytest.mark.parametrize("size", [1e9, 9e9], ids=["up", "over_threshold"])
+def test_the_message_names_the_number_of_unfinished_uploads(b2_cfg, size):
+    files = [
+        {"action": "upload", "contentLength": size},
+        {"action": "start", "contentLength": 0},
+        {"action": "start", "contentLength": 0},
+    ]
+    src = _storage_src(lambda url, payload, headers=None: {"files": files})
+    _, msg = checks.b2.check_b2_storage(b2_cfg, src, now=1000.0)
+    assert "3 versions, 2 unfinished uploads not sized" in msg
 
 
 def _v4_auth(*buckets):
