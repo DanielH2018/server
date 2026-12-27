@@ -12,7 +12,6 @@ import pytest
 from bridge.types import CheckResult
 import checks.b2
 from _fake_sources import FakeSources
-from verdicts.storage import B2Usage
 
 
 def test_sum_versions_counts_every_version_including_hidden():
@@ -37,8 +36,9 @@ def test_verdict_treats_a_truncated_walk_as_failure():
     A partial sum looks like headroom we do not have, so a truncated listing must page rather than
     report a smaller number confidently.
     """
+    usage = checks.b2.b2_sum_versions([{"files": [{"contentLength": 10**9}]}])
     ok, msg = checks.b2.b2_storage_verdict(
-        B2Usage(10**9, 50000, 0), True, cap=10e9, max_pct=80, max_pages=50
+        usage, True, cap=10e9, max_pct=80, max_pages=50
     )
     assert not ok
     assert "FLOOR" in msg
