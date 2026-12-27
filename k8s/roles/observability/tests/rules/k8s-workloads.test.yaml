@@ -149,6 +149,8 @@ tests:
         values: '1+1x10 11x20'
       - series: 'cs_lapi_bouncer_requests_total{job="crowdsec", bouncer="other@10.42.0.9", method="GET", route="/v1/decisions/stream"}'
         values: '1+1x30'
+      - series: 'cs_lapi_bouncer_requests_total{job="crowdsec", bouncer="k8straefik@10.42.0.156", method="HEAD", route="/v1/decisions/stream"}'
+        values: '1+1x30'
     alert_rule_test:
       - alertname: CrowdSecNotReadByTraefik
         eval_time: 18m

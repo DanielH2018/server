@@ -99,7 +99,8 @@ groups:
             ban list and its request filter from that pod. If web pages fail too, bring it back
             first.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecdown
-      # Both pods run, but no poll arrives. CrowdSec counts a poll only after it accepts the key, so
+      # Both pods run, but no poll arrives. The HEAD requests on this route are AppSec checking a key
+      # from inside the crowdsec pod. CrowdSec counts a poll only after it accepts the key, so
       # a refused key fires this too.
       - alert: CrowdSecNotReadByTraefik
         expr: |
@@ -108,7 +109,7 @@ groups:
           ) == 2
           unless on()
           sum(
-            increase(cs_lapi_bouncer_requests_total{bouncer=~"k8straefik.*", route="/v1/decisions/stream"}[5m])
+            increase(cs_lapi_bouncer_requests_total{bouncer=~"k8straefik.*", method="GET", route="/v1/decisions/stream"}[5m])
           ) > 0
         for: 6m
         labels:
