@@ -20,7 +20,7 @@ person, and four traps decide what it was:
    automated approver. A dialog answered within `HUMAN_ANSWER_MS` is `machine`; a decision
    with no dialog on record is `unresolved`, since a rule and an unseen dialog read the same.
 
-The rules match the claude-permission-audit plugin's `promptOutcome`, with trap 2 added.
+`otelq` in DanielH2018/dotfiles applies the same rules in `_decision_outcomes`.
 `tool_parameters` and every content field are dropped in the query, so no command, prompt
 or session id leaves Loki.
 
