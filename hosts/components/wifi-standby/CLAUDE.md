@@ -33,7 +33,8 @@ table.
   route protocol 186, on the announcing node only. It broadcasts one gratuitous ARP per address,
   and writes the `wifi-standby` textfile. It changes no link, address, sysctl or main-table route.
 - **Mode (explicit and reversible):** `k3s_node_wifi_standby_address` arms it. Emptying it drops the
-  files, and the live sysctl key and local routes last until the next boot.
+  files, and the live sysctl key and local routes last until the next boot. The other nodes' ufw
+  rules for the address go with it, two per reconcile run.
 - **Authoritative sources:** the kernel's own route lookup for which link is in use, and the
   router's ARP reply over WiFi for whether that link works.
 - **Abort valves:** none needed. Each write is one the kernel already holds, and a pass that never

@@ -73,10 +73,12 @@ lines:
     mode: "0600"
 components: [reconcile, updater-poll, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, k3s-gates, k3s-agent, wifi-standby, k3s-apparmor, apparmor-who, failure-alert, claude-code, sops, check-lib, host-lib, hypervisor, integrity-scans, aide-scan, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, dyff, worktree-holders, gh-quota, host-hardening, rsyslog-filter, loki-route-witness, pi-ssh-name, tmp-on-disk]
 # Flannel sends pod traffic between two agents directly, so each admits the other's VXLAN.
-# `keep`, like the k3s-agent component's rules: no revert deletes it.
+# `keep`, like the k3s-agent component's rules: no revert deletes it. The peer sends no kubelet
+# scrape, because its taint keeps metrics-server and Prometheus off it.
 ufw:
   rules:
     - {id: k3s-agent-peer-vxlan, spec: "allow from {{ hosts['daniel-pi5'].server_ip }} to any port 8472 proto udp", keep: true}
+    - {id: k3s-agent-peer-wifi-vxlan, spec: "allow from {{ hosts['daniel-pi5'].k3s_node_wifi_standby_address }} to any port 8472 proto udp", when: "hosts['daniel-pi5'].k3s_node_wifi_standby_address | default('') | length > 0"}
 units:
   k3s-agent.service: {policy: windowed}
 credentials:

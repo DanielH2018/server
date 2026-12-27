@@ -23,7 +23,8 @@ public keyring hosts trust) and a `shared` entry (one of the `SHARED_FILES`, a f
 ship). A file or output entry may carry `when: <expression>`, evaluated like an enable
 link's, and ships only when it is true; an inventory toggle that turned a subject off keeps doing so. A `units:`
 entry may carry `when:` too, so a unit the toggle drops takes its restart policy with it, and so
-may a `legacy:` entry, so a toggle that drops a timer can retire the textfile it wrote.
+may a `legacy:` entry, so a toggle that drops a timer can retire the textfile it wrote. A rule in
+a `ufw:` map may carry one as well.
 
 A package or component may also carry `units`, `enable` and `legacy` (host_manifest.py), a
 file entry's `activate:` field and a `ufw:` map (host_arms.py). A host package installs
@@ -305,7 +306,7 @@ def _render_unit(
     spec_ctx = ctx
 
     def ships(entry: object) -> bool:
-        """Whether a file or output entry's optional `when:` holds in the host's context.
+        """Whether an entry's optional `when:` holds in the host's context.
 
         Raises:
             RenderRefused: `when:` is not a string, or its value is not a boolean.
@@ -324,6 +325,7 @@ def _render_unit(
         arms,
         lambda text: _render_string(env, text, ctx, reasons, directory),
         lambda src: _render_template(env, src, ctx, reasons, directory),
+        ships,
     )
     for entry in legacy:
         if not ships(entry):

@@ -246,8 +246,19 @@ The fallback depends on `ignore_routes_with_linkdown` above. Without it, the pin
 no carrier, and traffic goes nowhere. With it, both nodes keep their addresses. `server_ip` stays
 on the wired link, and the kernel answers ARP for it on WiFi, because `arp_ignore` is 0. A peer
 that asks for the address again reaches the node over WiFi. flannel's VXLAN forwarding entries name
-no interface, so the kernel routes those packets over WiFi too. That last point is read from the
-routing tables on 2026-10-15, and no unplug test has confirmed it.
+no interface, so the kernel routes those packets over WiFi too. In an unplug test of daniel-box on
+2026-12-27, every scrape target at a pod address on daniel-server stayed up.
+
+A pod's traffic to another node's own address leaves with the WiFi link's address, because flannel
+masquerades it. Prometheus reaches a kubelet or a node exporter this way, and a pod reaches the API
+server this way. The other nodes' firewalls admit the WiFi address on the join ports only when
+`k3s_node_wifi_standby_address` declares it
+(`hosts/tests/k3s/test_k3s_join_port_symmetry.py::test_a_peers_wifi_address_is_admitted_only_while_it_is_set`).
+A node whose WiFi link takes a DHCP address keeps its pod network, but its peers refuse its pods'
+traffic to their own addresses. daniel-server is such a node. Its WiFi routes also state the DHCP
+address as their source, so while its cable is out, daniel-box refuses every new connection from it
+to the API server on 6443. These points about daniel-server are read from the
+rules and routes, not tested.
 
 ### What pages
 
@@ -311,9 +322,11 @@ and commit. Then run `uv run python scripts/secrets_mgmt/secret_rotation.py sync
 again. Each node's package restarts `homelab-netplan-wifi.service`. To back the fallback out, empty
 `k3s_node_wifi_link`: the next package drops the file.
 
-To check the fallback, unplug the node's cable and confirm three things. First, `ip route get
+To check the fallback, unplug the node's cable and confirm four things. First, `ip route get
 1.1.1.1` names the WiFi link. Second, the other node reaches `server_ip`, by `ping` and by
 `kubectl get nodes` reading both `Ready`. Third, a pod on one node reaches a pod on the other.
+Fourth, on a node with the standby address, Prometheus's `up` stays 1 for the other nodes' kubelet,
+cAdvisor and node-exporter targets. Prometheus must run on the unplugged node for that check.
 On daniel-box, also check that a LAN client reaches the Traefik VIP. Without the standby address a
 client's cached hardware address can take minutes to expire. With it, allow one minute.
 

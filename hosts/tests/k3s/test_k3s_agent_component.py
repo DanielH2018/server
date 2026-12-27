@@ -98,7 +98,7 @@ def test_the_join_rules_are_kept_and_match_the_ports_the_server_side_mirrors(pac
         f"allow from {server} to any port {p['port']} proto {p['proto']}"
         for p in agent_ports
     }
-    join = [r for r in package.ufw_rules if r["id"].startswith("k3s-join-")]
+    join = [r for r in package.ufw_rules if f"from {server} " in r["spec"]]
     assert {r["spec"] for r in join} == want
     assert all(r["keep"] for r in join)
     assert {r["spec"] for r in package.ufw_legacy} >= want
