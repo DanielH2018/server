@@ -154,7 +154,8 @@ start it. It holds `land.lock` in the dotfiles git directory, the lock `bin/land
    and the ruleset on `main` still demands the signature and the passed `gate`.
 
 After it lets go of the lock it runs `bin/land-sync`, which moves the primary dotfiles checkout's
-`main`. It stops there: the change reaches a machine at the next `chezmoi apply`. When the sync
+`main`. It stops there. The `claude` user on both servers gets the change within
+15 minutes, from `claude-dotfiles-sync`. The operator's account gets it at the next `chezmoi apply`. When the sync
 fails, the verdict is `unsynced`, and the digest carries it as `landed, needs a step`, because an
 apply from the old checkout would undo the landing.
 

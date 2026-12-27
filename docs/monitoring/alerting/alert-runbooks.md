@@ -621,8 +621,9 @@ I/O errors, so ext4 aborts its journal and remounts the volume read-only.
   remounted read-only on daniel-server while daniel-box ran on WiFi for 50 minutes.
 - After a full power cycle the alert can fire about 20 minutes late, because Prometheus is
   recovering its own storage. Run `ip -br link` on both nodes at the first check.
-- Once the link has carrier, `grep -E ' ro,' /proc/mounts` on each node lists any Longhorn
-  mount still read-only. Restart the pod that holds one.
+- Once the link has carrier, `grep /dev/longhorn/ /proc/mounts | grep -E ' ro,|emergency_ro'` on
+  each node lists any Longhorn mount that still refuses writes. A pod restart does not clear one:
+  scale the workload to 0, wait for the volume to read `detached`, then scale it back.
 - This rule reads carrier and the link's up state only. A link that keeps carrier while the gateway
   stops answering on it pages as `WiredGatewayUnreachable` instead.
 

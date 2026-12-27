@@ -53,8 +53,7 @@ code_server_k8s_mem_request: 256Mi
 #               with every Renovate bump of the `@anthropic-ai/claude-code` CLI.
 # Then merge: the content tag moves, CI's `images` job pushes it to GHCR and `promote` rolls the
 # pod, and extensions.sh installs the new VSIX.
-# A base-image bump PR (the Renovate `k8s base image` group, manual for this role) is the natural
-# moment to refresh these too.
+# The Renovate `code-server build pins` PR is the moment to refresh these too, and its body says so.
 #
 # THE PLATFORM SEGMENT IS LOAD-BEARING. An API asked for "the" download of the current version
 # of a platform-specific extension returns whichever build is listed first: Open VSX returns the
