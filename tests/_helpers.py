@@ -44,9 +44,6 @@ def partial_fake[T](cls: type[T], **members: object) -> T:
     return fake
 
 
-SECRET_REGISTRY = SECRETS / "secret_rotation.yml"
-
-
 def copy_digest_inputs(tree: Path) -> None:
     """Give the scratch repository at `tree` the encrypted secrets, which restart digests hash."""
     shutil.copytree(
@@ -63,20 +60,6 @@ def rotate_secret(tree: Path, name: str) -> None:
     text = own.read_text()
     held = secret_store.ciphertext(secret_store.dotenv_form(text, own.name), name)
     own.write_text(text.replace(held, "ENC[rotated]"))
-
-
-# Too generic to match on: a whole-word hit would flag every script that mentions the word.
-GENERIC_SECRET_NAMES = frozenset({"domain"})
-
-
-def registry_secret_names() -> list[str]:
-    """Every credential name in `secrets/secret_rotation.yml`, minus the generic ones.
-
-    The registry is plaintext by design — names, dates and tiers, never values — so a guard
-    built on it needs no SOPS key and runs on a CI runner. Read by the no_log census.
-    """
-    data: dict = as_object(load_yaml(SECRET_REGISTRY) or {}, "secret_rotation.yml")
-    return sorted(set(data.get("entries", {})) - GENERIC_SECRET_NAMES)
 
 
 def load_defaults(role: Path) -> dict:

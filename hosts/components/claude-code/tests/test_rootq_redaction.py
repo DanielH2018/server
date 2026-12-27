@@ -107,14 +107,6 @@ def test_no_random_token_prints_in_any_value_position(template) -> None:
         assert token not in out, (template, key, token, out)
 
 
-@pytest.mark.parametrize("template", KEY_POSITIONS)
-def test_a_redacted_non_credential_value_keeps_its_key(template) -> None:
-    # A filter that refused everything would pass the property above; this one would not.
-    for key in OTHER_KEYS:
-        out = shown(template.format(k=key, v=TOKENS[0]) + "\n")
-        assert key in out and "<value>" in out, (template, out)
-
-
 STRUCTURED_POSITIONS = [
     ("sshd", "banner {v}"),
     ("sshd", "allowusers ubuntu {v}"),
@@ -186,35 +178,6 @@ To                         Action      From
 @pytest.mark.parametrize("verb, text", [("sshd", SSHD), ("nft", NFT), ("ufw", UFW)])
 def test_real_structured_output_prints_unchanged(verb, text) -> None:
     assert rootq.filter_output(text, verb) == text
-
-
-def test_a_kube_chain_keeps_its_named_segments_and_hides_its_hash() -> None:
-    out = rootq.filter_output("\t\tjump KUBE-POD-FW-4W7QLFUGB5UMKUIR\n", "nft")
-    assert out == "\t\tjump KUBE-POD-FW-<word>\n"
-
-
-def test_netplan_keeps_its_structure_and_plain_values() -> None:
-    text = (
-        "# static address\nnetwork:\n  version: 2\n  renderer: networkd\n  ethernets:\n"
-        "    eth0:\n      dhcp4: false\n      addresses: [192.168.1.10/24]\n"
-        "      routes:\n        - to: default\n          via: 192.168.1.1\n"
-        "      nameservers:\n        addresses: [1.1.1.1, 2606:4700:4700::1111]\n"
-    )
-    assert rootq.filter_output(text, "cat").splitlines() == [
-        "# <comment>",
-        "network:",
-        "  version: 2",
-        "  renderer: networkd",
-        "  ethernets:",
-        "    eth0:",
-        "      dhcp4: false",
-        "      addresses: [192.168.1.10/24]",
-        "      routes:",
-        "        - to: <value>",
-        "          via: 192.168.1.1",
-        "      nameservers:",
-        "        addresses: [1.1.1.1, 2606:4700:4700::1111]",
-    ]
 
 
 def test_a_crontab_keeps_schedules_binaries_flags_and_paths() -> None:

@@ -1,13 +1,7 @@
 """The group-label filters and the rendered BackupTargets carry the live names (#3946).
 
-The label TASKS that took their labels from the `longhorn_groups` filters moved to the
-`longhorn-reconcile` role's `files/longhorn_reconcile.py` at H1.6, and the two R2 routing tasks
-followed at H1.7a. Their typed-out cases moved with them
-(`k8s/roles/longhorn-reconcile/tests/`). What stays here is the filters the reconcile
-ConfigMap and the `longhorn-backup` builder still call, and the BackupTarget names that
-builder writes. The expectations are typed out,
-not built from the module's constants: an expectation derived from the same constant as the
-render would follow a rename and pass.
+The reconcile ConfigMap and the `longhorn-backup` builder call the filters. The expectations are
+typed out: one derived from the module's constants would follow a rename and pass.
 """
 
 import pytest

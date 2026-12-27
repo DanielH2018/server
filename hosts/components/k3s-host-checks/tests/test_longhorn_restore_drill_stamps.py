@@ -2,9 +2,9 @@
 """The restore drill's stamp ConfigMap, as checks 7, 8 and 13, the upgrade gate and the state page read it.
 
 They all read through `from_configmap`. An absent ConfigMap, or one with no `last-success`, is a
-drill that has never passed (H2.3f dropped the host-directory fallback).
+drill that has never passed.
 
-The tests after the divider run the backup-health reader as a subprocess against the shared stub
+The tests after `_drill_cm` run the backup-health reader as a subprocess against the shared stub
 kubectl, whose ConfigMap branch answers `STUB_DRILL_CM`.
 
 Run: uv run pytest hosts/components/k3s-host-checks/tests/test_longhorn_restore_drill_stamps.py
@@ -16,15 +16,13 @@ import pytest
 
 from lib.longhorn_lib import longhorn_restore_drill_stamps as stamps
 from _longhorn_reader_stubs import (
-    NOW as READER_NOW,
+    NOW,
     _backup_list_body,
-    _green_path_stub_kubectl,
     _rfc3339,
-    _run_reader_against,
+    run_reader,
     verdict,
 )
 
-NOW = 1_800_000_000.0
 CREATED = "2027-01-01T00:00:00Z"
 CREATED_EPOCH = 1_798_761_600.0
 
@@ -84,96 +82,66 @@ def test_an_empty_answer_is_an_absent_configmap_and_garbage_is_a_failed_read():
             stamps.parse_configmap(body)
 
 
-# Through the reader: checks 7, 8 and 13 read the ConfigMap arm
-
-
 def _drill_cm(data: dict[str, str]) -> str:
     """`STUB_DRILL_CM`: the stamp ConfigMap as `kubectl get -o json` prints it."""
     return json.dumps(
         {
             "kind": "ConfigMap",
-            "metadata": {"creationTimestamp": _rfc3339(READER_NOW - 30 * 86400)},
+            "metadata": {"creationTimestamp": _rfc3339(NOW - 30 * 86400)},
             "data": data,
         }
     )
 
 
-def test_reader_is_up_on_a_fresh_configmap_with_every_candidate_seen(tmp_path):
-    """Control for the pairs below: the ConfigMap arm with every candidate seen."""
-    stub = _green_path_stub_kubectl(tmp_path, _rfc3339(READER_NOW - 60))
-    cm = _drill_cm(
-        {
-            "last-success": str(int(READER_NOW - 3600)),
-            "candidates": "pvc-a\n",
-            "seen.pvc-a": str(int(READER_NOW - 3600)),
-        }
-    )
-    proc = _run_reader_against(stub, tmp_path, STUB_DRILL_CM=cm)
-
-    assert proc.returncode == 0, proc.stderr
-    assert verdict(proc.stdout).startswith("up\t"), proc.stdout
+HOUR_AGO = str(int(NOW - 3600))
 
 
-def test_reader_pages_on_a_stale_configmap_stamp(tmp_path):
-    stub = _green_path_stub_kubectl(tmp_path, _rfc3339(READER_NOW - 60))
-    cm = _drill_cm({"last-success": str(int(READER_NOW - 4 * 86400))})
-    proc = _run_reader_against(stub, tmp_path, STUB_DRILL_CM=cm)
-
-    assert proc.stdout.splitlines()[-1].startswith("down\t"), proc.stdout
-    assert "last successful restore drill was 4d ago" in proc.stdout, proc.stdout
-
-
-def test_reader_pages_at_once_on_a_configmap_with_no_seen_entry(tmp_path):
-    """The empty-seen guard, through the reader: the creation-time rule must not mask it."""
-    stub = _green_path_stub_kubectl(tmp_path, _rfc3339(READER_NOW - 60))
-    cm = _drill_cm(
-        {"last-success": str(int(READER_NOW - 3600)), "candidates": "pvc-a\n"}
-    )
-    proc = _run_reader_against(stub, tmp_path, STUB_DRILL_CM=cm)
-
-    assert proc.stdout.splitlines()[-1].startswith("down\t"), proc.stdout
-    assert "restore-drill state did not persist" in proc.stdout, proc.stdout
-
-
-def test_reader_pages_on_an_unseen_candidate_past_the_configmaps_creation_time(
-    tmp_path,
+@pytest.mark.parametrize(
+    ("data", "word", "says"),
+    [
+        pytest.param(
+            {
+                "last-success": HOUR_AGO,
+                "candidates": "pvc-a\n",
+                "seen.pvc-a": HOUR_AGO,
+            },
+            "up",
+            "",
+            id="every-candidate-seen",
+        ),
+        pytest.param(
+            {"last-success": str(int(NOW - 4 * 86400))},
+            "down",
+            "last successful restore drill was 4d ago",
+            id="stale-stamp",
+        ),
+        # The creation-time rule must not mask the empty-seen guard.
+        pytest.param(
+            {"last-success": HOUR_AGO, "candidates": "pvc-a\n"},
+            "down",
+            "restore-drill state did not persist",
+            id="no-seen-entry",
+        ),
+        # The ConfigMap is 30 days old. A reader that dropped `seen_default` would skip pvc-b.
+        pytest.param(
+            {
+                "last-success": HOUR_AGO,
+                "candidates": "pvc-a\npvc-b\n",
+                "seen.pvc-a": HOUR_AGO,
+            },
+            "down",
+            "not restore-proven in 7d: pvc-b",
+            id="unseen-candidate-past-the-creation-time",
+        ),
+    ],
+)
+def test_the_reader_judges_the_configmaps_stamp_and_candidates(
+    tmp_path, data: dict[str, str], word: str, says: str
 ):
-    """The reader hands check 8 the ConfigMap's creation time for a candidate with no seen entry.
+    out = run_reader(tmp_path, STUB_DRILL_CM=_drill_cm(data))
 
-    `pvc-b` has no `seen.pvc-b`, and the ConfigMap was created 30 days ago, past the 7-day window.
-    A reader that dropped `seen_default` would skip `pvc-b` and print `up`.
-    """
-    stub = _green_path_stub_kubectl(tmp_path, _rfc3339(READER_NOW - 60))
-    cm = _drill_cm(
-        {
-            "last-success": str(int(READER_NOW - 3600)),
-            "candidates": "pvc-a\npvc-b\n",
-            "seen.pvc-a": str(int(READER_NOW - 3600)),
-        }
-    )
-    proc = _run_reader_against(stub, tmp_path, STUB_DRILL_CM=cm)
-
-    assert proc.stdout.splitlines()[-1].startswith("down\t"), proc.stdout
-    assert "not restore-proven in 7d: pvc-b" in proc.stdout, proc.stdout
-
-
-def test_reader_pages_on_a_configmap_with_no_last_success_beside_a_fresh_directory(
-    tmp_path,
-):
-    """The directory the drill wrote before H2.3c is no evidence: no `last-success` is never run."""
-    drill_dir = tmp_path / "drill"
-    drill_dir.mkdir()
-    (drill_dir / "last-success").write_text(str(int(READER_NOW - 3600)))
-    stub = _green_path_stub_kubectl(tmp_path, _rfc3339(READER_NOW - 60))
-    proc = _run_reader_against(
-        stub,
-        tmp_path,
-        STUB_DRILL_CM=_drill_cm({"candidates": ""}),
-        LONGHORN_RESTORE_DRILL_STAMP_DIR=str(drill_dir),
-    )
-
-    assert proc.stdout.splitlines()[-1].startswith("down\t"), proc.stdout
-    assert "no restore drill has ever succeeded" in proc.stdout, proc.stdout
+    assert verdict(out).startswith(f"{word}\t"), out
+    assert says in out, out
 
 
 @pytest.mark.parametrize(
@@ -187,21 +155,20 @@ def test_reader_names_a_volume_that_failed_its_test_and_the_retry(
     tmp_path, failed_fetch, days
 ):
     """A made-up failure: `web-data` failed twice since its last pass, `weekly-data` passed since."""
-    recent = _rfc3339(READER_NOW - 60)
-    passed = READER_NOW - 10 * 86400
+    recent = _rfc3339(NOW - 60)
+    passed = NOW - 10 * 86400
     cm = _drill_cm(
         {
-            "last-success": str(int(READER_NOW - 3600)),
+            "last-success": str(int(NOW - 3600)),
             "candidates": "web-data\nweekly-data\n",
-            "seen.web-data": str(int(READER_NOW - 86400)),
-            "seen.weekly-data": str(int(READER_NOW - 86400)),
+            "seen.web-data": str(int(NOW - 86400)),
+            "seen.weekly-data": str(int(NOW - 86400)),
             "success.web-data": str(int(passed + 60)),
-            "success.weekly-data": str(int(READER_NOW - 3600)),
-            "failing.web-data": str(int(READER_NOW - 7200)),
+            "success.weekly-data": str(int(NOW - 3600)),
+            "failing.web-data": str(int(NOW - 7200)),
         }
     )
-    proc = _run_reader_against(
-        _green_path_stub_kubectl(tmp_path, recent),
+    out = run_reader(
         tmp_path,
         STUB_DRILL_CM=cm,
         STUB_BACKUPS=_backup_list_body(
@@ -212,10 +179,9 @@ def test_reader_names_a_volume_that_failed_its_test_and_the_retry(
         STUB_FAIL_BRANCH=failed_fetch,
     )
 
-    assert proc.returncode == 0, proc.stderr
-    lines = proc.stdout.splitlines()
-    assert "detail\tfailed-restore" in lines, proc.stdout
+    lines = out.splitlines()
+    assert "detail\tfailed-restore" in lines, out
     assert [line for line in lines if line.startswith("failed-restore\t")] == [
         f"failed-restore\tweb-data\t{days}"
-    ], proc.stdout
-    assert verdict(proc.stdout).startswith("down\t"), proc.stdout
+    ], out
+    assert verdict(out).startswith("down\t"), out

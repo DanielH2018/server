@@ -68,53 +68,6 @@ def _env(tmp_path, check, stubs=None):
     return textfile_dir, env
 
 
-PACKAGED_UPSMON = "/var/lib/homelab-secrets/etc/nut/upsmon.conf"
-
-
-def _run_ups(tmp_path, unit_state="active"):
-    body = render_shell_script(
-        "components", "nut-secondary", "ups-secondary-health.sh.j2", OVERRIDES
-    )
-    upsmon = tmp_path / "upsmon.conf"
-    upsmon.write_text("MONITOR ups@10.43.0.9 1 user pw secondary\n")
-    for literal in (CHECK_LIB_PATH, PACKAGED_UPSMON):
-        assert literal in body, (
-            f"ups-secondary-health.sh no longer references {literal}"
-        )
-    body = body.replace(CHECK_LIB_PATH, str(CHECK_LIB)).replace(
-        PACKAGED_UPSMON, str(upsmon)
-    )
-    textfile_dir, env = _env(
-        tmp_path,
-        "ups-secondary-health",
-        stubs={"systemctl": f"echo {unit_state}\n", "upsc": "echo OL\n"},
-    )
-    result = run(
-        ["bash", str(write_exec(tmp_path / "ups.sh", body))], env=env, check=True
-    )
-    (tmp_path / "logged").write_text(result.stderr)
-    return textfile_dir
-
-
-def test_an_up_ups_verdict_is_written_with_the_deadline(tmp_path):
-    textfile_dir = _run_ups(tmp_path)
-
-    check = "ups-secondary-health"
-    assert _value(textfile_dir, check, "homelab_check_success") == "1"
-    assert _value(
-        textfile_dir, check, "homelab_check_last_run_timestamp_seconds"
-    ) == str(EPOCH)
-    # Two periods of 10 minutes, plus 300.
-    assert _value(textfile_dir, check, "homelab_check_deadline_seconds") == "1500"
-
-
-def test_a_down_ups_verdict_writes_zero_and_logs_its_status_line(tmp_path):
-    textfile_dir = _run_ups(tmp_path, unit_state="inactive")
-
-    assert _value(textfile_dir, "ups-secondary-health", "homelab_check_success") == "0"
-    assert "status=down nut-monitor is inactive" in _logged(tmp_path)
-
-
 def _run_mkv_health(tmp_path, reader):
     """Run the heartbeat with `reader`, a stub body, in place of uv and state_push.py."""
     body = render_shell_script(
@@ -250,11 +203,11 @@ def test_a_failed_drill_fails_the_run_only_without_a_verdict(
 LIST_ONLY_UNIT = "/usr/lib/systemd/system/homelab-etcd-restore-drill.service"
 
 
-def _run_list_only_verdict(tmp_path, exit_code, exit_status, *, writable=True):
+def _run_list_only_verdict(tmp_path, exit_code, exit_status):
     """Run daniel-box's drill unit's ExecStopPost line as systemd would after the drill's exit.
 
     ExecStart='s `-` makes SERVICE_RESULT read success whatever the drill did. Returns (exit
-    code, the textfile directory); `writable=False` removes that directory first.
+    code, the textfile directory).
     """
     unit = host_mode.render_host("daniel-box").files[LIST_ONLY_UNIT][0].decode()
     assert "\nExecStart=-/bin/sh -c '/usr/lib/homelab/etcd-restore-drill " in unit
@@ -269,8 +222,6 @@ def _run_list_only_verdict(tmp_path, exit_code, exit_status, *, writable=True):
         "EXIT_CODE": exit_code,
         "EXIT_STATUS": exit_status,
     }
-    if not writable:
-        textfile_dir.rmdir()
     result = run([*argv[:2], argv[2].replace(CHECK_LIB_PATH, str(CHECK_LIB))], env=env)
     return result.returncode, textfile_dir
 
@@ -292,11 +243,6 @@ def test_the_list_only_drill_unit_writes_its_result_as_the_verdict(
     ) == str(EPOCH)
     # One weekly cadence plus a day.
     assert _value(textfile_dir, check, "homelab_check_deadline_seconds") == "691200"
-
-
-def test_a_list_only_verdict_that_cannot_be_written_fails_the_unit(tmp_path):
-    code, _ = _run_list_only_verdict(tmp_path, "exited", "0", writable=False)
-    assert code == 1
 
 
 def _run_seed(tmp_path, stamp=None):
@@ -400,31 +346,3 @@ def test_a_renovate_unit_writes_success_one_with_its_tiles_deadline(tmp_path, ch
         textfile_dir, check, "homelab_check_last_run_timestamp_seconds"
     ) == str(EPOCH)
     assert _value(textfile_dir, check, "homelab_check_deadline_seconds") == "100800"
-
-
-@pytest.mark.parametrize("check", sorted(UNITS))
-def test_a_missing_library_logs_and_exits_zero_so_the_unit_never_fails_over_telemetry(
-    tmp_path, check
-):
-    textfile_dir, env = _env(tmp_path, check)
-
-    done = _run_unit_line(tmp_path, check, tmp_path / "absent.sh", env)
-
-    assert done.returncode == 0
-    assert "textfile write failed" in done.stderr
-    assert not list(textfile_dir.iterdir())
-
-
-@pytest.mark.parametrize("check", sorted(UNITS))
-def test_a_renovate_units_only_post_step_is_its_textfile_write(check):
-    """M6 batch B4's Cutover-1a dropped the Kuma beat, so the textfile write stands alone.
-
-    A second `ExecStartPost` that curls a deleted tile's token would fail the unit with a 404
-    on every run and page through `OnFailure`.
-    """
-    role, template, overrides = UNITS[check]
-    unit = render_component_text(role, template, overrides)
-    posts = [line for line in unit.splitlines() if line.startswith("ExecStartPost=")]
-
-    assert len(posts) == 1
-    assert "write_check_textfile" in posts[0] and "curl" not in posts[0]

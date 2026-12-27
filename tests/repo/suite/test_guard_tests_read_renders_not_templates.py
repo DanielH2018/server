@@ -36,10 +36,6 @@ SCANNED = {
 
 # Every entry is permanent: a render erases the thing it reads.
 TEMPLATE_SOURCE_READERS = {
-    "hosts/tests/repo_crons/test_docs_refresh_failure_path.py": (
-        "the tmpfiles `d` line's owner and mode are the subject, and the file is a one-line "
-        "package path, not a shell script with a render to run"
-    ),
     "services/apps/test_n8n_build_is_pinned.py": (
         "Renovate's `matchString` runs against `Dockerfile.j2` on disk, braces intact; a "
         "render is not what Renovate sees"
@@ -53,11 +49,6 @@ TEMPLATE_SOURCE_READERS = {
         "`tmp_path` the derivation's unit tests build, and the caller-rendered roles "
         "`_k8s_render` skips, all denylisted. Every role the render reaches reads its render, "
         "and `test_the_render_reaches_every_auto_deployable_role` holds the denylisted half"
-    ),
-    "hosts/tests/host_config/test_nut_host_secondary.py": (
-        "whether the two push-token expressions carry `| mandatory`, which decides whether an "
-        "undefined token fails the play or renders empty. A render resolves every secret to "
-        "`STUB`, so no render distinguishes `mandatory` from `default('')`"
     ),
     "hosts/tests/host_checks/test_homelab_check_lib.py": (
         "whether each `source` of the check library carries a failing guard, a literal line no "
@@ -91,7 +82,6 @@ KNOWN_MEMBERS = frozenset(
         "staging/test_etcd_drill_vm.py",
         "staging/test_staging_egress_fence.py",
         "staging/test_staging_network.py",
-        "hosts/tests/claude_code/test_claude_code_on_daniel_server.py",
         "hosts/tests/claude_code/test_claude_memory_sync.py",
         "hosts/tests/claude_code/test_claude_rc_unit.py",
         "hosts/tests/k3s/test_coredns_metrics_binds_wildcard.py",
@@ -190,7 +180,7 @@ def test_every_exempt_module_is_still_flagged():
 def test_a_new_host_guard_reading_a_role_template_is_named_as_an_offender():
     """The `hosts/tests` directory, and the reason the keys carry one.
 
-    `hosts/tests/host_config/test_nut_host_secondary.py` is exempt, so a basename-keyed exemption would
+    `hosts/tests/host_checks/test_homelab_check_lib.py` is exempt, so a basename-keyed exemption would
     wave through a `services/` module of the same name. Both halves are modules that are not on
     disk, which is what makes this a proof the gate can fail.
     """
@@ -201,12 +191,12 @@ def test_a_new_host_guard_reading_a_role_template_is_named_as_an_offender():
     found = offenders(
         {
             "hosts/tests/test_new_guard.py": source,
-            "services/test_nut_host_secondary.py": source,
+            "services/test_homelab_check_lib.py": source,
             "hosts/tests/test_already_clean.py": "from _setup_render import rendered_setup_text\n"
             'assert "Slice=" in rendered_setup_text("claude_code", "claude-rc.service.j2")\n',
         }
     )
     assert sorted(found) == [
         "hosts/tests/test_new_guard.py",
-        "services/test_nut_host_secondary.py",
+        "services/test_homelab_check_lib.py",
     ], found

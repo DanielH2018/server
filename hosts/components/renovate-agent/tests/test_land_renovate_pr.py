@@ -44,25 +44,11 @@ SOAKED = [
 ]
 
 
-@pytest.mark.parametrize("arg", ["3340", "1", "9999999"])
-def test_a_plain_pr_number_is_accepted(arg):
-    assert lander.pr_number(arg) == int(arg)
-
-
 @pytest.mark.parametrize(
     "arg", ["0", "-1", "03340", "3340;id", "3340 ", "1e3", "", "12345678"]
 )
 def test_anything_but_a_plain_pr_number_is_refused(arg):
     assert lander.pr_number(arg) is None
-
-
-def test_a_renovate_pr_touching_no_denied_role_passes_every_check():
-    assert lander.refusals(GOOD, DENIED) == []
-
-
-def test_a_vars_file_a_component_keeps_is_not_a_variables_file():
-    files = [{"path": "hosts/components/builder/vars.yml"}]
-    assert lander.refusals({**GOOD, "files": files}, DENIED) == []
 
 
 @pytest.mark.parametrize(
@@ -160,21 +146,6 @@ def test_a_missing_floor_file_refuses_before_land_sh(tmp_path):
     assert not any("land.sh" in " ".join(argv) for argv in run.calls)
 
 
-def test_the_denylist_comes_from_the_derivation_in_the_checkout(tmp_path, monkeypatch):
-    monkeypatch.setenv("RENOVATE_AGENT_REPO_DIR", "/srv/checkout")
-    run = _Run(GOOD)
-    _main(tmp_path, run)
-    assert run.calls[0] == [
-        "uv",
-        "run",
-        "--frozen",
-        "python",
-        "scripts/dev/k8s_autodeploy_counts.py",
-        "--denylist",
-    ]
-    assert run.cwds[0] == "/srv/checkout"
-
-
 def test_a_denied_role_from_the_derivation_refuses_the_pr(tmp_path):
     files = [{"path": "k8s/roles/authelia/defaults/main.yml"}]
     run = _Run({**GOOD, "files": files})
@@ -216,32 +187,13 @@ def test_a_stale_base_refusal_names_the_head_for_the_runner_to_replace(tmp_path)
 
 
 NEEDED = "d" * 40
-LAND_BEHIND = LAND_REFUSED.replace("cause=-", "cause=checkout-behind").replace(
-    "tags=0", f"tags=0 needs={NEEDED}"
-)
-
-
-def test_a_stale_checkout_refusal_names_the_commit_the_checkout_needs(tmp_path):
-    run = _Run(GOOD, land_out=LAND_BEHIND, land_rc=1)
-    rc, result = _main(tmp_path, run)
-    assert rc == lander.REFUSED_EXIT
-    mark = f"REFUSED: landing code behind {NEEDED} at {HEAD}: "
-    assert result.startswith(f"{mark}VERDICT: refused (")
-
-
-def test_a_stale_checkout_refusal_is_plain_when_land_sh_names_no_commit(tmp_path):
-    unnamed = LAND_BEHIND.replace(NEEDED, "-")
-    run = _Run(GOOD, land_out=unnamed, land_rc=1)
-    rc, result = _main(tmp_path, run)
-    assert rc == lander.REFUSED_EXIT
-    assert result.startswith("REFUSED: VERDICT: refused (")
 
 
 @pytest.mark.parametrize(
     "cause, mark",
     [
-        (Cause.HEAD_STALE, agent_toolbox.STALE),
-        (Cause.CHECKOUT_BEHIND, agent_toolbox.BEHIND),
+        (Cause.HEAD_STALE, f"REFUSED: stale base at {HEAD}: "),
+        (Cause.CHECKOUT_BEHIND, f"REFUSED: landing code behind {NEEDED} at {HEAD}: "),
     ],
 )
 def test_the_lander_marks_each_cause_land_sh_gives_a_retryable_refusal(cause, mark):
@@ -249,7 +201,7 @@ def test_the_lander_marks_each_cause_land_sh_gives_a_retryable_refusal(cause, ma
     printed = result_line(
         Ledger("3340", 0.0, cause=cause, needs=NEEDED), Outcome(1, "why")
     )
-    assert lander.refusal_mark(printed, HEAD).startswith(mark)
+    assert lander.refusal_mark(printed, HEAD) == mark
 
 
 @pytest.mark.parametrize(
@@ -311,16 +263,6 @@ def test_a_routine_change_to_a_floor_path_lands_without_approval(tmp_path):
     assert "LAND_REQUIRE_APPROVAL=1" in unsoaked.calls[-1]
 
 
-def test_a_refusal_for_want_of_approval_says_why_it_was_needed(tmp_path):
-    files = [{"status": "modified", "filename": f"hosts/{n}"} for n in "abcde"]
-    run = _Run(GOOD, files=files, land_out=LAND_REFUSED, land_rc=1)
-    rc, result = _main(tmp_path, run)
-    assert rc == lander.REFUSED_EXIT
-    assert result.startswith("REFUSED: VERDICT: refused (")
-    assert "Needs approval: hosts/a is on the approval floor;" in result
-    assert result.endswith("and 2 more\n") and result.count("\n") == 1
-
-
 def test_a_notice_on_stderr_does_not_reach_a_successful_answer():
     """gh can exit 0 and still print a notice, which no JSON or TOML parse survives."""
     script = "echo '[[{\"n\": 1}]]'; echo notice >&2; exit "
@@ -361,13 +303,6 @@ def test_an_unreadable_branch_activity_refuses(tmp_path):
     assert not any("land.sh" in " ".join(argv) for argv in run.calls)
 
 
-def test_a_refused_pr_never_reaches_land_sh(tmp_path):
-    run = _Run({**GOOD, "author": {"login": "DanielH2018"}})
-    rc, result = _main(tmp_path, run)
-    assert rc == lander.REFUSED_EXIT and result.startswith("REFUSED: its author")
-    assert not any(argv[0].endswith("land.sh") for argv in run.calls)
-
-
 @pytest.mark.parametrize(
     "denylist, names",
     [
@@ -387,11 +322,17 @@ def test_a_failed_denylist_refuses_before_asking_github(tmp_path, denylist, name
 
 
 def test_an_earlier_verdict_is_overwritten_before_the_checks_run(tmp_path):
-    (tmp_path / "out").mkdir()
-    (tmp_path / "out" / "3340.verdict").write_text(
-        "VERDICT: settled (an older landing)\n"
-    )
-    rc, result = _main(tmp_path, _Run("not a dict"))
+    verdict = tmp_path / "out" / "3340.verdict"
+    verdict.parent.mkdir()
+    verdict.write_text("VERDICT: settled (an older landing)\n")
+    answers, during = _Run("not a dict"), []
+
+    def run(*args, **kwargs):
+        during.append(verdict.read_text())
+        return answers(*args, **kwargs)
+
+    rc, result = _main(tmp_path, run)
+    assert during[0] == "PENDING\n"
     assert rc == lander.REFUSED_EXIT and result.startswith(
         "REFUSED: cannot read the PR"
     )

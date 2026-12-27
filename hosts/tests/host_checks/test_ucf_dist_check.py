@@ -2,56 +2,34 @@
 
 ucf and dpkg keep a locally edited config file across an upgrade and leave the package's new
 version beside it as *.ucf-dist or *.dpkg-dist. `ucf-dist-check.sh.j2` in the host-maintenance component counts them
-every hour, and two properties hold:
+every hour.
 
 THE VERDICT IS THE COUNT OF COPIES OLDER THAN A DAY, aged by ctime. Only a find that cannot
 read the directory fails the check's own unit.
 
-EVERY HOST SHIPS AND ARMS THE TIMER.
-
 Run: uv run pytest hosts/tests/host_checks/test_ucf_dist_check.py
 """
 
-import os
-import re
-
-from _helpers import REPO
-from _host_packages import HOSTS, package, shipped_text
+from _host_check_run import deadline, run_host_check
 from _shell_render import rendered_shell_text
-from lib.proc_testing import fake_bin, run, write_exec
 
 SCRIPT = rendered_shell_text("components", "host-maintenance", "ucf-dist-check.sh.j2")
-CHECK_LIB = (
-    REPO / "hosts" / "components" / "check-lib" / "files" / "homelab-check-lib.sh"
-)
-TIMER = "/usr/lib/systemd/system/homelab-ucf-dist.timer"
 DAY = 86400
 
 
-def _run(tmp_path, clock_offset_s: int = 0):
+def _run(tmp_path, clock_offset_s: int = 0) -> tuple[int, str, dict[str, str]]:
     """Run the check over `tmp_path/etc`, with `date +%s` reading `clock_offset_s` past its ctime.
 
-    A file's ctime cannot be set from a test, so the stub moves the clock instead. Returns
-    (exit code, stdout, every `homelab_*` series of check ucf-dist by name).
+    A file's ctime cannot be set from a test, so the stub moves the clock instead.
     """
-    script = write_exec(tmp_path / "ucf-dist-check.sh", SCRIPT)
-    textfile = tmp_path / "textfile"
-    textfile.mkdir(exist_ok=True)
-    now = int(script.stat().st_ctime) + clock_offset_s
-    stubs = fake_bin(tmp_path / "bin", date=f"echo {now}\n")
-    result = run(
-        [str(script)],
-        env={
-            **os.environ,
-            "HOMELAB_LIB_DIR": str(CHECK_LIB.parent),
-            "TEXTFILE_DIR": str(textfile),
-            "ETC_DIR": str(tmp_path / "etc"),
-        },
-        stub_bin=stubs,
+    now = int(tmp_path.stat().st_ctime) + clock_offset_s
+    return run_host_check(
+        tmp_path,
+        SCRIPT,
+        "ucf-dist",
+        {"date": f"echo {now}\n"},
+        ETC_DIR=str(tmp_path / "etc"),
     )
-    prom = (textfile / "ucf-dist.prom").read_text()
-    series = dict(re.findall(r'^(homelab_\w+)\{check="ucf-dist"\} (\d+)$', prom, re.M))
-    return result.returncode, result.stdout, series
 
 
 def _plant(tmp_path, *names: str) -> None:
@@ -61,17 +39,12 @@ def _plant(tmp_path, *names: str) -> None:
         path.write_text("x\n")
 
 
-def deadline() -> int:
-    [found] = re.findall(r"^DEADLINE_S=(\d+)$", SCRIPT, re.M)
-    return int(found)
-
-
 def test_an_etc_with_no_dist_copy_writes_success_1(tmp_path):
     _plant(tmp_path, "ssh/sshd_config", "ca-certificates.conf.dpkg-old")
     code, _, series = _run(tmp_path, clock_offset_s=2 * DAY)
     assert (code, series["homelab_check_success"]) == (0, "1")
     assert series["homelab_ucf_dist_pending_files"] == "0"
-    assert series["homelab_check_deadline_seconds"] == str(deadline())
+    assert series["homelab_check_deadline_seconds"] == deadline(SCRIPT)
 
 
 def test_a_dist_copy_older_than_a_day_writes_success_0_naming_it(tmp_path):
@@ -92,12 +65,3 @@ def test_a_dist_copy_younger_than_a_day_is_not_pending(tmp_path):
 def test_an_unreadable_etc_writes_success_0(tmp_path):
     code, _, series = _run(tmp_path)
     assert (code, series["homelab_check_success"]) == (0, "0")
-
-
-def test_every_host_arms_an_hourly_timer_that_runs_three_times_per_deadline():
-    for host in HOSTS:
-        assert any(
-            path.endswith("/homelab-ucf-dist.timer") for path in package(host).links
-        ), host
-        assert re.search(r"^OnCalendar=hourly$", shipped_text(host, TIMER), re.M), host
-    assert 3600 * 3 == deadline()

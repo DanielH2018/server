@@ -50,7 +50,7 @@ CENSUS_MEMBERS = frozenset(
     {
         ".claude/hooks/tests/bash_guards/test_block_footguns.py",
         "evals/tests/test_eval_cases.py",
-        "hosts/tests/claude_code/test_claude_pipeline_timeline.py",
+        "hosts/tests/pi/test_pi_gz_integrity_sweep.py",
         "k8s/roles/autofix-bridge/tests/test_autofix.py",
         "tests/repo/census_rows/test_census_rows_python.py",
     }

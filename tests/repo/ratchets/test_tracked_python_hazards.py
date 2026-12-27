@@ -89,6 +89,9 @@ SUBPROCESS_DRIVEN: frozenset[str] = frozenset(
         # Its log lines are dated against the live clock: the judge is a real rsyslogd, whose
         # `$$now` takes no argument.
         "hosts/lib/tests/components/test_pi_log_forwarder_component.py",
+        # Its commits are dated against the live clock: the judge is the rendered docs-refresh
+        # script, whose `date +%s` takes no argument.
+        "hosts/tests/repo_crons/test_docs_refresh_heartbeat.py",
     }
 )
 

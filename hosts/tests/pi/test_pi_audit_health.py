@@ -1,6 +1,6 @@
 """daniel-pi's audit-log heartbeat reports an auditd that is active and writes nothing.
 
-Each case renders pi-audit-health through `_pi_health.render` and runs it against a stub
+Each case renders pi-audit-health through `_pi_health` and runs it against a stub
 `systemctl` and a temp audit.log whose last write the case sets.
 
 Run: uv run pytest hosts/tests/pi/test_pi_audit_health.py
@@ -10,8 +10,7 @@ import os
 from pathlib import Path
 
 import pytest
-from _pi_health import render, textfile
-from lib.proc_testing import fake_bin, run
+from _pi_health import run_script
 
 AUDIT_LOG = "/var/log/audit/audit.log"
 # `systemctl is-active`: the state on stdout, and exit 0 only for active.
@@ -35,30 +34,19 @@ def verdict(
     Returns:
         The `homelab_check_success` value the run wrote, and its health-log line.
     """
-    script, health_log = render("pi-audit-health", tmp_path)
     audit_log = tmp_path / "audit.log"
     if written_min_ago is not None:
         audit_log.write_text("type=DAEMON_START\n")
         written = audit_log.stat().st_mtime - written_min_ago * 60
         os.utime(audit_log, (written, written))
-    body = script.read_text()
-    assert AUDIT_LOG in body, (
-        "the script no longer reads the audit log this test repoints"
+    series, health_log = run_script(
+        "pi-audit-health",
+        tmp_path,
+        repoint={AUDIT_LOG: audit_log},
+        env={"STUB_AUDITD_STATE": state},
+        systemctl=SYSTEMCTL_STUB,
     )
-    script.write_text(body.replace(AUDIT_LOG, str(audit_log)))
-    (tmp_path / "textfile").mkdir()
-    run(
-        ["bash", str(script)],
-        check=True,
-        stub_bin=fake_bin(tmp_path / "bin", systemctl=SYSTEMCTL_STUB),
-        env={
-            "PATH": "/usr/bin:/bin",
-            "STUB_AUDITD_STATE": state,
-            "TEXTFILE_DIR": str(tmp_path / "textfile"),
-        },
-    )
-    success = textfile(tmp_path, "pi-audit-health")["homelab_check_success"]
-    return success, health_log.read_text()
+    return series["homelab_check_success"], health_log
 
 
 @pytest.mark.parametrize(

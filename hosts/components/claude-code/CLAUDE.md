@@ -265,7 +265,7 @@ does, the reasons and the tests that hold it. Read a unit's section there before
 - **Authoritative sources:** the mirror's `verified.json` and tree, and the packaged overlays. Nothing
   in the stage is trusted until `publish` has checked it.
 - **Abort valves:** a refused publish keeps the last version
-  (`hosts/components/claude-code/tests/test_claude_config_render.py::test_a_refused_publish_keeps_the_last_version`),
+  (`hosts/components/claude-code/tests/test_claude_config_render.py::test_a_tampered_or_incomplete_stage_publishes_nothing`),
   one a session's lock blocks waits for the next run, and no session starts without its file
   (`hosts/components/claude-code/tests/test_claude_triage_session.py::test_no_session_starts_without_the_published_settings`).
 - **Evidence:** `journalctl -t claude-config-render`, `source.json` beside the published files, and
@@ -337,9 +337,9 @@ enabled timer again, so mask it. After a rollback on daniel-box, mask it on dani
   `claude-triage`, has no GitHub token and no start right, and reaches the network only through
   `hosts/components/t2-egress/`
   (`hosts/lib/tests/components/test_t2_egress_component.py::test_each_session_unit_checks_its_own_uid_is_fenced_before_it_starts`).
-- **Mode:** `claude_code_triage_enabled`, and `claude_code_triage_poll_mode`, whose pin in
-  `hosts/components/claude-code/templates/claude-triage-pins.j2` equals the default
-  (`hosts/tests/claude_code/test_claude_triage.py::test_the_template_pins_equal_the_defaults`).
+- **Mode:** `claude_code_triage_enabled`, and `claude_code_triage_poll_mode`, whose pin is in
+  `hosts/components/claude-code/templates/claude-triage-pins.j2`, on the lander's approval list
+  (`hosts/tests/claude_code/test_claude_lander.py::test_a_pr_changing_the_lander_needs_the_operator`).
   To disarm the trigger, land `shadow` in both places. To stop it before that lands, run
   `sudo systemctl stop homelab-claude-triage-poll.timer` (**operator-only**).
 - **Authoritative sources:** Prometheus's firing `ALERTS`, never Alertmanager, and the broker's verdict

@@ -346,8 +346,8 @@ loses at most the last minute and the forwarder's 15 s batch.
 ## Host metrics
 
 `node_exporter.service` runs as the `node_exporter` user on the Pi's LAN address, port 9100, and `ufw`
-admits the LAN. `homelab-tools` ships the binary, and
-`hosts/tests/pi/test_pi_node_exporter_host_unit.py` holds its version to the cluster DaemonSet's.
+admits the LAN. `homelab-tools` ships the binary. One
+Renovate group moves its version and the cluster DaemonSet's together.
 
 - The `netclass` collector is on, so a link flap on the USB Ethernet adapter shows as
   `node_network_carrier_changes_total`.

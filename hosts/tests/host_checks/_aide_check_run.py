@@ -6,6 +6,7 @@ aide, and runs it against a fake dpkg database and filesystem that `_fake_host` 
 
 import fcntl
 import os
+import re
 import shlex
 import sys
 import time
@@ -24,7 +25,6 @@ CHECK_LIB = (
     REPO / "hosts" / "components" / "check-lib" / "files" / "homelab-check-lib.sh"
 )
 REAL_AIDE = "/usr/bin/nice -n19 /usr/bin/ionice -c3 /usr/bin/aide"
-REAL_CAP = "REPORT_MAX_LINES=2000"
 REAL_LOCK = "LOCK_FILE=/run/lock/aide-check.lock"
 REAL_AIDE_DIR = "AIDE_DIR=/var/lib/aide"
 REAL_DPKG_DIR = "DPKG_DIR=/var/lib/dpkg"
@@ -60,10 +60,10 @@ LINK_CHANGED = "l =.... mc.. .. .  "
 LINK_CHANGED_MODE = "l =.p.. mc.. .. .  "
 
 
-def _report(*entries: str, detail: str = "") -> str:
+def _report(*entries: str) -> str:
     """A completed report listing `entries`, each a summary column and path as AIDE prints them.
 
-    Its Summary block counts the entries, as AIDE's does, and `detail` follows the lists.
+    Its Summary block counts the entries, as AIDE's does.
     """
     rests = [e.partition(": /")[0][1:] for e in entries]
     added = sum(set(r) == {"+"} for r in rests)
@@ -80,7 +80,6 @@ def _report(*entries: str, detail: str = "") -> str:
         "Changed entries:\n"
         "---------------------------------------------------\n\n"
         + "".join(f"{e}\n" for e in entries)
-        + detail
     )
 
 
@@ -98,10 +97,6 @@ ERROR_REPORT = (
     "command line parameter)\n"
 )
 
-# systemd's IgnoreSIGPIPE=yes default: an ignored signal stays ignored across exec, so a write to a
-# closed pipe prints bash's `write error: Broken pipe` rather than dying silently.
-IGNORING_SIGPIPE = ("sh", "-c", 'trap "" PIPE; exec "$0" "$@"')
-
 
 def verdict_of(lines: list[str]) -> list[str]:
     """The [status, message] pair of the first `status=` line a script wrote to stderr, or [].
@@ -114,6 +109,14 @@ def verdict_of(lines: list[str]) -> list[str]:
             status, _, message = line.removeprefix("status=").partition(" ")
             return [status, message]
     return []
+
+
+def _textfile(root, check):
+    """The `homelab_check_*` values the run wrote, keyed by series name."""
+    prom = (root / "textfile" / f"{check}.prom").read_text()
+    return dict(
+        re.findall(rf'^(homelab_check_\w+)\{{check="{check}"\}} (\d+)$', prom, re.M)
+    )
 
 
 def _dpkg_log_lines(
@@ -139,7 +142,6 @@ def _run_check(
     tmp_path,
     report: str,
     rc: int,
-    cap: int = 2000,
     lock_held: bool = False,
     args: tuple[str, ...] = (),
     baseline: bool = True,
@@ -152,7 +154,6 @@ def _run_check(
     packages_upgraded: tuple[str, ...] = (),
     pending: bool = False,
     stubs: dict[str, str] | None = None,
-    ignore_sigpipe: bool = False,
     snapshot: dict[str, str | None] | None = None,
     pending_snapshot: dict[str, str] | None = None,
     accepted: dict[str, str] | None = None,
@@ -172,7 +173,6 @@ def _run_check(
     and `packages_ran_before` writes the same lines a month before it, in the rotated log.
     `packages_upgraded` adds an `upgrade` line after the baseline for each package it names.
     `pending` leaves an aide.db.new from an earlier run. `stubs` adds fake binaries in front of PATH.
-    `ignore_sigpipe` starts the script with SIGPIPE ignored, as systemd starts a service.
     The last accepted copies of the account files hold ACCOUNT_FILES, with `snapshot` replacing
     a file's copy, or removing it for None. `pending_snapshot` leaves an earlier run's copies
     beside its aide.db.new, ACCOUNT_FILES with those files replaced. `accepted` adds files to the
@@ -191,7 +191,6 @@ def _run_check(
     )
     for needle in (
         REAL_AIDE,
-        REAL_CAP,
         REAL_LOCK,
         REAL_CHECK_LIB,
         REAL_AIDE_DIR,
@@ -270,7 +269,6 @@ def _run_check(
     body = (
         body.replace(REAL_CHECK_LIB, str(CHECK_LIB))
         .replace(REAL_AIDE, str(aide))
-        .replace(REAL_CAP, f"REPORT_MAX_LINES={cap}")
         .replace(REAL_LOCK, f"LOCK_FILE={lock_file}")
         .replace(REAL_AIDE_DIR, f"AIDE_DIR={aide_dir}")
         .replace(REAL_DPKG_DIR, f"DPKG_DIR={dpkg}")
@@ -287,9 +285,7 @@ def _run_check(
         if lock_held:
             fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
         result = run(
-            [*IGNORING_SIGPIPE, str(script), *args]
-            if ignore_sigpipe
-            else [str(script), *args],
+            [str(script), *args],
             env={
                 **os.environ,
                 "TEXTFILE_DIR": str(textfile_dir),

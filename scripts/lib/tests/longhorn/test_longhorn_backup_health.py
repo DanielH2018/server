@@ -7,8 +7,7 @@ matching (fires on everything, or on nothing) fails its own test rather than rea
 forever. The reasoning behind each threshold is documented in
 longhorn_backup_health_logic.py and in longhorn-backup-health.sh.j2's header.
 
-The I/O layer is pinned by real subprocess runs in `test_longhorn_backup_health_reader.py` and
-`test_longhorn_backup_grace_cron.py`, which share `_longhorn_reader_stubs.py`.
+The I/O layer is pinned by real subprocess runs in `test_longhorn_backup_health_reader.py`.
 
 Run: uv run pytest scripts/lib/tests/longhorn/test_longhorn_backup_health.py
 """

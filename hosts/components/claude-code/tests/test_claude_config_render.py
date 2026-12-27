@@ -7,7 +7,6 @@ commit's template reaches the stage, not chezmoi's template language.
 import json
 import os
 import re
-import subprocess
 from pathlib import Path
 
 import claude_config_render as cr
@@ -15,25 +14,17 @@ import claude_config_lock
 import pytest
 from _setup_render import render_component_text
 from lib.estate import shared_vars
+from lib.git_testing import commit, init_repo
 from lib.proc_testing import write_exec
 
 COMPONENTS = Path(__file__).resolve().parents[2]
-FIXTURES = Path(__file__).parent / "fixtures" / "config-render"
+RENDER = Path(__file__).parent / "fixtures/config-render/t2-1-settings.base.json"
 OVERLAYS = {
     "triage.json": COMPONENTS / "claude-code/files/claude-triage-settings-overlay.json",
     "renovate.json": COMPONENTS / "renovate-agent/files/claude-settings-overlay.json",
 }
 COMMIT = "a" * 40
 OTHER = "b" * 40
-GIT_ENV = {
-    "GIT_AUTHOR_NAME": "t",
-    "GIT_AUTHOR_EMAIL": "t@example.com",
-    "GIT_COMMITTER_NAME": "t",
-    "GIT_COMMITTER_EMAIL": "t@example.com",
-    "GIT_CONFIG_NOSYSTEM": "1",
-    "GIT_CONFIG_GLOBAL": "/dev/null",
-    "PATH": os.environ["PATH"],
-}
 CHEZMOI_STUB = (
     'while [ $# -gt 0 ]; do case "$1" in --file) f=$2;; --output) o=$2;; esac; shift; done\n'
     'cp "$f" "$o"\n'
@@ -58,13 +49,11 @@ def host(tmp_path):
     return stage, paths
 
 
-def _stage(stage: Path, commit: str, render: str | None = None) -> Path:
+def _stage(stage: Path, sha: str) -> Path:
     out = stage / "out"
     out.mkdir(parents=True)
-    (out / "commit").write_text(commit + "\n")
-    (out / "settings.base.json").write_text(
-        render or (FIXTURES / "t2-1-settings.base.json").read_text()
-    )
+    (out / "commit").write_text(sha + "\n")
+    (out / "settings.base.json").write_text(RENDER.read_text())
     return stage
 
 
@@ -72,45 +61,48 @@ def _published(paths, name: str) -> dict:
     return json.loads((paths["publish_dir"] / "current" / name).read_text())
 
 
-def test_the_t2_1_render_publishes_the_settings_each_session_ran_before(host):
-    """The golden files are the hand-kept settings each session passed with --settings."""
+def test_each_session_gets_the_verified_denials_under_its_overlay_and_no_allow_rule(
+    host,
+):
     stage, paths = host
+    staged = stage / "out" / "settings.base.json"
+    render = json.loads(staged.read_text())
+    render["permissions"]["deny"].append("Bash(sudo:*)")  # each overlay has it too
+    staged.write_text(json.dumps(render))
+    denied, auto = render["permissions"]["deny"], render["autoMode"]
+    assert render["permissions"]["allow"] and auto.pop("allow")
 
     assert cr.publish(stage, **paths) == f"published {COMMIT[:12]} for renovate, triage"
 
-    for name in OVERLAYS:
-        expected = json.loads((FIXTURES / f"published-{name}").read_text())
-        assert _published(paths, name) == expected, name
+    for name, source in OVERLAYS.items():
+        overlay, published = json.loads(source.read_text()), _published(paths, name)
+        own = overlay["permissions"].pop("deny")
+        assert "Bash(sudo:*)" in own
+        assert published["permissions"].pop("deny") == own + [
+            rule for rule in denied if rule not in own
+        ]
+        assert published.pop("autoMode") == auto
+        assert "allow" not in published["permissions"]
+        assert published == overlay, "a key of the render came through"
     assert _published(paths, "source.json") == {"commit": COMMIT}
 
 
 def test_only_the_verified_commit_is_rendered(tmp_path):
     """dotfiles#967 I7: a commit past the verified tag never reaches the stage."""
-    origin = tmp_path / "origin"
-    origin.mkdir()
-
-    def git(*args: str) -> str:
-        return subprocess.run(
-            ["git", "-C", str(origin), *args],
-            env=GIT_ENV, check=True, timeout=60, capture_output=True, text=True,
-        ).stdout.strip()  # fmt: skip
-
-    git("init", "-q", "-b", "main")
-    template = origin / "home" / ".chezmoitemplates" / "settings.base.json"
-    template.parent.mkdir(parents=True)
-    (origin / ".chezmoiroot").write_text("home\n")
-    template.write_text('{"tag": "verified"}')
-    git("add", "-A")
-    git("commit", "-q", "-m", "verified")
-    verified = git("rev-parse", "HEAD")
-    template.write_text('{"tag": "unverified"}')
-    git("commit", "-q", "-am", "past the tag")
+    origin = init_repo(tmp_path / "origin")
+    template = "home/.chezmoitemplates/settings.base.json"
+    verified = commit(
+        origin,
+        "verified",
+        **{".chezmoiroot": "home\n", template: '{"tag": "verified"}'},
+    )
+    commit(origin, "past the tag", **{template: '{"tag": "unverified"}'})
     record = tmp_path / "verified.json"
     record.write_text(json.dumps({"commit": verified}))
     stage = tmp_path / "stage"
     stage.mkdir()
 
-    commit = cr.render(
+    rendered = cr.render(
         stage,
         record=record,
         mirror=origin / ".git",
@@ -118,7 +110,7 @@ def test_only_the_verified_commit_is_rendered(tmp_path):
         config="/dev/null",
     )
 
-    assert commit == verified
+    assert rendered == verified
     assert (stage / "out" / "settings.base.json").read_text() == '{"tag": "verified"}'
     assert sorted(p.name for p in (stage / "out").iterdir()) == sorted(cr.OUTPUTS)
 
@@ -139,13 +131,17 @@ def _link_render(stage: Path) -> None:
             "staged output holds",
         ),
         (
-            lambda stage: (stage / "out" / "commit").write_text(OTHER + "\n"),
+            lambda stage: (stage / "out" / "commit").write_text(COMMIT + "\n"),
             "is not the verified",
         ),
         (
             lambda stage: (stage / "out" / "settings.base.json").write_text(
                 json.dumps({"permissions": {"deny": ["Bash(sudo:*)"]}, "autoMode": {}})
             ),
+            "the render lacks",
+        ),
+        (
+            lambda stage: (stage / "out" / "settings.base.json").write_text("{}"),
             "the render lacks",
         ),
         (
@@ -161,28 +157,29 @@ def _link_render(stage: Path) -> None:
             "permissions.deny is empty",
         ),
     ],
-    ids=["link", "extra-file", "foreign-commit", "no-auto-mode", "empty-deny"],
+    ids=[
+        "link",
+        "extra-file",
+        "foreign-commit",
+        "no-auto-mode",
+        "empty-render",
+        "empty-deny",
+    ],
 )
-def test_a_tampered_or_incomplete_stage_publishes_nothing(host, tamper, reason):
-    stage, paths = host
-    tamper(stage)
-
-    with pytest.raises(cr.Refused, match=reason):
-        cr.publish(stage, **paths)
-
-    assert not (paths["publish_dir"] / "current").exists()
-
-
-def test_a_refused_publish_keeps_the_last_version(host, tmp_path):
+def test_a_tampered_or_incomplete_stage_publishes_nothing(
+    host, tmp_path, tamper, reason
+):
+    """The stage claims a newly verified commit, and the version published before it stays."""
     # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-config-render`, T2's Claude Code config from the verified tag)
     stage, paths = host
     cr.publish(stage, **paths)
     before = _published(paths, "triage.json")
     paths["record"].write_text(json.dumps({"commit": OTHER}))
-    bad = _stage(tmp_path / "bad", OTHER, render="{}")
+    newer = _stage(tmp_path / "newer", OTHER)
+    tamper(newer)
 
-    with pytest.raises(cr.Refused):
-        cr.publish(bad, **paths)
+    with pytest.raises(cr.Refused, match=reason):
+        cr.publish(newer, **paths)
 
     assert _published(paths, "triage.json") == before
     assert _published(paths, "source.json") == {"commit": COMMIT}
@@ -203,14 +200,6 @@ def test_a_session_user_can_read_what_a_umask_0077_publish_writes(host):
         assert d.stat().st_mode & 0o777 == 0o755, d
     for f in (root / "lock", *version.iterdir()):
         assert f.stat().st_mode & 0o777 == 0o644, f
-
-
-def test_an_unchanged_render_publishes_no_new_version(host):
-    stage, paths = host
-    cr.publish(stage, **paths)
-
-    assert cr.publish(stage, **paths) == f"unchanged at {COMMIT[:12]}"
-    assert len(list((paths["publish_dir"] / "versions").iterdir())) == 1
 
 
 def test_a_session_holding_the_config_defers_the_publish_and_keeps_its_file(

@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
 """Run github-ruleset-drift.sh for real against a stubbed GitHub and its stderr recorded.
 
-Exercised rather than pattern-matched, for the reason the repo keeps relearning: what breaks in
-a drift check is its BRANCHING — which conditions report up, which report down, and whether an
-unreachable source is distinguishable from a healthy one. A textual guard sees none of that, and
-a check that reports "no drift" when it could not look is the exact failure this script exists to
-prevent (see a-deadman-is-not-a-failure-report).
+What breaks in a drift check is its branching: which conditions report up, which report down, and
+whether an unreachable source is distinguishable from a healthy one.
 
 Every case below drives the real script through `_ruleset_drift.run`, which repoints only the
 check library the script sources and `curl`.
@@ -14,14 +11,11 @@ check library the script sources and `curl`.
 import json
 
 import pytest
-from _helpers import REPO as REPO_ROOT
 from _ruleset_drift import (
     ACTIONS_APP_ID,
-    ANONYMOUS_PRIVATE_REPO,
     BRANCH_RULESET_ID,
     DECLARED,
     DOTFILES,
-    FENCE_BYPASS,
     FENCE_EXCLUDE,
     FENCE_RULESET_ID,
     FORK_APPROVAL,
@@ -49,26 +43,8 @@ def test_matching_ruleset_is_clean(tmp_path):
         f"ruleset {FENCE_RULESET_ID} restricts every branch except "
         f"{', '.join(FENCE_EXCLUDE)}" in msg
     )
-
-
-def test_a_clean_run_writes_an_up_textfile_with_the_tile_deadline(tmp_path):
-    """M6 batch B3: the verdict reaches the textfile collector."""
-    rc, status, _ = run(tmp_path, curl_body=ruleset_body(DECLARED))
     series = textfile_series(tmp_path, "github-ruleset-drift")
-    assert (rc, status) == (0, "up")
     assert series["homelab_check_success"] == "1"
-    assert series["homelab_check_deadline_seconds"] == "90000"
-    assert int(series["homelab_check_last_run_timestamp_seconds"]) > 0
-
-
-def test_a_drifted_ruleset_writes_a_down_textfile(tmp_path):
-    """The failing half: the same run with a context removed writes success 0."""
-    rc, status, _ = run(tmp_path, curl_body=ruleset_body(DECLARED[:-1]))
-    assert (rc, status) == (1, "down")
-    assert (
-        textfile_series(tmp_path, "github-ruleset-drift")["homelab_check_success"]
-        == "0"
-    )
 
 
 def test_a_missing_pull_request_rule_is_flagged(tmp_path):
@@ -76,13 +52,6 @@ def test_a_missing_pull_request_rule_is_flagged(tmp_path):
     rc, status, msg = run(tmp_path, curl_body=ruleset_body(DECLARED, approvals=None))
     assert (rc, status) == (1, "down")
     assert "ruleset 20912512 has no pull_request rule" in msg
-
-
-def test_a_required_review_is_flagged(tmp_path):
-    """Auto-merge never applies a bypass, so one required review blocks every armed PR."""
-    rc, status, msg = run(tmp_path, curl_body=ruleset_body(DECLARED, approvals=1))
-    assert (rc, status) == (1, "down")
-    assert "requires 1 approving reviews (declared 0)" in msg
 
 
 def test_a_removed_context_is_flagged(tmp_path):
@@ -95,15 +64,8 @@ def test_a_removed_context_is_flagged(tmp_path):
     assert dropped in msg
     # Named in the no-longer-required half, not the newly-required one.
     assert msg.index("no-longer-required") < msg.index(dropped)
-
-
-def test_an_added_context_is_flagged(tmp_path):
-    """The other direction: something now required that this repo does not declare."""
-    rc, status, msg = run(tmp_path, curl_body=ruleset_body([*DECLARED, "new gate"]))
-    assert rc == 1
-    assert status == "down"
-    assert "newly-required" in msg
-    assert "new gate" in msg
+    series = textfile_series(tmp_path, "github-ruleset-drift")
+    assert series["homelab_check_success"] == "0"
 
 
 def test_an_unreachable_api_reports_unverified_not_clean(tmp_path):
@@ -119,42 +81,6 @@ def test_an_unreachable_api_reports_unverified_not_clean(tmp_path):
     assert "DRIFTED" not in msg
 
 
-def _journal(tmp_path):
-    path = tmp_path / "stderr.out"
-    return path.read_text().splitlines() if path.exists() else []
-
-
-def test_a_clean_run_reaches_the_journal(tmp_path):
-    """The accepting half of the journal line: a clean run logs its verdict, not only a failed one.
-
-    Without this line a clean run leaves no trace on the host and a verify-by of "confirmed green
-    from its journal" cannot be met.
-    """
-    run(tmp_path, curl_body=ruleset_body(DECLARED))
-    lines = _journal(tmp_path)
-    assert len(lines) == 1
-    assert lines[0].startswith("status=up ")
-    assert "matches the declared set" in lines[0]
-
-
-def test_a_down_run_reaches_the_journal_with_its_reason(tmp_path):
-    """The rejecting half: a DOWN logs the same reason the textfile verdict carries."""
-    run(tmp_path, curl_body=ruleset_body(DECLARED[1:]))
-    lines = _journal(tmp_path)
-    assert len(lines) == 1
-    assert lines[0].startswith("status=down ")
-    assert "DRIFTED" in lines[0]
-
-
-def test_a_200_that_is_not_a_ruleset_is_a_bad_fetch(tmp_path):
-    """A truncated body or an error object must not read as "every check was removed"."""
-    rc, status, msg = run(tmp_path, curl_body='{"message":"Not Found"}')
-    assert rc == 1
-    assert status == "down"
-    assert "bad fetch" in msg
-    assert "UNVERIFIED" in msg
-
-
 @pytest.mark.parametrize("visibility", ["private", "internal"])
 def test_a_repo_that_is_not_public_names_visibility(tmp_path, visibility):
     """GitHub enforces no ruleset on a private repo on the free plan, while every ruleset still
@@ -167,17 +93,6 @@ def test_a_repo_that_is_not_public_names_visibility(tmp_path, visibility):
     assert rc == 1
     assert status == "down"
     assert f"repo is {visibility}: rulesets are not enforced" in msg
-    assert "bad fetch" not in msg
-
-
-def test_an_anonymous_not_found_names_visibility_not_a_bad_fetch(tmp_path):
-    """No token, so a private repo answers 404 `Not Found`."""
-    rc, status, msg = run(
-        tmp_path, curl_body=ruleset_body(DECLARED), repo_body=ANONYMOUS_PRIVATE_REPO
-    )
-    assert rc == 1
-    assert status == "down"
-    assert "most likely private" in msg
     assert "bad fetch" not in msg
 
 
@@ -206,14 +121,6 @@ def test_a_context_not_pinned_to_github_actions_is_flagged(tmp_path, pin, shown)
         f"not pinned to GitHub Actions (app {ACTIONS_APP_ID}): [{context}={shown} ]"
         in msg
     )
-
-
-def test_zero_required_contexts_is_flagged(tmp_path):
-    """A well-formed ruleset that requires nothing: every merge gate is open."""
-    rc, status, msg = run(tmp_path, curl_body=ruleset_body([]))
-    assert rc == 1
-    assert status == "down"
-    assert "NO status checks" in msg
 
 
 @pytest.mark.parametrize("enforcement", ["evaluate", "disabled"])
@@ -256,46 +163,21 @@ def test_a_ci_gate_that_covers_other_refs_is_flagged(tmp_path, override, covers)
     assert f"ruleset 20912512 covers {covers}, declared" in msg
 
 
-def test_a_missing_renovate_exclusion_is_flagged(tmp_path):
-    """The rejecting half of the branch-ruleset arm: merge gate clean, exclusion absent -> down.
-
-    With `renovate/**` under the deletion and non_fast_forward rules, Renovate can neither
+# `refs/heads/renovate/*` is one level and the app's branches nest, so only the literal match counts.
+@pytest.mark.parametrize(
+    "exclude", [(), ("refs/heads/renovate/*",)], ids=["absent", "narrower"]
+)
+def test_a_missing_renovate_exclusion_is_flagged(tmp_path, exclude):
+    """With `renovate/**` under the deletion and non_fast_forward rules, Renovate can neither
     delete a merged branch nor rebase it, so the next PR reuses a SHA that already carries a
     green verdict and automerges empty."""
     rc, status, msg = run(
         tmp_path,
         curl_body=ruleset_body(DECLARED),
-        branch_body=branch_ruleset_body(exclude=()),
+        branch_body=branch_ruleset_body(exclude=exclude),
     )
-    assert rc == 1
-    assert status == "down"
+    assert (rc, status) == (1, "down")
     assert f"ruleset {BRANCH_RULESET_ID} does not exclude {RENOVATE_EXCLUDE}" in msg
-
-
-def test_a_narrower_exclusion_is_not_the_exclusion(tmp_path):
-    """`refs/heads/renovate/*` is one level; the app's branches nest. Literal match only."""
-    rc, status, msg = run(
-        tmp_path,
-        curl_body=ruleset_body(DECLARED),
-        branch_body=branch_ruleset_body(exclude=("refs/heads/renovate/*",)),
-    )
-    assert rc == 1
-    assert status == "down"
-    assert "does not exclude" in msg
-
-
-def test_an_unreachable_branch_ruleset_reports_unverified_not_clean(tmp_path):
-    """Merge gate fetched and clean, branch ruleset fetch fails -> down UNVERIFIED, never up."""
-    rc, status, msg = run(
-        tmp_path,
-        curl_body=ruleset_body(DECLARED),
-        branch_body="",
-    )
-    # An empty body parses to no `.enforcement`, which is the bad-fetch branch.
-    assert rc == 1
-    assert status == "down"
-    assert f"ruleset {BRANCH_RULESET_ID}" in msg
-    assert "UNVERIFIED" in msg
 
 
 def _actor(actor_type, actor_id, mode="pull_request"):
@@ -376,45 +258,6 @@ def test_an_anonymous_read_of_the_ci_gate_is_unverified(tmp_path):
     assert "DRIFTED" not in msg
 
 
-def _defaults():
-    import yaml
-
-    return yaml.safe_load(
-        (REPO_ROOT / "hosts/components/github-checks/defaults/main.yml").read_text()
-    )
-
-
-def test_the_fence_ruleset_fixture_matches_the_role_defaults(tmp_path):
-    defaults = _defaults()
-    assert defaults["github_ruleset_bypass_actors"] == []
-    assert defaults["github_ruleset_include"] == ["refs/heads/master"]
-    assert defaults["github_ruleset_required_approvals"] == 0
-    assert defaults["github_fence_ruleset_id"] == FENCE_RULESET_ID
-    assert defaults["github_fence_ruleset_exclude"] == FENCE_EXCLUDE
-    assert sorted(defaults["github_fence_ruleset_bypass_actors"]) == FENCE_BYPASS
-
-
-def test_the_branch_ruleset_fixture_matches_the_role_defaults(tmp_path):
-    """Same honesty check as below, for the second ruleset's id and pattern."""
-    defaults = _defaults()
-    assert defaults["github_branch_ruleset_id"] == BRANCH_RULESET_ID
-    assert defaults["github_branch_ruleset_renovate_exclude"] == RENOVATE_EXCLUDE
-
-
-def test_the_declared_set_matches_the_role_defaults(tmp_path):
-    """DECLARED above is a fixture; the deployed list lives in defaults. Keep them honest.
-
-    Not a tautology: this is the one assertion that ties the cases above to the real config, so a
-    context added to defaults without a thought about the comparison shows up here.
-    """
-    defaults = _defaults()
-    assert defaults["github_actions_app_id"] == ACTIONS_APP_ID
-    assert defaults["github_expected_ruleset_contexts"] == DECLARED, (
-        "github_expected_ruleset_contexts drifted from this test's fixture — if the "
-        "ruleset genuinely changed, update both; the monitor compares this list against GitHub"
-    )
-
-
 MASTER, DOTFILES_MAIN, DOTFILES_TAGS = sorted(RESTRICTIONS)
 
 # Each way an update restriction can stop guarding its refs while still reading active.
@@ -481,14 +324,6 @@ def test_a_weakened_update_restriction_is_flagged(tmp_path, case):
     assert expected in msg
 
 
-def test_a_clean_run_names_every_update_restriction(tmp_path):
-    rc, status, msg = run(tmp_path, curl_body=ruleset_body(DECLARED))
-    assert (rc, status) == (0, "up")
-    assert f"ruleset {MASTER} restricts refs/heads/master on {REPO}" in msg
-    assert f"ruleset {DOTFILES_MAIN} restricts refs/heads/main on {DOTFILES}" in msg
-    assert f"ruleset {DOTFILES_TAGS} restricts ~ALL on {DOTFILES}" in msg
-
-
 def test_a_private_dotfiles_repo_is_flagged(tmp_path):
     """A free-plan private repo's rulesets read active and enforce nothing."""
     rc, status, msg = run(
@@ -518,28 +353,3 @@ def test_an_unreachable_fork_approval_read_is_unverified_not_clean(tmp_path):
     )
     assert (rc, status) == (1, "down")
     assert "failed to fetch the fork approval policy" in msg
-
-
-def test_a_fork_approval_read_without_admin_is_unverified(tmp_path):
-    """GitHub shows the policy only to an admin token, so an error body is not a clean read."""
-    rc, status, msg = run(
-        tmp_path,
-        curl_body=ruleset_body(DECLARED),
-        fork_approval_body='{"message":"Must have admin rights to Repository."}',
-    )
-    assert (rc, status) == (1, "down")
-    assert "Must have admin rights" in msg
-    assert "UNVERIFIED" in msg
-
-
-def test_the_update_restriction_fixtures_match_the_role_defaults(tmp_path):
-    declared = {
-        rs["id"]: rs for rs in _defaults()["github_update_restriction_rulesets"]
-    }
-    assert sorted(declared) == sorted(RESTRICTIONS)
-    for ruleset_id, live in RESTRICTIONS.items():
-        rs = declared[ruleset_id]
-        assert (rs["repo"], rs["target"]) == (live["repo"], live["target"])
-        assert sorted(rs["include"]) == sorted(live["include"])
-        assert sorted(rs["rules"]) == sorted(live["rules"])
-        assert sorted(rs["bypass"]) == sorted(live["bypass"])

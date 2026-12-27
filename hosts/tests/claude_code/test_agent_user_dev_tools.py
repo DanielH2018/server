@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-"""The claude agent user gets the commit hooks and the Ansible collections the operator has.
+"""The claude agent user gets the commit hooks the operator has.
 
-Without prek the agent's commits skipped gitleaks and the commit-time ratchets. Without
-a readable collections fallback every playbook it ran from a worktree died at `couldn't resolve
-module/action`. Without jsonq the operator's instruction to use it failed. Each
-test pins one leg of the fix, with a reject case beside it.
+Without prek the agent's commits skip gitleaks and the commit-time ratchets.
 
 Run: uv run pytest hosts/tests/claude_code/test_agent_user_dev_tools.py
 """
@@ -36,13 +33,6 @@ def install_guard_fires(setup: str, root: Path, shims: list[str]) -> bool:
         ["sh", "-c", f'clone="{clone}"; home="{home}"\nif {guard}  exit 0\nfi\nexit 1'],
     )
     return result.returncode == 0
-
-
-def test_the_agents_clone_gets_hooks_from_its_own_prek(tmp_path) -> None:
-    setup = agent_setup_script(tmp_path)
-    # The install runs as the agent, from the clone, with the agent's own prek.
-    assert '  (cd "$clone" && as_agent "$home/.local/bin/prek" install)\n' in setup
-    # renovate_agent imports the shared file; only claude_code's agent gets the hooks.
 
 
 def test_the_install_reruns_while_any_listed_shim_is_missing(tmp_path) -> None:

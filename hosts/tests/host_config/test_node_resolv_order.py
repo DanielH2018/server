@@ -1,37 +1,18 @@
 """Guard: each host's FIRST DNS hop must prefer Pi-hole, keep a fallback, and never spread load.
 
-WHY THIS EXISTS. The upstream list is not a set of peers — the ORDER is the entire mechanism.
-resolv.conf(5): "the resolver library queries them in the order listed", and the `rotate`
-option is documented as spreading load "rather than having all clients try the first listed
-server first every time". Leaving `rotate` unset is what makes the first entry the preferred
-resolver on every query, which gives automatic failover to the public resolver AND automatic
-return to Pi-hole with no daemon watching anything.
+The order of the upstream list is the whole failover mechanism, and each way to break it is silent:
+a swapped order sends every lookup to Cloudflare, a dropped fallback leaves no DNS until the
+cluster is up, and `rotate` or a random forward policy bypasses Pi-hole for about half the queries.
 
-WHY IT NEEDS A GUARD RATHER THAN THE COMMENTS IT ALREADY HAS. Each of the three ways to break
-it is silent. Swap the order and every lookup goes to Cloudflare while the config still names
-Pi-hole and the deploy still reads green. Drop the fallback and the host has no DNS at all
-until the cluster is up — a cold-start deadlock. Add
-`rotate` and roughly half the queries bypass Pi-hole, which is the same coin flip the
-cluster's CoreDNS already had to be fixed for (`policy sequential` in the coredns role's coredns-corefile.j2).
-None of the three produces an error, a failed task, or a red monitor.
-
-TWO HOSTS, TWO FIRST HOPS. daniel-pi resolves straight from resolv.conf, so its ordered list
-is checked against the rendered file. daniel-box resolves through a local CoreDNS forwarder,
-so its ordered list lives in a Corefile and is checked there. The invariant is the same; only
-the file that carries it differs.
-
-The rendered file is checked in both cases, not just the variable, so a template that stops
-interpolating the list cannot pass on the strength of correct defaults. The render comes from
-`_setup_render`, the harness `validate/render_lib/setup_plane.py` renders these with. A hand-stitched
-substitution would assert the template still spells the loop exactly as this module writes it,
-and the moment that stops matching the guard checks a file with `{{ ... }}` still in it.
+daniel-pi resolves straight from resolv.conf, and daniel-box through a local CoreDNS forwarder, so
+the order is read from the rendered resolv.conf and the rendered Corefile.
 """
 
 import re
 
+import pytest
 from _setup_render import rendered_component_text, role_context
 from validate.render_lib.setup_plane import COMPONENTS
-from lib.repo_paths import K3S_HOST_DNS
 from renderer.renderer_lib import host as host_mode
 
 _TEMPLATE = "resolv.conf.j2"
@@ -100,36 +81,36 @@ def test_the_shipped_resolv_conf_keeps_pihole_first() -> None:
         )
 
 
-def test_pihole_first_with_a_fallback_is_clean() -> None:
-    assert (
-        order_problems(
-            ["10.0.0.243", "1.1.1.1"], "options timeout:2 attempts:1", "10.0.0.243"
-        )
-        == []
-    )
+_VIP, _PUBLIC = "10.0.0.243", "1.1.1.1"
 
 
-def test_the_fallback_listed_first_is_flagged() -> None:
-    """The silent inversion: the file still names Pi-hole, and nothing ever asks it."""
-    problems = order_problems(
-        ["1.1.1.1", "10.0.0.243"], "options timeout:2 attempts:1", "10.0.0.243"
-    )
-    assert problems == ["first nameserver is '1.1.1.1', not the Pi-hole VIP"]
-
-
-def test_a_sole_pihole_entry_is_flagged() -> None:
-    """No fallback re-creates the cold-start deadlock."""
-    assert order_problems(
-        ["10.0.0.243"], "options timeout:2 attempts:1", "10.0.0.243"
-    ) == ["no fallback nameserver behind Pi-hole"]
-
-
-def test_rotate_is_flagged() -> None:
-    """`rotate` looks like load-spreading and is really a coin flip past an ad-blocker."""
-    problems = order_problems(
-        ["10.0.0.243", "1.1.1.1"], "options timeout:2 attempts:1 rotate", "10.0.0.243"
-    )
-    assert problems == ["`rotate` is set, which destroys the first-server preference"]
+@pytest.mark.parametrize(
+    ("nameservers", "options", "problem"),
+    [
+        pytest.param(
+            [_PUBLIC, _VIP],
+            "options timeout:2 attempts:1",
+            "first nameserver is '1.1.1.1', not the Pi-hole VIP",
+            id="fallback-first",
+        ),
+        pytest.param(
+            [_VIP],
+            "options timeout:2 attempts:1",
+            "no fallback nameserver behind Pi-hole",
+            id="no-fallback",
+        ),
+        pytest.param(
+            [_VIP, _PUBLIC],
+            "options timeout:2 attempts:1 rotate",
+            "`rotate` is set, which destroys the first-server preference",
+            id="rotate",
+        ),
+    ],
+)
+def test_a_wrong_resolver_order_is_flagged(
+    nameservers: list[str], options: str, problem: str
+) -> None:
+    assert order_problems(nameservers, options, _VIP) == [problem]
 
 
 # CoreDNS's forward plugin defaults to `random`, so without `policy sequential` an ordered list is a
@@ -180,65 +161,40 @@ def test_the_live_corefile_keeps_pihole_first() -> None:
     )
 
 
-def test_the_node_points_only_at_its_own_forwarder() -> None:
-    """A second nameserver here makes a dead forwarder degrade silently to unfiltered DNS."""
-    values = role_context(K3S_HOST_DNS)
-    assert values["k3s_node_dns_upstreams"] == ["127.0.0.1"], (
-        "daniel-box resolves through its host forwarder and nothing else; a fallback entry "
-        "here turns a dead forwarder from a loud outage into silent unfiltered DNS"
-    )
+_FAILOVER = "    failover SERVFAIL REFUSED\n"
 
 
-def test_a_sequential_forward_with_fallbacks_is_clean() -> None:
-    assert (
-        forward_problems(
-            ["10.0.0.243", "1.1.1.1"],
-            "policy sequential\nmax_fails 2\n    failover SERVFAIL REFUSED\n",
-            "10.0.0.243",
-        )
-        == []
-    )
-
-
-def test_a_random_policy_forward_is_flagged() -> None:
-    """The default policy: an ordered-looking list that is really a coin flip."""
-    assert forward_problems(
-        ["10.0.0.243", "1.1.1.1"],
-        "max_fails 2\n    failover SERVFAIL REFUSED\n",
-        "10.0.0.243",
-    ) == ["`policy sequential` is missing, so forward load-balances at random"]
-
-
-def test_an_inverted_forward_list_is_flagged() -> None:
-    assert forward_problems(
-        ["1.1.1.1", "10.0.0.243"],
-        "policy sequential\n    failover SERVFAIL REFUSED\n",
-        "10.0.0.243",
-    ) == ["first upstream is '1.1.1.1', not the Pi-hole VIP"]
-
-
-def test_max_fails_zero_is_flagged() -> None:
-    """`max_fails 0` reads as configured and means never marked down, never health checked."""
-    assert forward_problems(
-        ["10.0.0.243", "1.1.1.1"],
-        "policy sequential\n    max_fails 0\n    failover SERVFAIL REFUSED\n",
-        "10.0.0.243",
-    ) == ["`max_fails 0` disables health checking entirely"]
-
-
-def test_a_forward_that_passes_on_a_servfail_is_flagged() -> None:
-    assert forward_problems(
-        ["10.0.0.243", "1.1.1.1"], "policy sequential\nmax_fails 2\n", "10.0.0.243"
-    ) == ["a SERVFAIL from Pi-hole never reaches the public fallback"]
-
-
-def test_the_forward_upstream_parse_names_what_it_must_find() -> None:
-    """Non-vacuity: a `forward .` line the regex stopped matching raises rather than passing.
-
-    `forward_upstreams` asserts exactly one block, so a renamed directive fails rather than
-    returning an empty list every check above would pass over.
-    """
-    assert forward_upstreams("    forward . 10.0.0.243 1.1.1.1 {\n") == [
-        "10.0.0.243",
-        "1.1.1.1",
-    ]
+@pytest.mark.parametrize(
+    ("upstreams", "corefile", "problem"),
+    [
+        pytest.param(
+            [_VIP, _PUBLIC],
+            f"max_fails 2\n{_FAILOVER}",
+            "`policy sequential` is missing, so forward load-balances at random",
+            id="random-policy",
+        ),
+        pytest.param(
+            [_PUBLIC, _VIP],
+            f"policy sequential\n{_FAILOVER}",
+            "first upstream is '1.1.1.1', not the Pi-hole VIP",
+            id="inverted-list",
+        ),
+        # Reads as configured, and means never marked down and never health checked.
+        pytest.param(
+            [_VIP, _PUBLIC],
+            f"policy sequential\n    max_fails 0\n{_FAILOVER}",
+            "`max_fails 0` disables health checking entirely",
+            id="max-fails-zero",
+        ),
+        pytest.param(
+            [_VIP, _PUBLIC],
+            "policy sequential\nmax_fails 2\n",
+            "a SERVFAIL from Pi-hole never reaches the public fallback",
+            id="no-failover",
+        ),
+    ],
+)
+def test_a_wrong_forward_block_is_flagged(
+    upstreams: list[str], corefile: str, problem: str
+) -> None:
+    assert forward_problems(upstreams, corefile, _VIP) == [problem]

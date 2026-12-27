@@ -4,43 +4,22 @@ Each test drives `main` through its seams, so it covers the config key as well a
 """
 
 import json
-from datetime import UTC, datetime
 
-import claude_triage_poll as poll
 import pytest
+from _triage_poll_world import falls, poll_once, reads, write_config
 
-T0 = datetime(2026, 10, 15, 18, 30, tzinfo=UTC).timestamp()
 ROUTES = '{"CrashLooping": "triage", "CrashLooping:docs": "triage"}'
-
-
-def _config(tmp_path, extra: str) -> str:
-    (tmp_path / "state" / "inbox").mkdir(parents=True)
-    path = tmp_path / "poll.cfg"
-    path.write_text(
-        f"STATE_DIR={tmp_path / 'state'}\nPOLL_MODE=armed\nPROM_URLS=http://loopback\n"
-        f"POLL_STREAK=1\nPOLL_ROUTES={ROUTES}\n" + extra
-    )
-    return str(path)
-
-
-def _poll(config: str, alerts: list[dict]) -> int:
-    def read(base, query, refusal_expected=False):
-        return alerts if query == poll.ALERTS_QUERY else [{"value": [T0, "86400"]}]
-
-    return poll.main(
-        ["claude_triage_poll.py"], config, read, lambda episode: None, lambda: T0
-    )
 
 
 def _queued_services(tmp_path, restart_services: str) -> set[str]:
     """The services whose crash loop queues an episode under `RESTART_SERVICES`."""
-    config = _config(tmp_path, f"RESTART_SERVICES={restart_services}\n")
-    falls = [
-        {"metric": {"alertname": "CrashLooping", "service": s}, "value": [T0, "1"]}
-        for s in ("docs", "sonarr", "unmapped")
-    ]
-    assert _poll(config, []) == 0  # the baseline
-    assert _poll(config, falls) == 0
+    restart = f"RESTART_SERVICES={restart_services}\n"
+    config = write_config(tmp_path, routes=ROUTES, extra=restart)
+    services = ("docs", "sonarr", "unmapped")
+    looping = [fall for s in services for fall in falls("CrashLooping", service=s)]
+    read = reads([], looping)
+    assert poll_once(config, read, []) == 0  # the baseline
+    assert poll_once(config, read, []) == 0
     inbox = tmp_path / "state" / "inbox"
     return {json.loads(p.read_text())["service"] for p in inbox.iterdir()}
 
@@ -59,4 +38,4 @@ def test_a_poll_that_cannot_read_the_restartable_services_fails(
 ) -> None:
     """An empty set would route a listed service again, so the poll stops and pages."""
     with pytest.raises(ValueError, match="RESTART_SERVICES"):
-        _poll(_config(tmp_path, extra), [])
+        poll_once(write_config(tmp_path, routes=ROUTES, extra=extra), reads([]), [])

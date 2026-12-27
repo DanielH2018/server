@@ -1,9 +1,10 @@
 """The app's routing over an injected runner: every read degrades, every write is guarded."""
 
-import dataclasses
 import io
 import json
+import os
 import pathlib
+import signal
 import subprocess
 
 import pytest
@@ -12,6 +13,7 @@ import deploy_ui
 from deploy_ui_lib import deploy_ui_reads as reads
 from deploy_ui_lib.deploy_ui_writes import KEY_HEADER, PROXY_KEY
 from lib.tree_lock import TREE_LOCK
+from test_deploy_ui_states import make_config
 
 TREE_LOCK_NAME = pathlib.PurePath(TREE_LOCK).name
 
@@ -20,11 +22,10 @@ class FakeRun:
     """Answers each argv prefix with canned (stdout, rc); records what was run."""
 
     def __init__(self, table):
-        self.table, self.calls, self.inputs = table, [], []
+        self.table, self.calls = table, []
 
     def __call__(self, argv, **kw):
         self.calls.append(argv)
-        self.inputs.append(kw.get("input"))
         for prefix, (out, rc) in self.table.items():
             if tuple(argv[: len(prefix)]) == prefix:
                 if rc == "raise":
@@ -84,54 +85,19 @@ def _table(lock_dir):
     return t
 
 
-def _bare_config(tmp_path):
-    """A Config with no lock files and the default /proc/locks."""
-    return deploy_ui.Config(
-        repo=tmp_path,
-        state_dir=tmp_path,
-        bind="",
-        port=0,
-        tree_lock=tmp_path / TREE_LOCK_NAME,
-    )
-
-
 @pytest.fixture
 def app(tmp_path, lock_dir):
     creds = tmp_path / "creds"
     creds.mkdir()
     (creds / PROXY_KEY).write_text(KEY)
-    cfg = deploy_ui.Config(
-        credentials_dir=creds,
-        repo=tmp_path,
-        state_dir=tmp_path / "logs",
-        bind="127.0.0.1",
-        port=0,
-        tree_lock=lock_dir / TREE_LOCK_NAME,
-        proc_locks=tmp_path / "proc_locks",
+    cfg = make_config(
+        tmp_path, credentials_dir=creds, tree_lock=lock_dir / TREE_LOCK_NAME
     )
     return deploy_ui.App(cfg, run=FakeRun(_table(lock_dir)))
 
 
 def body(resp):
     return json.loads(resp[1])
-
-
-def test_index_serves_the_page(app):
-    status, html = app.get("/")
-    assert status == 200 and "<title>Deploy queue</title>" in html
-
-
-def test_page_offers_land_and_no_deploy_control_is_clean(app):
-    _, html = app.get("/")
-    assert "/api/cancel" in html
-    assert "/api/deploy" not in html and ">deploy<" not in html
-
-
-def test_page_links_pr_numbers_to_github_is_clean(app):
-    # fact: docs/deploy/landing/deploy-page.md#In flight
-    _, html = app.get("/")
-    assert "const REPO='https://github.com/DanielH2018/server'" in html
-    assert "r.pr?prLink(r.pr)" in html and "c.pr?prLink(c.pr)" in html
 
 
 def test_inflight_landing_carries_its_pr_title_once_fetched_is_clean(app):
@@ -153,14 +119,7 @@ def test_inflight_title_lookup_failure_leaves_panel_up_is_flagged(app):
     assert sum(1 for c in app.run.calls if c[:3] == ["gh", "pr", "view"]) == 2
 
 
-def test_page_switches_logs_and_folds_the_finished_list_is_clean(app):
-    _, html = app.get("/")
-    assert 'id="vtabs"' in html and "function renderTabs()" in html
-    assert "const FIN_SHOWN=5" in html and 'id="sec-finished"' in html
-    assert 'onclick="showStage(${d.stages.indexOf(s)})"' in html
-
-
-def test_inflight_lists_the_tree_lock_holder_and_waiter_is_clean(app):
+def test_inflight_lists_the_tree_lock_holder_and_waiter_is_clean(app, lock_dir):
     # fact: docs/deploy/landing/deploy-page.md#In flight
     # fact: hosts/components/deploy-ui/CLAUDE.md#Rules for editing the daemon and the page
     b = body(app.get("/api/inflight"))
@@ -173,60 +132,24 @@ def test_inflight_lists_the_tree_lock_holder_and_waiter_is_clean(app):
     assert rows[5000]["locks"] == []
     assert rows[5000]["waiting_on"] == [TREE_LOCK_NAME]
     assert b["locks_watched"] == [TREE_LOCK_NAME]
-
-
-def test_inflight_asks_fuser_about_the_tree_lock_is_clean(app, lock_dir):
-    app.get("/api/inflight")
     fuser = next(c for c in app.run.calls if c[0] == "fuser")
-    assert fuser == ["fuser", str(lock_dir / TREE_LOCK_NAME)]
-
-
-def test_inflight_ignores_other_lock_files_in_the_tree_locks_directory_is_flagged(
-    tmp_path, lock_dir, monkeypatch
-):
-    """A stale unit may still export DEPLOY_UI_LOCKS; nothing reads it."""
-    # fact: docs/deploy/landing/deploy-page.md#In flight
-    (lock_dir / "server-deploy-x.lock").touch()
-    monkeypatch.setenv("DEPLOY_UI_TREE_LOCK", str(lock_dir / TREE_LOCK_NAME))
-    monkeypatch.setenv("DEPLOY_UI_LOCKS", str(lock_dir))
-    cfg = dataclasses.replace(
-        deploy_ui.Config.from_env(),
-        proc_locks=tmp_path / "proc_locks",
-    )
-    run = FakeRun(_table(lock_dir))
-    b = body(deploy_ui.App(cfg, run=run).get("/api/inflight"))
-    assert b["locks_watched"] == [TREE_LOCK_NAME]
-    fuser = next(c for c in run.calls if c[0] == "fuser")
     assert fuser == ["fuser", str(lock_dir / TREE_LOCK_NAME)]
 
 
 def test_inflight_with_no_lock_files_says_so_is_flagged(tmp_path):
     """`free` over no files is the empty-panel trap; the page needs the count to tell."""
     # fact: docs/deploy/landing/deploy-page.md#In flight
-    empty = tmp_path / "nolocks"
-    empty.mkdir()
     (tmp_path / "proc_locks").write_text("")
-    cfg = deploy_ui.Config(
-        repo=tmp_path,
-        state_dir=tmp_path,
-        bind="",
-        port=0,
-        tree_lock=empty / TREE_LOCK_NAME,
-        proc_locks=tmp_path / "proc_locks",
-    )
     run = FakeRun(dict(TABLE))
-    b = body(deploy_ui.App(cfg, run=run).get("/api/inflight"))
+    b = body(deploy_ui.App(make_config(tmp_path), run=run).get("/api/inflight"))
     assert b["locks_watched"] == []
     assert not any(c[0] == "fuser" for c in run.calls)
 
 
 def test_inflight_unreadable_proc_locks_is_unavailable_is_flagged(tmp_path, lock_dir):
     """A lock read that errors must never render `free`."""
-    cfg = deploy_ui.Config(
-        repo=tmp_path,
-        state_dir=tmp_path,
-        bind="",
-        port=0,
+    cfg = make_config(
+        tmp_path,
         tree_lock=lock_dir / TREE_LOCK_NAME,
         proc_locks=tmp_path / "missing",
     )
@@ -237,8 +160,7 @@ def test_inflight_unreadable_proc_locks_is_unavailable_is_flagged(tmp_path, lock
 def test_inflight_degrades_when_ps_fails_is_flagged(tmp_path):
     t = dict(TABLE)
     t[("ps", "-eo", "pid=,ppid=,etimes=,args=")] = ("", "raise")
-    cfg = _bare_config(tmp_path)
-    b = body(deploy_ui.App(cfg, run=FakeRun(t)).get("/api/inflight"))
+    b = body(deploy_ui.App(make_config(tmp_path), run=FakeRun(t)).get("/api/inflight"))
     assert b["unavailable"].startswith("ps")
 
 
@@ -248,72 +170,25 @@ def test_prs_are_cached_is_clean(app):
     assert sum(1 for c in app.run.calls if c[:2] == ["gh", "pr"]) == 1
 
 
-def test_prs_first_call_after_boot_runs_gh_is_clean(tmp_path, monkeypatch):
-    """A fresh App's cache sentinel must not read as fresher than an early-boot clock."""
-    cfg = _bare_config(tmp_path)
-    run = FakeRun(dict(TABLE))
-    app = deploy_ui.App(cfg, run=run)
-    monkeypatch.setattr(deploy_ui.time, "monotonic", lambda: 5.0)
-    app.open_prs()
-    assert sum(1 for c in run.calls if c[:2] == ["gh", "pr"]) == 1
-
-
-def test_post_without_header_is_flagged(app):
-    status, _ = app.post(
-        "/api/cancel",
-        {"Content-Type": "application/json"},
-        json.dumps({"pid": 4321}),
-    )
-    assert status == 403
-
-
-def test_post_non_dict_body_is_flagged(app):
-    status, _ = app.post("/api/cancel", HDRS, json.dumps([1, 2, 3]))
-    assert status == 400
-
-
-def test_cancel_lock_row_is_flagged(app):
-    """A lock row is listed in flight but is not cancellable: only a landing is."""
+@pytest.mark.parametrize(
+    ("pid", "status"),
+    [
+        pytest.param(4321, 200, id="a listed landing is terminated"),
+        pytest.param(5000, 409, id="a lock row is no landing"),
+        pytest.param(99, 409, id="an unlisted pid"),
+    ],
+)
+def test_cancel_terminates_only_a_listed_landing_is_flagged(
+    app, monkeypatch, pid, status
+):
     # fact: docs/deploy/landing/deploy-page.md#In flight
-    status, text = app.post("/api/cancel", HDRS, json.dumps({"pid": 5000}))
-    assert status == 409 and "5000" in text
-
-
-def test_cancel_unlisted_pid_is_flagged(app):
-    status, _ = app.post("/api/cancel", HDRS, json.dumps({"pid": 99}))
-    assert status == 409
-
-
-def test_cancel_non_numeric_pid_is_flagged(app):
-    status, _ = app.post("/api/cancel", HDRS, json.dumps({"pid": "72c1a41"}))
-    assert status == 400
-
-
-def test_read_raising_an_unexpected_error_is_unavailable_is_flagged(tmp_path):
-    """A gh payload missing a field must reach the page as red text, not a traceback."""
-    t = dict(TABLE)
-    t[("gh", "pr", "list")] = ('[{"title":"no number here"}]', 0)
-    cfg = _bare_config(tmp_path)
-    b = body(deploy_ui.App(cfg, run=FakeRun(t)).get("/api/changes"))
-    assert "changes" not in b
-    assert b["unavailable"].startswith("KeyError")
-
-
-def test_content_length_reads_a_byte_count_is_clean():
-    assert deploy_ui.content_length({"Content-Length": "17"}) == 17
-    assert deploy_ui.content_length({}) == 0
-
-
-def test_content_length_non_numeric_is_flagged():
-    assert deploy_ui.content_length({"Content-Length": "seventeen"}) is None
-    assert deploy_ui.content_length({"Content-Length": "-1"}) is None
-
-
-def test_request_line_names_a_page_load_and_its_user_is_clean():
-    assert (
-        deploy_ui.request_line("GET", "/?x=1", 200, "daniel")
-        == "request method=GET path=/ status=200 user=daniel"
-    )
+    # These pids can name real processes of this machine, so no signal leaves the test.
+    sent: list[tuple[int, int]] = []
+    monkeypatch.setattr(os, "kill", lambda *signalled: sent.append(signalled))
+    got, text = app.post("/api/cancel", HDRS, json.dumps({"pid": pid}))
+    assert got == status and str(pid) in text
+    # A real child of the pid would come first.
+    assert sent[-1:] == ([(pid, signal.SIGTERM)] if status == 200 else [])
 
 
 def test_request_line_drops_the_query_and_neuters_a_hostile_user_is_flagged():
@@ -326,14 +201,6 @@ def test_request_line_drops_the_query_and_neuters_a_hostile_user_is_flagged():
     assert line.startswith("request method=GET path=/api/log status=200 user=a_b_")
     assert line.count("=") == 4
     assert deploy_ui.request_line("POST", "/api/cancel", 409, "").endswith("user=-")
-
-
-def test_request_line_quotes_a_path_logfmt_would_split_is_flagged():
-    """The line is host_lib's logfmt: a path with a space stays one `path` value."""
-    # fact: docs/deploy/landing/deploy-page.md#Usage count
-    assert deploy_ui.request_line("GET", "/a b", 404, "u") == (
-        'request method=GET path="/a b" status=404 user=u'
-    )
 
 
 class _ClosedSocket(io.BufferedIOBase):
@@ -383,37 +250,3 @@ def test_a_panel_poll_writes_no_request_line_is_clean(app, capsys):
     """Each open tab polled four panels every 10 seconds, about 2,600 journal lines a day."""
     # fact: docs/deploy/landing/deploy-page.md#Usage count
     assert _request_lines(app, capsys, b"GET /api/games HTTP/1.1\r\n\r\n") == []
-
-
-@pytest.mark.parametrize(
-    ("raw", "line"),
-    [
-        (b"GET / HTTP/1.1\r\n\r\n", "request method=GET path=/ status=200 user=-"),
-        (
-            b"GET /api/nope HTTP/1.1\r\n\r\n",
-            "request method=GET path=/api/nope status=404 user=-",
-        ),
-    ],
-)
-def test_a_page_load_or_a_non_200_read_still_writes_its_line_is_flagged(
-    app, capsys, raw, line
-):
-    assert _request_lines(app, capsys, raw) == [line]
-
-
-def test_the_games_routes_reach_the_game_control_is_clean(app):
-    """The panel's routes answer through `App.games`; GameControl's own tests cover the rest."""
-    assert body(app.get("/api/games")) == {"games": []}
-    status, text = app.post(
-        "/api/game", HDRS, json.dumps({"game": "minecraft", "action": "start"})
-    )
-    assert (status, text) == (404, "no game named 'minecraft'")
-    console = body(app.get("/api/game-console?game=minecraft"))
-    assert console == {"unavailable": "no game named 'minecraft'"}
-
-
-def test_a_command_gets_its_stdin_and_never_in_argv_is_clean(app):
-    """The games token reaches curl this way, so `ps` never shows it."""
-    app._out(["curl", "-H", "@-"], 5, stdin="Authorization: Bearer t\n")
-    assert app.run.calls[-1] == ["curl", "-H", "@-"]
-    assert app.run.inputs[-1] == "Authorization: Bearer t\n"

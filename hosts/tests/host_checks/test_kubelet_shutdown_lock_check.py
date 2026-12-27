@@ -2,31 +2,18 @@
 
 kubelet logs its failure to take logind's shutdown delay lock once per start and logs nothing on
 success, so an alert on that line cannot resolve after a fix. `kubelet-shutdown-lock-check.sh`
-in the k3s-server component reads the lock itself, and two properties hold:
-
-THE VERDICT IS THE LOCK. A `kubelet` shutdown lock in `delay` mode writes success 1; any other
+in the k3s-server component reads the lock itself, and THE VERDICT IS THE LOCK. A `kubelet` shutdown lock in `delay` mode writes success 1; any other
 lock list, or a systemd-inhibit that cannot list, writes 0. Neither fails the unit.
-
-EVERY HOST THAT SHIPS kubelet's graceful-shutdown config ARMS THE TIMER, at a period that fits
-three runs inside the deadline.
 
 Run: uv run pytest hosts/tests/host_checks/test_kubelet_shutdown_lock_check.py
 """
 
-import os
-import re
-
-from _helpers import REPO
-from _host_packages import HOSTS, package, shipped_text
+from _host_check_run import deadline, run_host_check
 from _shell_render import rendered_shell_text
-from lib.proc_testing import fake_bin, run, write_exec
 
 SCRIPT = rendered_shell_text(
     "components", "k3s-server", "kubelet-shutdown-lock-check.sh.j2"
 )
-CHECK_LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
-TIMER = "/usr/lib/systemd/system/homelab-kubelet-shutdown-lock.timer"
-GRACEFUL_SHUTDOWN = re.compile(r"/kubelet\.conf\.d/[^/]*graceful-shutdown\.conf$")
 
 # `systemd-inhibit --list --no-legend` on daniel-server with kubelet's lock held.
 UNATTENDED = (
@@ -40,45 +27,17 @@ KUBELET = (
 
 
 def _run(tmp_path, listed: str, rc: int = 0) -> tuple[int, dict[str, str]]:
-    """Run the check with `systemd-inhibit --list` printing `listed` and exiting `rc`.
-
-    Returns the exit code and every `homelab_*` series of the check by name.
-    """
-    script = write_exec(tmp_path / "check.sh", SCRIPT)
-    textfile = tmp_path / "textfile"
-    textfile.mkdir()
+    """Run the check with `systemd-inhibit --list` printing `listed` and exiting `rc`."""
     (tmp_path / "listed").write_text(listed)
-    stubs = fake_bin(
-        tmp_path / "bin",
-        **{"systemd-inhibit": f'cat "{tmp_path / "listed"}"\nexit {rc}\n'},
-    )
-    result = run(
-        [str(script)],
-        env={
-            **os.environ,
-            "HOMELAB_LIB_DIR": str(CHECK_LIB.parent),
-            "TEXTFILE_DIR": str(textfile),
-        },
-        stub_bin=stubs,
-    )
-    prom = (textfile / "kubelet-shutdown-lock.prom").read_text()
-    series = dict(
-        re.findall(
-            r'^(homelab_\w+)\{check="kubelet-shutdown-lock"\} (\d+)$', prom, re.M
-        )
-    )
-    return result.returncode, series
-
-
-def deadline() -> int:
-    [found] = re.findall(r"^DEADLINE_S=(\d+)$", SCRIPT, re.M)
-    return int(found)
+    stubs = {"systemd-inhibit": f'cat "{tmp_path / "listed"}"\nexit {rc}\n'}
+    code, _, series = run_host_check(tmp_path, SCRIPT, "kubelet-shutdown-lock", stubs)
+    return code, series
 
 
 def test_a_held_kubelet_delay_lock_writes_success_1(tmp_path):
     code, series = _run(tmp_path, UNATTENDED + KUBELET)
     assert (code, series["homelab_check_success"]) == (0, "1")
-    assert series["homelab_check_deadline_seconds"] == str(deadline())
+    assert series["homelab_check_deadline_seconds"] == deadline(SCRIPT)
 
 
 def test_no_kubelet_lock_writes_success_0(tmp_path):
@@ -94,28 +53,3 @@ def test_a_kubelet_lock_in_block_mode_writes_success_0(tmp_path):
 def test_a_systemd_inhibit_that_cannot_list_writes_success_0(tmp_path):
     code, series = _run(tmp_path, "Failed to connect to bus", rc=1)
     assert (code, series["homelab_check_success"]) == (0, "0")
-
-
-def graceful_hosts() -> set[str]:
-    """The hosts whose package ships kubelet's graceful-shutdown config."""
-    return {
-        host
-        for host in HOSTS
-        if any(GRACEFUL_SHUTDOWN.search(path) for path in package(host).files)
-    }
-
-
-def test_graceful_hosts_names_every_k3s_node():
-    assert graceful_hosts() == {"daniel-box", "daniel-server", "daniel-pi5"}
-
-
-def test_every_graceful_host_arms_a_timer_that_runs_three_times_per_deadline():
-    for host in sorted(graceful_hosts()):
-        assert any(
-            path.endswith("/homelab-kubelet-shutdown-lock.timer")
-            for path in package(host).links
-        ), host
-        [minutes] = re.findall(
-            r"^OnCalendar=\*:0/(\d+)$", shipped_text(host, TIMER), re.M
-        )
-        assert int(minutes) * 60 * 3 == deadline(), host

@@ -9,6 +9,7 @@ Run: uv run pytest hosts/components/renovate-agent/tests/test_renovate_floor.py
 
 import pytest
 import renovate_floor as floor
+from _landing_world import soak
 from ci_verdict import parse_commit_statuses
 from _helpers import REPO
 from deploy_tools.land_lib import policy
@@ -103,103 +104,33 @@ def test_a_change_that_is_not_digest_only_is_flagged(entry):
     assert floor.floor_hits([entry], FLOOR) != []
 
 
-def test_a_branch_only_renovate_pushed_to_passes():
-    events = [
-        {
-            "activity_type": "force_push",
-            "actor": {"login": "renovate[bot]"},
-            "after": HEAD,
-        },
-        {"activity_type": "branch_creation", "actor": {"login": "renovate[bot]"}},
-        {"activity_type": "push", "actor": {"login": "DanielH2018"}},
-    ]
-    assert floor.pusher_problem(events, HEAD) == ""
+def _event(kind: str, login: str, after: str = HEAD) -> dict:
+    return {"activity_type": kind, "actor": {"login": login}, "after": after}
+
+
+CREATED = {"activity_type": "branch_creation", "actor": {"login": "renovate[bot]"}}
 
 
 @pytest.mark.parametrize(
     "events, names",
     [
-        (
-            [
-                {
-                    "activity_type": "push",
-                    "actor": {"login": "DanielClaudeBot"},
-                    "after": HEAD,
-                },
-                {
-                    "activity_type": "branch_creation",
-                    "actor": {"login": "renovate[bot]"},
-                },
-            ],
-            "DanielClaudeBot pushed",
-        ),
-        (
-            [
-                {
-                    "activity_type": "push",
-                    "actor": {"login": "renovate[bot]"},
-                    "after": HEAD,
-                }
-            ],
-            "no branch creation",
-        ),
-        (
-            [
-                {
-                    "activity_type": "push",
-                    "actor": {"login": "renovate[bot]"},
-                    "after": "d" * 40,
-                },
-                {
-                    "activity_type": "branch_creation",
-                    "actor": {"login": "renovate[bot]"},
-                },
-            ],
-            "not the head",
-        ),
+        ([_event("push", "DanielClaudeBot"), CREATED], "DanielClaudeBot pushed"),
+        ([_event("push", "renovate[bot]")], "no branch creation"),
+        ([_event("push", "renovate[bot]", "d" * 40), CREATED], "not the head"),
     ],
 )
 def test_a_branch_anyone_else_touched_is_flagged(events, names):
     assert names in floor.pusher_problem(events, HEAD)
 
 
-def test_renovates_own_passed_soak_and_no_soak_both_pass():
-    soak = {"context": floor.SOAK_CONTEXT, "creator": {"login": "renovate[bot]"}}
-    assert (
-        floor.soak_problem(parse_commit_statuses([{**soak, "state": "success"}])) == ""
-    )
-    other = parse_commit_statuses([{"context": "ci/tested-tree", "state": "failure"}])
-    assert floor.soak_problem(other) == ""
-
-
 @pytest.mark.parametrize(
     "statuses, names",
     [
         (
-            [
-                {
-                    "context": floor.SOAK_CONTEXT,
-                    "state": "success",
-                    "creator": {"login": "DanielClaudeBot"},
-                },
-                {
-                    "context": floor.SOAK_CONTEXT,
-                    "state": "pending",
-                    "creator": {"login": "renovate[bot]"},
-                },
-            ],
+            [soak("success", "DanielClaudeBot"), soak("pending")],
             "posted by DanielClaudeBot",
         ),
-        (
-            [
-                {
-                    "context": floor.SOAK_CONTEXT,
-                    "state": "pending",
-                    "creator": {"login": "renovate[bot]"},
-                }
-            ],
-            "has not passed",
-        ),
+        ([soak("pending")], "has not passed"),
     ],
 )
 def test_a_soak_status_that_is_not_renovates_success_is_flagged(statuses, names):
@@ -237,9 +168,13 @@ def unclassified(roots: set[str]) -> list[str]:
     )
 
 
-def test_every_top_level_entry_is_on_the_floor_or_classified():
+def _tracked() -> list[str]:
     listed = run(["git", "ls-files", "-z"], cwd=REPO, check=True).stdout
-    roots = {path.split("/", 1)[0] for path in listed.split("\0") if path}
+    return [path for path in listed.split("\0") if path]
+
+
+def test_every_top_level_entry_is_on_the_floor_or_classified():
+    roots = {path.split("/", 1)[0] for path in _tracked()}
     for member in ("hosts", "scripts", "uv.lock", "k8s", "docs"):
         assert member in roots, f"{member} is gone from the tracked tree"
     assert unclassified(roots) == []
@@ -247,11 +182,6 @@ def test_every_top_level_entry_is_on_the_floor_or_classified():
 
 def test_an_unclassified_root_entry_is_flagged():
     assert unclassified({"newtool.toml", "hosts", "docs"}) == ["newtool.toml"]
-
-
-def _tracked() -> list[str]:
-    listed = run(["git", "ls-files", "-z"], cwd=REPO, check=True).stdout
-    return [path for path in listed.split("\0") if path]
 
 
 def test_both_landers_read_the_floor_file_alike():

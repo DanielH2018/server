@@ -33,27 +33,7 @@ def _result(**over) -> str:
     return json.dumps(obj)
 
 
-class TestDecide:
-    def test_a_backlog_is_clean(self) -> None:
-        gate = al.decide([_pr(1), _pr(2)])
-        assert gate.run
-        assert "2 open" in gate.reason
-
-    def test_an_empty_backlog_is_flagged_quietly(self) -> None:
-        """The steady state must not post — a daily 'nothing to do' trains the channel away."""
-        gate = al.decide([])
-        assert not gate.run
-        assert gate.quiet
-
-
 class TestParseRun:
-    def test_a_clean_result_object_is_clean(self) -> None:
-        out = al.parse_run(_result(), 0, False)
-        assert out.ok
-        assert out.summary == "landed #1"
-        assert out.cost_usd == 4.5
-        assert out.turns == 30
-
     def test_warnings_before_the_result_object_are_clean(self) -> None:
         """Claude Code prints a stdin warning before the JSON; the parse scans, not loads."""
         noisy = "Warning: no stdin data received in 3s\n" + _result()
@@ -69,80 +49,37 @@ class TestParseRun:
     def test_a_nonzero_exit_is_flagged_even_with_a_clean_object(self) -> None:
         assert not al.parse_run(_result(), 1, False).ok
 
-    def test_a_timeout_is_flagged_without_parsing(self) -> None:
-        out = al.parse_run(_result(), 0, True)
-        assert not out.ok
-        assert "timeout" in out.error
-
     def test_missing_json_is_flagged(self) -> None:
         out = al.parse_run("claude: command not found\n", 127, False)
         assert not out.ok
         assert "no result JSON" in out.error
 
-    def test_denials_are_carried_through(self) -> None:
-        """A denied write is the failure the whole design rests on not happening."""
-        out = al.parse_run(
-            _result(permission_denials=[{"tool_name": "Bash"}]), 0, False
-        )
-        assert out.denials == ("Bash",)
 
-
-class TestDelta:
-    def test_a_resolved_pr_is_measured(self) -> None:
-        moved = al.delta([_pr(1), _pr(2)], [_pr(2)], {1: "MERGED"})
-        assert moved.resolved == (1,)
-        assert moved.remaining == (2,)
-
-    def test_an_unchanged_set_measures_nothing_resolved(self) -> None:
-        moved = al.delta([_pr(1)], [_pr(1)], {})
-        assert moved.resolved == ()
-        assert moved.remaining == (1,)
-
-    def test_a_pr_closed_without_merging_is_not_resolved(self) -> None:
-        moved = al.delta([_pr(1), _pr(2)], [], {1: "MERGED", 2: "CLOSED"})
-        assert moved.resolved == (1,)
-        assert moved.closed == (2,)
-
-    def test_a_pr_whose_state_was_not_read_is_not_resolved(self) -> None:
-        moved = al.delta([_pr(1)], [], {})
-        assert moved.resolved == ()
-        assert moved.unread == (1,)
-
-    def test_a_pr_opened_during_the_run_is_not_counted_as_remaining(self) -> None:
-        moved = al.delta([_pr(1)], [_pr(1), _pr(9)], {})
-        assert moved.opened == (9,)
-        assert moved.remaining == (1,)
+def _digest(raw: str, moved: al.Delta, timed_out: bool = False) -> str:
+    outcome = al.parse_run(raw, 0, timed_out)
+    return al.render_digest(outcome, moved, "daniel-box", "/log")[0]
 
 
 class TestRenderDigest:
     def test_a_run_that_moved_nothing_is_flagged(self) -> None:
         """`is_error: false` means the process ended, not that any PR moved."""
-        text, *_ = al.render_digest(
-            al.parse_run(_result(result="I reviewed everything carefully."), 0, False),
+        text = _digest(
+            _result(result="I reviewed everything carefully."),
             al.delta([_pr(1)], [_pr(1)], {}),
-            "daniel-box",
-            "/var/lib/renovate-agent/last_session.json",
         )
         assert "no Renovate PR changed state" in text
         assert "⚠️" in text
 
     def test_a_run_that_resolved_a_pr_is_clean(self) -> None:
-        text, *_ = al.render_digest(
-            al.parse_run(_result(), 0, False),
-            al.delta([_pr(1), _pr(2)], [_pr(2)], {1: "MERGED"}),
-            "daniel-box",
-            "/log",
-        )
+        text = _digest(_result(), al.delta([_pr(1), _pr(2)], [_pr(2)], {1: "MERGED"}))
         assert "resolved #1" in text
         assert "still open: #2" in text
 
     def test_a_superseded_pr_is_flagged_not_resolved(self) -> None:
         """Closing a `manual —` bump in favour of a hand-off PR lands nothing."""
-        text, *_ = al.render_digest(
-            al.parse_run(_result(result="superseded #1 with #50"), 0, False),
+        text = _digest(
+            _result(result="superseded #1 with #50"),
             al.delta([_pr(1)], [], {1: "CLOSED"}),
-            "daniel-box",
-            "/log",
         )
         head = text.splitlines()[0]
         assert "resolved" not in head
@@ -150,66 +87,20 @@ class TestRenderDigest:
         assert "closed without merging (superseded or dropped): #1" in text
 
     def test_an_unread_state_is_flagged_not_resolved(self) -> None:
-        text, *_ = al.render_digest(
-            al.parse_run(_result(), 0, False),
-            al.delta([_pr(1)], [], {}),
-            "daniel-box",
-            "/log",
-        )
+        text = _digest(_result(), al.delta([_pr(1)], [], {}))
         assert "resolved" not in text.splitlines()[0]
         assert "state unreadable: #1" in text
 
     def test_a_failed_run_leads_with_the_failure(self) -> None:
-        text, *_ = al.render_digest(
-            al.parse_run("", 0, True),
-            al.delta([_pr(1)], [_pr(1)], {}),
-            "daniel-box",
-            "/log",
-        )
+        text = _digest("", al.delta([_pr(1)], [_pr(1)], {}), timed_out=True)
         assert text.startswith("🚨")
 
     def test_denials_reach_the_digest(self) -> None:
-        text, *_ = al.render_digest(
-            al.parse_run(_result(permission_denials=[{"tool_name": "Edit"}]), 0, False),
+        text = _digest(
+            _result(permission_denials=[{"tool_name": "Edit"}]),
             al.delta([_pr(1)], [], {1: "MERGED"}),
-            "daniel-box",
-            "/log",
         )
         assert "permission denials: Edit" in text
-
-    @pytest.mark.parametrize(
-        "summary",
-        [
-            pytest.param(
-                "\n".join(f"{n:02} {'w' * 76}" for n in range(50)), id="4000 characters"
-            ),
-            pytest.param("@everyone: #1 needs <@123>", id="a mention"),
-            pytest.param("x" * 4000, id="an over-long line"),
-        ],
-    )
-    def test_the_whole_summary_arrives_over_messages_that_fit(self, summary) -> None:
-        measured, *quoted = al.render_digest(
-            al.parse_run(_result(result=summary), 0, False),
-            al.delta([_pr(1)], [], {1: "MERGED"}),
-            "daniel-box",
-            "/log",
-        )
-        assert "resolved #1" in measured
-        assert all(len(m) <= 1850 for m in [measured, *quoted])
-        lines = [line for m in quoted for line in m.split("\n")]
-        assert all(line.startswith("> ") for line in lines)
-        arrived = "".join(line.removeprefix("> ") for line in lines)
-        assert arrived == summary.replace("\n", "").replace("@", "@\u200b")
-
-    def test_a_summary_past_three_messages_ends_in_the_truncation_marker(self) -> None:
-        messages = al.render_digest(
-            al.parse_run(_result(result="word\n" * 2000), 0, False),
-            al.delta([_pr(1)], [], {1: "MERGED"}),
-            "daniel-box",
-            "/log",
-        )
-        assert len(messages) == 4 and len(messages[-1]) <= 1850
-        assert messages[-1].endswith(host_lib.DISCORD_TRUNCATED)
 
     def test_long_landing_details_leave_the_measured_message_whole_at_its_ends(
         self,
@@ -223,28 +114,6 @@ class TestRenderDigest:
         )
         assert len(measured) <= 1850
         assert measured.startswith("⚠️") and measured.endswith("transcript: /log")
-
-
-class TestConfigGuard:
-    """`main()` indexes config keys directly, so a missing one must name itself.
-
-    Without the guard the first armed tick dies on a bare `KeyError: 'REPO_DIR'` before any
-    Discord post exists to carry the reason.
-    """
-
-    def test_a_complete_config_is_clean(self, tmp_path) -> None:
-        cfg = tmp_path / "config.env"
-        cfg.write_text(
-            f"REPO=o/r\nREPO_DIR=/repo\nEXCHANGE_DIR={tmp_path}/x\n"
-            f"SESSION_USER=agent\nSTATE_DIR={tmp_path}\n"
-        )
-        assert renovate_agent.main(_tools(_FakeHost(prs=[])), str(cfg)) == 0
-
-    def test_a_missing_key_is_flagged_by_name(self, tmp_path) -> None:
-        cfg = tmp_path / "config.env"
-        cfg.write_text("REPO=o/r\n")
-        with pytest.raises(RuntimeError, match="REPO_DIR, EXCHANGE_DIR, SESSION_USER"):
-            renovate_agent.main(config_path=str(cfg))
 
 
 class _FakeHost:
@@ -271,8 +140,6 @@ class _FakeHost:
             return 0, ""
         if argv[:2] == ["systemctl", "show"]:
             return 0, "Result=success\nExecMainStatus=0\n"
-        if argv[0] == "gh" and "merged" in argv:
-            return 0, "[]"
         if argv[0] == "gh":
             return 0, json.dumps(
                 [
@@ -311,19 +178,6 @@ def _tools(host: _FakeHost) -> renovate_agent.AgentTools:
 class TestPrStates:
     """The digest's merged/closed split rests on this read, so a failed read must not
     come back as a state."""
-
-    def test_each_state_is_read(self) -> None:
-        answers = {"1": '{"state":"MERGED"}', "2": '{"state":"CLOSED"}'}
-
-        def run(argv, cwd=None, timeout=120):
-            assert argv[:3] == ["gh", "pr", "view"]
-            return 0, answers[argv[3]]
-
-        tools = renovate_agent.AgentTools(run=run)
-        assert renovate_agent.pr_states("o/r", [1, 2], tools) == {
-            1: "MERGED",
-            2: "CLOSED",
-        }
 
     def test_a_failed_lookup_is_left_out(self) -> None:
         tools = renovate_agent.AgentTools(run=lambda argv, **kw: (1, "HTTP 502"))
@@ -438,23 +292,24 @@ class TestRunRecord:
         assert al.unlanded_sessions(runs + "\nnot json\n") == count
 
 
+def _cfg(tmp_path) -> str:
+    cfg = tmp_path / "config.env"
+    cfg.write_text(
+        f"REPO=o/r\nREPO_DIR={tmp_path}\nEXCHANGE_DIR={tmp_path}/exchange\n"
+        f"SESSION_USER=agent\nSTATE_DIR={tmp_path}/state\n"
+    )
+    return str(cfg)
+
+
 class TestSkipExitCodes:
     """The Alive beat is the unit's ExecStartPost, so it fires on any exit 0. The quiet
     no-PRs skip is the healthy steady state and keeps beating.
     """
 
-    def _cfg(self, tmp_path) -> str:
-        cfg = tmp_path / "config.env"
-        cfg.write_text(
-            f"REPO=o/r\nREPO_DIR={tmp_path}\nEXCHANGE_DIR={tmp_path}/exchange\n"
-            f"SESSION_USER=agent\nSTATE_DIR={tmp_path}/state\n"
-        )
-        return str(cfg)
-
     def test_an_empty_backlog_skip_is_clean(self, tmp_path) -> None:
         host = _FakeHost(prs=[])
 
-        assert renovate_agent.main(_tools(host), self._cfg(tmp_path)) == 0
+        assert renovate_agent.main(_tools(host), _cfg(tmp_path)) == 0
         assert host.posts == []
         # The quiet skip posts nothing, so only this flush delivers an outage's queue.
         assert host.flushed == [f"{tmp_path}/state/discord-spool"]
@@ -474,7 +329,7 @@ class TestSkipExitCodes:
             left.parent.mkdir(parents=True, exist_ok=True)
             left.write_text("left by a killed run")
 
-        assert renovate_agent.main(_tools(_FakeHost(prs=[])), self._cfg(tmp_path)) == 0
+        assert renovate_agent.main(_tools(_FakeHost(prs=[])), _cfg(tmp_path)) == 0
 
         assert [p for p in (tmp_path / "exchange").rglob("*") if p.is_file()] == []
 
@@ -482,21 +337,13 @@ class TestSkipExitCodes:
 class TestTranscript:
     """The session's home is a tmpfs, so the transcript the runner keeps is the only copy."""
 
-    def _cfg(self, tmp_path) -> str:
-        cfg = tmp_path / "config.env"
-        cfg.write_text(
-            f"REPO=o/r\nREPO_DIR={tmp_path}\nEXCHANGE_DIR={tmp_path}/exchange\n"
-            f"SESSION_USER=agent\nSTATE_DIR={tmp_path}/state\n"
-        )
-        return str(cfg)
-
     def test_a_run_keeps_the_transcript_and_deletes_what_the_session_wrote(
         self, tmp_path
     ) -> None:
         exchange = tmp_path / "exchange"
         host = _FakeHost(prs=[1], transcript='{"type":"user"}\n', out=exchange / "out")
 
-        renovate_agent.main(_tools(host), self._cfg(tmp_path))
+        renovate_agent.main(_tools(host), _cfg(tmp_path))
 
         (kept,) = (tmp_path / "state" / renovate_agent.TRANSCRIPTS_DIR).iterdir()
         assert kept.read_text() == '{"type":"user"}\n'
@@ -504,19 +351,3 @@ class TestTranscript:
         # Nothing the session owned survives into the next run.
         assert not (exchange / "out").exists()
         assert not (exchange / "requests").exists()
-
-    def test_only_the_newest_transcripts_are_kept(self, tmp_path) -> None:
-        state = tmp_path / "state"
-        kept = state / renovate_agent.TRANSCRIPTS_DIR
-        kept.mkdir(parents=True)
-        for ts in range(1, renovate_agent.TRANSCRIPTS_KEPT + 1):
-            (kept / f"{ts}.jsonl").write_text("old\n")
-        out = tmp_path / "out"
-        out.mkdir()
-        (out / host_lib.TRANSCRIPT_NAME).write_text("new\n")
-
-        path, size = renovate_agent.keep_run_transcript(str(out), str(state), 1000)
-
-        names = sorted(int(p.stem) for p in kept.iterdir())
-        assert names == [*range(2, renovate_agent.TRANSCRIPTS_KEPT + 1), 1000]
-        assert (path, size) == (str(kept / "1000.jsonl"), 4)

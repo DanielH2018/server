@@ -1,4 +1,4 @@
-"""Readers behind the Games panel. Each parser gets an accept and a reject case."""
+"""Readers behind the Games panel."""
 
 import json
 
@@ -53,26 +53,14 @@ def test_load_games_reads_each_game_its_server_and_refusal_is_clean():
     assert (loaded[0].start_refused, loaded[1].start_refused) == ("issue #822", "")
 
 
-def test_load_games_entry_without_deployments_is_flagged():
-    with pytest.raises(ValueError, match="valheim"):
-        games.load_games('[{"name": "valheim", "deployments": []}]')
-
-
-def test_running_game_reports_each_deployment_and_its_pod_is_clean():
-    [row] = _rows(
-        [_deployment("valheim", 1, 1), _deployment("valheim-stats", 1, 1)],
-        [_pod("valheim"), _pod("valheim-stats")],
-    )
-    assert row["state"] == "running"
-    server = row["deployments"][0]
-    assert (server["desired"], server["ready"]) == (1, 1)
-    assert server["pods"][0]["restarts"] == 2
-    assert server["pods"][0]["started"] == 1794650400
-
-
 @pytest.mark.parametrize(
     ("deployments", "pods", "state"),
     [
+        (
+            [_deployment("valheim", 1, 1), _deployment("valheim-stats", 1, 1)],
+            [_pod("valheim"), _pod("valheim-stats")],
+            "running",
+        ),
         (
             [_deployment("valheim", 1), _deployment("valheim-stats", 1, 1)],
             [_pod("valheim", "Pending", ready=False), _pod("valheim-stats")],
@@ -90,32 +78,7 @@ def test_running_game_reports_each_deployment_and_its_pod_is_clean():
         ),
         ([_deployment("valheim", 0)], [], "missing"),
     ],
+    ids=["running", "starting", "stopping", "partial", "missing"],
 )
-def test_game_between_states_is_flagged(deployments, pods, state):
+def test_a_games_state_follows_its_replicas_and_pods(deployments, pods, state):
     assert _rows(deployments, pods)[0]["state"] == state
-
-
-def test_pod_of_another_app_is_not_counted_is_flagged():
-    [row] = _rows(
-        [_deployment("valheim", 0), _deployment("valheim-stats", 0)], [_pod("terraria")]
-    )
-    assert row["state"] == "stopped"
-
-
-def test_parse_console_merges_streams_newest_last_is_clean():
-    loki = {
-        "data": {
-            "result": [
-                {"values": [["3000000000", "c"], ["1000000000", "a"]]},
-                {"values": [["2000000000", "b"]]},
-            ]
-        }
-    }
-    assert games.parse_console(json.dumps(loki), 2) == [
-        {"ts": 2, "line": "b"},
-        {"ts": 3, "line": "c"},
-    ]
-
-
-def test_parse_console_without_results_is_empty_is_flagged():
-    assert games.parse_console('{"status":"success","data":{"result":[]}}', 10) == []

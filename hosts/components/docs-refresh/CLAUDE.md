@@ -36,5 +36,5 @@ landing merges (`hosts/components/docs-refresh/templates/docs-refresh.sh.j2:save
   on generator output. `docs/hosts/host-baseline-record.md`'s *The generated-docs refresh cron, in
   detail* has why, the `PUSH_STATUS` default and the `vale` exception.
 
-ENFORCED: hosts/lib/tests/components/test_docs_refresh_component.py, and the failure-path tests in
-hosts/tests/repo_crons/test_docs_refresh_*.py, which read the rendered script.
+ENFORCED: hosts/lib/tests/components/test_docs_refresh_component.py, and
+hosts/tests/repo_crons/test_docs_refresh_heartbeat.py, which runs the rendered script whole.

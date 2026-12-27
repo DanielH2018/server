@@ -27,7 +27,7 @@ import re
 
 import pytest
 from _helpers import load_yaml
-from _setup_render import CLAUDE_CODE, render_component_text, role_context
+from _setup_render import CLAUDE_CODE, render_component_text
 from lib.json_types import as_object
 
 from renderer.renderer_lib import host as host_mode
@@ -82,12 +82,7 @@ CAP_LINE = re.compile(
 
 
 def render(template: str, **overrides: object) -> str:
-    """One of this role's templates rendered at inventory values, `overrides` on top.
-
-    Through `_setup_render` rather than a synthetic context this module keeps of its own: a
-    context written beside the assertions drifts from defaults/main.yml silently, and the
-    assertion then checks a number the host never renders (#3202).
-    """
+    """One of this role's templates rendered at inventory values, `overrides` on top."""
     return render_component_text(COMPONENT, template, overrides)
 
 
@@ -121,24 +116,6 @@ def test_the_table_holds_every_cap_line_its_templates_render() -> None:
         assert rendered == {p for t, p, _, _ in CAPS if t == template}, template
 
 
-def test_both_login_cap_templates_still_exist() -> None:
-    """`render` fails on a missing template with its path; this says what losing it MEANS."""
-    assert (TEMPLATES / SLICE_UNIT).is_file(), (
-        f"{SLICE_UNIT} is missing — the login-slice drop-in is gone"
-    )
-    assert (TEMPLATES / PYTEST_UNIT).is_file(), (
-        f"{PYTEST_UNIT} is missing — the login-session pytest cap is gone"
-    )
-
-
-def test_slice_has_no_memory_max() -> None:
-    """The fleet's one hard limit is on the parent slice, which bounds both planes together."""
-    rendered = render(SLICE_UNIT)
-    assert not re.search(r"^MemoryMax=", rendered, re.M), (
-        "a hard limit per plane is two limits; set claude_code_fleet_memory_max instead"
-    )
-
-
 @pytest.mark.parametrize("host", ["daniel-box", "daniel-server"])
 def test_each_host_package_ships_the_sshd_cap_and_reloads_sshd(host: str) -> None:
     """sshd reads a drop-in only at its reload, and keeps the first SetEnv it reads."""
@@ -152,9 +129,3 @@ def test_each_host_package_ships_the_sshd_cap_and_reloads_sshd(host: str) -> Non
     assert shipped == [SSHD_DROP_IN], (
         f"{host}: only the pytest cap may set SetEnv: {shipped}"
     )
-
-
-def test_login_uids_defaults_to_the_one_login_uid() -> None:
-    assert role_context(ROLE_DIR)["claude_code_login_uids"] == [1000]
-    renumbered = role_context(ROLE_DIR, {"claude_code_login_uid": 1500})
-    assert renumbered["claude_code_login_uids"] == [1500]

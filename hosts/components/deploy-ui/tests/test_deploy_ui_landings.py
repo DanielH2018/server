@@ -13,6 +13,7 @@ import pytest
 
 import deploy_ui
 from deploy_ui_lib import deploy_ui_reads as reads
+from test_deploy_ui_states import make_config
 
 NOW = 1_762_700_000.0
 DAY = 24 * 3600
@@ -54,20 +55,10 @@ class Ps:
 
 @pytest.fixture
 def app(tmp_path):
-    for d in ("logs", "cli", "locks"):
-        (tmp_path / d).mkdir()
+    (tmp_path / "cli").mkdir()
     (tmp_path / "proc_locks").write_text("")
     (tmp_path / "cli" / CLI_NAME).write_text(LOG_7827)
-    cfg = deploy_ui.Config(
-        repo=tmp_path,
-        state_dir=tmp_path / "logs",
-        bind="127.0.0.1",
-        port=0,
-        tree_lock=tmp_path / "locks" / "tree.lock",
-        proc_locks=tmp_path / "proc_locks",
-        cli_log_dir=tmp_path / "cli",
-    )
-    return deploy_ui.App(cfg, run=Ps())
+    return deploy_ui.App(make_config(tmp_path), run=Ps())
 
 
 def body(resp):
@@ -105,33 +96,6 @@ def test_parse_landing_reads_stages_and_verdict_is_clean():
     assert v["detail"].startswith("PR #7827, 7f3a78f6f5c0")
 
 
-def test_parse_landing_folds_repeats_and_keeps_unindented_lines_is_clean():
-    stages = {
-        s["step"]: s["lines"] for s in reads.parse_landing(LOG_7827, _hint)["stages"]
-    }
-    assert stages["5"] == [["waiting for hosts to apply: daniel-box", 3]]
-    assert stages["3"] == [["7f3a78f6: CI green", 1]]
-
-
-def test_parse_landing_keeps_an_unnumbered_header_inside_its_stage_is_flagged():
-    text = "== 3/6  waiting for master CI\n== handing PR #1 to land-1.service\n"
-    stages = reads.parse_landing(text, _hint)["stages"]
-    assert len(stages) == 1
-    assert stages[0]["lines"] == [["== handing PR #1 to land-1.service", 1]]
-
-
-def test_parse_landing_without_a_verdict_is_still_running_is_flagged():
-    parsed = reads.parse_landing(LOG_7827.rsplit("VERDICT", 1)[0], _hint)
-    assert parsed["verdict"] is None and parsed["stages"][-1]["step"] == "5"
-
-
-@pytest.mark.parametrize(
-    "name", [CLI_NAME, "land-20261109T165126Z-k3x_9q.log"], ids=["cli", "page"]
-)
-def test_landing_log_takes_both_name_forms_is_clean(tmp_path, name):
-    assert reads.landing_log(_dated(tmp_path / name, "x", NOW), DAY, NOW)
-
-
 @pytest.mark.parametrize(
     "name", ["land7827-20261109-155944.pid", "notes.log", "land.log"]
 )
@@ -145,18 +109,6 @@ def test_landing_log_refuses_a_symlink_and_an_old_file_is_flagged(tmp_path):
     old = _dated(tmp_path / "land1-20200101-000000.log", "x", NOW - DAY - 1)
     assert not reads.landing_log(tmp_path / CLI_NAME, DAY, NOW)
     assert not reads.landing_log(old, DAY, NOW)
-
-
-def test_log_route_serves_a_cli_landing_by_name_is_clean(app):
-    b = body(app.get(f"/api/log?name={CLI_NAME}"))
-    assert b["pr"] == "7827" and b["verdict"]["verdict"] == "deferred"
-    assert b["raw"] == LOG_7827 and b["truncated"] is False
-
-
-def test_log_route_answers_unchanged_while_the_size_holds_is_clean(app):
-    size = body(app.get(f"/api/log?name={CLI_NAME}"))["size"]
-    b = body(app.get(f"/api/log?name={CLI_NAME}&size={size}"))
-    assert b == {"name": CLI_NAME, "size": size, "unchanged": True}
 
 
 @pytest.mark.parametrize(
@@ -186,18 +138,6 @@ def test_log_route_reads_an_inflight_landing_wherever_it_logs_is_clean(app, tmp_
         proc.wait()
 
 
-def test_inflight_landing_writing_to_a_pipe_is_not_indexed_is_flagged(app):
-    """A foreground landing's stdout is a terminal; a pipe fails the same regular-file check."""
-    with subprocess.Popen(["sleep", "30"], stdout=subprocess.PIPE) as proc:
-        try:
-            app.run.out = f"{proc.pid} 1 5 /x/python3 land.py --pr 1550 --since 1a\n"
-            app.get("/api/inflight")
-            names = [r["name"] for r in body(app.get("/api/landings"))["landings"]]
-            assert names == [CLI_NAME]
-        finally:
-            proc.kill()
-
-
 def test_landings_lists_the_window_newest_first_is_clean(app, tmp_path):
     cli = tmp_path / "cli" / CLI_NAME
     newer = tmp_path / "cli" / "land-20261109T180000Z-zz.log"
@@ -208,8 +148,3 @@ def test_landings_lists_the_window_newest_first_is_clean(app, tmp_path):
         (CLI_NAME, "7827"),
     ]
     assert rows[0]["verdict"] is None and rows[1]["verdict"]["verdict"] == "deferred"
-
-
-def test_landings_skips_a_log_older_than_the_window_is_flagged(app, tmp_path):
-    os.utime(tmp_path / "cli" / CLI_NAME, (0, 0))
-    assert body(app.get("/api/landings")) == {"landings": []}

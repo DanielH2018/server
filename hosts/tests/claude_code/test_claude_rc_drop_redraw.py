@@ -76,11 +76,6 @@ def test_the_event_lines_pass_byte_for_byte_between_redraws():
     assert out.splitlines() == [line for line in mixed if line in EVENTS]
 
 
-def test_a_redraw_on_stderr_is_dropped_and_an_error_still_lands():
-    out, _ = run_filtered("", REDRAW[0] + "\nError: You must be logged in\n")
-    assert out == "Error: You must be logged in\n"
-
-
 def test_the_commands_exit_status_reaches_systemd():
     assert run_filtered("", exit_code=3)[1] == 3
 

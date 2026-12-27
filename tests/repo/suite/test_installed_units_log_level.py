@@ -56,7 +56,8 @@ SYSLOG_LEVEL_ROW = Census(
         "on the default SyslogLevel=info loses every line it prints: a traceback reaches "
         "neither `journalctl -u`, /var/log/syslog nor Loki (#6160). Add `SyslogLevel=notice` "
         "to the unit's [Service], or put the unit in `allow` with the reason it may stay at "
-        "info. `k3s.service` is the installer's file, and `test_k3s_unit_logging.py` covers it."
+        "info. `k3s.service` is the installer's file, and `test_k3s_server_component.py` holds "
+        "its drop-in to a log file."
     ),
     files=_installed_units,
     offence=_unstored_level_offence,

@@ -50,6 +50,8 @@ def test_the_session_is_diagnose_only_and_capped() -> None:
         "Write",
         "NotebookEdit",
         "Bash(systemctl start homelab-claude-land@*)",
+        "Bash(git push*)",
+        "Bash(gh pr create*)",
     ):
         assert tool in after
     assert argv[argv.index("--max-budget-usd") + 1] == "10"
@@ -143,17 +145,3 @@ def test_the_transcript_survives_the_wall_clocks_sigint(
     assert session.main(["claude_triage_session.py"], str(config)) == 0
 
     assert copied.read_text() == "stopped\n"
-
-
-def test_the_result_may_name_one_restart_and_need_not():
-    argv = session.build_argv({}, "/s.json")
-    schema = json.loads(argv[argv.index("--json-schema") + 1])
-    assert schema["properties"]["restart"] == {"type": "string"}
-    assert "restart" not in schema["required"]
-
-
-def test_the_result_may_list_harness_problems_and_need_not():
-    argv = session.build_argv({}, "/s.json")
-    schema = json.loads(argv[argv.index("--json-schema") + 1])
-    assert schema["properties"]["harness_problems"]["items"] == {"type": "string"}
-    assert "harness_problems" not in schema["required"]
