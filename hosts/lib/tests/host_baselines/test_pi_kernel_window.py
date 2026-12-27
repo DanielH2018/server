@@ -95,27 +95,17 @@ def test_the_last_apt_file_to_set_kernel_removal_turns_it_off(package):
     assert last and last[1] == "false", setters[-1]
 
 
-def test_the_sunday_run_installs_only_what_the_unattended_upgrade_skips(package):
-    patterns = _blacklist(_text(package, KERNEL_WINDOW))
-    unit = _text(package, KERNEL_UNIT)
-    command = re.search(r"^ExecStart=/usr/bin/apt-get install (.+)$", unit, re.M)
-    assert command, unit
-    words = command[1].split()
-    targets = [
-        w
-        for i, w in enumerate(words)
-        if w[0] != "-" and (i == 0 or words[i - 1] != "-o")
-    ]
-    assert targets == ["linux-raspi"]
-    assert all(_blacklisted(patterns, t) for t in targets)
-    assert "--only-upgrade" in words
-
-
 def test_the_kernel_install_runs_on_sunday_and_holds_off_the_weekly_reboot(package):
     """A reboot in the middle of a kernel install can leave the Pi unable to boot."""
     unit = _text(package, KERNEL_UNIT)
     timer = _text(package, KERNEL_TIMER)
     assert "homelab-kernel-upgrade.timer" in package.enable_links()
+    # apt exits 0 for a package that is not installed, so a wrong target would fail no run.
+    assert re.search(
+        r"^ExecStart=/usr/bin/apt-get install --only-upgrade(?: -o \S+| -\S+)* linux-raspi$",
+        unit,
+        re.M,
+    )
     assert re.search(r"^Before=homelab-reboot\.service$", unit, re.M)
     assert not re.search(r"^TimeoutStartSec=", unit, re.M)
     assert not re.search(r"^\[Install\]", unit, re.M)

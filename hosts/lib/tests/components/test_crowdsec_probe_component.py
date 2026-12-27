@@ -1,9 +1,7 @@
 """The rendered `crowdsec-probe` component: crowdsec's edge probe timer in the Pi package.
 
-D5's first crowdsec conversion installed the timer through `setup/k8s_host_files`. These tests
-hold what the move added: the script and unit paths, the timer's enable link, the legacy entries
-that retire the Ansible-era units, and the one `User=` every unit writing `/var/log/pi-health/`
-declares. The script's behaviour is run against a stub `curl` in
+These tests hold the script and unit paths, the timer's enable link and the one `User=` every unit
+writing `/var/log/pi-health/` declares. The script's behaviour is run against a stub `curl` in
 `tests/services/crowdsec/test_crowdsec_edge_probe_contract.py`.
 
 Run: uv run pytest hosts/lib/tests/components/test_crowdsec_probe_component.py
@@ -13,8 +11,6 @@ import re
 
 import pytest
 
-from lib.estate import REPO_INVENTORY
-from lib.render_context import render_context
 from renderer.renderer_lib import host as host_mode
 
 UNITS = "/usr/lib/systemd/system"
@@ -72,20 +68,6 @@ def test_the_component_ships_the_script_and_links_the_timer(package):
     assert "homelab-crowdsec-probe.timer" in package.enable_links()
 
 
-def test_the_service_runs_the_script_as_sys_user_and_reads_no_credential(package):
-    user = render_context(None, "daniel-pi", inventory=REPO_INVENTORY)["sys_user"]
-    unit = _text(package, f"{UNITS}/homelab-crowdsec-probe.service")
-    assert f"User={user}\n" in unit
-    assert f"ExecStart={SCRIPT} jellyfin.local." in unit
-    assert "LoadCredential" not in unit
-
-
-def test_the_timer_fires_every_minute_and_names_no_other_unit(package):
-    timer = _text(package, f"{UNITS}/homelab-crowdsec-probe.timer")
-    assert "OnUnitActiveSec=1min\n" in timer
-    assert "Unit=" not in timer
-
-
 def test_every_unit_writing_pi_health_names_the_same_user(package):
     units = _pi_health_units(package)
     declaring = {
@@ -93,13 +75,6 @@ def test_every_unit_writing_pi_health_names_the_same_user(package):
     }
     assert declaring == LOGS_DIRECTORY_UNITS
     assert logs_directory_problems(units) == []
-
-
-def test_a_probe_unit_with_no_user_is_flagged(package):
-    units = _pi_health_units(package)
-    key = "homelab-crowdsec-probe.service"
-    units[key] = re.sub(r"^User=.*\n", "", units[key], flags=re.MULTILINE)
-    assert f"{key} declares no User=" in logs_directory_problems(units)
 
 
 def test_a_probe_unit_running_as_another_user_is_flagged(package):

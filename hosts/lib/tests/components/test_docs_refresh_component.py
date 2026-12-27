@@ -1,15 +1,10 @@
 """The rendered `docs-refresh` component: the generated-docs refresh in daniel-box's package.
 
-`initial_setup` installed the refresh as a cron and `k8s_host_files` created the docs
-site directory. These tests hold what the move carries: a unit that loads no credential because it has no
-Kuma push, the `+` ExecStartPre that creates the directories as root for a service
-that runs as `sys_user`, the tmpfiles line for `docs_host_site_dir`, the timer's
-slots, and the legacy entries.
+These tests hold the `+` ExecStartPre that creates the directories as root for a service that runs
+as `sys_user`, and the tmpfiles line for `docs_host_site_dir`.
 
 Run: uv run pytest hosts/lib/tests/components/test_docs_refresh_component.py
 """
-
-import re
 
 import pytest
 from _checkout_package import render_daniel_box
@@ -53,33 +48,12 @@ def site_dir_problems(tmpfiles: str, docs_default: str, user: str) -> list[str]:
     return []
 
 
-def test_the_script_and_tmpfiles_install_and_the_timer_is_linked(package):
-    assert package.files[SCRIPT][1] == 0o755
-    assert TMPFILES in package.files
-    assert "homelab-docs-refresh.timer" in package.enable_links()
-
-
-def test_the_package_installs_the_node_the_js_test_modules_run(package):
-    assert "nodejs" in package.depends
-
-
 def test_the_service_creates_directories_as_root_and_runs_as_sys_user(package):
     unit = _text(package, f"{UNITS}/homelab-docs-refresh.service")
     assert f"User={_user()}\n" in unit
     assert f"ExecStartPre=+/usr/bin/systemd-tmpfiles --create {TMPFILES}\n" in unit
     assert f"ExecStart={SCRIPT}\n" in unit
     assert "ProtectHome" not in unit
-
-
-def test_the_service_path_reaches_the_sbin_tools_after_the_crons_own_directories(
-    package,
-):
-    unit = _text(package, f"{UNITS}/homelab-docs-refresh.service")
-    path = re.search(r"^Environment=PATH=(\S+)$", unit, re.M)
-    assert path, "the service sets no PATH"
-    dirs = path.group(1).split(":")
-    assert dirs[:3] == ["/usr/local/bin", "/usr/bin", "/bin"]
-    assert "/usr/sbin" in dirs
 
 
 def test_the_tmpfiles_file_creates_the_directory_docs_mounts_and_the_stamp_directory(

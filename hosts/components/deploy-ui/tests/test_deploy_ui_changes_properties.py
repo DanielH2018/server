@@ -21,7 +21,7 @@ from deploy_tools.land_lib.outcome import (
     Verdict,
     next_action,
 )
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from deploy_ui_lib import deploy_ui_changes as changes
@@ -114,6 +114,8 @@ def test_a_promotion_clears_only_a_landing_whose_commit_it_deployed(
 
 
 @given(read_ago=_AGO, lag=_AGO, landing=_LANDING, runs=st.lists(_RUN, max_size=3))
+# Prod holds the older green run and not the newest one.
+@example(read_ago=0, lag=100, landing=(400, 350), runs=[(60, 30), (300, 200)])
 def test_a_commit_that_went_green_after_the_exporters_read_never_clears_a_ci_red_landing(
     status, read_ago, lag, landing, runs
 ):

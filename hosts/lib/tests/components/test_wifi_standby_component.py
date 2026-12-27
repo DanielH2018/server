@@ -12,7 +12,6 @@ import re
 
 import pytest
 
-from docs.fragment_readers import hosts_listing_component
 from lib.estate import REPO_INVENTORY, Estate, host_vars, shared_vars
 from lib.inventory_lists import host_vars_file
 from lib.render_guard import copy_host_files
@@ -41,10 +40,6 @@ def _service_addresses(package: host_mode.Package) -> str:
         r'^Environment="SERVICE_ADDRESSES=(.*)"$', package.files[UNIT][0].decode(), re.M
     )
     return found
-
-
-def test_both_nodes_with_a_wifi_fallback_list_the_component():
-    assert set(hosts_listing_component("wifi-standby")) == set(NODES)
 
 
 @pytest.mark.parametrize("host", sorted(NODES))

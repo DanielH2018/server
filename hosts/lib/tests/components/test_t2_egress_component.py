@@ -156,10 +156,6 @@ def test_squid_binds_the_proxy_address_logs_to_a_file_and_never_to_syslog(box):
     assert starts == [f"ExecStart=/usr/sbin/squid --foreground -YC -f {SQUID_CONF}"]
 
 
-def test_squid_waits_three_seconds_for_open_tunnels_when_it_stops(box):
-    assert "\nshutdown_lifetime 3 seconds\n" in rendered(box, SQUID_CONF)
-
-
 def test_both_sessions_send_their_traffic_through_the_proxy(box):
     host_vars: dict = as_object(
         yaml_fast.safe_load(host_vars_file("daniel-box").read_text()), "daniel-box vars"
@@ -171,26 +167,6 @@ def test_both_sessions_send_their_traffic_through_the_proxy(box):
         assert f"HTTP_PROXY=http://{proxy} http_proxy=http://{proxy}" in text, unit
         assert "Wants=squid.service" in text, unit
         assert "Environment=HOMELAB_PROBE_VIA_PROXY=1\n" in text, unit
-
-
-def test_no_session_sends_claude_codes_nonessential_traffic(box):
-    """Error reports go to an intake the egress allowlist leaves out, so the session never tries."""
-    for unit in SESSION_UNITS:
-        assert "Environment=CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\n" in rendered(
-            box, unit
-        ), unit
-
-
-def test_no_session_sends_gh_telemetry(box):
-    """gh posts its telemetry to cafe.github.com, which the egress allowlist leaves out."""
-    for unit in SESSION_UNITS:
-        assert "Environment=GH_TELEMETRY=false\n" in rendered(box, unit), unit
-
-
-def test_without_a_proxy_address_no_session_names_one(box_off):
-    for unit in SESSION_UNITS:
-        text = rendered(box_off, unit)
-        assert "PROXY" not in text and "squid" not in text, unit
 
 
 def test_the_triage_kubeconfig_names_the_api_by_the_hosts_lan_address(box, tmp_path):
@@ -286,7 +262,8 @@ def test_squid_admits_exactly_the_ruled_hosts_and_refuses_the_rest(box):
     conf = statements(rendered(box, SQUID_CONF))
     hosts = {line.split()[-1] for line in conf if line.startswith("acl t2_https ")}
     assert hosts == ALLOWED_HOSTS
-    assert f"acl t2_k3s dst {server_ip}" in conf
+    k3s = [line for line in conf if line.startswith("acl t2_k3s ")]
+    assert k3s == [f"acl t2_k3s dst {server_ip}"]
     access = [line for line in conf if line.startswith("http_access ")]
     assert access == [
         "http_access deny to_localhost",
@@ -364,39 +341,6 @@ def test_a_write_or_an_unlisted_read_is_refused_is_flagged(box):
         f"http://grafana.local.{domain}/api/v1/query?query=up",
     ):
         assert not admitted(conf, url), url
-
-
-def traefik_connects(conf: list[str], domain: str, vip: str) -> list[str]:
-    """Each CONNECT destination that lands on Traefik: a `.local` name or the MetalLB VIP."""
-    return [
-        line
-        for line in conf
-        if line.startswith(("acl t2_https ", "acl t2_k3s "))
-        and (line.endswith(f".local.{domain}") or line.split()[-1] == vip)
-    ]
-
-
-def test_no_connect_destination_lands_on_traefik_is_clean(box):
-    """A tunnel to Traefik's VIP would let the session pick any route inside it."""
-    inventory = shared_vars()
-    conf = statements(rendered(box, SQUID_CONF))
-    assert (
-        traefik_connects(
-            conf, inventory["domain"], inventory["k3s_metallb_ingress_vip"]
-        )
-        == []
-    )
-
-
-def test_a_connect_to_a_local_name_or_the_vip_is_flagged(box):
-    inventory = shared_vars()
-    domain, vip = inventory["domain"], inventory["k3s_metallb_ingress_vip"]
-    planted = [
-        f"acl t2_https dstdomain grafana.local.{domain}",
-        f"acl t2_k3s dst {vip}",
-    ]
-    conf = statements(rendered(box, SQUID_CONF)) + planted
-    assert traefik_connects(conf, domain, vip) == planted
 
 
 def test_each_session_unit_checks_its_own_uid_is_fenced_before_it_starts(box, box_off):

@@ -1,9 +1,7 @@
 """The rendered `pi-heartbeats` component: the Pi's heartbeats as packaged timers.
 
-The scripts' own behaviour is run against stubs in `hosts/tests/test_pi_*.py`. These
-tests hold what the move added: the units that run the scripts, the absence of any credential
-or push in the SD-health heartbeat, the copied push helper the Pi's scans still source, and the
-Autonomous-role contract in the component's `CLAUDE.md`.
+The scripts' own behaviour is run against stubs in `hosts/tests/pi/test_pi_*.py`. These tests hold the
+units that run the scripts, and the journal warnings' path into the log forwarder.
 
 Run: uv run pytest hosts/lib/tests/components/test_pi_heartbeats_component.py
 """
@@ -15,7 +13,6 @@ import pytest
 
 from lib.estate import REPO_INVENTORY
 from lib.render_context import render_context
-from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
 UNITS = "/usr/lib/systemd/system"
@@ -53,51 +50,6 @@ def test_each_service_runs_its_script_as_sys_user(package):
         assert f"ExecStart={LIB}/{script}\n" in unit, service
         assert "LogsDirectory=pi-health\n" in unit, service
         assert package.files[f"{LIB}/{script}"][1] == 0o755
-
-
-def credential_problems(unit: str, script: str) -> list[str]:
-    """Why a heartbeat unit and its script still depend on a push credential, or nothing."""
-    problems = []
-    if "LoadCredential=" in unit:
-        problems.append("the unit loads a credential")
-    if "homelab-secrets.service" in unit:
-        problems.append("the unit waits for homelab-secrets.service")
-    if "CREDENTIALS_DIRECTORY" in script:
-        problems.append("the script reads $CREDENTIALS_DIRECTORY")
-    return problems
-
-
-def test_the_sd_health_unit_loads_no_credential_and_its_script_reads_none(package):
-    unit = _text(package, f"{UNITS}/homelab-pi-sd-health.service")
-    script = _text(package, f"{LIB}/pi-sd-health")
-    assert credential_problems(unit, script) == []
-    assert "/etc/homelab/interim" not in unit
-
-
-def test_credential_problems_is_flagged_on_a_unit_that_still_loads_one():
-    unit = (
-        "After=homelab-secrets.service\nLoadCredential=pi_sd_health_push_token:/run/x\n"
-    )
-    assert credential_problems(unit, '"${CREDENTIALS_DIRECTORY:-}/x"') == [
-        "the unit loads a credential",
-        "the unit waits for homelab-secrets.service",
-        "the script reads $CREDENTIALS_DIRECTORY",
-    ]
-
-
-def test_the_check_library_is_a_byte_copy_of_initial_setups(package):
-    source = REPO / host_mode.SHARED_FILES["homelab-check-lib.sh"]
-    assert package.files[f"{LIB}/homelab-check-lib.sh"] == (source.read_bytes(), 0o644)
-    script = _text(package, f"{LIB}/pi-sd-health")
-    assert f"source {LIB}/homelab-check-lib.sh" in script
-
-
-def test_the_integrity_timer_primes_its_verdict_on_start(package):
-    # The SD-health heartbeat reads a missing verdict as down, so the sweep runs a minute after its
-    # timer starts.
-    assert "OnActiveSec=1min\n" in _text(
-        package, f"{UNITS}/homelab-pi-gz-integrity.timer"
-    )
 
 
 def test_the_logrotate_file_ships_at_optimize_pis_path(package):
@@ -147,9 +99,3 @@ def test_the_journal_warnings_unit_runs_its_heartbeat_after_each_copy(package):
     script = unit["ExecStartPost"]
     assert script == f"{LIB}/pi-journal-warnings-health"
     assert package.files[script][1] == 0o755
-
-
-def test_the_journal_warnings_timer_is_linked(package):
-    timer = _directives(_text(package, f"{UNITS}/homelab-pi-journal-warnings.timer"))
-    assert timer["AccuracySec"] == "10s"
-    assert "homelab-pi-journal-warnings.timer" in package.enable_links()

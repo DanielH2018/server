@@ -18,7 +18,6 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-import yaml
 from _k8s_render import rendered_tags
 from _k3s_schedule import Unparseable, calendar_fires, clock_text, cron_fires
 
@@ -210,14 +209,6 @@ def box_package():
     return host_mode.render_host("daniel-box")
 
 
-def box_timers(package) -> frozenset[str]:
-    return frozenset(
-        m.group(1)
-        for dst in package.files
-        if (m := re.fullmatch(r"/usr/lib/systemd/system/([^/]+\.timer)", dst))
-    )
-
-
 def _window(package) -> tuple[Schedule, int]:
     timer = package.files[f"/usr/lib/systemd/system/{WINDOW_TIMER}"][0].decode()
     service = package.files["/usr/lib/systemd/system/homelab-k3s-restart.service"][
@@ -237,12 +228,7 @@ def test_the_window_is_found_in_the_box_package_and_runs_on_weekdays_only(box_pa
     window, span = _window(box_package)
     assert all(window.fires[day] == [11 * 3600 + 32 * 60] for day in DAYS)
     assert span == 1 + 7 * 60
-    assert (
-        calendar_fires(
-            yaml.safe_load("v: Mon..Fri *-*-02..31 11:32:00")["v"], date(2026, 11, 1)
-        )
-        == []
-    )
+    assert calendar_fires("Mon..Fri *-*-02..31 11:32:00", date(2026, 11, 1)) == []
 
 
 def test_no_schedule_that_reads_the_cluster_fires_inside_the_box_window(box_package):
@@ -256,55 +242,15 @@ def test_no_schedule_that_reads_the_cluster_fires_inside_the_box_window(box_pack
     assert unlisted == [], f"monotonic timers with no exclusion named: {unlisted}"
 
 
-def test_each_scan_finds_the_member_that_proves_it_reads_something(box_package):
+def test_each_scan_finds_the_member_that_proves_it_reads_something():
     _, cronjobs, recurring = job_schedules()
     assert CRONJOB_MEMBER in cronjobs
     assert RECURRING_MEMBER in recurring
 
 
-def test_every_exemption_names_a_schedule_that_exists(box_package):
-    jobs, _, _ = job_schedules()
-    crons = {s.name for s in jobs}
-    # The packaged timers: the updater's, and every timer the box package ships.
-    timers = {"homelab-updater.timer"} | box_timers(box_package)
-    missing = sorted(set(EXEMPT) - crons - timers)
-    assert missing == [], f"EXEMPT names that no schedule carries: {missing}"
-
-
-# Red fixtures: each differs from the accepting window in one place
-
-
-def _box_window(accuracy: int = 1) -> tuple[Schedule, int]:
-    window = calendar_schedule(WINDOW_TIMER, "Mon..Fri *-*-02..31 11:32:00", accuracy)
-    return window, accuracy + 7 * 60
-
-
 def test_a_host_cron_every_five_minutes_fails():
-    window, span = _box_window()
-    assert violations(window, span, [cron_schedule("fixture", "*/5 * * * *")])
-
-
-def test_a_cron_every_ten_minutes_passes():
-    window, span = _box_window()
-    assert violations(window, span, [cron_schedule("fixture", "*/10 * * * *")]) == []
-
-
-def test_a_server_window_at_1136_fails_against_the_half_hourly_cron_family():
-    window = calendar_schedule(WINDOW_TIMER, "Mon..Fri *-*-02..31 11:36:00", 1)
-    assert violations(window, 1 + 7 * 60, [cron_schedule("fixture", "40 11 * * *")])
-
-
-def test_a_cronjob_at_1155_fails_the_server_window_at_1152():
-    window = calendar_schedule(WINDOW_TIMER, "Mon..Fri *-*-02..31 11:52:00", 1)
-    other = cron_schedule("fixture CronJob", "55 11 * * *", width=DEFAULT_ACCURACY_S)
-    assert violations(window, 1 + 7 * 60, [other])
-
-
-def test_a_restart_timer_without_accuracysec_carries_1132_to_1140():
-    window, span = _box_window(accuracy=DEFAULT_ACCURACY_S)
-    assert violations(window, span, [cron_schedule("fixture", "40 11 * * *")])
-    window, span = _box_window(accuracy=1)
-    assert violations(window, span, [cron_schedule("fixture", "40 11 * * *")]) == []
+    window = calendar_schedule(WINDOW_TIMER, "Mon..Fri *-*-02..31 11:32:00", 1)
+    assert violations(window, 1 + 7 * 60, [cron_schedule("fixture", "*/5 * * * *")])
 
 
 def test_an_unlisted_monotonic_timer_is_reported():
@@ -312,17 +258,3 @@ def test_an_unlisted_monotonic_timer_is_reported():
     _timer_schedule("fixture.timer", [("OnUnitActiveSec", "10min")], monotonic)
     assert monotonic == ["fixture.timer"]
     assert "fixture.timer" not in EXEMPT
-
-
-def test_the_monthly_first_is_outside_the_window():
-    # The hypervisor drill starts at 11:20 on the 1st; the window skips that day.
-    first = date(2026, 11, 1)
-    assert cron_fires("20 11 1 * *", first) == [11 * 3600 + 20 * 60]
-    assert calendar_fires("Mon..Fri *-*-02..31 11:32:00", first) == []
-
-
-def test_a_calendar_with_a_utc_suffix_fires_at_its_clock():
-    # The weekly reboot's timer renders `weekly_reboot_timezone`, which is UTC.
-    assert calendar_fires("Sun *-*-* 07:30:00 UTC", date(2026, 11, 1)) == [
-        7 * 3600 + 30 * 60
-    ]

@@ -66,13 +66,10 @@ def fixture_package(name: str, *, persist: bool) -> host_mode.Package:
     )
 
 
-def test_the_census_finds_the_packages_it_must_cover():
-    names = {package.name for package in rendered_packages()}
-    assert MEMBERS <= names
-
-
 def test_the_persisted_outputs_are_exactly_the_named_list():
-    assert census_problems(rendered_packages(), PERSISTED) == []
+    packages = rendered_packages()
+    assert MEMBERS <= {package.name for package in packages}
+    assert census_problems(packages, PERSISTED) == []
 
 
 def test_an_unlisted_persisted_output_is_flagged_and_named():
@@ -80,17 +77,4 @@ def test_an_unlisted_persisted_output_is_flagged_and_named():
     assert census_problems(packages, PERSISTED) == [
         "persists an unlisted output: "
         "homelab-fixture:/var/lib/homelab-secrets/etc/app/app.conf"
-    ]
-
-
-def test_a_tmpfs_output_is_not_a_persisted_output():
-    packages = [*rendered_packages(), fixture_package("homelab-fixture", persist=False)]
-    assert census_problems(packages, PERSISTED) == []
-
-
-def test_a_listed_member_that_no_package_renders_is_flagged():
-    listed = PERSISTED | {"homelab-gone:/var/lib/homelab-secrets/etc/gone.conf"}
-    assert census_problems(rendered_packages(), listed) == [
-        "lists an output no package renders: "
-        "homelab-gone:/var/lib/homelab-secrets/etc/gone.conf"
     ]

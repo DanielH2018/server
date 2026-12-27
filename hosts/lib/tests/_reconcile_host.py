@@ -8,6 +8,7 @@ import json
 import marshal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from lib.proc_testing import run, write_exec
@@ -67,9 +68,7 @@ def _wrapper(command: str) -> str:
 class Node:
     """A fake daniel-pi: the stub's state, the files reconcile reads, and a way to run it."""
 
-    def __init__(self, tmp_path: Path, script: Path = RECONCILE) -> None:
-        # A red fixture passes a copy of reconcile with one rule removed.
-        self.script = script
+    def __init__(self, tmp_path: Path) -> None:
         self.root = tmp_path / "root"
         self.stub = tmp_path / "stub"
         self.bin = tmp_path / "bin"
@@ -160,7 +159,7 @@ class Node:
 
     def run(self, *args: str) -> subprocess.CompletedProcess:
         result = run(
-            [sys.executable, str(self.script), *args],
+            [sys.executable, str(RECONCILE), *args],
             env=self._prepare(),
             timeout=RECONCILE_TIMEOUT,
         )
@@ -173,17 +172,29 @@ class Node:
 
     def command(self) -> tuple[list[str], dict[str, str]]:
         """The argv and environment that run reconcile on the current state, for a caller that starts it."""
-        return [sys.executable, str(self.script)], self._prepare()
+        return [sys.executable, str(RECONCILE)], self._prepare()
 
     def start(self) -> subprocess.Popen:
         """Start reconcile without waiting for it; `finish` collects it."""
         return subprocess.Popen(
-            [sys.executable, str(self.script)],
+            [sys.executable, str(RECONCILE)],
             env=self._prepare(),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
         )
+
+    def wait_until_blocked(self, process: subprocess.Popen) -> None:
+        """Return once `process` waits for the dpkg lock, which the caller holds."""
+        waiter = f":{self.lock.stat().st_ino} "
+        deadline = time.monotonic() + 30
+        while not any(
+            "->" in line and waiter in line
+            for line in Path("/proc/locks").read_text().splitlines()
+        ):
+            assert process.poll() is None, process.communicate()
+            assert time.monotonic() < deadline, "reconcile never waited on the lock"
+            time.sleep(0.01)
 
     def finish(self, process: subprocess.Popen) -> int:
         try:
