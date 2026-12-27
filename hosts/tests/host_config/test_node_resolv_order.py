@@ -166,6 +166,8 @@ def forward_problems(upstreams: list[str], corefile: str, vip: str) -> list[str]
         )
     if re.search(r"^\s*max_fails\s+0\s*$", corefile, re.M):
         problems.append("`max_fails 0` disables health checking entirely")
+    if not re.search(r"^\s*failover\s+.*\bSERVFAIL\b", corefile, re.M):
+        problems.append("a SERVFAIL from Pi-hole never reaches the public fallback")
     return problems
 
 
@@ -191,7 +193,7 @@ def test_a_sequential_forward_with_fallbacks_is_clean() -> None:
     assert (
         forward_problems(
             ["10.0.0.243", "1.1.1.1"],
-            "policy sequential\nmax_fails 2\n",
+            "policy sequential\nmax_fails 2\n    failover SERVFAIL REFUSED\n",
             "10.0.0.243",
         )
         == []
@@ -201,13 +203,17 @@ def test_a_sequential_forward_with_fallbacks_is_clean() -> None:
 def test_a_random_policy_forward_is_flagged() -> None:
     """The default policy: an ordered-looking list that is really a coin flip."""
     assert forward_problems(
-        ["10.0.0.243", "1.1.1.1"], "max_fails 2\n", "10.0.0.243"
+        ["10.0.0.243", "1.1.1.1"],
+        "max_fails 2\n    failover SERVFAIL REFUSED\n",
+        "10.0.0.243",
     ) == ["`policy sequential` is missing, so forward load-balances at random"]
 
 
 def test_an_inverted_forward_list_is_flagged() -> None:
     assert forward_problems(
-        ["1.1.1.1", "10.0.0.243"], "policy sequential\n", "10.0.0.243"
+        ["1.1.1.1", "10.0.0.243"],
+        "policy sequential\n    failover SERVFAIL REFUSED\n",
+        "10.0.0.243",
     ) == ["first upstream is '1.1.1.1', not the Pi-hole VIP"]
 
 
@@ -215,9 +221,15 @@ def test_max_fails_zero_is_flagged() -> None:
     """`max_fails 0` reads as configured and means never marked down, never health checked."""
     assert forward_problems(
         ["10.0.0.243", "1.1.1.1"],
-        "policy sequential\n    max_fails 0\n",
+        "policy sequential\n    max_fails 0\n    failover SERVFAIL REFUSED\n",
         "10.0.0.243",
     ) == ["`max_fails 0` disables health checking entirely"]
+
+
+def test_a_forward_that_passes_on_a_servfail_is_flagged() -> None:
+    assert forward_problems(
+        ["10.0.0.243", "1.1.1.1"], "policy sequential\nmax_fails 2\n", "10.0.0.243"
+    ) == ["a SERVFAIL from Pi-hole never reaches the public fallback"]
 
 
 def test_the_forward_upstream_parse_names_what_it_must_find() -> None:

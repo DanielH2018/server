@@ -72,6 +72,54 @@ groups:
             replica.
           description: >-
             {{ $labels.deployment }} wants replicas and has had none available for 10 minutes.
+      # Every web page depends on these two Deployments, and no other critical alert names them:
+      # Authelia's health page never reads its session store.
+      - alert: AutheliaSessionStoreDown
+        expr: kube_deployment_status_replicas_available{namespace="homelab", deployment="authelia-redis"} == 0
+        for: 5m
+        labels:
+          severity: critical
+          service: authelia
+        annotations:
+          summary: 'authelia: the session store is down, so nobody can sign in.'
+          description: >-
+            authelia-redis has had no available replica for 5 minutes. The login page still loads
+            and Authelia's health check stays green, but no login can be saved.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#autheliasessionstoredown
+      - alert: CrowdSecDown
+        expr: kube_deployment_status_replicas_available{namespace="homelab", deployment="crowdsec"} == 0
+        for: 5m
+        labels:
+          severity: critical
+          service: crowdsec
+        annotations:
+          summary: 'crowdsec: no pod is running, and every web page depends on it.'
+          description: >-
+            The crowdsec Deployment has had no available replica for 5 minutes. Traefik reads its
+            ban list and its request filter from that pod. If web pages fail too, bring it back
+            first.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecdown
+      # Both pods run, but no poll arrives. CrowdSec counts a poll only after it accepts the key, so
+      # a refused key fires this too.
+      - alert: CrowdSecNotReadByTraefik
+        expr: |
+          count(
+            kube_deployment_status_replicas_available{namespace="homelab", deployment=~"crowdsec|traefik"} > 0
+          ) == 2
+          unless on()
+          sum(
+            increase(cs_lapi_bouncer_requests_total{bouncer=~"k8straefik.*", route="/v1/decisions/stream"}[5m])
+          ) > 0
+        for: 6m
+        labels:
+          severity: critical
+          service: crowdsec
+        annotations:
+          summary: 'crowdsec: Traefik cannot read the ban list.'
+          description: >-
+            Traefik and crowdsec both run, but crowdsec has counted no ban list read from Traefik
+            for over 10 minutes. Traefik refuses every web page once an hour of reads has failed.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecnotreadbytraefik
       - alert: K8sDeploymentRolloutStalled
         expr: |
           (

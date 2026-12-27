@@ -120,6 +120,8 @@ groups:
           )
           and on() (up{job="otel-collector-internal"} == 1)
         for: 5m
+        # One loss fires for 10 minutes, and a warning waits 15 before its first message.
+        keep_firing_for: 20m
         labels:
           severity: warning
           service: observability
@@ -142,6 +144,7 @@ groups:
           or
           sum(homelab:first_error:count15m{job="tempo-internal"}) > 0
         for: 5m
+        keep_firing_for: 20m
         labels:
           severity: warning
           service: observability

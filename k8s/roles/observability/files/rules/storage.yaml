@@ -4,7 +4,7 @@
 # floor, the CSI mounts and etcd's database size. Plain YAML, never Jinja:
 # builder.py:prometheus_rules carries this file verbatim.
 #
-# All eleven are critical, so Discord and email.
+# All twelve are critical, so Discord and email.
 #
 # NO INHIBIT. PVCFreeFloorUnmonitored and PVCCoverageShortfall fire beside ScrapeTargetDown when
 # a kubelet target dies, and the rest go quiet on a dead scrape. Neither carries `job` or
@@ -91,6 +91,27 @@ groups:
             role's defaults, or{{ else }}A claim cannot borrow space, so{{ end }} expand the volume
             in its role.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pvcfull
+      # ext4 fixes the inode count when it makes the filesystem, so a store of many small files,
+      # such as Loki's, runs out of inodes with bytes to spare.
+      - alert: PVCInodesFull
+        expr: >-
+          max by (namespace, persistentvolumeclaim) (
+            100 * (1 - kubelet_volume_stats_inodes_free{persistentvolumeclaim!~"media-data"}
+            / (kubelet_volume_stats_inodes{persistentvolumeclaim!~"media-data"} > 0))
+          ) > 85
+        for: 5m
+        labels:
+          severity: critical
+          service: longhorn
+        annotations:
+          summary: >-
+            longhorn: the claim {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is
+            running out of inodes.
+          description: >-
+            {{ $labels.persistentvolumeclaim }} has used {{ $value | printf "%.0f" }}% of its
+            inodes. At 100% it cannot create a file, however many bytes are free. Expand the
+            volume in its role, which adds inodes, or delete old files.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pvcinodesfull
       # The free-bytes floor, for a claim whose peak is a step rather than a slope.
       # DECIDED: 3 GiB even though 85% of the 20Gi claim also breaches at 3 GiB free. The floor is
       # valheim-server's largest transient, so a resize moves what 85% means and leaves this where

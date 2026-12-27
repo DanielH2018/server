@@ -192,7 +192,8 @@ tests:
                 log.
 
   # The first loss: the counter does not exist before minute 30, and appears at 23. It fires once
-  # the 5m hold has passed, and clears when the series is older than the 15m window.
+  # the 5m hold has passed. The series leaves the 15m window at minute 45, and keep_firing_for
+  # holds the alert past the 15m wait of a warning's first message.
   - interval: 1m
     input_series:
       - series: 'otelcol_exporter_send_failed_log_records_total{job="otel-collector-internal", instance="c:8888", exporter="otlp_http/loki"}'
@@ -216,7 +217,20 @@ tests:
                 reaches neither Loki, Prometheus nor Tempo and no other counter records the
                 loss. Read otelcol_exporter_send_failed_* by exporter, then the collector pod's
                 log.
-      - eval_time: 60m
+      - eval_time: 55m
+        alertname: OtelCollectorExportFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: observability
+            exp_annotations:
+              summary: 'observability: the OTel collector failed to export through otlp_http/loki.'
+              description: >-
+                The collector gave up on exporting telemetry in the last 15 minutes, so the data
+                reaches neither Loki, Prometheus nor Tempo and no other counter records the
+                loss. Read otelcol_exporter_send_failed_* by exporter, then the collector pod's
+                log.
+      - eval_time: 70m
         alertname: OtelCollectorExportFailing
         exp_alerts: []
 
@@ -266,7 +280,7 @@ tests:
                 reaches neither Loki, Prometheus nor Tempo and no other counter records the
                 loss. Read otelcol_exporter_send_failed_* by exporter, then the collector pod's
                 log.
-      - eval_time: 120m
+      - eval_time: 130m
         alertname: OtelCollectorExportFailing
         exp_alerts: []
 
@@ -297,7 +311,7 @@ tests:
                 reaches neither Loki, Prometheus nor Tempo and no other counter records the
                 loss. Read otelcol_exporter_send_failed_* by exporter, then the collector pod's
                 log.
-      - eval_time: 60m
+      - eval_time: 70m
         alertname: OtelCollectorExportFailing
         exp_alerts: []
 
@@ -348,7 +362,7 @@ tests:
                 Tempo's blocklist poll failed in the last 15 minutes, so stored traces are
                 unsearchable and retention deletes nothing. Read the Tempo pod's log for the
                 poll error, and restart the pod once the object store answers.
-      - eval_time: 75m
+      - eval_time: 85m
         alertname: TempoBlocklistPollFailing
         exp_alerts: []
 
