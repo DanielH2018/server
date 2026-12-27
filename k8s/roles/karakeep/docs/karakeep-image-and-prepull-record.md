@@ -49,9 +49,9 @@ names the upstream commit it forked from. **Edit the script and its sha256 toget
 
 ## The Authelia bypass covers public API paths only
 
-The bypass covers `/api/v1/`, `/api/trpc/`, `/api/assets` and `/api/health`, deliberately public.
+The bypass covers `/api/trpc/`, `/api/assets` and `/api/health`, deliberately public.
 The browser extension and mobile app use Bearer tokens and cannot pass 2FA. They speak tRPC, not
-the REST API.
+the REST API, so `/api/v1/` stays behind Authelia.
 
 - `/api/health` takes no token. It returns a constant body that the mobile app reads for its
   connection test and online indicator.

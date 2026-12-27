@@ -291,7 +291,6 @@ containers_list:
     # /api/auth/*. The trailing slashes keep siblings such as /api-docs out; the app calls
     # exactly /api/assets and /api/health, which take none.
     bridge_bypass_prefixes:
-      - /api/v1/
       - /api/trpc/
       - /api/assets
       - /api/health
