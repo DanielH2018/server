@@ -1,0 +1,51 @@
+#!/bin/sh
+# Shipped by the host package's k3s-overlay-guard component.
+#
+# Usage: k3s-overlay-guard RULESET
+#
+# Loads RULESET, then checks that every node that answered over flannel.1 before still answers. If
+# one does not, it deletes the table again. A node that comes back once the table is gone proves the
+# ruleset at fault: the script records the ruleset's hash, exits 1, and refuses that same ruleset at
+# every later start, a boot included. A node that stays silent went away by itself, so the ruleset
+# goes back in.
+set -eu
+
+ruleset=$1
+refused=${STATE_DIRECTORY:?systemd sets it}/refused
+hash=$(sha256sum <"$ruleset")
+
+answers() {
+  ping -q -c 3 -i 0.5 -W 1 "$1" >/dev/null 2>&1
+}
+
+if [ "$(cat "$refused" 2>/dev/null)" = "$hash" ]; then
+  echo "k3s-overlay-guard: this ruleset cut off a node before; not loading it" >&2
+  exit 1
+fi
+
+peers=
+for peer in $(ip -4 route show dev flannel.1 2>/dev/null | awk '$2 == "via" { print $3 }'); do
+  if answers "$peer"; then peers="$peers $peer"; fi
+done
+
+nft -f "$ruleset"
+
+lost=
+for peer in $peers; do
+  if ! answers "$peer"; then lost="$lost $peer"; fi
+done
+if [ -z "$lost" ]; then
+  echo "k3s-overlay-guard: loaded; still answering over flannel.1:${peers:- none, so nothing was checked}"
+  exit 0
+fi
+
+nft delete table ip k3s_overlay_guard
+for peer in $lost; do
+  if answers "$peer"; then
+    echo "$hash" >"$refused"
+    echo "k3s-overlay-guard: $peer stopped answering with the ruleset loaded and answers without it; removed it" >&2
+    exit 1
+  fi
+done
+nft -f "$ruleset"
+echo "k3s-overlay-guard: loaded;$lost stayed silent without the ruleset too"
