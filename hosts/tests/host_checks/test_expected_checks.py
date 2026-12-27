@@ -95,6 +95,7 @@ LISTED = {
     "systemd-units": Listed(EVERY, 900, own_rule="SystemdUnitsFailed"),
     "ucf-dist": Listed(EVERY, 10800),
     "ups-secondary-health": Listed(NODES, 1500, "critical"),
+    "wifi-standby": Listed(BOX, 600),
     "wired-gateway": Listed(NODES + PI5, 180, own_rule="WiredGatewayUnreachable"),
 }
 # fmt: on
