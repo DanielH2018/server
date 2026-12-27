@@ -172,8 +172,9 @@ the caps or the schedule cannot quietly widen it.
   same run reads its open Renovate PRs, and `files/land_dotfiles_pr.py` lands the ones the session
   nominates. *Small* means that every changed line is a version, digest or commit bump in a file
   that `files/dotfiles_pins.py:PIN_FILES` lists, with no new major version. That covers CI actions,
-  test packages, container images and the tools installed on the machines. Anything else needs the
-  operator's approval of the head.
+  test packages, container images and the tools installed on the machines. An image digest must also
+  have been on Docker Hub under its tag for 7 days. Anything else needs the operator's approval of
+  the head.
   **Never** a PR by another author, from outside a `renovate/` branch, without a passed `gate`, or
   without Renovate's own passed `renovate/stability-days` status, whose absence refuses too.
   **Never** a head another account pushed, without that approval. **Never** another head than the one

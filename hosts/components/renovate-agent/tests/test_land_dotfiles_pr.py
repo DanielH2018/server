@@ -84,9 +84,11 @@ class _GitHub:
         merge=MERGED,
         merged_after=UNMERGED,
         sync=(0, "  main is now dddddddd\n"),
+        hub=FAILED,
     ):
         self.git_dir, self.pr, self.merge = git_dir, pr, merge
         self.merged_after, self.sync, self.calls = merged_after, sync, []
+        self.hub = hub
         self.lock_free_at_merge = None
         self.listings = {
             f"{REPO}/commits/{HEAD}/statuses?": (
@@ -140,6 +142,9 @@ class _GitHub:
             return FAILED if answer == "unreadable" else (0, json.dumps(answer))
         if argv[0].endswith("/bin/land-sync"):
             return self.sync
+        if argv[0] == "curl":
+            assert argv[-1].endswith("/library/python/tags/3.15-alpine")
+            return self.hub
         assert argv[0] == "uv", argv
         assert cwd == CHECKOUT, "the rebase script reads the repo from its cwd"
         return 0, ""
@@ -209,6 +214,19 @@ def test_each_failed_check_refuses_before_any_merge(tmp_path, github, names):
 def test_the_operators_approval_of_the_head_lands_what_needs_it(tmp_path, why):
     rc, _, run = _land(tmp_path, reviews=[_review()], **why)
     assert rc == 0 and len(run.merges()) == 1
+
+
+def test_an_image_digest_lands_only_once_docker_hub_dates_it(tmp_path):
+    line = "FROM python:3.15-alpine@sha256:"
+    path = "home/private_dot_claude/hooks/artifact-server/Dockerfile"
+    patch = f"@@ -3 +3 @@\n-{line}{'a' * 64}\n+{line}{'b' * 64}"
+    files = [{"filename": path, "status": "modified", "patch": patch}]
+    served = {"digest": f"sha256:{'b' * 64}", "tag_last_pushed": "2020-01-01T00:00:00Z"}
+    rc, _, run = _land(tmp_path, files=files, hub=(0, json.dumps(served)))
+    assert rc == 0 and len(run.merges()) == 1
+    rc, verdict, run = _land(tmp_path, files=files)
+    assert rc == lander.REFUSED_EXIT and "cannot be aged" in verdict
+    assert run.merges() == []
 
 
 def test_a_change_of_main_to_other_files_does_not_hold_the_pr(tmp_path):

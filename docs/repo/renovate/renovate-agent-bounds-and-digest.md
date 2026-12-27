@@ -144,6 +144,8 @@ start it. It holds `land.lock` in the dotfiles git directory, the lock `bin/land
    pins is small. A new major version, a downgrade, a changed image name or variant, a commit that
    moves under the same version, and a change to any other file each need the operator's approval of
    the head. So does a push by any account but `renovate[bot]`.
+1. It dates an image digest at Docker Hub, because the passed status of a digest shows no wait. The
+   digest needs approval until Docker Hub has served it under its tag for 7 days.
 1. It compares the head with `main`. When `main` changed one of the PR's files since the branch was
    cut, `gate` ran on a combination that no longer exists. The lander ticks Renovate's rebase box and
    refuses, and a later run lands the new head. It does not tick for an approved head, because a new

@@ -2,8 +2,8 @@
 """Land one Renovate PR of the dotfiles repository, on checks the agent cannot influence.
 
 The session nominates a PR and the runner starts `homelab-renovate-agent-land-dotfiles@<n>.service`,
-which runs this as the operator's user. Every input is read from GitHub with the operator's token. A PR
-is landed only when all of these hold:
+which runs this as the operator's user. Every input is read from GitHub with the operator's token,
+except an image digest's age, which Docker Hub gives. A PR is landed only when all of these hold:
 
 - Renovate opened it, from a `renovate/` branch of the repository into `main`, and it is open.
 - Its `renovate/stability-days` status is `renovate[bot]`'s and passed. An absent one refuses.
@@ -42,6 +42,7 @@ import signal
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from urllib.parse import quote
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -57,6 +58,7 @@ from pr_checks import (
     pr_number,
     read_api,
     read_pr,
+    read_tag_push,
     shape_problems,
     unmerged,
     why_approval,
@@ -193,7 +195,8 @@ def check(number: int, repo: str, checkout: str, server: str, tools: AgentTools)
     events = _listing(
         tools, f"repos/{repo}/activity?ref={quote(ref, safe='/')}&per_page=100"
     )
-    needs = [*pin_problems(files), *filter(None, [pusher_problem(events, head)])]
+    pins = pin_problems(files, read_tag_push(tools), datetime.now(UTC))
+    needs = [*pins, *filter(None, [pusher_problem(events, head)])]
     if needs:
         reviews = _listing(tools, f"repos/{repo}/pulls/{number}/reviews?per_page=100")
         if not approved(reviews, head):

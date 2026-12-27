@@ -5,13 +5,27 @@ The accepted changes are lines Renovate wrote in real dotfiles PRs.
 Run: uv run pytest hosts/components/renovate-agent/tests/test_dotfiles_pins.py
 """
 
+from datetime import UTC, datetime, timedelta
+
 import dotfiles_pins
 import pytest
+from renovate_floor import TagPush
 
 TOOLS = "home/.chezmoidata/tools.toml"
 CI = ".github/workflows/ci.yml"
 IMAGE = "home/private_dot_claude/hooks/artifact-server/Dockerfile"
 OTEL = "home/claude-otel/docker-compose.yml"
+NOW = datetime(2026, 12, 27, tzinfo=UTC)
+
+
+def _problems(files, served="1", age_days=7):
+    push = TagPush(f"sha256:{served * 64}", NOW - timedelta(days=age_days))
+    return dotfiles_pins.pin_problems(files, lambda tag: push, NOW)
+
+
+def _image(name="python:3.15-alpine"):
+    lines = [f"FROM {name}@sha256:{digit * 64}" for digit in "01"]
+    return _file(IMAGE, lines[:1], lines[1:])
 
 
 def _file(path, removed, added, status="modified"):
@@ -58,7 +72,7 @@ def _action(commit, version):
     ids=["image digest", "machine tools", "CI action", "image tag", "test package"],
 )
 def test_a_small_version_bump_needs_no_approval(path, removed, added):
-    assert dotfiles_pins.pin_problems([_file(path, removed, added)]) == []
+    assert _problems([_file(path, removed, added)]) == []
 
 
 @pytest.mark.parametrize(
@@ -108,9 +122,25 @@ def test_a_small_version_bump_needs_no_approval(path, removed, added):
 )
 def test_anything_more_than_a_small_bump_is_named(entry, names):
     small = _file(IMAGE, ["FROM python:3.15.2"], ["FROM python:3.15.3"])
-    [problem] = dotfiles_pins.pin_problems([small, entry])
+    [problem] = _problems([small, entry])
     assert names in problem
 
 
 def test_an_empty_listing_is_no_small_bump():
-    assert dotfiles_pins.pin_problems([]) != []
+    assert _problems([]) != []
+
+
+@pytest.mark.parametrize(
+    "entry, served, age_days, names",
+    [
+        (_image(), "1", 6, "too new until"),
+        (_image(), "2", 30, "does not serve the new digest"),
+        (_image("ghcr.io/a/b:1.2"), "1", 30, "no Docker Hub python tag dates"),
+    ],
+    ids=["too new", "not the served digest", "a registry with no date"],
+)
+def test_a_digest_docker_hub_does_not_show_to_be_old_is_named(
+    entry, served, age_days, names
+):
+    [problem] = _problems([entry], served, age_days)
+    assert names in problem

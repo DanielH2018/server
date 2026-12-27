@@ -5,11 +5,17 @@ packages, container images and the tools installed on the machines. A major vers
 that is more than a version number, needs the operator's approval of the PR's head.
 
 The judgement reads what each changed line holds, never the PR's title, labels or branch name.
+An image digest is also dated at Docker Hub, because its passed soak status shows no wait.
 """
 
 import re
+from collections.abc import Callable
+from datetime import datetime
 
-from renovate_floor import changed_lines
+from renovate_floor import TagPush, changed_lines, digest_age_problem
+
+# The dotfiles renovate.json's `minimumReleaseAge` holds the same number.
+DIGEST_SOAK_DAYS = 7
 
 # Every file the dotfiles renovate.json pins a version in. A PR that changes another file needs
 # approval, so a pin file missing here costs an approval and never an unchecked landing.
@@ -65,12 +71,15 @@ def _line_problem(old: str, new: str) -> str:
     return ""
 
 
-def pin_problems(files: list[dict]) -> list[str]:
+def pin_problems(
+    files: list[dict], tag_push: Callable[[str], TagPush], now: datetime
+) -> list[str]:
     """Why the PR's REST pulls-files listing is more than small version bumps; empty when it is not.
 
     Every removed line pairs, in order, with an added line that differs from it only in its
     versions and hashes. A file GitHub sends no patch for is a problem, because nothing shows
-    what it changes.
+    what it changes. `tag_push` is what Docker Hub serves for a `python` tag, and raises
+    ValueError when that cannot be read.
     """
     problems = [] if files else ["GitHub listed no changed file"]
     for entry in files:
@@ -85,6 +94,14 @@ def pin_problems(files: list[dict]) -> list[str]:
         if not removed or len(removed) != len(added):
             problems.append(f"{path} adds or removes lines")
             continue
-        found = [_line_problem(*pair) for pair in zip(removed, added, strict=True)]
+        found = [
+            _line_problem(old, new)
+            or (
+                digest_age_problem(new, tag_push, now, DIGEST_SOAK_DAYS)
+                if _pins(old, "digest") != _pins(new, "digest")
+                else ""
+            )
+            for old, new in zip(removed, added, strict=True)
+        ]
         problems += [f"{path} {why}" for why in dict.fromkeys(found) if why]
     return problems

@@ -71,6 +71,7 @@ from pr_checks import (
     pr_number,
     read_api,
     read_pr,
+    read_tag_push,
     shape_problems,
     unmerged,
     why_approval,
@@ -78,13 +79,11 @@ from pr_checks import (
 from renovate_floor import (
     FLOOR_FILE,
     Routine,
-    TagPush,
     floor_hits,
     pusher_problem,
     read_floor,
     soak_passed,
     soak_problem,
-    parse_tag_push,
 )
 
 BASE = "master"
@@ -186,19 +185,6 @@ def read_both(
         raw = ("-H", "Accept: application/vnd.github.raw+json")
         contents = f"repos/{repo}/contents/{path}?ref="
         return get(*raw, contents + base), get(*raw, contents + head)
-
-    return read
-
-
-def read_tag_push(tools: AgentTools) -> Callable[[str], TagPush]:
-    """A reader of what Docker Hub serves for a `python` tag, raising ValueError on any failure."""
-
-    def read(tag: str) -> TagPush:
-        url = f"https://hub.docker.com/v2/repositories/library/python/tags/{tag}"
-        rc, out = tools.run(["curl", "-fsS", "--max-time", "30", url])
-        if rc != 0:
-            raise ValueError(f"Docker Hub's answer could not be read (curl exit {rc})")
-        return parse_tag_push(out)
 
     return read
 

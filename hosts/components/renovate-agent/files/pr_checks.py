@@ -1,4 +1,4 @@
-"""The checks on a Renovate PR that both landers make, on GitHub's answers alone.
+"""The checks on a Renovate PR that both landers make, on what GitHub and Docker Hub answer.
 
 `land_renovate_pr.py` lands the server repository's PRs and `land_dotfiles_pr.py` the dotfiles
 repository's. Each adds its own checks to these. Stdlib only, like the rest of the agent.
@@ -6,8 +6,10 @@ repository's. Each adds its own checks to these. Stdlib only, like the rest of t
 
 import json
 import re
+from collections.abc import Callable
 
 from agent_toolbox import AgentTools
+from renovate_floor import TagPush, parse_tag_push
 from renovate_identity import BRANCH_PREFIX, GH_AUTHOR, PayloadError, RenovatePR
 
 # The login whose approval of the head lets a lander land a PR that needs one.
@@ -52,6 +54,19 @@ def read_api(tools: AgentTools, path: str) -> list[dict] | None:
         return None
     entries = [entry for page in pages for entry in page]
     return entries if all(isinstance(e, dict) for e in entries) else None
+
+
+def read_tag_push(tools: AgentTools) -> Callable[[str], TagPush]:
+    """A reader of what Docker Hub serves for a `python` tag, raising ValueError on any failure."""
+
+    def read(tag: str) -> TagPush:
+        url = f"https://hub.docker.com/v2/repositories/library/python/tags/{tag}"
+        rc, out = tools.run(["curl", "-fsS", "--max-time", "30", url])
+        if rc != 0:
+            raise ValueError(f"Docker Hub's answer could not be read (curl exit {rc})")
+        return parse_tag_push(out)
+
+    return read
 
 
 def shape_problems(pr: dict, base: str) -> list[str]:
