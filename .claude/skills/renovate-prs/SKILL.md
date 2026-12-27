@@ -31,7 +31,10 @@ timestamp, and only for a tag that names a version. So a GHCR or lscr.io digest,
 `latest` or `alpine`, has none. The k8s digest rule sets
 `minimumReleaseAgeBehaviour: timestamp-optional`, so Renovate raises those at once
 (the `no-timestamp-` digest rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`). Without it
-they sit in Pending Status Checks indefinitely. A version bump on GHCR, lscr.io or gcr.io has
+they sit in Pending Status Checks indefinitely. The rule for Docker Hub base-image digests in
+Dockerfiles sets it too: Renovate waits the 3 days before it opens the PR, and then posts a passed
+status that does not measure the wait
+(the `dated-` behaviour rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`). A version bump on GHCR, lscr.io or gcr.io has
 no timestamp either, so the k8s version rule sets the same behaviour for `docker` minor and
 patch bumps
 (the `no-timestamp-` version rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`). Such a bump raises on its first run with no soak; a Docker Hub version
@@ -44,8 +47,9 @@ gh issue view 3 --json body -q .body | sed -n '/## Pending Status Checks/,/^## /
 ```
 
 **Do not tick a stuck item's checkbox on issue #3 to clear it.** The tick forces the branch and
-the PR, but it does not end the soak. Whatever holds the item in Pending Status Checks also
-holds the forced PR at `renovate/stability-days: pending`, so the PR cannot land.
+the PR, but it does not end the soak. A forced PR reads `renovate/stability-days: pending` and
+cannot land, except a digest under `timestamp-optional`, whose status passes at once. A passed
+status on such a digest does not show that the soak ended.
 
 **Report a stuck item instead.** Name its branch, its soak and how long it has waited, as far as
 you can show that, in your summary, and check it against the no-release-timestamp cause above. Re-push churn is not the general cause:
@@ -53,8 +57,8 @@ images whose digests are 4 to 13 days old still read as pending. Renovate runs h
 on developer.mend.io and is not readable from a session.
 
 **Tick a box only to make a held update visible as a PR on purpose.** Treat that PR as one that
-waits for its soak: do not land it, and do not tick its rebase box (§5) while
-`renovate/stability-days` reads pending.
+waits for its soak: do not land it, whatever its status reads, and do not tick its rebase box
+(§5) while `renovate/stability-days` reads pending.
 
 **Recovery for a PR forced open mid-soak: close it unmerged.** A grouped `k8s images (manual —
 …)` or `k8s image {{depName}} (manual — …)` PR is recreated if closed unmerged, so Renovate

@@ -79,9 +79,9 @@ because DanielClaudeBot's write access can post a status.
   least 7 days earlier. In `pyproject.toml` only the version of an exact pin in a dependency
   group may differ.
 - **homelab-mcp's base image.** Only the digest of its `FROM python:` line may differ, and the head
-  must carry Renovate's own passed `renovate/stability-days` status. An absent status refuses. The
-  3-day wait happens before the PR opens, as *A passed soak status does not always mean a wait*
-  below explains.
+  must carry Renovate's own passed `renovate/stability-days` status. An absent status refuses.
+  Docker Hub must also serve the new digest under that tag, pushed at least 3 days earlier. An
+  answer the lander cannot read refuses.
 
 A package that `[project] dependencies` pull in is never routine. `promote.yml` runs those packages
 beside `PROMOTE_TOKEN`, they write every cluster manifest and host package, and `bootstrap-host.sh`

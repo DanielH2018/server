@@ -1419,7 +1419,7 @@
       "minimumReleaseAge": "7 days"
     },
     {
-      "description": "A digest bump of a Docker Hub base image waits 3 days, as a k8s image digest does. Renovate waits the 3 days before it opens the PR, on the date Docker Hub gives the tag. Its branch check has no date for a digest update, so `timestamp-optional` lets that check post a passed status; without it the status stays pending forever. The passed status does not measure the wait. Only tags that name a version are listed: Docker Hub gives Renovate no date for a channel tag such as n8n's `stable` or `bookworm-slim`, so its digest would open with no wait. The Renovate agent lands homelab-mcp's `python` digest without approval only when the head carries that passed status. ENFORCED: the `dated-` rows of scripts/tests/test_renovate_package_rules.py.",
+      "description": "A digest bump of a Docker Hub base image waits 3 days, as a k8s image digest does. Renovate waits the 3 days before it opens the PR, on the date Docker Hub gives the tag. Its branch check has no date for a digest update, so `timestamp-optional` lets that check post a passed status; without it the status stays pending forever. The passed status does not measure the wait. Only tags that name a version are listed: Docker Hub gives Renovate no date for a channel tag such as n8n's `stable` or `bookworm-slim`, so its digest would open with no wait. The Renovate agent lands homelab-mcp's `python` digest without approval only when the head carries that passed status and Docker Hub has served the digest for 3 days. ENFORCED: the `dated-` rows of scripts/tests/test_renovate_package_rules.py.",
       "matchManagers": [
         "dockerfile"
       ],
