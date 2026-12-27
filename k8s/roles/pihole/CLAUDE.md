@@ -142,7 +142,7 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   the same Job name as before the bypass, and the pruned Job is gone, so the guard runs fresh and
   passes against a serving pihole-2. Flux takes no `-e`, so the switch is a git revision, and the
   two PRs record when the guard was off.
-  `k8s/roles/pihole/tests/test_pihole_precheck.py::test_the_default_renders_the_guard_job` and
+  `k8s/roles/pihole/tests/test_pihole_precheck.py::test_pihole_waits_on_the_guard_for_longer_than_its_deadline` and
   `k8s/roles/pihole/tests/test_pihole_precheck.py::test_the_break_glass_renders_no_guard_and_leaves_pihole_unheld`
   pin both renders.
 

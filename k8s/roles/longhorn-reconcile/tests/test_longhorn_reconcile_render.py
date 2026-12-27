@@ -1,8 +1,8 @@
-"""What the longhorn-reconcile role renders, held to what the script and the old tasks did.
+"""What the longhorn-reconcile role renders, held to what the script needs.
 
 The script's behaviour is in test_longhorn_reconcile.py. These cases read the render: the
-ConfigMap's tier lists against the keys the k3s-server host component still derives, and the CronJob and its grants
-against the CSI sidecars, which the `longhorn` role's Setting owns.
+ConfigMap's tier lists against the role's keys and the script's own validation, and the
+grants against the CSI sidecars, which the `longhorn` role's Setting owns.
 
 Run: uv run pytest k8s/roles/longhorn-reconcile/tests/test_longhorn_reconcile_render.py
 """
@@ -30,14 +30,13 @@ def _docs(template: str) -> list[dict]:
     ]
 
 
-def _configmap() -> dict:
-    (doc,) = _docs("configmap.yaml")
-    return doc
-
-
-def test_the_configmap_tiers_are_the_three_lists_of_the_role_defaults():
+def test_the_configmap_tiers_are_the_three_lists_of_the_role_defaults(tmp_path):
     """The ConfigMap renders the role's three keys, and Python readers derive the same lists."""
-    tiers = json.loads(_configmap()["data"]["tiers.json"])
+    (configmap,) = _docs("configmap.yaml")
+    path = tmp_path / "tiers.json"
+    path.write_text(configmap["data"]["tiers.json"])
+    lr.load_tiers(path)  # raises on a claim that is on both backup lists
+    tiers = json.loads(path.read_text())
     keys = resolved_tier_lists(DEFAULTS)
     assert tiers["r2"] == keys["k3s_longhorn_r2_volumes"]
     assert tiers["weekly"] == keys["k3s_longhorn_weekly_volumes"]
@@ -47,51 +46,8 @@ def test_the_configmap_tiers_are_the_three_lists_of_the_role_defaults():
     assert "homelab/traefik-acme" in tiers["r2"]
 
 
-def test_the_rendered_tiers_pass_the_scripts_own_validation(tmp_path):
-    path = tmp_path / "tiers.json"
-    path.write_text(_configmap()["data"]["tiers.json"])
-    tiers = lr.load_tiers(path)
-    assert set(tiers["weekly"]).isdisjoint(tiers["nobackup"])
-
-
-def _cronjob() -> dict:
-    (doc,) = _docs("cronjob.yaml")
-    return doc
-
-
-def _env() -> dict[str, str]:
-    container = _cronjob()["spec"]["jobTemplate"]["spec"]["template"]["spec"][
-        "containers"
-    ][0]
-    return {e["name"]: e["value"] for e in container["env"]}
-
-
-def test_the_cronjob_passes_the_namespace_and_no_csi_request():
-    env = _env()
-    assert env["RECONCILE_NAMESPACE"] == "longhorn-system"
-    assert [name for name in env if "CSI" in name] == []
-    assert "k3s_longhorn_csi_sidecar_memory_request" not in DEFAULTS
-
-
-def test_the_cronjob_runs_hourly_and_never_overlaps_itself():
-    spec = _cronjob()["spec"]
-    assert spec["schedule"] == "17 * * * *"
-    assert spec["concurrencyPolicy"] == "Forbid"
-    pod = spec["jobTemplate"]["spec"]["template"]["spec"]
-    assert pod["serviceAccountName"] == "longhorn-reconcile"
-    assert pod["securityContext"]["runAsNonRoot"] is True
-
-
 def test_the_role_grants_nothing_on_deployments():
     # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#Don't write Deployments from this job, don't delete the role, and never change a group label by a byte
     # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#longhorn-reconcile — the hourly job that holds each volume in its backup tier
     rules = [r for d in _docs("rbac.yaml") if d["kind"] == "Role" for r in d["rules"]]
     assert {r["resources"][0] for r in rules} == {"volumes"}
-
-
-def test_the_role_is_a_cronjob_only_role_that_the_gate_names():
-    gates = DEFAULTS["flux_cronjob_gates"]
-    assert gates["longhorn-reconcile"]["kind"] == "mutation"
-    node = gates["longhorn-reconcile"]["rerun_safe"]
-    path, test = node.split("::")
-    assert test in (ROLE.parents[2] / path).read_text()

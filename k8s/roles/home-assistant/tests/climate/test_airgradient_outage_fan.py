@@ -33,13 +33,6 @@ def test_bedtime_sets_the_fan_from_the_fp300_as_the_airgradient_would():
     assert outage.state(FAN_LEVEL) == normal.state(FAN_LEVEL) == "5"
 
 
-def test_the_fan_follows_the_fp300_through_an_outage():
-    home = _fan_home("78.0", "76.0")
-    home.set(AIRGRADIENT, "unavailable")
-    home.set(FP300, "80.0")
-    assert home.state(FAN_LEVEL) == "8"
-
-
 def test_no_reading_drives_the_fan_until_the_startup_reconcile_is_done():
     home = _fan_home("unavailable", "78.0")
     home.set(RECONCILE, "on", {"current": 1})

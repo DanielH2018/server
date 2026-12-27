@@ -141,6 +141,7 @@ def test_every_cycle_respects_grace_cap_and_hold_over_draws_reaching_every_outco
     The outcome check is the non-vacuity half: a draw that never held or never acted passes
     every per-cycle check.
     """
+    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
     seen = set()
 
     class Recording(Cycles):

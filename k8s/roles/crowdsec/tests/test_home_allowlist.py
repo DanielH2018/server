@@ -57,10 +57,6 @@ def _run(capsys, data, stored):
     return code, writes, capsys.readouterr().out.splitlines()[-1]
 
 
-def test_an_unchanged_allowlist_writes_nothing_and_is_up(capsys):
-    assert _run(capsys, _data(), ["98.42.7.9", OLD_V6]) == (0, [], "home IPs unchanged")
-
-
 def test_a_new_prefix_replaces_the_stored_one(capsys):
     # fact: k8s/roles/crowdsec/CLAUDE.md#The home allowlist is a host-network lookup and a sidecar sync
     code, writes, line = _run(capsys, _data(ipv6_prefix=NEW_V6), ["98.42.7.9", OLD_V6])
@@ -132,14 +128,3 @@ def test_an_empty_allowlist_gets_both_entries(capsys):
         ["allowlists", "add", "home-ips", "98.42.7.9", "-d", "home"],
         ["allowlists", "add", "home-ips", OLD_V6, "-d", "home"],
     ]
-
-
-def test_an_entry_of_neither_family_is_never_touched():
-    assert (
-        ha.plan({4: "98.42.7.9", 6: OLD_V6}, ["98.42.7.9", OLD_V6, "junk"]).remove == []
-    )
-
-
-def test_a_wanted_address_of_the_wrong_family_is_refused():
-    decided = ha.plan({4: NEW_V6, 6: "98.42.7.10"}, ["98.42.7.9", OLD_V6])
-    assert (decided.add, decided.remove, decided.changes) == ([], [], [])

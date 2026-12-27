@@ -74,8 +74,8 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
   older than the script's `DEADLINE_S`.
   `k8s/roles/node-exporter/tests/test_iscsi_sessions.py::test_both_not_reporting_rules_carry_the_scripts_deadline`
   pins the rule literals to it. `docs/recovery/longhorn-disaster-recovery.md` has the cleanup.
-- **The sidecar producer: `ghcr-mirror-pull.prom`.** The `ghcr-mirror-pull`
-  container runs `k8s/roles/node-exporter/files/ghcr-mirror-pull.sh`, inlined the same
+- **The sidecar producer: `ghcr-mirror-pull`.** The container of that name
+  runs `k8s/roles/node-exporter/files/ghcr-mirror-pull.sh`, inlined the same
   way. Every 600 s it GETs nut's manifest through the node's ghcr.io mirror endpoint with
   busybox's wget, and writes the verdict into the `node-exporter-ghcr-mirror-textfile`
   emptyDir. A second GET fetches the manifest by the digest the first returned, with one

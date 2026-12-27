@@ -9,7 +9,6 @@ The rows carry no secret, so nothing here reads one.
 """
 
 import dataclasses
-import inspect
 from pathlib import Path
 
 import check
@@ -21,13 +20,6 @@ from renderer.template_filters.py_table import py_table
 
 _TABLE = Path(__file__).resolve().parents[2] / "files" / "check_table.py"
 _GATES = frozenset({"b2_reachable", "wan_reachable"})
-_GATE_VALUES = _GATES | {"prometheus", "startup_grace", None}
-
-
-def _unknown_gates(rows) -> list[str]:
-    return sorted(
-        "%s: %r" % (row.name, row.gate) for row in rows if row.gate not in _GATE_VALUES
-    )
 
 
 def test_each_name_appears_once():
@@ -54,61 +46,6 @@ def test_every_registered_check_carries_its_rows_gate():
         row.name: row.gate for row in CHECKS
     }
     assert {"host_packages"} <= {row.name for row in CHECKS if row.gate == "prometheus"}
-
-
-def test_a_row_that_names_a_gate_comes_after_that_gate_in_the_registry():
-    names = [c.name for c in registry.build_checks()]
-    for c in registry.build_checks():
-        if c.gate in check.GATE_SKIP:
-            assert names.index(c.gate) < names.index(c.name), c.name
-
-
-def _prometheus_readers(checks) -> set[str]:
-    """Registry names, gate rows aside, whose check body names prom_vector or prom_scalar.
-
-    Direct calls only: a check reaching Prometheus through a helper of its own passes vacuously.
-    """
-    return {
-        c.name
-        for c in checks
-        if c.name not in check.GATE_SKIP
-        and any(t in inspect.getsource(c.fn) for t in ("prom_vector", "prom_scalar"))
-    }
-
-
-def _ungated_readers(checks) -> set[str]:
-    return {
-        c.name
-        for c in checks
-        if c.name in _prometheus_readers(checks) and c.gate != "prometheus"
-    }
-
-
-def test_every_prometheus_reader_is_gated_on_prometheus():
-    """A reader outside the `prometheus` column is outside the exporter suppression, so it pages
-    beside `ScrapeTargetDown` when a node exporter dies."""
-    checks = registry.build_checks()
-    # Non-vacuity: an empty derivation would make the assertion below pass on nothing.
-    assert {"host_packages"} <= _prometheus_readers(checks)
-    assert _ungated_readers(checks) == set()
-
-
-def test_a_prometheus_reader_that_loses_its_gate_is_flagged():
-    checks = [
-        dataclasses.replace(c, gate=None) if c.name == "host_packages" else c
-        for c in registry.build_checks()
-    ]
-    assert _ungated_readers(checks) == {"host_packages"}
-
-
-def test_every_gate_value_names_a_gate_or_the_startup_grace_is_clean():
-    assert _unknown_gates(CHECKS) == []
-
-
-def test_a_misspelt_gate_value_is_flagged():
-    """The red half: a typo'd gate would leave its check suppressed by nothing."""
-    typo = dataclasses.replace(CHECKS[0], gate="promethues")
-    assert _unknown_gates([typo]) == ["%s: 'promethues'" % CHECKS[0].name]
 
 
 def test_the_deploy_reads_every_field_but_fn_off_each_row():

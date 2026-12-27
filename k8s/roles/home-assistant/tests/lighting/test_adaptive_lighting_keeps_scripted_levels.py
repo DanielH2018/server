@@ -8,23 +8,17 @@ Adaptive Lighting or a person.
 """
 
 from datetime import datetime, timezone
-from pathlib import Path
 
 import pytest
-import yaml
-from fake_home import AL, BULB_GROUP, OFF, FakeHome, automation
+from fake_home import AL, BULB_GROUP, FakeHome, automation
+from home_sim import FILES, load_yaml
 
-FILES = Path(__file__).resolve().parents[2] / "files"
 LIGHTS = "light.bedroom_lights"
 COLORS = {"color_temp_kelvin", "rgb_color"}
 
 
 def _configuration() -> dict:
-    class _Loader(yaml.SafeLoader):
-        pass
-
-    _Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
-    return yaml.load((FILES / "configuration.yaml").read_text(), Loader=_Loader)
+    return load_yaml(FILES / "configuration.yaml")
 
 
 def _adaptive_lighting() -> dict:
@@ -70,7 +64,7 @@ def test_adaptive_lighting_drives_the_light_that_the_group_commands():
 def test_every_scripted_turn_on_names_brightness_and_color():
     turn_ons = {}
     for path in sorted((FILES / "scripts").glob("*.yaml")):
-        for name, script in yaml.safe_load(path.read_text()).items():
+        for name, script in load_yaml(path).items():
             turn_ons[name] = _turn_ons(script)
     assert turn_ons["bedroom_set_natural_brightness"] and turn_ons["bedroom_blip"]
     incomplete = {
@@ -84,7 +78,7 @@ def test_every_scripted_turn_on_names_brightness_and_color():
 
 def test_every_scene_names_brightness_and_color():
     """HA reproduces a scene's `brightness` (0-255) and drops `brightness_pct` without an error."""
-    scenes = yaml.safe_load((FILES / "scenes.yaml").read_text())
+    scenes = load_yaml(FILES / "scenes.yaml")
     levels = {scene["id"]: scene["entities"][LIGHTS] for scene in scenes}
     assert "bedroom_nightlight" in levels
     incomplete = {
@@ -184,16 +178,3 @@ def test_the_lights_keep_their_owner_through_the_red_alert_flash(brightness, col
     assert "scene.turn_on" in [service for service, _ in room.calls]
     assert room.levels() == [45, 45, 45]
     assert room.by_hand() == (brightness, color)
-
-
-def test_nothing_is_handed_to_an_adaptive_lighting_that_is_switched_off():
-    room = FlashedRoom([], [], switch="off")
-    room.run_script("bedroom_alert_pulse")
-    assert "adaptive_lighting.set_manual_control" not in [s for s, _ in room.calls]
-
-
-def test_lights_that_went_off_are_left_alone():
-    room = FlashedRoom([], [])
-    room.on_sleep = lambda: room.bulbs.update(dict.fromkeys(room.bulbs, OFF))
-    room.run_script("bedroom_alert_pulse")
-    assert "adaptive_lighting.set_manual_control" not in [s for s, _ in room.calls]

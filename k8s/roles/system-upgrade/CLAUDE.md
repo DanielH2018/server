@@ -85,8 +85,10 @@ nothing else upgrades k3s. The decision is
   reaches the pin, the operator deletes the Jobs and Flux re-creates them
   (`docs/recovery/upgrades/k3s-upgrade.md`, *Check a node's binary after a pause*). The script is `files/system_upgrade_verify.py`, delivered by ConfigMap,
   because the Job census refuses a script from the host.
-  `k8s/roles/system-upgrade/tests/test_system_upgrade_verify.py` holds the census, the
-  per-node pinning and the mismatch red case.
+  `k8s/roles/system-upgrade/tests/test_system_upgrade_verify.py` holds the per-node pinning and
+  the mismatch red case, and
+  `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`
+  holds the census.
 
 ## Autonomous-role contract
 

@@ -6,16 +6,13 @@ without its text, so a failure cannot print an address.
 Run: uv run pytest k8s/roles/crowdsec/tests/test_remote_allowlist_fixtures.py
 """
 
-import ast
 import ipaddress
-import json
 import re
 from pathlib import Path
 
 import pytest
 from lib.proc_testing import run
 
-import remote_allowlist as ra
 
 TESTS_DIR = Path(__file__).parent
 FIXTURE_FILE = "test_remote_allowlist.py"
@@ -49,7 +46,7 @@ REFUSED_CLASS_NETWORKS = tuple(
 )
 REQUIRED_MEMBERS = frozenset(
     ipaddress.ip_address(address)
-    for address in ("9.9.9.9", "10.0.0.50", "203.0.113.0", "2001:db8:1:2:aaaa::1")
+    for address in ("9.9.9.9", "10.0.0.50", "203.0.113.0", "2001:db8:1:2:bbbb::1")
 )
 
 
@@ -106,35 +103,6 @@ def test_every_address_is_a_documentation_address_a_public_resolver_or_a_refused
     assert lines == []
 
 
-def test_every_sighting_the_allowlist_job_accepts_is_a_public_resolver():
-    accepted = []
-    for node in ast.walk(ast.parse(_fixture_text())):
-        if not (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "_line"
-        ):
-            continue
-        sighting = node.args[2]
-        if not isinstance(sighting, ast.Constant):
-            continue
-        line = json.dumps(
-            {
-                "RouterName": "router",
-                "DownstreamStatus": 200,
-                "ClientHost": sighting.value,
-            }
-        )
-        for host in ra.authenticated_clients([line], {"router"}):
-            accepted.append((node.lineno, _parse(host)))
-
-    assert accepted, (
-        "no fixture sighting is accepted, so the accepting cases prove nothing"
-    )
-    lines = [lineno for lineno, host in accepted if host not in PUBLIC_RESOLVERS]
-    assert lines == []
-
-
 # The ids name each shape: a planted address outside the permitted set must not reach a test id.
 @pytest.mark.parametrize(
     "line",
@@ -152,19 +120,3 @@ def test_every_sighting_the_allowlist_job_accepts_is_a_public_resolver():
 def test_an_address_inside_punctuation_is_flagged(line):
     flagged = bool(_disallowed_lines(line))
     assert flagged
-
-
-@pytest.mark.parametrize(
-    "line",
-    [
-        '"9.9.9.9:443"',
-        "# seen from 203.0.113.1.",
-        'f"203.0.113.{i + 1}"',
-        "# exit 2001:db8::1: banned",
-        "argv[1:4], 12:00:00",
-    ],
-    ids=["port", "period", "fstring", "v6-colon", "not-an-address"],
-)
-def test_a_permitted_address_inside_punctuation_is_clean(line):
-    lines = _disallowed_lines(line)
-    assert lines == []

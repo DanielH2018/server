@@ -20,11 +20,7 @@ The assertion is value-agnostic — it pins the tracker literal to the color lit
 so a deliberate retune of a ramp's warmth passes as long as both move together.
 """
 
-from pathlib import Path
-
-import yaml
-
-FILES = Path(__file__).resolve().parents[2] / "files"
+from home_sim import FILES, load_yaml
 
 TRACKER = "input_number.bedroom_light_expected_color_temp"
 LIGHTS = "light.bedroom_lights"
@@ -85,7 +81,7 @@ def unarmed_fixed_color_writes(sequence: list) -> list:
 def _scripts() -> dict:
     scripts = {}
     for path in sorted((FILES / "scripts").glob("*.yaml")):
-        scripts.update(yaml.safe_load(path.read_text()) or {})
+        scripts.update(load_yaml(path) or {})
     return scripts
 
 
@@ -121,32 +117,16 @@ def test_every_fixed_color_write_arms_the_color_tracker():
     )
 
 
-def test_a_fixed_color_write_without_the_arm_is_flagged():
-    unarmed = unarmed_fixed_color_writes(
-        [
-            {
-                "service": "light.turn_on",
-                "target": {"entity_id": LIGHTS},
-                "data": {"brightness_pct": 40, "color_temp_kelvin": 2200},
-            }
-        ]
-    )
-    assert unarmed == [2200]
-
-
-def test_arming_at_a_different_color_than_it_sets_is_flagged():
-    unarmed = unarmed_fixed_color_writes(
-        [
-            {
-                "service": "light.turn_on",
-                "target": {"entity_id": LIGHTS},
-                "data": {"color_temp_kelvin": 2200},
-            },
-            {
-                "service": "input_number.set_value",
-                "target": {"entity_id": TRACKER},
-                "data": {"value": 2700},
-            },
-        ]
-    )
-    assert unarmed == [2200]
+def test_a_fixed_color_write_is_flagged_unless_armed_at_that_color():
+    write = {
+        "service": "light.turn_on",
+        "target": {"entity_id": LIGHTS},
+        "data": {"brightness_pct": 40, "color_temp_kelvin": 2200},
+    }
+    arm_another_color = {
+        "service": "input_number.set_value",
+        "target": {"entity_id": TRACKER},
+        "data": {"value": 2700},
+    }
+    assert unarmed_fixed_color_writes([write]) == [2200]
+    assert unarmed_fixed_color_writes([write, arm_another_color]) == [2200]

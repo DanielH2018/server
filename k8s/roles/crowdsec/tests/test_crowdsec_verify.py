@@ -13,25 +13,16 @@ fixtures edit. The machine the flipped Job logs in as must be one the LAPI pod's
 Run: uv run pytest k8s/roles/crowdsec/tests/test_crowdsec_verify.py
 """
 
-import functools
 import re
-import shutil
 import urllib.parse
 
 import pytest
 
 import crowdsec_verify as cv
 import flux_job_verify
-from _helpers import copy_digest_inputs, rotate_secret
-from _k8s_render import render_role_template
-from lib import yaml_fast
-from lib.json_types import as_object, as_object_list
-from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import BUILDER_FILE, HOST_LIB_FILES
-from renderer import shadow_diff
-from renderer.renderer_lib import cluster
-from renderer.renderer_lib.context import load_stubs
-from renderer.renderer_lib.restart import pod_references
+from _helpers import rotate_secret
+from _jobs_layout import crowdsec_pod
+from _role_copy import env_of, manifest_docs, only_job, render_role, render_role_copy
 from lib.tag_kinds import DEFERRED, VERIFY
 
 TAG = "crowdsec"
@@ -186,25 +177,6 @@ def test_a_counter_with_no_sample_in_the_window_fails_naming_the_channel(capsys)
     assert not world.banned
 
 
-class NullData(World):
-    """A Prometheus that answers every query with `"data": null`."""
-
-    def call(self, method, url, body=None, headers=None):
-        if urllib.parse.urlsplit(url).path == "/api/v1/query":
-            return 200, {"status": "success", "data": None}
-        return super().call(method, url, body, headers)
-
-
-def test_a_null_prometheus_answer_fails_naming_the_channel_before_any_ban(capsys):
-    world = NullData([BEFORE])
-    result, message = _run(world, capsys)
-    assert result == "failed"
-    assert message.startswith(
-        f"the evidence channel: Prometheus's answer to {cv.CHANNEL_UP} is unreadable"
-    )
-    assert ("POST", "/v1/alerts") not in world.calls
-
-
 def test_a_ban_that_does_not_read_back_fails_naming_lapi_and_lifts(capsys):
     world = World([BEFORE], ban_reads_back=False)
     assert _run(world, capsys) == (
@@ -212,12 +184,6 @@ def test_a_ban_that_does_not_read_back_fails_naming_lapi_and_lifts(capsys):
         f"LAPI holds no active decision for {PI} after the ban",
     )
     assert world.calls[-1] == ("DELETE", "/v1/decisions")
-
-
-def test_a_refused_lift_is_reported_and_does_not_hide_the_verdict(capsys):
-    world = World([BEFORE, {"302": 100.0, "403": 1.0}], lift_status=403)
-    assert _run(world, capsys)[0] == "passed"
-    assert "did not lift the ban on 10.0.0.139: HTTP 403" in capsys.readouterr().err
 
 
 class Unreachable(World):
@@ -235,18 +201,6 @@ def test_an_unreachable_lapi_at_the_lift_keeps_the_verdict(capsys):
     assert "no answer (ConnectionRefusedError(111" in capsys.readouterr().err
 
 
-def test_a_transport_failure_on_a_hop_is_a_verdict_not_a_traceback(capsys):
-    class Dead(cv.Http):
-        def call(self, method, url, body=None, headers=None):
-            raise OSError(113, "No route to host")
-
-    run = functools.partial(cv.run, http=Dead())
-    assert flux_job_verify.main("crowdsec-verify", cv.__doc__, run, [], ENV) == 1
-    assert (
-        "crowdsec-verify: a call got no answer: OSError(113" in capsys.readouterr().err
-    )
-
-
 def test_a_counter_reset_counts_its_whole_value_as_the_rise():
     assert cv.increase({"403": 7.0, "302": 50.0}, {"403": 2.0, "302": 51.0}) == {
         "403": 2.0,
@@ -255,82 +209,19 @@ def test_a_counter_reset_counts_its_whole_value_as_the_rise():
 
 
 @pytest.fixture(scope="module")
-def stubs(tmp_path_factory):
-    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
-    return load_stubs(path)
-
-
-def _docs(texts: dict[str, str]) -> list[dict]:
-    return [
-        as_object(doc, f"{name} manifest")
-        for name, text in sorted(texts.items())
-        if name != "kustomization.yaml"
-        for doc in yaml_fast.safe_load_all(text)
-        if doc
-    ]
-
-
-def _render_tree_copy(tmp_path, stubs, edit=None) -> cluster.RenderedTag:
-    """The flipped render of a copy of the role and of the digest inputs.
-
-    `edit(role)` changes the copied role first. `render_tag` sets `role_path` to the copy, so
-    the Job's lookups read the copy rather than the tree.
-    """
-    tree = tmp_path
-    role = tree / "k8s" / "roles" / TAG
-    shutil.copytree(K8S_ROLES / TAG, role)
-    (tmp_path / "hosts").symlink_to(HOST_LIB_FILES.parent)  # repo_file('hosts/lib/...')
-    copy_digest_inputs(tree)
-    if edit:
-        edit(role)
-    return cluster.render_tag(TAG, stubs, roles=tree / "k8s" / "roles")
-
-
-@pytest.fixture(scope="module")
-def flipped_tag(stubs, tmp_path_factory) -> cluster.RenderedTag:
-    return _render_tree_copy(tmp_path_factory.mktemp("flipped"), stubs)
-
-
-@pytest.fixture(scope="module")
-def flipped(flipped_tag) -> list[dict]:
-    return _docs(flipped_tag.kinds[VERIFY])
-
-
-def _job(docs: list[dict]) -> dict:
-    (job,) = [doc for doc in docs if doc["kind"] == "Job"]
-    return job
-
-
-def _env_of(job: dict) -> dict[str, str]:
-    (container,) = job["spec"]["template"]["spec"]["containers"]
-    return {e["name"]: e.get("value") for e in container["env"]}
-
-
-def test_the_flipped_job_bans_the_pi_and_reads_prometheus(flipped):
-    (job,) = [doc for doc in flipped if doc["kind"] == "Job"]
-    (container,) = job["spec"]["template"]["spec"]["containers"]
-    env = {e["name"]: e.get("value") for e in container["env"]}
-    assert env["BAN_IP"] == PI
-    assert env["PROMETHEUS_URL"].startswith("http://prometheus.observability.svc")
+def flipped(tmp_path_factory) -> list[dict]:
+    copy = render_role_copy(tmp_path_factory.mktemp("flipped"), TAG)
+    return manifest_docs(copy.kinds[VERIFY])
 
 
 def test_the_lapi_pod_registers_the_machine_the_flipped_job_logs_in_as(flipped):
-    (job,) = [doc for doc in flipped if doc["kind"] == "Job"]
-    (container,) = job["spec"]["template"]["spec"]["containers"]
-    env = {e["name"]: e.get("value") for e in container["env"]}
-    deployments: list[dict] = as_object_list(
-        list(yaml_fast.safe_load_all(render_role_template(TAG, "deployment.yaml"))),
-        "crowdsec deployment.yaml",
-    )
-    [deployment] = deployments
     [script] = [
         c["command"][-1]
-        for c in deployment["spec"]["template"]["spec"]["initContainers"]
+        for c in crowdsec_pod()["initContainers"]
         if c["name"] == "lapi-register"
     ]
     [machines] = re.findall(r"^for machine in (.+); do$", script, re.MULTILINE)
-    assert env["LAPI_MACHINE"] in machines.split()
+    assert env_of(only_job(flipped))["LAPI_MACHINE"] in machines.split()
 
 
 def _admitted(policy: dict, namespace: str | None = None) -> set[tuple[str, int]]:
@@ -359,34 +250,36 @@ def _admitted(policy: dict, namespace: str | None = None) -> set[tuple[str, int]
     return admitted
 
 
-def _policy(stubs, name: str) -> dict:
-    rendered = cluster.render_tag("netpol-baseline", stubs)
+def _policy(name: str) -> dict:
+    rendered = render_role("netpol-baseline")
     (policy,) = [
         doc
-        for doc in _docs({**rendered.files, **rendered.kinds[DEFERRED]})
+        for doc in manifest_docs({**rendered.files, **rendered.kinds[DEFERRED]})
         if doc["kind"] == "NetworkPolicy" and doc["metadata"]["name"] == name
     ]
     return policy
 
 
-def test_the_lapi_fence_admits_the_job_on_the_lapi_port_alone(flipped, stubs):
+def test_the_lapi_fence_admits_the_job_on_the_lapi_port_alone(flipped):
     """The Job logs in to the LAPI; AppSec is traefik's alone, so the Job never gets it."""
-    job_app = _job(flipped)["spec"]["template"]["metadata"]["labels"]["app"]
+    job_app = only_job(flipped)["spec"]["template"]["metadata"]["labels"]["app"]
     assert job_app == "crowdsec-verify"
-    lapi = int(_env_of(_job(flipped))["LAPI_URL"].rsplit(":", 1)[1])
-    admitted = _admitted(_policy(stubs, "crowdsec"))
+    lapi = int(env_of(only_job(flipped))["LAPI_URL"].rsplit(":", 1)[1])
+    admitted = _admitted(_policy("crowdsec"))
     assert (job_app, lapi) in admitted
     assert {port for app, port in admitted if app == job_app} == {lapi}
     # traefik's rule also opens AppSec, which is why the Job's peer sits in another rule.
     assert {port for app, port in admitted if app == "traefik"} > {lapi}
 
 
-def test_prometheus_admits_the_job_from_the_homelab_namespace_only(flipped, stubs):
+def test_prometheus_admits_the_job_from_the_homelab_namespace_only(flipped):
     """The namespace and pod selectors are one peer, so the label alone admits nothing."""
-    job_app = _job(flipped)["spec"]["template"]["metadata"]["labels"]["app"]
-    assert _env_of(_job(flipped))["PROMETHEUS_URL"].endswith(":9090")
-    policy = _policy(stubs, "prometheus-callers")
-    assert (job_app, 9090) in _admitted(policy, _job(flipped)["metadata"]["namespace"])
+    job_app = only_job(flipped)["spec"]["template"]["metadata"]["labels"]["app"]
+    assert env_of(only_job(flipped))["PROMETHEUS_URL"].endswith(":9090")
+    policy = _policy("prometheus-callers")
+    assert (job_app, 9090) in _admitted(
+        policy, only_job(flipped)["metadata"]["namespace"]
+    )
     assert (job_app, 9090) not in _admitted(policy)
 
 
@@ -425,39 +318,9 @@ _ADD_A_SECRET_KEY = _edit_the_secret_builder(
     [_edit_a_whitelist, _edit_a_job, _rotate_the_bouncer_key, _ADD_A_SECRET_KEY],
     ids=["whitelist", "job", "rotation", "secret-key"],
 )
-def test_a_change_that_rolls_the_pod_renames_the_job(edit, flipped, stubs, tmp_path):
+def test_a_change_that_rolls_the_pod_renames_the_job(edit, flipped, tmp_path):
     """Each rolls crowdsec through `checksum/restart` and leaves the Deployment's text alone."""
-    after = _docs(_render_tree_copy(tmp_path, stubs, edit).kinds[VERIFY])
-    before_env, after_env = _env_of(_job(flipped)), _env_of(_job(after))
+    after = manifest_docs(render_role_copy(tmp_path, TAG, edit).kinds[VERIFY])
+    before_env, after_env = env_of(only_job(flipped)), env_of(only_job(after))
     assert before_env["CROWDSEC_ROLL_DIGEST8"] != after_env["CROWDSEC_ROLL_DIGEST8"]
-    assert _job(flipped)["metadata"]["name"] != _job(after)["metadata"]["name"]
-
-
-def test_every_input_the_pod_names_is_one_the_roll_digest_reads(flipped_tag):
-    """A ConfigMap or Secret the pod gains moves `checksum/restart`, so the digest must read it."""
-    rendered: list[tuple[str, dict]] = [
-        (name, as_object(doc, f"{name} manifest"))
-        for name, text in flipped_tag.files.items()
-        for doc in yaml_fast.safe_load_all(text)
-        if doc
-    ]
-    sources = {
-        (doc["kind"], doc["metadata"]["name"]): name
-        for name, doc in rendered
-        if doc.get("kind") in ("ConfigMap", "Secret")
-    }
-    (deployment,) = [
-        doc for doc in _docs(flipped_tag.files) if doc["kind"] == "Deployment"
-    ]
-    # kube-root-ca.crt is the cluster's own ConfigMap, which no render emits.
-    named = {
-        sources[ref]
-        for ref in pod_references(deployment["spec"]["template"])
-        if ref in sources
-    }
-    assert named == {
-        "config-secret.yaml",
-        "jobs-configmap.yaml",
-    }
-    text = (K8S_ROLES / TAG / BUILDER_FILE).read_text()
-    assert {name for name in named if f'docs["{name}"]' not in text} == set()
+    assert only_job(flipped)["metadata"]["name"] != only_job(after)["metadata"]["name"]

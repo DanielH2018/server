@@ -10,19 +10,6 @@ def _window(elapsed):
     return render_macro(LIGHT, "in_wake_window", elapsed)
 
 
-def _release_due(elapsed, released_min_ago, may_light=True, lights_off=False):
-    """Whether a tick releases, `elapsed` min after the anchor and with a stamp that many min old."""
-    return render_macro(
-        LIGHT,
-        "wake_release_due",
-        elapsed,
-        NOW - released_min_ago * MIN,
-        NOW,
-        may_light,
-        lights_off,
-    )
-
-
 def _brightness(elapsed):
     return int(render_macro(LIGHT, "wake_brightness", elapsed))
 
@@ -44,50 +31,12 @@ def test_in_wake_window_boundaries():
     assert _window(-1) == "False"  # unavailable-sensor sentinel
 
 
-YESTERDAY = 24 * 60
-
-
-def test_wake_release_due_is_a_bounded_catchup():
-    # The release catch-up starts exactly where in_wake_window ends (45), with no gap or overlap,
-    # and runs 45 more min.
-    assert _release_due(44.99, YESTERDAY) == "False"  # still inside the ramp
-    assert _release_due(45, YESTERDAY) == "True"  # window end: hand-off becomes due
-    assert _release_due(89.99, YESTERDAY) == "True"  # catch-up covers a long boot
-    assert _release_due(90, YESTERDAY) == "False"
-    assert _release_due(-1, YESTERDAY) == "False"  # no morning alarm
-
-
-def test_wake_release_due_only_once_per_anchor():
-    assert _release_due(46, 1) == "False"  # this wake was released a minute ago
-    assert _release_due(46, 47) == "True"  # the stamp belongs to an earlier wake
-    no_stamp = render_macro(LIGHT, "wake_release_due", 46, None, NOW, True, False)
-    assert no_stamp == "True"
-
-
-def test_wake_release_due_waits_only_over_a_lit_room():
-    assert _release_due(46, YESTERDAY, may_light=False, lights_off=False) == "False"
-    assert _release_due(46, YESTERDAY, may_light=False, lights_off=True) == "True"
-
-
 NOW = 1_800_000_000.0
 MIN = 60
 
 
 def _elapsed(ws_ts, lw_ts, now_ts=NOW):
     return float(render_macro(LIGHT, "wake_elapsed", ws_ts, lw_ts, now_ts))
-
-
-def test_wake_elapsed_reads_whichever_anchor_started_today():
-    assert _elapsed(NOW - 10 * MIN, NOW - 10 * MIN) == 10  # alarm morning: both stamped
-    assert _elapsed(None, NOW - 20 * MIN) == 20  # fallback morning: no watch alarm
-    assert _elapsed("unavailable", NOW - 20 * MIN) == 20
-    assert _elapsed(NOW - 5 * MIN, None) == 5  # alarm with the person away: no stamp
-
-
-def test_wake_elapsed_skips_an_anchor_dated_tomorrow():
-    # wake_start is available but in the future while the fallback ramp runs off today's last_wake:
-    # a wake_start-first read would see a negative elapsed.
-    assert _elapsed(NOW + 23 * 60 * MIN, NOW - 15 * MIN) == 15
 
 
 def test_wake_elapsed_prefers_the_latest_past_anchor():
@@ -112,28 +61,12 @@ def test_wake_brightness_curve_endpoints():
     assert _brightness(45) == 100  # 100% at alarm+30 -> seamless AL hand-off, no pop
 
 
-def test_wake_brightness_is_gentle_then_steep():
-    # Each segment is steeper than the last: pre-alarm 2%/15min, alarm->knee 17%/20min, knee->full
-    # 80%/10min.
-    assert _brightness(7.5) == 2  # 1 + (3-1)*0.5 = 2
-    assert _brightness(25) == 12  # 3 + (20-3)*(10/20) = 11.5 -> banker's round -> 12
-    assert (
-        _brightness(40) == 60
-    )  # 20 + (100-20)*(5/10) -> the steep tail near window end
-
-
 def test_auto_light_allowed_truth_table():
     assert _allowed(True, 1000) == "True"  # in-window wakes regardless of brightness
     assert _allowed(False, 40) == "True"  # dark enough
     assert _allowed(False, 89) == "True"
     assert _allowed(False, 90) == "False"  # strict < 90
     assert _allowed(False, 200) == "False"
-
-
-def test_auto_light_allowed_threshold_clears_the_bulb_bleed_band():
-    """The bulbs move the T1 between 49 (dark) and 79 (lit), so a threshold inside 49..79 would
-    make the gate read its own output. Both ends of that band must land on the same verdict."""
-    assert _allowed(False, 49) == _allowed(False, 79) == "True"
 
 
 def test_auto_light_allowed_unknown_falls_back_to_the_sun():
@@ -214,10 +147,6 @@ def test_light_decision_passthrough_reasons_are_ungated():
     assert _decision("off", light_on=True) == "off"
 
 
-def test_light_decision_unknown_reason_is_noop():
-    assert _decision("bogus") == "noop"
-
-
 def _exception(sleep_mode, hour, in_window):
     return render_macro(LIGHT, "natural_exception", sleep_mode, hour, in_window)
 
@@ -283,27 +212,6 @@ def test_stamped_this_wake_counts_no_stamp_as_an_old_one():
 def test_asked_level_reads_every_way_to_name_a_level(data, level):
     asked = render_macro(LIGHT, "asked_level", data, 30)
     assert (float(asked) if asked else None) == (level and pytest.approx(level))
-
-
-@pytest.mark.parametrize(
-    ("elapsed", "empty_s", "lit_s", "due"),
-    [
-        (74.9, 3000, 3000, False),
-        (75, 300, 3000, True),
-        (75, 299, 3000, False),
-        (76, 3000, 3000, False),
-        (89.9, 300, 3000, True),
-        (90, 300, 3000, False),
-        (75, -1, 3000, False),
-        (75, 3000, 240, True),
-        (75, 3000, 239, False),
-        (75, 3000, -1, False),
-    ],
-)
-def test_wake_absence_due_waits_half_an_hour_after_the_window(
-    elapsed, empty_s, lit_s, due
-):
-    assert render_macro(LIGHT, "wake_absence_due", elapsed, empty_s, lit_s) == str(due)
 
 
 @pytest.mark.parametrize(

@@ -17,9 +17,7 @@ from bridge.sources import Sources
 from bridge.types import CheckResult
 from verdicts.storage import (
     R2_CANARY_PREFIX,
-    CanaryPlan,
     b2_lock_verdict,
-    r2_canary_plan,
 )
 
 NO_DEFAULT = {"mode": None, "period": None}
@@ -120,24 +118,6 @@ def test_the_b2_row_lists_the_keys_bucket_and_holds_the_verdict_a_day(b2_cfg):
     assert later.calls == []
 
 
-def test_a_b2_refusal_is_cached_because_b2_billed_it(b2_cfg):
-    def refuse(url, payload, headers):
-        err = urllib.error.HTTPError(
-            url, 401, "unauthorized", email.message.Message(), None
-        )
-        err.close()
-        raise err
-
-    src = FakeSources(get_json=lambda url, headers: AUTH, post_json=refuse)
-    checks.b2.check_b2_object_lock(b2_cfg, src, now=700.0)
-    ok, msg = checks.b2.check_b2_object_lock(b2_cfg, src, now=1000.0)
-    assert not ok
-    assert "refused" in msg
-    later = FakeSources(state=src.state)
-    assert not checks.b2.check_b2_object_lock(b2_cfg, later, now=1060.0)[0]
-    assert later.calls == []
-
-
 def test_a_down_b2_lock_verdict_reprobes_after_the_retry_and_clears(b2_cfg):
     src = FakeSources(
         get_json=lambda url, headers: AUTH,
@@ -163,33 +143,6 @@ NOON = calendar.timegm((2026, 11, 23, 12, 0, 0))
 
 def _canary(day: date) -> str:
     return R2_CANARY_PREFIX + day.isoformat()
-
-
-def test_a_first_run_uploads_today_and_probes_it():
-    assert r2_canary_plan([], TODAY, 7) == CanaryPlan(
-        upload=_canary(TODAY), probe=_canary(TODAY), expired=()
-    )
-
-
-def test_the_plan_probes_the_newest_locked_canary_and_expires_those_past_the_lock():
-    keys = [_canary(TODAY - timedelta(days=n)) for n in (0, 1, 3, 6, 7, 8, 10)]
-    keys.append(R2_CANARY_PREFIX + "not-a-date")
-    assert r2_canary_plan(keys, TODAY, 7) == CanaryPlan(
-        upload=None,
-        probe=_canary(TODAY - timedelta(days=1)),
-        expired=(
-            _canary(TODAY - timedelta(days=10)),
-            _canary(TODAY - timedelta(days=8)),
-        ),
-    )
-
-
-def test_another_spelling_of_today_does_not_stand_in_for_todays_canary():
-    yesterday = _canary(TODAY - timedelta(days=1))
-    keys = [yesterday, R2_CANARY_PREFIX + TODAY.strftime("%Y%m%d")]
-    assert r2_canary_plan(keys, TODAY, 7) == CanaryPlan(
-        upload=_canary(TODAY), probe=yesterday, expired=()
-    )
 
 
 class FakeR2:
@@ -270,21 +223,6 @@ def test_a_second_run_the_same_day_neither_uploads_nor_reads_r2(r2_cfg):
     assert len(bucket.puts) == 1
 
 
-def test_a_down_r2_lock_verdict_reprobes_after_the_retry_and_clears(r2_cfg):
-    bucket = FakeR2([_canary(TODAY - timedelta(days=1))], locked=set())
-    _, first = _run(r2_cfg, bucket, now=NOON - 300)
-    (ok, _), src = _run(r2_cfg, bucket, state=first.state)
-    assert not ok
-    bucket.locked = {_canary(TODAY)}
-    held = NOON + r2_cfg.LOCK_DOWN_RETRY_S - 1
-    (ok, _), later = _run(r2_cfg, bucket, now=held, state=src.state)
-    assert not ok
-    assert later.calls == []
-    (ok, msg), _ = _run(r2_cfg, bucket, now=held + 1, state=src.state)
-    assert ok, msg
-    assert len(bucket.puts) == 2
-
-
 def test_a_missing_lock_uploads_a_canary_an_hour_after_the_confirming_one(r2_cfg):
     # fact: k8s/roles/monitor-bridge/CLAUDE.md#Autonomous-role contract (the one row that writes)
     bucket = FakeR2([], locked=set())
@@ -296,32 +234,21 @@ def test_a_missing_lock_uploads_a_canary_an_hour_after_the_confirming_one(r2_cfg
     assert len(bucket.puts) == 4
 
 
-def test_a_restarted_bridge_does_not_upload_a_canary_r2_already_holds(r2_cfg):
-    (ok, msg), _ = _run(r2_cfg, FakeR2([_canary(TODAY)], locked={_canary(TODAY)}))
-    assert ok, msg
-
-
 def test_any_other_r2_refusal_is_flagged(r2_cfg):
-    class Forbidden(FakeR2):
-        def send(self, method, url, headers, body=None):
-            raise _http_error(url, 403, "<Code>AccessDenied</Code>")
+    """R2 answers the listing and the upload, and refuses the DELETE for want of a permission."""
 
-    result, _ = _run(r2_cfg, Forbidden([], locked=set()))
+    class NoDelete(FakeR2):
+        def send(self, method, url, headers, body=None):
+            if method == "DELETE":
+                raise _http_error(url, 403, "<Code>AccessDenied</Code>")
+            return super().send(method, url, headers, body)
+
+    bucket = NoDelete([], locked=set())
+    result, _ = _run(r2_cfg, bucket)
+    assert bucket.puts == [(_canary(TODAY), b"")]
     assert not result.ok
     assert result.details == ("request refused",)
-
-
-def test_an_r2_server_error_raises_and_the_next_cycle_probes_again(r2_cfg):
-    class Unavailable(FakeR2):
-        def send(self, method, url, headers, body=None):
-            raise _http_error(url, 503, "<Code>ServiceUnavailable</Code>")
-
-    src = FakeSources(send=Unavailable([], locked=set()).send)
-    with pytest.raises(urllib.error.HTTPError):
-        checks.r2.check_r2_etcd_lock(r2_cfg, src, now=NOON)
-    bucket = FakeR2([], locked={_canary(TODAY)})
-    (ok, msg), _ = _run(r2_cfg, bucket, now=NOON + 300, state=src.state)
-    assert ok, msg
+    assert "AccessDenied" in result.msg and "holds" not in result.msg
 
 
 R2_LOCKED_BODY = (

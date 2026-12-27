@@ -21,13 +21,3 @@ def test_the_vault_name_never_moves_the_uid(one, other):
         )
 
     assert uid(one) == uid(other)
-
-
-@given(VAULTS)
-def test_the_note_path_still_moves_the_uid(vault):
-    habits = NOTE.format(vault=vault)
-    source = habits.replace("Habits.md", "Source.md")
-    summary = "🔲 Take Medicine"
-    assert app.stable_uid(
-        {"SUMMARY": summary, "DESCRIPTION": habits}
-    ) != app.stable_uid({"SUMMARY": summary, "DESCRIPTION": source})

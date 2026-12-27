@@ -6,24 +6,17 @@ brightness_step_* and non-release button events pushed real dial steps out of th
 
 import re
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
-import yaml
+from fake_home import AL, FakeHome, automation
 from jinja_harness import render_template
 
-LIGHTING = (
-    Path(__file__).resolve().parents[2] / "files" / "automations" / "lighting.yaml"
-)
-
-
-def _tap_dial() -> dict:
-    automations = yaml.safe_load(LIGHTING.read_text())
-    return next(a for a in automations if a.get("id") == "bedroom_tap_dial_control")
+TAP_DIAL = automation("lighting.yaml", "bedroom_tap_dial_control")
 
 
 def _branch_actions() -> list[str]:
-    branches = _tap_dial()["action"][1]["choose"]
+    branches = TAP_DIAL["action"][1]["choose"]
     found = []
     for branch in branches:
         found += re.findall(r"act == '([a-z0-9_]+)'", branch["conditions"])
@@ -31,20 +24,16 @@ def _branch_actions() -> list[str]:
 
 
 def _admits(payload) -> bool:
-    template = _tap_dial()["condition"][0]["value_template"]
+    template = TAP_DIAL["condition"][0]["value_template"]
     trigger = {} if payload is None else {"payload_json": payload}
     return render_template(template, trigger=trigger) == "True"
 
 
-def test_every_button_branch_action_is_admitted():
+def test_every_action_a_branch_handles_is_admitted():
     actions = _branch_actions()
     assert "button_4_hold_release" in actions
-    for action in actions:
+    for action in [*actions, "dial_rotate_right_step", "dial_rotate_left_step"]:
         assert _admits({"action": action}), action
-
-
-def test_dial_rotations_are_admitted():
-    assert _admits({"action": "dial_rotate_right_step"})
 
 
 @pytest.mark.parametrize(
@@ -66,7 +55,7 @@ def test_unhandled_payloads_are_dropped(payload):
 def _button_branches() -> dict[str, list]:
     return {
         action: b["sequence"]
-        for b in _tap_dial()["action"][1]["choose"]
+        for b in TAP_DIAL["action"][1]["choose"]
         for action in re.findall(r"act == '([a-z0-9_]+)'", b["conditions"])
     }
 
@@ -74,7 +63,7 @@ def _button_branches() -> dict[str, list]:
 def _dial_choice() -> dict:
     dial = next(
         b
-        for b in _tap_dial()["action"][1]["choose"]
+        for b in TAP_DIAL["action"][1]["choose"]
         if "act.startswith('dial_rotate_')" in b["conditions"]
     )
     return next(step for step in dial["sequence"] if "if" in step)
@@ -95,38 +84,27 @@ def test_fan_dial_starts_the_nudge_without_waiting():
     assert nudge["target"]["entity_id"] == "script.bedroom_fan_nudge"
 
 
-def _light_step() -> dict:
-    (_, light_step, restart_window) = _dial_choice()["then"]
-    assert restart_window["service"] == "timer.start"
-    return light_step
-
-
-def _lights_naturally(step: int, lights: str) -> bool:
-    return (
-        render_template(
-            _light_step()["if"],
-            step=step,
-            is_state=lambda entity, state: (
-                entity == "light.bedroom_lights" and state == lights
-            ),
-        )
-        == "True"
-    )
-
-
 @pytest.mark.parametrize(
-    ("step", "lights", "natural"),
-    [(1, "off", True), (1, "on", False), (-1, "off", False), (-1, "on", False)],
+    ("turn", "lit", "level", "tracked"),
+    [
+        pytest.param("right", False, 12, "2900", id="right lights a dark room"),
+        pytest.param("left", False, None, "2700", id="left leaves it dark"),
+        pytest.param("right", True, 52, "2700", id="right brightens"),
+        pytest.param("left", True, 28, "2700", id="left dims"),
+    ],
 )
-def test_light_dial_lights_from_off_only_on_a_right_turn(step, lights, natural):
-    assert _lights_naturally(step, lights) is natural
-
-
-def test_light_dial_from_off_goes_through_the_tracker_arming_script():
-    (natural,) = _light_step()["then"]
-    assert natural["service"] == "script.bedroom_set_natural_brightness"
-    (step,) = _light_step()["else"]
-    assert step["service"] == "light.turn_on"
+def test_light_dial_lights_a_dark_room_in_the_tracked_color(turn, lit, level, tracked):
+    home = FakeHome(datetime(2026, 12, 5, 22, tzinfo=timezone.utc))
+    home.states["timer.bedroom_light_dial"] = "active"
+    home.attributes[(AL, "color_temp_kelvin")] = 2900
+    if lit:
+        home.light(brightness_pct=40)
+    payload = SimpleNamespace(action=f"dial_rotate_{turn}_step")
+    assert home.run_automation(TAP_DIAL, payload_json=payload)
+    assert home.levels() == [level] * 3
+    tracker = "input_number.bedroom_light_expected_color_temp"
+    assert home.states[tracker] == tracked
+    assert home.calls[-1][0] == "timer.start"
 
 
 def _seeds(nudge_state: str, last_triggered, now: datetime) -> bool:
@@ -163,24 +141,6 @@ def test_fan_accumulator_reseeds_only_after_a_quiet_spell(
         else now - timedelta(seconds=seconds_since_last)
     )
     assert _seeds(nudge_state, last, now) is seeds
-
-
-def test_button_2_press_runs_bedtime_and_hold_toggles_sleep():
-    branches = _button_branches()
-    assert branches["button_2_press_release"][-1] == {
-        "service": "script.bedroom_bedtime",
-        "data": {"lights_out": True},
-    }
-    assert "scene.bedroom_nightlight" in str(branches["button_2_hold_release"])
-
-
-def test_button_4_hold_toggles_the_light_dial_window():
-    (toggle,) = _button_branches()["button_4_hold_release"]
-    assert "timer.bedroom_light_dial" in toggle["if"]
-    for branch, service in (("then", "timer.cancel"), ("else", "timer.start")):
-        (step,) = toggle[branch]
-        assert step["service"] == service
-        assert step["target"]["entity_id"] == "timer.bedroom_light_dial"
 
 
 def test_fan_setting_buttons_stop_queued_nudges_first():

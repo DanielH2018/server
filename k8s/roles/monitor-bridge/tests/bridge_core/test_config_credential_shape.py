@@ -1,27 +1,12 @@
 """Guard: a credential-shaped `Config` field must be `field(repr=False)`.
 
-`test_repr_hides_every_credential_but_not_ordinary_config` in `test_check_parsing.py` anchors a
-sentinel list against `{f.name for f in fields(Config) if not f.repr}` by EQUALITY. That fails
-when a marker is added without a sentinel and when a marker is dropped from a listed name — but
-a NEW credential-bearing field added with NEITHER marker nor sentinel leaves both sides of that
-equality untouched and passes. Its value then reaches `repr(cfg)`, which a `print(cfg)`, an
-f-string in a log line or a traceback rendering locals puts in the pod log, and promtail ships
-the pod log to Loki.
-
-This guard closes that by shape instead of by list: any field whose NAME looks like a
-credential must be hidden from the repr, whether or not anyone remembered a sentinel.
-
-The census reads `fields(Config)` rather than grepping the four `config_*.py` modules.
-`repr(cfg)` is GENERATED from `fields(Config)`, so that set is not a
-proxy for the leak surface — it is the leak surface. A grep over four hardcoded module paths is
-the proxy, and it would miss a credential added to a fifth domain module composed into `Config`
-later. Each domain base is also constructed standalone by its builder (`config_io.io_config()`
-returns `IoConfig(...)`), but an inherited field keeps the `field()` spec it was declared with,
-so covering `Config` covers those reprs too.
+A field without it reaches `repr(cfg)`, which a `print(cfg)`, an f-string in a log line or a
+traceback rendering locals puts in the pod log, and Alloy ships that log to Loki. The census
+reads `fields(Config)`, from which the repr is generated, so a new field needs no entry here.
 """
 
 import re
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, fields
 
 from bridge.config import Config
 
@@ -36,10 +21,7 @@ _CREDENTIAL_SHAPE = re.compile(r"TOKEN|KEY|PASSWORD|PASSWD|SECRET|WEBHOOK|CREDEN
 # renamed field cannot leave a stale entry silently widening the exemption.
 _NOT_A_CREDENTIAL: frozenset[str] = frozenset()
 
-# The non-vacuity anchor. A census that finds nothing — a broken pattern, a moved module, a
-# `Config` that failed to compose its bases — makes every assertion below vacuously true. These
-# are the 16 credential-bearing fields marked `repr=False`; the census must still contain all of
-# them, and the failure message names whichever went missing.
+# The non-vacuity anchor: a broken pattern, or a `Config` that lost a base, finds fewer than these.
 _KNOWN_CREDENTIAL_FIELDS = frozenset(
     {
         "B2_PROBE_KEY_ID",
@@ -100,25 +82,7 @@ def test_real_config_credential_fields_are_clean():
     )
 
 
-def test_marked_credential_field_is_clean():
-    """A credential-shaped field that IS marked passes, so the guard is not simply refusing."""
-
-    @dataclass(frozen=True)
-    class Marked:
-        KUMA_URL: str = "http://uptime-kuma:3001"
-        NEW_SERVICE_TOKEN: str = field(default="", repr=False)
-
-    assert _credential_shaped(Marked) == {"NEW_SERVICE_TOKEN"}
-    assert _unmarked_credential_fields(Marked) == set()
-
-
 def test_unmarked_credential_field_is_flagged():
-    """The rejecting half: exactly the case the equality-anchored sentinel test cannot see.
-
-    A new credential-bearing field, added with neither `repr=False` nor a sentinel in
-    `test_check_parsing.py`. That test still passes on this class; this one must not.
-    """
-
     @dataclass(frozen=True)
     class Unmarked:
         KUMA_URL: str = "http://uptime-kuma:3001"

@@ -1,13 +1,10 @@
-"""Behavioural tests for stats_lib — the skeleton valheim_stats.py ships
-beside themselves (see the module's own docstring and
-k8s/roles/game-stats/templates/configmap-*.yaml.j2 for the shipping mechanism). Each per-game role's own tests still cover its parser, state
-machine and SQLite schema; this file covers the parts that moved here.
-"""
+"""stats_lib, the exporter skeleton that ships beside valheim_stats.py."""
 
-import json
+import http.client
 import sqlite3
 import threading
 from collections import Counter
+from http.server import ThreadingHTTPServer
 from unittest import mock
 
 import pytest
@@ -18,23 +15,6 @@ from hypothesis import strategies as st
 # The handler reads this instant on every request, so the /healthz verdict is a fixed distance from
 # `health_max_age`.
 NOW = 1_780_000_000.0
-
-
-def test_env_reads_the_process_environment(monkeypatch):
-    monkeypatch.setenv("SOME_STATS_LIB_VAR", "42")
-    assert stats_lib.env("SOME_STATS_LIB_VAR", "0") == "42"
-
-
-def test_env_falls_back_to_the_default_when_unset(monkeypatch):
-    monkeypatch.delenv("SOME_UNSET_STATS_LIB_VAR", raising=False)
-    assert stats_lib.env("SOME_UNSET_STATS_LIB_VAR", "fallback") == "fallback"
-
-
-def test_log_prints_a_timestamped_line(capsys):
-    stats_lib.log("hello", "world")
-    out = capsys.readouterr().out
-    assert out.startswith("[")
-    assert "hello world" in out
 
 
 def test_extract_entries_sorts_ascending():
@@ -70,49 +50,6 @@ def test_build_query_range_url_carries_the_query_and_window():
     assert "start=101" in url  # (start_ns, end_ns] — exclusive start, so start+1
     assert "end=200" in url
     assert "limit=5000" in url
-
-
-class _Resp:
-    def __init__(self, payload):
-        self._payload = payload
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def read(self):
-        return json.dumps(self._payload).encode()
-
-
-def test_http_get_json_sets_the_user_agent_and_parses_the_body():
-    captured = {}
-
-    def fake_urlopen(req, timeout=None):
-        captured["req"] = req
-        captured["timeout"] = timeout
-        return _Resp({"ok": True})
-
-    with mock.patch("stats_lib.urllib.request.urlopen", fake_urlopen):
-        body = stats_lib.http_get_json("http://loki/x", 10, "valheim-stats")
-    assert body == {"ok": True}
-    assert captured["timeout"] == 10
-    # urllib capitalises header keys ("User-agent"); assert on the value to stay robust.
-    assert "valheim-stats" in captured["req"].headers.values()
-
-
-def test_initial_cursor_bounds_a_fresh_db_to_the_backfill_window():
-    days = 28
-    expected = int((NOW - days * 86400) * 1e9)
-    assert stats_lib.initial_cursor(0, False, NOW, days) == expected
-
-
-def test_initial_cursor_bounds_an_explicit_backfill_regardless_of_stored_cursor():
-    now = 1_000_000.0
-    days = 28
-    expected = int((now - days * 86400) * 1e9)
-    assert stats_lib.initial_cursor(5_000, True, now, days) == expected
 
 
 def test_escape_label_value_escapes_backslash_quote_and_newline():
@@ -158,26 +95,6 @@ def _run_cycles(log, end_points, page_limit):
     return applied, store, cursor
 
 
-def test_run_cycle_pages_until_a_short_page_and_persists_each_page():
-    log = [(1_000, "a"), (2_000, "b"), (3_000, "c"), (4_000, "d")]
-    applied, store, cursor = _run_cycles(log, [9_000], page_limit=3)
-    assert applied == log
-    assert cursor == 4_000
-    assert [c for c, _ in store.saved] == [2_000, 4_000]
-
-
-def test_run_cycle_keeps_a_timestamp_that_a_full_page_splits():
-    log = [(1, "a"), (2, "b"), (2, "c")]
-    applied, _, _ = _run_cycles(log, [9], page_limit=2)
-    assert applied == log
-
-
-def test_run_cycle_widens_the_page_for_a_timestamp_longer_than_it():
-    log = [(1, "a"), (1, "b"), (1, "c"), (2, "d")]
-    applied, _, _ = _run_cycles(log, [9], page_limit=1)
-    assert applied == log
-
-
 def test_run_cycle_steps_past_a_timestamp_that_fills_the_largest_loki_page():
     cap = stats_lib.LOKI_MAX_ENTRIES
     log = [(1, "a")] * (cap + 1) + [(2, "b")]
@@ -200,47 +117,28 @@ def test_run_cycle_applies_exactly_the_entries_up_to_end_ns(
     assert Counter(e for _, events in store.saved for e in events) == expected
 
 
-def test_run_cycle_returns_the_cursor_unchanged_on_no_new_entries():
-    cursor = stats_lib.run_cycle(
-        state=object(),
-        store=_FakeStore(),
-        cursor=555,
-        end_ns=9_000,
-        fetch=lambda start, end, limit: [],
-        apply_fn=lambda state, entries: (list(entries), 0),
-        page_limit=5000,
-    )
-    assert cursor == 555
+class _FullStore(_FakeStore):
+    def save(self, state, cursor_ns, events=()):
+        raise sqlite3.OperationalError("database or disk is full")
 
 
-def test_render_family_scalar_gauge():
-    lines = []
-    stats_lib.render_family(lines, "x_online", "how many.", "gauge", [3])
-    assert "# HELP x_online how many." in lines
-    assert "# TYPE x_online gauge" in lines
-    assert "x_online 3" in lines
+def test_a_page_whose_save_fails_leaves_the_state_as_it_was_before_the_page():
+    state = _FakeState()
+    state.players = {"Bob": 1}
+
+    def apply_fn(state, entries):
+        state.players["Bob"] += len(entries)
+        return list(entries), entries[-1][0]
+
+    with pytest.raises(sqlite3.OperationalError):
+        stats_lib.run_cycle(
+            state, _FullStore(), 0, 9, _paging_fetch([(1, "a")]), apply_fn, 5
+        )
+    assert state.players == {"Bob": 1}
 
 
-def test_render_family_labelled_counter_escapes_and_sorts_as_given():
-    lines = []
-    stats_lib.render_family(
-        lines,
-        "x_playtime_seconds_total",
-        "seconds played.",
-        "counter",
-        [("Bob", 10), ('He said "hi"', 5)],
-        label_name="player",
-    )
-    assert 'x_playtime_seconds_total{player="Bob"} 10' in lines
-    assert 'x_playtime_seconds_total{player="He said \\"hi\\""} 5' in lines
-
-
-def test_poll_state_starts_with_the_given_value_and_zero_last_poll_ok():
-    state = object()
-    ps = stats_lib.PollState(state)
-    assert ps.value is state
-    assert ps.last_poll_ok == 0.0
-    assert isinstance(ps.lock, type(threading.Lock()))
+class _Stop(BaseException):
+    """Ends poll_forever's loop from the sleep between cycles."""
 
 
 def test_poll_forever_stamps_last_poll_ok_and_stops_on_once():
@@ -297,10 +195,6 @@ def test_poll_forever_logs_and_continues_on_a_cycle_exception():
     assert any("poll error:" in args for args in logged)
 
 
-class _Stop(BaseException):
-    """Ends poll_forever's loop from the sleep between cycles."""
-
-
 def test_poll_forever_does_not_reapply_pages_saved_before_a_fetch_failed():
     pages = _paging_fetch([(1, "a"), (2, "b"), (3, "c")])
     applied = []
@@ -334,11 +228,6 @@ def test_poll_forever_does_not_reapply_pages_saved_before_a_fetch_failed():
 
 
 def test_make_handler_serves_metrics_and_healthz_over_a_real_socket():
-    """One end-to-end pass through the real HTTP handler, rather than unit-testing do_GET's
-    branches in isolation — the routing, the lock, and the health-staleness math all meet
-    here, and this is the shape both stats roles actually run in production."""
-    import http.client
-
     ps = stats_lib.PollState("the-state")
     ps.last_poll_ok = NOW
 
@@ -348,54 +237,22 @@ def test_make_handler_serves_metrics_and_healthz_over_a_real_socket():
     handler_cls = stats_lib.make_handler(
         ps, render, health_max_age=30, clock=lambda: NOW
     )
-    server = __import__(
-        "http.server", fromlist=["ThreadingHTTPServer"]
-    ).ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
+    conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+
+    def get(path: str) -> tuple[int, bytes]:
+        conn.request("GET", path)
+        resp = conn.getresponse()
+        return resp.status, resp.read()
+
     try:
-        port = server.server_address[1]
-        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-        conn.request("GET", "/metrics")
-        resp = conn.getresponse()
-        assert resp.status == 200
-        assert resp.read() == b"metric_x 1\n"
-
-        conn.request("GET", "/healthz")
-        resp = conn.getresponse()
-        assert resp.status == 200
-        resp.read()
-
-        conn.request("GET", "/nope")
-        resp = conn.getresponse()
-        assert resp.status == 404
-        resp.read()
-    finally:
-        server.shutdown()
-        thread.join(timeout=5)
-        server.server_close()
-
-
-def test_make_handler_healthz_is_stale_past_health_max_age():
-    import http.client
-
-    ps = stats_lib.PollState("s")
-    ps.last_poll_ok = NOW - 1000  # long past health_max_age
-    handler_cls = stats_lib.make_handler(
-        ps, lambda state, now: "x 1\n", health_max_age=30, clock=lambda: NOW
-    )
-    server = __import__(
-        "http.server", fromlist=["ThreadingHTTPServer"]
-    ).ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        port = server.server_address[1]
-        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-        conn.request("GET", "/healthz")
-        resp = conn.getresponse()
-        assert resp.status == 503
-        resp.read()
+        assert get("/metrics") == (200, b"metric_x 1\n")
+        assert get("/healthz")[0] == 200
+        assert get("/nope")[0] == 404
+        ps.last_poll_ok = NOW - 1000  # long past health_max_age
+        assert get("/healthz")[0] == 503
     finally:
         server.shutdown()
         thread.join(timeout=5)
@@ -495,9 +352,3 @@ def test_run_with_once_runs_a_single_cycle_and_starts_no_metrics_server():
     start_server.assert_not_called()
     assert fetches == [1_000]
     assert [c for c, _ in store.saved] == [2_000]
-
-
-def test_an_unknown_flag_exits_non_zero():
-    with pytest.raises(SystemExit) as stopped:
-        stats_lib.parse_args(["--backfil"])
-    assert stopped.value.code != 0

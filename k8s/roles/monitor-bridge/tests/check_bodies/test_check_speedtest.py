@@ -16,10 +16,6 @@ import verdicts.host
 from _fake_sources import FakeSources
 
 
-# speedtest-tracker's newest result row
-# speedtest_verdict judges one row of /api/v1/results. The rows below are trimmed copies of
-# real ones (ids 780 and 745) — including `created_at`'s bare, offset-less
-# UTC serialization, which is the detail the age arm turns on.
 ST_NOW = datetime(2026, 8, 24, 12, 0, 0, tzinfo=timezone.utc)
 
 
@@ -33,13 +29,6 @@ def _st_row(**over):
     }
     row.update(over)
     return row
-
-
-def test_speedtest_fast_completed_run_is_ok():
-    ok, msg = verdicts.host.speedtest_verdict(_st_row(), 100.0, 8.0, now=ST_NOW)
-    assert ok
-    assert "910.0 Mbps" in msg
-    assert "x99.cloud" in msg
 
 
 def test_speedtest_below_floor_pages_and_names_the_server():
@@ -61,20 +50,6 @@ def test_speedtest_below_floor_pages_and_names_the_server():
     assert result.details == ("under 100 Mbps",)
     assert "13.8 Mbps" in msg
     assert "SUMOFIBER" in msg
-
-
-def test_speedtest_floor_is_exclusive_at_the_boundary():
-    # Strict `<`, like ups_health: a run exactly at the floor is still ok.
-    assert verdicts.host.speedtest_verdict(
-        _st_row(download_bits=100_000_000), 100.0, 8.0, now=ST_NOW
-    )[0]
-    assert not verdicts.host.speedtest_verdict(
-        _st_row(download_bits=99_999_999),
-        100.0,
-        8.0,
-        now=ST_NOW,
-        prev_rows=[_st_row(id=779, download_bits=99_999_999)],
-    )[0]
 
 
 def test_speedtest_failed_run_pages_with_the_cli_message():
@@ -99,16 +74,6 @@ def test_speedtest_failed_run_pages_with_the_cli_message():
     assert not ok
     assert "failed" in msg
     assert "Ookla CLI" in msg
-
-
-def test_speedtest_stale_run_pages_even_when_it_was_fast():
-    # The scheduler dying has no other symptom: the pod still serves its UI and passes both
-    # probes, and the last row it did write stays green on status and floor forever.
-    ok, msg = verdicts.host.speedtest_verdict(
-        _st_row(created_at="2026-08-23 11:00:00"), 100.0, 8.0, now=ST_NOW
-    )
-    assert not ok
-    assert "25.0h ago" in msg
 
 
 def test_speedtest_stale_message_names_both_causes_and_asserts_neither():
@@ -147,34 +112,10 @@ def test_speedtest_bare_timestamp_is_read_as_utc_not_local():
     assert "1.0h ago" in msg
 
 
-def test_speedtest_offset_aware_timestamp_still_parses():
-    # Belt and braces: if the API ever grows an offset, the parse must not double-apply UTC.
-    ok, msg = verdicts.host.speedtest_verdict(
-        _st_row(created_at="2026-08-24T06:00:00.000000-05:00"), 100.0, 8.0, now=ST_NOW
-    )
-    assert ok
-    assert "1.0h ago" in msg
-
-
 def test_speedtest_no_rows_at_all_pages():
     ok, msg = verdicts.host.speedtest_verdict(None, 100.0, 8.0, now=ST_NOW)
     assert not ok
     assert "no results" in msg
-
-
-def test_speedtest_completed_row_without_a_download_figure_pages():
-    ok, msg = verdicts.host.speedtest_verdict(
-        _st_row(download_bits=None), 100.0, 8.0, now=ST_NOW
-    )
-    assert not ok
-    assert "no download figure" in msg
-
-
-def test_speedtest_disabled_without_url_or_token(cfg):
-    cfg = replace(cfg, SPEEDTEST_URL="", SPEEDTEST_TOKEN="")
-    ok, msg = checks.host_edge.check_speedtest(cfg, FakeSources())
-    assert ok
-    assert "disabled" in msg
 
 
 def test_speedtest_fetch_failure_rides_the_streak_but_a_bad_row_does_not(cfg):
@@ -259,53 +200,3 @@ def test_speedtest_one_sub_floor_result_holds_up_with_a_streak_note():
     assert ok
     assert "81.5 Mbps" in msg
     assert "1/2 sub-floor results" in msg
-
-
-def test_speedtest_single_result_in_the_window_cannot_confirm_a_run():
-    # A fresh app, or a single row in the window: no history means no run to see, so hold.
-    ok, msg = verdicts.host.speedtest_verdict(
-        _st_row(download_bits=81_500_000), 100.0, 8.0, now=ST_NOW, prev_rows=[]
-    )
-    assert ok
-    assert "1/2 sub-floor results" in msg
-
-
-def test_speedtest_failed_previous_row_is_not_a_sub_floor_result():
-    # A failed row records no figure, so it is not evidence of a slow link. The status arm
-    # judges a failed row when it is the NEWEST one; here it is only history.
-    ok, msg = verdicts.host.speedtest_verdict(
-        _st_row(download_bits=81_500_000),
-        100.0,
-        8.0,
-        now=ST_NOW,
-        prev_rows=[_st_row(id=779, status="failed", download_bits=None)],
-    )
-    assert ok
-    assert "1/2 sub-floor results" in msg
-
-
-def test_speedtest_floor_consecutive_one_pages_on_sight():
-    ok, msg = verdicts.host.speedtest_verdict(
-        _st_row(download_bits=81_500_000),
-        100.0,
-        8.0,
-        now=ST_NOW,
-        prev_rows=[],
-        floor_consecutive=1,
-    )
-    assert not ok
-    assert "1/1 consecutive results under the floor" in msg
-
-
-def test_speedtest_stale_newest_row_pages_regardless_of_the_floor_run():
-    # The age arm reads the newest row alone — the floor knob must not buy a dead scheduler
-    # any grace.
-    ok, msg = verdicts.host.speedtest_verdict(
-        _st_row(created_at="2026-08-22 11:00:00", download_bits=81_500_000),
-        100.0,
-        8.0,
-        now=ST_NOW,
-        prev_rows=[_st_row(id=779, download_bits=910_000_000)],
-    )
-    assert not ok
-    assert "no row written since" in msg

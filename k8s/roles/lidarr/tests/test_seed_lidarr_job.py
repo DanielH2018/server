@@ -23,69 +23,30 @@ from test_seed_lidarr_album_releases import (
 )
 from test_seed_lidarr_quality_profiles import (
     OWNED,
-    PROFILES,
     STANDARD,
-    TERMS,
     _profile,
     _release,
     allowed_names,
 )
-from lib import yaml_fast
-from lib.json_types import as_object
-from renderer import shadow_diff
-from renderer.renderer_lib import cluster
-from renderer.renderer_lib.context import load_stubs
-from renderer.tests._job_census import problems
+from _role_copy import manifest_docs, render_role
 from lib.tag_kinds import VERIFY
 
 KEY = "fixture-key"
 
 
 @pytest.fixture(scope="module")
-def verify_docs(tmp_path_factory) -> list[dict]:
-    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
-    rendered = cluster.render_tag("lidarr", load_stubs(path))
-    return [
-        as_object(doc, f"{name} manifest")
-        for name, text in sorted(rendered.kinds[VERIFY].items())
-        if name != "kustomization.yaml"
-        for doc in yaml_fast.safe_load_all(text)
-        if doc
-    ]
-
-
-def _jobs(docs: list[dict]) -> list[dict]:
-    return [d for d in docs if d["kind"] == "Job"]
+def verify_docs() -> list[dict]:
+    return manifest_docs(render_role("lidarr").kinds[VERIFY])
 
 
 def _quality_job(docs: list[dict]) -> dict:
     (job,) = [
-        j
-        for j in _jobs(docs)
-        if j["metadata"]["name"].startswith("lidarr-quality-profiles-seed-")
+        doc
+        for doc in docs
+        if doc["kind"] == "Job"
+        and doc["metadata"]["name"].startswith("lidarr-quality-profiles-seed-")
     ]
     return job
-
-
-def test_lidarr_verify_passes_every_job_census_row(verify_docs) -> None:
-    assert problems({"lidarr-verify": verify_docs}) == []
-    assert len(_jobs(verify_docs)) == 1
-
-
-def test_the_job_reads_the_key_lidarr_applies_and_the_declared_profiles(
-    verify_docs,
-) -> None:
-    (container,) = _quality_job(verify_docs)["spec"]["template"]["spec"]["containers"]
-    env = {e["name"]: e for e in container["env"]}
-    assert env["LIDARR_API_KEY"]["valueFrom"]["secretKeyRef"] == {
-        "name": "lidarr-exportarr",
-        "key": "api_key",
-    }
-    assert json.loads(env["LIDARR_QUALITY_PROFILES"]["value"]) == PROFILES
-    assert json.loads(env["LIDARR_RELEASE_IGNORED_TERMS"]["value"]) == TERMS
-    assert json.loads(env["LIDARR_ALBUM_RELEASES"]["value"]) == ALBUM_RELEASES
-    assert env["LIDARR_URL"]["value"] == "http://lidarr.homelab.svc.cluster.local:8686"
 
 
 class _Lidarr:

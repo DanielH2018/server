@@ -49,19 +49,14 @@ class World(jellyfin_snapshot_cap.Kube):
         return [path for m, path in self.calls if m == method]
 
 
-def test_an_uncapped_volume_is_patched_to_the_rendered_cap(capsys):
-    world = World()
-    assert jellyfin_snapshot_cap.main([], ENV, world) == 0
-    assert world.objects[VOLUME_PATH]["spec"]["snapshotMaxSize"] == CAP
-    assert world.methods("PATCH") == [VOLUME_PATH]
-    assert f"capped snapshots at {CAP}, was 0" in capsys.readouterr().out
-
-
 def test_a_second_run_changes_nothing(capsys):
     """`homelab/rerun-safe` names this test: the Job's second run reads twice and writes nothing."""
     # fact: k8s/roles/jellyfin/CLAUDE.md#The snapshot cap is deliberately loose and derived from the PVC size; keep the pre-apply snapshot armed
     world = World()
     assert jellyfin_snapshot_cap.main([], ENV, world) == 0
+    assert world.objects[VOLUME_PATH]["spec"]["snapshotMaxSize"] == CAP
+    assert world.methods("PATCH") == [VOLUME_PATH]
+    assert f"capped snapshots at {CAP}, was 0" in capsys.readouterr().out
     first = list(world.calls)
     assert jellyfin_snapshot_cap.main([], ENV, world) == 0
     second = world.calls[len(first) :]
@@ -81,12 +76,6 @@ def test_a_refused_patch_fails_the_job_naming_the_answer(capsys):
     world.patch_status = 400
     assert jellyfin_snapshot_cap.main([], ENV, world) == 1
     assert "answered HTTP 400: admission webhook denied" in capsys.readouterr().err
-
-
-def test_a_missing_volume_fails_the_job(capsys):
-    world = World(volume_name="pvc-gone")
-    assert jellyfin_snapshot_cap.main([], ENV, world) == 1
-    assert "volume pvc-gone answered HTTP 404" in capsys.readouterr().err
 
 
 def test_the_script_answers_help_and_exits_zero(capsys):

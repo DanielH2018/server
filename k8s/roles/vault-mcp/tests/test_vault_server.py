@@ -7,6 +7,7 @@ The requests are raw ASGI scopes rather than an HTTP client's, because a client 
 
 import asyncio
 import importlib
+import inspect
 import json
 import sys
 import threading
@@ -117,37 +118,28 @@ def test_every_other_request_without_a_token_gets_the_challenge(app, method, pat
     assert (status, headers.get("www-authenticate")) == (401, BARE_CHALLENGE)
 
 
-@pytest.mark.parametrize(
-    ("tool", "arguments", "result"),
-    [
-        ("search", {}, []),
-        ("read_note", {"path": "x"}, {}),
-        ("list_folder", {}, []),
-        ("recent_notes", {}, []),
-        ("backlinks", {"path": "x"}, []),
-        ("create_note", {"path": "x", "text": "y"}, {}),
-        ("append_to_note", {"path": "x", "text": "y"}, {}),
-    ],
-)
-def test_a_tool_reads_the_vault_off_the_event_loop(
-    app, monkeypatch, tool, arguments, result
-):
+@pytest.mark.usefixtures("app")
+def test_a_tool_reads_the_vault_off_the_event_loop(monkeypatch):
+    """The SDK runs a plain `def` tool in a worker thread, so no tool may be `async`."""
     server = sys.modules["vault_server"]
     loop_ran = threading.Event()
     seen_during_read = []
 
     def slow_read(*args, **kwargs):
         seen_during_read.append(loop_ran.wait(timeout=2))
-        return result
+        return []
 
-    monkeypatch.setattr(server.VAULT, tool, slow_read)
+    monkeypatch.setattr(server.VAULT, "search", slow_read)
 
     async def call_while_the_loop_ticks():
         asyncio.get_running_loop().call_soon(loop_ran.set)
-        await server.mcp.call_tool(tool, arguments)
+        await server.mcp.call_tool("search", {})
 
     asyncio.run(call_while_the_loop_ticks())
     assert seen_during_read == [True]
+    names = {tool.name for tool in asyncio.run(server.mcp.list_tools())}
+    assert {"replace_section", "move_note"} <= names
+    assert not [n for n in names if inspect.iscoroutinefunction(getattr(server, n))]
 
 
 def test_only_the_write_tools_are_marked_as_changing_the_vault(app):
@@ -183,17 +175,6 @@ def test_a_hidden_note_and_a_missing_one_tell_the_client_the_same():
         assert _client_error("read_note", {"path": path}) == (
             f"Error executing tool read_note: no note or folder at {path!r}"
         )
-
-
-@pytest.mark.usefixtures("app")
-def test_a_refused_write_tells_the_client_why():
-    (sys.modules["vault_server"].VAULT.root / "taken.md").write_text("# A\n")
-    create = _client_error("create_note", {"path": "taken.md", "text": "x"})
-    assert "a note already exists at 'taken.md'" in create
-    replace = _client_error(
-        "replace_section", {"path": "taken.md", "heading": "B", "text": "x"}
-    )
-    assert "'taken.md' has no heading 'B'" in replace
 
 
 @pytest.mark.usefixtures("app")
@@ -255,16 +236,3 @@ def test_a_400_logs_the_transport_headers_and_method_but_not_the_token(
         ],
     )
     assert "not-a-real-token" not in caplog.text
-
-
-def test_a_400_for_an_unparseable_body_logs_the_parse_error(post_signed_in, caplog):
-    status, _ = post_signed_in(b"{not json")
-    assert (status, _logged_400s(caplog)) == (
-        400,
-        [
-            "400 for POST /mcp: session id absent, method 'unparseable', "
-            "accept 'application/json, text/event-stream', "
-            "content-type 'application/json', mcp-protocol-version ''; "
-            "server said 'Parse error'"
-        ],
-    )

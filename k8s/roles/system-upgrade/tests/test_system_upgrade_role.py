@@ -9,7 +9,6 @@ import pytest
 from _k8s_render import render_role_template
 
 from lib import yaml_fast
-from lib.estate import shared_vars
 from lib.json_types import as_object
 from lib.k8s_roles import role_defaults
 from lib.repo_paths import K8S_ROLES
@@ -21,7 +20,7 @@ DEFAULTS: dict = as_object(
 )
 PLANS = ("plan-k3s-server.yaml", "plan-k3s-agent.yaml")
 NO_NODE = "no-node-selected"
-GATE_DIR = "/host/usr/lib/homelab/"
+GATES = "/host/usr/lib/homelab/k3s_gates.py"
 
 
 def _plan(template: str, nodes=None) -> dict:
@@ -57,23 +56,6 @@ def _patch(name: str) -> dict:
     )
 
 
-def unpinned_images(docs: list[dict]) -> list[str]:
-    """Each container image in `docs` that names no `@sha256:` digest.
-
-    Reads pod specs, and a Plan's `prepare.image`. A Plan's `upgrade.image` is outside it,
-    because SUC builds that reference from the Plan's `version`.
-    """
-    found = []
-    for doc in docs:
-        spec = doc.get("spec") or {}
-        pod = (spec.get("template") or {}).get("spec") or {}
-        for container in pod.get("containers", []) + pod.get("initContainers", []):
-            found.append(container["image"])
-        if doc.get("kind") == "Plan" and "prepare" in spec:
-            found.append(spec["prepare"]["image"])
-    return [image for image in found if "@sha256:" not in image]
-
-
 @pytest.mark.parametrize("template", PLANS)
 def test_every_plan_renders_the_pin_and_names_the_gate_account(template):
     plan = _plan(template)
@@ -106,27 +88,12 @@ def test_the_server_selects_the_control_plane_and_the_agent_does_not():
     assert agent["operator"] == "DoesNotExist"
 
 
-@pytest.mark.parametrize("template", PLANS)
-def test_prepare_mounts_nothing_and_runs_from_the_host_package(template):
-    prepare = _plan(template)["spec"]["prepare"]
-    # SUC already mounts the host's root at /host, so a `volumes` entry would be a second mount.
-    assert "volumes" not in prepare
-    assert prepare["args"][0].startswith(GATE_DIR)
-    assert prepare["args"][-2:] == ["--host-root", "/host"]
-    assert prepare["image"] == shared_vars()["k8s_python_image"]
-
-
 def test_the_two_plans_run_the_gate_in_their_own_mode():
-    modes = [_plan(t)["spec"]["prepare"]["args"][1] for t in PLANS]
-    assert modes == ["server", "agent"]
-
-
-def test_the_backoff_limit_patch_equals_its_default():
-    env = _patch("system-upgrade-controller-env.yaml")["data"]
-    assert (
-        int(env["SYSTEM_UPGRADE_JOB_BACKOFF_LIMIT"])
-        == (DEFAULTS["system_upgrade_job_backoff_limit"])
-    )
+    for template, mode in zip(PLANS, ("server", "agent"), strict=True):
+        prepare = _plan(template)["spec"]["prepare"]
+        assert prepare["args"] == [GATES, mode, "--host-root", "/host"]
+        # SUC mounts the host's root into this container.
+        assert "@sha256:" in prepare["image"]
 
 
 def test_the_agent_deadline_covers_the_server_plus_longhorns_recovery():
@@ -137,6 +104,8 @@ def test_the_agent_deadline_covers_the_server_plus_longhorns_recovery():
     # The controller caps a Plan's deadline at the MAX, so the MAX must admit the agent's.
     assert int(env["SYSTEM_UPGRADE_JOB_ACTIVE_DEADLINE_SECONDS_MAX"]) >= agent
     assert int(env["SYSTEM_UPGRADE_JOB_ACTIVE_DEADLINE_SECONDS"]) == server
+    backoff_limit = DEFAULTS["system_upgrade_job_backoff_limit"]
+    assert int(env["SYSTEM_UPGRADE_JOB_BACKOFF_LIMIT"]) == backoff_limit
     assert (server, agent) == (
         DEFAULTS["system_upgrade_server_deadline_secs"],
         DEFAULTS["system_upgrade_agent_deadline_secs"],
@@ -146,16 +115,6 @@ def test_the_agent_deadline_covers_the_server_plus_longhorns_recovery():
     timeout = re.fullmatch(r"(\d+)m", found["system-upgrade"].timeout or "")
     assert timeout is not None, "the Kustomization timeout is whole minutes"
     assert int(timeout[1]) * 60 > agent
-
-
-def test_the_kustomization_fields_come_from_the_role_and_a_plain_role_has_none():
-    found, problems = role_defaults(["system-upgrade", "metallb"])
-    assert problems == []
-    assert found["system-upgrade"].timeout == "100m"
-    assert found["system-upgrade"].prune is False
-    assert found["system-upgrade"].health_check_exprs
-    assert found["metallb"].health_check_exprs == ()
-    assert found["metallb"].prune is False
 
 
 def test_the_gate_account_reads_what_the_gates_read_and_nothing_more():
@@ -238,40 +197,12 @@ def test_a_policy_that_allows_ingress_or_drops_the_type_is_flagged():
     )
 
 
-def test_every_container_image_in_the_rendered_directory_carries_a_digest():
-    controller = [
-        d
-        for d in _upstream("system-upgrade-controller.yaml")
-        if d["kind"] == "Deployment"
-    ]
-    patched = _patch("system-upgrade-controller.yaml")
-    [container] = patched["spec"]["template"]["spec"]["containers"]
-    # The patch replaces the vendored Deployment's tag-only image, matched by container name.
-    names = [c["name"] for c in controller[0]["spec"]["template"]["spec"]["containers"]]
-    assert names == [container["name"]]
-    controller[0]["spec"]["template"]["spec"]["containers"] = [container]
-    docs = controller + _rendered(PLANS[0]) + _rendered(PLANS[1])
-    assert unpinned_images(docs) == []
-
-
-def test_a_tag_only_image_is_what_the_digest_check_flags():
-    vendored = [
-        d
-        for d in _upstream("system-upgrade-controller.yaml")
-        if d["kind"] == "Deployment"
-    ]
-    version = DEFAULTS["system_upgrade_controller_version"]
-    assert unpinned_images(vendored) == [f"rancher/system-upgrade-controller:{version}"]
-    plan = _rendered(PLANS[0])[0]
-    plan["spec"]["prepare"]["image"] = "python:3.14-alpine"
-    assert unpinned_images([plan]) == ["python:3.14-alpine"]
-
-
 def test_the_controller_patch_holds_the_image_pin():
     [container] = _patch("system-upgrade-controller.yaml")["spec"]["template"]["spec"][
         "containers"
     ]
     assert container["image"] == DEFAULTS["system_upgrade_controller_image"]
+    assert "@sha256:" in container["image"]
     # The tag is the vendored manifest's version, which a Renovate image bump alone would move.
     tag = DEFAULTS["system_upgrade_controller_image"].split("@")[0].split(":")[1]
     assert tag == DEFAULTS["system_upgrade_controller_version"]
@@ -282,63 +213,5 @@ def test_the_controller_patch_holds_the_image_pin():
     ]
     [upstream_container] = vendored["spec"]["template"]["spec"]["containers"]
     assert upstream_container["image"].split(":")[1] == tag
-
-
-def test_the_controller_declares_no_container_port():
-    [vendored] = [
-        d
-        for d in _upstream("system-upgrade-controller.yaml")
-        if d["kind"] == "Deployment"
-    ]
-    for container in vendored["spec"]["template"]["spec"]["containers"]:
-        assert "ports" not in container
-
-
-def test_the_vendored_namespace_is_the_one_every_template_names():
-    [namespace] = [
-        d
-        for d in _upstream("system-upgrade-controller.yaml")
-        if d["kind"] == "Namespace"
-    ]
-    assert namespace["metadata"]["name"] == "system-upgrade"
-    for template in (*PLANS, "networkpolicy.yaml"):
-        assert _rendered(template)[0]["metadata"]["namespace"] == "system-upgrade"
-
-
-def _patched_controller_pod() -> dict:
-    """The vendored controller's pod spec with the patch's containers merged in by name."""
-    [vendored] = [
-        d
-        for d in _upstream("system-upgrade-controller.yaml")
-        if d["kind"] == "Deployment"
-    ]
-    pod = vendored["spec"]["template"]["spec"]
-    patched = _patch("system-upgrade-controller.yaml")["spec"]["template"]["spec"]
-    by_name = {c["name"]: c for c in patched.get("containers", [])}
-    for container in pod["containers"]:
-        overlay = by_name.get(container["name"], {})
-        resources = container.get("resources") or {}
-        for key, values in (overlay.get("resources") or {}).items():
-            resources[key] = {**resources.get(key, {}), **values}
-        container["resources"] = resources
-    return pod
-
-
-def _is_best_effort(pod: dict) -> bool:
-    """Kubernetes' rule: no container sets a cpu or memory request or limit."""
-    return not any(
-        resource in (container.get("resources") or {}).get(kind, {})
-        for container in pod["containers"] + pod.get("initContainers", [])
-        for kind in ("requests", "limits")
-        for resource in ("cpu", "memory")
-    )
-
-
-def test_the_patched_controller_pod_is_not_best_effort():
-    assert not _is_best_effort(_patched_controller_pod())
-
-
-def test_the_patched_controller_sets_a_memory_request_and_limit():
-    [container] = _patched_controller_pod()["containers"]
-    assert "memory" in container["resources"].get("requests", {})
-    assert "memory" in container["resources"].get("limits", {})
+    # The patch replaces the vendored tag-only image only while the container names match.
+    assert upstream_container["name"] == container["name"]

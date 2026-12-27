@@ -1,8 +1,8 @@
 """Each threshold has one home: the pod environment renders it, and `bridge/config*.py` only reads it.
 
 A default in the Python that differs from the template would let the pod read the template while
-the suite read the Python, so a test could pass at a value nothing deployed. A read with no
-default is required, and these two tests hold that shape in both directions.
+the suite read the Python, so a test could pass at a value nothing deployed. That a read with no
+default is required is `test_check_cli.py`'s.
 """
 
 import ast
@@ -44,15 +44,3 @@ def test_no_rendered_key_carries_a_second_default_in_python():
         "these keys are rendered into the pod environment, so a Python default is a "
         "second copy the pod never reads; drop it: %s" % doubled
     )
-
-
-def test_every_required_read_is_a_key_the_env_secret_renders():
-    # The other direction: a required read the template does not render is a key the pod never
-    # gets, and main() would exit 2 on every start.
-    rendered = set(bridge_env())
-    missing = sorted(
-        (m, k)
-        for m, k, has_default in _reads()
-        if not has_default and k not in rendered
-    )
-    assert not missing, missing

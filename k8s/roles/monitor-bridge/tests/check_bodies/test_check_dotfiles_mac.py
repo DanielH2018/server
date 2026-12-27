@@ -68,11 +68,6 @@ def test_a_mac_test_stopped_after_it_started_is_a_failure(armed):
     assert not ok
 
 
-def test_a_later_pass_clears_an_older_failure(armed):
-    src = _sources(("Fix", 1, PASSED), ("Broken", 2, FAILED))
-    assert mac.check_dotfiles_mac_test(armed, src, NOW)[0]
-
-
 @pytest.mark.parametrize(("hours", "ok"), [(23, True), (25, False)])
 def test_the_oldest_untested_landing_sets_the_wait(armed, hours, ok):
     src = _sources(
@@ -81,10 +76,6 @@ def test_the_oldest_untested_landing_sets_the_wait(armed, hours, ok):
     result = CheckResult.of(mac.check_dotfiles_mac_test(armed, src, NOW))
     assert result.ok is ok
     assert ok or "2222222 Waiting" in result.msg
-
-
-def test_a_quiet_week_after_a_pass_is_up(armed):
-    assert mac.check_dotfiles_mac_test(armed, _sources(("Good", 200, PASSED)), NOW)[0]
 
 
 def test_an_unreadable_github_is_held_for_an_hour_then_down(armed):

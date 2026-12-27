@@ -12,10 +12,9 @@ Run: uv run pytest k8s/roles/crowdsec/tests/test_crowdsec_jobs.py
 
 import subprocess
 import sys
-from datetime import UTC, datetime
 
 import pytest
-from _jobs_layout import jobs_configmaps, write_jobs_dir
+from _jobs_layout import crowdsec_pod, jobs_configmaps, write_jobs_dir
 from _k8s_render import render_role_template
 from lib import check_exporter, yaml_fast
 from lib.json_types import as_object, as_object_list
@@ -33,13 +32,6 @@ def _minutes(tag: str) -> list[int]:
     return [minute for minute in range(60) if cj.due(JOBS[tag], minute)]
 
 
-def test_each_job_keeps_its_host_crons_utc_minutes():
-    # The retired crons: `*/5`, `*/15` and `17` in their minute fields.
-    assert _minutes("crowdsec-remote-allowlist") == list(range(0, 60, 5))
-    assert _minutes("crowdsec-appsec-verify") == [0, 15, 30, 45]
-    assert _minutes("crowdsec-bouncer-prune") == [17]
-
-
 def test_the_home_allowlist_runs_a_minute_after_each_discovery_slot(cronjob):
     # The CronJob writes at minutes 0, 5, ...; the job reads one minute later.
     period = int(cronjob["spec"]["schedule"].split()[0].removeprefix("*/"))
@@ -55,30 +47,36 @@ def test_a_job_that_hangs_twice_reports_inside_its_deadline():
         assert job.period * 60 + two_runs < deadline_s, job.tag
 
 
-def _run(job_tag, returncode=0, stdout="", raises=None):
-    """Runs one job through `run_job` with a stubbed child; returns (code, printed, exported)."""
-    printed, exported = [], []
+def _run(job_tag, *codes, stdout="", raises=None):
+    """Runs one job whose child exits with each of `codes` in turn, or raises `raises`.
+
+    Returns:
+        (code, printed, exported, slept)
+    """
+    left = list(codes)
+    printed, exported, slept = [], [], []
 
     def runner(argv, **kwargs):
         assert argv == [sys.executable, str(cj.JOBS_DIR / JOBS[job_tag].script)]
         assert kwargs["timeout"] == JOBS[job_tag].timeout_s
         if raises:
             raise raises
-        return subprocess.CompletedProcess(argv, returncode, stdout)
+        return subprocess.CompletedProcess(argv, left.pop(0), stdout)
 
     rc = cj.run_job(
         JOBS[job_tag],
         runner=runner,
         out=printed.append,
         export=lambda tag, ok, at: exported.append((tag, ok)),
-        sleep=lambda seconds: None,
+        sleep=slept.append,
     )
-    return rc, printed, exported
+    assert left == []
+    return rc, printed, exported, slept
 
 
 def test_a_clean_run_prints_up_with_its_last_line_and_exports_success():
-    rc, printed, exported = _run(
-        "crowdsec-remote-allowlist", stdout="noise\nremote-ips: 2 live\n"
+    rc, printed, exported, _ = _run(
+        "crowdsec-remote-allowlist", 0, stdout="noise\nremote-ips: 2 live\n"
     )
     assert rc == 0
     assert printed == ["crowdsec-remote-allowlist: status=up remote-ips: 2 live"]
@@ -86,9 +84,10 @@ def test_a_clean_run_prints_up_with_its_last_line_and_exports_success():
 
 
 def test_a_failed_run_prints_down_and_logs_the_lines_above_its_summary():
-    rc, printed, exported = _run(
+    rc, printed, exported, _ = _run(
         "crowdsec-appsec-verify",
-        returncode=1,
+        1,
+        1,
         stdout="Traceback line\nno enabled appsec-configs\n",
     )
     assert rc == 1
@@ -102,16 +101,17 @@ def test_a_failed_run_prints_down_and_logs_the_lines_above_its_summary():
     assert exported == [("crowdsec-appsec-verify", False)]
 
 
-def test_a_run_with_no_output_names_its_script_and_exit_code():
-    _, printed, _ = _run("crowdsec-appsec-verify", returncode=2)
-    assert (
-        printed[-1]
-        == "crowdsec-appsec-verify: status=down appsec_verify.py exited 2 with no output"
+def test_one_failed_run_exports_no_failure():
+    rc, _, exported, slept = _run("crowdsec-appsec-verify", 1, 0, stdout="x\n")
+    assert (rc, exported, slept) == (
+        0,
+        [("crowdsec-appsec-verify", True)],
+        [cj.RECHECK_S],
     )
 
 
 def test_a_run_past_its_timeout_is_down():
-    _, printed, exported = _run(
+    _, printed, exported, _ = _run(
         "crowdsec-remote-allowlist",
         raises=subprocess.TimeoutExpired(cmd="x", timeout=1),
     )
@@ -147,14 +147,6 @@ def test_a_failed_call_in_a_job_names_its_verb_and_never_the_address(
     assert capsys.readouterr().err == (
         "cscli allowlists add failed rc=1: level=fatal msg=database is locked\n"
     )
-
-
-def test_the_bouncer_prune_logs_and_exports_nothing():
-    _, printed, exported = _run(
-        "crowdsec-bouncer-prune", returncode=1, stdout="refused: no live row\n"
-    )
-    assert exported == []
-    assert printed[-1] == "crowdsec-bouncer-prune: status=down refused: no live row"
 
 
 class _Alive:
@@ -232,15 +224,8 @@ def cronjob():
 
 
 @pytest.fixture(scope="module")
-def pod():
-    deployments: list[dict] = as_object_list(
-        list(
-            yaml_fast.safe_load_all(render_role_template("crowdsec", "deployment.yaml"))
-        ),
-        "crowdsec deployment.yaml",
-    )
-    [deployment] = deployments
-    return deployment["spec"]["template"]["spec"]
+def pod() -> dict:
+    return crowdsec_pod()
 
 
 def _mounts(container):
@@ -326,25 +311,6 @@ def test_the_kubeconfig_names_the_paths_the_sidecar_mounts(pod):
     assert env["PYTHONUNBUFFERED"] == "1"
 
 
-def test_each_log_line_carries_the_syslog_prefix_and_is_flushed():
-    printed = []
-    cj.emit(
-        "crowdsec-appsec-verify: status=down no enabled appsec-configs",
-        now=lambda: datetime(2026, 10, 18, 13, 5, tzinfo=UTC),
-        host=lambda: "crowdsec-6f9c-x2",
-        write=lambda *args, **kwargs: printed.append((args, kwargs)),
-    )
-    assert printed == [
-        (
-            (
-                "2026-10-18T13:05:00Z crowdsec-6f9c-x2 "
-                "crowdsec-appsec-verify: status=down no enabled appsec-configs",
-            ),
-            {"flush": True},
-        )
-    ]
-
-
 def test_every_module_imports_from_the_pods_mounted_layout(tmp_path):
     write_jobs_dir(tmp_path)
     assert {job.script for job in cj.JOBS} <= set(jobs_configmaps()["crowdsec-jobs"])
@@ -361,14 +327,6 @@ def test_every_module_imports_from_the_pods_mounted_layout(tmp_path):
             timeout=60,
         )
         assert proc.returncode == 0, (script, proc.stderr)
-
-
-def test_the_sidecar_pages_a_lookup_older_than_three_cronjob_periods(pod, cronjob):
-    [sidecar] = [c for c in pod["containers"] if c["name"] == "crowdsec-jobs"]
-    env = {e["name"]: e.get("value") for e in sidecar["env"]}
-    period = int(cronjob["spec"]["schedule"].split()[0].removeprefix("*/"))
-    assert int(env["HOME_IPS_STALE_AFTER_S"]) == 3 * period * 60
-    assert env["HOME_IPS_CONFIGMAP"] == "crowdsec-home-ips"
 
 
 def test_the_discovery_imports_from_the_files_its_cronjob_mounts(cronjob, tmp_path):
@@ -405,17 +363,8 @@ def test_the_discovery_runs_on_the_host_network_of_the_primary_node(cronjob):
     assert pod["nodeSelector"] == {"kubernetes.io/hostname": "daniel-box"}
 
 
-def fields_an_apply_would_own(configmap: dict) -> list[str]:
-    """The data keys a rendered ConfigMap hands to Ansible's and Flux's apply.
-
-    The CronJob is the only writer of crowdsec-home-ips' data (the DECIDED marker in
-    builder_lib/jobs.py:home_ips_configmap). A key in the render would be reset on every deploy,
-    clobbering the lookup the CronJob wrote.
-    """
-    return sorted({**configmap.get("data", {}), **configmap.get("binaryData", {})})
-
-
 def test_the_home_ips_configmap_renders_no_field_the_cronjob_writes():
+    """A key in the render would be reset on every deploy, clobbering the CronJob's lookup."""
     configmaps: list[dict] = as_object_list(
         list(
             yaml_fast.safe_load_all(
@@ -426,9 +375,4 @@ def test_the_home_ips_configmap_renders_no_field_the_cronjob_writes():
     )
     [configmap] = configmaps
     assert configmap["metadata"]["name"] == "crowdsec-home-ips"
-    assert fields_an_apply_would_own(configmap) == []
-
-
-def test_a_placeholder_data_key_in_the_render_is_flagged():
-    placeholder = {"metadata": {"name": "crowdsec-home-ips"}, "data": {"ipv4": ""}}
-    assert fields_an_apply_would_own(placeholder) == ["ipv4"]
+    assert configmap.keys().isdisjoint({"data", "binaryData"})

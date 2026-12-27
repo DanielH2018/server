@@ -32,17 +32,9 @@ def test_r2_month_start_is_utc_first_of_month():
 
 
 def test_r2_classify_splits_the_two_billed_classes():
-    a, b, unknown = checks.r2.r2_classify_operations(
-        _ops(PutObject=10, UploadPart=5, GetObject=100, HeadObject=7)
-    )
-    assert (a, b, unknown) == (15, 107, [])
-
-
-def test_r2_classify_ignores_free_operations():
-    a, b, unknown = checks.r2.r2_classify_operations(
-        _ops(DeleteObject=1000, AbortMultipartUpload=50)
-    )
-    assert (a, b, unknown) == (0, 0, [])
+    billed = {"PutObject": 10, "UploadPart": 5, "GetObject": 100, "HeadObject": 7}
+    free = {"DeleteObject": 1000, "AbortMultipartUpload": 50}
+    assert checks.r2.r2_classify_operations(_ops(**billed, **free)) == (15, 107, [])
 
 
 def test_r2_classify_counts_unknown_actions_as_class_a_and_names_them():
@@ -69,20 +61,6 @@ def _verdict(*args, **overrides):
     return checks.r2.r2_usage_verdict(*args, **{**_FREE_TIER, **overrides})
 
 
-def test_r2_verdict_up_well_inside_the_free_tier():
-    ok, msg = _verdict(1_200_000_000, 0, 4_100, 88_000, [])
-    assert ok
-    assert "storage 1.20/10 GB (12%)" in msg
-    assert "Class B 88000/10000000 (1%)" in msg
-
-
-def test_r2_verdict_down_on_storage_breach():
-    ok, msg = _verdict(8_500_000_000, 0, 0, 0, [])
-    assert not ok
-    assert "storage at 85%" in msg
-    assert "over 80% of free tier" in msg
-
-
 def test_r2_verdict_down_on_class_b_breach_names_only_that_arm():
     result = _verdict(0, 0, 0, 9_000_000, [])
     ok, msg = result
@@ -105,20 +83,7 @@ def test_r2_verdict_down_on_orphaned_multipart_uploads():
     assert "AbortIncompleteMultipartUpload" in msg
 
 
-def test_r2_verdict_reports_unknown_actions_even_when_up():
-    ok, msg = _verdict(0, 0, 5, 0, ["SomeNewOp"])
-    assert ok
-    assert "unclassified ops counted as Class A: SomeNewOp" in msg
-
-
-def test_r2_verdict_treats_a_zero_limit_as_no_limit():
-    # A disabled arm must not divide by zero, and must not silently read as 0% used.
-    ok, msg = _verdict(5_000_000_000, 0, 0, 0, [], storage_max_gb=0)
-    assert ok
-    assert "no limit set" in msg
-
-
-def _r2_payload(storage=None, operations=None):
+def _r2_payload(storage=None, operations=None) -> dict:
     account = {
         "storage": storage if storage is not None else [],
         "operations": operations or [],
@@ -139,20 +104,14 @@ def test_r2_query_parses_storage_and_operations(cfg):
     assert usage.unknown_actions == []
 
 
-def test_r2_query_treats_an_empty_bucket_as_zero_not_a_fault(cfg):
-    src = FakeSources(post_json=lambda *a, **k: _r2_payload())
-    assert checks.r2.r2_query_usage(cfg, src, R2_NOW) == (0, 0, 0, 0, [])
-
-
 def test_r2_query_raises_on_graphql_errors(cfg):
-    # A 200 carrying `errors` is how an under-scoped token arrives. Unchecked it would parse as a
-    # zero-usage bucket — green while blind.
-    src = FakeSources(
-        post_json=lambda *a, **k: {
-            "data": None,
-            "errors": [{"message": "unauthorized"}],
-        }
+    # Data beside `errors` is partial, so it must not read as real usage.
+    payload = _r2_payload(
+        storage=[{"max": {"payloadSize": 900, "metadataSize": 100, "uploadCount": 3}}],
+        operations=_ops(PutObject=2),
     )
+    payload["errors"] = [{"message": "unauthorized"}]
+    src = FakeSources(post_json=lambda *a, **k: payload)
     with pytest.raises(RuntimeError, match="unauthorized"):
         checks.r2.r2_query_usage(cfg, src, R2_NOW)
 
@@ -167,12 +126,6 @@ def _arm_r2(cfg):
     return replace(
         cfg, CF_ACCOUNT_ID="acct", CF_ANALYTICS_TOKEN="tok", R2_BUCKET="bucket"
     )
-
-
-def test_r2_usage_disabled_without_credentials(cfg):
-    cfg = replace(cfg, CF_ANALYTICS_TOKEN="")
-    ok, msg = checks.r2.check_r2_usage(cfg, FakeSources(), now=1000.0)
-    assert ok and "disabled" in msg
 
 
 def test_r2_usage_caches_a_success(cfg):

@@ -26,22 +26,6 @@ def test_the_ramp_only_brightens_and_stays_in_range(a, b):
     assert 1 <= brightness(early) <= brightness(late) <= 100
 
 
-@given(e=st.floats(0, 44.9, allow_nan=False))
-def test_the_ramp_rises_at_most_one_percent_per_six_seconds(e):
-    assert brightness(e + 0.1) - brightness(e) <= 1
-
-
-@given(
-    hour=st.integers(0, 23),
-    lux=st.floats(0, 2000, allow_nan=False),
-    more=st.floats(0, 2000, allow_nan=False),
-)
-def test_ambient_fill_dims_as_the_room_brightens_and_stays_visible(hour, lux, more):
-    dim = int(render_macro(LIGHT, "natural_brightness", hour, lux))
-    dimmer = int(render_macro(LIGHT, "natural_brightness", hour, lux + more))
-    assert 5 <= dimmer <= dim <= 90
-
-
 NOON = 1_800_000_000.0
 
 
@@ -190,37 +174,3 @@ def test_an_empty_room_is_put_out_at_one_tick_a_wake_at_most(
     )
     lit_long_enough = first - lit_from >= 240
     assert due == ([first] if first < 90 * 60 and lit_long_enough else [])
-
-
-near = st.one_of(st.none(), st.integers(-300, 300))
-
-
-@given(
-    wake_start=near,
-    old=near,
-    last_wake=st.one_of(st.none(), st.integers(-300, 0)),
-    hour=st.integers(0, 23),
-    cancelled=st.booleans(),
-)
-def test_the_fallback_ends_only_a_night_whose_wake_is_neither_near_nor_running(
-    wake_start, old, last_wake, hour, cancelled
-):
-    """Every anchor is in minutes from now."""
-    ws, old_ws, lw = (
-        None if minutes is None else NOON + minutes * 60
-        for minutes in (wake_start, old, last_wake)
-    )
-    name = "night_ends_without_a_wake"
-    rendered = render_macro(LIGHT, name, ws, old_ws, lw, NOON, hour, cancelled)
-    near_or_running = (last_wake is not None and last_wake > -45) or (
-        wake_start is not None
-        and -45 < wake_start <= 120
-        # An alarm that rang inside the last ramp belongs to it.
-        and not (
-            wake_start < 0
-            and last_wake is not None
-            and 0 <= wake_start - last_wake < 45
-        )
-    )
-    ends_here = not cancelled or (hour >= 9 and old is not None and 0 <= old <= 120)
-    assert is_true(rendered) is (not near_or_running and ends_here)

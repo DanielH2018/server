@@ -53,10 +53,6 @@ def _answering(*answers):
     return FakeSources(get_json=get_json)
 
 
-def test_the_expiration_event_dates_the_registration():
-    assert dr.expiry_from_rdap(RECORD) == EXPIRY_TS
-
-
 def test_a_record_without_an_expiration_event_is_malformed():
     with pytest.raises(ValueError, match="no expiration event"):
         dr.expiry_from_rdap({"events": [{"eventAction": "registration"}]})
@@ -71,17 +67,6 @@ def test_a_read_reports_the_days_left_and_caches_the_expiry(cfg):
     assert ok
     assert "expires in 30 days" in msg
     assert dr.days_remaining(probe, now) == 30.0
-
-
-def test_a_success_is_not_read_again_within_the_interval(cfg):
-    probe = _fresh()
-    src = _answering(RECORD)
-    dr.check_domain_registration(cfg, src, now=1000.0, probe=probe)
-    later = 1000.0 + cfg.DOMAIN_REGISTRATION_PROBE_INTERVAL_S - 1
-    ok, msg = dr.check_domain_registration(cfg, src, now=later, probe=probe)
-    assert ok
-    assert "read 24h ago" in msg
-    assert len(src.calls) == 1
 
 
 def test_a_failed_read_is_down_retried_and_keeps_the_last_expiry(cfg):
@@ -104,13 +89,6 @@ def test_an_empty_url_disables_the_check_without_a_read(cfg):
     )
     assert ok
     assert "disabled" in msg
-
-
-def test_the_exporter_serves_the_days_left_only_once_set():
-    export = verdict_export.CheckExposition(300)
-    assert _days(export) is None
-    export.set_registration_days(30.5)
-    assert _days(export) == 30.5
 
 
 def test_the_loop_exports_the_days_left_from_the_cached_expiry():

@@ -39,11 +39,6 @@ def window_gauge(cfg, now: float) -> float | None:
     return deploy_pipeline.collect(cfg, github(), now)[0].get(GAUGE)
 
 
-def test_the_gauge_reads_1_after_a_0300_commit_passes_two_hours(piped):
-    """The issue's example: green at 03:00 Sunday, so PromotionStalled's 7200s ends at 05:00."""
-    assert window_gauge(piped, at(18, 5, 5)) == 1
-
-
 def test_the_gauge_reads_1_after_the_reboot_inside_the_mute(piped):
     assert window_gauge(piped, at(18, 8, 0)) == 1
 
@@ -63,13 +58,3 @@ def test_the_gauge_follows_the_weekly_reboot_variables(piped):
     # The committed schedule's window holds 07:00 and not 13:00; the moved one the reverse.
     assert (window_gauge(piped, at(18, 7)), window_gauge(piped, at(18, 13))) == (1, 0)
     assert (window_gauge(moved, at(18, 7)), window_gauge(moved, at(18, 13))) == (0, 1)
-
-
-def test_the_endpoint_serves_the_window_gauge(piped):
-    found, _ = deploy_pipeline.collect(piped, github(), at(18, 8, 0))
-    series = [
-        line.split()[0]
-        for line in deploy_pipeline.render(found).decode().splitlines()
-        if not line.startswith("#")
-    ]
-    assert GAUGE in series

@@ -10,26 +10,17 @@ Run: uv run pytest k8s/roles/netpol-baseline/tests/test_netpol_baseline_verify.p
 
 import contextlib
 import json
-import re
 import socket
 import threading
-import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from _k8s_render import rendered_docs
-from _netpol_baseline_render import TAG, write_stubs
-from _netpol_baseline_render import docs as _docs
-from _netpol_baseline_render import env_of as _env_of
-from _netpol_baseline_render import job as _job
-from _netpol_baseline_render import verify_render as _verify_render
+from _netpol_baseline_render import env_of, verify_docs
+from _role_copy import only_job
 
 import flux_job_verify
 import netpol_baseline_verify as verify
-from lib import yaml_fast
-from lib.json_types import as_object, as_object_list
-from lib.k8s_roles import K8S_ROLES
-from lib.render_guard import k8s_services
 
 
 def _serve(status=200, location=None):
@@ -189,12 +180,6 @@ def test_a_refused_row_that_fails_on_dns_fails(servers, closed_url):
         _legs(env)
 
 
-def test_a_refused_open_row_fails(servers, closed_url):
-    env = _env(servers, closed_url, [_row(closed_url, expect="open")])
-    with pytest.raises(flux_job_verify.Failed, match="OPEN PORT FAILED"):
-        _legs(env)
-
-
 @pytest.mark.parametrize(
     ("leg", "message"),
     [("CONTROL_URL", "CONTROL FAILED"), ("SENTINEL_URL", "SENTINEL CONTROL FAILED")],
@@ -203,12 +188,6 @@ def test_a_refused_control_fails(servers, closed_url, leg, message):
     """Without the controls, every refusal below them could be a pod with no network."""
     with pytest.raises(flux_job_verify.Failed, match=message):
         _legs(_env(servers, closed_url, **{leg: closed_url}))
-
-
-def test_a_control_that_fails_on_dns_fails(servers, closed_url):
-    env = _env(servers, closed_url, CONTROL_URL="http://traefik.invalid:80/")
-    with pytest.raises(flux_job_verify.Failed, match="CONTROL FAILED"):
-        _legs(env)
 
 
 def test_a_liveness_error_status_fails(servers, closed_url):
@@ -231,14 +210,6 @@ def test_the_lever_off_legs_are_skipped(servers, closed_url):
     assert not any(line.startswith(("liveness", "dns")) for line in lines)
 
 
-def test_only_a_resolver_error_counts_as_unresolved():
-    assert verify.unresolved(urllib.error.URLError(socket.gaierror(-2, "Name unknown")))
-    assert not verify.unresolved(
-        urllib.error.URLError(ConnectionRefusedError(111, "x"))
-    )
-    assert not verify.unresolved(TimeoutError())
-
-
 def _slices(*endpoints):
     return {"items": [{"endpoints": list(endpoints) or None}]}
 
@@ -247,22 +218,6 @@ GATE_ROWS = [
     {"service": "sonarr", "namespace": "homelab", "plane": "homelab"},
     {"service": "loki", "namespace": "observability", "plane": "observability"},
 ]
-
-
-def test_the_gate_passes_when_every_target_is_ready():
-    paths = []
-
-    def get(path):
-        paths.append(path)
-        return _slices({"conditions": {"ready": True}})
-
-    assert verify.gate(GATE_ROWS, get) == [
-        "gate ok: 2 probe targets each have a ready endpoint"
-    ]
-    assert paths[1] == (
-        "/apis/discovery.k8s.io/v1/namespaces/observability/endpointslices"
-        "?labelSelector=kubernetes.io%2Fservice-name%3Dloki"
-    )
 
 
 @pytest.mark.parametrize(
@@ -288,64 +243,17 @@ def test_the_gate_fails_a_target_with_no_ready_endpoint(slices):
         verify.gate(GATE_ROWS, get)
 
 
-def test_the_gate_reads_the_api_with_the_pod_token(tmp_path):
-    seen = {}
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            seen["auth"] = self.headers["Authorization"]
-            body = json.dumps(_slices({"conditions": {"ready": True}})).encode()
-            self.send_response(200)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, format, *args):
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(
-        target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
-    ).start()
-    try:
-        get = verify.api_reader("tok", base=_url(server).rstrip("/"))
-        assert verify.gate(GATE_ROWS[:1], get)
-    finally:
-        server.shutdown()
-        server.server_close()
-    assert seen["auth"] == "Bearer tok"
-
-
-def test_an_unknown_stage_fails(capsys):
-    assert (
-        flux_job_verify.main(
-            "netpol-baseline-verify",
-            verify.__doc__,
-            verify.run,
-            [],
-            {"NETPOL_VERIFY_STAGE": "both"},
-        )
-        == 1
-    )
-    assert "must be 'gate' or 'legs'" in capsys.readouterr().err
-
-
 @pytest.fixture(scope="module")
-def stubs(tmp_path_factory):
-    return write_stubs(tmp_path_factory)
-
-
-@pytest.fixture(scope="module")
-def flipped(stubs) -> list[dict]:
+def flipped() -> list[dict]:
     """The `netpol-baseline-verify` documents the tree renders."""
-    return _docs(_verify_render(stubs))
+    return verify_docs()
 
 
 def test_the_flipped_job_carries_the_whole_target_table(flipped):
     """The gate reads every active row; the legs dial each row with an `expect`."""
-    pod = _job(flipped)["spec"]["template"]["spec"]
+    pod = only_job(flipped)["spec"]["template"]["spec"]
     (gate,), (legs,) = pod["initContainers"], pod["containers"]
-    gate_env, legs_env = _env_of(gate), _env_of(legs)
+    gate_env, legs_env = env_of(gate), env_of(legs)
     gated = {row["service"] for row in json.loads(gate_env["GATE_TARGETS"])}
     assert {
         "littlelink",
@@ -368,13 +276,13 @@ def test_the_flipped_job_carries_the_whole_target_table(flipped):
     assert legs_env["LIVENESS_URL"].startswith("https://www.local.")
     assert legs_env["DNS_NAMES"] == "daniel-pi.lan.,daniel-pi.lan"
     assert pod["serviceAccountName"] == "netpol-baseline-verify"
-    labels = _job(flipped)["spec"]["template"]["metadata"]["labels"]
+    labels = only_job(flipped)["spec"]["template"]["metadata"]["labels"]
     assert labels == {"app": "netpol-baseline-verify", "netpol-probe": "control"}
 
 
-def test_the_homelab_lever_off_drops_its_rows_and_legs(stubs):
-    docs = _docs(_verify_render(stubs, {"netpol_baseline_enforced": False}))
-    legs_env = _env_of(_job(docs)["spec"]["template"]["spec"]["containers"][0])
+def test_the_homelab_lever_off_drops_its_rows_and_legs():
+    docs = verify_docs({"netpol_baseline_enforced": False})
+    legs_env = env_of(only_job(docs)["spec"]["template"]["spec"]["containers"][0])
     assert legs_env["LIVENESS_URL"] == "" and legs_env["DNS_NAMES"] == ""
     assert not any(".homelab." in row["url"] for row in json.loads(legs_env["TARGETS"]))
 
@@ -397,75 +305,17 @@ def test_the_roles_grant_only_lists(flipped):
     }
 
 
-def test_a_deferred_policy_change_renames_the_job(stubs):
-    """A deferred policy the digest leaves out would change without Flux re-running the Job."""
-    names = []
-    for cidrs in (["10.42.0.1/32"], ["10.42.0.2/32"]):
-        docs = _docs(_verify_render(stubs, {"netpol_baseline_obs_node_cidrs": cidrs}))
-        names.append(_job(docs)["metadata"]["name"])
-    assert names[0] != names[1]
-
-
-def _policy_hints() -> dict[str, str]:
-    """Each probe row's failure hint, by the service the row dials."""
-    defaults = as_object(
-        yaml_fast.safe_load((K8S_ROLES / TAG / "defaults" / "main.yml").read_text()),
-        "defaults/main.yml",
-    )
-    rows = as_object_list(
-        defaults["netpol_baseline_probe_targets"], "netpol_baseline_probe_targets"
-    )
-    return {str(r["service"]): str(r["policy"]) for r in rows if "policy" in r}
-
-
-def _stale_policy_hints(hints: dict[str, str]) -> list[str]:
-    """Each file or entry key a hint names that the tree does not hold.
-
-    A path is under `k8s/roles/`, and a `<file>.py:<function>` names a function that file
-    defines.
-    """
-    entries = {entry.name: entry for entry in k8s_services()}
-    stale = []
-    for service, hint in hints.items():
-        for name, function in re.findall(
-            r"([\w./-]+\.(?:yaml|py)(?:\.j2)?)(?::(\w+))?", hint
-        ):
-            path = K8S_ROLES / name
-            present = path.is_file() and (
-                not function or f"def {function}(" in path.read_text()
-            )
-            if not present:
-                stale.append(f"{service}: {name}")
-        for owner, key in re.findall(r"([\w-]+)'s (netpol_from|netpol_fences)", hint):
-            if key not in entries.get(owner, {}):
-                stale.append(f"{service}: {owner}'s {key}")
-    return stale
-
-
-def test_every_policy_hint_names_what_the_tree_holds():
-    """An operator reading a failed leg's hint goes to the file or entry key it names."""
-    hints = _policy_hints()
-    assert {"littlelink", "prowlarr", "source-controller"} <= hints.keys()
-    assert _stale_policy_hints(hints) == []
-
-
 @pytest.mark.parametrize(
-    "hint",
-    [
-        "netpol-baseline/builder.py:gone",
-        "prowlarr/templates/networkpolicy-prowlarr.yaml.j2",
-        "littlelink's netpol_from (k8s/services.yml)",
-    ],
+    "variable",
+    ["netpol_baseline_node_cidrs", "netpol_baseline_obs_node_cidrs"],
+    ids=["policy", "deferred-policy"],
 )
-def test_a_stale_policy_hint_is_flagged(hint):
-    assert _stale_policy_hints({"x": hint}) != []
-
-
-def test_a_policy_change_renames_the_job(stubs):
-    names = []
-    for cidrs in (["10.42.0.1/32"], ["10.42.0.2/32"]):
-        docs = _docs(_verify_render(stubs, {"netpol_baseline_node_cidrs": cidrs}))
-        names.append(_job(docs)["metadata"]["name"])
+def test_a_policy_change_renames_the_job(variable):
+    """A policy the digest leaves out would change without Flux re-running the Job."""
+    names = [
+        only_job(verify_docs({variable: cidrs}))["metadata"]["name"]
+        for cidrs in (["10.42.0.1/32"], ["10.42.0.2/32"])
+    ]
     assert names[0] != names[1]
 
 

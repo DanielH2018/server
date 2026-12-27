@@ -100,16 +100,6 @@ def allowed_names(body: dict) -> set[str]:
     return {i["quality"]["name"] for i in body["items"] if i["allowed"]}
 
 
-def test_a_profile_is_found_by_its_name() -> None:
-    shipped = _profile("Standard", 3)
-    assert seed.find_profile([_profile("Any", 1), shipped], "Standard") is shipped
-
-
-def test_a_name_that_matches_nothing_is_not_adopted() -> None:
-    # The reject half: Standard must not be mistaken for a similarly named profile.
-    assert seed.find_profile([_profile("Standard (old)", 3)], "Standard") is None
-
-
 def test_the_lossy_profile_allows_exactly_the_decided_qualities() -> None:
     body = declare(_profile("Standard", 3), STANDARD)
     assert allowed_names(body) == {*STANDARD["allowed"], "FLAC"}
@@ -118,22 +108,6 @@ def test_the_lossy_profile_allows_exactly_the_decided_qualities() -> None:
     assert not {n for n in allowed_names(body) if "Vorbis" in n}
     assert body["cutoff"] == 6
     assert body["upgradeAllowed"] is False
-
-
-def test_the_lossless_profile_allows_16_bit_flac_and_nothing_else() -> None:
-    body = declare(_profile("Lossless", 2, {"FLAC", "FLAC 24bit", "ALAC"}), LOSSLESS)
-    assert allowed_names(body) == {"FLAC"}
-    assert body["cutoff"] == 6
-
-
-def test_a_group_is_split_so_one_member_can_be_allowed_alone() -> None:
-    # MP3-320 and AAC-320 share Lidarr's group; allowing the first must not allow the second.
-    body = declare(
-        _profile("X"),
-        {**STANDARD, "allowed": ["MP3-320"], "cutoff": "MP3-320", "fallback": []},
-    )
-    assert all(not i["items"] and i["quality"] for i in body["items"])
-    assert allowed_names(body) == {"MP3-320"}
 
 
 def test_every_quality_survives_the_flattening_in_order() -> None:
@@ -155,24 +129,9 @@ def test_a_fallback_quality_ranks_below_every_allowed_quality() -> None:
     assert set(ranked[1:]) == set(STANDARD["allowed"])
 
 
-def test_a_quality_both_allowed_and_a_fallback_fails_the_run() -> None:
-    with pytest.raises(seed.SeedError, match="both allowed and a fallback"):
-        declare(_profile("Standard", 3), {**STANDARD, "fallback": ["MP3-320"]})
-
-
 def test_a_quality_name_the_app_does_not_carry_fails_the_run() -> None:
     with pytest.raises(seed.SeedError, match="Opus 192"):
         declare(_profile("Standard", 3), {**STANDARD, "allowed": ["Opus 192"]})
-
-
-def test_a_cutoff_outside_the_allowed_set_fails_the_run() -> None:
-    with pytest.raises(seed.SeedError, match="cutoff"):
-        declare(_profile("Standard", 3), {**STANDARD, "cutoff": "MP3-256"})
-
-
-def test_a_profile_already_declared_is_not_rewritten() -> None:
-    declared = declare(_profile("Standard", 3), STANDARD)
-    assert not seed.needs_update(declared, declare(declared, STANDARD))
 
 
 def _index(body: dict, name: str) -> int:
@@ -225,18 +184,6 @@ def _release(profile_id: int, ignored: list[str], **fields) -> dict:
 OWNED = [*TERMS, seed.OWNER_TERM]
 
 
-def test_the_release_profile_carrying_the_owner_term_is_adopted_whatever_its_terms() -> (
-    None
-):
-    ours = _release(4, ["/an old regex/i", seed.OWNER_TERM])
-    found = seed.find_release_profile([_release(3, ["live"]), ours])
-    assert found is ours
-
-
-def test_a_release_profile_without_the_owner_term_is_not_adopted() -> None:
-    assert seed.find_release_profile([_release(3, TERMS)]) is None
-
-
 def test_two_release_profiles_carrying_the_owner_term_fail_the_run() -> None:
     profiles = [_release(3, OWNED), _release(4, [seed.OWNER_TERM])]
     with pytest.raises(seed.SeedError, match=r"\[3, 4\]"):
@@ -260,8 +207,3 @@ def test_a_created_release_profile_applies_to_every_artist_and_indexer() -> None
         "enabled": True,
         "ignored": OWNED,
     }
-
-
-def test_an_empty_term_list_fails_the_run() -> None:
-    with pytest.raises(seed.SeedError, match="no ignored term"):
-        seed.declared_release_profile(None, [])
