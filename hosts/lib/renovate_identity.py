@@ -60,9 +60,21 @@ class RenovatePR:
         Raises:
           PayloadError: `number` is not an integer or `headRefName` is not a string.
         """
-        number, author, head_ref = (
-            pr.get(field) for field in ("number", "author", "headRefName")
-        )
+        return cls._parsed(pr.get("number"), pr.get("author"), pr.get("headRefName"))
+
+    @classmethod
+    def from_rest(cls, pr: dict) -> "RenovatePR":
+        """One pull request object of GitHub's REST API.
+
+        Raises:
+          PayloadError: `number` is not an integer or `head.ref` is not a string.
+        """
+        head = pr.get("head")
+        ref = head.get("ref") if isinstance(head, dict) else None
+        return cls._parsed(pr.get("number"), pr.get("user"), ref)
+
+    @classmethod
+    def _parsed(cls, number: object, author: object, head_ref: object) -> "RenovatePR":
         if type(number) is not int or not isinstance(head_ref, str):
             raise PayloadError(f"number {number!r} or head branch {head_ref!r}")
         name = login(author if isinstance(author, dict) else None)

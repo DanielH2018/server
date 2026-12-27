@@ -62,7 +62,7 @@ netpol-baseline Loki policy and the claim.
 - **What is Valheim's own** is `parse_line`, `StatsState`, and `Store`'s schema half — the
   `players` + `steam_names` schemas, `load_state` and `write_state`, over a `stats_lib.SqliteStore`
   subclass.
-- **Read `docs/services/games/game-stats-internals.md` before editing the parser.** It carries the
+- **Read `k8s/roles/game-stats/docs/game-stats-internals.md` before editing the parser.** It carries the
   console lifecycle, the three traps in reading it (patterns are searched, never anchored at
   `^`; a spawn during an open session is a respawn; the SteamID→name map is built by adjacency
   and can cross-bind), and the two metrics that make a mismatch visible.
@@ -87,7 +87,7 @@ tunables from a `RunConfig` (`k8s/roles/game-stats/files/stats_lib.py:RunConfig`
 The exporter runs as a stock `python` pod with `stats_lib.py` mounted alongside its
 entry script by a ConfigMap, because a directly-invoked script gets only its own
 directory on `sys.path`. The ConfigMap carries the copy as a second key.
-`docs/services/games/game-stats-internals.md` has the mechanism and the guard that holds it,
+`k8s/roles/game-stats/docs/game-stats-internals.md` has the mechanism and the guard that holds it,
 `scripts/renderer/tests/manifests/test_renderer_game_stats_restart.py`.
 
 ## Editing

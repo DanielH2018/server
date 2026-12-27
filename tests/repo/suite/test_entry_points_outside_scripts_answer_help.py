@@ -146,6 +146,7 @@ EXIT_64_ON_A_BAD_FLAG = (
     "hosts/components/loki-route-witness/loki_route_health.py",
     "hosts/components/worktree-holders/files/worktree_holders.py",
     "hosts/components/renovate-agent/files/land_renovate_pr.py",
+    "hosts/components/renovate-agent/files/land_dotfiles_pr.py",
 )
 
 

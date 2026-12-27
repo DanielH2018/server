@@ -30,7 +30,8 @@ This site says how the homelab works and what to do when it does not.
 
 *Artifacts* opens a separate site with the reports those sessions write. Finished plans and retired
 services are in [the archive](archive/README.md), which the sidebar leaves out. Nothing there is an
-instruction.
+instruction. How one service is built inside is not on this site: `k8s/roles/<role>/CLAUDE.md` in the
+repository holds it and names any longer page under that role's `docs/`.
 
 ## Reading these pages when the site is down
 

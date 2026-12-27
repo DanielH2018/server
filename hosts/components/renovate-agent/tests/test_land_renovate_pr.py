@@ -15,6 +15,7 @@ import land_renovate_pr as lander
 import pytest
 from deploy_tools.land_lib.ledger import Ledger, result_line
 from deploy_tools.land_lib.outcome import Cause, Outcome
+from renovate_repos import LANDERS
 
 ROLE = pathlib.Path(__file__).resolve().parents[1]
 DENIED = frozenset({"authelia", "traefik"})
@@ -355,10 +356,11 @@ def test_the_polkit_rule_admits_exactly_the_unit_names_the_lander_accepts():
     assert found is not None, "the rule no longer tests the unit name against a regex"
     pattern = found.group(1)
     for arg in ["3340", "1", "9999999", "0", "-1", "03340", "3340;id", "12345678", "a"]:
-        unit = f"renovate-agent-land@{arg}.service"
-        assert bool(re.fullmatch(pattern.strip("^$"), unit)) == (
-            lander.pr_number(arg) is not None
-        ), unit
+        for template in (LANDERS["server"].template, LANDERS["dotfiles"].template):
+            unit = f"{template}@{arg}.service"
+            assert bool(re.fullmatch(pattern.strip("^$"), unit)) == (
+                lander.pr_number(arg) is not None
+            ), unit
     assert re.search(r'action\.lookup\("verb"\) !== "start"', rule), (
         "only `start` may pass"
     )

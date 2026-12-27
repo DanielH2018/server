@@ -16,7 +16,11 @@ The rest is ordinary: triage by class, finish what needs finishing, then land ea
 `land-after-merge`.
 
 A daily timer runs this same skill unattended where it is armed —
-`hosts/components/renovate-agent/CLAUDE.md`.
+`hosts/components/renovate-agent/CLAUDE.md`. That run also covers the Renovate PRs of
+`DanielH2018/dotfiles`, which nothing below describes. Its prompt has the rules: small version bumps
+land unattended, and a major version waits for the operator's approval on the PR
+(`hosts/components/renovate-agent/tests/test_land_dotfiles_pr.py::test_each_failed_check_refuses_before_any_merge`).
+To land a dotfiles PR by hand, use that repo's `bin/land`.
 
 ## 0. An update with no PR is still an update
 

@@ -68,10 +68,17 @@ def test_the_lander_pins_land_sh_to_renovates_prs() -> None:
         pr = {"number": 1, "author": {"login": login}, "headRefName": "renovate/x"}
         reasons = land_renovate_pr.refusals(pr, frozenset())
         assert any("author" in r for r in reasons) is not admitted, login
+    bot = renovate_identity.BOT_LOGIN
     listing = json.dumps(
         [
-            {"number": 1, "author": {"login": pinned}, "headRefName": "renovate/a"},
-            {"number": 2, "author": {"login": lookalike}, "headRefName": "renovate/b"},
+            [
+                {"number": 1, "user": {"login": bot}, "head": {"ref": "renovate/a"}},
+                {
+                    "number": 2,
+                    "user": {"login": lookalike},
+                    "head": {"ref": "renovate/b"},
+                },
+            ]
         ]
     )
     assert [pr.number for pr in renovate_agent._renovate_prs(listing)] == [1]
