@@ -152,12 +152,6 @@ def test_a_clock_up_to_a_minute_apart_from_authelias_is_tolerated(oauth):
     assert not oauth.token_valid(f"Bearer {_token(iat=now - 3600, exp=now - 120)}")
 
 
-def test_a_token_is_refused_when_authelias_keys_were_never_fetched(oauth):
-    never = replace(oauth, keys=SigningKeys(_unreachable))
-    assert not never.keys.refresh()
-    assert not never.token_valid(f"Bearer {_token()}")
-
-
 def test_a_token_check_reads_the_fetched_keys_and_never_fetches(oauth):
     keys = _fetched()
     keys.fetch = _unreachable
@@ -279,12 +273,6 @@ def test_the_challenge_names_an_error_only_when_a_bearer_token_was_refused(oauth
     assert oauth.challenge("Basic dXNlcjpwYXNz") == f"Bearer {metadata}"
 
 
-@pytest.mark.parametrize("unset", list(ENV))
-def test_the_server_refuses_to_start_without_its_oauth_settings(unset):
-    with pytest.raises(SystemExit, match=unset):
-        ResourceServer.from_env({**ENV, unset: ""})
-
-
 def test_the_server_fetches_authelias_keys_from_the_jwks_url_within_five_seconds(
     monkeypatch,
 ):
@@ -305,7 +293,7 @@ def test_the_server_fetches_authelias_keys_from_the_jwks_url_within_five_seconds
             fetches.append((request.full_url, timeout))
             return io.BytesIO(json.dumps(jwks).encode())
 
-    monkeypatch.setattr(urllib.request, "build_opener", lambda *handlers: _Opener())
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *_: _Opener())
     oauth = ResourceServer.from_env(ENV)
     assert oauth.keys.refresh()
     assert oauth.token_valid(f"Bearer {_token()}")

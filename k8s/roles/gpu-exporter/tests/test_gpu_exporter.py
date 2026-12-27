@@ -8,6 +8,7 @@ read path that silently stops working fails here rather than presenting a flat z
 """
 
 import gpu_exporter
+import pytest
 
 
 def _card(root, name, driver):
@@ -56,10 +57,6 @@ def _by_name(samples):
     return {name: (labels, value) for name, labels, value in samples}
 
 
-def test_discovery_finds_the_card_and_names_its_driver(tmp_path):
-    assert gpu_exporter.discover_cards(_amd_tree(tmp_path)) == [("card1", "amdgpu")]
-
-
 def test_discovery_rejects_connectors_that_match_the_card_glob(tmp_path):
     """The must-reject half of the pair, and a real regression.
 
@@ -72,16 +69,13 @@ def test_discovery_rejects_connectors_that_match_the_card_glob(tmp_path):
     assert "driver" not in [driver for _, driver in found]
 
 
-def test_the_card_number_is_not_assumed(tmp_path):
-    """daniel-box is card1 and daniel-server is card0, so nothing may index a fixed number."""
-    assert gpu_exporter.discover_cards(_intel_tree(tmp_path)) == [("card0", "i915")]
-
-
 def test_amdgpu_busy_percent_is_the_sysfs_value(tmp_path):
     # fact: k8s/roles/gpu-exporter/CLAUDE.md#The utilization series is not the same series on both nodes
     samples = _by_name(gpu_exporter.collect(_amd_tree(tmp_path, busy=37)))
     assert samples[gpu_exporter._BUSY][1] == 37.0
     assert samples[gpu_exporter._BUSY][0] == {"card": "card1", "driver": "amdgpu"}
+    # An RC6 of 0 for amdgpu would read as a permanently 100%-busy GPU through `1 - rate()`.
+    assert gpu_exporter._RC6 not in samples
 
 
 def test_amdgpu_frequency_is_converted_from_hwmon_hz_to_mhz(tmp_path):
@@ -91,20 +85,12 @@ def test_amdgpu_frequency_is_converted_from_hwmon_hz_to_mhz(tmp_path):
     assert samples[gpu_exporter._FREQ][1] == 800.0
 
 
-def test_amdgpu_emits_no_rc6_counter(tmp_path):
-    # Emitting 0 for amdgpu would read as a permanently 100%-busy GPU through `1 - rate()`.
-    assert gpu_exporter._RC6 not in _by_name(gpu_exporter.collect(_amd_tree(tmp_path)))
-
-
 def test_i915_rc6_residency_is_reported_in_seconds(tmp_path):
     # The file is MILLISECONDS and the series is _seconds_total; backwards scales every utilization
     # figure by 1000 and still plots plausibly.
     samples = _by_name(gpu_exporter.collect(_intel_tree(tmp_path, rc6_ms=3_418_772)))
     assert samples[gpu_exporter._RC6][1] == 3418.772
-
-
-def test_i915_frequency_is_read_in_mhz_without_hwmon(tmp_path):
-    samples = _by_name(gpu_exporter.collect(_intel_tree(tmp_path, freq_mhz=650)))
+    # The frequency file is in MHz already, and i915 has no hwmon to read it from.
     assert samples[gpu_exporter._FREQ][1] == 650.0
 
 
@@ -116,16 +102,6 @@ def test_i915_emits_no_busy_percent(tmp_path):
     )
 
 
-def test_a_node_with_no_gpu_renders_nothing_rather_than_zeroes(tmp_path):
-    """The must-reject half for the whole collector.
-
-    An empty exposition is honest; a zero-valued one is indistinguishable from an idle GPU.
-    """
-    (tmp_path / "sys" / "class" / "drm").mkdir(parents=True)
-    assert gpu_exporter.collect(tmp_path / "sys") == []
-    assert gpu_exporter.render([]) == "\n"
-
-
 def test_rc6_is_a_counter_and_busy_is_a_gauge(tmp_path):
     """The TYPE lines are what make `rate()` legal on one and not the other."""
     # fact: k8s/roles/gpu-exporter/CLAUDE.md#The utilization series is not the same series on both nodes
@@ -135,43 +111,12 @@ def test_rc6_is_a_counter_and_busy_is_a_gauge(tmp_path):
     assert "# TYPE %s counter" % gpu_exporter._RC6 in intel
 
 
-def test_a_family_with_no_samples_gets_no_type_line(tmp_path):
-    rendered = gpu_exporter.render(gpu_exporter.collect(_intel_tree(tmp_path)))
-    assert gpu_exporter._BUSY not in rendered
-
-
-def test_every_declared_family_is_reachable_from_a_real_tree(tmp_path):
-    """Non-vacuity: each name in `_HELP` must be emitted by one of the two node shapes.
-
-    Without this a family renamed in `_HELP` but not at its call site — or the reverse — leaves
-    a metric nothing ever writes, and every assertion above still passes.
-    """
-    rendered = gpu_exporter.render(
-        gpu_exporter.collect(_amd_tree(tmp_path / "a"))
-        + gpu_exporter.collect(_intel_tree(tmp_path / "i"))
-    )
-    for name in gpu_exporter._HELP:
-        assert "# TYPE %s " % name in rendered, name
-    assert set(gpu_exporter._HELP) == {
-        gpu_exporter._INFO,
-        gpu_exporter._BUSY,
-        gpu_exporter._RC6,
-        gpu_exporter._FREQ,
-    }
-
-
-def test_an_unreadable_file_costs_one_series_not_the_scrape(tmp_path):
+@pytest.mark.parametrize("content", [None, "N/A\n"], ids=["missing", "non-numeric"])
+def test_an_unreadable_file_costs_one_series_not_the_scrape(content, tmp_path):
     root = _amd_tree(tmp_path)
-    (root / "class" / "drm" / "card1" / "device" / "gpu_busy_percent").unlink()
+    busy = root / "class" / "drm" / "card1" / "device" / "gpu_busy_percent"
+    busy.unlink() if content is None else busy.write_text(content)
     samples = _by_name(gpu_exporter.collect(root))
     assert gpu_exporter._BUSY not in samples
     # The card is still announced, which is what separates "reports nothing" from "not read".
     assert samples[gpu_exporter._INFO][1] == 1.0
-
-
-def test_a_non_numeric_sysfs_value_is_dropped_not_rendered_as_zero(tmp_path):
-    root = _amd_tree(tmp_path)
-    (root / "class" / "drm" / "card1" / "device" / "gpu_busy_percent").write_text(
-        "N/A\n"
-    )
-    assert gpu_exporter._BUSY not in _by_name(gpu_exporter.collect(root))

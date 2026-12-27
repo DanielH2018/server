@@ -10,19 +10,14 @@ tests/k8s/rbac/test_rbac_against_rest_script.py.
 Run: uv run pytest k8s/roles/pihole/tests/test_pihole_sibling_guard.py
 """
 
-import shutil
 from collections.abc import Mapping, Sequence
 
 import pytest
 
 import pihole_sibling_guard
-from _helpers import copy_digest_inputs, rotate_secret
-from lib import yaml_fast
-from lib.json_types import as_object
-from lib.k8s_roles import K8S_ROLES
-from renderer import shadow_diff
+from _helpers import rotate_secret
+from _role_copy import env_of, manifest_docs, render_role_copy
 from renderer.renderer_lib import cluster
-from renderer.renderer_lib.context import load_stubs
 from lib.tag_kinds import PRECHECK, VERIFY
 
 TAG = "pihole"
@@ -184,40 +179,9 @@ def test_a_transient_read_is_retried_inside_the_wait(status):
     assert kube.reads == ["pihole", "pihole-2-web", "pihole-2-web", "pihole-2-web"]
 
 
-def test_a_read_that_never_answers_fails_at_the_end_of_the_wait(capsys):
-    kube = Slices([_list(READY)], [_list(READY)], statuses=[200, NO_ANSWER])
-    assert _main(kube) == 1
-    assert (
-        "pihole-2-web's EndpointSlices got no answer: TimeoutError('timed out')"
-        in capsys.readouterr().err
-    )
-    assert kube.reads.count("pihole-2-web") > 1
-
-
 @pytest.fixture(scope="module")
-def stubs(tmp_path_factory):
-    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
-    return load_stubs(path)
-
-
-def _render_copy(tmp_path, stubs, edit=None) -> cluster.RenderedTag:
-    """The render of a copy of the role.
-
-    `edit(role)` changes the copied role first.
-    """
-    tree = tmp_path
-    role = tree / "k8s" / "roles" / TAG
-    shutil.copytree(K8S_ROLES / TAG, role)
-    copy_digest_inputs(tree)
-    if edit:
-        edit(role)
-    return cluster.render_tag(TAG, stubs, roles=tree / "k8s" / "roles")
-
-
-@pytest.fixture(scope="module")
-def guard_tag(stubs, tmp_path_factory) -> cluster.RenderedTag:
-    return _render_copy(tmp_path_factory.mktemp("guard"), stubs)
+def guard_tag(tmp_path_factory) -> cluster.RenderedTag:
+    return render_role_copy(tmp_path_factory.mktemp("guard"), TAG)
 
 
 @pytest.fixture(scope="module")
@@ -225,48 +189,19 @@ def guard_render(guard_tag) -> dict[str, str]:
     return guard_tag.kinds[PRECHECK]
 
 
-def _guard_docs(files: dict[str, str]) -> list[dict]:
-    return [
-        as_object(doc, name)
-        for name, text in sorted(files.items())
-        if name != cluster.KUSTOMIZATION
-        for doc in yaml_fast.safe_load_all(text)
-        if doc
-    ]
-
-
 def _jobs(files: dict[str, str]) -> dict[str, dict]:
     return {
         doc["metadata"]["name"].rsplit("-", 1)[0]: doc
         for name, text in files.items()
-        for doc in _guard_docs({name: text})
+        for doc in manifest_docs({name: text})
         if doc["kind"] == "Job"
     }
-
-
-def _env(job: dict) -> dict[str, str]:
-    (container,) = job["spec"]["template"]["spec"]["containers"]
-    return {env["name"]: env.get("value") for env in container["env"]}
-
-
-def test_the_guard_ships_its_identity_and_a_job_that_never_retries(guard_render):
-    """test_pihole_precheck.py checks the Job census rows in `pihole-precheck` (#5719)."""
-    docs = _guard_docs(guard_render)
-    assert sorted(doc["kind"] for doc in docs) == [
-        "ConfigMap",
-        "Job",
-        "Role",
-        "RoleBinding",
-        "ServiceAccount",
-    ]
-    (job,) = [doc for doc in docs if doc["kind"] == "Job"]
-    assert job["spec"]["backoffLimit"] == 0
 
 
 def test_the_guard_reads_the_two_single_instance_services(guard_tag, guard_render):
     """`pihole-dns` selects both instances, so instance 1's own endpoint would satisfy it."""
     # fact: k8s/roles/pihole/CLAUDE.md#The sibling guard and its break-glass
-    env = _env(_jobs(guard_render)["pihole-sibling-guard"])
+    env = env_of(_jobs(guard_render)["pihole-sibling-guard"])
     assert (env["GUARD_INSTANCE_SERVICE"], env["GUARD_SIBLING_SERVICE"]) == (
         "pihole",
         "pihole-2-web",
@@ -274,7 +209,7 @@ def test_the_guard_reads_the_two_single_instance_services(guard_tag, guard_rende
     services = {
         doc["metadata"]["name"]: doc["spec"]["selector"]
         for name, text in guard_tag.files.items()
-        for doc in _guard_docs({name: text})
+        for doc in manifest_docs({name: text})
         if doc["kind"] == "Service"
     }
     assert services["pihole"]["instance"] == "pihole"
@@ -324,13 +259,11 @@ EDITS = {
 
 
 @pytest.mark.parametrize("case", sorted(EDITS))
-def test_the_guard_renames_exactly_when_instance_1_rolls(
-    case, stubs, guard_tag, tmp_path
-):
+def test_the_guard_renames_exactly_when_instance_1_rolls(case, guard_tag, tmp_path):
     """An instance-2-only fix keeps the name, so a down pihole-2 cannot hold its own fix."""
     # fact: k8s/roles/pihole/CLAUDE.md#The sibling guard and its break-glass
     edit, renames = EDITS[case]
-    after = _render_copy(tmp_path, stubs, edit)
+    after = render_role_copy(tmp_path, TAG, edit)
     # The gravity Job reads every roll input of both instances, so it shows the edit reached
     # the render.
     gravity_renamed = (

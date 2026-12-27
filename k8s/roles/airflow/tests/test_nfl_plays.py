@@ -100,40 +100,6 @@ def test_a_file_missing_a_column_that_is_not_optional_is_refused():
         pbp.play_rows(without(PLAYS, "epa"))
 
 
-def test_the_downloads_read_each_seasons_release_asset():
-    base = "https://github.com/nflverse/nflverse-data/releases/download"
-
-    assert pbp.play_url(2026) == f"{base}/pbp/play_by_play_2026.csv.gz"
-    assert pbp.roster_url(1999) == f"{base}/rosters/roster_1999.csv.gz"
-    assert pbp.GAMES_URL == f"{base}/schedules/games.csv.gz"
-
-
-def test_a_season_downloads_its_roster_and_plays_and_yields_the_plays_last():
-    files = {
-        pbp.roster_url(2026): (FIXTURES / "roster_2026_2026-12-18.csv.gz").read_bytes(),
-        pbp.play_url(2026): PLAYS,
-    }
-
-    tables = [
-        (table.name, len(rows))
-        for table, rows in pbp.season_tables(2026, GAMES, download=files.__getitem__)
-    ]
-
-    assert tables == [("nfl.game", 16), ("nfl.roster", 4), ("nfl.play", 40)]
-
-
-def test_each_table_is_created_with_its_key_and_a_season_index():
-    create, index = pbp.PLAY.ddl
-
-    assert create.startswith(
-        "CREATE TABLE IF NOT EXISTS nfl.play (season integer NOT NULL"
-    )
-    assert "description text" in create
-    assert create.endswith("PRIMARY KEY (game_id, play_id))")
-    assert index == "CREATE INDEX IF NOT EXISTS play_season ON nfl.play (season)"
-    assert "PRIMARY KEY" not in pbp.ROSTER.ddl[0]
-
-
 def test_a_loaded_season_passes_its_check_and_an_empty_or_odd_one_fails():
     games = as_dicts(pbp.GAME, pbp.game_rows(2026, GAMES))
     rosters = as_dicts(

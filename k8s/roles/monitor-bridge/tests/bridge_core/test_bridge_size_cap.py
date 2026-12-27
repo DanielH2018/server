@@ -1,8 +1,7 @@
 """The bridge stays small: every `.py` under `files/` sums to at most `CAP_LINES` lines.
 
 The bridge keeps only the checks Prometheus cannot express (ADR-0026), and a cap holds it there.
-It shrinks monitor-bridge to the checks Prometheus cannot express, and a cap holds it there. A
-body that wants to join replaces one, or raises the cap in a reviewed PR.
+A body that wants to join replaces one, or raises the cap in a reviewed PR.
 """
 
 from pathlib import Path

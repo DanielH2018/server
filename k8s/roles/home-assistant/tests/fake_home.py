@@ -11,8 +11,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any
 
-import yaml
-from home_sim import FILES, as_timestamp, passes, run_steps
+from home_sim import FILES, as_timestamp, load_yaml, passes, run_steps
 
 GROUP = "light.bedroom_lights"
 BULB_GROUP = "light.bedroom_bulbs"
@@ -24,7 +23,7 @@ OFF = ("off", {})
 
 
 def automation(filename: str, automation_id: str) -> dict:
-    automations = yaml.safe_load((FILES / "automations" / filename).read_text())
+    automations = load_yaml(FILES / "automations" / filename)
     (found,) = [a for a in automations if a["id"] == automation_id]
     return found
 
@@ -84,9 +83,9 @@ class FakeHome:
         self.on_sleep: Callable[[], None] = lambda: None
         self.scripts: dict[str, dict] = {}
         for name in ("lighting.yaml", "wake-and-sleep.yaml"):
-            self.scripts.update(yaml.safe_load((FILES / "scripts" / name).read_text()))
+            self.scripts.update(load_yaml(FILES / "scripts" / name))
         # Not bedroom_notify, which stays a logged call for the tests that read what was sent.
-        alerts = yaml.safe_load((FILES / "scripts" / "alerts.yaml").read_text())
+        alerts = load_yaml(FILES / "scripts" / "alerts.yaml")
         self.scripts["bedroom_alert_pulse"] = alerts["bedroom_alert_pulse"]
         self.snapshots: dict[str, tuple[str, dict]] = {}
 
@@ -172,7 +171,7 @@ class FakeHome:
             state, look = self.snapshots[entity_id]
             self.light_command(f"turn_{state}", {"entity_id": GROUP, **look})
             return
-        scenes = yaml.safe_load((FILES / "scenes.yaml").read_text())
+        scenes = load_yaml(FILES / "scenes.yaml")
         (light,) = [
             scene["entities"][GROUP]
             for scene in scenes

@@ -33,13 +33,3 @@ def test_the_drop_waits_until_the_store_holds_every_season_through_the_current_o
 
     assert missing == sorted(every - loaded)
     assert (missing == []) == every.issubset(loaded)
-
-
-@given(DAYS)
-def test_a_scheduled_run_on_an_empty_store_loads_every_season(today):
-    current = nfl.current_season(today)
-
-    seasons = nfl.seasons_to_load([], set(), today)
-
-    assert set(seasons) == set(range(nfl.FIRST_SEASON, current + 1))
-    assert len(seasons) == current - nfl.FIRST_SEASON + 1

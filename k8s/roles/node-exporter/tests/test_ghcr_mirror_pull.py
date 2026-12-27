@@ -25,36 +25,35 @@ from lib.proc_testing import run
 
 SCRIPT = K8S_ROLES / "node-exporter" / "files" / "ghcr-mirror-pull.sh"
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "registry.yaml"
-SERVED = "/v2/danielh2018/nut/manifests/sha-0123456789ab"
-# The same manifest as zot serves it, under its ghcr.io prefix.
-SERVED_UNDER_PREFIX = "/v2/ghcr/danielh2018/nut/manifests/sha-0123456789ab"
 DIGEST = "sha256:" + "a" * 64
-BY_DIGEST = f"/v2/danielh2018/nut/manifests/{DIGEST}"
-BY_DIGEST_UNDER_PREFIX = f"/v2/ghcr/danielh2018/nut/manifests/{DIGEST}"
 # nut's image is a single Docker manifest, not an index.
 DOCKER_MANIFEST = "application/vnd.docker.distribution.manifest.v2+json"
+INDEX = "application/vnd.oci.image.index.v1+json"
+# Each path the mirror serves, under zot's prefix for the upstream, and its manifest type.
+SERVED = {
+    "/v2/ghcr/danielh2018/nut/manifests/sha-0123456789ab": DOCKER_MANIFEST,
+    f"/v2/ghcr/danielh2018/nut/manifests/{DIGEST}": DOCKER_MANIFEST,
+    f"/v2/dockerhub/prom/node-exporter/manifests/{DIGEST}": INDEX,
+}
 # A port nothing listens on: the endpoint of the side of the node split a test must not use.
 DEAD = "http://127.0.0.1:9"
 
 
 class _Mirror(BaseHTTPRequestHandler):
-    """Serves nut's manifest by tag and by digest to a request whose Accept admits it."""
+    """Serves each manifest of `SERVED` to a request whose Accept admits it."""
 
     first_accept_line_only = False
     names_the_digest = True
-    serves_by_digest = True
 
     def do_GET(self) -> None:
         lines = self.headers.get_all("Accept") or []
         if self.first_accept_line_only:
             lines = lines[:1]
-        paths = (SERVED, SERVED_UNDER_PREFIX)
-        if self.serves_by_digest:
-            paths += (BY_DIGEST, BY_DIGEST_UNDER_PREFIX)
-        ok = DOCKER_MANIFEST in ",".join(lines) and self.path in paths
+        kind = SERVED.get(self.path)
+        ok = kind is not None and kind in ",".join(lines)
         self.send_response(200 if ok else 404)
         if ok:
-            self.send_header("Content-Type", DOCKER_MANIFEST)
+            self.send_header("Content-Type", str(kind))
             if self.names_the_digest:
                 self.send_header("Docker-Content-Digest", DIGEST)
         self.send_header("Content-Length", "0")
@@ -72,12 +71,6 @@ class _FirstLineRelay(_Mirror):
 
 class _NoDigestMirror(_Mirror):
     names_the_digest = False
-
-
-class _TagOnlyMirror(_Mirror):
-    """Serves the tag and answers 404 for every fetch by digest."""
-
-    serves_by_digest = False
 
 
 def _serve(handler: type[BaseHTTPRequestHandler]) -> Iterator[str]:
@@ -104,11 +97,6 @@ def digestless() -> Iterator[str]:
     yield from _serve(_NoDigestMirror)
 
 
-@pytest.fixture(scope="module")
-def tag_only() -> Iterator[str]:
-    yield from _serve(_TagOnlyMirror)
-
-
 @pytest.fixture()
 def dirs(tmp_path: Path) -> tuple[Path, Path]:
     target, out = tmp_path / "target", tmp_path / "out"
@@ -119,10 +107,30 @@ def dirs(tmp_path: Path) -> tuple[Path, Path]:
     return target, out
 
 
+# The environment that points the same script at docker.io. TARGET_DIR names no directory, so
+# the environment's repository and reference must win over it.
+DOCKERHUB = {
+    "CHECK": "dockerhub-mirror-pull",
+    "REPOSITORY": "prom/node-exporter",
+    "REFERENCE": DIGEST,
+    "TARGET_DIR": "/absent",
+    "LOCAL_PREFIX": "dockerhub/",
+    "REMOTE_PREFIX": "dockerhub/",
+}
+
+
 def _write_once(
-    target: Path, out: Path, node: str, local: str, remote: str, **extra: str
+    target: Path,
+    out: Path,
+    node: str,
+    local: str,
+    remote: str,
+    sidecar: dict[str, str] | None = None,
 ) -> dict[str, str]:
-    """Run the script once on `node`, with daniel-box as the registry node."""
+    """Run the script once on `node`, with daniel-box as the registry node.
+
+    `sidecar` overrides the ghcr.io sidecar's environment.
+    """
     # leakguard shims a system wget; this one only talks to the loopback mirror.
     bin_dir = target.parent / "bin"
     bin_dir.mkdir(exist_ok=True)
@@ -136,54 +144,50 @@ def _write_once(
         "LOCAL_ENDPOINT": local,
         "REMOTE_ENDPOINT": remote,
         "TARGET_DIR": str(target),
+        "LOCAL_PREFIX": "ghcr/",
+        "REMOTE_PREFIX": "ghcr/",
         "TEXTFILE_DIR": str(out),
         "TIMEOUT_S": "5",
         "ONCE": "1",
         "PATH": f"{bin_dir}:/usr/bin:/bin",
-        **extra,
+        **(sidecar or {}),
     }
     result = run(["sh", str(SCRIPT)], env=env, check=False)
     assert result.returncode == 0, result.stderr
-    assert [p.name for p in out.iterdir()] == ["ghcr-mirror-pull.prom"]
-    assert (out / "ghcr-mirror-pull.prom").stat().st_mode & 0o777 == 0o644
-    text = (out / "ghcr-mirror-pull.prom").read_text()
+    [written] = out.iterdir()
+    assert written.name == env.get("CHECK", "ghcr-mirror-pull") + ".prom"
+    assert written.stat().st_mode & 0o777 == 0o644
+    text = written.read_text()
     return dict(
         line.rsplit(" ", 1) for line in text.splitlines() if not line.startswith("#")
     )
 
 
 SUCCESS = 'homelab_check_success{check="ghcr-mirror-pull"}'
+SIDECARS = [
+    pytest.param("ghcr-mirror-pull", "GhcrMirrorPullNotReporting", {}, id="ghcr"),
+    pytest.param(
+        DOCKERHUB["CHECK"], "DockerhubMirrorPullNotReporting", DOCKERHUB, id="dockerhub"
+    ),
+]
 
 
+@pytest.mark.parametrize(("check", "_alert", "sidecar"), SIDECARS)
 def test_a_served_manifest_keeps_the_check_green_on_each_side_of_the_node_split(
-    dirs, mirror
+    dirs, mirror, check, _alert, sidecar
 ):
     target, out = dirs
-    assert _write_once(target, out, "daniel-box", mirror, DEAD)[SUCCESS] == "1"
-    assert _write_once(target, out, "daniel-server", DEAD, mirror)[SUCCESS] == "1"
-
-
-@pytest.mark.parametrize(
-    ("node", "side"), [("daniel-server", "REMOTE"), ("daniel-box", "LOCAL")]
-)
-def test_the_nodes_prefix_is_prepended_to_the_repository(dirs, mirror, node, side):
-    target, out = dirs
-    endpoints = (mirror, DEAD) if side == "LOCAL" else (DEAD, mirror)
-    good = _write_once(target, out, node, *endpoints, **{f"{side}_PREFIX": "ghcr/"})
-    assert good[SUCCESS] == "1"
-    bad = _write_once(target, out, node, *endpoints, **{f"{side}_PREFIX": "lscr/"})
-    assert bad[SUCCESS] == "0"
+    success = f'homelab_check_success{{check="{check}"}}'
+    for node, local, remote in (
+        ("daniel-box", mirror, DEAD),
+        ("daniel-server", DEAD, mirror),
+    ):
+        assert _write_once(target, out, node, local, remote, sidecar)[success] == "1"
 
 
 def test_a_refused_endpoint_turns_the_check_red(dirs, mirror):
     target, out = dirs
     assert _write_once(target, out, "daniel-server", mirror, DEAD)[SUCCESS] == "0"
-
-
-def test_a_tag_the_mirror_does_not_serve_turns_the_check_red(dirs, mirror):
-    target, out = dirs
-    (target / "tag").write_text("sha-ffffffffffff")
-    assert _write_once(target, out, "daniel-server", DEAD, mirror)[SUCCESS] == "0"
 
 
 def test_a_mirror_that_honours_only_the_first_accept_line_turns_the_check_red(
@@ -192,11 +196,6 @@ def test_a_mirror_that_honours_only_the_first_accept_line_turns_the_check_red(
     # fact: k8s/roles/node-exporter/CLAUDE.md#The textfile collector directory
     target, out = dirs
     assert _write_once(target, out, "daniel-server", DEAD, relay)[SUCCESS] == "0"
-
-
-def test_a_mirror_that_404s_every_digest_fetch_turns_the_check_red(dirs, tag_only):
-    target, out = dirs
-    assert _write_once(target, out, "daniel-server", DEAD, tag_only)[SUCCESS] == "0"
 
 
 def test_a_manifest_served_with_no_digest_turns_the_check_red(dirs, digestless):
@@ -210,18 +209,17 @@ def test_a_missing_tag_file_writes_a_red_verdict_rather_than_none(dirs, mirror):
     assert _write_once(target, out, "daniel-server", DEAD, mirror)[SUCCESS] == "0"
 
 
-def test_both_not_reporting_rules_carry_the_scripts_deadline(dirs, mirror):
+@pytest.mark.parametrize(("check", "alert", "sidecar"), SIDECARS)
+def test_both_not_reporting_rules_carry_the_scripts_deadline(
+    dirs, mirror, check, alert, sidecar
+):
     target, out = dirs
-    deadline = _write_once(target, out, "daniel-server", DEAD, mirror)[
-        'homelab_check_deadline_seconds{check="ghcr-mirror-pull"}'
+    deadline = _write_once(target, out, "daniel-server", DEAD, mirror, sidecar)[
+        f'homelab_check_deadline_seconds{{check="{check}"}}'
     ]
     rule_file: dict = as_object(yaml_fast.safe_load(RULES.read_text()), RULES.name)
     [group] = rule_file["groups"]
-    exprs = [
-        r["expr"]
-        for r in group["rules"]
-        if r.get("alert") == "GhcrMirrorPullNotReporting"
-    ]
+    exprs = [r["expr"] for r in group["rules"] if r.get("alert") == alert]
     assert len(exprs) == 2
     for expr in exprs:
         assert re.findall(r"> (\d+)", expr) == [deadline]

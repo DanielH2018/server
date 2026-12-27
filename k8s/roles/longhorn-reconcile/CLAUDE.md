@@ -7,8 +7,7 @@ those labels. A patch that moves a volume into another tier also stamps the time
 `longhorn-backup-health` reads.
 
 It does not touch the CSI sidecar Deployments
-(`k8s/roles/longhorn-reconcile/tests/test_longhorn_reconcile.py::test_a_run_reads_and_writes_no_deployment`,
-`k8s/roles/longhorn-reconcile/tests/test_longhorn_reconcile_render.py::test_the_role_grants_nothing_on_deployments`).
+(`k8s/roles/longhorn-reconcile/tests/test_longhorn_reconcile_render.py::test_the_role_grants_nothing_on_deployments`).
 Their memory request is the `longhorn` role's `system-managed-csi-components-resource-limits`
 Setting (`k8s/roles/longhorn/defaults/main.yml:k3s_longhorn_csi_sidecar_memory_request`), which
 longhorn-manager enforces. The manager clears any other value on its hourly tick, so a patch
@@ -26,8 +25,8 @@ Deployment write here.
 
 ## Don't write Deployments from this job, don't delete the role, and never change a group label by a byte
 
-- **A second writer to the CSI sidecars' `resources` restarts the flip-flop.** The two tests
-  named in the opening paragraph keep this job off the four containers.
+- **A second writer to the CSI sidecars' `resources` restarts the flip-flop.** The test
+  named in the opening paragraph keeps this job off the four containers.
 - **Deleting the role deletes the CronJob.** The tag takes the default deletion policy, so the
   CronJob goes with the Kustomization, and nothing else writes the labels.
 - **The group names are a contract with the RecurringJobs.** A one-byte change in a label drops
@@ -65,7 +64,7 @@ authority is written here to keep a later edit from widening it.
 - **The trim arm covers every volume the rule admits.** No list bounds it. Every run
   prints `trim would-admit: <claims>`, the claims the rule admits, which are the claims the arm
   labels. The arm calls only `list` and `patch` on volumes, so the grants below are unchanged.
-  `tests/test_longhorn_reconcile_trim.py::test_every_volume_the_rule_admits_gets_the_trim_label`
+  `tests/test_longhorn_reconcile_trim.py::test_a_second_run_with_the_trim_arm_changes_nothing`
   holds the unbounded set.
 - **A converged cluster gets no write.** The run reads the Volume list and the PVC list, plans,
   and patches only what differs. `tests/test_longhorn_reconcile.py::test_a_second_run_changes_nothing`
@@ -95,16 +94,18 @@ authority is written here to keep a later edit from widening it.
 - **An unlisted volume in no group stays in none.** Every step moves a volume out of a group it
   carries. Longhorn holds a volume with no group label in `default`, so a claim on the weekly or
   the no-backup list leaves that implicit `default` for its shard or `no-backup`.
-  `tests/test_longhorn_reconcile.py` holds both with its `no-group` cases.
+  `tests/test_longhorn_reconcile.py` holds the first with its `no-group` row, and the
+  no-backup and weekly properties of `tests/test_longhorn_reconcile_labels.py` hold the second.
 - **Scope of the way out of `no-backup`.** A `no-backup` volume leaves it only when its PVC is
   `longhorn`-class and off the no-backup list: for its shard when the claim is on the weekly
   list, else for `default`. Most no-backup volumes were never on a list: `longhorn-nobackup`
   excluded them at creation, and sweeping them into the daily set is the B2 transaction blowup
   this job exists to prevent. The transition table of `tests/test_longhorn_reconcile.py`
-  holds both ways out. A volume on no list that carries `default` as well as `no-backup`, or a
-  shard as well as `no-backup`, ends in `default` alone whatever its class, and a weekly-listed
-  one ends in its shard alone. Longhorn already backs it up, and the `no-backup` group runs no
-  job.
+  holds the way out to `default`, and the weekly property of
+  `tests/test_longhorn_reconcile_labels.py` holds the way out to a shard. A volume
+  on no list that carries `default` as well as `no-backup`, or a shard as well as `no-backup`,
+  ends in `default` alone whatever its class, and a weekly-listed one ends in its shard alone.
+  Longhorn already backs it up, and the `no-backup` group runs no job.
 
 ## How the tag is built: its own Flux tag, one builder, and the tier lists in tiers.json
 

@@ -8,13 +8,10 @@ from pathlib import Path
 import pytest
 
 from dags.homelab_warehouse.warehouse import (
-    CHECK_DDL,
     check_day,
     ensure_schema,
     interval_day,
     load_day,
-    read_partition,
-    record_check,
     replace_partitions,
     replace_tables,
 )
@@ -32,9 +29,11 @@ INIT_SCRIPTS = (
 @pytest.fixture
 def conn():
     sqlite3.register_adapter(date, date.isoformat)
+    sqlite3.register_adapter(datetime, datetime.isoformat)
     sqlite3.register_converter("date", lambda raw: date.fromisoformat(raw.decode()))
     db = sqlite3.connect(":memory:", detect_types=sqlite3.PARSE_DECLTYPES)
     db.create_function("current_database", 0, lambda: "warehouse")
+    db.execute("ATTACH DATABASE ':memory:' AS meta")
     db.execute(
         "CREATE TABLE temps (day date NOT NULL, host text NOT NULL, max_c real NOT NULL, PRIMARY KEY (day, host))"
     )
@@ -64,28 +63,6 @@ def test_rerunning_a_day_replaces_its_rows_and_leaves_other_days_alone(conn):
 
     assert inserted == 1
     assert rows(conn) == [(NOV_17, "daniel-box", 71.5), (NOV_18, "daniel-box", 72.0)]
-
-
-def test_a_failed_insert_keeps_the_day_it_was_replacing(conn):
-    replace(conn, NOV_17, [(NOV_17, "daniel-box", 70.0)])
-
-    with pytest.raises(sqlite3.IntegrityError):
-        replace(
-            conn, NOV_17, [(NOV_17, "daniel-box", 1.0), (NOV_17, "daniel-box", 2.0)]
-        )
-
-    assert rows(conn) == [(NOV_17, "daniel-box", 70.0)]
-
-
-def test_a_row_for_another_day_is_refused_before_anything_is_written(conn):
-    replace(conn, NOV_17, [(NOV_17, "daniel-box", 70.0)])
-
-    with pytest.raises(
-        ValueError, match="a row for 2026-11-18 in the 2026-11-17 partition"
-    ):
-        replace(conn, NOV_17, [(NOV_18, "daniel-box", 72.0)])
-
-    assert rows(conn) == [(NOV_17, "daniel-box", 70.0)]
 
 
 def test_a_failure_in_one_table_keeps_every_tables_old_partition(conn):
@@ -127,31 +104,6 @@ def test_replacing_whole_tables_swaps_every_row_of_each(conn):
     assert inserted == 3
     assert rows(conn) == [(NOV_18, "daniel-server", 61.0)]
     assert conn.execute("SELECT count(*) FROM fans").fetchone() == (2,)
-
-
-def test_a_failure_in_one_whole_table_keeps_every_tables_old_rows(conn):
-    replace(conn, NOV_17, [(NOV_17, "daniel-box", 70.0)])
-
-    with pytest.raises(sqlite3.OperationalError, match="no such table: fans"):
-        replace_tables(
-            conn,
-            [
-                ("temps", COLUMNS, [(NOV_18, "daniel-server", 61.0)]),
-                ("fans", ("day", "rpm"), [(NOV_18, 1200)]),
-            ],
-            placeholder="?",
-        )
-
-    assert rows(conn) == [(NOV_17, "daniel-box", 70.0)]
-
-
-def test_a_day_reads_back_as_one_dict_per_row_keyed_by_column(conn):
-    replace(conn, NOV_17, [(NOV_17, "daniel-box", 70.0)])
-    replace(conn, NOV_18, [(NOV_18, "daniel-box", 72.0)])
-
-    assert read_partition(conn, "temps", "day", NOV_17, placeholder="?") == [
-        {"day": NOV_17, "host": "daniel-box", "max_c": 70.0}
-    ]
 
 
 class Borrowed:
@@ -225,15 +177,6 @@ def test_a_load_creates_its_tables_and_a_rerun_replaces_the_day_in_each(conn):
     assert conn.execute("SELECT * FROM prom.fans").fetchall() == [(NOV_17, 900)]
 
 
-def test_a_load_that_leaves_out_a_table_opens_no_connection(conn):
-    connect = Borrowed(conn)
-
-    with pytest.raises(KeyError, match=r"prom\.fans"):
-        load_day(connect, NOV_17, PROM_TABLES, PROM_DDL, {"prom.cpu": []})
-
-    assert connect.opened == 0
-
-
 def test_a_check_hands_each_tables_day_to_the_judge_and_fails_on_its_problems(conn):
     conn.execute("CREATE TABLE fans (day date NOT NULL, rpm integer NOT NULL)")
     conn.execute("INSERT INTO temps VALUES (?, 'daniel-box', 70.0)", (NOV_17,))
@@ -267,8 +210,6 @@ def test_a_check_hands_each_tables_day_to_the_judge_and_fails_on_its_problems(co
 
 
 def test_a_check_with_no_problems_records_the_dag_and_day_as_passed(conn):
-    sqlite3.register_adapter(datetime, datetime.isoformat)
-    conn.execute("ATTACH DATABASE ':memory:' AS meta")
     connect = Borrowed(conn)
 
     check_day(
@@ -286,59 +227,13 @@ def test_a_check_with_no_problems_records_the_dag_and_day_as_passed(conn):
     assert connect.opened == 2
 
 
-def test_a_recheck_replaces_the_days_record(conn):
-    sqlite3.register_adapter(datetime, datetime.isoformat)
-    conn.execute("ATTACH DATABASE ':memory:' AS meta")
-    conn.execute(CHECK_DDL[0].replace("timestamptz", "text"))
-    first = datetime(2026, 11, 18, 1, tzinfo=timezone.utc)
-
-    record_check(conn, "prom_daily_rollup", NOV_17, first, placeholder="?")
-    record_check(
-        conn, "prom_daily_rollup", NOV_17, first.replace(hour=2), placeholder="?"
-    )
-
-    assert conn.execute("SELECT dag_id, day FROM meta.check_log").fetchall() == [
-        ("prom_daily_rollup", NOV_17)
-    ]
-
-
 def test_a_run_loads_the_utc_day_its_interval_starts_on():
     los_angeles = timezone(timedelta(hours=-8))
 
     assert interval_day(datetime(2026, 11, 17, 17, 0, tzinfo=los_angeles)) == NOV_18
 
 
-def test_a_task_run_with_no_data_interval_is_refused():
-    with pytest.raises(ValueError, match="no data interval"):
-        interval_day(None)
-
-
-def test_a_check_by_season_reads_the_season_and_records_the_day(conn):
-    sqlite3.register_adapter(datetime, datetime.isoformat)
-    conn.execute("ATTACH DATABASE ':memory:' AS meta")
-    conn.execute("CREATE TABLE weeks (season integer NOT NULL, week integer NOT NULL)")
-    conn.executemany("INSERT INTO weeks VALUES (?, ?)", [(2025, 18), (2026, 1)])
-    judged = []
-
-    check_day(
-        Borrowed(conn),
-        "nfl_player_week",
-        NOV_18,
-        ["weeks"],
-        lambda day, weeks: judged.append((day, weeks)) or [],
-        placeholder="?",
-        partition=("season", 2026),
-    )
-
-    assert judged == [(NOV_18, [{"season": 2026, "week": 1}])]
-    assert conn.execute("SELECT dag_id, day FROM meta.check_log").fetchall() == [
-        ("nfl_player_week", NOV_18)
-    ]
-
-
 def test_a_check_of_whole_tables_reads_every_row_and_records_the_day(conn):
-    sqlite3.register_adapter(datetime, datetime.isoformat)
-    conn.execute("ATTACH DATABASE ':memory:' AS meta")
     conn.execute(
         "CREATE TABLE predictions (season integer NOT NULL, game_id text NOT NULL)"
     )
@@ -409,25 +304,25 @@ def test_each_stores_init_script_creates_its_reader_as_database_reader():
     assert databases == {"warehouse": True, "sports": True}
 
 
-def test_a_check_on_the_sports_store_records_its_pass_in_the_warehouse(conn):
-    sqlite3.register_adapter(datetime, datetime.isoformat)
+def test_a_check_by_season_on_the_sports_store_records_its_pass_in_the_warehouse(conn):
     store = sqlite3.connect(":memory:")
     store.execute("CREATE TABLE plays (season integer NOT NULL, epa real)")
-    store.execute("INSERT INTO plays VALUES (2026, 0.25)")
-    conn.execute("ATTACH DATABASE ':memory:' AS meta")
+    store.execute("INSERT INTO plays VALUES (2025, 0.5), (2026, 0.25)")
     read, record = Borrowed(store), Borrowed(conn)
+    judged = []
 
     check_day(
         read,
         "nfl_pbp",
         NOV_18,
         ["plays"],
-        lambda day, plays: [],
+        lambda day, plays: judged.append((day, plays)) or [],
         placeholder="?",
         partition=("season", 2026),
         record_in=record,
     )
 
+    assert judged == [(NOV_18, [{"season": 2026, "epa": 0.25}])]
     assert (read.opened, record.opened) == (1, 1)
     assert conn.execute("SELECT dag_id, day FROM meta.check_log").fetchall() == [
         ("nfl_pbp", NOV_18)

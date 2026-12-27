@@ -1,4 +1,8 @@
-"""Property tests for the grace `queue_warnings` gives Sonarr's self-clearing title hold."""
+"""The grace `queue_warnings` gives Sonarr's self-clearing title hold.
+
+The grace is 48h because `EpisodeTitleSpecification` stops applying the hold once the episode
+aired more than 48 hours ago, so an item that still carries it later is stuck, not waiting.
+"""
 
 from datetime import datetime, timedelta, timezone
 
@@ -74,3 +78,19 @@ def test_a_title_hold_beside_any_other_reason_is_flagged(
     mixed = messages[:position] + [other] + messages[position:]
     queue = {"records": [_item(state, "warning", mixed, age_h)]}
     assert len(queue_warnings(queue, "Sonarr", NOW, GRACE_H)) == 1
+
+
+def _flagged_inside_the_grace(item: dict) -> bool:
+    return len(queue_warnings({"records": [item]}, "Sonarr", NOW, GRACE_H)) == 1
+
+
+def test_queue_warnings_tba_with_import_failed_still_flagged():
+    item = _item("importFailed", "warning", [SONARR_TITLE_HOLDS[0]], 7)
+    assert _flagged_inside_the_grace(item)
+
+
+def test_queue_warnings_tba_without_added_timestamp_is_flagged():
+    # No clock means no grace: a missing timestamp must not buy an item silence.
+    item = _item("importPending", "warning", [SONARR_TITLE_HOLDS[0]], 7)
+    del item["added"]
+    assert _flagged_inside_the_grace(item)

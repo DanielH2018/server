@@ -23,8 +23,8 @@ def jobs_configmaps() -> dict[str, dict[str, str]]:
     return {doc["metadata"]["name"]: doc["data"] for doc in docs}
 
 
-def write_jobs_dir(root: Path) -> Path:
-    """Write the sidecar's `/jobs` under `root` from the rendered volume and ConfigMaps."""
+def crowdsec_pod() -> dict:
+    """The pod spec of the rendered crowdsec Deployment."""
     deployments: list[dict] = as_object_list(
         list(
             yaml_fast.safe_load_all(render_role_template("crowdsec", "deployment.yaml"))
@@ -32,10 +32,13 @@ def write_jobs_dir(root: Path) -> Path:
         "crowdsec deployment.yaml",
     )
     [deployment] = deployments
+    return deployment["spec"]["template"]["spec"]
+
+
+def write_jobs_dir(root: Path) -> Path:
+    """Write the sidecar's `/jobs` under `root` from the rendered volume and ConfigMaps."""
     [volume] = [
-        v
-        for v in deployment["spec"]["template"]["spec"]["volumes"]
-        if v["name"] == "crowdsec-jobs-code"
+        v for v in crowdsec_pod()["volumes"] if v["name"] == "crowdsec-jobs-code"
     ]
     data = jobs_configmaps()[volume["configMap"]["name"]]
     for item in volume["configMap"]["items"]:

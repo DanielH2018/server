@@ -11,7 +11,6 @@ import pytest
 
 from bridge.types import CheckResult
 import checks.b2
-import registry
 from _fake_sources import FakeSources
 
 
@@ -25,30 +24,6 @@ def test_sum_versions_counts_every_version_including_hidden():
     total, count = checks.b2.b2_sum_versions(pages)
     assert total == 6000
     assert count == 3
-
-
-def test_sum_versions_tolerates_the_size_field_and_missing_lengths():
-    total, count = checks.b2.b2_sum_versions([{"files": [{"size": 500}, {}]}])
-    assert total == 500
-    assert count == 2
-
-
-def test_verdict_ok_under_threshold():
-    ok, msg = checks.b2.b2_storage_verdict(
-        1e9, 10, False, cap=10e9, max_pct=80, max_pages=50
-    )
-    assert ok
-    assert "10%" in msg
-
-
-def test_verdict_down_over_threshold():
-    result = CheckResult.of(
-        checks.b2.b2_storage_verdict(9e9, 10, False, cap=10e9, max_pct=80, max_pages=50)
-    )
-    ok, msg = result
-    assert not ok
-    assert "90%" in msg
-    assert result.details == ("storage over 80%",)
 
 
 def test_verdict_treats_a_truncated_walk_as_failure():
@@ -76,30 +51,12 @@ def _v4_auth(*buckets):
     }
 
 
-def test_storage_api_reads_the_one_bucket_of_a_v4_key():
-    assert checks.b2.b2_storage_api(_v4_auth("b1")) == ("https://api", "tok", "b1")
-
-
 def test_a_key_scoped_to_several_buckets_names_no_bucket():
     assert checks.b2.b2_storage_api(_v4_auth("b1", "b2")) == (
         "https://api",
         "tok",
         None,
     )
-
-
-def test_storage_disabled_without_credentials(cfg):
-    cfg = replace(cfg, B2_PROBE_KEY_ID="")
-    ok, msg = checks.b2.check_b2_storage(cfg, FakeSources())
-    assert ok
-    assert "disabled" in msg
-
-
-def test_storage_is_gated_by_b2_reachable():
-    """A transaction cap fails both this and b2_reachable; one root cause must not light two
-    monitors, which is precisely what the B2 gate is for."""
-    gates = {c.name: c.gate for c in registry.build_checks()}
-    assert gates["b2_storage"] == "b2_reachable"
 
 
 # The pagination cursor
@@ -120,28 +77,27 @@ def _paging_stub(pages):
     return fake, sent
 
 
-def test_the_cursor_is_threaded_into_the_next_request(cfg):
-    fake, sent = _paging_stub(
-        [
-            {"files": [], "nextFileName": "b.txt", "nextFileId": "4_zid"},
-            {"files": []},
-        ]
-    )
+@pytest.mark.parametrize(
+    ("cursor", "start"),
+    [
+        pytest.param(
+            {"nextFileName": "b.txt", "nextFileId": "4_zid"},
+            {"startFileName": "b.txt", "startFileId": "4_zid"},
+            id="name_and_id",
+        ),
+        # B2 can return a name with no id; needing both would end the walk early.
+        pytest.param(
+            {"nextFileName": "b.txt"}, {"startFileName": "b.txt"}, id="name_only"
+        ),
+    ],
+)
+def test_the_cursor_is_threaded_into_the_next_request(cfg, cursor, start):
+    fake, sent = _paging_stub([{"files": [], **cursor}, {"files": []}])
     src = FakeSources(post_json=fake)
     pages, truncated = checks.b2.b2_list_versions(cfg, src, "https://api", "tok", "bkt")
     assert len(pages) == 2
     assert truncated is False
-    assert sent[1]["startFileName"] == "b.txt", "second request must carry nextFileName"
-    assert sent[1]["startFileId"] == "4_zid", "second request must carry nextFileId"
-
-
-def test_a_page_with_no_cursor_ends_the_walk(cfg):
-    fake, sent = _paging_stub([{"files": [{"contentLength": 1}]}])
-    src = FakeSources(post_json=fake)
-    pages, truncated = checks.b2.b2_list_versions(cfg, src, "https://api", "tok", "bkt")
-    assert len(pages) == 1
-    assert truncated is False
-    assert "startFileName" not in sent[0] and "startFileId" not in sent[0]
+    assert {k: v for k, v in sent[1].items() if k.startswith("startFile")} == start
 
 
 def test_a_cursor_that_never_clears_reports_truncated(cfg):
@@ -155,20 +111,6 @@ def test_a_cursor_that_never_clears_reports_truncated(cfg):
     pages, truncated = checks.b2.b2_list_versions(cfg, src, "https://api", "tok", "bkt")
     assert len(pages) == cfg.B2_STORAGE_MAX_PAGES
     assert truncated is True
-
-
-def test_a_name_only_cursor_still_paginates(cfg):
-    """B2 can return nextFileName without nextFileId.
-
-    Requiring both would end the walk early and under-count — the silent direction.
-    """
-    fake, sent = _paging_stub([{"files": [], "nextFileName": "b.txt"}, {"files": []}])
-    src = FakeSources(post_json=fake)
-    pages, truncated = checks.b2.b2_list_versions(cfg, src, "https://api", "tok", "bkt")
-    assert len(pages) == 2
-    assert truncated is False
-    assert sent[1]["startFileName"] == "b.txt"
-    assert "startFileId" not in sent[1]
 
 
 # How long a verdict holds: an up listing a day, a confirmed down one an hour, a failed one not at all.

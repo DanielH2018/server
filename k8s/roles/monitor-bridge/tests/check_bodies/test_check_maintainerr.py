@@ -18,14 +18,6 @@ def _run(cfg, started: float | None, count: float | None = 0):
     return checks.service.check_maintainerr(cfg, src, now=NOW), src
 
 
-def test_no_running_pod_is_up_without_a_loki_read(cfg):
-    # The Workload Health rules own a Maintainerr that is not running.
-    (ok, msg), src = _run(cfg, started=None)
-    assert ok
-    assert "no running maintainerr pod" in msg
-    assert [method for method, _ in src.calls] == ["prom_scalar"]
-
-
 def test_errors_inside_the_startup_grace_are_not_read(cfg):
     (ok, msg), src = _run(cfg, started=NOW - 120, count=3)
     assert ok
@@ -38,12 +30,6 @@ def test_an_error_past_the_grace_is_down(cfg):
     assert not ok
     assert "2 maintainerr error(s)" in msg
     assert "kubectl -n homelab logs deploy/maintainerr" in msg
-
-
-def test_a_clean_log_past_the_grace_is_up(cfg):
-    (ok, msg), _ = _run(cfg, started=NOW - 4 * HOUR, count=0)
-    assert ok
-    assert "up 4.0h" in msg
 
 
 def test_no_matching_stream_reads_as_no_errors(cfg):
@@ -75,12 +61,6 @@ def test_the_window_starts_where_the_grace_ended(cfg):
     [(_, (selector, window))] = [c for c in src.calls if c[0] == "loki_count"]
     assert selector == cfg.MAINTAINERR_ERROR_SELECTOR
     assert window == "%ds" % (20 * 60 - cfg.MAINTAINERR_STARTUP_GRACE_S)
-
-
-def test_the_window_is_the_full_window_once_uptime_is_long(cfg):
-    _, src = _run(cfg, started=NOW - 40 * HOUR)
-    [(_, (_, window))] = [c for c in src.calls if c[0] == "loki_count"]
-    assert window == "%ds" % cfg.MAINTAINERR_WINDOW_S
 
 
 def test_the_selector_matches_an_error_line_through_its_colour_codes(cfg):

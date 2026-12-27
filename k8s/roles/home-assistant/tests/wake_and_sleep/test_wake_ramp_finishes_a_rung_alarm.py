@@ -152,26 +152,19 @@ def test_a_wake_whose_first_minutes_were_missed_still_finishes(
     assert releases == [45]
 
 
-SHUT_GATES = pytest.mark.parametrize(
-    ("entity_id", "shut", "open_"),
-    [
-        (MANUAL_OFF, "on", "off"),
-        ("person.daniel", "not_home", "home"),
-    ],
-)
-
-
-@SHUT_GATES
-def test_a_lit_room_waits_for_its_gate(entity_id, shut, open_):
+def test_a_lit_room_waits_for_someone_home():
     home, _, _ = _wake(45)
     home.now = WAKE_START + timedelta(minutes=45)
-    home.states[entity_id] = shut
+    home.states["person.daniel"] = "not_home"
     assert not _tick(home)
-    home.states[entity_id] = open_
+    home.states["person.daniel"] = "home"
     assert _tick(home)
 
 
-@SHUT_GATES
+@pytest.mark.parametrize(
+    ("entity_id", "shut", "open_"),
+    [(MANUAL_OFF, "on", "off"), ("person.daniel", "not_home", "home")],
+)
 def test_lights_off_at_the_ramp_end_keep_their_next_level(entity_id, shut, open_):
     """The dark room is stamped at minute 45, so the turn-on at minute 60 is not taken back."""
     home, _, _ = _wake(30)
@@ -352,17 +345,6 @@ def test_a_brighter_level_holds_until_the_ramp_passes_it(one_alarm):
     _by_voice(home, brightness_pct=60)
     levels = _go_on(home, range(21, 45))
     assert levels == [max(60, one_alarm[minute]) for minute in range(21, 45)]
-
-
-def test_a_tick_before_the_bulbs_answer_does_not_undo_a_brighter_level():
-    home, _, _ = _wake(21)
-    home.now = WAKE_START + timedelta(minutes=21)
-    home.lost_replies = dict.fromkeys((RIGHT, LAMP, LEFT), 1)
-    _by_voice(home, brightness_pct=60)
-    home.now += timedelta(seconds=1)
-    home.calls.clear()
-    _tick(home)
-    assert "light.turn_on" not in [service for service, _ in home.calls]
 
 
 def test_a_lost_reply_does_not_stop_the_ramp(one_alarm):

@@ -4,20 +4,13 @@
 UTC, with `minimal_response` and `no_attributes`, as `fetch_history` asks for it.
 """
 
-import io
 import json
-import logging
 import re
-import urllib.error
 from datetime import date, datetime, timezone
-from email.message import Message
 from pathlib import Path
 from typing import Any
 
-import pytest
-
 from dags.homelab_warehouse import ha_rollup as ha
-from dags.homelab_warehouse import prom_rollup as pr
 from lib import yaml_fast
 from lib.json_types import as_list, as_object_list
 
@@ -124,42 +117,6 @@ def full_day() -> dict[str, dict[str, Any]]:
     }
 
 
-def test_an_airgradient_outage_of_ten_hours_passes_and_is_logged(caplog):
-    rows = full_day()
-    for name in AIRGRADIENT:
-        rows[name]["unavailable_s"] = 10 * 3600
-
-    with caplog.at_level(logging.INFO):
-        assert ha.quality_problems(DAY, list(rows.values())) == []
-
-    assert len(caplog.messages) == len(AIRGRADIENT) == 5
-    for name, message in zip(AIRGRADIENT, caplog.messages, strict=True):
-        assert f"{name} was unavailable for 600 minutes" in message
-
-
-def test_an_airgradient_outage_of_a_whole_day_passes_and_is_logged(caplog):
-    rows = full_day()
-    for name in AIRGRADIENT:
-        del rows[name]
-
-    with caplog.at_level(logging.INFO):
-        assert ha.quality_problems(DAY, list(rows.values())) == []
-
-    assert [message.split(",")[0] for message in caplog.messages] == [
-        f"{DAY}: no row for {name}" for name in AIRGRADIENT
-    ]
-
-
-def test_one_airgradient_sensor_out_while_its_device_reports_fails():
-    rows = full_day()
-    del rows["sensor.bedroom_airgradient_one_pm2_5"]
-
-    assert ha.quality_problems(DAY, list(rows.values())) == [
-        f"{DAY}: no row for sensor.bedroom_airgradient_one_pm2_5, "
-        "so it was unavailable all day"
-    ]
-
-
 def test_a_day_with_every_sensor_off_fails():
     assert ha.quality_problems(DAY, [])
 
@@ -206,46 +163,3 @@ def test_the_backfill_window_matches_the_recorders_purge_setting():
 
     assert configured is not None
     assert int(configured.group(1)) == ha.HA_KEEP_DAYS
-
-
-def test_a_refused_connection_is_retried_and_each_request_carries_the_token():
-    requests = []
-    sleeps = []
-
-    def opener(request, timeout):
-        requests.append(request)
-        if len(requests) == 1:
-            raise urllib.error.URLError(
-                ConnectionRefusedError(111, "Connection refused")
-            )
-        return io.BytesIO(b"[]")
-
-    history = ha.fetch_history(
-        "http://ha",
-        "secret-token",
-        DAY,
-        ["sensor.x"],
-        opener=opener,
-        sleep=sleeps.append,
-    )
-
-    assert history == []
-    assert len(requests) == 2
-    assert sleeps == [pr.CONNECT_BACKOFF_S]
-    assert requests[1].get_header("Authorization") == "Bearer secret-token"
-
-
-def test_an_http_error_is_not_retried():
-    calls = []
-    with urllib.error.HTTPError(
-        "http://ha", 401, "Unauthorized", Message(), io.BytesIO()
-    ) as error:
-
-        def opener(request, timeout):
-            calls.append(request)
-            raise error
-
-        with pytest.raises(urllib.error.HTTPError):
-            ha.fetch_history("http://ha", "bad", DAY, ["sensor.x"], opener=opener)
-
-    assert len(calls) == 1

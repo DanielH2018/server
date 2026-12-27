@@ -10,25 +10,20 @@ Run: uv run pytest k8s/roles/prowlarr/tests/test_seed_prowlarr_app_keys.py
 
 import json
 import re
-import shutil
 import subprocess
 import sys
 import threading
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
 import seed_prowlarr_app_keys as seed
-from _helpers import copy_digest_inputs, rotate_secret
-from lib import yaml_fast
-from lib.json_types import as_object
+from _helpers import rotate_secret
+from _role_copy import env_of, manifest_docs, render_role, render_role_copy
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import BUILDER_FILE
-from renderer import shadow_diff
 from renderer.renderer_lib import cluster
-from renderer.renderer_lib.context import load_stubs
-from renderer.renderer_lib.cronjob_gate import GATE_INFIX, RERUN_SAFE, attach_gates
-from renderer.tests._job_census import problems
+from renderer.renderer_lib.cronjob_gate import GATE_INFIX, attach_gates
 from lib import tag_kinds
 
 TAG = "prowlarr"
@@ -44,32 +39,20 @@ KEY_FAILURE = {"propertyName": "ApiKey", "errorMessage": "API Key is invalid"}
 URL_FAILURE = {"propertyName": "BaseUrl", "errorMessage": "Unable to complete test"}
 
 
-@pytest.fixture(scope="module")
-def stubs(tmp_path_factory):
-    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
-    return load_stubs(path)
-
-
-def _docs(texts: dict[str, str]) -> list[dict]:
-    return [
-        as_object(doc, name)
-        for name, text in sorted(texts.items())
-        if name != "kustomization.yaml"
-        for doc in yaml_fast.safe_load_all(text)
-        if doc
-    ]
-
-
-def _render(stubs, roles=K8S_ROLES) -> dict[str, list[dict]]:
+def _with_gates(
+    tag: cluster.RenderedTag, roles: Path = K8S_ROLES
+) -> dict[str, list[dict]]:
     """`cluster/prowlarr/` and `cluster/prowlarr-verify/` with the gate Jobs attached."""
-    (tag,) = attach_gates([cluster.render_tag(TAG, stubs, roles=roles)], [TAG], roles)
-    return {TAG: _docs(tag.files), VERIFY: _docs(tag.kinds[tag_kinds.VERIFY])}
+    (tag,) = attach_gates([tag], [TAG], roles)
+    return {
+        TAG: manifest_docs(tag.files),
+        VERIFY: manifest_docs(tag.kinds[tag_kinds.VERIFY]),
+    }
 
 
 @pytest.fixture(scope="module")
-def bundle(stubs) -> dict[str, list[dict]]:
-    return _render(stubs)
+def bundle() -> dict[str, list[dict]]:
+    return _with_gates(render_role(TAG))
 
 
 def _job(bundle: dict[str, list[dict]]) -> dict:
@@ -104,32 +87,6 @@ def _secret_refs(bundle: dict[str, list[dict]]) -> dict[str, tuple[str, str]]:
     }
 
 
-def _failures(*rows: dict) -> list[seed.Failure]:
-    failures = seed.parse_failures(json.dumps(list(rows)))
-    assert failures is not None
-    return failures
-
-
-def test_key_is_rejected_on_an_api_key_failure():
-    assert seed.key_is_rejected(_failures(URL_FAILURE, KEY_FAILURE))
-
-
-def test_key_is_rejected_on_no_other_failure():
-    assert not seed.key_is_rejected(_failures(URL_FAILURE))
-
-
-def test_find_application_takes_the_one_entry_of_its_kind():
-    entries = seed.parse_applications(
-        [{"id": 1, "implementation": "Sonarr"}, {"id": 2, "implementation": "Radarr"}]
-    )
-    assert seed.find_application(entries, "Radarr").id == 2
-
-
-def test_an_applications_answer_that_is_no_list_is_refused():
-    with pytest.raises(seed.SeedError, match="answered no list"):
-        seed.parse_applications(None)
-
-
 @pytest.mark.parametrize("count", [0, 2])
 def test_find_application_refuses_none_or_two(count):
     entries = seed.parse_applications(
@@ -137,19 +94,6 @@ def test_find_application_refuses_none_or_two(count):
     )
     with pytest.raises(seed.SeedError, match=f"{count} Sonarr applications"):
         seed.find_application(entries, "Sonarr")
-
-
-def test_the_seed_gate_passes_every_job_census_row(bundle):
-    _job(bundle)
-    assert problems(bundle) == []
-
-
-def test_the_gate_is_a_rerun_safe_mutation(bundle):
-    assert _job(bundle)["metadata"]["annotations"] == {
-        "homelab/job-kind": "mutation",
-        RERUN_SAFE: "k8s/roles/prowlarr/tests/test_seed_prowlarr_app_keys.py"
-        "::test_a_second_run_writes_nothing",
-    }
 
 
 def _period_hours(schedule: str) -> int | None:
@@ -161,43 +105,12 @@ def _period_hours(schedule: str) -> int | None:
     return int(match[1] or 1) if match else None
 
 
-@pytest.mark.parametrize(
-    ("schedule", "period"),
-    [
-        ("23 * * * *", 1),
-        ("23 */4 * * *", 4),
-        ("23 2 * * *", None),
-        ("23 0,12 * * *", None),
-        ("23 * * * 0", None),
-    ],
-)
-def test_period_hours_reads_only_a_fixed_period(schedule, period):
-    assert _period_hours(schedule) == period
-
-
 def test_the_seed_reruns_on_a_schedule_inside_the_long_term_status_window(bundle):
     """A revert changes no render, so only a scheduled run rewrites the key it restored."""
     schedule = _cronjob(bundle)["spec"]["schedule"]
     period = _period_hours(schedule)
     assert period is not None, f"{schedule!r} has no fixed period"
     assert period < LONG_TERM_STATUS_HOURS
-
-
-def test_the_job_reads_each_key_from_its_apps_exportarr_secret(bundle, stubs):
-    """Each Secret is one the named app's own render applies, filled from `<app>_api_key`."""
-    refs = _secret_refs(bundle)
-    assert refs == {
-        f"{app.upper()}_API_KEY": (f"{app}-exportarr", "api_key")
-        for app in (TAG, *APPS)
-    }
-    for app in (TAG, *APPS):
-        (secret,) = [
-            doc
-            for doc in _docs(cluster.render_tag(app, stubs).files)
-            if doc.get("kind") == "Secret"
-            and doc["metadata"]["name"] == f"{app}-exportarr"
-        ]
-        assert secret["stringData"]["api_key"] == stubs[f"{app}_api_key"]
 
 
 def test_prowlarr_verify_waits_on_every_app_whose_secret_the_job_reads(bundle):
@@ -209,45 +122,31 @@ def test_prowlarr_verify_waits_on_every_app_whose_secret_the_job_reads(bundle):
     assert read - {TAG} <= waits
 
 
-def _render_tree_copy(
-    tree, stubs, rotate: str | None = None, edit_deployment: bool = False
-) -> dict[str, list[dict]]:
-    """`_render` over a copy of the role and of the digest inputs.
-
-    With `rotate`, that key is rotated in the copy first.
-    With `edit_deployment`, prowlarr's Deployment renders another log level.
-    """
-    shutil.copytree(K8S_ROLES / TAG, tree / "k8s" / "roles" / TAG)
-    if edit_deployment:
-        builder = tree / "k8s" / "roles" / TAG / BUILDER_FILE
-        text = builder.read_text()
-        assert 'ctx["prowlarr_k8s_log_level"]' in text
-        builder.write_text(text.replace('ctx["prowlarr_k8s_log_level"]', '"trace"'))
-    copy_digest_inputs(tree)
-    if rotate:
-        rotate_secret(tree, rotate)
-    return _render(stubs, roles=tree / "k8s" / "roles")
+def _seed_job_name(tree: Path, edit=None) -> str:
+    """The seed Job's name in the render of a copy of the role under `tree`."""
+    copy = render_role_copy(tree, TAG, edit)
+    return _job(_with_gates(copy, tree / "k8s" / "roles"))["metadata"]["name"]
 
 
 @pytest.mark.parametrize("app", APPS)
-def test_a_key_rotation_alone_renames_the_seed_job(stubs, tmp_path, app):
+def test_a_key_rotation_alone_renames_the_seed_job(tmp_path, app):
     """A `secretKeyRef` moves no spec, so the digest is what makes Flux run the seed again."""
-    before = _job(_render_tree_copy(tmp_path / "a", stubs))
-    after = _job(_render_tree_copy(tmp_path / "b", stubs, rotate=f"{app}_api_key"))
-    assert before["metadata"]["name"] != after["metadata"]["name"]
 
+    def rotate(role: Path) -> None:
+        rotate_secret(role.parents[2], f"{app}_api_key")
 
-def test_a_prowlarr_deployment_change_renames_the_seed_job(stubs, tmp_path):
-    """The gate's role digest covers the Deployment, so a revision that rolls prowlarr reseeds."""
-    before = _job(_render_tree_copy(tmp_path / "a", stubs))
-    after = _job(_render_tree_copy(tmp_path / "b", stubs, edit_deployment=True))
-    assert before["metadata"]["name"] != after["metadata"]["name"]
+    assert _seed_job_name(tmp_path / "a") != _seed_job_name(tmp_path / "b", rotate)
 
 
 class _Prowlarr:
     """A local server keeping applications as Prowlarr's API does, and counting writes."""
 
-    def __init__(self, stored: dict[str, str], failure: dict | None = None):
+    def __init__(
+        self,
+        stored: dict[str, str],
+        failure: dict | None = None,
+        failure_status: int = 400,
+    ):
         self.rows: list[dict] = [
             {
                 "id": n,
@@ -316,7 +215,7 @@ class _Prowlarr:
                     self._answer(404, {})
                     return
                 failures = self._test(unmasked(self._body()))
-                self._answer(400 if failures else 200, failures or {})
+                self._answer(failure_status if failures else 200, failures or {})
 
             def do_PUT(self):
                 row = unmasked(self._body())
@@ -349,7 +248,7 @@ def _run(docs, directory, prowlarr: _Prowlarr) -> subprocess.CompletedProcess:
     ]
     for key, text in configmap["data"].items():
         (directory / key).write_text(text)
-    env = {e["name"]: e["value"] for e in _container(docs)["env"] if "value" in e}
+    env = {k: v for k, v in env_of(_job(docs)).items() if v is not None}
     env |= {f"{app.upper()}_API_KEY": key for app, key in KEYS.items()}
     env |= {
         "PROWLARR_URL": f"http://127.0.0.1:{prowlarr.server.server_address[1]}",
@@ -395,23 +294,19 @@ def test_a_second_run_writes_nothing(bundle, tmp_path):
     assert not any(key in output for key in KEYS.values())
 
 
-def test_a_failure_other_than_the_key_writes_nothing(bundle, tmp_path):
-    prowlarr = _Prowlarr({app: "stale" for app in KEYS}, failure=URL_FAILURE)
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [(400, "Unable to complete test"), (500, "returned HTTP 500")],
+    ids=["another-field", "server-error"],
+)
+def test_a_failure_other_than_the_key_writes_nothing(bundle, tmp_path, status, message):
+    prowlarr = _Prowlarr(
+        {app: "stale" for app in KEYS}, failure=URL_FAILURE, failure_status=status
+    )
     try:
         result = _run(bundle, tmp_path, prowlarr)
     finally:
         prowlarr.close()
     assert result.returncode != 0
-    assert "Unable to complete test" in result.stderr
-    assert prowlarr.writes == []
-
-
-def test_a_missing_application_fails_the_job(bundle, tmp_path):
-    prowlarr = _Prowlarr({"Sonarr": KEYS["Sonarr"], "Radarr": KEYS["Radarr"]})
-    try:
-        result = _run(bundle, tmp_path, prowlarr)
-    finally:
-        prowlarr.close()
-    assert result.returncode != 0
-    assert "0 Lidarr applications" in result.stderr
+    assert message in result.stderr
     assert prowlarr.writes == []

@@ -163,16 +163,15 @@ def _post_json(
         raise RuntimeError(describe_fetch_failure(url, e)) from e
 
 
-def _query_result(body: JsonValue, source: str, what: str = "query") -> list[JsonValue]:
+def _query_result(body: JsonValue, source: str) -> list[JsonValue]:
     """The `data.result` list of a Prometheus/Loki response, or `RuntimeError`.
 
     Both share the {status, data.result} envelope. A non-success status, or a body that is not
-    that envelope, raises with `source` ('prometheus'/'loki') in the message; `what` names the
-    request ('query', 'labels') in the status message.
+    that envelope, raises with `source` ('prometheus'/'loki') in the message.
     """
     envelope = as_object(body, "%s response" % source)
     if envelope.get("status") != "success":
-        raise RuntimeError("%s %s status=%s" % (source, what, envelope.get("status")))
+        raise RuntimeError("%s query status=%s" % (source, envelope.get("status")))
     data = as_object(envelope.get("data", {}), "%s data" % source)
     return as_list(data.get("result", []), "%s result" % source)
 

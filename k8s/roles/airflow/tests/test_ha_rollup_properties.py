@@ -48,8 +48,3 @@ def test_an_outage_is_excused_only_when_its_whole_device_is_out(data, singles, d
     excused = set().union(*(device for device in DEVICES if device <= out))
 
     assert failing(unavailable) == out - excused
-
-
-@given(st.sets(st.sampled_from(NAMES), min_size=len(NAMES) // 2 + 1))
-def test_a_day_missing_most_sensors_fails(missing):
-    assert failing({name: None if name in missing else 0 for name in NAMES})

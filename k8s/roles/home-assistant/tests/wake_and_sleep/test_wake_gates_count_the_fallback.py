@@ -6,31 +6,22 @@ let bedroom_absence_off cut the fallback ramp.
 """
 
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
-import yaml
-from fake_home import FakeHome
+from fake_home import FakeHome, automation
+from home_sim import FILES, load_yaml
 from jinja_harness import render_macro, render_template
 
-FILES = Path(__file__).resolve().parents[2] / "files"
 WINDOW_SENSOR = "binary_sensor.bedroom_in_wake_window"
 
 NOW = datetime(2026, 11, 13, 6, 20, tzinfo=timezone.utc)
 
 
 def _template_entity(unique_id: str) -> dict:
-    for block in yaml.safe_load((FILES / "templates.yaml").read_text()):
+    for block in load_yaml(FILES / "templates.yaml"):
         for entity in block.get("binary_sensor", []):
             if entity.get("unique_id") == unique_id:
                 return entity
     raise AssertionError("no template binary_sensor %s" % unique_id)
-
-
-def _automation(automation_id: str) -> dict:
-    automations = yaml.safe_load((FILES / "automations" / "lighting.yaml").read_text())
-    found = [a for a in automations if a.get("id") == automation_id]
-    assert found, automation_id
-    return found[0]
 
 
 def _render(source: str, wake_start: str, last_wake: datetime | None) -> str:
@@ -106,11 +97,15 @@ def test_the_other_gates_treat_the_window_as_a_wake():
             True,
         ),
         "absence_off may turn the lights off": (
-            _window_gate(_automation("bedroom_absence_off")["condition"]),
+            _window_gate(
+                automation("lighting.yaml", "bedroom_absence_off")["condition"]
+            ),
             False,
         ),
         "color_track may drift the colour": (
-            _window_gate(_automation("bedroom_color_track")["condition"]),
+            _window_gate(
+                automation("lighting.yaml", "bedroom_color_track")["condition"]
+            ),
             False,
         ),
     }

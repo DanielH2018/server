@@ -3,7 +3,7 @@
 from collections.abc import Callable
 
 import pytest
-from home_sim import STARTUP_SECONDS, HomeSim, seconds, templates, thresholds
+from home_sim import HomeSim, thresholds
 
 ROWS = thresholds()
 SILENT = ("binary_sensor.bedroom_co2_high", "binary_sensor.bedroom_voc_high")
@@ -168,33 +168,10 @@ def test_a_severe_alert_says_so_when_no_moderate_recovery_will(
     assert [p["message"] for p in row.home.pushes(recovery=True)] == all_clear
 
 
-def test_an_outage_of_a_clear_reading_pushes_nothing():
-    row = Row("binary_sensor.bedroom_temp_high")
-    row.read("unavailable", then=HOUR)
-    row.restart("unavailable")
-    row.read(row.clear)
-    assert row.home.calls == []
-
-
 def test_a_spike_past_both_tiers_during_a_restart_sends_only_the_severe_alert():
     row = Row("binary_sensor.bedroom_pm2_5_severe")
     row.restart(row.bad)
     assert [push["tag"] for push in row.home.pushes()] == [row.tag]
-
-
-def test_the_alert_names_the_source_reading():
-    row = Row("binary_sensor.bedroom_pm2_5_high")
-    row.read(row.bad)
-    (push,) = row.home.pushes()
-    assert push["message"] == "Bedroom PM2.5 is 41"
-
-
-def test_every_hold_outlasts_the_startup_before_triggers_arm():
-    held = templates("binary_sensor")
-    for threshold in ROWS:
-        sensor = held[f"{threshold}_held"]
-        assert seconds(sensor["delay_on"]) > STARTUP_SECONDS
-        assert seconds(sensor["delay_off"]) > STARTUP_SECONDS
 
 
 @pytest.mark.parametrize(

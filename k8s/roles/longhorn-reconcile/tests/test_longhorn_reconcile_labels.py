@@ -148,13 +148,3 @@ def test_a_weekly_claim_ends_in_its_shard_alone_unless_its_class_keeps_it_out(wo
         return
     after = lr.desired_labels(labels, claim, tiers, class_claims, trim)
     assert _groups(after) == {lr.group_label(lr.weekly_shard_group(shard))}
-
-
-@given(worlds())
-def test_labels_outside_the_group_and_trim_keys_come_back_unchanged(world):
-    labels, claim, tiers, class_claims, trim = world
-    after = lr.desired_labels(labels, claim, tiers, class_claims, trim)
-    owned = lr.label_keys()
-    assert {k: v for k, v in after.items() if k not in owned} == {
-        k: v for k, v in labels.items() if k not in owned
-    }

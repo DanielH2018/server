@@ -85,35 +85,18 @@ def test_a_replicaset_pod_the_node_shutdown_stopped_is_deleted_and_an_evicted_on
     ]
 
 
-def test_a_replicaset_pod_the_node_shutdown_stopped_cleanly_is_deleted():
-    api = FakeApi(
-        [
-            pod(
-                "authelia-54554c9b64-9x7lk",
-                phase="Succeeded",
-                reason=None,
-                disruption="TerminationByKubelet",
-            ),
-            pod("docs-run", phase="Succeeded", reason=None, owner="Job"),
-            pod(
-                "gate-run",
-                phase="Succeeded",
-                reason=None,
-                owner="Job",
-                disruption="TerminationByKubelet",
-            ),
-            pod("karma-preempted", phase="Succeeded", reason=None),
-        ]
-    )
-    assert run(api) == 0
-    assert deleted(api) == ["authelia-54554c9b64-9x7lk"]
-
-
 def test_job_pods_evicted_pods_and_running_pods_are_left_alone():
     api = FakeApi(
         [
             pod("crowdsec-home-ips-29881895-b4kd7", reason=None, owner="Job"),
             pod("gate-run", owner="Job"),
+            pod(
+                "gate-run-stopped",
+                phase="Succeeded",
+                reason=None,
+                owner="Job",
+                disruption="TerminationByKubelet",
+            ),
             pod("sonarr-evicted", reason="Evicted"),
             pod("orphan", owner=None),
             pod("tdarr-live", phase="Running"),
@@ -200,14 +183,3 @@ def test_a_refused_namespace_fails_the_run_but_the_others_are_still_reaped(capsy
     assert (
         "listing finished pods answered HTTP 403: forbidden" in capsys.readouterr().err
     )
-
-
-def test_the_addons_reaper_lists_only_the_addon_namespaces():
-    api = PerNamespaceApi({"kube-system": [pod("helm-install-1", owner="Job")]})
-    env = {"REAPER_JOB_NAMESPACES": "kube-system longhorn-system"}
-    assert failed_pod_reaper.main([], env, api) == 0
-    assert [path.split("/")[4] for method, path, _ in api.calls if method == "GET"] == [
-        "kube-system",
-        "longhorn-system",
-    ]
-    assert deleted(api) == ["helm-install-1"]

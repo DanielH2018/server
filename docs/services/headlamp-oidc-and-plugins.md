@@ -132,7 +132,8 @@ runs `files/headlamp_verify.py`.
 - The Job spec embeds a digest of headlamp's rendered NetworkPolicy and Deployment, so an edit to
   either makes Flux run the Job again.
 
-`k8s/roles/headlamp/tests/test_headlamp_verify.py` checks both fences against the pod.
+`k8s/roles/headlamp/tests/test_headlamp_verify.py` holds both addresses the Job dials and checks
+that headlamp's fence does not admit the pod.
 `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`
 runs the Job census over the Job.
 

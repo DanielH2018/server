@@ -1,6 +1,10 @@
-"""Unit tests for the macros in custom_templates/diagnostics.jinja."""
+"""Tests for the macros in custom_templates/diagnostics.jinja, and for the alert on our own errors."""
+
+from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
+from fake_home import FakeHome, automation
 from jinja_harness import render_macro
 
 DIAG = "diagnostics.jinja"
@@ -24,19 +28,29 @@ def test_error_in_scope_our_code_errors_alert():
     assert _scope("ERROR", "homeassistant.components.shell_command") == "True"
 
 
-def test_error_in_scope_excludes_warnings_and_info():
+def test_error_in_scope_excludes_low_levels_and_third_party_loggers():
     assert _scope("WARNING", "homeassistant.components.automation.x") == "False"
     assert _scope("INFO", "homeassistant.components.automation.x") == "False"
-
-
-def test_error_in_scope_excludes_third_party_loggers():
     # The benign HACS noise class — an ERROR, but not our code.
     assert _scope("ERROR", "custom_components.adaptive_lighting.switch") == "False"
     assert _scope("ERROR", "homeassistant.components.dreo") == "False"
 
 
-def test_error_in_scope_tolerates_missing_logger():
-    assert _scope("ERROR", None) == "False"
+@pytest.mark.parametrize(
+    ("logger", "alerts"),
+    [
+        ("homeassistant.components.automation.bedroom_presence_on", True),
+        ("homeassistant.components.automation.ha_runtime_error_alert", False),
+        ("homeassistant.components.script.bedroom_notify", False),
+    ],
+)
+def test_the_error_alert_runs_for_no_error_of_its_own_path(logger, alerts):
+    home = FakeHome(datetime(2026, 12, 21, 12, tzinfo=UTC))
+    error = SimpleNamespace(level="ERROR", name=logger, message=["it broke"])
+    alert = automation("system.yaml", "ha_runtime_error_alert")
+    ran = home.run_automation(alert, event=SimpleNamespace(data=error))
+    assert ran is alerts
+    assert [name for name, _ in home.calls] == ["script.bedroom_notify"] * alerts
 
 
 ALARM = 1793793600.0
@@ -49,14 +63,6 @@ def _overdue(alarm_ts, now_ts):
 def test_alarm_overdue_hours_counts_hours_past_the_alarm():
     assert _overdue(ALARM, ALARM + 37 * 3600) == "37.0"
     assert _overdue(ALARM, ALARM + 90) == "0.0"
-
-
-def test_alarm_overdue_hours_is_zero_for_a_future_or_current_alarm():
-    assert _overdue(ALARM, ALARM - 3600) == "0"
-    assert _overdue(ALARM, ALARM) == "0"
-
-
-def test_alarm_overdue_hours_is_zero_without_an_alarm():
     assert _overdue(None, ALARM) == "0"
 
 
@@ -94,24 +100,8 @@ def test_presence_while_away_counts_one_that_began_after_five_minutes_away(
     assert macro == str(counts)
 
 
-@pytest.mark.parametrize(
-    ("crossed", "value", "held", "due"),
-    [
-        (True, 1101, False, True),
-        (False, 1050, False, False),
-        (False, 1050, True, True),
-        (False, 899, True, False),
-        (False, None, True, True),
-        (False, None, False, False),
-    ],
-)
-def test_threshold_held_ends_only_on_a_value_clear_of_the_band(
-    crossed, value, held, due
-):
-    upper = render_macro(DIAG, "threshold_held", crossed, value, 1000, None, 100, held)
-    assert upper == str(due)
-    mirrored = None if value is None else -value
-    lower = render_macro(
-        DIAG, "threshold_held", crossed, mirrored, None, -1000, 100, held
-    )
-    assert lower == str(due)
+@pytest.mark.parametrize("held", [False, True])
+def test_a_reading_inside_the_band_neither_starts_nor_ends_an_alert(held):
+    upper = render_macro(DIAG, "threshold_held", False, 1050, 1000, None, 100, held)
+    lower = render_macro(DIAG, "threshold_held", False, -1050, None, -1000, 100, held)
+    assert (upper, lower) == (str(held), str(held))

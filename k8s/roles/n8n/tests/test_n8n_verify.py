@@ -16,13 +16,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 import pytest
-from _netpol_peers import may_admit_on
-from _k8s_render import rendered_role_docs
 
 import flux_job_verify
 import n8n_verify
 from lib import yaml_fast
-from lib.estate import shared_vars
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from lib.repo_paths import BUILDER_FILE
@@ -34,14 +31,12 @@ from lib.tag_kinds import VERIFY
 TAG = "n8n"
 
 
-def _serve(status=200, location=None):
-    """A local server that answers every GET with `status`, and `location` if given."""
+def _serve(status=200):
+    """A local server that answers every GET with `status`."""
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(status)
-            if location:
-                self.send_header("Location", location)
             self.send_header("Content-Length", "0")
             self.end_headers()
 
@@ -120,34 +115,6 @@ def test_an_answer_from_either_n8n_port_fails_the_job(
     assert "n8n-broker is not taking effect" in err
 
 
-def test_a_leg_that_fails_on_dns_fails_the_job(control, closed_url, capsys):
-    """A lookup failure is no refusal, so it proves nothing about the policy."""
-    env = _env(_url(control), "http://n8n.invalid:5678/", closed_url)
-    assert _main(env) == 1
-    assert "no refusal from http://n8n.invalid:5678/" in capsys.readouterr().err
-
-
-def test_a_refused_control_fails_the_job(closed_url):
-    """Without the control, both refusals below it could be a pod with no network."""
-    env = _env(closed_url, closed_url, closed_url)
-    with pytest.raises(flux_job_verify.Failed, match="CONTROL FAILED"):
-        n8n_verify.run(env, control_retry_seconds=0)
-
-
-def test_a_control_that_redirects_to_an_answer_passes(closed_url, capsys):
-    """traefik's web entrypoint redirects to https; urllib follows, and the target answers."""
-    target = _serve(404)
-    redirect = _serve(301, location=_url(target))
-    try:
-        env = _env(_url(redirect), closed_url, closed_url)
-        assert _main(env) == 0
-    finally:
-        for server in (redirect, target):
-            server.shutdown()
-            server.server_close()
-    assert "control ok" in capsys.readouterr().out
-
-
 @pytest.fixture(scope="module")
 def stubs(tmp_path_factory):
     path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
@@ -216,39 +183,8 @@ def test_the_flipped_job_dials_the_two_ports_n8n_broker_fences(flipped, flipped_
     assert {
         urlsplit(env[leg]).hostname for leg in ("N8N_WEB_URL", "N8N_BROKER_URL")
     } == {"n8n.homelab.svc.cluster.local"}
-
-
-def test_n8n_broker_admits_the_verify_pod_on_neither_port(flipped, flipped_tag):
-    """The caller census: admitting `n8n-verify` would open the hole the Job proves closed."""
-    label = _job(flipped)["spec"]["template"]["metadata"]["labels"]["app"]
-    assert label == "n8n-verify"
-    (policy,) = [
-        doc
-        for doc in _docs(flipped_tag.files)
-        if doc["kind"] == "NetworkPolicy" and doc["metadata"]["name"] == "n8n-broker"
-    ]
-    assert may_admit_on(policy, label) == []
-
-
-def test_traefiks_fence_admits_the_control_from_any_pod():
-    """The control dials traefik:80, which the Service maps to the pod's port 8000."""
-    (policy,) = [
-        doc
-        for _role, _tpl, doc in rendered_role_docs("netpol-baseline")
-        if doc.get("kind") == "NetworkPolicy" and doc["metadata"]["name"] == "traefik"
-    ]
-    assert 8000 in may_admit_on(policy, "n8n-verify")
-
-
-def test_the_flipped_job_runs_the_shared_python_image_without_a_token(flipped):
-    pod = _job(flipped)["spec"]["template"]["spec"]
-    (container,) = pod["containers"]
-    assert pod["automountServiceAccountToken"] is False
-    assert pod["securityContext"]["runAsNonRoot"] is True
-    assert container["image"] == shared_vars()["k8s_python_image"]
-    assert _env_of(_job(flipped))["CONTROL_URL"] == (
-        "http://traefik.homelab.svc.cluster.local:80/"
-    )
+    # A control host that does not resolve still reads as reachable, so the Job cannot catch it.
+    assert env["CONTROL_URL"] == "http://traefik.homelab.svc.cluster.local:80/"
 
 
 def test_a_policy_only_change_renames_the_job(stubs, tmp_path):

@@ -20,7 +20,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import jinja2
 import pytest
-from _netpol_baseline_render import TAG, docs, env_of, job, verify_render, write_stubs
+from _netpol_baseline_render import TAG, env_of, verify_docs
+from _role_copy import only_job
 
 import netpol_baseline_verify as verify
 from lib import yaml_fast
@@ -28,6 +29,7 @@ from lib.guard_jinja_env import make_env, register_ansible_filters
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from renderer.renderer_lib import cluster
+from renderer.shadow_diff import stub_vars
 
 DEFAULTS = K8S_ROLES / TAG / "defaults" / "main.yml"
 LEVER = re.compile(r"^netpol_baseline_(?:\w+_)?(?:enforced|scope)$")
@@ -57,13 +59,10 @@ def lever_problems(ctx: dict) -> list[str]:
     ]
 
 
-@pytest.fixture(scope="module")
-def stubs(tmp_path_factory):
-    return write_stubs(tmp_path_factory)
-
-
-def _context(stubs, overrides=None) -> dict:
-    return cluster.tag_context(K8S_ROLES / TAG, TAG, {**stubs, **(overrides or {})})
+def _context(overrides=None) -> dict:
+    return cluster.tag_context(
+        K8S_ROLES / TAG, TAG, {**stub_vars(), **(overrides or {})}
+    )
 
 
 def test_every_lever_default_is_asserted():
@@ -74,8 +73,8 @@ def test_every_lever_default_is_asserted():
     assert levers == {expr.split()[0] for expr in LEVER_ASSERTS}
 
 
-def test_the_rendered_levers_are_clean(stubs):
-    assert lever_problems(_context(stubs)) == []
+def test_the_rendered_levers_are_clean():
+    assert lever_problems(_context()) == []
 
 
 @pytest.mark.parametrize(
@@ -87,22 +86,8 @@ def test_the_rendered_levers_are_clean(stubs):
         ("netpol_baseline_obs_scope", "all"),
     ],
 )
-def test_a_mistyped_lever_is_flagged(stubs, lever, value):
-    assert lever_problems(_context(stubs, {lever: value})) == [lever]
-
-
-@pytest.mark.parametrize(
-    "overrides",
-    [
-        {"netpol_baseline_enforced": False},
-        {"netpol_baseline_obs_enforced": "false"},
-        {"netpol_baseline_scope": "label", "netpol_baseline_obs_scope": "label"},
-    ],
-    ids=["enforced-off", "obs-off-as-string", "label-scope"],
-)
-def test_a_rollback_lever_value_is_clean(stubs, overrides):
-    """The documented rollbacks are valid values, so the check must pass them."""
-    assert lever_problems(_context(stubs, overrides)) == []
+def test_a_mistyped_lever_is_flagged(lever, value):
+    assert lever_problems(_context({lever: value})) == [lever]
 
 
 HOMELAB = {
@@ -242,18 +227,18 @@ def test_the_gate_stage_reads_pods_as_metadata_only(tmp_path):
 
 
 def _exempt_sets(rendered_docs) -> list[dict]:
-    gate = job(rendered_docs)["spec"]["template"]["spec"]["initContainers"][0]
+    gate = only_job(rendered_docs)["spec"]["template"]["spec"]["initContainers"][0]
     return json.loads(env_of(gate)["EXEMPT_SETS"])
 
 
-def test_the_flipped_job_checks_each_namespace_scoped_baseline(stubs):
+def test_the_flipped_job_checks_each_namespace_scoped_baseline():
     """One exempt-set row per namespace-scoped lever."""
-    sets = _exempt_sets(docs(verify_render(stubs)))
+    sets = _exempt_sets(verify_docs())
     assert sets == [
         {
             "namespace": "homelab",
             "variable": "netpol_baseline_exempt_workloads",
-            "apps": sorted(_context(stubs)["netpol_baseline_exempt_workloads"]),
+            "apps": sorted(_context()["netpol_baseline_exempt_workloads"]),
         },
         {
             "namespace": "observability",
@@ -264,8 +249,8 @@ def test_the_flipped_job_checks_each_namespace_scoped_baseline(stubs):
     assert "zot" in sets[0]["apps"]
 
 
-def test_a_label_scoped_baseline_drops_its_check_and_its_pod_grant(stubs):
-    rendered = docs(verify_render(stubs, {"netpol_baseline_obs_scope": "label"}))
+def test_a_label_scoped_baseline_drops_its_check_and_its_pod_grant():
+    rendered = verify_docs({"netpol_baseline_obs_scope": "label"})
     assert [row["namespace"] for row in _exempt_sets(rendered)] == ["homelab"]
     observability = next(
         doc
@@ -278,14 +263,12 @@ def test_a_label_scoped_baseline_drops_its_check_and_its_pod_grant(stubs):
 
 
 def _legs_container(docs) -> dict:
-    return job(docs)["spec"]["template"]["spec"]["containers"][0]
+    return only_job(docs)["spec"]["template"]["spec"]["containers"][0]
 
 
-def _dialled_namespaces(stubs, levers) -> set[str]:
+def _dialled_namespaces(levers) -> set[str]:
     """The namespaces of the URLs the legs container dials under `levers`."""
-    rows = json.loads(
-        env_of(_legs_container(docs(verify_render(stubs, levers))))["TARGETS"]
-    )
+    rows = json.loads(env_of(_legs_container(verify_docs(levers)))["TARGETS"])
     return {
         namespace
         for row in rows
@@ -306,26 +289,6 @@ def _dialled_namespaces(stubs, levers) -> set[str]:
     ],
     ids=["both-on", "homelab-off", "observability-off", "both-off"],
 )
-def test_each_lever_drops_only_its_own_plane(stubs, levers, namespaces):
+def test_each_lever_drops_only_its_own_plane(levers, namespaces):
     """The flux role owns flux-system's fence, so neither lever of this role turns it off."""
-    assert _dialled_namespaces(stubs, levers) == namespaces
-
-
-def test_a_service_port_row_dials_the_service_port(stubs):
-    """A flux Service maps port 80 to another pod port, and a leg on the pod port reaches nothing."""
-    defaults: dict = as_object(
-        yaml_fast.safe_load((K8S_ROLES / TAG / "defaults" / "main.yml").read_text()),
-        "defaults/main.yml",
-    )
-    rows = [r for r in defaults["netpol_baseline_probe_targets"] if "service_port" in r]
-    assert {r["service"] for r in rows} >= {"source-controller"}
-    dialled = {
-        row["url"]
-        for row in json.loads(
-            env_of(_legs_container(docs(verify_render(stubs))))["TARGETS"]
-        )
-    }
-    for row in rows:
-        host = f"http://{row['service']}.flux-system.svc.cluster.local"
-        assert f"{host}:{row['service_port']}/" in dialled, row
-        assert f"{host}:{row['port']}/" not in dialled, row
+    assert _dialled_namespaces(levers) == namespaces

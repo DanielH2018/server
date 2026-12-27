@@ -13,7 +13,6 @@ from dataclasses import fields
 
 import pytest
 
-import bridge.config
 import bridge.net
 
 from _loki_streams import (
@@ -70,22 +69,12 @@ def _logql_selector_names(cfg):
     )
 
 
-def test_the_selector_roster_covers_the_known_selectors(cfg):
-    """A shape-derived roster that matches nothing passes every assertion vacuously, and one
-    that matches fewer than the known selectors is a silent narrowing."""
-    names = set(_logql_selector_names(cfg))
-    known = {
-        "HA_BAN_SELECTOR",
-    }
-    assert known <= names, (
-        "the derived roster no longer covers known selectors, so they are unchecked: %s"
-        % sorted(known - names)
-    )
-
-
 def test_loki_selectors_use_real_stream_labels(cfg):
     # fact: k8s/roles/monitor-bridge/CLAUDE.md#The Alloy k8s pod streams have no `app` label, so a fail-open arm reads a wrong selector as health
-    for name in _logql_selector_names(cfg):
+    names = _logql_selector_names(cfg)
+    # A roster that matches nothing would pass every assertion below.
+    assert {"HA_BAN_SELECTOR", "MAINTAINERR_ERROR_SELECTOR"} <= set(names)
+    for name in names:
         selector = getattr(cfg, name)
         unknown = _selector_labels(selector) - LOKI_STREAM_LABELS
         assert not unknown, (
@@ -94,35 +83,12 @@ def test_loki_selectors_use_real_stream_labels(cfg):
         )
 
 
-def _loki_scalar(val):
-    """A Loki instant-query response for `sum(count_over_time(...))`. None -> empty result."""
-    if val is None:
-        return {"status": "success", "data": {"resultType": "vector", "result": []}}
-    return {
-        "status": "success",
-        "data": {
-            "resultType": "vector",
-            "result": [{"metric": {}, "value": [1700000000, str(val)]}],
-        },
-    }
-
-
 def _answering(body):
     """An opener in `urllib.request.urlopen`'s shape that answers every request with `body`."""
     return lambda req, timeout=None: io.BytesIO(json.dumps(body).encode())
 
 
-def test_loki_count_parses_value(cfg):
-    opener = _answering(_loki_scalar(42))
-    assert bridge.net.loki_count(cfg, '{job="syslog"}', "10m", opener=opener) == 42.0
-
-
-def test_loki_count_empty_result_is_none(cfg):
-    opener = _answering(_loki_scalar(None))
-    assert bridge.net.loki_count(cfg, '{job="syslog"}', "10m", opener=opener) is None
-
-
 def test_loki_count_non_success_raises(cfg):
     opener = _answering({"status": "error"})
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match="loki query status=error"):
         bridge.net.loki_count(cfg, '{job="syslog"}', "10m", opener=opener)

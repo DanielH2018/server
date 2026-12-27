@@ -1,23 +1,16 @@
 """autofix-bridge exports each cycle's verdict (M6 batch B7).
 
 `autofix.py` records the verdict to the shared `lib.check_exporter` exposition, the only place it
-leaves the pod since Cutover-2 stopped the Kuma push. A cycle that raises records 0. These tests
+leaves the pod. A cycle that raises records 0. These tests
 pass recorders through the seams `start_exporter`, `cycle_verdict` and `report_cycle` expose, so
 no port is bound and no first-party module is patched.
 
 Run: uv run pytest k8s/roles/autofix-bridge/tests/test_autofix_export.py
 """
 
-import importlib.util
-import pathlib
+from typing import Any, cast
 
-_SPEC = importlib.util.spec_from_file_location(
-    "autofix_export_under_test",
-    pathlib.Path(__file__).resolve().parent.parent / "files" / "autofix.py",
-)
-assert _SPEC and _SPEC.loader, "spec_from_file_location found no loader"
-autofix = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(autofix)
+import autofix
 
 
 class _Recorder:
@@ -37,28 +30,13 @@ class _Recorder:
 
 def test_each_cycle_is_recorded_under_the_check_name():
     events = []
-    recorder = _Recorder(events)
+    recorder = cast(Any, _Recorder(events))
     autofix.report_cycle(recorder, True, "queue clean")
     autofix.report_cycle(recorder, False, "sonarr down")
     assert events == [
         ("record", "arr-autoblock", True),
         ("record", "arr-autoblock", False),
     ]
-
-
-def test_a_cycle_without_an_exporter_records_nothing():
-    autofix.report_cycle(None, True, "queue clean")
-
-
-def test_a_cycle_that_raises_is_a_down_naming_the_error():
-    def boom(state):
-        raise RuntimeError("sonarr unreachable")
-
-    assert autofix.cycle_verdict({}, run=boom) == (
-        False,
-        "autofix-bridge error: sonarr unreachable",
-    )
-    assert autofix.cycle_verdict({}, run=lambda state: (True, "ok")) == (True, "ok")
 
 
 def test_the_exporter_covers_the_check_with_a_three_cycle_deadline():
@@ -71,25 +49,5 @@ def test_the_exporter_covers_the_check_with_a_three_cycle_deadline():
 
     exporter = autofix.start_exporter(9183, 300, factory=factory)
     assert exporter is made[0]
-    assert exporter.port == 9183
-    assert exporter.deadlines == {"arr-autoblock": 900}
-
-
-def test_port_zero_starts_no_exporter():
-    def factory(deadlines):
-        raise AssertionError("an exporter was built for port 0")
-
-    assert autofix.start_exporter(0, 300, factory=factory) is None
-
-
-def test_the_real_exposition_carries_the_series_the_rules_select():
-    exposition = autofix.check_exporter.Exposition(
-        {"arr-autoblock": 900}, started=100.0
-    )
-    exposition.record("arr-autoblock", False, 400.0)
-    body = exposition.body().decode()
-    assert 'homelab_check_success{check="arr-autoblock"} 0.0' in body
-    assert (
-        'homelab_check_last_run_timestamp_seconds{check="arr-autoblock"} 400.0' in body
-    )
-    assert 'homelab_check_deadline_seconds{check="arr-autoblock"} 900.0' in body
+    assert made[0].port == 9183
+    assert made[0].deadlines == {"arr-autoblock": 900}

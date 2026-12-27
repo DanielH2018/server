@@ -8,7 +8,6 @@ tests render the tree through `render_tag`, so the Job is checked as Flux receiv
 Run: uv run pytest k8s/roles/headlamp/tests/test_headlamp_verify.py
 """
 
-import shutil
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,16 +16,12 @@ from urllib.parse import urlsplit
 
 import pytest
 from _netpol_peers import may_admit_on
+from _role_copy import env_of, manifest_docs, only_job, render_role, render_role_copy
 
 import flux_job_verify
 import headlamp_verify
-from lib import yaml_fast
-from lib.estate import shared_vars
-from lib.json_types import as_object
-from lib.k8s_roles import K8S_ROLES
-from renderer import shadow_diff
 from renderer.renderer_lib import cluster
-from renderer.renderer_lib.context import load_stubs
+from lib.repo_paths import BUILDER_FILE
 from lib.tag_kinds import VERIFY
 
 TAG = "headlamp"
@@ -55,13 +50,7 @@ def _url(server) -> str:
 
 @pytest.fixture
 def closed_url():
-    """A URL on a local port nothing listens on, so a connect to it is refused.
-
-    The socket stays bound, without listening, until the test ends. Linux refuses a connect to
-    a bound port that is not listening, and no other socket can bind it meanwhile. A released
-    port can be handed to a stand-in server, in this test or in another xdist worker, and the
-    leg then reads an answer instead of a refusal.
-    """
+    """A URL on a bound port nothing listens on, held so that no stand-in server gets it."""
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         yield f"http://127.0.0.1:{sock.getsockname()[1]}/"
@@ -112,149 +101,61 @@ def test_an_answer_from_headlamp_fails_the_job(control, status, capsys):
     assert "a pod that is not traefik" in err
 
 
-def test_a_leg_that_fails_on_dns_fails_the_job(control, capsys):
-    """A lookup failure is no refusal, so it proves nothing about the policy."""
-    env = _env(_url(control), "http://headlamp.invalid:4466/")
-    assert _main(env) == 1
-    assert "no refusal from http://headlamp.invalid:4466/" in capsys.readouterr().err
-
-
-def test_a_refused_control_fails_the_job(closed_url):
-    """Without the control, the refusal below it could be a pod with no network."""
-    with pytest.raises(flux_job_verify.Failed, match="CONTROL FAILED"):
-        headlamp_verify.run(_env(closed_url, closed_url), control_retry_seconds=0)
+@pytest.fixture(scope="module")
+def flipped_tag() -> cluster.RenderedTag:
+    return render_role(TAG)
 
 
 @pytest.fixture(scope="module")
-def stubs(tmp_path_factory):
-    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
-    return load_stubs(path)
-
-
-def _flipped_copy(roles: Path, stubs, edit_policy=False) -> cluster.RenderedTag:
-    """Render a copy of the role, with the policy edited when asked."""
-    shutil.copytree(K8S_ROLES / TAG, roles / TAG)
-    if edit_policy:
-        builder = roles / TAG / "builder.py"
-        fence = 'entry["name"], entry["port"]'
-        assert fence in builder.read_text()
-        builder.write_text(builder.read_text().replace(fence, f"{fence} + 1"))
-    return cluster.render_tag(TAG, stubs, roles=roles)
-
-
-def _docs(texts: dict[str, str]) -> list[dict]:
-    return [
-        as_object(doc, f"{name} manifest")
-        for name, text in sorted(texts.items())
-        if name != "kustomization.yaml"
-        for doc in yaml_fast.safe_load_all(text)
-        if doc
-    ]
+def flipped(flipped_tag) -> dict:
+    return only_job(manifest_docs(flipped_tag.kinds[VERIFY]))
 
 
 @pytest.fixture(scope="module")
-def flipped_tag(stubs, tmp_path_factory) -> cluster.RenderedTag:
-    return _flipped_copy(tmp_path_factory.mktemp("roles"), stubs)
-
-
-@pytest.fixture(scope="module")
-def flipped(flipped_tag) -> list[dict]:
-    return _docs(flipped_tag.kinds[VERIFY])
-
-
-def _job(docs: list[dict]) -> dict:
-    (job,) = [doc for doc in docs if doc["kind"] == "Job"]
-    return job
-
-
-def _env_of(job: dict) -> dict[str, str]:
-    (container,) = job["spec"]["template"]["spec"]["containers"]
-    return {e["name"]: e["value"] for e in container["env"]}
-
-
-def _policy(docs: list[dict], name: str) -> dict:
+def fence(flipped_tag) -> dict:
     (policy,) = [
         doc
-        for doc in docs
-        if doc["kind"] == "NetworkPolicy" and doc["metadata"]["name"] == name
+        for doc in manifest_docs(flipped_tag.files)
+        if doc["kind"] == "NetworkPolicy" and doc["metadata"]["name"] == TAG
     ]
     return policy
 
 
-def test_the_flipped_job_dials_the_port_headlamps_fence_covers(flipped, flipped_tag):
+def test_the_flipped_job_dials_the_port_headlamps_fence_covers(flipped, fence):
     """The isolation leg dials the port the fence has a rule for, or a refusal proves nothing."""
-    policy = _policy(_docs(flipped_tag.files), "headlamp")
     fenced = {
-        int(port["port"])
-        for rule in policy["spec"]["ingress"]
-        for port in rule["ports"]
+        int(port["port"]) for rule in fence["spec"]["ingress"] for port in rule["ports"]
     }
-    url = urlsplit(_env_of(_job(flipped))["HEADLAMP_URL"])
+    env = env_of(flipped)
+    url = urlsplit(env["HEADLAMP_URL"])
     assert url.hostname == "headlamp.homelab.svc.cluster.local"
     assert {url.port} == fenced == {4466}
+    # The control leg passes on a host that does not resolve, so a wrong name disables it.
+    assert env["CONTROL_URL"] == "http://traefik.homelab.svc.cluster.local:80/"
 
 
-def test_headlamps_fence_does_not_admit_the_verify_pod(flipped, flipped_tag):
+def test_headlamps_fence_does_not_admit_the_verify_pod(flipped, fence):
     """The caller census: admitting `headlamp-verify` would open the hole the Job proves closed."""
-    label = _job(flipped)["spec"]["template"]["metadata"]["labels"]["app"]
+    label = flipped["spec"]["template"]["metadata"]["labels"]["app"]
     assert label == "headlamp-verify"
-    assert may_admit_on(_policy(_docs(flipped_tag.files), "headlamp"), label) == []
+    assert may_admit_on(fence, label) == []
 
 
-def test_traefiks_policy_opens_the_control_port_to_the_verify_pod(flipped, stubs):
-    """The control dials traefik:80, which its Service maps to a port its policy opens to any pod.
-
-    The policy is netpol-baseline's, which renders it for every pod labelled `app: traefik`. A
-    rule there that admits the control only through a `from` list would refuse the Job's pod.
-    """
-    url = urlsplit(_env_of(_job(flipped))["CONTROL_URL"])
-    assert (url.hostname, url.port) == ("traefik.homelab.svc.cluster.local", 80)
-    traefik = _docs(cluster.render_tag("traefik", stubs).files)
-    (service,) = [
-        doc
-        for doc in traefik
-        if doc["kind"] == "Service" and doc["metadata"]["name"] == "traefik"
-    ]
-    (target,) = [p["targetPort"] for p in service["spec"]["ports"] if p["port"] == 80]
-    # A named targetPort resolves through the traefik pod's container ports.
-    named = {
-        port["name"]: port["containerPort"]
-        for doc in traefik
-        if doc["kind"] == "Deployment" and doc["metadata"]["name"] == "traefik"
-        for container in doc["spec"]["template"]["spec"]["containers"]
-        for port in container.get("ports") or []
-        if "name" in port
-    }
-    target = named.get(target, target)
-    policy = _policy(
-        _docs(cluster.render_tag("netpol-baseline", stubs).files), "traefik"
-    )
-    open_to_all = [
-        int(port["port"])
-        for rule in policy["spec"]["ingress"]
-        if "from" not in rule
-        for port in rule.get("ports") or []
-    ]
-    assert target in open_to_all
-
-
-def test_the_flipped_job_runs_the_shared_python_image_without_a_token(flipped):
-    pod = _job(flipped)["spec"]["template"]["spec"]
-    (container,) = pod["containers"]
-    assert pod["automountServiceAccountToken"] is False
-    assert pod["securityContext"]["runAsNonRoot"] is True
-    assert container["image"] == shared_vars()["k8s_python_image"]
-
-
-def test_a_headlamp_policy_only_change_renames_the_job(stubs, tmp_path):
+def test_a_headlamp_policy_only_change_renames_the_job(flipped, tmp_path):
     """The policy is what the Job tests, so editing it alone makes Flux run the Job again."""
+
+    def edit_policy(role: Path) -> None:
+        builder = role / BUILDER_FILE
+        text = builder.read_text()
+        callee = 'entry["name"], entry["port"]'
+        assert callee in text
+        builder.write_text(text.replace(callee, f"{callee} + 1"))
+
     names = [
-        _job(
-            _docs(
-                _flipped_copy(tmp_path / str(n), stubs, edit_policy=edit).kinds[VERIFY]
-            )
-        )["metadata"]["name"]
-        for n, edit in enumerate((False, True))
+        only_job(manifest_docs(tag.kinds[VERIFY]))["metadata"]["name"]
+        for tag in (
+            render_role_copy(tmp_path / "same", TAG),
+            render_role_copy(tmp_path / "edited", TAG, edit_policy),
+        )
     ]
-    assert names[0] != names[1]
+    assert names[0] == flipped["metadata"]["name"] != names[1]

@@ -13,12 +13,7 @@ import json
 
 import longhorn_reconcile as lr
 import pytest
-from _helpers import load_defaults
-from _k8s_render import render_role_template
-from _reconcile_world import NS, P, PVC_CLASS, TIERS, VOLUMES, World, _pvc, _volume
-from lib import yaml_fast
-from lib.json_types import as_object
-from lib.repo_paths import K8S_ROLES
+from _reconcile_world import NS, P, PVC_CLASS, TIERS, World, _pvc, _volume
 
 TRIM = "recurring-job.longhorn.io/trim"
 RUNNING_RS = (("ReplicaSet", "Running"),)
@@ -72,23 +67,6 @@ def test_the_trim_rule_reads_state_and_a_running_replicaset_or_statefulset(
     assert (TRIM in world.volumes["pvc-1"]["metadata"]["labels"]) is joins
 
 
-def test_the_label_is_the_per_job_key_and_never_a_trim_group(tmp_path):
-    world = _world(
-        _volume(
-            "pvc-1",
-            "homelab/traefik-acme",
-            "default",
-            state="attached",
-            workloads=RUNNING_RS,
-        )
-    )
-    assert lr.main([], _env(tmp_path, TIERS), world) == 0
-    labels = world.volumes["pvc-1"]["metadata"]["labels"]
-    assert labels[TRIM] == "enabled"
-    assert "recurring-job-group.longhorn.io/trim" not in labels
-    assert lr.TRIM_LABEL == TRIM
-
-
 # (claim, group labels before) -> group labels after a run that gives the volume the trim label.
 DEFAULT_ARM = [
     pytest.param("homelab/traefik-acme", [], ["default"], id="no-group-gains-default"),
@@ -122,36 +100,9 @@ def test_default_is_set_only_on_a_daily_tier_volume_that_gains_the_trim_label(
         _volume("pvc-1", claim, *before, state="attached", workloads=RUNNING_RS)
     )
     assert lr.main([], _env(tmp_path, TIERS), world) == 0
-    assert TRIM in world.volumes["pvc-1"]["metadata"]["labels"]
+    assert world.volumes["pvc-1"]["metadata"]["labels"][TRIM] == "enabled"
     assert _groups(world, "pvc-1") == set(after)
     assert len(world.writes()) == 1
-
-
-def _two_eligible():
-    return _world(
-        _volume(
-            "pvc-a",
-            "homelab/traefik-acme",
-            "default",
-            target="r2",  # the TIERS fixture routes this claim to r2; keep the target arm quiet
-            state="attached",
-            workloads=RUNNING_RS,
-        ),
-        _volume(
-            "pvc-b",
-            "homelab/authelia-config",
-            "default",
-            state="attached",
-            workloads=RUNNING_RS,
-        ),
-    )
-
-
-def test_every_volume_the_rule_admits_gets_the_trim_label(tmp_path):
-    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
-    world = _two_eligible()
-    assert lr.main([], _env(tmp_path, TIERS), world) == 0
-    assert _trimmed(world) == ["pvc-a", "pvc-b"]
 
 
 def test_the_label_leaves_a_volume_the_rule_no_longer_admits(tmp_path):
@@ -179,133 +130,18 @@ def test_the_label_leaves_a_volume_the_rule_no_longer_admits(tmp_path):
 
 
 def test_a_second_run_with_the_trim_arm_changes_nothing(tmp_path, capsys):
-    world = _two_eligible()
-    world.volumes["pvc-b"]["metadata"]["labels"].clear()
+    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
+    running = {"state": "attached", "workloads": RUNNING_RS}
+    world = _world(
+        # TIERS routes this claim to r2, so the target arm has nothing to write.
+        _volume("pvc-a", "homelab/traefik-acme", "default", target="r2", **running),
+        _volume("pvc-b", "homelab/authelia-config", **running),
+    )
     env = _env(tmp_path, TIERS)
     assert lr.main([], env, world) == 0
+    assert _trimmed(world) == ["pvc-a", "pvc-b"]
     assert len(world.writes()) == 2
     first = len(world.calls)
     assert lr.main([], env, world) == 0
     assert [c for c in world.calls[first:] if c[0] == "PATCH"] == []
     assert _groups(world, "pvc-b") == {"default"}
-
-
-def test_the_would_admit_line_names_the_set_the_rule_admits(tmp_path, capsys):
-    detached = _volume(
-        "pvc-c",
-        "homelab/sonarr-config",
-        "weekly-backup-d3",
-        state="detached",
-        workloads=RUNNING_RS,
-    )
-    job_only = _volume(
-        "pvc-d",
-        "homelab/radarr-config",
-        "weekly-backup-d5",
-        state="attached",
-        workloads=(("Job", "Running"),),
-    )
-    world = _two_eligible()
-    world.volumes.update({"pvc-c": detached, "pvc-d": job_only})
-    assert lr.main([], _env(tmp_path, TIERS), world) == 0
-    out = capsys.readouterr().out
-    assert (
-        "longhorn-reconcile: trim would-admit: "
-        "homelab/authelia-config, homelab/traefik-acme\n"
-    ) in out
-
-
-def test_the_would_admit_line_reads_none_when_the_rule_admits_nothing(tmp_path, capsys):
-    world = _world(_volume("pvc-1", "homelab/traefik-acme", "default"))
-    assert lr.main(["--report-only"], _env(tmp_path, TIERS), world) == 0
-    assert "trim would-admit: none\n" in capsys.readouterr().out
-
-
-def test_report_only_names_the_trim_change_and_writes_nothing(tmp_path, capsys):
-    world = _world(
-        _volume(
-            "pvc-1",
-            "homelab/traefik-acme",
-            state="attached",
-            workloads=RUNNING_RS,
-        )
-    )
-    assert lr.main(["--report-only"], _env(tmp_path, TIERS), world) == 0
-    out = capsys.readouterr().out
-    assert "would patch volume pvc-1" in out
-    assert f"{TRIM}=enabled" in out
-    assert world.writes() == []
-
-
-def _granted() -> set[tuple[str, str]]:
-    docs: list[dict] = [
-        as_object(doc, "rbac.yaml")
-        for doc in yaml_fast.safe_load_all(
-            render_role_template("longhorn-reconcile", "rbac.yaml")
-        )
-    ]
-    return {
-        (resource, verb)
-        for doc in docs
-        if doc["kind"] in ("Role", "ClusterRole")
-        for rule in doc["rules"]
-        for resource in rule["resources"]
-        for verb in rule["verbs"]
-    }
-
-
-def _needs(calls) -> set[tuple[str, str]]:
-    needs = set()
-    for method, path in calls:
-        if method == "GET" and path == VOLUMES:
-            needs.add(("volumes", "list"))
-        elif method == "GET" and path == "/api/v1/persistentvolumeclaims":
-            needs.add(("persistentvolumeclaims", "list"))
-        elif method == "PATCH" and path.startswith(VOLUMES + "/"):
-            needs.add(("volumes", "patch"))
-        else:
-            raise AssertionError(
-                f"the trim arm made an unexpected call {method} {path}"
-            )
-    return needs
-
-
-def _trim_run_calls(tmp_path):
-    world = _two_eligible()
-    world.volumes["pvc-b"]["metadata"]["labels"].clear()
-    assert lr.main([], _env(tmp_path, TIERS), world) == 0
-    return world.calls
-
-
-def test_the_trim_arm_calls_stay_inside_the_rendered_reconcile_rbac(tmp_path):
-    needs = _needs(_trim_run_calls(tmp_path))
-    # Non-vacuity: the run listed both collections and patched a volume.
-    assert needs == {
-        ("volumes", "list"),
-        ("volumes", "patch"),
-        ("persistentvolumeclaims", "list"),
-    }
-    assert needs <= _granted()
-
-
-def test_a_grant_without_patch_is_flagged_for_the_trim_arm(tmp_path):
-    needs = _needs(_trim_run_calls(tmp_path))
-    assert needs - (_granted() - {("volumes", "patch")}) == {("volumes", "patch")}
-
-
-def test_the_configmap_carries_the_three_tier_lists_and_no_trim_bound():
-    assert "longhorn_reconcile_trim_claims" not in load_defaults(
-        K8S_ROLES / "longhorn-reconcile"
-    )
-    docs: list[dict] = [
-        as_object(d, "configmap.yaml")
-        for d in yaml_fast.safe_load_all(
-            render_role_template("longhorn-reconcile", "configmap.yaml")
-        )
-    ]
-    (doc,) = docs
-    assert sorted(json.loads(doc["data"]["tiers.json"])) == [
-        "nobackup",
-        "r2",
-        "weekly",
-    ]

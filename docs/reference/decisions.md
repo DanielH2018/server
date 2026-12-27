@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-27 00:23 UTC
-generated_sha: 315bcd040
+generated_at: 2026-12-27 00:55 UTC
+generated_sha: fa835f427
 ---
 
 ??? note "Generated page: how to change it"
@@ -343,7 +343,7 @@ generated_sha: 315bcd040
 | 30m, and the floor is the worst inter-restart SPACING, not the CrashLoopBackOff 5-min backoff cap. A crash loop can restart 19 minutes apart, and a window inside that spacing resolves and refires in every gap. | `k8s/roles/observability/files/rules/k8s-workloads.yaml` | 2026-12-25 |
 | no Alertmanager inhibit takes this alert as its source. Holding daniel-server's other alerts back could hide a second fault. | `k8s/roles/observability/files/rules/k8s-workloads.yaml` | 2026-12-23 |
 | the later page is the price of expressing the grace in PromQL. A real drop inside the 4800s hold pages when the hold ends. | `k8s/roles/observability/files/rules/log-pipeline.yaml` | 2026-12-25 |
-| 3000 sits between ordinary churn, which tops out near 1020 an hour, and the smallest genuine burst, 6261. | `k8s/roles/observability/files/rules/log-pipeline.yaml` | 2026-12-26 |
+| 3000 sits between ordinary churn, which tops out near 1020 an hour, and the smallest genuine burst, 6261. | `k8s/roles/observability/files/rules/log-pipeline.yaml` | 2026-12-27 |
 | service is the deploy tag of the role that deploys the target, with `k3s`, `daniel-pi` and `exportarr` where no single role does. The blackbox jobs carry `blackbox-exporter`, because a failed scrape of one says nothing about the probed service. | `k8s/roles/observability/files/rules/scrape-targets.yaml` | 2026-12-25 |
 | `for: 15m`, the bridge's 3-cycle streak kept as is, to ride out a drain or reboot. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | `for: 15m`, the bridge's 3-cycle streak kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |

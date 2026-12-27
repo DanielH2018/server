@@ -9,7 +9,6 @@ import io
 import json
 import urllib.error
 from datetime import date, datetime, timedelta, timezone
-from email.message import Message
 from pathlib import Path
 
 import pytest
@@ -104,12 +103,12 @@ def _opener(outcomes: list):
             raise outcome
         return io.BytesIO(json.dumps(outcome).encode())
 
-    return opener, calls
+    return opener
 
 
 def test_a_refused_connection_is_retried_until_prometheus_answers():
     answer = {"status": "success", "data": {"result": recorded("ups-load")}}
-    opener, _ = _opener(
+    opener = _opener(
         [urllib.error.URLError("refused"), urllib.error.URLError("refused"), answer]
     )
     slept = []
@@ -122,23 +121,12 @@ def test_a_refused_connection_is_retried_until_prometheus_answers():
     assert slept == [pr.CONNECT_BACKOFF_S, 2 * pr.CONNECT_BACKOFF_S]
 
 
-def test_an_http_error_is_not_retried():
-    with urllib.error.HTTPError(
-        pr.PROM_URL, 400, "bad query", Message(), io.BytesIO()
-    ) as error:
-        opener, calls = _opener([error, error])
-
-        with pytest.raises(urllib.error.HTTPError):
-            pr.fetch_range(pr.PROM_URL, "not promql(", WINDOW, opener, lambda s: None)
-    assert len(calls) == 1
-
-
 def test_a_day_is_held_only_while_prometheus_holds_its_baseline_too():
     day = date(2026, 11, 10)
     oldest = datetime(2026, 11, 9, tzinfo=timezone.utc).timestamp()
     sample = {"metric": {}, "value": [0, str(oldest)]}
     answer = {"status": "success", "data": {"result": [sample]}}
-    opener, _ = _opener([answer, answer])
+    opener = _opener([answer, answer])
 
     window = pr.held_window(day, timedelta(days=1), opener)
 

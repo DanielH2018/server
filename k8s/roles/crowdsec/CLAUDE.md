@@ -242,7 +242,7 @@ operator split the job in two:
   Reachable tile owns that fault
   (`k8s/roles/crowdsec/tests/test_home_allowlist.py::test_an_unreachable_wan_is_a_skip_not_a_fault`).
 - **Two distinct global /64s fail the IPv6 lookup** rather than pick one
-  (`k8s/roles/crowdsec/tests/test_home_ips_discover.py::test_two_distinct_prefixes_fail_the_lookup_rather_than_pick_one`).
+  (`k8s/roles/crowdsec/tests/test_home_ips_discover.py::test_a_failed_ipv6_lookup_writes_its_error_and_leaves_the_stored_prefix`).
   daniel-server held
   one /64 on 2026-10-18, mixing /64 SLAAC and /128 DHCPv6 addresses inside it. A second /64
   appearing on daniel-box reads as a DOWN naming the count.

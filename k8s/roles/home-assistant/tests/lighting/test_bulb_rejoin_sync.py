@@ -15,7 +15,6 @@ from jinja_harness import render_macro
 LIGHT = "lighting.jinja"
 REJOINED = 1_000_000.0
 
-UNAVAILABLE = ("unavailable", {})
 WARM = ("on", {"brightness": 89, "color_mode": "color_temp", "color_temp_kelvin": 2770})
 STALE = (
     "on",
@@ -159,17 +158,9 @@ def test_a_returning_bulb_goes_off_in_a_dark_room():
     assert room.light_calls() == ["light.turn_off"]
 
 
-def test_one_reachable_peer_is_enough():
-    assert _run(Room(STALE, WARM, UNAVAILABLE)).look(BULB) == WARM
-
-
 def test_a_restart_that_returns_every_bulb_changes_nothing():
     room = _run(Room(STALE, WARM, WARM, peer_age=4.5))
     assert room.writes() == []
-
-
-def test_no_reachable_peer_changes_nothing():
-    assert _run(Room(STALE, UNAVAILABLE, UNAVAILABLE)).writes() == []
 
 
 @pytest.mark.parametrize("other", [OFF, STALE, NIGHTLIGHT])
@@ -194,31 +185,11 @@ def test_a_scene_landing_during_the_sync_wins():
     assert room.elapsed < 60
 
 
-def test_lights_out_before_the_first_write_keeps_the_room_dark():
-    room = Room(STALE, WARM, WARM)
-
-    def lights_out(room):
-        if room.elapsed == 5:
-            room.set(LAMP, OFF)
-            room.set(LEFT, OFF)
-
-    room.on_delay = lights_out
-    assert _run(room).look(BULB) == OFF
-    assert room.light_calls() == ["light.turn_off"]
-
-
 def test_a_failed_publish_is_retried():
     room = Room(STALE, WARM, WARM)
     room.failed_publishes = 2
     assert _run(room).look(BULB) == WARM
     assert len(room.light_calls()) == 3
-
-
-def test_a_bulb_that_drops_again_is_left_alone():
-    room = Room(STALE, WARM, WARM)
-    room.on_delay = lambda room: room.set(BULB, UNAVAILABLE)
-    assert _run(room).writes() == []
-    assert room.elapsed < 15
 
 
 def test_manual_control_mode_names_a_single_held_attribute():

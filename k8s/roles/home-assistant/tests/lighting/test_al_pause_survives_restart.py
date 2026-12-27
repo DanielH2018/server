@@ -8,9 +8,8 @@ the integration alone, where AL keeps its own pause list.
 from datetime import datetime, timezone
 
 import pytest
-import yaml
 from fake_home import AL, BULB_GROUP, OFF, FakeHome, automation
-from home_sim import FILES
+from home_sim import FILES, load_yaml
 
 NOON = datetime(2026, 12, 21, 12, tzinfo=timezone.utc)
 AL_LEVEL = 100
@@ -19,11 +18,7 @@ PERSIST = automation("lighting.yaml", "bedroom_al_pause_persist")
 
 
 def _boots_with_only_once() -> bool:
-    class _Loader(yaml.SafeLoader):
-        pass
-
-    _Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
-    config = yaml.load((FILES / "configuration.yaml").read_text(), Loader=_Loader)
+    config = load_yaml(FILES / "configuration.yaml")
     return config["adaptive_lighting"][0].get("only_once", False)
 
 

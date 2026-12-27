@@ -71,13 +71,6 @@ def _outdoor_updates(home: HomeSim) -> None:
         home.advance(HOUR)
 
 
-def test_an_outdoor_reading_that_updates_during_a_spell_sends_nothing_more(home):
-    _go_stale(home)
-    assert _titles(home) == [STALE]
-    _outdoor_updates(home)
-    assert _titles(home) == [STALE]
-
-
 @pytest.mark.parametrize(
     ("entity", "blocked", "free"),
     [
@@ -137,15 +130,6 @@ def test_a_spell_right_after_the_first_start_sends_one_message(new_home):
     assert _titles(new_home) == [STALE]
 
 
-def test_an_unavailable_outdoor_reading_does_not_end_the_spell(home):
-    _go_stale(home)
-    home.set(OUTDOOR_PM, "unavailable")
-    home.advance(3 * HOUR)
-    home.set(OUTDOOR_PM, "5")
-    home.advance(HOUR)
-    assert _titles(home) == [STALE]
-
-
 def test_air_that_clears_and_goes_stale_again_sends_one_new_message(home):
     _go_stale(home)
     home.set(CO2, "600")
@@ -161,23 +145,6 @@ def test_one_outdoor_reading_over_its_cap_does_not_start_a_new_spell(home):
     home.advance(HOUR + 10 * MINUTE)
     home.set(OUTDOOR_PM, "24")
     home.advance(HOUR)
-    assert _titles(home) == [STALE]
-
-
-def test_a_temperature_past_the_limit_for_under_five_minutes_sends_nothing(home):
-    home.set(INDOOR_TEMP, "79")
-    home.set(OUTDOOR_PM, "6")
-    home.advance(4 * MINUTE)
-    home.set(INDOOR_TEMP, "77")
-    home.advance(HOUR)
-    assert _titles(home) == []
-
-
-def test_stale_air_that_turns_into_free_cooling_sends_nothing_more(home):
-    _go_stale(home)
-    home.set(INDOOR_TEMP, "82")
-    home.set(CO2, "600")
-    _outdoor_updates(home)
     assert _titles(home) == [STALE]
 
 

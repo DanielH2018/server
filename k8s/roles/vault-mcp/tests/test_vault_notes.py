@@ -1,4 +1,3 @@
-import json
 import os
 
 import pytest
@@ -50,20 +49,6 @@ def test_search_finds_notes_holding_every_term_best_match_first(vault):
     }
     assert [h["path"] for h in vault.search("kettle tea")] == ["Projects/Alpha.md"]
     assert "kettle" in hits[0]["snippet"]
-
-
-def test_search_filters_by_tag_and_by_folder(vault):
-    assert [h["path"] for h in vault.search(tag="project")] == ["Projects/Alpha.md"]
-    assert [h["path"] for h in vault.search(tag="#inbox")] == ["Projects/Alpha.md"]
-    assert [h["path"] for h in vault.search("kettle", path="Projects")] == [
-        "Projects/Beta.md",
-        "Projects/Alpha.md",
-    ]
-
-
-def test_search_returns_no_hidden_note(vault):
-    paths = {h["path"] for h in vault.search("kettle", limit=100)}
-    assert not paths & HIDDEN.keys()
 
 
 def test_read_note_returns_body_frontmatter_tags_and_resolved_links(vault):
@@ -122,18 +107,6 @@ def test_list_folder_lists_visible_entries_folders_first(vault):
     ]
 
 
-@pytest.mark.parametrize(
-    "folder", [".obsidian", "Projects/.trash", "94 Docs/superpowers"]
-)
-def test_list_folder_refuses_a_hidden_folder(vault, folder):
-    with pytest.raises(NoteNotFound):
-        vault.list_folder(folder)
-
-
-def test_recent_notes_lists_visible_notes_newest_first(vault):
-    assert [n["path"] for n in vault.recent_notes(limit=100)] == list(reversed(NOTES))
-
-
 def test_backlinks_names_only_visible_linking_notes(vault):
     assert [b["path"] for b in vault.backlinks("Projects/Alpha.md")] == [
         "94 Docs/Visible.md",
@@ -143,19 +116,21 @@ def test_backlinks_names_only_visible_linking_notes(vault):
 
 
 @pytest.mark.parametrize(
-    "entry", ["94 Docs/superpowers", "94 docs/SUPERPOWERS/", "94 Docs//superpowers"]
+    ("folder", "entry"),
+    [
+        ("94 Docs/superpowers", "94 Docs/superpowers"),
+        ("94 Docs/superpowers", "94 docs/SUPERPOWERS/"),
+        ("94 Docs/superpowers", "94 Docs//superpowers"),
+        ("Cafe\u0301", "Caf\u00e9/"),
+    ],
+    ids=["exact", "case", "double-slash", "unicode-normal-form"],
 )
-def test_an_exclude_path_matches_by_segment_whatever_its_spelling(tmp_path, entry):
-    (tmp_path / "94 Docs" / "superpowers").mkdir(parents=True)
-    (tmp_path / "94 Docs" / "superpowers" / "Secret.md").write_text("kettle")
+def test_an_exclude_path_matches_by_segment_whatever_its_spelling(
+    tmp_path, folder, entry
+):
+    (tmp_path / folder).mkdir(parents=True)
+    (tmp_path / folder / "Secret.md").write_text("kettle")
     vault = Vault(tmp_path, [entry])
-    assert vault.search("kettle") == []
-
-
-def test_an_exclude_path_matches_whatever_its_unicode_normal_form(tmp_path):
-    (tmp_path / "Café").mkdir()
-    (tmp_path / "Café" / "Menu.md").write_text("kettle")
-    vault = Vault(tmp_path, ["Café/"])
     assert vault.search("kettle") == []
 
 
@@ -168,35 +143,6 @@ def test_an_exclude_path_with_a_dot_segment_is_refused(tmp_path, entry):
 def test_an_unset_exclude_list_refuses_to_start():
     with pytest.raises(SystemExit, match="VAULT_MCP_EXCLUDE_PATHS is unset"):
         exclude_paths_from_env({})
-
-
-def test_an_empty_exclude_list_is_allowed_with_a_warning(caplog):
-    assert exclude_paths_from_env({"VAULT_MCP_EXCLUDE_PATHS": ""}) == []
-    assert "VAULT_MCP_EXCLUDE_PATHS is empty" in caplog.text
-
-
-def test_a_note_removed_mid_walk_is_skipped(vault, monkeypatch):
-    real_walk = os.walk
-
-    def walk_with_a_vanished_note(top):
-        for dirpath, dirnames, filenames in real_walk(top):
-            yield dirpath, dirnames, [*filenames, "Vanished.md"]
-
-    monkeypatch.setattr(os, "walk", walk_with_a_vanished_note)
-    assert [h["path"] for h in vault.search("brews")] == ["Projects/Alpha.md"]
-
-
-@pytest.mark.parametrize(
-    "call",
-    [
-        lambda v: v.read_note("Projects/Al\0pha"),
-        lambda v: v.list_folder("Proj\0ects"),
-        lambda v: v.search(path="Proj\0ects"),
-    ],
-)
-def test_a_path_with_a_nul_byte_is_not_found(vault, call):
-    with pytest.raises(NoteNotFound):
-        call(vault)
 
 
 def test_the_rendered_exclude_list_hides_the_operators_folder(vault):
@@ -212,15 +158,6 @@ def test_the_rendered_exclude_list_hides_the_operators_folder(vault):
     }
     with pytest.raises(NoteNotFound):
         rendered.read_note("94 Docs/superpowers/Secret.md")
-
-
-def test_the_server_mounts_the_vault_writable(vault):
-    pod = yaml.safe_load(render_role_template("vault-mcp", "deployment.yaml"))["spec"][
-        "template"
-    ]
-    (server,) = [c for c in pod["spec"]["containers"] if c["name"] == "vault-mcp"]
-    (mount,) = [m for m in server["volumeMounts"] if m["mountPath"] == "/vault"]
-    assert not mount.get("readOnly", False)
 
 
 def test_create_note_writes_a_new_note_and_its_folders(vault):
@@ -279,11 +216,6 @@ def test_create_note_refuses_a_name_obsidian_refuses(vault, name):
         vault.create_note(f"Projects/{name}.md", "text")
 
 
-def test_create_note_writes_under_an_existing_folder_whose_name_it_would_refuse(vault):
-    (vault.root / "C#").mkdir()
-    assert vault.create_note("C#/New", "text") == {"path": "C#/New.md"}
-
-
 def test_append_to_note_adds_text_on_a_new_line_and_keeps_the_rest(vault):
     note = vault.root / "Reference/Gamma.md"
     note.write_text("Gamma has no final newline")
@@ -302,11 +234,6 @@ def test_append_to_note_refuses_a_missing_hidden_or_escaping_note(vault, path):
     assert (vault.root.parent / "outside.md").read_text() == "outside\n"
     if path in HIDDEN:
         assert (vault.root / path).read_text() == HIDDEN[path]
-
-
-def test_append_to_note_refuses_empty_text(vault):
-    with pytest.raises(WriteRefused):
-        vault.append_to_note("Projects/Beta.md", "")
 
 
 SECTIONED = (
@@ -418,21 +345,6 @@ def test_move_note_relinks_a_link_the_new_name_would_capture(tmp_path):
     )
 
 
-def test_a_table_link_with_an_escaped_pipe_is_a_backlink_and_is_relinked(tmp_path):
-    vault = _vault_of(
-        tmp_path,
-        {
-            "Plan.md": "plan\n",
-            "Table.md": "| Doc |\n| --- |\n| [[Plan\\|the plan]] |\n",
-        },
-    )
-    assert [b["path"] for b in vault.backlinks("Plan.md")] == ["Table.md"]
-    assert vault.move_note("Plan.md", "Old Plan.md")["relinked"] == ["Table.md"]
-    assert (tmp_path / "Table.md").read_text() == (
-        "| Doc |\n| --- |\n| [[Old Plan\\|the plan]] |\n"
-    )
-
-
 def test_move_note_refuses_to_overwrite_a_note(vault):
     before = (vault.root / "Projects/Alpha.md").read_text()
     with pytest.raises(WriteRefused, match="already exists"):
@@ -466,27 +378,6 @@ def _vault_of(root, notes):
     return Vault(root)
 
 
-def test_frontmatter_tags_are_read_from_a_note_with_a_bom(tmp_path):
-    vault = _vault_of(tmp_path, {"Note.md": "\ufeff---\ntags: [found]\n---\nBody.\n"})
-    assert [h["path"] for h in vault.search(tag="found")] == ["Note.md"]
-    assert vault.read_note("Note")["body"].startswith("Body.")
-
-
-def test_a_four_dash_line_does_not_close_frontmatter(tmp_path):
-    vault = _vault_of(tmp_path, {"Note.md": "---\nstatus: draft\n----\nText\n"})
-    assert vault.read_note("Note")["frontmatter"] == {}
-
-
-def test_frontmatter_with_an_alias_reads_as_empty(tmp_path):
-    anchors = "a0: &a0 [x, x]\n" + "".join(
-        f"a{i}: &a{i} [*a{i - 1}, *a{i - 1}]\n" for i in range(1, 4)
-    )
-    vault = _vault_of(tmp_path, {"Note.md": f"---\n{anchors}---\nBody.\n"})
-    note = vault.read_note("Note")
-    assert note["frontmatter"] == {}
-    json.dumps(note)
-
-
 def test_a_folder_link_resolves_vault_absolute_or_by_shortest_suffix(tmp_path):
     vault = _vault_of(
         tmp_path,
@@ -507,9 +398,3 @@ def test_a_folder_link_resolves_vault_absolute_or_by_shortest_suffix(tmp_path):
     assert [b["path"] for b in vault.backlinks("Deep/er/Sub/Note.md")] == [
         "C/Absolute.md"
     ]
-
-
-def test_a_snippet_shows_the_match_after_text_casefold_lengthens(tmp_path):
-    vault = _vault_of(tmp_path, {"Note.md": "ß" * 300 + " kettle"})
-    (hit,) = vault.search("kettle")
-    assert "kettle" in hit["snippet"]

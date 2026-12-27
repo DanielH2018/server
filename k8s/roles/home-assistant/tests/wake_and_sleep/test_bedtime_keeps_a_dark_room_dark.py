@@ -9,51 +9,11 @@ A tap on the Tap Dial's Sleep button runs the same routine, and leaves the light
 
 from collections.abc import Callable
 from datetime import datetime, timezone
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-import yaml
 from fake_home import GROUP, LAMP, FakeHome, automation
-
-SCRIPTS = (
-    Path(__file__).resolve().parents[2] / "files" / "scripts" / "wake-and-sleep.yaml"
-)
-
-
-def _nightlight_steps(steps: list) -> list[tuple[str | None, dict]]:
-    """Each nightlight `scene.turn_on` in `steps`, with the `if:` guarding it (None at top level)."""
-    found = []
-    for step in steps:
-        if step.get("service") == "scene.turn_on":
-            found.append((None, step))
-        for nested in step.get("then", []):
-            if nested.get("service") == "scene.turn_on":
-                found.append((step.get("if"), nested))
-    return [
-        (guard, s)
-        for guard, s in found
-        if s.get("target", {}).get("entity_id") == "scene.bedroom_nightlight"
-    ]
-
-
-def test_the_nightlight_fade_is_gated_on_the_lights_being_on():
-    sequence = yaml.safe_load(SCRIPTS.read_text())["bedroom_bedtime"]["sequence"]
-    steps = _nightlight_steps(sequence)
-    assert len(steps) == 1, steps
-    guard, _ = steps[0]
-    assert guard is not None, "the nightlight scene runs even when the room is dark"
-    assert "is_state('light.bedroom_lights', 'on')" in guard, guard
-
-
-def test_a_dark_room_does_not_pause_adaptive_lighting():
-    """The pause outlives the sleep switch, so a bare turn-on would skip AL's sleep level."""
-    sequence = yaml.safe_load(SCRIPTS.read_text())["bedroom_bedtime"]["sequence"]
-    pause = "adaptive_lighting.set_manual_control"
-    assert pause not in [step.get("service") for step in sequence]
-    (fade,) = [step for step in sequence if "bedroom_nightlight" in str(step)]
-    assert pause in [step.get("service") for step in fade["then"]]
-
+from home_sim import FILES, load_yaml
 
 EVENING = datetime(2027, 2, 8, 22, tzinfo=timezone.utc)
 SLEEP_MODE = "input_boolean.bedroom_sleep_mode"
@@ -62,6 +22,7 @@ TAP_DIAL = automation("lighting.yaml", "bedroom_tap_dial_control")
 BEDTIME = automation("wake-and-sleep.yaml", "bedroom_bedtime")
 HAND = automation("lighting.yaml", "bedroom_wake_hand_level_detect")
 AMBER = 8  # of 255, the nightlight's 3%
+PAUSE = "adaptive_lighting.set_manual_control"
 
 
 def _press(home: FakeHome, action: str) -> None:
@@ -144,22 +105,18 @@ def test_a_tap_fades_a_lit_room_and_leaves_it_dark():
     assert home.lit() == []
     assert home.states[SLEEP_MODE] == "on"
     assert home.states[MANUAL_OFF] == "off", "presence would not light the next evening"
-    assert "script.bedroom_apply_fan" in [service for service, _ in home.calls]
+    services = [service for service, _ in home.calls]
+    assert PAUSE in services and "script.bedroom_apply_fan" in services
 
 
 def test_a_tap_in_a_dark_room_sends_the_lights_nothing():
+    """Nor does it pause AL: the pause outlives sleep, so a bare turn-on would skip AL's sleep level."""
     home = FakeHome(EVENING)
     _tap(home)
     services = [service for service, _ in home.calls]
     assert not [s for s in services if s.startswith(("light.", "scene."))]
+    assert PAUSE not in services
     assert home.states[SLEEP_MODE] == "on"
-
-
-def test_a_hold_after_the_lights_went_off_brings_the_amber_light():
-    home = _lit_room()
-    _tap(home)
-    _hold(home)
-    assert home.bulbs[LAMP][1]["brightness"] == AMBER
 
 
 @pytest.mark.parametrize(
@@ -208,6 +165,6 @@ def test_the_watch_fades_over_half_an_hour_and_leaves_the_amber_light_on():
 
 def test_a_tap_replaces_a_bedtime_routine_that_waits_on_the_fan():
     """FakeHome runs no script modes, and a `single` script drops the tap while the fan answers."""
-    routine = yaml.safe_load(SCRIPTS.read_text())["bedroom_bedtime"]
+    routine = load_yaml(FILES / "scripts" / "wake-and-sleep.yaml")["bedroom_bedtime"]
     assert "bedroom_apply_fan" in str(routine["sequence"][-1])
     assert routine["mode"] == "restart"

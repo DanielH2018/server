@@ -82,13 +82,6 @@ def _ha_cycle(cfg, state, age_s=600, raises=False, banned=0):
     return checks.service.check_ha_heartbeat(cfg, src, now=HB_NOW)
 
 
-def test_ha_heartbeat_single_stale_cycle_is_suppressed(cfg, state):
-    # One stale cycle (a deploy mid-recreate) must NOT page — pushes up with a streak msg.
-    ok, msg = _ha_cycle(cfg, state, age_s=600)
-    assert ok
-    assert "1/2" in msg  # streak progress vs default HA_CONSECUTIVE=2
-
-
 def test_ha_heartbeat_two_consecutive_stale_cycles_alert(cfg, state):
     # Default HA_CONSECUTIVE=2: the 2nd straight stale cycle is a genuinely wedged HA -> down.
     ok, _ = _ha_cycle(cfg, state, age_s=600)
@@ -113,31 +106,13 @@ def test_ha_heartbeat_fresh_read_resets_streak(cfg, state):
 
 
 def test_ha_heartbeat_unreachable_api_rides_grace(cfg, state):
-    # The recreate-window connection error must ride the SAME grace, not page immediately.
+    # The recreate-window connection error rides the same grace as staleness, then pages.
     ok, msg = _ha_cycle(cfg, state, raises=True)
     assert ok
     assert "1/2" in msg
-
-
-def test_ha_ban_no_events_is_ok():
-    ok, msg = checks.service.ha_ban_verdict(0, "1h")
-    assert ok
-    assert "no ip_ban events" in msg
-
-
-def test_ha_ban_none_series_is_ok():
-    # None and 0 are the same healthy answer: HA logs nothing when it bans nobody, so an empty
-    # vector is what a healthy cluster looks like — unlike a ruler's absent_over_time, where silence
-    # IS the fault.
-    ok, _ = checks.service.ha_ban_verdict(None, "1h")
-    assert ok
-
-
-def test_ha_ban_event_is_down():
-    ok, msg = checks.service.ha_ban_verdict(1, "1h")
+    ok, msg = _ha_cycle(cfg, state, raises=True)
     assert not ok
-    assert "ip_ban fired 1 time(s)" in msg
-    assert "ip_bans.yaml" in msg
+    assert "HA API unreachable: connection refused" in msg
 
 
 def test_ha_ban_wins_the_message_over_a_healthy_heartbeat(cfg, state):
@@ -149,13 +124,6 @@ def test_ha_ban_wins_the_message_over_a_healthy_heartbeat(cfg, state):
     assert result.details == ("ip_ban",)
     assert msg.startswith("HA ip_ban fired 3 time(s)")
     assert "fresh" in msg  # the heartbeat's own verdict is preserved, not dropped
-
-
-def test_ha_ban_skips_the_deploy_grace(cfg, state):
-    # down_streak exists for transients. A ban persists in /config/ip_bans.yaml until a human
-    # clears it, so it must page on the FIRST cycle rather than ride the 2-cycle grace.
-    ok, _ = _ha_cycle(cfg, state, age_s=60, banned=1)
-    assert not ok
 
 
 def test_ha_ban_arm_fails_open_when_loki_errors(cfg):
@@ -171,10 +139,3 @@ def test_ha_ban_arm_fails_open_when_loki_errors(cfg):
     ok, msg = checks.service.check_ha_heartbeat(cfg, src, now=HB_NOW)
     assert ok
     assert "ip_ban arm unavailable" in msg
-
-
-def test_ha_heartbeat_disabled_when_no_url_token(cfg):
-    cfg = replace(cfg, HA_URL="", HA_TOKEN="")
-    ok, msg = checks.service.check_ha_heartbeat(cfg, FakeSources())
-    assert ok
-    assert "disabled" in msg

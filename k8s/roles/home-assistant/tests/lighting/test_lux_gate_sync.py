@@ -13,8 +13,8 @@ asserts the two literals match WITHOUT pinning the value, so a deliberate retune
 
 import re
 
-import yaml
-from home_sim import FILES, HomeSim
+from fake_home import automation
+from home_sim import FILES, HomeSim, load_yaml
 
 # The threshold is scale-specific, so the gate template and the presence_on trigger must both read
 # this sensor.
@@ -29,8 +29,7 @@ def _macro_lux_threshold() -> int:
 
 
 def _presence_on_trigger_threshold() -> int:
-    autos = yaml.safe_load((FILES / "automations" / "lighting.yaml").read_text())
-    presence_on = next(a for a in autos if a.get("id") == "bedroom_presence_on")
+    presence_on = automation("lighting.yaml", "bedroom_presence_on")
     illum = next(
         t
         for t in presence_on["trigger"]
@@ -78,6 +77,6 @@ def _power_cut_message() -> str:
 
 
 def test_the_power_cut_message_gives_the_shutdown_delay():
-    delay = yaml.safe_load(NUT_DEFAULTS.read_text())["nut_onbatt_shutdown_delay"]
+    delay = load_yaml(NUT_DEFAULTS)["nut_onbatt_shutdown_delay"]
     minutes = re.findall(r"(\d+) min", _power_cut_message())
     assert [int(m) * 60 for m in minutes] == [delay]
