@@ -546,8 +546,9 @@
              or states(trigger.entity_id) not in ['on', 'off']
              or (copy_from != '' and bulbs_in_step(states[copy_from], states[trigger.entity_id]) | bool) }}
 
-# HA shows what Zigbee2MQTT last assumed of a bulb, so only a read finds one that missed a command. The log
-# lines are what docs/services/zigbee2mqtt-bulb-routes.md counts. 14:30 and 44:30 are the end of a color fade.
+# HA shows what Zigbee2MQTT last assumed of a bulb, so only a read finds one that missed a command.
+# k8s/roles/zigbee2mqtt/docs/zigbee2mqtt-bulb-routes.md counts the log lines. 14:30 and 44:30 are the
+# end of a color fade.
 - id: bedroom_bulb_check
   alias: Bedroom bulb check
   description: Twice an hour while the bedroom lights are on, ask each bulb what it really shows, and log whether the three agree.

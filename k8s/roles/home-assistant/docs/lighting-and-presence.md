@@ -237,7 +237,7 @@ and the bedtime/wake routines that drive them.
 - **The bulbs are asked what they really show twice an hour (`bedroom_bulb_check`).** Home Assistant
   shows what Zigbee2MQTT last assumed of a bulb, so a bulb that missed a command can look right. The
   check reads all three while the lights are on and writes one log line, and it changes no light.
-  `docs/services/zigbee2mqtt-bulb-routes.md` counts the lines.
+  `k8s/roles/zigbee2mqtt/docs/zigbee2mqtt-bulb-routes.md` counts the lines.
 - **A bulb that rejoins Zigbee copies the bulbs that stayed (`bedroom_bulb_rejoin_sync`).** A bulb
   misses every command sent while it is off the mesh, and `light.bedroom_lights` shows no mismatch,
   because the group ignores an unavailable member. When one bulb comes back, the automation waits
@@ -613,7 +613,7 @@ The converter's setup reports each of the three attributes at most every 5 s. On
 the strip sent 873 of Z2M's 1055 MQTT publishes in one hour, while the three bedroom Hue bulbs
 lost their routes back to the coordinator. A 60 s minimum caps the strip at 180 reports an
 hour. The throttle did not stop the bulbs' failures, which
-`docs/services/zigbee2mqtt-bulb-routes.md` tracks. Each `reportable_change` is the converter's
+`k8s/roles/zigbee2mqtt/docs/zigbee2mqtt-bulb-routes.md` tracks. Each `reportable_change` is the converter's
 own threshold, in the raw units the device reports. No HA automation reads the strip's power,
 current or voltage, so the slower reports delay nothing.
 
