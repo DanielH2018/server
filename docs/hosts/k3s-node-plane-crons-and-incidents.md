@@ -311,7 +311,7 @@ leaves it empty keeps the behaviour above.
 A VM running daniel-box's kernel and `systemd-networkd` proved the switch on 2026-12-26, with the
 rendered files and a stand-in for the speaker. It covered a boot with the cable in and with it out,
 a pull, a return, a restart of `systemd-networkd` and a VXLAN tunnel to a second node. The unplug
-test of 2026-12-27 repeated the pull and the return on daniel-box itself. daniel-pi held the WiFi
+test of 2026-12-27 repeated the pull and the return on daniel-box itself. daniel-pi0 held the WiFi
 card's hardware address for all six of the node's addresses while the cable was out, and the wired
 card's for all six about a minute after it was back. The node then restarted cleanly with the
 switch on.

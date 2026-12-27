@@ -1,4 +1,4 @@
-{# ssh looks a host key up under the name it connects to, and /etc/hosts gives the Pi the names
-   `daniel-pi` and `daniel-pi0` here. The address is listed for a caller that connects by address. #}
+{# ssh looks a host key up under the name it connects to, and /etc/hosts gives the Pi the name
+   `daniel-pi0` here. The address is listed for a caller that connects by address. #}
 # Shipped by the pi-ssh-name host component. ssh reads this file for every user on the host.
-daniel-pi,daniel-pi0,{{ hosts['daniel-pi0'].server_ip }} {{ hosts['daniel-pi0'].ssh_host_ed25519_key }}
+daniel-pi0,{{ hosts['daniel-pi0'].server_ip }} {{ hosts['daniel-pi0'].ssh_host_ed25519_key }}

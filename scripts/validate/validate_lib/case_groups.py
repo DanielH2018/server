@@ -44,7 +44,6 @@ from validate.validate_lib import (
     hold_case,
     node_package_case,
     node_units_case,
-    rename_case,
     repos_case,
     secrets_case,
 )
@@ -136,7 +135,6 @@ def groups(
         ("upgrade_path", cases_class.upgrade_path),
         ("bootstrap_repo_case", bootstrap_repo_case.run),
         ("hold_case", hold_case.run),
-        ("rename_case", rename_case.run),
     ]
     if shard is None:
         return ordered

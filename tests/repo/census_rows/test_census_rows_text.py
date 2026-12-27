@@ -33,6 +33,7 @@ from _prek_files_paths_row import PREK_FILES_PATHS_RESOLVE
 from _role_python_paths_row import ROLE_FILES_CITE_REAL_PYTHON_PATHS
 from _unit_kubeconfig_row import UNITS_REACHING_THE_CLUSTER_SET_KUBECONFIG
 from _vocabulary_row import VOCABULARY_COPIES_IMPORT_THEIR_OWNER
+from _old_pi_name_row import THE_PI_IS_NAMED_DANIEL_PI0
 from _read_only_skill_writes_row import READ_ONLY_REVIEW_SKILLS_WRITE_NO_TRACKED_FILE
 from _review_ledger_glob_row import REVIEW_SKILLS_LIST_LEDGERS_FROM_ANY_USERS_STORE
 from _archived_plan_citations_row import NO_FILE_CITES_A_DELETED_PLAN
@@ -325,6 +326,7 @@ ROWS += (
     BOOT_NETWORK_ONESHOTS_RETRY,
     BYTE_RATE_PANELS_CARRY_A_BYTE_RATE_UNIT,
     CLAUDE_READERS_MATCH_THE_DESKTOP_APP,
+    THE_PI_IS_NAMED_DANIEL_PI0,
 )
 
 _IDS = [row.name for row in ROWS]

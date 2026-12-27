@@ -350,8 +350,6 @@ def _unknown_machines(exprs: dict[str, str]) -> dict[str, list[str]]:
     known = _cluster_hosts() | {
         labels["machine"] for labels in OWNER.values() if "machine" in labels
     }
-    # The Pi's logs change machine when its hostname does, so its rules select both names.
-    known |= {"daniel-pi", "daniel-pi0"}
     return {
         name: sorted(_label_values(expr, "machine") - known)
         for name, expr in exprs.items()
