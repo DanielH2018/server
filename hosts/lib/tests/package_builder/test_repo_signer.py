@@ -162,15 +162,15 @@ def lab(tmp_path, keyhome) -> Lab:
 
 
 def test_a_staged_package_at_the_chosen_commit_is_published_and_signed(lab):
-    lab.stage("homelab-daniel-pi")
+    lab.stage("homelab-daniel-pi0")
     assert lab.signer().main() == 0
     pool = lab.pool
     assert [p.name for p in pool.iterdir()] == [
-        f"homelab-daniel-pi_0.5+g{CHOSEN}_all.deb"
+        f"homelab-daniel-pi0_0.5+g{CHOSEN}_all.deb"
     ]
     for arch in ("amd64", "arm64"):
         index = (lab.suite / "main" / f"binary-{arch}" / "Packages").read_text()
-        assert f"Filename: pool/main/homelab-daniel-pi_0.5+g{CHOSEN}_all.deb" in index
+        assert f"Filename: pool/main/homelab-daniel-pi0_0.5+g{CHOSEN}_all.deb" in index
     assert lab.release()["Suite"] == "homelab"
     assert lab.release()["Architectures"] == "amd64 arm64"
     for signed in ("InRelease", "Release.gpg"):
@@ -182,13 +182,13 @@ def test_a_staged_package_at_the_chosen_commit_is_published_and_signed(lab):
         assert lab.fingerprint in run(*argv).stderr.decode()
     assert os.listdir(lab.staged) == []
     assert lab.prom() == [
-        f'homelab_repo_published_info{{package="homelab-daniel-pi",sha="{CHOSEN}",'
+        f'homelab_repo_published_info{{package="homelab-daniel-pi0",sha="{CHOSEN}",'
         f'version="0.5+g{CHOSEN}"}} 1'
     ]
 
 
 def test_the_release_is_valid_for_seven_days_from_its_date(lab):
-    lab.stage("homelab-daniel-pi")
+    lab.stage("homelab-daniel-pi0")
     assert lab.signer().main() == 0
     fields = lab.release()
     date = email.utils.parsedate_to_datetime(fields["Date"])
@@ -198,7 +198,7 @@ def test_the_release_is_valid_for_seven_days_from_its_date(lab):
 
 def test_every_published_file_is_world_readable(lab):
     # homelab-apt-repo.service is a DynamicUser: it reads the tree through the other bits.
-    lab.stage("homelab-daniel-pi")
+    lab.stage("homelab-daniel-pi0")
     assert lab.signer().main() == 0
     repo = lab.signer_dir / "repo"
     seen = 0
@@ -222,7 +222,7 @@ def test_every_published_file_is_world_readable(lab):
         ),
         pytest.param(
             lambda lab: lab.deb(
-                "homelab-daniel-pi", f"0.5+g{CHOSEN}", name="again.deb"
+                "homelab-daniel-pi0", f"0.5+g{CHOSEN}", name="again.deb"
             ),
             id="same-package-and-architecture-twice",
         ),
@@ -255,7 +255,7 @@ def test_every_published_file_is_world_readable(lab):
 )
 def test_a_staged_set_the_rule_refuses_publishes_nothing(lab, stage):
     # fact: hosts/components/builder/CLAUDE.md#Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
-    lab.stage("homelab-daniel-pi")
+    lab.stage("homelab-daniel-pi0")
     stage(lab)
     assert lab.signer().main() == 1
     assert not (lab.signer_dir / "repo" / "dists").exists(), "it published"
@@ -284,7 +284,7 @@ def test_one_package_staged_for_two_architectures_is_published_for_each(lab):
 
 
 def test_a_symlinked_entry_is_recorded_without_its_target(lab):
-    lab.stage("homelab-daniel-pi")
+    lab.stage("homelab-daniel-pi0")
     (lab.staged / "homelab-x_1_all.deb").symlink_to(
         lab.signer_dir / "gnupg" / "pubring.kbx"
     )
@@ -296,12 +296,12 @@ def test_a_symlinked_entry_is_recorded_without_its_target(lab):
 
 def test_a_hold_leaves_staged_alone_and_publishes_nothing(lab):
     # fact: hosts/components/builder/CLAUDE.md#Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
-    lab.stage("homelab-daniel-pi")
+    lab.stage("homelab-daniel-pi0")
     lab.hold.touch()
     assert lab.signer().main() == 0
     assert sorted(os.listdir(lab.staged)) == [
         "chosen",
-        f"homelab-daniel-pi_0.5+g{CHOSEN}_all.deb",
+        f"homelab-daniel-pi0_0.5+g{CHOSEN}_all.deb",
     ]
     assert not (lab.signer_dir / "repo" / "dists").exists()
     # Releasing the hold publishes the set at the next run.
@@ -313,7 +313,7 @@ def test_a_hold_leaves_staged_alone_and_publishes_nothing(lab):
 def test_a_release_25_hours_old_is_re_signed_and_one_an_hour_old_is_not(lab):
     # apt-ftparchive dates the Release from the real clock and the signer reads the test's, so each
     # clock is set relative to that Date.
-    lab.stage("homelab-daniel-pi")
+    lab.stage("homelab-daniel-pi0")
     assert lab.signer().main() == 0
     first = os.readlink(lab.signer_dir / "repo" / "dists")
     published = email.utils.parsedate_to_datetime(lab.release()["Date"]).timestamp()
@@ -330,10 +330,10 @@ def test_a_release_25_hours_old_is_re_signed_and_one_an_hour_old_is_not(lab):
 
 def test_a_hold_still_re_signs_a_stale_release(lab):
     # The hold stops publishing, never the re-sign: Valid-Until would otherwise lapse on every host.
-    lab.stage("homelab-daniel-pi")
+    lab.stage("homelab-daniel-pi0")
     assert lab.signer().main() == 0
     first = os.readlink(lab.signer_dir / "repo" / "dists")
-    lab.stage("homelab-daniel-pi", count=6)
+    lab.stage("homelab-daniel-pi0", count=6)
     lab.hold.touch()
     published = email.utils.parsedate_to_datetime(lab.release()["Date"]).timestamp()
     lab.clock = published + 25 * 3600
@@ -347,7 +347,7 @@ def test_a_hold_still_re_signs_a_stale_release(lab):
 
 
 def test_a_new_signing_key_re_signs_a_fresh_release(lab):
-    lab.stage("homelab-daniel-pi")
+    lab.stage("homelab-daniel-pi0")
     assert lab.signer().main() == 0
     state = lab.signer_dir / "state.json"
     recorded = json.loads(state.read_text())
@@ -360,12 +360,12 @@ def test_a_new_signing_key_re_signs_a_fresh_release(lab):
 
 
 def test_the_metric_keeps_every_package_a_later_run_did_not_restage(lab):
-    lab.stage("homelab-daniel-pi", "homelab-updater", count=5)
+    lab.stage("homelab-daniel-pi0", "homelab-updater", count=5)
     assert lab.signer().main() == 0
-    lab.stage("homelab-daniel-pi", sha=OTHER, count=6)
+    lab.stage("homelab-daniel-pi0", sha=OTHER, count=6)
     assert lab.signer().main() == 0
     assert lab.prom() == [
-        f'homelab_repo_published_info{{package="homelab-daniel-pi",sha="{OTHER}",'
+        f'homelab_repo_published_info{{package="homelab-daniel-pi0",sha="{OTHER}",'
         f'version="0.6+g{OTHER}"}} 1',
         f'homelab_repo_published_info{{package="homelab-updater",sha="{CHOSEN}",'
         f'version="0.5+g{CHOSEN}"}} 1',
@@ -374,7 +374,7 @@ def test_the_metric_keeps_every_package_a_later_run_did_not_restage(lab):
 
 def test_a_missing_fingerprint_pages_once_then_stays_quiet(lab):
     (lab.etc / "archive-key.fpr").unlink()
-    lab.stage("homelab-daniel-pi")
+    lab.stage("homelab-daniel-pi0")
     assert lab.signer().main() == 1
     assert lab.signer().main() == 0
     assert "chosen" in os.listdir(lab.staged), (
@@ -383,15 +383,15 @@ def test_a_missing_fingerprint_pages_once_then_stays_quiet(lab):
 
 
 def test_a_failed_publish_never_rides_along_on_a_later_held_re_sign(lab):
-    lab.stage("homelab-daniel-pi")
+    lab.stage("homelab-daniel-pi0")
     assert lab.signer().main() == 0
-    lab.stage("homelab-daniel-pi", count=6)
+    lab.stage("homelab-daniel-pi0", count=6)
     # gpg cannot sign with a key the home does not hold, so this publish fails at `sign`.
     (lab.etc / "archive-key.fpr").write_text("F" * 40 + "\n")
     assert lab.signer().main() == 1
     pool = lab.pool
     assert [p.name for p in pool.iterdir()] == [
-        f"homelab-daniel-pi_0.5+g{CHOSEN}_all.deb"
+        f"homelab-daniel-pi0_0.5+g{CHOSEN}_all.deb"
     ]
     # A held re-sign once the key is back indexes the pool as it then is.
     (lab.etc / "archive-key.fpr").write_text(lab.fingerprint + "\n")
@@ -409,7 +409,7 @@ def test_a_failed_publish_never_rides_along_on_a_later_held_re_sign(lab):
 def test_a_staged_directory_replaced_by_a_symlink_touches_nothing(lab, target):
     # The builder owns staged/'s parent, so it can swap staged/ for a link into the signer's tree;
     # followed, a refusal would empty what it names.
-    lab.stage("homelab-daniel-pi")
+    lab.stage("homelab-daniel-pi0")
     assert lab.signer().main() == 0
     linked = lab.signer_dir / target
     before = sorted(p.relative_to(lab.signer_dir) for p in linked.rglob("*"))
@@ -426,7 +426,7 @@ def test_a_staged_directory_replaced_by_a_symlink_touches_nothing(lab, target):
 
 
 def test_a_failure_after_the_index_goes_live_keeps_the_pool_it_lists(lab):
-    lab.stage("homelab-daniel-pi")
+    lab.stage("homelab-daniel-pi0")
     signer = lab.signer()
 
     def full_disk(suite):
@@ -435,7 +435,7 @@ def test_a_failure_after_the_index_goes_live_keeps_the_pool_it_lists(lab):
     signer.write_prom = full_disk
     assert signer.main() == 1
     index = (lab.suite / "main" / "binary-amd64" / "Packages").read_text()
-    name = f"homelab-daniel-pi_0.5+g{CHOSEN}_all.deb"
+    name = f"homelab-daniel-pi0_0.5+g{CHOSEN}_all.deb"
     assert f"Filename: pool/main/{name}" in index
     assert (lab.pool / name).is_file()
 
@@ -446,7 +446,7 @@ def test_a_failure_after_the_index_goes_live_keeps_the_pool_it_lists(lab):
 @pytest.fixture
 def primed(lab) -> Lab:
     """A lab with two published packages and the cache that publish wrote."""
-    lab.stage("homelab-daniel-pi", "homelab-updater")
+    lab.stage("homelab-daniel-pi0", "homelab-updater")
     assert lab.signer().main() == 0
     assert lab.cache.is_file()
     return lab
@@ -474,7 +474,7 @@ def _make_directory(cache: Path) -> None:
 )
 def test_a_damaged_cache_never_reaches_the_index(primed, damage):
     damage(primed.cache)
-    primed.stage("homelab-daniel-pi", count=6)
+    primed.stage("homelab-daniel-pi0", count=6)
     assert primed.signer().main() == 0
     assert primed.indexes() == primed.uncached_indexes()
 
@@ -485,7 +485,7 @@ def test_a_cached_run_that_fails_falls_back_to_an_uncached_one(primed):
             raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
         return subprocess.run(argv, **kwargs)
 
-    primed.stage("homelab-daniel-pi", count=6)
+    primed.stage("homelab-daniel-pi0", count=6)
     signer = primed.signer()
     signer.run = hang_on_the_cache
     assert signer.main() == 0

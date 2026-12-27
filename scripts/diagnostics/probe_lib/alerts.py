@@ -302,9 +302,9 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
     flag(
         parser,
         "--pi",
-        "scope to alerts attributable to daniel-pi: a `job` among the Pi's scrape jobs in "
+        "scope to alerts attributable to daniel-pi0: a `job` among the Pi's scrape jobs in "
         "observability's prometheus.yml.j2 (the k8s_pi_client_ip targets), or "
-        "`service=daniel-pi`",
+        "`service=daniel-pi0`",
     )
     parser.add_argument(
         "--gap-min",

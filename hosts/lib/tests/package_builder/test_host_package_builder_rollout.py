@@ -1,7 +1,7 @@
 """The builder's staged-rollout gate: the canary's package first, the others after it reports.
 
 The render writes `packages/homelab-updater` and one `hosts/<host>` package per host
-file in the commit, so a commit that edits `daniel-pi` changes only the Pi's package. Prometheus
+file in the commit, so a commit that edits `daniel-pi0` changes only the Pi's package. Prometheus
 is a stub keyed by the PromQL's metric and host, and it can refuse an address. Each refusal case
 is paired with the case that lets the other host's package build.
 
@@ -35,7 +35,7 @@ class HostsBuilder(FixtureBuilder):
     def render(self, tree: Path, out: Path) -> None:
         super().render(tree, out)
         (out / "packages" / "homelab-updater" / "root" / "tree.txt").write_text("fixed")
-        for host in ("daniel-pi", "daniel-server", "daniel-box"):
+        for host in ("daniel-pi0", "daniel-server", "daniel-box"):
             if (tree / host).is_file():
                 package = out / "hosts" / host
                 (package / "root").mkdir(parents=True)
@@ -118,7 +118,7 @@ def debs(state: Path) -> list[str]:
 def opened(lab):
     """A lab whose first run changed the Pi's and the server's packages: the server's gate is open."""
     origin, state, etc, _ = lab
-    edit(origin, "daniel-pi", "pi 1")
+    edit(origin, "daniel-pi0", "pi 1")
     v = edit(origin, "daniel-server", "server 1")
     prom = Prom()
     run(lab, prom)
@@ -135,7 +135,7 @@ def test_two_changed_host_packages_stage_the_canary_and_the_shared_one(opened):
         "packages/homelab-updater",
     ]
     assert json.loads((state / "state.json").read_text())["deferred"] == [
-        "hosts/daniel-pi"
+        "hosts/daniel-pi0"
     ]
     reason, sha, since = metric(state)
     assert (reason, sha) == ("canary", v[:12])
@@ -148,7 +148,7 @@ def test_the_canary_reporting_at_the_gate_s_version_builds_the_deferred_package(
     lab, prom, v, state, _ = opened
     prom.applied["daniel-server"], prom.reconcile["daniel-server"] = v[:12], 1
     run(lab, prom)
-    assert debs(state) == ["homelab-daniel-pi"]
+    assert debs(state) == ["homelab-daniel-pi0"]
     # The deferred package names the commit that staged/chosen names, as the signer requires.
     assert (state / "staged" / "chosen").read_text() == v[:12] + "\n"
     assert metric(state)[0] == "ok"
@@ -173,7 +173,7 @@ def test_a_canary_at_a_descendant_closes_the_gate(opened):
     prom.applied["daniel-server"], prom.reconcile["daniel-server"] = newer[:12], 1
     # The tip moved, so this run builds the new commit and every package still owed.
     run(lab, prom)
-    assert "homelab-daniel-pi" in debs(state)
+    assert "homelab-daniel-pi0" in debs(state)
 
 
 def test_a_gate_closing_behind_a_pending_commit_builds_the_deferred_package_at_the_last_build(
@@ -183,7 +183,7 @@ def test_a_gate_closing_behind_a_pending_commit_builds_the_deferred_package_at_t
     newer = edit(lab[0], "daniel-box", "box 1")
     prom.applied["daniel-server"], prom.reconcile["daniel-server"] = v[:12], 1
     run(lab, prom, pending=newer)
-    assert debs(state) == ["homelab-daniel-pi"]
+    assert debs(state) == ["homelab-daniel-pi0"]
     assert (state / "staged" / "chosen").read_text() == v[:12] + "\n"
     assert json.loads((state / "state.json").read_text())["deferred"] == []
 
@@ -230,7 +230,7 @@ def test_a_release_file_naming_the_gate_s_commit_closes_it(opened):
     lab, prom, v, state, etc = opened
     (etc / "release").write_text(v + "\n")
     run(lab, prom)
-    assert debs(state) == ["homelab-daniel-pi"]
+    assert debs(state) == ["homelab-daniel-pi0"]
     assert prom.asked == [], "the override closes the gate before Prometheus is asked"
 
 
@@ -246,7 +246,7 @@ def test_a_newer_canary_version_moves_the_gate(opened):
 def test_after_daniel_server_reports_the_pi_and_box_stage_together(lab):
     """One canary per commit: the Pi is never a second canary that holds daniel-box."""
     origin, state, _, _ = lab
-    edit(origin, "daniel-pi", "pi 1")
+    edit(origin, "daniel-pi0", "pi 1")
     edit(origin, "daniel-server", "server 1")
     published = edit(origin, "daniel-box", "box 1")
     prom = Prom()
@@ -254,8 +254,8 @@ def test_after_daniel_server_reports_the_pi_and_box_stage_together(lab):
     sign(state)
     saved = json.loads((state / "state.json").read_text())
     assert saved["gate"] == {"host": "daniel-server", "sha": published}
-    assert saved["deferred"] == ["hosts/daniel-box", "hosts/daniel-pi"]
+    assert saved["deferred"] == ["hosts/daniel-box", "hosts/daniel-pi0"]
     prom.applied["daniel-server"], prom.reconcile["daniel-server"] = published[:12], 1
     run(lab, prom)
-    assert debs(state) == ["homelab-daniel-box", "homelab-daniel-pi"]
+    assert debs(state) == ["homelab-daniel-box", "homelab-daniel-pi0"]
     assert not json.loads((state / "state.json").read_text())["gate"]

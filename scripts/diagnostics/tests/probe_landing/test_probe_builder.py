@@ -22,12 +22,12 @@ homelab_builder_unbuilt_since_timestamp_seconds{{reason="{reason}",sha="4a1f8caa
 REPO_PROM = """\
 # TYPE homelab_repo_published_info gauge
 homelab_repo_published_info{package="homelab-daniel-box",sha="341de76568f3",version="0.6267+g341de76568f3"} 1
-homelab_repo_published_info{package="homelab-daniel-pi",sha="382df818e145",version="0.6283+g382df818e145"} 1
+homelab_repo_published_info{package="homelab-daniel-pi0",sha="382df818e145",version="0.6283+g382df818e145"} 1
 """
 ENTRIES = [
     [1792893422.0, 3, "f1", "systemd", "Failed to start homelab-builder.service - Homelab"],
     [1792893422.0, 3, "f1", "systemd", "homelab-builder.service: Failed with result 'exit-code'."],
-    [1792958780.0, 5, "r1", "env", "homelab-builder: staged hosts/daniel-pi at 0.6283+g382df818e145"],
+    [1792958780.0, 5, "r1", "env", "homelab-builder: staged hosts/daniel-pi0 at 0.6283+g382df818e145"],
     [1792959001.0, 5, "r2", "env", "homelab-builder: 4a1f8caa904c changes no package"],
 ]  # fmt: skip
 
@@ -57,8 +57,8 @@ def test_a_caught_up_builder_is_publishing():
     text, code = _report(_doc())
     assert code == PROBE_OK
     assert "reason=ok at 4a1f8caa904c, caught up" in text
-    assert "homelab-daniel-pi       0.6283+g382df818e145" in text
-    assert "hosts/daniel-pi at 0.6283+g382df818e145" in text
+    assert "homelab-daniel-pi0      0.6283+g382df818e145" in text
+    assert "hosts/daniel-pi0 at 0.6283+g382df818e145" in text
     assert text.endswith("verdict: publishing")
 
 
@@ -118,7 +118,7 @@ def _series(host, version=None, ok="1"):
 
 def test_each_host_reads_current_or_behind_against_its_published_package():
     hosts = _series("daniel-box", "0.6267+g341de76568f3") + _series(
-        "daniel-pi", "0.6200+g000000000000", ok="0"
+        "daniel-pi0", "0.6200+g000000000000", ok="0"
     )
     text, code = builder.report(
         _doc(), now=NOW, last=5, deadline_s=DEADLINE, hosts=hosts
@@ -126,7 +126,7 @@ def test_each_host_reads_current_or_behind_against_its_published_package():
     assert code == PROBE_OK
     lines = text.splitlines()
     box = next(line for line in lines if line.startswith("  daniel-box "))
-    pi = next(line for line in lines if line.startswith("  daniel-pi "))
+    pi = next(line for line in lines if line.startswith("  daniel-pi0 "))
     assert "reconcile_ok 1" in box and box.endswith("current")
     assert "reconcile_ok 0" in pi and pi.endswith("behind 0.6283+g382df818e145")
 

@@ -129,7 +129,7 @@ def leads_with_subject(title: str, gap: Gap) -> bool:
 def rules_on(title: str, gap: Gap) -> bool:
     """Whether a ruling's title covers this gap: it names the subject or the subject's scope.
 
-    `issues` are register search hits, which match the body too, so a ruling such as "daniel-pi
+    `issues` are register search hits, which match the body too, so a ruling such as "daniel-pi0
     runs saturated" that names `PiLoadHigh` only in its body still reaches here.
     """
     if names_subject(title, gap):

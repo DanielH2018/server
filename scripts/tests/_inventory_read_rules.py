@@ -3,7 +3,7 @@
 ADR-0042 moves the inventory's files (`docs/adr/background/variable-layout-migration.md`), so a module that
 opens one by path breaks at the move and reads nothing after it. A read is a call that takes an
 inventory path, or a path under it, as its receiver or an argument: `load_yaml(ESTATE_VARS)`,
-`HOST_VARS.glob("*.yml")`, `vars_of(HOST_VARS / "daniel-pi" / "vars.yml")`. A call that only names the path,
+`HOST_VARS.glob("*.yml")`, `vars_of(HOST_VARS / "daniel-pi0" / "vars.yml")`. A call that only names the path,
 such as `relative_to` or `shutil.copytree`, is not a read. The path resolves through
 `_inventory_path_rules`, so a name a module binds to `REPO / "k8s" / "vars.yml"` counts
 as the constant does.

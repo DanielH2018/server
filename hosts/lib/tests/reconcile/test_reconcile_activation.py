@@ -103,7 +103,7 @@ def test_a_reboot_action_marks_the_host_reboot_pending_and_the_metric_says_so(no
 
     assert (node.root / "run/homelab/reboot-pending").exists()
     assert verbs(node) == [], "a reboot-class change changes nothing live"
-    assert 'homelab_host_reboot_pending{host="daniel-pi"} 1' in metrics(node)
+    assert 'homelab_host_reboot_pending{host="daniel-pi0"} 1' in metrics(node)
 
 
 def test_a_later_reboot_class_change_keeps_the_time_the_reboot_was_first_owed(node):
@@ -118,7 +118,7 @@ def test_a_later_reboot_class_change_keeps_the_time_the_reboot_was_first_owed(no
     settled(node)
 
     assert (
-        'homelab_host_reboot_pending_since_seconds{host="daniel-pi"} 1000000'
+        'homelab_host_reboot_pending_since_seconds{host="daniel-pi0"} 1000000'
         in metrics(node)
     )
 
@@ -141,7 +141,7 @@ def test_the_boot_metrics_run_reads_zero_once_the_boot_cleared_the_flag_and_acts
     result = node.run("--metrics")
 
     assert result.returncode == 0, result.stderr
-    assert metrics(node) == ('homelab_host_reboot_pending{host="daniel-pi"} 0\n')
+    assert metrics(node) == ('homelab_host_reboot_pending{host="daniel-pi0"} 0\n')
     assert node.applied_path.read_text() == record
     assert verbs(node) == []
 
@@ -155,7 +155,7 @@ def test_a_manual_action_marks_the_unit_pending_until_it_restarts(node):
     assert verbs(node) == []
     assert node.applied()["pending"] == {"app.service": "inv0"}
     assert (
-        'homelab_host_activation_pending{host="daniel-pi",unit="app.service"} 1'
+        'homelab_host_activation_pending{host="daniel-pi0",unit="app.service"} 1'
         in metrics(node)
     )
 

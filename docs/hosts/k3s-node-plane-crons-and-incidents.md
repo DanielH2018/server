@@ -331,7 +331,7 @@ On daniel-box, also check that a LAN client reaches the Traefik VIP. Without the
 client's cached hardware address can take minutes to expire. With it, allow one minute.
 
 To check that WiFi is silent with the cable in, compare each neighbour entry with
-`cat /sys/class/net/eno1/address` on daniel-box. On daniel-pi, on daniel-server and on a WiFi
+`cat /sys/class/net/eno1/address` on daniel-box. On daniel-pi0, on daniel-server and on a WiFi
 client, clear the entry, open a connection, then read `ip neigh show` (`arp -a` on Windows) for
 10.0.0.215, the Traefik VIP and the Pi-hole VIP. On daniel-box, `journalctl -t wifi-standby` has no
 line from the last few minutes, and `ip route get 10.0.0.1` names `eno1`.

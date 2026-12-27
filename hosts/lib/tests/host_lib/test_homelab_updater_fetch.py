@@ -21,7 +21,7 @@ from _updater_host import EARLIER, V1, V2, Host
     [
         (None, True),
         ({"homelab-updater": [V1]}, True),
-        ({"homelab-updater": [V1], "homelab-daniel-pi": [V1]}, False),
+        ({"homelab-updater": [V1], "homelab-daniel-pi0": [V1]}, False),
     ],
     ids=["no-list", "no-host-stanza", "both-stanzas"],
 )
@@ -38,7 +38,7 @@ def test_a_list_without_both_packages_exits_non_zero_and_writes_nothing(
     assert ["apt-get", "indextargets"] == host.calls("apt-get")[1][:2]
     assert "--error-on=any" in host.calls("apt-get")[0]
     assert (
-        "names no homelab-updater or no homelab-daniel-pi" in result.stderr
+        "names no homelab-updater or no homelab-daniel-pi0" in result.stderr
     ) is fails
     assert host.prom.exists() is not fails
     assert (host.last_success.read_text().strip() == EARLIER) is fails
@@ -80,7 +80,7 @@ def _full_updates(host: Host) -> int:
             0,
         ),
         ("E: Sub-process /usr/bin/dpkg returned an error code (1)", 0),
-        ("homelab-daniel-pi : Depends: tree but it is not installable", 1),
+        ("homelab-daniel-pi0 : Depends: tree but it is not installable", 1),
         (
             "E: Failed to fetch http://ports.ubuntu.com/pool/main/t/tree/tree.deb  404",
             1,
@@ -146,7 +146,7 @@ def test_a_dependency_failure_retries_over_every_source_before_a_full_update(hos
     host.publish(V2)
     host.state["install_failures"] = 1
     host.state["install_output"] = (
-        "homelab-daniel-pi : Depends: tree but it is not installable"
+        "homelab-daniel-pi0 : Depends: tree but it is not installable"
     )
 
     assert host.run().returncode == 0
@@ -200,7 +200,7 @@ def test_a_package_dpkg_audit_lists_is_configured_and_reconciled(host):
             "dpkg: error: dpkg frontend lock was locked by another process with pid 7\n",
             75,
         ),
-        ("dpkg: error processing package homelab-daniel-pi (--configure)\n", 1),
+        ("dpkg: error processing package homelab-daniel-pi0 (--configure)\n", 1),
     ],
 )
 def test_a_held_frontend_lock_exits_75_and_writes_nothing(host, output, code):
@@ -228,8 +228,8 @@ def _compares(host: Host) -> int:
 def test_the_highest_of_many_published_versions_costs_a_handful_of_dpkg_compares(
     host,
 ):
-    host.state["installed"]["homelab-daniel-pi"] = ["ii ", "0.149+g000000000095"]
-    host.state["repo"] = {"homelab-updater": MANY, "homelab-daniel-pi": MANY}
+    host.state["installed"]["homelab-daniel-pi0"] = ["ii ", "0.149+g000000000095"]
+    host.state["repo"] = {"homelab-updater": MANY, "homelab-daniel-pi0": MANY}
 
     result = host.run()
 

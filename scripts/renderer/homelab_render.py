@@ -55,7 +55,7 @@ Run: uv run python scripts/renderer/homelab_render.py cluster --out /tmp/r2-rend
      uv run python scripts/renderer/shadow_diff.py stubs --out /tmp/r1-stubs.yml
      uv run python scripts/renderer/homelab_render.py cluster --out /tmp/r1-render \\
          --secret-stubs /tmp/r1-stubs.yml
-     uv run python scripts/renderer/homelab_render.py host --host daniel-pi --out /tmp/h
+     uv run python scripts/renderer/homelab_render.py host --host daniel-pi0 --out /tmp/h
      uv run pytest scripts/renderer/tests
 """
 

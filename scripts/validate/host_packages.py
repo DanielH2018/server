@@ -37,7 +37,7 @@ render `diff` sees. It checks three arms in order and stops at the first that fi
   * a CI job in `CASE_JOBS` parses differently at BASE than in the working tree. Those jobs
     build what the cases read and invoke them. The comparison is of the parsed YAML, so an
     edit to a comment alone does not count.
-  * the cases' fixture `homelab-daniel-pi` renders differently in BASE_TREE than in the
+  * the cases' fixture `homelab-daniel-pi0` renders differently in BASE_TREE than in the
     working tree, each with the renderer and the fixture that tree holds. The fixture
     exercises renderer paths no real host package does yet, such as a drop-in and a dropped
     unit, so a renderer change can alter the fixture and no real render.

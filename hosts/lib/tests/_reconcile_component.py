@@ -1,7 +1,7 @@
 """The `reconcile` component rendered as a host package, the way every host package ships it.
 
 This renders a fixture host package that lists the component alone, so the tests judge the
-component rather than whatever else `hosts/daniel-pi/package.yml` ships. It renders through
+component rather than whatever else `hosts/daniel-pi0/package.yml` ships. It renders through
 `render_host`, the function `homelab-render host` calls, because the component ships an enable
 link and a shared package refuses one. The fixture tree links the repo's real component and
 `hosts/lib/`, and the renderer resolves those links before its containment checks, so the
@@ -13,7 +13,7 @@ from pathlib import Path
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
-HOST = "daniel-pi"
+HOST = "daniel-pi0"
 
 
 def render_reconcile(root: Path) -> host_mode.Package:

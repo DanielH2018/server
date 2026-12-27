@@ -12,7 +12,7 @@ from validate.validate_lib.host_specs import load_component, load_nfpm, load_pac
 
 HOSTS = REPO / "hosts"
 KNOWN_PACKAGES = frozenset(
-    {"daniel-box", "daniel-pi", "daniel-server", "homelab-updater"}
+    {"daniel-box", "daniel-pi0", "daniel-server", "homelab-updater"}
 )
 
 

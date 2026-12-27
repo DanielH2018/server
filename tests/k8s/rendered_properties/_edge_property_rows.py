@@ -170,7 +170,7 @@ def _host_ip(host: str) -> str:
 
 # IngressRoute to the host its ClientIP match admits.
 _ADMITTED_HOST = {
-    "loki-homelab-push-monitoring": "daniel-pi",
+    "loki-homelab-push-monitoring": "daniel-pi0",
     "loki-homelab-monitoring": "daniel-server",
 }
 
@@ -422,7 +422,7 @@ EDGE_PROPERTIES = (
         select=_hostvars_addresses,
         offence=_hostvars_address_offence,
         red=("loki-homelab", _admitting("None")),
-        green=("loki-homelab", _admitting(_host_ip("daniel-pi"))),
+        green=("loki-homelab", _admitting(_host_ip("daniel-pi0"))),
         more_red=(("deploy-ui", _host_slice("None")),),
         more_green=(("deploy-ui", _host_slice(_host_ip("daniel-box"))),),
         must_find=frozenset(_ADMITTED_HOST) | {"deploy-ui-host", "tft-dev-host"},

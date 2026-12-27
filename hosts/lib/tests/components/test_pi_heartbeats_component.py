@@ -21,7 +21,7 @@ LIB = "/usr/lib/homelab"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi")
+    return host_mode.render_host("daniel-pi0")
 
 
 def _text(package: host_mode.Package, dst: str) -> str:
@@ -38,7 +38,7 @@ def test_the_component_ships_its_units_and_links_its_timers(package):
 
 
 def test_each_service_runs_its_script_as_sys_user(package):
-    user = render_context(None, "daniel-pi", inventory=REPO_INVENTORY)["sys_user"]
+    user = render_context(None, "daniel-pi0", inventory=REPO_INVENTORY)["sys_user"]
     for service, script in (
         ("homelab-pi-sd-health.service", "pi-sd-health"),
         ("homelab-pi-gz-integrity.service", "pi-gz-integrity"),

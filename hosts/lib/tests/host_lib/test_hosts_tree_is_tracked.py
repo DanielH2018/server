@@ -18,8 +18,8 @@ def _ignored(path: str) -> bool:
 
 
 def test_a_path_under_hosts_is_clean():
-    assert not _ignored("hosts/daniel-pi/package.yml")
+    assert not _ignored("hosts/daniel-pi0/package.yml")
 
 
 def test_a_root_path_the_gitignore_does_not_admit_is_flagged():
-    assert _ignored("no-such-root/daniel-pi/package.yml")
+    assert _ignored("no-such-root/daniel-pi0/package.yml")

@@ -80,14 +80,14 @@ def _selected_jobs(expr: str) -> set[str]:
 
 def _pi_forwarder_config() -> str:
     """The config the Pi installs, from the rendered package, not the template."""
-    package = host_mode.render_host("daniel-pi")
+    package = host_mode.render_host("daniel-pi0")
     return package.files["/usr/lib/homelab/homelab-log-forwarder.conf"][0].decode()
 
 
 def _shipper_configs() -> dict[str, str]:
     return {
         "loki-homelab": render_role_template("loki-homelab", "config/config.alloy.j2"),
-        "daniel-pi": _pi_forwarder_config(),
+        "daniel-pi0": _pi_forwarder_config(),
     }
 
 
@@ -179,7 +179,7 @@ def _unknown_jobs(consumers: dict[str, str]) -> dict[str, list[str]]:
     }
 
 
-@pytest.mark.parametrize("name", ["loki-homelab", "daniel-pi"])
+@pytest.mark.parametrize("name", ["loki-homelab", "daniel-pi0"])
 def test_each_shipper_emits_only_owner_values(name):
     emitted = _emitted_jobs(_shipper_configs()[name])
     assert emitted, f"{name}: no `job` value parsed, so the config shape changed"
@@ -341,7 +341,7 @@ def _cluster_hosts() -> set[str]:
     return {
         host
         for host in observability["observability_expected_hosts"]
-        if host != "daniel-pi" and "k3s_agent_node_taints" not in host_vars(host)
+        if host != "daniel-pi0" and "k3s_agent_node_taints" not in host_vars(host)
     }
 
 
@@ -362,7 +362,7 @@ def _unknown_machines(exprs: dict[str, str]) -> dict[str, list[str]]:
 def test_loki_rules_name_owner_machines_is_clean():
     exprs = _loki_rule_exprs()
     named = set().union(*(_label_values(e, "machine") for e in exprs.values()))
-    assert "daniel-pi" in named, "no rule names a machine, so this check reads nothing"
+    assert "daniel-pi0" in named, "no rule names a machine, so this check reads nothing"
     assert not _unknown_machines(exprs), (
         "a Loki rule names a machine no shipped stream carries; a `!=` on it excludes "
         "nothing and an `=` on it matches nothing"
@@ -564,7 +564,7 @@ def test_the_security_log_rule_judges_each_log_alone():
 
 
 def test_one_selector_over_both_hosts_is_flagged():
-    expr = 'absent_over_time({job=~"authlog|syslog", machine!="daniel-pi"}[3h])'
+    expr = 'absent_over_time({job=~"authlog|syslog", machine!="daniel-pi0"}[3h])'
     hosts = _cluster_hosts()
     assert _hosts_without_their_own_arm(expr, hosts) == hosts
 

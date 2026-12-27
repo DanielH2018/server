@@ -1,7 +1,7 @@
 """The `host_packages` job's two scans over the named package roots (H4.1c).
 
 `gitleaks dir` and the placeholder check read the head render's `homelab-updater`,
-`homelab-daniel-pi`, `homelab-daniel-server` and `homelab-daniel-box` roots. The gitleaks binary
+`homelab-daniel-pi0`, `homelab-daniel-server` and `homelab-daniel-box` roots. The gitleaks binary
 exists only inside the job, so these cases drive the scan with a stub that honours the contract the job relies on, and the job's `prove-scan`
 step proves the real binary honours it too.
 
@@ -47,7 +47,9 @@ def _render(tmp_path: Path) -> dict[str, Path]:
     """A render holding every named package, with empty roots."""
     return {
         "homelab-updater": _package(tmp_path, "homelab-updater", "packages/u"),
-        "homelab-daniel-pi": _package(tmp_path, "homelab-daniel-pi", "hosts/daniel-pi"),
+        "homelab-daniel-pi0": _package(
+            tmp_path, "homelab-daniel-pi0", "hosts/daniel-pi0"
+        ),
         "homelab-daniel-pi5": _package(
             tmp_path, "homelab-daniel-pi5", "hosts/daniel-pi5"
         ),
@@ -83,9 +85,9 @@ def test_the_real_render_has_every_named_root_and_no_bad_placeholder(tmp_path):
 
 def test_a_missing_named_package_is_flagged_by_name(tmp_path):
     roots = _render(tmp_path)
-    (roots["homelab-daniel-pi"].parent / "nfpm.yaml").write_text("name: renamed\n")
+    (roots["homelab-daniel-pi0"].parent / "nfpm.yaml").write_text("name: renamed\n")
     problems = package_roots.check_placeholders(tmp_path)
-    assert len(problems) == 1 and problems[0].startswith("[FAIL] homelab-daniel-pi:")
+    assert len(problems) == 1 and problems[0].startswith("[FAIL] homelab-daniel-pi0:")
 
 
 def test_a_named_package_without_a_root_is_flagged(tmp_path):
@@ -96,14 +98,14 @@ def test_a_named_package_without_a_root_is_flagged(tmp_path):
 
 
 def test_a_placeholder_the_package_ships_a_file_for_is_clean(tmp_path):
-    root = _render(tmp_path)["homelab-daniel-pi"]
+    root = _render(tmp_path)["homelab-daniel-pi0"]
     _write(root, f"{SOPS_DIR}/values/alpha.sops.env", "alpha=ENC[x]\n")
     _write(root, f"{TEMPLATES}/etc/app.conf", "pw=${alpha} lit=$${beta} cost=$$5\n")
     assert package_roots.placeholder_problems(root) == []
 
 
 def test_a_placeholder_no_file_carries_is_flagged(tmp_path):
-    root = _render(tmp_path)["homelab-daniel-pi"]
+    root = _render(tmp_path)["homelab-daniel-pi0"]
     _write(root, f"{SOPS_DIR}/values/alpha.sops.env", "alpha=ENC[x]\n")
     _write(root, f"{TEMPLATES}/etc/app.conf", "pw=${alpha}\nbad=${no_such_key}\n")
     (problem,) = package_roots.placeholder_problems(root)
@@ -121,9 +123,9 @@ def test_the_scan_passes_roots_the_binary_passes_and_names_one_it_flags(tmp_path
     roots = _render(tmp_path)
     stub = _stub(tmp_path)
     assert package_roots.scan(tmp_path, stub, REPO / ".gitleaks.toml") == []
-    _write(roots["homelab-daniel-pi"], "etc/x.conf", "LEAK\n")
+    _write(roots["homelab-daniel-pi0"], "etc/x.conf", "LEAK\n")
     assert package_roots.scan(tmp_path, stub, REPO / ".gitleaks.toml") == [
-        "[FAIL] homelab-daniel-pi: gitleaks exited 1"
+        "[FAIL] homelab-daniel-pi0: gitleaks exited 1"
     ]
 
 

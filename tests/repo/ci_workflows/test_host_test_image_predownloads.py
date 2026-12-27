@@ -20,7 +20,7 @@ HOSTS = REPO / "hosts"
 DOCKERFILE = HOSTS / "lib" / "tests" / "container" / "Dockerfile"
 # What the cases install: every host's real package, the shared packages and every fixture variant.
 SPECS = (
-    HOSTS / "daniel-pi" / "package.yml",
+    HOSTS / "daniel-pi0" / "package.yml",
     *(HOSTS / node / "package.yml" for node in NODES),
     *sorted((HOSTS / "packages").glob("*/package.yml")),
     *sorted((HOSTS / "lib" / "tests" / "container" / "fixture").glob("*.yml")),

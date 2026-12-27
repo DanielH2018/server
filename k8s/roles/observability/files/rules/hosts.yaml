@@ -236,19 +236,19 @@ groups:
         crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal.
   - alert: HostTemperatureHot
     expr: |
-      node_hwmon_temp_celsius{origin="daniel-pi", chip!~".*nvme_.*"}
+      node_hwmon_temp_celsius{origin="daniel-pi0", chip!~".*nvme_.*"}
       >=
         (
-            (0.9 * ((node_hwmon_temp_max_celsius{origin="daniel-pi"} > 20) <= 150))
+            (0.9 * ((node_hwmon_temp_max_celsius{origin="daniel-pi0"} > 20) <= 150))
           or
-            (0.9 * ((node_hwmon_temp_crit_celsius{origin="daniel-pi"} > 20) <= 150))
+            (0.9 * ((node_hwmon_temp_crit_celsius{origin="daniel-pi0"} > 20) <= 150))
           or
-            (node_hwmon_temp_celsius{origin="daniel-pi"} * 0 + 85)
+            (node_hwmon_temp_celsius{origin="daniel-pi0"} * 0 + 85)
         )
     for: 1h
     labels:
       severity: warning
-      service: daniel-pi
+      service: daniel-pi0
     annotations:
       summary: >-
         {{ $labels.origin }}: {{ $labels.chip }}/{{ $labels.sensor }} is at {{ $value | printf "%.1f"
@@ -358,13 +358,13 @@ groups:
         host.
   - alert: HostTemperatureNotReporting
     expr: |
-      up{job="node-pi", origin="daniel-pi"} == 1
+      up{job="node-pi", origin="daniel-pi0"} == 1
       unless on (origin, instance)
-        node_hwmon_temp_celsius{origin="daniel-pi", chip!~".*nvme_.*"}
+        node_hwmon_temp_celsius{origin="daniel-pi0", chip!~".*nvme_.*"}
     for: 25m
     labels:
       severity: warning
-      service: daniel-pi
+      service: daniel-pi0
     annotations:
       summary: '{{ $labels.origin }}: no hwmon temperature sensors published.'
       description: >-
@@ -541,11 +541,11 @@ groups:
         ACME renewals, etcd and Loki ingestion. Read `timedatectl timesync-status` on the host.
   - alert: HostClockUnsynchronised
     expr: |
-      max by (origin, job, instance) (node_timex_sync_status{job="node-pi", origin="daniel-pi"}) == 0
+      max by (origin, job, instance) (node_timex_sync_status{job="node-pi", origin="daniel-pi0"}) == 0
     for: 15m
     labels:
       severity: warning
-      service: daniel-pi
+      service: daniel-pi0
     annotations:
       summary: '{{ $labels.origin }}: the clock is not in sync.'
       description: >-
@@ -578,12 +578,12 @@ groups:
         ACME renewals, etcd and Loki ingestion. Read `timedatectl timesync-status` on the host.
   - alert: PiUndervoltage
     expr: |
-      max_over_time(node_hwmon_in_lcrit_alarm_volts{origin="daniel-pi"}[1h]) > 0
+      max_over_time(node_hwmon_in_lcrit_alarm_volts{origin="daniel-pi0"}[1h]) > 0
     labels:
       severity: warning
-      service: daniel-pi
+      service: daniel-pi0
     annotations:
-      summary: 'daniel-pi: the firmware reports undervoltage.'
+      summary: 'daniel-pi0: the firmware reports undervoltage.'
       description: >-
         The Raspberry Pi firmware latched its low-critical voltage alarm: the 5V supply fell below its
         critical threshold, which corrupts SD cards and stalls USB devices. Check the power supply and
@@ -602,33 +602,33 @@ groups:
         cable. A clean reading later does not undo the damage.
   - alert: PiMemoryLow
     expr: |
-      node_memory_MemAvailable_bytes{origin="daniel-pi"} < 50 * 1048576
+      node_memory_MemAvailable_bytes{origin="daniel-pi0"} < 50 * 1048576
     labels:
       severity: warning
-      service: daniel-pi
+      service: daniel-pi0
     annotations:
-      summary: 'daniel-pi: {{ $value | humanize1024 }}B of memory available.'
+      summary: 'daniel-pi0: {{ $value | humanize1024 }}B of memory available.'
       description: >-
-        daniel-pi can reclaim under 50 MB of memory, and the 456 MB box thrashes when that runs out. Read
-        `free -m` and `systemd-cgtop -m` on the host.
+        daniel-pi0 can reclaim under 50 MB of memory, and the 456 MB box thrashes when that runs out.
+        Read `free -m` and `systemd-cgtop -m` on the host.
   - alert: PiDiskFull
     expr: |
       max by (origin, job, instance, device) (
         100 * (
             1
           -
-            node_filesystem_avail_bytes{origin="daniel-pi", fstype!="tmpfs"}
+            node_filesystem_avail_bytes{origin="daniel-pi0", fstype!="tmpfs"}
           /
-            node_filesystem_size_bytes{origin="daniel-pi", fstype!="tmpfs"}
+            node_filesystem_size_bytes{origin="daniel-pi0", fstype!="tmpfs"}
         )
       ) > 90
     labels:
       severity: warning
-      service: daniel-pi
+      service: daniel-pi0
     annotations:
-      summary: 'daniel-pi: {{ $labels.device }} is {{ $value | printf "%.0f" }}% full.'
+      summary: 'daniel-pi0: {{ $labels.device }} is {{ $value | printf "%.0f" }}% full.'
       description: >-
-        The filesystem on {{ $labels.device }} of daniel-pi is over 90% full. A filling SD card is the
+        The filesystem on {{ $labels.device }} of daniel-pi0 is over 90% full. A filling SD card is the
         slow Pi death. Read `df -h` on the host.
   - alert: PiDiskFull
     expr: |
@@ -651,14 +651,14 @@ groups:
         slow Pi death. Read `df -h` on the host.
   - alert: PiFilesystemReadOnly
     expr: |
-      node_filesystem_readonly{origin="daniel-pi", mountpoint=~"/|/boot/firmware"} > 0
+      node_filesystem_readonly{origin="daniel-pi0", mountpoint=~"/|/boot/firmware"} > 0
     labels:
       severity: warning
-      service: daniel-pi
+      service: daniel-pi0
     annotations:
-      summary: 'daniel-pi: {{ $labels.mountpoint }} is mounted read-only.'
+      summary: 'daniel-pi0: {{ $labels.mountpoint }} is mounted read-only.'
       description: >-
-        {{ $labels.mountpoint }} on daniel-pi is read-only, which is an SD card remounting itself after
+        {{ $labels.mountpoint }} on daniel-pi0 is read-only, which is an SD card remounting itself after
         an I/O error. Every other arm stays green through it. A reboot does not come back from it.
   - alert: PiFilesystemReadOnly
     expr: |
@@ -674,43 +674,43 @@ groups:
   - alert: PiMetricsMissing
     expr: |
       label_replace(
-        up{job="node-pi", origin="daniel-pi"} == 1
+        up{job="node-pi", origin="daniel-pi0"} == 1
         unless on (origin, instance)
-          node_load5{origin="daniel-pi"},
+          node_load5{origin="daniel-pi0"},
         "arm", "load", "", "")
       or
       label_replace(
-        up{job="node-pi", origin="daniel-pi"} == 1
+        up{job="node-pi", origin="daniel-pi0"} == 1
         unless on (origin, instance)
-          node_memory_MemAvailable_bytes{origin="daniel-pi"},
+          node_memory_MemAvailable_bytes{origin="daniel-pi0"},
         "arm", "memory", "", "")
       or
       label_replace(
-        up{job="node-pi", origin="daniel-pi"} == 1
+        up{job="node-pi", origin="daniel-pi0"} == 1
         unless on (origin, instance)
-          node_filesystem_size_bytes{origin="daniel-pi", fstype!="tmpfs"},
+          node_filesystem_size_bytes{origin="daniel-pi0", fstype!="tmpfs"},
         "arm", "filesystem", "", "")
       or
       label_replace(
-        up{job="node-pi", origin="daniel-pi"} == 1
+        up{job="node-pi", origin="daniel-pi0"} == 1
         unless on (origin, instance)
-          node_filesystem_readonly{origin="daniel-pi", mountpoint=~"/|/boot/firmware"},
+          node_filesystem_readonly{origin="daniel-pi0", mountpoint=~"/|/boot/firmware"},
         "arm", "read-only", "", "")
       or
       label_replace(
-        up{job="node-pi", origin="daniel-pi"} == 1
+        up{job="node-pi", origin="daniel-pi0"} == 1
         unless on (origin, instance)
-          node_timex_sync_status{origin="daniel-pi"},
+          node_timex_sync_status{origin="daniel-pi0"},
         "arm", "clock", "", "")
     for: 10m
     labels:
       severity: warning
-      service: daniel-pi
+      service: daniel-pi0
     annotations:
-      summary: 'daniel-pi: no {{ $labels.arm }} series published.'
+      summary: 'daniel-pi0: no {{ $labels.arm }} series published.'
       description: >-
-        daniel-pi is scraped but its node-exporter publishes no series for the {{ $labels.arm }} arm of
-        the Pi checks, so nothing is watching it. Read the exporter on the host.
+        daniel-pi0 is scraped but its node-exporter publishes no series for the {{ $labels.arm }} arm
+        of the Pi checks, so nothing is watching it. Read the exporter on the host.
   - alert: PiMetricsMissing
     expr: |
       label_replace(
@@ -754,18 +754,18 @@ groups:
   - alert: PiUndervoltageMissing
     expr: |
       label_replace(
-        up{job="node-pi", origin="daniel-pi"} == 1
+        up{job="node-pi", origin="daniel-pi0"} == 1
         unless on (origin, instance)
-          node_hwmon_in_lcrit_alarm_volts{origin="daniel-pi"},
+          node_hwmon_in_lcrit_alarm_volts{origin="daniel-pi0"},
         "arm", "undervoltage", "", "")
     for: 10m
     labels:
       severity: warning
-      service: daniel-pi
+      service: daniel-pi0
     annotations:
-      summary: 'daniel-pi: no undervoltage series published.'
+      summary: 'daniel-pi0: no undervoltage series published.'
       description: >-
-        daniel-pi is scraped but its node-exporter publishes no node_hwmon_in_lcrit_alarm_volts series,
+        daniel-pi0 is scraped but its node-exporter publishes no node_hwmon_in_lcrit_alarm_volts series,
         so PiUndervoltage has nothing to read and a latched undervoltage alarm goes unseen. A renamed
         sensor or a blind hwmon collector is the usual cause. Read the Pi's hwmon collector on the host.
   - alert: PiUndervoltageMissing

@@ -129,7 +129,7 @@ package (verified on daniel-server, where the generic 6.8 kernel already provide
 
 `hosts/bootstrap-host.sh <hostname>` installs the host's packages. `docs/deploy/host-packages.md`
 (*Rebuilding daniel-box*, *Rebuilding daniel-server*) orders the steps for a cluster node, and
-the Pi runbook in `docs/recovery/break-glass.md` does the same for `daniel-pi`.
+the Pi runbook in `docs/recovery/break-glass.md` does the same for `daniel-pi0`.
 
 No playbook deploys a workload. Flux applies every k8s workload once it is bootstrapped; on a
 rebuilt cluster, follow [Bootstrapping Flux on a rebuilt

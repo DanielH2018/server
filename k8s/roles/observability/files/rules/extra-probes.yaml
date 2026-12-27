@@ -53,7 +53,7 @@ groups:
             and log in the homelab namespace.
       # This family's zero-series alert. A job dropped from prometheus.yml leaves every rule
       # above evaluating to nothing, and no other check watches these jobs.
-      # DECIDED: no 2-minute alert for daniel-pi's own scrape. A Pi that stays down pages through
+      # DECIDED: no 2-minute alert for daniel-pi0's own scrape. A Pi that stays down pages through
       # ScrapeTargetDown{job="node-pi"} in scrape-targets.yaml.
       - alert: ExtraProbesMissing
         expr: absent(up{job="blackbox-extra"})

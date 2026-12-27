@@ -11,7 +11,7 @@ evaluation_interval: 1m
 tests:
   # HostDiskFull. box / is 95% full and server /boot/efi 92%, so both fire with their own
   # mountpoint and host service. Server / sits exactly at 90%, which is not over the limit.
-  # box /boot is half full. daniel-pi at 99% is the Pi disk rule's, so no rule here matches it.
+  # box /boot is half full. daniel-pi0 at 99% is the Pi disk rule's, so no rule here matches it.
   - interval: 1m
     input_series:
       - series: 'node_filesystem_avail_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -30,9 +30,9 @@ tests:
         values: '10x10'
       - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-server", job="node", origin="daniel-server"}'
         values: '100x10'
-      - series: 'node_filesystem_avail_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_filesystem_avail_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x10'
-      - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '100x10'
     alert_rule_test:
       - alertname: HostDiskFull
@@ -397,7 +397,7 @@ tests:
   #   is ignored and crit sets a 78.2 limit that 80 exceeds.
   # - server acpi has no declaration: 86 fires against the raw 85, and 80 would have fired
   #   against a ratioed fallback (76.5) but does not.
-  # - daniel-pi's thermal zone temp1 at 86 fires against the fallback and temp0 at 84 does not.
+  # - daniel-pi0's thermal zone temp1 at 86 fires against the fallback and temp0 at 84 does not.
   - interval: 1m
     input_series:
       - series: 'node_hwmon_temp_celsius{chip="pci0000:00_0000:00:18_3", sensor="temp1", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -442,9 +442,9 @@ tests:
         values: '86x70'
       - series: 'node_hwmon_temp_celsius{chip="acpi", sensor="temp2", instance="daniel-server", job="node", origin="daniel-server"}'
         values: '80x70'
-      - series: 'node_hwmon_temp_celsius{chip="thermal_thermal_zone0", sensor="temp1", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_hwmon_temp_celsius{chip="thermal_thermal_zone0", sensor="temp1", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '86x70'
-      - series: 'node_hwmon_temp_celsius{chip="thermal_thermal_zone0", sensor="temp0", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_hwmon_temp_celsius{chip="thermal_thermal_zone0", sensor="temp0", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '84x70'
     alert_rule_test:
       - alertname: HostTemperatureHot
@@ -510,15 +510,15 @@ tests:
               description: "daniel-server sensor acpi/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal."
           - exp_labels:
               chip: thermal_thermal_zone0
-              instance: daniel-pi
+              instance: daniel-pi0
               job: node-pi
-              origin: daniel-pi
+              origin: daniel-pi0
               sensor: temp1
-              service: daniel-pi
+              service: daniel-pi0
               severity: warning
             exp_annotations:
-              summary: 'daniel-pi: thermal_thermal_zone0/temp1 is at 86.0C.'
-              description: "daniel-pi sensor thermal_thermal_zone0/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal."
+              summary: 'daniel-pi0: thermal_thermal_zone0/temp1 is at 86.0C.'
+              description: "daniel-pi0 sensor thermal_thermal_zone0/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C. Read the sensor's chip on Infrastructure/hardware-thermal."
   # NvmeTemperatureHot. box's composite sensor at 70 passes 0.9 of its 74.85 max and fires after
   # 15m; its second sensor declares only the sentinel, so 79.85 is not read. server's drive at
   # 63 is under 0.9 of 85.85.
@@ -556,7 +556,7 @@ tests:
               description: "daniel-box drive sensor nvme_nvme0/temp1 has been at or over 90% of the drive's own maximum for 15 minutes. Check the node's airflow and what is writing to the drive."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#nvmetemperaturehot
   # HostTemperatureNotReporting. box is scraped and publishes only NVMe sensors, which the
-  # check excludes, and daniel-pi is scraped and publishes none: both fire after 25m. server
+  # check excludes, and daniel-pi0 is scraped and publishes none: both fire after 25m. server
   # publishes a coretemp sensor and stays silent.
   - interval: 1m
     input_series:
@@ -568,7 +568,7 @@ tests:
         values: '1x40'
       - series: 'node_hwmon_temp_celsius{chip="platform_coretemp_0", sensor="temp1", instance="daniel-server", job="node", origin="daniel-server"}'
         values: '50x40'
-      - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'up{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x40'
     alert_rule_test:
       - alertname: HostTemperatureNotReporting
@@ -587,19 +587,19 @@ tests:
               summary: 'daniel-box: no hwmon temperature sensors published.'
               description: "daniel-box is scraped but its node-exporter publishes no node_hwmon_temp_celsius series outside the NVMe drives, so nothing is checking its temperature. Read the hwmon collector on the host."
           - exp_labels:
-              instance: daniel-pi
+              instance: daniel-pi0
               job: node-pi
-              origin: daniel-pi
-              service: daniel-pi
+              origin: daniel-pi0
+              service: daniel-pi0
               severity: warning
             exp_annotations:
-              summary: 'daniel-pi: no hwmon temperature sensors published.'
-              description: "daniel-pi is scraped but its node-exporter publishes no node_hwmon_temp_celsius series outside the NVMe drives, so nothing is checking its temperature. Read the hwmon collector on the host."
+              summary: 'daniel-pi0: no hwmon temperature sensors published.'
+              description: "daniel-pi0 is scraped but its node-exporter publishes no node_hwmon_temp_celsius series outside the NVMe drives, so nothing is checking its temperature. Read the hwmon collector on the host."
   # PiUndervoltage. One reading alarms at minute 3: the alert fires at once, and holds for the 1h
   # window after the alarm reads clear again.
   - interval: 1m
     input_series:
-      - series: 'node_hwmon_in_lcrit_alarm_volts{chip="soc:firmware_raspberrypi_hwmon", sensor="in0", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_hwmon_in_lcrit_alarm_volts{chip="soc:firmware_raspberrypi_hwmon", sensor="in0", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '0 0 0 0.001 0x80'
     alert_rule_test:
       - alertname: PiUndervoltage
@@ -613,19 +613,19 @@ tests:
         exp_alerts:
           - exp_labels:
               chip: 'soc:firmware_raspberrypi_hwmon'
-              instance: daniel-pi
+              instance: daniel-pi0
               job: node-pi
-              origin: daniel-pi
+              origin: daniel-pi0
               sensor: in0
-              service: daniel-pi
+              service: daniel-pi0
               severity: warning
             exp_annotations:
-              summary: 'daniel-pi: the firmware reports undervoltage.'
+              summary: 'daniel-pi0: the firmware reports undervoltage.'
               description: "The Raspberry Pi firmware latched its low-critical voltage alarm: the 5V supply fell below its critical threshold, which corrupts SD cards and stalls USB devices. Check the power supply and cable. A clean reading later does not undo the damage."
   # PiMemoryLow. 100 MiB available is silent; 40 MiB is under the 50 MiB floor.
   - interval: 1m
     input_series:
-      - series: 'node_memory_MemAvailable_bytes{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_memory_MemAvailable_bytes{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '104857600x5 41943040x5'
     alert_rule_test:
       - alertname: PiMemoryLow
@@ -635,34 +635,34 @@ tests:
         eval_time: 8m
         exp_alerts:
           - exp_labels:
-              instance: daniel-pi
+              instance: daniel-pi0
               job: node-pi
-              origin: daniel-pi
-              service: daniel-pi
+              origin: daniel-pi0
+              service: daniel-pi0
               severity: warning
             exp_annotations:
-              summary: 'daniel-pi: 40MiB of memory available.'
-              description: "daniel-pi can reclaim under 50 MB of memory, and the 456 MB box thrashes when that runs out. Read `free -m` and `systemd-cgtop -m` on the host."
+              summary: 'daniel-pi0: 40MiB of memory available.'
+              description: "daniel-pi0 can reclaim under 50 MB of memory, and the 456 MB box thrashes when that runs out. Read `free -m` and `systemd-cgtop -m` on the host."
   # PiDiskFull. The SD card's root device is 95% full and fires once, though it is mounted at
   # / and /var/hdd.log. The vfat firmware partition at 40% is silent, and log2ram's tmpfs at
   # 99% is excluded.
   - interval: 1m
     input_series:
-      - series: 'node_filesystem_avail_bytes{mountpoint="/", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_filesystem_avail_bytes{mountpoint="/", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '5x10'
-      - series: 'node_filesystem_size_bytes{mountpoint="/", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_filesystem_size_bytes{mountpoint="/", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '100x10'
-      - series: 'node_filesystem_avail_bytes{mountpoint="/var/hdd.log", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_filesystem_avail_bytes{mountpoint="/var/hdd.log", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '5x10'
-      - series: 'node_filesystem_size_bytes{mountpoint="/var/hdd.log", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_filesystem_size_bytes{mountpoint="/var/hdd.log", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '100x10'
-      - series: 'node_filesystem_avail_bytes{mountpoint="/boot/firmware", device="/dev/mmcblk0p1", fstype="vfat", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_filesystem_avail_bytes{mountpoint="/boot/firmware", device="/dev/mmcblk0p1", fstype="vfat", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '60x10'
-      - series: 'node_filesystem_size_bytes{mountpoint="/boot/firmware", device="/dev/mmcblk0p1", fstype="vfat", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_filesystem_size_bytes{mountpoint="/boot/firmware", device="/dev/mmcblk0p1", fstype="vfat", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '100x10'
-      - series: 'node_filesystem_avail_bytes{mountpoint="/var/log", device="log2ram", fstype="tmpfs", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_filesystem_avail_bytes{mountpoint="/var/log", device="log2ram", fstype="tmpfs", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x10'
-      - series: 'node_filesystem_size_bytes{mountpoint="/var/log", device="log2ram", fstype="tmpfs", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_filesystem_size_bytes{mountpoint="/var/log", device="log2ram", fstype="tmpfs", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '100x10'
     alert_rule_test:
       - alertname: PiDiskFull
@@ -670,21 +670,21 @@ tests:
         exp_alerts:
           - exp_labels:
               device: /dev/mmcblk0p2
-              instance: daniel-pi
+              instance: daniel-pi0
               job: node-pi
-              origin: daniel-pi
-              service: daniel-pi
+              origin: daniel-pi0
+              service: daniel-pi0
               severity: warning
             exp_annotations:
-              summary: 'daniel-pi: /dev/mmcblk0p2 is 95% full.'
-              description: "The filesystem on /dev/mmcblk0p2 of daniel-pi is over 90% full. A filling SD card is the slow Pi death. Read `df -h` on the host."
+              summary: 'daniel-pi0: /dev/mmcblk0p2 is 95% full.'
+              description: "The filesystem on /dev/mmcblk0p2 of daniel-pi0 is over 90% full. A filling SD card is the slow Pi death. Read `df -h` on the host."
   - interval: 1m
     input_series:
-      - series: 'node_filesystem_readonly{mountpoint="/", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_filesystem_readonly{mountpoint="/", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x10'
-      - series: 'node_filesystem_readonly{mountpoint="/var/hdd.log", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_filesystem_readonly{mountpoint="/var/hdd.log", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x10'
-      - series: 'node_filesystem_readonly{mountpoint="/boot/firmware", device="/dev/mmcblk0p1", fstype="vfat", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_filesystem_readonly{mountpoint="/boot/firmware", device="/dev/mmcblk0p1", fstype="vfat", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '0x10'
     alert_rule_test:
       - alertname: PiFilesystemReadOnly
@@ -693,20 +693,20 @@ tests:
           - exp_labels:
               device: /dev/mmcblk0p2
               fstype: ext4
-              instance: daniel-pi
+              instance: daniel-pi0
               job: node-pi
               mountpoint: /
-              origin: daniel-pi
-              service: daniel-pi
+              origin: daniel-pi0
+              service: daniel-pi0
               severity: warning
             exp_annotations:
-              summary: 'daniel-pi: / is mounted read-only.'
-              description: "/ on daniel-pi is read-only, which is an SD card remounting itself after an I/O error. Every other arm stays green through it. A reboot does not come back from it."
+              summary: 'daniel-pi0: / is mounted read-only.'
+              description: "/ on daniel-pi0 is read-only, which is an SD card remounting itself after an I/O error. Every other arm stays green through it. A reboot does not come back from it."
   - interval: 1m
     input_series:
-      - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'up{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x30'
-      - series: 'node_load5{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_load5{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x30'
     alert_rule_test:
       - alertname: PiMetricsMissing
@@ -717,54 +717,54 @@ tests:
         exp_alerts:
           - exp_labels:
               arm: memory
-              instance: daniel-pi
+              instance: daniel-pi0
               job: node-pi
-              origin: daniel-pi
-              service: daniel-pi
+              origin: daniel-pi0
+              service: daniel-pi0
               severity: warning
             exp_annotations:
-              summary: 'daniel-pi: no memory series published.'
-              description: "daniel-pi is scraped but its node-exporter publishes no series for the memory arm of the Pi checks, so nothing is watching it. Read the exporter on the host."
+              summary: 'daniel-pi0: no memory series published.'
+              description: "daniel-pi0 is scraped but its node-exporter publishes no series for the memory arm of the Pi checks, so nothing is watching it. Read the exporter on the host."
           - exp_labels:
               arm: filesystem
-              instance: daniel-pi
+              instance: daniel-pi0
               job: node-pi
-              origin: daniel-pi
-              service: daniel-pi
+              origin: daniel-pi0
+              service: daniel-pi0
               severity: warning
             exp_annotations:
-              summary: 'daniel-pi: no filesystem series published.'
-              description: "daniel-pi is scraped but its node-exporter publishes no series for the filesystem arm of the Pi checks, so nothing is watching it. Read the exporter on the host."
+              summary: 'daniel-pi0: no filesystem series published.'
+              description: "daniel-pi0 is scraped but its node-exporter publishes no series for the filesystem arm of the Pi checks, so nothing is watching it. Read the exporter on the host."
           - exp_labels:
               arm: read-only
-              instance: daniel-pi
+              instance: daniel-pi0
               job: node-pi
-              origin: daniel-pi
-              service: daniel-pi
+              origin: daniel-pi0
+              service: daniel-pi0
               severity: warning
             exp_annotations:
-              summary: 'daniel-pi: no read-only series published.'
-              description: "daniel-pi is scraped but its node-exporter publishes no series for the read-only arm of the Pi checks, so nothing is watching it. Read the exporter on the host."
+              summary: 'daniel-pi0: no read-only series published.'
+              description: "daniel-pi0 is scraped but its node-exporter publishes no series for the read-only arm of the Pi checks, so nothing is watching it. Read the exporter on the host."
           - exp_labels:
               arm: clock
-              instance: daniel-pi
+              instance: daniel-pi0
               job: node-pi
-              origin: daniel-pi
-              service: daniel-pi
+              origin: daniel-pi0
+              service: daniel-pi0
               severity: warning
             exp_annotations:
-              summary: 'daniel-pi: no clock series published.'
-              description: "daniel-pi is scraped but its node-exporter publishes no series for the clock arm of the Pi checks, so nothing is watching it. Read the exporter on the host."
+              summary: 'daniel-pi0: no clock series published.'
+              description: "daniel-pi0 is scraped but its node-exporter publishes no series for the clock arm of the Pi checks, so nothing is watching it. Read the exporter on the host."
   # PiUndervoltageMissing. The Pi is scraped and publishes load only, so the undervoltage arm
   # fires once, unshadowed, after 10m. A second Pi whose scrape is dead (up 0) stays quiet:
   # ScrapeTargetDown owns that outage.
   - interval: 1m
     input_series:
-      - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'up{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x30'
-      - series: 'node_load5{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_load5{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x30'
-      - series: 'up{instance="dead-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'up{instance="dead-pi", job="node-pi", origin="daniel-pi0"}'
         values: '0x30'
     alert_rule_test:
       - alertname: PiUndervoltageMissing
@@ -775,14 +775,14 @@ tests:
         exp_alerts:
           - exp_labels:
               arm: undervoltage
-              instance: daniel-pi
+              instance: daniel-pi0
               job: node-pi
-              origin: daniel-pi
-              service: daniel-pi
+              origin: daniel-pi0
+              service: daniel-pi0
               severity: warning
             exp_annotations:
-              summary: 'daniel-pi: no undervoltage series published.'
-              description: "daniel-pi is scraped but its node-exporter publishes no node_hwmon_in_lcrit_alarm_volts series, so PiUndervoltage has nothing to read and a latched undervoltage alarm goes unseen. A renamed sensor or a blind hwmon collector is the usual cause. Read the Pi's hwmon collector on the host."
+              summary: 'daniel-pi0: no undervoltage series published.'
+              description: "daniel-pi0 is scraped but its node-exporter publishes no node_hwmon_in_lcrit_alarm_volts series, so PiUndervoltage has nothing to read and a latched undervoltage alarm goes unseen. A renamed sensor or a blind hwmon collector is the usual cause. Read the Pi's hwmon collector on the host."
   - interval: 1m
     input_series: []
     alert_rule_test:
@@ -870,21 +870,21 @@ tests:
               description: "The kernel on daniel-box reports its clock unsynchronised, which breaks TOTP logins, ACME renewals, etcd and Loki ingestion. Read `timedatectl timesync-status` on the host."
   - interval: 1m
     input_series:
-      - series: 'node_timex_sync_status{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_timex_sync_status{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '0x30'
     alert_rule_test:
       - alertname: HostClockUnsynchronised
         eval_time: 16m
         exp_alerts:
           - exp_labels:
-              instance: daniel-pi
+              instance: daniel-pi0
               job: node-pi
-              origin: daniel-pi
-              service: daniel-pi
+              origin: daniel-pi0
+              service: daniel-pi0
               severity: warning
             exp_annotations:
-              summary: 'daniel-pi: the clock is not in sync.'
-              description: "The kernel on daniel-pi reports its clock unsynchronised, which breaks TOTP logins, ACME renewals, etcd and Loki ingestion. The Pi has no RTC, so a boot without network starts it at a stale time. Read `timedatectl timesync-status` on the host."
+              summary: 'daniel-pi0: the clock is not in sync.'
+              description: "The kernel on daniel-pi0 reports its clock unsynchronised, which breaks TOTP logins, ACME renewals, etcd and Loki ingestion. The Pi has no RTC, so a boot without network starts it at a stale time. Read `timedatectl timesync-status` on the host."
   # A dead exporter. Both node scrapes read up 0 and every other series is absent, so the
   # exporter is ScrapeTargetDown's: no per-host rule fires beside it, which is why A1 has no
   # inhibit. The two coverage floors carry no job or instance and fire as well, the safe
@@ -896,7 +896,7 @@ tests:
         values: '0x40'
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x40'
-      - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'up{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '0x40'
     alert_rule_test:
       - alertname: HostDiskFull
@@ -1010,7 +1010,7 @@ tests:
                 observability: only 0 hosts report temperature sensors, under the floor of 4.
               description: "The host temperature check needs a non-NVMe hwmon sensor from each of the 4 hosts, and 0 answer. The rest are unmonitored, not cool. Read the node scrape targets on Prometheus."
   # Both x86 hosts report every family, so HostCoverageShortfall stays silent at the floor of
-  # 2. daniel-pi's root disk is excluded from the count. Only two hosts report a temperature
+  # 2. daniel-pi0's root disk is excluded from the count. Only two hosts report a temperature
   # sensor, under the floor of 4, so HostTemperatureCoverageShortfall fires with 2.
   - interval: 1m
     input_series:
@@ -1030,7 +1030,7 @@ tests:
         values: '100x40'
       - series: 'node_memory_MemAvailable_bytes{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '5x40'
-      - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '100x40'
       - series: 'node_hwmon_temp_celsius{chip="pci0000:00_0000:00:18_3", sensor="temp1", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '50x40'

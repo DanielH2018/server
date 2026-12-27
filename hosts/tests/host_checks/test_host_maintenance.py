@@ -21,7 +21,7 @@ from lib.estate import shared_vars
 
 SCRIPT = rendered_shell_text("components", "host-maintenance", "host-maintenance.sh.j2")
 
-EVERY_HOST = {"daniel-box", "daniel-server", "daniel-pi", "daniel-pi5"}
+EVERY_HOST = {"daniel-box", "daniel-server", "daniel-pi0", "daniel-pi5"}
 # daniel-box is the one host with fwupd, so it alone ships the firmware-update unit.
 JOBS = {
     "apt-autoremove": ("Weekly apt autoremove", "AptAutoremove", EVERY_HOST),

@@ -134,9 +134,7 @@ def test_each_restart_is_timed_in_the_metrics_file_even_when_it_fails(node):
     """A rule compares this time with the unit's own result, so a restart that wrote no result
     is visible whether or not systemctl reported a failure."""
     (node.root / TEXTFILE).mkdir(parents=True)
-    series = (
-        'homelab_host_unit_started_seconds{host="daniel-pi",unit="nut-monitor.service"}'
-    )
+    series = 'homelab_host_unit_started_seconds{host="daniel-pi0",unit="nut-monitor.service"}'
     settled(node)
     record = node.applied()
     assert record["started"][NUT] > 1

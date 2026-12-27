@@ -1,4 +1,4 @@
-"""What bounds daniel-pi's weekly unattended upgrade run.
+"""What bounds daniel-pi0's weekly unattended upgrade run.
 
 The `pi-tuning` component ships a drop-in for `apt-daily-upgrade.service` and its timer, and an
 apt drop-in that runs the upgrade as one dpkg step. docs/hosts/pi-host-tuning-record.md has the
@@ -19,7 +19,7 @@ TIMER_DROPIN = "/usr/lib/systemd/system/apt-daily-upgrade.timer.d/50-homelab.con
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi")
+    return host_mode.render_host("daniel-pi0")
 
 
 def _service(package: host_mode.Package) -> str:
@@ -66,7 +66,7 @@ def test_the_unattended_upgrade_runs_weekly_on_a_day_other_than_sunday(package):
 
 def test_only_daniel_pi_runs_the_unattended_upgrade_without_minimal_steps(package):
     """Each minimal step re-solved the apt cache from swap on the Pi's SD card."""
-    # fact: hosts/components/pi-tuning/CLAUDE.md#The weekly unattended upgrade's limits on daniel-pi
+    # fact: hosts/components/pi-tuning/CLAUDE.md#The weekly unattended upgrade's limits on daniel-pi0
     assert _minimal_steps(package) == "false"
     for host in ("daniel-box", "daniel-server"):
         assert _minimal_steps(host_mode.render_host(host)) is None, host

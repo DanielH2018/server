@@ -18,7 +18,7 @@ CLAUDE = {
     "comment": "Claude agent",
 }
 BOT = {**CLAUDE, "name": "bot", "uid": 1002, "gid": 1002, "home": "/home/bot"}
-DRIFT = 'homelab_host_reconcile_drift{host="daniel-pi",arm="users"}'
+DRIFT = 'homelab_host_reconcile_drift{host="daniel-pi0",arm="users"}'
 
 
 @pytest.fixture

@@ -39,7 +39,7 @@ subcommands that only stream.
 
 Every verdict subcommand exits by one contract, `CONTRACTS["scripts/diagnostics/probe.py"]` in
 `scripts/lib/exit_codes.py`. Exit 0 and 1 are what the probe observed. Exit 75 means the probe
-could not read its source, such as a failed curl, an ssh that never reached daniel-pi, or a
+could not read its source, such as a failed curl, an ssh that never reached daniel-pi0, or a
 Prometheus query that returned no series. On 75 the failed read is on stderr, and the right
 response is to retry rather than to investigate the thing probed. Each verdict
 subcommand's `--help` states what 0 and 1 mean for it.
@@ -165,17 +165,17 @@ an empty `ALERTS` without it is a dead evaluator, not a healthy estate.
 
 ### The Pi's own first-command triage
 
-daniel-pi runs no kubelet, so `targets` and `alerts` each take `--pi` for an answer of the Pi's
+daniel-pi0 runs no kubelet, so `targets` and `alerts` each take `--pi` for an answer of the Pi's
 own. `probe_lib/pi_plane.py` backs both.
 
-- **`targets --pi`** — Prometheus scrape-target health, scoped to daniel-pi. The declared job
+- **`targets --pi`** — Prometheus scrape-target health, scoped to daniel-pi0. The declared job
   set (`node-pi`) is parsed from `k8s_pi_client_ip` static targets in
   `k8s/roles/observability/templates/config/prometheus.yml.j2` rather than hand-listed, so a renamed or added job needs no change here.
   A declared job absent from the live set is reported MISSING and fails the gate — dividing the
   Pi's own live set by itself would repeat `monitors`' N/N-up mistake.
-- **`alerts --pi`** — scopes the firing-alert history to daniel-pi. An alert is the Pi's when
+- **`alerts --pi`** — scopes the firing-alert history to daniel-pi0. An alert is the Pi's when
   its `job` is one of the Pi's scrape jobs in `prometheus.yml.j2`, or its `service` is
-  `daniel-pi`. The jobs are the `k8s_pi_client_ip` targets above.
+  `daniel-pi0`. The jobs are the `k8s_pi_client_ip` targets above.
 
 ### `health <svc>`
 

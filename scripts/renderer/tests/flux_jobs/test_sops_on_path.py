@@ -7,7 +7,7 @@ PATH, and callers such as `deploy.sh`'s community.sops lookups run a bare `sops`
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.host_package import Package
 
-HOSTS = ("daniel-box", "daniel-pi", "daniel-server")
+HOSTS = ("daniel-box", "daniel-pi0", "daniel-server")
 ON_PATH = "/usr/bin/sops"
 PACKAGED = "/usr/lib/homelab/bin/sops"
 

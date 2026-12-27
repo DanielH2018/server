@@ -60,16 +60,16 @@ NO_AGE = (
 def test_a_run_that_installed_age_and_printed_the_key_is_clean(monkeypatch, tmp_path):
     stdout = (
         "bootstrap-host: installed age\n"
-        "bootstrap-host: age public key for daniel-pi: age1abc\n"
+        "bootstrap-host: age public key for daniel-pi0: age1abc\n"
     )
     _cap, purge, script = _age_run(monkeypatch, tmp_path, stdout)
 
     assert "dpkg --purge age" in purge and "/var/lib/apt/lists" in purge
-    assert script.endswith("bootstrap-host.sh daniel-pi --until 3")
+    assert script.endswith("bootstrap-host.sh daniel-pi0 --until 3")
 
 
 def test_a_run_that_found_age_already_installed_is_flagged(monkeypatch, tmp_path):
-    stdout = "bootstrap-host: age public key for daniel-pi: age1abc\n"
+    stdout = "bootstrap-host: age public key for daniel-pi0: age1abc\n"
     with pytest.raises(CaseFailed, match="installed age"):
         _age_run(monkeypatch, tmp_path, stdout)
 

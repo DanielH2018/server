@@ -26,7 +26,7 @@ from lib.repo_paths import HOST_VARS
 # The host that runs `land.sh`, the fan-out and the host-package builder.
 LANDING_HOST = "daniel-box"
 # The one host that runs no k3s.
-PI_HOST = "daniel-pi"
+PI_HOST = "daniel-pi0"
 # The host whose vars.yml every k8s role renders with, `k8s_primary_node` in k8s/vars.yml. The same host as LANDING_HOST, but a different fact: moving the landing host would not move the
 # cluster's primary node.
 K8S_HOST = "daniel-box"

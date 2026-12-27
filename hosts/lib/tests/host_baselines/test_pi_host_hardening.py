@@ -27,7 +27,7 @@ INSTALLED = {
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi")
+    return host_mode.render_host("daniel-pi0")
 
 
 def _visudo(implementation: str) -> str | None:

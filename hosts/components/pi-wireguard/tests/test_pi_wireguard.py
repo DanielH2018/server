@@ -100,7 +100,7 @@ def pi(tmp_path) -> Pi:
 
 @pytest.fixture(scope="module")
 def device_script(tmp_path_factory) -> Path:
-    package = host_mode.render_host("daniel-pi")
+    package = host_mode.render_host("daniel-pi0")
     path = tmp_path_factory.mktemp("device") / "pi-wireguard-device"
     path.write_bytes(package.files["/usr/lib/homelab/pi-wireguard-device"][0])
     return path

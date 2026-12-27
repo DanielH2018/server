@@ -127,7 +127,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "Containers running on daniel-box and daniel-server. daniel-pi's Docker containers are not counted.",
+      "description": "Containers running on daniel-box and daniel-server. daniel-pi0's Docker containers are not counted.",
       "fieldConfig": {
         "defaults": {
           "mappings": [],

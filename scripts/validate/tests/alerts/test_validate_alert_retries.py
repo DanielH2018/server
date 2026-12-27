@@ -16,7 +16,7 @@ ALERTMANAGER = yaml.safe_dump(
             "group_wait": "30s",
             "routes": [
                 {
-                    "matchers": ['service="daniel-pi"'],
+                    "matchers": ['service="daniel-pi0"'],
                     "routes": [
                         {"receiver": "discord", "matchers": ['severity="critical"']},
                         {"receiver": "discord-warnings", "group_wait": "15m"},

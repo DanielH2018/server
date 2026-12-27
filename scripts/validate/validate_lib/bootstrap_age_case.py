@@ -26,7 +26,7 @@ from validate.validate_lib.bootstrap_case import SCRIPT, output_problems, script
 from validate.validate_lib.bootstrap_repo_case import rewrite
 from validate.validate_lib.host_container import CaseRun, CaseFailed, Container, expect
 
-HOST = "daniel-pi"
+HOST = "daniel-pi0"
 NAME = "step 3 installs age on an image with none"
 SCRATCH = "/srv/bootstrap-age"
 DEAD_REPO = "http://127.0.0.1:9"

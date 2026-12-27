@@ -76,9 +76,9 @@ NEVER_DIAGNOSED = (
     "ClaudeTriageNotDiagnosing",
     "CheckFailed",
     "CheckNotReporting",
-    "ScrapeTargetDown:daniel-pi",
-    "ScrapeTargetFlapping:daniel-pi",
-    "HostCheckOverdue:daniel-pi",
+    "ScrapeTargetDown:daniel-pi0",
+    "ScrapeTargetFlapping:daniel-pi0",
+    "HostCheckOverdue:daniel-pi0",
 )
 BUDGET_CEILING_USD = 5
 RUNS_A_DAY_CEILING = 10

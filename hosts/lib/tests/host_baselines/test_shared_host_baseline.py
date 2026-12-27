@@ -1,6 +1,6 @@
 """The baseline every host package ships, checked once per host.
 
-The `initial_setup` components are host-neutral, so each rule here runs on daniel-pi,
+The `initial_setup` components are host-neutral, so each rule here runs on daniel-pi0,
 daniel-box and daniel-server, and a broken rule fails one row per host. What only one host
 ships stays in that host's module: `test_pi_*`, `test_box_*` and `test_server_*`.
 
@@ -21,7 +21,7 @@ from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 from renderer.renderer_lib.host_manifest import MANIFEST
 
-HOSTS = ("daniel-pi", "daniel-pi5", "daniel-box", "daniel-server")
+HOSTS = ("daniel-pi0", "daniel-pi5", "daniel-box", "daniel-server")
 CLUSTER_HOSTS = {"daniel-box", "daniel-server"}
 SSHD_D = "/etc/ssh/sshd_config.d"
 APT_LOCAL = "/etc/apt/apt.conf.d/52unattended-upgrades-local"
@@ -39,16 +39,16 @@ TIMER_HOSTS = {
 }
 # Whether each host's main sshd_config sets PermitRootLogin, as rkhunter.conf.local reads it.
 ALLOW_SSH_ROOT_USER = {
-    "daniel-pi": "unset",
+    "daniel-pi0": "unset",
     "daniel-pi5": "unset",
     "daniel-box": "no",
     "daniel-server": "no",
 }
 # The jobs besides the reboot that a clock correction must not start, and a host of each.
 SLOT_CHECKED = {
-    "homelab-apt-autoremove": "daniel-pi",
+    "homelab-apt-autoremove": "daniel-pi0",
     "homelab-firmware-update": "daniel-box",
-    "homelab-kernel-upgrade": "daniel-pi",
+    "homelab-kernel-upgrade": "daniel-pi0",
 }
 HOMELAB_TOOLS = ("uv", "vale", "flux", "dyff")
 

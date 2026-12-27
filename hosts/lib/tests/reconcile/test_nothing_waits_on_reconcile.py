@@ -117,7 +117,7 @@ def test_a_host_package_whose_unit_waits_on_reconcile_is_flagged_by_the_census()
 
 
 def test_the_census_names_daniel_pi_and_the_updater_as_members():
-    assert {"homelab-daniel-pi", "homelab-updater"} <= set(_rendered())
+    assert {"homelab-daniel-pi0", "homelab-updater"} <= set(_rendered())
 
 
 @pytest.mark.parametrize(

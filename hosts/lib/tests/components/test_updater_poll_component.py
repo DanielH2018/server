@@ -25,7 +25,7 @@ INSTALLED = "0.6721+g11375cb8d4e9"
 NEWER = "0.6730+gaaaaaaaaaaaa"
 NEWEST = "0.6740+gdddddddddddd"
 OLDER = "0.6700+gbbbbbbbbbbbb"
-HOSTS = ("daniel-box", "daniel-server", "daniel-pi")
+HOSTS = ("daniel-box", "daniel-server", "daniel-pi0")
 
 
 @pytest.fixture(scope="module")

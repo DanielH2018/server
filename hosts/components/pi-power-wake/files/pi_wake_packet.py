@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """Broadcast one Wake-on-LAN packet per hardware address on a LAN.
 
-Shipped by homelab-daniel-pi (hosts/components/pi-power-wake), whose watch script runs it by path
+Shipped by homelab-daniel-pi0 (hosts/components/pi-power-wake), whose watch script runs it by path
 once per wake. It is not Bash because /dev/udp cannot set SO_BROADCAST.
 """
 

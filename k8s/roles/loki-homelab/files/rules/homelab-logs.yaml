@@ -64,12 +64,12 @@ groups:
         expr: absent_over_time({job="syslog", machine=~"daniel-pi|daniel-pi0"}[3h])
         labels:
           severity: warning
-          service: daniel-pi
+          service: daniel-pi0
         annotations:
-          summary: 'daniel-pi: no log line has reached loki-homelab in 3 hours.'
+          summary: 'daniel-pi0: no log line has reached loki-homelab in 3 hours.'
           description: >-
             The Pi's heartbeats write a line every 5 minutes, and none reached loki-homelab in 3
-            hours. Read `systemctl status homelab-log-forwarder` on daniel-pi.
+            hours. Read `systemctl status homelab-log-forwarder` on daniel-pi0.
       # Counts, per container, the lines that match the pattern over 1h in the cluster pod
       # stream. `error` is deliberately absent from the pattern: it appears in ordinary output
       # constantly. `for: 5m` is the startup grace. Loki logs the text of each query it runs, and
@@ -116,7 +116,7 @@ groups:
             {job="syslog", program="{{ $labels.program }}"} in loki-homelab to see the lines.
       # Case-sensitive on purpose: a container's own cgroup OOM logs lower case and is covered
       # elsewhere.
-      # The second arm is daniel-pi's, whose `pi_health` stream has no `program` label.
+      # The second arm is daniel-pi0's, whose `pi_health` stream has no `program` label.
       - alert: HostOutOfMemoryKill
         expr: >-
           (
@@ -132,7 +132,7 @@ groups:
           description: >-
             The kernel on {{ $labels.machine }} logged {{ $value }} OOM kills in the last hour, so
             the node ran out of memory. Read {job="syslog", program="kernel"} in loki-homelab, or
-            on daniel-pi {machine="daniel-pi", filename="/var/log/pi-health/journal.log"}.
+            on daniel-pi0 {machine="daniel-pi0", filename="/var/log/pi-health/journal.log"}.
       # The 1h range keeps a post-boot remount firing past the weekly reboot's mute.
       # A remount of this Loki's own claim stores no line; KubeletCSIMountReadOnly pages on that.
       - alert: HostFilesystemRemountedReadOnly

@@ -98,7 +98,7 @@ def test_a_render_writes_one_tree_per_architecture_with_its_own_pins(tmp_path):
 
 
 def test_the_pi_package_depends_on_homelab_tools():
-    assert "homelab-tools" in host_mode.render_host("daniel-pi").depends
+    assert "homelab-tools" in host_mode.render_host("daniel-pi0").depends
 
 
 def arm64_scope_problems(
@@ -125,7 +125,7 @@ def arm64_scope_problems(
 
 def pi_packages() -> list:
     arm64_hosts = [host for host, arch in HOST_ARCHES.items() if arch == "arm64"]
-    assert arm64_hosts == ["daniel-pi", "daniel-pi5"]
+    assert arm64_hosts == ["daniel-pi0", "daniel-pi5"]
     return [
         *(host_mode.render_host(host) for host in arm64_hosts),
         host_mode.render_package("homelab-updater"),

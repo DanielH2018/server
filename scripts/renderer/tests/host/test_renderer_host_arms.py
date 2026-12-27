@@ -19,7 +19,7 @@ SSHD = "/etc/ssh/sshd_config.d/50-homelab.conf"
 
 def _render(hosts, component: dict, **kwargs):
     root = hosts({"components": ["c"]}, {"c": component}, {"u": "x\n"})
-    return host_mode.render_host("daniel-pi", root, **kwargs)
+    return host_mode.render_host("daniel-pi0", root, **kwargs)
 
 
 def _entry(action) -> dict:
@@ -95,9 +95,9 @@ def test_a_shared_package_s_activations_join_the_host_manifest(hosts):
     )
     (root / "packages" / "homelab-updater" / "u").write_text("")
     hosts({"files": [{"src": "u", "dst": "/etc/h.conf", "activate": "reboot"}]})
-    (root / "daniel-pi" / "u").write_text("")
+    (root / "daniel-pi0" / "u").write_text("")
 
-    manifest = _manifest(host_mode.render_host("daniel-pi", root))
+    manifest = _manifest(host_mode.render_host("daniel-pi0", root))
 
     assert manifest["activations"] == {"/etc/h.conf": "reboot", "/etc/u.conf": "sysctl"}
 

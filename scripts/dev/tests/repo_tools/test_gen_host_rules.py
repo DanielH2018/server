@@ -17,7 +17,7 @@ from lib import yaml_fast
 from lib.json_types import as_object
 
 # Non-vacuity: the hosts the inventory must keep declaring for the host table to mean much.
-FLEET = frozenset({"daniel-box", "daniel-server", "daniel-pi", "daniel-pi5"})
+FLEET = frozenset({"daniel-box", "daniel-server", "daniel-pi0", "daniel-pi5"})
 # Non-vacuity: the k3s nodes that pin their address on a wired link with a WiFi fallback.
 WIRED_NODES = frozenset({"daniel-box", "daniel-server"})
 NEW_HOST = "daniel-new"

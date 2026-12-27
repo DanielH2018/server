@@ -138,9 +138,9 @@ A title that names the alert with a service in parentheses, as the tool's own ti
 matches only that service. A fixed finding that mentions the alert in passing, such as
 one titled "wg-easy's ExtraProbeFailed flaps with PiLoadHigh," is no evidence about the alert,
 because it fixed something else. A ruling counts when its title names the service, because
-the operator often rules on a host's state rather than on one alert: a ruling titled "daniel-pi runs
+the operator often rules on a host's state rather than on one alert: a ruling titled "daniel-pi0 runs
 saturated" names `PiLoadHigh` only in its body, and it silences both `PiLoadHigh` and
-`SystemdUnitsFailed` on `daniel-pi`. This errs toward silence. To bring an alert back, reopen
+`SystemdUnitsFailed` on `daniel-pi0`. This errs toward silence. To bring an alert back, reopen
 or retitle the ruling.
 
 The count starts the day after the close because `closed` is a date with no time, and the

@@ -600,7 +600,7 @@ instance of this discipline, and the history entry shows the retirement variant:
   key ever being read.
 
 - **`pi_wireguard_private_key` and `pi_wireguard_peers`** — the server key and the device list
-  of daniel-pi's backup VPN (`hosts/components/pi-wireguard/`). They hold no data, but every
+  of daniel-pi0's backup VPN (`hosts/components/pi-wireguard/`). They hold no data, but every
   device's config names the server's public key and its own `PresharedKey`. A new server key
   cuts every device off until each one has a new config. Rotate only from the LAN, with every
   device at hand.

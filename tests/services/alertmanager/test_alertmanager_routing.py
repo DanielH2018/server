@@ -35,7 +35,7 @@ RULE_FILES = {
     for role in ("observability", "loki-homelab")
     for path in sorted((K8S_ROLES / role / "files" / "rules").glob("*.yaml"))
 }
-HOSTS = ("daniel-box", "daniel-server", "daniel-pi", "daniel-pi5")
+HOSTS = ("daniel-box", "daniel-server", "daniel-pi0", "daniel-pi5")
 # No route matches on `service`, so the stand-in cannot move a set.
 STAND_IN_SERVICE = "homepage"
 CRITICAL_RECEIVERS = ["discord", "email"]
@@ -96,11 +96,11 @@ ROUTED = [
             "ClaudeTranscriptScanFailed/daniel-box",
             "ClaudeTranscriptScanFailed/daniel-server",
             "HostReconcileFailed/daniel-box",
-            "HostReconcileFailed/daniel-pi",
+            "HostReconcileFailed/daniel-pi0",
             "HostReconcileFailed/daniel-pi5",
             "HostReconcileFailed/daniel-server",
             "HostUpdateStale/daniel-box",
-            "HostUpdateStale/daniel-pi",
+            "HostUpdateStale/daniel-pi0",
             "HostUpdateStale/daniel-pi5",
             "HostUpdateStale/daniel-server",
             "LonghornBackupHealthFailed/daniel-box",

@@ -1,4 +1,4 @@
-# A long-running unit every fixture version of homelab-daniel-pi ships with an enable link, so
+# A long-running unit every fixture version of homelab-daniel-pi0 ships with an enable link, so
 # reconcile starts it and prerm stops it on removal.
 [Unit]
 Description=Fixture unit the container cases keep across upgrades

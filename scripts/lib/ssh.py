@@ -1,6 +1,6 @@
 """The one way a script builds an `ssh` command line.
 
-`ssh_argv` owns the options every call carries, the hop to daniel-pi through daniel-box, and the
+`ssh_argv` owns the options every call carries, the hop to daniel-pi0 through daniel-box, and the
 options that share one connection per host. It returns an argv and runs nothing, so each caller
 keeps its own timeout and error handling. `ssh_command` is the part before the host, for a program
 such as rsync that takes the ssh command as an option.
@@ -36,7 +36,7 @@ def ssh_argv(
 ) -> list[str]:
     """The argv that runs the shell command `command` on `host`.
 
-    Only `LANDING_HOST` holds a key daniel-pi accepts, so from any other host a command for the
+    Only `LANDING_HOST` holds a key daniel-pi0 accepts, so from any other host a command for the
     Pi runs through an ssh session on `LANDING_HOST`. The shell on `host` parses `command`
     either way.
 

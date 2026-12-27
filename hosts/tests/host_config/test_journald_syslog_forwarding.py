@@ -99,7 +99,7 @@ def test_the_filter_component_lists_exactly_on_hosts_with_rsyslog():
     """A masked rsyslog has no use for the filter, and `rsyslogd -N1` would hold the host."""
     assert lists_the_filter("daniel-server")
     assert lists_the_filter("daniel-box")
-    assert not lists_the_filter("daniel-pi")
+    assert not lists_the_filter("daniel-pi0")
     assert filter_listing_errors(HOSTS, lists_the_filter, has_rsyslog) == []
     assert shared_vars().get("has_rsyslog") is True, (
         "has_rsyslog has no true default in hosts/vars.yml, so a new host would list no "

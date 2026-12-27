@@ -8,7 +8,7 @@
 # tests/services/alert_rules/test_scrape_target_rule_jobs.py fails until every job in the rendered
 # prometheus.yml is on exactly one line, so "unmapped" is a fallback and never a destination.
 #
-# DECIDED: service is the deploy tag of the role that deploys the target, with `k3s`, `daniel-pi`
+# DECIDED: service is the deploy tag of the role that deploys the target, with `k3s`, `daniel-pi0`
 # and `exportarr` where no single role does. The blackbox jobs carry `blackbox-exporter`, because a
 # failed scrape of one says nothing about the probed service.
 groups:
@@ -24,7 +24,7 @@ groups:
             or on(job)
               label_replace(last_over_time(up{job=~"loki-homelab|alloy"}[30m]), "service", "loki-homelab", "", "")
             or on(job)
-              label_replace(last_over_time(up{job=~"node-pi"}[30m]), "service", "daniel-pi", "", "")
+              label_replace(last_over_time(up{job=~"node-pi"}[30m]), "service", "daniel-pi0", "", "")
             or on(job)
               label_replace(last_over_time(up{job=~"node-pi5"}[30m]), "service", "daniel-pi5", "", "")
             or on(job)

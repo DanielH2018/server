@@ -2,7 +2,7 @@
 
 The UPS chain powers daniel-box and daniel-server off during an outage. When mains returns before
 their UPS battery is empty, their outlets never lose power, so their firmware does not start them
-again. This timer on daniel-pi wakes them over the LAN.
+again. This timer on daniel-pi0 wakes them over the LAN.
 
 ## Autonomous-role contract (the timer powers a node on with no human in the loop)
 

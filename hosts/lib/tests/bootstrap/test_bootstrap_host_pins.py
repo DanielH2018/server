@@ -36,7 +36,7 @@ def package_pins(package: str) -> str:
 
 def test_the_sys_user_and_swap_file_equal_the_inventory():
     estate_vars = ESTATE_VARS.read_text()
-    pi_vars = host_vars_file("daniel-pi").read_text()
+    pi_vars = host_vars_file("daniel-pi0").read_text()
     for name, value in (
         ("SYS_USER", group(r"^sys_user: (\S+)", estate_vars, re.MULTILINE)),
         ("PI_SWAPFILE", group(r"^pi_swapfile_path: (\S+)", pi_vars, re.MULTILINE)),

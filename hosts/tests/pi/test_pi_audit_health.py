@@ -1,4 +1,4 @@
-"""daniel-pi's audit-log heartbeat reports an auditd that is active and writes nothing.
+"""daniel-pi0's audit-log heartbeat reports an auditd that is active and writes nothing.
 
 Each case renders pi-audit-health through `_pi_health` and runs it against a stub
 `systemctl` and a temp audit.log whose last write the case sets.

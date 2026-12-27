@@ -271,9 +271,9 @@ claude_code_triage_poll_routes:
   ClaudeTriageNotDiagnosing: none
   CheckFailed: none
   CheckNotReporting: none
-  "ScrapeTargetDown:daniel-pi": none
-  "ScrapeTargetFlapping:daniel-pi": none
-  "HostCheckOverdue:daniel-pi": none
+  "ScrapeTargetDown:daniel-pi0": none
+  "ScrapeTargetFlapping:daniel-pi0": none
+  "HostCheckOverdue:daniel-pi0": none
 claude_code_triage_poll_interval: 2min
 # Loopback first, as Prometheus publishes loopback only on its node; the ClusterIP matches the k8s
 # key.

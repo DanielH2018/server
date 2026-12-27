@@ -1,9 +1,9 @@
 # The Pi's log forwarder: a second rsyslogd, on its own configuration, that tails files and pushes
 # them to loki-homelab. rsyslog.service itself stays masked, because journald is the Pi's log of
-# record. Only daniel-pi lists this component.
+# record. Only daniel-pi0 lists this component.
 #
 # - **One source.** /var/log/pi-health/*.log, as
-#   `{job="syslog", machine="daniel-pi", filename="<path>"}`. The `job` and `machine` values render
+#   `{job="syslog", machine="daniel-pi0", filename="<path>"}`. The `job` and `machine` values render
 #   from `loki_streams` in estate/vars.yml.
 # - **The push.** Ubuntu's rsyslog has no HTTP output, so its omprog action hands each batch to
 #   log-forwarder-push, which runs one curl. The door is loki-homelab's push route, which admits

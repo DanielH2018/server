@@ -164,7 +164,7 @@ PI_DROPIN = "[Timer]\nOnBootSec=\nOnUnitActiveSec=\nOnCalendar=*-*-* 03:00:00\n"
 
 
 def _hosts_tree(tmp_path, dropin: str = PI_DROPIN, component_unit: str | None = None):
-    """A hosts/ tree holding the real shared updater and a fixture daniel-pi package.
+    """A hosts/ tree holding the real shared updater and a fixture daniel-pi0 package.
 
     The Pi package ships a drop-in over the shared `homelab-updater.timer`, the shape H3.6's
     real package takes, and lists a fixture component when `component_unit` is given.
@@ -177,7 +177,7 @@ def _hosts_tree(tmp_path, dropin: str = PI_DROPIN, component_unit: str | None = 
     )
     (root / "lib").symlink_to(v.HOSTS / "lib")
     (root / "keys").symlink_to(v.HOSTS / "keys")
-    pi = root / "daniel-pi"
+    pi = root / "daniel-pi0"
     (pi / "units").mkdir(parents=True)
     (pi / "units" / "50-homelab.conf").write_text(dropin)
     spec = (
@@ -213,7 +213,7 @@ def test_host_units_typo_in_the_dropin_over_the_shared_timer_is_flagged(
     _, failures, _ = _check_hosts(tmp_path, root)
     assert failures == 1
     err = capsys.readouterr().err
-    assert "hosts/daniel-pi: homelab-updater.timer" in err
+    assert "hosts/daniel-pi0: homelab-updater.timer" in err
     assert "50-homelab.conf:2: Unknown key" in err
 
 
@@ -242,5 +242,5 @@ def test_host_unit_groups_render_every_shipped_unit_of_the_tree(tmp_path):
     groups = dict(v.host_unit_groups(v.HOSTS, tmp_path))
     shared = {unit for package in groups["shared"] for unit in package.units()}
     assert {"homelab-updater.service", "homelab-updater.timer"} <= shared
-    pi = {unit for package in groups["daniel-pi"] for unit in package.units()}
+    pi = {unit for package in groups["daniel-pi0"] for unit in package.units()}
     assert "homelab-reconcile.service" in pi

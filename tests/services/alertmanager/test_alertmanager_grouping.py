@@ -4,7 +4,7 @@
 `group_by` and `repeat_interval` each of those routes inherits down the rendered tree. A
 host-plane alert groups by `alertname` and `check`, so one fault on every host is one message. A
 warning that holds by design, labelled `escalate: "false"`, repeats daily instead of every 6h.
-daniel-pi's warnings share one message at a slower pace, and its criticals do not. The workload
+daniel-pi0's warnings share one message at a slower pace, and its criticals do not. The workload
 warnings share one message, and `FluxNotReady` keeps a slower pace. A warning waits 15 minutes
 before its first message, and a failed critical ingress probe two minutes more than any critical.
 The rate-limit alert's window derives from the root route's `group_interval`.
@@ -50,7 +50,7 @@ def test_holds_by_design_names_the_deploy_hold_and_every_failed_scan():
         "AideCheckFailed/daniel-server",
         "RkhunterScanFailed/daniel-box",
         "RkhunterScanFailed/daniel-server",
-        "RkhunterScanFailed/daniel-pi",
+        "RkhunterScanFailed/daniel-pi0",
     } <= set(holds_by_design())
 
 
@@ -85,7 +85,7 @@ def test_a_host_plane_alert_groups_by_alertname_and_check_across_hosts(name):
     assert inherited("group_by", labels) == [want] * len(receivers)
 
 
-PI_MEMORY = {"alertname": "PiMemoryLow", "service": "daniel-pi", "severity": "warning"}
+PI_MEMORY = {"alertname": "PiMemoryLow", "service": "daniel-pi0", "severity": "warning"}
 
 
 def test_the_pis_warnings_share_one_message_at_a_slower_pace():

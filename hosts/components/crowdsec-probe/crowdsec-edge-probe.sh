@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Probe the edge VIP from daniel-pi once, count the HTTP status and append it to a status file.
-# Shipped by homelab-daniel-pi (hosts/components/crowdsec-probe); edits are overwritten.
+# Probe the edge VIP from daniel-pi0 once, count the HTTP status and append it to a status file.
+# Shipped by homelab-daniel-pi0 (hosts/components/crowdsec-probe); edits are overwritten.
 #
 # The evidence half of crowdsec's off-cluster verify (D5, *crowdsec's verify from outside the
 # cluster*, and its Open question 9). A ban is enforced
@@ -59,7 +59,7 @@ awk -v counter="$COUNTER" -v code="$code" '
   index($0, counter "{status=\"") == 1 { split($0, part, "\""); total[part[2]] = $2 }
   END {
     total[code]++
-    print "# HELP " counter " Edge VIP probes from daniel-pi, by the HTTP status the edge answered."
+    print "# HELP " counter " Edge VIP probes from daniel-pi0, by the HTTP status the edge answered."
     print "# TYPE " counter " counter"
     for (status in total) printf "%s{status=\"%s\"} %d\n", counter, status, total[status]
   }' "$previous" >"$tmp" && chmod 0644 "$tmp" && mv "$tmp" "$PROM_FILE"

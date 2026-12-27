@@ -223,7 +223,7 @@ A role's templates render with these variables:
 - `hosts`, one entry per `hosts/<host>/vars.yml`, holding that host's literal
   `server_ip`, `claude_agent_ssh_login_enabled`, `ssh_host_ed25519_key`,
   `render_gid` and `claude_code_triage_enabled` (`scripts/lib/render_context.py:_hosts`). `group_vars`' `k8s_pi_client_ip` reads
-  `hosts['daniel-pi'].server_ip`, so it is daniel-pi's address, not daniel-box's.
+  `hosts['daniel-pi0'].server_ip`, so it is daniel-pi0's address, not daniel-box's.
 
 The render is strict. A name that no layer supplies stops the render with an error naming it.
 The render guards under `scripts/validate/` print `STUB` instead, and lay stub values such as
@@ -1047,7 +1047,7 @@ source tree under `hosts/`: `<host>/`, `packages/<name>/`, `components/<name>/`,
 `keys/`.
 
 ```bash
-uv run python scripts/renderer/homelab_render.py host --host daniel-pi --out /tmp/h3
+uv run python scripts/renderer/homelab_render.py host --host daniel-pi0 --out /tmp/h3
 uv run python scripts/renderer/homelab_render.py package --name homelab-updater --out /tmp/h3
 ```
 

@@ -1,4 +1,4 @@
-"""A fake daniel-pi for `hosts/lib/homelab-updater`: stub state, state paths, and a runner.
+"""A fake daniel-pi0 for `hosts/lib/homelab-updater`: stub state, state paths, and a runner.
 
 `_updater_stub.py` documents the stub's state. The updater runs under `/bin/sh`, which is dash
 on Ubuntu, so a bashism fails the suites that use this.
@@ -32,7 +32,7 @@ EARLIER = "1750000000"
 
 
 class Host:
-    """A fake daniel-pi: the stub's state, the updater's state paths, and a way to run it."""
+    """A fake daniel-pi0: the stub's state, the updater's state paths, and a way to run it."""
 
     def __init__(self, tmp_path: Path) -> None:
         self.root = tmp_path / "root"
@@ -54,12 +54,12 @@ class Host:
         self.record = self.root / "var/lib/homelab-reconcile/applied.json"
         self.prom = self.textfile / "homelab_host.prom"
         self.state: dict = {
-            "host": "daniel-pi",
+            "host": "daniel-pi0",
             "installed": {
                 "homelab-updater": ["ii ", V1],
-                "homelab-daniel-pi": ["ii ", V1],
+                "homelab-daniel-pi0": ["ii ", V1],
             },
-            "repo": {"homelab-updater": [V1], "homelab-daniel-pi": [V1]},
+            "repo": {"homelab-updater": [V1], "homelab-daniel-pi0": [V1]},
             "update_exit": 0,
             "install_failures": 0,
             "install_output": "E: Unable to correct problems, you have held broken packages.",
@@ -79,7 +79,7 @@ class Host:
     ) -> None:
         """Write a record whose result names `version` for both packages."""
         result = {
-            "versions": {"homelab-updater": version, "homelab-daniel-pi": version},
+            "versions": {"homelab-updater": version, "homelab-daniel-pi0": version},
             "ok": ok,
             "finished": 1,
         }
@@ -150,7 +150,7 @@ class Host:
     def publish(self, version: str) -> None:
         self.state["repo"] = {
             "homelab-updater": [V1, version],
-            "homelab-daniel-pi": [V1, version],
+            "homelab-daniel-pi0": [V1, version],
         }
 
 

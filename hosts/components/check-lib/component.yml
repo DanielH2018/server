@@ -5,7 +5,7 @@
 # ships the path. The renderer refuses a package in which two components install the same path.
 #
 # The file stays single in this component's files/
-# (renderer_lib/host_sources.py: SHARED_FILES). daniel-pi's pi-heartbeats component ships its own
+# (renderer_lib/host_sources.py: SHARED_FILES). daniel-pi0's pi-heartbeats component ships its own
 # copy of the same bytes.
 files:
   - {shared: homelab-check-lib.sh, dst: /usr/lib/homelab/homelab-check-lib.sh}

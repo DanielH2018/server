@@ -2,10 +2,10 @@
 """The packages and the repository the host_packages container cases serve.
 
 `scripts/validate/host_package_cases.py` runs the cases. This module builds what they install:
-the fixture homelab-daniel-pi in three versions, rendered by the real renderer from
+the fixture homelab-daniel-pi0 in three versions, rendered by the real renderer from
 `hosts/lib/tests/container/fixture/`, a fourth, `sealed`, that carries `secrets-unit`
 (H4.1c), and a fifth, `conffile`, whose line-arm edit lands in another package's conffile; a
-homelab-updater whose unit changes; a copy of the real homelab-daniel-pi whose drop-in on the updater's timer changes; the real homelab-daniel-pi
+homelab-updater whose unit changes; a copy of the real homelab-daniel-pi0 whose drop-in on the updater's timer changes; the real homelab-daniel-pi0
 rendered with its SD-health timer's enable link dropped, and copied under the host's other name; and the apt repository, in
 suite `homelab`, that serves a chosen set of them. `publish` signs that repository's `InRelease`
 with a throwaway ed25519 key, generated once per process, and writes the key's public keyring
@@ -36,10 +36,10 @@ from validate.validate_lib.scratch import SCRATCH_ROOT
 
 FIXTURE = REPO / "hosts" / "lib" / "tests" / "container" / "fixture"
 VARIANTS = ("base", "head", "payload", "sealed", "conffile")
-HOST = "daniel-pi"
+HOST = "daniel-pi0"
 UPDATER = "homelab-updater"
 HOST_PKG = f"homelab-{HOST}"
-RENAMED = "daniel-pi0"
+RENAMED = "daniel-pi"
 PAYLOAD = "/usr/lib/homelab/fixture-payload"
 PAYLOAD_BYTES = 64 * 1024 * 1024
 KEYRING = "/usr/share/keyrings/homelab-archive-keyring.gpg"
@@ -74,13 +74,13 @@ def render_fixture(
     payload_bytes: int = PAYLOAD_BYTES,
     secrets_dir: Path = SECRETS,
 ) -> Path:
-    """Render fixture `variant` as homelab-daniel-pi under `out`; return its directory.
+    """Render fixture `variant` as homelab-daniel-pi0 under `out`; return its directory.
 
     `secrets_dir` holds the ciphertext a variant that carries `secrets-unit` ships.
 
     The scratch tree links the repo's real `hosts/lib`, `hosts/keys`, components and shared
     packages, and
-    holds the fixture's units and files as `hosts/daniel-pi/`, with the variant's spec as its
+    holds the fixture's units and files as `hosts/daniel-pi0/`, with the variant's spec as its
     `package.yml`. The payload variant gets `payload_bytes` of random data, which compresses
     to no less.
     """
@@ -114,7 +114,7 @@ def updater_variant(head: Path, out: Path) -> Path:
 
 
 def pi_dropin_variant(head: Path, out: Path) -> Path:
-    """Copy the head render of the real homelab-daniel-pi under `out`, its drop-in changed.
+    """Copy the head render of the real homelab-daniel-pi0 under `out`, its drop-in changed.
 
     The drop-in on homelab-updater.timer fires at another minute, so its hash changes. The
     manifest records no file hashes, so the copy needs no re-render.
@@ -133,7 +133,7 @@ def pi_dropin_variant(head: Path, out: Path) -> Path:
 
 
 def pi_renamed_variant(head: Path, out: Path) -> Path:
-    """Copy the head render of the real homelab-daniel-pi under `out`, as RENAMED's package.
+    """Copy the head render of the real homelab-daniel-pi0 under `out`, as RENAMED's package.
 
     The name changes in the package's own name, its maintainer scripts, its manifest and its
     units, as a rename of `hosts/<host>/` changes them. The copy replaces the package it is made
@@ -157,7 +157,7 @@ def pi_renamed_variant(head: Path, out: Path) -> Path:
 
 
 def pi_disarmed_variant(out: Path, secrets_dir: Path = SECRETS) -> Path:
-    """Render the real homelab-daniel-pi with DISARMED_TIMER's link dropped under `out`; return it.
+    """Render the real homelab-daniel-pi0 with DISARMED_TIMER's link dropped under `out`; return it.
 
     The render reads a copy of the hosts tree whose pi-heartbeats component has no enable line
     for the timer, the edit an operator makes to disarm one. `secrets_dir` holds the ciphertext

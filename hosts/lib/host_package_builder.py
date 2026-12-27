@@ -150,7 +150,7 @@ def tree_files(directory: Path) -> dict[str, tuple[bytes, int]]:
     """Each file and symlink under `directory`, keyed by its relative path.
 
     A file is its bytes and mode. A symlink is its target text and mode 0, dangling or not:
-    a link into a sibling package (daniel-pi's `timers.target.wants/homelab-updater.timer`)
+    a link into a sibling package (daniel-pi0's `timers.target.wants/homelab-updater.timer`)
     dangles inside its own render, and a comparison that skipped it never saw it change.
     """
     if not directory.is_dir():

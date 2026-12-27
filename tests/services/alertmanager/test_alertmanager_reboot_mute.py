@@ -3,7 +3,7 @@
 The mute derives from the reboot's `weekly_reboot_*` values and the lead and recovery allowance
 in estate/vars.yml. This module holds the rendered mute to `tests/_reboot_mute.py`'s sum of
 those values, at the committed schedule and at schedules whose window crosses midnight in
-either direction. It also holds daniel-pi's `pi-kernel-upgrade` mute to the Pi's kernel-install
+either direction. It also holds daniel-pi0's `pi-kernel-upgrade` mute to the Pi's kernel-install
 timer, and to the one route that carries it.
 
 Run: uv run pytest tests/services/alertmanager/test_alertmanager_reboot_mute.py
@@ -72,7 +72,7 @@ def test_the_pi_kernel_install_starts_when_its_mute_opens():
     """The timer and the mute read one variable, so the install never starts unmuted."""
     # fact: k8s/roles/observability/CLAUDE.md#The weekly reboot mutes every paging route, never the Watchdog, and the Pi has an earlier mute
     timer = (
-        host_mode.render_host("daniel-pi")
+        host_mode.render_host("daniel-pi0")
         .files["/usr/lib/systemd/system/homelab-kernel-upgrade.timer"][0]
         .decode()
     )
@@ -92,7 +92,7 @@ def _routes(labels: dict[str, str]) -> list[list[str]]:
 
 
 def test_only_the_pi_s_alerts_take_the_kernel_mute():
-    pi = {"alertname": "PiMemoryLow", "service": "daniel-pi", "severity": "warning"}
+    pi = {"alertname": "PiMemoryLow", "service": "daniel-pi0", "severity": "warning"}
     box = {"alertname": "HostDiskFull", "service": "daniel-box", "severity": "critical"}
     assert all("pi-kernel-upgrade" in mutes for mutes in _routes(pi))
     assert not any("pi-kernel-upgrade" in mutes for mutes in _routes(box))

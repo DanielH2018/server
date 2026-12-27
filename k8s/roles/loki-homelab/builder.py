@@ -67,7 +67,7 @@ def read_route(ctx: Context) -> Manifest:
 
 
 def push_route(ctx: Context) -> Manifest:
-    """daniel-pi's push-only door, a router of its own so the Pi gets no query and no delete.
+    """daniel-pi0's push-only door, a router of its own so the Pi gets no query and no delete.
 
     Push is a write to a store with no login, trusted by source address. Replace the trust
     with a credential if Loki gains auth.

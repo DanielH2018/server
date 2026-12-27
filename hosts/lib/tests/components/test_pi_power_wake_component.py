@@ -1,4 +1,4 @@
-"""The rendered `pi-power-wake` component: what daniel-pi's package installs to wake the k3s nodes.
+"""The rendered `pi-power-wake` component: what daniel-pi0's package installs to wake the k3s nodes.
 
 The script's behaviour is run tick by tick in
 `hosts/components/pi-power-wake/tests/test_pi_power_wake.py`.
@@ -22,7 +22,7 @@ SCRIPT = "/usr/lib/homelab/pi-power-wake"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi")
+    return host_mode.render_host("daniel-pi0")
 
 
 def _text(package: host_mode.Package, dst: str) -> str:

@@ -27,12 +27,12 @@ This page holds the procedures an operator runs when the pipeline stops or must 
    the unchanged tree once its `Date` is 24 hours old.
 3. `homelab-apt-repo.service` serves `/var/lib/homelab-signer/repo/` on port 8791. Each host's
    `homelab-updater-poll.timer` asks it for a changed index, every minute on daniel-box,
-   daniel-server and daniel-pi5 and every 15 minutes on daniel-pi, and starts
+   daniel-server and daniel-pi5 and every 15 minutes on daniel-pi0, and starts
    `homelab-updater.service` once per new version of a package the host installs
    (`hosts/components/updater-poll/`). The updater installs the newest versions and runs
    reconcile.
 4. `homelab-updater.timer` starts the same service on its own schedule, every 5 minutes on
-   daniel-box, daniel-server and daniel-pi5 and once a day on daniel-pi. It is the fallback for a
+   daniel-box, daniel-server and daniel-pi5 and once a day on daniel-pi0. It is the fallback for a
    poll that did not start the updater, and it retries an updater run that failed.
 
 The builder's state is `/var/lib/homelab-builder/state.json`. Its `last_built` key names the
@@ -46,7 +46,7 @@ set lands in `/var/lib/homelab-signer/refused/<UTC time>/`. Both services log to
 Each host installs `homelab-updater` and its own package, which `hosts/<host>/package.yml`
 lists.
 
-- `homelab-daniel-pi` ships reconcile, the secrets unit and the Pi's heartbeats. It depends on
+- `homelab-daniel-pi0` ships reconcile, the secrets unit and the Pi's heartbeats. It depends on
   `homelab-tools`, whose `arm64` build ships only `sops` and `node-exporter`: `tools_on` in
   `hosts/packages/homelab-tools/package.yml` holds that build to the tools the Pi's packages
   name.
@@ -374,7 +374,7 @@ The first two carry `severity="critical"`. The third carries `severity="warning"
 Each limit exceeds the longest gap between two of the host's updater fires plus the updater's
 `TimeoutStartSec`, so one failed fetch never pages.
 `scripts/renderer/tests/host/test_renderer_host_update_limits.py` fails a limit the host's rendered
-schedule outgrows. The map lists daniel-pi (job `node-pi`, 90000 seconds).
+schedule outgrows. The map lists daniel-pi0 (job `node-pi`, 90000 seconds).
 
 ## Clearing a host's hold
 
@@ -434,7 +434,7 @@ the restart broker reads `/etc/claude-restart/hold` itself.
 
 ## The timers the Pi package ships
 
-`homelab-daniel-pi` links these timers in `timers.target`:
+`homelab-daniel-pi0` links these timers in `timers.target`:
 
 - `homelab-updater.timer` installs the newest packages and runs reconcile;
 - `homelab-updater-poll.timer` (`hosts/components/updater-poll/`) starts that same updater within
@@ -452,7 +452,7 @@ the restart broker reads `/etc/claude-restart/hold` itself.
 To confirm the package owns the probe and its last run succeeded, run this read-only call:
 
 ```bash
-ssh daniel-pi 'dpkg -S /usr/lib/systemd/system/homelab-crowdsec-probe.timer; systemctl show homelab-crowdsec-probe.service -p ExecMainExitTimestamp -p ExecMainStatus -p Result -p User; stat -c "%U %n" /var/log/pi-health'
+ssh daniel-pi0 'dpkg -S /usr/lib/systemd/system/homelab-crowdsec-probe.timer; systemctl show homelab-crowdsec-probe.service -p ExecMainExitTimestamp -p ExecMainStatus -p Result -p User; stat -c "%U %n" /var/log/pi-health'
 ```
 
 To stop the probe for a while, run `sudo systemctl stop homelab-crowdsec-probe.timer` on the Pi.
@@ -1126,7 +1126,7 @@ the guest clones GitHub at that checkout's `HEAD`. The run's directory under
 
 Steps 1 and 3 to 5 go in the host's first PR, and step 7 is a second PR. A host on another
 architecture first needs `homelab-tools` built for it, and `bootstrap-host.sh` pins amd64 and
-arm64 only. The `arm64` build ships only the tools daniel-pi's packages name. To give a second
+arm64 only. The `arm64` build ships only the tools daniel-pi0's packages name. To give a second
 `arm64` host another tool, add the tool to `tools_on` in
 `hosts/packages/homelab-tools/package.yml`.
 
@@ -1183,7 +1183,7 @@ arm64 only. The `arm64` build ships only the tools daniel-pi's packages name. To
 
     A host outside the cluster also needs its metrics to reach Prometheus, because the updater's
     series are textfile metrics:
-    - ship a node exporter, as `hosts/components/pi-node-exporter/` does for daniel-pi;
+    - ship a node exporter, as `hosts/components/pi-node-exporter/` does for daniel-pi0;
     - add a scrape job like `node-pi` to
       `k8s/roles/observability/templates/config/prometheus.yml.j2`, with `origin: <host>`;
     - add `<host>: {job: <scrape job>, limit_seconds: <seconds>}` to `observability_expected_hosts` in
@@ -1241,7 +1241,7 @@ job builds a fixture host from step 1's file list, so the YAML block above stays
 
 No package depends on one Ubuntu release, and the `host_packages` container suite runs on every
 release the fleet runs or is moving to. One host moves at a time: daniel-server, then daniel-box.
-daniel-pi moves on its own, at any time after daniel-server, and neither other host waits for it:
+daniel-pi0 moves on its own, at any time after daniel-server, and neither other host waits for it:
 the Pi gets no work daniel-box or daniel-server could do (operator ruling, 2026-11-12), and its
 arm64 Raspberry Pi image proves little about daniel-box. Each step is **operator-only**, apart from the
 matrix PR.
@@ -1262,7 +1262,7 @@ Every `k3s` subcommand needs root.
    release.
 1. Stop updates on the host, as *Stopping updates on one host* describes, so no package installs
    during the upgrade. `HostUpdateStale` can fire while the timer stays masked, which is expected.
-1. On daniel-pi, mask every other timer that runs apt or restarts the host, from the `ubuntu`
+1. On daniel-pi0, mask every other timer that runs apt or restarts the host, from the `ubuntu`
    shell. Leave `watchdog.service` running: it runs no load test, so a busy upgrade does not
    trip it. The *Verify* steps unmask the timers.
 
@@ -1365,7 +1365,7 @@ Every `k3s` subcommand needs root.
     The listing holds only the files a package owns, so a source file that no package owns is
     missing from it by design.
 
-1. On daniel-pi, lift the `log2ram` hold for the run, in the root shell. A held package stays
+1. On daniel-pi0, lift the `log2ram` hold for the run, in the root shell. A held package stays
    on the old release's version. Stop the timer that re-applies the hold daily, because the
    upgrade can run past its 05:05 UTC slot. The release upgrade ends in a reboot, which is the
    planned window the hold waits for: the boot remounts `/var/log` as a tmpfs, starts the
@@ -1394,7 +1394,7 @@ Every `k3s` subcommand needs root.
     do-release-upgrade
     ```
 
-    On daniel-pi the upgrade takes about four hours (20:34 to 00:30 UTC on 2026-11-21 to
+    On daniel-pi0 the upgrade takes about four hours (20:34 to 00:30 UTC on 2026-11-21 to
     2026-11-22), and the `ubuntu` SSH session can drop or stall under load. From a new session,
     `sudo screen -d -r` takes the window back. The `console-setup` character-set dialog
     appears there: Enter keeps the installed setting.
@@ -1515,7 +1515,7 @@ Every `k3s` subcommand needs root.
 
 1. Read Prometheus. `homelab_host_reconcile_ok{host="<host>"}` reads 1, and
    `homelab_host_applied_info{host="<host>"}` carries the version `dpkg-query` printed.
-1. On daniel-pi, unmask the timers that the stop step masked, and check the watchdog.
+1. On daniel-pi0, unmask the timers that the stop step masked, and check the watchdog.
 
     ```bash
     sudo systemctl unmask homelab-apt-autoremove.timer \
@@ -1536,7 +1536,7 @@ Every `k3s` subcommand needs root.
     [Check a node's binary after a pause](../recovery/upgrades/k3s-upgrade.md#check-a-nodes-binary-after-a-pause)
     once the node runs the new version.
 
-1. On daniel-pi, check the boot partition.
+1. On daniel-pi0, check the boot partition.
    `piboot-try` replaces `flash-kernel` from 26.04 on. It moves the boot assets into
    `/boot/firmware/current/` and puts `os_prefix` lines at the top of `config.txt`, keeping
    pi-tuning's lines. The first command lists the assets, and the second prints `2`.
@@ -1554,7 +1554,7 @@ from the Prometheus read. A
 host that fails the Prometheus read holds, so mask its timer again.
 Either host keeps its pause label. Its rollback is a
 rebuild on the previous release with `bootstrap-host.sh`. A cluster node follows *Rebuilding a
-cluster node*, and the Pi takes `sudo ./bootstrap-host.sh daniel-pi`.
+cluster node*, and the Pi takes `sudo ./bootstrap-host.sh daniel-pi0`.
 
 ## AppArmor on a k3s node
 

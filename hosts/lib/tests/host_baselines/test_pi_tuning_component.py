@@ -1,4 +1,4 @@
-"""The optimize_pi role's subjects as packaged components on daniel-pi.
+"""The optimize_pi role's subjects as packaged components on daniel-pi0.
 
 These tests hold what `pi-tuning`, `pi-node-exporter` and `pi-resolver` ship: each edit adopts
 the line Ansible wrote, the patched Log2Ram differs from upstream only by `--sparse`, and the
@@ -37,7 +37,7 @@ QUIET_WINDOW = range(3, 6)  # 03:00-05:59 UTC, between the midnight cluster and 
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi")
+    return host_mode.render_host("daniel-pi0")
 
 
 def _text(package: host_mode.Package, dst: str) -> str:
@@ -170,7 +170,7 @@ def test_each_edit_replaces_the_line_ansible_left_and_names_its_activation(
 
 
 UPDATE_NOTIFIER = "/etc/apt/apt.conf.d/99update-notifier"
-# Ubuntu 26.04's stock conffile, md5 8c8636b1123964162e9a1127f237ba7b, per dpkg on daniel-pi.
+# Ubuntu 26.04's stock conffile, md5 8c8636b1123964162e9a1127f237ba7b, per dpkg on daniel-pi0.
 STOCK_UPDATE_NOTIFIER = (
     'DPkg::Post-Invoke {"if [ -d /var/lib/update-notifier ]; then touch'
     " /var/lib/update-notifier/dpkg-run-stamp; fi;"
@@ -304,7 +304,7 @@ def test_earlyoom_keeps_a_non_binding_swap_guard_and_protects_the_processes_that
 
 
 def test_the_tmpfiles_line_is_m3s_owner_contract(package):
-    user = render_context(None, "daniel-pi", inventory=REPO_INVENTORY)["sys_user"]
+    user = render_context(None, "daniel-pi0", inventory=REPO_INVENTORY)["sys_user"]
     text = _text(package, "/usr/lib/tmpfiles.d/homelab-node-exporter.conf")
     lines = [ln.split() for ln in text.splitlines() if ln.startswith("d ")]
     assert lines == [

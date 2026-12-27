@@ -4,7 +4,7 @@ The order of the upstream list is the whole failover mechanism, and each way to 
 a swapped order sends every lookup to Cloudflare, a dropped fallback leaves no DNS until the
 cluster is up, and `rotate` or a random forward policy bypasses Pi-hole for about half the queries.
 
-daniel-pi resolves straight from resolv.conf, and daniel-box through a local CoreDNS forwarder, so
+daniel-pi0 resolves straight from resolv.conf, and daniel-box through a local CoreDNS forwarder, so
 the order is read from the rendered resolv.conf and the rendered Corefile.
 """
 
@@ -19,7 +19,7 @@ _TEMPLATE = "resolv.conf.j2"
 
 # The template is shared: a correct file plus one bad caller still resolves through Cloudflare.
 # daniel-box is absent by design: its resolv.conf is 127.0.0.1; order is in its Corefile.
-_PACKAGED_HOSTS = ("daniel-pi",)
+_PACKAGED_HOSTS = ("daniel-pi0",)
 
 
 def _vip() -> str:

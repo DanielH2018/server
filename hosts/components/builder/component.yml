@@ -46,12 +46,12 @@ enable:
 ufw:
   rules:
     - {id: apt-repo-daniel-server, spec: "allow from {{ hosts['daniel-server'].server_ip }} to any port {{ builder_repo_port }} proto tcp"}
-    - {id: apt-repo-daniel-pi, spec: "allow from {{ hosts['daniel-pi'].server_ip }} to any port {{ builder_repo_port }} proto tcp"}
+    - {id: apt-repo-daniel-pi0, spec: "allow from {{ hosts['daniel-pi0'].server_ip }} to any port {{ builder_repo_port }} proto tcp"}
     - {id: apt-repo-daniel-pi5, spec: "allow from {{ hosts['daniel-pi5'].server_ip }} to any port {{ builder_repo_port }} proto tcp"}
   # The rules' comment goes in its own key because a spec holds no quote.
   legacy:
     - {spec: "allow from {{ hosts['daniel-server'].server_ip }} to any port {{ builder_repo_port }} proto tcp", comment: homelab apt repository, replaced_by: apt-repo-daniel-server}
-    - {spec: "allow from {{ hosts['daniel-pi'].server_ip }} to any port {{ builder_repo_port }} proto tcp", comment: homelab apt repository, replaced_by: apt-repo-daniel-pi}
+    - {spec: "allow from {{ hosts['daniel-pi0'].server_ip }} to any port {{ builder_repo_port }} proto tcp", comment: homelab apt repository, replaced_by: apt-repo-daniel-pi0}
 # How these take a second reading before they page (host_retries.py).
 second_reading:
   homelab-builder.service: The script runs again a minute after a new failure and exits 1 only if that run fails.

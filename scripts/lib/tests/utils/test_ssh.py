@@ -1,4 +1,4 @@
-"""The ssh command line: its options, the hop to daniel-pi, and the shared connection.
+"""The ssh command line: its options, the hop to daniel-pi0, and the shared connection.
 
 Every test asserts on the argv: leakguard fails a test that runs `ssh`, stubbed or not.
 """
@@ -24,23 +24,25 @@ def test_a_call_never_prompts_and_bounds_its_connect():
 
 
 def test_the_landing_host_reaches_the_pi_directly():
-    argv = ssh_argv("daniel-pi", INSPECT, here="daniel-box.lan")
-    assert argv == [*ssh_command(), "daniel-pi", INSPECT]
+    argv = ssh_argv("daniel-pi0", INSPECT, here="daniel-box.lan")
+    assert argv == [*ssh_command(), "daniel-pi0", INSPECT]
 
 
 def test_another_host_reaches_the_pi_through_the_landing_host():
     *outer, inner = ssh_argv(
-        "daniel-pi", INSPECT, here="daniel-server", connect_timeout_s=25
+        "daniel-pi0", INSPECT, here="daniel-server", connect_timeout_s=25
     )
     assert outer == [*ssh_command(25), "daniel-box"]
     # Quoted for daniel-box's shell, so the Pi's own shell expands the substitution.
     assert f"'{INSPECT}'" in inner
-    assert shlex.split(inner) == [*ssh_command(25), "daniel-pi", INSPECT]
+    assert shlex.split(inner) == [*ssh_command(25), "daniel-pi0", INSPECT]
 
 
 def test_a_control_directory_shares_the_connection_from_this_host_only():
     control = "/run/user/1000/fanout-ssh"
-    *outer, inner = ssh_argv("daniel-pi", "true", here="daniel-server", control=control)
+    *outer, inner = ssh_argv(
+        "daniel-pi0", "true", here="daniel-server", control=control
+    )
     assert "ControlMaster=auto" in outer
     assert f"ControlPath={control}/%C" in outer
     assert "Control" not in inner

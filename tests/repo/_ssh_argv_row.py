@@ -42,7 +42,7 @@ SSH_COMMANDS_COME_FROM_LIB = Census(
     name="ssh-commands-come-from-lib",
     reason=(
         "`lib.ssh.ssh_argv` sets BatchMode and a connect timeout, so a cron cannot hang on a "
-        "prompt or a silent host, and it hops to daniel-pi through daniel-box, the one host "
+        "prompt or a silent host, and it hops to daniel-pi0 through daniel-box, the one host "
         "whose key the Pi accepts. Seven copies had drifted: one set neither option, and one "
         "lacked the hop. A program that takes the ssh command as an option gets "
         "`lib.ssh.ssh_command`. Code under `hosts/` and a role's `files/` is out of scope: it "

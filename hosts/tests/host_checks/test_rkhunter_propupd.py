@@ -94,7 +94,9 @@ def test_no_host_package_ships_a_file_rkhunter_records(host):
     assert "StateDirectory=homelab-rkhunter-propupd\n" in unit
 
 
-STATUS = "Package: homelab-daniel-pi\nVersion: 1\n\nPackage: libc6\nVersion: 2.39-8.9\n"
+STATUS = (
+    "Package: homelab-daniel-pi0\nVersion: 1\n\nPackage: libc6\nVersion: 2.39-8.9\n"
+)
 REFRESH = ["wait --wait-for-apt", "rkhunter --propupd --nolog --nocolors"]
 
 

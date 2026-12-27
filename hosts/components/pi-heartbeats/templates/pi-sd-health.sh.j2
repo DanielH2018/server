@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Pi SD-card health heartbeat — shipped by homelab-daniel-pi (hosts/components/pi-heartbeats);
+# Pi SD-card health heartbeat — shipped by homelab-daniel-pi0 (hosts/components/pi-heartbeats);
 # edits overwritten.
 #
 # Usage: pi-sd-health [-h|--help]
-# Takes no arguments. homelab-pi-sd-health.timer runs it every 5 minutes on daniel-pi, through
+# Takes no arguments. homelab-pi-sd-health.timer runs it every 5 minutes on daniel-pi0, through
 # homelab-pi-sd-health.service. It reads the root filesystem's ext4 errors_count from sysfs and
 # the verdict file that pi-gz-integrity writes, then writes pi-sd-health.prom to node_exporter's
 # textfile directory and one line to /var/log/pi-health/health.log. To run it by hand, start the
@@ -28,7 +28,7 @@ done
 
 # shellcheck source=/dev/null
 source /usr/lib/homelab/homelab-check-lib.sh || {
-  echo "homelab-check-lib.sh missing — reinstall homelab-daniel-pi" >&2
+  echo "homelab-check-lib.sh missing — reinstall homelab-daniel-pi0" >&2
   exit 1
 }
 

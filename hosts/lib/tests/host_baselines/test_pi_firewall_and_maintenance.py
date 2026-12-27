@@ -2,7 +2,7 @@
 
 `integrity-scans`, `accounting`, `host-maintenance` and `ssh-firewall`, with
 the Pi package's own ufw rules, replace initial_setup's scans, accounting, maintenance crons and ufw
-tasks on daniel-pi. These tests hold what the move must keep: rkhunter runs without AIDE and
+tasks on daniel-pi0. These tests hold what the move must keep: rkhunter runs without AIDE and
 downloads nothing, the weekly reboot refuses after a failed validation, and reconcile adopts the
 Pi's Ansible-era firewall rules in place. `test_shared_host_baseline.py` holds the timers, the
 scans' credentials and the reboot's ping on every host.
@@ -28,12 +28,12 @@ LAN = "allow from {lan} to any port 22 proto tcp"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi")
+    return host_mode.render_host("daniel-pi0")
 
 
 @pytest.fixture(scope="module")
 def context() -> dict:
-    return render_context(None, "daniel-pi", inventory=REPO_INVENTORY)
+    return render_context(None, "daniel-pi0", inventory=REPO_INVENTORY)
 
 
 def _text(package: host_mode.Package, dst: str) -> str:

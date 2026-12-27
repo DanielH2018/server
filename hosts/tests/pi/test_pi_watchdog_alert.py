@@ -1,4 +1,4 @@
-"""The check PiWatchdogFailed reads is down while watchdog.service is stopped, and for a day after it reboots daniel-pi.
+"""The check PiWatchdogFailed reads is down while watchdog.service is stopped, and for a day after it reboots daniel-pi0.
 
 Run: uv run pytest hosts/tests/pi/test_pi_watchdog_alert.py
 """
@@ -60,14 +60,14 @@ def test_the_daemons_reboot_reason_is_reported_for_a_day(tmp_path, hours_ago, ex
     # The unit's own command writes the file, so the test holds its path and format to the reader's.
     logged = NOW - timedelta(hours=hours_ago)
     line = (
-        f"{logged.isoformat(timespec='seconds')} daniel-pi watchdog[553]: "
+        f"{logged.isoformat(timespec='seconds')} daniel-pi0 watchdog[553]: "
         "shutting down the system because of error 24 = 'Too many open files'"
     )
     log_unit = "homelab-pi-watchdog-log.service"
-    assert log_unit in package("daniel-pi").enable_links()
+    assert log_unit in package("daniel-pi0").enable_links()
     [command] = re.findall(
         r"^ExecStart=/bin/sh -c '(.+)'$",
-        shipped_text("daniel-pi", f"/usr/lib/systemd/system/{log_unit}"),
+        shipped_text("daniel-pi0", f"/usr/lib/systemd/system/{log_unit}"),
         re.M,
     )
     (tmp_path / "state").mkdir()

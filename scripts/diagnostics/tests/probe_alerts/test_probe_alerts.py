@@ -193,7 +193,7 @@ def test_check_matches_the_service_as_well_as_the_alert_name():
 def test_pi_keeps_a_pi_job_or_a_pi_service_and_drops_the_rest():
     jobs = {"node-pi", "other-pi"}
     assert alerts.keep_series({"job": "other-pi", "service": "x"}, None, jobs)
-    assert alerts.keep_series({"service": "daniel-pi"}, None, jobs)
+    assert alerts.keep_series({"service": "daniel-pi0"}, None, jobs)
     assert not alerts.keep_series({"job": "node", "service": "daniel-box"}, None, jobs)
 
 
@@ -244,13 +244,13 @@ def test_a_window_the_history_covers_or_an_unread_span_warns_nothing():
 def test_alerts_all_lists_every_episode(capsys):
     body = {
         "status": "success",
-        "data": {"result": [_series("PiMemoryLow", "daniel-pi", [NOW - 3600, NOW])]},
+        "data": {"result": [_series("PiMemoryLow", "daniel-pi0", [NOW - 3600, NOW])]},
     }
     client = _fetch_returns(body)
     ns = subcommands.build_parser().parse_args(["alerts", "--days", "1", "--all"])
     assert alerts.run_alerts(ns, now=NOW, client=client) == 0
     out = capsys.readouterr().out
-    assert out.count("daniel-pi/PiMemoryLow") == 2
+    assert out.count("daniel-pi0/PiMemoryLow") == 2
     assert "--all" not in out
 
 

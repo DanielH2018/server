@@ -11,7 +11,7 @@ page that has the detail.
 - **daniel-server** is a cluster node that runs the other half. It also watches the battery backup
   and shuts the machines down cleanly when the power stays off.
 - **daniel-pi5** is a cluster node that takes only the pods made for it.
-- **daniel-pi** is outside the cluster. It holds the backup VPN, so remote access still works when the
+- **daniel-pi0** is outside the cluster. It holds the backup VPN, so remote access still works when the
   cluster is down.
 
 [All Hosts](reference/hosts.md) and [All Services](reference/services.md) list what runs where.

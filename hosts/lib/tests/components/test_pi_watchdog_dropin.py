@@ -1,4 +1,4 @@
-"""daniel-pi's watchdog daemon: a restart leaves it running, and it runs no load test.
+"""daniel-pi0's watchdog daemon: a restart leaves it running, and it runs no load test.
 
 The restart test starts, stops and kills two stand-in units in the systemd user manager, because only
 systemd's job queue decides what a restart does to the daemon. The leak guard lists it in
@@ -27,7 +27,7 @@ WATCHDOG_DROPIN = "/usr/lib/systemd/system/watchdog.service.d/50-homelab.conf"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi")
+    return host_mode.render_host("daniel-pi0")
 
 
 def _user_systemctl(*args: str) -> subprocess.CompletedProcess[str]:
@@ -128,7 +128,7 @@ def test_a_restart_leaves_the_watchdog_daemon_running_and_a_stop_or_a_crash_star
     assert _device_holders(None) == {"restart": "keepalive", **handover}
 
 
-# The load lines of daniel-pi's /etc/watchdog.conf: watchdog 5.16's stock conffile and the line
+# The load lines of daniel-pi0's /etc/watchdog.conf: watchdog 5.16's stock conffile and the line
 # an earlier edit appended.
 LIVE_WATCHDOG_LOAD = (
     "#max-load-1\t\t= 24\n#max-load-5\t\t= 18\n#max-load-15\t\t= 12\nmax-load-1 = 24\n"

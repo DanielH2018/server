@@ -1,4 +1,4 @@
-"""The rendered `pi-wireguard` component: what daniel-pi's package installs for the backup VPN.
+"""The rendered `pi-wireguard` component: what daniel-pi0's package installs for the backup VPN.
 
 The two scripts run against stub commands in
 `hosts/components/pi-wireguard/tests/test_pi_wireguard.py`.
@@ -16,7 +16,7 @@ OVERRIDE = "/etc/apparmor.d/local/wg-quick"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi")
+    return host_mode.render_host("daniel-pi0")
 
 
 def test_wg_quicks_apparmor_profile_reads_the_file_the_config_link_resolves_to(package):

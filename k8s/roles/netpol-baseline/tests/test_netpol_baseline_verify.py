@@ -197,7 +197,7 @@ def test_a_liveness_error_status_fails(servers, closed_url):
 
 
 def test_an_unresolved_dns_name_fails(servers, closed_url):
-    env = _env(servers, closed_url, DNS_NAMES="daniel-pi.invalid.,daniel-pi.invalid")
+    env = _env(servers, closed_url, DNS_NAMES="daniel-pi0.invalid.,daniel-pi0.invalid")
     with pytest.raises(flux_job_verify.Failed, match="DNS FAILED"):
         _legs(env)
 
@@ -274,7 +274,7 @@ def test_the_flipped_job_carries_the_whole_target_table(flipped):
     assert gate_env["SSL_CERT_FILE"].endswith("serviceaccount/ca.crt")
     assert "SSL_CERT_FILE" not in legs_env
     assert legs_env["LIVENESS_URL"].startswith("https://www.local.")
-    assert legs_env["DNS_NAMES"] == "daniel-pi.lan.,daniel-pi.lan"
+    assert legs_env["DNS_NAMES"] == "daniel-pi0.lan.,daniel-pi0.lan"
     assert pod["serviceAccountName"] == "netpol-baseline-verify"
     labels = only_job(flipped)["spec"]["template"]["metadata"]["labels"]
     assert labels == {"app": "netpol-baseline-verify", "netpol-probe": "control"}

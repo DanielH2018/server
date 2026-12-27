@@ -106,7 +106,7 @@ deploy the `crowdsec` tag.
 
 ## A 403 for the Pi at a deploy is the verify Job's ban
 
-The `crowdsec-verify` Job bans daniel-pi, checks that Traefik refuses it, and lifts the ban. A probe
+The `crowdsec-verify` Job bans daniel-pi0, checks that Traefik refuses it, and lifts the ban. A probe
 on the Pi therefore records a 403 for a minute or two around a deploy. That is the proof that bans
 work, not a fault.
 

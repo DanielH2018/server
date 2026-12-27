@@ -126,11 +126,11 @@ def test_each_file_change_is_listed(tmp_path):
         },
     )
     _write(
-        tmp_path / "head" / "hosts" / "daniel-pi", {"nfpm.yaml": ("name: p\n", 0o644)}
+        tmp_path / "head" / "hosts" / "daniel-pi0", {"nfpm.yaml": ("name: p\n", 0o644)}
     )
 
     assert host_packages.diff(tmp_path / "base", tmp_path / "head") == [
-        "- `hosts/daniel-pi`: new, 1 files",
+        "- `hosts/daniel-pi0`: new, 1 files",
         "- `packages/a/root/added`: added",
         "- `packages/a/root/chmodded`: mode 0644 -> 0755",
         "- `packages/a/root/dropped`: removed",
@@ -184,8 +184,8 @@ def test_an_edit_to_any_named_job_is_a_change():
 def test_a_tree_renders_its_packages_with_its_own_lib(tmp_path):
     """A merge base's renderer must not import the checkout's `lib`, which the venv puts on the path."""
     tree = tmp_path / "base"
-    (tree / "hosts" / "daniel-pi").mkdir(parents=True)
-    (tree / "hosts" / "daniel-pi" / "package.yml").write_text("")
+    (tree / "hosts" / "daniel-pi0").mkdir(parents=True)
+    (tree / "hosts" / "daniel-pi0" / "package.yml").write_text("")
     (tree / "scripts" / "lib").mkdir(parents=True)
     (tree / "scripts" / "lib" / "repo_paths.py").write_text('REPO = "base tree"\n')
     (tree / "scripts" / "renderer").mkdir()

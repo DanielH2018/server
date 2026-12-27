@@ -291,7 +291,7 @@ ROWS = (
             Subject(
                 "b.py",
                 "from lib.repo_paths import HOST_VARS\n"
-                'vars_of(HOST_VARS / "daniel-pi" / "vars.yml")\n',
+                'vars_of(HOST_VARS / "daniel-pi0" / "vars.yml")\n',
             ),
             Subject(
                 "c.py",

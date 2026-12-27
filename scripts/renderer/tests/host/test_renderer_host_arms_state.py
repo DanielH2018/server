@@ -50,7 +50,7 @@ def libvirt(xml: str = NET, **entry) -> tuple[dict, dict]:
 
 def _render_xml(hosts, component: dict, sources: dict):
     root = hosts({"components": ["c"]}, {"c": component}, sources)
-    return host_mode.render_host("daniel-pi", root)
+    return host_mode.render_host("daniel-pi0", root)
 
 
 def test_a_network_renders_with_the_host_context_and_reconcile_accepts_the_section(
@@ -63,7 +63,7 @@ def test_a_network_renders_with_the_host_context_and_reconcile_accepts_the_secti
         sources,
     )
 
-    package = host_mode.render_host("daniel-pi", root)
+    package = host_mode.render_host("daniel-pi0", root)
     manifest = _manifest(package)
 
     path = "/usr/lib/homelab/libvirt/networks/staging.xml"
@@ -165,7 +165,7 @@ def test_lines_render_with_the_host_context_and_their_activation_joins_the_manif
         {"c": {"defaults": {"swappiness": 10}, "lines": [edit, ZSHENV]}},
     )
 
-    manifest = _manifest(host_mode.render_host("daniel-pi", root))
+    manifest = _manifest(host_mode.render_host("daniel-pi0", root))
 
     assert manifest["lines"]["edits"] == [SYSCTL, ZSHENV]
     assert manifest["activations"] == {"/etc/sysctl.conf": "sysctl"}
@@ -232,7 +232,7 @@ def test_a_shared_package_declares_no_arm_state(hosts, component):
 def test_every_host_package_in_the_tree_renders_a_manifest_reconcile_accepts():
     hosts_root = REPO / "hosts"
     names = sorted(spec.parent.name for spec in hosts_root.glob("*/package.yml"))
-    assert len(names) >= 2 and "daniel-pi" in names
+    assert len(names) >= 2 and "daniel-pi0" in names
 
     for name in names:
         manifest = _manifest(host_mode.render_host(name))
@@ -244,7 +244,7 @@ def test_an_nwfilter_is_named_by_its_roots_attribute(hosts):
     component = {"libvirt": {"nwfilters": [{"name": "fence", "src": "f.xml.j2"}]}}
     named = f"<filter name='fence' chain='root'><uuid>{UUID}</uuid></filter>"
     root = hosts({"components": ["c"]}, {"c": component}, {"f.xml.j2": named})
-    package = host_mode.render_host("daniel-pi", root)
+    package = host_mode.render_host("daniel-pi0", root)
     assert [o["name"] for o in package.libvirt["nwfilters"]] == ["fence"]
     other = f"<filter name='other' chain='root'><uuid>{UUID}</uuid></filter>"
     with pytest.raises(RenderRefused, match="libvirt"):

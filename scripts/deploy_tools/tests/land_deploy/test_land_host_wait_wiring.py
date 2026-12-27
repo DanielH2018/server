@@ -11,8 +11,8 @@ Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_host_wait_wi
 from _land_fakes import MERGE_SHA, Fakes
 from deploy_tools.land_lib.host_wait import HostTarget
 
-PI = HostTarget("daniel-pi", armed=True)
-PI_PACKAGE = "hosts/daniel-pi/package.yml"
+PI = HostTarget("daniel-pi0", armed=True)
+PI_PACKAGE = "hosts/daniel-pi0/package.yml"
 
 
 def _files(*paths: str) -> dict:
@@ -53,12 +53,12 @@ def test_a_hosts_only_landing_deploys_nothing_and_waits_for_the_host(land_run):
     rc, out, _, calls, _ = land_run([], _hosts_only(host_targets=[PI]))
     assert (
         rc == 0
-        and f"VERDICT: settled (PR #999, {MERGE_SHA}, tags: , hosts: daniel-pi)" in out
+        and f"VERDICT: settled (PR #999, {MERGE_SHA}, tags: , hosts: daniel-pi0)" in out
     )
     # The render runs the merge commit's code, so nothing renders before its CI is read.
     assert _names(calls).index("host_targets") > _names(calls).index("await_ci")
     [wait] = [c for c in calls if c[0] == "wait_for_hosts"]
-    assert wait[1][:2] == (["daniel-pi"], MERGE_SHA)
+    assert wait[1][:2] == (["daniel-pi0"], MERGE_SHA)
 
 
 def test_a_plane_with_host_targets_still_needs_a_hand_and_names_the_host(land_run):
@@ -66,7 +66,7 @@ def test_a_plane_with_host_targets_still_needs_a_hand_and_names_the_host(land_ru
     rc, out, _, calls, _ = land_run([], fakes)
     assert rc == 1 and "VERDICT: needs-manual-apply" in out
     assert "reaches no service tag, but is not done" in out
-    assert "the package of daniel-pi; this landing did not wait" in out
+    assert "the package of daniel-pi0; this landing did not wait" in out
     assert "wait_for_hosts" not in _names(calls)
 
 

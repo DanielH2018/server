@@ -25,7 +25,7 @@ def _render(
     timed: bool = True,
     **reasons: dict[str, str],
 ):
-    """daniel-pi's package with one job; `severity` lists a timed one as a check too."""
+    """daniel-pi0's package with one job; `severity` lists a timed one as a check too."""
     timer = f"OnCalendar={schedule}\n"
     component = {
         "files": [
@@ -52,7 +52,7 @@ def _render(
         "script": script,
     }
     root = hosts({"components": ["job"]}, {"job": component}, sources)
-    return host_mode.render_host("daniel-pi", root)
+    return host_mode.render_host("daniel-pi0", root)
 
 
 @pytest.mark.parametrize(

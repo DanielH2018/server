@@ -17,10 +17,10 @@ from lib.json_types import as_object
 REQUIRED = ("daniel-box", "daniel-server")
 
 # The Pis answer under `.lan` only.
-HOSTS = ("daniel-pi", "daniel-pi5", "daniel-box", "daniel-server")
+HOSTS = ("daniel-pi0", "daniel-pi5", "daniel-box", "daniel-server")
 
 # The Pi answers to both names while its hostname moves from one to the other.
-SECOND_NAMES = {"daniel-pi": ["daniel-pi0.lan"]}
+SECOND_NAMES = {"daniel-pi0": ["daniel-pi.lan"]}
 
 # Distinct per host so a record following the wrong host's entry reads as a crossed pairing.
 SENTINELS = {host: f"203.0.113.{n}" for n, host in enumerate(HOSTS, start=1)}

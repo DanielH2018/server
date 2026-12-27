@@ -29,7 +29,7 @@ page that a failed run opens. This file holds the rules and the design for the c
 - `/usr/lib/homelab/publish-textfile` and `/usr/lib/homelab/builder-fingerprint`, both root-owned.
 - `homelab-builder.service` and `homelab-builder.timer` (every 2 minutes),
   `homelab-repo-sign.service` and `homelab-apt-repo.service`. The package's own enable links live under `/usr/lib/systemd/system`.
-- Three ufw rules, one each for the `server_ip` of daniel-server, daniel-pi and daniel-pi5, on port
+- Three ufw rules, one each for the `server_ip` of daniel-server, daniel-pi0 and daniel-pi5, on port
   8791. They admit the three peer hosts and every pod on daniel-server and daniel-pi5, because
   flannel masquerades a pod's traffic to an address outside the pod CIDR to that node's LAN IP. That reach is accepted: the repository serves only signed, public
   packages, and nothing at L3 tells the host apart from its pods.
@@ -123,7 +123,7 @@ A failed fetch exits 0 and writes nothing: the fetch timestamp then ages, which 
 
 The render of `hosts/packages/homelab-tools/` holds pins and no binaries: one tree per
 architecture, each with an `nfpm.yaml` and a `tools.json`. The `arm64` tree pins only the tools
-the spec's `tools_on` lists, which are the ones daniel-pi's packages name. For each such tree the builder
+the spec's `tools_on` lists, which are the ones daniel-pi0's packages name. For each such tree the builder
 copies it into `work/`, downloads every pinned file into `tools-cache/<sha256>`, checks the
 digest, places each binary under the copy's `root/usr/lib/homelab/bin/`, and runs nfpm there.
 A tool that ships as a `.tar.gz` names the file to install, and only that member is read.

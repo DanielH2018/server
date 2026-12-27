@@ -21,7 +21,7 @@ def _gap(starts=(NOW - DAY,), budget=5, service="svc"):
 
 def test_a_finding_about_the_same_alert_on_another_service_does_not_match():
     gap = _gap(service="daniel-box")
-    assert not register.names_subject("FooDown (daniel-pi) fires and clears", gap)
+    assert not register.names_subject("FooDown (daniel-pi0) fires and clears", gap)
     assert register.names_subject("FooDown (daniel-box) fires and clears", gap)
     assert register.names_subject("FooDown fired 60 times in a week", gap)
 

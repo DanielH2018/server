@@ -2,8 +2,8 @@ WARNING: daniel-box: the weekly rkhunter scan warned or did not complete.
 rkhunter-check.sh on daniel-box ended with status=down. Read /var/log/rkhunter.log and `journalctl -t rkhunter-check` on daniel-box.
 Started 2026-11-15 03:30 UTC
 
-WARNING: daniel-pi: the weekly rkhunter scan warned or did not complete.
-rkhunter-check.sh on daniel-pi ended with status=down. Read /var/log/rkhunter.log and `journalctl -t rkhunter-check` on daniel-pi.
+WARNING: daniel-pi0: the weekly rkhunter scan warned or did not complete.
+rkhunter-check.sh on daniel-pi0 ended with status=down. Read /var/log/rkhunter.log and `journalctl -t rkhunter-check` on daniel-pi0.
 Started 2026-11-15 03:30 UTC
 
 WARNING: daniel-server: the weekly rkhunter scan warned or did not complete.

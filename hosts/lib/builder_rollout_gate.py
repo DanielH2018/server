@@ -26,7 +26,7 @@ RELEASE = "/etc/homelab-builder/release"
 # DECIDED: daniel-server is the only canary because the Pi gets no work that daniel-box or
 # daniel-server could do, and daniel-box runs the builder and the signer.
 CANARY_ORDER = ("daniel-server",)
-NEVER_CANARY = ("daniel-pi", "daniel-pi5", "daniel-box")
+NEVER_CANARY = ("daniel-pi0", "daniel-pi5", "daniel-box")
 APPLIED = "homelab_host_applied_info"
 RECONCILE_OK = "homelab_host_reconcile_ok"
 QUERY_TIMEOUT_S = 10
@@ -41,7 +41,7 @@ def log(message: str) -> None:
 def host_of(package: str) -> str | None:
     """The host a rendered package directory serves, None for a shared package.
 
-    `hosts/daniel-pi` serves daniel-pi. `packages/homelab-updater` and `packages/homelab-tools`
+    `hosts/daniel-pi0` serves daniel-pi0. `packages/homelab-updater` and `packages/homelab-tools`
     serve every host, so they sit outside the gate (*Staged rollout*).
     """
     head, _, host = package.partition("/")

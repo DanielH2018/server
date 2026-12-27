@@ -1,6 +1,6 @@
 """`HOST_INPUTS` covers every tracked file a real host render opens (H3.9a item 1).
 
-One render of daniel-pi's package runs in `_host_inputs_child.py`, under an audit hook that
+One render of daniel-pi0's package runs in `_host_inputs_child.py`, under an audit hook that
 records every `open`. A tracked file it opened that falls under no member means a change to
 that file could alter a host package while the landing reads the PR as reaching no host.
 Untracked files are left out: a PR changes only tracked ones, and the render also opens
@@ -25,7 +25,7 @@ from renderer.renderer_lib.host_inputs import HOST_INPUTS
 from renderer.renderer_lib.host_sources import SHARED_FILES
 
 CHILD = Path(__file__).resolve().parents[1] / "_host_inputs_child.py"
-PI_SPEC = "hosts/daniel-pi/package.yml"
+PI_SPEC = "hosts/daniel-pi0/package.yml"
 
 
 def under_a_member(path: str, members: Iterable[str]) -> bool:
@@ -55,10 +55,10 @@ def outside_inputs(
 
 @pytest.fixture(scope="module")
 def render(tmp_path_factory) -> dict:
-    """Every real path one daniel-pi render opened; the child exits with the render's code."""
+    """Every real path one daniel-pi0 render opened; the child exits with the render's code."""
     tmp = tmp_path_factory.mktemp("host-inputs")
     record = tmp / "record.json"
-    spec = {"host": "daniel-pi", "out": str(tmp / "out"), "record": str(record)}
+    spec = {"host": "daniel-pi0", "out": str(tmp / "out"), "record": str(record)}
     result = run(
         # `-B` and an empty bytecode prefix make every import open its `.py`. With a warm
         # `__pycache__` the loader opens only the `.pyc`, which is untracked, so no Python

@@ -1,7 +1,7 @@
 # Private Access with WireGuard
 
 Two WireGuard VPNs lead into the homelab. wg-easy in the cluster (`k8s/roles/wg-easy/`) is the one
-you give a device by default. The backup VPN on daniel-pi is for when the cluster is down (see
+you give a device by default. The backup VPN on daniel-pi0 is for when the cluster is down (see
 [The Pi's backup VPN](#the-pis-backup-vpn)). This page sets up a client that keeps Mullvad as the
 everyday VPN and sends only homelab traffic through WireGuard, to the `.local` names.
 
@@ -193,7 +193,7 @@ times out over WireGuard is almost always a client's `AllowedIPs` (A2).
 
 ## The Pi's backup VPN
 
-`daniel-pi` runs the backup VPN with the kernel's own WireGuard, with no container and no web page
+`daniel-pi0` runs the backup VPN with the kernel's own WireGuard, with no container and no web page
 ([daniel-pi Runs WireGuard Without Docker](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md)).
 `homelab-wireguard.service` starts `wg0` at boot. The Pi renders its config from two secrets,
 `pi_wireguard_private_key` and `pi_wireguard_peers`, and `hosts/components/pi-wireguard/` holds the
@@ -211,7 +211,7 @@ Run this on daniel-box in your own terminal, from a worktree of this repo. **Nev
 Claude session**, because the QR code holds the device's private key.
 
 ```bash
-ssh daniel-pi 'sudo /usr/lib/homelab/pi-wireguard-device add tablet' | uv run python scripts/secrets_mgmt/secret.py set pi_wireguard_peers
+ssh daniel-pi0 'sudo /usr/lib/homelab/pi-wireguard-device add tablet' | uv run python scripts/secrets_mgmt/secret.py set pi_wireguard_peers
 ```
 
 It draws a QR code for the WireGuard app and rewrites the encrypted device list. Nothing stores

@@ -18,6 +18,7 @@ Accepted on 2026-12-22.
 
 ## What changed since
 
+- **The host is called `daniel-pi0`,** since 2026-12-27. This record keeps the name it was written with.
 - **All the repo's steps are done.** Two parts are the operator's, by hand. The package cannot
   uninstall the engine, because the updater installs with `--no-remove`, so the operator purges
   Docker from the Pi. Flux never prunes a claim, so the operator also deletes `pi-peer-backup-data`

@@ -77,7 +77,7 @@ def test_the_live_packages_ship_the_named_timers_to_the_hosts_that_run_them():
     assert hosts["homelab-secret-rotation-audit.timer"] == {"daniel-box"}
     assert hosts["homelab-updater.timer"] == {
         "daniel-box",
-        "daniel-pi",
+        "daniel-pi0",
         "daniel-pi5",
         "daniel-server",
     }

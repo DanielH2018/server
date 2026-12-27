@@ -142,7 +142,7 @@ def tarball(member: str, body: str) -> bytes:
 class FakeHost:
     """A scratch directory holding the script, its keyring, stub commands and a HOMELAB_ROOT."""
 
-    def __init__(self, tmp_path: Path, hostname: str = "daniel-pi") -> None:
+    def __init__(self, tmp_path: Path, hostname: str = "daniel-pi0") -> None:
         self.dir = tmp_path / "copy"
         self.dir.mkdir()
         shutil.copy(SCRIPT, self.dir / SCRIPT.name)

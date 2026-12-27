@@ -145,7 +145,7 @@ Heavy apt on a 512 MB Zero 2 W runs out of memory without disk swap.
 `/usr/lib/homelab/loki-read-route-health` runs hourly on daniel-box and daniel-server. It checks
 that a host process can read logs from `loki-homelab`, and writes that host's
 `loki-read-route-health.prom` verdict. `CheckFailed` and `CheckNotReporting` read it per host.
-`hosts/components/loki-route-witness/CLAUDE.md` carries the contract. daniel-pi is not in the
+`hosts/components/loki-route-witness/CLAUDE.md` carries the contract. daniel-pi0 is not in the
 route's allowed addresses, so it does not run the witness.
 
 The unit is `homelab-loki-route-witness.timer`. After a `down` verdict the script exits 1, and the
@@ -249,7 +249,7 @@ budget.
   To find the step, compare `__MONOTONIC_TIMESTAMP` with `__REALTIME_TIMESTAMP` in the journal. A
   jump in their difference is the step, and every wall time before it is early by that amount.
 - **The step starts each calendar timer whose slot lies in the gap.** `hosts/lib/timer_slot.py`
-  stops the weekly reboot, the firmware update, the autoremove and daniel-pi's kernel install from
+  stops the weekly reboot, the firmware update, the autoremove and daniel-pi0's kernel install from
   running then.
 - **daniel-pi5's hardware clock has no battery, and it runs `chrony`.** Its package starts
   `chronyd` with `-s`, which restores the drift file's time at boot
@@ -277,7 +277,7 @@ installs this file.
 - **2026-10-19.** An AIDE scan on daniel-box was still running after 35 hours. The one-scan lock
   came from it.
 - **2026-11-12.** A whole-root AIDE scan outgrew the Pi's 456 MB, and the watchdog reset the board
-  twice. daniel-pi runs no AIDE.
+  twice. daniel-pi0 runs no AIDE.
 - **2026-12-10.** Remote Control's redraw was 93% of daniel-box's syslog volume.
 - **2026-12-23.** The docs refresh stopped running the test suite before its commit. CI tests the
   same pull request, and one run used 57 minutes of processor time.

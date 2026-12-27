@@ -20,7 +20,7 @@
       }
     ]
   },
-  "description": "Temperature, clock speed and thermal throttling for all three homelab hosts on one board. node-exporter's hwmon and thermal_zone collectors are the only source. daniel-pi scrapes under job=node-pi and the two cluster nodes under job=node, so no panel here filters on job. The GPU row reads gpu-exporter's homelab_gpu_* series (issue #1606) rather than node-exporter.",
+  "description": "Temperature, clock speed and thermal throttling for all three homelab hosts on one board. node-exporter's hwmon and thermal_zone collectors are the only source. daniel-pi0 scrapes under job=node-pi and the two cluster nodes under job=node, so no panel here filters on job. The GPU row reads gpu-exporter's homelab_gpu_* series (issue #1606) rather than node-exporter.",
   "editable": true,
   "graphTooltip": 1,
   "panels": [
@@ -29,7 +29,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "Hottest CPU-package sensor per host. The chip is coretemp on daniel-server (Intel), k10temp on daniel-box (AMD) and cpu_thermal on daniel-pi, so the query selects on chip_name rather than on a chip path that differs per host.",
+      "description": "Hottest CPU-package sensor per host. The chip is coretemp on daniel-server (Intel), k10temp on daniel-box (AMD) and cpu_thermal on daniel-pi0, so the query selects on chip_name rather than on a chip path that differs per host.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -104,7 +104,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "Each NVMe drive's Composite temperature, the reading SMART reports and the drive's own limits apply to. daniel-pi runs off an SD card, has no NVMe sensor, and is absent here by design.",
+      "description": "Each NVMe drive's Composite temperature, the reading SMART reports and the drive's own limits apply to. daniel-pi0 runs off an SD card, has no NVMe sensor, and is absent here by design.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -179,7 +179,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "Times the CPU package cut its own clock because it was too hot, over the dashboard's time range. An event lasts milliseconds, so read the count beside CPU temperature. Only daniel-server's Intel chip counts these: daniel-box's AMD chip and daniel-pi export no such counter, so neither has a value here. The kernel's Processor cooling step, on the Cooling device state panel, stays at 0 through these events.",
+      "description": "Times the CPU package cut its own clock because it was too hot, over the dashboard's time range. An event lasts milliseconds, so read the count beside CPU temperature. Only daniel-server's Intel chip counts these: daniel-box's AMD chip and daniel-pi0 export no such counter, so neither has a value here. The kernel's Processor cooling step, on the Cooling device state panel, stays at 0 through these events.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -235,7 +235,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "The Raspberry Pi firmware's own undervoltage alarm. 1 means the 5V supply fell below the critical threshold, which corrupts SD cards and stalls USB devices. Only daniel-pi reports this sensor.",
+      "description": "The Raspberry Pi firmware's own undervoltage alarm. 1 means the 5V supply fell below the critical threshold, which corrupts SD cards and stalls USB devices. Only daniel-pi0 reports this sensor.",
       "fieldConfig": {
         "defaults": {
           "color": {

@@ -19,7 +19,7 @@ def test_declared_pi_job_names_finds_the_pis_one_job():
 
 
 def _target(
-    pool, health="up", origin="daniel-pi", last_error="", job=None
+    pool, health="up", origin="daniel-pi0", last_error="", job=None
 ) -> JsonObject:
     labels: JsonObject = {"origin": origin, "instance": origin}
     if job:
@@ -42,7 +42,7 @@ def test_format_pi_targets_all_up_is_clean():
     active = [_target("node-pi"), _target("other-pi")]
     text, code = pi_plane.format_pi_targets(declared, active)
     assert code == 0
-    assert "2/2 daniel-pi targets up" in text
+    assert "2/2 daniel-pi0 targets up" in text
 
 
 def test_format_pi_targets_flags_a_down_job():
@@ -108,7 +108,7 @@ def test_run_targets_passes_a_down_target_whose_deployment_is_scaled_to_zero(cap
     assert _run_targets_one_down({"terraria-stats"}) == 0
     assert capsys.readouterr().out.splitlines() == [
         "1/2 targets up, 1 scaled to 0",
-        "  - terraria-stats [daniel-pi] scaled to 0",
+        "  - terraria-stats [daniel-pi0] scaled to 0",
     ]
 
 
@@ -116,7 +116,7 @@ def test_run_targets_fails_a_down_target_whose_deployment_runs(capsys):
     assert _run_targets_one_down(set()) == 1
     assert capsys.readouterr().out.splitlines() == [
         "1/2 targets up",
-        "  ✗ terraria-stats [daniel-pi] refused",
+        "  ✗ terraria-stats [daniel-pi0] refused",
     ]
 
 

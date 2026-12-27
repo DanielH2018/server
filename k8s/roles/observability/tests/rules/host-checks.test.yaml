@@ -394,7 +394,7 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'homelab_host_reconcile_ok{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'homelab_host_reconcile_ok{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '0x20'
     alert_rule_test:
       - eval_time: 14m
@@ -404,16 +404,16 @@ tests:
         alertname: HostReconcileFailed
         exp_alerts:
           - exp_labels:
-              instance: daniel-pi
+              instance: daniel-pi0
               job: node-pi
-              origin: daniel-pi
+              origin: daniel-pi0
               severity: critical
-              service: daniel-pi
+              service: daniel-pi0
             exp_annotations:
               summary: >-
-                daniel-pi: the homelab package reconcile failed, so it holds for a newer version.
+                daniel-pi0: the homelab package reconcile failed, so it holds for a newer version.
               description: >-
-                Read `journalctl -u homelab-updater -u homelab-reconcile` on daniel-pi and fix the
+                Read `journalctl -u homelab-updater -u homelab-reconcile` on daniel-pi0 and fix the
                 cause. A newer host package installs by itself, once. Otherwise run
                 `sudo /usr/lib/homelab/homelab-updater --clear-hold`. homelab_host_reconcile_ok has
                 read 0 for 15 minutes.
@@ -421,7 +421,7 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'homelab_host_reconcile_ok{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'homelab_host_reconcile_ok{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x20'
       - series: 'homelab_host_reconcile_ok{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x20'
@@ -518,15 +518,15 @@ tests:
         alertname: HostUpdateStale
         exp_alerts: []
 
-  # daniel-pi's last success stays at 0 while node-pi answers (`up` at 1). HostUpdateStale is
-  # quiet at 1491 minutes (89460s) and fires at 1507 (90060s and the 5m hold) for daniel-pi alone: no other
+  # daniel-pi0's last success stays at 0 while node-pi answers (`up` at 1). HostUpdateStale is
+  # quiet at 1491 minutes (89460s) and fires at 1507 (90060s and the 5m hold) for daniel-pi0 alone: no other
   # host has series here. 1491 minutes is one day between the daily 03:05 fires,
   # then the next fire's delay and full run.
   - interval: 1m
     input_series:
-      - series: 'homelab_host_update_success_timestamp_seconds{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'homelab_host_update_success_timestamp_seconds{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '0x1515'
-      - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'up{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x1515'
     alert_rule_test:
       - eval_time: 1491m
@@ -536,34 +536,34 @@ tests:
         alertname: HostUpdateStale
         exp_alerts:
           - exp_labels:
-              instance: daniel-pi
+              instance: daniel-pi0
               job: node-pi
-              origin: daniel-pi
+              origin: daniel-pi0
               severity: critical
-              service: daniel-pi
+              service: daniel-pi0
             exp_annotations:
-              summary: 'daniel-pi: no successful homelab update for 25 hours.'
+              summary: 'daniel-pi0: no successful homelab update for 25 hours.'
               description: >-
                 Read `systemctl status homelab-updater.timer` and `journalctl -u homelab-updater` on
-                daniel-pi. No homelab-updater run there has succeeded in 25 hours, or its exporter
+                daniel-pi0. No homelab-updater run there has succeeded in 25 hours, or its exporter
                 is up and serves no success timestamp. The runbook lists what leaves it stale.
               runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
 
   - interval: 1m
     input_series:
-      - series: 'homelab_host_update_success_timestamp_seconds{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'homelab_host_update_success_timestamp_seconds{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '0+60x1510'
-      - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'up{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x1510'
     alert_rule_test:
       - eval_time: 1501m
         alertname: HostUpdateStale
         exp_alerts: []
 
-  # node-pi answers and serves no success timestamp: the absent arm fires for daniel-pi.
+  # node-pi answers and serves no success timestamp: the absent arm fires for daniel-pi0.
   - interval: 1m
     input_series:
-      - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'up{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x10'
     alert_rule_test:
       - eval_time: 4m
@@ -574,20 +574,20 @@ tests:
         exp_alerts:
           - exp_labels:
               job: node-pi
-              origin: daniel-pi
+              origin: daniel-pi0
               severity: critical
-              service: daniel-pi
+              service: daniel-pi0
             exp_annotations:
-              summary: 'daniel-pi: no successful homelab update for 25 hours.'
+              summary: 'daniel-pi0: no successful homelab update for 25 hours.'
               description: >-
                 Read `systemctl status homelab-updater.timer` and `journalctl -u homelab-updater` on
-                daniel-pi. No homelab-updater run there has succeeded in 25 hours, or its exporter
+                daniel-pi0. No homelab-updater run there has succeeded in 25 hours, or its exporter
                 is up and serves no success timestamp. The runbook lists what leaves it stale.
               runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
 
   - interval: 1m
     input_series:
-      - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'up{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '0x10'
     alert_rule_test:
       - eval_time: 5m
@@ -904,14 +904,14 @@ tests:
       - eval_time: 6m
         alertname: IscsiSessionsNotReporting
         exp_alerts: []
-  # daniel-box and daniel-pi write a fresh red aide-check verdict. AideCheckFailed fires for
-  # daniel-box and not for daniel-pi, which schedules no AIDE scan, so a red verdict left from
+  # daniel-box and daniel-pi0 write a fresh red aide-check verdict. AideCheckFailed fires for
+  # daniel-box and not for daniel-pi0, which schedules no AIDE scan, so a red verdict left from
   # before its timer went fires nothing.
   - interval: 1m
     input_series:
       - series: 'homelab_check_success{check="aide-check", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x10'
-      - series: 'homelab_check_success{check="aide-check", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'homelab_check_success{check="aide-check", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '0x10'
     alert_rule_test:
       - eval_time: 5m
@@ -986,26 +986,26 @@ tests:
         alertname: HostCheckOverdue
         exp_alerts: []
 
-  # daniel-pi's collector fails from minute 3. Its own TextfileCollectorError fires after 10m.
+  # daniel-pi0's collector fails from minute 3. Its own TextfileCollectorError fires after 10m.
   - interval: 1m
     input_series:
-      - series: 'node_textfile_scrape_error{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'node_textfile_scrape_error{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '0x2 1x20'
     alert_rule_test:
       - eval_time: 14m
         alertname: TextfileCollectorError
         exp_alerts:
           - exp_labels:
-              instance: daniel-pi
+              instance: daniel-pi0
               job: node-pi
-              origin: daniel-pi
+              origin: daniel-pi0
               severity: warning
-              service: daniel-pi
+              service: daniel-pi0
               shadow: "true"
             exp_annotations:
-              summary: 'daniel-pi: node_exporter cannot read a textfile, candidates: none known.'
+              summary: 'daniel-pi0: node_exporter cannot read a textfile, candidates: none known.'
               description: >-
-                Read the node-exporter log on daniel-pi for the textfile it rejects: a file in
+                Read the node-exporter log on daniel-pi0 for the textfile it rejects: a file in
                 /var/lib/node-exporter-textfile is malformed or unreadable, so every series in it is
                 gone. The summary lists candidates, and the runbook says which files the list
                 misses.
@@ -1232,7 +1232,7 @@ tests:
 
   # SystemdUnitsFailed: every host counts a failed unit from minute 0. The 10m `for`
   # holds the page through the 9th minute, and each failed unit fires its own alert at the 10th:
-  # daniel-box's two units, daniel-server's escaped unit, and one unnamed alert for daniel-pi,
+  # daniel-box's two units, daniel-server's escaped unit, and one unnamed alert for daniel-pi0,
   # which writes no per-unit series.
   - interval: 1m
     input_series:
@@ -1240,13 +1240,13 @@ tests:
         values: '1x15'
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '1x15'
-      - series: 'up{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'up{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x15'
       - series: 'homelab_check_success{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x15'
       - series: 'homelab_check_success{check="systemd-units", instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x15'
-      - series: 'homelab_check_success{check="systemd-units", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'homelab_check_success{check="systemd-units", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '0x15'
       - series: 'homelab_systemd_unit_failed{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box", unit="nut-monitor.service"}'
         values: '1x15'
@@ -1311,18 +1311,18 @@ tests:
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
           - exp_labels:
               check: systemd-units
-              instance: daniel-pi
+              instance: daniel-pi0
               job: node-pi
-              origin: daniel-pi
+              origin: daniel-pi0
               severity: warning
-              service: daniel-pi
+              service: daniel-pi0
             exp_annotations:
-              summary: 'daniel-pi: system units have failed that the check did not name.'
+              summary: 'daniel-pi0: system units have failed that the check did not name.'
               description: >-
-                Read `systemctl status <unit>` and `journalctl -u <unit> -b` on daniel-pi, fix the
+                Read `systemctl status <unit>` and `journalctl -u <unit> -b` on daniel-pi0, fix the
                 cause, then run `systemctl reset-failed <unit>`; the next check resolves this alert.
                 A summary that names no unit means the check named none, so run `systemctl --failed`
-                on daniel-pi.
+                on daniel-pi0.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
   - interval: 1m
     input_series:
@@ -1578,10 +1578,10 @@ tests:
         alertname: ClaudeTriageNotDiagnosing
         exp_alerts: []
 
-  # The daniel-pi verdicts that need a hold.
+  # The daniel-pi0 verdicts that need a hold.
   - interval: 1m
     input_series:
-      - series: 'homelab_check_success{check="pi-watchdog-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'homelab_check_success{check="pi-watchdog-health", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x3 0x40 1x10'
     alert_rule_test:
       - eval_time: 33m
@@ -1590,13 +1590,13 @@ tests:
       - eval_time: 35m
         alertname: PiWatchdogFailed
         exp_alerts:
-          - exp_labels: {check: pi-watchdog-health, instance: daniel-pi, job: node-pi, origin: daniel-pi, severity: warning, service: daniel-pi}
+          - exp_labels: {check: pi-watchdog-health, instance: daniel-pi0, job: node-pi, origin: daniel-pi0, severity: warning, service: daniel-pi0}
             exp_annotations:
-              summary: 'daniel-pi: the watchdog daemon is stopped, or it rebooted the board.'
+              summary: 'daniel-pi0: the watchdog daemon is stopped, or it rebooted the board.'
               description: >-
-                Either watchdog.service on daniel-pi has not been active for 30 minutes, or the daemon
+                Either watchdog.service on daniel-pi0 has not been active for 30 minutes, or the daemon
                 rebooted the board in the last day. Run `grep watchdog-health
-                /var/log/pi-health/health.log | tail -1` on daniel-pi to read which, and the reason.
+                /var/log/pi-health/health.log | tail -1` on daniel-pi0 to read which, and the reason.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piwatchdogfailed
       - eval_time: 46m
         alertname: PiWatchdogFailed
@@ -1605,7 +1605,7 @@ tests:
   # An apply's stop, 8 minutes long, ends before the `for` does, so the rule never fires.
   - interval: 1m
     input_series:
-      - series: 'homelab_check_success{check="pi-watchdog-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'homelab_check_success{check="pi-watchdog-health", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x3 0x7 1x40'
     alert_rule_test:
       - eval_time: 9m
@@ -1617,7 +1617,7 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'homelab_check_success{check="pi-audit-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'homelab_check_success{check="pi-audit-health", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x3 0x40 1x10'
     alert_rule_test:
       - eval_time: 33m
@@ -1626,13 +1626,13 @@ tests:
       - eval_time: 35m
         alertname: PiAuditFailed
         exp_alerts:
-          - exp_labels: {check: pi-audit-health, instance: daniel-pi, job: node-pi, origin: daniel-pi, severity: warning, service: daniel-pi}
+          - exp_labels: {check: pi-audit-health, instance: daniel-pi0, job: node-pi, origin: daniel-pi0, severity: warning, service: daniel-pi0}
             exp_annotations:
-              summary: 'daniel-pi: auditd is not writing its log.'
+              summary: 'daniel-pi0: auditd is not writing its log.'
               description: >-
-                pi-audit-health on daniel-pi has read status=down for 30 minutes: auditd.service is not
+                pi-audit-health on daniel-pi0 has read status=down for 30 minutes: auditd.service is not
                 active, or /var/log/audit/audit.log has had no write for an hour. Read
-                `df -m /var/log` on daniel-pi, then run `sudo systemctl restart auditd`.
+                `df -m /var/log` on daniel-pi0, then run `sudo systemctl restart auditd`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piauditfailed
       - eval_time: 46m
         alertname: PiAuditFailed
@@ -1642,7 +1642,7 @@ tests:
   # the rule never fires.
   - interval: 1m
     input_series:
-      - series: 'homelab_check_success{check="pi-audit-health", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'homelab_check_success{check="pi-audit-health", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x3 0x15 1x40'
     alert_rule_test:
       - eval_time: 18m
@@ -1654,7 +1654,7 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'homelab_check_success{check="pi-power-wake", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'homelab_check_success{check="pi-power-wake", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x3 0x40 1x10'
     alert_rule_test:
       - eval_time: 20m
@@ -1663,11 +1663,11 @@ tests:
       - eval_time: 40m
         alertname: PiPowerWakeFailed
         exp_alerts:
-          - exp_labels: {check: pi-power-wake, instance: daniel-pi, job: node-pi, origin: daniel-pi, severity: warning, service: daniel-pi}
+          - exp_labels: {check: pi-power-wake, instance: daniel-pi0, job: node-pi, origin: daniel-pi0, severity: warning, service: daniel-pi0}
             exp_annotations:
-              summary: 'daniel-pi: a server stays off after a power cut until someone turns it on.'
+              summary: 'daniel-pi0: a server stays off after a power cut until someone turns it on.'
               description: >-
-                pi-power-wake on daniel-pi cannot do its job, or did it and a server is still off. It holds
+                pi-power-wake on daniel-pi0 cannot do its job, or did it and a server is still off. It holds
                 no hardware address, sent wakes that failed, or the device that shows mains is silent for
                 a day. Run `/usr/lib/homelab/pi-power-wake status` there, then read its journal.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pipowerwakefailed
@@ -1676,7 +1676,7 @@ tests:
         exp_alerts: []
   - interval: 1m
     input_series:
-      - series: 'homelab_power_wake_held_since_timestamp_seconds{instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'homelab_power_wake_held_since_timestamp_seconds{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '0x60 3600x1500 0x10'
     alert_rule_test:
       - eval_time: 30m
@@ -1688,20 +1688,20 @@ tests:
       - eval_time: 1501m
         alertname: PiPowerWakeHeld
         exp_alerts:
-          - exp_labels: {instance: daniel-pi, job: node-pi, origin: daniel-pi, severity: warning, service: daniel-pi}
+          - exp_labels: {instance: daniel-pi0, job: node-pi, origin: daniel-pi0, severity: warning, service: daniel-pi0}
             exp_annotations:
-              summary: 'daniel-pi: waking the servers has been on hold for a day.'
+              summary: 'daniel-pi0: waking the servers has been on hold for a day.'
               description: >-
                 /var/lib/pi-power-wake/do-not-wake was set more than a day ago, so the servers stay
                 off after a power cut. Once the planned work is over, run
-                `/usr/lib/homelab/pi-power-wake release` on daniel-pi.
+                `/usr/lib/homelab/pi-power-wake release` on daniel-pi0.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pipowerwakeheld
       - eval_time: 1565m
         alertname: PiPowerWakeHeld
         exp_alerts: []
   - interval: 1m
     input_series:
-      - series: 'homelab_check_success{check="pi-wireguard", instance="daniel-pi", job="node-pi", origin="daniel-pi"}'
+      - series: 'homelab_check_success{check="pi-wireguard", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x3 0x5 1x5 0x20'
     alert_rule_test:
       - eval_time: 12m
@@ -1710,11 +1710,11 @@ tests:
       - eval_time: 26m
         alertname: PiWireguardFailed
         exp_alerts:
-          - exp_labels: {check: pi-wireguard, instance: daniel-pi, job: node-pi, origin: daniel-pi, severity: warning, service: daniel-pi}
+          - exp_labels: {check: pi-wireguard, instance: daniel-pi0, job: node-pi, origin: daniel-pi0, severity: warning, service: daniel-pi0}
             exp_annotations:
-              summary: 'daniel-pi: the backup VPN is not running, or not on its own config.'
+              summary: 'daniel-pi0: the backup VPN is not running, or not on its own config.'
               description: >-
-                wg0 on daniel-pi is missing, or its key, port or device list differs from the config,
+                wg0 on daniel-pi0 is missing, or its key, port or device list differs from the config,
                 so nobody can reach the LAN when the cluster's VPN is down. Run
                 `sudo /usr/lib/homelab/pi-wireguard-check` there, then read the journal of
                 homelab-wireguard.

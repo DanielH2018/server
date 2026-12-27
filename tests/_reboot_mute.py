@@ -69,7 +69,7 @@ def _reboot_cron(values: dict) -> int:
 
 
 def kernel_window_minutes(**overrides) -> set[int]:
-    """The minutes from daniel-pi's kernel install to the opening of the reboot's mute."""
+    """The minutes from daniel-pi0's kernel install to the opening of the reboot's mute."""
     values = {**GROUP_VARS, **overrides}
     cron = _reboot_cron(values)
     opens = cron - int(values["pi_kernel_upgrade_lead_minutes"])

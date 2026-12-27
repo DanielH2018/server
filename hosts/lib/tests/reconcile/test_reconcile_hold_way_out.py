@@ -46,9 +46,9 @@ def at_version(host: Host, node: Node, version: str, *, publish: bool = True) ->
     if publish:
         host.state["repo"] = {
             "homelab-updater": [V1, version],
-            "homelab-daniel-pi": [V1, version],
+            "homelab-daniel-pi0": [V1, version],
         }
-    for package in ("homelab-updater", "homelab-daniel-pi"):
+    for package in ("homelab-updater", "homelab-daniel-pi0"):
         node.state["installed"][package] = ["ii ", version]
     argv, env = node.command()
     host.state["reconcile_run"] = {
@@ -65,7 +65,7 @@ def held_by_a_uid_mismatch(host: Host, node: Node) -> None:
     result = host.run()
 
     assert result.returncode == 1
-    assert host.state["installed"]["homelab-daniel-pi"] == ["ii ", V2]
+    assert host.state["installed"]["homelab-daniel-pi0"] == ["ii ", V2]
     assert host.hold.exists()
     assert _ok(host.metrics()) == "0"
     assert f'version="{V1}"' in host.metrics()["homelab_host_applied_info"]
@@ -81,7 +81,7 @@ def test_installing_a_version_that_declares_the_live_uid_releases_the_host(pair,
     result = host.run(*args)
 
     assert result.returncode == 0, result.stderr
-    assert host.state["installed"]["homelab-daniel-pi"] == ["ii ", V3]
+    assert host.state["installed"]["homelab-daniel-pi0"] == ["ii ", V3]
     assert not host.hold.exists()
     assert _ok(host.metrics()) == "1"
     assert f'version="{V3}"' in host.metrics()["homelab_host_applied_info"]
@@ -95,7 +95,7 @@ def test_clearing_the_hold_with_nothing_installed_keeps_it(pair):
     result = host.run("--clear-hold")
 
     assert result.returncode == 1
-    assert host.state["installed"]["homelab-daniel-pi"] == ["ii ", V2]
+    assert host.state["installed"]["homelab-daniel-pi0"] == ["ii ", V2]
     assert host.hold.exists()
     assert _ok(host.metrics()) == "0"
     assert f'version="{V1}"' in host.metrics()["homelab_host_applied_info"]

@@ -1,7 +1,7 @@
 """The Pi's first three `initial_setup` subjects as packaged components.
 
 `unattended-upgrades`, `sshd` and `host-tuning` replace initial_setup's apt, sshd and sysctl
-tasks on daniel-pi. These tests hold what the move added: the rendered files, the line-arm
+tasks on daniel-pi0. These tests hold what the move added: the rendered files, the line-arm
 edits that adopt what Ansible wrote, and sshd's own reading of the two drop-ins. Each component
 is host-neutral, so daniel-server and daniel-box reuse it, and `test_shared_host_baseline.py`
 holds the `activate:` actions, the origin patterns and the Match user on every host.
@@ -58,7 +58,7 @@ SYSCTL_KEYS = {
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi")
+    return host_mode.render_host("daniel-pi0")
 
 
 def _text(package: host_mode.Package, dst: str) -> str:
@@ -117,7 +117,7 @@ def test_sshd_accepts_both_drop_ins_and_widens_forwarding_only_for_the_sys_user(
     )
     config = tmp_path / "sshd_config"
     config.write_text(f"Include {drop_ins}/*.conf\nHostKey {key}\n")
-    user = render_context(None, "daniel-pi", inventory=REPO_INVENTORY)["sys_user"]
+    user = render_context(None, "daniel-pi0", inventory=REPO_INVENTORY)["sys_user"]
 
     def effective(who: str) -> dict[str, str]:
         done = subprocess.run(
@@ -224,5 +224,5 @@ def seeded_pi(package: host_mode.Package, tmp_path: Path) -> Node:
                 edit["line"] + "\n" if "line" in edit else lines.with_block("", edit)
             )
     node.state["users"] = {"node_exporter": 904}  # the ids the Pi's package declares
-    node.state["installed"]["homelab-daniel-pi"] = ["ii ", V1]
+    node.state["installed"]["homelab-daniel-pi0"] = ["ii ", V1]
     return node

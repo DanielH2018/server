@@ -5,7 +5,7 @@
 #
 # Each secret this tree names is in its own file under secrets/values/.
 #
-# The host settings ship as the same components as daniel-pi: apt's unattended upgrades,
+# The host settings ship as the same components as daniel-pi0: apt's unattended upgrades,
 # the sshd drop-ins, the kernel, journald, limits and login hardening, the scans
 # (integrity-scans for rkhunter and aide-scan for AIDE), process accounting, the
 # maintenance timers (host-maintenance: the weekly reboot, apt autoremove and dpkg purge; this
@@ -54,7 +54,7 @@
 # No file needs a credential. The `unattended-upgrades` component above applies the regular
 # updates pocket, this host has no Docker to hold, and no homelab origin is allowed.
 #
-# `pi-ssh-name` gives every user `ssh daniel-pi`: the /etc/hosts line and the Pi's pinned host
+# `pi-ssh-name` gives every user `ssh daniel-pi0`: the /etc/hosts line and the Pi's pinned host
 # key, as on daniel-box.
 #
 # `tmp-on-disk` keeps /tmp on the root filesystem, emptied at boot, as on daniel-box.

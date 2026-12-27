@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The daily sweep that catches a rotated log on daniel-pi that stops decompressing.
+"""The daily sweep that catches a rotated log on daniel-pi0 that stops decompressing.
 
 `gzip -t` is the only reader that disagrees with a clobbered gzip trailer: that corruption
 leaves every CRC32 matching, so `zcat` recovers every byte and nothing else on the host notices.

@@ -1,9 +1,9 @@
-"""`probe.py targets [--pi]` — scrape targets, and daniel-pi's own.
+"""`probe.py targets [--pi]` — scrape targets, and daniel-pi0's own.
 
 Plain `targets` prints each down target and the up count; `targets --json` streams the raw
 Prometheus JSON through `plan()` instead. A down target whose job names a Deployment at
 `spec.replicas: 0`, such as an idle game server's stats exporter, prints as `scaled to 0` and
-does not fail the verdict. daniel-pi runs no kubelet, so `--pi` scopes the view
+does not fail the verdict. daniel-pi0 runs no kubelet, so `--pi` scopes the view
 to the jobs observability's prometheus.yml.j2 declares on it.
 
 `alerts --pi` filters in probe_lib/alerts.py, beside the series it reads, and takes its job
@@ -35,7 +35,7 @@ PROMETHEUS_TEMPLATE_PATH = (
     REPO / "k8s/roles/observability/templates/config/prometheus.yml.j2"
 )
 
-# prometheus.yml.j2 writes `origin: daniel-pi` literally, so the label equals the host name by
+# prometheus.yml.j2 writes `origin: daniel-pi0` literally, so the label equals the host name by
 # convention only.
 PI_ORIGIN_LABEL = PI_HOST
 
@@ -43,12 +43,12 @@ _JOB_NAME_RE = re.compile(r"^\s*-\s*job_name:\s*(\S+)")
 
 
 def declared_pi_job_names(text: str) -> set[str]:
-    """Prometheus job names whose static target is daniel-pi's LAN IP.
+    """Prometheus job names whose static target is daniel-pi0's LAN IP.
 
     Parses observability's prometheus.yml.j2 rather than hand-listing "node-pi": a
     job renamed or added there is picked up with no change to this file. `k8s_pi_client_ip`
-    is the only thing in the template that names daniel-pi — the Pi runs no kubelet, so it
-    can never appear via the pod-discovery jobs, only via a STATIC target (see the "daniel-pi,
+    is the only thing in the template that names daniel-pi0 — the Pi runs no kubelet, so it
+    can never appear via the pod-discovery jobs, only via a STATIC target (see the "daniel-pi0,
     the one host outside the cluster" comment in the template itself).
     """
     names: set[str] = set()
@@ -66,7 +66,7 @@ def declared_pi_job_names(text: str) -> set[str]:
 def format_pi_targets(
     declared: AbstractSet[str], active_targets: Iterable[JsonObject]
 ) -> tuple[str, int]:
-    """Summarize daniel-pi's Prometheus scrape targets. Pure. Returns (text, exit_code).
+    """Summarize daniel-pi0's Prometheus scrape targets. Pure. Returns (text, exit_code).
 
     `declared` is the job-name set from declared_pi_job_names(); `active_targets` is
     Prometheus's own `data.activeTargets` list. A declared job absent from the live set is
@@ -168,7 +168,7 @@ def run_targets(
     client: observability.Client = observability.CLIENT,
     scaled_lookup: Callable[[str], set[str]] = scaled_to_zero_deployments,
 ) -> int:
-    """`probe.py targets` (exit 0 = every target is up or scaled to 0); `--pi` scopes it to daniel-pi.
+    """`probe.py targets` (exit 0 = every target is up or scaled to 0); `--pi` scopes it to daniel-pi0.
 
     `client` reads Prometheus and `scaled_lookup` the live Deployment; a test passes fakes of both. The Deployment read runs only when a target is down.
 
@@ -222,7 +222,7 @@ def _targets_arguments(parser: argparse.ArgumentParser) -> None:
     flag(
         parser,
         "--pi",
-        "scope to daniel-pi's own scrape jobs (derived from the k8s_pi_client_ip static "
+        "scope to daniel-pi0's own scrape jobs (derived from the k8s_pi_client_ip static "
         "targets in observability's prometheus.yml.j2), formatted rather than raw JSON, and "
         "judged: "
         + exits(
@@ -234,7 +234,7 @@ def _targets_arguments(parser: argparse.ArgumentParser) -> None:
 TARGETS = Subcommand(
     name="targets",
     summary="Prometheus scrape-target health: down targets and the up count, a job whose "
-    "Deployment is scaled to 0 exempt (--pi scopes to daniel-pi, --json prints the raw "
+    "Deployment is scaled to 0 exempt (--pi scopes to daniel-pi0, --json prints the raw "
     "API response)",
     help="Prometheus scrape-target health: each down target, then the up count",
     arguments=_targets_arguments,

@@ -58,7 +58,7 @@ def test_a_host_manifest_lists_units_links_policies_and_legacy_entries(hosts):
     )
     (updater / "packages" / "homelab-updater" / "u").write_text("")
 
-    package = host_mode.render_host("daniel-pi", root)
+    package = host_mode.render_host("daniel-pi0", root)
 
     text = package.files[MANIFEST][0].decode()
     reconcile = _reconcile()
@@ -109,7 +109,7 @@ def test_a_units_entry_records_its_policy_only_while_its_when_holds(hosts, on):
     }
     root = hosts({"components": ["beat"]}, {"beat": component}, {"u": ""})
 
-    units = _manifest(host_mode.render_host("daniel-pi", root))["units"]
+    units = _manifest(host_mode.render_host("daniel-pi0", root))["units"]
 
     assert units.get("homelab-beat.service") == ({"policy": "manual"} if on else None)
 
@@ -130,17 +130,17 @@ def test_a_units_entry_records_its_policy_only_while_its_when_holds(hosts, on):
         ),
         (
             {"units": {"homelab-gone.timer": {"policy": "manual"}}},
-            "daniel-pi",
+            "daniel-pi0",
             "no package installs them",
         ),
         (
             {"enable": {"ssh.service": "multi-user.target"}},
-            "daniel-pi",
+            "daniel-pi0",
             r"enable links name \['ssh.service'\]",
         ),
         (
             {"files": [{"src": "u", "dst": f"{UNITS}/foo.mount.d/50-homelab.conf"}]},
-            "daniel-pi",
+            "daniel-pi0",
             r"drop-ins target \['foo.mount'\]",
         ),
     ],
@@ -148,7 +148,9 @@ def test_a_units_entry_records_its_policy_only_while_its_when_holds(hosts, on):
 def test_a_manifest_entry_no_package_backs_is_flagged(hosts, package, where, message):
     root = hosts(package, where=where)
     (root / where / "u").write_text("")
-    render = host_mode.render_host if where == "daniel-pi" else host_mode.render_package
+    render = (
+        host_mode.render_host if where == "daniel-pi0" else host_mode.render_package
+    )
     with pytest.raises(RenderRefused, match=message):
         render(where.rsplit("/", 1)[-1], root)
 
@@ -167,8 +169,8 @@ def _gated(when: str) -> dict:
 )
 def test_an_enable_link_ships_only_while_its_when_is_true(hosts, when, linked):
     root = hosts(_gated(when))
-    (root / "daniel-pi" / "u").write_text("")
-    package = host_mode.render_host("daniel-pi", root)
+    (root / "daniel-pi0" / "u").write_text("")
+    package = host_mode.render_host("daniel-pi0", root)
     assert (package.enable_links() == ["homelab-beat.timer"]) is linked
     assert _manifest(package)["enable_links"] == package.enable_links()
 
@@ -182,9 +184,9 @@ def test_an_enable_link_ships_only_while_its_when_is_true(hosts, when, linked):
 )
 def test_an_enable_when_that_is_no_boolean_is_flagged(hosts, when, error, message):
     root = hosts(_gated(when))
-    (root / "daniel-pi" / "u").write_text("")
+    (root / "daniel-pi0" / "u").write_text("")
     with pytest.raises(error, match=message):
-        host_mode.render_host("daniel-pi", root)
+        host_mode.render_host("daniel-pi0", root)
 
 
 @pytest.mark.parametrize("on", [True, False])
@@ -196,7 +198,7 @@ def test_a_legacy_entry_ships_without_its_when_only_while_it_holds(hosts, on):
         }
     )
 
-    package = host_mode.render_host("daniel-pi", root)
+    package = host_mode.render_host("daniel-pi0", root)
 
     expected = [] if on else [{"path": "/x.prom"}]
     assert package.legacy == expected
@@ -228,7 +230,7 @@ def test_each_handoff_holds_only_its_own_specs_units_and_entries(hosts):
     )
     (updater / "packages" / "homelab-updater" / "u").write_text("")
 
-    assert host_mode.render_host("daniel-pi", root).handoffs == [
+    assert host_mode.render_host("daniel-pi0", root).handoffs == [
         {"units": ["homelab-one.timer"], "legacy": [{"path": "/etc/cron.d/one"}]},
         {"units": ["homelab-two.timer"], "legacy": [{"path": "/etc/cron.d/two"}]},
     ]

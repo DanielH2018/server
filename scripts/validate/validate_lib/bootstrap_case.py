@@ -145,7 +145,7 @@ def simulation_problems(host: str, stdout: str) -> list[str]:
     which apt resolves from Ubuntu's archive.
     """
     want = ["homelab-tools", "homelab-updater", f"homelab-{host}"]
-    if host == "daniel-pi":
+    if host == "daniel-pi0":
         want.append("log2ram")
     return [
         f"apt's simulation installs no {package}"
@@ -329,7 +329,7 @@ class Bootstrap:
             != "masked"
         ):
             problems.append("networkd-dispatcher.service is not masked after step 4")
-        if self.host == "daniel-pi" and "/swapfile none swap sw 0 0" not in c.read(
+        if self.host == "daniel-pi0" and "/swapfile none swap sw 0 0" not in c.read(
             "/etc/fstab"
         ):
             problems.append("/etc/fstab holds no swap line after step 4")

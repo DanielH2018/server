@@ -2,7 +2,7 @@
 """Run the host_packages job's container cases: the updater against real apt, dpkg and systemd.
 
 The job builds the test image from `hosts/lib/tests/container/Dockerfile` for one Ubuntu release, then
-runs this. It boots that image with systemd as PID 1 and hostname `daniel-pi`, serves the
+runs this. It boots that image with systemd as PID 1 and hostname `daniel-pi0`, serves the
 packages from a repository signed with a throwaway key with `python3 -m http.server` on
 127.0.0.1:8791 inside the container, and drives `homelab-updater` through these cases:
 
@@ -51,7 +51,7 @@ and asserts no unit failed (`validate_lib/node_package_case.py`). The last cases
 branch with a break-glass kit, the kit's two red fixtures, a local build whose Depends only
 the homelab repository satisfies (H7.15a; `validate_lib/bootstrap_case.py`) and a host made from
 the *Adding a host* walkthrough (H7.15d; `validate_lib/fixture_host_case.py`). The last runs the
-script without `--local-build` on daniel-pi, against the test repository with a rewritten copy of
+script without `--local-build` on daniel-pi0, against the test repository with a rewritten copy of
 the script that pins its throwaway key (`validate_lib/bootstrap_repo_case.py`). A last
 case runs step 3 with real apt on an image holding no age (`validate_lib/bootstrap_age_case.py`);
 it gives no verdict, not a failure, when snapshot.ubuntu.com answers 5xx or not at all.
@@ -76,10 +76,10 @@ Every case that reaches step 3 asserts that the server log holds its `GET` of
 repository and none named after daniel-box's address.
 
 The real homelab-updater comes from the job's base and head builds. The by-hand and disarm
-cases install the head build of the real homelab-daniel-pi, `hosts/daniel-pi/`, rebuilt with a
+cases install the head build of the real homelab-daniel-pi0, `hosts/daniel-pi0/`, rebuilt with a
 ciphertext encrypted to a throwaway age key in the container (`secrets_case.seal_pi`), because the
 real one ships `secrets-unit` and only the Pi's own key decrypts the operator's file. Every other case needs a unit,
-a file and a payload the real package does not ship, so it installs a fixture homelab-daniel-pi:
+a file and a payload the real package does not ship, so it installs a fixture homelab-daniel-pi0:
 `hosts/lib/tests/container/fixture/`'s specs, rendered by the real renderer with the real
 reconcile component and maintainer scripts.
 

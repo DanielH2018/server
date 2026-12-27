@@ -1,5 +1,5 @@
 # The Traefik edge, read from the `traefik-k8s` scrape job: the certificates it serves and the
-# request counters. LanCannotReachEdge reads daniel-pi's probe of it instead. Plain YAML, never Jinja: builder.py:prometheus_rules carries this file
+# request counters. LanCannotReachEdge reads daniel-pi0's probe of it instead. Plain YAML, never Jinja: builder.py:prometheus_rules carries this file
 # verbatim.
 #
 # The scrape job sets no `service`, and Traefik's own `service` label names a backend, so every
@@ -162,7 +162,7 @@ groups:
             {{ $labels.router }} answered 421 at {{ printf "%.2f" $value }} requests per second
             for 10 minutes. A client is wedged on a connection SNICheck pinned wrong. Restart the
             client that calls this router so it redials; a Traefik config change does not help.
-      # The only view of the shared LAN addresses from outside the cluster. daniel-pi asks the ingress
+      # The only view of the shared LAN addresses from outside the cluster. daniel-pi0 asks the ingress
       # VIP once a minute and counts `000` when nothing answered. A fault between the LAN and
       # daniel-box leaves every in-cluster probe green, because those never cross the LAN.
       # Traefik's own check must hold for the whole window, or the outage is IngressProbeFailed's.
@@ -179,7 +179,7 @@ groups:
         annotations:
           summary: 'traefik: the home network cannot reach the shared address.'
           description: >-
-            daniel-pi got no answer from the ingress VIP in at least 10 of its last 15 checks, while
+            daniel-pi0 got no answer from the ingress VIP in at least 10 of its last 15 checks, while
             Traefik answers inside the cluster. Home pages and DNS on the shared addresses are
             likely down in the house. Read which network card of daniel-box answers for the VIP.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#lancannotreachedge

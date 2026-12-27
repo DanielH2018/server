@@ -8,9 +8,9 @@ does, how to read its output and how to clear an alert.
 |---|---|
 | rkhunter, auditd, unattended-upgrades | All four |
 | AIDE | daniel-box, daniel-server |
-| acct | daniel-box, daniel-server, daniel-pi |
+| acct | daniel-box, daniel-server, daniel-pi0 |
 
-daniel-pi runs no rsyslog, so on that host read `journalctl` where a command below reads a file
+daniel-pi0 runs no rsyslog, so on that host read `journalctl` where a command below reads a file
 under `/var/log` that rsyslog writes.
 
 ---
@@ -49,7 +49,7 @@ healthy week has none. The `DECIDED:` marker in
 
 Find its cause first.
 
-- **On daniel-pi,** rkhunter reports a user or group added to `/etc/passwd` or `/etc/group` once,
+- **On daniel-pi0,** rkhunter reports a user or group added to `/etc/passwd` or `/etc/group` once,
   the week after a package or the operator adds it. Once you have confirmed the account is yours,
   run `sudo /usr/lib/homelab/rkhunter-check` again. rkhunter stored the new account list on the run
   that warned, so the rerun reads UP.
@@ -493,7 +493,7 @@ GitHub CLI repo, turns **automatic reboot off** (the weekly restart timer owns r
 unused kernels and dependencies. `/etc/apt/apt.conf.d/20auto-upgrades` turns on the daily
 package-list update, download and unattended run, with an autoclean every 7 days.
 
-**Schedule:** Daily, through systemd's `apt-daily` and `apt-daily-upgrade` timers. On daniel-pi the
+**Schedule:** Daily, through systemd's `apt-daily` and `apt-daily-upgrade` timers. On daniel-pi0 the
 upgrade runs once a week, on Saturday at 05:20 UTC, so a security update waits up to six days there
 (`hosts/components/pi-tuning/templates/apt-daily-upgrade-quiet-hour.conf`).
 
@@ -531,7 +531,7 @@ sudo unattended-upgrade --dry-run --debug
 
 ## Why it works this way
 
-- **2026-11-12.** A whole-root AIDE scan outgrew daniel-pi's 456 MB, and the watchdog reset the
+- **2026-11-12.** A whole-root AIDE scan outgrew daniel-pi0's 456 MB, and the watchdog reset the
   board twice. The Pi runs no AIDE.
 - **rkhunter allowlist.** Every host once warned every week from benign causes, so a real warning
   could not stand out. The allowlist let every warning page.

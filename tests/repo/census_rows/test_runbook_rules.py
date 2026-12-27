@@ -228,7 +228,7 @@ ROWS = (
     RunbookRule(
         name="planned-shutdown-sets-the-wake-hold-before-the-poweroff",
         reason=(
-            "A planned shutdown sets daniel-pi's wake hold before either node powers off, or "
+            "A planned shutdown sets daniel-pi0's wake hold before either node powers off, or "
             "the Pi can take the work for an outage and wake a node that is being worked on."
         ),
         doc=BREAK_GLASS,

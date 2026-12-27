@@ -73,9 +73,9 @@ done
 REPO_URL=http://10.0.0.215:8791
 ARCHIVE_FINGERPRINT=83B57416B342DDE1CBA0752D435D139ADFD6F016
 AGE_KEY=/etc/homelab/age.key
-HOSTS="daniel-box daniel-server daniel-pi daniel-pi5"
+HOSTS="daniel-box daniel-server daniel-pi0 daniel-pi5"
 GITHUB_REPO=DanielH2018/server
-# sys_user in estate/vars.yml, and pi_swapfile_path and pi_swapfile_size in hosts/daniel-pi/vars.yml
+# sys_user in estate/vars.yml, and pi_swapfile_path and pi_swapfile_size in hosts/daniel-pi0/vars.yml
 # (hosts/lib/tests/bootstrap/test_bootstrap_host_pins.py).
 SYS_USER=ubuntu
 PI_SWAPFILE=/swapfile
@@ -464,7 +464,7 @@ mask_unit() {
 }
 
 # Step 4: the one-time host steps, each behind a guard that reads the state first.
-if [ "$host" = daniel-pi ]; then
+if [ "$host" = daniel-pi0 ]; then
     # Heavy apt OOM-kills dpkg on the 512 MB board without disk-backed swap; this precedes the
     # purge.
     if [ ! -e "$ROOT$PI_SWAPFILE" ]; then
@@ -707,7 +707,7 @@ if [ -n "$k3s_unit" ]; then
 fi
 stop_after 5
 
-if [ "$host" = daniel-pi ] || [ "$host" = daniel-box ]; then
+if [ "$host" = daniel-pi0 ] || [ "$host" = daniel-box ]; then
     # Never before step 5: apt-get reaches Ubuntu's archive through the stub resolver that
     # resolv.conf links to.
     [ ! -L "$ROOT/etc/resolv.conf" ] ||

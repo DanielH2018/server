@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Push the log entries rsyslogd writes to stdin to a Loki, one request per transaction.
-# Shipped by homelab-daniel-pi (hosts/components/pi-log-forwarder); edits are overwritten.
+# Shipped by homelab-daniel-pi0 (hosts/components/pi-log-forwarder); edits are overwritten.
 #
 # Usage: log-forwarder-push <push URL>
 # rsyslogd's omprog action runs it for homelab-log-forwarder.service and speaks the omprog

@@ -63,7 +63,7 @@ read them:
 | Alert | What fires it |
 |---|---|
 | `HostLogErrors` | syslog's fatal-pattern lines, counted per machine and program over 6h |
-| `HostOutOfMemoryKill` | the first host-wide out-of-memory kill, on daniel-pi too through its journal.log arm |
+| `HostOutOfMemoryKill` | the first host-wide out-of-memory kill, on daniel-pi0 too through its journal.log arm |
 | `HostFilesystemRemountedReadOnly` | the first ext4 read-only remount, over a 1h range that outlasts the weekly reboot's mute |
 
 `HostFilesystemRemountedReadOnly` catches a remount that clears while the node hosting Prometheus

@@ -1,8 +1,8 @@
-"""crowdsec's verify Job: ban daniel-pi at LAPI, read the edge's 403s off-cluster, lift the ban.
+"""crowdsec's verify Job: ban daniel-pi0 at LAPI, read the edge's 403s off-cluster, lift the ban.
 
 Flux runs it from `k8s/roles/crowdsec/builder.py:verify` as `crowdsec-verify` (target slice D5, *crowdsec's verify
 from outside the cluster*, and its Open question 9, confirmed by the operator on 2026-10-18).
-It replaces the Ansible gate "Ban daniel-pi and prove the edge enforces it", without the
+It replaces the Ansible gate "Ban daniel-pi0 and prove the edge enforces it", without the
 `pods/exec` grant that gate's `cscli` calls would need as a Job. Each hop moves:
 
 - **The ban** goes to LAPI's HTTP API as a machine: `POST /v1/watchers/login`, then `POST
@@ -12,7 +12,7 @@ It replaces the Ansible gate "Ban daniel-pi and prove the edge enforces it", wit
   so `last_pull` cannot be read, and the gate's hop 2 folds into hop 3: a 403 at the edge
   proves the pull happened. A failure therefore names both causes.
 - **The edge's answer** is read from Prometheus, never from the Pi over the network. The
-  `crowdsec-edge-probe` timer on daniel-pi probes the VIP every minute, the Pi counts each
+  `crowdsec-edge-probe` timer on daniel-pi0 probes the VIP every minute, the Pi counts each
   answer by status, and Prometheus scrapes that counter straight off the Pi. The ban makes
   Traefik refuse the Pi, so evidence that crossed the edge would be lost; this path never
   crosses it.
@@ -59,7 +59,7 @@ CHANNEL_UP = 'up{job="node-pi"}'
 # The seconds each call may take, and between two reads of the counter.
 CALL_TIMEOUT = 10
 POLL_SECONDS = 15
-SCENARIO = "crowdsec-verify: ban daniel-pi to prove the edge enforces it"
+SCENARIO = "crowdsec-verify: ban daniel-pi0 to prove the edge enforces it"
 ENVIRONMENTAL = (
     "Once the Pi is scraped again, delete this Job and clear the hold"
     " (docs/recovery/drills/volume-snapshot-drills.md, *A verify Job that failed for an environmental reason*)"

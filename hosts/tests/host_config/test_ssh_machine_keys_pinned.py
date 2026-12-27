@@ -15,8 +15,8 @@ from lib.estate import host_vars
 AUTHORIZED_KEYS = "/home/ubuntu/.ssh/authorized_keys"
 # Where each node's key logs in today; a pin anywhere else would authorize it there.
 LOGINS = {
-    "daniel-box": {"daniel-server", "daniel-pi", "daniel-pi5"},
-    "daniel-server": {"daniel-box", "daniel-pi"},
+    "daniel-box": {"daniel-server", "daniel-pi0", "daniel-pi5"},
+    "daniel-server": {"daniel-box", "daniel-pi0"},
 }
 
 
@@ -43,7 +43,7 @@ def test_each_key_is_pinned_to_its_owners_address_where_it_logs_in() -> None:
 
 def test_the_regexp_adopts_the_unpinned_line_and_only_its_own_key() -> None:
     """A miss would append a second line and leave the old one unpinned."""
-    edits = machine_key_edits("daniel-pi")
+    edits = machine_key_edits("daniel-pi0")
     assert set(edits) == set(LOGINS)
     for owner, edit in edits.items():
         for other in LOGINS:

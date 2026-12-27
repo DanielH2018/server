@@ -1,4 +1,4 @@
-# Shipped by homelab-daniel-pi with its enable link. hosts/components/pi-log-forwarder/component.yml
+# Shipped by homelab-daniel-pi0 with its enable link. hosts/components/pi-log-forwarder/component.yml
 # has the design.
 [Unit]
 Description=Push the Pi's host-plane logs to loki-homelab

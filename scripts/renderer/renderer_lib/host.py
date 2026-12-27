@@ -53,7 +53,7 @@ template is shell, and renders byte for byte.
 
 Typical usage example:
 
-    packages = [render_host("daniel-pi"), render_package("homelab-updater")]
+    packages = [render_host("daniel-pi0"), render_package("homelab-updater")]
     write_packages(packages, Path("/tmp/out"))
 """
 
