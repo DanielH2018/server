@@ -11,8 +11,9 @@
 #   ping, so the Healthchecks.io deadman pages.
 # - homelab-firmware-update, on a `has_fwupd` host (daniel-box alone), runs the same
 #   wrapper's `firmware-update` job: fwupdmgr refreshes its metadata and stages any update, and the
-#   weekly reboot 30 minutes later commits it. It writes the `firmware-update` textfile. The same
-#   slot check guards the start its timer makes, and never a hand start.
+#   weekly reboot 30 minutes later commits it. It writes the `firmware-update` textfile.
+# - The same slot check guards the timer's start of homelab-firmware-update and
+#   homelab-apt-autoremove, which can remove a kernel. It never stops a hand start.
 # - homelab-systemd-units runs templates/systemd-units-check.sh.j2 every 5 minutes. It counts the failed
 #   system units and writes the `systemd-units` textfile the SystemdUnitsFailed and
 #   CheckNotReporting rules read, so a unit with no OnFailure= hook and no verdict

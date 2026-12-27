@@ -249,7 +249,8 @@ budget.
   To find the step, compare `__MONOTONIC_TIMESTAMP` with `__REALTIME_TIMESTAMP` in the journal. A
   jump in their difference is the step, and every wall time before it is early by that amount.
 - **The step starts each calendar timer whose slot lies in the gap.** `hosts/lib/timer_slot.py`
-  stops the weekly reboot, the firmware update and daniel-pi's kernel install from running then.
+  stops the weekly reboot, the firmware update, the autoremove and daniel-pi's kernel install from
+  running then.
 - **daniel-pi5's hardware clock has no battery, and it runs `chrony`.** Its package starts
   `chronyd` with `-s`, which restores the drift file's time at boot
   (`hosts/daniel-pi5/units/chrony-dropin.conf`). The step after a power loss is then the outage

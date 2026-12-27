@@ -44,8 +44,9 @@ ALLOW_SSH_ROOT_USER = {
     "daniel-box": "no",
     "daniel-server": "no",
 }
-# The jobs besides the reboot that a clock correction must not start, and the host of each.
+# The jobs besides the reboot that a clock correction must not start, and a host of each.
 SLOT_CHECKED = {
+    "homelab-apt-autoremove": "daniel-pi",
     "homelab-firmware-update": "daniel-box",
     "homelab-kernel-upgrade": "daniel-pi",
 }
