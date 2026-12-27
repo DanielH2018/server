@@ -1,11 +1,8 @@
-"""A small GitHub Actions expression evaluator, and the runner's `$GITHUB_OUTPUT` parser.
+"""A small GitHub Actions expression evaluator.
 
-`test_ci_arm64_tools_download_gates.py` and `_ci_job_rows.py`
-evaluate a workflow with these: `condition` decides a step's `if:`, `interpolate` resolves
-`${{ }}` in its `env:` and `run:`, and `read_outputs` turns what a step wrote into
-`steps.<id>.outputs`. The evaluator
-covers literals, context paths, `! == != && ||`, parentheses and the status functions, and
-raises on any form outside that subset rather than reading it as false.
+`_ci_job_rows.py` resolves `${{ }}` in a workflow with `interpolate`. The evaluator covers
+literals, context paths, `! == != && ||`, parentheses and the status functions, and raises on
+any form outside that subset rather than reading it as false.
 """
 
 import re
