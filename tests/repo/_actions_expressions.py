@@ -1,6 +1,6 @@
 """A small GitHub Actions expression evaluator, and the runner's `$GITHUB_OUTPUT` parser.
 
-`test_ci_arm64_tools_download_gates.py`, `_ci_k3s_download_rows.py` and `_ci_job_rows.py`
+`test_ci_arm64_tools_download_gates.py` and `_ci_job_rows.py`
 evaluate a workflow with these: `condition` decides a step's `if:`, `interpolate` resolves
 `${{ }}` in its `env:` and `run:`, and `read_outputs` turns what a step wrote into
 `steps.<id>.outputs`. The evaluator
@@ -127,15 +127,6 @@ def evaluate(expression: str, context: dict) -> object:
     if pos != len(tokens):
         raise ValueError(f"trailing tokens in {expression!r}")
     return value
-
-
-def condition(step: dict, context: dict) -> bool:
-    if "if" not in step:
-        return True
-    text = str(step["if"]).strip()
-    if text.startswith("${{") and text.endswith("}}"):
-        text = text[3:-2]
-    return _truthy(evaluate(text, context))
 
 
 def interpolate(value: object, context: dict) -> str:

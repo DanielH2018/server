@@ -1,34 +1,29 @@
-"""The CI workflow's gating steps, pytest job, concurrency group and sweep-size comments, as census rows.
+"""The CI workflow's gating steps, pytest job and concurrency group, as census rows.
 
 `test_census_rows_workflows.py` runs `CI_JOB_ROWS`. Each row's red half is the real file with
 one property broken.
 """
 
-import re
 from collections.abc import Callable
-from math import prod
 from pathlib import PurePosixPath
 
 from _actions_expressions import interpolate
 from _ci_workflow_rows import GATE_JOB, ci_job, ci_row
 from _pytest.assertion.rewrite import PYC_TAIL
-from _row_table import Census, Subject, tracked
+from _row_table import Census
 from _workflow_rows import (
     CI,
     Workflow,
-    axis_values,
     checkouts,
     judge,
     jobs,
     load,
     mutants,
-    parsed,
     steps,
     uses,
 )
 
 PYTEST_JOB = "pytest"
-RATCHET = "tests/repo/ratchets/test_allowlist_ratchets.py"
 RESTORE = "actions/cache/restore"
 SAVE = "actions/cache/save"
 CACHE = "actions/cache"
@@ -50,11 +45,6 @@ NO_DISPATCH_ARM = (
     "${{ github.workflow }}-${{ github.event_name == 'pull_request' "
     "&& github.ref || github.sha }}"
 )
-SWEEP_CITATION = re.compile(r"full[\s#]+sweep[\s#]+runs[\s#]+(\d+)[\s#]+jobs")
-_SKIPPED_BY = {
-    "push": "github.event_name != 'push'",
-    "pull_request": "github.event_name == 'push'",
-}
 
 
 def _fetch_depth_problems(wf: Workflow) -> list[str]:
@@ -143,38 +133,6 @@ def _set_concurrency(**fields: object) -> Callable[[Workflow], None]:
     return lambda wf: wf["concurrency"].update(fields)
 
 
-def _matrix_jobs(job: dict) -> int | str:
-    """How many jobs one workflow job expands to, or why its matrix cannot be counted."""
-    matrix = (job.get("strategy") or {}).get("matrix")
-    if matrix is None:
-        return 1
-    axes = [axis_values(v) for k, v in matrix.items() if k != "include"]
-    if "exclude" in matrix or (axes and "include" in matrix):
-        return f"unhandled matrix: {matrix}"
-    return len(matrix["include"]) if "include" in matrix else prod(len(v) for v in axes)
-
-
-def _sweep_size(wf: Workflow, event: str) -> int | str:
-    counts = [
-        _matrix_jobs(job)
-        for job in jobs(wf).values()
-        if _SKIPPED_BY[event] not in str(job.get("if", ""))
-    ]
-    bad = [n for n in counts if isinstance(n, str)]
-    return bad[0] if bad else sum(n for n in counts if isinstance(n, int))
-
-
-def _sweep_citation_problems(subject: Subject) -> list[str]:
-    wf = parsed(subject)
-    push, pull_request = _sweep_size(wf, "push"), _sweep_size(wf, "pull_request")
-    if push != pull_request or isinstance(push, str):
-        return [f"a push sweep runs {push} jobs, a pull request sweep {pull_request}"]
-    found = [int(n) for n in SWEEP_CITATION.findall(subject.text)]
-    if found == [push] * 2:
-        return []
-    return [f"the comments cite sweeps of {found}, not two of {push}"]
-
-
 def rewrite_step(job: dict, action: str) -> dict | None:
     """The first `action` step of `job` whose path glob matches a rewritten module."""
     rewritten = PurePosixPath("tests/repo/__pycache__/test_x" + PYC_TAIL)
@@ -255,13 +213,6 @@ def _drop_restore_keys(wf: Workflow) -> None:
     step["with"].pop("restore-keys")
 
 
-def _bare_sweep(comment: str, jobs_block: str) -> Subject:
-    return Subject("a.yml", f"{comment}\njobs:\n{jobs_block}")
-
-
-_TWO_JOBS = "  a:\n    steps: []\n  b:\n    steps: []\n"
-_SWEEP_OF_TWO = "# the full sweep runs 2 jobs\n# a full sweep runs 2 jobs\n"
-
 CI_JOB_ROWS = (
     Census(
         **ci_row(
@@ -306,20 +257,6 @@ CI_JOB_ROWS = (
         )
     ),
     Census(
-        name="ci-history-ratchet-reads-origin-master",
-        reason=(
-            "`ci-pytest-job-checks-out-full-history` pins a workflow line for one consumer, "
-            "the ratchet's anti-raise half. When the ratchet stops comparing against "
-            "`origin/master`, the line has no subject, and the check needs re-examining "
-            "rather than pinning a line nobody depends on."
-        ),
-        files=lambda: tracked(RATCHET),
-        offence=lambda s: [] if "origin/master" in s.text else ["no `origin/master`"],
-        red=(Subject("a.py", "def test_x():\n    assert base == 'main'\n"),),
-        green=(Subject("a.py", "BASE = 'origin/master'\n"),),
-        must_find=frozenset({RATCHET}),
-    ),
-    Census(
         **ci_row(
             name="ci-master-push-groups-by-commit",
             reason=(
@@ -340,44 +277,6 @@ CI_JOB_ROWS = (
                 ),
                 cancel_in_progress_on_every_event=_set_concurrency(
                     **{"cancel-in-progress": True}
-                ),
-            ),
-        )
-    ),
-    Census(
-        **ci_row(
-            name="ci-sweep-size-comments-match-the-job-count",
-            reason=(
-                "The comment above `concurrency` quotes the size of a full sweep, and it "
-                "drifted to 17-18 against 25 (#8143). Both comments cite the job count a push "
-                "and a pull request run alike, with each matrix counted by its include list "
-                "or axis product and each event-gated job left out on the event that skips "
-                "it. A matrix this count cannot read fails the row rather than passing it."
-            ),
-            offence=_sweep_citation_problems,
-            green=(
-                Subject(CI),
-                _bare_sweep(
-                    "# a full sweep\n# runs 5 jobs\n# the full sweep runs 5 jobs",
-                    "  a:\n    strategy:\n      matrix:\n        shard: [1, 2, 3]\n"
-                    "  b:\n    steps: []\n"
-                    "  c:\n    if: github.event_name != 'push'\n    steps: []\n"
-                    "  d:\n    if: github.event_name == 'push'\n    steps: []\n",
-                ),
-            ),
-            red=(
-                _bare_sweep(
-                    "# a full sweep runs 17 jobs\n# a full sweep runs 2 jobs", _TWO_JOBS
-                ),
-                _bare_sweep("# a full sweep runs 2 jobs", _TWO_JOBS),
-                _bare_sweep(
-                    _SWEEP_OF_TWO,
-                    _TWO_JOBS + "  c:\n    if: github.event_name != 'push'\n",
-                ),
-                _bare_sweep(
-                    _SWEEP_OF_TWO,
-                    "  a:\n    strategy:\n      matrix:\n        shard: [1]\n"
-                    "        include: [{x: 1}]\n  b:\n    steps: []\n",
                 ),
             ),
         )

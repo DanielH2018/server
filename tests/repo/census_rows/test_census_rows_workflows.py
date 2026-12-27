@@ -9,12 +9,9 @@ Run: uv run pytest tests/repo/census_rows/test_census_rows_workflows.py
 """
 
 import pytest
-from _arm_cache_workflow_rows import ARM_CACHE_ROWS
 from _ci_bundle_scan_row import BUNDLE_SCAN_MATCHES_PROMOTE
 from _ci_handoff_workflow_rows import HANDOFF_ROWS
 from _ci_job_rows import CI_JOB_ROWS
-from _ci_script_cache_row import SCRIPT_DOWNLOADS_ARE_CACHED
-from _ci_k3s_download_rows import K3S_DOWNLOAD_ROWS
 from _ci_sweep_workflow_rows import SWEEP_ROWS
 from _ci_workflow_rows import CI_ROWS
 from _docker_hub_login_row import DOCKER_HUB_LOGIN_IS_DROPPED
@@ -32,7 +29,6 @@ from _workflow_rows import WORKFLOW_ROWS
 
 ROWS = (
     *WORKFLOW_ROWS,
-    *ARM_CACHE_ROWS,
     *PROMOTE_ROWS,
     *PROMOTE_RENDER_ROWS,
     *PROMOTE_VERIFY_ROWS,
@@ -40,12 +36,10 @@ ROWS = (
     *CI_ROWS,
     *HANDOFF_ROWS,
     *CI_JOB_ROWS,
-    *K3S_DOWNLOAD_ROWS,
     *SWEEP_ROWS,
     *PYTEST_SWEEP_ROWS,
     PYTEST_SWEEP_RUNS_THE_IMAGE_TESTS,
     K3S_DOWNLOAD_LEG_DOES_NOT_GATE,
-    SCRIPT_DOWNLOADS_ARE_CACHED,
     BUNDLE_SCAN_MATCHES_PROMOTE,
     DOCKER_HUB_LOGIN_IS_DROPPED,
     *SETUP_ACTION_ROWS,

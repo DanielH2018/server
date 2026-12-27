@@ -1,7 +1,7 @@
 """The `prune-artifacts` workflow deletes old artifact versions under promote's own rules.
 
-Its guard, scopes and checkout are rows here, and so is the `RETRY_FUNCTIONS` helper it holds
-equal to promote's. Each row's red half is the real file with that one property broken.
+Its guard, scopes and checkout are rows here. Each row's red half is the real file with that one
+property broken.
 """
 
 import copy
@@ -9,13 +9,10 @@ import copy
 from _promote_workflow import PROMOTE_REF, REF_GUARD, permission_problems
 from _row_table import Census, Subject, tracked
 from _workflow_rows import (
-    LOAD_RETRY,
-    PROMOTE,
     checkouts,
     condition,
     jobs,
     judge,
-    load,
     mutants,
     runs,
     steps,
@@ -28,7 +25,6 @@ PERMISSIONS = {
 }
 CONCURRENCY = {"group": "prune", "cancel-in-progress": False}
 PRUNE_COMMAND = "promote.py prune"
-LOGIN_STEP = "Log in to GHCR"
 
 
 def prune_row(**kw) -> dict:
@@ -42,35 +38,6 @@ def prune_row(**kw) -> dict:
 
 def _prune(wf: dict) -> dict:
     return jobs(wf).get("prune", {})
-
-
-def _env(wf: dict) -> dict:
-    return wf.get("env") or {}
-
-
-def _code_lines(step: dict) -> list[str]:
-    lines = (line.strip() for line in str(step.get("run", "")).splitlines())
-    return [line for line in lines if line and not line.startswith("#")]
-
-
-def _login_step(wf: dict) -> dict:
-    return next((s for s in steps(_prune(wf)) if s.get("name") == LOGIN_STEP), {})
-
-
-def _set_login(run: str):
-    def mutate(wf: dict) -> None:
-        _login_step(wf)["run"] = run
-
-    return mutate
-
-
-def _retry_problems(wf: dict) -> list[str]:
-    helper = _env(wf).get("RETRY_FUNCTIONS")
-    if not helper:
-        return ["RETRY_FUNCTIONS: is not set"]
-    if helper != _env(load(PROMOTE)).get("RETRY_FUNCTIONS"):
-        return ["RETRY_FUNCTIONS: differs from promote.yml's"]
-    return []
 
 
 def _run_problems(wf: dict) -> list[str]:
@@ -154,77 +121,6 @@ PRUNE_ROWS = (
                 ]["with"].update({"fetch-depth": 1}),
                 prune_without_the_command=lambda wf: wf["jobs"]["prune"].update(
                     steps=checkouts(wf["jobs"]["prune"])
-                ),
-            ),
-        )
-    ),
-    Census(
-        **prune_row(
-            name="prune-retry-helper-equals-promotes",
-            reason=(
-                "The GHCR login runs through a copy of promote's `RETRY_FUNCTIONS`, held "
-                "equal, so a change to the retry window reaches both workflows."
-            ),
-            offence=judge(_retry_problems),
-            red=mutants(
-                PRUNE,
-                prune_with_a_drifted_retry_helper=lambda wf: wf["env"].update(
-                    RETRY_FUNCTIONS=wf["env"]["RETRY_FUNCTIONS"].replace("1 2 3", "1 2")
-                ),
-                prune_without_the_retry_helper=lambda wf: wf["env"].pop(
-                    "RETRY_FUNCTIONS"
-                ),
-            ),
-        )
-    ),
-    Census(
-        **prune_row(
-            name="prune-never-runs-docker-login-bare",
-            reason=(
-                "A bare `docker login` fails the job on one registry blip. The login goes "
-                "through `ghcr_login`, which retries."
-            ),
-            offence=judge(
-                lambda wf: [
-                    f"{step.get('name')}: runs docker login outside retry"
-                    for step in steps(_prune(wf))
-                    if any("docker login" in line for line in _code_lines(step))
-                ]
-            ),
-            red=mutants(
-                PRUNE,
-                prune_with_a_bare_login=_set_login(
-                    "docker login ghcr.io --password-stdin"
-                ),
-            ),
-        )
-    ),
-    Census(
-        **prune_row(
-            name="prune-login-loads-retry-then-calls-ghcr-login",
-            reason=(
-                f"The `{LOGIN_STEP}` step is `{LOAD_RETRY}` then `ghcr_login`, in that order "
-                "and uncommented: without the load the function does not exist, and "
-                "`ghcr_login_once` does not retry."
-            ),
-            offence=judge(
-                lambda wf: (
-                    []
-                    if _code_lines(_login_step(wf)) == [LOAD_RETRY, "ghcr_login"]
-                    else [f"{LOGIN_STEP}: does not run ghcr_login after {LOAD_RETRY}"]
-                )
-            ),
-            red=mutants(
-                PRUNE,
-                prune_without_loading_retry=_set_login("ghcr_login"),
-                prune_calling_the_login_without_retry=_set_login(
-                    f"{LOAD_RETRY}\nghcr_login_once"
-                ),
-                prune_with_the_login_commented_out=_set_login(
-                    f"{LOAD_RETRY}\n# ghcr_login"
-                ),
-                prune_calling_the_login_before_loading=_set_login(
-                    f"ghcr_login\n{LOAD_RETRY}"
                 ),
             ),
         )

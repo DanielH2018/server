@@ -121,8 +121,7 @@ permissions: {}
 # command calls `annotate <level> <message>`, which builds the `::` prefix at run time. A
 # literal `::error::` here would show in every step's log, and test_promote_workflow_retry.py
 # fails one.
-# prune-artifacts.yml carries a copy, and the `prune-retry-helper-equals-promotes` row of
-# tests/repo/census_rows/test_census_rows_workflows.py holds the two equal.
+# prune-artifacts.yml carries a copy, so change both.
 env:
   # Every `uv run` here installs pyproject.toml's [project] dependencies and skips both default
   # groups, so an unreachable tool download (actionlint-py's build) cannot block a

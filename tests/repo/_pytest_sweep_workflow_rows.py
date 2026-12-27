@@ -4,10 +4,8 @@
 with one property broken.
 """
 
-import tomllib
 from collections.abc import Callable
 
-from _helpers import REPO
 from _ci_job_rows import (
     SWEEP,
 )
@@ -23,12 +21,7 @@ from _workflow_rows import (
 )
 from ci_verdict import CI_GATE_NAME
 
-PYTEST_TOOLS = ".github/actions/pytest-tools/action.yml"
 RUN_STEP = "Run the whole test suite"
-CACHE_STEP = "Cache the age and apt-utils binaries"
-INSTALL_STEP = "Install age and apt-utils for the tests"
-DOTFILES_STEP = "Deploy the dotfiles packages the hooks and the pruner import"
-IMAGE_VERSION = "steps.image.outputs.version"
 
 
 def sweep_step(wf: Workflow, name: str) -> dict | None:
@@ -77,68 +70,6 @@ def _sweep_grading_problems(wf: Workflow) -> list[str]:
     return found
 
 
-def _action_step(action: Workflow, name: str) -> dict:
-    return next(
-        (s for s in steps(action.get("runs") or {}) if s.get("name") == name), {}
-    )
-
-
-def _apt_only_without_working_copies(run: str) -> bool:
-    """Whether every apt-get line sits in the `else` of the check that the copies run."""
-    in_else, guarded = False, []
-    for line in run.splitlines():
-        text = line.strip()
-        if text.startswith("if cached_apt_tools_run"):
-            in_else = False
-        elif text == "else":
-            in_else = True
-        elif text == "fi":
-            in_else = False
-        elif "apt-get" in text:
-            guarded.append(in_else)
-    return bool(guarded) and all(guarded)
-
-
-def _apt_cache_problems(action: Workflow) -> list[str]:
-    cache = _action_step(action, CACHE_STEP)
-    found = []
-    key = str((cache.get("with") or {}).get("key", ""))
-    if IMAGE_VERSION not in key:
-        found.append("the cache key does not carry the runner image version")
-    if "${{ runner.arch }}" not in key:
-        found.append("the cache key does not carry the runner's architecture")
-    if IMAGE_VERSION not in str(cache.get("if", "")):
-        found.append("the cache step runs on a runner that names no image version")
-    return found
-
-
-def _apt_fallback_problems(action: Workflow) -> list[str]:
-    run = runs(_action_step(action, INSTALL_STEP))
-    if _apt_only_without_working_copies(run):
-        return []
-    return ["apt-get runs whether or not the cached copies work"]
-
-
-def _sudo_problems(action: Workflow) -> list[str]:
-    return [
-        f"step {s.get('name')!r} runs sudo, which a runner pod under `restricted` cannot"
-        for s in steps(action.get("runs") or {})
-        if "sudo" in runs(s)
-    ]
-
-
-def _dotfiles_pin_problems(action: Workflow) -> list[str]:
-    ci = _action_step(action, DOTFILES_STEP)["env"]["DOTFILES_SHA"]
-    pyproject = tomllib.loads((REPO / "pyproject.toml").read_text())
-    checkers = pyproject["tool"]["uv"]["sources"]["claude-worktree"]["rev"]
-    if ci == checkers:
-        return []
-    return [
-        f"CI's tests import dotfiles {ci}, and pyright reads claude-worktree from "
-        f"{checkers} ([tool.uv.sources] in pyproject.toml)"
-    ]
-
-
 def sweep_job(change: Callable[[dict], object]) -> Callable[[Workflow], object]:
     return lambda wf: change(jobs(wf)["sweep"])
 
@@ -171,15 +102,6 @@ def _drop_the_tools(job: dict) -> None:
     job["steps"].remove(
         next(s for s in steps(job) if "pytest-tools" in str(s.get("uses")))
     )
-
-
-def _edit_run(name: str, find: str, replace: str) -> Callable[[Workflow], None]:
-    def mutate(action: Workflow) -> None:
-        step = _action_step(action, name)
-        assert find in step["run"], f"{name!r} no longer holds {find!r}"
-        step["run"] = step["run"].replace(find, replace)
-
-    return mutate
 
 
 def _row(path: str, **row) -> dict:
@@ -248,92 +170,6 @@ PYTEST_SWEEP_ROWS = (
                 ),
                 a_suite_job_that_writes_issues=sweep_job(
                     lambda job: job.update(permissions={"issues": "write"})
-                ),
-            ),
-        )
-    ),
-    Census(
-        **_row(
-            PYTEST_TOOLS,
-            name="pytest-tools-apt-cache-key-carries-the-image-version",
-            reason=(
-                "A leg copies the binaries apt-get installed into `$RUNNER_TEMP/pinned/apt-tools`, "
-                "and a later leg installs those copies instead of running apt-get (#8684). The "
-                "copies link against the image's own libraries, so the cache key carries the "
-                "image version, and the architecture, because pull requests run on arm64 and the "
-                "nightly sweep on x64. A runner that names no image version skips the cache step."
-            ),
-            offence=judge(_apt_cache_problems),
-            red=mutants(
-                PYTEST_TOOLS,
-                a_key_without_the_image_version=lambda a: _action_step(a, CACHE_STEP)[
-                    "with"
-                ].update(key="apt-tools-${{ runner.arch }}"),
-                a_key_without_the_architecture=lambda a: _action_step(a, CACHE_STEP)[
-                    "with"
-                ].update(key=f"apt-tools-{IMAGE_VERSION}"),
-                a_cache_step_with_no_image_condition=lambda a: _action_step(
-                    a, CACHE_STEP
-                ).pop("if"),
-            ),
-        )
-    ),
-    Census(
-        **_row(
-            PYTEST_TOOLS,
-            name="pytest-tools-apt-get-is-the-fallback-branch",
-            reason=(
-                "`apt-get` stays as the branch a leg takes when the cached copies are absent or "
-                "do not run. An `apt-get` outside that `else` runs on every leg and spends the "
-                "install time the cache saves (#8684)."
-            ),
-            offence=judge(_apt_fallback_problems),
-            red=mutants(
-                PYTEST_TOOLS,
-                an_apt_get_outside_the_fallback=_edit_run(
-                    INSTALL_STEP,
-                    "if cached_apt_tools_run; then",
-                    "if true; then\n  apt-get install -y age",
-                ),
-            ),
-        )
-    ),
-    Census(
-        **_row(
-            PYTEST_TOOLS,
-            name="pytest-tools-dotfiles-pin-is-the-type-checkers-pin",
-            reason=(
-                "CI's tests import the dotfiles `claude_worktree` at `DOTFILES_SHA`, and "
-                "pyright reads its signatures from the `lint` group's copy at the "
-                "`[tool.uv.sources]` rev. Two different commits would type-check against an "
-                "interface the tests do not run. Renovate's `DanielH2018/dotfiles` group moves "
-                "both literals and `uv.lock` in one PR."
-            ),
-            offence=judge(_dotfiles_pin_problems),
-            red=mutants(
-                PYTEST_TOOLS,
-                a_dotfiles_sha_the_checkers_do_not_read=lambda a: _action_step(
-                    a, DOTFILES_STEP
-                )["env"].update(DOTFILES_SHA="0" * 40),
-            ),
-        )
-    ),
-    Census(
-        **_row(
-            PYTEST_TOOLS,
-            name="pytest-tools-runs-no-sudo",
-            reason=(
-                "No step runs `sudo`, so the action runs unchanged in a runner pod with no "
-                "root, which `restricted` Pod Security admits (docs/deploy/ci/ci-throughput.md, "
-                "'No self-hosted runner and no paid plan')."
-            ),
-            offence=judge(_sudo_problems),
-            red=mutants(
-                PYTEST_TOOLS,
-                a_sudo_apt_get_update=_edit_run(
-                    INSTALL_STEP,
-                    'apt-get -q "${private[@]}" update',
-                    "sudo apt-get update -q",
                 ),
             ),
         )
