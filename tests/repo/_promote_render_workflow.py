@@ -1,10 +1,8 @@
-"""What the promote workflow's bundle and uv rows read: constants, judges and mutations.
+"""What the promote workflow's bundle rows read: constants, judges and mutations.
 
 `_promote_render_workflow_rows.py` holds the rows. `_promote_workflow.py` holds the jobs,
 guards and helpers every promote row module shares.
 """
-
-import re
 
 from _promote_workflow import job
 from _row_table import Subject, tracked
@@ -12,7 +10,6 @@ from _workflow_rows import (
     Workflow,
     condition,
     index_of,
-    jobs,
     step_index,
     steps,
     uses,
@@ -47,11 +44,6 @@ else
 """
 # The render-bundle steps that must pass before `out/` is scanned and handed on.
 CHECKS = {"check-bundle": CENSUS, "ciphertext": "secret.py check"}
-
-
-DEV_GROUP_FLAG = re.compile(
-    r"\buv (?:run|sync)\b[^\n]*--(?:dev|only-dev|group|all-groups)\b"
-)
 
 
 def bundle_row(**rows) -> dict:
@@ -142,25 +134,6 @@ def bundle_source_problems(wf: Workflow) -> list[str]:
     if PUBLISH_SOURCE not in condition(publish):
         found.append(f"publish: its `if` lacks {PUBLISH_SOURCE}")
     return found
-
-
-def uv_override_problems(wf: Workflow) -> list[str]:
-    return [
-        f"{name}: overrides {var}"
-        for name, node in jobs(wf).items()
-        for scope in [node, *steps(node)]
-        for var in ("UV_NO_DEV", "UV_NO_GROUP")
-        if var in (scope.get("env") or {})
-    ]
-
-
-def uv_group_flag_problems(wf: Workflow) -> list[str]:
-    return [
-        f"{name}: a `uv` call asks for a dependency group"
-        for name, node in (jobs(wf) or {"render-bundle": _render(wf)}).items()
-        for scope in [node, *steps(node)]
-        if DEV_GROUP_FLAG.search(str(scope.get("run", "")))
-    ]
 
 
 def replace_in_build(old: str, new: str):

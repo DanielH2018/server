@@ -1,4 +1,4 @@
-"""What `homelab-daniel-pi5` ships that no other host does: its k3s settings and its card check.
+"""What `homelab-daniel-pi5` alone ships: its k3s settings, its card check and its boot clock.
 
 Run: uv run pytest hosts/tests/pi/test_daniel_pi5_package.py
 """
@@ -63,3 +63,16 @@ def test_the_card_check_passes_only_on_a_count_of_zero(tmp_path, count, success)
     assert result.returncode == 0, result.stderr
     prom = (tmp_path / "sd-card-health.prom").read_text()
     assert f'homelab_check_success{{check="sd-card-health"}} {success}\n' in prom
+
+
+def test_the_saved_clock_is_set_before_any_calendar_timer_starts():
+    """systemd orders calendar timers after time-set.target; a later `-s` would start them all."""
+    dropin = shipped_text(
+        HOST, "/usr/lib/systemd/system/chrony.service.d/50-homelab.conf"
+    ).splitlines()
+    assert {"Wants=time-set.target", "Before=time-set.target"} <= set(dropin)
+    # An `EnvironmentFile=` left in place overrides `Environment=`.
+    cleared = dropin.index("EnvironmentFile=")
+    assert dropin[cleared + 1] == 'Environment="DAEMON_OPTS=-F 1 -s"'
+    # A restart by reconcile would run `-s` on a clock that is already right.
+    assert package(HOST).policies["chrony.service"] == "manual"

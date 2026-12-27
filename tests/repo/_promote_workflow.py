@@ -24,19 +24,6 @@ PINNED_TOOL = "$/.github/actions/pinned-tool"
 RESET_JOBS = ("reset-check", "reset-move")
 # The job that fails a run started by an account off the starter list.
 REFUSE_JOB = "refuse-starter"
-NEEDS = {
-    "reset-move": "reset-check",
-    "images": "contexts",
-    "render": ["contexts", "images"],
-    "publish": ["contexts", "render"],
-    "promote": "publish",
-    "tag": "promote",
-    "verify": ["promote", "tag"],
-    "verdict-status": ["promote", "tag", "verify"],
-    "settle": ["promote", "tag", "verify"],
-    "post": ["promote", "tag", "verify", "settle"],
-    "reconcile": "promote",
-}
 
 # Every job runs only for a successful push run of CI on master in this repository.
 TRIGGER_GUARDS = (

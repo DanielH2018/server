@@ -847,7 +847,8 @@ Two paths in the tree already stop the whole cluster, and both stop the two node
 
 - **The weekly reboot.** `hosts/components/host-maintenance/templates/homelab-reboot.j2` runs
   on every host at the slot the `weekly_reboot_*` keys in `estate/vars.yml` set, and schedules
-  `shutdown -r` a few minutes later.
+  `shutdown -r` a few minutes later. It does nothing outside that slot
+  (`hosts/lib/timer_slot.py:refusal`).
 - **The UPS chain.** Once the UPS has run on battery for `nut_onbatt_shutdown_delay`
   (`k8s/roles/nut/defaults/main.yml`), or reports a low battery while on battery, whichever
   comes first, the `nut` pod raises a forced shutdown. Then the `nut-secondary` component's

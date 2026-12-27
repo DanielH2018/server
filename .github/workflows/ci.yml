@@ -28,10 +28,9 @@ on:
   # runs. A PR run sweeps every hook as well, so no step keys on `pull_request` to scope a hook;
   # the `pytest` job's select step is the one exception, and a dispatch takes its full arm;
   # the PR-only steps (the facts notice, the cross-plane gate, the type-proof scope) are skipped
-  # on a dispatch. `renovate-config` runs on `!= 'push'`. ENFORCED by
-  # the ci-dispatch-runs-every-job row of tests/repo/_ci_sweep_workflow_rows.py, because a job
-  # condition rewritten to key on `push` would leave a dispatch fast, green and checking
-  # nothing.
+  # on a dispatch. `renovate-config` runs on `!= 'push'`. A job
+  # condition rewritten to key on `push` skips the job on a dispatch, and the gate then fails it
+  # as a job skipped without a proof.
   workflow_dispatch:
   push:
     branches: [master]
@@ -211,8 +210,8 @@ jobs:
       # so it runs once per version bump and a release outage fails only the bump's run.
       # The cache holds the download, never the installed binary, and each run checks its digest
       # where it has one. A pinned binary with a sha256 comes through .github/actions/pinned-tool.
-      # ENFORCED by tests/repo/ci_workflows/test_release_fetches_use_pinned_tool.py and the
-      # a-downloading-script-runs-after-its-cache row of tests/repo/census_rows/test_census_rows_workflows.py.
+      # tests/repo/ci_workflows/test_release_fetches_use_pinned_tool.py holds a download in a step.
+      # No test holds one that a script makes.
       - name: Fetch the pinned Vale and check its sha256
         uses: $/.github/actions/pinned-tool
         with:

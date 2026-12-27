@@ -84,8 +84,11 @@ An interrupted run can leave more packages half-configured than with `MinimalSte
   them to the Saturday unattended upgrade.
 - **Authoritative sources:** the Ubuntu archive's `linux-raspi` version, and the installed one
   in dpkg.
-- **Abort valves:** a Sunday with no kernel upgrade changes nothing. The service is ordered
-  before `homelab-reboot.service`, so the weekly reboot waits for a run that outlasts 07:30.
+- **Abort valves:** a Sunday with no kernel upgrade changes nothing. A timer start outside the
+  slot, which a clock correction makes after a power loss, is skipped
+  (`hosts/lib/timer_slot.py:refusal`). A hand start is not checked. The service is ordered before
+  `homelab-reboot.service`, so the weekly reboot waits for a run that outlasts 07:30. The reboot's
+  own slot closes 15 minutes later, so a run that ends after that boots its kernel a week later.
 - **Required evidence:** `journalctl -u homelab-kernel-upgrade` on daniel-pi, the Sunday entry
   in `/var/log/apt/history.log`, and `uname -r` after the reboot. A failed run pages as
   `SystemdUnitsFailed`.

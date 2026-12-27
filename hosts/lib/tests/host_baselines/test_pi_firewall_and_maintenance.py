@@ -10,7 +10,9 @@ scans' credentials and the reboot's ping on every host.
 Run: uv run pytest hosts/lib/tests/host_baselines/test_pi_firewall_and_maintenance.py
 """
 
+import datetime as dt
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -52,7 +54,62 @@ def test_the_rkhunter_scan_downloads_no_data_files(package):
     assert "WEB_CMD" not in _text(package, "/etc/rkhunter.conf.local")
 
 
-def _reboot(package, tmp_path: Path, *, validate_failed: bool):
+def slot_of(package: host_mode.Package, timer: str) -> dt.datetime:
+    """The start of the slot the packaged `timer` names, on Sunday 2026-12-27."""
+    text = _text(package, f"/usr/lib/systemd/system/{timer}")
+    [(hour, minute)] = re.findall(
+        r"^OnCalendar=Sun \*-\*-\* (\d\d):(\d\d):00(?: UTC)?$", text, re.M
+    )
+    return dt.datetime(2026, 12, 27, int(hour), int(minute), tzinfo=dt.UTC)
+
+
+def slot_check(
+    package: host_mode.Package,
+    tmp_path: Path,
+    timer: str,
+    at: dt.datetime,
+    *,
+    synchronized: bool = True,
+) -> tuple[Path, dict[str, str]]:
+    """Install the package's slot check, and fake a host whose clock reads `at`.
+
+    Returns:
+        The directory to pass as HOMELAB_LIB_DIR, and the `fake_bin` stubs of the two queries.
+    """
+    lib_dir = tmp_path / "lib"
+    for name in ("timer_slot.py", "weekly_window.py"):
+        write_exec(lib_dir / name, _text(package, f"/usr/lib/homelab/{name}"))
+    unit = _text(package, f"/usr/lib/systemd/system/{timer}")
+    [calendar] = re.findall(r"^OnCalendar=(.+)$", unit, re.M)
+    return lib_dir, {
+        "systemctl": f'[ "$*" = "show -p TimersCalendar --value {timer}" ] || exit 1\n'
+        f"echo '{{ OnCalendar={calendar} ; next_elapse=(null) }}'\n",
+        "timedatectl": f"echo NTPSynchronized={'yes' if synchronized else 'no'}\n"
+        f"echo 'TimeUSec={at:%a %Y-%m-%d %H:%M:%S} UTC'\n",
+    }
+
+
+def _reboot(
+    package,
+    tmp_path: Path,
+    *,
+    at: dt.datetime | None = None,
+    synchronized: bool = True,
+    validate_failed: bool = False,
+    **replaced: str,
+):
+    """Run the packaged reboot script at `at`, by default the start of its slot.
+
+    `replaced` maps the name of a stub to another body for it.
+    """
+    timer = "homelab-reboot.timer"
+    lib_dir, queries = slot_check(
+        package,
+        tmp_path,
+        timer,
+        at or slot_of(package, timer),
+        synchronized=synchronized,
+    )
     root = tmp_path / "root"
     (root / "run/homelab").mkdir(parents=True)
     if validate_failed:
@@ -65,6 +122,7 @@ def _reboot(package, tmp_path: Path, *, validate_failed: bool):
         tmp_path / "bin",
         curl=f'echo "curl $*" >> {calls}\n',
         shutdown=f'echo "shutdown $*" >> {calls}\n',
+        **{**queries, **replaced},
     )
     script = _text(package, "/usr/lib/homelab/homelab-reboot").replace(
         "/sbin/shutdown", "shutdown"
@@ -74,6 +132,7 @@ def _reboot(package, tmp_path: Path, *, validate_failed: bool):
         env={
             **os.environ,
             "HOMELAB_ROOT": str(root),
+            "HOMELAB_LIB_DIR": str(lib_dir),
             "CREDENTIALS_DIRECTORY": str(creds),
         },
         stub_bin=stubs,

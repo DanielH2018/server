@@ -7,4 +7,7 @@ Type=oneshot
 SyslogLevel=notice
 SyslogIdentifier=apt-autoremove
 Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin HOMELAB_LIB_DIR=/usr/lib/homelab DEBIAN_FRONTEND=noninteractive
+# A clock correction after a power loss starts the timer at any time, and the power may fail again
+# during a kernel removal. A hand start leaves TRIGGER_UNIT unset, which permits the run.
+ExecCondition=/usr/lib/homelab/timer_slot.py $TRIGGER_UNIT
 ExecStart=/usr/lib/homelab/host-maintenance apt-autoremove
