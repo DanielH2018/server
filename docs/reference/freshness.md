@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/freshness.py
-generated_at: 2026-12-26 23:28 UTC
-generated_sha: b8aa4d86c
+generated_at: 2026-12-26 23:56 UTC
+generated_sha: 312ad1381
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: b8aa4d86c
 
 # Doc Freshness
 
-137 hand-written page(s). *Changed* is the page's last commit; *moved* counts the repo files the page names whose last commit is later than that. A moved source does not prove the page is wrong -- it marks the page to reread next. The generated reference pages are not listed: they are rebuilt from the tree.
+138 hand-written page(s). *Changed* is the page's last commit; *moved* counts the repo files the page names whose last commit is later than that. A moved source does not prove the page is wrong -- it marks the page to reread next. The generated reference pages are not listed: they are rebuilt from the tree.
 
 | Page | Changed | Sources named | Moved since | Most recently moved |
 |---|---|---|---|---|
@@ -47,7 +47,7 @@ generated_sha: b8aa4d86c
 | [Each Host Has Its Own Package](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md) | 2026-12-26 | 9 | 0 | — |
 | [The Ansible Folder Is Renamed](../adr/0030-the-ansible-tree-is-renamed-for-what-it-holds.md) | 2026-12-26 | 14 | 0 | — |
 | [One Check per Kind of Fact](../adr/0031-each-kind-of-fact-has-one-stateless-detector.md) | 2026-12-26 | 4 | 0 | — |
-| [Heavy CI Jobs May Run in the Cluster](../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md) | 2026-12-26 | 2 | 0 | — |
+| [Heavy CI Jobs May Run in the Cluster](../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md) | 2026-12-26 | 0 | 0 | — |
 | [Game Servers Are Started from the Deploy Page](../adr/0033-game-server-replicas-are-runtime-state.md) | 2026-12-26 | 3 | 0 | — |
 | [A GitHub API Budget per Session](../adr/0034-github-quota-is-budgeted-per-session-in-the-wrappers.md) | 2026-12-26 | 2 | 0 | — |
 | [No Turn Limit for Two Claude Agents](../adr/0035-skeptic-and-implementer-carry-no-maxturns.md) | 2026-12-26 | 2 | 0 | — |
@@ -69,6 +69,7 @@ generated_sha: b8aa4d86c
 | [How Design Findings Are Graded](../adr/0051-a-design-finding-is-graded-by-what-leaving-it-costs.md) | 2026-12-26 | 4 | 0 | — |
 | [daniel-pi Runs WireGuard Without Docker](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md) | 2026-12-26 | 1 | 0 | — |
 | [Each Secret Has Its Own File](../adr/0053-each-secret-has-one-file-encrypted-to-its-readers.md) | 2026-12-26 | 3 | 0 | — |
+| [No Self-Hosted CI Runner](../adr/0054-ci-gets-no-self-hosted-runner.md) | 2026-12-26 | 2 | 0 | — |
 | [Longhorn Backup Tiers](../adr/background/longhorn-backup-tiering.md) | 2026-12-26 | 14 | 0 | — |
 | [Network Rules Between Pods](../adr/background/networkpolicy-default-deny.md) | 2026-12-26 | 6 | 0 | — |
 | [Lessons from Fencing the Pods](../adr/background/networkpolicy-slice-answers.md) | 2026-12-26 | 2 | 0 | — |
@@ -78,7 +79,7 @@ generated_sha: b8aa4d86c
 | [Shell Permissions](../claude/claude-shell-permissions.md) | 2026-12-26 | 7 | 0 | — |
 | [Claude Tools in This Repo](../claude/claude-tooling.md) | 2026-12-26 | 85 | 0 | — |
 | [Checking Facts in Instruction Files](../claude/fact-status.md) | 2026-12-26 | 13 | 0 | — |
-| [Recurring Failure Classes](../claude/review/failure-classes.md) | 2026-12-26 | 22 | 0 | — |
+| [Recurring Failure Classes](../claude/review/failure-classes.md) | 2026-12-26 | 21 | 0 | — |
 | [Claude Code Harness Articles](../claude/review/harness-articles-2026-12-09.md) | 2026-12-26 | 3 | 0 | — |
 | [Opus 5.6 Article](../claude/review/opus-5-6-article-2026-12-21.md) | 2026-12-26 | 1 | 0 | — |
 | [From Production Signals to Findings](../claude/review/production-backprop.md) | 2026-12-26 | 12 | 0 | — |
@@ -93,9 +94,9 @@ generated_sha: b8aa4d86c
 | [Deploying a Change](../deploy/deploying.md) | 2026-12-26 | 21 | 0 | — |
 | [How Flux Deploys](../deploy/flux-deploy-plane.md) | 2026-12-26 | 95 | 0 | — |
 | [Rendering Manifests](../deploy/homelab-render.md) | 2026-12-26 | 81 | 0 | — |
-| [Host Packages](../deploy/host-packages.md) | 2026-12-26 | 62 | 0 | — |
+| [Host Packages](../deploy/host-packages.md) | 2026-12-26 | 61 | 0 | — |
 | [The Deploy Page](../deploy/landing/deploy-page.md) | 2026-12-26 | 39 | 0 | — |
-| [How Landing Is Built](../deploy/landing/landing-architecture.md) | 2026-12-26 | 32 | 0 | — |
+| [How Landing Is Built](../deploy/landing/landing-architecture.md) | 2026-12-26 | 21 | 0 | — |
 | [Landing a Pull Request](../deploy/landing/landing.md) | 2026-12-26 | 59 | 0 | — |
 | [Secret Rotation](../deploy/secret-rotation.md) | 2026-12-26 | 24 | 0 | — |
 | [Authelia Sessions and Second Factors](../edge/authelia-sessions-and-crowdsec-init.md) | 2026-12-26 | 13 | 0 | — |
@@ -131,7 +132,7 @@ generated_sha: b8aa4d86c
 | [Upgrading k3s](../recovery/upgrades/k3s-upgrade.md) | 2026-12-26 | 23 | 0 | — |
 | [Upgrading Longhorn](../recovery/upgrades/longhorn-upgrade.md) | 2026-12-26 | 17 | 0 | — |
 | [Moving a Password Vault](../recovery/vaultwarden-move.md) | 2026-12-26 | 1 | 0 | — |
-| [Python Code Organization](../repo/python-code-organization.md) | 2026-12-26 | 46 | 0 | — |
+| [Python Code Organization](../repo/python-code-organization.md) | 2026-12-26 | 45 | 0 | — |
 | [Renovate Agent](../repo/renovate/renovate-agent-bounds-and-digest.md) | 2026-12-26 | 42 | 0 | — |
 | [Airflow Warehouse](../services/airflow-warehouse.md) | 2026-12-26 | 7 | 0 | — |
 | [Starred Artifacts](../services/artifacts-star-list.md) | 2026-12-26 | 1 | 0 | — |

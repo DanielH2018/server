@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/state.py
-generated_at: 2026-12-26 23:33 UTC
-generated_sha: b8aa4d86c
+generated_at: 2026-12-26 23:56 UTC
+generated_sha: 312ad1381
 ---
 
 ??? note "Generated page: how to change it"
@@ -19,7 +19,7 @@ generated_sha: b8aa4d86c
 
 | Loop | Last run | Age | Cadence | Status | Last outcome |
 |---|---|---|---|---|---|
-| renovate-agent | 2026-12-26T08:32:53+0000 | 15h1m | 1d | ok | session completed |
-| docs-refresh | 2026-12-26T18:17:00+0000 | 5h16m | 12h | ok | generators: ok |
-| longhorn-restore-drill | 2026-12-26T04:11:20+0000 | 19h22m | 12h | ok | PVC restore proven |
+| renovate-agent | 2026-12-26T08:32:53+0000 | 15h24m | 1d | ok | session completed |
+| docs-refresh | 2026-12-26T18:17:00+0000 | 5h40m | 12h | ok | generators: ok |
+| longhorn-restore-drill | 2026-12-26T04:11:20+0000 | 19h45m | 12h | ok | PVC restore proven |
 | etcd-restore-drill | 2026-12-21T10:20:02+0000 | 5d13h | 7d | ok | list-only restore proven (snapshot offbox-daniel-box-1797811204.zip) |
