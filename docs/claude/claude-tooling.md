@@ -1124,17 +1124,20 @@ rather than as unverified application context.
 
 ## Permission auditing
 
-The reader is the `claude-permission-audit` plugin (`/audit-permissions`), installed globally
-rather than vendored per repo. Claude Code's OTEL `tool_decision` events carry the data, and they
-name the deciding authority (`config` rule, `hook`, `user`) instead of leaving it inferred. Both
-hosts' Claude Code exports OTLP to their own node's collector hostPort (127.0.0.1:4317).
+Two readers cover Claude Code's permission decisions:
 
-**The plugin loads in this repo.** `.claude/settings.json` must not disable it, because a disable
-removes `/audit-permissions` from every session opened here and nothing in a session says so. The
-plugin registers no hooks of its own: it ships the skill and the Loki reader, so enabling it adds
-`/audit-permissions` and changes nothing else about a session.
-`.claude/hooks/tests/hook_contract/test_project_settings_shape.py::test_no_plugin_is_disabled_here_without_a_reason_on_the_list`
-fails if a disable for it comes back without a reason written here.
+- **`otelq savings prompts --since 24h --rows`** lists the commands behind the prompts a person
+  answered. The script lives in the dotfiles repo.
+- **The Grafana panel *Claude Code permission prompts per day*** shows the daily counts from the
+  Airflow warehouse, for longer than Loki keeps the events
+  ([the warehouse page](../services/airflow-warehouse.md)).
+
+Both read Claude Code's OTEL `tool_decision` events, which name the deciding authority (`config`
+rule, `hook`, `user`), and both apply the rules in
+`k8s/roles/airflow/files/dags/homelab_warehouse/claude_decisions.py:classify`. In auto mode a
+`config` source is a settings rule or a classifier verdict, and only an event the classifier
+decided carries `classifier_verdict`. Both hosts' Claude Code exports OTLP to their own node's
+collector hostPort (127.0.0.1:4317).
 
 The events land in **observability's Loki** (`observability` namespace, Service `loki`), not in
 `loki-homelab`. `probe.py loki-query` asks `loki-homelab` by default, and a

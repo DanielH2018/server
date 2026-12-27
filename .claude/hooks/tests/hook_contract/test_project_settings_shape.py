@@ -77,11 +77,8 @@ def test_the_read_only_check_rejects_a_write_verb():
     assert "apply" not in READ_ONLY_VERBS
 
 
-# Disabling `claude-permission-audit` removes `/audit-permissions` from every session in this repo,
-# and nothing says so.
+# Disabling a plugin removes its skills from every session in this repo, and nothing says so.
 PLUGINS_ALLOWED_TO_BE_DISABLED = frozenset({"superpowers@claude-plugins-official"})
-
-PERMISSION_AUDIT_PLUGIN = "claude-permission-audit@daniel-tools"
 
 
 def disabled_plugins(data: dict) -> set[str]:
@@ -99,17 +96,14 @@ def test_no_plugin_is_disabled_here_without_a_reason_on_the_list():
         - PLUGINS_ALLOWED_TO_BE_DISABLED
     )
     assert not unexplained, (
-        f"{SETTINGS} disables {unexplained} for every session in this repo. For "
-        f"{PERMISSION_AUDIT_PLUGIN} that removes the `/audit-permissions` reader "
-        "docs/claude/claude-tooling.md names. Keep a disable only with its reason written in that "
-        "page's *Permission auditing* section, then name the plugin in "
-        "PLUGINS_ALLOWED_TO_BE_DISABLED."
+        f"{SETTINGS} disables {unexplained} for every session in this repo, and nothing in a "
+        "session says so. Keep a disable only with its reason in the commit message, then name "
+        "the plugin in PLUGINS_ALLOWED_TO_BE_DISABLED."
     )
 
 
-def test_the_disable_check_would_catch_the_permission_audit_plugin():
+def test_the_disable_check_would_catch_an_unlisted_plugin():
     """The RED half. The check reads `false` only, so `true` and absence both pass."""
-    assert disabled_plugins({"enabledPlugins": {PERMISSION_AUDIT_PLUGIN: False}}) == {
-        PERMISSION_AUDIT_PLUGIN
-    }
-    assert PERMISSION_AUDIT_PLUGIN not in PLUGINS_ALLOWED_TO_BE_DISABLED
+    unlisted = "unlisted-plugin@some-marketplace"
+    assert disabled_plugins({"enabledPlugins": {unlisted: False}}) == {unlisted}
+    assert unlisted not in PLUGINS_ALLOWED_TO_BE_DISABLED
