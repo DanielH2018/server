@@ -15,8 +15,8 @@ CONFIG_FILES = [
     "kubernetes.yaml",
 ]
 
-# Only the icons a tile or bookmark names. anilist, karma and tft-assistant have no
-# dashboard-icons entry (404 at the CDN). hass, mail and octocat are the CDN's home-assistant,
+# Only the icons a tile or bookmark names. anilist, karma, tactics-tools and tft-assistant
+# have no dashboard-icons entry (404 at the CDN). hass, mail and octocat are the CDN's home-assistant,
 # gmail and github SVGs, self-hosted under names without those words: the operator's work
 # machine fails to load a CDN URL that contains them. Every other icon is referenced by bare
 # name from the CDN. A listed name missing from files/ fails the render.
@@ -26,6 +26,7 @@ ICONS = [
     "karma.png",
     "mail.svg",
     "octocat.svg",
+    "tactics-tools.svg",
     "tft-assistant.svg",
 ]
 
