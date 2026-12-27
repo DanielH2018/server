@@ -17,6 +17,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from host_lib import clamp_discord
+from renovate_repos import DOTFILES, SERVER, PRRef
 
 # Output before the result object is warning or progress text, so the parse scans rather than loads.
 _RESULT_TYPE = "result"
@@ -27,7 +28,7 @@ _MESSAGE_CHARS = 1850
 _SUMMARY_MESSAGES = 3
 _QUOTE = "> "
 
-CENSUS_UNREAD = "the open PRs could not be read after the run"
+CENSUS_UNREAD = "the open PRs could not be read"
 
 
 @dataclass(frozen=True)
@@ -90,14 +91,21 @@ class Delta:
     touched: tuple[int, ...] = ()
 
 
-def decide(open_prs: list[OpenPR]) -> Gate:
-    """Whether to spend a session this tick.
+def decide(before: Mapping[str, list[OpenPR] | None]) -> Gate:
+    """Whether to spend a session this tick, from each repository's open Renovate PRs.
 
-    The tick does not read `DEPLOY_HOLD`: the lander's `land.sh` refuses a landing under it.
+    None marks a repository whose PRs could not be read. That is no empty backlog, so a skip
+    beside one posts. The tick does not read `DEPLOY_HOLD`: the lander's `land.sh` refuses a
+    landing under it.
     """
-    if not open_prs:
-        return Gate(run=False, reason="no open Renovate PRs", quiet=True)
-    return Gate(run=True, reason=f"{len(open_prs)} open Renovate PR(s)")
+    unread = [repo for repo, prs in before.items() if prs is None]
+    counts = [f"{len(prs)} in {repo}" for repo, prs in before.items() if prs]
+    if counts:
+        return Gate(run=True, reason=f"open Renovate PRs: {', '.join(counts)}")
+    if unread:
+        reason = f"no open Renovate PRs, but {CENSUS_UNREAD} in {', '.join(unread)}"
+        return Gate(run=False, reason=reason)
+    return Gate(run=False, reason="no open Renovate PRs", quiet=True)
 
 
 def parse_run(stdout: str, rc: int, timed_out: bool) -> Outcome:
@@ -191,13 +199,24 @@ def _touched(before: list[OpenPR], after: list[OpenPR]) -> tuple[int, ...]:
     )
 
 
+def _moves(moved: Delta) -> dict[str, list[int]]:
+    return {
+        "merged": list(moved.resolved),
+        "closed": list(moved.closed),
+        "unread": list(moved.unread),
+        "left_open": list(moved.remaining),
+        "touched": list(moved.touched),
+        "opened": list(moved.opened),
+    }
+
+
 def run_record(
     ts: int,
     result: str,
     reason: str = "",
-    moved: Delta | None = None,
+    moved: Mapping[str, Delta | None] | None = None,
     outcome: Outcome | None = None,
-    landed: list[int] | None = None,
+    landed: Mapping[str, Iterable[int]] | None = None,
 ) -> str:
     """One JSON line for `runs.jsonl`, the per-tick record the usage count reads.
 
@@ -208,20 +227,21 @@ def run_record(
     or labels a PR moves nothing out of the open set, so `touched` — the left-open PRs whose
     `updatedAt` moved during the run — is the only field that records it, and a Renovate
     rebase mid-session moves `updatedAt` as well. `landed` is the PRs the run's own lander
-    landed, where `merged` also counts one that anybody else merged during the run. When the
-    open PRs could not be read after the run, `moved` is None: the PR fields are absent,
-    `reason` holds `CENSUS_UNREAD`, and `landed` still names what the run landed.
+    landed, where `merged` also counts one that anybody else merged during the run.
+
+    These fields hold the server repository's PRs, and the `dotfiles` object holds the same fields
+    for that repository. A repository whose open PRs could not be read after the run has none of
+    the measured fields, `reason` names it, and its `landed` still says what the run landed.
+
+    `landed` has an entry only for a repository that had an open Renovate PR when the run started.
+    So a session that had dotfiles PRs alone writes no `landed` for the server repository, and
+    `unlanded_sessions` does not count it.
     """
     rec: dict = {"ts": ts, "result": result, "reason": reason}
-    if moved is not None:
-        rec |= {
-            "merged": list(moved.resolved),
-            "closed": list(moved.closed),
-            "unread": list(moved.unread),
-            "left_open": list(moved.remaining),
-            "touched": list(moved.touched),
-            "opened": list(moved.opened),
-        }
+    by_repo: dict[str, dict] = {SERVER: rec, DOTFILES: {}}
+    for repo, delta_ in (moved or {}).items():
+        if delta_ is not None:
+            by_repo[repo] |= _moves(delta_)
     if outcome is not None:
         rec |= {
             "cost_usd": round(outcome.cost_usd, 4),
@@ -232,8 +252,10 @@ def run_record(
             rec["session_id"] = outcome.session_id
         if problems := harness_problems(outcome.summary):
             rec["harness_problems"] = problems
-    if landed is not None:
-        rec["landed"] = landed
+    for repo, numbers in (landed or {}).items():
+        by_repo[repo]["landed"] = list(numbers)
+    if by_repo[DOTFILES]:
+        rec[DOTFILES] = by_repo[DOTFILES]
     return json.dumps(rec, sort_keys=True)
 
 
@@ -241,10 +263,10 @@ UNLANDED_METRIC = "homelab_renovate_agent_unlanded_sessions"
 
 
 def unlanded_sessions(runs: str) -> int:
-    """How many of the newest sessions in `runs`, in a row, landed no PR.
+    """How many of the newest sessions in `runs`, in a row, landed no server PR.
 
-    `runs` is `runs.jsonl`. A line with no `landed` field is no session, or is older than the
-    field, so it neither counts nor ends the row.
+    `runs` is `runs.jsonl`. A line with no `landed` field is no session, had no open server PR to
+    land, or is older than the field, so it neither counts nor ends the row.
     """
     count = 0
     for line in reversed(runs.splitlines()):
@@ -262,7 +284,7 @@ def unlanded_sessions(runs: str) -> int:
 def unlanded_textfile(count: int) -> str:
     """The gauge file for `count` sessions in a row."""
     return (
-        f"# HELP {UNLANDED_METRIC} Newest Renovate agent sessions in a row that landed no PR.\n"
+        f"# HELP {UNLANDED_METRIC} Newest Renovate agent sessions in a row that landed no server PR.\n"
         f"# TYPE {UNLANDED_METRIC} gauge\n"
         f"{UNLANDED_METRIC} {count}\n"
     )
@@ -281,8 +303,8 @@ def harness_problems(summary: str) -> list[str]:
     ]
 
 
-def _nums(numbers: Iterable[int]) -> str:
-    return ", ".join(f"#{n}" for n in numbers)
+def _names(refs: Iterable[PRRef]) -> str:
+    return ", ".join(map(str, refs))
 
 
 def render_skip(gate: Gate, host: str) -> str:
@@ -321,67 +343,77 @@ def _summary_messages(summary: str) -> list[str]:
     return whole
 
 
-def _delta_lines(moved: Delta) -> list[str]:
+def _of(moved: Mapping[str, Delta], kind: str) -> list[PRRef]:
+    """Every PR of one `Delta` field, across the repositories."""
+    return [PRRef(repo, n) for repo, d in moved.items() for n in getattr(d, kind)]
+
+
+def _delta_lines(moved: Mapping[str, Delta]) -> list[str]:
     """One digest line for each kind of move `moved` holds, the landed PRs aside."""
-    lines = []
-    if moved.closed:
-        lines.append(
-            f"closed without merging (superseded or dropped): {_nums(moved.closed)}"
-        )
-    if moved.unread:
-        lines.append(f"left the open set, state unreadable: {_nums(moved.unread)}")
-    if moved.remaining:
-        lines.append("still open: " + _nums(moved.remaining))
-    if moved.touched:
-        # A rebase by Renovate moves updatedAt too, so this line says the PR changed during
-        # the run, never that the session is what changed it.
-        lines.append(
+    # A rebase by Renovate moves updatedAt too, so the `touched` line says the PR changed during
+    # the run, never that the session is what changed it.
+    kinds = {
+        "closed": "closed without merging (superseded or dropped)",
+        "unread": "left the open set, state unreadable",
+        "remaining": "still open",
+        "touched": (
             "left open but updated during the run (a triage comment, a refresh request, or a "
-            "Renovate rebase): " + _nums(moved.touched)
-        )
-    if moved.opened:
-        lines.append("opened during the run: " + _nums(moved.opened))
-    return lines
+            "Renovate rebase)"
+        ),
+        "opened": "opened during the run",
+    }
+    return [
+        f"{says}: {_names(refs)}"
+        for kind, says in kinds.items()
+        if (refs := _of(moved, kind))
+    ]
 
 
 def render_digest(
     outcome: Outcome,
-    moved: Delta | None,
+    moved: Mapping[str, Delta | None],
     host: str,
     log_path: str,
     unlanded: Iterable[str] = (),
-    landed: Iterable[int] = (),
-    retried: Iterable[tuple[int, Iterable[str]]] = (),
+    landed: Iterable[PRRef] = (),
+    retried: Iterable[tuple[PRRef, Iterable[str]]] = (),
+    unsynced: Iterable[str] = (),
 ) -> list[str]:
     """The Discord digest as messages to post in order: what was measured, then the summary.
 
     The first line answers "did anything move", because that is the question a reader of a
-    daily automation post is actually asking. `moved` is None when the open PRs could not be
-    read after the run, and the digest then names `landed`, the PRs the run landed itself.
+    daily automation post is actually asking. `moved` holds each repository's delta, or None for
+    one whose open PRs could not be read; the digest then names what the run `landed` there.
     `retried` pairs each PR that landed on a retry with the causes it was retried for; a failed
-    retry is in `unlanded`.
+    retry is in `unlanded`. `unsynced` holds the verdict of each dotfiles landing that the primary
+    checkout did not follow.
     """
+    known = {repo: d for repo, d in moved.items() if d is not None}
+    unknown = [repo for repo, d in moved.items() if d is None]
+    resolved = _of(known, "resolved")
     if not outcome.ok:
         head = f"🚨 renovate-agent FAILED on {host} — {outcome.error}"
-    elif moved is None:
-        head = f"⚠️ renovate-agent ran on {host}, and what moved is unknown"
-    elif moved.resolved:
-        head = f"✅ renovate-agent resolved {_nums(moved.resolved)} on {host}"
-    elif moved.closed or moved.unread:
+    elif resolved:
+        head = f"✅ renovate-agent resolved {_names(resolved)} on {host}"
+    elif unknown:
+        head = f"⚠️ renovate-agent ran on {host}, and what moved in {', '.join(unknown)} is unknown"
+    elif _of(known, "closed") or _of(known, "unread"):
         # Nothing merged, so nothing landed.
         head = f"⚠️ renovate-agent ran on {host} and merged no Renovate PR"
     else:
         head = f"⚠️ renovate-agent ran on {host} and no Renovate PR changed state"
 
-    lines = [head]
-    if moved is None:
-        lines.append(f"{CENSUS_UNREAD}, which landed {_nums(landed) or 'nothing'}")
-    else:
-        lines += _delta_lines(moved)
+    lines = [head, *_delta_lines(known)]
+    for repo in unknown:
+        there = [ref for ref in landed if ref.repo == repo]
+        lines.append(
+            f"{repo}: {CENSUS_UNREAD}; the run landed {_names(there) or 'nothing'} there"
+        )
     lines += [
-        f"landed on a retry after {' and '.join(causes)}: #{pr}"
+        f"landed on a retry after {' and '.join(causes)}: {pr}"
         for pr, causes in retried
     ]
+    lines += [f"landed, needs a step: {verdict}" for verdict in unsynced]
     if unlanded:
         lines.append("nominated, not landed: " + "; ".join(unlanded))
     if outcome.denials:

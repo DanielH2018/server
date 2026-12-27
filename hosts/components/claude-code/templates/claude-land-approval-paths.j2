@@ -51,7 +51,7 @@ hosts/components/claude-code/files/claude-config-render-chezmoi.toml
 hosts/components/claude-code/units/homelab-claude-config-render.
 hosts/lib/claude_config_lock.py
 # The unattended Renovate agent's grant points: the T2 floor, the
-# code that checks a PR against it and the lander unit and rule that land one; the runner, the
+# code that checks a PR against it and the lander units and rule that land one; the runner, the
 # modules it imports and the session script; the token files, the configs,
 # the pins that set the caps and permission mode, the prompt, the unit and timer, the session's
 # Claude Code settings with the script and unit that install them, and the component that ships
@@ -59,8 +59,13 @@ hosts/lib/claude_config_lock.py
 hosts/components/renovate-agent/files/t2-approval-floor
 hosts/components/renovate-agent/files/renovate_floor.py
 hosts/lib/renovate_identity.py
+hosts/components/renovate-agent/files/pr_checks.py
+hosts/components/renovate-agent/files/renovate_repos.py
 hosts/components/renovate-agent/files/land_renovate_pr.py
+hosts/components/renovate-agent/files/land_dotfiles_pr.py
+hosts/components/renovate-agent/files/dotfiles_pins.py
 hosts/components/renovate-agent/templates/renovate-agent-land@.service.j2
+hosts/components/renovate-agent/templates/homelab-renovate-agent-land-dotfiles@.service.j2
 hosts/components/renovate-agent/templates/50-renovate-agent-land.rules.j2
 hosts/components/renovate-agent/files/run_requests.py
 hosts/components/renovate-agent/files/branch_rebuild.py

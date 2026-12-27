@@ -279,6 +279,29 @@ def parse_tag_push(payload: str) -> TagPush:
     return TagPush(digest, pushed)
 
 
+def digest_age_problem(
+    line: str, tag_push: Callable[[str], TagPush], now: datetime, soak_days: int
+) -> str:
+    """Why the digest on a Dockerfile's `FROM` line is not `soak_days` old; empty when it is.
+
+    A passed soak status does not date a digest, so the age is read from Docker Hub.
+    """
+    found = _FROM_LINE.fullmatch(line)
+    if not found:
+        return "moves a digest that no Docker Hub python tag dates"
+    tag, digest = found.groups()
+    try:
+        push = tag_push(tag)
+    except ValueError as exc:
+        return f"python:{tag} cannot be aged: {exc}"
+    if push.digest != digest:
+        return f"Docker Hub's python:{tag} does not serve the new digest"
+    ready = push.pushed + timedelta(days=soak_days)
+    if ready > now:
+        return f"python:{tag} is too new until {ready:%Y-%m-%d %H:%M} UTC"
+    return ""
+
+
 @dataclass(frozen=True)
 class Routine:
     """The changes to a floor path that need no approval, for one PR.
@@ -326,19 +349,11 @@ class Routine:
             return [f"{_BASE_IMAGE_FILE} changes more than its base image's digest"]
         if not self.soaked:
             return [f"{_BASE_IMAGE_FILE} has no passed soak status"]
-        # A passed status does not date a digest, so the age is read from Docker Hub.
         (added,) = changed_lines(patch)[1]
-        tag, digest = _FROM_LINE.findall(added)[0]
-        try:
-            push = self.tag_push(tag)
-        except ValueError as exc:
-            return [f"python:{tag} cannot be aged: {exc}"]
-        if push.digest != digest:
-            return [f"Docker Hub's python:{tag} does not serve the new digest"]
-        ready = push.pushed + timedelta(days=BASE_IMAGE_SOAK_DAYS)
-        if ready > self.now:
-            return [f"python:{tag} is too new until {ready:%Y-%m-%d %H:%M} UTC"]
-        return []
+        problem = digest_age_problem(
+            added, self.tag_push, self.now, BASE_IMAGE_SOAK_DAYS
+        )
+        return [problem] if problem else []
 
     def _python(self) -> list[str]:
         try:
