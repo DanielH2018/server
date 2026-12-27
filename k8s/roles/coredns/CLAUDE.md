@@ -36,7 +36,10 @@ the bundle from GHCR. A bad apply here stops name resolution, and host probes st
   `tests/test_coredns_render.py` holds the one-key rule and the Corefile's named members.
 - **The Corefile forwards to Pi-hole first.** `coredns_upstreams` lists the `pihole-dns` cluster
   IP first, then two public resolvers, under `policy sequential`. The cluster IP, not the LAN
-  VIP, avoids `externalTrafficPolicy: Local` blackholing.
+  VIP, avoids `externalTrafficPolicy: Local` blackholing. A SERVFAIL or REFUSED answer moves the
+  query to the next resolver (`failover`), because a Pi-hole whose unbound is broken still answers
+  and so stays healthy. Pi-hole answers a blocked name with a normal reply, so blocking holds
+  (`k8s/roles/coredns/tests/test_coredns_render.py::test_a_corefile_that_passes_on_a_servfail_is_flagged`).
 - **`clusterIP` is `coredns_cluster_ip`**, the address the cluster already holds, because the
   field is immutable. `tests/staging/test_staging_egress_fence.py` holds it inside
   `k3s_service_cidr`.
