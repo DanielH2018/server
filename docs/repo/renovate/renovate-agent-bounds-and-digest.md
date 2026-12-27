@@ -79,7 +79,9 @@ because DanielClaudeBot's write access can post a status.
   least 7 days earlier. In `pyproject.toml` only the version of an exact pin in a dependency
   group may differ.
 - **homelab-mcp's base image.** Only the digest of its `FROM python:` line may differ, and the head
-  must carry Renovate's own passed `renovate/stability-days` status. An absent status refuses.
+  must carry Renovate's own passed `renovate/stability-days` status. An absent status refuses. The
+  3-day wait happens before the PR opens, as *A passed soak status does not always mean a wait*
+  below explains.
 
 A package that `[project] dependencies` pull in is never routine. `promote.yml` runs those packages
 beside `PROMOTE_TOKEN`, they write every cluster manifest and host package, and `bootstrap-host.sh`
@@ -168,6 +170,11 @@ had the status and lost it in the rebuild is refused.
 *A passed soak status does not always mean a wait.* A k8s `*_image` pin from GHCR or lscr.io has no
 release date, and `timestamp-optional` makes Renovate post a passed status for it at once. homepage
 v2.10.0 opened 11 minutes after its release with that status.
+
+A digest bump of a Docker Hub base image in a Dockerfile does wait, but the status does not measure
+it. Renovate checks the tag's date before it opens the PR, and holds the update for the 3 days. Its
+branch check has no date for a digest update, so `timestamp-optional` makes it post a passed status.
+If Docker Hub returns no date for the tag, the PR opens with that status and no wait.
 
 *A rebuild that changes the update is left for the next session.* Renovate looks its versions up
 again when it rebuilds, and the session read the release notes of the versions it nominated. So the

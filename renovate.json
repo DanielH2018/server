@@ -1419,7 +1419,7 @@
       "minimumReleaseAge": "7 days"
     },
     {
-      "description": "A digest bump of a Docker Hub base image waits 3 days, as a k8s image digest does. Only tags that name a version are listed: Docker Hub gives Renovate no date for a channel tag such as n8n's `stable` or `bookworm-slim`. The Renovate agent lands homelab-mcp's `python` digest without approval only on the passed soak status this rule makes Renovate post. ENFORCED: the `dated-` rows of scripts/tests/test_renovate_package_rules.py.",
+      "description": "A digest bump of a Docker Hub base image waits 3 days, as a k8s image digest does. Renovate waits the 3 days before it opens the PR, on the date Docker Hub gives the tag. Its branch check has no date for a digest update, so `timestamp-optional` lets that check post a passed status; without it the status stays pending forever. The passed status does not measure the wait. Only tags that name a version are listed: Docker Hub gives Renovate no date for a channel tag such as n8n's `stable` or `bookworm-slim`, so its digest would open with no wait. The Renovate agent lands homelab-mcp's `python` digest without approval only when the head carries that passed status. ENFORCED: the `dated-` rows of scripts/tests/test_renovate_package_rules.py.",
       "matchManagers": [
         "dockerfile"
       ],
@@ -1432,7 +1432,8 @@
         "digest",
         "pinDigest"
       ],
-      "minimumReleaseAge": "3 days"
+      "minimumReleaseAge": "3 days",
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
       "description": "The fast lane, ruled by the operator on 2026-12-25: the vault, sign-in, proxy, DNS, dashboard and notes database images wait 1 day and take any day's window. Under the 7-day soak and a weekly slot, a security fix to one of them took 8 to 14 days to reach a PR. A major keeps the 7-day soak. `traefik/traefik` is here because its CRD copy shares a PR with the image. It sets neither automerge nor groupName, so a person still merges each one. POSITION: after every rule that sets an age or a schedule for these images.",
