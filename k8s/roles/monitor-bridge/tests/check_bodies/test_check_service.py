@@ -106,7 +106,7 @@ def test_n8n_check_down_after_consecutive_failures(seq, cfg, state):
 
 
 def _queue(*records):
-    return {"records": list(records)}
+    return {"totalRecords": len(records), "records": list(records)}
 
 
 @pytest.mark.parametrize(
@@ -209,6 +209,21 @@ def test_the_third_straight_unreachable_cycle_pages(cfg):
     assert not ok
     assert "Radarr unreachable" in msg
     assert "Errno 111" in msg
+
+
+@pytest.mark.parametrize(
+    ("reply", "error"),
+    [
+        ({"totalRecords": 0}, "answered no page"),
+        ({"totalRecords": 2, "records": [{}]}, "holds 2 records and returned 1"),
+    ],
+    ids=["no_records_key", "short_page"],
+)
+def test_a_queue_reply_that_is_not_a_full_page_fails_the_first_cycle(cfg, reply, error):
+    cfg = replace(cfg, RADARR_API_KEY="x")
+    src = FakeSources(get_json=lambda *a, **k: reply)
+    with pytest.raises(ValueError, match="Radarr's queue " + error):
+        checks.service.check_arr_queue(cfg, src)
 
 
 def test_a_reachable_arr_resets_the_fetch_streak(cfg, state):

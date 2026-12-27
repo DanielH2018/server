@@ -110,7 +110,7 @@ def _fake_request(records, calls):
 
     def fake(url, method="GET", headers=None, data=None):
         if method == "GET":
-            return {"records": records}
+            return {"totalRecords": len(records), "records": records}
         calls.append((method, url, data))
         return None
 
@@ -157,7 +157,26 @@ def test_a_queue_poll_with_no_body_fails_the_cycle_naming_the_app(monkeypatch):
 
     assert autofix.run_once(autofix.CycleState()) == (
         False,
-        "autofix-bridge error: Sonarr queue returned no JSON object",
+        "autofix-bridge error: Sonarr's queue answered no page of records",
+    )
+
+
+@pytest.mark.parametrize(
+    ("reply", "error"),
+    [
+        ({"totalRecords": 0}, "answered no page of records"),
+        ({"totalRecords": 2, "records": [_record()]}, "holds 2 records and returned 1"),
+    ],
+    ids=["no_records_key", "short_page"],
+)
+def test_a_queue_reply_that_is_not_a_full_page_fails_the_cycle(
+    monkeypatch, reply, error
+):
+    _configure_sonarr_only(monkeypatch, lambda url, **kwargs: reply)
+
+    assert autofix.run_once(autofix.CycleState()) == (
+        False,
+        "autofix-bridge error: Sonarr's queue %s" % error,
     )
 
 

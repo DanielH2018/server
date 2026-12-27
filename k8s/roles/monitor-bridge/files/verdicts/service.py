@@ -16,8 +16,8 @@ live here.
 from collections.abc import Collection
 from datetime import datetime, timedelta, timezone
 
-from bridge.common import only_title_holds, sanitize
-from bridge.types import CheckResult
+from bridge.common import full_records, only_title_holds, sanitize
+from bridge.types import CheckResult, as_object_list
 
 
 def n8n_update_streaks(
@@ -38,14 +38,15 @@ def n8n_update_streaks(
     {workflow_id: {"last_id", "streak"}} dict persisted across cycles. Returns
     {workflow_name: streak} for streak >= 1. Pure given (state, now) — unit-tested by
     driving cycles.
+
+    Raises:
+      RuntimeError: A reply has no `data` list. `state` is left as it was.
     """
-    active = {
-        w["id"]: (w.get("name") or w["id"])
-        for w in workflows_json.get("data", [])
-        if w.get("active")
-    }
+    workflows = as_object_list(workflows_json.get("data"), "n8n workflows data")
+    executions = as_object_list(executions_json.get("data"), "n8n executions data")
+    active = {w["id"]: (w.get("name") or w["id"]) for w in workflows if w.get("active")}
     latest = {}
-    for ex in executions_json.get("data", []):
+    for ex in executions:
         wid = ex.get("workflowId")
         if wid not in active:
             continue
@@ -195,7 +196,7 @@ def host_packages(
 
 
 def queue_warnings(
-    queue_json: dict,
+    page: object,
     app_name: str,
     now: datetime | None = None,
     title_hold_grace_h: float = 48.0,
@@ -228,10 +229,13 @@ def queue_warnings(
     which the title rule does not produce. It never applies to `trackedDownloadStatus == "error"`. The four remaining
     episodes in that 14-day window were "Not a Custom Format upgrade for existing episode
     file(s)" and keep paging.
+
+    Raises:
+      ValueError: The reply is not a full page, so an item needing review could be missing.
     """
     now = now or datetime.now(timezone.utc)
     offenders = []
-    for item in queue_json.get("records", []):
+    for item in full_records(page, "%s's queue" % app_name):
         status = item.get("trackedDownloadStatus")
         state = item.get("trackedDownloadState")
         messages = item.get("statusMessages") or []
