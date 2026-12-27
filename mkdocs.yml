@@ -50,6 +50,8 @@ markdown_extensions:
 
 plugins:
   - search
+  # Applies `docs/archive/.meta.yml`, which keeps the archive out of the search.
+  - meta
   # A moved page keeps its old URL: alert runbook_url annotations, sent notifications and
   # bookmarks name the path a page had when they were written (ADR-0044).
   - redirects:
@@ -68,7 +70,7 @@ plugins:
         host-packages.md: deploy/host-packages.md
         secret-rotation.md: deploy/secret-rotation.md
         landing.md: deploy/landing/landing.md
-        landing-architecture.md: deploy/landing/landing-architecture.md
+        landing-architecture.md: deploy/landing/landing.md
         landing-speed.md: archive/landing-speed.md
         promote-failure-record.md: archive/promote-failure-record.md
         deploy/landing/promote-failure-record.md: archive/promote-failure-record.md
@@ -93,8 +95,8 @@ plugins:
         host-baseline-record.md: hosts/host-baseline-record.md
         pi-host-tuning-record.md: hosts/pi-host-tuning-record.md
         k3s-node-plane-crons-and-incidents.md: hosts/k3s-node-plane-crons-and-incidents.md
-        hypervisor-libvirt-internals.md: hosts/hypervisor-libvirt-internals.md
-        headlamp-oidc-and-plugins.md: services/headlamp-oidc-and-plugins.md
+        hypervisor-libvirt-internals.md: reference/hosts.md
+        headlamp-oidc-and-plugins.md: reference/services.md
         homepage-widgets-and-layout.md: reference/services.md
         n8n-community-packages.md: services/n8n-community-packages.md
         email-to-rss.md: services/email-to-rss.md
@@ -126,14 +128,14 @@ plugins:
         issue-claiming-and-fanout.md: claude/sessions/issue-claiming-and-fanout.md
         claude-agent-user.md: claude/sessions/claude-agent-user.md
         claude-code-rc-caps.md: claude/sessions/claude-code-rc-caps.md
-        claude-memory-sync.md: claude/sessions/claude-memory-sync.md
+        claude-memory-sync.md: claude/claude-tooling.md
         worktree-storage.md: archive/worktree-storage.md
         claude/sessions/worktree-storage.md: archive/worktree-storage.md
         failure-classes.md: claude/review/failure-classes.md
         github-label-audit.md: archive/github-label-audit.md
         claude/review/github-label-audit.md: archive/github-label-audit.md
         production-backprop.md: claude/review/production-backprop.md
-        # Pages that left the site for their role's own docs/ (ADR-0044).
+        # Pages that left the site (ADR-0044).
         services/homepage-widgets-and-layout.md: reference/services.md
         services/zigbee2mqtt-bulb-routes.md: reference/services.md
         services/zigbee2mqtt-restarts.md: reference/services.md
@@ -143,6 +145,18 @@ plugins:
         services/code-server-image-and-volumes.md: reference/services.md
         services/media/jellyfin-attachment-latency.md: reference/services.md
         services/games/game-stats-internals.md: reference/services.md
+        services/headlamp-oidc-and-plugins.md: reference/services.md
+        services/media/prowlarr-deploy-and-sizing.md: reference/services.md
+        services/media/configarr-anime-profile.md: reference/services.md
+        monitoring/observability/loki-homelab-pipelines.md: monitoring/alerting/alert-plane-rules.md
+        recovery/drills/longhorn-restore-drill-record.md: recovery/longhorn-disaster-recovery.md
+        hosts/hypervisor-libvirt-internals.md: reference/hosts.md
+        claude/sessions/claude-memory-sync.md: claude/claude-tooling.md
+        deploy/landing/landing-architecture.md: deploy/landing/landing.md
+        adr/background/renderer-options-comparison.md: adr/0046-python-builders-render-the-cluster-manifests.md
+        claude/review/harness-articles-2026-12-09.md: claude/claude-tooling.md
+        claude/review/opus-5-6-article-2026-12-21.md: claude/claude-tooling.md
+        claude/review/reviewer-eval.md: claude/claude-tooling.md
 
 # The generators cannot bake an FQDN in: they parse the tree statically and `domain` is
 # SOPS-sourced.
@@ -169,6 +183,7 @@ hooks:
 exclude_docs: |
   superpowers/
   adr/template.md
+  internal/
   # Snippet bodies, not pages: excluding a file from the build does not hide it from the snippets
   # extension.
   assets/generated/fragments/
@@ -197,12 +212,11 @@ nav:
       - What Every Host Runs: hosts/host-baseline-record.md
       - Raspberry Pi Tuning: hosts/pi-host-tuning-record.md
       - k3s Backups and Checks on the Hosts: hosts/k3s-node-plane-crons-and-incidents.md
-      - Virtual Machines on daniel-server: hosts/hypervisor-libvirt-internals.md
       - Security Tools: hosts/security-tools.md
-  # A page here is one the operator uses. One service's internals live in the role's own docs/.
+  # A page here is one the operator uses. One service's internals live in the docs/ of its
+  # role or host component, and other internal pages in docs/internal/.
   - Services:
       - All Services: reference/services.md
-      - Headlamp Plugins and Login: services/headlamp-oidc-and-plugins.md
       - n8n Community Packages: services/n8n-community-packages.md
       - Email to RSS: services/email-to-rss.md
       - Airflow Warehouse: services/airflow-warehouse.md
@@ -210,8 +224,6 @@ nav:
       - Media:
           - Jellyfin Plugins: services/media/jellyfin-plugins.md
           - qBittorrent VPN and Settings: services/media/qbittorrent-vpn-and-prefs.md
-          - Configarr Anime Profile: services/media/configarr-anime-profile.md
-          - Prowlarr and FlareSolverr: services/media/prowlarr-deploy-and-sizing.md
       - Games:
           - Valheim Mods: services/games/valheim-modding.md
           - Restoring Terraria: services/games/terraria-restore.md
@@ -291,7 +303,6 @@ nav:
           - Network Rules Between Pods: adr/background/networkpolicy-default-deny.md
           - Lessons from Fencing the Pods: adr/background/networkpolicy-slice-answers.md
           - Where Variables Live: adr/background/variable-layout-migration.md
-          - Renderer Options Compared: adr/background/renderer-options-comparison.md
   - Deploy, Land and CI:
       - Deploying a Change: deploy/deploying.md
       - How Flux Deploys: deploy/flux-deploy-plane.md
@@ -300,7 +311,6 @@ nav:
       - Secret Rotation: deploy/secret-rotation.md
       - Landing:
           - Landing a Pull Request: deploy/landing/landing.md
-          - How Landing Is Built: deploy/landing/landing-architecture.md
           - The Deploy Page: deploy/landing/deploy-page.md
       - CI:
           - CI Speed and Limits: deploy/ci/ci-throughput.md
@@ -316,7 +326,6 @@ nav:
           - Dashboards and Telemetry: monitoring/observability/observability-dashboards.md
           - How Monitor Bridge Works: monitoring/observability/monitor-bridge-internals.md
           - Monitor Bridge Checks: monitoring/observability/monitor-bridge-checks.md
-          - Log Filtering and Redaction: monitoring/observability/loki-homelab-pipelines.md
   - Edge and Access:
       - External Dependencies: edge/external-dependencies.md
       - Private Access with WireGuard: edge/wireguard-private-homelab-access.md
@@ -337,7 +346,6 @@ nav:
       - Drills:
           - Volume Snapshots and Rollback: recovery/drills/volume-snapshot-drills.md
           - Volume Revert Timing: recovery/drills/volume-revert-drill-and-sizing.md
-          - Longhorn Restore Drill: recovery/drills/longhorn-restore-drill-record.md
   - The Repo:
       - Python Code Organization: repo/python-code-organization.md
       - Scripts: reference/scripts.md
@@ -354,10 +362,6 @@ nav:
           - Claude's Own User Account: claude/sessions/claude-agent-user.md
           - Claude Code Services on the Hosts: claude/sessions/claude-code-host-units.md
           - Memory Limits for Claude Sessions: claude/sessions/claude-code-rc-caps.md
-          - Copying Claude's Memory Files: claude/sessions/claude-memory-sync.md
       - Review:
           - Recurring Failure Classes: claude/review/failure-classes.md
-          - Claude Code Harness Articles: claude/review/harness-articles-2026-12-09.md
-          - Opus 5.6 Article: claude/review/opus-5-6-article-2026-12-21.md
           - From Production Signals to Findings: claude/review/production-backprop.md
-          - Measuring the Fan-Out Reviewer: claude/review/reviewer-eval.md

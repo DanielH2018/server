@@ -341,7 +341,7 @@ files = '''(?x)^(
   | docs/claude/sessions/claude-code-host-units\.md
   | docs/deploy/deploying\.md
   | docs/deploy/landing/deploy-page\.md
-  | docs/services/media/configarr-anime-profile\.md
+  | k8s/roles/configarr/docs/configarr-anime-profile\.md
   | hosts/components/claude-code/component\.yml
   | hosts/components/claude-code/defaults/main\.yml
   | hosts/components/claude-code/templates/claude-triage-pins\.j2

@@ -65,4 +65,4 @@ there write it again, run `chmod -R u+w` on the store once.
   in step, so fan-out sessions there loaded a stale index that contradicted the root `CLAUDE.md`.
 - **2026-11-14.** The target became read-only. A write there used to succeed, and the next run
   replaced or deleted the file without a message
-  ([One Check per Kind of Fact](../../adr/0031-each-kind-of-fact-has-one-stateless-detector.md)).
+  ([One Check per Kind of Fact](../../../../docs/adr/0031-each-kind-of-fact-has-one-stateless-detector.md)).

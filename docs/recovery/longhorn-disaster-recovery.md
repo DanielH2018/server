@@ -904,7 +904,7 @@ month, zero egress), and the 16 MiB block change of 2026-08-19 cut B2's per-rest
 **B2's daily download cap does bound the drill.** On 2026-12-27 two B2 restores before 04:30 UTC
 spent it, and that day's weekly backup failed. A drill therefore runs only after the day's backup
 jobs, and `k3s_longhorn_restore_drill_b2_daily_budget_bytes` limits what one UTC day restores from
-B2 (`docs/recovery/drills/longhorn-restore-drill-record.md`, *The drill never spends the B2 download
+B2 (`k8s/roles/longhorn-restore-drill/docs/longhorn-restore-drill-record.md`, *The drill never spends the B2 download
 cap a weekly backup needs*).
 
 **Checks 7, 8 and 13 of the backup heartbeat watch it**, and they answer different questions. Check 7

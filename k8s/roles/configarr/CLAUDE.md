@@ -74,7 +74,7 @@ not create.
   `Fake/Mislabeled Remux Groups` (-10000, rejected because the profile's `minFormatScore` is
   0), `Raw TV Recordings` (-10000, rejected the same way), `Trusted Anime Groups` (+200),
   `Anime English-Sub Groups` (+300) and `Anime Multi-Sub / Dual-Audio (title)` (+100).
-  `docs/services/media/configarr-anime-profile.md` has the match and effect of each.
+  `k8s/roles/configarr/docs/configarr-anime-profile.md` has the match and effect of each.
 
   **Raw TV recordings are rejected** (operator, 2026-12-25): an episode that exists only raw
   waits for a subtitled release. The two English-sub CFs stay **positive-only**, because an

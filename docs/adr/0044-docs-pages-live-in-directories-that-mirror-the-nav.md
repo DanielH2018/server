@@ -26,9 +26,14 @@ was.
   docs-refresh cron stages only that folder and a hook protects it from hand edits.
 - **A page about one service's internals is not on the site** (2026-12-27). The operator wants the
   sidebar and the search to hold only pages they use. A page that only explains how one service is
-  built, or records one investigation, lives in `k8s/roles/<role>/docs/`, and the role's `CLAUDE.md`
-  names it. A page with steps the operator takes stays. A removed page's old address redirects to
-  *All Services*.
+  built, or records one investigation, lives in `k8s/roles/<role>/docs/` or
+  `hosts/components/<component>/docs/`, and the `CLAUDE.md` beside it names it. A page with steps the
+  operator takes stays. A removed page's old address redirects to a page that is still on the site.
+- **An internal page with no role or component lives in `docs/internal/`** (2026-12-27).
+  `exclude_docs` keeps that folder out of the build, so a page on the site names one of its pages by
+  path and does not link it.
+- **The archive is out of the search** (2026-12-27). It held 37% of the search entries. Its pages are
+  still served, and links to them work. `docs/archive/.meta.yml` sets this.
 
 ## Context
 

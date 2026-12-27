@@ -43,13 +43,13 @@ subjects: the ServiceAccount, and the `headlamp_k8s_oidc_group` Group. They are 
   perimeter in front of it. The Prometheus proxy Role is the SA's.
 - **The Group is what the dashboard uses under OIDC**, and `headlamp_k8s_oidc_group` is the API
   server's groups prefix plus the Authelia group, so it is not a free choice.
-  `docs/services/headlamp-oidc-and-plugins.md`, *Why the dashboard uses the OIDC Group*, has why.
+  `k8s/roles/headlamp/docs/headlamp-oidc-and-plugins.md`, *Why the dashboard uses the OIDC Group*, has why.
 
 ## OIDC is on: never flip it, and verify a changed value by logging in, not by a healthy pod
 
 `headlamp_k8s_oidc_enabled: true`, on three live pieces: the API server's
 trust in Authelia (`hosts/components/k3s-server/`), the Authelia client, and these defaults.
-`docs/services/headlamp-oidc-and-plugins.md` has the measurements behind each rule.
+`k8s/roles/headlamp/docs/headlamp-oidc-and-plugins.md` has the measurements behind each rule.
 
 - **This switch is not independently safe to flip.** It depends on state in the `homelab-daniel-box`
   package (`hosts/components/k3s-server/`), which the k8s deploy play never runs. Turning
@@ -77,7 +77,7 @@ trust in Authelia (`hosts/components/k3s-server/`), the Authelia client, and the
 
 ## Read GET /plugins before adding a plugin; the Prometheus charts reading No Data is known
 
-`docs/services/headlamp-oidc-and-plugins.md` is the full account. Three rules stay here:
+`k8s/roles/headlamp/docs/headlamp-oidc-and-plugins.md` is the full account. Three rules stay here:
 
 - **The image bundles the Prometheus plugin.** Read `GET /plugins` on the live pod before
   adding one; the first cut of this role installed a second copy of a plugin already shipped.
@@ -97,5 +97,5 @@ trust in Authelia (`hosts/components/k3s-server/`), the Authelia client, and the
   reach headlamp from a non-traefik pod, proving the builder's `networkpolicy.yaml` fences it.
 - The observability RBAC is the `headlamp-deferred` document, which depends on `headlamp` and
   `observability`.
-- `docs/services/headlamp-oidc-and-plugins.md`, *The negative self-test and the deferred
+- `k8s/roles/headlamp/docs/headlamp-oidc-and-plugins.md`, *The negative self-test and the deferred
   observability RBAC*, has the rest, including `headlamp_k8s_session_ttl`.

@@ -25,7 +25,7 @@ and the *Mode* bullet below says why.
   (`tests/k8s/flux/test_restore_drill_stamps.py::test_the_stamp_configmap_renders_empty_with_both_annotations`).
   Deleting the ConfigMap is **operator-only**.
 
-`docs/recovery/drills/longhorn-restore-drill-record.md` holds each section's full text.
+`k8s/roles/longhorn-restore-drill/docs/longhorn-restore-drill-record.md` holds each section's full text.
 
 ## What the drill is and what it writes (the autonomous-role contract)
 

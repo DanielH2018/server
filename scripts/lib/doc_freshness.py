@@ -76,9 +76,14 @@ def named_paths(text: str) -> list[str]:
     return found
 
 
-# Not hand-written or not live: generated trees, the frozen archive, the ADR form and spliced
-# fragments.
-SKIPPED_PREFIXES = ("docs/archive/", "docs/assets/", "docs/reference/")
+# Not hand-written, not live or not on the site: generated trees, the frozen archive, pages the
+# build leaves out, the ADR form and spliced fragments.
+SKIPPED_PREFIXES = (
+    "docs/archive/",
+    "docs/assets/",
+    "docs/internal/",
+    "docs/reference/",
+)
 SKIPPED_PAGES = ("docs/adr/template.md",)
 GENERATED_MARKER = "generated_from:"
 

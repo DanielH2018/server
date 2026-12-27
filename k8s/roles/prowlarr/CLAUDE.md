@@ -84,7 +84,7 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
 - **Log churn drives PVC growth.** Keep `prowlarr_k8s_log_level` and `_log_rotate` in line
   with `k8s/roles/sonarr/defaults/main.yml`.
 
-`docs/services/media/prowlarr-deploy-and-sizing.md` holds how each trap works, the deploy
+`k8s/roles/prowlarr/docs/prowlarr-deploy-and-sizing.md` holds how each trap works, the deploy
 path and the measurements behind the sizes.
 
 ## Autonomous-role contract
