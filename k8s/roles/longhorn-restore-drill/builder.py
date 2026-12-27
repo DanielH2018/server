@@ -1,4 +1,4 @@
-"""longhorn-restore-drill's manifests: the nightly job, its script, its stamps and its fences."""
+"""longhorn-restore-drill's manifests: the daily job, its script, its stamps and its fences."""
 
 from renderer.builders import workload
 from renderer.builders.payload import payload
@@ -24,7 +24,7 @@ def _metadata(ctx: Context) -> Manifest:
 
 
 def cronjob(ctx: Context) -> Manifest:
-    """The nightly drill, whose scheduled run is the post-deploy gate.
+    """The daily drill, whose scheduled run is the post-deploy gate.
 
     `concurrencyPolicy: Forbid`: both runners name their restore `restore-drill-${PVC}` and
     `cleanup()` deletes it, so two runs would tear down each other's. `homelab/gate:
@@ -351,6 +351,9 @@ def rbac(ctx: Context) -> list[Manifest]:
     The stamp ConfigMap grant is `get` and `patch` on that one name. `create` is absent
     because the tag renders the ConfigMap, and the script fails with `stamp ConfigMap
     absent` when it is not there.
+
+    Longhorn records why a restore failed only in an event on the Volume, so the `events` grant
+    is what lets the drill tell a refusal by B2 from a bad backup.
     """
     namespace = ctx["k8s_namespace"]
     subjects = [{"kind": "ServiceAccount", "name": NAME, "namespace": namespace}]
@@ -399,6 +402,7 @@ def rbac(ctx: Context) -> list[Manifest]:
                 rule("longhorn.io", "backups", ["get", "list"]),
                 rule("longhorn.io", "backuptargets", ["get"]),
                 rule("longhorn.io", "volumes", everything),
+                rule("", "events", ["list"]),
             ],
         ),
         {

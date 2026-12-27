@@ -1,6 +1,6 @@
 # longhorn-restore-drill — the restore drill's own Flux tag and its stamp ConfigMap
 
-The tag that holds the nightly restore drill's cluster objects: the empty ConfigMap
+The tag that holds the daily restore drill's cluster objects: the empty ConfigMap
 `longhorn-restore-drill-stamps` (`k8s/roles/longhorn-restore-drill/builder.py:stamps_configmap`),
 the script ConfigMap, the CronJob, the ServiceAccount, the RBAC and the admission policy that
 narrows it. The CronJob's `suspend` is
@@ -30,7 +30,7 @@ and the *Mode* bullet below says why.
 ## What the drill is and what it writes (the autonomous-role contract)
 
 The CronJob `longhorn-restore-drill` (`k8s/roles/longhorn-restore-drill/builder.py:cronjob`) runs
-`templates/longhorn-restore-drill.sh.j2` at 02:10 and 04:10 UTC. Each run restores the newest
+`templates/longhorn-restore-drill.sh.j2` at 12:10 and 14:10 UTC. Each run restores the newest
 backup of ONE volume into a NEW volume, checks the data in a throwaway pod, and tears everything
 down.
 
@@ -58,17 +58,30 @@ down.
   and in CI. No offline check types the Longhorn Volume rule, because no core schema covers
   that CRD.
 
-## A SIGKILL leaves leftovers; a stuck one blocks every nightly drill
+## A SIGKILL leaves leftovers; a stuck one blocks every scheduled drill
 
 - **The next run sweeps each leftover past the deadline plus grace**
   (`tests/longhorn/test_longhorn_restore_drill_state.py::test_the_next_run_sweeps_a_leftover_past_the_deadline_and_grace`).
-  A delete that fails fails the run, so a stuck leftover blocks every nightly drill.
+  A delete that fails fails the run, so a stuck leftover blocks every scheduled drill.
 
 ## Three bounds: operator pin, empty-restore waiver, one retry
 
 - **An operator pin, an empty-restore waiver and one retry bound the drill**
   (`tests/longhorn/test_longhorn_restore_drill_retry.py::test_a_retry_already_spent_leaves_the_rotation_alone`).
   `docs/hosts/k3s-node-plane-crons-and-incidents.md` derives them.
+
+## The drill never spends the B2 download cap a weekly backup needs
+
+- **Keep both slots after the day's backup jobs.** B2's daily download cap resets at 00:00 UTC, so
+  a drill that ran first could spend it
+  (`tests/longhorn/test_longhorn_restore_drill.py::test_both_drill_slots_follow_the_days_backup_jobs_and_clear_each_other`).
+- **The second run of a day restores from B2 only inside
+  `k3s_longhorn_restore_drill_b2_daily_budget_bytes`**, and takes an R2 volume otherwise
+  (`tests/longhorn/test_longhorn_restore_drill_b2_budget.py::test_the_second_run_of_a_day_restores_only_what_the_budget_leaves`).
+- **A restore that met the cap reads `NOT TESTED` and does not page as a failed restore**
+  (`tests/longhorn/test_longhorn_restore_drill_b2_budget.py::test_a_capped_retry_stops_at_once_and_is_not_recorded_as_a_failed_restore`).
+- **A retry that only reports a missing `volume.cfg` still pages**, because a lost file reads the same
+  (`tests/longhorn/test_longhorn_restore_drill_b2_budget.py::test_a_retry_that_never_reads_volume_cfg_names_the_cap_and_still_pages`).
 
 ## The schedule is the post-deploy gate; no gate Job runs a restore
 
