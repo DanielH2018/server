@@ -1,142 +1,105 @@
-"""bedroom_sensor_offline_alert and zigbee_bridge_offline hold their wait in a template sensor's
-delay_on, which HA re-arms at every start, not in a trigger `for:`, which a restart cancels for good."""
+"""bedroom_sensor_offline_alert and zigbee_bridge_offline alert once for an outage, across a restart.
 
-import re
-from datetime import UTC, datetime, timedelta
-from pathlib import Path
-from types import SimpleNamespace
+Their wait is a template sensor's delay_on, which HA re-arms at every start. A restart cancels a
+trigger's `for:` for good.
+"""
+
+from typing import NamedTuple
 
 import pytest
-import yaml
-from jinja_harness import render_template
-
-FILES = Path(__file__).resolve().parents[2] / "files"
-WATCHED = {
-    "sensor.bedroom_airgradient_one_carbon_dioxide",
-    "binary_sensor.aqara_fp300_presence",
-    "fan.tower_fan",
-}
-BRIDGE_DETECTOR = "binary_sensor.zigbee_bridge_offline"
-BRIDGE = "binary_sensor.zigbee2mqtt_bridge_connection_state"
+from home_sim import STARTUP_SECONDS, HomeSim
 
 
-def _alert() -> dict:
-    automations = yaml.safe_load((FILES / "automations" / "alerts.yaml").read_text())
-    return next(a for a in automations if a.get("id") == "bedroom_sensor_offline_alert")
+class Device(NamedTuple):
+    detector: str
+    source: str
+    healthy: str = "on"
+    down: str = "unavailable"
+    hold: int = 300
 
 
-def _bridge_alert() -> dict:
-    automations = yaml.safe_load((FILES / "automations" / "system.yaml").read_text())
-    return next(a for a in automations if a.get("id") == "zigbee_bridge_offline")
+AIRGRADIENT = Device(
+    "bedroom_airgradient", "sensor.bedroom_airgradient_one_carbon_dioxide", "600"
+)
+FP300 = Device("bedroom_fp300", "binary_sensor.aqara_fp300_presence")
+FAN = Device("tower_fan", "fan.tower_fan")
+BRIDGE = Device(
+    "zigbee_bridge",
+    "binary_sensor.zigbee2mqtt_bridge_connection_state",
+    down="off",
+    hold=120,
+)
 
 
-def _triggers(alert: dict) -> dict[str, dict]:
-    return {t["id"]: t for t in alert["trigger"]}
+def _home(device: Device, state: str) -> HomeSim:
+    return HomeSim(
+        {device.source: state},
+        automations=("bedroom_sensor_offline_alert", "zigbee_bridge_offline"),
+        sensors=(f"binary_sensor.{device.detector}_offline",),
+    )
 
 
-def _detectors() -> dict[str, dict]:
-    blocks = yaml.safe_load((FILES / "templates.yaml").read_text())
-    sensors = [s for block in blocks for s in block.get("binary_sensor", [])]
-    return {
-        "binary_sensor." + re.sub(r"[^a-z0-9]+", "_", s["name"].lower()).strip("_"): s
-        for s in sensors
-    }
+def _while_running(device: Device) -> tuple[HomeSim, int]:
+    home = _home(device, device.healthy)
+    home.set(device.source, device.down)
+    return home, device.hold
 
 
-def _watched_entity(detector: dict) -> str:
-    match = re.search(r"states\('([^']+)'\)", detector["state"])
-    assert match, detector["state"]
-    return match.group(1)
+def _restarted_inside_the_hold(device: Device) -> tuple[HomeSim, int]:
+    home, hold = _while_running(device)
+    home.advance(hold - 10)
+    home.restart()
+    return home, hold - STARTUP_SECONDS
 
 
-def _is_on(detector: dict, source_state: str) -> bool:
-    rendered = render_template(detector["state"], states=lambda _entity: source_state)
-    return rendered == "True"
-
-
-def test_the_offline_trigger_holds_no_timer_and_fires_from_unknown():
-    offline = _triggers(_alert())["offline"]
-    assert "for" not in offline
-    assert offline["to"] == "on"
-    assert "from" not in offline
-
-
-def test_recovery_fires_only_after_a_reported_outage():
-    triggers = _triggers(_alert())
-    assert (triggers["recovery"]["from"], triggers["recovery"]["to"]) == ("on", "off")
-    assert triggers["recovery"]["entity_id"] == triggers["offline"]["entity_id"]
-
-
-def test_every_watched_device_has_a_five_minute_detector():
-    detectors = _detectors()
-    entities = _triggers(_alert())["offline"]["entity_id"]
-    assert all(e in detectors for e in entities)
-    assert {_watched_entity(detectors[e]) for e in entities} == WATCHED
-    assert {detectors[e]["delay_on"] for e in entities} == {"00:05:00"}
+def _down_at_the_first_start(device: Device) -> tuple[HomeSim, int]:
+    return _home(device, device.down), device.hold - STARTUP_SECONDS
 
 
 @pytest.mark.parametrize(
-    ("source_state", "offline"),
-    [("unavailable", True), ("unknown", False)],
+    "device",
+    [
+        pytest.param(AIRGRADIENT, id="airgradient"),
+        pytest.param(FP300, id="fp300"),
+        pytest.param(FAN, id="fan"),
+        pytest.param(BRIDGE, id="bridge"),
+        pytest.param(BRIDGE._replace(down="unavailable"), id="mosquitto down"),
+        pytest.param(BRIDGE._replace(down="unknown"), id="no bridge state"),
+    ],
 )
-def test_a_detector_is_on_only_while_its_device_is_unavailable(source_state, offline):
-    detectors = _detectors()
-    for entity in _triggers(_alert())["offline"]["entity_id"]:
-        assert _is_on(detectors[entity], source_state) is offline
-
-
-@pytest.mark.parametrize("minutes_on", [2, 30])
-def test_every_recovery_edge_sends_a_recovery_push(minutes_on):
-    recovery = next(s for s in _alert()["action"] if "choose" in s)["default"][0]
-    turned_on = datetime(2026, 11, 29, 19, 33, tzinfo=UTC)
-    trigger = SimpleNamespace(
-        id="recovery",
-        from_state=SimpleNamespace(state="on", last_changed=turned_on),
-        to_state=SimpleNamespace(
-            state="off", last_changed=turned_on + timedelta(minutes=minutes_on)
-        ),
-    )
-    gate = recovery.get("if", "{{ true }}")
-    rendered = render_template(
-        gate, trigger=trigger, as_timestamp=lambda dt: dt.timestamp()
-    )
-    assert rendered == "True"
-    notify = recovery["then"][0] if "if" in recovery else recovery
-    assert notify["service"] == "script.bedroom_notify"
-    assert notify["data"]["recovery"] is True
-
-
-def test_the_bridge_trigger_is_the_detector_turning_on_with_no_timer():
-    offline = _triggers(_bridge_alert())["offline"]
-    assert offline["entity_id"] == BRIDGE_DETECTOR
-    assert offline["to"] == "on"
-    assert "for" not in offline
-    assert "from" not in offline
-
-
-def test_bridge_recovery_fires_only_on_the_detector_turning_off_from_on():
-    recovery = _triggers(_bridge_alert())["recovery"]
-    assert recovery["entity_id"] == BRIDGE_DETECTOR
-    assert (recovery["from"], recovery["to"]) == ("on", "off")
-
-
-def test_the_bridge_detector_holds_the_bridge_state_for_two_minutes():
-    detector = _detectors()[BRIDGE_DETECTOR]
-    assert _watched_entity(detector) == BRIDGE
-    assert detector["delay_on"] == "00:02:00"
+@pytest.mark.parametrize(
+    "begin", [_while_running, _restarted_inside_the_hold, _down_at_the_first_start]
+)
+def test_an_outage_alerts_once_after_its_hold_and_recovers_once(begin, device):
+    home, left = begin(device)
+    home.advance(left - 1)
+    assert home.calls == []
+    home.advance(1)
+    home.restart()
+    home.advance(2 * device.hold)
+    (alert,) = home.pushes()
+    assert home.pushes(recovery=True) == []
+    home.set(device.source, device.healthy)
+    (recovery,) = home.pushes(recovery=True)
+    assert recovery["tag"] == alert["tag"]
+    assert len(home.pushes()) == 1
 
 
 @pytest.mark.parametrize(
-    ("bridge_state", "offline"),
-    [("off", True), ("unavailable", True), ("unknown", True), ("on", False)],
+    "device", [AIRGRADIENT, FP300, FAN, BRIDGE], ids=lambda device: device.detector
 )
-def test_the_bridge_detector_is_on_whenever_the_bridge_is_not_connected(
-    bridge_state, offline
-):
-    assert _is_on(_detectors()[BRIDGE_DETECTOR], bridge_state) is offline
+def test_an_outage_shorter_than_its_hold_sends_nothing(device):
+    home, hold = _while_running(device)
+    home.advance(hold - 1)
+    home.set(device.source, device.healthy)
+    home.advance(2 * hold)
+    assert home.calls == []
 
 
-def test_every_bridge_recovery_edge_sends_a_recovery_push():
-    notify = next(s for s in _bridge_alert()["action"] if "choose" in s)["default"][0]
-    assert notify["service"] == "script.bedroom_notify"
-    assert notify["data"]["recovery"] is True
+@pytest.mark.parametrize(
+    "device", [AIRGRADIENT, FP300, FAN], ids=lambda device: device.detector
+)
+def test_a_device_with_no_state_yet_is_not_offline(device):
+    home = _home(device, "unknown")
+    home.advance(2 * device.hold)
+    assert home.calls == []

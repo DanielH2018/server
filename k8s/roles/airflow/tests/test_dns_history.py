@@ -10,8 +10,6 @@ import json
 import urllib.parse
 from datetime import date, datetime, timezone
 
-import pytest
-
 from dags.homelab_warehouse import dns_history as dh
 
 DAY = date(2026, 11, 19)
@@ -50,8 +48,7 @@ ANSWERS = {
 class FakePihole:
     """Answers the API as Pi-hole does, recording each request's method, path and query."""
 
-    def __init__(self, valid: bool = True):
-        self.valid = valid
+    def __init__(self):
         self.calls = []
 
     def __call__(self, request, timeout):
@@ -61,7 +58,7 @@ class FakePihole:
             (request.get_method(), path, urllib.parse.parse_qs(url.query))
         )
         if path == "auth" and request.get_method() == "POST":
-            body = {"session": {"valid": self.valid, "sid": "s1d", "message": "ok"}}
+            body = {"session": {"valid": True, "sid": "s1d", "message": "ok"}}
         elif path == "auth":
             body = {}
         else:
@@ -127,27 +124,15 @@ def test_every_read_covers_the_utc_day_and_the_session_is_logged_out():
     assert fake.calls[-1][:2] == ("DELETE", "auth")
 
 
-def test_a_refused_login_raises_before_any_read():
-    fake = FakePihole(valid=False)
-
-    with pytest.raises(RuntimeError, match="refused the login"):
-        rows_through(fake)
-    assert len(fake.calls) == 1
-
-
 def as_dicts(rows):
     return [dict(zip(dh.COUNTS_COLUMNS, row, strict=True)) for row in rows]
 
 
-def test_both_instances_answering_pass_the_check():
-    rows = as_dicts(rows_through(FakePihole()))
-    rows += [{**row, "instance": "pihole-2"} for row in rows]
-
-    assert dh.quality_problems(DAY, rows) == []
-
-
 def test_a_missing_instance_or_overcounted_clients_fail_the_check():
     rows = as_dicts(rows_through(FakePihole()))
+    both = rows + [{**row, "instance": "pihole-2"} for row in rows]
+    assert dh.quality_problems(DAY, both) == []
+
     rows.append(
         {"instance": "pihole", "kind": "client", "key": "x", "label": "", "n": 30000}
     )

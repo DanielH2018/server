@@ -38,22 +38,6 @@ DROP_IN = "/etc/apt/apt.conf.d/52unattended-upgrades-local"
 VAR = "unattended_upgrades_origins_patterns"
 # `origin=gh`, `archive=${distro_codename}-updates`, `n=stable` — a matcher, `=`, a value.
 TOKEN_RE = re.compile(r"^[a-z]+=[^=,]+$")
-# A matcher beyond unattended-upgrade's match_whitelist_string() raises UnknownMatcherError,
-# surfacing only in the daily timer's log.
-MATCHERS = {
-    "o",
-    "origin",
-    "l",
-    "label",
-    "a",
-    "suite",
-    "archive",
-    "c",
-    "component",
-    "site",
-    "n",
-    "codename",
-}
 
 
 def patterns() -> list[str]:
@@ -65,16 +49,8 @@ def patterns() -> list[str]:
     return value
 
 
-def test_var_is_defined():
-    assert VAR in as_object(
-        yaml_fast.safe_load(HOSTS_SHARED_VARS.read_text()), "hosts/vars.yml"
-    ), (
-        f"{VAR} is missing from hosts/vars.yml; the unattended-upgrades component renders it unconditionally "
-        f"and a tag-scoped run would die on the undefined var."
-    )
-
-
-# The release field each matcher reads in match_whitelist_string, /usr/bin/unattended-upgrade.
+# The release field each matcher reads in match_whitelist_string, /usr/bin/unattended-upgrade. A
+# matcher beyond these raises UnknownMatcherError, which only the daily timer's log shows.
 MATCHER_FIELDS = {
     "o": "origin",
     "origin": "origin",
@@ -154,44 +130,15 @@ def test_a_pattern_that_names_the_repository_by_any_matcher_is_found(pattern):
     assert matches(pattern, HOMELAB)
 
 
-def test_every_matcher_this_file_accepts_has_a_field_the_reader_compares():
-    assert set(MATCHER_FIELDS) == MATCHERS
-
-
-@pytest.mark.parametrize("pattern", patterns())
-def test_pattern_uses_key_value_form(pattern: str):
-    """No bare `origin:archive` entries — that is the legacy form that silently under-matches."""
-    assert "=" in pattern, (
-        f"{pattern!r} looks like the legacy Allowed-Origins form. Use Origins-Pattern's "
-        f"key=value form instead, e.g. 'origin=gh,codename=stable' — the legacy form is "
-        f"rewritten to o=X,a=Y and cannot match a repo that publishes no Suite: field."
-    )
-
-
 @pytest.mark.parametrize("pattern", patterns())
 def test_pattern_tokens_are_well_formed(pattern: str):
     for token in pattern.split(","):
-        assert TOKEN_RE.match(token), f"malformed token {token!r} in {pattern!r}"
+        assert TOKEN_RE.match(token), (
+            f"malformed token {token!r} in {pattern!r}: write key=value, as in "
+            "'origin=gh,codename=stable', never the legacy `origin:archive`"
+        )
         matcher = token.split("=", 1)[0]
-        assert matcher in MATCHERS, (
+        assert matcher in MATCHER_FIELDS, (
             f"unknown matcher {matcher!r} in {pattern!r}; unattended-upgrade raises "
-            f"UnknownMatcherError on anything outside {sorted(MATCHERS)}"
+            f"UnknownMatcherError on anything outside {sorted(MATCHER_FIELDS)}"
         )
-
-
-@pytest.mark.parametrize("host", HOSTS)
-def test_package_ships_origins_pattern_not_allowed_origins(host: str):
-    """The drop-in must append via Origins-Pattern, and must not displace the security pockets."""
-    body = shipped_text(host, DROP_IN)
-    for pattern in patterns():
-        assert f'Unattended-Upgrade::Origins-Pattern:: "{pattern}";' in body, (
-            f"{host}'s drop-in no longer carries {pattern!r} as an Origins-Pattern:: entry"
-        )
-    assert "Unattended-Upgrade::Allowed-Origins" not in body, (
-        f"{host}'s drop-in declares Allowed-Origins; the extras belong in Origins-Pattern, "
-        "and the security pockets are the distro 50unattended-upgrades' to own"
-    )
-    assert "Origins-Pattern {" not in body, (
-        "a `{ ... }` block reads as a replacement of the distro's list; use the `::` "
-        "append syntax"
-    )

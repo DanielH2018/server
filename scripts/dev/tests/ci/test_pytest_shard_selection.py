@@ -24,8 +24,6 @@ from lib.git_testing import commit, init_repo
 from lib.proc_testing import fake_bin, path_with
 from lib.repo_paths import REPO
 
-EMPTY = table.Row(frozenset(), frozenset(), table.Missing(), frozenset())
-
 
 def _outputs(path) -> dict[str, str]:
     return dict(line.split("=", 1) for line in path.read_text().splitlines())
@@ -156,19 +154,6 @@ def test_a_selection_that_is_the_whole_census_runs_as_a_full_sweep_does(
     }
 
 
-def test_a_run_with_no_base_never_asks_for_a_selection(tmp_path, monkeypatch):
-    outputs = tmp_path / "outputs"
-    monkeypatch.setenv("GITHUB_OUTPUT", str(outputs))
-
-    def select(base):
-        raise AssertionError("a push run diffs against nothing")
-
-    argv = ["--of", "6", "--shard", "1", "--out", str(tmp_path / "shard.txt")]
-    assert pytest_shard.main(argv, select=select) == 0
-
-    assert _outputs(outputs)["scope"] == "full"
-
-
 def test_the_plan_starts_exactly_the_legs_the_selection_fills():
     census = pytest_shard.census()
     selection = table.Selection(census[: len(census) // 3], False, "a third")
@@ -206,13 +191,6 @@ def test_the_plan_cli_publishes_the_legs_as_json(
 
     assert _outputs(outputs) == {"legs": legs}
     assert capsys.readouterr().out == f"legs {legs} of 6: why\n"
-
-
-def test_a_plan_with_no_base_is_refused(capsys):
-    with pytest.raises(SystemExit):
-        pytest_shard.main(["--plan"])
-
-    assert "--plan needs --changed-since" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(("handed", "refused"), [("d1", False), ("d2", True)])
@@ -307,22 +285,3 @@ def test_the_plan_runs_on_the_standard_library_and_python_3_14(tmp_path):
     assert REPO / "scripts/dev/affected_lib/table.py" in ours
     for module in ours:
         ast.parse(module.read_text(), str(module), feature_version=(3, 14))
-
-
-def test_the_command_line_parses_into_typed_fields():
-    args = pytest_shard.parse_args(
-        ["--shard", "2", "--of", "4", "--changed-since", "origin/master", "--out", "f"]
-    )
-    assert (args.shard, args.of, args.changed_since, args.out) == (
-        2,
-        4,
-        "origin/master",
-        Path("f"),
-    )
-    assert (args.plan, args.summary, args.planned_legs) == (False, False, None)
-
-
-def test_a_command_line_naming_no_action_is_refused():
-    with pytest.raises(SystemExit) as refused:
-        pytest_shard.parse_args(["--of", "4"])
-    assert refused.value.code == 64

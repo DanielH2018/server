@@ -5,6 +5,7 @@ Description=Refresh rkhunter's file-properties baseline after a package change
 
 [Service]
 Type=oneshot
+X-HomelabRerun=yes
 SyslogLevel=notice
 SyslogIdentifier=rkhunter-propupd
 Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin

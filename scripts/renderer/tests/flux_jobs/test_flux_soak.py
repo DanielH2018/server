@@ -7,38 +7,22 @@ Run: uv run pytest scripts/renderer/tests/flux_jobs/test_flux_soak.py
 """
 
 import re
-import subprocess
 
 import pytest
 
 import flux_soak
-from lib.repo_paths import REPO as _REPO
 from _soak_world import (
-    ARTIFACT,
     LONGEST,
     OTHER,
     T0,
     W,
     R,
-    World,
     answered,
     kustomization,
-    new_artifact,
     pod,
     restart,
     run,
 )
-
-
-@pytest.fixture
-def world(monkeypatch):
-    monkeypatch.setenv("HOSTNAME", "soak-abc-x1")
-    return World()
-
-
-def test_a_clean_promotion_waits_w_past_the_first_ready_and_passes(world, tmp_path):
-    assert run(world, tmp_path) == (0, "")
-    assert world.now == T0 + 60 + W
 
 
 # The pass line and the deploy annotation, both on stdout.
@@ -58,17 +42,6 @@ def test_a_judged_pass_names_its_revision_each_service_and_the_window(
     ]
 
 
-def test_nothing_to_judge_keeps_its_own_line_and_names_no_service(
-    world, tmp_path, capsys
-):
-    world.new = world.old
-    assert run(world, tmp_path) == (0, "")
-    assert capsys.readouterr().out.splitlines() == [
-        "soak: R changes no service; nothing to judge",
-        ANNOTATION,
-    ]
-
-
 def test_a_failing_soak_prints_a_fail_annotation_and_no_pass_line(
     world, tmp_path, capsys
 ):
@@ -82,75 +55,7 @@ def test_a_failing_soak_prints_a_fail_annotation_and_no_pass_line(
     )
 
 
-_ADR = "docs/adr/0020-flux-applies-the-cluster-from-a-promoted-artifact.md"
-
-
-def test_adr_0020_records_the_result_a_failed_or_errored_soak_prints(
-    world, tmp_path, capsys
-):
-    """ADR-0020's account of Grafana's deploy markers names the failure line the soak prints.
-
-    The oracle is the line a failing and an erroring soak print, not text copied from the doc.
-    """
-    restart(world.pods["authelia"][0], T0 + 100)
-    assert run(world, tmp_path)[0] == 1
-    failed = capsys.readouterr().out
-    errored_world = World()
-    errored_world.forbidden.add(
-        "/apis/apps/v1/namespaces/authelia/replicasets/authelia-1-rs"
-    )
-    assert run(errored_world, tmp_path)[0] == 1
-    errored = capsys.readouterr().out
-    lines = [
-        re.fullmatch(r"event=deploy .*result=(\w+) .*source=flux\n", out)
-        for out in (failed, errored)
-    ]
-    assert all(lines), (failed, errored)
-    results = {line.group(1) for line in lines if line}
-    assert len(results) == 1, results
-    tracked = subprocess.run(
-        ["git", "ls-files", "--", _ADR],
-        cwd=_REPO,
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=30,
-    ).stdout.split()
-    assert tracked == [_ADR]
-    doc = (_REPO / _ADR).read_text()
-    assert re.search(rf"\bresult={results.pop()}\b", doc), (
-        f"{_ADR} still records a failed soak as drawing no deploy marker"
-    )
-
-
 # Open question 19: the run-time wait.
-
-
-def test_a_kustomization_ready_at_an_older_revision_keeps_the_job_waiting(
-    world, tmp_path
-):
-    world.kustomizations[0] = kustomization("authelia", revision=OTHER)
-    # The red half: a wait that read only Ready would find nothing pending here.
-    assert flux_soak.pending(world.kustomizations, ["authelia"], R) == ["authelia"]
-    world.on_sleep = lambda w: w.kustomizations.__setitem__(
-        0, kustomization("authelia")
-    )
-    assert run(world, tmp_path) == (0, "")
-    assert world.sleeps[0] == flux_soak.POLL_SECONDS
-
-
-def test_a_kustomization_not_ready_at_r_keeps_the_job_waiting(world, tmp_path):
-    world.kustomizations[0] = kustomization("authelia", ready=False)
-    world.on_sleep = lambda w: w.kustomizations.__setitem__(
-        0, kustomization("authelia")
-    )
-    assert run(world, tmp_path) == (0, "")
-    assert world.sleeps[0] == flux_soak.POLL_SECONDS
-
-
-def test_every_kustomization_ready_at_r_proceeds_without_polling(world, tmp_path):
-    assert run(world, tmp_path)[0] == 0
-    assert flux_soak.POLL_SECONDS not in world.sleeps
 
 
 def test_a_reset_that_moves_homelab_off_r_ends_the_wait_within_one_poll(
@@ -191,23 +96,6 @@ def test_a_restart_before_the_first_read_still_judges_the_pods_r_created(
     assert run(world, tmp_path) == (1, "failed-services: authelia\n")
 
 
-def test_a_pod_r_created_before_the_soak_pod_is_judged_from_the_first_store(
-    world, tmp_path
-):
-    world.events = [new_artifact(ARTIFACT, T0)]
-    world.homelab_updated = T0 + 90
-    world.pods["flux-system"] = [pod("flux-system", "soak-abc-x1", created=T0 + 80)]
-    restart(world.pods["authelia"][0], T0 + 100)
-    assert run(world, tmp_path) == (1, "failed-services: authelia\n")
-
-
-def test_an_artifact_still_missing_at_the_deadline_fails_naming_it(world, tmp_path):
-    world.homelab_revision = None
-    code, message = run(world, tmp_path, wait_seconds=60)
-    assert code == 1
-    assert "artifact names no origin, still failing at the deadline" in message
-
-
 def test_the_deadline_fails_naming_every_kustomization_not_ready_at_r(world, tmp_path):
     world.kustomizations = [
         kustomization("authelia", revision=OTHER),
@@ -240,43 +128,25 @@ def test_a_503_while_waiting_reads_as_not_ready_and_the_wait_passes(world, tmp_p
     assert world.sleeps[:2] == [flux_soak.POLL_SECONDS] * 2
 
 
-def test_a_403_while_waiting_still_fails(world, tmp_path):
-    # The error comes from a real 403 answer, so a 403 classed as transient retries and passes.
-    _api_error_while_waiting(world, answered(tmp_path, "403"))
-    code, message = run(world, tmp_path)
-    assert code == 1
-    assert "HTTP 403" in message
-
-
-def test_a_503_on_a_pod_read_after_the_wait_is_retried(world, tmp_path):
-    world.api_errors["/api/v1/namespaces/authelia/pods"] = [answered(tmp_path, "503")]
-    assert run(world, tmp_path) == (0, "")
-    assert flux_soak.POLL_SECONDS in world.sleeps
-
-
-def test_a_503_that_outlasts_the_deadline_fails_naming_it(world, tmp_path):
-    world.api_errors[flux_soak.KUSTOMIZATIONS] = [
-        answered(tmp_path, "503") for _ in range(10)
-    ]
-    code, message = run(world, tmp_path, wait_seconds=60)
-    assert code == 1
-    assert "HTTP 503, still failing at the deadline" in message
-
-
 # The same upgrade rolls CoreDNS, so a Prometheus query fails before or after the wait.
 
 RESTARTS = "kube_pod_container_status_restarts_total"
 
 
 @pytest.mark.parametrize(
-    "prefix",
-    ["homelab:pod_service:info", "ALERTS{"],
-    ids=["before-the-wait", "alerts-after-the-wait"],
+    ("errors", "read"),
+    [
+        ("query_errors", "homelab:pod_service:info"),
+        ("query_errors", "ALERTS{"),
+        ("api_errors", "/api/v1/namespaces/authelia/pods"),
+    ],
+    ids=["query-before-the-wait", "alerts-after-the-wait", "pods-after-the-wait"],
 )
-def test_a_transient_prometheus_failure_is_retried(world, tmp_path, prefix):
-    world.query_errors[prefix] = [flux_soak.TransientError("Try again")]
+def test_a_transient_read_failure_is_retried(world, tmp_path, errors, read):
+    queued = [flux_soak.TransientError("Try again")]
+    getattr(world, errors)[read] = queued
     assert run(world, tmp_path) == (0, "")
-    assert world.query_errors[prefix] == []
+    assert queued == []
 
 
 def test_a_repeated_range_query_still_reaches_t0(world, tmp_path):
@@ -358,35 +228,12 @@ def test_a_tag_the_digests_key_stays_pending_until_it_is_listed(world, tmp_path)
     assert "not Ready at R by the deadline: sonarr-two" in message
 
 
-def test_the_log_names_the_pending_kustomizations_only_when_they_change(
-    world, tmp_path, capsys
-):
-    world.kustomizations[0] = kustomization("authelia", revision=OTHER)
-    assert run(world, tmp_path, wait_seconds=60)[0] == 1
-    waiting = [
-        line
-        for line in capsys.readouterr().err.splitlines()
-        if line.startswith("soak: waiting")
-    ]
-    assert waiting == ["soak: waiting for Ready at R: authelia"]
-    assert len(world.sleeps) > 1
-
-
 def test_a_suspended_kustomization_never_blocks_the_wait(world, tmp_path):
     world.new["sonarr"] = {"footprint": "2"}
     world.kustomizations[1] = kustomization("sonarr", ready=False, suspend=True)
     world.pods["media"] = [pod("media", "sonarr-1")]
     restart(world.pods["media"][0], T0 + 100)
     assert run(world, tmp_path) == (0, "")
-
-
-def test_the_same_tag_unsuspended_and_not_ready_blocks_the_wait(world, tmp_path):
-    """The red half of the Job leg: without the suspend, the soak waits on sonarr."""
-    world.new["sonarr"] = {"footprint": "2"}
-    world.kustomizations[1] = kustomization("sonarr", ready=False)
-    code, message = run(world, tmp_path, wait_seconds=60)
-    assert code == 1
-    assert "not Ready at R by the deadline: sonarr" in message
 
 
 # Step 16: restarts.
@@ -410,26 +257,13 @@ def test_a_restart_in_a_pod_older_than_t0_passes(world, tmp_path):
     assert run(world, tmp_path) == (0, "")
 
 
-def test_a_deployment_pod_is_read_through_its_replicaset(world, tmp_path):
-    restart(world.pods["authelia"][0], T0 + 100)
-    assert run(world, tmp_path)[1] == "failed-services: authelia\n"
-    assert (
-        "/apis/apps/v1/namespaces/authelia/replicasets/authelia-1-rs" in world.reads_of
-    )
-
-
-def test_a_refused_replicaset_read_exits_1_naming_it(world, tmp_path):
+def test_a_refused_replicaset_read_exits_1_naming_it(world, tmp_path, capsys):
     world.forbidden.add("/apis/apps/v1/namespaces/authelia/replicasets/authelia-1-rs")
     code, message = run(world, tmp_path)
     assert code == 1
     assert "replicasets/authelia-1-rs: HTTP 403" in message
-
-
-def test_a_replicaset_with_no_deployment_owner_is_not_read(world, tmp_path):
-    world.replicasets["authelia-1-rs"] = None
-    world.unmapped.add("authelia-1")
-    restart(world.pods["authelia"][0], T0 + 100)
-    assert run(world, tmp_path) == (0, "")
+    annotation = capsys.readouterr().out
+    assert re.match(r"event=deploy services=flux .*\bresult=fail\b", annotation)
 
 
 def test_an_in_scope_pod_with_no_mapping_fails(world, tmp_path):
@@ -443,27 +277,28 @@ def test_an_unmapped_pod_whose_workload_is_in_scope_still_fails(world, tmp_path)
     assert run(world, tmp_path) == (1, "failed-services: unmapped\n")
 
 
-def test_an_unmapped_pod_of_an_out_of_scope_deployment_is_advisory(
-    world, tmp_path, capsys
+@pytest.mark.parametrize(
+    ("owner", "workload"),
+    [
+        (("ReplicaSet", None), ("Deployment", "authelia", "tdarr-x")),
+        (("DaemonSet", "tdarr"), ("DaemonSet", "authelia", "tdarr")),
+    ],
+    ids=["deployment", "daemonset"],
+)
+def test_an_unmapped_pod_of_an_out_of_scope_workload_is_advisory(
+    world, tmp_path, capsys, owner, workload
 ):
-    world.pods["authelia"].append(pod("authelia", "tdarr-x", ready=T0 + 200))
+    world.pods["authelia"].append(
+        pod("authelia", "tdarr-x", ready=T0 + 200, owner=owner)
+    )
     world.unmapped.add("tdarr-x")
-    world.workload_services[("Deployment", "authelia", "tdarr-x")] = "tdarr"
+    world.workload_services[workload] = "tdarr"
     assert run(world, tmp_path) == (0, "")
     assert world.now == T0 + 60 + W
     assert (
         "soak: advisory: pod authelia/tdarr-x has no homelab:pod_service:info mapping; "
         "its workload is tdarr's, outside the scope"
     ) in capsys.readouterr().err
-
-
-def test_an_unmapped_pod_of_an_out_of_scope_daemonset_is_advisory(world, tmp_path):
-    world.pods["authelia"].append(
-        pod("authelia", "plugin-x", owner=("DaemonSet", "plugin"))
-    )
-    world.unmapped.add("plugin-x")
-    world.workload_services[("DaemonSet", "authelia", "plugin")] = "dri-device-plugin"
-    assert run(world, tmp_path) == (0, "")
 
 
 def test_an_unmapped_pod_whose_workload_is_unmapped_too_fails(world, tmp_path):

@@ -14,8 +14,8 @@ import json
 import re
 
 import pytest
-from _admission_cel import negated, verdicts
-from _k8s_render import render_role_template
+from _admission_cel import verdicts
+from _k8s_render import pod_spec, render_role_template
 from _restore_drill import harness
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -127,22 +127,16 @@ def test_every_write_the_drill_makes_is_admitted(
 ) -> None:
     # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; a test evaluates its CEL
     policy = _policy()
+    (cronjob,) = yaml_fast.safe_load_all(
+        render_role_template("longhorn-restore-drill", "cronjob.yaml")
+    )
+    # The CronJob runs as the one account the policy and rbac.yaml name.
+    pod = pod_spec(as_object(cronjob, "cronjob.yaml"))
+    assert _username(policy).endswith(f":{pod['serviceAccountName']}")
     for resource, operation, obj in _objects_per_case(policy, drill_objects):
         results = _evaluate(policy, resource, operation, obj)
         refused = [message for message, ok in results.items() if not ok]
         assert refused == [], (resource, operation, refused)
-
-
-def test_every_validation_negated_refuses_the_drills_writes(
-    drill_objects: dict[str, dict],
-) -> None:
-    """Red half: each expression wrapped in `!( … )` refuses every write the drill makes."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; a test evaluates its CEL
-    flipped = negated(_policy())
-    for resource, operation, obj in _objects_per_case(flipped, drill_objects):
-        results = _evaluate(flipped, resource, operation, obj)
-        admitted = [message for message, ok in results.items() if ok]
-        assert admitted == [], (resource, operation, admitted)
 
 
 LIVE = "pvc-live"

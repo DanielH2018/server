@@ -5,7 +5,7 @@
 Description=Render the unattended sessions' Claude Code config from the verified dotfiles tag
 After=homelab-claude-dotfiles-mirror.service
 ConditionPathExists=/var/lib/homelab-claude-dotfiles-mirror/verified.json
-OnFailure=homelab-alert@%n.service
+OnFailure=homelab-retry@%n.service
 
 [Service]
 Type=oneshot

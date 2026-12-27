@@ -30,7 +30,7 @@ GLOB_CALL = re.compile(r"\.r?glob\(")
 # A size floor, a named-member set, or a truthy assert on the census or something derived.
 NON_VACUITY = re.compile(
     r">=\s*\d"
-    r"|assert\s+len\([^)]*\)\s*(==|>|>=)\s*\d"
+    r"|assert\s+len\([^)]*\)\s*(==|>|>=)\s*(?:\d|[A-Z_]{2,}\b)"
     r"|frozenset\("
     r"|KNOWN_[A-Z_]+|EXPECTED_[A-Z_]+"
     r"|assert\s+[a-zA-Z_][a-zA-Z0-9_.\[\]]*\s*(,|$)"
@@ -73,7 +73,6 @@ ROLE_DIRS_CALLERS = frozenset(
     for rel in (
         "_k8s_render.py",
         "k8s/flux/test_built_images_name_the_content_tag.py",
-        "k8s/workloads/test_checksum_annotations_documented.py",
         "deploy/test_cronjob_only_roles_include_the_gate.py",
         "deploy/test_k8s_autodeploy_guard.py",
         "repo/docs/test_role_claude_md.py",

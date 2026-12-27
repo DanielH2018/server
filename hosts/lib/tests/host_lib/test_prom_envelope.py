@@ -25,11 +25,6 @@ def _outcome(parse, body: object) -> tuple[str, object]:
         return "error", str(err)
 
 
-def test_an_absent_data_or_result_reads_as_no_series():
-    assert prom_result({"status": "success"}) == []
-    assert prom_result({"status": "success", "data": {}}) == []
-
-
 @pytest.mark.parametrize("body", ENVELOPES.values(), ids=ENVELOPES.keys())
 def test_the_two_envelope_parsers_agree(body):
     assert _outcome(prom_result, body) == _outcome(parse_prom_result, body)

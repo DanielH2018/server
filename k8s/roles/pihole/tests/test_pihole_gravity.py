@@ -8,7 +8,6 @@ Run: uv run pytest k8s/roles/pihole/tests/test_pihole_gravity.py
 """
 
 import json
-import shutil
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
@@ -16,17 +15,13 @@ from urllib.parse import unquote, urlsplit
 import pytest
 
 import pihole_gravity
-from _helpers import copy_digest_inputs
+from _role_copy import manifest_docs, only_job, render_role, render_role_copy
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import BUILDER_FILE
-from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.bundle import bundle_files
-from renderer.renderer_lib.context import load_stubs
-from renderer.renderer_lib.restart import pod_references
-from lib.tag_kinds import DEFERRED, VERIFY
+from lib.tag_kinds import VERIFY
 
 TAG = "pihole"
 PASSWORD = "hunter2"
@@ -293,50 +288,15 @@ def test_a_gravity_run_that_never_swaps_its_database_fails(instances, tmp_path, 
 
 
 @pytest.fixture(scope="module")
-def stubs(tmp_path_factory):
-    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
-    return load_stubs(path)
-
-
-def _render_tree_copy(tmp_path, stubs, edit=None) -> cluster.RenderedTag:
-    """The render of a copy of the role and of the digest inputs.
-
-    `edit(role)` changes the copied role first. `render_tag` sets `role_path` to the copy, so
-    the Job's lookups read the copy rather than the tree.
-    """
-    tree = tmp_path
-    role = tree / "k8s" / "roles" / TAG
-    shutil.copytree(K8S_ROLES / TAG, role)
-    copy_digest_inputs(tree)
-    if edit:
-        edit(role)
-    return cluster.render_tag(TAG, stubs, roles=tree / "k8s" / "roles")
-
-
-def _docs(texts: dict[str, str]) -> list[dict]:
-    return [
-        as_object(doc, name)
-        for name, text in sorted(texts.items())
-        if name != "kustomization.yaml"
-        for doc in yaml_fast.safe_load_all(text)
-        if doc
-    ]
-
-
-@pytest.fixture(scope="module")
-def flipped_tag(stubs, tmp_path_factory) -> cluster.RenderedTag:
-    return _render_tree_copy(tmp_path_factory.mktemp("flipped"), stubs)
-
-
-def _job(docs: list[dict]) -> dict:
-    (job,) = [doc for doc in docs if doc["kind"] == "Job"]
-    return job
+def flipped_tag() -> cluster.RenderedTag:
+    return render_role(TAG)
 
 
 def test_the_job_applies_the_declaration_the_role_defaults_hold(flipped_tag):
     (configmap,) = [
-        doc for doc in _docs(flipped_tag.kinds[VERIFY]) if doc["kind"] == "ConfigMap"
+        doc
+        for doc in manifest_docs(flipped_tag.kinds[VERIFY])
+        if doc["kind"] == "ConfigMap"
     ]
     defaults: dict = as_object(
         yaml_fast.safe_load((K8S_ROLES / TAG / "defaults" / "main.yml").read_text()),
@@ -364,44 +324,23 @@ def _edit_declaration(role) -> None:
     "edit", [_edit_dnsmasq, _edit_declaration], ids=["config", "declaration"]
 )
 def test_a_change_that_rolls_a_pihole_or_moves_the_declaration_renames_the_job(
-    edit, stubs, tmp_path
+    edit, tmp_path
 ):
     """A config edit rolls both instances through `checksum/restart` and leaves the Job text alone."""
-    before = _job(_docs(_render_tree_copy(tmp_path / "a", stubs).kinds[VERIFY]))
-    after = _job(_docs(_render_tree_copy(tmp_path / "b", stubs, edit).kinds[VERIFY]))
+    before = only_job(
+        manifest_docs(render_role_copy(tmp_path / "a", TAG).kinds[VERIFY])
+    )
+    after = only_job(
+        manifest_docs(render_role_copy(tmp_path / "b", TAG, edit).kinds[VERIFY])
+    )
     assert before["metadata"]["name"] != after["metadata"]["name"]
 
 
-def test_every_input_either_pod_names_is_one_the_roll_digest_reads(flipped_tag):
-    """A ConfigMap or Secret a Pi-hole pod gains moves `checksum/restart`, so the digest must read it."""
-    sources = {
-        (doc["kind"], doc["metadata"]["name"]): name
-        for name, text in flipped_tag.files.items()
-        for doc in _docs({name: text})
-        if doc.get("kind") in ("ConfigMap", "Secret")
-    }
-    deployments = [
-        doc
-        for files in (flipped_tag.files, flipped_tag.kinds[DEFERRED])
-        for doc in _docs(files)
-        if doc["kind"] == "Deployment"
-    ]
-    assert len(deployments) == 2
-    named = {
-        sources[ref]
-        for deployment in deployments
-        for ref in pod_references(deployment["spec"]["template"])
-    }
-    assert named == {"configmap.yaml", "secret.yaml"}
-    text = (K8S_ROLES / TAG / BUILDER_FILE).read_text()
-    assert {name for name in named if f'docs["{name}"]' not in text} == set()
-
-
-def test_the_pihole_fence_admits_the_gravity_job_on_the_web_port(flipped_tag, stubs):
+def test_the_pihole_fence_admits_the_gravity_job_on_the_web_port(flipped_tag):
     """The caller census: the Job dials pihole:80 and pihole-2-web:80, through one fence."""
     policies = [
         doc
-        for doc in _docs(cluster.render_tag("netpol-baseline", stubs).files)
+        for doc in manifest_docs(render_role("netpol-baseline").files)
         if doc["kind"] == "NetworkPolicy" and doc["metadata"]["name"] == "pihole"
     ]
     (policy,) = policies
@@ -411,7 +350,7 @@ def test_the_pihole_fence_admits_the_gravity_job_on_the_web_port(flipped_tag, st
         for peer in rule.get("from") or []
         for port in rule["ports"]
     }
-    job = _job(_docs(flipped_tag.kinds[VERIFY]))
+    job = only_job(manifest_docs(flipped_tag.kinds[VERIFY]))
     app = job["spec"]["template"]["metadata"]["labels"]["app"]
     assert (app, 80) in admitted
     targets = next(
@@ -427,7 +366,7 @@ def test_instance_2_applies_from_pihole_deferred_after_instance_1_is_ready(flipp
     deployments = {
         directory: [
             doc["metadata"]["name"]
-            for doc in _docs(files)
+            for doc in manifest_docs(files)
             if doc["kind"] == "Deployment"
         ]
         for directory, files in flipped_tag.directories().items()
@@ -437,7 +376,7 @@ def test_instance_2_applies_from_pihole_deferred_after_instance_1_is_ready(flipp
     files = bundle_files(flipped_tag.directories(), {}, [TAG], "600s", {})
     kustomizations = {
         doc["metadata"]["name"]: doc["spec"]
-        for doc in _docs({"flux": files[f"flux/{TAG}.yaml"]})
+        for doc in manifest_docs({"flux": files[f"flux/{TAG}.yaml"]})
     }
     for name in ("pihole", "pihole-deferred", "pihole-verify"):
         assert kustomizations[name]["wait"] is True, name

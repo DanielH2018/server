@@ -47,6 +47,7 @@ import ast
 import re
 from pathlib import Path
 
+from docs.reader_text import plain
 from lib.cli_help import ArgumentParser
 
 from lib.docs_provenance import md_cell as _md_cell
@@ -259,7 +260,7 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
         for row in section:
             test = f"`{row['tests']}`" if row["tests"] else "—"
             parts.append(
-                f"| `{row['path']}` | {row['directory']} | {_md_cell(row['summary'])} | "
+                f"| `{row['path']}` | {row['directory']} | {_md_cell(plain(row['summary']))} | "
                 f"{_md_cell(row['evidence'])} | {test} | {row['exit_codes'] or '—'} |"
             )
 

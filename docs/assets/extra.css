@@ -314,3 +314,9 @@
     min-width: 0;
   }
 }
+
+/* Material draws an icon beside every sidebar entry whose page has a `status:`. Only the decision
+ * records have one, for the tests that read it, and an icon on every record says nothing. */
+.md-status {
+  display: none;
+}

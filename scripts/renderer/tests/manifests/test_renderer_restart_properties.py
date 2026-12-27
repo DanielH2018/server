@@ -142,7 +142,7 @@ REFS = (
     ("Secret", "sec-a"),
     ("Secret", "sec-b"),
 )
-VIA = ("envFrom", "env", "volume")
+VIA = ("envFrom", "init", "env", "volume", "projected")
 KEYS = ("alpha_token", "beta_token", "gamma_token")
 SOURCE = {key: digit * 64 for key, digit in zip(KEYS, "abc", strict=True)}
 
@@ -182,15 +182,20 @@ def _object(kind: str, name: str, namespace: str, key: str | None, note: str) ->
 def _workload(
     name: str, namespace: str, refs: list[tuple[tuple[str, str], str]]
 ) -> dict:
-    env_from, env, volumes = [], [], []
+    env_from, init, env, volumes = [], [], [], []
     for (kind, ref), via in refs:
-        if via == "envFrom":
+        if via in ("envFrom", "init"):
             field = "configMapRef" if kind == "ConfigMap" else "secretRef"
-            env_from.append({field: {"name": ref}})
+            (env_from if via == "envFrom" else init).append({field: {"name": ref}})
         elif via == "env":
             field = "configMapKeyRef" if kind == "ConfigMap" else "secretKeyRef"
             env.append(
                 {"name": "X", "valueFrom": {field: {"name": ref, "key": "note"}}}
+            )
+        elif via == "projected":
+            field = "configMap" if kind == "ConfigMap" else "secret"
+            volumes.append(
+                {"name": ref, "projected": {"sources": [{field: {"name": ref}}]}}
             )
         elif kind == "ConfigMap":
             volumes.append({"name": ref, "configMap": {"name": ref}})
@@ -203,6 +208,7 @@ def _workload(
         "spec": {
             "template": {
                 "spec": {
+                    "initContainers": [{"name": "init", "envFrom": init}],
                     "containers": [{"name": "app", "envFrom": env_from, "env": env}],
                     "volumes": volumes,
                 }

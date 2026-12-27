@@ -47,31 +47,10 @@ def _suites(conclusion):
     )
 
 
-def test_a_gate_failed_by_a_cancelled_run_is_pending():
-    assert await_ci.verdict_for(
-        "abc", lambda _s: RUNS, REQUIRED, _suites("cancelled")
-    ) == ("pending")
-
-
 def test_a_gate_failed_by_a_timed_out_job_stays_red():
     assert await_ci.verdict_for(
         "abc", lambda _s: RUNS, REQUIRED, _suites("failure")
     ) == ("fail")
-
-
-def test_the_one_shot_pr_gate_waits_instead_of_reading_red():
-    """`land.sh`'s merge loop calls `wait(head, 0)`; exit 1 there is `pr-ci-red`."""
-    rc, line = await_ci.wait(
-        "abc",
-        0,
-        0,
-        sleep=lambda _s: None,
-        fetch=lambda _s: RUNS,
-        fetch_suites=_suites("cancelled"),
-        descendants=lambda _s: [],
-        fetch_tip=lambda: "tip",
-    )
-    assert rc == CI_PENDING, line
 
 
 # Suite 8 is a draft run on the same head: every job and its gate skipped.

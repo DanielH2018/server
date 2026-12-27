@@ -20,7 +20,7 @@ the File System Access API. See repo-root `CLAUDE.md` for shared conventions.
 
 [`DanielH2018/texbrain`](https://github.com/DanielH2018/texbrain) forks
 `swimmingbrain/texbrain` and adds three files: a `Dockerfile`, `docker/nginx.conf`, and
-`.github/workflows/image.yml`. It touches nothing under `src/`, so `git merge upstream/main`
+an image workflow under `.github/`. It touches nothing under `src/`, so `git merge upstream/main`
 stays conflict-free.
 
 Upstream publishes no container image, no tags and no releases while committing daily.
@@ -51,7 +51,7 @@ symptom shows up in this cluster, not in that repo:
 - **The pod dials nothing, but the app reaches the internet.** jsDelivr serves on-demand TeX
   packages beyond the 86 MB subset baked into the image, and a CORS proxy carries git
   push/pull. Both are the *browser's* fetches, from the reader's machine. That is why
-  texbrain is in `BORN_FENCED_ROLES` in `tests/k8s/edge/test_netpol_baseline_labels.py`.
+  the baseline fence needs no exception for texbrain.
 - **An expired Authelia session can leave the app serving HTML as JavaScript.** The service
   worker's `handleImmutable` caches any 200 under a content-hashed name and treats it as
   permanent, so a chunk fetch that follows the redirect to the login page caches the portal.

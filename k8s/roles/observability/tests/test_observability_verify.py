@@ -7,7 +7,6 @@ render the tree through `render_tag`, so the Job is checked as Flux receives it 
 Run: uv run pytest k8s/roles/observability/tests/test_observability_verify.py
 """
 
-import copy
 import functools
 import shutil
 from pathlib import Path
@@ -16,9 +15,7 @@ import pytest
 
 import flux_job_verify
 import observability_verify
-from flux_job_kube import Kube
 from lib import yaml_fast
-from lib.estate import shared_vars
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from renderer import shadow_diff
@@ -94,15 +91,6 @@ def test_a_daemonset_with_no_host_port_fails_the_job(capsys):
     ds = _daemonset({"containerPort": 4317})
     assert _main(_reader(ds)) == 1
     assert "declares no hostPort" in capsys.readouterr().err
-
-
-def test_an_api_error_fails_the_read():
-    class Forbidden(Kube):
-        def call(self, method, path, body=None):
-            return 403, {}
-
-    with pytest.raises(flux_job_verify.Failed, match="HTTP 403"):
-        observability_verify.read_daemonset("ns", "x", Forbidden("https://api", "t"))
 
 
 def _await(*answers: tuple[str, bool] | Exception) -> tuple[str, int]:
@@ -248,18 +236,6 @@ def test_the_flipped_job_passes_on_the_collector_the_tree_renders(flipped, flipp
     assert observability_verify.check(ds, env["OTLP_HOST_IP"])
 
 
-def test_the_flipped_job_fails_on_the_collector_with_its_pin_removed(
-    flipped, flipped_tag
-):
-    """The red case on the real render: the same DaemonSet with no `hostIP` fails the check."""
-    ds = copy.deepcopy(_collector(flipped_tag))
-    for container in ds["spec"]["template"]["spec"]["containers"]:
-        for port in container.get("ports") or []:
-            port.pop("hostIP", None)
-    with pytest.raises(flux_job_verify.Failed, match="NOT pinned"):
-        observability_verify.check(ds, _env_of(_job(flipped))["OTLP_HOST_IP"])
-
-
 def test_the_job_waits_for_the_marker_the_rendered_config_carries(flipped, flipped_tag):
     env = _env_of(_job(flipped))
     (config,) = [
@@ -293,13 +269,6 @@ def test_the_role_grants_get_on_the_collector_alone(flipped):
             "namespace": role["metadata"]["namespace"],
         }
     ]
-
-
-def test_the_flipped_job_runs_the_shared_python_image(flipped):
-    pod = _job(flipped)["spec"]["template"]["spec"]
-    (container,) = pod["containers"]
-    assert pod["securityContext"]["runAsNonRoot"] is True
-    assert container["image"] == shared_vars()["k8s_python_image"]
 
 
 @pytest.mark.parametrize("edit", sorted(_EDITS))

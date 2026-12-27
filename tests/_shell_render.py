@@ -16,9 +16,8 @@ is ambiguous. A host component's template takes `components` as its plane and th
 name as its role, which is where its path puts them: `hosts/components/<name>/templates/`.
 """
 
-import re
+from functools import cache
 from pathlib import Path
-
 
 from lib.repo_paths import K8S_ROLES
 from validate.render_lib.shell import COMPONENTS, discover_templates, template_context
@@ -88,9 +87,7 @@ def render_shell_texts(
     return tuple(texts)
 
 
-_TEXTS: tuple[tuple[str, str, str, str], ...] | None = None
-
-
+@cache
 def rendered_shell_texts() -> tuple[tuple[str, str, str, str], ...]:
     """(plane, role, template name, rendered TEXT) for every `*.sh.j2` the gate discovers.
 
@@ -101,18 +98,7 @@ def rendered_shell_texts() -> tuple[tuple[str, str, str, str], ...]:
     Cached for the process: the render is a pure function of the repo tree, which no test
     writes to.
     """
-    global _TEXTS
-    if _TEXTS is None:
-        texts = []
-        for path in discover_templates():
-            plane, role = _plane(path), path.parents[1].name
-            try:
-                rendered = render_shipped_text(path, template_context(path))
-            except RuntimeError as exc:
-                raise AssertionError(f"{plane}/{role}/{path.name}: {exc}") from exc
-            texts.append((plane, role, path.name, rendered))
-        _TEXTS = tuple(texts)
-    return _TEXTS
+    return render_shell_texts({})
 
 
 def rendered_shell_text(plane: str, role: str, template: str) -> str:
@@ -128,35 +114,3 @@ def rendered_shell_text(plane: str, role: str, template: str) -> str:
         f"{plane}/{role}/{template} is not among the rendered shell templates: "
         f"{sorted(e[:3] for e in rendered_shell_texts())}"
     )
-
-
-def rendered_shell_function(plane: str, role: str, template: str, name: str) -> str:
-    """One shell function, `name() {` through its closing brace in column one, from the RENDERED
-    script `rendered_shell_text` returns.
-
-    The render is what makes the slice sourceable: a function body that holds a Jinja expression
-    is not shell bash can run until it is expanded (#3178). Fails naming the function when the
-    script does not define it, because a test that sources a function by name is a test of
-    nothing once the function is gone.
-    """
-    script = rendered_shell_text(plane, role, template)
-    match = re.search(rf"^{name}\(\) \{{[^\n]*\}}$", script, re.M) or re.search(
-        # `[^\n]*` tolerates a trailing `# arg names` comment on the opening line; without it the
-        # multi-line form never matches.
-        rf"^{name}\(\) \{{[^\n]*\n.*?^\}}$",
-        script,
-        re.M | re.S,
-    )
-    assert match, f"{name}() is gone from {plane}/{role}/{template}"
-    return match.group(0)
-
-
-def rendered_names_for(plane: str, role: str) -> set[str]:
-    """Every `*.sh.j2` name rendered for one (plane, role).
-
-    Asserts the filter still matches something: a roster derived from a (plane, role) pair that
-    stopped matching comes back EMPTY, and a comparison against nothing passes.
-    """
-    names = {n for p, r, n, _ in rendered_shell_texts() if (p, r) == (plane, role)}
-    assert names, f"no rendered shell templates for {plane}/{role}"
-    return names

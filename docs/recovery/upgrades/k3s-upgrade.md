@@ -1,4 +1,4 @@
-# k3s control-plane upgrade runbook
+# Upgrading k3s
 
 Merging the k3s pin is the upgrade. SUC applies the merged pin to daniel-box and daniel-server,
 and on this single-server cluster that restarts daniel-box, the only control-plane node. The
@@ -12,7 +12,7 @@ and after merging.
 Renovate raises k3s patch releases only. An `allowedVersions` cap on `k3s-io/k3s` holds k3s at
 the minor whose Kubernetes schemas are vendored under `scripts/validate/schemas/kubernetes.io/`,
 because `test_vendored_core_schemas_match_the_cluster` fails a k3s pin that names a different
-Kubernetes tag from the one the schemas came from (#2367). The schemas are Kubernetes' own
+Kubernetes tag from the one the schemas came from. The schemas are Kubernetes' own
 OpenAPI files, so they exist the day the release does. A minor upgrade is one PR that moves
 `k3s_version`, `k3s_install_script_sha256`, `K8S_SCHEMA_VERSION` and the cap together, then runs
 `uv run python scripts/validate/refresh_vendored_schemas.py` to vendor the new tag's schemas,
@@ -20,10 +20,9 @@ then follows this page before merging. A patch bump needs the refresh too, becau
 compares the full tag. `test_renovate_k3s_cap_follows_the_schema` holds the cap one minor above
 the schema.
 
-The pin is `k3s_version` in `k8s/roles/system-upgrade/defaults/main.yml`, moved there from
-`hosts/components/k3s-server/defaults/main.yml` by H6.1b. It covers daniel-box and daniel-server.
+The pin is `k3s_version` in `k8s/roles/system-upgrade/defaults/main.yml`. It covers daniel-box and daniel-server.
 The system-upgrade-controller (SUC) writes the version of each. Its `k3s-server` Plan selects
-daniel-box since H6.3c, and its `k3s-agent` Plan selects daniel-server since H6.3d. Each Plan
+daniel-box, and its `k3s-agent` Plan selects daniel-server. Each Plan
 replaces its node's binary.
 
 `hosts/bootstrap-host.sh` installs k3s on a fresh host only. It holds a copy of the version, the
@@ -46,7 +45,7 @@ Merging parks nothing: see *After merging the pin* below.
 1. Pass the gates.
 2. Record pre-upgrade state.
 3. Merge the pin. SUC upgrades daniel-box, then daniel-server. The pin writes no `manual_plane`
-   line (H6.1b). Merge a **minor** bump just after a cluster snapshot (*When to merge a minor
+   line. Merge a **minor** bump just after a cluster snapshot (*When to merge a minor
    bump*).
 4. Verify the server by its node label and version.
 5. Verify the agent by its node label and version.
@@ -55,7 +54,7 @@ Merging parks nothing: see *After merging the pin* below.
 
 Each one is a stop condition, not a checklist item. They run as one script, in order, and the
 exit code names the first gate that refused — so a skipped gate is impossible and a failed one
-is a number rather than a paragraph (#2162):
+is a number rather than a paragraph:
 
 ```bash
 uv run python scripts/deploy_tools/runbook_gates.py k3s-upgrade
@@ -124,8 +123,8 @@ ssh daniel-server 'systemctl show k3s-agent -p ExecMainStartTimestamp; sha256sum
 
 SUC's `prepare` container reads the API as the `k3s-plan` ServiceAccount. Impersonating it needs
 more than the read-only account holds, so no agent runs these. Each must print `yes`.
-`hosts/lib/tests/k3s/test_k3s_gates_operator_reads.py` derives the list from `k3s_gates.py`'s API
-paths and fails when this page omits one.
+The list is the API paths `hosts/lib/k3s_gates.py` reads in its two `prepare` modes. No check
+holds it, so a change to those paths updates it by hand.
 
 ```bash
 cd /home/ubuntu/server && sudo k3s kubectl auth can-i list volumes.longhorn.io --as=system:serviceaccount:system-upgrade:k3s-plan
@@ -176,7 +175,7 @@ dig +short @10.0.0.243 <a-known-name>        # Pi-hole answering on its MetalLB 
 ### Move CoreDNS to the image the new k3s bundles
 
 `k3s_server` does not move the CoreDNS image. The `coredns.yaml.skip` marker stops k3s applying
-its bundled CoreDNS add-on, so the Deployment keeps the image it had before the upgrade (#3257).
+its bundled CoreDNS add-on, so the Deployment keeps the image it had before the upgrade.
 Flux applies the k8s `coredns` role, and the role's `coredns_image` pin is the only thing that
 moves the image. No task on the host reads the staged manifest any more. A k3s bump therefore
 carries the CoreDNS port in the same PR as the `k3s_version` move:
@@ -235,13 +234,13 @@ Plan to finish, and then the upgrade container replaces the binary. No hand comm
 of the upgrade.
 
 Do not run `hosts/bootstrap-host.sh` to upgrade. It runs the installer only for a missing
-binary or a version other than its pin. The agent's flags are daniel-server's package's since H6.5b: they live in
+binary or a version other than its pin. The agent's flags are daniel-server's package's: they live in
 `hosts/components/k3s-agent/component.yml` and take effect at the agent's next start.
 
 The evidence is the node, as for the server: its `plan.upgrade.cattle.io/k3s-agent` label equals
 the agent Plan's `status.latestHash`, the Job shows a `completionTime`, and
 `kubectl get nodes -o wide` shows daniel-server on the new version. A selector-only change, such
-as H6.3d itself, also leaves the agent's `ExecMainStartTimestamp` where it was.
+as the one that first selected daniel-server, also leaves the agent's `ExecMainStartTimestamp` where it was.
 
 ```bash
 kubectl -n system-upgrade get plans -o custom-columns='NAME:.metadata.name,HASH:.status.latestHash,VERSION:.status.latestVersion'
@@ -254,8 +253,8 @@ ssh daniel-server 'systemctl show k3s-agent -p ExecMainStartTimestamp'
 Restarting the agent is ungraceful from Longhorn's point of view: `kubectl drain` and `cordon` are
 write verbs, and the ServiceAccount available here is read-only, so there is no drain step to run.
 Every replica on daniel-server detaches and reattaches. That is the single riskiest moment in this
-procedure, and the reason gate 1 exists. Kubelet's graceful node shutdown does not help here
-(#8296). It runs when the host shuts down, through the systemd-logind delay lock, and a restart of
+procedure, and the reason gate 1 exists. Kubelet's graceful node shutdown does not help here.
+It runs when the host shuts down, through the systemd-logind delay lock, and a restart of
 k3s-agent is not a host shutdown. A reboot of daniel-server is graceful: kubelet stops the
 workloads, then Longhorn, then the system pods, by the groups in `k3s_graceful_shutdown`
 in `hosts/components/k3s-server/component.yml`. That holds only while kubelet holds the delay
@@ -300,10 +299,9 @@ uv run python scripts/diagnostics/probe.py monitors
 ## After merging the pin
 
 A pin change reaches no host's setup plane. The pin lives in the Flux-owned
-`system-upgrade` role (H6.1b), so a bump routes to the `system-upgrade` tag, which `land.sh`
+`system-upgrade` role, so a bump routes to the `system-upgrade` tag, which `land.sh`
 waits on through promotion. The
-`k3s-server` Plan selects daniel-box since H6.3c and the `k3s-agent` Plan selects daniel-server
-since H6.3d, so merging the pin upgrades both through SUC and no hand apply is owed for
+`k3s-server` Plan selects daniel-box and the `k3s-agent` Plan selects daniel-server, so merging the pin upgrades both through SUC and no hand apply is owed for
 either. daniel-pi5 still needs its hand upgrade.
 
 `flux/system-upgrade` turns Ready within seconds of both Plans reading `Complete`. The health

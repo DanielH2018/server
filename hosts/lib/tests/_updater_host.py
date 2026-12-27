@@ -61,7 +61,6 @@ class Host:
             },
             "repo": {"homelab-updater": [V1], "homelab-daniel-pi": [V1]},
             "update_exit": 0,
-            "full_update_exit": 0,
             "install_failures": 0,
             "install_output": "E: Unable to correct problems, you have held broken packages.",
             "audit": "",

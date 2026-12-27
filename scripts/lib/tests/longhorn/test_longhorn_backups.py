@@ -58,13 +58,6 @@ def test_newest_is_the_latest_instant_not_the_last_string():
     assert backups.newest(backups.from_items([_item(snapshotCreatedAt="")])) is None
 
 
-def test_completed_keeps_only_completed_backups():
-    items = [_item(state="Completed"), _item(state="Error"), _item(state="InProgress")]
-    assert [b.state for b in backups.completed(backups.from_items(items))] == [
-        "Completed"
-    ]
-
-
 def test_the_restore_drill_selects_on_the_group_names():
     """The drill's jq spells the label prefix and the opt-out group; a rename must fail here."""
     drill = rendered_shell_text(

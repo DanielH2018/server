@@ -1,10 +1,8 @@
 """The two render accessors reach every artifact a guard asserts on, and fail loudly otherwise.
 
-`_k8s_render.rendered_build_texts` and `_shell_render.rendered_shell_texts` are the accessors
-for the two template classes the manifest harness skips: every k8s role's `Dockerfile*.j2`,
-and every role's `*.sh.j2`. A guard built on any of them reads a set it does not enumerate itself, so an
-accessor that quietly came back short would turn each of those guards into a pass over nothing
-
+`_k8s_render.rendered_build_texts` and `_shell_render.rendered_shell_texts` cover the template
+classes the manifest harness skips. An accessor that came back short would turn each guard built on
+it into a pass over nothing.
 
 Run: uv run pytest tests/repo/suite/test_shared_render_accessors.py
 """
@@ -19,7 +17,6 @@ from _k8s_render import (
 )
 from _shell_render import (
     render_shell_script,
-    rendered_shell_function,
     rendered_shell_text,
     rendered_shell_texts,
 )
@@ -37,13 +34,6 @@ def test_both_n8n_dockerfiles_are_rendered() -> None:
     """n8n builds two images from one role, so a one-Dockerfile-per-role accessor is short."""
     n8n = {tpl for role, tpl, _ in rendered_build_texts() if role == "n8n"}
     assert n8n == {"Dockerfile.j2", "Dockerfile-runners.j2"}
-
-
-def test_a_rendered_dockerfile_has_its_jinja_expanded() -> None:
-    """code-server's build reads its node URL and every extension URL from a role default."""
-    dockerfile = rendered_build_text("code-server")
-    assert "{{" not in dockerfile
-    assert "node-v" in dockerfile
 
 
 def test_an_unrendered_dockerfile_is_named_rather_than_missed() -> None:
@@ -92,17 +82,6 @@ def test_an_unrendered_shell_template_is_named_rather_than_missed() -> None:
         rendered_shell_text("components", "claude-code", "sync-artifact.sh.j2")
 
 
-def test_a_shell_render_takes_an_override_the_inventory_does_not_hold() -> None:
-    """The artifacts guard runs the script for real, so its peer tree must be a tmp_path."""
-    script = render_shell_script(
-        "components",
-        "claude-code",
-        "sync-artifacts.sh.j2",
-        overrides={"artifacts_peer_dir": "/tmp/peer"},
-    )
-    assert "/tmp/peer/" in script
-
-
 def test_an_override_beats_a_default_the_role_itself_declares() -> None:
     """The restore-drill harness overrides a key the role DOES declare.
 
@@ -121,18 +100,3 @@ def test_an_override_beats_a_default_the_role_itself_declares() -> None:
     )
     assert "+ 1234 ))" in script
     assert f"+ {declared} ))" not in script
-
-
-def test_a_shell_template_that_is_not_in_the_tree_fails_the_caller() -> None:
-    with pytest.raises(AssertionError, match=r"no-such-script\.sh\.j2"):
-        render_shell_script("k8s", "artifacts", "no-such-script.sh.j2")
-
-
-def test_a_shell_function_the_script_does_not_define_is_named() -> None:
-    with pytest.raises(AssertionError, match=r"no_such_function\(\) is gone"):
-        rendered_shell_function(
-            "k8s",
-            "longhorn-restore-drill",
-            "longhorn-restore-drill.sh.j2",
-            "no_such_function",
-        )

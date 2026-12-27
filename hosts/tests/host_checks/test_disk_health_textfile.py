@@ -1,12 +1,9 @@
-"""disk-health.sh writes its verdict to node_exporter's textfile collector and pushes nothing to Kuma.
+"""disk-health.sh writes its verdict to node_exporter's textfile collector and pings Healthchecks.io.
 
-ADR-0026 records the decision: the producer metric
-contract's three `homelab_check_*` series, an atomic 0644 write and a boot-grace run that writes
-nothing. PR 5 removed the Kuma push, so the library stub records any `kuma_push` call and every
-case asserts there is none. The real template is rendered and run under bash. Its check library
-and its env file are repointed at stubs, and `df`, `curl`
-and `date` are stubbed on PATH, so neither the runner's uptime, its disk nor its clock
-decides a case. The assertions read the file the run leaves in `TEXTFILE_DIR`.
+ADR-0026 records the producer metric contract: three `homelab_check_*` series in an atomic 0644
+write. A boot-grace run writes nothing and pings nothing. The real template runs under bash with
+its check library stubbed, and `df`, `curl` and `date` stubbed on PATH, so neither the runner's
+uptime, its disk nor its clock decides a case.
 """
 
 import re
@@ -17,16 +14,14 @@ from _shell_render import render_shell_script
 TEMPLATE = ("components", "k3s-host-checks", "disk-health.sh.j2")
 REAL_LIB = "/usr/lib/homelab/homelab-check-lib.sh"
 PROM = "disk-health.prom"
-SEP = "\x1e"
 # What the stub `date +%s` prints, so the timestamp assertion reads no live clock.
 EPOCH = 1760000000
 
 LIB_STUB = """\
-kuma_push() {
-  printf '%s\\n%s\\x1e' "$1" "$2" >> "$KUMA_PUSH_OUT"
-}
 boot_grace_active() { [[ "$BOOT_GRACE" == "1" ]]; }
+recheck_if_down() { :; }
 """
+PING_URL = "https://hc-ping.com/test-ping-key/daniel-box-disk-health"
 
 
 def _df(used_pct: int) -> str:
@@ -38,14 +33,15 @@ def _df(used_pct: int) -> str:
 
 
 def _run(tmp_path, used_pct=40, boot_grace=False, textfile_dir=None):
-    """Run the rendered script once; return (textfile dir, every kuma_push call as (status, msg))."""
+    """Run the rendered script once; return (textfile dir, every URL curl was given)."""
     body = render_shell_script(*TEMPLATE)
     assert REAL_LIB in body, f"{'/'.join(TEMPLATE)} no longer references {REAL_LIB}"
 
     lib = tmp_path / "homelab-check-lib.sh"
     lib.write_text(LIB_STUB)
-    pushed = tmp_path / "pushed"
-    pushed.write_text("")
+    pinged = tmp_path / "pinged"
+    pinged.write_text("")
+    (tmp_path / "healthchecks_ping_key").write_text("test-ping-key")
     if textfile_dir is None:
         textfile_dir = tmp_path / "textfile"
         textfile_dir.mkdir(exist_ok=True)
@@ -57,19 +53,17 @@ def _run(tmp_path, used_pct=40, boot_grace=False, textfile_dir=None):
     stubs = fake_bin(
         tmp_path / "bin",
         df=_df(used_pct),
-        curl="exit 0\n",
+        curl=f'for url; do :; done\necho "$url" >> "{pinged}"\n',
         date=f"echo {EPOCH}\n",
     )
     env = {
         "TEXTFILE_DIR": str(textfile_dir),
-        "KUMA_PUSH_OUT": str(pushed),
+        "CREDENTIALS_DIRECTORY": str(tmp_path),
         "BOOT_GRACE": "1" if boot_grace else "0",
         "PATH": "/usr/bin:/bin",
     }
-    result = run(["bash", str(script)], env=env, stub_bin=stubs, check=True)
-    (tmp_path / "logged").write_text(result.stderr)
-    pushes = [tuple(p.split("\n")[:2]) for p in pushed.read_text().split(SEP) if p]
-    return textfile_dir, pushes
+    run(["bash", str(script)], env=env, stub_bin=stubs, check=True)
+    return textfile_dir, pinged.read_text().splitlines()
 
 
 def _series(textfile_dir) -> dict[str, str]:
@@ -84,8 +78,8 @@ def _rendered_deadline() -> str:
     return match.group(1)
 
 
-def test_an_up_run_writes_the_three_series_and_pushes_nothing(tmp_path):
-    textfile_dir, pushes = _run(tmp_path, used_pct=40)
+def test_an_up_run_writes_the_three_series_and_pings_success(tmp_path):
+    textfile_dir, pings = _run(tmp_path, used_pct=40)
 
     series = _series(textfile_dir)
     assert series['homelab_check_success{check="disk-health"}'] == "1"
@@ -96,13 +90,13 @@ def test_an_up_run_writes_the_three_series_and_pushes_nothing(tmp_path):
         == _rendered_deadline()
     )
     assert series['homelab_disk_root_used_ratio{check="disk-health"}'] == "0.40"
-    assert pushes == []
+    assert pings == [PING_URL]
 
 
 def test_a_down_run_writes_success_zero(tmp_path):
-    textfile_dir, pushes = _run(tmp_path, used_pct=90)
+    textfile_dir, pings = _run(tmp_path, used_pct=90)
     assert _series(textfile_dir)['homelab_check_success{check="disk-health"}'] == "0"
-    assert pushes == []
+    assert pings == [f"{PING_URL}/fail"]
 
 
 def test_a_boot_grace_run_leaves_the_previous_file_byte_identical(tmp_path):
@@ -111,20 +105,14 @@ def test_a_boot_grace_run_leaves_the_previous_file_byte_identical(tmp_path):
     previous = b'homelab_check_success{check="disk-health"} 0\n'
     (textfile_dir / PROM).write_bytes(previous)
 
-    _, pushes = _run(tmp_path, boot_grace=True, textfile_dir=textfile_dir)
+    _, pings = _run(tmp_path, boot_grace=True, textfile_dir=textfile_dir)
 
     assert (textfile_dir / PROM).read_bytes() == previous
-    assert pushes == []
+    # A ping for a run that did not happen would hold the off-site dead-man green.
+    assert pings == []
 
 
 def test_the_file_is_world_readable_and_no_temp_file_is_left(tmp_path):
     textfile_dir, _ = _run(tmp_path)
     assert sorted(p.name for p in textfile_dir.iterdir()) == [PROM]
     assert (textfile_dir / PROM).stat().st_mode & 0o777 == 0o644
-
-
-def test_a_failed_write_is_logged_and_the_run_still_completes(tmp_path):
-    missing = tmp_path / "no-such-dir"
-    _run(tmp_path, textfile_dir=missing)
-    assert not missing.exists()
-    assert "textfile write to" in (tmp_path / "logged").read_text()

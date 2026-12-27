@@ -18,8 +18,7 @@ Consumers: `test_longhorn_reap_entrypoints.py`, `test_longhorn_reap_backups_cli.
 `test_longhorn_reap_backups_modes_cli.py`, `test_longhorn_reap_snapshots_cli.py`. The
 `_backup` and `_snapshot` builders, and `_lh_volume` (the `_volume` dict parsed as the reapers
 parse it), are also the only copies the in-process suites use: `test_longhorn_reap_logic.py`,
-`test_longhorn_reap_selectors.py` and `tests/longhorn/test_longhorn_reap_guard.py`, which
-reaches this module through `pyproject.toml`'s `pythonpath`.
+`test_longhorn_reap_properties.py` and `test_longhorn_reap_selectors.py`.
 """
 
 import json
@@ -35,17 +34,6 @@ BACKUP_DIR = pathlib.Path(__file__).resolve().parents[1]
 REAP_ENTRY = BACKUP_DIR / "longhorn_reap.py"
 BACKUPS_ENTRY = (REAP_ENTRY, "backups")
 SNAPSHOTS_ENTRY = (REAP_ENTRY, "snapshots")
-
-NOW = 1_800_000_000.0
-
-# Runs main(argv, now=NOW) as a subprocess. `-P` keeps the cwd off sys.path; `run_name` is not
-# `__main__`, so the file's own entry line does not fire a second run.
-_MAIN_WITH_NOW = (
-    "import runpy, sys; "
-    "g = runpy.run_path(sys.argv[1], run_name='longhorn_reap_entry'); "
-    "sys.exit(g['main'](sys.argv[3:], now=float(sys.argv[2])))"
-)
-
 
 _STUB_KUBECTL = """#!/usr/bin/env python3
 import json, os, sys
@@ -137,8 +125,6 @@ def _run(
     fail_delete_names=(),
     readonly_kubeconfig_set=True,
     null_kinds=(),
-    extra_env=None,
-    now=None,
 ):
     stub_dir = fake_bin(tmp_path / "bin", k3s=_STUB_KUBECTL)
 
@@ -161,27 +147,10 @@ def _run(
         env["LONGHORN_REAP_ADMIN_KUBECONFIG"] = str(admin_path)
     else:
         env["LONGHORN_REAP_ADMIN_KUBECONFIG"] = str(tmp_path / "no-such-admin.yaml")
-    if extra_env:
-        env.update(extra_env)
 
-    if isinstance(entry, tuple):
-        entry, subcommand = entry
-        args = [subcommand, *args]
-
-    if now is None:
-        argv = [sys.executable, str(entry), *args]
-    else:
-        argv = [
-            sys.executable,
-            "-P",
-            "-c",
-            _MAIN_WITH_NOW,
-            str(entry),
-            repr(now),
-            *args,
-        ]
+    script, subcommand = entry
     proc = subprocess.run(
-        argv,
+        [sys.executable, str(script), subcommand, *args],
         env=env,
         capture_output=True,
         text=True,

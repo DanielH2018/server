@@ -37,6 +37,8 @@
       policy sequential
       health_check {{ coredns_health_check }}
       max_fails {{ coredns_max_fails }}
+      # A Pi-hole whose unbound is broken still answers, with SERVFAIL, so it counts as healthy.
+      failover SERVFAIL REFUSED
     }
 }
 import /etc/coredns/custom/*.server

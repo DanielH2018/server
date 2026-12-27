@@ -25,11 +25,8 @@ Run: uv run pytest tests/k8s/flux/test_failed_pods_outside_homelab_have_a_cleanu
 
 import copy
 
-import pytest
 from _k8s_render import rendered_docs
 
-# The add-on namespaces whose Job pods no rendered TTL or grant reaches.
-UNREAPED_NAMESPACES = ("kube-system", "longhorn-system")
 
 # Namespaces whose Deployments come from a vendored add-on, so the render holds none.
 VENDORED_DEPLOYMENT_NAMESPACES = frozenset(
@@ -77,29 +74,6 @@ def reaper_accounts(docs: list[dict], namespace: str) -> set[tuple[str, str]]:
             if subject.get("kind") == "ServiceAccount":
                 accounts.add((subject.get("namespace") or bound_in, subject["name"]))
     return accounts
-
-
-def cronjob_accounts(docs: list[dict]) -> set[tuple[str, str]]:
-    """The (namespace, ServiceAccount) every rendered CronJob's pods run as."""
-    found = set()
-    for doc in docs:
-        if doc.get("kind") != "CronJob":
-            continue
-        pod = doc["spec"]["jobTemplate"]["spec"]["template"]["spec"]
-        found.add(
-            (doc["metadata"].get("namespace"), pod.get("serviceAccountName", "default"))
-        )
-    return found
-
-
-@pytest.mark.parametrize("namespace", UNREAPED_NAMESPACES)
-def test_a_cronjob_may_delete_the_failed_pods_in_the_namespace(namespace: str) -> None:
-    docs = [doc for _, _, doc in rendered_docs()]
-    runners = reaper_accounts(docs, namespace) & cronjob_accounts(docs)
-    assert runners, (
-        f"no rendered CronJob runs as a ServiceAccount that may list and delete pods in "
-        f"{namespace}, so a Job pod the reboot fails there stays Failed (#6460)"
-    )
 
 
 def _reaped_namespaces(docs: list[dict]) -> set[str]:

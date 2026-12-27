@@ -152,14 +152,8 @@ def _purge(
     return unpurged
 
 
-def main(argv: list[str], now: float | None = None) -> int:
-    """Classify, print, and under --apply delete.
-
-    `now` is the epoch the age floor is measured from; a real run leaves it None and reads the
-    clock. A test hands one in so a fixture dated "one day ago" stays one day old however long
-    the suite has run — an argument, not an env var or a flag, so nothing the caller's
-    environment carries can move it.
-    """
+def main(argv: list[str]) -> int:
+    """Classify, print, and under --apply delete."""
     answer_help(__doc__, argv)
     parser = ArgumentParser(
         prog="longhorn_reap.py snapshots",
@@ -250,7 +244,7 @@ def main(argv: list[str], now: float | None = None) -> int:
             owner,
             attached,
             config.min_age_days,
-            time.time() if now is None else now,
+            time.time(),
         )
     except logic.ReapAbort as e:
         # An owner of "" (group label naming no RecurringJob) makes every snapshot past the age

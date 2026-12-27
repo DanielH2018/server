@@ -13,18 +13,14 @@ find. This is the CRD guard ADR-0020 records, with no exception for `flux`.
 Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_crd_census.py
 """
 
-import shutil
 from collections.abc import Mapping
-from pathlib import Path
-
-import pytest
 
 from render_share import placeholder_renderer
 from renderer.renderer_lib.targets import render_targets
 from lib import yaml_fast
 from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object
-from lib.k8s_roles import K8S_ROLES, RoleDefaults, role_defaults
+from lib.k8s_roles import RoleDefaults, role_defaults
 from renderer import homelab_render
 from renderer.renderer_lib.bundle import KUSTOMIZATION
 from lib.k8s_roles import k8s_tags
@@ -76,25 +72,9 @@ def pruned_crds(
     }
 
 
-def _render(out: Path, tmp_path: Path, roles: list[str] | None = None) -> dict:
-    code = homelab_render.cluster(out, roles, None, render=placeholder_renderer())
-    assert code == RENDER_OK
-    return {
-        d.name: {
-            str(f.relative_to(d)): f.read_text() for f in d.rglob("*") if f.is_file()
-        }
-        for d in (out / "cluster").iterdir()
-    }
-
-
 def test_a_crd_in_a_tag_that_prunes_is_flagged():
     crds = crds_by_tag({"one": {"crd.yaml": CRD.format(name="widgets.example.io")}})
     assert pruned_crds(crds, {"one": RoleDefaults()}) == {"one": ["widgets.example.io"]}
-
-
-def test_a_crd_in_a_tag_with_prune_false_is_clean():
-    crds = crds_by_tag({"one": {"crd.yaml": CRD.format(name="widgets.example.io")}})
-    assert pruned_crds(crds, {"one": RoleDefaults(prune=False)}) == {}
 
 
 def test_a_crd_in_a_deferred_directory_of_a_tag_with_prune_false_is_flagged():
@@ -107,27 +87,18 @@ def test_a_crd_in_a_deferred_directory_of_a_tag_with_prune_false_is_flagged():
     }
 
 
-@pytest.mark.parametrize("member", sorted(MEMBERS))
-def test_a_member_with_flux_prune_removed_is_flagged(tmp_path, member):
-    # The red fixture: the member's real render, and its real defaults minus the lever.
-    directories = _render(tmp_path / "out", tmp_path, [member])
-    roles = tmp_path / "roles"
-    shutil.copytree(K8S_ROLES / member, roles / member)
-    defaults = roles / member / "defaults" / "main.yml"
-    text = defaults.read_text()
-    assert "\nflux_prune: false" in text
-    defaults.write_text(text.replace("\nflux_prune: false", "\n"))
-    defaults, problems = role_defaults([member], roles)
-    assert problems == []
-    [(name, names)] = pruned_crds(crds_by_tag(directories), defaults).items()
-    assert name == member
-    assert MEMBERS[member] in names
-
-
 def test_no_render_target_renders_a_crd_under_prune(tmp_path):
     # fact: k8s/roles/longhorn/CLAUDE.md#Editing: a bump is the upgrade, a Setting edit is live, and a removed object stays until the operator deletes it
     # fact: k8s/roles/metallb/CLAUDE.md#At a glance
-    directories = _render(tmp_path / "out", tmp_path)
+    out = tmp_path / "out"
+    code = homelab_render.cluster(out, None, None, render=placeholder_renderer())
+    assert code == RENDER_OK
+    directories = {
+        d.name: {
+            str(f.relative_to(d)): f.read_text() for f in d.rglob("*") if f.is_file()
+        }
+        for d in (out / "cluster").iterdir()
+    }
     assert len(directories) >= 50
     targets = set(render_targets())
     assert targets <= {split_kind(d)[0] for d in directories}

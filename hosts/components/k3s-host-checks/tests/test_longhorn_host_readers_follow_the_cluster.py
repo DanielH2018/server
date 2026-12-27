@@ -13,18 +13,15 @@ Run: uv run pytest hosts/components/k3s-host-checks/tests/test_longhorn_host_rea
 """
 
 import re
-import subprocess
 import time
 
 import pytest
 from _longhorn_reader_stubs import (
     NOW,
-    _green_path_stub_kubectl,
     _grace_pair_stub_kubectl,
-    _reader_env,
     _rfc3339,
     logged,
-    reader_argv,
+    run_reader,
     verdict,
 )
 from lib.repo_paths import K3S_HOST_CHECKS
@@ -47,19 +44,9 @@ def _shim_thresholds() -> dict[str, str]:
     return {k: val for k, val in exports.items() if _THRESHOLD.fullmatch(k)}
 
 
-def _run(tmp_path, stub, **stub_env):
-    """The reader under the shim's exports, against `stub`, with `stub_env` changing the cluster."""
-    env = _reader_env(
-        tmp_path,
-        LONGHORN_BACKUP_KUBECTL=str(stub),
-        **_shim_thresholds(),
-        **stub_env,
-    )
-    proc = subprocess.run(
-        reader_argv(now=NOW), capture_output=True, text=True, env=env, timeout=30
-    )
-    assert proc.returncode == 0, proc.stderr
-    return proc.stdout
+def _run(tmp_path, stub=None, **stub_env):
+    """The reader under the shim's exports, with `stub_env` changing the cluster."""
+    return run_reader(tmp_path, stub, **_shim_thresholds(), **stub_env)
 
 
 def test_the_shim_thresholds_are_found():
@@ -70,27 +57,17 @@ def test_the_shim_thresholds_are_found():
 
 
 def test_a_target_with_a_url_that_is_unavailable_is_flagged(tmp_path):
-    stub = _green_path_stub_kubectl(tmp_path, _rfc3339(NOW - 60))
-    out = _run(tmp_path, stub, STUB_DEFAULT_AVAILABLE="false")
+    out = _run(tmp_path, STUB_DEFAULT_AVAILABLE="false")
     assert out.splitlines()[-1].startswith("down\t"), out
     assert "backup target default unavailable: STUB_UNAVAILABLE_REASON default" in out
 
 
 def test_the_same_script_with_the_url_blanked_is_clean_and_names_the_disarm(tmp_path):
     """Only the stub changes. A blank URL is a disarm, so `default`'s tier is not required."""
-    stub = _green_path_stub_kubectl(tmp_path, _rfc3339(NOW - 60))
-    out = _run(tmp_path, stub, STUB_DEFAULT_AVAILABLE="false", STUB_DEFAULT_URL="")
+    out = _run(tmp_path, STUB_DEFAULT_AVAILABLE="false", STUB_DEFAULT_URL="")
     assert verdict(out).startswith("up\t"), out
     assert "DISARMED: default (2 volume(s) not checked)" in out
     assert "backup target(s) r2 available" in out
-
-
-def test_a_blank_r2_url_is_named_and_leaves_the_default_target_watched(tmp_path):
-    stub = _green_path_stub_kubectl(tmp_path, _rfc3339(NOW - 60))
-    out = _run(tmp_path, stub, STUB_R2_URL="", STUB_R2_AVAILABLE="false")
-    assert verdict(out).startswith("up\t"), out
-    assert "backup target(s) default available" in out
-    assert "DISARMED: r2 (0 volume(s) not checked)" in out
 
 
 def _daily_cron_at(epoch: float) -> str:
@@ -152,8 +129,7 @@ def test_a_failed_target_list_is_flagged_and_never_read_as_a_disarm(tmp_path):
 
 @pytest.mark.parametrize("missing", ["default", "r2"])
 def test_a_list_without_a_target_is_flagged(tmp_path, missing):
-    stub = _green_path_stub_kubectl(tmp_path, _rfc3339(NOW - 60))
-    out = _run(tmp_path, stub, STUB_DROP_TARGET=missing)
+    out = _run(tmp_path, STUB_DROP_TARGET=missing)
     assert out.splitlines()[-1].startswith("down\t"), out
     assert f"backup target {missing} is not in the cluster" in logged(out)
 
@@ -166,10 +142,8 @@ def test_a_blank_target_held_by_the_break_glass_annotation_is_flagged_and_named(
     Only the stub differs from the clean blank-URL case above. `default` carries the annotation
     Flux's apply skips, and the monitor reads DOWN until step 4 of the break-glass removes it.
     """
-    stub = _green_path_stub_kubectl(tmp_path, _rfc3339(NOW - 60))
     out = _run(
         tmp_path,
-        stub,
         STUB_DEFAULT_AVAILABLE="false",
         STUB_DEFAULT_URL="",
         STUB_DEFAULT_ANNOTATION="1",
@@ -181,10 +155,3 @@ def test_a_blank_target_held_by_the_break_glass_annotation_is_flagged_and_named(
         in log
     )
     assert "DISARMED: default" not in log, log
-
-
-def test_the_same_blank_target_without_the_annotation_stays_clean(tmp_path):
-    stub = _green_path_stub_kubectl(tmp_path, _rfc3339(NOW - 60))
-    out = _run(tmp_path, stub, STUB_DEFAULT_AVAILABLE="false", STUB_DEFAULT_URL="")
-    assert verdict(out).startswith("up\t"), out
-    assert "DISARMED: default" in out

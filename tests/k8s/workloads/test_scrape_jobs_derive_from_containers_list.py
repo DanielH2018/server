@@ -4,8 +4,6 @@ An exporter's port is declared once, as a `metrics` item, and both the scrape jo
 (`scrape_jobs`) and the owning role's Service (`metrics_port`) read it.
 A job that stays hand-written for its auth reads its entry's own `port` through `entry_port`.
 `template_filters/scrape_jobs.py` documents the item's keys.
-
-Run: uv run pytest tests/k8s/workloads/test_scrape_jobs_derive_from_containers_list.py
 """
 
 import copy
@@ -16,7 +14,7 @@ from lib.guard_jinja_env import FilterError, repo_filters
 from _k8s_render import host_context, render_pod_env, render_role_template
 from lib import yaml_fast
 from lib.json_types import as_object
-from renderer.template_filters.scrape_jobs import entry_port, metrics_port, scrape_jobs
+from renderer.template_filters.scrape_jobs import metrics_port, scrape_jobs
 
 # Each must still render from an entry, so a dropped `metrics` item fails here.
 _DERIVED = {
@@ -79,43 +77,33 @@ def test_every_metrics_item_renders_as_a_scrape_job():
 
 
 @pytest.mark.parametrize(
-    ("entry_name", "job", "service_file"),
+    ("entry_name", "job", "listener"),
     [
-        ("pihole-exporter", "pihole", "service.yaml"),
-        ("nut-exporter", "nut", "service.yaml"),
+        ("pihole-exporter", "pihole", None),
+        ("nut-exporter", "nut", None),
+        ("monitor-bridge", "monitor-bridge", "CHECK_EXPORTER_PORT"),
     ],
 )
-def test_the_scrape_target_and_the_service_read_one_port(entry_name, job, service_file):
-    """Moving the port on the entry moves both halves; a copy left in either one fails here."""
+def test_the_scrape_target_and_the_service_read_one_port(entry_name, job, listener):
+    """Moving the port on the item moves each half; a copy left in any one fails here.
+
+    `listener` is the env var the process reads its port from, where the pod takes it that way.
+    """
     entries = copy.deepcopy(host_context()["services"])
     entry = next(e for e in entries if e["name"] == entry_name)
     (item,) = entry["metrics"]
-    assert item["port"] != 9999
-    item["port"] = 9999
+    old, item["port"] = item.get("port", entry.get("port")), 9999
+    assert old not in (None, 9999)
     overrides = {"services": entries}
     targets = _scrape_targets(
         render_role_template("observability", "prometheus.yaml", overrides)
     )
-    service = render_role_template(entry_name, service_file, overrides)
+    ports = _service_ports(render_role_template(entry_name, "service.yaml", overrides))
     assert targets[job] == [f"{entry_name}.homelab.svc:9999"]
-    assert _service_ports(service) == [9999]
-
-
-def test_the_check_exporter_listener_service_and_scrape_job_read_one_port():
-    """Moving monitor-bridge's `metrics` port moves the process env, the Service and the job."""
-    entries = copy.deepcopy(host_context()["services"])
-    entry = next(e for e in entries if e["name"] == "monitor-bridge")
-    (item,) = entry["metrics"]
-    assert entry["port"] != 9999
-    item["port"] = 9999
-    overrides = {"services": entries}
-    targets = _scrape_targets(
-        render_role_template("observability", "prometheus.yaml", overrides)
-    )
-    service = render_role_template("monitor-bridge", "service.yaml", overrides)
-    assert targets["monitor-bridge"] == ["monitor-bridge.homelab.svc:9999"]
-    assert 9999 in _service_ports(service)
-    assert render_pod_env("monitor-bridge", overrides)["CHECK_EXPORTER_PORT"] == "9999"
+    assert 9999 in ports
+    assert old not in ports
+    if listener:
+        assert render_pod_env(entry_name, overrides)[listener] == "9999"
 
 
 def test_the_nut_job_renders_its_path_interval_and_params_from_the_item():
@@ -126,18 +114,6 @@ def test_the_nut_job_renders_its_path_interval_and_params_from_the_item():
     assert job["scrape_interval"] == "1m"
     # The item's value is a template; a params block left unresolved would read `{{`.
     assert job["params"] == {"ups": ["apc-ups"]}
-
-
-def test_a_hand_written_job_reads_its_target_port_from_the_entry():
-    """HA keeps a hand-written job for its auth; the port still lives on the entry."""
-    entries = copy.deepcopy(host_context()["services"])
-    entry = next(e for e in entries if e["name"] == "home-assistant")
-    assert entry["port"] != 9999
-    entry["port"] = 9999
-    targets = _scrape_targets(
-        render_role_template("observability", "prometheus.yaml", {"services": entries})
-    )
-    assert targets["home-assistant"] == ["home-assistant.homelab.svc:9999"]
 
 
 def test_the_gpu_jobs_pod_filter_and_the_exporters_listener_read_one_port():
@@ -169,68 +145,48 @@ def test_the_gpu_jobs_pod_filter_and_the_exporters_listener_read_one_port():
     assert exporter["readinessProbe"]["tcpSocket"]["port"] == 9999
 
 
-def test_a_metrics_item_defaults_to_the_entry_name_and_port():
-    entries = [{"name": "speedtest", "port": 80, "metrics": [{"job": "speedtest"}]}]
+def test_a_metrics_item_takes_its_own_service_and_port_over_the_entrys():
+    entries = [
+        {"name": "speedtest", "port": 80, "metrics": [{"job": "speedtest"}]},
+        {
+            "name": "traefik",
+            "port": 443,
+            "metrics": [{"job": "edge", "service": "traefik-metrics", "port": 8080}],
+        },
+    ]
     assert scrape_jobs(entries, "ns") == [
-        {"job": "speedtest", "target": "speedtest.ns.svc:80"}
+        {"job": "speedtest", "target": "speedtest.ns.svc:80"},
+        {"job": "edge", "target": "traefik-metrics.ns.svc:8080"},
     ]
     assert metrics_port(entries, "speedtest") == 80
+    assert metrics_port(entries, "edge") == 8080
 
 
-def test_scrape_jobs_is_flagged_on_a_key_a_plain_job_cannot_carry():
-    entries = [
-        {
-            "name": "uptime-kuma",
-            "metrics": [{"job": "uptime-kuma", "port": 3001, "basic_auth": {}}],
-        }
-    ]
-    with pytest.raises(ValueError, match="basic_auth"):
-        scrape_jobs(entries, "ns")
-
-
-@pytest.mark.parametrize("params", [{"ups": "apc-ups"}, {"ups": [1]}, ["ups"]])
-def test_scrape_jobs_is_flagged_on_params_prometheus_cannot_read(params):
-    entries = [
-        {
-            "name": "nut-exporter",
-            "metrics": [{"job": "nut", "port": 9199, "params": params}],
-        }
-    ]
-    with pytest.raises(ValueError, match="list of strings"):
-        scrape_jobs(entries, "ns")
-
-
-def test_scrape_jobs_is_flagged_on_a_job_declared_twice():
-    entries = [
-        {"name": "a", "metrics": [{"job": "x", "port": 1}]},
-        {"name": "b", "metrics": [{"job": "x", "port": 2}]},
-    ]
-    with pytest.raises(ValueError, match="declared by both"):
-        scrape_jobs(entries, "ns")
-
-
-def test_metrics_port_is_flagged_on_an_undeclared_job():
-    with pytest.raises(ValueError, match="no containers_list entry"):
-        metrics_port([{"name": "a", "port": 1}], "a")
-
-
-def test_entry_port_is_flagged_on_an_unknown_entry_or_one_with_no_port():
-    entries = [{"name": "a", "port": 1}, {"name": "b"}]
-    assert entry_port(entries, "a") == 1
-    with pytest.raises(ValueError, match="no `port`"):
-        entry_port(entries, "b")
-    with pytest.raises(ValueError, match="no containers_list entry"):
-        entry_port(entries, "c")
+@pytest.mark.parametrize(
+    ("items", "match"),
+    [
+        ([{"job": "x", "port": 1, "basic_auth": {}}], "basic_auth"),
+        ([{"job": "x", "port": 1, "params": {"ups": "apc-ups"}}], "list of strings"),
+        ([{"job": "x", "port": 1, "params": {"ups": [1]}}], "list of strings"),
+        ([{"job": "x", "port": 1, "params": ["ups"]}], "list of strings"),
+        ([{"job": "x", "port": 1}, {"job": "x", "port": 2}], "declared by both"),
+    ],
+    ids=["unknown-key", "params-string", "params-number", "params-list", "job-twice"],
+)
+def test_scrape_jobs_is_flagged_on_an_item_a_plain_job_cannot_carry(items, match):
+    with pytest.raises(ValueError, match=match):
+        scrape_jobs([{"name": "a", "metrics": items}], "ns")
 
 
 @pytest.mark.parametrize(
     ("name", "args"),
     [
         ("entry_port", ([{"name": "a", "port": 1}], "b")),
+        ("entry_port", ([{"name": "a"}], "a")),
         ("metrics_port", ([{"name": "a", "port": 1}], "no-such-job")),
         ("scrape_jobs", ([{"name": "a", "metrics": "bogus"}], "ns")),
     ],
-    ids=["entry-missing", "job-missing", "metrics-malformed"],
+    ids=["entry-missing", "entry-without-a-port", "job-missing", "metrics-malformed"],
 )
 def test_a_refusal_is_a_filter_error_named_for_its_filter(name, args):
     """A render failure names the filter that refused, through the filter Ansible calls."""

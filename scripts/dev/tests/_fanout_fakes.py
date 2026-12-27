@@ -28,6 +28,14 @@ HOST_KEY = (
 REGISTERED_KEYS = frozenset({" ".join(HOST_KEY.split()[:2])})
 
 
+def host_reply(held: int = 1, high: int = 12 * 1024**3, key: str = HOST_KEY) -> str:
+    """The seven-line host read, with `held` of `high` bytes on both cgroup planes."""
+    return f"{held}\n{high}\n{held}\n{high}\n0\n33554432\n{key}\n"
+
+
+HEADROOM = host_reply()
+
+
 @dataclass
 class FakeRun:
     """Answers run(host, command) from a table, records every call.
@@ -205,7 +213,8 @@ def ok(stdout: str) -> subprocess.CompletedProcess:
     return subprocess.CompletedProcess(["x"], 0, stdout=stdout, stderr="")
 
 
-def labelled_issue(number: int, title: str, *labels: str) -> Issue:
-    """An open issue whose body is `body <title>`, labelled `claude` unless ``labels`` say."""
+def labelled_issue(number: int, title: str, *labels: str, body: str = "") -> Issue:
+    """An open issue, labelled `claude` unless ``labels`` say; its body defaults to `body <title>`."""
     names = frozenset(labels or ("claude",))
-    return Issue(number, title, IssueState.OPEN, body=f"body {title}", labels=names)
+    text = body or f"body {title}"
+    return Issue(number, title, IssueState.OPEN, body=text, labels=names)

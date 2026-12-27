@@ -115,7 +115,7 @@ restored workflow that uses a community node still needs the package reinstalled
   with `EROFS`.
 - **`wait-for-broker` needs no mount**, because `nc -z` writes nothing.
 - A path a new n8n release writes outside these mounts needs its own emptyDir. The
-  `n8n-read-only-write-paths-are-emptydirs` row of
+  `read-only-write-paths-are-emptydirs` row of
   `tests/k8s/rendered_properties/_read_only_path_property_rows.py` holds the list.
 
 ## The nightly workflow export (the autonomous-role contract)

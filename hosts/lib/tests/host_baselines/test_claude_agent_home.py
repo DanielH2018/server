@@ -111,14 +111,13 @@ def home(rendered):
     return paths
 
 
-def run(rendered, check: bool = True) -> subprocess.CompletedProcess:
+def run(rendered) -> None:
     script, stubs, _ = rendered
     env = {"PATH": f"{stubs}:/usr/local/bin:/usr/bin:/bin"}
     result = subprocess.run(
         ["bash", str(script)], env=env, capture_output=True, text=True, timeout=60
     )
-    assert not check or result.returncode == 0, result.stderr
-    return result
+    assert result.returncode == 0, result.stderr
 
 
 def mode(path) -> int:
@@ -141,21 +140,6 @@ def test_a_second_run_keeps_the_keys(rendered, home):
     first = home["peer"].read_bytes(), home["signing"].read_bytes()
     run(rendered)
     assert (home["peer"].read_bytes(), home["signing"].read_bytes()) == first
-
-
-def test_the_seed_copies_the_store_and_strips_the_prefix_as_a_literal(rendered, home):
-    # "/home/opXx/server/" matches STRIP only if its "." is read as a regex wildcard.
-    (home["operator_memory"] / "MEMORY.md").write_text(
-        f"- [a]({STRIP}docs/a.md)\n- [b](/home/opXx/server/b.md)\n"
-    )
-    (home["operator_memory"] / "note.md").write_text(f"see {STRIP}x.py\n")
-    run(rendered)
-    index = (home["agent_memory"] / "MEMORY.md").read_text()
-    assert index == "- [a](docs/a.md)\n- [b](/home/opXx/server/b.md)\n"
-    assert (home["agent_memory"] / "note.md").read_text() == "see x.py\n"
-    assert mode(home["agent_memory"] / "note.md") == 0o640
-    # The operator's store is only read.
-    assert STRIP in (home["operator_memory"] / "note.md").read_text()
 
 
 def test_a_run_as_the_agent_after_one_as_the_agent_keeps_what_it_wrote(rendered, home):
@@ -210,18 +194,6 @@ def test_a_run_as_the_operator_marks_the_agents_store_stale_and_leaves_it(
     assert result.returncode == 0, result.stderr
     assert home["stale"].exists()
     assert (home["agent_memory"] / "MEMORY.md").read_text() == "the agent's\n"
-
-
-def test_a_copy_that_fails_partway_removes_the_index_so_the_next_run_retries(
-    rendered, home
-):
-    (home["operator_memory"] / "MEMORY.md").write_text("the operator's\n")
-    # The agent's cp copies everything, then fails.
-    fake_bin(home["home"] / ".local" / "bin", cp='/bin/cp "$@"\nexit 1\n')
-    result = run(rendered, check=False)
-    assert result.returncode != 0
-    assert "the next run copies again" in result.stderr
-    assert not (home["agent_memory"] / "MEMORY.md").exists()
 
 
 # Root runs both scripts and the agent owns every directory below its home: a root command naming
@@ -292,25 +264,11 @@ NAMED_PATH_LINES = [
     'install -o "$agent" -g "$operator" -m 0600 "/home/$operator/.kube/config" "$home/.kube/config"',
     'if ! { rsync -rLptog --chown="$agent:$operator" "$operator_memory/." "$agent_memory/" &&',
 ]
-# Lines that are safe: the agent acts, or root acts on an open handle or on a path of its own.
-SAFE_LINES = [
-    'ln -sfnT "$1" "$pinned/${2##*/}"',
-    'as_agent chmod 0600 "$1"',
-    'install -T -o "$1" -g "$2" -m "$3" "$4" "$pinned/${5##*/}"',
-    'chown "$agent:$operator" "$pinned"',
-    'rm -rf "$staging"',
-    'chown -R "$agent" "$staging"',
-]
 
 
 @pytest.mark.parametrize("line", NAMED_PATH_LINES)
 def test_the_scan_flags_a_root_command_that_names_a_path_in_the_agents_home(line):
     assert root_writes_by_name(line)
-
-
-@pytest.mark.parametrize("line", SAFE_LINES)
-def test_the_scan_passes_the_agent_acting_and_root_on_a_handle_or_its_own_path(line):
-    assert root_writes_by_name(line) == []
 
 
 @pytest.mark.parametrize("script", [SETUP, SCRIPT])

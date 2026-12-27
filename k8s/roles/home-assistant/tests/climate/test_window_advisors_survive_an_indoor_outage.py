@@ -4,17 +4,12 @@ message names the pollutant that is over its limit, with that pollutant's readin
 advice sounds through Do Not Disturb only in severe air."""
 
 from datetime import datetime, timezone
-from pathlib import Path
 
 import pytest
-import yaml
 from fake_home import FakeHome, automation
 from home_sim import HomeSim
 from jinja_harness import render_template
 
-AUTOMATIONS = (
-    Path(__file__).resolve().parents[2] / "files" / "automations" / "fan-and-air.yaml"
-)
 INDOOR_TEMP = "sensor.bedroom_airgradient_one_temperature"
 CLEAN = {
     "sensor.outdoor_pm2_5": "5",
@@ -26,11 +21,8 @@ CLEAN = {
 
 
 def _variables(automation_id: str) -> dict[str, str]:
-    automations = yaml.safe_load(AUTOMATIONS.read_text())
-    automation = next(a for a in automations if a.get("id") == automation_id)
-    return next(
-        step["variables"] for step in automation["action"] if "variables" in step
-    )
+    steps = automation("fan-and-air.yaml", automation_id)["action"]
+    return next(step["variables"] for step in steps if "variables" in step)
 
 
 def _render(automation_id: str, indoor: str, **overrides: str) -> dict[str, str]:
@@ -66,10 +58,6 @@ def test_the_close_advisor_keeps_smoke_and_rain_through_the_outage(overrides, ve
         _render("bedroom_window_close_advisor", "unavailable", **overrides)["verdict"]
         == verdict
     )
-
-
-def test_the_close_advisor_shows_the_rounded_indoor_reading_when_it_has_one():
-    assert _render("bedroom_window_close_advisor", "64.6")["in_temp"] == "65"
 
 
 WEATHER = "weather.forecast_home"

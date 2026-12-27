@@ -145,7 +145,7 @@ def remote_fanout_lines(
 
 # The dotfiles pruner interface this banner was written for. `scripts/lib/_claude_worktree.py`
 # holds the same number for the importers, and
-# `.claude/hooks/tests/session_health/test_session_health.py::test_the_banner_requires_the_interface_the_library_does`
+# `.claude/hooks/tests/session_health/test_session_health_worktree_survey.py::test_the_banner_requires_the_interface_the_library_does`
 # holds the two equal.
 PRUNER_INTERFACE = 3
 
@@ -231,14 +231,11 @@ def stale_worktree_lines(
     cwd: str,
     start: Callable[[list[str], str], None] = _start_detached,
     clock: Callable[[], float] = time.time,
-    primary: Callable[[str], str | None] = primary_checkout,
 ) -> list[str]:
-    """The pruner's removable-worktree survey, then any stray entry beside the worktrees.
-
-    `primary` maps `cwd` to its primary checkout, whose `.claude/worktrees/` holds every
-    tree; a test passes a fake.
-    """
-    return _pruner_survey_lines(cwd, start, clock) + stray_entry_lines(primary(cwd))
+    """The pruner's removable-worktree survey, then any stray entry beside the worktrees."""
+    return _pruner_survey_lines(cwd, start, clock) + stray_entry_lines(
+        primary_checkout(cwd)
+    )
 
 
 def _pruner_survey_lines(

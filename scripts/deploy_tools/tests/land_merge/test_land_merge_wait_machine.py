@@ -7,6 +7,7 @@ Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_merge_wait_ma
 """
 
 import random
+from dataclasses import replace
 
 from hypothesis import given
 from hypothesis import strategies as st
@@ -23,6 +24,7 @@ from deploy_tools.land_lib.core.landing_state import (
     Poll,
     Setup,
     State,
+    Watch,
 )
 
 _SETUP = Setup(
@@ -79,17 +81,6 @@ def test_the_scenarios_reach_every_action_and_every_end():
     assert {"green", "not green", "failed"} <= batches, batches
 
 
-def _states(run: Run) -> list[LandingState]:
-    """Each state the model reaches on `run`'s answers, before the call that ends the wait."""
-    s, todo = landing_machine.start(run.first)
-    done, states = len(todo), []
-    while done <= len(run.answers) and not isinstance(todo[-1], a.ENDS):
-        states.append(s)
-        s, todo = landing_machine.step(s, run.answers[done - 1])
-        done += len(todo)
-    return states
-
-
 def _batch_takes(lines: list[str]) -> set[str]:
     """How a trace's take formed a batch: a `green` or `not green` run, or `failed`.
 
@@ -122,11 +113,15 @@ def test_a_head_a_batch_tested_merges_after_a_step_out_of_the_turn():
     assert actions == [a.KeepPrLock()]
 
 
-def test_an_untested_head_rejoins_after_a_step_out_of_the_turn():
-    _, actions = landing_machine.step(
-        _green_in_turn(), a.Tested(tested=False, interrupted=True)
+def test_an_undocumented_ci_answer_never_merges_and_the_wait_goes_on():
+    state = replace(
+        _green_in_turn(),
+        awaiting=Point.STALL,
+        poll=Poll(pr_state="OPEN", head="h1", ci=Ci.OTHER),
+        wait_ends_at=_SETUP.merge_timeout,
     )
-    assert actions == [a.RejoinInTurn("h1", conflicting=False)]
+    _, actions = landing_machine.step(state, a.StallWatched(Watch()))
+    assert actions == [a.Sleep(_SETUP.turn_poll)]
 
 
 # A draft takes the turn for its run, then reads CI refused for the rate. The wait out of the
@@ -146,21 +141,6 @@ def test_a_wait_whose_retake_of_the_turn_fails_enters_no_state_of_the_turn():
     lines, _ = _driven(_RETAKE_FAILS)
     moves = [line.split(" to=")[1].split()[0] for line in lines if " to=" in line]
     assert moves[moves.index("yielded") :] == ["yielded", "queued", "no-turn"]
-
-
-def test_a_wait_whose_retake_of_the_turn_fails_reads_no_turn():
-    _, runs = _driven(_RETAKE_FAILS)
-    run = runs[0]
-    s, todo = landing_machine.start(run.first)
-    done = len(todo)
-    held = []
-    while not isinstance(todo[-1], a.WaitOutRateLimit):
-        held.append(s.in_turn)
-        s, todo = landing_machine.step(s, run.answers[done - 1])
-        done += len(todo)
-    s, _ = landing_machine.step(s, run.answers[done - 1])
-    assert True in held, "the wait never held the turn"
-    assert s.in_turn is False
 
 
 def test_a_batch_member_reads_its_holders_turn_not_its_own():

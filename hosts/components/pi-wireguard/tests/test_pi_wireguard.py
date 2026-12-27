@@ -41,6 +41,7 @@ RUNNING = {
     "address": "3: wg0    inet 10.8.0.1/24 scope global wg0",
     "link": "3: wg0: <POINTOPOINT,NOARP,UP> mtu 1420 qdisc noqueue state UNKNOWN",
 }
+FIELDS = ("public key", "port", "address", "MTU", "devices")
 STUBS = {
     "wg": """\
 case "$1" in
@@ -106,8 +107,7 @@ def device_script(tmp_path_factory) -> Path:
 
 
 def test_a_config_equal_to_the_running_vpn_passes_and_prints_no_value(pi):
-    fields = ("public key", "port", "address", "MTU", "devices")
-    assert pi.check() == ([f"{f}: match" for f in fields], "1")
+    assert pi.check() == ([f"{f}: match" for f in FIELDS], "1")
 
 
 @pytest.mark.parametrize(
@@ -133,9 +133,10 @@ def test_each_field_that_differs_fails_the_check_and_is_named_alone(
 def test_a_vpn_that_is_not_running_fails_the_check(pi):
     for name in RUNNING:
         (pi.root / name).unlink()
-    printed, verdict = pi.check()
-    assert verdict == "0"
-    assert not [x for x in printed if "match" in x]
+    assert pi.check() == ([f"{f}: differ" for f in FIELDS], "0")
+    # With no config either, both sides of each field are empty.
+    pi.conf.unlink()
+    assert pi.check() == ([f"{f}: differ" for f in FIELDS], "0")
 
 
 def test_a_new_device_gets_the_next_address_and_a_config_that_reaches_the_server(

@@ -3,10 +3,8 @@
 #   reason: an arm of bash-pretool.py, which run-hook.sh runs through `uv run python`
 """PreToolUse(Bash) guard: ten commands that fail silently or cost a second write here.
 
-Usage: `bash-pretool.py` loads this file as an arm on PreToolUse:Bash, and it also runs
-standalone. It reads the hook JSON payload on stdin. It prints a `deny` (or `ask`) decision JSON
-object or nothing, and it exits 0. `-h` or `--help` prints this text and exits 0 without reading
-stdin.
+Usage: `bash-pretool.py` loads this file as an arm on PreToolUse:Bash and calls `decision`,
+which returns a `deny` or an `ask` with its reason, or None.
 
 Each has a deterministic signature, a recorded cost, and a one-line fix — which is what makes
 them worth a hook rather than a paragraph. What they share is that none of them ERRORS: each
@@ -53,7 +51,8 @@ a gate the repo requires, so nothing downstream notices either way.
   8. A `probe.py` gate from a worktree behind `origin/master` (#5912); `_stale_probe_rule.py`.
 
   9. `gh pr create` without `--draft`. The PR opens ready, spends a CI run before its landing
-     and can never join a landing batch (D9 in `docs/deploy/ci/ci-throughput.md`).
+     and can never join a landing batch (`docs/deploy/ci/ci-throughput.md`, *Who opens a
+     draft, and what lands it*).
 
  10. `pyright` without a test slot. A whole-project run holds about 3 GiB, and on daniel-box
      several at once push k3s out of memory. `scripts/lib/run_slots.py` has the bound.
@@ -73,10 +72,8 @@ from _hook_common import (
     BashCall,
     Unsplittable,
     command_substitutions,
-    emit_pretooluse_decision,
     gh_repo,
     invokes,
-    read_payload,
     repo_root,
     split_stages,
     strip_shell_keywords,
@@ -420,7 +417,7 @@ _LAND_SH = Path("scripts") / "deploy_tools" / "land.sh"
 
 
 def pr_draft_problem(stage: list[str], cwd: Path) -> str | None:
-    """`gh pr create` without `--draft` in a repo whose landing marks drafts ready (D9).
+    """`gh pr create` without `--draft` in a repo whose landing marks drafts ready.
 
     A ready PR gets a CI run of its own before its landing and can never join a landing
     batch. On 2026-11-15, 9 of 34 landings were ready PRs, three of them opened by sessions
@@ -441,8 +438,8 @@ def pr_draft_problem(stage: list[str], cwd: Path) -> str | None:
     return (
         "Open the PR as a draft: `gh pr create --draft ...`. A ready PR spends a CI run "
         "before its landing and can never join a landing batch; `land.sh` marks the draft "
-        "ready at its turn (D9 in docs/deploy/ci/ci-throughput.md). A PR that must show CI before "
-        "anyone lands it takes `gh pr ready <n>` after it opens."
+        "ready at its turn (docs/deploy/ci/ci-throughput.md, 'Who opens a draft, and what "
+        "lands it'). A PR that must show CI before anyone lands it takes `gh pr ready <n>` after it opens."
     )
 
 
@@ -613,27 +610,3 @@ def decision(call: BashCall) -> tuple[str, str] | None:
     """
     verdict, reason = decide(call.command, cwd=str(call.cwd))
     return (verdict, reason) if verdict and reason else None
-
-
-def main() -> int:
-    """Read the hook payload from stdin and emit the decision `decision` returns.
-
-    A deny names the flagged footgun and its fix; an ask names why the rules could not run.
-    Otherwise emits nothing. Always returns 0 (a decision is expressed through emitted JSON,
-    not the exit code).
-    """
-    event = read_payload()
-    call = event.bash() if event else None
-    if call is None:
-        return 0
-    verdict = decision(call)
-    if verdict:
-        emit_pretooluse_decision("block-footguns", *verdict)
-    return 0
-
-
-if __name__ == "__main__":
-    if any(arg in ("-h", "--help") for arg in sys.argv[1:]):
-        print(__doc__.strip())
-        sys.exit(0)
-    sys.exit(main())

@@ -35,6 +35,10 @@ def corefile_problems(corefile: str, pihole_first: str) -> list[str]:
         problems.append("the `forward` line does not list the Pi-hole address first")
     if "policy sequential" not in corefile:
         problems.append("`forward` lost `policy sequential`, so Pi-hole is a coin flip")
+    if not re.search(r"^\s*failover\s+.*\bSERVFAIL\b", corefile, re.M):
+        problems.append(
+            "`forward` passes on a SERVFAIL without trying the next resolver"
+        )
     if not re.search(r"^\s*kubernetes\s+cluster\.local\s", corefile, re.M):
         problems.append("the `kubernetes cluster.local` block is missing")
     if not re.search(r"^\s*reload\s*$", corefile, re.M):
@@ -89,6 +93,12 @@ def test_a_forward_line_that_lists_a_public_resolver_first_is_flagged():
     corefile, first = _rendered_corefile()
     swapped = _FORWARD.sub("forward . 1.1.1.1 1.0.0.1 {", corefile, count=1)
     assert any("Pi-hole address first" in p for p in corefile_problems(swapped, first))
+
+
+def test_a_corefile_that_passes_on_a_servfail_is_flagged():
+    corefile, first = _rendered_corefile()
+    stripped = re.sub(r"^\s*failover\s.*$", "", corefile, flags=re.M)
+    assert any("SERVFAIL" in p for p in corefile_problems(stripped, first))
 
 
 def test_a_corefile_without_reload_or_the_cluster_block_is_flagged():

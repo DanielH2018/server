@@ -60,6 +60,36 @@ tests:
               summary: 'daniel-server: /boot/efi is 92% full.'
               description: "daniel-server has its /boot/efi filesystem over 90% full. Longhorn stops scheduling replicas on a node at 75%. Read `df -h` on the host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostdiskfull
+  # HostDiskFull holds 2m: box's one bad reading at 2m posts nothing, and server's lasting one
+  # is pending at 2m and fires at 4m.
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '50 50 5 50x10'
+      - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '100x13'
+      - series: 'node_filesystem_avail_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '50 50 5x11'
+      - series: 'node_filesystem_size_bytes{mountpoint="/", device="sda1", fstype="ext4", instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '100x13'
+    alert_rule_test:
+      - alertname: HostDiskFull
+        eval_time: 2m
+        exp_alerts: []
+      - alertname: HostDiskFull
+        eval_time: 4m
+        exp_alerts:
+          - exp_labels:
+              instance: daniel-server
+              job: node
+              mountpoint: /
+              origin: daniel-server
+              service: daniel-server
+              severity: critical
+            exp_annotations:
+              summary: 'daniel-server: / is 95% full.'
+              description: "daniel-server has its / filesystem over 90% full. Longhorn stops scheduling replicas on a node at 75%. Read `df -h` on the host."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostdiskfull
   # HostMemoryHigh. box is 95% used, pending before 5m and firing after; server at 85% does not.
   - interval: 1m
     input_series:
@@ -1134,7 +1164,7 @@ tests:
       - series: 'network_ups_tools_battery_charge{instance="nut-exporter.homelab.svc:9199", job="nut"}'
         values: '40x30'
       - series: 'network_ups_tools_battery_runtime{instance="nut-exporter.homelab.svc:9199", job="nut"}'
-        values: '120x30'
+        values: '700x30'
     alert_rule_test:
       - alertname: UPSBatteryLow
         eval_time: 9m
@@ -1160,8 +1190,8 @@ tests:
               service: nut-exporter
               severity: critical
             exp_annotations:
-              summary: 'nut-exporter: the UPS has 2m 0s of runtime.'
-              description: "The UPS estimates under 5 minutes of runtime (UPS_RUNTIME_MIN_S) on a full charge, for 10 minutes. The battery has aged. Read the UPS on the NUT host."
+              summary: 'nut-exporter: the UPS has 11m 40s of runtime.'
+              description: "The UPS has estimated under 12 minutes of runtime for 10 minutes, so a power cut could outlast the battery before both nodes stop cleanly. The battery has aged, is recharging, or carries a heavy load. Read the UPS on the NUT host."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upsruntimelow
       - alertname: UPSReplaceBattery
         eval_time: 12m
@@ -1175,7 +1205,7 @@ tests:
               summary: 'nut-exporter: the UPS asks for a battery replacement.'
               description: "NUT reports ups.status RB for 10 minutes: the UPS's own self-test says the battery needs replacing. This trips before charge or runtime read low."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#upsreplacebattery
-  # UPSBatteryLow at exactly 50% and UPSRuntimeLow at exactly 300s are not under the floor.
+  # UPSBatteryLow at exactly 50% and UPSRuntimeLow at exactly 720s are not under the floor.
   - interval: 1m
     input_series:
       - series: 'network_ups_tools_ups_status{flag="OB", instance="nut-exporter.homelab.svc:9199", job="nut"}'
@@ -1183,7 +1213,7 @@ tests:
       - series: 'network_ups_tools_battery_charge{instance="nut-exporter.homelab.svc:9199", job="nut"}'
         values: '50x30'
       - series: 'network_ups_tools_battery_runtime{instance="nut-exporter.homelab.svc:9199", job="nut"}'
-        values: '300x30'
+        values: '720x30'
     alert_rule_test:
       - alertname: UPSBatteryLow
         eval_time: 15m

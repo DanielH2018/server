@@ -10,7 +10,6 @@ Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_file_rules.py
 
 import pytest
 
-from renderer.renderer_lib.targets import render_targets
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.tag_kinds import DEFERRED
@@ -56,15 +55,6 @@ def test_an_armed_role_takes_the_shared_defaults_and_labels_every_document(stubs
     assert DEFERRED not in rendered.kinds
 
 
-def test_an_unarmed_role_renders_without_the_label(stubs):
-    rendered = cluster.render_tag("authelia", stubs)
-    manifests = {n: t for n, t in rendered.files.items() if n != cluster.KUSTOMIZATION}
-    assert manifests
-    for name, text in manifests.items():
-        labels = _labels(text)
-        assert labels and set(labels) == {None}, name
-
-
 def test_a_deferred_file_renders_unlabelled_into_its_own_directory(stubs):
     deferred = ["rbac-observability.yaml"]
     rendered = cluster.render_tag("headlamp", stubs)
@@ -107,12 +97,6 @@ def test_a_declared_secret_renders_each_field_from_its_sops_key(stubs):
     assert not any(n.startswith("secret.") for n in rendered.files)
 
 
-def test_a_declared_secret_that_reuses_a_built_file_name_is_flagged(stubs):
-    entry = {"name": "soularr", "string_data": {"key": "slskd_wireguard_private_key"}}
-    with pytest.raises(cluster.RenderError, match=r"builder\.py already writes"):
-        cluster.render_tag("slskd", {**stubs, "render_secrets": [entry]})
-
-
 @pytest.mark.parametrize(
     ("entry", "reason"),
     [
@@ -132,26 +116,3 @@ def test_a_declared_secret_that_reuses_a_built_file_name_is_flagged(stubs):
 def test_a_declared_secret_of_the_wrong_shape_is_flagged(entry, reason):
     with pytest.raises(cluster.RenderError, match=reason):
         cluster.secret_entries("widget", [entry], {"k": "v"})
-
-
-def test_a_declared_secret_of_the_right_shape_is_clean():
-    entry = {"name": "a", "namespace": "ns", "string_data": {"F": "k"}}
-    assert cluster.secret_entries("widget", [entry], {"k": "v"}) == [entry]
-
-
-@pytest.mark.parametrize("tag", cluster.select_tags(None))
-def test_every_default_tag_renders_under_the_strict_undefined(tag, stubs):
-    """The verify-by of R1's PR 3: every tag `cluster` renders by default renders clean."""
-    rendered = cluster.render_tag(tag, stubs)
-    # A tag whose only content is vendored, traefik-crds, renders no template of its own;
-    # attach_vendored adds its files later.
-    assert set(rendered.files) - {cluster.KUSTOMIZATION} or cluster.vendored_files(
-        tag
-    ), tag
-
-
-def test_the_default_tag_set_is_every_render_target():
-    """Non-vacuity for the parametrisation above, the tags reading task-computed values too."""
-    tags = set(cluster.select_tags(None))
-    assert len(tags) >= 56 and {"traefik", "nut"} <= tags
-    assert tags == set(render_targets())

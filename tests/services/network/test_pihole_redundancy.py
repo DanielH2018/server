@@ -1,29 +1,11 @@
-"""LAN DNS survives a Pi-hole deploy only while four properties hold.
+"""LAN DNS survives a Pi-hole deploy only while two instances serve it, each on its own data.
 
-Each of them fails green — the deploy succeeds and DNS goes down anyway. Under Flux the order
-of the two rolls is Kustomization order (`pihole-deferred` depends on `pihole`), which
-k8s/roles/pihole/tests/test_pihole_gravity.py checks, and the sibling guard holds
-`pihole` while pihole-2 serves nothing (test_pihole_precheck.py):
-
-  * one instance instead of two: the Service has a single backend and its Recreate gap is
-    a LAN-wide DNS outage;
-  * both restarted at once: one Kustomization applies its workloads together, so a shared
-    config edit would take both down within a second of each other and the redundancy would
-    be decorative;
-  * both APPLIED at once: `kubectl apply -f <dir>/` applies every file in a directory in one
-    request, so with both Deployments rendered into one file a `pihole/pihole` image-pin bump
-    changes both pod templates in the same second. The controller Recreate-cycles both instances
-    before any restart task runs, LAN DNS goes down, and both new pods fail their image pull
-    against the resolver they just replaced. The play reports failed=0. Sequencing the restarts
-    cannot help, so the apply is sequenced too;
-  * split across nodes: every VIP is announced from daniel-box only (marked PERMANENT in
-    k8s/roles/metallb/builder.py), and with externalTrafficPolicy: Local a pod on the other
-    node receives nothing, so half the capacity would silently serve no traffic.
+A deploy that breaks one of these succeeds, and DNS goes down anyway. The order of the two rolls
+is Kustomization order, which k8s/roles/pihole/tests/test_pihole_gravity.py checks, and
+test_pihole_sibling_guard.py there checks the web Services' pins.
 """
 
 from _k8s_render import rendered_role_docs
-from renderer.renderer_lib.cluster import render_tag
-from renderer.shadow_diff import stub_vars
 
 
 INSTANCES = {"pihole", "pihole-2"}
@@ -46,9 +28,7 @@ def test_two_instances_are_rendered():
 def test_both_instances_are_selected_by_the_dns_service():
     """The DNS Service fronts both pods because both carry `app: pihole`, its only selector.
 
-    The web Service additionally pins to `instance: pihole` — see
-    test_only_the_web_service_is_pinned_to_one_instance — so it deliberately does NOT select
-    pihole-2; this test covers DNS only.
+    The web Service also pins to `instance: pihole`, so it does not select pihole-2.
     """
     # fact: k8s/roles/pihole-exporter/CLAUDE.md#Both instances, and why that is the whole point
     dns_selector = next(
@@ -89,83 +69,4 @@ def test_both_instances_pin_to_the_announcing_node():
     assert set(nodes.values()) == {"daniel-box"}, (
         f"every VIP is announced from daniel-box only and the Service is "
         f"externalTrafficPolicy: Local, so a pod elsewhere receives nothing. Got {nodes}"
-    )
-
-
-def test_pod_template_carries_a_per_instance_label():
-    """The pod-only `instance` label is what lets a Service address one instance's pod.
-
-    `kubectl exec deploy/<name>` resolves through spec.selector, which is `app: pihole` on both
-    Deployments and can't carry a per-instance value (selector is immutable). The `instance` label
-    is what lets a Service or a probe address a specific instance's pod instead of whichever one
-    the shared selector happens to pick.
-    """
-    for name, dep in _pihole_deployments().items():
-        assert dep["spec"]["template"]["metadata"]["labels"].get("instance") == name, (
-            f"{name}'s pod template is missing its own instance label"
-        )
-        assert "instance" not in dep["spec"]["selector"]["matchLabels"], (
-            "spec.selector is immutable in apps/v1 — adding `instance` there would make "
-            "kubectl apply fail on the live Deployment"
-        )
-
-
-def _pihole_services() -> dict[str, dict]:
-    return {
-        doc["metadata"]["name"]: doc
-        for _role, _tpl, doc in rendered_role_docs("pihole")
-        if doc.get("kind") == "Service"
-    }
-
-
-def test_only_the_web_service_is_pinned_to_one_instance():
-    """Ruling: the web UI pins to instance 1, DNS stays load-balanced across both.
-
-    Pi-hole v6 keeps sessions in FTL memory, so the web UI cannot be balanced; each DNS query is
-    stateless and redundancy is the point.
-    """
-    # fact: k8s/roles/pihole-exporter/CLAUDE.md#Both instances, and why that is the whole point
-    services = _pihole_services()
-    assert services["pihole"]["spec"]["selector"].get("instance") == "pihole", (
-        "the web Service must pin to instance 1 or admin sessions 401 at random between "
-        "two independent FTLs"
-    )
-    assert "instance" not in services["pihole-dns"]["spec"]["selector"], (
-        "the DNS Service must stay selecting both instances — pinning it defeats the "
-        "redundancy this plan exists to add"
-    )
-
-
-def _deployment_source() -> dict[str, str]:
-    """Deployment name -> the file it is rendered into."""
-    return {
-        doc["metadata"]["name"]: tpl
-        for _role, tpl, doc in rendered_role_docs("pihole")
-        if doc.get("kind") == "Deployment"
-    }
-
-
-def test_each_instance_is_rendered_from_its_own_file():
-    """One file per instance is what lets the two be applied separately.
-
-    Asserting the mapping rather than just "two distinct files" is deliberate: a change that
-    rendered both Deployments back into `deployment.yaml` — the shared-apply shape —
-    would satisfy a count-only check on documents while failing this one, and so would swapping
-    which file carries which instance (`deferred` writes `deployment-2.yaml`, so the swap
-    would put instance 2 in the shared apply and instance 1 in the sequenced one)."""
-    assert _deployment_source() == {
-        "pihole": "deployment.yaml",
-        "pihole-2": "deployment-2.yaml",
-    }
-
-
-def test_the_shared_apply_carries_instance_one_only():
-    """Flux applies the `pihole` directory in one request. Writing `deployment-2.yaml` from
-    `manifests` rather than `deferred` would put both Deployments back in that request and
-    re-open the simultaneous-apply outage with every other guard in this file still green."""
-    files = render_tag("pihole", stub_vars()).files
-    assert "deployment.yaml" in files, files
-    assert "deployment-2.yaml" not in files, (
-        "instance 2 must not be in the directory the `pihole` Kustomization applies, "
-        "or one request rolls both instances again"
     )

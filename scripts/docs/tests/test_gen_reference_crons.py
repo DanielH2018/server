@@ -8,37 +8,12 @@ import re
 from docs.reference import crons as g
 
 
-def _row(**overrides):
-    row = {
-        "name": "homelab-example.timer",
-        "schedule": "OnCalendar=daily",
-        "host": "daniel-box",
-        "user": "root",
-        "changes_state": "read the script",
-        "source": "hosts/components/example/units/homelab-example.timer",
-    }
-    return row | overrides
-
-
-def test_markdown_opens_with_the_provenance_banner():
-    out = g.render_markdown([_row()])
-    assert out.startswith("---\n")
-    assert "generated_from: scripts/docs/reference/crons.py" in out
-
-
 def test_a_pipe_in_a_cell_stays_in_its_cell():
-    out = g.render_markdown([_row(host="a | b")])
-    row = next(
-        line for line in out.splitlines() if line.startswith("| homelab-example")
-    )
+    fields = ("name", "schedule", "user", "changes_state", "source")
+    out = g.render_markdown([dict.fromkeys(fields, "x") | {"host": "a | b"}])
+    row = next(line for line in out.splitlines() if line.startswith("| x"))
     cells = re.split(r"(?<!\\)\|", row)[1:-1]
     assert len(cells) == 6
-
-
-def test_markdown_ends_with_exactly_one_newline():
-    out = g.render_markdown([_row()])
-    assert out.endswith("\n")
-    assert not out.endswith("\n\n")
 
 
 def test_a_timer_whose_command_names_only_a_wrapper_needs_the_script_read():

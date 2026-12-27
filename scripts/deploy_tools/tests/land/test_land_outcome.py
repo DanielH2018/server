@@ -19,12 +19,6 @@ def test_every_verdict_has_a_next_action():
     assert missing == []
 
 
-def test_a_cause_that_decides_overrides_its_verdicts_next_action():
-    deferred = outcome.Verdict.DEFERRED
-    assert outcome.next_action(deferred, "", 75) == outcome.Next.DONE
-    assert outcome.next_action(deferred, "gate-stale", 75) == outcome.Next.RERUN
-
-
 def test_a_refusal_before_the_merge_reruns_and_any_other_refusal_needs_a_fix():
     refused = outcome.Verdict.REFUSED
     assert outcome.next_action(refused, "", 75) == outcome.Next.RERUN
@@ -33,6 +27,9 @@ def test_a_refusal_before_the_merge_reruns_and_any_other_refusal_needs_a_fix():
     assert outcome.next_action(refused, "read-failed", 1) == outcome.Next.RERUN
     # Fan-out reads `next=done` as landed, and a closed PR landed nothing.
     assert outcome.next_action(refused, "pr-closed", 1) == outcome.Next.FIX_AND_RERUN
+    deferred = outcome.Verdict.DEFERRED
+    assert outcome.next_action(deferred, "", 75) == outcome.Next.DONE
+    assert outcome.next_action(deferred, "gate-stale", 75) == outcome.Next.RERUN
 
 
 def test_an_unknown_verdict_is_refused():
@@ -40,13 +37,13 @@ def test_an_unknown_verdict_is_refused():
         outcome.Outcome(1, "x", "not-a-verdict")
 
 
-def test_emit_prints_the_error_only_in_the_verdict_line(capsys):
-    outcome.Outcome(1, "PR #7 — CI is red", "ci-red", error="CI is red").emit()
+def test_a_refusal_states_its_sentence_and_pr_number_once(landing, capsys):
+    ln, _ = landing()
+    with pytest.raises(outcome.Outcome) as exc:
+        ln.die("the tick refused the range", 1)
+    exc.value.emit()
     cap = capsys.readouterr()
-    assert cap.err == ""
-    assert cap.out == "VERDICT: ci-red (PR #7 — CI is red)\n"
-
-
-def test_a_verdictless_outcome_prints_no_verdict_line(capsys):
-    outcome.Outcome(2, "PR #7 — bad", error="bad").emit()
-    assert "VERDICT" not in capsys.readouterr().out
+    both = cap.out + cap.err
+    assert both.count("the tick refused the range") == 1, both
+    assert both.count("PR #999") <= 1, both
+    assert "VERDICT: refused" in cap.out, both

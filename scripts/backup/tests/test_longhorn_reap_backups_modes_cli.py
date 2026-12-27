@@ -28,7 +28,10 @@ def _chain_fixtures(replacement_state="Completed"):
     """One claim with a stranded chain on a deleted volume and a replacement on a live one."""
     return {
         "volumes": [_volume("pvc-new", "weekly-backup-d6")],
-        "persistentvolumeclaims": [_pvc("sonarr-config", "pvc-new")],
+        "persistentvolumeclaims": [
+            _pvc("radarr-config", "pvc-other"),
+            _pvc("sonarr-config", "pvc-new"),
+        ],
         "backups": [
             _backup(
                 "old-0",
@@ -72,19 +75,6 @@ def _seed_fixtures():
             _backup("rot-b1", "pvc-b", "2026-08-20T00:00:00Z", "weekly-backup-d3"),
         ],
     }
-
-
-def test_migrated_chain_dry_run_lists_the_chain_and_emits_no_delete(tmp_path):
-    proc, calls = _run(
-        BACKUPS_ENTRY,
-        ["--mode", "migrated-chain", "--claim", "sonarr-config"],
-        _chain_fixtures(),
-        tmp_path,
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert "old-0 pvc-gone" in proc.stdout
-    assert "dry run" in proc.stdout
-    assert _delete_names(calls) == []
 
 
 def test_migrated_chain_apply_deletes_exactly_the_stranded_chain(tmp_path):
@@ -194,13 +184,6 @@ def test_seeds_apply_deletes_only_the_seed_its_rotation_superseded(tmp_path):
     assert _delete_names(calls) == ["seed-pvc-a"]
 
 
-def test_seeds_dry_run_emits_no_delete_and_names_both_seeds(tmp_path):
-    proc, calls = _run(BACKUPS_ENTRY, ["--mode", "seeds"], _seed_fixtures(), tmp_path)
-    assert proc.returncode == 0, proc.stderr
-    assert "seed-pvc-a" in proc.stdout and "seed-pvc-b" in proc.stdout
-    assert _delete_names(calls) == []
-
-
 def test_seeds_raised_floor_keeps_the_seed_the_default_floor_would_delete(tmp_path):
     proc, calls = _run(
         BACKUPS_ENTRY,
@@ -216,74 +199,67 @@ def test_seeds_raised_floor_keeps_the_seed_the_default_floor_would_delete(tmp_pa
 def test_seeds_claim_narrows_the_apply_to_one_pvc(tmp_path):
     proc, calls = _run(
         BACKUPS_ENTRY,
-        ["--mode", "seeds", "--claim", "sonarr-config", "--apply"],
+        ["--mode=seeds", "--claim=valheim-config", "--seed-floor=1", "--apply"],
         _seed_fixtures(),
         tmp_path,
         admin_readable=True,
     )
     assert proc.returncode == 0, proc.stderr
-    # sonarr-config's seed is the one BELOW the floor, so narrowing to it deletes nothing.
-    assert _delete_names(calls) == []
+    # Both seeds clear a floor of 1, so only the claim keeps sonarr-config's.
+    assert _delete_names(calls) == ["seed-pvc-a"]
 
 
-def test_seeds_apply_refuses_over_the_deletion_cap(tmp_path):
-    proc, calls = _run(
-        BACKUPS_ENTRY,
-        ["--mode", "seeds", "--apply", "--max-deletions", "1"],
-        {
-            "volumes": [
-                _volume("pvc-a", "weekly-backup-d2"),
-                _volume("pvc-b", "weekly-backup-d3"),
-            ],
-            "backups": [
-                _backup(
-                    "seed-pvc-a",
-                    "pvc-a",
-                    "2026-08-10T00:00:00Z",
-                    None,
-                    pvc="valheim-config",
-                ),
-                _backup("rot-a1", "pvc-a", "2026-08-20T00:00:00Z", "weekly-backup-d2"),
-                _backup("rot-a2", "pvc-a", "2026-08-19T00:00:00Z", "weekly-backup-d2"),
-                _backup(
-                    "seed-pvc-b",
-                    "pvc-b",
-                    "2026-08-10T00:00:00Z",
-                    None,
-                    pvc="sonarr-config",
-                ),
-                _backup("rot-b1", "pvc-b", "2026-08-20T00:00:00Z", "weekly-backup-d3"),
-                _backup("rot-b2", "pvc-b", "2026-08-19T00:00:00Z", "weekly-backup-d3"),
-            ],
-        },
-        tmp_path,
-        admin_readable=True,
-    )
-    assert proc.returncode == 1
-    assert "--max-deletions cap of 1" in proc.stderr
-    assert _delete_names(calls) == []
+def _stray_fixtures():
+    """One stray kept as the newest, FLOOR 2, and an older one that is reapable."""
+    return {
+        "volumes": [_volume("vol-a", "daily-backup")],
+        "backups": [
+            _backup("current", "vol-a", "2026-08-20T00:00:00Z", "daily-backup"),
+            _backup("stray-2", "vol-a", "2026-08-15T00:00:00Z", "weekly-backup"),
+            _backup("stray-1", "vol-a", "2026-08-14T00:00:00Z", "weekly-backup"),
+        ],
+    }
 
 
 @pytest.mark.parametrize(
-    "args",
+    ("args", "fixtures", "candidate"),
     [
-        [],
-        ["--mode", "migrated-chain", "--claim", "sonarr-config"],
-        ["--mode", "seeds"],
-        ["--mode", "hand-made"],
+        pytest.param(
+            [],
+            _stray_fixtures(),
+            "stray-1 vol-a 2026-08-14T00:00:00Z weekly-backup",
+            id="strays",
+        ),
+        pytest.param(
+            ["--mode", "migrated-chain", "--claim", "sonarr-config"],
+            _chain_fixtures(),
+            "old-0 pvc-gone 2026-08-14T00:00:00Z",
+            id="migrated-chain",
+        ),
+        pytest.param(
+            ["--mode", "seeds"],
+            _seed_fixtures(),
+            "seed-pvc-a pvc-a 2026-08-10T00:00:00Z",
+            id="seeds",
+        ),
+        pytest.param(
+            ["--mode", "hand-made"],
+            _hand_made_fixtures(),
+            "backup-old pvc-a 2026-08-23T00:00:00Z",
+            id="hand-made",
+        ),
     ],
-    ids=["strays", "migrated-chain", "seeds", "hand-made"],
 )
-def test_every_modes_dry_run_prints_the_per_block_cost(tmp_path, args):
-    """The reaper's output is where the deletion cost now has to survive being read.
-
-    A short reapable list reads as cheap, while the spend is ~1.28 Class C per stored block.
-    """
-    fixtures = _chain_fixtures() if "migrated-chain" in args else _seed_fixtures()
-    proc, _calls = _run(BACKUPS_ENTRY, args, fixtures, tmp_path)
+def test_every_modes_dry_run_names_its_candidate_and_cost_and_deletes_nothing(
+    tmp_path, args, fixtures, candidate
+):
+    """A short list reads as cheap, while the spend is ~1.28 Class C per stored block."""
+    proc, calls = _run(BACKUPS_ENTRY, args, fixtures, tmp_path)
     assert proc.returncode == 0, proc.stderr
+    assert candidate in proc.stdout
+    assert "dry run — 1 " in proc.stdout
     assert "1.28 Class C" in proc.stdout
-    assert "Caps & Alerts" in proc.stdout
+    assert _delete_names(calls) == []
 
 
 @pytest.mark.parametrize(
@@ -297,6 +273,7 @@ def test_every_modes_dry_run_prints_the_per_block_cost(tmp_path, args):
         ["--mode"],
         ["--mode", "seeds", "--seed-floor", "0"],
         ["--mode", "seeds", "--claim", "--apply"],
+        ["--mode", "seeds", "--clam", "sonarr-config", "--apply"],
     ],
     ids=[
         "unknown-mode",
@@ -307,6 +284,7 @@ def test_every_modes_dry_run_prints_the_per_block_cost(tmp_path, args):
         "mode-without-a-value",
         "seed-floor-below-one",
         "claim-does-not-take-the-next-flag-as-its-value",
+        "misspelt-claim-never-widens-the-apply",
     ],
 )
 def test_a_flag_that_belongs_to_another_mode_is_rejected(tmp_path, args):

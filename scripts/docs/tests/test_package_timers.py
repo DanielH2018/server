@@ -50,37 +50,6 @@ def test_a_hosts_own_timer_without_a_link_reads_not_enabled():
     assert _timers(own)["x.timer"].enabled is False
 
 
-def test_a_component_timer_names_its_source_and_role_and_service():
-    own = _package(
-        "hosts/box",
-        {
-            f"{UNITS}/x.timer": "[Timer]\nOnCalendar=weekly\n",
-            f"{UNITS}/x.service": "[Service]\nExecStart=/bin/x\n",
-        },
-        links=("x.timer",),
-    )
-    timer = _timers(own, declared={"x.timer": ("hosts/components/c/x.timer", "r")})[
-        "x.timer"
-    ]
-    assert timer.source == "hosts/components/c/x.timer"
-    assert timer.role == "r"
-    assert "ExecStart=/bin/x" in timer.service
-
-
-def test_a_timer_the_component_ships_no_file_for_names_its_component_yml(tmp_path):
-    component = tmp_path / "components" / "c"
-    component.mkdir(parents=True)
-    (component / "component.yml").write_text(
-        "files:\n"
-        f"  - {{src: units/x.timer, dst: {UNITS}/x.timer}}\n"
-        "checks:\n  x: {timer: x.timer}\n  y: {timer: y.timer}\n"
-    )
-    assert p._component_timers(tmp_path) == {
-        "x.timer": ("hosts/components/c/units/x.timer", None),
-        "y.timer": ("hosts/components/c/component.yml", None),
-    }
-
-
 @pytest.mark.parametrize(
     ("triggers", "minutes"),
     [

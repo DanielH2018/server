@@ -10,7 +10,6 @@ Run: uv run pytest scripts/renderer/tests/flux_jobs/test_flux_job_connect.py
 
 import errno
 import http.client
-import http.server
 import socket
 import threading
 import urllib.error
@@ -38,44 +37,11 @@ class _Clock:
             self._on_sleep()
 
 
-class _Ok(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
-        self.send_response(200)
-        self.send_header("Content-Length", "2")
-        self.end_headers()
-        self.wfile.write(b"ok")
-
-    def log_message(self, format, *args):
-        pass
-
-
-class _Status(_Ok):
-    def do_GET(self):
-        self.send_error(503)
-
-
 def _closed_port() -> int:
     """A localhost port nothing listens on, so a connect to it is refused."""
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         return probe.getsockname()[1]
-
-
-@pytest.fixture
-def serve():
-    """Starts an HTTP server on a port, and shuts every one down after the test."""
-    servers = []
-
-    def start(handler, port: int = 0) -> int:
-        server = http.server.HTTPServer(("127.0.0.1", port), handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        servers.append(server)
-        return server.server_address[1]
-
-    yield start
-    for server in servers:
-        server.shutdown()
-        server.server_close()
 
 
 @pytest.fixture
@@ -103,7 +69,7 @@ def accept_and_close():
 
 def test_a_refused_connect_is_retried_until_the_server_listens(serve):
     port = _closed_port()
-    clock = _Clock(on_sleep=lambda: clock.sleeps == 2 and serve(_Ok, port))
+    clock = _Clock(on_sleep=lambda: clock.sleeps == 2 and serve(port=port))
     with flux_job_connect.open_url(
         f"http://127.0.0.1:{port}/", timeout=5, sleep=clock.sleep, clock=clock
     ) as response:
@@ -137,12 +103,9 @@ def test_an_empty_answer_is_raised_without_a_retry(accept_and_close):
 
 
 def test_an_error_status_is_raised_without_a_retry(serve):
-    port = serve(_Status)
     clock = _Clock()
     with pytest.raises(urllib.error.HTTPError) as raised:
-        flux_job_connect.open_url(
-            f"http://127.0.0.1:{port}/", timeout=5, sleep=clock.sleep, clock=clock
-        )
+        flux_job_connect.open_url(serve(503), timeout=5, sleep=clock.sleep, clock=clock)
     raised.value.close()
     assert (raised.value.code, clock.sleeps) == (503, 0)
 

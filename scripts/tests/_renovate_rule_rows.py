@@ -150,6 +150,17 @@ KIND = Dep("kubernetes-sigs/kind", CI, GRA)
 KIND_NODE = Dep("kindest/node", CI, "docker")
 KIND_GROUP = "kind (binary + node image)"
 
+# The container-images rule has no `matchFileNames`, so a pin no later rule regroups lands on its
+# branch. The python pins resolve to their own cross-manager group instead.
+SETUP = ".github/actions/setup/action.yml"
+CI_TOOLCHAIN = [
+    Dep("prek", SETUP, "pypi"),
+    Dep("node", SETUP, "node-version"),
+    Dep("vale-cli/vale", CI, GRA),
+    Dep("goreleaser/nfpm", CI, GRA),
+    Dep("vale-cli/Google", ".vale.ini", "github-releases"),
+]
+
 # cosign decides the signature format Flux's source-controller verifies.
 COSIGN = [
     *(
@@ -197,7 +208,7 @@ CLUSTER_GATED = (
 )
 
 # Every site that reports the repo's Python to Renovate moves in one PR.
-PYTHON_CI = Dep("python", ".github/actions/setup/action.yml", "python-version")
+PYTHON_CI = Dep("python", SETUP, "python-version")
 PYTHON_ESTATE = Dep("python", "estate/vars.yml", "python-version")
 PYTHON_PYENV = Dep("python", ".python-version", "docker", manager="pyenv")
 PYTHON_K8S = shared_image("python", tag="-alpine")
@@ -228,6 +239,10 @@ def _drop_file(path: str) -> Callable[[dict], None]:
 
 
 HOST_ROWS = [
+    *(
+        Row(f"ci-toolchain-{d.name}-group", d, "minor", "groupName", "{{depName}}")
+        for d in CI_TOOLCHAIN
+    ),
     Row("kind-binary-group", KIND, "minor", "groupName", KIND_GROUP),
     Row("kind-node-patch-group", KIND_NODE, "patch", "groupName", KIND_GROUP),
     Row("kind-node-digest-group", KIND_NODE, "digest", "groupName", KIND_GROUP),

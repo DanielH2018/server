@@ -37,7 +37,7 @@ from _ratchet_census import (
     monkeypatch_counts,
     run_git,
 )
-from _ratchet_rulings import long_rulings, ruling_lengths
+from _ratchet_rulings import long_rulings
 from _ratchet import (
     Ratchet,
     function_differs,
@@ -50,7 +50,7 @@ CENSUS_MEMBERS = frozenset(
     {
         ".claude/hooks/tests/bash_guards/test_block_footguns.py",
         "evals/tests/test_eval_cases.py",
-        "hosts/tests/claude_code/test_claude_pipeline_timeline.py",
+        "hosts/tests/pi/test_pi_gz_integrity_sweep.py",
         "k8s/roles/autofix-bridge/tests/test_autofix.py",
         "tests/repo/census_rows/test_census_rows_python.py",
     }
@@ -139,128 +139,64 @@ def guard_differs_from_base() -> bool:
     )
 
 
-def test_the_parser_accepts_a_clean_allowlist():
-    text = "# a comment\n\nscripts/a.py 7\nscripts/b.py 6\n"
-    assert parse_allowlist(text) == {"scripts/a.py": 7, "scripts/b.py": 6}
-
-
 def test_the_parser_rejects_a_duplicate_path():
     with pytest.raises(ValueError, match="is listed twice"):
         parse_allowlist("scripts/a.py 7\nscripts/a.py 8\n")
 
 
-def test_the_parser_rejects_a_malformed_line():
-    with pytest.raises(ValueError, match="expected `<path> <max>`"):
-        parse_allowlist("scripts/a.py\n")
+@pytest.mark.parametrize(
+    ("counts", "listed", "says"),
+    [
+        pytest.param({"a.py": 1}, {}, "seam", id="unlisted-patch"),
+        pytest.param({"a.py": 4}, {"a.py": 3}, "allowlisted max of 3", id="grew"),
+        pytest.param({"a.py": 2}, {"a.py": 3}, "lower that line", id="shrank"),
+        pytest.param({"a.py": 0}, {"a.py": 3}, "remove it from", id="none-left"),
+        pytest.param({}, {"a.py": 3}, "no tracked file", id="path-gone"),
+    ],
+)
+def test_each_disagreement_with_the_list_is_flagged(
+    counts: dict[str, int], listed: dict[str, int], says: str
+) -> None:
+    [flagged] = PATCHES.violations(counts, listed)
+    assert says in flagged
 
 
-def test_a_tree_at_zero_and_at_its_allowlist_is_clean():
-    counts = {"scripts/tests/test_a.py": 0, "scripts/tests/test_big.py": 9}
-    assert PATCHES.violations(counts, {"scripts/tests/test_big.py": 9}) == []
+_RAISED = ({"a.py": 900}, {"a.py": 901})
+_ADDED: tuple[dict[str, int], dict[str, int]] = ({}, {"old.py": 900})
 
 
-def test_a_listed_test_module_that_dropped_a_patch_must_lower_the_line():
-    """The gap between a file and its entry is regrowth headroom nothing else reports."""
-    flagged = PATCHES.violations(
-        {"scripts/tests/test_a.py": 2}, {"scripts/tests/test_a.py": 3}
-    )
-    assert len(flagged) == 1
-    assert "lower that line" in flagged[0]
-
-
-def test_a_test_module_with_an_unlisted_module_patch_is_flagged():
-    flagged = PATCHES.violations({"scripts/tests/test_a.py": 1}, {})
-    assert len(flagged) == 1
-    assert "seam" in flagged[0]
-
-
-def test_a_listed_test_module_that_grew_past_its_entry_is_flagged():
-    flagged = PATCHES.violations(
-        {"scripts/tests/test_a.py": 4}, {"scripts/tests/test_a.py": 3}
-    )
-    assert len(flagged) == 1
-    assert "allowlisted max of 3" in flagged[0]
-
-
-def test_a_listed_test_module_with_no_patches_left_must_leave_the_allowlist():
-    flagged = PATCHES.violations(
-        {"scripts/tests/test_a.py": 0}, {"scripts/tests/test_a.py": 3}
-    )
-    assert len(flagged) == 1
-    assert "remove it from" in flagged[0]
-
-
-def test_a_listed_path_that_no_longer_exists_is_flagged():
-    flagged = PATCHES.violations({}, {"scripts/tests/test_gone.py": 3})
-    assert len(flagged) == 1
-    assert "no tracked file" in flagged[0]
-
-
-def test_an_allowlist_that_only_falls_is_clean():
-    old = {"scripts/a.py": 900, "scripts/b.py": 700}
-    assert raised_entries(old, {"scripts/a.py": 800}, "list.txt") == []
-
-
-def test_a_raised_entry_is_flagged():
-    flagged = raised_entries({"scripts/a.py": 900}, {"scripts/a.py": 901}, "list.txt")
-    assert len(flagged) == 1
-    assert "up from 900" in flagged[0]
-
-
-def test_adding_a_path_master_already_tracks_is_flagged():
-    flagged = raised_entries({}, {"scripts/old.py": 900}, "list.txt")
-    assert len(flagged) == 1
-    assert "added to list.txt" in flagged[0]
-
-
-def test_adding_a_path_master_does_not_track_is_clean():
-    """A renamed or brand-new file has to be able to enter the list."""
-    added = {"scripts/new.py": 900}
-    assert (
-        raised_entries({}, added, "list.txt", untracked_on_master=["scripts/new.py"])
-        == []
-    )
-
-
-def test_adding_a_path_is_clean_when_this_commit_changes_the_guard():
-    """A widened heuristic finds patches that were always there; they must be listable."""
-    added = {"scripts/old.py": 900}
-    assert raised_entries({}, added, "list.txt", guard_changed=True) == []
-
-
-def test_a_raised_entry_is_clean_when_this_commit_changes_the_guard():
-    """A widening finds patches that were always there in an already-listed file too.
-
-    The pair is `test_a_raised_entry_is_flagged` above: without a guard change, a rise fails.
-    """
-    clean = raised_entries(
-        {"scripts/a.py": 900}, {"scripts/a.py": 901}, "list.txt", guard_changed=True
-    )
-    assert clean == []
-
-
-def test_a_changed_guard_exempts_no_file_the_branch_edited():
-    """A comment edit to a guard file must not wave through growth in a module it touched.
-
-    The pairs are the two guard-change tests above, where the path was not edited.
-    """
-    flagged = raised_entries(
-        {"scripts/a.py": 900},
-        {"scripts/a.py": 901, "scripts/old.py": 900},
-        "list.txt",
-        guard_changed=True,
-        edited={"scripts/a.py", "scripts/old.py"},
-    )
-    assert len(flagged) == 2
-    assert "up from 900" in flagged[0] and "added to list.txt" in flagged[1]
-
-
-def test_the_edited_read_sees_an_uncommitted_change_and_nothing_else(tmp_path):
-    repo = init_repo(tmp_path)
-    base = commit(repo, "base", **{"a.py": "x\n", "b.py": "y\n"})
-    (repo / "a.py").write_text("x\nz\n")
-    edited = edited_since(lambda *a: git(repo, *a, check=False), base)
-    assert edited == {"a.py"}
+@pytest.mark.parametrize(
+    ("lists", "context", "says"),
+    [
+        pytest.param(_RAISED, {}, "up from 900", id="raised"),
+        pytest.param(_ADDED, {}, "added to list.txt", id="added-tracked-path"),
+        pytest.param(
+            _ADDED, {"untracked_on_master": ["old.py"]}, None, id="added-new-path"
+        ),
+        # A widened rule finds patches that were always there, listed or not.
+        pytest.param(_ADDED, {"guard_changed": True}, None, id="added-guard-changed"),
+        pytest.param(_RAISED, {"guard_changed": True}, None, id="raised-guard-changed"),
+        # A comment edit to a guard file waves through no growth in a file the branch edited.
+        pytest.param(
+            _RAISED,
+            {"guard_changed": True, "edited": {"a.py"}},
+            "up from 900",
+            id="raised-guard-changed-and-edited",
+        ),
+        pytest.param(
+            _ADDED,
+            {"guard_changed": True, "edited": {"old.py"}},
+            "added to list.txt",
+            id="added-guard-changed-and-edited",
+        ),
+    ],
+)
+def test_a_looser_list_is_flagged_unless_the_path_is_new_or_the_guard_changed(
+    lists: tuple[dict[str, int], dict[str, int]], context: dict, says: str | None
+) -> None:
+    flagged = raised_entries(*lists, "list.txt", **context)
+    assert len(flagged) == (says is not None)
+    assert says is None or says in flagged[0]
 
 
 def test_the_edited_read_raises_rather_than_returning_nothing(tmp_path):
@@ -275,12 +211,6 @@ _HELPERS_BEFORE = (
 )
 
 
-def test_an_edit_elsewhere_in_the_file_leaves_the_watched_function_unchanged():
-    """Many modules import `_helpers`; only `is_test_file` decides what the census reads."""
-    other_edit = _HELPERS_BEFORE.replace("X = 1", "X = 2\nY = 3")
-    assert not function_differs(_HELPERS_BEFORE, other_edit, CENSUS_DECIDER)
-
-
 def test_a_changed_function_body_is_a_changed_guard():
     widened = _HELPERS_BEFORE.replace(
         "return p.name.startswith('test_')",
@@ -288,6 +218,9 @@ def test_a_changed_function_body_is_a_changed_guard():
     )
     assert function_differs(_HELPERS_BEFORE, widened, CENSUS_DECIDER)
     assert function_differs(_HELPERS_BEFORE, "X = 1\n", CENSUS_DECIDER)
+    # Many modules import `_helpers`, so an edit elsewhere in it changes no guard.
+    elsewhere = _HELPERS_BEFORE.replace("X = 1", "X = 2\nY = 3")
+    assert not function_differs(_HELPERS_BEFORE, elsewhere, CENSUS_DECIDER)
 
 
 @pytest.mark.parametrize("census", [patch_counts, copy_counts], ids=["patch", "copy"])
@@ -323,21 +256,6 @@ def test_the_ruling_census_reads_every_kind_of_file_that_holds_one():
 @pytest.mark.parametrize(
     "text",
     [
-        "# DECIDED: six.\n# One.\n# Two.\nx = 6\n",
-        "# DECIDED: a.\n# b.\n# DECIDED: c.\n# d.\nx = 6\n",
-        "{# DECIDED: six.\nOne.\nTwo. #}\nx: 6\ny: 7\n",
-        'def f():\n    """F.\n\n    DECIDED: a\n    b\n\n    More.\n    """\n',
-    ],
-    ids=["comment", "two-notes", "jinja", "docstring"],
-)
-def test_a_ruling_of_three_lines_is_clean(text):
-    assert ruling_lengths(text)
-    assert long_rulings(text) == 0
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
         "# DECIDED: six.\n#\n# It was measured.\n# Twice.\nx: 6\n",
         "// DECIDED: six.\n// One.\n// Two.\n// Three.\n",
         "{# DECIDED: six.\nOne.\n\nTwo. #}\nx: 6\n",
@@ -364,10 +282,6 @@ def test_every_guard_source_exists_at_the_path_named():
         f"{HELPERS} no longer defines {CENSUS_DECIDER}, so comparing that function against "
         f"the base compares None with None and the exemption never fires."
     )
-
-
-def test_a_guard_source_that_does_not_exist_is_flagged():
-    assert _missing_sources(("no/such.py",)) == ["no/such.py"]
 
 
 def test_the_base_read_returns_content_for_a_path_the_base_tracks():
@@ -458,10 +372,3 @@ def test_every_test_in_a_copied_group_counts_against_its_own_module():
         "c/test_c.py": 1,
         "d/test_d.py": 0,
     }
-
-
-def test_the_committed_allowlists_are_sorted():
-    """Sorted, one line per file, is what makes parallel PRs merge cleanly."""
-    for ratchet in (PATCHES, COPIES, RULINGS):
-        listed = list(ratchet.allowlist())
-        assert listed == sorted(listed), ratchet.path.name

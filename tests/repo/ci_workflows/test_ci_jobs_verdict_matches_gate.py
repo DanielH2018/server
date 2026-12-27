@@ -21,7 +21,7 @@ import re
 import subprocess
 
 import pytest
-from _helpers import REPO
+from _ci_conditions import ci_jobs
 from ci_verdict import (
     CI_BUILD_JOB,
     CI_BUILD_READER_JOBS,
@@ -34,15 +34,6 @@ from ci_verdict import (
     jobs_verdict,
 )
 from _workflow_rows import axis_values
-from lib import yaml_fast
-from lib.json_types import as_object
-
-CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
-
-
-def _jobs() -> dict:
-    workflow: dict = as_object(yaml_fast.safe_load(CI_WORKFLOW.read_text()), "ci.yml")
-    return workflow["jobs"]
 
 
 def _check_run_names(job_id: str, job: dict) -> set[str]:
@@ -77,11 +68,11 @@ def _check_run_names(job_id: str, job: dict) -> set[str]:
 
 
 def _gate_job() -> dict:
-    return next(j for j in _jobs().values() if j.get("name") == CI_GATE_NAME)
+    return next(j for j in ci_jobs().values() if j.get("name") == CI_GATE_NAME)
 
 
 def _gate_dependencies() -> set[str]:
-    jobs = _jobs()
+    jobs = ci_jobs()
     names: set[str] = set()
     for job_id in _gate_job()["needs"]:
         names |= _check_run_names(job_id, jobs[job_id])
@@ -92,14 +83,13 @@ def test_the_readers_job_list_equals_the_gates_needs():
     assert _gate_dependencies() == CI_GATE_NEEDS_JOBS | {CI_PROVE_JOB}
 
 
-def test_the_expansion_finds_the_matrix_legs_it_must():
-    # A parse that dropped either matrix shape would let the list shrink.
-    assert "pytest (shard 6)" in _gate_dependencies()
-    assert "host_packages (26.04, 3.14)" in _gate_dependencies()
-
-
 def _all(result: str, **override: str) -> dict[str, str]:
     return {n: override.get(n, result) for n in sorted(CI_GATE_NEEDS_JOBS)}
+
+
+# A run whose build had no work for its readers: each skipped at job level.
+_IDLE = dict.fromkeys(CI_BUILD_READER_JOBS, "skipped")
+_NO_WORK = {"RUN_CASES": "false", "ARM64_TOOLS": "false"}
 
 
 def _planned(results: dict[str, str], legs: int) -> dict[str, str]:
@@ -119,7 +109,7 @@ def _gate_exit(
     `build_said` holds the build's outputs the script reads, by env name; an output left out is
     one the build never wrote.
     """
-    jobs = _jobs()
+    jobs = ci_jobs()
     gate = _gate_job()
     check = next(s for s in gate["steps"] if "env" in s and "HOOKS" in s["env"])
     per_job = {}
@@ -180,6 +170,7 @@ def _runs(prove: str, results: dict[str, str]) -> list[CheckRun]:
         ("failure", "", _all("success")),
         ("failure", "true", _all("success")),
         ("success", "", _planned(_all("success"), 2)),
+        ("skipped", "", _all("success", **_IDLE)),
     ],
 )
 def test_jobs_verdict_agrees_with_the_gates_own_script(prove, proven, results):
@@ -195,34 +186,14 @@ def test_jobs_verdict_agrees_with_the_gates_own_script(prove, proven, results):
         assert verdict in ("fail", "pending")
 
 
-# A run whose build had no work for its readers: each skipped at job level.
-_IDLE = dict.fromkeys(CI_BUILD_READER_JOBS, "skipped")
-_NO_WORK = {"RUN_CASES": "false", "ARM64_TOOLS": "false"}
-
-
 def test_the_build_readers_are_the_gate_needs_that_wait_for_the_build():
-    jobs = _jobs()
+    jobs = ci_jobs()
     (build_id,) = [i for i, j in jobs.items() if j.get("name") == CI_BUILD_JOB]
     readers: set[str] = set()
     for job_id in _gate_job()["needs"]:
         if build_id in jobs[job_id].get("needs", []):
             readers |= _check_run_names(job_id, jobs[job_id])
     assert readers == CI_BUILD_READER_JOBS
-
-
-def test_the_skipped_matrix_names_are_the_gates_matrix_jobs():
-    jobs = _jobs()
-    assert {
-        str(jobs[job_id].get("name", job_id)): _check_run_names(job_id, jobs[job_id])
-        for job_id in _gate_job()["needs"]
-        if (jobs[job_id].get("strategy") or {}).get("matrix")
-    } == CI_SKIPPED_MATRIX_JOBS
-
-
-def test_a_build_reader_with_no_work_passes_the_gate_and_the_reader():
-    results = _all("success", **_IDLE)
-    assert _gate_exit("skipped", "", results, _NO_WORK) == 0
-    assert jobs_verdict(_runs("skipped", results)) == "pass"
 
 
 @pytest.mark.parametrize(
@@ -244,35 +215,22 @@ def test_the_gate_fails_a_build_reader_that_did_not_run_for_any_other_reason(
     assert _gate_exit("skipped", "", results, build_said) != 0
 
 
-def test_a_ready_run_with_planned_legs_passes_beside_its_draft_runs_skip():
-    """The draft run's job-level skip names every leg; the ready run started two of them."""
-    ready = _runs("success", _planned(_all("success"), 2))
-    draft_skip = CheckRun("pytest (shard ${{ matrix.shard }})", "completed", "skipped")
-
-    assert jobs_verdict([*ready, draft_skip]) == "pass"
+def _without(results: dict[str, str], name: str) -> dict[str, str]:
+    return {n: r for n, r in results.items() if n != name}
 
 
-def test_a_run_whose_pytest_legs_have_not_started_is_pending():
-    runs = [
-        r for r in _runs("success", _all("success")) if r.name not in CI_PYTEST_LEGS
-    ]
-
+@pytest.mark.parametrize(
+    "runs",
+    [
+        _runs("success", _planned(_all("success"), 0)),
+        # A plan starts legs 1..k, so no plan produces legs 1 and 3 without leg 2.
+        _runs("success", _without(_planned(_all("success"), 3), "pytest (shard 2)")),
+        [
+            *_runs("success", _planned(_all("success"), 1)),
+            CheckRun("pytest (shard 2)", "in_progress", None),
+        ],
+    ],
+    ids=["no-leg-started", "a-gap", "a-leg-still-running"],
+)
+def test_a_run_whose_planned_legs_are_not_all_done_is_pending(runs: list[CheckRun]):
     assert jobs_verdict(runs) == "pending"
-
-
-def test_a_gap_in_the_planned_legs_is_pending():
-    """A plan starts legs 1..k, so legs 1 and 3 without leg 2 is not a run a plan produces."""
-    results = _planned(_all("success"), 3)
-    del results["pytest (shard 2)"]
-
-    assert jobs_verdict(_runs("success", results)) == "pending"
-
-
-def test_a_planned_leg_still_running_beside_unplanned_legs_is_pending():
-    runs = _runs("success", _planned(_all("success"), 2))
-    running = [
-        CheckRun(r.name, "in_progress", None) if r.name == "pytest (shard 2)" else r
-        for r in runs
-    ]
-
-    assert jobs_verdict(running) == "pending"

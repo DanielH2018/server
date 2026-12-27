@@ -17,7 +17,8 @@
   scheduled cron.
 - **Abort valves:** a CI run list that does not name a 40-hex commit dispatches nothing.
   `Persistent=false` keeps a daniel-box that was down at the minute from dispatching at boot.
-  A failed read or dispatch exits 1 once, and the scheduled run is the fallback.
+  A failed read or dispatch runs once more after a minute (`homelab-retry@`), and the scheduled
+  run is the fallback.
 - **Required evidence, every run:** one `status=up dispatched promote for <sha>` line, or a
   `status=down` line naming the read or dispatch that failed, in `journalctl -t
   promote-window-end`, and the dispatched run in `ghread run list --workflow promote.yml`.
@@ -27,6 +28,7 @@
   scheduled run promotes later that day.
 
 ENFORCED: hosts/lib/tests/components/test_promote_window_end_component.py, which renders the
-package and holds the timer to the window's end, and
+package and holds the timer to the window's end,
+hosts/lib/tests/components/test_backprop_component.py, which holds its enable link and page, and
 hosts/tests/repo_crons/test_promote_window_end_dispatch.py, which runs the rendered script
 against a stubbed gh.

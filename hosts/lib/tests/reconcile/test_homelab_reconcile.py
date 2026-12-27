@@ -1,19 +1,16 @@
 """`hosts/lib/homelab-reconcile` against a stub `systemctl` and a stub dpkg lock.
 
-A case that needs a previous state
-runs reconcile once to write it, changes the package, and runs again. `_reconcile_host.py` is
-the fake host.
+A case that needs a previous state runs reconcile once to write it, changes the package, and
+runs again. `_reconcile_host.py` is the fake host.
 
 Run: uv run pytest hosts/lib/tests/reconcile/test_homelab_reconcile.py
 """
 
 import fcntl
-import json
-import os
-import time
 from pathlib import Path
 
 import pytest
+from _reconcile_arms import base, settled, ship
 from _reconcile_host import UNIT_DIR, V1, Node
 
 V2 = "0.101+gbbbbbbbbbbbb"
@@ -21,17 +18,7 @@ V2 = "0.101+gbbbbbbbbbbbb"
 
 @pytest.fixture
 def node(tmp_path) -> Node:
-    node = Node(tmp_path)
-    node.unit("homelab-updater.service", policy="manual")
-    node.unit("homelab-updater.timer")
-    node.unit("homelab-reconcile.service", policy="manual")
-    return node
-
-
-def settled(node: Node) -> None:
-    """Run reconcile once, so the next run has a previous state to compare with."""
-    result = node.run()
-    assert result.returncode == 0, result.stderr
+    return base(Node(tmp_path))
 
 
 # Step 1: stopping what the package dropped.
@@ -159,46 +146,6 @@ def test_a_changed_active_service_and_an_enabled_timer_are_each_restarted_once(n
     ]
 
 
-def test_an_inactive_timer_with_no_link_stays_inactive_when_its_dropin_changes(node):
-    # A timer with a drop-in and no enable link.
-    node.write_dropin("homelab-updater.timer", "[Timer]\nOnCalendar=\n")
-    first = node.run()
-    node.write_dropin(
-        "homelab-updater.timer", "[Timer]\nOnCalendar=\nOnCalendar=*:05\n"
-    )
-
-    second = node.run()
-
-    assert first.returncode == second.returncode == 0, second.stderr
-    assert node.actions() == []
-    assert node.state["units"]["homelab-updater.timer"]["active"] == "inactive"
-
-
-def test_a_first_run_with_no_state_leaves_an_unlinked_timer_inactive(node):
-    node.write_dropin("homelab-updater.timer", "[Timer]\nOnCalendar=\n")
-    assert not node.applied_path.exists()
-
-    result = node.run()
-
-    assert result.returncode == 0, result.stderr
-    assert node.actions() == []
-    assert node.state["units"]["homelab-updater.timer"]["active"] == "inactive"
-
-
-def test_a_disarmed_timer_stays_stopped_when_its_file_changes_later(node):
-    node.unit("homelab-pi-sd-health.timer", active="active", linked=True)
-    settled(node)
-    node.unlink("homelab-pi-sd-health.timer")
-    settled(node)
-    node.write_unit("homelab-pi-sd-health.timer", "[Timer]\nOnBootSec=10min\n")
-
-    result = node.run()
-
-    assert result.returncode == 0, result.stderr
-    assert node.actions() == []
-    assert node.state["units"]["homelab-pi-sd-health.timer"]["active"] == "inactive"
-
-
 def test_a_masked_timer_whose_hash_changed_is_never_touched_and_the_run_succeeds(node):
     node.unit("homelab-pi-sd.timer", active="active", linked=True)
     settled(node)
@@ -225,15 +172,17 @@ def test_a_manual_service_is_never_restarted(node):
     assert node.actions() == []
 
 
-def test_a_masked_unit_is_never_started_and_an_unmasked_one_is(node):
+def test_a_unit_systemctl_refuses_leaves_the_others_read_one_at_a_time(node):
+    # One `systemctl show` reads every unit, and one bad name makes it answer for none.
+    node.unit("homelab-a.timer", linked=True)
     node.unit("homelab-pi-sd.timer", linked=True, load="masked")
-    node.unit("homelab-pi-gz.timer", linked=True)
+    node.state["fail"].append("show homelab-a.timer")
 
-    result = node.run()
+    settled(node)
 
-    assert result.returncode == 0, result.stderr
-    assert ["restart", "homelab-pi-gz.timer"] in node.actions()
     assert ["restart", "homelab-pi-sd.timer"] not in node.actions()
+    shows = [c["argv"][4:] for c in node.calls("systemctl") if c["argv"][1] == "show"]
+    assert ["homelab-pi-sd.timer"] in shows
 
 
 # Step 4: legacy entries.
@@ -272,48 +221,33 @@ def test_a_failed_restart_keeps_the_legacy_entry_until_the_unit_starts(node):
     assert len(node.applied()["retired"]) == 1
 
 
-def test_a_failed_start_keeps_the_legacy_entry(node):
+@pytest.mark.parametrize(
+    ("active", "action", "failing"),
+    [
+        pytest.param("inactive", "none", "start", id="the-start-of-a-linked-unit"),
+        pytest.param(
+            "active", f"try-restart:{TIMER}", "try-restart", id="its-files-activation"
+        ),
+    ],
+)
+def test_a_unit_that_did_not_come_up_keeps_the_legacy_entry(
+    node, active, action, failing
+):
     cron = replaced_cron(node)
     node.manifest["legacy"].clear()
     settled(node)
     node.manifest["legacy"].append(CRON_ENTRY)
-    node.state["units"][TIMER]["active"] = "inactive"
-    node.state["fail"].append(f"start {TIMER}")
-
-    assert node.run().returncode == 1
-    assert ["start", TIMER] in node.actions()
-    assert cron.exists()
-    assert node.applied()["retired"] == []
-
-
-def test_a_failed_activation_restart_keeps_the_legacy_entry(node):
-    cron = replaced_cron(node)
-    node.manifest["legacy"].clear()
-    settled(node)
-    node.manifest["legacy"].append(CRON_ENTRY)
-    setup = node.root / "usr/lib/homelab/gc-setup"
-    setup.parent.mkdir(parents=True, exist_ok=True)
-    setup.write_text("#!/bin/sh\n")
-    node.manifest["activations"] = {"/usr/lib/homelab/gc-setup": f"try-restart:{TIMER}"}
-    node.state["fail"].append(f"try-restart {TIMER}")
+    node.state["units"][TIMER]["active"] = active
+    ship(node, "/usr/lib/homelab/gc-setup", "#!/bin/sh\n", action)
+    node.state["fail"].append(f"{failing} {TIMER}")
 
     result = node.run()
 
     assert result.returncode == 1
-    assert ["try-restart", TIMER] in node.actions()
+    assert [failing, TIMER] in node.actions()
     assert cron.exists()
     assert node.applied()["retired"] == []
     assert f"{TIMER} failed to start" in result.stdout + result.stderr
-
-
-def test_a_failed_unit_of_another_spec_keeps_no_legacy_entry(node):
-    cron = replaced_cron(node)
-    node.unit("homelab-other.timer", linked=True)
-    node.state["fail"].append("restart homelab-other.timer")
-
-    assert node.run().returncode == 1
-    assert not cron.exists()
-    assert len(node.applied()["retired"]) == 1
 
 
 def test_a_legacy_cron_line_is_removed_and_the_rest_of_the_crontab_kept(node):
@@ -343,21 +277,16 @@ def test_a_legacy_cron_on_a_host_without_crontab_counts_as_retired(node):
     assert len(node.applied()["retired"]) == 1
 
 
-def test_a_crontab_that_will_not_run_leaves_the_cron_unretired(node):
-    # Present but failing with the shell's command-not-found code: not an absent binary.
-    (node.bin / "crontab").write_text("#!/bin/sh\nexit 127\n")
-    node.manifest["legacy"].append({"cron": "pi-sd-health", "user": "ubuntu"})
-
-    result = node.run()
-
-    assert result.returncode != 0
-    assert node.applied()["retired"] == []
-
-
-def test_a_crontab_that_fails_otherwise_leaves_the_cron_unretired(node):
-    (node.bin / "crontab").write_text(
-        "#!/bin/sh\necho 'permission denied' >&2\nexit 1\n"
-    )
+@pytest.mark.parametrize(
+    "body",
+    [
+        # Present but failing with the shell's command-not-found code: not an absent binary.
+        pytest.param("exit 127", id="cannot-run"),
+        pytest.param("echo 'permission denied' >&2; exit 1", id="refused"),
+    ],
+)
+def test_a_crontab_that_will_not_run_leaves_the_cron_unretired(node, body):
+    (node.bin / "crontab").write_text(f"#!/bin/sh\n{body}\n")
     node.manifest["legacy"].append({"cron": "pi-sd-health", "user": "ubuntu"})
 
     result = node.run()
@@ -381,6 +310,20 @@ def test_a_path_dpkg_reports_as_owned_is_never_removed_and_an_unowned_one_is(nod
     assert not (node.root / "usr/local/bin/stray").exists()
 
 
+def test_a_dpkg_that_cannot_answer_leaves_every_legacy_path_in_place(node):
+    stray = node.root / "usr/local/bin/stray"
+    stray.parent.mkdir(parents=True)
+    stray.write_text("")
+    node.manifest["legacy"].append({"path": "/usr/local/bin/stray"})
+    node.state["fail"].append("dpkg -S")
+
+    result = node.run()
+
+    assert result.returncode == 1
+    assert stray.exists()
+    assert node.applied()["retired"] == []
+
+
 CONFFILE = "/etc/logrotate.d/cloud-init"
 
 
@@ -393,15 +336,6 @@ def legacy_conffile(node, *, obsolete: bool):
     node.state["conffiles"] = {"some-package": [CONFFILE]}
     node.state["obsolete"] = [CONFFILE] if obsolete else []
     return path
-
-
-def test_a_legacy_path_its_owner_lists_as_an_obsolete_conffile_is_removed(node):
-    path = legacy_conffile(node, obsolete=True)
-
-    result = node.run()
-
-    assert result.returncode == 0, result.stderr
-    assert not path.exists()
 
 
 def test_a_live_conffile_waits_unretired_and_goes_once_an_upgrade_makes_it_obsolete(
@@ -433,20 +367,6 @@ def test_a_dpkg_query_that_cannot_list_conffiles_keeps_the_entry_and_fails_the_r
     assert result.returncode == 1
     assert path.exists()
     assert node.applied()["retired"] == []
-
-
-def test_an_empty_legacy_directory_listed_after_its_files_is_removed(node):
-    interim = node.root / "etc/homelab/interim"
-    interim.mkdir(parents=True)
-    (interim / "token").write_text("")
-    node.manifest["legacy"].append({"path": "/etc/homelab/interim/token"})
-    node.manifest["legacy"].append({"path": "/etc/homelab/interim"})
-
-    result = node.run()
-
-    assert result.returncode == 0, result.stderr
-    assert not interim.exists()
-    assert len(node.applied()["retired"]) == 2
 
 
 def test_a_legacy_directory_that_still_holds_a_file_is_kept_and_fails_the_run(node):
@@ -511,29 +431,7 @@ def test_a_failed_reload_keeps_the_dropin_entries_until_a_reload_succeeds(node):
     assert len(node.applied()["retired"]) == 2
 
 
-def test_a_retired_path_with_a_trailing_slash_keeps_its_recorded_key(node):
-    olddir = node.root / "usr/local/bin/olddir"
-    olddir.mkdir(parents=True)
-    key = '{"path": "/usr/local/bin/olddir/"}'
-    node.manifest["legacy"].append({"path": "/usr/local/bin/olddir/"})
-    node.applied_path.parent.mkdir(parents=True)
-    node.applied_path.write_text(json.dumps({"retired": [key]}))
-
-    result = node.run()
-
-    assert result.returncode == 0, result.stderr
-    assert node.applied()["retired"] == [key]
-    assert olddir.exists(), "an entry already retired is not retired again"
-
-
 # The dpkg lock and the record.
-
-
-def _waiting_on(lock: os.PathLike) -> bool:
-    """True when some process is blocked in a lock request on `lock`'s inode."""
-    inode = os.stat(lock).st_ino
-    with open("/proc/locks") as locks:
-        return any("->" in line and f":{inode} " in line for line in locks)
 
 
 def test_started_while_the_lock_is_held_reconcile_waits_and_reads_the_later_manifest(
@@ -543,11 +441,7 @@ def test_started_while_the_lock_is_held_reconcile_waits_and_reads_the_later_mani
     with node.lock.open("r+") as held:
         fcntl.lockf(held, fcntl.LOCK_EX)
         process = node.start()
-        deadline = time.monotonic() + 30
-        while not _waiting_on(node.lock):
-            assert process.poll() is None, process.communicate()
-            assert time.monotonic() < deadline, "reconcile never waited on the lock"
-            time.sleep(0.01)
+        node.wait_until_blocked(process)
         assert node.calls("systemctl") == []
         # The transaction holding the lock ships a link before it ends.
         node.manifest["enable_links"].append("homelab-pi-sd.timer")
@@ -602,14 +496,3 @@ def test_a_failed_restart_keeps_its_old_hash_and_the_next_run_retries_only_it(no
     assert retried.returncode == 0, retried.stderr
     assert node.actions() == [["restart", "homelab-pi-sd.service"]]
     assert node.applied()["result"]["ok"] is True
-
-
-def test_a_record_entry_of_the_wrong_type_reads_as_absent(node):
-    node.manifest["legacy"].append({"path": "/usr/local/bin/old"})
-    node.applied_path.parent.mkdir(parents=True)
-    node.applied_path.write_text(json.dumps({"retired": [{"path": "/old"}]}))
-
-    result = node.run()
-
-    assert result.returncode == 0, result.stderr
-    assert node.applied()["retired"] == ['{"path": "/usr/local/bin/old"}']

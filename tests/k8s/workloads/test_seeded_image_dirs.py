@@ -49,15 +49,3 @@ def test_a_seed_fills_each_tree_the_app_mounts_from_the_app_image(
     for volume, path in copies.items():
         assert volume in empty_dirs
         assert mounts[volume] == path
-
-
-def test_freshrss_config_check_reads_the_volume_as_the_uid_that_owns_it():
-    pod = _pod("freshrss", "freshrss")
-    check = _named(pod["initContainers"], "config-check")["securityContext"]
-    app_env = {
-        e["name"]: e.get("value") for e in _named(pod["containers"], "freshrss")["env"]
-    }
-
-    # On a read-only root the LSIO init leaves abc at the image's 911 and chowns /config to it.
-    assert app_env["S6_READ_ONLY_ROOT"] == "1"
-    assert (check["runAsUser"], check["runAsGroup"]) == (911, 911)

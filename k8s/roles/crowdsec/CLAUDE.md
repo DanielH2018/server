@@ -242,7 +242,7 @@ operator split the job in two:
   Reachable tile owns that fault
   (`k8s/roles/crowdsec/tests/test_home_allowlist.py::test_an_unreachable_wan_is_a_skip_not_a_fault`).
 - **Two distinct global /64s fail the IPv6 lookup** rather than pick one
-  (`k8s/roles/crowdsec/tests/test_home_ips_discover.py::test_two_distinct_prefixes_fail_the_lookup_rather_than_pick_one`).
+  (`k8s/roles/crowdsec/tests/test_home_ips_discover.py::test_a_failed_ipv6_lookup_writes_its_error_and_leaves_the_stored_prefix`).
   daniel-server held
   one /64 on 2026-10-18, mixing /64 SLAAC and /128 DHCPv6 addresses inside it. A second /64
   appearing on daniel-box reads as a DOWN naming the count.
@@ -312,9 +312,8 @@ upstream's `docker_start.sh`. They copy the staged config into `/etc/crowdsec` a
 into `/var/lib/crowdsec/data`, download the hub's newer ones there, and edit YAML with `yq -i`,
 which writes its temp file to `/tmp`.
 Each of these containers therefore needs an emptyDir at `/etc/crowdsec` and at `/tmp`, and
-the `crowdsec-entrypoint-write-paths-are-emptydirs` row holds all three workloads
-(`tests/k8s/rendered_properties/_read_only_path_property_rows.py:CROWDSEC_ENTRYPOINTS`,
-`tests/k8s/rendered_properties/_read_only_path_property_rows.py:CROWDSEC_WRITABLE_PATHS`).
+the `read-only-write-paths-are-emptydirs` row holds all three workloads
+(`tests/k8s/rendered_properties/_read_only_path_property_rows.py:WRITABLE_PATHS`).
 
 One write still targets the image root. A Go panic writes its crash file through the
 `/var/lib/crowdsec/data/trace` link into the image's `/staging`, and that write fails. The

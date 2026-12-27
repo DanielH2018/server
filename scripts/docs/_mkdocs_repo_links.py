@@ -35,7 +35,8 @@ both halves of the mapping, so an anchor cannot be emitted without a link that r
 the other way round.
 
 `mkdocs build --strict` does NOT validate what this emits: mkdocs checks markdown links while
-rendering, and `on_page_content` runs after that. `test_mkdocs_repo_links.py` is the gate.
+rendering, and `on_page_content` runs after that. `test_mkdocs_repo_links.py` checks
+the anchors, and no test checks the links.
 """
 
 import html

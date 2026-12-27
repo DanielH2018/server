@@ -28,9 +28,16 @@ exiting 0, when either is Forbidden. A verb or resource this module does not kno
 new script shape extends the tables here rather than passing unread.
 """
 
+import importlib
 import re
-from collections.abc import Sequence
 import shlex
+from collections.abc import Callable, Sequence
+from types import ModuleType
+
+from _helpers import K8S_ROLES
+from _k8s_render import render_role_template
+from lib import yaml_fast
+from lib.json_types import as_object
 
 ALL_NAMESPACES = "*"
 
@@ -412,3 +419,27 @@ def missing(needs: set[tuple], granted: list[tuple]) -> list[tuple]:
             )
         gaps.append(need)
     return sorted(gaps, key=lambda n: tuple(str(x) for x in n))
+
+
+def role_docs(role: str, file: str) -> list[dict]:
+    """The objects `role`'s rendered `file` holds."""
+    text = render_role_template(role, file)
+    return [as_object(doc, file) for doc in yaml_fast.safe_load_all(text) if doc]
+
+
+def role_script(monkeypatch, role: str, module: str) -> ModuleType:
+    """The module `module` that `role` ships in its files/."""
+    monkeypatch.syspath_prepend(str(K8S_ROLES / role / "files"))
+    return importlib.import_module(module)
+
+
+def recorder(client, reply: Callable[[str, str], tuple], *init: object):
+    """A script's API client that answers from `reply`, and the `(method, path)` calls it got."""
+    calls: list[tuple[str, str]] = []
+
+    class Recorder(client):
+        def call(self, method: str, path: str, *_args, **_kwargs) -> tuple:
+            calls.append((method, path))
+            return reply(method, path)
+
+    return Recorder(*(init or ("https://api", "token"))), calls

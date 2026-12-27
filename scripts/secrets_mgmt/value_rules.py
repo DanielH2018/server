@@ -32,8 +32,7 @@ _SUBSTITUTION_FORBIDS = (
     ("the run `{{`", lambda v: "{{" in v),
 )
 
-# Held equal to the hashing block in authelia's configuration.yml.j2 by
-# test_authelia_argon2_parameters_agree.py.
+# The hashing block in authelia's configuration.yml.j2 states the same parameters.
 ARGON2_PARAMETERS = {"memory": 65536, "iterations": 3, "parallelism": 4}
 
 # A 16-byte salt is 22 base64 characters and a 32-byte key 43.

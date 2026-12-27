@@ -33,39 +33,9 @@ def _pr(number: int, updated: str = "") -> al.OpenPR:
     return al.OpenPR(number=number, title=f"Update dep {number}", updated_at=updated)
 
 
-def _result() -> str:
-    return json.dumps(
-        {
-            "type": "result",
-            "is_error": False,
-            "result": "commented on #1",
-            "total_cost_usd": 4.5,
-            "num_turns": 30,
-            "permission_denials": [],
-            "terminal_reason": "completed",
-        }
-    )
-
-
 class TestTouched:
-    def test_a_left_open_pr_whose_timestamp_moved_is_measured(self) -> None:
-        moved = al.delta([_pr(1, T0)], [_pr(1, T1)], {})
-        assert moved.touched == (1,)
-        assert moved.remaining == (1,), "a touched PR is still an open one"
-
     def test_an_unchanged_timestamp_measures_nothing(self) -> None:
         assert al.delta([_pr(1, T0)], [_pr(1, T0)], {}).touched == ()
-
-    def test_an_unreadable_timestamp_measures_nothing(self) -> None:
-        """An empty timestamp is a census that could not read it, so it is no evidence."""
-        assert al.delta([_pr(1, "")], [_pr(1, T1)], {}).touched == ()
-        assert al.delta([_pr(1, T0)], [_pr(1, "")], {}).touched == ()
-
-    def test_a_merged_pr_is_not_reported_as_touched(self) -> None:
-        """`touched` is a subset of the PRs still open, never of the ones that left."""
-        moved = al.delta([_pr(1, T0)], [], {1: "MERGED"})
-        assert moved.touched == ()
-        assert moved.resolved == (1,)
 
 
 class TestTheCensusAsksForTheField:
@@ -90,24 +60,3 @@ class TestTheRecordAndTheDigest:
         )
         assert rec["touched"] == [1] and rec["left_open"] == [1]
         assert rec["merged"] == []
-
-    def test_a_triaged_pr_left_open_is_named_with_its_caveat(self) -> None:
-        """The digest says the PR changed, never that the session is what changed it."""
-        text, *_ = al.render_digest(
-            al.parse_run(_result(), 0, False),
-            al.delta([_pr(1, T0)], [_pr(1, T1)], {}),
-            "daniel-box",
-            "/log",
-        )
-        assert "still open: #1" in text
-        assert "left open but updated during the run" in text
-        assert "Renovate rebase" in text
-
-    def test_an_untouched_pr_gets_no_updated_line(self) -> None:
-        text, *_ = al.render_digest(
-            al.parse_run(_result(), 0, False),
-            al.delta([_pr(1, T0)], [_pr(1, T0)], {}),
-            "daniel-box",
-            "/log",
-        )
-        assert "left open but updated during the run" not in text

@@ -77,12 +77,13 @@ It shows a write's answer in words: the daemon's own sentence, or
 `refused (<status>): <reason>` in red
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_write_answer_reads_as_words_not_a_status_and_json_is_clean`).
 A request that fails before an answer arrives, as when the network drops, shows
-`no answer: <error>` in the same red. The message does not say the action failed, because the
+`no answer: <error>` in the same red
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_polling.py::test_a_signed_out_write_never_reads_as_done_is_flagged`).
+The message does not say the action failed, because the
 daemon may have carried it out before the connection dropped. The page then refreshes, and
-does not send the write again
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_write_whose_request_fails_shows_the_error_in_red_and_is_not_retried_is_flagged`).
+does not send the write again.
 
-The page has no `land` button, by operator ruling; `docs/deploy/landing/landing-architecture.md` has the history.
+The page has no `land` button, by operator ruling; `docs/archive/landing-architecture-plan.md` has the history.
 
 ## Seeing a page change before a merge
 
@@ -119,20 +120,19 @@ What a failed or late read may say:
 - A read that exits with a usage line is a lagging checkout, not a failure; the shared mapping
   `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_reads.py:UsageErrors` owns it (*Landing queue*).
 - A key added to the status read is absent until `homelab-checkout-sync` pulls the code that
-  prints it. While absent it reads as the value that keeps every flag on (*Landing queue*,
-  `hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_status_from_a_checkout_older_than_the_daemon_reads_and_keeps_every_flag_is_clean`).
+  prints it. While absent it reads as the value that keeps every flag on (*Landing queue*).
 
 What clears a flag (*Needs attention*):
 
 - `prod` holding the merge commit clears only a landing whose one open action was the promotion of
   a green commit. It never clears a failed soak, because `prod` holds that commit from the moment
   the soak fails
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes_soak.py::test_a_merged_failed_soak_keeps_its_flag_until_last_good_passes_its_merge_is_flagged`),
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes_properties.py::test_a_failed_soak_clears_only_once_last_good_passes_its_merge_with_no_hold`),
   and never an `unhealthy` landing
   (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_pr_that_came_up_unhealthy_keeps_its_flag_though_prod_holds_it_is_flagged`).
 - Compare `prod` with the landing's own times, never with zero lag. `prod` trails master after every
   merge, so a rule that waits for no lag flags every older row again at each merge
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merge_awaiting_its_own_promotion_does_not_reflag_an_older_change_is_clean`).
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_closed_pr_and_a_merged_one_prod_holds_need_nothing_is_clean`).
 - A dismissal is keyed to one landing, never to its PR, so a later landing shows its flag
   (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_later_landing_of_the_same_pr_shows_its_flag_again_is_flagged`).
   A failed or partial read drops no dismissal, and an unreadable store keeps every flag.
@@ -142,8 +142,8 @@ The page's layout (*Landing queue*):
 - A section added to the page sits inside a `section.panel`, or it draws unstyled.
 - A phone has no hover and hides the table's header. Write a tooltip's text where a phone shows it,
   and give a cell its header's words in `data-l`.
-- `test_deploy_ui_page_js.py` skips where node is absent, and `test_deploy_ui_page_phone.py` where no
-  Chrome is installed. Read a skip as untested.
+- `test_deploy_ui_page_js.py` skips where node is absent. Read a skip as untested. No test lays the
+  page out, so look at a layout change at a phone width.
 
 Game servers and the request log:
 
@@ -162,6 +162,6 @@ daemon. Keep them here rather than reading the `host-lib` component's copies in
 changes, and daniel-server lists `host-lib` with no deploy-ui. The open-PR table's CI
 column is `hosts/lib/ci_verdict.py:checks_verdict` over each PR's status rollup, or `none` for
 a PR with no check other than passed commit statuses, such as the one `land.sh` posts before CI starts
-(`hosts/components/deploy-ui/tests/test_deploy_ui_reads.py::test_parse_prs_landing_attempt_status_alone_is_no_ci_is_flagged`).
+(`hosts/lib/tests/host_lib/test_ci_verdict_properties.py::test_a_passed_commit_status_never_moves_the_checks_verdict`).
 To verify, run
 `curl -s http://<daniel-box server_ip>:<deploy_ui_port>/api/inflight` from the box.

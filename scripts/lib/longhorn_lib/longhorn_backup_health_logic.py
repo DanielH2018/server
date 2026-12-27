@@ -163,8 +163,6 @@ class TierResult:
         self.uncovered: list[str] = []
         self.checked = 0
         self.suppressed = 0
-        self.graced = 0
-        self.graced_vols: list[str] = []
         self.graced_new = 0
         self.graced_new_vols: list[str] = []
         self.graced_seeded = 0
@@ -230,8 +228,6 @@ def check_tier(
             if not has_copy:
                 grace_ends_s = min(grace_ends_s, joined_s + NO_COPY_GRACE_S)
             if joined_s > 0 and first_run_s > 0 and now_s < grace_ends_s:
-                result.graced += 1
-                result.graced_vols.append(claim)
                 if has_copy:
                     result.graced_seeded += 1
                     result.graced_seeded_vols.append(claim)

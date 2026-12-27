@@ -4,6 +4,7 @@ Description=Fixture unit whose start fails
 
 [Service]
 Type=oneshot
+X-HomelabRerun=yes
 RemainAfterExit=yes
 ExecStart=/usr/bin/false
 

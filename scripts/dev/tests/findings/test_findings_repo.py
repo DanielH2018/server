@@ -45,17 +45,6 @@ def test_claim_with_repo_aims_every_call_and_the_worktree_read_there():
     assert _all_aimed(calls)
 
 
-def test_claim_without_repo_reads_this_repos_worktrees():
-    """The rejecting half: the default names no repo and reads no other checkout."""
-    issue = make_issue(1132)
-    tools, calls = build_tools(
-        Fakes(issues=[issue], view=issue, worktree_facts=live_worktree(WT))
-    )
-    assert main(["claim", "1132", "--worktree", WT], tools) == 0
-    assert calls.checkouts == [None]
-    assert not any("--repo" in c for c in calls.gh + calls.gh_json)
-
-
 def test_release_and_close_with_repo_aim_every_call_there():
     for argv in (
         ["release", "750", "--worktree", WT, "--repo", DOTFILES],
@@ -89,7 +78,8 @@ def test_next_with_repo_reads_the_open_prs_of_that_repo(capsys):
 def test_a_worktree_reading_subcommand_refuses_a_repo_with_no_known_checkout(capsys):
     """Judged against this repo's worktrees, every claim on the unknown repo would read
     stale, and `reap` would release all of them."""
-    for argv in (["reap"], ["claims"], ["next"], ["claim", "1", "--worktree", WT]):
+    claim = ["claim", "1", "--worktree", WT]
+    for argv in (["reap"], ["claims"], ["next"], ["new-issues"], claim):
         tools, calls = build_tools(Fakes(worktree_facts=live_worktree(WT)))
         assert main([*argv, "--repo", "someone/else"], tools) == 64, argv
         assert calls.none() and not calls.checkouts

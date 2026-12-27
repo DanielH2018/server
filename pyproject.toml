@@ -88,7 +88,8 @@ local = [
 ]
 # Tools only prek hooks and hand-run commands call, never a test. The CI jobs that run no lint
 # hook set UV_NO_GROUP=lint, so a lint tool's install (actionlint-py downloads its binary from
-# GitHub releases) cannot fail them. tests/repo/ci_workflows/test_ci_lint_group.py holds both halves.
+# GitHub releases) cannot fail them. tests/repo/ci_workflows/test_ci_lint_group.py holds
+# the tools to this group and those jobs to the variable.
 lint = [
   "ruff>=0.16",                     # first-party Python lint gate (prek hook); pinned via uv.lock.
   # The floor is the version the [tool.ruff] `*.md` exclusion was written against.
@@ -425,22 +426,28 @@ ignore_names = [
   # The names of `lib/repo_paths.py` that a render or a reader looks up in a role's builder.py.
   "deferred", "NO_RESTART", "OMITTED_DEFAULTS", "OUTSIDE_SECRETS", "PRUNE_LABEL", "ROLLOUT_TIMEOUT",
   # Hooks and handlers a framework calls by name.
-  "do_*", "on_config", "on_files", "on_page_content", "pytest_*", "_missing_",
+  "do_*", "on_config", "on_files", "on_page_content", "on_page_markdown", "pytest_*", "_missing_",
   # A Hypothesis state machine's TestCase, which pytest collects by name.
   "TestClaimLifecycle", "TestFanLoop", "TestHeldStore",
+  # The method that TestCase runs after each example.
+  "teardown",
   # Enum members of a Kubernetes or Longhorn field's legal values, reached by value
   # through the enum's constructor, so a known state never reads as UNKNOWN.
   "FALSE", "CREATING", "ATTACHING", "DETACHING", "DELETING",
+  # `session.kind` values that a unit or a settings overlay writes as text.
+  "REMOTE_CONTROL", "TRIAGE",
   # Class attributes a stdlib base class or jinja2.Environment reads.
   "server_version", "protocol_version", "daemon_threads", "keep_trailing_newline",
   # The `sys` flag the interpreter reads before it writes a .pyc.
   "dont_write_bytecode",
+  # `host_fixtures.VARIANTS`, read by the script `host_packages.py:_RENDER_FIXTURES` holds as text.
+  "VARIANTS",
   # The importlib.abc.InspectLoader override whose exec_module runs the code it returns.
   "get_code",
   # A BaseHTTPRequestHandler override and the attribute its log methods read.
   "log_request", "log_message", "client_address",
-  # deploy-ui's App methods its WRITES table names as a string.
-  "cancel", "game_action",
+  # deploy-ui's App methods its READS and WRITES tables name as a string.
+  "cancel", "game_action", "game_servers",
   # The option pytest-xdist reads for the run's id.
   "testrunuid",
   # Parameter of a yaml Dumper override, kept for the base signature.
@@ -487,10 +494,10 @@ ignore_names = [
   # vulture does not read.
   "refresh_pending", "last_heartbeat",
   # Guard libraries: a guard under a tests/ directory is the designed caller.
-  # citations.py: FORMS is the grammar .claude/rules/facts.md cites; the rest feed
-  # test_documented_paths_exist.py, test_census_rows_text.py, test_failure_class_detectors.py.
-  "FORMS", "node_citations", "line_numbered_citations", "guard_path_citations",
-  "macro_citations", "heading_pointers", "names_a_part",
+  # citations.py: the guards that read a citation out of a line of prose.
+  # test_documented_paths_exist.py.
+  "node_citations", "line_numbered_citations", "guard_path_citations",
+  "heading_pointers", "names_a_part",
   # invocation_sites.py: the sources test_invoker_paths_resolve.py walks.
   "prek_hook_entries", "workflow_run_steps", "systemd_exec_lines", "claude_settings_entries",
   # systemd_timer.py: test_renderer_host_update_limits.py, test_updater_package.py.
@@ -507,8 +514,6 @@ ignore_names = [
   "off_the_list",
   # bundle.py: the census that every shared kind has a footprint rule.
   "rules_missing",
-  # host_package.py: the homelab-tools check in test_renderer_host_tools.py.
-  "installed_paths",
   # restart.py: the rendered-tree restart censuses under scripts/renderer/tests/.
   "any_pod_template",
   # land_lib/options.py: the deploy-tools conftest clears each knob before every test.
@@ -548,7 +553,7 @@ exclude = [
   "k8s/roles/karakeep/files/karakeep-time-tagger.py",
 ]
 # Without this list pyright reports reportMissingImports for first-party modules that resolve at
-# runtime. test_pyright_config_covers_the_repo.py holds it and `include` to the tree.
+# runtime. test_pyright_config_covers_the_repo.py holds `include` to the tree.
 extraPaths = [
   "tests",
   "hosts/components/worktree-holders/files",
@@ -622,6 +627,7 @@ extraPaths = [
   "scripts/lib/tests/script_census",
   "scripts/renderer/tests/bundle",
   "scripts/renderer/tests/host",
+  "scripts/validate/tests/alerts",
   "scripts/secrets_mgmt/tests",
   "scripts/tests",
   "scripts/validate/tests/host_cases",

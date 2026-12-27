@@ -10,7 +10,7 @@ false`), so it is named and skipped: a blank target is never `available`, and fa
 would make a deliberate containment read as a failed deploy. A list with no target named
 `default` fails, because an empty or partial list must not pass. A target that carries the
 reconcile-disabled annotation fails and is named, because a break-glass is in force and Flux is
-not enforcing the target (ADR-0007, second amendment).
+not enforcing the target (ADR-0007, *Consequences*).
 
 Pure functions take the parsed `.items`; `run_backup_target_health` reads them. Every message
 here names a RESOLVED object, so none carries a `detach_notify` skip marker (health.py, *what

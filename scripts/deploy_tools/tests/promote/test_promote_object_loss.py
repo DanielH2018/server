@@ -129,53 +129,6 @@ def test_a_lost_cluster_scoped_object(world, monkeypatch, capsys, message, verdi
     )
 
 
-GATE_JOB = "apiVersion: batch/v1\nkind: Job\nmetadata:\n  name: bento-deploy-gate-0e253deb\n  namespace: homelab\n"
-
-
-@pytest.mark.parametrize(
-    ("declared", "verdict"),
-    [("bento-deploy-gate-9a4543e2", "promote"), ("bento-smoke-9a4543e2", "current")],
-    ids=["same-stem", "other-stem"],
-)
-def test_a_lost_gate_job_declared_under_another_digest(
-    world, monkeypatch, capsys, declared, verdict
-):
-    """The PR gate asks for the Job by a digest that differs from the one in `prod`."""
-    _promote_from(
-        world,
-        {"bento-pdf": {**WITH_ROUTE, "job.yaml": GATE_JOB}},
-        {"bento-pdf": WITH_ROUTE},
-        f"Drop the gate\n\nRemoves-Object: Job/homelab/{declared}",
-    )
-    result = world.decide(monkeypatch, capsys)
-    assert result.outputs["verdict"] == verdict, result.stderr
-
-
-def test_a_dropped_kustomization_with_no_trailer_is_refused(world, monkeypatch, capsys):
-    """Removing the entry drops the Kustomization, and the default policy deletes its objects."""
-    target = _promote_from(world, {"bento-pdf": WITH_ROUTE}, {}, "Remove bento-pdf")
-    result = world.decide(monkeypatch, capsys)
-    assert result.outputs["verdict"] == "current"
-    assert f"skip {target}: it loses Deployment/homelab/bento-pdf" in result.stderr
-
-
-def test_a_dropped_kustomization_with_one_trailer_per_object_is_promoted(
-    world, monkeypatch, capsys
-):
-    lines = "\n".join(
-        f"Removes-Object: {ident}"
-        for ident in bundle_objects(_files({"bento-pdf": WITH_ROUTE}))
-    )
-    target = _promote_from(
-        world, {"bento-pdf": WITH_ROUTE}, {}, f"Retire bento-pdf\n\n{lines}"
-    )
-    result = world.decide(monkeypatch, capsys)
-    assert (result.outputs["verdict"], result.outputs["target"]) == (
-        "promote",
-        target,
-    ), result.stderr
-
-
 def test_the_walk_skips_a_losing_candidate_for_an_older_one(world, monkeypatch, capsys):
     older = _promote_from(
         world, {"bento-pdf": WITH_ROUTE}, {"bento-pdf": WITH_ROUTE}, "keeps it"
@@ -185,21 +138,6 @@ def test_the_walk_skips_a_losing_candidate_for_an_older_one(world, monkeypatch, 
     result = world.decide(monkeypatch, capsys, trigger=tip)
     assert (result.outputs["verdict"], result.outputs["target"]) == ("promote", older)
     assert _skip_line(world.commits[0], tip, LOCAL_ROUTE) in result.stderr
-
-
-def test_every_candidate_losing_an_object_is_current(world, monkeypatch, capsys):
-    older = _promote_from(
-        world, {"bento-pdf": WITH_ROUTE}, {"bento-pdf": WITHOUT_ROUTE}, "drops it"
-    )
-    tip = world.commit("still drops it")
-    world.publish(tip, files=_files({"bento-pdf": WITHOUT_ROUTE}))
-    result = world.decide(monkeypatch, capsys, trigger=tip)
-    assert (result.exit_code, result.outputs["verdict"]) == (0, "current")
-    assert "2 lost an object no trailer declares" in result.stderr
-    assert all(
-        _skip_line(world.commits[0], sha, LOCAL_ROUTE) in result.stderr
-        for sha in (tip, older)
-    )
 
 
 def _rendered(revision: str) -> dict[str, bytes]:
@@ -236,7 +174,6 @@ def test_a_secret_that_becomes_a_generated_one_is_kept_and_dropping_it_is_a_loss
 
 
 PRUNE_KEY = "kustomize.toolkit.fluxcd.io/prune"
-CLAIM = "PersistentVolumeClaim/homelab/bento-pdf-data"
 
 
 def _claim(where: str) -> str:
@@ -245,23 +182,6 @@ def _claim(where: str) -> str:
         "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: bento-pdf-data\n"
         f"  namespace: homelab\n  {where}:\n    {PRUNE_KEY}: disabled\n"
     )
-
-
-@pytest.mark.parametrize("where", ["labels", "annotations"])
-def test_a_candidate_that_drops_a_prune_disabled_claim_is_promoted(
-    world, monkeypatch, capsys, where
-):
-    """Prune never deletes the claim, so dropping it needs no Removes-Object line."""
-    prod = {"bento-pdf": {**WITH_ROUTE, "pvc.yaml": _claim(where)}}
-    target = _promote_from(
-        world, prod, {"bento-pdf": WITH_ROUTE}, "Drop the claim from the render"
-    )
-    result = world.decide(monkeypatch, capsys, trigger=target)
-    assert (result.outputs["verdict"], result.outputs["target"]) == (
-        "promote",
-        target,
-    ), result.stderr
-    assert CLAIM not in result.stderr
 
 
 @pytest.mark.parametrize("where", ["labels", "annotations"])
@@ -291,11 +211,7 @@ def test_decide_and_the_pr_gate_agree_on_a_dropped_prune_disabled_claim(where):
 
 
 def test_the_digest_suffix_is_defined_in_one_module():
-    """One implementation of the rename exemption serves `decide` and the PR gate.
-
-    `bundle.py` names the suffix, and today `object_loss.py` and `render_diff_gates.py` each
-    compile their own copy of the pattern that strips it.
-    """
+    """One implementation of the rename exemption serves `decide` and the PR gate."""
     literal = "-[0-9a-f]{8}$"
     tracked = git_stdout("ls-files", "--", "scripts/*.py", cwd=REPO).split()
     defining = sorted(

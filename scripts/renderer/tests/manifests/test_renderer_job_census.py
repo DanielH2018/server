@@ -1,10 +1,8 @@
 """D5.1a3's Job census, over fixture Jobs of each kind and over the live publish bundle.
 
 Each red fixture is a compliant Job with one rule broken, and the test asserts that exactly
-that row fires, so a row that silently stopped matching fails its own pair. The live bundle
-renders every published tag, the way the render job does, with a fixture cluster file. It
-holds no Job until D5.2a renders the first snapshot Job, so the live test also asserts which
-directories the census read: a walk that reached nothing would otherwise pass.
+that row fires, so a row that silently stopped matching fails its own pair. The live test also
+asserts which directories the census read: a walk that reached nothing would otherwise pass.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_job_census.py
 """
@@ -23,8 +21,6 @@ from _job_census import (
 )
 
 from deploy_tools.bundle_census import published_tags
-from lib.import_closure import closure
-from renderer.renderer_lib import soak
 from renderer.renderer_lib.bundle import SHARED_KINDS
 from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
 
@@ -36,11 +32,19 @@ THIS_TEST = (
 DIRECTORY = {
     "snapshot": "sonarr-snapshot",
     "prepull": "sonarr-prepull",
+    "precheck": "sonarr-precheck",
     "soak": "soak",
     "verify": "sonarr-verify",
     "mutation": "sonarr-verify",
 }
-BACKOFF = {"snapshot": 1, "prepull": 3, "soak": 0, "verify": 0, "mutation": 2}
+BACKOFF = {
+    "snapshot": 1,
+    "prepull": 3,
+    "precheck": 0,
+    "soak": 0,
+    "verify": 0,
+    "mutation": 2,
+}
 THROUGH_HELPER = (
     "import json\nimport re\n\nfrom flux_job_connect import Request, open_url\n\n"
     "request = Request('http://sonarr.media.svc:8989/ping')\n"
@@ -117,57 +121,77 @@ def _rows(bundle: dict) -> set[str]:
     return {line.split(":", 1)[0] for line in problems(bundle)}
 
 
-def _broken(kind: str, change) -> dict:
-    """A compliant Job of `kind` with `change` applied, then renamed to its new digest."""
-    job = copy.deepcopy(_job(kind))
-    job["metadata"]["name"] = f"sonarr-{kind}"
-    change(job)
-    return _named(job)
-
-
 @pytest.mark.parametrize("kind", sorted(DIRECTORY))
 def test_a_compliant_job_of_each_kind_is_clean(kind):
     assert problems(_bundle(_job(kind), DIRECTORY[kind])) == []
 
 
-@pytest.mark.parametrize("kind", sorted(DIRECTORY))
-def test_a_job_of_each_kind_with_a_ttl_is_flagged(kind):
-    job = _broken(kind, lambda j: j["spec"].update(ttlSecondsAfterFinished=86400))
-    assert _rows(_bundle(job, DIRECTORY[kind])) == {"ttl"}
-
-
-def test_a_mutation_job_without_rerun_safe_is_flagged():
-    job = _broken("mutation", lambda j: j["metadata"]["annotations"].pop(RERUN_SAFE))
-    assert _rows(_bundle(job, "sonarr-verify")) == {"rerun-safe"}
-
-
-def test_a_rerun_safe_annotation_naming_no_test_is_flagged():
-    job = _job("mutation")
-    job["metadata"]["annotations"][RERUN_SAFE] = THIS_TEST + "_gone"
-    assert _rows(_bundle(job, "sonarr-verify")) == {"rerun-safe"}
+@pytest.mark.parametrize(
+    ("kind", "change", "row"),
+    [
+        pytest.param(
+            "snapshot",
+            lambda j: j["spec"].update(ttlSecondsAfterFinished=86400),
+            "ttl",
+            id="ttl",
+        ),
+        pytest.param(
+            "mutation",
+            lambda j: j["metadata"]["annotations"].pop(RERUN_SAFE),
+            "rerun-safe",
+            id="mutation-without-rerun-safe",
+        ),
+        pytest.param(
+            "mutation",
+            lambda j: j["metadata"]["annotations"].update(
+                {RERUN_SAFE: THIS_TEST + "_gone"}
+            ),
+            "rerun-safe",
+            id="rerun-safe-naming-no-test",
+        ),
+        pytest.param(
+            "mutation",
+            lambda j: j["spec"].pop("backoffLimit"),
+            "backoff",
+            id="no-backoff-limit",
+        ),
+        pytest.param(
+            "verify",
+            lambda j: j["spec"].update(backoffLimit=1),
+            "backoff",
+            id="verify-that-retries",
+        ),
+        pytest.param(
+            "precheck",
+            lambda j: j["spec"].update(backoffLimit=1),
+            "backoff",
+            id="precheck-that-retries",
+        ),
+        pytest.param(
+            "verify",
+            lambda j: j["metadata"]["annotations"].pop(JOB_KIND),
+            "kind",
+            id="no-kind-annotation",
+        ),
+        pytest.param(
+            "verify",
+            lambda j: j["spec"]["template"].update(env="${domain}"),
+            "name",
+            id="placeholder-in-the-spec",
+        ),
+    ],
+)
+def test_a_job_that_breaks_one_rule_is_flagged_by_that_row_alone(kind, change, row):
+    job = copy.deepcopy(_job(kind))
+    job["metadata"]["name"] = f"sonarr-{kind}"
+    change(job)
+    assert _rows(_bundle(_named(job), DIRECTORY[kind])) == {row}
 
 
 def test_a_name_without_its_spec_digest_is_flagged():
     job = _job("verify")
     job["spec"]["template"]["spec"]["activeDeadlineSeconds"] = 300
     assert _rows(_bundle(job, "sonarr-verify")) == {"name"}
-
-
-@pytest.mark.parametrize("kind", ["snapshot", "mutation"])
-def test_a_job_without_a_backoff_limit_is_flagged(kind):
-    job = _broken(kind, lambda j: j["spec"].pop("backoffLimit"))
-    assert _rows(_bundle(job, DIRECTORY[kind])) == {"backoff"}
-
-
-def test_a_verify_job_that_retries_is_flagged():
-    job = _broken("verify", lambda j: j["spec"].update(backoffLimit=1))
-    assert _rows(_bundle(job, "sonarr-verify")) == {"backoff"}
-
-
-def test_a_job_with_no_kind_annotation_is_flagged():
-    job = _job("verify")
-    job["metadata"]["annotations"].pop(JOB_KIND)
-    assert _rows(_bundle(job, "sonarr-verify")) == {"kind"}
 
 
 @pytest.mark.parametrize("directory", ["sonarr", "sonarr-deferred", "cluster-vars"])
@@ -195,104 +219,6 @@ def test_a_script_that_connects_without_the_helper_is_flagged(script):
     assert _rows(_verify(script=script)) == {"helper"}
 
 
-# Each reaches a connecting module through one ALLOWED_IMPORTS lets in, by a name
-# FORBIDDEN does not hold, so the import allowlist alone does not catch it.
-@pytest.mark.parametrize(
-    "script",
-    [
-        pytest.param(
-            "import flux_job_connect as f\n\n"
-            "f.urllib.request.HTTPHandler().http_open(f.Request('http://x'))\n",
-            id="handler-through-helper",
-        ),
-        pytest.param(
-            "import urllib.error\n\nimport flux_job_connect\n\n"
-            "urllib.request.HTTPHandler().http_open(flux_job_connect.Request('http://x'))\n",
-            id="handler-through-urllib-error",
-        ),
-        pytest.param(
-            "import sys, flux_job_connect\n\n"
-            "sys.modules['socket'].socket().connect(('x', 80))\n",
-            id="sys-modules-socket",
-        ),
-    ],
-)
-def test_script_offence_flags_a_connection_through_an_allowed_module(script):
-    assert script_offence("run.py", script)
-
-
-@pytest.mark.parametrize(
-    "script",
-    [
-        pytest.param(
-            "import flux_job_connect as f\n\n"
-            "f.urllib.request.HTTPSHandler().https_open(f.Request('https://x'))\n",
-            id="https-handler",
-        ),
-        pytest.param(
-            "import flux_job_connect as f\n\n"
-            "f.urllib.request.socket.socket().connect(('x', 80))\n",
-            id="socket-attribute",
-        ),
-    ],
-)
-def test_a_job_whose_script_reaches_a_module_through_the_helper_is_flagged(script):
-    assert _rows(_verify(script=script)) == {"helper"}
-
-
-@pytest.mark.parametrize(
-    "script",
-    [
-        pytest.param(
-            "import urllib.error\n\n"
-            "urllib.error.urllib.request.HTTPHandler().http_open(None)\n",
-            id="package-through-urllib-error",
-        ),
-        pytest.param(
-            "from flux_job_connect import urllib\n\nurllib.request.HTTPHandler()\n",
-            id="from-helper-import-module",
-        ),
-        pytest.param(
-            "from sys import modules\n\nmodules['socket']\n",
-            id="from-sys-import-modules",
-        ),
-    ],
-)
-def test_script_offence_flags_a_module_reached_by_another_route(script):
-    assert script_offence("run.py", script)
-
-
-@pytest.mark.parametrize(
-    "script",
-    [
-        pytest.param(
-            "from flux_job_connect import Request\n\n"
-            "Request.__init__.__globals__['socket'].socket().connect(('x', 80))\n",
-            id="exported-class-globals",
-        ),
-        pytest.param(
-            "from flux_job_connect import open_url\n\n"
-            "getattr(open_url, '__globals__')['socket'].socket()\n",
-            id="globals-by-string",
-        ),
-        pytest.param(
-            "import flux_job_connect as f\n\ngetattr(f, 'urllib').request\n",
-            id="getattr-on-helper",
-        ),
-        pytest.param(
-            "import flux_job_connect as f\n\nvars(f)['urllib'].request\n",
-            id="vars-of-helper",
-        ),
-        pytest.param(
-            "import flux_job_connect as f\n\ng = f\ng.refused\n",
-            id="helper-aliased",
-        ),
-    ],
-)
-def test_script_offence_flags_a_module_reached_around_the_attribute_rules(script):
-    assert script_offence("run.py", script)
-
-
 def _uses(script):
     "What `script_offence` reports the script `run.py` as using, one entry per rule that fired."
     return [
@@ -308,6 +234,26 @@ def _uses(script):
             "import flux_job_connect as f\n\nf.open_url.__globals__['urllib'].request\n",
             [".__globals__"],
             id="helper-function-globals",
+        ),
+        pytest.param(
+            "import flux_job_connect as f\n\nf.urllib\n",
+            [".urllib", "f.urllib"],
+            id="module-through-the-helper",
+        ),
+        pytest.param(
+            "from flux_job_connect import urllib\n",
+            ["flux_job_connect.urllib"],
+            id="module-imported-from-the-helper",
+        ),
+        pytest.param(
+            "from flux_job_connect import open_url\n\ngetattr(open_url, '__globals__')\n",
+            ["'__globals__'"],
+            id="dunder-by-string",
+        ),
+        pytest.param(
+            "import urllib.error\n\nurllib.request\n",
+            ["urllib.request"],
+            id="submodule-through-urllib-error",
         ),
         pytest.param(
             "import urllib.error\n\nu = urllib\nu.request\n",
@@ -346,64 +292,9 @@ def test_script_offence_names_the_one_rule_that_caught_the_script(script, uses):
     assert _uses(script) == uses
 
 
-def test_script_offence_allows_the_string_socket():
-    assert script_offence("run.py", "print('socket')\n") == []
-
-
-def test_script_offence_passes_the_helper_exports_and_admitted_urllib_submodules():
-    script = (
-        "import urllib.error\nimport urllib.parse\n\nimport flux_job_connect as f\n\n"
-        "try:\n"
-        "    f.open_url(f.Request(urllib.parse.quote('http://x')), timeout=1)\n"
-        "except urllib.error.HTTPError as err:\n"
-        "    f.refused(err)\n"
-        "if __name__ == '__main__':\n"
-        "    print('ok')\n"
-    )
-    assert script_offence("run.py", script) == []
-
-
-def test_script_offence_passes_a_response_annotated_with_the_helper_s_type():
-    script = (
-        "from flux_job_connect import HTTPResponse, Request, open_url\n\n"
-        "def call(url: str) -> HTTPResponse:\n"
-        "    return open_url(Request(url), timeout=1)\n"
-    )
-    assert script_offence("run.py", script) == []
-
-
 def test_a_changed_copy_of_the_helper_is_flagged():
     helper = HELPER.read_text().replace("RETRY_SECONDS = 60", "RETRY_SECONDS = 0")
     assert _rows(_verify(helper=helper)) == {"helper"}
-
-
-def test_a_script_importing_the_helper_without_its_copy_is_flagged():
-    assert _rows(_verify(helper="")) == {"helper"}
-
-
-def _soak(without: str = "") -> dict:
-    """The soak Job over the real script and what it imports, less the module `without`."""
-    data = {
-        path: file.read_text()
-        for path, file in closure(soak.SCRIPT, soak.SHARED).items()
-        if path != without
-    }
-    configmap = _configmap(script="")
-    configmap["data"] = {**configmap["data"], **data}
-    configmap["metadata"]["name"] = f"soak-{configmap_digest8(configmap)}"
-    return _bundle(
-        _job("soak", configmap, command=["python3", "/scripts/flux_soak.py"]),
-        "soak",
-        configmap,
-    )
-
-
-def test_the_soak_script_passes_the_census():
-    assert problems(_soak()) == []
-
-
-def test_a_soak_configmap_without_changed_set_is_flagged():
-    assert _rows(_soak(without="changed_set.py")) == {"helper"}
 
 
 @pytest.mark.parametrize(
@@ -432,23 +323,6 @@ def test_a_script_configmap_named_without_its_digest_is_flagged():
     configmap["metadata"]["name"] = SCRIPTS
     bundle = _bundle(_job("verify", configmap), "sonarr-verify", configmap)
     assert _rows(bundle) == {"name"}
-
-
-def test_a_script_fix_renames_the_job():
-    fixed = _configmap(script=THROUGH_HELPER + "print('fixed')\n")
-    assert (
-        _job("verify")["metadata"]["name"] != _job("verify", fixed)["metadata"]["name"]
-    )
-
-
-def test_a_placeholder_in_a_job_spec_is_flagged():
-    job = _broken("verify", lambda j: j["spec"]["template"].update(env="${domain}"))
-    assert _rows(_bundle(job, "sonarr-verify")) == {"name"}
-
-
-def test_an_escaped_placeholder_in_a_job_spec_is_clean():
-    job = _broken("verify", lambda j: j["spec"]["template"].update(env="$${HOME}"))
-    assert problems(_bundle(job, "sonarr-verify")) == []
 
 
 def test_a_mounted_configmap_the_directory_lacks_is_flagged():

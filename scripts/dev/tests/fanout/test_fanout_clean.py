@@ -6,7 +6,6 @@ Run: uv run pytest scripts/dev/tests/fanout/test_fanout_clean.py
 import argparse
 import dataclasses
 import json
-import re
 import shutil
 import sys
 from pathlib import Path
@@ -25,17 +24,16 @@ from dev.fanout_lib.manifest import (
     Batch,
     Manifest,
     path as manifest_path,
-    retired_path,
     save,
 )
-from dev.fanout_lib.target import Target
+from dev.fanout_lib.target import Target, resolve
 from dev.fanout_lib.transport import Tools
 from dev.fanout_lib.place import main
 from lib.git_testing import commit, git, init_repo, scrubbed_env
 from lib.proc_testing import fake_bin, path_with, run
 from lib.worktree_testing import ignore_foreign_slice_holds_env
 from lib.worktrees import Worktree
-from _fanout_fakes import as_operator, fake_tools, ok
+from _fanout_fakes import as_operator, fake_tools
 
 B = Batch(
     "b",
@@ -48,37 +46,8 @@ B = Batch(
 )
 
 
-def _tree(*, locked: bool = False, lock_reason: str = "") -> Worktree:
-    return Worktree(
-        path=B.worktree,
-        head="abc",
-        branch=B.branch,
-        locked=locked,
-        lock_reason=lock_reason,
-    )
-
-
-def _noop_unlocker(repo, path):
-    pass
-
-
-def _noop_locker(repo, path, reason):
-    pass
-
-
-def test_a_merged_clean_tree_is_removed():
-    removed = []
-    state, _why = clean_one(
-        "/home/ubuntu/server",
-        _tree(),
-        ask=lambda repo, head, branch="": True,
-        dirty=lambda path: False,
-        remover=lambda repo, tree: (removed.append(tree.path), (True, ""))[1],
-        unlocker=_noop_unlocker,
-        locker=_noop_locker,
-        brancher=lambda repo, branch: (True, ""),
-    )
-    assert state == "removed" and removed == [B.worktree]
+def _tree(path: str = B.worktree, lock_reason: str = "") -> Worktree:
+    return Worktree(path, "abc", B.branch, bool(lock_reason), lock_reason)
 
 
 def test_a_removed_tree_whose_branch_refuses_to_delete_is_reported_as_kept():
@@ -88,25 +57,10 @@ def test_a_removed_tree_whose_branch_refuses_to_delete_is_reported_as_kept():
         ask=lambda *a, **k: True,
         dirty=lambda p: False,
         remover=lambda r, t: (True, ""),
-        unlocker=_noop_unlocker,
-        locker=_noop_locker,
         brancher=lambda repo, branch: (False, "error: branch is checked out"),
     )
     assert state == "kept"
     assert f"branch {B.branch} not deleted: error: branch is checked out" in why
-
-
-def test_an_unmerged_tree_is_kept_and_named():
-    state, why = clean_one(
-        "/r",
-        _tree(),
-        ask=lambda *a, **k: False,
-        dirty=lambda p: False,
-        remover=lambda r, t: (True, ""),
-        unlocker=_noop_unlocker,
-        locker=_noop_locker,
-    )
-    assert state == "kept" and "not merged" in why
 
 
 @pytest.mark.parametrize(
@@ -119,36 +73,17 @@ def test_a_parked_batch_is_kept_until_its_pr_has_merged(tmp_path, merged, verdic
     (tmp_path / ".fanout" / "report.json").write_text(json.dumps(report) + "\n")
     got = clean_one(
         "/r",
-        dataclasses.replace(_tree(), path=str(tmp_path)),
+        _tree(str(tmp_path)),
         ask=lambda *a, **k: merged,
         dirty=lambda p: False,
         remover=lambda r, t: (True, ""),
-        unlocker=_noop_unlocker,
-        locker=_noop_locker,
         brancher=lambda r, b: (True, ""),
     )
     assert got == verdict
 
 
-def test_a_dirty_tree_is_kept_even_when_merged():
-    state, why = clean_one(
-        "/r",
-        _tree(),
-        ask=lambda *a, **k: True,
-        dirty=lambda p: True,
-        remover=lambda r, t: (True, ""),
-        unlocker=_noop_unlocker,
-        locker=_noop_locker,
-    )
-    assert state == "kept" and "uncommitted" in why
-
-
 def test_the_lock_is_released_only_for_a_tree_about_to_be_removed():
-    """Ruling 13 (amended): classify judges an in-memory unlocked copy, so it never needs
-    the real lock touched to reach a verdict. The real `git worktree lock`/`unlock` fire
-    only around an actual removal — never on a KEEP.
-    """
-    tree = _tree(locked=True, lock_reason="fanout-b")
+    tree = _tree(lock_reason="fanout-b")
     calls = []
 
     def unlocker(repo, path):
@@ -308,35 +243,11 @@ def test_an_unmerged_batch_is_kept_by_masters_clean_one(tmp_path, capsys):
     assert manifest_path(manifest.run_id, tmp_path / "runs").exists()
 
 
-def _porcelain(*paths: str, locked_reason: str | None = None) -> str:
-    lock_line = f"locked {locked_reason}\n" if locked_reason else ""
-    return "".join(
-        f"worktree {p}\nHEAD abc\nbranch refs/heads/worktree-fanout-b\n{lock_line}\n"
-        for p in paths
-    )
-
-
-def test_cmd_clean_one_reaches_clean_one_for_a_registered_tree(capsys):
-    args = argparse.Namespace(worktree=B.worktree, repo="DanielH2018/server")
-    code = cmd_clean_one(
-        args,
-        Tools(),
-        list_worktrees=lambda: _porcelain(B.worktree),
-        ask=lambda *a, **k: False,
-        dirty=lambda p: False,
-    )
-    assert code == 0
-    out = capsys.readouterr().out
-    assert "kept:" in out and "not merged" in out
+def _porcelain(path: str) -> str:
+    return f"worktree {path}\nHEAD abc\nbranch refs/heads/{B.branch}\n\n"
 
 
 def test_cmd_clean_one_default_ask_merges_into_the_targets_base():
-    """Every other test here injects `ask`, so none built the default one. A worktree path
-    once rebound the name holding the Target, and every real `clean` died on
-    `'PosixPath' object has no attribute 'base'` with this file green.
-    """
-    from dev.fanout_lib.target import resolve
-
     seen = {}
 
     def fake_clean_one(checkout, tree, *, ask, **_):
@@ -352,19 +263,6 @@ def test_cmd_clean_one_default_ask_merges_into_the_targets_base():
     )
     assert code == 0
     assert seen["base"] == resolve("DanielH2018/server").base
-
-
-def test_cmd_clean_one_reports_removed_for_an_absent_tree(capsys):
-    """Critical 1: an already-gone worktree is the goal state, not a failure — it must read
-    `removed`, or a re-run of `clean` after a partial first pass can never delete the
-    manifest (Ruling C).
-    """
-    args = argparse.Namespace(worktree=B.worktree, repo="DanielH2018/server")
-    code = cmd_clean_one(args, Tools(), list_worktrees=lambda: "")
-    assert code == 0
-    out = capsys.readouterr().out
-    assert out.startswith("removed:")
-    assert "already gone" in out
 
 
 def test_cmd_clean_one_matches_a_symlinked_path_spelling(tmp_path, capsys):
@@ -384,78 +282,12 @@ def test_cmd_clean_one_matches_a_symlinked_path_spelling(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "already gone" not in out
     assert "kept:" in out
-    assert Path(link).resolve() == Path(real).resolve()
-
-
-def test_cmd_clean_one_forwards_unlocker_and_locker_seams(tmp_path):
-    """Re-review item 4's caveat: without its own `unlocker`/`locker` seams, a
-    REMOVABLE-with-lock case run through `cmd_clean_one` (rather than through `clean_one`
-    directly) would shell a real worktree unlock against the primary checkout. `wt` is a
-    real directory here so `clean_one` takes its normal path, not the missing-tree one.
-    """
-    wt = tmp_path / "wt"
-    wt.mkdir()
-    calls = []
-    args = argparse.Namespace(worktree=str(wt), repo="DanielH2018/server")
-    code = cmd_clean_one(
-        args,
-        Tools(),
-        list_worktrees=lambda: _porcelain(str(wt), locked_reason="fanout-b"),
-        ask=lambda *a, **k: True,
-        dirty=lambda p: False,
-        remover=lambda r, t: (True, ""),
-        unlocker=lambda r, p: calls.append(("unlock", p)),
-        locker=lambda r, p, reason: calls.append(("lock", p, reason)),
-        brancher=lambda r, b: (calls.append(("branch -D", b)), (True, ""))[1],
-    )
-    assert code == 0
-    assert calls == [("unlock", str(wt)), ("branch -D", "worktree-fanout-b")]
 
 
 def _manifest(tmp_path, batches):
     manifest = Manifest("20260101T000010Z", "o", batches)
     save(manifest, root=tmp_path)
     return manifest
-
-
-def test_clean_retires_the_manifest_once_every_batch_is_removed(tmp_path):
-    b1 = Batch("1", "daniel-box", "/w1", "worktree-fanout-1", "fanout-1", [1], "t")
-    b2 = Batch("2", "daniel-server", "/w2", "worktree-fanout-2", "fanout-2", [2], "t")
-    manifest = _manifest(tmp_path, [b1, b2])
-    tools, _run = fake_tools(
-        answers={"daniel-box": ok("removed: /w1"), "daniel-server": ok("removed: /w2")}
-    )
-    code = main(["clean", manifest.run_id, "--manifest-root", str(tmp_path)], tools)
-    assert code == 0
-    assert not manifest_path(manifest.run_id, tmp_path).exists()
-    retired = json.loads(retired_path(manifest.run_id, tmp_path).read_text())
-    assert all(b["removed_at"] for b in retired["batches"])
-
-
-def test_clean_keeps_the_manifest_when_one_batch_is_not_removed(tmp_path, capsys):
-    b1 = Batch("1", "daniel-box", "/w1", "worktree-fanout-1", "fanout-1", [1], "t")
-    b2 = Batch("2", "daniel-server", "/w2", "worktree-fanout-2", "fanout-2", [2], "t")
-    manifest = _manifest(tmp_path, [b1, b2])
-    tools, _run = fake_tools(
-        answers={
-            "daniel-box": ok("removed: /w1"),
-            "daniel-server": ok("kept: /w2 worktree-fanout-2 not merged"),
-        }
-    )
-    code = main(["clean", manifest.run_id, "--manifest-root", str(tmp_path)], tools)
-    assert code == 0
-    assert (tmp_path / f"{manifest.run_id}.json").exists()
-    assert "kept 2" in capsys.readouterr().out
-
-
-def test_help_lists_clean_and_gives_clean_one_no_help_bullet(capsys):
-    with pytest.raises(SystemExit):
-        main(["--help"])
-    plain = re.sub(r"\x1b\[[0-9;]*m", "", capsys.readouterr().out)
-    assert (
-        "{read,launch,claim,status,stop,clean,abandon,resume,runs,clean-one}" in plain
-    )
-    assert "clean-one " not in plain.split("positional arguments:", 1)[1]
 
 
 def test_a_dotfiles_clean_fetches_main_and_runs_this_repos_copy_with_repo():

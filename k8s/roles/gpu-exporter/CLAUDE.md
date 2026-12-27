@@ -31,7 +31,7 @@ Measured 2026-09-10:
 
 An `intel_gpu_top`-based exporter would instrument daniel-server, where
 **no transcoding happens**. jellyfin requests `devic.es/dri`
-(`tests/services/media/test_dri_resource_name_agrees.py::test_every_consumer_requests_the_same_resource_name`)
+(`tests/services/media/test_dri_resource_name_agrees.py::test_the_plugin_advertises_the_name_the_consumers_request`)
 and is scheduled on daniel-box, the AMD node. It is pinned to `k8s_primary_node` by a required node affinity
 (`k8s/roles/jellyfin/builder.py:deployment`),
 so a change to that pin moves it.

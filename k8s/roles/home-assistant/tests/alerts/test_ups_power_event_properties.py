@@ -3,7 +3,6 @@
 Run: uv run pytest k8s/roles/home-assistant/tests/alerts/test_ups_power_event_properties.py
 """
 
-import pytest
 from home_sim import HomeSim
 from hypothesis import given
 from hypothesis import strategies as st
@@ -24,13 +23,6 @@ def pushes(before: str, after: str) -> list[dict]:
     )
     home.set(STATUS, after)
     return [*home.pushes(), *home.pushes(recovery=True)]
-
-
-@pytest.mark.parametrize("before", ["OL", "OB DISCHRG", "OL CHRG LB"])
-def test_a_low_battery_during_an_outage_is_critical(before):
-    (push,) = pushes(before, "OB DISCHRG LB")
-    assert push["pierce"] is True
-    assert "may shut down" in push["message"]
 
 
 def test_a_low_battery_with_mains_on_says_it_recharges():

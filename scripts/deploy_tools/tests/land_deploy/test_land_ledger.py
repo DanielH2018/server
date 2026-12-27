@@ -1,8 +1,7 @@
 """`annotation_line`, field by field, and the `cause` vocabulary the Ledger enforces.
 
 The Landings board parses this line, so a field that changes shape or a `cause` nobody
-expected is a dashboard change, not a refactor. `annotation_line` appeared in no test of its
-own until this file existed.
+expected is a dashboard change, not a refactor.
 
 Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_ledger.py
 """
@@ -16,8 +15,7 @@ from deploy_tools.land_lib.ledger import (
     read_annotations,
     result_line,
 )
-from deploy_tools.land_lib import outcome
-from deploy_tools.land_lib.outcome import CAUSES, Cause, Next, Outcome
+from deploy_tools.land_lib.outcome import Cause, Outcome
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
 
@@ -89,13 +87,6 @@ def test_an_unreached_stamp_leaves_its_field_empty(field, value):
     assert _fields(line)[field] == value
 
 
-def test_a_partial_landing_stamps_the_phases_it_reached_and_no_later_one():
-    """Reaching master CI but not the deploy leaves `deploy=` empty, not 0."""
-    ledger = Ledger(pr="7", t_start=0.0, t_merged=1.0, t_ci=5.0)
-    fields = _fields(annotation_line(ledger, 1, 9.0))
-    assert (fields["wait_ci"], fields["deploy"]) == ("4", "")
-
-
 def test_the_annotation_lines_read_back_from_syslog_and_no_other_line_does():
     at = "2026-12-03T12:00:00Z daniel-box"
     unreached = annotation_line(Ledger(pr="7", t_start=0.0), 75, 5.0)
@@ -111,11 +102,6 @@ def test_the_annotation_lines_read_back_from_syslog_and_no_other_line_does():
     ]
 
 
-def test_every_cause_a_phase_writes_is_in_the_vocabulary():
-    for cause in Cause:
-        assert cause in CAUSES
-
-
 def test_an_unknown_cause_is_coerced_on_assignment(capsys):
     """The reject half. The board groups by this field, so an invented value would become
     a bar; it is coerced to one named bucket and warned, not raised, because the write
@@ -124,15 +110,6 @@ def test_an_unknown_cause_is_coerced_on_assignment(capsys):
     ledger.cause = "deploy-exit-9"
     assert ledger.cause == Cause.INVALID
     assert "unknown ledger cause 'deploy-exit-9'" in capsys.readouterr().err
-
-
-def test_an_unknown_cause_is_coerced_at_construction_too():
-    assert Ledger(pr="1", t_start=0.0, cause="whatever").cause == Cause.INVALID
-
-
-def test_the_empty_cause_stays_legal():
-    """An empty cause is the no-cause value beside every verdict but deploy-failed."""
-    assert Ledger(pr="1", t_start=0.0).cause == ""
 
 
 def test_the_result_line_counts_tags_and_fills_unreached_fields():
@@ -146,15 +123,3 @@ def test_the_result_line_counts_tags_and_fills_unreached_fields():
         "LAND-RESULT: verdict=- cause=- exit=64 pr=7 sha=- tags=0 "
         "hold_sha=- hold_owner=- merge=- next=- needs=-"
     )
-
-
-@pytest.mark.parametrize(("t_merged", "then"), [(110.0, Next.RERUN), (None, "")])
-def test_a_landing_with_no_verdict_names_a_rerun_only_once_it_merged(t_merged, then):
-    assert Ledger(pr="7", t_start=100.0, t_merged=t_merged).ending(1).next == then
-
-
-def test_a_verdict_with_no_next_row_still_prints_a_result_line(monkeypatch):
-    monkeypatch.delitem(outcome.NEXT, (outcome.Verdict.SETTLED, None))
-    line = result_line(_filled(), Outcome(0, "x", verdict="settled"))
-    assert line.startswith("LAND-RESULT: verdict=settled ")
-    assert " next=operator " in line

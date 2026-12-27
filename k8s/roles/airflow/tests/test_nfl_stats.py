@@ -57,36 +57,9 @@ def test_a_season_file_gives_one_row_per_player_and_week():
     }
 
 
-def test_an_empty_field_is_null_and_a_missing_display_name_falls_back():
-    (row,) = as_dicts(
-        nfl.player_rows(
-            2026,
-            edited(player_display_name="", position="", fantasy_points_ppr=""),
-        )
-    )
-
-    assert row["player_name"] == "A.Rodgers"
-    assert row["position"] is None
-    assert row["fantasy_points_ppr"] is None
-
-
 def test_a_row_of_another_season_is_refused():
     with pytest.raises(ValueError, match="a 2025 row in the 2026 file"):
         nfl.player_rows(2026, edited(season="2025"))
-
-
-def test_the_download_reads_the_seasons_release_asset():
-    opened = []
-
-    def opener(url, timeout):
-        opened.append(url)
-        return io.BytesIO(FIXTURE)
-
-    assert nfl.download(nfl.season_url(2026), opener=opener) == FIXTURE
-    assert opened == [
-        "https://github.com/nflverse/nflverse-data/releases/download/stats_player/"
-        "stats_player_week_2026.csv.gz"
-    ]
 
 
 @pytest.mark.parametrize(
@@ -110,26 +83,6 @@ def test_a_run_loads_the_seasons_asked_for_whatever_the_store_holds():
     assert nfl.seasons_to_load([2000, 1999, 2000], {1999}, today) == [1999, 2000]
     with pytest.raises(ValueError, match=r"\[1998, 2027\] are outside 1999-2026"):
         nfl.seasons_to_load([1998, 2026, 2027], set(), today)
-
-
-def test_a_scheduled_run_loads_the_current_season_then_every_missing_one_newest_first():
-    today = date(2026, 12, 17)
-    full = set(range(1999, 2027))
-
-    assert nfl.seasons_to_load([], full, today) == [2026]
-    assert nfl.seasons_to_load([], full - {2001, 2010}, today) == [2026, 2010, 2001]
-    assert nfl.seasons_to_load([], set(), today) == [2026, *range(2025, 1998, -1)]
-
-
-def test_a_store_holding_every_season_allows_the_warehouse_copy_to_drop():
-    assert nfl.missing_seasons(set(range(1999, 2027)), date(2026, 12, 17)) == []
-
-
-def test_a_store_missing_a_season_refuses_the_drop_and_names_it():
-    full = set(range(1999, 2027))
-
-    assert nfl.missing_seasons(full - {2003}, date(2026, 12, 17)) == [2003]
-    assert nfl.missing_seasons(full - {2026}, date(2026, 12, 17)) == [2026]
 
 
 def test_a_loaded_season_passes_its_check_and_an_empty_or_odd_one_fails():

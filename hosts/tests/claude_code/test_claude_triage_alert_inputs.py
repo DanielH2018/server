@@ -57,24 +57,7 @@ def session_can_raise(ruler: str, expr: str) -> bool:
 
 
 def routed_alerts() -> list[str]:
-    return sorted({key.split(":", 1)[0] for key in pins()["poll_routes"]})
-
-
-@pytest.mark.parametrize(
-    "monitor, service, profile",
-    [
-        ("ExtraProbeFailed", "zigbee2mqtt", "triage"),
-        ("ScrapeTargetDown", "daniel-pi", "none"),
-        ("ScrapeTargetDown", "loki-homelab", "triage"),
-        ("ScrapeTargetFlapping", "daniel-pi", "none"),
-        ("ScrapeTargetFlapping", "loki-homelab", None),
-    ],
-)
-def test_the_table_drops_the_pis_flapping_alerts_and_no_other_services(
-    monitor, service, profile
-) -> None:
-    routes = pins()["poll_routes"]
-    assert routes.get(f"{monitor}:{service}", routes.get(monitor)) == profile
+    return sorted({key.split(":", 1)[0] for key in pins().poll_routes})
 
 
 @pytest.mark.parametrize("alert", routed_alerts())

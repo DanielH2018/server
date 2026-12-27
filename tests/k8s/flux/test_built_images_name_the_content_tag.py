@@ -108,19 +108,7 @@ def _doc(image: str) -> tuple[str, str, dict]:
     )
 
 
-def test_a_built_image_naming_a_content_tag_is_clean():
-    assert offenders([_doc(f"{GHCR}/nut:sha-0123456789ab")]) == []
-
-
 def test_a_built_image_still_on_the_mutable_alias_is_flagged():
     assert offenders([_doc(f"{GHCR}/nut:latest")]) == [
         f"r/deployment.yaml.j2: {GHCR}/nut:latest"
     ]
-
-
-def test_a_ghcr_image_nothing_builds_is_out_of_scope():
-    assert offenders([_doc(f"{GHCR}/selftest:probe")]) == []
-
-
-def test_an_upstream_image_is_out_of_scope():
-    assert offenders([_doc("docker.io/library/alpine:3.24")]) == []

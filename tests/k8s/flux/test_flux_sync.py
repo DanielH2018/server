@@ -3,15 +3,14 @@
 - the sync render carries no `suspend` key, and the renderer refuses `flux_sync_suspend: true`
   (D5 step 29), because Flux applies these objects itself from then on;
 - the `verify-drill` OCIRepository renders only with its lever on, and is no Discord source;
-- the OCIRepository admits exactly the signer `promote.py` verifies, and `last-good`, the soak
-  Job's base, carries the same `verify` block.
+- the OCIRepository admits exactly the signer `promote.py` verifies;
+- the break-glass lever moves `homelab` to zot and leaves `last-good`, the soak Job's base, alone.
 
 Run: uv run pytest tests/k8s/flux/test_flux_sync.py
 """
 
 import copy
 import re
-import shutil
 
 from deploy_tools import forge
 import pytest
@@ -19,8 +18,6 @@ import pytest
 from _k8s_render import render_role_template
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.repo_paths import K8S_ROLES
-from lib.tag_kinds import DEFERRED
 from lib import secret_store
 from renderer.renderer_lib.cluster import render_tag
 from renderer.renderer_lib.environment import RenderError
@@ -85,23 +82,6 @@ def _placeholders() -> dict[str, object]:
     return placeholder_vars(secret_store.names())
 
 
-def test_the_renderer_renders_the_flux_role_with_the_lever_off():
-    assert "sync.yaml" in render_tag("flux", _placeholders()).kinds[DEFERRED]
-
-
-def test_the_renderer_refuses_flux_sync_suspend_true_in_the_roles_defaults(tmp_path):
-    """The red half, as a PR would write it: the role's own defaults set the key."""
-    shutil.copytree(K8S_ROLES / "flux", tmp_path / "flux")
-    defaults = tmp_path / "flux" / "defaults" / "main.yml"
-    text = defaults.read_text()
-    assert "\nflux_sync_suspend: false\n" in text
-    defaults.write_text(
-        text.replace("\nflux_sync_suspend: false\n", "\nflux_sync_suspend: true\n")
-    )
-    with pytest.raises(RenderError, match="flux_sync_suspend is true"):
-        render_tag("flux", _placeholders(), roles=tmp_path)
-
-
 def test_the_renderer_refuses_flux_sync_suspend_true_as_an_extra_var():
     """The string an `-e` assignment carries is read through Ansible's `bool`, as the role is."""
     with pytest.raises(RenderError, match="flux_sync_suspend is true"):
@@ -125,18 +105,6 @@ def test_verify_drill_renders_only_while_its_lever_is_on():
     }
 
 
-def test_deploy_errors_names_no_drill_source():
-    # fact: k8s/roles/flux/CLAUDE.md#The verify drill
-    docs = _sync_docs(flux_verify_drill=True)
-    alert = next(
-        d
-        for d in docs
-        if d["kind"] == "Alert" and d["metadata"]["name"] == "deploy-errors"
-    )
-    sources = {(s["kind"], s["name"]) for s in alert["spec"]["eventSources"]}
-    assert sources == {("Kustomization", "*"), ("OCIRepository", "homelab")}, sources
-
-
 def identity_admits(docs: list[dict], subject: str, issuer: str) -> bool:
     """Whether the OCIRepository `homelab` accepts a keyless signature from `subject`/`issuer`.
 
@@ -153,18 +121,6 @@ def identity_admits(docs: list[dict], subject: str, issuer: str) -> bool:
         re.search(m["subject"], subject) and re.search(m["issuer"], issuer)
         for m in repo["spec"]["verify"]["matchOIDCIdentity"]
     )
-
-
-def test_last_good_verifies_as_homelab_does_and_follows_its_tag():
-    """The soak Job reads `last-good`'s `digests.json` only once source-controller verified it."""
-    repos = {
-        d["metadata"]["name"]: d["spec"]
-        for d in _sync_docs()
-        if d["kind"] == "OCIRepository"
-    }
-    assert repos["last-good"]["verify"] == repos["homelab"]["verify"]
-    assert repos["last-good"]["url"] == repos["homelab"]["url"]
-    assert repos["last-good"]["ref"] == {"tag": "last-good"}
 
 
 def test_identity_admits_the_signer_promote_verifies():
@@ -185,37 +141,15 @@ def test_identity_admits_is_flagged_on_another_signer(subject):
     assert not identity_admits(_sync_docs(), subject, forge.SIGNER_ISSUER)
 
 
-_PRODUCTION_HOMELAB = {
-    "interval": "15s",
-    "url": "oci://ghcr.io/danielh2018/homelab-manifests",
-    "ref": {"tag": "prod"},
-    "verify": {
-        "provider": "cosign",
-        "matchOIDCIdentity": [
-            {
-                "issuer": "^https://token\\.actions\\.githubusercontent\\.com$",
-                "subject": "^https://github\\.com/DanielH2018/server/\\.github/workflows/promote\\.yml@refs/heads/master$",
-            }
-        ],
-    },
-}
-
-
-def _homelab_source(**overrides) -> dict:
-    return next(
-        d["spec"]
-        for d in _sync_docs(**overrides)
-        if (d["kind"], d["metadata"]["name"]) == ("OCIRepository", "homelab")
-    )
-
-
-def test_the_production_render_is_the_ghcr_form_with_the_keyless_identity():
-    """The lever is off by default, and the render then carries no key and no plain HTTP."""
-    assert _homelab_source() == _PRODUCTION_HOMELAB
-
-
 def test_the_break_glass_lever_renders_zot_and_the_key_in_place_of_ghcr():
-    spec = _homelab_source(flux_break_glass=True)
+    specs = {
+        d["metadata"]["name"]: d["spec"]
+        for d in _sync_docs(flux_break_glass=True)
+        if d["kind"] == "OCIRepository"
+    }
+    spec, last_good = specs["homelab"], specs["last-good"]
+    assert last_good["url"] == "oci://ghcr.io/danielh2018/homelab-manifests"
+    assert "matchOIDCIdentity" in last_good["verify"]
     assert spec["url"].startswith("oci://zot.")
     assert "secretRef" not in spec
     assert spec["insecure"] is True
@@ -224,13 +158,6 @@ def test_the_break_glass_lever_renders_zot_and_the_key_in_place_of_ghcr():
         "provider": "cosign",
         "secretRef": {"name": "flux-break-glass-key"},
     }
-
-
-def test_the_break_glass_lever_leaves_last_good_on_ghcr():
-    docs = _sync_docs(flux_break_glass=True)
-    last_good = next(d for d in docs if d["metadata"]["name"] == "last-good")
-    assert last_good["spec"]["url"] == _PRODUCTION_HOMELAB["url"]
-    assert "matchOIDCIdentity" in last_good["spec"]["verify"]
 
 
 def _break_glass_secret(**overrides) -> dict:

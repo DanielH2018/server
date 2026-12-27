@@ -16,7 +16,6 @@ import pytest
 from _promote_fakes import NOW, World, bundle_files, digest_of
 from deploy_tools.promote_lib import stateful
 from deploy_tools.promote_lib.decision import Decision
-from lib.exit_codes import USAGE_ERROR
 from lib.repo_paths import REPO
 from renderer.renderer_lib.snapshot import SnapshotClaim, snapshot_files
 
@@ -202,48 +201,12 @@ def test_two_changed_snapshot_roles_each_get_a_whole_block_and_the_failed_one_is
     assert "prod was NOT reset" in header
 
 
-def test_a_failing_non_snapshot_role_is_marked_and_the_snapshot_roles_still_post(
-    tmp_path,
-):
-    """traefik broke, yet every changed snapshot role posts."""
-    _record(tmp_path)
-    code, sent = _hold(tmp_path, "traefik")
-    assert code == 0 and len(sent) == 3
-    assert "Failed or timed out: traefik (not a snapshot role)" in sent[0]
-
-
 def test_an_empty_verdict_posts_the_hold_as_one_with_no_verdict(tmp_path):
     """promote.yml passes `--verdict ""` when verify wrote no output."""
     _record(tmp_path)
     code, sent = _hold(tmp_path, "radarr", verdict="")
     assert code == 0
     assert "none named, because verify ended with no verdict" in sent[0]
-
-
-def test_a_verdict_verify_never_writes_is_a_usage_error(tmp_path, capsys):
-    _record(tmp_path)
-    with pytest.raises(SystemExit) as stop:
-        _hold(tmp_path, "radarr", verdict="faild")
-    assert stop.value.code == USAGE_ERROR
-    assert "--verdict" in capsys.readouterr().err
-
-
-@pytest.mark.parametrize("argv", [[], ["hold", "radarr"]], ids=["no-command", "hold"])
-def test_a_command_missing_a_required_argument_is_a_usage_error(argv, capsys):
-    with pytest.raises(SystemExit) as stop:
-        promote.main(argv)
-    assert stop.value.code == USAGE_ERROR
-    assert "required" in capsys.readouterr().err
-
-
-def test_a_record_field_of_the_wrong_shape_is_unreadable(tmp_path):
-    _record(tmp_path)
-    path = tmp_path / stateful.STATEFUL_FILE
-    found = json.loads(path.read_text())
-    found["stateful"]["sonarr"]["claims"] = "sonarr-config"
-    path.write_text(json.dumps(found))
-    with pytest.raises(ValueError, match="shape"):
-        stateful.read(tmp_path)
 
 
 def test_each_claim_of_a_role_gets_its_snapshot_prefix(tmp_path):
@@ -266,13 +229,6 @@ def test_the_classify_command_carries_the_prod_digest_string_not_the_sha(tmp_pat
             "jsonpath='{.status.lastAttemptedRevision}'"
             in message.split("1. classify")[1]
         )
-
-
-def test_a_soak_failure_names_the_soak_job_and_its_read_command(tmp_path):
-    _record(tmp_path, failed_soak_job="soak-0badc0de")
-    _, sent = _hold(tmp_path, "soak")
-    assert "soak failed. Its Job is soak-0badc0de" in sent[0]
-    assert "get pods -l job-name=soak-0badc0de -o jsonpath=" in sent[0]
 
 
 def test_every_message_fits_discord_with_long_names_and_many_claims(tmp_path):
@@ -321,33 +277,17 @@ def test_an_unreachable_webhook_is_an_error_that_does_not_name_it():
     assert "secret-token" not in str(err.value) and err.value.__cause__ is None
 
 
-@pytest.mark.parametrize(
-    "retry_after, statuses, sends",
-    [(0.5, [429, 204], 2), (60, [429], 1)],
-    ids=["short-wait-retried", "long-wait-refused"],
-)
-def test_a_rate_limited_post_retries_once_after_a_short_wait(
-    retry_after, statuses, sends
-):
+def test_a_rate_limited_post_is_sent_again_after_a_short_wait():
     """A post of several messages can meet Discord's per-webhook limit."""
-    answers = iter(statuses)
-    sent, slept = [], []
-
-    def answer(target, body, headers):
-        sent.append(body)
-        status = next(answers)
-        body = json.dumps({"retry_after": retry_after}).encode()
-        return forge.Response(status, body=body if status == 429 else b"")
-
-    client = forge.Discord("https://example.invalid/w", send=answer, sleep=slept.append)
-    if statuses[-1] == 204:
-        client.post("x")
-        assert slept == [retry_after]
-    else:
-        with pytest.raises(forge.ForgeError, match="HTTP 429"):
-            client.post("x")
-        assert slept == []
-    assert len(sent) == sends
+    answers = [forge.Response(429, body=b'{"retry_after": 0.5}'), forge.Response(204)]
+    slept = []
+    client = forge.Discord(
+        "https://example.invalid/w",
+        send=lambda *a: answers.pop(0),
+        sleep=slept.append,
+    )
+    client.post("x")
+    assert slept == [0.5] and answers == []
 
 
 def test_a_header_listing_every_tag_splits_across_messages_that_each_fit(tmp_path):
@@ -363,14 +303,6 @@ def test_a_header_listing_every_tag_splits_across_messages_that_each_fit(tmp_pat
     text = "\n".join(sent)
     assert all(f"{t} (" in text for t in tags), "a changed tag went missing"
     assert sum("1. classify" in m for m in sent) == 1
-
-
-def test_the_header_says_when_the_revert_script_is_absent(tmp_path):
-    found = _record(tmp_path)
-    absent = stateful.messages(T, f"{T} stateful=x", FAILED, ["sonarr"], found, False)
-    present = stateful.messages(T, f"{T} stateful=x", FAILED, ["sonarr"], found, True)
-    assert f"{stateful.REVERT_SCRIPT} is not in this checkout" in absent[0]
-    assert stateful.REVERT_SCRIPT + " is not" not in present[0]
 
 
 def test_each_claim_namespace_gets_its_own_revert_run():

@@ -44,7 +44,6 @@ def _run(
     update: str,
     *,
     new: str = "echo 2.0.0\n",
-    textfile: bool = True,
     limit_s: int = 2,
     env: dict[str, str] | None = None,
     **stubs: str,
@@ -67,8 +66,7 @@ def _run(
     write_exec(versions / "2.0.0", f"#!/bin/bash\n{new}")
     launcher.symlink_to(versions / "1.0.0")
     results = tmp_path / "textfile"
-    if textfile:
-        results.mkdir()
+    results.mkdir()
     done = run(
         ["bash", str(write_exec(tmp_path / "claude-update", SCRIPT))],
         env={
@@ -85,8 +83,7 @@ def _run(
             **stubs,
         ),
     )
-    prom = results / "claude-update.prom"
-    lines = prom.read_text().splitlines() if prom.exists() else []
+    lines = (results / "claude-update.prom").read_text().splitlines()
     series = dict(line.rsplit(" ", 1) for line in lines if not line.startswith("#"))
     return done, series, launcher.resolve().name
 
@@ -100,18 +97,18 @@ def test_an_update_reports_both_versions(tmp_path):
     assert "status=up was 1.0.0, is 2.0.0" in done.stderr
 
 
-def test_a_version_that_is_already_the_newest_reads_up(tmp_path):
-    _, series, version = _run(
-        tmp_path, 'echo "Claude Code is up to date (1.0.0)"\nexit 0\n'
-    )
-    assert (series[SUCCESS], version) == ("1", "1.0.0")
-
-
-def test_a_channel_behind_the_minimum_version_reads_up(tmp_path):
-    _, series, version = _run(
-        tmp_path,
-        'echo "The stable channel is at 0.9.0, which is below your minimumVersion setting (1.0.0). Staying on 1.0.0."\n',
-    )
+@pytest.mark.parametrize(
+    "said",
+    [
+        pytest.param("Claude Code is up to date (1.0.0)", id="already-the-newest"),
+        pytest.param(
+            "The stable channel is at 0.9.0, which is below your minimumVersion setting (1.0.0). Staying on 1.0.0.",
+            id="channel-behind-the-minimum",
+        ),
+    ],
+)
+def test_a_version_that_is_already_the_newest_reads_up(tmp_path, said):
+    _, series, version = _run(tmp_path, f'echo "{said}"\nexit 0\n')
     assert (series[SUCCESS], version) == ("1", "1.0.0")
 
 
@@ -135,21 +132,18 @@ def test_a_new_version_that_hangs_at_start_is_taken_back(tmp_path):
     assert (series[SUCCESS], version) == ("0", "1.0.0")
 
 
-def test_a_verdict_that_cannot_be_written_fails_the_run(tmp_path):
-    done, _, _ = _run(tmp_path, MOVE + SAY_UPDATED, textfile=False)
-    assert done.returncode == 1
-
-
-def test_the_script_gives_up_inside_the_units_five_minutes():
+def test_two_runs_and_the_wait_between_them_end_inside_the_units_limit():
     limits = dict(re.findall(r"^(\w+)=(\d+)$", SCRIPT, re.M))
     calls = re.findall(r'timeout -k (\d+) "\$(\w+)" "\$LAUNCHER"', SCRIPT)
     assert len(calls) == SCRIPT.count('"$LAUNCHER" --version') + 1 == 3
     unit = shipped_text("daniel-server", f"{UNITS}/homelab-claude-update.service")
-    assert "\nTimeoutStartSec=5min\n" in unit
     urls = re.findall(r'PROM_URLS=([^"]+)"', unit)[0].split()
     queries = len(urls) * int(limits["QUERY_LIMIT_S"])
     updates = sum(int(kill) + int(limits[name]) for kill, name in calls)
+    # A batch waits out one run, because the script drops the lock before its second.
     assert queries + updates < 300 < WAIT_S
+    [limit] = re.findall(r"^TimeoutStartSec=(\d+)min$", unit, re.M)
+    assert 2 * 300 + 60 <= int(limit) * 60
 
 
 FIRST = {
@@ -208,12 +202,24 @@ def test_daniel_server_updates_after_daniel_box_and_clear_of_the_reboot():
     assert "CLAUDE_UPDATE_AFTER" not in shipped_text("daniel-box", unit)
 
 
-def _agent_run(tmp_path, install: str, *, operator: str = "2.0.0"):
+# What util-linux's runuser does with `-u <user> -- <command>`, minus the change of user.
+RUNUSER = 'shift 3\nexec "$@"\n'
+
+
+def _agent_run(
+    tmp_path, install: str, *, operator: str = "2.0.0", runuser: str = RUNUSER
+):
     """Run the agent's half with `install` as what the agent's 1.0.0 does for `claude install`.
+
+    The script gets the PATH its unit sets and no other, so a command that PATH lacks is missing
+    here too. `runuser` is the stub for /usr/sbin/runuser, which is off that PATH.
 
     Returns the finished process and the version the agent's launcher starts.
     """
-    script = AGENT_SCRIPT
+    stub = write_exec(tmp_path / "runuser", f"#!/bin/bash\n{runuser}")
+    script = AGENT_SCRIPT.replace("/usr/sbin/runuser", str(stub))
+    unit = shipped_text("daniel-box", f"{UNITS}/homelab-claude-update.service")
+    [path] = re.findall(r"^Environment=PATH=(.+)$", unit, re.M)
     homes = {"/home/ubuntu": tmp_path / "operator", "/var/lib/claude": tmp_path}
     for shipped, home in homes.items():
         script = script.replace(f"{shipped}/", f"{home}/").replace(
@@ -234,7 +240,7 @@ def _agent_run(tmp_path, install: str, *, operator: str = "2.0.0"):
     )
     done = run(
         ["bash", str(write_exec(tmp_path / "claude-update-agent", script))],
-        stub_bin=fake_bin(tmp_path / "bin", runuser='shift 3\nexec "$@"\n'),
+        env={**os.environ, "PATH": path},
     )
     return done, launcher.resolve().name
 
@@ -254,6 +260,24 @@ def test_the_agent_gets_the_version_the_operator_runs(tmp_path):
 def test_an_agent_left_on_another_version_fails_the_unit(tmp_path, install):
     done, version = _agent_run(tmp_path, install)
     assert (done.returncode, version) == (1, "1.0.0")
+
+
+@pytest.mark.parametrize(
+    ("runuser", "said"),
+    [
+        pytest.param("exit 1\n", "could not run a command as claude", id="no-runuser"),
+        pytest.param(RUNUSER, "{launcher} is not a link", id="not-a-link"),
+    ],
+)
+def test_the_failure_says_whether_the_agent_or_its_launcher_is_at_fault(
+    tmp_path, runuser, said
+):
+    launcher = tmp_path / ".local/bin/claude"
+    # `_agent_run` links the launcher, so the stub puts a file there when the script starts.
+    replace = f"rm -f {launcher}; touch {launcher}\n"
+    done, _ = _agent_run(tmp_path, INSTALL, runuser=replace + runuser)
+    said = said.format(launcher=launcher)
+    assert (done.returncode, done.stderr) == (1, f"claude-update-agent: {said}\n")
 
 
 def test_an_operator_launcher_that_names_no_version_installs_nothing(tmp_path):

@@ -1,90 +1,73 @@
 ---
 id: "0003"
-title: Secrets are encrypted at rest with SOPS and age, in the repo
+title: Secrets Encrypted in Git
 status: Accepted
 date: 2026-08-01
 governs: []
 ---
 
-# ADR-0003: Secrets are encrypted at rest with SOPS and age, in the repo
+# Secrets Encrypted in Git
+
+Secrets live in this repo, encrypted with SOPS to age keys. That holds. Each secret has a file of
+its own, and the cluster and each host decrypt with their own keys.
 
 ## Status
 
-Accepted.
-
-2026-10-15: [ADR-0022](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md) amends
-this decision, and the operator accepted it the same day: the cluster decrypts its own cluster
-file with its own age key, and never `secrets.yml`.
-
-2026-10-23: the same record amends this decision a second time, and the operator accepted it
-the same day: a host that runs from a package decrypts its own per-host file with its own key,
-and never `secrets.yml`.
-
-Amended by [ADR-0029](0029-each-host-is-configured-by-its-own-package-not-ansible.md) on
-2026-11-12. The `community.sops.sops_decrypt` lookup that the decision names no longer exists,
-because ansible-core and its collections are deleted. The two readers above replaced it, and
-`secrets.yml` stays the encrypted source of record.
-
-Amended by [ADR-0053](0053-each-secret-has-one-file-encrypted-to-its-readers.md) on 2026-12-24.
-Each secret has a file of its own, so `secrets.yml` no longer exists and nothing in this repo sets
-`diff=sops`. The rest of the decision stands.
+Accepted on 2026-08-01.
+[The Cluster Decrypts Its Own Secrets](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md)
+changed who decrypts, and
+[Each Secret Has Its Own File](0053-each-secret-has-one-file-encrypted-to-its-readers.md) changed
+how they are stored.
 
 ## Context
 
-The homelab is deployed from a git repository by Ansible, and the deploy needs credentials:
-API tokens, database passwords, the SSO signing material. Keeping them out of the repo means
-a second distribution channel that has to be as available as the repo and as reproducible on
-a rebuilt host, which is a second system to get right.
+The homelab deploys from a git repository, and a deploy needs credentials: API tokens, database
+passwords and the SSO signing material. Keeping them out of the repo means a second distribution
+channel that has to be as available as the repo and as reproducible on a rebuilt host.
 
-Keeping them in the repo means encrypting them, and that requires a scheme where a host can
-decrypt without a human present — the deploy runs from a timer.
+Keeping them in the repo means encrypting them, with a scheme where a machine can decrypt with no
+person present.
 
 ## Decision
 
-Secrets live in `secrets/secrets.yml`, encrypted with SOPS to age recipients.
-`secrets/.sops.yaml` lists the recipients and auto-encrypts anything under a `vars/` or
-`secrets/` directory. At deploy time the `community.sops.sops_decrypt` lookup decrypts values
-in place.
+Secrets live in the repo, encrypted with SOPS to age recipients. Each secret is a file under
+`secrets/values/`, and `secrets/.sops.yaml` lists the public key of each machine.
+`scripts/secrets_mgmt/secret.py set` is the only writer.
 
-Multi-recipient is OR: any listed key decrypts the whole file, which is what lets a new host
-be onboarded by adding its public key rather than by re-keying anything.
+Multi-recipient is OR: any listed key decrypts the file. A new host is therefore onboarded by adding
+its public key.
 
-Rotation is tracked separately in `secrets/secret_rotation.yml` — a **plaintext** registry of
-names, tiers and dates, never values — with a daily cron pushing a monitor.
+`secrets/secret_rotation.yml` tracks rotation separately. It is a **plaintext** registry of names,
+tiers and dates, never values, and a daily timer audits it.
 
 ## Consequences
 
-**A host that cannot decrypt has no age key**, so onboarding is its own
-procedure: run `hosts/bootstrap-host.sh` on the new host to generate its key, add the public key to
-`.sops.yaml`, `sops updatekeys` from a host that can already decrypt, commit, pull.
+**A host that cannot decrypt has no age key.** `hosts/bootstrap-host.sh` creates the key on a new
+host. [The secret-rotation runbook](../deploy/secret-rotation.md#changing-the-keys-every-file-is-encrypted-to)
+has the steps to add a key.
 
-**`git diff secrets/secrets.yml` prints plaintext credentials.** `.gitattributes` sets
-`diff=sops`, so git decrypts before diffing. The committed blob stays encrypted — this is a
-review-hygiene trap, not a repo defect, and the driver is worth keeping because an encrypted
-diff is unreadable. But the plaintext reaches the terminal, the scrollback and any agent
-transcript that captured the command, so a value exposed that way needs rotating. A reviewer
-did exactly this on 2026-08-24. To see which keys changed without their values, diff the
-names.
+**A decrypting command puts plaintext in the terminal**, the scrollback and any agent transcript. A
+value exposed that way needs rotating. An agent never decrypts a file under `secrets/`.
 
-**`kubectl apply` leaves stale Secret keys behind.** Removing a key from a manifest does not
-remove it from the live Secret once ownership breaks.
+**A removed Secret key can stay live.** Flux removes a key it owns and no longer applies. A key that
+another field manager holds stays. `.claude/rules/k8s-templates.md`, *Removing a key from a Secret*,
+has the behaviour.
 
-2026-11-05: this consequence holds only for a Secret that `kubectl apply` writes. Flux applies
-every entry in `k8s/services.yml`, so no deploy applies a Secret that way.
-Flux's server-side apply removes a key it owns and
-no longer applies. A key that another field manager holds still stays live.
-`.claude/rules/k8s-templates.md`, *Removing a key from a Secret*, has the behaviour
-under Flux.
+**A hook denies a direct edit to a secret's file**, because an editor that writes plaintext over an
+encrypted file destroys it silently.
 
-**A direct edit to `secrets.yml` is denied by a hook**, because an editor that writes
-plaintext over an encrypted file destroys it silently.
+**The vars files are neither encrypted nor hook-guarded.** Never put a secret value in one.
 
-**`inventory/` is neither auto-encrypted nor hook-guarded.** A secret pasted into
-`host_vars` or `group_vars` commits in plaintext, and nothing stops it.
+**Keys with no references are not necessarily orphaned.** Five of eight apparently unused keys were
+hand-typed dashboard logins. A grep produces candidates, not a deletion list.
 
-**Keys with no references are not necessarily orphaned.** Five of eight apparently unused
-keys turned out to be hand-typed dashboard logins. A grep produces candidates, not a
-deletion list.
+## What changed since
+
+- As decided, one file, `secrets/secrets.yml`, held every value and the deploy decrypted it.
+  [Each Secret Has Its Own File](0053-each-secret-has-one-file-encrypted-to-its-readers.md) replaced
+  the file, and
+  [The Cluster Decrypts Its Own Secrets](0022-the-cluster-decrypts-its-own-file-with-its-own-key.md)
+  records the separate keys.
 
 ## Governs
 

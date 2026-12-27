@@ -3,6 +3,7 @@
 Description=Extend the Object Lock retention of every Longhorn object in the B2 weekly bucket
 After=network-online.target
 Wants=network-online.target homelab-secrets.service
+OnFailure=homelab-retry@%n.service
 
 [Service]
 SyslogLevel=notice

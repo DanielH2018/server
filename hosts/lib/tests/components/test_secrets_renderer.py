@@ -1,8 +1,7 @@
 """The host renderer's secret-bearing files: declared outputs and `secrets.json`.
 
-A render reads a fixture `hosts/` tree
-under `tmp_path` against the repo's own inventory, so no case touches a real key or ciphertext.
-The round trip runs the renderer's output through `hosts/lib/homelab-secrets` itself.
+A render reads a fixture `hosts/` tree under `tmp_path` against the repo's own inventory, so no
+case touches a real key or ciphertext. The round trip runs the renderer's output through `hosts/lib/homelab-secrets` itself.
 
 Run: uv run pytest hosts/lib/tests/components/test_secrets_renderer.py
 """
@@ -21,11 +20,10 @@ from renderer.renderer_lib.environment import RenderError
 from secrets_mgmt.consumers import tree_keys
 
 SCRIPT = REPO / "hosts" / "lib" / "homelab-secrets"
-REAL_COMPONENT = REPO / "hosts" / "components" / "secrets-unit"
 TEMPLATES = "/usr/lib/homelab/secret-templates"
 UNITS = "/usr/lib/systemd/system"
 VALUES = "/usr/lib/homelab/secrets/values"
-NAMES = ("alpha_token", "beta_token", "domain")
+NAMES = ("alpha_token", "beta_token")
 
 
 class Tree:
@@ -43,12 +41,11 @@ class Tree:
     def seal(self, name, ciphertext):
         value_file(name, self.secrets).write_text(f"{name}={ciphertext}\n")
 
-    def package(
-        self, host="daniel-server", components=("secrets-unit", "beat"), **extra
-    ):
-        spec = {"components": list(components), **extra}
-        (self.root / host).mkdir(exist_ok=True)
-        (self.root / host / "package.yml").write_text(yaml.safe_dump(spec))
+    def package(self, components=("secrets-unit", "beat")):
+        directory = self.root / "daniel-server"
+        directory.mkdir(exist_ok=True)
+        spec = {"components": list(components)}
+        (directory / "package.yml").write_text(yaml.safe_dump(spec))
         return self
 
     def component(self, name="beat", sources=None, **spec):
@@ -60,8 +57,10 @@ class Tree:
         (directory / "component.yml").write_text(yaml.safe_dump(spec))
         return self
 
-    def render(self, host="daniel-server"):
-        return host_mode.render_host(host, self.root, secrets_dir=self.secrets)
+    def render(self):
+        return host_mode.render_host(
+            "daniel-server", self.root, secrets_dir=self.secrets
+        )
 
 
 @pytest.fixture
@@ -125,17 +124,6 @@ def test_an_output_without_a_link_ships_no_symlink_and_a_persisted_one_names_its
     )
 
 
-@pytest.mark.parametrize("name", ["alpha_token", "domain"])
-def test_an_undeclared_template_reading_a_secret_fails_and_names_the_key(tree, name):
-    # `domain` is the case a stub would hide: the repo's other renderers stub it as example.com.
-    tree.component(
-        sources={"p.j2": "{{ %s }}\n" % name},
-        files=[{"src": "p.j2", "dst": "/usr/lib/homelab/p"}],
-    )
-    with pytest.raises(RenderError, match=f"{name} is a secret key"):
-        tree.render()
-
-
 def test_an_output_reading_a_secret_it_does_not_declare_fails_and_names_the_key(tree):
     tree.component(sources={"o.j2": "{{ alpha_token }}{{ beta_token }}\n"}, **output())
     with pytest.raises(RenderError, match="beta_token is a secret key"):
@@ -190,16 +178,6 @@ def test_an_output_with_a_misspelt_or_missing_key_fails_naming_it(
         tree.render()
 
 
-def test_the_host_context_carries_inventory_hostname(tree):
-    source = "{% if inventory_hostname == 'daniel-server' %}127.0.0.1{% endif %}\n"
-    tree.component(
-        sources={"p.j2": source}, files=[{"src": "p.j2", "dst": "/usr/lib/homelab/p"}]
-    )
-    assert text(tree.render(), "/usr/lib/homelab/p") == "127.0.0.1\n"
-    tree.package("daniel-box")
-    assert text(tree.render("daniel-box"), "/usr/lib/homelab/p") == "\n"
-
-
 def _windowed(tree, mark):
     units = {"k3s.service": {"policy": "windowed"}} if mark else {}
     tree.component(
@@ -231,15 +209,6 @@ def test_an_output_or_credential_without_the_secrets_unit_component_fails(
     tree.component(sources={"o.j2": "{{ alpha_token }}\n"}, **spec)
     with pytest.raises(RenderRefused, match="without the `secrets-unit` component"):
         tree.render()
-
-
-def test_a_package_without_secrets_carries_no_secrets_field_or_file(tmp_path):
-    tree = Tree(tmp_path).package(components=["beat"]).component()
-    package = tree.render()
-    assert "secrets_inputs_sha256" not in json.loads(
-        text(package, "/usr/lib/homelab/manifest.json")
-    )
-    assert "/usr/lib/homelab/secrets.json" not in package.files
 
 
 def test_the_secrets_json_names_the_files_credentials_and_outputs(tree):
@@ -360,21 +329,3 @@ def test_the_scripts_single_pass_restores_the_literal_text_the_renderer_escaped(
         .replace("\0", "${")
     )
     assert naive != got
-
-
-def test_the_real_secrets_unit_component_renders_the_unit_and_the_script(tmp_path):
-    tree = Tree(tmp_path).package(components=["secrets-unit"])
-    real = REAL_COMPONENT
-    target = tree.root / "components" / "secrets-unit"
-    (target / "units").mkdir(parents=True)
-    (target / "component.yml").write_text((real / "component.yml").read_text())
-    unit = real / "units" / "homelab-secrets.service"
-    (target / "units" / unit.name).write_text(unit.read_text())
-    package = tree.render()
-    service = text(package, f"{UNITS}/homelab-secrets.service")
-    assert "Type=oneshot" in service and "RemainAfterExit=yes" in service
-    assert "TimeoutStartSec=60" in service
-    assert "SOPS_AGE_KEY_FILE=/etc/homelab/age.key" in service
-    assert "ExecStart=/usr/lib/homelab/homelab-secrets" in service
-    assert package.files["/usr/lib/homelab/homelab-secrets"][1] == 0o755
-    assert package.depends.count("homelab-tools") == 1

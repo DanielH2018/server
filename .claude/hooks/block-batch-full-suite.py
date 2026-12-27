@@ -3,9 +3,7 @@
 #   reason: an arm of bash-pretool.py, which run-hook.sh runs through `uv run python`
 """The `bash-pretool.py` arm that refuses a whole-suite pytest run inside a fan-out batch.
 
-Usage: `bash-pretool.py` calls `decision(payload)` on every Bash call. Run standalone, it reads
-the hook payload on stdin and prints the decision: `uv run --no-sync python
-.claude/hooks/block-batch-full-suite.py < payload.json`.
+Usage: `bash-pretool.py` calls `decision` on every Bash call.
 
 WHY. A fan-out batch's local full-suite run was its largest memory spike. Measured on
 daniel-box on 2026-10-18, the whole suite held 2.3 GiB of anon memory for about six minutes at
@@ -32,15 +30,12 @@ inside one (`_hook_common.batch_tree`). Every other session keeps the whole suit
 
 import os
 import re
-import sys
 from pathlib import Path
 
 from _hook_common import (
     BashCall,
     Unsplittable,
     batch_tree,
-    emit_pretooluse_decision,
-    read_payload,
     stage_argvs,
     strip_shell_keywords,
 )
@@ -166,20 +161,3 @@ def decision(call: BashCall) -> tuple[str, str] | None:
         return None
     found = problem(call.command, call.cwd)
     return ("deny", found) if found else None
-
-
-def main() -> int:
-    """Read the hook payload from stdin and emit the decision `decision` returns."""
-    event = read_payload()
-    call = event.bash() if event else None
-    verdict = decision(call) if call else None
-    if verdict:
-        emit_pretooluse_decision("block-batch-full-suite", *verdict)
-    return 0
-
-
-if __name__ == "__main__":
-    if any(arg in ("-h", "--help") for arg in sys.argv[1:]):
-        print(__doc__.strip())
-        sys.exit(0)
-    sys.exit(main())

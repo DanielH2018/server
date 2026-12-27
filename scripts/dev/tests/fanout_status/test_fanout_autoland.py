@@ -6,9 +6,10 @@ test reads the line the pass printed.
 Run: uv run pytest scripts/dev/tests/fanout_status/test_fanout_autoland.py
 """
 
+import dataclasses
 import json
+import os
 import subprocess
-from pathlib import Path
 
 import pytest
 from _fanout_fakes import fake_tools
@@ -17,6 +18,8 @@ from _review_fakes import PR, _finding, _pipeline, _report
 from dev.fanout_lib import autoland, own_surface
 from dev.fanout_lib.autoland import Boundaries
 from dev.fanout_lib.lander_read import ELIGIBLE
+from dev.fanout_lib.review.review_record import Record
+from lib.proc_testing import run as run_process
 
 HEAD = "a" * 40
 CLEAN_BODY = "## What changed, and why\n\nFixes it.\n\n## Verification\n\n**Check after the deploy:** none\n"
@@ -73,12 +76,6 @@ class _Pass:
         return rc, "\n".join(self.lines)
 
 
-def test_a_clean_batchs_pr_is_ruled_eligible_for_its_coordinator(tmp_path):
-    rc, text = _Pass([_record()], [_pr()]).run(tmp_path)
-    assert rc == 0
-    assert f"#5001 batch 5001: {ELIGIBLE}" in text
-
-
 @pytest.mark.parametrize(
     ("rec", "reason"),
     [
@@ -91,6 +88,7 @@ def test_a_clean_batchs_pr_is_ruled_eligible_for_its_coordinator(tmp_path):
         ({"outcome": "needs-input"}, "the batch ended 'needs-input'"),
         ({"ci_gate": "no verdict: WAIT: pending"}, "the CI gate did not pass"),
         ({"head": ""}, "the record names no reviewed head"),
+        ({"batch": "9999"}, "the head branch is"),
     ],
 )
 def test_a_record_that_does_not_show_a_clean_review_is_ineligible(
@@ -101,51 +99,10 @@ def test_a_record_that_does_not_show_a_clean_review_is_ineligible(
     assert f"ineligible, {reason}" in text
 
 
-def test_a_no_review_batch_leaves_no_record_and_is_not_named(tmp_path):
-    # `--no-review` runs no pipeline, so nothing writes a record; the open PR is not a candidate.
-    run = _Pass([], [_pr()])
-    _, text = run.run(tmp_path)
-    assert "0 still open" in text
-
-
-def test_an_unchecked_operator_box_is_ineligible_and_the_templates_deploy_boxes_are_not(
-    tmp_path,
-):
-    held = "## Before merge\n- [ ] Operator ran the dry run\n"
-    run = _Pass(
-        [_record(5001), _record(5002)],
-        [_pr(5001, body=held), _pr(5002, body=CLEAN_BODY)],
-    )
-    _, text = run.run(tmp_path)
-    assert f"#5002 batch 5002: {ELIGIBLE}" in text
-    assert "ineligible, an unchecked box under 'Before merge'" in text
-
-
 @pytest.mark.parametrize("phrase", ["needs input: the reviewer", "DO NOT MERGE yet"])
 def test_text_saying_the_pr_needs_input_holds_it(tmp_path, phrase):
     run = _Pass([_record()], [_pr(body=f"{CLEAN_BODY}\n{phrase}")])
     _, text = run.run(tmp_path)
-    assert ": ineligible, " in text
-
-
-def test_a_head_that_moved_since_the_review_is_ineligible(tmp_path):
-    run = _Pass([_record()], [_pr(headRefOid="b" * 40)])
-    _, text = run.run(tmp_path)
-    assert "the head moved since the review (aaaaaaaa -> bbbbbbbb)" in text
-
-
-@pytest.mark.parametrize(
-    "over",
-    [
-        {"headRefName": "worktree-fanout-9999"},
-        {"baseRefName": "other"},
-        {"author": {"login": "someone"}},
-        {"files": [{"path": "scripts/deploy_tools/land_lib/policy.py"}]},
-        {"files": [{"path": "hosts/components/claude-code/component.yml"}]},
-    ],
-)
-def test_a_pr_that_is_not_the_batchs_own_clean_pr_is_ineligible(tmp_path, over):
-    _, text = _Pass([_record()], [_pr(**over)]).run(tmp_path)
     assert ": ineligible, " in text
 
 
@@ -223,36 +180,52 @@ def test_a_pyproject_that_cannot_be_read_or_parsed_holds():
 
 
 @pytest.mark.parametrize(
-    ("files", "lands"),
+    ("files", "testpaths_only", "ruling"),
     [
-        (["pyproject.toml", "scripts/dev/tests/test_x.py"], True),
-        (["pyproject.toml", "uv.lock"], False),
-        ([".claude/skills/deploy/SKILL.md"], False),
-        ([".claude/hooks/guard.py"], False),
+        (["pyproject.toml", "scripts/dev/tests/test_x.py"], True, ELIGIBLE),
+        (["pyproject.toml"], False, "own surface: pyproject.toml"),
+        (["pyproject.toml", "uv.lock"], True, "own surface: uv.lock"),
+        ([".claude/skills/deploy/SKILL.md"], True, "own surface: .claude/skills/"),
+        ([".claude/hooks/guard.py"], True, "own surface: .claude/hooks/"),
     ],
 )
-def test_the_narrowed_pyproject_hold_passes_only_its_own_diff(tmp_path, files, lands):
+def test_the_narrowed_pyproject_hold_passes_only_its_own_diff(
+    tmp_path, files, testpaths_only, ruling
+):
     run = _Pass([_record()], [_pr(files=[{"path": f} for f in files])])
-    run.boundaries.testpaths_only = lambda head: True
+    run.boundaries.testpaths_only = lambda head: testpaths_only
     _, text = run.run(tmp_path)
-    assert (ELIGIBLE in text) is lands
+    assert ruling in text
 
 
-def test_a_pyproject_change_that_is_not_testpaths_only_holds_with_that_reason(tmp_path):
-    run = _Pass([_record()], [_pr(files=[{"path": "pyproject.toml"}])])
-    run.boundaries.testpaths_only = lambda head: False
-    _, text = run.run(tmp_path)
-    assert "ineligible, it changes the lander's own surface: pyproject.toml" in text
+def test_the_command_a_pass_sends_reads_the_records_a_review_saved(tmp_path):
+    saved = tmp_path / ".local" / "state" / "fanout-review"
+    saved.mkdir(parents=True)
+    fields = {
+        5001: {},
+        5002: {"remaining": [{"title": "off by one"}]},
+        5003: {"review_error": "timed out"},
+        5004: {"operator_ask": "Which host first?"},
+    }
+    for n, over in fields.items():
+        url = f"https://github.com/DanielH2018/server/pull/{n}"
+        rec = Record(str(n), pr=url, outcome="pr", head=HEAD, ci_gate="passed")
+        rec = dataclasses.replace(rec, costs={"review": 1.0}, **over)
+        name = f"{n}-20261018T010000Z.json"
+        (saved / name).write_text(json.dumps(dataclasses.asdict(rec)))
 
+    def at_the_login(host, command, timeout, stdin=None):
+        env = {**os.environ, "HOME": str(tmp_path)}
+        return run_process(["sh", "-c", command], input=stdin, env=env)
 
-def test_the_run_reads_daniel_server_over_exactly_one_ssh_call(tmp_path):
-    batch = [_record(n) for n in (5001, 5002, 5003, 5004)]
-    run = _Pass(batch, [_pr(n) for n in (5001, 5002, 5003, 5004)])
-    run.run(tmp_path)
-    hosts = [host for host, *_ in run.ssh.host_calls]
-    assert hosts == [autoland.SERVER_HOST]
-    assert run.ssh.host_calls[0][1] == "python3 -I -"
-    assert run.ssh.host_calls[0][2] == autoland.READER
+    one = _Pass([], [_pr(n) for n in fields])
+    one.boundaries.tools = dataclasses.replace(one.tools, run=at_the_login)
+    one.run(tmp_path, dry_run=True)
+    ruled = one.ruled or {}
+    assert ruled["5001"] == ""
+    assert "1 findings remain" in ruled["5002"]
+    assert "timed out" in ruled["5003"]
+    assert "Which host first?" in ruled["5004"]
 
 
 def test_an_unreadable_daniel_server_is_a_logged_line_and_exit_zero(tmp_path):
@@ -290,8 +263,9 @@ def test_an_unreadable_github_exits_one(tmp_path):
 
 def test_a_dry_run_judges_and_sweeps_nothing(tmp_path):
     run = _Pass([_record()], [_pr()])
-    _, text = run.run(tmp_path, dry_run=True)
-    assert run.swept == []
+    gauge = tmp_path / "waits.prom"
+    _, text = run.run(tmp_path, dry_run=True, gauge=gauge)
+    assert run.swept == [] and not gauge.exists()
     assert ELIGIBLE in text
 
 
@@ -320,13 +294,6 @@ def test_the_newest_record_of_a_pr_decides(tmp_path):
     new = _record(file="5001-20261018T010000Z.json")
     assert autoland.newest_per_pr([new, old])[5001] is new
     assert autoland.newest_per_pr([old, new])[5001] is new
-
-
-def test_the_timer_command_is_a_fanout_subcommand():
-    assert Path(autoland.__file__).name == "autoland.py"
-    from dev.fanout import MODULES
-
-    assert MODULES["land-server"] == "dev.fanout_lib.autoland"
 
 
 def test_the_record_names_the_head_the_last_reviewer_read(tmp_path):

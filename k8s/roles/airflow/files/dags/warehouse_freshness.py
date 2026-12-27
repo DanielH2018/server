@@ -1,14 +1,15 @@
 """Each morning, page through Healthchecks.io when a warehouse DAG did not pass yesterday.
 
-Runs at 06:00 UTC, after every load and check is due. Only its task holds the Healthchecks.io
-ping key, through its `executor_config`, from the `airflow` Secret.
+Runs at 06:00 UTC, after every load and check is due. A stale DAG fails the try, and only the
+last try pages, 15 minutes later, inside the check's one-hour grace. Only this DAG's task holds
+the Healthchecks.io ping key, through its `executor_config`, from the `airflow` Secret.
 """
 
 import os
 from datetime import datetime, timedelta, timezone
 
 from airflow.providers.postgres.hooks.postgres import PostgresHook
-from airflow.sdk import dag, task
+from airflow.sdk import dag, get_current_context, task
 from homelab_warehouse import freshness as fr
 from homelab_warehouse.airflow_dag import WAREHOUSE_CONN, secret_env
 
@@ -32,7 +33,13 @@ def warehouse_freshness() -> None:
         finally:
             conn.close()
         stale = fr.stale_dags(newest, datetime.now(timezone.utc).date())
-        fr.ping(os.environ["HC_PING_KEY"], stale)
+        ti = get_current_context()["ti"]
+        fr.report(
+            os.environ["HC_PING_KEY"],
+            stale,
+            try_number=ti.try_number,
+            max_tries=ti.max_tries,
+        )
         return stale
 
     report()

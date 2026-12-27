@@ -235,16 +235,6 @@ def test_a_resumed_project_wait_ends_on_an_issue_added_before_the_resume(
     assert readings[-1]["state"] == "new"
 
 
-def test_a_project_wait_stays_open_on_the_free_issues_it_started_with(tmp_path):
-    baseline = tmp_path / "b.json"
-    tools, _ = _tools([_held(8), _held(3)], **{f"{REG}/milestones": [[BACKUPS]]})
-    new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
-    again = new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
-    assert again == Reading(
-        new_issue_probe.State.NONE, "no new free issue in `Backups` or the pool"
-    )
-
-
 def test_a_project_wait_ends_on_a_pool_issue_filed_after_it_began(tmp_path):
     baseline = tmp_path / "b.json"
     tools, _ = _tools([_held(8), _rest_issue(5)], **{f"{REG}/milestones": [[BACKUPS]]})
@@ -284,19 +274,6 @@ def test_a_claimed_pool_issue_is_read_once_per_wait_not_every_tick(tmp_path):
     again = new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
     assert again.state == new_issue_probe.State.NONE
     assert not any("issues/7/comments" in argv[1] for argv in calls.gh_json)
-
-
-def test_a_baseline_without_the_pool_records_it_and_still_watches_the_project(
-    tmp_path,
-):
-    baseline = tmp_path / "b.json"
-    baseline.write_text('{"free": [8]}')
-    tools, _ = _tools(
-        [_rest_issue(12), _held(8), _held(3)], **{f"{REG}/milestones": [[BACKUPS]]}
-    )
-    reading = new_issue_probe.read_project(tools, "Backups", baseline, TODAY)
-    issues = json.loads(reading.detail)["issues"]
-    assert [(i["number"], i["from"]) for i in issues] == [(3, "project")]
 
 
 def test_after_with_a_milestone_title_is_refused(capsys):

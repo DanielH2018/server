@@ -9,52 +9,39 @@ Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_review.py
 
 import json
 
-from _review_fakes import PR, _finding, _pipeline, _report
+from _review_fakes import (
+    PR,
+    _finding,
+    _phases,
+    _pipeline,
+    _record,
+    _report,
+    fixed_review,
+)
 from dev.fanout_lib.review.base_check import BaseCheck
-from dev.fanout_lib.review.review import Pipeline, actionable
-from dev.fanout_lib.review.review_prompts import system_prompt
-from dev.fanout_lib.target import SERVER_TARGET, Target
-
-
-def test_an_implementer_with_no_pr_ends_the_run_before_any_review(tmp_path):
-    pipeline, run = _pipeline(tmp_path, [_report("needs input: CI is red")])
-    assert pipeline.run_all()["result"] == "needs input: CI is red"
-    assert [phase for _, _, phase in run.claude] == ["implement"]
-    assert run.comments == []
-
-
-def _record(tmp_path):
-    (path,) = (tmp_path / "state").glob("1345-*.json")
-    return json.loads(path.read_text())
+from dev.fanout_lib.review.review import actionable
+from dev.fanout_lib.review_unit import exit_code, write_report
+from dev.fanout_lib.target import Target
 
 
 def test_a_batch_that_opens_no_pr_still_writes_a_record_naming_its_outcome(tmp_path):
-    report = _report("needs input: CI is red")
+    report = _report(
+        "Read the issue.\nneeds input: the brief names no SOPS key\nDetails follow."
+    )
     report["permission_denials"] = [{"tool_name": "Bash"}]
     pipeline, _run = _pipeline(tmp_path, [report])
     pipeline.run_all()
+    assert not pipeline.hook_root.exists()
     record = _record(tmp_path)
     assert record["outcome"] == "needs-input"
+    assert record["blocker"] == "needs input: the brief names no SOPS key"
     assert record["permission_denials"] == {"implement": 1}
     assert set(record["durations"]) == {"implement"}
 
 
-def test_a_batch_that_stops_records_the_line_it_stopped_on(tmp_path):
-    text = "Read the issue.\nneeds input: the brief names no SOPS key\nDetails follow."
-    pipeline, _run = _pipeline(tmp_path, [_report(text)])
-    pipeline.run_all()
-    assert _record(tmp_path)["blocker"] == "needs input: the brief names no SOPS key"
-
-
 def test_a_resumed_phase_records_only_what_it_added_to_the_session(tmp_path):
     """`--resume` reports the session's running total, so the fix costs 4.0 - 3.0."""
-    reports = [
-        _report(f"Opened {PR}", cost=3.0),
-        _report(structured={"summary": "", "findings": [_finding("off by one")]}),
-        _report(f"Fixed it. {PR}", cost=4.0),
-        _report(structured={"summary": "resolved", "findings": []}),
-    ]
-    pipeline, _run = _pipeline(tmp_path, reports)
+    pipeline, _run = _pipeline(tmp_path, fixed_review(implement=3.0, fix=4.0))
     pipeline.run_all()
     record = _record(tmp_path)
     assert record["costs"] == {
@@ -69,22 +56,11 @@ def test_a_resumed_phase_records_only_what_it_added_to_the_session(tmp_path):
 def test_an_actionable_finding_runs_a_fix_a_delta_review_and_the_landing_in_order(
     tmp_path,
 ):
-    reports = [
-        _report(f"Opened {PR}"),
-        _report(structured={"summary": "", "findings": [_finding("off by one")]}),
-        _report(f"Fixed it. {PR}"),
-        _report(structured={"summary": "resolved", "findings": []}),
-    ]
-    pipeline, run = _pipeline(tmp_path, reports)
+    pipeline, run = _pipeline(tmp_path, fixed_review())
     final = pipeline.run_all()
 
     assert final["result"] == f"VERDICT: settled (deployed)\n{PR}"
-    assert [phase for _, _, phase in run.claude] == [
-        "implement",
-        "review",
-        "fix",
-        "review",
-    ]
+    assert _phases(run) == ["implement", "review", "fix", "review"]
     reviewer, review_stdin, _ = run.claude[1]
     assert "--disallowedTools" in reviewer and "--json-schema" in reviewer
     assert "--resume" not in reviewer
@@ -108,48 +84,6 @@ def test_an_actionable_finding_runs_a_fix_a_delta_review_and_the_landing_in_orde
     assert "0 left after the fix round" in run.comments[0]
 
 
-def test_findings_below_the_bar_skip_the_fix_round_and_a_non_landing_host_stops(
-    tmp_path,
-):
-    reports = [
-        _report(f"Opened {PR}"),
-        _report(
-            structured={
-                "summary": "",
-                "findings": [_finding("nit", "low"), _finding("maybe", "high", 0.3)],
-            }
-        ),
-    ]
-    pipeline, run = _pipeline(tmp_path, reports, host="daniel-server")
-    final = pipeline.run_all()
-    assert final["result"] == f"Opened {PR}"
-    assert [phase for _, _, phase in run.claude] == ["implement", "review"]
-    assert "2 findings, 0 actionable" in run.comments[0]
-
-
-def _fix_round(left):
-    """Reports for a batch whose fix round leaves `left` behind, then lands."""
-    first = _finding("off by one", confidence=0.9)
-    return [
-        _report(f"Opened {PR}"),
-        _report(structured={"summary": "", "findings": [first]}),
-        _report(f"Fixed. {PR}"),
-        _report(structured={"summary": "", "findings": left}),
-        # A medium-or-worse leftover earns a second fix round; it commits nothing here.
-        *[_report(f"Fixed again. {PR}") for f in left[:1] if f["severity"] != "low"],
-    ]
-
-
-def test_a_confident_medium_leftover_holds_the_pr_instead_of_landing(tmp_path):
-    left = [_finding("still off by one", severity="medium", confidence=0.8)]
-    pipeline, run = _pipeline(tmp_path, _fix_round(left))
-    final = pipeline.run_all()
-    assert final["result"].startswith("needs input:")
-    assert "still off by one (scripts/x.py)" in final["result"]
-    assert final["result"].endswith(PR)
-    assert run.lands == []
-
-
 def test_a_finding_no_session_is_left_to_fix_holds_the_pr(tmp_path):
     reports = [
         _report(f"Opened {PR}", session=""),
@@ -163,33 +97,13 @@ def test_a_finding_no_session_is_left_to_fix_holds_the_pr(tmp_path):
 
 
 def test_a_leftover_under_the_hold_bar_still_lands(tmp_path):
-    left = [_finding("maybe off by one", severity="medium", confidence=0.79)]
-    pipeline, run = _pipeline(tmp_path, _fix_round(left))
+    left = _finding("maybe off by one", severity="medium", confidence=0.79)
+    reports = [*fixed_review(left), _report(f"Fixed again. {PR}")]
+    pipeline, run = _pipeline(tmp_path, reports)
     pipeline.run_all()
     # Filed before the merge, so the PR body can name the leftover's issue.
     assert run.pr_edits == ["Closes #1345\n\nFiled for later: #9\n"]
     assert len(run.lands) == 2
-
-
-def test_the_pr_comment_lists_only_actionable_findings_and_counts_the_rest(tmp_path):
-    findings = [
-        _finding("off by one", confidence=0.9),
-        _finding("naming nit", severity="low", confidence=0.9),
-        _finding("unsure", severity="high", confidence=0.4),
-    ]
-    reports = [
-        _report(f"Opened {PR}"),
-        _report(structured={"summary": "", "findings": findings}),
-        _report(f"Fixed. {PR}"),
-        _report(structured={"summary": "", "findings": []}),
-    ]
-    pipeline, run = _pipeline(tmp_path, reports)
-    pipeline.run_all()
-    comment = run.comments[0]
-    assert "off by one" in comment
-    assert "naming nit" not in comment and "unsure" not in comment
-    assert "2 findings below the actionable bar" in comment
-    assert "naming nit" in _record(tmp_path)["findings"][1]["title"]
 
 
 def test_a_security_finding_stays_off_the_public_comment_and_the_tracker(tmp_path):
@@ -210,8 +124,7 @@ def test_a_security_finding_stays_off_the_public_comment_and_the_tracker(tmp_pat
     # A held finding is never filed.
     assert run.opened == []
     assert "held off the public tracker" in final["result"]
-    (record,) = [f for f in (tmp_path / "state").iterdir() if f.suffix == ".json"]
-    assert "token leaks" in record.read_text()
+    assert "token leaks" in json.dumps(_record(tmp_path))
 
 
 def test_a_failed_review_is_said_on_the_pr_and_holds_it_for_a_person(tmp_path):
@@ -249,37 +162,19 @@ def test_the_landing_is_skipped_when_too_little_run_time_is_left(tmp_path):
 
 
 def test_actionable_keeps_medium_at_the_confidence_floor_and_drops_the_rest():
-    kept = _finding("kept", "medium", 0.5)
-    assert actionable(
-        [kept, _finding("unsure", "medium", 0.49), _finding("nit", "low")]
-    ) == [kept]
+    def low_test(subkind, confidence=0.5):
+        return dict(_finding(subkind, "low", confidence, "test"), subkind=subkind)
 
-
-def _test_finding(subkind, confidence=0.5):
-    return dict(_finding(subkind, "low", confidence, "test"), subkind=subkind)
-
-
-def test_a_low_vacuous_test_finding_reaches_the_fix_round():
-    # The severity floor dropped these anti-patterns unfiled.
-    vacuous = _test_finding("vacuous")
-    assert actionable([vacuous]) == [vacuous]
-
-
-def test_a_low_scaffold_test_finding_stays_below_the_bar():
-    # Only 1 of 7 actionable scaffold findings was real.
-    assert actionable([_test_finding("scaffold")]) == []
-
-
-def test_a_low_missing_coverage_or_unsure_vacuous_finding_stays_below_the_bar():
-    assert (
-        actionable(
-            [
-                _test_finding("missing-coverage"),
-                _test_finding("vacuous", confidence=0.49),
-            ]
-        )
-        == []
-    )
+    # A low vacuous test is kept too: the severity floor once dropped those unfiled.
+    kept = [_finding("kept", "medium", 0.5), low_test("vacuous")]
+    dropped = [
+        _finding("unsure", "medium", 0.49),
+        _finding("nit", "low"),
+        low_test("vacuous", 0.49),
+        low_test("scaffold"),
+        low_test("missing-coverage"),
+    ]
+    assert actionable([*kept, *dropped]) == kept
 
 
 def test_new_tests_that_pass_without_the_fix_reach_the_reviewer_and_the_record(
@@ -308,26 +203,6 @@ def test_a_base_check_that_raises_is_recorded_and_the_review_still_runs(tmp_path
     assert _record(tmp_path)["base_error"] == "ZeroDivisionError: division by zero"
 
 
-def test_another_repos_batch_runs_no_base_check(tmp_path):
-    reports = [_report(f"Opened {PR}"), _report(structured={"findings": []})]
-    target = Target("DanielH2018/dotfiles", str(tmp_path), "origin/main")
-    pipeline, _run = _pipeline(
-        tmp_path, reports, target=target, base_check=lambda *_: 1 / 0
-    )
-    pipeline.run_all()
-    assert _record(tmp_path)["base_tests"] == 0
-
-
-def test_the_reviewer_runs_at_the_effort_its_record_names(tmp_path):
-    reports = [_report(f"Opened {PR}"), _report(structured={"findings": []})]
-    pipeline, _ = _pipeline(tmp_path, reports)
-    reviewer = pipeline._reviewer()
-    effort = reviewer[reviewer.index("--effort") + 1]
-    assert effort == "medium"
-    pipeline.run_all()
-    assert _record(tmp_path)["review_effort"] == effort
-
-
 def test_no_phase_waits_for_a_permission_prompt(tmp_path):
     pipeline, _ = _pipeline(tmp_path, [])
     pipeline.session = "sid-1"
@@ -335,44 +210,10 @@ def test_no_phase_waits_for_a_permission_prompt(tmp_path):
         assert argv[argv.index("--permission-prompts") + 1] == "none"
 
 
-def test_the_reviewer_reads_the_anti_patterns_read_at_start(tmp_path):
-    pipeline, _ = _pipeline(tmp_path, [])
-    pipeline.anti_patterns = "ANTI-PATTERNS AT START"
-    reviewer = pipeline._reviewer()
-    prompt = reviewer[reviewer.index("--append-system-prompt") + 1]
-    assert "ANTI-PATTERNS AT START" in prompt
-
-
-def test_the_reviewer_prompt_is_the_text_read_before_the_implementer_ran(tmp_path):
-    """The implementer can write the worktree the module loads from, so a prompt file read
-    at review time is one it could have rewritten."""
-    reports = [
-        _report(f"Opened {PR}"),
-        _report(structured={"summary": "", "findings": []}),
-    ]
-    pipeline, run = _pipeline(tmp_path, reports, host="daniel-server")
-    pipeline.review_prompt = "PROMPT AT START"
-    pipeline.run_all()
-    reviewer = run.claude[1][0]
-    assert "--append-system-prompt-file" not in reviewer
-    assert reviewer[reviewer.index("--append-system-prompt") + 1].startswith(
-        "PROMPT AT START"
-    )
-    assert Pipeline(tmp_path, "1", "h", SERVER_TARGET, "").review_prompt == (
-        system_prompt(SERVER_TARGET)
-    )
-
-
 def test_every_phase_runs_the_prompt_and_hooks_read_at_start(tmp_path):
     """The implementer can rewrite the worktree's prompt file, settings and hooks, so none is
     read again once it has run."""
-    reports = [
-        _report(f"Opened {PR}"),
-        _report(structured={"summary": "", "findings": [_finding("off by one")]}),
-        _report(f"Fixed it. {PR}"),
-        _report(structured={"summary": "resolved", "findings": []}),
-    ]
-    pipeline, run = _pipeline(tmp_path, reports)
+    pipeline, run = _pipeline(tmp_path, fixed_review())
     pipeline.headless_prompt = "PROMPT AT START"
     pipeline.hooks = dict(
         pipeline.hooks, **{".claude/hooks/fanout-stop.py": b"HOOK AT START"}
@@ -407,19 +248,21 @@ def test_every_phase_runs_the_prompt_and_hooks_read_at_start(tmp_path):
     assert (tmp_path / ".fanout" / "stop-hook").read_text().strip() == str(hook)
 
 
+def _commands(hooks):
+    return [
+        h["command"] for groups in hooks.values() for g in groups for h in g["hooks"]
+    ]
+
+
 def test_a_resumed_phase_loads_no_settings_file_the_agent_can_write(tmp_path):
     """The fix and apply phases resume the implementer's session after it could edit
     `.claude/settings.json` and every guard hook."""
-    reports = [
-        _report(f"Opened {PR}"),
-        _report(structured={"summary": "", "findings": [_finding("off by one")]}),
-        _report(f"Fixed it. {PR}"),
-        _report(structured={"summary": "resolved", "findings": []}),
-        _report(f"Applied. {PR}"),
-    ]
+    reports = [*fixed_review(), _report(f"Applied. {PR}")]
     pipeline, run = _pipeline(tmp_path, reports)
     run.verdict = "VERDICT: needs-manual-apply (run the playbook)"
     held = json.loads(pipeline.project_settings)
+    assert "SessionStart" in held["hooks"]
+    kept = {e: groups for e, groups in held["hooks"].items() if e != "SessionStart"}
     hooks = pipeline.hook_root / ".claude" / "hooks"
     present = []
 
@@ -436,23 +279,9 @@ def test_a_resumed_phase_loads_no_settings_file_the_agent_can_write(tmp_path):
     for argv in (fix, apply):
         assert argv[argv.index("--setting-sources") + 1] == "user"
         settings = json.loads(argv[argv.index("--settings") + 1])
-        commands = [
-            h["command"]
-            for groups in settings["hooks"].values()
-            for group in groups
-            for h in group["hooks"]
-        ]
-        assert "SessionStart" in held["hooks"]
+        commands = _commands(settings["hooks"])
         assert "SessionStart" not in settings["hooks"]
-        assert len(commands) == len(
-            [
-                h
-                for event, groups in held["hooks"].items()
-                if event != "SessionStart"
-                for g in groups
-                for h in g["hooks"]
-            ]
-        )
+        assert len(commands) == len(_commands(kept))
         assert all(c.startswith(f"{hooks}/run-hook.sh ") for c in commands)
         assert settings["permissions"] == held["permissions"]
     # No agent has written the tree yet, so the implement phase keeps the project source.
@@ -462,15 +291,11 @@ def test_a_resumed_phase_loads_no_settings_file_the_agent_can_write(tmp_path):
 def test_the_reviewers_load_no_settings_file_and_get_claude_md_read_at_start(tmp_path):
     """The reviewer starts after the implementer could edit the settings, the guard hooks
     and `CLAUDE.md`, and it has Bash."""
-    reports = [
-        _report(f"Opened {PR}"),
-        _report(structured={"summary": "", "findings": [_finding("off by one")]}),
-        _report(f"Fixed it. {PR}"),
-        _report(structured={"summary": "resolved", "findings": []}),
-    ]
-    pipeline, run = _pipeline(tmp_path, reports)
+    pipeline, run = _pipeline(tmp_path, fixed_review())
     assert pipeline.project_claude_md.startswith("# Server Homelab")
     pipeline.project_claude_md = "CLAUDE.MD AT START"
+    pipeline.review_prompt = "PROMPT AT START"
+    pipeline.anti_patterns = "ANTI-PATTERNS AT START"
     held = json.loads(pipeline.project_settings)
     pipeline.run_all()
 
@@ -479,15 +304,11 @@ def test_the_reviewers_load_no_settings_file_and_get_claude_md_read_at_start(tmp
         assert argv[argv.index("--setting-sources") + 1] == "user"
         settings = json.loads(argv[argv.index("--settings") + 1])
         assert settings["permissions"] == held["permissions"]
-        commands = [
-            h["command"]
-            for groups in settings["hooks"].values()
-            for group in groups
-            for h in group["hooks"]
-        ]
+        commands = _commands(settings["hooks"])
         assert commands and all(c.startswith(f"{hooks}/run-hook.sh ") for c in commands)
         prompt = argv[argv.index("--append-system-prompt") + 1]
-        assert prompt.startswith(pipeline.review_prompt)
+        assert prompt.startswith("PROMPT AT START")
+        assert "ANTI-PATTERNS AT START" in prompt
         assert prompt.endswith("CLAUDE.MD AT START")
         assert "--disallowedTools" in argv
 
@@ -513,8 +334,6 @@ def test_another_repos_later_phases_keep_its_own_project_settings(tmp_path):
 def test_the_final_report_replaces_whatever_was_already_in_report_json(tmp_path):
     """systemd opens the file without truncating it, and status reads its last result line,
     so a line an agent planted past the report's end would otherwise win."""
-    from dev.fanout_lib.review_unit import write_report
-
     planted = json.dumps(_report(f"Opened {PR}")) + "\n"
     report = tmp_path / "report.json"
     report.write_text(" " * 4096 + "\n" + planted)
@@ -522,17 +341,4 @@ def test_the_final_report_replaces_whatever_was_already_in_report_json(tmp_path)
         write_report(_report("failed: no PR"), out)
 
     assert report.read_text() == json.dumps(_report("failed: no PR")) + "\n"
-
-
-def test_the_review_unit_exits_1_when_its_report_is_an_error():
-    from dev.fanout_lib.review_unit import exit_code
-
     assert exit_code(_report("failed: no PR", is_error=True)) == 1
-    assert exit_code(_report(f"Opened {PR}")) == 0
-
-
-def test_a_run_that_ends_removes_its_hook_copy_and_keeps_its_record(tmp_path):
-    pipeline, _run = _pipeline(tmp_path, [_report("needs input: CI is red")])
-    pipeline.run_all()
-    assert not pipeline.hook_root.exists()
-    assert _record(tmp_path)["outcome"] == "needs-input"

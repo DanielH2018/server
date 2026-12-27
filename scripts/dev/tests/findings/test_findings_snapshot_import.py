@@ -1,13 +1,15 @@
 """`findings.py` and `probe.py` run from a tree holding only the fan-out snapshot's paths.
 
 Another repo's batch runs this repo's tools from `.fanout/server`, which holds only
-`launch.SNAPSHOT_PATHS`. A module-level import that reaches `ansible/` crashed `findings.py` on
-import (#4271), and one that reaches `hosts/lib` crashed `probe.py` (#8878).
+`launch.SNAPSHOT_PATHS`, so a module-level read of any other path crashes them there.
 """
 
+import os
 import shutil
 import sys
+import sysconfig
 
+import pytest
 from dev.fanout_lib.launch import SNAPSHOT_PATHS
 from lib.proc_testing import run as run_proc
 from lib.repo_paths import REPO
@@ -24,26 +26,26 @@ def _snapshot_only_tree(root):
     return root
 
 
-def test_findings_open_help_runs_from_a_snapshot_only_tree(tmp_path):
+@pytest.mark.parametrize(
+    ("argv", "printed"),
+    [
+        (["scripts/dev/findings.py", "open", "--help"], "usage:"),
+        (["scripts/diagnostics/probe.py", "--list"], "landing"),
+    ],
+    ids=["findings", "probe"],
+)
+def test_a_tool_runs_from_a_snapshot_only_tree(argv, printed, tmp_path):
     root = _snapshot_only_tree(tmp_path)
-    assert not (root / "ansible").exists()
+    assert not (root / "k8s").exists()
+    # `-S` skips the editable install's `.pth`, which would import `dev` from this checkout.
+    path = os.pathsep.join([str(root / "scripts"), sysconfig.get_path("purelib")])
+    env = {**os.environ, "PYTHONPATH": path}
+    python = [sys.executable, "-S"]
 
-    run = run_proc(
-        [sys.executable, str(root / "scripts/dev/findings.py"), "open", "--help"],
-        cwd=root,
-    )
+    run = run_proc([*python, *argv], cwd=root, env=env)
 
     assert run.returncode == 0, run.stderr
-    assert "usage:" in run.stdout
-
-
-def test_probe_list_runs_from_a_snapshot_only_tree(tmp_path):
-    root = _snapshot_only_tree(tmp_path)
-
-    run = run_proc(
-        [sys.executable, str(root / "scripts/diagnostics/probe.py"), "--list"],
-        cwd=root,
-    )
-
-    assert run.returncode == 0, run.stderr
-    assert "landing" in run.stdout
+    assert printed in run.stdout
+    where = "import dev.findings_lib.cli as m; print(m.__file__)"
+    loaded = run_proc([*python, "-c", where], cwd=root, env=env).stdout
+    assert loaded.startswith(str(root)), loaded

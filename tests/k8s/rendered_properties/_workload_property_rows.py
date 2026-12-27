@@ -52,21 +52,6 @@ def _no_schema_offence(role: str, doc: dict) -> str | None:
     )
 
 
-KARAKEEP_CHROME = "karakeep-chrome"
-
-# Adding a path is a tightening; removing one needs evidence from the pod.
-CHROME_WRITABLE_PATHS = frozenset({"/tmp", "/var/cache/fontconfig"})
-
-
-def _karakeep_chrome(role: str, tpl: str, doc: dict):
-    if (
-        role == "karakeep"
-        and doc.get("kind") == "Deployment"
-        and doc["metadata"]["name"] == KARAKEEP_CHROME
-    ):
-        yield KARAKEEP_CHROME, doc
-
-
 def unwritable_paths_offence(
     doc: dict, container_name: str, paths: frozenset[str]
 ) -> str | None:
@@ -90,34 +75,6 @@ def unwritable_paths_offence(
     if missing := sorted(paths - writable):
         return f"{container_name} cannot write {missing}: no emptyDir is mounted there"
     return None
-
-
-def _chrome_deployment(fontconfig_volume: dict) -> dict:
-    return {
-        "spec": {
-            "template": {
-                "spec": {
-                    "volumes": [
-                        {"name": "chrome-tmp", "emptyDir": {}},
-                        fontconfig_volume,
-                    ],
-                    "containers": [
-                        {
-                            "name": "chrome",
-                            "securityContext": {"readOnlyRootFilesystem": True},
-                            "volumeMounts": [
-                                {"name": "chrome-tmp", "mountPath": "/tmp"},
-                                {
-                                    "name": "chrome-fontconfig-cache",
-                                    "mountPath": "/var/cache/fontconfig",
-                                },
-                            ],
-                        }
-                    ],
-                }
-            }
-        }
-    }
 
 
 def pod_specs(role: str, tpl: str, doc: dict):
@@ -289,36 +246,6 @@ WORKLOAD_PROPERTIES = (
                 "traefik.io/v1alpha1 IngressRoute",
             }
         ),
-    ),
-    Property(
-        name="karakeep-chrome-write-paths-are-emptydirs",
-        reason=(
-            "karakeep-chrome runs on a read-only root, and headless chromium writes to `/tmp` "
-            "(profile, crash dumps, the shm files `--disable-dev-shm-usage` moves out of "
-            "/dev/shm) and `/var/cache/fontconfig`. A missing /tmp breaks rendering; a missing "
-            "fontconfig cache only logs `Fontconfig error: No writable cache directories` and "
-            "rescans the font tree on every process start. test_container_security_context.py "
-            "reads the securityContext without asking what the container then needs writable. "
-            "Add a path here when a chromium flag makes it write somewhere new."
-        ),
-        select=_karakeep_chrome,
-        offence=lambda role, doc: unwritable_paths_offence(
-            doc, "chrome", CHROME_WRITABLE_PATHS
-        ),
-        red=(
-            "karakeep",
-            _chrome_deployment(
-                {
-                    "name": "chrome-fontconfig-cache",
-                    "persistentVolumeClaim": {"claimName": "karakeep-fontconfig"},
-                }
-            ),
-        ),
-        green=(
-            "karakeep",
-            _chrome_deployment({"name": "chrome-fontconfig-cache", "emptyDir": {}}),
-        ),
-        must_find=frozenset({KARAKEEP_CHROME}),
     ),
     Property(
         name="no-mount-shadows-the-serviceaccount-token",

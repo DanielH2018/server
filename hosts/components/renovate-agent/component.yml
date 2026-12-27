@@ -94,3 +94,8 @@ checks:
     on_calendar: "*-*-* 08:30:00 UTC"
     deadline_s: 100800
     about: The daily Renovate agent. Only a clean run reports, and a blocked worktree skips the run.
+# These page on their first failure (host_retries.py).
+one_failure_pages:
+  homelab-renovate-agent.service: A second run would start a second paid session that merges pull requests.
+  homelab-renovate-agent-session.service: The session of that run, which a second run would pay for again.
+  renovate-agent-land@.service: A landing merges and deploys, and land.sh retries its own reads.

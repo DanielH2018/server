@@ -1,10 +1,8 @@
-"""The rendered `worktree-sweep` component: the weekly git object-store repair (H7.10b).
+"""The rendered `worktree-sweep` component: the weekly git object-store repair.
 
-Until H7.36 `initial_setup` installed the sweep as the `Weekly git object-store repair` cron in
-`/etc/cron.d/git-object-store-repair`. These tests hold what the move carries: the unit that runs
-the script as `sys_user`, the timer's slot, which equals the component's
-`worktree_sweep_cron_*` defaults the deadman fragment reads, the Healthchecks.io key credential
-every package shipping the sweep lists (#6815). The script's exit-code ping is run in
+These tests hold the unit that runs the script as `sys_user`, the timer's slot, which equals the
+component's `worktree_sweep_cron_*` defaults the deadman fragment reads, and the Healthchecks.io
+key credential every package shipping the sweep lists (#6815). The script's exit-code ping is run in
 `hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py`.
 
 Run: uv run pytest hosts/lib/tests/components/test_worktree_sweep_component.py
@@ -62,11 +60,6 @@ def slot_problems(timer: str, defaults: dict) -> list[str]:
     )
 
 
-def test_the_script_installs_and_the_timer_is_linked(package):
-    assert package.files[SCRIPT][1] == 0o755
-    assert "homelab-worktree-sweep.timer" in package.enable_links()
-
-
 def test_the_service_runs_the_script_as_sys_user_and_logs_under_its_old_tag(package):
     unit = _text(package, f"{UNITS}/homelab-worktree-sweep.service")
     assert f"User={_user()}\n" in unit
@@ -102,15 +95,11 @@ def _packages() -> dict[str, dict]:
     }
 
 
-def test_both_checkout_hosts_ship_the_sweep():
-    shipping = {
-        h for h, s in _packages().items() if "worktree-sweep" in s["components"]
-    }
-    assert {"daniel-box", "daniel-server"} <= shipping
-
-
 def test_every_package_shipping_the_sweep_lists_its_ping_key_is_clean():
-    assert credential_problems(_packages()) == []
+    packages = _packages()
+    shipping = {h for h, s in packages.items() if "worktree-sweep" in s["components"]}
+    assert {"daniel-box", "daniel-server"} <= shipping
+    assert credential_problems(packages) == []
 
 
 def test_a_package_shipping_the_sweep_without_its_ping_key_is_flagged():

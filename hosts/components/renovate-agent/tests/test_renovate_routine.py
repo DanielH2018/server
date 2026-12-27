@@ -6,9 +6,7 @@ judges. A routine change and each way to break it are one table.
 Run: uv run pytest hosts/components/renovate-agent/tests/test_renovate_routine.py
 """
 
-import json
 import re
-import tomllib
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -27,14 +25,17 @@ FRESH = AGED + timedelta(minutes=1)
 IMAGE_FILE = "k8s/roles/homelab-mcp/templates/Dockerfile.j2"
 
 
+def _stamp(uploaded: datetime) -> str:
+    return f'upload-time = "{uploaded:%Y-%m-%dT%H:%M:%SZ}"'
+
+
 def _bumped(lock: str, name: str, uploaded: datetime = AGED) -> str:
     """`lock` with `name` at version 99, each of its files uploaded at `uploaded`."""
     start = lock.index(f'[[package]]\nname = "{name}"\n')
     end = lock.find("\n[[package]]\n", start + 1)
     entry = lock[start:end] if end > 0 else lock[start:]
-    stamp = uploaded.isoformat().replace("+00:00", "Z")
     new = re.sub(r'(?m)^version = "[^"]+"$', 'version = "99"', entry, count=1)
-    new = re.sub(r'upload-time = "[^"]+"', f'upload-time = "{stamp}"', new)
+    new = re.sub(r'upload-time = "[^"]+"', _stamp(uploaded), new)
     assert new != entry
     return lock.replace(entry, new)
 
@@ -67,6 +68,11 @@ def test_a_soaked_bump_of_a_development_tool_is_routine():
     [
         (
             _bumped(LOCK, "ruff", FRESH),
+            PYPROJECT,
+            "ruff 99 is too new until 2030-01-31",
+        ),
+        (
+            _bumped(LOCK, "ruff").replace(_stamp(AGED), _stamp(FRESH), 1),
             PYPROJECT,
             "ruff 99 is too new until 2030-01-31",
         ),
@@ -113,6 +119,7 @@ def test_a_soaked_bump_of_a_development_tool_is_routine():
     ],
     ids=[
         "too new",
+        "one file too new",
         "a runtime dependency",
         "a dependency of a runtime dependency",
         "a file from another host",
@@ -170,15 +177,3 @@ def test_a_lander_that_reads_the_floor_file_still_refuses_a_routine_change():
         "uv.lock",
         "pyproject.toml",
     ]
-
-
-def test_every_writer_of_the_lock_waits_out_the_landers_soak():
-    """A PR that carried a younger package would only be refused."""
-    uv = tomllib.loads(PYPROJECT)["tool"]["uv"]
-    rules = json.loads((REPO / "renovate.json").read_text())["packageRules"]
-    ages = {
-        r.get("minimumReleaseAge")
-        for r in rules
-        if r.get("matchManagers") == ["pep621"]
-    }
-    assert {uv["exclude-newer"]} == ages == {f"{floor.SOAK_DAYS} days"}

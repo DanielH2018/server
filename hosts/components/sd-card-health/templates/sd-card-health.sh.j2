@@ -29,6 +29,7 @@ elif [ -n "$COUNT" ]; then
 else
   echo "cannot read ${COUNTER}" >&2
 fi
+recheck_if_down "$SUCCESS"
 
 write_check_textfile sd-card-health "$SUCCESS" "$(date +%s)" "$DEADLINE_S" || {
   echo "textfile write failed" >&2

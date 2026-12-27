@@ -40,23 +40,15 @@ def _minimal_steps(package: host_mode.Package) -> str | None:
     return found
 
 
-def test_every_unattended_upgrade_run_syncs_the_log_tmpfs_to_the_card_first(package):
-    """A reset during the run would otherwise restore /var/log from the 23:55 write."""
-    assert re.search(
-        r"^ExecStartPre=-/usr/bin/systemctl reload log2ram\.service$",
-        _service(package),
-        re.M,
-    )
-
-
-def test_the_unattended_upgrade_run_carries_a_memory_ceiling(package):
-    """An unbounded run pushed sshd and the log shipper into swap for over 8 hours."""
-    assert re.search(r"^MemoryHigh=\d+M$", _service(package), re.M)
-
-
-def test_the_unattended_upgrade_run_caps_its_card_reads_and_cpu_share(package):
+def test_the_unattended_upgrade_run_syncs_the_logs_and_caps_card_reads_cpu_and_memory(
+    package,
+):
     """The run's swap-ins held the SD card at 100% busy, and the Pi's scrapes and ssh failed."""
     service = _service(package)
+    # A reset during the run would otherwise restore /var/log from the 23:55 write.
+    sync = r"^ExecStartPre=-/usr/bin/systemctl reload log2ram\.service$"
+    assert re.search(sync, service, re.M)
+    assert re.search(r"^MemoryHigh=\d+M$", service, re.M)
     assert re.search(r"^IOReadIOPSMax=/dev/mmcblk0 \d+$", service, re.M)
     assert re.search(r"^IOReadBandwidthMax=/dev/mmcblk0 \d+M$", service, re.M)
     # mq-deadline ignores the weight and class controls; a write cap stalls ext4's journal.

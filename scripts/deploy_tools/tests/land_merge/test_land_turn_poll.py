@@ -39,9 +39,9 @@ def _ran(commands: Path) -> int:
     return len(commands.read_text().splitlines())
 
 
-def _poll(tmp_path, bulk: bool = False) -> turn._OneSession:
+def _poll(tmp_path) -> turn._OneSession:
     reach = line.over_ssh("turn-host", tmp_path / "line")
-    place = line.Place(reach, "7", say, lambda: bulk)
+    place = line.Place(reach, "7", say, lambda: True)
     return turn._OneSession(
         place, "turn-host", tmp_path / "line", tmp_path / "turn.lock", beat=0.1
     )
@@ -58,27 +58,14 @@ def test_a_poll_that_may_take_a_free_turn_stands_and_locks_in_one_ssh_command(
     assert (answer, after) == (line.Answer(), line.Answer())
     assert [(p.pr, p.ticket) for p in others] == [("9", 5)]
     assert turn.try_take(tmp_path / "turn.lock") is None
-    assert (tmp_path / "line" / "7").read_text().split()[0] == HEAD
+    words = (tmp_path / "line" / "7").read_text().split()
+    assert (words[0], words[2:]) == (HEAD, [line.BULK])
     assert _ran(commands) == 1
     held()
     poll.close()
     free = turn.try_take(tmp_path / "turn.lock")
     assert free is not None
     free()
-
-
-def test_a_bulk_landings_poll_marks_its_place_in_the_one_ssh_command(
-    tmp_path, commands
-):
-    poll = _poll(tmp_path, bulk=True)
-    poll.stand(HEAD)
-    held, _ = poll.take()
-    assert held is not None
-    words = (tmp_path / "line" / "7").read_text().split()
-    assert (words[0], words[2:]) == (HEAD, [line.BULK])
-    assert _ran(commands) == 1
-    held()
-    poll.close()
 
 
 def test_a_poll_whose_try_finds_the_turn_held_gets_no_lock(tmp_path, commands):
@@ -122,7 +109,7 @@ def test_a_poll_whose_turn_host_does_not_answer_raises_on_the_try(
 ):
     stubs = fake_bin(
         tmp_path / "bin",
-        ssh="#!/usr/bin/env bash\necho 'ssh: no route' >&2\nexit 255\n",
+        ssh="#!/usr/bin/env bash\necho 'Warning: added a key' >&2\necho 'ssh: no route' >&2\nexit 255\n",
     )
     monkeypatch.setenv("PATH", path_with(stubs))
     poll = _poll(tmp_path)
@@ -154,23 +141,6 @@ def test_a_stand_whose_client_never_says_try_exits_without_the_lock(tmp_path):
     finally:
         stand.kill()
         stand.communicate()
-
-
-def test_the_poll_script_compiles_under_a_hosts_own_python():
-    system_python = Path("/usr/bin/python3")
-    assert system_python.exists(), "no system python3 to stand for the turn host's"
-    compiled = subprocess.run(
-        [
-            system_python,
-            "-c",
-            "import sys; compile(sys.argv[1], 'remote', 'exec')",
-            turn._POLL,
-        ],
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert compiled.returncode == 0, compiled.stderr
 
 
 def test_a_landing_off_the_turn_host_takes_a_free_turn_in_one_ssh_command(

@@ -42,6 +42,9 @@ THE RULE CONVENTIONS. `scripts/validate/alert_conventions.py:rule_problems` hold
 files to the conventions promtool does not check, before the tools run. This script supplies
 the rule groups and the rendered `prometheus-rules` keys from the role's render.
 
+THE SECOND READING. `scripts/validate/validate_lib/alert_retries.py:retry_problems` refuses an alert, in either
+rule plane, that posts on one bad reading and is not named there with its reason.
+
 THE THIRD `service` SOURCE. An alert carries `service` as a literal, through a join to a
 service mapping's recording rule, or from its scrape job's targets. The third source is for an alert like
 `probe_success{job="x"} == 0`, whose series carry `service` because every target of the job
@@ -152,6 +155,7 @@ from lib.k8s_roles import k8s_entries
 from lib.render_context import render_context
 from lib.repo_paths import K8S_ROLES, REPO
 from validate.notification_renders import RENDER_CASES, render_problems
+from validate.validate_lib.alert_retries import retry_problems
 from validate.validate_lib.rule_test_parts import split_rule_test
 from validate.validate_lib.rule_test_passes import RuleTestPasses
 from validate.validate_lib.scratch import SCRATCH_ROOT
@@ -375,8 +379,8 @@ def run_alloy_load(config: Path) -> tuple[int, str]:
         return proc.returncode or 1, log.read_text()
 
 
-def run_tool(argv: list[str], tools: Path = TOOLS) -> tuple[int, str]:
-    """Run `<tools> <argv>` and return its exit code and combined output.
+def run_tool(argv: list[str]) -> tuple[int, str]:
+    """Run `alert_tools.sh <argv>` and return its exit code and combined output.
 
     `alloy run <config>` is the exception: it goes through `run_alloy_load`, because the
     process never ends on its own when the config loads. Every other tool gets a `TMPDIR` of
@@ -386,7 +390,7 @@ def run_tool(argv: list[str], tools: Path = TOOLS) -> tuple[int, str]:
         return run_alloy_load(Path(argv[-1]))
     with tempfile.TemporaryDirectory(prefix="alert-tool-", dir=SCRATCH_ROOT) as scratch:
         proc = subprocess.run(
-            [str(tools), *argv],
+            [str(TOOLS), *argv],
             capture_output=True,
             text=True,
             timeout=600,
@@ -634,6 +638,13 @@ def check_tree(
         prometheus_yml=found.get("prometheus.yml"),
     )
     problems += loki_group_problems(loki_groups, loki_keys, loki_rules_dir)
+    # Over part of the tree, a row whose rule is in the other part would read as stale.
+    whole_tree = (rules_dir, loki_rules_dir) == (RULES_DIR, LOKI_RULES_DIR)
+    if whole_tree and "alertmanager.yml" in found:
+        problems += retry_problems(
+            [*sorted(rules_dir.glob("*.yaml")), *sorted(loki_rules_dir.glob("*.yaml"))],
+            found["alertmanager.yml"],
+        )
     if "alertmanager.yml" in found and "homelab.tmpl" in found:
         problems += go_template_problems(
             ALERTMANAGER_SOURCE.read_text(),

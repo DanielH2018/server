@@ -1,33 +1,42 @@
-# Why the zigbee2mqtt container restarts
+# Why Zigbee2MQTT Restarts
 
-Loki holds three exit classes for 2026-10-15 to 2026-11-14. Loki lines carry pod-local time from
-the `TZ` env, and alerts are UTC. `k8s/roles/zigbee2mqtt/CLAUDE.md` has what handles each one.
+Zigbee2MQTT (Z2M) talks to the SLZB, the Zigbee coordinator, over the network. It exits when it
+loses the coordinator or cannot reach the MQTT broker at start. This page says how to tell the three
+causes apart from the log. Loki lines carry pod-local time from the `TZ` env, and alerts are UTC.
+`k8s/roles/zigbee2mqtt/CLAUDE.md` holds the rules for editing the role.
 
-- *Coordinator socket reset.* The SLZB drops the link with `Port Error: read ECONNRESET`, Z2M
-  logs `Adapter disconnected` and exits code 2, and the next start connects within 2 s. The
-  device stays up. 8 events. `Z2M_WATCHDOG` in `k8s/roles/zigbee2mqtt/builder.py` restarts the
-  stack in-process for these, so they do not count as container restarts.
-- *Coordinator off the network.* `read ETIMEDOUT`, then `connect EHOSTUNREACH` for 11 to 42
-  minutes, and a crash loop behind it (2026-10-18, 2026-10-27 twice, 2026-11-11). The SLZB's
-  own `uptime` (`http://<slzb_ip>/ha_sensors`) reset at the end of the 2026-11-11 outage, so
-  the device lost power or rebooted. Most of the restart count is these loops, and the fix is
-  on the device side: its power and switch port. `ExtraProbeFailed` pages for them.
-- *Broker not ready at first start.* `MQTT failed to connect` (`ECONNREFUSED` or `connack
-  timeout`) right after a node event, one restart each, 6 events. The watchdog arms only
-  after a successful first start, so it does not cover these. The `mqtt-broker-wait` init
-  container does. It sends mosquitto an anonymous MQTT CONNECT and starts z2m only
-  once a CONNACK comes back. A TCP wait would pass the `connack timeout` cases, where the
-  port accepts before the broker answers. mosquitto refuses the anonymous login, and that
-  refusal is the CONNACK, so the pod spec carries no credential. After 180 s the init
-  container fails, and the pod shows `Init:CrashLoopBackOff`.
+## Read the log to find the cause
 
-The adapter disconnects of December 2026 fall into the first two classes:
+| The log says | Cause | What to do |
+|---|---|---|
+| `Port Error: read ECONNRESET`, `Adapter disconnected` | The coordinator socket reset | Nothing |
+| `read ETIMEDOUT`, then `connect EHOSTUNREACH` | The coordinator is off the network | Check its power and switch port |
+| `MQTT failed to connect` (`ECONNREFUSED` or `connack timeout`) | The broker was not ready at start | Check mosquitto |
 
-- *Coordinator socket reset*, 2026-12-05 14:18 UTC and 2026-12-18 23:36 UTC. Z2M was back within
-  5 s each time. The SLZB's `uptime` shows no reboot at the second.
-- *Coordinator off the network*, 2026-12-16 18:01 UTC. `connect EHOSTUNREACH` followed until Z2M
-  reconnected at 18:13. The SLZB's `uptime`, read on 2026-12-22, dates its boot to 18:10, so it
-  lost power or rebooted.
+- **Coordinator socket reset.** The SLZB drops the link, Z2M exits with code 2, and the next start
+  connects within 2 s. The device stays up. `Z2M_WATCHDOG` in
+  `k8s/roles/zigbee2mqtt/builder.py` restarts Z2M inside the container, so these do not count as
+  container restarts.
+- **Coordinator off the network.** This lasts for minutes and leads to a crash loop. The fix is on
+  the device side. The SLZB's own `uptime` (`http://<slzb_ip>/ha_sensors`) shows whether it lost
+  power or rebooted. `ExtraProbeFailed` pages for this.
+- **Broker not ready at first start.** It happens right after a node event. The watchdog starts only
+  after a successful first start, so the `mqtt-broker-wait` init container covers this. It sends
+  mosquitto an anonymous MQTT CONNECT and starts Z2M only when a CONNACK comes back. A plain TCP
+  wait would miss the `connack timeout` case, where the port accepts before the broker answers.
+  mosquitto refuses the anonymous login, and that refusal is the CONNACK, so the pod holds no
+  credential. After 180 s the init container fails, and the pod shows `Init:CrashLoopBackOff`.
 
-Neither class explains the failing bulb commands, which began a day before the 2026-12-16 event.
-[Why commands to the bedroom bulbs fail](zigbee2mqtt-bulb-routes.md) has that evidence.
+Neither coordinator cause explains the failing bulb commands. They began on 2026-12-15, a day before
+the 2026-12-16 outage. [Why Bedroom Bulb Commands Fail](zigbee2mqtt-bulb-routes.md) has that
+evidence.
+
+## Why it works this way
+
+- **2026-10-15 to 2026-11-14.** There were 8 socket resets and 6 broker waits. The coordinator was
+  off the network for 11 to 42 minutes on 2026-10-18, 2026-10-27 (twice) and 2026-11-11, and those
+  loops made most of the restart count. On 2026-11-11 the SLZB's `uptime` reset.
+- **2026-12-05 14:18 and 2026-12-18 23:36 UTC.** Socket resets. Z2M was back within 5 s, and the
+  SLZB did not reboot at the second.
+- **2026-12-16 18:01 UTC.** The coordinator was off the network until 18:13. Its `uptime` dates its
+  boot to 18:10, so it lost power or rebooted.

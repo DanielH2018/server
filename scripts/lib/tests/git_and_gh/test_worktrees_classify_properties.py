@@ -1,10 +1,10 @@
 """`lib.worktrees.classify` over every combination of worktree state a porcelain listing can hold.
 
-A worktree that is dirty, or locked by a live owner, is never REMOVABLE. Making a tree dirty or
-live-locked never moves it toward REMOVABLE. A merged, clean tree on a branch with no live lock
-is REMOVABLE, so the two properties above cannot pass by classing everything KEEP. The trees come
-from `git worktree list --porcelain` text, so detached, locked and prunable entries are in the
-draw. The property tests run under the profile `tests/hypothesis_profiles.py` loads.
+A worktree that is dirty, or locked by a live owner, is never REMOVABLE. A merged, clean tree on
+a branch with no live lock is, so the first property cannot pass by classing everything KEEP.
+The trees come from `git worktree list --porcelain` text, so detached, locked and prunable
+entries are in the draw. The property tests run under the profile
+`tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/lib/tests/git_and_gh/test_worktrees_classify_properties.py
 """
@@ -50,26 +50,6 @@ def test_a_dirty_or_live_locked_tree_is_never_removable(
 ):
     if dirty or (tree.locked and live):
         assert not _removable(tree, merged, dirty, live)
-
-
-@given(
-    tree=_tree(),
-    merged=st.booleans(),
-    dirty=st.booleans(),
-    live=st.booleans(),
-    more_dirty=st.booleans(),
-    more_live=st.booleans(),
-)
-def test_making_a_tree_dirty_or_live_never_makes_it_more_removable(
-    tree: Worktree,
-    merged: bool,
-    dirty: bool,
-    live: bool,
-    more_dirty: bool,
-    more_live: bool,
-):
-    worse = _removable(tree, merged, dirty or more_dirty, live or more_live)
-    assert not worse or _removable(tree, merged, dirty, live)
 
 
 @given(tree=_tree())

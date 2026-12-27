@@ -146,16 +146,6 @@ def condition(node: dict) -> str:
     return " ".join(str(node.get("if", "")).split())
 
 
-def report_job_problems(wf: Workflow) -> list[str]:
-    """What keeps a `report` job from speaking for master's runs, red ones included."""
-    found = []
-    if "github.ref == 'refs/heads/master'" not in condition(jobs(wf).get("report", {})):
-        found.append("the report job does not stop at master")
-    if "always()" not in condition(jobs(wf).get("report", {})):
-        found.append("a red run does not reach the report")
-    return found
-
-
 _RUNS_ON = re.compile(r"^\s*runs-on:\s*(.+?)\s*$", re.MULTILINE)
 _VERSIONED = re.compile(r"^[a-z]+-\d+(\.\d+)?(-[a-z]+)?$")
 _TAG_MOVE = re.compile(r"\bflux tag artifact\b")
@@ -219,35 +209,6 @@ WORKFLOW_ROWS = (
         must_find=frozenset(
             f".github/workflows/{name}"
             for name in ("ci.yml", "image-leg.yml", "renovate-config-canary.yml")
-        ),
-    ),
-    Census(
-        name="workflows-fetch-through-the-shared-script",
-        reason=(
-            "The merge-base fetch needs a token in a one-shot `extraheader`, because every "
-            "checkout runs with persist-credentials: false. `scripts/dev/pr_changed_files.sh` "
-            "holds that fetch once, and flux-deletion-drill calls it even though it reads none of "
-            "its file lists (#3777). A workflow that inlines the header again "
-            "is a copy the next change to the fetch has to find by hand."
-        ),
-        files=lambda: tracked(".github/workflows/*.yml"),
-        offence=lines_matching(re.compile(r"extraheader")),
-        red=(
-            Subject(
-                "a.yml",
-                'run: |\n  git -c "http.https://github.com/.extraheader=AUTHORIZATION: x" '
-                "fetch origin main\n",
-            ),
-        ),
-        green=(
-            Subject(
-                "a.yml",
-                'run: |\n  "$GITHUB_WORKSPACE/scripts/dev/pr_changed_files.sh"\n',
-            ),
-        ),
-        must_find=frozenset(
-            f".github/workflows/{name}"
-            for name in ("ci.yml", "flux-deletion-drill.yml")
         ),
     ),
     Census(

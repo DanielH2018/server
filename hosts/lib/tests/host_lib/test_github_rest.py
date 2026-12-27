@@ -1,4 +1,5 @@
 import hashlib
+import io
 import json
 import subprocess
 from pathlib import Path
@@ -21,25 +22,12 @@ def _checkout_gh_quota(monkeypatch):
     monkeypatch.setenv("GH_QUOTA_MODULE", str(GH_QUOTA_FILE))
 
 
-class _Body:
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def read(self) -> bytes:
-        return b'{"ok":true}'
-
-
 # The anonymous limit is 60/hour per source IP, shared by every caller, so each rule is an
 # accept/reject pair.
 
 
-class _GhProc:
-    def __init__(self, returncode, stdout):
-        self.returncode = returncode
-        self.stdout = stdout
+def _gh(returncode: int, stdout: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess([], returncode, stdout)
 
 
 def test_github_token_from_the_source_wins_without_running_gh():
@@ -55,7 +43,7 @@ def test_github_token_falls_back_to_gh_auth_token():
 
     def run(cmd, **_k):
         calls.append(cmd)
-        return _GhProc(0, "gho_cli\n")
+        return _gh(0, "gho_cli\n")
 
     assert github_rest.github_token({}, run) == "gho_cli"
     assert calls == [["gh", "auth", "token"]]
@@ -63,8 +51,8 @@ def test_github_token_falls_back_to_gh_auth_token():
 
 def test_github_token_with_no_token_anywhere_is_anonymous():
     """A logged-out gh, a missing binary or a blank value must degrade to anonymous."""
-    assert github_rest.github_token({}, lambda *_a, **_k: _GhProc(1, "")) is None
-    assert github_rest.github_token({}, lambda *_a, **_k: _GhProc(0, "  \n")) is None
+    assert github_rest.github_token({}, lambda *_a, **_k: _gh(1, "")) is None
+    assert github_rest.github_token({}, lambda *_a, **_k: _gh(0, "  \n")) is None
 
     def boom(*_a, **_k):
         raise FileNotFoundError("gh")
@@ -75,13 +63,9 @@ def test_github_token_with_no_token_anywhere_is_anonymous():
 def test_github_get_sends_the_token_and_parses_the_body():
     captured = {}
 
-    class _Json(_Body):
-        def read(self, *_a):
-            return b'{"check_runs": []}'
-
     def opener(req, timeout=None):
         captured["req"], captured["timeout"] = req, timeout
-        return _Json()
+        return io.BytesIO(b'{"check_runs": []}')
 
     body = github_rest.github_get(
         "repos/o/n/pulls", "tok", user_agent="ua", opener=opener
@@ -93,10 +77,8 @@ def test_github_get_sends_the_token_and_parses_the_body():
     assert req.get_header("User-agent") == "ua"
     assert captured["timeout"] == github_rest.GITHUB_TIMEOUT_S
 
-
-def test_as_object_refuses_a_body_that_is_not_an_object():
-    with pytest.raises(ValueError, match="pulls: expected a JSON object, got list"):
-        github_rest.as_object([], "pulls")
+    github_rest.github_get("repos/o/n/issues", None, user_agent="ua", opener=opener)
+    assert captured["req"].get_header("Authorization") is None
 
 
 def test_as_object_list_names_the_entry_that_is_not_an_object():
@@ -105,21 +87,6 @@ def test_as_object_list_names_the_entry_that_is_not_an_object():
         ValueError, match=r"pulls\[1\]: expected a JSON object, got str"
     ):
         github_rest.as_object_list([{"n": 1}, "x"], "pulls")
-
-
-def test_github_get_without_a_token_sends_no_authorization_header():
-    captured = {}
-
-    class _Json(_Body):
-        def read(self, *_a):
-            return b"[]"
-
-    def opener(req, timeout=None):
-        captured["req"] = req
-        return _Json()
-
-    github_rest.github_get("repos/o/n/issues", None, user_agent="ua", opener=opener)
-    assert captured["req"].get_header("Authorization") is None
 
 
 def test_github_get_counts_an_authenticated_read_under_the_token_it_sends(
@@ -144,17 +111,13 @@ def test_github_get_counts_an_authenticated_read_under_the_token_it_sends(
     (window,) = ledger.windows()
     assert window.sessions == {}
 
-    class _Json(_Body):
-        def read(self, *_a):
-            return b"{}"
-
     for path, token in [
         ("repos/o/n/commits/abc1234/check-runs?per_page=100", "builder-token"),
         ("repos/o/n/commits/abc1234/check-runs?per_page=100", None),
         ("rate_limit", "builder-token"),
     ]:
         github_rest.github_get(
-            path, token, user_agent="ua", opener=lambda *_a, **_k: _Json()
+            path, token, user_agent="ua", opener=lambda *_a, **_k: io.BytesIO(b"{}")
         )
 
     (window,) = ledger.windows()

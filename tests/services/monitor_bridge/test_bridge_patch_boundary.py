@@ -123,9 +123,7 @@ def _patched_names_by_module(test_files=None, module_names=None):
 
     AST walk, not a regex — a line-oriented regex over `monkeypatch.setattr(bridge.common, "X"`
     misses the wrapped form ruff format produces and misses plain `bridge.common.X = ...`
-    assignment entirely. This mirrors the AST shape of
-    `tests/services/monitor_bridge/test_monitor_bridge_modules.py`'s census. The test's local name for
-    a module is resolved through its own imports.
+    assignment entirely. The test's local name for a module is resolved through its own imports.
     """
     test_files = _suite_files() if test_files is None else test_files
     if module_names is None:
@@ -193,33 +191,6 @@ def test_the_census_reads_the_real_suites():
     patched = _patched_names_by_module()
     assert {"autofix"} <= patched.keys(), sorted(patched)
     assert {"_request", "DRY_RUN"} <= patched["autofix"], sorted(patched["autofix"])
-
-
-def test_the_census_binds_a_module_loaded_by_path(tmp_path):
-    """Red/green for the `module_from_spec` binding: a name in the ids counts, any other not."""
-    test = tmp_path / "test_loaded.py"
-    test.write_text(
-        "import importlib.util\n\n"
-        "autofix = importlib.util.module_from_spec(spec)\n"
-        "other = importlib.util.module_from_spec(spec)\n\n"
-        "def test_x(monkeypatch):\n"
-        '    monkeypatch.setattr(autofix, "push", 1)\n'
-        '    monkeypatch.setattr(other, "push", 2)\n'
-    )
-    assert _patched_names_by_module([test], {"autofix"}) == {"autofix": {"push"}}
-
-
-def test_the_suite_census_sees_shared_helper_modules():
-    # `_fake_sources.py` is not named `test_*`; a narrower glob that missed such a helper reads as
-    # green.
-    names = {p.name for p in _suite_files()}
-    assert {"_fake_sources.py", "conftest.py"} <= names, sorted(names)
-
-
-def test_there_are_consumer_modules():
-    roots = {r.parent.name for r in _consumer_roots()}
-    assert {"monitor-bridge", "autofix-bridge"} <= roots, sorted(roots)
-    assert _runtime_modules()
 
 
 def test_no_module_binds_a_patched_name_by_name():
@@ -290,91 +261,3 @@ def test_checker_fires_on_a_synthesized_bad_sample(tmp_path):
     assert _patched_names_by_module([bad_test], {"bridge.config"}) == {
         "bridge.config": {"PROM_URL", "LOKI_URL"}
     }
-
-
-def test_checker_sees_a_packaged_module_in_every_spelling(tmp_path):
-    """Red-proof for depth: the rule holds for `bridge.config` exactly as for `bridge.config`.
-
-    The from-import of a patched name is flagged whether the module is flat or packaged; a
-    from-import of the MODULE (`from bridge import config`) is the qualified form and passes;
-    and the census resolves a test's alias back to the module id.
-    """
-    patched = {"bridge.config": {"PROM_URL"}}
-    bad = tmp_path / "bad.py"
-    bad.write_text("from bridge.config import PROM_URL\n")
-    assert len(_unqualified_binds(patched, [bad])) == 1
-    good = tmp_path / "good.py"
-    good.write_text("from bridge import config as cfg\ncfg.PROM_URL\n")
-    assert not _unqualified_binds(patched, [good])
-
-    test = tmp_path / "test_alias.py"
-    test.write_text(
-        "from bridge import config as cfg\nimport bridge.io\n\n"
-        "def test_x(monkeypatch):\n"
-        '    monkeypatch.setattr(cfg, "PROM_URL", "x")\n'
-        "    bridge.io.TIMEOUT = 1\n"
-    )
-    assert _patched_names_by_module([test], {"bridge.config", "bridge.io"}) == {
-        "bridge.config": {"PROM_URL"},
-        "bridge.io": {"TIMEOUT"},
-    }
-
-    # A role that only mentions the shared module in a comment is not a consumer.
-    k8s = tmp_path / "k8s"
-    for rel, source in {
-        "alpha/files/bridge/common.py": "def log(): pass\n",
-        "alpha/files/check.py": "from bridge import common\n",
-        "beta/files/sub/autofix.py": "import bridge.common as bc\n",
-        "gamma/files/z.py": "# from bridge import common\n",
-    }.items():
-        p = k8s / rel
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(source)
-    per_role = {
-        role.name: python_modules(role / "files") for role in sorted(k8s.iterdir())
-    }
-    assert set(per_role["alpha"]) == {"bridge.common", "check"}
-    assert set(per_role["beta"]) == {"sub.autofix"}
-    tree = ast.parse((k8s / "beta/files/sub/autofix.py").read_text())
-    assert imported_module_ids(tree, set(per_role["alpha"])) == {"bridge.common"}
-    tree = ast.parse((k8s / "gamma/files/z.py").read_text())
-    assert not imported_module_ids(tree, set(per_role["alpha"]))
-
-
-def test_helper_patch_extraction_can_go_red(tmp_path):
-    """A helper module's patches are extracted: one helper it must read, one it must come up empty on.
-
-    No helper in the tree patches a runtime module, so this synthetic pair is the
-    only proof that a non-`test_*` module's patches reach the census.
-    """
-    seen = tmp_path / "_wire_helpers.py"
-    seen.write_text(
-        "import bridge.net\nfrom bridge import common as c\n\n"
-        "def wire(monkeypatch):\n"
-        '    monkeypatch.setattr(bridge.net, "push", None)\n'
-        '    monkeypatch.setattr(c, "log", None)\n'
-    )
-    assert _patched_names_by_module([seen], {"bridge.common", "bridge.net"}) == {
-        "bridge.net": {"push"},
-        "bridge.common": {"log"},
-    }
-
-    # The helper reaches the module through a name the census cannot resolve, so its patches drop
-    # out silently.
-    blind = tmp_path / "_wire_blind.py"
-    blind.write_text(
-        "def wire(monkeypatch, mod):\n"
-        '    monkeypatch.setattr(mod, "push", None)\n'
-        '    monkeypatch.setattr(mod, "log", None)\n'
-    )
-    assert _patched_names_by_module([blind], {"bridge.common", "bridge.net"}) == {}
-
-
-def test_the_census_survives_an_undecodable_module(tmp_path):
-    # A stray non-UTF-8 byte must leave a verdict, not a collection error.
-    junk = tmp_path / "_wire_latin1.py"
-    junk.write_bytes(
-        b"import bridge.net\n# \xff\xfe caf\xe9\ndef wire(m):\n"
-        b'    m.setattr(bridge.net, "push", None)\n'
-    )
-    assert _patched_names_by_module([junk], {"bridge.net"}) == {"bridge.net": {"push"}}

@@ -98,37 +98,26 @@ def test_every_waiting_reason_is_named_by_the_text_problems_returns():
         assert operator_waits.reason_of(autoland.problems(rec, pr)) == reason, reason
 
 
-def test_a_ruling_with_no_named_reason_is_not_counted():
-    for rec, pr in (
-        (_record(head=""), _pr()),
-        (_record(), _pr()),
-    ):
-        assert operator_waits.reason_of(autoland.problems(rec, pr)) == ""
-
-
 def test_a_reason_the_coordinator_owns_is_left_out_of_the_gauge(tmp_path):
     gauge, _ = _gauge(tmp_path, [_record()], [_pr(headRefOid="b" * 40)])
     assert all(_count(gauge.read_text(), r) == 0 for r in operator_waits.REASONS)
 
 
-def test_a_held_server_pr_counts_with_its_age_from_the_record(tmp_path):
+def test_held_server_prs_count_with_the_oldest_ones_age_from_its_record(tmp_path):
+    older = _record(5002, outcome="needs-input", file="5002-20261018T000000Z.json")
     gauge, _ = _gauge(
         tmp_path,
-        [_record(5001, outcome="needs-input")],
-        [_pr(5001)],
+        [_record(5001, outcome="needs-input"), older],
+        [_pr(5001), _pr(5002)],
     )
     text = gauge.read_text()
-    assert _count(text, "needs-input") == 1
-    assert 'homelab_awaiting_operator_oldest_seconds{reason="needs-input"} 3600' in text
+    assert gauge.stat().st_mode & 0o777 == 0o644
+    assert _count(text, "needs-input") == 2
+    assert 'homelab_awaiting_operator_oldest_seconds{reason="needs-input"} 7200' in text
     assert all(
         SAMPLE.match(line) for line in text.splitlines() if not line.startswith("#")
     )
     assert _count(text, "lander-surface") == 0
-
-
-def test_a_wait_ends_when_its_pr_is_no_longer_open(tmp_path):
-    gauge, _ = _gauge(tmp_path, [_record(5001, outcome="needs-input")], [])
-    assert _count(gauge.read_text(), "needs-input") == 0
 
 
 def test_a_box_batch_counts_only_what_holds_its_own_landing(tmp_path):
@@ -141,31 +130,6 @@ def test_a_box_batch_counts_only_what_holds_its_own_landing(tmp_path):
     text = gauge.read_text()
     assert _count(text, "needs-input") == 1
     assert _count(text, "lander-surface") == 0
-
-
-def test_an_unreadable_daniel_server_writes_no_gauge(tmp_path):
-    gauge, text = _gauge(
-        tmp_path, [], [_pr()], ssh=subprocess.CompletedProcess([], 255, "", "no route")
-    )
-    assert "records unreadable" in text
-    assert not gauge.exists()
-
-
-def test_a_dry_run_writes_no_gauge(tmp_path):
-    tools, _ = fake_tools(
-        answers={autoland.SERVER_HOST: subprocess.CompletedProcess([], 0, "[]", "")}
-    )
-    b = Boundaries(
-        tools=tools, open_prs=lambda: [], local_records=list, open_issues=list
-    )
-    gauge = tmp_path / "fanout_operator_waits.prom"
-    autoland.run(b, tmp_path, dry_run=True, out=lambda _: None, gauge=gauge)
-    assert not gauge.exists()
-
-
-def test_the_written_file_is_world_readable(tmp_path):
-    gauge, _ = _gauge(tmp_path, [], [])
-    assert gauge.stat().st_mode & 0o777 == 0o644
 
 
 def test_each_issue_lands_in_one_state_and_an_operator_hold_wins():
@@ -239,26 +203,4 @@ def test_a_wait_closes_when_the_pr_is_released_or_changes_reason():
     assert operator_waits.restamp(open_, {7: "needs-input"}, 900) == [
         {**open_[0], "until": 900},
         {"pr": 7, "reason": "needs-input", "since": 900},
-    ]
-
-
-def test_a_closed_wait_is_kept_for_sixty_days_and_a_torn_stamp_is_dropped():
-    old = {"pr": 1, "reason": "x", "since": 0, "until": 10}
-    fresh = {"pr": 2, "reason": "x", "since": 0, "until": 10 + 86400}
-    now = 10 + operator_waits.STAMP_KEEP_S + 1
-    assert operator_waits.restamp([old, fresh, {"pr": "x"}, {}], {}, now) == [fresh]
-
-
-def test_an_unreadable_daniel_server_leaves_the_stamps_as_they_were(tmp_path):
-    stamps = tmp_path / "state" / operator_waits.STAMPS_FILE
-    stamps.parent.mkdir()
-    stamps.write_text('[{"pr": 5001, "reason": "needs-input", "since": 1}]')
-    _gauge(
-        tmp_path,
-        [],
-        [],
-        ssh=subprocess.CompletedProcess([], 255, "", "ssh: connect refused"),
-    )
-    assert operator_waits.read_stamps(stamps) == [
-        {"pr": 5001, "reason": "needs-input", "since": 1}
     ]

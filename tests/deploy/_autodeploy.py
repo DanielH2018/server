@@ -6,13 +6,12 @@ tests stop standing for anything.
 
 The derivation is layered, base first, and each consumer imports from the layer it needs:
 
-  * _autodeploy.py — the roles, the denylist, the template readers, and the two declarations `_auto_deployable` and `_declares_autodeploy`
+  * _autodeploy.py — the roles, the denylist, the template readers, and `_auto_deployable`
   * _autodeploy_batch.py — is a Job or CronJob credited as gated
     (test_k8s_autodeploy_batch_gates.py)
   * _autodeploy_rollout.py — does each Deployment or DaemonSet declare a readinessProbe
     (test_k8s_autodeploy_rollout_gates.py)
-  * _autodeploy_claims.py — PVC and claim accounting (test_k8s_autodeploy_guard.py, which
-    also holds the whole-tree assertions)
+  * _autodeploy_claims.py — PVC and claim accounting (test_k8s_autodeploy_guard.py)
 """
 
 import re
@@ -29,9 +28,6 @@ _K8S_ROLES = _REPO / "k8s/roles"
 # The role names `_roles` skips. The invariant: no role in _SHARED may pin an `_image:` var,
 # because that makes a role Renovate-visible and therefore auto-deployable.
 _SHARED = {"manifests"}
-
-# Membership exempts nobody from the batch guard below.
-_GATING_SHARED_ROLES = {"image-builder"}
 
 
 def _denylist() -> set[str]:
@@ -50,36 +46,6 @@ def _roles() -> list[Path]:
         for p in _K8S_ROLES.iterdir()
         if p.is_dir() and p.name not in _SHARED and not is_leftover_dir(str(p))
     )
-
-
-# kubectl accepts `ds`, `daemonsets` and any casing; the repo convention is the exact lowercase
-# singular `daemonset`.
-_KUBECTL_RESOURCE_ARG_RE = re.compile(
-    r"\b(?:get|describe|delete|rollout\s+status|rollout\s+restart)\s+([A-Za-z]+)(?=/|\s|$)"
-)
-_DAEMONSET_ALIASES = {"ds", "daemonset", "daemonsets"}
-
-
-def _daemonset_alias_matches(text: str) -> list[str]:
-    """kubectl resource-type arguments naming DaemonSet by any spelling but exact 'daemonset'."""
-    return [
-        m.group(1)
-        for m in _KUBECTL_RESOURCE_ARG_RE.finditer(text)
-        if m.group(1).lower() in _DAEMONSET_ALIASES and m.group(1) != "daemonset"
-    ]
-
-
-def _kubectl_consumer_paths() -> list[Path]:
-    """Every file under `k8s/roles/`, the tree whose templates issue kubectl against a kind.
-
-    Not repo-wide (READMEs and CI workflows don't run kubectl), and not `_roles()`: the sweep
-    reads every role, the shared ones included.
-    """
-    return [
-        p
-        for p in sorted(_K8S_ROLES.rglob("*"))
-        if p.is_file() and "__pycache__" not in p.parts
-    ]
 
 
 _RENDERED: dict[str, dict[str, str]] | None = None
@@ -166,51 +132,6 @@ def _batch_templates(role: Path) -> list[tuple[str, str]]:
     return out
 
 
-_LITERAL_NAME = re.compile(r"^[\w.-]+$")
-
-
-def _auto_deployable(role: Path) -> bool:
-    """Whether gitops_deploy may auto-deploy this role, per the role's own declaration.
-
-    Fail-closed: a role that declares nothing is not auto-deployable. The completeness guard
-    makes that unreachable for a role that declares, and it is still the right default for a
-    role that doesn't.
-
-    Reads defaults/main.yml as a plain FILE via yaml.safe_load, not as a live Ansible variable.
-    Whoever re-points gitops_deploy at these declarations must do the same: k8s_autodeploy
-    and k8s_autodeploy_reason are unprefixed keys, shared by name across every role in one play, so
-    Ansible variable lookup would resolve whichever role's defaults last set them in load order —
-    not the role being asked about.
-    """
-    defaults = role / "defaults/main.yml"
-    if not defaults.is_file():
-        return False
-    data = as_object(
-        yaml_fast.safe_load(defaults.read_text()) or {}, "defaults/main.yml"
-    )
-    return bool(data.get("k8s_autodeploy"))
-
-
-# Shape alone cannot tell the denylist reasons apart: prowlarr and freshrss are gated and still
-# denylisted for migrating-state reasons.
-
-
-def _declares_autodeploy(role: Path) -> bool:
-    defaults = role / "defaults/main.yml"
-    if not defaults.is_file():
-        return False
-    data = as_object(
-        yaml_fast.safe_load(defaults.read_text()) or {}, "defaults/main.yml"
-    )
-    return "k8s_autodeploy" in data and bool(
-        str(data.get("k8s_autodeploy_reason", "")).strip()
-    )
-
-
-# A typo'd claim name surfaces only on a real deploy, so the claim-name test below is the only
-# pre-deploy catch.
-
-
 def _role_defaults(role: Path) -> dict:
     """`role`'s defaults/main.yml as a plain dict, or `{}` if it has none."""
     defaults = role / "defaults/main.yml"
@@ -219,3 +140,8 @@ def _role_defaults(role: Path) -> dict:
     return as_object(
         yaml_fast.safe_load(defaults.read_text()) or {}, "defaults/main.yml"
     )
+
+
+def _auto_deployable(role: Path) -> bool:
+    """Whether the role's own declaration allows auto-deploy. One that declares nothing does not."""
+    return bool(_role_defaults(role).get("k8s_autodeploy"))

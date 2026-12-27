@@ -14,6 +14,7 @@ ConditionPathExists=/var/lib/homelab/check/loki-route-witness.down
 [Service]
 SyslogLevel=notice
 Type=oneshot
+X-HomelabRerun=yes
 ExecStart=/usr/bin/systemctl start --no-block homelab-loki-route-witness.service
 
 [Install]

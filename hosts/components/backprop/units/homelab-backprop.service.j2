@@ -4,7 +4,7 @@ Description=File production signal that recurs past its weekly budget as finding
 After=network-online.target
 Wants=network-online.target
 # A weekly run, so a lasting failure pages once a week.
-OnFailure=homelab-alert@%n.service
+OnFailure=homelab-retry@%n.service
 
 [Service]
 SyslogLevel=notice

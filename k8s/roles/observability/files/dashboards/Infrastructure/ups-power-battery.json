@@ -92,7 +92,7 @@
         "type": "prometheus",
         "uid": "EGdsQqhVk"
       },
-      "description": "Runway at the current load. UPSRuntimeLow pages below 5 min while mains power is on (an aged battery). During a discharge UPSOnBattery pages instead.",
+      "description": "Runway at the current load. UPSRuntimeLow pages below 12 min while mains power is on, because a clean stop of both nodes can take that long. During a discharge UPSOnBattery pages instead.",
       "fieldConfig": {
         "defaults": {
           "thresholds": {
@@ -104,11 +104,11 @@
               },
               {
                 "color": "yellow",
-                "value": 300
+                "value": 720
               },
               {
                 "color": "green",
-                "value": 600
+                "value": 900
               }
             ]
           },

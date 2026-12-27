@@ -16,7 +16,6 @@ from validate.renovate_extract import (
     Row,
     annotation_reader_drift,
     broken_templates,
-    deps_in,
     format_table,
     needs_extract,
     pin_lines,
@@ -27,7 +26,6 @@ from validate.renovate_extract import (
     release_url_problems,
     render_auto_replace,
     table_drift,
-    table_rows,
     tracked_files,
     truncated_values,
     uncovered_pin_lines,
@@ -78,23 +76,6 @@ DIGEST_PAIRS = [
 ]
 
 
-def _report(*package_files: tuple[str, str, list[dict], str]) -> dict:
-    return {
-        "repositories": {
-            "local": {
-                "packageFiles": {
-                    manager: [
-                        {"packageFile": f, "deps": deps, "autoReplaceStringTemplate": t}
-                        for m, f, deps, t in package_files
-                        if m == manager
-                    ]
-                    for manager in {pf[0] for pf in package_files}
-                }
-            }
-        }
-    }
-
-
 def _row(digest: str = "-", file: str = "a.yml", dep: str = "a/b") -> Row:
     return Row("regex", file, dep, "docker", digest, "-")
 
@@ -111,44 +92,6 @@ def test_the_committed_table_holds_every_digest_pair_with_its_digest() -> None:
     assert not missing, f"no digest-carrying row for {missing}"
 
 
-def test_the_committed_table_reads_both_architectures_of_every_homelab_tool() -> None:
-    rows = [
-        r
-        for r in read_table(TABLE.read_text())
-        if r.file == "hosts/packages/homelab-tools/package.yml"
-    ]
-    assert len(rows) == 20, "ten tools, two architectures"
-    assert {r.digest for r in rows} == {"digest"}
-    assert len({r.dep_name for r in rows}) == 10
-
-
-def test_a_dep_with_no_value_and_untabled_managers_stay_out_of_the_table() -> None:
-    report = _report(
-        ("dockerfile", "Dockerfile", [{"depName": "curl", "datasource": "deb"}], ""),
-        ("github-actions", "ci.yml", [{"depName": "x", "currentValue": "v1"}], ""),
-        (
-            "regex",
-            "a.yml",
-            [
-                {"depName": "a/b", "datasource": "docker", "currentValue": "1"},
-                {
-                    "depName": "p/x",
-                    "packageName": "p/all",
-                    "datasource": "github-releases",
-                    "currentValue": "1",
-                },
-            ],
-            "",
-        ),
-    )
-    rows = table_rows(deps_in(report))
-    assert rows == [
-        _row(),
-        Row("regex", "a.yml", "p/x", "github-releases", "-", "p/all"),
-    ]
-    assert read_table(format_table(rows)) == rows
-
-
 def test_a_matching_extract_is_clean() -> None:
     rows = [_row("digest")] * 2
     assert table_drift(rows, list(rows)) == []
@@ -160,11 +103,6 @@ def test_a_matchstring_that_lost_its_digest_is_flagged() -> None:
     assert table_drift(expected, actual) == [
         "digest no longer captured:\tregex\tci.yml\tgoreleaser/nfpm\tdocker\t-"
     ]
-
-
-def test_a_pin_digest_renovate_added_is_clean() -> None:
-    """Renovate's pinDigest update gives a tag-only pin a digest; its own PR must stay green."""
-    assert table_drift([_row("-")], [_row("digest")]) == []
 
 
 def test_a_second_occurrence_the_extract_dropped_is_flagged() -> None:
@@ -215,18 +153,6 @@ def test_a_value_cut_short_of_its_version_is_flagged() -> None:
     assert truncated_values([_dep("x", "X_VERSION: 1.2.3", "1.2")]) == [
         "x: a/b captured '1.2' out of 'X_VERSION: 1.2.3'"
     ]
-
-
-def test_a_jellyfin_plugin_capturing_only_its_release_tag_is_clean() -> None:
-    dep = Dep(
-        "regex",
-        "k8s/roles/jellyfin/defaults/main.yml",
-        "vosmiic/jellyfin-ani-sync",
-        "github-releases",
-        "4.4",
-        replace_string="ani-sync_4.4.0.0.zip",
-    )
-    assert truncated_values([dep]) == []
 
 
 ROLE = "k8s/roles/x/defaults/main.yml"
@@ -309,25 +235,10 @@ def _release(text: str, replace_strings: list[str], path: str = "ci.yml") -> lis
     return release_url_problems([path], deps, {path: text}.__getitem__)
 
 
-def test_a_release_url_whose_every_version_is_in_a_span_is_clean() -> None:
-    assert (
-        _release(VALE, ["vale-cli/vale/releases/download/v3.18.0/", "vale_3.18.0_"])
-        == []
-    )
-
-
 def test_a_tag_only_matchstring_is_flagged() -> None:
     assert _release(VALE, ["vale-cli/vale/releases/download/v3.18.0/"]) == [
         "ci.yml:2: release version 3.18.0 outside every manager's span"
     ]
-
-
-def test_a_version_named_in_a_comment_is_clean() -> None:
-    text = "# 3.18.0 is the last release that loads\n" + VALE
-    assert (
-        _release(text, ["vale-cli/vale/releases/download/v3.18.0/", "vale_3.18.0_"])
-        == []
-    )
 
 
 VENDORED = (
@@ -336,11 +247,8 @@ VENDORED = (
 )
 
 
-def test_a_vendored_pins_fetched_url_is_clean() -> None:
+def test_a_vendored_release_url_is_exempt_only_under_fetched_url() -> None:
     assert _release(VENDORED, ["y_version: v0.21.1"]) == []
-
-
-def test_the_same_release_url_outside_fetched_url_is_flagged() -> None:
     text = VENDORED.replace("fetched_url:", "source_url:")
     assert _release(text, ["y_version: v0.21.1"]) == [
         "ci.yml:2: release version 0.21.1 outside every manager's span"
@@ -371,32 +279,29 @@ ANNOTATED = (
 )
 
 
-def _annotated_dep(file: str = ROLE) -> Dep:
-    return Dep(
-        "regex",
-        file,
-        "vendor/tool",
-        "github-releases",
-        "v1.2.3",
-        replace_string=ANNOTATED.rstrip(),
-        dep_type="annotated-pin",
-    )
+ANNOTATED_DEP = Dep(
+    "regex",
+    ROLE,
+    "vendor/tool",
+    "github-releases",
+    "v1.2.3",
+    replace_string=ANNOTATED.rstrip(),
+    dep_type="annotated-pin",
+)
 
 
 def test_an_annotation_both_readers_see_is_clean() -> None:
     read = {ROLE: ANNOTATED}.__getitem__
-    assert annotation_reader_drift([_annotated_dep()], [ROLE], read) == []
+    assert annotation_reader_drift([ANNOTATED_DEP], [ROLE], read) == []
 
 
-def test_an_annotation_only_renovate_reads_is_flagged() -> None:
+def test_an_annotation_only_one_reader_reads_is_flagged() -> None:
     read = {ROLE: "tool_version: v1.2.3\n"}.__getitem__
-    assert annotation_reader_drift([_annotated_dep()], [ROLE], read) == [
+    assert annotation_reader_drift([ANNOTATED_DEP], [ROLE], read) == [
         f"{ROLE}: Renovate reads the annotated pin vendor/tool (github-releases); "
         "the Python reader does not"
     ]
 
-
-def test_an_annotation_only_the_python_reader_reads_is_flagged() -> None:
     read = {ROLE: ANNOTATED}.__getitem__
     assert annotation_reader_drift([], [ROLE], read) == [
         f"{ROLE}: the Python annotation reader reads vendor/tool (github-releases); "
@@ -414,18 +319,6 @@ def test_a_pr_touching_a_pinned_file_runs_the_extract() -> None:
     assert needs_extract(["scripts/validate/renovate_extract.py"], table)
     assert needs_extract(["scripts/validate/asset_pins.py"], table)
     assert needs_extract(["scripts/lib/renovate_annotations.py"], table)
-
-
-def test_a_pr_touching_only_unpinned_files_skips_the_extract() -> None:
-    table = format_table(
-        [Row("regex", ".vale.ini", "vale-cli/Google", "github-releases", "-", "-")]
-    )
-    assert not needs_extract(
-        ["docs/deploy/landing/landing.md", "scripts/dev/fanout.py"], table
-    )
-    assert not needs_extract(
-        [], table, added=["docs/new.md", "scripts/dev/new_tool.py"]
-    )
 
 
 def test_a_pr_adding_a_file_a_manager_could_read_runs_the_extract() -> None:

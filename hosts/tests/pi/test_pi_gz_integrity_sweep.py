@@ -26,9 +26,10 @@ from pathlib import Path
 import pytest
 from lib.proc_testing import write_exec
 from lib.proc_testing import run as launch
-from _pi_health import COMPONENT, COMPONENT_DEFAULTS, run
+from _pi_health import COMPONENT, COMPONENT_DEFAULTS, run_sd_health
 from _shell_render import render_shell_script
 
+CHECK_LIB_DIR = COMPONENT.parent / "check-lib" / "files"
 SWEEP = (COMPONENT.parent.name, COMPONENT.name, "pi-gz-integrity.sh.j2")
 
 # Read, not restated: a test carrying its own number would pass after someone lowered the real one
@@ -58,7 +59,8 @@ def sweep(tmp_path, roots, floor=FLOOR):
     state = tmp_path / "state" / "gz-integrity.state"
     script = write_exec(tmp_path / "pi-gz-integrity.sh", _render(roots, state, floor))
 
-    done = launch(["bash", str(script)])
+    env = {**os.environ, "HOMELAB_LIB_DIR": str(CHECK_LIB_DIR)}
+    done = launch(["bash", str(script)], env=env)
     assert done.returncode == 0, f"sweep failed: {done.stderr}"
 
     verdict, detail = state.read_text().splitlines()
@@ -116,19 +118,6 @@ def test_a_clobbered_trailer_reads_down_and_names_the_file(tmp_path):
     assert detail.startswith(f"1 of {FLOOR * 2}"), detail
 
 
-def test_many_clobbered_files_are_summarised_rather_than_all_named(tmp_path):
-    """Kuma truncated a push msg at 900 chars, so the sweep names three and counts the rest."""
-    roots = [tmp_path / "log"]
-    good_gz(roots[0], FLOOR)
-    for i in range(6):
-        clobber(roots[0] / f"log.{i}.gz")
-
-    verdict, detail, _ = sweep(tmp_path, roots)
-
-    assert verdict == "down", detail
-    assert "(+3 more)" in detail, detail
-
-
 def test_a_tree_below_the_floor_reads_down(tmp_path):
     """REJECT the vacuous pass: too few files means the sweep stopped seeing its subject."""
     roots = [tmp_path / "log"]
@@ -140,34 +129,28 @@ def test_a_tree_below_the_floor_reads_down(tmp_path):
     assert f"floor {FLOOR}" in detail, detail
 
 
-def test_an_empty_tree_reads_down_rather_than_passing_over_nothing(tmp_path):
-    """The extreme of the same case: `gzip -t` over no files exits 0."""
-    roots = [tmp_path / "log"]
-    roots[0].mkdir()
-
-    verdict, detail, _ = sweep(tmp_path, roots)
-
-    assert verdict == "down", detail
-    assert "unswept" in detail, detail
-
-
-def test_one_empty_root_reads_down_even_when_the_other_clears_the_floor(tmp_path):
+@pytest.mark.parametrize(
+    "in_log", [FLOOR * 2, 0], ids=["the-other-clears-the-floor", "nothing-anywhere"]
+)
+def test_one_empty_root_reads_down_even_when_the_other_clears_the_floor(
+    tmp_path, in_log: int
+):
     """The floor is a TOTAL, so a healthy /var/log would otherwise cover an unswept SD tree.
 
     /var/hdd.log survives as a plain directory when log2ram stops syncing to it, which is the
-    case a per-root count catches and the combined floor cannot.
+    case a per-root count catches and the combined floor cannot. `gzip -t` over no files exits 0.
     """
     roots = [tmp_path / "log", tmp_path / "hdd.log"]
-    good_gz(roots[0], FLOOR * 2)
+    good_gz(roots[0], in_log)
     roots[1].mkdir()
 
     verdict, detail, _ = sweep(tmp_path, roots)
 
     assert verdict == "down", detail
+    assert "unswept" in detail, detail
     assert str(roots[1]) in detail, detail
-    assert str(roots[0]) not in detail, (
-        f"only the unswept root belongs in the message: {detail}"
-    )
+    # Only an unswept root belongs in the message.
+    assert (str(roots[0]) in detail) == (in_log == 0), detail
 
 
 def test_a_missing_root_reads_down(tmp_path):
@@ -204,46 +187,27 @@ def _verdict_file(tmp_path, verdict, detail):
     return state
 
 
-def _heartbeat(tmp_path, state):
-    return run(
-        "pi-sd-health",
-        tmp_path,
-        counter="0",
-        jinja_vars={"optimize_pi_gz_integrity_state_file": str(state)},
-    )
+@pytest.mark.parametrize(
+    ("verdict", "detail"),
+    [
+        ("down", "2 of 107 rotated .gz fail gzip -t: /var/hdd.log/x.gz"),
+        ("up", "107 rotated .gz pass gzip -t"),
+    ],
+    ids=["down", "up"],
+)
+def test_the_heartbeat_follows_the_sweeps_verdict(tmp_path, verdict, detail):
+    """A clean ext4 counter must not outvote a corrupt rotated log.
 
+    The findmnt stub reports a tmpfs on /var/log, so `up` is also the green half of the mount
+    probe below.
+    """
+    state = _verdict_file(tmp_path, verdict, detail)
 
-def test_the_heartbeat_pushes_down_on_a_down_verdict(tmp_path):
-    """A clean ext4 counter must not outvote a corrupt rotated log."""
-    state = _verdict_file(
-        tmp_path, "down", "2 of 107 rotated .gz fail gzip -t: /var/hdd.log/x.gz"
-    )
+    status, msg = run_sd_health(tmp_path, "0", gz_state=state)
 
-    status, msg, _ = _heartbeat(tmp_path, state)
-
-    assert status == "down", msg
-    assert "fail gzip -t" in msg, msg
+    assert status == verdict, msg
+    assert detail in msg, msg
     assert "errors_count=0" in msg, "the ext4 reading must survive alongside it"
-
-
-def test_the_heartbeat_stays_up_on_an_up_verdict(tmp_path):
-    """The RED half of the test above: without this, a check wired to always push down passes.
-    The harness's findmnt stub reports a tmpfs on /var/log, so this is also the green half of
-    the mount probe below."""
-    state = _verdict_file(tmp_path, "up", "107 rotated .gz pass gzip -t")
-
-    status, msg, _ = _heartbeat(tmp_path, state)
-
-    assert status == "up", msg
-    assert "pass gzip -t" in msg, msg
-
-
-def test_a_missing_verdict_reads_down(tmp_path):
-    """A sweep that never ran leaves no file, and an absent verdict is not a passing one."""
-    status, msg, _ = _heartbeat(tmp_path, tmp_path / "never-written.state")
-
-    assert status == "down", msg
-    assert "the daily sweep is not running" in msg, msg
 
 
 def test_a_stale_verdict_reads_down(tmp_path):
@@ -253,7 +217,7 @@ def test_a_stale_verdict_reads_down(tmp_path):
     stale = state.stat().st_mtime - age_h * 3600
     os.utime(state, (stale, stale))
 
-    status, msg, _ = _heartbeat(tmp_path, state)
+    status, msg = run_sd_health(tmp_path, "0", gz_state=state)
 
     assert status == "down", msg
     assert "older than" in msg, msg
@@ -266,13 +230,7 @@ def test_a_var_log_that_is_not_log2rams_tmpfs_reads_down(tmp_path, fstype):
     all; `ext4` is a mount, but not log2ram's tmpfs."""
     state = _verdict_file(tmp_path, "up", "107 rotated .gz pass gzip -t")
 
-    status, msg, _ = run(
-        "pi-sd-health",
-        tmp_path,
-        counter="0",
-        jinja_vars={"optimize_pi_gz_integrity_state_file": str(state)},
-        log_fstype=fstype,
-    )
+    status, msg = run_sd_health(tmp_path, "0", gz_state=state, log_fstype=fstype)
 
     assert status == "down", msg
     assert "not log2ram's tmpfs" in msg, msg

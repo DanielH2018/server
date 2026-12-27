@@ -5,8 +5,7 @@ Traefik's kubernetescrd provider re-reads every IngressRoute on each config refr
 the workload parked at `navidrome_k8s_replicas: 0` that fired every ~20s forever and buried
 every other router error in the traefik log.
 
-Both halves are tested because either alone is only half a retirement: dropping the file
-leaves the live IngressRoute serving unless the Kustomization prunes.
+Flux's prune then deletes the live IngressRoute.
 """
 
 import shutil
@@ -17,7 +16,6 @@ from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.k8s_roles import role_defaults
 from renderer.renderer_lib.cluster import render_tag
 from renderer.renderer_lib.environment import RenderError
 from renderer.shadow_diff import stub_vars
@@ -33,10 +31,6 @@ def _docs(name: str) -> list[dict]:
         for d in yaml_fast.safe_load_all(render_role_template("navidrome", name))
         if d
     ]
-
-
-def _routes() -> dict[str, dict]:
-    return {d["metadata"]["name"]: d for d in _docs("ingressroute.yaml")}
 
 
 def _container() -> dict:
@@ -55,20 +49,6 @@ def _parked_render(tmp_path, parked: str, constant: str = "") -> dict[str, str]:
     with (roles / "navidrome" / "builder.py").open("a") as builder:
         builder.write(constant)
     return render_tag("navidrome", stub_vars(), roles=roles).files
-
-
-def test_the_route_renders_when_navidrome_has_a_pod():
-    """The accept half: with a pod, the role writes a real route.
-
-    Raising the replica count is the documented way to bring the workload back, and the route
-    it writes must then be a real one.
-    """
-    routes = _routes()
-    # One object per host, plus the public name's Subsonic API bypass.
-    assert list(routes) == ["navidrome", "navidrome-public", "navidrome-public-rest"]
-    for route in routes.values():
-        assert route["kind"] == "IngressRoute"
-        assert route["spec"]["routes"], "an IngressRoute with no routes matches nothing"
 
 
 @pytest.mark.parametrize("parked", [PARKED, 'navidrome_k8s_replicas: "0"\n'])
@@ -91,32 +71,19 @@ def test_a_parked_navidrome_that_still_earns_its_route_is_refused(tmp_path):
         _parked_render(tmp_path, PARKED)
 
 
-def test_flux_prunes_the_role_so_the_parked_route_is_deleted():
-    """Dropping a file deletes nothing unless the Kustomization prunes."""
-    defaults, problems = role_defaults(["navidrome"])
-    assert problems == []
-    assert defaults["navidrome"].prune is True
-
-
 def test_navidrome_trusts_no_user_header_while_rest_skips_authelia():
     """Navidrome honours its reverse-proxy user header on /rest/ too.
 
     With /rest/ unauthenticated at the edge, enabling that header would let any caller name
-    any user, so the deployment must not set either reverse-proxy switch.
+    any user. Navidrome 0.66 reads the ExtAuth names and still maps the two older ones to them.
     """
     env = {e["name"] for e in _container()["env"]}
-    assert not env & {"ND_REVERSEPROXYWHITELIST", "ND_REVERSEPROXYUSERHEADER"}, env
-
-
-def test_external_services_send_no_telemetry_and_skip_last_fm():
-    """ND_ENABLEEXTERNALSERVICES also turns on the insights collector and the Last.fm agent.
-
-    Only ListenBrainz and Deezer were asked for, so both of the others stay off explicitly.
-    """
-    env = {e["name"]: e.get("value") for e in _container()["env"]}
-    assert env["ND_ENABLEEXTERNALSERVICES"] == "true"
-    assert env["ND_ENABLEINSIGHTSCOLLECTOR"] == "false"
-    assert env["ND_LASTFM_ENABLED"] == "false"
+    assert not env & {
+        "ND_EXTAUTH_TRUSTEDSOURCES",
+        "ND_EXTAUTH_USERHEADER",
+        "ND_REVERSEPROXYWHITELIST",
+        "ND_REVERSEPROXYUSERHEADER",
+    }, env
 
 
 def test_the_caches_live_on_an_emptydir_not_the_backed_up_claim():

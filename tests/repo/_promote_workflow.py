@@ -5,7 +5,6 @@ the decision behind each property.
 """
 
 import copy
-import re
 
 from _row_table import Subject, tracked
 from _workflow_rows import (
@@ -14,51 +13,17 @@ from _workflow_rows import (
     checkouts,
     condition,
     jobs,
-    load,
     step_index,
     steps,
     triggers,
 )
 
-FLUX_DEFAULTS = "k8s/roles/flux/defaults/main.yml"
-# tool -> the release URL its inline fetch curls.
-RELEASE_FETCH = {
-    "flux": "fluxcd/flux2/releases/download/$FLUX_VERSION/",
-    "cosign": "sigstore/cosign/releases/download/$COSIGN_VERSION/",
-}
+COSIGN_RELEASE = "sigstore/cosign/releases/download/$COSIGN_VERSION/"
 PINNED_TOOL = "$/.github/actions/pinned-tool"
 
 RESET_JOBS = ("reset-check", "reset-move")
 # The job that fails a run started by an account off the starter list.
 REFUSE_JOB = "refuse-starter"
-JOBS = (
-    "contexts",
-    "images",
-    "render",
-    "publish",
-    "promote",
-    "tag",
-    "verify",
-    "verdict-status",
-    "settle",
-    "post",
-    "reconcile",
-    *RESET_JOBS,
-    REFUSE_JOB,
-)
-NEEDS = {
-    "reset-move": "reset-check",
-    "images": "contexts",
-    "render": ["contexts", "images"],
-    "publish": ["contexts", "render"],
-    "promote": "publish",
-    "tag": "promote",
-    "verify": ["promote", "tag"],
-    "verdict-status": ["promote", "tag", "verify"],
-    "settle": ["promote", "tag", "verify"],
-    "post": ["promote", "tag", "verify", "settle"],
-    "reconcile": "promote",
-}
 
 # Every job runs only for a successful push run of CI on master in this repository.
 TRIGGER_GUARDS = (
@@ -81,6 +46,31 @@ RESET_GUARDS = (
     "github.event_name == 'workflow_dispatch'",
 )
 RESET_SKIP = "!inputs.reset_to_last_good"
+SCHEDULED = "github.event_name == 'schedule'"
+SCHEDULED_PROMOTE = f"({SCHEDULED} && needs.publish.result == 'skipped')"
+# Replaces the implicit success(), which a skipped ancestor fails. Not always(), which would
+# also move `prod` on a cancelled run.
+STATUS_CHECK = "!cancelled()"
+PROMOTED = "needs.promote.result == 'success'"
+# `tag` moves `prod` only when `decide` said so.
+VERDICT_GATE = "needs.promote.outputs.verdict == 'promote'"
+MOVED_GATE = "needs.tag.outputs.moved == 'true'"
+POST_GATE = "needs.settle.outputs.stateful_hold != ''"
+# Weighed even when an earlier job failed or was cancelled, so a moved `prod` always settles.
+ONCE_MOVED = ("always()", MOVED_GATE, SCHEDULED)
+# What a job's `if` must hold beside the guards every job carries.
+CLAUSES = {
+    "contexts": (RESET_SKIP,),
+    "promote": (STATUS_CHECK, SCHEDULED_PROMOTE),
+    "tag": (STATUS_CHECK, PROMOTED, VERDICT_GATE, SCHEDULED),
+    "verify": ONCE_MOVED,
+    "verdict-status": ONCE_MOVED,
+    "settle": ONCE_MOVED,
+    "post": ("always()", POST_GATE, SCHEDULED),
+    "reconcile": (STATUS_CHECK, PROMOTED, SCHEDULED),
+}
+# On the schedule these would publish a tip no CI run checked.
+NEVER_SCHEDULED = ("contexts", "render")
 PERMISSIONS = {
     "contexts": {"contents": "read", "checks": "read", "packages": "read"},
     "render": {"contents": "read", "packages": "read"},
@@ -104,9 +94,12 @@ PERMISSIONS = {
     "reset-move": {"packages": "write"},
     REFUSE_JOB: {},
 }
+# A pending job can be evicted from a group, so `verify` and `settle` join none.
 CONCURRENCY = {
     "promote": "promote",
     "tag": "promote",
+    "verify": None,
+    "settle": None,
     "reset-check": "promote-reset",
     "reset-move": "promote-reset",
 }
@@ -129,15 +122,42 @@ NO_CHECKOUT = ("publish", "tag", "verdict-status", "settle", "reconcile", "reset
 # The ancestry step must read the dispatched commit, never the workflow's own `github.sha`.
 DISPATCHED_SHA = "inputs.sha"
 HEAD_SHA = "workflow_run.head_sha"
-# `tag` moves `prod` only when `decide` said so.
-VERDICT_GATE = "needs.promote.outputs.verdict == 'promote'"
-# decide's outputs that a later job's steps read, by the job.
-HANDOFFS = {
-    "target": "tag",
-    "digest": "tag",
-    "lost_settle": "reconcile",
-    "lost_settle_digest": "reconcile",
-}
+WEBHOOK = "DEPLOY_DISCORD_WEBHOOK"
+SUSPENDED_POST = "Post the suspended-changed hold"
+# (job, the reading step's id or name, its env key, the output it reads).
+HANDOFFS = (
+    ("promote", SUSPENDED_POST, "HOLD", "steps.decide.outputs.suspended_hold"),
+    ("promote", SUSPENDED_POST, WEBHOOK, f"secrets.{WEBHOOK}"),
+    ("tag", "move", "TARGET", "needs.promote.outputs.target"),
+    ("tag", "move", "DIGEST", "needs.promote.outputs.digest"),
+    ("tag", "move", "PRIOR_DIGEST", "needs.promote.outputs.prior_digest"),
+    ("tag", "move", "RESET_DIGEST", "needs.promote.outputs.reset_digest"),
+    ("tag", "move", "SUPERSEDES", "needs.promote.outputs.supersedes"),
+    ("tag", "move", "HOLD_READ", "needs.promote.outputs.hold_read"),
+    ("verify", "verify", "TARGET", "needs.promote.outputs.target"),
+    ("verify", "verify", "MOVED_AT", "needs.tag.outputs.moved_at"),
+    (
+        "verdict-status",
+        "Post the verdict status",
+        "HOLD_FORM",
+        "needs.promote.outputs.hold_form",
+    ),
+    ("settle", "apply", "HOLD_FORM", "needs.promote.outputs.hold_form"),
+    ("settle", "apply", "RESET_DIGEST", "needs.promote.outputs.reset_digest"),
+    ("settle", "apply", "SUPERSEDES", "needs.promote.outputs.supersedes"),
+    ("settle", "apply", "CLEARS_HOLD", "needs.promote.outputs.clears_hold"),
+    ("reconcile", "apply", "HOLD_FORM", "needs.promote.outputs.hold_form"),
+    ("reconcile", "apply", "COMMIT", "needs.promote.outputs.lost_settle"),
+    ("reconcile", "apply", "DIGEST", "needs.promote.outputs.lost_settle_digest"),
+    (
+        "post",
+        "Post the stateful hold",
+        "HOLD",
+        "needs.settle.outputs.stateful_hold",
+    ),
+)
+# The step each job's outputs come from.
+WRITERS = {"promote": "decide", "tag": "move", "settle": "apply"}
 AFTER_DECIDE = ("tag", "verify", "verdict-status", "settle", "post", "reconcile")
 
 
@@ -155,6 +175,19 @@ def job(wf: Workflow, name: str) -> dict:
     return jobs(wf).get(name, {})
 
 
+def permission_problems(wf: Workflow, wanted: dict[str, dict]) -> list[str]:
+    """Each job whose scopes are not exactly `wanted`'s, unlisted jobs included."""
+    found = []
+    if wf.get("permissions") != {}:
+        found.append("the workflow grants permissions above the job level")
+    return found + [
+        f"{name}: permissions are {job(wf, name).get('permissions')}, not "
+        f"{wanted.get(name, 'listed')}"
+        for name in sorted(jobs(wf).keys() | wanted.keys())
+        if job(wf, name).get("permissions") != wanted.get(name, "listed")
+    ]
+
+
 def trigger_problems(wf: Workflow) -> list[str]:
     found = []
     run = triggers(wf).get("workflow_run") or {}
@@ -170,7 +203,7 @@ def trigger_problems(wf: Workflow) -> list[str]:
 
 def guard_problems(wf: Workflow) -> list[str]:
     found = []
-    for name in JOBS:
+    for name in PERMISSIONS:
         cond = condition(job(wf, name))
         if name == REFUSE_JOB:
             if cond != f"!{STARTER_GUARD}":
@@ -180,11 +213,16 @@ def guard_problems(wf: Workflow) -> list[str]:
             found.append(f"{name}: its `if` lacks the starter guard")
             continue
         guards = RESET_GUARDS if name in RESET_JOBS else (*TRIGGER_GUARDS, REF_GUARD)
+        guards += CLAUSES.get(name, ())
         found += [
             f"{name}: its `if` lacks the guard {guard}"
             for guard in guards
             if guard not in cond
         ]
+        if name in NEVER_SCHEDULED and SCHEDULED in cond:
+            found.append(f"{name}: runs on the schedule")
+    if "needs" in job(wf, "reset-check"):
+        found.append("reset-check: waits on a job, so a reset can skip with it")
     return found
 
 
@@ -244,14 +282,27 @@ def handoff_problems(wf: Workflow) -> list[str]:
     if decide is None:
         return ["promote: has no step with id `decide`"]
     found = []
-    for key, reader in HANDOFFS.items():
-        if (
-            promote.get("outputs", {}).get(key)
-            != f"${{{{ steps.decide.outputs.{key} }}}}"
+    for reader, step_name, env_key, source in HANDOFFS:
+        step = next(
+            (
+                s
+                for s in steps(job(wf, reader))
+                if step_name in (s.get("id"), s.get("name"))
+            ),
+            {},
+        )
+        if (step.get("env") or {}).get(env_key) != f"${{{{ {source} }}}}":
+            found.append(
+                f"{reader}: {step_name!r} does not take {env_key} from {source}"
+            )
+        parts = source.split(".")
+        kind, writer, key = parts[0], parts[1], parts[-1]
+        if kind == "steps" and f"{source} != ''" not in condition(step):
+            found.append(f"{reader}: {step_name!r} does not run on {source}")
+        if kind == "needs" and job(wf, writer).get("outputs", {}).get(key) != (
+            f"${{{{ steps.{WRITERS[writer]}.outputs.{key} }}}}"
         ):
-            found.append(f"promote: output {key} does not come from the decide step")
-        if f"needs.promote.outputs.{key}" not in str(job(wf, reader).get("steps")):
-            found.append(f"{reader}: does not take {key} from promote's outputs")
+            found.append(f"{writer}: output {key} is not its {WRITERS[writer]} step's")
     later = [job(wf, name) for name in AFTER_DECIDE]
     after_decide = steps(promote)[decide + 1 :] + [s for j in later for s in steps(j)]
     if any(HEAD_SHA in str(step) for step in after_decide) or any(
@@ -261,26 +312,25 @@ def handoff_problems(wf: Workflow) -> list[str]:
     return found
 
 
-def fetches(step: dict, tool: str) -> bool:
-    """Whether the step fetches `tool`'s pinned release, inline or through pinned-tool."""
+def fetches_cosign(step: dict) -> bool:
+    """Whether the step fetches the pinned cosign, inline or through pinned-tool."""
     if step.get("uses") == PINNED_TOOL:
-        return (step.get("with") or {}).get("tool") == tool
-    return RELEASE_FETCH[tool] in str(step.get("run", ""))
-
-
-def installed_in(wf: Workflow, tool: str) -> set[str]:
-    return {
-        name for name, job in jobs(wf).items() for s in steps(job) if fetches(s, tool)
-    }
-
-
-def flux_version() -> str:
-    return load(FLUX_DEFAULTS)["flux_version"]
+        return (step.get("with") or {}).get("tool") == "cosign"
+    return COSIGN_RELEASE in str(step.get("run", ""))
 
 
 def remove_from(job: str, needle: str):
+    """A mutation that replaces the clause `needle` of the job's `if` with `true`."""
+
     def mutate(wf: Workflow) -> None:
         wf["jobs"][job]["if"] = wf["jobs"][job]["if"].replace(needle, "true")
+
+    return mutate
+
+
+def schedule_it(job: str):
+    def mutate(wf: Workflow) -> None:
+        wf["jobs"][job]["if"] = f"{SCHEDULED} || {wf['jobs'][job]['if']}"
 
     return mutate
 
@@ -320,11 +370,3 @@ def move_build_before_ancestry(wf: Workflow) -> None:
     build = step_by(wf, "contexts", id="build")
     contexts.remove(build)
     contexts.insert(1, build)
-
-
-def cosign_release_problems(wf: Workflow) -> list[str]:
-    """Empty when COSIGN_VERSION is one vX.Y.Z release in the workflow's env."""
-    pin = (wf.get("env") or {}).get("COSIGN_VERSION")
-    if re.fullmatch(r"v\d+\.\d+\.\d+", str(pin)):
-        return []
-    return [f"COSIGN_VERSION: cosign {pin!r} is not a pinned vX.Y.Z release in the env"]

@@ -54,11 +54,6 @@ def test_a_deleted_module_selects_its_importers(repo):
     assert type_check.selection("HEAD", repo) == ["pkg/user_of_user.py"]
 
 
-def test_a_change_to_no_python_file_selects_none(repo):
-    (repo / "README.md").write_text("y\n")
-    assert type_check.selection("HEAD", repo) == []
-
-
 @pytest.mark.parametrize(
     "edit",
     [

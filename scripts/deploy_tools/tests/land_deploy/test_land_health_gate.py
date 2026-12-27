@@ -1,0 +1,45 @@
+"""`health_gate.gate` over a faked probe: which tags fail it, and what it prints of the rest.
+
+Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_health_gate.py
+"""
+
+import subprocess
+
+from deploy_tools.land_lib import health_gate
+from lib.exit_codes import PROBE_NOT_APPLICABLE
+
+ANSWERS = {
+    "sonarr": (0, "all 1 workload healthy"),
+    "bazarr": (0, "all 1 workload healthy"),
+    "netpol-baseline": (PROBE_NOT_APPLICABLE, "no rollout-checkable workload"),
+    "radarr": (1, "0/1 ready"),
+}
+
+
+def _probe(argv: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+    tag = argv[-1]
+    if tag == "traefik":
+        raise subprocess.TimeoutExpired(argv, health_gate.PROBE_TIMEOUT_S)
+    rc, line = ANSWERS[tag]
+    return subprocess.CompletedProcess(argv, rc, f"{tag}: {line}\n", "")
+
+
+def test_only_an_unhealthy_or_timed_out_tag_fails_the_gate_and_is_named():
+    """The rest are only counted, so a broad landing's log stays short."""
+    tools = health_gate.GateTools(run=_probe)
+    result = health_gate.gate([*ANSWERS, "traefik"], tools=tools)
+    assert not result.settled and not result.unreadable
+    assert [f.tag for f in result.failures] == ["radarr", "traefik"]
+    count, *named = result.lines
+    assert "2 healthy" in count and "1 skipped" in count
+    assert named == [
+        "radarr: 0/1 ready",
+        f"traefik: probe.py health timed out after {health_gate.PROBE_TIMEOUT_S}s",
+    ]
+
+
+def test_a_gate_with_no_failing_tag_settles():
+    """A landing whose every tag is suspended asks about none."""
+    tools = health_gate.GateTools(run=_probe)
+    assert health_gate.gate([], tools=tools).settled
+    assert health_gate.gate(["sonarr", "netpol-baseline"], tools=tools).settled

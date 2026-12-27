@@ -31,6 +31,22 @@ def node(name: str, ready: str = "True") -> dict:
 BOTH_READY = {"items": [node("daniel-box"), node("daniel-server")]}
 
 
+def target(name: str, url: str, available) -> dict:
+    return {
+        "metadata": {"name": name},
+        "spec": {"backupTargetURL": url},
+        "status": {"available": available},
+    }
+
+
+BOTH_ARMED = {
+    "items": [
+        target("default", "s3://bucket@us-east-005/longhorn", True),
+        target("r2", "s3://bucket@auto/longhorn", True),
+    ]
+}
+
+
 def fake_tools(answers: dict[tuple, object]) -> kubectl.Tools:
     """A `Tools` whose kubectl answers each argument tuple in `answers` with its document.
 

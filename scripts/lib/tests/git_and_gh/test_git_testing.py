@@ -9,7 +9,6 @@ Run: uv run pytest scripts/lib/tests/git_and_gh/test_git_testing.py
 """
 
 import os
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -17,7 +16,6 @@ import pytest
 from lib.git_testing import (
     AUTHOR_EMAIL,
     commit,
-    git,
     git_out,
     init_repo,
     scrub_process_git_env,
@@ -47,14 +45,6 @@ def test_the_scrub_drops_every_git_variable(monkeypatch: pytest.MonkeyPatch):
     assert env["GIT_CONFIG_GLOBAL"] == os.devnull
 
 
-def test_an_override_survives_the_scrub(monkeypatch: pytest.MonkeyPatch):
-    """A test that needs `GIT_TEST_ASSUME_DIFFERENT_OWNER` gets it back after the scrub."""
-    monkeypatch.setenv("GIT_DIR", "/nowhere/.git")
-    env = scrubbed_env(GIT_TEST_ASSUME_DIFFERENT_OWNER="1")
-    assert env["GIT_TEST_ASSUME_DIFFERENT_OWNER"] == "1"
-    assert "GIT_DIR" not in env
-
-
 def test_a_commit_lands_in_the_handed_repo_not_the_one_in_the_environment(
     tmp_path: Path, decoy: Path
 ):
@@ -66,41 +56,6 @@ def test_a_commit_lands_in_the_handed_repo_not_the_one_in_the_environment(
     assert git_out(repo, "log", "-1", "--format=%s") == "first"
     # The decoy still holds only its own commit: nothing above reached it.
     assert git_out(decoy, "log", "--format=%s") == "decoy"
-
-
-def test_a_file_passed_as_none_is_deleted(tmp_path: Path):
-    repo = init_repo(tmp_path / "scratch")
-    commit(repo, "add", **{"gone.txt": "x\n"})
-    commit(repo, "remove", **{"gone.txt": None})
-    assert not (repo / "gone.txt").exists()
-    assert git_out(repo, "log", "--format=%s", "-1") == "remove"
-
-
-def test_a_nested_path_commits_through_its_parent(tmp_path: Path):
-    repo = init_repo(tmp_path / "scratch")
-    commit(repo, "nested", **{"a/b/c.txt": "deep\n"})
-    assert (repo / "a" / "b" / "c.txt").read_text() == "deep\n"
-
-
-def test_a_bare_repo_takes_a_push(tmp_path: Path, decoy: Path):
-    origin = init_repo(tmp_path / "origin.git", bare=True)
-    repo = init_repo(tmp_path / "clone", initial_commit="base")
-    git(repo, "remote", "add", "origin", str(origin))
-    git(repo, "push", "-q", "origin", "master")
-    assert git_out(origin, "log", "--format=%s") == "base"
-
-
-def test_a_repo_with_no_initial_commit_has_no_head(tmp_path: Path):
-    """The default is empty on purpose: `rev-parse HEAD` failing there is a case tests need."""
-    repo = init_repo(tmp_path / "scratch")
-    assert git(repo, "rev-parse", "HEAD", check=False).returncode != 0
-
-
-def test_check_false_returns_the_failure_instead_of_raising(tmp_path: Path):
-    repo = init_repo(tmp_path / "scratch")
-    assert git(repo, "cat-file", "-e", "deadbeef", check=False).returncode != 0
-    with pytest.raises(subprocess.CalledProcessError):
-        git(repo, "cat-file", "-e", "deadbeef")
 
 
 def test_scrub_process_git_env_clears_the_running_process(

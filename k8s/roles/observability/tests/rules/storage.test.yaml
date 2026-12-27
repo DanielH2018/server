@@ -237,6 +237,46 @@ tests:
                 per node.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pvccoverageshortfall
 
+  # A claim can run out of inodes with bytes to spare. `media-data` is excluded, and a filesystem
+  # that reports zero inodes has no limit to reach.
+  - interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_inodes{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="small-files"}'
+        values: '1000x30'
+      - series: 'kubelet_volume_stats_inodes_free{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="small-files"}'
+        values: '100x30'
+      - series: 'kubelet_volume_stats_inodes{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="roomy"}'
+        values: '1000x30'
+      - series: 'kubelet_volume_stats_inodes_free{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="roomy"}'
+        values: '230x30'
+      - series: 'kubelet_volume_stats_inodes{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="media-data"}'
+        values: '1000x30'
+      - series: 'kubelet_volume_stats_inodes_free{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="media-data"}'
+        values: '10x30'
+      - series: 'kubelet_volume_stats_inodes{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="no-inode-limit"}'
+        values: '0x30'
+      - series: 'kubelet_volume_stats_inodes_free{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="no-inode-limit"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: PVCInodesFull
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: PVCInodesFull
+        exp_alerts:
+          - exp_labels:
+              namespace: homelab
+              persistentvolumeclaim: small-files
+              severity: critical
+              service: longhorn
+            exp_annotations:
+              summary: 'longhorn: the claim homelab/small-files is running out of inodes.'
+              description: >-
+                small-files has used 90% of its inodes. At 100% it cannot create a file, however
+                many bytes are free. Expand the volume in its role, which adds inodes, or delete
+                old files.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pvcinodesfull
+
   # The free-bytes floor's claim stops reporting while others do: PVCFreeFloorUnmonitored fires.
   - interval: 1m
     input_series:

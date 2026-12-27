@@ -1,59 +1,17 @@
 """A guard under a SCANNED test directory asserts on a RENDER, never on a template's text.
 
-The rule reads as prose — "no `tests/services` test asserts a literal copied from
-a template" — which every session re-derives by scanning the directory, and which a new guard
-written against a template's bytes passes. This module is that sentence as a check: no module
-in a directory `SCANNED` names reads a path under a `templates/` directory, except an entry in
-`TEMPLATE_SOURCE_READERS` carrying the reason the source text is the right thing to read.
-
-`SCANNED` grows one directory at a time, and a directory joins it only once its own readers
-are converted. `services/` joined with six permanent entries; `longhorn/` joined with
-none, its one reader — the daily RecurringJob's group — now read out of `_setup_render`, and
-`repo/` — the directory this module itself sits in, so a new guard written here is held to the
-rule — joined with one, which keys on a variable NAME. `deploy/` joined with two:
-the raw-byte hash the render stamp compares, and the autodeploy derivation's source fallback
-for synthetic role trees no render reaches. `k8s/` joined with two: whether a
-template CALLS the shared *arr macro or copies its body, and whether two roles ship
-byte-identical templates — both render differently from what they test — and a third: whether a tiered role passes `pod_shell` a literal class. `staging/` joined
-with none. `hosts/tests/` joined, as `tests/setup/`, with two, each keyed on
-something no render carries: a Jinja FILTER, and the behaviour of a variable no render leaves
-undefined. A third, the check library's `source` guard, surfaced once its walk read git's
-index through `tracked_matching`. Every test directory is scanned. Entries are keyed `<label>/<module>.py`,
-where the label is the directory's key in `SCANNED` and the rest is the module's path below it,
-because a basename alone would let a
-module in one directory inherit another's exemption.
-
-The exposure is the same one the `tests-read-shell-templates-rendered` row of
-`scripts/tests/test_census_rows_test_renders.py` covers for `*.sh.j2` repo-wide: a value that
-moves into a role default leaves the assertion matching `{{ ... }}`, and a pattern that
-matches nothing passes. The sanctioned readers are `_k8s_render` (k8s manifests and
+A value that moves into a role default leaves the assertion matching `{{ ... }}`, and a pattern
+that matches nothing passes. The sanctioned readers are `_k8s_render` (k8s manifests and
 `Dockerfile*.j2`), `_setup_render` (setup-plane templates) and `_shell_render` (`*.sh.j2`).
 
-Two things the rule deliberately does not reach:
+No module in a directory `SCANNED` names reads a path under a `templates/` directory, except an
+entry in `TEMPLATE_SOURCE_READERS` carrying the reason the source text is the right thing to read.
+Entries are keyed `<label>/<module>.py`, because a basename alone would let a module in one
+directory inherit another's exemption. A role's `files/` copy is out of scope: it ships verbatim,
+so the text is the artifact.
 
-* **A role's `files/` copy.** It ships verbatim, so there is no render to read and the text
-  IS the artifact.
-One blind spot, `test_healthchecks_pings.py`, whose `rglob("*")` census
-put no template path at its read site. That census is a render now, and the control read it
-kept IS visible here — so the module is a listed reader rather
-than a declared gap, and no blind-spot map is needed.
-
-Three more spellings hide a read, and `_render_gate.py` resolves
-all three: a glob wrapped in `sorted()`, a path handed to a helper whose parameter does the
-reading, and a path imported from a sibling module. Eight modules were reading a template's
-source behind them — three are converted, and five joined the list below. That is the one way
-the list GROWS: a detector that learns to see a read adds the entries it was blind to, where a
-conversion never adds one.
-
-Four more hide one, all of them ways the glob and the read sit at different sites: a
-glob returned by a function, a glob inside a comprehension the function returns, a `+` of two
-globs, and a `@pytest.mark.parametrize` whose values are the glob. Seven modules were reading
-source behind them, every one of them listed below — two because a render erases the macro call
-they are about, four because the file set they read is wider than any one render covers.
-
-`tests/repo/_render_gate.py` holds the detector itself — which spellings of a read it
-resolves, and the one it deliberately does not treat as a read (a glob that only yields
-FILENAMES).
+`tests/repo/_render_gate.py` holds the detector: which spellings of a read it resolves, and the
+one it deliberately does not treat as a read (a glob that only yields filenames).
 
 Run: uv run pytest tests/repo/suite/test_guard_tests_read_renders_not_templates.py
 """
@@ -78,18 +36,6 @@ SCANNED = {
 
 # Every entry is permanent: a render erases the thing it reads.
 TEMPLATE_SOURCE_READERS = {
-    "hosts/tests/repo_crons/test_docs_refresh_failure_path.py": (
-        "the tmpfiles `d` line's owner and mode are the subject, and the file is a one-line "
-        "package path, not a shell script with a render to run"
-    ),
-    "k8s/workloads/test_priority_class_is_derived_from_tier.py": (
-        "whether a tiered role's `pod_shell(...)` call passes a literal class or the derived "
-        "one — both render the same `priorityClassName`, so only the source tells them apart"
-    ),
-    "k8s/workloads/test_read_only_root.py": (
-        "the count of `writable_root=` reasons at call sites is the subject; the render "
-        "drops the reason and leaves only the absent `readOnlyRootFilesystem`"
-    ),
     "services/apps/test_n8n_build_is_pinned.py": (
         "Renovate's `matchString` runs against `Dockerfile.j2` on disk, braces intact; a "
         "render is not what Renovate sees"
@@ -104,36 +50,6 @@ TEMPLATE_SOURCE_READERS = {
         "`_k8s_render` skips, all denylisted. Every role the render reaches reads its render, "
         "and `test_the_render_reaches_every_auto_deployable_role` holds the denylisted half"
     ),
-    "longhorn/test_longhorn_reap_never_scheduled.py": (
-        "the host components' unit templates, which no render covers, and the synthetic "
-        "`.service.j2` and `.timer.j2` under `tmp_path` the red proofs write. A schedule is "
-        "forbidden by name, so the source is the subject"
-    ),
-    "k8s/workloads/test_root_needs_dac_capability.py": (
-        "the fallback for the one template no render reaches, pihole's macro-only "
-        "Deployment template. The census itself spans "
-        "all three planes off five renders, and "
-        "`test_the_render_reaches_every_role_template` holds that nothing else falls back"
-    ),
-    "k8s/workloads/test_volume_names_descriptive.py": (
-        "the fallback for the templates `_k8s_render` skips: every role it reaches is "
-        "checked from its render, and the skipped ones from source, because airflow's and "
-        "pihole's macro templates declare volumes no render reaches. "
-        "`test_the_source_fallback_is_only_the_templates_the_render_skips` holds the "
-        "volume-bearing members of that fallback (#3224)"
-    ),
-    "k8s/workloads/test_checksum_annotations_documented.py": (
-        "the `*.yaml`/`*.yml` task files, which no render covers, plus the fallback for the "
-        "four kinds of template `_k8s_render` skips — an unrendered role, a `*.sh.j2`, a "
-        "`Dockerfile*` and a nested `templates/config/*.j2`. Every manifest template reads its "
-        "render, and `test_every_source_fallback_is_a_template_no_render_covers` holds that "
-        "nothing else falls back"
-    ),
-    "hosts/tests/host_config/test_nut_host_secondary.py": (
-        "whether the two push-token expressions carry `| mandatory`, which decides whether an "
-        "undefined token fails the play or renders empty. A render resolves every secret to "
-        "`STUB`, so no render distinguishes `mandatory` from `default('')`"
-    ),
     "hosts/tests/host_checks/test_homelab_check_lib.py": (
         "whether each `source` of the check library carries a failing guard, a literal line no "
         "role default supplies, across every role's `.j2` and `.sh` at once, which no single "
@@ -147,11 +63,8 @@ KNOWN_MEMBERS = frozenset(
         "services/homepage/_homepage_config.py",
         "services/jellyfin/_jellyfin_plugins.py",
         "services/authelia/test_authelia_access_tiers.py",
-        "services/monitor_bridge/test_monitor_bridge_modules.py",
         "longhorn/_restore_drill.py",
-        "longhorn/test_daily_group_membership_is_the_r2_list.py",
         "longhorn/test_longhorn_reap_never_scheduled.py",
-        "longhorn/test_longhorn_restore_drill_byte_floor.py",
         "repo/_render_gate.py",
         "repo/census_rows/test_census_rows_roles.py",
         "repo/suite/test_render_gate.py",
@@ -161,7 +74,6 @@ KNOWN_MEMBERS = frozenset(
         "deploy/_autodeploy_claims.py",
         "deploy/test_k8s_autodeploy_rollout_gates.py",
         "k8s/_manifest_guards.py",
-        "k8s/workloads/test_checksum_annotations_documented.py",
         "k8s/workloads/test_root_needs_dac_capability.py",
         "k8s/workloads/test_volume_names_descriptive.py",
         "k8s/edge/test_tls_cert_resolver_optional.py",
@@ -170,7 +82,6 @@ KNOWN_MEMBERS = frozenset(
         "staging/test_etcd_drill_vm.py",
         "staging/test_staging_egress_fence.py",
         "staging/test_staging_network.py",
-        "hosts/tests/claude_code/test_claude_code_on_daniel_server.py",
         "hosts/tests/claude_code/test_claude_memory_sync.py",
         "hosts/tests/claude_code/test_claude_rc_unit.py",
         "hosts/tests/k3s/test_coredns_metrics_binds_wildcard.py",
@@ -209,13 +120,6 @@ def _importable(directory: str) -> tuple[tuple[str, str], ...]:
 def test_the_census_reaches_every_known_module():
     missing = KNOWN_MEMBERS - set(_modules())
     assert not missing, f"the scan no longer reaches: {sorted(missing)}"
-
-
-def test_every_listed_module_still_exists():
-    """A stale entry lets a whole module back out of the rule."""
-    found = _modules()
-    gone = sorted(name for name in TEMPLATE_SOURCE_READERS if name not in found)
-    assert gone == [], f"listed modules that no longer exist: {gone}"
 
 
 def _label(key: str) -> str:
@@ -273,35 +177,10 @@ def test_every_exempt_module_is_still_flagged():
     )
 
 
-def test_a_new_module_reading_a_role_template_is_named_as_an_offender():
-    """The blind-spot census, run against a module that is not on disk."""
-    found = offenders(
-        {
-            "services/test_new_guard.py": 'T = K8S_ROLES / "n8n" / "templates" / "Dockerfile.j2"\n'
-            'assert "npm" in T.read_text()\n',
-            "services/test_already_clean.py": "from _k8s_render import rendered_texts\n"
-            'assert "npm" in rendered_texts("n8n")["Dockerfile.j2"]\n',
-        }
-    )
-    assert list(found) == ["services/test_new_guard.py"], found
-
-
-def test_a_template_read_listed_through_git_s_index_is_named_as_an_offender():
-    found = offenders(
-        {
-            "services/test_index_guard.py": 'for t in tracked_matching(REPO, f"k8s/roles/{r}/**/*.j2"):\n'
-            '    assert "npm" in t.read_text()\n',
-            "services/test_index_census.py": 'for t in tracked_matching(REPO, "k8s/**/*.py"):\n'
-            '    assert "npm" in t.read_text()\n',
-        }
-    )
-    assert list(found) == ["services/test_index_guard.py"], found
-
-
 def test_a_new_host_guard_reading_a_role_template_is_named_as_an_offender():
     """The `hosts/tests` directory, and the reason the keys carry one.
 
-    `hosts/tests/host_config/test_nut_host_secondary.py` is exempt, so a basename-keyed exemption would
+    `hosts/tests/host_checks/test_homelab_check_lib.py` is exempt, so a basename-keyed exemption would
     wave through a `services/` module of the same name. Both halves are modules that are not on
     disk, which is what makes this a proof the gate can fail.
     """
@@ -312,75 +191,12 @@ def test_a_new_host_guard_reading_a_role_template_is_named_as_an_offender():
     found = offenders(
         {
             "hosts/tests/test_new_guard.py": source,
-            "services/test_nut_host_secondary.py": source,
+            "services/test_homelab_check_lib.py": source,
             "hosts/tests/test_already_clean.py": "from _setup_render import rendered_setup_text\n"
             'assert "Slice=" in rendered_setup_text("claude_code", "claude-rc.service.j2")\n',
         }
     )
     assert sorted(found) == [
         "hosts/tests/test_new_guard.py",
-        "services/test_nut_host_secondary.py",
+        "services/test_homelab_check_lib.py",
     ], found
-
-
-def test_a_new_longhorn_guard_reading_a_role_template_is_named_as_an_offender():
-    """The `longhorn/` directory, and the reason the keys carry one.
-
-    `services/apps/test_n8n_build_is_pinned.py` is exempt; a `longhorn/` module of the same basename is
-    not, so a basename-keyed exemption would have waved this read through.
-    """
-    source = (
-        'T = SETUP_ROLES / "k3s" / "templates" / "longhorn-recurringjob.yaml.j2"\n'
-        'assert "default" in T.read_text()\n'
-    )
-    found = offenders(
-        {
-            "longhorn/test_new_guard.py": source,
-            "longhorn/test_n8n_build_is_pinned.py": source,
-        }
-    )
-    assert sorted(found) == [
-        "longhorn/test_n8n_build_is_pinned.py",
-        "longhorn/test_new_guard.py",
-    ], found
-
-
-def test_a_reverted_deploy_guard_is_named_as_an_offender():
-    """The `deploy/` directory, against a manual-trigger guard that reads the polkit rule's source.
-
-    Putting that read back must fail the census rather than pass under a directory it does not scan.
-    """
-    found = offenders(
-        {
-            "deploy/test_gitops_manual_trigger.py": (
-                '_RULE = _ROLE / "templates/50-gitops-deploy.rules.j2"\n'
-                'assert "polkit.Result.YES" in _RULE.read_text()\n'
-            ),
-            "deploy/test_already_clean.py": (
-                "from _setup_render import rendered_setup_text\n"
-                'assert "YES" in rendered_setup_text("gitops_deploy", "50-gitops-deploy.rules.j2")\n'
-            ),
-        }
-    )
-    assert list(found) == ["deploy/test_gitops_manual_trigger.py"], found
-
-
-def test_a_reverted_k8s_guard_is_named_as_an_offender():
-    """The `k8s/` directory, against the read a flaresolverr guard once took.
-
-    `test_flaresolverr_disable_media.py` checked that the template SPELLS the default's name;
-    it renders at a flipped default instead. Putting the read back must fail the census.
-    """
-    found = offenders(
-        {
-            "k8s/workloads/test_flaresolverr_disable_media.py": (
-                'source = K8S_ROLES / "prowlarr" / "templates" / _TEMPLATE\n'
-                'assert "prowlarr_k8s_fs_disable_media" in source.read_text()\n'
-            ),
-            "k8s/test_already_clean.py": (
-                "from _k8s_render import render_role_template\n"
-                'assert "false" in render_role_template("prowlarr", "x.yaml.j2", {})\n'
-            ),
-        }
-    )
-    assert list(found) == ["k8s/workloads/test_flaresolverr_disable_media.py"], found

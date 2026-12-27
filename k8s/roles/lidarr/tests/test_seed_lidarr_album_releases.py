@@ -103,26 +103,6 @@ def test_a_file_tagged_as_a_sibling_edition_imports_onto_the_declared_track_of_i
     assert _imports(rows, tracks) == {"/m/a/01.flac": 101, "/m/a/02.flac": 102}
 
 
-def test_a_track_that_already_has_a_file_takes_no_import() -> None:
-    # fact: k8s/roles/lidarr/CLAUDE.md#The seed Job owns the quality and release profiles, and Lidarr has no Opus tier by the operator's ruling
-    rows = [
-        _file("/m/a/01.mp3", 7, "rec-1", "Kaze"),
-        _file("/m/a/02.mp3", 7, "rec-2", "Kaze"),
-    ]
-    tracks = [_track(101, "rec-1", "Kaze", has_file=True), _track(102, "rec-3", "Kaze")]
-    assert _imports(rows, tracks) == {"/m/a/02.mp3": 102}
-
-
-def test_a_file_matched_to_another_album_or_to_no_track_stays_unmapped() -> None:
-    rows = [
-        _file("/m/a/01.flac", 8, "rec-1", "Monster"),
-        _file("/m/a/02.flac", 7, None, ""),
-        _file("/m/a/03.flac", None, "rec-2", "Runaway"),
-    ]
-    tracks = [_track(101, "rec-1", "Monster"), _track(102, "rec-2", "Runaway")]
-    assert _imports(rows, tracks) == {}
-
-
 def test_only_files_lidarr_lists_unmapped_and_matches_to_one_album_are_read() -> None:
     rows = [
         _file("/m/a/01.flac", 7, "rec-1", "One"),

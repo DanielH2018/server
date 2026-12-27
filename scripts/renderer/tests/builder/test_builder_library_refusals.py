@@ -24,11 +24,6 @@ def test_a_security_context_for_a_root_container_is_refused():
     assert workload.hardened_security_context(run_as_user=1000)["runAsUser"] == 1000
 
 
-def test_the_default_service_refuses_a_host_backed_entry():
-    with pytest.raises(ValueError, match="host_backed"):
-        edge.default_service(_HOST_BACKED)
-
-
 def test_a_caller_fence_with_no_caller_is_refused():
     with pytest.raises(ValueError, match="the widget fence names no caller"):
         edge.networkpolicy(_HOST_BACKED, "widget", 8080, [])

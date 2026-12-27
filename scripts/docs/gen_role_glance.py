@@ -29,8 +29,7 @@ ONE FIELD SET. Every role is a k8s service role (`k8s/roles/<name>/`, every entr
   k3s role's `k3s_longhorn_*_volumes` lists, never typed, and a claim named by a shell
   variable has none.
 
-A doc with no `## At a glance` heading is refused (all of them carry it, and
-`test_service_role_claude_md_has_at_a_glance.py` requires it).
+A doc with no `## At a glance` heading is refused.
 
 THE IMAGE LINE NAMES THE REPOSITORY, NEVER THE TAG OR DIGEST. Renovate automerges a
 non-major or digest bump to an eligible role's `_image:` pin (`renovate.json`, the

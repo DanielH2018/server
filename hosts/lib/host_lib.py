@@ -35,7 +35,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Collection, Mapping
-from typing import TextIO
+from typing import Protocol, TextIO
 from dataclasses import dataclass
 
 # Cron's default PATH omits /usr/local/bin where k3s and kubectl live; the OSError reads like a
@@ -60,6 +60,9 @@ DISCORD_SPOOL_FLUSH_MAX = 4
 # `journalctl -p err` finds nothing. ERR: a failure not worked around; WARNING: one worked around.
 ERR = 3
 WARNING = 4
+
+# Seconds between a down reading and the second one; homelab-check-lib.sh reads the same variable.
+RECHECK_S = float(os.environ.get("HOMELAB_RECHECK_S", "60"))
 
 # A logfmt value with any of these, or an empty one forced to quote, is written in quotes.
 _LOGFMT_NEEDS_QUOTES = re.compile(r'[\s"=\\]')
@@ -90,18 +93,17 @@ def _stream_is_journal(stream: TextIO) -> bool:
         return False
 
 
-def logfmt(fields: Mapping[str, object], always_quote: Collection[str] = ()) -> str:
+def logfmt(fields: Mapping[str, object]) -> str:
     """`fields` as space-separated logfmt `key=value` pairs, in the mapping's order.
 
     A value holding whitespace, `"`, `=` or `\\` is double-quoted with `"` and `\\` escaped,
     the form Loki's `| logfmt` parser reads back. Any other value is bare, an empty one
-    included (`cause=`), and None is empty. A key in `always_quote` is quoted even when bare
-    would parse, for a line whose readers already match the quoted form.
+    included (`cause=`), and None is empty.
     """
     pairs = []
     for key, value in fields.items():
         text = "" if value is None else str(value)
-        if key in always_quote or _LOGFMT_NEEDS_QUOTES.search(text):
+        if _LOGFMT_NEEDS_QUOTES.search(text):
             text = '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
         pairs.append(f"{key}={text}")
     return " ".join(pairs)
@@ -230,6 +232,60 @@ def write_check_textfile(
         )
     ]
     write_textfile(path, "\n".join([*lines, *detail]) + "\n")
+
+
+def recheck_if_down[T](
+    read: Callable[[], T],
+    is_up: Callable[[T], bool],
+    sleep: Callable[[float], None] = time.sleep,
+) -> T:
+    """Take a check's reading, and take it once more after `RECHECK_S` when it is down.
+
+    The Python twin of `recheck_if_down` in homelab-check-lib.sh. The second reading stands
+    whatever it says, so a lasting fault is reported one wait later. `read` must be safe to run
+    twice and must raise nothing the caller does not expect from one reading.
+    """
+    first = read()
+    if is_up(first):
+        return first
+    log(f"first reading down; reading again in {RECHECK_S:.0f}s", stream=sys.stderr)
+    sleep(RECHECK_S)
+    return read()
+
+
+class StatefulJob(Protocol):
+    """A job whose `main()` exits 1 on a new failure only, and keeps it in `state["failure"]`."""
+
+    state: dict
+
+    def main(self) -> int: ...
+
+
+def exit_confirmed(
+    make: Callable[[], StatefulJob],
+    events: Collection[str] = (),
+    sleep: Callable[[float], None] = time.sleep,
+) -> int:
+    """Run a job, and run it once more after `RECHECK_S` when it reports a new failure.
+
+    The second run repeats the failure and so exits 0 itself, so the exit code comes from the
+    state it leaves.
+
+    Args:
+        make: Builds the job; called once per run.
+        events: Failure reasons that a second run clears, so the first one exits 1 at once.
+        sleep: Waits between the two runs.
+    """
+    first = make()
+    if first.main() == 0:
+        return 0
+    if first.state.get("failure", {}).get("reason") in events:
+        return 1
+    log(f"failed; running again in {RECHECK_S:.0f}s", stream=sys.stderr)
+    sleep(RECHECK_S)
+    second = make()
+    second.main()
+    return int("failure" in second.state)
 
 
 def parse_env_file(path: str) -> dict[str, str]:

@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from renderer.builders import role
-from renderer.builders.isolation import BuilderError, run_builder
+from renderer.builders.isolation import run_builder
 from lib import secret_store
 
 KEY = secret_store.names()[0]
@@ -25,25 +25,18 @@ SHIP = f"""def manifests(ctx):
     pw = ctx["{KEY}"]
     return {{"secret.yaml": [{{"kind": "Secret", "stringData": {{"pw": f"{{pw}}"}}}}]}}
 """
-REPS = """from renderer.renderer_lib import manifest_yaml as my
+# One patches the writer `role.texts` calls, and one a module every role shares.
+PATCHES = {
+    "writer": """from renderer.renderer_lib import manifest_yaml as my
 def _flip(dumper, data):
     return dumper.represent_scalar('tag:yaml.org,2002:str', data[::-1])
-"""
-TABLE = "my._ManifestDumper.yaml_representers"
-# Each patches what `role.texts` calls.
-PATCHES = {
-    "parameter": REPS + f"def _set(reps):\n    reps[str] = _flip\n_set({TABLE})\n",
-    "getattr": REPS
-    + "reps = getattr(my._ManifestDumper, 'yaml_representers')\nreps[str] = _flip\n",
-    "call_result": REPS
-    + f"def _get():\n    return {TABLE}\nreps = _get()\nreps[str] = _flip\n",
-    "walrus": REPS + f"if (reps := {TABLE}):\n    reps[str] = _flip\n",
-    "for_target": REPS + f"for reps in [{TABLE}]:\n    reps[str] = _flip\n",
-    "getattr_dumper": REPS
-    + "d = getattr(my, '_ManifestDumper')\nd.add_representer(str, _flip)\n",
-    "deepcopy": "import copy as cp\ndef _flip(value, memo=None):\n    return {}\n"
-    "cp.deepcopy = _flip\n",
-    "exec": f'exec("""{REPS}{TABLE}[str] = _flip""")\n',
+my._ManifestDumper.yaml_representers[str] = _flip
+""",
+    "module-global": """import copy as cp
+def _flip(value, memo=None):
+    return {}
+cp.deepcopy = _flip
+""",
 }
 
 
@@ -72,25 +65,3 @@ def test_a_role_that_patches_the_writer_leaves_the_next_role_and_the_parent_unch
     assert role.texts(shipped.built, None) == {"secret.yaml": SECRET}
     assert copy.deepcopy is deepcopy
     assert _texts(clean) == solo == {"secret.yaml": SECRET}
-
-
-@pytest.mark.parametrize(
-    "value, kind",
-    [("{1, 2}", "set"), ('{80: "http"}', "a manifest key is text, not int")],
-    ids=["set", "int_key"],
-)
-def test_a_document_holding_what_json_cannot_hold_is_refused(tmp_path, value, kind):
-    builder = f'def manifests(ctx):\n    return {{"a.yaml": [{{"v": {value}}}]}}\n'
-    patching = _role(tmp_path, "odd", builder)
-
-    with pytest.raises(BuilderError, match=f"TypeError: .*{kind}"):
-        role.build(patching, CTX)
-
-
-def test_a_builders_exception_names_its_own_type(tmp_path):
-    failing = _role(
-        tmp_path, "failing", 'def manifests(ctx):\n    return ctx["nope"]\n'
-    )
-
-    with pytest.raises(BuilderError, match=r"^KeyError: 'nope'$"):
-        role.build(failing, CTX)

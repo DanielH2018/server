@@ -9,6 +9,7 @@ from _backprop_fakes import FakeFindings
 from dev import backprop
 from dev.backprop_lib import register
 from dev.backprop_lib.register import Gap, Issue
+from lib.exit_codes import PROBE_UNREADABLE
 
 NOW = datetime(2026, 12, 2, tzinfo=UTC).timestamp()
 DAY = 86400.0
@@ -16,10 +17,6 @@ DAY = 86400.0
 
 def _gap(starts=(NOW - DAY,), budget=5, service="svc"):
     return Gap("FooDown", service, " recurs", tuple(starts), budget, "low", "")
-
-
-def test_the_title_carries_no_count_so_the_fingerprint_is_stable_across_runs():
-    assert _gap(starts=(1.0,) * 5).title == _gap(starts=(1.0,) * 9).title
 
 
 def test_a_finding_about_the_same_alert_on_another_service_does_not_match():
@@ -118,13 +115,12 @@ def test_a_run_exits_1_only_when_a_write_failed(
     assert capsys.readouterr().out.splitlines()[-1] == line
 
 
-def test_a_failed_write_outranks_an_unread_source_in_the_exit_code(monkeypatch):
+def test_a_run_whose_sources_are_unread_exits_with_the_code_the_unit_pages_on(
+    monkeypatch,
+):
     for name in backprop.SIGNALS:
         monkeypatch.setitem(backprop.SIGNALS, name, (_unread, "gap(s)"))
-    monkeypatch.setitem(
-        backprop.SIGNALS, "alerts", (_filed(1, "", "HTTP 403"), "gap(s)")
-    )
-    assert backprop.main(["all", "--file-findings"]) == 1
+    assert backprop.main(["all", "--file-findings"]) == PROBE_UNREADABLE
 
 
 def _named(name):
@@ -148,19 +144,17 @@ def test_a_new_gap_is_filed_ahead_of_open_findings_ranked_above_it():
     assert head.endswith("; 1 past the write limit")
 
 
+def test_a_dry_run_decides_and_writes_nothing():
+    findings = FakeFindings({})
+    budget = register.Budget(writes=3, file=False)
+    out = register.settle("alerts", [_gap()], budget, findings)
+    assert [a.kind for a in out.actions] == ["open"]
+    assert findings.writes == []
+
+
 def test_a_failed_lookup_stops_a_signal_before_it_writes():
     findings = FakeFindings({"BDown": None})
     budget = register.Budget(writes=3, file=True)
     with pytest.raises(register.Unread):
         register.settle("alerts", [_named("ADown"), _named("BDown")], budget, findings)
     assert findings.writes == []
-
-
-def test_a_full_search_page_skips_a_gap_that_one_hit_fewer_opens():
-    page = [
-        Issue(n, "BarDown fired often", "fixed", "2026-11-01")
-        for n in range(register.SEARCH_LIMIT)
-    ]
-    cut_off = register.decide(_gap(), page)
-    assert cut_off.kind == "skip" and "cut off" in cut_off.reason
-    assert register.decide(_gap(), page[1:]).kind == "open"

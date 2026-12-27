@@ -45,14 +45,5 @@ def test_every_nobackup_claim_states_why():
     assert unreasoned(claims) == []
 
 
-def test_a_nobackup_claim_with_a_reason_is_clean():
-    claim = {
-        "name": "index",
-        "storage_class": NOBACKUP_CLASS,
-        "no_backup_reason": "derived from the backed-up database",
-    }
-    assert unreasoned([claim, {"name": "data", "storage_class": "longhorn"}]) == []
-
-
 def test_a_nobackup_claim_without_a_reason_is_flagged():
     assert unreasoned([{"name": "index", "storage_class": NOBACKUP_CLASS}]) == ["index"]

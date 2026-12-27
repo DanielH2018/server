@@ -1,31 +1,26 @@
 #!/usr/bin/env python3
-"""The pinned jellyfin-ani-sync build must be loadable by the pinned Jellyfin image.
+"""The pinned Jellyfin plugin builds must be loadable by the pinned Jellyfin image.
 
 Jellyfin's plugin loader compares a plugin's `targetAbi` against the running server and
 refuses anything built for a NEWER server. The rejection is quiet: the plugin directory sits
-on disk, `GET /Plugins` does not list it, and Jellyfin starts normally. Nothing about the
-deploy goes red — the rollout succeeds, the health gate passes, and the only symptom is that
-watch status stops reaching AniList.
+on disk, `GET /Plugins` does not list it, and Jellyfin starts normally. The rollout succeeds, the
+health gate passes, and the only symptom of a lost ani-sync is that watch status stops reaching
+AniList. The newest plugin release can target a newer ABI than the pinned image.
 
-The hazard is live: a release can target a newer ABI than the pinned image (4.4.0.0 targets
-10.11.11.0 while the role pins Jellyfin at 10.11.10), so the obvious "just take the latest"
-bump installs a plugin that never loads. The role pins 4.1.0.0 (`targetAbi` 10.11.6.0) for that
-reason. This test checks the constraint the pin exists to satisfy.
-
-Both halves are readable offline. The release asset's filename leads with the `targetAbi` it
-was built for (`10.11.6.-.ani-sync_4.1.0.0.zip`), and the image tag leads with the server
-version (`10.11.10ubu2404-ls35`), so the comparison needs no network call and no manifest
-fetch.
-
-What the install step itself does is read out of the RENDERED Deployment (`_jellyfin_plugins`),
-so an assertion names the value the pod receives rather than a line of its template.
+Both halves are readable offline: the image tag leads with the server version, and the
+`targetAbi` is a role default or leads the release asset's filename. The install step is read out
+of the RENDERED Deployment (`_jellyfin_plugins`). Intro Skipper's is in
+`test_introskipper_install.py`.
 
 Run: uv run pytest tests/services/jellyfin/test_anisync_pin_matches_server.py
 """
 
+import pytest
+
 from _helpers import image_tag, load_defaults, K8S_ROLES
 from _jellyfin_plugins import (
     PLUGIN_ROOT,
+    compares_against,
     padded,
     plugin_constants,
     script,
@@ -38,101 +33,59 @@ INSTALLER = "install-ani-sync"
 PLUGIN_NAME = "Ani-Sync"
 
 
-def test_the_release_url_carries_the_pinned_version():
+@pytest.mark.parametrize("plugin", ["anisync", "introskipper"])
+def test_the_release_url_carries_the_pinned_version(plugin: str) -> None:
     """A version bump that misses the URL installs the OLD build under the NEW marker.
 
-    The marker file is named for `jellyfin_k8s_anisync_version`, so the two drifting apart is
-    worse than either being wrong alone: the init container records 4.2.0.0 as installed,
-    skips every subsequent run, and 4.1.0.0 is what is actually on disk. Nothing ever
-    reconciles it, because the guard is satisfied.
+    The install marker is the directory name, which carries the version. The init container then
+    records the new version as installed and never downloads it.
     """
     defaults = load_defaults(JELLYFIN)
-    version = defaults["jellyfin_k8s_anisync_version"]
-    url = defaults["jellyfin_k8s_anisync_url"]
-
-    assert version in url, (
-        f"jellyfin_k8s_anisync_version is {version!r} but jellyfin_k8s_anisync_url does not "
-        f"contain it: {url}\nBump both together — the install marker is named for the "
-        f"version and would latch a build that was never downloaded."
-    )
+    version = defaults[f"jellyfin_k8s_{plugin}_version"]
+    url = defaults[f"jellyfin_k8s_{plugin}_url"]
+    assert version in url, f"{plugin} pins {version!r}, but its URL is {url}"
 
 
-def test_the_plugin_target_abi_does_not_exceed_the_server():
-    """The constraint the pin exists to satisfy, checked rather than remembered."""
+@pytest.mark.parametrize(
+    ("plugin", "abi_var"),
+    [
+        # ani-sync declares no `_target_abi` var: its ABI leads its release asset's filename.
+        ("anisync", "jellyfin_k8s_anisync_url"),
+        ("introskipper", "jellyfin_k8s_introskipper_target_abi"),
+    ],
+)
+def test_the_plugin_target_abi_does_not_exceed_the_server(
+    plugin: str, abi_var: str
+) -> None:
     # fact: .claude/skills/renovate-prs/SKILL.md#4. Finish the incomplete ones in a worktree
     defaults = load_defaults(JELLYFIN)
-    url = defaults["jellyfin_k8s_anisync_url"]
     image = defaults["jellyfin_k8s_image"]
-
-    asset = url.rsplit("/", 1)[-1]
-    target_abi = version_tuple(asset, "the release asset filename")
-
-    tag = image_tag(image)
-    server = version_tuple(tag, "the jellyfin image tag")
-
-    plugin_abi, server_abi = padded(target_abi, server)
+    declared = defaults[abi_var].rsplit("/", 1)[-1]
+    plugin_abi, server_abi = padded(
+        version_tuple(declared, f"{plugin}'s targetAbi"),
+        version_tuple(image_tag(image), "the jellyfin image tag"),
+    )
     assert plugin_abi <= server_abi, (
-        f"jellyfin-ani-sync asset {asset!r} targets Jellyfin "
-        f"{'.'.join(map(str, target_abi))}, but jellyfin_k8s_image is "
-        f"{'.'.join(map(str, server))} ({image}).\n"
-        f"Jellyfin's loader rejects a plugin whose targetAbi is newer than the server, and "
-        f"it does so silently: the rollout stays green and the plugin never appears in "
-        f"GET /Plugins. Raise jellyfin_k8s_image first, or pin an older plugin release."
+        f"{plugin} {declared!r} targets a newer Jellyfin than {image}. The loader rejects it "
+        f"silently: the rollout stays green and GET /Plugins omits the plugin. Raise "
+        f"jellyfin_k8s_image first, or pin an older plugin release."
     )
 
 
-def test_the_init_container_reads_the_version_from_the_variable():
-    """A literal version in the template is a second place to forget to bump.
-
-    The marker path, the log lines and the download all have to name one version. Templating
-    them from `jellyfin_k8s_anisync_version` is what keeps that true; hardcoding the string
-    anywhere in the script reintroduces the drift the first test guards against.
-
-    Proved by rendering the role twice, because a single render cannot tell a literal from a
-    templated expression: the installer the pod runs must name the pin, and must follow it when
-    the pin moves.
-    """
-    version = load_defaults(JELLYFIN)["jellyfin_k8s_anisync_version"]
-
-    assert plugin_constants(script(INSTALLER)).get("VERSION") == version, (
-        f"the install-ani-sync init container installs "
-        f"{plugin_constants(script(INSTALLER)).get('VERSION')!r} while the role pins {version!r} — the "
-        f"marker file would stop tracking the pin"
-    )
-    bumped = plugin_constants(
-        script(INSTALLER, {"jellyfin_k8s_anisync_version": "9.9.9.9"})
-    )
-    assert bumped.get("VERSION") == "9.9.9.9", (
-        "the version is written literally into the installer's template: flipping "
-        "jellyfin_k8s_anisync_version left the installer installing the old build. Take it from "
-        "the variable, so a bump in defaults/main.yml reaches every place that names it."
-    )
-
-
-def test_the_plugin_lands_where_jellyfin_actually_scans():
+def test_the_plugin_lands_where_jellyfin_actually_scans() -> None:
     """Installing to /config/plugins succeeds and does nothing.
 
-    An install there leaves the files on disk, a green rollout and a passing
-    `probe.py health jellyfin`, yet `GET /Plugins` never lists Ani-Sync. Jellyfin
-    scans `/config/data/plugins`, and every plugin it loads names a path under there:
-
-        Loaded assembly SSO-Auth ... from /config/data/plugins/SSO Authentication_4.0.0.4/SSO-Auth.dll
-
-    Nothing about that failure is visible from the deploy side, which is why it is pinned here
-    rather than left to a comment. The directory layout is the second half: Jellyfin's own
-    installer writes `<Name>_<Version>`, and `Ani-Sync` is meta.json's name, not ours.
+    Jellyfin scans `/config/data/plugins` for `<Name>_<Version>` directories. An install anywhere
+    else leaves a green rollout, and `GET /Plugins` never lists the plugin. `Ani-Sync` is
+    meta.json's name, not ours.
     """
-    consts = plugin_constants(script(INSTALLER))
-    version = load_defaults(JELLYFIN)["jellyfin_k8s_anisync_version"]
+    installer = script(INSTALLER)
+    consts = plugin_constants(installer)
+    defaults = load_defaults(JELLYFIN)
+    version = defaults["jellyfin_k8s_anisync_version"]
 
-    assert consts.get("PLUGINS") == PLUGIN_ROOT, (
-        f"the install-ani-sync init container targets {consts.get('PLUGINS')!r}, not "
-        f"{PLUGIN_ROOT!r}. Jellyfin scans only that directory — installing anywhere else "
-        f"reports success and leaves the plugin unloaded, with a green rollout and nothing in "
-        f"GET /Plugins."
-    )
-    assert consts.get("PLUGIN_DIR") == f"{PLUGIN_ROOT}/{PLUGIN_NAME}_{version}", (
-        f"the plugin directory is {consts.get('PLUGIN_DIR')!r}, not Jellyfin's "
-        f"<Name>_<Version> layout. '{PLUGIN_NAME}' is the name meta.json declares; the sibling "
-        f"plugins on this volume use the same shape."
-    )
+    assert consts.get("VERSION") == version
+    assert consts.get("PLUGINS") == PLUGIN_ROOT
+    assert consts.get("PLUGIN_DIR") == f"{PLUGIN_ROOT}/{PLUGIN_NAME}_{version}"
+    assert consts.get("WANT_MD5") == defaults["jellyfin_k8s_anisync_md5"]
+    assert compares_against(installer, "WANT_MD5"), "the md5 pin is never compared"

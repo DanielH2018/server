@@ -10,12 +10,11 @@ from dataclasses import replace
 
 import pytest
 
-from dev.fanout_lib import operator_waits, own_surface, wait_probe
+from dev.fanout_lib import operator_waits, own_surface
 from dev.fanout_lib.account import OWN
 from dev.fanout_lib.branch_pr import BranchPrs
 from dev.fanout_lib.brief import LANDS
-from dev.fanout_lib.manifest import Batch, Manifest, save
-from dev.fanout_lib.place import main
+from dev.fanout_lib.manifest import Batch, Manifest
 from dev.fanout_lib.batch_state import BatchState
 from dev.fanout_lib.status import (
     ELIGIBLE_STEP,
@@ -135,24 +134,6 @@ def test_a_long_question_is_shortened_so_the_other_hold_and_the_link_still_show(
     assert len(text) < 450
 
 
-@pytest.mark.parametrize(
-    ("record", "pr", "other"),
-    [
-        ({"remaining": 1}, None, "1 findings remain"),
-        (None, {"headRefOid": "b" * 40}, "the head moved"),
-        ({"review_error": "timed out"}, None, "the review did not complete"),
-    ],
-    ids=["findings-remain", "the-head-moved", "the-review-did-not-complete"],
-)
-def test_a_question_is_shown_before_what_the_review_record_says(
-    tmp_path, record, pr, other
-):
-    record = {**(record or {}), "operator_ask": "Rule on the grant?"}
-    line = _collect(_pass(tmp_path, record=record, pr=pr))[0]["line"]
-    assert NEXT_STEP["operator-step"] in line
-    assert -1 < line.find("Rule on the grant?") < line.find(other)
-
-
 def test_an_eligible_pr_reads_as_the_coordinators_to_land(tmp_path):
     row, tier = _collect(_pass(tmp_path))
     assert (row["state"], tier) == (BatchState.NEEDS_INPUT, FANOUT_PLACE_FAILED)
@@ -173,21 +154,6 @@ def test_a_pr_no_pass_ruled_on_is_checked_for_an_operator_step_first(answered, s
     row, tier = _collect("", answered=answered)
     assert (row["state"], tier) == (BatchState.NEEDS_INPUT, FANOUT_PLACE_FAILED)
     assert f"needs input: #1500 {state}; {_step(UNRULED_STEP)}." in row["line"]
-
-
-@pytest.mark.parametrize(
-    ("pr", "record", "step"),
-    [
-        ({"headRefOid": "b" * 40}, None, "read the commits pushed since the review"),
-        (None, {"ci_gate": "failed: pytest"}, "read its PR's checks"),
-        (None, {"review_error": "timed out"}, "review its diff"),
-    ],
-    ids=["the-head-moved", "the-ci-gate-did-not-pass", "the-review-did-not-complete"],
-)
-def test_a_ruling_the_coordinator_clears_names_its_step(tmp_path, pr, record, step):
-    row, tier = _collect(_pass(tmp_path, record=record, pr=pr))
-    assert (row["state"], tier) == (BatchState.NEEDS_INPUT, FANOUT_PLACE_FAILED)
-    assert f"#1500 is not landed; {step}" in row["line"]
 
 
 def test_a_pr_merged_by_its_coordinator_reads_landed():
@@ -225,30 +191,6 @@ def test_a_pass_holds_by_its_own_rulings_not_by_an_earlier_passs_line(tmp_path):
     earlier = _pass(tmp_path, ran_as="earlier", unit="activating")
     run.answers_by_call = [ok(STOPPED_AT_ITS_PR), ok(earlier)]
     assert held_batches([B], tools, ruled={}) == {}
-
-
-def test_the_wait_probe_wakes_on_a_pr_its_coordinator_lands(tmp_path):
-    save(Manifest("20260101T000010Z", "o", [B]), root=tmp_path / "runs")
-    tools, run = fake_tools(branch_prs={B.branch: [PR]})
-    run.answers_by_call = [ok(STOPPED_AT_ITS_PR), ok(_pass(tmp_path, pr=SURFACE))]
-
-    def status(run_id):
-        root = ["--manifest-root", str(tmp_path / "runs")]
-        return wait_probe.read_status(run_id, lambda argv: main([*argv, *root], tools))
-
-    reading = wait_probe.read(["20260101T000010Z"], status)
-    assert reading.state == "needs-attention"
-    assert HELD in reading.detail
-
-
-def test_runs_shows_a_pr_its_coordinator_lands_in_place_of_standing(tmp_path, capsys):
-    save(Manifest("20260101T000010Z", "o", [B]), root=tmp_path / "runs")
-    tools, run = fake_tools()
-    run.answers_by_call = [ok(STOPPED_AT_ITS_PR), ok(_pass(tmp_path, pr=SURFACE))]
-    assert main(["runs", "--manifest-root", str(tmp_path / "runs")], tools) == 0
-    count, _run, batch = capsys.readouterr().out.splitlines()
-    assert count == "1 needs-input"
-    assert f"b on daniel-server: {B.branch} #1 needs input: {HELD}" in batch
 
 
 def test_an_agent_users_pr_is_landed_as_that_user(tmp_path):

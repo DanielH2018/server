@@ -272,7 +272,7 @@ class Sharing:
                 self.held.pop(text, None)
         return hits
 
-    def prebuild(self, spread: Spread | None = None) -> None:
+    def prebuild(self, spread: Spread) -> None:
         """Find every shared row's hits on every census module now, before any test runs.
 
         Without it the first census file to run in a process pays the whole pass, about 8s,
@@ -282,11 +282,7 @@ class Sharing:
         Args:
             spread: Takes `builds()` and returns their values, as `render_share.spread` does
                 over a run's workers. A slice it leaves out is found by the first test to ask.
-                None finds every hit in this process.
         """
-        if spread is None:
-            self._hits_of(sorted(self._census()))
-            return
         for found in spread(self.builds()):
             self.hits.update(found)
 

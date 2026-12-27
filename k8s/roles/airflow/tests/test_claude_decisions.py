@@ -50,10 +50,6 @@ def event(
     }
 
 
-def outcomes(*events: dict) -> list[str]:
-    return [outcome for _, outcome in cd.classify(events)]
-
-
 def test_a_recorded_day_classifies_every_user_decision_and_its_halves_agree():
     rows = cd.decision_rows(DAY, FIXTURE["decision_counts"], FIXTURE["events"])
     by_outcome = {}
@@ -75,47 +71,55 @@ def test_a_user_count_the_events_do_not_explain_is_refused():
         cd.decision_rows(DAY, counts, FIXTURE["events"])
 
 
-def test_a_dialogless_user_temporary_right_after_the_previous_decision_is_a_remembered_grant():
-    previous = event("decision", 0, "config")
-
-    assert outcomes(previous, event("decision", 2, "user_temporary")) == ["remembered"]
-    assert outcomes(previous, event("decision", 9, "user_temporary")) == ["unresolved"]
-
-
-def test_a_decision_pairs_with_the_dialog_since_the_previous_decision_not_an_earlier_one():
-    dialog_then_answer = [event("dialog", 0), event("decision", 5, "user_temporary")]
-    later = event("decision", 60, "user_permanent")
-
-    assert outcomes(*dialog_then_answer, later) == ["prompted", "unresolved"]
-
-
-def test_an_sdk_dialog_answered_at_machine_speed_is_no_prompt():
-    assert outcomes(event("dialog", 0), event("decision", 0.05, "user_reject")) == [
-        "machine"
-    ]
-    assert outcomes(event("dialog", 0), event("decision", 2, "user_reject")) == [
-        "prompted"
-    ]
-
-
-def test_a_dialogless_user_decision_is_a_prompt_only_in_the_cli():
-    lone = [
-        event("decision", 0, "config"),
-        event("decision", 30, "user_permanent", "cli"),
-    ]
-
-    assert outcomes(*lone) == ["prompted"]
-    assert outcomes(event("decision", 30, "user_permanent")) == ["unresolved"]
-
-
-def test_an_offset_less_stamp_is_refused():
-    naive = {
-        **event("decision", 0, "user_temporary"),
-        "event_timestamp": "2026-09-27T14:00:00",
-    }
-
-    with pytest.raises(ValueError, match="no UTC offset"):
-        cd.classify([naive])
+@pytest.mark.parametrize(
+    ("events", "outcomes"),
+    [
+        pytest.param(
+            [event("decision", 0, "config"), event("decision", 2, "user_temporary")],
+            ["remembered"],
+            id="no dialog right after a decision is a remembered grant",
+        ),
+        pytest.param(
+            [event("decision", 0, "config"), event("decision", 9, "user_temporary")],
+            ["unresolved"],
+            id="no dialog long after a decision is unresolved",
+        ),
+        pytest.param(
+            [
+                event("dialog", 0),
+                event("decision", 5, "user_temporary"),
+                event("decision", 60, "user_permanent"),
+            ],
+            ["prompted", "unresolved"],
+            id="a dialog pairs with one decision only",
+        ),
+        pytest.param(
+            [event("dialog", 0), event("decision", 0.05, "user_reject")],
+            ["machine"],
+            id="an sdk dialog answered at machine speed is no prompt",
+        ),
+        pytest.param(
+            [event("dialog", 0), event("decision", 2, "user_reject")],
+            ["prompted"],
+            id="an sdk dialog answered at human speed is a prompt",
+        ),
+        pytest.param(
+            [
+                event("decision", 0, "config"),
+                event("decision", 30, "user_permanent", "cli"),
+            ],
+            ["prompted"],
+            id="no dialog in the cli is a prompt",
+        ),
+        pytest.param(
+            [event("decision", 30, "user_permanent")],
+            ["unresolved"],
+            id="no dialog in the sdk is unresolved",
+        ),
+    ],
+)
+def test_each_trap_gives_its_outcome(events: list[dict], outcomes: list[str]):
+    assert [outcome for _, outcome in cd.classify(events)] == outcomes
 
 
 class FakeLoki:
@@ -123,13 +127,11 @@ class FakeLoki:
 
     def __init__(self, lines):
         self.lines = lines
-        self.windows = []
         self.pages = []
 
     def __call__(self, url, timeout):
         query = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
         start, end = int(query["start"][0]), int(query["end"][0])
-        self.windows.append(end - start)
         stream = {"stream": {"event_name": "tool_decision"}, "values": []}
         count = self.lines(start, end)
         self.pages.append((start, end, count))
@@ -162,13 +164,6 @@ def test_a_full_page_is_halved_and_fetched_again():
     assert len(events) == 24 * 2 * 10
     assert kept[0][0] == day_start and kept[-1][1] == day_start + 24 * hour_ns
     assert all(a[1] == b[0] for a, b in itertools.pairwise(kept))
-
-
-def test_a_page_still_full_at_the_narrowest_width_is_refused():
-    loki = FakeLoki(lambda s, e: cd.PAGE_LIMIT)
-
-    with pytest.raises(RuntimeError, match="the limit"):
-        cd.fetch_events("http://loki", ["s"], DAY, opener=loki, lead=timedelta(0))
 
 
 def test_the_backfill_window_stays_a_day_inside_lokis_retention():

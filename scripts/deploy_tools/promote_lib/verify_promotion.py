@@ -1,4 +1,4 @@
-"""`promote.py verify T` and the rest of contract C2's *Verification*.
+"""`promote.py verify T` and the checks behind it.
 
 After the `tag` job moves `prod` to T, the `verify` job waits on the commit statuses that
 notification-controller posts on T, one per Kustomization with the context `flux/<name>`, and
@@ -138,7 +138,7 @@ POLL_S = 30
 # `decide` waits while `prod` differs from `last-good`, and `tag` moves `prod` only while it still
 # names the digest `decide` read. This wait is longer than the `verify` job's timeout-minutes plus
 # `settle`'s, with ten minutes for runner queueing, so it outlasts any run still verifying
-# (the `promote-verify-and-settle-fit-inside-decides-wait` row of
+# (the `promote-verify-timeout-holds-the-capped-derived-timeout` row of
 # tests/repo/census_rows/test_census_rows_workflows.py). The `promote` job that holds it fits
 # inside GitHub's 6-hour job limit.
 #

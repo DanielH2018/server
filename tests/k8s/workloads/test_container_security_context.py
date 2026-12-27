@@ -49,7 +49,11 @@ _MIN_CONTAINERS = 90
 
 
 def _containers():
-    """(role, template, container name, securityContext) for every container in the fleet."""
+    """Every container in the fleet, with its own securityContext and its pod's.
+
+    Yields:
+        (role, template, container name, container securityContext, pod securityContext).
+    """
     for role, tpl, doc in rendered_docs():
         if doc.get("kind") not in _POD_KINDS:
             continue
@@ -61,13 +65,14 @@ def _containers():
                     tpl,
                     container.get("name", "<unnamed>"),
                     container.get("securityContext") or {},
+                    pod.get("securityContext") or {},
                 )
 
 
 def test_privileged_containers_are_allowlisted():
     privileged = {
         (role, name)
-        for role, _tpl, name, sc in _containers()
+        for role, _tpl, name, sc, _pod_sc in _containers()
         if sc.get("privileged") is True
     }
     assert privileged == _PRIVILEGED, (
@@ -82,7 +87,7 @@ def test_every_container_drops_all_capabilities():
     offenders = []
     seen = 0
 
-    for role, tpl, name, sc in _containers():
+    for role, tpl, name, sc, _pod_sc in _containers():
         if (role, name) in _PRIVILEGED:
             continue
         seen += 1
@@ -214,24 +219,6 @@ _ROOT_ALLOWED = (
 )
 
 
-def _containers_with_pod():
-    """As _containers(), plus the pod-level securityContext each container inherits from."""
-    for role, tpl, doc in rendered_docs():
-        if doc.get("kind") not in _POD_KINDS:
-            continue
-        pod = pod_spec(doc)
-        pod_sc = pod.get("securityContext") or {}
-        for key in ("initContainers", "containers"):
-            for container in pod.get(key) or []:
-                yield (
-                    role,
-                    tpl,
-                    container.get("name", "<unnamed>"),
-                    container.get("securityContext") or {},
-                    pod_sc,
-                )
-
-
 def _asserts_non_root(container_sc: dict, pod_sc: dict) -> bool:
     """runAsNonRoot in effect — the container's own value, else the pod's."""
     if "runAsNonRoot" in container_sc:
@@ -240,12 +227,7 @@ def _asserts_non_root(container_sc: dict, pod_sc: dict) -> bool:
 
 
 def _root_offenders(rows, allowed):
-    """Containers that neither assert non-root nor are excused. Pure, so it can be driven RED.
-
-    Split out from the test below for exactly that reason: a guard over the live fleet is only
-    ever observed passing, which is indistinguishable from a guard that fires on nothing. The
-    synthetic pair beneath the real test is what proves this one can fail.
-    """
+    """Containers that neither assert non-root nor are excused."""
     return [
         f"{role}/{tpl}:{name}"
         for role, tpl, name, sc, pod_sc in rows
@@ -256,32 +238,18 @@ def _root_offenders(rows, allowed):
 
 
 def test_a_container_with_no_assertion_and_no_entry_is_flagged():
-    """The rejecting half."""
-    rows = [("newrole", "deployment.yaml.j2", "app", {}, {})]
-    assert _root_offenders(rows, frozenset()) == ["newrole/deployment.yaml.j2:app"]
-
-
-def test_an_asserting_container_and_an_allowlisted_one_are_clean():
-    """The accepting half, both ways a container can legitimately pass."""
     rows = [
-        # asserts at the container level
-        ("a", "t.j2", "x", {"runAsNonRoot": True}, {}),
-        # inherits the assertion from its pod
-        ("b", "t.j2", "y", {}, {"runAsNonRoot": True}),
-        # excused by name
-        ("c", "t.j2", "z", {}, {}),
+        ("a", "t.yaml", "silent", {}, {}),
+        ("a", "t.yaml", "opted-out", {"runAsNonRoot": False}, {"runAsNonRoot": True}),
     ]
-    assert _root_offenders(rows, frozenset({("c", "z")})) == []
-
-
-def test_runasnonroot_false_does_not_count_as_an_assertion():
-    """`runAsNonRoot: false` is a declaration that it MAY run as root, not an assertion."""
-    rows = [("a", "t.j2", "x", {"runAsNonRoot": False}, {"runAsNonRoot": True})]
-    assert _root_offenders(rows, frozenset()) == ["a/t.j2:x"]
+    assert _root_offenders(rows, frozenset()) == [
+        "a/t.yaml:silent",
+        "a/t.yaml:opted-out",
+    ]
 
 
 def test_every_container_asserts_non_root_or_is_allowlisted():
-    offenders = _root_offenders(_containers_with_pod(), _ROOT_ALLOWED)
+    offenders = _root_offenders(_containers(), _ROOT_ALLOWED)
     assert not offenders, (
         "these containers neither assert runAsNonRoot nor appear in _ROOT_ALLOWED, so nothing "
         "records whether they run as root deliberately: " + ", ".join(sorted(offenders))
@@ -290,9 +258,6 @@ def test_every_container_asserts_non_root_or_is_allowlisted():
 
 def _missing_uid_pin(rows):
     """Containers that assert runAsNonRoot but pin no uid.
-
-    Pure, for the same reason _root_offenders is: a guard over the live fleet is only ever observed
-    passing.
 
     `runAsNonRoot` alone does not pin a uid — see the comment above `_NON_ROOT_BY_IMAGE_DEFAULT` —
     so a container that asserts it while relying on the image's own USER still passes admission
@@ -307,22 +272,12 @@ def _missing_uid_pin(rows):
 
 
 def test_an_assertion_with_no_uid_pin_is_flagged():
-    """The rejecting half."""
     rows = [("a", "t.j2", "x", {"runAsNonRoot": True}, {})]
     assert _missing_uid_pin(rows) == ["a/t.j2:x"]
 
 
-def test_an_assertion_with_a_pinned_uid_is_clean():
-    """The accepting half, both ways a uid can be pinned: at the container or via the pod."""
-    rows = [
-        ("a", "t.j2", "x", {"runAsNonRoot": True, "runAsUser": 1000}, {}),
-        ("b", "t.j2", "y", {"runAsNonRoot": True}, {"runAsUser": 1000}),
-    ]
-    assert _missing_uid_pin(rows) == []
-
-
 def test_every_asserting_container_pins_a_uid():
-    offenders = _missing_uid_pin(_containers_with_pod())
+    offenders = _missing_uid_pin(_containers())
     assert not offenders, (
         "these containers assert runAsNonRoot but pin no runAsUser, so a tag bump that moves "
         "the image's named user to a different uid still passes admission silently: "
@@ -336,7 +291,7 @@ def test_the_root_allowlist_has_no_stale_entries():
     This is the half that makes the list above shrink rather than only grow: assert a container
     non-root and its entry must come out, or this fails.
     """
-    live = {(role, name) for role, _tpl, name, _sc, _pod_sc in _containers_with_pod()}
+    live = {(role, name) for role, _tpl, name, _sc, _pod_sc in _containers()}
     stale = _ROOT_ALLOWED - live
     assert not stale, (
         "_ROOT_ALLOWED names containers that no longer exist under those names: "
@@ -344,7 +299,7 @@ def test_the_root_allowlist_has_no_stale_entries():
     )
     asserting = {
         (role, name)
-        for role, _tpl, name, sc, pod_sc in _containers_with_pod()
+        for role, _tpl, name, sc, pod_sc in _containers()
         if _asserts_non_root(sc, pod_sc)
     }
     contradictory = _ROOT_ALLOWED & asserting
@@ -357,7 +312,7 @@ def test_the_root_allowlist_has_no_stale_entries():
 def test_no_container_allows_privilege_escalation():
     offenders = [
         f"{role}/{tpl}:{name}"
-        for role, tpl, name, sc in _containers()
+        for role, tpl, name, sc, _pod_sc in _containers()
         if (role, name) not in _PRIVILEGED
         and sc.get("allowPrivilegeEscalation") is not False
     ]

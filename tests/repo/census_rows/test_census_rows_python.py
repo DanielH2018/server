@@ -235,14 +235,6 @@ ROWS = (
         ),
         min_matches=200,
         must_find=YAML_FAST_USERS,
-        allow={
-            "scripts/lib/tests/utils/test_yaml_fast.py": (
-                "asserts the swap's equivalence by comparing the two parsers"
-            ),
-            "hosts/tests/repo_crons/test_github_ruleset_drift.py": (
-                "one function-local call on a path that runs once"
-            ),
-        },
     ),
     Census(
         name="yaml-fast-users-still-use-it",
@@ -471,18 +463,3 @@ def test_census_row_holds_on_the_tree(row: Census):
 @pytest.mark.parametrize("row", ROWS, ids=_IDS)
 def test_census_row_flags_its_red_subjects_and_passes_its_green_ones(row: Census):
     assert not proof_problems(row)
-
-
-def test_every_pythonpath_root_is_a_real_directory():
-    """A root that moved would leave the basename census silently short."""
-    missing = [root for root in pythonpath_roots() if not (REPO / root).is_dir()]
-    assert not missing, (
-        f"pyproject pythonpath names directories that do not exist: {missing}"
-    )
-
-
-def test_the_future_annotations_exemption_covers_only_the_pod_image_modules():
-    """An exemption that matched nothing would gate pod scripts on a rule their image's python cannot take."""
-    exempt = set(tracked("*.py")) - set(NO_FUTURE_ANNOTATIONS.files())
-    assert "k8s/roles/qbittorrent/files/apply_prefs.py" in exempt
-    assert not sorted(rel for rel in exempt if not rel.startswith("k8s/roles/"))

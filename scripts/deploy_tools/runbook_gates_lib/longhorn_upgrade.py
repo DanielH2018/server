@@ -23,7 +23,7 @@ The gates, in the order the runbook gives them:
   4. The engines run on one image. `concurrent-automatic-engine-upgrade-per-node-limit` is 3
      here (upstream ships 0), so engines follow the manager on their own; a previous hop's image
      still holding references means engine lag that compounds across hops. Every engine image
-     must be `deployed`.
+     must be `deployed`. A list of no engine images at all fails the gate too.
 
 Every cluster read goes through `lib.kubectl` with the cluster named `prod`, so the gates run
 from any host with the read-only kubeconfig. A failed ConfigMap read is exit 69.
@@ -227,6 +227,8 @@ def _gate_volumes(env: Env) -> list[str]:
 
 def _gate_engines(env: Env) -> list[str]:
     images = cluster_items(env.tools, ENGINE_IMAGES_ARGS, EngineImage.from_item)
+    if not images:
+        return ["no Longhorn engine image is listed"]
     return lagging_engine_images(images)
 
 

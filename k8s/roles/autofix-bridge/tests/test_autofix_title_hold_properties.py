@@ -3,23 +3,15 @@
 The seed and the example count come from `tests/hypothesis_profiles.py`.
 """
 
-import importlib.util
-import pathlib
-
 from hypothesis import given
 from hypothesis import strategies as st
+
+import autofix
 
 SONARR_TITLE_HOLDS = (
     "Episode has a TBA title and recently aired",
     "Episode does not have a title and recently aired",
 )
-
-_SPEC = importlib.util.spec_from_file_location(
-    "autofix", pathlib.Path(__file__).resolve().parent.parent / "files" / "autofix.py"
-)
-assert _SPEC and _SPEC.loader, "spec_from_file_location found no loader"
-autofix = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(autofix)
 
 HOLD_MESSAGES = st.lists(
     st.sampled_from(SONARR_TITLE_HOLDS).map(lambda m: " " + m),
@@ -46,6 +38,7 @@ def _item(status, state, messages):
 
 @given(status=st.sampled_from(["warning", None]), messages=HOLD_MESSAGES)
 def test_an_import_blocked_title_hold_is_never_a_candidate(status, messages):
+    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
     item = _item(status, "importBlocked", messages)
     assert autofix.is_candidate(item, autofix.DANGEROUS_MSG_PATTERNS) is False
 

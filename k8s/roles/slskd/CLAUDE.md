@@ -66,7 +66,7 @@ into `media/music`.
   ONE* or *Again* fills those with other albums. `search_blacklist` strips `Various Artists`
   back out of a compilation's query, because Soulseek folders name it `VA`. Soularr also
   searches cutoff-unmet albums (`search_source = all`), since Lidarr runs no backlog search
-  of its own. `tests/services/media/test_slskd_soularr_search.py` pins all three.
+  of its own.
 - **Soulseek returns nothing for some artists.** Its server sends clients a list of excluded
   search phrases, and peers drop matching results. A Beatles or Gorillaz album returns zero
   results on every search, so only the torrent path can find it.

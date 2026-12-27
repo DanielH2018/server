@@ -12,12 +12,9 @@ from functools import cache
 
 from _admission_cel import verdicts
 from _helpers import REPO, load_defaults
-from _k8s_render import render_role_template
+from _script_rbac import role_docs
 from render_share import placeholder_renderer
-from lib import yaml_fast
-from lib.json_types import as_object
 from validate.cluster_dry_run import (
-    CREATED_KIND,
     SKIPPED_GROUPS,
     Selection,
     api_group,
@@ -86,14 +83,7 @@ def _allows(rules: list[dict], group: str, resource: str, verb: str) -> bool:
 
 
 def _docs() -> dict[str, dict]:
-    docs: list[dict] = [
-        as_object(doc, "dryrun-rbac.yaml")
-        for doc in yaml_fast.safe_load_all(
-            render_role_template("cluster-base", "dryrun-rbac.yaml")
-        )
-        if doc
-    ]
-    return {doc["kind"]: doc for doc in docs}
+    return {doc["kind"]: doc for doc in role_docs("cluster-base", "dryrun-rbac.yaml")}
 
 
 def test_every_kind_the_dry_run_applies_is_granted() -> None:
@@ -110,13 +100,6 @@ def test_a_resource_dropped_from_the_grant_is_flagged() -> None:
     assert _ungranted({("apps", "Deployment"), ("apps", "DaemonSet")}, granted) == {
         ("apps", "Deployment")
     }
-
-
-def test_every_policy_the_dry_run_creates_is_granted_create() -> None:
-    """A ValidatingAdmissionPolicy reaches the API server's CEL compiler only if the create is granted."""
-    assert _kinds(_full_selection().created) == {CREATED_KIND}
-    rules = _docs()["ClusterRole"]["rules"]
-    assert _allows(rules, ADMISSION, "validatingadmissionpolicies", "create")
 
 
 def test_the_role_grants_only_create_on_admission_policies_and_nothing_on_bindings() -> (

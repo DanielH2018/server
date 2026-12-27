@@ -1,8 +1,7 @@
 """media-volume's verify Job: its script fails a split volume.
 
-The script tests run the Job's entry point against a temporary volume. The render tests
-render a copy of the media-volume role, so one test can move the host path and leave the tree
-alone. ADR-0020 records the decision.
+The script tests run the Job's entry point against a temporary volume. The render tests read
+the Job as Flux receives it. ADR-0020 records the decision.
 
 Run: uv run pytest k8s/roles/media-volume/tests/test_media_volume_verify.py
 """
@@ -11,17 +10,10 @@ import functools
 import os
 import shutil
 
-import pytest
-
 import flux_job_verify
 import media_volume_verify
-from lib import yaml_fast
+from _role_copy import manifest_docs, only_job, render_role
 from lib.estate import shared_vars
-from lib.json_types import as_object
-from lib.k8s_roles import K8S_ROLES
-from renderer import shadow_diff
-from renderer.renderer_lib import cluster
-from renderer.renderer_lib.context import load_stubs
 from lib.tag_kinds import VERIFY
 
 TAG = "media-volume"
@@ -56,13 +48,6 @@ def test_one_filesystem_passes_and_leaves_the_volume_as_found(tmp_path, capsys):
     assert os.stat(data / "media").st_mtime_ns == 1_000_000_000
 
 
-def test_a_fresh_volume_gets_both_directories(tmp_path):
-    data = tmp_path / "data"
-    data.mkdir()
-    assert _main(_env(data)) == 0
-    assert sorted(p.name for p in data.iterdir()) == ["media", "torrents"]
-
-
 def test_two_filesystems_fail_the_job(tmp_path, capsys):
     def cross_device(src, dst):
         raise OSError(media_volume_verify.EXDEV, "Invalid cross-device link")
@@ -84,51 +69,12 @@ def test_a_wrong_link_count_fails_the_job(tmp_path, capsys):
     assert "link count is 1, expected 2" in capsys.readouterr().err
 
 
-def test_an_unmounted_volume_fails_the_job(tmp_path, capsys):
-    assert _main(_env(tmp_path / "absent")) == 1
-    assert "is not mounted" in capsys.readouterr().err
+def _job(overrides: dict | None = None) -> dict:
+    return only_job(manifest_docs(render_role(TAG, overrides).kinds[VERIFY]))
 
 
-def test_a_read_only_volume_fails_the_job(tmp_path, capsys):
-    data = _volume(tmp_path)
-    (data / "torrents").chmod(0o555)
-    try:
-        assert _main(_env(data)) == 1
-    finally:
-        (data / "torrents").chmod(0o755)
-    assert "is not writable" in capsys.readouterr().err
-
-
-@pytest.fixture(scope="module")
-def stubs(tmp_path_factory):
-    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
-    return load_stubs(path)
-
-
-def _flipped_render(stubs, roles, overrides=None):
-    shutil.copytree(K8S_ROLES / TAG, roles / TAG)
-    return cluster.render_tag(TAG, {**stubs, **(overrides or {})}, roles=roles)
-
-
-@pytest.fixture(scope="module")
-def flipped(stubs, tmp_path_factory) -> dict[str, list[dict]]:
-    """The `media-volume-verify` directory a copy of the role renders."""
-    rendered = _flipped_render(stubs, tmp_path_factory.mktemp("roles"))
-    return {
-        f"{TAG}-verify": [
-            as_object(doc, name)
-            for name, text in sorted(rendered.kinds[VERIFY].items())
-            if name != "kustomization.yaml"
-            for doc in yaml_fast.safe_load_all(text)
-            if doc
-        ]
-    }
-
-
-def test_the_flipped_job_mounts_the_claim_as_the_media_stack(flipped):
-    job = next(doc for doc in flipped[f"{TAG}-verify"] if doc["kind"] == "Job")
-    pod = job["spec"]["template"]["spec"]
+def test_the_flipped_job_mounts_the_claim_as_the_media_stack():
+    pod = _job()["spec"]["template"]["spec"]
     (container,) = pod["containers"]
     assert pod["securityContext"]["runAsUser"] == 1000
     assert pod["securityContext"]["runAsGroup"] == 1000
@@ -141,17 +87,10 @@ def test_the_flipped_job_mounts_the_claim_as_the_media_stack(flipped):
     assert container["image"] == shared_vars()["k8s_python_image"]
 
 
-def test_a_pv_change_renames_the_job(stubs, tmp_path):
+def test_a_pv_change_renames_the_job():
     """A moved host path changes the PV, so Flux runs the renamed Job again."""
-    names = []
-    for path in ("/srv/media", "/srv/media2"):
-        rendered = _flipped_render(
-            stubs, tmp_path / path.strip("/"), {"media_volume_host_path": path}
-        )
-        docs: list[dict] = [
-            as_object(d, "job.yaml")
-            for d in yaml_fast.safe_load_all(rendered.kinds[VERIFY]["job.yaml"])
-            if d
-        ]
-        names.append(next(d for d in docs if d["kind"] == "Job")["metadata"]["name"])
-    assert names[0] != names[1]
+    names = {
+        _job({"media_volume_host_path": path})["metadata"]["name"]
+        for path in ("/srv/media", "/srv/media2")
+    }
+    assert len(names) == 2

@@ -56,6 +56,7 @@ case "$JOB" in
 esac
 
 ((SUCCESS == 1)) || echo "${JOB} failed: exit ${RC}"
+recheck_if_down "$SUCCESS"
 
 # A failed job is the verdict, not this unit's failure: exiting 1 would also page SystemdUnitsFailed.
 write_check_textfile "$JOB" "$SUCCESS" "$(date +%s)" "$DEADLINE_S" || {

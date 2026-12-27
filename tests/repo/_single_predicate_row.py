@@ -210,38 +210,25 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         }
     ),
     allow={
+        "tests/repo/ci_workflows/test_ci_apt_fallback_mirror.py": (
+            "a join of the setup action's first step against the apt steps of every "
+            "workflow's jobs"
+        ),
         "tests/repo/ci_workflows/test_ci_lint_group.py": (
-            "a join of pyproject.toml's lint group and default groups against every "
+            "a join of pyproject.toml's lint group against every "
             "workflow that installs the project"
         ),
-        "tests/repo/docs/test_claude_md_paragraphs_have_one_home.py": (
-            "a join of each long CLAUDE.md paragraph against every other operator doc"
-        ),
         "tests/repo/ci_workflows/test_doc_values_hook.py": (
-            "a join of the prek hook's `files` pattern against the paths the doc_values "
-            "rows name and the paths the docs-refresh cron stages"
-        ),
-        "tests/repo/docs/test_failure_class_detectors.py": (
-            "a join of docs/claude/review/failure-classes.md against the detector tests it cites"
+            "a join of the prek hook's `files` pattern against the paths the docs-refresh "
+            "cron stages"
         ),
         "tests/repo/ci_workflows/test_host_package_case_inputs_census.py": (
             "a join of the render step's CASE_INPUTS against the modules the cases "
             "script imports and the tracked tree"
         ),
-        "tests/repo/ci_workflows/test_kind_node_image_follows_k3s.py": (
-            "a join of CI's kind node image against the k3s version in the "
-            "system-upgrade role's defaults"
-        ),
-        "tests/repo/ci_workflows/test_renovate_canary_is_scheduled_not_per_merge.py": (
-            "a join of ci.yml and renovate-config-canary.yml, which run the one "
-            "retrying validator script"
-        ),
         "tests/repo/ci_workflows/test_vale_matches_the_ci_pin.py": (
             "a join of the Vale version and sha256 CI installs against the "
             "homelab-tools package pin"
-        ),
-        "tests/services/alert_rules/test_scrape_target_flap_rule.py": (
-            "a join of the flap rules against the promtool cases that exercise them"
         ),
         "tests/services/alert_rules/test_host_check_rule_literals.py": (
             "a join of the rule file against the inventory, which #9019 rewrites"
@@ -254,24 +241,15 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
             "a join of ci.yml's jobs and the gate step's reads against the ruleset "
             "contexts in the github-checks defaults"
         ),
-        "tests/repo/ci_workflows/test_pytest_shards_partition_the_suite.py": (
-            "a join of ci.yml's pytest matrix against pytest_shard.py's assignment of "
-            "the tracked suite and its runner-seconds table"
-        ),
         "tests/repo/ci_workflows/test_release_fetches_use_pinned_tool.py": (
             "a join of every workflow's release fetches against the pinned-tool action "
             "and the tools it fetches"
-        ),
-        "tests/repo/ci_workflows/test_static_ratchet_hook.py": (
-            "a join of the prek hooks' entries and `files` gates against the modules "
-            "they name, their import closure and ci.yml's prek steps"
         ),
         "tests/repo/suite/test_testpaths_covers_every_test_file.py": (
             "a join of pyproject.toml's testpaths against every tracked test file"
         ),
         "tests/repo/ci_workflows/test_pyright_config_covers_the_repo.py": (
-            "a join of pyright's include and extraPaths against pytest's pythonpath and "
-            "testpaths and every tracked Python file"
+            "a join of pyright's include against every tracked Python file"
         ),
         "tests/services/alert_rules/test_alert_runbook_urls.py": (
             "a join of the alert rules against the docs pages and headings they link, "
@@ -287,13 +265,6 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         ),
         "tests/deploy/test_channel_tag_digest_pins_stay_off_autodeploy.py": (
             "a join of the roles' channel-tag digest pins against the auto-deploy denylist"
-        ),
-        "tests/deploy/test_ci_cancelled_is_not_a_verdict.py": (
-            "runs ci_verdict over built check-runs, and joins its no-verdict constant "
-            "against CLAUDE.md and docs/deploy/landing/landing.md"
-        ),
-        "tests/deploy/test_land_help_names_every_verdict.py": (
-            "a join of land.py's --help verdict line against the Verdict enum"
         ),
         "tests/deploy/test_landing_annotations.py": (
             "a join of the fields the land ledger writes, by running it, against the "
@@ -314,16 +285,12 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         "tests/repo/census_rows/test_shared_values_have_one_home.py": (
             "a join of the values the shared vars, the k8s roles and the host files define"
         ),
+        "tests/k8s/flux/test_staging_opt_out_flags_render.py": (
+            "a table of opt-out flags over the parsed defaults of two roles, where one flag "
+            "set false drops ACME, the livesync gate or CrowdSec from prod"
+        ),
         "tests/k8s/edge/test_netpol_probe_targets.py": (
-            "a join of netpol-baseline's probe targets against the game servers and the "
-            "k8s service list"
-        ),
-        "tests/k8s/workloads/test_uncovered_roles_justifications_resolve.py": (
-            "a join of the security-context test's exemption block against the role "
-            "templates and the tracked test modules"
-        ),
-        "tests/longhorn/test_weekly_and_nobackup_tiers_are_derived.py": (
-            "renders the Longhorn tier lists through the repo's Jinja filters"
+            "a join of netpol-baseline's probe targets against its map of plane to namespace"
         ),
     },
 )

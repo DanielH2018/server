@@ -6,21 +6,12 @@ the promotion every case starts from.
 Run: uv run pytest scripts/renderer/tests/flux_jobs/test_flux_soak_scope.py
 """
 
-import http.server
 import json
-import socket
-import threading
 
 import pytest
 
 import flux_soak
-from _soak_world import OTHER, R, T0, World, alert, answered, iso, run
-
-
-@pytest.fixture
-def world(monkeypatch):
-    monkeypatch.setenv("HOSTNAME", "soak-abc-x1")
-    return World()
+from _soak_world import OTHER, R, T0, alert, answered, iso, run
 
 
 # Step 16: alerts.
@@ -70,21 +61,6 @@ def test_an_alert_active_at_t0_reactivated_by_a_prometheus_restart_passes(
     assert run(world, tmp_path)[0] == code
 
 
-def test_an_alert_active_before_t0_is_reported_and_one_after_it_fails(
-    world, tmp_path, capsys
-):
-    world.alerts = [
-        (alert(alertname="Old"), T0 - 60),
-        (alert(alertname="New"), T0 + 60),
-    ]
-    assert run(world, tmp_path) == (1, "failed-services: authelia\n")
-    lines = capsys.readouterr().err.splitlines()
-    assert lines == [
-        "soak: advisory: authelia: alert Old was active before R",
-        "soak: authelia: alert New fired after T0",
-    ]
-
-
 # Step 16: the scope.
 
 
@@ -121,42 +97,6 @@ def test_an_empty_changed_set_exits_0_at_once(world, tmp_path):
 # Step 16: the connection and the revision.
 
 
-def test_a_first_connection_refused_twice_then_answered_passes(tmp_path):
-    # A real socket: the port refuses until the second retry's sleep starts a server on it.
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-    sleeps, servers = [], []
-
-    def sleep(seconds):
-        sleeps.append(seconds)
-        if len(sleeps) == 2:
-            servers.append(http.server.HTTPServer(("127.0.0.1", port), _Runtimeinfo))
-            threading.Thread(target=servers[0].handle_request, daemon=True).start()
-
-    token = tmp_path / "token"
-    token.write_text("t")
-    reads = flux_soak.live_reads(f"http://127.0.0.1:{port}", str(token), sleep=sleep)
-    try:
-        assert reads.prometheus_start() == T0
-        assert len(sleeps) == 2
-    finally:
-        for server in servers:
-            server.server_close()
-
-
-class _Runtimeinfo(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
-        body = json.dumps({"data": {"startTime": iso(T0)}}).encode()
-        self.send_response(200)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, format, *args):
-        pass
-
-
 @pytest.mark.parametrize(
     ("answer", "is_transient"),
     [
@@ -176,49 +116,34 @@ def test_only_an_answer_a_later_read_may_better_reads_as_transient(
     assert isinstance(error, flux_soak.TransientError) is is_transient
 
 
-def _read(tmp_path, read: str, body: object):
-    """What `live_reads` returns when a real server answers every GET with `body`."""
-    payload = json.dumps(body).encode()
-
-    class Body(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):
-            self.send_response(200)
-            self.send_header("Content-Length", str(len(payload)))
-            self.end_headers()
-            self.wfile.write(payload)
-
-        def log_message(self, format, *args):
-            pass
-
-    server = http.server.HTTPServer(("127.0.0.1", 0), Body)
-    threading.Thread(target=server.handle_request, daemon=True).start()
+def _live(tmp_path, url: str) -> flux_soak.Reads:
     token = tmp_path / "token"
     token.write_text("t")
-    reads = flux_soak.live_reads(f"http://127.0.0.1:{server.server_port}", str(token))
-    try:
-        return reads.query("up", None) if read == "query" else reads.prometheus_start()
-    finally:
-        server.server_close()
+    return flux_soak.live_reads(url.rstrip("/"), str(token))
+
+
+def test_well_formed_answers_give_the_start_time_and_the_series(tmp_path, serve):
+    series = [{"metric": {"pod": "a"}, "value": [T0, "1"]}]
+    data = {"startTime": iso(T0), "result": series}
+    body = json.dumps({"status": "success", "data": data}).encode()
+    reads = _live(tmp_path, serve(body=body))
+    assert (reads.prometheus_start(), reads.query("up", None)) == (T0, series)
 
 
 @pytest.mark.parametrize(
-    ("read", "body"),
+    "body",
     [
-        ("query", {"status": "success", "data": None}),
-        ("query", {"status": "success", "data": {"result": None}}),
-        ("start", {"data": None}),
-        ("start", {"data": {"startTime": None}}),
+        {"status": "success", "data": None},
+        {"status": "success", "data": {"result": None}},
+        {"status": "error", "error": "the query timed out"},
     ],
-    ids=["query-null-data", "query-null-result", "start-null-data", "start-null-time"],
+    ids=["null-data", "null-result", "error-status"],
 )
-def test_a_null_prometheus_answer_is_a_final_soak_error(tmp_path, read, body):
-    with pytest.raises(flux_soak.SoakError, match=r"data|result") as raised:
-        _read(tmp_path, read, body)
+def test_a_null_or_error_query_answer_is_a_final_soak_error(tmp_path, serve, body):
+    reads = _live(tmp_path, serve(body=json.dumps(body).encode()))
+    with pytest.raises(flux_soak.SoakError, match=r"data|result|timed out") as raised:
+        reads.query("up", None)
     assert not isinstance(raised.value, flux_soak.TransientError)
-
-
-def test_a_query_answer_without_a_result_reads_as_no_series(tmp_path):
-    assert _read(tmp_path, "query", {"status": "success", "data": {}}) == []
 
 
 @pytest.mark.parametrize(("named", "code"), [(R, 0), (OTHER, 1)])

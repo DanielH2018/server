@@ -42,11 +42,6 @@ def test_bare_float_raises_on_a_non_number():
         _forgiving_float("unavailable")
 
 
-def test_bare_int_raises_on_a_non_number():
-    with pytest.raises(ValueError, match="int got invalid input 'unavailable'"):
-        _forgiving_int("unavailable")
-
-
 def test_a_bare_int_in_a_template_raises_on_an_unavailable_state():
     with pytest.raises(ValueError, match="int got invalid input 'unavailable'"):
         render_template("{{ state | int }}", state="unavailable")

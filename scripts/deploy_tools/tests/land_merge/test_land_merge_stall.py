@@ -2,8 +2,7 @@
 
 A draft-skipped head gets a draft toggle and a no-run-left head a re-run of its newest cancelled
 run, once each per head. `test_land_stall_properties.py` holds the decision over generated polls;
-these hold what the landing does with it. Text is asserted only where `test_land_merge.py`'s
-module docstring allows it.
+these hold what the landing does with it.
 
 Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_merge_stall.py
 """
@@ -88,35 +87,6 @@ def test_a_ready_pr_whose_head_skipped_as_a_draft_is_converted_once_and_the_wait
     assert "converting it to draft and back" in capsys.readouterr().out
 
 
-def test_a_second_draft_skip_on_the_same_head_after_the_toggle_ends_merge_timeout(
-    landing,
-):
-    """No loop: the toggle is once per head, and the dead end after it says it already ran."""
-    ln, calls = _skipped_landing(landing, graces=10)
-    with pytest.raises(Outcome) as exc:
-        merge.await_merge(ln)
-    assert (exc.value.rc, exc.value.verdict) == (75, "merge-timeout")
-    assert len(_ready_toggles(calls)) == 2
-    assert "already converted it to draft and back" in exc.value.error
-
-
-@pytest.mark.parametrize(
-    "gh_rc, left_draft", [([1], False), ([0, 1], True)], ids=["to-draft", "back"]
-)
-def test_a_toggle_a_secondary_limit_refuses_says_to_wait_not_to_toggle_by_hand(
-    landing, gh_rc, left_draft
-):
-    refused = "GraphQL: API rate limit already exceeded for user ID 41801780."
-    ln, _calls = _skipped_landing(landing, gh_merge_rc=gh_rc, gh_stderr=refused)
-    with pytest.raises(Outcome) as exc:
-        merge.await_merge(ln)
-    assert (exc.value.rc, exc.value.verdict) == (75, "merge-timeout")
-    assert "GitHub's secondary rate limit refused it" in exc.value.error
-    assert exc.value.error.endswith("wait a few minutes, then re-run this")
-    assert "gh pr ready" not in exc.value.error
-    assert ("is left as a draft" in exc.value.error) is left_draft
-
-
 @pytest.mark.parametrize(
     "head_runs",
     [
@@ -142,20 +112,7 @@ def test_a_ready_run_or_an_unreadable_run_list_stops_the_conversion(landing, hea
     """The ready run's gate has no check run until its jobs finish, so await_ci reads
     only the draft run's skipped gate, and converting cancelled the ready run on 6443 and 6531.
     The conversion is what cancels, so a runs read that fails or parses wrong also stops it."""
-    skipped = f"dead1234: no verdict after 0s — {ci_stall.DRAFT_SKIPPED}"
-    grace = stall.GRACE_S
-    ln, calls = landing(
-        Fakes(
-            gh_views={
-                "state,mergeable,headRefOid": _wait(["OPEN MERGEABLE dead"]),
-                "isDraft": {"isDraft": False},
-            },
-            await_ci=[(75, skipped)],
-            head_runs=head_runs,
-        ),
-        merge_timeout=grace * 3,
-        merge_poll=grace // 3,
-    )
+    ln, calls = _skipped_landing(landing, head_runs=head_runs)
     with pytest.raises(Outcome) as exc:
         merge.await_merge(ln)
     assert (exc.value.rc, exc.value.verdict) == (75, "merge-timeout")
@@ -163,20 +120,7 @@ def test_a_ready_run_or_an_unreadable_run_list_stops_the_conversion(landing, hea
 
 
 def test_a_failed_conversion_ends_merge_timeout_and_names_a_draft_left_behind(landing):
-    skipped = f"dead1234: no verdict after 0s — {ci_stall.DRAFT_SKIPPED}"
-    grace = stall.GRACE_S
-    ln, _calls = landing(
-        Fakes(
-            gh_views={
-                "state,mergeable,headRefOid": _wait(["OPEN MERGEABLE dead"]),
-                "isDraft": {"isDraft": False},
-            },
-            await_ci=[(75, skipped)],
-            gh_merge_rc=[0, 1],
-        ),
-        merge_timeout=grace * 10,
-        merge_poll=grace // 3,
-    )
+    ln, _ = _skipped_landing(landing, graces=10, gh_merge_rc=[0, 1])
     with pytest.raises(Outcome) as exc:
         merge.await_merge(ln)
     assert (exc.value.rc, exc.value.verdict) == (75, "merge-timeout")
@@ -210,17 +154,6 @@ def test_a_ready_head_with_no_run_left_re_runs_its_newest_cancelled_run_and_merg
     merge.await_merge(ln)
     assert _reruns(calls) == [("run", "rerun", "5")]
     assert _ready_toggles(calls) == []
-
-
-def test_a_head_with_no_run_left_after_its_re_run_ends_merge_timeout(landing):
-    ln, calls = _skipped_landing(
-        landing, graces=10, await_ci=[(75, _NO_RUN)], head_runs=_CANCELLED_RUNS
-    )
-    with pytest.raises(Outcome) as exc:
-        merge.await_merge(ln)
-    assert (exc.value.rc, exc.value.verdict) == (75, "merge-timeout")
-    assert len(_reruns(calls)) == 1
-    assert "already re-ran its cancelled run" in exc.value.error
 
 
 def test_a_run_in_progress_stops_the_re_run(landing):

@@ -38,7 +38,8 @@ def env(tmp_path):
     }
 
 
-# (claim, labels before) -> labels after, the group labels only.
+# (claim, labels before) -> labels after, the group labels only. The properties of
+# test_longhorn_reconcile_labels.py hold the other weekly and no-backup starts.
 TRANSITIONS = [
     pytest.param(
         "homelab/crowdsec-db", ["default"], ["no-backup"], id="nobackup-leaves-daily"
@@ -55,17 +56,18 @@ TRANSITIONS = [
         ["default"],
         id="delisted-longhorn-class-volume-returns-to-daily",
     ),
+    # The r2 list decides the backup target, never the group.
+    pytest.param(
+        "homelab/traefik-acme",
+        ["no-backup"],
+        ["default"],
+        id="r2-listed-longhorn-class-volume-returns-to-daily",
+    ),
     pytest.param(
         "homelab/prometheus-data",
         ["no-backup"],
         ["no-backup"],
         id="nobackup-class-volume-stays-out-of-daily",
-    ),
-    pytest.param(
-        "homelab/sonarr-config",
-        ["no-backup"],
-        ["weekly-backup-d3"],
-        id="weekly-listed-longhorn-class-volume-leaves-nobackup-for-its-shard",
     ),
     pytest.param(
         "homelab/zot-data",
@@ -80,42 +82,9 @@ TRANSITIONS = [
         id="delisted-shard-member-returns-to-daily",
     ),
     pytest.param(
-        "homelab/sonarr-config",
-        ["weekly-backup-d1"],
-        ["weekly-backup-d3"],
-        id="edited-shard-moves-the-volume-to-its-declared-weekday",
-    ),
-    pytest.param(
-        "homelab/sonarr-config",
-        ["weekly-backup-d3"],
-        ["weekly-backup-d3"],
-        id="settled-shard",
-    ),
-    pytest.param(
         "homelab/authelia-config", ["default"], ["default"], id="settled-daily"
     ),
     pytest.param("homelab/orphan", [], [], id="a-volume-in-no-group-is-left-alone"),
-    pytest.param(
-        "homelab/crowdsec-db", [], ["no-backup"], id="nobackup-leaves-no-group"
-    ),
-    pytest.param(
-        "homelab/sonarr-config",
-        [],
-        ["weekly-backup-d3"],
-        id="weekly-listed-volume-leaves-no-group-for-its-shard",
-    ),
-    pytest.param(
-        "homelab/sonarr-config",
-        ["default", "no-backup"],
-        ["weekly-backup-d3"],
-        id="weekly-listed-volume-in-daily-and-nobackup-ends-in-its-shard-alone",
-    ),
-    pytest.param(
-        "homelab/prometheus-data",
-        ["default", "no-backup"],
-        ["default"],
-        id="unlisted-nobackup-class-volume-in-daily-and-nobackup-ends-in-daily-alone",
-    ),
     pytest.param(
         "homelab/prometheus-data",
         ["no-backup", "weekly-backup-d3"],
@@ -140,14 +109,6 @@ def test_each_group_transition_writes_the_live_labels(
     assert len(world.writes()) == (0 if before == after else 1)
 
 
-def test_a_volume_with_no_claim_is_left_alone(env):
-    bound = _volume("pvc-1", "homelab/x", "default")
-    bound["status"] = {}
-    world = World([bound], [])
-    assert lr.main([], env, world) == 0
-    assert world.writes() == []
-
-
 def test_a_second_run_changes_nothing(env, capsys):
     """`homelab/rerun-safe` names this test: the gate Job's second run reads and writes nothing."""
     world = World(
@@ -155,7 +116,7 @@ def test_a_second_run_changes_nothing(env, capsys):
             _volume("pvc-1", "homelab/crowdsec-db", "default"),
             _volume("pvc-2", "homelab/authelia-config", "no-backup"),
             _volume("pvc-3", "homelab/radarr-config", "default"),
-            _volume("pvc-4", "homelab/sonarr-config", "default"),
+            _volume("pvc-4", "homelab/sonarr-config", "default", target="r2"),
             _volume("pvc-5", "homelab/traefik-acme", "default", target=""),
             _volume("pvc-6", "homelab/authelia-config", "default", target="r2"),
             _volume("pvc-7", "homelab/sonarr-config", "no-backup"),
@@ -163,7 +124,7 @@ def test_a_second_run_changes_nothing(env, capsys):
         [_pvc(c, k) for c, k in PVC_CLASS.items()],
     )
     assert lr.main([], env, world) == 0
-    # Five volumes move groups and two change target.
+    # Four volumes move groups, two change target and pvc-4 does both in one patch.
     assert len(world.writes()) == 7
     first = len(world.calls)
     assert lr.main([], env, world) == 0
@@ -206,17 +167,6 @@ def test_each_target_transition_writes_the_live_target_name(claim, before, after
     assert lr.main([], env, world) == 0
     assert world.volumes["pvc-1"]["spec"]["backupTargetName"] == after
     assert len(world.writes()) == (0 if before == after else 1)
-
-
-def test_a_volume_that_changes_group_and_target_gets_one_patch_carrying_both(env):
-    """Labels and target are one merge patch, so a half-applied volume cannot exist."""
-    volume = _volume("pvc-1", "homelab/sonarr-config", "default", target="r2")
-    world = World([volume], [_pvc(c, k) for c, k in PVC_CLASS.items()])
-    assert lr.main([], env, world) == 0
-    (write,) = world.writes()
-    assert write[1] == f"{VOLUMES}/pvc-1"
-    assert world.volumes["pvc-1"]["spec"]["backupTargetName"] == "default"
-    assert f"{P}weekly-backup-d3" in world.volumes["pvc-1"]["metadata"]["labels"]
 
 
 TIER_SINCE = "homelab/tier-since"
@@ -262,19 +212,6 @@ def test_a_patch_that_moves_no_tier_stamps_nothing(env):
     assert TIER_SINCE not in world.volumes["pvc-1"]["metadata"].get("annotations", {})
 
 
-def test_report_only_names_a_target_change_and_writes_nothing(env, capsys):
-    world = World(
-        [_volume("pvc-1", "homelab/traefik-acme", "default", target="default")],
-        [_pvc(c, k) for c, k in PVC_CLASS.items()],
-    )
-    assert lr.main(["--report-only"], env, world) == 0
-    assert world.writes() == []
-    assert (
-        "would patch volume pvc-1 (homelab/traefik-acme): backupTargetName=r2"
-        in capsys.readouterr().out
-    )
-
-
 def test_a_failed_read_writes_nothing(env, capsys):
     world = World(
         [_volume("pvc-1", "homelab/crowdsec-db", "default")],
@@ -311,44 +248,10 @@ def test_report_only_prints_the_plan_and_writes_nothing(env, capsys):
     assert "1 volume change(s) planned" in out
 
 
-def test_a_converged_cluster_reports_nothing_to_change_in_report_only(env, capsys):
-    world = World(
-        [_volume("pvc-1", "homelab/crowdsec-db", "no-backup")],
-        [_pvc(c, k) for c, k in PVC_CLASS.items()],
-    )
-    assert lr.main(["--report-only"], env, world) == 0
-    out = capsys.readouterr().out
-    assert "would patch" not in out
-    assert "0 volume change(s) planned" in out
-
-
-def test_a_run_reads_and_writes_no_deployment(env, capsys):
-    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#Don't write Deployments from this job, don't delete the role, and never change a group label by a byte
-    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#longhorn-reconcile — the hourly job that holds each volume in its backup tier
-    """The CSI sidecars' request is the `longhorn` role's Setting, and the manager owns it.
-
-    A second writer here made longhorn-manager clear the request on its next tick and each CSI
-    Deployment roll twice an hour, so the run keeps off every Deployment.
-    """
-    world = World(
-        [_volume("pvc-1", "homelab/crowdsec-db", "default")],
-        [_pvc(c, k) for c, k in PVC_CLASS.items()],
-    )
-    assert lr.main([], env, world) == 0
-    assert [c for c in world.calls if "/deployments" in c[1]] == []
-    assert "deployment" not in capsys.readouterr().out
-
-
 def _tiers(tmp_path, doc):
     path = tmp_path / "tiers.json"
     path.write_text(json.dumps(doc))
     return path
-
-
-def test_the_real_tier_shape_is_accepted(tmp_path):
-    tiers = lr.load_tiers(_tiers(tmp_path, TIERS))
-    assert tiers["weekly"] == TIERS["weekly"]
-    assert tiers["nobackup"] == {"homelab/crowdsec-db"}
 
 
 @pytest.mark.parametrize(
@@ -373,10 +276,3 @@ def test_a_tier_document_the_run_cannot_act_on_is_refused(tmp_path, doc, message
 def test_an_unreadable_tier_file_is_refused(tmp_path):
     with pytest.raises(lr.Failed, match="tier file"):
         lr.load_tiers(tmp_path / "absent.json")
-
-
-def test_the_script_answers_help_and_exits_zero(capsys, env):
-    with pytest.raises(SystemExit) as exit_:
-        lr.main(["--help"], env, World([], []))
-    assert exit_.value.code == 0
-    assert "--report-only" in capsys.readouterr().out

@@ -45,14 +45,12 @@ def _index_modes() -> dict[str, str]:
     return modes
 
 
-def test_settings_reference_at_least_one_hook_script():
-    assert _hook_scripts(), f"no hook scripts parsed out of {SETTINGS}"
-
-
 def test_hook_scripts_exist_and_are_executable_in_git():
+    scripts = _hook_scripts()
+    assert scripts, f"no hook scripts parsed out of {SETTINGS}"
     modes = _index_modes()
     problems = []
-    for script in sorted(_hook_scripts()):
+    for script in sorted(scripts):
         mode = modes.get(script)
         if mode is None:
             problems.append(

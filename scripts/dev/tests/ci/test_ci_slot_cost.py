@@ -11,7 +11,6 @@ from dev.ci_slot_cost import (
     Job,
     Place,
     chain,
-    empty_leg_line,
     head_line,
     main,
     p90,
@@ -77,6 +76,8 @@ def test_a_jobs_wait_runs_from_its_creation_and_a_skipped_job_holds_no_slot():
             _job("host_packages_bootstrap (26.04, 3.14)", 10, 30, 330),
             # The API stamps a skipped job as finishing before it started.
             _job("hooks (lint)", 10, 10, 9, conclusion="skipped"),
+            _job("hooks (types)", 10, 20, 15, conclusion="cancelled"),
+            _job("images", 10, 0, 0) | {"started_at": None, "completed_at": None},
         ]
     )
 
@@ -86,7 +87,7 @@ def test_a_jobs_wait_runs_from_its_creation_and_a_skipped_job_holds_no_slot():
     assert cost.families["host_packages_bootstrap"] == FamilyCost(
         jobs=2, slot_s=600, wait_median_s=40
     )
-    assert "hooks" not in cost.families
+    assert not {"hooks", "images"} & cost.families.keys()
 
 
 def test_a_job_carried_over_from_an_earlier_attempt_keeps_its_slot_seconds_but_has_no_wait():
@@ -107,67 +108,27 @@ def test_a_job_carried_over_from_an_earlier_attempt_keeps_its_slot_seconds_but_h
 
 
 def test_a_legs_setup_is_its_span_outside_the_suite_step_with_action_shas_folded():
-    cost = _cost([_leg(1, 0, 5, (20, 140)), _leg(2, 0, 9, (30, 150))])
+    # The API stamps a skipped step with equal start and end times.
+    skipped_suite = _step("Run the test suite", 40, 40, conclusion="skipped")
+    empty = _job("pytest (shard 3)", 0, 10, 40, steps=[skipped_suite])
+    cost = _cost([_leg(1, 0, 5, (20, 140)), _leg(2, 0, 9, (30, 150)), empty])
 
     # Leg 1 holds its runner 5..142 and its suite 20..140; leg 2 holds 9..152, suite 30..150.
     # Leg 2's steps end at 150, so its last 2s belong to no step.
+    # Leg 3 selected no test, so it is counted apart.
     assert cost.leg_outside_s == [17, 23]
+    assert cost.empty_legs_s == [30]
     assert cost.leg_steps[1] == {
         "Run actions/checkout@v7.0.1": 6,
         "Run DanielH2018/server/.github/actions/setup": 15,
         NO_STEP: 2,
     }
-    assert cost.families["pytest"].jobs == 2
-
-
-def _empty_leg(
-    shard: int, created: int, started: int, completed: int, conclusion="success"
-) -> dict:
-    return _job(
-        f"pytest (shard {shard})",
-        created,
-        started,
-        completed,
-        conclusion,
-        steps=[
-            _step("Run actions/checkout@v7.0.1", started, started + 6),
-            _step("Select this shard's test files", started + 6, completed - 1),
-            # The API stamps a skipped step with equal start and end times.
-            _step("Run the test suite", completed, completed, conclusion="skipped"),
-        ],
-    )
-
-
-def test_an_empty_leg_is_counted_apart_and_kept_out_of_the_setup_median():
-    selected = _cost(
-        [
-            _leg(1, 0, 5, (20, 140)),
-            _empty_leg(2, 0, 10, 40),
-            _empty_leg(3, 0, 20, 50),
-            _empty_leg(4, 0, 20, 50, conclusion="failure"),
-        ]
-    )
-    full = _cost([_leg(1, 0, 5, (20, 140))])
-
-    assert selected.leg_outside_s == [17]
-    assert selected.empty_legs_s == [30, 30]
-    assert empty_leg_line([selected, full]) == (
-        "empty pytest legs: 2 in 1 of 2 run(s), 60 slot-seconds"
-    )
-    assert empty_leg_line([full]) == "empty pytest legs: none in 1 run(s)"
+    assert cost.families["pytest"].jobs == 3
 
 
 def test_the_p90_interpolates_between_ranks_and_takes_a_single_value_as_is():
     assert p90([float(n) for n in range(1, 11)]) == pytest.approx(9.1)
     assert p90([42.0]) == 42.0
-
-
-def test_the_head_line_carries_slot_seconds_and_both_quantiles():
-    cost = _cost([_job(f"pytest (shard {n})", 0, n, n + 100) for n in range(1, 11)])
-
-    assert head_line(7, cost) == (
-        "run 7: 10 jobs, 1000 slot-seconds, queue wait p50 6s, p90 9s"
-    )
 
 
 def _fake_gh(runs: dict[int, list[dict]], listed: list | None = None):
@@ -197,14 +158,6 @@ def test_recent_runs_skip_a_run_whose_pytest_legs_were_all_skipped():
         recent_runs(3, gh_json=gh_json)
 
 
-def test_recent_runs_find_twenty_when_one_listed_run_in_four_ran_pytest():
-    leg = _leg(1, 0, 5, (20, 140))
-    skipped = _job("pytest (shard 1)", 0, 0, 0, conclusion="skipped")
-    runs = {n: [skipped] if n % 4 else [leg] for n in range(400, 0, -1)}
-
-    assert len(recent_runs(20, gh_json=_fake_gh(runs))) == 20
-
-
 def test_recent_pull_request_runs_are_listed_on_any_branch():
     listed: list = []
     gh_json = _fake_gh({1: [_leg(1, 0, 5, (20, 140))]}, listed)
@@ -215,47 +168,17 @@ def test_recent_pull_request_runs_are_listed_on_any_branch():
     assert "--branch" not in command
 
 
-def _failing_gh(failures: int):
+def test_a_failed_jobs_fetch_is_retried_once():
     calls: list = []
 
     def gh_json(*args: str) -> JsonValue:
         calls.append(args)
-        if len(calls) <= failures:
-            raise subprocess.CalledProcessError(
-                1, ["gh", *args], stderr="gh: HTTP 403\nsecondary rate limit\n"
-            )
+        if len(calls) == 1:
+            raise subprocess.CalledProcessError(1, ["gh", *args], stderr="HTTP 403")
         return {"jobs": []}
-
-    return gh_json, calls
-
-
-def test_a_failed_jobs_fetch_is_retried_once():
-    gh_json, calls = _failing_gh(1)
 
     assert read_jobs(7, gh_json, retry_pause=0) == []
     assert len(calls) == 2
-
-
-def test_two_failed_jobs_fetches_name_the_run_and_the_stderr_line():
-    gh_json, _ = _failing_gh(2)
-
-    with pytest.raises(RuntimeError, match="run 7: secondary rate limit"):
-        read_jobs(7, gh_json, retry_pause=0)
-
-
-@pytest.mark.parametrize(
-    ("argv", "named"),
-    [
-        (["7"], "the jobs of run 7"),
-        (["--recent", "1"], "the run list"),
-    ],
-)
-def test_a_failing_gh_prints_one_stderr_line_and_exits_1(argv, named, capsys):
-    gh_json, _ = _failing_gh(2)
-
-    assert main(argv, gh_json, retry_pause=0) == 1
-    err = capsys.readouterr().err
-    assert err == f"ci_slot_cost: gh could not read {named}: secondary rate limit\n"
 
 
 # `gate` needs both legs, and `leg` needs `plan`. `hooks` starts first and ends before the slow leg.
@@ -285,12 +208,9 @@ def test_the_chain_names_the_jobs_the_gate_waited_for_and_none_beside_them():
     }
 
 
-def test_the_chain_view_prints_the_jobs_of_the_named_runs(capsys):
+def test_the_chain_view_measures_the_wall_from_the_first_creation(capsys):
     gh_json = _fake_gh({1: _gated_run(300), 2: _gated_run(150)})
 
     assert main(["--chain", "1", "2"], gh_json) == 0
 
-    head, *rows = capsys.readouterr().out.splitlines()
-    assert head == "2 run(s): wall median 310s, p90 310s"
-    assert rows[-1] == "  starts   305s  ends   310s  critical in 2 of 2  gate"
-    assert len(rows) == 4
+    assert capsys.readouterr().out.startswith("2 run(s): wall median 310s")

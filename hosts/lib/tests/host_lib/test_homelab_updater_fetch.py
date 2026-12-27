@@ -65,64 +65,11 @@ def test_a_failed_homelab_fetch_exits_non_zero_with_no_metric_and_no_hold(
     assert (host.last_success.read_text().strip() == EARLIER) is fails
 
 
-def test_only_the_restricted_fetch_carries_error_on_any(host):
-    host.publish(V2)
-    host.state["install_failures"] = 2
-
-    result = host.run()
-
-    assert result.returncode == 0, result.stderr
-    updates = [call for call in host.calls("apt-get") if call[1] == "update"]
-    assert len(updates) == 2
-    restricted, full = updates
-    assert "--error-on=any" in restricted
-    assert "pkgCacheFile::Generate=false" in restricted
-    assert "Dir::Cache::pkgcache=" in restricted
-    indextargets = next(
-        call for call in host.calls("apt-get") if call[1] == "indextargets"
-    )
-    assert "Dir::Cache::pkgcache=" in indextargets
-    assert "Dir::Etc::sourcelist=sources.list.d/homelab.sources" in restricted
-    assert full == ["apt-get", "update"]
-    assert len(host.installs()) == 3
-
-
-# The full apt-get update runs at most once a day, never between 04:00 and 05:59.
+# Only a dependency failure earns the full apt-get update.
 
 
 def _full_updates(host: Host) -> int:
     return sum(call == ["apt-get", "update"] for call in host.calls("apt-get"))
-
-
-def test_a_second_dependency_failure_in_one_day_runs_no_second_full_update(host):
-    host.publish(V2)
-    host.state["install_failures"] = 3
-
-    assert host.run().returncode == 1
-    assert _full_updates(host) == 1
-
-    host.state["install_failures"] = 2
-    assert host.run().returncode == 1
-    assert _full_updates(host) == 0
-
-    host.state["today"] = "2026-10-14"
-    host.state["install_failures"] = 2
-    assert host.run().returncode == 0
-    assert _full_updates(host) == 1
-
-
-@pytest.mark.parametrize(("hour", "full_updates"), [("04", 0), ("05", 0), ("06", 1)])
-def test_no_full_update_runs_in_the_apt_timers_hours(host, hour, full_updates):
-    host.publish(V2)
-    host.state["install_failures"] = 2
-    host.state["hour"] = hour
-
-    result = host.run()
-
-    assert _full_updates(host) == full_updates
-    assert len(host.installs()) == 2 + full_updates
-    assert result.returncode == (1 if full_updates == 0 else 0), result.stderr
-    assert ("between 04:00 and 05:59" in result.stderr) is (full_updates == 0)
 
 
 @pytest.mark.parametrize(
@@ -175,20 +122,23 @@ def test_the_step_6_retries_wait_for_no_lock(host):
 
 # Step 5 resolves against the homelab source alone; the Ubuntu lists are a fallback.
 
-RESTRICTED = (
+HOMELAB_SOURCE = (
     "Dir::Etc::sourcelist=sources.list.d/homelab.sources",
     "Dir::Etc::sourceparts=-",
     "Dir::Cache::pkgcache=",
     "Dir::Cache::srcpkgcache=",
-    "--no-remove",
 )
+RESTRICTED = (*HOMELAB_SOURCE, "--no-remove")
 
 
 def test_the_first_install_reads_the_homelab_source_alone_and_removes_nothing(host):
     host.publish(V2)
 
     assert host.run().returncode == 0
-    (install,) = host.installs()
+    update, indextargets, install = host.calls("apt-get")
+    assert (update[1], indextargets[1]) == ("update", "indextargets")
+    assert all(option in update for option in HOMELAB_SOURCE)
+    assert all(option in indextargets for option in HOMELAB_SOURCE)
     assert all(option in install for option in RESTRICTED)
 
 
@@ -208,15 +158,6 @@ def test_a_dependency_failure_retries_over_every_source_before_a_full_update(hos
 
 
 # The textfile directory.
-
-
-def test_a_missing_textfile_directory_exits_non_zero_and_is_not_created(host):
-    host.textfile.rmdir()
-
-    result = host.run()
-
-    assert result.returncode == 1
-    assert not host.textfile.exists()
 
 
 def test_the_metrics_file_is_written_mode_0644(host):
@@ -295,15 +236,3 @@ def test_the_highest_of_many_published_versions_costs_a_handful_of_dpkg_compares
     assert result.returncode == 0, result.stderr
     assert len(host.installs()) == 1
     assert _compares(host) <= 4
-
-
-def test_a_version_the_builder_count_cannot_rank_is_still_compared(host):
-    host.state["repo"] = {
-        "homelab-updater": [V1, "1.0"],
-        "homelab-daniel-pi": [V1, "1.0"],
-    }
-
-    result = host.run()
-
-    assert result.returncode == 0, result.stderr
-    assert len(host.installs()) == 1

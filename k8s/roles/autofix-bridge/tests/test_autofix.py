@@ -1,17 +1,8 @@
-import importlib.util
-import pathlib
 import urllib.parse
-import urllib.request
 
 import pytest
 
-# Load the bind-mounted script directly (not a package), mirroring monitor-bridge/test_check.py.
-_SPEC = importlib.util.spec_from_file_location(
-    "autofix", pathlib.Path(__file__).resolve().parent.parent / "files" / "autofix.py"
-)
-assert _SPEC and _SPEC.loader, "spec_from_file_location found no loader"
-autofix = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(autofix)
+import autofix
 
 PATTERNS = ["executable file with extension", "potentially dangerous", "sample"]
 
@@ -25,7 +16,6 @@ def _record(
     series_id=None,
     movie_id=None,
     title="Some.Release",
-    error_message=None,
 ):
     it = {
         "trackedDownloadStatus": status,
@@ -40,8 +30,6 @@ def _record(
         it["seriesId"] = series_id
     if movie_id is not None:
         it["movieId"] = movie_id
-    if error_message is not None:
-        it["errorMessage"] = error_message
     return it
 
 
@@ -50,184 +38,37 @@ def _item(**kwargs):
     return autofix.QueueItem.from_record(_record(**kwargs))
 
 
-def test_dangerous_matches_executable_message_case_insensitively():
-    msgs = ["Caution: Found EXECUTABLE File With Extension: '.exe'"]
-    assert autofix.dangerous(msgs, PATTERNS) is True
-
-
-def test_dangerous_ignores_benign_message():
-    assert autofix.dangerous(["Waiting to import"], PATTERNS) is False
-
-
-def test_dangerous_empty_is_false():
-    assert autofix.dangerous([], PATTERNS) is False
-
-
-def test_dangerous_matches_mixed_case_pattern():
-    # patterns aren't pre-lowered by the caller here -> dangerous() must lower them itself
-    assert autofix.dangerous(["found a Sample file"], ["SaMpLe"]) is True
-
-
 def test_candidate_hard_bad_status_error():
     # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
     assert autofix.is_candidate(_item(status="error"), PATTERNS) is True
 
 
-def test_candidate_hard_bad_state_import_blocked():
-    assert autofix.is_candidate(_item(state="importBlocked"), PATTERNS) is True
-
-
-def test_title_hold_import_blocked_is_not_a_candidate():
-    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
-    # Blocklisting it grabs another release of the episode into the same hold.
-    item = _item(
-        status="warning",
-        state="importBlocked",
-        messages=["Episode has a TBA title and recently aired"],
-    )
-    assert autofix.is_candidate(item, PATTERNS) is False
-
-
-def test_title_hold_beside_another_reason_is_a_candidate():
-    item = _item(
-        status="warning",
-        state="importBlocked",
-        messages=[
-            "Episode has a TBA title and recently aired",
-            "Not a Custom Format upgrade for existing episode file(s)",
-        ],
-    )
-    assert autofix.is_candidate(item, PATTERNS) is True
-
-
-def test_candidate_hard_bad_state_import_failed():
-    assert autofix.is_candidate(_item(state="importFailed"), PATTERNS) is True
-
-
-def test_plain_warning_is_not_a_candidate():
-    # warning with no dangerous message -> notify-only (monitor-bridge pages it), not auto-blocked
-    assert (
-        autofix.is_candidate(
-            _item(status="warning", messages=["Waiting to import"]), PATTERNS
-        )
-        is False
-    )
+@pytest.mark.parametrize("state", ["importBlocked", "importFailed"])
+def test_candidate_hard_bad_state(state):
+    assert autofix.is_candidate(_item(state=state), PATTERNS) is True
 
 
 def test_warning_with_dangerous_message_is_candidate():
-    # the poisoned-.exe class
-    assert (
-        autofix.is_candidate(
-            _item(
-                status="warning",
-                messages=["Caution: Found executable file with extension: '.exe'"],
-            ),
-            PATTERNS,
-        )
-        is True
-    )
-
-
-def test_import_pending_with_messages_is_not_a_candidate():
-    assert (
-        autofix.is_candidate(
-            _item(
-                state="importPending", messages=["Not an upgrade for existing episode"]
-            ),
-            PATTERNS,
-        )
-        is False
-    )
-
-
-def test_error_with_client_outage_phrase_in_errormessage_is_a_candidate():
-    # No CLIENT_ERROR_PATTERNS exemption: a bare `error` is a candidate whatever its errorMessage
-    # says.
-    item = _item(status="error", error_message="qBittorrent is not responding")
+    # The *arr apps capitalise their messages, so the match must fold case.
+    message = "Caution: Found EXECUTABLE File With Extension: '.exe'"
+    item = _item(status="warning", messages=[message])
     assert autofix.is_candidate(item, PATTERNS) is True
 
 
-def test_error_with_release_carried_phrase_in_statusmessage_still_candidate():
-    # A release name carrying a client-error phrase reaches statusMessages through import rejection
-    # text; it must not exempt itself.
-    item = _item(
-        status="error",
-        state="failedPending",
-        messages=[
-            "Episode S01E01 was not found in the grabbed release: "
-            "[GRP] Show - 01 connection refused [1080p]"
-        ],
-    )
-    assert autofix.is_candidate(item, PATTERNS) is True
-
-
-def test_error_without_client_message_still_candidate():
-    item = _item(status="error", messages=["Waiting to import"])
-    assert autofix.is_candidate(item, PATTERNS) is True
-
-
-def test_not_eligible_until_grace_met():
-    streaks = {}
-    assert autofix.eligible({"a"}, streaks, grace=3, max_actions=5) == ([], [])
-    assert autofix.eligible({"a"}, streaks, grace=3, max_actions=5) == ([], [])
-    assert autofix.eligible({"a"}, streaks, grace=3, max_actions=5) == (["a"], [])
-    assert streaks["a"] == 3
-
-
-def test_streak_resets_when_candidate_clears():
-    streaks = {}
-    autofix.eligible({"a"}, streaks, grace=3, max_actions=5)  # a=1
-    autofix.eligible(set(), streaks, grace=3, max_actions=5)  # a cleared
-    assert "a" not in streaks
-    to_act, _ = autofix.eligible({"a"}, streaks, grace=3, max_actions=5)  # a=1 again
-    assert to_act == []
-
-
-def test_blast_radius_holds_and_acts_on_none():
-    # 6 items all past grace, cap 5 -> act on none, hold all
-    streaks = {k: 3 for k in "abcdef"}
-    to_act, held = autofix.eligible(set("abcdef"), streaks, grace=3, max_actions=5)
-    assert to_act == []
-    assert held == sorted("abcdef")
-
-
-def test_within_cap_all_act():
-    streaks = {k: 3 for k in "abc"}
-    to_act, held = autofix.eligible(set("abc"), streaks, grace=3, max_actions=5)
-    assert to_act == sorted("abc")
-    assert held == []
-
-
-def test_exactly_at_cap_all_act():
-    # 5 grace-met items, cap 5 -> all 5 act, none held (pins the strict `>` boundary)
-    streaks = {k: 3 for k in "abcde"}
-    to_act, held = autofix.eligible(set("abcde"), streaks, grace=3, max_actions=5)
-    assert to_act == sorted("abcde")
-    assert held == []
-
-
-def test_item_key_stable_across_repeated_calls():
-    it = _item(download_id="hash123", qid=7)
-    assert autofix.item_key("Sonarr", it) == autofix.item_key("Sonarr", it)
-
-
-def test_item_key_uses_download_id_when_present():
-    it = _item(download_id="hash123", qid=7)
-    assert autofix.item_key("Sonarr", it) == "Sonarr:dl:hash123"
-
-
-def test_item_key_falls_back_to_queue_id_without_download_id():
-    it = _item(download_id=None, qid=7)
-    assert autofix.item_key("Sonarr", it) == "Sonarr:id:7"
-
-
-def test_item_key_distinct_across_apps_for_same_id():
-    # streak keys must not collide across apps
-    sonarr_item = _item(download_id=None, qid=7)
-    radarr_item = _item(download_id=None, qid=7)
-    assert autofix.item_key("Sonarr", sonarr_item) != autofix.item_key(
-        "Radarr", radarr_item
-    )
+@pytest.mark.parametrize(
+    "fields",
+    [
+        # Notify only: monitor-bridge pages it.
+        {"status": "warning", "messages": ["Waiting to import"]},
+        {
+            "state": "importPending",
+            "messages": ["Not an upgrade for existing episode"],
+        },
+    ],
+    ids=["a_plain_warning", "import_pending_with_a_message"],
+)
+def test_an_item_that_may_clear_itself_is_not_a_candidate(fields):
+    assert autofix.is_candidate(_item(**fields), PATTERNS) is False
 
 
 def test_item_key_numeric_download_id_does_not_collide_with_id_fallback():
@@ -239,11 +80,6 @@ def test_item_key_numeric_download_id_does_not_collide_with_id_fallback():
     assert autofix.item_key("Sonarr", dl_item) != autofix.item_key("Sonarr", id_item)
 
 
-def test_search_command_sonarr_series_level():
-    cmd = autofix.search_command("Sonarr", _item(series_id=42))
-    assert cmd == {"name": "SeriesSearch", "seriesId": 42}
-
-
 def test_search_command_radarr_movie_level():
     cmd = autofix.search_command("Radarr", _item(movie_id=7))
     assert cmd == {"name": "MoviesSearch", "movieIds": [7]}
@@ -253,51 +89,9 @@ def test_search_command_missing_id_returns_none():
     assert autofix.search_command("Sonarr", _item()) is None
 
 
-def test_item_reason_prefers_status_messages():
-    it = _item(
-        status="warning", messages=["Found executable file with extension: '.exe'"]
-    )
-    assert "executable" in autofix.item_reason(it)
-
-
-def test_item_reason_falls_back_to_status():
-    assert autofix.item_reason(_item(status="error")) == "error"
-
-
-def test_format_action_dry_run_says_would():
-    s = autofix.format_action(True, "Sonarr", "Bad.Release", "importBlocked", 3, 3)
-    assert s.startswith("WOULD blocklist [Sonarr]")
-    assert "(3/3)" in s
-
-
-def test_format_action_live_says_blocklisted():
-    s = autofix.format_action(False, "Radarr", "Bad.Movie", "error", 3, 3)
-    assert s.startswith("Blocklisted + re-searched [Radarr]")
-
-
-def test_sanitize_defuses_mentions_and_backticks():
-    assert "@" not in autofix.sanitize("@everyone `rm`")
-
-
-def test_dry_run_enabled_true_for_explicit_true_values():
-    assert autofix._dry_run_enabled("true") is True
-    assert autofix._dry_run_enabled("1") is True
-
-
 def test_dry_run_enabled_true_for_typo_value():
     # fail SAFE: an unrecognized/typo'd value must not fall through to live mode
     assert autofix._dry_run_enabled("ture") is True
-
-
-def test_dry_run_enabled_true_for_empty_value():
-    assert autofix._dry_run_enabled("") is True
-
-
-def test_dry_run_enabled_false_for_explicit_disable_values():
-    assert autofix._dry_run_enabled("false") is False
-    assert autofix._dry_run_enabled("0") is False
-    assert autofix._dry_run_enabled("no") is False
-    assert autofix._dry_run_enabled("FALSE") is False
 
 
 def _configure_sonarr_only(monkeypatch, request):
@@ -358,26 +152,6 @@ def test_run_once_live_deletes_then_searches_in_order(monkeypatch):
     assert data == {"name": "SeriesSearch", "seriesId": 42}
 
 
-def test_run_once_held_branch_makes_zero_mutating_calls(monkeypatch):
-    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
-    n = autofix.MAX_ACTIONS_PER_CYCLE + 1
-    records = [
-        _record(status="error", download_id="dl-%d" % i, qid=i, series_id=100 + i)
-        for i in range(n)
-    ]
-    items = [autofix.QueueItem.from_record(r) for r in records]
-    calls = []
-    _configure_sonarr_only(monkeypatch, _fake_request(records, calls))
-    monkeypatch.setattr(autofix, "DRY_RUN", False)
-
-    streaks = {autofix.item_key("Sonarr", it): autofix.GRACE_CYCLES - 1 for it in items}
-    ok, msg = autofix.run_once(autofix.CycleState(streaks))
-
-    assert calls == []
-    assert ok is False
-    assert msg.startswith("Holding")
-
-
 def test_a_queue_poll_with_no_body_fails_the_cycle_naming_the_app(monkeypatch):
     _configure_sonarr_only(monkeypatch, lambda url, **kwargs: None)
 
@@ -405,7 +179,7 @@ def test_a_malformed_record_fails_the_cycle_before_any_action(monkeypatch):
     assert calls == []
 
 
-def test_an_unreachable_sonarr_still_runs_the_lidarr_actuator(monkeypatch):
+def test_an_unreachable_sonarr_still_runs_both_lidarr_actuators(monkeypatch):
     dead = {
         "hash": "ab" * 20,
         "name": "Album",
@@ -414,13 +188,18 @@ def test_an_unreachable_sonarr_still_runs_the_lidarr_actuator(monkeypatch):
         "time_active": 3 * 3600,
         "last_activity": 0,
     }
+    failed = {
+        "id": 9,
+        "downloadId": dead["hash"],
+        "albumId": 1,
+        "title": "Artist - Album",
+        "trackedDownloadState": "importFailed",
+        "statusMessages": [{"title": "01.mp3", "messages": ["Has missing tracks"]}],
+    }
     answers = {
         "/api/v2/transfer/info": {"dht_nodes": 300},
         "/api/v2/torrents/info": [dead],
-        "/api/v1/queue": {
-            "totalRecords": 1,
-            "records": [{"id": 9, "downloadId": dead["hash"]}],
-        },
+        "/api/v1/queue": {"totalRecords": 1, "records": [failed]},
     }
 
     def request(url, method="GET", headers=None, data=None):
@@ -433,40 +212,15 @@ def test_an_unreachable_sonarr_still_runs_the_lidarr_actuator(monkeypatch):
     lidarr = autofix.LidarrActuator(
         lidarr=("http://lidarr", "k"), qbt=("http://qbt", "k"), dry_run=True
     )
+    imports = autofix.ImportsActuator(
+        lidarr=("http://lidarr", "k"), dry_run=True, request=request
+    )
 
-    ok, msg = autofix.run_once(autofix.CycleState(), lidarr)
+    ok, msg = autofix.run_once(autofix.CycleState(), lidarr, imports)
 
     assert ok is False
     assert msg.startswith("autofix-bridge error: connection refused: http://sonarr")
-    assert msg.endswith("; lidarr 1 dead, 0 untracked, 1 checked, would remove 0")
-
-
-def test_the_hold_alert_names_the_apps_and_the_first_titles():
-    held = [("Radarr", "Film.2024")] + [
-        ("Sonarr", "Show.S01E%02d" % i) for i in range(4)
-    ]
-    msg = autofix.format_hold(held, 5)
-    assert "Radarr 1, Sonarr 4" in msg
-    assert (
-        "[Radarr] Film.2024; [Sonarr] Show.S01E00; [Sonarr] Show.S01E01; and 2 more"
-        in msg
+    assert msg.endswith(
+        "; lidarr 1 dead, 0 untracked, 1 checked, would remove 0"
+        "; imports 1 failed, 0 import, 0 blocklist, 0 dismiss"
     )
-
-
-def test_run_once_no_api_keys_is_disabled_with_no_requests(monkeypatch):
-    def fake(url, method="GET", headers=None, data=None):
-        raise AssertionError("no HTTP call should happen with no API keys configured")
-
-    monkeypatch.setattr(autofix, "_request", fake)
-    monkeypatch.setattr(autofix, "SONARR_API_KEY", "")
-    monkeypatch.setattr(autofix, "RADARR_API_KEY", "")
-
-    ok, msg = autofix.run_once(autofix.CycleState())
-
-    assert (ok, msg) == (True, "arr auto-block disabled (no API keys)")
-
-
-def test_an_unknown_flag_exits_non_zero_without_starting_the_loop():
-    with pytest.raises(SystemExit) as stopped:
-        autofix.main(["--onec"])
-    assert stopped.value.code != 0

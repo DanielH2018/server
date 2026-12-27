@@ -67,20 +67,18 @@ Give each candidate exactly one of these, or drop it from the list.
 Each rule below overrides step 2. Move the candidate off the list and note which rule applied.
 
 - **A red half.** A check ships with an input it must reject, and that test reads as a copy
-  of the accepting one. `hosts/lib/tests/reconcile/test_reconcile_ufw_arm.py` holds a pair, the second
-  named `test_red_...`.
+  of the accepting one. `hosts/lib/tests/reconcile/test_nothing_waits_on_reconcile.py` holds a
+  pair, the second named `..._is_flagged_by_the_census`.
 - **A non-vacuity assertion.** An assertion that a census holds named members is the only
   thing that fails when its glob matches nothing. `KNOWN_CONSUMERS` in
   `scripts/diagnostics/tests/probe_cli/test_probe_boundaries.py` is the pattern.
-- **A reintroduction that would cause harm.** `tests/services/network/test_pihole_redundancy.py`
+- **A reintroduction that would cause harm.** `k8s/roles/pihole/tests/test_pihole_gravity.py`
   refuses a path that would restart both DNS replicas at once. A `# DECIDED:` marker beside
   the subject is the same signal.
 - **A `legacy:` list.** Reconcile deletes those paths on each host, so a test over one tests
   a mechanism that runs. `hosts/tests/host_config/test_legacy_cache_directories.py` is one.
 - **A sharded module.** `scripts/renderer/tests/bundle/test_renderer_determinism_0.py` and its
   numbered siblings split one workload across workers.
-- **An interpreter-grammar parse test.** `hosts/lib/tests/host_lib/test_host_lib.py` holds the shipped
-  scripts to the hosts' own Python.
 - **An environment skip.** A skip on a missing binary, on root or on systemd is deliberate.
 - **An order assertion that encodes safety.**
   `scripts/deploy_tools/tests/land_deploy/test_land_host_wait_wiring.py` asserts that nothing renders

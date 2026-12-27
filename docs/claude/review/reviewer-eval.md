@@ -1,44 +1,37 @@
-# Measuring the fan-out reviewer against bugs that shipped
+# Measuring the Fan-Out Reviewer
 
 The fan-out reviewer (`scripts/dev/fanout_lib/review/review_system_prompt.md`) reviews every
-fan-out batch. This page describes the eval set that measures it against bugs that shipped, and
-the comparison with Claude Code's own `/code-review`. Both reviewers caught the same number of
-held-out findings. *Decision* has what follows from that. Issue
-[#12382](https://github.com/DanielH2018/server/issues/12382) holds the history.
-
-This page carries item 1 of the 2026-12-17 review of an ambition article and an eval article.
+fan-out batch. An eval set of pull requests that shipped a bug measures it against Claude Code's
+own `/code-review`. Both caught the same number of held-out findings, and the operator kept the
+custom prompt with a fix to how it grades severity. This page says how the set works, where
+results go and how to run it again.
 
 ## Why this component
 
 The fan-out reviewer is the LLM step that runs most often in this repo. It reviewed 183 batches
 in the 30 days to 2026-12-17 (`fanout.py stats --since 2026-11-17`). In the last 200 review
 records it raised 942 findings, and 214 of them passed the action filter and drove fix rounds.
-Its one recorded tuning is the confidence floor (`review_record.py:DECIDED: 0.5, not 0.6
-(#3675)`).
+Its one other recorded tuning is the confidence floor, in a `DECIDED` note in
+`review_record.py`.
 
-Lance Martin's
+The cases are production cases: past PRs that shipped a bug, each paired with a healthy PR of
+like size. Lance Martin's
 [article on automating eval design](https://claude.dev/blog/automating-eval-design-and-hillclimbing/)
-names
-production cases as the best eval input. For a reviewer, production cases are past PRs that
-shipped a bug, each paired with a healthy PR of like size.
+names them as the best eval input.
 
-## The plan
+## How the comparison works
 
-1. **Build the set with `/eval-builder`.** It ships in Claude Code 2.1.347 and later.
-   The operator approves every case table.
-2. **Compare two reviewers on the same cases.** eval-builder scores Claude Code's own
-   `/code-review` under `REVIEW.md`, not the fan-out prompt. The comparison is `/code-review`,
-   with a `REVIEW.md` that carries the fan-out prompt's repo rules, against the fan-out
-   reviewer. A runner scored the fan-out reviewer: it made the same `claude -p` call
-   `scripts/dev/fanout_lib/review/batch_run.py` makes, and added a judge. The runner,
-   `scripts/dev/reviewer_eval.py`, was deleted on 2026-12-22, once the comparison had its result.
-3. **Decide on the held-out result.**
-   - If `/code-review` with `REVIEW.md` matches the fan-out reviewer, propose retiring the
-     custom prompt. That is the deletion test: a maintained product plus a rules file would
-     replace it.
-   - If it does not match, use the set as train and test data to hill-climb
-     `review_system_prompt.md`. Keep a change only when the held-out score rises by more than
-     chance.
+1. `/eval-builder`, which ships in Claude Code 2.1.347 and later, builds the set. The operator
+   approves every case table.
+1. eval-builder scores `/code-review` under `REVIEW.md`, not the fan-out prompt. So the
+   comparison is `/code-review`, with a `REVIEW.md` that carries the fan-out prompt's repo rules,
+   against the fan-out reviewer. A runner scored the fan-out reviewer: it made the same
+   `claude -p` call as `scripts/dev/fanout_lib/review/batch_run.py`, and added a judge. The repo
+   does not keep that runner.
+1. The held-out result decides. If `/code-review` with `REVIEW.md` matches the fan-out reviewer,
+   propose retiring the custom prompt. If not, use the set as train and test data to tune
+   `review_system_prompt.md`, and keep a change only when the held-out score rises by more than
+   chance.
 
 ## The set
 
@@ -163,9 +156,9 @@ runs above.
 ## Decision
 
 **The custom prompt stays, and its severity grading is fixed.** The operator ruled this on
-2026-12-22 ([#12897](https://github.com/DanielH2018/server/issues/12897)). The two reviewers
-match on the held-out cases, and the rule in *The plan* made retiring the prompt the proposal on
-a match. `/code-review` would first have had to supply what the pipeline reads from the reviewer:
+2026-12-22. The two reviewers
+match on the held-out cases, and the rule in *How the comparison works* made retiring the prompt
+the proposal on a match. `/code-review` would first have had to supply what the pipeline reads from the reviewer:
 a severity and a confidence for each finding, and `operator_ruling`.
 
 **The reviewer follows the rule on the two cases it came from.** That is all the check below
@@ -174,8 +167,7 @@ held-out finding mostly below the action filter, so a full pass has no held-out 
 from this change.
 
 **The live reviewer runs on Opus 5.6, the model the eval scored.** The operator ruled on
-2026-12-22 to move it without a paid pass on Opus 5.5
-([#12898](https://github.com/DanielH2018/server/issues/12898)).
+2026-12-22 to move it without a paid pass on Opus 5.5.
 `scripts/dev/fanout_lib/sizing.py:REVIEWER` holds the model as a full ID.
 
 ### What the saved reviews showed

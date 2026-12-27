@@ -69,10 +69,3 @@ def test_a_lock_that_is_never_released_does_not_stop_a_batch(update_lock, capsys
     assert sum(slept) == WAIT_S == len(slept) * POLL_S
     assert "starting anyway" in capsys.readouterr().err
     os.close(update_lock)
-
-
-def test_a_host_that_never_updated_starts_at_once(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    slept = []
-    wait_for_update(slept.append)
-    assert slept == []

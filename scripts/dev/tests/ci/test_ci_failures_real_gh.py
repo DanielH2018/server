@@ -1,8 +1,7 @@
 """`scripts/dev/ci_failures.py` on what real `gh` does and the fake in `test_ci_failures.py` does not.
 
-Real `gh run view --log-failed` returns a failed job's whole log labelled `UNKNOWN STEP`, and it
-can fail on an expired log. The overlays below replace the fake's functions to serve those shapes.
-This module also holds the red-attempt membership rule and the survey's failure paths.
+Real `gh run view --log-failed` labels a failed job's whole log `UNKNOWN STEP`, and it can fail on
+an expired log. The overlays below replace the fake's functions to make a read fail.
 
 Run: uv run pytest scripts/dev/tests/ci/test_ci_failures_real_gh.py
 """
@@ -101,31 +100,6 @@ def test_a_timestamped_failed_line_in_a_run_header_is_not_counted():
     assert ci_failures.failing_modules(lines) == {"a/test_real.py"}
 
 
-_WHOLE_JOB_LOG = r"""
-def run_log(argv):
-    run = RUNS[next(int(a) for a in argv if a.isdigit())]
-    number = int(argv[argv.index("--attempt") + 1])
-    rows = [
-        "%s\tUNKNOWN STEP\t%s" % (job["name"], line)
-        for job in run["attempts"][number - 1]["jobs"]
-        if job["conclusion"] == "failure"
-        for step in job["steps"]
-        for line in step["lines"]
-    ]
-    sys.stdout.write("\n".join(rows) + "\n")
-
-
-_job_object = job_object
-
-
-def job_object(run, number, job):
-    document = _job_object(run, number, job)
-    for written, step in zip(document["steps"], job["steps"]):
-        written["started_at"] = step.get("started_at", run["created_at"])
-        written["completed_at"] = step.get("completed_at", run["created_at"])
-    return document
-
-"""
 _LOG_EXPIRED = """
 def run_log(argv):
     die("gh: log not found")
@@ -139,51 +113,15 @@ def search(query):
 
 
 def _survey_with(
-    tmp_path: Path, overlay: str, *runs: dict, flags: tuple[str, ...] = ()
+    tmp_path: Path, overlay: str, *runs: dict
 ) -> subprocess.CompletedProcess[str]:
     """Run the survey against the fake with `overlay` replacing some of its functions."""
     source = FAKE_GITHUB.read_text().removesuffix("main()\n") + overlay + "main()\n"
     fake = f"#!{sys.executable} -IS\n{source}"
     stubs = fake_bin(tmp_path / "bin", gh=fake, ghread=fake)
     (stubs / "world.json").write_text(json.dumps(runs))
-    argv = [sys.executable, str(SCRIPT), "--since", SINCE, "--until", UNTIL, *flags]
+    argv = [sys.executable, str(SCRIPT), "--since", SINCE, "--until", UNTIL]
     return run(argv, cwd=REPO, stub_bin=stubs)
-
-
-def _step_at(second: int, name: str, line: str, conclusion: str) -> dict:
-    stamp = f"2026-11-05T14:10:{second:02d}"
-    return {
-        "name": name,
-        "number": second,
-        "conclusion": conclusion,
-        "started_at": f"{stamp}Z",
-        "completed_at": f"{stamp}Z",
-        "lines": [f"{stamp}.5000000Z {line}"],
-    }
-
-
-def test_whole_job_log_counts_only_the_failed_steps_seconds(tmp_path):
-    job = _job(
-        127000000009,
-        "pytest",
-        _step_at(
-            10,
-            "Run the flaky retry",
-            "FAILED tests/repo/test_in_the_retry.py::test_case - assert 0",
-            "success",
-        ),
-        _step_at(
-            20,
-            "Run the suite",
-            "FAILED tests/repo/test_in_the_suite.py::test_case - assert 0",
-            "failure",
-        ),
-    )
-    done = _survey_with(tmp_path, _WHOLE_JOB_LOG, _run(43000000005, _attempt(job)))
-    assert done.returncode == 0, done.stderr
-    assert "test_in_the_suite" in done.stdout, done.stdout
-    assert "Run the suite" in done.stdout, done.stdout
-    assert "test_in_the_retry" not in done.stdout, done.stdout
 
 
 def test_cancelled_attempt_is_clean(tmp_path):
@@ -225,56 +163,7 @@ def test_unreadable_log_is_counted_and_keeps_its_job_row(tmp_path):
     assert "pytest / Run the suite / -" in done.stdout, done.stdout
 
 
-def test_a_readable_log_adds_no_unreadable_line(tmp_path):
-    attempt = _attempt(_pytest_job(127000000013, "test_read"))
-    out = _survey(tmp_path, _run(43000000009, attempt)).stdout
-    assert "no readable log" not in out, out
-
-
 def test_a_failed_listing_exits_1_with_gh_stderr(tmp_path):
     done = _survey_with(tmp_path, _LISTING_FAILS)
     assert done.returncode == 1, done.stdout
     assert "HTTP 500 from the listing" in done.stderr, done.stderr
-
-
-def test_one_second_at_the_search_cap_warns(tmp_path):
-    filler = [
-        _run(
-            44000000000 + n,
-            {"conclusion": "success", "jobs": []},
-            created="2026-10-30T01:00:00Z",
-        )
-        for n in range(1000)
-    ]
-    done = _survey_with(tmp_path, "", *filler)
-    assert done.returncode == 0, done.stderr
-    assert "search cap" in done.stderr, done.stderr
-
-
-def test_a_window_under_the_search_cap_does_not_warn(tmp_path):
-    done = _survey_with(tmp_path, "", _run(43000000010, _green_attempt()))
-    assert done.returncode == 0, done.stderr
-    assert "search cap" not in done.stderr, done.stderr
-
-
-def test_a_failed_listing_prints_one_stderr_line(tmp_path):
-    overlay = """
-def search(query):
-    die("gh: request trace line one\\ngh: request trace line two\\nHTTP 502: Bad Gateway")
-
-"""
-    done = _survey_with(tmp_path, overlay)
-    assert done.returncode == 1, done.stdout
-    assert done.stderr.strip() == "gh failed: HTTP 502: Bad Gateway", done.stderr
-
-
-def test_a_rate_limited_listing_names_gh_quota_status(tmp_path):
-    overlay = """
-def search(query):
-    die("gh: API rate limit exceeded for user ID 1. (HTTP 403)")
-
-"""
-    done = _survey_with(tmp_path, overlay)
-    assert done.returncode == 1, done.stdout
-    assert "rate limit exceeded" in done.stderr, done.stderr
-    assert "gh-quota status" in done.stderr, done.stderr

@@ -1,18 +1,16 @@
 """The empty-content waiver, run end to end against the rendered drill.
 
-`test_longhorn_restore_drill_byte_floor.py` executes the two content assertions in isolation and
-checks their message. This file runs the whole drill, because the claim the waiver makes is about
-what gets STAMPED: check 7 reads `last-success` and check 8 reads `success/<pvc>`, and a waiver
-that fires wrongly writes both for a restore that brought nothing back.
-
-The waiver applies only below a ceiling, because a waiver by name alone would stamp success on
-an empty restore the day n8n-files starts holding data. The ceiling is what makes the list a
-claim about the volume rather than a permanent exemption.
+Check 7 reads `last-success` and check 8 reads `success.<pvc>`, so a waiver that fires wrongly
+writes both for a restore that brought nothing back. The waiver takes a declared name AND a source
+volume still under a ceiling: a waiver by name alone would stamp success on an empty restore the
+day n8n-files starts holding data.
 
 Run: uv run pytest tests/longhorn/test_longhorn_restore_drill_empty_waiver.py
 """
 
 from pathlib import Path
+
+import pytest
 
 from _helpers import K8S_ROLES, load_yaml
 from _restore_drill import DRILL_DEFAULTS, harness
@@ -61,6 +59,27 @@ def test_a_filled_declared_volume_fails_and_stamps_nothing(tmp_path: Path) -> No
     # second as the volume restoring, off a run that brought back nothing.
     assert "last-success" not in run.cm
     assert f"success.{pvc}" not in run.cm
+
+
+@pytest.mark.parametrize(
+    ("counts", "message"),
+    [
+        pytest.param("files=0 bytes=0", "has no files", id="no-files"),
+        pytest.param("files=5 bytes=0", "under the", id="files-that-hold-no-bytes"),
+    ],
+)
+def test_an_undeclared_volume_that_restores_empty_fails_and_stamps_nothing(
+    tmp_path: Path, counts: str, message: str
+) -> None:
+    """The source volume is under the ceiling, so only its name keeps the waiver off."""
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#Three bounds: operator pin, empty-restore waiver, one retry
+    run = harness(tmp_path, ["authelia-config"])
+    probe = EMPTY_PROBE.replace("files=0 bytes=0", counts)
+    proc = run(restore="pass", env={"K3S_STUB_PROBE": probe})
+    assert proc.returncode == 1
+    assert "authelia-config" in proc.stderr and message in proc.stderr, proc.stderr
+    assert "last-success" not in run.cm
+    assert "success.authelia-config" not in run.cm
 
 
 def test_vaultwarden_is_waived_only_while_it_has_no_replicas() -> None:

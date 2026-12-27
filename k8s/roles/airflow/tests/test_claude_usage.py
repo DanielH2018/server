@@ -25,21 +25,13 @@ def recorded(name: str) -> list[dict]:
     return json.loads((FIXTURES / f"claude-2026-11-14-{name}.json").read_text())
 
 
-def cost_rows(baselines=None) -> dict[tuple, float]:
-    if baselines is None:
-        baselines = pr.baselines_by_series(recorded("cost-baseline"))
+def cost_rows() -> dict[tuple, float]:
+    baselines = pr.baselines_by_series(recorded("cost-baseline"))
     rows = cu.usage_rows(COST, WINDOW, recorded("cost"), baselines)
     return {row[2:5]: row[6] for row in rows}
 
 
-def series(*values: float) -> dict:
-    return {
-        "metric": {},
-        "values": [[WINDOW.start + 300 * i, str(v)] for i, v in enumerate(values)],
-    }
-
-
-def test_a_session_from_an_earlier_day_counts_only_its_rise_since_its_baseline():
+def test_a_session_counts_from_its_baseline_or_from_zero_when_it_began_in_the_day():
     rows = cost_rows()
 
     # Sessions 1 and 3 rose from 6.0529 to 27.2959 and from 2.8230 to 12.8308.
@@ -49,22 +41,13 @@ def test_a_session_from_an_earlier_day_counts_only_its_rise_since_its_baseline()
     assert rows[("daniel-server", "sdk-cli", "claude-sonnet-5-5")] == pytest.approx(
         2.2907, abs=1e-3
     )
-
-
-def test_a_session_that_began_in_the_day_counts_from_zero():
-    rows = cost_rows()
-
-    # Sessions 4, 5 and 6 ended the day at 2.8305, 0.3728 and 0.5195.
+    # Sessions 4, 5 and 6 began in the day and ended it at 2.8305, 0.3728 and 0.5195.
     assert rows[("daniel-box", "claude-desktop", "claude-opus-5-5")] == pytest.approx(
         3.7228, abs=1e-3
     )
 
 
-def test_a_counter_that_drops_counts_up_again_from_zero():
-    assert pr.series_increase(series(5, 7, 1, 3), baseline=5) == 2 + 1 + 2
-
-
-def test_spend_without_tokens_and_a_negative_row_fail_the_check():
+def test_spend_or_tokens_alone_and_a_negative_row_fail_the_check():
     rows = [
         {"metric": "cost_usd", "value": 3.0},
         {"metric": "sessions", "value": -1.0},
@@ -74,12 +57,7 @@ def test_spend_without_tokens_and_a_negative_row_fail_the_check():
         f"{DAY}: sessions has a negative row",
         f"{DAY}: cost and tokens disagree on whether Claude Code ran",
     ]
-
-
-def test_tokens_without_spend_fail_the_check():
-    rows = [{"metric": "tokens", "value": 1200.0}]
-
-    assert cu.quality_problems(DAY, rows) == [
+    assert cu.quality_problems(DAY, [{"metric": "tokens", "value": 1200.0}]) == [
         f"{DAY}: cost and tokens disagree on whether Claude Code ran"
     ]
 

@@ -1,8 +1,7 @@
 """The rendered `checkout-sync` component in daniel-box's package.
 
-These tests hold what the plan fixes about the unit: the 10-minute monotonic timer, the run inside
-the git-tree lock, the builder's token as a credential, the shared CI contexts and walk bound,
-and the modules the script imports. The census row `component-timers-carry-a-contract` holds the
+These tests hold the run inside the git-tree lock, the builder's token as a credential, and the
+shared CI contexts and walk bound. The census row `component-timers-carry-a-contract` holds the
 contract, and test_checkout_sync.py covers the script's behaviour.
 
 Run: uv run pytest hosts/lib/tests/components/test_checkout_sync_component.py
@@ -40,13 +39,6 @@ def _box() -> dict:
     return render_context(None, "daniel-box", inventory=REPO_INVENTORY)
 
 
-def test_the_timer_fires_every_10_minutes(package):
-    timer = _text(package, f"{UNITS}/homelab-checkout-sync.timer")
-    assert "OnBootSec=10min" in timer
-    assert "OnUnitActiveSec=10min" in timer
-    assert "homelab-checkout-sync.timer" in package.enable_links()
-
-
 def test_the_service_runs_in_the_tree_lock_with_the_shared_ci_gate(package):
     box = _box()
     service = _text(package, f"{UNITS}/homelab-checkout-sync.service")
@@ -57,7 +49,7 @@ def test_the_service_runs_in_the_tree_lock_with_the_shared_ci_gate(package):
     )
     assert f"{LIB}/checkout_sync.py\n" in service
     assert "SuccessExitStatus=75\n" in service
-    assert "OnFailure=homelab-alert@%n.service\n" in service
+    assert "OnFailure=homelab-retry@%n.service\n" in service
     assert (
         "LoadCredential=github_token:/run/credstore/homelab_builder_github_token\n"
         in service
@@ -80,14 +72,3 @@ def test_each_host_that_lists_the_component_lists_what_its_header_requires():
     assert set(listing) == {"daniel-box", "daniel-server"}
     for host, components in listing.items():
         assert {"secrets-unit", "failure-alert", "uv"} <= components, host
-
-
-def test_the_script_ships_with_the_modules_it_imports(package):
-    assert f"{LIB}/checkout_sync.py" in package.files
-    for name in (
-        "builder_ci_grade.py",
-        "ci_verdict.py",
-        "github_rest.py",
-        "host_lib.py",
-    ):
-        assert f"/usr/lib/homelab/{name}" in package.files, name

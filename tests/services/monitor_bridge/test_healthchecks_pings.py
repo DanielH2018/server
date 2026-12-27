@@ -28,7 +28,7 @@ from pathlib import Path
 import pytest
 from _helpers import K8S_ROLES, REPO
 from lib.git import tracked_matching
-from _shell_render import rendered_shell_text, shell_template_path
+from _shell_render import rendered_shell_text
 
 
 _COMPONENTS = REPO / "hosts" / "components"
@@ -146,9 +146,6 @@ def test_failure_is_reported(path: Path) -> None:
     )
 
 
-# Backslash continuations are folded first so a call split over two lines is read whole.
-_PING_CURL_RE = re.compile(r"curl\b[^\n]*?\$\{?(?:HC_URL|url)\b[^\n]*")
-
 PING_SENDERS = frozenset(
     {
         "disk-health.sh.j2",
@@ -158,35 +155,29 @@ PING_SENDERS = frozenset(
 )
 
 
-def _ping_curls(path: Path) -> list[str]:
-    return _PING_CURL_RE.findall(_read(path).replace("\\\n", " "))
-
-
 def test_the_ping_census_still_finds_every_sender() -> None:
     """Non-vacuity: the two checks below are parametrized over what this census returns."""
     assert PING_SENDERS <= {path.name for path in _sending_files()}
 
 
-@pytest.mark.parametrize("path", _sending_files(), ids=lambda p: p.name)
-def test_a_retried_ping_stays_off_stderr(path: Path) -> None:
-    """A ping that retries must not mail its retry chatter from a healthy run.
+def test_every_ping_retries_a_connection_that_never_opened() -> None:
+    """Plain `--retry` gives up at once on a failed DNS lookup or a refused connection.
 
-    `--retry` writes `Warning: ... Will retry` to stderr for every attempt a later one
-    recovers. cron mails whatever a job writes, so under `-S` a run that succeeded on the
-    second attempt arrives looking like a failed run. Each site reports a genuine failure
-    through its own `|| logger`, which is unaffected.
+    A ping sent once a day or once a week then misses its grace, and Healthchecks.io alerts on a
+    host that is well.
     """
-    invocations = _ping_curls(path)
-    assert invocations, (
-        f"{path} is in the sending census but no ping curl was found in it"
-    )
-    for curl in invocations:
-        assert not re.match(r"curl\s+-\w*S", curl), (
-            f"{path} pings with -S, so curl's own retry chatter reaches stderr: {curl}"
+    retried = {
+        path.name: all(
+            "--retry-all-errors" in line
+            for line in re.findall(
+                r"^\s*(?!#).*\bcurl .*$", _read_raw(path).replace("\\\n", " "), re.M
+            )
         )
-        assert "2>&1" in curl or "2>/dev/null" in curl, (
-            f"{path} leaves the ping's stderr unrouted: {curl}"
-        )
+        for path in _ping_files()
+        if re.search(r"^\s*(?!#).*\bcurl ", _read_raw(path), re.M)
+    }
+    assert {"homelab-reboot.j2", "worktree-sweep.sh.j2"} | PING_SENDERS <= set(retried)
+    assert [name for name, every in retried.items() if not every] == []
 
 
 @pytest.mark.parametrize("path", _sending_files(), ids=lambda p: p.name)
@@ -197,27 +188,4 @@ def test_ping_is_optional(path: Path) -> None:
     assert guarded, (
         f"{path} sends a ping without first checking the key is non-empty. An "
         f"unconfigured host would curl a malformed URL on every run."
-    )
-
-
-_RENDERED_SENDER = ("components", "k3s-host-checks", "disk-health.sh.j2")
-
-
-def test_a_shell_template_is_read_rendered_not_as_source() -> None:
-    """`_read_raw` hands a `*.sh.j2` the rendered script, so no assertion here reads `{{ ... }}`.
-
-    The source side of the assertion is what makes this able to go red: `disk-health.sh.j2`
-    carries Jinja, so a `_read_raw` that reverted to `path.read_text()` would return text
-    holding `{{` and fail here rather than silently reading templates again.
-    """
-    plane, role, name = _RENDERED_SENDER
-    path = shell_template_path(plane, role, name)
-    assert "{{" in path.read_text(), (
-        f"{name} no longer carries Jinja, so it cannot prove the render routing. Point "
-        f"_RENDERED_SENDER at a ping template that does."
-    )
-    text = _read_raw(path)
-    assert text == rendered_shell_text(plane, role, name)
-    assert "{{" not in text, (
-        f"{name} read through _read_raw still holds Jinja: {text[:200]}"
     )

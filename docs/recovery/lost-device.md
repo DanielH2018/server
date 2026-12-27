@@ -1,7 +1,7 @@
-# A lost phone, tablet or computer
+# A Lost Phone or Computer
 
-What to close when a personal device is lost or stolen, in order. The first section cuts off
-the ways that device can run a command on a server. Every step is **operator-only**. Work from
+What to close when a personal device is lost or stolen, in order. The first section closes the
+known ways that device can run a command on a server. Every step is **operator-only**. Work from
 another device you trust, on the home network. No step here has been drilled.
 
 If you are not sure what the device could reach, do every step. The cost is new sign-ins and some
@@ -15,12 +15,6 @@ setup on the devices you still have.
 1. **Sign Claude out everywhere.** On claude.ai, open Settings → Account and choose the button
    that logs out of all devices. A signed-in Claude app can start a session on daniel-box, so
    this is a way to run commands from anywhere, with no VPN.
-1. **Remove the device from both VPNs.** Without a VPN it reaches no `.local` page and no SSH
-   from outside the home.
-    - On the main VPN, open `wg-easy.local.<domain>` and delete the device's client.
-    - On the Pi's backup VPN, follow
-      [Remove a device](../edge/wireguard-private-homelab-access.md#remove-a-device). It takes
-      effect when the change has landed and the Pi has installed it.
 1. **Remove the device's SSH key** on each host it could sign in to. Do this for a phone with a
    terminal app too.
     - To see the keys, run `ssh-keygen -lf ~/.ssh/authorized_keys` on the host. The last words of
@@ -29,16 +23,23 @@ setup on the devices you still have.
       end in `-machine`. The hosts use those to reach each other.
     - To end a connection that is still open, run `who`, then `sudo pkill -KILL -t <terminal>`
       with the terminal it prints.
-
-## Then close the sign-ins
-
-1. **The homelab's own login.** A browser that ticked *Remember me* stays signed in for a month.
-   To sign every browser out, give `authelia_secret` a new value as
+1. **Sign every browser out of the homelab.** One that ticked *Remember me* stays signed in for a
+   month, and code-server opens a terminal in the browser. To sign them all out, give
+   `authelia_secret` a new value as
    [Rotating a value the cluster reads](../deploy/secret-rotation.md#rotating-a-value-the-cluster-reads)
    describes. If the password was saved on the device, change it too:
    [Authelia user passwords](../deploy/secret-rotation.md#authelia-user-passwords-mint-the-digest-then-store-both).
    If the device made your sign-in codes or held a passkey, remove that second factor in the
    portal's security settings and enrol another device.
+1. **Remove the device from both VPNs.** Without a VPN it reaches no `.local` page from
+   outside the home.
+    - On the main VPN, open `wg-easy.local.<domain>` and delete the device's client.
+    - On the Pi's backup VPN, follow
+      [Remove a device](../edge/wireguard-private-homelab-access.md#remove-a-device). It takes
+      effect when the change has landed and the Pi has installed it.
+
+## Then close the sign-ins
+
 1. **The password vault.** In the web vault, open Settings → My account and choose
    `Deauthorize sessions`. If the vault could have been open on the device, change the master password, then
    the passwords that matter most: email, GitHub, Cloudflare and the bank.

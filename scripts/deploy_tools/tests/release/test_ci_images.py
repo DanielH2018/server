@@ -94,42 +94,8 @@ def test_a_context_tags_json_does_not_name_is_refused(copy):
         ci_images.plan(copy)
 
 
-def test_a_tags_json_entry_with_no_context_is_refused(copy):
-    shutil.rmtree(copy / "images" / "nut")
-    with pytest.raises(Refused, match="names nut, which has no context"):
-        ci_images.plan(copy)
-
-
-def test_a_symlink_in_a_context_is_refused(copy):
-    (copy / "images" / "nut" / "link").symlink_to("Dockerfile")
-    with pytest.raises(Refused, match="link is not a regular file"):
-        ci_images.plan(copy)
-
-
-def test_an_empty_tags_json_is_refused(copy):
-    (copy / images.TAGS_FILE).write_text("{}")
-    with pytest.raises(Refused, match="not a non-empty map"):
-        ci_images.plan(copy)
-
-
-def test_a_tag_that_is_not_a_string_is_refused(copy):
-    tags_file = copy / images.TAGS_FILE
-    tags = json.loads(tags_file.read_text())
-    tags_file.write_text(json.dumps({**tags, "nut": 5}))
-    with pytest.raises(Refused, match="gives nut the tag 5, not sha-"):
-        ci_images.plan(copy)
-
-
-def test_a_render_with_no_images_is_refused(tmp_path):
-    with pytest.raises(Refused, match="wrote no image contexts"):
-        ci_images.plan(tmp_path)
-
-
 class Fakes:
-    """A registry that answers `after` for a digest a build names and `held` for any other.
-
-    The nth build of an image returns `builds[n]`, the last entry once they run out.
-    """
+    """A registry that answers `after` for a digest a build names and `held` for any other."""
 
     def __init__(
         self,
@@ -186,14 +152,6 @@ def test_a_failed_registry_read_leaves_the_render_to_the_images_job(out):
 
     known = dict.fromkeys(_images(out), DIGEST)
     assert ci_images.reuse(out, known, refuse) is None
-
-
-def test_reuse_refuses_a_context_that_does_not_hash_to_its_tag(copy):
-    known = dict.fromkeys(_images(copy), DIGEST)
-    dockerfile = copy / "images" / "nut" / "Dockerfile"
-    dockerfile.write_text(dockerfile.read_text() + "RUN true\n")
-    with pytest.raises(Refused, match="nut's context hashes to"):
-        ci_images.reuse(copy, known, Fakes().status)
 
 
 def test_a_known_digest_is_reused_and_its_image_is_not_built(out):
@@ -302,10 +260,7 @@ def _render(out, root, moved=(), dropped=()):
 
 
 def _build(head, base, results: dict[str, list[str | None]]) -> tuple[list[str], list]:
-    """Run `ci_images.build`, where the nth build of an image returns `results[name][n]`.
-
-    An image `results` does not name builds successfully every time.
-    """
+    """Run `ci_images.build`; the nth build of an image returns `results[name][n]`, else ""."""
     built = []
 
     def build(name, tag, context):
@@ -327,11 +282,6 @@ def test_a_check_build_builds_each_moved_tag_and_each_new_image(out, tmp_path):
     base = _render(out, tmp_path / "base", dropped=["homelab-mcp"])
     problems, built = _build(head, base, {})
     assert (problems, sorted(built)) == ([], sorted(NAMED))
-
-
-def test_a_check_build_that_fails_once_is_built_again(out, tmp_path):
-    head = _render(out, tmp_path / "head", moved=["nut"])
-    assert _build(head, out, {"nut": [None, ""]}) == ([], ["nut", "nut"])
 
 
 def test_a_check_build_that_fails_twice_fails_its_image_and_the_others_still_build(

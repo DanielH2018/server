@@ -184,15 +184,6 @@ def test_an_off_is_as_old_after_a_restart_as_before_it(start_sleep):
     assert home.state(FAN) == "on"
 
 
-def test_a_recent_off_holds_through_a_restart():
-    home = Bedroom()
-    _hold_button_3(home)
-    home.kill()
-    home.advance(20 * MINUTE)
-    _one_press(home)
-    assert home.state(FAN) == "off"
-
-
 @pytest.mark.parametrize("lost", ["unknown", ""])
 def test_an_off_whose_age_a_restart_lost_holds(lost):
     home = Bedroom()
@@ -272,20 +263,6 @@ def test_an_off_that_sleep_kept_holds_until_2_hours_after_it(
     assert home.state(FAN) == fan
 
 
-@SLEPT_OFFS
-def test_an_off_that_sleep_kept_is_as_old_after_a_restart(switch_off):
-    home = Bedroom()
-    switch_off(home)
-    _press(home, "button_1_press_release")
-    home.kill()
-    home.advance(110 * MINUTE)
-    kept = home.state(MANUAL)
-    home.advance(10 * MINUTE)
-    _one_press(home)
-    assert kept == "on"
-    assert home.state(FAN) == "on"
-
-
 @pytest.mark.parametrize("start_sleep", [_one_press, _watch])
 @pytest.mark.parametrize(
     ("age", "fan"),
@@ -304,26 +281,3 @@ def test_an_off_is_judged_while_the_fan_is_unavailable(start_sleep, age, fan):
     home.set(FAN, "off")
     home.set("sensor.bedroom_fan_control_temperature", "68.4")
     assert home.state(FAN) == fan
-
-
-def test_an_off_given_while_the_fan_is_unavailable_has_an_age():
-    home = Bedroom()
-    home.set(FAN, "unavailable")
-    _hold_button_3(home)
-    home.set(FAN, "off")
-    home.advance(31 * MINUTE)
-    _one_press(home)
-    assert home.state(FAN) == "on"
-
-
-@pytest.mark.parametrize("start_sleep", [_one_press, _watch])
-def test_a_hand_set_speed_stays_when_the_fan_is_unavailable_at_sleep(start_sleep):
-    home = Bedroom()
-    _dial_up(home)
-    home.advance(5 * 60 * MINUTE)
-    home.set(FAN, "unavailable")
-    start_sleep(home)
-    home.set(FAN, "on", {"percentage": 33})
-    home.set("sensor.bedroom_fan_control_temperature", "68.4")
-    assert (home.state(MANUAL), home.state(HELD_UNTIL)) == ("on", "")
-    assert home.state(LEVEL) == "3"

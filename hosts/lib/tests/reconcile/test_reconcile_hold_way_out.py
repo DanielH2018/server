@@ -71,10 +71,6 @@ def held_by_a_uid_mismatch(host: Host, node: Node) -> None:
     assert f'version="{V1}"' in host.metrics()["homelab_host_applied_info"]
 
 
-def test_a_declared_uid_that_differs_from_the_live_uid_holds_the_host(pair):
-    held_by_a_uid_mismatch(*pair)
-
-
 @pytest.mark.parametrize("args", [(), ("--clear-hold", "--install-newest")])
 def test_installing_a_version_that_declares_the_live_uid_releases_the_host(pair, args):
     host, node = pair

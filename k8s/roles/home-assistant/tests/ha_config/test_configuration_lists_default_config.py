@@ -9,7 +9,7 @@ added in one goes unnoticed until the next monthly release.
 import re
 from pathlib import Path
 
-import yaml
+from home_sim import load_yaml
 
 ROLE = Path(__file__).resolve().parents[2]
 
@@ -61,14 +61,7 @@ def same_monthly_release(version: str, other: str) -> bool:
 
 
 def _configured_domains() -> set[str]:
-    class _Loader(yaml.SafeLoader):
-        pass
-
-    _Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
-    config = yaml.load(
-        (ROLE / "files" / "configuration.yaml").read_text(), Loader=_Loader
-    )
-    return set(config)
+    return set(load_yaml(ROLE / "files" / "configuration.yaml"))
 
 
 def test_recorded_manifest_matches_the_pinned_monthly_release():
@@ -80,6 +73,10 @@ def test_recorded_manifest_matches_the_pinned_monthly_release():
         "update MANIFEST_DEPENDENCIES and MANIFEST_VERSION, and add any new dependency to "
         "files/configuration.yaml."
     )
+
+
+def test_a_release_of_another_month_needs_a_new_read():
+    assert not same_monthly_release("2026.11.0", "2026.12.3")
 
 
 def test_configuration_loads_every_dependency_but_the_discovery_five():

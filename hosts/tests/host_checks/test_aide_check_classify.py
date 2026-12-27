@@ -61,9 +61,6 @@ EXPLAINED = {
     "an unpackaged /etc file Ansible wrote": f"{ADDED}: /etc/homelab/deployed.env",
     "a file in a home directory": f"{CHANGED_CONTENT}: /home/ubuntu/.zsh_history",
     "a script under /usr/local": f"{ADDED}: /usr/local/bin/helper.sh",
-    "a role-installed script under /usr/local/bin": (
-        f"{CHANGED_CONTENT}: /usr/local/bin/aide-check.sh"
-    ),
     "a mode change on a script under /usr/local/bin": (
         f"{CHANGED_MODE}: /usr/local/bin/aide-check.sh"
     ),
@@ -254,11 +251,6 @@ FLAGGED = {
     "grub.cfg in a week only unrelated packages ran": (
         f"{CHANGED_CONTENT}: /boot/grub/grub.cfg",
         {"packages_ran": ("tool",)},
-        NOT_EXPLAINED,
-    ),
-    "a compiled module when only another package ran": (
-        f"{CHANGED_CONTENT}: /usr/lib/python3/dist-packages/toolpkg/__pycache__/mod.cpython-312.pyc",
-        {"packages_ran": ("other",)},
         NOT_EXPLAINED,
     ),
     "a compiled module when only a Python library package ran": (

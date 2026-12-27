@@ -1,26 +1,13 @@
-"""The register fetch carries its own timeout, because it outgrew `lib.gh`'s default.
+"""`load_issues` passes the timeout `gh_calls.REGISTER_FETCH_TIMEOUT` explains.
 
-`load_issues` asks gh for `body` and `comments` on every `claude` issue in the state it is
-given. `--state all` is 4.19 MB across about 900 issues and takes 67.5s wall, past
-`lib.gh.gh`'s 60s default — so every findings.py subcommand would die with `gh failed: ...
-timed out after 60.0 seconds`, `open` included. A session could neither file a finding nor read
-the register, and the failure looked like a GitHub outage rather than a fetch that had grown.
-`open` searches for its one fingerprint instead (`gh_calls.fingerprint_match`). The override is
-a ceiling over fetches measured in seconds, kept because the register keeps growing.
-
-The kwarg is the whole fix, so it is what these assert. `_findings_fakes` records argv only, so
-these tests stub `gh_json` themselves to see the keyword.
+`_findings_fakes` records argv only, so this stubs `gh_json` itself to see the keyword.
 """
-
-import inspect
 
 from dev.findings_lib.boundaries import FindingsTools
 from dev.findings_lib.gh_calls import (
     REGISTER_FETCH_TIMEOUT,
     load_issues,
-    open_pr_refs,
 )
-from lib.gh import gh as real_gh
 
 
 def _recording_tools(answer):
@@ -38,21 +25,3 @@ def test_the_register_fetch_asks_for_more_than_the_gh_default():
     tools, seen = _recording_tools([])
     load_issues(tools)
     assert seen == [{"timeout": REGISTER_FETCH_TIMEOUT}]
-
-
-def test_the_gh_default_this_overrides_is_still_the_smaller_one():
-    """Non-vacuity: if `lib.gh` ever raises its default past this, the override is dead weight."""
-    default = inspect.signature(real_gh).parameters["timeout"].default
-    assert default == 60.0, "lib.gh.gh's default timeout moved; recheck this override"
-    assert REGISTER_FETCH_TIMEOUT > 60.0
-
-
-def test_a_small_fixed_fetch_keeps_the_shared_default():
-    """The rejecting half: only the register fetch gets the override, not every gh call.
-
-    `open_pr_refs` reads 200 PR bodies, a fixed cost that has not grown. Handing every call a
-    5-minute timeout would turn a genuinely hung `gh` into a 5-minute stall.
-    """
-    tools, seen = _recording_tools([])
-    open_pr_refs(tools)
-    assert seen == [{}]

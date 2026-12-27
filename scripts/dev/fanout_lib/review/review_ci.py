@@ -9,8 +9,8 @@ run, after the review and its fix round.
 
 WHERE THE RUN COMES FROM. A batch that lands its PR lands it as a draft (`land_draft`):
 `land.sh` marks it ready, or a landing batch tests it with other drafts, so no run is spent
-before the landing (`docs/deploy/ci/ci-throughput.md`, D9). A landing that ends `pr-ci-red` is that
-batch's red run. The operator's daniel-box batch lands unless the pipeline holds it, and any
+before the landing (`docs/deploy/ci/ci-throughput.md`, *Who opens a draft, and what lands
+it*). A landing that ends `pr-ci-red` is that batch's red run. The operator's daniel-box batch lands unless the pipeline holds it, and any
 other batch lands when `pipeline_lands` passes it too. A batch held for a person
 (`Record.person_lands`) stays a draft with no run, and that person's `land.sh` marks it ready
 at its turn. A batch held for another reason waits for its PR's own run here (`ready_gate`,
@@ -472,7 +472,8 @@ def _again(record: Record) -> str:
     return again + (" and a re-run of the failed jobs" if record.ci_rerun else "")
 
 
-# DECIDED: a daniel-box batch spends no CI run before its landing (D9, `docs/deploy/ci/ci-throughput.md`).
+# DECIDED: a daniel-box batch spends no CI run before its landing
+# (`docs/deploy/ci/ci-throughput.md`, *Who opens a draft, and what lands it*).
 # About 6.5% of first runs are red, and a draft can share a landing batch's run.
 def land_draft(pipe: BatchRun) -> tuple[Landing, dict | None]:
     """Land the PR the pipeline left a draft, resuming the implementer once on a red run.

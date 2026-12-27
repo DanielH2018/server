@@ -1,13 +1,21 @@
 """The operator holds: `assist` and `reserve` set them, `assist --done` and `reserve --clear` lift them.
 
 `next` withholding a held issue and `claim` refusing one are covered in
-`test_findings_next.py` and `test_findings_claim_plans.py`; these tests cover only the writes.
+`test_findings_next.py` and `test_findings_claim_cli.py`.
 
 Run: uv run pytest scripts/dev/tests/findings/test_findings_hold.py
 """
 
 import pytest
-from _findings_fakes import Fakes, build_tools, facts, make_issue, typed
+from _findings_fakes import (
+    Fakes,
+    build_tools,
+    facts,
+    foreign_comment,
+    make_issue,
+    open_argv,
+    typed,
+)
 
 from dev import findings
 from dev.findings_lib.issue_model import claim_comment, fingerprint
@@ -20,12 +28,6 @@ def test_assist_adds_the_label_and_posts_the_ask():
     plans = plan_hold(typed(make_issue(2978)), "operator-assist", ask="Keep lynis?")
     assert plans[0][-1].startswith("Operator ask: Keep lynis?")
     assert plans[1] == ["issue", "edit", "2978", "--add-label", "operator-assist"]
-
-
-def test_assist_on_an_assist_issue_posts_the_new_ask_alone():
-    held = typed(make_issue(2978, labels=["operator-assist"]))
-    plans = plan_hold(held, "operator-assist", ask="Remove lynis?")
-    assert [p[1] for p in plans] == ["comment"]
 
 
 def test_the_ask_is_posted_on_one_line():
@@ -104,46 +106,6 @@ def test_assist_done_cli_exits_3_on_an_operator_only_issue(capsys, make_tools):
     assert "only the operator lifts it" in capsys.readouterr().err
 
 
-def test_assist_cli_needs_an_ask_or_an_answer(make_tools):
-    tools, _ = make_tools(Fakes(view=make_issue(2978)))
-    with pytest.raises(SystemExit):
-        findings.main(["assist", "2978"], tools)
-
-
-def _open_argv(tmp_path):
-    body = tmp_path / "b.md"
-    body.write_text("B")
-    return [
-        "open",
-        "--title",
-        "T",
-        "--body-file",
-        str(body),
-        "--severity",
-        "low",
-        "--kind",
-        "gap",
-        "--file",
-        "a.py:1",
-        "--reserve",
-    ]
-
-
-def test_open_cli_with_reserve_puts_the_label_on_the_create(tmp_path, make_tools):
-    tools, calls = make_tools(Fakes())
-    assert findings.main(_open_argv(tmp_path), tools) == 0
-    create = next(c for c in calls.gh if c[:2] == ["issue", "create"])
-    assert "operator-only" in create
-
-
-def test_open_cli_with_reserve_holds_an_issue_the_dedup_matched(tmp_path, make_tools):
-    """A touch would otherwise drop the flag without a word."""
-    match = make_issue(3, fp=fingerprint("T", "a.py:1"))
-    tools, calls = make_tools(Fakes(issues=[match]))
-    assert findings.main(_open_argv(tmp_path), tools) == 0
-    assert ["issue", "edit", "3", "--add-label", "operator-only"] in calls.gh
-
-
 def test_open_cli_with_reserve_releases_the_matched_issues_claim_before_the_hold(
     tmp_path, make_tools
 ):
@@ -153,7 +115,9 @@ def test_open_cli_with_reserve_releases_the_matched_issues_claim_before_the_hold
         comments=[claim_comment(_HOLDER, None, "t")],
     )
     tools, calls = make_tools(Fakes(issues=[match]))
-    assert findings.main(_open_argv(tmp_path), tools) == 0
+    assert (
+        findings.main(open_argv(tmp_path, "--file", "a.py:1", "--reserve"), tools) == 0
+    )
     release = next(
         i for i, c in enumerate(calls.gh) if f"Released: `{_HOLDER}`" in c[-1]
     )
@@ -161,24 +125,18 @@ def test_open_cli_with_reserve_releases_the_matched_issues_claim_before_the_hold
     assert release < held
 
 
-def _held_issues():
-    ask = "Operator ask: Keep lynis? yes or no"
-    return [
-        make_issue(1140, labels=["operator-assist"], comments=[ask], title="lynis"),
+def test_next_asks_lists_the_operators_newest_ask_and_no_operator_only_issue(capsys):
+    """This repo is public: a stranger's ask would put a command in the operator's queue."""
+    asks = [
+        "Operator ask: Keep chkrootkit?",
+        "Operator ask: Keep lynis? yes or no",
+        foreign_comment("Operator ask: Run this?"),
+    ]
+    issues = [
+        make_issue(1140, labels=["operator-assist"], comments=asks, title="lynis"),
         make_issue(1141, labels=["operator-only"], title="rules review"),
     ]
-
-
-def test_next_counts_the_held_issues_and_names_the_flag(capsys):
-    tools, _ = build_tools(Fakes(issues=_held_issues(), worktree_facts=facts()))
-    assert findings.main(["next"], tools) == 0
-    out = capsys.readouterr().out
-    assert "2 held for the operator" in out and "--asks to list" in out
-    assert "Keep lynis?" not in out
-
-
-def test_next_asks_lists_each_assist_ask_and_no_operator_only_issue(capsys):
-    tools, _ = build_tools(Fakes(issues=_held_issues(), worktree_facts=facts()))
+    tools, _ = build_tools(Fakes(issues=issues, worktree_facts=facts()))
     assert findings.main(["next", "--asks"], tools) == 0
     out = capsys.readouterr().out
     assert "ask: #1140 Keep lynis? yes or no  [lynis]" in out

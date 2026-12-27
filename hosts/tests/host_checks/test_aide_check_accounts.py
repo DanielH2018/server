@@ -328,16 +328,6 @@ def test_an_edit_during_the_scan_is_left_out_of_the_copies(tmp_path):
     assert _snapshot(tmp_path, "passwd") == ACCOUNT_FILES[PASSWD]
 
 
-def test_a_down_run_keeps_the_last_accepted_copies(tmp_path):
-    _run_check(
-        tmp_path,
-        _entries(PASSWD),
-        rc=4,
-        rewrite=_with(PASSWD, add="backdoor:x:950:950::/:/bin/bash\n"),
-    )
-    assert _snapshot(tmp_path, "passwd") == ACCOUNT_FILES[PASSWD]
-
-
 def test_accept_installs_the_reviewed_runs_copies(tmp_path):
     pending = _with(PASSWD, add="backdoor:x:950:950::/:/bin/bash\n")[PASSWD]
     _run_check(

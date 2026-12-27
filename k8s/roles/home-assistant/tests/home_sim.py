@@ -28,9 +28,16 @@ FILES = Path(__file__).resolve().parent.parent / "files"
 STARTUP_SECONDS = 15
 
 
+class _Loader(yaml.SafeLoader):
+    """Reads each of Home Assistant's own tags, such as `!include`, as None."""
+
+
+_Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
+
+
 @cache
-def _load(path: Path):
-    return yaml.safe_load(path.read_text())
+def load_yaml(path: Path):
+    return yaml.load(path.read_text(), Loader=_Loader)
 
 
 class House(Protocol):
@@ -145,13 +152,13 @@ def slug(name: str) -> str:
 
 def thresholds() -> dict[str, dict]:
     """Each `threshold` sensor's config, by entity id."""
-    rows = _load(FILES / "thresholds.yaml")
+    rows = load_yaml(FILES / "thresholds.yaml")
     return {f"binary_sensor.{slug(row['name'])}": row for row in rows}
 
 
 def templates(domain: str) -> dict[str, dict]:
     """Each state-based template sensor's config, by entity id."""
-    blocks = _load(FILES / "templates.yaml")
+    blocks = load_yaml(FILES / "templates.yaml")
     return {
         f"{domain}.{slug(sensor['name'])}": sensor
         for block in blocks
@@ -229,13 +236,13 @@ class HomeSim:
         self._automations = [
             automation
             for path in sorted((FILES / "automations").glob("*.yaml"))
-            for automation in _load(path)
+            for automation in load_yaml(path)
             if automation["id"] in automations
         ]
         self._scripts = {
             f"script.{name}": script
             for path in sorted((FILES / "scripts").glob("*.yaml"))
-            for name, script in _load(path).items()
+            for name, script in load_yaml(path).items()
             if name in scripts
         }
         self._binary = {

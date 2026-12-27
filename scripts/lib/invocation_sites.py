@@ -17,9 +17,8 @@ scan that also tolerates comments and mentions for the generator's classifier). 
 lives here, but not every source has two consumers: `prek_hook_entries` and `workflow_run_steps`
 are read only by the guard test today. `reference/scripts.py`'s classifier keeps its own
 whole-file scan of `prek.toml` and each workflow instead of the field-scoped one, because it
-deliberately reads more than the `entry=`/`run:` field alone — its own test
-(`test_an_argv_element_in_python_source_is_an_invocation`) pins a prek.toml hook keyed
-`other = "..."` as a valid invocation, which a strict `entry=`-only extraction would miss.
+deliberately reads more than the `entry=`/`run:` field alone: a prek.toml hook keyed
+`other = "..."` is an invocation too, which a strict `entry=`-only extraction would miss.
 Field-scoping it to match the guard test would narrow the classifier's coverage.
 
 Import it from the installed root, as any other `lib` module::

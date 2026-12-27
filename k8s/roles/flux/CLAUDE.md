@@ -74,10 +74,8 @@ so a regeneration diffs as the pipeline plus upstream's change.
   pin and fetches the release only on a miss. `sops_manifest_type_proof` also applies
   this file as it stands to a kind cluster, so a regeneration re-runs the in-cluster proof
   on the controller images. A `# renovate:` comment above each pin is what Renovate reads,
-  and `scripts/tests/test_renovate_flux_cli.py` fails a pin that lost it. For a bump by
-  hand, set every pin and the homelab-tools `flux` blocks yourself.
-  The `promote-flux-cli-matches-the-controllers` row of
-  `tests/repo/census_rows/test_census_rows_workflows.py` fails a drift.
+  and `scripts/tests/test_renovate_flux_cli.py` fails a pin that lost it or drifted from
+  `flux_version`. For a bump by hand, set every pin and the homelab-tools `flux` blocks yourself.
 - **The render check validates Flux objects against this file's CRDs**
   (`scripts/validate/validate_lib/k8s_schema.py:crd_schema_error`), so a regeneration moves the
   check with the controllers.
@@ -166,8 +164,8 @@ The idle-floor and following-`prod` measurements are in `docs/deploy/flux-deploy
 ## What Flux follows
 
 `k8s/roles/flux/builder.py:sync` writes the OCIRepository `homelab` on `prod`, the OCIRepository
-`last-good`, the root Kustomization `homelab`, and the Providers and Alerts that post commit
-statuses and Discord errors. `docs/deploy/flux-deploy-plane.md` describes each object.
+`last-good`, the root Kustomization `homelab`, and the Provider and Alert that post commit
+statuses. `docs/deploy/flux-deploy-plane.md` describes each object.
 
 - **It is a deferred file, applied after the CRDs.** The renderer writes it into
   `cluster/flux-deferred/`, and the Kustomization `flux-deferred` depends on `flux`, so the
@@ -186,8 +184,7 @@ statuses and Discord errors. `docs/deploy/flux-deploy-plane.md` describes each o
 
 `flux_verify_drill: true` renders a second OCIRepository, `verify-drill`, which follows the
 unsigned tag that a `verify_drill` dispatch of `promote` pushes. It must read Ready=False with
-a verification error. The `deploy-errors` Alert does not name it, so it posts nothing to
-Discord (`tests/k8s/flux/test_flux_sync.py::test_deploy_errors_names_no_drill_source`). The way out
+a verification error. The way out
 is the lever set back to `false`: the render drops the document
 (`tests/k8s/flux/test_flux_sync.py::test_verify_drill_renders_only_while_its_lever_is_on`), and
 `flux-deferred`'s prune deletes `ocirepository/verify-drill` at its next reconcile after the
@@ -246,8 +243,9 @@ The first drill's record, a false green and its re-dispatch, is in `docs/deploy/
 `homelab-manifests` repository instead of GHCR. It reads zot anonymously over plain HTTP, so it
 names no pull credential, and verifies against the Secret
 `flux-break-glass-key`, which holds the public half of the operator's break-glass cosign key and
-nothing else. The default is `false`, and `tests/k8s/flux/test_flux_sync.py` pins the
-production render. Normal operation reads the Secret nowhere, because the production source
+nothing else. The default is `false`, and
+`scripts/renderer/tests/manifests/test_renderer_bootstrap_documents.py::test_sync_pin_problems_is_clean_on_the_render`
+pins the production render. Normal operation reads the Secret nowhere, because the production source
 verifies keyless against the `promote` identity. The runbook is in `docs/recovery/break-glass.md`
 (*GitHub, GHCR or Sigstore is unreachable*), and operator-only to run. `flux-deletion-drill`
 renders this role with the lever on and a throwaway key, so a change to

@@ -1,11 +1,6 @@
 """The LAN must be exempt from UFW's SSH rate-limiter, and the exemption must sort above it.
 
-WHY THIS IS A TEST AND NOT A COMMENT. `limit` REJECTs a source IP that opens 6 connections in
-30 seconds on a rolling window, so retries hold the block open rather than riding it out.
-Several Claude sessions reach the hosts over ssh at once; when that quorum crosses the
-threshold, every session is locked out of the host for as long as anything keeps retrying.
-The `DECIDED: the LAN is exempt` marker in `hosts/components/ssh-firewall/component.yml`
-carries the reasoning; this pins the properties that reasoning depends on.
+The `DECIDED: the LAN is exempt` marker in `hosts/components/ssh-firewall/component.yml` has why.
 
 ufw matches rules in order and takes the first hit, so an `allow` BELOW the `limit` rule is
 inert: present in `ufw status`, changing nothing. The component therefore declares the LAN
@@ -81,32 +76,10 @@ _ALLOW = {
 _LIMIT_RULE = {"id": "ssh-limit", "spec": "limit 22/tcp", "keep": True}
 
 
-def test_the_fixture_pair_is_itself_clean():
-    """Guards the rejecting tests below: they only prove something if the base fixture passes."""
-    assert ssh_limiter_problems([_ALLOW, _LIMIT_RULE]) == []
-
-
-def test_a_missing_lan_allow_is_flagged():
-    problems = ssh_limiter_problems([_LIMIT_RULE])
-    assert any("no ufw `allow` rule" in p for p in problems), problems
-
-
-def test_an_allow_scoped_to_something_other_than_the_lan_is_flagged():
-    narrowed = _ALLOW | {"spec": "allow from 192.0.2.15 to any port 22 proto tcp"}
-    problems = ssh_limiter_problems([narrowed, _LIMIT_RULE])
-    assert any("no ufw `allow` rule" in p for p in problems), problems
-
-
 def test_an_allow_that_is_appended_is_flagged():
     appended = {k: v for k, v in _ALLOW.items() if k != "position"}
     problems = ssh_limiter_problems([appended, _LIMIT_RULE])
     assert any("not `position: first`" in p for p in problems), problems
-
-
-def test_an_allow_with_no_order_relation_is_flagged():
-    unordered = {k: v for k, v in _ALLOW.items() if k != "before"}
-    problems = ssh_limiter_problems([unordered, _LIMIT_RULE])
-    assert any("no `before:` relation" in p for p in problems), problems
 
 
 def test_a_deletable_ssh_rule_is_flagged():

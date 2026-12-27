@@ -40,35 +40,25 @@ def test_nightly_run_drills_the_rotations_own_pick(drill) -> None:
     assert selected(drill, drill()) == OLDEST
 
 
-def test_argv_pin_drills_that_volume_not_the_rotations_pick(drill) -> None:
-    """`longhorn-restore-drill.sh <pvc>` reaches the selection; the oldest stamp is untouched."""
+@pytest.mark.parametrize(
+    "pin",
+    [
+        pytest.param({"argv": [PINNED]}, id="as-an-argument"),
+        pytest.param({"env": {"RESTORE_DRILL_PIN": PINNED}}, id="in-the-environment"),
+    ],
+)
+def test_a_pin_drills_that_volume_not_the_rotations_pick(drill, pin: dict) -> None:
+    """The oldest volume's stamp stays, so the rotation still picks it next."""
     # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#Three bounds: operator pin, empty-restore waiver, one retry
     before = _attempted(drill, OLDEST)
-    assert selected(drill, drill([PINNED])) == PINNED
+    assert selected(drill, drill(**pin)) == PINNED
     assert _attempted(drill, OLDEST) == before
-
-
-def test_env_pin_drills_that_volume(drill) -> None:
-    """`RESTORE_DRILL_PIN=<pvc>` is the same override for a caller that cannot pass argv."""
-    assert selected(drill, drill(env={"RESTORE_DRILL_PIN": PINNED})) == PINNED
-
-
-def test_argv_beats_env(drill) -> None:
-    assert selected(drill, drill([PINNED], env={"RESTORE_DRILL_PIN": OLDEST})) == PINNED
 
 
 def test_pin_leaves_the_published_candidate_list_whole(drill) -> None:
     """Check 8 sizes its coverage window from this file; a one-line list would shrink it."""
     drill([PINNED])
     assert drill.cm["candidates"].split() == [OLDEST, PINNED]
-
-
-def test_pin_naming_an_ineligible_volume_fails_naming_it(drill) -> None:
-    """A pin with no Completed backup fails closed, naming the pin, and stamps no attempt."""
-    proc = drill([UNBACKED])
-    assert proc.returncode == 1
-    assert f"pinned volume {UNBACKED} is not eligible" in proc.stderr, proc.stderr
-    assert f"attempts.{UNBACKED}" not in drill.cm
 
 
 def test_operator_pin_writes_the_volume_stamp_but_not_the_liveness_stamp(drill) -> None:
@@ -81,10 +71,3 @@ def test_operator_pin_writes_the_volume_stamp_but_not_the_liveness_stamp(drill) 
     assert proc.returncode == 0, proc.stderr
     assert f"success.{PINNED}" in drill.cm
     assert "last-success" not in drill.cm
-
-
-def test_nightly_run_writes_both_stamps(drill) -> None:
-    proc = drill(restore="pass")
-    assert proc.returncode == 0, proc.stderr
-    assert f"success.{OLDEST}" in drill.cm
-    assert "last-success" in drill.cm

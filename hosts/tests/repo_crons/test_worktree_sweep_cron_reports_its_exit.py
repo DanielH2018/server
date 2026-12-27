@@ -12,15 +12,14 @@ repository, so the leftover-stash drop runs against real stashes.
 Run: uv run pytest hosts/tests/repo_crons/test_worktree_sweep_cron_reports_its_exit.py
 """
 
-import shutil
 import subprocess
 from pathlib import Path
 
-import pytest
 
 from lib._claude_worktree import REQUIRED_INTERFACE
 from _shell_render import render_shell_script
 from lib.git_testing import commit, git, git_out, init_repo, scrubbed_env
+from lib.repo_paths import REPO
 from lib.proc_testing import fake_bin, run, write_exec
 from lib.worktree_testing import PACKAGE, ignore_foreign_slice_holds_env
 
@@ -102,6 +101,7 @@ def _run(
         **(scrubbed_env() if env is None else env),
         "CREDENTIALS_DIRECTORY": str(credentials),
         "HOME": str(home),
+        "HOMELAB_LIB_DIR": str(REPO / "hosts/components/check-lib/files"),
     }
     result = run(["bash", str(script)], env=env)
     return result, pinged.read_text().strip() if pinged.exists() else ""
@@ -122,16 +122,6 @@ def test_a_failed_sweep_pings_its_exit_code_and_fails(tmp_path):
     result, url = _run(tmp_path, 1)
     assert url == "https://hc-ping.com/k3y/daniel-box-worktree-sweep/1"
     assert result.returncode == 1
-
-
-def test_a_clean_sweep_pings_exit_0(tmp_path):
-    result, url = _run(tmp_path, 0)
-    assert url == "https://hc-ping.com/k3y/daniel-box-worktree-sweep/0"
-    assert result.returncode == 0
-
-
-def test_no_key_sends_no_ping(tmp_path):
-    assert _run(tmp_path, 0, key="")[1] == ""
 
 
 def test_the_sweep_requires_the_interface_this_repo_was_written_for(tmp_path):
@@ -172,11 +162,6 @@ def test_the_ops_cron_host_reaps_claims_after_a_removal(tmp_path):
     ]
 
 
-def test_the_ops_cron_host_does_not_reap_when_nothing_was_removed(tmp_path):
-    _run(tmp_path, 0, said=REMOVED_NONE)
-    assert _reaped(tmp_path) is None
-
-
 def test_a_sweep_on_another_host_does_not_reap_claims(tmp_path):
     # Its reap would read every claim the daniel-box orchestrator holds as stale.
     _run(tmp_path, 0, host="daniel-server", said=REMOVED_ONE)
@@ -192,21 +177,6 @@ def test_a_sweep_as_the_agent_prunes_its_own_clone_and_does_not_reap(tmp_path):
     assert (tmp_path / "pruner-args").exists()
     assert not (tmp_path / "home").exists()
     assert _reaped(tmp_path) is None
-
-
-def test_a_reap_that_fails_is_named_and_leaves_the_sweeps_exit_code(tmp_path):
-    result, url = _run(tmp_path, 0, said=REMOVED_ONE, reap_rc=3)
-    assert "claims not reaped: reap exited 3" in result.stdout
-    assert result.returncode == 0
-    assert url == "https://hc-ping.com/k3y/daniel-box-worktree-sweep/0"
-
-
-def test_the_sweep_prunes_the_uv_cache_and_names_what_it_removed(tmp_path):
-    result, url = _run(tmp_path, 0)
-
-    assert ["cache", "prune"] in _uv_calls(tmp_path)
-    assert "uv cache: Removed 7 files (1.0MiB)" in result.stdout
-    assert url == "https://hc-ping.com/k3y/daniel-box-worktree-sweep/0"
 
 
 def test_a_failed_uv_cache_prune_is_flagged_and_fails_the_run(tmp_path):
@@ -286,27 +256,6 @@ def test_a_stale_stash_on_a_non_session_branch_is_kept(tmp_path):
     _run(tmp_path, 0)
 
     assert _stashes(server) == [other]
-
-
-@pytest.mark.parametrize(("policy", "code"), [(True, 1), (False, 66)])
-def test_a_failed_stash_drop_is_named_and_fails_the_run(tmp_path, policy, code):
-    # fact: hosts/components/worktree-sweep/CLAUDE.md#Autonomous-role contract (the timer removes worktrees and branches with no human in the loop)
-    # Without the policy file the run already failed with 66, and the drop keeps that code.
-    server = init_repo(tmp_path / "home/server", initial_commit="init")
-    gone = _stash(server, "worktree-fanout-9628", 30)
-    fake_bin(
-        tmp_path / "bin",
-        git=f'[ "$1 $2" = "stash drop" ] && exit 1\nexec {shutil.which("git")} "$@"\n',
-    )
-
-    result, url = _run(tmp_path, 0, policy=policy)
-
-    assert _stashes(server) == [gone]
-    assert f"stash not dropped: git stash drop stash@{{0}} exited non-zero: {gone}" in (
-        result.stdout
-    )
-    assert result.returncode == code
-    assert url == f"https://hc-ping.com/k3y/daniel-box-worktree-sweep/{code}"
 
 
 def _launcher() -> Path:

@@ -208,7 +208,7 @@
     },
     {
       "customType": "regex",
-      "description": "The dotfiles commit the CI pytest job checks out (`DOTFILES_SHA` in .github/actions/pytest-tools/action.yml, #2812). A pin rather than `main` keeps an unrelated dotfiles commit from turning server CI red, and a person reads each bump's CI run before merging. The `claude-worktree` rev in pyproject.toml's [tool.uv.sources] must name the same commit (the `pytest-tools-dotfiles-pin-is-the-type-checkers-pin` census row). The built-in pep621 manager owns that rev, because it also rewrites uv.lock, so this manager does not match pyproject.toml. The `DanielH2018/dotfiles` packageRule puts both deps on one branch (#10946).",
+      "description": "The dotfiles commit the CI pytest job checks out (`DOTFILES_SHA` in .github/actions/pytest-tools/action.yml, #2812). A pin rather than `main` keeps an unrelated dotfiles commit from turning server CI red, and a person reads each bump's CI run before merging. The `claude-worktree` rev in pyproject.toml's [tool.uv.sources] must name the same commit. The built-in pep621 manager owns that rev, because it also rewrites uv.lock, so this manager does not match pyproject.toml. The `DanielH2018/dotfiles` packageRule puts both deps on one branch (#10946).",
       "managerFilePatterns": [
         "/(^|/)\\.github/actions/pytest-tools/action\\.yml$/"
       ],
@@ -398,7 +398,7 @@
     },
     {
       "customType": "regex",
-      "description": "Container images in k8s role defaults and k8s/vars.yml, the cluster's only update signal. autoReplaceStringTemplate lets a tag-only pin gain an `@sha256` suffix (#2392) and must keep the literal `_image: ` prefix, because Renovate replaces the whole matched span. scripts/tests/test_renovate_managers.py asserts it reproduces every live pin byte for byte.",
+      "description": "Container images in k8s role defaults and k8s/vars.yml, the cluster's only update signal. autoReplaceStringTemplate lets a tag-only pin gain an `@sha256` suffix (#2392) and must keep the literal `_image: ` prefix, because Renovate replaces the whole matched span.",
       "managerFilePatterns": [
         "/^k8s/roles/[^/]+/defaults/main\\.yml$/",
         "/^k8s/vars\\.yml$/"
@@ -497,7 +497,7 @@
       "groupName": "{{depName}}"
     },
     {
-      "description": "The DanielH2018/dotfiles pin, in one PR (#10946): the custom.regex `DOTFILES_SHA` in .github/actions/pytest-tools/action.yml and the pep621 `claude-worktree` git source in pyproject.toml, whose PR also carries uv.lock. The `pytest-tools-dotfiles-pin-is-the-type-checkers-pin` census row fails on either alone. It sits after the `.github/actions/**` rule, whose `{{depName}}` group would split them.",
+      "description": "The DanielH2018/dotfiles pin, in one PR (#10946): the custom.regex `DOTFILES_SHA` in .github/actions/pytest-tools/action.yml and the pep621 `claude-worktree` git source in pyproject.toml, whose PR also carries uv.lock. It sits after the `.github/actions/**` rule, whose `{{depName}}` group would split them.",
       "matchDepNames": [
         "DanielH2018/dotfiles",
         "claude-worktree"
@@ -853,7 +853,7 @@
       "enabled": false
     },
     {
-      "description": "shellcheck-py is pinned twice, in prek.toml (github-tags) and pyproject.toml (pypi), and scripts/tests/test_renovate_managers.py asserts the two move in lockstep. One group means one PR touching both files.",
+      "description": "shellcheck-py is pinned twice, in prek.toml (github-tags) and pyproject.toml (pypi). One group means one PR touching both files.",
       "matchPackageNames": [
         "shellcheck-py/shellcheck-py",
         "shellcheck-py"
@@ -892,7 +892,7 @@
       "prPriority": 5
     },
     {
-      "description": "node_exporter is pinned twice (#3893): the cluster DaemonSet image and the Pi's host binary in `hosts/packages/homelab-tools/package.yml`, which hosts/tests/pi/test_pi_node_exporter_host_unit.py holds equal. One group means one PR, and it must stay AFTER the annotated-pin and homelab-tools rules. NO automerge, because the Pi's updater installs the host binary. ENFORCED: the `node-exporter-` rows of scripts/tests/_renovate_rule_rows.py.",
+      "description": "node_exporter is pinned twice (#3893): the cluster DaemonSet image and the Pi's host binary in `hosts/packages/homelab-tools/package.yml`. One group means one PR, and it must stay AFTER the annotated-pin and homelab-tools rules. NO automerge, because the Pi's updater installs the host binary. ENFORCED: the `node-exporter-` rows of scripts/tests/_renovate_rule_rows.py.",
       "matchPackageNames": [
         "prom/node-exporter",
         "prometheus/node_exporter"

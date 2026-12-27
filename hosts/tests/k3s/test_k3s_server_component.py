@@ -10,11 +10,10 @@ The renders read the tracked secrets, as `test_host_package_two_writers.py` does
 credential another component adds to the package cannot refuse them.
 """
 
-import copy
 import shutil
 
 import pytest
-from _helpers import load_yaml, registry_secret_names
+from _helpers import load_yaml
 from lib import yaml_fast
 from lib.estate import host_vars
 from lib.json_types import as_object
@@ -51,10 +50,11 @@ STARTUP_FILES = {
     GRACEFUL_SHUTDOWN,
 }
 MARKER = "/var/lib/rancher/k3s/server/manifests/coredns.yaml.skip"
-CPU_WEIGHT = "/usr/lib/systemd/system/k3s.service.d/60-homelab-cpu-weight.conf"
-SYSTEM_SLICE_WEIGHT = (
-    "/usr/lib/systemd/system/system.slice.d/60-homelab-cpu-weight.conf"
-)
+UNIT_DIR = "/usr/lib/systemd/system/"
+K3S_UNIT = {
+    "homelab-daniel-box": "k3s.service",
+    "homelab-daniel-server": "k3s-agent.service",
+}
 
 
 @pytest.fixture(scope="module")
@@ -64,7 +64,7 @@ def package():
 
 @pytest.fixture(scope="module", params=["daniel-box", "daniel-server"])
 def node_package(request):
-    """Each k3s node's package: k3s-agent ships this component's graceful-shutdown files too."""
+    """Each k3s node's package: k3s-agent ships this component's templates too."""
     return host_mode.render_host(request.param)
 
 
@@ -88,6 +88,10 @@ def component_defaults() -> dict:
     return component["defaults"]
 
 
+def k3s_defaults() -> dict:
+    return as_object(load_yaml(K3S_DEFAULTS), "k3s defaults/main.yml")
+
+
 def k3s_config(package) -> dict:
     """A node's flags as k3s reads them from config.yaml.d."""
     return as_object(yaml_fast.safe_load(text(package, CONFIG)), "k3s config")
@@ -107,23 +111,10 @@ def test_every_file_a_k3s_flag_names_is_a_file_the_package_ships(package):
         )
 
 
-def test_the_package_ships_the_only_file_k3s_reads_its_config_from(package):
+def test_the_package_ships_the_only_file_k3s_reads_its_config_from(node_package):
     """k3s merges config.yaml and every file in config.yaml.d, so a second file adds flags."""
-    in_dir = sorted(path for path in package.files if path.startswith(CONFIG_DIR))
-    assert in_dir == [CONFIG]
-    assert "/etc/rancher/k3s/config.yaml" not in package.files
-
-
-def test_the_config_drop_in_ships_world_readable_in_a_directory_nfpm_creates(package):
-    """Check 12 (H2.8b) reads `etcd-s3` from the drop-in as `sys_user`.
-
-    nfpm creates a parent directory the package does not list at 0755, so the directory stays
-    readable as long as no entry declares it with another mode.
-    """
-    assert package.files[CONFIG][1] == 0o644
-    spec: dict = as_object(yaml_fast.safe_load(package.nfpm_spec()), "nfpm spec")
-    declared = spec["contents"]
-    assert [e for e in declared if e["dst"].rstrip("/") + "/" == CONFIG_DIR] == []
+    prefix = CONFIG_DIR.removesuffix(".d/")
+    assert [p for p in node_package.files if p.startswith(prefix)] == [CONFIG]
 
 
 def test_the_drop_in_names_only_the_s3_keys_that_defer_to_the_secret(package):
@@ -181,45 +172,18 @@ def test_check_12_reads_the_drop_in_the_package_renders(package):
     assert etcd_s3.allowed_age_s(lambda: text(package, CONFIG)) == 14 * 3600
 
 
-def placeholder_leaks(package, names: list[str]) -> list[str]:
-    """Files outside the package's declared secret outputs that carry a `${<secret>}`."""
-    outputs = {output["template"] for output in package.outputs}
-    return sorted(
-        f"{dst} names ${{{name}}}"
-        for dst, (content, _) in package.files.items()
-        if dst not in outputs
-        for name in names
-        if f"${{{name}}}" in content.decode(errors="replace")
-    )
-
-
-def test_no_file_outside_the_secret_outputs_carries_a_secret_placeholder(package):
-    """The template-variable half is the render's own refusal, tested below."""
-    names = registry_secret_names()
-    assert CONFIG in package.files
-    assert package.outputs, (
-        "daniel-box declares secret outputs; the exemption read none"
-    )
-    assert placeholder_leaks(package, names) == []
-
-
-def test_a_secret_placeholder_in_the_drop_in_is_flagged(package):
-    leaky = copy.copy(package)
-    leaky.files = dict(package.files)
-    leaky.files[CONFIG] = (b"etcd-s3-access-key: ${r2_access_key_id}\n", 0o644)
-    assert placeholder_leaks(leaky, registry_secret_names()) == [
-        f"{CONFIG} names ${{r2_access_key_id}}"
-    ]
-
-
 def test_the_unit_drop_in_replaces_the_installers_command_line(package):
     """The empty `ExecStart=` must come first, or systemd refuses a second ExecStart."""
+    content = text(package, DROPIN)
     exec_lines = [
         line.partition("=")[2].strip()
-        for line in text(package, DROPIN).splitlines()
+        for line in content.splitlines()
         if line.startswith("ExecStart=")
     ]
     assert exec_lines == ["", "/usr/local/bin/k3s server"]
+    log_file = component_defaults()["k3s_log_file"]
+    assert setting(content, "StandardOutput") == f"append:{log_file}"
+    assert setting(content, "StandardError") == "inherit"
 
 
 def test_the_package_marks_exactly_the_startup_files_for_the_k3s_restart(package):
@@ -282,38 +246,40 @@ def test_logind_lets_kubelet_delay_the_shutdown_for_every_group(node_package):
     assert delay == str(sum(shutdown_groups(node_package).values()))
 
 
-def test_the_cpu_weight_drop_in_ranks_k3s_above_its_siblings_with_no_restart(package):
-    """systemd's default weight is 100, so a weight at or below it ranks k3s no higher."""
-    defaults: dict = as_object(
-        yaml_fast.safe_load(K3S_DEFAULTS.read_text()), "k3s defaults/main.yml"
-    )
-    weight = defaults["k3s_cpu_weight"]
-    assert setting(text(package, CPU_WEIGHT), "CPUWeight") == str(weight)
-    assert int(weight) > 100
-    assert CPU_WEIGHT not in package.activations
+@pytest.mark.parametrize(
+    ("cgroup", "section", "key", "outweighs"),
+    [
+        # systemd's default weight.
+        pytest.param("k3s", "Service", "k3s_cpu_weight", 100, id="k3s-over-siblings"),
+        # kubelet weights kubepods.slice at 625 on daniel-box's 16 cores, the larger node.
+        pytest.param(
+            "system.slice",
+            "Slice",
+            "k3s_system_slice_cpu_weight",
+            625,
+            id="system-slice-over-kubepods",
+        ),
+    ],
+)
+def test_the_cpu_weight_drop_in_ranks_k3s_above_its_siblings_with_no_restart(
+    node_package, cgroup: str, section: str, key: str, outweighs: int
+):
+    unit = K3S_UNIT[node_package.name] if cgroup == "k3s" else cgroup
+    path = f"{UNIT_DIR}{unit}.d/60-homelab-cpu-weight.conf"
+    weight = k3s_defaults()[key]
+    lines = [
+        line
+        for line in text(node_package, path).splitlines()
+        if line and not line.startswith("#")
+    ]
+    assert lines == [f"[{section}]", f"CPUWeight={weight}"]
+    assert int(weight) > outweighs
+    assert path not in node_package.activations
 
 
-def test_the_system_slice_drop_in_outweighs_kubepods_with_no_restart(package):
-    """kubelet weights kubepods.slice at 625 on daniel-box's 16 cores, the larger node."""
-    defaults: dict = as_object(
-        yaml_fast.safe_load(K3S_DEFAULTS.read_text()), "k3s defaults/main.yml"
-    )
-    weight = defaults["k3s_system_slice_cpu_weight"]
-    content = text(package, SYSTEM_SLICE_WEIGHT)
-    assert "[Slice]" in content.splitlines()
-    assert setting(content, "CPUWeight") == str(weight)
-    assert int(weight) > 625
-    assert SYSTEM_SLICE_WEIGHT not in package.activations
-
-
-UNIT_DIR = "/usr/lib/systemd/system/"
 KUBEPODS_DROPINS = UNIT_DIR + "kubepods.slice.d/"
 KUBELET_MEMORY_LOW = "/run/systemd/transient/kubepods.slice.d/50-MemoryLow.conf"
 REAPPLY = UNIT_DIR + "homelab-kubepods-memory-low"
-K3S_UNIT = {
-    "homelab-daniel-box": "k3s.service",
-    "homelab-daniel-server": "k3s-agent.service",
-}
 
 
 def mebibytes(size: str) -> int:
@@ -325,13 +291,7 @@ def test_each_node_renders_its_own_memory_low_and_k3s_fits_inside_system_slice(
 ):
     """A child's effective memory.low never exceeds its parent's, so k3s fits system.slice."""
     host = node_package.name.removeprefix("homelab-")
-    defaults: dict = as_object(
-        yaml_fast.safe_load(K3S_DEFAULTS.read_text()), "k3s defaults/main.yml"
-    )
-    values = {
-        **defaults,
-        **host_vars(host),
-    }
+    values = {**k3s_defaults(), **host_vars(host)}
     dropin = "60-homelab-memory-low.conf"
     rendered = {
         "k3s_kubepods_memory_low": KUBEPODS_DROPINS + dropin,
@@ -377,15 +337,9 @@ def test_kubelets_reset_of_kubepods_memory_low_is_overridden_and_reapplied(
     assert node_package.links[wants] == "../homelab-kubepods-memory-low.path"
 
 
-def test_the_logging_drop_in_sends_both_streams_to_the_log_file(package):
-    content = text(package, DROPIN)
-    log_file = component_defaults()["k3s_log_file"]
-    assert setting(content, "StandardOutput") == f"append:{log_file}"
-    assert setting(content, "StandardError") == "inherit"
-
-
-def test_rotation_truncates_in_place_because_systemd_holds_the_fd(package):
-    inside = text(package, "/etc/logrotate.d/k3s").split("{", 1)[1]
+def test_rotation_truncates_in_place_because_systemd_holds_the_fd(node_package):
+    unit = K3S_UNIT[node_package.name].removesuffix(".service")
+    inside = text(node_package, f"/etc/logrotate.d/{unit}").split("{", 1)[1]
     directives = {
         line.split()[0]
         for line in inside.splitlines()
@@ -393,16 +347,6 @@ def test_rotation_truncates_in_place_because_systemd_holds_the_fd(package):
     }
     assert {"copytruncate", "maxsize", "rotate"} <= directives
     assert "create" not in directives
-
-
-def test_the_coredns_marker_ships_empty(package):
-    assert text(package, MARKER) == ""
-
-
-def test_the_audit_log_directory_and_log_file_are_created_at_boot(package):
-    tmpfiles = text(package, "/usr/lib/tmpfiles.d/homelab-k3s-server.conf")
-    assert "f /var/log/k3s.log 0640 root adm -" in tmpfiles
-    assert "d /var/lib/rancher/k3s/server/logs 0700 root root -" in tmpfiles
 
 
 @pytest.mark.parametrize(

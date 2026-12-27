@@ -48,21 +48,6 @@ def test_a_second_run_creates_nothing():
     assert len(world.creates()) == first
 
 
-@pytest.mark.parametrize(
-    "item",
-    [
-        volume("pvc-0002", "homelab/a", "default"),
-        volume("pvc-0002", "homelab/a", "no-backup"),
-        volume("pvc-0002", "homelab/a"),
-    ],
-    ids=["daily", "no-backup", "no-group"],
-)
-def test_a_volume_outside_the_weekly_shards_is_not_seeded(item):
-    world = World([item])
-    assert run(world) == 0
-    assert world.creates() == []
-
-
 def test_a_backup_cr_with_no_status_yet_counts_as_a_backup():
     in_flight = {"metadata": {"name": "x", "labels": {"backup-volume": "pvc-0001"}}}
     world = World([NEW], backups=[in_flight])

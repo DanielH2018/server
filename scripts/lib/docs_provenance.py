@@ -31,7 +31,7 @@ from lib.git import git
 from lib.repo_paths import REPO
 
 _DO_NOT_EDIT = (
-    '!!! warning "Generated file — do not edit"\n'
+    '??? note "Generated page: how to change it"\n'
     "    This page is rendered from this repository by `{source}`. Hand edits are\n"
     "    overwritten by the next run, and a prek hook rejects them at commit time.\n"
     "    To change what appears here, change the generator or the source it reads.\n"

@@ -2,53 +2,20 @@
 
 Registered as a plugin from `addopts` in pyproject.toml, beside `leakguard` and `xdist_width`.
 The tests import `shared_value`, `placeholder_renderer` and `sharing_placeholder_renders`
-from here by bare name, because `tests` is on `pythonpath`.
-
-## Why
-
-`--dist loadscope` keeps a module on one worker, so a module-scoped fixture that renders the
-fleet runs once per module. Several modules render the same fleet, 10 to 16 seconds each:
-the standalone-map, secret-checks-tree, restart, string-values and secrets-tree tests, and the
-collision census through `homelab_render.cluster`. The render is a pure function of the tree,
-and the tree does not change during a run.
-
-## What is shared
-
-`render_placeholders(tags, keys)` with its default host, roles and image contexts. The first
-worker to need a render takes an exclusive `flock`, renders, and pickles the result to a
-temporary name. `os.replace` then publishes it under its final name, which is the completion
-marker, so a reader never sees a partial file. The others wait on the lock and unpickle the
-file. Each call unpickles afresh and returns its own copy: a test edits a render in place, and
-no two tests may see each other's edit.
-
-The key is the tags and the keys the caller passed. A call with any other argument bypasses
-the cache and renders directly, since another host, roles tree or contexts function changes
-the output.
+from here by bare name, because `tests` is on `pythonpath`. One render costs 7 to 16 seconds and
+several modules read each: the fleet's, the k8s tree's (`_k8s_render.SHARE_KEY`) and the published
+tags' (`_published_render.SHARE_KEY`).
 
 ## Lifetime
 
 The cache is per run. The controller reserves the run id at `pytest_configure` and deletes the
 run directory then and again at `pytest_sessionfinish`. The first delete clears a directory
 left by an earlier run that reused a `--testrunuid`. The second runs after xdist has shut its
-workers down, so no worker is still reading. A run killed before that leaves its directory in
-the temporary directory, where nothing reads it: the next run has a new id.
+workers down, so no worker is still reading.
 
 Without xdist there is no run id, and `shared_value` keeps the pickled value in the process
 instead. No cache survives between runs, and nothing hashes the tree, because a stale cache
 would let a test pass while checking nothing.
-
-## The k8s render
-
-`_k8s_render.rendered_docs()` stores its render here too, under `_k8s_render.SHARE_KEY`, so
-one worker renders the k8s tree and the rest unpickle it in about 0.01s. A test that drives
-production code which renders every role itself, such as the health probe's resolver, runs it
-inside `_k8s_render.sharing_tag_renders`, and that code then reads the same render.
-
-## The published render
-
-`_published_render.published_files()` stores the placeholder render of the published tags
-under `_published_render.SHARE_KEY`: the files `homelab_render.cluster` writes. The chained
-timeout's test, the landers' deadline test and the Job census read it.
 
 ## A reader that changes the k8s render
 
@@ -61,24 +28,10 @@ the next module reads an unchanged copy.
 DECIDED: the check runs once per module, not once per test, because a per-test comparison would
 add about a minute of CPU time to the suite only to name one test instead of its module.
 
-A module runs whole on one worker, under `--dist loadscope` and under pytest-randomly's shuffle.
-
-## Who builds the renders
-
-`pytest_collection_finish` builds the k8s render when a collected module imported
-`_k8s_render`, the published render when one imported `_published_render`, and the fleet
-render when a collected module is a consumer. Every worker runs it, and `build_each` hands
-each render to the first worker free to take it. On a leg that reads several, each renders on
-its own worker, so the workers wait about the longest render rather than each in turn (#7710).
-
-The census rows' slices (`_row_table.Sharing.builds`) join the same queue after the renders, so
-a worker with no render to take judges a share of the census meanwhile. `spread` runs
-`build_each` and returns every value, which is how each worker then reads the slices.
-
 ## Who pays for the render
 
-No module's weight carries a shared render or the census pass; `pytest_shard.py` packs both per
-shard.
+`pytest_collection_finish` builds each render some collected module reads, before the first test,
+and no module's weight carries one; `pytest_shard.py` packs them per shard.
 
 DECIDED: the census pass leaves `--durations` too, because the `test_census_rows_test_*.py`
 files share it, and charging it to the first one to run gives each file a weight that varies.

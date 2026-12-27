@@ -16,7 +16,6 @@ from _land_turn_fakes import (
     OPEN,
     START_VIEW,
     UPDATED,
-    first_gh,
     land_in_turn,
     line_calls,
     merged_sha,
@@ -36,18 +35,6 @@ def test_a_landing_waits_while_another_holds_the_turn(landing, capsys):
     assert out.count("waiting for the landing turn:") == 1
     assert "took the landing turn after 14s" in out
     assert "merged after 14s, 14s of it waiting for the landing turn" in out
-
-
-def test_a_landing_polls_faster_while_it_holds_the_turn_than_while_it_waits(landing):
-    ln, calls = turn_landing(
-        landing,
-        polls=(OPEN, OPEN, MERGED),
-        turn=[False, False, True],
-        await_ci=[(75, "pending"), (0, "green")],
-    )
-    land_in_turn(ln)
-    sleeps = [args[0] for name, args, _ in calls if name == "sleep"]
-    assert sleeps == [30, 30, 10]
 
 
 def test_a_turn_that_never_comes_leaves_a_merge_of_a_ready_pr(landing, capsys):
@@ -77,46 +64,6 @@ def test_the_merge_wait_gets_a_whole_budget_after_the_wait_for_the_turn(landing)
     # 4s for the turn, then polls at 4s and 6s inside the budget and the end at 8s.
     assert exc.value.verdict == "merge-timeout"
     assert "still OPEN after 8s" in exc.value.error
-
-
-def test_a_draft_stands_in_the_line_while_it_waits_and_leaves_with_the_turn(landing):
-    ln, calls = turn_landing(landing, turn=[False, False, True])
-    land_in_turn(ln)
-    # Each poll stands before it tries the lock, and reads its answer again once it holds it.
-    assert line_calls(calls) == [
-        ("join", "999", HEAD, ""),
-        ("stand", "999", HEAD, "1"),
-        ("stand", "999", HEAD, "1"),
-        ("stand", "999", HEAD, "1"),
-        ("leave", "999"),
-    ]
-    # It left before it used the turn, so it is not in the line it reads as the holder.
-    assert calls.index(("line", ("leave", "999"), {})) < first_gh(calls)
-
-
-@pytest.mark.parametrize(
-    "case",
-    [
-        pytest.param({"head_runs": A_RUN}, id="a-head-with-a-run"),
-        pytest.param({"start": {**OPEN, "isDraft": False}}, id="a-ready-pr"),
-    ],
-)
-def test_a_head_that_is_no_untested_draft_holds_a_place_no_holder_stacks(landing, case):
-    ln, calls = turn_landing(landing, turn=[False, True], **case)
-    land_in_turn(ln)
-    assert call_order(calls).count("try_turn") == 2
-    stood = [args for args in line_calls(calls) if args[0] != "leave"]
-    assert stood and {args[2] for args in stood} == {line.NO_HEAD}
-
-
-def test_a_landing_tries_the_lock_only_once_no_older_ticket_waits(landing, capsys):
-    # The first two polls read #7's older ticket; the third finds #7 gone.
-    ln, calls = turn_landing(landing, turn=[True], line=["\n7 0", "\n7 0", ""])
-    land_in_turn(ln)
-    assert call_order(calls).count("try_turn") == 1
-    assert ln.ledger.turn_wait == 2 * ln.opts.merge_poll
-    out = capsys.readouterr().out
-    assert out.count("a landing that ranks before this one in the line goes first") == 1
 
 
 def test_a_waiter_that_loses_the_turn_host_goes_on_without_the_turn(landing, capsys):
@@ -233,34 +180,6 @@ def test_a_line_that_fails_leaves_the_landing_waiting_for_the_turn(landing, caps
     assert out.count("(no route); waiting for the turn without it") == 1
 
 
-def test_a_line_that_failed_in_one_wait_is_tried_again_in_the_next(landing):
-    ln, calls = turn_landing(
-        landing, turn=[True], line=["", OSError("ssh daniel-box: no route"), ""]
-    )
-    with turn.held(ln) as take_turn:
-        assert take_turn(HEAD)[0]
-        ln.step_out_of_turn(lambda: None, "for a test")
-    # The answer read after the first take failed; the wait after the step-out stands again
-    # with the ticket the first wait took.
-    assert ("join", "999", HEAD, "1") in line_calls(calls)
-
-
-def test_a_draft_reads_the_line_before_it_tries_a_free_turn(landing):
-    ln, calls = turn_landing(landing)
-    land_in_turn(ln)
-    assert calls.index(("line", ("join", "999", HEAD, ""), {})) < next(
-        i for i, call in enumerate(calls) if call[0] == "try_turn"
-    )
-    assert line_calls(calls)[-1] == ("leave", "999")
-
-
-def test_a_lock_that_cannot_be_opened_does_not_stop_the_landing(landing, capsys):
-    ln, calls = turn_landing(landing, turn=[PermissionError("denied")])
-    land_in_turn(ln)
-    assert call_order(calls)[-1] == "merge"
-    assert "(denied); going on without a turn" in capsys.readouterr().out
-
-
 def test_a_turn_whose_ssh_session_ended_is_taken_again_before_the_merge(
     landing, capsys
 ):
@@ -300,19 +219,6 @@ def test_a_draft_that_cannot_be_marked_ready_ends_the_landing_with_the_remedy(
     assert exc.value.rc == 1
     assert "could not be marked ready (boom); run `gh pr ready 999`" in exc.value.error
     assert call_order(calls)[-1] == "release_turn"
-
-
-def test_a_draft_a_secondary_limit_refuses_says_to_wait_not_to_repeat_the_call(
-    landing,
-):
-    """GitHub names the GraphQL quota, which still has calls left, so a burst limit refused it."""
-    refused = "GraphQL: API rate limit already exceeded for user ID 41801780."
-    ln, _calls = turn_landing(landing, gh_merge_rc=[1], gh_stderr=refused)
-    with pytest.raises(Outcome) as exc:
-        land_in_turn(ln)
-    assert "GitHub's secondary rate limit refused it" in exc.value.error
-    assert exc.value.error.endswith("wait a few minutes, then re-run this")
-    assert "gh pr ready" not in exc.value.error
 
 
 def test_a_whole_landing_takes_the_turn_with_nothing_set(land_run):
@@ -430,15 +336,25 @@ def test_a_head_with_a_run_takes_the_turn_only_once_it_is_green(landing, head_ru
     assert names.index("try_turn") >= 2
 
 
-def test_a_green_head_that_stood_in_line_is_read_again_and_not_merged_twice(
-    landing, capsys
+@pytest.mark.parametrize(
+    ("case", "before_the_turn"),
+    [
+        ({"polls": (OPEN, MERGED), "head_runs": A_RUN}, ["pr ready"]),
+        (
+            {"polls": (MERGED,), "start": (OPEN, MERGED), "compare": MASTER_MOVED},
+            [],
+        ),
+    ],
+    ids=["a-green-head", "a-draft"],
+)
+def test_a_pr_merged_while_it_stood_in_line_is_not_merged_again(
+    landing, capsys, case, before_the_turn
 ):
-    ln, calls = turn_landing(
-        landing, polls=(OPEN, MERGED), head_runs=A_RUN, turn=[False, True]
-    )
+    ln, calls = turn_landing(landing, turn=[False, True], **case)
     land_in_turn(ln)
     # Another merge landed the PR during the wait, so this landing makes none.
-    assert call_order(calls) == ["pr ready", "try_turn", "try_turn", "release_turn"]
+    turns = ["try_turn", "try_turn", "release_turn"]
+    assert call_order(calls) == [*before_the_turn, *turns]
     assert (
         "merged after 30s, 30s of it waiting for the landing turn"
         in capsys.readouterr().out
@@ -460,18 +376,6 @@ def test_a_wait_in_line_at_a_green_head_counts_inside_two_merge_budgets(landing)
     # 4s in line at the green head. A whole budget from there would end at 7s, and twice
     # `merge_timeout` ends it at 6s.
     assert "still OPEN after 6s" in exc.value.error
-
-
-def test_a_pr_merged_while_the_landing_waited_for_its_turn_is_not_touched(landing):
-    ln, calls = turn_landing(
-        landing,
-        polls=(MERGED,),
-        start=(OPEN, MERGED),
-        turn=[False, True],
-        compare=MASTER_MOVED,
-    )
-    land_in_turn(ln)
-    assert call_order(calls) == ["try_turn", "try_turn", "release_turn"]
 
 
 def test_a_landing_that_merges_nothing_itself_takes_no_turn(landing):

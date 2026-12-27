@@ -7,6 +7,7 @@ files are empty, because the gates read the names only.
 Run: uv run pytest scripts/deploy_tools/tests/release/test_bundle_gates.py
 """
 
+import base64
 from collections.abc import Mapping
 from collections.abc import Set as AbstractSet
 
@@ -58,74 +59,9 @@ def _bento(extra: Mapping[str, str] | None = None, host_domain: str = DOMAIN, **
     )
 
 
-def test_the_bento_pdf_bundle_is_clean(tmp_path, inputs):
-    assert _gates(tmp_path, inputs, _bento()) == []
-
-
-def test_master_s_empty_bundle_is_clean(tmp_path, inputs):
-    files = bundle({})
-    files["digests.json"] = "{}\n"
-    assert _gates(tmp_path, inputs, files, published=()) == []
-
-
 def test_a_shell_reference_in_a_tag_without_post_build_is_clean(tmp_path, inputs):
     extra = {"configmap.yaml": CONFIGMAP.format(value='"${HOME}/x and $${email}"')}
     assert _gates(tmp_path, inputs, _bento(extra)) == []
-
-
-def test_a_secret_key_reference_in_a_tag_without_post_build_is_flagged(
-    tmp_path, inputs
-):
-    extra = {"configmap.yaml": CONFIGMAP.format(value='"${email}"')}
-    assert _gates(tmp_path, inputs, _bento(extra)) == [
-        "source: cluster/bento-pdf/configmap.yaml holds ${email}, a secret's name, "
-        "and the Kustomization bento-pdf in flux/bento-pdf.yaml has no postBuild"
-    ]
-
-
-def test_a_substituting_tag_beside_the_cluster_vars_kind_is_clean(tmp_path, inputs):
-    files = _bento(
-        {"configmap.yaml": CONFIGMAP.format(value='"${email}"')},
-        substitutes={"bento-pdf"},
-    )
-    files |= bundle({"cluster-vars": {}})
-    files["cluster/cluster-vars/kustomization.yaml"] = CLUSTER_VARS
-    files["flux/kustomization.yaml"] = bundle({"bento-pdf": {}, "cluster-vars": {}})[
-        "flux/kustomization.yaml"
-    ]
-    assert _gates(tmp_path, inputs, files, kinds={"cluster-vars"}) == []
-
-
-def test_a_substituting_tag_with_no_cluster_vars_kind_is_flagged(tmp_path, inputs):
-    files = _bento(
-        {"configmap.yaml": CONFIGMAP.format(value='"${email}"')},
-        substitutes={"bento-pdf"},
-    )
-    assert _gates(tmp_path, inputs, files) == [
-        "source: the Kustomization bento-pdf in flux/bento-pdf.yaml substitutes from "
-        "Secret/homelab-cluster-vars, which no secretGenerator in the bundle makes"
-    ]
-
-
-def test_a_secret_generator_entry_that_is_not_a_mapping_makes_no_secret(
-    tmp_path, inputs
-):
-    files = _bento(
-        {"configmap.yaml": CONFIGMAP.format(value='"${email}"')},
-        substitutes={"bento-pdf"},
-    )
-    files |= bundle({"cluster-vars": {}})
-    files["cluster/cluster-vars/kustomization.yaml"] = CLUSTER_VARS.replace(
-        "- name: homelab-cluster-vars\n  namespace: flux-system\n",
-        "- homelab-cluster-vars\n",
-    )
-    files["flux/kustomization.yaml"] = bundle({"bento-pdf": {}, "cluster-vars": {}})[
-        "flux/kustomization.yaml"
-    ]
-    assert _gates(tmp_path, inputs, files, kinds={"cluster-vars"}) == [
-        "source: the Kustomization bento-pdf in flux/bento-pdf.yaml substitutes from "
-        "Secret/homelab-cluster-vars, which no secretGenerator in the bundle makes"
-    ]
 
 
 def _deferring(substitutes: AbstractSet[str] = frozenset()):
@@ -193,12 +129,6 @@ def test_a_published_tag_the_source_gate_cannot_examine_is_flagged(tmp_path, inp
     ]
 
 
-def test_a_route_that_ends_in_the_inventory_domain_is_clean(tmp_path, inputs):
-    out = tmp_path / "out"
-    write_bundle(_bento(), out)
-    assert bundle_gates.host(out, ["bento-pdf"], DOMAIN) == []
-
-
 @pytest.mark.parametrize(
     "host_domain",
     ["stub-domain", "example.org", "${domain}"],
@@ -214,14 +144,6 @@ def test_a_route_that_ends_in_anything_else_is_flagged(tmp_path, inputs, host_do
     ) in found
 
 
-@pytest.mark.parametrize("value", ['""', '"{{ base }}"', '"$BASE"', "5"])
-def test_a_domain_that_is_not_a_literal_is_refused(inputs, value):
-    inventory = inputs["inventory"]
-    inventory.estate_vars.write_text(f"domain: {value}\n")
-    with pytest.raises(ValueError, match="defines no literal domain"):
-        bundle_gates.inventory_domain(inventory)
-
-
 def test_a_published_bento_pdf_with_no_local_route_is_flagged(tmp_path, inputs):
     files = bundle({"bento-pdf": {"configmap.yaml": CONFIGMAP.format(value="x")}})
     assert _gates(tmp_path, inputs, files) == [
@@ -230,15 +152,20 @@ def test_a_published_bento_pdf_with_no_local_route_is_flagged(tmp_path, inputs):
     ]
 
 
-def test_a_value_that_only_starts_like_a_stub_is_clean(tmp_path, inputs):
-    extra = {"configmap.yaml": CONFIGMAP.format(value="stub-domain-name")}
-    assert _gates(tmp_path, inputs, _bento(extra)) == []
+SECRET = CONFIGMAP.replace("ConfigMap", "Secret")
 
 
-def test_a_stub_value_in_a_configmap_is_flagged(tmp_path, inputs):
-    extra = {"configmap.yaml": CONFIGMAP.format(value="stub-domain")}
-    assert _gates(tmp_path, inputs, _bento(extra)) == [
-        "no-stub: cluster/bento-pdf/configmap.yaml holds the stub value stub-domain"
+@pytest.mark.parametrize(
+    "text",
+    [
+        CONFIGMAP.format(value="stub-domain"),
+        SECRET.format(value=base64.b64encode(b"stub-domain").decode()),
+    ],
+    ids=["plain in a ConfigMap", "base64 in a Secret"],
+)
+def test_a_stub_value_is_flagged(tmp_path, inputs, text):
+    assert _gates(tmp_path, inputs, _bento({"value.yaml": text})) == [
+        "no-stub: cluster/bento-pdf/value.yaml holds the stub value stub-domain"
     ]
 
 

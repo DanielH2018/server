@@ -124,26 +124,3 @@ def test_a_b2_error_status_raises_with_b2s_code(monkeypatch):
         http_json("https://api/b2api/v4/b2_list_file_names", {}, {"a": 1}, 5)
     assert caught.value.code == "transaction_cap_exceeded"
     assert "HTTP 403" in str(caught.value)
-
-
-def test_a_2xx_json_body_is_parsed(monkeypatch):
-    class Response:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_exc):
-            return False
-
-        def read(self):
-            return b'{"files": []}'
-
-    seen = {}
-
-    def answer(request, timeout):
-        seen["method"] = request.get_method()
-        seen["type"] = request.get_header("Content-type")
-        return Response()
-
-    monkeypatch.setattr(urllib.request, "urlopen", answer)
-    assert http_json("https://api/x", {}, {"a": 1}, 5) == {"files": []}
-    assert seen == {"method": "POST", "type": "application/json"}

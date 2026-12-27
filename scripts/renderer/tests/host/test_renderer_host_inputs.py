@@ -10,7 +10,6 @@ import opens its tracked `.py` rather than an untracked `.pyc`.
 Run: uv run pytest scripts/renderer/tests/host/test_renderer_host_inputs.py
 """
 
-import ast
 import json
 import os
 import sys
@@ -22,7 +21,6 @@ import pytest
 from lib.git import git
 from lib.proc_testing import run
 from lib.repo_paths import REPO, SCRIPTS
-from renderer.renderer_lib import host_inputs
 from renderer.renderer_lib.host_inputs import HOST_INPUTS
 from renderer.renderer_lib.host_sources import SHARED_FILES
 
@@ -94,10 +92,6 @@ def test_every_tracked_file_a_host_render_opens_is_under_a_member_is_clean(
     )
 
 
-def test_the_render_opened_the_pi_package_spec(render):
-    assert PI_SPEC in _in_repo(render["opened"])
-
-
 def test_a_read_under_no_member_is_flagged(render, tracked):
     without_hosts = [m for m in HOST_INPUTS if m != "hosts/"]
 
@@ -123,11 +117,3 @@ def test_host_inputs_names_the_secrets_and_covers_every_shared_file():
         if path not in HOST_INPUTS and not path.startswith(directories)
     }
     assert uncovered == set()
-
-
-def test_host_inputs_module_imports_nothing():
-    # The landing reads the constant; an import here would load into every landing.
-    tree = ast.parse(Path(host_inputs.__file__).read_text())
-    assert not [
-        n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))
-    ]

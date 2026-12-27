@@ -27,19 +27,20 @@ reads as `/app/config` (`k8s/roles/homepage/builder.py:deployment`):
   `services.yaml` is the tile list; edit it here and nowhere else.
 - **`custom.js` reloads a tab the operator returns to after one calendar refetch.** The
   calendar widget merges each refetch into its state and drops nothing until a reload, so a
-  long-open tab shows a checked-off or rescheduled task on its old day too. Flux substitutes
-  `${…}` in this Secret, so the script holds no dollar-brace. ENFORCED by
-  `tests/services/homepage/test_homepage_reload_on_return.py`.
+  long-open tab shows a checked-off or rescheduled task on its old day too. ENFORCED by
+  `tests/services/homepage/test_homepage_reload_on_return.py`. Flux substitutes `${…}` in this
+  Secret, so the script holds no dollar-brace, and the renderer refuses one
+  (`scripts/renderer/renderer_lib/secret_checks.py:NO_BARE_DOLLAR_BRACE`).
 - **`custom.js` fires a `focus` event every 5 minutes, which refreshes every widget.** Eight
-  tiles and the weather have no timer of their own. Keep the weather's `cache:` in
-  `widgets.yaml.j2` below that interval. ENFORCED by
-  `tests/services/homepage/test_homepage_refreshes_widgets.py`.
+  tiles and the weather have no timer of their own. ENFORCED by
+  `tests/services/homepage/test_homepage_refreshes_widgets.py`. Keep the weather's `cache:` in
+  `widgets.yaml.j2` below that interval.
 - **`custom.js` opens each link on its `.local.` name while the browser is on the LAN.** Keep
   every `href` public. The script switches a link once Jellyfin's `/health` answers on the LAN
-  name, so every link stays public while Jellyfin is down. A service that works only on its
+  name, so every link stays public while Jellyfin is down. ENFORCED by
+  `tests/services/homepage/test_homepage_prefers_lan_links.py`. A service that works only on its
   public name goes in the script's `PUBLIC_ONLY`. Quicklaunch opens the configured `href`, so
-  its links stay public. ENFORCED by
-  `tests/services/homepage/test_homepage_prefers_lan_links.py`.
+  its links stay public.
 - **`custom.js` sends a signed-out tab to the sign-in page once.** A failed request prompts a
   probe of `/api/healthcheck`, and only Authelia's redirect or 401 to that probe counts. A
   widget's own 401 and an outage leave the page alone. ENFORCED by
@@ -52,7 +53,7 @@ pod start, so a live edit is lost at the next restart.
 
 The container runs on a read-only root. It writes only to the `/app/config` emptyDir (its
 config skeleton and `logs/homepage.log`) and the `/tmp` emptyDir. A path it starts writing
-goes into `HOMEPAGE_WRITABLE_PATHS` in `tests/k8s/rendered_properties/_read_only_path_property_rows.py`.
+goes into `WRITABLE_PATHS` in `tests/k8s/rendered_properties/_read_only_path_property_rows.py`.
 
 ## A config edit alone triggers these: a credential in `key:`, `ingress: false`, `homepage_widget: true`, group names
 
@@ -64,8 +65,9 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
   URL on any non-2xx. ENFORCED by
   `tests/services/homepage/test_homepage_widget_urls_carry_no_credentials.py`.
 - **Keep `ingress: false` in `kubernetes.yaml.j2`.** An omitted key lists every Ingress in
-  the cluster on each page load, and `k8s/roles/homepage/builder.py:rbac` grants no such read. ENFORCED with the
-  grant by `tests/k8s/rbac/test_k8s_manifests_rbac.py`.
+  the cluster on each page load, and `k8s/roles/homepage/builder.py:rbac` grants no such read.
+  `tests/k8s/rbac/test_k8s_manifests_rbac.py::test_homepage_cluster_identity_stays_read_only`
+  holds the grant to reads.
 - **A widget dialling a ClusterIP needs `homepage_widget: true` on the target's entry**, which
   adds homepage to the target's fence and builds the URL
   (`scripts/renderer/template_filters/homepage_tiles.py`). ENFORCED by
@@ -82,24 +84,23 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
 
 - **Rename a block's heading in `custom.css.j2`, never in config.** The CSS matches tiles by
   `href` and blocks by position, so a block's index must agree with that widget's `fields:`
-  order. ENFORCED by `tests/services/homepage/test_homepage_block_label_overrides.py`.
+  order.
 - **A filter added to Karma's `filters.default` goes into the Karma tile's requests in the
   same change.** Karma's API ignores the config's default
   (`tests/services/homepage/test_homepage_karma_tile.py::test_each_tile_request_sends_karmas_default_filters`).
 - **The Longhorn widget's `url` goes in `providers.longhorn.url` in
   `templates/config/settings.yaml.j2`.** A `url:` in `widgets.yaml.j2` is ignored and the tile
-  renders empty. ENFORCED by `tests/services/homepage/test_homepage_longhorn_widget_url.py`.
+  renders empty.
 
 ## Two copies: one browser stays on one copy, and neither node is required
 
 - **Each route carries a sticky cookie.** `/api/hash` includes the pod's start time, and the page
   reloads whenever the hash changes, so a browser that alternates between the copies keeps
-  reloading. ENFORCED by the `homepage-routes-keep-a-browser-on-one-copy` row of
-  `tests/k8s/rendered_properties/_edge_property_rows.py`.
+  reloading.
 - **Both nodes are preferences** (`k8s/roles/homepage/builder.py:placement`). A copy starts on
   daniel-box while daniel-server or daniel-pi5 is down, so a rollout never waits for the Pi. It
   stays on daniel-box until the next rollout. ENFORCED by the `no-pod-requires-daniel-pi5` row of
-  the same file.
+  `tests/k8s/rendered_properties/_edge_property_rows.py`.
 
 ## The tile list is curated, and the server renders `/` from the config on every load
 

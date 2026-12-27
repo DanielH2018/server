@@ -1,11 +1,11 @@
-# Longhorn Disaster Recovery — restore from B2 (and R2)
+# Longhorn Disaster Recovery
 
 Recover the cluster's PVC state when **daniel-box is gone** (dead disk, lost host,
-total-loss event). The backupstore lives off-site in B2 under
-`s3://daniel-server-kopia@us-east-005/longhorn` (the bucket kept its name from the retired
-kopia setup), and every credential needed to reach it is
-in SOPS — which remains DR-closed (age host keys backed up out-of-band +
-an off-box recovery recipient), so the capability survives a total loss.
+total-loss event). Every backed-up volume has one off-site copy. A small daily set is in
+Cloudflare R2, and the rest are backed up weekly to Backblaze B2, under
+`s3://daniel-server-kopia@us-east-005/longhorn`. The credentials for both are encrypted in this
+repo. The age keys that decrypt them have copies off the hosts, so a restore still works after
+every host is lost.
 
 **If daniel-server survives, do not start here.** Its disk holds a copy of the volumes, usually
 newer than the backup, and some volumes have no backup at all. Follow
@@ -18,12 +18,12 @@ claim on a healthy cluster* instead of the total-loss procedure.
 
 ## Two targets: B2 is the default, R2 holds the crown jewels
 
-Since 2026-08-15 (`5ef0dc8e`) there are **two** backup targets, and a restore has to know
+There are **two** backup targets, and a restore has to know
 which one holds the volume it wants. Routing is per-volume, via `spec.backupTargetName`:
 
 | Target | Longhorn name | Holds | Credential Secret | Rendered from |
 |---|---|---|---|---|
-| Backblaze B2 | `default` | everything not listed below (weekly, weekday-sharded since 2026-08-16) | `longhorn-b2` | `longhorn_b2_key_id` / `longhorn_b2_application_key` |
+| Backblaze B2 | `default` | everything not listed below (weekly, a different set each weekday) | `longhorn-b2` | `longhorn_b2_key_id` / `longhorn_b2_application_key` |
 | Cloudflare R2 | `r2` | the daily tier, listed below | `longhorn-r2` | `r2_access_key_id` / `r2_secret_access_key` / `r2_account_id` |
 
 The R2 set is `k3s_longhorn_r2_volumes`. The generated tier table in *What is and isn't in
@@ -35,9 +35,7 @@ to those entries. Its hourly CronJob sets each Volume's `spec.backupTargetName` 
 The daily tier holds the TLS material every route depends on, the SSO store behind every
 authenticated route, the home-automation stores that are slow to rebuild by hand, the
 password vault, n8n's workflow export, and the Airflow warehouse, whose daily history its
-sources discard within a week. ADR-0007's amendments record each addition. They are on
-**both**
-targets' worth of protection in the sense that matters: a B2 account-level failure (cap,
+sources discard within a week. The [Daily Backups to R2, Weekly to B2](../adr/0007-backup-tiering-r2-daily-b2-weekly.md) record lists each addition. These volumes are in R2 only, so a B2 account failure (cap,
 billing, key revocation) does not take them with it.
 
 To list what is actually routed where, rather than trusting this table:
@@ -49,7 +47,7 @@ kubectl -n longhorn-system get volumes.longhorn.io \
 
 Arming is independent per target (`k3s_longhorn_backup_armed`, `k3s_longhorn_r2_armed`, both in
 the `longhorn-backup` role's defaults and applied by Flux), and step 3's cap caveat applies to B2 only — R2's free tier has no transaction cap, and its
-own headroom is watched by monitor-bridge's **R2 Free Tier Headroom** monitor.
+own headroom is watched by monitor-bridge's `r2_usage` check.
 
 A disarm does not turn the backup-health monitor red. The reader takes each target's arm
 state from its live `spec.backupTargetURL`, so a target blanked by the flag reads as disarmed.
@@ -67,7 +65,7 @@ named `default`.
 
 ## The off-site recovery kit
 
-Recovery has three independent legs: **B2** holds the data, an **out-of-band age key**
+Recovery has three independent legs: **B2 and R2** hold the data, an **out-of-band age key**
 decrypts the secrets, and **GitHub** holds the only off-site copy of the encrypted
 secrets, every role and every host package. The age key alone can't reconstruct the secrets, so a
 simultaneous loss of the hosts *and* the GitHub repo would strand the B2 credentials.
@@ -214,7 +212,7 @@ the per-volume map and each exclusion's rationale:
    empty PVCs under the same names. Before the first restore, run the gates: both targets
    armed and available, a `BackupVolume` on each (the sync happened), and no backed-up PVC
    name already bound to an empty volume. They run as one script, in order, and the exit code
-   names the first gate that refused (#2216, the shape `docs/recovery/upgrades/k3s-upgrade.md` set):
+   names the first gate that refused (the shape `docs/recovery/upgrades/k3s-upgrade.md` set):
 
    ```bash
    sudo .venv/bin/python -B scripts/deploy_tools/runbook_gates.py longhorn-dr
@@ -722,8 +720,8 @@ auto-salvages them. Accepted: auto-salvage is the designed recovery, and on 2026
 salvaged volume returned to `healthy`.
 The hazard that follows is a weekly shard's missed run, which this section covers.
 
-**The 2026-10-08 measurement (#3892).** Both nodes rebooted on 2026-10-05: daniel-box at 23:55:01,
-daniel-server at 23:59:26. The k3s API stayed down for about 70 h (#3882). The reboot killed
+**The 2026-10-08 measurement.** Both nodes rebooted on 2026-10-05: daniel-box at 23:55:01,
+daniel-server at 23:59:26. The k3s API stayed down for about 70 h. The reboot killed
 every instance-manager process. Instance-manager pods run with `restartPolicy: Never`, and nothing
 could restart them while the API was down. When the API returned at 21:55, longhorn-manager found
 both pods `in phase Failed` and recreated them. It then marked every engine and replica those
@@ -743,7 +741,7 @@ only when its newest backup passed `k3s_longhorn_weekly_backup_max_age_hours` (1
 prowlarr that was 2026-10-09 10:40, 13 h after the skip. A volume in the daily tier recovers on
 the next night's run.
 
-**How the skip surfaces (#3968).** Check 11 of `longhorn-backup-health.sh` reads the logs of each
+**How the skip surfaces.** Check 11 of `longhorn-backup-health.sh` reads the logs of each
 RecurringJob's newest pod on every 10-minute tick. It turns `LonghornBackupHealthFailed` on
 for each skipped volume in the weekly tier that has no backup newer than the skip. Any backup
 clears it, including a seed. Longhorn keeps one pod per RecurringJob, so the evidence lasts until
@@ -791,7 +789,7 @@ sudo .venv/bin/python -B scripts/backup/seed_volume_backup.py --claim <pvc-name>
 
 ## A stale iSCSI session blocks an attach
 
-**The symptom (#5826).** A pod loops in `ContainerCreating`, and Longhorn deletes it about
+**The symptom.** A pod loops in `ContainerCreating`, and Longhorn deletes it about
 every 30 s through `auto-delete-pod-when-volume-detached-unexpectedly`. The pod churn hides the
 cause. The instance-manager on the attaching node logs the decisive line:
 
@@ -804,7 +802,7 @@ kernel. Each one stays in state `FREE` with a `failed` connection. The next time
 attaches on that node, the engine's frontend init tries to log the old session out, gets
 error 32, and exits. On 2026-10-21 the instance-manager that daniel-server replaced at
 2026-10-18T17:48:11Z had left sessions 2 and 14 behind. They blocked Alertmanager's and
-Grafana's volumes when Flux took over observability (#5816).
+Grafana's volumes when Flux took over observability.
 
 **How it surfaces.** The node-exporter DaemonSet's `iscsi-sessions` sidecar writes one
 `homelab_iscsi_session_info` series per session on each k3s node, read from
@@ -874,9 +872,7 @@ against the volume's default target.
 
 **Scheduled since 2026-08-19; nightly and rotating since 2026-08-20.**
 The CronJob `longhorn-restore-drill` in `homelab` (`k8s/roles/longhorn-restore-drill/`,
-script `longhorn-restore-drill.sh.j2`) is scheduled for 02:10 and 04:10 UTC every night, running since
-H2.3e, in place of the root cron and `/usr/local/bin/longhorn-restore-drill.sh` that ran it until
-H2.3d. Each run restores the
+script `longhorn-restore-drill.sh.j2`) is scheduled for 02:10 and 04:10 UTC every night. Each run restores the
 newest backup of ONE volume into a throwaway volume,
 checks the restored filesystem has files and clears a byte floor, then tears everything down. It
 resolves the backup, volume and size from the cluster — the hand-run version pinned all three, and

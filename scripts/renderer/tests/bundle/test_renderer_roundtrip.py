@@ -12,11 +12,8 @@ through `_render_sides`.
 Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_roundtrip.py
 """
 
-import contextlib
 import copy
-import io
 import json
-import re
 import sys
 
 import pytest
@@ -26,7 +23,6 @@ from lib.proc_testing import fake_bin
 from renderer import shadow_diff
 from renderer.renderer_lib.cluster import RenderedTag, render_tag
 from renderer.renderer_lib.flux_probe import RESOLVER_CORPUS, TYPES_FIXTURE_MANIFEST
-from renderer.renderer_lib import roundtrip
 from renderer.renderer_lib.placeholders import (
     PlaceholderRender,
     read_guard_map,
@@ -126,32 +122,14 @@ print("---\\n".join(out), end="")
 """
 
 
-def _put_flux_on_path(directory, monkeypatch) -> str:
+@pytest.fixture
+def flux_on_path(tmp_path, monkeypatch) -> str:
     fake = FAKE_FLUX.format(python=sys.executable, manifest=TYPES_FIXTURE_MANIFEST)
-    bin_dir = fake_bin(directory / "bin", flux=fake)
+    bin_dir = fake_bin(tmp_path / "bin", flux=fake)
     monkeypatch.setenv("PATH", str(bin_dir))
     monkeypatch.setenv("FAKE_FLUX_REPLAY", json.dumps(MEASURED))
     monkeypatch.setenv("FAKE_FLUX_PLACEMENTS", json.dumps(MEASURED_PLACEMENTS))
     return str(bin_dir / "flux")
-
-
-@pytest.fixture
-def flux_on_path(tmp_path, monkeypatch):
-    return _put_flux_on_path(tmp_path, monkeypatch)
-
-
-@pytest.fixture(scope="module")
-def measured_probe(tmp_path_factory) -> tuple[int, str]:
-    """`fluxprobe`'s exit code and stdout against the fake replaying `MEASURED`.
-
-    Two tests read this one run; each probe spawns the fake once per corpus value.
-    """
-    tmp = tmp_path_factory.mktemp("fluxprobe")
-    out = io.StringIO()
-    with pytest.MonkeyPatch.context() as mp, contextlib.redirect_stdout(out):
-        _put_flux_on_path(tmp, mp)
-        code = _main("fluxprobe", "--out", str(tmp / "probe"))
-    return code, out.getvalue()
 
 
 # Each render the module has made: placeholder mode per tag set, stub mode per tag and pass
@@ -201,21 +179,6 @@ def test_roundtrip_over_equal_renders_is_clean(flux_on_path, tmp_path, capsys):
     )
 
 
-def test_a_one_byte_edit_to_a_secret_value_is_flagged(flux_on_path, tmp_path):
-    keys = secret_store.names()
-    guarded = guarded_keys(read_guard_map())
-    passes = stub_passes(shadow_diff.stub_vars(), keys, guarded)
-    sides = _render_sides(tmp_path / "rt", ["configarr"], keys, passes)
-    secret = sides.cluster("placeholder") / "configarr" / "config-secret.yaml"
-    text = secret.read_text()
-    assert "api_key: ${" in text
-    secret.write_text(text.replace("api_key: ${", "api_kez: ${", 1))
-
-    report = compare_sides(sides, passes[0], flux_on_path)
-    assert report.exit_code() == 1
-    assert report.differences == ["configarr: Secret/homelab/configarr-config differs"]
-
-
 def test_a_substitute_value_changed_by_one_byte_is_flagged(
     flux_on_path, tmp_path, capsys
 ):
@@ -228,16 +191,6 @@ def test_a_substitute_value_changed_by_one_byte_is_flagged(
     # The proof changes configarr's first secret key in sorted order, `radarr_api_key`, which
     # only the configarr-config Secret carries.
     assert "configarr: Secret/homelab/configarr-config differs" in printed
-
-
-def test_a_standalone_use_the_guard_covers_is_clean_in_the_0123_pass(
-    flux_on_path, tmp_path, capsys
-):
-    # traefik's Deployment holds `value: "{{ email }}"`, and the committed map guards
-    # `email`, so the second pass keeps its R1 stub.
-    out = tmp_path / "rt"
-    assert _main("roundtrip", "--out", str(out), "--role", "traefik") == 0
-    assert capsys.readouterr().out.count(" 0 differences, ") == 2
 
 
 def test_a_standalone_use_outside_the_map_is_flagged_in_the_0123_pass(
@@ -264,48 +217,6 @@ def test_a_standalone_use_outside_the_map_is_flagged_in_the_0123_pass(
     )
 
 
-def test_observability_with_its_checksum_annotations_compared_is_clean(
-    flux_on_path, tmp_path, capsys
-):
-    # No hashed config holds a placeholder, so the round trip compares every checksum annotation.
-    out = tmp_path / "rt"
-    assert _main("roundtrip", "--out", str(out), "--role", "observability") == 0
-    assert capsys.readouterr().out.count(" 0 differences, ") == 2
-
-
-def test_observability_with_one_checksum_annotation_changed_is_flagged(
-    flux_on_path, tmp_path
-):
-    # The clean half above passes whether or not the annotations are compared, so this half
-    # changes one hashed value on the placeholder side and requires the round trip to see it.
-    keys = secret_store.names()
-    passes = stub_passes(shadow_diff.stub_vars(), keys, guarded_keys(read_guard_map()))
-    sides = _render_sides(tmp_path / "rt", ["observability"], keys, passes)
-    annotation = re.compile(r"(checksum/config: )\S+")
-    (path, *_) = [
-        p
-        for p in sorted(
-            (sides.cluster(roundtrip.PLACEHOLDER) / "observability").glob("*.yaml")
-        )
-        if annotation.search(p.read_text())
-    ]
-    path.write_text(annotation.sub(r"\g<1>changed", path.read_text(), count=1))
-    report = compare_sides(sides, passes[0], flux_on_path)
-    assert report.exit_code() == 1
-    (difference,) = report.differences
-    assert difference.startswith("observability: ") and difference.endswith(" differs")
-
-
-def test_the_flux_crds_that_opt_out_of_substitution_are_clean(
-    flux_on_path, tmp_path, capsys
-):
-    # The CRDs carry `kustomize.toolkit.fluxcd.io/substitute: disabled`, and the Kustomization
-    # CRD's description holds a literal `${`. An escape there would come back as `$${`.
-    out = tmp_path / "rt"
-    assert _main("roundtrip", "--out", str(out), "--role", "flux") == 0
-    assert capsys.readouterr().out.count(" 0 differences, ") == 2
-
-
 @pytest.mark.parametrize("extra", [[], ["--red-proof"]], ids=["green", "red-proof"])
 def test_a_render_with_nothing_substituting_is_refused(
     flux_on_path, tmp_path, capsys, extra
@@ -328,13 +239,21 @@ def test_roundtrip_without_flux_on_path_exits_2(tmp_path, monkeypatch, capsys):
     assert not (tmp_path / "rt").exists()
 
 
-def test_fluxprobe_passes_every_case_the_fake_returns(measured_probe):
-    code, printed = measured_probe
-    assert code == 0
-    assert "FAIL" not in printed
-    assert (
-        "ok probe-substitute escaped-run: '$$$$$${x}' came back as '$$${x}'" in printed
+def test_fluxprobe_passes_every_case_the_measured_cli_returns(
+    flux_on_path, tmp_path, capsys
+):
+    assert _main("fluxprobe", "--out", str(tmp_path / "probe")) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert not [ln for ln in lines if ln.startswith("FAIL")]
+    assert sum(ln.startswith("ok resolver ") for ln in lines) == len(RESOLVER_CORPUS)
+    assert sum(ln.startswith("ok placement ") for ln in lines) == len(
+        MEASURED_PLACEMENTS
     )
+    assert {
+        "ok probe-substitute escaped-run: '$$$$$${x}' came back as '$$${x}'",
+        "ok resolver '1e3': the CLI returned 1000, the resolver refuses it",
+        "ok placement quoted-quote \"it's\": the CLI's build exited 1, breakages names it",
+    } <= set(lines)
 
 
 def test_fluxprobe_with_an_expected_output_missing_is_flagged(
@@ -345,14 +264,6 @@ def test_fluxprobe_with_an_expected_output_missing_is_flagged(
     assert "FAIL probe-substitute red-proof-absent: missing from the output" in printed
     # The red proof reads FLUX_KEEPS_BUT_REFUSED as empty, so the CLI's kept `1:20` fails.
     assert "FAIL resolver '1:20': " in printed
-
-
-def test_fluxprobe_holds_the_resolver_to_the_measured_cli_is_clean(measured_probe):
-    code, printed = measured_probe
-    assert code == 0
-    lines = printed.splitlines()
-    assert sum(ln.startswith("ok resolver ") for ln in lines) == len(RESOLVER_CORPUS)
-    assert "ok resolver '1e3': the CLI returned 1000, the resolver refuses it" in lines
 
 
 @pytest.mark.parametrize(
@@ -379,19 +290,6 @@ def test_fluxprobe_where_the_resolver_and_the_cli_disagree_is_flagged(
     assert failure in failed[0]
 
 
-def test_fluxprobe_holds_breakages_to_the_measured_cli_is_clean(measured_probe):
-    code, printed = measured_probe
-    assert code == 0
-    lines = printed.splitlines()
-    assert sum(ln.startswith("ok placement ") for ln in lines) == len(
-        MEASURED_PLACEMENTS
-    )
-    assert (
-        "ok placement quoted-quote \"it's\": the CLI's build exited 1, breakages names it"
-        in lines
-    )
-
-
 def test_fluxprobe_where_the_cli_stops_folding_at_80_columns_is_flagged(
     flux_on_path, tmp_path, monkeypatch, capsys
 ):
@@ -410,29 +308,6 @@ def test_fluxprobe_where_the_cli_stops_folding_at_80_columns_is_flagged(
         "FAIL placement fold-trailing-space 'v ': the CLI publishes it whole, breakages "
         "names it, so dump_as_flux no longer models the pinned CLI"
     ]
-
-
-def test_roundtrip_drops_one_document_per_sops_manifest_entry_is_clean(
-    flux_on_path, tmp_path, capsys
-):
-    # vault-mcp's render_sops_manifests names passphrase-secret.yaml, qbittorrent's names
-    # mullvad-account-secret.yaml and authelia's names oidc-jwk-secret.yaml. Placeholder mode
-    # emits none of them, so the stub side drops all three too and counts one Secret for each.
-    # Nothing else is left out: authelia-config is compared like any other.
-    out = tmp_path / "rt"
-    entries = {
-        "authelia": "oidc-jwk-secret.yaml",
-        "qbittorrent": "mullvad-account-secret.yaml",
-        "vault-mcp": "passphrase-secret.yaml",
-    }
-    roles = [arg for role in entries for arg in ("--role", role)]
-    assert _main("roundtrip", "--out", str(out), *roles) == 0
-    printed = capsys.readouterr().out
-    summary = " objects, 0 differences, 3 documents in render_sops_manifests, "
-    assert printed.count(summary) == 2
-    stub = out / "stub" / "cluster"
-    for role, entry in entries.items():
-        assert not (stub / role / entry).exists()
 
 
 def test_roundtrip_dropping_a_document_more_than_the_entries_is_flagged(

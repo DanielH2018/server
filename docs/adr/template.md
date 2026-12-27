@@ -1,12 +1,12 @@
 ---
 id: "NNNN"
-title: Short present-tense statement of the decision
+title: What Was Decided, in a Few Plain Words
 status: Accepted
 date: YYYY-MM-DD
 governs: []
 ---
 
-# ADR-NNNN: Short present-tense statement of the decision
+# What Was Decided, in a Few Plain Words
 
 ## Status
 
@@ -37,7 +37,7 @@ and nothing regenerates an ADR. Name the default or the test that computes the f
 (`gitops_deploy_tick_interval`, `k3s_longhorn_backup_retain`,
 `test_gitops_deploy_timeout_budgets.py`) and let the reader follow it. A figure that is
 context for the decision rather than a live setting says so, as in "at the time, 30 minutes."
-ADR-0011 quoted three timeout figures and all three had moved by 2026-09-02.
+The record on the git tree lock quoted three timeout figures and all three had moved by 2026-09-02.
 
 ## Governs
 

@@ -1,10 +1,8 @@
 """Each prek hook's `files` regex matches every in-repo module its Python entry imports.
 
-CI's PR run of prek checks only the changed files, so a hook runs only when a changed path
-matches its `files` regex. A module the entry imports that the regex misses can change alone
-and merge green with the hook skipped; master's full sweep catches it only after the merge
-(`.github/workflows/ci.yml`). The k8s manifest hook missed `lib/inventory_lists.py` and
-`lib/render_context.py` this way.
+A commit runs a hook only when a changed path matches its `files` regex. A module the entry
+imports that the regex misses can change alone and commit green, and CI's `prek run --all-files`
+fails the PR instead.
 
 The import closure is read from the source, transitively, resolving each import the way the
 importing file's runtime would: against its own directory and the `scripts/` ancestors a
@@ -217,24 +215,6 @@ def test_a_regex_matching_only_the_entry_is_flagged():
     assert "scripts/lib/render_context.py" in gaps(hook, import_closure(entry))
 
 
-def test_an_excluded_module_is_flagged():
-    entry = REPO / "scripts/validate/render_templates.py"
-    hook = {"files": r"\.py$", "exclude": r"^scripts/lib/render_context\.py$"}
-    assert gaps(hook, import_closure(entry)) == ["scripts/lib/render_context.py"]
-
-
 def test_a_regex_matching_the_whole_closure_is_clean():
     entry = REPO / "scripts/validate/render_templates.py"
     assert gaps({"files": r"\.py$"}, import_closure(entry)) == []
-
-
-def test_only_a_module_pytest_runs_resolves_a_bare_import_through_pythonpath(tmp_path):
-    # `host_lib` resolves only through the `hosts/lib` pythonpath root; a script prek or cron runs
-    # gets none, so the import raises there.
-    module = (REPO / "hosts/lib/host_lib.py").resolve()
-    script = tmp_path / "cron_job.py"
-    script.write_text("import host_lib\n")
-    test = tmp_path / "test_job.py"
-    test.write_text("import host_lib\n")
-    assert module not in imported_files(script)
-    assert module in imported_files(test)

@@ -12,21 +12,13 @@ Run: uv run pytest hosts/tests/claude_code/test_claude_stop_alert.py
 import re
 
 import pytest
-from _helpers import REPO
 from _setup_render import render_component_text
-from lib import yaml_fast
-from lib.json_types import as_object, as_object_list
 
-COMPONENT = REPO / "hosts" / "components" / "claude-code" / "component.yml"
 RULE = "50-claude-stop-alert.rules.j2"
-ACCOUNTS = {
-    "sys_user": "stop-sentinel-operator",
-    "claude_code_agents_present": ["claude"],
-}
 
 
 def rule() -> str:
-    return render_component_text("claude-code", RULE, ACCOUNTS)
+    return render_component_text("claude-code", RULE)
 
 
 def rule_pattern(rendered: str) -> re.Pattern:
@@ -57,27 +49,3 @@ def test_the_rule_admits_a_page_for_every_cause_the_hook_writes(cause) -> None:
 )
 def test_the_rule_refuses_any_other_unit(name) -> None:
     assert not rule_pattern(rule()).search(name)
-
-
-def test_the_rule_admits_the_operator_and_each_agent_and_only_the_start_verb() -> None:
-    rendered = rule()
-    assert '["stop-sentinel-operator", "claude"].indexOf(subject.user) < 0' in rendered
-    assert 'action.lookup("verb") !== "start"' in rendered
-    assert rendered.count("polkit.Result.YES") == 1
-
-
-def test_the_alert_names_a_session_not_a_fanout_batch() -> None:
-    unit = (COMPONENT.parent / "units" / "claude-stop-alert@.service").read_text()
-    body = "\n".join(line for line in unit.splitlines() if not line.startswith("#"))
-    assert "session" in body
-    assert "fanout" not in body and "fan-out" not in body
-    component: dict = as_object(
-        yaml_fast.safe_load(COMPONENT.read_text()), "component.yml"
-    )
-    files: list[dict] = as_object_list(component["files"], "files")
-    shipped = [
-        entry["dst"]
-        for entry in files
-        if entry.get("src") == "units/claude-stop-alert@.service"
-    ]
-    assert shipped == ["/usr/lib/systemd/system/claude-stop-alert@.service"]

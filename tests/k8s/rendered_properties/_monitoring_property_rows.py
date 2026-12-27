@@ -66,6 +66,8 @@ def _monitoring_offence(role: str, route: dict) -> str | None:
     hosts = re.findall(r"Host\(`([^`]+)`\)", match)
     if not hosts or any(not h.endswith(_LOCAL) for h in hosts):
         return f"matches {hosts}, not only *{_LOCAL} hosts"
+    if "PathPrefix(`/`)" in match:
+        return "PathPrefix(`/`) opens the backend's whole API"
     conjuncts = _top_level_split(match, "&&")
     if any(len(_top_level_split(c, "||")) > 1 for c in conjuncts):
         return "a top-level || lets a request skip the ClientIP clause"
@@ -108,7 +110,14 @@ MONITORING_PROPERTIES = (
         more_red=(
             ("ical-proxy", {"match": f"Host(`x{_LOCAL}`) || ClientIP(`10.0.0.5/32`)"}),
             ("ical-proxy", {"match": f"Host(`x{_LOCAL}`) && (ClientIP(`0.0.0.0/0`))"}),
-            ("ical-proxy", {"match": f"Host(`x{_LOCAL}`) && PathPrefix(`/`)"}),
+            ("ical-proxy", {"match": f"Host(`x{_LOCAL}`) && PathPrefix(`/metrics`)"}),
+            (
+                "ical-proxy",
+                {
+                    "match": f"Host(`x{_LOCAL}`) && PathPrefix(`/`) && "
+                    "(ClientIP(`10.0.0.5/32`))"
+                },
+            ),
         ),
         must_find=frozenset({"prometheus-monitoring", "loki-homelab-monitoring"}),
     ),

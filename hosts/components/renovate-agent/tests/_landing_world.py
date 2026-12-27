@@ -54,6 +54,7 @@ class World:
         ci="success",
         soak=PASSED,
         old_soak=PASSED,
+        nominated=None,
         changed=None,
         state="OPEN",
         readable=True,
@@ -67,6 +68,7 @@ class World:
         self.verdicts = {71: list(verdicts), 80: list(others)}
         self.pushed_at, self.ci_at, self.ci, self.soak = pushed_at, ci_at, ci, soak
         self.state, self.readable, self.old_soak = state, readable, old_soak
+        self.nominated = files("1.2") if nominated is None else nominated
         self.changed = files("1.2") if changed is None else changed
         self.synced_at, self.synced_to, self.parked = synced_at, synced_to, parked
         self.head, self.ticked = head, []
@@ -98,7 +100,7 @@ class World:
 
     def _api(self, path):
         if path == f"repos/o/r/compare/master...{OLD}":
-            return {"files": files("1.2")}
+            return {"files": self.nominated}
         if path == f"repos/o/r/compare/master...{NEW}":
             return {"files": self.changed}
         if path.startswith(f"repos/o/r/compare/{NEEDED}..."):
@@ -134,13 +136,12 @@ class World:
         return 0, json.dumps(self._view(argv[3]))
 
 
-def carry(tmp_path, world, deadline=18 * HOUR, refresh=False):
+def carry(tmp_path, world, deadline=18 * HOUR):
     """Nominate #71 and then #80; the outcomes, and the record of each landing by PR."""
     requests = host_lib.fresh_dir(str(tmp_path), run_requests.REQUESTS_DIR)
-    wanted = [("land", 71), ("land", 80)] + ([("refresh", 71)] if refresh else [])
-    for place, (action, pr) in enumerate(wanted):
+    for place, pr in enumerate((71, 80)):
         with open(os.path.join(requests, f"{place}.json"), "w") as f:
-            json.dump({"action": action, "pr": pr}, f)
+            json.dump({"action": "land", "pr": pr}, f)
     outcomes = run_requests.carry_out(
         requests,
         {71, 80},
@@ -155,5 +156,5 @@ def carry(tmp_path, world, deadline=18 * HOUR, refresh=False):
         sleep=world.sleep,
     )
     lines = (tmp_path / run_requests.REQUEST_LOG).read_text().splitlines()
-    logged = {r["pr"]: r for r in map(json.loads, lines) if r["action"] == "land"}
+    logged = {r["pr"]: r for r in map(json.loads, lines)}
     return outcomes, logged

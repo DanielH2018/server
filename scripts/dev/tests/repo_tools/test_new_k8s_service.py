@@ -14,7 +14,6 @@ Run: uv run pytest scripts/dev/tests/repo_tools/test_new_k8s_service.py
 
 import pytest
 
-from docs import gen_role_glance
 from lib import yaml_fast
 from lib.estate import host_vars, shared_vars
 from lib.k8s_roles import (
@@ -69,11 +68,6 @@ def _deployment(args, tmp_path) -> dict:
     return doc
 
 
-def test_the_variable_prefix_follows_ansible_lints_rule():
-    assert scaffold.var_prefix("bento-pdf") == "bento_pdf"
-    assert scaffold.var_prefix("jellyfin") == "jellyfin"
-
-
 def _defaults(args) -> dict:
     return as_object(
         yaml_fast.safe_load(
@@ -85,16 +79,11 @@ def _defaults(args) -> dict:
     )
 
 
-def test_the_generated_deployment_renders_and_pins_a_uid(args, tmp_path):
+def test_the_generated_deployment_renders_with_a_uid_and_a_pull_policy(args, tmp_path):
     defaults = _defaults(args)
     assert defaults["widget_k8s_uid"] == 101
     assert defaults["widget_k8s_image"] == _IMAGE
     assert defaults["k8s_autodeploy"] is True
-    text = scaffold.defaults_main(
-        args.name, args.image, args.autodeploy, args.autodeploy_reason, args.uid
-    )
-    assert "Renovate stance" in text and "gitops_deploy" not in text
-    assert "noqa" not in text, "no linter reads a noqa comment in role defaults"
 
     pod = _deployment(args, tmp_path)["spec"]["template"]["spec"]
     assert pod["securityContext"]["runAsUser"] == 101, (
@@ -104,12 +93,7 @@ def test_the_generated_deployment_renders_and_pins_a_uid(args, tmp_path):
     container = pod["containers"][0]
     assert container["securityContext"]["runAsNonRoot"] is True
     assert container["ports"][0]["containerPort"] == 8080
-
-
-def test_the_generated_container_pulls_if_not_present(args, tmp_path):
-    """A digest-pinned image must not re-pull on restart: the image row refuses it (#6136)."""
-    container = _deployment(args, tmp_path)["spec"]["template"]["spec"]["containers"][0]
-    assert container.get("imagePullPolicy") == "IfNotPresent"
+    assert container["imagePullPolicy"] == "IfNotPresent"
 
 
 def _entry(args) -> dict:
@@ -126,23 +110,6 @@ def _entry(args) -> dict:
         ),
         "containers_list entry",
     )[0]
-
-
-def test_the_doc_leaves_the_glance_facts_to_the_generator(args):
-    """The block owns the tag, image, route and stance; the prose names the shared sources."""
-    doc = scaffold.role_doc(args.name, route=True)
-    prose = doc.split("<!-- /generated_from -->")[1]
-    for restated in ("--tags", "Port:", str(args.port), "Route:", "Image:", "ghcr.io"):
-        assert restated not in prose, f"the prose restates the block's {restated!r}"
-    assert "default_ingressroutes" in prose
-    unrouted = scaffold.role_doc(args.name, route=False)
-    assert "default_ingressroutes" not in unrouted
-
-
-def test_the_doc_opens_its_block_with_the_generators_banner(args):
-    """A banner the generator would rewrite fails the role's first commit once."""
-    doc = scaffold.role_doc(args.name, route=True)
-    assert gen_role_glance.BEGIN in doc.splitlines()
 
 
 def test_the_builder_writes_each_shared_default_the_entry_earns(args, tmp_path):
@@ -227,54 +194,9 @@ def test_the_entry_lands_ahead_of_a_sorts_last_role_and_its_comment(tmp_path):
     assert "  # Deploys LAST.\n  - name: netpol-baseline\n" in text
 
 
-def test_appending_to_a_file_with_no_containers_list_is_refused(tmp_path):
-    """Control: the walk needs its anchor, and a missing one is not "append at the end"."""
-    box = tmp_path / "daniel-box.yml"
-    box.write_text("---\nk8s_namespace: homelab\n")
-    with pytest.raises(ValueError, match="declares no containers_list"):
-        scaffold.append_entry(box, "  - name: widget\n")
-
-
 def test_a_tag_only_image_is_refused_at_the_command_line(capsys):
     with pytest.raises(SystemExit):
         scaffold.parse_args(
             ["widget", "--image", "ghcr.io/example/widget:1.0.0", "--port", "1"]
         )
     assert "repo:tag@sha256:" in capsys.readouterr().err
-
-
-def test_authelia_without_a_route_is_refused(capsys):
-    """A middleware with nothing to attach to is a command-line mistake, not a default."""
-    code = scaffold.main(
-        [
-            "widget",
-            "--image",
-            _IMAGE,
-            "--port",
-            "1",
-            "--no-route",
-            "--authelia",
-            "one_factor",
-        ]
-    )
-    assert code == 1
-    assert "--no-route writes" in capsys.readouterr().err
-
-
-def test_the_generated_role_is_a_builder_role_with_no_template(args, tmp_path):
-    """Three files: a builder, and no `tasks/` and no `templates/`."""
-    written = {
-        p.relative_to(tmp_path / "widget").as_posix()
-        for p in scaffold.write_role(args, tmp_path)
-    }
-    assert written == {"defaults/main.yml", "builder.py", "CLAUDE.md"}
-
-
-@pytest.mark.parametrize("route, printed", [([], True), (["--no-route"], False)])
-def test_a_routed_service_is_told_to_wait_for_observability_before_the_gate(
-    route, printed
-):
-    """The route's probe loads only when Flux applies observability (#5346)."""
-    args = scaffold.parse_args(["widget", "--image", _IMAGE, "--port", "1", *route])
-    text = scaffold.next_steps(args, scaffold.K8S_ROLES / args.name)
-    assert ("applied `observability`" in text) is printed

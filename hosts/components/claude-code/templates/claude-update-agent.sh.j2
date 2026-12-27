@@ -25,7 +25,8 @@ LIMIT_S=240
 VERSION_LIMIT_S=15
 
 as_agent() {
-  runuser -u "$agent" -- env HOME="$home" USER="$agent" TMPDIR=/tmp \
+  # By its path: the unit's PATH has no /usr/sbin.
+  /usr/sbin/runuser -u "$agent" -- env HOME="$home" USER="$agent" TMPDIR=/tmp \
     PATH="$home/.local/bin:/usr/local/bin:/usr/bin:/bin" "$@" < /dev/null
 }
 
@@ -35,6 +36,8 @@ version=$(basename "$(readlink "$operator_launcher")")
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
   || fail "$operator_launcher does not link to a version, but to '$version'"
 
+# Apart from the readlink, so that a failure of runuser does not read as a missing link.
+as_agent true || fail "could not run a command as $agent"
 found=$(as_agent readlink "$launcher") || fail "$launcher is not a link"
 if [ "${found##*/}" != "$version" ]; then
   as_agent mkdir -p "${lock%/*}"

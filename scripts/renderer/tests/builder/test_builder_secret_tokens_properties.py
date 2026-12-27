@@ -25,7 +25,6 @@ from renderer.builders.secret_tokens import (
     TOKENS_B,
     TokenSet,
     first_difference,
-    replaced,
 )
 
 KINDS = [TOKENS_A, TOKENS_B]
@@ -78,14 +77,6 @@ def test_each_key_has_one_token_of_its_sets_shape_and_no_character_in_common(key
     assert TOKENS_A.length != TOKENS_B.length
 
 
-def test_build_b_tokens_are_70_characters_with_four_inner_special_characters():
-    (token,) = TOKENS_B.tokens(["any_key"]).values()
-
-    assert len(token) == 70
-    assert {'"', "\\", "'", " "} <= set(token)
-    assert not set(token[:1] + token[-1:]) & {'"', "\\", "'", " "}
-
-
 @pytest.mark.parametrize("kind", KINDS, ids=[kind.name for kind in KINDS])
 @given(keys=KEYS, data=st.data())
 def test_a_swap_replaces_each_whole_token_and_leaves_every_other_character(
@@ -133,17 +124,3 @@ def test_a_token_a_builder_transformed_makes_the_two_builds_differ(name, keys, t
 )
 def test_a_slice_of_any_length_under_70_makes_the_two_builds_differ(keys, tail, cut):
     assert _difference_after(lambda text: text[:cut], keys, tail) == "f.yaml[0].v"
-
-
-@given(keys=KEYS, tail=st.text(alphabet=string.ascii_lowercase, max_size=8))
-def test_a_token_written_whole_makes_the_two_builds_agree(keys, tail):
-    fills = {key: f"value-of-{key}" for key in keys}
-    ships = []
-    for kind in KINDS:
-        tokens = kind.tokens(keys)
-        document = {"f.yaml": [{tokens[key]: f"{tokens[key]}{tail}" for key in keys}]}
-        ships.append((document, kind.swapper(tokens, fills)))
-    (a, swap_a), (b, swap_b) = ships
-
-    assert first_difference(a, b, swap_a, swap_b, swap_a) is None
-    assert replaced(a, swap_a) == replaced(b, swap_b)

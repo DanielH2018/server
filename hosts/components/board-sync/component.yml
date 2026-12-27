@@ -13,3 +13,6 @@ files:
   - {src: units/homelab-board-sync.timer, dst: /usr/lib/systemd/system/homelab-board-sync.timer}
 enable:
   homelab-board-sync.timer: timers.target
+# How these take a second reading before they page (host_retries.py).
+second_reading:
+  homelab-board-sync.service: The script exits 1 only on its third failed run in a row.

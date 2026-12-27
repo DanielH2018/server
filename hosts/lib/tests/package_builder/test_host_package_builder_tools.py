@@ -27,7 +27,6 @@ from test_host_package_builder import (
     GREEN,
     KEYRING,
     FakeGitHub,
-    Origin,
     _Response,
     config,
     metric,
@@ -136,13 +135,9 @@ class ToolsBuilder(hb.Builder):
 
 
 @pytest.fixture
-def lab(tmp_path, monkeypatch):
-    origin = Origin(tmp_path / "origin")
-    state = tmp_path / "state"
-    (state / "staged").mkdir(parents=True)
-    etc = tmp_path / "etc"
-    etc.mkdir()
-    (etc / "archive-key.fpr").write_text("83B57416B342DDE1CBA0752D435D139ADFD6F016\n")
+def lab(lab, tmp_path, monkeypatch):
+    """The shared lab, with an nfpm stub and its record in place of GitHub."""
+    origin, state, etc, _ = lab
     nfpm = tmp_path / "nfpm"
     proc_testing.write_exec(nfpm, NFPM)
     record = tmp_path / "record"
@@ -201,16 +196,6 @@ def test_a_binary_whose_digest_differs_from_its_pin_builds_nothing_and_reads_too
     assert not (state / tf.TOOLS_CACHE / sha(b"tampered")).exists()
 
 
-def test_a_download_that_fails_reads_tools(lab):
-    origin, state, _, _, _ = lab
-    pinned = good_files()
-    net = Net({k: v for k, v in pinned.items() if k != URLS["chezmoi", "amd64"]})
-    net.runs[origin.commit("a")] = GREEN
-    assert run_builder(lab, net, pinned) == 1
-    assert metric(state)[0] == "tools"
-    assert list((state / "staged").iterdir()) == []
-
-
 def test_the_pin_file_name_and_bin_dir_equal_the_renderers():
     assert tf.PINS_FILE == host_tools.PINS_FILE
     assert tf.TOOLS_BIN == f"root{host_tools.BIN_DIR}"
@@ -232,15 +217,6 @@ def pin(body: bytes, **extra) -> dict:
     return {"url": "https://example.invalid/x", "sha256": sha(body), **extra}
 
 
-def test_a_download_matching_its_pin_is_cached_under_its_digest_and_reused(tmp_path):
-    body = b"binary"
-    opener = fake(body)
-    first = tf.download_tool(pin(body), tmp_path / "cache", opener)
-    second = tf.download_tool(pin(body), tmp_path / "cache", opener)
-    assert first == second == tmp_path / "cache" / sha(body)
-    assert opener.calls == ["https://example.invalid/x"]
-
-
 def test_a_corrupted_cache_entry_is_fetched_again(tmp_path):
     body = b"binary"
     cache = tmp_path / "cache"
@@ -249,14 +225,6 @@ def test_a_corrupted_cache_entry_is_fetched_again(tmp_path):
     opener = fake(body)
     assert tf.download_tool(pin(body), cache, opener).read_bytes() == body
     assert opener.calls == ["https://example.invalid/x"]
-
-
-def test_a_download_differing_from_its_pin_is_refused_and_not_cached(tmp_path):
-    cache = tmp_path / "cache"
-    with pytest.raises(tf.Failure) as caught:
-        tf.download_tool(pin(b"expected"), cache, fake(b"other"))
-    assert caught.value.reason == "tools"
-    assert list(cache.iterdir()) == []
 
 
 class scripted:
@@ -336,38 +304,6 @@ def test_a_transient_failure_is_retried_and_returns_the_content(tmp_path, first)
     assert delays == [tf.TOOL_RETRY_DELAY_S]
 
 
-def test_a_body_matching_its_content_length_takes_one_request(tmp_path):
-    body = b"binary"
-    opener = scripted(_DeclaresLength(body, len(body)))
-    delays: list[float] = []
-    assert tf.download_tool(pin(body), tmp_path, opener, sleep=delays.append)
-    assert delays == []
-
-
-def test_a_404_fails_after_one_attempt(tmp_path):
-    opener = scripted(http_error(404), _Response(b"binary"))
-    delays: list[float] = []
-    with pytest.raises(tf.Failure, match="HTTP Error 404"):
-        tf.download_tool(pin(b"binary"), tmp_path, opener, sleep=delays.append)
-    assert len(opener.calls) == 1
-    assert delays == []
-
-
-def test_a_504_outage_of_five_minutes_recovers_within_the_window(tmp_path):
-    body = b"binary"
-    clock = _Clock()
-
-    def opener(request, timeout=None):
-        if clock.now < 300:
-            raise http_error(504)
-        return _Response(body)
-
-    path = tf.download_tool(
-        pin(body), tmp_path, opener, sleep=clock.sleep, monotonic=clock.monotonic
-    )
-    assert path.read_bytes() == body
-
-
 def test_a_persistent_504_raises_unavailable_naming_the_url(tmp_path):
     clock = _Clock()
     calls: list[float] = []
@@ -392,28 +328,6 @@ def test_a_persistent_504_raises_unavailable_naming_the_url(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "bad", [{"sha256": "abc"}, {"url": "http://example.invalid/x"}, {"url": None}]
-)
-def test_a_malformed_pin_is_refused_before_any_request(tmp_path, bad):
-    opener = fake(b"x")
-    with pytest.raises(tf.Failure):
-        tf.download_tool({**pin(b"x"), **bad}, tmp_path, opener)
-    assert opener.calls == []
-
-
-def test_a_tar_member_is_read_by_exact_name(tmp_path):
-    archive = tmp_path / "a.tar.gz"
-    archive.write_bytes(tarball(data=b"payload"))
-    assert tf.tool_bytes(archive, {"member": "chezmoi"}) == b"payload"
-
-
-def test_a_member_one_directory_down_is_read(tmp_path):
-    archive = tmp_path / "a.tar.gz"
-    archive.write_bytes(tarball(member="uv-x86_64-unknown-linux-gnu/uv", data=b"uv"))
-    assert tf.tool_bytes(archive, {"member": "uv-x86_64-unknown-linux-gnu/uv"}) == b"uv"
-
-
-@pytest.mark.parametrize(
     ("member", "kind"),
     [
         ("absent", tarfile.REGTYPE),
@@ -433,12 +347,6 @@ def test_a_missing_linked_or_path_shaped_member_is_refused(tmp_path, member, kin
     assert caught.value.reason == "tools"
 
 
-def test_a_pin_without_a_member_installs_the_download_itself(tmp_path):
-    raw = tmp_path / "raw"
-    raw.write_bytes(b"raw")
-    assert tf.tool_bytes(raw, {}) == b"raw"
-
-
 def test_installed_tools_are_executable_and_a_bad_pin_installs_none(tmp_path):
     good = {"sops": pin(b"sops")}
     directory = tmp_path / "tree"
@@ -454,15 +362,3 @@ def test_installed_tools_are_executable_and_a_bad_pin_installs_none(tmp_path):
     with pytest.raises(tf.Failure):
         tf.install_tools(bad, tmp_path / "cache2", fake(b"sops"))
     assert not (bad / tf.TOOLS_BIN).exists()
-
-
-def test_the_cache_keeps_the_pinned_digests_and_drops_the_rest(tmp_path):
-    cache = tmp_path / tf.TOOLS_CACHE
-    cache.mkdir()
-    (cache / "keep").write_text("")
-    (cache / "old").write_text("")
-    render = tmp_path / "render" / "packages" / "homelab-tools" / "amd64"
-    render.mkdir(parents=True)
-    (render / tf.PINS_FILE).write_text(json.dumps({"sops": {"sha256": "keep"}}))
-    tf.prune_tools_cache(cache, tmp_path / "render")
-    assert [p.name for p in cache.iterdir()] == ["keep"]

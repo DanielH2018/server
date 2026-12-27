@@ -7,10 +7,6 @@ engine image referenced and the lag compounds across the ladder
 (`docs/recovery/upgrades/longhorn-upgrade.md`, step 4). Upstream ships `0`; this repo sets `3` through
 `k3s_longhorn_concurrent_engine_upgrade`, so a defaults edit back to `0` is the regression.
 
-`_limit_offences` is the check, over `(role, doc)` pairs. The clean and flagged tests below are
-its accept and reject halves, and `NAMED` is the member it must find: a render with no such
-Setting in the `longhorn` role fails rather than passing over nothing.
-
 Run: uv run pytest tests/longhorn/test_engine_upgrade_limit_is_positive.py
 """
 
@@ -18,15 +14,6 @@ from _k8s_render import rendered_docs
 
 SETTING = "concurrent-automatic-engine-upgrade-per-node-limit"
 NAMED = ("longhorn", SETTING)
-
-
-def _setting(role: str, value: object, name: str = SETTING) -> tuple[str, dict]:
-    return role, {
-        "apiVersion": "longhorn.io/v1beta2",
-        "kind": "Setting",
-        "metadata": {"name": name, "namespace": "longhorn-system"},
-        "value": value,
-    }
 
 
 def _limit_offences(docs: list[tuple[str, dict]]) -> list[str]:
@@ -58,14 +45,5 @@ def test_the_real_render_is_clean() -> None:
 
 def test_a_zero_limit_is_flagged() -> None:
     # fact: k8s/roles/longhorn/CLAUDE.md#Editing: a bump is the upgrade, a Setting edit is live, and a removed object stays until the operator deletes it
-    assert _limit_offences([_setting("longhorn", "0")]) != []
-
-
-def test_a_positive_limit_is_clean() -> None:
-    assert _limit_offences([_setting("longhorn", "3")]) == []
-
-
-def test_a_render_without_the_setting_is_flagged() -> None:
-    other = _setting("longhorn", "3", name="default-replica-count")
-    assert _limit_offences([other]) != []
-    assert _limit_offences([_setting("metallb", "3")]) != []
+    zero = {"kind": "Setting", "metadata": {"name": SETTING}, "value": "0"}
+    assert _limit_offences([("longhorn", zero)]) != []

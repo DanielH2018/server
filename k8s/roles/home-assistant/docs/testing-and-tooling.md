@@ -53,8 +53,6 @@ does a bare `bool` on anything but a boolean, a number or one of HA's boolean wo
 call with a default (`round(0, default=x)`, `float(0)`, `int(0)`, `bool(false)`) survives
 one, so a test that renders an automation's `variables:` step with a sensor down sees the
 crash HA would log.
-`test_fan_macros.py` carries an old-inline-vs-macro equivalence grid (8.8k points) as a
-permanent behaviour-preservation guard against the curve being changed in only one place.
 
 **`tests/home_sim.py` runs shipped automations through a restart or an outage.** `HomeSim` keeps
 entity states on a virtual clock, evaluates the shipped thresholds and template sensors, and fires the

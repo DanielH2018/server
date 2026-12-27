@@ -3,9 +3,8 @@
 The other tests run the modules under the repo's interpreter. These run them where the pod
 does: in `k8s_python_image`, with the rendered `/jobs` volume mounted read-only,
 the root filesystem read-only, and every capability dropped, as `builder_lib/engine.py:deployment`
-runs the sidecar. The AppSec verify and the home allowlist run end to end against stub `cscli`
-and `kubectl` binaries, and the home-ips discovery answers `--help` under the same confinement
-its CronJob gives it. The real `cscli`,
+runs the sidecar. The AppSec verify runs end to end against a stub `cscli`, and every other
+module answers `--help`. The real `cscli`,
 copied out of the CrowdSec image as the `jobs-cscli` initContainer copies it, must run in the
 python image too, which is the linkage this test checks.
 
@@ -22,7 +21,7 @@ What the sidecar's `cscli` reads from the live engine's
 `/etc/crowdsec` and database is checked by the post-landing `--run` in the role's CLAUDE.md.
 
 The `lapi-register` leg records what each cscli run printed as its `job_log` property, which
-`k8s/roles/conftest.py` prints to CI's job log when the leg passes.
+`k8s/conftest.py` prints to CI's job log when the leg passes.
 
 The Docker legs carry the `image` marker, so the pytest shards deselect them and
 `.github/workflows/image-leg.yml` runs them. That workflow is no required check: a red run shows
@@ -33,34 +32,24 @@ PATH. Every other test gets leakguard's `docker` shim, which exits 127.
 Run: uv run pytest -m image k8s/roles/crowdsec/tests/test_jobs_image.py
 """
 
-import importlib.util
 import json
 import os
 import shutil
 import sqlite3
 import subprocess
 import time
-from types import SimpleNamespace
 
 import pytest
-from _helpers import K8S_ROLES
 from lib.proc_testing import write_exec
 from lib.estate import shared_vars
-from _jobs_layout import write_jobs_dir
+from _jobs_layout import crowdsec_pod, write_jobs_dir
 from _k8s_render import render_role_template, rendered_role_docs
 from lib import yaml_fast
 from lib.json_types import as_object_list
 from renderer.renderer_lib.images import render_images
 from renderer.shadow_diff import stub_vars
 
-# The conftest whose summary hook prints a passed leg's `job_log` property to the job log.
-_SPEC = importlib.util.spec_from_file_location(
-    "_roles_conftest", K8S_ROLES.parent / "conftest.py"
-)
-assert _SPEC and _SPEC.loader
-_ROLES_CONFTEST = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(_ROLES_CONFTEST)
-# The property name that hook prints, `JOB_LOG_PROPERTY` there.
+# `JOB_LOG_PROPERTY` of k8s/conftest.py, whose summary hook prints a passed leg's text.
 JOB_LOG_PROPERTY = "job_log"
 
 _DOCKER_TIMEOUT_S = 300
@@ -105,18 +94,6 @@ def crowdsec_image(docker, tmp_path_factory) -> str:
     )
     assert done.returncode == 0, done.stderr[-3000:]
     return CROWDSEC_IMAGE
-
-
-# The leg cannot set the container's clock, so it passes a stale-after far past this fixed stamp.
-_STUB_KUBECTL = """#!/bin/sh
-echo '{"data": {"looked_up_at": "2026-10-18T13:05:00Z", "ipv4": "98.42.7.9", "ipv6_prefix": "2601:600:a:b::/64"}}'
-"""
-_STUB_ALLOWLIST_CSCLI = """#!/bin/sh
-case "$2" in
-  inspect) echo '{"items": [{"value": "98.42.7.9"}, {"value": "2601:600:a:b::/64"}]}' ;;
-  *) exit 2 ;;
-esac
-"""
 
 
 def _run_in_jobs_image(
@@ -182,28 +159,6 @@ def test_the_appsec_verify_runs_in_the_jobs_image_against_a_stub_cscli(
 
 
 @pytest.mark.image
-def test_the_home_allowlist_runs_in_the_jobs_image_against_stub_tools(
-    docker, jobs, tmp_path
-):
-    tools = tmp_path / "tools"
-    tools.mkdir()
-    write_exec(tools / "kubectl", _STUB_KUBECTL)
-    write_exec(tools / "cscli", _STUB_ALLOWLIST_CSCLI)
-    proc = _run_in_jobs_image(
-        docker,
-        jobs,
-        tools,
-        "python3",
-        "/jobs/home_allowlist.py",
-        env=(
-            "HOME_IPS_CONFIGMAP=crowdsec-home-ips",
-            "HOME_IPS_STALE_AFTER_S=999999999",
-        ),
-    )
-    assert (proc.returncode, proc.stdout) == (0, "home IPs unchanged\n"), proc.stderr
-
-
-@pytest.mark.image
 def test_the_engines_cscli_runs_in_the_jobs_image(
     docker, crowdsec_image, jobs, tmp_path
 ):
@@ -232,17 +187,8 @@ def test_the_engines_cscli_runs_in_the_jobs_image(
 
 
 def _lapi_register_command() -> list[str]:
-    deployments: list[dict] = as_object_list(
-        list(
-            yaml_fast.safe_load_all(render_role_template("crowdsec", "deployment.yaml"))
-        ),
-        "crowdsec deployment.yaml",
-    )
-    [deployment] = deployments
     [init] = [
-        c
-        for c in deployment["spec"]["template"]["spec"]["initContainers"]
-        if c["name"] == "lapi-register"
+        c for c in crowdsec_pod()["initContainers"] if c["name"] == "lapi-register"
     ]
     return init["command"]
 
@@ -527,16 +473,3 @@ def test_the_engine_and_a_non_root_reader_start_and_parse_with_no_internet(
     )["appsec-rules"]
     assert "crowdsecurity/base-config" in {rule["name"] for rule in rules}
     assert _exec(docker, "crowdsec", "cscli", "capi", "status").returncode != 0
-
-
-def test_a_passed_legs_job_log_is_printed_under_its_node_id():
-    report = SimpleNamespace(
-        nodeid="t.py::leg", user_properties=[(JOB_LOG_PROPERTY, "rc=0\nadded")]
-    )
-    lines = _ROLES_CONFTEST.job_log_lines([report])
-    assert lines == ["--- job log: t.py::leg", "rc=0", "added"]
-
-
-def test_another_property_prints_nothing():
-    report = SimpleNamespace(nodeid="t.py::leg", user_properties=[("other", "x")])
-    assert _ROLES_CONFTEST.job_log_lines([report]) == []

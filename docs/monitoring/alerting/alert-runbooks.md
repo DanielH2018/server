@@ -1,4 +1,4 @@
-# Alert runbooks
+# Alert Runbooks
 
 Each critical alert links its runbook as its `runbook_url`, and the notification prints it as
 its `Runbook:` line. This page holds the runbook of each critical alert that no other page
@@ -118,7 +118,7 @@ Renovate digests.
 - Rotate the named webhook in SOPS with the `add-secret` skill's flow, then let `promote`
   redeploy its consumer. A host gets the value through its package. For `discord_alert_webhook`,
   also set GitHub's `DEPLOY_DISCORD_WEBHOOK` copy by hand, as
-  [Secret rotation](../../deploy/secret-rotation.md) says.
+  [Secret Rotation](../../deploy/secret-rotation.md) says.
 
 ### `DomainRegistrationExpiring`
 
@@ -194,7 +194,8 @@ Pi times out by itself.
   hardware address it prints is the network card that answered.
 - On daniel-box, compare it with `ip -br link`. While the cable is in, only the wired card may
   answer for the shared addresses. If the WiFi card does, take it down with
-  `sudo ip link set <wifi card> down`.
+  `sudo ip link set <wifi card> down`. The `wifi-standby` check then fails, and nothing takes over
+  from the cable, until you run the same command with `up`.
 - If the wired card answered, read its link and errors with `ip -s link show <wired card>`, then
   the MetalLB speaker's log on daniel-box.
 - If other machines on the LAN reach the address, the fault is daniel-pi's own link.
@@ -220,6 +221,35 @@ Every `blackbox-ingress` target has failed its scrape for 5 minutes, so the expo
 unreachable and no ingress probe runs. The per-service ingress alerts go quiet while it lasts.
 
 - Read the `blackbox-exporter` pod's events and log in the `homelab` namespace.
+
+### `AutheliaSessionStoreDown`
+
+The `authelia-redis` Deployment has had no available replica for 5 minutes. Sign-in sessions live
+there, so the login page loads and no login is saved. Authelia's health check never reads the
+store and stays green.
+
+- Read the events and the log of the `authelia-redis` pod in the `homelab` namespace. A pod that
+  cannot start usually misses its image, its volume or room on a node.
+
+### `CrowdSecDown`
+
+The `crowdsec` Deployment has had no available replica for 5 minutes. Traefik reads its ban list
+and its request filter from that pod.
+
+- Read the events and the log of the `crowdsec` pod in the `homelab` namespace.
+- Traefik refuses every web page once an hour of reads has failed. From then on, use `kubectl` and
+  not a web page for the repair. The pages return within about a minute of the pod.
+
+### `CrowdSecNotReadByTraefik`
+
+Traefik and `crowdsec` both run, but `crowdsec` has counted no ban list read from Traefik for
+over 10 minutes. Either the reads do not arrive, or `crowdsec` refuses Traefik's key. Traefik refuses every
+web page once an hour of reads has failed.
+
+- Read the `handleStreamTicker` lines in the `traefik` pod's log. A 403 is a refused key, and a
+  timeout is a network fault.
+- Check the `crowdsec` target of Prometheus. If Prometheus cannot read it, the count is missing and
+  Traefik may be fine.
 
 ### `CrowdSecAppSecVerifyFailed`
 
@@ -266,7 +296,7 @@ Each check writes a textfile under `/var/lib/node-exporter-textfile/` on its hos
 ### `CheckFailed` and `CheckNotReporting`
 
 These two rules watch every check a host package lists. `CheckFailed` fires when a check's last
-verdict is down. `CheckNotReporting` fires when no verdict newer than the check's deadline reached
+verdict is down, which means two readings a minute apart were both down. `CheckNotReporting` fires when no verdict newer than the check's deadline reached
 Prometheus, so nothing watches what the check watches. The `check` label names the check, and the
 description says what it does. A check with more to say has a heading below.
 
@@ -443,7 +473,7 @@ Down means `upsmon.conf` is unreadable or has no `MONITOR` line, `nut-monitor` i
 
 ### `HostDiskFull`
 
-A host filesystem is over 90% full.
+A host filesystem has been over 90% full for 2 minutes.
 
 - Read `df -h` on the host, then `du -xh --max-depth=1` on the mount.
 - Longhorn stops scheduling replicas on a node at 75%, so a node root this full already
@@ -505,7 +535,8 @@ writes it on every run, so either its textfile never arrived or the timer stoppe
 ### `SystemdUnitsFailed`
 
 A warning. The host's `systemd-units` check found a system unit in the failed state, and the
-alert fires once per failed unit.
+alert fires once per failed unit. For an Ubuntu timer job, or a unit that carries
+`X-HomelabRerun=yes`, the check has already started it a second time, and that run failed too.
 
 - Read `systemctl status <unit>` and `journalctl -u <unit> -b` on the host, and fix the cause.
 - `systemctl reset-failed <unit>`, or a clean run of the unit, clears the state. The next
@@ -513,7 +544,8 @@ alert fires once per failed unit.
 - A summary that names no unit means the host wrote no `homelab_systemd_unit_failed` series.
   Either `systemctl` could not list the units (`journalctl -t systemd-units`), or the host's
   package predates the per-unit series. Run `systemctl --failed` on the host.
-- A unit that names `OnFailure=homelab-alert@%n.service`, or its own
+- A unit that names `OnFailure=homelab-retry@%n.service`, which runs the unit once more before it
+  pages, or `OnFailure=homelab-alert@%n.service`, or its own
   `homelab-<name>-alert.service` such as `homelab-claude-triage-poll-alert.service`, pages
   Discord through that hook first. Once the hook delivers, the check labels the unit's
   series `paged_by="homelab-alert"`, and Alertmanager sends this alert to its `blackhole`
@@ -841,10 +873,14 @@ The battery charge is under 50% (`UPS_CHARGE_MIN_PCT`) with mains power on, for 
 
 ### `UPSRuntimeLow`
 
-The UPS estimates under 5 minutes of runtime (`UPS_RUNTIME_MIN_S`) on a full charge, for 10
-minutes. The battery has aged.
+The UPS has estimated under 720 seconds of runtime for 10 minutes, with mains power on. A clean
+stop of both nodes can take 711: 480 on battery (`nut_onbatt_shutdown_delay`), then up to 231 for
+both nodes to power off. A power cut could therefore empty the battery first.
 
-- Plan a battery replacement.
+- After a recent power cut, the battery is recharging. Read the estimate again once the charge is
+  back at 100%.
+- Read `network_ups_tools_ups_load`. The estimate falls as the load rises, so stop what is busy.
+- With a full charge and a normal load, the battery has aged. Plan a replacement.
 
 ### `UPSReplaceBattery`
 
@@ -982,6 +1018,15 @@ A claim is over 85% full. A claim cannot borrow space.
   `promote` apply it. zot fills the claim with old image versions, and its hourly garbage
   collection removes the ones past the count. The images the cluster runs do not count.
 - For any other claim, expand the volume in its role's PVC template, then let `promote` apply it.
+
+### `PVCInodesFull`
+
+A claim has used over 85% of its file slots (`inodes`), the number of files its filesystem can hold. At 100% no
+file can be created, although bytes are free.
+
+- Expand the volume in its role's PVC template, then let `promote` apply it. The filesystem gains
+  file slots in proportion to its size.
+- `kubelet_volume_stats_inodes_used` and `kubelet_volume_stats_inodes` hold the claim's counts.
 
 ### `PVCBelowFreeFloor`
 

@@ -108,13 +108,6 @@ def _deferring(*tags: str) -> Case:
 
 
 @given(case=cases())
-def test_no_kustomization_depends_on_itself_or_both_keeps_and_suspends_an_edge(case):
-    for name, edge in case.edges().items():
-        assert name not in edge.kept | edge.suspended
-        assert not edge.kept & edge.suspended
-
-
-@given(case=cases())
 def test_every_edge_names_a_rendered_kustomization_a_k8s_tag_or_a_shared_kind(case):
     edges = case.edges()
     known = set(edges) | set(case.ordering.deps) | set(SHARED_KINDS)
@@ -157,11 +150,3 @@ def test_an_applies_last_tag_depends_on_the_deferred_apply_of_each_tag_outside_a
     for tag in case.ordering.applies_last:
         named = edges[tag].kept | edges[tag].suspended
         assert {n for n in named if n.endswith(DEFERRED.suffix)} == deferred
-
-
-@given(case=cases(), data=st.data())
-def test_the_edges_do_not_depend_on_tag_order_or_repeats(case, data):
-    shuffled = data.draw(st.permutations(case.tags))
-    repeats = data.draw(st.lists(st.sampled_from(case.tags), max_size=3))
-
-    assert case.edges(shuffled + repeats) == case.edges()

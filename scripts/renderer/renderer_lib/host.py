@@ -34,6 +34,9 @@ entry, no enable link and no ufw rule.
 A component may also name the `checks:` its timers run (host_checks.py). The host package
 installs them as the list of what should report to Prometheus.
 
+A component may also give a service a reason not to run twice before it pages
+(host_retries.py).
+
 A component may list `depends:`, `Depends` entries its package gains.
 A package spec may also list `maintainer_scripts`, each rendered from
 `hosts/lib/maintainer-scripts/<name>.j2` into the package's `scripts/`, outside `root/`, and
@@ -83,6 +86,7 @@ from renderer.renderer_lib.host_outputs import (
     add_output,
     finish,
 )
+from renderer.renderer_lib.host_retries import add_retry_reasons, check_retries
 from renderer.renderer_lib.host_spec import ComponentFile, PackageFile, load_spec
 from renderer.renderer_lib.host_package import (
     MAINTAINER_SCRIPTS,
@@ -137,6 +141,7 @@ def render_host(
     if (hosts_root / "packages" / UPDATER / "package.yml").is_file():
         updater = render_package(UPDATER, hosts_root, inventory, secrets_dir)
     add_check_list(package)
+    check_retries(package)
     add_manifest(package, updater)
     return package
 
@@ -400,6 +405,7 @@ def _render_unit(
             content = source.read_bytes()
         package.files[dst] = (content, mode)
     add_checks(package, directory, ctx.get("checks", {}))
+    add_retry_reasons(package, directory, spec)
     package.add_handoff(units_before, legacy_before)
 
 

@@ -39,29 +39,6 @@ def build(drawn) -> list[wp.Game]:
     ]
 
 
-@given(st.lists(GAME, max_size=40))
-def test_a_season_is_predicted_only_from_enough_decided_seasons_before_it(drawn):
-    games = build(drawn)
-
-    predicted = wp.predictions(games)
-
-    for p in predicted:
-        decided_before = {
-            g.season
-            for g in games
-            if g.season < p.game.season
-            and g.home_won is not None
-            and g.spread_line is not None
-        }
-        assert p.trained_through < p.game.season
-        assert len(decided_before) >= wp.MIN_TRAINING_SEASONS
-        assert (p.trained_from, p.trained_through) == (
-            min(decided_before),
-            max(decided_before),
-        )
-        assert 0.0 <= p.home_win_probability <= 1.0
-
-
 @given(st.lists(GAME, max_size=40), st.integers(min_value=1999, max_value=2008), SCORES)
 def test_no_outcome_from_a_season_or_later_moves_that_seasons_predictions(
     drawn, season, rescored

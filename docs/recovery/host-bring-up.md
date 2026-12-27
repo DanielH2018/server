@@ -1,4 +1,4 @@
-# Host Bring-Up Runbook
+# Setting Up a New Host
 
 One-time, low-level steps to get a **new physical host** ready for this repo.
 `hosts/bootstrap-host.sh` brings the host up, and a host's setup plane ships in its host
@@ -39,8 +39,7 @@ OS/hardware steps around the script that those don't.
 ```bash
 git config --global user.name  "your_username"
 git config --global user.email "your_email@example.com"
-git config --global credential.helper store
-git clone https://github.com/DanielH2018/server.git   # use a GitHub PAT as the password
+git clone https://github.com/DanielH2018/server.git   # public, so no login
 ```
 
 Clone it to **`/home/<user>/server`, as the user named by `sys_user`** (`ubuntu`, in
@@ -137,10 +136,9 @@ rebuilt cluster, follow [Bootstrapping Flux on a rebuilt
 cluster](../deploy/flux-deploy-plane.md#bootstrapping-flux-on-a-rebuilt-cluster). The Pi's services
 ship in its host package.
 
-**CrowdSec's bouncers need no manual registration.** Since slice-6 B2 the single LAPI runs in
+**CrowdSec's bouncers need no manual registration.** The single LAPI runs in
 the k3s cluster (`k8s/roles/crowdsec/`) and registers its one bouncer declaratively from the
-`BOUNCER_KEY_*` env — `k8straefik`, the cluster edge's (the Docker edge and its
-`dockertraefik` key retired at E7, 2026-08-13). Verify with
+`BOUNCER_KEY_*` env — `k8straefik`, the cluster edge's. Verify with
 `kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli bouncers list` on daniel-box.
 Rotation is `docs/deploy/secret-rotation.md`,
 not a hand-run `cscli bouncers add`.
@@ -182,7 +180,7 @@ reports SKIP. Run it once Flux has applied the host's workloads, and again after
 3. **Authelia**, on a genuinely fresh install: generate the OIDC HMAC secret, client password
    hash and RSA key per the setup instructions in `k8s/roles/authelia/templates/config/configuration.yml.j2`
    (header comment explains fresh-install secrets) — the role asserts they exist. Note that
-   OIDC configuration is live as of E7 (2026-08-13).
+   OIDC configuration has been live since 2026-08-13.
 **Why these can't move into the repo** (checked 2026-07-30, so it doesn't get re-litigated):
 Home Assistant's `/api/onboarding/users`
 is drivable, but minting a long-lived token isn't, and seeding `.storage/` by hand corrupts
@@ -197,7 +195,7 @@ hand-created grey-cloud `*.local.<domain>` wildcard that internal routing falls 
 `DECIDED` block in `k8s/roles/pihole/templates/config/pihole-dnsmasq.conf.j2` says why),
 router port-forwards for Traefik, both WireGuard endpoints and Valheim, a Backblaze B2 bucket
 for the Longhorn backup plane (kopia retired 2026-08-13), and the off-box UptimeRobot
-dead-man's-switch. [External dependencies](../edge/external-dependencies.md) lists each
+dead-man's-switch. [External Dependencies](../edge/external-dependencies.md) lists each
 setting and what breaks without it.
 Rebuilding rather than bringing up a new host? Follow
 [`docs/recovery/longhorn-disaster-recovery.md`](longhorn-disaster-recovery.md), the current

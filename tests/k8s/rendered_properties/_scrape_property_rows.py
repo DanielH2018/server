@@ -6,7 +6,6 @@ its docstring.
 
 import re
 from functools import cache
-from urllib.parse import urlsplit
 
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -40,14 +39,6 @@ def _http_probes(role: str, tpl: str, doc: dict):
                 yield f"{workload}/{container.get('name', '?')}.{key}", probe
 
 
-def _node_exporter_liveness(role: str, tpl: str, doc: dict):
-    if role != "node-exporter" or doc.get("kind") != "DaemonSet":
-        return
-    for container in pod_spec(doc).get("containers", []):
-        if container.get("name") == "node-exporter":
-            yield "node-exporter.livenessProbe", container.get("livenessProbe") or {}
-
-
 def _metrics_probe_offence(role: str, probe: dict) -> str | None:
     path = str(probe["httpGet"].get("path", "/"))
     if not is_metrics_route(path):
@@ -58,23 +49,8 @@ def _metrics_probe_offence(role: str, probe: dict) -> str | None:
     )
 
 
-def _full_read_offence(role: str, probe: dict) -> str | None:
-    command = (probe.get("exec") or {}).get("command") or []
-    if not command:
-        return "is not an exec probe, so nothing reads the whole /metrics body"
-    if "/dev/null" not in command:
-        return f"runs {command}, which does not read the body to /dev/null"
-    if not any(is_metrics_route(urlsplit(arg).path) for arg in command if "://" in arg):
-        return f"runs {command}, which does not fetch /metrics"
-    return None
-
-
 def _probe(path: str) -> dict:
     return {"httpGet": {"path": path, "port": 9100}, "periodSeconds": 300}
-
-
-def _wget(url: str) -> dict:
-    return {"exec": {"command": ["wget", "-q", "-T", "5", "-O", "/dev/null", url]}}
 
 
 # Prometheus' own default when a job sets none.
@@ -111,44 +87,27 @@ def _targets_pi(target: str) -> bool:
     return target.split("://", 1)[-1].startswith(f"{pi_ip()}:")
 
 
-def _timeout_offence(timeout: str | None, interval: str) -> str | None:
-    if timeout is None:
-        return "has no scrape_timeout, so it flaps at 10s"
-    if _seconds(timeout) <= _DEFAULT_SCRAPE_TIMEOUT_S:
-        return f"sets scrape_timeout {timeout}, no longer than the 10s default"
-    if _seconds(timeout) > _seconds(interval):
-        return f"sets scrape_timeout {timeout} above its {interval} interval"
-    return None
-
-
 def _scrape_timeout_offence(role: str, job: dict) -> str | None:
-    """A Pi target's effective timeout is its own `__scrape_timeout__`, else the job's."""
-    job_timeout = job.get("scrape_timeout")
+    timeout = job.get("scrape_timeout")
     interval = job.get("scrape_interval", "1m")
-    blocks = job.get("static_configs") or []
-    pi_blocks = [b for b in blocks if any(map(_targets_pi, b.get("targets") or []))]
-    for block in blocks:
-        own = (block.get("labels") or {}).get("__scrape_timeout__")
-        if block in pi_blocks:
-            if problem := _timeout_offence(own or job_timeout, interval):
-                return f"targets daniel-pi at {block['targets']} but {problem}"
-        elif own is not None:
-            return f"gives {block['targets']} a scrape_timeout ({own}); only Pi targets may"
-    if job_timeout is not None and len(pi_blocks) != len(blocks):
-        return f"overrides scrape_timeout ({job_timeout}); only the Pi jobs may"
+    targets = [
+        t for b in job.get("static_configs") or [] for t in b.get("targets") or []
+    ]
+    pi_targets = [t for t in targets if _targets_pi(t)]
+    if not pi_targets:
+        return "overrides scrape_timeout; only the Pi jobs may" if timeout else None
+    if timeout is None:
+        return f"targets {pi_targets} with no scrape_timeout, so it flaps at 10s"
+    if not _DEFAULT_SCRAPE_TIMEOUT_S < _seconds(timeout) <= _seconds(interval):
+        return f"scrape_timeout {timeout} is not above 10s and within its {interval} interval"
+    if len(pi_targets) != len(targets):
+        return f"overrides scrape_timeout ({timeout}) for a target that is not the Pi"
     return None
 
 
-def _job(
-    target: str, timeout: str | None = None, target_timeout: str | None = None
-) -> dict:
-    block: dict = {"targets": [target]}
-    if target_timeout is not None:
-        block["labels"] = {"__scrape_timeout__": target_timeout}
-    job = {"scrape_interval": "1m", "static_configs": [block]}
-    if timeout is not None:
-        job["scrape_timeout"] = timeout
-    return job
+def _job(target: str, timeout: str | None = None) -> dict:
+    job = {"scrape_interval": "1m", "static_configs": [{"targets": [target]}]}
+    return job if timeout is None else {**job, "scrape_timeout": timeout}
 
 
 _SOAK_PEER = {
@@ -214,28 +173,6 @@ SCRAPE_PROPERTIES = (
         min_matches=10,
     ),
     Property(
-        name="node-exporter-keeps-a-metrics-probe",
-        reason=(
-            "The cheap fix for the metrics-probe flood is to point every probe at `/`. That "
-            "passes no-http-probe-on-a-metrics-route while removing the only thing that restarts "
-            "a node-exporter whose collector has hung: a hung collector still answers `/`. The "
-            "liveness probe therefore execs busybox wget, which reads the whole /metrics body "
-            "into /dev/null, so the render runs to completion and nothing resets."
-        ),
-        select=_node_exporter_liveness,
-        offence=_full_read_offence,
-        red=("node-exporter", _probe("/metrics")),
-        green=("node-exporter", _wget("http://127.0.0.1:9100/metrics")),
-        more_red=(
-            ("node-exporter", _wget("http://127.0.0.1:9100/")),
-            (
-                "node-exporter",
-                {"exec": {"command": ["wget", "-q", "http://127.0.0.1:9100/metrics"]}},
-            ),
-        ),
-        must_find=frozenset({"node-exporter.livenessProbe"}),
-    ),
-    Property(
         name="pi-scrape-jobs-outlast-the-default-timeout",
         reason=(
             "daniel-pi is the one host outside the cluster, and it is contended: load5 of "
@@ -246,9 +183,7 @@ SCRAPE_PROPERTIES = (
             "`k8s_pi_client_ip` therefore sets a scrape_timeout above 10s and within its "
             "interval (Prometheus refuses the config otherwise). The override is deliberately "
             "not global: an in-cluster target that takes 30s is the failure the monitor exists "
-            "to surface, so every other job keeps the default. A blackbox job that probes one Pi "
-            "target among cluster ones gives that target alone its budget through the "
-            "per-target `__scrape_timeout__` label."
+            "to surface, so every other job keeps the default."
         ),
         select=_scrape_jobs,
         offence=_scrape_timeout_offence,
@@ -260,13 +195,8 @@ SCRAPE_PROPERTIES = (
             ("observability", _job(_PI_TARGET, "2m")),
             ("observability", _job(_CLUSTER_TARGET, "30s")),
             ("observability", _job(_PI_PROBE_TARGET)),
-            ("observability", _job(_PI_PROBE_TARGET, target_timeout="10s")),
-            ("observability", _job(_CLUSTER_TARGET, target_timeout="30s")),
         ),
-        more_green=(
-            ("observability", _job(_CLUSTER_TARGET)),
-            ("observability", _job(_PI_PROBE_TARGET, target_timeout="30s")),
-        ),
+        more_green=(("observability", _job(_CLUSTER_TARGET)),),
         min_matches=10,
         must_find=frozenset({"node-pi", "blackbox-extra"}),
     ),

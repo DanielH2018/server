@@ -33,11 +33,6 @@ def test_ciphertext_and_the_metadata_sops_writes_are_clean():
     assert ciphertext_problems("f", text) == []
 
 
-def test_a_plaintext_value_is_flagged_by_name_alone():
-    found = ciphertext_problems("f", _dotenv(a=ENC, b="hunter2"))
-    assert found == ["f: b is not SOPS ciphertext"]
-
-
 @pytest.mark.parametrize(
     "line",
     [

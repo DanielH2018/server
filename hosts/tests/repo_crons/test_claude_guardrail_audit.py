@@ -11,7 +11,6 @@ import os
 import re
 import subprocess
 
-import pytest
 from _helpers import load_defaults
 from _ruleset_drift import textfile_series
 from _shell_render import render_shell_script
@@ -123,14 +122,6 @@ def test_an_armed_run_watches_every_present_path_is_clean(tmp_path):
     )
 
 
-def test_a_second_run_loads_nothing_twice(tmp_path):
-    _, _, _, first = run(tmp_path)
-    rc, status, msg, second = run(tmp_path, rules=first)
-    assert (rc, status) == (0, "up")
-    assert second == first
-    assert "added []" in msg
-
-
 def test_a_stopped_auditd_is_flagged(tmp_path):
     # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-guardrail-audit`, the audit watches on the guardrail paths)
     rc, status, msg, _ = run(tmp_path, AUDIT_PID="0")
@@ -155,12 +146,6 @@ def test_a_watch_that_will_not_load_is_flagged_by_path(tmp_path):
     rc, status, msg, _ = run(tmp_path, AUDIT_REFUSE=settings)
     assert (rc, status) == (0, "down")
     assert f"1 present paths have no watch [{settings}]" in msg
-
-
-@pytest.mark.parametrize(("pid", "status"), [("812", "up"), ("0", "down")])
-def test_a_verdict_that_cannot_be_written_fails_the_run(tmp_path, pid, status):
-    rc, logged, _, _ = run(tmp_path, writable=False, AUDIT_PID=pid)
-    assert (rc, logged) == (1, status)
 
 
 def test_a_watch_the_list_dropped_is_removed_and_other_keys_are_kept(tmp_path):

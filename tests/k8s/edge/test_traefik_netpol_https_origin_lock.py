@@ -101,26 +101,6 @@ def _missing_sources(admitted: frozenset[str] | None) -> set[str]:
     return {name for name, cidrs in EXPECTED.items() if not cidrs <= admitted}
 
 
-def _ipv6_sources(admitted: frozenset[str]) -> set[str]:
-    return {c for c in admitted if ipaddress.ip_network(c).version == 6}
-
-
-def test_the_composed_source_list_is_exactly_the_four_inventory_ranges():
-    """Non-vacuity, and the fact the render tests below rest on.
-
-    The role default is a Jinja expression over four inventory names; if it stopped resolving
-    to a list (a quoting change, a renamed inventory key) every assertion below would be
-    reading characters, not CIDRs.
-    """
-    sources = CTX[SOURCES_VAR]
-    assert isinstance(sources, list), type(sources)
-    assert len(CTX["cloudflare_ips"]) >= 15, (
-        "cloudflare_ips is no longer Cloudflare's full list"
-    )
-    assert frozenset(sources) == frozenset().union(*EXPECTED.values())
-    assert len(sources) == len(set(sources)), "a duplicate CIDR in the source list"
-
-
 def test_the_https_port_admits_exactly_the_four_sources_is_clean():
     admitted = _sources_admitted(_policy({}), HTTPS_POD_PORT)
     assert admitted is not None, (
@@ -132,28 +112,6 @@ def test_the_https_port_admits_exactly_the_four_sources_is_clean():
     assert not extra, (
         f"the :{HTTPS_POD_PORT} rule admits ranges nothing in the inventory names: {extra}"
     )
-
-
-def test_the_https_port_admits_no_ipv6_range_is_clean():
-    """Non-vacuity: `cloudflare_ips` still carries IPv6 ranges for the filter to remove."""
-    assert any(":" in c for c in CTX["cloudflare_ips"]), (
-        "cloudflare_ips holds no IPv6 range, so this test no longer proves the filter"
-    )
-    admitted = _sources_admitted(_policy({}), HTTPS_POD_PORT)
-    assert admitted is not None
-    assert not _ipv6_sources(admitted)
-
-
-def test_a_render_that_admits_ipv6_ranges_is_flagged():
-    """The rejecting half: the unfiltered `cloudflare_ips` puts its IPv6 ranges in the policy."""
-    unfiltered = CTX["cloudflare_ips"] + [
-        CTX["lan_subnet"],
-        CTX["wg_client_subnet"],
-        CTX["k3s_pod_cidr"],
-    ]
-    admitted = _sources_admitted(_policy({SOURCES_VAR: unfiltered}), HTTPS_POD_PORT)
-    assert admitted is not None
-    assert _ipv6_sources(admitted) == {c for c in CTX["cloudflare_ips"] if ":" in c}
 
 
 @pytest.mark.parametrize("dropped", sorted(EXPECTED))

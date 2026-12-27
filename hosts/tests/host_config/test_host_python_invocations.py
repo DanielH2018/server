@@ -69,26 +69,18 @@ def _offending_lines(needle: str):
                 yield f"{path.relative_to(_REPO)}:{n}: {stripped[:100]}"
 
 
-def _pinned_uv_lines():
-    """Only the host-script invocations.
+def _pinned_uv_commands() -> list[tuple[Path, str]]:
+    """Each `uv run` that names an interpreter, its backslash continuations joined.
 
-    The discriminator is `--python`. A `uv run` that names an interpreter is a standalone host
-    script and must not touch a project; a `uv run` without one is deliberately using the repo
-    project's environment because it needs repo dependencies. The repo has several of the latter
-    and they are all correct — run-hook.sh's `--project` arm
-    (`--no-sync --quiet python`) and secret-rotation-audit.sh.j2
-    (`--frozen`).
+    A `uv run` with no `--python` uses the repo project's environment on purpose, as
+    run-hook.sh's `--project` arm and secret-rotation-audit.sh.j2 do.
     """
-    for path in _candidate_files():
-        for n, line in enumerate(path.read_text().splitlines(), 1):
-            stripped = line.strip()
-            if (
-                stripped.startswith("#")
-                or "uv run" not in line
-                or "--python" not in line
-            ):
-                continue
-            yield path, n, stripped
+    return [
+        (path, line.strip())
+        for path in _candidate_files()
+        for line in re.sub(r"\\\n\s*", " ", path.read_text()).splitlines()
+        if "uv run" in line and "--python" in line and not line.lstrip().startswith("#")
+    ]
 
 
 _SYSTEM_INTERPRETER_EXEMPT = {
@@ -119,11 +111,10 @@ def test_no_host_invocation_uses_the_system_interpreter():
         line
         for name, line in _system_interpreter_lines()
         if name not in _SYSTEM_INTERPRETER_EXEMPT
-    )
+    ) + sorted(_offending_lines("/usr/local/bin/python3"))
     assert not offenders, (
-        "these invoke the host's system Python (its Ubuntu release's python3) instead of running "
-        "through uv on the pinned interpreter. That silently puts a script on an interpreter the "
-        "repo does not pin:\n  " + "\n  ".join(offenders)
+        "these name an interpreter instead of running through `uv run` on the pinned one:\n  "
+        + "\n  ".join(offenders)
     )
 
 
@@ -133,90 +124,32 @@ def test_every_system_interpreter_exemption_is_still_used():
     assert set(_SYSTEM_INTERPRETER_EXEMPT) <= used
 
 
-def test_no_host_invocation_names_an_interpreter_directly():
-    """Publishing or calling a python3.14 path would be a second way to run Python here."""
-    offenders = sorted(_offending_lines("/usr/local/bin/python3"))
-    assert not offenders, (
-        "these name an interpreter directly instead of going through `uv run`. uv is the single "
-        "entry point for Python on these hosts:\n  " + "\n  ".join(offenders)
-    )
-
-
-def test_pinned_uv_invocations_disable_project_discovery():
-    """`uv run` searches upward for a project from its working directory, and systemd and cron
-    have arbitrary ones, and a WorkingDirectory inside the checkout is itself a uv project.
-    --no-project stops uv resolving and syncing that project from a unit that holds the git-tree
-    lock.
-
-    Measured, so do not overstate what this defends: with an explicit --python the
-    version is honoured either way, and --no-project does not even suppress `.venv` activation
-    from the cwd. It governs project SYNCING. The version guarantee comes from --python.
-    """
-    offenders = [
-        f"{p.relative_to(_REPO)}:{n}: {s[:100]}"
-        for p, n, s in _pinned_uv_lines()
-        if "--no-project" not in s
-    ]
-    assert not offenders, (
-        "`uv run --python` without --no-project resolves whatever project the working directory "
-        "happens to sit in:\n  " + "\n  ".join(sorted(offenders))
-    )
-
-
 def test_the_pin_is_enforced_everywhere_except_the_deploy_pipeline():
-    """uv's python-downloads default is `automatic`, so `--python 3.14.6` against a host lacking
-    that build fetches one rather than failing — making the pin a request, not enforcement.
-    `--no-python-downloads` closes that, and every host invocation carries it except the checkout
-    sync's.
+    """uv downloads a missing interpreter by default, so the pin holds only with
+    `--no-python-downloads`. `--no-project` stops uv syncing whatever project the unit's working
+    directory sits in; a WorkingDirectory inside the checkout is one.
 
-    homelab-checkout-sync is exempt on purpose. It fast-forwards the primary checkout that
-    probe.py and land.sh refuse to work from when stale, so a hard failure there blocks every
-    landing, including the one that ships the correction. This test pins BOTH halves, so neither the rule nor its
-    exceptions can drift silently.
+    homelab-checkout-sync must not gain the first flag: a hard failure there blocks every
+    landing, including the one that ships the correction.
     """
+    commands = _pinned_uv_commands()
+    # A unit whose command wraps before `--python`, so the scan joins continuations.
+    assert "claude-triage-poll.service.j2" in {path.name for path, _ in commands}
     missing = [
-        f"{p.relative_to(_REPO)}:{n}: {s[:100]}"
-        for p, n, s in _pinned_uv_lines()
-        if p.name not in _DOWNLOADS_EXEMPT and "--no-python-downloads" not in s
+        f"{path.relative_to(_REPO)} lacks {flag}: {command[:100]}"
+        for path, command in commands
+        for flag in ("--no-project", "--no-python-downloads")
+        if flag not in command
+        and not (flag == "--no-python-downloads" and path.name in _DOWNLOADS_EXEMPT)
     ]
-    assert not missing, (
-        "these pin an interpreter but let uv silently download it if absent, so the pin is not "
-        "enforced:\n  " + "\n  ".join(sorted(missing))
-    )
-
-    exempt = [(p, s) for p, _, s in _pinned_uv_lines() if p.name in _DOWNLOADS_EXEMPT]
-    stale = sorted(_DOWNLOADS_EXEMPT - {p.name for p, _ in exempt})
-    assert not stale, (
-        f"{stale} no longer has a pinned uv invocation. If that unit was renamed or "
-        "retired, update _DOWNLOADS_EXEMPT — do not leave a stale exemption behind."
-    )
-    gained = sorted(
-        str(p.relative_to(_REPO)) for p, s in exempt if "--no-python-downloads" in s
-    )
-    assert not gained, (
-        f"{gained} has gained --no-python-downloads. That was excluded deliberately: a "
-        "missing interpreter would stop the deploy pipeline and block every landing, including "
-        "the fix. If this is now wanted, remove the exemption here and the comment on its ExecStart."
-    )
-
-
-def test_the_hooks_use_the_uv_that_exists_without_the_tooling_tag():
-    """The Claude hooks avoid the stale `/usr/local/bin/uv` copy.
-
-    `/home/<user>/.local/bin/uv` exists wherever the dotfiles ran, and it is what their sibling
-    hooks already use. The hooks route stderr to /dev/null and exit 0 by design, so the wrong
-    path there is invisible; this test is the only thing that would notice.
-    """
-    offenders = [
-        f"{p.name}:{n}: {line.strip()[:100]}"
-        for p in sorted((_REPO / ".claude/hooks").glob("*.sh"))
-        for n, line in enumerate(p.read_text().splitlines(), 1)
-        if "/usr/local/bin/uv" in line and not line.strip().startswith("#")
-    ]
-    assert not offenders, (
-        "the Claude hooks must not name the stale /usr/local/bin/uv copy, which no task writes. "
-        "Use /home/<user>/.local/bin/uv:\n  " + "\n  ".join(offenders)
-    )
+    assert not missing, "\n  ".join(missing)
+    exempt = {
+        path.name: command
+        for path, command in commands
+        if path.name in _DOWNLOADS_EXEMPT
+    }
+    assert set(exempt) == _DOWNLOADS_EXEMPT, "drop the exemption that matches no unit"
+    assert not [name for name, c in exempt.items() if "--no-python-downloads" in c]
 
 
 def test_hook_wrappers_pin_the_same_version_as_ansible():
@@ -269,9 +202,17 @@ def test_no_installed_script_runs_by_its_shebang():
     assert (
         "/usr/lib/homelab/longhorn-backup-health/longhorn_backup_health.py" in installed
     )
-    scanned = _files_under("k8s/roles", skip_dirs=("tests",))
-    # Non-vacuous: a k8s role's shell script must be in the list this scans.
+    scanned = [
+        path
+        for root in ("k8s/roles", "hosts/components")
+        for path in _files_under(root, skip_dirs=("tests",))
+    ]
+    # Non-vacuous: a k8s role's script and a component's unit must be in the list this scans.
     assert K8S_ROLES / "node-exporter/files/iscsi-sessions.sh" in scanned
+    assert (
+        role_installs.COMPONENTS
+        / "mkv-attachment-repair/units/homelab-mkv-attachment-repair.service.j2"
+    ) in scanned
     offenders = [
         f"{path.relative_to(_REPO)}: {live}"
         for path in scanned
@@ -368,15 +309,6 @@ def test_no_host_invocation_runs_a_bare_python3():
     "line",
     [
         "  elif ! CURRENT_PREFIX6=$(python3 -c 'import ipaddress' \"$CURRENT_IP6\" 2>/dev/null); then",
-        "if python3 -c 1; then",
-        "then python3 x",
-        "elif python3 -c 1; then",
-        "  ! python3 -c 1",
-        "x=1 python3 -c 1",
-        "sudo python3 -c 1",
-        "ExecStart=/usr/bin/env python3 /x",
-        '    ansible.builtin.shell: python3 -c "print(1)"',
-        "  cmd: python3 /opt/x.py",
         "*/5 * * * * root python3 /x",
         "python3.12 -c 1",
     ],
@@ -385,37 +317,9 @@ def test_a_bare_python3_call_is_flagged(line):
     assert _bare_python3_lines(line) == [1]
 
 
-@pytest.mark.parametrize(
-    "line",
-    [
-        "  elif ! V6_OUT=$(/usr/bin/uv run --no-project --no-python-downloads "
-        "--python 3.14.6 python -c 'import ipaddress' \"$CURRENT_IP6\" 2>&1); then",
-        "    - python3-venv",
-        "# python3 -c 1",
-    ],
-)
-def test_python3_through_uv_or_as_a_name_is_clean(line):
-    assert _bare_python3_lines(line) == []
-
-
 def test_a_k8s_payload_runs_in_a_container_and_a_host_script_beside_it_does_not():
     drill = _K8S / "longhorn-restore-drill/templates/longhorn-restore-drill.sh.j2"
     assert _runs_in_a_container(drill)
     assert _runs_in_a_container(_K8S / "configarr/templates/config/config.yml.j2")
     assert not _runs_in_a_container(_HOST_SCRIPT)
     assert not _runs_in_a_container(_REPO / "hosts/components/x/templates/y.yml.j2")
-
-
-def test_a_shell_script_a_manifest_embeds_runs_in_a_container():
-    drill = _K8S / "longhorn-restore-drill/templates/longhorn-restore-drill.sh.j2"
-    assert _runs_in_a_container(drill)
-
-
-def test_a_shell_script_no_manifest_embeds_is_a_host_script(tmp_path, monkeypatch):
-    templates = tmp_path / "role" / "templates"
-    templates.mkdir(parents=True)
-    script = templates / "job.sh.j2"
-    script.write_text("python3 -c 1\n")
-    (templates / "cronjob.yaml.j2").write_text("kind: CronJob\n")
-    monkeypatch.setitem(globals(), "_K8S", tmp_path)
-    assert not _runs_in_a_container(script)

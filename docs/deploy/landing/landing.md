@@ -1,4 +1,4 @@
-# Landing a merged PR
+# Landing a Pull Request
 
 `land.sh` follows a merged PR through to a verified deploy in one invocation: arm the merge,
 wait for master CI on the merge commit, wait on the promotion, gate the health, and
@@ -30,7 +30,7 @@ another user.
   `/tmp` on both Claude hosts, so the weekly reboot leaves a log about 7 days at most. A
   `status` read refreshes the access time, so a batch that is still being read keeps its log.
 - **Why a week is enough.** `status`, `resume` and the stop hook read a batch's log within the
-  batch's own life. #9667's queue-wait measure (`probe.py queue-wait`) reads the Landings ledger
+  batch's own life. The queue-wait measure (`probe.py queue-wait`) reads the Landings ledger
   in Loki, not these logs, so the logs are a cross-check on the `merged after` line.
 - **Size.** On daniel-box, 412 logs total 1.41 MB, with a median of 3.1 KB and a maximum of
   12.3 KB.
@@ -52,21 +52,21 @@ includes this PR and derive nothing.
 
 **A landing refuses when its own checkout is older than master's landing code.** `land.sh`
 runs `land.py` from the checkout it lives in, so a worktree branched before a master change to
-a reader runs that older reader against the merge commit. On 2026-11-09 such a reader read the
-#7767 merge commit as declaring no k8s tags (#7820). The comparison covers every module the
+a reader runs that older reader against the merge commit. On 2026-11-09 such a reader read a
+merge commit as declaring no k8s tags. The comparison covers every module the
 landing has loaded from its checkout, and every module those import, function bodies included.
 With `--arm-merge --await-merge`, the landing first compares them with `origin/master` before
-it merges anything (#7830). After resolving the merge commit, step 1 compares them with the
+it merges anything. After resolving the merge commit, step 1 compares them with the
 merge commit's first parent, which leaves the PR's own changes out.
 
-**A re-land also compares the commits master took after the merge** (#12856). A re-land is a
+**A re-land also compares the commits master took after the merge**. A re-land is a
 landing that finds its PR merged when it starts. On 2026-12-11 a re-land of
 [#11979](https://github.com/DanielH2018/server/pull/11979) waited on daniel-pi again, because
 its checkout lacked the landing fix of
-[#12003](https://github.com/DanielH2018/server/pull/12003), which merged after #11979. A
+[#12003](https://github.com/DanielH2018/server/pull/12003), which merged after that one. A
 landing that merges the PR itself skips this comparison, and so does one a fresh checkout runs.
 
-**After the merge, a stale checkout hands the grading to a fresh one without asking** (#8679).
+**After the merge, a stale checkout hands the grading to a fresh one without asking**.
 Step 1 then runs `land.sh --pr <n> --since <pre-merge>` from a fresh checkout of
 `origin/master`. That landing prints the `VERDICT:` line and records the verdict, and the
 stale landing records nothing. On 2026-11-14 three of one session's four landings ended
@@ -75,13 +75,12 @@ The caller's answer to that refusal was always the same command, so the landing 
 `land_lib/classify.py:refuse_stale_code` has the rule. It still ends `refused` under a lander
 unit, and when git could not make the comparison.
 
-**Before the merge, a stale checkout re-runs the landing from a fresh one without asking**
-(#9431). The landing runs its own arguments from a fresh checkout of `origin/master`, and
+**Before the merge, a stale checkout re-runs the landing from a fresh one without asking**. The landing runs its own arguments from a fresh checkout of `origin/master`, and
 that landing merges the PR, prints the `LAND-RESULT:` and `VERDICT:` lines and records the
 verdict. The stale landing merges nothing and records nothing. It prints one `land:` line
 that names the stale modules and says the landing re-runs.
 
-This reverses the ruling of #7933. That ruling read: "Before the merge the landing still
+This reverses an earlier ruling, which read: "Before the merge the landing still
 refuses rather than re-running on its own, so a landing merges only from the release it
 ships with unless the caller asks." The landing ended `refused` and named `--fresh` as the
 re-run. The operator reversed it on 2026-11-20. A session's worktree does not follow master,
@@ -145,8 +144,7 @@ hands the script a non-blocking pipe. A Python write that finds such a pipe full
 another holder of the same pipe can set it again, and only a file of its own cannot.
 
 **Do not end your turn on a backgrounded landing.** A backgrounded Bash call whose output is
-redirected to a file is not a harness-tracked child, so nothing wakes the session when it exits
-(issue #1291).
+redirected to a file is not a harness-tracked child, so nothing wakes the session when it exits.
 
 **A task that comes back "stopped because the system is running low on memory" was reaped, not
 failed.** Claude Code kills every running backgrounded Bash task on a Node `memoryPressure`
@@ -276,7 +274,7 @@ added there appears here without an edit.
 
 **`--arm-merge` readies the merge inside the script.** A bare `gh pr merge` once sat on the
 ask list (`Bash(gh pr merge:*)`), and an unattended session has nobody to answer that prompt, so
-it timed out as a denial. Three attempts, three denials, on 2026-09-03 (issue #979). A plain
+it timed out as a denial. Three attempts, three denials, on 2026-09-03. A plain
 `gh pr merge` still asks. `land.sh --arm-merge` is not that command: its own text never
 contains `gh pr merge`, so it reaches the classifier as the single script invocation the
 worktree-containment check already accepts.
@@ -287,24 +285,23 @@ otherwise.
 
 **`land.sh` merges every PR directly, never arming GitHub's auto-merge.** The direct merge is
 pinned to the head SHA that `await_ci` read green and the landing policy checked. Auto-merge
-merges whatever head is green when CI finishes. The arm path was removed in #4001, when the
-agent branch fence still covered master and an armed PR sat `BLOCKED` because auto-merge never
-applies a bypass (#3911).
+merges whatever head is green when CI finishes. An armed PR can sit `BLOCKED`,
+because auto-merge never applies a bypass.
 
 **GitHub's auto-merge cannot merge to master.** Ruleset 27167149, created 2026-11-13, lets only
 the admin role and Renovate update master. Auto-merge applies no bypass (github/docs#45265),
 so a PR armed with `gh pr merge --auto` sits `BLOCKED` from any account. `land.sh` merges as
 the operator, whose admin role the bypass covers, and is the one merge path.
 
-Nothing on an armed PR names the hold. PR #8270 was armed at 00:42 UTC on 2026-11-13, 42
+Nothing on an armed PR names the hold. PR [#8270](https://github.com/DanielH2018/server/pull/8270) was armed at 00:42 UTC on 2026-11-13, 42
 minutes after the ruleset went live. At 01:22 it still read `mergeStateStatus: BLOCKED` with
 `autoMergeRequest: SQUASH` and every required check green. `land.sh --fresh` then
 merged it directly. The same `BLOCKED` shows on every open PR into master, armed or not.
 
 The ruleset's creation time is what separates a held arm from one that merges. The PR timelines
-show it (#8294). Before 00:00:45 UTC on 2026-11-13, an armed PR merged within minutes: #8078
-merged 4 minutes after its arm on 2026-11-12. After that time, #8271 waited 36 minutes and
-#8368 waited 6 hours, each until a session merged it. The master CI gate's `pull_request` rule carried
+show it. Before 00:00:45 UTC on 2026-11-13, an armed PR merged within minutes: [#8078](https://github.com/DanielH2018/server/pull/8078)
+merged 4 minutes after its arm on 2026-11-12. After that time, [#8271](https://github.com/DanielH2018/server/pull/8271) waited 36 minutes and
+[#8368](https://github.com/DanielH2018/server/pull/8368) waited 6 hours, each until a session merged it. The master CI gate's `pull_request` rule carried
 `require_extra_approval_for_unattributed_changes: true` through both periods. Its history shows
 the flag set since at least 2026-10-11, so that flag is not the hold.
 
@@ -317,7 +314,7 @@ run: without `--await-merge` the arm dies, and `--await-merge` alone only polls.
 
 **A rate-limit refusal of the head's own CI read backs the merge wait off** until the
 quota frees, not one merge poll. The pause counts toward `merge_timeout`, and the wait
-never sleeps past it (#8147).
+never sleeps past it.
 
 **A landing reads its PR's file list before it asks for the landing turn.** That read waits
 out a rate limit while the landing holds no turn. The turn's rules reuse it, and read the list
@@ -347,7 +344,7 @@ and `await_ci` all wait this way.
 across both hosts. A PR that has had no CI run gets its one run inside the turn, so the run
 tests the master the merge lands on, and master's own run proves the tree and skips its
 jobs. Every landing that merges its PR directly takes the turn.
-[CI throughput](../ci/ci-throughput.md) has the measurements and the plan this is slice B2 of.
+[CI Speed and Limits](../ci/ci-throughput.md) has the measurements and the plan behind the turn.
 
 - A landing asks for the turn when it can use it, and prints `waiting for the landing turn`
   once while it stands in line. A head that has had no CI run that ran jobs asks before
@@ -387,7 +384,7 @@ jobs. Every landing that merges its PR directly takes the turn.
   deferring others once its place goes stale, after `line.FRESH_S`, 120 s. The `flock`
   stays the only mutual exclusion.
 - The holder of the turn reads the line to test the drafts with its own, in the order the
-  turn serves them, which is slice B3 of [CI throughput](../ci/ci-throughput.md). A landing whose place reads
+  turn serves them, as [CI Speed and Limits](../ci/ci-throughput.md) plans it. A landing whose place reads
   `merged` stops waiting, because the holder merged its PR. The line is no gate: a landing
   that cannot reach it waits for the turn without it.
 - A landing that takes the turn with a draft tests the drafts in the line with its own in
@@ -423,8 +420,8 @@ jobs. Every landing that merges its PR directly takes the turn.
 - A PR lands on the fewest runs when it is opened as a draft. A draft's pushes start no
   job, so its one full run is its batch's, shared with up to three other PRs, and master's
   run after its merge skips. A PR opened ready has a run of its own at every push. The
-  operator ruled on 2026-11-14 that sessions and the fan-out open their PRs as drafts (D9 in
-  [CI throughput](../ci/ci-throughput.md)).
+  operator ruled on 2026-11-14 that sessions and the fan-out open their PRs as drafts, as
+  [CI Speed and Limits](../ci/ci-throughput.md) records.
 - A head with a run that ran jobs keeps it, finished or not. Once it is green, a landing
   that has not yet asked for the turn compares the master that run tested with master's tip
   (`stale_base.rejoin_line`). When master has moved, the landing converts the PR to draft and
@@ -483,15 +480,15 @@ jobs. Every landing that merges its PR directly takes the turn.
 **A head whose only CI skipped as a draft is re-triggered once, then ends the wait if it skips again.** `ci.yml` runs
 no job on a draft, so the push's run skips every job, the `prek` gate included, and `await_ci`
 reads the head as pending. GitHub may start no run on a ready flip made seconds after the push.
-PR #6069 was marked ready at 01:39:31 on 2026-10-24, its head's only run was created at
-01:39:35 with every job skipped, and `land.sh` waited out its 1740s budget (#6077). No run was
+PR [#6069](https://github.com/DanielH2018/server/pull/6069) was marked ready at 01:39:31 on 2026-10-24, its head's only run was created at
+01:39:35 with every job skipped, and `land.sh` waited out its 1740s budget. No run was
 cancelled, so `ci.yml`'s concurrency group did not cause it.
 
 A head whose ready run was cancelled by a draft run created in the same second reads the same
-way. On 2026-11-21, PR #9819's update and ready flip made two runs on one head. The draft run
+way. On 2026-11-21, PR [#9819](https://github.com/DanielH2018/server/pull/9819)'s update and ready flip made two runs on one head. The draft run
 cancelled the ready run through `ci.yml`'s concurrency group, and the ready run's `always()`
 gate failed on the cancelled jobs. A cancelled run is no verdict, so `ci_stall.draft_skipped`
-counts a gate that `ci_verdict.gates_failed_by_cancellation` names like a skipped one (#9822).
+counts a gate that `ci_verdict.gates_failed_by_cancellation` names like a skipped one.
 At least one gate must have skipped: a head whose runs were all cancelled is not a draft case.
 
 - The merge wait prints the cause on the first poll that reads such a head.
@@ -500,7 +497,7 @@ At least one gate must have skipped: a head whose runs were all cancelled is not
 - A ready PR is converted to draft and back by the landing itself (`gh pr ready --undo <n>`,
   then `gh pr ready <n>`), once per head, and the grace starts again. The landing prints a
   line saying it did, and the toggled run's verdict then arrives inside the existing
-  `merge_timeout` budget (#6546). A re-run of the skipped run would replay its draft event and
+  `merge_timeout` budget. A re-run of the skipped run would replay its draft event and
   skip again, which is why the landing toggles instead.
 - The landing does not toggle while the head has a `ci.yml` run that can still give a
   verdict: one queued, in progress, or finished with a verdict. A run that finished `skipped`
@@ -510,8 +507,8 @@ At least one gate must have skipped: a head whose runs were all cancelled is not
   prints why it waits and restarts the grace.
   The ready run's `prek` gate gets its check run only once every job it needs has finished,
   so for those minutes `await_ci` reads only the draft run's skipped gate. A toggle then
-  cancels the ready run: on PR 6443 it cancelled a run 32 seconds old, and on PR 6531 one 20
-  minutes old (#6566). A failed read of the runs also stops the toggle.
+  cancels the ready run: on PR [#6443](https://github.com/DanielH2018/server/pull/6443) it cancelled a run 32 seconds old, and on PR [#6531](https://github.com/DanielH2018/server/pull/6531) one 20
+  minutes old. A failed read of the runs also stops the toggle.
 - A second draft-skip on the same head after the toggle ends at `merge-timeout`, whose message
   says the toggle already ran. A toggle that fails also ends there, and names a PR left as a
   draft, because a draft PR never merges. The remedy is then a push, or the same two commands
@@ -519,7 +516,7 @@ At least one gate must have skipped: a head whose runs were all cancelled is not
 
 **A head whose every check-run finished with no verdict has its newest cancelled run re-run
 once.** GitHub never re-runs a cancelled run on its own, and such a head is no draft case, so
-before this rule the landing held the turn without a log line until `merge_timeout` (#10291).
+before this rule the landing held the turn without a log line until `merge_timeout`.
 `await_ci` names the head with `ci_stall.NO_RUN_LEFT` once every check-run on it has completed
 and the verdict still reads pending.
 
@@ -539,9 +536,9 @@ without an action, a run is never started while another is in progress, and each
 at most one run of each kind.
 
 **A check left pending under a completed workflow run ends the wait at `merge-timeout`.**
-GitHub can leave a job `queued` with no runner after its workflow run reads `completed`. PR
-#7975's required image check, deleted since, did this on 2026-11-11. GitHub refused
-every direct merge, and the landing waited about 75 minutes towards `merge-timeout` (#7996).
+GitHub can leave a job `queued` with no runner after its workflow run reads `completed`. A required
+image check, deleted since, did this on 2026-11-11. GitHub refused
+every direct merge, and the landing waited about 75 minutes towards `merge-timeout`.
 
 - `gh run rerun` refuses a completed run, and a `workflow_dispatch` run does not replace the
   PR's check. Only a new head commit gives the PR a fresh set of checks.
@@ -556,9 +553,9 @@ every direct merge, and the landing waited about 75 minutes towards `merge-timeo
 
 **Under `LAND_REQUIRE_AUTHOR=<login>` the arm refuses a PR by any other author.**
 `renovate-agent-land@.service` sets it to `app/renovate`, so the unattended agent can only merge
-Renovate's PRs (issue #2170). `--any-author` lifts it for a session that is allowed to merge the
+Renovate's PRs. `--any-author` lifts it for a session that is allowed to merge the
 PR; the unattended agent never passes it, because a `manual —` bump goes to a person through the
-digest (issues #2746, #3420). An interactive shell leaves the
+digest. An interactive shell leaves the
 variable unset and never sees this.
 
 **A lander unit can set a landing policy, which `--arm-merge` checks before any merge call.**
@@ -591,16 +588,16 @@ so its own `land.sh` starts the unit and reports the
 unit's verdict line and exit code as its own (`land_lib/handoff.py`).
 
 **The arm refuses a body whose closing keyword is not its own `Closes #N` line.** GitHub closes
-an issue named after `close`/`fixes`/`resolved` however the sentence reads, so PR #2510's "Filed
-and not fixed: #2509" closed the unfixed follow-up two seconds after the merge (issue #2513).
+an issue named after `close`/`fixes`/`resolved` however the sentence reads. One PR body that said
+"Filed and not fixed" before an issue number closed that unfixed issue two seconds after the merge.
 The refusal prints the offending line: `gh pr edit <n> --body-file` with the reference reworded
 (`Filed for later: #N`), then re-run the same landing command. Expect to be rewording a
 body another session wrote, since the fan-out agent opens the PR and a daniel-box session lands
 it.
 
-**The landing closes a closing reference GitHub left open.** PR #7295 merged with #7291 in
-`closingIssuesReferences`, GitHub never closed #7291, and the backlog dispatched it twice more
-(issue #7397). In step 1, `land_lib/closing_refs.py` reads each reference's state, waits 15
+**The landing closes a closing reference GitHub left open.** PR [#7295](https://github.com/DanielH2018/server/pull/7295) merged with an issue in
+`closingIssuesReferences`, GitHub never closed that issue, and the backlog dispatched it twice
+more. In step 1, `land_lib/closing_refs.py` reads each reference's state, waits 15
 seconds for GitHub to catch up, and closes any issue still open. It leaves an issue reopened
 after the merge and an issue in another repo open. A failed read or close keeps the verdict token
 and the exit code, and its message and remedy end the `VERDICT:` line's detail. `cc-wait land`
@@ -623,7 +620,7 @@ and has to name the outcome. Rewording the title does not reliably help.
 gh pr create --draft --fill --body-file <path>   # title from the commit, body from the file
 ```
 
-`--draft` is the step D9 asks of a session: a draft's pushes start no job, and the landing
+`--draft` is the step a session owes, because drafts run no CI: a draft's pushes start no job, and the landing
 marks it ready or tests it in a batch, as the bullets on a draft say earlier in this
 section. A PR that has to show a CI
 result before anyone lands it is marked ready with `gh pr ready <n>`, which starts its run.
@@ -633,9 +630,9 @@ judge, and `--body-file` carries no body text either. gh lets `--body-file` over
 `--fill` would take from the commits. The file has to carry every `## ` heading of
 `.github/pull_request_template.md`. The `block-footguns` hook denies a create or edit whose body
 skips one, and a bare `--fill`, because rewriting the body after the PR opened was the
-avoidable PR body rewrite in #3963. The class of false refusals narrowed after
+avoidable PR body rewrite. The class of false refusals narrowed after
 Claude Code 2.1.257 (it fixed loops and heredocs that never touch git) and is not gone: a
-`for … do gh issue comment …; done` was refused on its comment text on 2026-09-10 (issue #1431).
+`for … do gh issue comment …; done` was refused on its comment text on 2026-09-10.
 The rule generalises: keep the prose out of the command string and inside a file or a script.
 
 ## The merge wait
@@ -721,19 +718,19 @@ SHA is bad* — `_CI_NO_VERDICT_CONCLUSIONS` in `hosts/lib/ci_verdict.py` is the
 merge was immediately followed by another reads `cancelled` permanently. The rule covers the
 gate job too: ci.yml runs `prek` under `always()`, so a cancelled run still runs the gate, which
 fails on its cancelled needs. `ci_verdict.ci_verdict` leaves that gate out unless a need in the
-same run failed outright (#5931), and `homelab-checkout-sync` and the builder read it the same
-way (#6007).
+same run failed outright, and `homelab-checkout-sync` and the builder read it the same
+way.
 `await_ci.py` follows the tip in that case, but only once your commit is an ancestor of it. The log line is `<sha> has
 no verdict (cancelled/stale) — following the tip <tip>`, and it is normal. It also fires when
 the cancellation came before the `prek` job registered a check-run at all: the check-runs list
 then never carries the required name, so `await_ci.py` reads the SHA's check-suites (a
-`completed cancelled` suite with zero runs) to tell that from a fresh push. Before PR #775 that
+`completed cancelled` suite with zero runs) to tell that from a fresh push. Before PR [#775](https://github.com/DanielH2018/server/pull/775) that
 case waited out the whole budget and exited 75.
 
 GitHub sometimes drops a master push event, and then the commit never gets a CI run at all.
 `await_ci.py` reads a SHA with no GitHub Actions check suite after `DROPPED_PUSH_GRACE_S` as
 that case. It then takes the verdict of the nearest descendant on master whose CI has
-finished, which is the rule `homelab-checkout-sync` and the builder already follow (#4621). The log line is
+finished, which is the rule `homelab-checkout-sync` and the builder already follow. The log line is
 `<descendant>: CI green (GitHub never ran CI for <sha>; ...)`. A red nearest descendant ends
 the wait red; a later green commit is not taken past it, since it may hold the fix your merge
 commit lacks. The landing still deploys its own merge commit, whose tree no CI ran on by
@@ -742,9 +739,9 @@ descendant's CI is still running, the wait exits 75 and says so, and a re-run co
 that commit has a verdict. Past a red descendant, the wait skips a later commit that can never
 get a verdict: one whose runs were all cancelled, or whose push GitHub dropped too. With
 nothing left that can still settle, the wait ends red on its first poll after the grace period
-rather than at its deadline (#4667).
+rather than at its deadline.
 
-**Three shapes end `ci-unproven` instead, because no re-run converges on them (#4641, #4649).**
+**Three shapes end `ci-unproven` instead, because no re-run converges on them.**
 `await_ci.py` exits `CI_UNPROVEN` and its line names the master tip and the way out:
 
 `promote` refuses a commit without green CI (`.github/workflows/promote.yml`, *Refuse a dispatched
@@ -782,8 +779,7 @@ entry at the merge commit ends the landing `deploy-failed` with the cause `tag-m
 nothing would apply it.
 
 A landing waits on the promotion for a PR's k8s tags, on the host wait for a host package,
-and on the health gate, and nothing else. H7.53 deleted its setup and Pi arms with the GitOps
-deployer: **a PR that reaches only a setup role waits for master CI, then ends `nothing-to-deploy`**,
+and on the health gate, and nothing else. **A PR that reaches only a setup role waits for master CI, then ends `nothing-to-deploy`**,
 because nothing applies a setup role on its own.
 
 **It scopes the derivation to the PR's own file list rather than a SHA range**, so another session's
@@ -804,8 +800,7 @@ the k8s tags the gate grades and the annotation names. A
 shared template, an inventory edit or a `manifests` change therefore gates exactly the tags whose
 render moved. The
 gate renders the merge commit from a snapshot, because the primary checkout may not hold it yet.
-A `cluster-vars` change moves the footprint of every substituting tag, so
-D3.4's interim `--also cluster-vars` went in the same PR.
+A `cluster-vars` change moves the footprint of every substituting tag.
 
 **A PR that leaves the bundle as it was does not wait.** After master CI is green, the landing
 renders the bundle at the merge commit and at its first parent and compares every byte
@@ -857,8 +852,8 @@ Instead it reads the cluster every 30 seconds:
   `verify` holds the same revision, and for a revision with no snapshot role resets `prod`
   (`docs/recovery/drills/volume-snapshot-drills.md`, *Choosing the branch*). A failure read once `homelab`
   has moved to a descendant of R does not end the wait: a later revision superseded R's
-  soak, which exits once `homelab` leaves R (#5704), and the wait reads that revision's soak
-  instead (D7.2).
+  soak, which exits once `homelab` leaves R, and the wait reads that revision's soak
+  instead.
 
   The wait also goes on after a failure that the `soak` Kustomization does not confirm. A PR
   that changes `kustomize-controller`'s flags or resources replaces the pod that is waiting on
@@ -873,7 +868,7 @@ Instead it reads the cluster every 30 seconds:
   line names the held SHA and, for a `failed=` hold, the failed names, and says whether any
   of them is one of this PR's services. The held SHA is the newest commit the promotion
   carried, which may be another PR's, so a hold naming none of this PR's services was most
-  likely caused by another merge in it, or by a run it superseded (#6199). The
+  likely caused by another merge in it, or by a run it superseded. The
   `LAND-RESULT:` line carries the same answer for a program as `hold_owner` (*The
   `LAND-RESULT:` line*). Clearing the hold is
   the operator's decision, approved through the permission prompt the agent's clear raises. `promote`'s `settle` job writes a `failed=` hold when a promotion fails
@@ -905,49 +900,46 @@ Instead it reads the cluster every 30 seconds:
   The 83 minutes count again from each poll that reads a verification of an earlier commit
   in flight, for up to `wait.py:IN_FLIGHT_WAIT_S`. M's `decide` waits on that verification
   before it promotes M, so two merges minutes apart would otherwise give up on a promotion
-  that passes later (#5164).
+  that passes later.
   A lander that is killed at a fixed time sets `LAND_DEADLINE`, the seconds after `land.sh`
   starts by which the landing must print its verdict. The wait then gives up 10 minutes
   before that deadline, whatever is in flight, and the landing still ends `deferred` with a
-  ledger line (#5199). So on a lander unit the wait can give up before twice `verify`'s wait.
+  ledger line. So on a lander unit the wait can give up before twice `verify`'s wait.
   `homelab-claude-land@.service` and `renovate-agent-land@.service` each set 41460. After the merge
   and master CI budgets, that leaves the wait room for `verify`'s wait on the rendered soak,
   once, and the `promote` workflow's `contexts`, `images`, `render` and `publish` jobs at their
-  timeouts. It also covers one measured rebuild of every built image by a commit queued ahead
-  (#5431). `images` counts at its 20 minutes because published tags build images since D5.14
-  handed ical-proxy and homelab-mcp to Flux (#5466). D5.16 raised the deadline from 18000,
+  timeouts. It also covers one measured rebuild of every built image by a commit queued ahead. `images` counts at its 20 minutes because published tags build images, ical-proxy and
+  homelab-mcp among them. The deadline rose from 18000,
   because code-server's `code-server-prepull` Kustomization, which covers its image's slow
   pull from GHCR at a 4500s `timeout`, put the soak's `timeout` at 14070s and left the wait
-  3544 seconds short. D5.20 then published sonarr, radarr and mosquitto with two verify
-  Kustomizations, which put the soak's `timeout` at 14934s, so D5.16 raised the deadline
+  3544 seconds short. Sonarr, radarr and mosquitto then got published with two verify
+  Kustomizations, which put the soak's `timeout` at 14934s, so the deadline rose
   again, to 25200. n8n's flip added `n8n-prepull` at a 3600s `timeout` and put the soak's
   `timeout` at 15894s, and later flips took it to 17130s. The flip that handed karakeep,
   pi-peer-backup and media-volume to Flux added karakeep's 1200s budget, its snapshot and
   three verify Kustomizations. That put the soak's `timeout` at 18114s and left the wait 388
   seconds short, so the flip raised the deadline to 28800, which leaves 3212 seconds of
-  headroom (#5512, #5566, #5546, #5652). The master CI budget then rose from 1200s to
+  headroom. The master CI budget then rose from 1200s to
   4620s, which is `ci.yml`'s longest `timeout-minutes` chain into the `prek` gate plus 10
   minutes of queueing (`land_lib/options.py:CI_TIMEOUT_S`). Every host-package landing had
   ended on `ci-timeout`, because the `host_packages` jobs alone run about 20 minutes. The
-  deadline and every bound above it rose by the same 3420s, to 32220 (#6857). The
+  deadline and every bound above it rose by the same 3420s, to 32220. The
   `host_packages` timeout then rose from 45 to 60 minutes, because a slow Ubuntu snapshot
   mirror took a leg to about 56 minutes. That moved the master CI budget from 4620s to
-  5520s, and the deadline and the Renovate bounds above it by the same 900s, to 33120
-  (#7128). The merge budget then rose from 2700s to the same 5520s, because a PR's own CI
+  5520s, and the deadline and the Renovate bounds above it by the same 900s, to 33120. The merge budget then rose from 2700s to the same 5520s, because a PR's own CI
   runs that chain and a landing ended `merge-timeout` while its CI could still go green.
   A branch update starts that chain again and gives the wait one more budget, so the
-  deadline counts two merge budgets. It and every bound above it rose by 8340s, to 41460
-  (#7129).
+  deadline counts two merge budgets. It and every bound above it rose by 8340s, to 41460.
   `hosts/tests/repo_crons/test_lander_deadlines_cover_the_soak.py` renders the published bundle
-  and fails once a newly published tag outgrows that headroom (#5427).
-  Inside the no-promotion window around the weekly reboot, `decide` defers every promotion (D5.2b2),
+  and fails once a newly published tag outgrows that headroom.
+  Inside the no-promotion window around the weekly reboot, `decide` defers every promotion,
   so a landing that merges as the window opens waits up to 22200 seconds before any
   promotion starts. The first poll inside the window moves the cap by the window's remaining
   length, up to the unit's `LAND_WINDOW_GRACE`. Both lander units set the window's full
   length, and every bound above `LAND_DEADLINE` covers it: homelab-claude-land's `TimeoutStartSec` of
   19h, and the 1071min the Renovate lander unit sets, with `land_renovate_pr.py`'s `LAND_TIMEOUT_S`. The
   Renovate lander needs it too: its unit runs on after the session ends, so a landing started
-  late on a Saturday can still be waiting on Sunday's window (#5457).
+  late on a Saturday can still be waiting on Sunday's window.
 
 `DEPLOY_HOLD` is the one hold. It stops every promotion, so it ends `land-wait` for a
 flux-owned tag.
@@ -984,11 +976,11 @@ and keeps the arm numbers its history gave them:
 The gate has no bypass, because a bypass would become the default route. A render that fails at
 either end exits 2, and the step fails without a verdict.
 
-**HISTORY — arm 1, plane order, went in D6.12.** Until every k8s role was flux-owned, arm 1
+**HISTORY — arm 1, plane order, is deleted.** Until every k8s role was flux-owned, arm 1
 refused a PR that changed two roles on different planes along one dependency edge, because
 `land.sh` applied the Ansible half and `promote` the Flux half in whichever order they
-finished. The module was `cross_plane_order.py`. D5 left no Ansible-owned k8s role, so the arm
-had no subject, and D6.12 deleted it with the replay script that measured its cost.
+finished. The module was `cross_plane_order.py`. No Ansible-owned k8s role remains, so the arm
+had no subject, and it was deleted with the replay script that measured its cost.
 
 ### A cluster pin moves forward, one step, alone in its PR
 
@@ -1099,7 +1091,7 @@ A field the landing never reached reads `-`.
 Only `land-wait` can compute `hold_owner`. It holds the raw hold value and the PR's own
 services together. The ledger's tags are widened with every tag the promotion carried before
 the line is written, so an owner worked out from them would blame this PR for another PR's
-failure, which is the wrong blame #6199 fixed in the prose.
+failure, which is the wrong blame.
 
 ### A PR that merged behind a hold
 
@@ -1158,7 +1150,7 @@ one exception being a primary that already contains the commit.
 
 A gate run by hand has the same exposure. An orchestrator worktree locked hours behind master
 holds old role templates, owners and alert tables, and a `probe.py health` run from it grades
-the live workload against them (#5912). The `block-footguns` hook denies `probe.py health` from
+the live workload against them. The `block-footguns` hook denies `probe.py health` from
 a linked worktree that holds an older copy of a `k8s/`, `estate/` or `scripts/` file
 `origin/master` has changed. The denial names the same command run from the
 primary checkout. Rebasing the worktree onto `origin/master` also clears it. `land.sh` runs the probe as a subprocess, so the
@@ -1174,14 +1166,14 @@ themselves, and the store's roll takes about 30s. Only a store still unreadable 
 ends the landing `deferred`, exit 75, cause `gate-unreadable`, with
 `outcome.UNREADABLE_GATE_NOTE`. No tick gates
 health, so `cc-wait land` reports this deferral as `gave-up`: re-run `land.sh` to grade the
-deploy. PR #5533's landing read `unhealthy` this way on 2026-10-18 while its pod was `1/1
-Running` (#5543). Before the retry, 29 landings in the 14 days to 2026-11-09 deferred on an
+deploy. PR [#5533](https://github.com/DanielH2018/server/pull/5533)'s landing read `unhealthy` this way on 2026-10-18 while its pod was `1/1
+Running`. Before the retry, 29 landings in the 14 days to 2026-11-09 deferred on an
 unreadable store, and 22 of them were never re-run.
 
 The gate's worktree sits at `origin/master` whenever that contains the deployed commit, not at
 the merge commit. `probe.py health` refuses a role whose files `origin/master` changed after
 its tree's HEAD, so a gate pinned to the merge commit deferred on every re-run once a later
-commit touched a landed role (#7816). The tip can carry a role change `promote` has not applied
+commit touched a landed role. The tip can carry a role change `promote` has not applied
 yet. The gate then grades the live workload against that newer definition, which the probe
 would otherwise refuse to grade at all. When master moves while the gate runs, the probe still
 refuses, and the landing ends `deferred`, cause `gate-stale`, with `outcome.STALE_GATE_NOTE`
@@ -1260,27 +1252,27 @@ A warning-tier route's `IngressProbeFailed` is a warning, which the soak ignores
 reads a CronJob's last run. The soak reads pod restarts, and critical or `verify="true"` alerts,
 in the services R changed (`scripts/renderer/job_files/flux_soak.py:gated_alerts`).
 
-A measurement over 2026-11-21 to 2026-12-21 decided it (#12775). The source is the `landing`
+A measurement over 2026-11-21 to 2026-12-21 decided it. The source is the `landing`
 annotations both k3s hosts write to Loki, which cover both hosts for the whole window. Each
 host's `landing-verdicts.jsonl` covers less: daniel-box from 2026-12-04, daniel-server to
 2026-12-18. The per-tag lines of each `unhealthy` came from the transcripts of the sessions that
 ran those landings.
 
 - **The gate read `unhealthy` after `land-wait` settled 6 times**, all on daniel-box.
-  - 1 was a defect the PR introduced. #10249's vaultwarden allowlist answered the ingress
-    prober 403, and #10271 fixed it. `homelab/promote-verdict` and `flux/soak` both read
+  - 1 was a defect the PR introduced. [#10249](https://github.com/DanielH2018/server/pull/10249)'s vaultwarden allowlist answered the ingress
+    prober 403, and [#10271](https://github.com/DanielH2018/server/pull/10271) fixed it. `homelab/promote-verdict` and `flux/soak` both read
     `success` on that revision. Vaultwarden's route is warning-tier, so the soak never read its
     probe.
-  - 2 were real faults on a tag the PR did not change: wg-easy on an overloaded Pi (#10201),
-    and Longhorn's `PVCFull` on slskd's claim (#10793).
-  - 1 was a CronJob run that passed on its next run: configarr's health check (#10215).
-  - 2 were the PR's own intended effect: a drill that stopped Airflow's scheduler (#11125), and a
-    restore that held it at 0 replicas (#12728).
+  - 2 were real faults on a tag the PR did not change: wg-easy on an overloaded Pi,
+    and Longhorn's `PVCFull` on slskd's claim.
+  - 1 was a CronJob run that passed on its next run: configarr's health check.
+  - 2 were the PR's own intended effect: a drill that stopped Airflow's scheduler, and a
+    restore that held it at 0 replicas.
 - **`land-wait` and promote's verdict disagreed on the same revision once.** The `verify` job
-  of `promote` failed #12723's k3s upgrade while k3s restarted under it. The operator cleared the hold and
+  of `promote` failed a k3s upgrade while k3s restarted under it. The operator cleared the hold and
   re-ran the soak, and `land-wait` settled on that revision. Its `homelab/promote-verdict` status
   stays `failure`. Every other revision whose verify failed ended its first landing `deploy-failed`.
-  Two re-runs (#12666, #11339) settled on a later promotion that superseded the failed one; the
+  Two re-runs settled on a later promotion that superseded the failed one; the
   revision is inferred from promote's run times.
 - **No landing deferred on either later check alone.** No landing ended `promote-timeout`,
   `gate-unreadable` or `gate-stale`. All 4 deferrals in the window came from the host wait.
@@ -1327,14 +1319,14 @@ master CI and must not run that commit's code. After master CI is green, `host_w
 renders every host package at the merge commit and at its first parent, and keeps the hosts whose
 trees differ. It renders every shared package under `hosts/packages/` the same way. A host is a
 target too when its rendered `nfpm.yaml` depends on a shared package whose render differs,
-because that host's updater installs the new shared package (#6859). Before that rule, a
+because that host's updater installs the new shared package. Before that rule, a
 `homelab-tools` change landed `nothing-to-deploy` while every host was about to install it.
 The comparison is per deb: a shared package with tools renders one deb per architecture, and a
 host is a target only when its own architecture's deb or an `arch: all` deb differs
 (`land_lib/host_shared.py`). `land_lib/host_shared.py:HOST_ARCHES` names each host's
 architecture, and a test holds it equal to the hosts with a `package.yml`. A host it does not
 name counts as installing every architecture's deb, so the landing waits on it. A change confined to the amd64 `homelab-tools` deb publishes nothing for daniel-pi,
-so a landing that waited on it ended `deferred` (#11999).
+so a landing that waited on it ended `deferred`.
 When no host differs, the candidate is cleared and the landing ends
 `nothing-to-deploy`. A render or snapshot that fails makes every host a target, so a failure
 waits rather than skips.
@@ -1349,7 +1341,7 @@ A host settles when `homelab_host_applied_info` equals or descends from the merg
 on `homelab_package_installed_info` instead, which `homelab-updater` writes for each
 `homelab-*` package `dpkg` holds: each such package's `sha` must equal or descend from the merge.
 The builder rebuilds only the packages whose render changed, so the host package's applied
-version stays at an ancestor, and a landing that read it ended `deferred` on every host (#12000).
+version stays at an ancestor, and a landing that read it ended `deferred` on every host.
 
 A `homelab_host_reconcile_ok` of 0 ends the landing `deploy-failed` with cause `reconcile-held`
 and `next=operator`, and names the host's `homelab-updater --clear-hold` command. It ends at once
@@ -1367,7 +1359,7 @@ It ends `deferred` in three cases:
   the updater by hand with `systemctl start homelab-updater.service` as root on that host, once
   the agent's Prometheus shows `homelab_repo_published_info` at the merge commit. They then
   re-run the same `land.sh` command. daniel-box, daniel-server and the Pi ship the link, so
-  this case reaches only the merge that first adds a link (#6218 added daniel-box's).
+  this case reaches only the merge that first adds a link (as it did for daniel-box).
 - The host's deadline is more than 45 minutes away. The deadline is the second updater fire
   after the wait's first query plus 10 minutes, read from the first parent's rendered
   drop-in. That query follows master CI going green at the merge, because no host can apply
@@ -1390,7 +1382,7 @@ the builder's reason is not `ok`, `canary` or `no-green`, and no `homelab-<host>
 is the merge commit or a descendant, no updater fire can apply the merge. The landing then ends
 `unbuilt`, exit 75, naming the reason and the last version published for that host. Fix the
 builder, then re-run the same `land.sh` command. During the builder outage of 2026-11-02, five
-landings read `deferred` instead and hid it (#7024). An `ok`, `canary` or `no-green` builder that has
+landings read `deferred` instead and hid it. An `ok`, `canary` or `no-green` builder that has
 not reached the merge is lagging by design, so that landing stays `deferred`: the host wait runs
 only after master CI is green at the merge, so a `no-green` predates it. A series Prometheus
 does not report leaves it `deferred` too, because an unread source proves nothing.
@@ -1413,8 +1405,8 @@ decision is a file list GitHub truncated, which is derived from the diff in step
 
 **A document under a role is not a manual apply.** A `.md` — a role's `CLAUDE.md`, a
 `README.md`, one under `files/` — maps to no role and to no plane, because no playbook applies
-prose. Landing PR #1696 ended `needs-manual-apply` for a role whose only changed file was its
-CLAUDE.md, and asked for a full deploy of every role (issue #1701). `lib/role_paths.py:role_for` maps no `.md` to a role, and
+prose. Landing PR [#1696](https://github.com/DanielH2018/server/pull/1696) ended `needs-manual-apply` for a role whose only changed file was its
+CLAUDE.md, and asked for a full deploy of every role. `lib/role_paths.py:role_for` maps no `.md` to a role, and
 `land_tags.quiet_paths` drops a `.md` under the setup plane before any diff is read.
 
 **A role the PR itself registers is not one either.** Which tags exist is read at the MERGE
@@ -1422,8 +1414,8 @@ COMMIT (`land_tags.service_tags_at`), not from a checkout — a `containers_list
 the same PR is absent from the primary checkout until `homelab-checkout-sync` fast-forwards it.
 
 **HISTORY —** `land.sh` used to report the new role as unregistered and ask for a full
-`ansible/deploy.yml`. PR #1539 landed that way and `./scripts/deploy.sh --tags pihole-exporter`
-deployed it a minute later (issue #1544).
+`ansible/deploy.yml`. PR [#1539](https://github.com/DanielH2018/server/pull/1539) landed that way and `./scripts/deploy.sh --tags pihole-exporter`
+deployed it a minute later.
 
 ## The annotation, and the Landings board
 
@@ -1464,7 +1456,7 @@ summed to 224% of its `wait_merge`
 ([#9667](https://github.com/DanielH2018/server/issues/9667)). For those days, the
 `event=land_transition` lines below time each landing from its first ask to its merge.
 
-**HISTORY — the GitOps tick's fields.** Lines written before H7.49a also carry `tick`, `lock`,
+**HISTORY — the GitOps tick's fields.** Older lines also carry `tick`, `lock`,
 `holder` and `kick`, which described the GitOps deployer run that `land.sh` no longer starts.
 Loki keeps them until about 2026-12-07, and no panel reads them.
 
@@ -1495,5 +1487,5 @@ in its turn and leaves a draft out of a batch.
 A usage error annotates nothing. argparse raises before a `Landing` or a `Ledger` exists, so the
 only line it could write is `pr=unknown verdict=aborted` — a row meaning "you typed the command
 wrong" in the stream the board counts. The bash original annotated it because its EXIT trap was
-installed before the argument loop, and the Python port reproduced that until issue #1304 measured
+installed before the argument loop, and the Python port reproduced that until a measurement found
 592 such rows in Loki's 744h window.

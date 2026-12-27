@@ -1,26 +1,17 @@
 """jellyfin's two Jobs: the verify script fails each broken check.
 
-The script tests run the Job's entry point against a temporary device and library. The render
-tests render a copy of the jellyfin role, so a test can edit the copy and leave the tree alone.
-ADR-0020 records the decision.
+The script tests run the Job's entry point against a temporary device and library. ADR-0020 records the decision.
 The cap script's own tests are in test_jellyfin_snapshot_cap.py.
 
 Run: uv run pytest k8s/roles/jellyfin/tests/test_jellyfin_verify.py
 """
 
-import shutil
-
 import pytest
 
 import flux_job_verify
 import jellyfin_verify
-from lib import yaml_fast
+from _role_copy import env_of, manifest_docs, render_role
 from lib.estate import shared_vars
-from lib.json_types import as_object
-from lib.k8s_roles import K8S_ROLES
-from renderer import shadow_diff
-from renderer.renderer_lib import cluster
-from renderer.renderer_lib.context import load_stubs
 from lib.tag_kinds import VERIFY
 
 TAG = "jellyfin"
@@ -79,14 +70,6 @@ def test_the_volume_root_mounted_in_place_of_media_fails_the_job(tmp_path, capsy
     assert "mounts the volume root" in capsys.readouterr().err
 
 
-def test_a_library_with_no_file_to_read_fails_the_job(tmp_path, capsys):
-    data = tmp_path / "data"
-    for root in ("tv", "movies"):
-        (data / root).mkdir(parents=True)
-    assert _main(_env(tmp_path, data=data)) == 1
-    assert "no .mkv file under" in capsys.readouterr().err
-
-
 def test_an_unreadable_library_file_fails_the_job(tmp_path, capsys):
     data = _library(tmp_path)
     sample = data / "tv" / "Show" / "Season 01" / "e01.mkv"
@@ -98,36 +81,14 @@ def test_an_unreadable_library_file_fails_the_job(tmp_path, capsys):
 
 
 @pytest.fixture(scope="module")
-def stubs(tmp_path_factory):
-    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
-    return load_stubs(path)
+def flipped() -> list[dict]:
+    return manifest_docs(render_role(TAG).kinds[VERIFY])
 
 
-def _flip(stubs, roles_dir, **overrides) -> dict[str, list[dict]]:
-    """The `jellyfin-verify` documents a copy of the role renders."""
-    shutil.copytree(K8S_ROLES / TAG, roles_dir / TAG)
-    rendered = cluster.render_tag(TAG, {**stubs, **overrides}, roles=roles_dir)
-    return {
-        f"{TAG}-verify": [
-            as_object(doc, f"{name} manifest")
-            for name, text in sorted(rendered.kinds[VERIFY].items())
-            if name != "kustomization.yaml"
-            for doc in yaml_fast.safe_load_all(text)
-            if doc
-        ]
-    }
-
-
-@pytest.fixture(scope="module")
-def flipped(stubs, tmp_path_factory) -> dict[str, list[dict]]:
-    return _flip(stubs, tmp_path_factory.mktemp("roles"))
-
-
-def _job(flipped, prefix: str) -> dict:
+def _job(docs, prefix: str) -> dict:
     (job,) = [
         doc
-        for doc in flipped[f"{TAG}-verify"]
+        for doc in docs
         if doc["kind"] == "Job" and doc["metadata"]["name"].startswith(prefix)
     ]
     return job
@@ -153,37 +114,27 @@ def test_the_verify_job_runs_as_jellyfin_with_its_device_and_the_library_mount(
 
 def test_the_cap_job_carries_the_cap_as_longhorn_stores_it(flipped):
     """Named member: 2 x 8Gi in bytes, a string, so the derived default was evaluated."""
-    pod = _job(flipped, "jellyfin-snapshot-cap-")["spec"]["template"]["spec"]
-    (container,) = pod["containers"]
-    env = {e["name"]: e["value"] for e in container["env"]}
+    job = _job(flipped, "jellyfin-snapshot-cap-")
+    env = env_of(job)
     assert env["CAP_MAX_SIZE"] == "17179869184"
     assert (env["CAP_NAMESPACE"], env["CAP_CLAIM"]) == ("homelab", "jellyfin-config")
-    assert pod["serviceAccountName"] == "jellyfin-snapshot-cap"
-
-
-def test_the_cap_job_mounts_its_token(flipped):
-    """The cap calls the API server with its own account's grant, so its pod mounts a token."""
-    pod = _job(flipped, "jellyfin-snapshot-cap-")["spec"]["template"]["spec"]
-    assert pod.get("automountServiceAccountToken", True) is True
-    (container,) = pod["containers"]
-    assert {
-        "name": "SSL_CERT_FILE",
-        "value": "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt",
-    } in container["env"]
+    assert (
+        job["spec"]["template"]["spec"]["serviceAccountName"] == "jellyfin-snapshot-cap"
+    )
 
 
 def test_only_the_cap_account_holds_a_role(flipped):
     """The verify Job's account stays tokenless and ungranted; the patch grant is the cap's."""
     subjects = {
         s["name"]
-        for doc in flipped[f"{TAG}-verify"]
+        for doc in flipped
         if doc["kind"] == "RoleBinding"
         for s in doc["subjects"]
     }
     assert subjects == {"jellyfin-snapshot-cap"}
 
 
-def test_a_deployment_change_renames_both_jobs(stubs, tmp_path):
+def test_a_deployment_change_renames_both_jobs():
     """A new jellyfin image changes the Deployment, so Flux runs both renamed Jobs again."""
     images = (
         "lscr.io/linuxserver/jellyfin:10.11.11",
@@ -192,12 +143,12 @@ def test_a_deployment_change_renames_both_jobs(stubs, tmp_path):
     names = [
         sorted(
             doc["metadata"]["name"]
-            for doc in _flip(stubs, tmp_path / str(i), jellyfin_k8s_image=image)[
-                f"{TAG}-verify"
-            ]
+            for doc in manifest_docs(
+                render_role(TAG, {"jellyfin_k8s_image": image}).kinds[VERIFY]
+            )
             if doc["kind"] == "Job"
         )
-        for i, image in enumerate(images)
+        for image in images
     ]
     assert len(names[0]) == 2
     assert set(names[0]).isdisjoint(names[1])

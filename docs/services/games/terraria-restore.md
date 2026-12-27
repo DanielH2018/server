@@ -1,15 +1,18 @@
-# Restoring the Terraria server, and the repro that gates it
+# Restoring Terraria
 
-Terraria retired on 2026-12-03 in PR #11047 (`0b7f2098d`). This page is the restore checklist,
-and it replaces the one in a comment on issue #822. That comment's step 1 names
-`VANILLA_VERSION 1458+` as a candidate condition, and that condition is wrong: the pinned
+The Terraria server is retired, since 2026-12-03 (commit `0b7f2098d`). This page is the checklist
+to bring it back. The one hard condition is a test: the server image must not crash when a
+connection opens and drops.
+
+Do not use `VANILLA_VERSION 1458+` as that condition, although an older checklist on
+[issue #822](https://github.com/DanielH2018/server/issues/822) does. The pinned
 `beardedio/terraria:vanilla-latest` image sets no `VANILLA_VERSION`, and 1.4.5.8 still crashes.
 
 ## Why a restore is gated
 
 Terraria 1.4.5.7 and 1.4.5.8 crash when a TCP connection opens and drops without a handshake.
-Issue #822 traced the crash in 1.4.5.7. Issue #10694 measured 1.4.5.8 on 2026-11-28: 32 crashes
-in 300 connects, against 21 in 200 on the 1.4.5.7 control. Each crash is the same unhandled
+On 2026-11-28, 1.4.5.8 crashed 32 times in 300 connects, against 21 in 200 on the 1.4.5.7 control
+([issue #10694](https://github.com/DanielH2018/server/issues/10694)). Each crash is the same unhandled
 exception on the server loop thread:
 
 ```text
@@ -41,7 +44,10 @@ An image is a candidate when the repro below, run against that image, produces z
 
 1. **Run the repro against the image the restore pins.** Do this first, because it is the only
    step with a wrong answer that brings back the crash loop.
-2. **Revert the retirement**, `git revert 0b7f2098d`, in its own branch.
+2. **Revert the retirement**, `git revert 0b7f2098d`, in its own branch. Expect conflicts in many
+   files, not only documents. The roles render from Python builders, so the restored Jinja
+   manifest templates of `terraria` render nothing. Write the role a `builder.py`, as
+   `k8s/roles/valheim/builder.py` does, and port its other changes the same way.
 3. **Point every gate the revert brings back at this page.** The revert restores gate texts
    that cite issue #10694's repro or #822's checklist. Rewrite each to cite this page before
    the revert merges:
@@ -51,13 +57,12 @@ An image is a candidate when the repro below, run against that image, produces z
    - the `DECIDED:` comment on the terraria row in `k8s/roles/netpol-baseline/defaults/main.yml`;
    - the `start_refused` bullet in `k8s/roles/terraria/CLAUDE.md`;
    - the line on terraria's `start_refused` under *Starting and stopping a game* in
-     `docs/deploy/landing/deploy-page.md`;
-   - the docstring of `test_terraria_is_absent_while_its_start_is_refused` in
-     `tests/k8s/edge/test_netpol_probe_targets.py`.
+     `docs/deploy/landing/deploy-page.md`.
 
    This grep lists every such text on the revert branch. The deploy-ui tests' synthetic
-   `"issue #822"` reason is test data and stays. The revert conflicts on ADR 0033's Terraria
-   bullet; resolve the conflict by keeping the bullet that links this page:
+   `"issue #822"` reason is test data and stays. One conflict is the Terraria bullet in
+   [Game Servers Are Started from the Deploy Page](../../adr/0033-game-server-replicas-are-runtime-state.md).
+   Keep the bullet that links this page:
 
    ```bash
    git grep -n -E '#822\b|10694|restore checklist' -- '*.md' '*.yml' '*.yaml' '*.j2' '*.py' \

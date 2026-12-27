@@ -107,7 +107,6 @@ SYSTEM_UPGRADE_DEFAULTS = K8S_ROLES / "system-upgrade" / "defaults" / "main.yml"
 # longhorn_backup_health.py.
 K3S_HOST_CHECKS = REPO / "hosts" / "components" / "k3s-host-checks"
 K3S_HOST_CHECKS_DEFAULTS = K3S_HOST_CHECKS / "defaults" / "main.yml"
-K3S_HOST_DNS = REPO / "hosts" / "components" / "k3s-host-dns"
 K3S_FILES = K3S_HOST_CHECKS / "files"
 # The suite's shared guard modules (`_ratchet.py`, `_helpers.py`), for a script that reuses one.
 TESTS = REPO / "tests"

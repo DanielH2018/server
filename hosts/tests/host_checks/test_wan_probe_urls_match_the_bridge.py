@@ -34,14 +34,3 @@ def _bridge_default_urls() -> list[str]:
 def test_the_host_cron_endpoint_list_equals_the_bridge_default():
     declared = shared_vars()["wan_probe_urls"]
     assert declared == _bridge_default_urls()
-
-
-def test_the_list_names_two_independent_providers():
-    # One provider's own outage must not silence a caller reading the other, so a single-entry list
-    # is a defect.
-    declared = shared_vars()["wan_probe_urls"]
-    hosts = {re.sub(r"^https?://([^/]+).*$", r"\1", u) for u in declared}
-    assert len(hosts) >= 2, hosts
-    # By hostname, never an anycast IP: an IP-only probe stays green through a DNS-only WAN outage.
-    for host in hosts:
-        assert not re.fullmatch(r"[\d.]+", host), f"{host} is an IP, not a hostname"

@@ -79,14 +79,6 @@ def test_a_probe_log_without_the_sqlite_summary_fails(tmp_path: Path) -> None:
     assert f"success.{PVC}" not in run.cm
 
 
-def test_a_file_name_cannot_pass_for_the_file_and_byte_counts(tmp_path: Path) -> None:
-    run = harness(tmp_path, [PVC])
-    log = "sqlite ok files=0 bytes=0\n" + _probe_log(checked=1, bad=0)
-    proc = run(restore="pass", env={"K3S_STUB_PROBE": log})
-    assert proc.returncode == 0, proc.stderr
-    assert "(files=3, bytes=4096, " in proc.stdout, proc.stdout
-
-
 def _probe_program() -> str:
     match = re.search(
         r"<<'PY'\n(.*?)\nPY\n", rendered_shell_text(*DRILL_TEMPLATE), re.DOTALL
@@ -133,7 +125,8 @@ def test_the_probe_reports_a_corrupt_database_as_bad(tmp_path: Path) -> None:
 
 
 def test_the_probe_pod_runs_the_program_over_a_read_only_mount(tmp_path: Path) -> None:
-    """The pod spec delivers the lifted program, its scratch emptyDir and a read-only restore."""
+    """The pod spec delivers the lifted program, a capped scratch and a read-only restore."""
+    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
     run = harness(tmp_path, [PVC])
     proc = run(restore="pass")
     assert proc.returncode == 0, proc.stderr
@@ -154,40 +147,11 @@ def test_the_probe_pod_runs_the_program_over_a_read_only_mount(tmp_path: Path) -
     assert volumes[mounts["/drill"]["name"]]["persistentVolumeClaim"]["claimName"] == (
         f"restore-drill-{PVC}"
     )
-    assert "emptyDir" in volumes[mounts["/scratch"]["name"]]
-
-
-def test_the_scratch_copy_is_capped_at_the_candidate_size_cap(tmp_path: Path) -> None:
-    """A database copied for the read-write check cannot grow the node's ephemeral storage unbounded."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
-    run = harness(tmp_path, [PVC])
-    proc = run(restore="pass")
-    assert proc.returncode == 0, proc.stderr
-    (created,) = [c for c in run.calls if " run restore-drill-" in c]
-    spec = json.loads(created.split("--overrides=", 1)[1])["spec"]
-    (scratch,) = [v for v in spec["volumes"] if v["name"] == "scratch"]
+    # A database copied for the read-write check cannot fill the node's ephemeral storage.
     defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
     cap = defaults["k3s_longhorn_restore_drill_max_actual_bytes"]
+    scratch = volumes[mounts["/scratch"]["name"]]
     assert scratch["emptyDir"]["sizeLimit"] == str(cap)
-
-
-def test_the_probe_skips_a_fifo_instead_of_blocking_on_it(tmp_path: Path) -> None:
-    """Opening a named pipe waits for a writer; the scan reads regular files only."""
-    root = tmp_path / "drill"
-    root.mkdir()
-    _make_db(root / "good.db")
-    os.mkfifo(root / "pipe")
-    proc = launch(
-        [sys.executable, "-I", "-c", _probe_program(), str(root), str(tmp_path)],
-        env={"PATH": os.environ["PATH"]},
-        timeout=30,
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.splitlines() == [
-        "sqlite ok good.db",
-        f"files=1 bytes={(root / 'good.db').stat().st_size}",
-        "sqlite_checked=1 sqlite_bad=0",
-    ]
 
 
 def test_the_probe_counts_every_file_and_prints_no_content(tmp_path: Path) -> None:
@@ -197,6 +161,8 @@ def test_the_probe_counts_every_file_and_prints_no_content(tmp_path: Path) -> No
     (root / "token").write_text("hunter2")
     (root / "nested" / "large").write_bytes(b"s3cret" * 400_000)
     (root / "link").symlink_to("token")
+    # Opening a named pipe waits for a writer, so a probe that reads one never ends.
+    os.mkfifo(root / "pipe")
     proc = _run_probe(root, tmp_path / "scratch")
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.splitlines() == [

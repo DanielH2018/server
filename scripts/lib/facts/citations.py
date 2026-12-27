@@ -1,7 +1,7 @@
 """The closed citation grammar for the two fact stores.
 
 A backticked span in a memory entry or a ``CLAUDE.md`` section is one of three things:
-support (one of ``FORMS``), rejected (a ``file:line`` form, which drifts under every edit
+support (a form of ``_PATTERNS``), rejected (a ``file:line`` form, which drifts under every edit
 above the line), or not a citation at all (a command, a flag, a bare word, a host:port).
 The third case is ignored, never rejected: prose quotes commands constantly, and a lint
 that flagged every backtick would be switched off within a day.
@@ -17,8 +17,6 @@ from pathlib import Path
 
 
 from lib.git import git, pathspec_batches
-
-FORMS = frozenset({"path", "symbol", "yaml", "test", "marker"})
 
 
 @dataclass(frozen=True)
@@ -158,15 +156,6 @@ def docs_path_mentions(text: str) -> list[str]:
     more often than it is planned, so a bare mention of one is a claim about this tree.
     """
     return _DOCS_MENTION.findall(text)
-
-
-# Needs no backticks: it guards a `{% from '<macro>.yml.j2' import ... %}` line inside a fence.
-_MACRO = re.compile(r"\b((?:[a-z0-9_-]+/)?[a-z0-9_-]+\.yml\.j2)\b")
-
-
-def macro_citations(text: str) -> list[str]:
-    """Every ``[dir/]<name>.yml.j2`` named in ``text``, fenced or not, in order."""
-    return _MACRO.findall(text)
 
 
 # A backticked .md path with a slash, then the part name in italics; a bare CLAUDE.md or bold span

@@ -1,4 +1,4 @@
-# node-exporter — Prometheus host metrics, both nodes
+# node-exporter — Prometheus host metrics, daniel-box and daniel-server
 
 Prometheus `node_exporter` as a DaemonSet
 (`k8s/roles/node-exporter/builder.py:daemonset`).
@@ -11,7 +11,9 @@ Prometheus `node_exporter` as a DaemonSet
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
 
-- **Runs on:** both k3s nodes (DaemonSet, no `nodeSelector`).
+- **Runs on:** daniel-box and daniel-server (DaemonSet, no `nodeSelector`). daniel-pi5's taint
+  keeps the DaemonSet off, and that host runs its own exporter from its package
+  (`hosts/components/pi-node-exporter/`).
 - **`hostNetwork: true`, `hostPID: true`** — required so `node_*` describes the node
   (interfaces, `/proc`) rather than a pod netns; the standard node-exporter posture.
 - **Mounts:** `/proc`, `/sys`, `/` (as `/rootfs`), all **read-only** `hostPath` — no write
@@ -34,8 +36,8 @@ Prometheus `node_exporter` as a DaemonSet
   reads the whole body. The probe stays on `/metrics` because only a render times out on a
   wedged collector (a dead NFS mount). Readiness hits `/` (200, no collector work) at the usual 10s, since
   it only proves the listener is up before the Kustomization's `wait` calls the DaemonSet ready.
-  The `no-http-probe-on-a-metrics-route` and `node-exporter-keeps-a-metrics-probe` rows of
-  `tests/k8s/rendered_properties/test_rendered_properties.py` hold both.
+  The `no-http-probe-on-a-metrics-route` row of
+  `tests/k8s/rendered_properties/test_rendered_properties.py` refuses an `httpGet` there.
 
 ## The textfile collector directory
 
@@ -72,8 +74,8 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
   older than the script's `DEADLINE_S`.
   `k8s/roles/node-exporter/tests/test_iscsi_sessions.py::test_both_not_reporting_rules_carry_the_scripts_deadline`
   pins the rule literals to it. `docs/recovery/longhorn-disaster-recovery.md` has the cleanup.
-- **The sidecar producer: `ghcr-mirror-pull.prom`.** The `ghcr-mirror-pull`
-  container runs `k8s/roles/node-exporter/files/ghcr-mirror-pull.sh`, inlined the same
+- **The sidecar producer: `ghcr-mirror-pull`.** The container of that name
+  runs `k8s/roles/node-exporter/files/ghcr-mirror-pull.sh`, inlined the same
   way. Every 600 s it GETs nut's manifest through the node's ghcr.io mirror endpoint with
   busybox's wget, and writes the verdict into the `node-exporter-ghcr-mirror-textfile`
   emptyDir. A second GET fetches the manifest by the digest the first returned, with one

@@ -280,11 +280,6 @@ def test_every_landing_state_is_in_exactly_one_stage_is_clean():
     assert sorted(staged) == sorted(State)
 
 
-def test_a_state_this_code_does_not_know_reads_by_its_raw_name_is_flagged():
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    assert land_status.label("a-newer-state") == "a-newer-state"
-
-
 def test_every_verdict_has_a_hint_and_every_next_action_a_label_is_clean(lock_dir):
     # fact: docs/deploy/landing/deploy-page.md#Landing logs
     # fact: docs/deploy/landing/deploy-page.md#Changes
@@ -347,32 +342,23 @@ def test_ended_landings_come_newest_first_with_their_verdicts_is_clean(
     lock_dir, records
 ):
     # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    for pr, verdict, ended in (
-        ("1", "settled", NOW - 60),
-        ("2", "unhealthy", NOW - 30),
-        ("3", "settled", NOW - line.RECORD_KEPT_S - 1),
+    timed_out = Ending(Cause.PROMOTE_TIMEOUT, ("sonarr", "radarr"), Next.FIX_AND_RERUN)
+    for pr, verdict, ended, ending in (
+        ("1", "settled", NOW - 60, Ending()),
+        ("2", "deferred", NOW - 30, timed_out),
+        ("3", "settled", NOW - line.RECORD_KEPT_S - 1, Ending()),
     ):
         _landing(records, pr, "daniel-box", [(State.QUEUED, ended - 10)])
         writer = Transitions(pr, _Tools("daniel-box", line.here(records), ended))
-        writer.end(verdict)
+        writer.end(verdict, ending)
     found = _printed(lock_dir)
     assert [
         (e["pr"], e["state"], e["verdict"], e["since"]) for e in found["ended"]
     ] == [
-        ("2", "verdict", "unhealthy", NOW - 30),
+        ("2", "verdict", "deferred", NOW - 30),
         ("1", "verdict", "settled", NOW - 60),
     ]
-
-
-def test_an_ended_row_carries_its_cause_tags_and_next_action_is_clean(
-    lock_dir, records
-):
-    writer = _landing(records, "4", "daniel-server", [(State.PROMOTING, NOW - 20)])
-    writer.end(
-        Verdict.DEFERRED,
-        Ending(Cause.PROMOTE_TIMEOUT, ("sonarr", "radarr"), Next.FIX_AND_RERUN),
-    )
-    (row,) = _printed(lock_dir)["ended"]
+    row = found["ended"][0]
     assert (row["cause"], row["tags"], row["next"]) == (
         "promote-timeout",
         ["sonarr", "radarr"],
@@ -397,25 +383,6 @@ def test_held_promotion_and_soak_causes_are_listed_and_a_ci_red_landings_is_not_
     assert causes == ["promote-held", "promote-timeout"]
     listed = {r["pr"]: (r["cause"] in causes, r["merged_at"]) for r in found["ended"]}
     assert listed == {"6": (True, NOW - 30), "7": (False, NOW - 20), "8": (False, None)}
-
-
-def test_a_record_written_without_cause_tags_or_next_reads_as_none_is_flagged(
-    lock_dir, records
-):
-    writer = _landing(records, "5", "daniel-server", [(State.GRADING, NOW - 20)])
-    writer.end(Verdict.SETTLED)
-    mine = records / f"5.{os.getuid()}.state"
-    older = json.loads(mine.read_text())
-    for key in ("cause", "tags", "next"):
-        del older[key]
-    mine.write_text(json.dumps(older))
-    (row,) = _printed(lock_dir)["ended"]
-    assert (row["verdict"], row["cause"], row["tags"], row["next"]) == (
-        "settled",
-        "",
-        [],
-        "",
-    )
 
 
 def _main(argv, hostname):

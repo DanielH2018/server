@@ -43,4 +43,4 @@ the download and the parse, and nothing else: the run still compares those versi
 A start that was skipped is therefore retried on the next poll, though the index has not changed.
 
 ENFORCED: hosts/lib/tests/components/test_updater_poll_component.py, which renders the packages and
-holds the paths, the enable links and each host's interval, and runs the script against stubs.
+holds the paths and the enable links, and runs the script against stubs.

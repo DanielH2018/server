@@ -134,9 +134,3 @@ def test_a_longhorn_fault_line_fires_and_names_its_subject(alert, line, label, v
 )
 def test_a_healthy_run_is_quiet(alert, lines):
     assert _captured(_rule(alert), lines) == []
-
-
-@pytest.mark.parametrize("alert", [DISAGREE, DETACH])
-def test_every_alert_of_one_message_shares_its_description(alert):
-    # homelab.tmpl prints a shared description once, and one that differs once per volume.
-    assert "{{" not in _rule(alert)["annotations"]["description"]

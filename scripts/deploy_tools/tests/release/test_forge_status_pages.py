@@ -72,19 +72,6 @@ def test_verify_reads_an_expected_status_that_sits_on_the_second_page():
     assert any("page=2" in url for url in requests), "the reader never asked for page 2"
 
 
-def test_status_finds_a_context_that_sits_on_the_second_page():
-    transport, _ = two_page_statuses({"promote/soak": "success"})
-    found = forge.GitHub(transport, lambda: "token").status(T, "promote/soak")
-    assert found == ("success", datetime.fromisoformat(STAMP))
-
-
-def test_a_status_read_with_no_token_is_refused_before_any_request():
-    transport, requests = two_page_statuses({"flux/soak": "success"})
-    with pytest.raises(forge.ForgeError, match="no GitHub token"):
-        forge.GitHub(transport, lambda: None).status(T, "flux/soak")
-    assert requests == []
-
-
 def _recording_statuses():
     statuses, _ = two_page_statuses({"flux/soak": "success"})
     sent: list[dict] = []

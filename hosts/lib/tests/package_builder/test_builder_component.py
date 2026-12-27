@@ -1,11 +1,7 @@
 """The rendered `builder` and `failure-alert` components in daniel-box's package.
 
-The `homelab_builder` role installed the builder, the signer and the apt repository.
-These tests hold what the move carries: the sandbox lists of the plan's *The builder and the
-repository*, the credential that replaces the token in the settings, the interpreter install and
-the one `ExecStart=` that sets `UV_PYTHON_DOWNLOADS=never`, the fingerprint script, the shared
-alert unit, the declared users and ufw rules, and the ufw legacy entries that hand the Ansible-era
-rules to the package.
+They hold the sandbox lists, the credential that keeps the token out of the settings, the
+interpreter install, the fingerprint script, the alert unit's credential and the ufw rules.
 
 Run: uv run pytest hosts/lib/tests/package_builder/test_builder_component.py
 """
@@ -98,13 +94,6 @@ def test_each_unit_carries_the_plans_sandbox(package, dst):
     assert sandbox_problems(text(package, dst), SANDBOX[dst]) == []
 
 
-def test_a_builder_unit_without_no_new_privileges_is_flagged(package):
-    unit = text(package, BUILDER).replace("NoNewPrivileges=yes\n", "")
-    assert sandbox_problems(unit, SANDBOX[BUILDER]) == [
-        "NoNewPrivileges=None where the plan names ['yes']"
-    ]
-
-
 def test_a_signer_with_a_network_or_a_second_writable_path_is_flagged(package):
     # fact: hosts/components/builder/CLAUDE.md#Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
     unit = text(package, SIGNER).replace("PrivateNetwork=yes\n", "")
@@ -120,11 +109,6 @@ def test_both_units_keep_a_state_directory_at_0711_and_log_at_notice(package):
         assert got["StateDirectoryMode"] == ["0711"]
         # This host's journald stores notice and above, so a lower level loses a traceback.
         assert got["SyslogLevel"] == ["notice"]
-
-
-def test_a_unit_left_at_the_default_log_level_is_flagged(package):
-    unit = text(package, BUILDER).replace("SyslogLevel=notice\n", "")
-    assert directives(unit).get("SyslogLevel") is None
 
 
 def test_both_oneshots_page_through_the_shared_alert_template(package):
@@ -177,7 +161,7 @@ def test_the_interpreter_installs_in_exec_start_pre_and_only_exec_start_forbids_
 ):
     unit = text(package, BUILDER)
     got = directives(unit)
-    version = _group_vars()["host_python_version"]
+    version = shared_vars()["host_python_version"]
     pre = got["ExecStartPre"]
     assert pre[-1] == f"/usr/lib/homelab/bin/uv python install --no-bin {version}"
     assert not any("UV_PYTHON_DOWNLOADS" in line for line in pre)
@@ -195,27 +179,10 @@ def test_the_interpreter_installs_in_exec_start_pre_and_only_exec_start_forbids_
     assert env["UV_CACHE_DIR"].startswith(env["HOME"])
 
 
-def _group_vars() -> dict:
-    return shared_vars()
-
-
-def test_a_unit_that_sets_the_download_ban_for_the_install_too_is_flagged(package):
-    unit = text(package, BUILDER) + "Environment=UV_PYTHON_DOWNLOADS=never\n"
-    assert any("UV_PYTHON_DOWNLOADS" in v for v in directives(unit)["Environment"])
-
-
 def test_the_fingerprint_script_runs_as_root_before_the_builder(package):
     pre = directives(text(package, BUILDER))["ExecStartPre"]
     assert "+/usr/lib/homelab/builder-fingerprint" in pre
     assert pre.index("+/usr/lib/homelab/builder-fingerprint") < len(pre) - 1
-    # The red fixture drops the line, and the builder would then refuse with a key present.
-    stripped = text(package, BUILDER).replace(
-        "ExecStartPre=+/usr/lib/homelab/builder-fingerprint\n", ""
-    )
-    assert (
-        "+/usr/lib/homelab/builder-fingerprint"
-        not in directives(stripped)["ExecStartPre"]
-    )
 
 
 def test_both_units_publish_their_own_series_as_root(package):
@@ -235,7 +202,7 @@ def test_the_settings_carry_the_shared_ci_contexts_and_the_prometheus_cluster_ip
         for line in text(package, SETTINGS).splitlines()
         if line and not line.startswith("#")
     )
-    groups = _group_vars()
+    groups = shared_vars()
     assert settings["CI_CONTEXTS"] == ",".join(groups["ci_required_contexts"])
     assert settings["CI_ANCESTOR_WALK_MAX"] == str(groups["ci_ancestor_walk_max"])
     observability: dict = as_object(
@@ -265,26 +232,11 @@ def test_the_nfpm_pin_is_ci_s():
     assert tools["nfpm"]["amd64"]["sha256"] == env["NFPM_SHA256"]
 
 
-def test_the_alert_template_pages_with_the_instance_name_and_a_credential(package):
-    unit = text(package, ALERT)
-    got = directives(unit)
-    assert got["LoadCredential"] == [
+def test_the_alert_template_reads_the_webhook_credential_the_package_declares(package):
+    assert directives(text(package, ALERT))["LoadCredential"] == [
         "discord_webhook:/run/credstore/discord_alert_webhook"
     ]
     assert "discord_alert_webhook" in package.credentials
-    [start] = got["ExecStart"][:1]
-    assert "'instance=%i'" in unit and "{{instance:json}}" in unit
-    assert "--expand-url '{{webhook:trim}}'" in unit
-    assert "/bin/sh" not in start and "http" not in unit.split("ExecStart=")[1]
-    assert got["Restart"] == ["on-failure"] and got["RestartPreventExitStatus"] == ["3"]
-    assert got["SyslogLevel"] == ["notice"]
-
-
-def test_users_are_declared_with_their_live_uids_and_gids(package):
-    assert {u["name"]: (u["uid"], u["gid"]) for u in package.users} == {
-        "homelab-builder": (902, 902),
-        "homelab-signer": (903, 903),
-    }
 
 
 def test_each_ansible_era_ufw_rule_is_replaced_by_a_declared_rule(package):

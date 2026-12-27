@@ -90,7 +90,6 @@ def _entry_is_routed(container: Mapping[str, Any]) -> bool:
 def build_k8s_dep_map(
     containers_list: Sequence[Mapping[str, Any]],
     k8s_roles: str | os.PathLike[str],
-    applies_last: Collection[str] | None = None,
 ) -> dict[str, list[str]]:
     """Derive the k8s roles' dependency map.
 
@@ -114,18 +113,14 @@ def build_k8s_dep_map(
     Takes the FULL containers_list, never a `--role` subset. `cluster.bundle_ordering`
     generates every tag's `dependsOn` from this map, so a map built from a subset would give
     each role outside it no edges, and a tag's edges would depend on what else rendered.
-
-    `applies_last` replaces K8S_APPLIES_LAST when given. The renderer never passes it; a test
-    passes an empty dict to show the edge goes away with the dict.
     """
-    applies_last = dict(K8S_APPLIES_LAST) if applies_last is None else applies_last
     dep_map = {}
     names = [c["name"] for c in containers_list]
     for c in containers_list:
         name = c["name"]
         deps = set(c.get("depends_on", []))
-        if name in applies_last:
-            deps.update(n for n in names if n not in applies_last)
+        if name in K8S_APPLIES_LAST:
+            deps.update(n for n in names if n not in K8S_APPLIES_LAST)
         if gated(c) and name != "authelia":
             deps.add("authelia")
         if name != "traefik":

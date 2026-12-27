@@ -14,7 +14,7 @@ import re
 import pytest
 
 from lib.estate import shared_vars
-from _k8s_render import rendered_role_docs
+from _alloy_pods_pipeline import alloy_config
 
 JOB = shared_vars()["loki_streams"]["host_audit"]["job"]
 GS = "\x1d"  # auditd's ENRICHED format appends the translated fields after this byte.
@@ -42,19 +42,9 @@ DROPPED = (
 
 
 @pytest.fixture(scope="module")
-def alloy_config() -> str:
-    for _role, _tpl, doc in rendered_role_docs("loki-homelab"):
-        if doc.get("kind") == "ConfigMap":
-            return doc["data"]["config.alloy"]
-    raise AssertionError(
-        "loki-homelab renders no ConfigMap carrying a config.alloy key"
-    )
-
-
-@pytest.fixture(scope="module")
-def drop_patterns(alloy_config: str) -> list[str]:
+def drop_patterns() -> list[str]:
     """The line regex of each drop stage in the `host_audit` block, in order."""
-    m = re.search(r'loki\.process "host_audit" \{(.*?)\n\}', alloy_config, re.DOTALL)
+    m = re.search(r'loki\.process "host_audit" \{(.*?)\n\}', alloy_config(), re.DOTALL)
     assert m, 'no loki.process "host_audit" block in the rendered Alloy config'
     patterns = []
     for kind, body in re.findall(r"stage\.(\w+)\s*\{(.*?)\n  \}", m[1], re.DOTALL):
@@ -82,16 +72,16 @@ def test_the_unkeyed_bookkeeping_is_dropped(
     assert any(re.search(p, line) for p in drop_patterns)
 
 
-def test_the_source_tails_auditds_log_into_this_block(alloy_config: str) -> None:
+def test_the_source_tails_auditds_log_into_this_block() -> None:
     # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-guardrail-audit`, the audit watches on the guardrail paths)
     m = re.search(
         r'local\.file_match "host_audit" \{\s*path_targets = \[\{"__path__" = "([^"]+)", "job" = "([^"]+)"',
-        alloy_config,
+        alloy_config(),
     )
     assert m, 'no local.file_match "host_audit" with a path and a job'
     assert (m[1], m[2]) == ("/var/log/audit/audit.log", JOB)
     src = re.search(
         r'loki\.source\.file "host_audit" \{[^}]*forward_to\s*=\s*\[([^\]]*)\]',
-        alloy_config,
+        alloy_config(),
     )
     assert src and src[1].strip() == "loki.process.host_audit.receiver"

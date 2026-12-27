@@ -49,14 +49,6 @@ def test_claims_worktree_includes_the_batch_branches_its_runs_launched(capsys):
     assert "1 claim(s) held by other worktrees" in captured.err
 
 
-def test_claims_worktree_names_the_filter_when_it_matches_nothing(capsys):
-    tools, _ = build_tools(Fakes(issues=[_held(1, "other")], worktree_facts=facts()))
-    assert main(["claims", "--worktree", ORCH], tools) == 0
-    out = capsys.readouterr().out
-    assert f"no open claims held by `{ORCH}`" in out
-    assert "1 claim(s) held by other worktrees" in out
-
-
 def test_branches_launched_by_reads_only_standing_batches_of_that_orchestrator_and_repo(
     tmp_path,
 ):

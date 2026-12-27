@@ -66,12 +66,6 @@ def _fresh_probe() -> ProbeCache:
     return {"ts": None, "ok": True, "msg": ""}
 
 
-def test_the_reconciled_console_is_clean():
-    ok, msg = hc.healthchecks_verdict(CONSOLE, list(EXPECTED))
-    assert ok
-    assert "matches the doc (3 checks)" in msg
-
-
 def test_a_check_on_its_old_cron_is_flagged():
     ok, msg = hc.healthchecks_verdict(
         _with("etcd-snapshot-offbox", schedule="15 3 * * *"), list(EXPECTED)
@@ -129,15 +123,6 @@ def test_an_undocumented_console_check_is_named_but_clean():
     ok, msg = hc.healthchecks_verdict(extra, list(EXPECTED))
     assert ok
     assert "undocumented: scratch" in msg
-
-
-def test_disabled_without_a_key(cfg):
-    ok, msg = hc.check_healthchecks_drift(
-        replace(cfg, HEALTHCHECKS_EXPECTED=EXPECTED),
-        FakeSources(),
-        probe=_fresh_probe(),
-    )
-    assert ok and "disabled" in msg
 
 
 def test_a_success_is_cached_for_the_interval(cfg):

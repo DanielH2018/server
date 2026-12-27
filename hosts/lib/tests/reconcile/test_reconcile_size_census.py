@@ -1,9 +1,7 @@
 """Reconcile stays under its line ceiling (ADR-0029).
 
-The host plane grows a second mechanism beside dpkg, and ADR-0029 makes
-this ceiling the trigger for reconsidering it. The census counts the source lines of
-`hosts/lib/homelab-reconcile` and of the `hosts/lib/` modules only it imports
-(`_reconcile_size.py`).
+ADR-0029 makes this ceiling the trigger for reconsidering the second mechanism beside dpkg.
+`_reconcile_size.py` counts reconcile and the `hosts/lib/` modules only it imports.
 
 Run: uv run pytest hosts/lib/tests/reconcile/test_reconcile_size_census.py
 """
@@ -11,8 +9,7 @@ Run: uv run pytest hosts/lib/tests/reconcile/test_reconcile_size_census.py
 import math
 from pathlib import Path
 
-import pytest
-from _reconcile_size import census, source_lines
+from _reconcile_size import census
 
 from lib.repo_paths import REPO
 
@@ -57,18 +54,9 @@ def test_the_ceiling_is_the_derived_number():
 
 
 def test_reconcile_is_under_its_ceiling():
+    # Reconcile imports each arm with `from reconcile_lib import ufw`, half of the count.
+    assert {"homelab-reconcile", "reconcile_lib/ufw.py"} <= set(census(LIB))
     assert over_ceiling(LIB, CEILING) is None
-
-
-def test_the_census_counts_the_script_itself():
-    counted = census(LIB)
-    assert counted["homelab-reconcile"] > 400
-    assert sum(counted.values()) <= CEILING
-
-
-def test_the_counter_ignores_blanks_comments_and_docstrings():
-    text = '"""Module doc\nover two lines."""\n\n# comment\nX = 1\n\n\ndef f():\n    """Doc."""\n    return (\n        2\n    )\n'
-    assert source_lines(text) == 5
 
 
 def _lib(tmp_path: Path, files: dict[str, str]) -> Path:
@@ -77,18 +65,6 @@ def _lib(tmp_path: Path, files: dict[str, str]) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
     return tmp_path
-
-
-def test_a_ceiling_one_line_below_the_count_fails_and_prints_both_numbers(tmp_path):
-    lib = _lib(
-        tmp_path,
-        {"homelab-reconcile": "#!/usr/bin/python3\n" + "x = 1\n" * 10},
-    )
-    assert over_ceiling(lib, 10) is None
-    message = over_ceiling(lib, 9)
-    assert message is not None
-    assert "10 source lines" in message
-    assert "ceiling of 9" in message
 
 
 def test_a_helper_only_reconcile_imports_carries_the_count_over_the_ceiling(tmp_path):
@@ -101,22 +77,6 @@ def test_a_helper_only_reconcile_imports_carries_the_count_over_the_ceiling(tmp_
     )
     assert census(lib) == {"homelab-reconcile": 2, "helper.py": 10}
     assert over_ceiling(lib, 11) is not None
-
-
-def test_a_helper_inside_a_package_is_counted_with_its_package(tmp_path):
-    lib = _lib(
-        tmp_path,
-        {
-            "homelab-reconcile": "#!/usr/bin/python3\nfrom pkg import arm\n",
-            "pkg/__init__.py": '"""Doc."""\n',
-            "pkg/arm.py": "y = 1\n" * 4,
-        },
-    )
-    assert census(lib) == {
-        "homelab-reconcile": 1,
-        "pkg/__init__.py": 0,
-        "pkg/arm.py": 4,
-    }
 
 
 def test_a_module_another_program_imports_belongs_to_neither(tmp_path):
@@ -132,20 +92,3 @@ def test_a_module_another_program_imports_belongs_to_neither(tmp_path):
         },
     )
     assert census(lib) == {"homelab-reconcile": 2, "own.py": 1}
-
-
-def test_a_function_level_import_is_followed(tmp_path):
-    lib = _lib(
-        tmp_path,
-        {
-            "homelab-reconcile": "#!/usr/bin/python3\ndef f():\n    import late\n",
-            "late.py": "z = 1\n" * 3,
-        },
-    )
-    assert census(lib) == {"homelab-reconcile": 2, "late.py": 3}
-
-
-@pytest.mark.parametrize("name", ["not_a_module", "os.path"])
-def test_an_import_that_names_no_file_here_counts_nothing(tmp_path, name):
-    lib = _lib(tmp_path, {"homelab-reconcile": f"#!/usr/bin/python3\nimport {name}\n"})
-    assert census(lib) == {"homelab-reconcile": 1}

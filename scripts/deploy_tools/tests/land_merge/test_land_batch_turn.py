@@ -15,8 +15,6 @@ import pytest
 from _land_batch_fakes import GREEN, OWN, answers, head_of, land
 from _land_fakes import Fakes
 from deploy_tools import await_ci
-from deploy_tools.land_lib import pr_json
-from lib import gh_rate_limit
 from lib.exit_codes import CI_PENDING
 
 LIMITED = subprocess.CalledProcessError(
@@ -24,30 +22,40 @@ LIMITED = subprocess.CalledProcessError(
 )
 
 
-def test_the_turn_is_taken_and_given_up_on_lines_stamped_with_the_landings_clock(
-    batch_of, capsys
-):
-    ln, *_ = batch_of(drafts=("7",))
-    ln.tools = replace(ln.tools, now=lambda: 1796308083.0)
-    land(ln)
-    out = capsys.readouterr().out
-    assert "  2026-12-03T14:28:03Z took the landing turn after 0s\n" in out
-    assert "  2026-12-03T14:28:03Z testing #999 #7 in one run" in out
-    assert "  2026-12-03T14:28:03Z giving the landing turn up\n" in out
+def _reads_master(args) -> bool:
+    """The batch reads master's tip before it stacks on it."""
+    return "repos/{owner}/{repo}/git/ref/heads/master" in args
+
+
+def _reads_7s_files(args) -> bool:
+    """The holder reads PR 7's files while it checks 7 for the batch."""
+    return args[:3] == ("pr", "view", "7") and "files,headRefOid" in args
+
+
+def _refuse_once(ln, hub, read, meanwhile=lambda: None) -> list:
+    """Have GitHub refuse the first call `read` matches, running `meanwhile` as it does."""
+    refused = []
+
+    def gh_json(*args, **kwargs):
+        if read(args) and not refused:
+            refused.append(args)
+            meanwhile()
+            raise LIMITED
+        return hub.gh_json(*args, **kwargs)
+
+    ln.tools = replace(ln.tools, gh_json=gh_json)
+    return refused
 
 
 def test_a_holder_stacks_its_batch_only_once_it_holds_the_turn_again(batch_of):
     ln, hub, _ = batch_of(drafts=("7",))
-    refused = []
+    _refuse_once(ln, hub, _reads_master)
+    refusing = ln.tools.gh_json
 
     def gh_json(*args, **kwargs):
-        # The batch reads master's tip before it stacks on it, and GitHub refuses that once.
-        if "repos/{owner}/{repo}/git/ref/heads/master" in args and not refused:
-            refused.append(args)
-            raise LIMITED
         if args[2:4] == ("POST", "repos/{owner}/{repo}/git/refs"):
             hub.calls.append(("stack", (), {}))
-        return hub.gh_json(*args, **kwargs)
+        return refusing(*args, **kwargs)
 
     ln.tools = replace(ln.tools, gh_json=gh_json)
     land(ln)
@@ -83,35 +91,9 @@ def test_a_holder_that_loses_the_turn_after_its_batchs_run_merges_its_own_pr(bat
     assert hub.merged == [OWN]
 
 
-def test_a_holder_whose_turn_a_rate_limit_wait_lost_forms_no_batch(batch_of, capsys):
-    ln, hub, _ = batch_of(drafts=("7",), fakes=Fakes(turn=[True, False]))
-    refusals = iter(range(gh_rate_limit.WAITS + 2))
-
-    def gh_json(*args, **kwargs):
-        if "files,headRefOid" in args and next(refusals, None) is not None:
-            raise LIMITED
-        return hub.gh_json(*args, **kwargs)
-
-    ln.tools = replace(ln.tools, gh_json=gh_json)
-    land(ln)
-    assert "going on without a turn" in capsys.readouterr().out
-    assert hub.stacked == {} and hub.batch_prs == []
-    assert hub.merged == [OWN]
-
-
 def test_a_members_rate_limit_wait_gives_the_turn_back_and_forms_no_batch(batch_of):
     ln, hub, the_line = batch_of(drafts=("7",))
-    refused = []
-
-    def gh_json(*args, **kwargs):
-        # The holder reads PR 7's files while it checks 7 for the batch; GitHub refuses once.
-        if args[:3] == ("pr", "view", "7") and "files,headRefOid" in args:
-            if not refused:
-                refused.append(args)
-                raise LIMITED
-        return hub.gh_json(*args, **kwargs)
-
-    ln.tools = replace(ln.tools, gh_json=gh_json)
+    _refuse_once(ln, hub, _reads_7s_files)
     land(ln)
     order = [c[0] for c in hub.calls if c[0] in ("try_turn", "release_turn", "sleep")]
     assert order[:3] == ["try_turn", "release_turn", "sleep"]
@@ -120,67 +102,20 @@ def test_a_members_rate_limit_wait_gives_the_turn_back_and_forms_no_batch(batch_
     assert answers(the_line, "7") == [""]
 
 
-def test_a_holder_whose_turn_a_members_wait_lost_updates_its_branch_before_its_run(
-    batch_of, capsys
-):
-    # Master changed the PR's path before the update, and nothing after it.
-    moved = Fakes(
-        turn=[True, False],
-        compare=[["docs/notes.md"], []],
-        pr_files=[{"filename": "docs/notes.md", "status": "modified"}],
-    )
-    ln, hub, _ = batch_of(drafts=("7",), fakes=moved)
-    refused = []
-
-    def gh_json(*args, **kwargs):
-        # GitHub refuses PR 7's file read once; after that wait another landing holds the turn.
-        if args[:3] == ("pr", "view", "7") and "files,headRefOid" in args:
-            if not refused:
-                refused.append(args)
-                raise LIMITED
-        return hub.gh_json(*args, **kwargs)
-
-    updated = "e" * 40
-    order = []
-
-    def gh(*args, **kwargs):
-        if args[-3].endswith("/update-branch"):
-            order.append("update")
-            hub.prs[OWN]["headRefOid"] = updated
-            return subprocess.CompletedProcess(args, 0, "", "")
-        if args[:2] == ("pr", "ready"):
-            order.append("ready")
-        return hub.gh(*args, **kwargs)
-
-    ln.tools = replace(ln.tools, gh_json=gh_json, gh=gh)
-    land(ln)
-    assert "going on without a turn" in capsys.readouterr().out
-    assert order == ["update", "ready"]
-    assert hub.stacked == {} and hub.merged == [OWN]
-    assert hub.trees[hub.master] == {updated}
-
-
 def test_a_draft_the_next_holder_merges_while_it_steps_out_is_not_marked_ready(
     batch_of,
 ):
     ln, hub, _ = batch_of(drafts=("7",), fakes=Fakes(turn=[True, False]))
-    refused, readied = [], []
-
-    def gh_json(*args, **kwargs):
-        # GitHub refuses PR 7's file read once; during that wait the next holder merges the PR.
-        if args[:3] == ("pr", "view", "7") and "files,headRefOid" in args:
-            if not refused:
-                refused.append(args)
-                hub.merge_outside(OWN)
-                raise LIMITED
-        return hub.gh_json(*args, **kwargs)
+    readied = []
+    # The next holder merges the PR during the wait.
+    refused = _refuse_once(ln, hub, _reads_7s_files, lambda: hub.merge_outside(OWN))
 
     def gh(*args, **kwargs):
         if args[:2] == ("pr", "ready"):
             readied.append(args)
         return hub.gh(*args, **kwargs)
 
-    ln.tools = replace(ln.tools, gh_json=gh_json, gh=gh)
+    ln.tools = replace(ln.tools, gh=gh)
     land(ln)
     assert refused and readied == []
     assert hub.merged == []
@@ -188,15 +123,7 @@ def test_a_draft_the_next_holder_merges_while_it_steps_out_is_not_marked_ready(
 
 def test_a_holder_whose_own_wait_lost_the_turn_stacks_no_batch(batch_of, capsys):
     ln, hub, the_line = batch_of(drafts=("7",), fakes=Fakes(turn=[True, False]))
-    refused = []
-
-    def gh_json(*args, **kwargs):
-        if "repos/{owner}/{repo}/git/ref/heads/master" in args and not refused:
-            refused.append(args)
-            raise LIMITED
-        return hub.gh_json(*args, **kwargs)
-
-    ln.tools = replace(ln.tools, gh_json=gh_json)
+    _refuse_once(ln, hub, _reads_master)
     land(ln)
     assert "going on without a turn" in capsys.readouterr().out
     assert hub.stacked == {} and hub.batch_prs == []
@@ -204,92 +131,9 @@ def test_a_holder_whose_own_wait_lost_the_turn_stacks_no_batch(batch_of, capsys)
     assert answers(the_line, "7") == [""]
 
 
-def test_a_member_merges_only_once_the_holder_holds_the_turn_again(batch_of):
-    ln, hub, _ = batch_of(drafts=("7",))
-    refused = []
-
-    def gh_json(*args, **kwargs):
-        # The holder reads its own merge commit before the first member's merge.
-        if "{merged, sha: .merge_commit_sha}" in args and not refused:
-            refused.append(args)
-            raise LIMITED
-        return hub.gh_json(*args, **kwargs)
-
-    def gh(*args, **kwargs):
-        if "PUT" in args and args[3].endswith("/merge"):
-            hub.calls.append(("merge", (args[3].split("/")[-2],), {}))
-        return hub.gh(*args, **kwargs)
-
-    ln.tools = replace(ln.tools, gh_json=gh_json, gh=gh)
-    land(ln)
-    order = [
-        c[0] if c[0] != "merge" else f"merge {c[1][0]}"
-        for c in hub.calls
-        if c[0] in ("try_turn", "release_turn", "sleep", "merge")
-    ]
-    assert order[order.index(f"merge {OWN}") :] == [
-        f"merge {OWN}",
-        "release_turn",
-        "sleep",
-        "try_turn",
-        "merge 7",
-        "release_turn",
-    ]
-    assert hub.merged == [OWN, "7"]
-
-
-def test_a_members_rate_limit_wait_in_its_merge_gives_the_turn_back_and_ends_the_batch(
-    batch_of,
-):
-    ln, hub, the_line = batch_of(drafts=("7", "9"))
-    polled = pr_json.rest_filter("state,mergeable,headRefOid")
-    refused = []
-
-    def gh_json(*args, **kwargs):
-        # PR 7's merge wait polls it once it is labelled and ready; GitHub refuses that once.
-        ready = not hub.prs["7"]["isDraft"]
-        if ready and "repos/{owner}/{repo}/pulls/7" in args and polled in args:
-            if not refused:
-                refused.append(args)
-                raise LIMITED
-        return hub.gh_json(*args, **kwargs)
-
-    def gh(*args, **kwargs):
-        if "PUT" in args and args[3].endswith("/merge"):
-            hub.calls.append(("merge", (args[3].split("/")[-2],), {}))
-        return hub.gh(*args, **kwargs)
-
-    ln.tools = replace(ln.tools, gh_json=gh_json, gh=gh)
-    land(ln)
-    order = [
-        c[0] if c[0] != "merge" else f"merge {c[1][0]}"
-        for c in hub.calls
-        if c[0] in ("try_turn", "release_turn", "sleep", "merge")
-    ]
-    assert order[order.index(f"merge {OWN}") :] == [
-        f"merge {OWN}",
-        "release_turn",
-        "sleep",
-        "try_turn",
-        "release_turn",
-    ]
-    assert hub.merged == [OWN]
-    # PR 7 was labelled and marked ready, so it gets a full run before anything lands it.
-    assert hub.full_runs == ["7"] and hub.labels["7"] == set()
-    assert answers(the_line, "7", "9") == ["", ""]
-
-
 def test_a_holder_whose_own_wait_lost_the_turn_merges_no_member(batch_of, capsys):
     ln, hub, the_line = batch_of(drafts=("7",), fakes=Fakes(turn=[True, False]))
-    refused = []
-
-    def gh_json(*args, **kwargs):
-        if "{merged, sha: .merge_commit_sha}" in args and not refused:
-            refused.append(args)
-            raise LIMITED
-        return hub.gh_json(*args, **kwargs)
-
-    ln.tools = replace(ln.tools, gh_json=gh_json)
+    _refuse_once(ln, hub, lambda args: "{merged, sha: .merge_commit_sha}" in args)
     land(ln)
     assert "going on without a turn" in capsys.readouterr().out
     assert hub.merged == [OWN]

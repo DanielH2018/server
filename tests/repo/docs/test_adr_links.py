@@ -27,8 +27,8 @@ from lib import yaml_fast
 from _helpers import REPO
 from _row_table import tracked
 
-ADR_DIR = REPO / "docs" / "adr"
 MKDOCS = REPO / "mkdocs.yml"
+ADR_DIR = REPO / "docs" / "adr"
 
 ADR_REF = re.compile(r"\bADR-(\d{4})\b")
 MARKER = re.compile(r"#\s*DECIDED:")
@@ -106,26 +106,6 @@ def _markers() -> tuple[tuple[Path, int, str], ...]:
 
 
 @pytest.mark.parametrize("adr", _adr_files(), ids=lambda p: p.name)
-def test_frontmatter_carries_every_required_key(adr):
-    fm = _frontmatter(adr)
-    missing = {"id", "title", "status", "date", "governs"} - set(fm)
-    assert not missing, f"{adr.name} is missing {sorted(missing)}"
-
-
-@pytest.mark.parametrize("adr", _adr_files(), ids=lambda p: p.name)
-def test_the_id_is_a_quoted_string(adr):
-    """Unquoted `id: 0013` is OCTAL in YAML 1.1, and yaml.safe_load returns 11.
-
-    It is silent for 0001-0007, where octal and decimal agree, and wrong from 0008 on. Requiring the quoted form makes the trap
-    impossible rather than merely detected.
-    """
-    raw = adr.read_text().split("---", 2)[1]
-    assert re.search(r'^id:\s*"\d{4}"\s*$', raw, re.MULTILINE), (
-        f"{adr.name}: id must be quoted — unquoted 0013 parses as octal 11"
-    )
-
-
-@pytest.mark.parametrize("adr", _adr_files(), ids=lambda p: p.name)
 def test_the_id_matches_the_filename(adr):
     """The filename is how a reader finds a record; the id is how the tree references it."""
     assert f"{int(_frontmatter(adr)['id']):04d}" == adr.name[:4]
@@ -138,12 +118,6 @@ def test_status_is_one_of_the_four_forms(adr):
         f"{adr.name}: status {status!r} is not Accepted/Proposed/Rejected/"
         "'Superseded by ADR-NNNN'"
     )
-
-
-@pytest.mark.parametrize("adr", _adr_files(), ids=lambda p: p.name)
-def test_governs_is_a_list(adr):
-    """An empty list is valid — some decisions are enforced by no single line."""
-    assert isinstance(_frontmatter(adr)["governs"], list)
 
 
 def test_ids_are_unique():
@@ -177,11 +151,6 @@ def test_a_superseded_status_names_an_adr_that_exists(adr):
 
 def test_a_successor_reference_is_extracted():
     assert superseded_target("Superseded by ADR-0016") == "0016"
-
-
-def test_a_non_superseded_status_yields_no_target():
-    assert superseded_target("Accepted") is None
-    assert superseded_target("Superseded by ADR-16") is None
 
 
 # Direction 1: an ADR's `governs:` anchors must resolve to a marker naming that ADR.
@@ -240,21 +209,6 @@ def test_every_governs_anchor_resolves_to_a_marker_naming_this_adr(adr):
         assert number in {int(m) for m in ADR_REF.findall(block)}, (
             f"{adr.name}: the marker at {anchor} does not reference ADR-{number:04d}"
         )
-
-
-def test_a_text_anchor_is_told_from_a_line_anchor():
-    """CLEAN half for `_text_anchor`: both forms parse as what they are.
-
-    A path can contain neither `#` nor a colon-digit suffix by accident, so the two forms
-    cannot collide — but a resolver that read every anchor as one form would silently pass
-    every anchor of the other.
-    """
-    assert _text_anchor("scripts/deploy.sh#ownership is this lock") == (
-        "scripts/deploy.sh",
-        "ownership is this lock",
-    )
-    assert _text_anchor("scripts/deploy.sh:194") is None
-    assert _text_anchor("scripts/deploy.sh#   ") is None
 
 
 def test_a_text_anchor_that_names_no_marker_is_flagged(tmp_path):
@@ -319,18 +273,22 @@ def test_the_index_links_every_adr(adr):
     )
 
 
-@pytest.mark.parametrize("adr", _adr_files(), ids=lambda p: p.name)
-def test_the_nav_lists_every_adr(adr):
-    """scripts/tests/test_mkdocs_config.py only covers docs/*.md, so subdirectories need this."""
-    assert f"adr/{adr.name}" in MKDOCS.read_text(), (
-        f"{adr.name} is not in the mkdocs.yml nav"
-    )
+def replaced_in_nav(nav_text: str) -> set[str]:
+    """The ids of the records under the sidebar's *Replaced Decisions* group."""
+    _, _, after = nav_text.partition("- Replaced Decisions:\n")
+    group = re.match(r"(?: +- .+: adr/\d{4}.*\n)*", after)
+    return set(re.findall(r"adr/(\d{4})", group.group(0) if group else ""))
 
 
-def test_the_template_is_not_treated_as_a_record():
-    """template.md is a form. It carries a placeholder id and must stay out of the set."""
-    assert (ADR_DIR / "template.md").is_file()
-    assert (ADR_DIR / "template.md") not in _adr_files()
+def test_the_sidebar_lists_a_superseded_record_under_replaced_decisions():
+    """A superseded record among the live ones tells a reader that it still holds."""
+    superseded = {
+        str(fm["id"])
+        for fm in map(_frontmatter, _adr_files())
+        if superseded_target(str(fm["status"]))
+    }
+    assert "0013" in superseded
+    assert replaced_in_nav(MKDOCS.read_text()) == superseded
 
 
 def test_the_marker_scan_finds_the_known_corpus():

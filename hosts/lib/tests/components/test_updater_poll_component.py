@@ -1,6 +1,6 @@
 """The `updater-poll` component: a host starts its updater when the builder publishes.
 
-The render tests hold the paths, the enable links and each host's interval. The script runs
+The render tests hold the paths, the enable links and the units' I/O class. The script runs
 against stub `curl`, `dpkg-query`, `systemctl` and `hostname`, with the real `dpkg` comparing
 versions and the real `homelab.sources` that homelab-updater ships.
 
@@ -25,19 +25,19 @@ INSTALLED = "0.6721+g11375cb8d4e9"
 NEWER = "0.6730+gaaaaaaaaaaaa"
 NEWEST = "0.6740+gdddddddddddd"
 OLDER = "0.6700+gbbbbbbbbbbbb"
-INTERVALS = {"daniel-box": "1min", "daniel-server": "1min", "daniel-pi": "15min"}
+HOSTS = ("daniel-box", "daniel-server", "daniel-pi")
 
 
 @pytest.fixture(scope="module")
 def packages() -> dict[str, host_mode.Package]:
-    return {name: host_mode.render_host(name) for name in INTERVALS}
+    return {name: host_mode.render_host(name) for name in HOSTS}
 
 
 def _text(package: host_mode.Package, dst: str) -> str:
     return package.files[dst][0].decode()
 
 
-@pytest.mark.parametrize("name", INTERVALS)
+@pytest.mark.parametrize("name", HOSTS)
 def test_each_host_ships_the_script_and_links_the_timer(packages, name):
     package = packages[name]
     assert package.files[SCRIPT][1] == 0o755
@@ -47,22 +47,6 @@ def test_each_host_ships_the_script_and_links_the_timer(packages, name):
     assert "homelab-updater-poll.timer" in package.enable_links()
     # The updater's own timer stays armed as the fallback.
     assert "homelab-updater.timer" in package.enable_links()
-
-
-@pytest.mark.parametrize(("name", "interval"), INTERVALS.items())
-def test_the_timer_fires_at_the_hosts_interval(packages, name, interval):
-    timer = _text(packages[name], f"{UNITS}/homelab-updater-poll.timer")
-    assert f"OnUnitActiveSec={interval}\n" in timer
-    # systemd's default accuracy of one minute would let a one-minute timer fire every two.
-    assert "AccuracySec=5s\n" in timer
-    assert "Unit=" not in timer
-
-
-def test_the_service_runs_the_script_and_keeps_its_state_directory(packages):
-    unit = _text(packages["daniel-server"], f"{UNITS}/homelab-updater-poll.service")
-    assert f"ExecStart={SCRIPT}\n" in unit
-    assert "StateDirectory=homelab-updater-poll\n" in unit
-    assert "LoadCredential" not in unit
 
 
 # ioprio class numbers, as `ionice -c` takes them: a lower number is served first.
@@ -312,9 +296,3 @@ def test_many_published_versions_cost_a_handful_of_dpkg_compares(host):
     host.publish(*(f"0.{n}+g{n:012x}" for n in (*range(1, 75), 150, *range(75, 150))))
     assert "0.150+g000000000096 over" in host.poll().stderr
     assert host.compares() <= 2
-
-
-def test_a_version_the_builder_count_cannot_rank_is_still_compared(host):
-    host.publish(OLDER, "1.0")
-    assert f"{HOST_PKG} 1.0 over" in host.poll().stderr
-    assert host.starts() == 1

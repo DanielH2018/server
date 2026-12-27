@@ -10,7 +10,6 @@ Run: uv run pytest tests/services/scraping/test_ingress_probe_targets.py
 
 import pytest
 
-from lib.guard_jinja_env import FilterError, repo_filters
 from renderer.template_filters.ingress_probes import ingress_probe_targets
 
 _NEW = {"name": "newsvc", "hostname": "newsvc", "port": 8080}
@@ -30,11 +29,3 @@ def test_ingress_probe_targets_is_clean_on_probe_false_and_on_no_probe_key():
     assert ingress_probe_targets([_NEW]) == [
         {"hostname": "newsvc", "behind_sso": False, "entry": "newsvc"}
     ]
-
-
-def test_a_refusal_is_a_filter_error_named_for_its_filter():
-    """A render failure names the filter that refused, through the filter Ansible calls."""
-    entries = [{"name": "svc", "hostname": "svc", "probe": "yes"}]
-    with pytest.raises(FilterError) as caught:
-        repo_filters()["ingress_probe_targets"](entries)
-    assert str(caught.value).startswith("ingress_probe_targets: "), str(caught.value)

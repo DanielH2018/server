@@ -1,31 +1,27 @@
-"""The review pipeline's process boundary waits out a `gh` rate limit before a phase reads it.
+"""The review pipeline's process boundary, and the reap that ends a test run it starts.
 
 Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_review_processes.py
 """
 
-import json
+import os
 import subprocess
 
-import gh_quota
-from dev.fanout_lib.review.processes import run_process
-from dev.fanout_lib.review.review_ci import pr_head
-from lib import gh_rate_limit
+import pytest
 
-# 2100-01-01, so the quota window in the ledger test stays open under the real clock.
-WINDOW_END = 4_102_444_800
+from dev.fanout_lib.review.processes import reaping, run_process
+from dev.fanout_lib.review.review_ci import pr_head
+from lib import gh_rate_limit, proc_testing
 
 SECONDARY = "gh: You have exceeded a secondary rate limit. (HTTP 403)"
 HEAD = "4f83e234d0000000000000000000000000000000"
 
 
-def _answering(*answers, envs=None):
+def _answering(*answers):
     """A `subprocess.run` answering `(returncode, stdout, stderr)` in turn, and its calls."""
     queue, calls = list(answers), []
 
     def run(argv, **kwargs):
         calls.append((argv, kwargs.get("input")))
-        if envs is not None:
-            envs.append(kwargs.get("env") or {})
         code, out, err = queue.pop(0)
         return subprocess.CompletedProcess(argv, code, out, err)
 
@@ -50,29 +46,25 @@ def test_a_command_that_is_not_gh_runs_once_whatever_it_prints():
     assert (proc.returncode, calls, slept) == (1, [(["claude", "-p"], "brief")], [])
 
 
-def test_a_gh_call_is_counted_in_the_ledger_and_never_prompts(monkeypatch, tmp_path):
-    monkeypatch.setenv("GH_QUOTA_MODE", "record")
-    monkeypatch.setenv("GH_QUOTA_DIR", str(tmp_path))
-    monkeypatch.setenv("GH_TOKEN", "not-a-real-token")
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "review-under-test")
-    resources = {
-        "graphql": {"used": 40, "limit": 5000, "reset": WINDOW_END},
-        "core": {"used": 0, "limit": 5000, "reset": WINDOW_END},
-    }
+def test_a_gh_call_goes_through_lib_gh_which_counts_it():
+    seen = {}
 
-    def sample(argv, **_kwargs):
-        return subprocess.CompletedProcess(
-            argv, 0, json.dumps({"resources": resources}), ""
-        )
+    def run(argv, **kwargs):
+        seen.update(kwargs, argv=argv)
+        return subprocess.CompletedProcess(argv, 0, "", "")
 
-    # Reading the ledger first takes the sample here, so the call below does not run one.
-    ledger = gh_quota.Ledger(root=tmp_path, run=sample)
-    ledger.windows()
-    envs: list[dict] = []
-    run, calls = _answering((0, "", ""), envs=envs)
     argv = ["gh", "pr", "comment", "12", "--body-file", "-"]
-    run_process(argv, "the review", run=run, sleep=lambda _: None)
-    (window,) = ledger.windows()
-    assert window.sessions == {"review-under-test": {"pr comment": 1}}
-    assert calls == [(argv, "the review")]
-    assert envs[0]["GH_PROMPT_DISABLED"] == "1"
+    run_process(argv, "the review", run=run)
+    assert (seen["argv"], seen["input"]) == (argv, "the review")
+    # Only `lib.gh.gh` sets this, and it counts the call in the session's quota ledger.
+    assert seen["env"]["GH_PROMPT_DISABLED"] == "1"
+
+
+def test_a_process_a_test_run_leaves_behind_is_killed_when_the_block_ends():
+    """One the implementer's test started could edit the worktree after the review read it."""
+    orphan = ["sh", "-c", "sleep 30 >/dev/null 2>&1 & echo $!"]
+    with reaping():
+        pid = int(proc_testing.run(orphan, check=True).stdout)
+        os.kill(pid, 0)
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)

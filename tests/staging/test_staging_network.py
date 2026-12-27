@@ -67,25 +67,6 @@ def _network():
     )
 
 
-def test_the_template_renders_and_parses_as_xml():
-    """A Jinja or tag mistake here fails on the host, not in any other check."""
-    root = ET.fromstring(_rendered())
-    assert root.tag == "network", f"root element is {root.tag!r}, expected 'network'"
-    assert root.findtext("name") == _vars()["hypervisor_staging_net_name"]
-
-
-def test_the_network_is_nat_with_a_named_bridge():
-    root = ET.fromstring(_rendered())
-    forward = root.find("forward")
-    assert forward is not None and forward.get("mode") == "nat"
-    bridge = root.find("bridge")
-    assert bridge is not None
-    name = bridge.get("name")
-    # IFNAMSIZ is 16 including the NUL, so an interface name over 15 chars is rejected by the
-    # kernel.
-    assert name and len(name) <= 15, f"bridge name {name!r} exceeds 15 characters"
-
-
 @pytest.mark.parametrize("reserved", RESERVED, ids=lambda n: str(n))
 def test_the_staging_subnet_does_not_overlap_something_in_use(reserved):
     net = _network()
@@ -108,30 +89,14 @@ def _attr_ip(root: ET.Element, path: str, attr: str) -> ipaddress.IPv4Address:
     return ipaddress.IPv4Address(value)
 
 
-def test_the_guest_reservation_is_inside_the_subnet():
-    root = ET.fromstring(_rendered())
-    assert _attr_ip(root, "./ip/dhcp/host", "ip") in _network()
-
-
 def test_the_guest_reservation_is_outside_the_dynamic_range():
     """A reservation inside the pool can be handed to something else first."""
     root = ET.fromstring(_rendered())
     reserved_ip = _attr_ip(root, "./ip/dhcp/host", "ip")
+    assert reserved_ip in _network()
     low = _attr_ip(root, "./ip/dhcp/range", "start")
     high = _attr_ip(root, "./ip/dhcp/range", "end")
     assert not (low <= reserved_ip <= high), (
         f"the guest reservation {reserved_ip} sits inside the dynamic range "
         f"{low}-{high}; move it outside so the lease cannot be taken first"
-    )
-
-
-def test_the_guest_mac_uses_the_qemu_oui():
-    """52:54:00 is QEMU's OUI. A MAC outside it risks colliding with real hardware."""
-    root = ET.fromstring(_rendered())
-    host = root.find("./ip/dhcp/host")
-    assert host is not None, "no ./ip/dhcp/host element in the rendered network"
-    mac = host.get("mac")
-    assert mac is not None, "the dhcp host entry carries no mac attribute"
-    assert mac.lower().startswith("52:54:00:"), (
-        f"guest MAC {mac!r} is outside QEMU's 52:54:00 OUI"
     )

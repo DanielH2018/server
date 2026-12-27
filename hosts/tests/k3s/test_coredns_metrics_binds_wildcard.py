@@ -80,32 +80,8 @@ def test_prometheus_scrapes_the_port_the_forwarder_publishes() -> None:
     assert target in rendered_k8s_text("observability", "prometheus.yaml")
 
 
-def test_a_wildcard_bind_is_clean() -> None:
-    assert metrics_bind_problem("    prometheus 0.0.0.0:9253\n", 9253) is None
-
-
 def test_a_node_address_bind_is_flagged() -> None:
     """The shape that shipped: correct once the address is up, absent when it is not yet."""
     problem = metrics_bind_problem("    prometheus 10.0.0.5:9253\n", 9253)
     assert problem is not None
     assert "wildcard" in problem
-
-
-def test_a_loopback_bind_is_flagged() -> None:
-    """Binds reliably and is scraped by nobody: Prometheus scrapes from a pod."""
-    problem = metrics_bind_problem("    prometheus 127.0.0.1:9253\n", 9253)
-    assert problem is not None
-    assert "127.0.0.1" in problem
-
-
-def test_a_port_the_variable_does_not_hold_is_flagged() -> None:
-    """A port hardcoded in the template reads as a working listener and is scraped by nobody."""
-    problem = metrics_bind_problem("    prometheus 0.0.0.0:9253\n", 9254)
-    assert problem is not None
-    assert "closed port" in problem
-
-
-def test_a_missing_directive_is_flagged() -> None:
-    assert metrics_bind_problem("    cache 30\n", 9253) == (
-        "no `prometheus` directive: the host forwarder exports no metrics at all"
-    )

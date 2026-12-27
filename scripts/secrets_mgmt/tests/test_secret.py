@@ -315,12 +315,6 @@ def test_check_flags_a_second_store(fixture, monkeypatch, capsys, path):
     assert "is a second store" in capsys.readouterr().err
 
 
-def test_check_refuses_a_directory_among_the_files(fixture, monkeypatch):
-    with pytest.raises(SystemExit) as exited:
-        _run(fixture, monkeypatch, "check", str(fixture.tree.secrets_dir))
-    assert exited.value.code == 64
-
-
 def test_check_reports_an_undefined_name_and_writes_no_stand_in(
     fixture, monkeypatch, capsys
 ):

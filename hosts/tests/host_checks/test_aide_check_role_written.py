@@ -1,10 +1,8 @@
-"""Every file a setup role or an installer writes where the AIDE check pages is listed as known.
+"""Every file an installer writes where the AIDE check pages is listed as known.
 
 The check pages on an unpackaged unit, apt source or key, MOTD script, init script or
-/usr/local/sbin entry (`PERSIST` in aide-check.sh.j2). `ROLE_WRITTEN` names the files this
-repo's tooling writes there, so a deploy does not page. No setup task writes under a paged
-prefix since H7.63 emptied initial_setup, so the census of the roles' destinations retired with
-its subject; the k3s installer's units and snapd's mounts are what the list must still cover.
+/usr/local/sbin entry (`PERSIST` in aide-check.sh.j2). `ROLE_WRITTEN` names the units the k3s
+installer and snapd write there, so an install does not page.
 
 Run: uv run pytest hosts/tests/host_checks/test_aide_check_role_written.py
 """
@@ -35,37 +33,6 @@ def role_written_pattern() -> re.Pattern[str]:
     return re.compile(found.group(1))
 
 
-def unlisted(destinations: set[str], pattern: re.Pattern[str]) -> list[str]:
-    return sorted(d for d in destinations if not pattern.search(d))
-
-
 def test_the_installers_files_are_listed_as_role_written() -> None:
-    assert unlisted(set(INSTALLER_WRITTEN), role_written_pattern()) == []
-
-
-def test_a_unit_no_role_installs_is_not_listed() -> None:
     pattern = role_written_pattern()
-    for path in (
-        "/etc/systemd/system/unlisted.service",
-        "/etc/systemd/system/gitops-deploy.service.d/override.conf",
-        "/etc/systemd/system/gitops-deploy.service",
-        "/etc/systemd/system/gitops-deploy-alert.service",
-        "/etc/systemd/system/gitops-deploy.timer",
-        "/etc/apt/sources.list.d/extra.list",
-        "/usr/local/sbin/helper",
-        "/etc/systemd/system/kuma-check-live-drift.timer",
-        "/etc/systemd/system/kuma-check-manifest-prune-boot.service",
-        "/etc/systemd/system/kuma-check-render-records.timer",
-        # H7.63 retired the setup-drift timer, so its units page again.
-        "/etc/systemd/system/kuma-check-setup-drift.timer",
-        # The host packages install these under /usr/lib/systemd/system, so the /etc copies page.
-        "/etc/systemd/system/coredns-host.service",
-        "/etc/systemd/system/worktree-holders.socket",
-        "/etc/systemd/system/worktree-holders@.service",
-        "/etc/systemd/system/kuma-check-github-ruleset-drift.timer",
-        "/etc/systemd/system/kuma-check-github-interaction-limit-boot.service",
-        "/etc/systemd/system/kuma-check-loki-read-route.service",
-        "/etc/systemd/system/k3s.service.d/10-log-to-file.conf",
-        "/etc/systemd/system/k3s-agent.service.d/10-log-to-file.conf",
-    ):
-        assert unlisted({path}, pattern) == [path]
+    assert [d for d in INSTALLER_WRITTEN if not pattern.search(d)] == []

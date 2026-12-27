@@ -56,4 +56,4 @@
   history backprop`, and close a wrong finding as refuted so the next run skips it.
 
 ENFORCED: hosts/lib/tests/components/test_backprop_component.py, which renders the package and
-holds the unit, the timer, its enable link and this contract.
+holds the unit, the timer's enable link and the page a failed run sends.

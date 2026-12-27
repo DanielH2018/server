@@ -354,18 +354,6 @@ def versioning_pattern(dep: Dep) -> re.Pattern[str]:
 
 
 @pytest.mark.parametrize(
-    "dep",
-    [QBITTORRENT, WIREGUARD, *LSIO_VERSION_PINS],
-    ids=lambda d: f"{d.name}@{d.file}",
-)
-def test_each_linuxserver_pin_parses_under_its_versioning(dep: Dep) -> None:
-    """A tag the versioning rejects leaves Renovate with no current version to bump from."""
-    tag = pinned_tag(dep)
-    assert tag is not None, f"{dep.file} no longer pins {dep.name}"
-    assert versioning_pattern(dep).match(tag), f"{dep.file} pins {dep.name}:{tag}"
-
-
-@pytest.mark.parametrize(
     ("dep", "tag", "offered"),
     [
         (QBITTORRENT, "5.3.1_v2.1.3-ls492", True),

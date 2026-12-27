@@ -1,93 +1,58 @@
-# Traefik record
+# Traefik Plugins and Startup
 
-`k8s/roles/traefik/CLAUDE.md` is the role doc, and it keeps the rules. This page is the working-out behind them, in two halves. The first half covers startup: the outage that bought the startupProbe, how a plugin that does not load fails, how both plugins ship with the pod, and how to change one. The second half covers client identity and TLS: the incidents that fixed each `X-Forwarded-For`, origin-pull and 421 rule, the verification commands, and the source trail for `allowEmptyServices`. A session reads it when it edits the plugin, probe, routing or TLS wiring (#2989).
+Traefik receives every web request to the homelab and passes it to the right service. Two plugins
+run inside it: one finds the visitor's real address, and one asks CrowdSec whether that address is
+banned. This page says how Traefik starts, how to change a plugin, how it knows who a visitor is,
+and what to do when a client keeps getting a 421 error.
 
-## The outage the startupProbe exists for
+`k8s/roles/traefik/CLAUDE.md` holds the rules for editing the role.
 
-`/ping` answers 200 from the moment the process starts. On 2026-09-06 the boot-time download
-of the CrowdSec bouncer plugin timed out, the `crowdsec` Middleware the `https` entrypoint names
-resolved to `invalid middleware type`, every router on that entrypoint was rejected, and the
-pod sat 3/3 Ready serving 404 to the whole fleet for 3.5 hours (#1322).
+## How Traefik starts
 
-The probe targets `k8s/roles/traefik/builder_lib/routes.py:edge_selfcheck_route`, a router of Traefik's own on the
-`https` entrypoint backed by `ping@internal`, so the same failure that kills every app route
-kills it too and kubelet restarts the container instead.
+Traefik needs no internet to start. Both plugins ship with the pod, and so do CrowdSec's rules
+([How CrowdSec starts without the internet](crowdsec-waf-record.md#how-crowdsec-starts-without-the-internet)).
 
-Three constraints hold it together, all ENFORCED by
-`tests/services/traefik/test_traefik_edge_selfcheck.py`: the route stays on an entrypoint
-whose chain names the `crowdsec` Middleware, the probe path stays the route's own, and the
-route matches on a path rather than a Host. A kubelet probe sends no SNI, and Traefik
-answers a matched `Host()` router with 421 when SNI and Host disagree.
+| Plugin | What it does | Source | ConfigMap |
+|---|---|---|---|
+| `cloudflarerealip` | Finds the visitor's address behind Cloudflare | `files/cloudflare-realip/`, written in this repo | `traefik-cloudflare-realip` |
+| `bouncer` | Refuses an address CrowdSec has banned | `files/plugins/crowdsec-bouncer/`, a pinned copy of upstream's release | `traefik-crowdsec-bouncer` |
 
-## Both plugins ship with the pod, so Traefik downloads nothing at start
+One volume mounts both under `/plugins-local/src/<module>/`, and the static config lists them under
+`experimental.localPlugins`. Never list a plugin under `experimental.plugins`: Traefik then
+downloads it at every start, does not retry, and serves nothing if the download fails.
 
-Traefik downloads each plugin under `experimental.plugins` at every process start, and it does
-not retry. A failed download disables every plugin, so an edge that restarted during an internet
-outage served nothing on the LAN either (#13244). The static config therefore lists both plugins
-under `experimental.localPlugins`:
+**The pod is Ready only once Traefik can route.** The startup probe asks for a route of Traefik's
+own, `k8s/roles/traefik/builder_lib/routes.py:edge_selfcheck_route`. That route passes through the
+same CrowdSec step as every service, so a fault that breaks every service breaks the probe too.
+`/ping` cannot show this, because it answers 200 as soon as the process runs.
 
-| Plugin | Source | ConfigMap |
-|---|---|---|
-| `cloudflarerealip` | `files/cloudflare-realip/`, written in this repo | `traefik-cloudflare-realip` |
-| `bouncer` | `files/plugins/crowdsec-bouncer/`, a pinned copy of upstream's release | `traefik-crowdsec-bouncer` |
+`tests/services/traefik/test_traefik_edge_selfcheck.py` holds three rules for that route:
 
-One projected volume puts both under `/plugins-local/src/<module>/`, where Traefik looks for
-them. The bouncer's copy holds upstream's `.traefik.yml`, its Go source without the tests, the
-packages it vendors, and the licences. It ships as `binaryData`, because Flux substitutes into
-this tag's text and would change a `${` in upstream's Go.
+- It stays on an entrypoint whose chain names the `crowdsec` Middleware.
+- The probe asks for the route's own path.
+- The route matches on a path and not on a host name. The probe sends no host name in its TLS
+  handshake, and Traefik answers 421 when the two disagree.
 
-Traefik verified the download against the plugin registry's hash. `tree_sha256` in
-`k8s/roles/traefik/defaults/main.yml` pins the copy instead, and
-`scripts/dev/vendor_manifest.py --check` holds the files to it in CI.
+Traefik logs `No domain found in rule PathPrefix(...)` for this route at each start. That line is
+expected.
 
-The pod's `crowdsec-agent` sidecar needs no internet either: its image carries CrowdSec's rules
-(`docs/edge/crowdsec-waf-record.md`, *How CrowdSec starts without the internet*).
+## When a plugin fails to load
 
-## A wrong mount disables every plugin, and `/ping` stays green
+One plugin that fails to load disables both, and every route answers 404. `/ping` stays green, so
+look at the pod: it never becomes Ready, and its log says `Plugins are disabled because an error
+has occurred.` The rest of the line names the cause:
 
-Measured 2026-12-23 with the release binary of `traefik:v3.8.1` and no network. The rendered
-config, Middlewares and ConfigMaps ran against stub CrowdSec and Kubernetes APIs:
+| The log also says | Cause |
+|---|---|
+| `failed to open the plugin manifest plugins-local/src/…/.traefik.yml` | The plugin's directory is mounted under the wrong name |
+| `failed to create Yaegi interpreter: failed to import plugin code` | A package the plugin imports is missing. The line names it |
 
-- **With the bouncer's directory under another name**, Traefik logged `Plugins are disabled
-  because an error has occurred.` with `failed to open the plugin manifest
-  plugins-local/src/github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin/.traefik.yml`.
-- **With one imported package left out**, it logged the same message with `failed to create Yaegi
-  interpreter: failed to import plugin code`, and named the import.
-- In both cases `/ping` answered 200, and the self-check route and every other route on the
-  `https` entrypoint answered 404. `cloudflare-realip` was disabled too, though its own files
-  were in place.
+A restart mounts the same files, so it does not help. Correct the render or revert the change.
+`--dry-run` cannot find either mistake. `tests/k8s/edge/test_traefik_local_plugins.py` checks the
+names, the bouncer's bytes and the imported packages before a merge.
 
-In the cluster the startupProbe turns this into a pod that never becomes Ready. A restart mounts
-the same files, so only a corrected render or a revert recovers it.
-
-`--dry-run` cannot see either mistake. `tests/k8s/edge/test_traefik_local_plugins.py` checks the
-rendered mount: the names agree, the bouncer's bytes are the pinned ones, and every package a
-plugin imports is there.
-
-**HISTORY —** on 2026-09-10 a deploy named a bouncer version that did not exist, for four minutes
-on `traefik:v3.7.12`. The routes failed the same way. The container restarted about every 30s and
-the pod never became Ready, which is the evidence that the probe stops a green-but-dead edge. Do
-not repeat that on the live pod.
-
-The self-check route has no `Host()`, so Traefik logs `No domain found in rule PathPrefix(...)`
-at boot and uses the default TLSOption for it. That line is expected.
-
-## Why the bouncer reports no usage metrics
-
-Nothing in the cluster reads the bouncer's usage metrics. They only fill the bouncer's
-dropped-request counts in `cscli metrics`, so the Middleware sets
-`metricsUpdateIntervalSeconds: 0` and the plugin starts no metrics ticker. The
-`DECIDED: no usage-metrics ticker` comment in `k8s/roles/traefik/builder_lib/middlewares.py` holds the ruling.
-
-Plugin v1.7.1 had a defect with the default 600s ticker: it intermittently stopped the 60s
-stream ticker for 600s or 1200s, and a ban or an unban made in that window did not reach the
-edge (#2752). Upstream fixed it in v1.8.0 (`maxlerebourg/crowdsec-bouncer-traefik-plugin#399`,
-for #377), and the cluster runs a later release. To restore the counts, open a new issue: the change
-restarts Traefik and needs a watch of the LAPI's `GET /v1/decisions/stream` log for gaps of
-600s or 1200s.
-
-The ticker is a package global inside the plugin, so a Middleware edit alone does not stop a
-running one. The Traefik pod has to restart, and the manifests rollout-restart does that.
+Do not break the live pod to see this happen. The table comes from a test on 2026-12-23 with the
+`traefik:v3.8.1` release and no network.
 
 ## Changing a plugin
 
@@ -99,91 +64,90 @@ committed on its branch:
 uv run python scripts/dev/vendor_manifest.py traefik
 ```
 
-Never edit a file under `files/plugins/`: the pin refuses it, and the next refresh drops it.
+Never edit a file under `files/plugins/`: the pin refuses it, and the next refresh drops it. The pin
+is `tree_sha256` in `k8s/roles/traefik/defaults/main.yml`, and `scripts/dev/vendor_manifest.py
+--check` holds the files to it in CI. The copy ships as `binaryData`, because Flux substitutes into
+this role's text and would change a `${` in upstream's Go.
 
-A Yaegi error appears only when Traefik starts, as `Plugins are disabled because an error has
-occurred`. Before a change to either plugin's source lands, run it under the release binary of
-`traefik_k8s_image`'s version, with the source in a local `plugins-local/src/<module>/` tree.
+Before a change to either plugin's source lands, run it under the release binary of
+`traefik_k8s_image`'s version, with the source in a local `plugins-local/src/<module>/` tree. A
+mistake in the source appears only when Traefik starts.
 
-## The access log's `ClientHost` is a chain, and readers take its rightmost entry
+**The bouncer reports no usage metrics, on purpose.** Nothing in the cluster reads them, so the
+Middleware sets `metricsUpdateIntervalSeconds: 0`. The `DECIDED: no usage-metrics ticker` comment
+in `k8s/roles/traefik/builder_lib/middlewares.py` holds the ruling. To turn them on, open an issue
+first. The change needs a restart of the Traefik pod, not only a Middleware edit, and a watch of
+the CrowdSec API's `GET /v1/decisions/stream` log for gaps of 600s or 1200s. An old release had a
+fault there that delayed bans.
 
-The access-log handler wraps outside the entrypoint middlewares, so it records `ClientHost`
-before `cloudflare-realip` runs (#2446). From a Cloudflare source the field reads
-`<client-sent>, <client>`: Cloudflare merges any client-sent header lines and appends the
-address it saw, so only the rightmost entry is not client-chosen. From any other source
-`forwardedHeaders` has already dropped the header, which leaves the connection address.
+## How Traefik knows a visitor's address
 
-Two readers take that rightmost entry. The CrowdSec agent sidecar's
-`crowdsecurity/traefik-logs` parser does from hub version 1.5 (hub PR #1665), and the
-sidecar floats that version at every online start rather than pinning it.
-`k8s/roles/crowdsec/files/remote_allowlist.py:authenticated_clients` takes the same
-entry, so the allowlist holds the address CrowdSec bans.
+A request through Cloudflare reaches Traefik from one of Cloudflare's own addresses. Cloudflare
+adds the visitor's address at the right-hand end of the `X-Forwarded-For` header. A visitor can
+write anything to the left of it, so only the rightmost entry can be trusted.
 
-On 2026-09-22 a scanner sent `X-Forwarded-For: 127.0.0.1` through Cloudflare, and Traefik
-logged `127.0.0.1,195.178.110.72`. The agent's single-event alert on that line named
-195.178.110.72.
+The access log's `ClientHost` field holds that whole chain, because Traefik writes the field before
+`cloudflare-realip` runs. From a source that is not Cloudflare, Traefik drops the header and logs
+the address of the connection. Two readers take the rightmost entry:
 
-**A harness that sends `X-Forwarded-For` straight from a trusted source proves nothing about
-either reader**: it skips Cloudflare's append, so its leftmost entry is also its rightmost.
+- The CrowdSec agent beside Traefik, through the `crowdsecurity/traefik-logs` parser from hub
+  version 1.5. The agent takes the hub's newest version at each start with internet.
+- `k8s/roles/crowdsec/files/remote_allowlist.py:authenticated_clients`, so the allowlist holds the
+  same address CrowdSec would ban.
 
-## Cloudflare origin-pull, and the two traps the guard exists for
+**A test that sends `X-Forwarded-For` straight from a trusted source proves nothing about either
+reader.** It skips the entry Cloudflare adds, so its leftmost entry is also its rightmost.
 
-`scripts/renderer/builders/route_copies.py` renders the `cloudflare-origin-pull` TLSOption
-(`modern` plus `clientAuth: RequireAndVerifyClientCert`) and the `cloudflare-origin-pull-ca`
-Secret it verifies against, from `files/cloudflare-origin-pull-ca.crt` — Cloudflare's
-published CA, public, provenance and expiry (2029-11-01) in the file header (#1990).
-The certificate proves that a request came through Cloudflare.
+## Only Cloudflare can open a public name
 
-The zone has Authenticated Origin Pulls on, a console setting
-[External dependencies](external-dependencies.md#cloudflare) lists, so Cloudflare presents the certificate on every
-origin connection; a direct client with a public SNI fails the handshake even from inside
-`cloudflare_ips`' IPv4 ranges, which are all the #1974 netpol on :8443 checks. Traefik picks TLS options by
-SNI, so `scripts/renderer/builders/edge.py:default_ingressroutes` renders the public and `.local.` hosts as two objects
-(`<name>-public` and `<name>`) and only the public one names the option; a LAN or WireGuard
-client holds no certificate.
+A public host name accepts a connection only from a client that shows Cloudflare's certificate.
+Anyone else fails the TLS handshake, even from an address inside Cloudflare's ranges. A `.local.`
+name asks for no certificate, because a LAN or WireGuard client has none.
 
-`tests/k8s/edge/test_public_routes_require_cloudflare_origin_pull.py` exists for two traps:
+- Cloudflare shows the certificate because the zone has Authenticated Origin Pulls on. That is a
+  setting in Cloudflare's console, which
+  [External Dependencies](external-dependencies.md#cloudflare) lists.
+- `scripts/renderer/builders/route_copies.py` renders the `cloudflare-origin-pull` TLSOption and
+  the Secret it checks against. The Secret holds Cloudflare's published certificate authority, which
+  expires on 2029-11-01.
+- `scripts/renderer/builders/edge.py:default_ingressroutes` renders each service's public and
+  `.local.` names as two objects, `<name>-public` and `<name>`. Only the public one names the option.
 
-- Every router on ONE public host must name the SAME option, or Traefik falls back to the
-  default options, which require nothing — the bypass documents and healthchecks' ping twin
-  share hosts with the main objects.
-- The option and its Secret resolve in the ROUTE's namespace, so observability carries the
-  observability copies for `grafana`.
+`tests/k8s/edge/test_public_routes_require_cloudflare_origin_pull.py` guards two mistakes:
 
-A request whose Host header maps to a different option than its SNI (no SNI, or a `.local.`
-SNI with a public Host) is answered 421 before any router sees it, so the certificate cannot
-be dodged by handshaking as a LAN name.
+- Every router on one public host must name the same option. If they differ, Traefik falls back to
+  the default options, which ask for no certificate.
+- Traefik looks up the option and its Secret in the route's own namespace, so `observability` holds
+  its own copies for `grafana`.
+
+A request whose host name does not match the name in its handshake gets a 421, so nobody can avoid
+the certificate by handshaking as a LAN name.
 
 To verify from the LAN: `curl -k --resolve <svc>.<domain>:443:<VIP>
 https://<svc>.<domain>/` fails the handshake, `https://<svc>.local.<domain>/` answers without
 a certificate, and the public name through Cloudflare answers.
 
-## Why a 421 outlives the misconfiguration that caused it
+## When a client keeps getting a 421
 
-Traefik's SNICheck records the TLS-options name once per CONNECTION, at handshake time, and
-answers 421 to every later request on that connection whose router declares a different name
-(#2747, #2749). A handshake whose SNI maps to no router records `default`, so a long-lived
-client that connects while its host has no router gets 421 forever once the router returns
-naming `modern`.
+**Restart the client.** A change to Traefik does not help, and a fresh `curl` to the same address
+answers 200 the whole time.
 
-On 2026-09-27 that wedged the Pi's Alloy (`loki.write` dropping every batch) and both of the
-kube-apiserver's OIDC discovery fetches, for 4h15m and 5h30m respectively, while a fresh
-`curl` to the same URLs answered 200 throughout. The only recovery is to make the client
-redial, which is why a restart fixes it and a config change does not.
+Traefik records which TLS options a connection uses once, at the handshake. A client that connects
+while its host has no route gets the default options, and Traefik then answers 421 to every request
+on that connection. Only a new connection clears it.
 
-The request never reaches a backend, so the per-service 5xx and latency rules are blind and
-`TraefikEntrypoint404Flood` counts a different code. Observability's `TraefikRouter421` reads
-the per-router 421 rate instead and pages when one stays up for 10 minutes (#2757).
+The request never reaches a service, so the per-service error alerts stay quiet.
+`TraefikRouter421` pages when one route keeps answering 421 for 10 minutes.
 
-## The router-less window `allowEmptyServices` closes
+`allowEmptyServices` in `k8s/roles/traefik/templates/config/traefik.yml.j2` prevents the usual cause.
+It keeps the route of a service whose pods are all down, so a client gets a 503 it can retry. A
+421 is still possible when Traefik rejects a route for another reason, such as a missing Middleware.
 
-The CRD provider drops a route whose Service has no endpoints (`no servers found for
-homelab/loki-homelab`, 07:49:00Z–07:49:35Z on the reboot, 16s before the first 421 — #2747,
-#2758). `k8s/roles/traefik/builder_lib/configs.py:static_config` keeps the router instead, so the handshake records the
-router's own option and the client retries through a 503; its `DECIDED: keep a router` marker
-has the source trail.
+## Why it works this way
 
-Traefik itself serves nothing before its first CRD sync, because the startupProbe that gates
-readiness targets an IngressRoute. A 421 can still arise when a router is rejected for another
-reason, such as a missing Middleware, so the redial recovery above still applies. This is
-reasoned from Traefik's source; the next weekly reboot is its measurement.
+- **2026-09-06.** The bouncer's download timed out at start. Every route was rejected while the pod
+  read Ready, and every service answered 404 for 3.5 hours. The startup probe exists because of it.
+  The plugins ship with the pod for the same reason.
+- **2026-09-27.** After a restart, the Pi's log shipper and the Kubernetes API's login checks were
+  stuck on 421 for 4 to 5.5 hours. The alert and `allowEmptyServices` followed. Over the 24 days to
+  2026-12-26, with a restart each week, Traefik answered about eleven 421s in all.

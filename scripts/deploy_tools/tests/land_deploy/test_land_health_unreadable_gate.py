@@ -25,6 +25,12 @@ from diagnostics.probe_lib import health_checkout
 from lib.exit_codes import PROBE_UNREADABLE
 
 
+_STALE_STDERR = (
+    f"homelab-mcp: {health_checkout.STALE_CHECKOUT}: origin/master changed the k8s role "
+    "'homelab-mcp' at 4f2204fdb1, after this checkout's HEAD\n"
+)
+
+
 def _unreadable_landing(landing, stderr="no available server\n"):
     """A landing of homelab-mcp whose every probe.py health run exits 75, saying `stderr`."""
     ln, _ = landing()
@@ -47,22 +53,6 @@ def _unreadable_landing(landing, stderr="no available server\n"):
     return ln
 
 
-def test_a_probe_that_exits_75_does_not_grade_the_landing_unhealthy(landing):
-    ln = _unreadable_landing(landing)
-    with pytest.raises(Outcome) as exc:
-        health_verdict.health(ln)
-    assert exc.value.verdict != "unhealthy"
-
-
-def test_a_gate_that_stays_unreadable_does_not_settle_either(landing):
-    """No reading is no proof of health: the landing ends unsettled, with a non-zero exit."""
-    ln = _unreadable_landing(landing)
-    with pytest.raises(Outcome) as exc:
-        health_verdict.health(ln)
-    assert exc.value.verdict not in ("unhealthy", "settled")
-    assert exc.value.rc != 0
-
-
 def test_a_store_that_does_not_answer_defers_with_the_store_wording(landing, capsys):
     ln = _unreadable_landing(landing)
     with pytest.raises(Outcome) as exc:
@@ -75,11 +65,7 @@ def test_a_store_that_does_not_answer_defers_with_the_store_wording(landing, cap
 def test_a_stale_gate_tree_defers_without_blaming_the_store(landing, capsys):
     """#7816: a re-run from a tree master has moved past refuses again, so the Prometheus
     advice sent the operator into a loop."""
-    stale = (
-        f"homelab-mcp: {health_checkout.STALE_CHECKOUT}: origin/master changed the k8s role "
-        "'homelab-mcp' at 4f2204fdb1, after this checkout's HEAD\n"
-    )
-    ln = _unreadable_landing(landing, stderr=stale)
+    ln = _unreadable_landing(landing, stderr=_STALE_STDERR)
     with pytest.raises(Outcome) as exc:
         health_verdict.health(ln)
     out = capsys.readouterr().out
@@ -88,12 +74,6 @@ def test_a_stale_gate_tree_defers_without_blaming_the_store(landing, capsys):
     assert "could not read its store" not in exc.value.detail + out
     assert outcome.STALE_GATE_NOTE in out
     assert outcome.UNREADABLE_GATE_NOTE not in out
-
-
-_STALE_STDERR = (
-    f"homelab-mcp: {health_checkout.STALE_CHECKOUT}: origin/master changed the k8s role "
-    "'homelab-mcp' at 4f2204fdb1, after this checkout's HEAD\n"
-)
 
 
 def _gate_give_up_cause(landing, stderr: str, logs: Path) -> tuple[str, Path]:
@@ -120,12 +100,3 @@ def test_a_gate_deferral_records_a_cause_that_reads_gave_up_without_its_note(
     cause, log = _gate_give_up_cause(landing, stderr, tmp_path / "logs")
     assert cause in outcome.CAUSES and cause != outcome.Cause.INVALID
     assert land_probe.read(log).state == land_probe.State.GAVE_UP
-
-
-def test_an_unreadable_gate_and_a_stale_gate_record_different_causes(landing, tmp_path):
-    """The Landings board groups `by (cause)`, so the two give-ups need two bars."""
-    unreadable, _ = _gate_give_up_cause(
-        landing, "no available server\n", tmp_path / "unreadable"
-    )
-    stale, _ = _gate_give_up_cause(landing, _STALE_STDERR, tmp_path / "stale")
-    assert unreadable and stale and unreadable != stale

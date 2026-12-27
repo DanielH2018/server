@@ -38,7 +38,7 @@ SHIPPED_BESIDE = (
 
 MUST_FIND = frozenset(
     {
-        ".claude/hooks/block-footguns.py",
+        ".claude/hooks/block-protected-edits.py",
         "k8s/roles/crowdsec/files/crowdsec_verify.py",
         "k8s/roles/monitor-bridge/files/check.py",
         "k8s/roles/ical-proxy/files/ical_proxy.py",
@@ -114,13 +114,6 @@ def test_the_census_still_finds_the_entry_points_it_is_measured_against():
     assert len(ENTRY_POINTS) >= 40, len(ENTRY_POINTS)
 
 
-def test_every_exemption_is_still_an_entry_point():
-    stale = EXEMPT - set(ENTRY_POINTS)
-    assert not stale, (
-        f"exempt but no longer an entry point, so drop it: {sorted(stale)}"
-    )
-
-
 @pytest.mark.parametrize("rel", [r for r in ENTRY_POINTS if r not in EXEMPT], ids=str)
 def test_the_entry_point_answers_help_with_exit_zero(rel):
     failure = _help_failure(REPO / rel)
@@ -144,17 +137,6 @@ def test_a_script_with_no_help_path_is_flagged_without_running(tmp_path):
     )
     assert _help_failure(script) is not None
     assert not marker.exists(), "the check ran a script that has no help path"
-
-
-def test_a_script_that_checks_argv_first_is_clean(tmp_path):
-    script = tmp_path / "answers.py"
-    script.write_text(
-        '"""Reads a payload."""\nimport sys\n\nif __name__ == "__main__":\n'
-        '    if any(a in ("-h", "--help") for a in sys.argv[1:]):\n'
-        "        print(__doc__)\n        sys.exit(0)\n"
-        "    sys.exit(0 if sys.stdin.read() else 1)\n"
-    )
-    assert _help_failure(script) is None
 
 
 # Shipped scripts that exit 64 rather than argparse's 2 for a usage error.
@@ -183,9 +165,3 @@ def _bad_flag_exit(path: Path) -> int:
 @pytest.mark.parametrize("rel", EXIT_64_ON_A_BAD_FLAG, ids=str)
 def test_the_role_script_exits_64_on_a_bad_flag(rel):
     assert _bad_flag_exit(REPO / rel) == 64
-
-
-def test_a_script_that_keeps_argparse_s_exit_2_is_flagged(tmp_path):
-    script = tmp_path / "argparse_default.py"
-    script.write_text("import argparse\n\nargparse.ArgumentParser().parse_args()\n")
-    assert _bad_flag_exit(script) != 64

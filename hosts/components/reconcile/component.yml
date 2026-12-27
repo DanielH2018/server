@@ -3,6 +3,9 @@
 # and the metrics). The package installs beside the script, because python3 puts the script's
 # directory first on sys.path. The units are here: reconcile's own, the oneshot it waits behind
 # for apt to release the dpkg lock, and the boot oneshot that rewrites its metrics file.
+# This pages on its first failure (host_retries.py).
+one_failure_pages:
+  homelab-reconcile.service: A failed reconcile holds the host's updates until a newer package or the operator clears it.
 files:
   - {lib: homelab-reconcile, dst: /usr/lib/homelab/homelab-reconcile, mode: "0755"}
   - {lib: reconcile_lib/__init__.py, dst: /usr/lib/homelab/reconcile_lib/__init__.py}

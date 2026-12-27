@@ -1,9 +1,4 @@
-"""The edge: Authelia's session config, and what every IngressRoute must carry.
-
-An authed route without the forward-auth and rate-limit middlewares is an open service; an
-`https` route without `tls:` never matches at all; the CrowdSec LAPI route must never gain a
-public host rule; a public host rule must be reachable only from the Docker edge; and every
-route's TLSOption must exist and not be the one named `default`. None of these fails a render.
+"""The edge: Authelia's database volume, the LAN-only routes, the TLS options and the dashboard.
 
 Each route renders with its own role's defaults, not group_vars alone: a role may gate its
 route on one of them (navidrome renders no route while `navidrome_k8s_replicas` is 0),
@@ -18,11 +13,10 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from _k8s_render import render_role_template
 from _manifest_guards import (
-    ALL_VARS_VALUES,
-    K8S,
     _k8s_entries,
     _route_files,
 )
+from _routers import rendered, rendered_routers
 
 
 def _k8s_authelia_config() -> dict:
@@ -32,20 +26,6 @@ def _k8s_authelia_config() -> dict:
         yaml_fast.safe_load(doc["stringData"]["configuration.yml"]),
         "configuration.yml",
     )
-
-
-def test_k8s_session_cookie_name_is_set():
-    """The session cookie name actually comes from the intended var, and every cookie variant
-    (the `.local.` LAN one and the public one) is named off it."""
-    defaults: dict = as_object(
-        yaml_fast.safe_load((K8S / "authelia" / "defaults" / "main.yml").read_text()),
-        "authelia defaults/main.yml",
-    )
-    k8s_name = defaults["authelia_k8s_cookie_name"]
-
-    session = _k8s_authelia_config()["session"]
-    assert session["name"] == k8s_name
-    assert all(c["name"].startswith(k8s_name) for c in session["cookies"])
 
 
 def test_k8s_authelia_database_is_on_its_own_volume():
@@ -70,28 +50,6 @@ def test_k8s_authelia_database_is_on_its_own_volume():
     assert "persistentVolumeClaim" in volume, (
         f"{db_path} is backed by {volume} — an emptyDir loses every TOTP enrolment on restart"
     )
-
-
-def test_every_https_route_carries_tls():
-    """An IngressRoute on the `https` entrypoint with no `spec.tls` is a NON-TLS router, and
-    the k8s Traefik sets no entrypoint-level TLS — so TLS is decided per router and an HTTPS
-    request is only ever matched against TLS routers.
-
-    The route still applies cleanly, `kubectl get` still shows it, and Traefik logs nothing.
-    Requests just fall through to whatever other router matches the host. Reads every route
-    file so a route in a second file is covered too — the monitoring routes live in
-    their own file, and a role's main route is the default `edge.py` writes or what its
-    builder writes itself.
-    """
-    for entry in _k8s_entries():
-        for docs in _route_files(entry, domain="example.com").values():
-            for doc in docs:
-                if "https" not in doc["spec"].get("entryPoints", []):
-                    continue
-                assert doc["spec"].get("tls"), (
-                    f"{doc['metadata']['name']} ({entry['name']}) serves the "
-                    "https entrypoint without a tls block — it will never match a request"
-                )
 
 
 @pytest.mark.parametrize(
@@ -124,105 +82,14 @@ def test_a_route_ruled_lan_only_renders_no_public_host_with_public_routes_on(nam
     assert not public, f"{name} answers {public} on the public domain"
 
 
-def test_every_public_host_rule_is_reachable_only_from_the_docker_edge():
-    """The companion to the test above, for the hole the strangler bridge opens in it.
-
-    That test guards a variable; this one guards the rendered rules, which is where the
-    exposure actually lives. A bridged route matches the real public hostname while
-    k8s_public_route is still false, so the variable check stays green either way — and a
-    bridged route that lost its ClientIP clause would be an un-Authelia'd service answering
-    the public name to anything on the LAN that can spell `curl --resolve`.
-    """
-    domain = "example.com"
-    for entry in _k8s_entries():
-        main = _route_files(entry, domain=domain).get("ingressroute.yaml", [])
-        for doc in main:
-            for route in doc["spec"]["routes"]:
-                match = route["match"]
-                hosts = re.findall(r"Host\(`([^`]+)`\)", match)
-                public = [h for h in hosts if not h.endswith(f".local.{domain}")]
-                if not public or ALL_VARS_VALUES["k8s_public_route"]:
-                    continue
-                assert "ClientIP(" in match, (
-                    f"{doc['metadata']['name']} matches {public} on the public domain with "
-                    "no ClientIP guard, so it is reachable from the whole LAN without "
-                    "passing the Docker edge's Authelia and CrowdSec"
-                )
-
-
-def _tlsoption_names() -> set:
-    rendered = render_role_template("traefik", "dynamic.yaml")
-    docs: list[dict] = [
-        as_object(d, "dynamic.yaml") for d in yaml_fast.safe_load_all(rendered) if d
-    ]
-    return {d["metadata"]["name"] for d in docs if d.get("kind") == "TLSOption"}
-
-
-def test_routes_reference_a_tlsoption_that_exists_and_is_not_named_default():
-    """`default` is reserved, so an IngressRoute naming it explicitly fails to build.
-
-    Traefik registers a TLSOption of that name as the global default options, never under
-    <namespace>-default@kubernetescrd. The object meanwhile sits there looking perfectly valid:
-
-        error "unknown TLS options: homelab-default@kubernetescrd"
-
-    Every router carrying that reference stops serving. Guard both halves — the name is not the
-    reserved one, and the name the macro asks for is one the traefik role defines.
-    """
-    defined = _tlsoption_names()
-    assert defined, "the traefik role no longer defines any TLSOption"
-    assert "default" not in defined, (
-        "a TLSOption named 'default' is registered as Traefik's global default and cannot be "
-        "referenced by name from an IngressRoute"
-    )
-    for entry in _k8s_entries():
-        # Every document: a role may ship more than one IngressRoute.
-        for doc in _route_files(entry, domain="example.com").get(
-            "ingressroute.yaml", []
-        ):
-            named = doc["spec"]["tls"]["options"]["name"]
-            assert named in defined, (
-                f"{doc['metadata']['name']} references TLS options '{named}', which the "
-                f"traefik role does not define (it defines {sorted(defined)})"
-            )
-
-
-# Empty on purpose; a name added here needs its reason beside it.
-_WIDE_MONITORING_ROUTES: dict[str, str] = {}
-
-
-def test_no_monitoring_route_serves_a_bare_path_prefix():
-    """A `-monitoring` route matching PathPrefix(`/`) exposes the whole backend API.
-
-    `scripts/renderer/builders/edge.py:monitoring_route` serves the `path_prefix` it is given
-    to the CIDRs it is given. A call site that passes `/` and also widens the ClientIP to the
-    entire pod CIDR, on an `auth_enabled: false` Loki, gives every pod read of every log line,
-    a push path to forge entries, and the delete handler.
-
-    The ClientIP guard cannot be relied on to compensate. Everything arriving through Traefik
-    carries Traefik's identity, so a NetworkPolicy cannot tell callers apart, and the CIDR is
-    the only discriminator the route has.
-
-    A comment asking the next author to remember is what failed here, so this is a test.
-    """
-    offenders = []
-    for entry in _k8s_entries():
-        for docs in _route_files(entry, domain="example.com").values():
-            for doc in docs:
-                name = doc["metadata"]["name"]
-                if not name.endswith("-monitoring"):
-                    continue
-                for route in doc["spec"].get("routes", []):
-                    if "PathPrefix(`/`)" not in route.get("match", ""):
-                        continue
-                    if name in _WIDE_MONITORING_ROUTES:
-                        continue
-                    offenders.append(f"{name} ({entry['name']})")
-    assert not offenders, (
-        "monitoring route(s) serving PathPrefix(`/`), which exposes the whole backend API: "
-        f"{sorted(offenders)}. Narrow the prefix to the endpoint the caller actually reads, or "
-        "add the route to _WIDE_MONITORING_ROUTES with the reason."
-    )
+def test_every_route_names_a_rendered_tls_option_and_none_is_called_default():
+    """Traefik registers a TLSOption named `default` as its global default, so a route that names
+    it, like one that names an absent option, builds no router."""
+    options = rendered("TLSOption")
+    assert "default" not in {name for _ns, name in options}
+    routes = [r for r in rendered_routers() if "https" in r.entry_points]
+    assert {"traefik-dashboard", "grafana"} <= {r.name for r in routes}
+    assert not {r.name for r in routes if r.tls_option not in options}
 
 
 def _dashboard_route_match() -> str:

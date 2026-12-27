@@ -1,9 +1,9 @@
-# Alert plane rule catalogue
+# Alert Rules
 
-This page holds the catalogue and the cutover history behind the alert-plane rules in
-`k8s/roles/observability/CLAUDE.md`. That file keeps the rules a session follows when it edits
-the alert plane. This page lists which rule file holds which alerts and which inhibits mute which
-alerts.
+Prometheus and the `loki-homelab` ruler evaluate the alert rules, and Alertmanager sends what
+fires to Discord and email. This page says how an alert reaches you, which rule file holds which
+alerts, which inhibits mute which alerts, and how a host check reports.
+`k8s/roles/observability/CLAUDE.md` holds the rules for editing the alert plane.
 
 ## Alertmanager and kube-state-metrics wiring
 
@@ -33,11 +33,48 @@ every rule file. Two more need a reader:
   the failed scrape, so without the clause one fault pages twice. An `absent(up{job="…"})` arm needs
   no clause, because no other rule sees a job that left the config.
 
+## Every alert takes a second reading before it posts
+
+One bad reading that the next one clears posts nothing. Each kind of producer has one way to take
+the second reading, and a check in CI refuses a new alert that has none:
+
+| Producer | Second reading | Delay it adds | What refuses a new one without it |
+|---|---|---|---|
+| A Prometheus or Loki rule | `for:` plus the route's `group_wait` outlasts one reading | the `for:` | `scripts/validate/validate_lib/alert_retries.py`, in the alert-rule check |
+| A host check that writes a verdict | `recheck_if_down` runs the script again after 60 seconds, and only the second run reports | 1 minute plus one run | `scripts/renderer/renderer_lib/host_retries.py`, when the host package renders |
+| A host unit that fails | on daniel-box and daniel-server, `OnFailure=homelab-retry@%n.service` runs the unit again after 60 seconds, and pages if it fails again | 1 minute plus one run | the same render check |
+| An Ubuntu job that a timer starts, or a homelab job that no timer starts | the 5-minute `systemd-units` check starts the failed job again, once in 6 hours, and reports it until a run succeeds | none: `SystemdUnitsFailed` already holds 10 minutes | the same render check, for a homelab job without `X-HomelabRerun=yes`; an Ubuntu job needs nothing |
+| A Claude user timer | the unit runs again after 60 seconds, and `unit-verdict` in the dotfiles repo writes only the second failure | 1 minute plus one run | the alert-rule check, and `tests/unit-verdict.test.js` in the dotfiles repo |
+| A monitor-bridge check | the next 5-minute cycle reads the source again before the rule's `for:` ends | the `for:` | the alert-rule check |
+| A Home Assistant phone alert | a `delay_on` on the template sensor, or a `for:` on the trigger | 30 seconds to 30 minutes | `k8s/roles/home-assistant/tests/alerts/test_phone_alerts_take_a_second_reading.py` |
+| Airflow's warehouse freshness ping | the task reads the ledger four times, 5 minutes apart, and only the last read sends `/fail` | 15 minutes | nothing: it is one task |
+
+A lasting fault still posts. The second reading stands whatever it says, and a check that cannot
+read its source reads as down.
+
+Some alerts post on one event, by decision. `SINGLE_READING` in `alert_retries.py` names each such
+rule, `one_failure_pages:` in a `component.yml` names each such unit, and `SINGLE_READING` in the
+Home Assistant test names each such phone message, with the reason beside it. They are of three
+kinds:
+
+- **A second run is unsafe.** Examples are the weekly reboot, a k3s restart, and an agent session
+  that lands pull requests.
+- **The alert reports something that happened.** Examples are a process killed for memory, a change
+  to cluster permissions, and a credential found in a transcript.
+- **A second reading comes too late to help.** These are two phone messages from Home Assistant:
+  the power cut, because the servers shut down 8 minutes later, and the advice to close the window,
+  because the next outdoor reading can be an hour away.
+
+A `second_reading:` line in a `component.yml`, or a `CONFIRMED` row in `alert_retries.py`, says
+where the second reading comes from when the check cannot see it.
+
+To take one reading from a check by hand, set `HOMELAB_RECHECK=1` in its environment.
+
 ## Warning escalation
 
 `WarningUnresolved` in `files/rules/alerting-meta.yaml` reads firing warnings from `ALERTS` and
 escalates each one that holds for 48 hours, so it reaches Discord and email instead of
-repeating in Discord alone (#8218). It moves the source's name and service to `escalated_from`
+repeating in Discord alone. It moves the source's name and service to `escalated_from`
 and `escalated_service`, and carries `service="alert-escalation"`, a tag no health gate reads.
 To silence one escalation, match `escalated_from`. Every firing notification ends with a Karma
 link, which `homelab.tmpl` filters to the escalated warning here, because `ALERTS` carries no
@@ -52,7 +89,7 @@ the escalation.
 ## Host-plane rule tables
 
 `WiredLinkDown` takes one copy per node whose host_vars set
-`k3s_node_static_link`, reading that link's `carrier` and `operstate` (#5124).
+`k3s_node_static_link`, reading that link's `carrier` and `operstate`.
 `WiredGatewayUnreachable` takes the same nodes and reads the `wired-gateway` check, which pings
 the gateway bound to that link, so a link that keeps carrier with no working path still pages.
 `docs/deploy/host-packages.md` is the runbook for the reconcile and update pages.
@@ -118,11 +155,11 @@ a check the host's list leaves out.
 
 `SystemdUnitsFailed` covers the other gap, a unit that fails with no hook or
 verdict of its own: host-maintenance's `systemd-units` check counts every failed system unit
-on each host every 5 minutes (#8219). It fires once per failed unit. A unit whose
+on each host every 5 minutes, and starts a failed job once more when a repeat is safe. It fires once per failed unit. A unit whose
 `OnFailure=` Discord hook had paged when the check first found it failed carries
-`paged_by="homelab-alert"` until it recovers. The hook is a `homelab-alert@` instance or the
-unit's own `homelab-<name>-alert.service`, and a page that the hook's rate limit skipped
-counts as paged. The label never changes mid-failure, because a changed label set would
+`paged_by="homelab-alert"` until it recovers. The hook is a `homelab-alert@` instance, the one a `homelab-retry@` hook
+starts, or the unit's own `homelab-<name>-alert.service`, and a page that the hook's rate limit
+skipped counts as paged. The label never changes mid-failure, because a changed label set would
 resolve the firing alert. A black-hole route in `templates/config/alertmanager.yml.j2`
 takes that label, so the unit pages once, and `WarningUnresolved` drops the label so its
 escalation still pages.
@@ -139,7 +176,7 @@ the exit code), so one verdict never pages twice.
 `HostRebootOverdue` pages a reboot-class change that has waited 8 days. It ages the
 change from `homelab_host_reboot_pending_since_seconds`, which a later package change never
 moves. `homelab-reconcile-metrics.service` rewrites the reconcile file at boot, so a
-`homelab_host_reboot_pending 1` does not outlive the reboot that cleared it (#6188). The rule's
+`homelab_host_reboot_pending 1` does not outlive the reboot that cleared it. The rule's
 15-minute `for` covers the scrapes between the boot and that unit.
 
 ## The installed check list
@@ -173,7 +210,8 @@ lists.
 
 Two rules read the list, in `files/rule-tables/expected-checks.yaml`, and page every check on it:
 
-- `CheckFailed` fires on a listed check whose last verdict is down.
+- `CheckFailed` fires on a listed check whose last verdict is down. The rule has no `for:`, because
+  the check took its second reading on the host before it wrote the verdict.
 - `CheckNotReporting` fires on a listed check whose last run is older than its deadline, whose file
   is gone, which never ran, or whose file lost its verdict or its deadline. It also fires when a
   host exports no list. A check with no result is late one deadline after its last run, or after
@@ -262,8 +300,8 @@ Two timers from the same survey are not exempt:
 `service` from `homelab:scrape_job_service:info`. `ScrapeTargetFlapping` pages a target that
 failed more than 30% of its scrapes over 30 minutes and went down at least twice, with no
 11-minute window of the 30 failing every scrape. That is the flapping case the per-series
-10-minute hold never fires on (#6626).
-`tests/services/alert_rules/test_scrape_target_flap_rule.py` holds the two alerts to one mute and
+10-minute hold never fires on.
+`tests/services/alert_rules/test_scrape_target_rule_jobs.py` holds the two alerts to one mute and
 one service join.
 
 - `BlackboxExporterDown` holds back `ScrapeTargetDown` for the jobs `blackbox-ingress` and
@@ -291,10 +329,10 @@ one service join.
 ## hosts.yaml
 
 `files/rules/hosts.yaml` holds the host rules, one copy per host. Its disk, memory,
-temperature and UPS rules replace monitor-bridge's `disk`, `memory`, `host_temp` and `ups`
-checks. Its Pi pressure rules cover the Pi's load, memory and disk. `HostClockUnsynchronised` ports no bridge check: it pages
-a host whose kernel reports its clock as not synchronized for 15 minutes.
-The generator renders each host its own copy, as for `host-checks`.
+temperature and UPS rules cover the two cluster nodes, and its Pi pressure rules cover the Pi's
+load, memory and disk. `HostClockUnsynchronised` pages a host whose kernel reports its clock as
+not synchronized for 15 minutes. The generator renders each host its own copy, as for
+`host-checks`.
 
 ## blackbox-ingress
 
@@ -308,8 +346,8 @@ exports the `homelab/role` and `kustomize.toolkit.fluxcd.io/name` labels through
 `--metric-labels-allowlist`. It collects ReplicaSets only for `kube_replicaset_owner`, the hop
 from a pod to its Deployment, and the `kube-state-metrics` scrape job drops the other
 `kube_replicaset_*` families. It collects Jobs for `homelab:gate_job_duration_seconds`, the
-duration of each soak, snapshot and verify Job a landing waits on (#5675), and the scrape job
-keeps five `kube_job_*` families of the seventeen.
+duration of each soak, snapshot and verify Job a landing waits on, and the scrape job keeps five
+`kube_job_*` families of the seventeen.
 
 ## The role doc's alert-plane rules in full
 
@@ -396,7 +434,8 @@ holds the wait.
 
 A rule that reports one event must therefore stay firing for longer than the wait. It is either
 critical, or it reads a window well over 15 minutes, as `ContainerOOMKilled`,
-`ClaudeCgroupMemoryEvent` and `PiUndervoltage` read one hour.
+`ClaudeCgroupMemoryEvent` and `PiUndervoltage` read one hour, or it sets `keep_firing_for`, as
+`K3sUnplannedRestart` and `OtelCollectorExportFailing` do for 20 minutes.
 
 Discord gets no resolved notice for a warning. A critical posts through the `discord`
 receiver, which sends both the firing and the resolved message. Every other alert posts through
@@ -465,7 +504,7 @@ expression in it sits in a Jinja raw block. Each rule group is a plain-YAML file
 
 ## `hosts.yaml` carries no `ScrapeTargetDown` inhibit, by decision, so a dead exporter pages once
 
-A1 has no Alertmanager inhibit on
+The `hosts.yaml` rules have no Alertmanager inhibit on
 `ScrapeTargetDown`, by the `DECIDED:` marker in its table's header. A missing-data arm starts from
 `up == 1`, so it fires only while the scrape succeeds and the series is absent. A dead exporter
 pages once, through `ScrapeTargetDown`. The two coverage-floor rules count hosts, so they carry
@@ -478,8 +517,8 @@ The job is hand-written in `k8s/roles/observability/templates/config/prometheus.
 entry therefore changes `prometheus.yml`, which Prometheus reloads without a restart. The
 `observability-verify` Job fails the deploy when the running config does not take the edit
 (`k8s/roles/observability/tests/test_observability_verify.py::test_a_config_that_never_loads_fails`).
-`tests/services/scraping/test_blackbox_ingress_targets.py` pins the targets to the filter's
-output.
+`tests/services/scraping/test_blackbox_ingress_targets.py` pins the targets to the entries with
+a hostname.
 
 ## A per-workload alert takes its `service` label from a recording rule, and Jobs run `restartPolicy: Never`
 

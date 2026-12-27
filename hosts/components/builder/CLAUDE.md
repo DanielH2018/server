@@ -29,9 +29,9 @@ page that a failed run opens. This file holds the rules and the design for the c
 - `/usr/lib/homelab/publish-textfile` and `/usr/lib/homelab/builder-fingerprint`, both root-owned.
 - `homelab-builder.service` and `homelab-builder.timer` (every 2 minutes),
   `homelab-repo-sign.service` and `homelab-apt-repo.service`. The package's own enable links live under `/usr/lib/systemd/system`.
-- Two ufw rules, one per peer's `server_ip`, on port 8791. The rule admits the two peer hosts and
-  every pod on daniel-server, because flannel masquerades a pod's traffic to an address outside the
-  pod CIDR to that node's LAN IP. That reach is accepted: the repository serves only signed, public
+- Three ufw rules, one each for the `server_ip` of daniel-server, daniel-pi and daniel-pi5, on port
+  8791. They admit the three peer hosts and every pod on daniel-server and daniel-pi5, because
+  flannel masquerades a pod's traffic to an address outside the pod CIDR to that node's LAN IP. That reach is accepted: the repository serves only signed, public
   packages, and nothing at L3 tells the host apart from its pods.
 
 **The builder's token is a credential.** The unit's `LoadCredential=` line puts it in the
@@ -240,7 +240,8 @@ not a plain directory fails the run with reason `staged` and touches nothing.
 
 A failure other than a refusal exits 1 once per reason (`key`, `index`, `sign`, `staged`, or
 `io` for a filesystem or tool error), then 0 on a repeat, so
-`OnFailure=homelab-alert@homelab-repo-sign.service` pages once. A refusal pages once per refused set.
+`OnFailure=homelab-alert@homelab-repo-sign.service` pages once. Run as a script, such a failure
+runs once more after a minute, and only a second failure exits 1. A refusal pages once per refused set.
 A failure keeps `staged/`, and the next successful builder run starts the signer again. A
 publish that fails before its index goes live removes the pool files it added. Once the
 `dists` swap has happened, the live index lists those files, so a later failure keeps them.

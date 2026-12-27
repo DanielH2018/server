@@ -6,7 +6,6 @@ fakes in `_land_fakes.py`.
 """
 
 import subprocess
-from dataclasses import replace
 from datetime import UTC, datetime
 from itertools import pairwise
 from typing import Any
@@ -58,7 +57,6 @@ class GitHub:
         refuse="",
         crash="",
         unmergeable=(),
-        stays_draft=False,
         own_red=(),
     ):
         self._tools = tools
@@ -100,8 +98,6 @@ class GitHub:
         self._refuse = refuse
         self._crash = crash
         self._unmergeable = set(unmergeable)
-        # Whether an unmergeable PR also refuses the ready flip, and so stays a draft.
-        self._stays_draft = stays_draft
         # The PRs whose own run, on their head alone, is red.
         self._own_red = set(own_red)
         self._commits = 0
@@ -201,8 +197,6 @@ class GitHub:
             self.prs[args[3]]["isDraft"] = True
             self.full_runs.append(args[3])
         elif args[:2] == ("pr", "ready"):
-            if args[2] in self._unmergeable and self._stays_draft:
-                raise _refused(422, "could not mark ready")
             self.prs[args[2]]["isDraft"] = False
             self.labels_at_ready[args[2]] = set(self.labels[args[2]])
         elif "PUT" in args and args[3].endswith("/merge"):
@@ -248,57 +242,6 @@ def answers(the_line, *prs) -> list[str]:
     """What each PR's own landing reads in its place on its next poll."""
     replies = [the_line("stand", pr, head_of(pr), ticket_of(pr)) for pr in prs]
     return [(reply.splitlines()[0].split()[1:] or [""])[0] for reply in replies]
-
-
-def answered(the_line, pr: str) -> line.Answer:
-    """The whole answer PR `pr`'s own landing reads in its place, seconds included."""
-    reply = the_line("stand", pr, head_of(pr), ticket_of(pr))
-    return line.Answer.read(reply.splitlines()[0].split()[1:])
-
-
-# How long the clock `timed` drives says a batch's run took.
-RUN_S = 300
-
-
-def timed(ln, hub) -> dict[str, float]:
-    """Drive `ln.tools.now` from a clock that only `sleep` and a batch's run move.
-
-    Returns what it notes as the landing goes: `opened`, when the holder opened a batch's pull
-    request, and each PR's number, when the holder answered that PR's place `merged`.
-    """
-    t, noted = [0.0], {}
-    tools = ln.tools
-
-    def sleep(seconds):
-        t[0] += seconds
-        tools.sleep(seconds)
-
-    def gh_json(*args, **kwargs):
-        opened = len(hub.batch_prs)
-        done = tools.gh_json(*args, **kwargs)
-        if len(hub.batch_prs) > opened:
-            noted["opened"] = t[0]
-        return done
-
-    def await_ci(sha, timeout, on_checks):
-        if sha in hub.branches.values():
-            t[0] += RUN_S
-        return tools.await_ci(sha, timeout, on_checks)
-
-    def the_line(op, *args):
-        if op == "answer" and line.MERGED in args:
-            noted[args[0]] = t[0]
-        return tools.line(op, *args)
-
-    ln.tools = replace(
-        tools,
-        now=lambda: t[0],
-        sleep=sleep,
-        gh_json=gh_json,
-        await_ci=await_ci,
-        line=the_line,
-    )
-    return noted
 
 
 def standing(the_line) -> list[tuple[str, str]]:

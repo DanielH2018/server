@@ -71,7 +71,6 @@ def build_rows(
             {
                 "name": name,
                 "host": host,
-                "hostname": label,
                 "reach": "LAN only" if reach == LAN else "LAN + public",
                 "route": route_cell(label, reach, page=has_page(role_dir, entry)),
                 "middlewares": ", ".join(middlewares),

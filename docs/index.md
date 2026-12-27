@@ -1,35 +1,36 @@
-# Homelab docs
+# Homelab Docs
 
-Reference and runbooks for this homelab: `daniel-box` (k3s server), `daniel-server` and
-`daniel-pi5` (k3s agents), and `daniel-pi` (host services outside the cluster). The
-[Hosts reference](reference/hosts.md) lists every host the inventory declares.
+This site says how the homelab works and what to do when it does not.
 
 ## Where to start
 
-- **Hosts** and **Services** say what runs here. Each opens with a generated table of every host
-  or every service, and the hand-written records of single hosts and services follow it.
-- **Reference** holds the other generated tables: networking, secrets, scheduled jobs and the
-  state of the lab's loops.
-- **Decisions** are the architecture-decision records: what was chosen, why, and what it cost.
-  Its *Background* pages are the long-form working-out behind some of those records. The first,
-  [What the target-architecture migration built](adr/background/what-the-migration-built.md),
-  describes how the cluster, the monitoring and the hosts are each managed from git, and is the
-  page to read first for how the lab fits together.
-- **Deploy, Land and CI**, **Monitoring and Alerting** and **Edge and Access** cover day-to-day
-  operation.
-- **Recovery and Upgrades** is for upgrading a subsystem, or restoring one after something broke.
-  [Break glass](recovery/break-glass.md) is the single entry point for rebuilding or recovering
-  the lab when the author is unavailable or daniel-box is gone.
-  [A lost phone, tablet or computer](recovery/lost-device.md) says what to close when one goes
-  missing.
-- **The Repo** describes the repository itself: how its Python is laid out, what each script
-  does, and how Renovate updates it.
-- **Claude Tooling** covers the Claude Code sessions that work in the repository.
-- **The archive** is not in the navigation. It is the record of work that shipped, spikes
-  that concluded and workloads that retired, and none of it is instructions. The
-  [archive index](archive/README.md) lists each archived page and names the page that
-  documents its result.
-- **Artifacts** is not a page. It is a link off this site to the artifact browser.
+- **Something is broken.** An alert's `Runbook:` line opens the right page. [Alert
+  Runbooks](monitoring/alerting/alert-runbooks.md) lists them all. If a machine is gone, or the
+  person who runs the lab is away, go to [Break Glass](recovery/break-glass.md).
+- **A phone, tablet or computer is lost.** Follow [A Lost Phone or
+  Computer](recovery/lost-device.md).
+- **You want the big picture.** Read [How the Lab Fits Together](how-the-lab-fits-together.md).
+- **You want to know what runs where.** See [All Services](reference/services.md) and
+  [All Hosts](reference/hosts.md).
+- **You are changing something.** Read [Deploying a Change](deploy/deploying.md).
+
+## What each section holds
+
+| Section | What is in it |
+|---|---|
+| Hosts, Services | A table of every machine and every service, then a page for each one that needs explaining |
+| Reference | Tables of addresses, secrets and scheduled jobs, written from the repository |
+| Decisions | What was chosen, why, and what it costs |
+| Deploy, Land and CI | How a merged change reaches the cluster and the machines |
+| Monitoring and Alerting | What is watched, and what to do for each alert |
+| Edge and Access | How traffic gets in: Traefik, CrowdSec, Authelia, DNS and the VPN |
+| Recovery and Upgrades | Restoring something that broke, and upgrading k3s and Longhorn |
+| The Repo | How the code is laid out, what each script does, and how Renovate updates it |
+| Claude Tooling | How the Claude Code sessions that work here are set up |
+
+*Artifacts* opens a separate site with the reports those sessions write. Finished plans and retired
+services are in [the archive](archive/README.md), which the sidebar leaves out. Nothing there is an
+instruction.
 
 ## Reading these pages when the site is down
 
@@ -57,12 +58,12 @@ line, `--8<-- "assets/generated/fragments/<name>.md"`. Open that file under
 The operator runs as `ubuntu`, so a command in a runbook runs from that shell as written.
 A command that needs root, such as every `k3s` subcommand, starts with `sudo`. A step that
 holds a root shell opens its code block with `sudo -i` and shows the commands after it without
-`sudo`. the `runbook-k3s-commands-carry-sudo` row of `tests/repo/census_rows/test_census_rows_text.py` fails on a fenced `k3s` command that has
+`sudo`. The `runbook-k3s-commands-carry-sudo` row of `tests/repo/census_rows/test_census_rows_text.py` fails on a fenced `k3s` command that has
 neither. Plain `kubectl` needs no `sudo`, because the `ubuntu` kubeconfig reads the cluster.
 
 ## What generates what
 
-A generated page starts with a *Generated file* banner, whichever section lists it. The scripts
+A generated page starts with a folded *Generated page* note, whichever section lists it. The scripts
 under `scripts/docs/` render it from this repository, and a cron regenerates it. Do not edit one
 by hand: a hook rejects the edit.
 

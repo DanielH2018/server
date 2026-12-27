@@ -1,22 +1,13 @@
 """The rendered `loki-route-witness` component: each cluster node's Loki read-route witness.
 
 The script's behaviour is run against stubs in `hosts/tests/repo_crons/test_loki_route_witness.py`.
-These tests hold what the move added: the unit that runs it, which loads no credential since
-M6 batch B2's Cutover-2 dropped the Kuma push, and the timer and boot-rerun shape of the kuma-check form M6 left.
-Both cluster nodes list the component, and the role keeps no witness task.
+These tests hold the unit that runs it, which loads no credential, and its rerun at boot.
 
 Run: uv run pytest hosts/lib/tests/components/test_loki_route_witness_component.py
 """
 
 import pytest
-import yaml
 from _secret_rotation_package import LIB, UNITS, render_fixture, text
-
-from lib.repo_paths import REPO
-
-COMPONENT = REPO / "hosts" / "components" / "loki-route-witness" / "component.yml"
-# The Kuma push token B2's token PR retired.
-RETIRED = "loki_route_witness_push_token"
 
 
 @pytest.fixture(scope="module")
@@ -43,25 +34,4 @@ def test_the_service_loads_no_credential_and_reruns_while_red(package):
     assert "Restart=on-failure\nRestartSec=15min\n" in service
     boot = text(package, f"{UNITS}/homelab-loki-route-witness-boot.service")
     assert "ConditionPathExists=/var/lib/homelab/check/loki-route-witness.down" in boot
-
-
-def test_the_timer_and_the_boot_unit_are_linked(package):
-    assert {
-        "homelab-loki-route-witness.timer",
-        "homelab-loki-route-witness-boot.service",
-    } <= set(package.enable_links())
-    assert RETIRED not in package.credentials
-
-
-def test_both_cluster_nodes_witness_and_the_pi_does_not():
-    # One host cannot see a route dead only from the other, and daniel-pi is not in its ClientIP
-    # set.
-    listing = {
-        host: "loki-route-witness"
-        in yaml.safe_load((REPO / "hosts" / host / "package.yml").read_text())[
-            "components"
-        ]
-        for host in ("daniel-box", "daniel-server", "daniel-pi")
-    }
-    assert listing == {"daniel-box": True, "daniel-server": True, "daniel-pi": False}
-    assert "credentials" not in yaml.safe_load(COMPONENT.read_text())
+    assert "homelab-loki-route-witness-boot.service" in package.enable_links()

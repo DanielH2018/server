@@ -34,7 +34,7 @@ the container's name, because it names the *check* and the rules select it. A gr
   `builder.py:script_configmap` embeds every module `autofix.py` imports into the rendered ConfigMap
   `autofix-bridge-script`, so an edit to any of the five changes this role's render, and an
   edit to `check_exporter.py` rolls the crowdsec and monitor-bridge pods too. The renderer's restart annotation (`RESTART_ANNOTATION` in
-  `scripts/renderer/renderer_lib/restart.py`) hashes the ConfigMap into the pod template. `scripts/renderer/tests/manifests/test_renderer_autofix_bridge_script.py` holds both the
+  `scripts/renderer/renderer_lib/restart.py`) hashes the ConfigMap into the pod template. `scripts/renderer/tests/manifests/test_renderer_monitor_bridge_script.py` holds both the
   embed and the checksum.
 - Manifests: `builder.py:deployment`, which carries every setting as an `env` value,
   the `autofix-bridge-env` Secret from
@@ -64,7 +64,7 @@ here must satisfy this summary.
 - **Scope / exclusions:** *arr queue remediation, Lidarr's dead torrents and Lidarr's
   failed imports, and nothing else. The
   failed-import actuator acts **only** on an item whose every message is a match failure
-  (`k8s/roles/autofix-bridge/tests/test_lidarr_imports.py::test_a_failure_that_is_not_a_match_failure_is_left_alone`),
+  (`k8s/roles/autofix-bridge/tests/test_lidarr_imports.py::test_a_failure_with_any_other_message_or_none_is_not_a_candidate`),
   so a full disk or a permission error is never blocklisted. It **never** imports onto an
   album that is already complete, and onto a partial album it imports only the tracks the
   library lacks
@@ -91,7 +91,7 @@ here must satisfy this summary.
   empties the queue rather than filling it with errors (`k8s/roles/autofix-bridge/files/autofix.py:is_candidate`).
   **Never** a Sonarr title hold: an `importBlocked` item whose every message is a
   self-clearing title hold is not a candidate
-  (`k8s/roles/autofix-bridge/tests/test_autofix.py::test_title_hold_import_blocked_is_not_a_candidate`).
+  (`k8s/roles/autofix-bridge/tests/test_autofix_title_hold_properties.py::test_an_import_blocked_title_hold_is_never_a_candidate`).
 - **Mode (explicit + reversible):** the sidecar `DRY_RUN` (live, in
   `k8s/roles/autofix-bridge/builder.py`). Returning it to report-only is one env flip, merged,
   which reaches the pod through `promote` — preserve that.
@@ -101,7 +101,7 @@ here must satisfy this summary.
 - **Abort valves:** `GRACE_CYCLES`, plus `MAX_ACTIONS_PER_CYCLE` — a mass
   match reads as a systemic cause, so it acts on **none** and fails the cycle's
   verdict, which `ArrAutoBlockFailing` pages
-  (`k8s/roles/autofix-bridge/tests/test_autofix.py::test_run_once_held_branch_makes_zero_mutating_calls`).
+  (`k8s/roles/autofix-bridge/tests/test_autofix_cycles.py::test_every_cycle_respects_grace_cap_and_hold_over_draws_reaching_every_outcome`).
   The Lidarr actuator keeps its own streaks and drains instead: past the cap it removes the
   longest idle and leaves the rest to the next cycle
   (`k8s/roles/autofix-bridge/files/autofix.py:DECIDED: Lidarr drains up to the cap`). Its

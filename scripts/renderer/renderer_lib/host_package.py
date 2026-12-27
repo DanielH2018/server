@@ -67,6 +67,8 @@ class Package:
         users: The system users the package declares, each with its fixed uid.
         lines: The line and block edits the package declares in files dpkg does not overwrite.
         checks: Each check the package expects to report, mapped to its entry (`host_checks.py`).
+        retry_reasons: Each service a component gives a reason for, mapped to the key it is
+            under (`host_retries.py`).
     """
 
     name: str
@@ -93,10 +95,7 @@ class Package:
     users: list[dict] = field(default_factory=list)
     lines: list[dict] = field(default_factory=list)
     checks: dict[str, Check] = field(default_factory=dict)
-
-    def installed_paths(self) -> list[str]:
-        """Every path the package installs: its files and the path of each pinned tool."""
-        return sorted({*self.files, *(tool_path(tool) for tool in self.tools)})
+    retry_reasons: dict[str, str] = field(default_factory=dict)
 
     def units(self) -> list[str]:
         """The unit files the package installs under `/usr/lib/systemd/system/`, by name.

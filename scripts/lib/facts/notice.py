@@ -25,10 +25,10 @@ revision backend therefore picks the docs out of the full listing with
 A doc's sections are cached by path and blob id for the life of the process, so a replay over
 many commits splits a doc that no commit changed only once.
 
-``moved_sections`` opens a ``Tree`` at each end of one diff and lists a ``Notice`` for every
+``scan`` opens a ``Tree`` at each end of one diff and lists a ``Notice`` for every
 cited atom that the diff moved, except a test whose body alone changed. It compares the two ends of that diff, never a hash recorded
 earlier, so a row means the diff itself moved the atom. The row rules are on
-``moved_sections``.
+``scan``.
 """
 
 import json
@@ -200,7 +200,7 @@ class Notice:
     Attributes:
       unit: the citing section, keyed ``<doc>#<heading>``.
       atom: the citation as the section spells it.
-      form: one of ``citations.FORMS``.
+      form: a form of ``citations._PATTERNS``.
       kind: ``moved``, ``gone``, ``ambiguous`` or ``unparsable``.
       prose_edited: whether the diff also changed the section's body.
     """
@@ -262,43 +262,6 @@ def _kind(c: Citation, base: Tree, head: Tree) -> str | None:
     if c.form == "test":
         return None
     return "moved" if before != after else None
-
-
-def moved_sections(repo: Path, base: str, head: str | None = None) -> list[Notice]:
-    """Lists a ``Notice`` for every cited atom that the diff from ``base`` to ``head`` moved.
-
-    With ``head`` None the head end is the working tree, so an uncommitted edit counts. With a
-    revision, every head-side input is read at that revision: the docs, the tracked set, the
-    diff and the atoms. Rows come in doc order, then section order, one per unit and atom.
-
-    - The sections are those of every instruction file at the head. Their citations are
-      parsed with no tracked-set filter.
-    - A citation whose path the diff did not touch gives no row. Neither does one that names
-      a tracked file or directory at neither end. A file that the diff deletes is tracked at
-      the base, so its citations still reach the rules below.
-    - A content atom reads ``moved`` when it resolves at both ends to different content,
-      except a test node, whose own run checks the claim. Any content atom, a test node
-      included, reads ``gone`` when it resolves at the base only.
-    - A path atom reads ``gone`` when it is tracked at the base and not at the head. In the
-      working tree, a file deleted from disk without ``git rm`` counts as not there.
-    - A marker prefix that matches twice at either end reads ``ambiguous``. A cited file that
-      fails to parse at either end reads ``unparsable``. Any other exception propagates,
-      because it is a defect in the notice rather than in the diff.
-    - ``prose_edited`` compares the section's body at the base, from ``lint.bodies_at``, with
-      its body at the head, after dropping generated blocks from both. A hook rewrites such
-      a block in the commit that moves its source, so its change is no edit. A section whose
-      heading the base lacks reads as unedited when a base section holds the same prose,
-      which is a renamed heading.
-
-    Raises:
-      subprocess.CalledProcessError: ``base`` or ``head`` does not name a revision.
-      MissingObject: a revision lists a blob that the object store does not hold.
-    """
-    changed = _changed_paths(repo, base, head)
-    if not changed:
-        return []
-    with Tree(repo, base) as before, Tree(repo, head) as after:
-        return _walk(repo, base, before, after, changed)[0]
 
 
 def _walk(
@@ -387,11 +350,34 @@ class Summary:
 def scan(
     repo: Path, base: str, head: str | None = None
 ) -> tuple[list[Notice], Summary]:
-    """``moved_sections`` with the ``Summary`` that ``render`` prints beside its rows.
+    """Lists a ``Notice`` for every cited atom that the diff from ``base`` to ``head`` moved.
 
-    Unlike ``moved_sections``, it parses every section even when the diff is empty, so an
-    empty notice still shows how many citations it read. The summary carries ``base``
-    expanded to a full sha.
+    The ``Summary`` is what ``render`` prints beside the rows. Every section is parsed even
+    when the diff is empty, so an empty notice still shows how many citations it read. The
+    summary carries ``base`` expanded to a full sha.
+
+    With ``head`` None the head end is the working tree, so an uncommitted edit counts. With a
+    revision, every head-side input is read at that revision: the docs, the tracked set, the
+    diff and the atoms. Rows come in doc order, then section order, one per unit and atom.
+
+    - The sections are those of every instruction file at the head. Their citations are
+      parsed with no tracked-set filter.
+    - A citation whose path the diff did not touch gives no row. Neither does one that names
+      a tracked file or directory at neither end. A file that the diff deletes is tracked at
+      the base, so its citations still reach the rules below.
+    - A content atom reads ``moved`` when it resolves at both ends to different content,
+      except a test node, whose own run checks the claim. Any content atom, a test node
+      included, reads ``gone`` when it resolves at the base only.
+    - A path atom reads ``gone`` when it is tracked at the base and not at the head. In the
+      working tree, a file deleted from disk without ``git rm`` counts as not there.
+    - A marker prefix that matches twice at either end reads ``ambiguous``. A cited file that
+      fails to parse at either end reads ``unparsable``. Any other exception propagates,
+      because it is a defect in the notice rather than in the diff.
+    - ``prose_edited`` compares the section's body at the base, from ``lint.bodies_at``, with
+      its body at the head, after dropping generated blocks from both. A hook rewrites such
+      a block in the commit that moves its source, so its change is no edit. A section whose
+      heading the base lacks reads as unedited when a base section holds the same prose,
+      which is a renamed heading.
 
     Raises:
       subprocess.CalledProcessError: ``base`` or ``head`` does not name a revision.

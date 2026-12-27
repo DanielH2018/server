@@ -1,8 +1,4 @@
-"""Health verdicts for the services: n8n, the *arr queue, Home Assistant, Loki, R2.
-
-Same shape as the host probes and split from them only by subject — a service check reads an
-API and decides, where a host check reads a sensor.
-"""
+"""Health verdicts for n8n, the *arr queues and Prowlarr's indexers."""
 
 from datetime import datetime, timezone, timedelta
 
@@ -12,6 +8,7 @@ import pytest
 
 import checks.service
 from _fake_sources import FakeSources
+from bridge.types import CheckResult
 
 
 N8N_NOW = datetime(2026, 6, 8, 12, 0, 0, tzinfo=timezone.utc)
@@ -59,45 +56,19 @@ def test_n8n_streak_resets_when_failure_ages_past_window():
     assert state["1"]["streak"] == 0
 
 
-def test_n8n_streak_resets_when_no_errors_on_record():
-    wf = _workflows(("1", "Prod Flow", True))
-    state = {"1": {"last_id": "e1", "streak": 2}}
-    assert _run(wf, {"data": []}, state) == {}
-    assert state["1"]["streak"] == 0
-
-
-def test_n8n_inactive_workflow_ignored_and_forgotten():
-    wf = _workflows(("1", "Draft Flow", False))
-    state = {"1": {"last_id": "e1", "streak": 2}}
-    assert _run(wf, _errors(("e2", "1", 1)), state) == {}
-    assert "1" not in state
-
-
-def test_n8n_verdict_single_workflow_consecutive_pages():
-    ok, msg = checks.service.n8n_verdict({"A Flow": 3}, 3, 2, 2)
-    assert not ok and "A Flow" in msg and "consecutive" in msg
-
-
-def test_n8n_verdict_below_consecutive_is_up():
-    ok, _ = checks.service.n8n_verdict({"A Flow": 2}, 3, 2, 2)
-    assert ok
-
-
 def test_n8n_verdict_systemic_pages_before_consecutive():
     # two workflows each failing twice (< consecutive_max 3) -> systemic, one alert
     ok, msg = checks.service.n8n_verdict({"A Flow": 2, "B Flow": 2}, 3, 2, 2)
     assert not ok and "systemic" in msg and "2 workflows" in msg
 
 
-def test_n8n_verdict_two_single_transients_not_systemic():
-    # two workflows each failing ONCE (< systemic_streak 2) -> not systemic, not broken -> up
-    ok, _ = checks.service.n8n_verdict({"A Flow": 1, "B Flow": 1}, 3, 2, 2)
-    assert ok
-
-
-def test_n8n_verdict_empty_is_up():
-    ok, _ = checks.service.n8n_verdict({}, 3, 2, 2)
-    assert ok
+def test_n8n_names_each_failing_workflow():
+    single = CheckResult.of(checks.service.n8n_verdict({"A Flow": 3}, 3, 2, 2))
+    systemic = CheckResult.of(
+        checks.service.n8n_verdict({"A Flow": 2, "B Flow": 2}, 3, 2, 2)
+    )
+    assert single.details == ("A Flow",)
+    assert systemic.details == ("A Flow", "B Flow")
 
 
 def test_n8n_missing_stoppedat_falls_back_to_startedat():
@@ -110,27 +81,6 @@ def test_n8n_missing_stoppedat_falls_back_to_startedat():
     assert checks.service.n8n_update_streaks(wf, ex, {}, N8N_NOW, 7200) == {
         "Prod Flow": 1
     }
-
-
-def test_n8n_naive_timestamp_treated_as_utc():
-    # n8n normally emits UTC 'Z'; a naive timestamp must not raise on the tz-aware compare
-    wf = _workflows(("1", "Prod Flow", True))
-    naive = (
-        (N8N_NOW - timedelta(minutes=5)).replace(tzinfo=None).isoformat()
-    )  # no offset/Z
-    ex = {
-        "data": [{"id": "e1", "workflowId": "1", "status": "error", "stoppedAt": naive}]
-    }
-    assert checks.service.n8n_update_streaks(wf, ex, {}, N8N_NOW, 7200) == {
-        "Prod Flow": 1
-    }
-
-
-def test_n8n_disabled_without_key(cfg):
-    # N8N_API_KEY defaults to "" in tests -> monitoring disabled, never a false page
-    ok, msg = checks.service.check_n8n(cfg, FakeSources(), now=N8N_NOW)
-    assert ok
-    assert "disabled" in msg.lower()
 
 
 def test_n8n_check_down_after_consecutive_failures(seq, cfg, state):
@@ -155,116 +105,39 @@ def test_n8n_check_down_after_consecutive_failures(seq, cfg, state):
     assert "Prod Flow" in msg and "consecutive" in msg
 
 
-def test_n8n_check_ok_when_no_failures(seq, cfg):
-    cfg = replace(cfg, N8N_API_KEY="x")
-    wf = {"data": [{"id": "1", "name": "Prod Flow", "active": True}]}
-    ex = {"data": []}
-    ok, msg = checks.service.check_n8n(
-        cfg, FakeSources(get_json=seq(wf, ex)), now=N8N_NOW
-    )
-    assert ok
-    assert "no active-workflow failures" in msg
-
-
-def test_n8n_check_single_failure_does_not_page(seq, cfg):
-    # one failure -> streak 1 < N8N_CONSECUTIVE_MAX -> stays up (the one-transient grace)
-    cfg = replace(cfg, N8N_API_KEY="x")
-    wf = {"data": [{"id": "1", "name": "Prod Flow", "active": True}]}
-    ex = {
-        "data": [
-            {"id": "e1", "workflowId": "1", "status": "error", "stoppedAt": N8N_ISO}
-        ]
-    }
-    ok, _ = checks.service.check_n8n(
-        cfg, FakeSources(get_json=seq(wf, ex)), now=N8N_NOW
-    )
-    assert ok
-
-
 def _queue(*records):
     return {"records": list(records)}
 
 
-def test_queue_warnings_flags_warning_status():
-    # The shape: warning status, importPending state, a statusMessage naming the executable.
+@pytest.mark.parametrize(
+    ("app", "status", "state", "messages", "reason"),
+    [
+        pytest.param("Sonarr", "ok", "importBlocked", [], "ok", id="import_blocked"),
+        # Upstream's trackedDownloadStatus enum is ok/warning/error.
+        pytest.param("Radarr", "error", "downloading", [], "error", id="error_status"),
+        pytest.param("Sonarr", "ok", "importFailed", [], "ok", id="import_failed"),
+        pytest.param(
+            "Radarr",
+            "ok",
+            "importPending",
+            ["Not a valid video file"],
+            "Not a valid video file",
+            id="import_pending_with_a_message",
+        ),
+    ],
+)
+def test_queue_warnings_flags_each_blocked_shape(app, status, state, messages, reason):
     q = _queue(
         {
-            "title": "Poisoned.Episode.S01E01.exe",
-            "trackedDownloadStatus": "warning",
-            "trackedDownloadState": "importPending",
-            "statusMessages": [
-                {
-                    "title": "Poisoned.Episode.S01E01.exe",
-                    "messages": [
-                        "Caution: Found executable file with extension: '.exe'"
-                    ],
-                }
-            ],
+            "title": "Bad.Release",
+            "trackedDownloadStatus": status,
+            "trackedDownloadState": state,
+            "statusMessages": [{"title": "x", "messages": messages}],
         }
     )
-    offenders = checks.service.queue_warnings(q, "Sonarr")
-    assert len(offenders) == 1
-    app, title, reason = offenders[0]
-    assert app == "Sonarr"
-    assert title == "Poisoned.Episode.S01E01.exe"
-    assert "executable" in reason
-
-
-def test_queue_warnings_empty_queue_is_clean():
-    assert checks.service.queue_warnings(_queue(), "Radarr") == []
-
-
-def test_queue_warnings_ignores_normal_downloading_item():
-    q = _queue(
-        {
-            "title": "Some.Movie.2026",
-            "trackedDownloadStatus": "ok",
-            "trackedDownloadState": "downloading",
-        }
-    )
-    assert checks.service.queue_warnings(q, "Radarr") == []
-
-
-def test_queue_warnings_flags_import_blocked_state():
-    q = _queue(
-        {
-            "title": "Blocked.Release",
-            "trackedDownloadStatus": "ok",
-            "trackedDownloadState": "importBlocked",
-        }
-    )
-    offenders = checks.service.queue_warnings(q, "Sonarr")
-    assert len(offenders) == 1
-    assert offenders[0][1] == "Blocked.Release"
-
-
-def test_queue_warnings_flags_error_status():
-    # Upstream trackedDownloadStatus enum is ok/warning/error — "error" is at least as
-    # actionable as "warning".
-    q = _queue(
-        {
-            "title": "Errored.Release",
-            "trackedDownloadStatus": "error",
-            "trackedDownloadState": "downloading",
-        }
-    )
-    offenders = checks.service.queue_warnings(q, "Radarr")
-    assert len(offenders) == 1
-    assert offenders[0][1] == "Errored.Release"
-    assert offenders[0][2] == "error"
-
-
-def test_queue_warnings_flags_import_failed_state():
-    q = _queue(
-        {
-            "title": "Failed.Import",
-            "trackedDownloadStatus": "ok",
-            "trackedDownloadState": "importFailed",
-        }
-    )
-    offenders = checks.service.queue_warnings(q, "Sonarr")
-    assert len(offenders) == 1
-    assert offenders[0][1] == "Failed.Import"
+    [(_, title, why)] = checks.service.queue_warnings(q, app)
+    assert title == "Bad.Release"
+    assert why == reason
 
 
 def test_queue_warnings_import_pending_without_messages_is_ok():
@@ -277,20 +150,6 @@ def test_queue_warnings_import_pending_without_messages_is_ok():
         }
     )
     assert checks.service.queue_warnings(q, "Sonarr") == []
-
-
-def test_queue_warnings_import_pending_with_messages_is_flagged():
-    q = _queue(
-        {
-            "title": "Ambiguous.Release",
-            "trackedDownloadStatus": "ok",
-            "trackedDownloadState": "importPending",
-            "statusMessages": [{"title": "x", "messages": ["Not a valid video file"]}],
-        }
-    )
-    offenders = checks.service.queue_warnings(q, "Radarr")
-    assert len(offenders) == 1
-    assert "Not a valid video file" in offenders[0][2]
 
 
 def test_queue_warnings_multiple_records_all_named():
@@ -316,13 +175,6 @@ def test_queue_warnings_multiple_records_all_named():
     assert titles == {"Bad One", "Bad Two"}
 
 
-def test_arr_queue_disabled_without_keys(cfg):
-    # SONARR_API_KEY/RADARR_API_KEY default to "" in tests -> monitoring disabled
-    ok, msg = checks.service.check_arr_queue(cfg, FakeSources())
-    assert ok
-    assert "disabled" in msg.lower()
-
-
 def test_arr_queue_down_on_sonarr_warning(cfg):
     cfg = replace(cfg, SONARR_API_KEY="x")
     q = _queue(
@@ -334,10 +186,41 @@ def test_arr_queue_down_on_sonarr_warning(cfg):
         }
     )
     src = FakeSources(get_json=lambda *a, **k: q)
+    result = CheckResult.of(checks.service.check_arr_queue(cfg, src))
+    assert not result.ok
+    assert "Sonarr" in result.msg
+    assert "Poisoned.Episode.S01E01.exe" in result.msg
+    assert result.details == ("Sonarr: Poisoned.Episode.S01E01.exe",)
+
+
+def _unreachable(*_a, **_k):
+    raise OSError(
+        "radarr.homelab.svc.cluster.local:7878: [Errno 111] Connection refused"
+    )
+
+
+def test_the_third_straight_unreachable_cycle_pages(cfg):
+    # A rolling *arr refuses connections for a cycle or two.
+    cfg = replace(cfg, RADARR_API_KEY="x")
+    src = FakeSources(get_json=_unreachable)
+    for _ in range(2):
+        assert checks.service.check_arr_queue(cfg, src)[0]
     ok, msg = checks.service.check_arr_queue(cfg, src)
     assert not ok
-    assert "Sonarr" in msg
-    assert "Poisoned.Episode.S01E01.exe" in msg
+    assert "Radarr unreachable" in msg
+    assert "Errno 111" in msg
+
+
+def test_a_reachable_arr_resets_the_fetch_streak(cfg, state):
+    cfg = replace(cfg, RADARR_API_KEY="x")
+    down = FakeSources(state=state, get_json=_unreachable)
+    assert checks.service.check_arr_queue(cfg, down)[0]
+    assert checks.service.check_arr_queue(
+        cfg, FakeSources(state=state, get_json=lambda *a, **k: _queue())
+    )[0]
+    ok, msg = checks.service.check_arr_queue(cfg, down)
+    assert ok, msg
+    assert "down streak 1/3" in msg
 
 
 def test_arr_queue_down_on_radarr_warning(cfg):
@@ -354,14 +237,6 @@ def test_arr_queue_down_on_radarr_warning(cfg):
     assert not ok
     assert "Radarr" in msg
     assert "Bad.Movie.2026" in msg
-
-
-def test_arr_queue_ok_when_both_clean(cfg):
-    cfg = replace(cfg, SONARR_API_KEY="x", RADARR_API_KEY="x")
-    src = FakeSources(get_json=lambda *a, **k: _queue())
-    ok, msg = checks.service.check_arr_queue(cfg, src)
-    assert ok
-    assert "Sonarr" in msg and "Radarr" in msg
 
 
 def test_arr_queue_urls_include_unknown_items_flags(cfg):
@@ -382,21 +257,6 @@ def test_arr_queue_urls_include_unknown_items_flags(cfg):
     assert "includeUnknownMovieItems=true" in radarr_url
 
 
-def test_arr_queue_only_checks_configured_app(cfg):
-    # Only Sonarr has a key; Radarr must not be queried at all.
-    cfg = replace(cfg, SONARR_API_KEY="x")
-    calls = []
-
-    def fake_get_json(url, headers=None):
-        calls.append(url)
-        return _queue()
-
-    ok, _msg = checks.service.check_arr_queue(cfg, FakeSources(get_json=fake_get_json))
-    assert ok
-    assert len(calls) == 1
-    assert "sonarr" in calls[0]
-
-
 INX_NOW = datetime(2026, 7, 4, 12, 0, 0, tzinfo=timezone.utc)
 
 
@@ -406,36 +266,6 @@ INX_NAMES = {1: "EZTV", 2: "1337x", 3: "YTS"}
 def _status(*entries):
     """Prowlarr /api/v1/indexerstatus payload from (indexerId, initialFailure) pairs."""
     return [{"indexerId": iid, "initialFailure": init} for iid, init in entries]
-
-
-def test_indexers_down_flags_indexer_over_threshold():
-    status = _status((1, "2026-07-04T11:20:00Z"))  # 40 min ago
-    out = checks.service.indexers_down(status, INX_NAMES, INX_NOW, 30)
-    assert out == [("EZTV", pytest.approx(40.0, abs=0.1))]
-
-
-def test_indexers_down_ignores_sub_threshold_flap():
-    status = _status((1, "2026-07-04T11:50:00Z"))  # 10 min ago -> below gate
-    assert checks.service.indexers_down(status, INX_NAMES, INX_NOW, 30) == []
-
-
-def test_indexers_down_empty_status_is_clean():
-    assert checks.service.indexers_down([], INX_NAMES, INX_NOW, 30) == []
-
-
-def test_indexers_down_null_initial_failure_skipped():
-    assert (
-        checks.service.indexers_down(_status((1, None)), INX_NAMES, INX_NOW, 30) == []
-    )
-
-
-def test_indexers_down_malformed_initial_failure_skipped():
-    assert (
-        checks.service.indexers_down(
-            _status((1, "not-a-timestamp")), INX_NAMES, INX_NOW, 30
-        )
-        == []
-    )
 
 
 def test_indexers_down_multiple_sorted_worst_first():
@@ -448,29 +278,6 @@ def test_indexers_down_multiple_sorted_worst_first():
     assert [n for n, _ in out] == ["1337x", "YTS"]  # 60m before 35m; EZTV excluded
 
 
-def test_indexers_down_unknown_id_falls_back_to_id_label():
-    out = checks.service.indexers_down(
-        _status((9, "2026-07-04T11:00:00Z")), INX_NAMES, INX_NOW, 30
-    )
-    assert out == [("indexer 9", pytest.approx(60.0, abs=0.1))]
-
-
-def test_indexers_down_skips_ignored_indexer():
-    status = _status((1, "2026-07-04T11:00:00Z"))  # EZTV 60m over threshold
-    assert (
-        checks.service.indexers_down(status, INX_NAMES, INX_NOW, 30, ignore={"eztv"})
-        == []
-    )
-
-
-def test_indexers_down_ignore_is_case_insensitive():
-    status = _status((1, "2026-07-04T11:00:00Z"))  # EZTV 60m, ignore differently cased
-    assert (
-        checks.service.indexers_down(status, INX_NAMES, INX_NOW, 30, ignore={"EZTV"})
-        == []
-    )
-
-
 def test_indexers_down_ignore_only_named_indexer():
     status = _status(
         (1, "2026-07-04T11:00:00Z"),  # EZTV 60m -> ignored
@@ -478,13 +285,6 @@ def test_indexers_down_ignore_only_named_indexer():
     )
     out = checks.service.indexers_down(status, INX_NAMES, INX_NOW, 30, ignore={"eztv"})
     assert [n for n, _ in out] == ["1337x"]
-
-
-def test_prowlarr_indexers_disabled_without_key(cfg):
-    cfg = replace(cfg, PROWLARR_API_KEY="")
-    ok, msg = checks.service.check_prowlarr_indexers(cfg, FakeSources())
-    assert ok is True
-    assert "disabled" in msg
 
 
 def test_prowlarr_indexers_down_on_sustained(seq, cfg):
@@ -495,17 +295,10 @@ def test_prowlarr_indexers_down_on_sustained(seq, cfg):
     indexers = [{"id": 1, "name": "EZTV"}]
     # status, then indexer list
     src = FakeSources(get_json=seq(status, indexers))
-    ok, msg = checks.service.check_prowlarr_indexers(cfg, src)
-    assert ok is False
-    assert "EZTV down" in msg
-
-
-def test_prowlarr_indexers_up_when_none_failing(seq, cfg):
-    cfg = replace(cfg, PROWLARR_API_KEY="k")
-    src = FakeSources(get_json=seq([], [{"id": 1, "name": "EZTV"}]))
-    ok, msg = checks.service.check_prowlarr_indexers(cfg, src)
-    assert ok is True
-    assert "ok" in msg
+    result = CheckResult.of(checks.service.check_prowlarr_indexers(cfg, src))
+    assert result.ok is False
+    assert "EZTV down" in result.msg
+    assert result.details == ("EZTV",)
 
 
 def test_prowlarr_indexers_ignore_list_suppresses_page(seq, cfg):

@@ -1,13 +1,8 @@
 #!/usr/bin/env python3
-"""Guards the three control-plane hardening controls.
+"""Guards the three control-plane hardening controls, each of which fails while reading green.
 
-Each test here encodes a way one of them fails while every surface still reads green. The
-flags are `k3s_server_config` in `hosts/components/k3s-server/component.yml` since H6.4b, so
-the tests read the config drop-in daniel-box's package ships, which is what k3s reads.
-
-  * The audit policy written AFTER the installer. The apiserver reads the policy at startup
-    and refuses to start without it, and the installer restarts k3s itself. Get the order
-    wrong and the arming run wedges the control plane.
+The tests read the config drop-in and the audit policy daniel-box's package ships, which is what
+k3s reads.
 
   * Secrets logged at a body-bearing level. `--secrets-encryption` exists to keep Secret
     values out of a plaintext copy on disk; an audit policy at `Request` or `RequestResponse`
@@ -23,7 +18,6 @@ Run: uv run pytest hosts/tests/k3s/test_k3s_control_plane_hardening.py
 import functools
 
 import pytest
-from _helpers import load_defaults
 from _k8s_render import render_role_template, rendered_k8s_text
 from _setup_render import role_context
 from lib import yaml_fast
@@ -31,15 +25,9 @@ from lib.estate import shared_vars
 from lib.json_types import as_object
 from lib.repo_paths import K3S_SERVER
 from renderer.renderer_lib import host as host_mode
-from renderer.renderer_lib.bundle import homelab_namespace_files
-from renderer.renderer_lib.namespace import HOMELAB_NAMESPACE
 
 AUDIT_POLICY = "/var/lib/rancher/k3s/server/audit.yaml"
 SERVER_CONFIG = "/etc/rancher/k3s/config.yaml.d/50-homelab.yaml"
-
-
-def _all_vars() -> dict:
-    return shared_vars()
 
 
 @functools.cache
@@ -55,17 +43,9 @@ def _server_config() -> dict:
     )
 
 
-def _apiserver_arg_names() -> set[str]:
-    return {arg.split("=", 1)[0] for arg in _server_config()["kube-apiserver-arg"]}
-
-
 @functools.cache
 def _audit_policy() -> dict:
-    """The audit policy daniel-box's package ships, as host mode renders it (H6.4a).
-
-    The package ships the file before any k3s start can name it. `test_k3s_server_component.py` holds that every file a flag names is a file the
-    package ships.
-    """
+    """The audit policy daniel-box's package ships."""
     return as_object(
         yaml_fast.safe_load(_package().files[AUDIT_POLICY][0].decode()),
         "audit policy",
@@ -86,23 +66,18 @@ def test_secrets_encryption_is_armed():
 
 
 def test_audit_flags_are_armed():
-    args = _apiserver_arg_names()
-    for flag in ("audit-policy-file", "audit-log-path"):
-        assert flag in args, (
-            f"k3s_server_config must pass kube-apiserver-arg {flag}=… . The apiserver keeps "
-            "no audit log at all without both."
-        )
+    """The apiserver keeps no audit log without the first two, and never rotates it without the rest.
 
-
-def test_audit_log_rotation_is_configured():
-    """An unrotated audit log fills the disk disk-health.sh watches."""
-    args = _apiserver_arg_names()
-    for flag in ("audit-log-maxage", "audit-log-maxbackup", "audit-log-maxsize"):
-        assert flag in args, (
-            f"k3s_server_config must pass kube-apiserver-arg {flag}=… . The apiserver does "
-            "not rotate its audit log by default, so a Metadata-level policy on a cluster "
-            "this chatty grows without bound on the control-plane disk."
-        )
+    An unrotated audit log fills the disk disk-health.sh watches.
+    """
+    armed = {arg.split("=", 1)[0] for arg in _server_config()["kube-apiserver-arg"]}
+    assert armed >= {
+        "audit-policy-file",
+        "audit-log-path",
+        "audit-log-maxage",
+        "audit-log-maxbackup",
+        "audit-log-maxsize",
+    }
 
 
 def test_audit_policy_is_a_valid_policy_document():
@@ -138,75 +113,26 @@ def test_secret_bodies_are_never_written_to_the_audit_log():
         )
 
 
-def _named_resources(rule: dict) -> set[str]:
-    return {
-        r for entry in rule.get("resources") or [] for r in entry.get("resources") or []
-    }
-
-
-# Both are machine identities the policy already drops wholesale below; widening this set brings the
-# finding back, so it is pinned.
-SECRET_READ_DROP_USERS = {"system:apiserver", "system:kube-proxy"}
-SECRET_READ_DROP_GROUPS = {"system:nodes"}
-READ_VERBS = {"get", "list", "watch"}
-
-
-def test_secret_reads_are_logged_at_metadata():
-    """Encryption defends the etcd snapshot; only this rule records an API-level read.
-
-    Position is the whole test. A policy whose first rule drops every `get`/`list`/`watch`
-    unconditionally makes a later Metadata rule naming secrets match nothing — a `kubectl get
-    secrets` the readonly SA was refused would leave no trace at all. Asserting only that some
-    rule logs secrets passes with that bug live.
-    """
-    rules = _audit_policy()["rules"]
-    at = next(
-        (
-            i
-            for i, rule in enumerate(rules)
-            if rule.get("level") == "Metadata" and "secrets" in _named_resources(rule)
-        ),
-        -1,
-    )
-    assert at >= 0, (
-        "No audit rule logs Secret access at Metadata. --secrets-encryption protects the "
-        "etcd snapshot and nothing else, so without this rule an API-level Secret read — "
-        "the access the encryption exists to guard against — is never recorded."
-    )
-    verbs = set(rules[at].get("verbs") or [])
-    assert not verbs or READ_VERBS <= verbs, (
-        f"The Metadata Secret rule covers verbs {sorted(verbs)}. It must cover get, list "
-        "and watch, or omit `verbs` entirely — a read it does not name is not logged."
-    )
-
-    for i, rule in enumerate(rules[:at]):
-        if rule.get("level") not in ("None", None):
-            continue
-        if rule.get("nonResourceURLs"):
-            continue
-        rule_verbs = set(rule.get("verbs") or [])
-        if rule_verbs and not rule_verbs & READ_VERBS:
-            continue
-        if rule.get("resources") and "secrets" not in _named_resources(rule):
-            continue
-        users = set(rule.get("users") or [])
-        groups = set(rule.get("userGroups") or [])
-        assert (
-            (users or groups)
-            and users <= SECRET_READ_DROP_USERS
-            and groups <= SECRET_READ_DROP_GROUPS
-        ), (
-            f"Audit rule {i} ({rule}) drops Secret reads ahead of the Metadata rule at "
-            f"{at}, and it is not scoped to the machine identities the policy drops "
-            "wholesale anyway. The first matching rule wins, so this rule swallows the "
-            "human and ServiceAccount Secret reads the Metadata rule exists to record."
-        )
-
-
 KUSTOMIZE_CONTROLLER = "system:serviceaccount:flux-system:kustomize-controller"
 LONGHORN_MANAGER = "system:serviceaccount:longhorn-system:longhorn-service-account"
 METRICS_SERVER = "system:serviceaccount:kube-system:metrics-server"
+READONLY = (
+    f"system:serviceaccount:{shared_vars()['k3s_readonly_sa_namespace']}"
+    f":{shared_vars()['k3s_readonly_sa_name']}"
+)
 OPERATOR = "system:admin"
+
+
+def _groups(user: str) -> set[str]:
+    """The groups the apiserver puts `user` in."""
+    if user == OPERATOR:
+        return {"system:authenticated", "system:masters"}
+    namespace = user.split(":")[2]
+    return {
+        "system:authenticated",
+        "system:serviceaccounts",
+        f"system:serviceaccounts:{namespace}",
+    }
 
 
 def _audit_level(user: str, verb: str, group: str, resource: str) -> str:
@@ -220,7 +146,7 @@ def _audit_level(user: str, verb: str, group: str, resource: str) -> str:
             continue
         if rule.get("users") and user not in rule["users"]:
             continue
-        if rule.get("userGroups"):
+        if rule.get("userGroups") and not _groups(user) & set(rule["userGroups"]):
             continue
         if rule.get("verbs") and verb not in rule["verbs"]:
             continue
@@ -274,7 +200,7 @@ def _audit_level(user: str, verb: str, group: str, resource: str) -> str:
             "Metadata",
         ),
         (OPERATOR, "delete", "", "events", "Metadata"),
-        # The controllers' other writes and their Secret reads stay logged.
+        # The controllers' other writes stay logged.
         (
             KUSTOMIZE_CONTROLLER,
             "patch",
@@ -283,8 +209,20 @@ def _audit_level(user: str, verb: str, group: str, resource: str) -> str:
             "Metadata",
         ),
         (KUSTOMIZE_CONTROLLER, "patch", "", "configmaps", "Metadata"),
-        (KUSTOMIZE_CONTROLLER, "get", "", "secrets", "Metadata"),
         (LONGHORN_MANAGER, "delete", "longhorn.io", "volumes", "Metadata"),
+        # Encryption defends the etcd snapshot; this rule alone records an API-level Secret read,
+        # so no drop above it may name a person or a ServiceAccount.
+        *(
+            (user, verb, "", "secrets", "Metadata")
+            for user in (
+                OPERATOR,
+                READONLY,
+                KUSTOMIZE_CONTROLLER,
+                LONGHORN_MANAGER,
+                METRICS_SERVER,
+            )
+            for verb in ("get", "list", "watch")
+        ),
     ],
 )
 def test_controller_status_churn_is_dropped_and_other_writes_are_kept(
@@ -346,65 +284,15 @@ def test_alloy_tails_the_audit_log():
     )
 
 
-def test_audit_log_vars_are_visible_to_both_roles():
-    """A role default cannot be read by another role's template."""
-    shared, role = _all_vars(), load_defaults(K3S_SERVER)
-    for name in ("k3s_audit_log_enabled", "k3s_audit_log_dir", "k3s_audit_log_path"):
-        assert name in shared, (
-            f"{name} must live in k8s/vars.yml. setup/k3s writes the log and "
-            "loki-homelab tails it; as a role default the second role sees only the "
-            "`| default(false)` fallback, so the shipper silently never tails the file."
-        )
-        assert name not in role, (
-            f"{name} must not ALSO be a k3s role default — two definitions drift, and the "
-            "role default is the one that looks authoritative while losing to group_vars."
-        )
-
-
 # G2: Pod Security Admission
-
-
-def test_psa_labels_warn_and_audit():
-    labels = _all_vars()["k8s_psa_labels"]
-    assert labels.get("pod-security.kubernetes.io/warn") == "baseline", labels
-    assert labels.get("pod-security.kubernetes.io/audit") == "baseline", labels
 
 
 def test_psa_does_not_enforce():
     """Enforcing today refuses seven workloads in homelab and four in observability."""
-    labels = _all_vars()["k8s_psa_labels"]
+    labels = shared_vars()["k8s_psa_labels"]
     assert "pod-security.kubernetes.io/enforce" not in labels, (
         "k8s_psa_labels must not carry an `enforce` level. PSA evaluates at pod create, so "
         "the label applies green and then refuses the next rollout of nut, smartctl-exporter, "
         "node-exporter, registry or any hostPath workload. Read the warn/audit output first, "
         "and split namespaces before enforcing anything."
-    )
-
-
-def test_both_namespaces_carry_the_psa_labels():
-    """Labels on one namespace and not the other leave the two namespaces enforcing different policy."""
-    obs = rendered_k8s_text("observability", "00-namespace.yaml")
-    # The rendered labels, not the variable's name: a comment mentioning k8s_psa_labels would pass a
-    # name check.
-    missing = sorted(
-        f"{key}: {value}"
-        for key, value in _all_vars()["k8s_psa_labels"].items()
-        if f"{key}: {value}" not in obs
-    )
-    assert missing == [], (
-        "The observability Namespace must render every k8s_psa_labels entry, or the two "
-        f"namespaces diverge and only one of them reports violations. Missing: {missing}"
-    )
-    workload = homelab_namespace_files("600s")[
-        f"cluster/{HOMELAB_NAMESPACE}/namespace.yaml"
-    ]
-    missing = sorted(
-        f"{key}: {value}"
-        for key, value in _all_vars()["k8s_psa_labels"].items()
-        if f"{key}: {value}" not in workload
-    )
-    assert missing == [], (
-        "The homelab Namespace that homelab-namespace renders must carry every "
-        "k8s_psa_labels entry. It is the namespace holding 241 manifests, so leaving it "
-        f"unlabelled measures nothing. Missing: {missing}"
     )

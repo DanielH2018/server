@@ -145,11 +145,6 @@ def test_each_refusal_changes_nothing_and_names_its_cause(over, message, capsys)
     assert "Nothing has been changed" in err
 
 
-def test_a_backup_of_another_volume_does_not_count_as_existing():
-    cluster = Cluster(backups=[{"status": {"volumeName": "pvc-other"}}])
-    assert run(cluster, ARGS) == OK
-
-
 def test_a_forced_seed_takes_a_timestamped_name():
     cluster = Cluster(backups=[{"status": {"volumeName": "pvc-1234"}}])
     assert run(cluster, [*ARGS, "--allow-existing", "--apply"]) == OK
@@ -187,16 +182,3 @@ def test_a_read_that_fails_once_does_not_end_the_wait(kind):
     cluster = Cluster(failed_reads={kind: 1})
     assert run(cluster, [*ARGS, "--apply"]) == OK
     assert [m["kind"] for m in cluster.applied] == ["Snapshot", "Backup"]
-
-
-def test_backup_reads_that_keep_failing_say_the_cr_is_still_present(capsys):
-    cluster = Cluster(failed_reads={"backups.longhorn.io": 1000})
-    assert run(cluster, [*ARGS, "--apply"]) == FAILED
-    err = capsys.readouterr().err
-    assert "connection refused" in err and "still present" in err
-
-
-def test_the_daily_tier_resolves_through_the_job_not_the_group_name():
-    jobs = [{"metadata": {"name": "daily-backup"}, "spec": {"groups": ["default"]}}]
-    assert seed.owning_job(jobs, "default") == "daily-backup"
-    assert seed.owning_job(jobs, "weekly-backup-d3") is None

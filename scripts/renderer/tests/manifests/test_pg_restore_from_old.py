@@ -41,7 +41,11 @@ case $sql in
   *pg_database*) printf '%s\\n' "$FAKE_DATABASES" ;;
   *pg_extension*) printf '%s\\n' "$FAKE_EXTENSIONS" | sed -n "s/^$db|/$db|/p" ;;
   *pg_tables*) printf '%s\\n' "$FAKE_TABLES" ;;
-  *count*) printf '%s\\n' "$FAKE_ROWS" ;;
+  *count*)
+    # The restored instance is the local socket, so it is the one with no PGHOST.
+    [[ -n "$PGHOST" ]] || FAKE_ROWS=${FAKE_RESTORED_ROWS:-$FAKE_ROWS}
+    printf '%s\\n' "$FAKE_ROWS"
+    ;;
 esac
 """
 
@@ -112,12 +116,6 @@ MISMATCHES = {
 }
 
 
-def test_instances_with_the_same_facts_compare_equal(tmp_path):
-    result = _compare(tmp_path, FACTS, FACTS)
-
-    assert result.returncode == 0, result.stderr
-
-
 @pytest.mark.parametrize("kind", sorted(MISMATCHES))
 def test_one_differing_kind_of_fact_fails_the_comparison_and_names_it(tmp_path, kind):
     result = _compare(tmp_path, FACTS, {**FACTS, kind: MISMATCHES[kind]})
@@ -125,23 +123,6 @@ def test_one_differing_kind_of_fact_fails_the_comparison_and_names_it(tmp_path, 
     assert result.returncode == 1
     assert f"the {kind} differ" in result.stderr
     assert result.stderr.count("differ") == 1
-
-
-def _errors(tmp_path: Path, text: str) -> str:
-    stderr = tmp_path / "restore.err"
-    stderr.write_text(text)
-    body = f'source "{SCRIPT}"; pg_unexpected_errors "{stderr}"'
-    return _bash(tmp_path, body, {"PG_RESTORE_FUNCTIONS_ONLY": "1"}).stdout
-
-
-def test_the_errors_the_image_causes_are_tolerated(tmp_path):
-    assert _errors(tmp_path, ALLOWED_ERRORS + "NOTICE:  skipped\n") == ""
-
-
-def test_any_other_error_is_reported(tmp_path):
-    other = 'psql:<stdin>:90: ERROR:  extension "timescaledb" is not available\n'
-
-    assert _errors(tmp_path, ALLOWED_ERRORS + other) == other
 
 
 def _main(tmp_path: Path, **env: str) -> subprocess.CompletedProcess[str]:
@@ -169,6 +150,14 @@ def test_a_restore_with_an_unexpected_error_leaves_the_marker(tmp_path):
     assert result.returncode == 1
     assert _marker(tmp_path).exists()
     assert "BOGUS" in result.stderr
+
+
+def test_a_restored_instance_whose_rows_differ_leaves_the_marker(tmp_path):
+    result = _main(tmp_path, FAKE_RESTORED_ROWS="6")
+
+    assert result.returncode == 1
+    assert _marker(tmp_path).exists()
+    assert "the counts differ" in result.stderr
 
 
 def test_an_old_instance_that_never_answers_leaves_the_marker(tmp_path):

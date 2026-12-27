@@ -3,7 +3,7 @@
 # each pinned to the GitHub Actions app, does the branch-protection ruleset still exclude Renovate's branches, and does the fence still
 # keep the agent's account to its own branches? Three arms, one verdict. Ahead of all three, the repo
 # must be public: on the free plan GitHub enforces no ruleset on a private repo.
-# After them it reads the fork approval policy, which the runner pods depend on (ADR-0032).
+# After them it reads the fork approval policy (ADR-0054).
 #
 # Usage: github-ruleset-drift [-h|--help]
 # Takes no arguments and changes nothing on GitHub. systemd timer
@@ -72,6 +72,7 @@ DEADLINE_S={{ checks["github-ruleset-drift"].deadline_s }}
 
 push() { # up|down msg
   echo "status=$1 $2" >&2
+  recheck_if_down "$1"
   write_check_textfile github-ruleset-drift "$([[ "$1" == up ]] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
     || echo "textfile write failed (status=$1)" >&2
 }
@@ -380,7 +381,7 @@ check_bypass {{ rs.id }} "${RESTRICTION_BODY[{{ rs.id }}]}" "$(printf '%s\n' {{ 
 # No `-f`: a token without admin gets an error body, which says more than curl's exit code.
 #
 # DECIDED: a fork's pull request waits for approval before any workflow runs, whoever opened it,
-# because a runner pod takes a job from any workflow run in this repo (ADR-0032).
+# so no stranger's code runs in this repo's CI unseen (ADR-0054).
 FORK_APPROVAL_URL="https://api.github.com/repos/{{ github_repo }}/actions/permissions/fork-pr-contributor-approval"
 if ! FORK_APPROVAL_BODY=$(curl -s --max-time 20 -K <(printf '%s\n' "$AUTH_CONFIG") \
   -H "Accept: application/vnd.github+json" "$FORK_APPROVAL_URL"); then
@@ -393,7 +394,7 @@ if [ -z "$FORK_APPROVAL" ]; then
   exit 1
 fi
 if [ "$FORK_APPROVAL" != "{{ github_fork_approval_policy }}" ]; then
-  push down "fork pull requests run workflows under '${FORK_APPROVAL}', declared {{ github_fork_approval_policy }} — a fork's code can reach a runner pod with no approval (ADR-0032); set it back under Settings, Actions, General"
+  push down "fork pull requests run workflows under '${FORK_APPROVAL}', declared {{ github_fork_approval_policy }} — a fork's code can run in CI with no approval (ADR-0054); set it back under Settings, Actions, General"
   exit 1
 fi
 

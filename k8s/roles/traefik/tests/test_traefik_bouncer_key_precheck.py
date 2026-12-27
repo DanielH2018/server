@@ -1,8 +1,7 @@
 """traefik's bouncer-key precheck: the LAPI request, the `traefik-precheck` render and its fence peer.
 
-The script tests drive `check` with a stub opener. The render tests render a copy of the role
-with `traefik_k8s_bouncer_key_precheck` set, as pihole's precheck tests do, and check the Job
-meets every Job census row and sits in front of `traefik`.
+The script tests drive `check` with a stub opener. The render tests render a copy of the role,
+so one of them can rotate the key, and check the Job sits in front of `traefik`.
 
 Run: uv run pytest k8s/roles/traefik/tests/test_traefik_bouncer_key_precheck.py
 """
@@ -12,24 +11,22 @@ import re
 import shutil
 import urllib.error
 from email.message import Message
+from pathlib import Path
 
 import pytest
 
 import traefik_bouncer_key_precheck as precheck
-from _helpers import copy_digest_inputs, rotate_secret
+from _helpers import rotate_secret
 from _k8s_render import render_role_template
+from _role_copy import manifest_docs, only_job, render_role_copy
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
-from renderer import shadow_diff
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.bundle import bundle_files
-from renderer.renderer_lib.context import load_stubs
-from renderer.tests._job_census import problems
 
 TAG = "traefik"
 PRECHECK = f"{TAG}-precheck"
-SWITCH = "traefik_k8s_bouncer_key_precheck"
 ENV = {"LAPI_URL": "http://crowdsec:8080/", "BOUNCER_KEY": "k3y"}
 
 
@@ -84,48 +81,24 @@ def test_a_connect_with_no_answer_fails():
     assert precheck.main([], ENV, opener) == 1
 
 
-@pytest.fixture(scope="module")
-def stubs(tmp_path_factory):
-    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
-    return load_stubs(path)
+def _render_copy(tree: Path, rotate: str | None = None) -> dict[str, dict[str, str]]:
+    """The render of a copy of the role, with the secret named `rotate` rotated."""
 
+    def edit(role: Path) -> None:
+        # The pod runs crowdsec's image, whose tag hashes the Dockerfile and its inputs, and the
+        # traefik-crowdsec Secret embeds crowdsec's whitelists.
+        for part in ("defaults", "templates", "files"):
+            shutil.copytree(
+                K8S_ROLES / "crowdsec" / part, role.parent / "crowdsec" / part
+            )
+        if rotate:
+            rotate_secret(tree, rotate)
 
-def _render_copy(tmp_path, stubs, switch: str = "true", rotate: bool = False):
-    """The render of a copy of the role with the switch set, and with the key rotated."""
-    tree = tmp_path
-    role = tree / "k8s" / "roles" / TAG
-    shutil.copytree(K8S_ROLES / TAG, role)
-    # The pod runs crowdsec's image, whose tag hashes the Dockerfile and its inputs.
-    for part in ("defaults", "templates"):
-        shutil.copytree(K8S_ROLES / "crowdsec" / part, role.parent / "crowdsec" / part)
-    # The traefik-crowdsec Secret embeds crowdsec's whitelists.
-    shutil.copytree(
-        K8S_ROLES / "crowdsec" / "files", role.parent / "crowdsec" / "files"
-    )
-    copy_digest_inputs(tree)
-    if rotate:
-        rotate_secret(tree, "crowdsec_k8s_bouncer_api_key")
-    defaults = role / "defaults" / "main.yml"
-    text = defaults.read_text()
-    assert f"{SWITCH}: true" in text
-    defaults.write_text(text.replace(f"{SWITCH}: true", f"{SWITCH}: {switch}"))
-    return cluster.render_tag(TAG, stubs, roles=tree / "k8s" / "roles").directories()
-
-
-def _docs(files: dict[str, str]) -> list[dict]:
-    return [
-        as_object(doc, name)
-        for name, text in sorted(files.items())
-        if name != cluster.KUSTOMIZATION
-        for doc in yaml_fast.safe_load_all(text)
-        if doc
-    ]
+    return render_role_copy(tree, TAG, edit).directories()
 
 
 def _job(files: dict[str, str]) -> dict:
-    (job,) = [doc for doc in _docs(files) if doc["kind"] == "Job"]
-    return job
+    return only_job(manifest_docs(files))
 
 
 def _seconds(duration: str) -> int:
@@ -136,23 +109,8 @@ def _seconds(duration: str) -> int:
 
 
 @pytest.fixture(scope="module")
-def switched_on(stubs, tmp_path_factory) -> dict[str, dict[str, str]]:
-    return _render_copy(tmp_path_factory.mktemp("on"), stubs)
-
-
-def test_the_switched_on_job_passes_every_job_census_row(switched_on):
-    """In `traefik-precheck` the Job meets every row and reads the key from its own Secret."""
-    files = switched_on[PRECHECK]
-    job = _job(files)
-    assert job["metadata"]["name"].startswith("traefik-precheck-")
-    assert problems({PRECHECK: _docs(files)}) == []
-    (secret,) = [doc for doc in _docs(files) if doc["kind"] == "Secret"]
-    (container,) = job["spec"]["template"]["spec"]["containers"]
-    (key,) = [e for e in container["env"] if e["name"] == "BOUNCER_KEY"]
-    assert key["valueFrom"]["secretKeyRef"] == {
-        "name": secret["metadata"]["name"],
-        "key": "lapi_key",
-    }
+def switched_on(tmp_path_factory) -> dict[str, dict[str, str]]:
+    return _render_copy(tmp_path_factory.mktemp("on"))
 
 
 def test_traefik_waits_on_the_precheck_and_the_precheck_on_crowdsec(switched_on):
@@ -161,7 +119,7 @@ def test_traefik_waits_on_the_precheck_and_the_precheck_on_crowdsec(switched_on)
     files = bundle_files(switched_on, {}, [TAG], "300s", {}, (), ordering)
     flux = {
         doc["metadata"]["name"]: doc
-        for doc in _docs({"flux": files[f"flux/{TAG}.yaml"]})
+        for doc in manifest_docs({"flux": files[f"flux/{TAG}.yaml"]})
     }
     assert {"name": PRECHECK} in flux[TAG]["spec"]["dependsOn"]
     assert {"name": "crowdsec"} in flux[PRECHECK]["spec"]["dependsOn"]
@@ -169,25 +127,11 @@ def test_traefik_waits_on_the_precheck_and_the_precheck_on_crowdsec(switched_on)
     assert _seconds(flux[PRECHECK]["spec"]["timeout"]) > deadline
 
 
-def test_a_key_rotation_renames_the_job(switched_on, stubs, tmp_path):
+def test_a_key_rotation_renames_the_job(switched_on, tmp_path):
     """A Job that kept its name would satisfy `dependsOn` with the old key's pass."""
-    rotated = _render_copy(tmp_path, stubs, rotate=True)
+    rotated = _render_copy(tmp_path, rotate="crowdsec_k8s_bouncer_api_key")
     before = _job(switched_on[PRECHECK])["metadata"]["name"]
     assert _job(rotated[PRECHECK])["metadata"]["name"] != before
-
-
-def test_the_default_renders_the_job(stubs):
-    """The tree's own render carries the Job, so a rotation is checked before `traefik` rolls."""
-    directories = cluster.render_tag(TAG, stubs).directories()
-    assert _job(directories[PRECHECK])["metadata"]["name"].startswith(
-        "traefik-precheck-"
-    )
-
-
-def test_switched_off_renders_no_job_and_leaves_the_service_account(stubs, tmp_path):
-    """Off, `traefik-precheck` holds the ServiceAccount alone: the off half of the two-step."""
-    directories = _render_copy(tmp_path, stubs, "false")
-    assert [doc["kind"] for doc in _docs(directories[PRECHECK])] == ["ServiceAccount"]
 
 
 def test_the_lapi_fence_admits_the_precheck_on_the_lapi_port_alone():

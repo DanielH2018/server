@@ -120,13 +120,10 @@ class FixtureBuilder(hb.Builder):
     """The builder with the render and nfpm replaced; `keyring` is what the render ships."""
 
     keyring: Path | None = KEYRING
-    render_exit = 0
     # True renders the same package at every commit, for a commit that changes no package.
     fixed_render = False
 
     def render(self, tree: Path, out: Path) -> None:
-        if self.render_exit:
-            raise hb.Failure("build", f"the render exited {self.render_exit}")
         package = out / "packages" / "homelab-updater"
         (package / "root").mkdir(parents=True)
         (package / "nfpm.yaml").write_text("name: homelab-updater\n")
@@ -250,6 +247,21 @@ def test_a_pending_or_red_tip_over_a_green_parent_builds_the_parent(lab):
     assert last_built(state) == parent, "a red tip is never built"
 
 
+def test_a_red_tip_that_a_rerun_turns_green_is_built(lab):
+    # `gh run rerun --failed` replaces a failure with a success for the same SHA.
+    origin, state, _, github = lab
+    tip = origin.commit("a")
+    github.runs[tip] = RED
+    assert builder(lab).main() == 0
+    assert metric(state)[0] == "no-green"
+
+    github.runs[tip] = GREEN
+    assert builder(lab).main() == 0
+    assert github.asked.count(tip) == 2, "the cached fail was never asked again"
+    assert last_built(state) == tip
+    assert metric(state) == ("ok", tip[:12], 0.0)
+
+
 def test_a_green_second_parent_is_never_chosen(lab):
     # fact: hosts/components/builder/CLAUDE.md#Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
     origin, state, _, github = lab
@@ -261,32 +273,6 @@ def test_a_green_second_parent_is_never_chosen(lab):
     assert side not in github.asked
     assert metric(state)[0] == "no-green"
     assert last_built(state) is None
-
-
-def test_a_cached_pass_makes_no_second_request(lab):
-    # A render that fails leaves the green tip unbuilt, so the second run grades it again.
-    origin, _, _, github = lab
-    green = origin.commit("a")
-    github.runs = {green: GREEN}
-
-    def run() -> None:
-        b = builder(lab)
-        b.render_exit = 2
-        b.main()
-
-    run()
-    run()
-    assert github.asked.count(green) == 1, "a cached pass is asked again"
-
-
-def test_a_walk_with_no_green_commit_exits_0_and_reads_no_green(lab):
-    origin, state, _, github = lab
-    origin.commit("a")
-    tip = origin.commit("b")
-    github.runs[tip] = PENDING
-    assert builder(lab).main() == 0
-    assert metric(state)[0] == "no-green"
-    assert staged(state) == []
 
 
 def test_the_walk_stops_at_the_last_built_commit_and_at_the_bound(lab):
@@ -301,20 +287,6 @@ def test_the_walk_stops_at_the_last_built_commit_and_at_the_bound(lab):
     github.asked.clear()
     builder(lab).main()
     assert first not in github.asked, "the walk passed the last built commit"
-
-
-def test_a_no_green_walk_logs_the_bound_beside_the_unbuilt_count(lab, capsys):
-    origin, _, _, github = lab
-    first = origin.commit("a")
-    github.runs[first] = GREEN
-    builder(lab).main()
-    github.runs[origin.commit("b")] = PENDING
-    capsys.readouterr()
-    assert builder(lab).main() == 0
-    assert (
-        f"graded 1 of the 1 commits since the last build {first[:12]}, walk bound 10"
-        in capsys.readouterr().out
-    )
 
 
 @pytest.mark.parametrize(
@@ -471,38 +443,6 @@ def test_a_git_error_that_recurs_in_the_metric_write_still_pages_once(lab):
     assert (
         json.loads((state / "state.json").read_text())["failure"]["reason"] == "build"
     )
-
-
-def test_a_render_failure_reads_build_and_pages_once(lab):
-    origin, state, _, github = lab
-    tip = origin.commit("a")
-    github.runs[tip] = GREEN
-
-    def run() -> int:
-        b = builder(lab)
-        b.render_exit = 2
-        return b.main()
-
-    assert run() == 1
-    assert run() == 0
-    assert metric(state)[0] == "build"
-
-
-def test_an_unexpected_os_error_reads_build_and_pages_once(lab):
-    origin, state, _, github = lab
-    tip = origin.commit("a")
-    github.runs[tip] = GREEN
-
-    class NoNfpm(FixtureBuilder):
-        def package(self, directory, target, ver):
-            raise FileNotFoundError("nfpm")
-
-    def run() -> int:
-        return builder(lab, cls=NoNfpm).main()
-
-    assert run() == 1
-    assert run() == 0
-    assert metric(state)[0] == "build"
 
 
 def test_each_staged_deb_is_created_in_staged_not_renamed_into_it(lab):

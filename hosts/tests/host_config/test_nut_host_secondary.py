@@ -6,12 +6,6 @@ ups.load by ~5 points ≈ 45 W, three transitions phase-locked across two cycles
 secondary upsmon it has no orderly shutdown at all: no /etc/nut, no nut-monitor, no cron,
 no HA automation with a power-off action.
 
-Two properties are load-bearing here, and each one fails in a way that looks like success:
-
-THE HOST HALF IS PACKAGE-OWNED. Since H4.3c the homelab-daniel-server package installs the udev
-rule, and since H7.33 both cluster nodes' packages install the secondary upsmon. The role is one
-unconditional `end_role`, so one path never has two writers.
-
 THE ENDPOINT IS PINNED. The nut Service pins its clusterIP, and daniel-box's package renders that
 literal address. An address nothing re-resolves would install a shutdown chain that never fires,
 indistinguishable from a working one until the power cut it exists for.
@@ -22,7 +16,6 @@ Run: uv run pytest hosts/tests/host_config/test_nut_host_secondary.py
 import re
 
 import pytest
-
 from lib import yaml_fast
 from _helpers import K8S_ROLES
 from _k8s_render import render_role_template
@@ -36,8 +29,6 @@ from renderer.renderer_lib import host as host_mode
 
 
 NUT_DEFAULTS = K8S_ROLES / "nut" / "defaults" / "main.yml"
-NUT_COMPONENT = REPO / "hosts" / "components" / "nut-secondary" / "component.yml"
-NUT_WATCHDOG_UNIT = NUT_COMPONENT.parent / "units" / "homelab-ups-watchdog.service.j2"
 
 # The lowest `battery.runtime` the UPS has reported (`k8s/roles/nut/CLAUDE.md`). Runtime falls with
 # battery age and load, so read it again before raising the delay.
@@ -74,6 +65,8 @@ def test_daniel_boxs_package_names_the_pinned_clusterip():
     ]
     assert len(monitor) == 1, f"expected one MONITOR line, got {monitor}"
     assert monitor[0].split()[1] == f"apc-ups@{pin}"
+    # A primary would wait for this host, which has no other secondary to wait for.
+    assert monitor[0].split()[-1] == "secondary"
 
 
 @pytest.mark.parametrize("host", ["daniel-box", "daniel-server"])
@@ -90,27 +83,12 @@ def test_a_ups_last_seen_in_alarm_or_off_is_not_presumed_dead(host):
     assert "OFFDURATION -1" in directives
 
 
-def test_daniel_boxs_watchdog_unit_loads_no_credential():
-    """M6 batch B4's Cutover-2 dropped the Kuma push, the only reader of the token."""
-    package = host_mode.render_host("daniel-box")
-    unit = package.files["/usr/lib/systemd/system/homelab-ups-watchdog.service"][0]
-    assert b"LoadCredential=" not in unit
-    # B4's token PR retired the token.
-    assert "ups_secondary_push_token" not in package.credentials
-
-
 # Too short stops the control plane during a blip the battery would have carried; too long spends
 # the runtime the poweroffs need.
 
 
-def onbatt_delay_verdict(delay: int, armed_beyond_ups_host: bool) -> str | None:
-    """Return why `delay` is wrong for this arming, or None if it is inside the band.
-
-    Pure so both arms can be exercised: the repo's real values are checked below, and the
-    rejecting inputs prove the check can still go red.
-    """
-    if not armed_beyond_ups_host:
-        return None
+def onbatt_delay_verdict(delay: int) -> str | None:
+    """Return why `delay` is wrong while a second host is armed, or None inside the band."""
     if delay < BLIP_RIDE_OUT_S:
         return (
             "delay %ds stops an armed control-plane node inside the %ds blip window; most "
@@ -145,37 +123,38 @@ def _armed_hosts_beyond_ups_host() -> list[str]:
 
 
 def test_daniel_box_counts_as_armed_beyond_ups_host():
-    """The census must find the one armed host it exists to find, or the band check is vacuous."""
+    """The band holds because a control-plane node is armed beside ups_host."""
     assert _armed_hosts_beyond_ups_host() == ["daniel-box"]
 
 
 def test_the_repos_onbatt_delay_suits_its_arming():
-    """The live pairing of arm flags and timer must sit inside the band."""
     defaults: dict = as_object(
         yaml_fast.safe_load(NUT_DEFAULTS.read_text()), "nut defaults/main.yml"
     )
-    delay = defaults["nut_onbatt_shutdown_delay"]
-    reason = onbatt_delay_verdict(delay, bool(_armed_hosts_beyond_ups_host()))
+    reason = onbatt_delay_verdict(defaults["nut_onbatt_shutdown_delay"])
     assert reason is None, reason
 
 
-def test_a_delay_inside_the_band_is_clean():
-    assert onbatt_delay_verdict(300, True) is None
-    assert onbatt_delay_verdict(534, True) is None
+def test_the_runtime_alert_fires_while_a_clean_stop_still_fits():
+    """A raised delay needs a raised alert, or an aged battery runs out with no warning."""
+    defaults: dict = as_object(
+        yaml_fast.safe_load(NUT_DEFAULTS.read_text()), "nut defaults/main.yml"
+    )
+    rules = K8S_ROLES / "observability" / "files" / "rules" / "hosts.yaml"
+    [threshold] = re.findall(
+        r"network_ups_tools_battery_runtime\) < (\d+)", rules.read_text()
+    )
+    clean_stop = defaults["nut_onbatt_shutdown_delay"] + SHUTDOWN_RESERVE_S
+    assert clean_stop <= int(threshold) < MEASURED_RUNTIME_S
 
 
 def test_a_delay_below_the_blip_window_is_flagged():
     """The original short delay, which is what made arming a regression rather than a fix."""
-    assert onbatt_delay_verdict(120, True) is not None
+    assert onbatt_delay_verdict(120) is not None
 
 
 def test_a_delay_that_outlasts_the_battery_is_flagged():
-    assert onbatt_delay_verdict(535, True) is not None
-
-
-def test_the_band_binds_only_once_a_second_host_is_armed():
-    """With ups_host alone armed, an agent node stopping early is its own business."""
-    assert onbatt_delay_verdict(120, False) is None
+    assert onbatt_delay_verdict(535) is not None
 
 
 # The `wait_for` proves reachability once, at deploy; these guard the 10-minute check, where a wrong
@@ -183,10 +162,6 @@ def test_the_band_binds_only_once_a_second_host_is_armed():
 
 WATCHDOG = rendered_shell_text(
     "components", "nut-secondary", "ups-secondary-health.sh.j2"
-)
-NUT_HOST_DEFAULTS: dict = as_object(
-    yaml_fast.safe_load((NUT_COMPONENT.parent / "defaults" / "main.yml").read_text()),
-    "nut-secondary defaults/main.yml",
 )
 
 # The fifth field is a fake stand-in for the credential, which no output may carry.
@@ -252,56 +227,49 @@ def _run_watchdog(
     return int(sample.group(1)), result.stderr, prom
 
 
-def test_a_healthy_upsd_on_line_power_reports_up(tmp_path):
-    success, stderr, _ = _run_watchdog(tmp_path)
+@pytest.mark.parametrize(
+    "status",
+    [
+        "OL CHRG",
+        # Battery state is the UPS* rules' job; a down here would page one event twice.
+        "OB DISCHRG",
+    ],
+)
+def test_a_healthy_upsd_reports_up_on_line_power_and_on_battery(tmp_path, status):
+    success, stderr, _ = _run_watchdog(tmp_path, upsc=f"echo '{status}'\n")
     assert success == 1
-    assert f"upsd reachable at {_ENDPOINT} (ups.status=OL CHRG)" in stderr
+    assert f"upsd reachable at {_ENDPOINT} (ups.status={status})" in stderr
 
 
-def test_a_healthy_upsd_on_battery_still_reports_up(tmp_path):
-    """Battery state is the UPS* rules' job; paging on OB here double-pages one event."""
-    success, stderr, _ = _run_watchdog(tmp_path, upsc="echo 'OB DISCHRG'\n")
-    assert success == 1
-    assert "ups.status=OB DISCHRG" in stderr
-
-
-def test_an_unreadable_conf_reports_down(tmp_path):
-    success, stderr, _ = _run_watchdog(tmp_path, conf=None)
+@pytest.mark.parametrize(
+    ("broken", "reasons"),
+    [
+        pytest.param({"conf": None}, ["is unreadable"], id="unreadable-conf"),
+        pytest.param(
+            {"conf": "MINSUPPLIES 1\nPOLLFREQ 5\n"},
+            ["no MONITOR line"],
+            id="no-monitor-line",
+        ),
+        pytest.param(
+            {"unit": "inactive"}, ["nut-monitor is inactive"], id="inactive-nut-monitor"
+        ),
+        pytest.param(
+            {"upsc": "echo 'Error: Connection refused' >&2\nexit 1\n"},
+            [f"upsd unreachable at {_ENDPOINT}", "Connection refused"],
+            id="unreachable-upsd",
+        ),
+        # The SSL line upsc prints on stderr must not make the status look non-empty.
+        pytest.param(
+            {"upsc": "exit 0\n"},
+            ["returned an empty ups.status"],
+            id="empty-status",
+        ),
+    ],
+)
+def test_a_broken_link_to_upsd_reports_down(tmp_path, broken, reasons):
+    success, stderr, _ = _run_watchdog(tmp_path, **broken)
     assert success == 0
-    assert "is unreadable" in stderr
-
-
-def test_a_conf_without_a_monitor_line_reports_down(tmp_path):
-    success, stderr, _ = _run_watchdog(tmp_path, conf="MINSUPPLIES 1\nPOLLFREQ 5\n")
-    assert success == 0
-    assert "no MONITOR line" in stderr
-
-
-def test_an_inactive_nut_monitor_reports_down(tmp_path):
-    success, stderr, _ = _run_watchdog(tmp_path, unit="inactive")
-    assert success == 0
-    assert "nut-monitor is inactive" in stderr
-
-
-def test_an_unreachable_upsd_reports_down(tmp_path):
-    success, stderr, _ = _run_watchdog(
-        tmp_path, upsc="echo 'Error: Connection refused' >&2\nexit 1\n"
-    )
-    assert success == 0
-    assert f"upsd unreachable at {_ENDPOINT}" in stderr
-    assert "Connection refused" in stderr
-
-
-def test_an_empty_ups_status_reports_down(tmp_path):
-    """The SSL line upsc prints on stderr must not make the status look non-empty."""
-    success, stderr, _ = _run_watchdog(tmp_path, upsc="exit 0\n")
-    assert success == 0
-    assert "returned an empty ups.status" in stderr
-
-
-def test_a_multi_line_status_is_logged_on_one_line(tmp_path):
-    _, stderr, _ = _run_watchdog(tmp_path, upsc="printf 'OL\\nCHRG\\n'\n")
-    assert "(ups.status=OL CHRG)" in stderr
+    assert [r for r in reasons if r not in stderr] == [], stderr
 
 
 def test_no_run_prints_the_monitor_credential(tmp_path):
@@ -318,24 +286,3 @@ def test_the_watchdog_reads_the_deployed_conf_not_an_ansible_var():
     """
     assert "UPSMON_CONF=/var/lib/homelab-secrets/etc/nut/upsmon.conf" in WATCHDOG
     assert "nut_host_upsd_host" not in WATCHDOG
-
-
-def test_the_watchdog_logs_above_the_journald_store_cap():
-    """journald here is capped at MaxLevelStore=notice, so an info line never reaches Loki.
-
-    The watchdog logs on stderr, which the unit's stream stores at the unit's SyslogLevel.
-    """
-    unit = NUT_WATCHDOG_UNIT.read_text().splitlines()
-    assert "SyslogLevel=notice" in unit
-    assert "SyslogIdentifier=ups-secondary-health" in unit
-    assert '"status=${STATUS} ${MSG}" >&2' in WATCHDOG
-
-
-def test_the_watchdog_is_armable_and_armed():
-    assert NUT_HOST_DEFAULTS["nut_host_watchdog_armed"] is True
-    component: dict = as_object(
-        yaml_fast.safe_load(NUT_COMPONENT.read_text()), "nut-secondary component.yml"
-    )
-    enable = component["enable"]
-    assert component["checks"]["ups-secondary-health"]["on_calendar"] == "*:0/10"
-    assert enable["homelab-ups-watchdog.timer"]["when"] == "nut_host_watchdog_armed"

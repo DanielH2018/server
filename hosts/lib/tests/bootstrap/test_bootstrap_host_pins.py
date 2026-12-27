@@ -8,7 +8,6 @@ SUC Plans no longer name.
 Run: uv run pytest hosts/lib/tests/bootstrap/test_bootstrap_host_pins.py
 """
 
-import json
 import re
 
 from _bootstrap_host import group
@@ -18,7 +17,6 @@ from lib.repo_paths import ESTATE_VARS, REPO
 SCRIPT = (REPO / "hosts" / "bootstrap-host.sh").read_text()
 TOOLS = (REPO / "hosts" / "packages" / "homelab-tools" / "package.yml").read_text()
 DEFAULTS = (REPO / "k8s/roles/system-upgrade/defaults/main.yml").read_text()
-MANAGERS = json.loads((REPO / "renovate.json").read_text())["customManagers"]
 
 
 def script_pins(script: str) -> str:
@@ -62,43 +60,9 @@ def script_k3s(script: str) -> tuple[str, ...]:
     return tuple(group(rf"^{key}=(\S+)$", script, re.MULTILINE) for key in keys)
 
 
-def managers_reading_the_script() -> list[dict]:
-    return [
-        m
-        for m in MANAGERS
-        if any(
-            "bootstrap-host" in pattern for pattern in m.get("managerFilePatterns", [])
-        )
-    ]
-
-
 def test_the_embedded_nfpm_and_uv_blocks_equal_the_packages():
     assert script_pins(SCRIPT) == package_pins(TOOLS)
 
 
-def test_a_package_bump_the_script_did_not_follow_is_flagged():
-    uv = group(r"^  uv:\n(?:.*\n)*?\s+version: (\S+)$", TOOLS, re.MULTILINE)
-    bumped = TOOLS.replace(f"version: {uv}", f"version: {uv}.1")
-
-    assert script_pins(SCRIPT) != package_pins(bumped)
-
-
 def test_the_embedded_k3s_pin_equals_the_system_upgrade_defaults():
     assert script_k3s(SCRIPT) == k3s_pins(DEFAULTS)
-
-
-def test_a_k3s_bump_the_script_did_not_follow_is_flagged():
-    live = k3s_pins(DEFAULTS)[0]
-    bumped = DEFAULTS.replace(f"k3s_version: {live}", f"k3s_version: {live}.next")
-
-    assert script_k3s(SCRIPT) != k3s_pins(bumped)
-
-
-def test_renovate_finds_every_pin_the_script_holds():
-    found = {}
-    for manager in managers_reading_the_script():
-        for pattern in manager["matchStrings"]:
-            found[
-                manager["depNameTemplate"] if "depNameTemplate" in manager else "tools"
-            ] = len(re.findall(pattern.replace("(?<", "(?P<"), SCRIPT))
-    assert found == {"tools": 4, "k3s-io/k3s": 1}

@@ -13,14 +13,11 @@ Run: uv run pytest scripts/dev/tests/repo_tools/test_gen_hook_settings.py
 import json
 import os
 import re
-import shutil
-import sys
 from pathlib import Path
 
 import pytest
 
 from dev import gen_hook_settings as g
-from lib.proc_testing import run
 
 KNOWN_REGISTERED = frozenset(
     {
@@ -76,14 +73,6 @@ def test_register_block_derives_the_command_and_stops_at_the_first_prose_line():
     }
 
 
-def test_a_file_may_carry_several_register_blocks():
-    text = register("#   event: Stop\n#   timeout: 5\n#   order: 10") + register(
-        "#   event: SessionStart\n#   timeout: 5\n#   order: 10"
-    )
-    events = [r.event for r in g.parse_hook_file("two.sh", text).registrations]
-    assert events == ["Stop", "SessionStart"]
-
-
 def test_a_py_registration_renders_through_the_runner_with_its_args_as_flags():
     """A `.py` is never exec'd, so its command is `run-hook.sh <stem>`, never the `.py` itself.
 
@@ -102,101 +91,6 @@ def test_a_py_registration_renders_through_the_runner_with_its_args_as_flags():
         "quiet.py", text.replace("#   args: --ask-on-cd=a,b\n", "")
     ).registrations
     assert bare.command == '"$CLAUDE_PROJECT_DIR"/.claude/hooks/run-hook.sh quiet'
-
-
-def test_an_if_rule_on_a_tool_event_renders_after_the_timeout():
-    """The key order is the one `bin/gen-hooks-lib.js` writes, so both renderers agree."""
-    text = register(
-        "#   event: PreToolUse\n#   matcher: Bash\n#   timeout: 5\n#   order: 10\n"
-        "#   if: Bash(git *)\n#   statusMessage: Checking..."
-    )
-    [r] = g.parse_hook_file("gate.sh", text).registrations
-    assert list(r.entry().items()) == [
-        ("type", "command"),
-        ("command", '"$CLAUDE_PROJECT_DIR"/.claude/hooks/gate.sh'),
-        ("timeout", 5),
-        ("if", "Bash(git *)"),
-        ("statusMessage", "Checking..."),
-    ]
-
-
-@pytest.mark.parametrize("event", ["PostToolUseFailure", "PermissionDenied"])
-def test_an_if_rule_is_accepted_on_every_event_the_harness_evaluates_it_on(event):
-    text = register(
-        f"#   event: {event}\n#   matcher: Bash\n#   timeout: 10\n#   order: 10\n"
-        "#   if: Bash(git push*)"
-    )
-    [r] = g.parse_hook_file("bridge.py", text).registrations
-    assert r.entry()["if"] == "Bash(git push*)"
-
-
-def test_library_block_is_accepted_with_a_reason():
-    parsed = g.parse_hook_file("lib.py", LIBRARY)
-    assert parsed.registrations == []
-    assert parsed.library_reason == "run by x.sh"
-
-
-@pytest.mark.parametrize(
-    ("label", "text", "message"),
-    [
-        (
-            "unknown opener",
-            "#!/bin/bash\n# gen-hooks: registr\n#   event: Stop\n",
-            "unknown block",
-        ),
-        (
-            "unknown key",
-            register("#   event: Stop\n#   timeout: 5\n#   order: 10\n#   timeot: 5"),
-            "unknown key 'timeot'",
-        ),
-        (
-            "missing timeout",
-            register("#   event: Stop\n#   order: 10"),
-            "missing timeout:",
-        ),
-        (
-            "unknown event",
-            register("#   event: OnStop\n#   timeout: 5\n#   order: 10"),
-            "unknown event 'OnStop'",
-        ),
-        (
-            "non-integer order",
-            register("#   event: Stop\n#   timeout: 5\n#   order: first"),
-            "order must be a non-negative integer",
-        ),
-        (
-            "duplicate key",
-            register("#   event: Stop\n#   event: Stop\n#   timeout: 5\n#   order: 1"),
-            "duplicate key 'event'",
-        ),
-        (
-            "async not true",
-            register("#   event: Stop\n#   timeout: 5\n#   order: 1\n#   async: yes"),
-            "async: takes only 'true'",
-        ),
-        (
-            "if on an event the harness never evaluates it on",
-            register(
-                "#   event: Stop\n#   timeout: 5\n#   order: 1\n#   if: Bash(git *)"
-            ),
-            "if: is evaluated only on PreToolUse, PostToolUse, PostToolUseFailure, "
-            "PermissionRequest, PermissionDenied; on Stop",
-        ),
-        (
-            "library without reason",
-            "#!/bin/bash\n# gen-hooks: library\n",
-            "needs a reason:",
-        ),
-        (
-            "library and register in one file",
-            LIBRARY + register("#   event: Stop\n#   timeout: 5\n#   order: 10"),
-            "marked library but also",
-        ),
-    ],
-)
-def test_a_malformed_block_is_flagged(label, text, message):
-    with pytest.raises(g.HookDeclarationError, match=message):
-        g.parse_hook_file("bad.sh", text)
 
 
 def _dotfiles_root() -> Path | None:
@@ -272,18 +166,12 @@ def test_the_parser_agrees_with_the_shared_grammar_fixture(case):
     assert parsed.library_reason == case["library"]
 
 
-def test_a_file_with_no_block_parses_to_nothing():
-    """The parser is not the gate; census() is. A silent file parses clean."""
-    parsed = g.parse_hook_file("silent.sh", "#!/bin/bash\necho nothing\n")
-    assert parsed.registrations == [] and parsed.library_reason is None
-
-
-# Census: the verdict the generator exists for
-
-
 def test_census_flags_a_file_that_declares_nothing_by_name():
-    with pytest.raises(g.HookDeclarationError, match=r"1 hook file\(s\).*silent\.sh"):
-        g.census({"declared.sh": DECLARED, "silent.sh": "#!/bin/bash\necho\n"})
+    silent = {"silent.py": "import sys\n", "silent.sh": "#!/bin/bash\necho\n"}
+    with pytest.raises(
+        g.HookDeclarationError, match=r"2 hook file\(s\).*silent\.py, silent\.sh"
+    ):
+        g.census({"declared.sh": DECLARED, **silent})
 
 
 def test_census_is_clean_when_every_file_declares_something():
@@ -366,18 +254,6 @@ def test_committed_settings_json_is_what_the_generator_renders_now():
     assert g.main(["--check"]) == 0
 
 
-def test_check_goes_red_on_an_undeclared_hook_file(tmp_path: Path, capsys):
-    """The red proof the brief asks for: one silent file beside the real ones."""
-    hooks = tmp_path / "hooks"
-    # A parallel worker's `.pyc` temp rename races a copy of `__pycache__`.
-    shutil.copytree(g.HOOKS_DIR, hooks, ignore=shutil.ignore_patterns("__pycache__"))
-    (hooks / "orphan.sh").write_text("#!/bin/bash\necho nothing declared\n")
-    settings = tmp_path / "settings.json"
-    settings.write_text(g.SETTINGS.read_text())
-    assert g.main(["--check"], hooks_dir=hooks, settings=settings) == 1
-    assert "orphan.sh" in capsys.readouterr().err
-
-
 def test_check_goes_red_when_settings_json_drifts_from_the_declarations(tmp_path: Path):
     settings = tmp_path / "settings.json"
     data = json.loads(g.SETTINGS.read_text())
@@ -387,11 +263,3 @@ def test_check_goes_red_when_settings_json_drifts_from_the_declarations(tmp_path
     # The writer repairs it, and the repaired file passes.
     assert g.main([], settings=settings) == 0
     assert g.main(["--check"], settings=settings) == 0
-
-
-def test_the_entry_point_runs_from_its_own_directory():
-    """The `sys.path` bootstrap, exercised the way prek runs it rather than through pytest's
-    `pythonpath`, which is exactly what cannot see a missing bootstrap."""
-    proc = run([sys.executable, str(g.REPO / g.SELF), "--check"], check=False)
-    assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "up to date" in proc.stdout

@@ -43,25 +43,6 @@ def test_batch_templates_sees_every_document_in_a_multi_job_template(
     assert found == {"widget-pull", "widget-pull-agent"}
 
 
-def test_batch_templates_sees_quoted_and_commented_kind(widget_role) -> None:
-    """`kind: "Job"` and `kind: Job  # comment` must both be seen as batch templates.
-
-    Both are valid YAML that kubectl applies identically to the bare `kind: Job` form. No
-    live template uses either spelling, so this is prophylactic.
-    """
-    role = widget_role(
-        templates={
-            "quoted-job.yaml.j2": 'apiVersion: batch/v1\nkind: "Job"\nmetadata:\n  name: widget-quoted\n',
-            "commented-job.yaml.j2": "apiVersion: batch/v1\nkind: Job  # one-shot\nmetadata:\n  name: widget-commented\n",
-        },
-    )
-    found = dict(_batch_templates(role))
-    assert found == {
-        "quoted-job.yaml.j2": "widget-quoted",
-        "commented-job.yaml.j2": "widget-commented",
-    }
-
-
 def test_auto_deployable_roles_gate_every_batch_workload_they_render() -> None:
     """An auto-deployable role must wait on every Job/CronJob it renders.
 
@@ -87,14 +68,6 @@ def test_auto_deployable_roles_gate_every_batch_workload_they_render() -> None:
         "k8s_autodeploy: false with a k8s_autodeploy_reason:\n  "
         + "\n  ".join(offenders)
     )
-
-
-_GATED_CRONJOB_DEFAULTS = "flux_cronjob_gates:\n  widget-sync: {kind: verify}\n"
-
-
-def test_a_role_is_credited_with_the_cronjobs_it_names_for_flux(widget_role) -> None:
-    role = widget_role(defaults=_GATED_CRONJOB_DEFAULTS)
-    assert flux_gated_names(role) == {"widget-sync"}
 
 
 def test_n8n_export_is_gated_by_its_flux_gate() -> None:

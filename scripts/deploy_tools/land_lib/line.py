@@ -13,9 +13,9 @@ single-task places that asked soon after it (`queue_machine.order`). A reader ta
 
 A landing that waits with a draft that has had no CI run also names the head it would test.
 The landing that holds the turn can then test those heads with its own, stacked in one CI run,
-and merge them (`docs/deploy/ci/ci-throughput.md`, slice B3). It writes what became of a PR into that
-PR's file, and the landing that stands there reads it on its next poll (`Answer`). A place with no draft
-names `NO_HEAD`, and no holder stacks it.
+and merge them (`docs/deploy/ci/ci-throughput.md`, *How a batch forms and merges*). It writes
+what became of a PR into that PR's file, and the landing that stands there reads it on its
+next poll (`Answer`). A place with no draft names `NO_HEAD`, and no holder stacks it.
 
 A place counts while its landing keeps it fresh, once every merge poll. A landing that dies
 stops, so its place goes stale, nobody acts on it, and the next read of the line removes it.

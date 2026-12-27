@@ -64,12 +64,15 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   bump it, move `traefik_k8s_bouncer_plugin_version` and run
   `uv run python scripts/dev/vendor_manifest.py traefik`. CI fails a bump without the refresh,
   and an edit to the copy (`tests/k8s/flux/test_vendored_manifests_match_their_pins.py`).
-- **Do not break the live pod to see a failed load — it is measured**, in the record's section on
+- **Do not break the live pod to see a failed load — it is measured**, in that page's section on
   a wrong mount.
 - **The bouncer runs with `metricsUpdateIntervalSeconds: 0`**, because nothing reads its usage
   metrics. The `DECIDED: no usage-metrics ticker` comment in `builder_lib/middlewares.py` has the
-  ruling, and `tests/services/traefik/test_traefik_bouncer_metrics_ticker_off.py` pins the value.
-  Changing it needs a pod restart, not just a Middleware edit.
+  ruling, and the `the-bouncer-runs-no-usage-metrics-ticker` row of
+  `tests/k8s/rendered_properties/_edge_property_rows.py` pins the value.
+- **A change to the bouncer's settings rolls Traefik**, through the `checksum/bouncer` pod
+  annotation (`builder_lib/middlewares.py:bouncer_checksum`). The plugin starts its poll once per
+  process, so a Middleware edit alone leaves the old settings in force.
 - **`cloudflare-realip` is written in this repo** (`files/cloudflare-realip/`), and gated with
   the bouncer so the startupProbe covers it.
 - **A name mismatch disables BOTH plugins at startup**, across `experimental.localPlugins`, the

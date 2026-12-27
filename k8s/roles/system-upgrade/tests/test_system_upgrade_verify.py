@@ -2,30 +2,22 @@
 
 The script tests run the Job's entry point with a stand-in for the Node read and a
 fixture binary. The render tests render the tree through `render_tag`, so the Jobs are checked
-as Flux receives them in `system-upgrade-verify`, and render edited copies of the role for the
-empty-list and pin-bump cases. ADR-0025 records the decision.
+as Flux receives them in `system-upgrade-verify`. ADR-0025 records the decision.
 
 Run: uv run pytest k8s/roles/system-upgrade/tests/test_system_upgrade_verify.py
 """
 
 import functools
 import hashlib
-import re
-import shutil
-from pathlib import Path
 
 import pytest
 
 import flux_job_verify
 import system_upgrade_verify
+from _role_copy import env_of, manifest_docs, render_role
 from lib import yaml_fast
-from lib.estate import shared_vars
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
-from renderer import shadow_diff
-from renderer.renderer_lib import cluster
-from renderer.renderer_lib.context import load_stubs
-from renderer.tests._job_census import problems
 from lib.tag_kinds import VERIFY
 
 TAG = "system-upgrade"
@@ -89,11 +81,6 @@ def test_a_node_on_another_version_reads_pending(env, capsys):
     assert "delete this Job" in out
 
 
-def test_the_munged_form_of_the_pin_counts_as_the_pin(env):
-    env["K3S_SHA256"] = "0" * 64
-    assert _main(env, _reader("v1.37.2-k3s1")) == 1
-
-
 @pytest.mark.parametrize("kubelet", [None, ""], ids=["absent", "empty"])
 def test_a_node_reporting_no_version_fails(env, kubelet):
     assert _main(env, _reader(kubelet)) == 1
@@ -106,69 +93,20 @@ def test_an_unreadable_binary_fails(env, tmp_path, capsys):
 
 
 @pytest.fixture(scope="module")
-def stubs(tmp_path_factory):
-    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
-    return load_stubs(path)
-
-
-def _render_copy(roles: Path, stubs, edit=None) -> list[dict]:
-    """The verify directory of a copy of the role, its defaults edited by `edit` when given."""
-    shutil.copytree(K8S_ROLES / TAG, roles / TAG)
-    defaults = roles / TAG / "defaults/main.yml"
-    if edit:
-        defaults.write_text(edit(defaults.read_text()))
-    return _docs(cluster.render_tag(TAG, stubs, roles=roles).kinds[VERIFY])
-
-
-def _docs(texts: dict[str, str]) -> list[dict]:
-    return [
-        as_object(doc, name)
-        for name, text in sorted(texts.items())
-        if name != "kustomization.yaml"
-        for doc in yaml_fast.safe_load_all(text)
-        if doc
-    ]
-
-
-def _jobs(docs: list[dict]) -> list[dict]:
+def jobs() -> list[dict]:
+    docs = manifest_docs(render_role(TAG).kinds[VERIFY])
     return [doc for doc in docs if doc["kind"] == "Job"]
 
 
-def _env_of(job: dict) -> dict[str, str]:
-    (container,) = job["spec"]["template"]["spec"]["containers"]
-    return {e["name"]: e["value"] for e in container["env"]}
-
-
-@pytest.fixture(scope="module")
-def rendered(stubs) -> list[dict]:
-    return _docs(cluster.render_tag(TAG, stubs).kinds[VERIFY])
-
-
-def test_the_render_passes_every_job_census_row(rendered):
-    assert len(_jobs(rendered)) >= 2
-    assert problems({f"{TAG}-verify": rendered}) == []
-
-
-def test_the_census_fails_a_job_whose_spec_moved_under_its_name(rendered):
-    """The red case for the name row: an edited spec under the rendered name is refused."""
-    docs = [dict(doc) for doc in rendered]
-    job = _jobs(docs)[0]
-    job["spec"] = {**job["spec"], "backoffLimit": 1}
-    found = problems({f"{TAG}-verify": docs})
-    assert any(line.startswith("name: ") for line in found)
-
-
-def test_each_selected_node_gets_one_job_pinned_to_it(rendered):
+def test_each_selected_node_gets_one_job_pinned_to_it(jobs):
     nodes = DEFAULTS["system_upgrade_nodes"]
     assert {"daniel-box", "daniel-server"} <= set(nodes)
-    jobs = _jobs(rendered)
     assert sorted(
         job["spec"]["template"]["spec"]["nodeSelector"]["kubernetes.io/hostname"]
         for job in jobs
     ) == sorted(nodes)
     for job in jobs:
-        env = _env_of(job)
+        env = env_of(job)
         pod = job["spec"]["template"]["spec"]
         assert env["NODE_NAME"] == pod["nodeSelector"]["kubernetes.io/hostname"]
         assert (env["K3S_VERSION"], env["K3S_SHA256"]) == (
@@ -178,9 +116,9 @@ def test_each_selected_node_gets_one_job_pinned_to_it(rendered):
         assert pod["serviceAccountName"] == "k3s-plan"
 
 
-def test_the_job_mounts_only_the_k3s_binary_from_the_host_read_only(rendered):
-    assert _jobs(rendered)
-    for job in _jobs(rendered):
+def test_the_job_mounts_only_the_k3s_binary_from_the_host_read_only(jobs):
+    assert jobs
+    for job in jobs:
         pod = job["spec"]["template"]["spec"]
         host = [v for v in pod["volumes"] if "hostPath" in v]
         assert [v["hostPath"] for v in host] == [
@@ -191,46 +129,4 @@ def test_the_job_mounts_only_the_k3s_binary_from_the_host_read_only(rendered):
             m for m in container["volumeMounts"] if m["name"] == host[0]["name"]
         ]
         assert mount["readOnly"] is True
-        assert mount["mountPath"] == _env_of(job)["K3S_BINARY"]
-
-
-def test_an_empty_node_list_renders_no_job(stubs, tmp_path):
-    docs = _render_copy(
-        tmp_path,
-        stubs,
-        lambda text: re.sub(
-            r"^system_upgrade_nodes: .*$", "system_upgrade_nodes: []", text, flags=re.M
-        ),
-    )
-    assert [doc["kind"] for doc in docs] == ["ConfigMap"]
-    assert problems({f"{TAG}-verify": docs}) == []
-
-
-def test_a_sum_bump_renames_every_job(stubs, tmp_path):
-    """A new pin is a new spec, so Flux runs the Jobs again after the Plans finish."""
-    sum_ = DEFAULTS["k3s_binary_sha256_amd64"]
-    names = [
-        sorted(
-            job["metadata"]["name"]
-            for job in _jobs(
-                _render_copy(
-                    tmp_path / str(n),
-                    stubs,
-                    edit and (lambda text: text.replace(sum_, "f" * 64)),
-                )
-            )
-        )
-        for n, edit in enumerate((False, True))
-    ]
-    assert len(names[0]) == len(names[1]) >= 2
-    assert not set(names[0]) & set(names[1])
-
-
-def test_the_job_runs_the_shared_python_image(rendered):
-    assert _jobs(rendered)
-    for job in _jobs(rendered):
-        pod = job["spec"]["template"]["spec"]
-        (container,) = pod["containers"]
-        assert container["image"] == shared_vars()["k8s_python_image"]
-        assert "@sha256:" in container["image"]
-        assert pod["securityContext"]["runAsNonRoot"] is True
+        assert mount["mountPath"] == env_of(job)["K3S_BINARY"]

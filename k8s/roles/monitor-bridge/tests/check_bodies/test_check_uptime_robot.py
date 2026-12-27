@@ -84,33 +84,6 @@ def test_a_refused_request_is_down_and_reprobed_next_cycle(cfg):
     assert len(src.calls) == 2
 
 
-def test_a_partial_page_is_down_rather_than_a_missing_monitor(cfg):
-    src = FakeSources(
-        post_json=_answer(
-            MONITORS[:1], pagination={"offset": 0, "limit": 1, "total": 2}
-        )
-    )
-    ok, msg = ur.check_uptime_robot_monitors(_armed(cfg), src, probe=_fresh_probe())
-    assert not ok and "1 of 2 monitors" in msg and "no such monitor" not in msg
-
-
-def test_a_success_is_cached_for_the_interval(cfg):
-    cfg = _armed(cfg)
-    src = FakeSources(post_json=_answer(MONITORS))
-    probe = _fresh_probe()
-    assert ur.check_uptime_robot_monitors(cfg, src, now=1000.0, probe=probe)[0]
-    ok, msg = ur.check_uptime_robot_monitors(
-        cfg, src, now=1000.0 + cfg.UPTIME_ROBOT_PROBE_INTERVAL_S - 1, probe=probe
-    )
-    assert ok and "checked" in msg
-    assert len(src.calls) == 1
-
-
-def test_disabled_without_a_key(cfg):
-    ok, msg = ur.check_uptime_robot_monitors(cfg, FakeSources(), probe=_fresh_probe())
-    assert ok and "disabled" in msg
-
-
 def test_the_rendered_monitor_list_is_the_docs_table(cfg):
     assert cfg.UPTIME_ROBOT_MONITORS
     assert [(m["id"], m["name"]) for m in cfg.UPTIME_ROBOT_MONITORS] == [

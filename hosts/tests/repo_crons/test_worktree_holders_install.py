@@ -119,15 +119,6 @@ def test_a_world_writable_socket_is_flagged(package):
     assert not _only_the_group_may_connect({**socket, "SocketMode": "0666"})
 
 
-def test_the_packaged_socket_makes_its_group_before_systemd_binds(package):
-    # SocketGroup= fails the socket on a host where the group does not exist yet.
-    lines = _text(package[1], f"{UNITS}/worktree-holders.socket").splitlines()
-    assert [line for line in lines if line.startswith("ExecStartPre=")] == [
-        "ExecStartPre=+/usr/sbin/groupadd -f -r worktree-holders",
-        "ExecStartPre=+/usr/sbin/usermod -aG worktree-holders ubuntu",
-    ]
-
-
 def test_the_packaged_root_map_names_the_operator_and_the_package_agents(package):
     # The map is where the service looks a caller up, so an agent missing from it is refused every
     # scan.

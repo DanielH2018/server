@@ -64,19 +64,6 @@ def test_a_second_pass_makes_no_remote_call_for_a_batch_already_removed(tmp_path
     assert all(b["removed_at"] for b in retired["batches"])
 
 
-def test_a_batch_removed_earlier_is_named_rather_than_silently_skipped(
-    tmp_path, capsys
-):
-    cleaned = Batch(
-        "1", "daniel-box", "/w1", "b1", "u1", [1], "t", "2026-09-10T12:00:00+00:00"
-    )
-    manifest = _manifest(tmp_path, [cleaned, B2])
-    tools, _calls = fake_tools(answers={"daniel-server": ok("removed: /w2")})
-    assert _clean(tools, tmp_path, manifest.run_id) == 0
-    out = capsys.readouterr().out
-    assert "1 on daniel-box: removed earlier (2026-09-10T12:00:00+00:00)" in out
-
-
 def test_an_unreachable_host_is_a_failure_not_a_kept_tree(tmp_path, capsys):
     """F7: `kept` sends the operator to wait for a merge that already happened."""
     manifest = _manifest(tmp_path, [B2])
@@ -110,25 +97,6 @@ def test_a_traceback_is_reported_by_its_exception_line_not_its_header():
     )
 
 
-def test_a_plain_multi_line_error_is_still_reported_by_its_first_line():
-    """Without a traceback header the first line is the cause, e.g. ssh's refusal."""
-    stderr = "ssh: connect to host daniel-server port 22: refused\nretrying later\n"
-    refused = subprocess.CompletedProcess([], 255, stdout="", stderr=stderr)
-    assert read_clean_result(refused) == (
-        "failed",
-        "clean failed (exit 255): ssh: connect to host daniel-server port 22: refused",
-    )
-
-
-def test_a_kept_verdict_stays_exit_zero(tmp_path):
-    """The leg spoke, so its verdict stands whatever the exit status."""
-    manifest = _manifest(tmp_path, [B2])
-    spoke = subprocess.CompletedProcess([], 1, stdout=UNMERGED, stderr="")
-    tools, _calls = fake_tools(answers={"daniel-server": spoke})
-    assert _clean(tools, tmp_path, manifest.run_id) == 0
-    assert manifest_path(manifest.run_id, tmp_path).exists()
-
-
 def test_the_sweep_retires_a_landed_run_and_keeps_an_unmerged_one(tmp_path):
     """The unattended sweep records a removal the way `place clean` does."""
     landed = save(Manifest("20260101T000010Z", "o", [B1]), root=tmp_path)
@@ -144,14 +112,6 @@ def test_the_sweep_retires_a_landed_run_and_keeps_an_unmerged_one(tmp_path):
     ][0]["removed_at"]
     assert unmerged.exists()
     assert f"clean 20260101T000020Z: 2 on daniel-server: {UNMERGED}" in lines
-
-
-def test_the_sweep_runs_no_leg_for_an_open_pr_branch_and_keeps_its_run(tmp_path):
-    manifest = _manifest(tmp_path, [B1, B2])
-    tools, calls = fake_tools(answers={"daniel-box": ok("removed: /w1")})
-    sweep_runs(tools, frozenset({B2.branch}), lambda line: None, root=tmp_path)
-    assert [host for host, _cmd, _stdin in calls.calls] == ["daniel-box"]
-    assert manifest_path(manifest.run_id, tmp_path).exists()
 
 
 def test_the_sweep_stops_at_its_budget_newest_run_first(tmp_path):

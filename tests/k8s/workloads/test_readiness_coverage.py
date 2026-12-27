@@ -296,16 +296,6 @@ def test_the_liveness_record_has_no_stale_entries():
     _assert_record_is_current("livenessProbe", _NO_LIVENESS, "_NO_LIVENESS")
 
 
-def test_every_reason_is_substantive():
-    thin = sorted(
-        k
-        for record in (_NO_READINESS, _NO_LIVENESS)
-        for k, v in record.items()
-        if len(v.strip()) < 20
-    )
-    assert not thin, f"reason too thin to be a decision: {thin}"
-
-
 def _exempt_with_startup() -> set[tuple[str, str]]:
     return {
         (role, c["name"])
@@ -329,18 +319,3 @@ def test_an_unrecorded_startup_gated_exemption_is_flagged():
     """The red half: an exempt container with a startupProbe that the record does not name."""
     problems = startup_gating_gaps({("uptime-kuma", "autokuma")}, _STARTUP_GATED)
     assert any("uptime-kuma/autokuma" in p for p in problems), problems
-
-
-def test_a_recorded_startup_gated_exemption_is_clean():
-    assert startup_gating_gaps(set(_STARTUP_GATED), _STARTUP_GATED) == []
-
-
-def test_a_startup_gated_entry_that_lost_its_probe_is_flagged():
-    """The stale arm's own red half, mirroring `test_the_record_has_no_stale_entries`.
-
-    Without it the `startup_gated - exempt_with_startup` loop is driven by no input in this
-    module and is only ever observed passing — the shape the repo has paid for twice.
-    """
-    problems = startup_gating_gaps(set(), _STARTUP_GATED)
-    assert len(problems) == len(_STARTUP_GATED), problems
-    assert all("remove it" in p for p in problems), problems

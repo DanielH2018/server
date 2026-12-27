@@ -46,7 +46,6 @@ from validate.validate_lib.shell_lint import (
     bash_syntax_check,
     find_shellcheck,
     shellcheck_batch,
-    shellcheck_check,
 )
 
 COMPONENTS = REPO / "hosts" / "components"
@@ -100,19 +99,12 @@ def discover_templates() -> list[Path]:
     )
 
 
-def check_template(
-    path: Path,
-    ctx: dict,
-    out_dir: Path,
-    shellcheck_bin: str | None,
-) -> str | None:
-    """Render one template, write it under out_dir, and lint the rendered file.
+def check_template(path: Path, ctx: dict, out_dir: Path) -> str | None:
+    """Render one template, write it under out_dir, and `bash -n` the rendered file.
 
     Writes the rendered file at `path`'s repo-relative path, or its bare name for a template
     outside the repo, minus the trailing .j2.
-    `shellcheck_bin=None` skips the per-file shellcheck step: main() passes None and runs
-    `shellcheck_batch` over every rendered file afterwards, which is the same check in one
-    process. A caller checking a single template passes the binary and gets it inline.
+    `run` runs `shellcheck_batch` over every rendered file afterwards, in one process.
 
     Returns:
         An error string, or None on success.
@@ -131,13 +123,6 @@ def check_template(
         print(f"\n----- rendered {rel} -----", file=sys.stderr)
         dump_numbered(rendered)
         return f"bash -n: {err}"
-
-    if shellcheck_bin is not None:
-        err = shellcheck_check(out_path, shellcheck_bin)
-        if err:
-            print(f"\n----- rendered {rel} -----", file=sys.stderr)
-            dump_numbered(rendered)
-            return f"shellcheck: {err}"
 
     return None
 
@@ -185,7 +170,7 @@ def run(
         rendered_ok: dict[Path, Path] = {}
         for path in templates:
             rel = path.relative_to(REPO)
-            err = check_template(path, template_context(path), out_dir, None)
+            err = check_template(path, template_context(path), out_dir)
             if err:
                 failures += 1
                 print(f"  [FAIL] {rel}: {err}", file=sys.stderr)

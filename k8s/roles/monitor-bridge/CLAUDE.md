@@ -41,7 +41,7 @@ often, such as `scripts/lib/exit_codes.py`.
 
 Unit tests are `uv run pytest k8s/roles/monitor-bridge/tests`, one file per domain.
 Every `.py` in `files/` is
-production code to `tests/services/monitor_bridge/test_monitor_bridge_modules.py:_runtime_module_names`. Smoke test
+production code to `tests/services/monitor_bridge/test_bridge_patch_boundary.py:_runtime_modules`. Smoke test
 one pass with
 `sudo k3s kubectl -n homelab exec deploy/monitor-bridge -- python /app/cli.py --once`
 (**operator-only**); `--check <name>` runs a gated check without its gate, which reads as up

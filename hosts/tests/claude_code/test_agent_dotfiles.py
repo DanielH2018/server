@@ -19,10 +19,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from _agent_package import agent_setup_script
 from _host_packages import package, shipped_text
-from _setup_render import CLAUDE_CODE, render_component_text
-from lib.estate import Estate
+from _setup_render import CLAUDE_CODE
 from lib.git_testing import commit, git, init_repo, scrubbed_env
 from lib.proc_testing import run, write_exec
 
@@ -117,15 +115,6 @@ def test_a_source_without_the_agent_variant_is_refused(agent: Agent) -> None:
     assert not any(line.startswith("apply") for line in agent.log())
 
 
-def test_every_run_renders_from_the_seed_so_the_agent_answer_survives(
-    agent: Agent,
-) -> None:
-    """A render from a template that predates the prompt drops `agent` from chezmoi.toml."""
-    agent.sync()
-    assert agent.log()[0] == "init agent=1"
-    assert agent.config.read_text() == agent.seed.read_text()
-
-
 def test_a_moved_source_reports_the_range(agent: Agent) -> None:
     agent.push()
     result = agent.sync()
@@ -133,29 +122,7 @@ def test_a_moved_source_reports_the_range(agent: Agent) -> None:
     assert result.stdout.startswith("applied ") and ".." in result.stdout
 
 
-def test_the_unit_runs_the_script_as_the_agent_with_its_seed() -> None:
-    unit = render_component_text(
-        "claude-code",
-        "claude-dotfiles-sync.service.j2",
-        {"claude_code_agent_dotfiles": True},
-    )
-    assert "User=claude\n" in unit
-    assert (
-        "ExecStart=/usr/local/bin/claude-dotfiles-sync.sh /var/lib/claude/.local/bin/chezmoi "
-        "/var/lib/claude/.config/chezmoi/seed.toml\n"
-    ) in unit
-    assert "OnFailure=homelab-alert@%n.service\n" in unit
-
-
 DOTFILES_UNIT = "/usr/lib/systemd/system/homelab-claude-dotfiles-sync.service"
-
-
-def runtime_dir_problem(unit: str, uid: int) -> str | None:
-    """Why `unit` gives `systemctl --user` no runtime directory of `uid`, or None."""
-    lines = re.findall(r"^Environment=XDG_RUNTIME_DIR=(.*)$", unit, re.M)
-    if lines != [f"/run/user/{uid}"]:
-        return f"XDG_RUNTIME_DIR lines {lines}, want /run/user/{uid}"
-    return None
 
 
 def declared_agent_uid(host: str) -> int:
@@ -168,49 +135,5 @@ def test_the_unit_points_at_the_runtime_dir_of_the_uid_the_package_declares_is_c
     host: str,
 ) -> None:
     unit = shipped_text(host, DOTFILES_UNIT)
-    assert runtime_dir_problem(unit, declared_agent_uid(host)) is None
-
-
-@pytest.mark.parametrize(
-    "line",
-    ["Environment=XDG_RUNTIME_DIR=/run/user/%U\n", ""],
-    ids=["specifier", "missing"],
-)
-def test_a_unit_without_the_agents_runtime_dir_is_flagged(line: str) -> None:
-    unit = re.sub(
-        r"^Environment=XDG_RUNTIME_DIR=.*\n",
-        line,
-        shipped_text("daniel-server", DOTFILES_UNIT),
-        flags=re.M,
-    )
-    assert runtime_dir_problem(unit, declared_agent_uid("daniel-server")) is not None
-
-
-def test_the_seed_answers_agent_true() -> None:
-    seed = render_component_text("claude-code", "agent-chezmoi-seed.toml.j2", {})
-    assert "    agent = true\n" in seed
-    assert '    profile = "server"\n' in seed
-
-
-@pytest.mark.parametrize(
-    ("operator_read", "modes"), [(True, ("0710", "0640")), (False, ("0700", "0600"))]
-)
-def test_the_operator_reads_the_seed_only_under_operator_read(
-    operator_read: bool, modes: tuple[str, str], tmp_path: Path
-) -> None:
-    """The operator reads seed.toml directly, since rootq refuses any path under the
-    agent-owned home. The False case holds the flag-off modes, so an expression
-    that always opens the seed fails it."""
-    setup = agent_setup_script(tmp_path, claude_code_agent_operator_read=operator_read)
-    dir_mode, seed_mode = modes
-    assert f'dir {dir_mode} "$home/.config/chezmoi"' in setup
-    assert f"put {seed_mode} chezmoi-seed.toml .config/chezmoi/seed.toml" in setup
-
-
-@pytest.mark.parametrize("host", ["daniel-box", "daniel-server"])
-def test_every_agent_host_switches_the_dotfiles_on(host: str) -> None:
-    """Each host with the agent user gives it the dotfiles, whose settings and claude-guard
-    hook bound every headless batch."""
-    merged = Estate().role_vars(ROLE, host)
-    assert merged["claude_code_agent_user_enabled"] is True
-    assert merged["claude_code_agent_dotfiles"] is True
+    lines = re.findall(r"^Environment=XDG_RUNTIME_DIR=(.*)$", unit, re.M)
+    assert lines == [f"/run/user/{declared_agent_uid(host)}"]

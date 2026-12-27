@@ -19,29 +19,13 @@ def homelab_secret_stub(key: object) -> str:
 
 
 def homelab_unstubbed_keys(
-    keys: Iterable[object], values: Mapping[str, object] | Iterable[object]
+    keys: Iterable[object], values: Mapping[str, object]
 ) -> list[str]:
     """The names in `keys` whose value is not exactly its `homelab_secret_stub`.
 
-    `values` is either a mapping of name to value, where a missing name counts as unstubbed,
-    or a sequence parallel to `keys`. The result holds names only, never a value, so an
-    assert may print it whatever the run loaded.
-
-    Raises:
-        ValueError: `values` is a sequence of a different length from `keys`.
+    A name `values` lacks counts as unstubbed. The result holds names only, never a value, so
+    an assert may print it whatever the run loaded.
     """
-    keys = [str(key) for key in keys]
-    if isinstance(values, Mapping):
-        pairs = [(key, values.get(key)) for key in keys]
-    else:
-        values = list(values)
-        if len(values) != len(keys):
-            raise ValueError(
-                f"homelab_unstubbed_keys: {len(keys)} keys but {len(values)} values"
-            )
-        pairs = list(zip(keys, values, strict=True))
     return [
-        key
-        for key, value in pairs
-        if not (isinstance(value, str) and value == homelab_secret_stub(key))
+        key for key in map(str, keys) if values.get(key) != homelab_secret_stub(key)
     ]

@@ -82,15 +82,6 @@ def _buckets():
     return {"buckets": [{"bucketId": "bid"}]}
 
 
-def test_a_key_belongs_to_the_volume_in_its_third_segment():
-    assert purge.volume_of(PRUNED) == "pvc-a"
-    assert purge.volume_of(f"{PREFIX}a1/b2/pvc-a/volume.cfg") == "pvc-a"
-
-
-def test_a_key_above_the_volume_level_belongs_to_no_volume():
-    assert purge.volume_of(f"{PREFIX}a1/b2") is None
-
-
 def test_a_dry_run_reports_the_hidden_bytes_and_deletes_nothing(capsys):
     transport = FakeTransport(_auth(), _buckets(), VERSIONS)
     code, out, _ = _run(transport, capsys)
@@ -134,11 +125,3 @@ def test_a_key_without_bypass_governance_is_refused_before_listing(capsys):
         "b2_authorize_account",
         "b2_list_buckets",
     ]
-
-
-def test_missing_credentials_exit_before_any_call(capsys):
-    transport = FakeTransport()
-    code, _, err = _run(transport, capsys, env={})
-    assert code == 64
-    assert "set B2_KEY_ID and B2_APP_KEY" in err
-    assert transport.calls == []

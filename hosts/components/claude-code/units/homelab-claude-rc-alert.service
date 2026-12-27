@@ -28,4 +28,10 @@ ExecStartPost=/bin/echo homelab-claude-rc failure alert delivered
 # open.
 StateDirectory=homelab-claude-rc-alert
 ExecCondition=/bin/sh -c 'test -z "$$(find %S/homelab-claude-rc-alert/delivered -mmin -360 2>/dev/null)"'
+# One exit pages nobody: systemd starts the host again after 10 seconds, so a minute later a host
+# that recovered has been up for more than 40.
+ExecCondition=/bin/sh -c 'sleep 60; \
+  systemctl is-active --quiet homelab-claude-rc.service || exit 0; \
+  since=$$(systemctl show --timestamp=unix -P ActiveEnterTimestamp homelab-claude-rc.service); \
+  test $$(($$(date +%%s) - $${since#@})) -lt 40'
 ExecStartPost=/usr/bin/touch %S/homelab-claude-rc-alert/delivered

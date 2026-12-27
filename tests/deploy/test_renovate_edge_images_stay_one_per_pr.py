@@ -125,11 +125,8 @@ _TEXTS = {
 }
 
 
-def test_an_edge_rule_after_the_denylist_inside_its_files_is_clean() -> None:
-    assert edge_rule_problems([_MANUAL, _DOCKERFILE_MANUAL, _EDGE], _TEXTS) == []
-
-
 def test_an_edge_rule_before_the_denylist_or_outside_its_files_is_flagged() -> None:
+    assert edge_rule_problems([_MANUAL, _DOCKERFILE_MANUAL, _EDGE], _TEXTS) == []
     stray = _EDGE | {
         "matchFileNames": [
             "roles/traefik/defaults/main.yml",

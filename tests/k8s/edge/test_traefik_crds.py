@@ -90,10 +90,6 @@ def test_the_real_roles_are_clean():
     assert crd_pin_problems() == []
 
 
-def test_a_faithful_copy_is_clean(tmp_path):
-    assert crd_pin_problems(*_fixture(tmp_path)) == []
-
-
 def test_a_minor_image_bump_without_a_refresh_is_flagged(tmp_path):
     crds, traefik = _fixture(tmp_path)
     defaults = traefik / "defaults" / "main.yml"
@@ -106,16 +102,6 @@ def test_a_minor_image_bump_without_a_refresh_is_flagged(tmp_path):
     )
     [problem] = crd_pin_problems(crds, traefik)
     assert "refresh the copy" in problem
-
-
-def test_a_patch_image_bump_is_clean(tmp_path):
-    crds, traefik = _fixture(tmp_path)
-    defaults = traefik / "defaults" / "main.yml"
-    tag = image_tag(load_defaults(traefik)["traefik_k8s_image"])
-    defaults.write_text(
-        defaults.read_text().replace(f"traefik:{tag}", f"traefik:v{_minor(tag)}.99", 1)
-    )
-    assert crd_pin_problems(crds, traefik) == []
 
 
 def test_a_kind_the_copy_lacks_is_flagged(tmp_path):

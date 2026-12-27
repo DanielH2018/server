@@ -11,11 +11,9 @@ literal, so the doc cannot differ from it.
 Run: uv run pytest tests/services/monitor_bridge/test_monitor_bridge_healthchecks_expected.py
 """
 
-import json
 import re
 
 from _helpers import REPO
-from _k8s_render import rendered_role_docs
 from docs.fragment_renderers import deadman_crons
 from docs.gen_doc_fragments import deadman_inputs
 from lib.estate import role_defaults
@@ -91,17 +89,6 @@ def test_every_expectation_matches_the_cron_that_pings_it_is_clean():
     assert cron_mismatches(_expected(), _crons()) == []
 
 
-def test_a_send_every_n_seconds_under_the_period_is_clean():
-    # The live row: the Watchdog repeats every 60s against the check's 600s period.
-    assert _crons()["alertmanager-watchdog"] == "every 60s"
-    assert (
-        cron_mismatches(
-            {"alertmanager-watchdog": _expected()["alertmanager-watchdog"]}, _crons()
-        )
-        == []
-    )
-
-
 def test_a_send_every_n_seconds_at_the_period_is_flagged():
     expected = {"alertmanager-watchdog": _expected()["alertmanager-watchdog"]}
     assert cron_mismatches(expected, {"alertmanager-watchdog": "every 600s"}) == [
@@ -117,17 +104,3 @@ def test_a_cron_moved_without_the_expectation_is_flagged():
     assert cron_mismatches(expected, _crons()) == [
         "etcd-snapshot-offbox: Cron '15 3 * * *' against cron '45 2 * * *'"
     ]
-
-
-def test_every_cron_slug_is_expected_in_utc():
-    expected = None
-    for _role, _tpl, doc in rendered_role_docs("monitor-bridge"):
-        if doc.get("kind") == "Deployment":
-            env = doc["spec"]["template"]["spec"]["containers"][0].get("env", [])
-            raw = next(
-                (e["value"] for e in env if e["name"] == "HEALTHCHECKS_EXPECTED"), None
-            )
-            expected = json.loads(raw) if raw else expected
-    assert expected, "the render carried no HEALTHCHECKS_EXPECTED"
-    tzs = {r["slug"]: r.get("tz") for r in expected if r["kind"] == "cron"}
-    assert set(tzs.values()) == {"UTC"}

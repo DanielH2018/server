@@ -101,8 +101,7 @@ curl -s http://<clusterIP>:8080/ | grep -o "<title>[^<]*</title>"
 
 ## Born fenced
 
-The pod template carries `netpol-baseline: enforced`, and `docs` is listed in
-`BORN_FENCED_ROLES` in `tests/k8s/edge/test_netpol_baseline_labels.py`. Traefik is its only
-caller and the pod dials nothing at all — the site is built on the host, so the container never
-fetches, clones or resolves. Adding the label without listing it there fails that test, and
-`docs/adr/background/networkpolicy-default-deny.md` records the same set in prose.
+The pod template carries `netpol-baseline: enforced`, which
+`tests/k8s/edge/test_netpol_baseline_labels.py` requires of every pod with no exemption. Traefik
+is its only caller and the pod dials nothing at all — the site is built on the host, so the
+container never fetches, clones or resolves.

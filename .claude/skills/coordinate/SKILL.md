@@ -14,7 +14,7 @@ over that milestone's backlog. The workers are fan-out batches: headless units t
 You are a **sub-coordinator** when your brief names a milestone title. You are the **root**
 when the operator asks you to run projects. Read your role's section, then *Recap*.
 
-`docs/claude/sessions/issue-claiming-and-fanout.md`, *The coordinator tree*, records why each rule here
+`docs/claude/sessions/issue-claiming-and-fanout.md`, *Why it works this way*, records why each rule here
 exists. The `issue-fanout` skill owns triage, launch, status and clean. The
 `land-after-merge` skill owns the `land.sh` command. `findings.py <cmd> --help` owns every
 flag. This skill adds only what a coordinator does differently.
@@ -118,7 +118,7 @@ whose result you verified is archived or named with the case that keeps it open.
 ## Sub-coordinator
 
 Run these in order on the first turn. `<branch>` is your worktree's branch, which
-`git branch --show-current` prints.
+`git symbolic-ref --short HEAD` prints.
 
 1. **Lock the worktree.** A coordinator edits nothing, so its tree is clean and merged, and
    the weekly sweep would remove it and turn every claim under it stale.
@@ -358,8 +358,8 @@ characters.
 ## Resume
 
 A restarted sub-coordinator reuses the same worktree and branch, because the claims and the
-milestone belong to that branch. `<branch>` is that branch, which `git branch
---show-current` prints. Rebuild the state from these reads before doing anything:
+milestone belong to that branch. `<branch>` is that branch, which `git symbolic-ref
+--short HEAD` prints. Rebuild the state from these reads before doing anything:
 
 ```bash
 git worktree list --porcelain

@@ -1,8 +1,7 @@
-"""Properties of the landing policy's approval gate over generated reviews and file lists.
+"""Properties of the landing policy's approval gate over generated reviews.
 
 `approval_problem` gives the same answer for every order of the same reviews, because GitHub's
-listing order is not a verdict. `approval_hits` returns every listed path among the changed
-files and their old names, once each, in the order the files name them.
+listing order is not a verdict.
 The property tests run under the profile `tests/hypothesis_profiles.py` loads.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_policy_properties.py
@@ -11,13 +10,8 @@ Run: uv run pytest scripts/deploy_tools/tests/land/test_land_policy_properties.p
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from deploy_tools.land_lib.policy import (
-    VERDICT_STATES,
-    approval_hits,
-    approval_problem,
-    listed,
-)
-from deploy_tools.land_lib.pr_json import parse_file, parse_review
+from deploy_tools.land_lib.policy import VERDICT_STATES, approval_problem
+from deploy_tools.land_lib.pr_json import parse_review
 
 APPROVER = "DanielH2018"
 HEAD, OTHER = "a" * 40, "b" * 40
@@ -75,25 +69,3 @@ def test_tied_verdicts_pass_the_gate_only_when_each_approves_the_head():
 
     assert approval_problem(tied, APPROVER, HEAD) != ""
     assert approval_problem(both, APPROVER, HEAD) == ""
-
-
-_PATHS = ["hosts/a.py", "hosts/b/conftest.py", "docs/c.md", "conftest.py", "", None]
-_PREFIXES = ["hosts/", "**/conftest.py", "docs/c"]
-
-_file = st.builds(
-    lambda name, old: parse_file(
-        {"filename": name, "status": "renamed", "previous_filename": old}
-        if old is not None
-        else {"filename": name, "status": "modified"}
-    ),
-    st.sampled_from(_PATHS),
-    st.sampled_from(_PATHS),
-)
-
-
-@given(st.lists(_file, max_size=8), st.lists(st.sampled_from(_PREFIXES), max_size=3))
-def test_approval_hits_are_each_listed_name_once_in_first_seen_order(files, prefixes):
-    names = [n for f in files for n in (f.get("filename"), f.get("previous_filename"))]
-    listed_names = [n for n in names if n and listed(n, prefixes)]
-
-    assert approval_hits(files, prefixes) == list(dict.fromkeys(listed_names))

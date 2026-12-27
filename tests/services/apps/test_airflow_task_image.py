@@ -12,86 +12,46 @@ from lib import yaml_fast
 from lib.estate import shared_vars
 from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
-from renderer.renderer_lib.images import GHCR, render_images
-from renderer.shadow_diff import stub_vars
+from renderer.renderer_lib.images import GHCR
 
 DBT_PROJECT = K8S_ROLES / "airflow" / "files" / "dbt"
 
 
-def _airflow_docs():
-    return [doc for _, _, doc in rendered_role_docs("airflow")]
+def _container(name: str) -> dict:
+    """The one container of an airflow Deployment, or of the task-pod template."""
+    docs = {
+        (doc["kind"], doc["metadata"]["name"]): doc
+        for _role, _tpl, doc in rendered_role_docs("airflow")
+    }
+    if name == "task-pod":
+        template = docs["ConfigMap", "airflow-pod-template"]["data"]
+        pod: dict = as_object(
+            yaml_fast.safe_load(template["pod-template.yaml"]), "pod-template.yaml"
+        )
+    else:
+        pod = docs["Deployment", name]["spec"]["template"]
+    (container,) = pod["spec"]["containers"]
+    return container
 
 
-def test_the_task_pod_template_names_the_schedulers_image_at_ghcr():
+def _sports_image(container: dict) -> str:
+    [value] = [e["value"] for e in container["env"] if e["name"] == "SPORTS_IMAGE"]
+    return value
+
+
+def test_the_task_pods_name_the_schedulers_image_and_the_sports_image_at_ghcr():
     # fact: k8s/roles/airflow/CLAUDE.md#How the role is built: four Deployments, DAGs baked into the image, three additive fences
-    docs = _airflow_docs()
-    scheduler = next(
-        d
-        for d in docs
-        if d.get("kind") == "Deployment"
-        and d["metadata"]["name"] == "airflow-scheduler"
-    )
-    template = next(
-        d
-        for d in docs
-        if d.get("kind") == "ConfigMap"
-        and d["metadata"]["name"] == "airflow-pod-template"
-    )
-    scheduler_image = scheduler["spec"]["template"]["spec"]["containers"][0]["image"]
-    pod: dict = as_object(
-        yaml_fast.safe_load(template["data"]["pod-template.yaml"]), "pod-template.yaml"
-    )
-    (base,) = pod["spec"]["containers"]
-
-    assert scheduler_image.startswith(f"{GHCR}/airflow:sha-"), scheduler_image
-    assert base["image"] == scheduler_image
+    task, scheduler = _container("task-pod"), _container("airflow-scheduler")
+    assert scheduler["image"].startswith(f"{GHCR}/airflow:sha-"), scheduler["image"]
+    assert task["image"] == scheduler["image"]
+    # The dag-processor parses the DAGs, so its env decides the image a task asks for.
+    sports = _sports_image(_container("airflow-dag-processor"))
+    assert sports.startswith(f"{GHCR}/sports:sha-"), sports
+    assert _sports_image(task) == sports
 
 
 def test_the_ghcr_pull_host_variable_is_the_renderers_ghcr_host():
-    group_vars = shared_vars()
-
-    assert group_vars["k8s_ghcr_pull_host"] == GHCR
-
-
-def _env(container: dict) -> dict[str, str]:
-    return {e["name"]: e["value"] for e in container["env"] if "value" in e}
-
-
-def test_the_dag_processor_and_task_pods_name_the_sports_image_at_ghcr():
-    # fact: k8s/roles/airflow/CLAUDE.md#How the role is built: four Deployments, DAGs baked into the image, three additive fences
-    docs = _airflow_docs()
-    processor = next(
-        d
-        for d in docs
-        if d.get("kind") == "Deployment"
-        and d["metadata"]["name"] == "airflow-dag-processor"
-    )
-    template = next(
-        d
-        for d in docs
-        if d.get("kind") == "ConfigMap"
-        and d["metadata"]["name"] == "airflow-pod-template"
-    )
-    pod: dict = as_object(
-        yaml_fast.safe_load(template["data"]["pod-template.yaml"]), "pod-template.yaml"
-    )
-    (processor_container,) = processor["spec"]["template"]["spec"]["containers"]
-    (base,) = pod["spec"]["containers"]
-
-    sports = _env(processor_container)["SPORTS_IMAGE"]
-    assert sports.startswith(f"{GHCR}/sports:sha-"), sports
-    assert _env(base)["SPORTS_IMAGE"] == sports
-
-
-def test_the_sports_image_bakes_every_file_the_airflow_image_does():
-    # fact: k8s/roles/airflow/CLAUDE.md#How the role is built: four Deployments, DAGs baked into the image, three additive fences
-    images = render_images(stub_vars(), tags=["airflow"])
-    airflow, sports = images["airflow"].data, images["sports"].data
-
-    assert sports["Dockerfile"].startswith(airflow["Dockerfile"])
-    assert {
-        k: v for k, v in airflow.items() if k != "Dockerfile"
-    }.items() <= sports.items()
+    assert shared_vars()["k8s_ghcr_pull_host"] == GHCR
 
 
 def test_the_sports_image_copies_every_dbt_project_file_to_its_directory():

@@ -21,7 +21,6 @@ from lib.worktrees import (
     COORDINATOR_LOCK,
     FOREIGN_UID,
     KEEP,
-    REMOVABLE,
     Worktree,
     classify,
     has_live_session,
@@ -45,16 +44,9 @@ def _sleeper(cwd: Path):
         proc.wait()
 
 
-def _tree(branch="worktree-x", locked=False):
-    return Worktree(path="/w", head="abc", branch=branch, locked=locked)
-
-
-def test_a_merged_clean_unlocked_tree_is_removable():
-    assert classify(_tree(), merged=True, dirty=False)[0] == REMOVABLE
-
-
 def test_an_unmerged_tree_is_kept():
-    assert classify(_tree(), merged=False, dirty=False) == (
+    tree = Worktree(path="/w", head="abc", branch="worktree-x", locked=False)
+    assert classify(tree, merged=False, dirty=False) == (
         KEEP,
         "worktree-x not merged",
     )
@@ -156,17 +148,6 @@ def test_a_coordinator_project_with_no_process_in_its_tree_is_flagged(tmp_path):
 def test_a_coordinator_project_an_idle_process_stands_in_is_clean(tmp_path):
     with _sleeper(cwd=tmp_path):
         assert has_live_session(_project_tree(tmp_path))
-
-
-def _cron_tree(path):
-    reason = "docs-refresh's own tree"
-    return Worktree(str(path), "abc", None, locked=True, lock_reason=reason)
-
-
-def test_a_lock_naming_no_session_or_batch_with_no_process_is_flagged(tmp_path):
-    assert lock_is_live(_cron_tree(tmp_path))
-
-    assert not has_live_session(_cron_tree(tmp_path), in_use=lambda path: [])
 
 
 def test_a_session_lock_is_judged_by_its_own_reason(tmp_path):

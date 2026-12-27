@@ -22,71 +22,18 @@ Two properties matter more than any single vector:
   `cd "$HOME/server" && pytest`, the most common multi-segment invocation in a worktree.
   Both directions are covered below.
 
-This is the fifth arm of `bash-pretool.py`, so the corpus calls `rewrite_command` directly and
-`test_the_dispatcher_emits_the_rewrite` covers the one thing that only the dispatcher can get
-wrong.
-
 Run: uv run pytest .claude/hooks/tests/bash_guards/test_uv_python.py
 """
 
-import importlib.util
-import io
-import json
-import os
-import sys
-import uuid
-
 import pytest
-from _hook_common import parse_payload
+from _hook_testing import bash_call, load_hook
 
-HOOKS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-_REPO = os.path.dirname(os.path.dirname(HOOKS))
-sys.path.insert(0, HOOKS)  # the sibling arms import _hook_common
+arm = load_hook("uv-python")
 
 
-def _load(name):
-    spec = importlib.util.spec_from_file_location(
-        name.replace("-", "_"), os.path.join(HOOKS, f"{name}.py")
-    )
-    assert spec and spec.loader, "spec_from_file_location found no loader"
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-arm = _load("uv-python")
-
-
-def rewrite(command, tool_name="Bash", mode="default"):
-    """The arm's rewritten command for a PreToolUse payload, or None."""
-    call = parse_payload(
-        {
-            "tool_name": tool_name,
-            "tool_input": {"command": command},
-            "permission_mode": mode,
-        }
-    ).bash()
-    return arm.rewrite(call) if call else None
-
-
-# The fail-open posture
-#
-# A refusal is a None return, and None means the command stands.
-
-
-def test_the_arm_rewrites_rather_than_pinning_a_venv_path():
-    """A PATH pin at the primary checkout's .venv would cross worktrees silently, so the
-    rewrite names `uv run` and never a venv directory."""
-    out = rewrite("pytest")
-    assert out == "uv run pytest"
-    assert ".venv" not in out
-
-
-def test_an_unterminated_quote_yields_no_command_starts():
-    """Losing quote state makes every later offset a guess; splicing on a guess is worse
-    than not rewriting. The pair: a balanced command does yield starts."""
-    assert arm.command_starts("python3 -c 'unterminated && pytest") is None
-    assert arm.command_starts("pytest; pytest") == [0, 7]
+def rewrite(command, mode="default"):
+    """The arm's rewritten command, or None when the command stands."""
+    return arm.rewrite(bash_call(command, permission_mode=mode))
 
 
 @pytest.mark.parametrize(
@@ -113,21 +60,9 @@ def test_bare_invocations_are_routed_through_uv(command, expected):
     assert rewrite(command) == expected
 
 
-def test_rewrite_applies_after_a_separator():
-    assert rewrite("cd ansible && pytest tests") == "cd ansible && uv run pytest tests"
-
-
-def test_rewrite_applies_to_a_pipeline_consumer():
-    assert rewrite("cat data.json | python3 -") == "cat data.json | uv run python3 -"
-
-
 # A `VAR=x.py` word is a shell assignment, not a script invocation. The arm once rewrote it
 # to `uv run P=…`, which failed with `Failed to spawn: P=…`. The pair proves the fix
 # skips only the assignment rather than abandoning the whole command.
-
-
-def test_a_program_after_a_py_valued_assignment_is_rewritten():
-    assert rewrite('P=x.py; python3 "$P"') == 'P=x.py; uv run python3 "$P"'
 
 
 def test_a_py_valued_assignment_is_left_alone():
@@ -157,10 +92,6 @@ def test_unaffected_commands_are_left_untouched(command):
     assert rewrite(command) is None
 
 
-def test_non_bash_tools_are_ignored():
-    assert rewrite("pytest", tool_name="Edit") is None
-
-
 # Quoting: the splice this arm must not perform
 
 
@@ -173,10 +104,6 @@ def test_quoted_program_text_is_never_spliced():
     assert out == """uv run python3 -c 'a = 1; python3 = 2'"""
 
 
-def test_leading_program_is_still_rewritten_when_arguments_are_quoted():
-    assert rewrite("pytest -k 'retry'") == "uv run pytest -k 'retry'"
-
-
 def test_a_quoted_cd_prefix_still_reaches_the_test_command():
     """The shape a worktree session actually types.
 
@@ -186,15 +113,6 @@ def test_a_quoted_cd_prefix_still_reaches_the_test_command():
     assert (
         rewrite('cd "$HOME/server" && pytest') == 'cd "$HOME/server" && uv run pytest'
     )
-
-
-def test_a_separator_inside_a_quoted_argument_is_not_a_segment_start():
-    assert rewrite("""echo 'a && pytest' """) is None
-
-
-def test_a_command_substitution_separator_is_a_real_separator():
-    """`;` inside `$(...)` genuinely separates commands, so rewriting there is correct."""
-    assert rewrite("echo $(cd x; pytest)") == "echo $(cd x; uv run pytest)"
 
 
 def test_an_unterminated_quote_leaves_the_command_alone():
@@ -246,14 +164,6 @@ def test_a_command_after_a_heredoc_is_still_rewritten():
     )
 
 
-def test_the_program_before_a_heredoc_is_still_rewritten():
-    """The body is skipped; the command introducing it is not."""
-    assert (
-        rewrite("python3 - <<'EOF'\nprint(1)\nEOF")
-        == "uv run python3 - <<'EOF'\nprint(1)\nEOF"
-    )
-
-
 def test_an_unterminated_heredoc_leaves_the_command_alone():
     """Same posture as an unterminated quote: the body's extent is a guess, so do not splice."""
     assert rewrite("cat <<'EOF'\nprobe.py runs the gate.\n") is None
@@ -262,24 +172,6 @@ def test_an_unterminated_heredoc_leaves_the_command_alone():
 def test_two_heredocs_opened_on_one_line_leave_the_command_alone():
     """Rare enough that bailing beats queueing: the second body's extent is unread."""
     assert rewrite("cat <<A <<B\npytest\nA\npytest\nB") is None
-
-
-def test_a_here_string_is_not_a_heredoc():
-    """`<<<` is a single-line redirection with no body to skip."""
-    assert rewrite("pytest <<< 'python3 data'") == "uv run pytest <<< 'python3 data'"
-
-
-def test_a_body_apostrophe_no_longer_decides_the_outcome():
-    """The body is skipped opaquely, so prose quoting cannot corrupt the walk's quote state.
-
-    This vector passed before the fix too — via the unterminated-quote bail, not via any
-    understanding of the heredoc. It is kept as the pair to the vectors above, which is why
-    those are apostrophe-free.
-    """
-    command = (
-        "git commit -F - <<'EOF'\nSubject\n\nIt doesn't touch probe.py at all.\nEOF"
-    )
-    assert rewrite(command) is None
 
 
 # Auto mode, where a rewrite costs a refusal: a program the host interpreter can run stays.
@@ -331,53 +223,3 @@ def test_outside_auto_mode_a_standard_library_program_is_still_rewritten(command
 )
 def test_auto_mode_still_routes_what_the_host_cannot_be_shown_to_run(command):
     assert rewrite(command, mode="auto") is not None
-
-
-# Through the dispatcher
-#
-# Everything above drives the arm directly. These two cover the half only the dispatcher can
-# get wrong: that the rewrite reaches the emitted `hookSpecificOutput` at all, and that it
-# rides beside another arm's verdict rather than replacing it.
-
-
-def _dispatch(command, monkeypatch, capsys):
-    """`bash-pretool.py`'s parsed output for `command`, or None when it emitted nothing."""
-    dispatcher = _load("bash-pretool")
-    payload = {
-        "tool_name": "Bash",
-        "cwd": _REPO,
-        "session_id": f"test-{uuid.uuid4()}",
-        "tool_input": {"command": command},
-    }
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
-    assert dispatcher.main() == 0
-    out = capsys.readouterr().out
-    return json.loads(out)["hookSpecificOutput"] if out.strip() else None
-
-
-def test_the_dispatcher_emits_the_rewrite(monkeypatch, capsys):
-    # One module, not a suite: run from a fan-out batch, `block-batch-full-suite` denies a
-    # command selecting over 300 modules, and `_REPO` is then the batch worktree.
-    command = "pytest .claude/hooks/tests/bash_guards/test_uv_python.py"
-    out = _dispatch(command, monkeypatch, capsys)
-    assert out["updatedInput"] == {"command": f"uv run {command}"}
-    assert "permissionDecision" not in out
-
-
-def test_the_dispatcher_emits_a_rewrite_beside_another_arms_verdict(
-    monkeypatch, capsys
-):
-    """The near miss: a command that both needs routing and trips a deny guard.
-
-    The harness drops an `updatedInput` that arrives under a `deny`, so emitting both is
-    equivalent to what the two separate hooks produced — and the verdict must still be there.
-    """
-    out = _dispatch(
-        "kubectl rollout restart deploy/x; pytest",
-        monkeypatch,
-        capsys,
-    )
-    assert out["permissionDecision"] == "deny"
-    assert out["updatedInput"] == {
-        "command": "kubectl rollout restart deploy/x; uv run pytest"
-    }

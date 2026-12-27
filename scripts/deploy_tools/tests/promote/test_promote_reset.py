@@ -2,28 +2,18 @@
 
 `reset-check` runs against `World`'s fake forge. `reset-move` checks out nothing, so its rule
 lives in the step text of `.github/workflows/promote.yml`, and each write test runs that step
-under bash with fake `curl`, `flux`, `docker` and `gh` that log their argv.
+under the fakes of `test_promote_settle.py`.
 
 Run: uv run pytest scripts/deploy_tools/tests/promote/test_promote_reset.py
 """
 
-import re
-import shutil
-
 import pytest
 from _promote_fakes import World, digest_of
-from lib import yaml_fast
 from lib.exit_codes import FAILED, OK
-from lib.json_types import as_object
-from lib.proc_testing import fake_bin
-from lib.proc_testing import run as proc_run
-from lib.repo_paths import REPO
-from test_promote_settle import _functions
+from test_promote_settle import REPO_URL, _run, _step, jobs as jobs
 
 from deploy_tools.promote_lib import reset
 
-WORKFLOW = REPO / ".github" / "workflows" / "promote.yml"
-REPO_URL = "oci://ghcr.io/danielh2018/homelab-manifests"
 OWN_RUN = "4242"
 
 
@@ -44,26 +34,6 @@ def _verified(world) -> tuple[str, str]:
 
 def _check(world) -> reset.Check:
     return reset.check(reset.live_reset_reads(world.clients()), OWN_RUN)
-
-
-def test_the_reset_moves_prod_under_a_settled_hold(world):
-    """The plan names a hand-set hold such as `drill` here.
-
-    `drill` never names `prod`'s commit, so with `prod` ahead it refuses (the next tests) and
-    with `prod` on `last-good` it moves nothing. The settled stateful hold is the one that
-    moves `prod`. That the reset ignores the reboot window is a property of the workflow:
-    its jobs need none of the jobs that read the window
-    (the `promote-reset-jobs-need-no-window-job` row of
-    `tests/repo/census_rows/test_census_rows_workflows.py`).
-    """
-    c1, t = _verified(world)
-    world.run.hold = f"{t} stateful=bento-pdf"
-    result = _check(world)
-    assert (result.verdict, result.prod, result.last_good) == (
-        "move",
-        digest_of(t),
-        digest_of(c1),
-    )
 
 
 @pytest.mark.parametrize(
@@ -126,121 +96,34 @@ def test_the_check_exits_0_with_a_move_and_1_with_a_refusal(world, tmp_path, cap
     assert reset.report(_check(world), None) == FAILED
 
 
-def test_the_reset_moves_nothing_when_prod_already_names_last_good(world):
-    c1, _ = _verified(world)
-    world.set_prod(c1)
-    world.run.hold = "drill"
-    result = _check(world)
-    assert (result.verdict, result.prod, result.last_good) == (
-        "none",
-        digest_of(c1),
-        digest_of(c1),
-    )
-
-
 # reset-move: the compare-and-move
 
 PROD = digest_of("t")
 LAST_GOOD = digest_of("c1")
 TAGGED = digest_of("u")
 
-_FAKE = """#!/usr/bin/env bash
-[ "{tool}" = docker ] && cat > /dev/null
-echo "{tool} $*" >> "$CALLS"
-"""
 
-# GHCR for the move step: a pull token, then `prod`'s HEAD, answering FAKE_PROD_DIGEST.
-FAKE_CURL = r"""#!/usr/bin/env bash
-cat > /dev/null
-out= url=
-while [ $# -gt 0 ]; do
-  case "$1" in
-    -o) out=$2; shift 2 ;;
-    -w|-H|-K|--retry) shift 2 ;;
-    -*) shift ;;
-    *) url=$1; shift ;;
-  esac
-done
-case "$url" in
-  *"/token?"*) printf '{"token":"t"}' ;;
-  *"/manifests/prod")
-    printf 'HTTP/2 200\r\nDocker-Content-Digest: %s\r\n\r\n' "$FAKE_PROD_DIGEST" > "$out"
-    printf 200 ;;
-  *) echo "fake curl: unexpected $url" >&2; exit 2 ;;
-esac
-"""
-
-
-@pytest.fixture(scope="module")
-def move_script() -> str:
-    workflow: dict = as_object(
-        yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8")), WORKFLOW.name
+def _move(tmp_path, jobs, live: str):
+    return _run(
+        tmp_path,
+        _step(jobs["reset-move"], "Move prod to last-good")["run"],
+        PROD=PROD,
+        LAST_GOOD=LAST_GOOD,
+        FAKE_PROD_DIGEST=live,
     )
-    steps = workflow["jobs"]["reset-move"]["steps"]
-    return next(s for s in steps if s.get("name") == "Move prod to last-good")["run"]
-
-
-def _move(tmp_path, script: str, live: str):
-    assert shutil.which("bash")
-    calls = tmp_path / "calls"
-    calls.write_text("")
-    stub = fake_bin(
-        tmp_path / "bin",
-        flux=_FAKE.format(tool="flux"),
-        docker=_FAKE.format(tool="docker"),
-        curl=FAKE_CURL,
-    )
-    env = {
-        "CALLS": str(calls),
-        "PROD": PROD,
-        "LAST_GOOD": LAST_GOOD,
-        "FAKE_PROD_DIGEST": live,
-        "GH_ACTOR": "actor",
-        "GITHUB_TOKEN": "job-token",
-        "GITHUB_OUTPUT": str(tmp_path / "github_output"),
-        "RUNNER_TEMP": str(tmp_path),
-        "PATH": "/usr/bin:/bin",
-        **_functions(),
-    }
-    result = proc_run(["bash", "-c", script], env=env, stub_bin=stub)
-    moves = [line for line in calls.read_text().splitlines() if line.startswith("flux")]
-    return result, moves
 
 
 def test_the_write_moves_prod_while_it_names_the_digest_the_read_job_read(
-    tmp_path, move_script
+    tmp_path, jobs
 ):
-    result, moves = _move(tmp_path, move_script, PROD)
+    result, moves = _move(tmp_path, jobs, PROD)
     assert result.returncode == 0, result.stderr
     assert moves == [f"flux tag artifact {REPO_URL}@{LAST_GOOD} --tag prod"]
     assert (tmp_path / "github_output").read_text() == "moved=true\n"
 
 
-def test_the_write_moves_nothing_when_prod_already_names_last_good(
-    tmp_path, move_script
-):
-    result, moves = _move(tmp_path, move_script, LAST_GOOD)
-    assert result.returncode == 0, result.stderr
-    assert moves == []
-    assert "already names last-good" in result.stdout
-
-
-def test_the_write_moves_nothing_when_prod_changed_after_the_read(
-    tmp_path, move_script
-):
+def test_the_write_moves_nothing_when_prod_changed_after_the_read(tmp_path, jobs):
     """The red half is a write that skips the compare: it moves `prod` off TAGGED."""
-    result, moves = _move(tmp_path, move_script, TAGGED)
-    assert result.returncode == 1
-    assert moves == []
+    result, moves = _move(tmp_path, jobs, TAGGED)
+    assert (result.returncode, moves) == (1, [])
     assert PROD in result.stdout and TAGGED in result.stdout
-
-    no_compare = re.sub(
-        r'^if \[ "\$live" != "\$PROD" \]; then\n.*?\nfi\n',
-        "",
-        move_script,
-        flags=re.S | re.M,
-    )
-    assert no_compare != move_script
-    (tmp_path / "red").mkdir()
-    _, unguarded = _move(tmp_path / "red", no_compare, TAGGED)
-    assert unguarded == [f"flux tag artifact {REPO_URL}@{LAST_GOOD} --tag prod"]

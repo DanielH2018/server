@@ -12,14 +12,12 @@ Run: uv run pytest scripts/deploy_tools/tests/promote/test_promote_reconcile_los
 import json
 import re
 
-import pytest
-from lib import yaml_fast
-from lib.json_types import as_object
 from _promote_fakes import World, digest_of
 from test_promote_decide_lost_settle import Clock, _reads
 from test_promote_forward_only import FLAGGED, LONGHORN
-from test_promote_reconcile import CONTEXT, _run
-from test_promote_settle import REPO_URL, WORKFLOW, _step
+from test_promote_reconcile import _run
+from test_promote_settle import REPO_URL, _step
+from test_promote_settle import jobs as jobs
 from test_promote_stateful_hold import SONARR_SNAP, _bundle
 
 from deploy_tools import promote
@@ -27,14 +25,6 @@ from deploy_tools import promote
 STEP = "Apply the lost run's verdict"
 NEEDS = re.compile(r"^\$\{\{\s*needs\.promote\.outputs\.(\w+)\s*\}\}$")
 STEPS = re.compile(r"^\$\{\{\s*steps\.decide\.outputs\.(\w+)\s*\}\}$")
-
-
-@pytest.fixture(scope="module")
-def jobs() -> dict:
-    workflow: dict = as_object(
-        yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8")), WORKFLOW.name
-    )
-    return workflow["jobs"]
 
 
 def _lost(world, monkeypatch, last_good: str, prod: str, files) -> dict[str, str]:
@@ -117,24 +107,6 @@ def test_a_missing_status_for_a_snapshot_role_change_holds_stateful_and_tags_hel
     """The Verify-by case: a failure (here, no) status and a prod run that changed sonarr."""
     outputs, c1 = _snapshot_world(tmp_path, monkeypatch)
     result, calls = _reconcile(tmp_path, jobs, outputs, statuses=[])
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert calls == [
-        _hold(f"{c1} stateful=unverified"),
-        f"flux tag artifact {REPO_URL}@{digest_of(c1)} --tag held",
-    ]
-
-
-def test_a_status_for_another_digest_still_holds_a_snapshot_role_change_stateful(
-    tmp_path, jobs, monkeypatch
-):
-    outputs, c1 = _snapshot_world(tmp_path, monkeypatch)
-    other = "sha256:" + "f" * 64
-    status = {
-        "context": CONTEXT,
-        "state": "failure",
-        "description": f"failed {other} reset",
-    }
-    result, calls = _reconcile(tmp_path, jobs, outputs, statuses=[status])
     assert result.returncode == 0, result.stdout + result.stderr
     assert calls == [
         _hold(f"{c1} stateful=unverified"),

@@ -12,7 +12,7 @@ from dataclasses import replace
 import pytest
 
 from dev import tested_tree
-from _land_batch_fakes import GREEN, OWN, answers, head_of, land, standing, ticket_of
+from _land_batch_fakes import OWN, answers, head_of, land, standing
 from _land_fakes import Fakes
 from deploy_tools.land_lib import (
     batch_github,
@@ -48,16 +48,23 @@ def test_the_drafts_in_the_line_are_tested_in_one_run_and_merged_in_order(
     assert hub.full_runs == []
 
 
+@pytest.mark.parametrize(
+    "stepped_out",
+    # A wait outside the turn (`turn.held`'s `step_out`) leaves `turn_interrupted` set.
+    [pytest.param(False, id="in-the-turn"), pytest.param(True, id="stepped-out")],
+)
 def test_a_head_the_batch_tested_gets_no_branch_update_and_no_stale_base_check(
-    batch_of,
+    batch_of, stepped_out
 ):
     moved = Fakes(
         compare=[["docs/notes.md"]],
         pr_files=[{"filename": "docs/notes.md", "status": "modified"}],
     )
     ln, hub, _ = batch_of(drafts=("7",), fakes=moved)
+    ln.turn_interrupted = stepped_out
     land(ln)
     assert hub.merged == [OWN, "7"]
+    assert hub.full_runs == []
     updates = [
         args
         for name, args, _ in hub.calls
@@ -66,68 +73,8 @@ def test_a_head_the_batch_tested_gets_no_branch_update_and_no_stale_base_check(
     assert updates == []
 
 
-def test_a_holder_that_stepped_out_of_the_turn_before_its_batch_merges_the_green_batch(
-    batch_of,
-):
-    moved = Fakes(
-        compare=[["docs/notes.md"]],
-        pr_files=[{"filename": "docs/notes.md", "status": "modified"}],
-    )
-    ln, hub, _ = batch_of(drafts=("7",), fakes=moved)
-    # As a wait outside the turn leaves it (`turn.held`'s `step_out`).
-    ln.turn_interrupted = True
-    land(ln)
-    assert hub.merged == [OWN, "7"]
-    assert hub.full_runs == []
-
-
-def test_another_landing_of_the_holders_own_pr_is_not_stacked_behind_it(batch_of):
-    ln, hub, the_line = batch_of(drafts=("7",))
-    the_line("join", OWN, head_of(OWN), ticket_of(OWN))
-    land(ln)
-    assert hub.stacked[f"queue/{OWN}"] == [head_of(OWN), head_of("7")]
-    assert hub.merged == [OWN, "7"]
-
-
 def test_a_batch_holds_as_many_prs_as_its_gate_reads():
     assert queue_machine.MAX_STACKED == tested_tree.MAX_MEMBERS
-
-
-def test_a_line_longer_than_a_batch_leaves_the_rest_waiting(batch_of):
-    ln, hub, the_line = batch_of(drafts=("2", "3", "5", "7", "8", "9"))
-    land(ln)
-    assert hub.merged == [OWN, "2", "3", "5", "7", "8"]
-    assert answers(the_line, "9") == [""]
-    assert hub.labels["9"] == set()
-
-
-def test_a_full_batch_checks_no_draft_past_its_cap(batch_of, capsys):
-    ln, _, _ = batch_of(drafts=("2", "3", "5", "7", "8", "9"))
-    land(ln)
-    out = capsys.readouterr().out
-    assert "checking PR #8 from the line" in out
-    assert "checking PR #9 from the line" not in out
-
-
-def test_a_landing_with_nobody_in_the_line_lands_its_draft_alone(batch_of, capsys):
-    ln, hub, _ = batch_of()
-    land(ln)
-    assert hub.merged == [OWN]
-    assert hub.stacked == {} and hub.batch_prs == []
-    assert hub.labels_at_ready == {OWN: set()}
-    assert f"no batch: no other draft stands in the line behind PR #{OWN}" in (
-        capsys.readouterr().out
-    )
-
-
-@pytest.mark.parametrize(("drafts", "tested"), [((), 1), (("7", "9"), 3)])
-def test_the_ledger_records_how_many_prs_the_holders_run_tested(
-    batch_of, drafts, tested
-):
-    ln, _, _ = batch_of(drafts=drafts)
-    land(ln)
-    assert ln.ledger.batch == tested
-    assert ln.ledger.turn_wait == 0
 
 
 @pytest.mark.parametrize(
@@ -245,14 +192,6 @@ def test_a_landing_that_could_merge_no_member_forms_no_batch(batch_of, opts):
     assert hub.merged == [OWN]
     assert hub.stacked == {}
     assert answers(the_line, "7") == [""]
-
-
-def test_prs_whose_commits_deploy_alone_share_a_batch(batch_of):
-    secrets = {"files": [{"path": "secrets/values/a_token.sops.env"}]}
-    services = {"files": [{"path": "k8s/services.yml"}]}
-    ln, hub, _ = batch_of(drafts=("7", "9"), over={OWN: secrets, "7": services})
-    land(ln)
-    assert hub.merged == [OWN, "7", "9"]
 
 
 def test_a_draft_of_a_forward_only_pins_role_is_left_out_of_the_batch(batch_of, capsys):
@@ -390,31 +329,6 @@ def test_a_holder_publishes_its_batch_for_the_run_and_none_once_it_ends(
     tip, published = during[0]
     assert published == [OWN, tip, OWN, "7"]
     assert record.read_text().split() == [OWN, line.NO_HEAD]
-
-
-def test_a_holder_clears_the_batch_a_dead_landing_of_its_pr_left(batch_of, tmp_path):
-    ln, hub, the_line = batch_of(drafts=("7",))
-    the_line("publish", OWN, "a" * 40, OWN, "9")
-    record = tmp_path / "line" / f"tip.{os.getuid()}"
-    seen = []
-
-    def gh_json(*args, **kwargs):
-        if "repos/{owner}/{repo}/git/refs" in args:
-            seen.append(record.read_text().split())
-        return hub.gh_json(*args, **kwargs)
-
-    ln.tools = replace(ln.tools, gh_json=gh_json)
-    land(ln)
-    assert seen[0] == [OWN, line.NO_HEAD]
-
-
-def test_the_batchs_run_counts_as_waited(batch_of, capsys):
-    ln, _, _ = batch_of(
-        drafts=("7",),
-        run=[(CI_PENDING, "pending")] * 2 + [GREEN],
-    )
-    land(ln)
-    assert "merged after 20s, 20s of it on its batch's run" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

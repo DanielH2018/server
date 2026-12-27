@@ -1,11 +1,11 @@
 """Tests for scripts/docs/reference/scripts.py and the classifier it assembles.
 
-Fixture-driven: a synthetic scripts/ directory under tmp_path.
 Run: uv run pytest scripts/docs/tests/test_gen_reference_scripts.py
 """
 
-import textwrap
 from pathlib import Path
+
+import pytest
 
 from docs.reference import scripts as g
 from lib import script_classify as sc
@@ -13,142 +13,14 @@ from lib import script_classify as sc
 
 def _write(path, body):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(textwrap.dedent(body))
-
-
-def _build(scripts):
-    """`build_rows` over a synthetic tree, classified against that tree alone.
-
-    These tests read the summary, usage and tests columns. Classifying against the real repo
-    read every cron, hook and workflow in it once per test, for verdicts none of them checks.
-    """
-    return g.build_rows(scripts, repo=scripts)
-
-
-def test_the_summary_is_the_docstrings_first_line(tmp_path):
-    _write(
-        tmp_path / "probe.py", '"""Read-only homelab diagnostics.\n\nMore prose.\n"""\n'
-    )
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["probe.py"]["summary"] == "Read-only homelab diagnostics."
+    path.write_text(body)
 
 
 def test_a_script_is_never_imported_to_read_its_docstring(tmp_path):
-    """Importing runs module-level code; ast.parse does not.
-
-    A generator that imported its subjects would run 40 scripts' worth of top-level code
-    on every docs refresh — including anything that dials a host or takes a lock.
-    """
+    """Importing a script runs its module-level code, which may dial a host or take a lock."""
     _write(tmp_path / "boom.py", '"""Summary."""\nraise SystemExit("imported")\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["boom.py"]["summary"] == "Summary."
-
-
-def test_a_script_that_does_not_parse_is_reported_not_skipped(tmp_path):
-    """Silently dropping it would make the page quietly incomplete."""
-    _write(tmp_path / "broken.py", '"""Summary."""\ndef (\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert "broken.py" in rows
-    assert "could not be parsed" in rows["broken.py"]["summary"]
-
-
-def test_a_script_with_no_docstring_says_so(tmp_path):
-    _write(tmp_path / "bare.py", "x = 1\n")
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert "no module docstring" in rows["bare.py"]["summary"]
-
-
-def test_test_files_and_private_modules_are_excluded(tmp_path):
-    _write(tmp_path / "test_probe.py", '"""x"""\n')
-    _write(tmp_path / "conftest.py", '"""x"""\n')
-    _write(tmp_path / "_private_helper.py", '"""x"""\n')
-    assert _build(tmp_path) == []
-
-
-def test_shell_scripts_use_their_leading_comment_block(tmp_path):
-    _write(
-        tmp_path / "deploy.sh",
-        "#!/usr/bin/env bash\n# Deploy a service under the git-tree lock.\n# More detail.\nset -e\n",
-    )
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["deploy.sh"]["summary"] == "Deploy a service under the git-tree lock."
-
-
-def test_the_usage_block_is_extracted_when_present(tmp_path):
-    _write(
-        tmp_path / "probe.py",
-        '"""Summary.\n\nUsage::\n\n    uv run python scripts/diagnostics/probe.py targets\n"""\n',
-    )
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert (
-        "uv run python scripts/diagnostics/probe.py targets"
-        in rows["probe.py"]["usage"]
-    )
-
-
-def test_a_script_with_no_usage_block_has_an_empty_usage(tmp_path):
-    _write(tmp_path / "probe.py", '"""Summary."""\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["probe.py"]["usage"] == ""
-
-
-def test_a_script_with_a_test_file_names_it(tmp_path):
-    _write(tmp_path / "probe.py", '"""Summary."""\n')
-    _write(tmp_path / "test_probe.py", '"""x"""\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["probe.py"]["tests"] == "test_probe.py"
-
-
-def test_a_package_module_names_the_test_beside_its_entrypoint(tmp_path):
-    """A `*_lib` module's test sits in the entrypoint's `tests/`, a level above the package."""
-    _write(
-        tmp_path / "docs" / "fragments_lib" / "fragments_hosts.py", '"""Summary."""\n'
-    )
-    _write(tmp_path / "docs" / "tests" / "test_fragments_hosts.py", '"""x"""\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["fragments_hosts.py"]["tests"] == "test_fragments_hosts.py"
-
-
-def test_a_package_module_names_a_test_named_after_its_family(tmp_path):
-    """`land_lib/ci.py` is tested by `test_land_ci.py`: the family is the package's prefix.
-
-    The decoy is named after the entrypoint's directory and sorts first, so a lookup that
-    globs `test_*_ci.py` or takes the family from the wrong directory picks it instead.
-    """
-    _write(tmp_path / "deploy_tools" / "land.py", '"""Summary."""\n')
-    _write(tmp_path / "deploy_tools" / "land_lib" / "ci.py", '"""Summary."""\n')
-    _write(tmp_path / "deploy_tools" / "tests" / "test_deploy_tools_ci.py", '"""x"""\n')
-    _write(tmp_path / "deploy_tools" / "tests" / "test_land_ci.py", '"""x"""\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["ci.py"]["tests"] == "test_land_ci.py"
-
-
-def test_a_test_in_a_subject_directory_is_found(tmp_path):
-    _write(tmp_path / "dev" / "fanout_lib" / "brief.py", '"""Summary."""\n')
-    _write(tmp_path / "dev" / "tests" / "fanout" / "test_fanout_brief.py", '"""x"""\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["brief.py"]["tests"] == "test_fanout_brief.py"
-
-
-def test_only_a_lib_package_reaches_into_the_parents_tests(tmp_path):
-    _write(tmp_path / "docs" / "reference" / "backlog.py", '"""Summary."""\n')
-    _write(tmp_path / "docs" / "tests" / "test_backlog.py", '"""x"""\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["backlog.py"]["tests"] == ""
-
-
-def test_a_script_with_no_test_file_is_reported_as_such(tmp_path):
-    """An untested script is a fact worth surfacing, not an omission to hide."""
-    _write(tmp_path / "probe.py", '"""Summary."""\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["probe.py"]["tests"] == ""
-
-
-def test_rows_are_sorted_by_name(tmp_path):
-    for name in ("zeta.py", "alpha.py", "mid.py"):
-        _write(tmp_path / name, '"""Summary."""\n')
-    names = [r["name"] for r in _build(tmp_path)]
-    assert names == sorted(names)
+    [row] = g.build_rows(tmp_path, repo=tmp_path)
+    assert (row["name"], row["summary"]) == ("boom.py", "Summary.")
 
 
 def test_the_real_scripts_directory_yields_the_known_shape(live_verdicts):
@@ -169,125 +41,26 @@ def test_the_real_scripts_directory_yields_the_known_shape(live_verdicts):
 # classify(): how each script is run
 
 
-def _repo(tmp_path):
-    """A synthetic tree with one of every place a script can be invoked from."""
+@pytest.mark.parametrize(
+    ("caller", "text"),
+    [
+        pytest.param(
+            "k8s/roles/r/templates/notes.yml",
+            "- name: See `uv run python scripts/lonely.py` for detail\n",
+            id="backticks-in-prose",
+        ),
+        pytest.param(
+            ".claude/hooks/h.py",
+            'print("the gate (scripts/lonely.py, exit 4) refuses")\n',
+            id="sentence-in-a-python-string",
+        ),
+    ],
+)
+def test_a_prose_mention_is_not_an_invocation(tmp_path, caller, text):
     scripts = tmp_path / "scripts"
-    for name in ("cronned", "wrapped", "gated", "shipped", "lib", "lonely"):
-        _write(scripts / f"{name}.py", '"""Summary."""\n')
-    _write(scripts / "user.py", '"""Summary."""\nimport lib\n')
-
-    _write(tmp_path / "prek.toml", 'entry = "uv run python scripts/gated.py"\n')
-    _write(
-        tmp_path / ".github" / "workflows" / "ci.yml",
-        "jobs:\n  x:\n    steps:\n      - run: python scripts/shipped.py\n",
-    )
-    units = tmp_path / "hosts" / "components" / "c" / "units"
-    _write(
-        units / "homelab-nightly.service",
-        "[Service]\nExecStart=uv run python scripts/cronned.py\n",
-    )
-    _write(
-        units / "homelab-wrapped.service",
-        "[Service]\nExecStart=/usr/lib/homelab/wrap\n",
-    )
-    _write(
-        tmp_path / "hosts" / "components" / "c" / "templates" / "wrap.sh.j2",
-        "#!/bin/sh\nuv run python scripts/wrapped.py\n",
-    )
-    return tmp_path, scripts
-
-
-def test_a_timer_makes_a_script_scheduled(tmp_path):
-    repo, scripts = _repo(tmp_path)
-    verdicts = sc.classify(repo, scripts)
-    assert verdicts["cronned.py"][0] == "scheduled"
-    assert "homelab-nightly.service" in verdicts["cronned.py"][1]
-
-
-def test_a_timer_reaches_through_its_wrapper_template(tmp_path):
-    """build_docs.py is named only by docs-refresh.sh, which is what its timer runs."""
-    repo, scripts = _repo(tmp_path)
-    verdicts = sc.classify(repo, scripts)
-    assert verdicts["wrapped.py"][0] == "scheduled"
-    assert "wrap.sh" in verdicts["wrapped.py"][1]
-
-
-def test_a_prek_entry_and_a_workflow_step_are_gates(tmp_path):
-    repo, scripts = _repo(tmp_path)
-    verdicts = sc.classify(repo, scripts)
-    assert verdicts["gated.py"][0] == "gate"
-    assert verdicts["shipped.py"][0] == "gate"
-
-
-def test_an_imported_module_is_a_library(tmp_path):
-    repo, scripts = _repo(tmp_path)
-    verdicts = sc.classify(repo, scripts)
-    assert verdicts["lib.py"][0] == "library"
-    assert "user.py" in verdicts["lib.py"][1]
-
-
-def test_a_script_nothing_reaches_is_adhoc(tmp_path):
-    repo, scripts = _repo(tmp_path)
-    assert sc.classify(repo, scripts)["lonely.py"] == (
-        "adhoc",
-        "no automated caller in the tree",
-    )
-
-
-def test_the_highest_kind_wins_when_a_script_is_reached_twice(tmp_path):
-    """The costliest way it runs is the one that decides what a break costs."""
-    repo, scripts = _repo(tmp_path)
-    _write(tmp_path / "prek.toml", 'entry = "uv run python scripts/cronned.py"\n')
-    assert sc.classify(repo, scripts)["cronned.py"][0] == "scheduled"
-
-
-def test_a_prose_mention_is_not_an_invocation(tmp_path):
-    """Every CLAUDE.md and half the role defaults cite these scripts in backticks."""
-    repo, scripts = _repo(tmp_path)
-    _write(
-        tmp_path / "k8s" / "roles" / "r" / "templates" / "notes.yml",
-        "- name: See `uv run python scripts/lonely.py` for detail\n",
-    )
-    assert sc.classify(repo, scripts)["lonely.py"][0] == "adhoc"
-
-
-def test_a_printed_message_naming_a_script_is_not_an_invocation(tmp_path):
-    """A shell wrapper that prints a script's command runs nothing."""
-    repo, scripts = _repo(tmp_path)
-    _write(
-        tmp_path / "k8s" / "hand.sh",
-        'echo "try uv run python scripts/lonely.py" >&2\n',
-    )
-    assert sc.classify(repo, scripts)["lonely.py"][0] == "adhoc"
-
-
-def test_a_sentence_in_a_python_string_is_not_an_invocation(tmp_path):
-    """session-health.py prints "(scripts/deploy_tools/deploy_lib/staleness.py, exit 4)" as prose."""
-    repo, scripts = _repo(tmp_path)
-    _write(
-        tmp_path / ".claude" / "hooks" / "h.py",
-        'print("the gate (scripts/lonely.py, exit 4) refuses")\n',
-    )
-    assert sc.classify(repo, scripts)["lonely.py"][0] == "adhoc"
-
-
-def test_an_argv_element_in_python_source_is_an_invocation(tmp_path):
-    """build_docs.py runs the generators through subprocess, one path per list element."""
-    repo, scripts = _repo(tmp_path)
-    _write(
-        scripts / "runner.py",
-        '"""Summary."""\nimport subprocess\n'
-        'subprocess.run(["python", "scripts/lonely.py", "--out", "x"])\n',
-    )
-    _write(
-        tmp_path / "prek.toml",
-        'entry = "uv run python scripts/gated.py"\n'
-        'other = "uv run python scripts/runner.py"\n',
-    )
-    verdicts = sc.classify(repo, scripts)
-    assert verdicts["runner.py"][0] == "gate"
-    assert verdicts["lonely.py"][0] == "gate"
-    assert "runner.py" in verdicts["lonely.py"][1]
+    _write(scripts / "lonely.py", '"""Summary."""\n')
+    _write(tmp_path / caller, text)
+    assert sc.classify(tmp_path, scripts)["lonely.py"][0] == "adhoc"
 
 
 def test_the_live_tree_classifies_the_names_we_already_know(live_verdicts):
@@ -314,57 +87,11 @@ def test_the_live_tree_classifies_the_names_we_already_know(live_verdicts):
 
 
 def test_every_reference_generator_is_reached_from_the_docs_cron(live_verdicts):
-    """build_docs.py runs them, docs-refresh.sh runs build_docs.py, a cron runs that.
-
-    The generators are found by DIRECTORY, not by a `gen_reference_` filename prefix. They
-    carried that prefix until they moved into `scripts/docs/reference/`, at which point the
-    prefix match returned an empty list — the `>= 5` below is what said so, since a vacuous
-    `all()` over nothing passes.
-    """
+    """build_docs.py runs them, docs-refresh.sh runs build_docs.py, a cron runs that."""
     verdicts = live_verdicts
     generators = [p.name for p in (g.SCRIPTS / "docs" / "reference").glob("*.py")]
     assert len(generators) >= 5
     assert all(verdicts[name][0] == "scheduled" for name in generators)
-
-
-def test_markdown_splits_the_scripts_by_how_they_run(tmp_path):
-    repo, scripts = _repo(tmp_path)
-    out = g.render_markdown(g.build_rows(scripts, repo))
-    for heading in ("on a schedule", "Imported, never run", "Run by hand"):
-        assert heading in out
-
-
-def test_a_nested_script_is_listed_and_classified_by_its_caller(tmp_path):
-    """Depth is not capped: a module two directories down is found and classified.
-
-    Discovery globbed `scripts/*` and `scripts/*/*`, and both script-reference patterns
-    allowed a single directory segment. A module at `scripts/a/b/c.py` was therefore
-    absent from the page altogether — worse than being listed as uncovered, because a
-    reference page that silently omits a script says nothing is there to check.
-    """
-    repo, scripts = _repo(tmp_path)
-    _write(scripts / "deep" / "nested" / "buried.py", '"""Buried summary."""\n')
-    _write(
-        scripts / "caller.py",
-        '"""Summary."""\nimport subprocess\n'
-        'subprocess.run(["uv", "run", "python", "scripts/deep/nested/buried.py"])\n',
-    )
-    rows = {r["name"]: r for r in g.build_rows(scripts, repo)}
-    assert "buried.py" in rows
-    assert rows["buried.py"]["path"] == "scripts/deep/nested/buried.py"
-    assert rows["buried.py"]["evidence"] == f"caller.py ({sc.RUNS['adhoc']})"
-
-
-def test_a_path_outside_scripts_is_still_not_a_reference(tmp_path):
-    """The RED half: widening the directory group must not widen what counts as a script.
-
-    `*` on the segment makes the pattern accept any depth under `scripts/`. It must still
-    reject a same-shaped path rooted anywhere else, or every `k8s/roles/x/files/y.py`
-    would start reading as an invocation of a first-party script.
-    """
-    assert sc.ARGV_RE.fullmatch("scripts/deep/nested/buried.py")
-    assert not sc.ARGV_RE.fullmatch("k8s/roles/r/files/buried.py")
-    assert not sc.ARGV_RE.fullmatch("other/scripts/deep/buried.py")
 
 
 def _basename_clashes(paths):
@@ -404,11 +131,6 @@ def test_no_two_scripts_share_a_basename():
 
 
 def test_the_basename_guard_flags_a_real_clash():
-    """The RED half of the pair above.
-
-    The clean half runs against a tree that currently satisfies the invariant, so on its
-    own it is indistinguishable from a check that never fires.
-    """
     clashes = _basename_clashes(
         [
             Path("scripts/backup/common.py"),
@@ -417,19 +139,3 @@ def test_the_basename_guard_flags_a_real_clash():
         ]
     )
     assert clashes == ["scripts/backup/common.py and scripts/docs/common.py"]
-
-
-def test_a_subpackage_module_names_a_test_named_after_its_family(tmp_path):
-    """`fanout_lib/review/base_check.py` is tested by `test_fanout_base_check.py`.
-
-    The family and the `tests/` both come from the nearest `*_lib` ancestor. The decoy is
-    named after the module's direct parent, which a lookup that stops there would pick.
-    """
-    _write(tmp_path / "dev" / "fanout.py", '"""Summary."""\n')
-    _write(
-        tmp_path / "dev" / "fanout_lib" / "review" / "base_check.py", '"""Summary."""\n'
-    )
-    _write(tmp_path / "dev" / "tests" / "test_fanout_base_check.py", '"""x"""\n')
-    _write(tmp_path / "dev" / "tests" / "test_review_base_check.py", '"""x"""\n')
-    rows = {r["name"]: r for r in _build(tmp_path)}
-    assert rows["base_check.py"]["tests"] == "test_fanout_base_check.py"

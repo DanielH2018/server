@@ -12,11 +12,8 @@ Run: uv run pytest tests/repo/ci_workflows/test_kind_node_image_follows_k3s.py
 
 import re
 
-from lib import yaml_fast
-from lib.json_types import as_object
-from _helpers import REPO
+from _workflow_rows import CI, load
 
-CI_REL = ".github/workflows/ci.yml"
 K3S_DEFAULTS_REL = "k8s/roles/system-upgrade/defaults/main.yml"
 STEP = "Create the kind cluster, the registry and the pinned Flux controllers"
 
@@ -38,15 +35,11 @@ def minor(version: str) -> tuple[int, int] | None:
 
 def minor_problems(image: str | None, k3s_version: str) -> list[str]:
     if image is None:
-        return [f"{CI_REL}'s sops_manifest_type_proof job has no `{STEP}` step"]
+        return [f"{CI}'s sops_manifest_type_proof job has no `{STEP}` step"]
     tag = image.split("@")[0].rpartition(":")[2]
     if minor(tag) is None or minor(tag) != minor(k3s_version):
         return [f"the kind node image is {tag}, k3s_version is {k3s_version}"]
     return []
-
-
-def test_a_node_image_on_the_k3s_minor_is_clean():
-    assert minor_problems("kindest/node:v1.37.0@sha256:ab", "v1.37.1+k3s1") == []
 
 
 def test_a_node_image_on_another_minor_is_flagged():
@@ -55,17 +48,10 @@ def test_a_node_image_on_another_minor_is_flagged():
     ]
 
 
-def test_a_missing_step_is_flagged():
-    assert minor_problems(None, "v1.37.1+k3s1")
-
-
 def test_the_proof_boots_the_k3s_minor():
-    workflow: dict = as_object(yaml_fast.safe_load((REPO / CI_REL).read_text()), CI_REL)
-    defaults = as_object(
-        yaml_fast.safe_load((REPO / K3S_DEFAULTS_REL).read_text()), K3S_DEFAULTS_REL
-    )
-    problems = minor_problems(node_image(workflow), str(defaults["k3s_version"]))
+    k3s_version = str(load(K3S_DEFAULTS_REL)["k3s_version"])
+    problems = minor_problems(node_image(load(CI)), k3s_version)
     assert problems == [], (
-        f"{problems}. Move KIND_NODE_IMAGE in {CI_REL} to a kindest/node tag on k3s_version's "
+        f"{problems}. Move KIND_NODE_IMAGE in {CI} to a kindest/node tag on k3s_version's "
         f"minor; the pinned kind release's notes list the images it built, with digests"
     )

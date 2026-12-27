@@ -9,6 +9,7 @@ ConditionPathExists=/var/lib/homelab/check/github-ruleset-drift.down
 [Service]
 SyslogLevel=notice
 Type=oneshot
+X-HomelabRerun=yes
 ExecStart=/usr/bin/systemctl start --no-block homelab-github-ruleset-drift.service
 
 [Install]

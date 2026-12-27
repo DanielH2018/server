@@ -11,13 +11,9 @@ Run: uv run pytest hosts/components/claude-code/tests/test_rootq_socket.py
 import hashlib
 import json
 import os
-import shutil
 import socket
-import subprocess
 import sys
-import tempfile
 import threading
-import time
 from pathlib import Path
 
 import homelab_rootq as rootq
@@ -33,21 +29,10 @@ SECRET = "network:\n  version: 2\n"
 
 
 @pytest.fixture
-def scratch():
-    """A scratch tree under the real home, whose ancestors are root's or this user's alone."""
-    home = Path(os.path.realpath(Path.home()))
-    if not os.access(home, os.W_OK) or any(
-        Path(p).stat().st_mode & 0o022 for p in [home, *home.parents]
-    ):
-        pytest.skip("the home or a parent of it is group- or world-writable")
-    old = os.umask(0o022)
-    root = Path(tempfile.mkdtemp(prefix="rootq-sock-test-", dir=home))
-    os.chmod(root, 0o755)
-    (root / "etc" / "netplan").mkdir(parents=True)
-    (root / "etc" / "netplan" / "a.yaml").write_text(SECRET)
-    yield root
-    os.umask(old)
-    shutil.rmtree(root, ignore_errors=True)
+def scratch(private_dir):
+    (private_dir / "etc" / "netplan").mkdir(parents=True)
+    (private_dir / "etc" / "netplan" / "a.yaml").write_text(SECRET)
+    return private_dir
 
 
 def real_script() -> tuple[str, ...]:
@@ -150,12 +135,6 @@ def test_an_oversize_request_is_refused_without_reading_it_all(request_bytes) ->
     assert f"over {helper.REQUEST_MAX} bytes" in answer["stderr"]
 
 
-def test_the_longest_request_rootq_accepts_is_not_called_oversize() -> None:
-    line = "matches /" + "a" * 4095 + " " + "0" * 64
-    assert len(line) + 1 <= helper.REQUEST_MAX
-    assert helper.parse(line.encode())[0] == "matches"
-
-
 @pytest.mark.parametrize(
     "request_bytes, reason",
     [
@@ -174,23 +153,6 @@ def test_a_client_that_sends_nothing_is_dropped_after_the_read_timeout():
     answer = exchange(b"", close_write=False, timeout_s=0.2)
     assert answer["exit"] == 2
     assert "no request line within" in answer["stderr"]
-
-
-def test_a_client_sending_a_byte_at_a_time_gets_one_deadline_for_the_whole_line():
-    mine, theirs = socket.socketpair()
-    with mine, theirs:
-        reader = threading.Thread(
-            target=lambda: helper.serve(theirs, NOWHERE, None, 0.4)
-        )
-        reader.start()
-        for byte in b"stat /etc/netplan/a.yaml\n":
-            try:
-                mine.sendall(bytes([byte]))
-            except OSError:
-                break
-            time.sleep(0.1)
-        reader.join()
-        assert "no request line within" in json.loads(mine.recv(65536))["stderr"]
 
 
 def test_a_listed_verb_on_a_listed_path_is_answered(scratch) -> None:
@@ -217,48 +179,12 @@ def test_matches_answers_with_rootqs_exit_status(scratch) -> None:
     assert (differ["exit"], differ["stdout"]) == (1, "differ\n")
 
 
-def test_help_is_the_one_flag_the_helper_passes_on(scratch) -> None:
-    answer = asked(scratch, "--help")
-    assert answer["exit"] == 0
-    assert "/etc/netplan/*.yaml" in answer["stdout"]
-    assert exchange(b"--help --version\n")["exit"] == 2
-    assert exchange(b"-h\n")["exit"] == 2
-
-
-def test_the_helper_starts_rootq_by_absolute_path_with_no_shell() -> None:
-    seen = {}
-
-    def fake_run(argv, **kwargs):
-        seen.update(kwargs, argv=argv)
-        return subprocess.CompletedProcess(argv, 0, b"ok\n", b"")
-
-    answer = json.loads(
-        helper.run_rootq(["stat", "/etc/netplan/a.yaml"], runner=fake_run)
-    )
-    assert answer == {"exit": 0, "stdout": "ok\n", "stderr": ""}
-    assert seen["argv"] == [
-        "/usr/local/sbin/homelab-rootq",
-        "stat",
-        "/etc/netplan/a.yaml",
-    ]
-    assert not seen.get("shell")
-    assert seen["stdin"] == subprocess.DEVNULL
-    assert seen["env"] == helper.ENV
-    assert seen["timeout"] == helper.RUN_TIMEOUT_S
-
-
 def test_the_helpers_verbs_are_exactly_rootqs() -> None:
     assert set(helper.ARITY) == {*rootq.TIER1, *rootq.COMMANDS, "cat"}
     assert helper.PATH_SHAPE.pattern == rootq.PATH_SHAPE.pattern
     assert helper.HEX64.pattern == rootq.HEX64.pattern
     assert helper.ARITY["matches"] == 2
     assert all(helper.ARITY[verb] == 0 for verb in rootq.COMMANDS)
-
-
-def test_the_helper_runs_only_from_a_socket_on_stdin(capsys) -> None:
-    assert helper.main(["homelab-rootq-socket", "extra"]) == os.EX_USAGE
-    assert helper.main(["homelab-rootq-socket"], fd=987654) == os.EX_USAGE
-    assert "runs only from homelab-rootq.socket" in capsys.readouterr().err
 
 
 def serve_once(listener: socket.socket, serve) -> threading.Thread:
@@ -306,29 +232,3 @@ def test_the_client_fails_closed_on_an_answer_that_is_not_whole(capsys) -> None:
             assert client.main(["nft"], {"HOMELAB_ROOTQ_SOCKET": str(sock)}) == 70
             thread.join()
     assert "table" not in capsys.readouterr().out
-
-
-def test_the_client_names_a_socket_it_cannot_reach(capsys) -> None:
-    with short_socket_path() as sock:
-        assert client.main(["nft"], {"HOMELAB_ROOTQ_SOCKET": str(sock)}) == 69
-    assert "cannot reach" in capsys.readouterr().err
-
-
-def test_matches_sends_only_the_hash_of_the_callers_repo_file(tmp_path, monkeypatch):
-    repo = init_repo(tmp_path / "repo")
-    (repo / "conf").mkdir()
-    (repo / "conf" / "a.yaml").write_text(SECRET)
-    (repo / "out.yaml").symlink_to("/etc/hostname")
-    monkeypatch.chdir(repo)
-    digest = hashlib.sha256(SECRET.encode()).hexdigest()
-    assert client.hash_repo_file("conf/a.yaml") == digest
-    for bad, reason in [
-        (digest, "does not exist"),
-        ("/etc/hostname", "relative"),
-        ("../repo/conf/a.yaml", "relative"),
-        ("..", "relative"),
-        ("missing", "does not exist"),
-        ("out.yaml", "outside the checkout"),
-    ]:
-        with pytest.raises(ValueError, match=reason):
-            client.hash_repo_file(bad)

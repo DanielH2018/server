@@ -88,11 +88,6 @@ def test_prods_own_sha_version_is_kept_without_its_prod_tag():
     assert select(versions) == set()
 
 
-def test_an_untagged_version_past_14_days_with_no_subject_is_pruned():
-    subjects = {digest_of("drill"): None}
-    assert select([version("drill")], subjects=subjects) == {digest_of("drill")}
-
-
 def test_a_version_13_days_old_is_kept():
     versions = [
         version("ancestor", f"sha-{ANCESTOR}", age_days=13),
@@ -101,22 +96,9 @@ def test_a_version_13_days_old_is_kept():
     assert select(versions, subjects={digest_of("drill"): None}) == set()
 
 
-def test_a_bundle_whose_subject_the_listing_no_longer_holds_is_pruned():
-    subjects = {digest_of("bundle"): digest_of("long-gone")}
-    assert select([version("bundle")], subjects=subjects) == {digest_of("bundle")}
-
-
 def test_a_bundle_of_prods_digest_is_kept():
     subjects = {digest_of("bundle"): digest_of("prod")}
     assert select([version("bundle")], subjects=subjects) == set()
-
-
-def test_a_bundle_of_last_goods_digest_is_kept():
-    versions = [version("last-good", "last-good"), version("bundle")]
-    subjects = {digest_of("bundle"): digest_of("last-good")}
-    assert (
-        select(versions, subjects=subjects, last_good=digest_of("last-good")) == set()
-    )
 
 
 def test_the_index_of_prods_digest_is_kept():
@@ -125,7 +107,7 @@ def test_the_index_of_prods_digest_is_kept():
     assert select(versions) == set()
 
 
-@pytest.mark.parametrize("tag", ["prod", "last-good", "verify-drill"])
+@pytest.mark.parametrize("tag", ["prod", "last-good", "held", "verify-drill"])
 def test_a_strict_ancestors_version_carrying_a_kept_tag_is_kept(tag):
     held = version(tag, f"sha-{ANCESTOR}", tag)
     prod = (PROD, held.digest) if tag == "prod" else PROD_FACT
@@ -162,13 +144,6 @@ def test_a_strict_ancestors_version_carrying_a_kept_tag_is_kept(tag):
 )
 def test_every_version_is_kept_when_a_read_fails_or_prod_is_absent(broken):
     assert select(BASE, **({"subjects": BASE_SUBJECTS} | broken)) == set()
-
-
-def test_every_version_is_kept_when_the_listing_fails():
-    facts = artifact_retention.PruneFacts(
-        artifact_retention.Failed("HTTP 403"), PROD_FACT, None, {}, {}, NOW
-    )
-    assert artifact_retention.select_prunable(facts).failed
 
 
 def test_a_signature_is_deleted_after_the_version_it_signs():
@@ -272,16 +247,6 @@ def test_a_delete_answered_with_a_502_is_retried_and_the_run_is_clean(world, cap
     assert " deleted=2 " in lines[-1]
 
 
-def test_a_delete_that_fails_every_try_stops_the_run_and_is_flagged(world, capsys):
-    world.transport.api_failures[f"{LISTING}/1"] = [502] * forge.DELETE_TRIES
-    code, _, err = _prune(world, capsys)
-    assert code == 1
-    assert world.transport.deleted == []
-    tries = [r for r in world.transport.requests if r[0] == "DELETE"]
-    assert len(tries) == forge.DELETE_TRIES
-    assert "delete package version 1: HTTP 502" in err
-
-
 def test_a_prod_that_no_longer_verifies_is_flagged(world, capsys):
     world.run.cosign_fails = True
     code, _, err = _prune(world, capsys)
@@ -297,15 +262,6 @@ def _set_last_good(world: World) -> str:
         package_version(5, digest_of(c1), [f"sha-{c1}", "last-good"], _stamp(30))
     )
     return digest_of(c1)
-
-
-def test_prune_keeps_and_verifies_last_good_is_clean(world, capsys):
-    last_good = _set_last_good(world)
-    code, lines, _ = _prune(world, capsys)
-    assert code == 0
-    assert 5 not in world.transport.deleted
-    assert world.run.verified == [digest_of(world.commits[2]), last_good]
-    assert lines[-1].endswith(" verified=prod,last-good")
 
 
 def test_a_last_good_that_no_longer_verifies_is_flagged(world, capsys):

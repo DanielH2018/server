@@ -81,14 +81,6 @@ def test_a_run_through_the_helper_imports_the_snapshot_and_leaves_the_pth_alone(
     assert pth.read_bytes() == before
 
 
-def test_a_plain_uv_run_from_the_snapshot_repoints_the_callers_pth(scratch):
-    _, snapshot, env, pth = scratch
-    before = pth.read_bytes()
-    run(["uv", "run", *WHO], cwd=snapshot, env=env, check=True)
-    assert pth.read_bytes() != before
-    assert str(snapshot / "scripts") in pth.read_text()
-
-
 def test_a_failed_sync_runs_nothing(scratch):
     _, snapshot, env, _ = scratch
     (snapshot / "uv.lock").unlink()

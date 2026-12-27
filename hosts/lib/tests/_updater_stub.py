@@ -11,7 +11,7 @@ state.json keys:
         arguments as shell patterns, so `homelab-*` lists every installed homelab package.
     repo: package -> versions the homelab repository publishes, or null for a fetch that
         writes no Packages list.
-    update_exit, full_update_exit: the restricted and the full `apt-get update`'s exits.
+    update_exit: the restricted `apt-get update`'s exit; the full one passes.
     install_failures: how many `apt-get install` calls fail before one succeeds.
     install_output: what a failed `apt-get install` prints.
     audit, configure_exit, configure_output: `dpkg --audit` and `dpkg --configure -a`.
@@ -99,7 +99,7 @@ def dpkg(state: dict, args: list[str]) -> int:
 def apt_get(state: dict, args: list[str]) -> int:
     if args[0] == "update":
         restricted = any(arg.startswith("Dir::Etc::sourceparts") for arg in args)
-        code = state["update_exit"] if restricted else state["full_update_exit"]
+        code = state["update_exit"] if restricted else 0
         if code == 0 and restricted:
             _write_list(state["repo"])
         return code

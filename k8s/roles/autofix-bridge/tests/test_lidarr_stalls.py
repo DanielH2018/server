@@ -8,9 +8,6 @@ Run: uv run pytest k8s/roles/autofix-bridge/tests/test_lidarr_stalls.py
 """
 
 import json
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -124,37 +121,11 @@ class _Reports(list):
 
 
 @pytest.fixture
-def serve():
+def serve(serve_app):
     """Serves an `_Apps` and returns a live actuator pointed at it, which records its reports."""
-    servers = []
 
     def start(apps: _Apps, dry_run: bool = False) -> autofix.LidarrActuator:
-        class Handler(BaseHTTPRequestHandler):
-            def _reply(self):
-                url = urlsplit(self.path)
-                length = int(self.headers.get("Content-Length") or 0)
-                status, payload = apps.answer(
-                    self.command,
-                    url.path,
-                    parse_qs(url.query),
-                    self.rfile.read(length),
-                    self.headers,
-                )
-                data = b"" if payload is None else json.dumps(payload).encode()
-                self.send_response(status)
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-
-            do_GET = do_DELETE = _reply
-
-            def log_message(self, format, *args):
-                pass
-
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        servers.append(server)
-        url = f"http://127.0.0.1:{server.server_port}"
+        url = serve_app(apps)
         return autofix.LidarrActuator(
             lidarr=(url, "lidarr-key"),
             qbt=(url, "qbt-key"),
@@ -162,10 +133,7 @@ def serve():
             report=_Reports(),
         )
 
-    yield start
-    for server in servers:
-        server.shutdown()
-        server.server_close()
+    return start
 
 
 def _cycles(

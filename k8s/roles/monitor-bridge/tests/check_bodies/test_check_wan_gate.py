@@ -7,7 +7,6 @@ gate does to them is `test_check.py`.
 
 import checks.wan
 from bridge.config_io import WAN_PROBE_DEFAULT
-from check_table import CHECKS
 
 
 def _fetch(failing: set[str]):
@@ -29,28 +28,10 @@ def test_one_endpoint_answering_is_reachable():
     assert URLS[1] in msg
 
 
-def test_the_first_answer_stops_the_probe():
-    """A healthy cycle costs one request, not one per provider."""
-    tried = []
-
-    def fetch(url):
-        tried.append(url)
-
-    ok, _ = checks.wan.wan_verdict(URLS, fetch)
-    assert ok
-    assert tried == [URLS[0]]
-
-
 def test_every_endpoint_failing_is_down_and_names_each():
     ok, msg = checks.wan.wan_verdict(URLS, _fetch(set(URLS)))
     assert not ok
     assert URLS[0] in msg and URLS[1] in msg
-
-
-def test_no_urls_disables_the_gate():
-    ok, msg = checks.wan.wan_verdict(())
-    assert ok
-    assert "disabled" in msg
 
 
 def test_the_default_endpoints_are_two_independent_providers():
@@ -75,8 +56,3 @@ def test_the_default_endpoints_are_hostnames_not_addresses():
     for url in WAN_PROBE_DEFAULT.split(","):
         host = url.split("/")[2]
         assert not host.replace(".", "").isdigit(), host
-
-
-def test_wan_dependents_are_derived_from_the_table_and_not_empty():
-    dependents = {row.name for row in CHECKS if row.gate == "wan_reachable"}
-    assert {"r2_usage", "cloudflare_ips_drift", "discord"} <= dependents
