@@ -234,6 +234,23 @@ the per-volume map and each exclusion's rationale:
    Longhorn's **Create PV/PVC** with the original namespace/PVC names
    (`homelab/<pvc-name>` — the names in `longhorn-backup-tiering.md`'s table).
 
+   **Restore each B2 volume with one replica, in the order below.** B2's daily download cap bounds
+   this step, and the account cannot raise it. Longhorn downloads the backup once for each replica
+   (`RestoreBackup` in longhorn-engine's `pkg/sync/backup.go`), so the default of two replicas
+   spends the cap twice. One replica of every B2 volume downloads about 4 to 5 GB. On 2026-12-26 a
+   day that downloaded 1.31 GB passed, and on 2026-12-27 a day that downloaded 1.78 GB met the cap.
+   Plan on four days or more:
+
+   1. Restore every R2 volume first. R2 has no download cap.
+   1. Over the first B2 day or two, restore the small volumes: every weekly volume except the three
+       below.
+   1. Then restore `navidrome-data`, `karakeep-data` and `jellyfin-config`, one a day. Each of the
+       last two needs most of a day's cap.
+   1. Once a restored volume is attached to its running app, set its replica count to 2 in the
+       Longhorn UI (*Update Replicas Count*). Longhorn copies the second replica over the LAN.
+
+   Nobody has run a full restore, so the total is an estimate from the stored block sizes.
+
    **Type `longhorn` into the StorageClassName field of the dialog.** Every claim on a backup
    tier renders `longhorn`, and
    `tests/longhorn/test_every_longhorn_pvc_has_a_tier.py::test_every_backed_up_claim_is_on_longhorn_or_mid_cutover`
@@ -487,8 +504,9 @@ The steps, all operator-only:
     the daily drill deletes every object with that prefix. Copy the size, the block size
     and the target from *Find the volume and the backup*. Copy the source volume's
     `recurring-job-group.longhorn.io/*` labels too, and never the drill's `no-backup` label,
-    which puts the volume in no backup job. Leave `numberOfReplicas` out, so the
-    `default-replica-count` Setting applies as it does for every claim:
+    which puts the volume in no backup job. Keep `numberOfReplicas` at 1, because Longhorn
+    downloads the backup once for each replica and B2 caps a day's downloads. The second replica
+    comes after the resume:
 
     ```yaml
     apiVersion: longhorn.io/v1beta2
@@ -503,6 +521,7 @@ The steps, all operator-only:
       backupTargetName: <target>
       backupBlockSize: "<block size>"
       fromBackup: "<target URL>?backup=<backup>&volume=<vol>"
+      numberOfReplicas: 1
       size: "<size>"
     ```
 
@@ -586,6 +605,9 @@ The steps, all operator-only:
 
     Check the app with `uv run python scripts/diagnostics/probe.py health <tag>`, and check
     the data in the app itself.
+1. Give the volume its second replica. In the Longhorn UI, set *Update Replicas Count* to 2 on
+    `recover-<pvc>`, which must be attached. Wait until the volume reads `healthy`. Until then its
+    data is on one node only.
 1. Within the hour, the `longhorn-reconcile` CronJob sets the restored volume's group labels
     and backup target from its claim. The command under *Two targets* shows the result. The
     daily drill adds the volume to its rotation under the new name.
@@ -972,10 +994,14 @@ list is non-empty and no candidate has a seen entry, because that means the dril
 not persist.
 
 What is still not covered: each day proves two volumes, so at any moment the fleet-wide claim is
-"every volume restored within the last cycle," not "every volume restores right now." A full-cluster restore is also still rationed: at 16 MiB blocks
-(set 2026-08-19) new volumes cost ~8x less to restore, but existing volumes remain at 2 MiB until
-recreated. Lean on the 7-day hidden-version window (`daysFromHidingToDeleting: 7` on the bucket)
+"every volume restored within the last cycle," not "every volume restores right now." A full
+restore from B2 also takes days, because B2 caps a day's downloads (step 4 of the total-loss
+procedure). Lean on the 7-day hidden-version window (`daysFromHidingToDeleting: 7` on the bucket)
 if something looks wrong mid-restore.
+
+A pass proves less for a volume with no SQLite or Postgres database, such as `livesync-data`,
+`zigbee2mqtt-data` or `valheim-config`. The drill checks only that such a volume holds files. No
+drill starts an app on restored data.
 
 ### A volume failed its restore test twice
 

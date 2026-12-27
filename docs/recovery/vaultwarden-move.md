@@ -28,7 +28,7 @@ Keep both until every check below has passed.
 
 ## Check that a backup restores to a usable vault
 
-The nightly restore drill checks the database file, not that you can log in. Run this once
+The daily restore drill checks the database file, not that you can log in. Run this once
 before you drop the old vault.
 
 1. Restore the newest backup into a throwaway volume by the first two steps of
