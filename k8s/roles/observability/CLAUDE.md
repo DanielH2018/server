@@ -264,6 +264,15 @@ A Kustomization's `content_digest` label is the tag's own rendered-content diges
 `probe.py health` matches a flux-owned tag's reference time on, because `revision` moves on
 every master commit.
 
+## Grafana runs only the plugins its image carries
+
+`GF_PLUGINS_PREINSTALL_DISABLED` stops Grafana downloading plugins at start, and the
+`clear-plugins` initContainer empties `/var/lib/grafana/plugins` before every start, because a
+copy there loads in place of the image's. A plugin installed in the UI therefore lasts until the
+next restart. Before you add a data source type or a panel type, check that the pinned image
+carries it: Grafana's log names each one it loads in a `Plugin registered` line.
+`tests/services/dashboards/test_grafana_bundled_plugins.py` holds both settings.
+
 ## Grafana logs in through Authelia (OIDC), and the admin form stays on
 
 Grafana is an OIDC client of the Authelia portal: client `grafana` in
