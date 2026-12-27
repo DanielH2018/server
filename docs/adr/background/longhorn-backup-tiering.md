@@ -20,8 +20,9 @@ A trim runs at 06:10 UTC, after both backup windows. The daily lock sweep runs a
 A volume's `spec.backupTargetName` says which store its backups land in. Restoring an R2 volume
 means selecting the `r2` target, not `default`
 ([Longhorn disaster recovery](../../recovery/longhorn-disaster-recovery.md)). R2 holds the TLS
-material, the SSO store, the two home-automation stores and the Airflow warehouse, so they survive
-a failure of the whole B2 account: a cap, a billing fault or a revoked key. The warehouse holds
+material, the SSO store, the password vault, the two home-automation stores, n8n's workflow export
+and the Airflow warehouse, so they survive a failure of the whole B2 account: a cap, a billing
+fault or a revoked key. The warehouse holds
 daily history that its sources discard within a week
 ([Daily Backups to R2, Weekly to B2](../0007-backup-tiering-r2-daily-b2-weekly.md)).
 
@@ -82,7 +83,6 @@ volume that holds only unwanted data goes to `no-backup`.
 - `livesync-data`: the CouchDB store behind Obsidian LiveSync. LiveSync's end-to-end encryption
   leaves only ciphertext in it, so its B2 copy is the one off-site copy of the vault that leaks
   nothing. The `vault-mcp` claims hold the decrypted copy and have no backup.
-- `scrutiny-influxdb-data` (no backup): the whole volume is a time-series database.
 - `crowdsec-db` (no backup).
 
 A Longhorn snapshot is crash-consistent, so a restored SQLite database is as good as its last
