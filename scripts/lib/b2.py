@@ -1,7 +1,8 @@
 """One Backblaze B2 native-API session: authorize, list a prefix, delete a version, set a retention.
 
 ERRORS. Every non-2xx raises `B2Error` carrying B2's own `code`. A listing refused mid-way by
-`transaction_cap_exceeded` therefore never reads as a complete prefix.
+`transaction_cap_exceeded` therefore never reads as a complete prefix. A listing page with no
+`files` list and a listed file with no length raise it too, so neither reads as empty.
 
 TRANSPORT. `urllib`, in-process. The application key and the session token travel in request
 headers inside this process, so no argv exists for `ps` to show.
@@ -53,7 +54,7 @@ def parse_bucket_lock(bucket: dict) -> BucketLock:
 
 
 class B2Error(Exception):
-    """A B2 call that failed: transport, a non-2xx status, or a body that is not JSON.
+    """A B2 call that failed: transport, a non-2xx status, or a body this client cannot read.
 
     `code` is B2's own error code (`transaction_cap_exceeded`, `unauthorized`, ...) when the
     response carried one, so a caller can tell a refused transaction cap from a missing bucket.
@@ -62,6 +63,20 @@ class B2Error(Exception):
     def __init__(self, message: str, code: str | None = None) -> None:
         super().__init__(message)
         self.code = code
+
+
+def file_length(entry: dict) -> int:
+    """The bytes of one listed file. An explicit 0 is valid: B2 sends it for a hide marker.
+
+    Raises:
+        B2Error: the entry carries neither `contentLength` nor `size`.
+    """
+    length = entry.get("contentLength")
+    if length is None:
+        length = entry.get("size")
+    if length is None:
+        raise B2Error(f"B2 listed {entry.get('fileName')} with no length")
+    return int(length)
 
 
 def http_json(
@@ -167,7 +182,8 @@ class B2Session:
 
         `versions=True` lists every version (`b2_list_file_versions`, newest first per name,
         hide markers included); otherwise only current names (`b2_list_file_names`). A listing
-        that has not finished after `max_pages` raises rather than returning a partial view.
+        that has not finished after `max_pages`, or a page with no `files` list, raises rather
+        than returning a partial view.
         """
         if not self.bucket_id:
             raise B2Error(
@@ -190,7 +206,10 @@ class B2Session:
             pages += 1
             self.class_c += 1
             page = self._call(api, payload)
-            out.extend(page.get("files") or [])
+            files = page.get("files")
+            if not isinstance(files, list):
+                raise B2Error(f"{api} returned a page with no files list")
+            out.extend(files)
             start_name = page.get("nextFileName")
             start_id = page.get("nextFileId") if versions else None
             if not start_name and not start_id:

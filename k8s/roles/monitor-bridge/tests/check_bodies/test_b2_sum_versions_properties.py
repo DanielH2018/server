@@ -8,7 +8,8 @@ from verdicts.storage import b2_sum_versions
 
 SIZES = st.integers(min_value=0, max_value=10**12)
 LENGTH_FIELDS = st.sampled_from(["contentLength", "size"])
-VERSIONS = st.lists(st.tuples(LENGTH_FIELDS, SIZES), max_size=8)
+ACTIONS = st.sampled_from(["upload", "hide", "start", "folder"])
+VERSIONS = st.lists(st.tuples(LENGTH_FIELDS, SIZES, ACTIONS), max_size=8)
 NO_LENGTH = st.sampled_from([{}, {"contentLength": None}, {"size": None}])
 NO_FILES = st.sampled_from(
     [{}, {"files": None}, {"files": {}}, {"fileVersions": [{"contentLength": 9}]}]
@@ -16,14 +17,19 @@ NO_FILES = st.sampled_from(
 
 
 def _files(versions):
-    return [{field: size} for field, size in versions]
+    return [{field: size, "action": action} for field, size, action in versions]
 
 
 @given(pages=st.lists(VERSIONS, max_size=4))
-def test_every_length_is_summed_an_explicit_zero_included(pages):
-    sizes = [size for page in pages for _, size in page]
+def test_every_length_is_summed_and_every_unfinished_upload_counted(pages):
+    sizes = [size for page in pages for _, size, _ in page]
+    actions = [action for page in pages for _, _, action in page]
     listing = [{"files": _files(page)} for page in pages]
-    assert b2_sum_versions(listing) == (sum(sizes), len(sizes))
+    assert b2_sum_versions(listing) == (
+        sum(sizes),
+        len(sizes),
+        actions.count("start"),
+    )
 
 
 @given(before=VERSIONS, bad=NO_LENGTH, after=VERSIONS)

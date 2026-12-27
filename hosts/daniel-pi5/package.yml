@@ -33,7 +33,11 @@ lines:
     regexp: '{{ hosts["daniel-box"].ssh_machine_key.split()[1] | replace("+", "[+]") }}'
     mode: "0600"
 # Flannel sends pod traffic between two agents directly, so each admits the other's VXLAN.
-# `keep`, like the k3s-agent component's rules: no revert deletes it.
+# `keep`, like the k3s-agent component's rules: no revert deletes it. metrics-server is not pinned,
+# so the kubelet admits daniel-server as well as daniel-box.
 ufw:
   rules:
     - {id: k3s-agent-peer-vxlan, spec: "allow from {{ hosts['daniel-server'].server_ip }} to any port 8472 proto udp", keep: true}
+    - {id: k3s-agent-peer-kubelet, spec: "allow from {{ hosts['daniel-server'].server_ip }} to any port 10250 proto tcp"}
+    - {id: k3s-agent-peer-wifi-vxlan, spec: "allow from {{ hosts['daniel-server'].k3s_node_wifi_standby_address }} to any port 8472 proto udp", when: "hosts['daniel-server'].k3s_node_wifi_standby_address | default('') | length > 0"}
+    - {id: k3s-agent-peer-wifi-kubelet, spec: "allow from {{ hosts['daniel-server'].k3s_node_wifi_standby_address }} to any port 10250 proto tcp", when: "hosts['daniel-server'].k3s_node_wifi_standby_address | default('') | length > 0"}

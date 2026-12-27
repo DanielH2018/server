@@ -232,6 +232,9 @@ So the arm adopts a rule that predates it, such as the live hosts' `limit 22/tcp
 appending it again, and it uses `insert 1` only for a spec that is missing. A legacy entry that
 names a spec a declaration shares never deletes it, because that rule is the adopted one.
 
+A rule may carry `when:`, and ships only while it holds. The k3s join rules for a node's WiFi
+address use it, because a node may declare none.
+
 **To change a rule, edit its `spec` and keep its `id`.** The arm adds the new rule first, and it
 deletes the old one only after `ufw show added` lists every declared rule in the right order. A
 `keep` rule is the exception, so that no edit can cut off SSH. The arm adds the new rule beside the
@@ -1198,6 +1201,10 @@ arm64 only. The `arm64` build ships only the tools daniel-pi's packages name. To
     - an `8472/udp` rule in its own package and in every other agent's, because flannel sends pod
       traffic between two agents directly. These rules and the join rules carry `keep: true`, so
       the address must be final before the merge;
+    - a `10250/tcp` rule in its own package from each agent that can run metrics-server, as
+      daniel-pi5 has from daniel-server;
+    - beside each of these rules, one for the peer's `k3s_node_wifi_standby_address`, with a `when:`
+      that drops it while the peer declares none;
     - every taint it joins with in `k3s_agent_node_taints`. kubelet applies a taint only when the
       node first registers.
 

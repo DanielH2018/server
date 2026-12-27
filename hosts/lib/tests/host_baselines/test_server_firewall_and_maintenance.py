@@ -43,6 +43,7 @@ def test_reconcile_adopts_the_ssh_and_join_rules_and_leaves_the_hand_added_rule(
     live_unit(node, "rsyslog.service")
     lan = context["lan_subnet"]
     server = "10.0.0.215"
+    wifi = context["hosts"]["daniel-box"]["k3s_node_wifi_standby_address"]
     pi5 = context["hosts"]["daniel-pi5"]["server_ip"]
     # The 45876 allow from the pod network has no writer in the repo; the k3s agent's five join
     # rules carry no comment.
@@ -91,6 +92,12 @@ def test_reconcile_adopts_the_ssh_and_join_rules_and_leaves_the_hand_added_rule(
             f"allow from {pi5} to any port 8472 proto udp",
             "homelab:keep:k3s-agent-peer-vxlan",
         )
+    ] + [
+        (
+            rule[0].replace(server, wifi),
+            f"homelab:{name.replace('k3s-join-', 'k3s-join-wifi-')}",
+        )
+        for rule, name in zip(others[1:], join, strict=True)
     ]
     ufw = [c["argv"][1:] for c in node.calls("ufw")]
     assert not [a for a in ufw if a[:1] in (["--force"], ["default"], ["delete"])]

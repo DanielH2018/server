@@ -22,6 +22,7 @@ The refused name stays hidden, the run exits 1, and a second run retries it.
 WHAT IT REPORTS. monitor-bridge's `b2_storage` row sums every version in the bucket, so the
 count line splits that same total into current bytes, the purgeable hidden bytes, superseded
 versions under live names, and bytes outside the Longhorn prefix. Only the second shrinks.
+Neither total holds the bytes of unfinished large uploads, which B2 bills and lists at length 0.
 
 WHAT IT COSTS. One authorize, one bucket lookup and one `b2_list_file_versions` page per 1,000
 versions, all Class C. Each delete is Class A, which B2 does not meter.
@@ -33,7 +34,7 @@ Usage, from the primary checkout, which holds the inventory naming the bucket:
 
 EXIT CODES. 0 when the purge finished or the dry run listed it, 1 when the key lacks
 `bypassGovernance` or B2 refused a delete, 64 when the credentials are missing, 75 when
-B2 or the inventory could not be read.
+B2 or the inventory could not be read, a version listed with no length included.
 """
 
 import os
@@ -44,7 +45,7 @@ from dataclasses import dataclass
 
 from diagnostics.probe_lib import core
 from lib import observability
-from lib.b2 import B2Error, B2Session
+from lib.b2 import B2Error, B2Session, file_length
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK, TEMP_FAIL, USAGE_ERROR
 
@@ -67,17 +68,17 @@ class Version:
 
     @classmethod
     def parse(cls, entry: dict) -> "Version":
-        size = entry.get("contentLength")
-        if size is None:
-            size = entry.get("size")
         return cls(
-            entry["fileName"], entry["fileId"], entry.get("action", ""), int(size or 0)
+            entry["fileName"],
+            entry["fileId"],
+            entry.get("action", ""),
+            file_length(entry),
         )
 
 
 @dataclass(frozen=True)
 class Census:
-    """The bucket's billed versions, split by what a purge does to them."""
+    """The bucket's listed versions, split by what a purge does to them."""
 
     current: int
     outside: int
@@ -122,7 +123,7 @@ def summary(bucket: str, c: Census) -> list[str]:
     for name, vs in c.hidden.items():
         by_volume[volume_of(name) or "(outside a volume)"] += sum(v.size for v in vs)
     lines = [
-        f"{TAG}: {bucket} bills {c.total() / 1e9:.2f} GB: "
+        f"{TAG}: {bucket} lists {c.total() / 1e9:.2f} GB: "
         f"{c.hidden_bytes / 1e9:.2f} GB in {len(c.hidden)} hidden names (purgeable), "
         f"{c.current / 1e9:.2f} GB current, {c.superseded / 1e9:.2f} GB superseded, "
         f"{c.outside / 1e9:.2f} GB outside {BACKUPSTORE_PREFIX}"

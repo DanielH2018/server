@@ -22,7 +22,8 @@ A `ufw:` key declares firewall rules for reconcile's ufw arm (`hosts/lib/reconci
 
 Each `spec` is the rule exactly as `ufw show added` prints it after `ufw `, and each value renders
 with the host's context. `keep` defaults to false, `position` to `last`, `before` to none and a
-legacy `comment` to the empty string. Only a host package carries rules, because only its manifest
+legacy `comment` to the empty string. A rule may add `when: <expression>`, and ships only while it
+holds. Only a host package carries rules, because only its manifest
 reaches reconcile, and the same holds for the three arms below.
 
 A `libvirt:` key declares networks and nwfilters (`hosts/lib/reconcile_lib/libvirt.py`)::
@@ -70,7 +71,7 @@ from renderer.renderer_lib.cluster import RenderRefused
 
 # A file here gets the `tmpfiles` action unasked, so a new line applies on install.
 TMPFILES_DIRS = ("/usr/lib/tmpfiles.d/", "/etc/tmpfiles.d/")
-UFW_RULE_KEYS = frozenset({"id", "spec", "keep", "position", "before"})
+UFW_RULE_KEYS = frozenset({"id", "spec", "keep", "position", "before", "when"})
 UFW_LEGACY_KEYS = frozenset({"spec", "comment", "replaced_by"})
 # The keys a package or component spec may carry for an arm, and the shapes the other arms read.
 ARM_KEYS = frozenset({"ufw", "libvirt", "users", "lines"})
@@ -126,8 +127,12 @@ def add_ufw(
     directory: Path,
     section: object,
     render: Callable[[str], str],
+    ships: Callable[[object], bool],
 ) -> None:
     """Record the rules and legacy rules a `ufw:` map declares, with each value rendered.
+
+    `ships` returns whether a rule's `when` holds. A rule whose `when` is false is left out, and
+    its `spec` is never rendered.
 
     Raises:
         RenderRefused: The map is malformed, or a value is one the arm would refuse.
@@ -144,6 +149,8 @@ def add_ufw(
             raise RenderRefused(
                 f"{directory}: ufw rule {entry!r} needs id and spec only"
             )
+        if not ships(entry):
+            continue
         rule = {
             "id": entry["id"],
             "spec": render(str(entry["spec"])),
@@ -205,18 +212,20 @@ def add_arms(
     arms: dict,
     render: Callable[[str], str],
     render_file: Callable[[str], str],
+    ships: Callable[[object], bool],
 ) -> None:
     """Record each arm's declarations from a spec's `ufw`, `libvirt`, `users` and `lines` keys.
 
     Args:
         render: Renders one string with the host's context.
         render_file: Renders one template of `directory` with the host's context.
+        ships: Whether an entry's optional `when:` holds in the host's context.
 
     Raises:
         RenderRefused: A declaration is malformed, or one the arm would refuse.
     """
     if "ufw" in arms:
-        add_ufw(package, directory, arms["ufw"], render)
+        add_ufw(package, directory, arms["ufw"], render, ships)
     if "libvirt" in arms:
         add_libvirt(package, directory, arms["libvirt"], render_file)
     if "users" in arms:
