@@ -147,7 +147,7 @@ def test_a_failed_status_read_shows_its_reason_and_no_lock_gauges_is_flagged():
     }
     html = page_eval(f"queue({json.dumps(failed)})")
     assert "unavailable: land.sh --status: land.sh exited 1" in html
-    assert "in use" not in html
+    assert "in use" not in html and "no landings in flight" not in html
 
 
 def test_a_lagging_checkout_is_a_note_not_a_failure_or_an_empty_queue_is_flagged():
