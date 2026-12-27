@@ -174,9 +174,11 @@ title and the master CI read below.
   `hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_hold_and_master_ci_show_as_gauges_and_a_failed_read_says_so_is_flagged`).
 - **A read that fails** sets `landings_unavailable`, which the page shows in red, with
   `turn` null and no gauge, and leaves the rest of the panel up, because `cancel` reads the
-  panel for its PIDs
+  panel for its PIDs. No "no landings in flight" line shows, because the read cannot say
+  that the queue is empty
   (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_failed_status_read_is_named_and_leaves_the_runs_up_is_flagged`,
-  `hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_failed_status_read_shows_its_reason_and_no_lock_gauges_is_flagged`).
+  `hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_failed_status_read_shows_its_reason_and_no_lock_gauges_is_flagged`,
+  `hosts/components/deploy-ui/tests/test_deploy_ui_queue_properties.py::test_only_a_complete_read_says_no_landings_are_in_flight`).
   A record the verb cannot read is counted in `landings_unavailable`,
   and the other rows still show
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_an_unreadable_record_is_named_and_the_others_still_show_is_flagged`).

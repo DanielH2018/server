@@ -217,7 +217,7 @@ const track=(l,stages)=>{const at=stages.findIndex(s=>s.states.some(x=>x.state==
 // The rows come in the daemon's queue order: the turn's holder, the waiting in order, the rest.
 function queue(b){const q=b.landings;const run=pr=>b.runs.find(r=>r.kind==='land'&&r.pr===pr);
   const head=(b.landings_unavailable?`<p class="unavail">unavailable: ${esc(b.landings_unavailable)}</p>`:'')+(b.landings_lagging?`<p class="mute">${esc(b.landings_lagging)}</p>`:'')+pipeline(b);
-  if(!q.length)return head+(b.landings_lagging?'':'<p class="mute">no landings in flight</p>');
+  if(!q.length)return head+(b.landings_unavailable||b.landings_lagging?'':'<p class="mute">no landings in flight</p>');
   const keys=esc(JSON.stringify(q.map(l=>'pr:'+l.pr)));
   return head+`<div class="tabs end"><span class="mute">rows</span><button class="plain" onclick='setFolds(${keys},false)'>expand all</button><button class="plain" onclick='setFolds(${keys},true)'>minimize all</button></div><table><tr><th>PR</th><th>queue</th><th>state</th><th>in state</th><th></th></tr>`+q.map(l=>{const r=run(l.pr),mini=folded.has('pr:'+l.pr);
     const path=l.history.map(h=>h.label).join(' → ');
