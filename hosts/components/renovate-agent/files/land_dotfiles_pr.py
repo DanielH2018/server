@@ -114,29 +114,32 @@ def landing_lock(
         yield
 
 
-def _get(tools: AgentTools, path: str) -> dict:
-    rc, out = tools.run(["gh", "api", path])
-    try:
-        answer = json.loads(out) if rc == 0 else None
-    except json.JSONDecodeError:
-        answer = None
-    if not isinstance(answer, dict):
-        raise Refusal(f"cannot read {path.split('?')[0]} from GitHub")
-    return answer
+def _unreadable(path: str) -> Refusal:
+    return Refusal(f"cannot read {path.split('?')[0]} from GitHub")
 
 
 def _listing(tools: AgentTools, path: str) -> list[dict]:
+    """Every entry of the REST listing at `path`; raises Refusal when it cannot be read."""
     entries = read_api(tools, path)
     if entries is None:
-        raise Refusal(f"cannot read {path.split('?')[0]} from GitHub")
+        raise _unreadable(path)
     return entries
 
 
-def gate_problem(answer: dict) -> str:
-    """Why the check-runs `answer` does not show a passed gate; empty when it does."""
-    runs = answer.get("check_runs")
-    if not isinstance(runs, list):
-        return f"GitHub listed no {GATE} check"
+def _field(tools: AgentTools, path: str, key: str) -> list[dict]:
+    """The list of objects under `key` at `path`; raises Refusal when it cannot be read."""
+    rc, out = tools.run(["gh", "api", path])
+    try:
+        entries = json.loads(out)[key] if rc == 0 else None
+    except json.JSONDecodeError, KeyError, TypeError:
+        entries = None
+    if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+        raise _unreadable(path)
+    return entries
+
+
+def gate_problem(runs: list[dict]) -> str:
+    """Why the head's check runs do not show a passed gate; empty when they do."""
     verdict = ci_verdict(parse_check_runs(runs), {GATE})
     if verdict is CIVerdict.PASS:
         return ""
@@ -144,10 +147,9 @@ def gate_problem(answer: dict) -> str:
     return f"its {GATE} check {state}"
 
 
-def stale_files(answer: dict, files: list[dict]) -> list[str]:
-    """The PR's files that `BASE` changed since the branch was cut, by a head...base compare."""
-    moved = answer.get("files")
-    if not isinstance(moved, list) or len(moved) >= COMPARE_CAP:
+def stale_files(moved: list[dict], files: list[dict]) -> list[str]:
+    """The PR's `files` that are also in `moved`, what `BASE` changed since the branch was cut."""
+    if len(moved) >= COMPARE_CAP:
         raise Refusal(f"GitHub does not list everything {BASE} changed")
     changed = {f.get(key) for f in moved for key in ("filename", "previous_filename")}
     return sorted({str(f["filename"]) for f in files if f.get("filename") in changed})
@@ -184,7 +186,8 @@ def check(number: int, repo: str, checkout: str, server: str, tools: AgentTools)
     statuses = _listing(tools, f"{commit}/statuses?per_page=100")
     if not soak_passed(parse_commit_statuses(statuses)):
         raise Refusal(f"its head has no passed {SOAK_CONTEXT} status from Renovate")
-    runs = _get(tools, f"{commit}/check-runs?check_name={GATE}&per_page=100")
+    gate_runs = f"{commit}/check-runs?check_name={GATE}&per_page=100"
+    runs = _field(tools, gate_runs, "check_runs")
     if problem := gate_problem(runs):
         raise Refusal(problem)
     files = _listing(tools, f"repos/{repo}/pulls/{number}/files?per_page=100")
@@ -198,9 +201,8 @@ def check(number: int, repo: str, checkout: str, server: str, tools: AgentTools)
         reviews = _listing(tools, f"repos/{repo}/pulls/{number}/reviews?per_page=100")
         if not approved(reviews, head):
             raise Refusal(f"needs {APPROVER}'s approval: {why_approval(needs)}")
-    if stale := stale_files(
-        _get(tools, f"repos/{repo}/compare/{head}...{BASE}"), files
-    ):
+    moved = _field(tools, f"repos/{repo}/compare/{head}...{BASE}", "files")
+    if stale := stale_files(moved, files):
         then = (
             f"and a rebuild would void {APPROVER}'s approval"
             if needs
