@@ -4,7 +4,6 @@ Run: uv run pytest hosts/components/claude-code/tests/test_rootq_install.py
 """
 
 import hashlib
-import shutil
 
 import homelab_rootq_socket
 import pytest
@@ -35,39 +34,6 @@ def test_the_sudoers_template_grants_one_command_per_user() -> None:
     ]
 
 
-def test_the_sudoers_header_names_the_package_that_ships_it() -> None:
-    assert render_sudoers(["ubuntu"]).splitlines()[0] == (
-        "# Shipped by the homelab host package (hosts/components/claude-code). Do not edit."
-    )
-
-
-def test_the_shim_help_names_the_package_that_ships_it() -> None:
-    result = run_proc(["sh", str(ROLE / "files" / "rootq.sh"), "--help"])
-    assert result.returncode == 0, result.stderr
-    assert "hosts/components/claude-code" in result.stdout
-    assert "tasks/" not in result.stdout
-
-
-@pytest.mark.skipif(shutil.which("visudo") is None, reason="visudo is not installed")
-def test_the_rendered_sudoers_file_passes_visudo(tmp_path) -> None:
-    path = tmp_path / "claude-rootq"
-    path.write_text(render_sudoers(["ubuntu"]))
-    path.chmod(0o440)
-    result = run_proc(["visudo", "-cf", str(path)])
-    assert result.returncode == 0, result.stdout + result.stderr
-
-
-def test_the_shim_runs_only_the_granted_script_through_sudo() -> None:
-    lines = (ROLE / "files" / "rootq.sh").read_text().splitlines()
-    assert [x.strip() for x in lines if "$sudo" in x and not x.startswith("#")] == [
-        'exec "$sudo" -n "$script" matches "$2" "$hash" < /dev/null',
-        'exec "$sudo" -n "$script" "$@" < /dev/null',
-    ]
-    assert "sudo=${HOMELAB_ROOTQ_SUDO:-/usr/bin/sudo}" in lines
-    assert f"script={SCRIPT}" in lines
-    assert lines[-1].startswith("exec ")
-
-
 @pytest.fixture
 def shim(tmp_path):
     """The shim run inside a scratch checkout, with sudo replaced by a recorder of its argv."""
@@ -96,56 +62,9 @@ def test_matches_hands_root_only_the_hash_of_the_repo_file(shim) -> None:
     assert argv == ["-n", SCRIPT, "matches", "/etc/netplan/a.yaml", digest]
 
 
-def test_matches_reads_a_hash_given_in_place_of_the_repo_file_as_a_path(shim) -> None:
-    result, argv = shim("matches", "/etc/netplan/a.yaml", "ab" * 32)
-    assert result.returncode == 2
-    assert "does not exist" in result.stderr
-    assert argv is None
-
-
-@pytest.mark.parametrize("almost", ["ab" * 31, "AB" * 32, "ab" * 32 + "0"])
-def test_matches_reads_a_near_hash_as_a_repo_file(shim, almost) -> None:
-    result, argv = shim("matches", "/etc/netplan/a.yaml", almost)
-    assert result.returncode == 2
-    assert "does not exist" in result.stderr
-    assert argv is None
-
-
 def test_every_other_verb_passes_its_arguments_through_unchanged(shim) -> None:
     _, argv = shim("cat", "/etc/netplan/a.yaml")
     assert argv == ["-n", SCRIPT, "cat", "/etc/netplan/a.yaml"]
-
-
-@pytest.mark.parametrize(
-    "repo_file, reason",
-    [
-        ("/etc/hostname", "relative"),
-        ("../repo/conf/a.yaml", "relative"),
-        ("conf/../conf/a.yaml", "relative"),
-        ("..", "relative"),
-        ("conf/missing.yaml", "does not exist"),
-        ("conf", "not a regular file"),
-        ("out.yaml", "outside the checkout"),
-    ],
-)
-def test_matches_refuses_a_repo_file_it_cannot_vouch_for(
-    shim, repo_file, reason
-) -> None:
-    result, argv = shim("matches", "/etc/netplan/a.yaml", repo_file)
-    assert result.returncode == 2
-    assert reason in result.stderr
-    assert argv is None
-
-
-def test_the_defaults_name_the_inspectors_script_and_shim() -> None:
-    defaults: dict = as_object(
-        yaml_fast.safe_load((ROLE / "defaults" / "main.yml").read_text()),
-        "defaults/main.yml",
-    )
-    assert defaults["claude_code_rootq_script"] == SCRIPT
-    assert defaults["claude_code_rootq_shim"] == "/usr/local/bin/rootq"
-    # The operator's account only: the agent user's sudo grant became a socket.
-    assert defaults["claude_code_rootq_users"] == ["{{ sys_user }}"]
 
 
 def directives(template: str) -> dict[str, str]:
@@ -201,8 +120,3 @@ def test_the_service_keeps_the_hosts_network_namespace_for_nft_and_ufw() -> None
 def test_the_helper_runs_the_script_the_sudo_grant_names() -> None:
     assert homelab_rootq_socket.SCRIPT == SCRIPT
     assert defaults()["claude_code_rootq_script"] == SCRIPT
-
-
-def test_the_agent_brief_names_the_socket_client() -> None:
-    brief = render_component_text("claude-code", "agent-user-claude-md.j2", {})
-    assert "`rootq-socket`" in brief

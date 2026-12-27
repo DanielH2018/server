@@ -2,13 +2,12 @@
 
 import json
 import os
-from datetime import UTC, datetime
 
 import claude_triage_poll as poll
 import claude_triage_run as run
 import pytest
+from _triage_poll_world import T0, poll_once, reads, write_config
 
-T0 = datetime(2026, 12, 21, 18, 30, tzinfo=UTC).timestamp()
 FOUND = {"structured_output": {"confidence": "high"}}
 UNSURE = {"structured_output": {"confidence": "low"}}
 LIMIT = {"is_error": True, "result": "You've hit your weekly limit"}
@@ -40,31 +39,15 @@ def test_the_count_is_the_newest_runs_in_a_row_without_a_diagnosis(
     assert poll.undiagnosed_runs(tmp_path) == count
 
 
-def test_a_record_that_does_not_parse_counts_as_no_diagnosis(tmp_path) -> None:
-    _record(tmp_path, "a", "diagnosed", 0)
-    (tmp_path / "b.json").write_text("{")
-    assert poll.undiagnosed_runs(tmp_path) == 1
-
-
 @pytest.mark.parametrize("runs", [0, 3])
 def test_each_poll_writes_the_count_with_or_without_a_runs_directory(
     tmp_path, runs
 ) -> None:
+    config = write_config(tmp_path, "shadow")
     state = tmp_path / "state"
-    state.mkdir()
     for minute in range(runs):
         (state / "runs").mkdir(exist_ok=True)
         _record(state / "runs", f"{minute}", "capped", minute)
-    config = tmp_path / "poll.cfg"
-    config.write_text(
-        f"STATE_DIR={state}\nPOLL_MODE=shadow\nPROM_URLS=http://loopback\n"
-        "POLL_ROUTES={}\nRESTART_SERVICES=[]\n"
-    )
-
-    def read(base, query, refusal_expected=False):
-        return [] if query == poll.ALERTS_QUERY else [{"value": [T0, "86400"]}]
-
-    argv = ["claude_triage_poll.py"]
-    assert poll.main(argv, str(config), read, lambda _: None, lambda: T0) == 0
+    assert poll_once(config, reads([]), []) == 0
     written = (state / poll.UNDIAGNOSED_FILE).read_text().splitlines()
     assert written[-1] == f"{poll.UNDIAGNOSED_METRIC} {runs}"

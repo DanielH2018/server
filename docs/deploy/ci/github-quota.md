@@ -139,7 +139,7 @@ on disk because a spike is investigated after the hour it happened in, and both 
 Sunday. The ledger keeps each window for 8 days. A ledger drops its old windows only when it is
 written again, so `systemd-tmpfiles-clean` removes a file that nothing has written for those 8
 days. The age counts only the modification time, because `gh-quota status` opens every file and so
-refreshes its access time (`hosts/components/gh-quota/tests/test_gh_quota_tmpfiles.py`).
+refreshes its access time (`hosts/components/gh-quota/tmpfiles.d/homelab-gh-quota.conf`).
 
 **The identity** is a fingerprint of the token `gh` uses for the call: `GH_TOKEN` or
 `GITHUB_TOKEN` when the caller sets one, and otherwise what `gh auth token` prints in the caller's

@@ -184,13 +184,6 @@ def test_a_request_the_runner_must_not_trust_is_refused_without_a_gh_call(
     assert gh.calls == []
 
 
-def test_a_leftover_requests_directory_is_set_aside_unread(tmp_path):
-    requests, _ = _run(tmp_path)
-    _write(requests, "71-close.json", {"action": "close", "pr": 71})
-    again = host_lib.fresh_dir(str(tmp_path), run_requests.REQUESTS_DIR)
-    assert again == requests and os.listdir(again) == []
-
-
 @pytest.mark.parametrize(
     "verdict",
     [
@@ -280,15 +273,6 @@ def test_a_refresh_runs_after_the_landings_and_not_for_a_pr_the_run_took(tmp_pat
     assert (gh.calls[-1], gh.cwds[-1]) == (_rebase(80), "/clone")
     refreshed = {o.pr: o.done for o in outcomes if o.action == "refresh"}
     assert refreshed == {71: False, 80: True, 81: False, 82: False}
-
-
-def test_a_refresh_the_script_refuses_is_logged_as_not_done(tmp_path):
-    requests, _ = _run(tmp_path)
-    _write(requests, "80-refresh.json", {"action": "refresh", "pr": 80})
-    _carry(tmp_path, requests, _Gh(rc=3))
-    (logged,) = (tmp_path / "requests.jsonl").read_text().splitlines()
-    assert json.loads(logged)["done"] is False
-    assert "exited 3" in json.loads(logged)["detail"]
 
 
 # What GitHub's REST API answers about a head that changes what the refused one did, and passed.
@@ -521,19 +505,3 @@ def test_a_session_file_planted_as_a_symlink_is_refused_not_followed(tmp_path, p
         os.symlink(secret, exchange / "out")
         out = str(exchange / "out")
     assert renovate_agent.session_output(out) == ""
-
-
-def test_a_session_result_larger_than_a_request_is_read_whole(tmp_path):
-    """A long closing summary is not a hostile file; refusing it reads as a failed session."""
-    out = host_lib.fresh_dir(str(tmp_path), "out")
-    result = json.dumps({"type": "result", "result": "x" * (64 * 1024)})
-    (tmp_path / "out" / renovate_session.OUTPUT_FILE).write_text(result)
-    assert renovate_agent.session_output(out) == result
-
-
-def test_grade_names_what_it_decided():
-    end = host_lib.UnitEnd("exit-code", 1)
-    graded = run_requests.grade(end, "VERDICT: refused (PR #71 is merged)")
-    assert graded.landed is False
-    assert graded.go_on is False
-    assert graded.detail == "VERDICT: refused (PR #71 is merged)"

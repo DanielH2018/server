@@ -236,7 +236,8 @@ under `/etc/systemd/system` that no package installs: the k3s installer's `k3s.s
 `k3s-agent.service` with their `.env` files, and snapd's per-revision mount units. A file
 `ROLE_WRITTEN` matches is passed over while no package owns it, and is judged like any packaged
 file once one does. `hosts/tests/host_checks/test_aide_check_role_written.py` fails when the list
-omits one of those installer files, or when it matches a unit nothing on the hosts writes there.
+omits one of those installer files, and `test_aide_check_classify.py` in the same directory fails
+when it passes over a unit that no package owns and the list omits.
 
 **Account files.** A change to `passwd`, `group`, `shadow` or `gshadow` is explained when every line
 that differs from the script's copy in `/var/lib/aide/accounts` belongs to a user the host

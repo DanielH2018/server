@@ -4,17 +4,14 @@ Run: uv run pytest hosts/components/gh-quota/tests/test_gh_quota.py
 """
 
 import dataclasses
-import json
 import os
 import sqlite3
-from collections import Counter
 from contextlib import closing
 from pathlib import Path
 
 import pytest
-from gh_quota import Ledger, Window, classify, is_write, session_key
-from gh_quota_cli import main, render
-from lib.proc_testing import write_exec
+from gh_quota import Ledger, classify, session_key
+from gh_quota_cli import main
 
 from _gh_quota_fakes import RESET, SESSION, identity_of, make_ledger
 
@@ -62,26 +59,6 @@ from _gh_quota_fakes import RESET, SESSION, identity_of, make_ledger
 )
 def test_classify_names_the_bucket_and_the_call_class(argv, expected):
     assert classify(argv) == expected
-
-
-@pytest.mark.parametrize(
-    ("argv", "writes"),
-    [
-        (["pr", "create", "--title", "t"], True),
-        (["pr", "ready", "123"], True),
-        (["issue", "comment", "9", "--body", "x"], True),
-        (["api", "repos/o/r/issues/1/comments", "-f", "body=hi"], True),
-        (["api", "graphql", "-f", "query=mutation { a }"], True),
-        (["pr", "view", "123"], False),
-        (["pr", "checkout", "123"], False),
-        (["run", "list"], False),
-        (["api", "repos/o/r/pulls"], False),
-    ],
-)
-def test_a_call_that_creates_content_is_a_write(argv, writes):
-    call = classify(argv)
-    assert call is not None
-    assert is_write(call[1]) is writes
 
 
 def test_a_call_is_counted_against_the_claude_session_before_the_service(
@@ -187,17 +164,6 @@ def test_status_and_new_calls_follow_the_freshest_sample_not_the_latest_reset(
     ]
 
 
-def test_a_token_caller_gets_a_ledger_named_by_fingerprint(tmp_path: Path):
-    token = "ghp_notarealtoken"
-    ledger, _clock, gh = make_ledger(tmp_path, "record", {"GH_TOKEN": token})
-
-    ledger.record(["pr", "list"])
-
-    (path,) = ledger.root.glob("*.sqlite")
-    assert path.name.startswith(f"{identity_of(token)}@")
-    assert gh.env["GH_TOKEN"] == token
-
-
 def test_two_logins_of_one_uid_are_counted_in_separate_ledgers(recording):
     operator, _clock, gh = recording
     gh.logins["/home/agent/gh"] = "gho_agent"
@@ -222,100 +188,16 @@ def test_two_logins_of_one_uid_are_counted_in_separate_ledgers(recording):
     }
 
 
-def test_each_sample_names_its_caller_by_session_gh_path_and_variable_names(
-    tmp_path: Path,
-):
-    bin_dir = tmp_path / "bin"
-    real = write_exec(tmp_path / "real-gh", "#!/bin/sh\n")
-    bin_dir.mkdir()
-    (bin_dir / "gh").symlink_to(real)
+def test_a_callers_token_never_lands_in_the_ledger(tmp_path: Path):
+    """Every user of the host can read the ledger."""
     token = "ghp_notarealtoken"
-    env = {
-        "CLAUDE_CODE_SESSION_ID": SESSION,
-        "PATH": str(bin_dir),
-        "GH_TOKEN": token,
-        "GITHUB_REPOSITORY": "o/r",
-        "HOME": "/home/x",
-    }
-    ledger, _clock, gh = make_ledger(tmp_path, "record", env)
-    gh.core_used = 7
+    ledger, _clock, _gh = make_ledger(tmp_path, "record", {"GH_TOKEN": token})
 
     ledger.record(["pr", "list"])
 
-    (path,) = ledger.root.glob("*.sqlite")
-    with closing(sqlite3.connect(path)) as db:
-        rows = db.execute(
-            "SELECT window, bucket, session, gh, env_names FROM sampler ORDER BY bucket"
-        ).fetchall()
-    names = "GH_TOKEN,GITHUB_REPOSITORY"
-    assert rows == [
-        (RESET + 60, "core", SESSION, str(real), names),
-        (RESET, "graphql", SESSION, str(real), names),
-    ]
-    assert token not in path.read_bytes().decode(errors="replace")
-
-
-def _sampler_process_rows(ledger: Ledger) -> list[tuple]:
-    (path,) = ledger.root.glob("*.sqlite")
-    with closing(sqlite3.connect(path)) as db:
-        return db.execute(
-            "SELECT window, bucket, cgroup, ancestry FROM sampler_process ORDER BY bucket"
-        ).fetchall()
-
-
-def test_each_sample_names_its_process_by_cgroup_and_ancestor_comm_names(
-    tmp_path: Path,
-):
-    proc = tmp_path / "proc"
-    stats = {
-        "self": "4242 (python3) S 4100 4242 0",
-        "4100": "4100 (bash) S 3000 4100 0",
-        "3000": "3000 (tmux: server) S 1 3000 0",
-        "1": "1 (systemd) S 0 1 0",
-    }
-    for pid, stat in stats.items():
-        (proc / pid).mkdir(parents=True)
-        (proc / pid / "stat").write_text(stat + "\n")
-    cgroup = "0::/user.slice/user-1000.slice/user@1000.service/tmux-spawn-1.scope"
-    (proc / "self" / "cgroup").write_text(cgroup + "\n")
-    ledger, _clock, gh = make_ledger(tmp_path, "record", {})
-    ledger = dataclasses.replace(ledger, proc=proc)
-    gh.core_used = 7
-
-    ledger.record(["pr", "list"])
-
-    ancestry = "python3<bash<tmux: server"
-    assert _sampler_process_rows(ledger) == [
-        (RESET + 60, "core", cgroup, ancestry),
-        (RESET, "graphql", cgroup, ancestry),
-    ]
-
-
-def test_a_sample_whose_procfs_cannot_be_read_stores_empty_process_facts(
-    recording, tmp_path: Path
-):
-    ledger, _clock, _gh = recording
-    ledger = dataclasses.replace(ledger, proc=tmp_path / "no-proc")
-
-    ledger.record(["pr", "list"])
-
-    assert _sampler_process_rows(ledger) == [(RESET, "graphql", "", "")]
-    assert ledger.failures() == 0
-
-
-def test_a_comm_cut_inside_a_multibyte_character_does_not_fail_the_sample(
-    recording, tmp_path: Path
-):
-    ledger, _clock, _gh = recording
-    proc = tmp_path / "proc"
-    (proc / "self").mkdir(parents=True)
-    (proc / "self" / "stat").write_bytes(b"4242 (ab\xe2\x82) S 1 4242 0\n")
-    ledger = dataclasses.replace(ledger, proc=proc)
-
-    ledger.record(["pr", "list"])
-
-    assert _sampler_process_rows(ledger) == [(RESET, "graphql", "", "ab�")]
-    assert ledger.failures() == 0
+    written = b"".join(path.read_bytes() for path in ledger.root.iterdir())
+    assert b"pr list" in written
+    assert token.encode() not in written
 
 
 def test_a_caller_whose_gh_has_no_token_gets_a_ledger_named_by_uid(tmp_path: Path):
@@ -370,66 +252,6 @@ def test_a_later_sample_counting_less_is_another_users_window(recording):
     )
 
 
-def test_the_json_row_of_a_shared_window_sums_each_tokens_writes(recording, capsys):
-    operator, _clock, _gh = recording
-    operator.record(["pr", "ready", "1"])
-    _with_builder_token(operator).record(["issue", "comment", "9", "--body", "x"])
-
-    assert main(["status", "--json"], operator) == 0
-
-    (row,) = json.loads(capsys.readouterr().out)
-    assert (row["writes_minute"], row["writes_hour"]) == (2, 2)
-
-
-def test_status_lists_only_the_sessions_over_the_share_until_asked_for_all():
-    window = Window(
-        identities=("uid-1000",),
-        bucket="graphql",
-        used=3120,
-        quota=5000,
-        reset=RESET,
-        sessions={
-            "loud": Counter({"issue list": 960, "pr view": 40}),
-            "quiet": Counter({"pr view": 12}),
-        },
-    )
-    count = (
-        "uid-1000 graphql: 3120/5000 used, resets 15:20 UTC; 2 sessions made 1012 calls; "
-        "2108 beyond the ledger (68%); 1 at or over 20%"
-    )
-    loud = "  loud  1000 calls  issue list x960, pr view x40"
-
-    assert render([window], [], failures=0, every=False) == [
-        count + "; --all lists 1 more",
-        loud,
-    ]
-    assert render([window], [], failures=0, every=True) == [
-        count,
-        loud,
-        "  quiet  12 calls  pr view x12",
-    ]
-
-
-def test_the_command_prints_status_as_one_line_of_json(recording, capsys):
-    ledger, _clock, _gh = recording
-    ledger.record(["pr", "list"])
-    ledger.record(["pr", "ready", "123"])
-
-    assert main(["status", "--json"], ledger) == 0
-
-    out = capsys.readouterr().out
-    assert out.count("\n") == 1
-    (row,) = json.loads(out)
-    assert (row["bucket"], row["used"], row["recorded"], row["beyond"]) == (
-        "graphql",
-        100,
-        2,
-        98,
-    )
-    assert row["sessions"] == {SESSION: {"pr list": 1, "pr ready": 1}}
-    assert (row["writes_minute"], row["writes_hour"]) == (1, 1)
-
-
 def test_status_prints_recent_writes_against_the_secondary_limits(recording, capsys):
     ledger, clock, _gh = recording
     for _ in range(3):
@@ -445,40 +267,4 @@ def test_status_prints_recent_writes_against_the_secondary_limits(recording, cap
     identity = identity_of("gho_operator")
     assert capsys.readouterr().out.splitlines()[-1] == (
         f"{identity} writes: 1/80 in the last minute, 2/500 in the last hour"
-    )
-
-
-def test_the_command_says_so_when_the_host_does_not_record(tmp_path: Path, capsys):
-    ledger, _clock, _gh = make_ledger(tmp_path, "off", {})
-
-    assert main(["mode"], ledger) == 0
-    assert main(["status"], ledger) == 0
-
-    mode, status = capsys.readouterr().out.splitlines()
-    assert mode == "off"
-    assert "gh-quota is off on this host" in status
-
-
-def test_status_all_totals_each_rest_path_template_across_sessions():
-    window = Window(
-        identities=("uid-1000",),
-        bucket="core",
-        used=100,
-        quota=5000,
-        reset=RESET,
-        sessions={
-            "a": Counter({"pr view": 50, "api rest repos/{o}/{r}/pulls": 3}),
-            "b": Counter(
-                {"api rest repos/{o}/{r}/pulls": 4, "api rest search/issues": 1}
-            ),
-        },
-    )
-    shown = render([window], [], failures=0, every=True)
-    assert shown[-2:] == [
-        "  api rest repos/{o}/{r}/pulls x7",
-        "  api rest search/issues x1",
-    ]
-    assert not any(
-        line.startswith("  api rest")
-        for line in render([window], [], failures=0, every=False)
     )

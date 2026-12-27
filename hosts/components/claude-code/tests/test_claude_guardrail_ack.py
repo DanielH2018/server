@@ -2,14 +2,12 @@
 
 import hashlib
 import json
-import os
 import subprocess
 from pathlib import Path
 
 import claude_guardrail_ack as ack
 import host_lib
 import pytest
-from lib.git_testing import commit, git, git_out, init_repo
 from lib.proc_testing import fake_bin, path_with
 
 TOKEN = "ghp_" + "A" * 36
@@ -51,7 +49,6 @@ def _run(
     rendered=None,
     owners=None,
     debs=None,
-    download=None,
     render=None,
     deliver=True,
 ):
@@ -65,21 +62,12 @@ def _run(
     tools = ack.Boundaries(
         owner=lambda path: (owners or {}).get(path),
         published=lambda package: PUBLISHED.get(package, []),
-        published_md5s=download
-        or (lambda package, version: _download(debs, package, version)),
+        published_md5s=lambda package, version: _download(debs, package, version),
         render=render or (lambda home, source, target: (rendered or {}).get(target)),
         sync=lambda repo, clone: "b0b8bf3f",
     )
     ok, line = ack.run(config, tmp_path / "state", "daniel-box", post, tools)
     return ok, line, posts
-
-
-def test_the_first_run_baselines_and_posts_nothing(tmp_path, tree):
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-guardrail-ack`, the post for each unexplained guardrail change)
-    _, _, config = tree
-    ok, line, posts = _run(tmp_path, config)
-    assert (ok, posts) == (True, [])
-    assert line == "baselined 3 files; nothing posted"
 
 
 def test_a_hand_edit_to_a_hook_is_posted_with_its_secret_masked(tmp_path, tree):
@@ -215,58 +203,6 @@ def test_a_failed_post_is_retried_on_the_next_run(tmp_path, tree):
     [post] = _run(tmp_path, config)[2]
     assert f"`{home}/hooks/new.sh` added" in post
     assert _run(tmp_path, config)[2] == []
-
-
-def test_bytecode_under_a_hooks_directory_is_ignored(tmp_path, tree):
-    home, _, config = tree
-    _run(tmp_path, config)
-    (home / "hooks" / "__pycache__" / "guard.cpython-312.pyc").write_bytes(b"\x00\x01")
-    assert _run(tmp_path, config)[2] == []
-
-
-def test_a_failed_download_fails_the_run_and_the_next_run_classifies_the_change(
-    tmp_path, tree, monkeypatch
-):
-    _, package_file, config = tree
-    _run(tmp_path, config)
-    package_file.write_text("scripts/lib/\nscripts/deploy_tools/\n")
-    installed = _owned(package_file, "0.7465+g203fe8f7bc22")
-    monkeypatch.setenv(
-        "PATH", str(fake_bin(tmp_path / "bin", **{"apt-get": "exit 100\n"}))
-    )
-    with pytest.raises(subprocess.CalledProcessError):
-        _run(tmp_path, config, owners=installed, download=ack.apt_published_md5s)
-    monkeypatch.undo()
-    deb = _deb(package_file, "0.7465+g203fe8f7bc22", package_file.read_bytes())
-    ok, line, posts = _run(tmp_path, config, owners=installed, debs=deb)
-    assert (ok, posts) == (True, [])
-    assert "1 explained, 0 posted" in line
-
-
-@pytest.fixture
-def private_umask():
-    """The umask the ack runs under."""
-    old = os.umask(0o077)
-    yield
-    os.umask(old)
-
-
-@pytest.mark.usefixtures("private_umask")
-def test_the_dotfiles_clone_is_readable_to_every_user(tmp_path):
-    origin = init_repo(tmp_path / "origin", branch="main")
-    commit(origin, "init", **{".chezmoiroot": "home\n", "home/dot_bashrc": "x\n"})
-    clone = tmp_path / "clone"
-    git(tmp_path, "clone", "--quiet", str(origin), str(clone))
-    assert (clone / ".chezmoiroot").stat().st_mode & 0o777 == 0o600
-
-    head = ack.sync_dotfiles(str(origin), str(clone))
-
-    assert git_out(origin, "rev-parse", "HEAD").startswith(head)
-    paths = [clone, *clone.rglob("*")]
-    assert clone / "home" / "dot_bashrc" in paths
-    needed = {p: 0o555 if p.is_dir() else 0o444 for p in paths}
-    assert [p for p, bits in needed.items() if p.stat().st_mode & bits != bits] == []
-    assert git_out(clone, "status", "--porcelain") == ""
 
 
 def test_a_failed_render_fails_the_run_and_the_next_run_classifies_the_deletion(

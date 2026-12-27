@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
 """Shared transport fixtures for the Longhorn backup-health reader's subprocess tests.
 
-Not a test module — a helper the reader and grace-cron suites import. It holds the paths to the
-reader and to the shared host_lib, the full required-env builder, and the three stub `kubectl`
-scripts the subprocess tests run the reader against. They live here rather than in either suite
-because both suites need them and pytest names test modules by basename repo-wide (there are no
-`__init__.py` files), so one suite cannot import the other.
-
-Consumers: `test_longhorn_backup_health_reader.py`, `test_longhorn_backup_grace_cron.py`.
+Not a test module. It holds the paths to the reader and to the shared host_lib, the full
+required-env builder, the two stub `kubectl` scripts and `run_reader`, which runs the reader
+against one of them.
 """
 
 import json
@@ -357,20 +353,24 @@ sys.stdout.write(body)
     return write_exec(stub, script)
 
 
-def _run_reader_against(stub, tmp_path, **env_overrides):
-    """Run the reader against `stub` on an otherwise-green fixture, returning the finished proc.
+def run_reader(
+    tmp_path: Path, stub: Path | None = None, now: float = NOW, **env_overrides: str
+) -> str:
+    """Run the reader through main(now=...) and return its stdout.
 
-    The reader runs with main(now=NOW), so the drill stamp `_reader_env` sets and the snapshot
-    stamp the caller baked into `stub` are both judged against NOW.
+    `stub` defaults to the green-path kubectl with a one-minute-old backup of each volume, so a
+    test names only the knob it turns.
     """
-    env = _reader_env(tmp_path, LONGHORN_BACKUP_KUBECTL=str(stub), **env_overrides)
-    return subprocess.run(
-        reader_argv(now=NOW),
+    stub = stub or _green_path_stub_kubectl(tmp_path, _rfc3339(NOW - 60))
+    proc = subprocess.run(
+        reader_argv(now=now),
         capture_output=True,
         text=True,
-        env=env,
+        env=_reader_env(tmp_path, LONGHORN_BACKUP_KUBECTL=str(stub), **env_overrides),
         timeout=30,
     )
+    assert proc.returncode == 0, proc.stderr
+    return proc.stdout
 
 
 def verdict(stdout: str) -> str:

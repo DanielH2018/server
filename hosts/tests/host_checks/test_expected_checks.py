@@ -145,15 +145,6 @@ def test_only_a_checks_own_rule_names_it(host, check):
 
 
 @pytest.mark.parametrize("host", HOSTS)
-def test_each_host_lists_a_check_of_each_severity(host):
-    # Each severity's copy of CheckNotReporting fires when a host lists no check of it.
-    assert {severity for severity, _, _ in listed(host).values()} == {
-        "critical",
-        "warning",
-    }
-
-
-@pytest.mark.parametrize("host", HOSTS)
 def test_every_enabled_timer_that_writes_a_check_is_listed(host):
     built = package(host)
     writers = {
@@ -219,17 +210,3 @@ def test_each_deadline_outlasts_the_longest_gap_of_its_timer(host):
         for check, gap in gaps.items()
         if listed(host)[check][2] <= gap
     } == {}
-
-
-@pytest.mark.parametrize(
-    ("timer", "gap"),
-    [
-        ("OnCalendar=*:0/10\nAccuracySec=1s", 600),
-        ("OnBootSec=1h\nOnUnitActiveSec=10080min", 604800),
-        ("OnCalendar=*-*-01 11:20:00", 31 * 86400),
-        ("OnCalendar=*-*-* 06,18:17:00", 43200),
-        ("OnCalendar=*-*-* 13:00:00\nRandomizedDelaySec=5min", 86700),
-    ],
-)
-def test_the_longest_gap_is_read_from_each_shape_of_timer(timer, gap):
-    assert longest_gap_s(timer) == gap

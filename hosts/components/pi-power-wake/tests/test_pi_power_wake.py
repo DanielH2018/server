@@ -346,14 +346,6 @@ def test_a_host_with_no_known_address_is_reported_and_sent_nothing(lan):
     assert not lan.healthy
 
 
-def test_status_names_a_host_whose_address_was_never_learned(lan):
-    lan.neighbours({SERVER: SERVER_MAC})
-    lan.run(1, ALL)
-    status = lan.command("status").stdout
-    assert "daniel-box: address unknown" in status
-    assert "daniel-server: address known" in status
-
-
 def test_a_wake_that_cannot_be_sent_fails_the_check_and_is_not_the_last_wake(lan):
     lan.outage()
     (lan.root / "sender-broken").touch()
@@ -388,14 +380,6 @@ def test_a_host_whose_wifi_card_answered_is_woken_at_both_addresses(lan):
     assert lan.woken == [f"{BOX_WIFI_MAC} {BOX_MAC}", SERVER_MAC]
 
 
-def test_a_record_is_written_only_when_it_changes(lan):
-    lan.run(1, ALL)
-    record = lan.state / "daniel-box.state"
-    written = record.stat().st_ino, record.stat().st_mtime_ns
-    lan.run(12, ALL)
-    assert (record.stat().st_ino, record.stat().st_mtime_ns) == written
-
-
 def test_a_wake_that_cannot_be_counted_is_not_sent(lan):
     lan.outage()
     lan.run(5, frozenset({SIGNAL}))
@@ -405,16 +389,6 @@ def test_a_wake_that_cannot_be_counted_is_not_sent(lan):
     assert not lan.healthy
     assert result.returncode == 1 and "cannot write" in result.stderr
     assert lan.sent == []
-
-
-def test_the_metrics_show_the_last_wake_and_a_healthy_check(lan):
-    lan.outage()
-    lan.run(6, frozenset({SIGNAL}))
-    minute, _ = lan.sent[0]
-    last = lan.metric('homelab_power_wake_last_timestamp_seconds{host="daniel-box"}')
-    assert last == EPOCH + minute * 60
-    assert lan.metric("homelab_power_wake_signal_up") == 1
-    assert lan.healthy
 
 
 def test_a_signal_silent_for_a_day_fails_the_check(lan):

@@ -9,8 +9,7 @@ rules for editing it.
 
 The lock panel reads the git-tree lock only; the turn's locks are the *Landing queue*'s. The
 unit passes its path in as
-`DEPLOY_UI_TREE_LOCK`, and the panel lists no other lock file
-(`hosts/components/deploy-ui/tests/test_deploy_ui_app.py::test_inflight_ignores_other_lock_files_in_the_tree_locks_directory_is_flagged`).
+`DEPLOY_UI_TREE_LOCK`, and the panel lists no other lock file.
 A missing file leaves `locks_watched` empty, which the page renders as its own state rather
 than `free` (`hosts/components/deploy-ui/tests/test_deploy_ui_app.py::test_inflight_with_no_lock_files_says_so_is_flagged`).
 
@@ -28,7 +27,7 @@ descriptor, so the holder comes from `fuser` and only the waiter from `/proc/loc
 row (`hosts/components/deploy-ui/tests/test_deploy_ui_reads.py::test_runs_fold_each_family_to_its_root_is_clean`).
 A holder that is not a landing, such as `homelab-checkout-sync` on the tree lock, is a `lock`
 row rather than nothing (`hosts/components/deploy-ui/tests/test_deploy_ui_reads.py::test_runs_bare_lock_holder_is_a_row_is_clean`).
-A `grep` for a run is not a run (`hosts/components/deploy-ui/tests/test_deploy_ui_reads.py::test_runs_ignore_grep_shells_is_flagged`).
+A `grep` for a run is not a run (`hosts/components/deploy-ui/tests/test_deploy_ui_reads.py::test_runs_fold_each_family_to_its_root_is_clean`).
 Neither is the daemon's own `land.sh --status` read, which lands nothing
 (`hosts/components/deploy-ui/tests/test_deploy_ui_reads.py::test_runs_ignore_the_daemons_own_status_read_is_flagged`). `fuser` lists only processes whose `/proc/<pid>/fd` this
 user can read; every landing here runs as `{{ sys_user }}`, the daemon's own user.
@@ -38,12 +37,10 @@ A landing row carries its PR's title. A landing merges its PR mid-run, which dro
 daemon's life (`hosts/components/deploy-ui/tests/test_deploy_ui_app.py::test_inflight_landing_carries_its_pr_title_once_fetched_is_clean`).
 A failed lookup leaves the title blank and is retried on the next poll; it
 never makes the lock panel unavailable (`hosts/components/deploy-ui/tests/test_deploy_ui_app.py::test_inflight_title_lookup_failure_leaves_panel_up_is_flagged`).
-The page links each PR number to its GitHub page (`hosts/components/deploy-ui/tests/test_deploy_ui_app.py::test_page_links_pr_numbers_to_github_is_clean`).
+The page links each PR number to its GitHub page.
 
-The *process* column names the script a row runs, not its interpreter, so
-`uv run python scripts/deploy_tools/land.py --pr 1` reads `land.py`. The full command line is
-the label's hover text, and the log shows as its file name
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_process_names_the_script_not_its_interpreter_is_clean`).
+The *process* column names the script a row runs, not its interpreter, and its hover text is the
+full command line.
 
 The queue table draws a landing's `log` and `cancel` on its own row, from the `land` row
 with its PR number
@@ -51,10 +48,9 @@ with its PR number
 The process table therefore repeats the queue, and the page folds it under *Locks and
 processes*. It opens by itself for a row the queue lacks: a held lock, a missing lock file, a
 process that is no landing, or a landing with no queue row, which is every landing while the
-status read fails
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_process_table_opens_only_for_a_row_the_queue_lacks_is_flagged`).
+status read fails.
 
-Only a `land` row is cancellable (`hosts/components/deploy-ui/tests/test_deploy_ui_app.py::test_cancel_lock_row_is_flagged`).
+Only a `land` row is cancellable (`hosts/components/deploy-ui/tests/test_deploy_ui_app.py::test_cancel_terminates_only_a_listed_landing_is_flagged`).
 
 The daemon runs outside the venv. The unit renders `DEPLOY_UI_TREE_LOCK` from
 `hosts/vars.yml:server_git_tree_lock`.
@@ -74,13 +70,11 @@ only reads, and off the turn host it refuses rather than print an empty queue
 
 `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_states.py:StatusReader` runs the verb in the primary checkout
 and caches one read for `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_states.py:CACHE_S`, 5 s, so the in-flight panel, the Changes table and
-the landing viewer share it
-(`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_one_status_read_answers_every_panel_within_its_cache_is_clean`).
+the landing viewer share it.
 On daniel-box the verb takes 0.22 to 0.35 s, nearly all of it spent importing land.py's
 modules.
 The read carries each state's `since`, and the daemon counts the time in a state from its own
-clock, so a cached read does not stop the page's counters
-(`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_cached_read_still_counts_each_landings_time_in_state_is_clean`).
+clock, so a cached read does not stop the page's counters.
 `/api/inflight` carries the read as `landings`, `turn`, `ended_prs` and `stages`. The page renders
 the table from the in-flight poll, so it adds no request. Its GitHub calls are the cached PR
 title and the master CI read below.
@@ -89,8 +83,7 @@ title and the master CI read below.
   the time in that state, the states it passed through, and its progress (`done`/`total`
   `what`).
   A landing in `yielded` also shows the record's `reason`, what it gave the turn back to wait
-  for, such as the seconds to a quota's reset
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_stepped_out_landing_shows_what_it_waits_for_in_its_row_and_card_is_clean`).
+  for, such as the seconds to a quota's reset.
   The *Changes* row and `probe.py landing` name it too. A record without the field
   reads as no reason.
   `LABELS` holds a label for every member of
@@ -113,8 +106,7 @@ title and the master CI read below.
   Each row carries `bulk`, read from the same place, so a bulk landing's drop in position
   has a visible cause
   (`scripts/deploy_tools/tests/land/test_land_lane.py::test_the_status_ranks_a_single_task_landing_before_an_older_bulk_one_and_marks_it`).
-  The page adds `bulk lane` after the place in a bulk landing's row and card
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_bulk_landing_is_marked_in_its_row_and_card_is_clean`).
+  The page adds `bulk lane` after the place in a bulk landing's row and card.
   A landing back from a step-out keeps its ticket, so it ranks above landings that entered `queued`
   before it (`scripts/deploy_tools/tests/land/test_land_status.py::test_waiting_landings_rank_by_their_ticket_in_the_line_is_clean`).
   A landing with no place, or a place the reader cannot read, ranks by the time it entered
@@ -154,23 +146,18 @@ title and the master CI read below.
   every state into one of four stages, before the turn, in the turn, after the merge and
   ended (`scripts/deploy_tools/tests/land/test_land_status.py::test_every_landing_state_is_in_exactly_one_stage_is_clean`).
   `/api/inflight` carries them as `stages`. Each stage carries `live`, false for the stage a
-  landing is in once it names its verdict
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_only_the_stage_a_landing_with_a_verdict_is_in_reads_as_not_live_is_clean`).
+  landing is in once it names its verdict.
   The page draws one lane per live stage, one row per state and a card per landing, and
-  names no stage itself
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_pipeline_draws_a_lane_for_each_live_stage_and_names_none_itself_is_clean`).
+  names no stage itself.
   An ended landing is reached from *Recently finished landings* or the `ended` stage filter
   on *Changes*. The holder's batch members show in a group with the holder's card.
-  A state no stage names gets a lane of its own, by its raw name
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_pipeline_shows_each_landing_in_its_stage_and_the_batch_as_a_group_is_clean`).
+  A state no stage names gets a lane of its own, by its raw name.
   A lane draws only its occupied states, so a lane with no landing is its heading alone. A
   failed read draws no lane at all, only its `unavailable` line.
   `/api/inflight` carries the PR of each landing that ended within `ENDED_SHOWN_S` as
-  `ended_prs`
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_the_inflight_read_names_the_pr_of_each_landing_that_ended_in_the_last_hour_is_clean`).
+  `ended_prs`.
   The page reads it only to keep an ended landing's fold key while its PR is in it.
-- **The slots gauge** turns yellow at the cap, and the count reads red past it
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_gauge_at_its_cap_warns_and_one_past_it_reads_as_a_failure_is_flagged`).
+- **The slots gauge** turns yellow at the cap, and the count reads red past it.
 - **The deploy hold and master CI** show as two more gauges, because they decide a landing
   after its merge. `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_gates.py:GateReader`
   reads both once per `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_gates.py:CACHE_S`
@@ -218,107 +205,46 @@ title and the master CI read below.
   exits 0. Each key added to the read after `promotion_causes` (`promotion`, `regraded_by`,
   `merged_at`, `soak_causes`, a `next` action's `by_hand`, a landing's `bulk`) therefore reads, while absent, as the
   value that keeps every flag on
-  *Needs attention*, and the panel stays up
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_states.py::test_a_status_from_a_checkout_older_than_the_daemon_reads_and_keeps_every_flag_is_clean`).
+  *Needs attention*, and the panel stays up.
 - A daniel-box landing's row links its log, joined to its `land` row by PR number: the record's
   pid is the landing's python, and the `land` row's is its family root.
 
 `test_deploy_ui_page_js.py` runs the page's own script under node against a stubbed DOM, so
 it tests the code the browser loads; it skips where node is absent
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_queue_renders_the_daemons_order_with_each_landings_place_is_clean`).
-Every table shows elapsed time in its two largest units: `54m 03s` under an hour, `2h 05m`
-from an hour and `4d 21h` from a day
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_elapsed_reads_in_its_two_largest_units_is_clean`).
-On a phone every table draws each row as a block. A phone is a window at most 700 pixels wide, or at
-most 960 pixels wide and 500 pixels tall, which is a phone held sideways. The title cell (`td.w`) takes a line of its own, the other cells sit beside one another, and a cell whose
-meaning came from its column header carries the header's words in `data-l`
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_narrow_screen_gets_the_title_on_its_own_line_and_each_cell_named_is_clean`).
-There a button is at least 32 pixels tall, the row's fold button sits in the row's corner away from
-`cancel`, and a cell with no value draws no label
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_phone.py::test_a_phone_shows_every_row_whole_with_buttons_a_finger_can_hit_is_clean`).
-A phone has no hover and hides the table's header. So the stylesheet writes a value's tooltip
-after the value, and *Changes* carries its three sorts as buttons beside the host toggles
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_phone.py::test_a_phone_reaches_the_sorts_and_the_text_a_mouse_would_hover_for_is_clean`).
-That test file lays the page out in a real Chrome and skips where none is installed.
-The page draws each section as a `section.panel`: a raised, rounded block whose heading
-carries a marker in the section's own colour (`--accent`). A section added outside a panel
-draws unstyled on the page background, so a test holds every `h2` inside one
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_every_section_heading_sits_in_a_panel_is_clean`).
-The *Needs attention* block is the one exception: it styles itself, tinted red while it
-lists a change and one quiet line while it lists none.
-The stylesheet opens every label, value, button and table cell with a capital, so a word its
-source sends in lower case, such as a verdict or a stage, needs no change there. A host's
-name and a cell that opens with code keep their own case. A first letter cannot carry the
-rest, so the script's `word` renders a value the daemon sends: `ci` and `pr` as whole words
-read `CI` and `PR`, and a batch phase, the state of a *Changes* row with no verdict, opens each
-hyphenated part with a capital, so `ci-fix` reads `CI-Fix`. A verdict keeps its form past the
-first letter, `Deploy-failed`, apart from its abbreviations, `PR-CI-red`, in *Changes*, *Needs
-attention* and *Recently finished landings*
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_batch_phase_reads_ci_as_capitals_and_a_verdict_keeps_its_form_is_clean`).
-`word` holds abbreviations only, never a list of state names. A verdict pill is one token and
-stays on one line, so a narrow cell widens rather than break it at a hyphen
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_verdict_pill_keeps_its_hyphenated_text_on_one_line_is_clean`).
+Every table shows elapsed time in its two largest units, such as `2h 05m`.
+On a phone every table draws each row as a block, and a cell whose meaning came from its column
+header carries the header's words in `data-l`. A phone has no hover, so the stylesheet writes a
+value's tooltip after the value, and *Changes* carries its three sorts as buttons. A phone is a
+window at most 700 pixels wide, or at most 960 pixels wide and 500 pixels tall.
+Each section sits in a `section.panel`, and one outside a panel draws unstyled. The *Needs
+attention* block is the one exception.
+The stylesheet opens every label, value, button and table cell with a capital, and the script's
+`word` writes `ci` and `pr` as `CI` and `PR`. `word` holds abbreviations only, never a list of
+state names. The script's `esc` escapes every title, reason and game console line, because a
+player can type into a console that the page shows
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_text_from_outside_reaches_no_panel_as_markup_is_flagged`).
 A status strip under the title states the page in one line and stays in view while the page
 scrolls: the count of landings in flight, the count of changes that need someone, the deploy
 hold, master CI, and the age of the queue read. The age reads `stale, read 75s ago` once
 three refreshes at the page's rate (*Usage count*) have missed, because a stalled poll otherwise looks like a quiet queue. The strip
 makes no read of its own: it draws from the bodies the queue and *Changes* polls returned
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_the_status_strip_states_the_page_and_says_when_its_read_is_stale_is_clean`).
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_status_strip_states_the_page_and_says_when_its_read_is_stale_is_clean`).
 It reads `queue not read` when the landing read fails, in red, and when it lags, in yellow
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_the_status_strip_says_a_lagging_queue_is_not_read_as_a_note_is_flagged`).
+(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_lagging_checkout_is_a_note_not_a_failure_or_an_empty_queue_is_flagged`).
 It reads `attention not read` when the *Changes* read fails, and when no row is flagged while a
 source of the rows is unread (*Needs attention*)
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_an_unread_source_is_named_and_never_reads_as_all_clear_is_flagged`).
-Each queue row draws a track with one segment per stage the daemon sends, the stage that is
-not `live` included, so a landing in flight shows its verdict still ahead. The stages before
-the landing's own are filled, its own is lit, and it is red for a landing that died. A state
-no stage names draws no track
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_queue_row_shows_how_far_through_the_stages_its_landing_is_is_clean`).
-A viewer can minimize each section, each queue row, each pipeline card, each *Changes* row,
-the gauges and the pipeline's lanes. A landing starts open. A minimized queue row shows its PR,
-its place in the queue, its state and its time in state
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_minimized_queue_row_keeps_its_place_and_time_in_state_is_clean`),
-and a minimized pipeline card shows its PR. A section's
-heading holds a `button`, so a click, Enter or Space folds the section to its heading, and the
-*Needs attention* block to its count and its note on unread sources. The button's `aria-expanded` says whether the section is
-open
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_section_heading_folds_from_a_button_that_reports_its_state_is_clean`).
-A queue row's last button folds the row. `expand all` and `minimize all` open or fold every
-row, and sit together above the table at its right, the side of the fold column. They sit
-outside the table because a narrow screen hides the table's header. `hide the gauges` and
-`hide the pipeline` sit together under the pipeline view. Each pair is a group of the page's
-quiet `plain` pill buttons, labelled `rows` and `view`, and wraps inside the panel
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_the_view_and_row_controls_are_pill_buttons_in_two_groups_is_clean`).
-*Changes* carries the same `rows` pair above its table, for the rows it shows. Every other
-text control is a `plain` pill too: `show all N` in *Recently finished landings*, the count
-line's `show` and `clear filters and sort` in *Changes*, and the console's `close`. The page
-has no bare-text button
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_every_text_control_is_a_pill_button_and_changes_rows_fold_both_ways_is_clean`). The page keeps what is minimized in
-`localStorage` under `deploy-ui:folded`, per viewer, and forgets a row once its landing leaves
-the queue, and a *Changes* row once its change leaves the table. A queue row and its pipeline
-card share one key, so minimizing one minimizes the other. A minimized section is still polled, so the status strip stays current
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_landing_is_open_until_minimized_and_the_pipeline_until_hidden_is_clean`).
-*Recently finished landings* starts minimized, and every other section starts open. The
-store lists minimized keys, so it cannot tell an untouched section from an opened one on its
-own: the page writes `shown:sec-finished` while a viewer has the section open, and reads it
-folded when neither that marker nor `sec-finished` is stored
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_finished_landings_start_minimized_until_the_viewer_opens_them_is_clean`).
-Its heading counts the finished landings its rows hold, `5 ended`, and reads `not read` when
-the read fails
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_the_finished_heading_counts_the_landings_its_rows_hold_is_clean`).
-The page drops every stored `open:` key when it reads the store, because such a key cannot tell
-a viewer's minimize from the default, so each landing comes up open
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_stored_expanded_landing_from_the_minimized_default_is_dropped_is_flagged`).
-A time in a state turns yellow past that state's usual length and red past twice it, in the
-queue, the pipeline cards and *Changes*, and its tooltip names the length. No reader keeps a
-state's expected length, so the daemon measures it
-(`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_ages.py:usual`). Each status read
-names the states every live landing passed, and every landing that ended within the records'
-24 hours. The usual length is the ninetieth percentile of the newest 50 passages, never under a
-minute, and a state with fewer than five passages in the read is not coloured. The daemon keeps
-nothing between reads, so a restart changes no colour
-(`hosts/components/deploy-ui/tests/test_deploy_ui_ages.py::test_a_state_reads_its_high_percentile_once_enough_passages_are_read_is_clean`,
-`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_time_past_its_states_usual_length_is_coloured_is_clean`).
+Each queue row draws a track with one segment per stage the daemon sends.
+A viewer can minimize each section, each queue row, each pipeline card, each *Changes* row, the
+gauges and the pipeline's lanes. *Recently finished landings* starts minimized, and every other section
+starts open. The page keeps the choice in `localStorage` under `deploy-ui:folded`, per viewer, and
+forgets a row once its landing or its change leaves the table. A minimized section is still polled,
+so the status strip stays current.
+A time in a state turns yellow past that state's usual length and red past twice it. No reader
+keeps a state's expected length, so the daemon measures it from the passages in each status read
+(`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_ages.py:usual`). It keeps nothing
+between reads, so a restart changes no colour.
 `probe.py landing` carries `landings` and `turn` from the same read, and prints one line per
 landing (`scripts/diagnostics/probe_lib/landing_blockers.py:queue_line`).
 
@@ -340,7 +266,6 @@ Each stage's state comes from the tool that owns it:
   the list. Where what a change waits on names a PR, the cell shows that PR's link and
   keeps the sentence as its tooltip. The batch cell shows the batch's issue numbers, with its host and
   state as the tooltip.
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_a_changes_row_names_its_branch_and_folds_to_its_pr_and_state_is_clean`)
 - **Landing and deploying:** the landing's state record, split at the merge.
 - **Ended:** the record's verdict, and what the change waits on from the record's `next`
   action. Every landing writes its record on daniel-box, so a daniel-server landing names its
@@ -356,8 +281,7 @@ older than its phase, because the pipeline resumes the implementer after some ve
 
 The landing states and the `next` actions come from the `land.sh --status` read. A landing
 in the *after the merge* stage of the pipeline view's `STAGES` is deploying, which the read
-marks as `merged`, and every state before it is landing
-(`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_landing_past_its_merge_is_in_the_deploying_stage_is_clean`).
+marks as `merged`, and every state before it is landing.
 The read names each `next` action's words, from
 `scripts/deploy_tools/land_lib/outcome.py:NEXT_LABELS`
 (`scripts/deploy_tools/tests/land/test_land_status.py::test_every_verdict_has_a_hint_and_every_next_action_a_label_is_clean`).
@@ -381,8 +305,7 @@ column blank
 (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_failed_batch_read_is_named_and_leaves_the_pr_row_is_flagged`).
 A host that does not answer for its batches is named the same way, and blanks the batch state
 of its rows. A host whose checkout does not have the `board` verb yet is named in
-`batches_lagging` instead, as on the *Landing queue*
-(`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_checkout_without_the_board_verb_is_named_lagging_not_unavailable_is_flagged`).
+`batches_lagging` instead, as on the *Landing queue*.
 A batch that stopped more than a day ago with no open PR and no landing is not shown. A merge
 drops a PR from the PR list, so the daemon remembers each branch's PR for its life.
 A row whose PR the list does not hold takes its title from the titles the in-flight panel
@@ -393,8 +316,7 @@ fetched. For a row that still has none, the view asks `App._pr_title` for one ti
 
 The block under the page's title lists the changes that stand still until someone acts, from
 the rows `/api/changes` already carries, so it adds no poll. A row names its PR, or its batch
-when it has no PR yet, as a throttled batch usually does
-(`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_batch_with_no_pr_that_needs_an_action_is_named_by_its_batch_is_flagged`).
+when it has no PR yet, as a throttled batch usually does.
 `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_changes.py:Place` carries the
 ruling as `needs_action`, and the page only filters on it
 (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_only_the_changes_that_need_an_action_are_listed_for_attention_is_flagged`):
@@ -444,9 +366,8 @@ before that time less the age
 (`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_gates.py:Hold`). A commit that
 went green after the cycle is never held, so a row it would settle keeps its flag until the
 next cycle reads it
-(`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_commit_that_went_green_after_the_exporters_last_cycle_is_not_held_by_prod_is_flagged`).
-An exporter that serves the age without its time reads as no reading, which keeps every flag
-(`hosts/components/deploy-ui/tests/test_deploy_ui_gates.py::test_an_unpromoted_age_without_its_read_time_reads_as_no_reading_is_flagged`).
+(`hosts/components/deploy-ui/tests/test_deploy_ui_changes_properties.py::test_a_commit_that_went_green_after_the_exporters_read_never_clears_a_ci_red_landing`).
+An exporter that serves the age without its time reads as no reading, which keeps every flag.
 
 - **Its one open action was the promotion of its green merge commit, and `prod` holds every
   master commit that was green when the landing ended.** The record's `cause` is in the
@@ -456,11 +377,11 @@ An exporter that serves the age without its time reads as no reading, which keep
   (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_closed_pr_and_a_merged_one_prod_holds_need_nothing_is_clean`).
   A landing that ended after it keeps its flag, as does every row while the gauge cannot be
   read
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_pr_prod_does_not_hold_yet_still_needs_its_action_is_flagged`).
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes_properties.py::test_a_promotion_clears_only_a_landing_whose_commit_it_deployed`).
   The rule compares against the landing's end, not against zero, because `prod` trails
   master by a minute or more after every merge, and a rule that waited for no lag at all
   would re-flag every older row at each merge
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merge_awaiting_its_own_promotion_does_not_reflag_an_older_change_is_clean`).
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_closed_pr_and_a_merged_one_prod_holds_need_nothing_is_clean`).
 - **It waits on master CI or the hold to clear, and `prod` holds a green commit pushed
   after the landing's merge.** The record's `next` action is one the read marks `promotion`.
   A `ci-red` landing's merge commit never went green, so the rule above would clear it while
@@ -477,10 +398,9 @@ An exporter that serves the age without its time reads as no reading, which keep
   It keeps its flag while no listed commit pushed after the merge went green, and while each
   that did is not yet in `prod`. An older commit whose run goes green after the landing
   ended does not clear it
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_merged_ci_red_pr_keeps_its_flag_until_prod_holds_a_green_commit_pushed_after_it_is_flagged`).
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes_properties.py::test_a_commit_that_went_green_after_the_exporters_read_never_clears_a_ci_red_landing`).
   A later merge awaiting its own promotion does not re-flag a cleared row, because the older
-  green commit `prod` holds is still on the page
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_a_later_merge_awaiting_its_promotion_does_not_reflag_a_cleared_ci_red_pr_is_clean`).
+  green commit `prod` holds is still on the page.
   Once `prod` lags by more than a page of runs, the row keeps its flag.
   A `ci-red` landing with cause `own-red` turned master red itself, and its `next` is a fix,
   so no promotion settles it.
@@ -491,12 +411,11 @@ An exporter that serves the age without its time reads as no reading, which keep
   contains it. The deploy-pipeline exporter reads `last-good` beside `prod`, and serves the
   push time of its commit as `homelab_deploy_last_good_pushed_timestamp_seconds`, which the
   gate read takes from Prometheus with the hold. A row clears once that push time is after
-  `merged_at`
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes_soak.py::test_a_merged_failed_soak_clears_once_last_good_passes_its_merge_is_clean`).
+  `merged_at`.
   `prod` alone never clears it, because `prod` holds the merge commit from the moment the
   soak fails. A `last-good` pushed before the merge, a hold that still stands, and a gauge
   with no series each keep the flag
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes_soak.py::test_a_merged_failed_soak_keeps_its_flag_until_last_good_passes_its_merge_is_flagged`).
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes_properties.py::test_a_failed_soak_clears_only_once_last_good_passes_its_merge_with_no_hold`).
   A soak that passes on the merge commit itself may not clear it, because GitHub can date
   that commit's push before `merged_at`; the row then waits for a later commit to soak.
 - **A later landing that gated every one of its tags ended with the verdict that regrades
@@ -523,23 +442,20 @@ daemon decides which rows carry it from the `by_hand` flag `land.sh --status` gi
 page nor the daemon names a verdict. Pressing it states that the operator did the apply. The
 row leaves *Needs attention* with `needs_action` false, and stays in *Changes*, not
 `finished`, with the time it was dismissed and a `restore` that flags it again
-(`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismissed_row_needs_nothing_and_stays_until_restored_is_clean`,
-`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_by_hand_row_carries_dismiss_and_a_dismissed_one_restore_is_clean`).
+(`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismissed_row_needs_nothing_and_stays_until_restored_is_clean`).
 The daemon takes a dismiss only for a key that a row of its last `/api/changes` read
 carried as `dismiss`, so the rows alone decide which landings a press can dismiss. It refuses
 any other key with 409, such as the key of a by-hand landing whose PR was closed without
 merging
-(`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_only_a_landing_waiting_on_an_apply_by_hand_is_dismissed_is_flagged`,
-`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismiss_for_a_row_that_carries_none_is_refused_is_flagged`).
+(`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_only_a_landing_waiting_on_an_apply_by_hand_is_dismissed_is_flagged`).
 
 - **The daemon keeps each dismissal, not the browser,** so every viewer sees it. It lives
   in `dismissed.json` in the daemon's state dir (`~/.local/state/deploy-ui`), which a restart keeps
   (`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_dismissals.py:Dismissals`,
-  `hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismissal_survives_a_daemon_restart_is_clean`).
+  `hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_failed_status_read_drops_no_dismissal_is_flagged`).
   A dismissal it cannot store, or cannot check because the status read failed, answers 503
   and leaves the flag
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismissal_the_daemon_cannot_store_is_refused_is_flagged`,
-  `hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_failed_status_read_drops_no_dismissal_is_flagged`).
+  (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_failed_status_read_drops_no_dismissal_is_flagged`).
 - **A dismissal is keyed to the landing, not the PR.** The key is the record's PR, host and
   the time it named its verdict (`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_states.py:Ended.landing`),
   so a later landing of the PR is a new row and shows its flag. The daemon drops a dismissal
@@ -549,8 +465,7 @@ merging
   `hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_failed_status_read_drops_no_dismissal_is_flagged`,
   `hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_partial_status_read_drops_no_dismissal_is_flagged`).
   A drop the daemon cannot write is named in `dismissals_unavailable`, and the rows still
-  read the dismissals the file holds
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_prune_the_daemon_cannot_write_is_named_is_flagged`).
+  read the dismissals the file holds.
 - **A file the daemon cannot read blanks nothing:** every row keeps its flag, and
   `/api/changes` names the failure in `dismissals_unavailable`
   (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_an_unreadable_store_keeps_every_flag_is_flagged`).
@@ -558,8 +473,7 @@ merging
   file, and it edits no state record, verdict or verdict log. A press makes no GitHub call
   when the key is in the rows the daemon last built, and answers 503 while the cached
   `land.sh --status` read fails. A key those rows lack, as after a restart before any poll,
-  rebuilds the rows once with the reads a poll makes, then is taken or refused
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_dismissals.py::test_a_dismiss_before_any_changes_read_is_taken_is_clean`).
+  rebuilds the rows once with the reads a poll makes, then is taken or refused.
 
 With no such row the block reads `nothing needs you`, but only when the PRs, the landings and
 the batches were all read. While one of them is unavailable or lagging, a yellow note says that
@@ -576,40 +490,19 @@ read fails the block says that what needs attention is unknown. An ended row car
 The page filters and sorts the rows it already has, so the controls add no poll and no GitHub
 call. `/api/changes` carries the stage names in the order of
 `hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_changes.py:Stage` as `stages`, and
-the page draws one toggle per stage from them
-(`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_the_changes_payload_names_every_stage_in_the_pipelines_order_is_clean`).
+the page draws one toggle per stage from them.
 `viewChanges` in `hosts/components/deploy-ui/files/deploy_ui.html` is the one pure function of the rows and the
 selection:
 
-- A stage toggle keeps the rows in that stage
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_stage_filter_keeps_only_that_stages_rows_is_clean`).
-  A host toggle keeps the rows whose batch ran on that host, or the rows with no batch
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_host_filter_keeps_that_hosts_batches_or_the_rows_with_none_is_clean`).
-  `/api/changes` names the hosts the daemon reads batches from as `hosts`, and the page draws
-  a toggle for each, with or without a row
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_changes.py::test_the_changes_payload_names_the_host_the_daemon_reads_batches_from_is_clean`).
+- A stage toggle, a host toggle and the text box each narrow the rows. The text box matches the PR
+  number, the title and the batch id. `/api/changes` names the hosts the daemon reads batches from
+  as `hosts`.
 - A row whose landing ended and needs nothing more carries `finished`, and the table leaves
-  it out until the count line's `show` control or a toggle on its own stage asks for it
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_finished_change_shows_only_when_asked_for_is_flagged`).
-  The count line names the finished rows that the other filters would show, and its control
-  shows or hides them. While a toggle on their own stage shows them, the control changes
-  nothing, so the line names no hidden row and carries no control
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_layout.py::test_the_count_line_names_no_hidden_finished_row_while_a_filter_shows_them_is_flagged`).
-- The text box matches the PR number, the title and the batch id, ignoring case
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_text_filter_matches_pr_number_title_and_batch_id_is_clean`).
-- A click on the *change*, *stage* or *in state* header, or a tap on its button on a phone,
-  sorts by it, and a second one reverses it. The stage sort follows `Stage`'s order
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_stage_sort_follows_the_pipeline_not_the_alphabet_is_clean`).
-  A row with no value for the key, such as no time in its state, sorts last in either
-  direction
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_in_state_sort_puts_a_row_with_no_time_last_both_ways_is_clean`).
-- The page keeps the selection in `localStorage` under `deploy-ui:changes` and applies it at
-  every render, so it survives a refresh and a reload. A saved stage the server does not
-  send is ignored, and a malformed saved value falls back to the default
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_a_saved_stage_the_server_no_longer_sends_is_ignored_is_flagged`).
-- A line above the table says how many rows are shown of how many. While any filter or sort
-  is set, it carries one control that clears them all and restores the server's order
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_page_js.py::test_the_table_says_how_many_rows_it_shows_and_offers_one_clear_is_clean`).
+  it out until the count line's `show` control or a toggle on its own stage asks for it.
+- The *change*, *stage* and *in state* headers sort. The stage sort follows `Stage`'s order, and a
+  row with no value for the key sorts last in either direction.
+- The page keeps the selection in `localStorage` under `deploy-ui:changes`. A saved stage the
+  server does not send is ignored.
 
 ## Landing logs
 
@@ -677,8 +570,7 @@ them where the panel sets them.
   (`hosts/components/deploy-ui/files/deploy_ui_lib/deploy_ui_game_control.py:GAMES_FIELD_MANAGER`),
   which Flux's takeover leaves alone.
 - **A missing credential refuses writes, not the page.** `ImportCredential=` starts the unit
-  without it, and each write answers 503 naming the operator's `secret.py set games_panel_token`
-  (`hosts/components/deploy-ui/tests/test_deploy_ui_game_control.py::test_a_write_without_the_token_is_unavailable_is_flagged`).
+  without it, and each write answers 503 naming the operator's `secret.py set games_panel_token`.
 - **A restart is a stop, then a start.** The Deployments are `Recreate` over RWO claims, so
   `finish_restart` waits on its own thread for the game's pods to go, up to `restart_wait_s`,
   then scales back to 1
@@ -687,7 +579,7 @@ them where the panel sets them.
   line (`hosts/components/deploy-ui/tests/test_deploy_ui_game_control.py::test_a_restart_whose_pods_never_go_leaves_the_game_stopped_is_flagged`).
 - **`start_refused` on a game's entry refuses start and restart**, with its text as the 409
   reason (`hosts/components/deploy-ui/tests/test_deploy_ui_game_control.py::test_a_refused_start_scales_nothing_is_flagged`);
-  stop stays allowed (`hosts/components/deploy-ui/tests/test_deploy_ui_game_control.py::test_a_refused_game_can_still_be_stopped_is_clean`).
+  stop stays allowed.
   The registry is `estate/vars.yml:game_servers`.
 - Every action writes one audit line through `audit`, as a cancel does:
   `action=game-<action> game=<name>`, and the restart's outcome as
@@ -734,7 +626,6 @@ journald on daniel-box is capped at 1G (`SystemMaxUse`,
 `hosts/lib/tests/host_baselines/test_pi_sshd_apt_and_tuning.py::test_journald_and_limits_ship_as_drop_ins`), which held entries back to
 2026-07-31 on 2026-09-30, so a 30-day window fits. `hosts/components/deploy-ui/files/deploy_ui.py:request_line`
 formats the line with `logfmt` from `host_lib`, so a path holding a space or a quote is quoted
-rather than split
-(`hosts/components/deploy-ui/tests/test_deploy_ui_app.py::test_request_line_quotes_a_path_logfmt_would_split_is_flagged`). The component installs `host_lib.py` beside the daemon for it. The `user`
+rather than split. The component installs `host_lib.py` beside the daemon for it. The `user`
 value is narrowed to `[\w.@-]` first, because `logfmt` quotes a newline without escaping it.
 The line is unit-tested.

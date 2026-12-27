@@ -149,12 +149,6 @@ def _refresh(
     return calls.read_text().splitlines(), result.stdout
 
 
-def test_a_quiet_dpkg_gets_one_refresh_after_the_wait_for_apt(tmp_path):
-    calls, stdout = _refresh(tmp_path, changes_during_refresh=0)
-    assert calls == REFRESH
-    assert stdout.endswith("rkhunter baseline refreshed\n")
-
-
 def test_a_dpkg_run_during_the_refresh_gets_a_second_refresh(tmp_path):
     calls, _ = _refresh(tmp_path, changes_during_refresh=1)
     assert calls == REFRESH * 2

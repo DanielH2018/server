@@ -1,8 +1,7 @@
-"""publish_pr.py: the sequence docs-refresh runs, executed rather than grepped.
+"""publish_pr.py: the sequence docs-refresh runs to put its commit on a PR.
 
-The textual guards in hosts/tests/repo_crons/test_cron_scripts_publish_via_pr.py pinned four
-properties of the inline block -- a PR is opened, only the run's branch is pushed, the failure
-text is kept, and the local master is reset after the push. Each has an executing test here.
+A PR is opened, only the run's branch is pushed, the failure text is kept, and the local master
+is reset after the push.
 """
 
 import subprocess

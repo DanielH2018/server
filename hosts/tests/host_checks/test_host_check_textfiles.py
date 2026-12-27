@@ -71,17 +71,14 @@ def _on_exit(script: str, name: str) -> tuple[str, int]:
     return (log.group(0) + "\n" if log else "") + match.group(0), int(deadline)
 
 
-def _run_trap(tmp_path, status, *, writable=True):
+def _run_trap(tmp_path, status):
     """Exit 1 through the trap, as a failing docs-refresh path does.
 
-    Returns (the run's exit code, the textfile directory, the deadline). `writable=False`
-    removes the textfile directory first.
+    Returns (the run's exit code, the textfile directory, the deadline).
     """
     template = "docs-refresh.sh.j2"
     body, deadline = _on_exit(_render(template), template)
     textfile_dir, env = _env(tmp_path)
-    if not writable:
-        textfile_dir.rmdir()
     driver = tmp_path / "driver.sh"
     write_exec(
         driver,
@@ -120,11 +117,6 @@ def test_a_down_exit_writes_success_zero_and_logs_its_status_line(tmp_path):
     series = _series(textfile_dir, "docs-refresh")
     assert series['homelab_check_success{check="docs-refresh"}'] == "0"
     assert "status=down a message" in _logged(tmp_path)
-
-
-def test_a_docs_refresh_verdict_that_cannot_be_written_fails_the_run(tmp_path):
-    code, _, _ = _run_trap(tmp_path, "up", writable=False)
-    assert code == 1
 
 
 # secret-rotation-audit: the audit's exit code is the verdict
@@ -184,19 +176,11 @@ def test_a_clean_audit_writes_success_one_and_exits_zero(tmp_path):
         == "90000"
     )
     assert code == 0
-    assert "secret_rotation.py audit --verdict" in (tmp_path / "uv-argv").read_text()
-
-
-def test_a_fresh_recovery_kit_is_clean(tmp_path):
-    textfile_dir, _ = _run_audit(tmp_path, kit_rc=0)
-
-    assert "secrets_mgmt/recovery_kit.py check" in (tmp_path / "uv-argv").read_text()
-    assert (
-        _series(textfile_dir, "recovery-kit")[
-            'homelab_check_success{check="recovery-kit"}'
-        ]
-        == "1"
-    )
+    kit = _series(textfile_dir, "recovery-kit")
+    assert kit['homelab_check_success{check="recovery-kit"}'] == "1"
+    argv = (tmp_path / "uv-argv").read_text()
+    assert "secret_rotation.py audit --verdict" in argv
+    assert "secrets_mgmt/recovery_kit.py check" in argv
 
 
 def test_a_stale_recovery_kit_is_flagged(tmp_path):

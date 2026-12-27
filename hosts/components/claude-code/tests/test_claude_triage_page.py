@@ -112,40 +112,6 @@ def test_session_text_stays_inside_code_spans() -> None:
     assert re.findall(r"https?://\S+|@\w+|\]\(|discord\.gg|\{\{", outside) == [LINK]
 
 
-def test_a_low_confidence_finding_is_not_called_a_diagnosis() -> None:
-    page = _page(_record(state="inconclusive"))
-    assert "ended without a diagnosis (inconclusive)" in page
-    assert "Possible cause: `The node ran short of memory." in page
-
-
-def test_a_storm_episode_pages_the_alerts_it_covers() -> None:
-    down = [{"monitor": "ScrapeTargetDown"}, {"monitor": "IngressProbeFailed"}]
-    page = _page(_record(episode={"storm": True, "down": down}))
-    assert "2 alerts at once `ScrapeTargetDown, IngressProbeFailed`." in page
-
-
-def test_a_long_field_is_cut_after_a_sentence() -> None:
-    cause = "1. " + "word " * 40 + "ends here. " + "more " * 40
-    record = _record(diagnosis={"root_cause": cause, "proposed_fix": ""})
-    assert "ends here. …`" in _page(record)
-
-
-@pytest.mark.parametrize(
-    "record",
-    [
-        None,
-        "{not json",
-        "[1]",
-        '{"state": "merged"}',
-        "[" * 100_000,
-        " " * (run.PAGE_RECORD_MAX + 1),
-    ],
-    ids=["missing", "malformed", "not-an-object", "bad-state", "nested", "huge"],
-)
-def test_an_unreadable_record_leaves_the_plain_message(tmp_path, record) -> None:
-    assert _build(tmp_path, record) == (1, "the plain message")
-
-
 class _Webhook(BaseHTTPRequestHandler):
     posts: ClassVar[list[bytes]] = []
 

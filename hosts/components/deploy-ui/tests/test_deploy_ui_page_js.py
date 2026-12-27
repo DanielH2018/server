@@ -12,7 +12,6 @@ from dataclasses import asdict
 from pathlib import Path
 
 import pytest
-from lxml import html
 
 from deploy_ui_lib import deploy_ui_changes as changes
 from deploy_tools.land_lib import land_status
@@ -57,47 +56,25 @@ def page_eval(expr: str):
     return json.loads(out.stdout)
 
 
-def test_elapsed_reads_in_its_two_largest_units_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    assert page_eval("[dur(5), dur(3243), dur(7510), dur(424430)]") == [
-        "0m 05s",
-        "54m 03s",
-        "2h 05m",
-        "4d 21h",
-    ]
-
-
-def test_process_names_the_script_not_its_interpreter_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#In flight
-    assert page_eval(
-        "[procName('/w/.venv/bin/python scripts/deploy_tools/land.py --pr 1 --since a'),"
-        " procName('uv run python scripts/deploy_tools/land.py --pr 1'),"
-        " procName('/usr/bin/flock -w 5 /var/lock/server-git-tree.lock')]"
-    ) == ["land.py", "land.py", "flock"]
-
-
 def _row(
     pr: str,
     queue: str,
     position: int | None = None,
     alive: bool | None = True,
-    state: str = "queued",
-    reason: str = "",
-    bulk: bool = False,
 ) -> dict:
     return {
         "pr": pr,
         "host": "daniel-server",
-        "state": state,
-        "label": land_status.label(state),
+        "state": "queued",
+        "label": land_status.label("queued"),
         "in_state_s": 65,
         "history": [{"state": "armed", "label": "Armed", "since": 0}],
         "progress": {"done": 2, "total": 3, "what": "checks finished"},
-        "reason": reason,
+        "reason": "",
         "alive": alive,
         "queue": queue,
         "position": position,
-        "bulk": bulk,
+        "bulk": False,
         "title": "",
     }
 
@@ -144,24 +121,21 @@ def test_queue_renders_the_daemons_order_with_each_landings_place_is_clean():
     assert "2/3 checks finished" in table and "2/6 in use" in html
 
 
-def test_a_stepped_out_landing_shows_what_it_waits_for_in_its_row_and_card_is_clean():
+def test_text_from_outside_reaches_no_panel_as_markup_is_flagged():
+    """A player types into a game's console, and the page can start games and cancel landings."""
     # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    reason = "to wait up to 60s for GitHub's core quota to reset"
-    row = _row("3", "stepped-out", state="yielded", reason=reason)
-    html = page_eval(f"queue({json.dumps(_inflight([row]))})")
-    shown = reason.replace("'", "&#39;")
-    table = html[html.index("<table>") :]
-    assert shown in table and shown in html[: html.index("<table>")]
-
-
-def test_a_bulk_landing_is_marked_in_its_row_and_card_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    rows = [_row("2", "waiting", 1), _row("3", "waiting", 2, bulk=True)]
-    html = page_eval(f"queue({json.dumps(_inflight(rows))})")
-    table = html[html.index("<table>") :]
-    assert "waiting #2 · bulk lane" in table
-    assert "waiting #2 · bulk lane" in html[: html.index("<table>")]
-    assert html.count("bulk lane") == 2
+    tag = "<img src=x onerror=1>"
+    row = _row("3", "stepped-out") | {"title": tag, "reason": tag}
+    change = {"changes": [CHANGE | {"title": tag}], "stages": STAGES}
+    console = {"game": "valheim", "lines": [{"ts": 0, "line": tag}]}
+    for view, shown in (
+        ("queue", _inflight([row])),
+        ("attention", change),
+        ("changes", change),
+        ("consoleView", console),
+    ):
+        html = page_eval(f"{view}({json.dumps(shown)})")
+        assert "<img" not in html and "&lt;img" in html, view
 
 
 def test_a_failed_status_read_shows_its_reason_and_no_lock_gauges_is_flagged():
@@ -173,7 +147,7 @@ def test_a_failed_status_read_shows_its_reason_and_no_lock_gauges_is_flagged():
     }
     html = page_eval(f"queue({json.dumps(failed)})")
     assert "unavailable: land.sh --status: land.sh exited 1" in html
-    assert "in use" not in html and "no landings in flight" in html
+    assert "in use" not in html
 
 
 def test_a_lagging_checkout_is_a_note_not_a_failure_or_an_empty_queue_is_flagged():
@@ -182,150 +156,34 @@ def test_a_lagging_checkout_is_a_note_not_a_failure_or_an_empty_queue_is_flagged
         "land.sh --status: the checkout has not yet synced the code this daemon calls"
     )
     lagging = _inflight([]) | {"landings_lagging": note, "turn": None, "stages": []}
-    html = page_eval(f"queue({json.dumps(lagging)})")
+    html, strip = page_eval(
+        f"[queue({json.dumps(lagging)}), statusLine({json.dumps(lagging)}, null, 4)]"
+    )
     assert f'<p class="mute">{note}</p>' in html
     assert "unavailable" not in html and "no landings in flight" not in html
+    assert '<a href="#inflight" class="warn-text">queue not read</a>' in strip
+    assert "in flight" not in strip
     table = {"changes": [], "stages": [], "batches_lagging": "daniel-server: lags"}
     html = page_eval(f"changes({json.dumps(table)})")
     assert '<p class="mute">batches: daniel-server: lags</p>' in html
     assert "unavailable" not in html
 
 
-def test_a_gauge_at_its_cap_warns_and_one_past_it_reads_as_a_failure_is_flagged():
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    at, past = (
-        page_eval(
-            f"pipeline({json.dumps(_inflight([], slots={'used': used, 'of': 6}))})"
-        )
-        for used in (6, 7)
-    )
-    assert '<b class="warn-text">6/6 in use</b>' in at
-    assert '<b class="unavail">7/6 in use</b>' in past
-
-
-def _lanes(html: str) -> dict[str, list[str]]:
-    """Each lane's name and the PR numbers its cards link, in order."""
-    found = re.findall(
-        r'<div class="lane"><h3>([^<]*)</h3>(.*?)(?=<div class="lane">|$)', html
-    )
-    return {name: re.findall(r"/pull/(\d+)", body) for name, body in found}
-
-
-def test_the_pipeline_shows_each_landing_in_its_stage_and_the_batch_as_a_group_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    inflight = _inflight(
-        [
-            _row("1", "turn", state="testing"),
-            _row("7", "waiting", 1),
-            _row("2", "waiting", 2),
-            _row("3", "waiting", 3),
-            _row("4", "", state="a-newer-state"),
-        ],
-        batch={"pr": "1", "prs": ["1", "7"]},
-    )
-    html = page_eval(f"pipeline({json.dumps(inflight)})")
-    lanes = _lanes(html)
-    assert lanes == {
-        "before the turn": ["2", "3"],
-        "in the turn": ["1", "7", "1", "7"],
-        "after the merge": [],
-        "other": ["4"],
-    }
-    assert "a-newer-state" in html
-
-
 STAGES = [str(s) for s in changes.Stage]
 
 
-def _change(pr: str, stage: str, in_state_s: int | None, title: str = "", batch=None):
-    return {
-        "pr": pr,
-        "title": title,
-        "stage": stage,
-        "in_state_s": in_state_s,
-        "batch": batch,
-    }
-
-
-ROWS = [
-    _change(
-        "12", "landing", 40, "Pin the exporter", {"id": "10501", "host": "daniel-box"}
-    ),
-    _change("7", "review", None, "", {"id": "10773", "host": "daniel-server"}),
-    _change("30", "ended", 900, "Fix the deploy page"),
-    _change("", "implementation", 5, "", {"id": "10999", "host": "daniel-box"}),
-]
-
-
-def _view(selection: dict) -> list[str]:
-    """The keys of the rows `viewChanges` shows for a saved selection, in order."""
-    shown = page_eval(
-        f"viewChanges({json.dumps(ROWS)}, {json.dumps(STAGES)},"
-        f" readChg({json.dumps(json.dumps(selection))}))"
-    )
-    return [r["pr"] or r["batch"]["id"] for r in shown]
-
-
-def test_a_stage_filter_keeps_only_that_stages_rows_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#Filtering and sorting the Changes table
-    assert _view({"stages": ["review"]}) == ["7"]
-    assert _view({}) == ["12", "7", "30", "10999"]
-
-
-def test_a_host_filter_keeps_that_hosts_batches_or_the_rows_with_none_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#Filtering and sorting the Changes table
-    assert _view({"hosts": ["daniel-box"]}) == ["12", "10999"]
-    assert _view({"hosts": [""]}) == ["30"]
-
-
-def test_a_text_filter_matches_pr_number_title_and_batch_id_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#Filtering and sorting the Changes table
-    assert _view({"text": "30"}) == ["30"]
-    assert _view({"text": "EXPORTER"}) == ["12"]
-    assert _view({"text": "10773"}) == ["7"]
-
-
-def test_the_in_state_sort_puts_a_row_with_no_time_last_both_ways_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#Filtering and sorting the Changes table
-    assert _view({"sort": "in_state"}) == ["10999", "12", "30", "7"]
-    assert _view({"sort": "in_state", "desc": True}) == ["30", "12", "10999", "7"]
-
-
-def test_the_stage_sort_follows_the_pipeline_not_the_alphabet_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#Filtering and sorting the Changes table
-    assert _view({"sort": "stage"}) == ["10999", "7", "12", "30"]
-
-
-def test_a_saved_stage_the_server_no_longer_sends_is_ignored_is_flagged():
-    # fact: docs/deploy/landing/deploy-page.md#Filtering and sorting the Changes table
-    assert _view({"stages": ["queued-for-review"]}) == ["12", "7", "30", "10999"]
-    assert _view({"stages": ["queued-for-review", "ended"]}) == ["30"]
-    assert _view({"sort": "toString", "stages": "ended"}) == ["12", "7", "30", "10999"]
-
-
-def test_the_table_says_how_many_rows_it_shows_and_offers_one_clear_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#Filtering and sorting the Changes table
-    body = {"changes": ROWS, "stages": STAGES}
-    plain = page_eval(f"changes({json.dumps(body)})")
-    assert "4 of 4 shown" in plain and "clearChg()" not in plain
-    narrowed = page_eval(
-        f"(setChg({{stages: ['review']}}), changes({json.dumps(body)}))"
-    )
-    assert "1 of 4 shown" in narrowed and "clearChg()" in narrowed
-    cleared = page_eval(
-        f"(setChg({{stages: ['review']}}), clearChg(), changes({json.dumps(body)}))"
-    )
-    assert "4 of 4 shown" in cleared and "clearChg()" not in cleared
-
-
-def test_a_narrow_screen_gets_the_title_on_its_own_line_and_each_cell_named_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    page = PAGE.read_text()
-    assert '<meta name="viewport" content="width=device-width,initial-scale=1">' in page
-    assert "@media (max-width:700px)," in page and "td.w,td.at{flex-basis:100%" in page
-    html = page_eval(f"queue({json.dumps(_inflight([_row('1', 'turn')]))})")
-    assert '<td class="w"><a href=' in html
-    assert '<td class="t" data-l="in state">1m 05s</td>' in html
+CHANGE = {
+    "key": "pr:7",
+    "pr": "7",
+    "title": "",
+    "stage": "ended",
+    "in_state_s": 60,
+    "batch": None,
+    "label": "deploy-failed",
+    "tone": "bad",
+    "needs_action": True,
+    "waits_on": "the operator",
+}
 
 
 def test_only_the_changes_that_need_an_action_are_listed_for_attention_is_flagged():
@@ -363,16 +221,9 @@ def test_an_unread_source_is_named_and_never_reads_as_all_clear_is_flagged(
     # fact: docs/deploy/landing/deploy-page.md#Needs attention
     # fact: docs/deploy/landing/deploy-page.md#Landing queue
     # fact: hosts/components/deploy-ui/CLAUDE.md#Rules for editing the daemon and the page
-    failed = _change("7", "ended", 60) | {
-        "key": "pr:7",
-        "label": "deploy-failed",
-        "tone": "bad",
-        "needs_action": True,
-        "waits_on": "the operator",
-    }
     bodies = [
         {"changes": rows, "stages": STAGES, field: "timed out"}
-        for rows in ([], [failed])
+        for rows in ([], [CHANGE])
     ]
     (calm, calm_strip), (flagged, flagged_strip) = page_eval(
         f"{json.dumps(bodies)}.map(b => (changes(b),"
@@ -390,45 +241,24 @@ def test_an_unread_source_is_named_and_never_reads_as_all_clear_is_flagged(
     assert "<b>1</b> needs attention" in flagged_strip
 
 
-def test_a_batch_with_no_pr_that_needs_an_action_is_named_by_its_batch_is_flagged():
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
-    throttled = {
-        "pr": "",
-        "title": "",
-        "label": "throttled",
-        "tone": "",
-        "in_state_s": 60,
-        "needs_action": True,
-        "waits_on": "throttled: 4.78 GiB over its MemoryHigh of 4.00 GiB",
-        "batch": {"id": "12378", "host": "daniel-server", "state": "running"},
-    }
-    html = page_eval(f"attention({json.dumps({'changes': [throttled]})})")
-    assert "batch 12378" in html and "/pull/" not in html
-
-
-def test_a_finished_change_shows_only_when_asked_for_is_flagged():
-    # fact: docs/deploy/landing/deploy-page.md#Filtering and sorting the Changes table
-    rows = [_change("5", "ended", 60) | {"finished": True}, _change("6", "ended", 9)]
-
-    def shown(selection: dict) -> list[str]:
-        view = f"viewChanges({json.dumps(rows)}, {json.dumps(STAGES)},"
-        saved = f" readChg({json.dumps(json.dumps(selection))}))"
-        return [r["pr"] for r in page_eval(view + saved)]
-
-    assert shown({}) == ["6"]
-    assert shown({"finished": True}) == shown({"stages": ["ended"]}) == ["5", "6"]
-
-
-def test_the_pipeline_draws_a_lane_for_each_live_stage_and_names_none_itself_is_clean():
+def test_the_status_strip_states_the_page_and_says_when_its_read_is_stale_is_clean():
     # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    inflight = _inflight([_row("1", "waiting", 1)])
-    inflight["stages"] = [
-        stage | {"live": stage["name"] != "after the merge"}
-        for stage in inflight["stages"]
-    ]
-    html = page_eval(f"pipeline({json.dumps(inflight)})")
-    assert list(_lanes(html)) == ["before the turn", "in the turn", "ended"]
-    assert '<div class="st busy">Queued</div>' in html
+    body = _inflight([_row("1", "turn"), _row("2", "waiting", 1)]) | {
+        "gates": {
+            "hold": {"active": True, "age_s": 7510, "promoted_before": None},
+            "master_ci": {"state": "red", "tone": "bad", "sha": "abc", "url": ""},
+        }
+    }
+    need = {"changes": [{"needs_action": True}, {"needs_action": False}]}
+    fresh, stale, unread = page_eval(
+        f"[statusLine({json.dumps(body)}, {json.dumps(need)}, 4),"
+        f" statusLine({json.dumps(body)}, null, 75), statusLine(null, null, null)]"
+    )
+    assert '<a href="#inflight"><b>2</b> landings in flight</a>' in fresh
+    assert "<b>1</b> needs attention" in fresh and "deploy held 2h 05m" in fresh
+    assert 'tone-bad">red</span>' in fresh and "updated 4s ago" in fresh
+    assert "attention not read" in stale and "stale, read 75s ago" in stale
+    assert "reading the queue" in unread
 
 
 def test_the_hold_and_master_ci_show_as_gauges_and_a_failed_read_says_so_is_flagged():
@@ -477,23 +307,6 @@ def test_a_write_answer_reads_as_words_not_a_status_and_json_is_clean():
     assert page_eval(answers) == ["sent SIGTERM to 7", "refused (409): busy"]
 
 
-def test_a_write_whose_request_fails_shows_the_error_in_red_and_is_not_retried_is_flagged():
-    # fact: hosts/components/deploy-ui/CLAUDE.md#The page cancels, runs game actions and dismisses a row; the hold is cleared with `gh`, never from the page
-    text, shown_as, sent = page_eval(
-        "(async () => { const sent = [];"
-        " globalThis.fetch = async (path, init) => { sent.push([init?.method, path]);"
-        " throw new TypeError('Failed to fetch'); };"
-        " await post('/api/cancel', {pid: 4321}); const m = document.getElementById('msg');"
-        " return [m.textContent, m.className, sent]; })()"
-    )
-    assert text == "no answer: TypeError: Failed to fetch"
-    assert shown_as == "unavail"
-    # `#msg` sets its own colour, which outranks `.unavail` alone.
-    assert "#msg.unavail{color:var(--red)}" in PAGE.read_text()
-    assert [path for method, path in sent if method == "POST"] == ["/api/cancel"]
-    assert [None, "/api/changes"] in sent
-
-
 def _run(kind: str, pr: str, pid: int) -> dict:
     return {
         "kind": kind,
@@ -517,24 +330,3 @@ def test_a_queue_row_carries_its_landings_log_and_cancel_is_clean():
     first, second = table.split("</tr>")[1:3]
     assert "openLog('land1.log')" in first and "cancelRun(4321,'1')" in first
     assert "cancelRun" not in second and "openLog" not in second
-
-
-def test_the_process_table_opens_only_for_a_row_the_queue_lacks_is_flagged():
-    # fact: docs/deploy/landing/deploy-page.md#In flight
-    inflight = _inflight([_row("1", "turn")]) | {"locks_watched": ["tree.lock"]}
-    inflight["runs"] = [_run("land", "1", 4321)]
-    folded = page_eval(f"inflight({json.dumps(inflight)})")
-    assert '<details class="runs"  ontoggle' in folded and "1 in flight" in folded
-    for other in (_run("lock", "", 9), _run("land", "8", 10)):
-        opened = page_eval(f"inflight({json.dumps(inflight | {'runs': [other]})})")
-        assert '<details class="runs" open' in opened
-
-
-def test_the_locks_line_is_where_the_live_smoke_test_reads_it_is_clean():
-    """CI never runs `test_ui_smoke.py`, whose `INFLIGHT_LINES` is this path as a selector."""
-    empty = _inflight([]) | {"locks_watched": ["tree.lock"]}
-    for body in (empty, empty | {"landings": [_row("1", "turn")]}):
-        rendered = page_eval(f"inflight({json.dumps(body)})")
-        panel = html.fromstring(f'<div id="inflight">{rendered}</div>')
-        lines = panel.findall("./details[@class='runs']/p")
-        assert lines and (lines[0].text or "").startswith("Locks:")

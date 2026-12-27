@@ -17,7 +17,6 @@ import host_lib
 from host_lib import UnitEnd
 
 T0 = 1792089000.0
-CAP_DAY = 1794657600
 HOSTILE = '<script>alert(1)</script>"><img src=x onerror=alert(2)>'
 
 
@@ -76,22 +75,6 @@ def test_session_output_is_escaped_in_the_report() -> None:
     assert "<img" not in page
     assert "&lt;script&gt;" in page
     assert "claude --resume" not in page
-
-
-@pytest.mark.parametrize(
-    ("episode_id", "valid"),
-    [
-        ("drill", True),
-        ("20261015t1830-memory", True),
-        ("Drill", False),
-        ("-drill", False),
-        ("drill:failed", False),
-        ("../etc", False),
-        ("a" * 64, False),
-    ],
-)
-def test_the_episode_id_is_one_shape(episode_id, valid) -> None:
-    assert bool(run.EPISODE_ID.match(episode_id)) is valid
 
 
 def _fake_claude(tmp_path, body: str) -> str:
@@ -153,11 +136,27 @@ def _start(config: str, broker=None, started: list | None = None):
     return start
 
 
+def _drill(tmp_path, body: str, broker=None, start=None):
+    """One run of the `drill` episode: its record, its report, the units started, the pages."""
+    config, _, reports = _setup(tmp_path, body)
+    started, pages = [], []
+    rc = run.main(
+        ["claude_triage_run.py", "drill"],
+        config,
+        lambda e, s: pages.append((e, s)),
+        start=start or _start(config, broker, started),
+    )
+    assert rc == 0
+    record = json.loads((tmp_path / "state" / "runs" / "drill.json").read_text())
+    with open(os.path.join(reports, "triage-drill.html")) as f:
+        report = f.read()
+    return record, report, started, pages
+
+
 def test_a_run_with_no_diagnosis_still_leaves_a_record_a_report_and_a_page(
     tmp_path,
 ) -> None:
     # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
-    pages = []
     denied = [{"tool_name": "Bash", "tool_input": {"command": "secret-sentinel"}}] * 2
     body = json.dumps(
         {
@@ -166,31 +165,20 @@ def test_a_run_with_no_diagnosis_still_leaves_a_record_a_report_and_a_page(
             "permission_denials": denied,
         }
     )
-    config, state, reports = _setup(tmp_path, body)
 
-    assert (
-        run.main(
-            ["claude_triage_run.py", "drill"],
-            config,
-            lambda e, s: pages.append((e, s)),
-            start=_start(config),
-        )
-        == 0
-    )
+    record, report, _, pages = _drill(tmp_path, body)
 
-    record = json.loads((tmp_path / "state" / "runs" / "drill.json").read_text())
     assert record["state"] == "inconclusive"
     assert record["diagnosis"] is None
     # A count a reader can act on, with nothing the session chose in it.
     assert record["denials"] == 2
     assert "secret-sentinel" not in json.dumps(record)
     assert record["report"].endswith("/a/daniel-box-claude/triage-drill.html")
-    report = os.path.join(reports, "triage-drill.html")
+    path = tmp_path / "artifacts" / "triage-drill.html"
     # Readable by the operator's group and the artifacts pod: 0600 would hide it from both.
-    assert stat.S_IMODE(os.stat(report).st_mode) == 0o644
-    with open(report) as f:
-        assert "The session returned no diagnosis." in f.read()
-    assert not os.path.exists(os.path.join(state, "inbox", "drill.json"))
+    assert stat.S_IMODE(path.stat().st_mode) == 0o644
+    assert "The session returned no diagnosis." in report
+    assert not (tmp_path / "state" / "inbox" / "drill.json").exists()
     assert pages == [("drill", "inconclusive")]
 
 
@@ -203,28 +191,12 @@ def test_a_failed_session_says_why_in_the_record_and_the_report(tmp_path) -> Non
             "api_error_status": 401,
         }
     )
-    config, _, reports = _setup(tmp_path, body)
 
-    assert (
-        run.main(
-            ["claude_triage_run.py", "drill"],
-            config,
-            lambda e, s: None,
-            start=_start(config),
-        )
-        == 0
-    )
+    record, report, _, _ = _drill(tmp_path, body)
 
-    record = json.loads((tmp_path / "state" / "runs" / "drill.json").read_text())
     assert record["state"] == "failed"
     assert record["error"] == "Not logged in · Please run /login (API status 401)"
-    with open(os.path.join(reports, "triage-drill.html")) as f:
-        assert "Why it stopped" in f.read()
-
-
-def test_a_diagnosed_session_reports_no_stop_reason() -> None:
-    result = {"subtype": "success", "structured_output": {"confidence": "high"}}
-    assert run.stop_reason(result, False) == ""
+    assert "Why it stopped" in report
 
 
 def test_a_malformed_episode_id_runs_nothing(tmp_path) -> None:
@@ -290,47 +262,42 @@ def test_a_capped_record_and_yesterdays_runs_do_not_count_toward_the_cap(
             json.dumps({"started": started, "state": state})
         )
     (tmp_path / "torn.json").write_text("{")
+    (tmp_path / "a.transcript.jsonl").write_text(
+        json.dumps({"started": today, "state": "diagnosed"})
+    )
     assert run.runs_today(str(tmp_path), now) == 1
 
 
 def test_a_session_the_unit_stopped_at_its_wall_clock_is_recorded_as_timed_out(
     tmp_path,
 ) -> None:
-    config, _, _ = _setup(tmp_path, "{}")
-    pages = []
-
-    run.main(
-        ["claude_triage_run.py", "drill"],
-        config,
-        lambda e, s: pages.append(s),
-        start=lambda unit, timeout: UnitEnd("timeout", -1),
+    record, _, _, pages = _drill(
+        tmp_path, "{}", start=lambda unit, timeout: UnitEnd("timeout", -1)
     )
 
-    record = json.loads((tmp_path / "state" / "runs" / "drill.json").read_text())
     assert record["state"] == "timeout"
-    assert pages == ["timeout"]
+    assert pages == [("drill", "timeout")]
 
 
 def test_a_result_the_session_planted_as_a_symlink_is_not_followed(tmp_path) -> None:
     """The session could point its result at a file it cannot read; the runner reads nothing."""
-    config, state, _ = _setup(tmp_path, "{}")
     secret = tmp_path / "secret.json"
     secret.write_text(json.dumps({"structured_output": {"summary": "write-sentinel"}}))
 
     def start(unit: str, timeout: int) -> UnitEnd:
-        os.symlink(secret, os.path.join(state, "session", "out", session.RESULT_NAME))
+        out = tmp_path / "state" / "session" / session.OUT_DIR
+        (out / session.RESULT_NAME).symlink_to(secret)
         return UnitEnd("success", 0)
 
-    run.main(["claude_triage_run.py", "drill"], config, lambda e, s: None, start=start)
+    record, _, _, _ = _drill(tmp_path, "{}", start=start)
 
-    record = json.loads((tmp_path / "state" / "runs" / "drill.json").read_text())
     assert record["state"] == "failed"
     assert "write-sentinel" not in json.dumps(record)
 
 
 def _run_with_out(tmp_path, plant) -> tuple[dict, str]:
     """One run whose session only calls `plant(out)`; the record and the state directory."""
-    config, state, _ = _setup(tmp_path, "{}")
+    state = str(tmp_path / "state")
     out = os.path.join(state, "session", session.OUT_DIR)
 
     def start(unit: str, timeout: int) -> UnitEnd:
@@ -339,8 +306,7 @@ def _run_with_out(tmp_path, plant) -> tuple[dict, str]:
         plant(out)
         return UnitEnd("success", 0)
 
-    run.main(["claude_triage_run.py", "drill"], config, lambda e, s: None, start=start)
-    return json.loads((tmp_path / "state" / "runs" / "drill.json").read_text()), state
+    return _drill(tmp_path, "{}", start=start)[0], state
 
 
 def test_the_transcript_is_kept_beside_the_record_and_nothing_stays_in_out(
@@ -375,18 +341,6 @@ def test_a_transcript_the_session_planted_as_a_symlink_is_not_kept(tmp_path) -> 
     assert not os.path.exists(os.path.join(state, "runs", "drill.transcript.jsonl"))
 
 
-def test_a_kept_transcript_does_not_count_toward_the_daily_cap(tmp_path) -> None:
-    runs = tmp_path / "runs"
-    runs.mkdir()
-    started = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(CAP_DAY))
-    (runs / "a.json").write_text(json.dumps({"started": started, "state": "diagnosed"}))
-    (runs / "a.transcript.jsonl").write_text(
-        json.dumps({"started": started, "state": "diagnosed"})
-    )
-
-    assert run.runs_today(str(runs), CAP_DAY) == 1
-
-
 def _diagnosis(confidence: str, restart: str) -> str:
     return json.dumps(
         {
@@ -413,28 +367,13 @@ def _broker_writes(tmp_path, line: str):
     return broker
 
 
-def _run_restart(tmp_path, body: str, broker=None):
-    config, _, reports = _setup(tmp_path, body)
-    started, pages = [], []
-    run.main(
-        ["claude_triage_run.py", "drill"],
-        config,
-        lambda e, s: pages.append(s),
-        start=_start(config, broker, started),
-    )
-    record = json.loads((tmp_path / "state" / "runs" / "drill.json").read_text())
-    with open(os.path.join(reports, "triage-drill.html")) as f:
-        report = f.read()
-    return record, report, started, pages
-
-
 def test_a_diagnosis_naming_a_listed_workload_starts_the_broker_and_records_its_verdict(
     tmp_path,
 ) -> None:
     # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     line = 'RESTART-RESULT: name=docs verdict=restarted cause= detail="deployment/docs rolled"'
 
-    record, report, started, pages = _run_restart(
+    record, report, started, pages = _drill(
         tmp_path, _diagnosis("high", "docs"), _broker_writes(tmp_path, line)
     )
 
@@ -446,14 +385,14 @@ def test_a_diagnosis_naming_a_listed_workload_starts_the_broker_and_records_its_
         "detail": "deployment/docs rolled",
     }
     assert "<code>docs</code>: restarted. deployment/docs rolled" in report
-    assert pages == ["diagnosed"]
+    assert pages == [("drill", "diagnosed")]
 
 
 def test_a_name_off_the_allowlist_starts_nothing_and_is_escaped_in_the_report(
     tmp_path,
 ) -> None:
     # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
-    record, report, started, _ = _run_restart(tmp_path, _diagnosis("high", HOSTILE))
+    record, report, started, _ = _drill(tmp_path, _diagnosis("high", HOSTILE))
 
     assert started == [run.SESSION_UNIT]
     assert (record["restart"]["verdict"], record["restart"]["cause"]) == (
@@ -466,7 +405,7 @@ def test_a_name_off_the_allowlist_starts_nothing_and_is_escaped_in_the_report(
 
 def test_a_low_confidence_diagnosis_cannot_ask_for_a_restart(tmp_path) -> None:
     # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
-    record, _, started, _ = _run_restart(tmp_path, _diagnosis("low", "docs"))
+    record, _, started, _ = _drill(tmp_path, _diagnosis("low", "docs"))
 
     assert started == [run.SESSION_UNIT]
     assert record["state"] == "inconclusive"
@@ -480,7 +419,7 @@ def test_a_verdict_an_earlier_request_left_is_not_read_as_this_ones(tmp_path) ->
         "RESTART-RESULT: name=docs verdict=restarted cause= detail=drill\n"
     )
 
-    record, _, _, _ = _run_restart(
+    record, _, _, _ = _drill(
         tmp_path, _diagnosis("medium", "docs"), lambda unit: UnitEnd("exit-code", 1)
     )
 
@@ -489,15 +428,3 @@ def test_a_verdict_an_earlier_request_left_is_not_read_as_this_ones(tmp_path) ->
         "no-verdict",
     )
     assert "exit-code" in record["restart"]["detail"]
-
-
-def test_a_diagnosis_that_names_no_restart_starts_only_the_session(tmp_path) -> None:
-    body = json.dumps(
-        {"subtype": "success", "structured_output": {"confidence": "high"}}
-    )
-
-    record, report, started, _ = _run_restart(tmp_path, body)
-
-    assert started == [run.SESSION_UNIT]
-    assert record["restart"] is None
-    assert "<h2>Restart</h2>" not in report

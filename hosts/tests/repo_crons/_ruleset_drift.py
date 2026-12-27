@@ -111,15 +111,6 @@ def ruleset_body(
 REPO = "DanielH2018/server"
 # `repos/{owner}/{repo}` as it answers a token, trimmed to the one field the script reads.
 PUBLIC_REPO = json.dumps({"full_name": REPO, "visibility": "public"})
-# The same read made anonymously against a private repo: GitHub answers 404 with this body.
-ANONYMOUS_PRIVATE_REPO = json.dumps(
-    {
-        "message": "Not Found",
-        "documentation_url": "https://docs.github.com/rest/repos/repos#get-a-repository",
-        "status": "404",
-    }
-)
-
 BRANCH_RULESET_ID = 17358590
 RENOVATE_EXCLUDE = "refs/heads/renovate/**"
 
@@ -139,7 +130,6 @@ def branch_ruleset_body(exclude=(RENOVATE_EXCLUDE,), enforcement="active"):
 
 FENCE_RULESET_ID = 24517167
 FENCE_EXCLUDE = ["refs/heads/master", "refs/heads/worktree-claude+**"]
-FENCE_BYPASS = ["Integration:2740:always", "RepositoryRole:5:always"]
 
 
 def fence_ruleset(**overrides):
@@ -242,8 +232,7 @@ def run(
     `restriction_bodies` maps an update restriction's id to the body that replaces its clean
     one. Each defaults to a clean body, so a case reads the verdict of the arm it is about.
     Every value the template reads comes from the inventory and
-    the role's own defaults, which the shared accessor resolves. The `..._matches_the_role_defaults`
-    tests in test_github_ruleset_drift.py keep this module's constants honest against them.
+    the role's own defaults, which the shared accessor resolves.
     """
     if branch_body is None:
         branch_body = branch_ruleset_body()

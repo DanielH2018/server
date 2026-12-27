@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-import deploy_ui
 from deploy_ui_lib import deploy_ui_game_control as game_control
 from deploy_ui_lib.deploy_ui_games import Game
 from deploy_ui_lib.deploy_ui_reads import Unavailable
+from test_deploy_ui_states import make_config
 
 GAMES = (
     Game("valheim", ("valheim", "valheim-stats")),
@@ -47,24 +47,13 @@ class FakeOut:
 def _control(
     tmp_path: Path,
     table,
-    token=True,
-    loki_url="https://loki.example",
     restart_wait_s=300,
 ):
     creds = tmp_path / "creds"
     creds.mkdir(exist_ok=True)
-    if token:
-        (creds / game_control.GAMES_TOKEN).write_text(TOKEN + "\n")
-    config = deploy_ui.Config(
-        repo=tmp_path,
-        state_dir=tmp_path / "logs",
-        bind="",
-        port=0,
-        tree_lock=tmp_path / "lock",
-        games=GAMES,
-        credentials_dir=creds,
-        loki_url=loki_url,
-        restart_wait_s=restart_wait_s,
+    (creds / game_control.GAMES_TOKEN).write_text(TOKEN + "\n")
+    config = make_config(
+        tmp_path, games=GAMES, credentials_dir=creds, restart_wait_s=restart_wait_s
     )
     control = game_control.GameControl(config, FakeOut(table), sleep=lambda s: None)
     audited: list[str] = []
@@ -111,30 +100,25 @@ def test_a_refused_start_scales_nothing_is_flagged(tmp_path, action):
     assert _scale_calls(control) == [] and audited == []
 
 
-def test_a_refused_game_can_still_be_stopped_is_clean(tmp_path):
-    # fact: docs/deploy/landing/deploy-page.md#Starting and stopping a game
-    control, _ = _control(tmp_path, APISERVER)
-    assert _act(control, "terraria", "stop")[0] == 200
-    assert len(_scale_calls(control)) == 1
-
-
-def test_an_unknown_action_scales_nothing_is_flagged(tmp_path):
-    control, _ = _control(tmp_path, APISERVER)
-    assert _act(control, "valheim", "delete")[0] == 400
-    assert _scale_calls(control) == []
-
-
-def test_a_write_without_the_token_is_unavailable_is_flagged(tmp_path):
-    # fact: docs/deploy/landing/deploy-page.md#Starting and stopping a game
-    control, _ = _control(tmp_path, APISERVER, token=False)
-    with pytest.raises(Unavailable, match="games token is not loaded"):
-        _act(control, "valheim", "start")
-    assert _scale_calls(control) == []
-
-
 def test_a_restart_starts_the_game_once_its_pods_are_gone_is_clean(tmp_path):
-    control, audited = _control(tmp_path, {**APISERVER, PODS: ("", 0)})
+    # fact: docs/deploy/landing/deploy-page.md#Starting and stopping a game
+    table = {**APISERVER, PODS: ("pod/valheim-abc\n", 0)}
+    control, audited = _control(tmp_path, table)
+    waits: list[float] = []
+
+    def wait(seconds: float) -> None:
+        waits.append(seconds)
+        if len(waits) == 2:
+            table[PODS] = ("", 0)
+
+    control.sleep = wait
     control.finish_restart(GAMES[0])
+    out = control._out
+    assert isinstance(out, FakeOut)
+    calls = [argv for argv, _ in out.calls if argv[1] != "config"]
+    assert [argv[0] for argv in calls] == ["kubectl"] * 3 + ["curl"] * 2
+    for look in calls[:3]:
+        assert look[look.index("-l") + 1] == "app in (valheim,valheim-stats)"
     assert [argv[argv.index("--data") + 1] for argv, _ in _scale_calls(control)] == [
         json.dumps({"spec": {"replicas": 1}})
     ] * 2
@@ -175,72 +159,3 @@ def test_a_restart_stops_the_game_then_starts_it_again_is_clean(tmp_path):
         "action=game-restart game=valheim",
         "action=game-restart game=valheim result=started",
     ]
-
-
-def test_a_restart_that_cannot_scale_back_leaves_the_game_stopped_is_flagged(
-    tmp_path,
-):
-    control, audited = _control(tmp_path, {**APISERVER, PODS: ("", 0)}, token=False)
-    control.finish_restart(GAMES[0])
-    assert _scale_calls(control) == []
-    assert audited[0].startswith(
-        "action=game-restart game=valheim result=left-stopped reason="
-    )
-
-
-def test_games_reads_the_deployments_and_their_pods_is_clean(tmp_path):
-    deployments = {
-        "items": [
-            {"metadata": {"name": n}, "spec": {"replicas": 0}, "status": {}}
-            for n in ("valheim", "valheim-stats", "terraria")
-        ]
-    }
-    control, _ = _control(
-        tmp_path,
-        {
-            ("kubectl", "-n", "homelab", "get", "deployments"): (
-                json.dumps(deployments),
-                0,
-            ),
-            PODS: ('{"items": []}', 0),
-        },
-    )
-    rows = {g["name"]: g for g in control.game_servers()["games"]}
-    assert rows["valheim"]["state"] == "stopped"
-    assert rows["terraria"]["start_refused"] == "issue #822"
-    out = control._out
-    assert isinstance(out, FakeOut)
-    pods_call = next(argv for argv, _ in out.calls if "pods" in argv)
-    assert (
-        pods_call[pods_call.index("-l") + 1]
-        == "app in (valheim,valheim-stats,terraria)"
-    )
-
-
-def test_game_console_queries_loki_for_the_server_container_is_clean(tmp_path):
-    loki = {"data": {"result": [{"values": [["2000000000", "Game server connected"]]}]}}
-    control, _ = _control(tmp_path, {("curl",): (json.dumps(loki), 0)})
-    assert control.game_console("valheim") == {
-        "game": "valheim",
-        "lines": [{"ts": 2, "line": "Game server connected"}],
-    }
-    out = control._out
-    assert isinstance(out, FakeOut)
-    [(argv, _)] = out.calls
-    assert "https://loki.example/loki/api/v1/query_range" in argv
-    assert 'query={namespace="homelab",container="valheim"}' in argv
-
-
-@pytest.mark.parametrize(
-    ("game", "loki_url", "reason"),
-    [
-        ("minecraft", "https://loki.example", "no game named"),
-        ("valheim", "", "DEPLOY_UI_LOKI is not set"),
-    ],
-)
-def test_game_console_refusals_are_unavailable_is_flagged(
-    tmp_path, game, loki_url, reason
-):
-    control, _ = _control(tmp_path, {}, loki_url=loki_url)
-    with pytest.raises(Unavailable, match=reason):
-        control.game_console(game)

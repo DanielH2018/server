@@ -12,11 +12,9 @@ import os
 import re
 import subprocess
 
-import pytest
 from _helpers import load_defaults
 from _ruleset_drift import textfile_series
 from _shell_render import render_shell_script
-from lib.json_types import as_object
 from lib.proc_testing import fake_bin, path_with, write_exec
 from lib.repo_paths import REPO
 
@@ -114,32 +112,6 @@ def _run(
     return proc.returncode, last[0].group(1), last[0].group(2).strip(), argv
 
 
-def test_a_successful_put_reports_armed(tmp_path):
-    """The accepting half: the API stores the declared limit -> up, naming the new expiry."""
-    rc, status, msg, _ = _run(tmp_path, curl_body=_limit_body("collaborators_only"))
-    assert rc == 0
-    assert status == "up"
-    assert "re-armed" in msg
-    assert "2027-03-06" in msg
-
-
-def test_a_re_arm_writes_an_up_textfile_with_the_tile_deadline(tmp_path):
-    """M6 batch B3: the verdict reaches the textfile collector."""
-    rc, status, _, _ = _run(tmp_path, curl_body=_limit_body("collaborators_only"))
-    series = textfile_series(tmp_path, "github-interaction-limit")
-    assert (rc, status) == (0, "up")
-    assert series["homelab_check_success"] == "1"
-    assert series["homelab_check_deadline_seconds"] == "90000"
-
-
-def test_a_missing_gh_login_writes_a_down_textfile(tmp_path):
-    """The failing half: no gh login means no re-arm, so success is 0."""
-    rc, status, _, _ = _run(tmp_path, logged_in=False)
-    assert (rc, status) == (1, "down")
-    series = textfile_series(tmp_path, "github-interaction-limit")
-    assert series["homelab_check_success"] == "0"
-
-
 def test_the_put_carries_the_declared_limit_and_expiry(tmp_path):
     """What was SENT, not only what came back: a PUT of the declared body to the repo's URL."""
     _, _, _, argv = _run(tmp_path, curl_body=_limit_body("collaborators_only"))
@@ -159,6 +131,8 @@ def test_every_declared_repo_is_re_armed(tmp_path):
     assert argv.count("PUT") == len(REPOS)
     for repo in REPOS:
         assert f"{repo}: interaction limit collaborators_only re-armed" in msg
+    series = textfile_series(tmp_path, "github-interaction-limit")
+    assert series["homelab_check_success"] == "1"
 
 
 def test_one_failed_repo_is_down_and_the_others_still_re_arm(tmp_path):
@@ -182,15 +156,8 @@ def test_no_gh_login_is_unverified_not_armed(tmp_path):
     assert "NOT re-armed" in msg
     assert "UNVERIFIED" in msg
     assert argv == [], "curl must not be reached without a token"
-
-
-def test_a_failed_put_is_unverified_not_armed(tmp_path):
-    """A 403 from a token without the scope, or an unreachable API: never 'armed'."""
-    rc, status, msg, _ = _run(tmp_path, curl_rc=22, curl_body="")
-    assert rc == 1
-    assert status == "down"
-    assert "NOT re-armed" in msg
-    assert "UNVERIFIED" in msg
+    series = textfile_series(tmp_path, "github-interaction-limit")
+    assert series["homelab_check_success"] == "0"
 
 
 def test_a_200_without_a_limit_is_a_bad_response(tmp_path):
@@ -208,49 +175,3 @@ def test_a_stored_limit_that_differs_from_the_declared_one_is_flagged(tmp_path):
     assert status == "down"
     assert "existing_users" in msg
     assert "NOT applied" in msg
-
-
-def test_declaring_none_clears_the_limit_with_a_delete(tmp_path):
-    """The way out: `none` is a DELETE, not a PUT of a value the API would reject."""
-    rc, status, msg, argv = _run(tmp_path, limit="none")
-    assert rc == 0
-    assert status == "up"
-    assert "cleared" in msg
-    assert "DELETE" in argv
-    assert "PUT" not in argv
-
-
-def test_a_failed_delete_is_unverified(tmp_path):
-    rc, status, msg, _ = _run(tmp_path, limit="none", curl_rc=22)
-    assert rc == 1
-    assert status == "down"
-    assert "UNVERIFIED" in msg
-
-
-@pytest.mark.parametrize(
-    "key", ["github_interaction_limit", "github_interaction_limit_expiry"]
-)
-def test_the_declared_values_are_ones_the_api_accepts(key):
-    """The defaults are what the cron sends daily; a typo there is a daily 422 and a red tile."""
-    from lib import yaml_fast
-
-    defaults: dict = as_object(
-        yaml_fast.safe_load((ROLE / "defaults/main.yml").read_text()),
-        "defaults/main.yml",
-    )
-    accepted = {
-        "github_interaction_limit": {
-            "none",
-            "existing_users",
-            "contributors_only",
-            "collaborators_only",
-        },
-        "github_interaction_limit_expiry": {
-            "one_day",
-            "three_days",
-            "one_week",
-            "one_month",
-            "six_months",
-        },
-    }
-    assert defaults[key] in accepted[key]

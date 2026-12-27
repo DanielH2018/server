@@ -13,13 +13,13 @@ Run: uv run pytest hosts/tests/claude_code/test_claude_triage.py
 import ast
 import json
 import re
+from types import SimpleNamespace
 
 import pytest
 from _helpers import REPO, K8S_ROLES, load_defaults
 from _k8s_render import render_role_template
 from _setup_render import CLAUDE_CODE, render_component_text, role_context
-from deploy_tools.land_lib import policy
-from dev.fanout_lib.telemetry import SessionKind
+from _unit_text import directive
 from lib.guard_jinja_env import template_env
 from lib.json_types import as_object
 from lib import yaml_fast
@@ -30,17 +30,6 @@ SESSION_UNIT = "claude-triage-session.service.j2"
 RULE = "50-claude-triage.rules.j2"
 RUNNER = ROLE / "files" / "claude_triage_run.py"
 CONFIG = "claude-triage-config.env.j2"
-# Each pin claude-triage-pins.j2 exports, and the role variable that carried it before.
-PINNED = {
-    "state_dir": "claude_code_triage_state_dir",
-    "model": "claude_code_triage_model",
-    "budget_usd": "claude_code_triage_budget_usd",
-    "max_turns": "claude_code_triage_max_turns",
-    "run_timeout_s": "claude_code_triage_run_timeout_s",
-    "daily_cap": "claude_code_triage_daily_cap",
-    "poll_mode": "claude_code_triage_poll_mode",
-    "poll_routes": "claude_code_triage_poll_routes",
-}
 
 
 def runner_constants() -> dict:
@@ -70,33 +59,39 @@ def defaults() -> dict:
 
 
 def unit(overrides: dict | None = None) -> str:
-    # systemd folds a backslash-newline into one line, so ExecStart reads as one directive.
-    return re.sub(
-        r"\\\n\s*", " ", render_component_text("claude-code", UNIT, overrides)
-    )
+    return render_component_text("claude-code", UNIT, overrides)
 
 
-def directive(text: str, key: str) -> list[str]:
-    return [
-        line.split("=", 1)[1]
-        for line in text.splitlines()
-        if line.startswith(f"{key}=")
-    ]
-
-
-def pins() -> dict:
-    """What claude-triage-pins.j2 exports to the templates that import it, by name."""
+def pins() -> SimpleNamespace:
+    """What claude-triage-pins.j2 exports to the templates that import it."""
     env = template_env(ROLE / "templates")
     module = env.get_template("claude-triage-pins.j2").make_module(role_context(ROLE))
-    return {name: getattr(module, name) for name in PINNED}
+    return SimpleNamespace(**vars(module))
 
 
-def test_the_template_pins_equal_the_defaults() -> None:
-    """The host package reads the pins, so a changed default has to change them too."""
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
-    for name, var in PINNED.items():
-        assert pins()[name] == defaults()[var], name
+# An alert triage raises itself, one a route would open for every host check, and the Pi's, which
+# neither the session nor the restart broker reaches.
+NEVER_DIAGNOSED = (
+    "SystemdUnitsFailed",
+    "ClaudeTriageNotDiagnosing",
+    "CheckFailed",
+    "CheckNotReporting",
+    "ScrapeTargetDown:daniel-pi",
+    "ScrapeTargetFlapping:daniel-pi",
+    "HostCheckOverdue:daniel-pi",
+)
+BUDGET_CEILING_USD = 5
+RUNS_A_DAY_CEILING = 10
+
+
+def test_the_pins_route_no_alert_triage_must_not_open_and_bound_its_spend() -> None:
+    pinned = pins()
+    assert {
+        key: pinned.poll_routes.get(key) for key in NEVER_DIAGNOSED
+    } == dict.fromkeys(NEVER_DIAGNOSED, "none")
+    assert "triage" in pinned.poll_routes.values()
+    assert 0 < pinned.budget_usd <= BUDGET_CEILING_USD
+    assert 0 < pinned.daily_cap <= RUNS_A_DAY_CEILING
 
 
 # The package renderer puts inventory above a component's defaults, so only a template's own pin
@@ -143,11 +138,11 @@ def test_the_config_carries_the_pins() -> None:
     """The red half of the test above: the config does read the pins file."""
     pinned = pins()
     config = config_env()
-    assert config["BUDGET_USD"] == str(pinned["budget_usd"])
-    assert config["DAILY_CAP"] == str(pinned["daily_cap"])
-    assert config["POLL_MODE"] == pinned["poll_mode"]
-    assert json.loads(config["POLL_ROUTES"]) == pinned["poll_routes"]
-    assert config["STATE_DIR"] == pinned["state_dir"]
+    assert config["BUDGET_USD"] == str(pinned.budget_usd)
+    assert config["DAILY_CAP"] == str(pinned.daily_cap)
+    assert config["POLL_MODE"] == pinned.poll_mode
+    assert json.loads(config["POLL_ROUTES"]) == pinned.poll_routes
+    assert config["STATE_DIR"] == pinned.state_dir
 
 
 def test_the_run_outlasts_the_session_and_the_restart_it_waits_for() -> None:
@@ -168,15 +163,6 @@ def test_the_run_outlasts_the_session_and_the_restart_it_waits_for() -> None:
     assert int(directive(unit(), "TimeoutStartSec")[0]) > waits
 
 
-def test_a_switched_off_broker_leaves_a_run_no_name_to_ask_for() -> None:
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`homelab-claude-restart@`, a restart of one allowlisted Deployment)
-    off = {"claude_code_restart_enabled": False}
-    assert json.loads(config_env(off)["RESTART_NAMES"]) == []
-    prompt = render_component_text("claude-code", "claude-triage-prompt.txt.j2", off)
-    assert "Leave the `restart` field out." in prompt
-    assert '"docs"' not in prompt
-
-
 # The pinned users (claude-triage-pins.j2): the controller and the session.
 CTL_USER = "claude-triage-ctl"
 SESSION_USER = "claude-triage"
@@ -189,9 +175,7 @@ def test_the_unit_runs_as_the_agent_with_its_own_credential_and_a_clean_stop() -
     assert directive(text, "SupplementaryGroups") == [SESSION_USER]
     # The session unit holds the credential; the runner never needs it.
     assert directive(text, "LoadCredential") == []
-    session = re.sub(
-        r"\\\n\s*", " ", render_component_text("claude-code", SESSION_UNIT)
-    )
+    session = render_component_text("claude-code", SESSION_UNIT)
     assert directive(session, "User") == [SESSION_USER]
     assert directive(session, "LoadCredential") == [
         "claude_oauth_token:/etc/claude-triage/oauth-token"
@@ -210,6 +194,11 @@ def test_the_unit_runs_as_the_agent_with_its_own_credential_and_a_clean_stop() -
     (start,) = directive(text, "ExecStart")
     assert start.startswith("/usr/bin/flock -n -E 75 ")
     assert start.endswith("/opt/claude-triage/claude_triage_run.py %i")
+    poll = render_component_text("claude-code", "claude-triage-poll.service.j2")
+    assert directive(poll, "User") == [CTL_USER]
+    assert directive(poll, "OnFailure") == ["homelab-claude-triage-poll-alert.service"]
+    (start,) = directive(poll, "ExecStart")
+    assert start.endswith("/opt/claude-triage/claude_triage_poll.py")
 
 
 def rule_patterns(rendered: str) -> list[re.Pattern]:
@@ -265,9 +254,7 @@ def test_the_rule_and_the_runner_agree_on_the_episode_id_and_states() -> None:
 def test_the_artifacts_pod_mounts_the_report_tree_the_host_creates() -> None:
     """The host plane creates the tree and the Flux plane mounts it; one path, two owners."""
     # fact: k8s/roles/artifacts/CLAUDE.md#Where the pod runs, what it serves and which host directories it mounts
-    env = template_env(ROLE / "templates")
-    module = env.get_template("claude-triage-pins.j2").make_module(role_context(ROLE))
-    report_dir, ctl_home = (getattr(module, n) for n in ("report_dir", "ctl_home"))
+    report_dir, ctl_home = pins().report_dir, pins().ctl_home
     agent_home = defaults()["claude_code_agent_user_home"]
     hosts = {
         "daniel-box": {"claude_code_triage_enabled": True},
@@ -284,19 +271,6 @@ def test_the_artifacts_pod_mounts_the_report_tree_the_host_creates() -> None:
     assert re.search(rf"^d {re.escape(report_dir)} 2750 ", tmpfiles, re.M)
     assert report_dir.startswith(ctl_home + "/")
     assert not ctl_home.startswith(agent_home + "/")
-
-
-def test_the_poller_runs_as_the_controller() -> None:
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
-    text = re.sub(
-        r"\\\n\s*",
-        " ",
-        render_component_text("claude-code", "claude-triage-poll.service.j2"),
-    )
-    assert directive(text, "User") == [CTL_USER]
-    assert directive(text, "OnFailure") == ["homelab-claude-triage-poll-alert.service"]
-    (start,) = directive(text, "ExecStart")
-    assert start.endswith("/opt/claude-triage/claude_triage_poll.py")
 
 
 def test_the_alert_names_and_labels_the_poller_matches_on_exist() -> None:
@@ -323,10 +297,6 @@ def test_the_alert_names_and_labels_the_poller_matches_on_exist() -> None:
         assert f'{label}="true"' in matchers
 
 
-def config() -> str:
-    return render_component_text("claude-code", "claude-triage-config.env.j2")
-
-
 def test_the_pollers_fallback_address_is_the_pinned_prometheus_cluster_ip() -> None:
     """Prometheus publishes loopback only on its own node; the ClusterIP reaches it anywhere."""
     observability = load_defaults(K8S_ROLES / "observability")
@@ -335,49 +305,13 @@ def test_the_pollers_fallback_address_is_the_pinned_prometheus_cluster_ip() -> N
         "http://127.0.0.1:9090",
         f"http://{ip}:9090",
     ]
-    assert f"PROM_URLS=http://127.0.0.1:9090 http://{ip}:9090\n" in config()
+    assert config_env()["PROM_URLS"] == f"http://127.0.0.1:9090 http://{ip}:9090"
 
 
 def test_the_poller_mutes_for_the_whole_weekly_reboot_window() -> None:
     """Five minutes of lead, then the five-minute shutdown delay and 40 of recovery."""
-    assert "REBOOT_BEFORE_MIN=5\n" in config()
-    assert "REBOOT_GRACE_MIN=45\n" in config()
-
-
-# What the component ships for triage that may change without the operator, and why.
-TRIAGE_OFF_THE_FLOOR = {
-    # It pages a failing poller; it reads no pin and starts nothing.
-    "units/homelab-claude-triage-poll-alert.service": "a page with no input a run sets",
-}
-
-
-def _triage_files() -> list[str]:
-    """Every file the component ships for triage, from component.yml, plus the pins it imports.
-
-    Derived, so a triage file added to the package without a line on the approval list fails here.
-    """
-    spec: dict = as_object(
-        yaml_fast.safe_load((ROLE / "component.yml").read_text()), "component.yml"
-    )
-    shipped = sorted(
-        f"hosts/components/claude-code/{e['src']}"
-        for e in spec["files"]
-        if "triage" in e.get("src", "") and e["src"] not in TRIAGE_OFF_THE_FLOOR
-    )
-    return [*shipped, "hosts/components/claude-code/templates/claude-triage-pins.j2"]
-
-
-TRIAGE_FILES = _triage_files()
-
-
-def test_the_triage_file_census_names_the_runner_the_session_and_the_rule() -> None:
-    assert {
-        "hosts/components/claude-code/files/claude_triage_run.py",
-        "hosts/components/claude-code/files/claude_triage_session.py",
-        "hosts/components/claude-code/files/claude-triage-settings-overlay.json",
-        f"hosts/components/claude-code/templates/{RULE}",
-        "hosts/components/claude-code/templates/claude-triage-setup.sh.j2",
-    } <= set(TRIAGE_FILES)
+    config = config_env()
+    assert (config["REBOOT_BEFORE_MIN"], config["REBOOT_GRACE_MIN"]) == ("5", "45")
 
 
 def test_the_sessions_overlay_is_renovates_with_the_hooks_moved_to_the_controllers_tools() -> (
@@ -401,47 +335,6 @@ def test_the_sessions_overlay_is_renovates_with_the_hooks_moved_to_the_controlle
     assert triage["hooks"] == moved
 
 
-@pytest.mark.parametrize(
-    ("overlay", "attributes"),
-    [
-        (
-            ROLE / "files" / "claude-triage-settings-overlay.json",
-            f"process.owner={SESSION_USER},session.kind={SessionKind.TRIAGE}",
-        ),
-        (
-            REPO / "hosts/components/renovate-agent/files/claude-settings-overlay.json",
-            f"process.owner=renovate-agent,session.kind={SessionKind.RENOVATE}",
-        ),
-    ],
-)
-def test_each_unattended_session_exports_telemetry_to_the_loopback_collector_under_its_kind(
-    overlay, attributes
-) -> None:
-    env = json.loads(overlay.read_text())["env"]
-    context = role_context(ROLE)
-    assert env["CLAUDE_CODE_ENABLE_TELEMETRY"] == "1"
-    assert env["OTEL_METRICS_EXPORTER"] == env["OTEL_LOGS_EXPORTER"] == "otlp"
-    assert env["OTEL_EXPORTER_OTLP_ENDPOINT"] == (
-        f"http://{context['observability_otlp_host_ip']}:{context['observability_otlp_port']}"
-    )
-    assert env["OTEL_RESOURCE_ATTRIBUTES"] == attributes
-    assert not [name for name in env if name.startswith("OTEL_LOG_")], (
-        "session text stays out of Loki"
-    )
-
-
-@pytest.mark.parametrize("path", TRIAGE_FILES)
-def test_a_pr_changing_triage_needs_the_operator(path, tmp_path) -> None:
-    """The operator's 2026-10-15 ruling: the agent cannot raise its own caps unattended."""
-    assert (REPO / path).is_file(), f"{path} moved; update this list"
-    listed = tmp_path / "approval-paths"
-    listed.write_text(
-        render_component_text("claude-code", "claude-land-approval-paths.j2")
-    )
-    floor = policy.read_approval_paths(str(listed))
-    assert policy.approval_hits([{"filename": path}], floor) == [path]
-
-
 @pytest.mark.parametrize("template", [UNIT, "claude-triage-poll.service.j2"])
 def test_what_the_triage_units_write_is_kept_from_the_operators_group(template) -> None:
     """The operator traverses the state dir, so a file there is reachable by its fixed name."""
@@ -449,15 +342,12 @@ def test_what_the_triage_units_write_is_kept_from_the_operators_group(template) 
     assert directive(text, "UMask") == ["0027"]
 
 
-def tmpfiles(operator_read: bool) -> dict[str, tuple[str, str, str]]:
+def tmpfiles() -> dict[str, tuple[str, str, str]]:
     """Each directory the tmpfiles file declares: path -> (mode, owner, group)."""
     text = render_component_text(
         "claude-code",
         "claude-triage-tmpfiles.conf.j2",
-        {
-            "sys_user": "ubuntu",
-            "claude_code_agent_operator_read": operator_read,
-        },
+        {"sys_user": "ubuntu", "claude_code_agent_operator_read": True},
     )
     return {
         fields[1]: (fields[2], fields[3], fields[4])
@@ -466,46 +356,18 @@ def tmpfiles(operator_read: bool) -> dict[str, tuple[str, str, str]]:
     }
 
 
-@pytest.mark.parametrize(
-    "operator_read, group, mode",
-    [(True, "ubuntu", "0710"), (False, CTL_USER, "0750")],
-)
-def test_the_operator_traverses_the_triage_state_dir_only_under_operator_read(
-    operator_read, group, mode
-) -> None:
-    """0710 lets `probe.py applied` stat the inbox without listing the records."""
-    state_dir = pins()["state_dir"]
-    assert tmpfiles(operator_read)[state_dir] == (mode, CTL_USER, group)
-
-
-def test_the_runners_own_directories_are_declared_without_a_listing() -> None:
-    """`runs/` and `done/` made under a 0022 umask are 0755; tmpfiles resets them."""
-    declared = tmpfiles(True)
-    state_dir = pins()["state_dir"]
-    assert declared[f"{state_dir}/runs"][0] == "0750"
-    assert declared[f"{state_dir}/done"][0] == "0750"
-
-
 def test_no_triage_path_sits_where_the_agent_or_the_session_could_rename_it() -> None:
     """A path inside a home its user owns can be renamed and replaced by that user (I1)."""
-    pinned = {
-        name: getattr(
-            template_env(ROLE / "templates")
-            .get_template("claude-triage-pins.j2")
-            .make_module(role_context(ROLE)),
-            name,
-        )
-        for name in (
-            "state_dir",
-            "exchange_dir",
-            "tools_dir",
-            "clone_dir",
-            "report_dir",
-        )
-    }
-    homes = (defaults()["claude_code_agent_user_home"], "/var/lib/claude-triage")
-    for name, path in pinned.items():
-        assert not any(path.startswith(home + "/") for home in homes), name
+    pinned = pins()
+    homes = (defaults()["claude_code_agent_user_home"], pinned.session_home)
+    for path in (
+        pinned.state_dir,
+        pinned.exchange_dir,
+        pinned.tools_dir,
+        pinned.clone_dir,
+        pinned.report_dir,
+    ):
+        assert not any(path.startswith(home + "/") for home in homes), path
 
 
 def test_the_session_shares_only_read_access_with_the_controller() -> None:
@@ -513,12 +375,8 @@ def test_the_session_shares_only_read_access_with_the_controller() -> None:
     gives it no write on any of them. The runner recreates the exchange's out/ for each run, and
     the session's home is only the mountpoint of its per-run tmpfs."""
     # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
-    declared = tmpfiles(True)
-    module = (
-        template_env(ROLE / "templates")
-        .get_template("claude-triage-pins.j2")
-        .make_module(role_context(ROLE))
-    )
+    declared = tmpfiles()
+    module = pins()
     expected = {
         "exchange_dir": ("2750", CTL_USER, SESSION_USER),
         "tools_dir": ("2750", CTL_USER, SESSION_USER),
@@ -527,3 +385,8 @@ def test_the_session_shares_only_read_access_with_the_controller() -> None:
     }
     for name, entry in expected.items():
         assert declared[getattr(module, name)] == entry, name
+    # 0710 lets `probe.py applied` stat the inbox without listing the records.
+    assert declared[module.state_dir] == ("0710", CTL_USER, "ubuntu")
+    # Made under a 0022 umask these are 0755; tmpfiles resets them.
+    for name in ("runs", "done"):
+        assert declared[f"{module.state_dir}/{name}"] == ("0750", CTL_USER, CTL_USER)

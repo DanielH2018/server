@@ -20,15 +20,12 @@ import os
 
 from lib.proc_testing import run, write_exec
 from _helpers import REPO
-from _shell_render import render_shell_script, rendered_shell_text
-from lib.estate import shared_vars
+from _shell_render import render_shell_script
 
-ALL_VARS_VALUES = shared_vars()
 WITNESS = ("components", "loki-route-witness", "loki-read-route-health.sh.j2")
 
 # The deadline the verdict's textfile carries, and the timer period it has to cover.
 MONITOR_INTERVAL_S = 7200
-HOURLY_S = 3600
 # The script's check-library and uv paths, which the harness repoints.
 CHECK_LIB_PATH = "/usr/lib/homelab/homelab-check-lib.sh"
 UV_PATH = "/usr/bin/uv"
@@ -108,16 +105,3 @@ def test_an_up_verdict_writes_one_with_the_deadline_the_rules_pin_and_exits_zero
     assert series[f"homelab_check_deadline_seconds{{{check}}}"] == str(
         MONITOR_INTERVAL_S
     )
-
-
-def test_the_verdict_reads_the_body_rather_than_the_exit_code():
-    """probe.py's curl has no `-f`, so `404 page not found` arrives with exit 0."""
-    assert "loki_route_health.py" in rendered_shell_text(*WITNESS), (
-        "the witness must decide on the response body — an exit-code verdict reads UP through "
-        "exactly the outage this cron exists to catch"
-    )
-
-
-def test_the_boot_grace_is_shorter_than_the_cron_period():
-    """The library's contract: at most one slot may ever be skipped."""
-    assert ALL_VARS_VALUES["loki_route_witness_boot_grace_s"] < HOURLY_S

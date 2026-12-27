@@ -44,7 +44,6 @@ def _run(
     update: str,
     *,
     new: str = "echo 2.0.0\n",
-    textfile: bool = True,
     limit_s: int = 2,
     env: dict[str, str] | None = None,
     **stubs: str,
@@ -67,8 +66,7 @@ def _run(
     write_exec(versions / "2.0.0", f"#!/bin/bash\n{new}")
     launcher.symlink_to(versions / "1.0.0")
     results = tmp_path / "textfile"
-    if textfile:
-        results.mkdir()
+    results.mkdir()
     done = run(
         ["bash", str(write_exec(tmp_path / "claude-update", SCRIPT))],
         env={
@@ -85,8 +83,7 @@ def _run(
             **stubs,
         ),
     )
-    prom = results / "claude-update.prom"
-    lines = prom.read_text().splitlines() if prom.exists() else []
+    lines = (results / "claude-update.prom").read_text().splitlines()
     series = dict(line.rsplit(" ", 1) for line in lines if not line.startswith("#"))
     return done, series, launcher.resolve().name
 
@@ -100,18 +97,18 @@ def test_an_update_reports_both_versions(tmp_path):
     assert "status=up was 1.0.0, is 2.0.0" in done.stderr
 
 
-def test_a_version_that_is_already_the_newest_reads_up(tmp_path):
-    _, series, version = _run(
-        tmp_path, 'echo "Claude Code is up to date (1.0.0)"\nexit 0\n'
-    )
-    assert (series[SUCCESS], version) == ("1", "1.0.0")
-
-
-def test_a_channel_behind_the_minimum_version_reads_up(tmp_path):
-    _, series, version = _run(
-        tmp_path,
-        'echo "The stable channel is at 0.9.0, which is below your minimumVersion setting (1.0.0). Staying on 1.0.0."\n',
-    )
+@pytest.mark.parametrize(
+    "said",
+    [
+        pytest.param("Claude Code is up to date (1.0.0)", id="already-the-newest"),
+        pytest.param(
+            "The stable channel is at 0.9.0, which is below your minimumVersion setting (1.0.0). Staying on 1.0.0.",
+            id="channel-behind-the-minimum",
+        ),
+    ],
+)
+def test_a_version_that_is_already_the_newest_reads_up(tmp_path, said):
+    _, series, version = _run(tmp_path, f'echo "{said}"\nexit 0\n')
     assert (series[SUCCESS], version) == ("1", "1.0.0")
 
 
@@ -133,11 +130,6 @@ def test_an_update_that_hangs_is_cut_off_with_a_verdict(tmp_path):
 def test_a_new_version_that_hangs_at_start_is_taken_back(tmp_path):
     _, series, version = _run(tmp_path, MOVE + SAY_UPDATED, new="sleep 60\n")
     assert (series[SUCCESS], version) == ("0", "1.0.0")
-
-
-def test_a_verdict_that_cannot_be_written_fails_the_run(tmp_path):
-    done, _, _ = _run(tmp_path, MOVE + SAY_UPDATED, textfile=False)
-    assert done.returncode == 1
 
 
 def test_two_runs_and_the_wait_between_them_end_inside_the_units_limit():

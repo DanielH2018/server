@@ -185,40 +185,37 @@ def test_a_conffile_the_edits_give_from_an_older_versions_copy_is_clean(tmp_path
     assert pushed[0] == "up", pushed
 
 
-UNAVAILABLE = {
-    "no copy kept, and the archive unreachable": {},
-    "a kept copy that is not the package's": {
-        TOOL_COPY: DEFS_SHIPPED.replace("# limits", "#")
-    },
+UNPARSABLE = [{**e, "regexp": "("} if e["path"] == DEFS else e for e in LINE_EDITS]
+NO_COPY = f"{REASON}; original unavailable)"
+# (kept package copies or None for the usable one, the host manifest or None, the reason logged)
+UNJUDGED = {
+    "no copy kept, and the archive unreachable": ({}, None, NO_COPY),
+    "a kept copy that is not the package's": (
+        {TOOL_COPY: DEFS_SHIPPED.replace("# limits", "#")},
+        None,
+        NO_COPY,
+    ),
+    "a judge that crashes beside a usable copy": (None, _manifest(UNPARSABLE), REASON),
 }
 
 
-@pytest.mark.parametrize("originals", UNAVAILABLE.values(), ids=UNAVAILABLE.keys())
-def test_a_line_edited_conffile_with_no_usable_original_is_flagged(tmp_path, originals):
+@pytest.mark.parametrize(
+    ("originals", "manifest", "reason"), UNJUDGED.values(), ids=UNJUDGED.keys()
+)
+def test_a_line_edited_conffile_with_no_usable_original_is_flagged(
+    tmp_path, originals, manifest, reason
+):
     _, pushed, logged, _ = _run_check(
         tmp_path,
         _report(f"{CHANGED_CONTENT}: {DEFS}"),
         rc=4,
-        rewrite={DEFS: DEFS_EDITED},
+        rewrite={DEFS: DEFS_EDITED, **({HOST_MANIFEST: manifest} if manifest else {})},
         originals=originals,
     )
     assert pushed[0] == "down", pushed
-    assert f"unexplained: {DEFS} ({REASON}; original unavailable)" in logged, logged
-
-
-def test_a_judge_that_fails_is_named_apart_from_a_content_difference(tmp_path):
-    unparsable = [{**e, "regexp": "("} if e["path"] == DEFS else e for e in LINE_EDITS]
-    _, pushed, logged, _ = _run_check(
-        tmp_path,
-        _report(f"{CHANGED_CONTENT}: {DEFS}"),
-        rc=4,
-        rewrite={DEFS: DEFS_EDITED, HOST_MANIFEST: _manifest(unparsable)},
+    assert any(line.startswith(f"unexplained: {DEFS} ({reason}") for line in logged), (
+        logged
     )
-    assert pushed[0] == "down", pushed
-    assert (
-        f"unexplained: {DEFS} ({REASON}; aide-originals judge failed, so the "
-        "edits were not replayed; journalctl -t aide-check has its error)" in logged
-    ), logged
 
 
 def test_a_run_tries_to_keep_each_missing_copy_before_it_scans(tmp_path):

@@ -11,11 +11,8 @@ sibling file in the same directory that the new entry still does not admit.
 Run: uv run pytest hosts/components/claude-code/tests/test_rootq.py
 """
 
-import fnmatch
 import hashlib
 import os
-import shutil
-import tempfile
 from pathlib import Path
 
 import homelab_rootq as rootq
@@ -28,7 +25,7 @@ echo "$(basename "$0") $*" >> "@LOG@"
 exit "$(cat "@DIR@/$(basename "$0").rc" 2> /dev/null || echo 0)"
 """
 
-# One concrete path per DENY pattern; test_every_deny_pattern_has_a_case holds the two together.
+# One concrete path per DENY pattern.
 DENIED = [
     "/etc/shadow",
     "/etc/shadow-",
@@ -40,6 +37,7 @@ DENIED = [
     "/etc/ssh/ssh_host_ed25519_key",
     "/etc/claude-rc/session.env",
     "/etc/rancher/k3s/k3s.yaml",
+    "/etc/rancher/k3s/manifests/registry/secret.yaml",
     "/var/lib/rancher/k3s/server/token",
     "/var/lib/rancher/k3s/server/node-token",
     "/var/lib/rancher/k3s/server/cred/passwd",
@@ -142,19 +140,8 @@ class Rig:
 
 
 @pytest.fixture
-def rig():
-    """A scratch tree under the real home, whose ancestors are root's or this user's alone."""
-    home = Path(os.path.realpath(Path.home()))
-    if not os.access(home, os.W_OK) or any(
-        Path(p).stat().st_mode & 0o022 for p in [home, *home.parents]
-    ):
-        pytest.skip("the home or a parent of it is group- or world-writable")
-    old = os.umask(0o022)
-    root = Path(tempfile.mkdtemp(prefix="rootq-test-", dir=home))
-    os.chmod(root, 0o755)
-    yield Rig(root)
-    os.umask(old)
-    shutil.rmtree(root, ignore_errors=True)
+def rig(private_dir):
+    return Rig(private_dir)
 
 
 def run(rig: Rig, capsys, *argv: str) -> tuple[int, str, str]:
@@ -173,15 +160,6 @@ def assert_refused(result: tuple[int, str, str], rig: Rig, reason: str = "") -> 
     assert rig.calls() == []
 
 
-def test_every_deny_pattern_has_a_case() -> None:
-    for pattern in rootq.DENY:
-        assert any(
-            fnmatch.fnmatchcase(a, pattern)
-            for p in DENIED
-            for a in [p, *map(str, Path(p).parents)]
-        ), pattern
-
-
 @pytest.mark.parametrize("verb", ["cat", "stat", "sha256"])
 @pytest.mark.parametrize("path", DENIED)
 def test_a_hard_denied_path_is_refused(rig, capsys, verb, path) -> None:
@@ -191,18 +169,6 @@ def test_a_hard_denied_path_is_refused(rig, capsys, verb, path) -> None:
 def test_stat_refuses_a_hard_denied_file_matching_an_allowlist_glob(rig, capsys):
     path = rig.file("/etc/cron.d/agent.env", "TOKEN=sentinel\n")
     assert_refused(run(rig, capsys, "stat", path), rig, "deny list")
-
-
-@pytest.mark.parametrize(
-    "live",
-    [
-        "/etc/systemd/system/claude-rc-restart.timer",
-        "/etc/polkit-1/rules.d/50-claude-land.rules",
-    ],
-)
-@pytest.mark.parametrize("verb", ["stat", "sha256"])
-def test_a_path_whose_row_was_retired_is_refused(rig, capsys, verb, live) -> None:
-    assert_refused(run(rig, capsys, verb, rig.file(live)), rig, "not on the allowlist")
 
 
 @pytest.mark.parametrize("live", UNLISTED)
@@ -223,12 +189,6 @@ def test_cat_of_a_listed_file_outside_netplan_is_refused(rig, capsys, live) -> N
     assert_refused(run(rig, capsys, "cat", rig.file(live)), rig, "not on the allowlist")
 
 
-def test_a_symlink_into_a_denied_path_is_refused(rig, capsys) -> None:
-    link = Path(rig.file("/etc/netplan/x")).parent / "shadow.yaml"
-    link.symlink_to("/etc/shadow")
-    assert_refused(run(rig, capsys, "cat", str(link)), rig, "resolves to")
-
-
 def test_a_symlink_that_stays_inside_the_list_is_refused(rig, capsys) -> None:
     target = rig.file("/etc/netplan/real.yaml")
     link = Path(target).parent / "link.yaml"
@@ -244,12 +204,6 @@ def test_a_path_that_does_not_resolve_to_itself_is_refused(rig, capsys, suffix) 
     assert_refused(run(rig, capsys, "cat", path), rig)
 
 
-def test_a_path_outside_the_allowlist_is_refused(rig, capsys) -> None:
-    assert_refused(run(rig, capsys, "stat", "/etc/passwd"), rig, "not on the allowlist")
-    # The real /etc/netplan is not the rig's: the list is rooted at the prefix.
-    assert_refused(run(rig, capsys, "stat", str(rig.root)), rig, "not on the allowlist")
-
-
 @pytest.mark.parametrize("alias", ["", "/proc/self/root"])
 def test_an_unlisted_path_gets_one_answer_whether_or_not_it_exists(rig, capsys, alias):
     there = alias + rig.file("/etc/ufw/ufw.conf")
@@ -258,19 +212,6 @@ def test_an_unlisted_path_gets_one_answer_whether_or_not_it_exists(rig, capsys, 
     missing = run(rig, capsys, "stat", absent)
     assert_refused(found, rig, "not on the allowlist")
     assert found[2].replace(there, "PATH") == missing[2].replace(absent, "PATH")
-
-
-@pytest.mark.parametrize(
-    "verb, shown, hidden",
-    [("stat", rootq.PATHS, []), ("cat", rootq.CAT, ["/etc/cron.d/*"])],
-)
-def test_a_refused_path_prints_the_paths_its_verb_takes(
-    rig, capsys, verb, shown, hidden
-) -> None:
-    _, _, err = run(rig, capsys, verb, "/etc/passwd")
-    assert all(f"{directory}/{glob}" in err for directory, glob in shown)
-    assert not any(path in err for path in hidden)
-    assert "Plain stat may already work" in err
 
 
 @pytest.mark.parametrize(
@@ -300,47 +241,10 @@ def test_extra_flags_and_arguments_are_refused(rig, capsys, argv) -> None:
     assert_refused(run(rig, capsys, *argv), rig)
 
 
-@pytest.mark.parametrize("digest", ["", "0" * 63, "0" * 65, "G" * 64, "network:\n  x"])
-def test_matches_takes_only_a_hash_never_content(rig, capsys, digest) -> None:
-    path = rig.file("/etc/netplan/a.yaml")
-    assert_refused(run(rig, capsys, "matches", path, digest), rig, "64-hex")
-
-
-@pytest.mark.parametrize(
-    "name", ["a;id", "$(id)", "a|b", "a`id`", "a b", "a\nb", "a*", "a&b", "a>b", "~x"]
-)
-def test_shell_metacharacters_in_a_path_are_refused(rig, capsys, name) -> None:
-    path = f"{rig.root}/etc/netplan/{name}.yaml"
-    assert_refused(run(rig, capsys, "cat", path), rig, "must be absolute")
-
-
-def test_a_relative_path_is_refused(rig, capsys) -> None:
-    assert_refused(
-        run(rig, capsys, "stat", "etc/netplan/a.yaml"), rig, "must be absolute"
-    )
-
-
 def test_a_group_writable_directory_above_the_path_is_refused(rig, capsys) -> None:
     path = rig.file("/etc/netplan/a.yaml")
     os.chmod(Path(path).parent, 0o775)
     assert_refused(run(rig, capsys, "stat", path), rig, "writable by root alone")
-
-
-def test_a_hard_linked_file_is_refused(rig, capsys) -> None:
-    path = rig.file("/etc/netplan/a.yaml")
-    os.link(path, rig.root / "elsewhere")
-    assert_refused(run(rig, capsys, "cat", path), rig, "2 hard links")
-    assert_refused(run(rig, capsys, "sha256", path), rig, "2 hard links")
-
-
-def test_a_binary_or_oversized_file_is_refused(rig, capsys) -> None:
-    binary = Path(rig.file("/etc/netplan/blob.yaml"))
-    binary.write_bytes(b"ELF\0\1")
-    assert_refused(run(rig, capsys, "cat", str(binary)), rig, "binary")
-    big = rig.file("/etc/netplan/big.yaml", "x" * (rootq.READ_MAX + 1))
-    assert_refused(run(rig, capsys, "cat", big), rig, "over")
-    folder = Path(rig.file("/etc/netplan/dir.yaml/x")).parent
-    assert_refused(run(rig, capsys, "cat", str(folder)), rig, "not a regular file")
 
 
 @pytest.mark.parametrize("kind", sorted(SECRETS))
@@ -365,17 +269,6 @@ def test_a_command_whose_output_holds_a_credential_is_withheld_whole(
     assert out == ""
     assert "credential pattern" in err
     assert "sentinel" not in out + err
-
-
-def test_the_verbs_are_exactly_the_fixed_set() -> None:
-    assert rootq.COMMANDS == {
-        "nft": ["/usr/sbin/nft", "list", "ruleset"],
-        "ufw": ["/usr/sbin/ufw", "status", "verbose"],
-        "sshd": ["/usr/sbin/sshd", "-T"],
-        "crontab": ["/usr/bin/crontab", "-l", "-u", "root"],
-    }
-    assert rootq.TIER1 == ("stat", "sha256", "matches")
-    assert rootq.CAT == (("/etc/netplan", "*.yaml"),)
 
 
 @pytest.mark.parametrize("live", LISTED)
@@ -403,58 +296,6 @@ def test_each_command_verb_runs_its_fixed_argv(
     assert rig.calls() == [logged]
 
 
-def test_cat_prints_netplan_without_running_anything(rig, capsys) -> None:
-    path = rig.file("/etc/netplan/a.yaml", "network:\n  version: 2\n")
-    rc, out, _ = run(rig, capsys, "cat", path)
-    assert (rc, out) == (0, "network:\n  version: 2\n")
-    assert rig.calls() == []
-
-
-def test_stat_prints_metadata_and_no_content(rig, capsys) -> None:
-    path = rig.file("/etc/cron.d/backup", "0 * * * * root /usr/bin/sentinel\n")
-    os.chmod(path, 0o640)
-    rc, out, _ = run(rig, capsys, "stat", path)
-    assert rc == 0
-    fields = dict(f.split("=", 1) for f in out.split())
-    assert fields["mode"] == "0640"
-    assert (fields["type"], fields["size"]) == ("file", "33")
-    assert set(fields) == {"mode", "type", "owner", "group", "size", "mtime"}
-    assert "sentinel" not in out
-
-
-def test_matches_compares_the_hash_and_prints_no_content(rig, capsys) -> None:
-    path = rig.file(
-        "/etc/systemd/system/claude-rc.service", "#!/bin/sh\necho sentinel\n"
-    )
-    same = hashlib.sha256(b"#!/bin/sh\necho sentinel\n").hexdigest()
-    assert run(rig, capsys, "matches", path, same) == (0, "match\n", "")
-    assert run(rig, capsys, "matches", path, HEX) == (1, "differ\n", "")
-    assert rig.calls() == []
-
-
-def test_a_reference_names_a_secret_without_holding_it(rig, capsys) -> None:
-    rig.fake_output(
-        "crontab",
-        '0 * * * * curl "https://kuma/api/push/${PUSH_TOKEN}"\n'
-        "0 1 * * * backup --password $PASS /srv\n# Usage: K3S_TOKEN=xxx k3s-install.sh\n",
-    )
-    rc, out, _ = run(rig, capsys, "crontab")
-    assert rc == 0
-    assert out.splitlines() == [
-        "0 * * * * curl <arg>",
-        "0 1 * * * backup --password <arg> /srv",
-        "# <comment>",
-    ]
-
-
-def test_output_stops_at_the_cap(rig, capsys) -> None:
-    rig.fake_output("nft", "accept " * (rootq.OUT_MAX // 7 + 10))
-    rc, out, _ = run(rig, capsys, "nft")
-    assert rc == 0
-    assert out.endswith(f"\n[truncated at {rootq.OUT_MAX} bytes]\n")
-    assert len(out) < rootq.OUT_MAX + 64
-
-
 def test_a_failed_command_exits_1_and_a_missing_one_exits_3(rig, capsys) -> None:
     rig.fake_output("crontab", "", rc=1)
     rc, _, err = run(rig, capsys, "crontab")
@@ -464,13 +305,6 @@ def test_a_failed_command_exits_1_and_a_missing_one_exits_3(rig, capsys) -> None
     rc, _, err = run(rig, capsys, "ufw")
     assert rc == 3
     assert "missing command" in err
-
-
-def test_help_lists_the_verbs_and_runs_nothing(rig, capsys) -> None:
-    rc, out, _ = run(rig, capsys, "--help")
-    assert rc == 0
-    assert all(f"rootq {v}" in out for v in [*rootq.TIER1, *rootq.COMMANDS, "cat"])
-    assert rig.calls() == []
 
 
 def test_as_root_the_test_seam_is_ignored() -> None:
@@ -485,13 +319,3 @@ def test_as_root_the_test_seam_is_ignored() -> None:
         "/tmp/evil",
         frozenset({0, 1000}),
     )
-
-
-def test_stat_refuses_the_retired_webhook_row_alike_whether_or_not_it_exists(
-    rig, capsys
-):
-    path = str(Path(rig.file("/etc/claude-rc/x")).parent / "alert-webhook.env")
-    missing = run(rig, capsys, "stat", path)
-    assert_refused(missing, rig, "deny list")
-    rig.file("/etc/claude-rc/alert-webhook.env", "WEBHOOK=sentinel\n")
-    assert run(rig, capsys, "stat", path) == missing

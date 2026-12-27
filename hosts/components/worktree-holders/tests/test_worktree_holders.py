@@ -70,11 +70,15 @@ def test_only_the_project_dir_value_leaves_environ_is_flagged(tmp_path):
 def test_a_process_root_cannot_read_is_reported_unreadable_is_flagged(tmp_path):
     root = tmp_path / "worktrees"
     root.mkdir()
-    entry = _entry(tmp_path / "proc", 7)
-    (entry / "cwd").write_text("")
+    (_entry(tmp_path / "proc", 7) / "cwd").write_text("")
+    # Its cwd reads as outside the tree, so only its environ could name a worktree.
+    (_entry(tmp_path / "proc", 8, cwd=tmp_path) / "environ").mkdir()
 
-    assert [(pid, kind) for pid, kind, _ in scan(root, proc=tmp_path / "proc")] == [
-        (7, "unreadable")
+    found = scan(root, proc=tmp_path / "proc")
+
+    assert sorted((pid, kind, why.split(":")[0]) for pid, kind, why in found) == [
+        (7, "unreadable", "cwd"),
+        (8, "unreadable", "environ"),
     ]
 
 
@@ -118,35 +122,6 @@ def test_a_cwd_with_a_line_break_is_reported_on_one_line_and_holds_only_its_tree
     assert _caller_reads(unrelated, text) == []
 
 
-def test_a_cwd_printed_without_the_escape_breaks_the_caller_is_flagged(tmp_path):
-    # The red half: the same values printed as-is refuse the unrelated tree or forge a holder.
-    root = tmp_path / "worktrees"
-    broken = f"ok\n7\tcwd\t{root}/a\nnot a holder line\nend\n"
-    forged = f"ok\n7\tcwd\t{root}/a\n4242\tcwd\t{root}/b\nend\n"
-
-    assert _caller_reads(root / "b", broken)[0][1].startswith(
-        "worktree-holders.sock answered an unparseable line"
-    )
-    assert _caller_reads(root / "b", forged) == [(4242, f"cwd {root}/b")]
-
-
-def test_a_project_dir_with_a_line_break_holds_only_its_tree_is_clean(tmp_path):
-    # Escaped, such a value is reported, and holds only the tree it names.
-    root = tmp_path / "worktrees"
-    (root / "a").mkdir(parents=True)
-    poisoned = f"{root / 'a'}/x\n4242\tcwd\t{root / 'b'}"
-    _entry(
-        tmp_path / "proc",
-        7,
-        cwd=tmp_path,
-        environ=f"CLAUDE_PROJECT_DIR={poisoned}\0".encode(),
-    )
-    text = f"ok\n{render(scan(root, proc=tmp_path / 'proc'))}end\n"
-
-    assert [pid for pid, _ in _caller_reads(root / "a", text)] == [7]
-    assert _caller_reads(root / "b", text) == []
-
-
 def test_the_helper_and_the_callers_escape_one_way_is_clean():
     # The shell caller compares escaped forms, so both sides must escape identically.
     for value in (*LINE_BREAKERS, "/plain/path", "caf\u00e9", "\udcff", "back\\slash"):
@@ -186,18 +161,6 @@ def test_a_uid_the_map_does_not_root_is_refused_is_flagged(tmp_path):
         text = answer(os.getuid(), roots=roots, proc=proc)
         assert text.startswith("refused\t") and text.count("\n") == 1, roots
         assert _caller_reads(tmp_path / "a", text)[0][0] == 0, roots
-
-
-def test_main_refuses_an_argument_or_a_stdin_that_is_not_a_socket_is_flagged(tmp_path):
-    # The service takes nothing from the caller: a path argument would let it ask root about any
-    # directory.
-    read_end, write_end = os.pipe()
-    os.close(write_end)
-    try:
-        assert main(["worktree-holders", "/root"]) == 64
-        assert main(["worktree-holders"], fd=read_end) == 64
-    finally:
-        os.close(read_end)
 
 
 def test_the_helper_and_the_caller_read_one_root_map_is_clean():

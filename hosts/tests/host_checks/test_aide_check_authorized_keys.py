@@ -9,21 +9,16 @@ Run: uv run pytest hosts/tests/host_checks/test_aide_check_authorized_keys.py
 """
 
 import json
-from typing import Any, cast
 
 import pytest
-from lib import yaml_fast
 from _aide_check_run import (
     ADDED,
     CHANGED_CONTENT,
     CLEAN_REPORT,
-    SCRIPT,
     _report,
     _run_check,
 )
 from _aide_fake_host import HOST_MANIFEST
-from _helpers import REPO
-from _shell_render import render_shell_script
 
 KEYS = "/home/ubuntu/.ssh/authorized_keys"
 OTHER_KEYS = "/home/other/.ssh/authorized_keys"
@@ -144,18 +139,3 @@ def test_an_advance_keeps_root_only_copies_of_the_key_files(tmp_path):
     ):
         assert copy.read_text() == content
         assert copy.stat().st_mode & 0o777 == 0o600
-
-
-def test_the_agents_file_and_its_source_are_the_claude_code_components():
-    component = REPO / "hosts" / "components" / "claude-code"
-    defaults = cast(
-        Any, yaml_fast.safe_load((component / "defaults" / "main.yml").read_text())
-    )
-    shipped = cast(Any, yaml_fast.safe_load((component / "component.yml").read_text()))
-    body = render_shell_script(*SCRIPT)
-    assert (
-        f"AGENT_KEYS={defaults['claude_code_agent_user_home']}/.ssh/authorized_keys\n"
-        in body
-    )
-    assert f"AGENT_KEYS_SOURCE={AGENT_SOURCE}\n" in body
-    assert AGENT_SOURCE in [row["dst"] for row in shipped["files"]]

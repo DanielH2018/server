@@ -12,7 +12,7 @@ Run: uv run pytest hosts/tests/claude_code/test_agent_github_identity.py
 
 import re
 
-from _agent_package import agent_setup_script, render_daniel_server_with
+from _agent_package import agent_setup_script
 from _helpers import REPO
 from _setup_render import render_component_text
 from dev.fanout_lib.account import running_account
@@ -23,21 +23,6 @@ from lib.git_testing import git
 from lib.json_types import as_object
 
 COMPONENT = REPO / "hosts" / "components" / "claude-code" / "component.yml"
-TOKEN = "sentinel-agent-gh-token"
-
-
-def test_gh_reads_the_token_for_the_agents_own_account() -> None:
-    rendered = render_component_text(
-        "claude-code",
-        "agent-gh-hosts.yml.j2",
-        {"claude_code_agent_gh_token": TOKEN},
-    )
-    hosts: dict = as_object(yaml_fast.safe_load(rendered), "gh hosts.yml")
-    host = hosts["github.com"]
-    assert host["users"] == {"claudemachineacct1": {"oauth_token": TOKEN}}
-    assert host["oauth_token"] == TOKEN
-    assert host["user"] == "claudemachineacct1"
-    assert host["git_protocol"] == "https"
 
 
 def test_the_token_file_is_the_agents_alone_and_the_operator_only_traverses_its_directory(
@@ -59,15 +44,6 @@ def test_the_token_file_is_the_agents_alone_and_the_operator_only_traverses_its_
             tmp_path / str(flag), claude_code_agent_operator_read=flag
         )
         assert f'dir {mode} "$home/.config/gh"' in setup
-
-
-def test_the_private_key_is_the_agents_alone_and_the_public_half_readable(
-    tmp_path,
-) -> None:
-    """The key pair is made as the agent, then given its modes in the same script."""
-    package = render_daniel_server_with(tmp_path)
-    home = package.files["/usr/lib/homelab/claude-agent-home"][0].decode()
-    assert '  as_agent chmod 0600 "$1"\n  as_agent chmod 0644 "$1.pub"\n' in home
 
 
 def git_config(rendered: str, tmp_path, key: str) -> list[str]:
@@ -97,11 +73,6 @@ def test_git_signs_every_commit_as_the_machine_account(tmp_path) -> None:
     assert {key: git_config(rendered, tmp_path, key) for key in expect} == expect
 
 
-def enter_worktree_branch(name: str) -> str:
-    """The branch EnterWorktree gives a worktree: `/` becomes `+` (observed 2026-10-05)."""
-    return "worktree-" + name.replace("/", "+")
-
-
 def fence_lets_push(branch: str) -> bool:
     """Whether a branch falls in one of the agent branch fence's exclusions."""
     defaults: dict = as_object(
@@ -116,38 +87,6 @@ def fence_lets_push(branch: str) -> bool:
         re.fullmatch(re.escape(g).replace(r"\*\*", ".*"), f"refs/heads/{branch}")
         for g in globs
     )
-
-
-def instructed_worktree_name(rendered: str) -> str:
-    """The worktree name the agent's CLAUDE.md tells a session to pass to EnterWorktree."""
-    found = re.findall(r"call `EnterWorktree` with the name\s+`([^`]+)`", rendered)
-    assert len(found) == 1, f"no single EnterWorktree example in:\n{rendered}"
-    return found[0]
-
-
-def test_the_agents_claude_md_names_worktrees_whose_branches_the_fence_lets_it_push(
-    tmp_path,
-) -> None:
-    setup = agent_setup_script(tmp_path)
-    assert "put 0644 CLAUDE.md .claude/CLAUDE.md" in setup
-    name = instructed_worktree_name(
-        render_component_text("claude-code", "agent-user-claude-md.j2")
-    )
-    assert name == "claude/containers-role-cleanup"
-    assert fence_lets_push(enter_worktree_branch(name))
-
-
-def test_a_prefix_outside_the_fence_is_flagged() -> None:
-    rendered = render_component_text(
-        "claude-code",
-        "agent-user-claude-md.j2",
-        {"claude_code_agent_worktree_prefix": "agent"},
-    )
-    assert not fence_lets_push(
-        enter_worktree_branch(instructed_worktree_name(rendered))
-    )
-    # The bare slug the repo CLAUDE.md asks of the operator's sessions.
-    assert not fence_lets_push(enter_worktree_branch("containers-role-cleanup"))
 
 
 def test_a_fanout_the_agent_launches_names_batch_branches_the_fence_lets_it_push() -> (

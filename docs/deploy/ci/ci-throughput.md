@@ -257,14 +257,11 @@ the module gained, which no selected run is told to run. It has a 90-minute `tim
 
 The x64 runners differ too much. GitHub gives an `ubuntu-26.04` job one of several CPUs, and the
 slowest leg ends the run. On 2026-12-24 the six legs of the whole suite took 126 to 255 s on x64
-and 80 to 161 s on arm64. Four rules come with arm64:
+and 80 to 161 s on arm64. Three rules come with arm64:
 
 - **The x64 run is nightly.** daniel-box and daniel-server are x64, and `pytest-sweep.yml` runs
-  every module there. Of about 25,000 tests, the two architectures disagreed on 12.
-- **Tests that need Chrome run in the `hooks` job.** Eleven of the 12 skipped, because the arm64
-  image ships no Chrome (the `ci-runs-the-chrome-tests-where-there-is-a-chrome` row of
-  `tests/repo/census_rows/test_census_rows_workflows.py`). The twelfth took process 1 for a dead
-  one by its start time, which is a different number on each kind of runner.
+  every module there. The arm64 image ships no Chrome, so a test that loads a page in one skips
+  in every pull request.
 - **A tool the legs fetch needs an arm64 pin.** `.github/actions/pytest-tools` reads the block of
   the runner's architecture in `hosts/packages/homelab-tools/package.yml`.
 - **`arm-caches.yml` keeps the legs' caches warm.** A pull request restores its own caches and
@@ -295,9 +292,9 @@ a leg past its `timeout-minutes` as `cancelled`. `ci_verdict` drops a cancelled 
 decided run of its name in another check suite, so a timed-out leg holds the verdict at pending
 beside a sibling that passed.
 
-- **`hooks` runs `validate-alert-rules` in one leg and every other hook in the other.** The first
-  leg also runs the tests that load a page in Chrome. The matrix's `hooks` value is the leg's hook
-  selection. A hook added to `prek.toml` runs in the second leg. The
+- **`hooks` runs `validate-alert-rules` in one leg and every other hook in the other.** The
+  matrix's `hooks` value is the leg's hook selection. A hook added to `prek.toml` runs in the
+  second leg. The
   `ci-hooks-legs-run-each-hook-once` row of `tests/repo/census_rows/test_census_rows_workflows.py`
   fails when a hook runs in no leg or in both.
 - **`host_packages` runs four shards of `case_groups.groups`.** `node_package_case` is one group

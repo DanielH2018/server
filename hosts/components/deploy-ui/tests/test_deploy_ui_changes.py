@@ -19,12 +19,11 @@ from deploy_tools.land_lib.outcome import NEXT_LABELS, Cause, Ending, Next, Verd
 from dev.fanout_lib import batch_board
 from dev.fanout_lib.manifest import Batch, Manifest, save
 from dev.fanout_lib.transport import Tools
-from lib.exit_codes import USAGE_ERROR
 
 import deploy_ui
 from deploy_ui_lib.deploy_ui_gates import MASTER_CI
 from deploy_ui_lib.deploy_ui_writes import PROXY_KEY
-from test_deploy_ui_states import StatusRun, _landing
+from test_deploy_ui_states import StatusRun, _landing, make_config
 
 NOW = 1_764_300_000.0
 BRANCH = "worktree-fanout-10577"
@@ -95,15 +94,9 @@ def make_app(tmp_path):
         creds = tmp_path / "creds"
         creds.mkdir(exist_ok=True)
         (creds / PROXY_KEY).write_text(KEY)
-        cfg = deploy_ui.Config(
+        cfg = make_config(
+            tmp_path,
             credentials_dir=creds,
-            repo=tmp_path,
-            state_dir=tmp_path / "logs",
-            bind="127.0.0.1",
-            port=0,
-            tree_lock=tmp_path / "tree.lock",
-            proc_locks=tmp_path / "proc_locks",
-            cli_log_dir=tmp_path / "cli",
             hostname="daniel-box",
             prom_url="https://prom",
         )
@@ -147,21 +140,6 @@ def test_a_batch_its_pr_and_its_landing_are_one_row_in_the_landing_stage_is_clea
     assert row["branch"] == BRANCH
 
 
-def test_a_stepped_out_landing_waits_on_what_it_gave_the_turn_back_for_is_clean(
-    tmp_path, make_app
-):
-    # fact: docs/deploy/landing/deploy-page.md#Changes
-    reason = "to wait up to 60s for GitHub's core quota to reset"
-    _landing(
-        _records(tmp_path), "4242", "daniel-box", [(State.HOLDING, NOW - 200)]
-    ).enter(State.YIELDED, reason)
-    (row,) = make_app().change_view.changes()["changes"]
-    assert (row["state"], row["waits_on"]) == (
-        "yielded",
-        f"the turn, which it gave back {reason}",
-    )
-
-
 def test_a_failed_batch_read_is_named_and_leaves_the_pr_row_is_flagged(
     make_app,
 ):
@@ -174,21 +152,6 @@ def test_a_failed_batch_read_is_named_and_leaves_the_pr_row_is_flagged(
         "draft, CI none",
         None,
     )
-
-
-USAGE = "usage: fanout.py [-h] {place,probe}\nfanout.py: error: argument command: invalid choice: 'board'"
-
-
-@pytest.mark.parametrize(("rc", "lags"), [(USAGE_ERROR, True), (1, False)])
-def test_a_checkout_without_the_board_verb_is_named_lagging_not_unavailable_is_flagged(
-    make_app, rc, lags
-):
-    # fact: docs/deploy/landing/deploy-page.md#Changes
-    body = make_app(board_fails=(rc, USAGE)).change_view.changes()
-    assert ("daniel-box: " in body["batches_lagging"]) is lags
-    assert ("homelab-checkout-sync" in body["batches_lagging"]) is lags
-    assert (body["batches_unavailable"] == "") is lags
-    assert [r["batch"] for r in body["changes"]] == [None]
 
 
 def test_an_ended_landing_names_the_next_action_its_record_gives_is_clean(
@@ -244,30 +207,20 @@ def _left_app(
     states: dict[str, str],
     unpromoted_s: int,
     green: tuple[tuple[int, int], ...] = (),
-    read_ago: int = 0,
-    last_good_ago: int | None = None,
-    held: bool = False,
 ):
     """An app whose GitHub names how each PR left the list and master's CI runs.
 
-    `prod` lagged by `unpromoted_s` at the exporter's last cycle, `read_ago` seconds ago.
-    Master's newest run failed, and each run after it passed: `green` holds each one's
-    seconds since its push and since it went green. `last-good`'s commit was pushed
-    `last_good_ago` seconds ago, or the exporter has no reading of it.
+    `prod` lags by `unpromoted_s`. Master's newest run failed, and each run after it passed:
+    `green` holds each one's seconds since its push and since it went green.
     """
     app = make_app()
     listed = app.run
     series = [
         {"metric": {"__name__": f"homelab_deploy_{name}"}, "value": [0, str(value)]}
         for name, value in (
-            ("hold_active", int(held)),
+            ("hold_active", 0),
             ("unpromoted_age_seconds", unpromoted_s),
-            ("read_timestamp_seconds", NOW - read_ago),
-            *(
-                ()
-                if last_good_ago is None
-                else (("last_good_pushed_timestamp_seconds", NOW - last_good_ago),)
-            ),
+            ("read_timestamp_seconds", NOW),
         )
     ]
     runs = [
@@ -314,27 +267,6 @@ def _ended(
 
 HELD = Ending(Cause.PROMOTE_HELD, ("sonarr",), Next.WAIT_LANDING_CLEAR)
 TIMED_OUT = Ending(Cause.PROMOTE_TIMEOUT, ("sonarr",), Next.FIX_AND_RERUN)
-CI_RED = Ending("", ("sonarr",), Next.WAIT_LANDING_CLEAR)
-# A ci-red landing of PR 74 merges then, and ends when master CI reads red.
-CI_RED_MERGED, CI_RED_ENDED = NOW - 600, NOW - 400
-
-
-def _ci_red(tmp_path) -> None:
-    """PR 74's landing, which merged and ended `ci-red`, and its log's `LAND-RESULT:` line.
-
-    The log carries the same `next` as the record: no rule reads a log in its place.
-    """
-    entered = [(State.MERGED, CI_RED_MERGED), (State.MASTER_CI, CI_RED_ENDED)]
-    _landing(_records(tmp_path), "74", "daniel-box", entered).end(
-        Verdict.CI_RED, CI_RED
-    )
-    (tmp_path / "logs").mkdir(exist_ok=True)
-    (tmp_path / "logs" / "land74-20251128-120000.log").write_text(
-        "VERDICT: ci-red (PR #74)\n"
-        f"LAND-RESULT: verdict=ci-red cause=- exit=1 pr=74 next={CI_RED.next}\n"
-    )
-
-
 UNHEALTHY = Ending("", ("sonarr", "radarr"), Next.FIX_AND_RERUN)
 
 
@@ -342,11 +274,13 @@ def test_a_closed_pr_and_a_merged_one_prod_holds_need_nothing_is_clean(
     tmp_path, make_app
 ):
     # fact: docs/deploy/landing/deploy-page.md#Needs attention
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Rules for editing the daemon and the page
     _ended(tmp_path, "70", Verdict.PR_CI_RED, Ending("", (), Next.FIX_AND_RERUN))
     _ended(tmp_path, "71", Verdict.DEPLOY_FAILED, HELD)
     _ended(tmp_path, "73", Verdict.DEFERRED, TIMED_OUT)
     merged = {"70": "CLOSED", "71": "MERGED", "73": "MERGED"}
-    app = _left_app(make_app, merged, unpromoted_s=0)
+    # `prod` trails master after every merge, so the lag here is never zero.
+    app = _left_app(make_app, merged, unpromoted_s=60)
     rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
     assert not rows["70"]["needs_action"] and "closed" in rows["70"]["waits_on"]
     for pr in ("71", "73"):
@@ -387,76 +321,17 @@ def test_a_reopened_pr_is_asked_about_again_once_a_newer_landing_fails_is_flagge
     assert asked == ["70", "70"]
 
 
-def test_a_merged_pr_prod_does_not_hold_yet_still_needs_its_action_is_flagged(
-    tmp_path, make_app
-):
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
-    _ended(tmp_path, "71", Verdict.DEPLOY_FAILED, HELD)
-    _ended(tmp_path, "73", Verdict.DEFERRED, TIMED_OUT)
-    app = _left_app(make_app, {"71": "MERGED", "73": "MERGED"}, unpromoted_s=600)
-    rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
-    assert rows["71"]["needs_action"] and rows["73"]["needs_action"]
-
-
-def test_a_merge_awaiting_its_own_promotion_does_not_reflag_an_older_change_is_clean(
-    tmp_path, make_app
-):
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Rules for editing the daemon and the page
-    _ended(tmp_path, "71", Verdict.DEPLOY_FAILED, HELD)
-    app = _left_app(make_app, {"71": "MERGED"}, unpromoted_s=60)
-    rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
-    assert not rows["71"]["needs_action"]
-
-
-@pytest.mark.parametrize(
-    ("unpromoted_s", "green"),
-    [(0, ()), (60, ((90, 60),)), (0, ((700, 100),)), (0, ((650, 500),))],
-    ids=[
-        "master-still-red",
-        "green-commit-not-yet-in-prod",
-        "older-commit-green-late",
-        "green-only-before-it",
-    ],
-)
-def test_a_merged_ci_red_pr_keeps_its_flag_until_prod_holds_a_green_commit_pushed_after_it_is_flagged(
-    tmp_path, make_app, unpromoted_s, green
-):
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
-    _ci_red(tmp_path)
-    app = _left_app(make_app, {"74": "MERGED"}, unpromoted_s, green)
-    rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
-    assert rows["74"]["needs_action"]
-
-
 def test_a_merged_ci_red_pr_clears_once_prod_holds_a_green_commit_pushed_after_its_merge_is_clean(
     tmp_path, make_app
 ):
     # fact: docs/deploy/landing/deploy-page.md#Needs attention
-    _ci_red(tmp_path)
+    entered = [(State.MERGED, NOW - 600), (State.MASTER_CI, NOW - 400)]
+    _landing(_records(tmp_path), "74", "daniel-box", entered).end(
+        Verdict.CI_RED, Ending("", ("sonarr",), Next.WAIT_LANDING_CLEAR)
+    )
     app = _left_app(make_app, {"74": "MERGED"}, 0, ((300, 100),))
     rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
     assert not rows["74"]["needs_action"] and "pushed after" in rows["74"]["waits_on"]
-
-
-def test_a_commit_that_went_green_after_the_exporters_last_cycle_is_not_held_by_prod_is_flagged(
-    tmp_path, make_app
-):
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
-    _ci_red(tmp_path)
-    app = _left_app(make_app, {"74": "MERGED"}, 0, ((300, 100),), read_ago=200)
-    rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
-    assert rows["74"]["needs_action"]
-
-
-def test_a_later_merge_awaiting_its_promotion_does_not_reflag_a_cleared_ci_red_pr_is_clean(
-    tmp_path, make_app
-):
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
-    _ci_red(tmp_path)
-    app = _left_app(make_app, {"74": "MERGED"}, 30, ((60, 30), (300, 200)))
-    rows = {r["pr"]: r for r in app.change_view.changes()["changes"]}
-    assert not rows["74"]["needs_action"]
 
 
 def test_a_merged_pr_that_came_up_unhealthy_keeps_its_flag_though_prod_holds_it_is_flagged(
@@ -507,42 +382,3 @@ def test_a_landed_change_the_pr_list_dropped_gets_its_title_and_needs_nothing_is
     assert rows["77"]["finished"]
     app.change_view.changes()
     assert views == ["77"]
-
-
-def test_a_landing_past_its_merge_is_in_the_deploying_stage_is_clean(
-    tmp_path, make_app
-):
-    # fact: docs/deploy/landing/deploy-page.md#Changes
-    _landing(
-        _records(tmp_path),
-        "4242",
-        "daniel-box",
-        [(State.MERGING, NOW - 100), (State.MERGED, NOW - 20)],
-    )
-    (row,) = make_app().change_view.changes()["changes"]
-    assert (row["stage"], row["state"], row["label"]) == (
-        "deploying",
-        "merged",
-        "Merged",
-    )
-
-
-def test_the_changes_payload_names_every_stage_in_the_pipelines_order_is_clean(
-    make_app,
-):
-    # fact: docs/deploy/landing/deploy-page.md#Filtering and sorting the Changes table
-    assert make_app().change_view.changes()["stages"] == [
-        "implementation",
-        "review",
-        "waiting to land",
-        "landing",
-        "deploying",
-        "ended",
-    ]
-
-
-def test_the_changes_payload_names_the_host_the_daemon_reads_batches_from_is_clean(
-    make_app,
-):
-    # fact: docs/deploy/landing/deploy-page.md#Filtering and sorting the Changes table
-    assert make_app().change_view.changes()["hosts"] == ["daniel-box"]

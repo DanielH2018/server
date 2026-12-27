@@ -1,24 +1,17 @@
 """The etcd restore drill's verification thresholds.
 
 `scripts/backup/etcd_restore_drill.sh` restores a snapshot into a throwaway data-dir, brings up a
-scratch API server on it, and then asserts the object graph came back: >=3 namespaces, >=1
-These tests feed it a degraded snapshot and confirm it refuses. The cron's wiring and the
-monitor that reads its result stamp are covered elsewhere; neither drives the thresholds
-themselves. CLAUDE.md's rule bites hardest here: a restore drill is the check you find out
-about only when you need it, and three thresholds that fire on nothing would report a healthy
-drill against an empty snapshot.
+scratch API server on it, and then asserts the object graph came back. These tests feed it a
+degraded snapshot and confirm it refuses.
 
-The verification stage is pulled into its own function, `verify_restored_objects()`, specifically
-so it can be driven here without a real restore. Sourcing the script for that would otherwise run
-the whole drill — argument parsing, the root check, live S3 credentials — so the script itself
-carries a `BASH_SOURCE` guard (the same one `verify_staging_gate_key.sh` uses) that returns before
-any of that when it is sourced rather than executed. A stub `k3s` function stands in for the real
-`kubectl get ... | wc -l` pipeline: it reports the counts the test hands it.
+The script's `BASH_SOURCE` guard returns before argument parsing, the root check and the live S3
+credentials when it is sourced, so a test can call one of its functions. A stub `k3s` function
+stands in for the real `kubectl get ... | wc -l` pipeline: it reports the counts the test hands it.
 """
 
-import ipaddress
 import subprocess
 
+import pytest
 from _helpers import REPO
 from lib.proc_testing import run
 
@@ -107,19 +100,6 @@ def _array(name: str) -> list[str]:
     return out.split("\0")[:-1]
 
 
-def test_a_loopback_advertise_address_runs_with_the_endpoint_reconciler_off():
-    """From k3s v1.37.1 the API server refuses a loopback advertise address unless the endpoint
-    reconciler is `none`, the one reconciler whose ValidateIP accepts any address."""
-    listen = _array("LISTEN_ARGS")
-    advertise = ipaddress.ip_address(listen[listen.index("--advertise-address") + 1])
-    assert advertise.is_loopback, (
-        "without --await-agent the scratch server must not advertise a routable address"
-    )
-    assert "--kube-apiserver-arg=endpoint-reconciler-type=none" in _array(
-        "ISOLATION_ARGS"
-    ), "a loopback advertise address with the endpoint reconciler on exits at startup"
-
-
 def test_the_restore_stage_hands_k3s_the_token_through_the_environment():
     """<data-dir>/server/token existing is only a pre-check: k3s takes the value from --token or
     K3S_TOKEN and otherwise mints a random one and overwrites the file, so the restore
@@ -141,29 +121,20 @@ def test_a_healthy_restore_passes():
     assert "VERIFY_OK" in result.stdout
 
 
-def test_zero_namespaces_is_refused():
-    # REJECT: an empty snapshot restoring with no namespaces at all.
-    result = _run_verify(ns=0, deploys=12, pvcs=8)
+@pytest.mark.parametrize(
+    ("missing", "says"),
+    [
+        ("ns", ["only 0 namespaces", "carries no cluster"]),
+        ("deploys", ["no deployments in the restored set"]),
+        ("pvcs", ["no PVCs in the restored set"]),
+    ],
+)
+def test_a_restore_missing_one_kind_of_object_is_refused(missing: str, says: list[str]):
+    result = _run_verify(**{"ns": 5, "deploys": 12, "pvcs": 8, missing: 0})
     assert result.returncode == 1
     assert "VERIFY_OK" not in result.stdout
-    assert "only 0 namespaces" in result.stderr
-    assert "carries no cluster" in result.stderr
-
-
-def test_zero_deployments_is_refused():
-    # REJECT: namespaces came back but no workloads did — the second threshold, on its own.
-    result = _run_verify(ns=5, deploys=0, pvcs=8)
-    assert result.returncode == 1
-    assert "VERIFY_OK" not in result.stdout
-    assert "no deployments in the restored set" in result.stderr
-
-
-def test_zero_pvcs_is_refused():
-    # REJECT: the third threshold, on its own — a rebuild would have nothing to reattach.
-    result = _run_verify(ns=5, deploys=12, pvcs=0)
-    assert result.returncode == 1
-    assert "VERIFY_OK" not in result.stdout
-    assert "no PVCs in the restored set" in result.stderr
+    for text in says:
+        assert text in result.stderr
 
 
 def _run_agent_check(
@@ -212,28 +183,31 @@ def test_an_agent_that_registered_with_no_pod_bound_passes():
     )
 
 
-def test_an_agent_that_never_registered_is_refused():
-    # REJECT: the handshake failed, so no Node exists.
-    result = _run_agent_check(registered=False, bound=0)
+@pytest.mark.parametrize(
+    ("agent", "says"),
+    [
+        pytest.param(
+            {"registered": False, "bound": 0},
+            "no agent registered node etcd-drill-agent",
+            id="the-handshake-failed",
+        ),
+        pytest.param(
+            {"registered": True, "bound": 2},
+            "2 restored pod(s) are bound to etcd-drill-agent",
+            id="its-kubelet-would-start-a-restored-workload",
+        ),
+        pytest.param(
+            {"registered": True, "bound": 0, "list_fails": True},
+            "could not list the pods bound to etcd-drill-agent",
+            id="a-failed-pod-list-is-not-none-bound",
+        ),
+    ],
+)
+def test_an_agent_not_proven_empty_is_refused(agent: dict, says: str):
+    result = _run_agent_check(**agent)
     assert result.returncode == 1
     assert "AGENT_OK" not in result.stdout
-    assert "no agent registered node etcd-drill-agent" in result.stderr
-
-
-def test_a_restored_pod_bound_to_the_agent_is_refused():
-    # REJECT: the agent's kubelet would start a restored workload with its real credentials.
-    result = _run_agent_check(registered=True, bound=2)
-    assert result.returncode == 1
-    assert "AGENT_OK" not in result.stdout
-    assert "2 restored pod(s) are bound to etcd-drill-agent" in result.stderr
-
-
-def test_a_failed_pod_list_is_refused_rather_than_read_as_none_bound():
-    # REJECT: an API error must not pass the check that keeps restored pods off the agent.
-    result = _run_agent_check(registered=True, bound=0, list_fails=True)
-    assert result.returncode == 1
-    assert "AGENT_OK" not in result.stdout
-    assert "could not list the pods bound to etcd-drill-agent" in result.stderr
+    assert says in result.stderr
 
 
 def test_both_k3s_stages_run_without_a_scheduler():

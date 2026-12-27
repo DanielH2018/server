@@ -521,8 +521,7 @@ at the end of the run. A fast run followed by one that draws the full 10-minute 
 second run almost four hours before the deadline passes. The runs of December 2026 took 1 to 15
 minutes. The unit timeout, `renovate_agent_unit_timeout`, is far longer, because it has to outlast
 a landing that waits on the soak. A run that long raises `HostCheckOverdue` while it is still
-going. `hosts/tests/repo_crons/test_renovate_agent_unit.py::test_the_deadline_straddles_the_daily_period`
-pins the deadline between 26 and 48 hours.
+going.
 
 ## The denylist marker's own history
 
@@ -531,8 +530,7 @@ keep that marker reachable:
 
 - **Read the branch as well as the title.** Renovate titles a single-dependency group
   `Update <dep> …` and drops the group name, so the marker can survive in the branch alone,
-  slugified as `k8s_autodeploy-false`. The prompt therefore reads `headRefName` beside the title,
-  and `test_the_prompt_leaves_a_denylisted_pr_to_a_person` pins both tells.
+  slugified as `k8s_autodeploy-false`. The prompt therefore reads `headRefName` beside the title.
 - **Every rule carrying the marker sets `groupSingleUpdates: true`**, which applies the group's
   `commitMessageTopic` to a one-dependency branch too and so puts the marker in its title.
   `tests/deploy/test_renovate_denylist_marker_reaches_the_pr_title.py` holds it.

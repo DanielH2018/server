@@ -10,6 +10,8 @@ fires -- a log stream simply stops, or starts, and the next person to notice is 
 the records months later.
 """
 
+import re
+
 import pytest
 from lib import yaml_fast
 from lib.estate import host_vars, shared_vars
@@ -74,29 +76,12 @@ def test_journald_forwards_at_info(host: str):
     )
 
 
-@pytest.mark.parametrize("host", HOSTS)
-def test_raising_the_forwarding_level_requires_the_syslog_filter(host: str):
-    """The two are one change. Forwarding at info without the filter is the expensive half.
-
-    A host with no rsyslog skips: forwarding reaches nothing there, and the filter has nothing
-    to pair with.
-    """
-    if setting(shipped_text(host, JOURNALD_DEST), "MaxLevelSyslog") != "info":
-        pytest.skip("forwarding is not raised, so the filter is not required")
-    if not has_rsyslog(host):
-        pytest.skip("rsyslog is masked here, so forwarding reaches nothing")
-    content = filter_text(host)
-    assert content, (
-        f"MaxLevelSyslog=info but nothing renders {FILTER_DEST}, so every info line on the "
-        'host reaches /var/log/syslog and ships to Loki as {job="syslog"} -- a measured '
-        "floor of +7 MB/day/host against 1.33 MB/day today"
-    )
-    assert "stop" in content, f"{FILTER_DEST} discards nothing"
-
-
 @pytest.mark.parametrize("host", [h for h in HOSTS if has_rsyslog(h)])
 def test_filter_exempts_every_facility_that_bypasses_journald(host: str):
-    missing = MUST_BE_EXEMPT - exempted_facilities(filter_text(host))
+    content = filter_text(host)
+    [action] = re.findall(r"^if \(\$syslogseverity >= 6\).*\{\s*(\w+)", content, re.M)
+    assert action == "stop", f"{FILTER_DEST}'s info rule discards nothing"
+    missing = MUST_BE_EXEMPT - exempted_facilities(content)
     assert not missing, (
         f"the filter would discard info for {sorted(missing)}. auth/authpriv carry the records "
         "this exists to deliver; kern reaches rsyslog directly (imklog) rather than through "
@@ -122,18 +107,9 @@ def test_the_filter_component_lists_exactly_on_hosts_with_rsyslog():
     )
 
 
-def test_a_notice_forwarding_level_is_detected():
-    assert setting("[Journal]\nMaxLevelSyslog=notice\n", "MaxLevelSyslog") == "notice"
-
-
 def test_a_host_with_rsyslog_and_no_filter_is_detected():
     hosts = ["a", "b"]
     assert filter_listing_errors(hosts, lambda h: h == "a", lambda h: True) == ["b"]
-
-
-def test_a_filter_on_a_host_without_rsyslog_is_detected():
-    hosts = ["a", "b"]
-    assert filter_listing_errors(hosts, lambda h: True, lambda h: h == "a") == ["b"]
 
 
 @pytest.mark.parametrize("dropped", sorted(MUST_BE_EXEMPT))

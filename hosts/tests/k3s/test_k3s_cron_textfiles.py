@@ -1,16 +1,11 @@
-"""The k3s crons that M6's batch B1 moved write their verdict to the node_exporter textfile.
+"""The k3s crons write their verdict to the node_exporter textfile.
 
-Each producer sources homelab-check-lib.sh with a guard that exits 1, and
-writes the three `homelab_check_*` series through the library's `write_check_textfile`. Since B1's
-Cutover-2 the textfile is the whole verdict: no producer sources kuma-push-lib.sh, reads a Kuma
-push credential or pushes. The real template is rendered and run under bash with the real
-library, so the file the case reads is the file the collector would. Only the WAN and boot-grace
-probes, `uv`, `git` and `curl` are stubs, and no Kuma credential file exists in the
-harness, so every case also proves that a host without one still writes its verdict.
+The real template is rendered and run under bash with the real check library, so the file a case
+reads is the file the collector would. Only the WAN and boot-grace probes, `uv` and `curl` are
+stubs.
 """
 
 import hashlib
-import re
 
 import pytest
 from _shell_render import render_shell_script
@@ -85,19 +80,6 @@ def _series(textfile_dir, tag) -> dict[str, str]:
     return dict(line.rsplit(" ", 1) for line in lines if not line.startswith("#"))
 
 
-@pytest.mark.parametrize("tag", sorted(SHELL_PRODUCERS))
-def test_a_producer_sources_the_library_with_a_guard_that_exits_and_writes_for_its_own_check(
-    tag,
-):
-    body = render_shell_script("components", "k3s-host-checks", SHELL_PRODUCERS[tag])
-    assert re.search(
-        r"source /usr/lib/homelab/homelab-check-lib\.sh \|\| \{\n[^}]*exit 1\n\}", body
-    )
-    assert f'write_check_textfile {tag} "$SUCCESS"' in body or (
-        f'write_check_textfile {tag} "$success"' in body
-    )
-
-
 def _token_drift(tmp_path, token: str | None, stamp: str | None) -> tuple[str, str]:
     """Run etcd-token-drift.sh against a stand-in token and stamp; (success, logged text)."""
     token_file = tmp_path / "token"
@@ -139,7 +121,6 @@ def test_a_matching_token_is_clean(tmp_path):
     ],
 )
 def test_a_token_fault_is_flagged(tmp_path, token, stamp, named):
-    # The harness has no Kuma credential file, and the run still writes the verdict.
     success, logged = _token_drift(tmp_path, token, stamp)
     assert success == "0"
     assert named in logged
