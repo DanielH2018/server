@@ -61,6 +61,9 @@ lines:
 depends:
   - homelab-tools
   - linux-raspi
+# The host's name after its rename. A Pi put back on this name takes its files back from that
+# package, which declares the same line for this one.
+replaces: [homelab-daniel-pi0]
 maintainer_scripts: [preinst, postinst, prerm]
 files:
   - {src: units/homelab-updater.timer.conf, dst: /usr/lib/systemd/system/homelab-updater.timer.d/50-homelab.conf}

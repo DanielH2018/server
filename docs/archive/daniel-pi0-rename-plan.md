@@ -1,6 +1,7 @@
 # Rename daniel-pi to daniel-pi0
 
-**Status: planned on 2026-12-27. Nothing has started, and the operator has not confirmed it.**
+**Status: the operator confirmed it on 2026-12-27 and asked for it to start that day. Slices 1 and
+2 are in progress.**
 
 ## Recommendation
 
@@ -74,7 +75,8 @@ What the test showed for each way of declaring the new package:
 
 This works only when the new package ships every file the old one ships. A trial render of both
 gave the same 173-file list. If one file were missing, the old package would stay half in place.
-So slice 1 adds a test for it, and slice 3 changes no file list.
+So slice 3 changes no file list, and Claude compares both
+lists before it merges.
 
 **Never remove the old package first.** That stops the Pi's services and deletes its
 `/etc/resolv.conf` and ssh settings.
@@ -102,7 +104,7 @@ Each slice leaves a working home, and work can stop after any of them.
 
 ### Slice 1: prepare, with both names working
 
-Status: planned. One pull request, by Claude.
+Status: active. One pull request, by Claude.
 
 ```diff
  scripts/renderer/          + a `replaces:` field for a host package
@@ -128,7 +130,7 @@ Status: planned. One pull request, by Claude.
 
 ### Slice 2: dotfiles, with both names working
 
-Status: planned. One pull request in the dotfiles repository, by Claude.
+Status: active. One pull request in the dotfiles repository, by Claude.
 
 About 20 files name the host. The live ones are the ssh client config, the terminal launcher, the
 host lists in `.chezmoiignore` and `settings.base.json`, and claude-guard's trusted-host table and
@@ -274,7 +276,7 @@ Count at commit `15bf888ee`: 354 tracked files hold `daniel-pi` on 1,367 lines, 
 
 | Risk | Chance | What limits it |
 |---|---|---|
-| The old package stays half installed | low | The file-list test, the container swap, and the check in slice 4 |
+| The old package stays half installed | low | The file-list comparison, the container swap, and the check in slice 4 |
 | The Pi runs short of memory during the install | low | It is one normal package update, away from the nightly jobs |
 | A place that builds the name from parts is missed | medium | The trial below found the known ones, and slice 5 adds a check |
 | Another session adds the old name while this runs | medium | Slice 3 starts from fresh master and is merged the same day |
@@ -305,7 +307,8 @@ Saying yes to the plan accepts every recommendation here.
 
 1. **Full rename, or only the extra name?** Recommended: the full rename.
 2. **Which day?** Recommended: slices 1 and 2 as soon as they are ready, then slices 3 and 4 on the
-   first Tuesday to Thursday that suits, once the two docs sessions have landed. The earliest is 29 to 31 December, with the first Sunday restart on 3 January.
+   first Tuesday to Thursday that suits, once the two docs sessions have landed. **The operator
+   chose 2026-12-27 instead.** The first Sunday restart is then 3 January.
 3. **How long does the old name keep working?** Recommended: until the first Sunday restart after
    the swap has gone well.
 4. **May the label in `secrets/.sops.yaml` change?** Changes to that file need approval.

@@ -193,6 +193,7 @@ def _render(
     spec = load_spec(spec_path, PackageFile)
     package.description = str(spec.get("description", ""))
     package.depends.extend(str(entry) for entry in spec.get("depends") or [])
+    package.replaces.extend(str(entry) for entry in spec.get("replaces") or [])
     if "tools" in spec or "tools_on" in spec:
         if host is not None:
             raise RenderRefused(
