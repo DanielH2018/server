@@ -3,8 +3,8 @@
 This role owns both the workload and the image it is built from
 (`k8s/roles/code-server/templates/Dockerfile.j2` + `k8s/roles/code-server/files/extensions.sh`);
 its `containers_list` entry is in `k8s/services.yml`.
-`docs/services/code-server-image-and-volumes.md` holds the measurements and mechanics behind the
-rules below.
+`k8s/roles/code-server/docs/code-server-image-and-volumes.md` holds the measurements and
+mechanics behind the rules below.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
@@ -118,8 +118,8 @@ rules below.
   `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps.
 - **The new image is pulled before the old pod stops**, by the `code-server-prepull`
   Kustomization, so the editor is down only for the container start. A cordoned daniel-box
-  leaves the pod unschedulable instead of moving it to daniel-server (operator ruling). `docs/services/code-server-image-and-volumes.md`, *Why the image is
-  pre-pulled*, has the pull timings and the mechanism.
+  leaves the pod unschedulable instead of moving it to daniel-server (operator ruling).
+  `k8s/roles/code-server/docs/code-server-image-and-volumes.md`, *Why the image is pre-pulled*, has the pull timings and the mechanism.
 - The image ref, the snapshot Kustomization and the rollout wait are in
-  `docs/services/code-server-image-and-volumes.md`, *How the image, snapshot and rollout fit
+  `k8s/roles/code-server/docs/code-server-image-and-volumes.md`, *How the image, snapshot and rollout fit
   together*.

@@ -146,6 +146,6 @@ holds both rules to the CronJob's rendered name, schedule and deadline.
   before the app starts. The `read-only-write-paths-are-emptydirs` row that reads
   `WRITABLE_PATHS` is the guard.
 
-`docs/services/karakeep-image-and-prepull-record.md` holds the prepull Kustomization, the
+`k8s/roles/karakeep/docs/karakeep-image-and-prepull-record.md` holds the prepull Kustomization, the
 backend NetworkPolicies, the in-cluster tagger image, what persists, and the reasons behind
 each rule above.

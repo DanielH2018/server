@@ -94,7 +94,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   software-side alert on `binary_sensor.zigbee2mqtt_bridge_connection_state` (the home-assistant role's
   `zigbee_bridge_offline` automation, fed by Z2M's MQTT Last-Will). It triggers on the 2-min
   `binary_sensor.zigbee_bridge_offline` detector, which re-arms at every HA start.
-- **Why the container restarts.** `docs/services/zigbee2mqtt-restarts.md` has the evidence.
+- **Why the container restarts.** `k8s/roles/zigbee2mqtt/docs/zigbee2mqtt-restarts.md` has the evidence.
   - *Coordinator socket reset.* `Z2M_WATCHDOG` in `k8s/roles/zigbee2mqtt/builder.py` restarts the
     stack in-process, so it adds no container restart.
   - *Coordinator off the network.* The pod crash-loops until the device answers, and
@@ -104,8 +104,8 @@ See repo-root `CLAUDE.md` for shared conventions.
     credential. After 180 s it fails, and the pod shows `Init:CrashLoopBackOff`.
 - **Commands to the bedroom bulbs have failed often since 2026-12-15, and the cause is open.**
   Return-route errors for the bulbs and the coordinator's total of unacknowledged frames rose
-  together. `docs/services/zigbee2mqtt-bulb-routes.md` has the onset, what is ruled out, what to try
-  and the queries. It is fixed only when the bulbs' own failed commands return to 5 or less a day
+  together. `k8s/roles/zigbee2mqtt/docs/zigbee2mqtt-bulb-routes.md` has the onset, what is
+  ruled out, what to try and the queries. It is fixed only when the bulbs' own failed commands return to 5 or less a day
   for three full days of normal light use; the coordinator's total is supporting evidence.
 - **Pairing is closed by default** (no `permit_join` in 2.x). Enable join from the Z2M UI
   (`zigbee2mqtt.<domain>`) when adding devices, then disable.
