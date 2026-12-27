@@ -773,7 +773,7 @@ Check these before you start:
     Then prove the backup VPN, which is **operator-only**. Follow *Prove the path from outside the
     LAN* in `docs/edge/wireguard-private-homelab-access.md`, with a client config from before the
     rebuild. The encrypted secrets hold the keys, so nothing is restored by hand
-    ([daniel-pi Runs WireGuard Without Docker](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md)).
+    ([daniel-pi0 Runs WireGuard Without Docker](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md)).
 11. To retire the old key after acceptance, remove it from the Pi's line, run step 5's
     commands, and merge through a PR. Item 12 says when a lost or exposed card also
     means rotating the file's values.

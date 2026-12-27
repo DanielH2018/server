@@ -9,7 +9,7 @@ the site says how the thing works today, and links here for the reason.
 | Decision | What it says | Date |
 |---|---|---|
 | [Each Secret Has Its Own File](0053-each-secret-has-one-file-encrypted-to-its-readers.md) | Each secret has one file, encrypted to the machines that read it | 2026-12-24 |
-| [daniel-pi Runs WireGuard Without Docker](0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md) | daniel-pi runs its own WireGuard and no Docker, and stays out of the cluster | 2026-12-22 |
+| [daniel-pi0 Runs WireGuard Without Docker](0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md) | daniel-pi0 runs its own WireGuard and no Docker, and stays out of the cluster | 2026-12-22 |
 | [How Design Findings Are Graded](0051-a-design-finding-is-graded-by-what-leaving-it-costs.md) | A design finding is graded by what it costs to leave the code as it is | 2026-12-18 |
 | [Only Anthropic Reaches the Vault Connector](0050-the-vault-connector-route-admits-only-anthropics-egress.md) | The vault connector's public route admits only Anthropic's egress | 2026-12-10 |
 | [Claude May Edit and Move Vault Notes](0049-the-vault-connector-may-replace-a-section-and-move-a-note.md) | The vault connector may replace a section and move a note, but not delete or overwrite a whole note | 2026-12-07 |
@@ -69,7 +69,7 @@ keeping. The page that replaced it says what happens now.
 | [Code Scanning on Default Setup](0016-code-scanning-stays-on-default-setup.md) | Code scanning stays on default setup, and false positives are removed in code | [Code Scanning Is Off](0024-code-scanning-is-off.md) | 2026-09-02 |
 | [A Homemade Deployer over Argo CD and Flux](0010-pull-based-gitops-over-argo-and-flux.md) | The homelab keeps its own pull-based deployer instead of Argo CD or Flux | [Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md) | 2026-08-21 |
 | [Authelia for Every Login](0004-authelia-is-the-single-sign-on-layer.md) | Authelia is the single sign-on layer, enforced at the edge | [Services Need a Login by Default](0045-a-routed-service-is-gated-unless-it-records-why-not.md) | 2026-08-01 |
-| [daniel-pi on Docker](0013-daniel-pi-stays-on-docker.md) | daniel-pi stays on Docker and out of the cluster | [daniel-pi Runs WireGuard Without Docker](0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md) | 2026-08-01 |
+| [daniel-pi0 on Docker](0013-daniel-pi-stays-on-docker.md) | daniel-pi0 stays on Docker and out of the cluster | [daniel-pi0 Runs WireGuard Without Docker](0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md) | 2026-08-01 |
 
 ## Background pages
 

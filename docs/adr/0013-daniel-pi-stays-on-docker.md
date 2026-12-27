@@ -1,16 +1,17 @@
 ---
 id: "0013"
-title: daniel-pi on Docker
+title: daniel-pi0 on Docker
 status: Superseded by ADR-0052
 date: 2026-08-01
 governs: []
 ---
 
-# daniel-pi on Docker
+# daniel-pi0 on Docker
 
 This record is superseded by
-[daniel-pi Runs WireGuard Without Docker](0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md).
-The Pi still stays out of the cluster, and it runs no Docker.
+[daniel-pi0 Runs WireGuard Without Docker](0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md).
+The Pi still stays out of the cluster, and it runs no Docker. It was called `daniel-pi` until
+2026-12-27, and this page's address keeps that name.
 
 ## Status
 
@@ -19,7 +20,7 @@ Superseded by that record on 2026-12-22. Accepted on 2026-08-01, with
 
 ## Context
 
-The k3s migration covered `daniel-box` and `daniel-server`. `daniel-pi` was ruled out of scope on
+The k3s migration covered `daniel-box` and `daniel-server`. `daniel-pi0` was ruled out of scope on
 purpose, so that two platforms would not become permanent by accident.
 
 The Pi ran a few LAN-only utilities: WireGuard, a Docker socket proxy, a metrics viewer, a watchdog
@@ -29,7 +30,7 @@ has broken.
 
 ## Decision
 
-`daniel-pi` keeps Docker Compose and stays out of the cluster. It is not a k3s node of any kind.
+`daniel-pi0` keeps Docker Compose and stays out of the cluster. It is not a k3s node of any kind.
 
 From 2026-10-28 its Compose services shipped in its host package, `homelab-daniel-pi`, so a merged
 change reached the Pi without a hand-run deploy.

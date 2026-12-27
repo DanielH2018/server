@@ -194,7 +194,7 @@ times out over WireGuard is almost always a client's `AllowedIPs` (A2).
 ## The Pi's backup VPN
 
 `daniel-pi0` runs the backup VPN with the kernel's own WireGuard, with no container and no web page
-([daniel-pi Runs WireGuard Without Docker](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md)).
+([daniel-pi0 Runs WireGuard Without Docker](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md)).
 `homelab-wireguard.service` starts `wg0` at boot. The Pi renders its config from two secrets,
 `pi_wireguard_private_key` and `pi_wireguard_peers`, and `hosts/components/pi-wireguard/` holds the
 rest.

@@ -22,7 +22,7 @@ setup roles' `CLAUDE.md` files.
 ## Context
 
 Before this record, Ansible configured every host. Bring-up playbooks applied the setup roles, and a
-deployer on daniel-box and daniel-server re-applied them from master. daniel-pi was set up over SSH.
+deployer on daniel-box and daniel-server re-applied them from master. daniel-pi0 was set up over SSH.
 
 That model had four costs:
 
@@ -165,7 +165,7 @@ stands.
   `scripts/lib/tree_lock.py` still guards the lock. `deploy.sh` and the deployer no longer exist.
 - [A Deploy Waits for Healthy Pods](0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md): no
   Ansible path remains. The soak Job and `promote.py verify` gate every k8s deploy.
-- [daniel-pi on Docker](0013-daniel-pi-stays-on-docker.md): nothing reaches the Pi with `-e
+- [daniel-pi0 on Docker](0013-daniel-pi-stays-on-docker.md): nothing reaches the Pi with `-e
   target=daniel-pi`.
 - [What the Host Package Builder
   Trusts](0021-the-host-package-builder-trusts-master-plus-green-ci.md): `homelab-checkout-sync` and

@@ -1,15 +1,15 @@
 ---
 id: "0052"
-title: daniel-pi Runs WireGuard Without Docker
+title: daniel-pi0 Runs WireGuard Without Docker
 status: Accepted
 date: 2026-12-22
 governs: []
 ---
 
-# daniel-pi Runs WireGuard Without Docker
+# daniel-pi0 Runs WireGuard Without Docker
 
-daniel-pi runs the backup VPN with the kernel's WireGuard and no Docker. This is in force today. It
-supersedes [daniel-pi on Docker](0013-daniel-pi-stays-on-docker.md) and keeps that record's other
+daniel-pi0 runs the backup VPN with the kernel's WireGuard and no Docker. This is in force today. It
+supersedes [daniel-pi0 on Docker](0013-daniel-pi-stays-on-docker.md) and keeps that record's other
 half: the Pi is not a k3s node.
 
 ## Status
@@ -18,7 +18,8 @@ Accepted on 2026-12-22.
 
 ## What changed since
 
-- **The host is called `daniel-pi0`,** since 2026-12-27. This record keeps the name it was written with.
+- **The host was called `daniel-pi` until 2026-12-27.** This page's address keeps the old name, so
+  that links to it still work.
 - **All the repo's steps are done.** Two parts are the operator's, by hand. The package cannot
   uninstall the engine, because the updater installs with `--no-remove`, so the operator purges
   Docker from the Pi. Flux never prunes a claim, so the operator also deletes `pi-peer-backup-data`
@@ -26,7 +27,7 @@ Accepted on 2026-12-22.
 
 ## Context
 
-[daniel-pi on Docker](0013-daniel-pi-stays-on-docker.md) kept Docker on the Pi for a set of small
+[daniel-pi0 on Docker](0013-daniel-pi-stays-on-docker.md) kept Docker on the Pi for a set of small
 services. By 2026-12-22 the metrics viewer, the node exporter and the log shipper had left it. One
 service was left, the backup VPN in the wg-easy container, beside autoheal and a socket proxy that
 exist to restart that container.
@@ -54,7 +55,7 @@ Docker left the Pi in steps, each landing apart from the next:
 1. The engine, autoheal, the socket proxy and the repo's Compose tooling went.
 1. The nightly key copy went, once the encrypted secrets had rebuilt a working config from nothing.
 
-`daniel-pi` stays out of the cluster. Its VPN has to work when the cluster is down.
+`daniel-pi0` stays out of the cluster. Its VPN has to work when the cluster is down.
 
 ## Consequences
 

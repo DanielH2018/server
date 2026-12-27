@@ -137,7 +137,7 @@ SMALL_WORDS = frozenset(
 # Names their owner spells with a lowercase first letter. Add a name here only when the product or
 # the host spells it that way.
 LOWERCASE_NAMES = frozenset(
-    "code-server daniel-box daniel-pi daniel-pi0 daniel-pi5 daniel-server k3s n8n qBittorrent zot".split()
+    "code-server daniel-box daniel-pi0 daniel-pi5 daniel-server k3s n8n qBittorrent zot".split()
 )
 # "Pi-hole" is one name, so its second half is not a word of the title.
 HYPHENATED_NAMES = frozenset({"Pi-hole"})

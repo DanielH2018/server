@@ -4,11 +4,9 @@ import re
 
 from _row_table import Census, Subject, lines_matching, tracked
 
-# `daniel-pi` itself, not `daniel-pi0` or `daniel-pi5`, and not the file name or title of the two
-# decision records that keep it.
-OLD_NAME = re.compile(
-    r"(?<!\d{4}-)\bdaniel-pi(?![0-9])(?! Runs WireGuard Without Docker| on Docker)"
-)
+# `daniel-pi` itself, not `daniel-pi0` or `daniel-pi5`, and not the file name of the two decision
+# records that keep it.
+OLD_NAME = re.compile(r"(?<!\d{4}-)\bdaniel-pi(?![0-9])")
 
 
 def _live_files() -> list[str]:
@@ -16,7 +14,6 @@ def _live_files() -> list[str]:
     return tracked(
         "*",
         ":!docs/archive/*",
-        ":!docs/adr/*",
         ":!docs/reference/*",
         ":!tests/repo/census_rows/_old_pi_name_row.py",
     )
@@ -40,13 +37,17 @@ THE_PI_IS_NAMED_DANIEL_PI0 = Census(
         Subject("a.md", "`ssh daniel-pi0 uptime`, and `daniel-pi5` is a k3s node."),
         Subject(
             "b.md",
-            "[daniel-pi Runs WireGuard Without Docker](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md)",
+            "[daniel-pi0 Runs WireGuard Without Docker](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md)",
         ),
     ),
     min_matches=1000,
     must_find=frozenset({"hosts/daniel-pi0/package.yml"}),
     allow={
-        "scripts/tests/test_mkdocs_config.py": "lists the lowercase first word of each decision "
-        "record's title, and two records keep the old name in theirs",
+        "docs/adr/0013-daniel-pi-stays-on-docker.md": "says what the host was called, and names the "
+        "package it had then",
+        "docs/adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md": "quotes the "
+        "Ansible command that took the old name",
+        "docs/adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md": "says what the host was "
+        "called",
     },
 )

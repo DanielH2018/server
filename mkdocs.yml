@@ -249,7 +249,7 @@ nav:
           - zot Serves Container Images: adr/0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md
           - Claude May Edit and Move Vault Notes: adr/0049-the-vault-connector-may-replace-a-section-and-move-a-note.md
           - Only Anthropic Reaches the Vault Connector: adr/0050-the-vault-connector-route-admits-only-anthropics-egress.md
-          - daniel-pi Runs WireGuard Without Docker: adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md
+          - daniel-pi0 Runs WireGuard Without Docker: adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md
           - Each Secret Has Its Own File: adr/0053-each-secret-has-one-file-encrypted-to-its-readers.md
       - Storage and Backup:
           - Longhorn for Cluster Storage: adr/0006-longhorn-for-cluster-storage.md
@@ -291,7 +291,7 @@ nav:
       - Replaced Decisions:
           - Authelia for Every Login: adr/0004-authelia-is-the-single-sign-on-layer.md
           - A Homemade Deployer over Argo CD and Flux: adr/0010-pull-based-gitops-over-argo-and-flux.md
-          - daniel-pi on Docker: adr/0013-daniel-pi-stays-on-docker.md
+          - daniel-pi0 on Docker: adr/0013-daniel-pi-stays-on-docker.md
           - Code Scanning on Default Setup: adr/0016-code-scanning-stays-on-default-setup.md
           - Separate Locks for the Tree and Each Service: adr/0017-the-tree-lock-guards-the-tree-not-the-cluster.md
           - CI Only on GitHub's Runners: adr/0018-the-repository-stays-public-and-ci-stays-hosted.md
