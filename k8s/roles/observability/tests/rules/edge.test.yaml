@@ -313,3 +313,69 @@ tests:
                 for 10 minutes. A client is wedged on a connection SNICheck pinned wrong.
                 Restart the client that calls this router so it redials; a Traefik config
                 change does not help.
+
+  # Nothing answers daniel-pi for 25 minutes while Traefik's own check stays up.
+  - interval: 1m
+    input_series:
+      - series: 'loki_process_custom_crowdsec_edge_probe_total{job="node-pi", instance="daniel-pi", status="000"}'
+        values: '0x15 1+1x25'
+      - series: &traefik_check 'probe_success{job="blackbox-extra", service="traefik", instance="https://edge-selfcheck.local.example.com"}'
+        values: '1x40'
+      - series: &pi_load 'node_load5{job="node-pi", instance="daniel-pi"}'
+        values: '0.3x40'
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: LanCannotReachEdge
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: LanCannotReachEdge
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: traefik
+            exp_annotations:
+              summary: 'traefik: the home network cannot reach the shared address.'
+              description: >-
+                daniel-pi got no answer from the ingress VIP in at least 10 of its last 15 checks,
+                while Traefik answers inside the cluster. Home pages and DNS on the shared addresses
+                are likely down in the house. Read which network card of daniel-box answers for the
+                VIP.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#lancannotreachedge
+
+  # The same silence with Traefik down too, with a busy Pi, and with one check in three unanswered.
+  - interval: 1m
+    input_series:
+      - series: &unanswered 'loki_process_custom_crowdsec_edge_probe_total{job="node-pi", instance="daniel-pi", status="000"}'
+        values: '0x15 1+1x25'
+      - series: *traefik_check
+        values: '1x15 0x25'
+      - series: *pi_load
+        values: '0.3x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: LanCannotReachEdge
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: *unanswered
+        values: '0x15 1+1x25'
+      - series: *traefik_check
+        values: '1x40'
+      - series: *pi_load
+        values: '2.5x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: LanCannotReachEdge
+        exp_alerts: []
+  - interval: 3m
+    input_series:
+      - series: *unanswered
+        values: '0+1x20'
+      - series: *traefik_check
+        values: '1x20'
+      - series: *pi_load
+        values: '0.3x20'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: LanCannotReachEdge
+        exp_alerts: []

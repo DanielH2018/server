@@ -5,7 +5,8 @@ The agent's session runs as its own Unix user on a repo-scoped GitHub token that
 repository contents, so it cannot merge. It asks for a landing by starting
 `renovate-agent-land@<n>.service`, which polkit lets that user start and which runs this as the
 operator's user. Every input here is read from GitHub with the operator's token or from the
-operator's primary checkout. Nothing comes from a file the session can write.
+operator's primary checkout, and Docker Hub dates a base image's digest. Nothing comes from a
+file the session can write.
 
 A PR is landed only when all of these hold:
 
@@ -20,8 +21,9 @@ A PR is landed only when all of these hold:
   `k8s_alpine_image`, reaches every role that reads it, denylisted ones included, and no path
   check can see which those are. An interactive session lands that class.
 - Its `renovate/stability-days` status, when it carries one, reads success and was posted by
-  `renovate[bot]`. GitHub's auto-merge waits only on the required checks, so without this a PR
-  forced open mid-soak would land, and DanielClaudeBot's write access can post a status.
+  `renovate[bot]`. GitHub's auto-merge waits only on the required checks, so this check holds
+  back a PR whose status pends, and DanielClaudeBot's write access can post a status. A passed
+  status is no proof of a wait for a digest that `timestamp-optional` covers.
 
 Then `land.sh` runs as an interactive session would run it, pinned to the head SHA these checks
 read, and only its `VERDICT:` line is written where the session can read it. land.sh also needs
@@ -66,11 +68,13 @@ from host_lib import atomic_write
 from renovate_floor import (
     FLOOR_FILE,
     Routine,
+    TagPush,
     floor_hits,
     pusher_problem,
     read_floor,
     soak_passed,
     soak_problem,
+    parse_tag_push,
 )
 from renovate_identity import BRANCH_PREFIX, GH_AUTHOR, PayloadError, RenovatePR
 
@@ -222,6 +226,19 @@ def read_both(
     return read
 
 
+def read_tag_push(tools: AgentTools) -> Callable[[str], TagPush]:
+    """A reader of what Docker Hub serves for a `python` tag, raising ValueError on any failure."""
+
+    def read(tag: str) -> TagPush:
+        url = f"https://hub.docker.com/v2/repositories/library/python/tags/{tag}"
+        rc, out = tools.run(["curl", "-fsS", "--max-time", "30", url])
+        if rc != 0:
+            raise ValueError(f"Docker Hub's answer could not be read (curl exit {rc})")
+        return parse_tag_push(out)
+
+    return read
+
+
 def why_approval(reasons: list[str]) -> str:
     """The first `REASONS_SHOWN` of `reasons` as one line, with a count of the rest."""
     shown = "; ".join(reasons[:REASONS_SHOWN])
@@ -341,7 +358,10 @@ def main(
     except (OSError, ValueError) as exc:
         return refuse(f"the T2 approval floor is unusable: {exc}")
     routine = Routine(
-        read_both(tools, repo, head), datetime.now(UTC), soak_passed(commit_statuses)
+        read_both(tools, repo, head),
+        datetime.now(UTC),
+        soak_passed(commit_statuses),
+        read_tag_push(tools),
     )
     approval = approval_reasons(files, events, head, floor, routine)
     land = os.path.join(repo_dir, "scripts", "deploy_tools", "land.sh")

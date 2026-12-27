@@ -186,6 +186,7 @@ IMAGE_ROWS = [
 
 # A source that dates its releases is held to the soak; one with no date has no soak to pass.
 DATED_RULE = "Every version bump from a source that dates its releases"
+BASE_DIGEST_RULE = "A digest bump of a Docker Hub base image"
 SETUP_UV = Dep(
     "astral-sh/setup-uv",
     ".github/actions/setup/action.yml",
@@ -206,6 +207,27 @@ DATED_ROWS = [
     *(
         Row(f"dated-{d.name}-digest", d, "digest", "minimumReleaseAge", "3 days")
         for d in (ALPINE_BASE, PYTHON_BASE)
+    ),
+    *(
+        Row(
+            f"dated-{d.name}-{u}-behaviour",
+            d,
+            u,
+            "minimumReleaseAgeBehaviour",
+            OPTIONAL,
+        )
+        for d in (ALPINE_BASE, PYTHON_BASE)
+        for u in ("digest", "pinDigest")
+    ),
+    Row(
+        "dated-digest-rule-without-the-key-requires-a-timestamp",
+        PYTHON_BASE,
+        "digest",
+        "minimumReleaseAgeBehaviour",
+        None,
+        rules=edited(
+            BASE_DIGEST_RULE, lambda rule: rule.pop("minimumReleaseAgeBehaviour")
+        ),
     ),
     *(
         Row(f"undated-{d.name}-{u}", d, u, "minimumReleaseAge", None)

@@ -121,6 +121,8 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "SLSKD_CONFIG", "value": "/etc/slskd/slskd.yml"},
             {"name": "SLSKD_DOWNLOADS_DIR", "value": downloads},
             {"name": "SLSKD_INCOMPLETE_DIR", "value": incomplete},
+            # With no share, strangers' searches can never be answered, only relayed.
+            {"name": "SLSKD_SLSK_NO_DNET", "value": "true"},
             tz,
         ],
         "volumeMounts": [

@@ -155,7 +155,8 @@ the caps or the schedule cannot quietly widen it.
   it, and the three rounds that got the marker into a title, are on the docs page.
 - **What is routine** (operator ruling 2026-12-22, `files/renovate_floor.py:Routine`): a version
   bump of a Python development tool in `uv.lock` and `pyproject.toml` whose every file has been on
-  PyPI for 7 days, and a digest-only bump of homelab-mcp's base image that passed Renovate's soak.
+  PyPI for 7 days, and a digest-only bump of homelab-mcp's base image that passed Renovate's soak
+  and whose digest Docker Hub has served under that tag for 3 days.
   The lander judges what the files hold at the PR's merge base and head, never the title, a label
   or the branch name. One path that is not routine makes the whole PR need approval. A package that
   `[project] dependencies` pull in is never routine, because `promote` runs it beside its tokens and

@@ -46,6 +46,10 @@ def _repinned(text: str, name: str) -> str:
     return new
 
 
+def _unasked(tag: str) -> floor.TagPush:
+    raise AssertionError(f"no base image changed, but python:{tag} was looked up")
+
+
 def _problems(
     lock: str = LOCK,
     pyproject: str = PYPROJECT,
@@ -54,7 +58,9 @@ def _problems(
     files = [{"status": "modified", "filename": path} for path in paths]
     heads = {"uv.lock": lock, "pyproject.toml": pyproject}
     bases = {"uv.lock": LOCK, "pyproject.toml": PYPROJECT}
-    routine = floor.Routine(lambda path: (bases[path], heads[path]), NOW, soaked=False)
+    routine = floor.Routine(
+        lambda path: (bases[path], heads[path]), NOW, False, _unasked
+    )
     return routine.problems(files, floor.floor_hits(files, FLOOR))
 
 
@@ -146,14 +152,17 @@ def test_one_sensitive_path_makes_a_routine_pr_need_approval():
 
 def test_a_floor_path_that_is_not_modified_in_place_needs_approval():
     files = [{"status": "removed", "filename": "uv.lock"}]
-    routine = floor.Routine(lambda path: (LOCK, LOCK), NOW, soaked=True)
+    routine = floor.Routine(lambda path: (LOCK, LOCK), NOW, True, _unasked)
     assert routine.problems(files, ["uv.lock"]) == ["uv.lock is on the approval floor"]
 
 
-def _base_image(old: str, new: str, soaked: bool = True) -> list[str]:
+def _base_image(
+    old: str, new: str, soaked: bool = True, served: str = "a" * 64, age_days: int = 3
+) -> list[str]:
     patch = f"@@ -1,3 +1,3 @@\n # why\n-{old}\n+{new}\n WORKDIR /app"
     files = [{"status": "modified", "filename": IMAGE_FILE, "patch": patch}]
-    routine = floor.Routine(lambda path: ("", ""), NOW, soaked)
+    push = floor.TagPush(f"sha256:{served}", NOW - timedelta(days=age_days))
+    routine = floor.Routine(lambda path: ("", ""), NOW, soaked, lambda tag: push)
     return routine.problems(files, floor.floor_hits(files, FLOOR))
 
 
@@ -162,8 +171,32 @@ def test_only_a_soaked_digest_bump_of_the_mcp_base_image_is_routine():
     moved = re.sub(r"sha256:\w+", "sha256:" + "a" * 64, line)
     assert _base_image(line, moved) == []
     assert "no passed soak" in _base_image(line, moved, soaked=False)[0]
+    assert "too new until" in _base_image(line, moved, age_days=2)[0]
+    assert "does not serve" in _base_image(line, moved, served="b" * 64)[0]
     for other in (moved.replace("-slim", ""), moved.replace("python", "x/python")):
         assert "more than its base image's digest" in _base_image(line, other)[0]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "not json",
+        "[]",
+        '{"digest": "sha256:a"}',
+        '{"digest": "sha256:a", "tag_last_pushed": null}',
+        '{"digest": "sha256:a", "tag_last_pushed": "2030-01-01T00:00:00"}',
+    ],
+)
+def test_a_docker_hub_answer_that_cannot_date_the_digest_is_refused(payload):
+    with pytest.raises(ValueError, match=r"Expecting value|Docker Hub"):
+        floor.parse_tag_push(payload)
+
+
+def test_a_docker_hub_answer_gives_the_digest_and_its_push_time():
+    payload = '{"digest": "sha256:a", "tag_last_pushed": "2030-01-31T00:00:00.5Z"}'
+    assert floor.parse_tag_push(payload) == floor.TagPush(
+        "sha256:a", NOW + timedelta(seconds=0.5)
+    )
 
 
 def test_a_lander_that_reads_the_floor_file_still_refuses_a_routine_change():

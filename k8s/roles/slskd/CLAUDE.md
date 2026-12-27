@@ -18,6 +18,8 @@ into `media/music`.
 
 - **slskd shares nothing.** The operator ruled it on 2026-12-24. The pod names no shared
   directory and mounts no library path, so `torrents/` is all it reaches of the media volume.
+  - **It stays off Soulseek's distributed network** (`SLSKD_SLSK_NO_DNET`), which delivers
+    and relays strangers' searches. Its own searches do not need it.
   - **The cost:** some Soulseek users refuse an account that shares nothing, so an album only
     they hold fails to download.
   - **A saved share list does not outlive its options.** At each start slskd restores its last
@@ -28,7 +30,8 @@ into `media/music`.
   - **The way back:** revert the commit that closed #13388, and set `SLSKD_SHARE_CACHE_RETENTION`
     (minutes, at least 60) on the slskd container in the same PR. slskd never rescans on a
     timer without it: every start restores the last scan, so the list misses each album added
-    since. The account offered 12 of about 1,511 files that way.
+    since. The account offered 12 of about 1,511 files that way. Remove `SLSKD_SLSK_NO_DNET`
+    in that PR too, or no search reaches the shares.
 - **The tunnel is the shared `scripts/renderer/builders/wireguard.py:sidecar`**, qbittorrent's
   sidecar, with a Mullvad device of its own (`slskd_wireguard_private_key`) on the same account.
   qbittorrent's `CLAUDE.md` has its traps: the kill-switch that outlives a container, the netns
