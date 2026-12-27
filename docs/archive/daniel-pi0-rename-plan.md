@@ -185,11 +185,11 @@ that VPN restarts.
 1. Change the name and install the new package. The command returns when the update has finished:
 
     ```bash
-    ssh -t daniel-pi 'sudo sed -i "s/^127\.0\.1\.1[[:space:]].*/127.0.1.1 daniel-pi0/" /etc/hosts && sudo hostnamectl set-hostname daniel-pi0 && sudo systemctl start homelab-updater.service; hostname; dpkg-query -W "homelab-*"'
+    ssh -t daniel-pi 'sudo sed -i "s/^127\.0\.1\.1[[:space:]].*/127.0.1.1 daniel-pi0/" /etc/hosts && sudo hostnamectl set-hostname daniel-pi0 && sudo systemctl start homelab-updater.service; hostname; dpkg -l "homelab-*" | grep ^ii'
     ```
 
-    Expect `daniel-pi0`, then `homelab-daniel-pi0`, `homelab-tools` and `homelab-updater`, each
-    with a version. **`homelab-daniel-pi` must not be listed.** If it is, stop and tell
+    Expect `daniel-pi0`, then one `ii` line each for `homelab-daniel-pi0`, `homelab-tools` and
+    `homelab-updater`. **`homelab-daniel-pi` must not be listed.** If it is, stop and tell
     Claude. Do not remove it, because removal stops the services.
 
 2. Restart the Pi once while someone is watching, instead of finding a surprise on Sunday:
@@ -215,7 +215,7 @@ that VPN restarts.
   takes its files back. Then revert slice 3.
 
     ```bash
-    ssh -t daniel-pi0 'sudo sed -i "s/^127\.0\.1\.1[[:space:]].*/127.0.1.1 daniel-pi/" /etc/hosts && sudo hostnamectl set-hostname daniel-pi && sudo systemctl start homelab-updater.service; hostname; dpkg-query -W "homelab-*"'
+    ssh -t daniel-pi0 'sudo sed -i "s/^127\.0\.1\.1[[:space:]].*/127.0.1.1 daniel-pi/" /etc/hosts && sudo hostnamectl set-hostname daniel-pi && sudo systemctl start homelab-updater.service; hostname; dpkg -l "homelab-*" | grep ^ii'
     ```
 
 **The name survives a restart.** cloud-init on the Pi can set a hostname at boot, but its code
@@ -305,7 +305,7 @@ Saying yes to the plan accepts every recommendation here.
 
 1. **Full rename, or only the extra name?** Recommended: the full rename.
 2. **Which day?** Recommended: slices 1 and 2 as soon as they are ready, then slices 3 and 4 on the
-   first Tuesday to Thursday that suits, once the two docs sessions have landed.
+   first Tuesday to Thursday that suits, once the two docs sessions have landed. The earliest is 29 to 31 December, with the first Sunday restart on 3 January.
 3. **How long does the old name keep working?** Recommended: until the first Sunday restart after
    the swap has gone well.
 4. **May the label in `secrets/.sops.yaml` change?** Changes to that file need approval.
