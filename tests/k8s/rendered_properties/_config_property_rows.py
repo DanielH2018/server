@@ -11,6 +11,26 @@ from lib.json_types import as_object
 
 from _k8s_render import pod_spec
 from _property_table import Property
+from _volume_property_rows import _slskd_deployment
+
+
+def _dnet_offence(role: str, doc: dict) -> str | None:
+    [slskd] = [c for c in pod_spec(doc)["containers"] if c["name"] == "slskd"]
+    env = {e["name"]: e.get("value") for e in slskd["env"]}
+    disabled = env.get("SLSKD_SLSK_NO_DNET") == "true"
+    shares = "SLSKD_SHARED_DIR" in env
+    if disabled != shares:
+        return None
+    if shares:
+        return "shares a directory, but no search reaches it with the network disabled"
+    return "shares nothing, so it relays searches it can never answer"
+
+
+def _slskd_env_pod(**env: str) -> dict:
+    """An slskd Deployment whose slskd container carries `env`."""
+    entries = [{"name": name, "value": value} for name, value in env.items()]
+    container = {"name": "slskd", "env": entries}
+    return {"spec": {"template": {"spec": {"containers": [container]}}}}
 
 
 def _alloy_config(role: str, tpl: str, doc: dict):
@@ -316,5 +336,25 @@ CONFIG_PROPERTIES = (
             ("pihole", {"my_settings.conf": "server:\n    infra-host-ttl: 60\n"}),
         ),
         must_find=frozenset({"pihole-dns-config"}),
+    ),
+    Property(
+        name="slskd-joins-the-distributed-network-only-while-it-shares",
+        reason=(
+            "Soulseek's distributed network delivers strangers' searches and has each client "
+            "relay them. A client with no shared directory spends bandwidth on searches it can "
+            "never answer, and a sharing client that stays off the network is never searched."
+        ),
+        select=_slskd_deployment,
+        offence=_dnet_offence,
+        red=("slskd", _slskd_env_pod()),
+        green=("slskd", _slskd_env_pod(SLSKD_SLSK_NO_DNET="true")),
+        more_red=(
+            (
+                "slskd",
+                _slskd_env_pod(SLSKD_SLSK_NO_DNET="true", SLSKD_SHARED_DIR="/music"),
+            ),
+        ),
+        more_green=(("slskd", _slskd_env_pod(SLSKD_SHARED_DIR="/music")),),
+        must_find=frozenset({"slskd"}),
     ),
 )
