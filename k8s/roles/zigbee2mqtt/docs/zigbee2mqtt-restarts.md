@@ -40,3 +40,5 @@ evidence.
   SLZB did not reboot at the second.
 - **2026-12-16 18:01 UTC.** The coordinator was off the network until 18:13. Its `uptime` dates its
   boot to 18:10, so it lost power or rebooted.
+- **2026-12-26 21:45 UTC.** The coordinator was off the network until 21:51, and Z2M was back at 21:53.
+  The operator had unplugged it by accident.
