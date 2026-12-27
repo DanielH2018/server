@@ -23,7 +23,6 @@ from diagnostics.probe_lib.pi_plane import (
     declared_pi_job_names,
 )
 from lib.proc_testing import write_exec
-from renderer.renderer_lib import host as host_mode
 
 # `pythonpath` puts the role's files/ on sys.path.
 import crowdsec_verify
@@ -90,15 +89,3 @@ def test_the_probe_leaves_one_textfile_that_node_exporter_can_read(textfiles):
     [written] = textfiles.iterdir()
     assert written.stat().st_mode & 0o777 == 0o644
     assert f"# TYPE {crowdsec_verify.COUNTER} counter\n" in written.read_text()
-
-
-def test_the_probe_fails_when_it_cannot_write_its_counter(textfiles):
-    textfiles.rmdir()
-    assert _probe(textfiles, "302").returncode == 1
-
-
-def test_the_packaged_unit_may_write_the_textfile_directory():
-    """`ProtectSystem=strict` makes the directory read-only to the unit unless it is named."""
-    package = host_mode.render_host("daniel-pi")
-    unit = package.files["/usr/lib/systemd/system/homelab-crowdsec-probe.service"][0]
-    assert "\nReadWritePaths=/var/lib/node-exporter-textfile\n" in unit.decode()

@@ -9,11 +9,7 @@ already, on 2026-06-20. This test pins the order: in every automation and script
 bedroom_notify's own fallback note, nothing but further notifies after a notify.
 """
 
-from pathlib import Path
-
-import yaml
-
-FILES = Path(__file__).resolve().parents[2] / "files"
+from home_sim import FILES, load_yaml
 
 NOTIFY_PREFIXES = ("script.bedroom_notify", "notify.mobile_app_")
 
@@ -29,22 +25,15 @@ KNOWN_CALLERS = {
 }
 
 
-class _Loader(yaml.SafeLoader):
-    pass
-
-
-_Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
-
-
 def _items() -> dict[str, list]:
     items = {}
     for path in sorted((FILES / "automations").glob("*.yaml")):
-        for automation in yaml.load(path.read_text(), Loader=_Loader) or []:
+        for automation in load_yaml(path) or []:
             items[automation["id"]] = automation.get("action") or automation.get(
                 "actions"
             )
     for path in sorted((FILES / "scripts").glob("*.yaml")):
-        for name, script in (yaml.load(path.read_text(), Loader=_Loader) or {}).items():
+        for name, script in (load_yaml(path) or {}).items():
             items[name] = script.get("sequence")
     return items
 

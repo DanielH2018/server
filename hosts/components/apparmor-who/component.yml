@@ -14,8 +14,6 @@
 # until apparmor.service next reloads, at the latest on the next boot.
 #
 # daniel-pi stays out until its release upgrade to 26.04 has finished.
-#
-# hosts/tests/host_config/test_who_apparmor_override.py holds the hosts and the expanded profile.
 depends:
   - apparmor
 files:

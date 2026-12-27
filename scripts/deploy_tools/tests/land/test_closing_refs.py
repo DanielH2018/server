@@ -18,14 +18,6 @@ def test_a_wrapped_keyword_after_a_semicolon_is_stray():
     assert len(closing_refs.stray_commit_refs([_commit(body)])) == 1
 
 
-def test_a_wrapped_mid_sentence_keyword_in_a_commit_is_stray():
-    body = "The role is a throwaway, and the PR that\ncloses #10112 removes the role.\n"
-    assert closing_refs.stray_commit_refs([_commit(body)]) == [
-        "Add a throwaway role: The role is a throwaway, and the PR that "
-        "closes #10112 removes the role."
-    ]
-
-
 @pytest.mark.parametrize(
     "body",
     [

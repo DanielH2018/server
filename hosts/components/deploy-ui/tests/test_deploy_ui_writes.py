@@ -1,7 +1,8 @@
 """Every guard has an accept case and a reject case."""
 
+import os
+import signal
 import subprocess
-import threading
 
 import pytest
 
@@ -29,18 +30,20 @@ def refused(reason: str | None) -> str:
     return reason
 
 
-def test_write_allowed_headers_key_and_json_is_clean(creds):
-    assert w.write_allowed(WRITE, creds) is None
-
-
-def test_write_allowed_missing_header_is_flagged(creds):
-    headers = {k: v for k, v in WRITE.items() if k != "X-Deploy-UI"}
-    assert "X-Deploy-UI" in refused(w.write_allowed(headers, creds))
-
-
-def test_write_allowed_form_body_is_flagged(creds):
-    headers = {**WRITE, "Content-Type": "application/x-www-form-urlencoded"}
-    assert "json" in refused(w.write_allowed(headers, creds))
+@pytest.mark.parametrize(
+    ("header", "sent", "word"),
+    [
+        pytest.param("X-Deploy-UI", None, "X-Deploy-UI", id="no custom header"),
+        pytest.param(
+            "Content-Type", "application/x-www-form-urlencoded", "json", id="a form"
+        ),
+    ],
+)
+def test_a_write_a_cross_site_form_could_send_is_flagged(creds, header, sent, word):
+    headers = {k: v for k, v in WRITE.items() if k != header}
+    if sent is not None:
+        headers[header] = sent
+    assert word in refused(w.write_allowed(headers, creds))
 
 
 @pytest.mark.parametrize("sent", [None, "another-key", "cl\u00e9"])
@@ -62,21 +65,20 @@ def test_a_write_without_a_loaded_key_is_flagged(tmp_path, stored):
     assert "not loaded" in refused(w.write_allowed(WRITE, None))
 
 
-def test_guard_cancel_listed_pid_is_clean():
-    assert w.guard_cancel(4321, {4321}) is None
-
-
-def test_guard_cancel_unlisted_pid_is_flagged():
-    assert "4321" in refused(w.guard_cancel(4321, {9}))
-
-
-def test_terminate_kills_the_pid():
-    proc = subprocess.Popen(["sh", "-c", "sleep 30"], start_new_session=True)
-    threading.Thread(target=proc.wait, daemon=True).start()
-    w.terminate(proc.pid)
-    assert wait_for_exit(proc.pid), "still alive"
-
-
-def test_audit_writes_its_line_to_the_units_stderr(capsys):
-    w.audit("action=cancel pid=4321")
-    assert capsys.readouterr().err == "action=cancel pid=4321\n"
+def test_terminate_stops_the_pid_and_its_child_and_spares_its_group():
+    with subprocess.Popen(
+        ["sh", "-c", "sleep 30 & echo $!; wait"],
+        stdout=subprocess.PIPE,
+        text=True,
+        process_group=0,
+    ) as proc:
+        assert proc.stdout is not None
+        with subprocess.Popen(["sleep", "30"], process_group=proc.pid) as sibling:
+            try:
+                child = int(proc.stdout.readline())
+                w.terminate(proc.pid)
+                assert wait_for_exit(proc.pid, 5), "the pid is still alive"
+                assert wait_for_exit(child, 5), "its child is still alive"
+                assert not wait_for_exit(sibling.pid, 0.2), "the group was signalled"
+            finally:
+                os.killpg(proc.pid, signal.SIGKILL)

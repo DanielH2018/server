@@ -102,13 +102,15 @@ def volume(
     }
 
 
-def backup(pvc: str) -> dict:
+def backup(
+    pvc: str, name: str = "", state: str = "Completed", taken: str = "2026-09-20"
+) -> dict:
     return {
-        "metadata": {"name": f"backup-{pvc}"},
+        "metadata": {"name": name or f"backup-{pvc}"},
         "status": {
-            "state": "Completed",
+            "state": state,
             "volumeName": f"pvc-{pvc}",
-            "snapshotCreatedAt": "2026-09-20T00:00:00Z",
+            "snapshotCreatedAt": f"{taken}T00:00:00Z",
         },
     }
 

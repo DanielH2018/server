@@ -12,12 +12,7 @@ Nothing else catches it: the YAML is valid, the manifest schema is satisfied, th
 returns HTTP 200, and `probe.py health homepage` reports a healthy pod. Only a human reading a
 three-figure count under DOWN would notice, and only if they knew the cluster was healthy.
 
-Both halves come out of the RENDERED tile (`_homepage_config`), which is where the pod reads
-them: the query arrives urlencoded inside the widget's `url`, and the mappings are a list beside
-it. Reading the query from `defaults/main.yml` and regex-scanning `services.yaml.j2` for
-`- field:`/`label:` line pairs would compare the default against the template rather than the
-two values the pod is served, so a host_vars override of the query, or a reformatted mapping
-list, would be invisible.
+Both halves come out of the RENDERED tile (`_homepage_config`), which is what the pod is served.
 
 This is the executable form of the `# DECIDED:` marker in services.yaml.j2, which accepts
 positional pairing so the tile matches every other widget on the dashboard.
@@ -72,52 +67,13 @@ def widget_mappings() -> list[tuple[int, str]]:
     return out
 
 
-def test_query_names_are_distinct():
-    """`or` is set union over series signatures, so identical labels collapse the result.
+def test_mapping_labels_match_query_order():
+    """Label N names the query's Nth `or` operand, and no operand collapses into another.
 
-    Bare `vector()` samples all carry the empty signature; without a distinguishing label the
-    union returns ONE series and the tile renders a single number. Measured:
-    dropping label_replace returned a `result` of length 1, not 4. Duplicate names would
-    silently reintroduce exactly that collapse for the duplicated pair.
+    `or` is set union over series signatures, so a repeated name returns one series for the pair.
     """
     names = query_names()
-    assert names, "no label_replace names found in the Headlamp widget's query"
-    assert len(names) == len(set(names)), (
-        f"duplicate counter names collapse the union: {names}"
+    assert names and len(names) == len(set(names)), names
+    assert widget_mappings() == list(enumerate(names)), (
+        "the tile would render a number under the wrong heading"
     )
-
-
-def test_mapping_indices_are_dense_and_ordered():
-    """The mappings must index 0..n-1 in order, so position N really is the Nth operand."""
-    indices = [i for i, _ in widget_mappings()]
-    assert indices == list(range(len(indices))), (
-        f"Headlamp widget mappings must index 0..n-1 in file order, got {indices}"
-    )
-
-
-def mislabelled_blocks(names, mappings) -> list[str]:
-    """One message per block whose label does not name the operand at its array position."""
-    return [
-        f"data.result.{index} is the query's {name!r} counter but the widget labels it "
-        f"{label!r} — the tile would render that number under the wrong heading"
-        for (index, label), name in zip(mappings, names, strict=True)
-        if label != name
-    ]
-
-
-def test_mapping_labels_match_query_order():
-    """Label at position N must name the query's Nth `or` operand."""
-    names = query_names()
-    mappings = widget_mappings()
-    assert mappings, "no positional block mappings found on the Headlamp tile"
-    assert len(mappings) == len(names), (
-        f"{len(names)} counters in the Headlamp query but {len(mappings)} widget mappings — "
-        "every counter needs a block, and every block a counter"
-    )
-    assert mislabelled_blocks(names, mappings) == []
-
-
-def test_a_swapped_label_pair_is_flagged():
-    """The rejecting half. A comparison that matched nothing would pass the test above."""
-    flagged = mislabelled_blocks(["Up", "Down"], [(0, "Down"), (1, "Up")])
-    assert len(flagged) == 2, flagged

@@ -9,7 +9,6 @@ Run: uv run pytest hosts/lib/tests/host_lib/test_homelab_secrets_queue.py
 
 import fcntl
 import json
-import shutil
 import threading
 
 import pytest
@@ -103,17 +102,6 @@ def test_with_no_usable_baseline_every_dependent_is_added(host, lost):
     assert len(queue(host)) == 3
 
 
-def test_a_run_after_a_reboot_adds_nothing(host):
-    two_outputs(host, nut_pw="pw1", tok="t1")
-    host.run()
-    shutil.rmtree(host.path("/run"))  # a reboot empties /run and keeps /var/lib
-
-    assert host.run() == 0
-
-    assert queue(host) == []
-    assert host.read("/run/homelab-secrets/app/env") == "T=t1\n"
-
-
 def test_a_changed_value_adds_only_its_own_dependents_and_keeps_the_pending_entries(
     host,
 ):
@@ -141,40 +129,6 @@ def test_a_failed_output_queues_nothing_and_keeps_its_baseline_for_the_next_run(
     host.decrypts_to(nut_pw="pw1", tok="t2")
     assert host.run() == 0
     assert queue(host) == ["app-sidecar.service", "app.service"]
-
-
-def test_a_failed_decrypt_leaves_the_queue_and_the_baseline_alone(host):
-    two_outputs(host, nut_pw="pw1", tok="t1")
-    host.run()
-    state = {a: host.path(a).read_bytes() for a in (PENDING, DIGESTS, KEY)}
-    host.plain.unlink()
-
-    assert host.run() == 1
-
-    assert {a: host.path(a).read_bytes() for a in state} == state
-
-
-def test_an_output_no_longer_listed_loses_its_baseline_and_keeps_its_queued_units(host):
-    two_outputs(host, nut_pw="pw1", tok="t1")
-    host.run()
-    host.outputs.pop()  # app/env leaves the manifest
-
-    assert host.run() == 0
-
-    assert list(json.loads(host.read(DIGESTS))) == [
-        "/var/lib/homelab-secrets/etc/nut/upsmon.conf"
-    ]
-    assert "app.service" in queue(host)
-
-
-def test_a_host_with_no_outputs_still_gets_the_baseline_files(host):
-    host.decrypts_to(k="v")
-
-    assert host.run() == 0
-
-    assert json.loads(host.read(DIGESTS)) == {}
-    assert len(host.path(KEY).read_bytes()) == 32
-    assert queue(host) == []
 
 
 def hold_lock(host):

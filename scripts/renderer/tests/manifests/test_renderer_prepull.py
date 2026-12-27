@@ -55,6 +55,8 @@ def test_the_tag_waits_on_its_prepull_and_its_snapshot_side_by_side(rendered):
     # Siblings, never a chain, so the critical path is the longer of the two.
     assert f"{TAG}-prepull" not in _depends(docs[f"{TAG}-snapshot"])
     assert f"{TAG}-snapshot" not in _depends(docs[f"{TAG}-prepull"])
+    own = role_defaults([TAG])[0][TAG]
+    assert docs[f"{TAG}-prepull"]["spec"]["timeout"] == own.prepull_timeout
 
 
 def _objects(out, kind: str) -> list[tuple[str, str]]:

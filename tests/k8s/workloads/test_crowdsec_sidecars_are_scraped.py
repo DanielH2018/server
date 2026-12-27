@@ -1,44 +1,30 @@
-"""Every CrowdSec pod sidecar must be scraped by Prometheus.
+"""Every CrowdSec pod sidecar logs in to the LAPI and is scraped by Prometheus.
 
-The central LAPI (`crowdsec`) has its own scrape job, and the pod sidecars need theirs. The traefik sidecar parses the busiest log in
-the fleet and the authelia one parses the portal's failed logins, so a sidecar in no scrape job
-has its parser, acquisition and bucket counters nowhere — a sidecar that stops parsing reads as
-nothing at all rather than as a drop.
+`crowdsec_k8s_sidecar_agents` in the shared vars maps each host app to the LAPI machine its agent
+logs in as, and roles that cannot see each other's defaults derive from it. Five parts have to
+hold together per sidecar, and each fails silently on its own:
 
-Three parts have to hold together per sidecar, and each fails silently on its own:
-
-- **The scrape job selects the sidecar.** Pod-role SD emits one target per DECLARED
-  containerPort, so the job keeps pods by their `app` label on port 6060.
-- **The sidecar declares that port.** Without it the keep above matches nothing — the job
-  renders, applies and discovers zero targets, which reads identically to a job nobody added.
-- **The netpol admits prometheus to it.** netpol-baseline's
-  `networkpolicy-crowdsec-sidecars.yaml` renders one policy per app in
-  `crowdsec_k8s_sidecar_agents`, so a pod that leaves `baseline-ingress` for a bespoke fence
-  does not lose the scrape. That grant is a `from` item of its own: a NetworkPolicy
-  rule ANDs its `from` with its `ports`, so appending 6060 to an existing rule admits that
-  rule's caller and not prometheus.
-
-Each rule is a predicate with an accepting and a rejecting input, then applied to the real
-rendered manifests behind a non-vacuity assertion — a census that globs for its own subject
-passes on an empty set the moment the tree moves.
-
-Run: uv run pytest tests/k8s/workloads/test_crowdsec_sidecars_are_scraped.py
+- The sidecar logs in as its mapped machine.
+- The LAPI pod's `lapi-register` init container registers that machine.
+- The scrape job selects the sidecar. Pod-role SD emits one target per DECLARED containerPort, so
+  the job keeps pods by their `app` label on port 6060.
+- The sidecar declares that port. Without it the keep matches nothing, and the job discovers zero
+  targets.
+- The netpol admits prometheus to it, as a `from` item of its own. A NetworkPolicy rule ANDs its
+  `from` with its `ports`, so 6060 appended to another caller's rule admits that caller only.
 """
 
+import re
+
 import pytest
-from _k8s_render import render_role_template, rendered_docs
+from _k8s_render import host_context, rendered_docs, rendered_role_docs
 from lib import yaml_fast
 from lib.json_types import as_object
 
 SIDECAR = "crowdsec-agent"
 METRICS_PORT = 6060
 
-# Asserted as a subset of the rendered jobs: the set grows.
-SIDECAR_PODS = (
-    # (the role and app label, the scrape job that must cover its sidecar, the NetworkPolicy)
-    ("traefik", "crowdsec-traefik-agent", "traefik-crowdsec-agent-metrics"),
-    ("authelia", "crowdsec-authelia-agent", "authelia-crowdsec-agent-metrics"),
-)
+SIDECAR_APPS = ("traefik", "authelia")
 
 
 def the_job_keeps_the_pod_on_its_metrics_port(job, app):
@@ -117,22 +103,6 @@ def test_a_sidecar_declaring_no_port_is_flagged():
     )
 
 
-def test_a_policy_granting_only_the_dashboard_port_is_flagged():
-    """A traefik policy that admits prometheus to 8080 alone."""
-    dashboard_only = {
-        "spec": {
-            "ingress": [
-                {
-                    "from": [{"podSelector": {"matchLabels": {"app": "prometheus"}}}],
-                    "ports": [{"port": 8080, "protocol": "TCP"}],
-                }
-            ]
-        }
-    }
-    assert not the_policy_admits_prometheus_on(dashboard_only, METRICS_PORT)
-    assert the_policy_admits_prometheus_on(dashboard_only, 8080)
-
-
 def test_a_port_appended_to_someone_elses_rule_is_flagged():
     """The near-miss: 6060 added to authelia's traefik rule instead of its own.
 
@@ -181,56 +151,52 @@ def _rendered():
 
 
 def test_every_subject_this_guard_reads_is_still_there():
-    """Non-vacuity: each lookup below passes trivially if its subject went missing."""
-    jobs, sidecars, policies = _rendered()
-    assert jobs, "no prometheus ConfigMap rendered — this guard is watching nothing"
-    for role, _, policy_name in SIDECAR_PODS:
-        assert role in sidecars, f"{role} renders no `{SIDECAR}` container"
-        assert policy_name in policies, f"no `{policy_name}` NetworkPolicy rendered"
-    # EQUALITY the other way: `_rendered()` collects a `crowdsec-agent` from any Deployment, so a
-    # third unscraped sidecar would pass the tests above.
-    assert set(sidecars) == {r for r, _, _ in SIDECAR_PODS}, (
-        f"a pod runs {SIDECAR} and this guard does not cover it: {sorted(sidecars)}"
-    )
+    """The map, the rendered sidecars and the `-agent` scrape jobs name the same apps."""
+    jobs, sidecars, _policies = _rendered()
+    apps = set(SIDECAR_APPS)
+    assert set(host_context()["crowdsec_k8s_sidecar_agents"]) == apps
+    assert set(sidecars) == apps
+    names = {j["job_name"] for j in jobs or [] if j["job_name"].endswith("-agent")}
+    assert names == {f"crowdsec-{app}-agent" for app in apps}
 
 
-@pytest.mark.parametrize(("role", "job_name", "policy_name"), SIDECAR_PODS)
-def test_each_sidecar_has_a_scrape_job_of_its_own(role, job_name, policy_name):
-    jobs, _, _ = _rendered()
-    job = next((j for j in jobs or [] if j.get("job_name") == job_name), None)
-    assert job is not None, f"no `{job_name}` scrape job — #1694/#1706 regressed"
-    assert the_job_keeps_the_pod_on_its_metrics_port(job, role)
-
-
-@pytest.mark.parametrize(("role", "job_name", "policy_name"), SIDECAR_PODS)
-def test_each_sidecar_declares_the_port_its_job_keeps_on(role, job_name, policy_name):
+def test_each_sidecar_logs_in_as_its_mapped_machine():
     _, sidecars, _ = _rendered()
-    assert the_container_declares_the_port(sidecars.get(role), METRICS_PORT)
+    usernames = {
+        role: next(e["value"] for e in c["env"] if e["name"] == "AGENT_USERNAME")
+        for role, c in sidecars.items()
+    }
+    assert usernames == host_context()["crowdsec_k8s_sidecar_agents"]
 
 
-@pytest.mark.parametrize(("role", "job_name", "policy_name"), SIDECAR_PODS)
-def test_each_policy_admits_prometheus_to_the_sidecar(role, job_name, policy_name):
-    _, _, policies = _rendered()
-    assert the_policy_admits_prometheus_on(policies[policy_name], METRICS_PORT)
-
-
-def _sidecar_grants(agents):
-    """netpol-baseline's sidecar grants rendered for `agents`, keyed by the app they select."""
-    text = render_role_template(
-        "netpol-baseline",
-        "networkpolicy-crowdsec-sidecars.yaml",
-        {"crowdsec_k8s_sidecar_agents": agents},
-    )
-    docs: list[dict] = [
-        doc for doc in yaml_fast.safe_load_all(text) if isinstance(doc, dict)
+def test_the_lapi_register_init_registers_every_mapped_machine():
+    [script] = [
+        init["command"][-1]
+        for _role, _template, doc in rendered_role_docs("crowdsec")
+        if doc.get("kind") == "Deployment"
+        for init in doc["spec"]["template"]["spec"]["initContainers"]
+        if init["name"] == "lapi-register"
     ]
-    return {doc["spec"]["podSelector"]["matchLabels"]["app"]: doc for doc in docs}
+    [machines] = re.findall(r"^for machine in (.+); do$", script, re.MULTILINE)
+    agents = host_context()["crowdsec_k8s_sidecar_agents"]
+    assert set(agents.values()) <= set(machines.split())
 
 
-def test_a_new_map_entry_renders_its_grant_with_no_builder_edit():
-    """A third app in the map gets its :6060 grant from the map alone."""
-    before = _sidecar_grants({"traefik": "t", "authelia": "a"})
-    assert "newapp" not in before, "the grant renders for an app the map does not name"
-    after = _sidecar_grants({"traefik": "t", "authelia": "a", "newapp": "n"})
-    assert set(after) == {"traefik", "authelia", "newapp"}
-    assert the_policy_admits_prometheus_on(after["newapp"], METRICS_PORT)
+@pytest.mark.parametrize("app", SIDECAR_APPS)
+def test_each_sidecar_has_a_scrape_job_of_its_own(app):
+    jobs, _, _ = _rendered()
+    [job] = [j for j in jobs or [] if j["job_name"] == f"crowdsec-{app}-agent"]
+    assert the_job_keeps_the_pod_on_its_metrics_port(job, app)
+
+
+@pytest.mark.parametrize("app", SIDECAR_APPS)
+def test_each_sidecar_declares_the_port_its_job_keeps_on(app):
+    _, sidecars, _ = _rendered()
+    assert the_container_declares_the_port(sidecars.get(app), METRICS_PORT)
+
+
+@pytest.mark.parametrize("app", SIDECAR_APPS)
+def test_each_policy_admits_prometheus_to_the_sidecar(app):
+    _, _, policies = _rendered()
+    policy = policies[f"{app}-crowdsec-agent-metrics"]
+    assert the_policy_admits_prometheus_on(policy, METRICS_PORT)

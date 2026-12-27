@@ -1,10 +1,10 @@
 """The edge rollup's counter arithmetic and its check, against a recorded day.
 
 `fixtures/edge-2026-11-19.json` holds two counters' range results over 2026-11-19 UTC at the
-rollup's step, each with its `baseline_query` result, and `decisions_query`'s result. Traefik
-restarted three times that day. `entrypoint_requests` keeps the one series of https GET 200s,
-and `crowdsec_overflows` keeps the `crowdsecurity/http-probing` scenario across the four
-CrowdSec agents that ran in Traefik's pods that day.
+rollup's step, each with its `baseline_query` result. Traefik restarted three times that
+day. `entrypoint_requests` keeps the one series of https GET 200s, and `crowdsec_overflows`
+keeps the `crowdsecurity/http-probing` scenario across the four CrowdSec agents that ran in
+Traefik's pods that day.
 """
 
 import json
@@ -53,23 +53,6 @@ def test_an_agent_the_baseline_does_not_hold_counts_from_zero():
     # started within the day end at 137, 40 and 351.
     assert rows_for("crowdsec_overflows") == {
         ("crowdsecurity/http-probing", ""): 137 + 40 + 351
-    }
-
-
-def test_a_route_is_named_without_its_provider_and_crd_hash():
-    assert ec.route_name("homelab-deploy-ui-1b0289dc4311bacb00d5@kubernetescrd") == (
-        "homelab-deploy-ui"
-    )
-    assert ec.route_name("livesync-couchdb@file") == "livesync-couchdb"
-
-
-def test_the_decision_rows_keep_each_origins_highest_count():
-    rows = ec.decision_rows(WINDOW, RECORDED["decisions"])
-
-    assert {row[2]: row[4] for row in rows} == {
-        "CAPI": 18973,
-        "crowdsec": 37,
-        "cscli": 1,
     }
 
 

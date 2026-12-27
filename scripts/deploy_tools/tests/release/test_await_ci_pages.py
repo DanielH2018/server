@@ -66,8 +66,3 @@ def test_a_read_short_of_total_count_is_pending(monkeypatch):
     }
     _stub_two_pages(monkeypatch, "check_runs", [passing], total=150)
     assert await_ci.verdict_for("a" * 40, required=REQUIRED) == "pending"
-
-
-def test_a_check_suite_on_the_second_page_is_read(monkeypatch):
-    _stub_two_pages(monkeypatch, "check_suites", [{"app": {"slug": "github-actions"}}])
-    assert any(s.from_actions for s in await_ci.fetch_check_suites("a" * 40))

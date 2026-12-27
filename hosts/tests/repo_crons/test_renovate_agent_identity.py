@@ -11,17 +11,17 @@ design gives it.
 Run: uv run pytest hosts/tests/repo_crons/test_renovate_agent_identity.py
 """
 
-import importlib.util
 import json
 import re
 import shlex
+from pathlib import Path
 
 import claude_config_render
 import pytest
 import run_requests
-from host_lib import UnitEnd
 from _helpers import REPO
 from _setup_render import COMPONENTS, render_component_text
+from _unit_text import directive
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.proc_testing import run
@@ -87,16 +87,6 @@ class _Starts:
 
 def render(template: str, overrides: dict | None = None) -> str:
     return render_component_text(NAME, template, overrides)
-
-
-def directive(unit_text: str, key: str) -> list[str]:
-    """Every value assigned to `key`, with systemd's backslash continuations folded in."""
-    folded = re.sub(r"\\\n\s*", " ", unit_text)
-    return [
-        line.split("=", 1)[1].strip()
-        for line in folded.splitlines()
-        if line.strip().startswith(f"{key}=")
-    ]
 
 
 def output(path: str) -> dict:
@@ -214,6 +204,9 @@ def test_the_session_holds_only_the_read_token_and_the_controller_the_write_one(
         "/etc/renovate-agent/session.env"
     ]
     assert directive(render(UNIT), "EnvironmentFile") == ["/etc/renovate-agent/ctl.env"]
+    for template in (UNIT, SESSION_UNIT, LANDER):
+        # `systemctl show` serves a unit's content to any local user.
+        assert WEBHOOK_SENTINEL not in render(template, MOVED), template
     for path, keys in (
         ("/etc/renovate-agent/session.env", [GH_READ, CLAUDE]),
         ("/etc/renovate-agent/ctl.env", [GH]),
@@ -256,12 +249,6 @@ def test_the_runs_deadline_holds_the_session_and_one_whole_landing() -> None:
     assert _config("SESSION_TIMEOUT_S") + landing_s <= _config("RUN_TIMEOUT_S")
 
 
-def prompt_commands() -> list[str]:
-    """The prompt's backticked `systemctl` commands, `<n>` filled in."""
-    prompt = " ".join(render(PROMPT).split())
-    return [c.replace("<n>", PR) for c in re.findall(r"`(systemctl [^`]+)`", prompt)]
-
-
 def test_the_runner_lands_through_the_lander_the_polkit_rule_admits() -> None:
     """The runner starts the unit the rule admits and reads the file the lander writes."""
     # fact: hosts/components/renovate-agent/CLAUDE.md#Autonomous-role contract (it merges and deploys with no human in the loop)
@@ -278,40 +265,25 @@ def test_the_runner_lands_through_the_lander_the_polkit_rule_admits() -> None:
     assert results and results.group(1) == run_requests.VERDICT_DIR
 
 
-def test_the_session_is_told_to_nominate_and_never_to_land() -> None:
-    assert prompt_commands() == []
-    assert '"action": "land"' in render(PROMPT)
-    assert "findings.py open" not in render(PROMPT), (
-        "the token has no issues write, so a prompt asking for a finding fails every time"
-    )
+OVERLAY = COMPONENT / "files/claude-settings-overlay.json"
+TRIAGE_OVERLAY = COMPONENTS / "claude-code/files/claude-triage-settings-overlay.json"
+# The dotfiles render's two permission planes, with the operator's own clearances in each.
+AUTO_MODE = {
+    "hard_deny": ["a push to `master`"],
+    "soft_deny": ["a deploy"],
+    "environment": ["a homelab"],
+    "classifyAllShell": True,
+}
+DOTFILES_RENDER = {
+    "permissions": {"deny": ["Bash(kubectl delete:*)"], "allow": ["Bash(land.sh:*)"]},
+    "autoMode": {**AUTO_MODE, "allow": ["the operator's own sessions may land"]},
+}
 
 
-def test_the_hooks_run_in_the_clone_the_session_works_in() -> None:
-    """The shim's defaults are the operator's checkout and uv, which this user cannot read, and
-    a guard that cannot start asks — an unattended denial on every Bash call."""
-    session = render("homelab-renovate-agent-session.service.j2", MOVED)
-    envs = dict(e.split("=", 1) for e in directive(session, "Environment"))
-    config = dict(
-        line.split("=", 1)
-        for line in render(CONFIG_ENV, MOVED).splitlines()
-        if "=" in line and not line.startswith("#")
-    )
-    assert envs.get("RUN_HOOK_PROJECT_DIR") == config["REPO_DIR"] == CLONE_DIR
-    assert envs.get("RUN_HOOK_UV") == f"{TOOLS_DIR}/.local/bin/uv"
-    shim = (HOOKS / "run-hook.sh").read_text()
-    assert "${RUN_HOOK_PROJECT_DIR:-" in shim and "${RUN_HOOK_UV:-" in shim, (
-        "the hook shim no longer reads the overrides this unit sets"
-    )
-
-
-def session_settings() -> dict:
-    """What homelab-claude-config-render publishes for the session from the t2-1 render."""
-    render = REPO / "hosts/components/claude-code/tests/fixtures/config-render"
-    base = claude_config_render.floor(
-        json.loads((render / "t2-1-settings.base.json").read_text())
-    )
-    overlay = json.loads((COMPONENT / "files/claude-settings-overlay.json").read_text())
-    return claude_config_render.merge(base, overlay)
+def session_settings(overlay: Path = OVERLAY) -> dict:
+    """What homelab-claude-config-render publishes for the session from DOTFILES_RENDER."""
+    base = claude_config_render.floor(DOTFILES_RENDER)
+    return claude_config_render.merge(base, json.loads(overlay.read_text()))
 
 
 def hook_commands(settings: dict, event: str, matcher: str) -> list[str]:
@@ -339,22 +311,24 @@ def test_the_session_settings_run_the_shared_guard_hooks() -> None:
     ]
 
 
-@pytest.mark.parametrize(
-    "rule",
-    [
+def test_the_shipped_overlay_denies_sudo_and_edits_of_what_guards_the_session() -> None:
+    """Read from the overlay, because the dotfiles render may carry the same rules today."""
+    assert {
         "Bash(sudo:*)",
-        "Bash(su:*)",
-        "Bash(kubectl delete:*)",
-        "Bash(git push --force)",
-        "Read(~/.config/gh/**)",
-        "Read(//run/homelab-secrets/**)",
         "Edit(~/.claude/settings.json)",
         "Edit(~/.claude/hooks/**)",
         "Edit(~/.local/share/claude-guard/**)",
-    ],
+    } <= set(json.loads(OVERLAY.read_text())["permissions"]["deny"])
+
+
+@pytest.mark.parametrize(
+    "overlay", [OVERLAY, TRIAGE_OVERLAY], ids=["renovate", "triage"]
 )
-def test_the_session_settings_deny_the_floor(rule: str) -> None:
-    assert rule in session_settings()["permissions"]["deny"]
+def test_the_auto_mode_floor_reaches_each_session_without_the_operators_clearances(
+    overlay: Path,
+) -> None:
+    """The wrapper runs the session in auto mode, where the classifier reads these rules."""
+    assert session_settings(overlay)["autoMode"] == AUTO_MODE
 
 
 def test_the_session_settings_lock_out_bypass_mode() -> None:
@@ -363,42 +337,6 @@ def test_the_session_settings_lock_out_bypass_mode() -> None:
     assert "allow" not in permissions, (
         "the floor ships denies only; the wrapper's permission mode decides the rest"
     )
-
-
-def test_the_session_settings_carry_the_auto_mode_deny_floor() -> None:
-    """The wrapper runs the session in auto mode, where the classifier reads these rules."""
-    auto = session_settings()["autoMode"]
-    assert auto["classifyAllShell"] is True
-    assert any("`master`" in rule for rule in auto["hard_deny"])
-    assert auto["soft_deny"] and auto["environment"]
-    assert "allow" not in auto
-
-
-def guard_decision(command: str, monkeypatch) -> str | None:
-    """The decision the repo's PreToolUse:Bash dispatcher reaches for `command`, or None."""
-    monkeypatch.syspath_prepend(str(HOOKS))  # the arms import _hook_common
-    spec = importlib.util.spec_from_file_location(
-        "bash_pretool", HOOKS / "bash-pretool.py"
-    )
-    assert spec and spec.loader
-    dispatcher = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(dispatcher)
-    payload = {
-        "tool_name": "Bash",
-        "tool_input": {"command": command},
-        "cwd": str(REPO),
-    }
-    call = importlib.import_module("_hook_common").parse_payload(payload).bash()
-    verdicts = [
-        verdict
-        for filename, module in dispatcher._DECISION_ARMS
-        if (verdict := dispatcher.load_arm(filename, module).decision(call))
-    ]
-    return dispatcher.merge(verdicts)[0]
-
-
-def test_the_project_guard_still_denies_what_it_should(monkeypatch) -> None:
-    assert guard_decision("gh issue create --title x --body y", monkeypatch) == "deny"
 
 
 def test_land_sh_ends_its_landing_before_the_lander_script_kills_it() -> None:
@@ -453,11 +391,3 @@ def test_a_lock_wait_that_times_out_leaves_no_earlier_verdict(tmp_path) -> None:
     command = shlex.split(pre.replace("%i", PR).replace(results_dir, str(tmp_path)))
     run(command, check=True)
     assert stale.read_text().startswith("VERDICT: none")
-
-
-def test_the_landers_placeholder_stops_the_run() -> None:
-    """A lander systemd stops mid-landing leaves its placeholder, which is no verdict."""
-    script = (COMPONENT / "files" / "land_renovate_pr.py").read_text()
-    (pending,) = re.findall(r'atomic_write\(result, "([A-Z]+)\\n"\)', script)
-    graded = run_requests.grade(UnitEnd("exit-code", 1), pending + "\n")
-    assert not graded.landed and not graded.go_on

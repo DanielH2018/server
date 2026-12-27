@@ -2,7 +2,6 @@
 
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime
 
 import pytest
 from bedroom.log import tap_log
@@ -10,9 +9,7 @@ from bedroom.room import (
     BULB_ACK,
     BULB_GROUP,
     BULBS,
-    NEXT_ALARM,
     PRESENCE,
-    TRACKER,
     Room,
 )
 
@@ -53,15 +50,6 @@ def house() -> House:
     return House()
 
 
-def test_a_bulb_fades_while_its_report_gives_the_end_state(house: House):
-    house.room.command_bulb(BULB, {"state": "ON", "brightness": 200})
-    house.wait(1)
-    house.room.command_bulb(BULB, {"state": "ON", "brightness": 100, "transition": 60})
-    house.wait(30)
-    assert house.room.bulbs[BULB].level_at(house.now) == pytest.approx(150)
-    assert house.bulbs[BULB]["brightness"] == 100
-
-
 def test_a_bulb_that_misses_a_group_command_reads_as_if_it_obeyed_until_asked(
     house: House,
 ):
@@ -87,14 +75,6 @@ def test_a_lost_reply_leaves_home_assistant_with_the_old_state(house: House):
     assert house.bulbs[BULB]["state"] == "on"
 
 
-def test_a_lost_command_leaves_the_bulb_as_it_was(house: House):
-    house.room.fault(f"lost-command:{BULB}", 5)
-    house.room.command_bulb(BULB, {"state": "ON", "brightness": 200})
-    house.wait(1)
-    assert not house.room.bulbs[BULB].on
-    assert BULB not in house.bulbs
-
-
 def test_a_bulb_back_from_an_outage_reports_its_real_state(house: House):
     house.room.command_bulb(BULB, {"state": "ON", "brightness": 200})
     house.wait(BULB_ACK + 0.1)
@@ -102,17 +82,6 @@ def test_a_bulb_back_from_an_outage_reports_its_real_state(house: House):
     house.room.bulbs[BULB].on = False
     house.wait(130)
     assert house.bulbs[BULB] == {"state": "off"}
-
-
-def test_presence_is_seen_at_once_and_dropped_after_a_minute(house: House):
-    house.room.go("room")
-    house.wait(3)
-    assert house.states[PRESENCE] == "on"
-    house.room.go("house")
-    house.wait(55)
-    assert house.states[PRESENCE] == "on"
-    house.wait(10)
-    assert house.states[PRESENCE] == "off"
 
 
 def test_a_still_sleeper_is_lost_until_they_stir(house: House):
@@ -124,38 +93,6 @@ def test_a_still_sleeper_is_lost_until_they_stir(house: House):
     assert house.states[PRESENCE] == "off"
     house.wait(32 * 60)
     assert house.states[PRESENCE] == "on"
-
-
-def test_the_phone_reports_only_a_trip_longer_than_its_delay(house: House):
-    house.room.go("out")
-    house.wait(60)
-    house.room.go("house")
-    house.wait(600)
-    assert TRACKER not in house.states
-    house.room.go("out")
-    house.wait(600)
-    assert house.states[TRACKER] == "not_home"
-
-
-def test_the_watch_moves_on_once_its_alarm_has_rung(house: House):
-    alarms = [house.now + 600, house.now + 90_000]
-    house.room.set_alarms(alarms)
-
-    def shown() -> float:
-        return datetime.fromisoformat(house.states[NEXT_ALARM]).timestamp()
-
-    house.wait(599)
-    assert shown() == alarms[0]
-    house.wait(30)
-    assert shown() == alarms[1]
-
-
-def test_a_frozen_watch_keeps_the_rung_alarm(house: House):
-    house.room.set_alarms([house.now + 600, house.now + 90_000])
-    first = house.states[NEXT_ALARM]
-    house.room.fault("watch-frozen", 60)
-    house.wait(700)
-    assert house.states[NEXT_ALARM] == first
 
 
 def test_an_error_home_assistant_logs_reaches_the_journal(

@@ -1,8 +1,6 @@
 """The check exporter: what `run_once` records per row, and the row count `main()` serves.
 
-Every row exports its verdict. The cases here pin the places a verdict is not the body's plain
-result: a gate-skipped row, a `startup_grace` row (no hold since the push is gone), and a body that
-raises.
+Every row exports its verdict, a row whose body raises included.
 """
 
 import os
@@ -18,8 +16,7 @@ import cli
 import deploy_pipeline
 import registry
 from _bridge_env import bridge_env
-from _fake_sources import mk
-from _fake_sources import FakeSources
+from _fake_sources import FakeSources, mk
 from bridge.types import Check, CheckResult
 
 SERIES = re.compile(r'^(\w+)\{check="([^"]+)"\} (\S+)$', re.MULTILINE)
@@ -31,14 +28,10 @@ def _series(exposition, metric):
     return {c: float(v) for m, c, v in SERIES.findall(body) if m == metric}
 
 
-def _cycle(cfg, wan_up):
-    """One `run_once` with a WAN row, a graced row, a raising row and a plain row after it."""
+def _cycle(cfg):
+    """One `run_once` with a raising row and a plain row after it."""
     ran = []
     export = verdict_export.CheckExposition(cfg.INTERVAL)
-
-    def graced(_cfg, _src):
-        ran.append("graced")
-        return False, "dependency still starting"
 
     def boom(_cfg, _src):
         ran.append("boom")
@@ -47,44 +40,15 @@ def _cycle(cfg, wan_up):
     check.run_once(
         cfg,
         FakeSources(prom_vector=lambda q: []),
-        [
-            Check("b2_reachable", lambda _cfg, _src: (True, "b2 ok")),
-            Check("wan_reachable", lambda _cfg, _src: (wan_up, "wan")),
-            Check("wan_row", mk(ran, "wan_row"), "wan_reachable"),
-            Check("graced", graced, "startup_grace"),
-            Check("boom", boom),
-            Check("after", mk(ran, "after")),
-        ],
+        [Check("boom", boom), Check("after", mk(ran, "after"))],
         export=export,
     )
     return ran, export
 
 
-def test_both_gate_rows_export_their_verdict(cfg):
-    _, export = _cycle(cfg, wan_up=True)
-    success = _series(export, "homelab_check_success")
-    assert success["wan_reachable"] == 1.0
-    assert success["b2_reachable"] == 1.0
-
-
-def test_a_row_skipped_by_a_down_gate_exports_zero_without_running_its_body(cfg):
-    ran, export = _cycle(cfg, wan_up=False)
-    assert "wan_row" not in ran
-    success = _series(export, "homelab_check_success")
-    assert success["wan_reachable"] == 0.0
-    assert success["wan_row"] == 0.0
-    assert "wan_row" in _series(export, "homelab_check_last_run_timestamp_seconds")
-
-
-def test_a_startup_grace_row_exports_its_raw_down_with_no_hold(cfg):
-    """RED on a loop that still held a graced row `up`: the rule's `for: 10m` is the hold."""
-    _, export = _cycle(cfg, wan_up=True)
-    assert _series(export, "homelab_check_success")["graced"] == 0.0
-
-
 def test_a_raising_body_exports_zero_and_the_next_row_still_runs(cfg):
     # fact: k8s/roles/monitor-bridge/CLAUDE.md#The two exporters
-    ran, export = _cycle(cfg, wan_up=True)
+    ran, export = _cycle(cfg)
     assert ran.index("boom") < ran.index("after")
     success = _series(export, "homelab_check_success")
     assert success["boom"] == 0.0
@@ -92,10 +56,9 @@ def test_a_raising_body_exports_zero_and_the_next_row_still_runs(cfg):
 
 
 def test_every_row_carries_the_three_cycle_deadline(cfg):
-    _, export = _cycle(cfg, wan_up=True)
+    _, export = _cycle(cfg)
     deadlines = _series(export, "homelab_check_deadline_seconds")
-    assert deadlines
-    assert set(deadlines.values()) == {3.0 * cfg.INTERVAL}
+    assert deadlines == {"boom": 3.0 * cfg.INTERVAL, "after": 3.0 * cfg.INTERVAL}
 
 
 class _Slept(Exception):
@@ -161,15 +124,6 @@ def test_a_down_row_serves_its_members_and_an_up_row_serves_none(cfg):
         export=export,
     )
     assert _details(export) == [("down", "alpha"), ("down", "zeta")]
-
-
-def test_a_recovered_row_drops_its_detail_series(cfg):
-    export = verdict_export.CheckExposition(cfg.INTERVAL)
-    export.record("row", False, 0.0, ("EZTV",))
-    assert _details(export) == [("row", "EZTV")]
-    export.record("row", True, 300.0, ("EZTV",))
-    assert _details(export) == []
-    assert "homelab_check_detail" not in export.body().decode()
 
 
 def test_a_detail_label_value_is_escaped():

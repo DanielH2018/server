@@ -8,7 +8,6 @@ Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_merge_rate_li
 """
 
 import email.message
-import json
 import io
 import subprocess
 import urllib.error
@@ -115,20 +114,12 @@ def test_merge_timeout_still_bounds_a_rate_limited_wait(landing, ci_reads):
     with pytest.raises(Outcome) as exc:
         merge.await_merge(ln)
     assert (exc.value.rc, exc.value.verdict) == (75, "merge-timeout")
+    assert "refused its CI read for the rate" in exc.value.detail
+    assert "gh run rerun" not in exc.value.detail
     slept = _sleeps(calls)
     assert 2 * QUOTA_FREES_IN_S <= sum(slept) <= 3 * QUOTA_FREES_IN_S
     # One CI read per freed quota, not one per merge poll.
     assert len(ci_reads) <= 3
-
-
-def test_a_rate_limited_merge_timeout_names_the_rate_limit(landing, ci_reads):
-    ln, _calls = _rate_limited_landing(
-        landing, ci_reads, [_HEAD], merge_timeout=2 * QUOTA_FREES_IN_S
-    )
-    with pytest.raises(Outcome) as exc:
-        merge.await_merge(ln)
-    assert "refused its CI read for the rate" in exc.value.detail
-    assert "gh run rerun" not in exc.value.detail
 
 
 def _turn_order(calls) -> list[str]:
@@ -215,39 +206,4 @@ def test_a_head_master_moved_past_during_the_wait_rejoins_the_line_unmerged(land
         "draft",
         "update",
         "release_turn",
-    ]
-
-
-@pytest.mark.parametrize(
-    ("quota", "reason"),
-    [
-        ("core", "to wait up to 600s for GitHub's core quota to reset"),
-        ("", "to wait out GitHub's secondary rate limit for 600s"),
-    ],
-    ids=["named-quota", "secondary-limit"],
-)
-def test_a_landing_that_steps_out_for_a_rate_limit_records_the_quota_and_seconds(
-    landing, quota, reason
-):
-    ln, calls = turn_landing(landing, polls=(OPEN, OPEN, MERGED))
-    verdicts = iter([await_ci.RateLimitedError(600, quota)])
-
-    def ci(sha, timeout, on_checks):
-        refusal = next(verdicts, None)
-        if refusal:
-            raise refusal
-        return tools.CiVerdict(0, "CI green")
-
-    ln.tools = replace(ln.tools, await_ci=ci)
-    land_in_turn(ln)
-    records = [json.loads(c[1][1]) for c in calls if c[0] == "record"]
-    assert [r["reason"] for r in records if r["state"] == "yielded"] == [reason]
-
-
-def test_a_read_refused_inside_the_turn_records_the_seconds_of_its_wait(landing):
-    ln, calls = turn_landing(landing, compare=[SECONDARY_LIMIT, []])
-    land_in_turn(ln)
-    records = [json.loads(c[1][1]) for c in calls if c[0] == "record"]
-    assert [r["reason"] for r in records if r["state"] == "yielded"] == [
-        f"to wait out GitHub's secondary rate limit for {gh_rate_limit.SECONDARY_WAIT_S}s"
     ]

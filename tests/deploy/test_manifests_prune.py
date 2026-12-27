@@ -58,26 +58,10 @@ def test_a_document_set_the_prune_cannot_own_is_flagged(docs, role, reason) -> N
         label_documents(docs, role)
 
 
-def test_the_label_lands_on_metadata_and_nowhere_else() -> None:
-    """A Deployment's selector and pod-template labels stay as built, so no pod rolls."""
-    pod_labels = {"app": "w"}
-    doc = {
-        "kind": "Deployment",
-        "metadata": {"name": "w", "labels": {"tier": "web"}},
-        "spec": {
-            "selector": {"matchLabels": dict(pod_labels)},
-            "template": {"metadata": {"labels": dict(pod_labels)}},
-        },
-    }
-    label_documents([doc], "widget")
-    assert doc["metadata"]["labels"] == {"tier": "web", ROLE_LABEL: "widget"}
-    assert doc["spec"]["selector"]["matchLabels"] == pod_labels
-    assert doc["spec"]["template"]["metadata"]["labels"] == pod_labels
-
-
 def test_every_armed_render_carries_the_label() -> None:
-    """The selector filters the apply, so an unlabelled document would stop being applied.
+    """Every document carries the label on its metadata, and on nothing a pod or selector reads.
 
+    A stamped pod template would roll every armed role's pods, and a selector is immutable.
     sonarr's claim and maintainerr's default Service are the named members.
     """
     seen = set()
@@ -95,6 +79,7 @@ def test_every_armed_render_carries_the_label() -> None:
         ]
         for doc in docs:
             assert doc["metadata"]["labels"][ROLE_LABEL] == role, f"{role}/{name}"
+            assert f"'{ROLE_LABEL}'" not in str(doc.get("spec")), f"{role}/{name}"
     assert {
         ("sonarr", "claim-sonarr-config.yaml"),
         ("maintainerr", "service.yaml"),

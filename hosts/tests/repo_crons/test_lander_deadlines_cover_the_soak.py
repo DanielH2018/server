@@ -49,7 +49,6 @@ from deploy_tools.promote_lib import reboot_window, wait
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import REPO
-from renderer.renderer_lib import images
 
 LANDERS = {
     "claude-land": (render_component_text, "claude-code", "claude-land@.service.j2"),
@@ -59,9 +58,6 @@ LANDERS = {
         "renovate-agent-land@.service.j2",
     ),
 }
-BEFORE_IMAGES = {"claude-land": 10800, "renovate-agent-land": 10800}
-# What each unit set before Flux ran code-server's 4500s pre-pull.
-BEFORE_CODE_SERVER = {"claude-land": 18000, "renovate-agent-land": 18000}
 BEFORE_KARAKEEP = {"claude-land": 25200, "renovate-agent-land": 25200}
 # The promote jobs a promotion waits on, each counted at its `timeout-minutes`.
 PIPELINE = ("contexts", "images", "render", "publish")
@@ -164,21 +160,6 @@ def test_the_wait_cap_covers_verifys_wait_on_the_rendered_soak(lander, soak):
 
 
 @pytest.mark.parametrize("lander", LANDERS)
-def test_the_deadlines_before_images_counted_fall_short_of_the_same_render(
-    lander, soak
-):
-    """The red half: the values that left `images` out end a healthy promotion `deferred`."""
-    assert shortfall(BEFORE_IMAGES[lander], soak) > 0
-
-
-@pytest.mark.parametrize("lander", LANDERS)
-def test_the_deadlines_before_code_server_fall_short_of_the_same_render(lander, soak):
-    """The red half: code-server's 4500s pre-pull `timeout` on the chain outgrew 18000's headroom."""
-    assert "code-server" in published_tags()
-    assert shortfall(BEFORE_CODE_SERVER[lander], soak) > 0
-
-
-@pytest.mark.parametrize("lander", LANDERS)
 def test_the_deadlines_before_karakeep_fall_short_of_the_same_render(lander, soak):
     """The red half: karakeep's 1200s budget and the three tags' verify kinds outgrew 25200."""
     assert {"karakeep", "media-volume"} <= set(published_tags())
@@ -192,16 +173,6 @@ def test_the_handoff_outwaits_the_claude_lander():
         r"^TimeoutStartSec=(\d+)h$", render(source, template), re.MULTILINE
     )
     assert handoff.START_TIMEOUT_S > int(timeout) * 3600
-
-
-def test_published_tags_build_images():
-    """ical-proxy and homelab-mcp build images and are flux-owned since D5.14."""
-    builders = set(images.builder_roles())
-    assert "code-server" in builders, builders
-    assert {"homelab-mcp", "ical-proxy"} <= builders & set(published_tags()), (
-        "the named builders are no longer published tags, so check whether `images` still "
-        "belongs in PIPELINE"
-    )
 
 
 def test_the_pipeline_counts_every_job_publish_waits_on():

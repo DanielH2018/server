@@ -73,7 +73,6 @@ ROLE_DIRS_CALLERS = frozenset(
     for rel in (
         "_k8s_render.py",
         "k8s/flux/test_built_images_name_the_content_tag.py",
-        "k8s/workloads/test_checksum_annotations_documented.py",
         "deploy/test_cronjob_only_roles_include_the_gate.py",
         "deploy/test_k8s_autodeploy_guard.py",
         "repo/docs/test_role_claude_md.py",

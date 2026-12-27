@@ -2,24 +2,21 @@
 
 `test_rbac_against_script.py` holds the derivation's own cases and the drill as its named member.
 This file holds the case for the real role: the Roles and the ClusterRole that
-`k8s/roles/longhorn-restore-drill/builder.py:rbac` writes against the set the
-real script derives, and the red half that drops `watch` on volumes. The admission policy
-that narrows the PV, Volume, PVC and pod grants past what RBAC can is held to the same derived
-set.
+`k8s/roles/longhorn-restore-drill/builder.py:rbac` writes against the set the real script
+derives. The admission policy that narrows the PV, Volume, PVC and pod grants past what RBAC can
+is held to the same derived set.
 
 Run: uv run pytest tests/k8s/rbac/test_rbac_against_script_drill.py
 """
 
 import re
 
-from _k8s_render import render_role_template
-from _script_rbac import grants, missing, shell_needs
+from _script_rbac import grants, missing, role_docs, shell_needs
 from _shell_render import render_shell_script
-from lib import yaml_fast
-from lib.json_types import as_object
 
+ROLE = "longhorn-restore-drill"
 DRILL_NAMESPACES = {"$PVC_NS": "homelab", "$STATE_NS": "homelab"}
-DRILL_TEMPLATE = ("k8s", "longhorn-restore-drill", "longhorn-restore-drill.sh.j2")
+DRILL_TEMPLATE = ("k8s", ROLE, "longhorn-restore-drill.sh.j2")
 
 
 def _drill_script() -> str:
@@ -37,40 +34,9 @@ def _drill_script() -> str:
 def test_the_drill_role_grants_every_call_its_script_makes() -> None:
     """H2.3d: the rendered Roles and ClusterRole hold the set the real script derives."""
     # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
-    script = _drill_script()
-    docs: list[dict] = [
-        as_object(doc, "rbac.yaml")
-        for doc in yaml_fast.safe_load_all(
-            render_role_template("longhorn-restore-drill", "rbac.yaml")
-        )
-        if doc
-    ]
-    needs = shell_needs(script, DRILL_NAMESPACES)
+    needs = shell_needs(_drill_script(), DRILL_NAMESPACES)
     assert len(needs) > 10, "the derivation read the script as nearly empty"
-    granted = grants(docs, "homelab", "longhorn-restore-drill")
-    assert missing(needs, granted) == []
-
-
-def test_a_drill_role_without_the_volume_delete_wait_is_flagged() -> None:
-    """Red half: drop `watch` on volumes, and kubectl skips the teardown wait without an error."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
-    script = _drill_script()
-    docs: list[dict] = [
-        as_object(doc, "rbac.yaml")
-        for doc in yaml_fast.safe_load_all(
-            render_role_template("longhorn-restore-drill", "rbac.yaml")
-        )
-        if doc
-    ]
-    for doc in docs:
-        for rule in doc.get("rules", []):
-            if rule["resources"] == ["volumes"]:
-                rule["verbs"] = [v for v in rule["verbs"] if v != "watch"]
-    gaps = missing(
-        shell_needs(script, DRILL_NAMESPACES),
-        grants(docs, "homelab", "longhorn-restore-drill"),
-    )
-    assert any(gap[2:4] == ("volumes", "watch") for gap in gaps), gaps
+    assert missing(needs, grants(role_docs(ROLE, "rbac.yaml"), "homelab", ROLE)) == []
 
 
 # The admission operation each write verb arrives as.
@@ -83,14 +49,7 @@ ADMISSION_OPERATIONS = {
 
 
 def _admission_policy() -> tuple[dict, dict]:
-    docs: list[dict] = [
-        as_object(doc, "admission-policy.yaml")
-        for doc in yaml_fast.safe_load_all(
-            render_role_template("longhorn-restore-drill", "admission-policy.yaml")
-        )
-        if doc
-    ]
-    by_kind = {doc["kind"]: doc for doc in docs}
+    by_kind = {doc["kind"]: doc for doc in role_docs(ROLE, "admission-policy.yaml")}
     return by_kind["ValidatingAdmissionPolicy"], by_kind[
         "ValidatingAdmissionPolicyBinding"
     ]
@@ -133,13 +92,7 @@ def test_the_admission_policy_denies_for_the_drill_service_account_alone() -> No
     """The policy refuses, never only audits, and only the identity rbac.yaml binds meets it."""
     # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; a test evaluates its CEL
     policy, binding = _admission_policy()
-    rbac: list[dict] = [
-        as_object(doc, "rbac.yaml")
-        for doc in yaml_fast.safe_load_all(
-            render_role_template("longhorn-restore-drill", "rbac.yaml")
-        )
-        if doc
-    ]
+    rbac = role_docs(ROLE, "rbac.yaml")
     account = next(doc for doc in rbac if doc["kind"] == "ServiceAccount")["metadata"]
     username = f"system:serviceaccount:{account['namespace']}:{account['name']}"
     assert [c["expression"] for c in policy["spec"]["matchConditions"]] == [

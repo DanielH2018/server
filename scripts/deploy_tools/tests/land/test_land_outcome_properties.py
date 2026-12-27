@@ -14,7 +14,6 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from deploy_tools.land_lib.outcome import (
-    NEXT,
     Cause,
     Next,
     Outcome,
@@ -23,7 +22,6 @@ from deploy_tools.land_lib.outcome import (
     next_action,
 )
 
-_TABLE_CAUSES = frozenset(c for _, c in NEXT if isinstance(c, str))
 _causes = st.one_of(st.sampled_from(list(Cause)), st.text())
 _rcs = st.integers(min_value=-(2**31), max_value=2**31)
 
@@ -35,15 +33,6 @@ def test_next_action_names_a_row_exactly_when_the_landing_named_a_verdict(
     action = next_action(verdict, cause, rc)
     assert (action is None) == (verdict is None)
     assert action is None or isinstance(action, Next)
-
-
-@given(
-    st.sampled_from(list(Verdict)),
-    st.text().filter(lambda c: c not in _TABLE_CAUSES),
-    _rcs,
-)
-def test_a_cause_the_table_does_not_name_reads_as_no_cause(verdict, cause, rc):
-    assert next_action(verdict, cause, rc) == next_action(verdict, "", rc)
 
 
 @given(

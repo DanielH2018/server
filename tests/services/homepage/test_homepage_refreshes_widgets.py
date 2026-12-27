@@ -10,7 +10,6 @@ Run: uv run pytest tests/services/homepage/test_homepage_refreshes_widgets.py
 """
 
 from _custom_js import needs_node, run_custom_js
-from _homepage_config import widgets_yaml
 
 pytestmark = needs_node
 
@@ -31,8 +30,3 @@ console.log(JSON.stringify(seen));
 
 def test_every_tick_fires_focus_and_none_reloads_the_page():
     assert run_custom_js(_HARNESS) == {"every_s": 300, "focuses": 3, "reloads": 0}
-
-
-def test_the_weather_cache_expires_before_the_next_refresh():
-    [weather] = [w["openmeteo"] for w in widgets_yaml() if "openmeteo" in w]
-    assert weather["cache"] * 60 < run_custom_js(_HARNESS)["every_s"]

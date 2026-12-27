@@ -5,15 +5,10 @@ Reads the whole render, IngressRoute CRDs and the file-provider routers in traef
 checked too.
 """
 
-import re
-
 import pytest
-import yaml
 
-from lib import yaml_fast
-from lib.json_types import as_object
-from _k8s_render import rendered_docs
 from _manifest_guards import _k8s_entries
+from _routers import Router, rendered_routers
 
 
 AUTHELIA_BYPASS_ROUTES = {
@@ -62,7 +57,7 @@ UNGATED_ROUTES = {
     ),
     "alertmanager-read": (
         "probe.py's GET-only read of /api/v2/alerts and /api/v2/silences, confined to the LAN "
-        "and the node addresses; test_alertmanager_read_route.py guards its shape."
+        "and the node addresses; test_host_read_doors.py guards its shape."
     ),
     "vaultwarden-probe": (
         "The blackbox probe pod's door to exactly Path(`/`), the static web-vault page, on "
@@ -86,51 +81,8 @@ UNGATED_ROUTES = {
 # The startupProbe would 429 under a limiter, and the router reaches only ping@internal.
 NO_RATE_LIMIT_ROUTES = {"traefik-edge-selfcheck"}
 
-# The file provider's middleware reference: `<namespace>-<name>@kubernetescrd`.
-_CRD_REFERENCE = re.compile(
-    r"^(?P<namespace>[a-z0-9-]+?)-(?P<name>[a-z0-9-]+)@kubernetescrd$"
-)
 
-
-def _middleware_name(reference: str, namespace: str) -> str:
-    match = _CRD_REFERENCE.match(reference)
-    if match and match["namespace"] == namespace:
-        return match["name"]
-    return reference
-
-
-def _served_routes(docs) -> list[tuple[str, str, list[str]]]:
-    """(role, router name, middleware names) for every router Traefik serves on `https`.
-
-    Reads the IngressRoute CRDs and the file-provider routers in traefik's
-    `traefik-livesync-gate` Secret, which no CRD check would see.
-    """
-    routes = []
-    for role, _template, doc in docs:
-        name = doc["metadata"]["name"]
-        if doc["kind"] == "IngressRoute" and "https" in doc["spec"].get(
-            "entryPoints", []
-        ):
-            for route in doc["spec"]["routes"]:
-                middlewares = [m["name"] for m in route.get("middlewares", [])]
-                routes.append((role, name, middlewares))
-        elif doc["kind"] == "Secret" and name == "traefik-livesync-gate":
-            namespace = doc["metadata"]["namespace"]
-            config: dict = as_object(
-                yaml_fast.safe_load(doc["stringData"]["livesync-gate.yml"]),
-                "livesync-gate.yml",
-            )
-            for router, spec in config["http"]["routers"].items():
-                if "https" in spec.get("entryPoints", []):
-                    middlewares = [
-                        _middleware_name(m, namespace)
-                        for m in spec.get("middlewares", [])
-                    ]
-                    routes.append((role, router, middlewares))
-    return routes
-
-
-def _route_offences(routes, entries) -> list[str]:
+def _route_offences(routes: list[Router], entries) -> list[str]:
     """Each served route that lacks forward-auth or a rate limit without a recorded reason.
 
     A route without `authelia` passes when its name is in `AUTHELIA_BYPASS_ROUTES` or
@@ -140,7 +92,9 @@ def _route_offences(routes, entries) -> list[str]:
     """
     open_entries = {e["name"] for e in entries if "auth_exempt" in e}
     offences = []
-    for role, name, middlewares in routes:
+    for router in routes:
+        role, name = router.role, router.name
+        middlewares = [middleware for _ns, middleware in router.middlewares]
         if name not in NO_RATE_LIMIT_ROUTES and not any(
             m.startswith("rate-limit") for m in middlewares
         ):
@@ -163,8 +117,8 @@ def _route_offences(routes, entries) -> list[str]:
 
 def test_every_served_route_carries_forward_auth_or_a_reason():
     """An ungated route returns 200 and looks fine, so the whole render is checked, not a sample."""
-    routes = _served_routes(rendered_docs())
-    names = {name for _role, name, _m in routes}
+    routes = [r for r in rendered_routers() if "https" in r.entry_points]
+    names = {r.name for r in routes}
     assert {
         "traefik-dashboard",
         "livesync-sync-public",
@@ -180,43 +134,15 @@ def test_every_served_route_carries_forward_auth_or_a_reason():
 _OPEN_ENTRY = {"name": "jellyfin", "hostname": "jellyfin", "auth_exempt": "apps"}
 
 
-def test_an_open_entrys_own_public_route_is_clean():
-    route = ("jellyfin", "jellyfin-public", ["rate-limit-proxied"])
-    assert _route_offences([route], [_OPEN_ENTRY]) == []
-
-
 @pytest.mark.parametrize(
-    ("route", "offence"),
+    ("role", "name", "middleware", "offence"),
     [
-        (("fixture", "fixture", ["rate-limit"]), "no recorded reason"),
-        (("fixture", "fixture", ["authelia"]), "no rate-limit"),
+        ("fixture", "fixture", "rate-limit", "no recorded reason"),
+        ("fixture", "fixture", "authelia", "no rate-limit"),
         # Another role's route named after an open entry inherits nothing from it.
-        (("karakeep", "jellyfin", ["rate-limit"]), "no recorded reason"),
+        ("karakeep", "jellyfin", "rate-limit", "no recorded reason"),
     ],
 )
-def test_an_ungated_or_unlimited_route_is_flagged(route, offence):
-    assert offence in _route_offences([route], [_OPEN_ENTRY])[0]
-
-
-def test_a_file_provider_router_without_forward_auth_is_flagged():
-    gate = {
-        "kind": "Secret",
-        "metadata": {"name": "traefik-livesync-gate", "namespace": "homelab"},
-        "stringData": {
-            "livesync-gate.yml": yaml.safe_dump(
-                {
-                    "http": {
-                        "routers": {
-                            "fixture-sync": {
-                                "entryPoints": ["https"],
-                                "middlewares": ["homelab-rate-limit@kubernetescrd"],
-                            }
-                        }
-                    }
-                }
-            )
-        },
-    }
-    routes = _served_routes([("traefik", "livesync-gate-secret.yaml", gate)])
-    assert routes == [("traefik", "fixture-sync", ["rate-limit"])]
-    assert "no recorded reason" in _route_offences(routes, [])[0]
+def test_an_ungated_or_unlimited_route_is_flagged(role, name, middleware, offence):
+    router = Router(name, role=role, middlewares=(("homelab", middleware),))
+    assert offence in _route_offences([router], [_OPEN_ENTRY])[0]

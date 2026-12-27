@@ -1,208 +1,210 @@
-"""Guards for the docs-refresh failure report (initial_setup role, tag `crons`).
+"""docs-refresh.sh run whole, in scratch repositories, and the verdict it ends on.
 
-A run can publish nothing while every signal reads healthy: the script ran, `build_docs.py`
-succeeded, and `build-info.json` stamped `generators: ok` from a run whose commit a prek hook
-rejected. The `NO DEADMAN` block is right that a *stopped* cron shows up on the page — a
-deadman detects silence, and neither of these failures is silence. What these guard is the
-failure report and the couplings it depends on:
-
-- **The deadline must straddle the cron period.** Below it the NotReporting rule fires on a run
-  that merely took a minute; at more than twice it, a whole missed run goes unreported. 46800
-  sits between a 12h period and 24h.
-- **Exactly one `trap ... EXIT`.** A second trap on the same signal REPLACES the first, so the
-  temp-file cleanup and the verdict cannot both hang off EXIT through separate traps.
-- **The status defaults to down.** Eleven exit paths, one of which is a bare crash.
+A run can publish nothing, or publish an incomplete set, while the site still rebuilds, so the
+verdict is what tells the operator. `uv` is a stub that stands in for build_docs.py and
+publish_pr.py and records each call; git, the commit hooks and the check library are real.
 """
 
 import re
-from itertools import pairwise
+import time
+from pathlib import Path
 
-from _host_packages import shipped_text
-from _shell_render import rendered_shell_text
-from lib.proc_testing import fake_bin, run
+import pytest
 
-SCRIPT = rendered_shell_text("components", "docs-refresh", "docs-refresh.sh.j2")
-TIMER = "/usr/lib/systemd/system/homelab-docs-refresh.timer"
+from _helpers import REPO
+from _shell_render import render_shell_script
+from lib.git_testing import commit, git, git_out, init_repo, scrubbed_env
+from lib.proc_testing import run, write_exec
 
+CHECK_LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
+SAVE = "docs: refresh generated reference pages (#13500)"
+HOUR_S = 3600
 
-def _deadline_seconds() -> int:
-    """The `DEADLINE_S` the script renders."""
-    [deadline] = re.findall(r"^DEADLINE_S=(\d+)$", SCRIPT, re.M)
-    return int(deadline)
-
-
-def _cron_period_seconds() -> int:
-    """Seconds between two docs-refresh runs, read from the timer's `OnCalendar=`.
-
-    Raises on any form other than the `*-*-* HH,HH:MM:SS` list this timer uses, so a future
-    cadence cannot quietly resolve to a period that makes the assertions below vacuous.
-    """
-    timer = shipped_text("daniel-box", TIMER)
-    m = re.search(r"^OnCalendar=\*-\*-\* ([\d,]+):\d\d:\d\d$", timer, re.M)
-    assert m, "docs-refresh timer has no OnCalendar= hour list"
-    hours = sorted(int(h) for h in m.group(1).split(","))
-    assert len(hours) >= 2, "a single daily run needs a different period derivation"
-    gaps = [b - a for a, b in pairwise(hours)]
-    gaps.append(24 - hours[-1] + hours[0])
-    return min(gaps) * 3600
-
-
-def test_the_deadline_exceeds_the_cron_period():
-    deadline = _deadline_seconds()
-    period = _cron_period_seconds()
-    assert deadline > period, (
-        f"DEADLINE_S {deadline}s does not exceed the {period}s cron period — the rule "
-        f"fires on a run that merely takes a minute. Move the deadline and the cron "
-        f"hour: field together."
-    )
+# UNLANDED, BUILD and PUBLISH hold the shell each step runs, in the tree. The unlanded gate reads
+# only branches under the prefix publish pushes to, so a call with another prefix is no step.
+UV_STUB = """#!/bin/bash
+step() { echo "$1" >>"$CALLS"; eval "$2"; }
+case "$*" in
+  *"publish_pr.py unlanded --prefix docs-refresh/") step unlanded "$UNLANDED" ;;
+  *"publish_pr.py publish --prefix docs-refresh/ "*) step publish "$PUBLISH" ;;
+  *"build_docs.py --skip-generators --site-dir"*) step site : ;;
+  *"build_docs.py --site-dir"*) step build "$BUILD" ;;
+  *) step "$*" "exit 64" ;;
+esac
+"""
+REGENERATE = "echo regenerated > docs/reference/state.md; "
+STRAY = "echo stray | tee README.md > k8s-glance.md; "
+# uv prints its build output ahead of the reason, and the journal splits a record at a newline.
+WAITING = "printf 'Building\\nBuilt\\nPR #7 is waiting on CI\\n' >&2; exit "
 
 
-def test_a_whole_missed_run_still_reports_down():
-    """The other half of the pair: a deadline nobody can breach reports nothing.
+class Cron:
+    """The rendered script, repointed at a primary checkout and state under `tmp_path`."""
 
-    Without this, `deadline > period` is satisfied by any absurdly large number — 90000, the
-    value every daily sibling uses and the obvious thing to copy, would let a complete missed
-    run pass unnoticed.
-    """
-    deadline = _deadline_seconds()
-    period = _cron_period_seconds()
-    assert deadline < 2 * period, (
-        f"DEADLINE_S {deadline}s is at least two cron periods ({period}s) — a whole missed "
-        f"run would go unreported, which is the failure this check exists to catch."
-    )
-
-
-def test_exactly_one_exit_trap():
-    """A second `trap ... EXIT` replaces the first rather than adding to it.
-
-    The temp-file cleanup and the verdict both need EXIT. Two traps here means one of the
-    two jobs is silently not happening, and which one depends on source order.
-    """
-    traps = re.findall(r"^\s*trap\s+.*\bEXIT\b", SCRIPT, re.M)
-    assert len(traps) == 1, (
-        f"expected exactly one EXIT trap, found {len(traps)}: {traps}"
-    )
-
-
-def test_the_trap_is_installed_before_the_first_exit_path():
-    assert SCRIPT.index("trap on_exit EXIT") < SCRIPT.index('cd "$REPO"'), (
-        "an exit path above the trap reports nothing — the cd and flock failures are the "
-        "earliest two"
-    )
-
-
-def test_the_status_line_reaches_the_units_own_stream(tmp_path):
-    """journald drops a short-lived `logger` process's unit, so `journalctl -u` lost the verdict.
-
-    Runs the rendered `log` and `on_exit` and expects the status line on stderr. The `logger`
-    stub keeps a regressed script from writing to the host's syslog.
-    """
-    functions = re.search(r"^log\(\) .*?^}$", SCRIPT, re.M | re.S)
-    assert functions, "docs-refresh.sh lost its log and on_exit functions"
-    stubs = fake_bin(tmp_path / "bin", logger=":\n")
-
-    result = run(
-        [
-            "bash",
-            "-c",
-            f"write_check_textfile() {{ :; }}\n{functions.group(0)}\n"
-            "PUSH_STATUS=down PUSH_MSG='the suite failed'\non_exit",
-        ],
-        cwd=tmp_path,
-        stub_bin=stubs,
-    )
-
-    assert "status=down the suite failed" in result.stderr, result.stderr
-
-
-def test_the_status_defaults_to_down():
-    """Fail closed: anything that does not explicitly say it is fine reports down.
-
-    This is what covers a crash, a `set -u` abort, and any exit path added later that forgets to
-    set a status — which is the realistic way this regresses.
-    """
-    assert re.search(r"^PUSH_STATUS=down$", SCRIPT, re.M), (
-        "PUSH_STATUS must default to down; defaulting to up reproduces the exact failure this "
-        "was added for"
-    )
-
-
-def test_a_generator_failure_is_not_laundered_by_a_successful_publish():
-    """`build_docs.py` failing does not stop the run, so the final publish must not report up.
-
-    Without the GENERATORS_OK flag the successful PR overwrites the degradation and the monitor
-    reads clean while the published pages are incomplete.
-    """
-    assert "GENERATORS_OK=0" in SCRIPT
-    assert re.search(r'if \[ "\$GENERATORS_OK" -eq 1 \]', SCRIPT), (
-        "the terminal status must consult GENERATORS_OK, or a failing generator rides out on a "
-        "successful publish"
-    )
-
-
-def _ups_after_a_generator_failure(script: str) -> list[tuple[int, list[str]]]:
-    """Every `PUSH_STATUS=up` reachable after `GENERATORS_OK=0`, with its enclosing conditions.
-
-    Structural rather than a match on one branch, because a guard on one branch misses a
-    defect in another.
-    A `PUSH_STATUS=up` set before the generator run cannot launder a generator failure, so the
-    scan starts at the assignment that records one.
-
-    Tracks `if ...; then` / `fi` as a stack. `elif` and `else` do not appear in this script; if
-    one is ever added, this reads the whole chain as its opening condition, which fails closed --
-    an ungated `up` in an `else` arm still reports as ungated.
-    """
-    lines = script.splitlines()
-    start = next(
-        i for i, line in enumerate(lines) if line.strip().startswith("GENERATORS_OK=0")
-    )
-    found: list[tuple[int, list[str]]] = []
-    stack: list[str] = []
-    for offset, line in enumerate(lines[start:], start=start):
-        stripped = line.strip()
-        if stripped.startswith("if ") and stripped.endswith("then"):
-            stack.append(stripped)
-        elif stripped == "fi" and stack:
-            stack.pop()
-        elif "PUSH_STATUS=up" in stripped:
-            found.append((offset + 1, list(stack)))
-    return found
-
-
-def test_every_up_after_a_generator_failure_is_gated_on_generators_ok():
-    """The accepting half, and the one that generalises past any single branch."""
-    ups = _ups_after_a_generator_failure(SCRIPT)
-    assert ups, (
-        "no PUSH_STATUS=up found after GENERATORS_OK=0 — the scan is looking at nothing"
-    )
-    for lineno, conditions in ups:
-        assert any("GENERATORS_OK" in c for c in conditions), (
-            f"docs-refresh.sh.j2:{lineno} reports up after a generator failure without "
-            f"consulting GENERATORS_OK, so a failing generator rides out as a clean beat. "
-            f"Enclosing conditions: {conditions}"
+    def __init__(self, tmp_path: Path) -> None:
+        self.tmp = tmp_path
+        self.repo = init_repo(tmp_path / "home/server")
+        self.tree = tmp_path / "state/tree"
+        write_exec(tmp_path / "home/.local/bin/uv", UV_STUB)
+        (tmp_path / "textfiles").mkdir()
+        # The real probe reaches the internet, so it always answers "the WAN is up" here.
+        (tmp_path / "check-lib.sh").write_text(
+            f"source {CHECK_LIB}\n"
+            "reachout_verdict() { REACHOUT_STATUS=down; REACHOUT_NOTE=''; }\n"
         )
+        overrides = {"sys_user": "scratch", "docs_host_site_dir": f"{tmp_path}/site"}
+        script = render_shell_script(
+            "components", "docs-refresh", "docs-refresh.sh.j2", overrides
+        )
+        for real, scratch in (
+            ("/home/scratch", "home"),
+            ("/var/lib/homelab/docs-refresh.d", "state"),
+            ("/usr/lib/homelab/homelab-check-lib.sh", "check-lib.sh"),
+        ):
+            assert real in script, real
+            script = script.replace(real, f"{tmp_path}/{scratch}")
+        # The script runs `rm -rf` on its tree, so no path of this machine may be left in it.
+        code = re.sub(rf"^\s*#.*$|{tmp_path}[\w./-]*", "", script, flags=re.M)
+        assert not re.search(r"/(?:home|var|usr|srv|opt|etc)/", code)
+        self.script = write_exec(tmp_path / "docs-refresh.sh", script)
+        pages = {"docs/reference/state.md": "a\n", "docs/assets/generated/t.svg": "b\n"}
+        commit(self.repo, "init", **pages, **{"README.md": "prose\n"})
+
+    def run(
+        self, unlanded: str = "", build: str = REGENERATE, publish: str = "echo opened"
+    ) -> tuple[str, str, list[str]]:
+        """Run the script: the verdict, its message and the steps `uv` was asked for."""
+        calls = self.tmp / "calls"
+        calls.write_text("")
+        env = scrubbed_env(
+            CALLS=str(calls),
+            UNLANDED=unlanded,
+            BUILD=build,
+            PUBLISH=publish,
+            HOME=str(self.tmp / "home"),
+            TMPDIR=str(self.tmp),
+            TEXTFILE_DIR=str(self.tmp / "textfiles"),
+            HOMELAB_RECHECK="1",
+        )
+        done = run([str(self.script)], cwd=self.tmp, env=env)
+        assert done.returncode == 0, done.stderr
+        verdict, _, message = done.stderr.splitlines()[-1].partition(" ")
+        series = (self.tmp / "textfiles/docs-refresh.prom").read_text()
+        up = verdict == "status=up"
+        assert f'homelab_check_success{{check="docs-refresh"}} {int(up)}\n' in series
+        steps = calls.read_text().split()
+        return verdict.removeprefix("status="), message, steps
+
+    def save(self, subject: str, age_h: int) -> None:
+        """Add a commit `age_h` hours old to the primary checkout's history."""
+        date = f"@{int(time.time()) - age_h * HOUR_S} +0000"
+        env = scrubbed_env(GIT_COMMITTER_DATE=date)
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", subject, env=env)
 
 
-def test_the_gate_scan_rejects_an_ungated_up():
-    """The rejecting half: without it the test above passes on a script with no `up` at all."""
-    ungated = (
-        "GENERATORS_OK=0\nif git diff --cached --quiet; then\n  PUSH_STATUS=up\nfi\n"
-    )
-    ups = _ups_after_a_generator_failure(ungated)
-    assert ups, "the scan must find the up it is meant to reject"
-    assert not any("GENERATORS_OK" in c for _, conditions in ups for c in conditions)
+@pytest.fixture
+def cron(tmp_path: Path) -> Cron:
+    return Cron(tmp_path)
 
 
-def test_the_no_change_down_arm_keeps_the_failure_message():
-    """Reporting DOWN with the reason "no change" fixes the status and re-launders the reason.
+BUILT = ["unlanded", "build"]
+PUBLISHED = [*BUILT, "publish"]
+SITE_ONLY = ["unlanded", "site"]
 
-    `alert()` has already set PUSH_MSG to the generator failure by the time control reaches the
-    no-change branch, so the down arm must leave it alone.
-    """
-    block = SCRIPT[SCRIPT.index("if git diff --cached --quiet; then") :]
-    block = block[: block.index("\nfi\n")]
-    else_arm = block[block.index("else") :]
-    assert "PUSH_MSG=" not in else_arm, (
-        "the no-change down arm must not overwrite PUSH_MSG — it still holds the failure "
-        "message alert() set, and 'no change' is not why the run went down"
-    )
+
+@pytest.mark.parametrize(
+    ("stubs", "verdict", "reason", "steps"),
+    [
+        ({}, "up", "regenerated, committed, opened", PUBLISHED),
+        ({"build": "true"}, "up", "no change", BUILT),
+        (
+            {"build": REGENERATE + "exit 2"},
+            "down",
+            "opened, but one or more generators failed",
+            PUBLISHED,
+        ),
+        ({"build": "exit 2"}, "down", "one or more generators failed", BUILT),
+        ({"build": REGENERATE + STRAY}, "down", "outside the staged paths", PUBLISHED),
+        ({"publish": "echo refused; exit 1"}, "down", "refused", PUBLISHED),
+        (
+            {"unlanded": WAITING + "2"},
+            "up",
+            "PR #7 is waiting on CI; rebuilt site only",
+            SITE_ONLY,
+        ),
+        ({"unlanded": WAITING + "3"}, "down", "rebuilt site only", SITE_ONLY),
+    ],
+    ids=[
+        "clean-publish",
+        "no-change",
+        "generator-failed-and-published",
+        "generator-failed-without-a-change",
+        "stray-write",
+        "publish-refused",
+        "previous-pr-waits-on-ci",
+        "previous-branch-has-no-pr",
+    ],
+)
+def test_a_generator_failure_is_not_laundered_by_a_successful_publish(
+    cron: Cron, stubs: dict[str, str], verdict: str, reason: str, steps: list[str]
+) -> None:
+    """Up means the pages are complete and saved, or that nothing is owed; the reason says which."""
+    got, message, called = cron.run(**stubs)
+    assert (got, called) == (verdict, steps), message
+    assert reason in message
+
+
+def test_a_stray_write_names_an_unstaged_and_an_untracked_file_is_flagged(
+    cron: Cron,
+) -> None:
+    _, message, _ = cron.run(build=REGENERATE + STRAY)
+    assert "README.md" in message
+    assert "k8s-glance.md" in message
+    assert "state.md" not in message
+
+
+def test_a_commit_a_hook_refuses_reports_down_and_publishes_nothing(cron: Cron) -> None:
+    """No line of this path sets a verdict, so it also proves the default is down."""
+    write_exec(cron.repo / ".git/hooks/pre-commit", "echo '- hook id: vale'; exit 1\n")
+    verdict, message, steps = cron.run()
+    assert (verdict, steps) == ("down", BUILT)
+    assert "commit failed (git exit 1)" in message
+
+
+@pytest.mark.parametrize(
+    ("subject", "age_h", "due"),
+    [
+        (SAVE, 12, False),
+        (SAVE, 6 * 24 + 12, False),
+        (SAVE, 7 * 24 - 1, True),
+        (SAVE, 30 * 24, True),
+        ("Correct a sentence", 1, True),
+    ],
+    ids=["half-a-day", "six-and-a-half-days", "an-hour-short", "a-month", "no-save"],
+)
+def test_a_save_is_due_one_week_after_the_last_one(
+    cron: Cron, subject: str, age_h: int, due: bool
+) -> None:
+    """The last save lands up to an hour after its run, so 7 days less an hour is due."""
+    cron.save(subject, age_h)
+    verdict, message, steps = cron.run()
+    assert (verdict, steps) == ("up", PUBLISHED if due else BUILT), message
+    if not due:
+        assert "not due" in message
+        assert cron.run(build=REGENERATE + "exit 2")[0] == "down"
+
+
+def test_the_tree_drops_a_deleted_roles_ignored_leftovers_is_clean(cron: Cron) -> None:
+    """A deleted role's `__pycache__` would keep its directory, and the generators walk it."""
+    roles = {f"k8s/roles/{r}/defaults/main.yml": "a: 1\n" for r in ("kept", "retired")}
+    commit(cron.repo, "roles", **roles, **{".gitignore": "__pycache__/\n.venv/\n"})
+    cron.run()
+    for left in ("k8s/roles/retired/tests/__pycache__/t.pyc", ".venv/pyvenv.cfg"):
+        (cron.tree / left).parent.mkdir(parents=True)
+        (cron.tree / left).write_text("")
+    after = commit(cron.repo, "drop", **{"k8s/roles/retired/defaults/main.yml": None})
+    cron.run(build="true")
+    assert not (cron.tree / "k8s/roles/retired").exists()
+    assert (cron.tree / "k8s/roles/kept/defaults/main.yml").exists()
+    assert (cron.tree / ".venv/pyvenv.cfg").exists()
+    assert git_out(cron.tree, "rev-parse", "HEAD") == after

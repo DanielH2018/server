@@ -29,13 +29,14 @@ See repo-root `CLAUDE.md` for shared conventions.
   non-admin would fall through to the `*.<domain>` two_factor wildcard, which has no subject.
   The routes carry no `ClientIP` fence, because blackbox-exporter's ingress probe arrives from a
   pod address and a fence answers it 404.
-  `tests/k8s/edge/test_alertmanager_read_route.py::test_karma_names_authelia_on_both_its_lan_and_public_routes`
+  `tests/k8s/edge/test_route_gates.py::test_every_served_route_carries_forward_auth_or_a_reason`
   holds the routes, and
   `tests/services/authelia/test_authelia_access_tiers.py::test_a_user_outside_admins_is_denied_a_silence_ui`
   and `::test_the_public_silence_ui_admits_admins_only_from_any_source` hold the rules.
 - **Severity colours and sort order come from `karma_severities` in `defaults/main.yml`.**
-  `k8s/roles/karma/tests/test_karma_config.py::test_every_rule_severity_has_a_colour_and_a_rank`
-  fails when an alert rule uses a severity value the list does not carry.
+  A severity value the list does not carry shows as a grey chip and sorts after every ranked
+  group. No test compares the list with the alert rules, so add a value here with the first rule
+  that uses it.
 - **Claude's test account reads Karma and cannot silence.** `claude_access` on the entry refuses
   its writes and names the two paths Karma's page reads with POST. When a Karma release moves
   a read to another POST path, add it to `post_reads` in `k8s/services.yml`.

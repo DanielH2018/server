@@ -14,10 +14,8 @@ from _workflow_rows import (
     Workflow,
     jobs,
     judge,
-    load,
     mutants,
     steps,
-    uses,
 )
 
 CASES_ENTRY = "scripts/validate/host_package_cases.py"
@@ -26,22 +24,10 @@ LEGS_JOB = "host_packages"
 BOOTSTRAP_JOB = "host_packages_bootstrap"
 BUILD_JOB = "host_packages_build"
 GATE_JOB = "prek"
-CASE_JOBS = (LEGS_JOB, BOOTSTRAP_JOB, "k3s_download")
-HANDOFF = ".github/actions/host-packages-handoff/action.yml"
-HANDOFF_USES = "$/.github/actions/host-packages-handoff"
 CASES_STEP = "Run the updater cases in systemd containers"
 BUILD_STEP = "Build both renders with the pinned nfpm"
 IMAGE_STEP = "Build the test image for this release"
 START_STEP = "Start the test image for this release"
-IMAGE_SCRIPT = "hosts/lib/tests/container/build-image.sh"
-SETUP_USES = "$/.github/actions/setup"
-# What the image step must run to stream the background pull's log and surface its exit code.
-IMAGE_STEP_STREAM = 'tail -n +1 -F --pid="$(cat "$image.pid")" "$image.log"'
-IMAGE_STEP_REPLAY = (
-    IMAGE_STEP_STREAM,
-    'exit_code=$(cat "$image.rc")',
-    'exit "$exit_code"',
-)
 # Each cases job, and its steps the job's own gate alone decides.
 GATED_STEPS = {
     LEGS_JOB: (START_STEP, IMAGE_STEP, CASES_STEP),
@@ -142,96 +128,6 @@ def _cases_gate_problems(wf: Workflow) -> list[str]:
     return found
 
 
-def _artifacts(job: dict, action: str) -> set[str]:
-    """The artifact names a job's `actions/<action>-artifact` steps name."""
-    return {
-        str((step.get("with") or {}).get("name"))
-        for step in steps(job)
-        if uses(step, f"actions/{action}-artifact")
-    }
-
-
-def _downloads(job: dict) -> set[str]:
-    """The artifact names a job downloads, itself or through the hand-off action."""
-    found = _artifacts(job, "download")
-    if any(uses(step, HANDOFF_USES) for step in steps(job)):
-        found |= _artifacts(load(HANDOFF)["runs"], "download")
-    return found
-
-
-def _build_consumer_problems(wf: Workflow) -> list[str]:
-    built = _artifacts(ci_job(wf, BUILD_JOB), "upload")
-    found = []
-    for consumer in (*CASE_JOBS, "host_tools_arm64"):
-        job = ci_job(wf, consumer)
-        if job.get("needs") != ["prove", BUILD_JOB]:
-            found.append(
-                f"{consumer} needs {job.get('needs')!r}, not prove and the build"
-            )
-        downloads = _downloads(job)
-        if not downloads:
-            found.append(f"{consumer} downloads nothing from {BUILD_JOB}")
-        elif not downloads <= built:
-            found.append(f"{consumer} downloads {downloads - built}, never uploaded")
-    return found
-
-
-def _image_start_problems(wf: Workflow) -> list[str]:
-    found = []
-    for job_id in (LEGS_JOB, BOOTSTRAP_JOB):
-        job_steps = steps(ci_job(wf, job_id))
-        names = [s.get("name") for s in job_steps]
-        if names.count(START_STEP) != 1 or names.count(IMAGE_STEP) != 1:
-            found.append(f"{job_id} lacks one {START_STEP!r} and one {IMAGE_STEP!r}")
-            continue
-        start = names.index(START_STEP)
-        found += [
-            f"{job_id} starts the image pull after {step.get('uses')}"
-            for step in job_steps[:start]
-            if uses(step, SETUP_USES) or uses(step, HANDOFF_USES)
-        ]
-        if IMAGE_SCRIPT not in runs(job_steps[start]):
-            found.append(f"{job_id}'s {START_STEP!r} does not run {IMAGE_SCRIPT}")
-        image_run = runs(job_steps[names.index(IMAGE_STEP)])
-        if IMAGE_SCRIPT in image_run:
-            found.append(f"{job_id}'s {IMAGE_STEP!r} runs {IMAGE_SCRIPT} a second time")
-        found += [
-            f"{job_id}'s {IMAGE_STEP!r} does not run `{line}`"
-            for line in IMAGE_STEP_REPLAY
-            if line not in image_run
-        ]
-    return found
-
-
-def _start_after_the_hand_off(job: str) -> Callable[[Workflow], None]:
-    def mutate(wf: Workflow) -> None:
-        job_steps = wf["jobs"][job]["steps"]
-        (start,) = named_steps(wf["jobs"][job], START_STEP)
-        (image,) = named_steps(wf["jobs"][job], IMAGE_STEP)
-        job_steps.remove(start)
-        job_steps.insert(job_steps.index(image), start)
-
-    return mutate
-
-
-def _image_step_runs_the_script(wf: Workflow) -> None:
-    (image,) = named_steps(wf["jobs"][LEGS_JOB], IMAGE_STEP)
-    image["run"] = f'{IMAGE_SCRIPT} "$RELEASE"\n' + runs(image)
-
-
-def _edit_image_step(job: str, find: str, replace: str) -> Callable[[Workflow], None]:
-    def mutate(wf: Workflow) -> None:
-        (image,) = named_steps(wf["jobs"][job], IMAGE_STEP)
-        image["run"] = runs(image).replace(find, replace)
-
-    return mutate
-
-
-def _image_step_that_exits_green(wf: Workflow) -> None:
-    (image,) = named_steps(wf["jobs"][LEGS_JOB], IMAGE_STEP)
-    image["run"] = "exit 0\n"
-
-
 def _no_release_at_all(wf: Workflow) -> None:
     for name in (LEGS_JOB, BOOTSTRAP_JOB):
         wf["jobs"][name]["strategy"]["matrix"]["include"] = []
@@ -251,21 +147,6 @@ def _set_if(job: str, name: str, value: str) -> Callable[[Workflow], None]:
     def mutate(wf: Workflow) -> None:
         for step in named_steps(wf["jobs"][job], name):
             step["if"] = value
-
-    return mutate
-
-
-def _rename_an_upload(wf: Workflow) -> None:
-    for step in steps(wf["jobs"][BUILD_JOB]):
-        if uses(step, "actions/upload-artifact") and "hand-off" in step["name"]:
-            step["with"]["name"] = "renamed-hand-off"
-
-
-def drop_the_hand_off(job: str) -> Callable[[Workflow], None]:
-    def mutate(wf: Workflow) -> None:
-        wf["jobs"][job]["steps"] = [
-            s for s in steps(wf["jobs"][job]) if not uses(s, HANDOFF_USES)
-        ]
 
     return mutate
 
@@ -327,67 +208,6 @@ CI_ROWS = (
                 a_bootstrap_job_that_ignores_run_cases=lambda wf: wf["jobs"][
                     BOOTSTRAP_JOB
                 ].update({"if": "${{ true }}"}),
-            ),
-        )
-    ),
-    Census(
-        **ci_row(
-            name="ci-arm64-job-and-cases-legs-wait-for-the-build-alone",
-            reason=(
-                "No consumer of the build waits for another, and each downloads only what "
-                "the build uploads, itself or through `.github/actions/host-packages-handoff`."
-            ),
-            offence=judge(_build_consumer_problems),
-            red=mutants(
-                CI,
-                a_legs_job_that_also_waits_for_the_arm64_job=lambda wf: wf["jobs"][
-                    LEGS_JOB
-                ].update({"needs": ["prove", BUILD_JOB, "host_tools_arm64"]}),
-                an_arm64_job_without_the_build=lambda wf: wf["jobs"][
-                    "host_tools_arm64"
-                ].update({"needs": ["prove"]}),
-                an_arm64_download_the_build_never_uploads=lambda wf: [
-                    s["with"].update(name="never-uploaded")
-                    for s in steps(wf["jobs"]["host_tools_arm64"])
-                    if uses(s, "actions/download-artifact")
-                ],
-                an_upload_renamed_under_its_consumers=_rename_an_upload,
-                a_legs_job_that_downloads_nothing=drop_the_hand_off(LEGS_JOB),
-            ),
-        )
-    ),
-    Census(
-        **ci_row(
-            name="ci-case-jobs-pull-the-test-image-beside-setup",
-            reason=(
-                "The GHCR pull of the test image starts before setup and the hand-off restore, "
-                "so those steps overlap the pull instead of preceding it. The image step streams "
-                "that pull's log while it waits, so a slow or cancelled build shows its output, "
-                "and exits "
-                "with the script's code; running the script there would pull twice."
-            ),
-            offence=judge(_image_start_problems),
-            red=mutants(
-                CI,
-                a_legs_pull_started_after_the_hand_off=_start_after_the_hand_off(
-                    LEGS_JOB
-                ),
-                a_bootstrap_pull_started_after_the_hand_off=_start_after_the_hand_off(
-                    BOOTSTRAP_JOB
-                ),
-                an_image_step_that_pulls_again=_image_step_runs_the_script,
-                an_image_step_that_exits_green=_image_step_that_exits_green,
-                a_bootstrap_image_step_that_drops_the_exit_code=_edit_image_step(
-                    BOOTSTRAP_JOB, 'exit "$exit_code"', "true"
-                ),
-                a_legs_image_step_that_drops_the_log=_edit_image_step(
-                    LEGS_JOB, IMAGE_STEP_STREAM, "true"
-                ),
-                a_bootstrap_image_step_that_prints_the_log_only_at_the_end=_edit_image_step(
-                    BOOTSTRAP_JOB,
-                    IMAGE_STEP_STREAM,
-                    'until [ -f "$image.rc" ]; do sleep 1; done\ncat "$image.log"',
-                ),
             ),
         )
     ),

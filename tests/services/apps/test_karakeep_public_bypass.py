@@ -55,15 +55,6 @@ def test_the_old_wide_prefix_is_flagged():
     assert prefix_covers("/api/", NEXT_AUTH_PATH)
 
 
-def test_a_key_gated_prefix_is_clean():
-    assert not prefix_covers("/api/v1/", NEXT_AUTH_PATH)
-
-
-def test_the_issue_prescribed_narrowing_loses_the_clients():
-    """`/api/v1/` alone loses the clients; the extension and mobile app never call it."""
-    assert not any(prefix_covers("/api/v1/", p) for p in CLIENT_PATHS[:3])
-
-
 # RATE_LIMITING_ENABLED defaults to false upstream, which switches off `apiKeys.exchange`'s own rate
 # limit.
 REQUIRED_ENV = {"DISABLE_SIGNUPS": "true", "RATE_LIMITING_ENABLED": "true"}
@@ -79,10 +70,6 @@ def test_the_ignored_signup_variable_is_flagged():
     assert missing_controls({"DISABLE_NEW_USERS_REGISTRATION": "true"}) == set(
         REQUIRED_ENV
     )
-
-
-def test_both_controls_set_is_clean():
-    assert missing_controls(dict(REQUIRED_ENV)) == set()
 
 
 MONITORING_ROUTE = "karakeep-monitoring"

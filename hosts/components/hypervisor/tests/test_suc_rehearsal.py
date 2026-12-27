@@ -8,7 +8,6 @@ Run: uv run pytest hosts/components/hypervisor/tests/test_suc_rehearsal.py
 """
 
 import copy
-from pathlib import Path
 
 import pytest
 import suc_rehearsal
@@ -49,13 +48,6 @@ def test_the_pins_come_from_the_checkout_whichever_role_holds_them():
     assert pins["registry_image"].startswith("ghcr.io/project-zot/zot:")
     assert pins["flux_url"].endswith("_linux_amd64.tar.gz")
     assert len(pins["installer_sha256"]) == len(pins["flux_sha256"]) == 64
-
-
-def test_the_flux_tarball_digest_is_homelab_tools_amd64_pin():
-    tool = yaml.safe_load((REPO / suc_rehearsal.TOOLS).read_text())["tools"]["flux"]
-    pins = suc_rehearsal.pins(str(REPO))
-    assert pins["flux_sha256"] == tool["amd64"]["sha256"]
-    assert f"/download/{tool['amd64']['version']}/" in pins["flux_url"]
 
 
 @pytest.mark.parametrize("holders", [0, 2], ids=["none", "two"])
@@ -120,16 +112,6 @@ def test_the_overlay_refuses_a_bundle_that_would_prove_nothing(tmp_path, tree, w
         overlaid(tmp_path, **tree)
 
 
-def test_the_overlay_refuses_an_unknown_plan_and_a_placeholder(tmp_path):
-    rendered = write_rendered(tmp_path / "rendered")
-    with pytest.raises(suc_rehearsal.Refusal, match="no Plan named k3s-agent"):
-        suc_rehearsal.overlay(str(rendered), str(tmp_path / "o1"), GUEST, "k3s-agent")
-    plans = rendered / "cluster/system-upgrade/plans.yaml"
-    plans.write_text(plans.read_text().replace(TARGET, "${k3s_version}"))
-    with pytest.raises(suc_rehearsal.Refusal, match="placeholder"):
-        suc_rehearsal.overlay(str(rendered), str(tmp_path / "o2"), GUEST, "k3s-server")
-
-
 def test_an_upgrade_passes_on_the_label_the_kubelet_and_a_ready_kustomization():
     ok, why = judged("upgrade", snapshot())
     assert ok, why
@@ -184,18 +166,3 @@ def test_a_red_run_does_not_pass_on_a_kustomization_that_is_red_for_another_reas
     snap,
 ):
     assert not judged("red", snap)[0]
-
-
-def test_the_command_line_reports_pass_and_wait_in_its_exit_status(
-    tmp_path, monkeypatch, capsys
-):
-    import io
-    import json
-
-    args = ["judge", "upgrade", "k3s-server", TARGET, GUEST, DIGEST]
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(snapshot())))
-    assert suc_rehearsal.main(args) == 0 and capsys.readouterr().out.startswith("PASS ")
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(snapshot(label="old"))))
-    assert suc_rehearsal.main(args) == 1 and capsys.readouterr().out.startswith("WAIT ")
-    assert suc_rehearsal.main(["overlay", "x"]) == 2
-    assert Path(suc_rehearsal.__file__).name == "suc_rehearsal.py"

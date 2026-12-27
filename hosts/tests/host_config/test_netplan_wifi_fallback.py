@@ -117,10 +117,6 @@ network:
 """
 
 
-def test_a_fallback_behind_the_pin_is_clean() -> None:
-    assert wifi_fallback_problems(_FALLBACK, "wlo1", "home", "pw") == []
-
-
 def test_a_fallback_at_the_pins_metric_is_flagged() -> None:
     doc = _FALLBACK.replace("route-metric: 600", "route-metric: 100")
     assert wifi_fallback_problems(doc, "wlo1", "home", "pw") == [

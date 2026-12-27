@@ -1,4 +1,5 @@
-"""homelab-mcp's tools through the real MCP SDK: threading, and what a failed call reports.
+"""homelab-mcp's app through the real MCP SDK: the token it asks for, its tools' threading and
+what a failed call reports.
 
 Every tool waits on its backend in a worker thread. A refusal reaches the client with its
 reason, and a crash with the tool's name alone.
@@ -12,10 +13,12 @@ import importlib
 import sys
 import threading
 
+import httpx
 import pytest
 from mcp import Client
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import TextContent
+from starlette.testclient import TestClient
 
 from lib import obs_api
 
@@ -58,6 +61,21 @@ def app():
         sys.modules.pop("app", None)
         yield importlib.import_module("app")
     sys.modules.pop("app", None)
+
+
+def test_a_request_without_the_token_is_refused_and_health_needs_none(app):
+    with TestClient(app.build_app(), base_url="http://127.0.0.1:8000") as client:
+        assert client.post("/mcp").status_code == 401
+        token = {"Authorization": f"Bearer {app.TOKEN}"}
+        assert client.post("/mcp", headers=token).status_code != 401
+        assert client.get("/health").status_code == 200
+
+
+def test_pod_logs_returns_no_credential_a_pod_printed(app, monkeypatch):
+    line = "Torznab failed: http://prowlarr:9696/21/api?t=search&apikey={}&limit=100"
+    answer = httpx.Response(200, text=line.format("f" * 32))
+    monkeypatch.setattr(app, "_kube_get", lambda path, params: answer)
+    assert app.pod_logs("sonarr-0") == line.format("<redacted>")
 
 
 def test_every_registered_tool_has_a_call(app):

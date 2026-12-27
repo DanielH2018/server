@@ -77,7 +77,14 @@ def test_only_a_created_instance_manager_pod_matches():
         for d in upstream
         if d["kind"] == "NetworkPolicy" and d["metadata"]["name"] == "instance-manager"
     ]
-    assert _objects()["MutatingAdmissionPolicy"]["spec"]["matchConstraints"] == {
+    objects = _objects()
+    policy = objects["MutatingAdmissionPolicy"]
+    assert objects["MutatingAdmissionPolicyBinding"]["spec"] == {
+        "policyName": policy["metadata"]["name"]
+    }
+    # A failing expression never refuses the pod.
+    assert policy["spec"]["failurePolicy"] == "Ignore"
+    assert policy["spec"]["matchConstraints"] == {
         "namespaceSelector": {
             "matchLabels": {
                 "kubernetes.io/metadata.name": network_policy["metadata"]["namespace"]
@@ -92,15 +99,4 @@ def test_only_a_created_instance_manager_pod_matches():
                 "operations": ["CREATE"],
             }
         ],
-    }
-
-
-def test_a_failing_expression_never_refuses_the_pod():
-    assert _objects()["MutatingAdmissionPolicy"]["spec"]["failurePolicy"] == "Ignore"
-
-
-def test_the_binding_puts_the_policy_in_force():
-    objects = _objects()
-    assert objects["MutatingAdmissionPolicyBinding"]["spec"] == {
-        "policyName": objects["MutatingAdmissionPolicy"]["metadata"]["name"]
     }

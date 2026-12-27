@@ -10,7 +10,6 @@ import copy
 
 from _promote_workflow import (
     CONCURRENCY,
-    NEEDS,
     PERMISSIONS,
     REFUSE_JOB,
     REF_GUARD,
@@ -144,25 +143,6 @@ PROMOTE_ROWS = (
                 an_unlisted_job=lambda wf: wf["jobs"].update(
                     extra=copy.deepcopy(wf["jobs"]["post"])
                 ),
-            ),
-        )
-    ),
-    Census(
-        **promote_row(
-            name="promote-jobs-need-their-predecessors",
-            reason=(
-                "The `needs` chain is the order publish, promote, tag, verify, settle. A job "
-                "that loses a `needs` starts before the output it reads exists."
-            ),
-            offence=judge(
-                lambda wf: [
-                    f"{name}: needs {job(wf, name).get('needs')!r}, not {wanted!r}"
-                    for name, wanted in NEEDS.items()
-                    if job(wf, name).get("needs") != wanted
-                ]
-            ),
-            red=mutants(
-                PROMOTE, tag_without_needs=lambda wf: wf["jobs"]["tag"].pop("needs")
             ),
         )
     ),

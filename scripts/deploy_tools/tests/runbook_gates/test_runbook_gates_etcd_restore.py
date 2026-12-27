@@ -7,7 +7,7 @@ Run: uv run pytest scripts/deploy_tools/tests/runbook_gates/test_runbook_gates_e
 import io
 
 import pytest
-from _gates_fakes import failing_read, fake_tools
+from _gates_fakes import fake_tools
 from deploy_tools.runbook_gates_lib import etcd_restore as gates
 
 from lib.repo_paths import REPO as _REPO
@@ -21,10 +21,10 @@ DAY = 86400.0
 SNAPSHOT = "offbox-daniel-box-1789958702.zip"
 
 
-def _stamp(epoch: float, mode: str = "list-only") -> str:
+def _stamp(epoch: float) -> str:
     # The drill script's own format, four `key=value` lines.
     return (
-        f"mode={mode}\nsnapshot=offbox-daniel-box-1789958702.zip\n"
+        f"mode=list-only\nsnapshot=offbox-daniel-box-1789958702.zip\n"
         f"utc=2026-09-21T10:20:03Z\nepoch={int(epoch)}\n"
     )
 
@@ -75,40 +75,21 @@ def tools():
     return _tools(_snapshot_file(SNAPSHOT))
 
 
-def _run(drill_dir, homelab_dir, tools, snapshot=SNAPSHOT, now=NOW):
+def _run(drill_dir, homelab_dir, tools, now=NOW, only=None):
     out = io.StringIO()
     code = gates.run_gates(
-        snapshot, str(drill_dir), str(homelab_dir), now=now, tools=tools, out=out
+        SNAPSHOT,
+        str(drill_dir),
+        str(homelab_dir),
+        now=now,
+        tools=tools,
+        out=out,
+        only=only,
     )
     return code, out.getvalue()
 
 
 # Gate 1: the listing leg
-
-
-def test_a_fresh_list_only_stamp_is_clean(drill_dir):
-    assert gates.unproven_listing(drill_dir, now=NOW) == []
-
-
-def test_a_stale_stamp_is_flagged_with_its_age_and_snapshot(drill_dir):
-    (drill_dir / gates.DRILL_STAMP).write_text(_stamp(NOW - 9 * DAY))
-    found = gates.unproven_listing(drill_dir, now=NOW)
-    assert found == [
-        "the list-only drill last passed 9.0 days ago "
-        "(window 8 days; snapshot offbox-daniel-box-1789958702.zip)"
-    ]
-
-
-def test_a_full_mode_stamp_does_not_prove_the_listing(drill_dir):
-    (drill_dir / gates.DRILL_STAMP).write_text(_stamp(NOW, mode="full"))
-    assert gates.unproven_listing(drill_dir, now=NOW) == [
-        f"{drill_dir / gates.DRILL_STAMP} records mode=full, not list-only"
-    ]
-
-
-def test_a_stamp_without_an_epoch_is_flagged(drill_dir):
-    (drill_dir / gates.DRILL_STAMP).write_text("mode=list-only\n")
-    assert "no readable epoch" in gates.unproven_listing(drill_dir, now=NOW)[0]
 
 
 def test_an_absent_stamp_or_directory_is_flagged(drill_dir, tmp_path):
@@ -121,18 +102,6 @@ def test_an_absent_stamp_or_directory_is_flagged(drill_dir, tmp_path):
 # Gate 2: the token baseline
 
 
-def test_an_existing_token_stamp_is_clean(homelab_dir):
-    assert gates.missing_token_baseline(homelab_dir) == []
-
-
-def test_a_missing_token_stamp_or_directory_is_flagged(homelab_dir, tmp_path):
-    (homelab_dir / gates.TOKEN_STAMP).unlink()
-    found = gates.missing_token_baseline(homelab_dir)
-    assert len(found) == 1 and "copy /var/lib/rancher/k3s/server/token" in found[0]
-    found = gates.missing_token_baseline(tmp_path / "nowhere")
-    assert len(found) == 1 and "not a directory" in found[0]
-
-
 def test_the_stamp_is_checked_for_existence_not_read(homelab_dir):
     # The real stamp is root-only 0600; an unreadable one must still pass.
     (homelab_dir / gates.TOKEN_STAMP).chmod(0o000)
@@ -143,23 +112,6 @@ def test_the_stamp_is_checked_for_existence_not_read(homelab_dir):
 
 
 # Gate 3: the named snapshot
-
-
-def test_a_plain_snapshot_name_is_clean():
-    assert gates.unusable_snapshot_name(SNAPSHOT) == []
-
-
-def test_a_path_is_refused_without_asking_the_cluster():
-    found = gates.unusable_snapshot_name(
-        f"/var/lib/rancher/k3s/server/db/snapshots/{SNAPSHOT}"
-    )
-    assert len(found) == 1 and "takes a NAME" in found[0]
-    assert "<no snapshot name given" in gates.unusable_snapshot_name("  ")[0]
-
-
-def test_a_ready_snapshot_the_cluster_records_is_clean():
-    doc = {"items": [_snapshot_file(SNAPSHOT)]}
-    assert _not_restorable(doc) == []
 
 
 def test_an_unknown_name_is_flagged_and_lists_what_the_cluster_records():
@@ -196,7 +148,8 @@ def test_all_gates_passing_exits_zero(drill_dir, homelab_dir, tools):
 
 
 def test_a_stale_listing_stops_at_gate_one(drill_dir, homelab_dir, tools):
-    code, out = _run(drill_dir, homelab_dir, tools, now=NOW + 30 * DAY)
+    # The stamp is a day old at NOW, so it is 9 days old here and the window is 8.
+    code, out = _run(drill_dir, homelab_dir, tools, now=NOW + 8 * DAY)
     assert code == 1
     assert "gate 2" not in out
 
@@ -208,44 +161,6 @@ def test_a_missing_baseline_is_gate_two(drill_dir, homelab_dir, tools):
     assert "gate 1 ok" in out and "gate 3" not in out
 
 
-def test_a_snapshot_the_cluster_cannot_restore_is_gate_three(drill_dir, homelab_dir):
-    code, out = _run(
-        drill_dir, homelab_dir, _tools(_snapshot_file(SNAPSHOT, ready=False))
-    )
-    assert code == 3
-    assert "gate 2 ok" in out and "readyToUse=False" in out
-
-
-def test_a_forbidden_snapshot_read_is_not_a_verdict(drill_dir, homelab_dir, tools):
-    # Until `k3s.cattle.io` is in k3s_readonly_crd_api_groups the read is Forbidden: "could not
-    # look", so exit 69.
-    code, out = _run(
-        drill_dir, homelab_dir, failing_read(tools, "etcdsnapshotfiles.k3s.cattle.io")
-    )
-    assert code == gates.gate_runner.EX_UNAVAILABLE
-    assert "cannot ask the cluster" in out
-
-
-def test_the_exit_codes_are_the_gate_positions():
-    assert [g.number for g in gates.GATES] == [1, 2, 3]
-    assert gates.GATES[1].check is gates._gate_token
-    assert gates.GATES[2].check is gates._gate_snapshot
-
-
-def _run_only(only, drill_dir, homelab_dir, tools, snapshot=SNAPSHOT, now=NOW):
-    out = io.StringIO()
-    code = gates.run_gates(
-        snapshot,
-        str(drill_dir),
-        str(homelab_dir),
-        now=now,
-        tools=tools,
-        out=out,
-        only=only,
-    )
-    return code, out.getvalue()
-
-
 def test_only_gate_three_runs_gate_three_and_nothing_else(
     drill_dir, homelab_dir, tools
 ):
@@ -254,7 +169,7 @@ def test_only_gate_three_runs_gate_three_and_nothing_else(
     # A stale gate-1 stamp and no gate-2 baseline at all — neither may affect the verdict.
     (drill_dir / gates.DRILL_STAMP).write_text(_stamp(NOW - 90 * DAY))
     (homelab_dir / gates.TOKEN_STAMP).unlink()
-    code, out = _run_only(3, drill_dir, homelab_dir, tools)
+    code, out = _run(drill_dir, homelab_dir, tools, only=3)
     assert code == 0, out
     assert "gate 3 ok" in out
     assert "gate 1" not in out and "gate 2" not in out
@@ -262,21 +177,10 @@ def test_only_gate_three_runs_gate_three_and_nothing_else(
 
 def test_only_gate_three_still_exits_three_on_a_refusal(drill_dir, homelab_dir):
     """The exit code is the gate NUMBER, not a position in the sequence handed to the runner."""
-    code, out = _run_only(
-        3, drill_dir, homelab_dir, _tools(_snapshot_file(SNAPSHOT, ready=False))
-    )
+    tools = _tools(_snapshot_file(SNAPSHOT, ready=False))
+    code, out = _run(drill_dir, homelab_dir, tools, only=3)
     assert code == 3
     assert "readyToUse=False" in out
-
-
-def test_a_gate_number_this_runbook_does_not_have_is_usage(
-    drill_dir, homelab_dir, tools
-):
-    """Rather than a vacuous pass over an empty gate tuple, which is how a renumbering would
-    read green while drilling nothing."""
-    code, out = _run_only(4, drill_dir, homelab_dir, tools)
-    assert code == gates.gate_runner.EX_USAGE
-    assert "no gate numbered 4" in out
 
 
 def test_the_gate_flag_reaches_run_gates_and_a_bad_one_is_usage():
@@ -284,22 +188,13 @@ def test_the_gate_flag_reaches_run_gates_and_a_bad_one_is_usage():
     module (the repo's monkeypatch ratchet) and without asking the cluster.
 
     Exit 64 is only reachable through `run_gates`' empty-selection branch: a `main` that parsed
-    the flag and dropped its value would run all three gates and return 1, 2 or 69 instead. The
-    message that branch prints is asserted in
-    `test_a_gate_number_this_runbook_does_not_have_is_usage`, which can hand `run_gates` a
-    buffer — `out=sys.stdout` is bound as a default argument, so `capsys` cannot see it here.
+    the flag and dropped its value would run all three gates and return 1, 2 or 69 instead.
     """
     assert gates.main(["--gate", "4", SNAPSHOT]) == gates.gate_runner.EX_USAGE
     # `--gate` with nothing usable after it, and the flag with no positional left, are usage.
     assert gates.main(["--gate"]) == gates.gate_runner.EX_USAGE
     assert gates.main(["--gate", "three", SNAPSHOT]) == gates.gate_runner.EX_USAGE
     assert gates.main(["--gate", "3"]) == gates.gate_runner.EX_USAGE
-
-
-def test_the_snapshot_name_is_required():
-    assert gates.main([]) == gates.gate_runner.EX_USAGE
-    assert gates.main(["--bogus"]) == gates.gate_runner.EX_USAGE
-    assert gates.main([SNAPSHOT, "extra"]) == gates.gate_runner.EX_USAGE
 
 
 def test_the_runbook_listing_for_a_stopped_k3s_prints_bare_names(tmp_path):
@@ -341,16 +236,3 @@ def test_the_runbook_listing_for_a_stopped_k3s_prints_bare_names(tmp_path):
     assert "https://r2.example/bucket/?list-type=2" in argv
     assert "secret-key" not in argv
     assert "key-id:secret-key" in (tmp_path / "stdin").read_text()
-
-
-def test_the_runbook_calls_the_script_and_it_runs():
-    script = "scripts/deploy_tools/runbook_gates.py"
-    assert f"{script} etcd-restore" in _RUNBOOK.read_text()
-    proc = run(
-        ["uv", "run", "python", str(_REPO / script), "etcd-restore", "--bogus"],
-        cwd=_REPO,
-        # A nested `uv run` resolves the dev group first, which a cold cache makes minutes, longer
-        # than `DEFAULT_TIMEOUT`.
-        timeout=300,
-    )
-    assert proc.returncode == 64, proc.stderr

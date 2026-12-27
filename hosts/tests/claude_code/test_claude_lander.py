@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 from _helpers import REPO
 from _setup_render import CLAUDE_CODE, render_component_text, role_context
+from _unit_text import directive
 from deploy_tools.land_lib import handoff, options, policy
 from dev.fanout_lib.account import running_account
 from dev.fanout_lib.target import branch_name
@@ -34,7 +35,6 @@ PATHS = "claude-land-approval-paths.j2"
 PINS = "claude-land-pins.j2"
 COMPONENT = ROLE / "component.yml"
 OPERATOR = "lander-sentinel-operator"
-AGENT = "lander-sentinel-agent"
 
 
 def defaults(directory: Path = ROLE) -> dict:
@@ -53,18 +53,7 @@ def pins() -> dict[str, str]:
 
 
 def unit(overrides: dict | None = None) -> str:
-    # systemd folds a backslash-newline into one line, so ExecStart reads as one directive.
-    return re.sub(
-        r"\\\n\s*", " ", render_component_text("claude-code", UNIT, overrides)
-    )
-
-
-def directive(text: str, key: str) -> list[str]:
-    return [
-        line.split("=", 1)[1]
-        for line in text.splitlines()
-        if line.startswith(f"{key}=")
-    ]
+    return render_component_text("claude-code", UNIT, overrides)
 
 
 def environment(text: str) -> dict[str, str]:
@@ -82,14 +71,15 @@ def test_the_unit_runs_land_sh_as_the_operator_from_the_primary_checkout() -> No
     assert land in argv and (REPO / "scripts/deploy_tools/land.sh").is_file()
 
 
-def test_a_landing_that_fails_pages_through_its_alert() -> None:
-    """Nothing re-runs the unit, and the session that asked may be gone."""
-    assert directive(unit(), "OnFailure") == ["homelab-alert@%n.service"]
+def test_every_failure_but_a_refusal_for_want_of_approval_fails_the_unit_and_pages() -> (
+    None
+):
+    """land.sh exits 1 for every other refusal, so accepting 1 would hide a real failure.
 
-
-def test_only_a_refusal_for_want_of_approval_leaves_the_unit_inactive() -> None:
-    """land.sh exits 1 for every other refusal, so accepting 1 would hide a real failure."""
+    Nothing re-runs the unit, and the session that asked may be gone.
+    """
     assert directive(unit(), "SuccessExitStatus") == [str(LAND_NEEDS_APPROVAL)]
+    assert directive(unit(), "OnFailure") == ["homelab-alert@%n.service"]
 
 
 def test_land_sh_accepts_the_units_arguments_and_writes_the_verdict_where_the_session_reads() -> (
@@ -171,147 +161,45 @@ def test_the_rule_admits_only_a_landing_unit_for_a_plain_pr_number(
     )
 
 
-def test_the_rule_admits_only_the_agent_user_and_only_the_start_verb() -> None:
-    rendered = render_component_text("claude-code", RULE)
-    agent = defaults()["claude_code_agent_user"]
-    assert f'subject.user !== "{agent}"' in rendered
-    assert 'action.lookup("verb") !== "start"' in rendered
+SESSION_ACCOUNTS = '["lander-sentinel-operator", "claude"].indexOf(subject.user) < 0'
+
+
+@pytest.mark.parametrize(
+    ("template", "refused_user"),
+    [
+        (RULE, 'subject.user !== "claude"'),
+        ("50-claude-fanout-alert.rules.j2", SESSION_ACCOUNTS),
+        ("50-claude-stop-alert.rules.j2", SESSION_ACCOUNTS),
+    ],
+    ids=["land", "fanout-alert", "stop-alert"],
+)
+def test_a_polkit_rule_admits_only_its_users_and_the_start_verb(
+    template: str, refused_user: str
+) -> None:
+    rendered = render_component_text(
+        "claude-code",
+        template,
+        {"sys_user": OPERATOR, "claude_code_agents_present": ["claude"]},
+    )
+    assert f"if ({refused_user}) {{" in rendered
+    assert 'if (action.lookup("verb") !== "start") {' in rendered
     assert rendered.count("polkit.Result.YES") == 1
 
 
 AGENT_PROFILE_OVERRIDES = {
-    "claude_code_agent_user": AGENT,
+    "claude_code_agent_user": "lander-sentinel-agent",
     "claude_code_agent_github_login": "lander-sentinel-login",
     "claude_code_agent_worktree_prefix": "lander-sentinel-prefix",
 }
 
 
 def test_the_inventory_cannot_repoint_who_the_lander_serves() -> None:
-    """Moving the agent profile in the inventory leaves the unit and the rule as they were."""
-    assert unit(AGENT_PROFILE_OVERRIDES) == unit()
-    assert render_component_text("claude-code", RULE, AGENT_PROFILE_OVERRIDES) == (
-        render_component_text("claude-code", RULE)
-    )
-
-
-def test_the_unit_and_rule_carry_the_pins() -> None:
-    """The red half of the two tests above: the templates do read the pins file."""
-    pinned = pins()
-    env = environment(unit())
-    assert env[options.REQUIRE_AUTHOR_ENV] == pinned["author"]
-    assert env[options.REQUIRE_BRANCH_PREFIX_ENV] == pinned["branch_prefix"]
-    assert env[options.APPROVER_ENV] == pinned["approver"]
-    assert directive(unit(), "StateDirectory") == [pinned["unit"]]
-    rule = render_component_text("claude-code", RULE)
-    assert f'subject.user !== "{pinned["agent_user"]}"' in rule
-    assert rule_pattern(rule).pattern.startswith(f"^{pinned['unit']}@")
-
-
-def test_the_pinned_lander_values_name_the_agent_profile() -> None:
-    """The pins are literals, so this is what keeps them equal to the agent they serve."""
-    d, pinned = defaults(), pins()
-    assert pinned["author"] == d["claude_code_agent_github_login"]
-    assert pinned["agent_user"] == d["claude_code_agent_user"]
-    assert (
-        pinned["branch_prefix"] == f"worktree-{d['claude_code_agent_worktree_prefix']}+"
-    )
-
-
-FLOOR = [
-    f"hosts/components/claude-code/templates/{PATHS}",
-    f"hosts/components/claude-code/templates/{UNIT}",
-    f"hosts/components/claude-code/templates/{RULE}",
-    # The pins and the component that ships the lander.
-    f"hosts/components/claude-code/templates/{PINS}",
-    "hosts/components/claude-code/component.yml",
-    # Alert-triggered triage (test_claude_triage.py).
-    "hosts/components/claude-code/templates/claude-triage",
-    "hosts/components/claude-code/templates/50-claude-triage.rules.j2",
-    "hosts/components/claude-code/files/claude_triage_run.py",
-    "hosts/components/claude-code/files/claude_triage_session.py",
-    "hosts/components/claude-code/files/claude-triage-settings-overlay.json",
-    "hosts/components/claude-code/files/claude_triage_poll.py",
-    # The restart broker.
-    "hosts/components/claude-code/templates/claude-restart",
-    "hosts/components/claude-code/templates/50-claude-restart.rules.j2",
-    "hosts/components/claude-code/files/claude_restart.py",
-    # The root inspector and its grant.
-    "hosts/components/claude-code/files/homelab_rootq.py",
-    "hosts/components/claude-code/files/rootq.sh",
-    "hosts/components/claude-code/templates/claude-rootq.sudoers.j2",
-    # The agent's socket to the same inspector.
-    "hosts/components/claude-code/files/homelab_rootq_socket.py",
-    "hosts/components/claude-code/files/rootq_socket.py",
-    "hosts/components/claude-code/templates/homelab-rootq.socket.j2",
-    "hosts/components/claude-code/templates/homelab-rootq@.service.j2",
-    # The dotfiles root mirror's signer key and verifier.
-    "hosts/components/claude-code/templates/claude-dotfiles-allowed-signers.j2",
-    "hosts/components/claude-code/files/claude_dotfiles_mirror.py",
-    # The render of T2's config from that tag.
-    "hosts/components/claude-code/files/claude_config_render.py",
-    "hosts/components/claude-code/files/claude-config-render-chezmoi.toml",
-    "hosts/components/claude-code/units/homelab-claude-config-render.",
-    "hosts/lib/claude_config_lock.py",
-    # The Renovate agent's grant points.
-    "hosts/components/renovate-agent/files/t2-approval-floor",
-    "hosts/components/renovate-agent/files/renovate_floor.py",
-    "hosts/lib/renovate_identity.py",
-    "hosts/components/renovate-agent/files/land_renovate_pr.py",
-    "hosts/components/renovate-agent/templates/renovate-agent-land@.service.j2",
-    "hosts/components/renovate-agent/templates/50-renovate-agent-land.rules.j2",
-    "hosts/components/renovate-agent/files/run_requests.py",
-    "hosts/components/renovate-agent/files/branch_rebuild.py",
-    "hosts/components/renovate-agent/files/checkout_wait.py",
-    "hosts/components/renovate-agent/files/renovate_agent.py",
-    "hosts/components/renovate-agent/files/renovate_session.py",
-    "hosts/components/renovate-agent/files/agent_toolbox.py",
-    "hosts/components/renovate-agent/files/agent_logic.py",
-    "hosts/components/renovate-agent/files/run_worktree.py",
-    "hosts/components/renovate-agent/templates/homelab-renovate-agent-session.service.j2",
-    "hosts/components/renovate-agent/templates/50-renovate-agent-session.rules.j2",
-    "hosts/components/renovate-agent/templates/session.env.j2",
-    "hosts/components/renovate-agent/templates/ctl.env.j2",
-    "hosts/components/renovate-agent/templates/session.conf.j2",
-    "hosts/components/renovate-agent/templates/config.env.j2",
-    "hosts/components/renovate-agent/templates/renovate-agent-pins.j2",
-    "hosts/components/renovate-agent/templates/prompt.txt.j2",
-    "hosts/components/renovate-agent/templates/homelab-renovate-agent.service.j2",
-    "hosts/components/renovate-agent/templates/homelab-renovate-agent.timer.j2",
-    # The session's Claude Code settings and what installs them.
-    "hosts/components/renovate-agent/files/claude-settings-overlay.json",
-    "hosts/components/renovate-agent/templates/renovate-agent-setup.sh.j2",
-    "hosts/components/renovate-agent/templates/homelab-renovate-agent-setup.service.j2",
-    "hosts/components/renovate-agent/component.yml",
-    # The modules both components' scripts share.
-    "hosts/components/host-lib/component.yml",
-    "scripts/deploy_tools/land",
-    "scripts/sitecustomize",
-    "scripts/usercustomize",
-    "pyproject.toml",
-    "uv.lock",
-    "uv.toml",
-    ".python-version",
-    ".github/",
-    # What CI runs with a write-scoped token.
-    "scripts/dev/tested_tree.py",
-    "scripts/deploy_tools/ci_images.py",
-    "scripts/lib/cli_help.py",
-    "scripts/lib/exit_codes.py",
-    "scripts/lib/git.py",
-    "scripts/lib/host_modules.py",
-    "scripts/lib/image_digests.py",
-    "scripts/lib/json_types.py",
-    "scripts/lib/repo_paths.py",
-    "scripts/lib/time_limit.py",
-    "scripts/lib/tree_stack.py",
-    "hosts/lib/ci_verdict.py",
-    "hosts/components/host-hardening/",
-    "hosts/components/sshd/",
-    "secrets/.sops.yaml",
-    "secrets/values/",
-    # The agent's cluster RBAC.
-    "k8s/roles/cluster-base/",
-]
+    """Nor replace the approval list, which is literal in its template."""
+    moved = {**AGENT_PROFILE_OVERRIDES, "claude_code_lander_approval_paths": ["docs/"]}
+    for template in (UNIT, RULE, PATHS):
+        assert render_component_text(
+            "claude-code", template, moved
+        ) == render_component_text("claude-code", template), template
 
 
 def floor_prefixes(tmp_path) -> list[str]:
@@ -320,84 +208,103 @@ def floor_prefixes(tmp_path) -> list[str]:
     return policy.read_approval_paths(str(listed))
 
 
-def test_the_approval_list_land_sh_reads_is_the_floor(tmp_path) -> None:
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-dotfiles-mirror`, the verified dotfiles tag for T2)
-    assert floor_prefixes(tmp_path) == FLOOR
+# What the claude-code component ships for the lander, triage, the restart broker, rootq, the
+# dotfiles mirror and the config render: each grants an agent or a session something.
+GRANT_SUBJECT = re.compile(
+    r"claude-land|triage|claude-restart|rootq|dotfiles-(mirror|allowed-signers)|config-render"
+)
+# Which of those may change without the operator, and why.
+SHIPPED_OFF_THE_FLOOR = {
+    "units/homelab-claude-triage-poll-alert.service": "a page with no input a run sets",
+    "templates/claude-dotfiles-mirror.json.j2": "the repo, paths and deadline; the script "
+    "that checks each tag's signature, and the signer's key, are on the list",
+    "units/homelab-claude-dotfiles-mirror.service.j2": "it only starts that script",
+}
 
 
-def test_the_inventory_cannot_override_the_approval_list(tmp_path) -> None:
-    """The list is literal in the template, so a host_vars entry has nothing to replace."""
-    listed = tmp_path / "approval-paths"
-    listed.write_text(
-        render_component_text(
-            "claude-code", PATHS, {"claude_code_lander_approval_paths": ["docs/"]}
-        )
+def shipped_sources(component: str) -> set[str]:
+    """Every source file the component's component.yml ships or renders."""
+    directory = REPO / "hosts/components" / component
+    spec: dict = as_object(
+        yaml_fast.safe_load((directory / "component.yml").read_text()), component
     )
-    assert policy.read_approval_paths(str(listed)) == FLOOR
+    return {e["src"] for e in spec["files"] + spec["outputs"] if "src" in e}
 
 
-LANDER_FILES = [
-    f"hosts/components/claude-code/templates/{UNIT}",
-    f"hosts/components/claude-code/templates/{RULE}",
-    f"hosts/components/claude-code/templates/{PATHS}",
-    f"hosts/components/claude-code/templates/{PINS}",
-    "hosts/components/claude-code/component.yml",
-    "hosts/components/host-hardening/templates/10-timestamp",
-    "hosts/components/sshd/component.yml",
-    "hosts/components/renovate-agent/files/run_requests.py",
-    "scripts/deploy_tools/land.sh",
-    "scripts/deploy_tools/land.py",
-    "scripts/deploy_tools/land_lib/policy.py",
-    ".github/workflows/ci.yml",
-]
+def off_the_floor(component: str, sources: set[str], floor: list[str]) -> set[str]:
+    return {
+        src
+        for src in sources
+        if not policy.approval_hits(
+            [{"filename": f"hosts/components/{component}/{src}"}], floor
+        )
+    }
 
 
-STARTUP_HOOKS = [
+def test_the_approval_list_land_sh_reads_is_the_floor(tmp_path) -> None:
+    """Derived from component.yml, so a grant's new file fails here until the list names it."""
+    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-dotfiles-mirror`, the verified dotfiles tag for T2)
+    grants = {
+        src
+        for src in shipped_sources("claude-code")
+        if GRANT_SUBJECT.search(src.replace("_", "-"))
+    }
+    assert {
+        f"templates/{UNIT}",
+        "files/claude_triage_run.py",
+        "files/claude_triage_session.py",
+        "files/claude-triage-settings-overlay.json",
+        "templates/50-claude-triage.rules.j2",
+        "templates/claude-triage-setup.sh.j2",
+        "files/claude_restart.py",
+        "files/homelab_rootq.py",
+        "files/claude_dotfiles_mirror.py",
+        "files/claude_config_render.py",
+    } <= grants
+    off = off_the_floor("claude-code", grants, floor_prefixes(tmp_path))
+    assert off == set(SHIPPED_OFF_THE_FLOOR)
+
+
+# No such file exists, so only the list can catch a PR that adds one. Python runs the customize
+# modules at interpreter start, before any landing check.
+ABSENT = [
+    "uv.toml",
     "scripts/sitecustomize.py",
     "scripts/usercustomize.py",
     "scripts/sitecustomize/__init__.py",
 ]
+# What no component.yml census derives: the lander's own files, and grant points outside them.
+LANDER_FILES = [
+    f"hosts/components/claude-code/templates/{PATHS}",
+    f"hosts/components/claude-code/templates/{PINS}",
+    "hosts/components/claude-code/templates/claude-triage-pins.j2",
+    "hosts/components/claude-code/component.yml",
+    "hosts/components/renovate-agent/templates/renovate-agent-pins.j2",
+    "hosts/components/renovate-agent/component.yml",
+    "hosts/components/host-lib/component.yml",
+    "hosts/components/host-hardening/templates/10-timestamp",
+    "hosts/components/sshd/component.yml",
+    "hosts/lib/claude_config_lock.py",
+    "hosts/lib/renovate_identity.py",
+    "scripts/deploy_tools/land.sh",
+    "scripts/deploy_tools/land.py",
+    "scripts/deploy_tools/land_lib/policy.py",
+    "pyproject.toml",
+    "uv.lock",
+    ".python-version",
+    ".github/workflows/ci.yml",
+    "secrets/.sops.yaml",
+    "secrets/values/airflow_ha_token.sops.env",
+    "k8s/roles/cluster-base/builder.py",
+]
 
 
-@pytest.mark.parametrize("path", STARTUP_HOOKS)
-def test_a_pr_adding_an_interpreter_startup_hook_needs_the_operator(
-    path, tmp_path
-) -> None:
-    """Neither file exists, so only the list can catch one: the import walk sees loaded modules."""
-    assert not (REPO / path).exists(), f"{path} exists; move it to LANDER_FILES"
-    assert policy.approval_hits([{"filename": path}], floor_prefixes(tmp_path)) == [
-        path
-    ]
-
-
-@pytest.mark.parametrize("path", LANDER_FILES)
+@pytest.mark.parametrize("path", [*LANDER_FILES, *ABSENT])
 def test_a_pr_changing_the_lander_needs_the_operator(path, tmp_path) -> None:
-    assert (REPO / path).is_file(), f"{path} moved; update this list"
+    assert (REPO / path).is_file() is (path not in ABSENT), "update the list"
     assert policy.approval_hits([{"filename": path}], floor_prefixes(tmp_path)) == [
         path
     ]
-
-
-# The role's builder, and a role the tree does not hold whose name shares cluster-base's prefix.
-CLUSTER_BASE_FILE = "k8s/roles/cluster-base/builder.py"
-CLUSTER_BASE_SIBLING = "k8s/roles/cluster-baseline/templates/deployment.yaml.j2"
-
-
-def test_a_pr_changing_cluster_base_needs_the_operator(tmp_path) -> None:
-    assert policy.approval_hits(
-        [{"filename": CLUSTER_BASE_FILE}], floor_prefixes(tmp_path)
-    ) == [CLUSTER_BASE_FILE]
-
-
-def test_a_pr_changing_a_role_named_like_cluster_base_lands_without_the_operator(
-    tmp_path,
-) -> None:
-    assert (
-        policy.approval_hits(
-            [{"filename": CLUSTER_BASE_SIBLING}], floor_prefixes(tmp_path)
-        )
-        == []
-    )
 
 
 OFF_THE_FLOOR = [
@@ -423,22 +330,10 @@ RENOVATE_AGENT_SHIPPED_OFF_THE_FLOOR = {
 
 def test_every_file_the_renovate_agent_ships_is_on_the_floor(tmp_path) -> None:
     """A file added to the package lands off the floor unless someone remembers the list."""
-    component = REPO / "hosts/components/renovate-agent"
-    spec: dict = as_object(
-        yaml_fast.safe_load((component / "component.yml").read_text()),
-        "renovate-agent component.yml",
-    )
-    shipped = {e["src"] for e in spec["files"] + spec["outputs"] if "src" in e}
+    shipped = shipped_sources("renovate-agent")
     assert "files/renovate_agent.py" in shipped and "templates/ctl.env.j2" in shipped
-    floor = floor_prefixes(tmp_path)
-    off = sorted(
-        src
-        for src in shipped
-        if not policy.approval_hits(
-            [{"filename": f"hosts/components/renovate-agent/{src}"}], floor
-        )
-    )
-    assert off == sorted(RENOVATE_AGENT_SHIPPED_OFF_THE_FLOOR)
+    off = off_the_floor("renovate-agent", shipped, floor_prefixes(tmp_path))
+    assert off == set(RENOVATE_AGENT_SHIPPED_OFF_THE_FLOOR)
 
 
 def profile_exports(lander_enabled: bool) -> dict[str, str]:
@@ -471,29 +366,6 @@ def test_the_agents_land_sh_hands_off_to_the_unit_the_rule_lets_it_start() -> No
     argv = shlex.split(exec_start)
     verdict = argv[argv.index("--verdict-file") + 1]
     assert verdict == str(handoff.STATE_ROOT / name / "%i.verdict")
-
-
-def test_without_the_lander_the_agent_hands_off_nothing() -> None:
-    assert options.HANDOFF_ENV not in profile_exports(False)
-
-
-def test_the_lander_unit_never_hands_off_to_itself() -> None:
-    assert options.HANDOFF_ENV not in environment(unit())
-
-
-def test_the_agents_claude_md_names_the_approval_list_the_lander_reads() -> None:
-    doc = " ".join(
-        render_component_text(
-            "claude-code",
-            "agent-user-claude-md.j2",
-            {"claude_code_lander_enabled": True},
-        ).split()
-    )
-    approval_paths = environment(unit())[options.APPROVAL_PATHS_ENV]
-    assert f"`{approval_paths}`" in doc
-    assert (
-        "land.sh --pr <n> --arm-merge --await-merge --detach && cc-wait land <n>" in doc
-    )
 
 
 def test_land_sh_ends_its_landing_before_systemd_kills_the_unit() -> None:

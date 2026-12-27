@@ -1,24 +1,20 @@
-"""The rendered `backprop` component: the weekly production-backprop run in daniel-box's package.
+"""The rendered `backprop` component, and the link and page of each daniel-box job no check watches.
 
 Run: uv run pytest hosts/lib/tests/components/test_backprop_component.py
 """
 
 import pytest
-import yaml
-from _checkout_package import render_daniel_box
 
 from lib.estate import REPO_INVENTORY
 from lib.render_context import render_context
-from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
-PACKAGE = REPO / "hosts" / "daniel-box" / "package.yml"
 UNITS = "/usr/lib/systemd/system"
 
 
 @pytest.fixture(scope="module")
-def package(tmp_path_factory) -> host_mode.Package:
-    return render_daniel_box(tmp_path_factory.mktemp("backprop"), "backprop")
+def package() -> host_mode.Package:
+    return host_mode.render_host("daniel-box")
 
 
 def _text(package: host_mode.Package, name: str) -> str:
@@ -36,16 +32,20 @@ def test_the_service_files_findings_as_sys_user_in_the_primary_checkout(package)
     ) in unit
 
 
-def test_a_failed_run_pages_and_the_service_loads_no_credential(package):
-    unit = _text(package, "homelab-backprop.service")
-    assert "OnFailure=homelab-retry@%n.service\n" in unit
-    assert "Credential" not in unit
-
-
-def test_daniel_box_ships_the_component_beside_the_alert_it_pages_through():
-    components = yaml.safe_load(PACKAGE.read_text())["components"]
-    assert {"backprop", "failure-alert"} <= set(components)
-
-
-def test_the_timer_is_linked(package):
-    assert "homelab-backprop.timer" in package.enable_links()
+@pytest.mark.parametrize(
+    ("job", "hook"),
+    [
+        # A homelab-retry@ instance starts the homelab-alert@ one when the second run fails.
+        pytest.param("backprop", "retry", id="weekly-backprop"),
+        pytest.param("board-sync", "alert", id="hourly-board-sync"),
+        pytest.param("promote-window-end", "retry", id="promotion-after-the-window"),
+    ],
+)
+def test_each_job_without_a_check_is_enabled_on_daniel_box_and_pages(
+    package, job, hook
+):
+    assert f"homelab-{job}.timer" in package.enable_links()
+    unit = _text(package, f"homelab-{job}.service")
+    assert f"OnFailure=homelab-{hook}@%n.service\n" in unit
+    for name in (hook, "alert"):
+        assert f"{UNITS}/homelab-{name}@.service" in package.files

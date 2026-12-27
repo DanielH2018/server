@@ -35,7 +35,8 @@ rules below.
 - **Every build input is pinned**: the base image by digest, each extension by version + sha256
   in `code_server_k8s_extensions` (`defaults/main.yml`, with the bump recipe), Node and Rust by
   checksummed official tarballs, and the pip and npm packages by exact version.
-  `tests/services/apps/test_code_server_build_is_pinned.py` refuses a floating input.
+  `tests/services/apps/test_code_server_build_is_pinned.py` and
+  `tests/services/apps/test_pip_packages_are_pinned.py` refuse a floating input.
 - Renovate has no datasource for a VS Code extension, so those bump by hand — the base-image PR
   is the natural moment. The exception is `Anthropic.claude-code`: it moves with every Renovate
   bump of the CLI, in the same PR, and the `code-server build pins` group name says so.
@@ -88,7 +89,7 @@ rules below.
   of `k8s/roles/code-server/templates/Dockerfile.j2`. On a read-only root the init skips its
   `usermod`, so the `PUID`/`PGID` env does not set them, and changing either in the estate
   takes an image rebuild.
-  `tests/services/apps/test_code_server_build_is_pinned.py::test_the_image_sets_abc_to_the_estate_uid_and_gid`
+  `tests/services/apps/test_arr_apps_run_read_only.py::test_the_deployment_runs_an_image_that_sets_abc_to_the_estate_ids`
   holds the image to the estate. The env stays, because `init-code-server` compares
   `/config/.profile`'s owner with `PUID` and chowns all of `/config` on a mismatch.
 - **Packages install at build time only.** `pip install` into `/opt/venv`, `npm install -g`

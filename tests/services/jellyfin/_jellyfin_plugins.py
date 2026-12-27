@@ -11,22 +11,14 @@ rendered Deployment, plus its module-level constants evaluated. A constant is wh
 wants anyway — `PLUGINS == "/config/data/plugins"` is the fact, and the line that spells it is
 not.
 
-Derivation is the one property a single render cannot show, because a literal and a templated
-expression render identically. `script(name, overrides=...)` renders the role again with a
-variable flipped, so a guard proves the pin reaches the container by watching the constant
-follow it.
 """
 
 import ast
 import re
 
-import pytest
-
-from _k8s_render import render_role_template, rendered_role_docs
-from lib import yaml_fast
+from _k8s_render import rendered_role_docs
 
 ROLE = "jellyfin"
-DEPLOYMENT = "deployment.yaml"
 
 INSTALLERS = (
     "install-ani-sync",
@@ -43,27 +35,13 @@ class Unevaluable(Exception):
     """The expression is not one `plugin_constants` knows how to fold to a value."""
 
 
-def init_containers(overrides: dict | None = None) -> dict[str, dict]:
-    """name -> init container, from the rendered jellyfin Deployment.
-
-    With `overrides`, the role is rendered again with those variables laid over the inventory;
-    without, the role's own render at inventory values.
-    """
-    docs: list[dict]
-    if overrides is None:
-        docs = [
-            doc
-            for _role, _tpl, doc in rendered_role_docs(ROLE)
-            if doc.get("kind") == "Deployment"
-        ]
-    else:
-        docs = [
-            doc
-            for doc in yaml_fast.safe_load_all(
-                render_role_template(ROLE, DEPLOYMENT, overrides)
-            )
-            if isinstance(doc, dict) and doc.get("kind") == "Deployment"
-        ]
+def init_containers() -> dict[str, dict]:
+    """name -> init container, from the rendered jellyfin Deployment."""
+    docs = [
+        doc
+        for _role, _tpl, doc in rendered_role_docs(ROLE)
+        if doc.get("kind") == "Deployment"
+    ]
     assert docs, "the jellyfin role rendered no Deployment at all"
 
     containers = {}
@@ -74,9 +52,9 @@ def init_containers(overrides: dict | None = None) -> dict[str, dict]:
     return containers
 
 
-def script(name: str, overrides: dict | None = None) -> str:
+def script(name: str) -> str:
     """The Python an init container runs, as the pod receives it."""
-    containers = init_containers(overrides)
+    containers = init_containers()
     assert name in containers, (
         f"the rendered jellyfin Deployment declares no {name} init container. "
         f"It has: {sorted(containers)}"
@@ -135,22 +113,6 @@ def plugin_constants(installer: str) -> dict[str, object]:
         except Unevaluable:
             continue
     return folded
-
-
-def without_assignment(installer: str, name: str) -> str:
-    """The script with its module-level assignment to `name` cut out.
-
-    The red half of a constant assertion, and a perturbation rather than a text pin: the lines
-    come from the parse, so nothing here quotes a line of the script.
-    """
-    lines = installer.splitlines(keepends=True)
-    for node in ast.parse(installer).body:
-        if isinstance(node, ast.Assign) and name in [
-            getattr(target, "id", None) for target in node.targets
-        ]:
-            del lines[node.lineno - 1 : node.end_lineno]
-            return "".join(lines)
-    pytest.fail(f"the script assigns no {name}, so there is nothing to remove")
 
 
 def compares_against(installer: str, name: str) -> bool:

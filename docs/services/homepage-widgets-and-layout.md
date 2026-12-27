@@ -19,7 +19,7 @@ Most mistakes here render, deploy and leave the pod 1/1. Look at the page after 
   the file says otherwise: upstream's `ingress-list.js` reads a missing `ingress` key as true. The
   role's ClusterRole grants no such read, so each page load would log an RBAC denial that buries
   real widget errors. The cluster routes with `IngressRoute` objects and has no `Ingress` object, so
-  a grant would list nothing. `tests/k8s/rbac/test_k8s_manifests_rbac.py` asserts both halves.
+  a grant would list nothing. No test holds the two halves together.
 - **A widget that calls a ClusterIP needs `homepage_widget: true` on the target's entry.** The
   namespace baseline admits Traefik and Prometheus, so the call is denied by default and the tile
   fails as a widget-proxy error. The key adds homepage to the target's fence, so a widget also
@@ -42,8 +42,7 @@ Most mistakes here render, deploy and leave the pod 1/1. Look at the page after 
 - **The Longhorn widget is configured across TWO files.** `providers.longhorn.url` in
   `settings.yaml.j2` holds the connection, and `widgets.yaml.j2` holds only the display options. A
   `url:` written beside those options is ignored: the pod logs `<longhorn> Missing Longhorn URL` on
-  every refresh and the tile renders empty. ENFORCED by
-  `tests/services/homepage/test_homepage_longhorn_widget_url.py`.
+  every refresh and the tile renders empty.
 
 ### Block headings are renamed in CSS
 
@@ -53,7 +52,6 @@ file baked into the image. `custom.css.j2` hides the original text and writes th
 
 - The rules match a tile by `href`, so a reorder cannot mislabel one.
 - The block index within a tile is positional and must agree with the widget's `fields:` order.
-  ENFORCED by `tests/services/homepage/test_homepage_block_label_overrides.py`.
 - The rename uses `font-size: 0` and not `visibility: hidden`, so the new text sizes the box. The
   longer original text can wrap and make its whole grid row taller.
 - A widget that takes a `label:` per block (`customapi`, `prometheusmetric`) names its blocks in
@@ -89,8 +87,7 @@ The Calendar group is five columns wide. Its fifteen link tiles fill three rows,
 
 Each name and description is hidden in CSS and stays in `services.yaml.j2`, because Homepage's
 `quicklaunch` search reads both. Deploy, Artifacts and Docs carry an `id:` that starts with
-`calendar-tool-`, and `tests/services/homepage/test_homepage_tool_tile_favicons.py` holds each
-icon's colour to its UI's favicon.
+`calendar-tool-`, and each icon's colour matches its UI's favicon.
 
 ### Below 1024px the layout has its own rules
 
@@ -100,9 +97,6 @@ columns below 768px. Two media queries at the end of `custom.css.j2` cover the w
 - **Under 1024px** the links keep rows of five, so the eight tracks still fit them.
 - **Under 768px** no Services column sits beside the calendar to take a height from. The calendar
   and the links take their own height and come first, and the footer goes back under the page.
-
-ENFORCED by `tests/services/homepage/test_homepage_fits_a_narrow_window.py`, which measures the
-layout in Chrome at 390, 900 and 1280px.
 
 ### The calendar list item is sized by its grid tracks, never left at `auto`
 
@@ -154,8 +148,7 @@ that size. Three things keep it there:
 The calendar shows two weeks: the week of the picked day and the week after it. The month view draws
 its 42 days in one wrapping row with no element per week, so `custom.css.j2` has one rule per
 possible week. The picked day is the only button with the class `bg-black/10`. The button without
-`calendar-day-hover` is today, not the picked day. ENFORCED by
-`tests/services/homepage/test_homepage_calendar_shows_two_weeks.py`.
+`calendar-day-hover` is today, not the picked day.
 
 Two picks show something else, because Homepage does not draw the row they need:
 
@@ -213,8 +206,7 @@ no widget type here can subtract.
   `tests/services/homepage/test_homepage_karma_tile.py::test_each_tile_request_sends_karmas_default_filters`.
 - **Pi-hole sums both Pi-holes.** Each counts only the lookups it answered, so each query sums
   `pihole-exporter`'s series over both. The counts cover Pi-hole's own 24-hour window. The tile is
-  blank while Prometheus is down. ENFORCED by
-  `tests/services/homepage/test_homepage_pihole_tile.py`.
+  blank while Prometheus is down.
 - **The Longhorn widget calls `longhorn-frontend`, not `longhorn-backend`.** The chart's own
   `longhorn-manager` policy admits six components in its namespace and nothing else, and a Longhorn
   deploy would revert an edit to it. `longhorn-frontend` passes `/v1` through as `app: longhorn-ui`,
@@ -256,8 +248,8 @@ is hidden, and it does not need the window to hold focus. Three parts depend on 
   read the cache and the weather would be up to 10 minutes old.
 
 The same event refetches `/api/hash`, so an open tab reloads after a Homepage restart and loses any
-text in the search box. The operator accepted that on 2026-12-23. ENFORCED by
-`tests/services/homepage/test_homepage_refreshes_widgets.py`.
+text in the search box. The operator accepted that on 2026-12-23.
+`tests/services/homepage/test_homepage_refreshes_widgets.py` holds the interval and the event.
 
 ## A tab reading `Homepage` means the page rendered with no settings
 

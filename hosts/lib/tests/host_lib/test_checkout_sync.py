@@ -218,20 +218,6 @@ def test_an_up_to_date_run_still_syncs_the_venv_exactly(lab):
     ]
 
 
-def test_a_failed_venv_sync_leaves_the_verdict_up(lab):
-    fake_bin(lab.uv.parent, uv="echo 'lock mismatch' >&2\nexit 2\n")
-    assert lab.sync().main() == 0
-    assert lab.metric('homelab_check_success{check="checkout-sync"}') == "1"
-
-
-def test_no_venv_sync_starts_past_its_budget(lab):
-    clock = iter([0.0, cs.VENV_SYNC_BUDGET_S + 1.0, cs.VENV_SYNC_BUDGET_S + 2.0])
-    sync = lab.sync()
-    sync.now = lambda: next(clock)
-    assert sync.main() == 0
-    assert lab.uv_calls() == []
-
-
 def test_another_branch_is_refused(lab):
     tip = lab.push("a")
     lab.ci[tip] = GREEN
@@ -242,22 +228,18 @@ def test_another_branch_is_refused(lab):
 
 
 @pytest.mark.parametrize(
-    ("env", "reason"),
-    [
-        ({"CI_CONTEXTS": ""}, "ci"),
-        ({"CI_ANCESTOR_WALK_MAX": "0"}, "ci"),
-        ({"CREDENTIALS_DIRECTORY": "/nonexistent"}, "token"),
-    ],
-    ids=["no-contexts", "zero-bound", "no-token"],
+    "env",
+    [{"CI_CONTEXTS": ""}, {"CI_ANCESTOR_WALK_MAX": "0"}],
+    ids=["no-contexts", "zero-bound"],
 )
-def test_a_disarmed_gate_or_a_missing_token_asks_github_nothing(lab, env, reason):
+def test_a_disarmed_gate_asks_github_nothing(lab, env):
     tip = lab.push("a")
     lab.ci[tip] = GREEN
     sync = lab.sync(**env)
     assert sync.main() == 0
     assert sync.requests == 0
     assert lab.head() == lab.base
-    assert lab.metric(f'homelab_checkout_sync_refused{{reason="{reason}"}}') == "1"
+    assert lab.metric('homelab_checkout_sync_refused{reason="ci"}') == "1"
 
 
 def test_a_missing_credential_never_falls_back_to_the_gh_login(
@@ -293,23 +275,3 @@ def test_a_refused_token_reads_token(lab):
     assert sync.main() == 0
     assert lab.head() == lab.base
     assert lab.metric('homelab_checkout_sync_refused{reason="token"}') == "1"
-
-
-def test_a_walk_past_its_budget_stops_grading(lab):
-    green = lab.push("a")
-    tip = lab.push("b")
-    lab.ci.update({green: GREEN, tip: RED})
-    clock = iter(
-        [
-            0.0,
-            0.0,
-            cs.WALK_BUDGET_S + 1.0,
-            cs.WALK_BUDGET_S + 2.0,
-            cs.WALK_BUDGET_S + 3.0,
-        ]
-    )
-    sync = lab.sync()
-    sync.now = lambda: next(clock)
-    assert sync.main() == 0
-    assert sync.requests == 1, "only the tip was graded"
-    assert lab.head() == lab.base

@@ -301,7 +301,7 @@ Two timers from the same survey are not exempt:
 failed more than 30% of its scrapes over 30 minutes and went down at least twice, with no
 11-minute window of the 30 failing every scrape. That is the flapping case the per-series
 10-minute hold never fires on.
-`tests/services/alert_rules/test_scrape_target_flap_rule.py` holds the two alerts to one mute and
+`tests/services/alert_rules/test_scrape_target_rule_jobs.py` holds the two alerts to one mute and
 one service join.
 
 - `BlackboxExporterDown` holds back `ScrapeTargetDown` for the jobs `blackbox-ingress` and
@@ -434,7 +434,8 @@ holds the wait.
 
 A rule that reports one event must therefore stay firing for longer than the wait. It is either
 critical, or it reads a window well over 15 minutes, as `ContainerOOMKilled`,
-`ClaudeCgroupMemoryEvent` and `PiUndervoltage` read one hour.
+`ClaudeCgroupMemoryEvent` and `PiUndervoltage` read one hour, or it sets `keep_firing_for`, as
+`K3sUnplannedRestart` and `OtelCollectorExportFailing` do for 20 minutes.
 
 Discord gets no resolved notice for a warning. A critical posts through the `discord`
 receiver, which sends both the firing and the resolved message. Every other alert posts through
@@ -516,8 +517,8 @@ The job is hand-written in `k8s/roles/observability/templates/config/prometheus.
 entry therefore changes `prometheus.yml`, which Prometheus reloads without a restart. The
 `observability-verify` Job fails the deploy when the running config does not take the edit
 (`k8s/roles/observability/tests/test_observability_verify.py::test_a_config_that_never_loads_fails`).
-`tests/services/scraping/test_blackbox_ingress_targets.py` pins the targets to the filter's
-output.
+`tests/services/scraping/test_blackbox_ingress_targets.py` pins the targets to the entries with
+a hostname.
 
 ## A per-workload alert takes its `service` label from a recording rule, and Jobs run `restartPolicy: Never`
 

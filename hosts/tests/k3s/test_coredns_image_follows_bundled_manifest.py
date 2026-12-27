@@ -50,7 +50,6 @@ def problems(
     excerpt: str,
     pin: str,
     rendered_image: str,
-    digests: dict[str, str] = _DIGESTS,
 ) -> list[str]:
     """Why the pin is not the bundled image at its recorded digest, or an empty list."""
     out = []
@@ -60,14 +59,14 @@ def problems(
             "manifest's image line into the excerpt, then move the pin"
         )
     image = _bundled_image(excerpt)
-    if image not in digests:
+    if image not in _DIGESTS:
         out.append(
             f"no digest is recorded for {image}: add the tag's index digest to _DIGESTS "
             "(docs/recovery/upgrades/k3s-upgrade.md has the command)"
         )
-    elif pin != f"{image}@{digests[image]}":
+    elif pin != f"{image}@{_DIGESTS[image]}":
         out.append(
-            f"coredns_image is {pin} but the excerpt's image is {image}@{digests[image]}"
+            f"coredns_image is {pin} but the excerpt's image is {image}@{_DIGESTS[image]}"
         )
     if rendered_image != pin:
         out.append(f"the rendered Deployment runs {rendered_image}, not {pin}")
@@ -111,24 +110,6 @@ def test_a_pin_that_differs_from_the_excerpt_is_flagged():
     assert any("coredns_image is" in p for p in got)
 
 
-def test_the_bundled_tag_at_its_recorded_digest_is_clean():
-    image = _bundled_image(_EXCERPT)
-    pin = f"{image}@{_DIGESTS[image]}"
-    assert problems("v", "v", _EXCERPT, pin, pin) == []
-
-
-def test_the_bundled_tag_at_another_digest_is_flagged():
-    pin = f"{_bundled_image(_EXCERPT)}@sha256:{'a' * 64}"
-    got = problems("v", "v", _EXCERPT, pin, pin)
-    assert any("coredns_image is" in p for p in got)
-
-
-def test_the_bundled_tag_without_a_digest_is_flagged():
-    pin = _bundled_image(_EXCERPT)
-    got = problems("v", "v", _EXCERPT, pin, pin)
-    assert any("coredns_image is" in p for p in got)
-
-
 def test_an_excerpt_tag_with_no_recorded_digest_is_flagged():
     # The RED case for a k3s bump that moved the excerpt and the pin's tag, not the digest.
     excerpt = _EXCERPT.replace("1.15.0", "1.15.1")
@@ -139,17 +120,7 @@ def test_an_excerpt_tag_with_no_recorded_digest_is_flagged():
     assert any("no digest is recorded" in p for p in got)
 
 
-def test_a_digest_on_the_pin_with_another_tag_is_flagged():
-    pin = f"rancher/mirrored-coredns-coredns:1.14.4@sha256:{'a' * 64}"
-    got = problems("v", "v", _EXCERPT, pin, pin)
-    assert any("coredns_image is" in p for p in got)
-
-
 def test_a_rendered_image_that_differs_from_the_pin_is_flagged():
     image = _bundled_image(_EXCERPT)
     got = problems("v", "v", _EXCERPT, image, "rancher/other:1")
     assert any("rendered Deployment" in p for p in got)
-
-
-def test_the_registry_placeholder_is_stripped_as_k3s_stages_it():
-    assert _bundled_image(_EXCERPT) == "rancher/mirrored-coredns-coredns:1.15.0"

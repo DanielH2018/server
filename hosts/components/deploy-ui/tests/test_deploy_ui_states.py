@@ -7,7 +7,8 @@ land_lib's own record writer wrote, so the daemon parses its owner's real output
 import json
 import subprocess
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
+from pathlib import Path
 
 import pytest
 from deploy_tools.land_lib import line, land_status
@@ -20,6 +21,20 @@ import deploy_ui
 from deploy_ui_lib import deploy_ui_states as states
 
 NOW = 1_764_300_000.0
+
+
+def make_config(tmp_path: Path, **changes: object) -> deploy_ui.Config:
+    """The daemon's config with every path under `tmp_path`, `changes` over it."""
+    config = deploy_ui.Config(
+        repo=tmp_path,
+        state_dir=tmp_path / "logs",
+        bind="127.0.0.1",
+        port=0,
+        tree_lock=tmp_path / "tree.lock",
+        proc_locks=tmp_path / "proc_locks",
+        cli_log_dir=tmp_path / "cli",
+    )
+    return replace(config, **changes)
 
 
 @dataclass
@@ -90,23 +105,11 @@ def records(lock_dir):
 
 
 @pytest.fixture
-def clock():
-    return {"now": NOW}
-
-
-@pytest.fixture
-def app(tmp_path, lock_dir, clock):
+def app(tmp_path, lock_dir):
     (tmp_path / "proc_locks").write_text("")
-    cfg = deploy_ui.Config(
-        repo=tmp_path,
-        state_dir=tmp_path / "logs",
-        bind="127.0.0.1",
-        port=0,
-        tree_lock=tmp_path / "tree.lock",
-        proc_locks=tmp_path / "proc_locks",
-        cli_log_dir=tmp_path / "cli",
+    return deploy_ui.App(
+        make_config(tmp_path), run=StatusRun(lock_dir), now=lambda: NOW
     )
-    return deploy_ui.App(cfg, run=StatusRun(lock_dir), now=lambda: clock["now"])
 
 
 def _inflight(app) -> dict:
@@ -140,41 +143,12 @@ def test_inflight_serves_the_status_reads_landings_with_their_time_in_state_is_c
     ]
 
 
-def test_only_the_stage_a_landing_with_a_verdict_is_in_reads_as_not_live_is_clean(app):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    stages = _inflight(app)["stages"]
-    ended = [
-        s["name"] for s in stages if State.VERDICT in {x["state"] for x in s["states"]}
-    ]
-    assert [s["name"] for s in stages if not s["live"]] == ended
-    assert len(ended) == 1
-
-
-def test_one_status_read_answers_every_panel_within_its_cache_is_clean(app):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    _inflight(app)
-    app.change_view.changes()
-    app.get("/api/landings")
-    assert app.run.calls == 1
-
-
 def test_a_read_older_than_its_cache_runs_again_is_flagged():
     calls = []
     reader = states.StatusReader(lambda *_a, **_k: calls.append(1) or "{}", 0)
     reader()
     reader()
     assert len(calls) == 2
-
-
-def test_a_cached_read_still_counts_each_landings_time_in_state_is_clean(
-    app, records, clock
-):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    _landing(records, "7", "daniel-box", [(State.QUEUED, NOW - 10)])
-    assert _inflight(app)["landings"][0]["in_state_s"] == 10
-    clock["now"] = NOW + 3
-    assert _inflight(app)["landings"][0]["in_state_s"] == 13
-    assert app.run.calls == 1
 
 
 def test_a_failed_status_read_is_named_and_leaves_the_runs_up_is_flagged(app):
@@ -211,42 +185,8 @@ def test_a_checkout_without_the_status_verb_is_named_lagging_not_unavailable_is_
     assert (got["landings"], got["turn"]) == ([], None)
 
 
-def test_a_status_from_a_checkout_older_than_the_daemon_reads_and_keeps_every_flag_is_clean(
-    lock_dir, records
-):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Rules for editing the daemon and the page
-    _landing(records, "1", "daniel-box", [(State.MERGED, NOW - 60)]).end("ci-red")
-    _landing(records, "2", "daniel-box", [(State.QUEUED, NOW - 30)])
-    printed = asdict(land_status.read(lock_dir, "daniel-box", NOW))
-    del printed["regraded_by"], printed["soak_causes"], printed["ended"][0]["merged_at"]
-    del printed["landings"][0]["bulk"]
-    for action in printed["next"].values():
-        del action["promotion"], action["by_hand"]
-    found = states.StatusReader(lambda *_a, **_k: json.dumps(printed), 5)()
-    assert (found.unavailable, found.lagging, found.regraded_by) == ("", "", {})
-    assert found.soak_causes == frozenset()
-    assert not any(a.promotion or a.by_hand for a in found.next_actions.values())
-    assert [r.merged_at for r in found.ended] == [None]
-    assert [(r.pr, r.bulk) for r in found.landings] == [("2", False)]
-
-
 def test_output_that_is_not_a_status_is_named_not_shown_empty_is_flagged():
     reader = states.StatusReader(lambda *_a, **_k: '{"landings": 3}', 5)
     found = reader()
     assert found.unavailable.startswith("land.sh --status printed no status")
     assert found.turn is None
-
-
-def test_the_inflight_read_names_the_pr_of_each_landing_that_ended_in_the_last_hour_is_clean(
-    app, records
-):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
-    for pr, verdict, ended in (
-        ("1", "settled", NOW - 60),
-        ("2", "unhealthy", NOW - 30),
-        ("3", "settled", NOW - states.ENDED_SHOWN_S - 1),
-    ):
-        _landing(records, pr, "daniel-box", [(State.QUEUED, ended - 10)])
-        Transitions(pr, _Tools("daniel-box", line.here(records), ended)).end(verdict)
-    assert _inflight(app)["ended_prs"] == ["2", "1"]

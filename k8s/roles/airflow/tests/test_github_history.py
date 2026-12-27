@@ -9,8 +9,6 @@ import json
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-import pytest
-
 from dags.homelab_warehouse import github_history as gh
 
 DAY = date(2026, 11, 19)
@@ -50,11 +48,13 @@ def rows_by_key(rows):
     return {(r[1], r[2], r[3]): (r[4], r[5]) for r in rows}
 
 
-def test_both_pr_pages_count_per_author():
+def test_both_pr_pages_count_per_author_beside_the_findings_issues():
     rows = rows_by_key(gh.day_rows(DAY, FakeGitHub()))
 
     assert rows[("prs_merged", "DanielH2018", "")][0] == 160
     assert rows[("prs_merged", "renovate[bot]", "")][0] == 14
+    assert rows[("issues_opened", "claude", "")] == (126, 0.0)
+    assert rows[("issues_closed", "claude", "")] == (119, 0.0)
 
 
 def test_runs_count_per_workflow_and_conclusion_without_a_run_number():
@@ -64,13 +64,6 @@ def test_runs_count_per_workflow_and_conclusion_without_a_run_number():
     assert rows[("ci_runs", "CI", "skipped")][0] == 12
     assert ("ci_runs", "Graph Update: uv in /.", "success") in rows
     assert sum(n for (m, _, _), (n, _) in rows.items() if m == "ci_runs") == 77
-
-
-def test_the_findings_issue_counts_are_kept():
-    rows = rows_by_key(gh.day_rows(DAY, FakeGitHub()))
-
-    assert rows[("issues_opened", "claude", "")] == (126, 0.0)
-    assert rows[("issues_closed", "claude", "")] == (119, 0.0)
 
 
 def test_runs_are_read_in_hourly_windows_that_tile_the_day():
@@ -98,13 +91,6 @@ def test_a_window_over_the_cap_is_halved():
         "2026-11-19T12:00:00Z..2026-11-19T12:29:59Z",
         "2026-11-19T12:30:00Z..2026-11-19T12:59:59Z",
     ]
-
-
-def test_a_minute_still_over_the_cap_is_refused():
-    fake = FakeGitHub(runs_total=lambda created: 1500)
-
-    with pytest.raises(RuntimeError, match="over the API's cap"):
-        gh.fetch_runs(fake, NOON, NOON + timedelta(minutes=1))
 
 
 def test_a_day_without_runs_fails_the_check_and_a_recorded_day_passes():

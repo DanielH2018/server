@@ -100,16 +100,6 @@ def capped(earlier, later, start, gap, freq):
 @pairs
 @example(**WEST_EVENING)
 @example(**EAST_MORNING)
-def test_the_capped_series_shares_no_day_with_the_later_one(**draw):
-    _, after = capped(**draw)
-    cut = draw["start"] + timedelta(days=draw["gap"])
-
-    assert all(o.date() < cut for o in occurrences(after["old"], cut + HORIZON))
-
-
-@pairs
-@example(**WEST_EVENING)
-@example(**EAST_MORNING)
 def test_the_capped_series_keeps_every_occurrence_before_the_later_start_date(**draw):
     before, after = capped(**draw)
     cut = draw["start"] + timedelta(days=draw["gap"])

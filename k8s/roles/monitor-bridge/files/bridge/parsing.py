@@ -28,14 +28,13 @@ autofix.py carried a byte-identical copy — bridge/common.py is the module both
 autofix.py import it from now. Its header states the same rule this one does, checked against
 both files' test suites rather than just this one's.
 
-ENFORCED by tests/services/monitor_bridge/test_monitor_bridge_modules.py, which re-derives the patched
+ENFORCED by tests/services/monitor_bridge/test_bridge_patch_boundary.py, which re-derives the patched
 set from the test sources on every run. Deriving it is the point: the first census here
 was a grep for one spelling of `setattr`, and it silently missed both the line-wrapped
 form and every `check.X = ...` assignment.
 
-`FETCH_BODY_MAX` lives here rather than in check.py because `describe_fetch_failure`
-reads it; check.py imports it back for its three other uses. It is not patched, so the
-import is safe under the rule above.
+`FETCH_BODY_MAX` caps the error text `bridge/net.py` and `checks/r2.py` quote in a message. It
+is not patched, so their import is safe under the rule above.
 """
 
 import urllib.parse
@@ -70,7 +69,7 @@ def endpoint_label(url: str) -> str:
     return netloc.rsplit("@", 1)[-1] or "unknown host"
 
 
-def describe_fetch_failure(url: str, exc: object, body: str = "") -> str:
+def describe_fetch_failure(url: str, exc: object) -> str:
     """Compose the message an unreachable or erroring HTTP source should page with.
 
     `_evaluate` otherwise renders a bare `str(exc)`, which for the common failures is close
@@ -78,12 +77,5 @@ def describe_fetch_failure(url: str, exc: object, body: str = "") -> str:
     endpoint nor the service. The 2026-08-02 B2 transaction-cap outage paged for 13h as
     `backup check error: timed out` — indistinguishable from a Kopia hiccup, while the real
     cause ("Transaction cap exceeded") sat in Kopia's own log.
-
-    Where the server did answer, its error body carries that cause, and urllib's HTTPError
-    discards it unless read explicitly — so the body is the most valuable part when present.
     """
-    where = endpoint_label(url)
-    detail = " ".join((body or "").split())
-    if detail:
-        return "%s: %s: %s" % (where, exc, detail[:FETCH_BODY_MAX])
-    return "%s: %s" % (where, exc)
+    return "%s: %s" % (endpoint_label(url), exc)

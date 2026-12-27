@@ -24,61 +24,42 @@ import pytest
 
 from _autodeploy import _denylist, _roles
 
-# Channel tags are mutable: a bump against them can only be a digest, never a version.
+# A channel tag holds no digit, so a bump against it can only be a digest, never a version.
 _PIN = re.compile(
-    r"^\s*\w+_image:\s*[\"']?[^:\"'\s]+:(?:stable|latest|main|edge|nightly|develop)@sha256:[0-9a-f]{64}",
+    r"^\s*\w+_image:\s*[\"']?[^:\"'\s]+:[a-z-]+@sha256:[0-9a-f]{64}",
     re.MULTILINE,
 )
 
-# The expensive subset: a torrent client mid-transfer. Named, not derived: what a regression costs
-# is a judgement no file states.
-_EXPENSIVE = frozenset({"qbittorrent"})
-
-_CENSUS_FLOOR = 3
+# Named, not derived: what a regression costs is a judgement no file states.
+_ACCEPTED = frozenset({"freshrss", "littlelink", "texbrain"})
+_FENCED = frozenset({"dri-device-plugin", "karakeep"})
 
 
-def _pinned_roles() -> set[str]:
-    """Every k8s role whose defaults carry a channel-tag-plus-digest `_image:` pin."""
-    found = set()
-    for role in _roles():
-        defaults = role / "defaults/main.yml"
-        if defaults.is_file() and _PIN.search(defaults.read_text()):
-            found.add(role.name)
-    return found
+@pytest.mark.parametrize(
+    ("line", "is_channel"),
+    [
+        ("qbittorrent_k8s_image: lscr.io/qbittorrent:latest@sha256:", True),
+        ("karakeep_k8s_image: ghcr.io/karakeep-app/karakeep:release@sha256:", True),
+        ("  sonarr_k8s_image: lscr.io/sonarr:4.0.15@sha256:", False),
+        ("  sonarr_k8s_image: lscr.io/sonarr:latest\n#", False),
+    ],
+    ids=["latest", "release", "version-tag", "no-digest"],
+)
+def test_a_channel_pin_is_read_as_one(line: str, is_channel: bool) -> None:
+    assert bool(_PIN.search(line + "b" * 64)) is is_channel
 
 
-def test_the_census_still_finds_the_pins_it_is_about():
-    """Non-vacuity: the shape is still present in the roles' defaults."""
-    pinned = _pinned_roles()
-    assert len(pinned) >= _CENSUS_FLOOR, sorted(pinned)
-
-
-def test_a_channel_pin_is_read_as_one():
-    """The must-fire half, on the qbittorrent pin shape the fence exists for."""
-    assert _PIN.search(
-        "qbittorrent_k8s_image: lscr.io/linuxserver/qbittorrent:latest@sha256:"
-        + "b" * 64
-    )
-
-
-def test_a_version_pin_is_not_read_as_a_channel_pin():
-    """The must-not-fire half: this guard is about pins with NO version in them."""
-    assert not _PIN.search(
-        "  sonarr_k8s_image: lscr.io/sonarr:4.0.15@sha256:" + "a" * 64
-    )
-    assert not _PIN.search("  sonarr_k8s_image: lscr.io/sonarr:latest\n")
-
-
-@pytest.mark.parametrize("role", sorted(_EXPENSIVE))
-def test_an_expensive_channel_pin_is_denied_auto_deploy(role):
-    """Promote one of these while its pin is unreadable and this fails.
-
-    A digest bump on an auto-deployable role merges and deploys itself, so for these the
-    first sign of a downgrade would be the service behaving like an older release. Either keep
-    the role denylisted, or pin a version tag a diff can be read against, which takes the
-    role out of the census.
-    """
-    assert role not in _pinned_roles() or role in _denylist(), (
-        f"{role} carries a `:<channel>@sha256:` pin, whose bumps automerge with no version in "
-        "the diff, and is no longer denied auto-deploy — see the DECIDED marker in this file"
+def test_every_channel_pin_is_fenced_or_accepted_by_name() -> None:
+    """A new channel pin, or a fenced role that turns auto-deployable, needs the judgement above."""
+    pinned = {
+        role.name
+        for role in _roles()
+        if (defaults := role / "defaults/main.yml").is_file()
+        and _PIN.search(defaults.read_text())
+    }
+    denied = _denylist()
+    assert (pinned - denied, pinned & denied) == (_ACCEPTED, _FENCED), (
+        "a `:<channel>@sha256:` pin's bumps automerge on an auto-deployable role with no version "
+        "in the diff: deny the role, pin a version tag, or accept it here by name; see the "
+        "DECIDED marker in this file"
     )

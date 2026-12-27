@@ -12,6 +12,7 @@ import pytest
 from _promote_fakes import CONTEXT, NOW, World, bundle_files
 from hypothesis import given
 from hypothesis import strategies as st
+from test_promote_decide_verification import Clock
 
 from deploy_tools import promote
 from deploy_tools.promote_lib import serial
@@ -24,19 +25,6 @@ RED = [{"name": CONTEXT, "status": "completed", "conclusion": "failure"}]
 def files(**footprints: str) -> dict[str, bytes]:
     body = {n: {"own": v, "footprint": v} for n, v in footprints.items()}
     return bundle_files(body | {"_unclassified": {"own": "u", "footprint": "u"}})
-
-
-class Clock:
-    def __init__(self, on_sleep=lambda now: None) -> None:
-        self.now = 0.0
-        self.on_sleep = on_sleep
-
-    def __call__(self) -> float:
-        return self.now
-
-    def sleep(self, seconds: float) -> None:
-        self.now += seconds
-        self.on_sleep(self.now)
 
 
 class Master:
@@ -135,21 +123,6 @@ def test_what_merged_around_a_serial_commit_deploys_before_and_after_it(master):
     assert promoted == [commits[1], commits[2], commits[4]]
 
 
-def test_a_serial_commit_does_not_wait_behind_one_that_changes_no_tag(master):
-    script = master.world.commit_files("tool", {"scripts/a.py": "x"})
-    rotation = master.serial()
-    master.publish(script, app="0")
-    master.publish(rotation)
-    assert master.decide().target == rotation
-
-
-def test_a_change_to_no_tag_deploys_while_the_serial_commit_has_no_bundle(master):
-    script = master.world.commit_files("tool", {"scripts/a.py": "x"})
-    master.serial()
-    master.publish(script, app="0")
-    assert master.decide().target == script
-
-
 def test_a_serial_commit_waits_for_the_bundle_of_the_one_before_it(master, capsys):
     before, rotation = master.ordinary(), master.serial()
     master.publish(rotation)
@@ -166,26 +139,6 @@ def test_a_commit_that_never_gets_a_bundle_stops_the_wait_at_its_limit(master, c
     assert master.decide(clock).target == rotation
     assert clock.now == serial.ISOLATE_WAIT_S
     assert f"{rotation} deploys with {before}" in capsys.readouterr().err
-
-
-def test_a_red_commit_before_a_serial_one_is_not_waited_for(master, capsys):
-    before, rotation = master.ordinary(), master.serial()
-    master.publish(before, check_runs=RED)
-    master.publish(rotation)
-    clock = Clock()
-    assert master.decide(clock).target == rotation
-    assert clock.now == 0
-    assert f"{rotation} deploys with {before}" in capsys.readouterr().err
-
-
-def test_a_document_before_a_serial_commit_is_not_waited_for(master, capsys):
-    master.world.commit_files("docs", {"docs/a.md": "x"})
-    rotation = master.serial()
-    master.publish(rotation)
-    clock = Clock()
-    assert master.decide(clock).target == rotation
-    assert clock.now == 0
-    assert "deploys with" not in capsys.readouterr().err
 
 
 def test_a_red_serial_commit_deploys_with_the_fewest_commits_that_follow_it(master):

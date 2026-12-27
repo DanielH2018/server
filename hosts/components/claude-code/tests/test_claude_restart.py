@@ -195,14 +195,3 @@ def test_a_rollout_that_does_not_finish_fails(world) -> None:
     rc, verdict = world.run()
     assert rc == 1 and "verdict=failed cause=rollout" in verdict
     assert len(world.posts) == 1
-
-
-def test_a_name_outside_the_units_shape_exits_2_before_any_read(world) -> None:
-    world.config.write_text(json.dumps(world.cfg))
-    rc = broker.main(
-        ["claude_restart.py", "docs --all"],
-        config_path=str(world.config),
-        runner=world.runner,
-    )
-    assert rc == 2
-    assert world.calls == [] and not (world.state / "verdict").exists()

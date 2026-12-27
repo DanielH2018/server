@@ -13,9 +13,13 @@ description: daniel-pi5's homelab host package
 # DECIDED: no `k3s-gates`, and no entry in `NODES` in hosts/lib/k3s_gates.py (2026-12-25). A Pi
 # that is down would hold back every k3s upgrade. The operator upgrades its k3s after each bump,
 # and K3sNodeVersionSkew reports a node left behind.
-components: [reconcile, updater-poll, secrets-unit, sops, check-lib, unattended-upgrades, sshd, host-tuning, host-hardening, rsyslog-filter, integrity-scans, host-maintenance, ssh-firewall, k3s-agent, k3s-apparmor, pi-node-exporter, sd-card-health]
+components: [reconcile, host-lib, updater-poll, secrets-unit, sops, check-lib, unattended-upgrades, sshd, host-tuning, host-hardening, rsyslog-filter, integrity-scans, host-maintenance, ssh-firewall, k3s-agent, k3s-apparmor, pi-node-exporter, sd-card-health]
 units:
   k3s-agent.service: {policy: windowed}
+  # The drop-in acts at boot, and an install must not step a running clock.
+  chrony.service: {policy: manual}
+files:
+  - {src: units/chrony-dropin.conf, dst: /usr/lib/systemd/system/chrony.service.d/50-homelab.conf}
 credentials:
   - healthchecks_ping_key
 maintainer_scripts: [preinst, postinst, prerm]

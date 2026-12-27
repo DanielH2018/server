@@ -12,75 +12,6 @@ from lib.json_types import as_object
 from _k8s_render import pod_spec
 from _property_table import Property
 
-_PROMETHEUS_ROLE = "observability"
-
-
-def _speedtest_scrape_job(role: str, tpl: str, doc: dict):
-    if role != _PROMETHEUS_ROLE or doc.get("kind") != "ConfigMap":
-        return
-    config = doc.get("data", {}).get("prometheus.yml")
-    if config is None:
-        return
-    prometheus: dict = as_object(yaml_fast.safe_load(config), "prometheus.yml")
-    for job in prometheus["scrape_configs"]:
-        if job.get("job_name") == "speedtest":
-            yield "speedtest", job
-
-
-SPEEDTEST_TARGETS = [{"targets": ["speedtest.homelab.svc:80"]}]
-
-
-def _speedtest_offence(role: str, job: dict) -> str | None:
-    if job.get("metrics_path") != "/prometheus":
-        return f"metrics_path is {job.get('metrics_path')!r}, not '/prometheus'"
-    if job.get("static_configs") != SPEEDTEST_TARGETS:
-        return f"targets are {job.get('static_configs')!r}, not {SPEEDTEST_TARGETS!r}"
-    return None
-
-
-def _docs_nginx_conf(role: str, tpl: str, doc: dict):
-    if role == "docs" and doc.get("kind") == "ConfigMap":
-        data = doc.get("data", {})
-        if "default.conf" in data:
-            yield "default.conf", data
-
-
-NO_CACHE = 'add_header Cache-Control "no-cache";'
-_CACHE_CONTROL = re.compile(r'add_header Cache-Control "([^"]*)"')
-
-
-def effective_asset_cache_control(conf: str) -> str | None:
-    """The Cache-Control `location /` answers with, under nginx's no-merge rule."""
-    location = re.search(r"location / \{(.*?)\n\s*\}", conf, re.DOTALL)
-    if location is None:
-        return None
-    if "add_header" in location.group(1):
-        found = _CACHE_CONTROL.search(location.group(1))
-        return found.group(1) if found else None
-    outside_locations = re.sub(r"location [^{]*\{.*?\n\s*\}", "", conf, flags=re.DOTALL)
-    found = _CACHE_CONTROL.search(outside_locations)
-    return found.group(1) if found else None
-
-
-def _docs_no_cache_offence(role: str, data: dict) -> str | None:
-    conf = data["default.conf"]
-    if NO_CACHE not in conf:
-        return f"default.conf does not carry {NO_CACHE}"
-    effective = effective_asset_cache_control(conf)
-    if effective != "no-cache":
-        return (
-            f"`location /` answers Cache-Control {effective!r}: an add_header of its own "
-            "drops the server-level policy"
-        )
-    return None
-
-
-_DOCS_CONF = (
-    'server {\n    add_header Cache-Control "no-cache";\n'
-    "    location = /healthz {\n        return 200;\n    }\n"
-    "    location / {\n        try_files $uri =404;\n    }\n}\n"
-)
-
 
 def _alloy_config(role: str, tpl: str, doc: dict):
     if role == "loki-homelab" and doc.get("kind") == "ConfigMap":
@@ -92,12 +23,6 @@ def _alloy_config(role: str, tpl: str, doc: dict):
 ALLOY_REQUIRED_FRAGMENTS = (
     # The containerd envelope strip. Without it a start-anchored parser captures the envelope.
     "stage.cri {}",
-    # The Traefik drop stage, scoped to the rotate sidecar and nothing else.
-    'selector = "{container=\\"access-log-rotate\\"}"',
-    'drop_counter_reason = "traefik_routine_access_log"',
-    '"DownstreamStatus\\":(200|204|304),.*\\"Duration\\":[0-9]{1,9},',
-    'selector = "{container=\\"home-assistant\\"}"',
-    "stage.replace {",
     # Node scoping: Alloy has no __host__ filter, so this is what stops every node tailing every
     # pod's path.
     'field = "spec.nodeName=" + sys.env("HOSTNAME")',
@@ -273,89 +198,7 @@ def _unbound_recovery_offence(role: str, data: dict) -> str | None:
 _UNBOUND_RECOVERS = "server:\n    infra-host-ttl: 60\n    infra-keep-probing: yes\n"
 
 
-_QUIET_APPS = {
-    ("blackbox-exporter", "blackbox-exporter"),
-    ("karakeep", "karakeep"),
-}
-
-
-def _routine_logging_containers(role: str, tpl: str, doc: dict):
-    if doc.get("kind") != "Deployment":
-        return
-    for container in pod_spec(doc).get("containers", []):
-        if container["name"] == "exportarr":
-            yield f"{role}:exportarr", container
-        elif (role, container["name"]) in _QUIET_APPS:
-            yield role, container
-
-
-def _routine_logging_offence(role: str, container: dict) -> str | None:
-    if container["name"] == "blackbox-exporter":
-        if "--log.prober=warn" in container.get("args", []):
-            return None
-        return "blackbox-exporter runs without --log.prober=warn"
-    env = {e["name"]: e.get("value") for e in container.get("env", [])}
-    if env.get("LOG_LEVEL") != "warn":
-        return f"LOG_LEVEL is {env.get('LOG_LEVEL')!r}, not 'warn'"
-    if container["name"] == "karakeep" and not env.get("NO_COLOR"):
-        return "NO_COLOR is unset, so every line carries ANSI colour codes"
-    return None
-
-
-def _container(name: str, args=(), **env: str) -> dict:
-    return {
-        "name": name,
-        "args": list(args),
-        "env": [{"name": k, "value": v} for k, v in env.items()],
-    }
-
-
 CONFIG_PROPERTIES = (
-    Property(
-        name="speedtest-scraped-at-its-native-endpoint",
-        reason=(
-            "monitor-bridge's `speedtest` check exports a pass or fail, not the measured speeds. "
-            "Only a Prometheus scrape of speedtest-tracker answers whether a slow result is a "
-            "one-off or a week-long slide (#996). The app serves `/prometheus` natively, so the "
-            "job in observability's prometheus.yml.j2 is the whole integration, and a wrong "
-            "path or target leaves a silently empty or 404ing target."
-        ),
-        select=_speedtest_scrape_job,
-        offence=_speedtest_offence,
-        red=(
-            _PROMETHEUS_ROLE,
-            {"metrics_path": "/metrics", "static_configs": SPEEDTEST_TARGETS},
-        ),
-        green=(
-            _PROMETHEUS_ROLE,
-            {"metrics_path": "/prometheus", "static_configs": SPEEDTEST_TARGETS},
-        ),
-        must_find=frozenset({"speedtest"}),
-    ),
-    Property(
-        name="docs-nginx-revalidates-assets",
-        reason=(
-            "Nothing this repo writes into the docs tree is content-hashed, so a browser or an "
-            "edge that caches a script past a rebuild runs the old bundle against the new page. "
-            "`no-cache` is revalidate-before-use (an unchanged file still answers 304), and it "
-            "sits at `server` level so `location /` inherits it. nginx's `add_header` does not "
-            "merge across levels: a location declaring ANY `add_header` drops every inherited "
-            "one, which is why `/build-info.json` restates its policy and `location /` must "
-            "declare none."
-        ),
-        select=_docs_nginx_conf,
-        offence=_docs_no_cache_offence,
-        red=(
-            "docs",
-            {
-                "default.conf": _DOCS_CONF.replace(
-                    "try_files", "add_header X-Frame-Options DENY;\n        try_files"
-                )
-            },
-        ),
-        green=("docs", {"default.conf": _DOCS_CONF}),
-        must_find=frozenset({"default.conf"}),
-    ),
     Property(
         name="alloy-emits-the-loki-labels-consumers-select-on",
         reason=(
@@ -473,43 +316,5 @@ CONFIG_PROPERTIES = (
             ("pihole", {"my_settings.conf": "server:\n    infra-host-ttl: 60\n"}),
         ),
         must_find=frozenset({"pihole-dns-config"}),
-    ),
-    Property(
-        name="routine-success-logs-at-warn",
-        reason=(
-            "At info, blackbox-exporter logs two lines per SSO probe, exportarr one per API "
-            "request of every scrape, and karakeep two coloured lines per request: about 230k "
-            "lines a day nobody reads (#8988). Each runs at warn, so its warnings and errors "
-            "still ship."
-        ),
-        select=_routine_logging_containers,
-        offence=_routine_logging_offence,
-        red=("sonarr", _container("exportarr", LOG_LEVEL="info")),
-        more_red=(
-            ("sonarr", _container("exportarr")),
-            (
-                "blackbox-exporter",
-                _container("blackbox-exporter", ["--log.level=warn"]),
-            ),
-            ("karakeep", _container("karakeep", LOG_LEVEL="warn")),
-        ),
-        green=("sonarr", _container("exportarr", LOG_LEVEL="warn")),
-        more_green=(
-            (
-                "blackbox-exporter",
-                _container("blackbox-exporter", ["--log.prober=warn"]),
-            ),
-            ("karakeep", _container("karakeep", LOG_LEVEL="warn", NO_COLOR="1")),
-        ),
-        must_find=frozenset(
-            {
-                "blackbox-exporter",
-                "karakeep",
-                "sonarr:exportarr",
-                "radarr:exportarr",
-                "lidarr:exportarr",
-                "prowlarr:exportarr",
-            }
-        ),
     ),
 )

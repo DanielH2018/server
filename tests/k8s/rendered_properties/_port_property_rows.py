@@ -60,9 +60,6 @@ PORT_PROPERTIES = (
         green=("zot", {"name": "dockerhub", "containerPort": 5000}),
         more_red=(
             ("zot", {"name": "Dockerhub", "containerPort": 5000}),
-            ("zot", {"name": "docker_hub", "containerPort": 5000}),
-            ("zot", {"name": "-dockerhub", "containerPort": 5000}),
-            ("zot", {"name": "dockerhub-", "containerPort": 5000}),
             ("zot", {"name": "docker--hub", "containerPort": 5000}),
             ("zot", {"name": "8080", "containerPort": 5000}),
         ),

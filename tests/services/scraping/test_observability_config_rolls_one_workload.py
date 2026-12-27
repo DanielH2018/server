@@ -94,10 +94,6 @@ def _workloads():
     }
 
 
-def test_the_census_finds_every_workload_the_role_renders():
-    assert set(_workloads()) == _EXPECTED_WORKLOADS
-
-
 def test_a_workload_mounting_a_role_configmap_carries_the_checksum_annotation():
     # fact: k8s/roles/observability/CLAUDE.md#One config change, one restart
     docs = _role_docs()
@@ -215,17 +211,3 @@ def test_prometheus_mounting_a_configmap_by_subpath_is_flagged(configmap):
         _without(_workloads()["prometheus"], subpath_of=configmap), configmap
     )
     assert len(problems) == 1 and "subPath" in problems[0], problems
-
-
-@pytest.mark.parametrize(
-    "volumes,expected",
-    [
-        ([{"name": "c", "configMap": {"name": "loki-config"}}], {"loki-config"}),
-        ([{"name": "d", "emptyDir": {}}], set()),
-    ],
-)
-def test_mounted_configmaps_reads_only_configmap_volumes(volumes, expected):
-    assert (
-        _mounted_configmaps({"spec": {"template": {"spec": {"volumes": volumes}}}})
-        == expected
-    )

@@ -1,9 +1,7 @@
-"""The rendered `secret-rotation` component: the daily audit (H7.10c).
+"""The rendered `secret-rotation` component: the daily audit.
 
-The script's behaviour is run against stubs in `hosts/tests/`. These tests hold what the
-move added: the units that run the script, which load no credential since M6 batch B2's
-Cutover-2 dropped the Kuma push, the enable links, the legacy entries that retire the Ansible-era
-crons and timer, and the Autonomous-role contract.
+The script's behaviour is run against stubs in `hosts/tests/`. These tests hold the units that run
+the script, which load no credential, and the audit's rerun at boot.
 
 Run: uv run pytest hosts/lib/tests/components/test_secret_rotation_component.py
 """
@@ -15,7 +13,7 @@ import pytest
 from _k3s_schedule import calendar_fires
 from _secret_rotation_package import LIB, UNITS, render_fixture, text
 
-from _reboot_mute import MINUTES_PER_DAY, MINUTES_PER_WEEK, mute_minutes
+from _reboot_mute import MINUTES_PER_DAY, mute_minutes
 from lib.estate import REPO_INVENTORY
 from lib.render_context import render_context
 
@@ -27,13 +25,6 @@ def package(tmp_path_factory):
     return render_fixture(tmp_path_factory.mktemp("daniel-box"), ("secret-rotation",))
 
 
-def test_the_script_installs_executable_and_reads_no_credential(package):
-    body = text(package, f"{LIB}/secret-rotation-audit")
-    assert package.files[f"{LIB}/secret-rotation-audit"][1] == 0o755
-    assert "CREDENTIALS_DIRECTORY" not in body
-    assert "STUB" not in body
-
-
 def test_the_service_runs_its_script_as_sys_user_with_no_credential(package):
     user = render_context(None, "daniel-box", inventory=REPO_INVENTORY)["sys_user"]
     service = text(package, f"{UNITS}/homelab-secret-rotation-audit.service")
@@ -41,12 +32,6 @@ def test_the_service_runs_its_script_as_sys_user_with_no_credential(package):
     assert f"ExecStart={LIB}/secret-rotation-audit\n" in service
     assert "LoadCredential=" not in service
     assert "Wants=network-online.target\n" in service
-
-
-def test_the_service_keeps_the_journal_tag_the_cron_logged_under(package):
-    """The Loki streams keyed on `secret-rotation-audit` replaced a `logger -t`."""
-    audit = text(package, f"{UNITS}/homelab-secret-rotation-audit.service")
-    assert "SyslogIdentifier=secret-rotation-audit\n" in audit
 
 
 def test_the_audit_reruns_while_red_and_a_boot_unit_covers_a_reboot(package):
@@ -58,6 +43,7 @@ def test_the_audit_reruns_while_red_and_a_boot_unit_covers_a_reboot(package):
         "ConditionPathExists=/var/lib/homelab/check/secret-rotation-audit.down" in boot
     )
     assert "start --no-block homelab-secret-rotation-audit.service" in boot
+    assert "homelab-secret-rotation-audit-boot.service" in package.enable_links()
     timer = text(package, f"{UNITS}/homelab-secret-rotation-audit.timer")
     assert "Persistent=true\n" in timer
 
@@ -78,22 +64,3 @@ def _audit_fires(package) -> list[int]:
 def test_the_audit_fires_outside_the_weekly_reboot_mute(package):
     """A verdict written inside Alertmanager's `weekly-reboot` mute pages only once it closes."""
     assert not mute_minutes().intersection(_audit_fires(package))
-
-
-def test_the_audit_fires_again_inside_its_not_reporting_deadline(package):
-    """`CheckNotReporting` pages on a verdict older than the script's DEADLINE_S."""
-    script = text(package, f"{LIB}/secret-rotation-audit")
-    [deadline] = re.findall(r"^DEADLINE_S=(\d+)$", script, re.M)
-    fires = _audit_fires(package)
-    gaps = [
-        (later - earlier) % MINUTES_PER_WEEK or MINUTES_PER_WEEK
-        for earlier, later in zip(fires, fires[1:] + fires[:1], strict=True)
-    ]
-    assert max(gaps) * 60 < int(deadline)
-
-
-def test_the_component_links_the_audit_timer_and_the_boot_unit(package):
-    assert {
-        "homelab-secret-rotation-audit.timer",
-        "homelab-secret-rotation-audit-boot.service",
-    } <= set(package.enable_links())

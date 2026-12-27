@@ -140,8 +140,7 @@ old password still works. The operator-only steps are in
 **The hashing settings appear twice, and neither one verifies an existing password.** Authelia reads
 the algorithm from the stored digest. `authentication_backend.file.password` in
 `templates/config/configuration.yml.j2` applies only to digests Authelia creates, and the rotation
-steps pass their own flags. `tests/services/authelia/test_authelia_argon2_parameters_agree.py` holds
-the two equal.
+steps pass their own flags. The two must stay equal, and no test compares them.
 
 **Keep that block in the nested form, with `variant: argon2id`.** The old flat form reads `memory` in
 a unit 1024 times larger, passes validation, and no sign-in shows it.

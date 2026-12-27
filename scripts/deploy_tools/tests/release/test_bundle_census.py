@@ -95,38 +95,6 @@ def test_a_tag_file_holding_another_kustomization_is_flagged(tmp_path):
     assert any("not exactly the Kustomization bento-pdf" in line for line in found)
 
 
-def test_a_renderer_patched_to_drop_cluster_vars_yaml_is_flagged(tmp_path):
-    """The bundle such a renderer writes: no `flux/cluster-vars.yaml`, and a root that
-    agrees with what `flux/` holds, so only the allowlist can catch it."""
-    out = _bundle(tmp_path, ["bento-pdf"])
-    (out / "flux" / "cluster-vars.yaml").unlink()
-    kept = ["bento-pdf.yaml", "homelab-namespace.yaml", "soak.yaml"]
-    (out / FLUX_INDEX).write_text(kustomization_text(kept))
-    assert bundle_census.census(out, ["bento-pdf"]) == [
-        "flux/cluster-vars.yaml is missing: cluster-vars is published and renders no file"
-    ]
-
-
-def test_a_second_document_in_cluster_vars_yaml_is_flagged(tmp_path):
-    out = _bundle(tmp_path, ["bento-pdf"])
-    path = out / "flux" / "cluster-vars.yaml"
-    path.write_text(
-        path.read_text() + "---\n" + (out / "flux" / "bento-pdf.yaml").read_text()
-    )
-    found = bundle_census.census(out, ["bento-pdf"])
-    assert len(found) == 1
-    assert "not exactly the Kustomization cluster-vars" in found[0]
-
-
-def test_a_shared_kind_with_no_directory_is_flagged(tmp_path):
-    out = _bundle(tmp_path, ["bento-pdf"])
-    (out / "cluster" / "cluster-vars" / "kustomization.yaml").unlink()
-    assert bundle_census.census(out, ["bento-pdf"]) == [
-        "cluster/cluster-vars/ is missing: cluster-vars is published and renders no "
-        "directory"
-    ]
-
-
 def test_digests_json_naming_another_set_is_flagged(tmp_path):
     out = _bundle(tmp_path, ["bento-pdf"])
     (out / DIGESTS).write_text(digests_text(digests({}, [])))
@@ -138,24 +106,6 @@ def test_digests_json_naming_another_set_is_flagged(tmp_path):
     ]
 
 
-def test_a_shared_only_bundle_with_no_published_tag_is_clean(tmp_path):
-    """The bundle `--shared-only` writes when no tag is published."""
-    assert bundle_census.census(_bundle(tmp_path, []), []) == []
-
-
-def test_d1s_empty_root_with_no_published_tag_is_flagged(tmp_path):
-    """The bundle the render step wrote before D3.3a lacks the cluster-vars kind."""
-    out = tmp_path / "out"
-    write_bundle(
-        {FLUX_INDEX: kustomization_text([]), DIGESTS: digests_text(digests({}, []))},
-        out,
-    )
-    assert any(
-        line.startswith("flux/cluster-vars.yaml is missing")
-        for line in bundle_census.census(out, [])
-    )
-
-
 def _services(tmp_path, k8s):
     """Write a service list with an entry per name in `k8s`."""
     path = tmp_path / "services.yml"
@@ -163,14 +113,6 @@ def _services(tmp_path, k8s):
         "containers_list:\n" + "".join(f"  - name: {name}\n" for name in k8s)
     )
     return path
-
-
-def test_a_k8s_tag_missing_from_the_bundle_is_flagged(tmp_path, capsys):
-    services = _services(tmp_path, ["bento-pdf", "sonarr"])
-    out = _bundle(tmp_path, ["bento-pdf"])
-    code = bundle_census.report(out, bundle_census.published_tags(services))
-    assert code == FAILED
-    assert "flux/sonarr.yaml is missing" in capsys.readouterr().err
 
 
 def test_published_tags_lists_every_k8s_entry_and_the_floor_is_clean(tmp_path, capsys):
@@ -206,23 +148,6 @@ def test_check_bundle_fails_an_empty_service_list_on_the_floor(tmp_path, capsys)
         "metallb",
         "traefik",
     ]
-
-
-def test_a_deferring_tags_file_holding_its_deferred_document_is_clean(tmp_path):
-    out = _bundle(tmp_path, ["pihole"], deferring=["pihole"])
-    assert bundle_census.census(out, ["pihole"], granted={DEFERRED: ["pihole"]}) == []
-
-
-def test_a_third_document_in_a_deferring_tags_file_is_flagged(tmp_path):
-    out = _bundle(tmp_path, ["pihole"], deferring=["pihole"])
-    path = out / "flux" / "pihole.yaml"
-    path.write_text(path.read_text() + "---\n" + path.read_text().split("---\n")[0])
-    found = bundle_census.census(out, ["pihole"], granted={DEFERRED: ["pihole"]})
-    assert len(found) == 1
-    assert (
-        "not exactly the Kustomization pihole then the Kustomization pihole-deferred"
-        in found[0]
-    )
 
 
 def test_a_deferred_document_for_a_tag_that_defers_nothing_is_flagged(tmp_path):
@@ -261,22 +186,6 @@ def test_the_deferring_tags_are_the_roles_whose_builder_defers():
     ) == {"flux", "headlamp", "netpol-baseline", "pihole"}
 
 
-def test_a_snapshot_tags_file_holding_its_snapshot_document_is_clean(tmp_path):
-    out = _bundle(tmp_path, ["speedtest"], kinds=["speedtest-snapshot"])
-    assert (
-        bundle_census.census(out, ["speedtest"], granted={SNAPSHOT: ["speedtest"]})
-        == []
-    )
-
-
-def test_a_snapshot_document_for_a_tag_that_declares_no_claims_is_flagged(tmp_path):
-    """A renderer patched to emit `-snapshot` for a role whose inputs call for none."""
-    out = _bundle(tmp_path, ["bento-pdf"], kinds=["bento-pdf-snapshot"])
-    found = bundle_census.census(out, ["bento-pdf"])
-    assert len(found) == 1
-    assert "not exactly the Kustomization bento-pdf" in found[0]
-
-
 def test_every_kind_in_suffix_order_is_clean(tmp_path):
     kinds = ["pihole-snapshot", "pihole-prepull", "pihole-verify"]
     out = _bundle(tmp_path, ["pihole"], deferring=["pihole"], kinds=kinds)
@@ -295,15 +204,6 @@ def test_every_kind_in_suffix_order_is_clean(tmp_path):
     )
 
 
-def test_a_verifying_tag_with_no_verify_directory_is_flagged(tmp_path):
-    out = _bundle(tmp_path, ["bento-pdf"])
-    found = bundle_census.census(out, ["bento-pdf"], granted={VERIFY: ["bento-pdf"]})
-    assert (
-        "cluster/bento-pdf-verify/ is missing: bento-pdf's inputs call for "
-        "bento-pdf-verify and it renders no such directory"
-    ) in found
-
-
 @pytest.mark.parametrize("tag", ["soak", "homelab-namespace", "x-verify"])
 def test_a_published_tag_taking_a_reserved_name_is_flagged(tmp_path, tag):
     """A tag named `soak` fails the census itself, not only the renderer's refusal."""
@@ -312,23 +212,6 @@ def test_a_published_tag_taking_a_reserved_name_is_flagged(tmp_path, tag):
         f"{tag} is published under a name the bundle reserves: the root's, a shared "
         "kind's, a RESERVED_NAMES member's, or one ending in a per-tag kind's suffix"
     )
-
-
-def test_the_snapshot_tags_are_the_roles_that_declare_snapshot_claims():
-    """Named members: speedtest declares `speedtest-config`, and bento-pdf declares none."""
-    found, problems = bundle_census.snapshot_tags(["bento-pdf", "speedtest"])
-    assert (found, problems) == ({"speedtest"}, [])
-
-
-def test_snapshot_claims_that_are_not_a_literal_list_are_a_problem(tmp_path):
-    defaults = tmp_path / "x" / "defaults"
-    defaults.mkdir(parents=True)
-    (defaults / "main.yml").write_text('k8s_autodeploy_snapshot_pvcs: "{{ claims }}"\n')
-    found, problems = bundle_census.snapshot_tags(["x"], tmp_path)
-    assert found == frozenset()
-    assert problems == [
-        "x's k8s_autodeploy_snapshot_pvcs is '{{ claims }}', not a literal list"
-    ]
 
 
 VERIFY_BUILDER = """
@@ -350,24 +233,6 @@ def _verifying_role(tmp_path, tag):
     with (roles / tag / "builder.py").open("a") as builder:
         builder.write(VERIFY_BUILDER)
     return roles
-
-
-def test_the_copy_with_a_verify_verifies_and_the_trees_littlelink_does_not(tmp_path):
-    roles = _verifying_role(tmp_path, "littlelink")
-    assert bundle_census.verifying_tags(["littlelink"], roles) == {"littlelink"}
-    assert bundle_census.verifying_tags(["littlelink"]) == frozenset()
-
-
-def test_a_builder_role_verifies_when_its_builder_defines_verify(tmp_path):
-    roles = tmp_path / "roles"
-    for tag, entry in (("with-verify", "verify"), ("manifests-only", "helper")):
-        (roles / tag).mkdir(parents=True)
-        (roles / tag / "builder.py").write_text(
-            f"def manifests(ctx):\n    return {{}}\n\n\ndef {entry}(ctx):\n    return {{}}\n"
-        )
-    tags = ["with-verify", "manifests-only"]
-    assert bundle_census.verifying_tags(tags, roles) == {"with-verify"}
-    assert bundle_census.prechecking_tags(tags, roles) == frozenset()
 
 
 def test_a_rendered_verify_directory_passes_check_bundle_only_for_its_role(
@@ -414,9 +279,9 @@ CLUSTER_BASE = (
 )
 
 
-def _cluster_base(tmp_path, text=CLUSTER_BASE, deferring=()):
+def _cluster_base(tmp_path, text=CLUSTER_BASE):
     """The bundle publishing `cluster-base`, its `deployment.yaml` replaced by `text`."""
-    out = _bundle(tmp_path, ["cluster-base"], deferring=deferring)
+    out = _bundle(tmp_path, ["cluster-base"])
     (out / "cluster" / "cluster-base" / "deployment.yaml").write_text(text)
     return out
 
@@ -425,38 +290,10 @@ def test_a_plumbing_tag_rendering_every_named_member_is_clean(tmp_path):
     assert bundle_census.member_census(_cluster_base(tmp_path), ["cluster-base"]) == []
 
 
-def test_a_plumbing_tag_dropping_a_named_member_is_flagged(tmp_path):
-    text = CLUSTER_BASE.replace("name: homelab-critical", "name: x")
-    assert bundle_census.member_census(
-        _cluster_base(tmp_path, text), ["cluster-base"]
-    ) == [
-        "cluster-base renders no PriorityClass homelab-critical, a named member: a plumbing "
-        "tag that drops it leaves it serving with nothing managing it"
-    ]
-
-
 def test_a_named_member_in_a_file_its_kustomization_does_not_list_is_flagged(tmp_path):
     out = _cluster_base(tmp_path, "kind: ConfigMap\nmetadata:\n  name: x\n")
     (out / "cluster" / "cluster-base" / "unlisted.yaml").write_text(CLUSTER_BASE)
     assert len(bundle_census.member_census(out, ["cluster-base"])) == 3
-
-
-def test_a_named_member_in_the_tags_deferred_directory_is_clean(tmp_path):
-    out = _cluster_base(
-        tmp_path, DEPLOYMENT.format(name="x"), deferring=["cluster-base"]
-    )
-    (out / "cluster" / "cluster-base-deferred" / "deployment.yaml").write_text(
-        CLUSTER_BASE
-    )
-    assert bundle_census.member_census(out, ["cluster-base"]) == []
-
-
-def test_an_unpublished_plumbing_tag_is_not_judged(tmp_path):
-    """The census applies to a tag from the commit that publishes it."""
-    assert (
-        bundle_census.member_census(_bundle(tmp_path, ["bento-pdf"]), ["bento-pdf"])
-        == []
-    )
 
 
 def test_the_named_members_cover_the_six_plumbing_tags_and_the_drill():

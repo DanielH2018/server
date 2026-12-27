@@ -2,8 +2,7 @@
 # the unit and its enable.
 #
 # - The binary is homelab-tools' `node-exporter`, at /usr/lib/homelab/bin/node-exporter. The
-#   version is the cluster DaemonSet's, held equal by
-#   hosts/tests/pi/test_pi_node_exporter_host_unit.py.
+#   version is the cluster DaemonSet's: one Renovate group moves both pins.
 # - The unit ships at /usr/lib/systemd/system/node_exporter.service.
 # - The textfile directory is a tmpfiles.d line at root, group sys_user, mode 2775. The package
 #   is its only creator on the Pi, so the two-writer census finds one writer. The unit runs

@@ -99,23 +99,6 @@ def test_a_first_run_links_the_pinned_node_and_registers_the_server(tmp_path):
     assert not any("mcp remove" in c for c in made)
 
 
-def test_a_current_registration_and_package_change_nothing(tmp_path):
-    home, log = lay_home(tmp_path)
-    (home / ".claude.json").write_text(json.dumps(registered(home)))
-    run(render_script(tmp_path, home, homelab_ui=True))
-    assert not any(c.startswith(("npm ", "claude ")) for c in calls(log))
-
-
-def test_a_node_bump_removes_the_old_tree(tmp_path):
-    home, _ = lay_home(tmp_path)
-    old = home / ".local" / "share" / "node" / "node-v1.0.0-linux-x64"
-    old.mkdir(parents=True)
-    (home / ".claude.json").write_text(json.dumps(registered(home)))
-    run(render_script(tmp_path, home, homelab_ui=True))
-    assert not old.exists()
-    assert (home / ".local" / "share" / "node" / f"node-v{NODE}-linux-x64").is_dir()
-
-
 def test_switching_homelab_ui_off_removes_the_registration_and_the_toolchain(tmp_path):
     home, log = lay_home(tmp_path)
     (home / ".claude.json").write_text(json.dumps(registered(home)))

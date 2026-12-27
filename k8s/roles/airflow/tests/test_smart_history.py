@@ -6,7 +6,6 @@ replaced. `SCRUTINY` is what Scrutiny's own collector read from the same drives 
 and it filed those readings under 2026-12-25.
 """
 
-import copy
 import json
 from datetime import date, timedelta
 from pathlib import Path
@@ -97,31 +96,31 @@ def test_the_recorded_day_passes_the_check():
     assert sh.quality_problems(DAY, rows_on(DAY)) == []
 
 
-def test_a_missing_drive_fails_the_check():
-    rows = [row for row in rows_on(DAY) if row["wwn"] != CRUCIAL]
+@pytest.mark.parametrize(
+    ("change", "problems"),
+    [
+        pytest.param(
+            lambda row: None if row["wwn"] == CRUCIAL else row,
+            ["readings for 1 drives, not 2"],
+            id="a drive is missing",
+        ),
+        pytest.param(
+            lambda row: (
+                None
+                if (row["wwn"], row["attribute"]) == (HYNIX, "data_units_written")
+                else row
+            ),
+            [f"{HYNIX} has no data_units_written"],
+            id="an attribute is missing",
+        ),
+        pytest.param(
+            lambda row: row | {"value": 120.0} if row["attribute"] == "temp" else row,
+            [f"{CRUCIAL} read 120.0 C", f"{HYNIX} read 120.0 C"],
+            id="a temperature is out of bounds",
+        ),
+    ],
+)
+def test_a_lost_or_implausible_reading_fails_the_check(change, problems: list[str]):
+    rows = [changed for row in rows_on(DAY) if (changed := change(row))]
 
-    assert sh.quality_problems(DAY, rows) == [f"{DAY}: readings for 1 drives, not 2"]
-
-
-def test_a_missing_attribute_fails_the_check():
-    rows = [
-        row
-        for row in rows_on(DAY)
-        if (row["wwn"], row["attribute"]) != (HYNIX, "data_units_written")
-    ]
-
-    assert sh.quality_problems(DAY, rows) == [
-        f"{DAY}: {HYNIX} has no data_units_written"
-    ]
-
-
-def test_a_temperature_out_of_bounds_fails_the_check():
-    result = copy.deepcopy(RESULT)
-    for series in result:
-        if series["metric"]["attribute"] == "temp":
-            series["values"] = [[at, "120"] for at, _ in series["values"]]
-
-    assert sh.quality_problems(DAY, rows_on(DAY, result)) == [
-        f"{DAY}: {CRUCIAL} read 120.0 C",
-        f"{DAY}: {HYNIX} read 120.0 C",
-    ]
+    assert sh.quality_problems(DAY, rows) == [f"{DAY}: {p}" for p in problems]

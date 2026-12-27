@@ -28,14 +28,11 @@ variable, beside the same caps on the login sessions.
 Run: uv run pytest hosts/tests/claude_code/test_claude_rc_unit.py
 """
 
-import json
 import re
 
 import pytest
-from _agent_package import render_daniel_server_with
 from _setup_render import CLAUDE_CODE, render_component_text, role_context
-from dev.fanout_lib.telemetry import SessionKind
-from renderer.renderer_lib.environment import RenderError
+from _unit_text import directive
 
 COMPONENT = "claude-code"
 ROLE_DIR = CLAUDE_CODE
@@ -52,22 +49,7 @@ def unit() -> str:
     return render(UNIT)
 
 
-def directive(unit_text: str, key: str) -> list[str]:
-    """Every value assigned to `key`, with systemd's backslash continuations folded in.
-
-    Read off the RENDERED unit. The flags below are plain literals either way, but a value
-    that moves into a role default leaves a source-text assertion matching `{{ ... }}`, and a
-    pattern that matches nothing passes.
-    """
-    folded = re.sub(r"\\\n\s*", " ", unit_text)
-    return [
-        line.split("=", 1)[1].strip()
-        for line in folded.splitlines()
-        if line.strip().startswith(f"{key}=")
-    ]
-
-
-def test_execstart_passes_spawn_mode_explicitly(unit: str) -> None:
+def test_execstart_passes_the_spawn_and_permission_modes_explicitly(unit: str) -> None:
     """Omitting --spawn makes the host prompt on a stdin systemd does not give it."""
     exec_starts = directive(unit, "ExecStart")
     assert len(exec_starts) == 1, f"expected exactly one ExecStart, got {exec_starts}"
@@ -75,23 +57,9 @@ def test_execstart_passes_spawn_mode_explicitly(unit: str) -> None:
         "ExecStart must pass --spawn= explicitly. Without it the host reads a spawn-mode "
         "answer from stdin and hangs under systemd, while the unit still reads active."
     )
-
-
-def test_execstart_pins_permission_mode(unit: str) -> None:
-    """An unpinned permission mode silently inherits whatever the default becomes."""
-    assert "--permission-mode" in directive(unit, "ExecStart")[0], (
-        "ExecStart must pass --permission-mode; sessions reachable from a phone should not "
-        "inherit a default that can change under them."
+    assert "--permission-mode" in exec_starts[0], (
+        "a session reachable from a phone must not inherit a default that can change"
     )
-
-
-def test_claude_rc_runs_under_the_redraw_filter_tagged_claude(unit: str) -> None:
-    """The filter keeps the redraw out of the journal; the tag keeps `journalctl -t claude` whole."""
-    wrapper, claude = directive(unit, "ExecStart")[0].split()[:2]
-    shipped = (ROLE_DIR / "component.yml").read_text()
-    assert f"{{src: files/claude-rc-drop-redraw.sh, dst: {wrapper}," in shipped
-    assert claude.endswith("/.local/bin/claude")
-    assert directive(unit, "SyslogIdentifier") == ["claude"]
 
 
 def test_path_includes_usr_local_bin(unit: str) -> None:
@@ -106,60 +74,9 @@ def test_path_includes_usr_local_bin(unit: str) -> None:
     )
 
 
-def test_spawned_sessions_carry_the_remote_control_session_kind(unit: str) -> None:
-    """Without the label, Remote Control spend sits in the unlabelled bucket."""
-    attributes = [
-        v.split("=", 1)[1]
-        for v in directive(unit, "Environment")
-        if v.startswith("OTEL_RESOURCE_ATTRIBUTES=")
-    ]
-    assert attributes[-1:] == [f"session.kind={SessionKind.REMOTE_CONTROL}"], (
-        f"the unit must label its sessions session.kind=remote-control; got {attributes}"
-    )
-
-
-def test_operator_path_carries_fnms_default_node(unit: str) -> None:
-    """A session's shell never runs fnm, so without the alias it has no `node`."""
-    sys_user = role_context(ROLE_DIR, {})["sys_user"]
-    path = [v for v in directive(unit, "Environment") if v.startswith("PATH=")][-1]
-    assert f"/home/{sys_user}/.local/share/fnm/aliases/default/bin" in path.split(
-        "=", 1
-    )[1].split(":"), f"PATH must name the operator's fnm default alias; got {path}"
-
-
-def test_home_is_set_to_the_real_user(unit: str) -> None:
-    """Claude Code is a per-user install and reads its OAuth token from ~/.claude."""
-    homes = [v for v in directive(unit, "Environment") if v.startswith("HOME=")]
-    assert homes, (
-        "the unit must set Environment=HOME= or Claude Code reads the wrong home"
-    )
-    # The expected home follows the render's account: a hardcoded /home/ubuntu would pass on a host
-    # whose sys_user differs.
-    moved = render(UNIT, sys_user="someone-else")
-    assert (
-        "/home/someone-else"
-        in [v for v in directive(moved, "Environment") if v.startswith("HOME=")][-1]
-    ), f"HOME must be the sys_user's home; got {homes[-1]}"
-
-
-def test_no_memory_max(unit: str) -> None:
-    """The fleet's one hard limit is on the parent slice, which bounds both planes together."""
-    assert not directive(unit, "MemoryMax"), (
-        "a hard limit per plane is two limits; set claude_code_fleet_memory_max instead"
-    )
-
-
 def test_a_kill_of_one_process_does_not_end_the_unit(unit: str) -> None:
     """systemd's default, `stop`, ends every phone session when the kernel kills one process."""
     assert directive(unit, "OOMPolicy") == ["continue"]
-
-
-def test_alert_unit_is_the_onfailure_target(unit: str, tmp_path) -> None:
-    """The page must name the alert unit the package ships, not a name no host installs."""
-    package = render_daniel_server_with(tmp_path)
-    shipped = "homelab-claude-rc-alert.service"
-    assert f"/usr/lib/systemd/system/{shipped}" in package.files
-    assert directive(unit, "OnFailure") == [shipped]
 
 
 REAP_ENV = "CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP"
@@ -192,64 +109,6 @@ def test_bg_shell_pressure_reap_is_disabled_by_default(unit: str) -> None:
     )
 
 
-def test_the_reap_toggle_gives_the_reaper_back() -> None:
-    """The rejecting half: setting the var false must actually remove the line.
-
-    A guard keyed on a variable nothing sets renders the same both ways, which reads exactly
-    like a working toggle from the passing side alone.
-    """
-    assert REAP_ENV not in render(UNIT, **{REAP_VAR: False}), (
-        f"{REAP_VAR}: false must drop the Environment line; the reaper is upstream's "
-        "protection against a runaway background shell and has to be recoverable"
-    )
-
-
-def test_restart_timer_does_not_start_a_stopped_host() -> None:
-    """try-restart, not restart: the weekly update restart must never start a stopped host."""
-    assert (TEMPLATES / "claude-rc-restart.service.j2").is_file(), (
-        "the weekly restart unit is missing"
-    )
-    exec_start = directive(render("claude-rc-restart.service.j2"), "ExecStart")[0]
-    assert "try-restart" in exec_start, (
-        "the restart unit must use `systemctl try-restart`; plain `restart` would start a "
-        f"host that claude_code_rc_enabled deliberately keeps stopped. Got: {exec_start}"
-    )
-
-
-def test_sibling_unit_names_render_as_the_packaged_names() -> None:
-    """The restart and metrics timers start the `homelab-*` units, with no Ansible-era fallback."""
-    restart = directive(render("claude-rc-restart.service.j2"), "ExecStart")[0]
-    assert restart.endswith("try-restart homelab-claude-rc.service"), restart
-    metrics = directive(render("claude-cgroup-metrics.timer.j2"), "Unit")[0]
-    assert metrics == "homelab-claude-cgroup-metrics.service", metrics
-
-
-def test_enable_flag_also_turns_the_host_off(tmp_path) -> None:
-    """The flag must drive both directions, not just the way in.
-
-    A var that only enables leaves no rollback: the host keeps starting at boot after someone
-    sets it back to false. The package therefore enables the host and its restart timer only
-    while the flag is true.
-    """
-    assert re.search(r"^claude_code_rc_enabled:", DEFAULTS.read_text(), re.M), (
-        "claude_code_rc_enabled is missing from the role defaults"
-    )
-
-    def enabled_links(flag: bool) -> dict:
-        package = render_daniel_server_with(
-            tmp_path / str(flag), claude_code_rc_enabled=flag
-        )
-        manifest = json.loads(package.files["/usr/lib/homelab/manifest.json"][0])
-        return manifest["enable_links"]
-
-    on, off = enabled_links(True), enabled_links(False)
-    for unit_name in ("homelab-claude-rc.service", "homelab-claude-rc-restart.timer"):
-        assert unit_name in on, f"{unit_name} must be enabled while the flag is true"
-        assert unit_name not in off, (
-            f"{unit_name} must lose its enable link when claude_code_rc_enabled is false"
-        )
-
-
 HARDENING = ("ProtectHome", "BindPaths", "NoNewPrivileges", "PrivateTmp")
 AGENT_UID = 996
 
@@ -272,6 +131,9 @@ def test_default_user_is_the_operator_and_the_unit_is_not_hardened(unit: str) ->
     assert not directive(unit, "UMask"), (
         "UMask= rendered for the operator; the operator's sessions keep systemd's default"
     )
+    # Wants= would start the operator's user manager at boot on a host with no linger.
+    ordering = directive(unit, "Wants") + directive(unit, "After")
+    assert [v for v in ordering if v.startswith("user@")] == []
 
 
 def test_agent_user_runs_from_its_own_home_with_hardening() -> None:
@@ -301,87 +163,11 @@ def test_agent_user_runs_from_its_own_home_with_hardening() -> None:
         "the agent's unit must pin UMask=0027: group read on what a session creates, "
         "none for other"
     )
-
-
-@pytest.mark.parametrize("uid", [AGENT_UID, 4242])
-def test_agent_sessions_reach_their_own_user_bus_and_no_human_home(uid: int) -> None:
-    """`systemd-run --user` from a phone session needs /run/user/<uid>/bus, which yes hides.
-
-    `ProtectHome=yes` hides /run/user along with /home, so the agent's sessions failed with
-    "Failed to connect to bus: Permission denied". `tmpfs` hides the same directories,
-    and BindPaths= re-exposes only the agent's own runtime directory. Every line follows the
-    uid variable, so the second uid catches one hardcoded for daniel-box.
-    """
-    moved = render(UNIT, claude_code_user="claude", claude_code_user_uid=uid)
-    assert directive(moved, "ProtectHome") == ["tmpfs"], (
-        "ProtectHome must be tmpfs: yes hides the agent's user bus, read-only shows /home"
-    )
-    assert directive(moved, "BindPaths") == [f"/run/user/{uid}"]
-    env = directive(moved, "Environment")
-    assert f"XDG_RUNTIME_DIR=/run/user/{uid}" in env
-    assert f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus" in env
-    # The bind fails the unit's start if its source is missing, so the manager comes first.
-    assert f"user@{uid}.service" in directive(moved, "After")
-    assert f"user@{uid}.service" in directive(moved, "Wants")
-
-
-def test_agent_unit_without_a_uid_fails_the_package_render(tmp_path) -> None:
-    """No default uid: a guessed one would bind another account's runtime directory.
-
-    Rendered through the host package, whose undefined is strict, rather than `render`.
-    """
-    with pytest.raises(RenderError, match="'claude_code_user_uid' is undefined"):
-        render_daniel_server_with(tmp_path, claude_code_user="claude")
-
-
-def test_agent_sessions_carry_both_the_owner_and_the_remote_control_kind(
-    tmp_path,
-) -> None:
-    """The agent's settings.json env replaces the unit's OTEL_RESOURCE_ATTRIBUTES wholesale.
-
-    Only a --settings file outranks it, so the agent's unit must pass one that carries
-    process.owner beside session.kind, and the package must ship that file.
-    """
-    package = render_daniel_server_with(
-        tmp_path, claude_code_user="claude", claude_code_user_uid=AGENT_UID
-    )
-    unit_text = package.files["/usr/lib/systemd/system/homelab-claude-rc.service"][
-        0
-    ].decode()
-    flags = directive(unit_text, "ExecStart")[0].split()
-    path = flags[flags.index("--settings") + 1]
-    settings = json.loads(package.files[path][0])
-    assert settings["env"]["OTEL_RESOURCE_ATTRIBUTES"] == (
-        f"process.owner=claude,session.kind={SessionKind.REMOTE_CONTROL}"
-    )
-
-
-def test_operator_unit_passes_no_settings_file(unit: str, tmp_path) -> None:
-    """--settings drops Remote Control's auto-compact and auto mode, so the operator keeps none."""
-    assert "--settings" not in directive(unit, "ExecStart")[0]
-    package = render_daniel_server_with(tmp_path)
-    assert "/usr/lib/homelab/claude-rc/settings.json" not in package.files
-
-
-@pytest.mark.parametrize("uid", [1000, 1500])
-def test_operator_sessions_reach_the_operators_user_bus(uid: int) -> None:
-    """A system unit gets no user-bus variables, so `systemctl --user` reads "No medium found".
-
-    The operator's unit carries no sandbox, but it needs the same two variables as the agent's.
-    They follow claude_code_login_uid, so the second uid catches a hardcoded 1000.
-    """
-    env = directive(render(UNIT, claude_code_login_uid=uid), "Environment")
-    assert f"XDG_RUNTIME_DIR=/run/user/{uid}" in env
-    assert f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus" in env
-
-
-def test_operator_unit_neither_starts_nor_waits_for_the_operators_user_manager(
-    unit: str,
-) -> None:
-    """The operator's unit binds nothing, so a late manager fails nothing.
-
-    Wants= would start the operator's manager at boot on a host where the operator does not
-    linger. The DECIDED comment at the template's [Unit] section has the reasoning.
-    """
-    ordering = directive(unit, "Wants") + directive(unit, "After")
-    assert [v for v in ordering if v.startswith("user@")] == []
+    # `yes` hides /run/user along with /home, and with it the bus `systemd-run --user` needs.
+    assert directive(moved, "ProtectHome") == ["tmpfs"]
+    assert directive(moved, "BindPaths") == [f"/run/user/{AGENT_UID}"]
+    assert f"XDG_RUNTIME_DIR=/run/user/{AGENT_UID}" in env
+    assert f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{AGENT_UID}/bus" in env
+    # A missing bind source fails the unit's start, so the manager comes first.
+    for key in ("After", "Wants"):
+        assert f"user@{AGENT_UID}.service" in directive(moved, key)

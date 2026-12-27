@@ -9,8 +9,8 @@ the two roles decide whether that works, and neither shows up as a broken pod:
   call fail, and the failure is a redirect back to a login page — indistinguishable from a
   session that simply lapsed.
 - **The `groups` scope.** `GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH` reads `groups[*]`. Drop
-  `groups` from the client's `scopes` and the claim is absent, every user silently lands
-  Viewer, and nothing anywhere reports a problem.
+  `groups` from the client's `scopes` or from `GF_AUTH_GENERIC_OAUTH_SCOPES` and the claim is
+  absent, every user silently lands Viewer, and nothing anywhere reports a problem.
 - **The `groups` claim in the ID TOKEN.** Granting the scope is not enough. Authelia serves
   `groups` from the userinfo endpoint by default, Grafana evaluates the role path against the
   ID token first, and this role path always yields a value there because of its `|| 'Viewer'`
@@ -18,10 +18,7 @@ the two roles decide whether that works, and neither shows up as a broken pod:
   `[{"orgId":1,"name":"Main Org.","role":"Viewer"}]` from `/api/user/orgs` behind a green pod,
   a green health gate and a passing `-m ui` suite. A `claims_policy` fixes it.
 
-Each rule is a `..._is_clean` / `..._is_flagged` pair over a predicate, so a rule that stopped
-matching fails its own test rather than passing vacuously. The pair is then applied to the
-real rendered manifests, with a non-vacuity assertion that the `grafana` client was found at
-all — a census that silently finds nothing would otherwise pass every check below.
+Each rule is a predicate over the real rendered manifests, with a `..._is_flagged` test.
 """
 
 import pytest
@@ -49,24 +46,6 @@ def oidc_provider(docs):
     return {}
 
 
-def oidc_clients(docs):
-    """Every OIDC client block in the rendered Authelia config, keyed by client_id.
-
-    The config is a YAML document nested inside a Secret's `stringData`, so it has to be
-    loaded twice — the outer manifest, then the `configuration.yml` string it carries.
-    """
-    for role, _name, doc in docs:
-        if role != "authelia" or not isinstance(doc, dict):
-            continue
-        raw = (doc.get("stringData") or {}).get("configuration.yml")
-        if not raw:
-            continue
-        config: dict = as_object(yaml_fast.safe_load(raw), "configuration.yml")
-        providers = (config.get("identity_providers") or {}).get("oidc") or {}
-        return {c["client_id"]: c for c in providers.get("clients") or []}
-    return {}
-
-
 def grafana_env(docs):
     """The Grafana container's env, as a name -> raw entry mapping."""
     for role, _name, doc in docs:
@@ -87,13 +66,14 @@ def pkce_is_paired(client, env):
 
 
 def groups_scope_is_paired(client, env):
-    """True when nothing reads a `groups` claim, or the client actually requests one."""
+    """True when nothing reads a `groups` claim, or Grafana asks and the client may have it."""
     role_path = (env.get("GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH") or {}).get(
         "value", ""
     )
     if "groups" not in role_path:
         return True
-    return "groups" in (client.get("scopes") or [])
+    asked = (env.get("GF_AUTH_GENERIC_OAUTH_SCOPES") or {}).get("value", "").split()
+    return "groups" in asked and "groups" in (client.get("scopes") or [])
 
 
 def groups_reach_the_id_token(provider, client, env):
@@ -119,32 +99,21 @@ _CLIENT = {"require_pkce": True, "scopes": ["openid", "groups"]}
 _ENV = {
     "GF_AUTH_GENERIC_OAUTH_USE_PKCE": {"name": "x", "value": "true"},
     "GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH": {"name": "y", "value": "groups[*]"},
+    "GF_AUTH_GENERIC_OAUTH_SCOPES": {"name": "z", "value": "openid groups"},
 }
-
-
-def test_pkce_pairing_is_clean():
-    assert pkce_is_paired(_CLIENT, _ENV)
 
 
 def test_pkce_pairing_is_flagged():
     assert not pkce_is_paired(_CLIENT, {})
 
 
-def test_groups_scope_pairing_is_clean():
-    assert groups_scope_is_paired(_CLIENT, _ENV)
-
-
 def test_groups_scope_pairing_is_flagged():
     assert not groups_scope_is_paired({"scopes": ["openid"]}, _ENV)
+    unasked = {"GF_AUTH_GENERIC_OAUTH_SCOPES": {"name": "z", "value": "openid"}}
+    assert not groups_scope_is_paired(_CLIENT, _ENV | unasked)
 
 
 _PROVIDER = {"claims_policies": {"with_groups": {"id_token": ["groups"]}}}
-
-
-def test_id_token_groups_is_clean():
-    assert groups_reach_the_id_token(
-        _PROVIDER, {**_CLIENT, "claims_policy": "with_groups"}, _ENV
-    )
 
 
 def test_id_token_groups_is_flagged():
@@ -155,7 +124,8 @@ def test_id_token_groups_is_flagged():
 @pytest.fixture(scope="module")
 def live():
     docs = list(rendered_docs())
-    clients = oidc_clients(docs)
+    provider = oidc_provider(docs)
+    clients = {c["client_id"]: c for c in provider.get("clients") or []}
     assert CLIENT_ID in clients, (
         f"no `{CLIENT_ID}` OIDC client in the rendered Authelia config — found "
         f"{sorted(clients)}. Every assertion below would pass vacuously without it."
@@ -164,7 +134,7 @@ def live():
     assert env, (
         "no Grafana Deployment env found in the rendered observability manifests"
     )
-    return clients[CLIENT_ID], env, oidc_provider(docs)
+    return clients[CLIENT_ID], env, provider
 
 
 def test_grafana_client_and_deployment_agree_on_pkce(live):

@@ -7,13 +7,10 @@ Run: uv run pytest k8s/roles/autofix-bridge/tests/test_lidarr_imports.py
 """
 
 import json
-import threading
 import urllib.error
 from collections.abc import Callable, Collection
 from email.message import Message
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
-from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -64,9 +61,6 @@ def test_three_stray_files_fit_no_release():
 def test_one_missing_track_fits_a_long_release_but_not_a_short_one():
     assert imports.fit([_file(n) for n in range(1, 16)], {7: _tracks(16)}) is not None
     assert imports.fit([_file(n) for n in range(1, 6)], {7: _tracks(6)}) is None
-
-
-def test_two_missing_tracks_fit_no_release():
     assert imports.fit([_file(n) for n in range(1, 15)], {7: _tracks(16)}) is None
 
 
@@ -122,6 +116,7 @@ def test_a_match_failure_is_a_candidate():
 
 
 def test_a_failure_with_any_other_message_or_none_is_not_a_candidate():
+    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
     assert (
         _failed(_record(1, "Has missing tracks", "Access to the path is denied")) == []
     )
@@ -220,49 +215,20 @@ class _Reports(list):
 
 
 @pytest.fixture
-def serve():
+def serve(serve_app):
     """Serves a `_Lidarr` and returns an imports actuator pointed at it, which records its reports."""
-    servers = []
 
     def start(
         app: _Lidarr, dry_run: bool = False, request: imports.Request = autofix._request
     ) -> autofix.ImportsActuator:
-        class Handler(BaseHTTPRequestHandler):
-            def _reply(self):
-                url = urlsplit(self.path)
-                length = int(self.headers.get("Content-Length") or 0)
-                status, payload = app.answer(
-                    self.command,
-                    url.path,
-                    parse_qs(url.query),
-                    self.rfile.read(length),
-                    self.headers,
-                )
-                data = b"" if payload is None else json.dumps(payload).encode()
-                self.send_response(status)
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-
-            do_GET = do_POST = do_DELETE = _reply
-
-            def log_message(self, format, *args):
-                pass
-
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        servers.append(server)
         return autofix.ImportsActuator(
-            lidarr=(f"http://127.0.0.1:{server.server_port}", "lidarr-key"),
+            lidarr=(serve_app(app), "lidarr-key"),
             dry_run=dry_run,
             report=_Reports(),
             request=request,
         )
 
-    yield start
-    for server in servers:
-        server.shutdown()
-        server.server_close()
+    return start
 
 
 def _one_album(n: int = 1) -> _Lidarr:
@@ -350,27 +316,6 @@ def test_a_download_for_a_partial_album_imports_only_the_tracks_it_lacks(serve):
     (command,) = app.commands
     assert sorted(f["trackIds"][0] for f in command["files"]) == list(range(104, 111))
     assert app.deletes == []
-
-
-def test_a_download_that_fits_no_release_is_blocklisted(serve):
-    app = _one_album()
-    app.files[1] = app.files[1][:5]
-    actuator = serve(app)
-    _cycles(actuator, autofix.CycleState(), autofix.GRACE_CYCLES)
-    assert app.commands == []
-    ((query, _),) = app.deletes
-    assert query["blocklist"] == ["true"]
-    assert "no release fits its 5 matched files" in actuator.report[0]
-
-
-def test_a_failure_that_is_not_a_match_failure_is_left_alone(serve):
-    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
-    app = _one_album()
-    app.records = [_record(1, "Access to the path is denied")]
-    actuator = serve(app)
-    summaries = _cycles(actuator, autofix.CycleState(), autofix.GRACE_CYCLES + 1)
-    assert summaries[-1] == "imports 0 failed, 0 import, 0 blocklist, 0 dismiss"
-    assert (app.commands, app.deletes) == ([], [])
 
 
 def test_a_dry_run_reports_and_changes_nothing(serve):

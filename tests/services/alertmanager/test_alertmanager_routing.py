@@ -146,7 +146,15 @@ ROUTED = [
     ),
     ("k8s-services.yaml", []),
     # The Sunday reboot takes daniel-server down on purpose, so the mute must hold this one.
-    ("k8s-workloads.yaml", ["K8sNodeNotReady/daniel-server"]),
+    (
+        "k8s-workloads.yaml",
+        [
+            "AutheliaSessionStoreDown/authelia",
+            "CrowdSecDown/crowdsec",
+            "CrowdSecNotReadByTraefik/crowdsec",
+            "K8sNodeNotReady/daniel-server",
+        ],
+    ),
     ("log-pipeline.yaml", []),
     ("loki-homelab.yaml", ["LokiRulerNotificationsFailing/loki-homelab"]),
     (
@@ -189,6 +197,7 @@ ROUTED = [
             "PVCCoverageShortfall/longhorn",
             "PVCFreeFloorUnmonitored/longhorn",
             "PVCFull/longhorn",
+            "PVCInodesFull/longhorn",
         ],
     ),
 ]

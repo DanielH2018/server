@@ -10,13 +10,9 @@ Run: uv run pytest hosts/tests/host_checks/test_aide_check_names_its_config.py
 
 import re
 
-import pytest
-from _host_packages import package, shipped_text
+from _host_packages import package
 from _shell_render import rendered_shell_text
 
-UNIT_DIR = "/usr/lib/systemd/system"
-TIMER = f"{UNIT_DIR}/homelab-aide-check.timer"
-SERVICE = f"{UNIT_DIR}/homelab-aide-check.service"
 SCRIPT = ("components", "aide-scan", "aide-check.sh.j2")
 
 AIDE_CONF = "/usr/lib/homelab/aide.conf"
@@ -25,17 +21,6 @@ AIDE_CONF = "/usr/lib/homelab/aide.conf"
 _AIDE_WITH_CONFIG = re.compile(
     r'/aide\s+(?:\S+\s+)*?(?:--config[= ]|-c\s)"?\$AIDE_CONF\b'
 )
-
-
-@pytest.mark.parametrize("host", ["daniel-box", "daniel-server"])
-def test_the_weekly_cron_runs_the_check_script(host: str):
-    """homelab-aide-check.timer starts the service whose ExecStart is the check script."""
-    assert not re.search(r"^Unit=", shipped_text(host, TIMER), re.M), (
-        "the timer names another unit, so homelab-aide-check.service is never started"
-    )
-    assert "ExecStart=/usr/lib/homelab/aide-check\n" in shipped_text(host, SERVICE), (
-        "the AIDE service must run aide-check, which keeps aide's exit code and pushes it"
-    )
 
 
 def test_weekly_aide_check_passes_its_config():

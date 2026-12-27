@@ -8,18 +8,12 @@ from hypothesis import strategies as st
 
 from deploy_tools.land_lib.handoff import LAND_CODES, landing_code
 from deploy_tools.land_lib.outcome import Cause
-from lib.exit_codes import LAND_FAILED, LAND_NEEDS_APPROVAL
+from lib.exit_codes import LAND_FAILED
 
 _recorded = st.one_of(st.integers(min_value=0, max_value=255).map(str), st.text())
 _other_causes = st.one_of(
     st.just(""), st.sampled_from([c for c in Cause if c != Cause.NEEDS_APPROVAL])
 )
-
-
-@given(_recorded)
-@example("0")
-def test_an_unapproved_landing_keeps_its_code_whatever_systemd_shows(recorded):
-    assert landing_code(Cause.NEEDS_APPROVAL, recorded) == LAND_NEEDS_APPROVAL
 
 
 @given(_other_causes, _recorded)

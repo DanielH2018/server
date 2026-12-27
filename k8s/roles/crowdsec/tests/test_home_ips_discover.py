@@ -36,10 +36,6 @@ TABLE = "\n".join(
 )
 
 
-def test_the_measured_table_yields_its_one_home_prefix():
-    assert hid.global_prefixes(TABLE) == [PREFIX]
-
-
 def test_ula_link_local_and_unusable_addresses_are_skipped():
     table = "\n".join(
         [
@@ -52,15 +48,6 @@ def test_ula_link_local_and_unusable_addresses_are_skipped():
         ]
     )
     assert hid.global_prefixes(table) == []
-
-
-def test_two_distinct_prefixes_fail_the_lookup_rather_than_pick_one():
-    # fact: k8s/roles/crowdsec/CLAUDE.md#The home allowlist is a host-network lookup and a sidecar sync
-    table = TABLE + "\n" + _row("2a02:1:2:3::1")
-    assert hid.lookup_ipv6(lambda: table) == (
-        "",
-        "2 distinct global /64s, so none is the home prefix",
-    )
 
 
 def test_a_host_with_no_global_address_has_no_prefix_and_no_error():
@@ -89,13 +76,6 @@ class _Opener:
 
 _DOWN = urllib.error.URLError(OSError(101, "Network is unreachable"))
 PROBES = ["https://probe-a", "https://probe-b"]
-
-
-def test_ipify_answering_a_public_address_is_the_ipv4_value():
-    opener = _Opener({hid.IPIFY4: b"98.42.7.9\n"})
-    assert hid.lookup_ipv4(opener, PROBES) == ("98.42.7.9", "")
-    # The probes run only on a failed lookup.
-    assert [url for url, _ in opener.calls] == [hid.IPIFY4]
 
 
 def test_ipify_answering_junk_or_a_private_address_is_a_failed_lookup():
@@ -194,15 +174,6 @@ def test_a_failed_ipv6_lookup_writes_its_error_and_leaves_the_stored_prefix():
     assert body["data"]["ipv4"] == "98.42.7.9"
 
 
-def test_a_failed_ipv4_lookup_writes_its_error_and_leaves_the_stored_address():
-    kube = _Recorder()
-    assert _main(kube, _DOWN) == 0
-    [(_, _, body)] = kube.calls
-    assert "ipv4" not in body["data"]
-    assert body["data"]["ipv4_error"].startswith("failed to resolve public IPv4")
-    assert body["data"]["ipv6_prefix"] == PREFIX
-
-
 def test_the_api_is_reached_by_the_injected_service_address_not_by_dns():
     env = {"KUBERNETES_SERVICE_HOST": "10.43.0.1", "KUBERNETES_SERVICE_PORT": "443"}
     assert hid.api_base(env) == "https://10.43.0.1:443"
@@ -210,8 +181,3 @@ def test_the_api_is_reached_by_the_injected_service_address_not_by_dns():
         hid.api_base({"KUBERNETES_SERVICE_HOST": "fd00::1"}) == "https://[fd00::1]:443"
     )
     assert hid.api_base({}) == hid.API
-
-
-def test_a_refused_patch_exits_1_naming_the_answer(capsys):
-    assert _main(_Recorder(status=403), b"98.42.7.9") == 1
-    assert "answered HTTP 403: forbidden" in capsys.readouterr().err

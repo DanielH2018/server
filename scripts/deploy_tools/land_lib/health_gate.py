@@ -3,7 +3,7 @@
 Each tag's state is `ok`, `unhealthy`, `unreadable` (the probe could not read its store) or
 `skipped` (the tag declares no workload), and `gate` folds them into one verdict.
 
-Run: uv run pytest scripts/deploy_tools/tests/test_land_health_gate.py
+Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_health_gate.py
 """
 
 import subprocess

@@ -429,9 +429,13 @@ ignore_names = [
   "do_*", "on_config", "on_files", "on_page_content", "on_page_markdown", "pytest_*", "_missing_",
   # A Hypothesis state machine's TestCase, which pytest collects by name.
   "TestClaimLifecycle", "TestFanLoop", "TestHeldStore",
+  # The method that TestCase runs after each example.
+  "teardown",
   # Enum members of a Kubernetes or Longhorn field's legal values, reached by value
   # through the enum's constructor, so a known state never reads as UNKNOWN.
   "FALSE", "CREATING", "ATTACHING", "DETACHING", "DELETING",
+  # `session.kind` values that a unit or a settings overlay writes as text.
+  "REMOTE_CONTROL", "TRIAGE",
   # Class attributes a stdlib base class or jinja2.Environment reads.
   "server_version", "protocol_version", "daemon_threads", "keep_trailing_newline",
   # The `sys` flag the interpreter reads before it writes a .pyc.
@@ -442,8 +446,8 @@ ignore_names = [
   "get_code",
   # A BaseHTTPRequestHandler override and the attribute its log methods read.
   "log_request", "log_message", "client_address",
-  # deploy-ui's App methods its WRITES table names as a string.
-  "cancel", "game_action",
+  # deploy-ui's App methods its READS and WRITES tables name as a string.
+  "cancel", "game_action", "game_servers",
   # The option pytest-xdist reads for the run's id.
   "testrunuid",
   # Parameter of a yaml Dumper override, kept for the base signature.

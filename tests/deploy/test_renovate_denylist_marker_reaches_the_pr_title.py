@@ -92,18 +92,9 @@ def test_every_marker_rule_carries_the_title_marker_field() -> None:
     assert not problems, "\n".join(problems)
 
 
-# The red-proof pair: the checker must accept a rule with the field and reject one without
-
-_RULE = {
-    "groupName": "meilisearch (manual upgrade — DB format migration; k8s_autodeploy: false)"
-}
-
-
-def test_a_marker_rule_that_sets_the_field_is_clean() -> None:
-    assert title_marker_problems([_RULE | {TITLE_MARKER_FIELD: True}]) == []
-
-
 def test_a_marker_rule_that_leaves_the_field_off_is_flagged() -> None:
-    problems = title_marker_problems([_RULE, {"groupName": "prek hooks"}])
+    rule = {"groupName": "meilisearch (manual upgrade; k8s_autodeploy: false)"}
+    assert title_marker_problems([rule | {TITLE_MARKER_FIELD: True}]) == []
+    problems = title_marker_problems([rule, {"groupName": "prek hooks"}])
     assert len(problems) == 1
     assert TITLE_MARKER_FIELD in problems[0]

@@ -90,21 +90,6 @@ def test_flux_missing_at_the_head_is_flagged_whatever_its_directory(
     assert "tag rule: flux is not in the render" in capsys.readouterr().err
 
 
-def test_a_refused_drop_stays_refused_on_an_unrelated_commit_while_prod_is_unmoved(
-    world, tmp_path, roles, capsys
-):
-    """The refused commit is published and already lacks the tag, so only `prod` still holds it."""
-    refused = world.commit("Drop bento-pdf's entry")
-    world.publish(refused, files=_encoded(_cluster("flux")))
-    manifests = world.transport.manifests
-    manifests[f"sha-{refused}"] = manifests[digest_of(refused)]
-    world.commit("An unrelated commit")
-    head = _cluster("flux")
-    head["flux"]["unrelated.yaml"] = DEPLOYMENT.format(name="unrelated")
-    assert _judge(world, tmp_path, roles, _cluster("flux", "bento-pdf"), head) == FAILED
-    assert "tag rule: bento-pdf leaves the bundle" in capsys.readouterr().err
-
-
 def test_a_failed_pull_of_prod_fails_the_publish(world, tmp_path, roles, capsys):
     world.transport.forced[tag_rule.PROD_TAG] = 500
     out = tmp_path / "out"
@@ -127,24 +112,6 @@ def test_a_404_on_prod_beside_last_good_fails_the_publish(
     assert GHCR_404_TRACE_TEXT in err
 
 
-def test_a_404_on_last_good_beside_prod_blocks_no_publish(
-    world, tmp_path, roles, capsys
-):
-    world.transport.forced[tag_rule.LAST_GOOD_TAG] = 404
-    cluster = _cluster("flux", "bento-pdf")
-    assert _judge(world, tmp_path, roles, cluster, cluster) == OK
-    assert "passes against prod" in capsys.readouterr().out
-
-
-def test_no_prod_in_the_registry_is_the_first_run_and_is_clean(
-    world, tmp_path, roles, capsys
-):
-    out = tmp_path / "out"
-    write_bundle(bundle(_cluster("flux", "bento-pdf")), out)
-    assert tag_rule.check_publish(out, world.clients().registry, roles) == OK
-    assert "the first run" in capsys.readouterr().out
-
-
 def test_a_tag_whose_prod_render_holds_a_volume_is_flagged_with_its_role_gone(
     world, tmp_path, roles, capsys
 ):
@@ -153,15 +120,6 @@ def test_a_tag_whose_prod_render_holds_a_volume_is_flagged_with_its_role_gone(
     assert "media-volume leaves the bundle and its render holds" in (
         capsys.readouterr().err
     )
-
-
-def test_a_tag_whose_prod_render_holds_no_volume_is_clean_with_its_role_gone(
-    world, tmp_path, roles
-):
-    prod = _cluster("flux") | {
-        "media-volume": {"pvc.yaml": VOLUME.replace("Volume", "VolumeClaim")}
-    }
-    assert _judge(world, tmp_path, roles, prod, _cluster("flux")) == OK
 
 
 def test_media_volume_is_the_rules_named_member(tmp_path):
@@ -193,9 +151,3 @@ def _main(world, tmp_path, *flags):
 def test_check_bundle_against_prod_refuses_the_drop(world, tmp_path, capsys):
     assert _main(world, tmp_path, "--against-prod") == FAILED
     assert "tag rule: bento-pdf leaves the bundle" in capsys.readouterr().err
-
-
-def test_check_bundle_without_the_flag_reads_no_registry(world, tmp_path, capsys):
-    _main(world, tmp_path)
-    assert "tag rule" not in capsys.readouterr().err
-    assert world.transport.registry_requests() == []

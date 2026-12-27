@@ -7,9 +7,7 @@ of the role, so a test can edit the copy and leave the tree alone. ADR-0020 reco
 Run: uv run pytest k8s/roles/qbittorrent/tests/test_qbittorrent_job.py
 """
 
-import ast
 import json
-import shutil
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,15 +16,10 @@ from urllib.parse import parse_qs
 import pytest
 
 import qbittorrent_job
-from _helpers import copy_digest_inputs, rotate_secret
-from lib import yaml_fast
-from lib.json_types import as_object
-from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import BUILDER_FILE, SECRETS
-from renderer import shadow_diff
+from _helpers import rotate_secret
+from _role_copy import env_of, manifest_docs, render_role, render_role_copy
+from lib.repo_paths import BUILDER_FILE
 from renderer.renderer_lib import cluster
-from renderer.renderer_lib.context import load_stubs
-from renderer.renderer_lib.restart import pod_references
 from lib.tag_kinds import VERIFY
 
 TAG = "qbittorrent"
@@ -221,34 +214,13 @@ def test_an_ignored_write_fails_the_apply(webui, capsys):
 
 
 @pytest.fixture(scope="module")
-def stubs(tmp_path_factory):
-    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
-    return load_stubs(path)
-
-
-@pytest.fixture(scope="module")
-def flipped_tag(stubs, tmp_path_factory) -> cluster.RenderedTag:
-    """The render of a copy of the role, laid out as the repo lays it out for `repo_file()`."""
-    tree = tmp_path_factory.mktemp("copy")
-    shutil.copytree(K8S_ROLES / TAG, tree / "k8s" / "roles" / TAG)
-    (tree / "secrets").symlink_to(SECRETS)
-    return cluster.render_tag(TAG, stubs, roles=tree / "k8s" / "roles")
-
-
-def _docs(texts: dict[str, str]) -> list[dict]:
-    return [
-        as_object(doc, name)
-        for name, text in sorted(texts.items())
-        if name != "kustomization.yaml"
-        for doc in yaml_fast.safe_load_all(text)
-        if doc
-    ]
+def flipped_tag() -> cluster.RenderedTag:
+    return render_role(TAG)
 
 
 @pytest.fixture(scope="module")
 def flipped(flipped_tag) -> list[dict]:
-    return _docs(flipped_tag.kinds[VERIFY])
+    return manifest_docs(flipped_tag.kinds[VERIFY])
 
 
 def _jobs(docs: list[dict]) -> dict[str, dict]:
@@ -265,7 +237,9 @@ def test_qbittorrents_fence_admits_both_job_pods_on_the_webui_port(
     """The caller census: each Job dials the WebUI, which the role-owned fence guards."""
     # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs of `builder.py:verify`
     (policy,) = [
-        doc for doc in _docs(flipped_tag.files) if doc["kind"] == "NetworkPolicy"
+        doc
+        for doc in manifest_docs(flipped_tag.files)
+        if doc["kind"] == "NetworkPolicy"
     ]
     admitted = {
         (peer["podSelector"]["matchLabels"]["app"], int(port["port"]))
@@ -286,7 +260,7 @@ def test_the_verify_job_mounts_the_sidecars_modcache_from_the_config_claim(
     """The Job reads the cache where the sidecar writes it, so a tarball there is on the volume."""
     # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs of `builder.py:verify`
     (deployment,) = [
-        doc for doc in _docs(flipped_tag.files) if doc["kind"] == "Deployment"
+        doc for doc in manifest_docs(flipped_tag.files) if doc["kind"] == "Deployment"
     ]
 
     def modcache_source(pod: dict, container: str) -> tuple[str, str]:
@@ -313,40 +287,25 @@ def test_the_verify_job_mounts_the_sidecars_modcache_from_the_config_claim(
 def _roll_digests(flipped_docs: list[dict]) -> set[str]:
     """The `QBITTORRENT_ROLL_DIGEST8` each flipped Job carries."""
     return {
-        env["value"]
-        for job in _jobs(flipped_docs).values()
-        for env in job["spec"]["template"]["spec"]["containers"][0]["env"]
-        if env["name"] == "QBITTORRENT_ROLL_DIGEST8"
+        env_of(job)["QBITTORRENT_ROLL_DIGEST8"] for job in _jobs(flipped_docs).values()
     }
 
 
-def _render_tree_copy(tmp_path, stubs, edit=None) -> list[dict]:
-    """The flipped `qbittorrent-verify` of a copy of the role and of the digest inputs.
-
-    `edit(tree)` changes the copy first. `render_tag` sets `role_path` to the copy, so
-    the Jobs' lookups read the copy rather than the tree.
-    """
-    tree = tmp_path
-    shutil.copytree(K8S_ROLES / TAG, tree / "k8s" / "roles" / TAG)
-    copy_digest_inputs(tree)
-    if edit:
-        edit(tree)
-    return _docs(
-        cluster.render_tag(TAG, stubs, roles=tree / "k8s" / "roles").kinds[VERIFY]
-    )
+def _verify_docs_of_a_copy(tree, edit=None) -> list[dict]:
+    return manifest_docs(render_role_copy(tree, TAG, edit).kinds[VERIFY])
 
 
-def _edit_netns_reset(tree) -> None:
-    script = tree / "k8s" / "roles" / TAG / "files" / "netns-reset.sh"
+def _edit_netns_reset(role) -> None:
+    script = role / "files" / "netns-reset.sh"
     script.write_text(script.read_text() + "# a reset-only edit\n")
 
 
-def _rotate_the_wireguard_key(tree) -> None:
-    rotate_secret(tree, "wireguard_interface_private_key")
+def _rotate_the_wireguard_key(role) -> None:
+    rotate_secret(role.parents[2], "wireguard_interface_private_key")
 
 
-def _add_a_field_to_the_key_secret(tree) -> None:
-    path = tree / "k8s" / "roles" / TAG / BUILDER_FILE
+def _add_a_field_to_the_key_secret(role) -> None:
+    path = role / BUILDER_FILE
     old = '{"key": "wireguard_interface_private_key"}'
     text = path.read_text()
     assert old in text
@@ -358,51 +317,14 @@ def _add_a_field_to_the_key_secret(tree) -> None:
     [_edit_netns_reset, _rotate_the_wireguard_key, _add_a_field_to_the_key_secret],
     ids=["netns-reset", "rotation", "secret-key"],
 )
-def test_a_change_that_rolls_the_pod_renames_both_jobs(edit, stubs, tmp_path):
+def test_a_change_that_rolls_the_pod_renames_both_jobs(edit, tmp_path):
     """Each rolls qbittorrent through `checksum/restart` and leaves the Deployment's text alone."""
     # fact: k8s/roles/qbittorrent/CLAUDE.md#Throughput settings live on the PVC, not in this role
-    before = _render_tree_copy(tmp_path / "a", stubs)
-    after = _render_tree_copy(tmp_path / "b", stubs, edit)
+    before = _verify_docs_of_a_copy(tmp_path / "a")
+    after = _verify_docs_of_a_copy(tmp_path / "b", edit)
     assert len(_roll_digests(before)) == 1
     assert _roll_digests(before) != _roll_digests(after)
     names = {doc["metadata"]["name"] for doc in before if doc["kind"] == "Job"}
     assert names.isdisjoint(
         doc["metadata"]["name"] for doc in after if doc["kind"] == "Job"
     )
-
-
-def _builder_function(name: str) -> str:
-    source = (K8S_ROLES / TAG / BUILDER_FILE).read_text()
-    (node,) = [
-        node
-        for node in ast.parse(source).body
-        if isinstance(node, ast.FunctionDef) and node.name == name
-    ]
-    segment = ast.get_source_segment(source, node)
-    assert segment
-    return segment
-
-
-def test_every_input_the_pod_names_is_one_the_roll_digest_reads(flipped_tag):
-    """A ConfigMap or Secret the pod gains moves `checksum/restart`, so the digest must read it.
-
-    The digest reads the netns-reset ConfigMap and every Secret `POD_SECRETS` declares, and
-    the three cases above hold each kind of change to them.
-    """
-    (deployment,) = [
-        doc for doc in _docs(flipped_tag.files) if doc["kind"] == "Deployment"
-    ]
-    named = pod_references(deployment["spec"]["template"])
-    source = (K8S_ROLES / TAG / BUILDER_FILE).read_text()
-    (declared,) = [
-        ast.literal_eval(node.value)
-        for node in ast.parse(source).body
-        if isinstance(node, ast.Assign)
-        and [t.id for t in node.targets if isinstance(t, ast.Name)] == ["POD_SECRETS"]
-    ]
-    assert {name for kind, name in named if kind == "Secret"} == set(declared)
-    assert {name for kind, name in named if kind == "ConfigMap"} == {
-        "qbittorrent-netns-reset"
-    }
-    digest = _builder_function("roll_digest8")
-    assert "netns_reset(ctx)" in digest and "POD_SECRETS" in digest

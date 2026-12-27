@@ -23,4 +23,4 @@
   `systemctl status homelab-crowdsec-probe.timer` on the Pi before changing the Job.
 
 ENFORCED: hosts/lib/tests/components/test_crowdsec_probe_component.py, which renders the package and holds
-the units, the script path, the status path and the shared User=.
+the units, the script path and the shared User=.

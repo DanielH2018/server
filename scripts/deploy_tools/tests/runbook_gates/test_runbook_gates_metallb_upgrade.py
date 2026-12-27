@@ -8,22 +8,11 @@ Run: uv run pytest scripts/deploy_tools/tests/runbook_gates/test_runbook_gates_m
 
 import io
 
-from _gates_fakes import fake_tools, raw
+from _gates_fakes import BOTH_READY, fake_tools, node, raw
 from deploy_tools.runbook_gates_lib import metallb_upgrade as gates
 from lib import host_modules
-from lib.repo_paths import REPO
 
 import k3s_gates
-
-
-def _node(name: str, ready: str = "True") -> dict:
-    return {
-        "metadata": {"name": name},
-        "status": {"conditions": [{"type": "Ready", "status": ready}]},
-    }
-
-
-BOTH_READY = {"items": [_node("daniel-box"), _node("daniel-server")]}
 
 
 def _run(read_hold=lambda: "none", nodes=BOTH_READY) -> tuple[int, str]:
@@ -52,12 +41,7 @@ def test_a_missing_deploy_hold_is_flagged_as_gate_1():
 
 def test_a_notready_node_is_flagged_as_gate_2():
     code, out = _run(
-        nodes={"items": [_node("daniel-box"), _node("daniel-server", "False")]},
+        nodes={"items": [node("daniel-box"), node("daniel-server", "False")]},
     )
     assert code == 2, out
     assert "node daniel-server is Ready=False" in out
-
-
-def test_the_runbook_a_stop_names_calls_the_script():
-    runbook = (REPO / gates.RUNBOOK).read_text()
-    assert "scripts/deploy_tools/runbook_gates.py metallb-upgrade" in runbook

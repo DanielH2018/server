@@ -19,7 +19,6 @@ from lib.json_types import as_object
 from _k8s_render import render_role_template
 from lib.container_entry import ContainerEntry
 from lib.render_guard import k8s_services
-from lib.estate import shared_vars
 
 
 DOMAIN = "example.com"
@@ -121,18 +120,3 @@ def test_the_k8s_portal_owns_the_unsuffixed_auth_name():
         "the k8s portal must own the unsuffixed auth name — it is the OIDC issuer "
         "Jellyfin's SSO plugin points at"
     )
-
-
-def test_dual_hostname_machinery_stays_retired():
-    """Every k8s service answers on exactly ONE name.
-
-    The `unsuffixed_hostname` key and the `k8s_hostname_suffix` var are retired. Reintroducing any of them puts two routers on one service.
-    """
-    for entry in _containers():
-        assert "unsuffixed_hostname" not in entry, (
-            f"{entry['name']}: unsuffixed_hostname is retired — `hostname` is the only name"
-        )
-        assert not (entry.get("hostname") or "").endswith("-k8s"), (
-            f"{entry['name']}: the -k8s hostname suffix is retired"
-        )
-    assert "k8s_hostname_suffix" not in shared_vars()

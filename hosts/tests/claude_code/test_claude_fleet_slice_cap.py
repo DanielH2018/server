@@ -16,12 +16,7 @@ one that moves. This module pins the parts of that shape a future edit could qui
 1. The parent's caps render from no plane's variable. `CAPS` in
    `test_claude_login_slice_caps.py` holds them, and the RC unit's `Slice=`, to the FLEET
    variables.
-2. Every per-plane cap is within the fleet bound — a sub-bound above its parent's can never
-   be reached, so it would silently mean the parent's number instead.
-3. The drop-in has a removal task, so the shared parent has a way out as well as a way in.
-
-Each check is a pair per this repo's "a new check ships with a proof it can go RED" rule: one
-input it must accept and one it must reject.
+2. Every per-plane cap is within the fleet bound on each host.
 
 Run: uv run pytest hosts/tests/claude_code/test_claude_fleet_slice_cap.py
 """
@@ -29,8 +24,8 @@ Run: uv run pytest hosts/tests/claude_code/test_claude_fleet_slice_cap.py
 import re
 
 import pytest
-from _agent_package import render_daniel_server_with
 from _setup_render import CLAUDE_CODE, render_component_text
+from lib.estate import host_vars
 
 COMPONENT = "claude-code"
 ROLE_DIR = CLAUDE_CODE
@@ -74,12 +69,7 @@ def to_bytes(value: object) -> int:
 
 
 def render(template: str, **overrides: object) -> str:
-    """One of this role's templates rendered at inventory values, `overrides` on top.
-
-    Through `_setup_render` rather than a synthetic context of this module's own: the context
-    this module carried drifted to a fleet cap of 12G while defaults/main.yml moved to 14G, so
-    every assertion below was checking a number the host never renders.
-    """
+    """One of this role's templates rendered at inventory values, `overrides` on top."""
     return render_component_text(COMPONENT, template, overrides)
 
 
@@ -97,15 +87,6 @@ def defaults() -> dict[str, object]:
         "owner, and every comparison below would pass over an empty set"
     )
     return parsed
-
-
-def test_the_shared_parent_drop_in_still_exists() -> None:
-    """Named here rather than in a fixture: `render` fails on a missing template with the
-    path, and this failure says what losing the template MEANS."""
-    assert (ROLE_DIR / "templates" / FLEET_CONF).is_file(), (
-        f"{FLEET_CONF} is missing — the two planes have no shared parent cap, which is the "
-        "16G-instead-of-8G state issue #1264 describes"
-    )
 
 
 def test_parent_cpu_weight_ranks_below_system_slice(
@@ -128,20 +109,6 @@ def test_parent_cpu_weight_ranks_below_system_slice(
     assert "CPUQuota=" not in render(FLEET_CONF)
 
 
-def test_parent_cap_does_not_render_a_plane_variable() -> None:
-    """The parent renders no plane's cap, beside `CAPS`, which holds it to the fleet variables.
-
-    Rendering claude_code_rc_memory_high here would repeat the shared-variable defect on an
-    extra cgroup:
-    a parent whose ceiling equals one plane's, so the pair still throttles at their sum.
-    """
-    rendered = render(FLEET_CONF, claude_code_rc_memory_high="99G")
-    assert "99G" not in rendered, (
-        "the parent slice must carry the FLEET bound, not a plane's — a parent equal to one "
-        "plane's cap leaves the fleet's real bound at the sum again"
-    )
-
-
 def test_the_soft_bound_sits_under_the_hard_one(defaults: dict[str, object]) -> None:
     """At or above it, page cache alone reaches the hard limit and ClaudeCgroupMemoryEvent fires."""
     assert to_bytes(defaults["claude_code_fleet_memory_high"]) < to_bytes(
@@ -160,33 +127,32 @@ def test_only_daniel_box_has_a_hard_limit(host: str, limit: str) -> None:
     assert re.findall(r"^MemoryMax=(.*)$", text, re.M) == [limit]
 
 
-def test_every_plane_cap_is_within_the_fleet_bound(defaults: dict[str, object]) -> None:
-    """A sub-bound above its parent's can never be reached, so it means the parent's number.
+def planes_over_the_fleet(merged_vars: dict) -> list[str]:
+    """The plane caps in `merged_vars` that exceed the fleet cap they sit under."""
+    return [
+        plane_var
+        for plane_var, fleet_var in SUB_BOUNDS.items()
+        if to_bytes(merged_vars[plane_var]) > to_bytes(merged_vars[fleet_var])
+    ]
 
-    The reverse failure is two 8G planes under no parent at all. This is the
-    arithmetic to re-check when either number moves.
+
+@pytest.mark.parametrize("host", ["daniel-box", "daniel-server"])
+def test_every_plane_cap_is_within_its_hosts_fleet_bound(
+    host: str, defaults: dict[str, object]
+) -> None:
+    """A plane cap above the fleet's can never be reached, so it means the fleet's number.
+
+    Each host's vars go over the defaults, because daniel-server overrides the fleet caps.
     """
-    for plane_var, fleet_var in SUB_BOUNDS.items():
-        plane = to_bytes(defaults[plane_var])
-        fleet = to_bytes(defaults[fleet_var])
-        assert plane <= fleet, (
-            f"{plane_var}={defaults[plane_var]} exceeds {fleet_var}="
-            f"{defaults[fleet_var]} — a plane cannot be allowed more than the whole fleet"
-        )
+    assert planes_over_the_fleet({**defaults, **host_vars(host)}) == []
 
 
-def test_the_sub_bound_check_rejects_a_plane_larger_than_the_fleet() -> None:
-    """Rejecting half of the check above: prove the comparison can fail, and that the size
-    parser is not silently reading every value as equal."""
-    assert to_bytes("8G") <= to_bytes("12G")
-    assert not to_bytes("16G") <= to_bytes("12G")
-    assert to_bytes("12G") == 12 * 1024**3
-    assert to_bytes("2G") == to_bytes("2048M")
-
-
-def test_the_package_ships_the_parent_drop_in(tmp_path) -> None:
-    drop_in = "/usr/lib/systemd/system/user.slice.d/homelab-claude-fleet-caps.conf"
-    assert drop_in in render_daniel_server_with(tmp_path).files
+def test_the_sub_bound_check_rejects_a_lowered_server_fleet_cap(
+    defaults: dict[str, object],
+) -> None:
+    server = {**defaults, **host_vars("daniel-server")}
+    lowered = {**server, "claude_code_fleet_memory_high": "6G"}
+    assert planes_over_the_fleet(lowered) == ["claude_code_rc_memory_high"]
 
 
 # kubelet's ceiling for a burstable pod (pkg/kubelet/qos/policy.go). A best-effort pod gets 1000.
@@ -242,15 +208,11 @@ def test_each_fleet_uids_user_manager_gets_the_oom_drop_in_and_no_restart(
     assert not {f"user@{uid}.service" for uid in uids} & set(units)
 
 
-@pytest.mark.parametrize("host", ["daniel-server", "daniel-box"])
-def test_every_zsh_of_the_operator_raises_the_oom_score_of_what_it_starts(
-    host: str, tmp_path
-) -> None:
-    """The operator's ssh session inherits sshd's 0, and the desktop app's is no login shell.
+def operator_zshenv(host: str) -> str:
+    """The block `host`'s package writes into /etc/zsh/zshenv.
 
-    zsh reads zshenv for `ssh host cmd` and zprofile only for a login.
+    zsh reads zshenv for `ssh host cmd` and for the desktop app, and zprofile only for a login.
     """
-    from lib.proc_testing import run
     from renderer.renderer_lib import host as host_mode
 
     package = host_mode.render_host(host)
@@ -261,15 +223,29 @@ def test_every_zsh_of_the_operator_raises_the_oom_score_of_what_it_starts(
     ]
     # The arm would create a missing /etc/zsh 0700, so zsh has to install the file first.
     assert "zsh" in package.depends
-    zshenv = tmp_path / "zshenv"
-    zshenv.write_text(edit["block"])
+    return edit["block"]
+
+
+@pytest.mark.parametrize("source", ["daniel-server", "daniel-box", "agent-profile"])
+def test_every_ssh_shell_raises_the_oom_score_of_what_it_starts(
+    source: str, tmp_path
+) -> None:
+    """An ssh session inherits sshd's 0, which a global OOM ranks below every pod's."""
+    from lib.proc_testing import run
+
+    startup = tmp_path / "startup"
+    startup.write_text(
+        render("agent-user-profile.j2")
+        if source == "agent-profile"
+        else operator_zshenv(source)
+    )
     child = run(
         [
             "sh",
             "-c",
             'cat /proc/self/oom_score_adj && . "$1" && cat /proc/self/oom_score_adj',
             "-",
-            str(zshenv),
+            str(startup),
         ],
         check=True,
     )
@@ -280,16 +256,3 @@ def test_every_zsh_of_the_operator_raises_the_oom_score_of_what_it_starts(
             "process cannot lower, so the write would change nothing to observe"
         )
     assert after > BURSTABLE_POD_MAX_OOM_SCORE_ADJ
-
-
-@pytest.mark.parametrize("host", ["daniel-server", "daniel-box"])
-def test_the_installed_zprofile_block_stays_declared_and_runs_nothing(
-    host: str,
-) -> None:
-    """An undeclared block stays in the file, where it outlives a change of the score."""
-    from renderer.renderer_lib import host as host_mode
-
-    package = host_mode.render_host(host)
-    (edit,) = [e for e in package.lines if e["path"] == "/etc/zsh/zprofile"]
-    assert edit["marker"] == "# {mark} homelab claude-code — fleet oom_score_adj"
-    assert all(line.startswith("#") for line in edit["block"].splitlines())

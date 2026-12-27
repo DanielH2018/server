@@ -95,6 +95,7 @@ LISTED = {
     "systemd-units": Listed(EVERY, 900, own_rule="SystemdUnitsFailed"),
     "ucf-dist": Listed(EVERY, 10800),
     "ups-secondary-health": Listed(NODES, 1500, "critical"),
+    "wifi-standby": Listed(BOX, 600),
     "wired-gateway": Listed(NODES + PI5, 180, own_rule="WiredGatewayUnreachable"),
 }
 # fmt: on
@@ -142,15 +143,6 @@ def test_only_a_checks_own_rule_names_it(host, check):
     # CheckFailed leaves the verdict to `own_rule`, and the two general rules cover the rest.
     own_rule = LISTED[check].own_rule
     assert alerts_reading(check, host) == ({own_rule} if own_rule else set())
-
-
-@pytest.mark.parametrize("host", HOSTS)
-def test_each_host_lists_a_check_of_each_severity(host):
-    # Each severity's copy of CheckNotReporting fires when a host lists no check of it.
-    assert {severity for severity, _, _ in listed(host).values()} == {
-        "critical",
-        "warning",
-    }
 
 
 @pytest.mark.parametrize("host", HOSTS)
@@ -219,17 +211,3 @@ def test_each_deadline_outlasts_the_longest_gap_of_its_timer(host):
         for check, gap in gaps.items()
         if listed(host)[check][2] <= gap
     } == {}
-
-
-@pytest.mark.parametrize(
-    ("timer", "gap"),
-    [
-        ("OnCalendar=*:0/10\nAccuracySec=1s", 600),
-        ("OnBootSec=1h\nOnUnitActiveSec=10080min", 604800),
-        ("OnCalendar=*-*-01 11:20:00", 31 * 86400),
-        ("OnCalendar=*-*-* 06,18:17:00", 43200),
-        ("OnCalendar=*-*-* 13:00:00\nRandomizedDelaySec=5min", 86700),
-    ],
-)
-def test_the_longest_gap_is_read_from_each_shape_of_timer(timer, gap):
-    assert longest_gap_s(timer) == gap

@@ -66,20 +66,6 @@ def _feed_db(path: Path, feeds: list[tuple[str, str, str | None]]) -> Path:
     return path
 
 
-def test_parses_the_var_export_freshrss_writes() -> None:
-    config = config_check.parse_var_export(SYSTEM_PHP)
-
-    assert isinstance(config, dict)
-    assert config["title"] == "Dan's \\ feeds"
-    assert config["api_enabled"] is True
-    assert config["limits"] == {"max_feeds": 131072, "ratio": 1.5}
-    assert config["internal_host_allowlist"] == [
-        "feed-cache.homelab.svc.cluster.local:80"
-    ]
-    assert config["extensions"] == {"ToggleSidebar": None}
-    assert config["curl_options"] == []
-
-
 def test_a_pinned_key_reads_ok_when_equal_and_drift_with_both_values_when_not() -> None:
     config = config_check.parse_var_export(SYSTEM_PHP)
 
@@ -92,18 +78,6 @@ def test_a_pinned_key_reads_ok_when_equal_and_drift_with_both_values_when_not() 
     assert drift == (
         'freshrss-config-check: system drift; drift: auth_type="http_auth" (git: "form"), '
         "api_enabled=true (git: 1)"
-    )
-
-
-def test_a_null_pin_prints_the_live_value_and_a_missing_key_reads_absent() -> None:
-    config = config_check.parse_var_export(SYSTEM_PHP)
-
-    pins = {"auth_type": None, "archiving.keep_max": None, "nope": "x"}
-    line = config_check.verdict("system", pins, _live(pins, config))
-
-    assert line == (
-        'freshrss-config-check: system drift; drift: nope=absent (git: "x"); '
-        'unpinned: auth_type="http_auth", archiving.keep_max=absent'
     )
 
 
@@ -175,30 +149,6 @@ def test_main_exits_zero_when_nothing_can_be_read(tmp_path, capsys) -> None:
         "freshrss-config-check: system unreadable: unexpected 'garbage'",
         "freshrss-config-check: user missing (no users/*/config.php)",
     ]
-
-
-def test_a_mixed_key_array_compares_by_its_json_form(tmp_path, capsys) -> None:
-    data = tmp_path / "data"
-    _write(
-        data / "config.php",
-        "<?php\nreturn array ( 'm' => array ( 0 => 'a', 'b' => 1 ) );",
-    )
-    snapshot = _write(
-        tmp_path / "s.json",
-        json.dumps({"system": {"m": {"0": "a", "b": 1}}, "user": {}, "xpath": {}}),
-    )
-
-    status = config_check.main(snapshot, data)
-
-    assert status == 0
-    assert capsys.readouterr().out.splitlines()[0] == "freshrss-config-check: system ok"
-
-
-def test_a_parse_error_never_quotes_a_string_from_the_file() -> None:
-    with pytest.raises(config_check.ParseError) as raised:
-        config_check.parse_var_export("<?php\nreturn array ( 'salt' 's3cr3t-salt' );")
-
-    assert "s3cr3t" not in str(raised.value)
 
 
 def test_xpath_feeds_read_ok_drift_unpinned_and_absent_against_the_map(

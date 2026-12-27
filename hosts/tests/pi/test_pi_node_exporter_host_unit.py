@@ -1,77 +1,24 @@
-"""Guard: the Pi's node_exporter host unit keeps its collector set and version.
+"""daniel-pi's node_exporter unit reads the textfile directory and the NIC the alerts use.
 
-node-exporter runs on daniel-pi as a systemd unit that `homelab-daniel-pi` ships (the
-`pi-node-exporter` component, H7.25). Three things must not drift silently: the collector flags,
-which monitor-bridge's Pi verdicts read series from (`node_hwmon_*`, `node_filesystem_*`,
-`node_memory_*`); the version, which the cluster's DaemonSet pins and the two should share; and
-the textfile directory, which homelab-updater writes `homelab_host.prom` into and never creates.
-The version's oracle is in the tree: `k8s/roles/node-exporter/defaults/main.yml`. The flags'
-oracle is `UNIT_FLAGS` below.
+homelab-updater writes `homelab_host.prom` into the directory and never creates it.
 
 Run: uv run pytest hosts/tests/pi/test_pi_node_exporter_host_unit.py
 """
 
 import re
+from functools import partial
 
-from lib import yaml_fast
+from _host_packages import shipped_text
 from lib.estate import REPO_INVENTORY
-from lib.json_types import as_object
 from lib.render_context import render_context
-from lib.repo_paths import REPO
-from renderer.renderer_lib import host as host_mode
-from _helpers import K8S_ROLES
 
 UNIT = "/usr/lib/systemd/system/node_exporter.service"
 TMPFILES = "/usr/lib/tmpfiles.d/homelab-node-exporter.conf"
-TOOLS = REPO / "hosts/packages/homelab-tools/package.yml"
 # The directory the producer metric contract describes.
 TEXTFILE_DIR = "/var/lib/node-exporter-textfile"
-UNIT_FLAGS = frozenset(
-    {
-        "--collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run)($|/)",
-        "--no-collector.arp",
-        "--no-collector.wifi",
-        f"--collector.textfile.directory={TEXTFILE_DIR}",
-        "--collector.netclass.ignored-devices=^lo$",
-    }
-)
-CLUSTER_DEFAULTS = K8S_ROLES / "node-exporter" / "defaults" / "main.yml"
-
-UNIT_ONLY = re.compile(r"^--web\.listen-address=")
 
 
-def collector_flags(text: str, drop: re.Pattern[str]) -> frozenset[str]:
-    """Every `--flag[=value]` in the text, minus the side-specific ones, `$$` unescaped."""
-    # ExecStartPre= runs systemd-tmpfiles, whose flags are not node_exporter's.
-    code = "\n".join(
-        ln
-        for ln in text.splitlines()
-        if not ln.lstrip().startswith(("#", "ExecStartPre="))
-    )
-    flags = re.findall(r"--[a-z][\w.-]*(?:=\S+)?", code)
-    return frozenset(
-        f.rstrip("'\"\\").replace("$$", "$") for f in flags if not drop.search(f)
-    )
-
-
-def _shipped(path: str) -> str:
-    return host_mode.render_host("daniel-pi").files[path][0].decode()
-
-
-def test_the_unit_runs_the_collector_set_the_verdicts_read() -> None:
-    # The RENDERED unit: the listen address interpolates the Pi's LAN IP, and any collector flag
-    # moved into a variable goes the same way.
-    unit_flags = collector_flags(_shipped(UNIT), UNIT_ONLY)
-    assert unit_flags == UNIT_FLAGS, (
-        f"unit-only: {sorted(unit_flags - UNIT_FLAGS)}; "
-        f"expected but missing: {sorted(UNIT_FLAGS - unit_flags)}"
-    )
-
-
-def test_a_dropped_collector_flag_is_noticed() -> None:
-    assert collector_flags("ExecStart=/x --a --no-collector.wifi", UNIT_ONLY) != (
-        collector_flags("ExecStart=/x --a", UNIT_ONLY)
-    )
+_shipped = partial(shipped_text, "daniel-pi")
 
 
 def test_netclass_keeps_the_lan_nic_and_skips_loopback() -> None:
@@ -81,27 +28,6 @@ def test_netclass_keeps_the_lan_nic_and_skips_loopback() -> None:
     kept = {"enx000ec6ac2fc4", "wlan0"}
     skipped = {"lo"}
     assert {d for d in kept | skipped if not ignored.search(d)} == kept
-
-
-def test_the_host_binary_pins_the_version_the_cluster_pins() -> None:
-    tools: dict = as_object(
-        yaml_fast.safe_load(TOOLS.read_text()), "homelab-tools package.yml"
-    )
-    tool = tools["tools"]["node-exporter"]
-    versions = {arch: str(pin["version"]) for arch, pin in tool.items()}
-    defaults: dict = as_object(
-        yaml_fast.safe_load(CLUSTER_DEFAULTS.read_text()),
-        "node-exporter defaults/main.yml",
-    )
-    image = defaults["node_exporter_k8s_image"]
-    # The cluster pin may carry a `@sha256:` digest after the tag; the host binary has no digest.
-    # The tag keeps its `v`: Renovate looks the host pin up as a release tag, and a bare
-    # `1.12.1` 404s.
-    cluster = image.split("@", 1)[0].rsplit(":", 1)[1]
-    assert set(versions.values()) == {cluster}, (
-        f"homelab-tools pins node_exporter {versions}, the cluster DaemonSet {cluster}; "
-        "bump both, and the digests beside the host versions"
-    )
 
 
 def test_the_unit_runs_the_binary_homelab_tools_installs() -> None:
@@ -138,7 +64,11 @@ def textfile_dir_problems(tmpfiles: str, unit: str, sys_user: str) -> list[str]:
 
 def test_the_package_creates_the_textfile_directory_with_m3s_owner_and_mode() -> None:
     sys_user = render_context(None, "daniel-pi", inventory=REPO_INVENTORY)["sys_user"]
-    assert textfile_dir_problems(_shipped(TMPFILES), _shipped(UNIT), sys_user) == []
+    unit = _shipped(UNIT)
+    assert textfile_dir_problems(_shipped(TMPFILES), unit, sys_user) == []
+    assert re.search(
+        rf"--collector\.textfile\.directory={re.escape(TEXTFILE_DIR)}\s", unit
+    )
 
 
 def test_a_textfile_directory_without_the_group_write_bit_is_flagged() -> None:

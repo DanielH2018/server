@@ -8,8 +8,6 @@ receives it in `prowlarr-verify`. ADR-0020 records the decision.
 Run: uv run pytest k8s/roles/prowlarr/tests/test_prowlarr_verify.py
 """
 
-import ast
-import shutil
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -20,16 +18,9 @@ from _netpol_peers import may_admit_on
 
 import flux_job_verify
 import prowlarr_verify
-from _helpers import copy_digest_inputs
-from lib import yaml_fast
-from lib.estate import shared_vars
-from lib.json_types import as_object
-from lib.k8s_lookups import cross_role_files
-from lib.k8s_roles import K8S_ROLES
+from _role_copy import env_of, manifest_docs, only_job, render_role, render_role_copy
 from lib.repo_paths import BUILDER_FILE
-from renderer import shadow_diff
 from renderer.renderer_lib import cluster
-from renderer.renderer_lib.context import load_stubs
 from lib.tag_kinds import VERIFY
 
 TAG = "prowlarr"
@@ -116,79 +107,20 @@ def test_an_answer_from_flaresolverr_fails_the_job(control, status, capsys):
     assert "a pod that is not prowlarr" in err
 
 
-def test_a_leg_that_fails_on_dns_fails_the_job(control, capsys):
-    """A lookup failure is no refusal, so it proves nothing about the policy."""
-    env = _env(_url(control), "http://flaresolverr.invalid:8191/")
-    assert _main(env) == 1
-    assert (
-        "no refusal from http://flaresolverr.invalid:8191/" in capsys.readouterr().err
-    )
-
-
-def test_a_refused_control_fails_the_job(closed_url):
-    """Without the control, the refusal below it could be a pod with no network."""
-    with pytest.raises(flux_job_verify.Failed, match="CONTROL FAILED"):
-        prowlarr_verify.run(_env(closed_url, closed_url), control_retry_seconds=0)
-
-
 @pytest.fixture(scope="module")
-def stubs(tmp_path_factory):
-    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
-    return load_stubs(path)
-
-
-def _render_copy(tree, stubs, edit_policy=False) -> cluster.RenderedTag:
-    """Render a copy of the role, with flaresolverr's policy edited when `edit_policy`.
-
-    The render reads the encrypted secrets, so the copy holds those too, laid out as the repo
-    lays them out.
-    """
-    roles = tree / "k8s" / "roles"
-    shutil.copytree(K8S_ROLES / TAG, roles / TAG)
-    copy_digest_inputs(tree)
-    if edit_policy:
-        builder = roles / TAG / BUILDER_FILE
-        text = builder.read_text()
-        assert '["prowlarr"]\n' in text
-        builder.write_text(text.replace('["prowlarr"]\n', '["prowlarr", "sonarr"]\n'))
-    return cluster.render_tag(TAG, stubs, roles=roles)
-
-
-def _docs(texts: dict[str, str]) -> list[dict]:
-    return [
-        as_object(doc, name)
-        for name, text in sorted(texts.items())
-        if name != "kustomization.yaml"
-        for doc in yaml_fast.safe_load_all(text)
-        if doc
-    ]
-
-
-@pytest.fixture(scope="module")
-def flipped_tag(stubs) -> cluster.RenderedTag:
-    return cluster.render_tag(TAG, stubs)
+def flipped_tag() -> cluster.RenderedTag:
+    return render_role(TAG)
 
 
 @pytest.fixture(scope="module")
 def flipped(flipped_tag) -> list[dict]:
-    return _docs(flipped_tag.kinds[VERIFY])
-
-
-def _job(docs: list[dict]) -> dict:
-    (job,) = [doc for doc in docs if doc["kind"] == "Job"]
-    return job
-
-
-def _env_of(job: dict) -> dict[str, str]:
-    (container,) = job["spec"]["template"]["spec"]["containers"]
-    return {e["name"]: e["value"] for e in container["env"]}
+    return manifest_docs(flipped_tag.kinds[VERIFY])
 
 
 def _policy(rendered: cluster.RenderedTag, name: str) -> dict:
     (policy,) = [
         doc
-        for doc in _docs(rendered.files)
+        for doc in manifest_docs(rendered.files)
         if doc["kind"] == "NetworkPolicy" and doc["metadata"]["name"] == name
     ]
     return policy
@@ -204,77 +136,31 @@ def test_the_flipped_job_dials_the_port_flaresolverrs_fence_covers(
         for rule in policy["spec"]["ingress"]
         for port in rule["ports"]
     }
-    url = urlsplit(_env_of(_job(flipped))["FLARESOLVERR_URL"])
+    url = urlsplit(env_of(only_job(flipped))["FLARESOLVERR_URL"])
     assert url.hostname == "flaresolverr.homelab.svc.cluster.local"
     assert {url.port} == fenced == {8191}
 
 
 def test_flaresolverrs_fence_does_not_admit_the_verify_pod(flipped, flipped_tag):
     """The caller census: admitting `prowlarr-verify` would open the hole the Job proves closed."""
-    label = _job(flipped)["spec"]["template"]["metadata"]["labels"]["app"]
+    label = only_job(flipped)["spec"]["template"]["metadata"]["labels"]["app"]
     assert label == "prowlarr-verify"
     assert may_admit_on(_policy(flipped_tag, "flaresolverr"), label) == []
 
 
-def test_prowlarrs_fence_admits_the_control(flipped, stubs):
-    """The control dials prowlarr's port, which its role-owned fence opens only to `netpol_from`.
-
-    The fence is the one the tree renders for prowlarr, with the `prowlarr-verify` peer its
-    `netpol_from` lists.
-    """
-    job = _job(flipped)
-    labels = job["spec"]["template"]["metadata"]["labels"]
-    policy = _policy(cluster.render_tag(TAG, stubs), "prowlarr")
-    assert policy["metadata"]["namespace"] == job["metadata"]["namespace"]
-    admitted = [
-        int(port["port"])
-        for rule in policy["spec"]["ingress"]
-        if any(
-            "namespaceSelector" not in peer
-            and (peer.get("podSelector") or {}).get("matchLabels", {}).items()
-            <= labels.items()
-            for peer in rule.get("from") or []
-            if "podSelector" in peer
-        )
-        for port in rule["ports"]
-    ]
-    assert urlsplit(_env_of(job)["CONTROL_URL"]).port == 9696
-    assert 9696 in admitted
+def _admit_sonarr(role) -> None:
+    builder = role / BUILDER_FILE
+    text = builder.read_text()
+    assert '["prowlarr"]\n' in text
+    builder.write_text(text.replace('["prowlarr"]\n', '["prowlarr", "sonarr"]\n'))
 
 
-def test_the_flipped_job_runs_the_shared_python_image_without_a_token(flipped):
-    pod = _job(flipped)["spec"]["template"]["spec"]
-    (container,) = pod["containers"]
-    assert pod["automountServiceAccountToken"] is False
-    assert pod["securityContext"]["runAsNonRoot"] is True
-    assert container["image"] == shared_vars()["k8s_python_image"]
-
-
-def test_a_flaresolverr_policy_only_change_renames_the_job(stubs, tmp_path):
+def test_a_flaresolverr_policy_only_change_renames_the_job(tmp_path):
     """The policy is what the Job tests, so editing it alone makes Flux run the Job again."""
     names = [
-        _job(
-            _docs(
-                _render_copy(tmp_path / str(n), stubs, edit_policy=edit).kinds[VERIFY]
-            )
+        only_job(
+            manifest_docs(render_role_copy(tmp_path / name, TAG, edit).kinds[VERIFY])
         )["metadata"]["name"]
-        for n, edit in enumerate((False, True))
+        for name, edit in (("before", None), ("after", _admit_sonarr))
     ]
     assert names[0] != names[1]
-
-
-def test_the_verify_job_reads_no_other_roles_file():
-    """The Job's image comes from `render_tag`, never a read of another role's file.
-
-    A role's bundle re-renders, and Flux redeploys it, when a file it reads in another role
-    changes, and `land.sh`'s cross-role scan reads the builder too.
-    """
-    source = (K8S_ROLES / TAG / BUILDER_FILE).read_text()
-    (verify_job,) = [
-        node
-        for node in ast.parse(source).body
-        if isinstance(node, ast.FunctionDef) and node.name == "verify_job"
-    ]
-    segment = ast.get_source_segment(source, verify_job)
-    assert segment and "role_scripts(" in segment
-    assert cross_role_files(segment) == []

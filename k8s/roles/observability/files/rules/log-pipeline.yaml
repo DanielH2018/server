@@ -13,14 +13,14 @@
 # alert over both would lose the reason.
 # DECIDED: the later page is the price of expressing the grace in PromQL. A real drop inside the
 # 4800s hold pages when the hold ends.
-# tests/services/alert_rules/test_scrape_target_rule_jobs.py pins each number below as a literal.
 groups:
   - name: log-pipeline
     rules:
       # Client side: entries the cluster's Alloy gave up on, over every drop reason. The Pi's
       # forwarder exports no counter: it retries until Loki answers, and LokiDiscardingEntries
-      # counts what Loki refuses. 3000 sits between ordinary churn, which tops out near 1020 an
-      # hour, and the smallest genuine burst, 6261.
+      # counts what Loki refuses.
+      # DECIDED: 3000 sits between ordinary churn, which tops out near 1020 an hour, and the
+      # smallest genuine burst, 6261.
       - alert: LogShipperDroppingEntries
         expr: >-
           sum(increase(loki_write_dropped_entries_total[1h])) > 3000
@@ -120,6 +120,8 @@ groups:
           )
           and on() (up{job="otel-collector-internal"} == 1)
         for: 5m
+        # One loss fires for 10 minutes, and a warning waits 15 before its first message.
+        keep_firing_for: 20m
         labels:
           severity: warning
           service: observability
@@ -142,6 +144,7 @@ groups:
           or
           sum(homelab:first_error:count15m{job="tempo-internal"}) > 0
         for: 5m
+        keep_firing_for: 20m
         labels:
           severity: warning
           service: observability

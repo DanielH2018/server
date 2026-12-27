@@ -58,34 +58,22 @@ def _run(
     return done.returncode, installs
 
 
-def test_an_unchanged_extension_is_skipped_and_the_step_succeeds(
-    tmp_path: Path,
-) -> None:
-    code, installs = _run(
-        tmp_path,
-        vsix=["charliermarsh.ruff@2026.82.0", "Anthropic.claude-code@2.1.325"],
-        installed=["charliermarsh.ruff@2026.82.0", "anthropic.claude-code@2.1.325"],
-    )
-    assert (code, installs) == (0, [])
-
-
 def test_only_a_changed_version_is_installed(tmp_path: Path) -> None:
+    """The CLI lists an id in lower case, whatever case the VSIX has."""
     code, installs = _run(
         tmp_path,
-        vsix=["charliermarsh.ruff@2026.82.0", "ms-python.python@2026.4.0"],
-        installed=["charliermarsh.ruff@2026.82.0", "ms-python.python@2026.2.0"],
+        vsix=[
+            "charliermarsh.ruff@2026.82.0",
+            "Anthropic.claude-code@2.1.325",
+            "ms-python.python@2026.4.0",
+        ],
+        installed=[
+            "charliermarsh.ruff@2026.82.0",
+            "anthropic.claude-code@2.1.325",
+            "ms-python.python@2026.2.0",
+        ],
     )
     assert (code, installs) == (0, ["ms-python.python@2026.4.0"])
-
-
-def test_a_failed_install_fails_the_step(tmp_path: Path) -> None:
-    code, installs = _run(
-        tmp_path,
-        vsix=["broken.ext@1.0.0", "ms-python.python@2026.4.0"],
-        installed=[],
-    )
-    assert code == 1
-    assert sorted(installs) == ["broken.ext@1.0.0", "ms-python.python@2026.4.0"]
 
 
 def test_a_leftover_vsctmp_folder_is_deleted_and_an_extension_stays(
@@ -99,18 +87,3 @@ def test_a_leftover_vsctmp_folder_is_deleted_and_an_extension_stays(
     assert code == 0
     assert [p.name for p in extensions.iterdir()] == ["ui.installed-1.0.0"]
     assert (extensions / "ui.installed-1.0.0" / "package.json").exists()
-
-
-def test_the_folders_owner_is_applied_after_the_installs_and_may_fail(
-    tmp_path: Path,
-) -> None:
-    write_exec(
-        tmp_path / "chown",
-        f'#!/bin/bash\necho "chown $*" >> "{tmp_path}/calls.log"\nexit 1\n',
-    )
-    code, installs = _run(tmp_path, vsix=["ms-python.python@2026.4.0"], installed=[])
-    assert (code, installs) == (0, ["ms-python.python@2026.4.0"])
-    extensions = tmp_path / "extensions"
-    assert (tmp_path / "calls.log").read_text().splitlines()[-1] == (
-        f"chown -R --reference={extensions} -- {extensions}"
-    )

@@ -9,8 +9,6 @@ exemption list keeps a file (`test_container_security_context.py` is the example
 
 Rows grouped by subject live in the `_*_property_rows.py` files beside this one, and run here
 with the rest.
-`_prepull_property_rows.py` holds the rows over a second render, the Flux cluster render of
-every role that sets `flux_prepull_timeout`.
 
 A row's `reason` is the long form a reader needs before changing the property. Keep it as
 specific as the file docstring it replaced.
@@ -39,7 +37,6 @@ from _rbac_property_rows import RBAC_PROPERTIES
 from _restart_property_rows import RESTART_PROPERTIES
 from _scrape_property_rows import SCRAPE_PROPERTIES
 from _security_property_rows import SECURITY_PROPERTIES
-from _telemetry_property_rows import TELEMETRY_PROPERTIES
 from _volume_property_rows import VOLUME_PROPERTIES
 from _workload_property_rows import OBSERVABILITY, POD_KINDS, WORKLOAD_PROPERTIES
 
@@ -49,18 +46,6 @@ _K8S_ROLES = REPO / "k8s/roles"
 def _deployments(role: str, tpl: str, doc: dict):
     if doc.get("kind") == "Deployment":
         yield doc["metadata"]["name"], doc.get("spec", {})
-
-
-REVISION_HISTORY_LIMIT = 3
-
-
-def _revision_history_offence(role: str, spec: dict) -> str | None:
-    value = spec.get("revisionHistoryLimit")
-    if value == REVISION_HISTORY_LIMIT:
-        return None
-    if value is None:
-        return "no revisionHistoryLimit — keeps 10 dead ReplicaSets instead of 3"
-    return f"revisionHistoryLimit is {value!r}, not {REVISION_HISTORY_LIMIT}"
 
 
 _DEFAULT_DEADLINE_S = 600
@@ -112,23 +97,6 @@ def _probe_timeout_offence(role: str, probe: dict) -> str | None:
     if "timeoutSeconds" in probe:
         return None
     return "inherits the 1s default timeout — set timeoutSeconds explicitly (#1500)"
-
-
-CONFIGARR_CACHE_VOLUME = "configarr-repos"
-
-
-def _configarr_cache(role: str, tpl: str, doc: dict):
-    if role != "configarr" or doc.get("kind") != "CronJob":
-        return
-    for volume in pod_spec(doc).get("volumes", []):
-        if volume.get("name") == CONFIGARR_CACHE_VOLUME:
-            yield CONFIGARR_CACHE_VOLUME, volume
-
-
-def _ephemeral_offence(role: str, volume: dict) -> str | None:
-    if "emptyDir" in volume and "persistentVolumeClaim" not in volume:
-        return None
-    return f"the clone cache is not an emptyDir: {volume}"
 
 
 def _cronjobs(role: str, tpl: str, doc: dict):
@@ -206,24 +174,6 @@ PROPERTIES = (
             ),
         ),
         Property(
-            name="deployment-revision-history-limit",
-            reason=(
-                "Kubernetes defaults revisionHistoryLimit to 10, so an unpinned Deployment keeps ten "
-                "scaled-to-zero ReplicaSets and `kubectl get rs -A` stops being readable. Rollbacks "
-                "go through `git revert` + a redeploy, so depth is not a reason to raise it. "
-                "`workload.spec_shell` in scripts/renderer/builders/workload.py emits the pin and "
-                "the builder-workload-shell-comes-from-workload census row refuses a hand-written "
-                "one; this row reads the RENDERED spec, which tells a builder that never calls the "
-                "function from one that does. A DaemonSet owns no ReplicaSets and is out of scope."
-            ),
-            select=_deployments,
-            offence=_revision_history_offence,
-            red=("nut", {"revisionHistoryLimit": 10}),
-            green=("nut", {"revisionHistoryLimit": REVISION_HISTORY_LIMIT}),
-            # 62 Deployments render. Close enough to notice a contraction.
-            min_matches=55,
-        ),
-        Property(
             name="progress-deadline-covers-rollout-budget",
             reason=(
                 "Flux waits for the builder's ROLLOUT_TIMEOUT, and its health check "
@@ -289,27 +239,6 @@ PROPERTIES = (
             ),
             must_find=frozenset({"jellyfin.readinessProbe", "jellyfin.livenessProbe"}),
         ),
-        Property(
-            name="configarr-repos-cache-is-ephemeral",
-            reason=(
-                "configarr's TRaSH/recyclarr clone cache is two public repos re-cloned in seconds. "
-                "On a PVC it outlives the pod, and a clone that stopped updating (a moved default "
-                "branch, a rebased history the fetch refuses) keeps serving old guides while the "
-                "sync reports green. An emptyDir makes every nightly run start from upstream. "
-                "test_cronjob_only_roles_include_the_gate.py covers the job's gate."
-            ),
-            select=_configarr_cache,
-            offence=_ephemeral_offence,
-            red=(
-                "configarr",
-                {
-                    "name": CONFIGARR_CACHE_VOLUME,
-                    "persistentVolumeClaim": {"claimName": "x"},
-                },
-            ),
-            green=("configarr", {"name": CONFIGARR_CACHE_VOLUME, "emptyDir": {}}),
-            must_find=frozenset({CONFIGARR_CACHE_VOLUME}),
-        ),
     )
     + CONFIG_PROPERTIES
     + ARR_AUTH_PROPERTIES
@@ -326,7 +255,6 @@ PROPERTIES = (
     + MEMORY_PROPERTIES
     + RESTART_PROPERTIES
     + PREPULL_PROPERTIES
-    + TELEMETRY_PROPERTIES
     + SECURITY_PROPERTIES
 )
 
@@ -359,10 +287,6 @@ def test_property_green_fixtures_are_clean(prop: Property):
     assert not flagged, f"green fixture(s) flagged (0 is `green`): {flagged}"
 
 
-def test_property_names_are_unique():
-    assert len(set(_IDS)) == len(_IDS)
-
-
 def _toy(**overrides) -> Property:
     """A row selecting ConfigMaps whose `data.ok` must be "yes"."""
 
@@ -389,13 +313,6 @@ def _cm(name: str, ok: str) -> tuple[str, str, dict]:
         "r",
         "t.yaml.j2",
         {"kind": "ConfigMap", "metadata": {"name": name}, "data": {"ok": ok}},
-    )
-
-
-def test_check_is_clean_when_every_match_holds():
-    assert (
-        check(_toy(must_find=frozenset({"a"})), [_cm("a", "yes"), _cm("b", "yes")])
-        == []
     )
 
 

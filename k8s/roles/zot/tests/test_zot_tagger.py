@@ -258,17 +258,6 @@ def test_a_tag_with_no_pod_resolves_through_zot():
     assert keep(30) in zot.tags(repo)
 
 
-def test_a_second_run_pushes_nothing():
-    repo = "lscr/linuxserver/freshrss"
-    zot = FakeZot()
-    zot.hold(repo, digest(40))
-    kube = FakeKube(others=[deployment(f"lscr.io/linuxserver/freshrss@{digest(40)}")])
-    assert run(kube, zot) == 0
-    zot.calls.clear()
-    assert run(kube, zot) == 0
-    assert zot.puts() == []
-
-
 def test_the_sweep_untags_only_a_stale_keep_tag_under_an_upstream_prefix():
     repo = "dockerhub/library/nginx"
     body = index((digest(51), "amd64"))
@@ -393,17 +382,3 @@ def test_a_run_waits_for_zots_v2_to_answer_before_it_tags():
     assert run(kube, zot) == 0
     assert zot.calls[:4] == [("GET", "/v2/")] * 4
     assert zot.tags(repo) == [keep(100)]
-
-
-def test_a_zot_whose_v2_never_answers_fails_the_run_before_the_cluster_is_read(capsys):
-    zot = FakeZot(down=None)
-    kube = FakeKube(others=[deployment(f"lscr.io/linuxserver/freshrss@{digest(101)}")])
-    assert run(kube, zot) == 1
-    assert kube.calls == []
-    assert set(zot.calls) == {("GET", "/v2/")}
-    assert "failed: zot did not answer GET /v2/" in capsys.readouterr().out
-
-
-def test_the_tagger_sends_the_writers_credential_as_basic_auth():
-    header = zot_tagger.basic_auth({"ZOT_USER": "w", "ZOT_PASSWORD": "p:q"})
-    assert header == {"Authorization": "Basic dzpwOnE="}

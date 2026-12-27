@@ -114,14 +114,3 @@ def rendered_shell_text(plane: str, role: str, template: str) -> str:
         f"{plane}/{role}/{template} is not among the rendered shell templates: "
         f"{sorted(e[:3] for e in rendered_shell_texts())}"
     )
-
-
-def rendered_names_for(plane: str, role: str) -> set[str]:
-    """Every `*.sh.j2` name rendered for one (plane, role).
-
-    Asserts the filter still matches something: a roster derived from a (plane, role) pair that
-    stopped matching comes back EMPTY, and a comparison against nothing passes.
-    """
-    names = {n for p, r, n, _ in rendered_shell_texts() if (p, r) == (plane, role)}
-    assert names, f"no rendered shell templates for {plane}/{role}"
-    return names

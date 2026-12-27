@@ -126,21 +126,6 @@ class Pod:
         )
 
 
-def test_a_restart_after_a_sigkilled_tunnel_resolves_through_the_kubelets_nameserver(
-    tmp_path,
-):
-    pod = Pod(tmp_path)
-    pod.start()
-    pod.bring_tunnel_up()
-    pod.sigkill()
-    pod.start()
-    assert pod.nameservers() == [pod.nameserver], (
-        f"after a SIGKILL with wg0 up, the next start must resolve through the kubelet's "
-        f"nameserver {pod.nameserver}, not {MULLVAD_DEFAULT_DNS}; resolv.conf names "
-        f"{pod.nameservers()}"
-    )
-
-
 def test_every_restart_after_a_sigkill_resolves_through_the_kubelets_nameserver(
     tmp_path,
 ):

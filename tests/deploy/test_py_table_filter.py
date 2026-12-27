@@ -28,20 +28,17 @@ def test_literal_keywords_are_read_and_code_is_left_out():
     ]
 
 
-def test_a_plain_assignment_is_read_too():
-    assert py_table("T = [Row(a=1)]\n", "T") == [{"a": 1}]
-
-
-def test_a_missing_table_is_flagged():
-    with pytest.raises(ValueError, match="no tuple or list is assigned to OTHER"):
-        py_table(SOURCE, "OTHER")
-
-
-def test_a_positional_argument_is_flagged():
-    with pytest.raises(ValueError, match=r"T\[0\] passes a positional argument"):
-        py_table('T = (Row("disk"),)\n', "T")
-
-
-def test_an_element_that_is_not_a_call_is_flagged():
-    with pytest.raises(ValueError, match=r"T\[1\] is not a call"):
-        py_table("T = (Row(a=1), {'a': 2})\n", "T")
+@pytest.mark.parametrize(
+    ("source", "table", "message"),
+    [
+        (SOURCE, "OTHER", "no tuple or list is assigned to OTHER"),
+        ('T = (Row("disk"),)\n', "T", r"T\[0\] passes a positional argument"),
+        ("T = (Row(a=1), {'a': 2})\n", "T", r"T\[1\] is not a call"),
+    ],
+    ids=["missing-table", "positional-argument", "not-a-call"],
+)
+def test_a_table_that_would_lose_a_row_is_flagged(
+    source: str, table: str, message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        py_table(source, table)

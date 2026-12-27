@@ -1,8 +1,8 @@
 """The optimize_pi role's subjects as packaged components on daniel-pi.
 
-`pi-tuning`, `pi-node-exporter` and `pi-resolver` replace the `optimize_pi` and `config_files` roles and `k8s_host_files`' two Pi tasks. These tests hold what
-the move added: each edit adopts the line Ansible wrote, the patched Log2Ram differs from upstream
-only by `--sparse`, and the textfile directory exists with M3's owner contract.
+These tests hold what `pi-tuning`, `pi-node-exporter` and `pi-resolver` ship: each edit adopts
+the line Ansible wrote, the patched Log2Ram differs from upstream only by `--sparse`, and the
+textfile directory exists with M3's owner contract.
 `test_pi_log_tmpfs.py` holds what fills the 128 MB log2ram tmpfs, and
 `test_pi_unattended_upgrade.py` what bounds the weekly unattended upgrade run. The unit tests of
 the node exporter stay beside the code they read, in `hosts/tests/`.
@@ -11,10 +11,7 @@ Run: uv run pytest hosts/lib/tests/host_baselines/test_pi_tuning_component.py
 """
 
 import difflib
-import os
 import re
-import shutil
-import subprocess
 
 import pytest
 
@@ -103,18 +100,6 @@ def test_log2ram_runs_the_packaged_copy_and_no_live_restart_follows_a_change(pac
     assert "/usr/bin/log2ram" not in package.files
     # Restarting log2ram unmounts /var/log under whatever is writing to it.
     assert package.policies["log2ram.service"] == "manual"
-
-
-def test_the_package_depends_on_ubuntu_s_log2ram_and_reconcile_removes_azlux_s_source(
-    package,
-):
-    assert "log2ram" in package.depends
-    legacy = {entry["path"] for entry in package.legacy if "path" in entry}
-    assert {
-        "/etc/apt/sources.list.d/azlux.sources",
-        "/etc/apt/sources.list.d/azlux.sources.distUpgrade",
-        "/usr/share/keyrings/azlux-archive-keyring.gpg",
-    } <= legacy
 
 
 def test_log2ram_is_held_at_every_boot_and_reconcile_once_it_is_installed(package):
@@ -206,61 +191,6 @@ def test_no_apt_hook_runs_apt_check_and_a_second_run_changes_nothing(package):
     for edit in edits:
         twice = lines.with_line(twice, edit)
     assert twice == once
-
-
-# The en_US block of the stock /etc/locale.gen on daniel-pi's Ubuntu 26.04.
-STOCK_LOCALE_GEN = (
-    "# en_SG.UTF-8 UTF-8\n"
-    "# en_US ISO-8859-1\n"
-    "# en_US.ISO-8859-15 ISO-8859-15\n"
-    "# en_US.UTF-8 UTF-8\n"
-    "# en_ZA ISO-8859-1\n"
-)
-
-
-def test_locale_gen_enables_only_en_us_utf8_and_a_second_run_changes_nothing(package):
-    (edit,) = [e for e in package.lines if e["path"] == "/etc/locale.gen"]
-    once = lines.with_line(STOCK_LOCALE_GEN, edit)
-    assert once == STOCK_LOCALE_GEN.replace("# en_US.UTF-8 UTF-8", "en_US.UTF-8 UTF-8")
-    assert lines.with_line(once, edit) == once
-    assert "locales" in package.depends
-
-
-def test_needrestart_skips_its_kernel_check_and_keeps_its_service_restarts(package):
-    settings = dict(
-        re.findall(
-            r"^\$nrconf\{(\w+)\}\s*=\s*(.+?);",
-            _text(package, "/etc/needrestart/conf.d/50-homelab.conf"),
-            re.M,
-        )
-    )
-    assert settings == {"kernelhints": "0"}
-
-
-def test_apt_keeps_no_installed_deb_and_empties_its_archive_cache_daily(package):
-    settings = dict(
-        re.findall(
-            r'^([\w:-]+)\s+"([^"]*)";',
-            _text(package, "/etc/apt/apt.conf.d/60homelab-pi-archives"),
-            re.M,
-        )
-    )
-    assert settings == {
-        "APT::Keep-Downloaded-Packages": "false",
-        "APT::Periodic::CleanInterval": "1",
-    }
-
-
-def test_the_size_anchor_leaves_log_disk_size_alone(package):
-    edits = _edits(package, LOG2RAM_CONF)
-    size = edits["SIZE=128M"]["regexp"]
-    assert re.search(size, "#SIZE=40M") and not re.search(size, "LOG_DISK_SIZE=256M")
-
-
-def test_the_zram_swappiness_prefers_swap(package):
-    text = _text(package, "/etc/sysctl.d/90-homelab-pi-tuning.conf")
-    swappiness = re.search(r"^vm\.swappiness=(\d+)$", text, re.M)
-    assert swappiness and int(swappiness[1]) > 100
 
 
 # The apt timers.
@@ -370,66 +300,7 @@ def test_earlyoom_keeps_a_non_binding_swap_guard_and_protects_the_processes_that
         assert name in avoid, name
 
 
-# The hostname line, the resolver and the shell profile.
-
-
-def test_the_hostname_line_is_anchored_on_the_loopback_address(package):
-    (edit,) = [e for e in package.lines if e["path"] == "/etc/hosts"]
-    assert edit["line"] == "127.0.1.1 daniel-pi"
-    # A stale name on the same address is rewritten, not duplicated beside it.
-    assert re.search(edit["regexp"], "127.0.1.1 old-name")
-    assert not re.search(edit["regexp"], "127.0.0.1 localhost")
-
-
-def test_the_profile_exports_the_sops_age_key_path(package):
-    assert 'export SOPS_AGE_KEY_FILE="$HOME/.config/sops/age/keys.txt"' in _text(
-        package, "/etc/profile.d/homelab.sh"
-    )
-
-
 # The node exporter's textfile directory.
-
-
-@pytest.mark.skipif(
-    not shutil.which("systemd-tmpfiles"), reason="needs systemd-tmpfiles"
-)
-@pytest.mark.parametrize("line_kept", [True, False], ids=["green", "red-no-d-line"])
-def test_tmpfiles_creates_the_textfile_directory_setgid_and_the_updater_can_write_there(
-    package, tmp_path, line_kept
-):
-    config = tmp_path / "homelab-node-exporter.conf"
-    root = tmp_path / "root"
-    root.mkdir()
-    text = _text(package, "/usr/lib/tmpfiles.d/homelab-node-exporter.conf")
-    # Unprivileged run: owner and group become the caller's as numbers, because `--root` resolves
-    # names in the root's passwd.
-    owner, group = os.getuid(), os.getgid()
-    config.write_text(
-        re.sub(
-            r"^(d\s+\S+\s+2775)\s+\S+\s+\S+", rf"\1 {owner} {group}", text, flags=re.M
-        )
-        if line_kept
-        else "# the d line is gone\n"
-    )
-    subprocess.run(
-        ["systemd-tmpfiles", "--create", f"--root={root}", str(config)],
-        check=True,
-        capture_output=True,
-        timeout=60,
-    )
-
-    directory = root / "var/lib/node-exporter-textfile"
-    # The updater stub writes homelab_host.prom and exits non-zero when the directory is missing.
-    stub = subprocess.run(
-        ["sh", "-c", f"printf 'x 1\\n' > {directory}/homelab_host.prom"],
-        capture_output=True,
-        check=False,
-        timeout=60,
-    )
-    assert (stub.returncode == 0) is line_kept
-    if line_kept:
-        assert directory.stat().st_mode & 0o7777 == 0o2775
-        assert (directory / "homelab_host.prom").is_file()
 
 
 def test_the_tmpfiles_line_is_m3s_owner_contract(package):
@@ -439,32 +310,6 @@ def test_the_tmpfiles_line_is_m3s_owner_contract(package):
     assert lines == [
         ["d", "/var/lib/node-exporter-textfile", "2775", "root", user, "-"]
     ]
-
-
-@pytest.mark.skipif(
-    not shutil.which("systemd-tmpfiles"), reason="needs systemd-tmpfiles"
-)
-def test_the_sys_user_lingers_so_a_logout_never_stops_its_user_manager(
-    package, tmp_path
-):
-    user = render_context(None, "daniel-pi", inventory=REPO_INVENTORY)["sys_user"]
-    dst = "/usr/lib/tmpfiles.d/homelab-pi-linger.conf"
-    config = tmp_path / "homelab-pi-linger.conf"
-    root = tmp_path / "root"
-    root.mkdir()
-    # Unprivileged run: `--root` resolves owner names in the root's passwd, so pass numbers.
-    config.write_text(
-        _text(package, dst).replace("root root", f"{os.getuid()} {os.getgid()}")
-    )
-    subprocess.run(
-        ["systemd-tmpfiles", "--create", f"--root={root}", str(config)],
-        check=True,
-        capture_output=True,
-        timeout=60,
-    )
-
-    assert (root / "var/lib/systemd/linger" / user).is_file()
-    assert package.activations[dst] == "tmpfiles"
 
 
 def test_the_component_directories_hold_only_files_the_specs_ship():

@@ -31,21 +31,11 @@ def test_a_footprint_that_differs_for_one_tag_changes_that_tag_alone():
     assert result.names == {"bento-pdf"} and not result.widened
 
 
-def test_equal_footprints_change_nothing():
-    assert changed_set(OLD, OLD, GRAPH).names == frozenset()
-
-
 def test_an_unclassified_change_counts_as_every_name():
     new = digests(bento_pdf="a", sonarr="s", cluster_vars="v", _unclassified="u2")
     result = changed_set(new, OLD, GRAPH)
     assert result.names == {"bento-pdf", "sonarr", "cluster-vars"}
     assert "_unclassified" in result.widened
-
-
-def test_an_ancestor_with_no_digests_json_counts_as_every_name():
-    result = changed_set(OLD, None, GRAPH)
-    assert result.names == {"bento-pdf", "sonarr", "cluster-vars"}
-    assert result.widened == "the older digests.json could not be read"
 
 
 def test_no_newer_digests_json_counts_as_every_listed_kustomization():
@@ -134,17 +124,15 @@ def test_soak_stays_out_when_its_only_changed_tag_is_suspended():
     assert changed_set(new, SOAK_OLD, SOAK_GRAPH, {"bento-pdf"}).names == frozenset()
 
 
-def test_a_bundle_without_soak_never_gains_it():
-    new = _with_soak(bento_pdf="b", sonarr="s", cluster_vars="v", _unclassified="u")
-    old = _with_soak(bento_pdf="a", sonarr="s", cluster_vars="v", _unclassified="u")
-    assert changed_set(new, old, GRAPH).names == {"bento-pdf"}
-
-
 def test_a_moved_tags_own_predecessor_kinds_join_the_set_as_direct_members():
-    """`<tag>-precheck` sits above `<tag>` in the chain, so only the tag's footprint brings it in."""
+    """`<tag>-precheck` sits above `<tag>` in the chain, so only the tag's footprint brings it in.
+
+    Only `<tag>-` names are the tag's own predecessors; `sonarr-deferred` is sonarr's.
+    """
     graph = {
         **GRAPH,
-        "bento-pdf": ["bento-pdf-precheck", "bento-pdf-prepull"],
+        "bento-pdf": ["bento-pdf-precheck", "bento-pdf-prepull", "sonarr-deferred"],
+        "sonarr-deferred": [],
         "bento-pdf-precheck": [],
         "bento-pdf-prepull": [],
         "sonarr": ["sonarr-precheck", "bento-pdf"],
@@ -160,10 +148,3 @@ def test_a_moved_tags_own_predecessor_kinds_join_the_set_as_direct_members():
         "sonarr",
     }
     assert result.direct == {"bento-pdf", "bento-pdf-precheck", "bento-pdf-prepull"}
-
-
-def test_a_moved_tags_dependency_on_another_tags_kind_stays_out():
-    """Only `<tag>-` names are the tag's own predecessors; `sonarr-deferred` is sonarr's."""
-    graph = {**GRAPH, "bento-pdf": ["sonarr-deferred"], "sonarr-deferred": ["sonarr"]}
-    new = digests(bento_pdf="b", sonarr="s", cluster_vars="v", _unclassified="u")
-    assert changed_set(new, OLD, graph).direct == {"bento-pdf"}

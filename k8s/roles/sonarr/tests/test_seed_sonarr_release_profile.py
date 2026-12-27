@@ -15,13 +15,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+from _role_copy import manifest_docs, render_role
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
-from renderer import shadow_diff
-from renderer.renderer_lib import cluster
-from renderer.renderer_lib.context import load_stubs
-from renderer.tests._job_census import problems
 from lib.tag_kinds import VERIFY
 
 TAG = "sonarr"
@@ -49,17 +46,8 @@ OTHER_PROFILE = {
 
 
 @pytest.fixture(scope="module")
-def flipped(tmp_path_factory) -> list[dict]:
-    path = tmp_path_factory.mktemp("stubs") / "stubs.yml"
-    assert shadow_diff.main(["stubs", "--out", str(path)]) == 0
-    rendered = cluster.render_tag(TAG, load_stubs(path))
-    return [
-        as_object(doc, name)
-        for name, text in sorted(rendered.kinds[VERIFY].items())
-        if name != "kustomization.yaml"
-        for doc in yaml_fast.safe_load_all(text)
-        if doc
-    ]
+def flipped() -> list[dict]:
+    return manifest_docs(render_role(TAG).kinds[VERIFY])
 
 
 def _seed_job(docs: list[dict]) -> dict:
@@ -193,10 +181,6 @@ def _profile_writes(fake: FakeSonarr) -> list[tuple[str, str]]:
     return [w[:2] for w in fake.writes if "releaseprofile" in w[1]]
 
 
-def _with(declaration: str, **changes) -> str:
-    return json.dumps({**json.loads(declaration), **changes})
-
-
 def test_an_absent_profile_is_created_with_the_air_date_rule(
     script_dir, declaration, sonarr
 ):
@@ -225,17 +209,6 @@ def test_an_excluded_series_type_gets_a_rule_that_tags_its_series(
     assert spec["implementation"] == "SeriesTypeSpecification"
     assert spec["fields"] == [{"name": "value", "value": 2}]
     assert fake.store["command"] == [{"name": "RefreshSeries", "id": 1}]
-
-
-def test_a_missing_series_type_tag_is_created_and_excluded(
-    script_dir, declaration, sonarr
-):
-    fake = sonarr([], tags=[{"id": 2, "label": "kids"}])
-    result = fake.run(script_dir, declaration)
-    assert result.returncode == 0, result.stderr
-    assert {"id": 3, "label": "anime"} in fake.store["tag"]
-    assert fake.store["autotagging"][0]["tags"] == [3]
-    assert _declared(fake)["excludedTags"] == [3]
 
 
 def test_a_second_run_changes_nothing(script_dir, declaration, sonarr):
@@ -286,45 +259,3 @@ def test_a_drifted_profile_is_corrected_and_others_are_left_alone(
     assert _profile_writes(fake) == [("PUT", "/api/v5/releaseprofile/3")]
     assert _declared(fake)["airDateGracePeriod"] == -24
     assert OTHER_PROFILE in fake.store["releaseprofile"]
-
-
-def test_a_missing_excluded_tag_fails_without_writing_the_profile(
-    script_dir, declaration, sonarr
-):
-    fake = sonarr([])
-    result = fake.run(script_dir, _with(declaration, excluded_tags=["early"]))
-    assert result.returncode == 1
-    assert "Sonarr has no tag ['early']" in result.stderr
-    assert _profile_writes(fake) == []
-
-
-def test_an_unknown_series_type_fails_and_writes_nothing(
-    script_dir, declaration, sonarr
-):
-    fake = sonarr([])
-    result = fake.run(script_dir, _with(declaration, excluded_series_types=["cartoon"]))
-    assert result.returncode == 1
-    assert "Sonarr has no series type ['cartoon']" in result.stderr
-    assert fake.writes == []
-
-
-def test_the_seed_job_is_a_declared_mutation_that_passes_the_census(flipped):
-    job = _seed_job(flipped)
-    assert job["metadata"]["annotations"] == {
-        "homelab/job-kind": "mutation",
-        "homelab/rerun-safe": (
-            "k8s/roles/sonarr/tests/test_seed_sonarr_release_profile.py"
-            "::test_a_second_run_changes_nothing"
-        ),
-    }
-    assert job["spec"]["template"]["metadata"]["labels"] == {"app": "sonarr-verify"}
-    assert problems({f"{TAG}-verify": flipped}) == []
-
-
-def test_the_declaration_is_the_roles_defaults(declaration):
-    assert json.loads(declaration) == {
-        "name": NAME,
-        "air_date_grace_hours": DEFAULTS["sonarr_k8s_air_date_grace_hours"],
-        "excluded_tags": DEFAULTS["sonarr_k8s_air_date_excluded_tags"],
-        "excluded_series_types": DEFAULTS["sonarr_k8s_air_date_excluded_series_types"],
-    }

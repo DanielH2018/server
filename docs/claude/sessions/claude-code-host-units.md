@@ -273,8 +273,7 @@ after each audit run.
   classifies the same changes. Only chezmoi's own answer that `main` has no such file counts as
   one
   (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_failed_render_fails_the_run_and_the_next_run_classifies_the_deletion`).
-  The first run on a host keeps a copy of every file and posts nothing
-  (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_the_first_run_baselines_and_posts_nothing`).
+  The first run on a host keeps a copy of every file and posts nothing.
 - **Evidence:** the post names every unexplained file before the first diff, because Discord's
   limit cuts the end, and `journalctl -t claude-guardrail-ack` holds one `unexplained:` line for
   each
@@ -310,8 +309,7 @@ after each audit run.
 - **Abort valves:** a refused tag leaves the last record in place, so a bad or rolled-back tag
   never replaces a good one
   (`hosts/components/claude-code/tests/test_claude_dotfiles_mirror.py::test_a_newer_tag_on_an_older_commit_is_refused_and_the_last_is_kept`).
-  A run that finds no tag records nothing and reports up
-  (`hosts/components/claude-code/tests/test_claude_dotfiles_mirror.py::test_a_repo_with_no_tag_is_up_and_records_nothing`).
+  A run that finds no tag records nothing and reports up.
 - **Evidence:** a `status=` line under `journalctl -t claude-dotfiles-mirror`, and
   `claude-dotfiles-mirror.prom`, which `CheckFailed` and
   `CheckNotReporting` read.
@@ -352,10 +350,9 @@ two steps of one unit.
   for its tree, and the overlays the host packages ship. Nothing the stage holds is trusted
   until `publish` has checked it against that record.
 - **Abort valves:** `publish` refuses a stage that holds anything but its two files, a link,
-  a commit other than the verified one, or a render without the keys above
+  a commit other than the verified one, or a render without the keys above. A refused publish
+  keeps the last version
   (`hosts/components/claude-code/tests/test_claude_config_render.py::test_a_tampered_or_incomplete_stage_publishes_nothing`).
-  A refused publish keeps the last version
-  (`hosts/components/claude-code/tests/test_claude_config_render.py::test_a_refused_publish_keeps_the_last_version`).
   A session holds `/var/lib/homelab-claude-config/lock` shared until it exits, and a publish
   that cannot take it exclusive defers to the next run
   (`hosts/components/claude-code/tests/test_claude_config_render.py::test_a_session_holding_the_config_defers_the_publish_and_keeps_its_file`).
@@ -494,7 +491,7 @@ To move forward again, take back steps 4 to 6, then on daniel-box first run
   A run that asked for a restart keeps its state, so the page's closed list of states is
   unchanged; the broker posts each restart to Discord itself.
 - **Identity:** the controller, `claude-triage-ctl`, runs the poller and the runner and alone may
-  start the units (`hosts/tests/claude_code/test_claude_triage.py::test_the_poller_runs_as_the_controller`).
+  start the units (`hosts/tests/claude_code/test_claude_triage.py::test_the_unit_runs_as_the_agent_with_its_own_credential_and_a_clean_stop`).
   The session user, `claude-triage`, holds no GitHub token and no start right,
   and reads the clone and its toolchain read-only
   (`hosts/tests/claude_code/test_claude_triage.py::test_the_session_shares_only_read_access_with_the_controller`).
@@ -519,7 +516,7 @@ To move forward again, take back steps 4 to 6, then on daniel-box first run
   `claude_code_triage_poll_mode` is `off`, `shadow` or `armed`, pinned at `armed` in
   `hosts/components/claude-code/templates/claude-triage-pins.j2`, so a change of mode needs
   the operator's approval
-  (`hosts/tests/claude_code/test_claude_triage.py::test_the_template_pins_equal_the_defaults`).
+  (`hosts/tests/claude_code/test_claude_lander.py::test_a_pr_changing_the_lander_needs_the_operator`).
   To disarm the trigger, land `shadow` there and in the default. To stop it before that lands,
   run `sudo systemctl stop homelab-claude-triage-poll.timer` (**operator-only**).
 - **Authoritative sources:** the poller reads Prometheus's firing `ALERTS` and its
@@ -610,8 +607,7 @@ To move forward again, take back steps 4 to 6, then on daniel-box first run
 - **Mode:** `hosts/components/claude-code/defaults/main.yml:claude_code_restart_enabled`, true
   only in `hosts/daniel-box/vars.yml`. False drops the unit, the script and the config from the next
   package version, and keeps `/var/lib/claude-restart`. It also empties the restart names
-  the triage config and prompt carry, so no run asks for a restart
-  (`hosts/tests/claude_code/test_claude_triage.py::test_a_switched_off_broker_leaves_a_run_no_name_to_ask_for`). To stop the broker without a landing,
+  the triage config and prompt carry, so no run asks for a restart. To stop the broker without a landing,
   run `sudo touch /etc/claude-restart/hold` (**operator-only**); removing the file releases it
   (`hosts/components/claude-code/tests/test_claude_restart.py::test_the_hold_file_refuses_a_listed_workload`).
 - **Authoritative sources:** the pinned allowlist for the names, the live Deployment and its

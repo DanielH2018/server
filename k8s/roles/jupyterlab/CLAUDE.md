@@ -16,8 +16,7 @@ shared conventions, and `docs/services/sports-analytics.md`, *Notebooks*, for ho
 - **A notebook worth keeping is a file under `k8s/roles/jupyterlab/files/notebooks/`.** The
   image copies each one to `/home/notebook/git`, which the read-only root filesystem keeps
   read-only. A new notebook is a key under `image_builder_context_files` in
-  `defaults/main.yml`
-  (`tests/services/apps/test_jupyterlab.py::test_the_notebook_image_carries_every_notebook_in_git`).
+  `defaults/main.yml`; a notebook with no key is missing from the image.
   Its merge moves the content tag, and the next promotion rolls the pod onto it.
 - **The image also holds airflow's `win_probability.py` beside the notebooks**, so
   `win_probability.ipynb` fits the model the `nfl_win_probability` DAG runs. The key under
@@ -50,8 +49,7 @@ shared conventions, and `docs/services/sports-analytics.md`, *Notebooks*, for ho
 
 - **`k8s/roles/jupyterlab/templates/Dockerfile.j2` includes `k8s/templates/Dockerfile-sports-python.j2`**,
   which airflow's `sports` image includes too, so a notebook imports the polars and nflreadpy
-  versions a DAG does
-  (`tests/services/apps/test_jupyterlab.py::test_the_notebook_image_installs_the_sports_stack_the_task_image_does`).
+  versions a DAG does.
   A role's image reads only the templates of its own role and `k8s/templates/`, and a role's
   defaults see only the images the role builds, so the role builds its own image rather than
   running airflow's.

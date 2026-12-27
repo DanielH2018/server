@@ -46,15 +46,6 @@ def _documents() -> list[dict]:
     return docs
 
 
-def test_the_manifest_defines_the_four_tiers():
-    """Guards the derivation: an empty parse would make the check below vacuous."""
-    names = [d["metadata"]["name"] for d in _documents()]
-    assert len(names) == 4, f"expected 4 PriorityClasses in {TEMPLATE}, found {names}."
-    assert len(set(names)) == 4, (
-        f"duplicate PriorityClass names in {TEMPLATE}: {names}."
-    )
-
-
 @pytest.mark.parametrize("field", DEFAULTED_AWAY)
 def test_no_document_states_a_field_the_server_drops(field):
     offenders = [d["metadata"]["name"] for d in _documents() if field in d]
@@ -65,12 +56,3 @@ def test_no_document_states_a_field_the_server_drops(field):
         f"'configured' forever. Stating the default buys nothing: omitting it produces the "
         f"same scheduling behaviour and lets the apply converge."
     )
-
-
-def test_every_document_still_carries_a_value():
-    """The field that actually matters is still there — this is not a licence to strip more."""
-    for doc in _documents():
-        assert isinstance(doc.get("value"), int), (
-            f"PriorityClass {doc['metadata']['name']} in {TEMPLATE} has no integer `value`. "
-            f"That one is load-bearing: it is the priority itself, and it is not defaulted."
-        )

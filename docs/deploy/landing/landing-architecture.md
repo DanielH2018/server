@@ -76,7 +76,8 @@ runs the health gate.
 
 `verdict_map.ENDS` lists the verdicts each state may end with. A landing that ends with one its
 state does not list keeps its verdict and prints a warning, which the test suite treats as a failure.
-Every landing ends with exactly one verdict (`test_land_every_exit_names_a_verdict.py`).
+Every landing ends with exactly one verdict: `outcome.Outcome` gives an exit-1 end that names none
+`refused`, and raises on an exit-75 end that names none (`test_land_outcome.py`).
 
 ## The queue
 

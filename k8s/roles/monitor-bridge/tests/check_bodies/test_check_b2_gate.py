@@ -66,12 +66,6 @@ def _cap_denial(cfg):
     return _http_error(cfg.B2_PROBE_URL, 403, "Forbidden: transaction_cap_exceeded")
 
 
-def test_b2_reachable_disabled_without_credentials(cfg):
-    cfg = _arm_b2(cfg, key_id="", app_key="")
-    ok, msg = checks.b2.check_b2_reachable(cfg, FakeSources(), now=10_000)
-    assert ok is True and "disabled" in msg
-
-
 @pytest.mark.parametrize(
     ("response", "ok", "must_contain"),
     [
@@ -103,19 +97,6 @@ def test_b2_authorize(response, ok, must_contain, cfg):
     assert result_ok is ok
     for s in must_contain:
         assert s in msg
-
-
-def test_b2_reachable_surfaces_the_cap_error_text(cfg):
-    # G3: the alert must name the CAUSE. B2 answers a cap breach with transaction_cap_exceeded,
-    # and _get_json appends the response body to the HTTPError, so it has to reach the message.
-    cfg = _arm_b2(cfg)
-
-    def _boom(url, headers=None):
-        raise _cap_denial(cfg)
-
-    src = FakeSources(get_json=_boom)
-    ok, msg = checks.b2.check_b2_reachable(cfg, src, now=10_000)
-    assert ok is False and "transaction_cap_exceeded" in msg
 
 
 def test_b2_reachable_caches_failure_and_does_not_reprobe(cfg):

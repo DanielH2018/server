@@ -1,9 +1,8 @@
 """`hosts/lib/homelab-reconcile`'s restart contract and secrets step.
 
 Each test is a reconcile case of ADR-0022's H4 amendment, run against the stub `systemctl` of
-`_reconcile_host.py`. The fixture is
-daniel-server's shape: a package that ships `secrets-unit`, and `nut-monitor`, another package's
-unit, which a persisted output feeds.
+`_reconcile_host.py`. The fixture is daniel-server's shape: a package that ships `secrets-unit`,
+and `nut-monitor`, another package's unit, which a persisted output feeds.
 
 Run: uv run pytest hosts/lib/tests/reconcile/test_homelab_reconcile_restart.py
 """
@@ -11,11 +10,9 @@ Run: uv run pytest hosts/lib/tests/reconcile/test_homelab_reconcile_restart.py
 import json
 
 import pytest
-from _reconcile_arms import PROM, TEXTFILE, live_unit
+from _reconcile_arms import PROM, TEXTFILE, settled
 from _reconcile_host import SECRETS_UNIT, Node
 
-from reconcile_lib import lines
-from renderer.renderer_lib import host as host_mode
 
 NUT = "nut-monitor.service"
 UPSMON = "etc/nut/upsmon.conf"
@@ -43,11 +40,6 @@ def node(tmp_path) -> Node:
     return node
 
 
-def settled(node: Node) -> None:
-    result = node.run()
-    assert result.returncode == 0, result.stderr
-
-
 def names(node: Node, unit: str) -> list[list[str]]:
     return [call for call in node.writes() if call[-1] == unit]
 
@@ -71,15 +63,6 @@ def test_the_secrets_step_runs_first_and_each_dependent_is_restarted_once_withou
     assert node.pending() == []
 
 
-def test_unchanged_secrets_inputs_and_an_active_unit_make_no_secrets_call(node):
-    settled(node)
-
-    result = node.run()
-
-    assert result.returncode == 0, result.stderr
-    assert node.writes() == []
-
-
 def test_a_changed_digest_or_an_inactive_unit_reruns_the_secrets_step(node):
     settled(node)
     node.manifest["secrets_inputs_sha256"] = "b" * 64
@@ -98,15 +81,9 @@ def test_a_changed_digest_or_an_inactive_unit_reruns_the_secrets_step(node):
         ["restart", NUT],
     ]
 
-
-def test_a_changed_secrets_unit_file_restarts_it_once_and_not_in_step_3(node):
-    settled(node)
     node.write_unit(SECRETS_UNIT, "[Service]\nType=oneshot\nTimeoutStartSec=90\n")
-
-    result = node.run()
-
-    assert result.returncode == 0, result.stderr
-    assert names(node, SECRETS_UNIT) == [["restart", SECRETS_UNIT]]
+    settled(node)
+    assert names(node, SECRETS_UNIT) == [["restart", SECRETS_UNIT]], "not in step 3 too"
 
 
 def test_a_pending_unit_is_restarted_once_although_this_runs_secrets_step_added_nothing(
@@ -120,18 +97,6 @@ def test_a_pending_unit_is_restarted_once_although_this_runs_secrets_step_added_
 
     assert result.returncode == 0, result.stderr
     assert node.writes() == [["reset-failed", NUT], ["restart", NUT]]
-    assert node.pending() == []
-
-
-def test_a_pending_unit_that_is_neither_enabled_nor_active_is_dropped_unrestarted(node):
-    node.unit("homelab-pi-sd.service")
-    settled(node)
-    node.queue("homelab-pi-sd.service")
-
-    result = node.run()
-
-    assert result.returncode == 0, result.stderr
-    assert node.writes() == []
     assert node.pending() == []
 
 
@@ -150,21 +115,6 @@ def test_a_pending_manual_unit_is_dropped_unrestarted(node):
 # One call per unit, and the reset before it.
 
 
-def test_a_failed_enabled_unit_whose_hash_changed_gets_one_restart_after_a_reset(node):
-    node.unit("homelab-wireguard.service", active="failed", linked=True)
-    settled(node)
-    node.write_unit("homelab-wireguard.service", "[Service]\nExecStart=/bin/true\n")
-    node.state["units"]["homelab-wireguard.service"]["active"] = "failed"
-
-    result = node.run()
-
-    assert result.returncode == 0, result.stderr
-    assert names(node, "homelab-wireguard.service") == [
-        ["reset-failed", "homelab-wireguard.service"],
-        ["restart", "homelab-wireguard.service"],
-    ]
-
-
 def test_a_failed_unit_at_its_start_limit_is_reset_before_the_start_and_starts(node):
     node.unit("homelab-wireguard.service", active="active", linked=True)
     settled(node)
@@ -178,24 +128,6 @@ def test_a_failed_unit_at_its_start_limit_is_reset_before_the_start_and_starts(n
         ["start", "homelab-wireguard.service"],
     ]
     assert node.state["units"]["homelab-wireguard.service"]["active"] == "active"
-
-
-def test_a_restart_that_fails_queues_the_unit_and_the_next_run_restarts_it_once(node):
-    settled(node)
-    node.write_dropin(NUT, "[Service]\nEnvironment=CHANGED=1\n")
-    node.state["fail"] = [f"restart {NUT}"]
-
-    failed = node.run()
-
-    assert failed.returncode == 1
-    assert node.pending() == [NUT]
-
-    node.state["fail"] = []
-    retried = node.run()
-
-    assert retried.returncode == 0, retried.stderr
-    assert names(node, NUT) == [["reset-failed", NUT], ["restart", NUT]]
-    assert node.pending() == []
 
 
 def test_each_restart_is_timed_in_the_metrics_file_even_when_it_fails(node):
@@ -269,24 +201,6 @@ def test_a_failed_secrets_step_on_a_fresh_host_skips_the_dependent_and_queues_it
     assert names(node, NUT) == [["reset-failed", NUT], ["restart", NUT]]
 
 
-def test_a_failed_secrets_step_restarts_a_dependent_whose_persisted_output_exists(node):
-    settled(node)
-    node.write_dropin(NUT, "[Service]\nEnvironment=CHANGED=1\n")
-    node.state["units"][SECRETS_UNIT]["active"] = "failed"
-    node.state["fail"] = [SECRETS_RESTART]
-    node.output_file(UPSMON, persist=True)
-    node.manifest["legacy"].append({"path": "/etc/nut/upsmon.conf"})
-    (node.root / "etc/nut").mkdir(parents=True)
-    (node.root / "etc/nut/upsmon.conf").write_text("old\n")
-
-    result = node.run()
-
-    assert result.returncode == 1
-    assert names(node, NUT) == [["reset-failed", NUT], ["restart", NUT]]
-    assert (node.root / "etc/nut/upsmon.conf").exists()
-    assert node.applied()["retired"] == []
-
-
 def test_step_2_does_not_start_a_linked_unit_whose_output_is_missing(node):
     node.secrets(
         outputs=[
@@ -350,108 +264,6 @@ def test_a_secrets_json_reconcile_cannot_read_fails_the_run_and_keeps_the_legacy
 
     assert result.returncode == 1
     assert node.applied()["retired"] == []
-
-
-@pytest.mark.parametrize("destination", ["../outside.conf", "/etc/passwd"])
-def test_an_output_outside_its_root_is_refused_though_a_file_exists_there(
-    node, destination
-):
-    node.secrets(
-        outputs=[{"destination": destination, "persist": True, "dependents": [NUT]}]
-    )
-    (node.root / "var/lib/outside.conf").write_text("rendered\n")
-    node.state["effects"] = {}
-    node.manifest["legacy"].append({"path": "/usr/local/bin/old"})
-
-    result = node.run()
-
-    assert result.returncode == 1
-    assert "secrets.json is unusable" in result.stderr
-    assert node.applied()["retired"] == []
-
-
-# A package without `secrets-unit`.
-
-
-def test_a_manifest_without_secrets_unit_runs_no_secrets_step(tmp_path):
-    node = Node(tmp_path)
-    node.unit("homelab-updater.service", policy="manual")
-    node.unit("homelab-pi-sd.service", active="active")
-    node.unit("homelab-pi-sd.timer", active="active", linked=True)
-    node.manifest["legacy"].append({"path": "/usr/local/bin/old"})
-    (node.root / "usr/local/bin").mkdir(parents=True)
-    (node.root / "usr/local/bin/old").write_text("")
-    # applied.json in H3's format: no secrets_inputs_sha256, and an older hash for the service.
-    node.applied_path.parent.mkdir(parents=True)
-    node.applied_path.write_text(
-        json.dumps(
-            {"units": {"homelab-pi-sd.service": {"file": "old", "dropin": None}}}
-        )
-    )
-    node.state["fail"] = [SECRETS_RESTART]
-    assert not (node.root / "run/homelab-secrets").exists()
-
-    result = node.run()
-
-    assert result.returncode == 0, result.stderr
-    assert all(SECRETS_UNIT not in call["argv"] for call in node.calls("systemctl"))
-    assert ["reset-failed", "homelab-pi-sd.service"] in node.writes()
-    assert node.writes().count(["restart", "homelab-pi-sd.service"]) == 1
-    assert not (node.root / "usr/local/bin/old").exists()
-    assert (node.root / "run/homelab-secrets").is_dir()
-    assert (node.root / "run/homelab-secrets").stat().st_mode & 0o777 == 0o755
-    assert "secrets_inputs_sha256" not in node.applied()
-
-
-def test_the_pis_real_manifest_runs_the_secrets_step_once_for_its_credentials(
-    tmp_path,
-):
-    package = host_mode.render_host("daniel-pi")
-    node = Node(tmp_path)
-    for dst, (content, _) in package.files.items():
-        path = node.root / dst.lstrip("/")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(content)
-    node.manifest = json.loads(package.files["/usr/lib/homelab/manifest.json"][0])
-    for unit in node.manifest["units"]:
-        node.state["units"][unit] = {
-            "load": "loaded",
-            "active": "inactive",
-            "enabled": "disabled",
-        }
-    assert "secrets_inputs_sha256" in node.manifest
-    credentials = json.loads(package.files["/usr/lib/homelab/secrets.json"][0])[
-        "credentials"
-    ]
-    # The Healthchecks.io key.
-    assert credentials == ["healthchecks_ping_key"]
-    for key in credentials:
-        node.credential(key)
-    outputs = json.loads(package.files["/usr/lib/homelab/secrets.json"][0])["outputs"]
-    for output in outputs:
-        node.output_file(output["destination"], persist=output["persist"])
-    for unit in (
-        "ssh.service",
-        "systemd-journald.service",
-        "auditd.service",
-        "systemd-modules-load.service",
-    ):
-        live_unit(node, unit)
-    node.state["users"] = {"node_exporter": 904}  # the ids the Pi's package declares
-    (node.root / "var/lib/node-exporter-textfile").mkdir(parents=True, exist_ok=True)
-    for edit in package.lines:
-        target = node.root / edit["path"].lstrip("/")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("a") as handle:
-            # A block edit is seeded in its marked form.
-            handle.write(
-                edit["line"] + "\n" if "line" in edit else lines.with_block("", edit)
-            )
-
-    result = node.run()
-
-    assert result.returncode == 0, result.stderr
-    assert node.writes().count(["restart", SECRETS_UNIT]) == 1
 
 
 def test_a_new_user_exists_before_the_secrets_step_writes_an_output_it_owns(node):

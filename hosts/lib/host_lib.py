@@ -93,18 +93,17 @@ def _stream_is_journal(stream: TextIO) -> bool:
         return False
 
 
-def logfmt(fields: Mapping[str, object], always_quote: Collection[str] = ()) -> str:
+def logfmt(fields: Mapping[str, object]) -> str:
     """`fields` as space-separated logfmt `key=value` pairs, in the mapping's order.
 
     A value holding whitespace, `"`, `=` or `\\` is double-quoted with `"` and `\\` escaped,
     the form Loki's `| logfmt` parser reads back. Any other value is bare, an empty one
-    included (`cause=`), and None is empty. A key in `always_quote` is quoted even when bare
-    would parse, for a line whose readers already match the quoted form.
+    included (`cause=`), and None is empty.
     """
     pairs = []
     for key, value in fields.items():
         text = "" if value is None else str(value)
-        if key in always_quote or _LOGFMT_NEEDS_QUOTES.search(text):
+        if _LOGFMT_NEEDS_QUOTES.search(text):
             text = '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
         pairs.append(f"{key}={text}")
     return " ".join(pairs)

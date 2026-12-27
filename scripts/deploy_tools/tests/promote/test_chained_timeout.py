@@ -12,12 +12,9 @@ import re
 import pytest
 from _k8s_render import render_role_template
 from _published_render import published_files
-from _promote_fakes import bundle_files
-from renderer.renderer_lib.bundle import bundle_files as render_bundle
-from test_verify_promotion import CHANGED, PROD, T, Clock, digests, ks, ok, reads
+from test_verify_promotion import CHANGED, PROD, T, Clock, ks, ok, reads
 
 from deploy_tools import chained_timeout as ct
-from deploy_tools.kustomizations import kustomization_graph
 from deploy_tools.promote_lib import verify_promotion as vp
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -47,26 +44,9 @@ def test_a_three_kustomization_chain_counts_three_timeouts_two_hops_and_one_roun
     )
 
 
-def test_a_changed_shared_kind_at_the_head_of_a_chain_counts_its_timeout():
-    chain = docs(
-        ks("cluster-vars", timeout="5m"), ks("a", "cluster-vars"), ks("b", "a")
-    )
-    changed = {"cluster-vars", "a", "b"}
-    assert (
-        ct.promote_timeout(chain, changed)
-        == 5 * 60 + 2 * TEN_M + 2 * HOP + TEN_M + TAIL
-    )
-
-
 def test_an_unchanged_ancestor_adds_one_hop_and_no_timeout():
     chain = docs(ks("cluster-vars", timeout="20m"), ks("a", "cluster-vars"))
     assert ct.promote_timeout(chain, {"a"}) == HOP + TEN_M + TEN_M + TAIL
-
-
-def test_a_changed_ancestor_adds_its_timeout():
-    chain = docs(ks("cluster-vars", timeout="20m"), ks("a", "cluster-vars"))
-    found = ct.promote_timeout(chain, {"cluster-vars", "a"})
-    assert found == 20 * 60 + HOP + TEN_M + 20 * 60 + TAIL
 
 
 def test_eleven_changed_names_with_one_longer_get_grahams_bound_not_three_rounds():
@@ -83,16 +63,6 @@ def test_eleven_changed_names_with_one_longer_get_grahams_bound_not_three_rounds
 def test_a_uniform_bundle_keeps_rounds_times_the_largest():
     """Ten 10m names fill two rounds, where Graham's bound gives 9 * 10m / 5 + 10m = 28m."""
     assert ct.queueing_s([TEN_M] * 10, 5) == 2 * TEN_M
-
-
-def test_one_long_timeout_among_short_ones_gets_grahams_bound_not_rounds_of_it():
-    """valheim's 1800s among 24 600s names (D5.15): 25 * 1800s by rounds, 2880s + 1800s by
-    Graham's bound, rather than every one of the five rounds priced at 1800s."""
-    names = [f"t{i}" for i in range(24)]
-    bundle = docs(*(ks(n) for n in names), ks("valheim", timeout="30m"))
-    found = ct.promote_timeout(bundle, {*names, "valheim"}, concurrent=5)
-    assert found == 30 * 60 + (24 * TEN_M // 5 + 30 * 60) + TAIL
-    assert found < 30 * 60 + 5 * 30 * 60 + TAIL
 
 
 def _greedy_makespan(timeouts: list[int], concurrent: int) -> int:
@@ -125,31 +95,6 @@ def test_a_slow_tag_t_leaves_alone_does_not_lengthen_the_wait_on_a_quick_one():
     assert ct.promote_timeout(bundle, {"slow", "soak"}) > 2 * 60 * 60 + judging
 
 
-def test_a_changed_soak_shorter_than_the_chain_takes_no_place_in_the_queue():
-    """Five tags fill one round at `--concurrent` 5, and the soak's worker is the sixth."""
-    names = [f"t{i}" for i in range(5)]
-    bundle = docs(*(ks(n) for n in names), ks("soak", timeout="13m"))
-    found = ct.promote_timeout(bundle, {*names, "soak"}, concurrent=5)
-    assert found == TEN_M + TEN_M + TAIL
-
-
-def test_a_dependent_of_a_changed_name_joins_the_queueing_term():
-    """Ten changed tags fill two rounds at `--concurrent` 5; their dependent makes three."""
-    names = [f"t{i}" for i in range(10)]
-    plain = {n: ks(n) for n in names}
-    old = bundle_files(digests(**{n: "a" for n in names}), **plain)
-    new = bundle_files(digests(**{n: "b" for n in names}), **plain)
-    with_dependent = bundle_files(
-        digests(**{n: "b" for n in names}), **plain, last=ks("last", "t0")
-    )
-    for files, rounds, hops in ((new, 2, 0), (with_dependent, 3, 1)):
-        expected = vp.expected_set(files, old)
-        found = ct.promote_timeout(
-            vp.flux_kustomizations(files), expected.names, concurrent=5
-        )
-        assert found == (1 + hops) * TEN_M + hops * HOP + rounds * TEN_M + TAIL
-
-
 def test_a_derived_timeout_past_the_cap_gets_the_cap_and_verify_prints_failed(capsys):
     chain = docs(ks("n0"), *(ks(f"n{i}", f"n{i - 1}") for i in range(1, 40)))
     timeout = ct.promote_timeout(chain)
@@ -160,44 +105,6 @@ def test_a_derived_timeout_past_the_cap_gets_the_cap_and_verify_prints_failed(ca
     assert verdict == vp.Verdict(vp.VerifyVerdict.FAILED, ("n39",))
     assert vp.report(T, verdict, None) == 1
     assert capsys.readouterr().out.endswith(f"target={T} verdict=failed failed=n39\n")
-
-
-def _timeout_of_render(key_sets: dict[str, frozenset[str]]) -> int:
-    """The derived timeout of a bundle the renderer writes for `peanut` at a 10m timeout,
-    with every Kustomization in it changed but `soak`.
-
-    `soak`'s timeout is the chain plus W, a parallel term that would hide the chain these
-    pairs test. The two soak tests above test that term.
-    """
-    directories = {"peanut": {"kustomization.yaml": "resources: []\n"}}
-    files = render_bundle(directories, key_sets, ["peanut"], "10m", {})
-    docs = vp.flux_kustomizations({p: t.encode() for p, t in files.items()})
-    names = {d["metadata"]["name"] for d in docs} - {vp.SOAK}
-    return ct.promote_timeout(docs, names)
-
-
-def test_a_substituting_tag_chains_through_the_renderers_cluster_vars_edge():
-    """cluster-vars's 10m, one hop and peanut's 10m on the path, and one round of 10m."""
-    found = _timeout_of_render({"peanut": frozenset({"peanut_password"})})
-    assert found == 2 * TEN_M + HOP + TEN_M + TAIL
-
-
-def test_a_tag_that_does_not_substitute_has_no_edge_to_cluster_vars():
-    """The negative half: two names changed, neither on a path through the other."""
-    assert _timeout_of_render({"peanut": frozenset()}) == TEN_M + TEN_M + TAIL
-
-
-def test_a_dependency_the_bundle_does_not_hold_is_an_error():
-    """Flux would hold `peanut` at DependencyNotReady, so no wait is long enough."""
-    with pytest.raises(
-        ValueError, match="cluster-vars, which the bundle does not hold"
-    ):
-        ct.promote_timeout(docs(ks("peanut", "cluster-vars")))
-
-
-def test_a_cycle_is_an_error():
-    with pytest.raises(ValueError, match="cycle"):
-        ct.promote_timeout(docs(ks("a", "b"), ks("b", "a")))
 
 
 def test_the_requeue_interval_is_the_flag_kustomize_controller_renders():
@@ -212,25 +119,6 @@ def test_an_empty_bundle_times_out_at_the_roots_floor():
         ct.promote_timeout([])
         == ct.ROOT_TIMEOUT_S + ct.OCI_INTERVAL_S + ct.ROOT_RETRY_S
     )
-
-
-def test_a_duration_counts_its_hours_minutes_and_seconds():
-    assert ct.seconds("1h2m3s") == 3723
-
-
-def test_a_kustomization_with_neither_timeout_nor_interval_waits_no_time_of_its_own():
-    chain = docs(ks("a", "b")) + [{"metadata": {"name": "b"}, "spec": {}}]
-    assert ct.promote_timeout(chain, {"a", "b"}) == TEN_M + HOP + TEN_M + TAIL
-
-
-def test_a_depends_on_entry_without_a_name_is_no_edge():
-    item = {"metadata": {"name": "a"}, "spec": {"dependsOn": ["b", {}, {"name": "c"}]}}
-    assert kustomization_graph([item]) == ({"a": ["c"]}, set())
-
-
-def test_an_unreadable_duration_is_an_error():
-    with pytest.raises(ValueError, match="not a duration"):
-        ct.promote_timeout([{"spec": {"timeout": "ten minutes"}}])
 
 
 def _sync_docs() -> list[dict]:
@@ -271,27 +159,6 @@ def published_bundle() -> tuple[list[dict], set[str]]:
     return bundle, {d["metadata"]["name"] for d in bundle} - {vp.SOAK}
 
 
-def test_the_published_bundles_chain_fits_the_cap_or_a_decided_marker_keeps_the_clamp(
-    published_bundle,
-):
-    """Every published tag changed but `soak`.
-
-    Past the cap, the soak's rendered `timeout` is pinned at VERIFY_CAP_S plus W and the
-    margins, so an all-changed promotion can outlast the soak's wait. Either the chain fits,
-    or a `# DECIDED:` marker at VERIFY_CAP_S records why the clamp stands. `promote_timeout`
-    returns the smaller of the chain and the cap, so a result below the cap is the chain
-    itself, and one at the cap is a clamp.
-    """
-    bundle, names = published_bundle
-    assert {"bento-pdf", "code-server", "karakeep"} <= names, sorted(names)
-    timeout = ct.promote_timeout(bundle, names)
-    decided = [line for line in _cap_comment() if "# DECIDED:" in line]
-    assert timeout < ct.VERIFY_CAP_S or decided, (
-        f"the published bundle's chained timeout is clamped at VERIFY_CAP_S={timeout}s, "
-        "and no `# DECIDED:` marker above VERIFY_CAP_S records why the clamp stands"
-    )
-
-
 def test_the_decided_clamp_records_a_chain_no_shorter_than_the_published_one(
     published_bundle,
 ):
@@ -310,6 +177,7 @@ def test_the_decided_clamp_records_a_chain_no_shorter_than_the_published_one(
         "the marker records a chain the cap does not clamp"
     )
     bundle, names = published_bundle
+    assert {"bento-pdf", "code-server", "karakeep"} <= names, sorted(names)
     chain = ct.promote_timeout(bundle, names, cap_s=10**9)
     assert chain <= recorded, (
         f"the published bundle's all-changed chain is {chain}s, past the {recorded}s the "

@@ -1,4 +1,4 @@
-"""Examples of `posted_steps`: which outputs a token step reads, and which reads do not count.
+"""Examples of `posted_steps` that test_posted_steps_properties.py does not draw.
 
 Run: uv run pytest hosts/tests/repo_crons/test_posted_steps.py
 """
@@ -6,140 +6,14 @@ Run: uv run pytest hosts/tests/repo_crons/test_posted_steps.py
 import pytest
 from test_ci_token_code_needs_approval import posted_steps
 
-_TOKEN_EXPR = "${{ github.token }}"
 _READ = "${{ needs.producer.outputs.stepped }}"
-_EVERY_OUTPUT = {
-    ("producer", "s"),
-    ("producer", "outputs.bare"),
-    ("producer", "outputs.mixed"),
-}
+_STEP = ("producer", "s")
+_EVERY_OUTPUT = {_STEP, ("producer", "outputs.bare"), ("producer", "outputs.mixed")}
 
 
-@pytest.mark.parametrize(
-    ("job_env", "step", "posted"),
-    [
-        ({}, {"env": {"GH_TOKEN": _TOKEN_EXPR, "X": _READ}}, {("producer", "s")}),
-        (
-            {},
-            {"env": {"GH_TOKEN": _TOKEN_EXPR}, "run": f"echo {_READ}"},
-            {("producer", "s")},
-        ),
-        (
-            {},
-            {"env": {"GH_TOKEN": _TOKEN_EXPR}, "with": {"x": _READ}},
-            {("producer", "s")},
-        ),
-        ({"X": _READ}, {"env": {"GH_TOKEN": _TOKEN_EXPR}}, {("producer", "s")}),
-        ({"GH_TOKEN": _TOKEN_EXPR}, {"env": {"X": _READ}}, {("producer", "s")}),
-        (
-            {},
-            {"env": {"GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}", "X": _READ}},
-            {("producer", "s")},
-        ),
-        (
-            {},
-            {"uses": "o/a@v1", "with": {"github-token": _TOKEN_EXPR, "x": _READ}},
-            {("producer", "s")},
-        ),
-        (
-            {},
-            {"uses": "actions/github-script@v8", "with": {"script": f"'{_READ}'"}},
-            {("producer", "s")},
-        ),
-        (
-            {},
-            {
-                "env": {
-                    "GH_TOKEN": _TOKEN_EXPR,
-                    "X": "${{ needs['producer'].outputs['stepped'] }}",
-                }
-            },
-            {("producer", "s")},
-        ),
-        (
-            {},
-            {
-                "env": {
-                    "GH_TOKEN": _TOKEN_EXPR,
-                    "X": "${{ toJSON(needs.producer.outputs) }}",
-                }
-            },
-            _EVERY_OUTPUT,
-        ),
-        (
-            {},
-            {"env": {"GH_TOKEN": _TOKEN_EXPR, "X": "${{ toJSON(needs) }}"}},
-            _EVERY_OUTPUT,
-        ),
-        (
-            {},
-            {"env": {"GH_TOKEN": _TOKEN_EXPR}, "working-directory": _READ},
-            {("producer", "s")},
-        ),
-        (
-            {},
-            {
-                "env": {"GH_TOKEN": _TOKEN_EXPR},
-                "run": "echo ${{ steps.own.outputs.v }}",
-            },
-            {("token", "own")},
-        ),
-        (
-            {},
-            {
-                "env": {
-                    "GH_TOKEN": _TOKEN_EXPR,
-                    "X": "${{ needs.producer.outputs.mixed }}",
-                }
-            },
-            {("producer", "s"), ("producer", "outputs.mixed")},
-        ),
-        (
-            {},
-            {
-                "env": {
-                    "GH_TOKEN": _TOKEN_EXPR,
-                    "X": "${{ needs.producer.outputs.bare }}",
-                }
-            },
-            {("producer", "outputs.bare")},
-        ),
-        (
-            {},
-            {
-                "env": {
-                    "GH_TOKEN": _TOKEN_EXPR,
-                    "X": "${{ needs.producer.result }} ${{ steps.own.outcome }}",
-                }
-            },
-            set(),
-        ),
-        ({}, {"env": {"X": _READ}}, set()),
-        ({}, {"if": _READ, "env": {"GH_TOKEN": _TOKEN_EXPR}}, set()),
-    ],
-    ids=[
-        "env",
-        "run",
-        "with",
-        "job-env-read",
-        "job-env-token",
-        "secrets-token",
-        "with-token",
-        "github-script-default-token",
-        "bracket",
-        "to-json-outputs",
-        "to-json-needs",
-        "working-directory",
-        "same-job-step",
-        "mixed-output",
-        "no-step",
-        "result-and-outcome",
-        "no-token",
-        "if",
-    ],
-)
-def test_a_token_step_posts_every_output_it_reads(job_env, step, posted):
-    workflow = {
+def _workflow(step: dict) -> dict:
+    """A `token` job running `step` after a `producer` job with three kinds of output."""
+    return {
         "jobs": {
             "producer": {
                 "outputs": {
@@ -151,9 +25,33 @@ def test_a_token_step_posts_every_output_it_reads(job_env, step, posted):
             },
             "token": {
                 "needs": ["producer"],
-                "env": job_env,
                 "steps": [{"id": "own", "run": "true"}, step],
             },
         }
     }
-    assert posted_steps(workflow, "token") == posted
+
+
+@pytest.mark.parametrize(
+    ("read", "posted"),
+    [
+        ("${{ toJSON(needs) }}", _EVERY_OUTPUT),
+        ("${{ steps.own.outputs.v }}", {("token", "own")}),
+        ("${{ needs.producer.outputs.mixed }}", {_STEP, ("producer", "outputs.mixed")}),
+        ("${{ needs.producer.outputs.bare }}", {("producer", "outputs.bare")}),
+        ("${{ needs.producer.result }} ${{ steps.own.outcome }}", set()),
+    ],
+    ids=["every-output", "same-job-step", "mixed-output", "no-step", "result-outcome"],
+)
+def test_a_token_step_posts_every_output_it_reads(
+    read: str, posted: set[tuple[str, str]]
+) -> None:
+    step = {"env": {"GH_TOKEN": "${{ github.token }}", "X": read}}
+    assert posted_steps(_workflow(step), "token") == posted
+
+
+def test_a_script_action_posts_what_it_reads_and_a_condition_posts_nothing() -> None:
+    """`actions/github-script` takes the token by default; an `if:` only selects the step."""
+    script = {"uses": "actions/github-script@v8", "with": {"script": f"'{_READ}'"}}
+    assert posted_steps(_workflow(script), "token") == {_STEP}
+    condition = {"if": _READ, "env": {"GH_TOKEN": "${{ github.token }}"}}
+    assert posted_steps(_workflow(condition), "token") == set()

@@ -14,88 +14,29 @@ what this file pins.
 """
 
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-import yaml
-from fake_home import FakeHome
-from jinja_harness import render_template
+from fake_home import FakeHome, automation
 
-AUTOMATIONS = (
-    Path(__file__).resolve().parents[2]
-    / "files"
-    / "automations"
-    / "wake-and-sleep.yaml"
-)
+MORNING_RESET = automation("wake-and-sleep.yaml", "bedroom_morning_reset")
 
 NINE = datetime(2026, 12, 19, 9, tzinfo=timezone.utc)
-CLEAR = "script.bedroom_clear_overrides"
-WRITER = "script.bedroom_lights_set"
 SLEEP_MODE = "input_boolean.bedroom_sleep_mode"
 AL_SLEEP = "switch.adaptive_lighting_bedroom_adaptive_lighting_sleep_mode_bedroom"
 MANUAL_OFF = "input_boolean.bedroom_manual_off"
 WAKE_START = "sensor.bedroom_wake_start"
 
 
-def _morning_reset() -> dict:
-    automations = yaml.safe_load(AUTOMATIONS.read_text())
-    reset = [a for a in automations if a.get("id") == "bedroom_morning_reset"]
-    assert reset, "bedroom_morning_reset is gone from %s" % AUTOMATIONS.name
-    return reset[0]
-
-
-def _fallback_branch() -> dict:
-    branches = [
-        step
-        for step in _morning_reset()["action"]
-        if isinstance(step, dict) and "fallback" in str(step.get("if", ""))
-    ]
-    assert len(branches) == 1, branches
-    return branches[0]
-
-
-def test_the_night_state_is_captured_before_the_overrides_are_cleared():
-    actions = _morning_reset()["action"]
-    captures = [i for i, step in enumerate(actions) if "variables" in step]
-    clears = [i for i, step in enumerate(actions) if step.get("service") == CLEAR]
-    assert captures and clears, actions
-    assert captures[0] < clears[0], (
-        "the variables step must precede %s, which turns bedroom_sleep_mode off" % CLEAR
-    )
-    captured = actions[captures[0]]["variables"]
-    assert SLEEP_MODE in captured["was_sleeping"], captured
-    assert "light.bedroom_lights" in captured["light_on"], captured
-
-
-def test_the_fallback_branch_relights_through_the_sanctioned_writer():
-    branch = _fallback_branch()
-    condition = branch["if"]
-    assert "was_sleeping" in condition and "light_on" in condition, condition
-    assert branch["then"] == [{"service": WRITER, "data": {"reason": "natural"}}], (
-        branch["then"]
-    )
-
-
-@pytest.mark.parametrize(
-    ("on", "expected"),
-    [
-        ({SLEEP_MODE, AL_SLEEP}, "True"),
-        ({AL_SLEEP}, "True"),  # after a Tap Dial button-4 tap
-        (set(), "False"),
-    ],
-)
-def test_either_sleep_flag_counts_as_a_night(on, expected):
-    (captured,) = [
-        s["variables"] for s in _morning_reset()["action"] if "variables" in s
-    ]
-    rendered = render_template(
-        captured["was_sleeping"],
-        is_state=lambda entity_id, state: (entity_id in on) == (state == "on"),
-        state_attr=lambda entity_id, name: None,
-        now=lambda: NINE,
-    )
-    assert rendered == expected
+@pytest.mark.parametrize("flag", [SLEEP_MODE, AL_SLEEP])
+def test_nine_o_clock_relights_a_night_that_either_sleep_flag_marks(flag):
+    """The light alone reads as dimmed by hand, so only a flag read before the clear relights it."""
+    home = _night(NINE, wake_start=None)
+    home.states |= {SLEEP_MODE: "off", AL_SLEEP: "off", flag: "on"}
+    home.light(color_mode="color_temp", brightness=10)
+    assert home.run_automation(MORNING_RESET, id="fallback", platform="time")
+    assert home.levels() == [90] * 3
+    assert {home.states[SLEEP_MODE], home.states[AL_SLEEP]} == {"off"}
 
 
 NIGHTLIGHT = {"color_mode": "xy", "brightness": 8}
@@ -118,7 +59,7 @@ def test_nine_o_clock_ends_only_a_nightlight_left_from_the_night(
     home = FakeHome(NINE)
     home.light(**light)
     home.stamp("input_datetime.bedroom_last_wake", NINE - timedelta(hours=last_wake_h))
-    home.run_automation(_morning_reset(), id="fallback")
+    home.run_automation(MORNING_RESET, id="fallback")
     shown = home.context()["state_attr"]("light.bedroom_lights", "brightness")
     assert round(shown / 2.55) == level
 
@@ -140,7 +81,7 @@ def _night_ended(home: FakeHome) -> bool:
 
 def test_nine_o_clock_ends_a_night_with_no_alarm():
     home = _night(NINE, wake_start=None)
-    home.run_automation(_morning_reset(), id="fallback", platform="time")
+    home.run_automation(MORNING_RESET, id="fallback", platform="time")
     assert _night_ended(home)
 
 
@@ -148,14 +89,14 @@ def test_nine_o_clock_ends_a_night_with_no_alarm():
 def test_nine_o_clock_leaves_a_night_whose_alarm_is_near(ahead_min):
     """A time trigger runs a fraction of a second late, so a wake due at 09:00 is just past."""
     home = _night(NINE, NINE + timedelta(minutes=ahead_min))
-    home.run_automation(_morning_reset(), id="fallback", platform="time")
+    home.run_automation(MORNING_RESET, id="fallback", platform="time")
     assert not _night_ended(home)
 
 
 def test_nine_o_clock_leaves_an_off_pressed_during_the_wake_light():
     home = _night(NINE, wake_start=None)
     home.stamp("input_datetime.bedroom_last_wake", NINE - timedelta(minutes=15))
-    home.run_automation(_morning_reset(), id="fallback", platform="time")
+    home.run_automation(MORNING_RESET, id="fallback", platform="time")
     assert not _night_ended(home)
 
 
@@ -180,23 +121,12 @@ def test_a_late_alarm_cancelled_after_nine_ends_the_night(at, was, now, ends):
         home.stamp("input_datetime.bedroom_last_wake", moment("09:45"))
     old = SimpleNamespace(state=moment(was).isoformat() if was else "unavailable")
     trigger = {"id": "fallback", "platform": "state", "from_state": old}
-    home.run_automation(_morning_reset(), **trigger)
+    home.run_automation(MORNING_RESET, **trigger)
     assert _night_ended(home) is ends
 
 
-def test_an_alarm_edited_in_the_evening_does_not_end_the_night():
-    evening = NINE.replace(hour=22)
-    home = _night(evening, None)
-    old = SimpleNamespace(state=(evening + timedelta(hours=9)).isoformat())
-    trigger = {"id": "fallback", "platform": "state", "from_state": old}
-    home.run_automation(_morning_reset(), **trigger)
-    assert not _night_ended(home)
-
-
 def test_the_cancelled_alarm_reaches_the_fallback():
-    triggers = [
-        t for t in _morning_reset()["trigger"] if t.get("entity_id") == WAKE_START
-    ]
+    triggers = [t for t in MORNING_RESET["trigger"] if t.get("entity_id") == WAKE_START]
     assert triggers == [
         {"platform": "state", "entity_id": WAKE_START, "id": "fallback"}
     ]

@@ -40,7 +40,7 @@ loop to auto-tag bookmarks
 
 - **Karakeep takes no screenshots** (`CRAWLER_STORE_SCREENSHOT=false` in
   `k8s/roles/karakeep/builder.py:deployment`). The operator ruled that screenshots cost more backup storage than they are worth. No mount could keep
-  them alone out of the weekly backup. The `karakeep-stores-no-screenshots` row of
+  them alone out of the weekly backup. The `karakeep-trusts-only-cloudflare-and-stores-no-screenshots` row of
   `tests/k8s/rendered_properties/_image_property_rows.py` is the guard. The archive pruner
   detaches the screenshots stored earlier, 30 days after each bookmark is archived.
 - **`karakeep-archive-pruner`** (CronJob) prunes archived bookmarks by age. Setting
@@ -134,17 +134,17 @@ holds both rules to the CronJob's rendered name, schedule and deadline.
   (`scripts/renderer/builders/edge.py:internet_only_egress`).
 - Reverting `karakeep-data` alone desyncs the search index until a manual reindex.
 - **Every path headless chromium writes needs its own emptyDir**, because `karakeep-chrome`
-  runs on a read-only root. Add a path to `CHROME_WRITABLE_PATHS` in
-  `tests/k8s/rendered_properties/_workload_property_rows.py` when a chromium flag makes it
+  runs on a read-only root. Add a path to `WRITABLE_PATHS` in
+  `tests/k8s/rendered_properties/_read_only_path_property_rows.py` when a chromium flag makes it
   write somewhere new.
 - **The app, meilisearch and the time-tagger run on a read-only root too**, each with a
   disk emptyDir at `/tmp`. A path one of them starts writing goes into
-  `KARAKEEP_WRITABLE_PATHS` in `tests/k8s/rendered_properties/_read_only_path_property_rows.py`.
+  the same `WRITABLE_PATHS` in `tests/k8s/rendered_properties/_read_only_path_property_rows.py`.
   The tagger's packages are installed into its image at build time, from
   `karakeep_k8s_tagger_packages` in `k8s/roles/karakeep/defaults/main.yml`.
 - **The app's `/run` stays a Memory emptyDir**, or s6-overlay's preinit exits 111
-  before the app starts. The `karakeep-run-is-an-emptydir` row of
-  `tests/k8s/rendered_properties/_image_property_rows.py` is the guard.
+  before the app starts. The `read-only-write-paths-are-emptydirs` row that reads
+  `WRITABLE_PATHS` is the guard.
 
 `docs/services/karakeep-image-and-prepull-record.md` holds the prepull Kustomization, the
 backend NetworkPolicies, the in-cluster tagger image, what persists, and the reasons behind

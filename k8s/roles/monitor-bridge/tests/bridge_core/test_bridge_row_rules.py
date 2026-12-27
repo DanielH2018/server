@@ -217,32 +217,16 @@ def rendered_alertmanager_text() -> str:
     return secret["stringData"]["alertmanager.yml"]
 
 
-def test_each_gate_value_holds_the_rows_its_rules_were_placed_for():
-    by_gate: dict[str | None, set[str]] = {}
-    for row in CHECKS:
-        by_gate.setdefault("is_gate" if row.is_gate else row.gate, set()).add(row.name)
-    assert by_gate == {
-        "is_gate": {"b2_reachable", "wan_reachable"},
-        "wan_reachable": {
-            "discord",
-            "r2_usage",
-            "r2_etcd_lock",
-            "cloudflare_ips_drift",
-            "healthchecks_drift",
-            "domain_registration",
-            "dotfiles_mac_test",
-            "uptime_robot_monitors",
-        },
-        "b2_reachable": {"b2_storage", "b2_object_lock"},
-        GRACE: {
-            "n8n",
-            "prowlarr_indexers",
-            "speedtest",
-            "ha_trusted_proxies",
-        },
-        "prometheus": {"host_packages", "maintainerr"},
-        None: {"arr_queue", "ha_heartbeat"},
+def test_every_check_a_bridge_rule_selects_is_a_row():
+    """`row_problems` walks the table, so it never looks at the rule of a row that is gone."""
+    selected = {
+        check
+        for rules in groups().values()
+        for rule in rules
+        for check in re.findall(r'check="(\w+)"', rule["expr"])
     }
+    assert "prowlarr_indexers" in selected
+    assert selected - {row.name for row in CHECKS} == set()
 
 
 def test_every_rows_rule_follows_its_row():
@@ -275,9 +259,7 @@ def _drop(key: str) -> Callable[[dict], None]:
 MUTATIONS = {
     "a grace rule loses its for": ("n8n", _drop("for")),
     "the WAN gate loses its for": ("wan_reachable", _drop("for")),
-    "a WAN dependent loses its for": ("discord", _drop("for")),
-    "gate b2_reachable loses its for": ("b2_reachable", _drop("for")),
-    "dependent b2_storage gets a shorter for": ("b2_storage", _set("for", "5m")),
+    "a WAN dependent gets a shorter for": ("discord", _set("for", "5m")),
     "reboot row host_packages loses its for": ("host_packages", _drop("for")),
     "an ungated rule gains a for": ("ha_heartbeat", _set("for", "5m")),
     "an ungated rule gains requires": ("arr_queue", _label("requires", "wan")),
@@ -340,30 +322,18 @@ def test_the_rendered_inhibit_rule_reaches_exactly_the_gates_dependents(gate_row
 
 
 @pytest.mark.parametrize("gate_row", sorted(GATES))
-def test_an_inhibit_target_that_misses_the_dependents_is_flagged(gate_row: str):
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda gate: {"target_matchers": ['requires="nowhere"']},
+        lambda gate: {"source_matchers": [f'alertname="{gate.alert}s"']},
+    ],
+    ids=["the_target_misses_the_dependents", "the_source_is_not_a_rule"],
+)
+def test_an_inhibit_that_joins_nothing_is_flagged(gate_row: str, edit):
     config: dict = as_object(
         yaml_fast.safe_load(rendered_alertmanager_text()), "alertmanager.yml"
     )
     [inhibit] = inhibits_of(config, GATES[gate_row])
-    inhibit["target_matchers"] = ['requires="nowhere"']
+    inhibit.update(edit(GATES[gate_row]))
     assert inhibit_problems(config, gate_row)
-
-
-@pytest.mark.parametrize("gate_row", sorted(GATES))
-def test_an_inhibit_whose_source_is_not_a_rule_is_flagged(gate_row: str):
-    config: dict = as_object(
-        yaml_fast.safe_load(rendered_alertmanager_text()), "alertmanager.yml"
-    )
-    [inhibit] = inhibits_of(config, GATES[gate_row])
-    inhibit["source_matchers"] = [f'alertname="{GATES[gate_row].alert}s"']
-    assert inhibit_problems(config, gate_row)
-
-
-def test_one_inhibit_rules_key_holds_both_gate_inhibits():
-    """A duplicated YAML key keeps one value and drops the other without an error."""
-    text = rendered_alertmanager_text()
-    assert text.count("\ninhibit_rules:") == 1
-    config: dict = as_object(yaml_fast.safe_load(text), "alertmanager.yml")
-    sources = [i["source_matchers"] for i in config["inhibit_rules"]]
-    for gate in GATES.values():
-        assert [f'alertname="{gate.alert}"'] in sources

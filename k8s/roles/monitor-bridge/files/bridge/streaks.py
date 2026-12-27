@@ -166,17 +166,13 @@ class State:
 
 
 def down_streak(
-    count: int,
-    threshold: float,
-    msg: str,
-    grace_note: str,
-    held_label: str = "down streak",
+    count: int, threshold: float, msg: str, grace_note: str
 ) -> tuple[int, bool, str]:
     """Pure consecutive-down hysteresis step shared by every per-check grace mechanism.
 
     Used by check_ha_heartbeat's and check_discord's per-check grace. Call on a DOWN result — the caller resets its own counter to 0 on
     `ok`. Increments `count` and returns (new_count, hold_ok, out_msg): while under
-    `threshold` it holds `up` with a "<held_label> n/N (<grace_note>): msg" note; the
+    `threshold` it holds `up` with a "down streak n/N (<grace_note>): msg" note; the
     `threshold`'th straight down pages with "msg (n cycles)".
     """
     count += 1
@@ -184,6 +180,6 @@ def down_streak(
         return (
             count,
             True,
-            "%s %d/%d (%s): %s" % (held_label, count, threshold, grace_note, msg),
+            "down streak %d/%d (%s): %s" % (count, threshold, grace_note, msg),
         )
     return count, False, "%s (%d cycles)" % (msg, count)

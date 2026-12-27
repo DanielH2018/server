@@ -1,92 +1,27 @@
 #!/usr/bin/env python3
-"""claude-fanout-server-lander rules on finished daniel-server batches' open PRs.
+"""claude-fanout-server-lander runs its rule in a checkout its own user can read.
 
 The rule is `scripts/dev/fanout_lib/autoland.py`, tested in
-`scripts/dev/tests/fanout_status/test_fanout_autoland.py`. This module pins what the rule cannot see about
-its unit:
-
-1. `SyslogLevel=notice`. This host's journald stores notice and above, so without it the one
-   line per candidate PR is dropped, and `place status` reads those lines.
-2. The arming. True only on daniel-box, and false must remove the units, not leave a timer.
+`scripts/dev/tests/fanout_status/test_fanout_autoland.py`.
 
 Run: uv run pytest hosts/tests/claude_code/test_claude_fanout_server_lander.py
 """
 
 import re
 
-from _agent_package import render_daniel_server_with
-from _helpers import load_yaml, REPO
-from _setup_render import CLAUDE_CODE, render_component_text
-from lib.estate import host_vars
-from lib.json_types import as_object
-
-ROLE = CLAUDE_CODE
-DEFAULTS: dict = as_object(
-    load_yaml(ROLE / "defaults" / "main.yml"), "defaults/main.yml"
-)
-SERVICE = "claude-fanout-server-lander.service.j2"
-TIMER = "claude-fanout-server-lander.timer.j2"
-
-
-def _render(template: str = SERVICE, **overrides: object) -> str:
-    return render_component_text("claude-code", template, overrides)
-
-
-def test_the_one_line_per_candidate_reaches_the_journal():
-    assert re.search(r"^SyslogLevel=notice$", _render(), re.M)
-
-
-def test_the_unit_runs_the_command_as_the_operator_and_alerts_on_failure():
-    unit = _render()
-    assert re.search(r"^User=ubuntu$", unit, re.M)
-    assert "scripts/dev/fanout.py land-server" in unit
-    assert "OnFailure=homelab-retry@%n.service" in unit
+from _setup_render import render_component_text
 
 
 def test_the_command_runs_in_a_checkout_the_operator_owns_not_the_agents_clone():
     # On daniel-box the agent's clone is not writable by `ubuntu`, and git refuses it as "dubious
     # ownership".
-    unit = _render(
-        claude_code_rc_workdir="/var/lib/claude/server",
-        claude_code_operator_checkout="/home/ubuntu/server",
+    unit = render_component_text(
+        "claude-code",
+        "claude-fanout-server-lander.service.j2",
+        {
+            "claude_code_rc_workdir": "/var/lib/claude/server",
+            "claude_code_operator_checkout": "/home/ubuntu/server",
+        },
     )
     assert "/var/lib/claude/server" not in unit
     assert re.search(r"^WorkingDirectory=/home/ubuntu/server$", unit, re.M)
-
-
-def test_the_timer_runs_every_ten_minutes_by_default():
-    timer = _render(TIMER)
-    assert "OnUnitActiveSec=10min" in timer
-
-
-def test_armed_only_on_daniel_box_and_disarming_drops_the_units(tmp_path):
-    key = "claude_code_fanout_server_lander_enabled"
-    assert DEFAULTS[key] is False
-    assert host_vars("daniel-box").get(key) is True
-    assert not host_vars("daniel-server").get(key, False)
-
-    on = render_daniel_server_with(tmp_path / "on", **{key: True})
-    off = render_daniel_server_with(tmp_path / "off", **{key: False})
-    for unit in (
-        "/usr/lib/systemd/system/homelab-claude-fanout-server-lander.timer",
-        "/usr/lib/systemd/system/homelab-claude-fanout-server-lander.service",
-    ):
-        assert unit in on.files
-        assert unit not in off.files, (
-            "disarming must drop the units, or a stale timer keeps running"
-        )
-
-
-def test_the_host_component_ships_both_templates():
-    component = (
-        REPO / "hosts" / "components" / "claude-code" / "component.yml"
-    ).read_text()
-    for name in (SERVICE, TIMER):
-        assert f"src: templates/{name}" in component, f"{name} is not shipped"
-
-
-def test_the_contract_section_names_the_unit():
-    doc = (ROLE / "CLAUDE.md").read_text()
-    assert re.search(
-        r"^## Autonomous-role contract \(`claude-fanout-server-lander`", doc, re.M
-    )

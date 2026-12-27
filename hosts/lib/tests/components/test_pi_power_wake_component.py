@@ -10,7 +10,6 @@ import re
 
 import pytest
 
-from docs.fragment_readers import hosts_listing_component
 from lib import yaml_fast
 from lib.estate import host_vars
 from lib.json_types import as_object
@@ -30,13 +29,6 @@ def _text(package: host_mode.Package, dst: str) -> str:
     return package.files[dst][0].decode()
 
 
-def test_only_the_pi_ships_the_waker_with_its_timer_armed(package):
-    assert hosts_listing_component("pi-power-wake") == ["daniel-pi"]
-    assert package.files[SCRIPT][1] == 0o755
-    assert package.files["/usr/lib/homelab/pi-wake-packet"][1] == 0o755
-    assert "homelab-pi-power-wake.timer" in package.enable_links()
-
-
 def test_the_service_watches_both_nodes_at_their_own_addresses(package):
     unit = _text(package, f"{UNITS}/homelab-pi-power-wake.service")
     [command] = re.findall(r"^ExecStart=(.*)$", unit, re.M)
@@ -45,6 +37,7 @@ def test_the_service_watches_both_nodes_at_their_own_addresses(package):
     }
     assert command.split()[:2] == [SCRIPT, "watch"]
     assert set(command.split()[4:]) == nodes
+    assert package.files["/usr/lib/homelab/pi-wake-packet"][1] == 0o755
 
 
 def test_the_tick_counters_outlive_a_run(package):

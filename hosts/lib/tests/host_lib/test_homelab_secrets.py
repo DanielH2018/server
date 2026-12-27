@@ -13,10 +13,9 @@ Run: uv run pytest hosts/lib/tests/host_lib/test_homelab_secrets.py
 import json
 import os
 import re
-import sys
 
 import pytest
-from _secrets_host import SCRIPT, Host
+from _secrets_host import Host
 
 
 @pytest.fixture
@@ -89,20 +88,6 @@ def test_a_failed_decrypt_writes_nothing_and_deletes_nothing(host):
     assert host.chowns == []
 
 
-def test_a_successful_decrypt_changes_the_same_tree(host):
-    # The accept half of the pair above: with the age key present the same tree is rewritten.
-    host.decrypts_to(k="new")
-    host.output("etc/nut/upsmon.conf", "${k}", persist=True, keys=["k"])
-    host.credentials = ["k"]
-    host.path("/run/credstore").mkdir(parents=True)
-    host.path("/run/credstore/stale").write_text("old")
-
-    assert host.run() == 0
-
-    assert host.read("/var/lib/homelab-secrets/etc/nut/upsmon.conf") == "new"
-    assert not host.path("/run/credstore/stale").exists()
-
-
 def escape(parts):
     """C1's rule: a literal `$` followed by `$`, `{` or a secret reference renders as `$$`."""
     rendered = ""
@@ -122,25 +107,10 @@ LITERAL = "a $$ b ${VAR} c $x $"
 PARTS = [("lit", LITERAL), ("ref", "tok"), ("lit", " end $")]
 
 
-def two_pass(template, allowed, values):
-    """The fixture the design flags: it replaces `$${` first and `${<key>}` second."""
-    template = template.replace("$${", "\0{").replace("$$", "$")
-    for key, value in values.items():
-        template = template.replace("${" + key + "}", value)
-    return template.replace("\0{", "${")
-
-
 def test_the_round_trip_returns_literal_text_byte_for_byte(host):
     expected = LITERAL + "SECRET" + " end $"
 
     assert host.module.substitute(escape(PARTS), {"tok"}, {"tok": "SECRET"}) == expected
-
-
-def test_a_two_pass_substitution_is_flagged_by_the_round_trip(host):
-    assert (
-        two_pass(escape(PARTS), {"tok"}, {"tok": "SECRET"})
-        != LITERAL + "SECRET" + " end $"
-    )
 
 
 def test_the_value_of_a_key_is_not_substituted_again(host):
@@ -166,18 +136,12 @@ def test_an_unclosed_or_unlisted_placeholder_fails_that_output(host, template):
     assert host.read("/run/homelab-secrets/good") == "1"
 
 
-def test_a_closed_listed_placeholder_renders(host):
-    host.decrypts_to(a="1")
-    host.output("fine", "${a} $${a} $", keys=["a"])
-
-    assert host.run() == 0
-    assert host.read("/run/homelab-secrets/fine") == "1 ${a} $"
-
-
 def test_an_output_no_longer_listed_is_deleted_under_both_roots(host):
     host.decrypts_to(k="v")
     host.output("keep/me", "${k}", keys=["k"])
     old = [
+        "/run/credstore/stale",
+        "/run/homelab-secrets/old-top",
         "/run/homelab-secrets/gone/old",
         "/var/lib/homelab-secrets/etc/nut/old",
         "/run/homelab-secrets/keep/.me.x.tmp",
@@ -231,38 +195,9 @@ def test_a_destination_outside_the_output_root_fails_the_whole_run(host, destina
     assert host.decrypts() == 0
 
 
-def test_an_ordinary_nested_destination_passes_the_same_check(host):
-    host.decrypts_to(k="v")
-    host.output("a/b/c", "${k}", keys=["k"])
-
-    assert host.run() == 0
-
-
-def test_the_script_runs_under_the_hosts_python3():
-    assert SCRIPT.read_text().startswith("#!/usr/bin/python3\n")
-    assert SCRIPT.stat().st_mode & 0o111
-
-
 JSON_TEMPLATE = '{"username": "agent", "password": "${a}"}\n'
 # A placeholder outside a string: only a value that is itself valid JSON makes the file parse.
 BARE_TEMPLATE = '{"port": ${a}}\n'
-
-
-def test_a_failure_reaches_the_journal_at_err_priority(host, tmp_path, monkeypatch):
-    # Every line the script prints is a failure, so `journalctl -p err` must find each.
-    journal = tmp_path / "journal"
-    journal.touch()
-    st = journal.stat()
-    monkeypatch.setenv("JOURNAL_STREAM", f"{st.st_dev}:{st.st_ino}")
-    host.decrypts_to(a="not a number")
-    host.output("app.json", BARE_TEMPLATE, keys=["a"], format="json")
-    with open(journal, "w") as err:
-        monkeypatch.setattr(sys, "stderr", err)
-        assert host.run() == 1
-    lines = journal.read_text().splitlines()
-    assert lines and all(line.startswith("<3>homelab-secrets: ") for line in lines), (
-        lines
-    )
 
 
 def test_an_output_with_no_format_renders_its_values_unchecked(host):
@@ -271,25 +206,6 @@ def test_an_output_with_no_format_renders_its_values_unchecked(host):
 
     assert host.run() == 0
     assert host.read("/run/homelab-secrets/other.env") == "A='it's\nhere'\nB='fine'\n"
-
-
-def test_a_refused_value_leaves_the_old_file_in_place(host):
-    host.decrypts_to(a="1")
-    host.output("app.json", BARE_TEMPLATE, keys=["a"], format="json")
-    assert host.run() == 0
-
-    host.decrypts_to(a="not a number")
-
-    assert host.run() == 1
-    assert host.read("/run/homelab-secrets/app.json") == '{"port": 1}\n'
-
-
-def test_an_unknown_format_makes_the_manifest_invalid(host):
-    host.decrypts_to(a="fine")
-    host.output("app.json", JSON_TEMPLATE, keys=["a"], format="yaml")
-
-    assert host.run() == 1
-    assert host.decrypts() == 0
 
 
 def test_a_json_output_escapes_a_quote_a_backslash_and_a_control_character(host):

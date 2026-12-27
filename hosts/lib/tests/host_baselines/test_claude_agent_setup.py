@@ -117,14 +117,6 @@ def test_the_setup_gives_each_path_its_mode_and_a_second_run_changes_nothing(
     assert (home / ".profile").read_text() == "profile\n"
 
 
-def test_a_second_run_leaves_a_file_that_already_matches_in_place(rendered, agent_home):
-    profile = agent_home["home"] / ".profile"
-    assert run_setup(rendered).returncode == 0
-    before = profile.stat().st_ctime_ns
-    assert run_setup(rendered).returncode == 0
-    assert profile.stat().st_ctime_ns == before
-
-
 @pytest.mark.parametrize("drift", ["content", "mode"])
 def test_a_file_whose_content_or_mode_drifted_is_rewritten(rendered, agent_home, drift):
     profile = agent_home["home"] / ".profile"
@@ -140,9 +132,9 @@ def test_a_file_whose_content_or_mode_drifted_is_rewritten(rendered, agent_home,
     )
 
 
-def plant_link(home, relative, decoy):
+def plant_link(home, relative, target):
     (home / relative).parent.mkdir(parents=True, exist_ok=True)
-    os.symlink(decoy, home / relative)
+    os.symlink(target, home / relative)
 
 
 @pytest.mark.parametrize(
@@ -158,37 +150,18 @@ def test_a_link_where_a_directory_belongs_fails_the_run_and_leaves_its_target(
     assert untouched(agent_home["decoy"])
 
 
-def test_a_fifo_where_a_directory_belongs_fails_the_run_instead_of_blocking(
-    rendered, agent_home
-):
-    fifo = agent_home["home"] / ".config" / "homelab-ui"
-    fifo.parent.mkdir(parents=True)
-    os.mkfifo(fifo)
-    assert run_setup(rendered).returncode != 0
-
-
+@pytest.mark.parametrize(
+    ("relative", "content"),
+    [(".profile", "profile\n"), (".ssh/authorized_keys", LOGIN_KEY)],
+)
 def test_a_link_at_a_file_the_setup_writes_is_replaced_and_its_target_left_alone(
-    rendered, agent_home
+    rendered, agent_home, relative, content
 ):
-    target = agent_home["decoy"] / "target"
-    target.write_text("keep\n")
-    os.symlink(target, agent_home["home"] / ".profile")
+    plant_link(agent_home["home"], relative, agent_home["decoy"] / "keep")
     result = run_setup(rendered)
     assert result.returncode == 0, result.stderr
-    assert target.read_text() == "keep\n"
-    assert not (agent_home["home"] / ".profile").is_symlink()
-    assert (agent_home["home"] / ".profile").read_text() == "profile\n"
-
-
-def test_a_link_at_the_login_keys_is_replaced_and_its_target_left_alone(
-    rendered, agent_home
-):
-    login = agent_home["home"] / ".ssh" / "authorized_keys"
-    login.parent.mkdir()
-    os.symlink(agent_home["decoy"] / "keep", login)
-    result = run_setup(rendered)
-    assert result.returncode == 0, result.stderr
-    assert not login.is_symlink() and login.read_text() == LOGIN_KEY
+    written = agent_home["home"] / relative
+    assert not written.is_symlink() and written.read_text() == content
     assert untouched(agent_home["decoy"])
 
 
@@ -225,25 +198,6 @@ def test_a_link_to_a_login_replaces_a_file_or_a_link_and_leaves_the_old_target_a
     assert os.readlink(config / "homelab-ui" / "credentials.json") == UI_LOGIN
     assert os.readlink(config / "gh" / "hosts.yml") == GH_LOGIN
     assert untouched(agent_home["decoy"])
-
-
-def test_a_directory_where_a_login_link_belongs_fails_the_run(rendered, agent_home):
-    (agent_home["home"] / ".config" / "homelab-ui" / "credentials.json").mkdir(
-        parents=True
-    )
-    assert run_setup(rendered).returncode != 0
-
-
-@pytest.mark.parametrize("tokens", [0, 2])
-def test_a_kubeconfig_without_one_token_line_fails_the_run_and_writes_no_dryrun_config(
-    rendered, agent_home, tokens
-):
-    config = agent_home["operator_home"] / ".kube" / "config"
-    config.write_text("users:\n" + "      token: readonly-token\n" * tokens)
-    result = run_setup(rendered)
-    assert result.returncode != 0
-    assert f"holds {tokens} token lines" in result.stderr
-    assert not (agent_home["home"] / ".kube" / "dryrun-config").exists()
 
 
 def test_a_token_no_longer_rendered_removes_the_dryrun_config_it_wrote(

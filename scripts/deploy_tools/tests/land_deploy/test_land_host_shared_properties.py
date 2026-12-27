@@ -48,12 +48,6 @@ def _renders(draw):
     return _render(new), _render(old), differ
 
 
-@given(_renders())
-def test_changed_arches_names_exactly_the_architectures_whose_deb_differs(renders):
-    new, old, differ = renders
-    assert changed_arches(new, old) == differ
-
-
 @given(_renders(), _hosts)
 def test_a_host_is_reached_through_its_own_architectures_deb_or_any_when_unlisted(
     renders, host

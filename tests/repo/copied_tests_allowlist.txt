@@ -10,10 +10,6 @@
 # origin/master, and it has to MATCH the count.
 #
 # To see the groups, run `uv run python scripts/dev/duplicate_tests.py`.
-hosts/tests/claude_code/test_claude_fanout_server_lander.py 1
-hosts/tests/claude_code/test_claude_pipeline_timeline.py 1
-k8s/roles/headlamp/tests/test_headlamp_verify.py 1
-k8s/roles/prowlarr/tests/test_prowlarr_verify.py 1
 scripts/renderer/tests/bundle/test_renderer_snapshot.py 1
 scripts/renderer/tests/manifests/test_renderer_prepull.py 1
 scripts/tests/test_census_rows_test_modules.py 1
@@ -24,5 +20,3 @@ tests/repo/census_rows/test_census_rows_roles.py 1
 tests/repo/census_rows/test_census_rows_suite.py 1
 tests/repo/census_rows/test_census_rows_text.py 1
 tests/repo/census_rows/test_census_rows_workflows.py 1
-tests/staging/test_bootstrap_drill_mode.py 1
-tests/staging/test_suc_rehearsal_mode.py 1

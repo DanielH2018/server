@@ -148,8 +148,8 @@ the caps or the schedule cannot quietly widen it.
   `headRefName` beside the title because the marker can survive in the branch alone.
   The lander reads the denied roles from `scripts/dev/k8s_autodeploy_counts.py --denylist` in
   the primary checkout, and refuses when that command fails or prints no list.
-  `hosts/tests/repo_crons/test_renovate_agent_unit.py` pins that the prompt names the same marker
-  the rule's `groupName` carries, and
+  It also refuses a branch that carries the marker, whatever the session nominated
+  (`hosts/components/renovate-agent/tests/test_land_renovate_pr.py::test_each_check_refuses_the_pr_that_breaks_it`).
   `tests/deploy/test_renovate_per_package_manual_rules_carry_the_denylist_marker.py` asserts
   the marker sits on exactly the per-package rules whose pin a denied role owns. Which rules carry
   it, and the three rounds that got the marker into a title, are on the docs page.

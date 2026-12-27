@@ -24,5 +24,6 @@
   recurs every hour until the board or board.py changes. Any other reason is gh or GitHub.
 
 ENFORCED: hosts/lib/tests/components/test_board_sync_component.py, which renders the package and holds the
-unit, the timer, its enable link and this contract, and hosts/tests/repo_crons/test_board_sync_paging.py,
-which runs the rendered script through a failure streak.
+unit, hosts/lib/tests/components/test_backprop_component.py, which holds the timer's enable link and
+the page, and hosts/tests/repo_crons/test_board_sync_paging.py, which runs the rendered script
+through a failure streak.

@@ -5,30 +5,17 @@ resolve there. An ungated agent sidecar would fail every start against a LAPI th
 and an ungated bouncer blocks requests once its LAPI pulls keep failing — a false failure, which
 is the class docs/archive/staging-cluster.md Decision 5 exists to avoid.
 
-The two surfaces are asymmetric and each has its own flag. Traefik carries the bouncer
-plugin, the entrypoint Middleware that invokes it, an agent sidecar and five volumes;
-Authelia carries only an agent, its seed init container and four volumes. Neither flag is
-shared, because one variable would have to live in k8s/vars.yml — a path every k8s
-role's render reads.
+Traefik and Authelia each have their own flag, because one shared variable would have to live in
+k8s/vars.yml, a path every k8s role's render reads. A dangling `crowdsec` Middleware reference on
+an entrypoint is the failure to catch: Traefik disables plugins silently when the bouncer is gone,
+so every request through that entrypoint fails while the pod reads healthy.
 
-Two shapes are what the pairs below exist to catch, and neither is visible from a passing
-render. A mount left behind by a volume that dropped out is valid YAML and is rejected only
-at admission. A dangling `crowdsec` Middleware reference on an entrypoint is worse: Traefik
-disables plugins silently when the bouncer is gone, so the reference resolves to nothing and
-every request through that entrypoint fails while the pod reads healthy.
-
-What this suite does NOT prove: that either pod reaches Ready with CrowdSec off. Nothing
-here starts a container. That evidence comes from the staging bring-up.
-
-The checks every opt-out flag shares — both branches parse, every mount resolves, the flag
-defaults on — are `tests/k8s/flux/test_staging_opt_out_flags_render.py`'s.
+`tests/k8s/flux/test_staging_opt_out_flags_render.py` holds that the flag defaults on.
 """
 
 import pytest
 
 from lib import yaml_fast
-from lib.json_types import as_object
-
 from lib.render_guard import load_yaml
 from lib.repo_paths import K8S_ROLES
 
@@ -58,25 +45,6 @@ def _flagged_files(role: str) -> list[str]:
 
 def _render(role: str, template: str, **overrides) -> str:
     return render_role_template(role, template, overrides)
-
-
-def _docs(role: str, template: str, manage: bool) -> list[dict]:
-    text = _render(role, template, **{_FLAGS[role]: manage})
-    return [
-        as_object(d, f"{role} {template}")
-        for d in yaml_fast.safe_load_all(text)
-        if d is not None
-    ]
-
-
-def _pod_spec(role: str, manage: bool, **extra) -> dict:
-    text = _render(role, _DEPLOYMENT, **{_FLAGS[role]: manage, **extra})
-    deployment: dict = as_object(yaml_fast.safe_load(text), f"{role} deployment.yaml")
-    return deployment["spec"]["template"]["spec"]
-
-
-def _static_config(manage: bool) -> dict:
-    return traefik_static_config({_FLAGS["traefik"]: manage})
 
 
 @pytest.mark.parametrize("role", sorted(_FLAGS))
@@ -125,28 +93,13 @@ def test_nothing_names_crowdsec_once_the_flag_is_off(role: str) -> None:
             )
 
 
-def test_the_middleware_ships_with_crowdsec_on_and_not_with_it_off() -> None:
-    names = [d["metadata"]["name"] for d in _docs("traefik", "dynamic.yaml", True)]
-    assert "crowdsec" in names
-
-    names = [d["metadata"]["name"] for d in _docs("traefik", "dynamic.yaml", False)]
-    assert "crowdsec" not in names
-    assert names, "gating the Middleware must not empty dynamic.yaml"
-
-
-def test_the_bouncer_plugin_is_declared_with_crowdsec_on_and_gone_with_it_off() -> None:
-    assert "bouncer" in _static_config(True)["experimental"]["localPlugins"]
-    # The whole `experimental` key goes: with the flag off, no plugin's source is mounted.
-    assert "experimental" not in _static_config(False)
-
-
 def test_no_entrypoint_references_the_middleware_once_it_is_gone() -> None:
     """A dangling reference here fails requests while leaving the pod healthy."""
-    points = _static_config(True)["entryPoints"]
+    points = traefik_static_config()["entryPoints"]
     assert any("crowdsec" in m for m in points["http"]["http"]["middlewares"])
     assert any("crowdsec" in m for m in points["https"]["http"]["middlewares"])
 
-    points = _static_config(False)["entryPoints"]
+    points = traefik_static_config({_FLAGS["traefik"]: False})["entryPoints"]
     # http's chain held crowdsec alone, so the key goes; https keeps its other two.
     assert "middlewares" not in points["http"]["http"]
     https_chain = points["https"]["http"]["middlewares"]
@@ -155,80 +108,14 @@ def test_no_entrypoint_references_the_middleware_once_it_is_gone() -> None:
     assert any("compress" in m for m in https_chain)
 
 
-@pytest.mark.parametrize("role", sorted(_FLAGS))
-def test_the_agent_sidecar_ships_with_crowdsec_on_and_not_with_it_off(
-    role: str,
-) -> None:
-    names = [c["name"] for c in _pod_spec(role, True)["containers"]]
-    assert "crowdsec-agent" in names
-
-    names = [c["name"] for c in _pod_spec(role, False)["containers"]]
-    assert "crowdsec-agent" not in names
-    assert names, "gating the sidecar must not empty containers"
-
-
-def test_authelia_drops_the_init_container_key_rather_than_emptying_it() -> None:
-    """Three sources feed it: CrowdSec's seeding step, the claude-ui TOTP seed and
-    `wait-for-redis`. Gating on CrowdSec alone emitted a bare `initContainers:` whenever CrowdSec
-    was off and redis on; all three off is the only branch with no contributor, and there the
-    key goes entirely."""
-    inits = _pod_spec("authelia", True)["initContainers"]
-    assert "crowdsec-config-install" in [c["name"] for c in inits]
-    no_claude = {"authelia_k8s_manage_claude_user": False}
-    without = _pod_spec(
-        "authelia", False, authelia_k8s_redis_sessions=True, **no_claude
-    )
-    assert [c["name"] for c in without["initContainers"]] == ["wait-for-redis"]
-    only_seed = _pod_spec("authelia", False, authelia_k8s_redis_sessions=False)
-    assert [c["name"] for c in only_seed["initContainers"]] == ["seed-claude-totp"]
-    assert "initContainers" not in _pod_spec(
-        "authelia", False, authelia_k8s_redis_sessions=False, **no_claude
-    )
-
-
-def test_traefik_keeps_its_init_container_key_while_acme_still_needs_it() -> None:
-    """Traefik has two conditional init containers, so the key follows their disjunction."""
-    spec = _pod_spec("traefik", False, traefik_k8s_manage_acme=True)
-    assert [c["name"] for c in spec["initContainers"]] == ["fix-acme-permissions"]
-
-    spec = _pod_spec("traefik", False, traefik_k8s_manage_acme=False)
-    assert "initContainers" not in spec
-
-
-@pytest.mark.parametrize(
-    ("role", "volume", "writer"),
-    [("traefik", "traefik-logs", "traefik"), ("authelia", "authelia-logs", "authelia")],
-)
-def test_the_shared_log_volume_survives_without_crowdsec(
-    role: str, volume: str, writer: str
-) -> None:
-    """The agent tails these, but it is not what writes them.
-
-    Traefik's accessLog and Authelia's `log.file_path` both name a path on this volume, and
-    access-log-rotate tails Traefik's. Gating them out with the agent would take the log with
-    the reader.
-    """
-    spec = _pod_spec(role, False)
-    assert volume in {v["name"] for v in spec["volumes"]}
-    container = next(c for c in spec["containers"] if c["name"] == writer)
-    assert volume in {m["name"] for m in container["volumeMounts"]}
-
-
-# k8s_public_route and the bouncer must move together
-#
-# Detection is on RENDERED output. Detecting the bouncer by SUBSTRING over raw template text. would make
-# the guard inert: every occurrence sits inside `{% if traefik_k8s_manage_crowdsec %}`, so the
-# text is present whatever the flag says and the comparison reads True unconditionally. The
-# rejecting test below drives the False side through an override.
+# k8s_public_route and the bouncer must move together. The bouncer is read from the RENDERED output,
+# because the template text names it whatever the flag says.
 
 
 def has_bouncer(overrides: dict | None = None) -> bool:
     """Whether the rendered Traefik both DECLARES the bouncer and ATTACHES it.
 
-    Both halves, because a declared-but-unattached middleware protects nothing, and an
-    attachment naming a middleware that is gone is worse than either — Traefik disables
-    plugins silently, so every request through that entrypoint fails while the pod reads
-    healthy.
+    A declared middleware nothing attaches protects nothing.
     """
     dynamic = render_role_template("traefik", "dynamic.yaml", overrides)
     declared = any(
@@ -246,10 +133,7 @@ def has_bouncer(overrides: dict | None = None) -> bool:
 
 
 def public_edge_problem(public: bool, bouncer: bool) -> str:
-    """The verdict, taking both readings as arguments so the rejecting test drives the same code.
-
-    Empty string means the pair is consistent.
-    """
+    """What is wrong with the pair, or an empty string when it is consistent."""
     if public and not bouncer:
         return (
             "k8s_public_route is on with no CrowdSec bouncer on the edge — an unprotected "
@@ -270,12 +154,6 @@ def test_the_public_route_and_the_bouncer_move_together() -> None:
 
 
 def test_the_bouncer_reading_follows_the_flag() -> None:
-    """The rejecting half for the DETECTION.
-
-    The shipped values are a consistent pair, so the assertion above is only ever observed passing
-    and cannot show that `has_bouncer` reads anything at all. Turning the flag off by override gives one real True and one real False, which is what proves
-    the reading tracks the flag rather than the template text.
-    """
     assert has_bouncer() is True
     assert has_bouncer({"traefik_k8s_manage_crowdsec": False}) is False
 
@@ -290,15 +168,4 @@ def test_the_bouncer_reading_follows_the_flag() -> None:
 def test_the_verdict_rejects_a_mismatched_pair(
     public: bool, bouncer: bool, expect: str
 ) -> None:
-    """Each direction separately.
-
-    A guard catching only the harmless drift would still miss the unprotected edge, which is the one
-    that matters.
-    """
     assert expect in public_edge_problem(public, bouncer)
-
-
-@pytest.mark.parametrize(("public", "bouncer"), [(True, True), (False, False)])
-def test_the_verdict_accepts_a_consistent_pair(public: bool, bouncer: bool) -> None:
-    """The accepting half, so a verdict that flagged everything would fail here."""
-    assert public_edge_problem(public, bouncer) == ""

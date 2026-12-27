@@ -5,7 +5,8 @@
 # same variable, so the Pi's alerts stay muted from this start until the reboot's own mute.
 #
 # Persistent=false, so a Pi that was off at the slot does not install a kernel at an unplanned boot
-# time; the next week's slot installs it.
+# time; the next week's slot installs it. The service's ExecCondition= refuses the start that a
+# clock correction makes after a boot.
 #
 # To pause it: `sudo systemctl mask --now homelab-kernel-upgrade.timer`. To resume it: `unmask`,
 # then `start`. Kernel packages then wait for a hand run of the service.

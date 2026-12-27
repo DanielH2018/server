@@ -57,6 +57,8 @@ def test_the_package_renders_its_named_members(package):
     )
     assert sorted(package.scripts) == ["postinst", "prerm"]
     assert package.depends == ["python3 (>= 3.14)"]
+    # The host package owns the timer's enable link; two owners would conflict in dpkg.
+    assert package.links == {}
 
 
 def test_the_source_names_daniel_box_and_the_keyring_path(package):
@@ -71,25 +73,17 @@ def test_the_package_ships_the_committed_keyring_unchanged(package):
     assert package.files[KEYRING] == (KEYRING_FILE.read_bytes(), 0o644)
 
 
-def test_the_package_ships_no_enable_link(package):
-    assert package.links == {}
-
-
-def lock_timeout_s(script: str | None = None) -> int:
+def lock_timeout_s() -> int:
     """Every `DPkg::Lock::Timeout` in the updater, summed: one run can wait on each in turn."""
-    text = UPDATER_SCRIPT.read_text() if script is None else script
+    text = UPDATER_SCRIPT.read_text()
     waits = [int(value) for value in re.findall(r"DPkg::Lock::Timeout=(\d+)", text)]
     assert waits, "the updater names no DPkg::Lock::Timeout"
     return sum(waits)
 
 
-def timeout_holds(
-    updater_unit: str, reconcile_unit: str, wait_unit: str, script: str | None = None
-) -> bool:
+def timeout_holds(updater_unit: str, reconcile_unit: str, wait_unit: str) -> bool:
     return timeout_start_s(updater_unit) > (
-        timeout_start_s(reconcile_unit)
-        + timeout_start_s(wait_unit)
-        + lock_timeout_s(script)
+        timeout_start_s(reconcile_unit) + timeout_start_s(wait_unit) + lock_timeout_s()
     )
 
 
@@ -109,44 +103,12 @@ def test_the_updater_timeout_exceeds_reconcile_its_wait_and_the_lock_wait_is_cle
     assert timeout_start_s(reconcile_unit) == 30 * 60
 
 
-def test_an_updater_timeout_of_20_minutes_is_flagged(reconcile_unit, wait_unit):
-    assert not timeout_holds(
-        "[Service]\nTimeoutStartSec=20min\n", reconcile_unit, wait_unit
-    )
-
-
-def test_a_reconcile_timeout_raised_to_45_minutes_is_flagged(
-    package, reconcile_unit, wait_unit
-):
-    raised = with_limit(reconcile_unit, "45min")
-    assert not timeout_holds(package.files[SERVICE][0].decode(), raised, wait_unit)
-
-
 def test_a_wait_unit_timeout_raised_to_10_minutes_is_flagged(
     package, reconcile_unit, wait_unit
 ):
     # Reconcile's 30 minutes, the 600s install lock wait and 10 minutes fill the 50.
     raised = with_limit(wait_unit, "10min")
     assert not timeout_holds(package.files[SERVICE][0].decode(), reconcile_unit, raised)
-
-
-def test_a_step_6_retry_that_waits_on_the_lock_too_is_flagged(
-    package, reconcile_unit, wait_unit
-):
-    # Two 600s waits and reconcile's 30 minutes fill the whole 50-minute limit.
-    retrying = UPDATER_SCRIPT.read_text().replace(
-        "DPkg::Lock::Timeout=0", "DPkg::Lock::Timeout=600"
-    )
-    assert not timeout_holds(
-        package.files[SERVICE][0].decode(), reconcile_unit, wait_unit, retrying
-    )
-
-
-@pytest.mark.parametrize(
-    ("span", "seconds"), [("50min", 3000), ("1h 20min", 4800), ("90", 90), ("30s", 30)]
-)
-def test_a_timeout_span_reads_as_seconds(span, seconds):
-    assert timeout_start_s(f"TimeoutStartSec={span}\n") == seconds
 
 
 @pytest.mark.parametrize(

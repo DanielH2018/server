@@ -21,7 +21,7 @@ from deploy_tools.land_lib.outcome import (
     Verdict,
     next_action,
 )
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from deploy_ui_lib import deploy_ui_changes as changes
@@ -48,12 +48,10 @@ def _place(
     verdict: str,
     cause: str,
     landing: tuple[int, int],
-    lag: int | None,
-    runs: list[tuple[int, int]],
-    soaked: int | None,
+    prod: Prod,
 ) -> changes.Place:
+    """Where a merged PR's ended `landing` stands while `prod` reads so."""
     merged_ago, ago = landing
-    action = next_action(verdict, cause, 1) or ""
     record = states.Ended(
         "71",
         "daniel-box",
@@ -62,15 +60,24 @@ def _place(
         NOW - ago,
         cause,
         frozenset({"a"}),
-        action,
+        next_action(verdict, cause, 1) or "",
         NOW - merged_ago,
     )
-    prod = Prod(
-        None if lag is None else NOW - lag,
-        tuple(GreenRun(NOW - pushed, NOW - green) for pushed, green in runs),
-        None if soaked is None else NOW - soaked,
-    )
     return changes._ended_place(record, status, changes.MERGED, prod, {})
+
+
+def _green(runs: list[tuple[int, int]]) -> tuple[GreenRun, ...]:
+    return tuple(GreenRun(NOW - pushed, NOW - green) for pushed, green in runs)
+
+
+def _read_prod(runs: list[tuple[int, int]], **series: float) -> Prod:
+    """`Prod` as the gates read it from Prometheus' answer of `series`, by metric suffix."""
+    result = [
+        {"metric": {"__name__": f"homelab_deploy_{name}"}, "value": [NOW, str(value)]}
+        for name, value in series.items()
+    ]
+    hold = Hold.parse(json.dumps({"data": {"result": result}}))
+    return Gates(hold, "", MasterCI("green", "ok", "", "", _green(runs)), "").prod()
 
 
 @given(
@@ -84,7 +91,12 @@ def _place(
 def test_a_promotion_clears_only_a_landing_whose_commit_it_deployed(
     status, verdict, cause, landing, lag, runs, soaked
 ):
-    place = _place(status, verdict, cause, landing, lag, runs, soaked)
+    prod = Prod(
+        None if lag is None else NOW - lag,
+        _green(runs),
+        None if soaked is None else NOW - soaked,
+    )
+    place = _place(status, verdict, cause, landing, prod)
     action = next_action(verdict, cause, 1)
     if action is Next.DONE or not place.finished:
         return
@@ -101,50 +113,20 @@ def test_a_promotion_clears_only_a_landing_whose_commit_it_deployed(
     )
 
 
-@given(landing=_LANDING, runs=st.lists(_RUN, max_size=3))
-def test_a_ci_red_landing_clears_once_prod_holds_a_commit_pushed_after_its_merge(
-    status, landing, runs
-):
-    lag = 0
-    place = _place(status, Verdict.CI_RED, "", landing, lag, runs, None)
-    merged_ago = landing[0]
-    promoted = [green > lag for pushed, green in runs if pushed < merged_ago]
-    assert place.needs_action is not any(promoted)
-
-
 @given(read_ago=_AGO, lag=_AGO, landing=_LANDING, runs=st.lists(_RUN, max_size=3))
+# Prod holds the older green run and not the newest one.
+@example(read_ago=0, lag=100, landing=(400, 350), runs=[(60, 30), (300, 200)])
 def test_a_commit_that_went_green_after_the_exporters_read_never_clears_a_ci_red_landing(
     status, read_ago, lag, landing, runs
 ):
-    answer = {
-        "data": {
-            "result": [
-                {"metric": {"__name__": f"homelab_deploy_{name}"}, "value": [NOW, v]}
-                for name, v in (
-                    ("hold_active", "0"),
-                    ("unpromoted_age_seconds", str(lag)),
-                    ("read_timestamp_seconds", str(NOW - read_ago)),
-                )
-            ]
-        }
-    }
-    green_runs = tuple(GreenRun(NOW - pushed, NOW - green) for pushed, green in runs)
-    master = MasterCI("green", "ok", "", "", green_runs)
-    prod = Gates(Hold.parse(json.dumps(answer)), "", master, "").prod()
-    merged_ago, ago = landing
-    record = states.Ended(
-        "74",
-        "daniel-box",
-        "verdict",
-        Verdict.CI_RED,
-        NOW - ago,
-        "",
-        frozenset({"a"}),
-        next_action(Verdict.CI_RED, "", 1) or "",
-        NOW - merged_ago,
+    prod = _read_prod(
+        runs,
+        hold_active=0,
+        unpromoted_age_seconds=lag,
+        read_timestamp_seconds=NOW - read_ago,
     )
-    place = changes._ended_place(record, status, changes.MERGED, prod, {})
-    held = [g > read_ago + lag for p, g in runs if p < merged_ago]
+    place = _place(status, Verdict.CI_RED, "", landing, prod)
+    held = [g > read_ago + lag for p, g in runs if p < landing[0]]
     assert place.needs_action is not any(held)
 
 
@@ -158,36 +140,16 @@ def test_a_commit_that_went_green_after_the_exporters_read_never_clears_a_ci_red
 def test_a_failed_soak_clears_only_once_last_good_passes_its_merge_with_no_hold(
     status, held, lag, last_good_ago, landing, runs
 ):
-    series = [
-        ("hold_active", "1" if held else "0"),
-        ("unpromoted_age_seconds", str(lag)),
-        ("read_timestamp_seconds", str(NOW)),
-    ]
-    if last_good_ago is not None:
-        series.append(("last_good_pushed_timestamp_seconds", str(NOW - last_good_ago)))
-    answer = {
-        "data": {
-            "result": [
-                {"metric": {"__name__": f"homelab_deploy_{name}"}, "value": [NOW, v]}
-                for name, v in series
-            ]
-        }
+    # fact: hosts/components/deploy-ui/CLAUDE.md#Rules for editing the daemon and the page
+    # fact: docs/deploy/landing/deploy-page.md#Needs attention
+    series = {
+        "hold_active": int(held),
+        "unpromoted_age_seconds": lag,
+        "read_timestamp_seconds": NOW,
     }
-    green_runs = tuple(GreenRun(NOW - pushed, NOW - green) for pushed, green in runs)
-    master = MasterCI("green", "ok", "", "", green_runs)
-    prod = Gates(Hold.parse(json.dumps(answer)), "", master, "").prod()
-    merged_ago, ago = landing
-    record = states.Ended(
-        "11171",
-        "daniel-box",
-        "verdict",
-        Verdict.DEPLOY_FAILED,
-        NOW - ago,
-        Cause.SOAK_FAILED,
-        frozenset({"a"}),
-        next_action(Verdict.DEPLOY_FAILED, Cause.SOAK_FAILED, 1) or "",
-        NOW - merged_ago,
-    )
-    place = changes._ended_place(record, status, changes.MERGED, prod, {})
-    soaked_past = last_good_ago is not None and last_good_ago < merged_ago
+    if last_good_ago is not None:
+        series["last_good_pushed_timestamp_seconds"] = NOW - last_good_ago
+    prod = _read_prod(runs, **series)
+    place = _place(status, Verdict.DEPLOY_FAILED, Cause.SOAK_FAILED, landing, prod)
+    soaked_past = last_good_ago is not None and last_good_ago < landing[0]
     assert place.needs_action is not (soaked_past and not held)

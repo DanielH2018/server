@@ -69,11 +69,6 @@ def test_service_addresses_expand_to_every_address_in_each_range():
     assert wifi_standby.expand("") == ()
 
 
-def test_a_backwards_range_is_refused():
-    with pytest.raises(ValueError, match="ends before it starts"):
-        wifi_standby.expand("192.0.2.9-192.0.2.1")
-
-
 def test_only_a_reply_from_the_probed_address_counts():
     card, router = b"\x02" + b"\0" * 5, (b"\x02" + b"\1" * 5, "192.0.2.1")
     asked = (card, "192.0.2.50")

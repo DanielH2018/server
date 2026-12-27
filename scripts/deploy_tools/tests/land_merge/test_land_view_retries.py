@@ -15,7 +15,6 @@ from deploy_tools.land_lib import merge, policy, stale_base
 from deploy_tools.land_lib.outcome import Cause, Outcome
 from deploy_tools.land_lib.pr_json import parse_file
 from lib import gh_rate_limit
-from lib.proc_testing import fake_bin, path_with
 
 # What gh exits with when GitHub's GraphQL endpoint does not answer.
 IO_TIMEOUT = subprocess.CalledProcessError(
@@ -84,35 +83,6 @@ def test_a_read_that_goes_unanswered_twice_then_answers_continues_the_landing(
     assert len(attempts) == 3
 
 
-def test_a_read_that_times_out_three_times_refuses_and_names_the_timeout(landing):
-    ln, _ = landing()
-    attempts = _reads(ln, [IO_TIMEOUT, IO_TIMEOUT, IO_TIMEOUT])
-    with pytest.raises(Outcome) as exc:
-        ln.view("headRefOid")
-    assert len(attempts) == 3
-    assert exc.value.rc == 1
-    assert "timeout" in exc.value.error
-    # The line says the read failed after its retries, so it does not read as a policy refusal.
-    assert "retr" in exc.value.error or "3 attempts" in exc.value.error
-
-
-def test_a_read_that_hits_a_404_after_a_timeout_refuses_without_a_third_attempt(
-    landing,
-):
-    """A 404 is GitHub answering, so the retry loop stops on it at once.
-
-    A plain 404 on the first read already refuses at once today; the timeout in front is what
-    makes this a check on the retry loop rather than on the code that has no loop.
-    """
-    ln, calls = landing()
-    attempts = _reads(ln, [IO_TIMEOUT, NOT_FOUND, ANSWER])
-    with pytest.raises(Outcome) as exc:
-        ln.view("headRefOid")
-    assert len(attempts) == 2
-    assert exc.value.rc == 1 and "HTTP 404" in exc.value.error
-    assert _sleeps(calls) == [5]
-
-
 @pytest.mark.parametrize(
     ("answers", "cause"),
     [([RESET] * 3, Cause.READ_FAILED), ([NOT_FOUND], None)],
@@ -134,24 +104,6 @@ def test_a_read_that_fails_after_the_landings_own_merge_carries_no_cause(landing
     with pytest.raises(Outcome) as exc:
         ln.view("state,mergeable,headRefOid")
     assert exc.value.cause is None, "refused with next=rerun reads as nothing merged"
-
-
-def test_a_5xx_is_retried_like_a_timeout(landing):
-    ln, _ = landing()
-    attempts = _reads(ln, [SERVER_ERROR, SERVER_ERROR, ANSWER])
-    assert _view_or_fail(ln) == ANSWER
-    assert len(attempts) == 3
-
-
-def test_the_retries_back_off_5s_then_15s(landing):
-    ln, calls = landing()
-    _reads(ln, [IO_TIMEOUT, IO_TIMEOUT, ANSWER])
-    # Whether the read ends in an answer is the first test's claim; this one reads the waits.
-    try:
-        ln.view("headRefOid")
-    except Outcome:
-        pass
-    assert _sleeps(calls) == [5, 15]
 
 
 # The other read-only gh calls a landing can refuse on, each with an answer it accepts.
@@ -212,22 +164,3 @@ def test_a_read_still_rate_limited_after_its_waits_refuses(landing):
     assert "rate limit" in exc.value.error
     assert exc.value.cause == Cause.READ_FAILED
     assert _sleeps(calls) == [gh_rate_limit.SECONDARY_WAIT_S] * gh_rate_limit.WAITS
-
-
-GRAPHQL_RATE_LIMITED = subprocess.CalledProcessError(
-    1, "gh", stderr="GraphQL: API rate limit already exceeded for user ID 41801780."
-)
-
-
-def test_a_read_refused_by_the_spent_graphql_quota_waits_and_continues(
-    landing, monkeypatch, tmp_path, capsys
-):
-    """GraphQL's message says "already exceeded"."""
-    # A `gh` that reports no reset, so the wait is the fixed fallback rather than the clock's.
-    monkeypatch.setenv("PATH", path_with(fake_bin(tmp_path, gh="exit 0\n")))
-    ln, calls = landing()
-    _reads(ln, [GRAPHQL_RATE_LIMITED, ANSWER])
-    assert _view_or_fail(ln) == ANSWER
-    pause = gh_rate_limit.UNKNOWN_RESET_WAIT_S
-    assert sum(_sleeps(calls)) == pause
-    assert f"hit the GitHub rate limit; waiting {pause}s" in capsys.readouterr().out

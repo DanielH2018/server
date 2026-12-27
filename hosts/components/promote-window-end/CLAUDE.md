@@ -28,6 +28,7 @@
   scheduled run promotes later that day.
 
 ENFORCED: hosts/lib/tests/components/test_promote_window_end_component.py, which renders the
-package and holds the timer to the window's end, and
+package and holds the timer to the window's end,
+hosts/lib/tests/components/test_backprop_component.py, which holds its enable link and page, and
 hosts/tests/repo_crons/test_promote_window_end_dispatch.py, which runs the rendered script
 against a stubbed gh.

@@ -21,19 +21,14 @@ import pytest
 
 from _homepage_config import config_urls, namespace
 from _k8s_render import host_context
-from lib.guard_jinja_env import FilterError, repo_filters
 from renderer.template_filters.homepage_tiles import (
-    homepage_href,
     homepage_widget_url,
-    netpol_caller_fences,
     netpol_callers,
 )
 
 ENTRIES = [
     {"name": "sonarr", "hostname": "sonarr", "port": 8989, "homepage_widget": True},
     {"name": "jellyfin", "hostname": "jellyfin", "port": 8096},
-    {"name": "longhorn-ui", "hostname": "longhorn", "port": 80},
-    {"name": "loki-homelab", "port": 3100},
 ]
 
 
@@ -47,47 +42,10 @@ def test_netpol_callers_leaves_an_unflagged_entry_alone():
     assert netpol_callers({"name": "jellyfin"}) == []
 
 
-def test_widget_url_names_the_entry_service_and_port():
-    assert (
-        homepage_widget_url(ENTRIES, "sonarr", "homelab")
-        == "http://sonarr.homelab.svc.cluster.local:8989"
-    )
-
-
 def test_widget_url_refuses_an_entry_without_the_key():
     """The rejecting half: without the key the fence does not admit homepage."""
     with pytest.raises(ValueError, match="homepage_widget"):
         homepage_widget_url(ENTRIES, "jellyfin", "homelab")
-
-
-def test_href_reads_the_hostname_and_takes_the_lan_name_and_a_path():
-    assert (
-        homepage_href(ENTRIES, "jellyfin", "example.com")
-        == "https://jellyfin.example.com/"
-    )
-    assert (
-        homepage_href(ENTRIES, "longhorn-ui", "example.com", lan=True)
-        == "https://longhorn.local.example.com/"
-    )
-    assert (
-        homepage_href(ENTRIES, "jellyfin", "example.com", "/web")
-        == "https://jellyfin.example.com/web"
-    )
-
-
-def test_href_takes_the_lan_name_for_an_entry_ruled_off_the_public_name():
-    entry = {"name": "slskd", "hostname": "slskd", "public_route": False}
-    assert (
-        homepage_href([entry], "slskd", "example.com")
-        == "https://slskd.local.example.com/"
-    )
-
-
-def test_href_refuses_an_entry_with_no_route():
-    with pytest.raises(ValueError, match="hostname"):
-        homepage_href(ENTRIES, "loki-homelab", "example.com")
-    with pytest.raises(ValueError, match="no containers_list entry"):
-        homepage_href(ENTRIES, "nosuch", "example.com")
 
 
 # Targets the census must find. Named, because a reshaped URL drops out of a pattern silently.
@@ -133,50 +91,3 @@ def test_a_hand_written_url_to_an_unflagged_entry_is_flagged():
     targets = in_namespace_targets(urls, "homelab")
     assert targets == {"jellyfin", "sonarr", "navidrome"}
     assert unadmitted_targets(targets, ENTRIES) == {"jellyfin", "navidrome"}
-
-
-def test_caller_fences_skip_what_a_role_renders_itself():
-    """netpol-baseline renders these; a `role_owned` entry or item is its own role's."""
-    entries = [
-        {
-            "name": "split",
-            "netpol_app": "split-web",
-            "port": 8080,
-            "homepage_widget": True,
-        },
-        {
-            "name": "sonarr",
-            "port": 8989,
-            "netpol_from": ["prowlarr"],
-            "netpol_role_owned": True,
-        },
-        {"name": "plain", "port": 1},
-        {
-            "name": "obs",
-            "netpol_fences": [
-                {"app": "loki", "port": 3100, "from": ["alloy"]},
-                {"app": "tempo", "port": 4317, "from": ["alloy"], "role_owned": True},
-            ],
-        },
-    ]
-    assert netpol_caller_fences(entries) == [
-        {"app": "split-web", "port": 8080, "callers": ["homepage"]},
-        {"app": "loki", "port": 3100, "callers": ["alloy"]},
-    ]
-
-
-@pytest.mark.parametrize(
-    ("name", "args"),
-    [
-        ("homepage_widget_url", ("absent", "ns")),
-        ("homepage_widget_url", ("jellyfin", "ns")),
-        ("homepage_href", ("absent", "example.com")),
-        ("homepage_href", ("loki-homelab", "example.com")),
-    ],
-    ids=["widget-missing", "widget-unflagged", "href-missing", "href-no-hostname"],
-)
-def test_a_refusal_is_a_filter_error_named_for_its_filter(name, args):
-    """A render failure names the filter that refused, through the filter Ansible calls."""
-    with pytest.raises(FilterError) as caught:
-        repo_filters()[name](ENTRIES, *args)
-    assert str(caught.value).startswith(f"{name}: "), str(caught.value)

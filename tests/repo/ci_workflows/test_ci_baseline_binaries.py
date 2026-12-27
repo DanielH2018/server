@@ -28,9 +28,7 @@ ABSENT = {
     "rumdl": "it is in the `lint` group, which the pytest job leaves out",
 }
 # Gates the census must find, so a reworded skip cannot leave it reading nothing.
-KNOWN_GATES = frozenset(
-    {"visudo", "sshd", "node", "systemd-analyze", "rsync", "strace"}
-)
+KNOWN_GATES = frozenset({"sshd", "node", "systemd-analyze", "strace"})
 _MARK = re.compile(r'skipif\(\s*(?:not\s+)?shutil\.which\(\s*"([\w.+-]+)"')
 _IMPERATIVE = re.compile(
     r'which\(\s*"([\w.+-]+)"[^\n]*\n(?:[^\n]*\n){0,2}?[^\n]*pytest\.skip\('

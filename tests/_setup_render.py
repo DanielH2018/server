@@ -77,21 +77,6 @@ def render_setup_texts(
     return tuple(texts)
 
 
-_TEXTS: tuple[tuple[str, str, str], ...] | None = None
-
-
-def rendered_setup_texts() -> tuple[tuple[str, str, str], ...]:
-    """`render_setup_texts()` at inventory values, rendered at most once per process.
-
-    The host component counterpart of `_k8s_render.rendered_texts`. Cached because the render is a
-    pure function of the repo tree, which no test writes to.
-    """
-    global _TEXTS
-    if _TEXTS is None:
-        _TEXTS = render_setup_texts()
-    return _TEXTS
-
-
 # The component that took over the claude_code setup role's sources.
 CLAUDE_CODE = COMPONENTS / "claude-code"
 

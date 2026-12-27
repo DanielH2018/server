@@ -118,7 +118,7 @@ whose result you verified is archived or named with the case that keeps it open.
 ## Sub-coordinator
 
 Run these in order on the first turn. `<branch>` is your worktree's branch, which
-`git branch --show-current` prints.
+`git symbolic-ref --short HEAD` prints.
 
 1. **Lock the worktree.** A coordinator edits nothing, so its tree is clean and merged, and
    the weekly sweep would remove it and turn every claim under it stale.
@@ -358,8 +358,8 @@ characters.
 ## Resume
 
 A restarted sub-coordinator reuses the same worktree and branch, because the claims and the
-milestone belong to that branch. `<branch>` is that branch, which `git branch
---show-current` prints. Rebuild the state from these reads before doing anything:
+milestone belong to that branch. `<branch>` is that branch, which `git symbolic-ref
+--short HEAD` prints. Rebuild the state from these reads before doing anything:
 
 ```bash
 git worktree list --porcelain

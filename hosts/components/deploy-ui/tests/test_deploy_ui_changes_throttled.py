@@ -1,8 +1,6 @@
 """A running batch stalled over its MemoryHigh, as the Changes view shows it."""
 
-from deploy_ui_lib.deploy_ui_changes import BatchRow
-
-from test_deploy_ui_changes import BRANCH, HOST_REPLY
+from test_deploy_ui_changes import HOST_REPLY
 from test_deploy_ui_changes import make_app  # noqa: F401 (the fixture, found by name)
 
 
@@ -29,14 +27,3 @@ def test_a_running_batch_under_its_memory_high_needs_nothing_is_clean(request):
     build = request.getfixturevalue("make_app")
     (row,) = build().change_view.changes()["changes"]
     assert (row["state"], row["needs_action"]) == ("review", False)
-
-
-def test_a_board_from_a_lagging_checkout_reads_as_not_throttled_is_clean():
-    raw = {
-        "batch": "1",
-        "host": "daniel-box",
-        "branch": BRANCH,
-        "state": "running",
-        "running": True,
-    }
-    assert BatchRow.parse(raw).throttled == ""

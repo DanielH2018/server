@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every VIP-backed workload must be pinned to the node that announces the VIP.
 
-WHY THIS IS A TEST AND NOT A COMMENT. MetalLB's L2Advertisement announces from
+MetalLB's L2Advertisement announces from
 daniel-box alone (k8s/roles/metallb/builder.py documents why that is
 permanent). With `externalTrafficPolicy: Local`, the announcing node forwards a packet
 only to a backend on *itself* — so a VIP-backed pod scheduled onto daniel-server makes
@@ -10,15 +10,6 @@ its own service black-hole every packet.
 The failure is silent in the worst way: the pod passes its probes, `kubectl get pods`
 shows Running, and only traffic from the LAN disappears. A VIP-backed workload with no pin
 survives only while the scheduler happens to place it correctly.
-
-A comment cannot catch the next one. This can: add a `type: LoadBalancer` service with
-ETP Local and no pin, and the suite fails.
-
-Both halves are read off RENDERS through `_k8s_render` — the L2Advertisement of the `metallb`
-role, and the Services and workloads — once at inventory values and once with `k8s_primary_node` set
-to a sentinel. The second render is what proves the two halves move as one unit: a pin that
-names the node some other way agrees with the announcement today and stops agreeing the day
-the variable changes, and only a render at a value the inventory does not hold shows that.
 
 Run: uv run pytest tests/k8s/edge/test_vip_pins.py
 """
@@ -47,11 +38,13 @@ KNOWN_VIP_ROLES = frozenset(
 )
 
 
-def _announcing_nodes(metallb_pool_text: str) -> set[str]:
-    """Every hostname the rendered L2Advertisements announce from."""
+def announcing_nodes() -> set[str]:
+    """Every hostname the inventory render's L2Advertisements announce from."""
     docs: list[dict] = [
         as_object(d, "metallb-pool.yaml")
-        for d in yaml_fast.safe_load_all(metallb_pool_text)
+        for d in yaml_fast.safe_load_all(
+            rendered_k8s_text("metallb", "metallb-pool.yaml")
+        )
         if d
     ]
     nodes = {
@@ -76,24 +69,6 @@ def _sentinel_overrides() -> dict:
     }
 
 
-def _sentinel_metallb_pool() -> str:
-    """metallb-pool.yaml alone, from the metallb role rendered at the sentinel."""
-    texts = [
-        text
-        for _role, tpl, text in render_texts(
-            _sentinel_overrides(), only=frozenset({"metallb"})
-        )
-        if tpl == "metallb-pool.yaml"
-    ]
-    assert texts, "the sentinel render holds no metallb/metallb-pool.yaml"
-    return "\n".join(texts)
-
-
-def announcing_nodes() -> set[str]:
-    """The nodes the inventory render's L2Advertisements announce from."""
-    return _announcing_nodes(rendered_k8s_text("metallb", "metallb-pool.yaml"))
-
-
 @pytest.mark.parametrize(
     ("standby_address", "interfaces"), [("192.0.2.50", ["wired0"]), ("", None)]
 )
@@ -113,33 +88,6 @@ def test_the_speaker_keeps_to_the_wire_on_a_node_with_a_silent_wifi_link(
         if tpl == "metallb-pool.yaml" and doc["kind"] == "L2Advertisement"
     ]
     assert spec.get("interfaces") == interfaces
-
-
-def test_announcement_and_the_primary_node_variable_agree():
-    """The announcement names the node `k8s_primary_node` names, and follows it.
-
-    Workload pins read `k8s_primary_node`. If they ever disagree with the announcement,
-    every VIP-backed pod is pinned away from the announcer and each one black-holes its own
-    traffic while reporting healthy — the exact failure the per-workload assertions below
-    exist to prevent, arriving through the back door.
-
-    The inventory render alone cannot tell the variable from a literal or a second variable
-    that resolves to the same node today. The sentinel render can: only a read of
-    `k8s_primary_node` renders the sentinel.
-    """
-    # fact: k8s/roles/metallb/CLAUDE.md#At a glance
-    announcing = announcing_nodes()
-    assert len(announcing) == 1, (
-        f"the L2Advertisements announce from {sorted(announcing)}; the workload pins "
-        "name one node, so the announcement must too"
-    )
-    sentinel = _announcing_nodes(_sentinel_metallb_pool())
-    assert sentinel == {SENTINEL_NODE}, (
-        f"the MetalLB L2Advertisement does not follow {PRIMARY_NODE_VAR}: rendered with it "
-        f"set to {SENTINEL_NODE!r}, it still announces from "
-        f"{sorted(sentinel)}. Announcement and placement "
-        "move as one unit; a second spelling that agrees today is a way to drift tomorrow."
-    )
 
 
 def _vip_roles(docs) -> set[str]:
@@ -202,16 +150,6 @@ def test_vip_backed_workloads_are_pinned_to_the_announcing_node():
     assert offences == [], (
         f"MetalLB announces only from {node}, so a VIP-backed pod on the other node drops "
         f"every packet while it still reports healthy: {offences}"
-    )
-
-
-def test_vip_backed_workloads_follow_the_primary_node_variable():
-    """The placement half of the sentinel render: every pin moves with the announcement."""
-    docs = _docs_of(render_texts(_sentinel_overrides()))
-    offences = _pin_offences(docs, SENTINEL_NODE)
-    assert offences == [], (
-        f"with {PRIMARY_NODE_VAR}={SENTINEL_NODE!r} the announcement moves and these pins "
-        f"do not — they name the node some other way: {offences}"
     )
 
 

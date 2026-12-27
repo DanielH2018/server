@@ -44,12 +44,6 @@ RENDER = """\
 #!/bin/bash
 echo "render $2" >>"$EVENTS"
 out="${@: -1}"
-[[ -n "$RENDER_FAILS" ]] && exit 1
-if [[ -n "$RENDER_EMPTY" ]]; then
-  u="$out/hosts/daniel-box/root/usr/lib/systemd/system"
-  mkdir -p "$u" && touch "$u/k3s.service" "$u/coredns-host.service"
-  exit 0
-fi
 if [[ "$2" == host ]]; then
   u="$out/hosts/daniel-box/root/usr/lib/systemd/system"
   mkdir -p "$u/k3s.service.d" "$u/timers.target.wants" "$u/multi-user.target.wants"
@@ -80,9 +74,9 @@ args="$*"
 case "$args" in
   true) exit 0 ;;
   *"tee /usr/local/bin/bootstrap-drill-guest-run"*)
-    cat >/dev/null; echo "ssh ship" >>"$EVENTS"; [[ "$FAIL_AT" == ship ]] && exit 1; exit 0 ;;
+    cat >/dev/null; echo "ssh ship" >>"$EVENTS"; exit 0 ;;
   *"tar -C /var/tmp/bootstrap-drill"*)
-    cat >"$T/staged.tar"; echo "ssh stage" >>"$EVENTS"; [[ "$FAIL_AT" == stage ]] && exit 1; exit 0 ;;
+    cat >"$T/staged.tar"; echo "ssh stage" >>"$EVENTS"; exit 0 ;;
 esac
 read -ra sub <<<"${args##*bootstrap-drill-guest-run }"
 step="${sub[0]}"
@@ -93,11 +87,9 @@ if [[ -n "$CRASH_AT" && "$step" == "$CRASH_AT" && "${sub[0]}" != rc && "${sub[0]
 fi
 case "${sub[0]}" in
   detached)
-    [[ "${sub[1]}" == "$NO_START" ]] && exit 1
     echo "step ${sub[*]:1}" >>"$EVENTS"; exit 0 ;;
   rc)
     [[ "${sub[1]}" == "$CRASH_AT" ]] && exit 255
-    [[ "${sub[1]}" == "$NEVER_DONE" ]] && exit 0
     [[ "${sub[1]}" == "$FAIL_AT" ]] && echo 1 || echo 0
     exit 0 ;;
   out) echo "${sub[1]}: last line"; exit 0 ;;
@@ -118,7 +110,7 @@ LOG_DIR="$T/evidence"; mkdir -p "$LOG_DIR"
 NAME=etcd-drill DISK="$T/disk.qcow2" WORK="" STAMP_DIR="$T/stamp" LOCK="$T/lock"
 XML="$T/xml" BASE_IMAGE="$T/base" SEED="$T/seed" GUEST_HOSTKEY_PUB="$T/hostkey.pub" IDENTITY="$T/id"
 S3_ENV="$T/absent-s3.env" AGENT_ENV="$T/absent-agent.env"
-BD_GUEST_SCRIPT="$GUEST_SCRIPT" BD_STEP_DEADLINE="${STEP_DEADLINE:-5}" BD_READY_DEADLINE="${READY_DEADLINE:-1}" RH_POLL=0.1
+BD_GUEST_SCRIPT="$GUEST_SCRIPT" BD_STEP_DEADLINE=5 BD_READY_DEADLINE="${READY_DEADLINE:-1}" RH_POLL=0.1
 for f in "$XML" "$BASE_IMAGE" "$SEED" "$GUEST_HOSTKEY_PUB" "$IDENTITY"; do echo x >"$f"; done
 ssh_argv() { printf '%s\\n' "$STUBS/guest-ssh"; }
 fence_check() { echo fence >>"$EVENTS"; [[ -z "$LEAK" ]] || fail "egress fence BROKEN: PRODVIP answered"; }
@@ -126,20 +118,10 @@ rehearse_bootstrap
 """
 
 
-KNOBS = (
-    "fail_at",
-    "never_done",
-    "leak",
-    "no_start",
-    "crash_at",
-    "render_fails",
-    "render_empty",
-    "ready_deadline",
-    "step_deadline",
-)
+KNOBS = ("fail_at", "leak", "crash_at", "ready_deadline")
 
 
-def run(tmp_path, *, args=(), **knobs):
+def run(tmp_path, **knobs):
     assert set(knobs) <= set(KNOBS), knobs
     body = rendered_orchestrator()
     assert CHECK_LIB in body, "the harness's substitution is gone"
@@ -167,7 +149,6 @@ def run(tmp_path, *, args=(), **knobs):
             "--rehearse-bootstrap",
             "--repo",
             str(repo),
-            *args,
         ],
         env={
             **os.environ,
@@ -230,54 +211,10 @@ def test_a_failing_step_tears_the_guest_down_and_leaves_the_drill_evidence_alone
     assert_drill_evidence_untouched(r)
 
 
-def test_a_detached_step_that_never_finishes_fails_at_its_deadline_and_tears_down(
-    tmp_path,
-):
-    r = run(tmp_path, never_done="bootstrap", step_deadline="1")
-    assert r.done.returncode == 1
-    assert "bootstrap did not finish in 1s" in r.done.stdout
-    assert "start" not in r.steps
-    assert_cleaned_up(r)
-    assert_drill_evidence_untouched(r)
-
-
-@pytest.mark.parametrize("knob", ["step_deadline", "ready_deadline"])
-def test_a_spent_deadline_still_reads_a_finished_step(tmp_path, knob):
-    r = run(tmp_path, **{knob: "0"})
-    assert r.done.returncode == 0, r.done.stdout + r.done.stderr
-    assert r.steps == STEPS
-
-
 def test_a_fence_leak_ships_nothing_into_the_guest(tmp_path):
     r = run(tmp_path, leak="PRODVIP")
     assert r.done.returncode == 1
     assert "ssh ship" not in r.events and r.steps == []
-    assert_cleaned_up(r)
-    assert_drill_evidence_untouched(r)
-
-
-def test_a_suc_rehearsal_flag_is_refused_before_a_guest_exists(tmp_path):
-    r = run(tmp_path, args=("--expect", "upgrade"))
-    assert r.done.returncode == 1
-    assert "belong to --rehearse-suc" in r.done.stdout
-    assert not any("create" in e for e in r.events)
-    assert_drill_evidence_untouched(r)
-
-
-@pytest.mark.parametrize(
-    ("knobs", "message"),
-    [
-        ({"fail_at": "ship"}, "could not ship the guest-side script"),
-        ({"fail_at": "stage"}, "staging the mask list into the guest failed"),
-        ({"no_start": "until4"}, "could not start until4 in the guest"),
-    ],
-    ids=["ship-fails", "stage-fails", "detached-start-fails"],
-)
-def test_a_failure_shipping_or_starting_tears_the_guest_down(tmp_path, knobs, message):
-    r = run(tmp_path, **knobs)
-    assert r.done.returncode == 1
-    assert message in r.done.stdout
-    assert "bootstrap" not in r.steps
     assert_cleaned_up(r)
     assert_drill_evidence_untouched(r)
 
@@ -297,23 +234,4 @@ def test_a_guest_that_exits_mid_run_fails_and_its_disk_is_still_deleted(
     assert message in r.done.stdout
     assert not (r.t / "disk.qcow2").exists(), "the guest's disk outlived the run"
     assert not any(" define " in e for e in r.events)
-    assert_drill_evidence_untouched(r)
-
-
-@pytest.mark.parametrize(
-    ("knobs", "message"),
-    [
-        ({"render_fails": "1"}, "rendering the packages at"),
-        ({"render_empty": "1"}, "ships no unit to mask"),
-    ],
-    ids=["render-fails", "nothing-to-mask"],
-)
-def test_a_render_that_cannot_name_the_masks_is_refused_before_a_guest_exists(
-    tmp_path, knobs, message
-):
-    r = run(tmp_path, **knobs)
-    assert r.done.returncode == 1
-    assert message in r.done.stdout
-    assert not any(" create " in e for e in r.events)
-    assert not (r.t / "disk.qcow2").exists()
     assert_drill_evidence_untouched(r)

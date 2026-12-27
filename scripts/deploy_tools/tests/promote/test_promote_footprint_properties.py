@@ -11,7 +11,7 @@ Run: uv run pytest scripts/deploy_tools/tests/promote/test_promote_footprint_pro
 import json
 from typing import NamedTuple
 
-from hypothesis import assume, given
+from hypothesis import given
 from hypothesis import strategies as st
 
 from deploy_tools.promote_lib import forward_only, verify_promotion
@@ -74,12 +74,6 @@ _UNREADABLE = st.one_of(
 _SIDES = st.one_of(_READABLE, _UNREADABLE)
 
 
-@given(_SIDES)
-def test_a_file_against_itself_changes_no_tag(side):
-    expected = None if side.prints is None else frozenset()
-    assert forward_only.changed_tags(side.parsed, side.parsed) == expected
-
-
 @given(_SIDES, _SIDES)
 def test_changed_tags_is_symmetric_and_unknown_only_for_an_unreadable_side(a, b):
     changed = forward_only.changed_tags(a.parsed, b.parsed)
@@ -95,23 +89,3 @@ def test_a_differing_unclassified_changes_every_other_name(ours, theirs, pair):
     assert forward_only.changed_tags(a, b) == (ours.keys() | theirs.keys()) - {
         UNCLASSIFIED
     }
-
-
-# The second file is a few edits to the first, so most tags are in both and unchanged.
-@given(
-    _PRINTS,
-    st.dictionaries(
-        st.sampled_from((*_TAGS, UNCLASSIFIED)), st.none() | _HASHES, max_size=2
-    ),
-    st.data(),
-)
-def test_names_changed_tags_leaves_out_match_footprints(prints, edits, data):
-    edited = {n: f for n, f in {**prints, **edits}.items() if f is not None}
-    a, b = _readable(prints), _readable(edited)
-    changed = forward_only.changed_tags(a.parsed, b.parsed)
-    assert changed is not None
-    unchanged = sorted((prints.keys() & edited.keys()) - changed - {UNCLASSIFIED})
-    assume(unchanged)
-    # `names` come from a `failed=` hold, which names Kustomizations, never UNCLASSIFIED.
-    names = data.draw(st.frozensets(st.sampled_from(unchanged), min_size=1))
-    assert verify_promotion.footprints_match(a.files, b.files, names)

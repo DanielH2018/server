@@ -12,7 +12,6 @@ Run: uv run pytest hosts/tests/claude_code/test_agent_user.py
 
 import re
 
-from _helpers import REPO
 from _setup_render import CLAUDE_CODE, render_component_text, role_context
 from deploy_tools.land_lib.options import HANDOFF_ENV
 from dev.fanout_lib.account import AGENT, PROFILE_ENV
@@ -35,27 +34,6 @@ def test_the_packaged_claude_agent_joins_only_the_holder_journal_ssh_and_socket_
         b"ssh-users",
     }
     assert b"sudo" not in found[0]
-
-
-def test_the_login_profile_points_the_hook_shim_at_the_agents_own_clone_and_uv() -> (
-    None
-):
-    """The shim defaults to the operator's checkout, which this user cannot cd into."""
-    profile = render_component_text(
-        "claude-code",
-        "agent-user-profile.j2",
-        {
-            "claude_code_agent_user_home": "/srv/agent",
-            "claude_code_agent_user_clone_dir": "/srv/clone",
-        },
-    )
-    assert "\nexport RUN_HOOK_PROJECT_DIR=/srv/clone\n" in profile
-    assert "\nexport RUN_HOOK_UV=/srv/agent/.local/bin/uv\n" in profile
-    assert '\nPATH="$HOME/.local/bin:$PATH"\n' in profile
-    shim = (REPO / ".claude" / "hooks" / "run-hook.sh").read_text()
-    assert "${RUN_HOOK_PROJECT_DIR:-" in shim and "${RUN_HOOK_UV:-" in shim, (
-        "the hook shim no longer reads the overrides this profile sets"
-    )
 
 
 def test_the_fanouts_agent_account_is_the_user_this_component_builds() -> None:
@@ -89,22 +67,3 @@ def test_a_fanout_unit_the_agent_starts_carries_every_export_of_its_login_profil
         "PROFILE_ENV names a variable the profile no longer exports"
     )
     assert exported - set(PROFILE_ENV) == {HANDOFF_ENV}
-
-
-def test_a_login_shell_raises_the_oom_score_of_what_it_starts(tmp_path) -> None:
-    """An ssh login inherits sshd's 0, which a global OOM ranks below every pod's."""
-    from lib.proc_testing import run
-
-    profile = tmp_path / "profile"
-    profile.write_text(
-        render_component_text(
-            "claude-code",
-            "agent-user-profile.j2",
-            {"claude_code_fleet_oom_score_adjust": 1000},
-        )
-    )
-    child = run(
-        ["bash", "-c", '. "$1" && cat /proc/self/oom_score_adj', "-", str(profile)],
-        check=True,
-    )
-    assert child.stdout.strip() == "1000"

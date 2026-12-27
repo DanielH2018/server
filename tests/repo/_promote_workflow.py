@@ -24,19 +24,6 @@ PINNED_TOOL = "$/.github/actions/pinned-tool"
 RESET_JOBS = ("reset-check", "reset-move")
 # The job that fails a run started by an account off the starter list.
 REFUSE_JOB = "refuse-starter"
-NEEDS = {
-    "reset-move": "reset-check",
-    "images": "contexts",
-    "render": ["contexts", "images"],
-    "publish": ["contexts", "render"],
-    "promote": "publish",
-    "tag": "promote",
-    "verify": ["promote", "tag"],
-    "verdict-status": ["promote", "tag", "verify"],
-    "settle": ["promote", "tag", "verify"],
-    "post": ["promote", "tag", "verify", "settle"],
-    "reconcile": "promote",
-}
 
 # Every job runs only for a successful push run of CI on master in this repository.
 TRIGGER_GUARDS = (
@@ -144,6 +131,9 @@ HANDOFFS = (
     ("tag", "move", "TARGET", "needs.promote.outputs.target"),
     ("tag", "move", "DIGEST", "needs.promote.outputs.digest"),
     ("tag", "move", "PRIOR_DIGEST", "needs.promote.outputs.prior_digest"),
+    ("tag", "move", "RESET_DIGEST", "needs.promote.outputs.reset_digest"),
+    ("tag", "move", "SUPERSEDES", "needs.promote.outputs.supersedes"),
+    ("tag", "move", "HOLD_READ", "needs.promote.outputs.hold_read"),
     ("verify", "verify", "TARGET", "needs.promote.outputs.target"),
     ("verify", "verify", "MOVED_AT", "needs.tag.outputs.moved_at"),
     (
@@ -153,6 +143,9 @@ HANDOFFS = (
         "needs.promote.outputs.hold_form",
     ),
     ("settle", "apply", "HOLD_FORM", "needs.promote.outputs.hold_form"),
+    ("settle", "apply", "RESET_DIGEST", "needs.promote.outputs.reset_digest"),
+    ("settle", "apply", "SUPERSEDES", "needs.promote.outputs.supersedes"),
+    ("settle", "apply", "CLEARS_HOLD", "needs.promote.outputs.clears_hold"),
     ("reconcile", "apply", "HOLD_FORM", "needs.promote.outputs.hold_form"),
     ("reconcile", "apply", "COMMIT", "needs.promote.outputs.lost_settle"),
     ("reconcile", "apply", "DIGEST", "needs.promote.outputs.lost_settle_digest"),

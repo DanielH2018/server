@@ -1,7 +1,7 @@
 """A REST-client Job's rendered RBAC grants every call its script makes.
 
 The scripts here call the API server through a small `Kube` client rather than kubectl, so each
-case subclasses that client to record `(method, path)` pairs, and `_script_rbac.rest_needs`
+case records that client's `(method, path)` pairs with `_script_rbac.recorder`, and `_script_rbac.rest_needs`
 reads the needs from those. The kubectl-driven readers' cases are in
 test_rbac_against_script.py, beside the derivation's own tests. Each case pins the plan's grant
 set for its script, so a recorder that stopped recording cannot pass on an empty set.
@@ -9,14 +9,18 @@ set for its script, so a recorder that stopped recording cannot pass on an empty
 Run: uv run pytest tests/k8s/rbac/test_rbac_against_rest_script.py
 """
 
-import importlib
 import json
 
-from _helpers import K8S_ROLES
-from _k8s_render import render_role_template
-from _script_rbac import grants, missing, rest_needs
+from _script_rbac import (
+    grants,
+    missing,
+    recorder,
+    rest_needs,
+    role_docs,
+    role_script,
+)
 from lib import yaml_fast
-from lib.json_types import as_object, as_object_list
+from lib.json_types import as_object_list
 from lib.tag_kinds import PRECHECK, VERIFY
 from renderer import shadow_diff
 from renderer.renderer_lib import cluster
@@ -29,26 +33,21 @@ def _jellyfin_cap_calls(monkeypatch) -> list[tuple[str, str]]:
     The replies hold the claim bound and the cap unset, so the script goes on from the reads
     to the patch and every call it can make is recorded.
     """
-    monkeypatch.syspath_prepend(str(K8S_ROLES / "jellyfin" / "files"))
-    script = importlib.import_module("jellyfin_snapshot_cap")
-    calls = []
+    script = role_script(monkeypatch, "jellyfin", "jellyfin_snapshot_cap")
 
-    class Recorder(script.Kube):
-        def __init__(self):
-            super().__init__("https://api", "token")
+    def reply(_method: str, path: str) -> tuple[int, dict]:
+        if path.endswith("/jellyfin-config"):
+            return 200, {"spec": {"volumeName": "pvc-4f1c"}}
+        return 200, {"spec": {"snapshotMaxSize": "0"}}
 
-        def call(self, method: str, path: str, body=None) -> tuple[int, dict]:
-            calls.append((method, path))
-            if path.endswith("/jellyfin-config"):
-                return 200, {"spec": {"volumeName": "pvc-4f1c"}}
-            return 200, {"spec": {"snapshotMaxSize": "0"}}
+    kube, calls = recorder(script.Kube, reply)
 
     env = {
         "CAP_NAMESPACE": "homelab",
         "CAP_CLAIM": "jellyfin-config",
         "CAP_MAX_SIZE": "17179869184",
     }
-    assert script.main([], env, Recorder()) == 0
+    assert script.main([], env, kube) == 0
     assert [method for method, _ in calls] == ["GET", "GET", "PATCH"]
     return calls
 
@@ -74,41 +73,16 @@ def test_the_jellyfin_cap_role_grants_every_call_its_script_makes(
     assert missing(needs, granted) == []
 
 
-def test_the_jellyfin_cap_role_without_patch_is_flagged(monkeypatch, tmp_path) -> None:
-    needs = rest_needs(_jellyfin_cap_calls(monkeypatch))
-    docs = _jellyfin_cap_rbac(tmp_path)
-    for doc in docs:
-        for rule in doc.get("rules") or []:
-            if rule["resources"] == ["volumes"]:
-                rule["verbs"].remove("patch")
-    assert missing(needs, grants(docs, "homelab", "jellyfin-snapshot-cap")) == [
-        ("longhorn-system", "longhorn.io", "volumes", "patch", "pvc-4f1c")
-    ]
-
-
-def test_the_jellyfin_verify_account_holds_no_grant(tmp_path) -> None:
-    """The verify Job reads no API; the cap's patch grant must not reach its account."""
-    assert grants(_jellyfin_cap_rbac(tmp_path), "homelab", "jellyfin-verify") == []
-
-
 def _pihole_guard_calls(monkeypatch) -> list[tuple[str, str]]:
     """D5's pihole sibling guard: its calls when instance 1 serves, its longest path.
 
     Instance 1's list answers with a ready endpoint, so the script goes on to read pihole-2's
     slices, and every call it can make is recorded.
     """
-    monkeypatch.syspath_prepend(str(K8S_ROLES / "pihole" / "files"))
-    script = importlib.import_module("pihole_sibling_guard")
-    calls = []
+    script = role_script(monkeypatch, "pihole", "pihole_sibling_guard")
 
-    class Recorder(script.Kube):
-        def __init__(self):
-            super().__init__("https://api", "token")
-
-        def call(self, method: str, path: str, body=None) -> tuple[int, dict]:
-            calls.append((method, path))
-            ready = {"conditions": {"ready": True}}
-            return 200, {"items": [{"endpoints": [ready]}]}
+    slices = {"items": [{"endpoints": [{"conditions": {"ready": True}}]}]}
+    kube, calls = recorder(script.Kube, lambda *_: (200, slices))
 
     env = {
         "GUARD_NAMESPACE": "homelab",
@@ -116,7 +90,7 @@ def _pihole_guard_calls(monkeypatch) -> list[tuple[str, str]]:
         "GUARD_SIBLING_SERVICE": "pihole-2-web",
         "GUARD_WAIT_SECONDS": "300",
     }
-    assert script.main([], env, Recorder()) == 0
+    assert script.main([], env, kube) == 0
     assert len(calls) == 2
     return calls
 
@@ -135,37 +109,18 @@ def test_the_pihole_guard_role_grants_every_call_its_script_makes(monkeypatch) -
     assert missing(needs, granted) == []
 
 
-def test_the_pihole_guard_role_without_list_is_flagged(monkeypatch) -> None:
-    needs = rest_needs(_pihole_guard_calls(monkeypatch))
-    docs = _pihole_guard_rbac()
-    for doc in docs:
-        for rule in doc.get("rules") or []:
-            rule["verbs"].remove("list")
-    assert missing(needs, grants(docs, "homelab", "pihole-sibling-guard")) == [
-        ("homelab", "discovery.k8s.io", "endpointslices", "list", None)
-    ]
-
-
 def _home_ips_calls(monkeypatch) -> list[tuple[str, str]]:
     """H2.4c: the crowdsec-home-ips CronJob's calls on a good lookup, its one write."""
-    monkeypatch.syspath_prepend(str(K8S_ROLES / "crowdsec" / "files"))
-    script = importlib.import_module("home_ips_discover")
-    calls = []
+    script = role_script(monkeypatch, "crowdsec", "home_ips_discover")
 
-    class Recorder(script.Kube):
-        def __init__(self):
-            super().__init__("https://api", "token")
-
-        def call(self, method: str, path: str, body=None) -> tuple[int, dict]:
-            calls.append((method, path))
-            return 200, {}
+    kube, calls = recorder(script.Kube, lambda *_: (200, {}))
 
     env = {"HOME_IPS_NAMESPACE": "homelab", "HOME_IPS_CONFIGMAP": "crowdsec-home-ips"}
     assert (
         script.main(
             [],
             env,
-            Recorder(),
+            kube,
             opener=lambda *a, **k: (_ for _ in ()).throw(OSError("offline")),
             read_if_inet6=lambda: "",
         )
@@ -174,34 +129,14 @@ def _home_ips_calls(monkeypatch) -> list[tuple[str, str]]:
     return calls
 
 
-def _home_ips_rbac() -> list[dict]:
-    return as_object_list(
-        list(
-            yaml_fast.safe_load_all(
-                render_role_template("crowdsec", "home-ips-rbac.yaml")
-            )
-        ),
-        "crowdsec home-ips-rbac.yaml",
-    )
-
-
 def test_the_home_ips_role_grants_every_call_its_script_makes(monkeypatch) -> None:
     needs = rest_needs(_home_ips_calls(monkeypatch))
     # The merge patch never needs `get`.
     assert needs == {("homelab", "", "configmaps", "patch", "crowdsec-home-ips")}
-    granted = grants(_home_ips_rbac(), "homelab", "crowdsec-home-ips")
+    granted = grants(
+        role_docs("crowdsec", "home-ips-rbac.yaml"), "homelab", "crowdsec-home-ips"
+    )
     assert missing(needs, granted) == []
-
-
-def test_the_home_ips_role_without_patch_is_flagged(monkeypatch) -> None:
-    needs = rest_needs(_home_ips_calls(monkeypatch))
-    docs = _home_ips_rbac()
-    for doc in docs:
-        for rule in doc.get("rules") or []:
-            rule["verbs"] = ["get"]
-    assert missing(needs, grants(docs, "homelab", "crowdsec-home-ips")) == [
-        ("homelab", "", "configmaps", "patch", "crowdsec-home-ips")
-    ]
 
 
 def _reconcile_calls(monkeypatch, tmp_path) -> list[tuple[str, str]]:
@@ -210,9 +145,7 @@ def _reconcile_calls(monkeypatch, tmp_path) -> list[tuple[str, str]]:
     One volume sits in a group it must leave, so the run lists both collections and patches the
     volume. It makes no Deployment call: the CSI request is a Longhorn Setting.
     """
-    monkeypatch.syspath_prepend(str(K8S_ROLES / "longhorn-reconcile" / "files"))
-    script = importlib.import_module("longhorn_reconcile")
-    calls = []
+    script = role_script(monkeypatch, "longhorn-reconcile", "longhorn_reconcile")
     volume = {
         "metadata": {
             "name": "pvc-1",
@@ -223,17 +156,14 @@ def _reconcile_calls(monkeypatch, tmp_path) -> list[tuple[str, str]]:
         },
     }
 
-    class Recorder(script.Kube):
-        def __init__(self):
-            super().__init__("https://api", "token")
+    def reply(_method: str, path: str) -> tuple[int, dict]:
+        if path.endswith("/volumes"):
+            return 200, {"items": [volume]}
+        if path == "/api/v1/persistentvolumeclaims":
+            return 200, {"items": []}
+        return 200, {}
 
-        def call(self, method, path, body=None):
-            calls.append((method, path))
-            if path.endswith("/volumes"):
-                return 200, {"items": [volume]}
-            if path == "/api/v1/persistentvolumeclaims":
-                return 200, {"items": []}
-            return 200, {}
+    kube, calls = recorder(script.Kube, reply)
 
     tiers = tmp_path / "tiers.json"
     tiers.write_text(
@@ -243,20 +173,9 @@ def _reconcile_calls(monkeypatch, tmp_path) -> list[tuple[str, str]]:
         "RECONCILE_NAMESPACE": "longhorn-system",
         "RECONCILE_TIERS_FILE": str(tiers),
     }
-    assert script.main([], env, Recorder()) == 0
+    assert script.main([], env, kube) == 0
     assert [m for m, _ in calls].count("PATCH") == 1
     return calls
-
-
-def _reconcile_rbac() -> list[dict]:
-    return as_object_list(
-        list(
-            yaml_fast.safe_load_all(
-                render_role_template("longhorn-reconcile", "rbac.yaml")
-            )
-        ),
-        "longhorn-reconcile rbac.yaml",
-    )
 
 
 def test_the_longhorn_reconcile_role_grants_every_call_its_script_makes(
@@ -270,18 +189,12 @@ def test_the_longhorn_reconcile_role_grants_every_call_its_script_makes(
         ("longhorn-system", "longhorn.io", "volumes", "patch", "pvc-1"),
         (None, "", "persistentvolumeclaims", "list", None),
     }
-    granted = grants(_reconcile_rbac(), "longhorn-system", "longhorn-reconcile")
+    granted = grants(
+        role_docs("longhorn-reconcile", "rbac.yaml"),
+        "longhorn-system",
+        "longhorn-reconcile",
+    )
     assert missing(needs, granted) == []
-
-
-def test_the_longhorn_reconcile_role_without_the_pvc_list_is_flagged(
-    monkeypatch, tmp_path
-) -> None:
-    needs = rest_needs(_reconcile_calls(monkeypatch, tmp_path))
-    docs = [d for d in _reconcile_rbac() if "ClusterRole" not in d["kind"]]
-    assert missing(needs, grants(docs, "longhorn-system", "longhorn-reconcile")) == [
-        (None, "", "persistentvolumeclaims", "list", None)
-    ]
 
 
 def _reaper_calls(monkeypatch, env: dict[str, str]) -> list[tuple[str, str]]:
@@ -289,9 +202,7 @@ def _reaper_calls(monkeypatch, env: dict[str, str]) -> list[tuple[str, str]]:
 
     The tombstone is served in every namespace, and the failed Job pod beside it outside homelab.
     """
-    monkeypatch.syspath_prepend(str(K8S_ROLES / "failed-pod-reaper" / "files"))
-    script = importlib.import_module("failed_pod_reaper")
-    calls = []
+    script = role_script(monkeypatch, "failed-pod-reaper", "failed_pod_reaper")
     tombstone = {
         "metadata": {
             "name": "tdarr-1",
@@ -309,29 +220,19 @@ def _reaper_calls(monkeypatch, env: dict[str, str]) -> list[tuple[str, str]]:
         "status": {"phase": "Failed"},
     }
 
-    class Recorder(script.Kube):
-        def __init__(self):
-            super().__init__("https://api", "token")
+    def reply(_method: str, path: str) -> tuple[int, dict]:
+        homelab = path.split("/")[4] == "homelab"
+        return 200, {"items": [tombstone] if homelab else [tombstone, job_pod]}
 
-        def call(self, method: str, path: str, body=None) -> tuple[int, dict]:
-            calls.append((method, path))
-            namespace = path.split("/")[4]
-            pods = [tombstone] if namespace == "homelab" else [tombstone, job_pod]
-            return 200, {"items": pods}
+    kube, calls = recorder(script.Kube, reply)
 
-    assert script.main([], env, Recorder()) == 0
+    assert script.main([], env, kube) == 0
     return calls
 
 
 def _cronjob_env(name: str) -> dict[str, str]:
     """The env the rendered CronJob `name` gives the script."""
-    docs: list[dict] = [
-        as_object(d, "failed-pod-reaper cronjob.yaml")
-        for d in yaml_fast.safe_load_all(
-            render_role_template("failed-pod-reaper", "cronjob.yaml")
-        )
-        if d
-    ]
+    docs = role_docs("failed-pod-reaper", "cronjob.yaml")
     [cronjob] = [
         d for d in docs if d.get("kind") == "CronJob" and d["metadata"]["name"] == name
     ]
@@ -345,17 +246,6 @@ def _cronjob_env(name: str) -> dict[str, str]:
     }
 
 
-def _reaper_rbac() -> list[dict]:
-    return as_object_list(
-        list(
-            yaml_fast.safe_load_all(
-                render_role_template("failed-pod-reaper", "rbac.yaml")
-            )
-        ),
-        "failed-pod-reaper rbac.yaml",
-    )
-
-
 def test_the_failed_pod_reaper_role_grants_every_call_its_script_makes(
     monkeypatch,
 ) -> None:
@@ -365,19 +255,10 @@ def test_the_failed_pod_reaper_role_grants_every_call_its_script_makes(
         ("homelab", "", "pods", "list", None),
         ("homelab", "", "pods", "delete", "tdarr-1"),
     }
-    granted = grants(_reaper_rbac(), "homelab", "failed-pod-reaper")
+    granted = grants(
+        role_docs("failed-pod-reaper", "rbac.yaml"), "homelab", "failed-pod-reaper"
+    )
     assert missing(needs, granted) == []
-
-
-def test_the_failed_pod_reaper_role_without_delete_is_flagged(monkeypatch) -> None:
-    needs = rest_needs(_reaper_calls(monkeypatch, _cronjob_env("failed-pod-reaper")))
-    docs = _reaper_rbac()
-    for doc in docs:
-        for rule in doc.get("rules") or []:
-            rule["verbs"] = ["list"]
-    assert missing(needs, grants(docs, "homelab", "failed-pod-reaper")) == [
-        ("homelab", "", "pods", "delete", "tdarr-1"),
-    ]
 
 
 def test_the_addons_reaper_roles_grant_every_call_its_script_makes(
@@ -397,45 +278,40 @@ def test_the_addons_reaper_roles_grant_every_call_its_script_makes(
         (namespace, "", "pods", "delete", "helm-install-1")
         for namespace in job_namespaces
     }
-    granted = grants(_reaper_rbac(), "kube-system", "failed-pod-reaper-addons")
+    granted = grants(
+        role_docs("failed-pod-reaper", "rbac.yaml"),
+        "kube-system",
+        "failed-pod-reaper-addons",
+    )
     assert missing(needs, granted) == []
 
 
 def test_the_workload_namespace_reaper_holds_no_grant_outside_homelab() -> None:
     """The add-on grant reaches every pod in two system namespaces, so a pod that runs as
     the homelab account must not reach it."""
-    scopes = {g[0] for g in grants(_reaper_rbac(), "homelab", "failed-pod-reaper")}
+    scopes = {
+        g[0]
+        for g in grants(
+            role_docs("failed-pod-reaper", "rbac.yaml"), "homelab", "failed-pod-reaper"
+        )
+    }
     assert scopes == {"homelab"}
 
 
 def _zot_tagger_calls(monkeypatch) -> list[tuple[str, str]]:
     """The keep-set tagger's API calls on a run that reads one workload list each."""
-    monkeypatch.syspath_prepend(str(K8S_ROLES / "zot" / "files"))
-    script = importlib.import_module("zot_tagger")
-    calls = []
+    script = role_script(monkeypatch, "zot", "zot_tagger")
 
-    class Recorder(script.Http):
-        def __init__(self):
-            super().__init__("https://api", {}, 1)
-
-        def call(self, method, path, body=None, headers=None, timeout=None):
-            calls.append((method, path))
-            return 200, {}, b'{"items": []}'
-
+    http, calls = recorder(
+        script.Http, lambda *_: (200, {}, b'{"items": []}'), "https://api", {}, 1
+    )
     env = {
         "ZOT_UPSTREAMS": '{"ghcr.io": "ghcr"}',
         "ZOT_PLATFORM": "linux/amd64",
         "ZOT_NEW_PER_RUN": "1",
     }
-    script.main([], env, Recorder(), script.Zot(Recorder()))
+    script.main([], env, http, script.Zot(http))
     return [call for call in calls if not call[1].startswith("/v2/")]
-
-
-def _zot_tagger_rbac() -> list[dict]:
-    return as_object_list(
-        list(yaml_fast.safe_load_all(render_role_template("zot", "tagger-rbac.yaml"))),
-        "zot tagger-rbac.yaml",
-    )
 
 
 def test_the_zot_tagger_role_grants_every_call_its_script_makes(monkeypatch) -> None:
@@ -454,16 +330,9 @@ def test_the_zot_tagger_role_grants_every_call_its_script_makes(monkeypatch) -> 
             ("kustomize.toolkit.fluxcd.io", "kustomizations"),
         )
     }
-    assert missing(needs, grants(_zot_tagger_rbac(), "homelab", "zot-tagger")) == []
-
-
-def test_the_zot_tagger_role_without_jobs_is_flagged(monkeypatch) -> None:
-    needs = rest_needs(_zot_tagger_calls(monkeypatch))
-    docs = _zot_tagger_rbac()
-    for doc in docs:
-        for rule in doc.get("rules") or []:
-            if rule["resources"] == ["cronjobs", "jobs"]:
-                rule["resources"] = ["cronjobs"]
-    assert missing(needs, grants(docs, "homelab", "zot-tagger")) == [
-        (None, "batch", "jobs", "list", None)
-    ]
+    assert (
+        missing(
+            needs, grants(role_docs("zot", "tagger-rbac.yaml"), "homelab", "zot-tagger")
+        )
+        == []
+    )

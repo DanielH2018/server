@@ -17,19 +17,17 @@ any other code of its job, and a job other than a token job must hold no write s
 
 Other write-token jobs, such as promote.yml's `tag` and `settle`, read outputs of unlisted steps
 and are not checked, and a token step's `if:` does not count as posting. The `DECIDED:` markers
-at `TOKEN_JOBS` and `_data` record both rulings. A step that uses a local composite action runs
-the scripts of the action's own steps, so those are walked too.
+at `TOKEN_JOBS` and `_data` record both rulings. No token job and no posted step uses a local
+composite action, whose own steps the walks do not read.
 
 Run: uv run pytest hosts/tests/repo_crons/test_ci_token_code_needs_approval.py
 """
 
 import copy
 import functools
-import json
 import os
 import re
 import sys
-from pathlib import Path
 
 import pytest
 from _helpers import REPO
@@ -50,7 +48,6 @@ _SCRIPT = re.compile(r"\bpython3? (scripts/[\w/]+\.py)")
 _TOKEN = re.compile(r"\bgithub\.token\b|\bsecrets\.github_token\b", re.IGNORECASE)
 # An action that takes the workflow's token when no input names one.
 _TOKEN_BY_DEFAULT = ("actions/github-script@",)
-_LOCAL_ACTION = ("./", "$/")
 _EXPRESSION = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
 _BRACKET = re.compile(r"""\s*\[\s*['"]([\w-]+)['"]\s*\]""")
 _REFERENCE = {
@@ -81,11 +78,6 @@ def _workflow(name: str) -> dict:
     )
 
 
-def _action(root: Path, uses: str) -> dict:
-    action = root / uses.split("/", 1)[1] / "action.yml"
-    return as_object(yaml_fast.safe_load(action.read_text()), uses)
-
-
 def _data(job: dict, step: dict) -> str:
     """Every value the step runs with, its job's `env` included.
 
@@ -108,16 +100,16 @@ def _strings(value: object) -> list[str]:
     return [str(value)]
 
 
-def _holds_a_token(job: dict, step: dict, root: Path = REPO) -> bool:
-    """Whether the step, or a step of the local action it uses, runs with the token."""
+def _local_actions(steps: list[dict]) -> list[str]:
+    """The local composite actions `steps` use; the walks below never read inside one."""
+    uses = [str(step.get("uses", "")) for step in steps]
+    return [name for name in uses if name.startswith(("./", "$/"))]
+
+
+def _holds_a_token(job: dict, step: dict) -> bool:
     uses = str(step.get("uses", ""))
     expressions = " ".join(_expressions(_data(job, step)))
-    if uses.startswith(_TOKEN_BY_DEFAULT) or _TOKEN.search(expressions):
-        return True
-    return uses.startswith(_LOCAL_ACTION) and any(
-        _holds_a_token(job, inner, root)
-        for inner in _action(root, uses)["runs"]["steps"]
-    )
+    return uses.startswith(_TOKEN_BY_DEFAULT) or bool(_TOKEN.search(expressions))
 
 
 def _expressions(text: str) -> list[str]:
@@ -183,17 +175,9 @@ def _producers(workflow: dict, job_name: str, output: str) -> set[tuple[str, str
     return posted
 
 
-def _executed_by(step: dict, env: dict, root: Path = REPO) -> set[str]:
-    """Each checkout file the step's scripts load, the scripts included.
-
-    A step that uses a local action, `./` or `$/`, runs the scripts of each of its steps.
-    `root` is the checkout the action is read from.
-    """
+def _executed_by(step: dict, env: dict) -> set[str]:
+    """Each checkout file the step's scripts load, the scripts included."""
     ran: set[str] = set()
-    uses = str(step.get("uses", ""))
-    if uses.startswith(_LOCAL_ACTION):
-        for inner in _action(root, uses)["runs"]["steps"]:
-            ran |= _executed_by(inner, {**env, **inner.get("env", {})}, root)
     for script in _SCRIPT.findall(step.get("run", "")):
         loaded = proc_testing.run(
             [sys.executable, "-c", _LOADED, script],
@@ -261,6 +245,28 @@ def test_code_run_with_a_write_token_is_listed(tmp_path) -> None:
     } <= ran
     entries = approval_list(tmp_path)
     assert sorted(path for path in ran if not policy.listed(path, entries)) == []
+
+
+def _walked_steps(workflows: dict[str, dict]) -> list[dict]:
+    """Every step of the token jobs, and the posted steps."""
+    steps = [
+        s for n, job in TOKEN_JOBS.items() for s in workflows[n]["jobs"][job]["steps"]
+    ]
+    for name, job, step_id in POSTED_STEPS:
+        steps += [
+            s for s in workflows[name]["jobs"][job]["steps"] if s.get("id") == step_id
+        ]
+    return steps
+
+
+def test_no_walked_step_uses_a_local_action_whose_code_would_go_unread() -> None:
+    """The action's own steps could hold the token and run any script of the checkout."""
+    workflows = {name: _workflow(name) for name in TOKEN_JOBS}
+    assert _local_actions(_walked_steps(workflows)) == []
+    for uses in ("./.github/actions/x", "$/.github/actions/x"):
+        planted = copy.deepcopy(workflows)
+        planted["ci.yml"]["jobs"]["prek"]["steps"].append({"uses": uses})
+        assert _local_actions(_walked_steps(planted)) == [uses]
 
 
 # One file per walk: `tree_stack.py` only a posted step loads, `ci_images.py` only a token job.
@@ -377,40 +383,3 @@ def test_a_posted_step_in_a_job_that_writes_is_flagged(
             owner["permissions"] = scope
     with pytest.raises(AssertionError, match="holds"):
         assert_posted_steps_are_sealed(workflows)
-
-
-def _write_action(root, name: str, steps: list[dict]) -> None:
-    action = root / ".github/actions" / name / "action.yml"
-    action.parent.mkdir(parents=True)
-    action.write_text(json.dumps({"runs": {"using": "composite", "steps": steps}}))
-
-
-@pytest.mark.parametrize(
-    ("uses", "nested", "token_inside"),
-    [
-        ("./.github/actions/x", False, False),
-        ("$/.github/actions/x", False, False),
-        ("$/.github/actions/x", True, False),
-        ("$/.github/actions/x", True, True),
-    ],
-    ids=["dot", "dollar", "nested", "token-inside-the-action"],
-)
-def test_a_local_action_a_token_step_uses_is_walked(
-    tmp_path, uses, nested, token_inside
-) -> None:
-    unlisted = "scripts/dev/pytest_shard.py"
-    run: dict = {"shell": "bash", "run": f"python3 {unlisted}"}
-    if token_inside:
-        run["env"] = {"GH_TOKEN": "${{ github.token }}"}
-    runs = [run]
-    if nested:
-        _write_action(tmp_path, "inner", runs)
-        runs = [{"uses": "$/.github/actions/inner"}]
-    _write_action(tmp_path, "x", runs)
-    step = {"uses": uses}
-    if not token_inside:
-        step["with"] = {"token": "${{ github.token }}"}
-    assert _holds_a_token({}, step, tmp_path)
-    ran = _executed_by(step, {}, tmp_path)
-    entries = approval_list(tmp_path)
-    assert unlisted in {path for path in ran if not policy.listed(path, entries)}

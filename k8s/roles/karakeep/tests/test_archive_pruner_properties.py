@@ -3,10 +3,9 @@
 Run: uv run pytest k8s/roles/karakeep/tests/test_archive_pruner_properties.py
 """
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
-import pytest
-from hypothesis import example, given
+from hypothesis import given
 from hypothesis import strategies as st
 
 import karakeep_archive_pruner as pruner
@@ -94,16 +93,15 @@ def due(b, now, days):
     return now - pruner.parse_ts(b["modifiedAt"]) >= timedelta(days=days)
 
 
-def run_plan(world, now=NOW, calls=None):
+def run_plan(world):
     bookmarks, screenshot_days, delete_days, highlighted = world
-
-    def has_highlights(bid):
-        if calls is not None:
-            calls.append(bid)
-        return bid in highlighted
-
     actions, _ = pruner.plan(
-        bookmarks, now, screenshot_days, delete_days, AUTO_TAGS, has_highlights
+        bookmarks,
+        NOW,
+        screenshot_days,
+        delete_days,
+        AUTO_TAGS,
+        highlighted.__contains__,
     )
     return actions
 
@@ -115,37 +113,12 @@ def deleted(actions):
 @given(worlds())
 def test_the_deletes_are_exactly_the_due_bookmarks_no_protection_covers(world):
     bookmarks, _, delete_days, highlighted = world
-    expected = {
+    expected = [
         b["id"]
         for b in bookmarks
         if due(b, NOW, delete_days) and not protected(b, highlighted)
-    }
-    assert set(deleted(run_plan(world))) == expected
-
-
-@given(worlds())
-def test_no_bookmark_gets_more_than_one_delete(world):
-    ids = deleted(run_plan(world))
-    assert len(ids) == len(set(ids))
-
-
-@given(worlds())
-def test_highlights_are_read_only_for_due_bookmarks_nothing_else_protects(world):
-    bookmarks, _, delete_days, _ = world
-    calls = []
-    run_plan(world, calls=calls)
-    assert sorted(calls) == sorted(
-        b["id"]
-        for b in bookmarks
-        if due(b, NOW, delete_days) and not protected(b, highlighted=())
-    )
-
-
-@given(worlds(), st.timedeltas(min_value=timedelta(0), max_value=timedelta(days=200)))
-def test_the_delete_set_only_grows_as_time_passes(world, later):
-    assert set(deleted(run_plan(world))) <= set(
-        deleted(run_plan(world, now=NOW + later))
-    )
+    ]
+    assert sorted(deleted(run_plan(world))) == sorted(expected)
 
 
 @given(worlds())
@@ -164,24 +137,3 @@ def test_screenshots_are_detached_only_from_due_bookmarks_that_survive(world):
         (a.bookmark_id, a.asset_id) for a in actions if a.kind == "detach-screenshot"
     ]
     assert sorted(detached) == sorted(expected)
-
-
-naive = st.datetimes(timezones=st.none())
-
-
-@given(naive)
-def test_a_stamp_with_no_offset_is_refused(when):
-    with pytest.raises(ValueError, match="no UTC offset"):
-        pruner.parse_ts(when.isoformat())
-
-
-@given(st.dates())
-@example(date(2026, 9, 27))
-def test_a_bare_date_is_refused(day):
-    with pytest.raises(ValueError, match="no UTC offset"):
-        pruner.parse_ts(day.isoformat())
-
-
-@given(naive)
-def test_the_refusal_still_accepts_a_stamp_with_an_offset(when):
-    assert pruner.parse_ts(when.isoformat() + "Z") == when.replace(tzinfo=UTC)

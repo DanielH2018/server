@@ -15,7 +15,6 @@ This is the same failure class as HA_BAN_SELECTOR, which shipped selecting on an
 the shipper does not emit and reported "no ip_ban events" through a window containing a real ban.
 """
 
-import json
 import re
 
 from _helpers import REPO, load_defaults
@@ -23,15 +22,22 @@ from _k8s_render import rendered_texts
 from lib import yaml_fast
 from lib.json_types import as_object
 from renderer.job_files.deploy_event import deploy_event
+from renderer.renderer_lib import soak
+from renderer.template_filters import grafana_dashboards
 
 _REPO = REPO
 _ROLE = _REPO / "k8s/roles/observability"
 _GRAFANA = "grafana.yaml"
-_DASHBOARDS = "grafana-dashboards.yaml"
 _PROMOTE = _REPO / "scripts/deploy_tools/promote_lib/wait.py"
-_FLUX_HOST = _REPO / "scripts/deploy_tools/flux_host.py"
-_EMITTERS = (_PROMOTE,)
 _SOAK = _REPO / "scripts/renderer/job_files/flux_soak.py"
+
+
+def _text_field(expr: str) -> str:
+    """The one parsed field the injected annotation for `expr` shows as its text."""
+    text = grafana_dashboards.build_annotation("x", expr)["textFormat"]
+    field = re.fullmatch(r"\{\{(\w+)\}\}", text)
+    assert field, f"textFormat should render a single parsed field: {text}"
+    return field.group(1)
 
 
 def test_the_query_matches_what_the_emitters_actually_log():
@@ -52,35 +58,12 @@ def test_the_query_matches_what_the_emitters_actually_log():
             f"deploy_event never writes {literal!r}, which the annotation query filters "
             f"on — the query would match nothing and the boards would show no deploys"
         )
-    for emitter in _EMITTERS:
-        assert "deploy_event(" in emitter.read_text(), (
-            f"{emitter.name} no longer builds its line with deploy_event"
-        )
-
-
-def test_the_expr_parses_the_fields_the_annotation_renders():
-    """`textFormat` reads a label, and only `logfmt` produces one.
-
-    Without the parser stage the annotation still appears, showing the raw syslog line instead
-    of the service list — degraded rather than broken, and easy to miss.
-    """
-
-    from renderer.template_filters import grafana_dashboards
-
-    expr = load_defaults(_ROLE)["observability_deploy_annotation_expr"]
-    annotation = grafana_dashboards.build_annotation("x", expr)
-
-    field = re.fullmatch(r"\{\{(\w+)\}\}", annotation["textFormat"])
-    assert field, "textFormat should render a single parsed field"
-    assert "logfmt" in expr, (
-        "textFormat reads a parsed label, so the expr needs `| logfmt`"
+    assert "deploy_event(" in _PROMOTE.read_text(), (
+        "land-wait no longer builds its line with deploy_event"
     )
-
-    key = field.group(1)
-    assert f" {key}=sonarr " in deploy_event("sonarr", "abcd1234", source="promote"), (
-        f"deploy_event does not emit a `{key}=` field, so the annotation text would be "
-        f"blank on every marker"
-    )
+    # `textFormat` reads a label, and only `logfmt` produces one.
+    assert "logfmt" in expr
+    assert f" {_text_field(expr)}=sonarr " in line, "the annotation text would be blank"
 
 
 def test_the_datasource_uid_matches_the_provisioned_one():
@@ -115,69 +98,11 @@ def test_the_datasource_uid_matches_the_provisioned_one():
     )
 
 
-def test_both_deploy_paths_annotate():
-    """`land-wait` annotates a Flux promotion with `source=promote` once it settles. The GitOps
-    deployer's emitter went with its k8s arms in D6.12 and `deploy.sh`'s with H7.53; the name
-    predates both and stays (ADR-0020)."""
-    promote = _PROMOTE.read_text()
-    assert "def annotate_promotion(" in promote and 'source="promote"' in promote
-    assert '"deploy-annotation"' in promote
-
-
-def test_annotating_can_never_fail_a_good_deploy():
-    """A container has no `/dev/log`, and a full journal can refuse the datagram.
-
-    Neither may turn a successful deploy into a reported failure.
-    """
-    flux_host = _FLUX_HOST.read_text()
-    log = flux_host.split("    def log(", 1)[1].split("\n    def ", 1)[0]
-    assert "contextlib.suppress(OSError" in log, (
-        "land-wait's syslog send must swallow a refused datagram"
-    )
-
-
-def test_the_template_injects_both_queries_into_every_board():
-    """The whole mechanism is inert if the ConfigMap template stops calling the filter.
-
-    It renders, it applies, and Grafana simply gets boards with no annotation — green
-    everywhere. So the rendered ConfigMaps are read back, and every board in them must carry
-    both queries with the role's own expressions.
-    """
-    defaults = load_defaults(_ROLE)
-    rendered = next(
-        text
-        for role, name, text in rendered_texts()
-        if (role, name) == ("observability", _DASHBOARDS)
-    )
-    board_docs: list[dict] = [
-        as_object(doc, _DASHBOARDS) for doc in yaml_fast.safe_load_all(rendered) if doc
-    ]
-    boards = [json.loads(body) for doc in board_docs for body in doc["data"].values()]
-    assert len(boards) >= 20, "the dashboard ConfigMaps rendered almost no boards"
-    want = {
-        "Deploys": defaults["observability_deploy_annotation_expr"],
-        "Flux deploys": defaults["observability_flux_deploy_annotation_expr"],
-    }
-    for board in boards:
-        found = {
-            e["name"]: e["target"]["expr"]
-            for e in board["annotations"]["list"]
-            if e["name"] in want
-        }
-        assert found == want, board.get("title")
-
-
 def test_the_flux_query_matches_what_the_soak_job_prints():
     """The second query's join: its line filter, its parsed field and its container."""
-    from renderer.template_filters import grafana_dashboards
-    from renderer.renderer_lib import soak
-
     expr = load_defaults(_ROLE)["observability_flux_deploy_annotation_expr"]
     text = _SOAK.read_text()
     literals = re.findall(r'\|=\s*"([^"]+)"', expr)
     assert literals and all(literal in text for literal in literals), expr
-    field = re.fullmatch(
-        r"\{\{(\w+)\}\}", grafana_dashboards.build_annotation("x", expr)["textFormat"]
-    )
-    assert field and "logfmt" in expr and f"{field.group(1)}=" in text
+    assert "logfmt" in expr and f"{_text_field(expr)}=" in text
     assert f'container="{soak.SOAK}"' in expr and 'namespace="flux-system"' in expr

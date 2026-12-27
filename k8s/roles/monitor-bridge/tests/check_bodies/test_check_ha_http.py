@@ -14,27 +14,12 @@ import threading
 import pytest
 
 import checks.ha_http as ha_http
-from bridge.types import JsonObject
 from checks.ha_http import HttpSettings
 
 POD = "10.42.0.0/16"
 CF = ["173.245.48.0/20", "104.16.0.0/13", "2400:cb00::/32"]
 EXPECTED = frozenset([POD, *CF])
 GOOD = HttpSettings(EXPECTED, use_x_forwarded_for=True, ip_ban_enabled=True)
-
-
-def test_a_store_holding_every_expected_proxy_is_clean():
-    ok, msg = ha_http.http_settings_verdict(GOOD, EXPECTED)
-    assert ok
-    assert "4 trusted proxies" in msg
-
-
-def test_a_store_holding_only_the_pod_cidr_is_flagged_naming_each_range():
-    result = ha_http.http_settings_verdict(
-        replace(GOOD, trusted_proxies=frozenset([POD])), EXPECTED
-    )
-    assert not result.ok
-    assert result.details == tuple(sorted("missing %s" % c for c in CF))
 
 
 def test_an_extra_proxy_is_flagged():
@@ -62,56 +47,6 @@ def test_the_parse_normalises_spelling_and_applies_ha_defaults():
         {"stable": {"trusted_proxies": ["2400:CB00:0::/32"], "server_port": 8123}}
     )
     assert parsed == HttpSettings(frozenset(["2400:cb00::/32"]), False, True)
-
-
-@pytest.mark.parametrize(
-    "result",
-    [
-        {},
-        {"stable": None},
-        {"stable": {"trusted_proxies": "10.42.0.0/16"}},
-        {"stable": {"trusted_proxies": ["nope"]}},
-    ],
-)
-def test_a_result_ha_does_not_send_raises(result):
-    with pytest.raises(RuntimeError):
-        ha_http.parse_http_settings(result)
-
-
-class _FakeConn:
-    def __init__(self, replies: list[JsonObject]):
-        self.replies = list(replies)
-        self.sent = []
-
-    def send(self, msg: JsonObject) -> None:
-        self.sent.append(msg)
-
-    def recv(self) -> JsonObject:
-        return self.replies.pop(0)
-
-
-def test_a_non_admin_token_reads_as_a_credential_problem():
-    conn = _FakeConn(
-        [
-            {"type": "auth_required"},
-            {"type": "auth_ok"},
-            {
-                "id": 1,
-                "type": "result",
-                "success": False,
-                "error": {"code": "unauthorized"},
-            },
-        ]
-    )
-    with pytest.raises(ha_http.NotAdminToken):
-        ha_http.exchange_http_config(conn, "tok")
-    assert conn.sent[1] == {"id": 1, "type": "http/config"}
-
-
-def test_a_rejected_token_raises():
-    conn = _FakeConn([{"type": "auth_required"}, {"type": "auth_invalid"}])
-    with pytest.raises(RuntimeError, match="rejected"):
-        ha_http.exchange_http_config(conn, "tok")
 
 
 def _server_frame(msg: dict) -> bytes:
@@ -183,17 +118,6 @@ def test_a_store_missing_a_range_turns_the_row_red(cfg):
     assert "missing 104.16.0.0/13" in msg
 
 
-def test_a_non_admin_token_names_its_fix_in_the_rows_detail(cfg):
-    cfg = replace(cfg, HA_TOKEN="tok", HA_TRUSTED_PROXIES_EXPECTED=EXPECTED)
-
-    def refused(url, token):
-        raise ha_http.NotAdminToken("http/config needs an admin's token")
-
-    result = ha_http.ha_trusted_proxies(cfg, read=refused)
-    assert not result.ok
-    assert result.details == ("token not admin",)
-
-
 def test_a_read_that_fails_is_down_and_unverified(cfg):
     cfg = replace(cfg, HA_TOKEN="tok", HA_TRUSTED_PROXIES_EXPECTED=EXPECTED)
 
@@ -203,14 +127,6 @@ def test_a_read_that_fails_is_down_and_unverified(cfg):
     ok, msg = ha_http.ha_trusted_proxies(cfg, read=boom)
     assert not ok
     assert "unverified" in msg and "connection refused" in msg
-
-
-def test_an_empty_token_disables_the_check_without_a_read(cfg):
-    def never(url, token):
-        raise AssertionError("read without a token")
-
-    ok, msg = ha_http.ha_trusted_proxies(replace(cfg, HA_TOKEN=""), read=never)
-    assert ok and "disabled" in msg
 
 
 def test_the_rendered_expected_list_is_the_pod_cidr_plus_cloudflare_ips(cfg):

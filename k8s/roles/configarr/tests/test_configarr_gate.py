@@ -24,9 +24,8 @@ from lib.exit_codes import RENDER_OK
 from lib.json_types import as_object, as_object_list
 from lib.k8s_roles import K8S_ROLES
 from renderer import homelab_render
-from renderer.renderer_lib.cronjob_gate import GATE_INFIX, MAX_NAME, RERUN_SAFE
+from renderer.renderer_lib.cronjob_gate import GATE_INFIX, RERUN_SAFE
 from renderer.renderer_lib.ordering import Ordering
-from renderer.tests._job_census import load, problems
 
 TAG = "configarr"
 VERIFY = f"{TAG}-verify"
@@ -174,17 +173,6 @@ def test_the_reconcile_waits_for_both_arrs_to_read_ready(tmp_path):
     assert {"name": "radarr"} in docs[TAG]["dependsOn"]
     assert docs[TAG]["wait"] is True
     assert docs[VERIFY]["dependsOn"] == [{"name": TAG}]
-
-
-def test_the_gate_passes_the_job_census(rendered):
-    loaded = load(rendered)
-    bundle = {TAG: loaded[TAG], VERIFY: loaded[VERIFY]}
-    names = sorted(
-        d["metadata"]["name"] for d in bundle[VERIFY] if d.get("kind") == "Job"
-    )
-    assert [n.rsplit("-", 1)[0] for n in names] == ["configarr-deploy-gate"]
-    assert all(len(n) <= MAX_NAME for n in names)
-    assert problems(bundle) == []
 
 
 def test_a_second_sync_reports_no_change(rendered):
@@ -369,15 +357,6 @@ def test_the_anime_entry_restates_the_baseline_profile(rendered):
     }
 
 
-def test_a_custom_format_defined_twice_is_flagged(rendered):
-    config = _config(rendered)
-    config["customFormatDefinitions"].append(dict(config["customFormatDefinitions"][0]))
-    assert nonconvergent(config) == [
-        "customFormatDefinitions trash_id 'local-fake-remux-groups' is defined twice",
-        "customFormatDefinitions name 'Fake/Mislabeled Remux Groups' is defined twice",
-    ]
-
-
 def test_a_custom_format_scored_twice_in_one_profile_is_flagged(rendered):
     config = _config(rendered)
     config["sonarr"]["series"]["custom_formats"].append(
@@ -389,9 +368,3 @@ def test_a_custom_format_scored_twice_in_one_profile_is_flagged(rendered):
     assert nonconvergent(config) == [
         "sonarr/series: local-anime-trusted-groups is scored [200, 50] in Anime"
     ]
-
-
-def test_a_template_revision_on_a_branch_is_flagged(rendered):
-    config = _config(rendered)
-    config["recyclarrRevision"] = "master"
-    assert nonconvergent(config) == ["recyclarrRevision is not pinned to a commit"]

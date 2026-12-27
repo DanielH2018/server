@@ -11,12 +11,11 @@ Run: uv run pytest hosts/tests/claude_code/test_claude_restart_allowlist.py
 
 import copy
 import json
-import re
 
 import pytest
 import yaml
 from _k8s_render import pod_spec, rendered_docs
-from _scrape_jobs import MAPPING, job_rows
+from _scrape_jobs import job_rows
 from _setup_render import CLAUDE_CODE, render_component_text, role_context
 from lib import yaml_fast
 from lib.guard_jinja_env import template_env
@@ -25,8 +24,6 @@ from validate.alert_conventions import RULES_CONFIGMAP, _alerts, expression_jobs
 # Every pod resolves names through coredns, Alertmanager's receivers included, so a failed coredns
 # restart silences every page.
 UNSTATED_ALERT_PLANE = frozenset({"coredns"})
-# A host Alertmanager notifies: a URL's host, or the SMTP smarthost's.
-RECEIVER_HOST = re.compile(r"(?:https?://|smarthost:\s*)([\w.-]+)")
 NO_PROFILE = "none"
 # Every kind whose pods carry the role as their alerts' `service`.
 WORKLOADS = frozenset({"Deployment", "StatefulSet", "DaemonSet", "CronJob", "Job"})
@@ -67,47 +64,19 @@ def _selected_jobs(expr: str) -> set[str]:
     }
 
 
-def _receiver_roles(docs: list[tuple]) -> set[str]:
-    """The roles rendering a Service that Alertmanager's config Secret names as a host."""
-    services = {}
-    for role, _, doc in docs:
-        if doc.get("kind") == "Service":
-            name, namespace = doc["metadata"]["name"], doc["metadata"].get("namespace")
-            qualified = f"{name}.{namespace}"
-            for host in (
-                qualified,
-                f"{qualified}.svc",
-                f"{qualified}.svc.cluster.local",
-            ):
-                services[(None, host)] = role
-            services[(namespace, name)] = role
-    roles = set()
-    for _, _, doc in docs:
-        values = doc.get("stringData") or {}
-        if doc.get("kind") != "Secret" or "alertmanager.yml" not in values:
-            continue
-        namespace = doc["metadata"].get("namespace")
-        for text in values.values():
-            for host in RECEIVER_HOST.findall(text):
-                role = services.get((None, host)) or services.get((namespace, host))
-                roles |= {role} if role else set()
-    return roles
-
-
 def alert_plane(docs: list[tuple]) -> frozenset[str]:
     """The roles whose failure hides another service's page.
 
     A role is in it when its rendered config sends alerts to Alertmanager: Prometheus's
-    `alerting.alertmanagers` or the Loki ruler's `alertmanager_url`. It is in it when it
-    renders a Service that Alertmanager's config Secret names as a receiver's host. It is in it too when
-    it owns a scrape job, by that job's line of `homelab:scrape_job_service:info` in
+    `alerting.alertmanagers` or the Loki ruler's `alertmanager_url`. It is in it too when it
+    owns a scrape job, by that job's line of `homelab:scrape_job_service:info` in
     `scrape-targets.yaml`, and a rule whose `service` is another, or comes from the series,
     reads that job. `UNSTATED_ALERT_PLANE` adds what no file states.
 
     Args:
         docs: `(role, template, doc)` for every rendered manifest.
     """
-    plane = set(UNSTATED_ALERT_PLANE) | _receiver_roles(docs)
+    plane = set(UNSTATED_ALERT_PLANE)
     rule_files = {}
     for role, name, key, value in _configmap_values(docs):
         if not isinstance(value, dict):
@@ -235,6 +204,30 @@ def _container(doc: dict) -> dict:
     return doc["spec"]["template"]["spec"]["containers"][0]
 
 
+def _sibling(kind: str) -> dict:
+    return _doc(lambda d: d.update(kind=kind, metadata={"name": "web-cache"}))
+
+
+LOKI = {"ruler": {"alertmanager_url": "http://alertmanager:9093"}}
+ALERT_SENDER = {
+    "kind": "ConfigMap",
+    "metadata": {"name": "web-config"},
+    "data": {"loki.yaml": yaml.safe_dump(LOKI)},
+}
+
+
+@pytest.mark.parametrize(
+    "beside",
+    [_sibling("Deployment"), _sibling("CronJob"), ALERT_SENDER],
+    ids=["second-deployment", "cronjob", "sends-alerts"],
+)
+def test_a_role_a_restart_could_hide_is_flagged(beside: dict) -> None:
+    """The service label is the role, so listing one Deployment unroutes its siblings' alerts."""
+    web = ("web", "d.yaml.j2", CLEAN)
+    assert entry_problems(ENTRY, [web], {}) == []
+    assert entry_problems(ENTRY, [web, ("web", "c.yaml.j2", beside)], {})
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -276,111 +269,10 @@ def test_a_deployment_a_restart_could_take_down_is_flagged(change) -> None:
     assert entry_problems(ENTRY, [("web", "d.yaml.j2", _doc(change))], {})
 
 
-@pytest.mark.parametrize("kind", ["Deployment", "CronJob"])
-def test_a_role_with_a_second_workload_is_flagged(kind) -> None:
-    """The service label is the role, so listing one Deployment unroutes its siblings."""
-    sibling = _doc(lambda d: d.update(kind=kind, metadata={"name": "web-cache"}))
-    docs = [("web", "d.yaml.j2", CLEAN), ("web", "c.yaml.j2", sibling)]
-    assert entry_problems(ENTRY, docs, {})
-
-
 def test_a_route_naming_a_listed_service_is_flagged() -> None:
     docs = [("web", "d.yaml.j2", CLEAN)]
     assert entry_problems(ENTRY, docs, {"K8sContainerCrashLooping:web": "none"}) == []
     assert entry_problems(ENTRY, docs, {"K8sContainerCrashLooping:web": "triage"})
-
-
-def _configmap(name: str, data: dict) -> dict:
-    return {
-        "kind": "ConfigMap",
-        "metadata": {"name": name},
-        "data": {key: yaml.safe_dump(value) for key, value in data.items()},
-    }
-
-
-LOKI = {"ruler": {"alertmanager_url": "http://alertmanager:9093"}}
-SCRAPE_TARGETS = {
-    "groups": [
-        {
-            "name": "scrape-targets",
-            "rules": [
-                {
-                    "record": MAPPING,
-                    "expr": 'label_replace(last_over_time(up{job=~"probe|probe-extra"}[30m]),'
-                    ' "service", "prober", "", "")\n'
-                    "or on(job) label_replace(last_over_time(up[30m]),"
-                    ' "service", "unmapped", "", "")',
-                }
-            ],
-        }
-    ]
-}
-
-
-def _rules(service: str | None) -> dict:
-    labels = {"service": service} if service else {}
-    rule = {"alert": "ProbeFailed", "expr": 'probe_success{job="probe-extra"} == 0'}
-    return {"groups": [{"name": "probes", "rules": [rule | {"labels": labels}]}]}
-
-
-def test_an_alert_plane_workload_is_flagged() -> None:
-    sender = ("web", "c.yaml.j2", _configmap("web-config", {"loki.yaml": LOKI}))
-    assert entry_problems(ENTRY, [("web", "d.yaml.j2", CLEAN)], {}) == []
-    assert entry_problems(ENTRY, [("web", "d.yaml.j2", CLEAN), sender], {})
-
-
-@pytest.mark.parametrize(
-    "config",
-    [LOKI, {"alerting": {"alertmanagers": [{"static_configs": []}]}}],
-    ids=["loki-ruler", "prometheus"],
-)
-def test_a_role_that_sends_to_alertmanager_is_the_alert_plane(config) -> None:
-    def plane(value: dict) -> frozenset[str]:
-        docs = [("logs", "c.yaml.j2", _configmap("logs", {"config.yaml": value}))]
-        return alert_plane(docs) - UNSTATED_ALERT_PLANE
-
-    assert plane({"server": {}}) == frozenset()
-    assert plane(config) == {"logs"}
-
-
-@pytest.mark.parametrize(
-    "url",
-    [
-        "http://ntfy:80/alerts",
-        "http://ntfy.alerts.svc/x",
-        "http://ntfy.alerts.svc.cluster.local/x",
-    ],
-    ids=["bare", "svc", "fqdn"],
-)
-def test_the_role_behind_an_alertmanager_receiver_is_the_alert_plane(url) -> None:
-    def plane(receiver_url: str) -> frozenset[str]:
-        service = {
-            "kind": "Service",
-            "metadata": {"name": "ntfy", "namespace": "alerts"},
-        }
-        secret = {
-            "kind": "Secret",
-            "metadata": {"name": "am", "namespace": "alerts"},
-            "stringData": {"alertmanager.yml": "receivers: []", "url": receiver_url},
-        }
-        docs = [("ntfy", "s.yaml.j2", service), ("o11y", "a.yaml.j2", secret)]
-        return alert_plane(docs) - UNSTATED_ALERT_PLANE
-
-    assert plane("https://discord.com/api/webhooks/1") == frozenset()
-    assert plane(url) == {"ntfy"}
-
-
-@pytest.mark.parametrize("service", [None, "web"], ids=["from-series", "other"])
-def test_the_owner_of_a_job_another_services_rule_reads_is_the_alert_plane(
-    service,
-) -> None:
-    def plane(rules: dict) -> frozenset[str]:
-        data = {"scrape-targets.yaml": SCRAPE_TARGETS, "probes.yaml": rules}
-        docs = [("o11y", "r.yaml.j2", _configmap(RULES_CONFIGMAP, data))]
-        return alert_plane(docs) - UNSTATED_ALERT_PLANE
-
-    assert plane(_rules("prober")) == frozenset()
-    assert plane(_rules(service)) == {"prober"}
 
 
 def test_the_alert_plane_holds_every_role_that_reports_on_others() -> None:

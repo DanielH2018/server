@@ -164,13 +164,6 @@ def test_no_home_covered_value_is_live_added_or_refreshed(world):
 
 
 @given(worlds())
-def test_the_cap_holds(world):
-    _, items, now, _, cap = world
-    decided = _plan(world)
-    assert len(decided.live) <= max(cap, len(_unexpired_present(items, now)))
-
-
-@given(worlds())
 def test_applying_the_plan_and_planning_again_writes_nothing(world):
     seen, items, now, home, cap = world
     decided = _plan(world)

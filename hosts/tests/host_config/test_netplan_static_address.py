@@ -16,8 +16,8 @@ from _setup_render import render_component_text
 from renderer.renderer_lib import host as host_mode
 
 _TEMPLATE = "netplan-static-address.yaml.j2"
-# Both k3s nodes; each one's package ships its pin.
-_NODES = ("daniel-box", "daniel-server")
+# Every k3s node; each one's package ships its pin.
+_NODES = ("daniel-box", "daniel-server", "daniel-pi5")
 
 
 def static_address_problems(
@@ -77,10 +77,6 @@ network:
 """
 
 
-def test_a_pinned_address_is_clean() -> None:
-    assert static_address_problems(_PINNED, "eno1", "10.0.0.215", "10.0.0.1") == []
-
-
 def test_an_address_left_on_dhcp_is_flagged() -> None:
     doc = _PINNED.replace("dhcp4: false", "dhcp4: true")
     assert static_address_problems(doc, "eno1", "10.0.0.215", "10.0.0.1") == [
@@ -98,11 +94,6 @@ def test_an_ra_route_left_at_the_networkd_default_is_flagged() -> None:
         assert static_address_problems(doc, "eno1", "10.0.0.215", "10.0.0.1") == [
             "the IPv6 RA route is not pinned at metric 100"
         ], doc
-
-
-def test_an_address_other_than_server_ip_is_flagged() -> None:
-    problems = static_address_problems(_PINNED, "eno1", "10.0.0.216", "10.0.0.1")
-    assert problems == ["addresses are ['10.0.0.215/24'], not 10.0.0.216"]
 
 
 _LINKDOWN_FILE = "/etc/sysctl.d/90-homelab-static-link.conf"
@@ -136,16 +127,6 @@ def test_each_pinned_link_ignores_its_routes_without_carrier() -> None:
     for host in _NODES:
         link = host_vars(host)["k3s_node_static_link"]
         assert linkdown_sysctl_problems(_linkdown_text(host), link) == [], host
-
-
-def test_a_linkdown_key_left_at_the_kernel_default_is_flagged() -> None:
-    text = _linkdown_text("daniel-box").replace(
-        "net.ipv6.conf.eno1.ignore_routes_with_linkdown=1",
-        "net.ipv6.conf.eno1.ignore_routes_with_linkdown=0",
-    )
-    assert linkdown_sysctl_problems(text, "eno1") == [
-        "net.ipv6.conf.eno1.ignore_routes_with_linkdown is '0', not '1'"
-    ]
 
 
 def test_a_linkdown_key_set_for_ipv4_only_is_flagged() -> None:

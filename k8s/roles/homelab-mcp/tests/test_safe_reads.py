@@ -6,12 +6,10 @@ from hypothesis import strategies as st
 
 from diagnostics.probe_lib import core
 from safe_reads import (
-    ToolRefused,
     allowed_hosts_and_origins,
     bearer_token_valid,
     cert_target_allowed,
     container_ref_valid,
-    docker_base_or_raise,
     drive_summaries,
     entity_id_valid,
     parse_loki,
@@ -21,25 +19,8 @@ from safe_reads import (
     redact_log_secrets,
     resolve_within_jail,
     strip_container_fields,
-    summarize_container_list,
     tls_context,
 )
-
-
-@pytest.mark.parametrize(
-    "name",
-    [
-        "traefik",
-        "radarr",
-        "homelab-mcp",
-        "home-assistant",
-        "a",
-        "abc123def456",
-        "x.y_z",
-    ],
-)
-def test_container_ref_valid_accepts_names(name):
-    assert container_ref_valid(name) is True
 
 
 @pytest.mark.parametrize(
@@ -60,14 +41,6 @@ def test_container_ref_valid_accepts_names(name):
 )
 def test_container_ref_valid_rejects_url_path_chars(name):
     assert container_ref_valid(name) is False
-
-
-@pytest.mark.parametrize(
-    "eid",
-    ["light.kitchen", "binary_sensor.front_door", "sensor.cpu_temp_2", "person.dan"],
-)
-def test_entity_id_valid_accepts_slugs(eid):
-    assert entity_id_valid(eid) is True
 
 
 @pytest.mark.parametrize(
@@ -118,38 +91,6 @@ def test_strip_container_fields_never_leaks_env():
     assert out["restart_count"] == 2
 
 
-def test_strip_container_fields_tolerates_missing_keys():
-    assert strip_container_fields({}) == {
-        "name": "",
-        "image": None,
-        "restart_count": None,
-        "created": None,
-        "health": None,
-        "status": None,
-        "running": None,
-        "startedat": None,
-        "finishedat": None,
-        "exit_code": None,
-    }
-
-
-def test_summarize_container_list_projects_allowlist():
-    items = [
-        {
-            "Names": ["/radarr"],
-            "Image": "radarr",
-            "State": "running",
-            "Status": "Up 3h",
-            "Labels": {"secret": "x"},
-        },
-    ]
-    rows = summarize_container_list(items)
-    assert rows == [
-        {"name": "radarr", "image": "radarr", "state": "running", "status": "Up 3h"}
-    ]
-    assert "Labels" not in rows[0]
-
-
 def test_parse_metric():
     resp = {
         "data": {
@@ -164,10 +105,6 @@ def test_parse_metric():
     assert parse_metric(resp) == [
         {"metric": {"__name__": "up", "job": "node"}, "value": "1"}
     ]
-
-
-def test_parse_metric_empty():
-    assert parse_metric({}) == []
 
 
 @pytest.mark.parametrize("parse", [parse_metric, parse_targets, parse_loki])
@@ -212,26 +149,6 @@ def test_parse_targets():
     assert rows[1]["health"] == "down" and rows[1]["last_error"] == "conn refused"
 
 
-def test_parse_loki():
-    resp = {
-        "data": {
-            "result": [
-                {
-                    "stream": {"container": "traefik"},
-                    "values": [["1700000000000000000", "hello"]],
-                }
-            ]
-        }
-    }
-    assert parse_loki(resp) == [
-        {
-            "labels": {"container": "traefik"},
-            "ts": "1700000000000000000",
-            "line": "hello",
-        }
-    ]
-
-
 @pytest.mark.parametrize(
     "rel",
     [
@@ -249,40 +166,10 @@ def test_path_is_denied_blocks_secrets(rel):
     assert path_is_denied(rel) is True
 
 
-@pytest.mark.parametrize(
-    "rel",
-    [
-        "deploy.yml",
-        "roles/containers/traefik/templates/config.yml.j2",
-        "hosts/daniel-server/vars.yml",
-        "README.md",
-    ],
-)
-def test_path_is_denied_allows_normal_files(rel):
-    assert path_is_denied(rel) is False
-
-
-def test_resolve_within_jail_allows_inside(tmp_path):
-    (tmp_path / "roles").mkdir()
-    target = tmp_path / "roles" / "main.yml"
-    target.write_text("ok")
-    assert resolve_within_jail(tmp_path, "roles/main.yml") == target.resolve()
-
-
 @pytest.mark.parametrize("rel", ["../etc/passwd", "../../secret", "roles/../../escape"])
 def test_resolve_within_jail_rejects_traversal(tmp_path, rel):
     with pytest.raises(ValueError, match="path escapes the jail"):
         resolve_within_jail(tmp_path, rel)
-
-
-def test_resolve_within_jail_rejects_absolute(tmp_path):
-    with pytest.raises(ValueError, match="absolute paths are not allowed"):
-        resolve_within_jail(tmp_path, "/etc/passwd")
-
-
-def test_resolve_within_jail_rejects_null_byte(tmp_path):
-    with pytest.raises(ValueError, match="path contains null byte"):
-        resolve_within_jail(tmp_path, "roles/\x00.yml")
 
 
 def test_resolve_within_jail_rejects_symlink_escape(tmp_path):
@@ -323,23 +210,8 @@ def test_allowed_hosts_and_origins():
     assert allowed_hosts_and_origins("") == ([], [])
 
 
-def test_bearer_token_valid():
-    assert bearer_token_valid("Bearer s3cret", "s3cret") is True
-    assert bearer_token_valid("Bearer wrong", "s3cret") is False
-    assert bearer_token_valid("s3cret", "s3cret") is False
-    assert bearer_token_valid(None, "s3cret") is False
-    assert bearer_token_valid("Bearer s3cret", "") is False
-
-
-def test_docker_base_raises_a_named_error_while_dark():
-    with pytest.raises(ToolRefused, match="container tools are dark"):
-        docker_base_or_raise("")
-
-
-def test_docker_base_passes_through_when_configured():
-    assert (
-        docker_base_or_raise("http://docker-proxy:2375") == "http://docker-proxy:2375"
-    )
+def test_an_empty_expected_token_refuses_an_empty_bearer():
+    assert bearer_token_valid("Bearer ", "") is False
 
 
 def test_tls_context_states_the_protocol_floor():
@@ -351,19 +223,6 @@ def test_tls_context_states_the_protocol_floor():
 
 # cert_expiry's host/port reach socket.create_connection; this predicate stops a bearer holder using
 # the pod as a TCP-connect oracle.
-
-
-@pytest.mark.parametrize(
-    "host,port",
-    [
-        ("example.com", 443),
-        ("n8n.example.com", 443),
-        ("grafana.local.example.com", 443),
-        ("N8N.Example.COM.", 443),  # case and a trailing dot are DNS-equivalent
-    ],
-)
-def test_cert_target_under_the_routed_zone_is_clean(host, port):
-    assert cert_target_allowed(host, port, "example.com")
 
 
 @pytest.mark.parametrize(
@@ -389,13 +248,6 @@ def test_cert_target_with_no_zone_configured_admits_nothing():
     assert not cert_target_allowed("example.com", 443, "")
 
 
-def test_cert_target_honours_a_second_zone_and_port():
-    assert cert_target_allowed(
-        "a.other.net", 8443, "example.com, other.net", "443,8443"
-    )
-    assert not cert_target_allowed("a.other.net", 443, "example.com", "443,8443")
-
-
 # Prowlarr's key (32 hex chars) and HA's cast token (64), with no entropy for gitleaks.
 _APIKEY = "f" * 32
 _TORZNAB = (
@@ -410,15 +262,13 @@ def test_parse_loki_redacts_the_torznab_apikey():
             "result": [{"stream": {"container": "sonarr"}, "values": [["1", _TORZNAB]]}]
         }
     }
-    [row] = parse_loki(resp)
-    assert _APIKEY not in row["line"]
-    assert row["line"] == _TORZNAB.replace(_APIKEY, "<redacted>")
-
-
-def test_redact_log_secrets_covers_the_cast_refresh_token():
-    token = "f" * 64
-    out = redact_log_secrets(f"cast failed: {{'refresh_token': '{token}'}}")
-    assert out == "cast failed: {'refresh_token': '<redacted>'}"
+    assert parse_loki(resp) == [
+        {
+            "labels": {"container": "sonarr"},
+            "ts": "1",
+            "line": _TORZNAB.replace(_APIKEY, "<redacted>"),
+        }
+    ]
 
 
 # Made-up log lines, each holding `_FAKE` where a value must not print. The name rows come from

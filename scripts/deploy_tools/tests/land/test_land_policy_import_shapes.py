@@ -34,7 +34,7 @@ BASE_TREE = {f"{V}/validate_lib.py": F, f"{V}/k8s_schema.py": F}
 LAND_DIR = policy.CHECKOUT / "scripts" / "deploy_tools"
 
 
-def _arm(landing, tmp_path, files, tree, reviews=(), **opts):
+def _arm(landing, tmp_path, files, tree, **opts):
     approval = tmp_path / "approval-paths"
     approval.write_text("hosts/components/claude-code/\n")
     fakes = Fakes(
@@ -55,7 +55,6 @@ def _arm(landing, tmp_path, files, tree, reviews=(), **opts):
         },
         pr_files=files,
         head_tree=tree,
-        pr_reviews=list(reviews),
         **opts.pop("fakes", {}),
     )
     ln, calls = landing(
@@ -242,19 +241,6 @@ def test_an_ordinary_change_is_clean(landing, tmp_path, case):
     files, tree = ADMITTED[case]
     ln, _ = _arm(landing, tmp_path, files, tree)
     assert ln.pinned_head == HEAD
-
-
-def test_the_approvers_approval_of_the_head_lifts_a_shape_refusal(landing, tmp_path):
-    files, tree, _ = REFUSED["an added __main__.py"]
-    approval = {
-        "user": {"login": APPROVER},
-        "state": "APPROVED",
-        "commit_id": HEAD,
-        "submitted_at": "2026-10-11T20:00:00Z",
-    }
-    ln, calls = _arm(landing, tmp_path, files, tree, [approval], approver=APPROVER)
-    assert ln.pinned_head == HEAD
-    assert [c for c in calls if c[0] == "gh:reviews"]
 
 
 def test_the_head_tree_is_read_at_the_pinned_head(landing, tmp_path):

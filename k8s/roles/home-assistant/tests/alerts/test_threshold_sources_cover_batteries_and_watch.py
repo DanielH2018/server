@@ -4,17 +4,15 @@
 is wired into the alert engine; it cannot tell a source was never declared.
 
 The dashboard's CO2 gauge changes colour at the CO2 thresholds. Its literals are compared with
-thresholds.yaml, not pinned, so a deliberate retune of both passes.
+thresholds.yaml, not pinned, so a deliberate retune of both passes. The dashboard reads the T1's
+illuminance, because the lights dominate the FP300's (#8388).
 """
 
-import yaml
-from home_sim import FILES, thresholds
+from home_sim import FILES, load_yaml, thresholds
 
 
 def test_battery_and_watch_sources_have_threshold_sensors():
-    sources = {
-        s["entity_id"] for s in yaml.safe_load((FILES / "thresholds.yaml").read_text())
-    }
+    sources = {row["entity_id"] for row in thresholds().values()}
     assert {
         "sensor.aqara_fp300_battery",
         "sensor.aqara_t1_battery",
@@ -26,19 +24,20 @@ def test_battery_and_watch_sources_have_threshold_sensors():
 CO2 = "sensor.bedroom_airgradient_one_carbon_dioxide"
 
 
-def _gauges(card):
-    if isinstance(card, dict):
-        if card.get("type") == "gauge":
-            yield card
-        card = list(card.values())
-    if isinstance(card, list):
-        for child in card:
-            yield from _gauges(child)
+def _cards(node):
+    if isinstance(node, dict):
+        yield node
+        node = list(node.values())
+    if isinstance(node, list):
+        for child in node:
+            yield from _cards(child)
+
+
+CARDS = list(_cards(load_yaml(FILES / "ui-lovelace.yaml")))
 
 
 def test_the_gauge_turns_yellow_at_co2_high_and_red_at_co2_severe():
-    dashboard = yaml.safe_load((FILES / "ui-lovelace.yaml").read_text())
-    (gauge,) = [g for g in _gauges(dashboard) if g["entity"] == CO2]
+    (gauge,) = [c for c in CARDS if c.get("type") == "gauge" and c["entity"] == CO2]
     tiers = thresholds()
     assert (
         gauge["severity"]["yellow"] == tiers["binary_sensor.bedroom_co2_high"]["upper"]
@@ -46,3 +45,9 @@ def test_the_gauge_turns_yellow_at_co2_high_and_red_at_co2_severe():
     assert (
         gauge["severity"]["red"] == tiers["binary_sensor.bedroom_co2_severe"]["upper"]
     )
+
+
+def test_the_dashboard_shows_the_illuminance_that_the_lights_do_not_dominate():
+    shown = {c["entity"] for c in CARDS if isinstance(c.get("entity"), str)}
+    assert "sensor.aqara_t1_illuminance" in shown
+    assert "sensor.aqara_fp300_illuminance" not in shown

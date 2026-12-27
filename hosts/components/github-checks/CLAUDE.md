@@ -28,4 +28,4 @@
 ENFORCED: hosts/tests/repo_crons/test_github_ruleset_drift.py and
 hosts/tests/repo_crons/test_github_interaction_limit.py (each script against stubs),
 hosts/components/github-checks/tests/test_renovate_dashboard.py, and
-hosts/lib/tests/host_baselines/test_h737_box_components.py (the units and the legacy entries).
+hosts/lib/tests/host_baselines/test_h737_box_components.py (the enabled timers).

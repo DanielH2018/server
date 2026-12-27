@@ -1,10 +1,8 @@
 """Behavioural tests for host_lib — the shared I/O shell for the host components' scripts.
 
-host_lib is importable (stdlib only, no module-level config read), so its invariants are tested here
-directly. This is the behavioural home of the Discord User-Agent + 2xx-only contract.
+test_host_lib_discord_spool.py holds discord_post, and test_host_lib_log.py the log helpers.
 """
 
-import json
 import os
 import shutil
 import subprocess
@@ -58,169 +56,35 @@ def test_parse_env_file_skips_comments_and_splits_on_first_equals(tmp_path):
     assert host_lib.parse_env_file(str(p)) == {"A": "1", "B": "x=y"}
 
 
-def test_atomic_write_creates_dirs_replaces_and_leaves_no_tmp(tmp_path):
-    p = tmp_path / "sub" / "state"
-    host_lib.atomic_write(str(p), "hello")
-    assert p.read_text() == "hello"
-    host_lib.atomic_write(str(p), "world")  # overwrite
-    assert p.read_text() == "world"
-    assert not (tmp_path / "sub" / "state.tmp").exists()
+def _kubectl(outcome: subprocess.CompletedProcess | Exception):
+    """What a `kubectl get pod` whose subprocess gives `outcome` returns, and that call."""
+    run = mock.Mock(side_effect=[outcome])
+    with mock.patch("host_lib.subprocess.run", run):
+        result = host_lib.kubectl_runner("k3s kubectl", "homelab", 30)("get", "pod")
+    return result, run.call_args
 
 
-class _Resp:
-    def __init__(self, status):
-        self.status = status
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-
-def test_discord_post_empty_webhook_is_false_and_logs():
-    logs = []
-    assert host_lib.discord_post("", "hi", "ua", log=logs.append) is False
-    assert logs  # a skip reason was logged
-
-
-def test_discord_post_sends_user_agent_and_true_on_2xx():
-    captured = {}
-
-    def fake_urlopen(req, timeout=None):
-        captured["req"] = req
-        return _Resp(204)
-
-    with mock.patch("host_lib.urllib.request.urlopen", fake_urlopen):
-        ok = host_lib.discord_post("https://example/webhook", "hello", "gitops-deploy")
-    assert ok is True
-    req = captured["req"]
-    # urllib capitalises header keys ("User-agent"); assert on the value to stay robust.
-    assert "gitops-deploy" in req.headers.values()
-    assert json.loads(req.data)["content"] == "hello"
-
-
-def test_discord_post_prepends_marker():
-    captured = {}
-
-    def fake_urlopen(req, timeout=None):
-        captured["req"] = req
-        return _Resp(204)
-
-    with mock.patch("host_lib.urllib.request.urlopen", fake_urlopen):
-        host_lib.discord_post(
-            "https://x", "1 renamed", "ua", marker="🔤 mkv-attachments:"
-        )
-    assert (
-        json.loads(captured["req"].data)["content"] == "🔤 mkv-attachments: 1 renamed"
-    )
-
-
-def test_discord_post_no_marker_leaves_content_unchanged():
-    captured = {}
-
-    def fake_urlopen(req, timeout=None):
-        captured["req"] = req
-        return _Resp(204)
-
-    with mock.patch("host_lib.urllib.request.urlopen", fake_urlopen):
-        host_lib.discord_post("https://x", "plain", "ua")
-    assert json.loads(captured["req"].data)["content"] == "plain"
-
-
-def test_discord_post_false_on_non_2xx():
-    with mock.patch(
-        "host_lib.urllib.request.urlopen", lambda req, timeout=None: _Resp(500)
-    ):
-        assert host_lib.discord_post("https://x", "hi", "ua") is False
-
-
-def test_discord_post_false_and_logs_on_exception():
-    def boom(req, timeout=None):
-        raise OSError("network down")
-
-    logs = []
-    with mock.patch("host_lib.urllib.request.urlopen", boom):
-        ok = host_lib.discord_post("https://x", "hi", "ua", log=logs.append)
-    assert ok is False
-    assert logs  # the failure was logged, not raised
-
-
-def test_clamp_discord_leaves_a_message_that_fits_alone():
-    assert host_lib.clamp_discord("hello") == "hello"
-
-
-def test_discord_post_clamps_the_marked_message_and_keeps_the_truncation_marker():
-    # The cap applies after the marker prefix, and the cut message must END in the marker:
-    # a reader cannot otherwise tell a cut message from a complete one.
-    captured = {}
-
-    def fake_urlopen(req, timeout=None):
-        captured["req"] = req
-        return _Resp(204)
-
-    with mock.patch("host_lib.urllib.request.urlopen", fake_urlopen):
-        host_lib.discord_post("https://x", "x" * 5000, "ua", marker="renovate:")
-    content = json.loads(captured["req"].data)["content"]
-    assert len(content) == host_lib.DISCORD_MAX
-    assert content.startswith("renovate: x")
-    assert content.endswith(host_lib.DISCORD_TRUNCATED)
-
-
-class _Proc:
-    def __init__(self, returncode, stdout="", stderr=""):
-        self.returncode, self.stdout, self.stderr = returncode, stdout, stderr
-
-
-def test_a_successful_call_returns_stdout():
-    with mock.patch(
-        "host_lib.subprocess.run", lambda *a, **k: _Proc(0, "pods", "noise")
-    ):
-        assert host_lib.kubectl_runner("k3s kubectl", "homelab", 30)("get", "pod") == (
-            0,
-            "pods",
-        )
-
-
-def test_a_failing_call_returns_stderr():
+def test_a_call_returns_stdout_on_success_and_stderr_on_failure():
     """The caller reports the reason without branching, so the failing half must carry it."""
-    with mock.patch(
-        "host_lib.subprocess.run", lambda *a, **k: _Proc(1, "", "NotFound")
-    ):
-        assert host_lib.kubectl_runner("k3s kubectl", "homelab", 30)("get", "pod") == (
-            1,
-            "NotFound",
-        )
+    result, _ = _kubectl(subprocess.CompletedProcess([], 0, "pods", "noise"))
+    assert result == (0, "pods")
+    result, _ = _kubectl(subprocess.CompletedProcess([], 1, "", "NotFound"))
+    assert result == (1, "NotFound")
 
 
 def test_the_binary_namespace_and_args_reach_the_subprocess():
-    seen = {}
-
-    def capture(argv, **kwargs):
-        seen["argv"] = argv
-        return _Proc(0, "", "")
-
-    with mock.patch("host_lib.subprocess.run", capture):
-        host_lib.kubectl_runner("k3s kubectl", "homelab", 30)("get", "pod")
-    assert seen["argv"] == ["k3s", "kubectl", "-n", "homelab", "get", "pod"]
+    _, call = _kubectl(subprocess.CompletedProcess([], 0, "", ""))
+    assert call.args[0] == ["k3s", "kubectl", "-n", "homelab", "get", "pod"]
 
 
 def test_a_timeout_is_distinct_from_a_cluster_refusal():
-    def boom(*a, **k):
-        raise host_lib.subprocess.TimeoutExpired(cmd="kubectl", timeout=30)
-
-    with mock.patch("host_lib.subprocess.run", boom):
-        rc, msg = host_lib.kubectl_runner("k3s kubectl", "homelab", 30)("get", "pod")
+    (rc, msg), _ = _kubectl(subprocess.TimeoutExpired(cmd="kubectl", timeout=30))
     assert rc == host_lib.KUBECTL_TIMEOUT_RC
     assert "timed out" in msg
 
 
 def test_an_unrunnable_binary_is_distinct_from_a_timeout():
-    def boom(*a, **k):
-        raise OSError("No such file or directory: 'k3s'")
-
-    with mock.patch("host_lib.subprocess.run", boom):
-        rc, msg = host_lib.kubectl_runner("k3s kubectl", "homelab", 30)("get", "pod")
+    (rc, msg), _ = _kubectl(OSError("No such file or directory: 'k3s'"))
     assert rc == host_lib.KUBECTL_UNRUNNABLE_RC
     assert rc != host_lib.KUBECTL_TIMEOUT_RC
     assert "could not run kubectl" in msg
@@ -229,42 +93,12 @@ def test_an_unrunnable_binary_is_distinct_from_a_timeout():
 def test_local_bin_is_prepended_when_the_path_omits_it(monkeypatch):
     """Cron's default PATH omits /usr/local/bin, where both k3s and kubectl live."""
     monkeypatch.setenv("PATH", "/usr/bin:/bin")
-    seen = {}
-
-    def capture(argv, **kwargs):
-        seen["path"] = kwargs["env"]["PATH"]
-        return _Proc(0, "", "")
-
-    with mock.patch("host_lib.subprocess.run", capture):
-        host_lib.kubectl_runner("k3s kubectl", "homelab", 30)("get", "pod")
-    assert seen["path"].split(":")[0] == host_lib.LOCAL_BIN
-
-
-def test_local_bin_is_not_duplicated_when_the_path_already_has_it(monkeypatch):
-    monkeypatch.setenv("PATH", f"{host_lib.LOCAL_BIN}:/usr/bin")
-    seen = {}
-
-    def capture(argv, **kwargs):
-        seen["path"] = kwargs["env"]["PATH"]
-        return _Proc(0, "", "")
-
-    with mock.patch("host_lib.subprocess.run", capture):
-        host_lib.kubectl_runner("k3s kubectl", "homelab", 30)("get", "pod")
-    assert seen["path"].count(host_lib.LOCAL_BIN) == 1
-
-
-def test_the_rest_of_the_environment_survives(monkeypatch):
-    """KUBECONFIG is the caller's job, so the runner must not drop it."""
     monkeypatch.setenv("KUBECONFIG", "/home/ubuntu/.kube/config")
-    seen = {}
-
-    def capture(argv, **kwargs):
-        seen["env"] = kwargs["env"]
-        return _Proc(0, "", "")
-
-    with mock.patch("host_lib.subprocess.run", capture):
-        host_lib.kubectl_runner("k3s kubectl", "homelab", 30)("get", "pod")
-    assert seen["env"]["KUBECONFIG"] == "/home/ubuntu/.kube/config"
+    _, call = _kubectl(subprocess.CompletedProcess([], 0, "", ""))
+    env = call.kwargs["env"]
+    assert env["PATH"].split(":")[0] == host_lib.LOCAL_BIN
+    # KUBECONFIG is the caller's job, so the runner must not drop it.
+    assert env["KUBECONFIG"] == "/home/ubuntu/.kube/config"
 
 
 # journal_reader: a cron's `logger` line is only evidence once something reads it back
@@ -289,19 +123,14 @@ def test_journal_reader_returns_none_when_the_read_itself_failed():
 # file_mtime: "the file is gone" and "I could not look" are different answers
 
 
-def test_file_mtime_reads_an_existing_files_install_time(tmp_path):
-    path = tmp_path / "b2-retention"
-    path.touch()
-    os.utime(path, (1_700_000_000, 1_700_000_000))
-    assert host_lib.file_mtime(str(path)) == (1_700_000_000, False)
-
-
 def test_file_mtime_separates_a_missing_file_from_one_it_cannot_stat(tmp_path):
     """A missing cron entry is a fault; an unstattable one is a permissions problem."""
     assert host_lib.file_mtime(str(tmp_path / "no-such-cron")) == (None, False)
     # A path under a non-directory: the stat raises ENOTDIR, not FileNotFoundError.
     not_a_dir = tmp_path / "file"
     not_a_dir.write_text("")
+    os.utime(not_a_dir, (1_700_000_000, 1_700_000_000))
+    assert host_lib.file_mtime(str(not_a_dir)) == (1_700_000_000, False)
     assert host_lib.file_mtime(str(not_a_dir / "child")) == (None, True)
 
 

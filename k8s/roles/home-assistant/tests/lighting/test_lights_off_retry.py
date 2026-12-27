@@ -51,6 +51,11 @@ def _blip(home: FakeHome) -> None:
     home.run_script("bedroom_blip")
 
 
+def _nightlight_off_in_sleep_mode(home: FakeHome) -> None:
+    home.states["input_boolean.bedroom_sleep_mode"] = "on"
+    _tap("button_2_hold_release")(home)
+
+
 def _voice_off(home: FakeHome) -> None:
     home.light_command("turn_off", {"entity_id": GROUP}, user_id="daniel")
 
@@ -98,6 +103,7 @@ def _drive(
     [
         _mediator_off,
         _tap("button_1_press_release"),
+        _nightlight_off_in_sleep_mode,
         _voice_off,
         _blip,
     ],
@@ -116,17 +122,6 @@ def test_a_bulb_still_on_after_a_resend_is_logged(missed, logged):
     _drive(home, _mediator_off)
     lines = [d["message"] for name, d in home.calls if name == "system_log.write"]
     assert lines == ["Bulb still on after two offs: Right Light"] * logged
-
-
-def test_the_nightlight_off_in_sleep_mode_is_sent_again():
-    home = _room(missed=1)
-    home.states["input_boolean.bedroom_sleep_mode"] = "on"
-    assert _drive(home, _tap("button_2_hold_release")) == [BULB_GROUP]
-
-
-def test_an_off_that_every_bulb_obeyed_is_sent_once_more():
-    """HA cannot tell it from one that a bulb missed."""
-    assert _drive(_room(missed=0), _mediator_off) == [BULB_GROUP]
 
 
 def test_the_retries_are_bounded():

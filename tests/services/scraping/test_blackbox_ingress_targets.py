@@ -5,10 +5,8 @@ filter yields (ADR-0026).
 These guards render the job from the real inventory, with an entry added or changed where the
 question is what moves, so each states what Prometheus would receive.
 
-The rejecting half is `test_an_entry_the_job_does_not_probe_is_flagged`: an entry whose
-`hostname` the rendered job lacks must come back from `unprobed_hostnames`. The named members
-are `homepage`, behind SSO, and `authelia`, the home-critical entry whose hostname differs from
-its name.
+The named members are `homepage`, behind SSO, and `authelia`, the home-critical entry whose
+hostname differs from its name.
 
 Run: uv run pytest tests/services/scraping/test_blackbox_ingress_targets.py
 """
@@ -16,6 +14,7 @@ Run: uv run pytest tests/services/scraping/test_blackbox_ingress_targets.py
 import copy
 
 from _k8s_render import host_context, render_role_template
+from _prometheus_jobs import job_targets
 from renderer.template_filters.ingress_probes import ingress_probe_targets
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -23,36 +22,7 @@ from renderer.template_filters.service_tier import in_service_tier
 
 JOB = "blackbox-ingress"
 REQUIRED_SERVICES = frozenset({"homepage", "authelia"})
-OPTED_OUT = frozenset(
-    {
-        "jellyfin",
-        "livesync",
-        "loki-homelab",
-        "pihole",
-    }
-)
 _NEW = {"name": "newsvc", "hostname": "newsvc", "port": 8080}
-
-
-def job_targets(services: list[dict] | None = None) -> dict[str, dict]:
-    """The rendered job's targets, each mapped to its labels, in render order."""
-    overrides = {"services": services} if services else None
-    text = render_role_template("observability", "prometheus.yaml", overrides)
-    docs: list[dict] = [
-        as_object(doc, "prometheus.yaml")
-        for doc in yaml_fast.safe_load_all(text)
-        if doc
-    ]
-    configmap = next(doc for doc in docs if doc.get("kind") == "ConfigMap")
-    config: dict = as_object(
-        yaml_fast.safe_load(configmap["data"]["prometheus.yml"]), "prometheus.yml"
-    )
-    [job] = [j for j in config["scrape_configs"] if j["job_name"] == JOB]
-    return {
-        target: item["labels"]
-        for item in job["static_configs"]
-        for target in item["targets"]
-    }
 
 
 def tile_url(hostname: str, domain: str) -> str:
@@ -60,44 +30,27 @@ def tile_url(hostname: str, domain: str) -> str:
     return f"https://{hostname}.local.{domain}"
 
 
-def unprobed_hostnames(targets: dict[str, dict], services: list[dict]) -> list[str]:
-    """The hostnames of the tiles the filter yields that the job has no target for."""
-    domain = host_context()["domain"]
-    return [
-        tile["hostname"]
-        for tile in ingress_probe_targets(services)
-        if tile_url(tile["hostname"], domain) not in targets
-    ]
-
-
 def _entries() -> list[dict]:
     return copy.deepcopy(host_context()["services"])
 
 
-def test_the_opted_out_entries_render_no_target():
-    routed = {e["name"] for e in _entries() if e.get("hostname")}
-    assert OPTED_OUT <= routed, sorted(OPTED_OUT - routed)
-    services = {labels["service"] for labels in job_targets().values()}
-    assert not OPTED_OUT & services, sorted(OPTED_OUT & services)
-
-
-def test_the_targets_are_the_filters_tiles_string_for_string():
+def test_every_routed_entry_is_probed_unless_it_opts_out():
+    """Reads the entries, not the filter, so a filter that drops one fails."""
     ctx = host_context()
-    targets = job_targets()
-    expected = [
-        tile_url(tile["hostname"], ctx["domain"])
-        for tile in ingress_probe_targets(ctx["services"])
-    ]
-    assert list(targets) == expected
-    services = {labels["service"] for labels in targets.values()}
-    assert REQUIRED_SERVICES <= services, sorted(REQUIRED_SERVICES - services)
-    assert unprobed_hostnames(targets, ctx["services"]) == []
+    expected = {
+        tile_url(entry["hostname"], ctx["domain"]): entry["name"]
+        for entry in ctx["services"]
+        if entry.get("hostname") and entry.get("probe") is not False
+    }
+    assert REQUIRED_SERVICES <= set(expected.values())
+    probed = {url: labels["service"] for url, labels in job_targets(JOB).items()}
+    assert probed == expected
 
 
 def test_each_targets_labels_follow_its_entry_sso_and_tier():
     ctx = host_context()
     cl = ctx["services"]
-    targets = job_targets()
+    targets = job_targets(JOB)
     for tile in ingress_probe_targets(cl):
         critical = in_service_tier(cl, tile["entry"], "home-critical")
         assert targets[tile_url(tile["hostname"], ctx["domain"])] == {
@@ -112,7 +65,7 @@ def test_each_targets_labels_follow_its_entry_sso_and_tier():
 def test_a_new_entry_gets_a_target_and_probe_false_removes_one():
     domain = host_context()["domain"]
     sso = {**_NEW, "auth_tier": "one_factor"}
-    added = job_targets([*_entries(), sso])
+    added = job_targets(JOB, [*_entries(), sso])
     assert added[tile_url("newsvc", domain)] == {
         "service": "newsvc",
         "module": "http_sso_302",
@@ -120,12 +73,7 @@ def test_a_new_entry_gets_a_target_and_probe_false_removes_one():
     }
     entries = _entries()
     next(e for e in entries if e["name"] == "homepage")["probe"] = False
-    assert tile_url("homepage", domain) not in job_targets(entries)
-
-
-def test_an_entry_the_job_does_not_probe_is_flagged():
-    targets = job_targets()
-    assert unprobed_hostnames(targets, [*_entries(), _NEW]) == ["newsvc"]
+    assert tile_url("homepage", domain) not in job_targets(JOB, entries)
 
 
 def test_every_target_host_is_pinned_in_the_exporters_host_aliases():
@@ -142,6 +90,6 @@ def test_every_target_host_is_pinned_in_the_exporters_host_aliases():
         if alias["ip"] == ctx["k3s_metallb_ingress_vip"]
         for name in alias["hostnames"]
     }
-    hosts = {target.removeprefix("https://") for target in job_targets()}
+    hosts = {target.removeprefix("https://") for target in job_targets(JOB)}
     assert len(hosts) >= 26
     assert hosts <= aliased, sorted(hosts - aliased)

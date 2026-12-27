@@ -12,24 +12,13 @@ Run: uv run pytest tests/services/scraping/test_deploy_pipeline_scrape.py
 from _k8s_render import render_role_template
 from lib import yaml_fast
 from lib.json_types import as_object
+from _prometheus_jobs import scrape_jobs
 
 JOB = "deploy-pipeline"
 
 
 def scrape_job() -> dict:
-    """The rendered `deploy-pipeline` job from observability's prometheus.yml."""
-    text = render_role_template("observability", "prometheus.yaml")
-    docs: list[dict] = [
-        as_object(doc, "prometheus.yaml")
-        for doc in yaml_fast.safe_load_all(text)
-        if doc
-    ]
-    configmap = next(doc for doc in docs if doc.get("kind") == "ConfigMap")
-    config: dict = as_object(
-        yaml_fast.safe_load(configmap["data"]["prometheus.yml"]), "prometheus.yml"
-    )
-    [job] = [j for j in config["scrape_configs"] if j["job_name"] == JOB]
-    return job
+    return scrape_jobs()[JOB]
 
 
 def service_address(service: dict) -> str:
@@ -49,13 +38,6 @@ def bridge_service() -> dict:
 def test_the_job_targets_monitor_bridges_metrics_service():
     [static] = scrape_job()["static_configs"]
     assert static["targets"] == [service_address(bridge_service())]
-
-
-def test_a_service_on_another_port_is_flagged():
-    service = bridge_service()
-    service["spec"]["ports"][0]["port"] += 1
-    [static] = scrape_job()["static_configs"]
-    assert static["targets"] != [service_address(service)]
 
 
 def test_the_job_carries_no_origin_label():

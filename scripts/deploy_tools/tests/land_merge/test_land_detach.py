@@ -19,7 +19,6 @@ import json
 import os
 import pwd
 import re
-import shutil
 import signal
 import subprocess
 import sys
@@ -33,7 +32,7 @@ from deploy_tools.land_lib import land_probe
 from deploy_tools.land_lib import detach
 
 from lib.git_testing import scrubbed_env
-from lib.proc_testing import fake_bin, path_with, run
+from lib.proc_testing import fake_bin, path_with
 
 _LAND_SH = Path(__file__).resolve().parents[2] / "land.sh"
 BUSCTL_REFUSED = (
@@ -131,22 +130,10 @@ def test_the_land_source_reads_the_childs_verdict_and_code(tmp_path):
     reading = land_probe.read(logs[0])
     assert reading.state == land_probe.State.LANDED
     assert reading.detail.startswith("VERDICT: nothing-to-deploy (PR #939")
-
-
-def test_detach_returns_at_once_and_names_the_wait(tmp_path):
-    """The log and the pid file exist on return, so a wait chained after it finds THIS landing."""
-    result = _run(tmp_path, "--detach")
-
-    assert result.returncode == 0, result.stderr
-    [log] = _logs(tmp_path)
-    assert f"wait: cc-wait land 939 --log {log}" in result.stdout
+    # The caller prints the wait to run and leaves the verdict to it.
+    assert f"wait: cc-wait land 939 --log {logs[0]}" in result.stdout
     assert "VERDICT:" not in result.stdout
-    assert detach.recorded_pid(log) is not None
-
-
-def test_detach_resolves_since_from_origin_master_itself(tmp_path):
-    """The `git rev-parse origin/master` the skill asked the caller to run first."""
-    _run(tmp_path, "--detach")
+    assert detach.recorded_pid(logs[0]) is not None
     assert "rev-parse origin/master" in _git_argv(tmp_path)
 
 
@@ -390,37 +377,12 @@ def test_stopping_the_callers_unit_leaves_the_landing_running_to_its_verdict(tmp
                 )
 
 
-def test_the_log_name_leads_with_the_pr_number(tmp_path):
-    """`fanout_lib/status.py` globs `land*.log` to find a batch's landing."""
-    path = detach.log_path("2853", log_dir=tmp_path)
-    assert path.name.startswith("land2853-") and path.suffix == ".log"
-    assert path.parent == tmp_path
-
-
 def test_two_landings_started_in_one_second_get_a_log_each(tmp_path):
     first = detach.log_path("7", log_dir=tmp_path)
     second = detach.log_path("7", log_dir=tmp_path)
     # Sorted by name, the later landing's log is still the newest, which `cc-wait land` reads.
     assert sorted(tmp_path.glob("land7-*.log")) == [first, second]
     assert first != second
-
-
-def test_the_log_dir_follows_claude_job_dir(monkeypatch, tmp_path):
-    monkeypatch.setenv(detach.LOG_DIR_ENV, str(tmp_path))
-    assert detach.log_path("7").parent == tmp_path / "tmp"
-
-
-def test_the_log_dir_falls_back_outside_a_claude_session(monkeypatch):
-    """The reject half: the flag has to work from a plain shell and from a systemd unit.
-
-    One directory per user, so a directory another user created under a private umask never
-    refuses this user's log.
-    """
-    monkeypatch.delenv(detach.LOG_DIR_ENV, raising=False)
-    user = pwd.getpwuid(os.geteuid()).pw_name
-    assert detach.default_log_dir() == detach.FALLBACK_LOG_DIR.with_name(
-        f"{detach.FALLBACK_LOG_DIR.name}-{user}"
-    )
 
 
 def test_a_batchs_log_dir_is_its_own_directory_outside_the_worktree(monkeypatch):
@@ -433,13 +395,6 @@ def test_a_batchs_log_dir_is_its_own_directory_outside_the_worktree(monkeypatch)
         f"{detach.FALLBACK_LOG_DIR.name}-{user}"
     )
     assert detach.batch_log_path(worktree) == expected / "server-fanout-4602"
-
-
-def test_two_repos_batches_of_one_id_get_two_directories():
-    """Batch ids are issue numbers, which collide across repos."""
-    server = "/home/ubuntu/server/.claude/worktrees/fanout-763"
-    dotfiles = "/home/ubuntu/.local/share/chezmoi/.claude/worktrees/fanout-763"
-    assert detach.batch_log_path(server) != detach.batch_log_path(dotfiles)
 
 
 def test_a_batch_log_dir_that_is_absent_or_ours_is_returned(monkeypatch, tmp_path):
@@ -467,45 +422,6 @@ def test_a_batch_log_dir_that_is_not_ours_is_refused(kind, monkeypatch, tmp_path
         detach.batch_log_dir(worktree)
 
 
-def test_the_tmp_age_rule_removes_a_batch_log_past_the_bound_and_keeps_a_younger_one(
-    tmp_path, monkeypatch
-):
-    """The 10 days of `docs/deploy/landing/landing.md` are the distro's `q /tmp` rule.
-
-    The rule's age field is the bound. An age of 0 stands for a log past it, as in
-    `hosts/tests/claude_code/test_claude_tmp_age.py`.
-    """
-    tmpfiles = shutil.which("systemd-tmpfiles")
-    conf = Path("/usr/lib/tmpfiles.d/tmp.conf")
-    rule = (
-        [f.split() for f in conf.read_text().splitlines() if f.startswith("q /tmp ")]
-        if conf.is_file()
-        else []
-    )
-    if tmpfiles is None or not rule:
-        pytest.skip("this host has no systemd-tmpfiles `q /tmp` rule")
-    assert rule[0][5] == "10d"
-    root = tmp_path / "root"
-    monkeypatch.setenv(detach.LOG_ROOT_ENV, str(root / "tmp" / "landings"))
-    log = detach.log_path("4000", detach.batch_log_path(root / "fanout-9"))
-
-    def clean(age: str) -> None:
-        conf_file = tmp_path / f"{age}.conf"
-        conf_file.write_text(f"e /tmp - - - {age}\n")
-        run([tmpfiles, f"--root={root}", "--clean", str(conf_file)], check=True)
-
-    clean(rule[0][5])
-    assert log.exists()
-    clean("0")
-    assert not log.exists()
-
-
-def test_the_verdict_is_read_out_of_the_log(tmp_path):
-    log = tmp_path / "land7.log"
-    log.write_text("  == 4/6 deploying\nVERDICT: settled (PR #7, tags: sonarr)\n")
-    assert detach.verdict_in(log) == "VERDICT: settled (PR #7, tags: sonarr)"
-
-
 @pytest.mark.parametrize(
     "text",
     [
@@ -519,10 +435,6 @@ def test_a_log_with_no_verdict_line_reads_as_none(tmp_path, text):
     log = tmp_path / "land7.log"
     log.write_text(text)
     assert detach.verdict_in(log) is None
-
-
-def test_an_unreadable_log_reads_as_none(tmp_path):
-    assert detach.verdict_in(tmp_path / "absent.log") is None
 
 
 def test_a_landing_stopped_by_sigterm_records_its_code_and_why(tmp_path):

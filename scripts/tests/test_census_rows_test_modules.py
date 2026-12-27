@@ -339,7 +339,6 @@ ROWS = (
             **dict.fromkeys(
                 (
                     "hosts/lib/tests/bootstrap/test_bootstrap_host_pins.py",
-                    "hosts/tests/k3s/test_etcd_metrics_single_switch.py",
                     "hosts/tests/host_config/test_unattended_origins_pattern.py",
                     "tests/deploy/test_renovate_automerge_follows_the_autodeploy_denylist.py",
                 ),

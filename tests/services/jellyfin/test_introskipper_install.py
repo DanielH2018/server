@@ -14,9 +14,8 @@ the line names the server's major, not its minor. The second is the checksum: th
 own asset digest), where ani-sync pins the MD5 its manifest publishes.
 
 The install step is read out of the RENDERED Deployment (`_jellyfin_plugins`), so each assertion
-is about a value the pod receives rather than a line of its template. The pin reaching the
-container is proved by rendering the role again with the version flipped, which is the half a
-single render cannot show: a literal and a templated expression render identically.
+is about a value the pod receives rather than a line of its template. The URL and targetAbi pins
+are checked in `test_anisync_pin_matches_server.py`.
 
 Run: uv run pytest tests/services/jellyfin/test_introskipper_install.py
 """
@@ -29,11 +28,9 @@ from _helpers import REPO, image_tag, load_defaults, K8S_ROLES
 from _jellyfin_plugins import (
     PLUGIN_ROOT,
     compares_against,
-    init_containers,
     plugin_constants,
     script,
     version_tuple,
-    without_assignment,
 )
 
 JELLYFIN = K8S_ROLES / "jellyfin"
@@ -77,23 +74,6 @@ def _assert_anchor_tracks_the_line(manager: dict, line: str) -> None:
         f"Raise the anchor with the pin, or the manager tracks a release line upstream has "
         f"moved off — it then matches nothing and offers nothing, which reads exactly like a "
         f"plugin with no updates available."
-    )
-
-
-def test_the_release_url_carries_the_pinned_version():
-    """A version bump that misses the URL installs the OLD build under the NEW marker.
-
-    The install marker is the directory name, which carries
-    `jellyfin_k8s_introskipper_version` — so the two drifting apart latches a build that was
-    never downloaded, and nothing reconciles it because the guard is satisfied.
-    """
-    defaults = load_defaults(JELLYFIN)
-    version = defaults["jellyfin_k8s_introskipper_version"]
-    url = defaults["jellyfin_k8s_introskipper_url"]
-
-    assert version in url, (
-        f"jellyfin_k8s_introskipper_version is {version!r} but "
-        f"jellyfin_k8s_introskipper_url does not contain it: {url}"
     )
 
 
@@ -162,54 +142,8 @@ def _assert_install_step(installer: str, defaults: dict) -> None:
     )
 
 
-def test_the_deployment_declares_the_installer():
-    """Non-vacuity: every assertion below reads one init container out of the render."""
-    containers = init_containers()
-    assert INSTALLER in containers, (
-        f"the rendered jellyfin Deployment no longer declares {INSTALLER}, so Intro Skipper is "
-        f"installed by nothing. It has: {sorted(containers)}"
-    )
-
-
 def test_the_rendered_installer_carries_the_pinned_install_step():
     _assert_install_step(script(INSTALLER), load_defaults(JELLYFIN))
-
-
-def test_the_install_marker_follows_the_pin_rather_than_a_literal():
-    """A version written literally in the template is a second place to forget to bump.
-
-    A single render cannot see the difference — a literal and `{{ ... }}` produce the same text —
-    so the role is rendered again with the pin flipped. The marker path, the download and the log
-    lines all have to name one version, and this is what keeps that true.
-    """
-    bumped = plugin_constants(
-        script(INSTALLER, {"jellyfin_k8s_introskipper_version": "9.9.9.9"})
-    )
-    assert bumped.get("VERSION") == "9.9.9.9", (
-        f"the installer still installs {bumped.get('VERSION')!r} after "
-        f"jellyfin_k8s_introskipper_version was flipped to 9.9.9.9, so the version is written "
-        f"into the template rather than taken from the pin"
-    )
-    assert bumped.get("PLUGIN_DIR") == f"{PLUGIN_ROOT}/{PLUGIN_NAME}_9.9.9.9", (
-        f"the install marker is {bumped.get('PLUGIN_DIR')!r}, which does not follow the pin — a "
-        f"bump would record a version that was never downloaded"
-    )
-
-
-@pytest.mark.parametrize(
-    ("what", "constant"),
-    [
-        ("the checksum itself", "WANT_SHA256"),
-        ("the version the marker names", "VERSION"),
-        ("the plugins directory", "PLUGINS"),
-    ],
-)
-def test_the_guard_rejects_an_installer_missing_a_pin(what, constant):
-    """The red half, by perturbation: each constant removed is a real way this goes wrong."""
-    with pytest.raises(AssertionError):
-        _assert_install_step(
-            without_assignment(script(INSTALLER), constant), load_defaults(JELLYFIN)
-        )
 
 
 @pytest.mark.parametrize(

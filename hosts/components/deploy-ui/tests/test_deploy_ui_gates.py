@@ -78,7 +78,8 @@ def test_a_failed_hold_read_is_named_and_leaves_master_ci_is_flagged():
     # fact: docs/deploy/landing/deploy-page.md#Landing queue
     found = asdict(GateReader(Out(None, "[]"), "https://prom")())
     assert found["hold"] is None and "no route" in found["hold_unavailable"]
-    assert found["master_ci"]["state"] == "pending"
+    master = found["master_ci"]
+    assert (master["state"], master["tone"]) == ("pending", "warn")
     absent = GateReader(
         Out(json.dumps({"data": {"result": []}}), "[]"), "https://prom"
     )()
@@ -109,19 +110,3 @@ def test_master_ci_carries_when_each_listed_run_that_passed_was_pushed_and_went_
         "red",
         (GreenRun(1796323800.0, 1796324400.0),),
     )
-
-
-def test_an_unpromoted_age_without_its_read_time_reads_as_no_reading_is_flagged():
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
-    undated = json.dumps(
-        {
-            "data": {
-                "result": [
-                    _series("homelab_deploy_hold_active", "0"),
-                    _series("homelab_deploy_unpromoted_age_seconds", "0"),
-                ]
-            }
-        }
-    )
-    gates = GateReader(Out(undated, "[]"), "https://prom")()
-    assert gates.hold is not None and gates.prod().promoted_before is None

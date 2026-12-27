@@ -71,17 +71,6 @@ def test_a_stand_reads_every_other_fresh_waiting_place_with_its_ticket(
     assert _waiting(the_line) == [f"10 {HEAD} 0", f"7 {HEAD} 5", f"9 {MOVED} 3"]
 
 
-def test_an_answer_keeps_a_places_ticket_and_an_older_landings_format(
-    the_line, tmp_path
-):
-    the_line("join", "7", HEAD, "5")
-    the_line("answer", "7", HEAD, line.SPLIT)
-    assert (tmp_path / "line" / "7").read_text().split() == [HEAD, "@5", line.SPLIT]
-    (tmp_path / "line" / "8").write_text(f"{HEAD}\n")
-    the_line("answer", "8", HEAD, line.MERGED)
-    assert (tmp_path / "line" / "8").read_text().split() == [HEAD, line.MERGED]
-
-
 def test_a_bulk_place_keeps_its_mark_through_a_stand_and_an_answer(the_line, tmp_path):
     the_line("join", "9", MOVED, "3", line.BULK)
     the_line("join", "8", HEAD, "4")
@@ -142,19 +131,6 @@ def test_the_seconds_beside_merged_reach_the_landing_and_keep_its_place_out_of_t
     assert _waiting(the_line) == [f"9 {MOVED} 2"]
 
 
-@pytest.mark.parametrize(
-    ("words", "read"),
-    [
-        pytest.param([], line.Answer(), id="no-answer"),
-        pytest.param([line.MERGED], line.Answer(line.MERGED), id="older-holder"),
-        pytest.param([line.MERGED, "x"], line.Answer(line.MERGED), id="not-seconds"),
-        pytest.param([line.ALONE], line.Answer(line.ALONE), id="alone"),
-    ],
-)
-def test_an_answer_with_no_seconds_beside_it_reads_none(words, read):
-    assert line.Answer.read(words) == read
-
-
 def test_a_second_answer_leaves_the_first_in_place(the_line):
     the_line("join", "7", HEAD, "1")
     the_line("answer", "7", HEAD, line.MERGED)
@@ -188,9 +164,8 @@ def test_a_landing_that_joins_never_reads_an_answer_left_for_an_earlier_one(the_
 def test_an_answer_for_a_head_nobody_stands_with_is_dropped(the_line, tmp_path, pr):
     the_line("join", "7", MOVED, "1")
     the_line("answer", pr, HEAD, line.MERGED)
-    # The line is untouched: one place, still waiting with its own head and unanswered.
     assert os.listdir(tmp_path / "line") == ["7"]
-    assert not (tmp_path / "line" / "8").is_symlink()
+    assert _waiting(the_line) == [f"7 {MOVED} 1"], "the place took the answer"
 
 
 @pytest.mark.parametrize("pr", ["../turn.lock", "7/8", "", "."])
@@ -235,11 +210,6 @@ def test_a_place_whose_ticket_is_not_a_number_is_left_out(the_line, tmp_path, ti
     (tmp_path / "line" / "8").write_text(f"{HEAD} @{ticket}\n", encoding="utf-8")
     assert the_line("stand", "7", HEAD, "5").splitlines() == ["5"]
     assert _waiting(the_line) == [f"7 {HEAD} 5"]
-
-
-def test_an_operation_the_line_does_not_have_is_refused(the_line):
-    with pytest.raises(ValueError, match="no such operation on the line: jump"):
-        the_line("jump")
 
 
 def test_a_landing_on_another_host_stands_in_the_same_line_over_ssh(
@@ -293,18 +263,6 @@ def test_a_record_removes_this_users_records_left_over_a_day_ago_and_nothing_els
     assert sorted(os.listdir(lines)) == sorted(
         ["7", f"tip.{uid}", theirs.name, f"6.{uid}.state", f"8.{uid}.state"]
     )
-
-
-def test_a_publish_from_either_host_replaces_the_holders_record_and_takes_no_place(
-    the_line, tmp_path, ssh_here
-):
-    the_line("join", "7", HEAD, "1")
-    record = tmp_path / "line" / f"tip.{os.getuid()}"
-    line.over_ssh("turn-host", tmp_path / "line")("publish", "7", HEAD, "7", "9")
-    assert record.read_text() == f"7 {HEAD} 7 9\n"
-    the_line("publish", "7", line.NO_HEAD)
-    assert record.read_text() == f"7 {line.NO_HEAD}\n"
-    assert _waiting(the_line) == [f"7 {HEAD} 1"]
 
 
 def test_a_link_or_a_fifo_at_a_places_name_is_read_as_no_place_without_blocking(

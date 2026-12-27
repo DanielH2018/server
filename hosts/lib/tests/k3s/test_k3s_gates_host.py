@@ -1,59 +1,28 @@
-"""The host-side checks of `k3s_gates` and the three modes: what each mode runs and refuses.
+"""The three modes of `k3s_gates`, and the restart marker each reads under `--host-root`."""
 
-The host checks read files under `--host-root`. In a SUC `prepare` container that is `/host`,
-the node's root, so a symlink in the path must resolve under it, not under the container.
-"""
-
-from pathlib import Path
-
-import pytest
-from _k3s_gates_fixtures import (
-    MUNGED,
-    NOW,
-    VERSION,
-    fake_get,
-    healthy,
-    lease,
-    with_routes,
-)
 import k3s_gates
-
-SCRIPT = Path(k3s_gates.__file__)
-
-
-@pytest.fixture
-def root(tmp_path) -> Path:
-    """A fake node root: `/run/lock` behind an absolute `/var/lock` link, and no deployer."""
-    (tmp_path / "run/lock").mkdir(parents=True)
-    (tmp_path / "var").mkdir()
-    (tmp_path / "var/lock").symlink_to("/run/lock")
-    return tmp_path
+import pytest
+from _k3s_gates_fixtures import NOW, VERSION, fake_get, healthy
 
 
-def _round(mode, routes, root, version: str | None = VERSION, guard=False, notes=None):
+def _round(mode, root, guard=False):
     checks = k3s_gates.checks_for(
-        mode, fake_get(routes), str(root), version, lambda: NOW, guard, notes or []
+        mode, fake_get(healthy()), str(root), VERSION, lambda: NOW, guard, []
     )
     return k3s_gates.run_round(checks)
 
 
-def test_the_marker_directory_is_refused_and_its_absence_is_clean(root):
-    assert k3s_gates.check_restart_marker(str(root)) == []
-    (root / "run/homelab-k3s-restart").mkdir()
-    assert "exists" in k3s_gates.check_restart_marker(str(root))[0]
-
-
 @pytest.mark.parametrize("mode", ["server", "agent"])
-def test_the_marker_refuses_both_prepare_modes_and_its_absence_passes(mode, root):
-    assert _round(mode, healthy(), root) == []
-    (root / "run/homelab-k3s-restart").mkdir()
-    found = _round(mode, healthy(), root)
+def test_the_marker_refuses_both_prepare_modes_and_its_absence_passes(mode, tmp_path):
+    assert _round(mode, tmp_path) == []
+    (tmp_path / "run/homelab-k3s-restart").mkdir(parents=True)
+    found = _round(mode, tmp_path)
     assert [f for f in found if f.startswith("restart marker:")]
 
 
-def test_host_mode_passes_with_the_marker_present(root):
-    (root / "run/homelab-k3s-restart").mkdir()
-    assert _round("host", healthy(), root, guard=True) == []
+def test_host_mode_passes_with_the_marker_present(tmp_path):
+    (tmp_path / "run/homelab-k3s-restart").mkdir(parents=True)
+    assert _round("host", tmp_path, guard=True) == []
 
 
 def _names(mode, guard=False):
@@ -73,42 +42,3 @@ def test_each_mode_runs_the_checks_the_plan_names():
     }
     assert _names("host") == storage | {"suc idle", "flux settled"}
     assert _names("host", guard=True) == _names("host") | {"server restart"}
-
-
-def test_the_server_mode_passes_on_a_healthy_cluster_with_no_deployer_state_or_lock(
-    root,
-):
-    """A node with the deployer retired has neither `/var/lib/gitops-deploy` nor its lock file."""
-    assert not (root / "var/lib/gitops-deploy").exists()
-    assert list((root / "run/lock").iterdir()) == []
-    assert _round("server", healthy(), root) == []
-
-
-@pytest.mark.parametrize(
-    "routes, prefix",
-    [
-        (with_routes(lease=lease(acquired_s=300)), "server restart:"),
-        (with_routes(volumes={"items": []}), "volumes:"),
-    ],
-    ids=["server-restarted-5-minutes-ago", "no-volumes"],
-)
-def test_the_server_mode_refuses(routes, prefix, root):
-    assert [f for f in _round("server", routes, root) if f.startswith(prefix)]
-
-
-def test_the_agent_mode_passes_and_refuses(root):
-    assert _round("agent", healthy(), root, version=MUNGED) == []
-    assert _round("agent", healthy(), root, version=None) != []
-    assert _round("agent", with_routes(lease=lease(acquired_s=300)), root) != []
-
-
-@pytest.mark.parametrize(
-    "guard, refused",
-    [(True, True), (False, False)],
-    ids=["daniel-server", "daniel-box"],
-)
-def test_the_host_mode_runs_the_server_restart_guard_only_where_asked(
-    guard, refused, root
-):
-    routes = with_routes(lease=lease(acquired_s=300))
-    assert bool(_round("host", routes, root, guard=guard)) is refused

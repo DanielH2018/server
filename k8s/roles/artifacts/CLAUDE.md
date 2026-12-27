@@ -44,8 +44,7 @@ repo owns it: `DanielH2018/dotfiles`, under `home/private_dot_claude/hooks/artif
 
 `k8s/roles/artifacts/defaults/main.yml:artifacts_retired_services` exists so an artifact
 *about* a retired service stays findable by name — a document reviewing the kopia retirement is
-only searchable if `kopia` is still a recognised term
-(`tests/services/apps/test_artifacts_manifests.py::test_the_service_list_is_json_and_holds_the_platform_names`).
+only searchable if `kopia` is still a recognised term.
 **Retiring a service should ADD its name there**, not drop it from
 `artifacts_platform_services`. That is the opposite of the usual cleanup instinct, which is why
 it is called out here.

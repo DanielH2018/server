@@ -50,16 +50,15 @@ See repo-root `CLAUDE.md` for shared conventions.
   B2 backup shares Thursday's shard with `qbittorrent-config`.
 - **`GOMEMLIMIT` follows the memory limit.** The builder derives it from
   `k8s/roles/qui/defaults/main.yml:qui_k8s_mem_limit_mib` by upstream's rule: the limit less
-  10%, or less 64 MiB when 10% is smaller
-  (`k8s/roles/qui/tests/test_qui_render.py::test_gomemlimit_follows_upstreams_table`). qui's
-  memory grows with the torrent count, so when it OOMs, raise that one value.
+  10%, or less 64 MiB when 10% is smaller. qui's memory grows with the torrent count, so when
+  it OOMs, raise that one value.
 - **qui is the cluster's only source of qBittorrent metrics.** It serves Prometheus metrics
   on port 9074 at `/metrics`, scraped as job `qui`: qBittorrent instance and transfer stats,
   tracker status, cross-seed match counts and qui's own process stats. The port is the
   `metrics` item on qui's entry in `k8s/services.yml`, and the Deployment passes it to qui as
   `QUI__METRICS_PORT`. The Service's `metrics` port in `service_extra_ports` is a second copy
-  of it, so change the two together
-  (`k8s/roles/qui/tests/test_qui_render.py::test_the_metrics_listener_container_port_and_service_share_the_scrape_port`).
+  of it, so change the two together. No test compares them: a Service port that differs shows
+  as `ScrapeTargetDown`.
   The endpoint has no basic auth, because qui takes only plaintext credentials; the homelab
   baseline NetworkPolicy admits Prometheus, Traefik and the nodes, and no route reaches the
   port (`k8s/roles/qui/builder.py:DECIDED: no basic auth on the metrics port`).

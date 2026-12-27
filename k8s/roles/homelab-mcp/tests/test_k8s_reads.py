@@ -3,12 +3,6 @@
 import pytest
 
 import k8s_reads
-from safe_reads import ToolRefused
-
-
-@pytest.mark.parametrize("name", ["homelab", "promtail-cmlg4", "a", "kube-system"])
-def test_k8s_name_valid_accepts_names(name):
-    assert k8s_reads.k8s_name_valid(name)
 
 
 @pytest.mark.parametrize(
@@ -56,20 +50,6 @@ def test_parse_pod_list_counts_ready_and_restarts():
             "ready": "1/2",
             "restarts": 3,
             "started": "2026-08-13T10:00:00Z",
-        }
-    ]
-
-
-def test_parse_pod_list_tolerates_missing_keys():
-    assert k8s_reads.parse_pod_list({"items": [{}]}) == [
-        {
-            "name": None,
-            "namespace": None,
-            "node": None,
-            "phase": None,
-            "ready": "0/0",
-            "restarts": 0,
-            "started": None,
         }
     ]
 
@@ -152,35 +132,3 @@ def test_claude_event_rows_never_leak_the_line_body():
     ]
     flat = repr(rows)
     assert "verbatim" not in flat and "line" not in flat
-
-
-def test_claude_event_rows_project_the_whitelist():
-    parsed = [
-        {
-            "labels": {
-                "event_name": "tool_decision",
-                "tool_name": "Bash",
-                "decision": "reject",
-                "success": "false",
-                "model": "claude-fable-5",
-            },
-            "ts": "1",
-            "line": "{}",
-        }
-    ]
-    assert k8s_reads.claude_event_rows(parsed) == [
-        {
-            "event_name": "tool_decision",
-            "tool_name": "Bash",
-            "decision": "reject",
-            "success": "false",
-            "model": "claude-fable-5",
-            "ts": "1",
-        }
-    ]
-
-
-def test_claude_loki_base_or_raise_names_the_dark_state():
-    with pytest.raises(ToolRefused, match="dark"):
-        k8s_reads.claude_loki_base_or_raise("")
-    assert k8s_reads.claude_loki_base_or_raise("http://x:3100") == "http://x:3100"

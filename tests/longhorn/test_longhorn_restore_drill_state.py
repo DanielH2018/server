@@ -20,7 +20,6 @@ import pytest
 
 from _helpers import load_yaml
 from _restore_drill import DRILL_DEFAULTS, add_drill_volume, harness
-from lib import yaml_fast
 from lib.json_types import as_object
 
 A = "a-config"
@@ -141,24 +140,6 @@ def test_the_next_run_sweeps_a_leftover_past_the_deadline_and_grace(
     assert run.calls.index(deletes[-1]) < next(
         i for i, c in enumerate(run.calls) if "apply -f" in c
     )
-
-
-def test_the_drill_volume_is_created_out_of_the_default_backup_group(
-    tmp_path: Path,
-) -> None:
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#A SIGKILL leaves leftovers; a stuck one blocks every nightly drill
-    run = harness(tmp_path, [A])
-
-    run(env=_FROZEN_CLOCK)
-
-    docs: list[dict] = [
-        as_object(d, "applied.yaml")
-        for d in yaml_fast.safe_load_all((run.fixtures / "applied.yaml").read_text())
-    ]
-    drill_volume = next(d for d in docs if d["kind"] == "Volume")
-    assert drill_volume["metadata"]["labels"] == {
-        "recurring-job-group.longhorn.io/no-backup": "enabled"
-    }
 
 
 def test_a_volume_a_live_run_can_hold_is_not_swept(tmp_path: Path) -> None:

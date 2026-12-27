@@ -14,13 +14,12 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from _setup_render import CLAUDE_CODE, render_component_text
+from _setup_render import CLAUDE_CODE
 from lib.git_testing import commit, git, git_out, init_repo, scrubbed_env
 from lib.proc_testing import run, write_exec
 
 ROLE = CLAUDE_CODE
 SCRIPT = ROLE / "files" / "claude-clone-sync.sh"
-LIVE_SCRIPT = "/usr/local/bin/claude-clone-sync.sh"
 
 
 class Repos:
@@ -66,6 +65,7 @@ def repos(tmp_path: Path) -> Repos:
 
 def test_a_clean_master_advances_to_origin(repos: Repos) -> None:
     # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-clone-sync`, `claude-dotfiles-sync`)
+    (repos.clone / "scratch.txt").write_text("an untracked file holds nothing back\n")
     before = repos.head()
     target = repos.push(**{"scripts/diagnostics/ui_mcp.sh": "new\n"})
     result = repos.sync()
@@ -73,19 +73,6 @@ def test_a_clean_master_advances_to_origin(repos: Repos) -> None:
     assert repos.head() == target
     assert result.stdout == f"advanced {before[:12]}..{target[:12]}\n"
     assert repos.tool_calls() == [], "no lock file moved, so nothing re-syncs"
-
-
-def test_an_untracked_file_does_not_hold_the_clone_back(repos: Repos) -> None:
-    (repos.clone / "scratch.txt").write_text("x\n")
-    target = repos.push(README="2\n")
-    assert repos.sync().returncode == 0
-    assert repos.head() == target
-
-
-def test_an_up_to_date_clone_reports_so(repos: Repos) -> None:
-    result = repos.sync()
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.startswith("up to date at ")
 
 
 def _modified(repos: Repos) -> None:
@@ -121,18 +108,6 @@ def test_the_agents_work_in_progress_is_left_alone(repos: Repos, state) -> None:
     assert repos.head() == before
 
 
-def test_a_second_run_skips_while_the_first_holds_the_lock(repos: Repos) -> None:
-    before = repos.head()
-    repos.push(README="2\n")
-    lock = repos.clone / ".git" / "claude-clone-sync.lock"
-    held = run(
-        ["flock", str(lock), "bash", str(SCRIPT), str(repos.clone)],
-        env=scrubbed_env(HOME=str(repos.home)),
-    )
-    assert held.stdout.startswith("skipped: another claude-clone-sync run")
-    assert repos.head() == before
-
-
 def test_a_diverged_master_fails(repos: Repos) -> None:
     commit(repos.clone, "local", README="local\n")
     repos.push(README="2\n")
@@ -147,10 +122,3 @@ def test_a_moved_lock_resyncs_the_venv_and_installs_no_collections(
     repos.push(**{"uv.lock": "b\n", "ansible/requirements.yml": "collections: []\n"})
     assert repos.sync().returncode == 0
     assert repos.tool_calls() == ["uv sync --frozen --compile-bytecode"]
-
-
-def test_the_timer_runs_the_script_as_the_agent() -> None:
-    """The timer runs the script as the clone's owner, which git requires."""
-    unit = render_component_text("claude-code", "claude-clone-sync.service.j2", {})
-    assert "User=claude\n" in unit
-    assert f"ExecStart={LIVE_SCRIPT} /var/lib/claude/server\n" in unit

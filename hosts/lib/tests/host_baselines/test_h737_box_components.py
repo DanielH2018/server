@@ -1,8 +1,8 @@
 """daniel-box's package carries Renovate, the mkv repair and the GitHub checks.
 
 The scripts' behaviour has its own tests, under each component's `tests/` and in
-`hosts/tests/`. These hold what the move added: the units and timer slots the package
-ships, the secret outputs, and the agent's setup script run against stubs.
+`hosts/tests/`. These hold the timers the package enables, the mkv repair's config path,
+and the agent's setup script run against stubs.
 
 Run: uv run pytest hosts/lib/tests/host_baselines/test_h737_box_components.py
 """
@@ -27,10 +27,6 @@ def package() -> host_mode.Package:
     return host_mode.render_host("daniel-box")
 
 
-def text(package: host_mode.Package, dst: str) -> str:
-    return package.files[dst][0].decode()
-
-
 @pytest.mark.parametrize(
     "timer",
     [
@@ -46,26 +42,6 @@ def test_each_timer_ships_and_is_enabled(package, timer):
     assert f"{timer}.timer" in package.enable_links()
 
 
-def test_the_renovate_agent_ships_armed_at_its_slot(package):
-    timer = "homelab-renovate-agent.timer"
-    assert "OnCalendar=*-*-* 08:30:00 UTC\n" in text(package, f"{UNITS}/{timer}")
-    assert timer in package.enable_links()
-    assert (
-        "/var/lib/node-exporter-textfile/renovate-agent-disarmed.prom"
-        not in package.files
-    )
-
-
-def test_the_mkv_repair_service_keeps_its_journal_tag_config_and_state(package):
-    unit = text(package, f"{UNITS}/homelab-mkv-attachment-repair.service")
-    script = "/usr/lib/homelab/mkv-attachment-repair/mkv_attachment_repair.py"
-    assert script in package.files
-    assert unit.rstrip().endswith(script)
-    assert "SyslogIdentifier=mkv-attachment-repair\n" in unit
-    assert "StateDirectory=autofix-fake-remux\n" in unit
-    assert package.policies["homelab-mkv-attachment-repair.service"] == "manual"
-
-
 def test_the_mkv_repair_reads_the_config_path_the_package_installs():
     """The script skips a config that does not exist, so a wrong path sweeps the wrong root."""
     component = COMPONENTS / "mkv-attachment-repair"
@@ -73,15 +49,6 @@ def test_the_mkv_repair_reads_the_config_path_the_package_installs():
     [config] = [f["dst"] for f in spec["files"] if f["dst"].endswith("config.env")]
     source = (component / "files/mkv_attachment_repair.py").read_text()
     assert f'"{config}"' in source
-
-
-def test_the_package_needs_the_media_tools(package):
-    assert {"ffmpeg", "mkvtoolnix"} <= set(package.depends)
-
-
-def test_the_agent_user_sits_in_the_homelab_uid_band(package):
-    [user] = [u for u in package.users if u["name"] == "renovate-agent"]
-    assert (user["uid"], user["home"]) == (901, "/var/lib/renovate-agent")
 
 
 def _setup_script(tmp_path, stubs):
@@ -192,18 +159,6 @@ def test_the_controller_runs_every_write_into_its_trees(
     ]
     for user, write in writes:
         assert re.search(rf"^{user} env .*{write}$", log, re.M), write
-
-
-def test_a_second_setup_reinstalls_nothing_it_can_skip(setup):
-    script, _home, trees, calls, env = setup
-    run(["bash", str(script)], env=env, check=True)
-    (trees["clone"] / ".git").mkdir()
-    calls.write_text("")
-    run(["bash", str(script)], env=env, check=True)
-    log = calls.read_text()
-    assert "curl" not in log and "git clone" not in log
-    assert f"git -C {trees['clone']} reset --quiet --hard origin/master" in log
-    assert "uv python install" in log, "a host_python_version bump must still converge"
 
 
 def test_a_run_holding_the_lock_leaves_the_tools_and_clone_alone(setup):

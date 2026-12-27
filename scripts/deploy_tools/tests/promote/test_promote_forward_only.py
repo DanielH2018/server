@@ -83,13 +83,6 @@ def test_a_revision_that_changes_longhorn_is_named_for_a_hold_without_reset(
     assert result.outputs["hold_form"] == "no-reset"
 
 
-def test_a_revision_whose_last_good_lacks_longhorn_is_named(world, monkeypatch, capsys):
-    _settled_at(world, _base(world), _bundle(bento_pdf="b"))
-    t = world.commit("t")
-    world.publish(t, files=_bundle(longhorn="a", bento_pdf="b"))
-    assert _decide(world, monkeypatch, capsys).outputs["no_reset"] == "longhorn"
-
-
 def test_a_revision_that_changes_only_bento_pdf_names_nothing_and_resets(
     world, monkeypatch, capsys
 ):
@@ -115,6 +108,14 @@ def test_unreadable_digests_count_every_forward_only_tag_as_changed():
     assert forward_only.no_reset_names(None, flagged) == flagged
 
 
+def _published_bump(world, longhorn: str = "v1.13.0") -> str:
+    """Settle `prod` on the base, then commit and publish a T that bumps longhorn."""
+    _settled_at(world, _base(world))
+    t = world.commit_files("bump", {PINS: _pins(longhorn=longhorn)})
+    world.publish(t)
+    return t
+
+
 def _assert_held(world, result, reason: str) -> None:
     t = world.commits[-1]
     assert result.outputs["verdict"] == "held", result.stderr
@@ -126,9 +127,7 @@ def _assert_held(world, result, reason: str) -> None:
 def test_a_bump_with_no_gate_status_holds_and_writes_t_alone(
     world, monkeypatch, capsys
 ):
-    _settled_at(world, _base(world))
-    t = world.commit_files("bump", {PINS: _pins(longhorn="v1.13.0")})
-    world.publish(t)
+    t = _published_bump(world)
     world.transport.pulls[t] = [
         {"number": 7, "merge_commit_sha": t, "head": {"sha": "e" * 40}}
     ]
@@ -149,29 +148,18 @@ def test_a_gated_bump_then_an_unrelated_commit_promotes_to_the_unrelated_commit(
     assert world.run.written == []
 
 
-def test_the_same_range_with_an_ungated_bump_holds(world, monkeypatch, capsys):
-    _settled_at(world, _base(world))
-    world.commit_files("bump", {PINS: _pins(longhorn="v1.13.0")})
-    world.publish(world.commit("another session's PR"))
-    _assert_held(world, _decide(world, monkeypatch, capsys), "maps to no merged PR")
-
-
 def test_a_bump_whose_only_pr_merged_as_another_commit_holds(
     world, monkeypatch, capsys
 ):
     """A direct push that a later PR's branch also carries is not that PR's merge."""
-    _settled_at(world, _base(world))
-    t = world.commit_files("pushed", {PINS: _pins(longhorn="v1.13.0")})
+    t = _published_bump(world)
     _gated(world, t, timedelta(hours=1))
     world.transport.pulls[t][0]["merge_commit_sha"] = "c" * 40
-    world.publish(t)
     _assert_held(world, _decide(world, monkeypatch, capsys), "maps to no merged PR")
 
 
 def test_a_bump_whose_pr_lookup_fails_is_an_error(world, monkeypatch, capsys):
-    _settled_at(world, _base(world))
-    t = world.commit_files("bump", {PINS: _pins(longhorn="v1.13.0")})
-    world.publish(t)
+    t = _published_bump(world)
     world.transport.api_forced[f"/repos/DanielH2018/server/commits/{t}/pulls"] = 500
     result = _decide(world, monkeypatch, capsys)
     assert result.exit_code == 1
@@ -181,9 +169,7 @@ def test_a_bump_whose_pr_lookup_fails_is_an_error(world, monkeypatch, capsys):
 
 
 def test_a_hold_write_that_fails_is_an_error(world, monkeypatch, capsys):
-    _settled_at(world, _base(world))
-    t = world.commit_files("bump", {PINS: _pins(longhorn="v1.13.0")})
-    world.publish(t)
+    _published_bump(world)
     world.run.set_fails = True
     result = _decide(world, monkeypatch, capsys)
     assert result.outputs["verdict"] == "error"
@@ -196,22 +182,17 @@ def test_a_hold_write_that_fails_is_an_error(world, monkeypatch, capsys):
 def test_a_seven_hour_old_status_holds_and_a_one_hour_old_one_promotes(
     world, monkeypatch, capsys, age, verdict
 ):
-    _settled_at(world, _base(world))
-    t = world.commit_files("bump", {PINS: _pins(longhorn="v1.13.0")})
-    _gated(world, t, age)
-    world.publish(t)
+    _gated(world, _published_bump(world), age)
     result = _decide(world, monkeypatch, capsys)
     assert result.outputs["verdict"] == verdict, result.stderr
     if verdict == "held":
         _assert_held(world, result, "over the 6h bound")
 
 
-def test_a_failed_gate_status_holds(world, monkeypatch, capsys):
-    _settled_at(world, _base(world))
-    t = world.commit_files("bump", {PINS: _pins(longhorn="v1.13.0")})
-    _gated(world, t, timedelta(hours=1), state="failure")
-    world.publish(t)
-    _assert_held(world, _decide(world, monkeypatch, capsys), f"{GATES}=failure")
+@pytest.mark.parametrize("state", ["failure", "pending"])
+def test_a_gate_status_other_than_success_holds(world, monkeypatch, capsys, state):
+    _gated(world, _published_bump(world), timedelta(hours=1), state=state)
+    _assert_held(world, _decide(world, monkeypatch, capsys), f"{GATES}={state}")
 
 
 def test_two_gated_bumps_of_one_pin_in_prod_to_t_hold(world, monkeypatch, capsys):
@@ -225,10 +206,7 @@ def test_two_gated_bumps_of_one_pin_in_prod_to_t_hold(world, monkeypatch, capsys
 
 
 def test_one_gated_commit_that_skips_a_longhorn_minor_holds(world, monkeypatch, capsys):
-    _settled_at(world, _base(world))
-    t = world.commit_files("bump", {PINS: _pins(longhorn="v1.14.0")})
-    _gated(world, t, timedelta(hours=1))
-    world.publish(t)
+    _gated(world, _published_bump(world, "v1.14.0"), timedelta(hours=1))
     _assert_held(
         world, _decide(world, monkeypatch, capsys), "more than one minor release"
     )

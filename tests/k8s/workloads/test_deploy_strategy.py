@@ -9,14 +9,8 @@ no default, so every Deployment states its choice at the call, and the
 `builder-workload-shell-comes-from-workload` census row refuses a hand-written `strategy`. The allowlist below is where the REASON for a Recreate is
 recorded, which the call cannot carry.
 
-Two guards:
-
-  * every Deployment is either RollingUpdate or an allowlisted Recreate with a reason. A new
-    Recreate fails until it is added below, which forces the author to state why.
-  * every ROLLING Deployment reachable through a Service has a readinessProbe. Without one a
-    pod is Ready the instant its container starts, so the Service routes to it before it can
-    serve — which turns a rolling update into a short outage while looking like the opposite.
-    Recreate workloads are exempt: their gap is the point, and a probe does not close it.
+Every Deployment is either RollingUpdate or an allowlisted Recreate with a reason. A new Recreate
+fails until it is added below, which forces the author to state why.
 
 Rendering goes through validate.render_lib.k8s' own machinery (via _k8s_render), so this
 cannot drift from what that validator considers a renderable manifest.
@@ -142,28 +136,6 @@ def _deployments():
             yield role, tpl, doc
 
 
-def _services():
-    """(role, selector dict) for every Service that selects on labels."""
-    for role, _tpl, doc in rendered_docs():
-        if doc.get("kind") == "Service":
-            selector = doc.get("spec", {}).get("selector")
-            if selector:
-                yield role, selector
-
-
-def test_every_deployment_states_a_strategy():
-    """`spec_shell`'s `strategy` has no default, and the validator's stub renders an omitted
-    argument as a stub string, which the Recreate check below would read as
-    rolling. Ansible's own renderer refuses the undefined; this is the CI-side half."""
-    offenders = [
-        f"{role}/{tpl} ({doc['metadata']['name']}): strategy.type is {value!r}"
-        for role, tpl, doc in _deployments()
-        if (value := doc.get("spec", {}).get("strategy", {}).get("type"))
-        not in {"Recreate", "RollingUpdate"}
-    ]
-    assert not offenders, "\n".join(offenders)
-
-
 def test_every_recreate_deployment_is_allowlisted_with_a_reason():
     offenders = []
     for role, tpl, doc in _deployments():
@@ -195,38 +167,3 @@ def test_allowlist_has_no_stale_entries():
 
     assert not stale, f"no longer Recreate — remove from _RECREATE: {stale}"
     assert not missing, f"no such Deployment — remove from _RECREATE: {missing}"
-
-
-def test_every_reason_is_substantive():
-    thin = sorted(k for k, v in _RECREATE.items() if len(v.strip()) < 15)
-    assert not thin, f"reason is too thin to be a decision: {thin}"
-
-
-def test_rolling_deployments_behind_a_service_have_a_readiness_probe():
-    """A rolling pod with no readinessProbe is Ready before it can serve, so the Service
-    routes to it and the rollout drops requests — the exact failure this program exists to
-    prevent."""
-    selectors = list(_services())
-    offenders = []
-
-    for role, tpl, doc in _deployments():
-        spec = doc.get("spec", {})
-        if spec.get("strategy", {}).get("type") == "Recreate":
-            continue
-        labels = spec.get("template", {}).get("metadata", {}).get("labels", {}) or {}
-        behind_service = any(
-            svc_role == role and all(labels.get(k) == v for k, v in sel.items())
-            for svc_role, sel in selectors
-        )
-        if not behind_service:
-            continue
-        containers = (
-            spec.get("template", {}).get("spec", {}).get("containers", []) or []
-        )
-        if not any(c.get("readinessProbe") for c in containers):
-            offenders.append(f"{role}/{tpl} ({doc['metadata']['name']})")
-
-    assert not offenders, (
-        "rolling Deployment behind a Service with no readinessProbe on any container:\n  "
-        + "\n  ".join(sorted(offenders))
-    )

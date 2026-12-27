@@ -1,11 +1,11 @@
 """The `k3s-agent` component as daniel-server's package renders it (H6.5a, H6.5b).
 
-The package ships the files Ansible's `tasks/agent.yml` wrote, so dpkg takes each path over,
-and since H6.5b the agent's flags in config.yaml.d. It
-marks each file k3s reads at startup `manual:k3s-agent.service`, and the package marks the unit
-`windowed`, so reconcile never restarts the agent and the change goes live at its next start.
-Every failure here is silent until that start: a drop-in that leaves stdout in the journal loses
-a crash loop's reason, and a file with no activation is never reported pending.
+The package ships the agent's flags in config.yaml.d. It marks each file k3s reads at startup
+`manual:k3s-agent.service`, and the package marks the unit `windowed`, so reconcile never
+restarts the agent and the change goes live at its next start. Every failure here is silent until
+that start: a drop-in that leaves stdout in the journal loses a crash loop's reason, and a file
+with no activation is never reported pending. `test_k3s_server_component.py` holds what the two
+nodes share: the CPU weights, the single config file and the log rotation.
 """
 
 import base64
@@ -16,7 +16,7 @@ import pytest
 from _helpers import load_yaml
 from _readonly_kubeconfig import UNIT as KUBECONFIG_UNIT
 from _readonly_kubeconfig import run_kubeconfig, written_kubeconfig
-from _wifi_fallback import WIFI_FILE, WIFI_RENDERED, installed_wifi_file
+from _wifi_fallback import WIFI_FILE, WIFI_RENDERED
 from lib import yaml_fast
 from lib.estate import REPO_INVENTORY
 from lib.inventory_lists import host_vars_file
@@ -37,10 +37,6 @@ STARTUP_FILES = {DROPIN, CONFIG, GRACEFUL_SHUTDOWN, "/etc/rancher/k3s/registries
 LOGROTATE = "/etc/logrotate.d/k3s-agent"
 TMPFILES = "/usr/lib/tmpfiles.d/homelab-k3s-agent.conf"
 AGENT_CA = "/var/lib/rancher/k3s/agent/server-ca.crt"
-CPU_WEIGHT = "/usr/lib/systemd/system/k3s-agent.service.d/60-homelab-cpu-weight.conf"
-SYSTEM_SLICE_WEIGHT = (
-    "/usr/lib/systemd/system/system.slice.d/60-homelab-cpu-weight.conf"
-)
 
 
 @pytest.fixture(scope="module")
@@ -88,57 +84,6 @@ def test_the_drop_in_logs_both_streams_and_runs_a_bare_agent(package):
     assert found.pop("StandardError") == ["inherit"]
     assert found.pop("ExecStart") == ["", "/usr/local/bin/k3s agent"]
     assert found == {}
-
-
-def test_the_cpu_weight_drop_in_carries_the_servers_weight_with_no_restart(package):
-    assert settings(text(package, CPU_WEIGHT)) == {
-        "CPUWeight": [
-            str(
-                as_object(load_yaml(K3S_DEFAULTS), "k3s defaults/main.yml")[
-                    "k3s_cpu_weight"
-                ]
-            )
-        ]
-    }
-    assert CPU_WEIGHT not in package.activations
-
-
-def test_the_system_slice_drop_in_carries_the_servers_weight_with_no_restart(package):
-    assert settings(text(package, SYSTEM_SLICE_WEIGHT)) == {
-        "CPUWeight": [
-            str(
-                as_object(load_yaml(K3S_DEFAULTS), "k3s defaults/main.yml")[
-                    "k3s_system_slice_cpu_weight"
-                ]
-            )
-        ]
-    }
-    assert SYSTEM_SLICE_WEIGHT not in package.activations
-
-
-def test_the_config_drop_in_is_the_only_k3s_config_file(package):
-    """k3s merges config.yaml and every file in config.yaml.d, so a second file adds flags."""
-    configs = {
-        path
-        for path in package.files
-        if path.startswith("/etc/rancher/k3s/config.yaml")
-    }
-    assert configs == {CONFIG}
-
-
-def test_rotation_truncates_in_place_because_systemd_holds_the_fd(package):
-    inside = text(package, LOGROTATE).split("{", 1)[1]
-    directives = {
-        line.split()[0]
-        for line in inside.splitlines()
-        if line.strip() and not line.lstrip().startswith(("#", "}"))
-    }
-    assert {"copytruncate", "maxsize", "rotate"} <= directives
-    assert "create" not in directives
-
-
-def test_the_log_file_is_created_with_syslogs_group_at_boot(package):
-    assert f"f {log_file()} 0640 root adm -" in text(package, TMPFILES)
 
 
 def test_the_join_rules_are_kept_and_match_the_ports_the_server_side_mirrors(package):
@@ -200,24 +145,6 @@ def test_the_kubeconfig_oneshot_waits_for_the_join_and_follows_the_token(package
     )
 
 
-def test_the_shells_name_the_kubeconfig_as_they_do_on_the_server(package):
-    """The zshenv block is a hand copy of k3s-server's, and the line arm cannot borrow it."""
-    server = host_mode.render_host("daniel-box")
-
-    def zshenv(node) -> list[dict]:
-        return [
-            e
-            for e in node.lines
-            if e.get("marker") == "# {mark} ANSIBLE MANAGED — k3s kubeconfig"
-        ]
-
-    assert zshenv(package) == zshenv(server) != []
-    profile = "/etc/profile.d/k3s-kubeconfig.sh"
-    assert package.files[profile] == server.files[profile]
-    # The arm creates a missing /etc/zsh 0700, so zsh has to install the file first.
-    assert "zsh" in package.depends
-
-
 def test_the_pin_ships_with_its_linkdown_keys_and_never_applies_itself(package):
     assert (
         package.activations["/etc/netplan/90-homelab-static-address.yaml"]
@@ -254,6 +181,7 @@ def test_the_wifi_secrets_reach_netplan_only_through_the_guarded_copy(package):
     assert (
         f"ConditionPathExists=/var/lib/homelab-secrets/{output['destination']}" in unit
     )
+    assert not {WIFI_FILE, WIFI_RENDERED} & {e.get("path") for e in package.legacy}
 
 
 def _run_wifi_copy(tmp_path, get_rc: int = 0, generate_rc: int = 0):
@@ -280,16 +208,15 @@ def _run_wifi_copy(tmp_path, get_rc: int = 0, generate_rc: int = 0):
     )
 
 
-def test_a_rendered_file_netplan_accepts_replaces_the_old_one(tmp_path):
+def test_the_generator_runs_as_a_systemd_generator_into_the_scratch_root(tmp_path):
+    """netplan 1.2's generator aborts unless it runs with boot's three output dirs.
+
+    The file both netplan calls accept replaces the old one.
+    """
     assert _run_wifi_copy(tmp_path).returncode == 0
     installed = tmp_path / "etc/netplan/80-homelab-wifi-fallback.yaml"
     assert installed.read_text() == "rendered\n"
     assert installed.stat().st_mode & 0o777 == 0o600
-
-
-def test_the_generator_runs_as_a_systemd_generator_into_the_scratch_root(tmp_path):
-    """netplan 1.2's generator aborts unless it runs with boot's three output dirs."""
-    assert _run_wifi_copy(tmp_path).returncode == 0
     command, flag, root, *dirs = (tmp_path / "generate.argv").read_text().split()
     assert flag == "--root-dir"
     assert command == f"{root}/usr/lib/systemd/system-generators/netplan"
@@ -318,37 +245,9 @@ WIFI_COPIES = (
 )
 
 
-def wifi_copies_that_differ(server, agent) -> list[str]:
-    """The `WIFI_COPIES` whose bytes differ between the two component directories."""
-    return [
-        name
-        for name in WIFI_COPIES
-        if (server / name).read_bytes() != (agent / name).read_bytes()
-    ]
-
-
 def test_the_server_and_agent_wifi_copies_are_equal():
-    server = K3S_SERVER
-    assert wifi_copies_that_differ(server, COMPONENT) == []
-
-
-def test_a_wifi_copy_edited_on_one_node_is_flagged(tmp_path):
-    for side in ("server", "agent"):
-        for name in WIFI_COPIES:
-            (tmp_path / side / name).parent.mkdir(parents=True, exist_ok=True)
-            (tmp_path / side / name).write_text("same\n")
-    (tmp_path / "agent" / WIFI_COPIES[1]).write_text("edited\n")
-    assert wifi_copies_that_differ(tmp_path / "server", tmp_path / "agent") == [
-        WIFI_COPIES[1]
-    ]
-
-
-@pytest.mark.parametrize("password", ['pa"ss', "ab\\tc", "plain"])
-def test_a_password_reaches_netplan_unchanged(package, password):
-    file = installed_wifi_file(package, 'home "net"', password)
-    assert file["network"]["wifis"]["wlo1"]["access-points"] == {
-        'home "net"': {"password": password}
-    }
+    for name in WIFI_COPIES:
+        assert (K3S_SERVER / name).read_bytes() == (COMPONENT / name).read_bytes(), name
 
 
 def test_emptying_the_wifi_link_drops_the_units_and_retires_both_copies(tmp_path):
@@ -366,7 +265,3 @@ def test_emptying_the_wifi_link_drops_the_units_and_retires_both_copies(tmp_path
     assert "/usr/lib/homelab/homelab-netplan-wifi" not in package.files
     assert "/usr/lib/systemd/system/homelab-netplan-wifi.service" not in package.files
     assert {WIFI_FILE, WIFI_RENDERED} <= {e.get("path") for e in package.legacy}
-
-
-def test_a_named_wifi_link_retires_neither_copy(package):
-    assert not {WIFI_FILE, WIFI_RENDERED} & {e.get("path") for e in package.legacy}

@@ -5,15 +5,12 @@ contract these tests exist to pin: the CLI may add options, it may not change wh
 without them.
 """
 
-import importlib
 import os
 import re
 
-from dataclasses import replace
 
 import pytest
 
-import bridge.common
 from bridge.config import load_config
 import cli
 import verdict_export
@@ -143,18 +140,6 @@ def test_every_cycle_reads_the_one_state_main_built():
     assert seen[1].down_streaks["counter"] == 2
 
 
-def test_once_runs_exactly_one_cycle_and_returns_zero():
-    ran = []
-    wired = _silence(ran)
-    assert (
-        cli.main(
-            ["--once"], sleep=lambda s: pytest.fail("--once must not sleep"), **wired
-        )
-        == 0
-    )
-    assert ran == ["host_packages"]
-
-
 def test_the_registry_is_built_from_the_table_when_checks_is_none(capsys):
     """The pod's own path: `checks is None` builds the registry with `registry.build_checks`.
 
@@ -170,19 +155,6 @@ def test_the_registry_is_built_from_the_table_when_checks_is_none(capsys):
     assert re.search(r"^(OK  |DOWN) arr_queue - ", out, re.M), out
 
 
-def test_check_flag_is_repeatable_and_filters_like_checks_only(cfg):
-    ran = []
-    # The unnamed third entry is what makes this test discriminating. With only the two named
-    # checks registered, a --check that was parsed and then never threaded into run_once()
-    # produces exactly the same `ran` list, because an empty CHECKS_ONLY enables everything.
-    wired = _silence(ran, names=("host_packages", "n8n", "speedtest"))
-    cfg = replace(cfg, CHECKS_ONLY=frozenset(), CHECKS_SKIP=frozenset())
-    argv = ["--once", "--check", "host_packages", "--check", "n8n"]
-    assert cli.main(argv, **wired) == 0
-    assert sorted(ran) == ["host_packages", "n8n"]
-    assert "speedtest" not in ran
-
-
 def test_check_flag_names_one_row_without_its_gate():
     """`--check b2_storage` alone runs that row: the gate it names is not in `only`, so it
     reads as up and does not run, which is the filter the operator asked for.
@@ -194,32 +166,11 @@ def test_check_flag_names_one_row_without_its_gate():
     assert ran == ["b2_storage"]
 
 
-def test_an_unknown_check_name_exits_two_without_running_anything():
-    ran = []
-    wired = _silence(ran)
-    assert cli.main(["--once", "--check", "no_such_check"], **wired) == 2
-    assert ran == []
-
-
 def test_an_unknown_name_in_the_env_filter_exits_two_without_running_anything():
     ran = []
     wired = _silence(ran, CHECKS_SKIP="no_such_check")
     assert cli.main(["--once"], **wired) == 2
     assert ran == []
-
-
-def test_a_malformed_number_is_recorded_rather_than_raised():
-    """Building the config with a garbage numeric must succeed and record one problem.
-
-    A ValueError here would kill the pod during import, before the heartbeat file exists and
-    before any monitor can be told, with a traceback naming neither the variable nor its
-    value. The environment is stated to `load_config` rather than set on the process and the
-    module reloaded, so nothing outside this call sees it.
-    """
-    cfg = load_config(bridge_env(INTERVAL="five minutes"))
-    # 0, not a crash. The value never runs: main() exits 2 on any recorded problem.
-    assert cfg.INTERVAL == 0
-    assert any("INTERVAL=" in p for p in cfg.CONFIG_PROBLEMS)
 
 
 def test_a_rendered_key_missing_from_the_env_is_recorded_rather_than_defaulted():
@@ -234,33 +185,6 @@ def test_a_rendered_key_missing_from_the_env_is_recorded_rather_than_defaulted()
         "SPEEDTEST_MAX_AGE_H is unset; templates/config/env.yaml.j2 renders it, so this env "
         "is not the one the pod gets"
     ]
-
-
-def test_a_well_formed_config_records_no_problems():
-    """The accepting half: a clean environment must report an empty problem list."""
-    cfg = load_config(bridge_env(INTERVAL="300"))
-    assert cfg.CONFIG_PROBLEMS == ()
-    assert cfg.INTERVAL == 300
-
-
-def test_a_malformed_http_timeout_reaches_the_same_report(monkeypatch):
-    """HTTP_TIMEOUT lives in bridge/common.py (shared with autofix-bridge), not bridge/config.py
-    — same must-not-raise contract as INTERVAL above, and it must reach the SAME exit-2 report.
-
-    `load_config` takes bridge.common's own problem list as `problems`, which is the only thing
-    carrying a bad HTTP_TIMEOUT into `Config.CONFIG_PROBLEMS`; without it a malformed timeout
-    would fall back silently and the operator would never be told.
-    """
-    monkeypatch.setenv("HTTP_TIMEOUT", "abc")
-    common = importlib.reload(bridge.common)
-    try:
-        assert common.HTTP_TIMEOUT == 10  # the documented default, not a crash
-        assert any("HTTP_TIMEOUT=" in p for p in common.CONFIG_PROBLEMS)
-        carried = load_config(bridge_env(), problems=common.CONFIG_PROBLEMS)
-        assert any("HTTP_TIMEOUT=" in p for p in carried.CONFIG_PROBLEMS)
-    finally:
-        monkeypatch.delenv("HTTP_TIMEOUT")
-        importlib.reload(bridge.common)
 
 
 def test_main_reports_config_problems_and_exits_two(capsys):

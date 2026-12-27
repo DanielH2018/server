@@ -58,7 +58,7 @@ Instance 2's Service, `pihole-2-web`, was added to the pihole role for this. It 
 IngressRoute and must not get one: the admin UI is deliberately pinned to instance 1, because a
 session round-robined across two FTLs 401s at random (the comment on the `pihole` Service says
 so at the line, and
-`tests/services/network/test_pihole_redundancy.py::test_only_the_web_service_is_pinned_to_one_instance`
+`k8s/roles/pihole/tests/test_pihole_sibling_guard.py::test_the_guard_reads_the_two_single_instance_services`
 holds the pin).
 
 ## It holds no credential of its own
@@ -98,7 +98,7 @@ bump; `promote`'s verification gates the apply.
 ## NetworkPolicy
 
 The pod carries `netpol-baseline: enforced`, which is what admits Prometheus to it
-(`tests/k8s/edge/test_netpol_baseline_labels.py::test_exactly_the_fenced_roles_carry_the_baseline_label`).
+(`tests/k8s/edge/test_netpol_baseline_labels.py::test_every_pod_carries_the_baseline_label_or_the_exemption`).
 Its outbound polls are admitted by the `app: pihole-exporter` podSelector added to
 `k8s/roles/netpol-baseline/builder.py:pihole`, on port 80 — a podSelector and not an
 ipBlock, because pod → ClusterIP → pod traffic keeps the caller's pod IP.

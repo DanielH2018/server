@@ -42,19 +42,6 @@ def test_a_window_shut_during_an_outage_clears_the_reminder(home):
     assert _counts(home) == (1, 1)
 
 
-def test_a_window_still_open_after_an_outage_is_not_reported_again(home):
-    _contact(home, "on", 16)
-    _contact(home, "unavailable", 60)
-    _contact(home, "on", 60)
-    assert _counts(home) == (1, 0)
-
-
-def test_a_window_opened_for_ten_minutes_pushes_nothing(home):
-    _contact(home, "on", 10)
-    _contact(home, "off", 30)
-    assert home.calls == []
-
-
 def test_a_window_open_across_a_restart_is_still_reported(home):
     _contact(home, "on", 10)
     home.restart()

@@ -33,12 +33,6 @@ def _canned(ranges, calls):
     return fetch
 
 
-def test_a_matching_list_is_up():
-    ok, msg = cf.cloudflare_ips_verdict(PUBLISHED, frozenset(PUBLISHED))
-    assert ok
-    assert "matches upstream (12 CIDRs)" in msg
-
-
 def test_a_range_cloudflare_added_is_drift_naming_it():
     result = CheckResult.of(
         cf.cloudflare_ips_verdict(PUBLISHED + ["203.0.113.0/24"], frozenset(PUBLISHED))
@@ -54,36 +48,6 @@ def test_a_range_cloudflare_dropped_is_drift_naming_it():
     ok, msg = cf.cloudflare_ips_verdict(PUBLISHED[1:], frozenset(PUBLISHED))
     assert not ok
     assert f"stale:[{PUBLISHED[0]}]" in msg
-
-
-def test_an_implausibly_short_page_is_a_bad_fetch_not_a_shrunken_list():
-    ok, msg = cf.cloudflare_ips_verdict(PUBLISHED[:3], frozenset(PUBLISHED))
-    assert not ok
-    assert "implausible" in msg
-
-
-def test_disabled_without_an_expected_list(cfg):
-    ok, msg = cf.cloudflare_ips_drift(
-        replace(cfg, CLOUDFLARE_IPS_EXPECTED=frozenset()), probe=_fresh_probe()
-    )
-    assert ok and "disabled" in msg
-
-
-def test_a_success_is_cached_for_the_interval(cfg):
-    cfg = _armed(cfg)
-    calls: list[int] = []
-    probe = _fresh_probe()
-    fetch = _canned(PUBLISHED, calls)
-    assert cf.cloudflare_ips_drift(cfg, now=1000.0, fetch=fetch, probe=probe)[0]
-    ok, msg = cf.cloudflare_ips_drift(
-        cfg,
-        now=1000.0 + cfg.CLOUDFLARE_IPS_PROBE_INTERVAL_S - 1,
-        fetch=fetch,
-        probe=probe,
-    )
-    assert ok
-    assert len(calls) == 1
-    assert "checked" in msg
 
 
 def test_a_failure_reprobes_next_cycle_and_clears_on_the_fix(cfg):

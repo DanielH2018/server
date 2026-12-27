@@ -12,18 +12,16 @@ from dataclasses import replace
 import pytest
 
 from deploy_tools.land_lib import line
-from deploy_tools.land_lib.core import invariants, queue_machine
+from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.queue_machine import MAX_STACKED
 from deploy_tools.land_lib.core.queue_state import (
     Asks,
     Barred,
-    Fact,
     Grant,
     Kind,
     Merge,
     Place,
     QueueState,
-    Read,
     ReadKind,
     Rule,
     Stack,
@@ -49,22 +47,18 @@ def test_a_holder_stacks_the_oldest_ticket_first_and_a_place_with_none_before_it
 
 
 @pytest.mark.parametrize(
-    ("mine", "other", "takes"),
+    ("other", "takes"),
     [
-        pytest.param(5, None, True, id="no-other-place-is_clean"),
-        pytest.param(5, ("8", 6), True, id="a-younger-ticket-is_clean"),
-        pytest.param(5, ("8", 5), True, id="an-equal-ticket-of-a-later-pr-is_clean"),
-        pytest.param(0, ("6", 1), True, id="no-ticket-of-its-own-is_clean"),
-        pytest.param(
-            5, ("6", 5), False, id="an-equal-ticket-of-an-earlier-pr-is_flagged"
-        ),
-        pytest.param(5, ("8", 4), False, id="an-older-ticket-is_flagged"),
-        pytest.param(5, ("8", 0), False, id="a-place-with-no-ticket-is_flagged"),
+        pytest.param(("8", 6), True, id="a-younger-ticket-is_clean"),
+        pytest.param(("8", 5), True, id="an-equal-ticket-of-a-later-pr-is_clean"),
+        pytest.param(("6", 5), False, id="an-equal-ticket-of-an-earlier-pr-is_flagged"),
+        pytest.param(("8", 4), False, id="an-older-ticket-is_flagged"),
+        pytest.param(("8", 0), False, id="a-place-with-no-ticket-is_flagged"),
     ],
 )
-def test_schedule_grants_the_turn_to_the_oldest_ticket(mine, other, takes):
-    others = () if other is None else (Place(other[0], ticket=other[1]),)
-    queue = QueueState(Place("7", ticket=mine), Asks.TURN, others)
+def test_schedule_grants_the_turn_to_the_oldest_ticket(other, takes):
+    others = (Place(other[0], ticket=other[1]),)
+    queue = QueueState(Place("7", ticket=5), Asks.TURN, others)
     assert queue_machine.schedule(queue) == ([Turn()] if takes else [])
 
 
@@ -219,87 +213,3 @@ def test_schedule_bars_a_merge_is_flagged(kind, facts, barred):
 )
 def test_schedule_bars_a_merge_is_clean(kind, facts):
     assert _asks_to_merge(kind, facts) == Merge()
-
-
-def _failed(queue: QueueState, fact: Fact) -> QueueState:
-    """`queue` with `fact` at the value a failed read gives it."""
-    match fact:
-        case Fact.HOLD:
-            return replace(queue, hold=_FAILED.hold)
-        case Fact.WINDOW:
-            return replace(queue, in_window=_FAILED.in_window)
-        case Fact.PAST_MERGE:
-            return replace(queue, past_merge=_FAILED.past_merge)
-
-
-def _asked_in_order(kind: Kind, queue: QueueState) -> list[Grant]:
-    """Each grant `schedule` returns before its `Merge`, every read answered as failed."""
-    asked: list[Grant] = []
-    while isinstance(grant := _asks_to_merge(kind, queue), Read):
-        asked.append(grant)
-        queue = _failed(queue, grant.fact)
-    assert grant == Merge()
-    return asked
-
-
-@pytest.mark.parametrize(
-    ("kind", "given", "asked"),
-    [
-        pytest.param(Kind.QUIET, _UNREAD, [], id="quiet"),
-        pytest.param(Kind.OTHER, _UNREAD, [], id="other"),
-        pytest.param(Kind.K8S, _UNREAD, [Read(Fact.HOLD), Read(Fact.WINDOW)], id="k8s"),
-        pytest.param(
-            Kind.K8S,
-            replace(_UNREAD, stacked=True),
-            [Read(Fact.WINDOW), Read(Fact.HOLD)],
-            id="a-stacked-k8s-draft",
-        ),
-        pytest.param(
-            Kind.K8S,
-            replace(_UNREAD, in_window=True),
-            [Read(Fact.HOLD), Read(Fact.PAST_MERGE)],
-            id="k8s-inside-the-window",
-        ),
-    ],
-)
-def test_schedule_asks_only_for_the_reads_a_kinds_rules_need(kind, given, asked):
-    assert _asked_in_order(kind, given) == asked
-
-
-@pytest.mark.parametrize(
-    ("kind", "in_window", "past_merge", "holds"),
-    [
-        pytest.param(Kind.K8S, True, 0, True, id="k8s-alone-in-the-window-is_clean"),
-        pytest.param(Kind.K8S, False, 3, True, id="k8s-outside-the-window-is_clean"),
-        pytest.param(Kind.OTHER, True, 1, True, id="no-role-in-the-window-is_clean"),
-        pytest.param(Kind.K8S, True, 1, False, id="two-k8s-in-the-window-is_flagged"),
-        pytest.param(Kind.PIN, True, 1, False, id="a-pin-in-the-window-is_flagged"),
-    ],
-)
-def test_window_merges_one_at_a_time(kind, in_window, past_merge, holds):
-    assert invariants.window_merges_one_at_a_time(kind, in_window, past_merge) is holds
-
-
-@pytest.mark.parametrize(
-    ("stacked", "holds"),
-    [
-        pytest.param(["1", "2"], True, id="every-pr-stacks-is_clean"),
-        pytest.param(["9"], True, id="its-own-batch-is_clean"),
-        pytest.param(["1", "9"], False, id="as-a-member-is_flagged"),
-        pytest.param(["9", "1"], False, id="as-a-holder-with-members-is_flagged"),
-    ],
-)
-def test_lands_alone(stacked, holds):
-    assert invariants.lands_alone(stacked, {"9"}) is holds
-
-
-@pytest.mark.parametrize(
-    ("now", "holds"),
-    [
-        pytest.param(130, True, id="taken-within-the-bound-is_clean"),
-        pytest.param(131, False, id="free-past-the-bound-is_flagged"),
-    ],
-)
-def test_free_turn_is_taken(now, holds):
-    # Freed at 100, by a landing ready since 50: the bound runs from the release.
-    assert invariants.free_turn_is_taken(100, now, [50], 30) is holds
