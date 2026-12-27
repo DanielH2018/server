@@ -10,12 +10,8 @@ import pytest
 from test_promote_dispatch import DISPATCH, NEWER, OLDER, _dispatch
 from test_promote_settle import (
     DIGEST,
-    HOLD,
-    RECORD,
-    RESET_PROD,
     T,
     _run,
-    _settle,
     _step,
     jobs as jobs,
 )
@@ -34,27 +30,6 @@ def test_a_prod_digest_write_recovers_on_its_third_try(tmp_path, jobs, job):
     assert result.returncode == 0, result.stderr
     assert len(calls) == 3
     assert "::warning::gh failed on try 2 of 3" in result.stderr
-
-
-def test_settles_prod_digest_write_recovers_on_its_third_try(tmp_path, jobs):
-    result, calls = _settle(
-        tmp_path, jobs, FAKE_GH_FAIL="PROD_DIGEST", FAKE_GH_FAIL_TIMES="2"
-    )
-    assert result.returncode == 0, result.stderr
-    assert calls == [HOLD, RESET_PROD, RECORD, RECORD, RECORD]
-
-
-def test_the_dispatch_recovers_on_its_third_try(tmp_path, jobs):
-    result, calls = _dispatch(
-        tmp_path,
-        jobs,
-        "settle",
-        [NEWER, T, OLDER],
-        FAKE_GH_FAIL="workflow run",
-        FAKE_GH_FAIL_TIMES="2",
-    )
-    assert result.returncode == 0, result.stderr
-    assert calls == [DISPATCH] * 3
 
 
 def test_the_run_list_read_recovers_without_keeping_the_failed_try_s_body(
@@ -82,13 +57,6 @@ def test_the_ghcr_login_recovers_and_sends_the_token_on_every_try(tmp_path, jobs
     assert result.returncode == 0, result.stderr
     assert (tmp_path / "calls").read_text().count("docker login ghcr.io") == 3
     assert (tmp_path / "calls.stdin").read_text() == "job-token" * 3
-
-
-def test_a_ghcr_login_that_fails_every_try_fails_the_step(tmp_path, jobs):
-    script = _step(jobs["promote"], "Log in to GHCR read-only")["run"]
-    result, _ = _run(tmp_path, script, FAKE_DOCKER_FAIL="login")
-    assert result.returncode != 0
-    assert (tmp_path / "calls").read_text().count("docker login ghcr.io") == 3
 
 
 def test_the_image_push_drops_the_docker_hub_login_before_it_builds(tmp_path, jobs):

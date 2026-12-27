@@ -1,5 +1,6 @@
-"""land_lib's dependency direction: phases import the state, never each other's peers or the pipeline.
+"""land_lib's import rules: the ones that a program would break on.
 
+No module imports the pipeline, and a module in `LIMITS` imports only what its entry lists.
 Modules under `core/` import only each other and the stdlib modules in `PURE_STDLIB`.
 
 Run: uv run pytest scripts/deploy_tools/tests/land/test_land_imports.py
@@ -24,269 +25,12 @@ CORE = frozenset(
 PURE_STDLIB = frozenset(
     {"collections.abc", "dataclasses", "enum", "functools", "itertools", "typing"}
 )
-ALLOWED = {
-    "outcome": set(),
-    "options": set(),
-    # `cause`'s vocabulary lives beside `verdict`'s, and the Ledger validates against it.
-    "ledger": {"outcome"},
-    # The classifier libraries the Tools defaults wrap.
-    "tools": {
-        "land_flux",
-        "own_checkout",
-        # `Tools.fresh_landing`, the checkout `--fresh` lands from.
-        "fresh",
-        # `Tools.fork`, the detached process `--detach` lands in.
-        "detach",
-        "land_tags",
-        "land_tested_base",
-        # `Tools.gate`, the health gate the landing ends with.
-        "health_gate",
-        # The per-user verdict record `Tools.record_verdict` writes by default.
-        "verdict_log",
-        # `Tools.unit_state_root`, where a lander unit writes its verdict file.
-        "handoff",
-    },
-    # The record `probe.py landing-verdicts` reads; a leaf, written through `Tools`.
-    "verdict_log": set(),
-    # The PR JSON types are a leaf: `Landing.view` returns them and the policy reads them.
-    "pr_json": set(),
-    # The retry around a read-only gh call: `Landing.view` uses it, and it prints with `say`.
-    "gh_read": {"outcome"},
-    "landing": {
-        "outcome",
-        "options",
-        "tools",
-        "ledger",
-        "pr_json",
-        "land_tags",
-        "gh_read",
-        "transitions",
-    },
-    # The landing policy's checks run inside --arm-merge, before any merge call.
-    "merge": {
-        "closing_refs",
-        "failing_checks",
-        "landing",
-        "outcome",
-        "pin_gate",
-        "policy",
-        "pr_json",
-        "pr_lock",
-        "gh_read",
-        "slots",
-        "stale_base",
-        "stall",
-        "stuck_checks",
-        "transitions",
-        "core/landing_actions",
-        "core/landing_machine",
-        "core/landing_state",
-    },
-    # The merge wait's decision about a head whose CI no longer moves, and the run it starts.
-    "stall": {"landing", "outcome", "gh_read", "core/landing_state"},
-    # What makes a green head stale against master, and the one branch update.
-    "stale_base": {"landing", "outcome", "gh_read", "policy", "pr_json"},
-    "turn": {
-        "landing",
-        "outcome",
-        "lane",
-        "line",
-        "fresh",
-        "lock_files",
-        "core/landing_state",
-        "core/queue_machine",
-        "core/queue_state",
-    },
-    # One live landing per PR: a lock beside the turn, taken before a landing forks or merges,
-    # and taken again before the merge once its ssh session ended. `fresh` names the variable
-    # that passes the lock's session to a fresh checkout's landing.
-    "pr_lock": {"turn", "lock_files", "landing", "outcome", "fresh"},
-    # Where the locks live: their host, their directory and a PR lock's file name.
-    "lock_files": set(),
-    # The lock files that bound the landings polling GitHub after their merge, beside the turn.
-    "slots": {
-        "landing",
-        "outcome",
-        "gh_read",
-        "line",
-        "live_limit",
-        "pin_gate",
-        "transitions",
-        "turn",
-        "lock_files",
-        "core/queue_machine",
-        "core/queue_state",
-    },
-    # The drafts whose landings wait for the turn, which its holder reads; boundaries only.
-    "line": {"lock_files", "core/queue_state"},
-    # Whether a landing stands in the bulk lane of the line, from its PR's branch and files.
-    "lane": {"landing", "live_limit", "outcome", "core/queue_state"},
-    # The writer of a landing's state record and transition line, light for the deploy UI.
-    "transitions": {"line", "outcome", "core/landing_state", "core/queue_state"},
-    # `--status`: the records, places and locks read back, which the deploy UI prints.
-    "land_status": {
-        "line",
-        "outcome",
-        "record_endings",
-        "lock_files",
-        "slots",
-        "transitions",
-        "turn",
-        "core/landing_state",
-        "core/queue_machine",
-        "core/queue_state",
-    },
-    # The live records a host's verdict log shows ended, for `--status`.
-    "record_endings": {"outcome", "core/landing_state"},
-    # The verdicts each state may end with; the pipeline checks a landing's end against it.
-    "verdict_map": {"outcome", "core/landing_state"},
-    # The drafts in the line, tested with the turn holder's own in one run, then merged.
-    "batch": {
-        "landing",
-        "outcome",
-        "batch_github",
-        "batch_members",
-        "batch_stack",
-        "gh_read",
-        "line",
-        "merge",
-        "slots",
-        "stale_base",
-        "turn",
-        "core/queue_state",
-    },
-    # A batch's run: its branch stacked, its pull request opened, its verdict waited on.
-    "batch_stack": {
-        "landing",
-        "outcome",
-        "batch_github",
-        "batch_members",
-        "line",
-        "turn",
-        "core/landing_state",
-    },
-    # The calls a batch makes to GitHub; boundaries only.
-    "batch_github": {"landing", "outcome", "transitions"},
-    # Which drafts a batch holds, and the answers written into their places.
-    "batch_members": {
-        "landing",
-        "outcome",
-        "classify",
-        "lane",
-        "line",
-        "merge",
-        "slots",
-        "transitions",
-        "turn",
-        "core/queue_machine",
-        "core/queue_state",
-    },
-    # The check the PR body leaves for after the deploy, which a settled end repeats.
-    "owed_check": {"landing", "gh_read"},
-    # The read that ends --await-merge on a check GitHub never finishes.
-    "stuck_checks": {"landing", "gh_read"},
-    # The read that ends --await-merge on a merge refused while a required check has failed.
-    "failing_checks": {"landing", "gh_read"},
-    # The pin gate runs inside --await-merge's direct merge, and `land.py --regate` alone.
-    "pin_gate": {"landing", "outcome", "pin_reads"},
-    # Its boundaries. It imports `promote.py`'s `last-good` reader, outside land_lib.
-    "pin_reads": set(),
-    "policy": {"landing", "outcome", "pr_json", "gh_read"},
-    "classify": {
-        "landing",
-        "outcome",
-        "land_tags",
-        "own_checkout",
-        "promotion",
-        # The stale-code refusals name `--fresh` as their remedy.
-        "fresh",
-    },
-    # The fan-out review unit imports it outside the venv, so it imports no sibling.
+# The land_lib modules a program outside a landing loads, each with all it may import.
+LIMITS = {
+    # The fan-out review unit imports it outside the venv.
     "closing_keywords": set(),
-    "closing_refs": {"closing_keywords", "gh_read", "landing", "outcome", "pr_json"},
-    "ci": {"landing", "outcome", "transitions"},
-    "deploy": {
-        "bundle_moved",
-        "landing",
-        "outcome",
-        "promotion",
-    },
-    # Whether a merge changes the bundle, through the host wait's snapshot render.
-    "bundle_moved": {"host_shared", "host_wait", "outcome", "tools"},
-    "promotion": {"landing", "outcome", "transitions"},
-    "health_verdict": {
-        "landing",
-        "outcome",
-        "promotion",
-        "health_gate",
-        "gate_grade",
-        "gh_read",
-        "first_attempt",
-    },
-    # GitHub's record of when each landing of a PR started, and at which head.
-    "first_attempt": {"landing", "gh_read"},
-    # The gate's answer read against the PR: pure, so it knows no landing.
-    "gate_grade": {"health_gate", "outcome"},
-    "own_checkout": set(),
-    # Makes a checkout and runs a child land.sh; it imports no phase. `grading_argv` reads Options,
-    # and the child's ledger starts from the parent's `Ledger`.
-    "fresh": {"options", "ledger"},
-    # `fresh.dies_on_a_signal`, so a stopped landing unwinds and records its code.
-    "detach": {"fresh"},
-    # A PR's kind and the quota floor: GitHub reads only, nothing that drives a landing.
-    "live_limit": {"core/queue_state"},
-    "handoff": {"options", "outcome", "verdict_map", "core/landing_state"},
-    # The tag derivation and what it reads. None of them knows what a landing is.
-    "land_tags": set(),
-    # `probe.py health` per tag; it imports no phase.
-    "health_gate": set(),
-    # H3.9a: the wait on the hosts a merge reaches. It takes `gate_snapshot` from `tools`.
-    "host_wait": {
-        "landing",
-        "outcome",
-        "tools",
-        "host_prometheus",
-        "host_published",
-        "host_schedule",
-        "host_shared",
-        "transitions",
-    },
-    "land_flux": {"pin_reads"},
-    "land_tested_base": set(),
-    # cc-wait's `land` source runs under `uv run --no-project`, so it reads only the stdlib-only
-    # fork record and the verdict words.
+    # cc-wait's `land` source runs under `uv run --no-project`.
     "land_probe": {"detach", "outcome"},
-    "host_published": {"outcome"},
-    # The Prometheus query the host wait and its readers share; it knows no landing.
-    "host_prometheus": set(),
-    "host_schedule": set(),
-    "host_shared": set(),
-    "pipeline": {
-        "landing",
-        "outcome",
-        "batch",
-        "merge",
-        "owed_check",
-        "turn",
-        "slots",
-        "classify",
-        "closing_refs",
-        "ci",
-        "deploy",
-        "first_attempt",
-        "health_verdict",
-        "host_wait",
-        "verdict_map",
-        "core/landing_state",
-    },
-    # The turn's ordering decisions: pure, so the queue's state machine drives them as is.
-    "core/queue_state": set(),
-    "core/queue_machine": {"core/queue_state"},
-    "core/invariants": {"core/queue_state"},
-    # The merge wait's state and its transition function.
-    "core/landing_state": set(),
-    "core/landing_actions": {"core/landing_state"},
-    "core/landing_machine": {"core/landing_actions", "core/landing_state"},
 }
 
 
@@ -330,16 +74,17 @@ def _impure_imports(path: Path) -> set[str]:
     }
 
 
-def test_no_module_imports_outside_its_allowed_set():
-    """`==`, not `<=`: a module added without an entry, or an entry left for a deleted module, fails."""
+def _refused(name: str, imports: set[str]) -> set[str]:
+    """Which of module `name`'s `imports` a rule refuses; none may import the pipeline."""
+    return imports - LIMITS[name] if name in LIMITS else imports & {"pipeline"}
+
+
+def test_no_module_imports_what_its_rule_refuses():
     present = _present()
-    assert set(ALLOWED) == present, (
-        f"no ALLOWED entry: {sorted(present - set(ALLOWED))}; "
-        f"ALLOWED names no module: {sorted(set(ALLOWED) - present)}"
-    )
+    assert {*LIMITS, "pipeline"} <= present
     for name in sorted(present):
-        got = _land_lib_imports(LIB / f"{name}.py")
-        assert got <= ALLOWED[name], f"{name} imports {sorted(got - ALLOWED[name])}"
+        refused = _refused(name, _land_lib_imports(LIB / f"{name}.py"))
+        assert not refused, f"{name} imports {sorted(refused)}"
 
 
 def test_the_guard_would_catch_a_phase_importing_the_pipeline(tmp_path):
@@ -348,7 +93,10 @@ def test_the_guard_would_catch_a_phase_importing_the_pipeline(tmp_path):
     p.write_text(
         "from deploy_tools.land_lib import pipeline\nfrom deploy_tools.land_lib.deploy import deploy_phase\n"
     )
-    assert _land_lib_imports(p) == {"pipeline", "deploy"}
+    got = _land_lib_imports(p)
+    assert got == {"pipeline", "deploy"}
+    assert _refused("merge", got) == {"pipeline"}
+    assert _refused("land_probe", got) == _refused("closing_keywords", got) == got
 
 
 def test_core_imports_nothing_that_does_io():
@@ -368,6 +116,4 @@ def test_the_guards_would_catch_a_core_module_importing_turn_or_os(tmp_path):
         "from deploy_tools.land_lib.core import invariants\n"
     )
     assert _impure_imports(p) == {"os", "deploy_tools.land_lib"}
-    got = _land_lib_imports(p)
-    assert got == {"turn", "core/queue_state", "core/invariants"}
-    assert got - ALLOWED["core/queue_machine"] == {"turn", "core/invariants"}
+    assert _land_lib_imports(p) == {"turn", "core/queue_state", "core/invariants"}

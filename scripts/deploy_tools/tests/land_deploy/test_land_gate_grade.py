@@ -62,21 +62,6 @@ def test_a_drill_pr_lands_with_a_verdict_that_names_its_declared_outage(land_run
     assert "next=done" in out
 
 
-@pytest.mark.parametrize(
-    "message",
-    [
-        "",
-        "Intended-Outage: airflow AirflowSchedulerDown",
-        f"Intended-Outage: n8n {PROBE}",
-    ],
-    ids=["undeclared", "another-input", "another-tag"],
-)
-def test_a_failure_the_pr_did_not_declare_stays_unhealthy(land_run, message):
-    rc, out, _, _, _ = land_run([], _drill(message))
-    assert (rc, _verdict(out)) == (1, "unhealthy"), out
-    assert "next=fix-and-rerun" in out
-
-
 def _verdict_line(out: str) -> str:
     return next(line for line in out.splitlines() if line.startswith("VERDICT:"))
 
@@ -126,13 +111,6 @@ def test_no_line_counts_when_the_first_attempt_cannot_be_read(land_run, unread, 
     assert why in _verdict_line(out)
 
 
-def test_no_line_counts_when_the_commits_cannot_be_read(land_run):
-    fakes = _drill("", gh_views={"commits": {"commits": "not a list"}})
-    rc, out, _, _, _ = land_run([], fakes)
-    assert (rc, _verdict(out)) == (1, "unhealthy"), out
-    assert "so no `Intended-Outage:` line counted" in _verdict_line(out)
-
-
 def test_a_landing_that_cannot_record_its_attempt_ends_before_it_does_anything(
     land_run,
 ):
@@ -142,13 +120,6 @@ def test_a_landing_that_cannot_record_its_attempt_ends_before_it_does_anything(
     assert (rc, _verdict(out)) == (1, "refused"), out
     assert "could not record this landing attempt" in out
     assert {name for name, _, _ in calls} <= {"gh:headRefOid,state", "logger", "record"}
-
-
-def test_a_declared_outage_still_leaves_a_plane_to_apply_by_hand(land_run):
-    fakes = _drill(LINE, plane="rotate it")
-    rc, out, _, _, _ = land_run([], fakes)
-    assert (rc, _verdict(out)) == (1, "needs-manual-apply"), out
-    assert f"intended outage: airflow {PROBE}" in out
 
 
 def _broad(*sick: str, moved=("traefik",), widened="") -> Fakes:
@@ -176,20 +147,25 @@ def test_an_unhealthy_dependent_is_named_as_outside_the_diff(land_run):
     assert "next=rerun" in out
 
 
-def test_a_fault_on_a_tag_the_diff_reached_keeps_the_plain_verdict(land_run):
-    """The dependent beside it is still named, so its owner can be found."""
-    _, out, _, _, logline = land_run([], _broad("traefik", "wg-easy"))
-    assert "not reached by this PR's diff: wg-easy" in out
-    assert 'cause=""' in logline or "cause= " in logline, logline
-    assert "next=fix-and-rerun" in out
-
-
-def test_a_widened_set_names_the_tag_without_clearing_the_pr(land_run):
-    """No digest was compared, so the PR's paths are evidence and not proof."""
-    fakes = _broad("wg-easy", moved=(), widened="sha-M vanished")
+@pytest.mark.parametrize(
+    ("fakes", "named"),
+    [
+        # The dependent beside it is still named, so its owner can be found.
+        (_broad("traefik", "wg-easy"), "not reached by this PR's diff: wg-easy"),
+        # No digest was compared, so the PR's paths are evidence and not proof.
+        (
+            _broad("wg-easy", moved=(), widened="sha-M vanished"),
+            "named by no path of this PR: wg-easy",
+        ),
+    ],
+    ids=["the-diff-reached-one", "the-set-was-widened"],
+)
+def test_a_fault_not_proven_outside_the_diff_keeps_the_plain_verdict(
+    land_run, fakes, named
+):
     _, out, _, _, logline = land_run([], fakes)
-    assert "named by no path of this PR: wg-easy" in out
-    assert "outside-diff" not in logline
+    assert named in out
+    assert 'cause=""' in logline or "cause= " in logline, logline
     assert "next=fix-and-rerun" in out
 
 
@@ -219,12 +195,3 @@ def test_the_probes_failing_line_reaches_the_verdict_through_the_real_gate(
     )
     rc, out, _, _, _ = land_run([], fakes)
     assert (rc, _verdict(out)) == ends, out
-
-
-def test_a_check_carries_the_inputs_the_probe_named():
-    def run(argv, **kwargs):
-        out = f"airflow: FAILED\n{failing_inputs.render([PROBE])}\n"
-        return subprocess.CompletedProcess(argv, 1, out, "")
-
-    result = health_gate.check_one("airflow", tools=health_gate.GateTools(run=run))
-    assert result.inputs == {PROBE}

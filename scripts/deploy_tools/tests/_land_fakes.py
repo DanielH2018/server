@@ -83,7 +83,6 @@ class Fakes:
     # None is the read having failed, which every land_lib reader answers by falling back to its own
     # tree.
     declared_at: set[str] | None = None
-    is_ancestor_rc: int = 0
     is_ancestor_of: dict[str, int] = field(default_factory=dict)
     merge_applied_rc: int = 1
     # `tools.stale_code`: the landing's own modules that lag master; None is git failing.
@@ -96,8 +95,6 @@ class Fakes:
     fresh_fails: str = ""
     # Runs while that landing does, with the landing that started it still waiting on it.
     during_fresh: Callable[[], None] | None = None
-    # `git show <ref>:<path>` text by ref. An absent ref answers as a missing file.
-    show_at: dict[str, str] = field(default_factory=dict)
     # A SHA absent from `pins` holds neither pin.
     pins: dict[str, dict[str, str]] = field(default_factory=dict)
     # A list of DEPLOY_HOLD values is read one per call, the last repeating.
@@ -330,12 +327,11 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
             rows = (f"{mode} blob {'0' * 40}\t{path}\0" for path, mode in tree.items())
             return _cp(f.ls_tree_rc, "".join(rows))
         if args[0] == "show":
-            ref = args[1].split(":", 1)[0]
-            return _cp(0 if ref in f.show_at else 128, f.show_at.get(ref, ""))
+            return _cp(128)
         if args[0] == "merge-base" and "--is-ancestor" in args:
             if args[-1] == "HEAD":
                 return _cp(f.merge_applied_rc)
-            return _cp(f.is_ancestor_of.get(args[-1], f.is_ancestor_rc))
+            return _cp(f.is_ancestor_of.get(args[-1], 0))
         if args[0] == "merge-base":
             return _cp(0, "prbase\n")
         if args[0] == "diff":

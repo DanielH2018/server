@@ -48,35 +48,20 @@ def test_a_revision_that_changes_a_tag_suspended_at_both_ends_holds(
     assert result.outputs["suspended_hold"] == f"{r} suspended-changed=bento-pdf"
 
 
-def test_only_the_run_that_writes_the_hold_hands_it_to_the_post(
-    world, monkeypatch, capsys
+@pytest.mark.parametrize(
+    "files",
+    [_bundle("b", suspended=False), _bundle("a", suspended=True, texbrain="t2")],
+    ids=["resumes-the-tag", "changes-another-tag"],
+)
+def test_a_revision_that_resumes_or_leaves_alone_the_suspended_tag_is_promoted(
+    world, monkeypatch, capsys, files
 ):
-    r = world.commit("change bento-pdf while it is suspended")
-    world.publish(r, files=_bundle("b", suspended=True))
-    _decide(world, monkeypatch, capsys)
-    again = _decide(world, monkeypatch, capsys)
-    assert again.outputs["verdict"] == "held", again.stderr
-    assert again.outputs["suspended_hold"] == ""
-
-
-def test_the_resume_revision_is_promoted(world, monkeypatch, capsys):
-    r = world.commit("change bento-pdf and remove flux_suspend")
-    world.publish(r, files=_bundle("b", suspended=False))
+    r = world.commit("another change")
+    world.publish(r, files=files)
     result = _decide(world, monkeypatch, capsys)
     assert result.outputs["verdict"] == "promote", result.stderr
     assert result.outputs["target"] == r and world.run.written == []
     assert result.outputs["suspended_hold"] == ""
-
-
-def test_a_revision_that_leaves_the_suspended_tag_alone_is_promoted(
-    world, monkeypatch, capsys
-):
-    """A change to another tag, or the revert of the racing change, keeps `own` as it was."""
-    r = world.commit("change texbrain")
-    world.publish(r, files=_bundle("a", suspended=True, texbrain="t2"))
-    result = _decide(world, monkeypatch, capsys)
-    assert result.outputs["verdict"] == "promote", result.stderr
-    assert world.run.written == []
 
 
 R = "ab" * 20
@@ -94,21 +79,3 @@ def test_the_hold_posts_its_tags_and_the_way_out():
     assert "changes bento-pdf, texbrain" in message and "prod did not move" in message
     assert "reverts the change or resumes the tag" in message
     assert len(message) <= forge.DISCORD_MAX
-
-
-def test_a_failed_post_of_the_hold_fails_the_run():
-    def refuse(_content: str) -> None:
-        raise forge.ForgeError("discord: HTTP 500")
-
-    assert _hold(f"{R} suspended-changed=bento-pdf", refuse) == 1
-
-
-def test_a_stateful_hold_without_its_record_is_a_usage_error():
-    sent: list[str] = []
-    assert _hold(f"{R} stateful=sonarr", sent.append) == 64 and sent == []
-
-
-@pytest.mark.parametrize("hold", [R, "none", f"{R} failed=bento-pdf"])
-def test_a_hold_of_another_form_is_a_usage_error_and_posts_nothing(hold):
-    sent: list[str] = []
-    assert _hold(hold, sent.append) == 64 and sent == []

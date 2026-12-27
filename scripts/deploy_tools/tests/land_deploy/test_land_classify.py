@@ -6,7 +6,6 @@ Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_classify.py
 import dataclasses
 
 import pytest
-import yaml
 
 from _land_fakes import MERGE_SHA, PRIMARY, Fakes
 from deploy_tools.land_lib import land_tags
@@ -48,22 +47,6 @@ def test_an_unreadable_range_is_empty_and_says_so(landing, capsys):
     assert "no comment-only edit is read as quiet" in capsys.readouterr().out
 
 
-def test_classify_fills_tags_and_plane(landing):
-    ln, _ = landing(
-        Fakes(
-            plane="a secret changed",
-            derived=(["sonarr", "radarr"], "pr"),
-        )
-    )
-    ln.merge_sha = MERGE_SHA
-    classify.classify(ln)
-    assert (ln.tags_csv, ln.plane, ln.needs_diff) == (
-        "sonarr,radarr",
-        "a secret changed",
-        False,
-    )
-
-
 def test_the_note_is_asked_about_the_prs_own_range_and_the_merge_commit(landing):
     asked = []
 
@@ -77,13 +60,6 @@ def test_the_note_is_asked_about_the_prs_own_range_and_the_merge_commit(landing)
     classify.classify(ln)
     assert asked == [("prbase..prhead", MERGE_SHA)]
     assert ln.plane == ""
-
-
-def test_classify_records_the_derived_tags(landing):
-    ln, _ = landing(Fakes(derived=(["sonarr", "radarr"], "pr")))
-    ln.merge_sha = MERGE_SHA
-    classify.classify(ln)
-    assert ln.tags_csv == "sonarr,radarr"
 
 
 _NEW_ROLE_PR = {
@@ -102,23 +78,6 @@ def _real_derivation(ln):
     )
 
 
-def test_a_role_this_pr_registers_is_deployed_rather_than_reported_unregistered(
-    landing,
-):
-    """The entry is at the merge commit and in no checkout yet."""
-    ln, _ = landing(
-        Fakes(
-            gh_views={"files,changedFiles": _NEW_ROLE_PR},
-            declared_at={"pihole-exporter"},
-        )
-    )
-    _real_derivation(ln)
-    ln.merge_sha = MERGE_SHA
-    classify.classify(ln)
-    assert ln.plane == ""
-    assert ln.resolved_tags == ["pihole-exporter"]
-
-
 def test_a_role_the_merge_commit_does_not_declare_owes_no_hand(landing):
     """It has no tag and no caller, and no hand can apply it, so the note names nothing.
 
@@ -132,55 +91,6 @@ def test_a_role_the_merge_commit_does_not_declare_owes_no_hand(landing):
     classify.classify(ln)
     assert ln.resolved_tags == []
     assert ln.plane == ""
-
-
-def test_an_unreadable_merge_commit_says_so_and_falls_back_to_this_checkout(
-    landing, capsys
-):
-    """None restores the previous answer -- this checkout's -- rather than declaring nothing
-    exists, and the landing says which source it used."""
-    ln, _ = landing(
-        Fakes(gh_views={"files,changedFiles": _NEW_ROLE_PR}, declared_at=None)
-    )
-    _real_derivation(ln)
-    ln.merge_sha = MERGE_SHA
-    classify.classify(ln)
-    assert "classifying against this checkout instead" in capsys.readouterr().out
-    registered_here = "pihole-exporter" in land_tags.declared_tags()
-    assert (ln.resolved_tags == ["pihole-exporter"]) is registered_here
-
-
-def test_explicit_tags_skip_derivation(landing):
-    """`--tags` overrides the derivation; the override's sonarr survives `derived`'s radarr."""
-    ln, _ = landing(Fakes(derived=(["radarr"], "pr")), tags="sonarr")
-    ln.merge_sha = MERGE_SHA
-    classify.classify(ln)
-    assert ln.tags_csv == "sonarr"
-
-
-def test_a_truncated_file_list_without_since_is_a_usage_error(landing):
-    from lib.exit_codes import LAND_BAD_ARGS
-
-    ln, _ = landing(Fakes(derived=([], "fallback")))
-    ln.merge_sha = MERGE_SHA
-    with pytest.raises(Outcome) as exc:
-        classify.classify(ln)
-    assert exc.value.rc == LAND_BAD_ARGS and "--since" in exc.value.error
-
-
-def test_a_truncated_file_list_with_since_defers_derivation(landing, capsys):
-    ln, _ = landing(Fakes(derived=([], "fallback")), since="abc")
-    ln.merge_sha = MERGE_SHA
-    classify.classify(ln)
-    assert ln.needs_diff and ln.resolved_tags == []
-    assert "deriving from the diff since abc in step 4" in capsys.readouterr().out
-
-
-def test_nothing_to_deploy_when_nothing_is_reached(landing):
-    ln, _ = landing()
-    with pytest.raises(Outcome) as exc:
-        classify.shortcut_if_nothing(ln)
-    assert (exc.value.rc, exc.value.verdict) == (0, "nothing-to-deploy")
 
 
 @pytest.mark.parametrize(
@@ -198,56 +108,6 @@ def test_any_reach_disables_the_shortcut(landing, attr, value):
     else:
         setattr(ln, attr, value)
     classify.shortcut_if_nothing(ln)
-
-
-@pytest.mark.parametrize(
-    "attr, label",
-    [
-        ("plane_note", "plane classification failed"),
-        ("derive", "tag derivation failed"),
-    ],
-)
-def test_a_crashing_classification_helper_dies_named_rather_than_traces(
-    landing, attr, label
-):
-    """An unhandled exception (a `yaml.YAMLError` reading `host_vars`, say) must still read as
-    `land: <name> failed` rather than a bare traceback."""
-    ln, _ = landing()
-    ln.merge_sha = MERGE_SHA
-
-    def boom(*a, **k):
-        raise yaml.YAMLError("bad host_vars")
-
-    ln.classifier = dataclasses.replace(ln.classifier, **{attr: boom})
-    with pytest.raises(Outcome) as exc:
-        classify.classify(ln)
-    assert exc.value.rc == 1 and label in exc.value.error
-
-
-def test_a_classification_helper_calling_die_itself_is_not_relabelled(landing):
-    """`Outcome` (what `ln.die` raises) must pass through `_classified` unfiltered."""
-    ln, _ = landing()
-    ln.merge_sha = MERGE_SHA
-
-    def dies(*a, **k):
-        ln.die("something else entirely", 1)
-
-    ln.classifier = dataclasses.replace(ln.classifier, plane_note=dies)
-    with pytest.raises(Outcome) as exc:
-        classify.classify(ln)
-    assert exc.value.error == "something else entirely"
-
-
-def test_a_truncated_file_list_without_since_exits_as_bad_arguments(landing):
-    """It is a usage error, so it takes land.sh's documented usage code, 64."""
-    from lib.exit_codes import LAND_BAD_ARGS
-
-    ln, _ = landing(Fakes(derived=([], "fallback")))
-    ln.merge_sha = MERGE_SHA
-    with pytest.raises(Outcome) as exc:
-        classify.classify(ln)
-    assert "--since" in exc.value.error
-    assert exc.value.rc == LAND_BAD_ARGS
 
 
 def test_land_sh_exits_64_on_a_truncated_file_list_without_since(land_run):

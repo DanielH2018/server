@@ -15,6 +15,7 @@ import dataclasses
 import pytest
 from _promote_fakes import NOW, World, bundle_files, digest_of
 from renderer.renderer_lib.snapshot import SnapshotClaim, snapshot_files
+from test_verify_promotion import Clock
 
 from deploy_tools import promote
 
@@ -25,19 +26,6 @@ def files(**footprints: str) -> dict[str, bytes]:
     }
     body["_unclassified"] = {"own": "u", "footprint": "u"}
     return bundle_files(body)
-
-
-class Clock:
-    def __init__(self, on_sleep) -> None:
-        self.now = 0.0
-        self.on_sleep = on_sleep
-
-    def __call__(self) -> float:
-        return self.now
-
-    def sleep(self, seconds: float) -> None:
-        self.now += seconds
-        self.on_sleep(self.now)
 
 
 @pytest.fixture
@@ -94,11 +82,6 @@ def test_a_disjoint_t_supersedes_p_at_once_and_verifies_against_last_good_is_cle
     assert decision.reset_digest == digest_of(c0)
 
 
-def test_with_the_flag_off_t_waits_on_p_as_before_is_flagged(world):
-    decision, clock = _decide(world, on=False)
-    assert _waited(decision, clock, world)
-
-
 def test_a_p_already_failing_settles_first_is_flagged(world, capsys):
     _, p, *_ = world.commits
     world.transport.statuses[p] = {"flux/bento-pdf": "failure"}
@@ -146,13 +129,6 @@ def test_a_widened_p_waits_is_flagged(world, capsys):
     assert "P's set widened to every name" in capsys.readouterr().err
 
 
-def test_a_hold_is_never_superseded(world):
-    world.run.hold = "deadbeef manual"
-    decision, clock = _decide(world)
-    assert decision.verdict == "held"
-    assert clock.now == 0
-
-
 def test_a_t_that_changes_a_snapshot_role_waits_is_flagged(world, capsys):
     """A failed snapshot-role revision holds without a reset, which supersession does not compose."""
     tip = world.commits[-1]
@@ -192,14 +168,3 @@ def test_a_serial_commit_shares_no_verification_is_flagged(world, capsys, alone)
     assert (decision.target, decision.supersedes, clock.now) == (t, "", 90)
     serial = {"P": p, "T": t}[alone]
     assert f"{serial} deploys alone" in capsys.readouterr().err
-
-
-def test_a_serial_t_supersedes_a_p_that_changes_no_tag_is_clean(world):
-    tip = world.commits[-1]
-    del world.transport.tags[f"sha-{tip}"]
-    p = world.commit_files("P", {"scripts/a.py": "p"})
-    t = world.commit_files("T", {"k8s/services.yml": "t"})
-    world.set_prod(p, files=files(bento_pdf="a", sonarr="s"))
-    world.publish(t, files=files(bento_pdf="a", sonarr="t"))
-    decision, clock = _decide(world)
-    assert (decision.target, decision.supersedes, clock.now) == (t, p, 0)

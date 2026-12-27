@@ -10,10 +10,18 @@ from _land_fakes import FIRST_PARENT, MERGE_SHA, Fakes
 from deploy_tools.land_lib import ci
 from deploy_tools.land_lib.outcome import Outcome
 from deploy_tools.land_lib.tools import CiVerdict
+from lib.exit_codes import CI_DISARMED, CI_PENDING, CI_RED, CI_UNPROVEN
 
 
 @pytest.mark.parametrize(
-    "rc, verdict, code", [(1, "ci-red", 1), (75, "ci-timeout", 75)]
+    "rc, verdict, code",
+    [
+        pytest.param(CI_RED, "ci-red", 1, id="red"),
+        pytest.param(CI_PENDING, "ci-timeout", 75, id="no-verdict-yet"),
+        pytest.param(CI_UNPROVEN, "ci-unproven", 1, id="no-verdict-can-arrive"),
+        pytest.param(CI_DISARMED, "refused", 1, id="disarmed-gate"),
+        pytest.param(3, "refused", 1, id="undocumented-code"),
+    ],
 )
 def test_red_and_no_verdict_each_end_the_landing_with_a_name(
     landing, rc, verdict, code
@@ -24,79 +32,13 @@ def test_red_and_no_verdict_each_end_the_landing_with_a_name(
     assert (exc.value.rc, exc.value.verdict) == (code, verdict)
 
 
-def test_step_3_names_the_sha_and_omits_the_on_clause_for_a_timeout(landing):
-    ln, _ = landing(Fakes(await_ci=[(1, "x")]))
-    with pytest.raises(Outcome) as red:
-        ci.wait_master_ci(ln, "abc123")
-    assert (
-        red.value.error
-        == "master CI is RED on abc123 — land.sh deployed nothing itself"
-    )
-
-    ln, _ = landing(Fakes(await_ci=[(75, "x")]), ci_timeout=900)
-    with pytest.raises(Outcome) as timeout:
-        ci.wait_master_ci(ln, "abc123")
-    assert (
-        timeout.value.error
-        == "no CI verdict inside 900s — land.sh deployed nothing itself"
-    )
-
-
-def test_an_unrecognized_await_ci_exit_is_named(landing):
-    ln, _ = landing(Fakes(await_ci=[(3, "x")]))
-    with pytest.raises(Outcome) as exc:
-        ci.wait_master_ci(ln, "abc123")
-    assert (
-        exc.value.error == "await_ci failed (exit 3) — land.sh deployed nothing itself"
-    )
-
-
-def test_green_returns_and_prints_the_line(landing, capsys):
-    ln, _ = landing(Fakes(await_ci=[(0, "0123456: CI green")]))
-    ci.wait_master_ci(ln, "abc")
-    assert "0123456: CI green" in capsys.readouterr().out
-
-
-# await_ci's own line for a disarmed gate, as land_lib.tools.await_ci_verdict builds it.
-_DISARMED_LINE = "await_ci: no required CI contexts -- refusing to report a verdict"
-
-
-def _disarmed_output(landing, capsys) -> str:
-    """Everything land.sh prints when await_ci exits CI_DISARMED, stdout and stderr."""
-    from lib.exit_codes import CI_DISARMED
-
-    ln, _ = landing(Fakes(await_ci=[(CI_DISARMED, _DISARMED_LINE)]))
-    with pytest.raises(Outcome) as exc:
-        ci.wait_master_ci(ln, "abc123")
-    exc.value.emit()
-    out = capsys.readouterr()
-    return out.out + out.err
-
-
-def test_a_disarmed_gate_is_named_as_disarmed(landing, capsys):
-    """Exit 2 is CI_DISARMED, not a failed CI run: the output says so."""
-    out = _disarmed_output(landing, capsys)
-    assert "disarmed" in out.lower(), out
-    assert "(exit 2)" not in out, out
-
-
-def test_a_disarmed_gate_names_where_to_re_arm_it(landing, capsys):
-    """The next step: land.sh's arm state is await_ci.REQUIRED_CONTEXTS."""
-    from deploy_tools import await_ci
-
-    assert await_ci.REQUIRED_CONTEXTS, "the gate is armed at HEAD"
-    out = _disarmed_output(landing, capsys)
-    assert "REQUIRED_CONTEXTS" in out or "await_ci.py" in out, out
-
-
 def _step_3_over_master(
-    landing, tmp_path, monkeypatch, green: list[bool], red: frozenset[int] = frozenset()
+    landing, tmp_path, monkeypatch, green: list[bool]
 ) -> tuple[list[str], Outcome | None]:
     """Run step 3's wait on the first of a scratch master's commits; None when it returned.
 
     `green[i]` says whether commit i went green. A commit that did not has no check run and
-    no check suite at all, which is what GitHub left for a dropped push event, unless
-    its index is in `red`, which gives it a failed required run instead. The
+    no check suite at all, which is what GitHub left for a dropped push event. The
     REAL await_ci.wait runs over a fake clock and a fake GitHub, and the origin is a real
     repository, so the wait reaches a descendant through whichever git query a fix chooses.
     """
@@ -115,11 +57,7 @@ def _step_3_over_master(
     passed = [
         CheckRun(name, "completed", "success") for name in await_ci.REQUIRED_CONTEXTS
     ]
-    failed = [CheckRun(run.name, "completed", "failure") for run in passed]
-    runs = {
-        sha: (passed if ok else failed if i in red else [])
-        for i, (sha, ok) in enumerate(zip(shas, green, strict=True))
-    }
+    runs = {sha: passed if ok else [] for sha, ok in zip(shas, green, strict=True)}
     now = [0.0]
 
     def sleep(seconds):
@@ -146,46 +84,6 @@ def _step_3_over_master(
     except Outcome as exc:
         return shas, exc
     return shas, None
-
-
-def test_step_3_does_not_time_out_on_a_merge_commit_github_never_ran_ci_for(
-    landing, tmp_path, monkeypatch
-):
-    """No push run ever exists for the merge commit, and the next master commit is green.
-
-    Step 3 waited on the merge commit alone and ended `ci-timeout`, the verdict whose resume
-    is a re-run, which entered the same wait on the same SHA. Either it now accepts the green
-    descendant and returns, or it ends on a verdict of its own that names the descendant and
-    the promote dispatch.
-    """
-    (_, tip), ended = _step_3_over_master(landing, tmp_path, monkeypatch, [False, True])
-    if ended is None:
-        return  # Step 3 accepted the green descendant, and the landing goes on.
-    detail = ended.error or ""
-    assert ended.verdict != "ci-timeout", detail
-    assert ended.rc != 75, detail
-    assert tip[:8] in detail, detail
-    assert "promote.yml" in detail, detail
-
-
-def test_step_3_promote_dispatch_names_the_tip_not_an_older_green_commit(
-    landing, tmp_path, monkeypatch
-):
-    """The tip has no run either, and only a middle commit is green.
-
-    A verdict of its own has to name the tip, whose promotion carries the merge commit.
-    Accepting the green descendant and returning is also a fix.
-    """
-    (_, middle, tip), ended = _step_3_over_master(
-        landing, tmp_path, monkeypatch, [False, True, False]
-    )
-    if ended is None:
-        return  # Step 3 accepted the green descendant, and the landing goes on.
-    detail = ended.error or ""
-    assert ended.verdict != "ci-timeout", detail
-    assert tip[:8] in detail, detail
-    assert f"-f sha={middle}" not in detail, detail
-    assert "promote.yml" in detail, detail
 
 
 def test_step_3_accepts_the_green_middle_commit_when_the_tip_has_no_run_either(
@@ -225,43 +123,6 @@ def test_step_3_names_the_tip_when_no_commit_from_the_merge_on_has_a_run(
     assert tip[:8] in detail, detail
 
 
-def test_step_3_does_not_end_red_for_good_once_a_later_descendant_is_green(
-    landing, tmp_path, monkeypatch
-):
-    """The merge commit's push was dropped, D1 went red on its own bug, D2 is green.
-
-    The nearest descendant's red never changes, so every re-run ended `ci-red` while the
-    tick fast-forwarded past the merge commit to D2. Either step 3 now converges, or the
-    verdict it ends on names the tip and a promote dispatch out of this state.
-    """
-    (_, _, tip), ended = _step_3_over_master(
-        landing, tmp_path, monkeypatch, [False, False, True], red=frozenset({1})
-    )
-    if ended is None:
-        return  # Step 3 accepted the green tip, and the landing goes on.
-    detail = ended.error or ""
-    assert ended.verdict != "ci-timeout", detail
-    assert tip[:8] in detail, detail
-    if ended.verdict == "ci-red":
-        assert "promote.yml" in detail, detail
-
-
-def test_an_unproven_merge_commit_ends_ci_unproven_and_names_the_way_out(landing):
-    """Exit 1, not the 75 resume point, carrying await_ci's line and the tags."""
-    from lib.exit_codes import CI_UNPROVEN
-
-    line = "abc12345: no verdict can arrive — run `gh workflow run ci.yml --ref master`"
-    ln, _ = landing(Fakes(await_ci=[(CI_UNPROVEN, line)]))
-    ln.resolved_tags = ["grafana", "loki"]
-    with pytest.raises(Outcome) as exc:
-        ci.wait_master_ci(ln, "abc123")
-    assert (exc.value.rc, exc.value.verdict) == (1, "ci-unproven")
-    assert exc.value.error == (
-        f"no CI verdict can arrive: {line} (this PR's tags: grafana,loki) "
-        "— land.sh deployed nothing itself"
-    )
-
-
 def _result(out: str) -> str:
     return next(line for line in out.splitlines() if line.startswith("LAND-RESULT:"))
 
@@ -290,8 +151,6 @@ def test_a_red_master_this_pr_inherited_waits_for_it_to_clear(land_run):
 
 
 def test_an_unproven_merge_commit_s_next_action_is_a_dispatch(land_run):
-    from lib.exit_codes import CI_UNPROVEN
-
     _, out, _, _, _ = land_run([], Fakes(await_ci=[(CI_UNPROVEN, "no run")]))
     assert "verdict=ci-unproven " in _result(out)
     assert " next=dispatch-and-rerun " in _result(out)

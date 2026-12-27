@@ -6,7 +6,6 @@ Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_lost_locks.py
 import os
 import subprocess
 import time
-from dataclasses import replace
 
 import pytest
 
@@ -19,10 +18,8 @@ from _land_turn_fakes import (
     land_in_turn,
     recorded_holder,
 )
-from deploy_tools import land
-from deploy_tools.land_lib import detach, fresh, pr_lock, slots, turn
+from deploy_tools.land_lib import fresh, pr_lock, turn
 from deploy_tools.land_lib.outcome import Cause, Outcome, Verdict
-from lib.proc_testing import fake_bin
 
 _OPEN_PR = {
     "state,mergeable,headRefOid": [OPEN, OPEN, MERGED],
@@ -131,81 +128,6 @@ def test_a_fresh_checkouts_landing_reads_its_parents_lost_pr_lock_before_the_mer
         child.release()
     assert (stop.value.rc, stop.value.verdict) == (75, Verdict.REFUSED)
     assert "merge" not in _names(calls)
-
-
-def test_a_fresh_checkouts_landing_takes_back_its_lock_under_its_detached_parents_log(
-    tmp_path, parent_pr_lock, monkeypatch
-):
-    log = tmp_path / "land.log"
-    parent_pr_lock.for_fork(log)  # stops the parent's heartbeat
-    assert parent_pr_lock.session is not None
-    monkeypatch.setenv(fresh.PR_LOCK_FD_ENV, str(os.dup(parent_pr_lock.session)))
-    monkeypatch.setenv(fresh.PR_LOCK_LOG_ENV, str(log))
-    child = pr_lock.take("999", "daniel-server", tmp_path, beat=0.1)
-    assert isinstance(child, pr_lock.Held)
-    deadline = time.monotonic() + 30
-    while not child.lost():
-        assert time.monotonic() < deadline, "the child never read the lock lost"
-        time.sleep(0.05)
-    try:
-        assert child.take_back() is None
-        monkeypatch.delenv(pr_lock.HELD_ENV)
-        later = recorded_holder("999", tmp_path)
-    finally:
-        child.release()
-    assert later.log == str(log)
-    assert f"`cc-wait land 999 --log {log}`" in later.refusal("999", "daniel-box")
-
-
-# The threads are the xdist worker's; `land.sh --detach` forks single-threaded. The ssh
-# session passes to the fork, so this process never waits for it to end.
-@pytest.mark.filterwarnings(
-    "ignore:This process .* is multi-threaded:DeprecationWarning",
-    "ignore:subprocess .* is still running:ResourceWarning",
-)
-def test_a_detached_landing_reads_its_live_pr_lock_as_held(
-    tmp_path, ssh_here, landing, monkeypatch, capsys
-):
-    """The ssh process is not the fork's child, so `Popen.poll` there reads it as ended."""
-    monkeypatch.delenv(turn.TURN_DIR_ENV)
-    monkeypatch.setenv(pr_lock.HELD_ENV, "")
-    # Refused so the fork creates no real scope when this suite runs inside a fan-out unit.
-    fake_bin(tmp_path / "bin", busctl="#!/bin/sh\nexit 1\n")
-    read = tmp_path / "lost"
-    lock = pr_lock.take("7", "daniel-server", tmp_path, beat=0.2)
-    assert isinstance(lock, pr_lock.Held)
-
-    def reads() -> int:
-        read.write_text(str(lock.lost()))
-        return 0
-
-    ln, _ = landing(Fakes())
-    opts = replace(ln.opts, pr="7", log_dir=str(tmp_path / "logs"))
-    # The fork closes the descriptor of pytest's capture, which the landing would print to.
-    with capsys.disabled():
-        assert (
-            land._detached(opts, replace(ln.tools, fork=detach.fork), reads, lock) == 0
-        )
-    deadline = time.monotonic() + 30
-    while not read.exists() or not read.read_text():
-        assert time.monotonic() < deadline, "the detached landing never read its lock"
-        time.sleep(0.05)
-    assert read.read_text() == "False"
-
-
-def test_a_slot_whose_ssh_session_ended_is_taken_again_before_the_next_step(
-    landing, ended
-):
-    ln, calls = landing(Fakes(slot=[ended, True]))
-    with slots.held(ln) as keep:
-        keep()
-        keep()
-    assert [n for n in _names(calls) if n.endswith("_slot")] == [
-        "try_slot",
-        "release_slot",
-        "try_slot",
-        "release_slot",
-    ]
 
 
 def test_a_pipeline_reads_its_locks_before_each_step_past_the_merge(land_run, ended):

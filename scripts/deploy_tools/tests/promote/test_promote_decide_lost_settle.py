@@ -12,6 +12,7 @@ import dataclasses
 
 import pytest
 from _promote_fakes import NOW, World, digest_of
+from test_verify_promotion import Clock
 
 from deploy_tools import promote
 from deploy_tools.promote_lib import verify_promotion as vp
@@ -20,20 +21,6 @@ from deploy_tools.promote_lib import verify_promotion as vp
 @pytest.fixture
 def world(tmp_path):
     return World(tmp_path)
-
-
-class Clock:
-    def __init__(self, on_sleep=None) -> None:
-        self.now = 0.0
-        self.on_sleep = on_sleep
-
-    def __call__(self) -> float:
-        return self.now
-
-    def sleep(self, seconds: float) -> None:
-        self.now += seconds
-        if self.on_sleep:
-            self.on_sleep(self.now)
 
 
 def _reads(world, clock: Clock) -> promote.Reads:

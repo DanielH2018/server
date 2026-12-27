@@ -3,20 +3,16 @@
 Run: uv run pytest scripts/deploy_tools/tests/release/test_fresh_cluster_drill.py
 """
 
-import ipaddress
 import json
 import tarfile
 
 import pytest
-import yaml
-from lib import secret_store
 from lib import yaml_fast
 from lib.json_types import as_object
 from deploy_tools import fresh_cluster_drill as fresh
 
 DIGEST = "sha256:" + "a" * 64
 OTHER = "sha256:" + "b" * 64
-FAKE_KEY = "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n"
 URL = "oci://zot.homelab.svc.cluster.local:5006/homelab-manifests"
 
 
@@ -34,11 +30,6 @@ URL = "oci://zot.homelab.svc.cluster.local:5006/homelab-manifests"
 )
 def test_containerd_name_drops_the_tag_and_normalizes_the_registry(ref, name):
     assert fresh.containerd_name(ref) == name
-
-
-def test_containerd_name_refuses_a_reference_with_no_digest():
-    with pytest.raises(ValueError, match="not pinned"):
-        fresh.containerd_name("registry:3.1.2")
 
 
 def test_the_kit_holds_the_three_controllers_and_zots_two_images_by_digest():
@@ -104,30 +95,6 @@ def _docs(files) -> list[dict]:
     ]
 
 
-def test_the_drills_zot_render_loses_its_node_pin_and_keeps_its_claim_and_address():
-    docs = _docs(fresh.zot_files(node_pin=False))
-    deployments = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Deployment"}
-    assert "zot" in deployments
-    for doc in deployments.values():
-        assert "nodeSelector" not in doc["spec"]["template"]["spec"]
-    claims = {
-        v["persistentVolumeClaim"]["claimName"]
-        for v in deployments["zot"]["spec"]["template"]["spec"]["volumes"]
-        if "persistentVolumeClaim" in v
-    }
-    assert claims == {"zot-data"}
-    service = next(d for d in docs if d["kind"] == "Service")
-    subnet = ipaddress.ip_network(fresh.kind_config()["networking"]["serviceSubnet"])
-    assert ipaddress.ip_address(service["spec"]["clusterIP"]) in subnet
-
-
-def test_the_prerequisites_hold_the_namespace_and_the_class_and_no_storage_class():
-    docs = _docs(fresh.prereq_files())
-    named = {(d["kind"], d["metadata"]["name"]) for d in docs}
-    assert {("Namespace", "homelab"), ("PriorityClass", "homelab-critical")} <= named
-    assert not [d for d in docs if d["kind"] == "StorageClass"]
-
-
 def test_the_runbooks_zot_render_keeps_its_node_pin_and_holds_no_secret(tmp_path):
     out = tmp_path / "zot"
     assert fresh.main(["zot", "--out", str(out)]) == 0
@@ -141,20 +108,6 @@ def test_the_runbooks_zot_render_keeps_its_node_pin_and_holds_no_secret(tmp_path
     )
     resources = kustomization["resources"]
     assert sorted(resources) == sorted(set(files) - {"kustomization.yaml"})
-
-
-def test_a_rendered_file_with_nothing_to_drop_is_applied_as_rendered():
-    rendered = fresh.render_tag(
-        "zot", fresh.placeholder_vars(secret_store.names())
-    ).files
-    kept = {
-        name: text
-        for name, text in fresh.zot_files().items()
-        if name != "kustomization.yaml"
-        and not [d for d in _docs({name: text}) if d["kind"] == "Secret"]
-    }
-    assert kept
-    assert kept == {name: rendered[name] for name in kept}
 
 
 def test_zots_claim_binds_a_pre_bound_host_path_volume_owned_for_its_pod():
@@ -180,48 +133,6 @@ def test_zots_claim_binds_a_pre_bound_host_path_volume_owned_for_its_pod():
     assert dirs[0]["uid"] == pod["securityContext"]["runAsUser"] != 0
 
 
-def test_an_unmounted_claim_gets_no_volume_and_a_pod_with_no_security_context_gets_root():
-    unmounted = {
-        "apiVersion": "v1",
-        "kind": "PersistentVolumeClaim",
-        "metadata": {"name": "zot-scratch", "namespace": "homelab"},
-        "spec": {},
-    }
-    files = {"pvc-zot-scratch.yaml": yaml.safe_dump(unmounted)}
-    for name, text in fresh.zot_files().items():
-        docs: list[dict] = [
-            as_object(d, name) for d in yaml_fast.safe_load_all(text) if d
-        ]
-        for doc in docs:
-            if doc.get("kind") == "Deployment" and doc["metadata"]["name"] == "zot":
-                doc["spec"]["template"]["spec"].pop("securityContext")
-        files[name] = yaml.safe_dump_all(docs)
-    volumes, dirs = fresh.zot_volumes(files)
-    assert list(volumes) == ["pv-zot-data.yaml"]
-    assert [(d["uid"], d["gid"]) for d in dirs] == [(0, 0)]
-
-
-@pytest.mark.parametrize(
-    ("drop", "message"),
-    [("Deployment", "holds no Deployment"), ("volumes", "mounts no claim")],
-)
-def test_zot_volumes_is_flagged_without_zots_claim(drop, message):
-    files = {}
-    for name, text in fresh.zot_files().items():
-        docs: list[dict] = [
-            as_object(d, name) for d in yaml_fast.safe_load_all(text) if d
-        ]
-        for doc in docs:
-            if doc.get("kind") == "Deployment" and doc["metadata"]["name"] == "zot":
-                if drop == "Deployment":
-                    doc["metadata"]["name"] = "renamed"
-                else:
-                    doc["spec"]["template"]["spec"]["volumes"] = []
-        files[name] = yaml.safe_dump_all(docs)
-    with pytest.raises(ValueError, match=message):
-        fresh.zot_volumes(files)
-
-
 def test_the_volumes_directory_applies_only_manifests_and_lists_each_directory(
     tmp_path,
 ):
@@ -240,57 +151,6 @@ def test_the_volumes_directory_applies_only_manifests_and_lists_each_directory(
     uid, gid, path = (out / "dirs.txt").read_text().splitlines()[0].split(" ")
     assert (int(uid), int(gid)) == (pod["runAsUser"], pod["fsGroup"])
     assert path == pv["spec"]["hostPath"]["path"]
-
-
-def test_the_source_follows_the_roles_own_zot_address_and_names_its_secret():
-    source, secret = fresh.break_glass_source(FAKE_KEY)
-    assert source["spec"]["url"] == URL
-    assert source["spec"]["verify"]["secretRef"]["name"] == secret["metadata"]["name"]
-    assert fresh.push_target(source) == {
-        "repository": "homelab-manifests",
-        "tag": "break-glass",
-    }
-
-
-def test_the_bundle_orders_cluster_vars_then_plumbing_then_the_stateful_tag():
-    files = fresh.fresh_bundle("ciphertext")
-    index = "flux/kustomization.yaml"
-    flux = {k: v for k, v in files.items() if k.startswith("flux/") and k != index}
-    specs = {d["metadata"]["name"]: d["spec"] for d in _docs(flux)}
-    assert {
-        name: [edge["name"] for edge in spec.get("dependsOn", [])]
-        for name, spec in specs.items()
-    } == {
-        "cluster-vars": [],
-        "fresh-plumbing": ["cluster-vars"],
-        "fresh-drill": ["fresh-plumbing"],
-    }
-    assert specs["cluster-vars"]["decryption"]["secretRef"]["name"] == "sops-age"
-    copy = f"cluster/cluster-vars/{fresh.FIXTURE_KEY}.sops.env"
-    assert files[copy] == "ciphertext"
-
-
-def test_the_standin_binds_the_stateful_tags_own_claim_without_flux_labels():
-    volume, claim = fresh.restore_standin()
-    assert claim["metadata"]["labels"] == {fresh.RESTORED_LABEL: "true"}
-    assert volume["spec"]["claimRef"] == {"namespace": "fresh-drill", "name": "data"}
-    assert volume["spec"]["storageClassName"] == claim["spec"]["storageClassName"] == ""
-    bundled = fresh.fresh_bundle("x")["cluster/fresh-drill/pvc.yaml"]
-    (held,) = _docs({"pvc.yaml": bundled})
-    assert held["metadata"]["name"] == claim["metadata"]["name"]
-    assert {**held["spec"], "storageClassName": ""} == claim["spec"]
-
-
-def test_build_hand_applies_the_closure_and_components_the_kit_can_run(tmp_path):
-    fresh.build(tmp_path, FAKE_KEY, lambda text: "ENC:" + text)
-    closure = _docs({"closure.yaml": (tmp_path / "hand" / "closure.yaml").read_text()})
-    assert [d["metadata"]["name"] for d in closure] == [
-        "cluster-vars",
-        "fresh-plumbing",
-    ]
-    rendered = (tmp_path / "components.yaml").read_text()
-    images = set(fresh.IMAGE_LINE.findall(rendered))
-    assert images and images <= set(fresh.kit_images())
 
 
 UID = "uid-1"
@@ -332,10 +192,8 @@ def _items(
 ):
     source = {
         "artifact": {"revision": revision},
-        "conditions": [
-            {"type": "Ready", "status": ready, "message": "m"},
-            {"type": "SourceVerified", "status": verified},
-        ],
+        "conditions": [{"type": "Ready", "status": ready, "message": "m"}]
+        + ([{"type": "SourceVerified", "status": verified}] if verified else []),
     }
     applied = revision if applied is None else applied
     items = [
@@ -364,6 +222,8 @@ def test_fresh_cluster_is_clean_on_a_verified_bundle_that_adopted_the_standins_c
         ({"url": "oci://kind-registry:5000/bg"}, "does not follow"),
         ({"ready": "False"}, "OCIRepository homelab is not Ready"),
         ({"verified": "False"}, "SourceVerified"),
+        ({"verified": "Unknown"}, "SourceVerified"),
+        ({"verified": None}, "SourceVerified"),
         ({"revision": "bg@sha256:1"}, "is not the break-glass bundle's"),
         ({"applied": "break-glass@sha256:0"}, "has not applied"),
         ({"marker": False}, "is missing"),

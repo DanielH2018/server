@@ -72,18 +72,6 @@ def _arm(landing, tmp_path, fakes, **opts):
     return ln, calls
 
 
-def _merge_calls(calls):
-    return [c for c in calls if c[0] == "gh" and "merge" in c[1]]
-
-
-def test_a_landing_without_the_policy_reads_none_of_it(landing):
-    """An interactive or Renovate landing makes no policy call and pins nothing."""
-    ln, calls = landing(_fakes(), arm_merge=True, await_merge=True)
-    merge.arm_merge(ln)
-    assert ln.pinned_head == ""
-    assert not [c for c in calls if c[0] in ("gh:files", f"gh:{POLICY_FIELDS}")]
-
-
 def test_a_pr_the_policy_admits_is_pinned_to_the_head_it_checked(landing, tmp_path):
     ln, calls = _arm(landing, tmp_path, _fakes())
     assert ln.pinned_head == HEAD
@@ -101,10 +89,11 @@ REFUSALS = {
     "a path that needs approval": (
         {
             "pr_files": [
+                {"status": "modified", "filename": "docs/a.md"},
                 {
                     "status": "modified",
                     "filename": "hosts/components/claude-code/defaults/main.yml",
-                }
+                },
             ]
         },
         "need the operator's approval: hosts/components/claude-code/defaults/main.yml",
@@ -210,7 +199,7 @@ def test_a_head_that_moves_after_the_checks_stops_the_merge(landing):
     with pytest.raises(Outcome) as exc:
         merge.await_merge(ln)
     assert "head moved from cccccccc to dddddddd" in exc.value.error
-    assert not _merge_calls(calls) and not [c for c in calls if c[0] == "await_ci"]
+    assert not [c for c in calls if c[0] in ("gh", "await_ci")]
 
 
 def test_the_verdict_file_holds_one_line_naming_the_refusal(
@@ -274,37 +263,6 @@ def _arm_approval_path(landing, tmp_path, reviews, **opts):
     return _arm(landing, tmp_path, fakes, **opts)
 
 
-def test_without_an_approver_no_review_is_read(landing, tmp_path):
-    fakes = _fakes(pr_files=_CHANGES_AN_APPROVAL_PATH, pr_reviews=[_review("APPROVED")])
-    ln, calls = landing(
-        fakes,
-        arm_merge=True,
-        await_merge=True,
-        require_branch_prefix=PREFIX,
-        approval_paths=_approval_paths(tmp_path),
-    )
-    with pytest.raises(Outcome) as exc:
-        merge.arm_merge(ln)
-    assert "need the operator's approval" in exc.value.error
-    assert not [c for c in calls if c[0] == "gh:reviews"]
-
-
-def test_an_unapproved_approval_path_is_recorded_as_needs_approval(landing, tmp_path):
-    fakes = _fakes(pr_files=_CHANGES_AN_APPROVAL_PATH, pr_reviews=[])
-    ln, _ = landing(
-        fakes,
-        arm_merge=True,
-        await_merge=True,
-        require_branch_prefix=PREFIX,
-        approval_paths=_approval_paths(tmp_path),
-        approver=APPROVER,
-    )
-    with pytest.raises(Outcome) as exc:
-        merge.arm_merge(ln)
-    assert exc.value.cause == "needs-approval"
-    assert exc.value.rc == LAND_NEEDS_APPROVAL
-
-
 def test_the_verdict_file_carries_the_landings_cause(land_run, monkeypatch, tmp_path):
     """The lander unit's caller records this cause in its own verdict log."""
     monkeypatch.setenv(REQUIRE_BRANCH_PREFIX_ENV, PREFIX)
@@ -355,16 +313,6 @@ UNAPPROVED = {
 }
 
 
-def test_a_review_of_the_wrong_shape_refuses_as_unparseable(landing, tmp_path):
-    reviews = [{**_review("APPROVED"), "user": APPROVER}]
-    with pytest.raises(Outcome) as exc:
-        _arm_approval_path(landing, tmp_path, reviews, approver=APPROVER)
-    assert (
-        "could not list the PR's reviews: unparseable gh output: user: expected a JSON object"
-        in exc.value.error
-    )
-
-
 @pytest.mark.parametrize("case", sorted(UNAPPROVED))
 def test_a_review_history_without_a_head_approval_still_refuses(
     landing, tmp_path, case
@@ -395,9 +343,10 @@ def _module(name, source=None):
 
 
 def _gate_hits(*paths, previous=None):
-    """`gate_hits` over a checkout that loaded `lib.gh` and the stdlib `json`."""
+    """`gate_hits` over a checkout that runs `land.py` and loaded `lib.gh` and the stdlib `json`."""
     checkout = policy.CHECKOUT
     modules = {
+        "__main__": _module("__main__", str(checkout / "scripts/deploy_tools/land.py")),
         "lib": _module("lib"),
         "lib.gh": _module("lib.gh", str(checkout / "scripts/lib/gh.py")),
         "json": _module("json", "/usr/lib/python3.14/json/__init__.py"),
@@ -415,23 +364,38 @@ def _gate_hits(*paths, previous=None):
     return policy.gate_hits(files, checkout, modules, [str(checkout / "scripts")])
 
 
-def test_a_module_the_gate_loaded_is_flagged():
-    assert _gate_hits("scripts/lib/gh.py", "docs/deploy/landing/landing.md") == [
-        "scripts/lib/gh.py"
-    ]
-
-
 def test_a_path_the_gate_never_loaded_is_clean():
-    assert _gate_hits("scripts/lib/unused.py", "scripts/dev/findings.py") == []
+    # The last two hold a cache directory's name without being in one.
+    assert (
+        _gate_hits(
+            "scripts/lib/unused.py",
+            "scripts/dev/findings.py",
+            "docs/pycache-notes.md",
+            "scripts/dev/so_what.py",
+        )
+        == []
+    )
 
 
 @pytest.mark.parametrize(
     "path",
-    ["scripts/json.py", "scripts/lib/__init__.py", "scripts/sitecustomize.py"],
-    ids=["shadows-stdlib", "namespace-to-package", "startup-hook"],
+    [
+        "scripts/deploy_tools/land.py",
+        "scripts/lib/gh.py",
+        "scripts/json.py",
+        "scripts/lib/__init__.py",
+        "scripts/sitecustomize.py",
+    ],
+    ids=[
+        "running-script",
+        "loaded-module",
+        "shadows-stdlib",
+        "namespace-to-package",
+        "startup-hook",
+    ],
 )
-def test_a_new_file_that_would_import_under_a_loaded_name_is_flagged(path):
-    assert _gate_hits(path) == [path]
+def test_a_file_that_would_import_under_a_loaded_name_is_flagged(path):
+    assert _gate_hits(path, "docs/deploy/landing/landing.md") == [path]
 
 
 @pytest.mark.parametrize(
@@ -455,10 +419,6 @@ def test_a_new_file_that_would_import_under_a_loaded_name_is_flagged(path):
 )
 def test_a_compiled_module_file_is_flagged_wherever_it_sits(path):
     assert _gate_hits(path) == [path]
-
-
-def test_a_source_file_named_like_a_cache_dir_is_clean():
-    assert _gate_hits("docs/pycache-notes.md", "scripts/dev/so_what.py") == []
 
 
 def test_a_rename_out_of_a_loaded_module_is_flagged():

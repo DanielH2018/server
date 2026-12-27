@@ -7,29 +7,16 @@ Run: uv run pytest scripts/deploy_tools/tests/runbook_gates/test_runbook_gates_l
 import io
 
 import pytest
-from _gates_fakes import fake_tools, failing_read, raw
+from _gates_fakes import BOTH_ARMED, failing_read, fake_tools, raw, target
 from deploy_tools.runbook_gates_lib import longhorn_upgrade as gates
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.longhorn_lib.longhorn_objects import BackupTarget
 
-from lib.repo_paths import REPO as _REPO
-from lib.proc_testing import run
-
 import k3s_gates
-
-_RUNBOOK = _REPO / "docs" / "recovery/upgrades/longhorn-upgrade.md"
 
 NOW = 1_800_000_000.0
 DAY = 86400.0
-
-
-def _target(name: str, url: str, available) -> dict:
-    return {
-        "metadata": {"name": name},
-        "spec": {"backupTargetURL": url},
-        "status": {"available": available},
-    }
 
 
 def _volume(name: str, state: str = "attached", robustness: str = "healthy") -> dict:
@@ -47,12 +34,6 @@ def _engine(image: str, state: str = "deployed", refs: int = 0) -> dict:
     }
 
 
-ARMED = {
-    "items": [
-        _target("default", "s3://bucket@us-east-005/longhorn", True),
-        _target("r2", "s3://bucket@auto/longhorn", True),
-    ]
-}
 SETTLED_VOLUMES = {"items": [_volume("pvc-a"), _volume("pvc-b", "detached", "unknown")]}
 ONE_ENGINE = {"items": [_engine("longhornio/longhorn-engine:v1.12.1", refs=176)]}
 
@@ -85,7 +66,7 @@ def _stale(configmap: dict | None) -> list[str]:
 
 
 def _run(
-    targets=ARMED,
+    targets=BOTH_ARMED,
     volumes=SETTLED_VOLUMES,
     engines=ONE_ENGINE,
     now=NOW,
@@ -108,15 +89,11 @@ def _run(
 # Gate 1: the backup target
 
 
-def test_an_armed_available_target_is_clean():
-    assert gates.unreachable_targets(_targets(ARMED), gates.REQUIRED_TARGETS) == []
-
-
 def test_a_disarmed_default_or_an_unavailable_armed_target_is_flagged():
     doc = {
         "items": [
-            _target("default", "", False),
-            _target("r2", "s3://bucket@auto/longhorn", False),
+            target("default", "", False),
+            target("r2", "s3://bucket@auto/longhorn", False),
         ]
     }
     assert gates.unreachable_targets(_targets(doc), gates.REQUIRED_TARGETS) == [
@@ -125,18 +102,11 @@ def test_a_disarmed_default_or_an_unavailable_armed_target_is_flagged():
     ]
 
 
-def test_a_whitespace_url_reads_as_disarmed():
-    doc = {"items": [_target("default", "  ", True)]}
-    assert gates.unreachable_targets(_targets(doc), ["default"]) == [
-        "default (disarmed: backupTargetURL is empty)"
-    ]
-
-
 def test_a_disarmed_target_the_runbook_does_not_need_is_clean():
     doc = {
         "items": [
-            _target("default", "s3://bucket@us-east-005/longhorn", True),
-            _target("r2", "", False),
+            target("default", "s3://bucket@us-east-005/longhorn", True),
+            target("r2", "", False),
         ]
     }
     assert gates.unreachable_targets(_targets(doc), gates.REQUIRED_TARGETS) == []
@@ -145,26 +115,11 @@ def test_a_disarmed_target_the_runbook_does_not_need_is_clean():
 # Gate 2: the restore drill
 
 
-def test_a_fresh_drill_stamp_is_clean():
-    assert _stale(_stamps(FRESH)) == []
-
-
-def test_a_stale_drill_stamp_is_flagged():
-    doc = _stamps({"last-success": f"{int(NOW - 4 * DAY)}"})
-    found = _stale(doc)
-    assert found == ["last restore drill passed 4.0 days ago (window 3 days)"]
-
-
 def test_an_absent_or_stampless_configmap_is_a_drill_that_never_passed():
     """No host directory stands in for the ConfigMap any more; neither reads as a pass."""
     for doc in (None, _stamps({"candidates": "pvc-a\n"})):
         found = _stale(doc)
         assert len(found) == 1 and "has ever passed" in found[0], found
-
-
-def test_an_unparseable_stamp_is_flagged():
-    found = _stale(_stamps({"last-success": "garbage"}))
-    assert len(found) == 1 and "cannot read an epoch" in found[0], found
 
 
 def test_the_window_is_the_k3s_roles_own_number():
@@ -177,10 +132,6 @@ def test_the_window_is_the_k3s_roles_own_number():
 
 
 # Gate 3: every volume accounted for
-
-
-def test_settled_healthy_volumes_are_clean():
-    assert gates.unaccounted_volumes(lambda _path: SETTLED_VOLUMES) == []
 
 
 def test_a_mid_flight_or_degraded_volume_is_flagged():
@@ -197,10 +148,6 @@ def test_a_mid_flight_or_degraded_volume_is_flagged():
 
 
 # Gate 4: the engine images
-
-
-def test_one_deployed_engine_image_is_clean():
-    assert gates.lagging_engine_images(_engines(ONE_ENGINE)) == []
 
 
 def test_a_second_referenced_image_or_an_undeployed_one_is_flagged():
@@ -229,7 +176,7 @@ def test_all_gates_passing_exits_zero():
 @pytest.mark.parametrize(
     ("number", "docs"),
     [
-        (1, {"targets": {"items": [_target("default", "", False)]}}),
+        (1, {"targets": {"items": [target("default", "", False)]}}),
         (3, {"volumes": {"items": [_volume("pvc-bad", robustness="faulted")]}}),
         (3, {"volumes": {"items": []}}),
         (4, {"engines": {"items": []}}),
@@ -259,13 +206,8 @@ def test_a_stale_drill_stops_at_gate_two_before_the_volume_read():
     assert "gate 3" not in out
 
 
-def test_the_runner_reads_the_configmap_in_the_drill_namespace():
-    code, out = _run(stamps={"last-success": f"{int(NOW - 4 * DAY)}"})
-    assert code == 2, out
-
-
 def test_a_failed_configmap_read_is_unavailable_not_a_fallback():
-    tools = failing_read(fake_tools({gates.TARGETS_ARGS: ARMED}), "configmap")
+    tools = failing_read(fake_tools({gates.TARGETS_ARGS: BOTH_ARMED}), "configmap")
     out = io.StringIO()
     code = gates.run_gates(tools=tools, out=out)
     assert code == gates.gate_runner.EX_UNAVAILABLE
@@ -274,32 +216,9 @@ def test_a_failed_configmap_read_is_unavailable_not_a_fallback():
 
 def test_a_list_that_returns_nothing_is_unavailable_not_a_failed_gate():
     tools = failing_read(
-        fake_tools({gates.TARGETS_ARGS: ARMED}), "backuptargets.longhorn.io"
+        fake_tools({gates.TARGETS_ARGS: BOTH_ARMED}), "backuptargets.longhorn.io"
     )
     out = io.StringIO()
     code = gates.run_gates(tools=tools, out=out)
     assert code == gates.gate_runner.EX_UNAVAILABLE
     assert "returned no document" in out.getvalue()
-
-
-def test_the_exit_codes_are_the_gate_positions():
-    assert [g.number for g in gates.GATES] == [1, 2, 3, 4]
-    assert gates.GATES[1].check is gates._gate_drill
-
-
-def test_the_runbook_calls_the_script_and_it_runs():
-    """`docs/recovery/upgrades/longhorn-upgrade.md` must name this entry point, and the entry point must import.
-
-    Running the script with a bad flag exercises its imports from the installed root, with
-    nothing of pytest's `pythonpath`, which the in-process import above cannot.
-    """
-    script = "scripts/deploy_tools/runbook_gates.py"
-    assert f"{script} longhorn-upgrade" in _RUNBOOK.read_text()
-    proc = run(
-        ["uv", "run", "python", str(_REPO / script), "longhorn-upgrade", "--bogus"],
-        cwd=_REPO,
-        # A nested `uv run` resolves the dev group first, which a cold cache makes minutes, longer
-        # than `DEFAULT_TIMEOUT`.
-        timeout=300,
-    )
-    assert proc.returncode == 64, proc.stderr

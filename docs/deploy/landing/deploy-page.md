@@ -89,7 +89,7 @@ title and the master CI read below.
   `LABELS` holds a label for every member of
   `scripts/deploy_tools/land_lib/core/landing_state.py:State`
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_every_landing_state_has_a_label_is_clean`), and a state it does not know reads
-  by its raw name (`scripts/deploy_tools/tests/land/test_land_status.py::test_a_state_this_code_does_not_know_reads_by_its_raw_name_is_flagged`).
+  by its raw name.
   A record that names its verdict, or that is older than a day, is not shown, and a PR landed
   by two users shows the newer record
   (`scripts/deploy_tools/tests/land/test_land_status.py::test_the_newest_record_of_a_pr_wins_and_a_verdict_leaves_the_queue_is_flagged`).

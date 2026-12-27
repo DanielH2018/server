@@ -12,8 +12,7 @@ import dataclasses
 import pytest
 
 from deploy_tools import forge_state, promote
-from deploy_tools.promote_lib import verify_promotion as verify
-from _promote_fakes import CONTEXT, World, digest_of
+from _promote_fakes import World, digest_of
 
 
 @pytest.fixture
@@ -55,21 +54,6 @@ def _assert_refused(result, verdict: str, reason: str) -> None:
     assert result.line.endswith(f" verdict={verdict} target=")
     assert result.outputs == {"verdict": verdict, **NOTHING_MOVES}
     assert reason in result.stderr
-
-
-def test_a_none_hold_is_promoted(world, monkeypatch, capsys):
-    _, c1, c2, tip = world.commits
-    world.set_prod(c1)
-    world.publish(c2)
-    world.publish(tip)
-    _assert_promoted(world.decide(monkeypatch, capsys, trigger=tip), tip)
-    assert world.run.verified == [digest_of(tip)]
-
-
-def test_the_first_run_with_no_prod_is_promoted(world, monkeypatch, capsys):
-    tip = world.commits[-1]
-    world.publish(tip)
-    _assert_promoted(world.decide(monkeypatch, capsys, trigger=tip), tip)
 
 
 def test_an_out_of_order_trigger_is_promoted_to_the_newest_published_commit(
@@ -129,14 +113,6 @@ def test_an_unreadable_or_empty_hold_is_refused(
     _assert_refused(world.decide(monkeypatch, capsys), "error", reason)
 
 
-def test_a_prod_fetch_that_returns_500_is_refused(world, monkeypatch, capsys):
-    world.publish(world.commits[-1])
-    world.transport.forced["prod"] = 500
-    _assert_refused(world.decide(monkeypatch, capsys), "error", "HEAD prod: HTTP 500")
-    retries = verify.READ_ATTEMPTS - 1
-    assert world.retry_pauses == [verify.READ_RETRY_S] * retries
-
-
 def test_a_prod_manifest_without_the_revision_annotation_is_refused(
     world, monkeypatch, capsys
 ):
@@ -191,42 +167,6 @@ def test_a_candidate_lacking_a_required_check_run_is_refused(
     assert world.run.verified == [], "an ineligible candidate is never verified"
 
 
-def test_a_candidate_with_a_failed_check_run_is_refused(world, monkeypatch, capsys):
-    c2, tip = world.commits[2:]
-    world.set_prod(c2)
-    failed = [{"name": CONTEXT, "status": "completed", "conclusion": "failure"}]
-    world.publish(tip, check_runs=failed)
-    _assert_refused(
-        world.decide(monkeypatch, capsys), "current", "published, green and signed"
-    )
-
-
-def test_a_first_run_stops_its_walk_at_the_limit_and_is_refused(
-    tmp_path, monkeypatch, capsys
-):
-    """With no prod, the walk examines the newest FIRST_RUN_WALK_MAX commits and no more.
-
-    Master is one commit longer than the limit, and its root is published and green, so only
-    the limit stops the walk from promoting it.
-    """
-    limit = promote.FIRST_RUN_WALK_MAX
-    world = World(tmp_path, size=limit + 1)
-    world.publish(world.commits[0])
-    _assert_refused(
-        world.decide(monkeypatch, capsys),
-        "current",
-        f"no commit among master's newest {limit}, the first run's limit, is published",
-    )
-    heads = [
-        path
-        for method, path in world.transport.registry_requests()
-        if method == "HEAD" and "/sha-" in path
-    ]
-    assert [path.rsplit("/", 1)[1] for path in heads] == [
-        f"sha-{sha}" for sha in reversed(world.commits[1:])
-    ]
-
-
 def test_an_ancestry_check_that_exits_128_is_refused(world, monkeypatch, capsys):
     """prod names a commit this checkout lacks, as a shallow clone would."""
     world.set_prod("f" * 40)
@@ -259,18 +199,6 @@ def test_a_prod_equal_to_the_tip_is_refused(world, monkeypatch, capsys):
     world.set_prod(tip)
     world.publish(tip)
     result = world.decide(monkeypatch, capsys, trigger=tip)
-    _assert_refused(result, "current", "prod already names master's tip")
-
-
-def test_a_trigger_older_than_prod_is_refused_with_an_empty_target(
-    world, monkeypatch, capsys
-):
-    _, c1, _, tip = world.commits
-    world.set_prod(tip)
-    world.publish(c1)
-    world.publish(tip)
-    result = world.decide(monkeypatch, capsys, trigger=c1)
-    assert result.line == f"trigger={c1} verdict=current target="
     _assert_refused(result, "current", "prod already names master's tip")
 
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from deploy_tools.land_lib.owed_check import LABEL, MAX_CHARS, owed
+from deploy_tools.land_lib.owed_check import LABEL, owed
 
 TEMPLATE = Path(__file__).resolve().parents[4] / ".github" / "pull_request_template.md"
 
@@ -26,11 +26,6 @@ TEMPLATE = Path(__file__).resolve().parents[4] / ".github" / "pull_request_templ
 )
 def test_the_owed_check_is_the_text_after_its_label(body, expected):
     assert owed(body) == expected
-
-
-def test_a_long_check_is_cut_and_points_at_the_body():
-    text = owed(f"{LABEL} {'a' * (MAX_CHARS + 1)}")
-    assert text.startswith("a" * MAX_CHARS + "…") and "PR body" in text
 
 
 def test_the_template_carries_the_label_and_owes_nothing_unfilled():

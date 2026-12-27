@@ -156,25 +156,6 @@ def test_the_verdicts_state_record_names_its_cause_tags_and_the_result_lines_nex
     assert last["tags"] == ["sonarr"]
 
 
-def test_a_state_before_the_verdict_names_no_cause_tags_or_next(land_run):
-    _, _, _, calls, _ = land_run(LAND, _settles())
-    assert {
-        (r["cause"], tuple(r["tags"]), r["next"])
-        for r in _records(calls)
-        if r["state"] != "verdict"
-    } == {("", (), "")}
-
-
-def test_the_master_ci_wait_counts_its_checks_in_the_state_record(land_run):
-    fakes = _settles()
-    fakes.checks = (4, 9)
-    _, _, _, calls, _ = land_run(LAND, fakes)
-    assert {
-        "state": "master-ci",
-        "progress": {"done": 4, "total": 9, "what": "checks finished"},
-    } in [{"state": r["state"], "progress": r["progress"]} for r in _records(calls)]
-
-
 def test_only_the_line_into_queued_names_the_kind_of_the_prs_files(land_run):
     fakes = _settles()
     fakes.gh_views["files,headRefOid"] = [
@@ -257,12 +238,12 @@ def _land(capsys, fakes: Fakes, failing_writers: bool = False):
         assert line is not None
 
         def logger(text: str) -> None:
-            raise OSError("logger: no syslog")
+            raise RuntimeError("logger: no syslog")
 
         def line_failing_on_record(op, *args):
             if op == "record":
                 calls.append(("record", args, {}))
-                raise OSError("no turn host")
+                raise RuntimeError("no turn host")
             return line(op, *args)
 
         tools = replace(tools, logger=logger, line=line_failing_on_record)

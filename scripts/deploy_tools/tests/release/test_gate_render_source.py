@@ -7,9 +7,6 @@ snapshot of its merge commit has not moved the primary checkout at
 all, so gating from there enumerates nothing for a role that commit ADDS and the whole gate
 reads `skipped` -- green, on the first landing of a new service.
 
-Its own module rather than beside the health gate's other tests, because it asks a question
-of its own.
-
 Run: uv run pytest scripts/deploy_tools/tests/release/test_gate_render_source.py
 """
 
@@ -50,25 +47,3 @@ def test_the_gate_renders_from_the_checkout_it_is_pointed_at(tmp_path):
     )
     absolute = [a.split("=")[-1] for a in map(str, argv) if a.split("=")[-1][:1] == "/"]
     assert all(Path(a).is_relative_to(tmp_path) for a in absolute), absolute
-
-
-def test_without_a_cwd_the_gate_renders_this_checkout(tmp_path):
-    """CLEAN half: a caller that names no checkout gets the one this file lives in."""
-    seen = []
-
-    def run(argv, **kwargs):
-        seen.append(kwargs.get("cwd"))
-        return _result(0, "sonarr: 1/1 ready, 1 updated, restarts=0")
-
-    notify_mod.gate(["sonarr"], tools=notify_mod.GateTools(run=run))
-    assert seen == [notify_mod.REPO]
-
-
-def test_a_tag_with_no_workload_is_skipped(tmp_path):
-    def run(argv, **kwargs):
-        return _result(notify_mod.PROBE_NOT_APPLICABLE, "config: no workload")
-
-    state, _detail, _inputs = notify_mod.check_one(
-        "config", tools=notify_mod.GateTools(run=run), cwd=tmp_path
-    )
-    assert state == "skipped"

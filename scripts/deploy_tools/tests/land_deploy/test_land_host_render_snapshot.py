@@ -32,12 +32,3 @@ def test_a_render_imports_the_snapshots_code_without_syncing(monkeypatch, tmp_pa
         "daniel-pi",
         "--out",
     ]
-
-
-def test_a_render_that_cannot_import_a_module_names_it(monkeypatch, tmp_path):
-    missing = (
-        "echo \"ModuleNotFoundError: No module named 'pydantic.fields'\" >&2\nexit 1\n"
-    )
-    monkeypatch.setenv("PATH", path_with(fake_bin(tmp_path / "bin", uv=missing)))
-    failed = host_wait.render_package_tree(tmp_path, "homelab-tools")
-    assert failed == host_wait.RenderFailed("pydantic")

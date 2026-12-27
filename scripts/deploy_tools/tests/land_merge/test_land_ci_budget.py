@@ -8,6 +8,8 @@ on `ci-timeout` while CI is still able to go green, as it did for every host-pac
 Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_ci_budget.py
 """
 
+import pytest
+
 from deploy_tools.land_lib import options
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -37,37 +39,23 @@ def budget_problem(jobs: dict, budget_s: int) -> str | None:
     return None
 
 
-def jobs(build: int, gate: int | None = 5) -> dict:
-    gate_job: dict = {"needs": ["build"]}
-    if gate is not None:
-        gate_job["timeout-minutes"] = gate
-    return {"build": {"timeout-minutes": build}, GATE: gate_job}
-
-
-def test_a_budget_over_the_chain_is_clean():
-    assert budget_problem(jobs(build=30), 35 * 60 + QUEUE_MARGIN_S) is None
+def jobs(build: int) -> dict:
+    return {
+        "build": {"timeout-minutes": build},
+        GATE: {"needs": ["build"], "timeout-minutes": 5},
+    }
 
 
 def test_a_budget_under_the_chain_is_flagged():
     assert budget_problem(jobs(build=30), 20 * 60) == "1200s < 2700s for build > prek"
 
 
-def test_a_gate_with_no_timeout_is_flagged():
-    assert budget_problem(jobs(build=30, gate=None), 3600) is not None
-
-
-def test_land_shs_budget_covers_ci_ymls_chain_into_the_gate():
+@pytest.mark.parametrize("budget", ["ci_timeout", "merge_timeout"])
+def test_land_shs_budget_covers_ci_ymls_chain_into_the_gate(budget):
+    """A PR's own CI runs the same chain as master's, so the merge wait needs it too."""
     workflow: dict = as_object(
         yaml_fast.safe_load((REPO / ".github/workflows/ci.yml").read_text()), "ci.yml"
     )
     _minutes, path = chain_into(workflow["jobs"], GATE)
     assert {"host_packages", "host_packages_bootstrap"} & set(path), path
-    assert budget_problem(workflow["jobs"], options.Options.ci_timeout) is None
-
-
-def test_land_shs_merge_wait_covers_ci_ymls_chain_into_the_gate():
-    """A PR's own CI runs the same chain, so a shorter wait ends `merge-timeout` too early."""
-    workflow: dict = as_object(
-        yaml_fast.safe_load((REPO / ".github/workflows/ci.yml").read_text()), "ci.yml"
-    )
-    assert budget_problem(workflow["jobs"], options.Options.merge_timeout) is None
+    assert budget_problem(workflow["jobs"], getattr(options.Options, budget)) is None

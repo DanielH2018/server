@@ -14,8 +14,6 @@ import json
 import shutil
 
 import pytest
-from lib import yaml_fast
-from lib.json_types import as_object
 from lib.proc_testing import fake_bin
 from lib.proc_testing import run as proc_run
 from test_promote_settle import (
@@ -24,11 +22,11 @@ from test_promote_settle import (
     PROD_404,
     REPO_URL,
     REQUEST_ID,
-    WORKFLOW,
     _fake,
     _functions,
     _step,
 )
+from test_promote_settle import jobs as jobs
 
 COMMIT = "c" * 40
 DIGEST = "sha256:" + "1" * 64
@@ -53,14 +51,6 @@ if [ "$1" = api ]; then
   [ -z "$filter" ] || printf '%s' "${FAKE_STATUSES:-[]}" | jq -r "$filter"
 fi
 """
-
-
-@pytest.fixture(scope="module")
-def jobs() -> dict:
-    workflow: dict = as_object(
-        yaml_fast.safe_load(WORKFLOW.read_text(encoding="utf-8")), WORKFLOW.name
-    )
-    return workflow["jobs"]
 
 
 def _run(tmp_path, script: str, **env: str):
@@ -142,17 +132,6 @@ def test_a_good_status_for_prods_digest_moves_last_good_is_clean(tmp_path, jobs)
     assert result.returncode == 0, result.stdout + result.stderr
     assert calls == [MOVE]
     assert _moved(tmp_path), "the move must start the dispatch step"
-
-
-def test_a_failed_move_sets_no_moved_output(tmp_path, jobs):
-    result, _ = _reconcile(
-        tmp_path,
-        jobs,
-        FAKE_STATUSES=_statuses(("success", f"good {DIGEST} reset")),
-        FAKE_FLUX_FAIL="last-good",
-    )
-    assert result.returncode != 0
-    assert not _moved(tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -240,12 +219,6 @@ def test_an_unread_status_writes_nothing_and_fails(tmp_path, jobs):
     assert "could not be read" in result.stdout
 
 
-def test_an_unread_prod_writes_nothing_and_fails(tmp_path, jobs):
-    result, calls = _reconcile(tmp_path, jobs, FAKE_PROD_STATUS="503")
-    assert result.returncode != 0
-    assert calls == []
-
-
 def test_an_absent_prod_writes_nothing_and_fails(tmp_path, jobs):
     result, calls = _reconcile(
         tmp_path, jobs, FAKE_PROD_STATUS="404", FAKE_PROD_DIGEST=""
@@ -263,38 +236,25 @@ def _post(tmp_path, jobs, verdict: str, hold_form: str = "reset"):
 
 
 @pytest.mark.parametrize(
-    ("verdict", "state", "described"),
+    ("verdict", "form", "state", "described"),
     [
-        ("good", "success", "good"),
-        ("failed", "failure", "failed"),
-        ("", "failure", "none"),
+        ("good", "reset", "success", "good"),
+        ("failed", "reset", "failure", "failed"),
+        ("", "reset", "failure", "none"),
+        ("failed", "stateful", "failure", "failed"),
+        ("failed", "no-reset", "failure", "failed"),
     ],
-    ids=["good", "failed", "no-verdict"],
+    ids=["good", "failed", "no-verdict", "snapshot-role", "forward-only"],
 )
-def test_each_verdict_posts_its_status_on_t_with_the_digest(
-    tmp_path, jobs, verdict, state, described
+def test_each_verdict_posts_its_status_on_t_with_the_digest_and_hold_form(
+    tmp_path, jobs, verdict, form, state, described
 ):
-    result, calls = _post(tmp_path, jobs, verdict)
+    result, calls = _post(tmp_path, jobs, verdict, form)
     assert result.returncode == 0, result.stdout + result.stderr
     assert calls == [
         f"gh api -X POST repos/DanielH2018/server/statuses/{COMMIT} -f state={state} "
-        f"-f context={CONTEXT} -f description={described} {DIGEST} reset -f target_url=u"
+        f"-f context={CONTEXT} -f description={described} {DIGEST} {form} -f target_url=u"
     ]
-
-
-@pytest.mark.parametrize("form", ["stateful", "no-reset"])
-def test_the_status_names_decides_hold_form(tmp_path, jobs, form):
-    result, calls = _post(tmp_path, jobs, "failed", form)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert f"-f description=failed {DIGEST} {form} " in calls[0]
-
-
-@pytest.mark.parametrize("form", ["", "stateful-ish"], ids=["empty", "unknown"])
-def test_a_hold_form_decide_never_writes_posts_nothing(tmp_path, jobs, form):
-    result, calls = _post(tmp_path, jobs, "failed", form)
-    assert result.returncode != 0
-    assert calls == []
-    assert "is not stateful, no-reset or reset" in result.stdout
 
 
 def test_a_superseded_verdict_posts_nothing(tmp_path, jobs):

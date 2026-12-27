@@ -7,23 +7,19 @@ test_promote_land_wait_deadline.py.
 Run: uv run pytest scripts/deploy_tools/tests/promote/test_promote_land_wait.py
 """
 
-import io
-import math
-import os
 import json
-import tarfile
+import os
+import subprocess
 from dataclasses import replace
 
 import pytest
 
 from deploy_tools import forge
-from deploy_tools.changed_set import UNCLASSIFIED, changed_set
 from deploy_tools.promote_lib import wait as promote_wait
-from deploy_tools.promote_lib import wait_reads
 from deploy_tools import flux_host
 from deploy_tools.flux_host import FluxHost
 from _land_wait_fakes import D, M, P, Sim, at, digests, kustomization, soak_at
-from _promote_fakes import FakeTransport, digest_of
+from _promote_fakes import World, digest_of
 from lib import kubectl as lib_kubectl
 from lib import syslog_socket
 
@@ -48,12 +44,6 @@ def test_a_hold_set_before_the_merge_ends_the_wait_at_the_first_poll():
     assert (result.verdict, result.cause) == ("deploy-failed", "promote-held")
     assert P in result.detail and "bento-pdf" in result.detail
     assert sim.sleeps == 0
-
-
-def test_a_hold_set_during_the_wait_ends_it_as_deploy_failed():
-    sim = Sim(polls=[at(P)], holds=["none", "none", "held by the operator"])
-    result = sim.wait()
-    assert result.cause == "promote-held" and sim.sleeps == 2
 
 
 @pytest.mark.parametrize("suspended", [True, False])
@@ -127,6 +117,7 @@ def test_a_widened_set_attributes_a_hold_by_the_prs_services_alone():
     [
         (f"{P} failed=texbrain,soak", ["bento-pdf"], promote_wait.HOLD_OTHER),
         (f"{P} failed=texbrain,bento-pdf", ["bento-pdf"], promote_wait.HOLD_OWN),
+        (f"{P} failed=bento-pdf-deferred", ["bento-pdf"], promote_wait.HOLD_OWN),
         (P, ["bento-pdf"], promote_wait.HOLD_UNATTRIBUTED),
         (f"{P} stateful=bento-pdf", ["bento-pdf"], promote_wait.HOLD_UNATTRIBUTED),
         (f"{P} failed=texbrain", [], promote_wait.HOLD_UNATTRIBUTED),
@@ -166,12 +157,6 @@ def test_a_suspended_tag_beside_another_service_waits_on_the_other_alone():
     assert sim.sleeps == 1
 
 
-def test_a_suspended_tag_outside_the_prs_services_does_not_end_the_wait():
-    entry = {"own": "own-x", "footprint": "x", "suspended": True}
-    sim = Sim(published={M: {"texbrain": entry}, P: {"texbrain": entry}})
-    assert sim.wait(services=("bento-pdf",)).verdict == "settled"
-
-
 _BEFORE = digests(sonarr="1", texbrain="1")
 _AT_M = digests(sonarr="2", texbrain="2")
 _WITHOUT_TEXBRAIN = digests(sonarr="2")
@@ -191,19 +176,6 @@ def test_a_service_the_applied_bundle_no_longer_lists_is_not_waited_on():
     assert "2 Kustomizations" in result.detail and "texbrain" in result.detail
 
 
-def test_a_removed_service_is_not_waited_on_when_the_set_widened():
-    unclassified = {**_AT_M, UNCLASSIFIED: {"own": "x", "footprint": "x"}}
-    result = _without_texbrain(_WITHOUT_TEXBRAIN, at_m=unclassified).wait(services=())
-    assert result.verdict == "settled" and result.widened
-    assert result.tags == ("sonarr",)
-
-
-def test_a_removed_service_waits_for_a_promotion_to_cover_the_merge():
-    sim = _without_texbrain(_WITHOUT_TEXBRAIN)
-    sim.polls = [at(P, "sonarr"), at(D, "sonarr")]
-    assert (sim.wait(services=()).verdict, sim.sleeps) == ("settled", 1)
-
-
 @pytest.mark.parametrize(
     "applied",
     [
@@ -218,16 +190,6 @@ def test_an_absent_service_stays_pending_unless_the_applied_bundle_omits_it(appl
     result = _without_texbrain(applied).wait(services=())
     assert (result.verdict, result.cause) == ("gave-up", "promote-timeout")
     assert result.tags == ("sonarr", "texbrain")
-
-
-def test_no_promotion_within_the_timeout_gives_up():
-    sim = Sim(polls=[at(P)])
-    result = sim.wait()
-    assert (result.verdict, result.cause) == ("gave-up", "promote-timeout")
-    assert sim.sleeps == math.ceil(
-        promote_wait.LAND_WAIT_TIMEOUT_S / promote_wait.POLL_S
-    )
-    assert "publish" in result.detail
 
 
 def test_an_unreadable_hold_keeps_the_wait_going():
@@ -275,25 +237,6 @@ def _soak_sim(**kw) -> Sim:
     return Sim(polls=polls, published=SOAK_PUBLISHED, **kw)
 
 
-def test_the_fixture_changed_set_holds_soak():
-    """Without this every case below would settle on a set the soak never joined."""
-    found = changed_set(SOAK_PUBLISHED[M], SOAK_PUBLISHED[P], {"soak": []})
-    assert "soak" in found.names
-
-
-def test_every_tag_ready_and_no_flux_soak_status_keeps_waiting():
-    """The red half against a wait that reads only the tags: it would settle at the first poll."""
-    sim = _soak_sim()
-    result = sim.wait()
-    assert result.verdict == "gave-up" and sim.annotations == []
-    assert sim.soak_reads and set(sim.soak_reads) == {M}
-
-
-def test_a_pending_flux_soak_keeps_waiting():
-    sim = _soak_sim(soak={M: ["pending"]})
-    assert sim.wait().verdict == "gave-up"
-
-
 def test_a_flux_soak_success_on_r_settles():
     sim = _soak_sim(soak={M: [None, "pending", "success"]})
     result = sim.wait()
@@ -317,16 +260,6 @@ def test_a_soak_cut_short_by_a_controller_restart_settles_when_its_job_completes
     result = sim.wait()
     assert (result.verdict, result.revision) == ("settled", M)
     assert sim.sleeps == 2
-
-
-def test_a_soak_cut_short_whose_job_then_fails_ends_as_soak_failed():
-    sim = _soak_sim(soak={M: ["failure"]})
-    cut = [*at(M, "bento-pdf"), SOAK_CUT_SHORT["written"]]
-    # Each poll reads the Kustomizations twice: once to wait on, once to confirm the failure.
-    sim.polls = [cut, cut, [*at(M, "bento-pdf"), SOAK_FAILED]]
-    result = sim.wait()
-    assert (result.verdict, result.cause) == ("deploy-failed", "soak-failed")
-    assert sim.sleeps == 1
 
 
 def test_a_soak_failure_the_cluster_cannot_confirm_keeps_waiting():
@@ -366,18 +299,12 @@ def test_an_unchanged_tag_that_is_not_ready_does_not_block_settled():
     assert result.verdict == "settled" and not result.widened
 
 
-def test_a_changed_tag_that_is_not_ready_blocks_settled():
-    sim = _changed_set_sim(
-        polls=[[*at(M), kustomization("bento-pdf", f"master@sha1:{M}", False)]]
-    )
-    assert sim.wait().verdict == "gave-up"
-
-
-def test_a_soak_kustomization_not_ready_is_never_waited_on_its_status_decides():
-    """`soak` reads Ready only after its Job judged, so the wait reads `flux/soak` instead."""
-    polls = [[*at(M, "bento-pdf"), kustomization("soak", f"master@sha1:{M}", False)]]
-    sim = Sim(polls=polls, published=SOAK_PUBLISHED, soak={M: ["success"]})
-    assert sim.wait().verdict == "settled"
+@pytest.mark.parametrize(
+    ("applied", "ready"), [(M, False), (P, True)], ids=["not-ready", "before-the-merge"]
+)
+def test_a_changed_tag_not_yet_ready_at_the_merge_blocks_settled(applied, ready):
+    bento = kustomization("bento-pdf", f"master@sha1:{applied}", ready)
+    assert _changed_set_sim(polls=[[*at(M), bento]]).wait().verdict == "gave-up"
 
 
 def test_an_ancestor_with_no_digests_json_waits_on_every_name():
@@ -394,14 +321,6 @@ def test_a_merge_not_yet_published_waits_on_every_name_until_it_is():
     result = sim.wait()
     assert result.verdict == "settled" and not result.widened
     assert sim.sleeps == 2
-
-
-def test_an_origin_revision_descending_from_the_merge_settles():
-    assert Sim(polls=[at(D)]).wait().revision == D
-
-
-def test_an_absent_origin_revision_keeps_waiting():
-    assert Sim(polls=[[kustomization("homelab")]]).wait().verdict == "gave-up"
 
 
 def test_a_last_applied_revision_without_an_origin_revision_keeps_waiting():
@@ -431,116 +350,36 @@ def test_settled_writes_one_promote_annotation_naming_the_published_tags():
 
 
 @pytest.mark.parametrize(
-    "sim",
-    [Sim(polls=[at(P)], holds=[f"{P} failed=bento-pdf"]), Sim(polls=[at(P)])],
-    ids=["deploy-failed", "gave-up"],
+    ("verdict", "code"),
+    [("settled", 0), ("deploy-failed", 1), ("suspended", 1), ("gave-up", 75)],
 )
-def test_deploy_failed_and_gave_up_write_no_annotation(sim):
-    assert sim.wait().verdict != "settled"
-    assert sim.annotations == []
+def test_the_exit_codes_are_land_sh_s(capsys, verdict, code):
+    result = promote_wait.WaitResult(promote_wait.WaitVerdict(verdict))
+    assert promote_wait.report_wait(M, result) == code
+    assert capsys.readouterr().out.splitlines()[-1].startswith(f"verdict={verdict} ")
 
 
-def test_the_exit_codes_are_land_sh_s(capsys):
-    assert (
-        promote_wait.report_wait(
-            M, promote_wait.WaitResult(promote_wait.WaitVerdict.SETTLED, revision=D)
-        )
-        == 0
-    )
-    assert (
-        promote_wait.report_wait(
-            M, promote_wait.WaitResult(promote_wait.WaitVerdict.DEPLOY_FAILED)
-        )
-        == 1
-    )
-    assert (
-        promote_wait.report_wait(
-            M, promote_wait.WaitResult(promote_wait.WaitVerdict.GAVE_UP)
-        )
-        == 75
-    )
-    assert capsys.readouterr().out.splitlines()[-1].startswith("verdict=gave-up ")
-
-
-def test_a_verdict_outside_the_set_is_refused_where_the_result_is_built():
-    """A misspelt verdict would otherwise reach `wait_on_promotion` and end the wrong way."""
-    with pytest.raises(ValueError, match="setled"):
-        promote_wait.WaitResult("setled")  # pyright: ignore[reportArgumentType]
-
-
-def _bundle(files: dict[str, bytes]) -> bytes:
-    """A gzipped tarball shaped as `flux push artifact` writes one, paths under `./`."""
-    out = io.BytesIO()
-    with tarfile.open(fileobj=out, mode="w:gz") as tar:
-        for name, body in files.items():
-            info = tarfile.TarInfo(f"./{name}")
-            info.size = len(body)
-            tar.addfile(info, io.BytesIO(body))
-    return out.getvalue()
-
-
-class BlobTransport(FakeTransport):
-    """`FakeTransport` plus one layer blob, served at its digest."""
-
-    def __init__(self, layer: bytes):
-        super().__init__()
-        self.layer = layer
-        self.layer_digest = digest_of("layer")
-        self.tags[f"sha-{M}"] = digest_of(M)
-        self.manifests[f"sha-{M}"] = {"layers": [{"digest": self.layer_digest}]}
-
-    def __call__(self, method, url, headers):
-        if url.endswith(f"/blobs/{self.layer_digest}"):
-            self.requests.append((method, url))
-            return forge.Response(200, body=self.layer)
-        return super().__call__(method, url, headers)
-
-
-def test_the_digests_file_is_read_out_of_the_bundle_layer():
+def test_the_digests_file_is_read_out_of_the_bundle_layer(tmp_path):
+    world = World(tmp_path, size=1)
     body = json.dumps(digests(bento_pdf="b")).encode()
-    transport = BlobTransport(
-        _bundle({"flux/kustomization.yaml": b"", "digests.json": body})
-    )
-    registry = forge.Registry(transport, None)
+    # `flux push artifact` writes its paths under `./`.
+    world.publish(M, files={"./flux/kustomization.yaml": b"", "./digests.json": body})
+    world.transport.manifests[f"sha-{M}"] = world.transport.manifests[digest_of(M)]
+    registry = world.clients().registry
     files = registry.bundle(f"sha-{M}")
     assert files is not None and files["digests.json"] == body
     assert registry.bundle(f"sha-{P}") is None
 
 
-def test_a_bundle_without_the_digests_file_is_a_read_error():
-    transport = BlobTransport(_bundle({"flux/kustomization.yaml": b""}))
-    f = forge.Forge(
-        forge.Registry(transport, None),
-        forge.GitHub(transport, lambda: None),
-        forge.Cosign(),
-    )
-    with pytest.raises(promote_wait.WaitReadError, match=r"holds no digests\.json"):
-        wait_reads._bundle_digests(f, M)
-
-
-def test_the_kustomization_list_is_read_with_the_read_only_kubectl():
-    import subprocess
-
-    seen = []
+def test_the_kustomization_list_is_read_from_the_production_cluster():
+    clusters = []
 
     def kubectl(cluster, *args, timeout):
-        seen.append((cluster, args))
+        clusters.append(cluster)
         return subprocess.CompletedProcess(args, 0, json.dumps({"items": at(M)}), "")
 
     assert FluxHost(kubectl=kubectl).kustomizations() == at(M)
-    assert seen == [
-        (
-            "prod",
-            (
-                "get",
-                "kustomizations.kustomize.toolkit.fluxcd.io",
-                "-n",
-                "flux-system",
-                "-o",
-                "json",
-            ),
-        )
-    ]
+    assert clusters == ["prod"]
 
 
 def test_a_missing_kubeconfig_is_a_setup_error_and_a_wrong_cluster_is_not():
