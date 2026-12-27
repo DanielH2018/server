@@ -57,8 +57,8 @@
 # `pi-ssh-name` gives every user `ssh daniel-pi0`: the /etc/hosts line and the Pi's pinned host
 # key, as on daniel-box.
 #
-# `k3s-overlay-guard` keeps the pod and Service ranges off the physical links. It ships here first,
-# and the other two k3s nodes follow.
+# `k3s-overlay-guard` keeps the pod and Service ranges off the physical links, as
+# on every k3s node.
 #
 # `tmp-on-disk` keeps /tmp on the root filesystem, emptied at boot, as on daniel-box.
 description: daniel-server's homelab host package

@@ -22,4 +22,6 @@ At boot the unit may run before `flannel.1` exists. It then loads the ruleset wi
 - **By hand, at once (operator-only):** `sudo nft delete table ip k3s_overlay_guard`. The next
   boot or package change loads it again.
 
-`rootq nft` prints the table. Its counter holds the packets dropped since the last load.
+`rootq nft` prints the table on daniel-box and daniel-server, with its name masked: look for the
+chain with `priority raw` near the end. The counter holds the packets dropped since the last load.
+`journalctl -u homelab-k3s-overlay-guard` names the nodes that still answered after the load.

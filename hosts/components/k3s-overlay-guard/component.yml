@@ -14,3 +14,5 @@ enable:
   homelab-k3s-overlay-guard.service: multi-user.target
 defaults:
   k3s_overlay_guard_enabled: true
+  # Empty on a node with no WiFi link in use, as in the k3s-server component's defaults.
+  k3s_node_wifi_link: ""

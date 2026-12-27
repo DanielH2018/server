@@ -8,10 +8,13 @@ Run: uv run pytest hosts/components/k3s-overlay-guard/tests/test_k3s_overlay_gua
 """
 
 import re
+from typing import Any
 
 import pytest
 
+from lib import yaml_fast
 from lib.estate import host_vars, shared_vars
+from lib.json_types import as_object
 from lib.proc_testing import run, write_exec
 from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
@@ -110,27 +113,47 @@ def test_a_node_that_goes_away_by_itself_keeps_the_ruleset(node):
     assert "stayed silent without the ruleset too" in done.stdout
 
 
+def k3s_nodes() -> list[str]:
+    """Every host whose package joins it to the cluster."""
+    nodes = []
+    for path in (REPO / "hosts").glob("*/package.yml"):
+        listed: Any = as_object(yaml_fast.safe_load(path.read_text()), str(path))
+        if {"k3s-server", "k3s-agent"} & set(listed["components"]):
+            nodes.append(path.parent.name)
+    return sorted(nodes)
+
+
+@pytest.fixture(scope="module", params=k3s_nodes())
+def node_host(request):
+    return request.param
+
+
 @pytest.fixture(scope="module")
-def server():
-    return host_mode.render_host("daniel-server")
+def package(node_host):
+    return host_mode.render_host(node_host)
 
 
-def test_the_ruleset_drops_the_cluster_ranges_on_the_physical_links_only(server):
-    text = server.files[RULESET][0].decode()
+def test_the_k3s_nodes_are_found():
+    assert {"daniel-box", "daniel-server", "daniel-pi5"} <= set(k3s_nodes())
+
+
+def test_every_node_drops_the_cluster_ranges_on_its_physical_links_only(
+    package, node_host
+):
+    text = package.files[RULESET][0].decode()
     statements = [ln for ln in text.splitlines() if ln and not ln.startswith("#")]
     assert all("ip k3s_overlay_guard" in ln for ln in statements)
     [rule] = [ln for ln in statements if ln.startswith("add rule")]
     links, ranges = (part.split(", ") for part in re.findall(r"\{ (.*?) \}", rule))
-    node = host_vars("daniel-server")
-    assert links == [
-        f'"{node[key]}"' for key in ("k3s_node_static_link", "k3s_node_wifi_link")
-    ]
+    node = host_vars(node_host)
+    named = (node.get(key) for key in ("k3s_node_static_link", "k3s_node_wifi_link"))
+    assert links == [f'"{link}"' for link in named if link]
     shared = shared_vars()
     assert ranges == [shared["k3s_pod_cidr"], shared["k3s_service_cidr"]]
     assert rule.endswith("counter drop")
 
 
-def test_the_unit_starts_at_boot_and_restarts_on_a_changed_ruleset(server):
+def test_the_unit_starts_at_boot_and_restarts_on_a_changed_ruleset(package):
     unit = "homelab-k3s-overlay-guard.service"
-    assert unit in server.enable_links()
-    assert server.activations[RULESET] == f"try-restart:{unit}"
+    assert unit in package.enable_links()
+    assert package.activations[RULESET] == f"try-restart:{unit}"
