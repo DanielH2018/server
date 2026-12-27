@@ -3,8 +3,8 @@
 `land.sh` merges a pull request and follows it to a verified deploy. This page says how the code
 behind it is put together: the states a landing moves through, the queue that landings share, the
 rules that must always hold, and how the tests check them.
-[Landing a Pull Request](landing.md) says how to run it and what each verdict means.
-[CI Speed and Limits](../ci/ci-throughput.md) says how a batch forms and what its run proves.
+[Landing a Pull Request](../deploy/landing/landing.md) says how to run it and what each verdict means.
+[CI Speed and Limits](../deploy/ci/ci-throughput.md) says how a batch forms and what its run proves.
 
 The code is `scripts/deploy_tools/land_lib/`. It keeps decisions apart from actions:
 
@@ -143,7 +143,7 @@ adds or reorders an action. Both sides run `step`, so it does not report a chang
 - **A state record** on daniel-box, `/run/lock/homelab-land-line/<pr>.<uid>.state`. It holds the
   state, the states before it, the progress, and at the end the verdict and the next step. A record
   whose process is gone and whose state is not `verdict` is a landing that died.
-  [The Deploy Page](deploy-page.md) shows these records.
+  [The Deploy Page](../deploy/landing/deploy-page.md) shows these records.
 - **A line in syslog**, `event=land_transition`, which Loki keeps.
 
 A failed write never fails a landing.
@@ -196,9 +196,9 @@ A rate-limited read waits for the quota, for at least `LAND_MERGE_POLL`.
   twelve later landings passed it in 92 minutes.
 - **CI runs on GitHub's runners only.** A pod on daniel-box ran the suite slower than a hosted job,
   and a batch's run does not wait for a runner ([No Self-Hosted CI
-  Runner](../../adr/0054-ci-gets-no-self-hosted-runner.md)).
+  Runner](../adr/0054-ci-gets-no-self-hosted-runner.md)).
 
-[The plan this was built from](../../archive/landing-architecture-plan.md) holds the measurements,
+[The plan this was built from](../archive/landing-architecture-plan.md) holds the measurements,
 the options compared and each step's issue.
 
 ### Tried and removed: a waiting draft's tests on daniel-box

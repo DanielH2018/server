@@ -160,7 +160,7 @@ systemctl show k3s -p ExecMainStartTimestamp
 ```
 
 A **minor** bump first passes the guest rehearsal
-([the SUC rehearsal mode](../../hosts/hypervisor-libvirt-internals.md#the-suc-rehearsal-mode)), and
+(`hosts/components/hypervisor/docs/hypervisor-libvirt-internals.md`, *The SUC rehearsal mode*), and
 its PR body quotes the result. A patch bump needs no rehearsal.
 
 Verify before touching the agent:

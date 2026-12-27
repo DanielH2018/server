@@ -70,7 +70,7 @@ and the consumers' values drift apart.
 
 Each `stage.replace` stage redacts credentials on the way in and substitutes the
 capture group only, so the rest of the record survives. The credential patterns it covers are
-in `docs/monitoring/observability/loki-homelab-pipelines.md`, with the tests that run them.
+in `k8s/roles/loki-homelab/docs/loki-homelab-pipelines.md`, with the tests that run them.
 Each stage is prospective: a record shipped before it still carries
 the value for the 744h retention window, and `kubectl logs` still shows it, because Alloy
 reads the pod's log file and never rewrites it.
@@ -128,7 +128,7 @@ rolls Loki alone.
 
 ## The pipelines that drop, label or ship a stream are catalogued on a docs page
 
-`docs/monitoring/observability/loki-homelab-pipelines.md` lists the access-log, Flux, CrowdSec, k3s and auditd
+`k8s/roles/loki-homelab/docs/loki-homelab-pipelines.md` lists the access-log, Flux, CrowdSec, k3s and auditd
 stages, with the measurement behind each.
 
 ## A departed pod's logs survive it — an empty result is usually the query

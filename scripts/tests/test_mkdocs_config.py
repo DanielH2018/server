@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 import pytest
 import yaml
 
+from lib import yaml_fast
 from lib.repo_paths import REPO
 
 MKDOCS = REPO / "mkdocs.yml"
@@ -104,6 +105,14 @@ def test_the_untracked_plans_directory_is_excluded():
     assert "superpowers/" in _patterns(_load_config(), "exclude_docs"), (
         "docs/superpowers/ is gitignored but still built from the host's working tree"
     )
+
+
+def test_the_archive_stays_out_of_the_search():
+    """Material reads `.meta.yml` only through the `meta` plugin, and ignores the file without it."""
+    config = _load_config()
+    meta = yaml_fast.safe_load((REPO / "docs/archive/.meta.yml").read_text())
+    assert "meta" in config["plugins"]
+    assert meta == {"search": {"exclude": True}}
 
 
 def test_an_external_nav_entry_uses_the_sentinel_host():

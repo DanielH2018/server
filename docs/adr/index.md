@@ -80,7 +80,7 @@ Some decisions were worked out at length first. These documents hold that eviden
 | [Longhorn Backup Tiers](background/longhorn-backup-tiering.md) | [Daily Backups to R2, Weekly to B2](0007-backup-tiering-r2-daily-b2-weekly.md), [16 MiB Longhorn Blocks](0008-16-mib-longhorn-blocks.md), [Locked Backup Buckets](0041-b2-weekly-and-r2-etcd-snapshots-are-locked.md) |
 | [NetworkPolicy default-deny](background/networkpolicy-default-deny.md) | [Pods Refuse Traffic by Default](0009-networkpolicy-default-deny-ingress.md) |
 | [Where Variables Live](background/variable-layout-migration.md) | [Variables Live with What They Describe](0042-each-variable-lives-with-what-it-describes.md) |
-| [Renderer options compared](background/renderer-options-comparison.md) | [Python Builds the Cluster Manifests](0046-python-builders-render-the-cluster-manifests.md) |
+| `docs/internal/renderer-options-comparison.md` | [Python Builds the Cluster Manifests](0046-python-builders-render-the-cluster-manifests.md) |
 | [Argo and Flux evaluation](../archive/gitops-argo-flux-evaluation.md) | [A Homemade Deployer over Argo CD and Flux](0010-pull-based-gitops-over-argo-and-flux.md) |
 | [Self-hosted runner spike](../archive/self-hosted-runner-spike.md) | [CI Only on GitHub's Runners](0018-the-repository-stays-public-and-ci-stays-hosted.md) |
 

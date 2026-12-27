@@ -1,6 +1,6 @@
 """The `queue-wait` report: one UTC day's landings against #9667's bar, read from the Landings ledger.
 
-The operator restated the bar on 2026-12-04 (`docs/deploy/landing/landing-architecture.md`,
+The operator restated the bar on 2026-12-04 (`docs/internal/landing-architecture.md`,
 *Queue wait*). A landing's queue wait is its `turn_wait` less its `batched`, the seconds it
 spent inside another landing's batch run that tested its own head, and equals `turn_wait` for a
 landing with a turn of its own. On a day with `MIN_ATTEMPTS` or more ledger lines, the bar is
