@@ -132,6 +132,39 @@ tests:
                 ban list and its request filter from that pod. If web pages fail too, bring it back
                 first.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecdown
+      # CrowdSecDown owns a stopped pod.
+      - alertname: CrowdSecNotReadByTraefik
+        eval_time: 20m
+        exp_alerts: []
+
+  # Traefik polls once a minute. The last counted poll is at minute 10, so the 5m window empties
+  # by minute 15 and the 6m hold ends by minute 21.
+  - interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="homelab", deployment="crowdsec"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="homelab", deployment="traefik"}'
+        values: '1x30'
+      - series: 'cs_lapi_bouncer_requests_total{job="crowdsec", bouncer="k8straefik@10.42.0.156", method="GET", route="/v1/decisions/stream"}'
+        values: '1+1x10 11x20'
+      - series: 'cs_lapi_bouncer_requests_total{job="crowdsec", bouncer="other@10.42.0.9", method="GET", route="/v1/decisions/stream"}'
+        values: '1+1x30'
+    alert_rule_test:
+      - alertname: CrowdSecNotReadByTraefik
+        eval_time: 18m
+        exp_alerts: []
+      - alertname: CrowdSecNotReadByTraefik
+        eval_time: 22m
+        exp_alerts:
+          - exp_labels:
+              service: crowdsec
+              severity: critical
+            exp_annotations:
+              summary: 'crowdsec: Traefik cannot read the ban list.'
+              description: >-
+                Traefik and crowdsec both run, but crowdsec has counted no ban list read from Traefik
+                for over 10 minutes. Traefik refuses every web page once an hour of reads has failed.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#crowdsecnotreadbytraefik
 
   # A 2-minute good dip inside a long outage (11 bad minutes, 2 good, 10 bad; the dip is
   # spec_replicas == 0, which falsifies the expression). The bridge's 300s cycle never saw the dip, so the alert must stay firing

@@ -226,6 +226,14 @@ def _metrics_ticker_offence(role: str, bouncer: dict) -> str | None:
     return None if interval == 0 else f"metricsUpdateIntervalSeconds is {interval!r}"
 
 
+def _outage_wait_offence(role: str, bouncer: dict) -> str | None:
+    wait = bouncer.get("updateMaxFailure")
+    # An unset key means 0. The two alerts on a CrowdSec outage page within about 11 minutes.
+    if wait and 15 <= wait <= 60:
+        return None
+    return f"updateMaxFailure is {wait!r}, not 15 to 60"
+
+
 def _pods_admitted_to_the_pi5(role: str, tpl: str, doc: dict):
     pod = pod_spec(doc)
     if any(t.get("key") == "homelab/host" for t in pod.get("tolerations") or []):
@@ -448,6 +456,22 @@ EDGE_PROPERTIES = (
         red=("traefik", {"crowdsecMode": "stream"}),
         green=("traefik", {"metricsUpdateIntervalSeconds": 0}),
         more_red=(("traefik", {"metricsUpdateIntervalSeconds": 600}),),
+        must_find=frozenset({"crowdsec"}),
+    ),
+    Property(
+        name="a-crowdsec-outage-pages-before-the-edge-closes",
+        reason=(
+            "The bouncer answers 403 on every route after updateMaxFailure missed polls, one a "
+            "minute. The `DECIDED:` comment in traefik's builder_lib/middlewares.py has the ruling."
+        ),
+        select=_bouncer_plugins,
+        offence=_outage_wait_offence,
+        red=("traefik", {"updateMaxFailure": 5}),
+        green=("traefik", {"updateMaxFailure": 59}),
+        more_red=(
+            ("traefik", {"crowdsecMode": "stream"}),
+            ("traefik", {"updateMaxFailure": -1}),
+        ),
         must_find=frozenset({"crowdsec"}),
     ),
 )

@@ -4,6 +4,9 @@ Not here: csp-karakeep (karakeep role). No TLSStore: every IngressRoute states i
 tls.domains, so a store's defaultGeneratedCert would be a second source for the SAN set.
 """
 
+import hashlib
+import json
+
 from renderer.builders.role import Context, Manifest
 from renderer.builders.route_copies import route_copies
 
@@ -138,10 +141,10 @@ def _bouncer(ctx: Context) -> Manifest:
                     "crowdsecLapiHost": f"crowdsec:{ctx['crowdsec_k8s_lapi_port']}",
                     "crowdsecMode": "stream",
                     "updateIntervalSeconds": 60,
-                    # Default 0 turns one missed stream poll into a blanket 403 for every IP;
-                    # every roll gaps the LAPI. 5 (~6 min) is safe: cached bans and AppSec still
-                    # apply. Not -1: a dead LAPI must fail closed.
-                    "updateMaxFailure": 5,
+                    # DECIDED: a dead LAPI turns into a blanket 403 after an hour, so the pages used for
+                    # the repair stay up. The default 0 closes at one missed poll, which every roll
+                    # causes, and -1 never closes.
+                    "updateMaxFailure": 59,
                     # DECIDED: no usage-metrics ticker. Nothing here reads the bouncer's usage
                     # metrics, and 0 is the value that starts no ticker.
                     "metricsUpdateIntervalSeconds": 0,
@@ -158,6 +161,16 @@ def _bouncer(ctx: Context) -> Manifest:
             }
         },
     )
+
+
+def bouncer_checksum(ctx: Context) -> str:
+    """The digest that rolls Traefik when the bouncer's settings change.
+
+    The plugin starts its poll once per process and keeps the settings of that moment, so a
+    Middleware edit alone leaves the old `updateMaxFailure` in force.
+    """
+    settings = json.dumps(_bouncer(ctx)["spec"], sort_keys=True)
+    return hashlib.sha256(settings.encode()).hexdigest()
 
 
 def _realip(ctx: Context) -> Manifest:

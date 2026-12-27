@@ -10,6 +10,8 @@ Checked on the rendered manifests, laid out as the traefik container sees `/plug
 """
 
 import base64
+import hashlib
+import json
 import re
 from functools import cache
 from pathlib import PurePosixPath
@@ -141,3 +143,13 @@ def test_a_missing_package_is_flagged(lost: str) -> None:
     problems = unmounted_imports(BOUNCER_MODULE, tree)
     assert problems
     assert all(p.endswith(lost.removeprefix("vendor/")) for p in problems), problems
+
+
+def test_a_bouncer_settings_change_rolls_traefik():
+    """The bouncer keeps the settings it started with, so the pod template carries their digest."""
+    template = _docs("Deployment")["traefik"]["spec"]["template"]
+    settings = json.dumps(_docs("Middleware")["crowdsec"]["spec"], sort_keys=True)
+    assert (
+        template["metadata"]["annotations"]["checksum/bouncer"]
+        == hashlib.sha256(settings.encode()).hexdigest()
+    )
