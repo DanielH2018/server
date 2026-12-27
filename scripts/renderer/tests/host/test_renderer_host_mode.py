@@ -68,19 +68,6 @@ def test_a_host_package_is_written_in_the_c1_layout(hosts, tmp_path):
     ]
 
 
-def test_a_package_replaces_what_its_spec_names_and_conflicts_with_none(hosts):
-    package, components, files = _one("templates/x.j2", "x\n")
-    root = hosts(package | {"replaces": ["homelab-old"]}, components, files)
-
-    spec: dict = as_object(
-        yaml_fast.safe_load(host_mode.render_host("daniel-pi0", root).nfpm_spec()),
-        "nfpm.yaml",
-    )
-
-    # A `Conflicts` would make dpkg remove homelab-old, whose prerm stops its units.
-    assert (spec["replaces"], "conflicts" in spec) == (["homelab-old"], False)
-
-
 def test_a_component_default_sits_beneath_host_vars(hosts):
     # daniel-pi0's host_vars set server_ip. As an override the default would win, which is
     # how a component default would beat the recovery cron's disarm (*Component variables*).

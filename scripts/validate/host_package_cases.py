@@ -39,8 +39,6 @@ package back, and the line must survive to the next reconcile (`validate_lib/con
 Another holds a host on a package whose
 unit cannot start, and the updater then tries each newer version once
 (`validate_lib/hold_case.py`).
-Another renames a host that runs the real Pi package, and names it back
-(`validate_lib/rename_case.py`).
 Another installs the apt-source component over seeded copies of the files the role
 wrote, with no conffile prompt (H7.24a; `validate_lib/repos_case.py`). Another installs the
 Ubuntu packages that daniel-server's and daniel-box's units override, puts each shipped override
@@ -147,7 +145,6 @@ from validate.validate_lib.host_fixtures import (
     newer,
     pi_disarmed_variant,
     pi_dropin_variant,
-    pi_renamed_variant,
     publish,
     render_fixture,
     updater_variant,
@@ -223,10 +220,6 @@ class Cases:
         self.add(
             "pi-disarmed",
             build(rendered, f"{head}.4", build_root / "pi-disarmed-deb"),
-        )
-        rendered = pi_renamed_variant(render / "head", build_root / "pi-renamed")
-        self.add(
-            "pi-renamed", build(rendered, f"{head}.6", build_root / "pi-renamed-deb")
         )
 
     def add(self, label: str, deb: Path, name: str | None = None) -> None:

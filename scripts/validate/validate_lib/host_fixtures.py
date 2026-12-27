@@ -6,7 +6,7 @@ the fixture homelab-daniel-pi0 in three versions, rendered by the real renderer 
 `hosts/lib/tests/container/fixture/`, a fourth, `sealed`, that carries `secrets-unit`
 (H4.1c), and a fifth, `conffile`, whose line-arm edit lands in another package's conffile; a
 homelab-updater whose unit changes; a copy of the real homelab-daniel-pi0 whose drop-in on the updater's timer changes; the real homelab-daniel-pi0
-rendered with its SD-health timer's enable link dropped, and copied under the host's other name; and the apt repository, in
+rendered with its SD-health timer's enable link dropped; and the apt repository, in
 suite `homelab`, that serves a chosen set of them. `publish` signs that repository's `InRelease`
 with a throwaway ed25519 key, generated once per process, and writes the key's public keyring
 into the repository as TEST_KEYRING. The test image's source names that keyring in
@@ -17,7 +17,6 @@ import atexit
 import functools
 import hashlib
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -27,11 +26,8 @@ from datetime import datetime, timedelta
 from email.utils import formatdate
 from pathlib import Path
 
-from lib import yaml_fast
-from lib.json_types import as_object
 from lib.repo_paths import REPO, SECRETS
 from renderer.renderer_lib import host as host_mode
-from renderer.renderer_lib.manifest_yaml import dump
 from validate.validate_lib.scratch import SCRATCH_ROOT
 
 FIXTURE = REPO / "hosts" / "lib" / "tests" / "container" / "fixture"
@@ -39,7 +35,6 @@ VARIANTS = ("base", "head", "payload", "sealed", "conffile")
 HOST = "daniel-pi0"
 UPDATER = "homelab-updater"
 HOST_PKG = f"homelab-{HOST}"
-RENAMED = "daniel-pi"
 PAYLOAD = "/usr/lib/homelab/fixture-payload"
 PAYLOAD_BYTES = 64 * 1024 * 1024
 KEYRING = "/usr/share/keyrings/homelab-archive-keyring.gpg"
@@ -129,30 +124,6 @@ def pi_dropin_variant(head: Path, out: Path) -> Path:
     if DROPIN_MINUTE not in text:
         raise ValueError(f"{dropin} does not fire at {DROPIN_MINUTE}")
     dropin.write_text(text.replace(DROPIN_MINUTE, DROPIN_CHANGED))
-    return directory
-
-
-def pi_renamed_variant(head: Path, out: Path) -> Path:
-    """Copy the head render of the real homelab-daniel-pi0 under `out`, as RENAMED's package.
-
-    The name changes in the package's own name, its maintainer scripts, its manifest and its
-    units, as a rename of `hosts/<host>/` changes them. The copy replaces the package it is made
-    from, and ships the same files.
-    """
-    directory = out / "hosts" / RENAMED
-    shutil.copytree(head / "hosts" / HOST, directory, symlinks=True)
-    named = [
-        *(directory / "scripts").iterdir(),
-        directory / "root/usr/lib/homelab/manifest.json",
-        *(directory / f"root{UNIT_DIR}").rglob("*"),
-    ]
-    for path in named:
-        if path.is_file() and not path.is_symlink():
-            path.write_text(re.sub(rf"\b{HOST}\b", RENAMED, path.read_text()))
-    nfpm = directory / "nfpm.yaml"
-    spec: dict = as_object(yaml_fast.safe_load(nfpm.read_text()), "nfpm.yaml")
-    spec |= {"name": f"homelab-{RENAMED}", "replaces": [HOST_PKG]}
-    nfpm.write_text(dump(spec))
     return directory
 
 

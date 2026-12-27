@@ -61,9 +61,6 @@ lines:
 depends:
   - homelab-tools
   - linux-raspi
-# The host's name before its rename. The updater installs this package once the hostname changes,
-# and it takes the files over from that one with no removal.
-replaces: [homelab-daniel-pi]
 maintainer_scripts: [preinst, postinst, prerm]
 files:
   - {src: units/homelab-updater.timer.conf, dst: /usr/lib/systemd/system/homelab-updater.timer.d/50-homelab.conf}

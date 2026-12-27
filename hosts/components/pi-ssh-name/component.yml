@@ -6,18 +6,15 @@
 # header cloud-init writes when `manage_etc_hosts` lets it regenerate the file at boot.
 #
 # /etc/ssh/ssh_known_hosts pins the Pi's key from `ssh_host_ed25519_key` in
-# hosts/daniel-pi0/vars.yml under both names and the address. Without it `ssh daniel-pi0`
+# hosts/daniel-pi0/vars.yml under the name and the address. Without it `ssh daniel-pi0`
 # ends "Host key verification failed" for a user with no per-user known_hosts entry, such as the
 # agent user. No session accepts a changed key: re-pinning is the operator's edit to that file.
-#
-# Both names resolve while the host moves from `daniel-pi` to `daniel-pi0`
-# (docs/archive/daniel-pi0-rename-plan.md).
 #
 # daniel-pi0 does not list this component: it never connects to itself.
 #
 # REVERSE: dropping this component makes dpkg remove /etc/ssh/ssh_known_hosts. The line arm
 # never removes a line, so the /etc/hosts entry stays until it is deleted by hand.
 lines:
-  - {path: /etc/hosts, line: "{{ hosts['daniel-pi0'].server_ip }} daniel-pi daniel-pi0", regexp: '^\S+\s+daniel-pi(\s|$)', mode: "0644"}
+  - {path: /etc/hosts, line: "{{ hosts['daniel-pi0'].server_ip }} daniel-pi0", regexp: '\sdaniel-pi0(\s|$)', mode: "0644"}
 files:
   - {src: templates/ssh_known_hosts.j2, dst: /etc/ssh/ssh_known_hosts}

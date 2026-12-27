@@ -37,7 +37,6 @@ from validate.validate_lib.host_fixtures import (
     build,
     pi_disarmed_variant,
     pi_dropin_variant,
-    pi_renamed_variant,
     render_fixture,
 )
 
@@ -153,7 +152,7 @@ def seal_pi(
     seal: Seal | None = None,
     make_deb: Callable[[Path, str, Path], Path] | None = None,
 ) -> None:
-    """Rebuild the real Pi package and its three variants with a ciphertext `c` can decrypt.
+    """Rebuild the real Pi package and its two variants with a ciphertext `c` can decrypt.
 
     `seal_host` makes the ciphertext, so only it and the manifest hash derived from it differ
     from the real build. `cases.debs` then names the sealed builds, at the versions of the real
@@ -172,7 +171,6 @@ def seal_pi(
         "pi-head": head / "hosts" / HOST,
         "pi-dropin": pi_dropin_variant(head, root / "dropin"),
         "pi-disarmed": pi_disarmed_variant(root / "disarmed", secrets_dir),
-        "pi-renamed": pi_renamed_variant(head, root / "renamed"),
     }
     for label, directory in builds.items():
         deb = make_deb(directory, cases.versions[label], root / f"{label}-deb")

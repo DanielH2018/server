@@ -49,8 +49,6 @@ class Package:
         files: Each installed path mapped to its bytes and its octal mode.
         links: Each installed symlink's path mapped to its target, relative to its directory.
         depends: The `Depends` entries, in the order the spec lists them.
-        replaces: The packages whose files this one may take over. `Conflicts` never joins it:
-            dpkg would then run the old package's `prerm remove`, which stops its units.
         description: The package description.
         scripts: Each maintainer script's name, such as `postinst`, mapped to its bytes.
         policies: Each unit given a restart policy, mapped to `manual` or `windowed`.
@@ -78,7 +76,6 @@ class Package:
     files: dict[str, tuple[bytes, int]] = field(default_factory=dict)
     links: dict[str, str] = field(default_factory=dict)
     depends: list[str] = field(default_factory=list)
-    replaces: list[str] = field(default_factory=list)
     description: str = ""
     scripts: dict[str, bytes] = field(default_factory=dict)
     policies: dict[str, str] = field(default_factory=dict)
@@ -192,8 +189,6 @@ class Package:
             "depends": self.depends,
             "contents": [contents[dst] for dst in sorted(contents)],
         }
-        if self.replaces:
-            spec["replaces"] = self.replaces
         if self.scripts:
             spec["scripts"] = {
                 MAINTAINER_SCRIPTS[name]: f"scripts/{name}"

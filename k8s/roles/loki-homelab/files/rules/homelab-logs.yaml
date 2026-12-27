@@ -61,7 +61,7 @@ groups:
             pod-log pipeline is down. Read the alloy DaemonSet's pods and their log in the
             homelab namespace.
       - alert: LokiPiLogsSilent
-        expr: absent_over_time({job="syslog", machine=~"daniel-pi|daniel-pi0"}[3h])
+        expr: absent_over_time({job="syslog", machine="daniel-pi0"}[3h])
         labels:
           severity: warning
           service: daniel-pi0
@@ -102,7 +102,7 @@ groups:
       # 6h window: an hourly cron failing every run reaches 4 Tracebacks, so `> 3` pages on it but
       # not on one failure. Syslog only: authlog's sudo `COMMAND=` lines echo arguments.
       - alert: HostLogErrors
-        expr: sum by (machine, program) (count_over_time({job="syslog", machine!~"daniel-pi|daniel-pi0"} |~ `(?i)(panic:|fatal|traceback|out of memory)` [6h])) > 3
+        expr: sum by (machine, program) (count_over_time({job="syslog", machine!="daniel-pi0"} |~ `(?i)(panic:|fatal|traceback|out of memory)` [6h])) > 3
         labels:
           severity: warning
           service: host-syslog
@@ -120,9 +120,9 @@ groups:
       - alert: HostOutOfMemoryKill
         expr: >-
           (
-            sum by (machine) (count_over_time({job="syslog", machine!~"daniel-pi|daniel-pi0", program="kernel"} |= "Out of memory: Killed process" [1h]))
+            sum by (machine) (count_over_time({job="syslog", machine!="daniel-pi0", program="kernel"} |= "Out of memory: Killed process" [1h]))
             or
-            sum by (machine) (count_over_time({job="syslog", machine=~"daniel-pi|daniel-pi0", filename="/var/log/pi-health/journal.log"} |= "kernel: Out of memory: Killed process" [1h]))
+            sum by (machine) (count_over_time({job="syslog", machine="daniel-pi0", filename="/var/log/pi-health/journal.log"} |= "kernel: Out of memory: Killed process" [1h]))
           ) > 0
         labels:
           severity: warning
@@ -137,7 +137,7 @@ groups:
       # A remount of this Loki's own claim stores no line; KubeletCSIMountReadOnly pages on that.
       - alert: HostFilesystemRemountedReadOnly
         expr: >-
-          sum by (machine) (count_over_time({job="syslog", machine!~"daniel-pi|daniel-pi0", program="kernel"} |= "Remounting filesystem read-only" [1h])) > 0
+          sum by (machine) (count_over_time({job="syslog", machine!="daniel-pi0", program="kernel"} |= "Remounting filesystem read-only" [1h])) > 0
         labels:
           severity: critical
           service: longhorn
