@@ -16,7 +16,7 @@ import textwrap
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from host_lib import clamp_discord
+from host_lib import DISCORD_TRUNCATED, clamp_discord
 from renovate_repos import DOTFILES, SERVER, PRRef
 
 # Output before the result object is warning or progress text, so the parse scans rather than loads.
@@ -339,7 +339,10 @@ def _summary_messages(summary: str) -> list[str]:
     whole, last = messages[: _SUMMARY_MESSAGES - 1], messages[_SUMMARY_MESSAGES - 1 :]
     if last:
         # Any two neighbours are over the limit together, so a fourth message always gets cut.
-        whole.append(clamp_discord("\n".join(last), _MESSAGE_CHARS))
+        clamped = clamp_discord("\n".join(last), _MESSAGE_CHARS)
+        # A cut just after a quote mark would post that mark as a line of its own.
+        bare = "\n" + _QUOTE.rstrip() + DISCORD_TRUNCATED
+        whole.append(clamped.replace(bare, DISCORD_TRUNCATED))
     return whole
 
 

@@ -8,7 +8,7 @@ import re
 
 import agent_logic as al
 import host_lib
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 LIMIT = 1850
@@ -19,6 +19,8 @@ _lines = st.tuples(_units, st.integers(0, 2500)).map(
 _summaries = st.lists(_lines, max_size=12).map("\n".join)
 
 
+# The cut falls just after the last line's quote mark.
+@example(summary="\n".join(["@" * 1849, "", "x" * 1824, "x" * 14]))
 @given(summary=_summaries)
 def test_the_summary_is_posted_whole_or_marked_as_cut(summary):
     result = json.dumps({"type": "result", "result": summary})
