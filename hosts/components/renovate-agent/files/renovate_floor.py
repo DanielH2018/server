@@ -9,13 +9,16 @@ status that `renovate[bot]` did not post.
 A routine change (operator ruling 2026-12-22) is judged on what the changed file holds, never on
 the PR's title, labels or branch name, and one path that is not routine makes the whole PR need
 approval. `Routine` holds the two kinds: Python development tools that have been public for
-`SOAK_DAYS`, and a digest bump of homelab-mcp's base image. The floor file does not name them, so
-a lander that reads that file through `land_lib/policy.py` gets no exemption.
+`SOAK_DAYS`, and a digest bump of homelab-mcp's base image that Docker Hub has served for
+`BASE_IMAGE_SOAK_DAYS`. The floor file does not name them, so a lander that reads that file
+through `land_lib/policy.py` gets no exemption.
 
-Stdlib only, like the rest of the agent. Every input is a GitHub API answer the lander read
-with the operator's token, at the head SHA it pins land.sh to.
+Stdlib only, like the rest of the agent. The lander reads every input: GitHub API answers with
+the operator's token, at the head SHA it pins land.sh to, and Docker Hub's answer for a base
+image's tag.
 """
 
+import json
 import re
 import tomllib
 from collections.abc import Callable
@@ -35,7 +38,12 @@ _IMAGE_LINE = re.compile(r"^\s*[A-Za-z0-9_]+_image:\s")
 _DIGEST = re.compile(r"@sha256:[0-9a-f]{64}")
 _PYTHON_FILES = ("uv.lock", "pyproject.toml")
 _BASE_IMAGE_FILE = "k8s/roles/homelab-mcp/templates/Dockerfile.j2"
-_FROM_LINE = re.compile(r"^FROM python:\S+@sha256:[0-9a-f]{64}$")
+_FROM_LINE = re.compile(
+    r"^FROM python:([A-Za-z0-9_][A-Za-z0-9_.-]*)@(sha256:[0-9a-f]{64})$"
+)
+# How long Docker Hub must have served a base image's digest. renovate.json's rule for Docker Hub
+# base-image digests holds the same number.
+BASE_IMAGE_SOAK_DAYS = 3
 # How long every file of a changed package must have been on PyPI: a hijacked release is usually
 # pulled within days. renovate.json's pep621 rule and pyproject.toml's `exclude-newer` hold the
 # same number, so a PR carries no younger package.
@@ -246,6 +254,32 @@ def pyproject_problems(base: dict, head: dict, closure: set[str]) -> list[str]:
 
 
 @dataclass(frozen=True)
+class TagPush:
+    """What a Docker Hub tag serves: its digest, and when that was pushed."""
+
+    digest: str
+    pushed: datetime
+
+
+def parse_tag_push(payload: str) -> TagPush:
+    """The `TagPush` in Docker Hub's JSON answer for one tag.
+
+    Raises:
+        ValueError: the answer is not an object with a `digest` and a zoned `tag_last_pushed`.
+    """
+    found = json.loads(payload)
+    if not isinstance(found, dict):
+        raise ValueError("Docker Hub's answer is not an object")
+    digest, stamp = found.get("digest"), found.get("tag_last_pushed")
+    if not isinstance(digest, str) or not isinstance(stamp, str):
+        raise ValueError("Docker Hub named no digest or no push time")
+    pushed = datetime.fromisoformat(stamp)
+    if pushed.tzinfo is None:
+        raise ValueError(f"Docker Hub's push time {stamp!r} has no zone")
+    return TagPush(digest, pushed)
+
+
+@dataclass(frozen=True)
 class Routine:
     """The changes to a floor path that need no approval, for one PR.
 
@@ -254,11 +288,14 @@ class Routine:
             It raises ValueError when either cannot be read.
         now: the time the soak is measured at.
         soaked: whether Renovate posted a passed soak status on the head.
+        tag_push: what Docker Hub serves for a `python` tag. It raises ValueError when that
+            cannot be read.
     """
 
     read: Callable[[str], tuple[str, str]]
     now: datetime
     soaked: bool
+    tag_push: Callable[[str], TagPush]
 
     def problems(self, files: list[dict], hits: list[str]) -> list[str]:
         """Why the floor paths in `hits` need approval; empty when each change is routine.
@@ -281,9 +318,27 @@ class Routine:
 
     def _base_image(self, entry: dict) -> list[str]:
         patch = entry.get("patch")
-        if not isinstance(patch, str) or not _only_digests_move(patch, _FROM_LINE):
+        if (
+            not isinstance(patch, str)
+            or not _only_digests_move(patch, _FROM_LINE)
+            or len(changed_lines(patch)[1]) != 1
+        ):
             return [f"{_BASE_IMAGE_FILE} changes more than its base image's digest"]
-        return [] if self.soaked else [f"{_BASE_IMAGE_FILE} has no passed soak status"]
+        if not self.soaked:
+            return [f"{_BASE_IMAGE_FILE} has no passed soak status"]
+        # A passed status does not date a digest, so the age is read from Docker Hub.
+        (added,) = changed_lines(patch)[1]
+        tag, digest = _FROM_LINE.findall(added)[0]
+        try:
+            push = self.tag_push(tag)
+        except ValueError as exc:
+            return [f"python:{tag} cannot be aged: {exc}"]
+        if push.digest != digest:
+            return [f"Docker Hub's python:{tag} does not serve the new digest"]
+        ready = push.pushed + timedelta(days=BASE_IMAGE_SOAK_DAYS)
+        if ready > self.now:
+            return [f"python:{tag} is too new until {ready:%Y-%m-%d %H:%M} UTC"]
+        return []
 
     def _python(self) -> list[str]:
         try:

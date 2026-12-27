@@ -108,9 +108,11 @@ class _Run:
         events=EVENTS,
         statuses=SOAKED,
         rest_pr=UNMERGED,
+        hub=(22, "curl: (22) 404"),
     ):
         self.pr, self.land_out, self.land_rc, self.calls = pr, land_out, land_rc, []
         self.denylist, self.cwds, self.rest_pr = denylist, [], rest_pr
+        self.hub = hub
         self.api = {"/files?": files, "/activity?": events, "/statuses?": statuses}
 
     def __call__(self, argv, cwd=None, timeout=120, stdin_text=None):
@@ -118,6 +120,8 @@ class _Run:
         self.cwds.append(cwd)
         if argv[:3] == ["gh", "pr", "view"]:
             return 0, json.dumps(self.pr)
+        if argv[0] == "curl":
+            return self.hub
         if argv == list(lander.DENYLIST_ARGV):
             return self.denylist
         if argv == ["gh", "api", "repos/DanielH2018/server/pulls/3340"]:
@@ -254,11 +258,18 @@ def test_a_routine_change_to_a_floor_path_lands_without_approval(tmp_path):
     patch = f"@@ -3 +3 @@\n-{line}{'a' * 64}\n+{line}{'b' * 64}"
     path = "k8s/roles/homelab-mcp/templates/Dockerfile.j2"
     files = [{"status": "modified", "filename": path, "patch": patch}]
-    run = _Run(GOOD, files=files)
+    served = {"digest": f"sha256:{'b' * 64}", "tag_last_pushed": "2020-01-01T00:00:00Z"}
+    run = _Run(GOOD, files=files, hub=(0, json.dumps(served)))
     _main(tmp_path, run)
     assert run.calls[-1][:2] == ["env", f"LAND_REQUIRE_HEAD={HEAD}"]
     assert "LAND_REQUIRE_APPROVAL=1" not in run.calls[-1]
-    unsoaked = _Run(GOOD, files=files, statuses=[])
+    assert [c[-1] for c in run.calls if c[0] == "curl"] == [
+        "https://hub.docker.com/v2/repositories/library/python/tags/3.15-slim"
+    ]
+    unread = _Run(GOOD, files=files)
+    _main(tmp_path, unread)
+    assert "LAND_REQUIRE_APPROVAL=1" in unread.calls[-1]
+    unsoaked = _Run(GOOD, files=files, statuses=[], hub=(0, json.dumps(served)))
     _main(tmp_path, unsoaked)
     assert "LAND_REQUIRE_APPROVAL=1" in unsoaked.calls[-1]
 
