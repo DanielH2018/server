@@ -182,7 +182,9 @@ the caps or the schedule cannot quietly widen it.
   has overtaken is refused, and Renovate is asked to rebuild it for a later run
   (ENFORCED: `hosts/components/renovate-agent/tests/test_land_dotfiles_pr.py` and
   `test_dotfiles_pins.py` beside it).
-  **Never** a `chezmoi apply`: a landing changes no machine until some session or the operator applies.
+  **Never** a `chezmoi apply`. The landing still reaches the `claude` user on both servers: its
+  `claude-dotfiles-sync` timer pulls `main` and applies it within 15 minutes. The operator's own
+  account changes only when some session or the operator applies.
   **Never** another write there: the runner's and the session's tokens cover this repo alone, so the
   runner refuses every other request for a dotfiles PR
   (`hosts/components/renovate-agent/tests/test_run_requests.py::test_a_request_its_repository_does_not_take_is_refused`).

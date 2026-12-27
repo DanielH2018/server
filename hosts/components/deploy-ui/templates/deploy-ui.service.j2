@@ -20,6 +20,9 @@ Environment=DEPLOY_UI_PROM=https://prometheus.local.{{ domain }}
 Environment=KUBECONFIG=/home/{{ sys_user }}/.kube/config
 # A fan-out orchestrator on daniel-server keeps its run manifests there.
 Environment=DEPLOY_UI_FANOUT_REMOTES=daniel-server
+# A daemon holds a lock on its uv cache, which would stop the weekly prune of the user's own.
+CacheDirectory=deploy-ui
+Environment=UV_CACHE_DIR=/var/cache/deploy-ui/uv
 # A missing credential still starts the unit: reads work, only writes refuse.
 ImportCredential=deploy_ui_proxy_key
 ImportCredential=games_panel_token

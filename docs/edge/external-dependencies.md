@@ -28,8 +28,13 @@ reservation.
   knows from DHCP or ARP (`k8s/roles/valheim/CLAUDE.md`). Without it nobody outside the LAN can
   join the server.
 
-The router also holds two address settings:
+The router also holds these address settings:
 
+- **Every pinned node address, outside the DHCP scope or reserved.** Each server sets its own
+  address and does not ask the router for it. The addresses are `server_ip` in
+  `hosts/daniel-box/vars.yml`, `hosts/daniel-server/vars.yml` and `hosts/daniel-pi5/vars.yml`, and
+  `k3s_node_wifi_standby_address` in `hosts/daniel-box/vars.yml`. If the router leases one to
+  another device, that node drops off the network.
 - **The Pi's DHCP reservation.** The reserved address must equal `server_ip` in
   `hosts/daniel-pi0/vars.yml`, because no package pins the address. A mismatch breaks ssh, the
   51822/udp forward and every check that names the Pi.
@@ -64,6 +69,9 @@ The zone holds these records and settings:
   remove it.
 - **The ForwardEmail MX and TXT records.** `docs/services/email-to-rss.md` lists them.
   Without them mail to the domain bounces and the email-to-RSS feeds stop.
+- **DNSSEC, which is on.** Changing the domain's nameservers while it is on breaks every name in
+  the zone. To move the domain or its DNS, first turn DNSSEC off in Cloudflare, then wait until
+  `dig DS <domain>` returns nothing. Turn it on again after the move.
 - **Authenticated Origin Pulls on the zone.** Cloudflare presents its origin-pull client
   certificate on every origin connection, and each public route names the
   `cloudflare-origin-pull` TLSOption. With the setting off, every public route fails its TLS

@@ -17,6 +17,7 @@ from pathlib import Path
 
 
 from lib._claude_worktree import REQUIRED_INTERFACE
+from _host_packages import package
 from _shell_render import render_shell_script
 from lib.git_testing import commit, git, git_out, init_repo, scrubbed_env
 from lib.repo_paths import REPO
@@ -311,3 +312,29 @@ def test_a_sweep_that_skips_a_worktree_a_live_process_holds_pings_0(tmp_path):
     assert held.is_dir()
     assert str(held) in (config / "logs/sessions.log").read_text()
     assert url == "https://hc-ping.com/k3y/daniel-box-worktree-sweep/0", result.stderr
+
+
+def _daemons_on_the_shared_uv_cache(units: dict[str, str]) -> set[str]:
+    """Name each long-running unit that starts `uv run` and names no uv cache of its own."""
+    return {
+        name
+        for name, text in units.items()
+        if "Type=simple" in text
+        and "uv run" in text
+        and "Environment=UV_CACHE_DIR=" not in text
+    }
+
+
+def test_no_daemon_holds_the_lock_of_the_uv_cache_the_sweep_prunes():
+    units = {
+        Path(path).name: text.decode()
+        for path, (text, *_) in package("daniel-box").files.items()
+        if path.endswith(".service")
+    }
+    assert {"deploy-ui.service", "homelab-tft-dev.service"} <= units.keys()
+    assert not _daemons_on_the_shared_uv_cache(units)
+
+
+def test_a_daemon_on_the_shared_uv_cache_is_flagged():
+    unit = "[Service]\nType=simple\nExecStart=/usr/bin/uv run app.py\n"
+    assert _daemons_on_the_shared_uv_cache({"app.service": unit}) == {"app.service"}

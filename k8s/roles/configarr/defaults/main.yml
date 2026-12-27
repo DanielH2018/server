@@ -99,3 +99,5 @@ configarr_k8s_anime_formats:
   - {id: "2_2_47", score: -15000, pattern: '(A-Destiny|TOPKEK|\bUwU\b|DARKFLiX)'}
   - {id: "2_2_48", score: -15000, pattern: '(\[Maximus\]|-Maximus\b|\[224\]|-224\b)'}
   - {id: "2_2_49", score: -15000, pattern: '(\[Davinci\]|-Davinci\b)'}
+  # An unfinished pack, "[12 of 13]", which Sonarr reads as episode 13 and grabs before it airs.
+  - {id: "2_2_50", score: -10000, pattern: '\[\d{1,3} of \d{1,3}\]'}
