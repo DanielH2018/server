@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-27 00:01 UTC
-generated_sha: d005fda16
+generated_at: 2026-12-27 00:23 UTC
+generated_sha: 315bcd040
 ---
 
 ??? note "Generated page: how to change it"
@@ -343,7 +343,7 @@ generated_sha: d005fda16
 | 30m, and the floor is the worst inter-restart SPACING, not the CrashLoopBackOff 5-min backoff cap. A crash loop can restart 19 minutes apart, and a window inside that spacing resolves and refires in every gap. | `k8s/roles/observability/files/rules/k8s-workloads.yaml` | 2026-12-25 |
 | no Alertmanager inhibit takes this alert as its source. Holding daniel-server's other alerts back could hide a second fault. | `k8s/roles/observability/files/rules/k8s-workloads.yaml` | 2026-12-23 |
 | the later page is the price of expressing the grace in PromQL. A real drop inside the 4800s hold pages when the hold ends. | `k8s/roles/observability/files/rules/log-pipeline.yaml` | 2026-12-25 |
-| 3000 sits between ordinary churn, which tops out near 1020 an hour, and the smallest genuine burst, 6261. | `k8s/roles/observability/files/rules/log-pipeline.yaml` | 2026-12-27 |
+| 3000 sits between ordinary churn, which tops out near 1020 an hour, and the smallest genuine burst, 6261. | `k8s/roles/observability/files/rules/log-pipeline.yaml` | 2026-12-26 |
 | service is the deploy tag of the role that deploys the target, with `k3s`, `daniel-pi` and `exportarr` where no single role does. The blackbox jobs carry `blackbox-exporter`, because a failed scrape of one says nothing about the probed service. | `k8s/roles/observability/files/rules/scrape-targets.yaml` | 2026-12-25 |
 | `for: 15m`, the bridge's 3-cycle streak kept as is, to ride out a drain or reboot. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | `for: 15m`, the bridge's 3-cycle streak kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
@@ -490,7 +490,7 @@ generated_sha: d005fda16
 | pytest itself exports PYTEST_VERSION; `-o addopts=""` or `-p no:<plugin>` drops a plugin that sets GH_QUOTA_MODE. | `hosts/components/gh-quota/files/gh_quota.py` | 2026-11-27 |
 | no check reports an update stuck in Pending Status Checks, or a PR Renovate closed unmerged while its dashboard still lists the update (operator ruling 2026-12-25). | `hosts/components/github-checks/component.yml` | 2026-12-26 |
 | this script RECONCILES, where its sibling github-ruleset-drift.sh only alerts. A human changes the ruleset on purpose, while the limit changes without one only by expiring, so re-applying it overrides no decision. | `hosts/components/github-checks/templates/github-interaction-limit.sh.j2` | 2026-12-25 |
-| a fork's pull request waits for approval before any workflow runs, whoever opened it, because a runner pod takes a job from any workflow run in this repo ([Heavy CI Jobs May Run in the Cluster](../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md)). | `hosts/components/github-checks/templates/github-ruleset-drift.sh.j2` | 2026-11-13 |
+| a fork's pull request waits for approval before any workflow runs, whoever opened it, so no stranger's code runs in this repo's CI unseen ([No Self-Hosted CI Runner](../adr/0054-ci-gets-no-self-hosted-runner.md)). | `hosts/components/github-checks/templates/github-ruleset-drift.sh.j2` | 2026-11-13 |
 | no host runs fail2ban, because it found nothing to act on. A host that installed it keeps the package, whose own jail.d would configure the unit at its next start, so the drop-in's condition never holds. Delete the drop-in only once no host has the package. | `hosts/components/host-hardening/component.yml` | 2026-12-25 |
 | a page the hook's ExecCondition= rate limit skipped mutes SystemdUnitsFailed like a delivered one. The skip proves a delivery inside the window, and counting it as unpaged would flip the label and page twice for a unit that re-fails each tick. | `hosts/components/host-maintenance/templates/systemd-units-check.sh.j2` | 2026-11-20 |
 | a conffile the repo edits gets no exemption. Its copy is how a host shows that the package stopped reading the edited setting; dpkg writes one only when the packaged file changes. | `hosts/components/host-maintenance/templates/ucf-dist-check.sh.j2` | 2026-11-25 |
@@ -559,8 +559,8 @@ generated_sha: d005fda16
 | the landing's code is compared with master here, once, and not again before a member's merge. Until the last member merges, master moves only by this batch's own merges, so a member merges under the code and the policy that admitted it. | `scripts/deploy_tools/land_lib/batch_members.py` | 2026-11-29 |
 | before the merge, a stale checkout re-runs the landing from a fresh checkout of | `scripts/deploy_tools/land_lib/classify.py` | 2026-11-20 |
 | after the merge, a stale checkout hands the grading to a fresh checkout without | `scripts/deploy_tools/land_lib/classify.py` | 2026-11-14 |
-| a ready head master moved past while it waited gives the turn back and rejoins the line as a draft (the operator, 2026-11-15): merged as it stands, master sweeps in full. | `scripts/deploy_tools/land_lib/core/landing_machine.py` | 2026-11-28 |
-| 6. The operator set it on 2026-11-15: on 2026-11-14, 6 to 7 live landings spent about 1,700 of the 5,000 core calls an hour and 2,250 of the 5,000 GraphQL calls. Lower it from data. | `scripts/deploy_tools/land_lib/core/queue_machine.py` | 2026-12-02 |
+| a ready head master moved past while it waited gives the turn back and rejoins the line as a draft (the operator, 2026-11-15; docs/deploy/ci/ci-throughput.md, *What happens to a ready pull request at its turn*): merged as it stands, master sweeps in full. | `scripts/deploy_tools/land_lib/core/landing_machine.py` | 2026-11-28 |
+| 6. The operator set it on 2026-11-15 (docs/deploy/ci/ci-throughput.md, *The limit on live landings*): 6 to 7 live landings spent about 1,700 of the 5,000 core calls an hour and 2,250 of the 5,000 GraphQL calls. Lower it from data. | `scripts/deploy_tools/land_lib/core/queue_machine.py` | 2026-12-27 |
 | 6. The operator raised it from 4 on 2026-11-27, because every batch was full while more PRs stood in line. A larger batch is red more often, and a red batch splits; lower it from the red-batch rate. | `scripts/deploy_tools/land_lib/core/queue_machine.py` | 2026-12-25 |
 | one hour, the most a bulk landing yields to single-task landings that asked after it, which bounds its wait however many of them arrive. Raise it if single-task sessions still wait on bulk ones; lower it if bulk landings are kept waiting. | `scripts/deploy_tools/land_lib/core/queue_machine.py` | 2026-12-11 |
 | the tip may hold a role change `promote` has not applied yet, and the gate then | `scripts/deploy_tools/land_lib/health_verdict.py` | 2026-11-09 |

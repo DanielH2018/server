@@ -555,8 +555,7 @@ The split never costs a run more than every member landing alone would.
 **The operator ruled on 2026-11-20 that CI gets no self-hosted runner and no paid GitHub plan**,
 whose Pro tier allows 40 concurrent hosted jobs. The cap is therefore relieved only by taking
 fewer slots.
-[Heavy CI Jobs May Run in the Cluster](../../adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md)
-stands: it sets the conditions a runner would exist under, and no runner exists.
+[No Self-Hosted CI Runner](../../adr/0054-ci-gets-no-self-hosted-runner.md) is the record.
 
 The question reopens on one of three changes. The heavy jobs of launcher-dispatched runs come to
 hold more than about a third of the slots at the cap. The operator reopens the runner controller's

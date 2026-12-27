@@ -1,11 +1,11 @@
 # Longhorn Disaster Recovery
 
 Recover the cluster's PVC state when **daniel-box is gone** (dead disk, lost host,
-total-loss event). The backupstore lives off-site in B2 under
-`s3://daniel-server-kopia@us-east-005/longhorn` (the bucket kept its name from the retired
-kopia setup), and every credential needed to reach it is
-in SOPS — which remains DR-closed (age host keys backed up out-of-band +
-an off-box recovery recipient), so the capability survives a total loss.
+total-loss event). Every backed-up volume has one off-site copy. A small daily set is in
+Cloudflare R2, and the rest are backed up weekly to Backblaze B2, under
+`s3://daniel-server-kopia@us-east-005/longhorn`. The credentials for both are encrypted in this
+repo. The age keys that decrypt them have copies off the hosts, so a restore still works after
+every host is lost.
 
 **If daniel-server survives, do not start here.** Its disk holds a copy of the volumes, usually
 newer than the backup, and some volumes have no backup at all. Follow
@@ -18,12 +18,12 @@ claim on a healthy cluster* instead of the total-loss procedure.
 
 ## Two targets: B2 is the default, R2 holds the crown jewels
 
-Since 2026-08-15 (`5ef0dc8e`) there are **two** backup targets, and a restore has to know
+There are **two** backup targets, and a restore has to know
 which one holds the volume it wants. Routing is per-volume, via `spec.backupTargetName`:
 
 | Target | Longhorn name | Holds | Credential Secret | Rendered from |
 |---|---|---|---|---|
-| Backblaze B2 | `default` | everything not listed below (weekly, weekday-sharded since 2026-08-16) | `longhorn-b2` | `longhorn_b2_key_id` / `longhorn_b2_application_key` |
+| Backblaze B2 | `default` | everything not listed below (weekly, a different set each weekday) | `longhorn-b2` | `longhorn_b2_key_id` / `longhorn_b2_application_key` |
 | Cloudflare R2 | `r2` | the daily tier, listed below | `longhorn-r2` | `r2_access_key_id` / `r2_secret_access_key` / `r2_account_id` |
 
 The R2 set is `k3s_longhorn_r2_volumes`. The generated tier table in *What is and isn't in
@@ -35,9 +35,7 @@ to those entries. Its hourly CronJob sets each Volume's `spec.backupTargetName` 
 The daily tier holds the TLS material every route depends on, the SSO store behind every
 authenticated route, the home-automation stores that are slow to rebuild by hand, the
 password vault, n8n's workflow export, and the Airflow warehouse, whose daily history its
-sources discard within a week. The [Daily Backups to R2, Weekly to B2](../adr/0007-backup-tiering-r2-daily-b2-weekly.md) record's amendments record each addition. They are on
-**both**
-targets' worth of protection in the sense that matters: a B2 account-level failure (cap,
+sources discard within a week. The [Daily Backups to R2, Weekly to B2](../adr/0007-backup-tiering-r2-daily-b2-weekly.md) record lists each addition. These volumes are in R2 only, so a B2 account failure (cap,
 billing, key revocation) does not take them with it.
 
 To list what is actually routed where, rather than trusting this table:
@@ -49,7 +47,7 @@ kubectl -n longhorn-system get volumes.longhorn.io \
 
 Arming is independent per target (`k3s_longhorn_backup_armed`, `k3s_longhorn_r2_armed`, both in
 the `longhorn-backup` role's defaults and applied by Flux), and step 3's cap caveat applies to B2 only — R2's free tier has no transaction cap, and its
-own headroom is watched by monitor-bridge's **R2 Free Tier Headroom** monitor.
+own headroom is watched by monitor-bridge's `r2_usage` check.
 
 A disarm does not turn the backup-health monitor red. The reader takes each target's arm
 state from its live `spec.backupTargetURL`, so a target blanked by the flag reads as disarmed.
@@ -67,7 +65,7 @@ named `default`.
 
 ## The off-site recovery kit
 
-Recovery has three independent legs: **B2** holds the data, an **out-of-band age key**
+Recovery has three independent legs: **B2 and R2** hold the data, an **out-of-band age key**
 decrypts the secrets, and **GitHub** holds the only off-site copy of the encrypted
 secrets, every role and every host package. The age key alone can't reconstruct the secrets, so a
 simultaneous loss of the hosts *and* the GitHub repo would strand the B2 credentials.

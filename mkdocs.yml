@@ -256,7 +256,7 @@ nav:
           - Variables Live with What They Describe: adr/0042-each-variable-lives-with-what-it-describes.md
       - CI and the Repo:
           - Code Scanning Is Off: adr/0024-code-scanning-is-off.md
-          - Heavy CI Jobs May Run in the Cluster: adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md
+          - No Self-Hosted CI Runner: adr/0054-ci-gets-no-self-hosted-runner.md
           - A GitHub API Budget per Session: adr/0034-github-quota-is-budgeted-per-session-in-the-wrappers.md
           - Pull Requests Run Only Affected Tests: adr/0036-a-selected-run-proves-its-tree-and-a-nightly-sweep-is-the-net.md
           - Design Checks While Writing Code: adr/0038-design-is-checked-where-code-is-written.md
@@ -281,6 +281,7 @@ nav:
           - Code Scanning on Default Setup: adr/0016-code-scanning-stays-on-default-setup.md
           - Separate Locks for the Tree and Each Service: adr/0017-the-tree-lock-guards-the-tree-not-the-cluster.md
           - CI Only on GitHub's Runners: adr/0018-the-repository-stays-public-and-ci-stays-hosted.md
+          - Heavy CI Jobs May Run in the Cluster: adr/0032-cis-heavy-jobs-may-run-on-runner-pods.md
           - The Renderer Keeps Jinja: adr/0037-the-renderer-keeps-jinja-after-ansible.md
       # Each is the working-out behind one or more ADRs, so a reader arrives from the record.
       - Background:
