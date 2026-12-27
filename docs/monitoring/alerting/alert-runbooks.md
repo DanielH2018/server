@@ -204,6 +204,24 @@ unreachable and no ingress probe runs. The per-service ingress alerts go quiet w
 
 - Read the `blackbox-exporter` pod's events and log in the `homelab` namespace.
 
+### `AutheliaSessionStoreDown`
+
+The `authelia-redis` Deployment has had no available replica for 5 minutes. Sign-in sessions live
+there, so the login page loads and no login is saved. Authelia's health check never reads the
+store and stays green.
+
+- Read the events and the log of the `authelia-redis` pod in the `homelab` namespace. A pod that
+  cannot start usually misses its image, its volume or room on a node.
+
+### `CrowdSecDown`
+
+The `crowdsec` Deployment has had no available replica for 5 minutes. Traefik reads its ban list
+and its request filter from that pod.
+
+- Read the events and the log of the `crowdsec` pod in the `homelab` namespace.
+- If web pages fail too, use `kubectl` and not a web page for the repair. The pages return within
+  about a minute of the pod.
+
 ### `CrowdSecAppSecVerifyFailed`
 
 The `crowdsec-jobs` sidecar found no enabled appsec-config or appsec-rule, so the inline WAF is
@@ -971,6 +989,15 @@ A claim is over 85% full. A claim cannot borrow space.
   `promote` apply it. zot fills the claim with old image versions, and its hourly garbage
   collection removes the ones past the count. The images the cluster runs do not count.
 - For any other claim, expand the volume in its role's PVC template, then let `promote` apply it.
+
+### `PVCInodesFull`
+
+A claim has used over 85% of its file slots (`inodes`), the number of files its filesystem can hold. At 100% no
+file can be created, although bytes are free.
+
+- Expand the volume in its role's PVC template, then let `promote` apply it. The filesystem gains
+  file slots in proportion to its size.
+- `kubelet_volume_stats_inodes_used` and `kubelet_volume_stats_inodes` hold the claim's counts.
 
 ### `PVCBelowFreeFloor`
 

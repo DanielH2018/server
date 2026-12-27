@@ -8,7 +8,7 @@ k8s_autodeploy: false
 k8s_autodeploy_reason: "observability — log store other monitors read from; a broken deploy blinds them without paging. ALSO Recreate + PVC on its own log data"
 
 loki_homelab_claim: loki-homelab-data
-loki_homelab_size: 5Gi
+loki_homelab_size: 10Gi
 loki_homelab_storage_class: longhorn-nobackup
 
 # The claim the renderer emits for this role, which the loki-homelab Kustomization applies.
@@ -27,6 +27,6 @@ loki_homelab_rule_groups:
 
 loki_homelab_cpu_limit: "2"
 # The builder derives GOMEMLIMIT from this number.
-loki_homelab_mem_limit_mib: 1024
+loki_homelab_mem_limit_mib: 2048
 loki_homelab_cpu_request: "100m"
 loki_homelab_mem_request: 576Mi
