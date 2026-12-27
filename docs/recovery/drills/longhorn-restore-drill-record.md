@@ -124,7 +124,7 @@ checks the data is real, and tears everything down.
   02:10 UTC and `livesync-data` at 04:10 UTC, both from B2. Together they spent B2's daily download
   cap, and `weekly-backup-d0` then failed on all three of its volumes at 04:30. The cap counts per
   UTC day, so a drill that starts after the backup jobs cannot take it from them. The slots also
-  miss the trim, the Sunday reboots and the k3s restart window. ENFORCED:
+  follow the trim and the Sunday reboots. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill.py::test_both_drill_slots_follow_the_days_backup_jobs_and_clear_each_other`.
 - **A budget bounds the day's B2 restores.**
   `k8s/roles/longhorn-restore-drill/defaults/main.yml:k3s_longhorn_restore_drill_b2_daily_budget_bytes`
@@ -143,8 +143,8 @@ checks the data is real, and tears everything down.
   on the Volume and stops at the first one that names a cap or a missing `volume.cfg`. The `FAIL:`
   line says the backup was `NOT TESTED`, and the run leaves `failing.<pvc>` as it was, so
   `LonghornRestoreTestFailed` does not page. Longhorn reports any error on `volume.cfg` as a missing
-  file, so the drill cannot tell a spent cap from a lost file. The volume's next weekly backup fails
-  when the file is lost, and the backup checks page that. ENFORCED:
+  file, so the drill cannot tell a spent cap from a lost file. A volume that B2 keeps
+  refusing gets no new `success.<pvc>`, so check 8 names it once the coverage window passes. ENFORCED:
   `tests/longhorn/test_longhorn_restore_drill_b2_budget.py::test_a_refused_retry_says_so_and_is_not_recorded_as_a_failed_restore`.
 
 ## The schedule is the post-deploy gate; no gate Job runs a restore

@@ -368,7 +368,7 @@ APPLY_ERR=$($KUBECTL apply -f "$MANIFEST" 2>&1 >/dev/null) || fail "could not cr
 # B2's refusal of this restore, or nothing. Longhorn records it only as an event on the Volume. A
 # later drill of the same PVC reuses the Volume's name, so an event older than this attempt is
 # another run's. Longhorn reads any error on volume.cfg as a missing file, so that text cannot tell a
-# spent cap from a lost file. The next weekly backup of a volume whose file is lost fails too.
+# spent cap from a lost file. Check 8 names a volume B2 keeps refusing.
 b2_refusal() {
   [[ "$TARGET" == "$B2_TARGET" ]] || return 0
   $KUBECTL -n longhorn-system get events --field-selector "involvedObject.name=${DRILL}" -o json 2>/dev/null \
