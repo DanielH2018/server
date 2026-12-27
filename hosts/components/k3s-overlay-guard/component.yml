@@ -1,0 +1,16 @@
+# Keeps the pod and Service ranges off a k3s node's physical links. Those addresses exist only
+# inside the cluster: another node's packets for them arrive over `flannel.1`, and a client on the
+# LAN uses a MetalLB address, a hostPort or a node address. CLAUDE.md beside this file has the
+# self-check and the ways out.
+#
+# `k3s_overlay_guard_enabled: false` is the way out. The ruleset then deletes the table, and the
+# restart below applies it. Dropping the component from a package leaves the table loaded until the
+# next boot.
+files:
+  - {src: templates/k3s-overlay-guard.nft.j2, dst: /usr/lib/homelab/k3s-overlay-guard.nft, activate: "try-restart:homelab-k3s-overlay-guard.service"}
+  - {src: files/k3s-overlay-guard, dst: /usr/lib/homelab/k3s-overlay-guard, mode: "0755"}
+  - {src: units/homelab-k3s-overlay-guard.service, dst: /usr/lib/systemd/system/homelab-k3s-overlay-guard.service}
+enable:
+  homelab-k3s-overlay-guard.service: multi-user.target
+defaults:
+  k3s_overlay_guard_enabled: true
