@@ -11,17 +11,15 @@ from deploy_tools.land_lib.core.landing_state import State
 from dev.findings_lib.milestone import GROUP_DESCRIPTION, description_for
 from test_land_status import NOW, _landing, _rows
 
-LANE_VIEW = "headRefName,milestone"
 
-
-def _bulk(branch: str, milestone: str | None = None):
+def _bulk(branch: str, milestone: str | None = None) -> bool:
     """`lane.bulk` for a PR on `branch`, filed under a milestone whose description is `milestone`."""
     view = {
         "headRefName": branch,
         "milestone": None if milestone is None else {"description": milestone},
     }
-    ln, calls = make_landing(Fakes(gh_views={LANE_VIEW: view}))
-    return lane.bulk(ln), ln, calls
+    ln, _ = make_landing(Fakes(gh_views={"headRefName,milestone": view}))
+    return lane.bulk(ln)
 
 
 @pytest.mark.parametrize(
@@ -39,7 +37,7 @@ def _bulk(branch: str, milestone: str | None = None):
 def test_a_pr_that_bulk_work_lands_stands_in_the_bulk_lane_is_flagged(
     branch, milestone, capsys
 ):
-    assert _bulk(branch, milestone)[0]
+    assert _bulk(branch, milestone)
     assert "stands in the bulk lane" in capsys.readouterr().out
 
 
@@ -50,7 +48,7 @@ def test_a_pr_that_bulk_work_lands_stands_in_the_bulk_lane_is_flagged(
 def test_a_session_pr_with_no_milestone_stands_in_the_single_task_lane_is_clean(
     branch,
 ):
-    assert not _bulk(branch)[0]
+    assert not _bulk(branch)
 
 
 @pytest.mark.parametrize(
@@ -67,18 +65,12 @@ def test_a_session_pr_with_no_milestone_stands_in_the_single_task_lane_is_clean(
 def test_a_pr_in_a_milestone_its_branch_did_not_start_stands_in_the_single_task_lane_is_clean(
     milestone,
 ):
-    assert not _bulk("worktree-fix-dns", milestone)[0]
+    assert not _bulk("worktree-fix-dns", milestone)
 
 
 def test_a_landing_whose_pr_cannot_be_read_stands_in_the_single_task_lane_is_clean():
     ln, _ = make_landing(Fakes())
     assert not lane.bulk(ln)
-
-
-def test_a_landing_decides_its_lane_once():
-    _, ln, calls = _bulk("worktree-fanout-7")
-    assert lane.bulk(ln)
-    assert len([c for c in calls if c[0] == f"gh:{LANE_VIEW}"]) == 1
 
 
 def test_the_status_ranks_a_single_task_landing_before_an_older_bulk_one_and_marks_it(

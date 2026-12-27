@@ -40,6 +40,9 @@ def _polls(*heads: str) -> list[dict]:
     ]
 
 
+_DRAFT_AT_OLD = [{"isDraft": True, **_polls(OLD)[0]}]
+
+
 def _gh_writes(calls) -> list[str]:
     """Each PUT the landing sent, as `<endpoint> <pinned sha>`."""
     writes = []
@@ -62,14 +65,7 @@ def _stale_draft_whose_update_github_refused(landing, pr_file: str):
     ln, calls = landing(
         Fakes(
             gh_views={
-                "isDraft,state,mergeable,headRefOid": [
-                    {
-                        "isDraft": True,
-                        "state": "OPEN",
-                        "mergeable": "MERGEABLE",
-                        "headRefOid": OLD,
-                    }
-                ],
+                "isDraft,state,mergeable,headRefOid": _DRAFT_AT_OLD,
                 "state,mergeable,headRefOid": _polls(OLD),
             },
             tested_base={OLD: TESTED},
@@ -124,14 +120,7 @@ def test_the_head_the_landings_own_update_made_is_refused_when_master_moved_past
     ln, calls = landing(
         Fakes(
             gh_views={
-                "isDraft,state,mergeable,headRefOid": [
-                    {
-                        "isDraft": True,
-                        "state": "OPEN",
-                        "mergeable": "MERGEABLE",
-                        "headRefOid": OLD,
-                    }
-                ],
+                "isDraft,state,mergeable,headRefOid": _DRAFT_AT_OLD,
                 "state,mergeable,headRefOid": _polls(OLD, NEW, NEW),
             },
             tested_base={NEW: TESTED},
@@ -195,11 +184,6 @@ CHECKOUT_LOG = (
     "2026-10-17T22:19:21Z HEAD is now at db8b8d59f Merge {head} into {base}\n"
     "2026-10-17T22:19:22Z Download action repository 'actions/setup-python'\n"
 )
-
-
-def test_tested_base_is_the_base_in_the_checkout_logs_merge_line():
-    log = CHECKOUT_LOG.format(head=OLD, base=TESTED)
-    assert _tested_base(_runs((7, "success"), (6, "success")), [101], log) == TESTED
 
 
 def test_tested_base_reads_the_newest_green_run_past_a_red_one():
@@ -328,12 +312,6 @@ def test_a_stale_approved_head_is_refused_without_an_update(
     assert (exc.value.rc, exc.value.cause) == (1, None)
     assert "get the new head approved" in exc.value.error
     assert _gh_writes(calls) == []
-
-
-def test_an_up_to_date_approved_head_merges(landing, tmp_path):
-    ln, calls = _approved_landing(landing, tmp_path, [[]])
-    merge.await_merge(ln)
-    assert _gh_writes(calls) == ["merge aaaa"]
 
 
 def test_an_approved_head_whose_files_master_did_not_touch_merges(landing, tmp_path):

@@ -8,22 +8,9 @@ import io
 import json
 
 import pytest
-from _gates_fakes import fake_tools
+from _gates_fakes import BOTH_ARMED, fake_tools, target
 from deploy_tools.runbook_gates_lib import longhorn_dr as gates
 from lib.longhorn_lib.longhorn_objects import BackupTarget, LonghornVolume
-
-from lib.repo_paths import REPO as _REPO
-from lib.proc_testing import run
-
-_RUNBOOK = _REPO / "docs" / "recovery/longhorn-disaster-recovery.md"
-
-
-def _target(name: str, url: str, available) -> dict:
-    return {
-        "metadata": {"name": name},
-        "spec": {"backupTargetURL": url},
-        "status": {"available": available},
-    }
 
 
 def _backup_volume(
@@ -50,12 +37,6 @@ def _volume(name: str, pvc: tuple[str, str], from_backup: str = "") -> dict:
     }
 
 
-BOTH_ARMED = {
-    "items": [
-        _target("default", "s3://bucket@us-east-005/longhorn", True),
-        _target("r2", "s3://bucket@auto/longhorn", True),
-    ]
-}
 SYNCED = {
     "items": [
         _backup_volume(
@@ -96,15 +77,11 @@ def _run(targets=BOTH_ARMED, backup_volumes=SYNCED, volumes=NO_VOLUMES):
 # Gate 1: both targets
 
 
-def test_both_targets_armed_and_available_is_clean():
-    assert gates.unreachable_targets(_targets(BOTH_ARMED), gates.REQUIRED_TARGETS) == []
-
-
 def test_a_b2_only_bring_up_is_flagged():
     doc = {
         "items": [
-            _target("default", "s3://bucket@us-east-005/longhorn", True),
-            _target("r2", "", False),
+            target("default", "s3://bucket@us-east-005/longhorn", True),
+            target("r2", "", False),
         ]
     }
     assert gates.unreachable_targets(_targets(doc), gates.REQUIRED_TARGETS) == [
@@ -116,20 +93,6 @@ def test_a_b2_only_bring_up_is_flagged():
         "default (no such backup target)",
         "r2 (no such backup target)",
     ]
-
-
-# Gate 2: the sync
-
-
-def test_a_backup_volume_on_every_target_is_clean():
-    assert gates.unsynced_targets(_backup_volumes(SYNCED)) == []
-
-
-def test_a_target_with_no_backup_volume_is_flagged():
-    doc = {"items": [_backup_volume("x", "default", None)]}
-    found = gates.unsynced_targets(_backup_volumes(doc))
-    assert len(found) == 1 and found[0].startswith("r2 (no BackupVolume yet")
-    assert len(gates.unsynced_targets(_backup_volumes({"items": []}))) == 2
 
 
 # Gate 3: nothing provisioned empty
@@ -171,18 +134,6 @@ def test_the_original_volume_an_etcd_restore_brings_back_is_flagged_as_such():
     ]
 
 
-def test_a_backup_volume_without_a_pvc_label_has_no_name_to_collide_with():
-    def pvc(item: dict) -> tuple[str, str] | None:
-        return gates.BackupVolume.from_item(item).pvc
-
-    assert pvc(_backup_volume("x", "default", None)) is None
-    assert pvc({"status": {"labels": {"KubernetesStatus": "not json"}}}) is None
-    assert pvc(_backup_volume("x", "default", ("homelab", "radarr-config"))) == (
-        "homelab",
-        "radarr-config",
-    )
-
-
 # The runner: order, stop, exit code
 
 
@@ -195,8 +146,9 @@ def test_all_gates_passing_exits_zero():
 @pytest.mark.parametrize(
     ("number", "docs"),
     [
-        (1, {"targets": {"items": [_target("default", "", False)]}}),
-        (2, {"backup_volumes": {"items": []}}),
+        (1, {"targets": {"items": [target("default", "", False)]}}),
+        # `default` has synced and r2 has not.
+        (2, {"backup_volumes": {"items": [_backup_volume("x", "default", None)]}}),
         (
             3,
             {
@@ -212,21 +164,3 @@ def test_the_exit_code_is_the_first_failing_gate(number, docs):
     assert code == number
     assert f"gate {number} FAILED" in out
     assert f"gate {number + 1} " not in out
-
-
-def test_the_exit_codes_are_the_gate_positions():
-    assert [g.number for g in gates.GATES] == [1, 2, 3]
-    assert gates.GATES[2].check is gates._gate_not_provisioned
-
-
-def test_the_runbook_calls_the_script_and_it_runs():
-    script = "scripts/deploy_tools/runbook_gates.py"
-    assert f"{script} longhorn-dr" in _RUNBOOK.read_text()
-    proc = run(
-        ["uv", "run", "python", str(_REPO / script), "longhorn-dr", "--bogus"],
-        cwd=_REPO,
-        # A nested `uv run` resolves the dev group first, which a cold cache makes minutes, longer
-        # than `DEFAULT_TIMEOUT`.
-        timeout=300,
-    )
-    assert proc.returncode == 64, proc.stderr

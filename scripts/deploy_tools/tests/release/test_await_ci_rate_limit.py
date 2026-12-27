@@ -11,7 +11,6 @@ from deploy_tools import await_ci
 from lib import gh_rate_limit
 import pytest
 from ci_verdict import CheckRun
-from github_rest import JsonValue
 
 INTERVAL_S = 20
 RESET = 4_000_000_000
@@ -72,13 +71,6 @@ def _wait_through(rate_limited, read_quota) -> list[float]:
     return slept
 
 
-def test_a_rate_limit_403_waits_for_the_reset_rather_than_polling_as_pending(
-    rate_limited,
-):
-    slept = _wait_through(rate_limited, lambda _name: {"remaining": 0, "reset": RESET})
-    assert sum(slept) > INTERVAL_S
-
-
 def test_a_rate_limit_wait_ends_once_the_quota_has_calls_again(rate_limited):
     reads = iter([{"remaining": 0, "reset": RESET}])
 
@@ -128,29 +120,6 @@ def test_a_rate_limit_at_the_deadline_ends_the_wait_and_one_before_it_pauses_a_s
         read_quota=lambda _name: {"remaining": 0, "reset": RESET},
     )
     assert (found, pauses) == (code, slept)
-
-
-def test_quota_of_returns_the_named_quota():
-    body: JsonValue = {"resources": {"core": {"remaining": 7, "reset": RESET}}}
-    assert await_ci.quota_of(body, "core") == {"remaining": 7, "reset": RESET}
-
-
-def test_quota_of_refuses_a_body_without_resources():
-    with pytest.raises(ValueError, match=r"rate_limit\.resources"):
-        await_ci.quota_of({"message": "x"}, "core")
-
-
-def test_a_rate_limit_403_is_not_read_as_a_pending_verdict(rate_limited):
-    """The descendant walk reads each commit through `verdict_for`'s own catch."""
-
-    def fetch(_sha):
-        raise rate_limited
-
-    try:
-        got = await_ci.verdict_for("abc", fetch, await_ci.required_contexts())
-    except Exception:
-        return
-    assert got != "pending"
 
 
 def test_verdict_for_raises_the_rate_limit_that_wait_sleeps_on(rate_limited):

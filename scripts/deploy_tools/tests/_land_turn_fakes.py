@@ -76,10 +76,6 @@ def land_in_turn(ln) -> None:
         merge.await_merge(ln, take_turn)
 
 
-def first_gh(calls) -> int:
-    return next(i for i, (name, _, _) in enumerate(calls) if name == "gh")
-
-
 def call_order(calls) -> list[str]:
     """The calls that matter to the turn, in order, each under a short name."""
     names = []

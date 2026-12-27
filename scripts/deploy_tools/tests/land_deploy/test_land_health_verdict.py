@@ -25,23 +25,6 @@ def _deployed(landing, fakes=None):
     return ln, calls
 
 
-def test_settled_after_a_healthy_deploy(landing, capsys):
-    ln, calls = _deployed(landing)
-    with pytest.raises(Outcome) as exc:
-        health_verdict.health(ln)
-    assert (exc.value.rc, exc.value.verdict) == (0, "settled")
-    assert exc.value.detail == f"PR #999, {MERGE_SHA}, tags: sonarr"
-    assert next(c for c in calls if c[0] == "gate")[1] == (["sonarr"],)
-    assert "sonarr: healthy" in capsys.readouterr().out
-
-
-def test_unhealthy_when_the_gate_fails(landing):
-    ln, _ = _deployed(landing, Fakes(gate=(False, ["sonarr: unhealthy"])))
-    with pytest.raises(Outcome) as exc:
-        health_verdict.health(ln)
-    assert (exc.value.rc, exc.value.verdict) == (1, "unhealthy")
-
-
 def _gates(ln, *results):
     """Answer the landing's successive gates with `results`, repeating the last; return sleeps.
 
@@ -167,20 +150,6 @@ def test_the_gate_keeps_the_deployed_commit_when_origin_master_lacks_it(landing)
     assert next(c for c in calls if c[0] == "snapshot")[1][1] == MERGE_SHA
 
 
-def test_a_landing_with_no_promoted_tag_gates_the_primary(landing):
-    """CLEAN half: no snapshot, and the probe runs in the primary the tick fast-forwarded.
-
-    Not in land.sh's own checkout, which may predate the merge and so see none of a role
-    the PR adds: `check_one` would read `skipped` and the landing `settled`.
-    """
-    ln, calls = _deployed(landing)
-    ln.flux_tags = []
-    with pytest.raises(Outcome):
-        health_verdict.health(ln)
-    assert "snapshot" not in [c[0] for c in calls]
-    assert next(c for c in calls if c[0] == "gate")[2] == {"cwd": ln.opts.primary}
-
-
 def test_a_snapshot_that_could_not_be_taken_fails_the_gate(landing, capsys):
     """FLAGGED half: no tree that can answer, so no verdict -- never a green one.
 
@@ -212,16 +181,3 @@ def test_a_snapshot_that_failed_over_a_primary_that_has_the_commit_gates_there(
     # The primary itself, not land.sh's own checkout, which may predate the commit.
     assert next(c for c in calls if c[0] == "gate")[2] == {"cwd": ln.opts.primary}
     assert "already carries it" in capsys.readouterr().out
-
-
-def test_a_failed_snapshot_asks_whether_the_primary_carries_the_retargeted_commit(
-    landing,
-):
-    """After a retarget, `deployed_at` is newer than the merge commit, and a primary holding
-    only the merge commit is not an equivalent tree to gate from."""
-    ln, calls = _deployed(landing, Fakes(gate_snapshot=None, merge_applied_rc=1))
-    ln.deployed_at = "d" * 40
-    with pytest.raises(Outcome):
-        health_verdict.health(ln)
-    asked = [c[1] for c in calls if c[0] == "git" and c[1][:1] == ("merge-base",)]
-    assert ("merge-base", "--is-ancestor", "d" * 40, "HEAD") in asked

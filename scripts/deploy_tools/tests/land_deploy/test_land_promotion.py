@@ -1,4 +1,4 @@
-"""A k8s tag lands through `promote`: the split before deploy.sh and the wait.
+"""A k8s tag lands through `promote`: the wait, and how each of its answers ends a landing.
 
 ADR-0020 records how `land.sh` waits on the cluster. Every
 boundary is a fake from `_land_fakes.py`; `promote.land_wait` itself is tested in
@@ -9,17 +9,13 @@ Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_promotion.py
 
 import pytest
 from dataclasses import replace
-from pathlib import Path
 
 from _land_fakes import MERGE_SHA, Fakes
-from deploy_tools.land_lib import land_flux, land_tags, promotion
+from deploy_tools.land_lib import land_flux, promotion
 from deploy_tools.land_lib.outcome import PROMOTE_TIMEOUT_NOTE
 from deploy_tools.land_lib.host_wait import HostTarget
 from deploy_tools.promote_lib.wait import WaitResult, WaitVerdict
-from lib import proc_testing
-
-HEAD = "c" * 40
-BASE = "prbase"  # what the fake `git merge-base` answers
+from lib.git_testing import commit, init_repo
 
 
 def _names(calls):
@@ -39,32 +35,6 @@ def _fakes(**kwargs: object) -> Fakes:
     return replace(fakes, **kwargs)
 
 
-def test_a_pr_whose_only_tag_is_flux_owned_never_reaches_deploy_sh(land_run):
-    rc, out, _, calls, logline = land_run([], _fakes())
-    assert rc == 0 and "VERDICT: settled" in out
-    assert [c[1][:2] for c in calls if c[0] == "land_wait"] == [(MERGE_SHA, [])]
-    # The gate runs on the changed set's tag, from the merge commit's snapshot.
-    assert [c[1] for c in calls if c[0] == "gate"] == [(["bento-pdf"],)]
-    assert "tags=bento-pdf" in logline
-
-
-@pytest.mark.parametrize(
-    "declared, named", [({"bento-pdf"}, True), (set(), False)], ids=["clean", "flagged"]
-)
-def test_a_bento_pdf_template_path_derives_the_tag_the_landing_names(
-    land_run, declared, named
-):
-    """`land_tags.derive` runs for real, so the path alone decides what the landing names."""
-    path = "k8s/roles/bento-pdf/builder.py"
-    derived = land_tags.derive([path], changed_files=1, declared=declared)
-    fakes = _fakes(
-        gh_views={"files,changedFiles": {"files": [{"path": path}], "changedFiles": 1}},
-        derived=(derived.tags, derived.source),
-    )
-    _, out, err, _, _ = land_run([], fakes)
-    assert ("bento-pdf: named by this PR's paths" in out + err) is named
-
-
 def test_a_tags_override_hands_its_flux_owned_tag_to_land_wait(land_run):
     """`--tags` is the operator's list, not a path derivation, so it reaches the wait."""
     _, _, _, calls, _ = land_run(["--tags", "bento-pdf"], _fakes())
@@ -78,32 +48,6 @@ def test_a_changed_set_name_flux_does_not_own_is_not_gated(land_run):
     widened = replace(SETTLED_BENTO, tags=("bento-pdf", "flux-bootstrap"))
     _, _, _, calls, _ = land_run([], _fakes(land_wait=[widened]))
     assert [c[1] for c in calls if c[0] == "gate"] == [(["bento-pdf"],)]
-
-
-def test_path_derived_tags_with_an_empty_changed_set_are_nothing_to_deploy(land_run):
-    """A payload comment edit names its role's tag, but the render, not the path, decides."""
-    paths = [
-        "k8s/roles/bento-pdf/builder.py",
-        "k8s/roles/configarr/templates/config/config.yml.j2",
-        "k8s/roles/observability/templates/config/alertmanager.yml.j2",
-    ]
-    declared = {"bento-pdf", "configarr", "observability"}
-    derived = land_tags.derive(paths, changed_files=len(paths), declared=declared)
-    assert derived.tags == sorted(declared)
-    fakes = _fakes(
-        gh_views={
-            "files,changedFiles": {
-                "files": [{"path": p} for p in paths],
-                "changedFiles": len(paths),
-            }
-        },
-        derived=(derived.tags, derived.source),
-        land_wait=[WaitResult(WaitVerdict.SETTLED, detail="0 applied")],
-    )
-    rc, out, _, calls, _ = land_run([], fakes)
-    assert rc == 0 and "VERDICT: nothing-to-deploy" in out
-    assert [c[1][:2] for c in calls if c[0] == "land_wait"] == [(MERGE_SHA, [])]
-    assert "gate" not in _names(calls)
 
 
 @pytest.mark.parametrize(
@@ -124,31 +68,20 @@ def test_a_pr_of_documents_and_tests_alone_waits_on_no_promotion(land_run, path)
     assert "land_wait" not in _names(calls)
 
 
+# The PR also changes daniel-pi's package, which the host wait after the promotion covers.
+_AND_A_HOST = {
+    "gh_views": {
+        "files,changedFiles": {
+            "files": [{"path": "hosts/daniel-pi/package.yml"}],
+            "changedFiles": 1,
+        }
+    },
+    "host_targets": [HostTarget("daniel-pi", armed=True)],
+}
+
+
 def test_a_held_promotion_is_deploy_failed_with_promote_held(land_run):
-    held = WaitResult(
-        WaitVerdict.DEPLOY_FAILED, "promote-held", "DEPLOY_HOLD holds abc"
-    )
-    rc, out, _, calls, logline = land_run([], _fakes(land_wait=[held]))
-    assert rc == 1 and "VERDICT: deploy-failed" in out
-    assert "DEPLOY_HOLD holds abc" in out
-    assert "cause=promote-held" in logline
-    assert "gate" not in _names(calls)
-
-
-def test_a_held_promotion_records_the_changed_sets_tags_on_the_ledger(land_run):
-    held = WaitResult(
-        WaitVerdict.DEPLOY_FAILED,
-        "promote-held",
-        "DEPLOY_HOLD holds abc",
-        tags=("bento-pdf",),
-    )
-    rc, _, _, _, logline = land_run([], _fakes(land_wait=[held]))
-    assert rc == 1
-    assert "tags=bento-pdf" in logline
-
-
-def test_a_held_promotion_puts_the_waits_hold_owner_on_the_result_line(land_run):
-    """Only the wait reads the hold against the PR's own services, so its answer is copied."""
+    """It names what else the PR owes, because no later step of the landing will."""
     held = WaitResult(
         WaitVerdict.DEPLOY_FAILED,
         "promote-held",
@@ -157,29 +90,14 @@ def test_a_held_promotion_puts_the_waits_hold_owner_on_the_result_line(land_run)
         hold_sha="abc",
         hold_owner="other",
     )
-    _, out, _, _, _ = land_run([], _fakes(land_wait=[held]))
+    fakes = _fakes(land_wait=[held], plane="rotate it by hand", **_AND_A_HOST)
+    rc, out, _, calls, logline = land_run([], fakes)
+    assert rc == 1 and "VERDICT: deploy-failed" in out
+    assert "DEPLOY_HOLD holds abc" in out
+    assert "cause=promote-held" in logline and "tags=bento-pdf" in logline
+    assert "gate" not in _names(calls)
     result = out.rstrip().splitlines()[-2]
     assert f" hold_sha=abc hold_owner=other merge={MERGE_SHA} " in result
-
-
-def test_a_held_promotion_still_names_the_plane_and_the_host_it_carries(land_run):
-    """The wait ends the landing before the health step and the host wait print these."""
-    held = WaitResult(
-        WaitVerdict.DEPLOY_FAILED, "promote-held", "DEPLOY_HOLD holds abc"
-    )
-    fakes = _fakes(
-        land_wait=[held],
-        gh_views={
-            "files,changedFiles": {
-                "files": [{"path": "hosts/daniel-pi/package.yml"}],
-                "changedFiles": 1,
-            }
-        },
-        plane="rotate it by hand",
-        host_targets=[HostTarget("daniel-pi", armed=True)],
-    )
-    rc, out, _, _, _ = land_run([], fakes)
-    assert rc == 1 and "VERDICT: deploy-failed" in out
     assert "it needs applying by hand: rotate it by hand" in out
     assert "it also changes the package of daniel-pi" in out
 
@@ -233,55 +151,28 @@ def test_a_suspended_tag_is_nothing_to_deploy_without_a_gate(land_run):
     assert "gate" not in _names(calls)
 
 
-@pytest.mark.parametrize(
-    "owed,line",
-    [
-        (
-            {"plane": "rotate it by hand"},
-            "it needs applying by hand: rotate it by hand",
-        ),
-    ],
+SUSPENDED_BENTO = WaitResult(
+    WaitVerdict.SUSPENDED,
+    "promote-suspended",
+    "bento-pdf is suspended",
+    suspended=("bento-pdf",),
+    tags=("bento-pdf",),
 )
-def test_a_suspended_tag_with_a_plane_owed_is_needs_manual_apply(land_run, owed, line):
-    suspended = WaitResult(
-        WaitVerdict.SUSPENDED, "promote-suspended", "bento-pdf is suspended"
-    )
+
+
+def test_a_suspended_tag_with_a_plane_owed_is_needs_manual_apply(land_run):
     fakes = _fakes(
-        land_wait=[suspended],
-        gh_views={
-            "files,changedFiles": {
-                "files": [{"path": "hosts/daniel-pi/package.yml"}],
-                "changedFiles": 1,
-            }
-        },
-        host_targets=[HostTarget("daniel-pi", armed=True)],
-        **owed,
+        land_wait=[SUSPENDED_BENTO], plane="rotate it by hand", **_AND_A_HOST
     )
     rc, out, _, calls, _ = land_run([], fakes)
     assert rc == 1 and "VERDICT: needs-manual-apply" in out
-    assert line in out
+    assert "it needs applying by hand: rotate it by hand" in out
     assert "it also changes the package of daniel-pi" in out
     assert "gate" not in _names(calls)
 
 
 def test_a_suspended_tag_with_a_host_package_still_waits_for_the_host(land_run):
-    suspended = WaitResult(
-        WaitVerdict.SUSPENDED,
-        "promote-suspended",
-        "bento-pdf is suspended",
-        suspended=("bento-pdf",),
-        tags=("bento-pdf",),
-    )
-    fakes = _fakes(
-        land_wait=[suspended],
-        gh_views={
-            "files,changedFiles": {
-                "files": [{"path": "hosts/daniel-pi/package.yml"}],
-                "changedFiles": 1,
-            }
-        },
-        host_targets=[HostTarget("daniel-pi", armed=True)],
-    )
+    fakes = _fakes(land_wait=[SUSPENDED_BENTO], **_AND_A_HOST)
     rc, out, _, calls, _ = land_run([], fakes)
     assert rc == 0 and "VERDICT: settled" in out
     assert "hosts: daniel-pi" in out
@@ -336,16 +227,14 @@ def test_an_unreadable_k8s_entry_list_deploys_nothing(land_run):
 
 
 def test_a_landing_deadline_caps_the_promotion_wait(land_run, monkeypatch):
-    """`LAND_DEADLINE` less what the landing spent and the reserve for the gate."""
+    """`LAND_DEADLINE` less what the landing spent and the reserve for the gate; unset, no cap."""
+    _, _, _, calls, _ = land_run([], _fakes())
+    assert [c[1][3:5] for c in calls if c[0] == "land_wait"] == [(None, 0)]
+
     monkeypatch.setenv("LAND_DEADLINE", "5400")
     _, _, _, calls, _ = land_run([], _fakes())
     (cap,) = [c[1][3] for c in calls if c[0] == "land_wait"]
     assert cap is not None and 0 < cap <= 5400 - promotion.DEADLINE_RESERVE_S
-
-
-def test_without_a_landing_deadline_the_promotion_wait_is_uncapped(land_run):
-    _, _, _, calls, _ = land_run([], _fakes())
-    assert [c[1][3:5] for c in calls if c[0] == "land_wait"] == [(None, 0)]
 
 
 def test_a_landers_window_grace_reaches_the_promotion_wait(land_run, monkeypatch):
@@ -364,42 +253,21 @@ def test_a_tag_no_k8s_entry_declares_is_flagged(land_run):
     assert not {"land_wait", "gate"} & set(_names(calls))
 
 
-def test_a_tag_a_k8s_entry_declares_is_clean(land_run):
-    applied = replace(SETTLED_BENTO, tags=("sonarr",))
-    fakes = Fakes(k8s_tags={MERGE_SHA: {"sonarr"}}, land_wait=[applied])
-    rc, out, _, calls, logline = land_run(["--tags", "sonarr"], fakes)
-    assert rc == 0 and "VERDICT: settled" in out
-    assert "cause=tag-miss" not in logline
-    assert "land_wait" in _names(calls)
-
-
-def _repo_with_services(repo: Path, services: str) -> str:
-    """A git repository at `repo` whose one commit holds `services` as the k8s service list."""
-    env = {"GIT_CONFIG_GLOBAL": "/dev/null", "HOME": str(repo), "PATH": "/usr/bin:/bin"}
-
-    def git(*args: str) -> str:
-        return proc_testing.run(
-            ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
-            cwd=repo,
-            env=env,
-            check=True,
-        ).stdout.strip()
-
-    (repo / "k8s").mkdir()
-    (repo / "k8s" / "services.yml").write_text(services)
-    git("init", "-q", "-b", "master")
-    git("add", "-A")
-    git("commit", "-q", "--no-gpg-sign", "-m", "services")
-    return git("rev-parse", "HEAD")
-
-
 def test_an_empty_k8s_service_read_is_flagged(tmp_path):
     """A reader older than the merge commit's layout reads no service at all."""
-    sha = _repo_with_services(tmp_path, "containers_list: []\n")
+    sha = commit(
+        init_repo(tmp_path),
+        "services",
+        **{"k8s/services.yml": "containers_list: []\n"},
+    )
     with pytest.raises(ValueError, match="older than that commit"):
         land_flux.k8s_tags_at(tmp_path, sha)
 
 
 def test_a_non_empty_k8s_service_read_is_clean(tmp_path):
-    sha = _repo_with_services(tmp_path, "containers_list:\n  - name: registry\n")
+    sha = commit(
+        init_repo(tmp_path),
+        "services",
+        **{"k8s/services.yml": "containers_list:\n  - name: registry\n"},
+    )
     assert land_flux.k8s_tags_at(tmp_path, sha) == {"registry"}

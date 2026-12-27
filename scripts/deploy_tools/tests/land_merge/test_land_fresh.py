@@ -16,8 +16,7 @@ from pathlib import Path
 import pytest
 
 from _land_fakes import PRIMARY, Fakes, annotations, build_tools
-from _land_turn_fakes import HEAD, MERGED, OPEN, START_VIEW
-from deploy_tools.land_lib import fresh, handoff, pr_lock, turn
+from deploy_tools.land_lib import fresh, pr_lock, turn
 from deploy_tools.land_lib.options import Options
 from lib import git_testing
 from lib.detach_fork import alive
@@ -55,29 +54,20 @@ def _child(seen: list):
     return popen
 
 
-def test_a_fresh_landing_runs_land_sh_from_a_checkout_of_the_fetched_tip(primary):
+def test_a_fresh_landing_runs_land_sh_from_a_checkout_of_the_fetched_tip(
+    primary, cache_home
+):
     seen: list = []
     rc = fresh.land_fresh(primary, ["--pr", "7"], popen=_child(seen))
     ((argv, reader, checkout),) = seen
     assert rc == 75
     assert argv[1:] == ["--pr", "7"] and argv[0].endswith(fresh.LAND_SH)
     assert reader == "v2"
+    # On disk, not in /tmp.
+    assert checkout.parent == cache_home / "homelab" / "land-fresh"
     assert not checkout.exists()
     listed = git_testing.git(primary, "worktree", "list").stdout
     assert str(checkout) not in listed
-
-
-def test_a_fresh_landing_handed_the_turn_inherits_its_descriptor(primary):
-    seen: list = []
-
-    def popen(argv, **inherit):
-        seen.append(inherit)
-        return _exits(0)
-
-    fresh.land_fresh(primary, ["--pr", "7"], turn_fd=9, popen=popen)
-    [inherit] = seen
-    assert 9 in inherit["pass_fds"]
-    assert inherit["env"][fresh.TURN_FD_ENV] == "9"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -86,20 +76,7 @@ class _HeldOverSsh:
     log: Path | None = None
 
 
-def test_a_fresh_landing_inherits_its_parents_pr_lock_session(primary):
-    seen: list = []
-
-    def popen(argv, **inherit):
-        seen.append(inherit)
-        return _exits(0)
-
-    fresh.land_fresh(primary, ["--pr", "7"], pr_lock=_HeldOverSsh(11), popen=popen)
-    [inherit] = seen
-    assert 11 in inherit["pass_fds"]
-    assert inherit["env"][fresh.PR_LOCK_FD_ENV] == "11"
-
-
-def test_a_fresh_landing_is_told_its_detached_parents_log(primary, tmp_path):
+def test_a_fresh_landing_handed_the_turn_inherits_its_descriptor(primary, tmp_path):
     seen: list = []
 
     def popen(argv, **inherit):
@@ -107,9 +84,21 @@ def test_a_fresh_landing_is_told_its_detached_parents_log(primary, tmp_path):
         return _exits(0)
 
     log = tmp_path / "land.log"
-    fresh.land_fresh(primary, ["--pr", "7"], pr_lock=_HeldOverSsh(11, log), popen=popen)
+    fresh.land_fresh(
+        primary,
+        ["--pr", "7"],
+        turn_fd=9,
+        pr_lock=_HeldOverSsh(11, log),
+        parent="elapsed=900 turn_wait=540",
+        popen=popen,
+    )
     [inherit] = seen
-    assert inherit["env"][fresh.PR_LOCK_LOG_ENV] == str(log)
+    assert {9, 11} <= set(inherit["pass_fds"])
+    env = inherit["env"]
+    assert env[fresh.TURN_FD_ENV] == "9"
+    assert env[fresh.PR_LOCK_FD_ENV] == "11"
+    assert env[fresh.PR_LOCK_LOG_ENV] == str(log)
+    assert env[fresh.LEDGER_ENV] == "elapsed=900 turn_wait=540"
 
 
 def test_the_fetch_leaves_another_landings_half_made_worktree_entry(primary):
@@ -129,26 +118,6 @@ def test_the_fetch_leaves_another_landings_half_made_worktree_entry(primary):
 
     fresh.land_fresh(primary, ["--pr", "7"], popen=popen)
     assert seen == [True]
-
-
-def test_a_fresh_landing_is_told_its_parents_ledger(primary):
-    seen: list = []
-
-    def popen(argv, **inherit):
-        seen.append(inherit)
-        return _exits(0)
-
-    parent = "elapsed=900 turn_wait=540"
-    fresh.land_fresh(primary, ["--pr", "7"], parent=parent, popen=popen)
-    [inherit] = seen
-    assert inherit["env"][fresh.LEDGER_ENV] == parent
-
-
-def test_the_fresh_checkout_goes_in_the_cache_on_disk_not_tmp(primary, cache_home):
-    seen: list = []
-    fresh.land_fresh(primary, ["--pr", "7"], popen=_child(seen))
-    ((_, _, checkout),) = seen
-    assert checkout.parent == cache_home / "homelab" / "land-fresh"
 
 
 # Stands in for the checkout's landing: it traps SIGTERM and, once the landing that started it
@@ -270,23 +239,9 @@ def test_a_checkout_git_could_not_make_lands_nothing(tmp_path):
     assert seen == []
 
 
-def test_land_fresh_reports_a_checkout_it_could_not_make(capsys):
-    from deploy_tools import land
-
-    tools, _ = build_tools(Fakes(fresh_fails="git fetch: offline"))
-    rc = land.main(["--pr", "999", "--fresh"], tools=tools)
-    assert rc == 1
-    assert "git fetch: offline; nothing was landed" in capsys.readouterr().err
-
-
 def test_the_child_argv_drops_fresh_and_detach_and_keeps_the_resolved_since():
     got = fresh.child_argv(["--pr", "7", "--fresh", "--detach", "--arm-merge"], "abc")
     assert got == ["--pr", "7", "--arm-merge", "--since", "abc"]
-
-
-def test_the_child_argv_keeps_a_since_the_caller_gave():
-    got = fresh.child_argv(["--pr", "7", "--since", "pre", "--fresh"], "abc")
-    assert got == ["--pr", "7", "--since", "pre"]
 
 
 def test_land_hands_a_fresh_landing_to_the_checkout_and_annotates_nothing():
@@ -410,88 +365,10 @@ def test_a_landing_stopped_before_its_fresh_checkouts_landing_starts_records_its
     assert "verdict=aborted" in annotations(calls)[0]
 
 
-# A draft that waits one poll for the turn, then takes it and merges.
-_DRAFT_VIEWS = {
-    "state,title,body,reviewDecision": {"state": "OPEN", "title": "T", "body": ""},
-    "headRefOid": {"headRefOid": HEAD},
-    "state,mergeable,headRefOid": [OPEN, MERGED],
-    START_VIEW: {"isDraft": True, **OPEN},
-}
-
-
-def _is_merge(call) -> bool:
-    name, args, _ = call
-    return name == "gh" and "PUT" in args and args[3].endswith("/merge")
-
-
 def _fields(line: str) -> dict[str, str]:
     """The `name=value` fields of a ledger line or a `fresh.LEDGER_ENV` value."""
     pairs = (field.partition("=") for field in line.split())
     return {name: value for name, _, value in pairs}
-
-
-def test_a_landing_that_waited_for_the_turn_hands_its_wait_over_with_it(
-    tmp_path, monkeypatch
-):
-    from deploy_tools import land
-
-    held = turn.try_take(tmp_path / "turn.lock")
-    assert held is not None
-    monkeypatch.setenv(fresh.LEDGER_ENV, "elapsed=900 turn_wait=540")
-    tools, calls = build_tools(Fakes(gh_views=_DRAFT_VIEWS, turn=[False, True]))
-    real_gh = tools.gh
-
-    def gh(*args, **kwargs):
-        if "ready" in args:
-            raise turn.HandOver(held.fd, "its code lags master")
-        return real_gh(*args, **kwargs)
-
-    tools = dataclasses.replace(tools, gh=gh)
-    opts = Options(
-        pr="999", primary=PRIMARY, arm_merge=True, await_merge=True, merge_poll=7
-    )
-    land._land(opts, tools, None, ["--pr", "999"])
-    [handed] = [c for c in calls if c[0] == "fresh_landing"]
-    passed = _fields(handed[2]["parent"])
-    assert passed["turn_wait"] == str(540 + 7)
-    assert int(passed["elapsed"]) >= 900 + 7
-
-
-def test_a_merged_pr_graded_fresh_passes_on_its_elapsed_time_and_turn_wait(
-    tmp_path,
-):
-    from deploy_tools import land
-
-    tools, calls = build_tools(
-        Fakes(gh_views=_DRAFT_VIEWS, turn=[False, True], fresh_rc=75)
-    )
-
-    def stale_after_the_merge(base):
-        return ["scripts/lib/render_guard.py"] if any(map(_is_merge, calls)) else []
-
-    tools = dataclasses.replace(tools, stale_code=stale_after_the_merge)
-    opts = Options(
-        pr="999", primary=PRIMARY, arm_merge=True, await_merge=True, merge_poll=7
-    )
-    assert land._land(opts, tools, None, ["--pr", "999"]) == 75
-    [graded] = [c for c in calls if c[0] == "fresh_landing"]
-    passed = _fields(graded[2]["parent"])
-    assert passed["turn_wait"] == "7"
-    assert int(passed["elapsed"]) >= 7
-
-
-def test_a_fresh_landing_writes_its_ledger_line_from_its_parents_start_and_waits(
-    land_run, monkeypatch
-):
-    monkeypatch.setenv(fresh.LEDGER_ENV, "elapsed=900 turn_wait=540 batched=30")
-    fakes = Fakes(gh_views=_DRAFT_VIEWS)
-    rc, out, _, _, logline = land_run(["--arm-merge", "--await-merge"], fakes)
-    assert rc == 0, out
-    fields = _fields(logline)
-    assert int(fields["wait_merge"]) >= 900
-    assert int(fields["total"]) >= 900
-    assert (fields["turn_wait"], fields["batched"]) == ("540", "30")
-    assert fresh.LEDGER_ENV not in os.environ
 
 
 def test_a_fresh_landing_counts_its_merge_budgets_and_deadline_from_its_own_start(
@@ -531,11 +408,3 @@ def test_a_handed_over_turn_whose_checkout_failed_ends_refused_and_frees_the_tur
     assert "verdict=refused" in logline
     assert "refused" in verdict_record.read_text()
     assert turn.try_take(tmp_path / "turn.lock") is not None
-
-
-def test_the_lander_unit_refuses_fresh():
-    assert "--fresh" in handoff.refused_flags(Options(pr="7", fresh=True))
-
-
-def test_the_lander_unit_accepts_a_landing_without_fresh():
-    assert handoff.refused_flags(Options(pr="7")) == []

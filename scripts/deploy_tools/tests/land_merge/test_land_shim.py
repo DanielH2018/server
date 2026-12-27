@@ -34,6 +34,14 @@ def _env_without_the_active_venv() -> dict[str, str]:
     }
 
 
+def test_the_nested_run_keeps_the_group_selection_and_drops_the_venv(monkeypatch):
+    monkeypatch.setenv("UV_NO_GROUP", "lint")
+    monkeypatch.setenv("VIRTUAL_ENV", "/somewhere/.venv")
+    env = _env_without_the_active_venv()
+    assert env["UV_NO_GROUP"] == "lint"
+    assert "VIRTUAL_ENV" not in env
+
+
 def test_the_shim_runs_from_any_cwd(tmp_path):
     """`uv run` resolves the project from its caller's working directory.
 
@@ -51,14 +59,3 @@ def test_the_shim_runs_from_any_cwd(tmp_path):
     )
     assert r.returncode == 0, r.stderr
     assert "Verdicts printed on stdout" in r.stdout
-
-
-def test_a_bad_argument_exits_with_the_shared_usage_error_through_the_shim():
-    """64, not argparse's 2: every entry point under `scripts/` answers a bad command line
-    with `USAGE_ERROR`, and the shim must not swallow the renumbering."""
-    from lib.exit_codes import LAND_BAD_ARGS
-
-    r = subprocess.run(
-        ["bash", str(_SH), "--pr"], capture_output=True, text=True, timeout=120
-    )
-    assert r.returncode == LAND_BAD_ARGS

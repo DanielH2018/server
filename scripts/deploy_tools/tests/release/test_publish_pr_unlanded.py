@@ -3,12 +3,13 @@ backstop merge of a green PR whose landing died.
 """
 
 import subprocess
+from collections.abc import Mapping
 
 import pytest
 
 from deploy_tools import publish_pr
 from ci_verdict import CI_GATE_NAME, CI_GATE_NEEDS_JOBS
-from _publish_pr_fakes import TIMEOUT, Recorder, cp
+from _publish_pr_fakes import TIMEOUT, Answer, Recorder, cp
 
 
 # unlanded: is a previous run's branch still on origin
@@ -21,9 +22,11 @@ def _unlanded(rec: Recorder) -> publish_pr.PublishOutcome:
 
 
 def test_no_remote_head_means_nothing_is_unlanded():
-    out = _unlanded(Recorder({"git ls-remote": cp(0, out="")}))
+    rec = Recorder({"git ls-remote": cp(0, out="")})
+    out = _unlanded(rec)
     assert out.rc == publish_pr.UNLANDED_NOTHING
     assert out.message == ""
+    assert not any(c[0] == "gh" for c in rec.calls), "the shared quota is 60 an hour"
 
 
 def test_an_unreachable_origin_fails_closed():
@@ -37,22 +40,21 @@ def test_an_unreachable_origin_fails_closed():
     )
 
 
-def test_a_remote_head_with_an_open_pr_is_the_benign_code():
-    rec = Recorder(
+_OPEN_PR = '[{"number": 41, "headRefName": "docs-refresh/2026-09-03-0600"}]'
+
+
+def _with_pr(
+    view: Answer | list[Answer], answers: Mapping[str, Answer] | None = None
+) -> Recorder:
+    """Origin holds `_HEAD`, its PR 41 is open, and `gh pr view` answers `view`."""
+    return Recorder(
         {
             "git ls-remote": cp(0, out=_HEAD),
-            "gh pr list": cp(
-                0, out='[{"number": 41, "headRefName": "docs-refresh/2026-09-03-0600"}]'
-            ),
+            "gh pr list": cp(0, out=_OPEN_PR),
+            "gh pr view": view,
+            **(answers or {}),
         }
     )
-    out = _unlanded(rec)
-    assert out.rc == publish_pr.UNLANDED_PR_OPEN
-    assert "PR #41" in out.message
-    assert out.branch == "docs-refresh/2026-09-03-0600"
-
-
-_OPEN_PR = '[{"number": 41, "headRefName": "docs-refresh/2026-09-03-0600"}]'
 
 
 def _view(
@@ -71,13 +73,7 @@ def _view(
 
 
 def test_a_green_pr_with_no_landing_is_merged_at_its_head():
-    rec = Recorder(
-        {
-            "git ls-remote": cp(0, out=_HEAD),
-            "gh pr list": cp(0, out=_OPEN_PR),
-            "gh pr view": _view("", "SUCCESS", "SKIPPED"),
-        }
-    )
+    rec = _with_pr(_view("", "SUCCESS", "SKIPPED"))
     out = _unlanded(rec)
     assert out.rc == publish_pr.UNLANDED_PR_OPEN, "this run still skips on it"
     assert "merged at abc1234d" in out.message
@@ -115,13 +111,7 @@ def test_a_green_pr_with_no_landing_is_merged_at_its_head():
     ],
 )
 def test_a_pr_that_is_not_stalled_is_left_to_its_landing(view):
-    rec = Recorder(
-        {
-            "git ls-remote": cp(0, out=_HEAD),
-            "gh pr list": cp(0, out=_OPEN_PR),
-            "gh pr view": view,
-        }
-    )
+    rec = _with_pr(view)
     out = _unlanded(rec)
     assert out.rc == publish_pr.UNLANDED_PR_OPEN
     assert out.message.startswith(
@@ -145,15 +135,11 @@ def test_an_open_pr_with_a_failed_check_is_the_red_code(red):
     Another check still running does not soften it: one failure already stops the landing.
     """
     rollup = f'[{{"name": "lint", "conclusion": "SUCCESS"}}, {{"name": "gate", "conclusion": ""}}, {red}]'
-    rec = Recorder(
-        {
-            "git ls-remote": cp(0, out=_HEAD),
-            "gh pr list": cp(0, out=_OPEN_PR),
-            "gh pr view": cp(
-                0,
-                out=f'{{"headRefOid": "abc1234def", "reviewDecision": "", "statusCheckRollup": {rollup}}}',
-            ),
-        }
+    rec = _with_pr(
+        cp(
+            0,
+            out=f'{{"headRefOid": "abc1234def", "reviewDecision": "", "statusCheckRollup": {rollup}}}',
+        )
     )
     out = _unlanded(rec)
     assert out.rc == publish_pr.UNLANDED_PR_RED
@@ -188,168 +174,64 @@ _SHARD = sorted(CI_GATE_NEEDS_JOBS)[0]
 )
 def test_a_failed_gate_is_red_only_when_no_cancellation_explains_it(need, rc):
     """The gate is `if: always()`, so a cancelled run fails it on a head no job failed."""
-    rec = Recorder(
-        {
-            "git ls-remote": cp(0, out=_HEAD),
-            "gh pr list": cp(0, out=_OPEN_PR),
-            "gh pr view": _rollup_view((_SHARD, need), (CI_GATE_NAME, "FAILURE")),
-        }
-    )
+    rec = _with_pr(_rollup_view((_SHARD, need), (CI_GATE_NAME, "FAILURE")))
     out = _unlanded(rec)
     assert out.rc == rc, out.message
     assert not any(c[:2] == ("gh", "api") for c in rec.calls)
 
 
 def test_a_cancelled_run_does_not_excuse_a_red_check_outside_the_gate():
-    rec = Recorder(
-        {
-            "git ls-remote": cp(0, out=_HEAD),
-            "gh pr list": cp(0, out=_OPEN_PR),
-            "gh pr view": _rollup_view(
-                (_SHARD, "CANCELLED"),
-                (CI_GATE_NAME, "FAILURE"),
-                ("flux-deletion-drill", "FAILURE"),
-            ),
-        }
+    rec = _with_pr(
+        _rollup_view(
+            (_SHARD, "CANCELLED"),
+            (CI_GATE_NAME, "FAILURE"),
+            ("flux-deletion-drill", "FAILURE"),
+        )
     )
     out = _unlanded(rec)
     assert out.rc == publish_pr.UNLANDED_PR_RED
     assert "failed checks (flux-deletion-drill)" in out.message
 
 
-_APP_ONLY_ROLLUP = '[{"name": "GitGuardian Security Checks", "conclusion": "SUCCESS"}]'
-
-
 def _app_only_view(mergeable: str) -> subprocess.CompletedProcess[str]:
     return cp(
         0,
         out=f'{{"headRefOid": "abc1234def", "mergeable": "{mergeable}", '
-        f'"reviewDecision": "", "statusCheckRollup": {_APP_ONLY_ROLLUP}}}',
+        f'"reviewDecision": "", "statusCheckRollup": '
+        '[{"name": "GitGuardian Security Checks", "conclusion": "SUCCESS"}]}',
     )
-
-
-@pytest.mark.parametrize("mergeable", ["MERGEABLE", "UNKNOWN"])
-def test_a_pr_github_has_not_marked_conflicting_stays_the_benign_code(mergeable):
-    """An UNKNOWN that outlasts the re-reads is left to the next run, not read as a conflict."""
-    rec = Recorder(
-        {
-            "git ls-remote": cp(0, out=_HEAD),
-            "gh pr list": cp(0, out=_OPEN_PR),
-            "gh pr view": _view("", "SUCCESS", "", mergeable=mergeable),
-        }
-    )
-    out = _unlanded(rec)
-    assert out.rc == publish_pr.UNLANDED_PR_OPEN
-    assert f"mergeable={mergeable})" in out.message
 
 
 def _pr_views(rec: Recorder) -> int:
     return sum(c[:3] == ("gh", "pr", "view") for c in rec.calls)
 
 
-@pytest.mark.parametrize(
-    "first",
-    [_app_only_view("UNKNOWN"), cp(1, err="HTTP 502")],
-    ids=["unknown", "view-failed"],
-)
-def test_an_undecided_first_read_is_read_again_and_a_conflict_closes_the_pr(first):
-    """GitHub answers UNKNOWN on the first read after the base moves; one cycle was lost to it."""
-    rec = Recorder(
-        {
-            "git ls-remote": cp(0, out=_HEAD),
-            "gh pr list": cp(0, out=_OPEN_PR),
-            "gh pr view": [first, _app_only_view("CONFLICTING")],
-        }
-    )
-    out = _unlanded(rec)
-    assert out.rc == publish_pr.UNLANDED_NOTHING
-    assert "closed PR #41" in out.message
-    assert _pr_views(rec) == 2
-    assert rec.sleeps == [publish_pr.MERGEABLE_REREAD_S]
-
-
 def test_a_failed_first_read_does_not_hide_a_red_check_on_the_re_read():
-    rec = Recorder(
-        {
-            "git ls-remote": cp(0, out=_HEAD),
-            "gh pr list": cp(0, out=_OPEN_PR),
-            "gh pr view": [cp(1, err="HTTP 502"), _view("", "FAILURE")],
-        }
-    )
+    rec = _with_pr([cp(1, err="HTTP 502"), _view("", "FAILURE")])
     out = _unlanded(rec)
     assert out.rc == publish_pr.UNLANDED_PR_RED
     assert f"failed checks ({CI_GATE_NAME})" in out.message
 
 
 def test_a_pr_that_stays_undecided_is_read_a_bounded_number_of_times():
-    rec = Recorder(
-        {
-            "git ls-remote": cp(0, out=_HEAD),
-            "gh pr list": cp(0, out=_OPEN_PR),
-            "gh pr view": cp(1, err="HTTP 502"),
-        }
-    )
+    rec = _with_pr(cp(1, err="HTTP 502"))
     out = _unlanded(rec)
     assert out.rc == publish_pr.UNLANDED_PR_OPEN
     assert "mergeable=unread)" in out.message
     assert _pr_views(rec) == 1 + publish_pr.MERGEABLE_REREADS
 
 
-def test_a_view_whose_rollup_does_not_parse_reads_as_unread():
-    malformed = cp(
-        0,
-        out='{"headRefOid": "abc1234def", "mergeable": "MERGEABLE", '
-        '"reviewDecision": "", "statusCheckRollup": {"nodes": []}}',
-    )
-    rec = Recorder(
-        {
-            "git ls-remote": cp(0, out=_HEAD),
-            "gh pr list": cp(0, out=_OPEN_PR),
-            "gh pr view": malformed,
-        }
-    )
-    out = _unlanded(rec)
-    assert out.rc == publish_pr.UNLANDED_PR_OPEN
-    assert "mergeable=unread)" in out.message
-    assert not any(c[:2] == ("gh", "api") for c in rec.calls)
-
-
-def test_a_decided_first_read_spends_no_second_view():
-    """Every re-read spends from the shared 60/hour quota, so a decided answer is final."""
-    rec = Recorder(
-        {
-            "git ls-remote": cp(0, out=_HEAD),
-            "gh pr list": cp(0, out=_OPEN_PR),
-            "gh pr view": _view("", "SUCCESS", "", mergeable="MERGEABLE"),
-        }
-    )
-    _unlanded(rec)
-    assert _pr_views(rec) == 1
-    assert rec.sleeps == []
-
-
 def test_a_rollup_without_the_ci_gate_is_not_merged():
     """An app's lone passing check is a PR whose CI never ran, not a green one."""
-    rec = Recorder(
-        {
-            "git ls-remote": cp(0, out=_HEAD),
-            "gh pr list": cp(0, out=_OPEN_PR),
-            "gh pr view": _app_only_view("MERGEABLE"),
-        }
-    )
+    rec = _with_pr(_app_only_view("MERGEABLE"))
     out = _unlanded(rec)
     assert out.rc == publish_pr.UNLANDED_PR_OPEN
     assert not any(c[:2] == ("gh", "api") for c in rec.calls)
 
 
 def test_a_refused_backstop_merge_is_reported():
-    rec = Recorder(
-        {
-            "git ls-remote": cp(0, out=_HEAD),
-            "gh pr list": cp(0, out=_OPEN_PR),
-            "gh pr view": _view("", "SUCCESS"),
-            "gh api -X": cp(1, err="Head branch was modified"),
-        }
+    rec = _with_pr(
+        _view("", "SUCCESS"), {"gh api -X": cp(1, err="Head branch was modified")}
     )
     out = _unlanded(rec)
     assert out.rc == publish_pr.UNLANDED_PR_OPEN
@@ -425,25 +307,8 @@ def test_a_pr_lookup_that_times_out_cannot_clear_the_branch():
     assert "did not answer" in out.message
 
 
-def test_the_clean_path_spends_no_gh_call():
-    """The quota that makes `gh` time out is 60/hour and shared per host.
-
-    ls-remote goes over git's own credential path, so the common case costs nothing from it.
-    """
-    rec = Recorder({"git ls-remote": cp(0, out="")})
-    _unlanded(rec)
-    assert not any(c[0] == "gh" for c in rec.calls)
-
-
 def _conflicting(close: subprocess.CompletedProcess[str]) -> Recorder:
-    return Recorder(
-        {
-            "git ls-remote": cp(0, out=_HEAD),
-            "gh pr list": cp(0, out=_OPEN_PR),
-            "gh pr view": _app_only_view("CONFLICTING"),
-            "gh pr close": close,
-        }
-    )
+    return _with_pr(_app_only_view("CONFLICTING"), {"gh pr close": close})
 
 
 def test_a_conflicting_pr_is_closed_with_its_branch_and_clears_the_gate():

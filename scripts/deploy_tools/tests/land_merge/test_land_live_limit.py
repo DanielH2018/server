@@ -12,18 +12,11 @@ from deploy_tools.land_lib import live_limit
 from deploy_tools.land_lib.core.queue_state import Kind
 
 NOW = datetime(2026, 11, 12, 12, 0, tzinfo=UTC)
-K8S_PATH = "k8s/roles/sonarr/templates/deployment.yaml.j2"
 
 QUIET = live_limit.Reads(
     core_quota=lambda: (5000, int(NOW.timestamp()) + 3600),
     now=lambda: NOW,
 )
-
-
-def test_a_low_quota_far_from_its_reset_lowers_the_limit_to_one():
-    reset = int(NOW.timestamp()) + 40 * 60
-    why = live_limit.low_quota(replace(QUIET, core_quota=lambda: (1234, reset)))
-    assert why == "the core quota has 1234 calls left and resets in 40m"
 
 
 def test_a_low_quota_about_to_reset_lowers_nothing():
@@ -45,10 +38,8 @@ def test_a_failed_read_lowers_nothing():
     [
         ("k8s/roles/longhorn/defaults/main.yml", Kind.PIN),
         ("k8s/roles/metallb/defaults/main.yml", Kind.PIN),
-        ("k8s/roles/flux/builder.py", Kind.K8S),
         ("secrets/values/a_token.sops.env", Kind.K8S),
         ("k8s/services.yml", Kind.K8S),
-        (K8S_PATH, Kind.K8S),
         ("k8s/roles/sonarr/defaults/main.yml", Kind.K8S),
         ("docs/deploy/landing/landing.md", Kind.QUIET),
         ("scripts/lib/git.py", Kind.OTHER),

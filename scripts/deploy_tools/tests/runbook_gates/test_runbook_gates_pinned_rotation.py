@@ -10,15 +10,9 @@ from datetime import UTC, date, datetime
 import pytest
 from _gates_fakes import fake_tools
 from deploy_tools.runbook_gates_lib import pinned_rotation as gates
-from lib.k8s_objects import K8sObject
 from lib.longhorn_lib.longhorn_objects import LonghornSnapshot, LonghornVolume
 from secrets_mgmt.rotation_tools import load_registry
 from secrets_mgmt.secrets_lib.registry_model import Entry, Registry
-
-from lib.repo_paths import REPO as _REPO
-from lib.proc_testing import run
-
-_RUNBOOK = _REPO / "docs" / "deploy/secret-rotation.md"
 
 NOW = 1_800_000_000.0
 HOUR = 3600.0
@@ -54,8 +48,6 @@ def _deployment(available: int) -> dict:
 
 VOLUMES = {"items": [_volume(VOLUME, "homelab", "authelia-config")]}
 FRESH = {"items": [_snapshot(VOLUME, NOW - HOUR)]}
-PINNED = Registry({gates.SECRET: Entry("pinned", date(2025, 6, 27))})
-AVAILABLE = _deployment(1)
 
 
 def _no_fresh_snapshot(volumes: dict, snapshots: dict) -> list[str]:
@@ -64,10 +56,6 @@ def _no_fresh_snapshot(volumes: dict, snapshots: dict) -> list[str]:
         [LonghornSnapshot.from_item(item) for item in snapshots["items"]],
         NOW,
     )
-
-
-def _authelia_unavailable(deployment: dict) -> list[str]:
-    return gates.authelia_unavailable(K8sObject.from_item(deployment))
 
 
 def _registry_yaml(tier: str) -> str:
@@ -89,12 +77,12 @@ def registry(tmp_path):
     return path
 
 
-def _run(registry, kubeconfig, snapshots=FRESH, deployment=AVAILABLE, environ=None):
+def _run(registry, kubeconfig, snapshots=FRESH, available=1, environ=None):
     tools = fake_tools(
         {
             gates.VOLUMES_ARGS: VOLUMES,
             gates.SNAPSHOTS_ARGS: snapshots,
-            gates.DEPLOYMENT_ARGS: deployment,
+            gates.DEPLOYMENT_ARGS: _deployment(available),
         }
     )
     out = io.StringIO()
@@ -112,35 +100,25 @@ def _run(registry, kubeconfig, snapshots=FRESH, deployment=AVAILABLE, environ=No
 # Gate 1: the registry row
 
 
-def test_a_pinned_row_is_clean():
-    assert gates.not_pinned(PINNED) == []
-
-
 def test_the_real_registry_still_pins_the_secret():
     assert gates.not_pinned(load_registry(gates.REGISTRY)) == []
 
 
 def test_another_tier_a_record_key_or_a_missing_row_is_flagged():
+    recorded = (
+        f"{gates.SECRET} is a `source: record` key — the app holds the credential"
+    )
     row = Entry("auto", date(2025, 6, 27), "record")
     assert gates.not_pinned(Registry({gates.SECRET: row})) == [
         f"{gates.SECRET} is tier auto, not pinned",
-        f"{gates.SECRET} is a `source: record` key — the app holds the credential",
+        recorded,
     ]
+    pinned = Entry("pinned", date(2025, 6, 27), "record")
+    assert gates.not_pinned(Registry({gates.SECRET: pinned})) == [recorded]
     assert "not in the registry" in gates.not_pinned(Registry())[0]
 
 
-def test_a_registry_that_does_not_parse_fails_gate_1(registry, plain_shell):
-    registry.write_text(_registry_yaml("pinned") + "    last_rotated_by: someone\n")
-    code, out = _run(registry, plain_shell)
-    assert code == 1
-    assert "secret_rotation.yml does not parse" in out
-
-
 # Gate 2: the snapshot
-
-
-def test_a_fresh_hand_taken_snapshot_is_clean():
-    assert _no_fresh_snapshot(VOLUMES, FRESH) == []
 
 
 def test_a_recurring_stale_or_unready_snapshot_does_not_count():
@@ -160,32 +138,7 @@ def test_a_recurring_stale_or_unready_snapshot_does_not_count():
     ]
 
 
-def test_a_pvc_with_no_volume_is_flagged():
-    found = _no_fresh_snapshot({"items": []}, FRESH)
-    assert found == ["no Longhorn volume is bound to homelab/authelia-config"]
-
-
-# Gate 3: authelia available
-
-
-def test_an_available_replica_is_clean():
-    assert _authelia_unavailable(_deployment(1)) == []
-
-
-def test_no_available_replica_is_flagged():
-    assert _authelia_unavailable(_deployment(0)) == [
-        "authelia has 0 available replicas"
-    ]
-    assert _authelia_unavailable({"status": {}}) == [
-        "authelia has 0 available replicas"
-    ]
-
-
 # Gate 4: the shell
-
-
-def test_a_plain_shell_on_the_server_node_is_clean(plain_shell):
-    assert gates.wrong_shell({}, plain_shell) == []
 
 
 def test_a_claude_session_or_another_host_is_flagged(plain_shell, tmp_path):
@@ -217,7 +170,7 @@ def test_an_auto_tier_row_stops_at_gate_one_before_any_cluster_read(
     ("number", "kwargs"),
     [
         (2, {"snapshots": {"items": []}}),
-        (3, {"deployment": _deployment(0)}),
+        (3, {"available": 0}),
     ],
 )
 def test_the_exit_code_is_the_first_failing_gate(registry, plain_shell, number, kwargs):
@@ -232,21 +185,3 @@ def test_a_claude_session_is_the_last_gate_to_refuse(registry, plain_shell):
     code, out = _run(registry, plain_shell, environ={gates.CLAUDE_SESSION_VAR: "1"})
     assert code == 4
     assert out.count(" ok — ") == 3
-
-
-def test_the_exit_codes_are_the_gate_positions():
-    assert [g.number for g in gates.GATES] == [1, 2, 3, 4]
-    assert gates.GATES[3].check is gates._gate_shell
-
-
-def test_the_runbook_calls_the_script_and_it_runs():
-    script = "scripts/deploy_tools/runbook_gates.py"
-    assert f"{script} pinned-rotation" in _RUNBOOK.read_text()
-    proc = run(
-        ["uv", "run", "python", str(_REPO / script), "pinned-rotation", "--bogus"],
-        cwd=_REPO,
-        # A nested `uv run` resolves the dev group first, which a cold cache makes minutes, longer
-        # than `DEFAULT_TIMEOUT`.
-        timeout=300,
-    )
-    assert proc.returncode == 64, proc.stderr

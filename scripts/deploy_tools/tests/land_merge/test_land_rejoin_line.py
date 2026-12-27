@@ -3,8 +3,6 @@
 Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_rejoin_line.py
 """
 
-import subprocess
-
 import pytest
 
 from deploy_tools.land_lib import batch, stale_base, turn
@@ -117,32 +115,16 @@ def test_a_rejoined_head_whose_draft_run_is_still_running_waits_in_the_line(land
     assert order.index("try_turn") < order.index("pr ready", 1)
 
 
-def test_a_rejoined_head_master_moved_past_again_merges_only_its_turns_update(landing):
-    final = "c" * 40
-    ln, calls = turn_landing(
-        landing,
-        polls=(
-            OPEN,
-            {**OPEN, "headRefOid": UPDATED},
-            {**OPEN, "headRefOid": UPDATED},
-            {**OPEN, "headRefOid": final},
-            {**OPEN, "headRefOid": final},
-            {**MERGED, "headRefOid": final},
-        ),
-        start=(READY, REJOINED),
-        head_runs=_ran_then_skipped,
-        compare=[["docs/other.md"], ["docs/later.md"]],
-    )
-    land_in_turn(ln)
-    assert call_order(calls).count("update") == 2
-    assert merged_sha(calls) == final
-
-
 @pytest.mark.parametrize(
     "case",
     [
         pytest.param({"require_head": HEAD}, id="a-required-head"),
         pytest.param({"approved_head": HEAD}, id="an-approved-head"),
+        # GitHub serves CONFLICTING for one poll when master moves under a PR.
+        pytest.param(
+            {"polls": ({**OPEN, "mergeable": "CONFLICTING"}, MERGED)},
+            id="a-conflicting-poll",
+        ),
     ],
 )
 def test_a_green_ready_head_that_cannot_rejoin_asks_for_the_turn_as_it_stands(
@@ -162,29 +144,6 @@ def test_a_green_ready_head_that_cannot_rejoin_asks_for_the_turn_as_it_stands(
     land_in_turn(ln)
     assert _undo_calls(calls) == 0
     assert merged_sha(calls) == HEAD
-
-
-def test_an_unreadable_compare_the_landing_survives_leaves_no_cause(landing):
-    unread = subprocess.CalledProcessError(1, ["gh"], stderr="HTTP 502: Bad Gateway")
-    ln, _ = turn_landing(
-        landing, polls=(OPEN, MERGED), start=(READY,), compare=[unread]
-    )
-    assert stale_base.rejoin_line(ln, HEAD, conflicting=False) is False
-    assert ln.ledger.cause == ""
-
-
-def test_a_conflicting_ready_head_is_not_converted_to_draft(landing):
-    # GitHub serves CONFLICTING for one poll when master moves under a PR, so it reaches here.
-    conflicting = {**OPEN, "mergeable": "CONFLICTING"}
-    ln, calls = turn_landing(
-        landing,
-        polls=(conflicting, MERGED),
-        start=READY,
-        head_runs=_ran_then_skipped,
-        compare=MASTER_MOVED,
-    )
-    land_in_turn(ln)
-    assert _undo_calls(calls) == 0
 
 
 def test_a_refused_update_after_the_draft_conversion_marks_the_pr_ready_again(

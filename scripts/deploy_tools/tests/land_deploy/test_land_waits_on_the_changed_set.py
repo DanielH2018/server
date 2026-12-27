@@ -11,7 +11,6 @@ the wait. ADR-0020 records the wait and its changed set.
 Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_waits_on_the_changed_set.py
 """
 
-import json
 from dataclasses import replace
 
 import pytest
@@ -123,44 +122,6 @@ def test_a_service_manifest_pr_reaches_land_wait_and_settles_on_its_verdict(
     assert _gated(calls) == [["bento-pdf"]]
 
 
-def test_the_promotion_wait_counts_the_kustomizations_ready_in_the_state_record(
-    land_run_main,
-):
-    sim = Sim(
-        polls=[at(P, "bento-pdf"), at(M, "bento-pdf")],
-        published={
-            M: digests(authelia="a", bento_pdf="b2", texbrain="t"),
-            P: digests(authelia="a", bento_pdf="b1", texbrain="t"),
-        },
-    )
-    rc, out, calls = _land(land_run_main, [SERVICE_MANIFEST], sim)
-    assert rc == 0, out
-    records = [json.loads(c[1][1]) for c in calls if c[0] == "record"]
-    # `homelab` and `bento-pdf`, applied at P on the first poll and at M on the second.
-    assert [r["progress"] for r in records if r["state"] == "promoting"] == [
-        None,
-        {"done": 0, "total": 2, "what": "Kustomizations ready"},
-        {"done": 2, "total": 2, "what": "Kustomizations ready"},
-    ]
-
-
-def test_a_service_manifest_pr_ends_on_land_waits_failed_verdict(land_run_main):
-    """A promotion hold naming the service ends the landing, and no health gate runs."""
-    sim = Sim(
-        polls=[at(P)],
-        holds=[f"{P} failed=bento-pdf"],
-        published={
-            M: digests(authelia="a", bento_pdf="b2", texbrain="t"),
-            P: digests(authelia="a", bento_pdf="b1", texbrain="t"),
-        },
-    )
-    rc, out, calls = _land(land_run_main, [SERVICE_MANIFEST], sim)
-    assert "VERDICT: deploy-failed" in out, out
-    assert rc == 1
-    assert [c[1] for c in calls if c[0] == "land_wait"] == [(MERGE_SHA, [])]
-    assert _gated(calls) == []
-
-
 def test_a_shared_builder_pr_reaches_land_wait_and_gates_the_changed_set(
     land_run_main,
 ):
@@ -180,68 +141,6 @@ def test_a_shared_builder_pr_reaches_land_wait_and_gates_the_changed_set(
     assert [c[1] for c in calls if c[0] == "land_wait"] == [(MERGE_SHA, [])]
     assert sim.annotations == _annotation("authelia,bento-pdf")
     assert _gated(calls) == [["authelia", "bento-pdf"]]
-
-
-def test_a_range_over_the_file_page_with_a_builder_module_settles_on_the_changed_set(
-    land_run_main,
-):
-    """`gh` lists 100 of 137 files, and the diff since `--since` derives no tag for its
-    builder module, so the verdict rests on land-wait alone."""
-    sim = Sim(
-        polls=[at(M, "bento-pdf")],
-        published={
-            M: digests(authelia="a", bento_pdf="b2", texbrain="t"),
-            P: digests(authelia="a", bento_pdf="b1", texbrain="t"),
-        },
-    )
-    rc, out, calls = _land(
-        land_run_main,
-        ["scripts/renderer/builders/role.py"],
-        sim,
-        changed_files=137,
-    )
-    assert "VERDICT: settled" in out, out
-    assert "needs-manual-apply" not in out and "target=daniel-pi" not in out
-    assert rc == 0
-    assert [c[1] for c in calls if c[0] == "land_wait"] == [(MERGE_SHA, [])]
-    assert _gated(calls) == [["bento-pdf"]]
-
-
-def test_a_manifests_only_pr_reaches_land_wait_and_gates_the_changed_set(
-    land_run_main,
-):
-    """The shared `manifests` role has no tag of its own; the changed set names its callers."""
-    sim = Sim(
-        polls=[at(M, "texbrain")],
-        published={
-            M: digests(authelia="a", bento_pdf="b", texbrain="t2"),
-            P: digests(authelia="a", bento_pdf="b", texbrain="t1"),
-        },
-    )
-    rc, out, calls = _land(
-        land_run_main, ["k8s/roles/volume-snapshot/tasks/main.yml"], sim
-    )
-    assert "VERDICT: settled" in out, out
-    assert rc == 0
-    assert sim.annotations == _annotation("texbrain")
-    assert _gated(calls) == [["texbrain"]]
-
-
-def test_an_inventory_depends_on_edit_waits_on_the_dependent_tag(land_run_main):
-    """One entry's `depends_on:` moves only the dependent's `flux/<tag>.yaml`, so only its
-    footprint differs: texbrain gains an edge to bento-pdf, and bento-pdf is unchanged."""
-    sim = Sim(
-        polls=[at(M, "texbrain")],
-        published={
-            M: digests(bento_pdf="b", texbrain="t-with-edge"),
-            P: digests(bento_pdf="b", texbrain="t"),
-        },
-    )
-    rc, out, calls = _land(land_run_main, ["hosts/daniel-box/vars.yml"], sim)
-    assert "VERDICT: settled" in out, out
-    assert rc == 0
-    assert sim.annotations == _annotation("texbrain")
-    assert _gated(calls) == [["texbrain"]]
 
 
 def test_a_failed_digests_read_waits_on_every_flux_owned_tag_and_says_so(

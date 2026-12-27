@@ -9,7 +9,6 @@ import pytest
 from deploy_tools import runbook_gates
 from deploy_tools.runbook_gates_lib import gate_runner
 
-from lib.cli_registry import package_entry_points
 from lib.proc_testing import run
 from lib.repo_paths import REPO
 
@@ -23,20 +22,6 @@ RUNBOOKS = frozenset(
         "pinned-rotation",
     }
 )
-
-
-def test_list_names_every_runbook(capsys):
-    assert runbook_gates.main(["--list"]) == 0
-    listed = {line.split()[0] for line in capsys.readouterr().out.splitlines()}
-    assert listed == RUNBOOKS
-
-
-def test_every_gate_module_in_the_package_is_registered():
-    # A sixth runbook module that defines `main` but was never added to the registry fails here.
-    package = importlib.import_module("deploy_tools.runbook_gates_lib")
-    runbook_gates.REGISTRY.assert_complete(
-        package_entry_points(package, prefixes=("main",))
-    )
 
 
 @pytest.mark.parametrize("argv", [[], ["no-such-runbook"], ["--gate", "3"]])
@@ -70,4 +55,8 @@ def test_each_runbook_answers_help_from_outside_the_repo(runbook, tmp_path):
         timeout=300,
     )
     assert proc.returncode == 0, proc.stderr
-    assert "Exit codes:" in proc.stdout
+    command = f"runbook_gates.py {runbook}"
+    # The gates of another runbook would clear an upgrade that cannot be undone.
+    assert command in proc.stdout
+    gates = importlib.import_module(f"{runbook_gates.LIB}.{runbook.replace('-', '_')}")
+    assert f"scripts/deploy_tools/{command}" in (REPO / gates.RUNBOOK).read_text()

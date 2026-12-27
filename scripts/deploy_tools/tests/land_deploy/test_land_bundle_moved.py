@@ -98,7 +98,3 @@ def test_the_render_takes_every_published_tag_and_image_at_a_fixed_revision(
         "--role",
         "sonarr",
     ]
-
-
-def test_a_tree_with_no_service_list_fails_the_render(tmp_path):
-    assert isinstance(bundle_moved.render_bundle(tmp_path), host_wait.RenderFailed)

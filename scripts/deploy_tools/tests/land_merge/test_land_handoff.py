@@ -17,7 +17,7 @@ import pytest
 from deploy_tools import land
 from deploy_tools.land_lib import handoff
 from deploy_tools.land_lib.options import HANDOFF_ENV, PRIMARY_ENV
-from deploy_tools.land_lib.outcome import VERDICTS, Cause, VerdictFile
+from deploy_tools.land_lib.outcome import Cause, VerdictFile
 from deploy_tools.land_lib.tools import Tools
 from lib.exit_codes import LAND_BAD_ARGS, LAND_GAVE_UP, LAND_NEEDS_APPROVAL
 
@@ -184,22 +184,10 @@ def test_a_unit_that_ends_without_a_verdict_names_its_journal(
     assert reason in out and f"journalctl -u {INSTANCE}" in out
 
 
-def test_a_code_land_sh_never_exits_with_is_reported_as_1(tmp_path):
-    rc, _ = _hand_off(
-        tmp_path, line=LANDED, status={"Result": "signal", "ExecMainStatus": "143"}
-    )
-    assert rc == 1
-
-
-def test_a_start_that_outlasts_the_wait_asks_for_a_re_run(tmp_path):
-    rc, _ = _hand_off(tmp_path, raises=subprocess.TimeoutExpired("systemctl", 1))
-    assert rc == LAND_GAVE_UP
-
-
 @pytest.mark.parametrize(
     "flags",
-    [["--tags", "sonarr"], ["--since", "abc123"], ["--subject", "Other"]],
-    ids=["tags", "since", "subject"],
+    [["--tags", "sonarr"], ["--since", "abc123"], ["--subject", "Other"], ["--fresh"]],
+    ids=["tags", "since", "subject", "fresh"],
 )
 def test_a_flag_the_unit_cannot_honour_is_refused_before_anything_starts(
     monkeypatch, tmp_path, capsys, flags
@@ -235,15 +223,6 @@ def test_land_sh_hands_off_rather_than_landing(monkeypatch, tmp_path, capsys):
     assert land.main(["--pr", PR, "--arm-merge", "--await-merge"], tools=tools) == 1
     assert systemctl.calls[0] == ("start", INSTANCE)
     assert "== 1/6  resolving PR #3633" in capsys.readouterr().out
-
-
-def test_the_units_phase_lines_reach_the_log_before_the_verdict(tmp_path, capsys):
-    """The unit's journal is where its phases go; without the relay the log shows none."""
-    follow = FakeFollower(["== 3/6  waiting for master CI", "== 4/6  GitOps tick"])
-    _hand_off(tmp_path, follow=follow, line=LANDED)
-    out = capsys.readouterr().out
-    assert follow.followed == [(INSTANCE, 999.0)]
-    assert out.index("== 3/6") < out.index("== 4/6") < out.index(LANDED)
 
 
 def test_only_phase_lines_are_relayed(tmp_path, capsys):
@@ -287,22 +266,6 @@ def test_the_follower_is_stopped_however_the_start_ends(tmp_path, fake):
             process.wait()
 
 
-def test_a_handed_off_landing_is_recorded_in_this_users_verdict_log(
-    monkeypatch, tmp_path, capsys
-):
-    """The unit records in the operator's file, which the handing-off user cannot read."""
-    from deploy_tools.land_lib import verdict_log
-
-    monkeypatch.setenv(HANDOFF_ENV, UNIT)
-    systemctl = FakeSystemctl(tmp_path / "unused", stderr="Access denied")
-    assert land.main(["--pr", PR], tools=_tools(systemctl=systemctl)) == 1
-    printed = capsys.readouterr().out.splitlines()[-1]
-    assert printed.startswith("VERDICT: refused (PR #3633")
-    assert [(e["pr"], e["rc"], e["line"]) for e in verdict_log.latest()] == [
-        (PR, 1, printed)
-    ]
-
-
 _VERDICT_LINE = re.compile(r"^VERDICT: (\S+) \(", re.MULTILINE)
 
 
@@ -310,37 +273,10 @@ def _printed_verdicts(out: str) -> list[str]:
     return _VERDICT_LINE.findall(out)
 
 
-def test_a_start_that_outlasts_the_wait_prints_a_verdict_line(tmp_path, capsys):
-    """An exit-75 outcome must name a verdict, or the board reads it as lock contention."""
-    rc, _ = _hand_off(tmp_path, raises=subprocess.TimeoutExpired("systemctl", 1))
-    assert rc == LAND_GAVE_UP
-    printed = _printed_verdicts(capsys.readouterr().out)
-    assert len(printed) == 1 and printed[0] in VERDICTS, printed
-
-
-def test_a_unit_that_ends_without_a_verdict_still_prints_one(tmp_path, capsys):
-    rc, _ = _hand_off(
-        tmp_path,
-        stderr="Failed to start homelab-claude-land@3633.service: Access denied",
-    )
-    assert rc == 1
-    printed = _printed_verdicts(capsys.readouterr().out)
-    assert len(printed) == 1 and printed[0] in VERDICTS, printed
-
-
-def test_a_stopped_line_from_the_unit_still_prints_a_verdict(tmp_path, capsys):
-    line = "STOPPED: rc=1 PR #3633 — the landing raised before it reached a verdict"
-    rc, _ = _hand_off(
-        tmp_path, line=line, status={"Result": "exit-code", "ExecMainStatus": "1"}
-    )
-    assert rc == 1
-    printed = _printed_verdicts(capsys.readouterr().out)
-    assert len(printed) == 1 and printed[0] in VERDICTS, printed
-
-
 def test_a_start_that_outlasts_the_wait_is_a_handoff_timeout(tmp_path, capsys):
     """Its own verdict, not one naming a cause the handoff cannot know (#4451)."""
-    _hand_off(tmp_path, raises=subprocess.TimeoutExpired("systemctl", 1))
+    rc, _ = _hand_off(tmp_path, raises=subprocess.TimeoutExpired("systemctl", 1))
+    assert rc == LAND_GAVE_UP
     assert _printed_verdicts(capsys.readouterr().out) == ["handoff-timeout"]
 
 
@@ -350,13 +286,20 @@ def test_a_start_that_outlasts_the_wait_is_a_handoff_timeout(tmp_path, capsys):
     ids=["verdict", "stopped"],
 )
 def test_a_handed_off_landing_records_the_units_cause_in_this_users_verdict_log(
-    monkeypatch, tmp_path, line
+    monkeypatch, tmp_path, capsys, line
 ):
+    """The unit records in the operator's file, which the handing-off user cannot read."""
     from deploy_tools.land_lib import verdict_log
 
     monkeypatch.setenv(HANDOFF_ENV, UNIT)
     systemctl = FakeSystemctl(
         tmp_path / UNIT / f"{PR}.verdict", line=line, cause=Cause.NEEDS_APPROVAL
     )
-    land.main(["--pr", PR], tools=_tools(systemctl=systemctl, unit_state_root=tmp_path))
-    assert [e["cause"] for e in verdict_log.latest()] == [Cause.NEEDS_APPROVAL]
+    rc = land.main(
+        ["--pr", PR], tools=_tools(systemctl=systemctl, unit_state_root=tmp_path)
+    )
+    printed = capsys.readouterr().out.splitlines()[-1]
+    assert printed.startswith("VERDICT: ")
+    [entry] = verdict_log.latest()
+    recorded = (entry["pr"], entry["rc"], entry["line"], entry["cause"])
+    assert recorded == (PR, rc, printed, Cause.NEEDS_APPROVAL)

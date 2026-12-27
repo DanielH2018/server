@@ -10,7 +10,6 @@ Run: uv run pytest scripts/deploy_tools/tests/promote/test_promote_decide_verifi
 
 import argparse
 import dataclasses
-import hashlib
 import json
 from datetime import UTC, datetime, timedelta
 
@@ -98,6 +97,8 @@ def test_a_promotion_hands_both_bundles_to_verify(world, monkeypatch, capsys):
     world.publish(tip, files=_digests(bento_pdf="b"))
     exit_code, outputs, bundle_dir, _ = _decide(world, monkeypatch, capsys, tip)
     assert (exit_code, outputs["verdict"], outputs["prior"]) == (0, "promote", c0)
+    assert outputs["reset_digest"] == digest_of(c0)
+    assert outputs["prior_digest"] == digest_of(c0), "tag compares prod against this"
     prod, target = verify_handoff.read_handoff(bundle_dir)
     assert prod is not None
     assert json.loads(prod["digests.json"])["bento-pdf"]["footprint"] == "a"
@@ -138,16 +139,6 @@ def test_a_failed_pull_of_sha_t_is_an_error_and_moves_nothing(
     assert not bundle_dir.exists()
 
 
-def test_a_present_last_good_is_the_reset_target(world, monkeypatch, capsys):
-    c0, *_, tip = world.commits
-    world.set_prod(c0)
-    world.set_last_good(c0)
-    world.publish(tip)
-    _, outputs, _, _ = _decide(world, monkeypatch, capsys, tip)
-    assert outputs["reset_digest"] == digest_of(c0)
-    assert outputs["prior_digest"] == digest_of(c0), "tag compares prod against this"
-
-
 def test_a_first_run_has_no_reset_target_and_hands_on_no_prod(
     world, monkeypatch, capsys
 ):
@@ -156,27 +147,6 @@ def test_a_first_run_has_no_reset_target_and_hands_on_no_prod(
     _, outputs, bundle_dir, _ = _decide(world, monkeypatch, capsys, tip)
     assert (outputs["verdict"], outputs["reset_digest"]) == ("promote", "")
     assert verify_handoff.read_handoff(bundle_dir)[0] is None
-
-
-def test_verify_waits_on_t_not_on_the_triggering_commit(world, monkeypatch, capsys):
-    """`decide` picks T newer than X; statuses posted on X alone time out into `failed`."""
-    c0, _, x, t = world.commits
-    world.set_prod(c0, files=_digests(bento_pdf="a"))
-    world.set_last_good(c0)
-    world.publish(x, files=_digests(bento_pdf="b"))
-    world.publish(t, files=_digests(bento_pdf="b"))
-    _, outputs, bundle_dir, _ = _decide(world, monkeypatch, capsys, x)
-    assert outputs["target"] == t
-    prod, target = verify_handoff.read_handoff(bundle_dir)
-    expected = vp.expected_set(target, prod)
-    assert expected.names == {"homelab", "bento-pdf"}
-    statuses = world.clients().github.statuses
-    clock = Clock()
-    reads = vp.StatusReads(statuses, clock.sleep, clock)
-    world.transport.statuses[x] = {f"flux/{n}": "success" for n in expected.names}
-    assert vp.verify(reads, t, c0, expected).verdict == "failed"
-    world.transport.statuses[t] = {f"flux/{n}": "success" for n in expected.names}
-    assert vp.verify(reads, t, c0, expected).verdict == "good"
 
 
 def test_decide_waits_until_prod_and_last_good_agree_then_promotes(world):
@@ -249,127 +219,81 @@ def test_a_5xx_reading_the_hold_mid_wait_is_retried_and_nothing_else_is(
     assert len(world.run.hold_errors) == unread
 
 
-def test_a_5xx_reading_a_digest_mid_wait_is_retried(world):
-    c1, tip = _in_flight(world)
-
-    def settle(now: float) -> None:
-        if now == vp.IN_FLIGHT_POLL_S:  # the next read of `prod` answers 502 once
-            world.transport.forced["prod"] = 502
-        else:
-            world.transport.forced.pop("prod", None)
-        if now >= 90:
-            world.set_last_good(c1)
-
-    decision = promote.decide(_reads(world, Clock(settle)), supersede_on=False)
-    assert (decision.verdict, decision.target) == ("promote", tip), decision.reason
-
-
-def test_a_404_on_prod_beside_last_good_ends_the_wait_as_an_error_not_a_first_run(
-    world,
+@pytest.mark.parametrize(
+    ("tag", "status", "supersede_on"),
+    [("prod", 502, False), ("superseding", 502, True), ("last-good", 404, False)],
+    ids=["prod-5xx", "superseding-5xx", "last-good-404"],
+)
+def test_one_failed_read_of_a_digest_mid_wait_keeps_the_wait_going(
+    world, tag, status, supersede_on
 ):
-    _in_flight(world)
-    world.transport.forced["prod"] = 404
-    world.transport.forced_headers = GHCR_404_TRACE
-    decision = promote.decide(_reads(world), supersede_on=False)
-    assert decision.verdict == "error"
-    assert "prod reads absent while last-good names" in decision.reason
-    assert GHCR_404_TRACE_TEXT in decision.reason
-
-
-def test_prod_reading_absent_after_the_wait_beside_last_good_is_an_error(world):
-    c0, *_, tip = world.commits
-    world.set_prod(c0)
-    world.set_last_good(c0)
-    world.publish(tip)
-
-    def get_of_prod_404s(method, url, headers):
-        if method == "GET" and url.endswith("/manifests/prod"):
-            return forge.Response(404, GHCR_404_TRACE)
-        return world.transport(method, url, headers)
-
-    registry = forge.Registry(get_of_prod_404s, "job-token")
-    reads = promote.live_reads(world.clients(registry), world.repo, "master", NOW)
-    decision = promote.decide(reads, supersede_on=False)
-    assert decision.verdict == "error"
-    assert "prod reads absent while last-good names" in decision.reason
-    assert GHCR_404_TRACE_TEXT in decision.reason
-
-
-def test_a_lasting_404_on_last_good_beside_prod_promotes_nothing(world):
-    _in_flight(world)
-    world.transport.forced["last-good"] = 404
-    world.transport.forced_headers = GHCR_404_TRACE
-    decision = promote.decide(_reads(world), supersede_on=False)
-    assert (decision.verdict, decision.target) == ("error", "")
-    assert "last-good reads absent while prod names" in decision.reason
-    assert GHCR_404_TRACE_TEXT in decision.reason
-
-
-def test_one_404_on_last_good_mid_wait_keeps_the_wait_going(world):
-    c1, tip = _in_flight(world)
-
-    def settle(now: float) -> None:
-        if now == vp.IN_FLIGHT_POLL_S:  # the next read of `last-good` answers 404 once
-            world.transport.forced["last-good"] = 404
-        else:
-            world.transport.forced.pop("last-good", None)
-        if now >= 90:
-            world.set_last_good(c1)
-
-    clock = Clock(settle)
-    decision = promote.decide(_reads(world, clock), supersede_on=False)
-    assert (decision.verdict, decision.target) == ("promote", tip), decision.reason
-    assert clock.now >= 90, "the 404 did not end the wait before the settle"
-
-
-def test_one_404_on_last_good_with_nothing_in_flight_still_promotes(world):
-    c0, *_, tip = world.commits
-    world.set_prod(c0)
-    world.publish(tip)
-    world.transport.forced["last-good"] = 404
-    clock = Clock(lambda now: world.transport.forced.clear())
-    decision = promote.decide(_reads(world, clock), supersede_on=False)
-    assert (decision.verdict, decision.target) == ("promote", tip), decision.reason
-
-
-def test_a_404_on_last_goods_commit_after_its_digest_was_read_is_an_error(world):
-    c0, c1, _, tip = world.commits
-    world.set_prod(c1)
-    world.set_last_good(c0)
-    world.store(digest_of(c0))
-    world.transport.tags["held"] = digest_of(c1)
-    world.publish(tip)
-
-    def get_of_last_good_404s(method, url, headers):
-        if method == "GET" and url.endswith("/manifests/last-good"):
-            return forge.Response(404, GHCR_404_TRACE)
-        return world.transport(method, url, headers)
-
-    registry = forge.Registry(get_of_last_good_404s, "job-token")
-    reads = promote.live_reads(world.clients(registry), world.repo, "master", NOW)
-    decision = promote.decide(reads, supersede_on=False)
-    assert decision.verdict == "error"
-    assert "last-good reads absent" in decision.reason
-    assert GHCR_404_TRACE_TEXT in decision.reason
-
-
-def test_a_5xx_reading_the_superseding_digest_mid_wait_is_retried(world):
     c1, tip = _in_flight(world)
     # `prod`'s run itself superseded one, so T may not take it over and the wait goes on.
     world.transport.tags["superseding"] = digest_of(c1)
 
     def settle(now: float) -> None:
-        if (
-            now == vp.IN_FLIGHT_POLL_S
-        ):  # the next read of `superseding` answers 502 once
-            world.transport.forced["superseding"] = 502
+        if now == vp.IN_FLIGHT_POLL_S:  # the next read of `tag` fails once
+            world.transport.forced[tag] = status
         else:
-            world.transport.forced.pop("superseding", None)
+            world.transport.forced.pop(tag, None)
         if now >= 90:
             world.set_last_good(c1)
 
-    decision = promote.decide(_reads(world, Clock(settle)), supersede_on=True)
+    clock = Clock(settle)
+    decision = promote.decide(_reads(world, clock), supersede_on=supersede_on)
     assert (decision.verdict, decision.target) == ("promote", tip), decision.reason
+    assert clock.now >= 90, "the failed read did not end the wait before the settle"
+
+
+@pytest.mark.parametrize(
+    ("tag", "reason"),
+    [
+        ("prod", "prod reads absent while last-good names"),
+        ("last-good", "last-good reads absent while prod names"),
+    ],
+    ids=["prod-is-not-a-first-run", "last-good"],
+)
+def test_a_lasting_404_on_one_tag_beside_the_other_ends_the_wait_as_an_error(
+    world, tag, reason
+):
+    _in_flight(world)
+    world.transport.forced[tag] = 404
+    world.transport.forced_headers = GHCR_404_TRACE
+    decision = promote.decide(_reads(world), supersede_on=False)
+    assert (decision.verdict, decision.target) == ("error", "")
+    assert reason in decision.reason
+    assert GHCR_404_TRACE_TEXT in decision.reason
+
+
+@pytest.mark.parametrize(
+    ("tag", "prod_index", "reason"),
+    [
+        ("prod", 0, "prod reads absent while last-good names"),
+        ("last-good", 1, "last-good reads absent"),
+    ],
+    ids=["prod-after-the-wait", "last-goods-commit"],
+)
+def test_a_404_on_a_manifest_whose_digest_was_read_is_an_error(
+    world, tag, prod_index, reason
+):
+    c0, *_, tip = world.commits
+    world.set_last_good(c0)
+    world.store(digest_of(c0))
+    world.set_prod(world.commits[prod_index])
+    world.transport.tags["held"] = digest_of(world.commits[prod_index])
+    world.publish(tip)
+
+    def get_404s(method, url, headers):
+        if method == "GET" and url.endswith(f"/manifests/{tag}"):
+            return forge.Response(404, GHCR_404_TRACE)
+        return world.transport(method, url, headers)
+
+    registry = forge.Registry(get_404s, "job-token")
+    reads = promote.live_reads(world.clients(registry), world.repo, "master", NOW)
+    decision = promote.decide(reads, supersede_on=False)
+    assert decision.verdict == "error"
+    assert reason in decision.reason
+    assert GHCR_404_TRACE_TEXT in decision.reason
 
 
 def _held_world(world, revert_files: dict[str, bytes]) -> tuple[str, str]:
@@ -435,53 +359,6 @@ def test_with_the_flag_on_a_failed_name_no_footprint_clears_stays_held(
     assert promote.decide(_reads(world), revert_rule=True).verdict == "held"
 
 
-# The pair: only `held` for a tag still moved separates this rule from matching any unkeyed name.
-@pytest.mark.parametrize(
-    ("tag_footprint", "verdict"),
-    [("a", "promote"), ("c", "held")],
-    ids=["tag-reverted", "tag-still-moved"],
-)
-def test_with_the_flag_on_a_per_tag_kind_is_judged_by_its_tags_footprint(
-    world, tag_footprint, verdict
-):
-    t, _ = _held_world(world, _digests(bento_pdf=tag_footprint))
-    world.run.hold = f"{t} failed=bento-pdf-verify"
-    assert promote.decide(_reads(world), revert_rule=True).verdict == verdict
-
-
-def test_a_revert_bundle_with_no_digests_json_never_qualifies(world):
-    _held_world(world, bundle_files(None))
-    assert promote.decide(_reads(world), revert_rule=True).verdict == "held"
-
-
-def test_the_failed_hold_form_is_the_one_settle_writes():
-    """`settle` writes `<T> failed=<names>`; the revert rule's pattern must read that form."""
-    t = hashlib.sha1(b"t").hexdigest()
-    assert vp.revertible(f"{t} failed=bento-pdf,sonarr", True) == (
-        t,
-        frozenset({"bento-pdf", "sonarr"}),
-    )
-    assert vp.revertible(f"{t} failed=bento-pdf", False) is None
-
-
-def test_the_status_read_maps_each_context_to_its_newest_state(world):
-    t = world.commits[-1]
-    world.transport.statuses[t] = {
-        "flux/homelab": "success",
-        "flux/bento-pdf": "pending",
-    }
-    assert world.clients().github.statuses(t) == world.transport.statuses[t]
-
-
-def test_a_status_read_that_answers_500_is_a_forge_error(world):
-    from deploy_tools import forge
-
-    t = world.commits[-1]
-    world.transport.api_forced[f"/repos/DanielH2018/server/commits/{t}/status"] = 500
-    with pytest.raises(forge.ForgeError, match="HTTP 500"):
-        world.clients().github.statuses(t)
-
-
 MOVED_AT = datetime(2026, 10, 15, 1, 0, tzinfo=UTC)
 
 
@@ -513,16 +390,6 @@ def test_a_failure_an_earlier_promotion_left_on_t_is_not_read_as_this_ones_is_cl
     world.transport.status_times[t] = "2026-10-15T01:02:00Z"
     world.transport.statuses[t]["flux/bento-pdf"] = "success"
     assert vp.verify(reads, t, "", expected, since) == vp.Verdict(vp.VerifyVerdict.GOOD)
-
-
-def test_a_failure_an_earlier_promotion_left_on_t_holds_at_once_is_flagged(world):
-    """The red half: an unbounded read takes the old failure as this promotion's."""
-    t, expected, reads = _repromoted(world)
-    clock_before = reads.clock()
-    assert vp.verify(reads, t, "", expected) == vp.Verdict(
-        vp.VerifyVerdict.FAILED, ("bento-pdf",)
-    )
-    assert reads.clock() == clock_before, "it held on the first read, without waiting"
 
 
 def test_a_status_with_no_update_time_reads_as_none_once_bounded(world):

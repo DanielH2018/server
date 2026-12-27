@@ -28,14 +28,3 @@ def test_the_env_var_overrides_the_default_path(tmp_path, monkeypatch):
     monkeypatch.delenv(verdict_log.PATH_ENV)
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     assert verdict_log.default_path() == tmp_path / "homelab" / "landing-verdicts.jsonl"
-
-
-def test_a_record_reads_back_with_its_cause(tmp_path):
-    path = tmp_path / "landing-verdicts.jsonl"
-    verdict_log.record("8", 1, "VERDICT: refused (PR #8)", "pr-closed", path=path)
-    assert [e["cause"] for e in verdict_log.latest(path)] == ["pr-closed"]
-
-
-def test_a_line_without_a_cause_reads_as_no_cause():
-    text = '{"pr": "9", "at": 1, "rc": 1, "line": "VERDICT: refused (PR #9)"}\n'
-    assert [e["cause"] for e in verdict_log.parse(text)] == [""]

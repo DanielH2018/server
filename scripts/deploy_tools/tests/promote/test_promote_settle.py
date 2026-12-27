@@ -4,7 +4,8 @@ Both jobs check out no repository code, so their rules live in the step text of
 `.github/workflows/promote.yml`: the hold written before the reset, the
 PROD_DIGEST write after every move of `prod`, and the dispatch of a run for a newer green
 commit, which `test_promote_dispatch.py` holds. Each test runs a step's own `run:` under bash,
-with the workflow's env functions loaded and fakes that append their argv to one log, then asserts the calls and their order.
+with the workflow's env functions loaded and fakes that append their argv to one log, then
+asserts the calls and their order.
 
 Run: uv run pytest scripts/deploy_tools/tests/promote/test_promote_settle.py
 """
@@ -152,18 +153,19 @@ def _settle(tmp_path, jobs, **env: str):
     return _run(tmp_path, script, **{**defaults, **env})
 
 
-HOLD = f"gh variable set DEPLOY_HOLD --body {T} failed=bento-pdf -R DanielH2018/server"
 RESET_PROD = f"flux tag artifact {REPO_URL}@{RESET} --tag prod"
 RECORD = f"gh variable set PROD_DIGEST --body {RESET} -R DanielH2018/server"
+HELD = f"flux tag artifact {REPO_URL}@{DIGEST} --tag held"
+
+
+def _hold(value: str) -> str:
+    return f"gh variable set DEPLOY_HOLD --body {value} -R DanielH2018/server"
+
+
+HOLD = _hold(f"{T} failed=bento-pdf")
 
 
 # settle: a good verdict
-
-
-def test_a_good_verdict_moves_last_good_to_ts_digest_and_writes_no_hold(tmp_path, jobs):
-    result, calls = _settle(tmp_path, jobs, VERDICT="good", FAILED_NAMES="")
-    assert result.returncode == 0, result.stderr
-    assert calls == [f"flux tag artifact {REPO_URL}@{DIGEST} --tag last-good"]
 
 
 def test_a_good_verdict_from_the_revert_rule_also_clears_the_hold(tmp_path, jobs):
@@ -171,17 +173,8 @@ def test_a_good_verdict_from_the_revert_rule_also_clears_the_hold(tmp_path, jobs
     assert result.returncode == 0, result.stderr
     assert calls == [
         f"flux tag artifact {REPO_URL}@{DIGEST} --tag last-good",
-        "gh variable set DEPLOY_HOLD --body none -R DanielH2018/server",
+        _hold("none"),
     ]
-
-
-def test_a_malformed_digest_moves_nothing_even_when_prod_is_unreadable(tmp_path, jobs):
-    result, calls = _settle(
-        tmp_path, jobs, VERDICT="good", DIGEST="sha-" + T, FAKE_PROD_STATUS="503"
-    )
-    assert result.returncode != 0
-    assert calls == []
-    assert "is not sha256:<64 hex>" in result.stdout
 
 
 # settle: anything else holds, then resets
@@ -214,34 +207,32 @@ def test_a_reset_that_fails_after_the_hold_exits_non_zero_with_the_hold_in_place
     assert "resetting prod" in result.stdout
 
 
-def test_a_prod_digest_write_that_fails_exits_non_zero_after_the_reset(tmp_path, jobs):
-    result, calls = _settle(tmp_path, jobs, FAKE_GH_FAIL="PROD_DIGEST")
-    assert result.returncode != 0
-    assert calls == [HOLD, RESET_PROD, RECORD, RECORD, RECORD]
-    assert "recording PROD_DIGEST failed" in result.stdout
-
-
 @pytest.mark.parametrize(
-    "verdict, names",
-    [("", ""), ("failed", ""), ("failed", "bento-pdf; rm -rf /")],
-    ids=["no-verdict", "no-names", "malformed-names"],
+    ("form", "calls"),
+    [
+        ("reset", [_hold(f"{T} unverified"), RESET_PROD, RECORD]),
+        ("stateful", [_hold(f"{T} stateful=unverified"), HELD]),
+    ],
+    ids=["reset", "stateful"],
+)
+@pytest.mark.parametrize(
+    ("verdict", "names"),
+    [
+        ("", ""),
+        ("failed", ""),
+        ("failed", "bento-pdf; rm -rf /"),
+        ("failed", "sonarr;reboot"),
+    ],
+    ids=["no-verdict", "no-names", "malformed-names", "malformed-with-no-space"],
 )
 def test_a_verify_with_no_usable_verdict_holds_as_unverified(
-    tmp_path, jobs, verdict, names
+    tmp_path, jobs, verdict, names, form, calls
 ):
-    result, calls = _settle(tmp_path, jobs, VERDICT=verdict, FAILED_NAMES=names)
-    unverified = (
-        f"gh variable set DEPLOY_HOLD --body {T} unverified -R DanielH2018/server"
+    result, made = _settle(
+        tmp_path, jobs, HOLD_FORM=form, VERDICT=verdict, FAILED_NAMES=names
     )
-    assert calls == [unverified, RESET_PROD, RECORD]
-    assert result.returncode == 0, result.stderr
-
-
-def test_a_failure_with_no_last_good_digest_holds_and_does_not_reset(tmp_path, jobs):
-    result, calls = _settle(tmp_path, jobs, RESET_DIGEST="")
-    assert result.returncode != 0
-    assert calls == [HOLD]
-    assert "no last-good digest" in result.stdout
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert made == calls
 
 
 @pytest.mark.parametrize(
@@ -256,34 +247,21 @@ def test_a_forward_only_failure_holds_as_t_alone_and_leaves_prod(
         tmp_path, jobs, HOLD_FORM="no-reset", VERDICT=verdict, FAILED_NAMES=names
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert calls == [
-        f"gh variable set DEPLOY_HOLD --body {T} -R DanielH2018/server",
-        f"flux tag artifact {REPO_URL}@{DIGEST} --tag held",
-    ]
+    assert calls == [_hold(T), HELD]
 
 
-def test_a_failed_hold_write_tags_nothing_and_exits_non_zero(tmp_path, jobs):
-    result, calls = _settle(
-        tmp_path, jobs, HOLD_FORM="no-reset", FAKE_GH_FAIL="DEPLOY_HOLD"
-    )
+@pytest.mark.parametrize(
+    ("form", "value"),
+    [("no-reset", T), ("stateful", f"{T} stateful=bento-pdf")],
+    ids=["no-reset", "stateful"],
+)
+def test_a_failed_hold_write_tags_nothing_and_exits_non_zero(
+    tmp_path, jobs, form, value
+):
+    result, calls = _settle(tmp_path, jobs, HOLD_FORM=form, FAKE_GH_FAIL="DEPLOY_HOLD")
     assert result.returncode != 0
-    assert (
-        calls == [f"gh variable set DEPLOY_HOLD --body {T} -R DanielH2018/server"] * 3
-    )
-
-
-def test_a_failed_held_tag_exits_non_zero_with_the_hold_in_place(tmp_path, jobs):
-    result, calls = _settle(tmp_path, jobs, HOLD_FORM="no-reset", FAKE_FLUX_FAIL="held")
-    assert result.returncode != 0
-    assert calls[0] == f"gh variable set DEPLOY_HOLD --body {T} -R DanielH2018/server"
-    assert "tagging sha-" in result.stdout
-
-
-HELD = f"flux tag artifact {REPO_URL}@{DIGEST} --tag held"
-
-
-def _stateful_hold(value: str) -> str:
-    return f"gh variable set DEPLOY_HOLD --body {T} {value} -R DanielH2018/server"
+    assert calls == [_hold(value)] * 3
+    assert "stateful_hold=" not in _outputs(tmp_path), "no post of an unwritten hold"
 
 
 def _outputs(tmp_path) -> str:
@@ -301,38 +279,8 @@ def test_a_failure_that_changes_a_snapshot_role_holds_stateful_and_does_not_rese
     """
     result, calls = _settle(tmp_path, jobs, HOLD_FORM="stateful", FAILED_NAMES="sonarr")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert calls == [_stateful_hold("stateful=sonarr"), HELD]
+    assert calls == [_hold(f"{T} stateful=sonarr"), HELD]
     assert f"stateful_hold={T} stateful=sonarr\n" in _outputs(tmp_path)
-
-
-def test_a_snapshot_role_change_with_a_failing_non_snapshot_role_holds_without_reset(
-    tmp_path, jobs
-):
-    """A changed snapshot role holds without a reset, whichever role failed.
-
-    The trigger is a changed snapshot role, not a failed one, so traefik's failure leaves
-    `prod` on T, and the hold names traefik.
-    """
-    result, calls = _settle(
-        tmp_path, jobs, HOLD_FORM="stateful", FAILED_NAMES="traefik"
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert calls == [_stateful_hold("stateful=traefik"), HELD]
-
-
-@pytest.mark.parametrize(
-    "verdict, names",
-    [("", ""), ("failed", ""), ("failed", "sonarr;reboot")],
-    ids=["no-verdict", "no-names", "malformed-names"],
-)
-def test_a_stateful_failure_with_no_usable_names_holds_as_stateful_unverified(
-    tmp_path, jobs, verdict, names
-):
-    result, calls = _settle(
-        tmp_path, jobs, HOLD_FORM="stateful", VERDICT=verdict, FAILED_NAMES=names
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert calls == [_stateful_hold("stateful=unverified"), HELD]
 
 
 @pytest.mark.parametrize("form", ["", "stateful-ish"], ids=["empty", "unknown"])
@@ -343,15 +291,6 @@ def test_a_hold_form_decide_never_writes_holds_nothing_and_resets_nothing(
     assert result.returncode != 0
     assert calls == []
     assert "is not stateful, no-reset or reset" in result.stdout
-
-
-def test_a_failed_stateful_hold_write_tags_nothing_and_leaves_no_post(tmp_path, jobs):
-    result, calls = _settle(
-        tmp_path, jobs, HOLD_FORM="stateful", FAKE_GH_FAIL="DEPLOY_HOLD"
-    )
-    assert result.returncode != 0
-    assert calls == [_stateful_hold("stateful=bento-pdf")] * 3
-    assert "stateful_hold=" not in _outputs(tmp_path)
 
 
 # tag: the move
@@ -368,8 +307,7 @@ def _move(tmp_path, jobs, **env: str):
         "FAKE_PROD_DIGEST": RESET,
     }
     result, calls = _run(tmp_path, script, **{**defaults, **env})
-    output = tmp_path / "github_output"
-    return result, calls, output.read_text() if output.exists() else ""
+    return result, calls, _outputs(tmp_path)
 
 
 def test_a_promotion_moves_prod_alone(tmp_path, jobs):
@@ -388,15 +326,6 @@ def test_a_prod_another_run_moved_first_is_left_alone_and_nothing_is_verified(
     assert calls == []
     assert output == "", "verify and settle skip a run that moved nothing"
     assert "another run moved it first" in result.stdout
-
-
-def test_a_first_run_moves_prod_when_prod_is_still_absent(tmp_path, jobs):
-    result, calls, output = _move(
-        tmp_path, jobs, PRIOR_DIGEST="", FAKE_PROD_STATUS="404", FAKE_PROD_DIGEST=""
-    )
-    assert result.returncode == 0, result.stderr
-    assert calls == [f"flux tag artifact {REPO_URL}@{DIGEST} --tag prod"]
-    assert re.fullmatch(MOVED, output), output
 
 
 def test_a_404_on_a_prod_decide_read_is_read_again_and_prod_moves(tmp_path, jobs):

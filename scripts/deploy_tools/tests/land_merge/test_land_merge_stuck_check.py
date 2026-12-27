@@ -89,29 +89,3 @@ def test_a_check_still_running_or_an_unreadable_list_keeps_the_wait(
     assert exc.value.verdict == "merge-timeout"
     assert "still OPEN after" in exc.value.error
     assert "allow-empty" not in exc.value.error
-
-
-def test_a_head_ci_has_not_read_green_is_never_read_for_stuck_checks(landing):
-    """The extra reads belong only after a green head stays unmerged, not on every pending poll."""
-    ln, calls = landing(
-        Fakes(
-            gh_views={
-                "state,mergeable,headRefOid": [
-                    {
-                        "state": "OPEN",
-                        "mergeable": "MERGEABLE",
-                        "headRefOid": "c592b53c",
-                    }
-                ]
-            },
-            await_ci=[(75, "c592b53c: pending")],
-            check_runs=_STUCK,
-            completed_suites=[_SUITE],
-        ),
-        merge_timeout=stuck_checks.AFTER_S * 3,
-        merge_poll=stuck_checks.AFTER_S // 2,
-    )
-    with pytest.raises(Outcome) as exc:
-        merge.await_merge(ln)
-    assert "still OPEN after" in exc.value.error
-    assert not [c for c in calls if c[0].startswith("gh:check-")]

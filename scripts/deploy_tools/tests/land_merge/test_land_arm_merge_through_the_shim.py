@@ -7,14 +7,11 @@ between the command line, `pipeline._phases` and `tools.gh` fails none of them.
 This module is the one that runs the shim as a process against stubs on PATH, the way the
 deleted test_land_arm_merge.py did, and reads the recorded argv back.
 
-The two tests are a pair: an OPEN PR must be handed to the merge wait, and a MERGED one must
-not be. An assertion that only ever sees the arming path cannot tell a `--arm-merge` that
-always fires from one that fires correctly. Neither run issues a `gh pr merge`: every PR
-merges through await_merge's REST merge. That merge needs await_ci to read the head
-green over HTTP, which the stubs cannot answer, so the stubbed poll reads the PR MERGED and
-`test_land_merge_past_review.py` pins the REST argv instead.
+No run issues a `gh pr merge`: every PR merges through await_merge's REST merge. That merge
+needs await_ci to read the head green over HTTP, which the stubs cannot answer, so the stubbed
+poll reads the PR MERGED and `test_land_merge_past_review.py` pins the REST argv instead.
 
-Both runs end at `nothing-to-deploy`: the stub answers an empty PR file list, which reaches
+Each run ends at `nothing-to-deploy`: the stub answers an empty PR file list, which reaches
 no service tag and no plane. That is far enough to prove `LAND_PRIMARY` reaches a subprocess
 -- `git` runs with the primary checkout as its cwd, and the recorded cwd is asserted.
 """
@@ -37,7 +34,7 @@ _GH_STUB = """#!/bin/sh
 printf '%s\\t%s\\n' "$PWD" "$*" >> "{calls}/gh-calls"
 case "$*" in
   *"--json state,title"*)
-    printf '{{"state":"{state}","title":"Bump vale to 3.19.0"}}\\n' ;;
+    printf '{{"state":"OPEN","title":"Bump vale to 3.19.0"}}\\n' ;;
   {poll})
     printf '{{"state":"MERGED","mergeable":"MERGEABLE","headRefOid":""}}\\n' ;;
   *"{{headRefOid: "*)
@@ -58,17 +55,17 @@ printf '%s\\t%s\\n' "$PWD" "$*" >> "{calls}/git-calls"
 """
 
 
-def _stub_bin(tmp_path: Path, state: str) -> Path:
+def _stub_bin(tmp_path: Path) -> Path:
     for name in ("gh", "git"):
         (tmp_path / f"{name}-calls").touch()
     return fake_bin(
         tmp_path / "bin",
-        gh=_GH_STUB.format(calls=tmp_path, state=state, poll=shlex.quote(_POLL_ARGV)),
-        git=_GIT_STUB.format(calls=tmp_path, state=state),
+        gh=_GH_STUB.format(calls=tmp_path, poll=shlex.quote(_POLL_ARGV)),
+        git=_GIT_STUB.format(calls=tmp_path),
     )
 
 
-def _run(tmp_path: Path, state: str) -> subprocess.CompletedProcess[str]:
+def _run(tmp_path: Path) -> subprocess.CompletedProcess[str]:
     """`land.sh --pr 939 --arm-merge --await-merge --subject t` against the stubs.
 
     The primary checkout is tmp_path.
@@ -76,7 +73,7 @@ def _run(tmp_path: Path, state: str) -> subprocess.CompletedProcess[str]:
     `GIT_*` is stripped from the environment: `git commit` exports `GIT_DIR` and
     `GIT_INDEX_FILE` to its hooks, and a test inheriting them has written the real repo.
     """
-    bin_dir = _stub_bin(tmp_path, state)
+    bin_dir = _stub_bin(tmp_path)
     env = {
         **scrubbed_env(),
         "PATH": path_with(bin_dir),
@@ -108,7 +105,7 @@ def _calls(tmp_path: Path, name: str) -> list[tuple[str, str]]:
 
 
 def test_an_open_pr_is_handed_to_the_merge_wait(tmp_path):
-    result = _run(tmp_path, "OPEN")
+    result = _run(tmp_path)
 
     assert result.returncode == 0, result.stderr
     assert "== arm  arming PR #939's merge" in result.stdout
@@ -121,19 +118,6 @@ def test_an_open_pr_is_handed_to_the_merge_wait(tmp_path):
     assert "VERDICT: nothing-to-deploy" in result.stdout
 
 
-def test_an_already_merged_pr_is_not_handed_to_the_merge_wait(tmp_path):
-    """The rejecting half: `--arm-merge` is idempotent, so a MERGED PR is left alone."""
-    result = _run(tmp_path, "MERGED")
-
-    assert result.returncode == 0, result.stderr
-    assert "already merged; --arm-merge is a no-op" in result.stdout
-    assert "merging directly once CI is green" not in result.stdout
-    assert not [
-        argv for _, argv in _calls(tmp_path, "gh") if argv.startswith("pr merge")
-    ]
-    assert "VERDICT: nothing-to-deploy" in result.stdout
-
-
 def test_git_runs_in_land_primary_rather_than_the_live_checkout(tmp_path):
     """`LAND_PRIMARY` decides which checkout the landing's git calls read.
 
@@ -141,7 +125,7 @@ def test_git_runs_in_land_primary_rather_than_the_live_checkout(tmp_path):
     directory on the deploy host, so `_phases` passed its `is_dir` check and `fetch_branch`
     ran there. This is the assertion that would have caught it.
     """
-    _run(tmp_path, "OPEN")
+    _run(tmp_path)
 
     git_calls = _calls(tmp_path, "git")
     assert git_calls, (

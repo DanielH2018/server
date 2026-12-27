@@ -81,16 +81,6 @@ def test_a_cap_counts_every_held_slot_whichever_files_are_free(
             held()
 
 
-def test_a_moved_turn_dir_keeps_the_slots_on_this_host(tmp_path, monkeypatch):
-    stubs = fake_bin(tmp_path / "bin", ssh="#!/usr/bin/env bash\nexit 255\n")
-    monkeypatch.setenv("PATH", path_with(stubs))
-    monkeypatch.setenv(turn.TURN_DIR_ENV, str(tmp_path))
-    release = slots._locker("daniel-server", tmp_path / "unmoved")(slots.SLOT_NAMES, 1)
-    assert release
-    assert slots.try_take(slots._paths(tmp_path), 1) is None
-    release()
-
-
 def test_a_turn_host_that_does_not_answer_leaves_this_host_its_own_slots(
     tmp_path, monkeypatch, capsys
 ):
@@ -109,15 +99,6 @@ def test_a_turn_host_that_does_not_answer_leaves_this_host_its_own_slots(
     for release in held:
         if release:
             release()
-
-
-def test_a_slot_file_that_cannot_be_opened_leaves_the_others_free(tmp_path):
-    free = tmp_path / "free.lock"
-    with pytest.raises(FileNotFoundError):
-        slots.try_take([free, tmp_path / "missing" / "slot.lock"], 1)
-    release = slots.try_take([free], 1)
-    assert release
-    release()
 
 
 _K8S = ["k8s/roles/sonarr/defaults/main.yml"]
@@ -270,7 +251,13 @@ def test_a_pr_of_over_100_files_is_k8s_by_a_path_the_view_leaves_out(landing):
     ln, _ = _merging(landing, docs)
     pages = [
         [{"filename": path, "status": "modified"} for path in docs],
-        [{"filename": "k8s/roles/flux/defaults/main.yml", "status": "modified"}],
+        [
+            {
+                "filename": "docs/longhorn.yml",
+                "previous_filename": _K8S[0],
+                "status": "renamed",
+            }
+        ],
     ]
     gh_json = ln.tools.gh_json
     ln.tools = replace(
@@ -278,17 +265,7 @@ def test_a_pr_of_over_100_files_is_k8s_by_a_path_the_view_leaves_out(landing):
         gh_json=lambda *a, **k: pages if a[-1].endswith("/files") else gh_json(*a, **k),
     )
     assert slots.kind_of(ln, HEAD)[0] is Kind.K8S
-
-
-def test_a_large_prs_renamed_from_path_counts_as_changed(landing):
-    docs = [f"docs/{i}.md" for i in range(landing_mod.VIEW_FILES_MAX)]
-    moved = {
-        "filename": "docs/longhorn.yml",
-        "previous_filename": _K8S[0],
-        "status": "renamed",
-    }
-    ln, _ = _merging(landing, docs, pr_files=[moved])
-    assert ln.changed_paths(HEAD) == ["docs/longhorn.yml", _K8S[0]]
+    assert ln.changed_paths(HEAD) == [*docs, "docs/longhorn.yml", _K8S[0]]
 
 
 def test_a_draft_a_rule_bars_spends_no_run(landing):

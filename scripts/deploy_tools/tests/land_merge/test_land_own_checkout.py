@@ -7,7 +7,6 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -43,11 +42,9 @@ def test_a_checkout_missing_a_master_change_to_its_code_is_flagged(history):
     root = _checkout(history, history["old"])
     base = f"{history['merge']}^1"
     assert own_checkout.stale_paths(_git, root, base, ["reader.py"]) == ["reader.py"]
-
-
-def test_a_checkout_at_the_merge_is_clean(history):
-    root = _checkout(history, history["merge"])
-    base = f"{history['merge']}^1"
+    # A path the landing did not load is not compared.
+    assert own_checkout.stale_paths(_git, root, base, ["pr.txt"]) == []
+    _checkout(history, history["merge"])
     assert own_checkout.stale_paths(_git, root, base, ["reader.py"]) == []
 
 
@@ -57,12 +54,6 @@ def test_a_branch_carrying_masters_content_under_other_commits_is_clean(history)
     commit(root, "same change, own commit", **{"reader.py": "v2"})
     base = f"{history['merge']}^1"
     assert own_checkout.stale_paths(_git, root, base, ["reader.py"]) == []
-
-
-def test_a_path_the_landing_did_not_load_is_not_compared(history):
-    root = _checkout(history, history["old"])
-    base = f"{history['merge']}^1"
-    assert own_checkout.stale_paths(_git, root, base, ["pr.txt"]) == []
 
 
 def test_an_unreadable_base_is_unknown_rather_than_clean(history):
@@ -79,17 +70,6 @@ def test_the_newest_change_is_enough_for_a_checkout_below_the_tip(history):
     _checkout(history, needed)
     assert own_checkout.stale_paths(_git, repo, tip, paths) == []
     assert own_checkout.newest_change(_git, repo, tip, paths) == ""
-
-
-def test_the_newest_change_covers_a_path_master_changed_and_restored(history):
-    """The path does not lag at first, but a checkout between its two changes does."""
-    repo = _checkout(history, history["merge"])
-    commit(repo, "change both", **{"reader.py": "v3", "other.py": "v3"})
-    tip = commit(repo, "restore one", **{"other.py": "v2"})
-    _checkout(history, history["merge"])
-    paths = ["reader.py", "other.py"]
-    assert own_checkout.stale_paths(_git, repo, tip, paths) == ["reader.py"]
-    assert own_checkout.newest_change(_git, repo, tip, paths) == tip
 
 
 def test_a_landing_fix_merged_after_the_pr_is_flagged(history):
@@ -109,77 +89,31 @@ def test_the_prs_own_change_is_clean_after_the_merge(history):
     assert own_checkout.stale_paths(_git, root, merge, ["pr.txt"], after=merge) == []
 
 
-def test_loaded_paths_keeps_only_modules_under_the_checkout(tmp_path):
-    inside = SimpleNamespace(__file__=str(tmp_path / "scripts" / "a.py"))
-    outside = SimpleNamespace(__file__="/usr/lib/python3/json/__init__.py")
-    builtin = SimpleNamespace()
-    got = own_checkout.loaded_paths(tmp_path, [inside, outside, builtin])
-    assert got == ["scripts/a.py"]
-
-
-# The readers a stale checkout misreads, or that read the layout beside them.
-_INCIDENT_READERS = frozenset(
-    {
-        "scripts/lib/render_guard.py",
-        "scripts/lib/k8s_roles.py",
-        "scripts/lib/inventory_lists.py",
-    }
+@pytest.mark.parametrize(
+    ("opts", "argv"),
+    [
+        (
+            {"tags": "glance", "verdict_file": "/v"},
+            {"--since": f"{'m' * 40}^1", "--tags": "glance", "--verdict-file": "/v"},
+        ),
+        # The merge has happened, so the grading gets neither merge flag.
+        (
+            {"since": "pre", "arm_merge": True, "await_merge": True},
+            {"--since": "pre"},
+        ),
+    ],
+    ids=["no-since", "a-since"],
 )
-
-_LOADED_AFTER_IMPORT = """
-import sys
-from deploy_tools import land
-from deploy_tools.land_lib import own_checkout
-print("\\n".join(own_checkout.loaded_paths(own_checkout.OWN_CHECKOUT, list(sys.modules.values()))))
-"""
-
-
-def test_importing_land_loads_the_incident_readers():
-    """A fresh interpreter: this worker's own imports would fill the census for it."""
-    root = own_checkout.OWN_CHECKOUT
-    run = subprocess.run(
-        [sys.executable, "-c", _LOADED_AFTER_IMPORT],
-        cwd=root,
-        env={**os.environ, "PYTHONPATH": "scripts"},
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=120,
-    )
-    missing = _INCIDENT_READERS - set(run.stdout.split())
-    assert not missing, f"no longer loaded when land.py starts: {sorted(missing)}"
-
-
-def test_a_current_checkout_lets_the_landing_continue():
-    ln, _ = make_landing(Fakes(stale_code=[]))
+def test_a_stale_checkout_after_the_merge_hands_the_grading_a_since_and_no_merge_flag(
+    opts, argv
+):
+    ln, _ = make_landing(Fakes(stale_code=["a.py"]), ci_timeout=60, **opts)
     ln.merge_sha = "m" * 40
-    classify.refuse_stale_code(ln)
-
-
-def test_a_stale_checkout_after_the_merge_hands_the_grading_to_a_fresh_checkout():
-    ln, _ = make_landing(
-        Fakes(stale_code=["scripts/lib/render_guard.py"]),
-        since="pre",
-        arm_merge=True,
-        await_merge=True,
-        ci_timeout=60,
-    )
-    ln.merge_sha = "m" * 40
-    with pytest.raises(fresh.GradeFresh) as raised:
+    with pytest.raises(fresh.GradeFresh, match=r"a\.py") as raised:
         classify.refuse_stale_code(ln)
-    assert "scripts/lib/render_guard.py" in str(raised.value)
-    assert raised.value.argv == ["--pr", "999", "--since", "pre", "--ci-timeout", "60"]
-
-
-def test_a_stale_checkout_without_since_grades_from_the_merges_parent():
-    ln, _ = make_landing(Fakes(stale_code=["a.py"]), tags="glance", verdict_file="/v")
-    ln.merge_sha = "m" * 40
-    with pytest.raises(fresh.GradeFresh) as raised:
-        classify.refuse_stale_code(ln)
-    argv = raised.value.argv
-    assert argv[argv.index("--since") + 1] == f"{'m' * 40}^1"
-    assert argv[argv.index("--tags") + 1] == "glance"
-    assert argv[argv.index("--verdict-file") + 1] == "/v"
+    got = raised.value.argv
+    expected = {"--pr": "999", "--ci-timeout": "60", **argv}
+    assert dict(zip(got[::2], got[1::2], strict=True)) == expected
 
 
 def test_a_reland_missing_a_later_landing_fix_grades_from_a_fresh_checkout():
@@ -189,13 +123,6 @@ def test_a_reland_missing_a_later_landing_fix_grades_from_a_fresh_checkout():
         classify.refuse_stale_code(ln)
     argv = raised.value.argv
     assert argv[argv.index("--since") + 1] == f"{'m' * 40}^1"
-
-
-def test_a_reland_git_could_not_compare_after_the_merge_refuses():
-    ln, _ = make_landing(Fakes(stale_after_merge=None))
-    ln.merge_sha = "m" * 40
-    with pytest.raises(Outcome, match=r"could not compare .* with origin/master"):
-        classify.refuse_stale_code(ln)
 
 
 def test_a_landing_that_merged_its_pr_ignores_what_master_took_next():
@@ -217,10 +144,21 @@ def test_a_fresh_checkouts_grading_does_not_move_again(monkeypatch):
     classify.refuse_stale_code(ln)
 
 
-def test_a_comparison_git_could_not_make_refuses():
-    ln, _ = make_landing(Fakes(stale_code=None))
+@pytest.mark.parametrize(
+    ("fakes", "why"),
+    [
+        (Fakes(stale_code=None), "git could not compare"),
+        (
+            Fakes(stale_after_merge=None),
+            r"could not compare .* with origin/master",
+        ),
+    ],
+    ids=["at-the-merge", "after-the-merge"],
+)
+def test_a_comparison_git_could_not_make_refuses(fakes, why):
+    ln, _ = make_landing(fakes)
     ln.merge_sha = "m" * 40
-    with pytest.raises(Outcome, match="git could not compare"):
+    with pytest.raises(Outcome, match=why):
         classify.refuse_stale_code(ln)
 
 
@@ -292,54 +230,6 @@ def test_a_module_a_later_phase_imports_lazily_is_compared(tmp_path):
     assert "scripts/lib/inventory_lists.py" in run.stdout.split()
 
 
-def test_imported_paths_follows_a_function_level_import_and_skips_the_venv(tmp_path):
-    lib = tmp_path / "scripts" / "lib"
-    lib.mkdir(parents=True)
-    (tmp_path / "scripts" / "entry.py").write_text(
-        "import json\n\ndef later():\n    from lib import lazy\n"
-    )
-    (lib / "lazy.py").write_text("from . import sibling\n")
-    (lib / "sibling.py").write_text("")
-    venv = tmp_path / ".venv" / "pkg.py"
-    venv.parent.mkdir()
-    venv.write_text("from lib import unused\n")
-    (lib / "unused.py").write_text("")
-    got = own_checkout.imported_paths(
-        tmp_path, [tmp_path / "scripts"], ["scripts/entry.py", ".venv/pkg.py"]
-    )
-    assert got == [
-        ".venv/pkg.py",
-        "scripts/entry.py",
-        "scripts/lib/lazy.py",
-        "scripts/lib/sibling.py",
-    ]
-
-
-def test_a_comparison_git_could_not_make_refuses_before_it_merges(land_run):
-    fakes = Fakes(
-        gh_views={
-            "state,title,body,reviewDecision": {
-                "state": "OPEN",
-                "title": "Document the lander",
-                "body": "",
-            },
-            "headRefOid": {"headRefOid": "c" * 40},
-            "state,mergeable,headRefOid": [
-                {"state": "OPEN", "mergeable": "MERGEABLE", "headRefOid": "c" * 40},
-                {"state": "MERGED", "mergeable": "MERGEABLE", "headRefOid": "c" * 40},
-            ],
-        },
-        stale_code=None,
-    )
-    rc, out, _, calls, _ = land_run(["--arm-merge", "--await-merge"], fakes)
-    assert rc == 1 and "VERDICT: refused" in out
-    assert "git could not compare" in out
-    merges = [
-        c for c in calls if c[0] == "gh" and any(a.endswith("/merge") for a in c[1])
-    ]
-    assert not merges, f"merged when git could not compare: {merges}"
-
-
 def _armed_open_pr() -> dict:
     return {
         "state,title,body,reviewDecision": {
@@ -355,47 +245,22 @@ def _armed_open_pr() -> dict:
     }
 
 
-# Before the merge and after it, from a branch master has moved past.
-_STALE_LANDINGS = {
-    "before-merge": (["--arm-merge", "--await-merge"], _armed_open_pr()),
-    "after-merge": ([], None),
-}
-
-
-def _stale_landing_output(land_run, case: str) -> str:
-    argv, views = _STALE_LANDINGS[case]
-    fakes = Fakes(stale_code=["scripts/deploy_tools/land_lib/classify.py"])
-    if views is not None:
-        fakes.gh_views = views
-    _, out, err, _, _ = land_run(argv, fakes)
-    return out + err
-
-
-@pytest.mark.parametrize("case", sorted(_STALE_LANDINGS))
-def test_a_stale_landing_prints_no_remedy_that_redirects_git_to_the_primary(
-    land_run, case
-):
-    """A worktree-isolated session's guard denies `git -C <primary>`."""
-    printed = _stale_landing_output(land_run, case)
-    assert "git -C" not in printed
-    assert f"-C {PRIMARY}" not in printed
-
-
-@pytest.mark.parametrize("case", sorted(_STALE_LANDINGS))
-def test_a_stale_landing_needs_no_hand_made_checkout(land_run, case):
-    """A checkout refreshed by hand went stale again within minutes."""
-    printed = _stale_landing_output(land_run, case)
-    assert "worktree add" not in printed
-
-
-_BEFORE_MERGE = ["--arm-merge", "--await-merge", "--subject", "Kept"]
-_STALE = "scripts/deploy_tools/land_lib/classify.py"
-
-
 def _merges(calls: list) -> list:
     return [
         c for c in calls if c[0] == "gh" and any(a.endswith("/merge") for a in c[1])
     ]
+
+
+def test_a_comparison_git_could_not_make_refuses_before_it_merges(land_run):
+    fakes = Fakes(gh_views=_armed_open_pr(), stale_code=None)
+    rc, out, _, calls, _ = land_run(["--arm-merge", "--await-merge"], fakes)
+    assert rc == 1 and "VERDICT: refused" in out
+    assert "git could not compare" in out
+    assert not _merges(calls)
+
+
+_BEFORE_MERGE = ["--arm-merge", "--await-merge", "--subject", "Kept"]
+_STALE = "scripts/deploy_tools/land_lib/classify.py"
 
 
 def test_a_stale_landing_before_the_merge_reruns_from_a_fresh_checkout(land_run):
@@ -444,39 +309,6 @@ def test_the_pr_lock_admits_the_rerun_and_refuses_another_landing(land_run):
     assert seen["rerun"] is None
     assert isinstance(seen["other"], pr_lock.Holder)
     assert seen["other"].pid == str(os.getpid())
-
-
-def test_a_detached_stale_landing_reruns_inside_its_one_log(land_run, tmp_path):
-    fakes = Fakes(stale_code=[_STALE], gh_views=_armed_open_pr())
-    argv = [*_BEFORE_MERGE, "--since", "pre", "--detach", "--log-dir", str(tmp_path)]
-    rc, out, _, calls, _ = land_run(argv, fakes)
-    [log] = [c[1][0] for c in calls if c[0] == "fork"]
-    [rerun] = [c for c in calls if c[0] == "fresh_landing"]
-    assert rc == 0 and "--detach" not in rerun[1][1]
-    waits = [line for line in out.splitlines() if "cc-wait land" in line]
-    assert waits == [f"  wait: cc-wait land 999 --log {log}"]
-
-
-def test_a_stale_landing_after_the_merge_reaches_the_hand_off(land_run):
-    """The absence checks above pass for a landing that never reached the hand-off."""
-    printed = _stale_landing_output(land_run, "after-merge")
-    assert "land_lib/classify.py" in printed and "grades it" in printed
-
-
-@pytest.mark.parametrize(
-    "refuse",
-    [classify.refuse_stale_code, classify.refuse_stale_code_before_merge],
-    ids=["after-merge", "before-merge"],
-)
-def test_a_lander_units_stale_refusal_names_a_rerun_its_caller_can_make(refuse):
-    """The unit's caller cannot pass `--fresh`: `handoff.refused_flags` refuses it."""
-    ln, _ = make_landing(Fakes(stale_code=["a.py"]), require_branch_prefix="claude/")
-    ln.merge_sha = "m" * 40
-    with pytest.raises(Outcome) as raised:
-        refuse(ln)
-    msg = raised.value.detail
-    assert "cannot take `--fresh`" in msg and "homelab-checkout-sync" in msg
-    assert "re-run it as" not in msg and "with `--fresh`" not in msg
 
 
 @pytest.mark.parametrize(

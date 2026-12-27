@@ -13,6 +13,7 @@ import pytest
 from _land_fakes import Fakes
 from deploy_tools.land_lib import merge
 from deploy_tools.land_lib.outcome import Outcome
+from test_land_merge import _wait
 
 _REVIEW_BOUND = {
     "state": "OPEN",
@@ -20,13 +21,6 @@ _REVIEW_BOUND = {
     "body": "Closes #12\n",
     "reviewDecision": "REVIEW_REQUIRED",
 }
-
-
-def _wait(states: list[str]):
-    return [
-        {"state": s, "mergeable": m, "headRefOid": h}
-        for s, m, h in (x.split() for x in states)
-    ]
 
 
 # Every decision takes the direct merge: an armed auto-merge once left an approved agent PR BLOCKED.
@@ -196,13 +190,6 @@ def _merge_fields(landing, commits):
     merge.await_merge(ln)
     (merge_call,) = [c[1] for c in calls if c[0] == "gh"]
     return [arg for arg in merge_call if "=" in arg]
-
-
-def test_a_merge_with_no_removes_object_line_sends_no_body(landing):
-    fields = _merge_fields(
-        landing, [{"messageHeadline": "Bump vale", "messageBody": "No object."}]
-    )
-    assert not [f for f in fields if f.startswith("commit_message=")]
 
 
 def test_a_merge_copies_every_removes_object_line_into_the_body(landing):

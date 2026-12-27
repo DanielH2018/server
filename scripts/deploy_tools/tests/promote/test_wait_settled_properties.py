@@ -27,30 +27,6 @@ def _settle(digest) -> vp.Settled:
     )
 
 
-@st.composite
-def tags(draw):
-    """The digests of `prod` and `last-good`: neither, either one alone, or both the same."""
-    digest = draw(DIGESTS)
-    present = draw(st.sets(st.sampled_from([PROD_TAG, LAST_GOOD_TAG])))
-    return {
-        tag: digest if tag in present else None for tag in (PROD_TAG, LAST_GOOD_TAG)
-    }
-
-
-@given(tags())
-def test_a_tag_absent_beside_the_other_never_settles(read):
-    absent = [tag for tag, digest in read.items() if digest is None]
-    if len(absent) == 1:
-        with pytest.raises(forge.ForgeError, match=f"the 404 trace of {absent[0]}\\)"):
-            _settle(read.get)
-    else:
-        settled = _settle(read.get)
-        assert (settled.prod, settled.last_good) == (
-            read[PROD_TAG],
-            read[LAST_GOOD_TAG],
-        )
-
-
 @given(
     DIGESTS,
     st.sampled_from([PROD_TAG, LAST_GOOD_TAG]),

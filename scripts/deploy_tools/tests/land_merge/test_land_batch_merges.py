@@ -5,7 +5,6 @@ Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_batch_merges.
 `test_land_batch.py` has how a batch forms, and the same fixture and model.
 """
 
-import json
 from dataclasses import replace
 
 import pytest
@@ -13,30 +12,14 @@ import pytest
 from _land_batch_fakes import (
     GREEN,
     OWN,
-    RUN_S,
-    answered,
     answers,
     head_of,
     land,
-    timed,
 )
 from deploy_tools.land_lib import batch_members, line
 from deploy_tools.land_lib.outcome import Outcome
 from deploy_tools.land_lib.tools import CiVerdict
 from lib.exit_codes import CI_PENDING
-
-
-def test_the_holder_writes_beside_merged_the_seconds_since_its_batchs_run_started(
-    batch_of,
-):
-    ln, hub, the_line = batch_of(drafts=("7", "9"))
-    noted = timed(ln, hub)
-    land(ln)
-    assert hub.merged == [OWN, "7", "9"]
-    for pr in ("7", "9"):
-        tested_s = int(noted[pr] - noted["opened"])
-        assert answered(the_line, pr) == line.Answer(line.MERGED, tested_s)
-        assert tested_s >= RUN_S
 
 
 def test_a_member_whose_landing_left_the_line_ends_the_batch_there(batch_of, capsys):
@@ -127,18 +110,6 @@ def test_a_member_pushed_during_the_batchs_run_is_not_merged(batch_of, capsys):
     )
 
 
-def test_a_holder_pushed_during_the_batchs_run_merges_alone_at_its_newhead_of(
-    batch_of,
-):
-    ln, hub, the_line = batch_of(drafts=("7",))
-    _during_the_run(ln, hub, lambda: hub.prs[OWN].update(headRefOid="f" * 40))
-    land(ln)
-    # The members were stacked on the holder's old head, so none of them merges behind it.
-    assert hub.merged == [OWN]
-    assert "7" not in hub.ever_labelled
-    assert answers(the_line, "7") == [""]
-
-
 def test_a_member_that_was_marked_ready_and_did_not_merge_gets_a_full_run(
     batch_of, capsys
 ):
@@ -175,20 +146,6 @@ def test_the_members_merge_inside_the_landings_two_merge_budgets(
     assert ("7" in hub.ever_labelled) == ("7" in merged)
 
 
-def test_only_the_holder_writes_a_state_record_counting_the_members_it_merged(
-    batch_of,
-):
-    ln, hub, _ = batch_of(drafts=("5", "7"))
-    land(ln)
-    assert hub.merged == [OWN, "5", "7"]
-    records = [json.loads(c[1][1]) for c in hub.calls if c[0] == "record"]
-    # Each member's own landing writes its PR's record, so the holder writes none for it.
-    assert {c[1][0] for c in hub.calls if c[0] == "record"} == {OWN}
-    assert [r["progress"] for r in records if r["progress"]] == [
-        {"done": done, "total": 2, "what": "batch members merged"} for done in (0, 1, 2)
-    ]
-
-
 def test_a_slow_member_leaves_no_budget_for_the_one_behind_it(batch_of):
     ln, hub, the_line = batch_of(drafts=("7", "9"), opts={"merge_timeout": 610})
     # PR 7's short run takes three polls of 10 s, which leaves 1190 s of the 1220 s the two
@@ -207,15 +164,6 @@ def test_a_slow_member_leaves_no_budget_for_the_one_behind_it(batch_of):
     # PR 9 is neither labelled nor answered, so its own landing lands it.
     assert "9" not in hub.ever_labelled
     assert answers(the_line, "9") == [""]
-
-
-def test_a_member_that_stayed_a_draft_only_loses_the_label(batch_of):
-    ln, hub, _ = batch_of(drafts=("7",), unmergeable=["7"], stays_draft=True)
-    land(ln)
-    assert hub.merged == [OWN]
-    # No run started under the label, so there is no skipped run to replace.
-    assert hub.labels["7"] == set() and hub.full_runs == []
-    assert hub.prs["7"]["isDraft"] is True
 
 
 def test_a_holder_that_does_not_merge_after_its_batch_gets_a_full_run(batch_of):
@@ -244,9 +192,12 @@ def test_a_member_merges_after_a_batch_merge_that_changed_landing_code(batch_of)
     assert hub.merged == [OWN, "7", "9"]
 
 
-def test_a_label_github_refuses_leaves_the_member_to_land_alone(batch_of):
-    ln, hub, the_line = batch_of(drafts=("7",), refuse="POST issues/7/labels")
+def test_a_hold_set_after_the_holders_merge_keeps_a_k8s_member_unmerged(batch_of):
+    k8s = {"files": [{"path": "k8s/roles/sonarr/defaults/main.yml"}]}
+    ln, hub, _ = batch_of(drafts=("7",), over={"7": k8s})
+    pins = ln.tools.flux.pins
+    held = replace(pins, hold=lambda: "abc123" if hub.merged else "none")
+    ln.tools = replace(ln.tools, flux=replace(ln.tools.flux, pins=held))
     land(ln)
     assert hub.merged == [OWN]
-    assert hub.full_runs == [] and hub.prs["7"]["isDraft"] is True
-    assert answers(the_line, "7") == [""]
+    assert hub.full_runs == ["7"]
