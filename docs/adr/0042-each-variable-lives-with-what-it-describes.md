@@ -80,8 +80,8 @@ The k8s file sits beside the service list in `k8s/`.
   and adding a reader would move a key.
 - **A root `estate.yml`.** homelab-mcp mounts checkout directories from its node. A single-file
   mount holds the old inode after git replaces the file, so the pod would serve stale content.
-- **A separate `hosts/daniel-pi/services.yml`.** `compose_services` is a host value that
-  `hosts['daniel-pi']` already carries to the k8s templates. A second file adds a layer for one key.
+- **A separate `hosts/daniel-pi0/services.yml`.** `compose_services` is a host value that
+  `hosts['daniel-pi0']` already carries to the k8s templates. A second file adds a layer for one key.
 
 ## Consequences
 
