@@ -1,7 +1,7 @@
 # Rename daniel-pi to daniel-pi0
 
-**Status: the operator confirmed it on 2026-12-27 and asked for it to start that day. Slices 1 and
-2 are done, and slice 3 is in progress.**
+**Status: the operator confirmed it on 2026-12-27 and asked for it to start that day. Slices 1
+to 4 are done, so the host is `daniel-pi0`. Slice 5 waits for the restart on 2027-01-03.**
 
 ## Recommendation
 
@@ -147,7 +147,7 @@ by address, so no host-key question appears.
 
 ### Slice 3: rename in the repository
 
-Status: active. One pull request, by Claude, merged only when the operator is ready for slice 4.
+Status: done, in [#13739](https://github.com/DanielH2018/server/pull/13739) (`cecc2e3b1`).
 
 ```diff
 -hosts/daniel-pi/
@@ -180,7 +180,8 @@ Order on the day:
 
 ### Slice 4: the Pi itself
 
-Status: planned. Operator only, right after slice 3.
+Status: done on 2026-12-27. The Pi restarted under the name `daniel-pi0` with no failed unit, and the
+second `land.sh` ended `settled`.
 
 **Before starting:** be on the home network or the main VPN, not on the Pi's backup VPN, because
 that VPN restarts.
