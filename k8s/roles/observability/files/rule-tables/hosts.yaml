@@ -242,7 +242,7 @@ groups:
           description: >-
             {{ $labels.origin }} sensor {{ $labels.chip }}/{{ $labels.sensor }} has been at or over
             its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's
-            crit), else its crit, else its rated maximum, else a flat 85C (75C on a Pi). Read the sensor's chip on
+            crit), else its crit, else its rated maximum, else a flat 85C (75C on a Pi). See
             Infrastructure/hardware-thermal.
       # The NVMe drives, which the two rules around this one exclude. Each sensor is compared with
       # 0.9 of the drive's own max (about 75C on daniel-box, 86C on daniel-server). A sensor

@@ -463,7 +463,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'daniel-box: pci0000:00_0000:00:18_3/temp1 is at 91.0C.'
-              description: "daniel-box sensor pci0000:00_0000:00:18_3/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C (75C on a Pi). Read the sensor's chip on Infrastructure/hardware-thermal."
+              description: "daniel-box sensor pci0000:00_0000:00:18_3/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C (75C on a Pi). See Infrastructure/hardware-thermal."
           - exp_labels:
               chip: i2c_1_1_0051
               instance: daniel-box
@@ -474,7 +474,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'daniel-box: i2c_1_1_0051/temp1 is at 77.0C.'
-              description: "daniel-box sensor i2c_1_1_0051/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C (75C on a Pi). Read the sensor's chip on Infrastructure/hardware-thermal."
+              description: "daniel-box sensor i2c_1_1_0051/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C (75C on a Pi). See Infrastructure/hardware-thermal."
           - exp_labels:
               chip: platform_coretemp_0
               instance: daniel-server
@@ -485,7 +485,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'daniel-server: platform_coretemp_0/temp1 is at 95.0C.'
-              description: "daniel-server sensor platform_coretemp_0/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C (75C on a Pi). Read the sensor's chip on Infrastructure/hardware-thermal."
+              description: "daniel-server sensor platform_coretemp_0/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C (75C on a Pi). See Infrastructure/hardware-thermal."
           - exp_labels:
               chip: pci_ctrl
               instance: daniel-server
@@ -496,7 +496,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'daniel-server: pci_ctrl/temp1 is at 80.0C.'
-              description: "daniel-server sensor pci_ctrl/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C (75C on a Pi). Read the sensor's chip on Infrastructure/hardware-thermal."
+              description: "daniel-server sensor pci_ctrl/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C (75C on a Pi). See Infrastructure/hardware-thermal."
           - exp_labels:
               chip: acpi
               instance: daniel-server
@@ -507,7 +507,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'daniel-server: acpi/temp1 is at 86.0C.'
-              description: "daniel-server sensor acpi/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C (75C on a Pi). Read the sensor's chip on Infrastructure/hardware-thermal."
+              description: "daniel-server sensor acpi/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C (75C on a Pi). See Infrastructure/hardware-thermal."
           - exp_labels:
               chip: thermal_thermal_zone0
               instance: daniel-pi0
@@ -518,7 +518,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'daniel-pi0: thermal_thermal_zone0/temp1 is at 76.0C.'
-              description: "daniel-pi0 sensor thermal_thermal_zone0/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C (75C on a Pi). Read the sensor's chip on Infrastructure/hardware-thermal."
+              description: "daniel-pi0 sensor thermal_thermal_zone0/temp1 has been at or over its limit for an hour. The limit is 90% of the sensor's declared max (a memory module's crit), else its crit, else its rated maximum, else a flat 85C (75C on a Pi). See Infrastructure/hardware-thermal."
   # NvmeTemperatureHot. box's composite sensor at 70 passes 0.9 of its 74.85 max and fires after
   # 15m; its second sensor declares only the sentinel, so 79.85 is not read. server's drive at
   # 63 is under 0.9 of 85.85.

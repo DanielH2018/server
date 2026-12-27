@@ -548,12 +548,10 @@ tests:
               summary: >-
                 b2: Backblaze refuses monitor-bridge's key, or the transaction cap is exceeded.
               description: >-
-                monitor-bridge authenticates against B2 at most every 30 minutes. A
-                cap denial looks the same as data loss, so read the monitor-bridge
-                log message before assuming either. Its DOWN line: `kubectl -n
-                homelab logs deploy/monitor-bridge | grep 'DOWN b2_reachable '`.
-                If that line says `cap_exceeded`, the cap resets by itself at 00:00
-                UTC. After the reset, re-run any weekly backup that failed.
+                A cap denial looks the same as data loss, so read the DOWN line first:
+                `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN b2_reachable '`.
+                If it says `cap_exceeded`, the cap resets by itself at 00:00 UTC. Then
+                re-run any weekly backup that failed.
               runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
       - eval_time: 10m
         alertname: B2FreeTierHeadroomLow
