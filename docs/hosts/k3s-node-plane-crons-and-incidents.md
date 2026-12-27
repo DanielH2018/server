@@ -10,12 +10,13 @@ the restore drill, the checks on the backups, where k3s logs, and how the nodes 
 The drill restores the newest backup of one eligible volume into a new volume, mounts it in a
 throwaway pod, checks the data is real, and tears everything down. It is the CronJob
 `longhorn-restore-drill` in `homelab` (`k8s/roles/longhorn-restore-drill/`), and it runs twice a
-night, at 02:10 and 04:10 UTC.
+day, at 12:10 and 14:10 UTC, after that day's backup jobs.
 
 ### Running it by hand
 
 A hand run is **operator-only**, because the agent's kubeconfig cannot create a Job. Run it outside
-the 02:10 and 04:10 UTC slots. A plain run creates a Job from the CronJob:
+the 12:10 and 14:10 UTC slots, and after the 04:30 UTC weekly backup, because a restore from B2
+spends the download cap that backup needs. A plain run creates a Job from the CronJob:
 
 ```bash
 kubectl -n homelab create job --from=cronjob/longhorn-restore-drill longhorn-restore-drill-manual-1
@@ -33,8 +34,9 @@ kubectl -n homelab create job --from=cronjob/longhorn-restore-drill longhorn-res
 ```
 
 A hand run stamps the `success.<pvc>` key but not `last-success`. So it proves the volume without
-hiding a dead nightly run from the freshness check, and it leaves the published candidate list
-whole, so the coverage check's window keeps its size. Do not backdate an `attempts.<pvc>` key to
+hiding a dead scheduled run from the freshness check, and it leaves the published candidate list
+whole, so the coverage check's window keeps its size. A pinned run ignores the B2 budget, and the
+scheduled runs later that UTC day count it. Do not backdate an `attempts.<pvc>` key to
 steer the rotation. Read the result in the pod log, with
 `probe.py loki-query '{container="longhorn-restore-drill"}'`.
 
@@ -44,7 +46,11 @@ steer the rotation. Read the result in the pod log, with
   excluded by name.
 - The drill takes the volume least recently **attempted**, not least recently succeeded, so one
   broken volume cannot starve the rest.
-- **A failed attempt is retried on the next run, once per failure.** The `retries.<pvc>` key bounds
+- After the UTC day's first restore from B2, a run takes only a volume that is on R2 or that fits
+  what is left of `k3s_longhorn_restore_drill_b2_daily_budget_bytes`. The day's first B2 restore
+  may be larger than the budget.
+- **A failed attempt is retried on the next run, once per failure.** A failed restore from B2 waits
+  for the next UTC day, because B2's daily cap may be what failed it. The `retries.<pvc>` key bounds
   it: a volume that fails its retry waits for its own turn. `LonghornRestoreTestFailed` pages that
   volume. It reads the `failing.<pvc>` key, the first retry since the volume's last pass.
 

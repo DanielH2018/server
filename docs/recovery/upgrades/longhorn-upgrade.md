@@ -49,12 +49,12 @@ merges it outside `land.sh`, runs `land.sh --regate <pr>` for it, then clears th
    list what it holds, let alone restore it.
 2. **A restore has succeeded recently.** A green backup job is not proof — on 2026-08-15 a B2
    Class-B cap denial surfaced as `cannot find volume.cfg in backupstore`, which reads as data
-   loss. The nightly drill's `last-success` stamp must be younger than
+   loss. The daily drill's `last-success` stamp must be younger than
    `k3s_longhorn_restore_drill_max_age_days`, the same window backup health's check 7 pages
    on. `docs/recovery/longhorn-disaster-recovery.md` names the two places the stamp lives. A stale stamp means: fix the drill first, or run it by hand
    (an **operator-only** Job from the CronJob: `kubectl -n homelab create job
-   --from=cronjob/longhorn-restore-drill longhorn-restore-drill-manual-1`, outside the 02:10 and
-   04:10 UTC slots; `docs/hosts/k3s-node-plane-crons-and-incidents.md` has the pinned form).
+   --from=cronjob/longhorn-restore-drill longhorn-restore-drill-manual-1`, outside the 12:10 and
+   14:10 UTC slots and after the 04:30 UTC weekly backup; `docs/hosts/k3s-node-plane-crons-and-incidents.md` has the pinned form).
 3. **Every volume accounted for.** Attached or detached, and healthy (an idle volume reports
    `unknown`). A volume mid-attach, `degraded` or `faulted` before the hop cannot be told apart
    from upgrade damage after it.

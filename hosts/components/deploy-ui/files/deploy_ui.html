@@ -217,7 +217,7 @@ const track=(l,stages)=>{const at=stages.findIndex(s=>s.states.some(x=>x.state==
 // The rows come in the daemon's queue order: the turn's holder, the waiting in order, the rest.
 function queue(b){const q=b.landings;const run=pr=>b.runs.find(r=>r.kind==='land'&&r.pr===pr);
   const head=(b.landings_unavailable?`<p class="unavail">unavailable: ${esc(b.landings_unavailable)}</p>`:'')+(b.landings_lagging?`<p class="mute">${esc(b.landings_lagging)}</p>`:'')+pipeline(b);
-  if(!q.length)return head+(b.landings_lagging?'':'<p class="mute">no landings in flight</p>');
+  if(!q.length)return head+(b.landings_unavailable||b.landings_lagging?'':'<p class="mute">no landings in flight</p>');
   const keys=esc(JSON.stringify(q.map(l=>'pr:'+l.pr)));
   return head+`<div class="tabs end"><span class="mute">rows</span><button class="plain" onclick='setFolds(${keys},false)'>expand all</button><button class="plain" onclick='setFolds(${keys},true)'>minimize all</button></div><table><tr><th>PR</th><th>queue</th><th>state</th><th>in state</th><th></th></tr>`+q.map(l=>{const r=run(l.pr),mini=folded.has('pr:'+l.pr);
     const path=l.history.map(h=>h.label).join(' → ');
@@ -315,7 +315,7 @@ function changes(b){lastChanges=b;chgRead=true;chgOk=true;
   const gone=[...folded].filter(k=>k.startsWith('chg:')&&!b.changes.some(c=>'chg:'+c.key===k));if(gone.length){gone.forEach(k=>folded.delete(k));saveFolds();}
   document.getElementById('attention').innerHTML=attention(b);const notes=['prs','landings','batches','dismissals'].map(k=>b[k+'_unavailable']?`<p class="unavail">${k} unavailable: ${esc(b[k+'_unavailable'])}</p>`:'').join('')
     +['landings','batches'].map(k=>b[k+'_lagging']?`<p class="mute">${k}: ${esc(b[k+'_lagging'])}</p>`:'').join('');
-  if(!b.changes.length)return notes+'<p class="mute">no open changes</p>';
+  if(!b.changes.length)return notes+(unread(b).length?'':'<p class="mute">no open changes</p>');
   const rows=viewChanges(b.changes,b.stages,chg),hosts=[...new Set(['',...(b.hosts||[]),...b.changes.map(hostOf),...chg.hosts])].sort();
   // The rows the finished toggle adds or removes under the other filters, not every finished row.
   const hid=Math.abs(rows.length-viewChanges(b.changes,b.stages,{...chg,finished:!chg.finished}).length);

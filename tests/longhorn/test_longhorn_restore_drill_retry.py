@@ -27,8 +27,11 @@ _FAILED_AT = 1_750_000_000
 
 @pytest.fixture
 def drill(tmp_path: Path):
-    """OLDEST succeeded long ago; FAILED was attempted since and never succeeded."""
-    run = harness(tmp_path, [OLDEST, FAILED])
+    """OLDEST succeeded long ago; FAILED was attempted since and never succeeded.
+
+    Both are on R2, where a second attempt on one day meets no budget.
+    """
+    run = harness(tmp_path, [OLDEST, FAILED], on_r2={OLDEST, FAILED})
     run.seed(
         {
             f"attempts.{OLDEST}": _OLD_AT,

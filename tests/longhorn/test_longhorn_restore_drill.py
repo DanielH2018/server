@@ -11,6 +11,7 @@ from _helpers import load_yaml
 from _k8s_render import rendered_role_docs
 from _restore_drill import DRILL_DEFAULTS, backup, harness, selected
 from lib import yaml_fast
+from lib.estate import group_var, host_names, host_vars
 from lib.json_types import as_object
 
 
@@ -83,12 +84,12 @@ def _starts(cron: str) -> list[int]:
     return [int(hour) * 3600 + int(minute) * 60 for hour in hours.split(",")]
 
 
-# The weekly shards start 20 minutes after the 04:10 slot, so a slow drill can meet them.
-MIN_START_GAP_S = 900
+def test_both_drill_slots_follow_the_days_backup_jobs_and_clear_each_other() -> None:
+    """A drill that ran first could spend the B2 download cap the weekly backup needs.
 
-
-def test_drill_runs_clear_of_the_backup_jobs_and_of_each_other() -> None:
-    """The daily tier waits out a whole drill, and no backup job starts on a drill's slot."""
+    The cap resets at 00:00 UTC, so a slot later the same day is the only one that cannot. Both
+    slots also follow the trim and every host's Sunday reboot.
+    """
     (cronjob,) = [
         d
         for *_, d in rendered_role_docs("longhorn-restore-drill")
@@ -99,12 +100,21 @@ def test_drill_runs_clear_of_the_backup_jobs_and_of_each_other() -> None:
         "the drill must run every night for the rotation to cover the fleet"
     )
     slots = _starts(schedule)
-    backups = {
+    jobs = {
         d["metadata"]["name"]: _starts(d["spec"]["cron"])
         for *_, d in rendered_role_docs("longhorn-backup")
-        if d["kind"] == "RecurringJob" and d["spec"]["task"] == "backup"
+        if d["kind"] == "RecurringJob"
     }
-    assert {"daily-backup", "weekly-backup-d0", "weekly-backup-d6"} <= set(backups)
+    assert {"daily-backup", "weekly-backup-d0", "weekly-backup-d6", "trim"} <= set(jobs)
+    early = {name for name, starts in jobs.items() if max(starts) + 3600 > min(slots)}
+    assert not early, f"a drill starts within an hour of these jobs: {sorted(early)}"
+    reboot_hours = [int(group_var("weekly_reboot_hour"))] + [
+        vars_["weekly_reboot_hour"]
+        for host in host_names()
+        if "weekly_reboot_hour" in (vars_ := host_vars(host))
+    ]
+    assert min(slots) >= (max(reboot_hours) + 1) * 3600
+
     defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
     killed_run_s = (
         defaults["longhorn_restore_drill_deadline_seconds"]
@@ -114,12 +124,3 @@ def test_drill_runs_clear_of_the_backup_jobs_and_of_each_other() -> None:
     assert min(gaps) > killed_run_s, (
         "a run would start before the sweep may remove a killed run's leftovers"
     )
-    (daily,) = backups["daily-backup"]
-    assert all(not 0 <= daily - slot <= killed_run_s for slot in slots)
-    close = {
-        name
-        for name, starts in backups.items()
-        for start, slot in itertools.product(starts, slots)
-        if abs(start - slot) < MIN_START_GAP_S
-    }
-    assert not close, f"these backup jobs start on a drill slot: {sorted(close)}"

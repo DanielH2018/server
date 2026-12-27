@@ -62,6 +62,7 @@ CONFIRMED: dict[str, str] = {
     "K3sUpgradeJobFailed": "The Job retries its pod up to its backoff limit before it reads Failed.",
     "K8sContainerCrashLooping": "Counts more than three restarts.",
     "KarakeepTaggingFailing": "Counts more than eight failed attempts, which takes three bookmarks.",
+    "LanCannotReachEdge": "Counts at least 10 unanswered checks of the last 15.",
     "LogShipperDroppingEntries": "Counts more than 3000 entries, and the shipper retries each batch.",
     "LokiDiscardingEntries": "Counts more than 3000 entries.",
     "LokiRulerNotificationsFailing": "Counts two failed sends.",
