@@ -44,7 +44,7 @@ change would then wait on the operator.
 The builder builds a commit on `origin/master`'s first-parent chain that has a green CI verdict
 (`hosts/lib/ci_verdict.py:ci_walk_candidates`). `homelab-checkout-sync` uses the same anchor. The
 builder checks no commit signature and no landing tag. Every host takes its packages on that anchor,
-`daniel-pi` included.
+`daniel-pi0` included.
 
 ## Consequences
 
