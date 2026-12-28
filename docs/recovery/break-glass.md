@@ -512,7 +512,8 @@ reconciled Flux, and each step links the page that holds its procedure. Every st
        host key. Put its public key on the `daniel-pi5` line of `secrets/.sops.yaml`. Then
        re-encrypt its files and merge them, as step 5 of that scenario does for daniel-pi0. Wait
        until `probe.py builder` lists a `homelab-daniel-pi5` version built from the merge.
-    1. Run the script to the end. `read -rs` takes the server token (item 2) without echoing it:
+    1. Run the script to the end. `read -rs` takes the server token without echoing it: item 2
+       after an etcd restore, the newly saved token on a new cluster.
 
         ```bash
         export K3S_URL=https://<daniel-box server_ip>:6443
@@ -521,7 +522,8 @@ reconciled Flux, and each step links the page that holds its procedure. Every st
         sudo --preserve-env=K3S_URL,K3S_TOKEN sh /boot/firmware/bootstrap-host.sh daniel-pi5
         ```
 
-       It installs k3s and **leaves `k3s-agent.service` stopped**.
+        It installs k3s and **leaves `k3s-agent.service` stopped**.
+
     1. `sudo reboot` the Pi, which brings up its static address.
     1. On daniel-box, delete the old node entry if `sudo k3s kubectl get node daniel-pi5` prints
        one. A new SD card has lost the node's password, and the cluster refuses the join while it
@@ -530,6 +532,7 @@ reconciled Flux, and each step links the page that holds its procedure. Every st
        `sudo systemctl enable --now k3s-agent.service`.
     1. On daniel-box, confirm the join:
        `sudo k3s kubectl wait --for=condition=Ready node/daniel-pi5 --timeout=300s`.
+
 1. Run the post-deploy setup in
    [§9 of the bring-up runbook](host-bring-up.md#9-post-deploy-setup-that-no-package-or-render-can-do).
    It needs a running cluster with its workloads applied, so it comes after the Flux step.
@@ -666,15 +669,17 @@ snapshot, bring up a new cluster by
 That section owns the order: the Flux install, the plumbing tags, the Longhorn restores from R2
 and B2, and the root Kustomization last. The new cluster does not know the replicas on
 daniel-server's disk, but the data is still there. Keep every directory under
-`/var/lib/longhorn/replicas` on daniel-server until each volume is back. A surviving
-daniel-server still holds the old cluster's token, and the new cluster refuses it. Do not run
-`hosts/bootstrap-host.sh` on it. Put the new token in the `K3S_TOKEN` line of
-`/etc/systemd/system/k3s-agent.service.env` with `sudoedit`, then run the agent commands under
-*daniel-server (the agent) must then rejoin* in [Restoring](k3s-etcd-restore.md#restoring).
-daniel-pi5 needs the same. For a volume with no
+`/var/lib/longhorn/replicas` on daniel-server until each volume is back. For a volume with no
 backup, Longhorn documents how to
 [export a volume from one replica directory](https://longhorn.io/docs/1.13.1/advanced-resources/data-recovery/export-from-replica/).
 Nobody has tried that here.
+
+A surviving daniel-server still holds the old cluster's token, and the new cluster refuses it.
+Where the Flux bootstrap says to join the agent by *Rebuilding daniel-server*, do this instead,
+and do not run `hosts/bootstrap-host.sh` on it. Put the new token in the `K3S_TOKEN` line of
+`/etc/systemd/system/k3s-agent.service.env` with `sudoedit`, then run the agent commands under
+*daniel-server (the agent) must then rejoin* in [Restoring](k3s-etcd-restore.md#restoring).
+daniel-pi5 needs the same.
 
 ### Scenario: daniel-server is dead, daniel-box survives
 

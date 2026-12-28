@@ -525,10 +525,10 @@ A run that leaves daniel-server's package unchanged opens no gate.
 The Pi is never a canary: the operator ruled on 2026-11-12 that the Pi gets no work daniel-box
 or daniel-server could do, after a Pi canary held daniel-box's package a median 18 minutes and
 up to 8 hours. daniel-box runs the builder and the signer, so it is never a canary either.
-`NEVER_CANARY` in `hosts/lib/builder_rollout_gate.py` names these two hosts and daniel-pi5. A gate whose host is not in
-`CANARY_ORDER`, such as one an older builder opened, closes on the builder's next run.
-`HostPackageBuilderStalled` pages once a gate has stayed open for 7200 seconds, like every
-other reason.
+`NEVER_CANARY` in `hosts/lib/builder_rollout_gate.py` names these two hosts and daniel-pi5. A
+gate whose host is not in `CANARY_ORDER`, such as one an older builder opened, closes on the
+builder's next run. `HostPackageBuilderStalled` pages once a gate has stayed open for 7200
+seconds, like every other reason.
 
 To close the gate before the canary reports, name the gate's commit on daniel-box. The gate's
 commit is the `sha` label of the series, and a descendant of it also works:
@@ -542,9 +542,9 @@ sudo chmod 0644 /etc/homelab-builder/release
 lets that user read it, because `tee` can leave a file that only root reads. The builder logs
 `cannot read /etc/homelab-builder/release` for such a file and leaves the gate open.
 
-The next builder
-run closes the gate without asking Prometheus, then builds the deferred host packages at the
-commit it chooses. To leave the override behind, remove it once the run has built them:
+The next builder run closes the gate without asking Prometheus, then builds the deferred host
+packages at the commit it chooses. To leave the override behind, remove it once the run has built
+them:
 
 ```bash
 sudo rm /etc/homelab-builder/release
@@ -748,11 +748,11 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     sudo ./bootstrap-host.sh daniel-box --until 4 --local-build <clone>
     ```
 
-1. **To restore etcd**, put the server token in place, from
-   [the break-glass doc](../recovery/break-glass.md), item 2. Package files do
-   not hold it. [The etcd restore doc](../recovery/k3s-etcd-restore.md) says why it must survive,
-   and its restore commands hand the value to k3s. On a new cluster, skip this step: k3s mints
-   its own token at the first start and writes it over this file:
+1. On a new cluster, skip this step, because k3s mints its own token at the first start and
+   writes it over this file. **To restore etcd**, put the server token in place, from
+   [the break-glass doc](../recovery/break-glass.md), item 2. Package files do not hold it.
+   [The etcd restore doc](../recovery/k3s-etcd-restore.md) says why it must survive, and its
+   restore commands hand the value to k3s:
 
     ```bash
     sudo install -D -m 0600 <token copy> /var/lib/rancher/k3s/server/token
