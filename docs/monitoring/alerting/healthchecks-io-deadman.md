@@ -95,7 +95,8 @@ route comes first and takes no mute interval, so no maintenance window silences 
 when Alertmanager is down, when Prometheus stops evaluating rules or sending alerts, or when the
 receiver breaks, and the check pages by silence. A ping that Healthchecks.io refuses also counts in
 `alertmanager_notifications_failed_total`, so `AlertmanagerNotificationsFailing` pages it through
-Discord and email.
+Discord and email. That alert leaves out a `webhook` send with reason `other`, such as a ping lost
+to a short internet dropout. A lasting one reaches the operator as the check's own silence alert.
 
 The receiver sets `send_resolved: false`. When the Watchdog stops arriving, Alertmanager resolves it
 after `resolve_timeout`, and a resolved notification would count as a ping and hide the outage.

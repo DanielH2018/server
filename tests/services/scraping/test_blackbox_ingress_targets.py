@@ -52,7 +52,9 @@ def test_each_targets_labels_follow_its_entry_sso_and_tier():
     cl = ctx["services"]
     targets = job_targets(JOB)
     for tile in ingress_probe_targets(cl):
-        critical = in_service_tier(cl, tile["entry"], "home-critical")
+        critical = not tile["behind_sso"] and in_service_tier(
+            cl, tile["entry"], "home-critical"
+        )
         assert targets[tile_url(tile["hostname"], ctx["domain"])] == {
             "service": tile["entry"],
             "module": "http_sso_302" if tile["behind_sso"] else "http_2xx",
@@ -60,6 +62,8 @@ def test_each_targets_labels_follow_its_entry_sso_and_tier():
         }, tile
     assert targets[tile_url("auth", ctx["domain"])]["page_tier"] == "critical"
     assert targets[tile_url("homepage", ctx["domain"])]["module"] == "http_sso_302"
+    assert in_service_tier(cl, "zigbee2mqtt", "home-critical")
+    assert targets[tile_url("zigbee2mqtt", ctx["domain"])]["page_tier"] == "warning"
 
 
 def test_a_new_entry_gets_a_target_and_probe_false_removes_one():

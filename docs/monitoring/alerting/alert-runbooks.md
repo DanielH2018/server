@@ -21,8 +21,9 @@ and a plain summary, or one no test renders, as its source.
 
 ### `AlertmanagerNotificationsFailing`
 
-Alertmanager failed at least one send through one integration (Discord or email) in the last
-30 minutes, for any reason but `rateLimited`.
+Alertmanager failed at least one send through one integration (Discord, email or the
+Healthchecks.io `webhook` ping) in the last 30 minutes, for any reason but `rateLimited`. A
+`webhook` send with reason `other` is not counted, because Healthchecks.io alerts on silence.
 
 - Read `alertmanager_notifications_failed_total` by `reason` in Prometheus.
 - Read the `alertmanager` pod's log in the `observability` namespace for the send error.
@@ -202,11 +203,11 @@ Pi times out by itself.
 
 ### `IngressProbeFailedCritical`
 
-The `blackbox_exporter` probe of a home-critical ingress route has failed for 2 minutes.
+The `blackbox_exporter` probe of a home-critical ingress route has failed for 2 minutes. A page
+behind SSO, such as Zigbee2MQTT's, takes the warning `IngressProbeFailed` instead, because its
+probe stops at Authelia.
 
 - Read `probe_http_status_code` for the instance, then the workload's log.
-- A probe behind SSO expects Authelia's 302 and never reaches the backend. A failure there is
-  in Traefik or Authelia, not the workload, so read their logs first.
 
 ### `ExtraProbeFailedCritical`
 
@@ -1199,6 +1200,17 @@ no `homelab_check_success`.
 
 - Read the `autofix-bridge` pod's log in the `homelab` namespace. A pod restart clears a hung
   loop. `docs/monitoring/alerting/autofix-bridge-actuators.md` describes the planes it runs.
+
+### `K8sJobCreationRateHigh`
+
+The apiserver has accepted more than 100 new Jobs an hour for 2 hours. The normal peak is 31 an
+hour. A controller that recreates its Job in a loop does this, and each Job can read as
+completed, so no Job alert fires. The loop costs CPU and disk writes and grows etcd.
+
+- Run `kubectl get jobs -A --sort-by=.metadata.creationTimestamp` and find the name that keeps
+  coming back.
+- Read `kubectl get events -A --sort-by=.lastTimestamp`, then the log of the controller that
+  owns the Job.
 
 ### `K8sPodUnschedulable`
 

@@ -19,11 +19,10 @@ groups:
           summary: '{{ $labels.service }}: the ingress probe is failing.'
           description: >-
             Read probe_http_status_code for {{ $labels.instance }}, then the workload's log.
-            blackbox_exporter's {{ $labels.module }} probe has failed for 2 minutes. A probe behind
-            SSO expects Authelia's 302 and never reaches the backend, so read Traefik and Authelia
-            first there.
+            blackbox_exporter's {{ $labels.module }} probe has failed for 2 minutes.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#ingressprobefailedcritical
-      # The same, for every service outside home-critical.
+      # The same, for every service outside home-critical and every page behind SSO: that probe
+      # stops at Authelia, so its failure says nothing about the service.
       - alert: IngressProbeFailed
         expr: probe_success{job="blackbox-ingress", page_tier="warning"} == 0
         for: 2m
