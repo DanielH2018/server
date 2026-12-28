@@ -36,6 +36,9 @@ repo owns it: `DanielH2018/dotfiles`, under `home/private_dot_claude/hooks/artif
 - **Every request must carry an allowed Host.** The server refuses any `Host` or `Origin` not in
   `artifacts_allowed_origins`, so both probes send `artifacts.local.<domain>`. Traefik passes
   the client's Host through unchanged.
+- **The pod dials nothing.** It serves files from its mounts, and the hosts bring every file
+  to it. The `artifacts-egress` policy admits DNS alone
+  (`tests/k8s/edge/test_app_egress.py::test_an_app_without_the_internet_has_no_address_rule`).
 - **The pod never enables a workstation write path.** Trash, bare-path links and the
   repository facet stay off, and every artifact tree mounts read-only
   (`tests/services/apps/test_artifacts_manifests.py::test_the_deployment_keeps_the_pod_read_only_is_clean`).
@@ -160,9 +163,9 @@ Consequences worth knowing before debugging a missing artifact:
   verdict means an old peer artifact really is the newest one the peer has. The script's `DECIDED:`
   comment carries the reasoning.
 
-## Pruning deletes an artifact after 30 days; a generated script must be `chmod +x` or it ages out
+## Pruning deletes an artifact after 90 days; a generated script must be `chmod +x` or it ages out
 
-Artifacts age out after 30 days without an update, so a doc that keeps being refreshed as work
+Artifacts age out after 90 days without an update, so a doc that keeps being refreshed as work
 lands stays put and an abandoned one clears itself. **Executable files are never pruned** — a
 generated script is a tool, not a report. If a session writes one here it must be `chmod +x` or
 it ages out with the docs.

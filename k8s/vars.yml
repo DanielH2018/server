@@ -153,9 +153,6 @@ k8s_public_route: true
 # Empty means Traefik's default self-signed cert (staging holds no Cloudflare token).
 # Keep the `tls:` block either way: without `spec.tls` the route is non-TLS, with no visible error.
 k8s_tls_cert_resolver: cloudflare
-# Monitoring routes are ClientIP-gated to it. A failed `hosts` lookup resolves to None silently, so
-# guards compare the render against the literal in hosts/daniel-server/vars.yml.
-k8s_bridge_client_ip: "{{ hosts['daniel-server'].server_ip }}"
 # Consumers: loki-homelab's push-only IngressRoute allowlist and the Pi's static scrape jobs.
 k8s_pi_client_ip: "{{ hosts['daniel-pi0'].server_ip }}"
 # A pod cannot reach the host forwarder at 127.0.0.1, so the scrape job and deploy-ui's

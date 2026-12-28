@@ -9,11 +9,13 @@ credentials when it is sourced, so a test can call one of its functions. A stub 
 stands in for the real `kubectl get ... | wc -l` pipeline: it reports the counts the test hands it.
 """
 
+import os
 import subprocess
+from pathlib import Path
 
 import pytest
 from _helpers import REPO
-from lib.proc_testing import run
+from lib.proc_testing import fake_bin, path_with, run, write_exec
 
 _SCRIPT = REPO / "scripts" / "backup" / "etcd_restore_drill.sh"
 
@@ -223,3 +225,39 @@ def test_sourcing_the_script_runs_no_live_side_effects():
     assert result.returncode == 0, result.stderr
     assert "SOURCED_OK" in result.stdout
     assert "must run as root" not in result.stderr
+
+
+def test_a_local_restore_hands_k3s_the_full_path_of_the_staged_snapshot(tmp_path):
+    # The whole script runs, with its host paths moved under tmp_path and `id` and `k3s` stubbed.
+    # The k3s stub fails the restore stage once it has recorded what it was handed.
+    body = _SCRIPT.read_text()
+    for path in (
+        "/var/lib/rancher/k3s/server/token",
+        "/etc/rancher/k3s/etcd-s3.env",
+        "/var/tmp/etcd-restore-drill",
+    ):
+        assert path in body
+        body = body.replace(path, str(tmp_path / Path(path).name))
+    script = write_exec(tmp_path / "drill.sh", body)
+    (tmp_path / "token").write_text("t\n")
+    (tmp_path / "etcd-s3.env").write_text("ETCD_S3_BUCKET=b\nETCD_S3_ENDPOINT=e\n")
+    snapshot = tmp_path / "offbox-node-1.zip"
+    snapshot.write_text("snapshot\n")
+    argv = tmp_path / "argv"
+    stubs = fake_bin(
+        tmp_path / "bin",
+        id="echo 0\n",
+        k3s=f"printf '%s\\n' \"$@\" > {argv}\nexit 1\n",
+    )
+
+    result = run(
+        ["bash", str(script), "--local-snapshot", str(snapshot)],
+        env={**os.environ, "PATH": path_with(stubs)},
+    )
+
+    assert "restore stage failed" in result.stderr, result.stderr
+    [flag] = [a for a in argv.read_text().split() if "restore-path" in a]
+    staged = Path(flag.partition("=")[2])
+    assert staged.is_absolute()
+    assert staged.parts[-4:] == ("server", "db", "snapshots", snapshot.name)
+    assert staged.read_text() == "snapshot\n"

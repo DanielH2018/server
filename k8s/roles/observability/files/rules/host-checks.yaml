@@ -477,7 +477,6 @@ groups:
     labels:
       severity: warning
       service: daniel-box
-      shadow: 'true'
     annotations:
       summary: >-
         daniel-box: node_exporter cannot read a textfile, candidates: {{ $files := query `count by (file)
@@ -496,7 +495,6 @@ groups:
     labels:
       severity: warning
       service: daniel-pi0
-      shadow: 'true'
     annotations:
       summary: >-
         daniel-pi0: node_exporter cannot read a textfile, candidates: {{ $files := query `count by (file)
@@ -515,7 +513,6 @@ groups:
     labels:
       severity: warning
       service: daniel-pi5
-      shadow: 'true'
     annotations:
       summary: >-
         daniel-pi5: node_exporter cannot read a textfile, candidates: {{ $files := query `count by (file)
@@ -534,7 +531,6 @@ groups:
     labels:
       severity: warning
       service: daniel-server
-      shadow: 'true'
     annotations:
       summary: >-
         daniel-server: node_exporter cannot read a textfile, candidates: {{ $files := query `count by
@@ -1060,12 +1056,11 @@ groups:
       severity: warning
       service: github
     annotations:
-      summary: 'github: the live rulesets no longer match the values the repo declares.'
+      summary: 'github: a setting differs from its declared value, or could not be read.'
       description: >-
         github-ruleset-drift.sh on daniel-box ended with status=down: the repo is not public, a ruleset
-        differs from the github-checks defaults, or GitHub could not be read. The `github-ruleset-drift`
-        syslog tag names the ruleset and the property. Revert an accidental change, otherwise update the
-        defaults.
+        or repository setting differs from the github-checks defaults, or GitHub was unreadable. The `github-ruleset-drift`
+        syslog tag names which. Revert an accidental change, otherwise update the defaults.
       runbook_url: >-
         https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#githubrulesetdrift
   - alert: GitHubInteractionLimitNotArmed

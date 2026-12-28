@@ -165,7 +165,7 @@ REVIEWER_AGENTS_POINT_AT_THEIR_DOMAIN = Census(
 
 _TAGGER = "k8s/roles/karakeep/files/karakeep-time-tagger.py"
 _KARAKEEP_DEFAULTS = "k8s/roles/karakeep/defaults/main.yml"
-_FORK_SHA256 = "f6baff066cb6af85b655593389bf7ba84e3cfd8a9c22d62fd2739a8d6ee240ec"
+_FORK_SHA256 = "76498f8a64c1d576702341d394b5eb2210d3a10b0b98ab1f458c67b82256e409"
 _UPSTREAM_URL = re.compile(
     r"https://raw\.githubusercontent\.com/\S+/karakeep-time-tagger\.py"
 )
@@ -200,7 +200,8 @@ KARAKEEP_TIME_TAGGER_MATCHES_ITS_SHA256 = Census(
     name="karakeep-time-tagger-script-matches-its-pinned-sha256",
     reason=(
         "The karakeep role carries a fork of upstream's time-tagger script: upstream's file "
-        "with one filtered INFO handler, no file sink and no non-TTY progress bar. A fork has "
+        "with one filtered INFO handler, no file sink, no non-TTY progress bar and a non-zero "
+        "exit when a fetch fails. A fork has "
         "no upstream bytes to match, so this holds the copy to its own sha256. The script is "
         "vendored because a ConfigMap renders from a file that must be present at render "
         "time, and CI renders every manifest template on a machine that has never run a "

@@ -1,8 +1,8 @@
 # Shipped by the host package's k3s-host-dns component.
 #
 # The node's own resolver. /etc/resolv.conf names 127.0.0.1 and nothing else, so every
-# host-level lookup on this machine — and every lookup in a pod that inherits the node's
-# file — arrives here first.
+# host-level lookup on this machine arrives here first. A pod's lookup does not: k3s hands
+# kubelet a resolv.conf of its own, because it refuses a loopback nameserver.
 #
 # WHY THIS EXISTS AT ALL. glibc reads a flat nameserver list and learns an entry is dead
 # only by spending a timeout on it, once per process, with no memory between lookups. That

@@ -7,8 +7,8 @@ and reads each route the walk ends on. Each label set carries one expected outco
 
 - `muted` (`PAGING`): every route the set reaches carries the `weekly-reboot` mute. `ROUTED`
   names every rules file whose rules page this way, with its critical alerts, which also mail.
-- `blackhole` (`SHADOW`): a rule that carries `shadow="true"` pages nobody. `DRILL` must reach
-  the blackhole ahead of both critical routes.
+- `blackhole` (`SHADOW`, `DRILL`): neither set pages anybody. `DRILL` must reach the blackhole
+  ahead of both critical routes.
 
 One predicate, "blackhole or muted", would pass a meta alert routed to the blackhole, which is
 a pager that never pages. Hence one outcome per set.
@@ -41,9 +41,6 @@ STAND_IN_SERVICE = "homepage"
 CRITICAL_RECEIVERS = ["discord", "email"]
 WARNING_RECEIVERS = ["discord-warnings"]
 
-# The one alert of the files below that carries `shadow`. A rule that gains `shadow` leaves
-# `PAGING` without failing a set there, so `row_problems` flags every other one.
-SHADOWED = "TextfileCollectorError"
 # Each rules file whose rules page, with one `critical_names` entry per critical rule.
 ROUTED = [
     (
@@ -114,9 +111,20 @@ ROUTED = [
     (
         "homelab-logs.yaml",
         [
+            "AutheliaRepeatedWrongCodes/authelia",
+            "HostAccessRulesChanged/{{ $labels.machine }}",
             "HostFilesystemRemountedReadOnly/longhorn",
+            "HostLoginWithUnknownKey/{{ $labels.machine }}",
+            "KubernetesCredentialTaken/k3s",
             "KubernetesPodSessionOpened/k3s",
             "KubernetesRbacChangedOutsideFlux/k3s",
+            "NotesAccessAnswered/vault-mcp",
+            "WarningUnresolved/cloudflare-ddns",
+            "WarningUnresolved/configarr",
+            "WarningUnresolved/crowdsec",
+            "WarningUnresolved/karakeep",
+            "WarningUnresolved/loki-homelab",
+            "WarningUnresolved/tft-assistant",
         ],
     ),
     (
@@ -211,21 +219,15 @@ def rules_of(name: str) -> list[dict]:
     return [rule for rule in group["rules"] if "alert" in rule]
 
 
-def rule_sets(name: str, shadow: bool) -> dict[str, dict[str, str]]:
+def rule_sets(name: str) -> dict[str, dict[str, str]]:
     """The labels each rule of rules file `name` reaches Alertmanager with, keyed
-    `<alert>/<service>`, since several rules share an alert name.
-
-    Args:
-        name: The rules file, a key of `RULE_FILES`.
-        shadow: Whether to return the rules that carry `shadow`, or those that do not.
-    """
+    `<alert>/<service>`, since several rules share an alert name."""
     return {
         f"{rule['alert']}/{labels['service']}": labels
         for rule in rules_of(name)
         for labels in [
             {"alertname": rule["alert"], "service": STAND_IN_SERVICE, **rule["labels"]}
         ]
-        if ("shadow" in rule["labels"]) == shadow
     }
 
 
@@ -269,14 +271,20 @@ PAGING = {
         )
         for sets in (
             EXPECTED_CHECKS,
-            *(rule_sets(file, shadow=False) for file, _ in ROUTED),
+            *(rule_sets(file) for file, _ in ROUTED),
         )
         for name, labels in sets.items()
         if labels != WATCHDOG
     },
 }
 DEPLOY_HOLD, _ = PAGING["DeployHoldActive/deploy-pipeline"]
-SHADOW = rule_sets("host-checks.yaml", shadow=True)
+# Written out, because no rule carries `shadow`: `row_problems` flags one that does.
+SHADOW = {
+    "alertname": "RuleOnTrial",
+    "severity": "warning",
+    "shadow": "true",
+    "service": "daniel-box",
+}
 
 
 def rendered_alertmanager() -> dict:
@@ -390,11 +398,9 @@ def not_blackholed(labels: dict[str, str], tree: dict | None = None) -> list[str
     ]
 
 
-@pytest.mark.parametrize("name", sorted(SHADOW))
-def test_every_route_a_shadow_alert_reaches_is_the_blackhole(name):
-    labels = SHADOW[name]
-    assert [r["receiver"] for r in reached(route_tree(), labels)] == [BLACKHOLE]
-    assert not_blackholed(labels) == []
+def test_a_shadow_alert_reaches_only_the_blackhole():
+    assert [r["receiver"] for r in reached(route_tree(), SHADOW)] == [BLACKHOLE]
+    assert not_blackholed(SHADOW) == []
 
 
 def test_the_general_check_rules_page_for_every_host_and_severity():
@@ -436,12 +442,15 @@ def test_a_critical_drill_alert_reaches_only_the_blackhole():
     assert not_blackholed(DRILL) == []
 
 
-def test_the_named_host_rules_page_on_every_host_and_the_collector_error_stays_shadow():
-    """An empty `SHADOW` would leave the blackhole test with no case."""
-    assert set(SHADOW) == {f"{SHADOWED}/{host}" for host in HOSTS}
+def test_the_named_host_rules_page_on_every_host():
     paging = {
         f"{alert}/{host}"
-        for alert in ("HostCheckOverdue", "HostRebootOverdue", "RkhunterScanFailed")
+        for alert in (
+            "HostCheckOverdue",
+            "HostRebootOverdue",
+            "RkhunterScanFailed",
+            "TextfileCollectorError",
+        )
         for host in HOSTS
     }
     # Neither Pi schedules an AIDE scan.
@@ -475,7 +484,7 @@ def row_problems(rules: list[dict], critical: list[str]) -> list[str]:
     problems = [
         f"{rule['alert']} carries shadow, so it pages nobody"
         for rule in rules
-        if "shadow" in rule["labels"] and rule["alert"] != SHADOWED
+        if "shadow" in rule["labels"]
     ]
     if not paging:
         problems.append("no paging rule")
@@ -489,7 +498,7 @@ def test_each_routed_file_pages_and_holds_its_critical_set(file, critical):
     assert row_problems(rules_of(file), critical) == []
 
 
-def test_a_routed_rule_that_regains_shadow_is_flagged():
+def test_a_routed_rule_that_carries_shadow_is_flagged():
     rules = rules_of("pods.yaml")
     [autofix] = [r for r in rules if r["alert"] == "AutofixBridgeDown"]
     autofix["labels"]["shadow"] = "true"

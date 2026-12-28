@@ -18,6 +18,12 @@ Its two images are built from `k8s/roles/n8n/templates/Dockerfile.j2`,
 <!-- /generated_from -->
 
 - `k8s_autodeploy: false` stops Renovate's automerge of a base-digest bump.
+- **`n8n-data` is snapshotted before each new revision** (`k8s_autodeploy_snapshot_pvcs`),
+  because an n8n update runs a one-way database migration. A failed deploy that changes n8n
+  then holds for the operator and does not reset `prod` (`docs/deploy/flux-deploy-plane.md`,
+  *Snapshot roles hold without a reset*). The snapshot sits on the same volume, so it covers
+  a bad update and not a lost disk. `n8n-files` has no snapshot, so a revert of `n8n-data`
+  can leave the two out of step.
 - **Built by CI.** The promote workflow's `images` job builds both images and pushes
   `ghcr.io/danielh2018/n8n` and `ghcr.io/danielh2018/n8n-runners` under their content tags. A
   changed build input moves the `sha-…` tag, so the pod template changes and Flux rolls the
@@ -54,7 +60,7 @@ Its two images are built from `k8s/roles/n8n/templates/Dockerfile.j2`,
 - **A Code node reaches the internet and the broker, and nothing on the LAN or in the cluster.**
   The `n8n-runners-egress` policy sets that. An HTTP Request node runs in the `n8n` pod, which
   has no outbound limit, so a workflow that calls a LAN service uses one.
-  `tests/k8s/edge/test_internet_only_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`
+  `tests/k8s/edge/test_app_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`
   holds the ranges.
 - **Config in:** `defaults/main.yml` — images, sizing, claims and the automerge stance. The
   `containers_list` entry in `k8s/services.yml` selects the role, and

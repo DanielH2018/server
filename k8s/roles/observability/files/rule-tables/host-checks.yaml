@@ -285,8 +285,8 @@ groups:
             homelab_check_deadline_seconds it declares, so its producer stopped writing. Read
             /var/lib/node-exporter-textfile/{{ $labels.check }}.prom on the host, then the
             journal of the cron or timer that writes it.
-      # Shadow: a paging collector alert would page twice, since a malformed claude_cgroup.prom or
-      # disk-health.prom already pages.
+      # It pages although a malformed claude_cgroup.prom or disk-health.prom has its own alert,
+      # because a rejected file can hide the failing check that another alert reads.
       # One rule per host so `service` stays a literal.
       - alert: TextfileCollectorError
         hosts: all
@@ -295,7 +295,6 @@ groups:
         labels:
           severity: warning
           service: ${host}
-          shadow: "true"
         annotations:
           summary: >-
             ${host}: node_exporter cannot read a textfile, candidates: {{ $files := query `count by
@@ -632,12 +631,12 @@ groups:
           severity: warning
           service: github
         annotations:
-          summary: 'github: the live rulesets no longer match the values the repo declares.'
+          summary: 'github: a setting differs from its declared value, or could not be read.'
           description: >-
             github-ruleset-drift.sh on daniel-box ended with status=down: the repo is not public,
-            a ruleset differs from the github-checks defaults, or GitHub could not be read. The
-            `github-ruleset-drift` syslog tag names the ruleset and the property. Revert an
-            accidental change, otherwise update the defaults.
+            a ruleset or repository setting differs from the github-checks defaults, or GitHub was
+            unreadable. The `github-ruleset-drift` syslog tag names which. Revert an accidental
+            change, otherwise update the defaults.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#githubrulesetdrift
       - alert: GitHubInteractionLimitNotArmed
         hosts: [daniel-box]

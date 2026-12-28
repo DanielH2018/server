@@ -113,11 +113,11 @@ VALUES = rows(
         "scripts/lib/exit_codes.py": [
             (_WORKTREE_SKILL, r"Exit (\d+) means the branch", constant("USAGE_ERROR")),
         ],
-        "hosts/components/worktree-sweep/units/homelab-worktree-sweep.timer": [
+        "hosts/components/worktree-sweep/component.yml": [
             (
                 _WORKTREE_SKILL,
                 r"A (\w+) timer on daniel-box",
-                match(r"^OnCalendar=([A-Z][a-z]{2}) ", lambda day: "weekly"),
+                match(r'on_calendar: "([A-Z][a-z]{2}) ', lambda day: "weekly"),
             ),
         ],
     }

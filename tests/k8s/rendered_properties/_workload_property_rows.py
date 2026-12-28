@@ -94,6 +94,17 @@ def _automount_offence(role: str, pod: dict) -> str | None:
     )
 
 
+def _shared_token_offence(role: str, pod: dict) -> str | None:
+    if not pod.get("serviceAccountName") or len(pod["containers"]) < 2:
+        return None
+    if pod.get("automountServiceAccountToken") is False:
+        return None
+    return (
+        "automounts its ServiceAccount's token into every container. Set "
+        "automountServiceAccountToken: false and project the token into the container that uses it"
+    )
+
+
 def _service_links_offence(role: str, pod: dict) -> str | None:
     if pod.get("enableServiceLinks") is False:
         return None
@@ -101,6 +112,19 @@ def _service_links_offence(role: str, pod: dict) -> str | None:
 
 
 _TOKEN_PATHS = ("/run/secrets", "/var/run/secrets")
+_TOKEN_MOUNT = "/var/run/secrets/kubernetes.io/serviceaccount"
+_TOKEN_FILES = frozenset({"token", "ca.crt", "namespace"})
+
+
+def _projects_the_token(volume: dict) -> bool:
+    """Whether `volume` holds the three files the kubelet's own token volume holds."""
+    paths = set()
+    for source in volume.get("projected", {}).get("sources", []):
+        if token := source.get("serviceAccountToken"):
+            paths.add(token["path"])
+        for kind in ("configMap", "downwardAPI"):
+            paths |= {item["path"] for item in source.get(kind, {}).get("items", [])}
+    return paths == _TOKEN_FILES
 
 
 def volume_mounts(role: str, tpl: str, doc: dict):
@@ -108,16 +132,39 @@ def volume_mounts(role: str, tpl: str, doc: dict):
     if doc.get("kind") not in POD_KINDS:
         return
     pod = pod_spec(doc)
+    volumes = {volume["name"]: volume for volume in pod.get("volumes", [])}
     for container in pod.get("initContainers", []) + pod.get("containers", []):
         for mount in container.get("volumeMounts", []):
-            yield role, {"container": container["name"], "path": mount["mountPath"]}
+            yield (
+                role,
+                {
+                    "container": container["name"],
+                    "path": mount["mountPath"],
+                    "volume": volumes.get(mount["name"], {}),
+                },
+            )
 
 
 def token_path_offence(role: str, mount: dict) -> str | None:
     path = mount["path"].rstrip("/")
     if not any(path == r or path.startswith(r + "/") for r in _TOKEN_PATHS):
         return None
+    if path == _TOKEN_MOUNT and _projects_the_token(mount["volume"]):
+        return None
     return f"{mount['container']} mounts {path}, shadowing the ServiceAccount token"
+
+
+def _mounted(path: str, volume: dict | None = None) -> dict:
+    return {"container": "app", "path": path, "volume": volume or {}}
+
+
+_SECRET = {"secret": {"secretName": "x"}}
+
+
+def _projection(*paths: str) -> dict:
+    token = {"serviceAccountToken": {"path": "token"}}
+    items = [{"path": path} for path in paths if path != "token"]
+    return {"projected": {"sources": [token, {"configMap": {"items": items}}]}}
 
 
 # 88 pod templates render, Jobs and CronJobs included. Close enough to notice a contraction.
@@ -166,6 +213,30 @@ WORKLOAD_PROPERTIES = (
                 },
             ),
         ),
+        min_matches=MIN_POD_TEMPLATES,
+        must_find=POD_TEMPLATES_MUST_FIND,
+    ),
+    Property(
+        name="a-shared-pod-automounts-no-named-token",
+        reason=(
+            "An automounted token goes to every container of the pod, and a sidecar beside the "
+            "container that calls the API server has no use for it. A pod with more than one "
+            "long-running container projects the token into the ones that call the API, as "
+            "traefik's `traefik-api-token` volume does. Init containers do not count: they end "
+            "before the app starts."
+        ),
+        select=pod_specs,
+        offence=_shared_token_offence,
+        red=("traefik", {"serviceAccountName": "x", "containers": [{}, {}]}),
+        green=(
+            "traefik",
+            {
+                "serviceAccountName": "x",
+                "automountServiceAccountToken": False,
+                "containers": [{}, {}],
+            },
+        ),
+        more_green=(("headlamp", {"serviceAccountName": "x", "containers": [{}]}),),
         min_matches=MIN_POD_TEMPLATES,
         must_find=POD_TEMPLATES_MUST_FIND,
     ),
@@ -256,13 +327,21 @@ WORKLOAD_PROPERTIES = (
             "to create the mountpoint (`mkdirat .../rootfs/run/secrets/kubernetes.io: read-only "
             "file system`). The pod CrashLoops with a message that says nothing about the mount. "
             "Every pod kind and init container is read as it renders, so a path built from a "
-            "variable is checked at its value."
+            "variable is checked at its value. One mount passes: at the token's exact path, a "
+            "projected volume that holds the token, the CA and the namespace, which is what the "
+            "kubelet would mount there."
         ),
         select=volume_mounts,
         offence=token_path_offence,
-        red=("karakeep", {"container": "init", "path": "/var/run/secrets/x/"}),
-        green=("karakeep", {"container": "init", "path": "/run/secretsx"}),
-        more_red=(("karakeep", {"container": "app", "path": "/run/secrets"}),),
+        red=("karakeep", _mounted("/var/run/secrets/x/")),
+        green=("karakeep", _mounted("/run/secretsx")),
+        more_red=(
+            ("karakeep", _mounted("/run/secrets")),
+            ("traefik", _mounted(_TOKEN_MOUNT, _SECRET)),
+            ("traefik", _mounted("/var/run/secrets", _projection(*_TOKEN_FILES))),
+            ("traefik", _mounted(_TOKEN_MOUNT, _projection("token", "ca.crt"))),
+        ),
+        more_green=(("traefik", _mounted(_TOKEN_MOUNT, _projection(*_TOKEN_FILES))),),
         # 258 mounts render across 52 roles. Close enough to notice a contraction.
         min_matches=230,
         must_find=frozenset({"karakeep", "headlamp"}),

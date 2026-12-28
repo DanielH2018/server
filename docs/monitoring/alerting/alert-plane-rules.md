@@ -8,7 +8,7 @@ alerts, which inhibits mute which alerts, and how a host check reports.
 ## Alertmanager and kube-state-metrics wiring
 
 kube-state-metrics collects CronJobs for their two run clocks, which the `pods` rule group reads
-beside the autofix-bridge exporter and the cloudflare-ddns Deployments' availability. The
+beside the autofix-bridge exporter and the cloudflare-ddns Deployment's availability. The
 Prometheus job drops every other CronJob family. The `pod-producers` group judges
 configarr's sync Jobs from `kube_job_status_*`, selecting them by name, because
 kube-state-metrics exports no Job labels.
@@ -86,6 +86,20 @@ about 2 hours does not restart the age. Prometheus cannot see an inhibit, so eac
 whose target is a warning has a copy in `templates/config/alertmanager.yml.j2` that holds
 the escalation.
 
+The `loki-homelab` ruler never writes `ALERTS`, so the Prometheus rule does not escalate a warning
+from the log store. `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` carries its own
+`WarningUnresolved` rule for a log warning that a person has to fix, that can stay true for days,
+and that no other alert escalates (`tests/services/alertmanager/test_log_warning_escalation.py`).
+
+- The rule repeats the warning's expression as of now and as of 12h, 24h, 36h and 48h ago. Where
+  the window is a day or more, it takes 24h and 48h ago alone. It sums over pods, because a rollout
+  renames them.
+- It does not use `for: 48h`. Loki 3.7.11's ruler cannot restore the `for:` state of a rule that
+  carries labels, so every Loki restart would start the 48 hours again.
+- An inhibit holds the warning while its copy fires. The Prometheus escalation leaves its own
+  warning posting.
+- The other log warnings do not escalate, and the Alert History board shows no log alert.
+
 ## Host-plane rule tables
 
 `WiredLinkDown` takes one copy per node whose host_vars set
@@ -117,7 +131,7 @@ lines differ from an earlier file's. Detail gauges may follow, with HELP and TYP
 
 **The write.** Take the verdict, then the timestamp, then write the file, then send any off-site
 ping, so a slow ping cannot age the timestamp. Write to a temporary file in the same directory
-whose name does not end in `.prom`, set mode 0644, then rename it. The collector runs as uid 65534
+whose name does not end in `.prom`, set mode 0644, then rename it. The collector runs as an unprivileged uid
 and never reads half a file. The agent user cannot create a file there, so the library rewrites in
 place the file that the host package creates for it. A run that the boot grace skips writes nothing.
 
@@ -323,7 +337,7 @@ one service join.
 - `files/rules/pod-producers.yaml` holds the pod-producer rules.
 - `files/rules/extra-probes.yaml` holds the rules for the hand-written probes. Its per-target
   alerts take `service` from the `blackbox-extra` scrape job, so their rule labels carry none.
-- `files/rules/pods.yaml` holds the rules for autofix-bridge, the two cloudflare-ddns
+- `files/rules/pods.yaml` holds the rules for autofix-bridge, the cloudflare-ddns
   Deployments, and the n8n-export, karakeep-archive-pruner and longhorn-seed CronJobs.
 
 ## hosts.yaml
@@ -455,11 +469,13 @@ for the failure page of each job `hosts/components/failure-alert/component.yml` 
 
 *Warning escalation*, earlier on this page, covers how `WarningUnresolved` escalates. Shadow
 and drill alerts never escalate, and neither does a rule labelled `escalate: "false"`. Such a rule
-holds until a person acts, or longer than 48 hours after a fix.
+holds until a person acts, or longer than 48 hours after a fix. `K8sJobCreationRateHigh` is exempt
+because it stays a warning.
 `tests/services/alertmanager/test_warning_escalation_exemptions.py:HOLDS_BY_DESIGN` lists the exempt
 rules. Its module holds that list to the
 rules, and fails an inhibit on a warning with no copy in
-`templates/config/alertmanager.yml.j2`.
+`templates/config/alertmanager.yml.j2`. A warning from the log store escalates only when
+`homelab-logs.yaml` carries a copy of it (*Warning escalation*).
 
 ## A new host is one host-table entry: edit `files/rule-tables/`, run the generator, commit both
 

@@ -74,10 +74,9 @@ LISTED = {
     "firmware-update": Listed(BOX, 612000),
     "github-interaction-limit": Listed(BOX, 90000, own_rule="GitHubInteractionLimitNotArmed"),
     "github-ruleset-drift": Listed(BOX, 90000, own_rule="GitHubRulesetDrift"),
+    "host-pod-egress": Listed(NODES, 7200),
     "kubelet-shutdown-lock": Listed(NODES + PI5, 900, own_rule="KubeletShutdownLockMissing"),
-    "loki-read-route-health": Listed(NODES, 7200),
     "longhorn-backup-health": Listed(BOX, 1500, "critical", own_rule="LonghornBackupHealthFailed"),
-    "mkv-attachment-repair": Listed(BOX, 1500),
     "pi-audit-health": Listed(PI, 900, own_rule="PiAuditFailed"),
     "pi-journal-warnings-health": Listed(PI, 900),
     "pi-power-wake": Listed(PI, 900, own_rule="PiPowerWakeFailed"),
@@ -97,6 +96,7 @@ LISTED = {
     "ups-secondary-health": Listed(NODES, 1500, "critical"),
     "wifi-standby": Listed(BOX, 600),
     "wired-gateway": Listed(NODES + PI5, 180, own_rule="WiredGatewayUnreachable"),
+    "worktree-sweep": Listed(NODES, 612000),
 }
 # fmt: on
 

@@ -27,6 +27,8 @@ schema_config:
         period: 24h
 limits_config:
   retention_period: {{ loki_homelab_retention }}
+  # The delete API answers 403. The compactor still applies the retention period.
+  deletion_mode: disabled
   # DECIDED: the k8s-audit stream keeps 7 days, not the default window. It is about 40
   # percent of ingest on a small volume. Nothing older survives: k3s_audit_log_maxsize holds
   # the apiserver's own files on daniel-box to about a day.

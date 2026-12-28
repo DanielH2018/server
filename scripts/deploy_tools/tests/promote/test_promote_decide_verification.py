@@ -412,7 +412,7 @@ def _outage(cluster_base: str) -> dict[str, bytes]:
 
 
 def _status_path(sha: str) -> str:
-    return f"/repos/DanielH2018/server/commits/{sha}/status"
+    return f"/repos/DanielH2018/server/commits/{sha}/statuses"
 
 
 def test_verify_excuses_from_decides_record_and_never_reads_prods_commit(

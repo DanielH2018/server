@@ -1,8 +1,9 @@
 # Shipped by the host package's worktree-sweep component. Started by homelab-worktree-sweep.timer.
 [Unit]
-Description=Remove merged worktrees, repair the git object store, prune the uv cache and ping Healthchecks.io with the exit code
-After=network-online.target homelab-secrets.service
-Wants=network-online.target homelab-secrets.service
+Description=Remove merged worktrees, repair the git object store and prune the uv cache
+OnFailure=homelab-alert@%n.service
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 SyslogLevel=notice
@@ -11,5 +12,5 @@ User={{ sys_user }}
 Environment=HOME=/home/{{ sys_user }}
 ExecStart=/usr/lib/homelab/worktree-sweep
 SyslogIdentifier=worktree-sweep
-# Import, not Load: a missing ping key must skip only the ping, not the sweep.
-ImportCredential=healthchecks_ping_key
+# Runs only after a clean ExecStart=. The `+` writes the textfile directory as root.
+ExecStartPost=+/usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -c 'source /usr/lib/homelab/homelab-check-lib.sh && write_check_textfile worktree-sweep 1 "$(date +%%s)" {{ checks["worktree-sweep"].deadline_s }} || echo "worktree-sweep: textfile write failed (homelab-check-lib.sh missing or the textfile directory unwritable)" >&2'

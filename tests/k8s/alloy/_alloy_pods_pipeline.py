@@ -19,6 +19,7 @@ from _k8s_render import rendered_role_docs
 _STRING = r'"((?:[^"\\]|\\.)*)"'
 _STRING_LITERAL = re.compile(_STRING)
 _SELECTOR_MATCHER = re.compile(r"(\w+)\s*(=~|!~|!=|=)\s*" + _STRING)
+_SELECTOR_LINE_FILTER = re.compile(r"(\|=|\|~|!=|!~)\s*" + _STRING)
 
 
 @cache
@@ -132,10 +133,15 @@ def _replace(line: str, pattern: re.Pattern, replacement: str) -> str:
     )
 
 
-def _selector_applies(selector: str | None, labels: dict[str, str]) -> bool:
+def _selector_applies(selector: str | None, labels: dict[str, str], line: str) -> bool:
     if selector is None:
         return True
-    for label, op, value in _SELECTOR_MATCHER.findall(selector):
+    matchers, _, line_filters = selector.partition("}")
+    for op, value in _SELECTOR_LINE_FILTER.findall(line_filters):
+        hit = re.search(_unquote(value), line) if "~" in op else _unquote(value) in line
+        if bool(hit) == op.startswith("!"):
+            return False
+    for label, op, value in _SELECTOR_MATCHER.findall(matchers):
         actual = labels.get(label, "")
         # LogQL's regex matchers are fully anchored.
         hit = re.fullmatch(value, actual) is not None if "~" in op else value == actual
@@ -150,7 +156,7 @@ def expressions_for(container: str, namespace: str = "homelab") -> list[str]:
     return [
         pattern.pattern
         for selector, pattern, _ in _replace_stages()
-        if _selector_applies(selector, labels)
+        if _selector_applies(selector, labels, "")
     ]
 
 
@@ -158,7 +164,7 @@ def ship(container: str, line: str, namespace: str = "homelab") -> str:
     """The line as Loki stores it: each applicable stage's capture group replaced."""
     labels = {"container": container, "namespace": namespace}
     for selector, pattern, replacement in _replace_stages():
-        if _selector_applies(selector, labels):
+        if _selector_applies(selector, labels, line):
             line = _replace(line, pattern, replacement)
     return line
 
@@ -171,7 +177,7 @@ def dropped_by(container: str, line: str, namespace: str = "homelab") -> str | N
     """
     labels = {"container": container, "namespace": namespace}
     for kind, selector, pattern, value in _line_stages():
-        if not _selector_applies(selector, labels):
+        if not _selector_applies(selector, labels, line):
             continue
         if kind == "stage.drop":
             if pattern.search(line):

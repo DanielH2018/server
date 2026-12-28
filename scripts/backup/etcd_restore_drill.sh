@@ -70,11 +70,9 @@
 #   2. the reset stage starts its own listeners, so isolation flags belong on BOTH invocations
 #   3. --disable-agent does not stop the supervisor client load-balancer on 127.0.0.1:6444;
 #      --lb-server-port is the flag
-#   4. --cluster-reset-restore-path is read twice: stat'd after k3s chdirs to <data-dir>/server,
-#      then joined onto <data-dir>/server/db/snapshots for the .zip decompress — so an absolute
-#      path doubles, a bare name alone "does not exist", and --etcd-s3 doubles it for you by
-#      feeding its own download path back through the join. The bare name works with the file
-#      hard-linked into both places
+#   4. --cluster-reset-restore-path takes a local file's full path, which k3s v1.37.4 opens as
+#      given. v1.36 joined the value onto <data-dir>/server/db/snapshots a second time, its own
+#      --etcd-s3 download path included. With --etcd-s3 the value is the name in the bucket
 #   5. after all four, the run wedges in "Waiting to retrieve agent configuration; server is not
 #      ready" — 17 minutes on 6 seconds of CPU, against ~60s when it resolves. This one is
 #      not the live k3s: it reproduces in a guest with no k3s at all and is a port collision
@@ -290,8 +288,7 @@ fi
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --snapshot) SNAPSHOT="${2:?--snapshot needs a name}"; shift 2 ;;
-    # Restore from a local file: with --etcd-s3, k3s joins the absolute download path onto the
-    # snapshots dir a second time and fails.
+    # Restore from a local file, with no S3 read.
     --local-snapshot) LOCAL_SNAPSHOT="${2:?--local-snapshot needs a path}"; shift 2 ;;
     --keep)     KEEP=1; shift ;;
     --await-agent) AWAIT_AGENT="${2:?--await-agent needs a node name}"; shift 2 ;;
@@ -391,10 +388,6 @@ trap cleanup EXIT INT TERM
 RESTORE_S3_ARGS=("${S3_ARGS[@]}")
 if [[ -n "$LOCAL_SNAPSHOT" ]]; then
   [[ -r "$LOCAL_SNAPSHOT" ]] || die "cannot read $LOCAL_SNAPSHOT"
-  # `--cluster-reset-restore-path` is read twice and the reads disagree: the stat resolves relative
-  # to <data-dir>/server, the .zip join doubles an absolute path.
-  # Only the bare name works, with the file present at both places (snapshots dir and hard-linked
-  # into <data-dir>/server).
   SNAPSHOT="$(basename "$LOCAL_SNAPSHOT")"
   RESTORE_S3_ARGS=()
   log "restoring from a local file, S3 not consulted"
@@ -421,18 +414,19 @@ install -d -m 700 "$SCRATCH/server"
 install -m 600 "$LIVE_TOKEN" "$SCRATCH/server/token"
 K3S_TOKEN="$(<"$LIVE_TOKEN")"
 export K3S_TOKEN
+# From S3 the value is the name in the bucket, and from a local file the staged copy's full path.
+RESTORE_PATH="$SNAPSHOT"
 if [[ -n "$LOCAL_SNAPSHOT" ]]; then
-  install -D -m 600 "$LOCAL_SNAPSHOT" "$SCRATCH/server/db/snapshots/$SNAPSHOT"
-  # The second place the bare name has to resolve — the comment at LOCAL_SNAPSHOT above.
-  ln "$SCRATCH/server/db/snapshots/$SNAPSHOT" "$SCRATCH/server/$SNAPSHOT"
-  log "staged $SNAPSHOT into this run's snapshots dir"
+  RESTORE_PATH="$SCRATCH/server/db/snapshots/$SNAPSHOT"
+  install -D -m 600 "$LOCAL_SNAPSHOT" "$RESTORE_PATH"
+  log "staged $RESTORE_PATH"
 fi
 log "restoring into $SCRATCH (live cluster untouched)"
 # --cluster-reset restores and exits; it does not stay running.
 if ! timeout --signal=TERM --kill-after=30 "$RESTORE_TIMEOUT" \
      k3s server \
       --cluster-reset \
-      --cluster-reset-restore-path="$SNAPSHOT" \
+      --cluster-reset-restore-path="$RESTORE_PATH" \
       "${ISOLATION_ARGS[@]}" \
       "${LISTEN_ARGS[@]}" \
       ${RESTORE_S3_ARGS[@]+"${RESTORE_S3_ARGS[@]}"} >"$SCRATCH/restore.log" 2>&1; then

@@ -230,13 +230,11 @@ tests:
                 the autofix-bridge pod is down or the autofix-bridge scrape job is gone from prometheus.yml.
                 Read the pod's events and log in the homelab namespace.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#autofixbridgedown
-  # CloudflareDdnsUnavailable: the direct Deployment has no available replica for the whole hold.
+  # CloudflareDdnsUnavailable: the Deployment has no available replica for the whole hold.
   - interval: 1m
     input_series:
-      - series: kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="homelab",deployment="cloudflare-ddns-direct"}
+      - series: kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="homelab",deployment="cloudflare-ddns"}
         values: '0x30'
-      - series: kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="homelab",deployment="cloudflare-ddns-proxied"}
-        values: '1x30'
     alert_rule_test:
       - eval_time: 9m
         alertname: CloudflareDdnsUnavailable
@@ -247,76 +245,47 @@ tests:
           - exp_labels:
               job: kube-state-metrics
               namespace: homelab
-              deployment: cloudflare-ddns-direct
+              deployment: cloudflare-ddns
               severity: warning
               service: cloudflare-ddns
               verify: 'true'
             exp_annotations:
-              summary: 'cloudflare-ddns: cloudflare-ddns-direct has no available replica.'
+              summary: 'cloudflare-ddns: cloudflare-ddns has no available replica.'
               description: >-
-                cloudflare-ddns-direct has had no available replica for 10 minutes,
-                or kube-state-metrics reports none, so its Cloudflare A records are
-                not being kept current. Read its pod events and log in the homelab
-                namespace.
-  # The proxied Deployment alone is unavailable. The selector must reach both names.
-  - interval: 1m
-    input_series:
-      - series: kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="homelab",deployment="cloudflare-ddns-direct"}
-        values: '1x30'
-      - series: kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="homelab",deployment="cloudflare-ddns-proxied"}
-        values: '0x30'
-    alert_rule_test:
-      - eval_time: 12m
-        alertname: CloudflareDdnsUnavailable
-        exp_alerts:
-          - exp_labels:
-              job: kube-state-metrics
-              namespace: homelab
-              deployment: cloudflare-ddns-proxied
-              severity: warning
-              service: cloudflare-ddns
-              verify: 'true'
-            exp_annotations:
-              summary: 'cloudflare-ddns: cloudflare-ddns-proxied has no available replica.'
-              description: >-
-                cloudflare-ddns-proxied has had no available replica for 10 minutes,
+                cloudflare-ddns has had no available replica for 10 minutes,
                 or kube-state-metrics reports none, so its Cloudflare A records are
                 not being kept current. Read its pod events and log in the homelab
                 namespace.
   # A rolling update: the pod is gone for 3 minutes, then returns. Quiet.
   - interval: 1m
     input_series:
-      - series: kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="homelab",deployment="cloudflare-ddns-direct"}
+      - series: kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="homelab",deployment="cloudflare-ddns"}
         values: '1x5 0x3 1x25'
-      - series: kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="homelab",deployment="cloudflare-ddns-proxied"}
-        values: '1x33'
     alert_rule_test:
       - eval_time: 25m
         alertname: CloudflareDdnsUnavailable
         exp_alerts: []
   # A Deployment that is gone from kube-state-metrics: the absent arm fires.
   - interval: 1m
-    input_series:
-      - series: kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="homelab",deployment="cloudflare-ddns-proxied"}
-        values: '1x30'
+    input_series: []
     alert_rule_test:
       - eval_time: 12m
         alertname: CloudflareDdnsUnavailable
         exp_alerts:
           - exp_labels:
               namespace: homelab
-              deployment: cloudflare-ddns-direct
+              deployment: cloudflare-ddns
               severity: warning
               service: cloudflare-ddns
               verify: 'true'
             exp_annotations:
-              summary: 'cloudflare-ddns: cloudflare-ddns-direct has no available replica.'
+              summary: 'cloudflare-ddns: cloudflare-ddns has no available replica.'
               description: >-
-                cloudflare-ddns-direct has had no available replica for 10 minutes,
+                cloudflare-ddns has had no available replica for 10 minutes,
                 or kube-state-metrics reports none, so its Cloudflare A records are
                 not being kept current. Read its pod events and log in the homelab
                 namespace.
-  # A dead kube-state-metrics leaves both Deployments to ScrapeTargetDown: no series, `up` 0.
+  # A dead kube-state-metrics leaves the Deployment to ScrapeTargetDown: no series, `up` 0.
   - interval: 1m
     input_series:
       - series: up{job="kube-state-metrics",instance="kube-state-metrics:8080"}
