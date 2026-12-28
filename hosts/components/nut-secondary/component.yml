@@ -1,7 +1,6 @@
 # The secondary upsmon, the client half of the UPS shutdown chain, on both cluster nodes.
-# The package owns the host half: nut-monitor reads the rendered upsmon.conf through a drop-in, a
-# timer runs the UPS watchdog, and the APC udev rule installs from the package. The udev rule
-# is harmless on daniel-box, which has no UPS on USB.
+# The package owns the host half: nut-monitor reads the rendered upsmon.conf through a drop-in, and
+# a timer runs the UPS watchdog.
 #
 # defaults/main.yml sits beneath the `defaults:` map, so `nut_host_upsd_host` resolves to
 # 127.0.0.1 on daniel-server (inventory_hostname == ups_host) and to `nut_k8s_cluster_ip` on
@@ -41,8 +40,6 @@ files:
   # The name must stay 50-homelab.conf: the manifest lists nut-monitor.service only for a drop-in of
   # that name.
   - {src: units/50-homelab.conf, dst: /usr/lib/systemd/system/nut-monitor.service.d/50-homelab.conf}
-  # A packaged rule, found by reconcile's udev arm. The /etc rule it replaces is a legacy entry.
-  - {src: rules/99-homelab-nut-apc.rules, dst: /usr/lib/udev/rules.d/99-homelab-nut-apc.rules}
   # A plain file, not a declared output: the script has many shell `${...}` expansions and reads no
   # secret.
   - {src: templates/ups-secondary-health.sh.j2, dst: /usr/lib/homelab/ups-secondary-health, mode: "0755"}

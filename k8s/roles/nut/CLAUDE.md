@@ -143,8 +143,7 @@ list both rules read, so the change needs no rule of its own.
 - Config: `templates/config/*.j2`, one payload template per file of `/etc/nut`. The builder
   puts all six in the `nut-config` Secret.
 - Host half, one owner: the `nut-secondary` component (`hosts/components/nut-secondary/`) in
-  `homelab-daniel-server` and `homelab-daniel-box`. It ships the APC udev rule (also on daniel-box,
-  where no UPS matches it), the `nut-monitor` drop-in that points
+  `homelab-daniel-server` and `homelab-daniel-box`. It ships the `nut-monitor` drop-in that points
   upsmon at the rendered `/var/lib/homelab-secrets/etc/nut/upsmon.conf`, and the
   `homelab-ups-watchdog` timer. Edit the component, and the host picks the change up through
   `homelab-updater`. The component holds the templates and defaults it renders
