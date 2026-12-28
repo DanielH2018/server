@@ -256,6 +256,13 @@ def _artifacts_edge(role: str, tpl: str, doc: dict):
         yield doc["metadata"]["name"], doc
 
 
+def _policy_directives(middleware: dict) -> dict[str, list[str]]:
+    """Directive name -> its sources, from the policy a headers Middleware sets."""
+    headers = middleware["spec"]["headers"]["customResponseHeaders"]
+    policy = headers.get("Content-Security-Policy", "")
+    return {p.split()[0]: p.split()[1:] for p in policy.split(";") if p.split()}
+
+
 def _own_host_policy_offence(role: str, doc: dict) -> str | None:
     spec = doc["spec"]
     if doc["kind"] == "IngressRoute":
@@ -263,13 +270,37 @@ def _own_host_policy_offence(role: str, doc: dict) -> str | None:
             if {"name": "csp-artifacts"} not in route.get("middlewares", []):
                 return f"the route {route['match']} does not carry csp-artifacts"
         return None
-    policy = spec["headers"]["customResponseHeaders"].get("Content-Security-Policy", "")
-    directives = {p.split()[0]: p.split()[1:] for p in policy.split(";") if p.split()}
+    directives = _policy_directives(doc)
     missing = {"default-src", "base-uri", "form-action"} - directives.keys()
     if missing:
         return f"the policy sets no {', '.join(sorted(missing))}"
     others = sorted({s for v in directives.values() for s in v} - _OWN_PAGE_SOURCES)
     return f"the policy admits {', '.join(others)}" if others else None
+
+
+def _karakeep_stored_files(role: str, tpl: str, doc: dict):
+    name = doc["metadata"]["name"]
+    if role == "karakeep" and name in ("karakeep-assets", "csp-karakeep-assets"):
+        yield name, doc
+
+
+def _stored_file_policy_offence(role: str, doc: dict) -> str | None:
+    if doc["kind"] == "IngressRoute":
+        wanted = ["rate-limit", "authelia", "csp-karakeep-assets"]
+        for route in doc["spec"]["routes"]:
+            names = [m["name"] for m in route.get("middlewares", [])]
+            if names != wanted:
+                return f"the route {route['match']} carries {names}, not {wanted}"
+        return None
+    directives = _policy_directives(doc)
+    if "sandbox" in directives:
+        return "the policy sets sandbox, which can blank a PDF or a video"
+    open_ = [
+        d
+        for d in ("script-src", "connect-src", "form-action")
+        if directives.get(d) != ["'none'"]
+    ]
+    return f"the policy does not set {', '.join(open_)} to 'none'" if open_ else None
 
 
 def _csp(policy: str) -> dict:
@@ -349,6 +380,38 @@ EDGE_PROPERTIES = (
             ),
         ),
         must_find=frozenset({"artifacts", "artifacts-public", "csp-artifacts"}),
+    ),
+    Property(
+        name="karakeep-stored-files-get-a-policy-with-no-script",
+        reason=(
+            "A file Karakeep stores is a document to look at. Its `.local.` route keeps the "
+            "rate limit and the sign-in and sends a policy with no script, no request and no "
+            "form. It has no sandbox, which can blank a PDF or a video."
+        ),
+        select=_karakeep_stored_files,
+        offence=_stored_file_policy_offence,
+        red=("karakeep", _route("rate-limit", "authelia", "csp-karakeep")),
+        green=("karakeep", _route("rate-limit", "authelia", "csp-karakeep-assets")),
+        more_red=(
+            ("karakeep", _route("rate-limit", "csp-karakeep-assets")),
+            (
+                "karakeep",
+                _csp("script-src 'self'; connect-src 'none'; form-action 'none'"),
+            ),
+            (
+                "karakeep",
+                _csp(
+                    "sandbox; script-src 'none'; connect-src 'none'; form-action 'none'"
+                ),
+            ),
+        ),
+        more_green=(
+            (
+                "karakeep",
+                _csp("script-src 'none'; connect-src 'none'; form-action 'none'"),
+            ),
+        ),
+        must_find=frozenset({"karakeep-assets", "csp-karakeep-assets"}),
     ),
     Property(
         name="traefik-crds-carry-no-inline-credential",

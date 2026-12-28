@@ -175,7 +175,7 @@ def test_the_stub_and_placeholder_renders_of_a_flux_owned_tag_carry_the_same_val
         assert code == RENDER_OK
         sides[name] = _annotations(out, "cloudflare-ddns")
     assert sides["stub"] == sides["placeholder"]
-    assert set(sides["stub"]) == {"cloudflare-ddns-direct", "cloudflare-ddns-proxied"}
+    assert set(sides["stub"]) == {"cloudflare-ddns"}
     assert all(sides["stub"].values())
 
 

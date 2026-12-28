@@ -39,6 +39,40 @@ fails, because the file's first line still names the old release. Land the finis
 `land.sh`; `promote` publishes it, and the Kustomization `flux` rolls the controllers. A
 release that breaks the controllers is the first branch of *Recovering Flux by hand*.
 
+### After each Flux upgrade, run the signature drill
+
+The drill proves that the upgraded `source-controller` refuses an unsigned bundle under
+`promote`'s identity. It is **operator-only**, because it applies an object by hand. Run it on
+daniel-box, after the new controllers read Ready. It never moves `prod`.
+
+Push the unsigned bundle to the tag `verify-drill`, and wait for that run to end green:
+
+```bash
+gh workflow run promote.yml -R DanielH2018/server --ref master -f verify_drill=true
+```
+
+Then point an `OCIRepository` at the tag, with the same `verify` block as `last-good`:
+
+```bash
+kubectl -n flux-system get ocirepository last-good -o json \
+  | jq '{apiVersion, kind, metadata: {name: "verify-drill", namespace: "flux-system"}, spec: (.spec | .ref = {tag: "verify-drill"})}' \
+  | sudo k3s kubectl apply --field-manager=homelab-operator -f -
+kubectl -n flux-system wait ocirepository/verify-drill --for=condition=Ready=false --timeout=2m
+kubectl -n flux-system get ocirepository verify-drill -o jsonpath='{.status.conditions[?(@.type=="Ready")].message}{"\n"}'
+```
+
+The drill passes when the message says that the signature did not verify, such as `no signatures
+found`. Any other message, such as a registry error, proves nothing. A wait that times out
+means that the object never read Ready=False, so stop and treat the upgrade as failed. Delete the object
+in every case:
+
+```bash
+sudo k3s kubectl -n flux-system delete ocirepository verify-drill
+```
+
+Do not use the `flux_verify_drill` lever for this check. `flux-deferred` waits on each object
+it applies, so a `verify-drill` that reads Ready=False there holds that Kustomization not Ready.
+
 A regenerated `k8s/roles/flux/files/gotk-components.yaml` also runs CI's
 `sops-manifest-type-proof` job, which applies the file to a kind cluster. The bump PR shows
 whether the new controllers still deliver a whole secret byte for byte
@@ -351,7 +385,9 @@ Flux by hand* says, with its resume beside it.
 The signature drill uses a lever. `flux_verify_drill: true` renders an `OCIRepository`
 `verify-drill`, which follows the unsigned tag that a `verify_drill` dispatch of `promote`
 pushes, and must read Ready=False with a verification error. Setting the lever back to `false`
-drops the object from the render, and `flux-deferred`'s prune deletes it.
+drops the object from the render, and `flux-deferred`'s prune deletes it. `flux-deferred`
+renders `wait: true`, so the check after a Flux upgrade applies the object by hand instead:
+*After each Flux upgrade, run the signature drill* under *Upgrading Flux*.
 
 ## Recovering Flux by hand
 

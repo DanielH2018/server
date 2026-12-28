@@ -100,10 +100,10 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
   2026-12-05. `media-data` is not backed up.
 - **The cast photos, `/config/data/metadata/People`, are a writable `media-data` subPath**
   (`k8s/roles/jellyfin/defaults/main.yml:jellyfin_k8s_people_dir`), so they are never backed
-  up. The operator ruled that re-fetchable art leaves backup. The `relocate-people`
-  init container (`scripts/renderer/builders/workload.py:relocate_dir_init`) moves any copy still on the claim. A
-  restore of `jellyfin-config` brings back no cast photos, and Jellyfin downloads them again on
-  the next metadata refresh.
+  up. The operator ruled that re-fetchable art leaves backup. daniel-box's package creates the
+  folder (`hosts/daniel-box/tmpfiles.d/homelab-media-volume.conf.j2`), because the kubelet would
+  make a missing one as root. A restore of `jellyfin-config` brings back no cast photos, and
+  Jellyfin downloads them again on the next metadata refresh.
 - **GPU:** requests the `devic.es/dri` extended resource. `jellyfin-verify` opens the render node
   from a pod built like jellyfin's on every revision that rolls it. Its checks omit the VAAPI encode and
   the HDR tone-mapping check, which need `pods/exec` (operator ruling).

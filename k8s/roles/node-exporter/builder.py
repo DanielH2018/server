@@ -82,6 +82,7 @@ def exporter(ctx: Context) -> Manifest:
             "--path.procfs=/host/proc",
             "--path.rootfs=/rootfs",
             "--path.sysfs=/host/sys",
+            "--collector.drm",
             # Exclusion stops at var/lib/kubelet/pods: Longhorn's CSI mounts under plugins/
             # stay scraped so node_filesystem_readonly reports a journal-abort remount.
             "--collector.filesystem.mount-points-exclude="

@@ -13,6 +13,8 @@ DNS = ("kube-system", "kube-dns", 53)
 
 # app -> the pods it dials, each as (namespace, app, pod port). None is the app's own namespace.
 INTERNET = {
+    "flaresolverr": set(),
+    "freshrss": {(None, "freshrss-feed-cache", 80), (None, "karakeep", 3000)},
     "jellyfin": set(),
     "karakeep": {
         (None, "karakeep-chrome", 9222),
@@ -20,8 +22,20 @@ INTERNET = {
     },
     "karakeep-chrome": set(),
     "littlelink": set(),
+    "maintainerr": {
+        (None, "jellyfin", 8096),
+        (None, "radarr", 7878),
+        (None, "sonarr", 8989),
+    },
     "n8n-runners": {(None, "n8n", 5679)},
     "navidrome": set(),
+    "prowlarr": {
+        (None, "flaresolverr", 8191),
+        (None, "lidarr", 8686),
+        (None, "radarr", 7878),
+        (None, "sonarr", 8989),
+    },
+    "tft-assistant": set(),
 }
 NO_INTERNET = {
     "artifacts": set(),
