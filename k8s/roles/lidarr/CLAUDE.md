@@ -63,6 +63,16 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   shorter retention, brings the bound under a week. That is the operator's decision under the
   ruling above.
 
+## Recognition by sound stops on 2027-01-01
+
+- **2027-01-01: AcoustID requires a user key, and Lidarr 4.0.0.5292 has no field for one**
+  (announced 2026-11-19;
+  [Lidarr#6191](https://github.com/Lidarr/Lidarr/issues/6191)). Recognition by sound stops until
+  a build has the field and a free key is entered under Settings, Media Management. Well-tagged
+  albums are not affected: Lidarr uses sound only for a new download whose tags match no album
+  or match one poorly. A failed lookup is logged at debug level, so the normal log does not show
+  it.
+
 ## Edit the manifest through the shared arr shape and the settings in `defaults/main.yml`
 
 - Manifest: `k8s/roles/lidarr/builder.py`. Its Deployment is one call to

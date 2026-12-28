@@ -37,6 +37,9 @@ FreshRSS with a small nginx feed-cache Deployment beside it
 
 - Keeps the zips of three FreshRSS extensions in `files/`: Karakeep button, Wallabag button,
   ToggleSidebar. The builder ships none of them; the installed copies live on `freshrss-config`.
+  The settings snapshot names the two in use, Karakeep button and ToggleSidebar. No Wallabag
+  runs here. FreshRSS keeps the `extensions_enabled` entry of a removed extension until another
+  extension is switched off or on, and the check reads that entry as `drift`.
 - **The Karakeep button posts from FreshRSS's PHP, not from the browser.** Its instance URL is a
   setting in the FreshRSS UI: `http://karakeep:3000`. Karakeep's `netpol_from` in
   `k8s/services.yml` admits FreshRSS for it.

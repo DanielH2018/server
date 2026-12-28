@@ -93,6 +93,20 @@ holds both rules to the CronJob's rendered name, schedule and deadline.
 - **To re-tag the bookmarks that failed, the operator uses Admin Settings, Background Jobs.**
   Only the operator holds an admin login.
 
+## The reading-time tagger runs hourly, and repeated failures page
+
+- **The `time-tagger` loop sleeps an hour after a successful run and 2 minutes after a failed
+  one** (`k8s/roles/karakeep/builder.py:time_tagger_deployment`). A new bookmark gets its
+  reading-time tag within the hour.
+- **A run that cannot fetch exits non-zero, and the loop prints a `fatal:` line.**
+  `WorkloadLogErrors` (`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`) counts that word,
+  so it names `time-tagger` after about 45 minutes of failed runs, such as with a dead
+  `KARAKEEP_PYTHON_API_KEY`.
+  `k8s/roles/karakeep/tests/test_time_tagger_failures.py::test_a_failed_run_retries_soon_without_a_restart_and_trips_the_log_alert`
+  holds the retry to that rule's threshold.
+- **The liveness probe restarts a hung run only.** The loop stamps `/tmp/healthy` after a
+  failed run too, so a failing fetch neither restarts the container nor fails the deploy check.
+
 ## Edit the tagger script and its sha256 row together; `AUTH_TRUSTED_ORIGINS` is two names
 
 - **`files/karakeep-time-tagger.py` is a fork of upstream's script, held to its own sha256.**
