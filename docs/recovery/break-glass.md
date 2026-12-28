@@ -971,8 +971,9 @@ Two paths in the tree already stop the whole cluster, and both stop the two node
   `shutdown -r` a few minutes later. It does nothing outside that slot
   (`hosts/lib/timer_slot.py:refusal`).
 - **The UPS chain.** Once the UPS has run on battery for `nut_onbatt_shutdown_delay`
-  (`k8s/roles/nut/defaults/main.yml`), or reports a low battery while on battery, whichever
-  comes first, the `nut` pod raises a forced shutdown. Then the `nut-secondary` component's
+  (`k8s/roles/nut/defaults/main.yml`), or reports a low battery while on battery
+  (`k8s/roles/nut/templates/config/ups.conf.j2`), whichever comes first, the `nut` pod raises a
+  forced shutdown. Then the `nut-secondary` component's
   `upsmon` on each node runs `systemctl poweroff` within seconds of the other.
   `k8s/roles/nut/CLAUDE.md` holds the sequence, its drill, and the reason the chain does not
   stagger the two nodes.

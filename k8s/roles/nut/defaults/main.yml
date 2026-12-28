@@ -17,9 +17,9 @@ nut_k8s_mem_request: 16Mi
 # This timer fires that many seconds into ANY mains interruption, not at battery end, so a low
 # value costs a full cluster restart on a short blip.
 #
-# This timer is the ride-out knob, not the safety net. upsmon itself raises FSD once the UPS
-# reports on battery and low battery together. 480 leaves enough of the lowest runtime the UPS has
-# reported for the slowest poweroff on record. `hosts/tests/host_config/test_nut_host_secondary.py`
+# This timer is the ride-out knob, not the safety net. upsmon itself raises FSD once the driver
+# reports on battery and low battery together (`templates/config/ups.conf.j2`). 480 leaves enough
+# of the lowest runtime the UPS has reported for the slowest poweroff on record. `hosts/tests/host_config/test_nut_host_secondary.py`
 # holds both figures and refuses a delay past them.
 #
 # There is exactly ONE upssched (the pod, the primary), so FSD is a single global event every
