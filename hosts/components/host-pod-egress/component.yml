@@ -1,0 +1,32 @@
+# Records which host programs open connections to pod and Service addresses, so a rule can hold
+# them to the ones in use. CLAUDE.md beside this file has the record, the check and the ways out.
+#
+# `table inet host_pod_egress` adds one rule that refuses: the agent user reads the homelab log
+# store, not the session telemetry store.
+#
+# `host_pod_egress_enabled: false` is the way out: the ruleset then deletes the table, and the
+# reload applies it. In an emergency, `sudo nft delete table inet host_pod_egress` removes it at
+# once, until the next start or reload of homelab-host-pod-egress.service.
+files:
+  - {src: templates/host-pod-egress.nft.j2, dst: /usr/lib/homelab/host-pod-egress.nft, activate: "reload:homelab-host-pod-egress.service"}
+  - {src: files/host_pod_egress.py, dst: /usr/lib/homelab/host-pod-egress-record, mode: "0755"}
+  - {src: templates/host-pod-egress-check.sh.j2, dst: /usr/lib/homelab/host-pod-egress-check, mode: "0755"}
+  - {src: units/homelab-host-pod-egress.service, dst: /usr/lib/systemd/system/homelab-host-pod-egress.service}
+  - {src: units/homelab-host-pod-egress-check.service, dst: /usr/lib/systemd/system/homelab-host-pod-egress-check.service}
+enable:
+  homelab-host-pod-egress.service: multi-user.target
+  homelab-host-pod-egress-check.timer: timers.target
+checks:
+  host-pod-egress:
+    timer: homelab-host-pod-egress-check.timer
+    on_calendar: "*-*-* *:41:00"
+    deadline_s: 7200
+    about: Reads whether table inet host_pod_egress is loaded with its rules, and logs its new entries.
+defaults:
+  host_pod_egress_enabled: true
+  # A name, never a uid. Every package that lists this component declares the user, because nft
+  # refuses a whole file that names a user the host does not have.
+  host_pod_egress_agent_user: claude
+  # The http_listen_port of the observability role's Loki and Tempo.
+  host_pod_egress_loki_port: 3100
+  host_pod_egress_tempo_port: 3200
