@@ -3,7 +3,7 @@
 ## Rules for editing this component, each with the section that holds its reason
 
 - Never name a fleet unit's or user manager's drop-in `50-homelab.conf`: its change restarts the manager and ends sessions (*The fleet bound*).
-- Pin the lander's, triage's and the restart broker's settings in their `-pins.j2` files; those and `component.yml` are on the lander's approval list (*The host packages own it*).
+- Pin the lander's and triage's settings in their `-pins.j2` files; those and `component.yml` are on the lander's approval list (*The host packages own it*).
 - Pass `--spawn=`, name `/usr/local/bin` in `PATH`, set `MemoryMax` on `user.slice` alone, never set swap max 0, and keep the pytest worker cap equal to chezmoi's `settings.json` (*Unit traps*).
 - Stop any hand-run Remote Control host before a deploy; a restart that applies a `Slice=` change drops its sessions (*Activating it*).
 - Take a toggle's subject back through the package, never an apply; a disarming PR deletes its `NotReporting` rule (*Monitoring*).
@@ -19,7 +19,6 @@
   - `sync-artifacts`: only on the artifacts node, one run at a time, deleting only what the peer already deleted.
   - `claude-memory-sync`: one-way and read-only at the target, skipped while the source `MEMORY.md` is empty.
   - `claude-triage@`: only the operator changes the poll mode from its pinned value, and `claude-triage-pins.j2` pins the cost, turn, time and daily-run caps.
-  - `homelab-claude-restart@`: its per-workload and daily restart caps are pins no inventory value moves, and only the operator touches `/etc/claude-restart/hold`.
   - `claude-clone-sync` and `claude-dotfiles-sync`: the clone sync skips unless the clone is a clean `master`; the dotfiles sync refuses a source without the agent variant.
   - `claude-worktree-sweep`: a host that lists this component lists `worktree-sweep` too, or the unit fails.
   - `claude-fanout-server-lander`: it lands nothing. It rules on each open server-batch PR, sweeps finished batches' worktrees and pages for a project with no coordinator.
@@ -46,7 +45,7 @@ and `homelab-daniel-box`. The dotfiles repo installs the operator's own Claude C
   `when:`, so switching the agent off means deleting the host's `users:` entry too.
 - **The Remote Control host ships without an enable link** while `claude_code_rc_enabled` is
   false, and reconcile never restarts it (`policy: manual`).
-- **The lander, triage and the restart broker take their settings from a pins file**,
+- **The lander and triage take their settings from a pins file**,
   `hosts/components/claude-code/templates/claude-land-pins.j2` or `claude-triage-pins.j2` beside it. A block var would pin nothing,
   because the host package renderer puts the inventory above a component's defaults.
 - **Root writes nothing in the agent's home that the agent could have replaced with a link.**
@@ -332,8 +331,6 @@ enabled timer again, so mask it. After a rollback on daniel-box, mask it on dani
 
 - **Scope:** one episode per run, diagnose-only
   (`hosts/components/claude-code/tests/test_claude_triage_session.py::test_the_session_is_diagnose_only_and_capped`).
-  Its one action is a request to restart an allowlisted workload. The broker replaces its verdict
-  file on every start, so the runner reads it only when it changed during the request.
 - **Identity:** the controller, `claude-triage-ctl`, alone may start the units. The session user,
   `claude-triage`, has no GitHub token and no start right, and reaches the network only through
   `hosts/components/t2-egress/`
@@ -343,8 +340,8 @@ enabled timer again, so mask it. After a rollback on daniel-box, mask it on dani
   (`hosts/tests/claude_code/test_claude_lander.py::test_a_pr_changing_the_lander_needs_the_operator`).
   To disarm the trigger, land `shadow` in both places. To stop it before that lands, run
   `sudo systemctl stop homelab-claude-triage-poll.timer` (**operator-only**).
-- **Authoritative sources:** Prometheus's firing `ALERTS`, never Alertmanager, and the broker's verdict
-  file. The session's result is untrusted data.
+- **Authoritative sources:** Prometheus's firing `ALERTS`, never Alertmanager. The session's result is
+  untrusted data.
 - **Abort valves:** the cost, turn, time and daily-run caps in the pins file, and a lock that holds runs
   to one at a time. The runner enforces the daily cap, because polkit lets the controller start a run
   without the poller
@@ -355,29 +352,6 @@ enabled timer again, so mask it. After a rollback on daniel-box, mask it on dani
   (`hosts/components/claude-code/tests/test_claude_triage_page.py::test_session_text_stays_inside_code_spans`).
   `ClaudeTriageNotDiagnosing` covers a run that finds nothing, because that run still exits 0.
 - **Next-run review:** before widening the scope or a cap, read the last week's records.
-
-## Autonomous-role contract (`homelab-claude-restart@`, a restart of one allowlisted Deployment)
-
-- **Scope:** one `kubectl rollout restart` of the Deployment that `restart_allowlist` names in
-  `hosts/components/claude-code/templates/claude-triage-pins.j2`. List only a one-replica rolling Deployment that a failed
-  restart leaves serving, alone in its role and outside the alert plane
-  (`hosts/tests/claude_code/test_claude_restart_allowlist.py::test_a_deployment_a_restart_could_take_down_is_flagged`).
-- **Identity:** root, because only root reads the k3s admin kubeconfig. Only the triage controller may
-  start the unit, and it may only start it
-  (`hosts/tests/claude_code/test_claude_restart_broker.py::test_only_the_triage_controller_may_start_the_broker_and_only_start_it`).
-- **Mode:** `claude_code_restart_enabled`. To stop the broker without a landing, run
-  `sudo touch /etc/claude-restart/hold` (**operator-only**); removing the file releases it.
-- **Authoritative sources:** the pinned allowlist, the live Deployment and its Flux Kustomization, and
-  `/var/lib/claude-restart/log.jsonl`.
-- **Abort valves:** a per-workload and a daily cap, both pins
-  (`hosts/tests/claude_code/test_claude_restart_broker.py::test_an_inventory_value_cannot_list_a_workload_or_raise_a_cap`).
-  It refuses during the weekly reboot's mute, because a failed restart would page nobody, and while
-  the Deployment is mid-rollout or its Kustomization is not Ready.
-- **Evidence:** one `RESTART-RESULT:` line per run under `journalctl -t claude-restart`. A restart whose
-  Deployment kept its generation reads as failed, because kubectl prints success for an identity that
-  cannot write
-  (`hosts/components/claude-code/tests/test_claude_restart.py::test_a_restart_that_changed_no_generation_fails_and_still_counts`).
-- **Next-run review:** before listing another workload, read `log.jsonl` for what the restarts did.
 
 ## Autonomous-role contract (`claude-clone-sync`, `claude-dotfiles-sync`)
 

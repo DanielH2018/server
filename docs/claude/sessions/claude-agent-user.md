@@ -292,9 +292,8 @@ truth, with a reason beside each entry. It holds:
   runner, session, poller and settings files under `files/`, all under
   `hosts/components/claude-code/`. A triage run that lands its own fixes must not be able to
   raise its own caps.
-- **The other root grants of `claude-code`:** the restart broker, the `rootq` helpers with their
-  socket units and sudoers file, and the files that pick and render the dotfiles config an
-  unattended session reads.
+- **The other root grants of `claude-code`:** the `rootq` helpers with their socket units and
+  sudoers file, and the files that pick and render the dotfiles config an unattended session reads.
 - **The Renovate agent's grant points** under `hosts/components/renovate-agent/`: the approval
   floor `files/t2-approval-floor`, the code that checks a PR against it, the lander unit and rule,
   the runner and the session script, the token and config templates,
@@ -631,14 +630,9 @@ host, `renovate-agent` included. Revisit it only for settings that should bind b
 
 ## Alert-triggered triage
 
-A monitor alert starts an unattended Claude run that diagnoses the fault, asks for a restart when
-one is allowed, and leaves a report. The fix and landing phase is not built. The operator's rules
-for the whole design are:
+A monitor alert starts an unattended Claude run that diagnoses the fault and leaves a report. The
+fix and landing phase is not built. The operator's rules for the whole design are:
 
-- **Restarts** go through a broker that restarts only listed workloads. It is a root-owned
-  unit that the triage controller starts through polkit. It runs `kubectl rollout restart` only,
-  on a list of workloads kept in the repo, and it is rate-limited. It cannot scale, delete or change an
-  image.
 - **Landing** follows the approval floor of `homelab-claude-land@` unchanged. Every file that sets a run's caps
   or identity is on that floor, so the agent cannot raise its own budget unattended.
 - **The report** is an HTML page in the triage controller's report tree, served under
@@ -648,10 +642,10 @@ for the whole design are:
 - **The budget** is 6 runs a day, $3 to diagnose and $25 to fix. One run goes at a time, and a
   storm of monitors going down together gets one run.
 
-`docs/claude/sessions/claude-code-host-units.md` holds the operating contracts for `claude-triage@` and
-`homelab-claude-restart@`: scope, identity, mode, authoritative sources, abort valves, evidence
-and the next-run review, each tied to its test. This section holds the design, the operator's rulings and the
-operator's drills. Where the two overlap, the contract is the one to change.
+`docs/claude/sessions/claude-code-host-units.md` holds the operating contract for `claude-triage@`:
+scope, identity, mode, authoritative sources, abort valves, evidence and the next-run review, each
+tied to its test. This section holds the design, the operator's rulings and the operator's drills.
+Where the two overlap, the contract is the one to change.
 
 A timer running as the triage controller is the trigger. It polls Prometheus for alerts that started firing. A webhook into the host was rejected. Host services bind to loopback, so a webhook
 would need a non-loopback port, a firewall rule, and a network input that starts Claude.
@@ -660,7 +654,6 @@ would need a non-loopback port, a firewall rule, and a network input that starts
 |---|---|---|
 | Run | `claude-triage@<episode>.service`, one diagnose-only run | Running on daniel-box; see [The triage run](#the-triage-run) |
 | Poller | The timer that starts runs from firing alerts | Running and armed; see [The poller](#the-poller) |
-| Restarts | The broker and its allowlist, which holds `docs` | Running. A run asks for a restart through its result; see [The restart allowlist](#the-restart-allowlist) |
 | Fix phase | Opens a PR and lands it through `homelab-claude-land@` | Not built |
 
 ### The triage run
@@ -726,7 +719,7 @@ switches it on, and it installs only while `claude_code_agent_user_enabled` is a
   no link and no mention in it. When the record cannot be read, the page is a plain message
   that gives the report's folder and the record's path.
 - **The caps are pinned** as literals in the role's `templates/claude-triage-pins.j2`, which
-  every triage template imports, the same way `claude-land-pins.j2` pins the landing settings.
+  the triage templates import, the same way `claude-land-pins.j2` pins the landing settings.
   No inventory value reaches them.
 
 To switch it on, the operator:
@@ -789,7 +782,7 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
   | `ScrapeTargetDown` | `triage` | A scrape target |
   | `SystemdUnitsFailed` | `none` | A host unit. A failed triage unit raises it, and `homelab-alert@` already pages the unit |
   | `ClaudeTriageNotDiagnosing` | `none` | Triage itself, which cannot diagnose its own failure |
-  | `ScrapeTargetDown:daniel-pi0` | `none` | The Pi's scrape targets. They fall together when the Pi runs out of memory, and neither the session nor the restart broker reaches the Pi |
+  | `ScrapeTargetDown:daniel-pi0` | `none` | The Pi's scrape targets. They fall together when the Pi runs out of memory, and the session does not reach the Pi |
   | `ScrapeTargetFlapping:daniel-pi0` | `none` | The Pi's scrape flaps, for the same reason |
   | `CheckFailed`, `CheckNotReporting` | `none` | Any host check. The key holds no check name, so one route would open a run for every check |
   | `HostCheckOverdue:daniel-pi0` | `none` | A daniel-pi0 check's deadman, which falls with every Pi scrape flap |
@@ -841,125 +834,6 @@ hour.
 The mode is a literal in `templates/claude-triage-pins.j2`, on the approval floor. To change it, the
 operator approves a PR that sets the literal and its default. Before arming it again after a
 spell in `shadow`, read a week of `shadow.jsonl` and drill it on a real past fault.
-
-### The restart allowlist
-
-The restart broker's allowlist excludes every workload that a routed alert covers. A restart of
-a listed workload must not be able to open the next triage episode. Excluding only the workloads
-behind a critical probe is not enough: `poll_routes` routes `K8sDeploymentZeroAvailable`,
-`K8sContainerCrashLooping`, `IngressProbeFailed` and `ScrapeTargetDown`, which are `warning` alerts
-that fire for every workload.
-
-The allowlist test must derive the exclusion from `poll_routes`, so widening the route
-table narrows the allowlist. A key routed to `none` covers
-nothing. `K8sDeploymentZeroAvailable` and `K8sContainerCrashLooping` fire for any
-Deployment and any container. While the table routes them, the allowlist has to show which
-workloads a restart cannot drive into either alert before it lists any workload.
-
-**No workload passes that test for `K8sContainerCrashLooping`.** A new pod that fails to start
-restarts more than three times within minutes, whatever the Deployment's strategy. A
-one-replica `RollingUpdate` Deployment at the default 25% does pass it for
-`K8sDeploymentZeroAvailable` and the probe alerts: 25% of one replica rounds to zero
-unavailable, so the old pod serves until the new one is Ready. A `Recreate` Deployment passes
-neither, because its pod stops first.
-
-A listed service is unrouted. The poller routes every
-fall whose `service` is on the allowlist to `none`, so the exclusion holds by construction. A
-listed workload still pages through Alertmanager, where every Deployment alert in
-`k8s-workloads.yaml` pages, and `K8sDeploymentRolloutStalled` and
-`K8sDeploymentReplicasUnavailable` are not routes. It never opens a triage episode. The
-config hands the poller the listed services as `RESTART_SERVICES`, and the exclusion wins over
-any `poll_routes` key. A poll that cannot read that key fails and pages, because an empty list
-would route a listed service again. While any service is listed, a fall whose `service` is
-`unmapped` opens nothing either: a workload alert carries that label while its mapping series
-is missing, so the fall may be the restarted workload's. `WorkloadServiceUnmapped` still pages
-a mapping that stays missing. `hosts/tests/claude_code/test_claude_restart_allowlist.py` holds each entry to the
-list below, and fails when `poll_routes` names a listed service.
-
-The allowlist holds `docs`.
-
-An allowlist entry must be:
-
-- a `RollingUpdate` Deployment with at least one replica, not paused, whose effective
-  `maxUnavailable` is 0, with a readiness probe on every container, so a failed restart causes
-  no outage;
-- free of a host port, the host network and a claim, none of which the surge pod could share;
-- digest-pinned in every container and init container, so a restart cannot pull different
-  code;
-- the only workload of its role, of any kind, because the `service` label is the role and
-  listing one Deployment takes the whole role out of triage;
-- outside the alert plane, where a failed restart removes the thing that reports it. The test
-  derives the alert plane from the render
-  (`hosts/tests/claude_code/test_claude_restart_allowlist.py:alert_plane`). A role joins it when its
-  config sends alerts to Alertmanager, as `observability` and `loki-homelab` do. A role
-  joins it when it renders a Service that an Alertmanager receiver names as its host; every
-  receiver is outside the cluster. A role also joins it when it owns a scrape job that a rule
-  for another service reads, as `blackbox-exporter`, `monitor-bridge` and `node-exporter` do.
-  `coredns` is the one member kept by hand, because every pod, Alertmanager included,
-  resolves names through it.
-
-### The restart broker
-
-The broker is `homelab-claude-restart@<name>.service`. The name starts with `homelab-` because
-reconcile stops and retires only `homelab-*` units. It runs `files/claude_restart.py`
-as root on daniel-box. The instance is its only input, a key of `restart_allowlist` in
-`templates/claude-triage-pins.j2`. The contract's *Abort valves* and *Evidence* list what it
-refuses and what each run leaves behind.
-
-The restart runs under the field manager `claude-restart`, not kubectl's own. Flux's
-`kustomize-controller` takes over the fields of every manager whose name starts with `kubectl`
-(`docs/deploy/flux-deploy-plane.md`, *What a takeover strips*), so a restart under kubectl's own
-manager would be undone at the next apply and roll the pod a second time.
-
-Besides root, only the triage controller starts the unit. `claude` has no start right, because
-its interactive sessions read untrusted text and hold no write to a workload.
-`templates/50-claude-restart.rules.j2` lets the controller start
-`homelab-claude-restart@<name>.service` and nothing else, in the script's name shape. The triage
-session user has no start right, so a run asks for a restart through its result, which the
-runner reads.
-
-The result's optional `restart` field names one allowlist key, and the prompt lists the keys
-from the pins. The runner starts the broker only when the diagnosis has medium or high
-confidence and the name is a key of the allowlist the config carries. A request from a
-low-confidence diagnosis, or for a name off the list, starts nothing, and the record says
-which. The runner waits for the broker inside the run's wall clock, then reads the verdict
-line. The broker replaces `/var/lib/claude-restart/verdict` on every start, so the runner
-takes the line only when the file changed during its request and the line names the same
-workload; otherwise the record reads `verdict=unknown`. The record and the report
-carry the verdict. A run's state and its page are unchanged, because the
-broker posts every restart to Discord itself.
-
-A caller of the broker can restart each listed Deployment once a day, and three a day in
-all. It cannot name a namespace, a kind or a flag, scale or delete anything, change an image,
-add an entry, read the admin kubeconfig or mute a page.
-
-To run the drill (**operator-only**, because only root and the controller start the unit):
-
-```bash
-sudo systemctl start homelab-claude-restart@docs; cat /var/lib/claude-restart/verdict
-```
-
-The first run restarts the `docs` Deployment and reads `verdict=restarted`, with one Discord
-post. A second run inside 24 hours reads `verdict=refused cause=rate`, and a name off the
-allowlist reads `cause=not-listed`. After the first restart, wait one Flux reconcile and count
-the ReplicaSets, which shows whether Flux left the restart alone:
-
-```bash
-kubectl -n homelab get replicasets -l app=docs --sort-by=.metadata.creationTimestamp
-```
-
-To check who may start it (**operator-only**), start it as the controller and as the agent.
-The first is admitted and ends in a verdict. polkit refuses the second:
-
-```bash
-sudo -u claude-triage-ctl systemctl start homelab-claude-restart@docs; cat /var/lib/claude-restart/verdict
-```
-
-```bash
-sudo -u claude systemctl start homelab-claude-restart@docs
-```
-
-The contract's *Mode* has the hold file and the switch that takes the broker off.
 
 ## A pre-merge dry run
 
@@ -1167,8 +1041,8 @@ in.
 - **2026-10-11:** the operator deleted the one-approval review gate on master.
 - **2026-10-15:** the operator ruled that Claude handles a monitor alert end to end with nobody
   watching.
-- **2026-11-20:** the operator ruled that a workload on the restart allowlist is unrouted, so the
-  exclusion holds by construction.
 - **2026-12-21:** the operator armed the poller after a drill named the cause of a real past fault.
 - **2026-12-26:** the operator asked for unattended batches to run as `claude`, and kept the
   approval list.
+- **2026-12-28:** the operator removed the restart helper the triage run could ask, because it
+  covered one low-value app and kept docs alerts from being investigated.

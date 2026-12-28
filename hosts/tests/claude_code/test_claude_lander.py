@@ -208,10 +208,10 @@ def floor_prefixes(tmp_path) -> list[str]:
     return policy.read_approval_paths(str(listed))
 
 
-# What the claude-code component ships for the lander, triage, the restart broker, rootq, the
+# What the claude-code component ships for the lander, triage, rootq, the
 # dotfiles mirror and the config render: each grants an agent or a session something.
 GRANT_SUBJECT = re.compile(
-    r"claude-land|triage|claude-restart|rootq|dotfiles-(mirror|allowed-signers)|config-render"
+    r"claude-land|triage|rootq|dotfiles-(mirror|allowed-signers)|config-render"
 )
 # Which of those may change without the operator, and why.
 SHIPPED_OFF_THE_FLOOR = {
@@ -256,7 +256,6 @@ def test_the_approval_list_land_sh_reads_is_the_floor(tmp_path) -> None:
         "files/claude-triage-settings-overlay.json",
         "templates/50-claude-triage.rules.j2",
         "templates/claude-triage-setup.sh.j2",
-        "files/claude_restart.py",
         "files/homelab_rootq.py",
         "files/claude_dotfiles_mirror.py",
         "files/claude_config_render.py",

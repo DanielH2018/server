@@ -20,8 +20,6 @@ has_chezmoi: true
 claude_code_memory_sync_enabled: true
 claude_code_fanout_server_lander_enabled: true
 claude_code_pipeline_timeline_enabled: true
-# homelab-claude-restart@<name>.service: root restarts one allowlisted Deployment. False removes the unit, the script and the config.
-claude_code_restart_enabled: true
 # Switching to `claude_code_agent_user` restarts the host on first apply, dropping live sessions,
 # copies the memory store once and needs one interactive `/login` as `claude`.
 claude_code_user: ubuntu

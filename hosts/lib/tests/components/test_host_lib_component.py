@@ -177,7 +177,6 @@ def test_the_census_reads_the_host_lib_importers():
     assert {
         "/usr/lib/homelab/checkout-sync/checkout_sync.py",
         "/usr/lib/homelab/builder/homelab_repo_sign.py",
-        "/opt/claude-restart/claude_restart.py",
         "/usr/lib/homelab/deploy-ui/deploy_ui.py",
     } <= importers
 
