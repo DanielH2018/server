@@ -38,6 +38,12 @@ loop to auto-tag bookmarks
   the app password alone in front of next-auth's login on the internet.
 - **The `.local` monitoring route bypasses only `/api/v1/users/me/stats`**, the one path
   homepage's widget reads.
+- **On the `.local` name, `/api/assets` has a route of its own**
+  (`k8s/roles/karakeep/builder.py:assets_route`). It keeps the rate limit and Authelia, and it
+  sends stored files a Content-Security-Policy with no script. That policy leaves out `sandbox`,
+  which upstream issues tie to blank PDF and video views. ENFORCED by the
+  `karakeep-stored-files-get-a-policy-with-no-script` row of
+  `tests/k8s/rendered_properties/_edge_property_rows.py`.
 
 ## No screenshots; the nightly pruner deletes while `karakeep_k8s_pruner_apply` is true
 
