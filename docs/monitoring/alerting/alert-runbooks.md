@@ -1320,17 +1320,22 @@ whose image is not on its node cannot start.
 
 ### `GitHubRulesetDrift`
 
-The `github-ruleset-drift` check found a live GitHub ruleset that differs from the values
-`hosts/components/github-checks/defaults/main.yml` declares.
+The `github-ruleset-drift` check found a live GitHub ruleset or repository setting that differs
+from the values `hosts/components/github-checks/defaults/main.yml` declares, or could not read one.
 
 - The check compares each ruleset's required status contexts, bypass actors, Renovate
   exclusion and agent-branch fence.
+- It compares the fork approval policy, and each repo's collaborators per role, deploy key
+  titles, webhook count, allowed Actions, SHA pinning, default workflow token permission and
+  Actions secret names.
+- A collaborator difference names only a role and a count, so read the repo's collaborator list on
+  GitHub to see who changed.
 - The check also fails when the repo is not public, because the rulesets then do not enforce
   the merge gate.
 - `github-ruleset-drift.sh` also ends `status=down` when it cannot read GitHub. A failed read
-  leaves the rulesets unchanged, so re-run the check before editing anything.
-- The `github-ruleset-drift` syslog tag on daniel-box names the ruleset id and the property
-  that differs.
+  says nothing about the settings, so re-run the check before editing anything.
+- The `github-ruleset-drift` syslog tag on daniel-box names the ruleset id or the repo, and what
+  differs. The check stops at the first difference, so re-run it after a fix.
 - Revert an accidental change in GitHub. For a deliberate one, update
   `hosts/components/github-checks/defaults/main.yml` to match.
 
