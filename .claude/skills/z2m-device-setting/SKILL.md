@@ -5,17 +5,17 @@ allowed-tools: Bash
 ---
 
 Set a Zigbee2MQTT **device** setting at runtime. Z2M and Mosquitto run in the k3s cluster on
-daniel-box (`k8s/roles/zigbee2mqtt/`, `k8s/roles/mosquitto/`); the broker is reachable LAN-wide
-at the pinned VIP `k8s/vars.yml:mqtt_k8s_vip` and requires auth
-(`k8s/roles/mosquitto/builder.py:config_secret`). The MQTT clients the script runs come from the
+daniel-box (`k8s/roles/zigbee2mqtt/`, `k8s/roles/mosquitto/`). The broker has the pinned VIP
+`k8s/vars.yml:mqtt_k8s_vip` and requires auth (`k8s/roles/mosquitto/builder.py:config_secret`).
+Its NetworkPolicy refuses a connection from daniel-server and from any device on the LAN, so run
+the script from the repo root on daniel-box. The MQTT clients it runs come from the
 `mosquitto-clients` Debian package, which the `claude-code` host component
-(`hosts/components/claude-code/component.yml`) installs on daniel-box and daniel-server. Run
-from the repo root on either host, as *Who runs it* below says.
+(`hosts/components/claude-code/component.yml`) installs.
 
 ## Who runs it
 
-A Claude session runs the script itself, whether it runs as the agent user `claude` or as
-`ubuntu`, and so does the operator. Hand over no command.
+A Claude session on daniel-box runs the script itself, whether it runs as the agent user
+`claude` or as `ubuntu`, and so does the operator. Hand over no command.
 
 - **The login is scoped.** The script logs in as the broker's `mqtt_agent_username`, whose
   ACL (`k8s/roles/mosquitto/builder.py:acl`) lets it publish only to `zigbee2mqtt/+/set` and
