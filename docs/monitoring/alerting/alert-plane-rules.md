@@ -117,7 +117,7 @@ lines differ from an earlier file's. Detail gauges may follow, with HELP and TYP
 
 **The write.** Take the verdict, then the timestamp, then write the file, then send any off-site
 ping, so a slow ping cannot age the timestamp. Write to a temporary file in the same directory
-whose name does not end in `.prom`, set mode 0644, then rename it. The collector runs as uid 65534
+whose name does not end in `.prom`, set mode 0644, then rename it. The collector runs as an unprivileged uid
 and never reads half a file. The agent user cannot create a file there, so the library rewrites in
 place the file that the host package creates for it. A run that the boot grace skips writes nothing.
 
