@@ -73,7 +73,7 @@ def alloy_config() -> str:
 
 
 def _drop_expressions(config: str) -> list[str]:
-    """Pull the access-log match stage's drop expressions out of the rendered Alloy config."""
+    """Pull the access-log match stages' drop expressions out of the rendered Alloy config."""
     matches = list(_MATCH_BLOCK.finditer(config))
     scoped = [
         m
@@ -81,10 +81,9 @@ def _drop_expressions(config: str) -> list[str]:
         if _SCOPED_CONTAINER in m["selector"] and "stage.drop" in m["body"]
     ]
     assert scoped, f"no stage.match block is scoped to container={_SCOPED_CONTAINER!r}"
-    assert len(scoped) == 1, "more than one drop stage claims the access-log sidecar"
 
-    drops = _DROP_EXPRESSION.findall(scoped[0]["body"])
-    assert drops, "the access-log match stage holds no drop"
+    drops = [d for m in scoped for d in _DROP_EXPRESSION.findall(m["body"])]
+    assert drops, "no access-log match stage holds a drop"
     # River string escapes: `\"` is a literal quote in the regex Alloy compiles.
     return [d.replace('\\"', '"') for d in drops]
 

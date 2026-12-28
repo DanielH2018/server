@@ -18,6 +18,10 @@ token to 18h. Headlamp's own `-session-ttl` (`headlamp_k8s_session_ttl`, 24h) is
 not cut the login short. The token grants only the read-only `view` binding, which bounds what a
 leaked one is worth.
 
+An expired login sends the browser straight to Authelia and then back to the page you asked for,
+because the Deployment passes `-oidc-auto-login`. Headlamp shows its own sign-in page after a logout
+or a rejected login. When Authelia or Cloudflare is down, you land on their error page.
+
 To change the length, edit `lifespans.custom.headlamp`. Every other client keeps the global
 lifespans. Authelia refuses to start on a client lifespan that `lifespans.custom` does not define, and
 `tests/k8s/edge/test_k8s_headlamp_oidc.py::test_every_lifespan_a_client_names_is_defined` holds

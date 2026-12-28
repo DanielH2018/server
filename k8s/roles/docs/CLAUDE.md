@@ -104,4 +104,5 @@ curl -s http://<clusterIP>:8080/ | grep -o "<title>[^<]*</title>"
 The pod template carries `netpol-baseline: enforced`, which
 `tests/k8s/edge/test_netpol_baseline_labels.py` requires of every pod with no exemption. Traefik
 is its only caller and the pod dials nothing at all — the site is built on the host, so the
-container never fetches, clones or resolves.
+container never fetches, clones or resolves. The `docs-egress` policy admits DNS alone
+(`tests/k8s/edge/test_app_egress.py::test_an_app_without_the_internet_has_no_address_rule`).

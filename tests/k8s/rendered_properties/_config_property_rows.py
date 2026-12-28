@@ -261,7 +261,31 @@ def _dag_processor_offence(role: str, env: dict) -> str | None:
     return f"{', '.join(short)} is under 600s or unset" if short else None
 
 
+def _homepage_env(role: str, tpl: str, doc: dict):
+    if role == "homepage" and doc.get("kind") == "Deployment":
+        (container,) = pod_spec(doc)["containers"]
+        yield "homepage", {e["name"]: e.get("value") for e in container["env"]}
+
+
+def _log_target_offence(role: str, env: dict) -> str | None:
+    target = env.get("LOG_TARGETS")
+    return None if target == "stdout" else f"LOG_TARGETS is {target!r}, not stdout"
+
+
 CONFIG_PROPERTIES = (
+    Property(
+        name="homepage-logs-to-stdout-alone",
+        reason=(
+            "Homepage's /app/config is a 64Mi memory volume. By default the app also writes "
+            "logs/homepage.log there, 10 MiB a file and up to 5 files."
+        ),
+        select=_homepage_env,
+        offence=_log_target_offence,
+        red=("homepage", {}),
+        green=("homepage", {"LOG_TARGETS": "stdout"}),
+        more_red=(("homepage", {"LOG_TARGETS": "both"}),),
+        must_find=frozenset({"homepage"}),
+    ),
     Property(
         name="alloy-emits-the-loki-labels-consumers-select-on",
         reason=(

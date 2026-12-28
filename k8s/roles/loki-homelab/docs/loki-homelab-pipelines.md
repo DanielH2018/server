@@ -19,9 +19,9 @@ redact:
 - PeaNUT's `AUTH_SECRET`. PeaNUT prints it at every start, whether it generated the secret or read it
   from the environment.
 - Credentials in query parameters in the `access-log-rotate` container's Traefik lines: `api_key` and
-  `apikey` in any letter case, `access_token`, `token` and `code`, plus the Subsonic `u`, `t`, `s`
-  and `p` under `/rest/` only, because `p=` is pagination elsewhere. The parameter name stays, so a
-  count by name still works.
+  `apikey` in any letter case, `access_token`, `token`, `code`, `jwt` and `authSig`, plus the
+  Subsonic `u`, `t`, `s` and `p` under `/rest/` only, because `p=` is pagination elsewhere. The
+  parameter name stays, so a count by name still works.
 
 `tests/k8s/alloy/_alloy_pods_pipeline.py` runs the rendered stages over a line, scoped as Alloy
 scopes them, and the `test_alloy_redacts_*` files under `tests/k8s/` check both what is redacted and
@@ -40,7 +40,10 @@ line shapes.
 
 ## Access-log drop
 
-The stages drop blackbox-exporter's `http_sso_302` probes of every SSO-gated name, which come from
+The stages drop Traefik's fast 200, 204 and 304 lines. Requests to Authelia's `/api/firstfactor` and
+`/api/secondfactor` endpoints are the exception and always ship, so a completed login is on record.
+
+The stages also drop blackbox-exporter's `http_sso_302` probes of every SSO-gated name, which come from
 the pod CIDR and are most of the 302s in a day. The drop counts as `traefik_pod_probe_302` in
 `loki_process_dropped_lines_total`. `tests/services/traefik/test_traefik_access_log_drop.py` holds
 both halves.
