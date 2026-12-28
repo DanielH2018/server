@@ -11,7 +11,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "Hours since the sports_dbt DAG last rebuilt the NFL marts and its check passed, read from the warehouse's meta.check_log. nfl_player_week loads at 11:00 UTC and nfl_pbp at 11:15 UTC every day, in season and out, and sports_dbt builds once both have loaded, so a healthy board reads under 24 hours by early afternoon UTC. It turns red at 27 hours: one day of cadence plus three hours for the loads and their retries. Red means every panel below shows the marts as they stood at the last good build. A DAG with no recorded pass reads red \"never built\".",
+      "description": "Hours since the sports_dbt DAG last rebuilt the NFL marts and its check passed, read from the warehouse's meta.check_log. nfl_player_week loads at 11:00 UTC and nfl_pbp at 11:15 UTC every day, in season and out, and sports_dbt builds once nfl_pbp has loaded, so a healthy board reads under 24 hours by early afternoon UTC. It turns red at 27 hours: one day of cadence plus three hours for the loads and their retries. Red means every panel below shows the marts as they stood at the last good build. A DAG with no recorded pass reads red \"never built\".",
       "fieldConfig": {
         "defaults": {
           "color": {

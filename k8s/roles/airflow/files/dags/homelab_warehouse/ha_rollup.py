@@ -3,8 +3,9 @@
 HA records a state when it changes, not on a clock, so each state holds from its
 `last_changed` until the next one. A day's mean is weighted by how long each value held, and
 the time a sensor spent `unavailable` or `unknown` replaces Prometheus' gap as the measure of
-missing data. A `total` sensor, such as a plug's cumulative kWh, also yields the day's
-increase.
+missing data. HA records nothing while it is off, so a stretch over `MAX_SILENCE_S` in which
+no sensor changed is missing time for every sensor. A `total` sensor, such as a plug's
+cumulative kWh, also yields the day's increase.
 
 The recorder keeps `HA_KEEP_DAYS` days, so a day older than that is skipped, and a DAG
 outage longer than that loses days for good.
@@ -84,6 +85,8 @@ KWH = (0.0, 1_000_000.0)
 
 # The most a day may spend `unavailable` or `unknown` before the sensor counts as out.
 MAX_UNAVAILABLE_S = 4 * 3600
+# While HA records, the sensors together never go this long without a change.
+MAX_SILENCE_S = 30 * 60
 
 AIRGRADIENT_OFFLINE = "binary_sensor.bedroom_airgradient_offline"
 FP300_OFFLINE = "binary_sensor.bedroom_fp300_offline"
@@ -193,17 +196,47 @@ def _number(state: str) -> float | None:
         return None
 
 
-def sensor_row(sensor: Sensor, day: date, states: Sequence[Mapping]) -> tuple | None:
+def quiet_stretches(
+    day: date, history: Sequence[Sequence[Mapping]]
+) -> list[tuple[datetime, datetime]]:
+    """Each stretch of `day` over `MAX_SILENCE_S` in which no entity in `history` changed.
+
+    00:00 and 24:00 bound the first and last stretch.
+    """
+    start = day_start(day)
+    end = start + timedelta(days=1)
+    changes = sorted(
+        min(max(datetime.fromisoformat(state["last_changed"]), start), end)
+        for states in history
+        for state in states
+    )
+    marks = [start, *changes, end]
+    return [
+        (since, until)
+        for since, until in zip(marks, marks[1:], strict=False)
+        if (until - since).total_seconds() > MAX_SILENCE_S
+    ]
+
+
+def sensor_row(
+    sensor: Sensor,
+    day: date,
+    states: Sequence[Mapping],
+    quiet: Sequence[tuple[datetime, datetime]] = (),
+) -> tuple | None:
     """The day's `sensor_daily` row for one entity's history; None when no state was a number.
 
     Args:
       sensor: The entity's declaration.
       day: The day `states` covers.
       states: HA's history for the entity, oldest first. The first state holds from 00:00.
+      quiet: The day's `quiet_stretches`. No state holds across one; that time counts as
+        unavailable.
     """
     start = day_start(day)
     end = start + timedelta(days=1)
     held = []
+    missing = timedelta()
     for index, state in enumerate(states):
         since = max(datetime.fromisoformat(state["last_changed"]), start)
         until = (
@@ -211,9 +244,13 @@ def sensor_row(sensor: Sensor, day: date, states: Sequence[Mapping]) -> tuple | 
             if index + 1 < len(states)
             else end
         )
-        held.append(
-            (_number(state["state"]), (min(until, end) - since).total_seconds())
+        until = min(until, end)
+        silent = sum(
+            (max(min(until, b) - max(since, a), timedelta()) for a, b in quiet),
+            timedelta(),
         )
+        missing += silent
+        held.append((_number(state["state"]), (until - since - silent).total_seconds()))
     numbers = [(value, seconds) for value, seconds in held if value is not None]
     if not numbers:
         return None
@@ -240,7 +277,10 @@ def sensor_row(sensor: Sensor, day: date, states: Sequence[Mapping]) -> tuple | 
         max(values),
         increase,
         len(states) - 1,
-        round(sum(seconds for value, seconds in held if value is None)),
+        round(
+            missing.total_seconds()
+            + sum(seconds for value, seconds in held if value is None)
+        ),
     )
 
 
@@ -249,9 +289,10 @@ def sensor_rows(
 ) -> list[tuple]:
     """One row per declared sensor that `history` holds a number for."""
     by_entity = {states[0]["entity_id"]: states for states in history if states}
+    quiet = quiet_stretches(day, history)
     rows = []
     for sensor in sensors:
-        row = sensor_row(sensor, day, by_entity.get(sensor.entity_id, []))
+        row = sensor_row(sensor, day, by_entity.get(sensor.entity_id, []), quiet)
         if row is not None:
             rows.append(row)
     return rows
