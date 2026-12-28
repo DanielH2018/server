@@ -74,7 +74,8 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
   (`k8s/roles/jellyfin/files/jellyfin_snapshot_cap.py:volume_name`) and patches only a differing
   cap, so a re-run writes nothing
   (`k8s/roles/jellyfin/tests/test_jellyfin_snapshot_cap.py::test_a_second_run_changes_nothing`).
-  Its Role grants `get` and `patch` on every Longhorn volume, the stated trade.
+  Its Role grants `get` and `patch` on every Longhorn volume, the stated trade, and
+  `k8s/roles/longhorn-reconcile/builder.py:admission_policy` keeps the patch off a volume's owners.
 - **Longhorn picks the number, not you.** It accepts `"0"` or a value no smaller than
   `Volume.Spec.Size` × 2, so the var stays derived: a hardcoded one goes illegal once the PVC
   passes half of it, and the webhook then refuses the patch on every deploy
