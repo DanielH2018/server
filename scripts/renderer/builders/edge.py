@@ -1,7 +1,6 @@
 """The Services, IngressRoutes and caller fences of a role."""
 
 from collections.abc import Mapping, Sequence
-from types import MappingProxyType
 from typing import Any
 
 from renderer.builders.role import Context, Manifest
@@ -153,27 +152,56 @@ def networkpolicy(
     }
 
 
-def internet_only_egress(
-    ctx: Context, name: str, to_apps: Mapping[str, int] = MappingProxyType({})
-) -> Manifest:
-    """An outbound policy: pods labelled `app: <name>` reach the public internet and DNS.
+def app_rule(app: str, port: int, namespace: str | None = None) -> Manifest:
+    """A rule for `egress`: the pods labelled `app: <app>`, on one TCP port.
 
-    The policy leaves out every private range, so the LAN, the nodes, the pods and the
-    Services are out of reach, except each app of `to_apps` on its TCP port. It is separate
+    Args:
+        app: The `app` label of the pods to reach.
+        port: The pod port, not the Service port.
+        namespace: The pods' namespace. None is the policy's own.
+    """
+    peer: Manifest = {"podSelector": {"matchLabels": {"app": app}}}
+    if namespace is not None:
+        # Both selectors in one peer, so they AND; two peers would OR.
+        peer = {
+            "namespaceSelector": {
+                "matchLabels": {"kubernetes.io/metadata.name": namespace}
+            },
+            **peer,
+        }
+    return {"to": [peer], "ports": [{"protocol": "TCP", "port": port}]}
+
+
+def egress(
+    ctx: Context, name: str, rules: Sequence[Manifest] = (), internet: bool = True
+) -> Manifest:
+    """An outbound policy: the only addresses pods labelled `app: <name>` can dial.
+
+    The pods reach DNS, each of `rules`, and the public internet while `internet` is on.
+    The internet rule leaves out every private range, so the LAN, the nodes, the pods and
+    the Services need a rule of their own. kube-router matches a packet after it has
+    translated a Service address, so a rule names pods and pod ports. The policy is separate
     from the pod's caller fence, because policies add up. kube-router starts to enforce it a
     few seconds after the pod starts (docs/adr/0009-networkpolicy-default-deny-ingress.md).
 
     Args:
         ctx: The role's render context.
         name: The `app` label of the pods, which also names the policy.
-        to_apps: The pod port of each in-namespace app the pods dial, by `app` label.
+        rules: The private targets, each an egress rule such as `app_rule` returns.
+        internet: Whether the pods reach public addresses, on every port.
     """
     dns = {
-        "namespaceSelector": {
-            "matchLabels": {"kubernetes.io/metadata.name": "kube-system"}
-        },
-        "podSelector": {"matchLabels": {"k8s-app": "kube-dns"}},
+        "to": [
+            {
+                "namespaceSelector": {
+                    "matchLabels": {"kubernetes.io/metadata.name": "kube-system"}
+                },
+                "podSelector": {"matchLabels": {"k8s-app": "kube-dns"}},
+            }
+        ],
+        "ports": [{"protocol": protocol, "port": 53} for protocol in ("UDP", "TCP")],
     }
+    public = {"to": [{"ipBlock": {"cidr": "0.0.0.0/0", "except": PRIVATE_RANGES}}]}
     return {
         "apiVersion": "networking.k8s.io/v1",
         "kind": "NetworkPolicy",
@@ -181,23 +209,7 @@ def internet_only_egress(
         "spec": {
             "podSelector": {"matchLabels": {"app": name}},
             "policyTypes": ["Egress"],
-            "egress": [
-                {
-                    "to": [dns],
-                    "ports": [
-                        {"protocol": protocol, "port": 53}
-                        for protocol in ("UDP", "TCP")
-                    ],
-                },
-                *(
-                    {
-                        "to": [{"podSelector": {"matchLabels": {"app": app}}}],
-                        "ports": [{"protocol": "TCP", "port": port}],
-                    }
-                    for app, port in to_apps.items()
-                ),
-                {"to": [{"ipBlock": {"cidr": "0.0.0.0/0", "except": PRIVATE_RANGES}}]},
-            ],
+            "egress": [dns, *rules, *([public] if internet else [])],
         },
     }
 
