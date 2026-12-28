@@ -16,6 +16,8 @@ way to a path or under it: the link is posted as a change, and the kept copies b
   renders for that user from the dotfiles repo's `main`;
 - Claude Code's own write: a settings.json whose changed top-level keys are all in
   `quiet_settings_keys`, the keys `/config` and `/model` write;
+- never explained: a present `.config/claude/settings.work.json` settings overlay, which the
+  dotfiles do not ship;
 - otherwise unexplained, and posted. The post names every such file before the first diff, and
   the journal gets one line for each. A value that looks like a credential is masked.
 
@@ -49,6 +51,8 @@ from host_lib import discord_post, write_check_textfile
 CHECK = "claude-guardrail-ack"
 _SKIP_PARTS = {"__pycache__", ".pytest_cache"}
 _SKIP_SUFFIXES = (".pyc",)
+# Judged before any render: the dotfiles do not ship it.
+_OVERLAY = "/.config/claude/settings.work.json"
 _SECRET_WORD = re.compile(
     r"(?i)token|secret|passw|api[_-]?key|authori[sz]ation|bearer|webhook|credential|cookie"
 )
@@ -416,6 +420,9 @@ def classify(
     change: Change, config: dict, tools: Boundaries, dotfiles: Callable[[], str]
 ) -> Change:
     """The change with its reason filled in when something explains it."""
+    if change.new is not None and change.path.endswith(_OVERLAY):
+        note = "a settings overlay, which the dotfiles do not ship"
+        return Change(change.path, change.old, change.new, note=note)
     digest = hashlib.md5(change.new or b"").hexdigest()
     owner = tools.owner(change.path) if change.new is not None else None
     if owner is not None and owner.md5 == digest:

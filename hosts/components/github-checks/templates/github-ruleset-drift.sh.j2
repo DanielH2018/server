@@ -3,7 +3,9 @@
 # each pinned to the GitHub Actions app, does the branch-protection ruleset still exclude Renovate's branches, and does the fence still
 # keep the agent's account to its own branches? Three arms, one verdict. Ahead of all three, the repo
 # must be public: on the free plan GitHub enforces no ruleset on a private repo.
-# After them it reads the fork approval policy (ADR-0054).
+# After them it reads the fork approval policy (ADR-0054), and last each repo's settings:
+# collaborators per role, deploy key titles, webhook count, Actions policy, default workflow token
+# permission and Actions secret names.
 #
 # Usage: github-ruleset-drift [-h|--help]
 # Takes no arguments and changes nothing on GitHub. systemd timer
@@ -371,7 +373,7 @@ check_public "{{ repo }}"
 check_restriction "{{ rs.repo }}" {{ rs.id }} {{ rs.target }} "$(printf '%s\n' {% for ref in rs.include | sort %}'{{ ref }}' {% endfor %}| sort)" "$(printf '%s\n' {{ rs.rules | sort | join(' ') }} | sort)"
 {% endfor %}
 
-# Last: only these need an admin token, so an anonymous run judges everything else first.
+# These and every read below need an admin token, so an anonymous run judges everything above first.
 check_bypass {{ github_ruleset_id }} "$BODY" "$EXPECTED_CI_BYPASS"
 check_bypass {{ github_fence_ruleset_id }} "$FENCE_BODY" "$EXPECTED_FENCE_BYPASS"
 {% for rs in github_update_restriction_rulesets %}
@@ -398,5 +400,35 @@ if [ "$FORK_APPROVAL" != "{{ github_fork_approval_policy }}" ]; then
   exit 1
 fi
 
-push up "repo public; ruleset {{ github_ruleset_id }} active on {{ github_ruleset_include | join(', ') }}, ${LIVE_COUNT} required contexts, matches the declared set, each pinned to app {{ github_actions_app_id }};ruleset {{ github_branch_ruleset_id }} excludes {{ github_branch_ruleset_renovate_exclude }}; ruleset {{ github_ruleset_id }} requires a PR with {{ github_ruleset_required_approvals }} approving reviews; ruleset {{ github_fence_ruleset_id }} restricts every branch except {{ github_fence_ruleset_exclude | join(', ') }}; {% for rs in github_update_restriction_rulesets %}ruleset {{ rs.id }} restricts {{ rs.include | join(', ') }} on {{ rs.repo }}; {% endfor %}all bypass lists as declared; fork pull requests wait for approval ({{ github_fork_approval_policy }})"
+# check_setting REPO PATH FILTER EXPECTED — FILTER turns the answer to repos/REPO/PATH into one
+# line per value, and yields nothing for an answer of the wrong shape. EXPECTED is sorted, one per
+# line, and case_sensitive matches the C locale's order. `input` makes an empty body fail too.
+check_setting() {
+  local repo=$1 path=$2 filter=$3 expected=$4 body live added removed
+  if ! body=$(curl -s --max-time 20 -K <(printf '%s\n' "$AUTH_CONFIG") \
+    -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${repo}/${path}"); then
+    push_reachout "failed to fetch ${path} of ${repo} — UNVERIFIED"
+    exit 1
+  fi
+  if ! live=$(printf '%s' "$body" | jq -ern "input | $filter" 2>/dev/null | sort); then
+    push down "${repo} gave no readable ${path} ($(printf '%s' "$body" | jq -r '.message // "no message"' 2>/dev/null)) — GitHub shows it only to an admin token, so check gh auth status for {{ sys_user }}; UNVERIFIED"
+    exit 1
+  fi
+  if [ "$live" != "$expected" ]; then
+    added=$(comm -23 <(printf '%s\n' "$live") <(printf '%s\n' "$expected") | grep . | tr '\n' ' ')
+    removed=$(comm -13 <(printf '%s\n' "$live") <(printf '%s\n' "$expected") | grep . | tr '\n' ' ')
+    push down "${repo} ${path} DRIFTED — live-only:[${added}] declared-only:[${removed}] — undo it on GitHub, or reconcile github_repo_settings if the change was deliberate"
+    exit 1
+  fi
+}
+{% for s in github_repo_settings %}
+check_setting "{{ s.repo }}" collaborators 'arrays | group_by(.role_name) | map("\(.[0].role_name)=\(length)") | join("\n")' '{{ s.collaborators | sort(case_sensitive=true) | join("\n") }}'
+check_setting "{{ s.repo }}" keys 'arrays | map(.title | select(. != "") // "(untitled)") | join("\n")' '{{ s.deploy_key_titles | sort(case_sensitive=true) | join("\n") }}'
+check_setting "{{ s.repo }}" hooks 'arrays | "webhooks=\(length)"' "webhooks={{ s.webhooks }}"
+check_setting "{{ s.repo }}" actions/permissions '"allowed_actions=\(.allowed_actions | strings)\nsha_pinning_required=\(.sha_pinning_required | booleans)"' "$(printf '%s\n' 'allowed_actions={{ s.allowed_actions }}' 'sha_pinning_required={{ s.sha_pinning_required | string | lower }}' | sort)"
+check_setting "{{ s.repo }}" actions/permissions/workflow '"default_workflow_permissions=\(.default_workflow_permissions | strings)"' "default_workflow_permissions={{ s.default_workflow_permissions }}"
+check_setting "{{ s.repo }}" actions/secrets '.secrets | arrays | map(.name) | join("\n")' '{{ s.actions_secrets | sort(case_sensitive=true) | join("\n") }}'
+{% endfor %}
+
+push up "repo public; ruleset {{ github_ruleset_id }} active on {{ github_ruleset_include | join(', ') }}, ${LIVE_COUNT} required contexts, matches the declared set, each pinned to app {{ github_actions_app_id }};ruleset {{ github_branch_ruleset_id }} excludes {{ github_branch_ruleset_renovate_exclude }}; ruleset {{ github_ruleset_id }} requires a PR with {{ github_ruleset_required_approvals }} approving reviews; ruleset {{ github_fence_ruleset_id }} restricts every branch except {{ github_fence_ruleset_exclude | join(', ') }}; {% for rs in github_update_restriction_rulesets %}ruleset {{ rs.id }} restricts {{ rs.include | join(', ') }} on {{ rs.repo }}; {% endfor %}all bypass lists as declared; fork pull requests wait for approval ({{ github_fork_approval_policy }}); repository settings as declared on {{ github_repo_settings | map(attribute='repo') | join(', ') }}"
 exit 0

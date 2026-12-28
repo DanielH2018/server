@@ -52,7 +52,7 @@ zot_k8s_keep_versions: 4
 # Longer than any gap between tagger runs, so a digest synced just before a run is never
 # removed before that run tags it.
 zot_k8s_retention_delay: 24h
-zot_k8s_gc_interval: 1h
+zot_k8s_gc_interval: 12h
 
 # The keep-set tagger CronJob (files/zot_tagger.py). It reads the cluster, so it must not fire
 # inside daniel-box's k3s restart window (`k3s_restart_window`); `*/5` would fire inside it.

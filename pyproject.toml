@@ -639,7 +639,7 @@ extraPaths = [
 
 # The image puts the DAG folder on PYTHONPATH, so a plugin imports `homelab_warehouse` from it.
 [[tool.pyright.executionEnvironments]]
-root = "k8s/roles/airflow/files/plugins"
+root = "k8s/roles/airflow/files/airflow_plugins"
 extraPaths = ["k8s/roles/airflow/files/dags", "k8s/roles/airflow/tests/stubs"]
 reportMissingModuleSource = "none"
 

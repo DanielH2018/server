@@ -354,7 +354,7 @@ update_all_sources() {
         for source in "$ROOT"/etc/apt/sources.list.d/*; do
             [ -e "$source" ] || continue
             case "${source##*/}" in
-                *github-cli*) ;;
+                *github-cli* | *google-chrome*) ;;
                 *) cp "$source" "$update_dir/" ;;
             esac
         done

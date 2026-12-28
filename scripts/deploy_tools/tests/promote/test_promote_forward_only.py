@@ -195,6 +195,12 @@ def test_a_gate_status_other_than_success_holds(world, monkeypatch, capsys, stat
     _assert_held(world, _decide(world, monkeypatch, capsys), f"{GATES}={state}")
 
 
+def test_a_gate_status_another_login_posted_holds(world, monkeypatch, capsys):
+    _gated(world, _published_bump(world), timedelta(hours=1))
+    world.transport.status_authors[GATES] = "someone-else"
+    _assert_held(world, _decide(world, monkeypatch, capsys), f"no {GATES} status")
+
+
 def test_two_gated_bumps_of_one_pin_in_prod_to_t_hold(world, monkeypatch, capsys):
     _settled_at(world, _base(world))
     first = world.commit_files("bump 1", {PINS: _pins(longhorn="v1.13.0")})

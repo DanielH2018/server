@@ -9,14 +9,29 @@ MEILI_PORT = 7700
 ROLLOUT_TIMEOUT = "1200s"
 
 # Needs unsafe-inline and unsafe-eval, so it blocks external loads, not inline injection.
-CONTENT_SECURITY_POLICY = (
-    "default-src 'self'; base-uri 'self'; object-src 'none'; "
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; "
-    "img-src 'self' data: blob: https:; font-src 'self' data:; "
-    "connect-src 'self'; media-src 'self' data: blob:; frame-src 'self' blob:; "
-    "worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'self'; "
-    "form-action 'self'"
-)
+PAGE_POLICY = {
+    "default-src": "'self'",
+    "base-uri": "'self'",
+    "object-src": "'none'",
+    "script-src": "'self' 'unsafe-inline' 'unsafe-eval'",
+    "style-src": "'self' 'unsafe-inline'",
+    "img-src": "'self' data: blob: https:",
+    "font-src": "'self' data:",
+    "connect-src": "'self'",
+    "media-src": "'self' data: blob:",
+    "frame-src": "'self' blob:",
+    "worker-src": "'self' blob:",
+    "manifest-src": "'self'",
+    "frame-ancestors": "'self'",
+    "form-action": "'self'",
+}
+# A stored file is a document to look at, so it runs no script. The policy sets no `sandbox`,
+# which upstream issues tie to blank PDF and video views.
+ASSET_POLICY = PAGE_POLICY | {
+    "script-src": "'none'",
+    "connect-src": "'none'",
+    "form-action": "'none'",
+}
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
@@ -36,10 +51,14 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             edge.monitoring_route(
                 ctx,
                 "/api/v1/users/me/stats",
-                extra_client_cidrs=[ctx["k3s_pod_cidr"]],
+                client_cidrs=[ctx["k3s_pod_cidr"]],
             ),
+            assets_route(ctx),
         ],
-        "middleware.yaml": [csp_middleware(ctx)],
+        "middleware.yaml": [
+            csp_middleware(ctx, "csp-karakeep", PAGE_POLICY),
+            csp_middleware(ctx, "csp-karakeep-assets", ASSET_POLICY),
+        ],
         # Each fence ships with this role, because the app's `wait-for-deps` init container
         # retries both backends in an unbounded loop and never leaves Init without them.
         #
@@ -49,13 +68,16 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "networkpolicy-chrome.yaml": [
             fence(ctx, "karakeep-chrome"),
             # It opens whatever page a bookmark names.
-            edge.internet_only_egress(ctx, "karakeep-chrome"),
+            edge.egress(ctx, "karakeep-chrome"),
         ],
         "networkpolicy-egress.yaml": [
-            edge.internet_only_egress(
+            edge.egress(
                 ctx,
                 "karakeep",
-                {"karakeep-chrome": CHROME_PORT, "karakeep-meilisearch": MEILI_PORT},
+                [
+                    edge.app_rule("karakeep-chrome", CHROME_PORT),
+                    edge.app_rule("karakeep-meilisearch", MEILI_PORT),
+                ],
             )
         ],
         "networkpolicy-meilisearch.yaml": [fence(ctx, "karakeep-meilisearch")],
@@ -107,18 +129,48 @@ def configmaps(ctx: Context) -> list[Manifest]:
     ]
 
 
-def csp_middleware(ctx: Context) -> Manifest:
+def assets_route(ctx: Context) -> Manifest:
+    """The `.local.` route to the stored files, which gives them `ASSET_POLICY`.
+
+    It differs from the app's `.local.` route in that policy alone. Its priority beats that
+    route's, which is the length of its rule.
+    """
+    entry = ctx["container_item"]
+    host = f"{entry['hostname']}.local.{ctx['domain']}"
+    return {
+        "apiVersion": "traefik.io/v1alpha1",
+        "kind": "IngressRoute",
+        "metadata": {"name": "karakeep-assets", "namespace": ctx["k8s_namespace"]},
+        "spec": {
+            "entryPoints": ["https"],
+            "routes": [
+                {
+                    "kind": "Rule",
+                    "match": f"Host(`{host}`) && PathPrefix(`/api/assets`)",
+                    "priority": 100,
+                    "middlewares": [
+                        {"name": "rate-limit"},
+                        {"name": "authelia"},
+                        {"name": "csp-karakeep-assets"},
+                    ],
+                    "services": [{"name": "karakeep", "port": entry["port"]}],
+                }
+            ],
+            "tls": edge.route_tls(ctx, "modern"),
+        },
+    }
+
+
+def csp_middleware(ctx: Context, name: str, policy: dict[str, str]) -> Manifest:
+    """A Middleware that sets `policy` as the response's Content-Security-Policy."""
+    header = "; ".join(f"{directive} {value}" for directive, value in policy.items())
     return {
         "apiVersion": "traefik.io/v1alpha1",
         "kind": "Middleware",
         # Per-role because Traefik's allowCrossNamespace is off.
-        "metadata": {"name": "csp-karakeep", "namespace": ctx["k8s_namespace"]},
+        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
         "spec": {
-            "headers": {
-                "customResponseHeaders": {
-                    "Content-Security-Policy": CONTENT_SECURITY_POLICY
-                }
-            }
+            "headers": {"customResponseHeaders": {"Content-Security-Policy": header}}
         },
     }
 

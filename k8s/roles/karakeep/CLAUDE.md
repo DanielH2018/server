@@ -38,6 +38,12 @@ loop to auto-tag bookmarks
   the app password alone in front of next-auth's login on the internet.
 - **The `.local` monitoring route bypasses only `/api/v1/users/me/stats`**, the one path
   homepage's widget reads.
+- **On the `.local` name, `/api/assets` has a route of its own**
+  (`k8s/roles/karakeep/builder.py:assets_route`). It keeps the rate limit and Authelia, and it
+  sends stored files a Content-Security-Policy with no script. That policy leaves out `sandbox`,
+  which upstream issues tie to blank PDF and video views. ENFORCED by the
+  `karakeep-stored-files-get-a-policy-with-no-script` row of
+  `tests/k8s/rendered_properties/_edge_property_rows.py`.
 
 ## No screenshots; the nightly pruner deletes while `karakeep_k8s_pruner_apply` is true
 
@@ -128,13 +134,13 @@ holds both rules to the CronJob's rendered name, schedule and deadline.
 
 - **chrome opens public pages only.** The `karakeep-chrome-egress` policy leaves out every
   private range, so a bookmark of a LAN page has no snapshot
-  (`tests/k8s/edge/test_internet_only_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
+  (`tests/k8s/edge/test_app_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
 - **The app reaches the internet, DNS, `karakeep-chrome` and `karakeep-meilisearch`, and no other
   private address**, through the `karakeep-egress` policy
-  (`tests/k8s/edge/test_internet_only_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).
+  (`tests/k8s/edge/test_app_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).
   The app itself also refuses a private address for a page, a feed or a webhook. A LAN target
-  therefore needs both `CRAWLER_ALLOWED_INTERNAL_HOSTNAMES` and an entry in the policy's `to_apps`
-  (`scripts/renderer/builders/edge.py:internet_only_egress`).
+  therefore needs both `CRAWLER_ALLOWED_INTERNAL_HOSTNAMES` and a rule in the policy
+  (`scripts/renderer/builders/edge.py:egress`).
 - Reverting `karakeep-data` alone desyncs the search index until a manual reindex.
 - **Every path headless chromium writes needs its own emptyDir**, because `karakeep-chrome`
   runs on a read-only root. Add a path to `WRITABLE_PATHS` in

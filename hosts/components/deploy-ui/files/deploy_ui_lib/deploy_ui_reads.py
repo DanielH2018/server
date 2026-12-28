@@ -346,11 +346,15 @@ def landing_index(
 
     `seen` holds the logs of landings the in-flight panel listed, which can live anywhere a
     session pointed `--log-dir` or `$CLAUDE_JOB_DIR`. Only a name in this index is ever read.
+    A directory that is a symlink, or that another user owns, is skipped, as
+    `land_lib/detach.py:default_log_dir` refuses it.
     """
     found: list[Path] = list(seen)
     for d in dirs:
         try:
-            found.extend(d.iterdir())
+            st = d.lstat()
+            if stat.S_ISDIR(st.st_mode) and st.st_uid == os.geteuid():
+                found.extend(d.iterdir())
         except OSError:
             continue
     return {p.name: p for p in found if landing_log(p, window_s, now)}

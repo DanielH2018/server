@@ -102,7 +102,7 @@ image_builder_builds:
       "{{ role_file('files/dags/warehouse_freshness.py') }}": warehouse_freshness.py
       "{{ role_file('files/dags/homelab_warehouse/freshness.py') }}": freshness.py
       "{{ role_file('files/dags/homelab_warehouse/log_link.py') }}": log_link.py
-      "{{ role_file('files/plugins/loki_log_link.py') }}": loki_log_link.py
+      "{{ role_file('files/airflow_plugins/loki_log_link.py') }}": loki_log_link.py
       "{{ role_file('files/dags/.airflowignore') }}": airflowignore
       "{{ role_file('files/check_dags.py') }}": check_dags.py
       "{{ role_file('files/dbt/dbt_project.yml') }}": dbt_project.yml

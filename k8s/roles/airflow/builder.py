@@ -106,7 +106,7 @@ def _env(ctx: Context, platform: bool) -> list[Manifest]:
             "AIRFLOW__KUBERNETES_EXECUTOR__POD_TEMPLATE_FILE": f"{TEMPLATE_DIR}/pod-template.yaml",
             # The provider's default False keeps crashed pods. Their logs are in Loki.
             "AIRFLOW__KUBERNETES_EXECUTOR__DELETE_WORKER_PODS_ON_FAILURE": "True",
-            # The task page's log link reads both (`files/plugins/loki_log_link.py`).
+            # The task page's log link reads both (`files/airflow_plugins/loki_log_link.py`).
             "GRAFANA_URL": _grafana_url(ctx),
             "GRAFANA_LOKI_UID": ctx["k8s_loki_homelab_uid"],
         }

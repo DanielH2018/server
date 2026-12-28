@@ -202,7 +202,7 @@ the catalogue of what each DAG loads.
 
 - **A task instance's page has a `Logs in Grafana` button.** It opens that attempt's pod in
   Explore, around the time the attempt ran. The api-server builds the link when the page loads
-  (`k8s/roles/airflow/files/plugins/loki_log_link.py`), from the attempt's `hostname` in the
+  (`k8s/roles/airflow/files/airflow_plugins/loki_log_link.py`), from the attempt's `hostname` in the
   metadata database. An attempt that no pod ran has no link.
 
 - **To find one task attempt's log without the UI**, query the `loki-homelab` datasource. A
@@ -227,7 +227,7 @@ the catalogue of what each DAG loads.
   after the new value deploys. Nothing else changes the stored hash.
 
 - **`airflow_ha_token` is a Home Assistant long-lived access token.** To rotate it, the
-  operator makes a new one in HA's UI under their profile's Security tab, takes the steps of
+  operator makes a new one in HA's UI as the user `readers`, under Profile → Security, takes the steps of
   `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, and deletes the old
   token in HA once the new one deploys.
 
