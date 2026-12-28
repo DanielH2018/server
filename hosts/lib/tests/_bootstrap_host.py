@@ -2,7 +2,7 @@
 
 The script runs under stub `hostname`, `apt-get`, `dpkg`, `dpkg-deb`, `dpkg-query`, `systemctl`,
 `systemd-sysusers`, `systemd-tmpfiles`, `fallocate`, `mkswap`, `swapon`, `id`, `getent`,
-`groupadd`, `usermod`, `snap`, `rkhunter`, `aideinit` and `curl`, and the real `gpg`,
+`groupadd`, `usermod`, `rkhunter`, `aideinit` and `curl`, and the real `gpg`,
 `age-keygen`, `git`, `tar` and coreutils. Its pins name production digests, so `pin` rewrites a
 digest in the scratch COPY of the script to the fixture's own. A case that wants the production pin to refuse leaves it alone.
 """
@@ -196,10 +196,7 @@ class FakeHost:
         self._stub("groupadd", f'echo "groupadd $*" >> {self.log}')
         self._stub("usermod", f'echo "usermod $*" >> {self.log}')
         self._stub("dig", "echo 192.0.2.1")
-        self._stub(
-            "snap",
-            f'if [ "$1" = list ]; then exit 1; else echo "snap $*" >> {self.log}; fi',
-        )
+        self._stub("update-grub", f'echo "update-grub" >> {self.log}')
         self._stub("rkhunter", f'echo "rkhunter $*" >> {self.log}')
         self._stub("aideinit", f'echo "aideinit $*" >> {self.log}')
         self._stub(

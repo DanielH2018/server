@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/secrets.py
-generated_at: 2026-12-28 22:01 UTC
-generated_sha: 2ec9c428f
+generated_at: 2026-12-28 22:06 UTC
+generated_sha: a773a152a
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: 2ec9c428f
 
 # Secrets
 
-122 secret(s) in the rotation registry (`secrets/secret_rotation.yml`).
+121 secret(s) in the rotation registry (`secrets/secret_rotation.yml`).
 
 !!! note "Names and dates only"
     This page is generated from the plaintext rotation registry. No secret VALUE is read here, and the generator never opens the encrypted store or invokes the decryption tool — a test enforces that.
@@ -59,7 +59,6 @@ needs a human to mint the new value in the app, then `secret.py set` it.
 | `healthchecks_api_read_only_key` | 2026-09-09 | 2027-09-07 | 253 |
 | `healthchecks_ping_key` | 2026-08-31 | 2027-08-20 | 235 |
 | `homelab_mcp_token` | 2026-07-18 | 2027-06-26 | 180 |
-| `jellyfin_api_key` | 2026-09-10 | 2027-08-15 | 230 |
 | `karakeep_homepage_api_key` | 2026-05-27 | 2027-04-29 | 122 |
 | `karakeep_nextauth_secret` | 2026-03-28 | 2027-03-13 | 75 |
 | `karakeep_python_api_key` | 2026-05-22 | 2027-04-25 | 118 |

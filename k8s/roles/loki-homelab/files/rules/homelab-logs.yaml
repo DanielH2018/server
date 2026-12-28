@@ -31,8 +31,8 @@ groups:
             so the Alloy file-tail pipeline on that host is down. Read the log of the alloy pod on
             {{ $labels.machine }} in the homelab namespace.
       # Each of these logs can stop while the host's syslog still ships, which keeps
-      # LokiHostLogsSilent quiet. KubernetesPodSessionOpened and KubernetesRbacChangedOutsideFlux
-      # read the audit log alone, so its silence blinds both.
+      # LokiHostLogsSilent quiet. Each rule on a login or a permission reads one of them alone, so
+      # its silence blinds that rule.
       - alert: LokiSecurityLogSilent
         expr: >-
           absent_over_time({job="k8s-audit", machine="daniel-box"}[1h])
@@ -40,6 +40,10 @@ groups:
           absent_over_time({job="authlog", machine="daniel-box"}[3h])
           or
           absent_over_time({job="authlog", machine="daniel-server"}[3h])
+          or
+          absent_over_time({job="audit", machine="daniel-box"}[3h])
+          or
+          absent_over_time({job="audit", machine="daniel-server"}[3h])
         labels:
           severity: warning
           service: loki-homelab
@@ -47,7 +51,7 @@ groups:
           summary: 'loki-homelab: the {{ $labels.job }} log has stopped arriving.'
           description: >-
             {{ $labels.machine }} ships no {{ $labels.job }} line, a log that is never quiet. While
-            k8s-audit is silent, no alert reports a pod session or an RBAC change. Read the alloy
+            it is silent, no alert reports a login or a change of permissions from it. Read the alloy
             pod's log on that host, then check that the host still writes the file.
       - alert: LokiPodLogsSilent
         expr: absent_over_time({job="k8s"}[30m])
@@ -308,6 +312,67 @@ groups:
             or once after a k3s upgrade that adds an object. Read the audit stream for the user and
             the object when nobody did either.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#kubernetesrbacchangedoutsideflux
+      # The audit policy drops the kubelets' own Secret reads, so no node is in the first arm's list.
+      # DECIDED: a `list` by Traefik or the MetalLB speaker pages. Each only watches, over the 7 days
+      # to 2026-12-28, which held a k3s upgrade.
+      - alert: KubernetesCredentialTaken
+        expr: >-
+          sum(count_over_time({job="k8s-audit"} |~ `"objectRef":\{"resource":"secrets"` |~ `"verb":"(get|list|watch)"` |~ `"code":2[0-9][0-9]\b` !~ `"user":\{"username":"system:(k3s-supervisor|kube-controller-manager|serviceaccount:(flux-system:(kustomize|notification)-controller|kube-system:(generic-garbage-collector|helm-gateway-api-crd)|longhorn-system:longhorn-service-account|metallb-system:controller|system-upgrade:system-upgrade))"` !~ `"verb":"watch","user":\{"username":"system:serviceaccount:(homelab:traefik-ingress-controller|metallb-system:speaker)"` [15m])) > 0
+          or
+          sum(count_over_time({job="k8s-audit"} |~ `"objectRef":\{"resource":"(serviceaccounts|certificatesigningrequests)"[^}]*"subresource":"(token|approval)"` |~ `"code":2[0-9][0-9]\b` !~ `"user":\{"username":"system:(kube-controller-manager|node:daniel-(box|server|pi5))"` [15m])) > 0
+        labels:
+          severity: critical
+          service: k3s
+        annotations:
+          summary: 'k3s: an unlisted account read a Secret or made a login token.'
+          description: >-
+            The API server answered {{ $value }} such requests in 15 minutes. Expect this alert after
+            a hand-run kubectl get secret, or after a change that lets another app read Secrets. Read
+            the audit stream for the user when neither happened.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#kubernetescredentialtaken
+      # Any method counts, so a password login pages too. The anchor on sshd's own line keeps out a
+      # sudo line that quotes the text.
+      - alert: HostLoginWithUnknownKey
+        expr: >-
+          sum by (machine) (count_over_time({job="authlog"} |~ ` sshd[a-z-]*\[[0-9]+\]: Accepted ` !~ `SHA256:(4Gn9C/FiFrMkyXRLdvRBNjxBlYw22ioZviagbDmWLzM|83yaHaZIJhiJYZgZS1lU4Rk0dMc\+3uYzEFbBFI/GbPg|BQoPyIcQplu61yyN0/TufambS5agYMR9UQuKJg6VQtk|cDMo/8UD9tIrQBq05HxlDsmbn6Cy2xmkNOruE64pemE|k7hwOiGocmUSLUiYXVOXSvybIPEL0Zv66beYZdakDlI|sdikXtVOtAXZsAEx3jT1hjKuL1qpo/Wu\+tpfNhrbgVE|vVENDN7EKQDAT7pqDtHbJ4tCKpHpm3EFXFchYkkN0RA|YBl5k1TnuMOdwi0wwBeCoxroRXK/qlrnDyJFeN8Oa84)` [15m])) > 0
+        labels:
+          severity: critical
+          service: '{{ $labels.machine }}'
+        annotations:
+          summary: '{{ $labels.machine }}: someone logged in over ssh with an unlisted key.'
+          description: >-
+            sshd on {{ $labels.machine }} accepted {{ $value }} logins in 15 minutes whose key is not
+            in this rule's list. Expect this alert at the first login from a new device. Otherwise
+            read the authlog stream for the user, the address and the fingerprint.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostloginwithunknownkey
+      # dpkg writes these files for every package, homelab's own included.
+      - alert: HostAccessRulesChanged
+        expr: >-
+          sum by (machine) (count_over_time({job="audit"} |= `type=SYSCALL` |~ `key="(actions|sshd)"` != `exe="/usr/bin/dpkg"` [15m])) > 0
+        labels:
+          severity: critical
+          service: '{{ $labels.machine }}'
+        annotations:
+          summary: '{{ $labels.machine }}: the sudo or ssh rules changed outside a package.'
+          description: >-
+            Something other than dpkg wrote a sudoers or sshd_config file, or changed its owner or
+            mode, on {{ $labels.machine }}. Expect this alert after an edit by hand. Read the audit
+            stream for the program and the user when nobody made one.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostaccessruleschanged
+      # Authelia logs nothing when a person answers the page. vault-mcp's client is the one whose
+      # sign-in shows it; the other clients take consent as given.
+      - alert: NotesAccessAnswered
+        expr: >-
+          sum(count_over_time({job="k8s", container="access-log-rotate"} |= `"RequestPath":"/api/oidc/consent` |= `"RequestMethod":"POST"` |~ `"DownstreamStatus":2[0-9][0-9]\b` [15m])) > 0
+        labels:
+          severity: critical
+          service: vault-mcp
+        annotations:
+          summary: 'vault-mcp: someone answered the page that gives an app your notes.'
+          description: >-
+            Expect this alert when you connect or reconnect the notes connector. When you did not,
+            sign in to Authelia, read its log for the login, and rotate your password.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#notesaccessanswered
       # Authelia writes this line for each refused one-time code and security key. The match opens
       # at the `msg` field, so a user name typed at the password step, which the JSON encoder
       # escapes, cannot forge it.
@@ -355,6 +420,22 @@ groups:
             and absent_over_time({job="authlog", machine="daniel-server"}[3h] offset 24h)
             and absent_over_time({job="authlog", machine="daniel-server"}[3h] offset 36h)
             and absent_over_time({job="authlog", machine="daniel-server"}[3h] offset 48h)
+          )
+          or
+          (
+            absent_over_time({job="audit", machine="daniel-box"}[3h])
+            and absent_over_time({job="audit", machine="daniel-box"}[3h] offset 12h)
+            and absent_over_time({job="audit", machine="daniel-box"}[3h] offset 24h)
+            and absent_over_time({job="audit", machine="daniel-box"}[3h] offset 36h)
+            and absent_over_time({job="audit", machine="daniel-box"}[3h] offset 48h)
+          )
+          or
+          (
+            absent_over_time({job="audit", machine="daniel-server"}[3h])
+            and absent_over_time({job="audit", machine="daniel-server"}[3h] offset 12h)
+            and absent_over_time({job="audit", machine="daniel-server"}[3h] offset 24h)
+            and absent_over_time({job="audit", machine="daniel-server"}[3h] offset 36h)
+            and absent_over_time({job="audit", machine="daniel-server"}[3h] offset 48h)
           )
         labels:
           severity: critical

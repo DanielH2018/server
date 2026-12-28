@@ -40,6 +40,15 @@ the resends are failing too.
 - Look in Karma for an alert group that changes on every evaluation and so sends on every
   `group_interval`.
 
+### `LongMuteLineRefused`
+
+The bridge posts one line to Discord when a mute has been active for 23 of the last 24 hours. It
+posts to the webhook itself, because a mute can cover any alert. This fires when Discord refuses
+that line.
+
+- Open Karma and read the mute: who made it, what it matches and when it ends.
+- Read the reason in the bridge's DOWN line. `DiscordWebhookDown` covers a dead webhook.
+
 ### `WarningUnresolved`
 
 A warning has fired for 48 hours, so it pages as a critical. The `escalated_from` label names
@@ -588,9 +597,9 @@ alert fires once per failed unit. For an Ubuntu timer job, or a unit that carrie
 
 ### `TextfileCollectorError`
 
-A shadow warning. node_exporter's textfile collector on the host has failed for 10 minutes, so
-a file in `/var/lib/node-exporter-textfile` is malformed or unreadable, and every series in it
-is gone.
+node_exporter's textfile collector on the host has failed for 10 minutes, so a file in
+`/var/lib/node-exporter-textfile` is malformed or unreadable, and series are gone. An alert that
+reads one of them stays quiet until the file is repaired.
 
 - The summary lists the files seen in the last 7 days and missing now. A rejected file drops
   out of `node_textfile_mtime_seconds`, but so does a file a retired check stopped writing.
@@ -973,6 +982,50 @@ by name. A k3s upgrade that adds another object of its own raises this alert onc
   in `loki-homelab` for the user, the verb and the object. An `impersonatedUser` field names the
   identity a request borrowed.
 - Flux puts back an object it owns at its next reconcile. Delete one it does not own by hand.
+
+### `KubernetesCredentialTaken`
+
+An account outside the rule's list read a Secret, or an account other than a node or the controller
+manager made a ServiceAccount token or approved a certificate. The usual cause is a hand-run
+`kubectl get secret` with the admin kubeconfig.
+
+- Read `{job="k8s-audit"} |~ "\"resource\":\"(secrets|serviceaccounts|certificatesigningrequests)\""`
+  in `loki-homelab`. `user.username` names who asked, and `objectRef` names what.
+- An app that a change lets read Secrets belongs in the rule's list. `test_security_log_rules.py`
+  fails until a role's reader is there. A chart that k3s installs runs under a `helm-…` account of
+  its own and raises this alert once.
+- For a read that nobody can explain, rotate that Secret's value and the account's token.
+
+### `HostLoginWithUnknownKey`
+
+sshd accepted a login whose key is not in the rule's list, or one without a key. The usual cause is
+a new device.
+
+- Read `{job="authlog"} |= "Accepted "` in `loki-homelab` for the user, the address and the
+  fingerprint.
+- To add a device, put its fingerprint in the rule before its first login. `ssh-keygen -lf <file>`
+  prints it. Keep the device's name out of the repository.
+- For a login that nobody can explain, remove the key's line from that user's `authorized_keys`,
+  then read what the session did.
+
+### `HostAccessRulesChanged`
+
+A program other than `dpkg` wrote a sudoers file or an sshd configuration file, or changed its owner
+or mode. The usual cause is an edit by hand.
+
+- Read `{job="audit"} |~ "key=\"(actions|sshd)\""` in `loki-homelab`. `exe` names the program,
+  and `AUID` names the user who logged in.
+- The rule does not count the account files, which `usermod` writes in ordinary use. The weekly AIDE
+  run judges those.
+
+### `NotesAccessAnswered`
+
+Someone answered Authelia's consent page. Only the notes connector's sign-in shows it, so an app has
+just asked for the vault. A refusal counts too.
+
+- Expect it when you connect or reconnect the notes connector.
+- When nobody did, change your password, then rotate `authelia_oidc_hmac_secret`, which ends every
+  token Authelia has issued.
 
 ### `KubeletCSIMountReadOnly`
 
