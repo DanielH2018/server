@@ -161,6 +161,13 @@ internals page lists which checks each gate suppresses.
     (`k8s/roles/home-assistant/docs/platform.md`, *HTTP settings live in HA's storage*). After a
     Cloudflare range change, this row stays red until HA's store follows.
   - Its rule's `for: 10m` rides out an HA restart. An empty URL, token or list disables it.
+- **`ha_repairs`** reads Home Assistant's Repairs list over the websocket client the row
+  above uses, with the `repairs/list_issues` command.
+  - **Down** while a notice that nobody ignored is listed, or when the read fails. The DOWN line
+    names each notice's integration and issue. **To clear:** fix or ignore the notice under
+    Settings, Repairs.
+  - Its rule is a warning that repeats daily and never escalates. Its `for: 10m` rides out an HA
+    restart. An empty URL or token disables it.
 - **`healthchecks_drift`** compares the Healthchecks.io console with
   `monitor_bridge_healthchecks_expected`.
   [Healthchecks.io Missed-Run Alerts](../alerting/healthchecks-io-deadman.md) has the table and the

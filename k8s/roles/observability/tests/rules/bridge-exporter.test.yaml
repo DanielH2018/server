@@ -769,7 +769,25 @@ tests:
         values: "0x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="ha_trusted_proxies"}
         values: "0x12"
+      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="ha_repairs"}
+        values: "0x12"
     alert_rule_test:
+      - eval_time: 10m
+        alertname: HomeAssistantRepairsOpen
+        exp_alerts:
+          - exp_labels:
+              job: monitor-bridge
+              instance: monitor-bridge.homelab.svc:9181
+              check: ha_repairs
+              severity: warning
+              service: home-assistant
+              escalate: "false"
+            exp_annotations:
+              summary: 'home-assistant: the Repairs list could not be read.'
+              description: >-
+                Fix or ignore each notice in Home Assistant under Settings, Repairs. An ignored
+                notice clears this alert. Its DOWN line: `kubectl -n homelab logs
+                deploy/monitor-bridge | grep 'DOWN ha_repairs '`.
       - eval_time: 9m
         alertname: HomeAssistantTrustedProxiesDrifted
         exp_alerts: []
@@ -876,7 +894,30 @@ tests:
         values: "1x12"
       - series: homelab_check_detail{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="ha_trusted_proxies",detail="missing 104.16.0.0/13"}
         values: "1x12"
+      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="ha_repairs"}
+        values: "0x12"
+      - series: 'homelab_check_detail{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="ha_repairs",detail="zha: old_radio"}'
+        values: "1x12"
+      - series: 'homelab_check_detail{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="ha_repairs",detail="hue: deprecated_yaml"}'
+        values: "1x12"
     alert_rule_test:
+      - eval_time: 10m
+        alertname: HomeAssistantRepairsOpen
+        exp_alerts:
+          - exp_labels:
+              job: monitor-bridge
+              instance: monitor-bridge.homelab.svc:9181
+              check: ha_repairs
+              severity: warning
+              service: home-assistant
+              escalate: "false"
+            exp_annotations:
+              summary: >-
+                home-assistant: open Repairs notices: hue: deprecated_yaml, zha: old_radio.
+              description: >-
+                Fix or ignore each notice in Home Assistant under Settings, Repairs. An ignored
+                notice clears this alert. Its DOWN line: `kubectl -n homelab logs
+                deploy/monitor-bridge | grep 'DOWN ha_repairs '`.
       - eval_time: 10m
         alertname: HomeAssistantTrustedProxiesDrifted
         exp_alerts:

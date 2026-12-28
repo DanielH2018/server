@@ -25,6 +25,7 @@ DETAIL_ROWS = frozenset(
         "discord",
         "dotfiles_mac_test",
         "ha_heartbeat",
+        "ha_repairs",
         "ha_trusted_proxies",
         "healthchecks_drift",
         "host_packages",

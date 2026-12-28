@@ -8,6 +8,7 @@
 | `host_packages` | `prometheus` |  | `deploy/host-packages` |
 | `ha_heartbeat` | none |  |  |
 | `ha_trusted_proxies` | `startup_grace` |  |  |
+| `ha_repairs` | `startup_grace` |  |  |
 | `speedtest` | `startup_grace` |  |  |
 | `discord` | `wan_reachable` | yes | `monitoring/alerting/alert-runbooks` |
 | `long_mute` | `prometheus` |  | `monitoring/alerting/alert-runbooks` |

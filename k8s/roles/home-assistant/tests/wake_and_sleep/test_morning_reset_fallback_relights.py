@@ -130,3 +130,26 @@ def test_the_cancelled_alarm_reaches_the_fallback():
     assert triggers == [
         {"platform": "state", "entity_id": WAKE_START, "id": "fallback"}
     ]
+
+
+FAN_MANUAL = "input_boolean.bedroom_fan_manual"
+
+
+@pytest.mark.parametrize(
+    ("trigger", "last_wake_h", "kept"),
+    [
+        pytest.param("fallback", 3, True, id="09:00 after today's wake"),
+        pytest.param("fallback", 24, False, id="09:00 with no wake that day"),
+        pytest.param("alarm", 3, False, id="the next alarm"),
+    ],
+)
+def test_a_fan_setting_made_after_the_wake_stays_until_the_next_reset(
+    trigger, last_wake_h, kept
+):
+    home = FakeHome(NINE)
+    home.states[FAN_MANUAL] = "on"
+    home.stamp("input_datetime.bedroom_last_wake", NINE - timedelta(hours=last_wake_h))
+    assert home.run_automation(MORNING_RESET, id=trigger, platform="time")
+    assert home.states[FAN_MANUAL] == ("on" if kept else "off")
+    applied = "script.bedroom_apply_fan" in [service for service, _ in home.calls]
+    assert applied is not kept
