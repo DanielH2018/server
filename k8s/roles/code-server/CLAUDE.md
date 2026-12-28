@@ -66,13 +66,13 @@ mechanics behind the rules below.
   `tests/services/apps/test_code_server_build_is_pinned.py::test_cargo_writes_stay_off_the_backed_up_claim`
   refuses a cargo path under a backed-up mount.
 
-## A failed revision that changes code-server holds `DEPLOY_HOLD`; the way out is the operator's revert runbook
+## No claim is snapshotted before a deploy
 
-- **Both claims are snapshotted before each revision applies.** The `code-server-snapshot` Job
-  must pass before `code-server` applies (`docs/deploy/flux-deploy-plane.md`, *The snapshot
-  Job*). It is the first live snapshot role, so it is also the first tag the stateful hold
-  covers: a failed revision that changes code-server holds `DEPLOY_HOLD` without a reset, and
-  the way out is the operator's revert runbook in `docs/recovery/drills/volume-snapshot-drills.md`.
+- **A failed revision that changes only code-server resets by itself.** The role declares no
+  `k8s_autodeploy_snapshot_pvcs`, so it is outside the stateful hold
+  (`docs/deploy/flux-deploy-plane.md`, *Snapshot roles hold without a reset*). A deploy
+  therefore leaves no recovery point for either claim. The workspace's weekly backup is the
+  copy to restore from, and the config claim has none.
 
 ## This image cannot compile LaTeX; `k8s/roles/texbrain/` owns compiling
 
@@ -120,6 +120,6 @@ mechanics behind the rules below.
   Kustomization, so the editor is down only for the container start. A cordoned daniel-box
   leaves the pod unschedulable instead of moving it to daniel-server (operator ruling).
   `k8s/roles/code-server/docs/code-server-image-and-volumes.md`, *Why the image is pre-pulled*, has the pull timings and the mechanism.
-- The image ref, the snapshot Kustomization and the rollout wait are in
-  `k8s/roles/code-server/docs/code-server-image-and-volumes.md`, *How the image, snapshot and rollout fit
+- The image ref and the rollout wait are in
+  `k8s/roles/code-server/docs/code-server-image-and-volumes.md`, *How the image and rollout fit
   together*.
