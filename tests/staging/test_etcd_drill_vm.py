@@ -152,7 +152,6 @@ def _prepare(tmp_path) -> tuple[Path, Path]:
     write_exec(
         stubs / "xorriso", f'#!/bin/sh\necho "xorriso $*" >> {calls}\ntouch "$4"\n'
     )
-    write_exec(stubs / "usermod", f'#!/bin/sh\necho "usermod $*" >> {calls}\n')
     write_exec(stubs / "chgrp", "#!/bin/sh\n")
     write_exec(stubs / "curl", f'#!/bin/sh\necho "curl" >> {calls}\n')
     # The stub drains stdin: under pipefail, `echo | sha256sum` fails at random on SIGPIPE otherwise.
