@@ -229,6 +229,9 @@ does, the reasons and the tests that hold it. Read a unit's section there before
   only a change that nothing explains, and masks secrets in the diff
   (`hosts/components/claude-code/files/claude_guardrail_ack.py:mask_line`,
   `hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_hand_edit_to_a_hook_is_posted_with_its_secret_masked`).
+  It follows no link that a non-root user could have put on the way to a path or under it: the link
+  posts as a change
+  (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_link_is_posted_as_a_change_and_never_followed`).
 - **Mode:** `claude_code_guardrail_ack_enabled`. False keeps the state directory.
 - **Authoritative sources:** the md5sums inside the published `.deb` and chezmoi's render of the
   dotfiles repo's `origin/main`. Never reconcile's `applied.json`: it records a hand-installed version

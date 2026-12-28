@@ -259,6 +259,10 @@ after each audit run.
   authorization, and any long credential-shaped value
   (`hosts/components/claude-code/files/claude_guardrail_ack.py:mask_line`,
   `hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_hand_edit_to_a_hook_is_posted_with_its_secret_masked`).
+  The run follows no link from the first directory on a path that a non-root user owns or can
+  write, such as a home. A link there is posted as a change that names its target, and the kept
+  copies of the files below it stay
+  (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_link_is_posted_as_a_change_and_never_followed`).
 - **Mode:** `claude_code_guardrail_ack_enabled`. False drops the timer, its units and the
   config from the next package version, and keeps the state under
   `/var/lib/homelab-claude-guardrail-ack`.
