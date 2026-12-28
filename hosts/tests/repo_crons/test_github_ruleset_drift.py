@@ -362,13 +362,16 @@ DRIFTED_SETTINGS = {
         REPO,
         "collaborators",
         [*SETTINGS[REPO]["collaborators"], {"login": "extra", "role_name": "write"}],
-        "live-only:[extra:write ]",
+        "live-only:[write=2 ] declared-only:[write=1 ]",
     ),
     "a raised role": (
         DOTFILES,
         "collaborators",
-        [{**who, "role_name": "admin"} for who in SETTINGS[DOTFILES]["collaborators"]],
-        "hunterna2:admin",
+        [
+            {**who, "role_name": "admin"} if who["login"] == "helper" else who
+            for who in SETTINGS[DOTFILES]["collaborators"]
+        ],
+        "live-only:[admin=2 write=1 ] declared-only:[admin=1 write=2 ]",
     ),
     "a deploy key": (REPO, "keys", [{"title": "new key"}], "live-only:[new key ]"),
     "a webhook": (DOTFILES, "hooks", [{"id": 1}], "live-only:[webhooks=1 ]"),
@@ -410,6 +413,8 @@ def test_a_changed_repository_setting_is_flagged(tmp_path, case):
     assert (rc, status) == (1, "down")
     assert f"{repo} {path} DRIFTED" in msg
     assert named in msg
+    # A collaborator's login never reaches the message.
+    assert not any(login in msg for login in ("owner", "agent", "helper", "extra"))
 
 
 @pytest.mark.parametrize("answer", ['{"message": "Not Found"}', ""])

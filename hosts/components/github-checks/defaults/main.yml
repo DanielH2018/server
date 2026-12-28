@@ -82,11 +82,11 @@ github_fork_approval_policy: all_external_contributors
 
 # The repository settings the drift check compares, one entry per repo whose rulesets it reads.
 # Names and counts only, because this repo is public. `collaborators` entries are
-# `<login>:<role_name>`. A collaborator, deploy key, webhook or Actions secret added on GitHub
-# is added here too.
+# `<role_name>=<count>`, never a login. A collaborator, deploy key, webhook or Actions secret added
+# on GitHub is added here too.
 github_repo_settings:
   - repo: DanielH2018/server
-    collaborators: [DanielH2018:admin, claudemachineacct1:write]
+    collaborators: [admin=1, write=1]
     deploy_key_titles: []
     webhooks: 0
     allowed_actions: selected
@@ -94,7 +94,7 @@ github_repo_settings:
     default_workflow_permissions: read
     actions_secrets: [DEPLOY_DISCORD_WEBHOOK, PROMOTE_TOKEN]
   - repo: DanielH2018/dotfiles
-    collaborators: [DanielH2018:admin, claudemachineacct1:write, hunterna2:write]
+    collaborators: [admin=1, write=2]
     deploy_key_titles: []
     webhooks: 0
     allowed_actions: all

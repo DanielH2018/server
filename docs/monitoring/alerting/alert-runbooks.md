@@ -1325,9 +1325,11 @@ from the values `hosts/components/github-checks/defaults/main.yml` declares, or 
 
 - The check compares each ruleset's required status contexts, bypass actors, Renovate
   exclusion and agent-branch fence.
-- It compares the fork approval policy, and each repo's collaborators and roles, deploy key
+- It compares the fork approval policy, and each repo's collaborators per role, deploy key
   titles, webhook count, allowed Actions, SHA pinning, default workflow token permission and
   Actions secret names.
+- A collaborator difference names only a role and a count, so read the repo's collaborator list on
+  GitHub to see who changed.
 - The check also fails when the repo is not public, because the rulesets then do not enforce
   the merge gate.
 - `github-ruleset-drift.sh` also ends `status=down` when it cannot read GitHub. A failed read

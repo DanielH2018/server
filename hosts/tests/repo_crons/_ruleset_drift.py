@@ -170,7 +170,7 @@ def _logins(**roles):
 # The six settings reads of each repo, keyed by the path under `repos/{owner}/{repo}/`.
 SETTINGS = {
     REPO: {
-        "collaborators": _logins(DanielH2018="admin", claudemachineacct1="write"),
+        "collaborators": _logins(owner="admin", agent="write"),
         "keys": [],
         "hooks": [],
         "actions/permissions": {
@@ -185,9 +185,7 @@ SETTINGS = {
         },
     },
     DOTFILES: {
-        "collaborators": _logins(
-            DanielH2018="admin", hunterna2="write", claudemachineacct1="write"
-        ),
+        "collaborators": _logins(owner="admin", helper="write", agent="write"),
         "keys": [],
         "hooks": [],
         "actions/permissions": {
