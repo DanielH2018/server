@@ -437,11 +437,11 @@ groups:
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#warningunresolved
       - alert: WarningUnresolved
         expr: |-
-          sum(count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-(direct|proxied)-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m])) > 1
-          and on() sum(count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-(direct|proxied)-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m] offset 12h)) > 1
-          and on() sum(count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-(direct|proxied)-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m] offset 24h)) > 1
-          and on() sum(count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-(direct|proxied)-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m] offset 36h)) > 1
-          and on() sum(count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-(direct|proxied)-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m] offset 48h)) > 1
+          sum(count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m])) > 1
+          and on() sum(count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m] offset 12h)) > 1
+          and on() sum(count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m] offset 24h)) > 1
+          and on() sum(count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m] offset 36h)) > 1
+          and on() sum(count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m] offset 48h)) > 1
         labels:
           severity: critical
           service: cloudflare-ddns
