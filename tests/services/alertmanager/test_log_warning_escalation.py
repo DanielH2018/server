@@ -1,8 +1,8 @@
 """A log warning that holds for 48 hours pages as a critical, once.
 
 The Prometheus `WarningUnresolved` rule reads `ALERTS`, which loki-homelab's ruler never writes,
-so `homelab-logs.yaml` carries a `WarningUnresolved` copy for each log warning that can last for
-days. This module holds each copy to its warning's expression at earlier offsets, and walks the
+so `homelab-logs.yaml` carries a `WarningUnresolved` copy for the log warnings that need a person
+and can last for days. This module holds each copy to its warning's expression at earlier offsets, and walks the
 rendered Alertmanager config for where the copy posts and what it holds back.
 
 Run: uv run pytest tests/services/alertmanager/test_log_warning_escalation.py

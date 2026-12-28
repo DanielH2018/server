@@ -88,11 +88,12 @@ the escalation.
 
 The `loki-homelab` ruler never writes `ALERTS`, so the Prometheus rule does not escalate a warning
 from the log store. `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` carries its own
-`WarningUnresolved` rule for each log warning that a person has to fix and that can stay true for
-days (`tests/services/alertmanager/test_log_warning_escalation.py`).
+`WarningUnresolved` rule for a log warning that a person has to fix, that can stay true for days,
+and that no other alert escalates (`tests/services/alertmanager/test_log_warning_escalation.py`).
 
 - The rule repeats the warning's expression as of now and as of 12h, 24h, 36h and 48h ago. Where
-  the window is a day or more, it takes 24h and 48h ago alone.
+  the window is a day or more, it takes 24h and 48h ago alone. It sums over pods, because a rollout
+  renames them.
 - It does not use `for: 48h`. Loki 3.7.11's ruler cannot restore the `for:` state of a rule that
   carries labels, so every Loki restart would start the 48 hours again.
 - An inhibit holds the warning while its copy fires. The Prometheus escalation leaves its own

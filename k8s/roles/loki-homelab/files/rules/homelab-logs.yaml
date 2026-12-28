@@ -336,11 +336,12 @@ groups:
             {{ $value }} one-time codes or security keys were refused in an hour. If that was not you,
             change your Authelia password now. Read the authelia pod's log for the address.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#autheliarepeatedwrongcodes
-      # A log warning that a person has to fix, and that can stay true for days, turns critical after
-      # 48 hours. The WarningUnresolved rule in the Prometheus rules reads ALERTS, which this ruler
-      # never writes. So each such warning has a copy here under the same alert name. It holds when
-      # the warning's expression is true now and 12h, 24h, 36h and 48h ago, or 24h and 48h ago where
-      # the window is a day or more. Alertmanager holds the warning while its copy fires.
+      # The WarningUnresolved rule in the Prometheus rules reads ALERTS, which this ruler never
+      # writes. So these log warnings turn critical through a copy here under the same alert name:
+      # each needs a person to fix it, can stay true for days, and has no other alert that escalates
+      # the same fault. A copy holds when the warning's expression is true now and 12h, 24h, 36h and
+      # 48h ago, or 24h and 48h ago where the window is a day or more. It sums over pods, because a
+      # rollout renames them. Alertmanager holds the warning while its copy fires.
       # DECIDED: the offsets, not `for: 48h`. Loki 3.7.11's ruler cannot restore the `for:` state of
       # a rule that carries labels, so every Loki restart would start the 48 hours again.
       - alert: WarningUnresolved
