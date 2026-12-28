@@ -10,9 +10,9 @@
 #   link for it (scripts/docs/catalog_lib/route_facts.py:has_page).
 # auth_tier: the Authelia policy of the LAN name, required on a gated entry. The
 #   public name is always two_factor.
-# claude_access: what Claude's two Authelia accounts may do on the LAN name, when that is less
-#   than the tier allows: closed, tests_only or read_only, with the paths it reads by POST
-#   (k8s/roles/authelia/builder_lib/claude_rules.py:claude_rules).
+# claude_access: which of Claude's Authelia accounts read the LAN name: closed, tests_only,
+#   operator_sessions or read_only, with the paths the app reads by POST. An entry without it
+#   is read_only (k8s/roles/authelia/builder_lib/claude_rules.py:claude_rules).
 # tier: home-edge | home-automation | platform (template_filters/service_tier.py).
 # backup_claims: a home-critical entry's volumes on the daily R2 list.
 # r2_backup_claims: the same for an untiered entry whose data nothing can re-derive (ADR 0007).
@@ -90,6 +90,12 @@ containers_list:
     hostname: "headlamp"
     port: 4466
     auth_tier: one_factor
+    # Kubernetes answers "who am I" and "may I" to a POST.
+    claude_access:
+      level: read_only
+      post_reads:
+        - '^/clusters/main/apis/authentication\.k8s\.io/v1/selfsubjectreviews(\?|$)'
+        - '^/clusters/main/apis/authorization\.k8s\.io/v1/selfsubject(access|rules)reviews(\?|$)'
     netpol_role_owned: true
     netpol_from:
       - traefik
@@ -129,7 +135,6 @@ containers_list:
       - maintainerr  # unmonitors and deletes what its rules collect
       - qui  # cross-seed ID lookups
       - sonarr-verify
-    homepage_widget: true
   - name: qbittorrent
     weekly_backup_claims: {qbittorrent-config: 4}  # Thu
     depends_on: [media-volume]
@@ -148,7 +153,6 @@ containers_list:
       - qbittorrent-prefs
       - autofix-bridge
       - qui
-    homepage_widget: true
   - name: radarr
     weekly_backup_claims: {radarr-config: 2}  # Tue
     depends_on: [media-volume]
@@ -168,7 +172,6 @@ containers_list:
       - prowlarr
       - maintainerr  # unmonitors and deletes what its rules collect
       - qui  # cross-seed ID lookups
-    homepage_widget: true
   - name: prowlarr
     weekly_backup_claims: {prowlarr-config: 4}  # Thu
     hostname: "prowlarr"
@@ -205,6 +208,13 @@ containers_list:
     hostname: "grafana"
     port: 3000
     auth_tier: one_factor
+    # A panel queries with POST.
+    claude_access:
+      level: operator_sessions
+      post_reads:
+        - '^/api/ds/query(\?|$)'
+        - '^/ofrep/v1/evaluate/flags(/|\?|$)'
+        - '^/api/user/auth-tokens/rotate(\?|$)'
     # Must match the host the `prometheus-monitoring` IngressRoute hardcodes.
     extra_hostnames:
       - "prometheus"
@@ -263,6 +273,7 @@ containers_list:
     hostname: "homepage"
     port: 3000
     auth_tier: one_factor
+    claude_access: {level: operator_sessions}
   - name: peanut
     hostname: "peanut"
     # DECIDED: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
@@ -273,6 +284,7 @@ containers_list:
     hostname: "artifacts"
     port: 8080
     auth_tier: one_factor
+    claude_access: {level: operator_sessions}
   - name: docs
     hostname: "docs"
     port: 8080
@@ -473,7 +485,6 @@ containers_list:
       - slskd
       - lidarr-verify
       - autofix-bridge
-    homepage_widget: true
   - name: slskd
     depends_on: [media-volume]
     hostname: "slskd"

@@ -12,6 +12,8 @@ StartLimitBurst=5
 # This host's journald stores notice and above (MaxLevelStore=notice), so stdout logs at notice.
 SyslogLevel=notice
 DynamicUser=yes
+# Reads /var/log/audit, whose group auditd sets.
+SupplementaryGroups=adm
 CapabilityBoundingSet=
 # Lists the files the unit may open.
 AppArmorProfile=homelab-log-forwarder

@@ -111,6 +111,19 @@ def test_landing_log_refuses_a_symlink_and_an_old_file_is_flagged(tmp_path):
     assert not reads.landing_log(old, DAY, NOW)
 
 
+def test_landing_index_skips_a_directory_that_is_a_symlink_or_not_ours(
+    tmp_path, monkeypatch
+):
+    ours, link = tmp_path / "ours", tmp_path / "link"
+    ours.mkdir()
+    _dated(ours / CLI_NAME, "x", NOW)
+    link.symlink_to(ours)
+    assert list(reads.landing_index([ours], [], DAY, NOW)) == [CLI_NAME]
+    assert reads.landing_index([link], [], DAY, NOW) == {}
+    monkeypatch.setattr(os, "geteuid", lambda: os.stat(ours).st_uid + 1)
+    assert reads.landing_index([ours], [], DAY, NOW) == {}
+
+
 @pytest.mark.parametrize(
     "name", ["../cli/" + CLI_NAME, "/etc/passwd", "land9-20261109-000000.log"]
 )

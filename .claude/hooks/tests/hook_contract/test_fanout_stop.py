@@ -171,21 +171,26 @@ def test_the_hook_reads_the_directory_the_landing_writes_to(worktree):
     assert _mod.batch_log_path(Path(worktree)) == detach.batch_log_path(worktree)
 
 
-@pytest.mark.parametrize("kind", ["symlink", "foreign-owner"])
+@pytest.mark.parametrize("kind", ["symlink", "parent-symlink", "foreign-owner"])
 def test_a_log_directory_that_is_not_ours_is_refused_not_read(
     kind, tmp_path, monkeypatch
 ):
     monkeypatch.setenv(detach.LOG_ROOT_ENV, str(tmp_path / "landings"))
     root = batch_worktree(tmp_path / "fanout-1", brief=LANDING_BRIEF)
     logs = _mod.batch_log_path(root)
-    logs.parent.mkdir(parents=True)
-    if kind == "symlink":
+    if kind == "parent-symlink":
+        planted = tmp_path / "planted" / logs.name
+        planted.mkdir(parents=True)
+        (planted / "land1.log").write_text("VERDICT: settled\n")
+        logs.parent.symlink_to(planted.parent)
+    elif kind == "symlink":
+        logs.parent.mkdir(parents=True)
         planted = tmp_path / "planted"
         planted.mkdir()
         (planted / "land1.log").write_text("VERDICT: settled\n")
         logs.symlink_to(planted)
     else:
-        logs.mkdir()
+        logs.mkdir(parents=True)
         (logs / "land1.log").write_text("VERDICT: settled\n")
         monkeypatch.setattr(os, "geteuid", lambda: os.stat(logs).st_uid + 1)
     reason = _stop(root, FINISHED)

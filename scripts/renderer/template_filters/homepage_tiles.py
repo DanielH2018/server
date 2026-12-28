@@ -39,7 +39,7 @@ def netpol_callers(entry: Mapping[str, Any]) -> list[str]:
 
     That is the entry's `netpol_from`, plus `homepage` when the entry sets `homepage_widget`.
     Every template that renders an entry's fence reads this, never `netpol_from` alone, so a
-    widget's edge reaches the role-owned fences (sonarr, radarr, qbittorrent) too.
+    widget's edge reaches a role-owned fence too.
     """
     callers = list(entry.get("netpol_from") or [])
     if entry.get("homepage_widget") and HOMEPAGE_APP not in callers:

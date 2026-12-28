@@ -308,8 +308,8 @@ def default_ingressroutes(
                         "services": services,
                     }
                 ],
-                # The public host route's option: routers on one host that name different
-                # options fall back to the default, which requires no client certificate.
+                # The public host route's option: Traefik disables every router of a
+                # host whose routers name different options.
                 "tls": route_tls(ctx, "cloudflare-origin-pull"),
             },
         }

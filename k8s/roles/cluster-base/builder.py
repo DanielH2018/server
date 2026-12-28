@@ -11,7 +11,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "dryrun-rbac.yaml": dryrun_rbac(ctx),
         "priorityclass.yaml": priority_classes(),
         "readonly-rbac.yaml": readonly_rbac(ctx),
-        "skip-probe-configmap.yaml": [skip_probe(ctx)],
     }
 
 
@@ -278,23 +277,3 @@ def dryrun_rbac(ctx: Context) -> list[Manifest]:
             "spec": {"policyName": name, "validationActions": ["Deny"]},
         },
     ]
-
-
-def skip_probe(ctx: Context) -> Manifest:
-    """An inert ConfigMap that proves the break-glass annotation. Nothing reads it.
-
-    The break-glass procedures of docs/recovery/break-glass.md rely on
-    `kustomize.toolkit.fluxcd.io/reconcile=disabled` making kustomize-controller skip an
-    object while the operator edits it by hand. The operator annotates this object, edits
-    `data.value`, and reads the value surviving the next two reconciles. Removing the
-    annotation then shows Flux restoring `data.value` to the value below.
-    """
-    return {
-        "apiVersion": "v1",
-        "kind": "ConfigMap",
-        "metadata": {
-            "name": ctx["cluster_base_skip_probe_name"],
-            "namespace": ctx["k3s_readonly_sa_namespace"],
-        },
-        "data": {"value": "declared-in-git"},
-    }
