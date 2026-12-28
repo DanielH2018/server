@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-28 13:13 UTC
-generated_sha: d147b00a2
+generated_at: 2026-12-28 15:16 UTC
+generated_sha: 080d43f09
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: d147b00a2
 
 # Decision Notes in the Code
 
-727 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+725 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 !!! warning "Possible duplicates"
     Two markers below have a near-identical first sentence once case and whitespace are normalised — usually the same trade-off decided twice, or a marker copied and never specialised. Worth a look, not a verdict.
@@ -436,7 +436,6 @@ generated_sha: d147b00a2
 | AIDE owns account changes on a host that runs it. The AIDE check pages on a passwd or group change the users arm does not declare, so this component turns off rkhunter's own passwd and group tests there, which page on every declared change. | `hosts/components/aide-scan/component.yml` | 2026-12-25 |
 | bootstrap, never a `ConditionPathExists=!` oneshot in this package, makes the first baseline. A oneshot would turn a deleted aide.db into a fresh, trusted one instead of a DOWN. | `hosts/components/aide-scan/component.yml` | 2026-12-25 |
 | a kept copy of any version explains the file; seed checks each against dpkg's digest on every run while its version is installed. | `hosts/components/aide-scan/files/aide_originals.py` | 2026-11-22 |
-| snapd's generated udev rules are not ROLE_WRITTEN. A udev rule runs as root on device events, so the name alone explains nothing: a rule is explained only beside a new revision of its snap, and only while snapd_rule_verdict reads every key in it as inert. | `hosts/components/aide-scan/templates/aide-check.sh.j2` | 2026-12-25 |
 | /usr/local/bin pages on a name a package also installs, not on every unpackaged entry the way /usr/local/sbin does. A twin there replaces the packaged command for root, while a list of the legitimate names would have to cover pip installs, k3s's links and hand-installed tools. | `hosts/components/aide-scan/templates/aide-check.sh.j2` | 2026-11-02 |
 | /boot/grub/grubenv is exempt from the dpkg.log requirement. GRUB rewrites it at every boot, and the weekly reboot made it differ every week with no package run. Only the exact path is exempt, and only as a regular file; the rest of /boot/grub/ is not. | `hosts/components/aide-scan/templates/aide-check.sh.j2` | 2026-11-02 |
 | page on a difference no package explains, and advance the baseline after every run that has none, because package upgrades land every week. A DOWN does not advance, so the change stays in every report until a human runs `aide-check --accept`. | `hosts/components/aide-scan/templates/aide-check.sh.j2` | 2026-12-25 |
@@ -492,7 +491,6 @@ generated_sha: d147b00a2
 | no check reports an update stuck in Pending Status Checks, or a PR Renovate closed unmerged while its dashboard still lists the update (operator ruling 2026-12-25). | `hosts/components/github-checks/component.yml` | 2026-12-26 |
 | this script RECONCILES, where its sibling github-ruleset-drift.sh only alerts. A human changes the ruleset on purpose, while the limit changes without one only by expiring, so re-applying it overrides no decision. | `hosts/components/github-checks/templates/github-interaction-limit.sh.j2` | 2026-12-25 |
 | a fork's pull request waits for approval before any workflow runs, whoever opened it, so no stranger's code runs in this repo's CI unseen ([No Self-Hosted CI Runner](../adr/0054-ci-gets-no-self-hosted-runner.md)). | `hosts/components/github-checks/templates/github-ruleset-drift.sh.j2` | 2026-11-13 |
-| no host runs fail2ban, because it found nothing to act on. A host that installed it keeps the package, whose own jail.d would configure the unit at its next start, so the drop-in's condition never holds. Delete the drop-in only once no host has the package. | `hosts/components/host-hardening/component.yml` | 2026-12-25 |
 | a page the hook's ExecCondition= rate limit skipped mutes SystemdUnitsFailed like a delivered one. The skip proves a delivery inside the window, and counting it as unpaged would flip the label and page twice for a unit that re-fails each tick. | `hosts/components/host-maintenance/templates/systemd-units-check.sh.j2` | 2026-11-20 |
 | a conffile the repo edits gets no exemption. Its copy is how a host shows that the package stopped reading the edited setting; dpkg writes one only when the packaged file changes. | `hosts/components/host-maintenance/templates/ucf-dist-check.sh.j2` | 2026-11-25 |
 | *.dpkg-old is not counted. ca-certificates rewrites its own on every bundle change, and dpkg writes none under --force-confold. | `hosts/components/host-maintenance/templates/ucf-dist-check.sh.j2` | 2026-11-25 |

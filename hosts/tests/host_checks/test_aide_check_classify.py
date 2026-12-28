@@ -52,9 +52,6 @@ EXPLAINED = {
     "the package's copy of a conffile that ucf left beside it": (
         f"{REMOVED}: /etc/ssh/sshd_config.ucf-dist"
     ),
-    "the enable link of a snap revision snapd removed": (
-        f"{LINK_REMOVED}: /etc/systemd/system/snapd.mounts.target.wants/snap-snapd-27738.mount"
-    ),
     "an ACL change on an unpackaged /etc file": (
         f"{CHANGED_ACL}: /etc/homelab/deployed.env"
     ),
@@ -72,7 +69,6 @@ EXPLAINED = {
         f"{LINK_ADDED}: /etc/systemd/system/multi-user.target.wants/tool.service"
     ),
     "a unit the k3s installer wrote": f"{CHANGED_CONTENT}: /etc/systemd/system/k3s.service",
-    "a mount unit snapd wrote": f"{ADDED}: /etc/systemd/system/snap-snapd-27738.mount",
     "the usr-merge links as a merged host has them": f"{LINK_CHANGED}: /bin",
 }
 KERNEL_PACKAGE = "linux-image-7.0.0-42-generic"
