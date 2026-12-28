@@ -228,8 +228,8 @@ def test_kustomize_controller_runs_the_rollout_batch_plus_the_soaks_worker():
     assert chained_timeout.CONCURRENT == width
 
 
-def test_kustomize_controller_requests_its_measured_peak_and_keeps_the_limit():
-    """The role's patch moves two values of one controller; the rest stay upstream's."""
+def test_each_controller_requests_its_measured_peak_and_keeps_the_limit():
+    """The role's patch moves each memory request and one CPU limit; the rest stay upstream's."""
     docs = _flux_docs()
     resources = {n: _pod(docs, n)["containers"][0]["resources"] for n in CONTROLLERS}
     figures = {
@@ -237,9 +237,9 @@ def test_kustomize_controller_requests_its_measured_peak_and_keeps_the_limit():
         for name, r in resources.items()
     }
     assert figures == {
-        "kustomize-controller": ("192Mi", "1Gi", "2000m"),
-        "source-controller": ("64Mi", "1Gi", "1000m"),
-        "notification-controller": ("64Mi", "1Gi", "1000m"),
+        "kustomize-controller": ("288Mi", "1Gi", "2000m"),
+        "source-controller": ("160Mi", "1Gi", "1000m"),
+        "notification-controller": ("128Mi", "1Gi", "1000m"),
     }
 
 

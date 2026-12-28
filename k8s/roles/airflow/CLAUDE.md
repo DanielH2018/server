@@ -104,8 +104,8 @@ the catalogue of what each DAG loads.
 - **A task that needs more than the stdlib runs on the `sports` image.** The role builds it
   from `k8s/roles/airflow/templates/Dockerfile-sports.j2`, which includes Airflow's Dockerfile
   and adds dbt in its own venv at `/opt/dbt`. Polars and a pinned nflreadpy come from
-  `k8s/templates/Dockerfile-sports-python.j2`, which the jupyterlab role's image includes too, so a
-  notebook imports the versions a DAG does.
+  `k8s/templates/Dockerfile-sports-python.j2`, which the jupyterlab role's image includes too, so
+  both images hold the same versions.
   It includes the
   Dockerfile rather than naming Airflow's GHCR tag in a `FROM`, because a pull request builds
   its images unpushed, so a new Airflow tag is not yet there to pull. Both images therefore bake

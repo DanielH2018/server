@@ -89,7 +89,6 @@ containers_list:
   - name: headlamp
     hostname: "headlamp"
     port: 4466
-    # The pod uses its ServiceAccount token unsafely, so this is the only gate on the dashboard.
     auth_tier: one_factor
     netpol_role_owned: true
     netpol_from:

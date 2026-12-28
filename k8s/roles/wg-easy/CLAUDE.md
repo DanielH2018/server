@@ -18,10 +18,10 @@ is broken. daniel-pi0 runs the backup way in, a second VPN with no web page
   deliberate PR; the digest keeps it immutable within v15.x.
 - **`udp_port: 51820`** on the `containers_list` entry.
 - The Deployment is `Recreate` and the role declares no snapshot claim, so the tag renders no
-  `-snapshot` Job. A change that rolls the pod cuts every WireGuard peer until the new pod is up,
-  and this is the sole remote-access path, so a roll that fails starts the recovery from the LAN:
-  revert the change that rolled the pod and land the revert. The operator must not be connected
-  through wg-easy when it rolls.
+  `-snapshot` Job. A change that rolls the pod cuts every WireGuard peer until the new pod is up.
+  After a roll that fails, recover from the LAN or through the Pi's backup VPN: revert the change
+  that rolled the pod and land the revert. The operator must not be connected through wg-easy
+  when it rolls.
 - **Its rollout.** The Kustomization's `wait` holds the `wg-easy` rollout.
 
 ## The traps, all of which are written out at their own lines in the role
@@ -45,7 +45,7 @@ there, because a reader who skims the role will not expect them.
   `net.ipv4.conf.all.src_valid_mark` and `net.ipv4.ip_forward`; the `net.ipv6.*` sysctls upstream's
   compose sets are excluded on purpose. Turning v15's IPv6 support off was chosen over widening
   that allow-list, which would be a k3s server-arg change plus a restart of both nodes — on the
-  sole remote-access path. The UI still *displays* IPv6 addresses it will not route.
+  main remote-access path. The UI still *displays* IPv6 addresses it will not route.
 - **Client-facing settings live in the app's DB, not in this repo.** v15 reads none of v14's
   host, port, client DNS or keepalive environment variables.
   The wg-easy entry's `default_dns` in `k8s/services.yml` stays only as the record of what the value

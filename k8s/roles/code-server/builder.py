@@ -142,7 +142,7 @@ def deployment(ctx: Context) -> Manifest:
         "kind": "Deployment",
         "metadata": {"name": "code-server", "namespace": ctx["k8s_namespace"]},
         "spec": {
-            # RWO config PVC on single-replica Longhorn: a rolling update deadlocks on the
+            # RWO config PVC: a rolling update deadlocks on the
             # volume.
             **workload.spec_shell("Recreate"),
             "replicas": 1,

@@ -14,7 +14,7 @@ repo-root `CLAUDE.md` for shared conventions.
 
 - **`speedtest-config` is `longhorn-nobackup`**, 1Gi. `/config` holds a real
   `database.sqlite`, but its Laravel `APP_KEY` lives in SOPS so a rebuilt instance still
-  works — losing the volume loses history, not function.
+  starts. Losing the volume loses history, the app's API tokens and its Prometheus switch.
 - Flux applies this tag only after the authelia and traefik Kustomizations are Ready. The
   Deployment is `Recreate`, so a change that rolls it takes the service down briefly.
 - **The `speedtest-snapshot` Job snapshots `speedtest-config` before each revision applies**.
@@ -43,6 +43,9 @@ repo-root `CLAUDE.md` for shared conventions.
   **Settings -> Data Integration**, and turn on **Prometheus**. Without this the
   `speedtest` scrape job in observability's `k8s/roles/observability/templates/config/prometheus.yml.j2` returns 404 forever — see
   below for why this cannot be set any other way.
+- **On a rebuilt volume, create the API token again.** Create one at `/admin/api-tokens` with
+  **Read Results**, and store it as `speedtest_api_token` with the `add-secret` skill.
+  monitor-bridge's `speedtest` check sends that token.
 
 ## The root filesystem is read-only, and abc runs as uid 911
 

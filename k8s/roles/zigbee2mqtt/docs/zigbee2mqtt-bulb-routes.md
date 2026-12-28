@@ -47,7 +47,8 @@ what.
   that day, but failures stayed under 1 per 100 for two more weeks.
 - **A busy channel at the coordinator.** The counter for "channel not clear"
   (`PHY_CCA_FAIL_COUNT`) stayed at 0 to 7 a day through the rise. This says nothing about
-  interference at the bulbs' end.
+  interference at the bulbs' end. The count may also understate a busy channel, because
+  zigbee-herdsman sets the radio's `CCA_THRESHOLD` to 0 at each start.
 
 Failures concentrate between 07:00 and 22:00 local time. Since 2026-12-15 no ping to the bulbs has
 failed between 23:00 and 07:00 local time.

@@ -310,7 +310,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "The alerts firing at the end of the time range, one row per series. `probe.py monitors` lists the same set from the command line once M6 B-2 lands.",
+      "description": "The alerts firing at the end of the time range, one row per series. `probe.py monitors` lists these from the command line, with the log alerts this board lacks.",
       "fieldConfig": {
         "defaults": {
           "custom": {

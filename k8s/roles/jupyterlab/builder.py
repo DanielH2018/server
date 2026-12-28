@@ -98,7 +98,7 @@ def deployment(ctx: Context) -> Manifest:
         "kind": "Deployment",
         "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
         "spec": {
-            # RWO claim on single-replica Longhorn: a rolling update deadlocks on the volume.
+            # RWO claim: a rolling update deadlocks on the volume.
             **workload.spec_shell("Recreate"),
             "replicas": 1,
             "selector": {"matchLabels": {"app": NAME}},
