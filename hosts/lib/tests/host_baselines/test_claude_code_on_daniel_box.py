@@ -237,6 +237,7 @@ ALWAYS_RETIRED = {
     f"{TEXTFILES}/claude-weekly-summary.prom",
     f"{TEXTFILES}/renovate-notify.prom",
     f"{TEXTFILES}/mkv-attachment-repair.prom",
+    f"{TEXTFILES}/loki-read-route-health.prom",
 }
 
 
