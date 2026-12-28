@@ -47,6 +47,8 @@ import ast
 import re
 from pathlib import Path
 
+from markdown.extensions.toc import slugify
+
 from docs.reader_text import plain
 from lib.cli_help import ArgumentParser
 
@@ -119,7 +121,7 @@ def _exit_codes_cell(rel_path: str) -> str:
     codes = _exit_contract(rel_path)
     if not codes:
         return ""
-    anchor = re.sub(r"[^a-z0-9]", "", rel_path.lower())
+    anchor = slugify(rel_path, "-")
     return f"[{', '.join(str(c.value) for c in codes)}](#{anchor})"
 
 

@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/scripts.py
-generated_at: 2026-12-27 14:52 UTC
-generated_sha: f29652e28
+generated_at: 2026-12-28 02:29 UTC
+generated_sha: 375064a1b
 ---
 
 ??? note "Generated page: how to change it"
@@ -31,7 +31,7 @@ The sections below split them by **how each one is run**, which is derived from 
 |---|---|---|---|---|---|
 | `scripts/backup/b2_extend_retention.py` | backup | Extend the Object Lock retention of every Longhorn object in the B2 weekly bucket. | timer: homelab-b2-retention.service.j2 | `test_b2_extend_retention.py` | — |
 | `scripts/dev/backprop.py` | dev | Turn production signal that misses its target into findings in the register. | timer: homelab-backprop.service.j2 | — | — |
-| `scripts/docs/build_docs.py` | docs | Regenerate the reference pages, then build the MkDocs site. | timer: homelab-docs-refresh.service.j2 (via docs-refresh.sh.j2) | `test_build_docs.py` | [0, 1, 2, 3, 64](#scriptsdocsbuilddocspy) |
+| `scripts/docs/build_docs.py` | docs | Regenerate the reference pages, then build the MkDocs site. | timer: homelab-docs-refresh.service.j2 (via docs-refresh.sh.j2) | `test_build_docs.py` | [0, 1, 2, 3, 64](#scriptsdocsbuild_docspy) |
 | `scripts/docs/reference/critical_memory.py` | docs | Generates docs/assets/generated/critical-memory-p95.json, the tiered pods' memory p95. | build_docs.py (a timer runs it unattended) | — | — |
 | `scripts/docs/reference/crons.py` | docs | Generate docs/reference/crons.md — every systemd timer the host packages ship. | build_docs.py (a timer runs it unattended) | — | — |
 | `scripts/docs/reference/decisions.py` | docs | Generate docs/reference/decisions.md — every `# DECIDED:` marker in the tree. | build_docs.py (a timer runs it unattended) | — | — |
@@ -42,10 +42,10 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/k8s_autodeploy_counts.py` | dev | Print the k8s `k8s_autodeploy` stance counts, or the denylist, measured off the tree. | gen_doc_fragments.py (a timer runs it unattended) | — | — |
 | `scripts/docs/reference/networking.py` | docs | Generate docs/reference/networking.md — what is routed, and what fronts it. | build_docs.py (a timer runs it unattended) | — | — |
 | `scripts/diagnostics/probe.py` | diagnostics | Read-only homelab diagnostics. | timer: homelab-loki-route-witness.service.j2 (via loki-read-route-health.sh.j2) | `test_probe.py` | [0, 1, 3, 64, 75](#scriptsdiagnosticsprobepy) |
-| `scripts/deploy_tools/publish_pr.py` | deploy_tools | Publish a cron's local commit as a pull request, and start the landing that merges it. | timer: homelab-docs-refresh.service.j2 (via docs-refresh.sh.j2) | `test_publish_pr.py` | [0, 1, 2, 3, 4](#scriptsdeploytoolspublishprpy) |
-| `scripts/secrets_mgmt/recovery_kit.py` | secrets_mgmt | The off-site recovery kit's refresh date: record it, and check its age. | timer: homelab-secret-rotation-audit.service.j2 (via secret-rotation-audit.sh.j2) | `test_recovery_kit.py` | [0, 1, 64](#scriptssecretsmgmtrecoverykitpy) |
+| `scripts/deploy_tools/publish_pr.py` | deploy_tools | Publish a cron's local commit as a pull request, and start the landing that merges it. | timer: homelab-docs-refresh.service.j2 (via docs-refresh.sh.j2) | `test_publish_pr.py` | [0, 1, 2, 3, 4](#scriptsdeploy_toolspublish_prpy) |
+| `scripts/secrets_mgmt/recovery_kit.py` | secrets_mgmt | The off-site recovery kit's refresh date: record it, and check its age. | timer: homelab-secret-rotation-audit.service.j2 (via secret-rotation-audit.sh.j2) | `test_recovery_kit.py` | [0, 1, 64](#scriptssecrets_mgmtrecovery_kitpy) |
 | `scripts/docs/reference/scripts.py` | docs | Generate docs/reference/scripts.md — every first-party script and what it is for. | build_docs.py (a timer runs it unattended) | — | — |
-| `scripts/secrets_mgmt/secret_rotation.py` | secrets_mgmt | Secret rotation registry: audit + staggered due dates for the secrets in secrets/values/. | timer: homelab-secret-rotation-audit.service.j2 (via secret-rotation-audit.sh.j2) | `test_secret_rotation.py` | [0, 1, 64](#scriptssecretsmgmtsecretrotationpy) |
+| `scripts/secrets_mgmt/secret_rotation.py` | secrets_mgmt | Secret rotation registry: audit + staggered due dates for the secrets in secrets/values/. | timer: homelab-secret-rotation-audit.service.j2 (via secret-rotation-audit.sh.j2) | `test_secret_rotation.py` | [0, 1, 64](#scriptssecrets_mgmtsecret_rotationpy) |
 | `scripts/docs/reference/secrets.py` | docs | Generate docs/reference/secrets.md — the secret ROTATION REGISTRY, never any value. | build_docs.py (a timer runs it unattended) | — | — |
 | `scripts/docs/service_catalog.py` | docs | Generate a single HTML page answering "what runs in this homelab". | build_docs.py (a timer runs it unattended) | `test_service_catalog.py` | — |
 | `scripts/docs/reference/size.py` | docs | Generates docs/reference/size.md, the repo's size today and 30 and 90 days earlier. | build_docs.py (a timer runs it unattended) | — | — |
@@ -68,27 +68,27 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/renderer/deletion_drill.py` | renderer | Fixture bundles and verdicts for the Flux deletion drill (`flux-deletion-drill.yml`). | CI: flux-deletion-drill.yml | `test_deletion_drill.py` | — |
 | `scripts/docs/doc_values.py` | docs | Rewrite each value a hand-written doc states in a sentence to what the tree holds. | prek hook (every commit) | `test_doc_values.py` | — |
 | `scripts/dev/duplicate_blocks.py` | dev | Fail on a duplicated block of non-test Python that the baseline does not hold. | CI: pytest-sweep.yml | `test_duplicate_blocks.py` | — |
-| `scripts/dev/fact_status.py` | dev | Lint, report and diff notice for the fact stores — the one entry point. | prek hook (every commit) | — | [0, 1, 64, 2](#scriptsdevfactstatuspy) |
+| `scripts/dev/fact_status.py` | dev | Lint, report and diff notice for the fact stores — the one entry point. | prek hook (every commit) | — | [0, 1, 64, 2](#scriptsdevfact_statuspy) |
 | `scripts/deploy_tools/fresh_cluster_drill.py` | deploy_tools | The fresh-cluster case of the Flux deletion drill (`flux-deletion-drill.yml`). | CI: flux-deletion-drill.yml | `test_fresh_cluster_drill.py` | — |
 | `scripts/dev/gen_hook_settings.py` | dev | Render the `hooks` key of `.claude/settings.json` from the hook files' own declarations. | prek hook (every commit) | `test_gen_hook_settings.py` | — |
 | `scripts/dev/gen_host_rules.py` | dev | Render observability's host-plane rule groups from their tables. | prek hook (every commit) | `test_gen_host_rules.py` | — |
 | `scripts/docs/gen_role_glance.py` | docs | Generate the mechanical half of every role's `## At a glance` block, in place. | prek hook (every commit) | `test_gen_role_glance.py` | — |
 | `scripts/validate/grafana_dashboard_uids.py` | validate | Validate that every provisioned Grafana dashboard's datasource uid resolves to a real one. | prek hook (every commit) | — | — |
 | `scripts/dev/held_branches.py` | dev | Print the session branches the worktree pruner must not delete in this repo, one per line. | stale_branches.py (every commit, CI run, deploy or Claude session runs it) | `test_held_branches.py` | — |
-| `scripts/renderer/homelab_render.py` | renderer | homelab-render: render the k8s manifests and the host packages from the git tree alone. | CI: ci.yml | — | [0, 1, 2, 64](#scriptsrendererhomelabrenderpy) |
+| `scripts/renderer/homelab_render.py` | renderer | homelab-render: render the k8s manifests and the host packages from the git tree alone. | CI: ci.yml | — | [0, 1, 2, 64](#scriptsrendererhomelab_renderpy) |
 | `scripts/validate/host_package_cases.py` | validate | Run the host_packages job's container cases: the updater against real apt, dpkg and systemd. | CI: ci.yml | — | — |
 | `scripts/validate/host_packages.py` | validate | Render, diff and lint the host packages: the checks behind CI's `host_packages` job. | CI: ci.yml | — | — |
 | `scripts/validate/jinja_bash_collisions.py` | validate | Flag bash's `${#var}` length expansion in a Jinja template, before anything renders it. | prek hook (every commit) | — | — |
 | `scripts/validate/k3s_binary_sum.py` | validate | Refuse a PR that moves `k3s_version` and leaves `k3s_binary_sha256_amd64` unchanged. | CI: ci.yml | — | — |
 | `scripts/deploy_tools/land.py` | deploy_tools | Follow a merged PR through to a verified deploy, in one invocation. | land.sh (every commit, CI run, deploy or Claude session runs it) | — | — |
-| `scripts/deploy_tools/land.sh` | deploy_tools | the entry point every doc, skill and hook names; it execs land.py beside it. | Claude hook: fanout-stop.py | — | [0, 1, 64, 75, 77](#scriptsdeploytoolslandsh) |
+| `scripts/deploy_tools/land.sh` | deploy_tools | the entry point every doc, skill and hook names; it execs land.py beside it. | Claude hook: fanout-stop.py | — | [0, 1, 64, 75, 77](#scriptsdeploy_toolslandsh) |
 | `scripts/dev/prek_durations.py` | dev | Print the slowest prek hooks of one run as a Markdown table, read from prek's trace log. | CI: ci.yml | — | — |
 | `scripts/deploy_tools/promote.py` | deploy_tools | Decide which published master commit the cluster's `prod` tag moves to, wait on it, prune. | CI: ci.yml | — | — |
 | `scripts/dev/pytest_shard.py` | dev | Split the pytest suite into N fixed shards of whole test modules, for CI's matrix. | CI: ci.yml | — | — |
 | `scripts/dev/reject_robot_emoji.py` | dev | Reject a commit message that holds the robot emoji (U+1F916). | prek hook (every commit) | `test_reject_robot_emoji.py` | — |
 | `scripts/validate/render_diff_gates.py` | validate | Refuse a PR whose render diff Flux would apply unsafely. | CI: ci.yml | — | — |
 | `scripts/validate/render_templates.py` | validate | Render the repo's Jinja templates family by family, and check what each family renders. | prek hook (every commit) | — | — |
-| `scripts/dev/renovate_branch_sweep.py` | dev | Census the `renovate/*` branches no open PR and no Dependency Dashboard entry speaks for. | stale_branches.py (every commit, CI run, deploy or Claude session runs it) | `test_renovate_branch_sweep.py` | [0, 2, 64](#scriptsdevrenovatebranchsweeppy) |
+| `scripts/dev/renovate_branch_sweep.py` | dev | Census the `renovate/*` branches no open PR and no Dependency Dashboard entry speaks for. | stale_branches.py (every commit, CI run, deploy or Claude session runs it) | `test_renovate_branch_sweep.py` | [0, 2, 64](#scriptsdevrenovate_branch_sweeppy) |
 | `scripts/validate/renovate_config.sh` | validate | Install a freshly-resolved Renovate, riding out npm's publish window, and run the checks named. | renovate_extract.py (every commit, CI run, deploy or Claude session runs it) | — | — |
 | `scripts/validate/renovate_extract.py` | validate | Check Renovate's own extract of this repo against the expected-dependency table. | CI: ci.yml | — | — |
 | `scripts/validate/root_ignored_files.py` | validate | Flag a root-level file that `.gitignore`'s `/*` rule hides from git. | prek hook (every commit) | — | — |
@@ -96,7 +96,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/scheduled_report.py` | dev | Report a scheduled workflow's result on master as one GitHub issue per report. | CI: flux-deletion-drill-weekly.yml | `test_scheduled_report.py` | — |
 | `scripts/secrets_mgmt/secret.py` | secrets_mgmt | secret: one SOPS file per secret, under `secrets/values/`. | prek hook (every commit) | `test_secret.py` | — |
 | `scripts/dev/session_milestone.py` | dev | Files a pull request under its session milestone, and closes a milestone once it is done. | CI: session-milestone.yml | `test_session_milestone.py` | — |
-| `scripts/renderer/shadow_diff.py` | renderer | Shadow-render tooling beside `homelab-render`: the stub file, a tree's digest, the round trip. | CI: ci.yml | — | [0, 1, 2, 64](#scriptsrenderershadowdiffpy) |
+| `scripts/renderer/shadow_diff.py` | renderer | Shadow-render tooling beside `homelab-render`: the stub file, a tree's digest, the round trip. | CI: ci.yml | — | [0, 1, 2, 64](#scriptsrenderershadow_diffpy) |
 | `scripts/dev/stale_branches.py` | dev | Report the branches on origin that no open PR and no claim holds, idle for a week or more. | CI: stale-branches.yml | `test_stale_branches.py` | — |
 | `scripts/dev/tested_tree.py` | dev | Say whether a CI run would test a tree that a green PR run already tested. | CI: ci.yml | `test_tested_tree.py` | — |
 | `scripts/dev/tighten_ratchets.py` | dev | Lower every ratchet allowlist entry to what its file is today. | prek hook (every commit) | — | — |
@@ -123,7 +123,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/lib/facts/atoms.py` | lib | Resolve a citation against a checkout and hash the thing it names. | imported by lint.py, notice.py | — | — |
 | `scripts/renderer/template_filters/authelia_access.py` | renderer | The filter deriving Authelia's per-service access_control rules from containers_list. | imported by guard_jinja_env.py, new_k8s_service.py | — | — |
 | `scripts/dev/backprop_lib/autofix_signal.py` | dev | The autofix signal: one reason that keeps making autofix-bridge blocklist releases. | imported by backprop.py | `test_backprop_autofix_signal.py` | — |
-| `scripts/deploy_tools/await_ci.py` | deploy_tools | Wait for master CI to reach a verdict on one SHA. | imported by _merge_wait_scenarios.py, batch_github.py, merge.py, stall.py, tools.py | `test_await_ci.py` | [0, 1, 2, 4, 75](#scriptsdeploytoolsawaitcipy) |
+| `scripts/deploy_tools/await_ci.py` | deploy_tools | Wait for master CI to reach a verdict on one SHA. | imported by _merge_wait_scenarios.py, batch_github.py, merge.py, stall.py, tools.py | `test_await_ci.py` | [0, 1, 2, 4, 75](#scriptsdeploy_toolsawait_cipy) |
 | `scripts/lib/b2.py` | lib | One Backblaze B2 native-API session: authorize, list a prefix, delete a version, set a retention. | imported by b2_api.py, b2_extend_retention.py, longhorn.py, purge_hidden_versions.py | `test_b2.py` | — |
 | `scripts/diagnostics/probe_lib/b2_api.py` | diagnostics | The Longhorn listing from B2 and its parser. | imported by longhorn.py | — | — |
 | `scripts/backup/longhorn_reap_lib/backups.py` | backup | Delete Longhorn Backup objects that no RecurringJob will ever prune. | imported by longhorn_reap.py | — | — |
@@ -416,13 +416,13 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/renderer/builders/payload.py` | renderer | A text payload a builder embeds: a config file or a script the role keeps as text. | imported by postgres.py | — | — |
 | `scripts/dev/findings_lib/peer_trees.py` | dev | The worktrees the other host's checkout registers, read over ssh. | imported by boundaries.py | `test_findings_peer_trees.py` | — |
 | `scripts/validate/validate_lib/pi_host_seed.py` | validate | Host state the real Pi has and the systemd test container lacks. | imported by node_package_case.py, secrets_case.py | — | — |
-| `scripts/diagnostics/probe_lib/pi_plane.py` | diagnostics | `probe.py targets [--pi]` — scrape targets, and daniel-pi's own. | imported by alerts.py, subcommands.py | `test_probe_pi_plane.py` | — |
+| `scripts/diagnostics/probe_lib/pi_plane.py` | diagnostics | `probe.py targets [--pi]` — scrape targets, and daniel-pi0's own. | imported by alerts.py, subcommands.py | `test_probe_pi_plane.py` | — |
 | `scripts/deploy_tools/land_lib/pin_gate.py` | deploy_tools | The pin gate: what `land.sh` checks before it merges a forward-only pin bump. | imported by k3s_upgrade.py, land.py, merge.py, slots.py | `test_land_pin_gate.py` | — |
 | `scripts/deploy_tools/land_lib/pin_reads.py` | deploy_tools | The process boundaries the pin gate crosses (`pin_gate.py`), one `PinReads` field each. | imported by _land_pin_fakes.py, k3s_upgrade.py, land_flux.py, pin_gate.py | — | — |
 | `scripts/deploy_tools/runbook_gates_lib/pinned_rotation.py` | deploy_tools | Run the stop conditions of the pinned-secret procedure in `docs/deploy/secret-rotation.md`, exit code naming the first failure. | no `__main__` guard; imported by test_runbook_gates_pinned_rotation.py | `test_runbook_gates_pinned_rotation.py` | — |
 | `scripts/lib/facts/pins.py` | lib | The YAML keys whose value Renovate rewrites, from ``renovate.json`` and its built-in managers. | imported by lint.py | — | — |
 | `scripts/deploy_tools/land_lib/pipeline.py` | deploy_tools | The phase order, the step headers, and nothing else. | imported by land.py | `test_land_pipeline.py` | — |
-| `scripts/dev/fanout_lib/place.py` | dev | Place issue-fanout batches on the session host with the most memory headroom. | imported by headroom_probe.py, wait_probe.py | — | [0, 1, 3, 4, 5, 6, 7, 8, 64, 75](#scriptsdevfanoutlibplacepy) |
+| `scripts/dev/fanout_lib/place.py` | dev | Place issue-fanout batches on the session host with the most memory headroom. | imported by headroom_probe.py, wait_probe.py | — | [0, 1, 3, 4, 5, 6, 7, 8, 64, 75](#scriptsdevfanout_libplacepy) |
 | `scripts/renderer/renderer_lib/placeholders.py` | renderer | Placeholder mode: each secret reference renders as Flux's `${<key>}`. | imported by _sops_type_proof.py, bundle_gates.py, cluster_dry_run.py, cluster_use.py, deletion_drill.py, flux_probe.py, flux_substitution.py, fresh_cluster_drill.py, homelab_render.py, host.py, host_outputs.py, restart.py, roundtrip.py, secret_checks.py, shadow_diff.py, sops_entries.py, standalone_map.py, value_rules.py | `test_renderer_placeholders.py` | — |
 | `scripts/dev/fanout_lib/placement.py` | dev | Pure placement over (host, cap, held, live_agents). | imported by headroom_probe.py, launch.py, launch_gates.py, place.py, transport.py | `test_fanout_placement.py` | — |
 | `scripts/lib/plain_scalar.py` | lib | Whether a secret value survives Flux's substitution as the same string. | imported by flux_probe.py, value_rules.py | `test_plain_scalar.py` | — |
@@ -625,10 +625,10 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/pr_changed_files.sh` | dev | List the files a pull request changes, and say whether its scoped CI run can be trusted. | no automated caller in the tree | — | — |
 | `scripts/backup/purge_hidden_versions.py` | backup | Delete the hidden versions of pruned Longhorn objects in the B2 weekly bucket now. | no automated caller in the tree | `test_purge_hidden_versions.py` | — |
 | `scripts/validate/refresh_vendored_schemas.py` | validate | Re-download the vendored JSON schemas this repo checks rendered config against. | no automated caller in the tree | `test_refresh_vendored_schemas.py` | — |
-| `scripts/dev/renovate_rebase.py` | dev | Tick the rebase checkbox in a Renovate PR's body so Renovate refreshes the branch. | no automated caller in the tree | `test_renovate_rebase.py` | [0, 1, 2, 3, 64](#scriptsdevrenovaterebasepy) |
+| `scripts/dev/renovate_rebase.py` | dev | Tick the rebase checkbox in a Renovate PR's body so Renovate refreshes the branch. | no automated caller in the tree | `test_renovate_rebase.py` | [0, 1, 2, 3, 64](#scriptsdevrenovate_rebasepy) |
 | `scripts/dev/repo_guards.py` | dev | Run the repo-wide guards that no test beside a change reaches, once before opening a PR. | brief.py (a person runs it) | `test_repo_guards.py` | — |
 | `scripts/dev/run_as_cron.sh` | dev | run a command in the environment cron actually gives it. | no automated caller in the tree | `test_run_as_cron.py` | — |
-| `scripts/deploy_tools/runbook_gates.py` | deploy_tools | Run one runbook's stop conditions in order, exit code naming the first failure. | etcd_restore.py (a person runs it) | — | [0, 64, 69](#scriptsdeploytoolsrunbookgatespy) |
+| `scripts/deploy_tools/runbook_gates.py` | deploy_tools | Run one runbook's stop conditions in order, exit code naming the first failure. | etcd_restore.py (a person runs it) | — | [0, 64, 69](#scriptsdeploy_toolsrunbook_gatespy) |
 | `scripts/freshrss/scrape_feed.py` | freshrss | Find a feed source for a site without RSS, and check FreshRSS XPath scraping rules. | no automated caller in the tree | `test_scrape_feed.py` | — |
 | `scripts/backup/seed_volume_backup.py` | backup | Give one Longhorn volume its first backup now, instead of waiting for its recurring job. | no automated caller in the tree | — | — |
 | `scripts/z2m/set_device_option.sh` | z2m | set one Zigbee2MQTT device option over MQTT and confirm it applied. | no automated caller in the tree | `test_set_device_option.py` | — |
