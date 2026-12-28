@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/secrets.py
-generated_at: 2026-12-28 15:13 UTC
-generated_sha: 4a355a9ef
+generated_at: 2026-12-28 15:34 UTC
+generated_sha: 1f869da20
 ---
 
 ??? note "Generated page: how to change it"
@@ -92,7 +92,6 @@ lives in a third-party system; rotate there first.
 | `karakeep_anthropic_api_key` | 2026-12-22 | 2027-12-19 | 356 |
 | `monitor_bridge_deploy_pipeline_github_token` | 2026-10-15 | 2027-09-26 | 272 |
 | `monitor_discord_webhook_url` | 2026-09-19 | 2027-08-27 | 242 |
-| `mullvad_account` | 2026-03-11 | 2027-02-10 | 44 |
 | `riot_api_key` | 2026-12-23 | 2027-12-06 | 343 |
 | `weather_api_key` | 2026-08-30 | 2027-08-04 | 219 |
 | `wireguard_interface_private_key` | 2026-02-09 | 2027-02-06 | 40 |
@@ -131,6 +130,7 @@ no reminder: no provider issued it, and nothing accepts it from the internet wit
 | `mqtt_agent_password_hash` | 2026-12-18 | never (no interval for this tier) | n/a |
 | `mqtt_password` | 2026-06-16 | never (no interval for this tier) | n/a |
 | `mqtt_password_hash` | 2026-10-14 | never (no interval for this tier) | n/a |
+| `mullvad_account` | 2026-03-11 | never (no interval for this tier) | n/a |
 | `n8n_api_key` | 2026-06-08 | never (no interval for this tier) | n/a |
 | `n8n_feed_paths` | 2026-12-23 | never (no interval for this tier) | n/a |
 | `n8n_runner_auth_token` | 2026-02-19 | never (no interval for this tier) | n/a |

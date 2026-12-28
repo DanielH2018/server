@@ -25,6 +25,9 @@ conventions.
   scratch dirs (`k8s/roles/bento-pdf/builder.py:deployment`). An `emptyDir` has no mode
   setting and mounts `0755` root-owned, so without the matching `fsGroup` the container hits
   `EPERM` on write.
+- **The pod dials nothing**, because the browser does the PDF work. The `bento-pdf-egress`
+  policy admits DNS alone
+  (`tests/k8s/edge/test_app_egress.py::test_an_app_without_the_internet_has_no_address_rule`).
 
 ## Editing
 

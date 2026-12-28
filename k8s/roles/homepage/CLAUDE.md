@@ -52,8 +52,10 @@ Edit the `.j2` files, never the live config: the emptyDir is reseeded from the S
 pod start, so a live edit is lost at the next restart.
 
 The container runs on a read-only root. It writes only to the `/app/config` emptyDir (its
-config skeleton and `logs/homepage.log`) and the `/tmp` emptyDir. A path it starts writing
+config skeleton) and the `/tmp` emptyDir. A path it starts writing
 goes into `WRITABLE_PATHS` in `tests/k8s/rendered_properties/_read_only_path_property_rows.py`.
+The `/app/config` emptyDir is memory, so `LOG_TARGETS=stdout` turns off the `logs/homepage.log`
+file.
 
 ## A config edit alone triggers these: a credential in `key:`, `ingress: false`, `homepage_widget: true`, group names
 
@@ -90,7 +92,8 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
   (`tests/services/homepage/test_homepage_karma_tile.py::test_each_tile_request_sends_karmas_default_filters`).
 - **The Longhorn widget's `url` goes in `providers.longhorn.url` in
   `templates/config/settings.yaml.j2`.** A `url:` in `widgets.yaml.j2` is ignored and the tile
-  renders empty.
+  renders empty. The URL is the Longhorn UI's LAN name, whose route admits `GET /v1/nodes` alone
+  with no sign-in (`k8s/roles/longhorn-ui/builder.py:nodes_read_route`).
 
 ## Two copies: one browser stays on one copy, and neither node is required
 
