@@ -89,6 +89,11 @@ adds them up.
   the card. The files are small rather than few, because each rotation writes a full-size archive.
   The Pi adds about five archives a day, so 40 keep about eight days, which covers the weekly
   rkhunter report.
+- **Each log2ram start clears the card's active journal files.** log2ram saves only the archives, so
+  an active file on the card is old. journald would continue its sequence numbers from it, and the
+  vacuum deletes the lowest numbers of one sequence first, which would then be the newest files.
+  The `log2ram.service` drop-in removes them before journald has flushed to `/var/log`, and never
+  later in a boot.
 - **pacct rotates by size.** `logrotate.timer` runs hourly so that the check happens. A `daily` stanza
   reads a state file on the card, which still records a rotation that a reset lost.
 - **Every cap is a cap, never a disable.** `lastcomm` and `ausearch` are triage tools in
