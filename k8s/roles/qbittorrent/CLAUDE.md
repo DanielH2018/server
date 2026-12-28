@@ -103,7 +103,8 @@ the pod's default route.
 The shared sidecar, `scripts/renderer/builders/wireguard.py:sidecar`, mounts the config claim again
 at `/modcache` (`subPath: modcache`), so the mod cache outlives each pod. `docker-mods.v3` falls
 back to a cached tarball when the registry lookup fails. **A cold cache still fetches over
-the network** — survivable, not impossible.
+the network** — survivable, not impossible. The cache file's name holds the mod's pinned digest
+(`qbittorrent_k8s_mullvad_mod`), so the first start after that digest changes is a cold one.
 
 Its one failure mode: a pod killed mid-download leaves `/modcache/<name>.lock` behind, and later
 starts **wait on it and then skip the mod** — *the same symptom as the outage this cache prevents*.

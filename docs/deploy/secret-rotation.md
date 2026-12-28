@@ -375,7 +375,7 @@ Examples:
   `checksum/restart` annotation the renderer stamps does, because it hashes the secret's
   ciphertext. The key's `kid` changes with it: each relying party re-fetches the JWKS, and
   tokens signed with the old key stop verifying, so users sign in again. Rotate in an SSO window.
-- `authelia_secret` / `authelia_jwt`: rotating forces all users to re-login (not breaking).
+- `authelia_secret`: rotating forces all users to re-login (not breaking).
 - `authelia_oidc_hmac_secret`: Authelia signs its opaque OIDC tokens with it, so a rotation
   invalidates every refresh token, authorization code and opaque access token. Store a new
   random value as *Rotating a value the cluster reads*, above, shows. The only refresh

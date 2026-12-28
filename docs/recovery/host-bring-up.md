@@ -172,10 +172,9 @@ reports SKIP. Run it once Flux has applied the host's workloads, and again after
    `airflow_ha_token`.
    The rest of HA's one-time setup — HACS, Zigbee pairing, the `light.bedroom_lights` group,
    companion-app sensors — is in `k8s/roles/home-assistant/SETUP.md`.
-3. **Authelia**, on a genuinely fresh install: generate the OIDC HMAC secret, client password
-   hash and RSA key per the setup instructions in `k8s/roles/authelia/templates/config/configuration.yml.j2`
-   (header comment explains fresh-install secrets) — the role asserts they exist. Note that
-   OIDC configuration has been live since 2026-08-13.
+3. **Authelia** needs no step by hand. Its OIDC HMAC secret, client secret hashes and RSA key are
+   stored secrets under `secrets/values/`, which the deploy reads.
+   [Secret rotation](../deploy/secret-rotation.md) says how to replace one.
 **Why these can't move into the repo** (checked 2026-07-30, so it doesn't get re-litigated):
 Home Assistant's `/api/onboarding/users`
 is drivable, but minting a long-lived token isn't, and seeding `.storage/` by hand corrupts

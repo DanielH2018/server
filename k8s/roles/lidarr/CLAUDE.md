@@ -163,7 +163,7 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   Lidarr's curated lists, MusicBrainz series and Spotify. A Last.fm tag list needs no Last.fm
   account. Soularr fetches whatever the lists leave wanted.
 
-## The Spotify lists sign in through Lidarr's proxy, and one failing list never pages
+## The Spotify lists sign in through Lidarr's proxy, and a failing sync never pages
 
 - **The Spotify lists sign in through Lidarr's own proxy, `spotify.lidarr.audio`.** Lidarr
   has no field for a Spotify client ID of its own, so no Spotify developer app or SOPS secret
@@ -171,19 +171,25 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   renews the hour-long access token through the proxy's `/renew` endpoint at every sync. A
   sync whose renewal gets no answer fails with `Http request timed out` from `RefreshToken()`.
   Lidarr retries the renewal at the next sync, so the lists recover by themselves once the
-  proxy answers. Re-authentication in a list's settings is needed only when the proxy rejects
-  the refresh token.
+  proxy answers. Re-authentication in a list's settings is needed when the proxy rejects the
+  refresh token, or when the sign-in reaches 180 days.
+- **A Spotify sign-in ends 180 days after you make it, and a renewal does not extend it**
+  ([Spotify's notice](https://developer.spotify.com/blog/2026-06-18-refresh-token-expiration)).
+  The sign-in was probably made about 2026-11-26, inferred from the first artists a list added,
+  so expect it to end about 2027-05-25. Sign in again on
+  Spotify Saved Albums (Settings, Import Lists). Only that list syncs, because Spotify
+  Playlists has automatic add off. By Lidarr's source, an ended sign-in logs
+  `Error refreshing spotify access token`, not `Http request timed out`.
 - **A timeout in `RefreshToken()` is the proxy, not an egress policy.** To tell them apart,
   run `curl -m 30 'https://spotify.lidarr.audio/renew?refresh_token=x'` on daniel-box, outside
   every NetworkPolicy. An answer, even an error status, clears the proxy. A hang that outlasts
   the timeout is the proxy. The proxy's `/renew` hung from daniel-box on 2026-12-09 while its
   `/` answered in under a second, as in
   [Lidarr#6195](https://github.com/Lidarr/Lidarr/issues/6195).
-- **A failing list pages only when every list fails.** Lidarr's import-list health
-  check is an Error when all enabled lists fail and a Warning when some do, and
-  `ArrHealthFailing` in `k8s/roles/observability/files/rules/arr-apps.yaml` pages the Error
-  alone. With a Last.fm list beside the Spotify ones, an
-  expired Spotify token shows only on Lidarr's System, Status page.
+- **A failed sync raises no alert.** Lidarr records an import-list failure only on a manual
+  Test, never on a failed sync. So its health check stays clean, System, Status shows nothing,
+  and `ArrHealthFailing` in `k8s/roles/observability/files/rules/arr-apps.yaml` has nothing to
+  page on. To check a list, press Test on it, or read Lidarr's log for the errors above.
 
 ## Stalled downloads belong to autofix-bridge; this role ships none of it
 

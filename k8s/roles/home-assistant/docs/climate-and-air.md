@@ -37,7 +37,7 @@ advisor.
   `bedroom_fan_set` off).** Tune the fan curve (start offset / slope / caps) in
   `bedroom_apply_fan` only.
   **Manual fan survives a restart (since 2026-06-21).** A hand-set fan speed used to be undone by a
-  deploy/restart: HA's unclean shutdown (SIGKILL) can drop the `bedroom_fan_manual` +
+  restart: an unclean shutdown can drop the `bedroom_fan_manual` +
   `bedroom_fan_expected_level` helpers when they changed within ~15 min of the restart (the
   `restore_state` dump cycle), so they restore STALE (override off, old level) and
   `bedroom_fan_temperature` re-applies the auto level on the first post-boot temp report (observed live:

@@ -154,6 +154,10 @@
             widget:
                 type: speedtest
                 url: https://speedtest.local.{{ domain }}
+                # Version 2 reads /api/v1/results/latest, which takes the token. Upstream is removing
+                # the address the widget reads without it.
+                version: 2
+                key: {{ speedtest_api_token }}
                 # Dropped: upload.
                 fields: [download, ping]
         - qBittorrent:

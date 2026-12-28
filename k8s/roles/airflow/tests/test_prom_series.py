@@ -1,8 +1,8 @@
 """The `series_daily` rollups and their check, against a recorded day.
 
 `fixtures/prom-2026-11-17-<metric>.json` are each `ROLLUPS` query's `result` list for
-2026-11-17 UTC, recorded from the live Prometheus with `prom_rollup.fetch_range`. The two
-volume fixtures keep two claims of the 41 the day held.
+2026-11-17 UTC, recorded from the live Prometheus with `prom_rollup.fetch_range`. The Pi carries
+the name it took on 2026-12-27. The two volume fixtures keep two claims of the 41 the day held.
 """
 
 import copy
@@ -45,7 +45,7 @@ def test_a_recorded_day_keys_each_metric_as_its_rollup_says():
     for row in recorded_day():
         keys.setdefault(row["metric"], set()).add(row["key"])
 
-    assert keys["node_load5"] == {"daniel-box", "daniel-server", "daniel-pi"}
+    assert keys["node_load5"] == {"daniel-box", "daniel-server", "daniel-pi0"}
     # daniel-box's from the amdgpu gauge, daniel-server's from the i915 RC6 counter.
     assert keys["gpu_busy_pct"] == {"daniel-box", "daniel-server"}
     assert keys["ups_battery_runtime_s"] == {"nut-exporter.homelab.svc:9199"}
@@ -66,10 +66,10 @@ def test_a_recorded_day_passes_the_check_once_the_volume_floor_is_met():
 
 
 def test_a_host_missing_from_a_keyed_metric_fails_the_check():
-    rows = [r for r in rows_for("node_mem_used_pct") if r["key"] != "daniel-server"]
+    rows = [r for r in rows_for("node_mem_used_pct") if r["key"] != "daniel-pi0"]
 
     assert check(rows, "node_mem_used_pct") == [
-        f"{DAY}: node_mem_used_pct has no row for daniel-server"
+        f"{DAY}: node_mem_used_pct has no row for daniel-pi0"
     ]
 
 

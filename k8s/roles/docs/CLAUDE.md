@@ -49,7 +49,7 @@ after a deploy, the cron is what to check, not the rollout.
 
 `/home/<user>/docs-site`, not `<repo>/site`.
 
-The GitOps tick rewrites the repo tree with `git pull` every 30 minutes. Serving a directory
+`homelab-checkout-sync` fast-forwards the repo tree every 10 minutes. Serving a directory
 inside that tree would mean a pull can replace files mid-request. The built site is derived
 output with no reason to live under version control, so it lives beside it instead.
 

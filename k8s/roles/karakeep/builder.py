@@ -365,7 +365,7 @@ def meilisearch_deployment(ctx: Context) -> Manifest:
     return _deployment(
         ctx,
         "karakeep-meilisearch",
-        # A ReadWriteOnce claim on a single Longhorn replica: a rolling update would
+        # A ReadWriteOnce claim: a rolling update would
         # deadlock on the volume.
         "Recreate",
         {"netpol-baseline": "enforced"},
@@ -544,7 +544,7 @@ def deployment(ctx: Context) -> Manifest:
     return _deployment(
         ctx,
         "karakeep",
-        # A ReadWriteOnce claim with one replica: a rolling update would deadlock on the
+        # A ReadWriteOnce claim: a rolling update would deadlock on the
         # volume.
         "Recreate",
         {"netpol-baseline": "enforced"},

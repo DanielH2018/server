@@ -52,7 +52,7 @@ karakeep_k8s_meili_cpu_limit: "1"
 karakeep_k8s_meili_mem_limit: 1024Mi
 karakeep_k8s_meili_cpu_request: "100m"
 karakeep_k8s_meili_mem_request: 832Mi
-# cpu 1.0 is deliberate: the boot-time `uv pip install` and tag bursts CFS-throttle at 0.5.
+# cpu 1.0 is deliberate: tag bursts CFS-throttle at 0.5.
 karakeep_k8s_tagger_cpu_limit: "1"
 karakeep_k8s_tagger_mem_limit: 512Mi
 karakeep_k8s_tagger_cpu_request: "50m"
@@ -77,7 +77,7 @@ karakeep_k8s_claim: karakeep-data
 karakeep_k8s_storage_class: longhorn
 karakeep_k8s_size: 4Gi
 
-# The Meilisearch index: 286M, and deliberately NOT seeded and NOT backed up. It is a
+# The Meilisearch index, deliberately NOT seeded and NOT backed up. It is a
 # derived artifact: karakeep rebuilds it by reindexing from db.db, which IS seeded and backed
 # up. The upgrade runbook in the role's CLAUDE.md already ends in "Reindex All Bookmarks".
 karakeep_k8s_meili_claim: karakeep-meili

@@ -4,7 +4,7 @@
 # this a hand unhold would last until the weekly reboot. Persistent=false: a Pi that was off at
 # 05:05 holds the package at boot instead.
 [Unit]
-Description=Re-apply the log2ram hold before the daily unattended upgrade
+Description=Re-apply the log2ram hold before the unattended upgrade
 
 [Timer]
 OnCalendar=*-*-* 05:05:00

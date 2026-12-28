@@ -149,11 +149,11 @@ its pod spec, so the renderer stamps no restart annotation on the three. A Netwo
 or a rotation of either Secret in the builder's `secret.yaml` or of the Secret
 `flux-github-status`, therefore rolls nothing.
 
-**kustomize-controller's request covers its full-load peak of about 166 MiB.** A request of 64Mi falls short
-of that peak by 2.3 times, so `flux_controller_resources` (`k8s/roles/flux/defaults/main.yml:flux_controller_resources`)
-raises kustomize-controller's request to 192Mi, which covers the peak with about 15
-percent headroom. The memory limit stays at 1Gi. source-controller and notification-controller keep
-64Mi, because the full-load measurement covered only kustomize-controller.
+**Each controller's memory request covers its peak working set.** `flux_controller_resources`
+(`k8s/roles/flux/defaults/main.yml:flux_controller_resources`) raises upstream's 64Mi, and the
+memory limit stays at 1Gi. The kubelet ranks pods for eviction by working set over request.
+*Flux controller memory, measured* in `docs/deploy/flux-deploy-plane.md` has the peaks the
+requests are sized to.
 
 **kustomize-controller's CPU limit goes with its short `--requeue-dependency`.** Each requeue
 costs CPU, so `flux_controller_resources` raises its limit to 2 CPUs. Never lower the limit

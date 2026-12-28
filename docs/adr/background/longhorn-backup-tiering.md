@@ -602,7 +602,7 @@ holds the vault, so LiveSync's "Rebuild everything" from one client is the last 
 | `B2FreeTierHeadroomLow` | The bucket is over 80% of 10 GB. A drain is nearly free, but a prune pays per deleted backup. | *Stored bytes* above |
 | `B2ObjectLockOff` | File lock is off or unreadable, the bucket has a default retention, or the key can bypass governance. | *Bucket immutability* above |
 | `R2EtcdLockNotHolding` | The R2 lock over `etcd-snapshots/` is missing or outlasts 7 days. | *The R2 lock canary* above |
-| `R2FreeTierHeadroomLow` | A month's storage or operations passed 80% of R2's free tier. R2 has no cap. | The Cloudflare dashboard |
+| `R2FreeTierHeadroomLow` | A month's storage or operations passed 80% of R2's free tier, or Cloudflare gave no number for them. R2 has no cap. | The Cloudflare dashboard |
 
 ## Why it works this way
 

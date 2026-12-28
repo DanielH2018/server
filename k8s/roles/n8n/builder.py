@@ -145,7 +145,7 @@ def deployment(ctx: Context) -> Manifest:
             "N8N_TEMPLATES_ENABLED": "false",
             "N8N_HIRING_BANNER_ENABLED": "false",
             # Community node packages, installed from the editor's Settings → Community
-            # nodes panel. n8n's default is DISABLED.
+            # nodes panel.
             #
             # The install path is PVC state, not image state: n8n npm-installs each package
             # under /home/node/.n8n/nodes, a child of the n8n-data PVC mounted below.
@@ -333,7 +333,8 @@ def runners_deployment(ctx: Context) -> Manifest:
             {"name": "N8N_RUNNERS_TASK_TIMEOUT", "value": "60"},
             {"name": "N8N_RUNNERS_AUTO_SHUTDOWN_TIMEOUT", "value": "15"},
         ],
-        # No HTTP endpoint to probe: exec probe on the launcher process.
+        # Exec probe on the launcher process: its HTTP health server on 5680 answers ok even
+        # with no broker.
         "livenessProbe": {
             "exec": {"command": ["pgrep", "-f", "task-runner-launcher"]},
             "initialDelaySeconds": 30,

@@ -19,9 +19,10 @@ RATE_LIMIT_PROFILES = [
     # _bulk_docs, per-chunk reads; the shared 300/min 429'd a phone mid-pull).
     # Referenced by the file-provider token gate.
     ("rate-limit-public-livesync", 6000, 600),
-    # A first pass through tft-assistant's tabs fetches up to every icon of the set (580 for Set 19).
-    # The burst covers two such readers at once; the default's 150 answered 429.
-    # The tft-assistant and tft-dev builders attach it.
+    # For a page that fetches many small files at once, which the default's 150 answers with 429:
+    # tft-assistant and tft-dev (up to 580 icons for Set 19, and the burst covers two such readers),
+    # home-assistant (one page load's scripts and icons) and texbrain (about 5,000 TeX files for
+    # offline use, about 28 a second). Each of those builders attaches it.
     ("rate-limit-tft-assistant", 3000, 1500),
 ]
 

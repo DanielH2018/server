@@ -3,8 +3,10 @@
 Run: uv run pytest scripts/docs/tests/test_gen_reference_scripts.py
 """
 
+import re
 from pathlib import Path
 
+import markdown
 import pytest
 
 from docs.reference import scripts as g
@@ -139,3 +141,12 @@ def test_the_basename_guard_flags_a_real_clash():
         ]
     )
     assert clashes == ["scripts/backup/common.py and scripts/docs/common.py"]
+
+
+def test_every_exit_code_link_lands_on_a_heading_of_the_page(live_verdicts):
+    page = g.render_markdown(g.build_rows(verdicts=live_verdicts))
+    html = markdown.markdown(page, extensions=["tables", "toc"])
+
+    links = set(re.findall(r'href="#([^"]+)"', html))
+    assert "scriptsdeploy_toolslandsh" in links
+    assert links - set(re.findall(r'<h\d id="([^"]+)"', html)) == set()

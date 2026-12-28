@@ -207,20 +207,21 @@ def _select(conn, sql: str, params: tuple) -> list[dict]:
 
 
 def record_check(
-    conn, dag_id: str, day: date, checked_at: datetime, placeholder: str = "%s"
+    conn, dag_id: str, day: date, checked_at: datetime | None, placeholder: str = "%s"
 ) -> None:
-    """Record that `dag_id`'s check passed for `day`, replacing any earlier record of it."""
+    """Replace `dag_id`'s record for `day`: a pass at `checked_at`, or none when it is None."""
     cursor = conn.cursor()
     try:
         cursor.execute(
             f"DELETE FROM {CHECK_TABLE} WHERE dag_id = {placeholder} AND day = {placeholder}",
             (dag_id, day),
         )
-        cursor.execute(
-            f"INSERT INTO {CHECK_TABLE} (dag_id, day, checked_at) "
-            f"VALUES ({placeholder}, {placeholder}, {placeholder})",
-            (dag_id, day, checked_at),
-        )
+        if checked_at is not None:
+            cursor.execute(
+                f"INSERT INTO {CHECK_TABLE} (dag_id, day, checked_at) "
+                f"VALUES ({placeholder}, {placeholder}, {placeholder})",
+                (dag_id, day, checked_at),
+            )
         conn.commit()
     except Exception:
         conn.rollback()
@@ -289,14 +290,15 @@ def check_day(
     tables: Sequence[str],
     problems_of: Callable[..., Sequence[str]],
     placeholder: str = "%s",
-    partition: tuple[str, int] | None = None,
+    partitions: tuple[str, Sequence[int]] | None = None,
     record_in: Callable | None = None,
     whole_tables: bool = False,
 ) -> None:
     """Run a check task: read the day back, fail on any problem, or record that it passed.
 
     The record is what `warehouse_freshness` reads, so a check that passes without calling
-    this reads as a missing day.
+    this reads as a missing day. A failed check removes the day's earlier pass, and a later
+    check that passes the same day records it again.
 
     Args:
       connect: Opens a DB-API connection to the database the DAG loads, such as a Postgres
@@ -304,37 +306,43 @@ def check_day(
       dag_id: The checked DAG.
       day: The checked day.
       tables: The tables the DAG loads, each with its day in a `day` column unless
-        `partition` names another key.
-      problems_of: Called with `day` and then each table's rows for it, as `read_partition`
-        returns them, in `tables` order. Returns the check's findings; empty when the day is
-        trustworthy.
+        `partitions` names another key.
+      problems_of: Called with `day` and then each table's rows for one partition, as
+        `read_partition` returns them, in `tables` order. Returns the check's findings; empty
+        when the partition is trustworthy.
       placeholder: The driver's parameter marker; `%s` for psycopg.
-      partition: The column and key each table is read back by, for a table partitioned by
-        something other than its day, such as `("season", 2026)`. The record still names
-        `day`, the day the load ran for.
+      partitions: The column and keys each table is read back by, for a table partitioned by
+        something other than its day, such as `("season", [2025, 2026])`. One key's rows are
+        read and judged at a time, up to the first key that fails, and the day passes only
+        when every key does. The record still names `day`, the day the load ran for.
       record_in: Opens a connection to the warehouse, for a DAG that loads the sports store;
-        `connect` when None. It is called only when the day passed, because
-        `warehouse_freshness` reads the warehouse's `meta.check_log` alone.
+        `connect` when None. The record goes there because `warehouse_freshness` reads the
+        warehouse's `meta.check_log` alone.
       whole_tables: Read every row of each table, for a source `replace_tables` loads; the
-        record still names `day`. `partition` is then unused.
+        record still names `day`. `partitions` is then unused.
 
     Raises:
       ValueError: `problems_of` found a problem.
     """
-    key_column, key = partition or ("day", day)
+    key_column, keys = partitions or ("day", [day])
+    problems: Sequence[str] = []
     conn = connect()
     try:
-        partitions = [
-            read_table(conn, table)
-            if whole_tables
-            else read_partition(conn, table, key_column, key, placeholder)
-            for table in tables
-        ]
+        for key in keys:
+            # The rows go straight to the judge, so one partition is in memory at a time.
+            problems = problems_of(
+                day,
+                *[
+                    read_table(conn, table)
+                    if whole_tables
+                    else read_partition(conn, table, key_column, key, placeholder)
+                    for table in tables
+                ],
+            )
+            if problems:
+                break
     finally:
         conn.close()
-    problems = problems_of(day, *partitions)
-    if problems:
-        raise ValueError("quality check failed:\n" + "\n".join(problems))
     # DECIDED: a sports DAG records its pass in the warehouse, so the one ledger survives a lost
     # store and a store outage names each sports DAG in the freshness /fail ping (2026-12-18).
     conn = (record_in or connect)()
@@ -345,6 +353,9 @@ def check_day(
         finally:
             cursor.close()
         conn.commit()
-        record_check(conn, dag_id, day, datetime.now(timezone.utc), placeholder)
+        passed_at = None if problems else datetime.now(timezone.utc)
+        record_check(conn, dag_id, day, passed_at, placeholder)
     finally:
         conn.close()
+    if problems:
+        raise ValueError("quality check failed:\n" + "\n".join(problems))

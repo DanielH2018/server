@@ -9,7 +9,8 @@ minutes.
 This reads `GET /api/v3/checks/` with the project's READ-ONLY key and compares every documented
 slug's schedule type, period or cron expression, timezone and grace against
 `HEALTHCHECKS_EXPECTED`, which the env Secret renders from monitor-bridge's
-`monitor_bridge_healthchecks_expected`. Tests tie that list to the cron variables and to the
+`monitor_bridge_healthchecks_expected`. A paused check turns the row down too, and one that has
+never been pinged is named in the note. Tests tie that list to the cron variables and to the
 doc's table (tests/services/monitor_bridge/test_monitor_bridge_healthchecks_expected.py).
 
 `bridge.streaks.cached_success` holds the cache: a success is cached for
@@ -29,7 +30,8 @@ def fetch_checks(cfg: Config, src: Sources) -> list[JsonObject]:
     """The project's checks as the v3 API returns them. Raises on any transport or HTTP error.
 
     A read-only key gets the same fields a read-write key does minus the ping and management
-    URLs: `slug`, `grace`, and `timeout` on a Simple check or `schedule` + `tz` on a Cron one.
+    URLs: `slug`, `status`, `grace`, and `timeout` on a Simple check or `schedule` + `tz` on a
+    Cron one.
     """
     body = src.get_json(
         cfg.HEALTHCHECKS_API_URL, {"X-Api-Key": cfg.HEALTHCHECKS_API_KEY}
@@ -89,13 +91,19 @@ def healthchecks_verdict(
     by_slug = {c.get("slug"): c for c in live}
     problems: list[str] = []
     drifted: list[str] = []
+    never_pinged: list[str] = []
     for want in expected:
         got = by_slug.get(want["slug"])
-        found = (
-            ["%s: missing from the console" % want["slug"]]
-            if got is None
-            else _slug_problems(want, got)
-        )
+        if got is None:
+            found = ["%s: missing from the console" % want["slug"]]
+        else:
+            found = _slug_problems(want, got)
+            if got.get("status") == "paused":
+                found.append("%s: paused" % want["slug"])
+            # Named only: the answer carries no creation date, so a check that is overdue for
+            # its first ping reads the same as one added today.
+            if got.get("status") == "new":
+                never_pinged.append(want["slug"])
         if found:
             problems.extend(found)
             drifted.append(want["slug"])
@@ -105,6 +113,8 @@ def healthchecks_verdict(
     known = {w["slug"] for w in expected}
     extra = sorted(str(s) for s in by_slug if s not in known)
     extra_note = " (undocumented: %s)" % ", ".join(extra) if extra else ""
+    if never_pinged:
+        extra_note += " (never pinged: %s)" % ", ".join(never_pinged)
     if problems:
         return CheckResult(
             False,

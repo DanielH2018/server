@@ -76,7 +76,8 @@ repo declares its origin rather than asking for a prefix there.**
   (`~/.claude/artifacts-peer`, everything pulled from peers).
 - **The star button counts down to the prune.** The button shows the days left once seven or
   fewer remain, counting from the file's mtime plus `artifacts_retention_days`. Only a tree in
-  `artifacts_swept_hosts` counts down, because no sweep prunes the agent user's tree.
+  `artifacts_swept_hosts` counts down: each host's own tree and the agent user's, which the agent's
+  `retention-sweep` prunes. No sweep prunes triage's report tree.
 - **This role's deploy creates none of the host directories it mounts.** daniel-box's host
   package creates `artifacts_host_dir`, one peer directory per `artifacts_peer_sources` entry
   and `artifacts_stars_dir`, from

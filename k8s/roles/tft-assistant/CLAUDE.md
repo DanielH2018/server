@@ -57,15 +57,14 @@ See repo-root `CLAUDE.md` for shared conventions.
   `the build could not download its static data and the next cycle tries again`, the
   crawler stays up, and the web container keeps serving the last page.
 - **The crawler must not exit over a condition that outlasts a restart.** A crawler that
-  exits restarts in a loop and the pod reads 1/2. Traefik then answers 503 for the page,
-  although the Service publishes unready addresses, because the endpoint reads
-  `ready=true serving=false` and Traefik routes nothing to it.
+  exits restarts in a loop and the pod reads 1/2. A looping crawler stops the page updating,
+  raises an alert and fails a deploy that changes this role.
 - **The route reaches the page through the Service's cluster IP.**
   `k8s/roles/tft-assistant/builder.py:DECIDED: the route goes to the Service's cluster IP`
   holds the reason: Traefik skips a pod that is not serving, and kube-proxy does not.
   `tests/k8s/edge/test_unready_services_route_through_the_cluster_ip.py::test_every_route_to_an_unready_publishing_service_uses_its_cluster_ip`
   holds the pair, the Service's field and the route's.
-- **The route carries its own rate limit, `rate-limit-tft-assistant`.** A browser fetches each
+- **The route carries the larger rate limit, `rate-limit-tft-assistant`.** A browser fetches each
   icon once, as it comes near the view, and keeps it for a year. A first visit asks for about 110
   icons, and a quick pass through every tab for about 340 of Set 19's 580. The edge's default
   burst of 150 answered part of that with 429. An icon is named by its content, so a release
@@ -84,8 +83,8 @@ See repo-root `CLAUDE.md` for shared conventions.
   `k8s/roles/tft-assistant/defaults/main.yml:tft_assistant_k8s_node` names the node.
 - **A new set needs a release of the image, and a new patch does not.** The image carries
   each set's first patch. The crawler adds each later patch from Riot's published patch
-  notes, read at most once in six hours, and the page names it within that time of Riot
-  publishing the notes. A failed read keeps the last copy. The image's repository publishes
+  notes, read at most once in six hours. A patch starts 17.5 hours after its notes, on purpose,
+  and the page names it once it has 1,000 boards. A failed read keeps the last copy. The image's repository publishes
   on a version tag, and Renovate offers the bump to the pin in
   `k8s/roles/tft-assistant/defaults/main.yml`, key `tft_assistant_k8s_image`.
 

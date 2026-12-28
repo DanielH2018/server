@@ -3,7 +3,7 @@
 # the build reproducible from a commit, because linuxserver rebuilds a tag in place. Renovate
 # bumps both together. See Dockerfile.j2 in k8s/roles/n8n for the full reasoning behind pinning
 # a built image's base.
-FROM lscr.io/linuxserver/radarr:7.1.2.11103-ls332@sha256:70ac2568d013c5dbdd19c4d44096aa21bf6bd4f72df1c0acbb5a032074b3ca3d
+FROM lscr.io/linuxserver/radarr:7.1.2.11103-ls333@sha256:19c62708aa10459ab1a71261e0b3d4827f619a08a6b0d9b10deea854b587f25a
 
 # abc's uid and gid, from the estate's puid and pgid. The pod runs on a read-only root, where the
 # init's init-adduser skips its usermod, so PUID and PGID no longer reach /etc/passwd at start;

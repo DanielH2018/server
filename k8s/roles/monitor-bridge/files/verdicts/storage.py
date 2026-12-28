@@ -200,7 +200,7 @@ def _pct(used: float, limit: float) -> float | None:
 
 
 def r2_usage_verdict(
-    storage_bytes: float,
+    storage_bytes: float | None,
     uploads: float,
     class_a: float,
     class_b: float,
@@ -210,6 +210,8 @@ def r2_usage_verdict(
     class_b_max: float,
     uploads_max: float,
     max_pct: float,
+    unread_s: float | None = None,
+    unread_max_s: float = 0,
 ) -> tuple[bool, str]:
     """(ok, msg) from month-to-date R2 usage against the free-tier limits.
 
@@ -217,7 +219,8 @@ def r2_usage_verdict(
     the trend and not just the alarm — the point of the monitor is to see a runaway client early.
 
     Args:
-      storage_bytes: Peak month-to-date stored bytes, payload plus metadata.
+      storage_bytes: Peak month-to-date stored bytes, payload plus metadata. None when no
+        number has been read since the process started.
       uploads: Outstanding incomplete multipart uploads; they bill as stored bytes.
       class_a: Month-to-date Class A operation count.
       class_b: Month-to-date Class B operation count.
@@ -227,8 +230,12 @@ def r2_usage_verdict(
       class_b_max: Free-tier Class B operation allowance. <= 0 disables the arm.
       uploads_max: Tolerated incomplete multipart uploads. <= 0 disables the arm.
       max_pct: The percentage of any limit at which this goes down.
+      unread_s: How long Cloudflare has given no storage number, or None when this answer
+        carried one. `storage_bytes` and `uploads` are then the last ones read.
+      unread_max_s: The `unread_s` at which this goes down. <= 0 disables the arm.
     """
-    storage_gb = storage_bytes / 1e9  # R2 bills decimal GB, not GiB
+    # R2 bills decimal GB, not GiB
+    storage_gb = None if storage_bytes is None else storage_bytes / 1e9
     arms = (
         ("storage", storage_gb, storage_max_gb, "%.2f/%.0f GB"),
         ("Class A", class_a, class_a_max, "%.0f/%.0f"),
@@ -237,6 +244,9 @@ def r2_usage_verdict(
     parts = []
     breaching, members = [], []
     for label, used, limit, fmt in arms:
+        if used is None:
+            parts.append("%s not read yet" % label)
+            continue
         pct = _pct(used, limit)
         if pct is None:
             parts.append("%s %s (no limit set)" % (label, fmt % (used, limit)))
@@ -257,12 +267,24 @@ def r2_usage_verdict(
     msg = "R2 month-to-date: " + ", ".join(parts)
     if unknown_actions:
         msg += " [unclassified ops counted as Class A: %s]" % ", ".join(unknown_actions)
+    problems = []
     if breaching:
-        return CheckResult(
-            False,
-            "over %.0f%% of free tier — %s. %s" % (max_pct, "; ".join(breaching), msg),
-            members,
+        problems.append(
+            "over %.0f%% of free tier — %s" % (max_pct, "; ".join(breaching))
         )
+    if unread_s is not None:
+        msg += " [no storage number from Cloudflare for %.1fh%s]" % (
+            unread_s / 3600,
+            "" if storage_bytes is None else ", showing the last one read",
+        )
+        if 0 < unread_max_s <= unread_s:
+            problems.append(
+                "no storage number for %.0fh, so storage is not watched"
+                % (unread_s / 3600)
+            )
+            members.append("storage reading")
+    if problems:
+        return CheckResult(False, "%s. %s" % ("; ".join(problems), msg), members)
     return True, msg
 
 

@@ -8,7 +8,9 @@ prediction is out of sample, the current season's included. A season needs
 
 nflverse's own win probability is the yardstick. The first play of each game carries its
 `wp`, which ignores the spread, and its `vegas_wp`, which uses it. Both are from the
-possession team's side, so `Game.from_row` turns them to the home team's side.
+possession team's side, so `Game.from_row` turns them to the home team's side by the play's
+`posteam_type`. It does not compare team codes: for a team that has moved, the play file has
+the current code and the schedule file the old one.
 
 The `nfl_win_probability` DAG writes `predictions` to `TABLE` each night, and the jupyterlab
 image holds this file beside its notebooks, so a notebook fits the same model. Stdlib only,
@@ -45,11 +47,11 @@ MIN_JUDGED_GAMES = 100
 GAMES_SQL = """
     SELECT g.game_id, g.season, g.week, g.game_type, g.gameday, g.home_team, g.away_team,
            g.spread_line, g.home_rest, g.away_rest, g.home_score, g.away_score,
-           first_play.posteam AS first_posteam, first_play.wp AS first_wp,
+           first_play.posteam_type AS first_posteam_type, first_play.wp AS first_wp,
            first_play.vegas_wp AS first_vegas_wp
     FROM nfl.game AS g
     LEFT JOIN (
-        SELECT DISTINCT ON (game_id) game_id, posteam, wp, vegas_wp
+        SELECT DISTINCT ON (game_id) game_id, posteam_type, wp, vegas_wp
         FROM nfl.play
         WHERE posteam IS NOT NULL AND wp IS NOT NULL
         ORDER BY game_id, play_id
@@ -99,12 +101,10 @@ DDL = (
 )
 
 
-def _home_side(
-    value: float | None, posteam: str | None, home_team: str
-) -> float | None:
+def _home_side(value: float | None, posteam_type: str | None) -> float | None:
     if value is None:
         return None
-    return value if posteam == home_team else 1.0 - value
+    return value if posteam_type == "home" else 1.0 - value
 
 
 @dataclass(frozen=True)
@@ -138,25 +138,22 @@ class Game:
     @classmethod
     def from_row(cls, row: Mapping) -> "Game":
         """A game from one row `GAMES_SQL` returns."""
-        home_team = row["home_team"]
         return cls(
             game_id=row["game_id"],
             season=row["season"],
             week=row["week"],
             game_type=row["game_type"],
             gameday=row["gameday"],
-            home_team=home_team,
+            home_team=row["home_team"],
             away_team=row["away_team"],
             spread_line=row["spread_line"],
             home_rest=row["home_rest"],
             away_rest=row["away_rest"],
             home_score=row["home_score"],
             away_score=row["away_score"],
-            nflverse_home_wp=_home_side(
-                row["first_wp"], row["first_posteam"], home_team
-            ),
+            nflverse_home_wp=_home_side(row["first_wp"], row["first_posteam_type"]),
             nflverse_home_vegas_wp=_home_side(
-                row["first_vegas_wp"], row["first_posteam"], home_team
+                row["first_vegas_wp"], row["first_posteam_type"]
             ),
         )
 

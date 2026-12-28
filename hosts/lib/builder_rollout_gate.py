@@ -153,10 +153,16 @@ class RolloutGate:
             )
 
     def release_text(self) -> str:
-        """The first word of the release file, or "" when it is absent or unreadable."""
+        """The first word of the release file, or "" when it is absent or unreadable.
+
+        A file that exists and cannot be read is logged, because it leaves the gate open.
+        """
         try:
             return (self.release_path.read_text().split() or [""])[0]
-        except OSError:
+        except FileNotFoundError:
+            return ""
+        except OSError as exc:
+            log(f"cannot read {self.release_path}: {type(exc).__name__}: {exc}")
             return ""
 
     def descends(self, sha: str, other: str) -> bool:
@@ -202,8 +208,8 @@ class RolloutGate:
     def prom(self, promql: str) -> list[Series] | None:
         """The instant-vector samples of `promql`, asking each PROMETHEUS_URLS entry in turn.
 
-        None when none answers with an instant vector `parse_vector` accepts. config.env carries
-        both addresses, never the clone.
+        None when none answers with an instant vector `parse_vector` accepts. The addresses come
+        from builder.conf, never the clone.
         """
         fetch: Callable[[str, float], bytes] = self.prom_fetch or fetch_url
         query = urllib.parse.urlencode({"query": promql})

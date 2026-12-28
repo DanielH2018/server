@@ -26,9 +26,7 @@ def deployment(ctx: Context) -> Manifest:
     namespace, domain = ctx["k8s_namespace"], ctx["domain"]
     port = ctx["container_item"]["port"]
     source_dirs = ctx["homelab_mcp_source_dirs"]
-    # Every backend this server reads is cluster-hosted. DOCKER_PROXY_URL stays unset on
-    # purpose: the cluster is barred from the Docker socket, so the container tools raise a
-    # clear tools-are-dark error (safe_reads.docker_base_or_raise).
+    # Every backend this server reads is cluster-hosted.
     env = {
         "PROMETHEUS_URL": "http://prometheus.observability.svc.cluster.local:9090",
         "LOKI_URL": f"http://loki-homelab.{namespace}.svc.cluster.local:3100",

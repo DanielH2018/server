@@ -55,7 +55,8 @@ pin.
 
 ## Every plugin the pod loads
 
-The image bundles `AudioDB`, `MusicBrainz`, `OMDb`, `Studio Images` and `TMDb`. They move with
+The image bundles `AudioDB`, `ListenBrainz Similarity Provider`, `MusicBrainz`, `OMDb`,
+`Studio Images` and `TMDb`. They move with
 the image and need no pin. To list what the pod loads, read its log:
 
 ```
@@ -125,8 +126,9 @@ every dashboard change.
 
 As of 2026-12-10, from the `ffmpeg` command lines in the homelab Loki:
 
-- **Hardware acceleration:** VAAPI on `/dev/dri/renderD128`, the AMD GPU. Every video transcode
-  encodes with `h264_vaapi` at `-rc_mode VBR`. Most also decode in hardware (`-hwaccel vaapi`).
+- **Hardware acceleration:** VAAPI on `/dev/dri/renderD128`, the AMD GPU. A video transcode
+  encodes with `av1_vaapi` or `h264_vaapi` at `-rc_mode VBR`, and most are AV1 (read on
+  2026-12-28). Most also decode in hardware (`-hwaccel vaapi`).
 - **Filter device:** Vulkan. Subtitle burn-in and tone mapping run through `libplacebo`, then
   map back to VAAPI for the encode.
 - **Tone mapping:** on, through `libplacebo` with `tonemapping=bt.2390` and `peak_detect=0`. An
@@ -137,9 +139,10 @@ As of 2026-12-10, from the `ffmpeg` command lines in the homelab Loki:
 To read these again, query
 `{namespace="homelab",container="jellyfin"} |~ "TranscodeManager: /usr"`.
 
-Three values never reach a command line, and no session can read `encoding.xml`: transcode
-throttling, segment deletion, and the hardware-decode codec list. They are not written down
-anywhere. Read them under Dashboard > Playback > Transcoding.
+No session can read `encoding.xml`. Transcode throttling and segment deletion are both off, as
+inferred from the logs on 2026-12-28: `ffmpeg` runs to the end of a file without pausing, and no
+video copy carries `-readrate`. The hardware-decode codec list is not written down. Read all
+three under Dashboard > Playback > Transcoding.
 
 ## What the verify Jobs check
 

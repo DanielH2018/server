@@ -69,8 +69,8 @@ The pod's crowdsec-agent sidecar restarts its agent inside the container, so ver
 
 A service's policy is the `auth_tier: one_factor | two_factor` on its gated entry in
 `k8s/services.yml`, not a rule in this role. `templates/config/configuration.yml.j2` renders
-one rule per tier from those entries through `template_filters/authelia_access.py`, plus one scoped
-bypass, a `deny` that keeps `claude-ui` on LAN names, the rules for Claude's accounts, Karma's
+one rule per tier from those entries through `template_filters/authelia_access.py`, plus a `deny`
+that keeps `claude-ui` on LAN names, the rules for Claude's accounts, Karma's
 pair and two wildcards. A generated rule names only the LAN name, so
 the public name keeps the `*.<domain>` wildcard's `two_factor` whatever the entry declares.
 

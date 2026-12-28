@@ -468,6 +468,9 @@ did with its `PidFile` group.
 Down means `upsmon.conf` is unreadable or has no `MONITOR` line, `nut-monitor` is not active, or
 `upsc` cannot reach upsd. Until it is fixed, the host would not power off on FSD.
 
+upsd runs on daniel-server, so daniel-box failing this check is expected while daniel-server is
+down. daniel-box has no power-cut shutdown until daniel-server returns.
+
 - Run `systemctl is-active nut-monitor` and `upsc <endpoint> ups.status` on the host.
 - The `ups-secondary-health` syslog tag holds the run's message.
 
@@ -645,7 +648,8 @@ fallback never engages.
   has. If it reads `on` after a boot, the `Link File:` line of `networkctl status <link>` names the file that was applied.
 - `journalctl -t wired-gateway` shows each failed run's ping output and the gateway's
   neighbour entry. `INCOMPLETE` means ARP got no answer over the link.
-- If both nodes fire at once, the gateway itself is down, not either node's link.
+- If both nodes fire at once, the fault is on the wired path they share, not on one node's link.
+  The router can still be up and answer over WiFi.
 - The verdict reaches Prometheus only while Prometheus can scrape the node. If the outage cuts
   the scrape path, the node's `up` reads 0 instead, and `ScrapeTargetDown` pages after its own
   10 minutes. Alertmanager runs on daniel-box, so a page about daniel-box's own gateway arrives
@@ -772,12 +776,17 @@ The retention sweep failed, so the files it prunes stay on disk until a run succ
 
 ### `OtelSweepWatchFailed`
 
-The telemetry sweep exited non-zero on daniel-box. Exit 1 means a machine stopped
-exporting Claude telemetry.
+The daily telemetry check exited non-zero on daniel-box. Exit 1 means it has a finding, listed
+under `FINDINGS:` in the journal. Any other exit means the run itself failed.
 
-- Run `journalctl --user -u otel-sweep-watch.service` as the user in the `check` label
-  for the machine it names.
-- The `otel-review` skill checks that machine's export pipeline.
+- Run `journalctl --user -u otel-sweep-watch.service` as the user in the `check` label. Each
+  finding names its cause.
+- A session `exporting nowhere`: that machine is silent. The `otel-review` skill checks its export
+  pipeline.
+- A count of Claude errors, such as `OAuth refresh token is no longer valid`: telemetry works.
+  Fix the error, which for an expired login means signing in again as the user whose sessions
+  report it.
+- `unreachable` for a host or for Loki: restore the connection, then read the next run.
 
 ### `OtelSavingsRollupFailed`
 
@@ -1074,8 +1083,9 @@ control plane stops.
 ### `K8sNodeNotReady`
 
 Kubernetes has not read daniel-server as Ready for 2 minutes. The node is off, hung or cut off
-from daniel-box. Every service on it stops. The Node column of the
-[services page](../../reference/services.md) says which are pinned there and which can move.
+from daniel-box. Services pinned to it stay down. Other apps without saved data move by
+themselves in about 6 minutes, and those with saved data wait for a hand step. The Node column of
+the [services page](../../reference/services.md) says which are pinned there and which can move.
 
 - Check daniel-server's power and console first.
 - On daniel-box, `kubectl describe node daniel-server` gives the time and reason of the last

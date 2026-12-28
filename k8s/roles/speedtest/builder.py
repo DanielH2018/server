@@ -107,7 +107,7 @@ def deployment(ctx: Context) -> Manifest:
         "kind": "Deployment",
         "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
         "spec": {
-            # Recreate: the RWO PVC on single-replica Longhorn deadlocks a rolling update.
+            # Recreate: the RWO PVC deadlocks a rolling update.
             **workload.spec_shell("Recreate"),
             "replicas": 1,
             "selector": {"matchLabels": {"app": NAME}},

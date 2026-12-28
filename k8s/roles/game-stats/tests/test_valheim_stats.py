@@ -243,3 +243,23 @@ def test_a_handshake_dropped_before_spawning_binds_no_one():
     st.apply("disconnect", "111", 12.0)
     st.apply("spawn", "Bob", 100.0)
     assert "111" not in st.steam_to_name
+
+
+def test_a_loaded_session_ticks_only_once_a_line_newer_than_this_start_is_read(
+    tmp_path,
+):
+    db = str(tmp_path / "s.db")
+    st = stats.StatsState()
+    _connected(st, "76561198108936133", "Bob", 100.0)
+    st.apply("heartbeat", 1, 160.0)
+    with stats.Store(db) as store:
+        store.save(st, 12345)
+
+    with stats.Store(db) as store:
+        reloaded = store.load_state(started=900_000.0)
+
+    assert reloaded.playtime("Bob", 900_010.0) == 60.0
+    reloaded.apply("death", "Bob", 170.0)  # a line from before the start, read late
+    assert reloaded.playtime("Bob", 900_020.0) == 70.0
+    reloaded.apply("heartbeat", 1, 900_030.0)
+    assert reloaded.playtime("Bob", 900_040.0) == 899_940.0

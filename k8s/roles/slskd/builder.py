@@ -195,7 +195,7 @@ def deployment(ctx: Context) -> Manifest:
         "kind": "Deployment",
         "metadata": {"name": "slskd", "namespace": ctx["k8s_namespace"]},
         "spec": {
-            # The config claim is ReadWriteOnce on single-replica Longhorn.
+            # The config claim is ReadWriteOnce.
             **workload.spec_shell("Recreate"),
             "replicas": 1,
             "progressDeadlineSeconds": int(ROLLOUT_TIMEOUT.removesuffix("s")),

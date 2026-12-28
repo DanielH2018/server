@@ -47,12 +47,8 @@ The git identity lives at `/config/.config/git/config`, not `~/.gitconfig`. A su
 `~/.gitconfig` would break `git config --global`, which writes a `.lock` file and renames it over the
 target, and a rename onto a bind-mounted file fails with EBUSY.
 
-**The config claim holds a stale extensions tree.** `/config/.local/share/code-server/extensions`
-held 5.8 G on 2026-08-16, and the server never reads it: it runs with
-`--extensions-dir /config/extensions` (637 M). `extensions.sh` passes that flag too, so the tree does
-not grow, but nothing removes it. `du` accounted for about 6.7 G of the 10 Gi on 2026-08-16. The
-claim also holds the Rust build output and the crate cache. Longhorn's `actualSize` reads higher
-because it counts the snapshot chain, not filesystem usage.
+**The config claim also holds the Rust build output and the crate cache.** Longhorn's
+`actualSize` reads higher than filesystem usage because it counts the snapshot chain.
 
 ## Every build input but apt is pinned
 

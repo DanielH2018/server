@@ -374,7 +374,7 @@ The first two carry `severity="critical"`. The third carries `severity="warning"
 Each limit exceeds the longest gap between two of the host's updater fires plus the updater's
 `TimeoutStartSec`, so one failed fetch never pages.
 `scripts/renderer/tests/host/test_renderer_host_update_limits.py` fails a limit the host's rendered
-schedule outgrows. The map lists daniel-pi0 (job `node-pi`, 90000 seconds).
+schedule outgrows.
 
 ## Clearing a host's hold
 
@@ -525,21 +525,26 @@ A run that leaves daniel-server's package unchanged opens no gate.
 The Pi is never a canary: the operator ruled on 2026-11-12 that the Pi gets no work daniel-box
 or daniel-server could do, after a Pi canary held daniel-box's package a median 18 minutes and
 up to 8 hours. daniel-box runs the builder and the signer, so it is never a canary either.
-`NEVER_CANARY` in `hosts/lib/builder_rollout_gate.py` names both. A gate whose host is not in
-`CANARY_ORDER`, such as one an older builder opened, closes on the builder's next run.
-`HostPackageBuilderStalled` pages once a gate has stayed open for 7200 seconds, like every
-other reason.
+`NEVER_CANARY` in `hosts/lib/builder_rollout_gate.py` names these two hosts and daniel-pi5. A
+gate whose host is not in `CANARY_ORDER`, such as one an older builder opened, closes on the
+builder's next run. `HostPackageBuilderStalled` pages once a gate has stayed open for 7200
+seconds, like every other reason.
 
 To close the gate before the canary reports, name the gate's commit on daniel-box. The gate's
 commit is the `sha` label of the series, and a descendant of it also works:
 
 ```bash
 echo <sha-from-the-canary-series> | sudo tee /etc/homelab-builder/release
+sudo chmod 0644 /etc/homelab-builder/release
 ```
 
-`sudo tee` makes the file root's, and the builder user cannot create or change it. The next builder
-run closes the gate without asking Prometheus, then builds the deferred host packages at the
-commit it chooses. To leave the override behind, remove it once the run has built them:
+`sudo tee` makes the file root's, and the builder user cannot create or change it. The `chmod`
+lets that user read it, because `tee` can leave a file that only root reads. The builder logs
+`cannot read /etc/homelab-builder/release` for such a file and leaves the gate open.
+
+The next builder run closes the gate without asking Prometheus, then builds the deferred host
+packages at the commit it chooses. To leave the override behind, remove it once the run has built
+them:
 
 ```bash
 sudo rm /etc/homelab-builder/release
@@ -660,10 +665,14 @@ No other LVM volume exists on either node.
 ### Preparing the installer on either node
 
 1. To set up the installer's inputs, set the hostname to the node's inventory name, because step
-   1 refuses any other. Then install what the next step and step 2 read before any package
-   exists. Step 3 installs `age` itself:
+   1 refuses any other. Wait for cloud-init and stop Ubuntu's first apt jobs, because they hold
+   the `dpkg` lock that the script's install does not wait for. The stop waits for a running job to
+   end. Then install what the next step and step 2 read before any package exists. Step 3
+   installs `age` itself:
 
     ```bash
+    cloud-init status --wait
+    sudo systemctl stop apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service
     sudo apt-get update
     sudo apt-get install -y git gnupg curl
     ```
@@ -739,8 +748,11 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     sudo ./bootstrap-host.sh daniel-box --until 4 --local-build <clone>
     ```
 
-1. Restore the server token, from [the break-glass doc](../recovery/break-glass.md), item 2. Package files do
-   not hold it. [The etcd restore doc](../recovery/k3s-etcd-restore.md) says why it must survive:
+1. On a new cluster, skip this step, because k3s mints its own token at the first start and
+   writes it over this file. **To restore etcd**, put the server token in place, from
+   [the break-glass doc](../recovery/break-glass.md), item 2. Package files do not hold it.
+   [The etcd restore doc](../recovery/k3s-etcd-restore.md) says why it must survive, and its
+   restore commands hand the value to k3s:
 
     ```bash
     sudo install -D -m 0600 <token copy> /var/lib/rancher/k3s/server/token
@@ -823,6 +835,19 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     sudo mv /root/coredns.yaml.skip /var/lib/rancher/k3s/server/manifests/coredns.yaml.skip
     sudo dpkg --verify homelab-daniel-box
     ```
+
+1. **On a new cluster only**, save the new server token before any agent joins. The token from
+   the old cluster no longer joins an agent, because it names the old cluster's CA. Read the new
+   one in your own terminal and save it in the password manager as item 2 of
+   [the break-glass doc](../recovery/break-glass.md):
+
+    ```bash
+    sudo cat /var/lib/rancher/k3s/server/token
+    ```
+
+    Keep the old entry too, as long as you might restore one of the old cluster's snapshots. Then
+    record the new token's hash by *Baseline the drift stamp* in
+    [the etcd restore doc](../recovery/k3s-etcd-restore.md#baseline-the-drift-stamp-when-you-take-the-copy).
 
 1. Check that the server came up with the flags the package's
    `/etc/rancher/k3s/config.yaml.d/50-homelab.yaml` sets. Each read has one expected answer:
@@ -919,8 +944,36 @@ daniel-box serves the repository, so it builds its own packages from the clone.
 
 daniel-server installs from daniel-box's repository, so daniel-box and the repository must be up.
 
+1. Check the address and the wired port's name, which a new machine or network card changes:
+
+    ```bash
+    hostname -I
+    ip -br link
+    ```
+
+    The addresses must include `server_ip` from `hosts/daniel-server/vars.yml`. daniel-box opens
+    the repository's port only to the hosts' own addresses, so from any other the script fails
+    with `apt-get update of the homelab source failed`. If it differs, correct the router's DHCP
+    reservation and reboot.
+
+    The port must have the name `k3s_node_static_link` holds in the same file. If it differs,
+    change every place that names the old port in one PR, which `git grep -nw enp88s0 -- hosts k8s`
+    lists:
+    - `k3s_node_static_link` in `hosts/daniel-server/vars.yml`;
+    - `hosts/daniel-server/network/50-homelab-enp88s0.link`, its name and its entry in
+      `hosts/daniel-server/package.yml`. The file matches the card by PCI path, so compare that
+      path too;
+    - `hosts/tests/k3s/test_k3s_agent_component.py`, which fails otherwise;
+    - the wired-link alerts, which `uv run python scripts/dev/gen_host_rules.py` rewrites once the
+      variable is changed, and their test cases in
+      `k8s/roles/observability/tests/rules/host-checks.test.yaml`, which you edit by hand.
+
+    Merge the PR, and wait until `uv run python scripts/diagnostics/probe.py builder` lists a
+    `homelab-daniel-server` version built from the merge, before you run the script.
+
 1. Read the token from [the break-glass doc](../recovery/break-glass.md), item 2, without echoing it, and run
-   the script. The installer writes both values to the agent's env file,
+   the script. On a new cluster, use the token you saved from that cluster in *Rebuilding
+   daniel-box*, not an older entry. The installer writes both values to the agent's env file,
    `/etc/systemd/system/k3s-agent.service.env`, and the script never prints the token. A rerun that
    finds k3s installed skips the installer, so it never rewrites that file.
 

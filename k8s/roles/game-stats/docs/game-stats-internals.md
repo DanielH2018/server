@@ -48,6 +48,10 @@ A session closed this way ends at the later of the player's last event and the l
 that covered every open session. Another player never extends it. That time is saved as the
 player's `last_seen`, so a restart of the exporter keeps the hours.
 
+After the exporter starts, a loaded session's playtime stays at that player's last evidence until
+the exporter reads a line logged since it started. A server that lost power logs no shutdown, so
+the time it was off would otherwise show as playtime until the world loads.
+
 Heartbeats feed the gauge but stay out of the SQLite event table, where they would outnumber the
 events.
 
