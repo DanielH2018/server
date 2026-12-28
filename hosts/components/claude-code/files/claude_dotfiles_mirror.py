@@ -127,15 +127,16 @@ def run(config: dict, state: Path) -> tuple[bool, str]:
     return True, f"verified tag {tag} at {commit[:12]}"
 
 
-def signed_at_lines(signers: str, state: Path) -> tuple[str, ...]:
+def signed_at_lines(config: dict) -> tuple[str, ...]:
     """The textfile lines that date the recorded tag's signature; () when none can be read.
 
     `ClaudeDotfilesTagOld` reads the tag's age from them, apart from the run's up or down.
     """
     try:
+        state = Path(config["state_dir"])
         tag = json.loads((state / "verified.json").read_text())["tag"]
         stamp = git(
-            state, signers, "-C", str(state / "mirror.git"),
+            state, config["allowed_signers"], "-C", str(state / "mirror.git"),
             "for-each-ref", "--format=%(creatordate:unix)", f"refs/tags/{tag}",
         ).stdout.strip()  # fmt: skip
     except OSError, ValueError, KeyError, subprocess.SubprocessError:
@@ -171,7 +172,7 @@ def main(argv: list[str]) -> int:
         success=ok,
         deadline_s=config["deadline_s"],
         started=started,
-        detail=signed_at_lines(config["allowed_signers"], Path(config["state_dir"])),
+        detail=signed_at_lines(config),
     )
     # A DOWN is the verdict, not this unit's failure: a failed unit also pages
     # SystemdUnitsFailed. A verdict that cannot be written raises.
