@@ -2,13 +2,11 @@
 # homelab-worktree-sweep.timer starts
 # homelab-worktree-sweep.service on Sunday at 08:20, as sys_user, in the primary checkout.
 # daniel-box and daniel-server both list the component, because fan-out batches run in both
-# hosts' checkouts. Each host pings its own
-# `<host>-worktree-sweep` check, which monitor_bridge_healthchecks_expected lists. The script
-# sweeps `$HOME/server`, so the claude-code component's homelab-claude-worktree-sweep.service
-# runs it again as the agent user, in the agent's clone and with no ping key.
+# hosts' checkouts. The script sweeps `$HOME/server`, so the claude-code component's
+# homelab-claude-worktree-sweep.service runs it again as the agent user, in the agent's clone.
 #
-# The service imports the Healthchecks.io ping key as the credential `healthchecks_ping_key`, so
-# every package listing this component lists that credential.
+# A host that lists this component lists `failure-alert`, for the unit's OnFailure=, and
+# `check-lib`, which writes the check's verdict.
 # The worktree holder scan's socket (`worktree-holders.socket`) is not part of this component.
 # It has its own `worktree-holders` component, which each host's package lists separately.
 #
@@ -20,6 +18,13 @@
 files:
   - {src: templates/worktree-sweep.sh.j2, dst: /usr/lib/homelab/worktree-sweep, mode: "0755"}
   - {src: units/homelab-worktree-sweep.service.j2, dst: /usr/lib/systemd/system/homelab-worktree-sweep.service}
-  - {src: units/homelab-worktree-sweep.timer, dst: /usr/lib/systemd/system/homelab-worktree-sweep.timer}
+  - {src: units/homelab-worktree-sweep.timer.j2, dst: /usr/lib/systemd/system/homelab-worktree-sweep.timer}
 enable:
   homelab-worktree-sweep.timer: timers.target
+checks:
+  # A week, the hours a sweep may take and slack.
+  worktree-sweep:
+    timer: homelab-worktree-sweep.timer
+    on_calendar: "Sun *-*-* 08:20:00"
+    deadline_s: 612000
+    about: The weekly sweep of merged worktrees. Only a clean run reports.

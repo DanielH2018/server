@@ -33,8 +33,7 @@
 # login needs `claude_code_agent_gh_token`.
 #
 # `worktree-sweep` is the weekly removal of merged worktrees and unreachable objects that
-# daniel-box also runs: fan-out batches run in this host's primary checkout too. The sweep pings
-# `daniel-server-worktree-sweep` with the `healthchecks_ping_key` credential listed below.
+# daniel-box also runs: fan-out batches run in this host's primary checkout too.
 #
 # `checkout-sync` fast-forwards this host's primary checkout to the newest green master commit
 # every 10 minutes, as daniel-box's does, so the sweep reads the pruner's policy from a checkout
@@ -47,10 +46,9 @@
 # `gh-quota` ships the GitHub spend ledger that scripts/lib/gh.py and ghread record into
 # (docs/deploy/ci/github-quota.md), as on daniel-box.
 #
-# The host baseline and the Loki witness: `host-hardening` ships the sudo cache, auditd's rules,
-# the module blacklist, the core-dump drop-in, the apport drop-in, the login banner, the i915 option
-# and the base packages; `rsyslog-filter` ships the info filter; `loki-route-witness` ships the
-# witness timer.
+# The host baseline: `host-hardening` ships the sudo cache, auditd's rules, the module blacklist,
+# the core-dump drop-in, the apport drop-in, the login banner, the i915 option and the base
+# packages; `rsyslog-filter` ships the info filter.
 # No file needs a credential. The `unattended-upgrades` component above applies the regular
 # updates pocket, this host has no Docker to hold, and no homelab origin is allowed.
 #
@@ -74,7 +72,7 @@ lines:
     line: 'from="{{ hosts["daniel-box"].server_ip }}" {{ hosts["daniel-box"].ssh_machine_key }} daniel-box-machine'
     regexp: '{{ hosts["daniel-box"].ssh_machine_key.split()[1] | replace("+", "[+]") }}'
     mode: "0600"
-components: [reconcile, updater-poll, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, k3s-gates, k3s-agent, wifi-standby, k3s-overlay-guard, k3s-apparmor, apparmor-who, failure-alert, claude-code, sops, check-lib, host-lib, hypervisor, integrity-scans, aide-scan, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, dyff, worktree-holders, gh-quota, host-hardening, rsyslog-filter, loki-route-witness, pi-ssh-name, tmp-on-disk]
+components: [reconcile, updater-poll, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, k3s-gates, k3s-agent, wifi-standby, k3s-overlay-guard, k3s-apparmor, apparmor-who, failure-alert, claude-code, sops, check-lib, host-lib, hypervisor, integrity-scans, aide-scan, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, dyff, worktree-holders, gh-quota, host-hardening, rsyslog-filter, pi-ssh-name, tmp-on-disk]
 # Flannel sends pod traffic between two agents directly, so each admits the other's VXLAN.
 # `keep`, like the k3s-agent component's rules: no revert deletes it. The peer sends no kubelet
 # scrape, because its taint keeps metrics-server and Prometheus off it.
@@ -86,6 +84,11 @@ units:
   k3s-agent.service: {policy: windowed}
 credentials:
   - healthchecks_ping_key
+# The last verdict and the rerun marker of the removed Loki read-route check.
+# HostCheckOverdue fires on the verdict once its deadline passes.
+legacy:
+  - {path: /var/lib/node-exporter-textfile/loki-read-route-health.prom}
+  - {path: /var/lib/homelab/check/loki-route-witness.down}
 maintainer_scripts: [preinst, postinst, prerm]
 enable:
   homelab-updater.timer: timers.target

@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/crons.py
-generated_at: 2026-12-28 14:41 UTC
-generated_sha: 1bfeb40c8
+generated_at: 2026-12-28 15:08 UTC
+generated_sha: 9dcaac739
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: 1bfeb40c8
 
 # Scheduled Jobs
 
-69 job(s) scheduled by the host packages' timers.
+68 job(s) scheduled by the host packages' timers.
 
 !!! warning "The state column is a heuristic"
     It is judged from the command text, and nothing in a unit declares its own blast radius. A job that runs a wrapper script reads as "read the script" rather than being guessed at. Treat it as a pointer, not an authority.
@@ -58,7 +58,6 @@ generated_sha: 1bfeb40c8
 | homelab-kernel-upgrade.timer | `OnCalendar=Sun *-*-* 06:00:00 UTC` | daniel-pi0 | `root` | read the script | `hosts/components/pi-tuning/units/homelab-kernel-upgrade.timer.j2` |
 | homelab-kubelet-shutdown-lock.timer | `OnCalendar=*:0/5` | daniel-box, daniel-pi5, daniel-server | `root` | read the script | `hosts/components/k3s-server/component.yml` |
 | homelab-log2ram-hold.timer | `OnCalendar=*-*-* 05:05:00` | daniel-pi0 | `root` | read the script | `hosts/components/pi-tuning/units/homelab-log2ram-hold.timer` |
-| homelab-loki-route-witness.timer | `OnCalendar=*-*-* *:23:00` | daniel-box, daniel-server | `ubuntu` | read the script | `hosts/components/loki-route-witness/units/homelab-loki-route-witness.timer.j2` |
 | homelab-longhorn-backup-health.timer | `OnCalendar=*:00/10` | daniel-box | `ubuntu` | yes (backup) | `hosts/components/k3s-host-checks/component.yml` |
 | homelab-mkv-attachment-repair-health.timer | `OnCalendar=*:0/10:00` | daniel-box | `ubuntu` | read the script | `hosts/components/mkv-attachment-repair/units/homelab-mkv-attachment-repair-health.timer.j2` |
 | homelab-mkv-attachment-repair.timer | `OnCalendar=*:0/15:00` | daniel-box | `ubuntu` | read the script | `hosts/components/mkv-attachment-repair/units/homelab-mkv-attachment-repair.timer.j2` |
