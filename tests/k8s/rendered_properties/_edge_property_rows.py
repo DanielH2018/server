@@ -292,7 +292,7 @@ def _stored_file_policy_offence(role: str, doc: dict) -> str | None:
         return None
     directives = _policy_directives(doc)
     if "sandbox" in directives:
-        return "the policy sets sandbox, which stops the PDF and video viewers"
+        return "the policy sets sandbox, which can blank a PDF or a video"
     open_ = [
         d
         for d in ("script-src", "connect-src", "form-action")
@@ -384,7 +384,7 @@ EDGE_PROPERTIES = (
         reason=(
             "A file Karakeep stores is a document to look at. Its `.local.` route keeps the "
             "rate limit and the sign-in and sends a policy with no script, no request and no "
-            "form. The policy has no sandbox, so a PDF and a video still open."
+            "form. It has no sandbox, which can blank a PDF or a video."
         ),
         select=_karakeep_stored_files,
         offence=_stored_file_policy_offence,

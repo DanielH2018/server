@@ -41,7 +41,7 @@ loop to auto-tag bookmarks
 - **On the `.local` name, `/api/assets` has a route of its own**
   (`k8s/roles/karakeep/builder.py:assets_route`). It keeps the rate limit and Authelia, and it
   sends stored files a Content-Security-Policy with no script. That policy leaves out `sandbox`,
-  which stops the browser's PDF and video viewers. ENFORCED by the
+  which upstream issues tie to blank PDF and video views. ENFORCED by the
   `karakeep-stored-files-get-a-policy-with-no-script` row of
   `tests/k8s/rendered_properties/_edge_property_rows.py`.
 

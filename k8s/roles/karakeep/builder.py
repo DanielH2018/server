@@ -25,8 +25,8 @@ PAGE_POLICY = {
     "frame-ancestors": "'self'",
     "form-action": "'self'",
 }
-# A stored file is a document to look at, so it runs no script. A `sandbox` directive would
-# also stop the browser's own PDF and video viewers.
+# A stored file is a document to look at, so it runs no script. The policy sets no `sandbox`,
+# which upstream issues tie to blank PDF and video views.
 ASSET_POLICY = PAGE_POLICY | {
     "script-src": "'none'",
     "connect-src": "'none'",
