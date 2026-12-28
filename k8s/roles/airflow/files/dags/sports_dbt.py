@@ -1,7 +1,8 @@
 """Builds the sports marts with dbt after the nightly NFL loads, in the sports store.
 
-A run starts once both `nfl_player_week` and `nfl_pbp` have loaded since the last one, so it
-follows their 11:00 and 11:15 UTC runs. `build` runs `dbt build` over every model: the
+A run starts once `nfl_pbp` has loaded, so it follows that DAG's 11:15 UTC run, which comes
+after `nfl_player_week`'s at 11:00. A player load that ends later reaches the marts at the next
+run. `build` runs `dbt build` over every model: the
 staging views, the mart tables and every dbt test, in one invocation, so a failed test fails the task. dbt is only in
 the `sports` image, so `build` runs there through its `executor_config`, which reads the
 image's ref from `SPORTS_IMAGE`. `check` then reads the current season's team weeks back and
@@ -20,9 +21,8 @@ from kubernetes.client import models as k8s
 
 SPORTS_CONN = "sports"
 WAREHOUSE_CONN = "warehouse"
-# The URIs `nfl_pbp` and `nfl_player_week` name as their load's outlet.
+# The URI `nfl_pbp` names as its load's outlet.
 NFL_PLAY = Asset("sports://nfl/play")
-NFL_PLAYER_WEEK = Asset("sports://nfl/player_week")
 # Unset only while the image build parses the DAGs.
 ON_SPORTS_IMAGE = {
     "pod_override": k8s.V1Pod(
@@ -41,7 +41,7 @@ ON_SPORTS_IMAGE = {
 
 @dag(
     dag_id="sports_dbt",
-    schedule=NFL_PLAY & NFL_PLAYER_WEEK,
+    schedule=NFL_PLAY,
     start_date=datetime(2026, 12, 19, tzinfo=timezone.utc),
     catchup=False,
     max_active_runs=1,
@@ -62,7 +62,7 @@ def sports_dbt() -> None:
             day,
             [marts.TEAM_WEEK],
             marts.quality_problems,
-            partition=("season", nfl.current_season(day)),
+            partitions=("season", [nfl.current_season(day)]),
             record_in=PostgresHook(postgres_conn_id=WAREHOUSE_CONN).get_conn,
         )
 
