@@ -15,8 +15,8 @@
 #   3  install age when age-keygen is missing, create /etc/homelab/age.key when missing, and print
 #      its public key
 #   4  the one-time host steps: the Pi's swap file, its debloat purge, its rsyslog and wpa_supplicant
-#      masks and the removal of rsyslog's text logs; the snapd purge on daniel-box and daniel-server;
-#      daniel-server's crash-dump packages; on every
+#      masks and the removal of rsyslog's text logs; the snapd and crash-dump package purge on
+#      daniel-box and daniel-server; on every
 #      host, the networkd-dispatcher mask, the ssh-users group and the sys user's membership; on a
 #      cluster node, the k3s binary, with its unit neither enabled nor started, because the operator
 #      starts it after the restores.
@@ -515,11 +515,7 @@ if [ "$host" = daniel-pi0 ]; then
         "$ROOT"/var/log/debug*
 fi
 
-if [ "$host" = daniel-box ]; then
-    purge_installed snapd
-fi
-
-if [ "$host" = daniel-server ]; then
+if [ "$host" = daniel-box ] || [ "$host" = daniel-server ]; then
     # kdump-tools reserves memory at every boot for crash dumps.
     purge_installed snapd kdump-tools
     # The package's removal script runs update-grub while its grub.d file is still there, so

@@ -68,19 +68,8 @@ def test_every_host_gets_ssh_users_and_the_networkd_dispatcher_mask_in_step_4(
     assert "systemctl mask networkd-dispatcher.service" in commands
 
 
-@pytest.mark.parametrize(
-    ("hostname", "expected"),
-    [
-        ("daniel-box", ["apt-get purge -y --autoremove snapd"]),
-        (
-            "daniel-server",
-            ["apt-get purge -y --autoremove snapd kdump-tools", "update-grub"],
-        ),
-    ],
-)
-def test_a_server_purges_its_unused_packages_and_then_rewrites_grub(
-    tmp_path, hostname, expected
-):
+@pytest.mark.parametrize("hostname", ["daniel-box", "daniel-server"])
+def test_a_server_purges_its_unused_packages_and_then_rewrites_grub(tmp_path, hostname):
     host = FakeHost(tmp_path, hostname=hostname)
     host.stock_kit()
     host._stub(
@@ -94,4 +83,7 @@ def test_a_server_purges_its_unused_packages_and_then_rewrites_grub(
     writes = [
         c for c in host.commands() if c.startswith(("apt-get purge", "update-grub"))
     ]
-    assert writes == expected
+    assert writes == [
+        "apt-get purge -y --autoremove snapd kdump-tools",
+        "update-grub",
+    ]
