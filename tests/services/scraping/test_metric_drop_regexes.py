@@ -225,6 +225,28 @@ def _kept(job_name: str, labels: dict[str, str]) -> bool:
 SERVER = {"node_role_kubernetes_io_control_plane": "true"}
 
 
+def test_the_node_jobs_copy_only_the_node_label_a_drop_rule_reads():
+    """Any other node label would start a second copy of every series when it changes."""
+    copied = {
+        job: [
+            rule["regex"]
+            for rule in scrape_jobs()[job].get("relabel_configs") or []
+            if rule.get("action") == "labelmap"
+        ]
+        for job in (
+            "kubernetes-cadvisor",
+            "kubernetes-kubelet",
+            "kubernetes-kubelet-resource",
+        )
+    }
+    [label] = SERVER
+    assert copied == {
+        "kubernetes-cadvisor": [],
+        "kubernetes-kubelet": [f"__meta_kubernetes_node_label_({label})"],
+        "kubernetes-kubelet-resource": [],
+    }
+
+
 @pytest.mark.parametrize(
     "job,extra,name,kept",
     [

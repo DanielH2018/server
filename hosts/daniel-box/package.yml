@@ -86,8 +86,9 @@ components:
   - backprop
   - worktree-sweep
   - secret-rotation
-  - loki-route-witness
   - apt-github-cli
+  # Google Chrome's apt source, for the browser Claude sessions drive.
+  - apt-google-chrome
   - failure-alert
   - builder
   # Fast-forwards the primary checkout.
@@ -156,7 +157,7 @@ outputs:
     owner: claude
     group: ubuntu
     mode: "0600"
-    keys: [authelia_agent_password]
+    keys: [authelia_claude_unix_password]
     persist: false
     link: false
     format: json
@@ -173,6 +174,11 @@ outputs:
     link: false
     dependents: [homelab-claude-agent.service]
     when: claude_code_agent_user_enabled and claude_code_agent_dryrun_enabled
+# The last verdict and the rerun marker of the removed Loki read-route check.
+# HostCheckOverdue fires on the verdict once its deadline passes.
+legacy:
+  - {path: /var/lib/node-exporter-textfile/loki-read-route-health.prom}
+  - {path: /var/lib/homelab/check/loki-route-witness.down}
 maintainer_scripts: [preinst, postinst, prerm]
 enable:
   homelab-updater.timer: timers.target

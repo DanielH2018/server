@@ -36,6 +36,22 @@
   next Saturday's run and the 23:55 write retry it. Each write adds a journal archive, so
   `60-homelab-pi.conf` sizes `SystemMaxFiles` for five a day.
 
+## Autonomous-role contract (the log2ram start deletes the card's active journal files)
+
+- **Scope:** `system.journal` and `user-????.journal` under `/var/log/journal` on daniel-pi0,
+  while it is still the card's copy. No archive, and no other log.
+- **Mode:** the `ExecStartPre` in `units/log2ram-dropin.conf` runs it at each `log2ram.service`
+  start. Dropping that line from a package version stops it at the next boot.
+- **Authoritative sources:** `/run/systemd/journal/flushed`, which journald creates when it
+  starts writing under `/var/log`.
+- **Abort valves:** with that file present nothing is deleted, so a restart of log2ram mid-boot
+  keeps the present boot's files. The `-` prefix lets log2ram start when the removal fails.
+- **Required evidence:** after a boot, the `Sequential number ID` that `journalctl --header`
+  prints for `system.journal` differs from the one the earlier boot's archives carry in their
+  names.
+- **Next-run review:** nothing needs an undo. The files hold nothing that log2ram had saved on
+  purpose.
+
 ## The weekly unattended upgrade's limits on daniel-pi0
 
 The drop-in `hosts/components/pi-tuning/units/apt-daily-upgrade-dropin.conf` caps the run's

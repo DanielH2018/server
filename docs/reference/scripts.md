@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/scripts.py
-generated_at: 2026-12-28 02:29 UTC
-generated_sha: 375064a1b
+generated_at: 2026-12-28 15:08 UTC
+generated_sha: 9dcaac739
 ---
 
 ??? note "Generated page: how to change it"
@@ -41,7 +41,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/docs/reference/hosts.py` | docs | Generate docs/reference/hosts.md — the hosts and what each one is. | build_docs.py (a timer runs it unattended) | — | — |
 | `scripts/dev/k8s_autodeploy_counts.py` | dev | Print the k8s `k8s_autodeploy` stance counts, or the denylist, measured off the tree. | gen_doc_fragments.py (a timer runs it unattended) | — | — |
 | `scripts/docs/reference/networking.py` | docs | Generate docs/reference/networking.md — what is routed, and what fronts it. | build_docs.py (a timer runs it unattended) | — | — |
-| `scripts/diagnostics/probe.py` | diagnostics | Read-only homelab diagnostics. | timer: homelab-loki-route-witness.service.j2 (via loki-read-route-health.sh.j2) | `test_probe.py` | [0, 1, 3, 64, 75](#scriptsdiagnosticsprobepy) |
+| `scripts/diagnostics/probe.py` | diagnostics | Read-only homelab diagnostics. | decisions.py (a timer runs it unattended) | `test_probe.py` | [0, 1, 3, 64, 75](#scriptsdiagnosticsprobepy) |
 | `scripts/deploy_tools/publish_pr.py` | deploy_tools | Publish a cron's local commit as a pull request, and start the landing that merges it. | timer: homelab-docs-refresh.service.j2 (via docs-refresh.sh.j2) | `test_publish_pr.py` | [0, 1, 2, 3, 4](#scriptsdeploy_toolspublish_prpy) |
 | `scripts/secrets_mgmt/recovery_kit.py` | secrets_mgmt | The off-site recovery kit's refresh date: record it, and check its age. | timer: homelab-secret-rotation-audit.service.j2 (via secret-rotation-audit.sh.j2) | `test_recovery_kit.py` | [0, 1, 64](#scriptssecrets_mgmtrecovery_kitpy) |
 | `scripts/docs/reference/scripts.py` | docs | Generate docs/reference/scripts.md — every first-party script and what it is for. | build_docs.py (a timer runs it unattended) | — | — |
@@ -368,7 +368,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/lib/longhorn_lib/longhorn_backup_health_logic.py` | lib | Pure decision core for the Longhorn backup-plane heartbeat (longhorn_backup_health.py). | imported by longhorn_failed_restores_logic.py | — | — |
 | `scripts/lib/longhorn_lib/longhorn_backups.py` | lib | Longhorn Backup CRs as records, and the backup group and target names, defined once. | imported by b2_api.py, logic.py, longhorn_backup_health_logic.py, longhorn_cluster_state.py, longhorn_cron_evidence_logic.py, longhorn_dr.py, longhorn_etcd_s3_logic.py, longhorn_failed_restores_logic.py, longhorn_groups.py, longhorn_objects.py, longhorn_skipped_volumes_logic.py, longhorn_upgrade.py, seed_volume_backup.py, selection.py | `test_longhorn_backups.py` | — |
 | `scripts/lib/longhorn_lib/longhorn_cluster_state.py` | lib | What the backup-health reader reads off the cluster's BackupTargets and RecurringJobs. | no `__main__` guard; imported by test_longhorn_cluster_state.py | `test_longhorn_cluster_state.py` | — |
-| `scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py` | lib | Checks 9 and 10 of the Longhorn backup-plane heartbeat: the trim's and the B2 sweep's evidence. | no `__main__` guard; imported by test_longhorn_backup_health_cron_evidence.py | — | — |
+| `scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py` | lib | Checks 9 and 10 of the Longhorn backup-plane heartbeat: the trim's and the B2 sweep's evidence. | no `__main__` guard; imported by test_longhorn_backup_health_cron_evidence.py, test_longhorn_backup_health_properties.py | — | — |
 | `scripts/deploy_tools/runbook_gates_lib/longhorn_dr.py` | deploy_tools | Run the stop conditions of `docs/recovery/longhorn-disaster-recovery.md` in order, exit code naming the first failure. | no `__main__` guard; imported by test_runbook_gates_longhorn_dr.py | `test_runbook_gates_longhorn_dr.py` | — |
 | `scripts/lib/longhorn_lib/longhorn_etcd_s3_logic.py` | lib | Check 12 of the Longhorn backup-plane heartbeat: k3s's native etcd snapshots still reach S3. | no `__main__` guard; imported by test_longhorn_etcd_s3.py | — | — |
 | `scripts/lib/longhorn_lib/longhorn_failed_restores_logic.py` | lib | Check 13 of the Longhorn backup-plane heartbeat: a volume that failed its restore test twice. | no `__main__` guard; imported by test_longhorn_failed_restores.py | — | — |

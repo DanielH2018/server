@@ -162,6 +162,17 @@ tests:
         alertname: AlertmanagerNotificationsRateLimited
         exp_alerts: []
 
+  # A lost Healthchecks.io ping is that service's to report; reason "other" from any other
+  # integration still pages.
+  - interval: 1m
+    input_series:
+      - series: 'alertmanager_notifications_failed_total{job="alertmanager", instance="alertmanager:9093", integration="webhook", reason="other"}'
+        values: '0x5 1x20'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: AlertmanagerNotificationsFailing
+        exp_alerts: []
+
   - interval: 1m
     input_series:
       - series: 'alertmanager_notifications_failed_total{job="alertmanager", instance="alertmanager:9093", integration="discord", reason="rateLimited"}'

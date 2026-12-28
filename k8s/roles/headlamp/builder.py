@@ -1,4 +1,4 @@
-"""headlamp's manifests: the Deployment, its fence, its identity, and its entry's Service and routes.
+"""headlamp's manifests: the Deployment, its policies, its identity, and its entry's Service and routes.
 
 The ServiceAccount's ceiling is the dashboard's security boundary. With OIDC off the pod runs
 `-unsafe-use-service-account-token`, so anything that reaches port 4466 acts as that account.
@@ -46,6 +46,12 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         # from rendering a second copy. The verify Job re-checks the fence on every deploy.
         "networkpolicy.yaml": [
             edge.networkpolicy(ctx, entry["name"], entry["port"], netpol_callers(entry))
+        ],
+        # The browser's sign-in goes through the public issuer, and `fetch-plugins` downloads
+        # from GitHub. A file of its own, because the verify Job's digest covers
+        # `networkpolicy.yaml` and the Job tests the callers only.
+        "networkpolicy-egress.yaml": [
+            edge.egress(ctx, NAME, [edge.api_server_rule(ctx)])
         ],
         "rbac.yaml": cluster_rbac(ctx),
         "service.yaml": [edge.default_service(ctx)],

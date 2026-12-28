@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/secrets.py
-generated_at: 2026-12-28 13:13 UTC
-generated_sha: d147b00a2
+generated_at: 2026-12-28 22:01 UTC
+generated_sha: 2ec9c428f
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: d147b00a2
 
 # Secrets
 
-124 secret(s) in the rotation registry (`secrets/secret_rotation.yml`).
+122 secret(s) in the rotation registry (`secrets/secret_rotation.yml`).
 
 !!! note "Names and dates only"
     This page is generated from the plaintext rotation registry. No secret VALUE is read here, and the generator never opens the encrypted store or invokes the decryption tool — a test enforces that.
@@ -37,18 +37,17 @@ needs a human to mint the new value in the app, then `secret.py set` it.
 | Secret | Last rotated | Due | Days left |
 |---|---|---|---|
 | `airflow_github_token` | 2026-11-20 | 2027-10-31 | 307 |
-| `airflow_ha_token` | 2026-11-19 | 2027-10-26 | 302 |
-| `authelia_agent_password` | 2026-10-09 | 2027-09-30 | 276 |
+| `airflow_ha_token` | 2026-12-28 | 2027-12-04 | 341 |
+| `authelia_agent_password` | 2026-12-28 | 2027-12-19 | 356 |
 | `authelia_claude_password` | 2026-09-06 | 2027-08-20 | 235 |
 | `authelia_claude_totp_secret` | 2026-09-06 | 2027-08-29 | 244 |
-| `authelia_jwt` | 2026-08-30 | 2027-08-03 | 218 |
+| `authelia_claude_unix_password` | 2026-12-28 | 2027-12-18 | 355 |
 | `authelia_oidc_hmac_secret` | 2026-06-11 | 2027-06-07 | 161 |
 | `authelia_oidc_rsa_key_content` | 2026-06-11 | 2027-05-26 | 149 |
 | `authelia_password` | 2026-08-30 | 2027-08-12 | 227 |
 | `authelia_secret` | 2026-08-30 | 2027-08-23 | 238 |
 | `calendar_1` | 2026-08-30 | 2027-08-22 | 237 |
 | `calendar_2` | 2026-05-25 | 2027-05-15 | 138 |
-| `calendar_3` | 2026-03-13 | 2027-02-12 | 46 |
 | `calendar_4` | 2026-05-25 | 2027-05-23 | 146 |
 | `claude_code_agent_gh_token` | 2026-11-13 | 2027-10-15 | 291 |
 | `claude_code_triage_claude_oauth_token` | 2026-10-17 | 2027-09-29 | 275 |
@@ -60,7 +59,6 @@ needs a human to mint the new value in the app, then `secret.py set` it.
 | `healthchecks_api_read_only_key` | 2026-09-09 | 2027-09-07 | 253 |
 | `healthchecks_ping_key` | 2026-08-31 | 2027-08-20 | 235 |
 | `homelab_mcp_token` | 2026-07-18 | 2027-06-26 | 180 |
-| `homepage_ha_token` | 2026-06-20 | 2027-06-03 | 157 |
 | `jellyfin_api_key` | 2026-09-10 | 2027-08-15 | 230 |
 | `karakeep_homepage_api_key` | 2026-05-27 | 2027-04-29 | 122 |
 | `karakeep_nextauth_secret` | 2026-03-28 | 2027-03-13 | 75 |
@@ -69,7 +67,7 @@ needs a human to mint the new value in the app, then `secret.py set` it.
 | `livesync_sync_token` | 2026-08-30 | 2027-08-05 | 220 |
 | `longhorn_b2_application_key` | 2026-11-22 | 2027-11-06 | 313 |
 | `monitor_bridge_ha_token` | 2026-06-19 | 2027-06-01 | 155 |
-| `prometheus_ha_token` | 2026-06-22 | 2027-06-11 | 165 |
+| `prometheus_ha_token` | 2026-12-28 | 2027-12-17 | 354 |
 | `qui_oidc_client_secret` | 2026-12-06 | 2027-11-17 | 324 |
 | `r2_secret_access_key` | 2026-08-15 | 2027-08-14 | 229 |
 | `renovate_agent_claude_oauth_token` | 2026-10-05 | 2027-09-24 | 270 |
@@ -93,9 +91,7 @@ lives in a third-party system; rotate there first.
 | `karakeep_anthropic_api_key` | 2026-12-22 | 2027-12-19 | 356 |
 | `monitor_bridge_deploy_pipeline_github_token` | 2026-10-15 | 2027-09-26 | 272 |
 | `monitor_discord_webhook_url` | 2026-09-19 | 2027-08-27 | 242 |
-| `mullvad_account` | 2026-03-11 | 2027-02-10 | 44 |
 | `riot_api_key` | 2026-12-23 | 2027-12-06 | 343 |
-| `weather_api_key` | 2026-08-30 | 2027-08-04 | 219 |
 | `wireguard_interface_private_key` | 2026-02-09 | 2027-02-06 | 40 |
 
 ## external-90d
@@ -132,6 +128,7 @@ no reminder: no provider issued it, and nothing accepts it from the internet wit
 | `mqtt_agent_password_hash` | 2026-12-18 | never (no interval for this tier) | n/a |
 | `mqtt_password` | 2026-06-16 | never (no interval for this tier) | n/a |
 | `mqtt_password_hash` | 2026-10-14 | never (no interval for this tier) | n/a |
+| `mullvad_account` | 2026-03-11 | never (no interval for this tier) | n/a |
 | `n8n_api_key` | 2026-06-08 | never (no interval for this tier) | n/a |
 | `n8n_feed_paths` | 2026-12-23 | never (no interval for this tier) | n/a |
 | `n8n_runner_auth_token` | 2026-02-19 | never (no interval for this tier) | n/a |
@@ -161,8 +158,9 @@ not rotated, and deliberately so.
 
 | Secret | Last rotated | Due | Days left |
 |---|---|---|---|
-| `authelia_agent_password_argon2` | 2026-10-15 | never (no interval for this tier) | n/a |
+| `authelia_agent_password_argon2` | 2026-12-28 | never (no interval for this tier) | n/a |
 | `authelia_claude_password_argon2` | 2026-10-15 | never (no interval for this tier) | n/a |
+| `authelia_claude_unix_password_argon2` | 2026-12-28 | never (no interval for this tier) | n/a |
 | `authelia_password_argon2` | 2026-10-15 | never (no interval for this tier) | n/a |
 | `authelia_user` | None | never (no interval for this tier) | n/a |
 | `email` | 2026-03-03 | never (no interval for this tier) | n/a |

@@ -1,16 +1,28 @@
-"""qui's manifests: one Deployment behind the default Service and routes."""
+"""qui's manifests: one Deployment behind the default Service and routes, and its outbound policy."""
 
 from renderer.builders import edge, workload
 from renderer.builders.role import Context, Manifest
-from renderer.template_filters.scrape_jobs import metrics_port
+from renderer.template_filters.scrape_jobs import entry_port, metrics_port
+
+# Each connection is in qui's database. Every app also lists qui in its `netpol_from`.
+CONNECTED_APPS = ("qbittorrent", "sonarr", "radarr", "prowlarr")
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
+        "networkpolicy.yaml": [outbound(ctx)],
         "service.yaml": [edge.default_service(ctx)],
     }
+
+
+def outbound(ctx: Context) -> Manifest:
+    """The connected apps, the internet, and Authelia by its LAN name for the OIDC sign-in."""
+    apps = [
+        edge.app_rule(app, entry_port(ctx["services"], app)) for app in CONNECTED_APPS
+    ]
+    return edge.egress(ctx, "qui", [*apps, edge.lan_route_rule()])
 
 
 def deployment(ctx: Context) -> Manifest:

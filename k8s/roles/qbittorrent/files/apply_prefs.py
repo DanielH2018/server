@@ -15,10 +15,10 @@ surfaced as a FAILED DEPLOY rather than as the mod-fetch problem it is. Flux own
 since its flip, and the apply on a roll is the Job below. Run this by hand after a PVC
 restore, or to check drift without waiting for the next roll.
 
-REACHING THE WEBUI. The pod's NetworkPolicy admits only traefik, sonarr, radarr,
-homepage and the two Flux Jobs, and the public route is Authelia-gated — but the WebUI is reachable directly from the node over the pod IP or the
-ClusterIP, which is what a hand run uses. Verified 2026-08-26: `curl
-http://<pod-ip>:8080/` returns 200 from daniel-box.
+REACHING THE WEBUI. The pod's NetworkPolicy admits only the callers `netpol_from` lists on
+its `k8s/services.yml` entry, and its route is Authelia-gated. A hand run on the node dials
+the pod IP or the ClusterIP. Verified 2026-08-26: `curl http://<pod-ip>:8080/` returns 200
+from daniel-box.
 
 UNDER FLUX, A JOB APPLIES THE SAME VALUES. k8s/roles/qbittorrent/builder.py:verify runs
 files/qbittorrent_job.py on every revision that rolls the pod, after the pod is Ready. The Job

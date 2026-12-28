@@ -21,8 +21,10 @@ sit in that directory's `<checkout>-fanout-<batch>` subdirectory (`detach.batch_
 `place clean` does not remove. `<checkout>` is the repo checkout's directory name, because batch
 ids collide across repos. The launch creates the directory with mode 0700, and renames an
 earlier batch's directory of the same name to `<dir>.<UTC stamp>` rather than deleting it.
-`detach.batch_log_dir` refuses a directory that is a symlink, not a directory, or owned by
-another user.
+`detach.default_log_dir` and `detach.batch_log_dir` refuse a directory that is a symlink, not a
+directory, or owned by another user, and `land.sh --detach` then lands nothing. The second checks
+the per-user directory above the batch's as well. A directory that `--log-dir` or
+`$CLAUDE_JOB_DIR` names is not checked.
 
 - **The bound.** `hosts/components/claude-code/tmpfiles.d/homelab-claude-tmp-age.conf.j2` creates
   `/tmp/homelab-landings-<user>` at boot for the operator and the agent, with mode 0700 and a 10
@@ -842,7 +844,7 @@ Instead it reads the cluster every 30 seconds:
   `status.lastAppliedOriginRevision` names the merge commit or a commit R that descends from
   it. When the changed set holds `soak`, as it does whenever it holds a tag, R must also carry
   a `flux/soak` `success`. The tags read Ready before the soak Job reaches a verdict, so
-  `land-wait` reads R's combined status with `gh` on each poll until the soak has one. No
+  `land-wait` reads R's commit statuses on each poll until the soak has one. No
   status, or a `pending` one, keeps the wait going. `land-wait` then writes one
   `deploy-annotation` line with `source=promote`, and the landing goes on to the health gate
   for each k8s tag.
@@ -1248,8 +1250,9 @@ and the line names each input it saw. It ends `settled` when nothing failed. It 
 
 The gate stays a separate step after `promote.py land-wait`, because it reads things the
 soak never reads. Its probe half requires a fresh `probe_success` of 1 for each ingress route,
-and the soak sees only a home-critical route's probe, once `IngressProbeFailedCritical` fires.
-A warning-tier route's `IngressProbeFailed` is a warning, which the soak ignores. The gate also
+and the soak sees only the probe of a home-critical route with no SSO in front, once
+`IngressProbeFailedCritical` fires. A warning-tier route's `IngressProbeFailed` is a warning,
+which the soak ignores. The gate also
 reads a CronJob's last run. The soak reads pod restarts, and critical or `verify="true"` alerts,
 in the services R changed (`scripts/renderer/job_files/flux_soak.py:gated_alerts`).
 

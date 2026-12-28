@@ -162,14 +162,19 @@ per item, and exits non-zero naming what's still pending. A service this host do
 reports SKIP. Run it once Flux has applied the host's workloads, and again after working through the list.
 
 1. **Seed the *arr API keys.** `sonarr_api_key`, `radarr_api_key`, `prowlarr_api_key` and
-   `jellyfin_api_key` in SOPS are what configarr, homepage, monitor-bridge and
+   `jellyfin_api_key` in SOPS are what configarr, monitor-bridge and
    autofix-bridge authenticate with — but a fresh *arr generates its own random key on first
    start. Either paste the SOPS value into each app's Settings → General, or stop the
    container and write it into `config.xml`'s `<ApiKey>`. Skip this and every consumer 401s
    against a service that reports healthy.
-2. **Home Assistant onboarding**, then mint five long-lived tokens (Profile → Security) for
-   `monitor_bridge_ha_token`, `homepage_ha_token`, `prometheus_ha_token`, `claude_ha_token` and
-   `airflow_ha_token`.
+2. **Home Assistant onboarding**, then mint four long-lived tokens (Profile → Security).
+    - Under your own profile: `monitor_bridge_ha_token` and `claude_ha_token`.
+      The first must belong to an administrator.
+    - Under a user named `readers`: `prometheus_ha_token` and `airflow_ha_token`. Add the user under
+      Settings → People → Users with **Administrator** off and **Can only log in from the local
+      network** on, and sign in as it from the LAN. Both consumers call Home Assistant from inside
+      the cluster, which counts as local.
+
    The rest of HA's one-time setup — HACS, Zigbee pairing, the `light.bedroom_lights` group,
    companion-app sensors — is in `k8s/roles/home-assistant/SETUP.md`.
 3. **Authelia** needs no step by hand. Its OIDC HMAC secret, client secret hashes and RSA key are

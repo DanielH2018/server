@@ -197,6 +197,10 @@ is the lever set back to `false`: the render drops the document
 `flux-deferred`'s prune deletes `ocirepository/verify-drill` at its next reconcile after the
 promotion.
 
+`flux-deferred` renders `wait: true`, so the check after a Flux upgrade does not use the lever.
+It applies the object by hand: `docs/deploy/flux-deploy-plane.md`, *After each Flux upgrade,
+run the signature drill*.
+
 **What the dispatch checks.** `publish` pushes with `--reproducible`, so a drill at the commit
 `prod` already carries would reuse `prod`'s signed digest. The drill push therefore carries the
 annotation `io.homelab.verify-drill=true`, so no signed push carries its digest, and the

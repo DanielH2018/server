@@ -710,6 +710,20 @@ def secrets_ready(credentials: list[str], outputs: list[SecretOutput]) -> bool:
     )
 
 
+def call_unit(unit: str, verb: str) -> bool:
+    """Call `verb` on `unit`, and on a socket stop its running service around the call.
+
+    systemd refuses to start a socket while its service runs, and a refused restart leaves the
+    socket down.
+    """
+    service = f"{unit.removesuffix('.socket')}.service"
+    around = unit.endswith(".socket") and is_active(service)
+    if around and systemctl("stop", service).returncode != 0:
+        return False
+    called = systemctl(verb, unit).returncode == 0
+    return (not around or systemctl("start", service).returncode == 0) and called
+
+
 def bring_up(
     unit: str, verb: str, outputs: list[SecretOutput], queued: set[str], started: dict
 ) -> bool:
@@ -730,7 +744,7 @@ def bring_up(
     # second of a batched reset, and its own restart is then refused.
     systemctl("reset-failed", unit)
     started[unit] = int(time.time())
-    if systemctl(verb, unit).returncode != 0:
+    if not call_unit(unit, verb):
         log(f"{verb} {unit} failed", ERR)
         update_pending({unit}, set())
         return False
