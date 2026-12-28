@@ -18,6 +18,8 @@ local stamp.
 - **The drill runs as root, and a person runs `virsh` here with `sudo`.** No homelab package adds
   the operator to a virtualisation group
   (`hosts/lib/tests/package_builder/test_host_package_tmpfiles_users.py::test_no_package_joins_the_operator_to_a_host_management_group`).
+  libvirt's own install script adds every sudo user to `libvirt` at each upgrade, so
+  `hosts/components/hypervisor/files/libvirtd-socket.conf` gives the read-write socket to root.
 - **libvirt's `default` network stays off:** a third firewall-state writer beside flannel and
   kube-router otherwise. Reconcile removes its autostart link, and `etcd-drill-prepare`
   stops it. The libvirt arm never touches an object it did not declare.

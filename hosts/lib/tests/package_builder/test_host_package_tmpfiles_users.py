@@ -206,3 +206,10 @@ def test_no_package_joins_the_operator_to_a_host_management_group(packages):
 )
 def test_a_line_that_joins_the_operator_to_one_is_reported(line, group):
     assert operator_groups({"/usr/lib/planted": (line.encode(), 0o755)}) == {group}
+
+
+def test_the_libvirt_socket_belongs_to_root(packages):
+    dropin = packages["daniel-server"][
+        "/usr/lib/systemd/system/libvirtd.socket.d/50-homelab.conf"
+    ]
+    assert "SocketGroup=root" in dropin[0].decode().splitlines()
