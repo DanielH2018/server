@@ -78,7 +78,6 @@ LISTED = {
     "kubelet-shutdown-lock": Listed(NODES + PI5, 900, own_rule="KubeletShutdownLockMissing"),
     "loki-read-route-health": Listed(NODES, 7200),
     "longhorn-backup-health": Listed(BOX, 1500, "critical", own_rule="LonghornBackupHealthFailed"),
-    "mkv-attachment-repair": Listed(BOX, 1500),
     "pi-audit-health": Listed(PI, 900, own_rule="PiAuditFailed"),
     "pi-journal-warnings-health": Listed(PI, 900),
     "pi-power-wake": Listed(PI, 900, own_rule="PiPowerWakeFailed"),

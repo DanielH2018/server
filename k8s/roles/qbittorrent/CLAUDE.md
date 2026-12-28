@@ -14,7 +14,7 @@ modcache and the prefs Job work, and lists the outages behind them.
   (`k8s_wireguard_image`)
 - **Route:** `qbittorrent.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** `qbittorrent-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
-  (media-local))
+  (media-local)), `qbittorrent-modcache` (no backup (StorageClass longhorn-nobackup))
 <!-- /generated_from -->
 
 ## Don't debug a login by retrying it: five failed logins lock the client out
@@ -100,8 +100,10 @@ the pod's default route.
 
 ## The modcache, and the lock file it can leave behind
 
-The shared sidecar, `scripts/renderer/builders/wireguard.py:sidecar`, mounts the config claim again
-at `/modcache` (`subPath: modcache`), so the mod cache outlives each pod. `docker-mods.v3` falls
+The shared sidecar, `scripts/renderer/builders/wireguard.py:sidecar`, mounts the claim
+`<app>-modcache` at `/modcache`, so the mod cache outlives each pod. No other container of the pod
+may write a volume the sidecar mounts
+(`tests/k8s/rendered_properties/_volume_property_rows.py:the-tunnel-sidecar-shares-no-writable-volume`). `docker-mods.v3` falls
 back to a cached tarball when the registry lookup fails. **A cold cache still fetches over
 the network** — survivable, not impossible. The cache file's name holds the mod's pinned digest
 (`qbittorrent_k8s_mullvad_mod`), so the first start after that digest changes is a cold one.
@@ -173,8 +175,8 @@ Both run
 
 - **`verify_job` runs the verify checks.** The Job dials the WebUI from the pod CIDR
   (`k8s/roles/qbittorrent/files/qbittorrent_job.py:reach`),
-  lists the mod cache through its own read-only mount of the sidecar's claim and subPath
-  (`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_the_verify_job_mounts_the_sidecars_modcache_from_the_config_claim`), and
+  lists the mod cache through its own read-only mount of the sidecar's cache claim
+  (`k8s/roles/qbittorrent/tests/test_qbittorrent_job.py::test_the_verify_job_mounts_the_claim_the_sidecar_caches_the_mod_on`), and
   compares qBittorrent's `last_external_address_v4` with its own egress address
   (`k8s/roles/qbittorrent/files/qbittorrent_job.py:tunnel`). The script's
   docstring maps each proof to its Job form.

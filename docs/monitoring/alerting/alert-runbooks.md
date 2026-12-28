@@ -50,6 +50,28 @@ the warning and `escalated_service` its service.
   escalation. Its rule then repeats daily instead of every 6 hours.
 - To silence one escalation, match `escalated_from` in the silence.
 
+These warnings from the log store have a `WarningUnresolved` rule of their own, in
+`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`: `LokiSecurityLogSilent`,
+`TftAssistantCrawlFailing`, `KarakeepTaggingFailing`, `CrowdsecRefreshFailing`,
+`ConfigarrSyncLoggedError` and `CloudflareDdnsUpdateFailing`. Each description says what to do.
+
+- The rule checks the warning's condition now and 12h, 24h, 36h and 48h ago. Where the
+  warning reads a day or more of logs, it checks now, 24h ago and 48h ago.
+- It resolves when the warning does. While it fires, Alertmanager holds the warning.
+- To silence it, match `alertname="WarningUnresolved"` and `escalated_from`.
+
+### `AutheliaRepeatedWrongCodes`
+
+Authelia refused three or more second-factor attempts in an hour: a wrong one-time code or a
+security key that did not verify. The second step comes after the password, so treat an attempt
+that was not yours as a known password.
+
+- Change your Authelia password. The portal offers no reset: follow *Authelia user passwords* in
+  `docs/deploy/secret-rotation.md`.
+- Read the lines in the log store: `{container="authelia"} |= "Unsuccessful"`. Each names the
+  user and the client address.
+- The alert clears an hour after the last refused attempt.
+
 ### `LokiRulerNotificationsFailing`
 
 The `loki-homelab` ruler failed its sends to Alertmanager in the last 15 minutes, so no firing

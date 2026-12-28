@@ -120,9 +120,16 @@ A bad apply here detaches volumes under every stateful service while host probes
     an immutable parameter changes.
   - `metrics_policy` writes the policy that admits Prometheus to
     the manager's metrics port.
-  - `ui_policy` writes the policy that admits Traefik and homepage's
-    Longhorn widget to the UI, and nothing else.
+  - `ui_policy` writes the policy that admits Traefik to the UI, and nothing else.
   - `instance_manager_tolerations` writes the admission policy of the next section.
+  - `longhorn_images` writes the admission policy that holds every EngineImage and every
+    `*-image` Setting to `docker.io/longhornio/`
+    (`tests/longhorn/test_longhorn_write_policies.py::test_longhorn_takes_no_other_image`).
+    A release that publishes under another prefix fails
+    `tests/longhorn/test_longhorn_write_policies.py::test_longhorn_takes_every_image_its_manifest_names`,
+    so change `IMAGE_PREFIX` in the same PR as the bump. To remove the policy, land the
+    revert, then the operator deletes the binding and the policy (**operator-only**):
+    `sudo k3s kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy longhorn-images`.
 - **A DataEngineSpecific Setting's value is a JSON map serialised as a string.**
   `default-replica-count` and both `snapshot-data-integrity` Settings render
   `{"v1":"...","v2":"..."}` in the compact form the manager stores, so the render equals the

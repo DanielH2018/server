@@ -26,6 +26,8 @@ profile homelab-log-forwarder flags=(attach_disconnected) {
   /var/log/ r,
   /var/log/pi-health/ r,
   /var/log/pi-health/*.log r,
+  /var/log/audit/ r,
+  /var/log/audit/audit.log r,
 
   # The helper runs under this profile too.
   /usr/lib/homelab/log-forwarder-push mrix,
