@@ -118,10 +118,18 @@ def service(ctx: Context) -> Manifest:
             # not the VIP. Comes from k8s_primary_node because the forward follows whichever node
             # owns this IP.
             "externalIPs": [ctx["hosts"][ctx["k8s_primary_node"]]["server_ip"]],
+            "allocateLoadBalancerNodePorts": False,
             "selector": {"app": "traefik"},
+            # Flux owns the allocated value here, so dropping `nodePort` releases it. Dropping an
+            # unowned one leaves it in place.
             "ports": [
-                {"name": "http", "port": 80, "targetPort": "http"},
-                {"name": "https", "port": 443, "targetPort": "https"},
+                {"name": "http", "port": 80, "targetPort": "http", "nodePort": 31314},
+                {
+                    "name": "https",
+                    "port": 443,
+                    "targetPort": "https",
+                    "nodePort": 30938,
+                },
             ],
         },
     }
