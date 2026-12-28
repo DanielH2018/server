@@ -83,7 +83,7 @@ not create.
   **Configarr owns the profile's shape through its `quality_profiles` entry.** Configarr
   drops a profile entry that lacks `qualities` or `upgrade`, so the entry restates the
   allowed qualities, their order and groups, the `Bluray-1080p Remux` cutoff and the
-  `cutoffFormatScore` of 400. A UI edit to the order, the groups, the cutoff or the cutoff
+  `cutoffFormatScore` of 300. A UI edit to the order, the groups, the cutoff or the cutoff
   score reverts on the next sync, so edit the template instead. The entry sets
   `reset_unmatched_scores: enabled: false`, so a score set in Sonarr on a format this config does
   not name survives. `files/baseline/anime-profile.json` snapshots the live profile, scores
@@ -99,9 +99,9 @@ not create.
   refresh the baseline snapshot. A drift in order has the opposite effect: configarr
   rewrites the items on every sync.
 
-  **`cutoffFormatScore` is 400; keep it there**, so a release that trips only the +100 title CF stays
-  upgrade-eligible and keeps searching. The same page has why, and the accepted cost of the
-  hard delete on each upgrade.
+  **`cutoffFormatScore` is 300; keep it there**, so the first copy from an English-sub group is
+  kept, and a release that trips only the +100 title CF stays upgrade-eligible and keeps
+  searching. The same page has why, and the accepted cost of the hard delete on each upgrade.
 
 **Accepted trade-off:** `include:`'s `reset_unmatched_scores` makes
 Configarr authoritative for scores *inside the guide profiles it syncs*, so a score set in the
