@@ -218,8 +218,8 @@ no widget type here can subtract.
 
 Grafana, CrowdSec and Healthchecks have no widget, each because of the credential it needs: Grafana
 a service-account token, CrowdSec a machine credential that can write decisions, and Healthchecks a
-project API key made in its UI. Traefik's `/api` is served nowhere a widget can reach (the
-`DECIDED:` marker at `k8s/roles/traefik/builder_lib/routes.py:dashboard_route`).
+project API key made in its UI. Traefik serves no `/api` (the
+`DECIDED:` marker in `k8s/roles/traefik/templates/config/traefik.yml.j2`).
 
 **A Jellyfin widget needs `version: 2`.** Jellyfin has a link tile and no widget. The widget's
 default version 1 mappings use Emby's path prefix, which this Jellyfin answers with 404.
