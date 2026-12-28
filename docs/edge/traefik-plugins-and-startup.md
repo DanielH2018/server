@@ -36,6 +36,12 @@ same CrowdSec step as every service, so a fault that breaks every service breaks
 Traefik logs `No domain found in rule PathPrefix(...)` for this route at each start. That line is
 expected.
 
+## When Traefik stops
+
+The roll is `Recreate`, so the new pod starts only after the old one exits. A stopping Traefik
+waits 2 seconds for open connections and then closes them, so a download or a stream that is still
+running is cut.
+
 ## When a plugin fails to load
 
 One plugin that fails to load disables both, and every route answers 404. `/ping` stays green, so

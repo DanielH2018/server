@@ -9,6 +9,11 @@ ping:
 entryPoints:
   http:
     address: ":{{ traefik_k8s_http_port }}"
+    transport:
+      lifeCycle:
+        # The new pod starts only after this one exits (`Recreate`), so a stopping Traefik
+        # closes the connections that are still open after 2s.
+        graceTimeOut: 2s
     forwardedHeaders:
       trustedIPs:
 {% for ip in cloudflare_ips %}
@@ -45,6 +50,9 @@ entryPoints:
 {% endif %}
   https:
     address: ":{{ traefik_k8s_https_port }}"
+    transport:
+      lifeCycle:
+        graceTimeOut: 2s
     forwardedHeaders:
       trustedIPs:
 {% for ip in cloudflare_ips %}
