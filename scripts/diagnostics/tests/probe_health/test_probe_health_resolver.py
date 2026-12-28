@@ -34,6 +34,7 @@ _ROLES_WITH_NO_WORKLOAD = {
     "netpol-baseline": "NetworkPolicies plus the Job that probes them",
     "tft-dev": "a selector-less Service, its EndpointSlice and an IngressRoute onto homelab-tft-dev.service on daniel-box",
     "traefik-crds": "upstream Traefik's CustomResourceDefinitions, vendored; no workload",
+    "vaultwarden": "the PVC of the retired app; nothing mounts it",
 }
 
 # A LOWER bound: a name disappearing is a workload that stopped being gated.
