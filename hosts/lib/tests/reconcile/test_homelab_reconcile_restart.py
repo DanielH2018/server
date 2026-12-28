@@ -130,6 +130,26 @@ def test_a_failed_unit_at_its_start_limit_is_reset_before_the_start_and_starts(n
     assert node.state["units"]["homelab-wireguard.service"]["active"] == "active"
 
 
+@pytest.mark.parametrize("running", [True, False])
+def test_a_changed_socket_restarts_with_its_running_service_stopped(node, running):
+    active = "active" if running else "inactive"
+    enabled = "enabled" if running else "disabled"
+    node.unit("libvirtd.service", active=active, enabled=enabled)
+    node.unit("libvirtd.socket", active="active", enabled="enabled")
+    settled(node)
+    node.write_dropin("libvirtd.socket", "[Socket]\nSocketGroup=root\n")
+
+    result = node.run()
+
+    assert result.returncode == 0, result.stderr
+    socket = [["reset-failed", "libvirtd.socket"], ["restart", "libvirtd.socket"]]
+    if running:
+        socket.insert(1, ["stop", "libvirtd.service"])
+        socket.append(["start", "libvirtd.service"])
+    assert node.writes() == socket
+    assert node.state["units"]["libvirtd.service"]["active"] == active
+
+
 def test_each_restart_is_timed_in_the_metrics_file_even_when_it_fails(node):
     """A rule compares this time with the unit's own result, so a restart that wrote no result
     is visible whether or not systemctl reported a failure."""
