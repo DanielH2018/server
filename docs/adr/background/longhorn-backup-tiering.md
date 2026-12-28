@@ -354,7 +354,8 @@ however old their upload.
   prints `b2-retention: blocked: the key lacks writeFileRetentions` and exits 1, and backup health
   reports the sweep as not completing until either key from step 2b is in place.
 - **Backup health watches it.** `longhorn-backup-health` reads the `b2-retention` journal
-  tag, and reports `down` on a `FAILED` line or on a day with no completed run. The
+  tag, and reports `down` on a `FAILED` line that no later full sweep follows, or on a day with
+  no completed run. The
   `b2_object_lock` row does not read the sweep, because the pod cannot read daniel-box's
   journal and backup health already owns that signal.
 

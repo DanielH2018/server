@@ -178,7 +178,8 @@ from the next run.
 
 **The sweep depends on its timer.** If it stops, every lock lapses within 7 days, and no new block
 is locked at all. Checks 9 and 10 of `longhorn-backup-health` read its journal tag `b2-retention`,
-and report `down` on a refused extension or on a day with no completed run.
+and report `down` on a refused extension that no later sweep repaired, or on a day with no
+completed run.
 
 **The etcd snapshots are whole files**, so each locked snapshot restores on its own. The lock covers
 every snapshot younger than 7 days.

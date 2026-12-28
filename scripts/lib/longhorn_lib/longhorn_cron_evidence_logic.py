@@ -232,11 +232,14 @@ class CronLines(NamedTuple):
     Attributes:
         completed: matches the line every COMPLETED run prints, and nothing a run that died
             prints.
+        clears: matches the line of a run that did the whole job again, so a bad verdict before
+            it no longer stands.
         marker: the literal a bad verdict carries.
         meaning: what the marker means, for the problem text.
     """
 
     completed: re.Pattern
+    clears: re.Pattern
     marker: str
     meaning: str
 
@@ -245,11 +248,13 @@ class CronLines(NamedTuple):
 # scripts/lib/tests/longhorn/test_longhorn_backup_health_cron_evidence.py.
 CRON_LINES = {
     # The two completed-run lines `run` in scripts/backup/b2_extend_retention.py prints. Its
-    # `blocked:` line, a key that cannot extend retention, matches neither on purpose.
+    # `blocked:` line, a key that cannot extend retention, matches neither on purpose. A declined
+    # run extends nothing, so only a sweep clears.
     "b2-retention": CronLines(
         re.compile(
             r"b2-retention: extended \d+ of \d+ objects|b2-retention: declined: "
         ),
+        re.compile(r"b2-retention: extended \d+ of \d+ objects"),
         "FAILED",
         "B2 refused to extend an object's lock, so it can lapse",
     ),
@@ -259,10 +264,11 @@ CRON_LINES = {
 def check_cron_evidence(
     tag: str, lines: list[str] | None, window_hours: int
 ) -> list[tuple[int, str]]:
-    """Check 9's B2 arm: whether the cron logging under `tag` reported its bad-verdict marker.
+    """Check 9's B2 arm: whether a bad verdict of the cron logging under `tag` still stands.
 
-    `lines` are the tag's journal lines over the last `window_hours`, or None when the read
-    itself failed.
+    `lines` are the tag's journal lines over the last `window_hours`, newest last, or None when
+    the read itself failed. A verdict stands until a later run clears it, so a retry that
+    succeeds ends the problem.
     """
     shape = CRON_LINES[tag]
     if lines is None:
@@ -272,18 +278,21 @@ def check_cron_evidence(
                 f"could not read the {tag} journal — a {shape.marker} verdict has no reader",
             )
         ]
-    # The whole window is searched, not just the newest run: the journal holds one entry per line,
-    # so "the newest run" cannot be rebuilt from the lines.
-    hits = [line for line in lines if shape.marker in line]
-    if hits:
-        return [
-            (
-                4,
-                f"{tag} reported {shape.marker} in the last {window_hours}h "
-                f"({shape.meaning}): {hits[0].strip()[:160]}",
-            )
-        ]
-    return []
+    standing = None
+    for line in lines:
+        if shape.marker in line:
+            standing = line
+        elif shape.clears.search(line):
+            standing = None
+    if standing is None:
+        return []
+    return [
+        (
+            4,
+            f"{tag} reported {shape.marker} in the last {window_hours}h "
+            f"({shape.meaning}): {standing.strip()[:160]}",
+        )
+    ]
 
 
 # One period of the timer. Its `OnCalendar=` has an hour and a minute and NO weekday, so it fires once a day. If it gains a weekday, this constant and the window guard
