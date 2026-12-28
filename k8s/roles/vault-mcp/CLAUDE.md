@@ -7,7 +7,7 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **Applied by:** Flux, through `promote`; `land.sh --tags=vault-mcp` gates the rollout
 - **Images:** `ghcr.io/danielh2018/vault-mcp` (built here), `ghcr.io/vrtmrz/livesync-cli`
   (`vault_mcp_k8s_livesync_cli_image`)
-- **Route:** `vault-mcp.local.<domain>` (no browser page), no Authelia
+- **Route:** `vault-mcp.<domain>` · `vault-mcp.local.<domain>` (no browser page), no Authelia
 - **Claims:** `vault-mcp-db` (no backup (StorageClass longhorn-nobackup)), `vault-mcp-vault`
   (no backup (StorageClass longhorn-nobackup))
 <!-- /generated_from -->
