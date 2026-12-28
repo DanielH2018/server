@@ -74,13 +74,11 @@ def deployment(ctx: Context) -> Manifest:
 
 
 def monitoring_route(ctx: Context) -> Manifest:
-    # Host traffic arrives as a cni0 or flannel.1 address, depending on traefik's node. The
-    # bridge's own LAN address never reaches this route.
+    # Host traffic arrives as a cni0 or flannel.1 address, depending on traefik's node.
     return edge.monitoring_route(
         ctx,
         "/api/v3/queue",
         [*ctx["k3s_cni0_gateways"], *ctx["k3s_flannel_node_ips"]],
-        include_bridge_ip=False,
     )
 
 

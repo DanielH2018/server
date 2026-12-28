@@ -207,19 +207,19 @@ no widget type here can subtract.
 - **Pi-hole sums both Pi-holes.** Each counts only the lookups it answered, so each query sums
   `pihole-exporter`'s series over both. The counts cover Pi-hole's own 24-hour window. The tile is
   blank while Prometheus is down.
-- **The Longhorn widget calls `longhorn-frontend`, not `longhorn-backend`.** The chart's own
-  `longhorn-manager` policy admits six components in its namespace and nothing else, and a Longhorn
-  deploy would revert an edit to it. `longhorn-frontend` passes `/v1` through as `app: longhorn-ui`,
-  which that policy admits. `ui_policy` in `k8s/roles/longhorn/builder.py` admits `app: homepage`.
-  An `ECONNREFUSED` on the frontend ClusterIP means that peer is gone.
+- **The Longhorn widget reads through the Longhorn UI's LAN name.** It GETs
+  `https://longhorn.local.<domain>/v1/nodes`, and
+  `k8s/roles/longhorn-ui/builder.py:nodes_read_route` admits that one method and path from a pod
+  with no sign-in. The UI's nginx proxies it to the manager. Any other path on that name asks for a
+  sign-in, so an upstream widget that reads a second path renders an error.
 - **The calendar's events come from the internal `ical-proxy`.**
 - **Status dots are off.** `docker.yaml.j2` renders empty and `services.yaml.j2` has no matching
   `server:` or `container:` keys, so tiles render without a dot.
 
 Grafana, CrowdSec and Healthchecks have no widget, each because of the credential it needs: Grafana
 a service-account token, CrowdSec a machine credential that can write decisions, and Healthchecks a
-project API key made in its UI. Traefik's `/api` is served nowhere a widget can reach (the
-`DECIDED:` marker at `k8s/roles/traefik/builder_lib/routes.py:dashboard_route`).
+project API key made in its UI. Traefik serves no `/api` (the
+`DECIDED:` marker in `k8s/roles/traefik/templates/config/traefik.yml.j2`).
 
 **A Jellyfin widget needs `version: 2`.** Jellyfin has a link tile and no widget. The widget's
 default version 1 mappings use Emby's path prefix, which this Jellyfin answers with 404.

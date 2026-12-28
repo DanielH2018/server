@@ -1,4 +1,4 @@
-"""traefik's manifests: the ingress edge, its RBAC, its config and its own routes.
+"""traefik's manifests: the ingress edge, its RBAC, its config and its own route.
 
 Three switches choose the files. `traefik_k8s_manage_crowdsec` adds the bouncer's Secret, the
 source of both plugins and the edge self-check route, `traefik_k8s_manage_acme` the Cloudflare token
@@ -29,7 +29,6 @@ from .builder_lib.deployment import deployment
 from .builder_lib.middlewares import edge_middlewares
 from .builder_lib.rbac import service_account_and_binding, watched_rbac
 from .builder_lib.routes import (
-    dashboard_route,
     edge_selfcheck_route,
     metrics_service,
     service,
@@ -47,7 +46,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "deployment.yaml": [deployment(ctx)],
         "service.yaml": [service(ctx)],
         "metrics-service.yaml": [metrics_service(ctx)],
-        "dashboard-ingressroute.yaml": [dashboard_route(ctx)],
         # A Secret: the only shape `clientAuth.secretNames` reads. The CA content is public.
         "origin-pull-secret.yaml": [origin_pull_ca_secret(ctx, ctx["k8s_namespace"])],
     }

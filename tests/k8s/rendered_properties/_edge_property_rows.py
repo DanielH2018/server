@@ -171,7 +171,6 @@ def _host_ip(host: str) -> str:
 # IngressRoute to the host its ClientIP match admits.
 _ADMITTED_HOST = {
     "loki-homelab-push-monitoring": "daniel-pi0",
-    "loki-homelab-monitoring": "daniel-server",
 }
 
 
@@ -287,6 +286,30 @@ def _route(*middlewares: str) -> dict:
     return {
         "kind": "IngressRoute",
         "spec": {"routes": [{"match": "Host(`x`)", "middlewares": names}]},
+    }
+
+
+def _disk_backed_seed_offence(role: str, pod: dict) -> str | None:
+    volumes = {v["name"]: v for v in pod.get("volumes") or []}
+    for container in [*(pod.get("initContainers") or []), *pod["containers"]]:
+        mounted = [volumes[m["name"]] for m in container.get("volumeMounts") or []]
+        if not any("secret" in v for v in mounted):
+            continue
+        for v in mounted:
+            if "emptyDir" in v and v["emptyDir"].get("medium") != "Memory":
+                return f"{container['name']} writes {v['name']}, which is not memory"
+    return None
+
+
+def _seeding_pod(empty_dir: dict) -> dict:
+    mounts = [{"name": "secret"}, {"name": "live"}]
+    return {
+        "initContainers": [{"name": "seed", "volumeMounts": mounts}],
+        "containers": [],
+        "volumes": [
+            {"name": "secret", "secret": {"secretName": "x"}},
+            {"name": "live", "emptyDir": empty_dir},
+        ],
     }
 
 
@@ -490,9 +513,21 @@ EDGE_PROPERTIES = (
         must_find=frozenset({"homepage"}),
     ),
     Property(
+        name="pi5-secret-seed-volumes-are-memory",
+        reason=(
+            "A Secret mount is memory. On daniel-pi5, whose disk is an SD card, a container "
+            "that mounts one writes only `medium: Memory` emptyDirs."
+        ),
+        select=_pods_admitted_to_the_pi5,
+        offence=_disk_backed_seed_offence,
+        red=("homepage", _seeding_pod({})),
+        green=("homepage", _seeding_pod({"medium": "Memory", "sizeLimit": "64Mi"})),
+        must_find=frozenset({"homepage"}),
+    ),
+    Property(
         name="hostvars-addresses-are-the-hosts-own",
         reason=(
-            "loki-homelab's two route grants and each host-backed EndpointSlice "
+            "loki-homelab's push-route grant and each host-backed EndpointSlice "
             "(scripts/renderer/builders/edge.py:host_service) take a host's address from "
             "server_ip through hostvars. A hostvars without the host's entry renders `None` "
             "with every validator green, so the row compares each with the host's own literal."

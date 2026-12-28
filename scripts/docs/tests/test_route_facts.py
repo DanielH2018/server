@@ -8,6 +8,7 @@ import shutil
 from docs.catalog_lib import route_facts as rf
 from lib.k8s_roles import k8s_entries
 from lib.repo_paths import K8S_ROLES
+from renderer.builders.edge import same_origin_clause
 
 
 _DOORS_ONLY = """\
@@ -16,7 +17,7 @@ from renderer.builders import edge
 
 def manifests(ctx):
     return {
-        "ingressroute.yaml": [edge.monitoring_route(ctx, "/api/")],
+        "ingressroute.yaml": [edge.monitoring_route(ctx, "/api/", ["10.42.0.0/16"])],
         "service.yaml": [edge.default_service(ctx)],
     }
 """
@@ -33,6 +34,13 @@ def test_a_builder_roles_route_is_read_from_what_its_builder_writes(tmp_path):
     (doors / "builder.py").write_text(_DOORS_ONLY)
     assert not rf.has_page(doors, entry)
     assert rf.reachability(doors, entry) == rf.LAN
+
+
+def test_a_host_rule_with_the_same_origin_clause_still_serves_a_page():
+    """A page load carries no Origin, so longhorn's route serves one and its API door none."""
+    assert rf.has_page(K8S_ROLES / "longhorn-ui", k8s_entries()["longhorn-ui"])
+    assert rf._page_host(f"Host(`a.example`) && {same_origin_clause('a.example')}")
+    assert not rf._page_host("Host(`a.example`) && Path(`/v1/nodes`)")
 
 
 def test_a_builder_roles_own_middlewares_are_read_from_its_render():

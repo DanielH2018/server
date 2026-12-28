@@ -305,17 +305,19 @@ groups:
             requests in 15 minutes. No automation here opens one. Expect this alert after a hand-run
             kubectl exec, and read the audit stream for the user when nobody ran one.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#kubernetespodsessionopened
-      # Flux applies every RBAC object, and k3s writes its own at start.
+      # Flux applies every RBAC object, and k3s writes the three objects of its cloud controller at
+      # start. Each exclusion reads the account from the `user` field, and k3s's names those objects.
       - alert: KubernetesRbacChangedOutsideFlux
         expr: >-
-          sum(count_over_time({job="k8s-audit"} |= `"apiGroup":"rbac.authorization.k8s.io"` |~ `"verb":"(create|update|patch|delete|deletecollection)"` |~ `"code":2[0-9][0-9]\b` !~ `"username":"system:(serviceaccount:flux-system:kustomize-controller|k3s-supervisor|apiserver)"` [15m])) > 0
+          sum(count_over_time({job="k8s-audit"} |= `"apiGroup":"rbac.authorization.k8s.io"` |~ `"verb":"(create|update|patch|delete|deletecollection)"` |~ `"code":2[0-9][0-9]\b` !~ `"user":\{"username":"system:(serviceaccount:flux-system:kustomize-controller|apiserver)"` !~ `"user":\{"username":"system:k3s-supervisor".*"objectRef":\{[^}]*"name":"k3s-cloud-controller-manager(-auth-delegator|-authentication-reader)?"` [15m])) > 0
         labels:
           severity: critical
           service: k3s
         annotations:
           summary: 'k3s: something other than Flux changed a role or a role binding.'
           description: >-
-            The API server accepted {{ $value }} RBAC writes in 15 minutes from a user that is
-            neither Flux nor k3s. Expect this alert after a hand-run kubectl delete, and read the
-            audit stream for the user and the object when nobody ran one.
+            The API server accepted {{ $value }} RBAC writes in 15 minutes that are neither
+            Flux's nor k3s's own start-up writes. Expect this alert after a hand-run kubectl delete,
+            or once after a k3s upgrade that adds an object. Read the audit stream for the user and
+            the object when nobody did either.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#kubernetesrbacchangedoutsideflux

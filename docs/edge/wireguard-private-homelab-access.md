@@ -34,7 +34,7 @@ hidden.
 ### One ingress IP
 
 Pi-hole's `local.<domain>` wildcard answers the cluster ingress VIP for every name
-(`pihole_wildcard_ip = k3s_metallb_ingress_vip` in `k8s/roles/pihole/builder.py:configmap`).
+(`k3s_metallb_ingress_vip`, in `k8s/roles/pihole/templates/config/pihole-dnsmasq.conf.j2`).
 
 - **Let Pi-hole resolve** and you need no per-service entry.
 - **Two places name IP addresses by hand:** the hosts file in A3 and the narrowed `AllowedIPs` in

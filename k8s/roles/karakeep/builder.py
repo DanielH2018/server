@@ -36,7 +36,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             edge.monitoring_route(
                 ctx,
                 "/api/v1/users/me/stats",
-                extra_client_cidrs=[ctx["k3s_pod_cidr"]],
+                client_cidrs=[ctx["k3s_pod_cidr"]],
             ),
         ],
         "middleware.yaml": [csp_middleware(ctx)],
@@ -49,13 +49,16 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "networkpolicy-chrome.yaml": [
             fence(ctx, "karakeep-chrome"),
             # It opens whatever page a bookmark names.
-            edge.internet_only_egress(ctx, "karakeep-chrome"),
+            edge.egress(ctx, "karakeep-chrome"),
         ],
         "networkpolicy-egress.yaml": [
-            edge.internet_only_egress(
+            edge.egress(
                 ctx,
                 "karakeep",
-                {"karakeep-chrome": CHROME_PORT, "karakeep-meilisearch": MEILI_PORT},
+                [
+                    edge.app_rule("karakeep-chrome", CHROME_PORT),
+                    edge.app_rule("karakeep-meilisearch", MEILI_PORT),
+                ],
             )
         ],
         "networkpolicy-meilisearch.yaml": [fence(ctx, "karakeep-meilisearch")],

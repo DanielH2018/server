@@ -1,4 +1,4 @@
-"""karma's manifests: its config, its Deployment, and the Service and routes of its entry."""
+"""karma's manifests: its config, its Deployment, its outbound policy, and the Service and routes of its entry."""
 
 from renderer.builders import edge, workload
 from renderer.builders.payload import payload
@@ -10,8 +10,23 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "configmap.yaml": [configmap(ctx)],
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
+        "networkpolicy.yaml": [outbound(ctx)],
         "service.yaml": [edge.default_service(ctx)],
     }
+
+
+def outbound(ctx: Context) -> Manifest:
+    """Karma reads Alertmanager, and Prometheus for an alert's history graph."""
+    namespace = ctx["k8s_observability_namespace"]
+    return edge.egress(
+        ctx,
+        "karma",
+        [
+            edge.app_rule("alertmanager", 9093, namespace),
+            edge.app_rule("prometheus", 9090, namespace),
+        ],
+        internet=False,
+    )
 
 
 def configmap(ctx: Context) -> Manifest:

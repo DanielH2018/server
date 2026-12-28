@@ -169,7 +169,7 @@ def test_disarming_removes_every_watch_under_both_keys(tmp_path):
     assert rules == [HARDENING_WATCH]
 
 
-def test_the_defaults_watch_both_memory_stores_and_the_renovate_agent_home():
+def test_the_defaults_watch_memory_stores_the_renovate_home_and_the_agent_overlay():
     assert DEFAULTS["claude_code_guardrail_audit_memory_dirs"] == [
         "{{ claude_code_operator_memory_dir }}",
         "{{ claude_code_agent_memory_dir }}",
@@ -181,3 +181,5 @@ def test_the_defaults_watch_both_memory_stores_and_the_renovate_agent_home():
     ]
     home = "{{ renovate_agent_home }}"
     assert renovate == [f"{home}/.claude/settings.json", f"{home}/.claude/hooks"]
+    overlay = "{{ claude_code_agent_user_home }}/.config/claude/settings.work.json"
+    assert overlay in DEFAULTS["claude_code_guardrail_audit_paths"]

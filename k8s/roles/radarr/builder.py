@@ -16,13 +16,11 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
         # Host traffic arrives as a cni0 or flannel.1 address, depending on traefik's node.
-        # The bridge's own LAN address never reaches this route.
         "ingressroute-monitoring.yaml": [
             edge.monitoring_route(
                 ctx,
                 "/api/v3/queue",
                 [*ctx["k3s_cni0_gateways"], *ctx["k3s_flannel_node_ips"]],
-                include_bridge_ip=False,
             )
         ],
         # Keep traefik listed: it covers a pod lacking the baseline label, which only this

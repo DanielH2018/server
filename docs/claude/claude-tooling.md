@@ -385,6 +385,41 @@ finishes the download. A failed install stops the launch.
 `ui_login.py --verify <svc>` proves the cookie reaches the backend without involving the browser,
 and it reads a portal 302 as a failure rather than as a reachable service.
 
+### Google Chrome on daniel-box
+
+daniel-box's package ships Google's apt source for Chrome (`hosts/components/apt-google-chrome`),
+its signing key and the `unattended-upgrades` entry that keeps Chrome updated. It does not install
+Chrome, because apt cannot resolve a package from a source that arrives in the same install. The
+operator installs it once, and again after a rebuild:
+
+```bash
+cd /home/ubuntu/server && git log -1 --oneline
+sudo apt-get update
+sudo apt-get install --no-install-recommends google-chrome-stable
+```
+
+Chrome runs each page in a sandbox made from a user namespace. Ubuntu gives that right to
+`/opt/google/chrome/chrome` through the AppArmor profile `/etc/apparmor.d/chrome`, so a copy of
+Chrome at any other path has no sandbox and exits with 134. Each command below starts Chrome as
+one of the two users, with the `NoNewPrivileges` setting that `homelab-claude-rc.service` has when
+it runs as `claude`. Both print
+`<p>sandbox-ok</p>` in a page and exit 0:
+
+```bash
+setpriv --no-new-privs /opt/google/chrome/chrome --headless --disable-gpu \
+  --user-data-dir=/tmp/chrome-check-ubuntu --dump-dom 'data:text/html,<p>sandbox-ok</p>'; echo "exit $?"
+sudo runuser -u claude -- env HOME=/var/lib/claude setpriv --no-new-privs \
+  /opt/google/chrome/chrome --headless --disable-gpu \
+  --user-data-dir=/tmp/chrome-check-claude --dump-dom 'data:text/html,<p>sandbox-ok</p>'; echo "exit $?"
+```
+
+The first AIDE check after the install reads DOWN and names `google-chrome.gpg` and Chrome's seven
+icons, which Chrome's install script writes and no package owns. Accept it once with
+`sudo /usr/lib/homelab/aide-check --accept`. Later updates of Chrome do not page.
+
+To take Chrome off the host, run `sudo apt-get purge google-chrome-stable`, then drop
+`apt-google-chrome` from `hosts/daniel-box/package.yml`.
+
 ### Recovering a stale browser session: `browser_close`, then navigate again
 
 The MCP server reads the state file when it builds a browser context, not on each navigation.
@@ -1146,7 +1181,8 @@ OTEL stream is gone." The CLI and the SDK report as `claude-code` and the deskto
 `claude-code-desktop`, so that pattern matches both. A query whose `service_name` value starts
 with `claude-code` routes to observability's Loki on its own, with a stderr line saying so. `--loki observability` asks that
 store for any query, and an explicit `--loki homelab` with that selector is refused rather than
-answered empty. `otelq logs` only ever asks the observability store.
+answered empty. `otelq logs` only ever asks the observability store. None of these reach that store as
+the `claude` user (`hosts/components/host-pod-egress`).
 
 ## Why it works this way
 
