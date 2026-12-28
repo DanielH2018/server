@@ -186,14 +186,24 @@ bedroom_clear_overrides:
   alias: "Bedroom — clear overnight overrides"
   description: >-
     Turn off the three override booleans (bedroom_manual_off, bedroom_fan_manual, bedroom_sleep_mode)
-    and Adaptive Lighting's sleep mode.
+    and Adaptive Lighting's sleep mode. `keep_fan` leaves bedroom_fan_manual as it is.
   mode: single
+  fields:
+    keep_fan:
+      description: Leave a fan setting made by hand in place.
+      required: false
+      example: true
   sequence:
+    # Before sleep mode goes off, or bedroom_fan_off_stamp sees an override that is about to clear.
+    - if: "{{ not keep_fan | default(false) | bool }}"
+      then:
+        - service: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.bedroom_fan_manual
     - service: input_boolean.turn_off
       target:
         entity_id:
           - input_boolean.bedroom_manual_off
-          - input_boolean.bedroom_fan_manual
           - input_boolean.bedroom_sleep_mode
     # An AL that owns the lights, as after a bare turn-on in the night, flashes them to its daytime
     # level when its sleep switch goes off.

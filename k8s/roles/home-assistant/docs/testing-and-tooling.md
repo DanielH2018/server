@@ -162,7 +162,8 @@ disappearance can hide.
 ## Clearing a Repairs issue
 
 HA lists Repairs only over the WebSocket API (`repairs/list_issues`); no REST endpoint lists
-them. `scripts/diagnostics/probe_lib/ha.py` has a stdlib WebSocket client to reuse. A
+them. monitor-bridge's `ha_repairs` row reads that list and warns while a notice nobody ignored
+is open. `scripts/diagnostics/probe_lib/ha.py` has a stdlib WebSocket client to reuse. A
 `service_not_found` repair survives both the fix and a restart. Clear it with
 `POST /api/repairs/issues/fix` (domain and issue id), then
 `POST /api/repairs/issues/fix/<flow_id>`.
