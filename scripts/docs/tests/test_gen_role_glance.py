@@ -154,3 +154,25 @@ def test_the_committed_blocks_name_a_tier_from_each_list():
         "`crowdsec-db` (no backup (listed in k3s_longhorn_nobackup_volumes))"
         in crowdsec
     )
+
+
+@pytest.mark.parametrize(
+    "role, route",
+    [
+        (
+            "livesync",
+            "`livesync.<domain>` · `livesync.local.<domain>` (no browser page)",
+        ),
+        ("homelab-mcp", "`mcp.local.<domain>` (no browser page, LAN only)"),
+    ],
+)
+def test_a_route_without_a_page_names_the_public_host_only_when_there_is_one(
+    role, route
+):
+    estate = g.Estate()
+    lines = g.glance_lines(
+        estate.k8s_entries()[role], g.K8S_ROLES / role, group_vars=estate.group_vars
+    )
+
+    [found] = [line for line in lines if line.startswith("- **Route:**")]
+    assert found.startswith(f"- **Route:** {route}, ")

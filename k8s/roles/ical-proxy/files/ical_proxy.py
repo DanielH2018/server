@@ -13,8 +13,9 @@ Usage:
     python app.py
 
 Takes no arguments. The image copies this file in as app.py and runs it as the container
-command. It fetches every feed once, then serves on port 5000 until killed. `-h` and `--help`
-print this text and exit 0.
+command. It fetches every feed once, then serves on port 5000 until killed. A feed that has
+never loaded is retried sooner than the next refresh. `-h` and `--help` print this text and
+exit 0.
 
 Environment (all optional; the deployment sets them from env-secret and the manifest):
 
@@ -54,6 +55,9 @@ REFRESH_INTERVAL = int(os.environ.get("REFRESH_INTERVAL", "900"))
 
 # Three intervals, so one pass slowed by its fetch timeouts never reads as stale.
 STALE_AFTER_INTERVALS = 3
+
+# The wait before the first retry of a feed that has never loaded.
+FIRST_RETRY_SECONDS = 60
 
 initial_fetch_done = threading.Event()
 
@@ -337,28 +341,58 @@ def stale_feeds(
     return [key for key in keys if now - last_refreshed.get(key, started) > limit]
 
 
-def refresh_loop() -> None:
+def refresh_loop(
+    refresh: Callable[..., None] = refresh_feed,
+    sleep: Callable[[float], None] = time.sleep,
+    refreshed: dict[str, float] = last_refreshed,
+    feeds: list = FEEDS,
+    interval: int = REFRESH_INTERVAL,
+) -> None:
     """Refreshes every configured feed in a loop, sleeping REFRESH_INTERVAL between passes.
 
     Sets initial_fetch_done after the first full pass over all feeds (or immediately when no
     ICS URLs are configured), so callers can wait for it before serving a first request. A
     single feed's error is caught and logged; it never stops the loop or the other feeds.
+
+    A feed that has never loaded is also fetched between passes: after FIRST_RETRY_SECONDS,
+    then after twice the last wait, while the wait ends before the next pass. The wait never
+    shrinks again, so a dead link gets a few retries and then only the passes.
+
+    Args:
+        refresh: Fetches one feed, as refresh_feed does; a test passes a fake.
+        sleep: Waits that many seconds; a test passes a fake.
+        refreshed: The keys of the feeds that have loaded; a test passes its own.
+        feeds: Each feed's key, URL and processor; a test passes its own.
+        interval: Seconds between passes; a test passes its own.
     """
-    if not FEEDS:
+    if not feeds:
         print("No ICS URLs configured.")
         initial_fetch_done.set()
         return
-    while True:
-        for key, url, processor in FEEDS:
+
+    def fetch(due: list) -> None:
+        for key, url, processor in due:
             try:
-                refresh_feed(key, url, processor)
+                refresh(key, url, processor)
             except Exception as e:
                 print(f"Unexpected error for calendar {key}: {e}")
-            time.sleep(1)  # brief pause between feeds to avoid overwhelming source
-        if not initial_fetch_done.is_set():
-            initial_fetch_done.set()
+            sleep(1)  # brief pause between feeds to avoid overwhelming source
+
+    retry_after = FIRST_RETRY_SECONDS
+    while True:
+        fetch(feeds)
+        initial_fetch_done.set()
         print("All feeds done, sleeping until next refresh...")
-        time.sleep(REFRESH_INTERVAL)
+        left = interval
+        while retry_after < left:
+            never_loaded = [feed for feed in feeds if feed[0] not in refreshed]
+            if not never_loaded:
+                break
+            sleep(retry_after)
+            left -= retry_after
+            retry_after *= 2
+            fetch(never_loaded)
+        sleep(left)
 
 
 def health_response(

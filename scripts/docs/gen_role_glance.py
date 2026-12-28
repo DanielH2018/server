@@ -231,7 +231,10 @@ def glance_lines(
         page = not route.startswith(NO_PAGE)
         if not page:
             # A glance is not linkified, and a caller of the API still needs its name.
-            route = f"{route_label(role_dir, entry)}.local.<domain>"
+            label = route_label(role_dir, entry)
+            route = f"{label}.local.<domain>"
+            if not lan_only:
+                route = f"{label}.<domain> · {route}"
         hosts = " · ".join(f"`{h.strip()}`" for h in route.split("·"))
         reach = ", ".join(
             ([] if page else [NO_PAGE]) + (["LAN only"] if lan_only else [])

@@ -26,6 +26,11 @@ headlamp_k8s_crd_api_groups:
   - longhorn.io
   - helm.cattle.io
   - k3s.cattle.io
+  - upgrade.cattle.io
+  # The cluster has neither CRD. The Workloads page asks for both, and it hides the "not found"
+  # that an allowed account gets, while "forbidden" shows as a notice.
+  - jobset.x-k8s.io
+  - leaderworkerset.x-k8s.io
 
 # Extra Headlamp plugins, installed by the `fetch-plugins` init container the builder
 # writes. The upstream image already BUNDLES the Prometheus plugin
