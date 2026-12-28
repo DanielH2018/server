@@ -38,6 +38,20 @@ def context() -> dict:
     return render_context(None, HOST, inventory=REPO_INVENTORY)
 
 
+def test_the_page_sees_three_read_only_paths_of_the_home_directory(package, context):
+    unit = package.files["/usr/lib/systemd/system/homelab-tft-dev.service"][0].decode()
+    settings = [line.split("=", 1) for line in unit.splitlines() if "=" in line]
+    home = f"/home/{context['sys_user']}"
+
+    assert ["ProtectHome", "tmpfs"] in settings
+    assert {value for key, value in settings if key.startswith("Bind")} == {
+        f"{home}/tft-assistant",
+        f"{home}/.local/share/uv/python",
+        f"{home}/.kube/config",
+    }
+    assert not {key for key, _ in settings} & {"BindPaths", "ReadWritePaths"}
+
+
 def test_the_port_admits_the_pod_cidr_and_both_nodes_and_never_the_lan(
     manifest, context
 ):
