@@ -229,7 +229,7 @@ An `internal` secret is rotated the same way.
 General shape: regenerate the credential **in the app**, then take the steps of *Rotating a value
 the cluster reads*, above. The landing restarts every consumer in the tree, a host's included.
 Examples:
-- `*_api_key` (sonarr/radarr/jellyfin/prowlarr): Settings → General → regenerate API key.
+- `*_api_key` (sonarr/radarr/prowlarr): Settings → General → regenerate API key.
 - `calendar_1` and `calendar_2`, the Google Calendar feeds: in Google Calendar, open the
   calendar's settings, then *Integrate calendar*, and reset the `Secret address in iCal format`.
   Store the new address as *Rotating a value the cluster reads* shows. The old address stops
