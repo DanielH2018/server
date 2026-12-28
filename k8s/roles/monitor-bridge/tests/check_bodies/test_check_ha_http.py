@@ -1,8 +1,9 @@
-"""Home Assistant's stored HTTP settings against the pod CIDR plus cloudflare_ips.
+"""Home Assistant's stored HTTP settings and Repairs list, over its admin WebSocket.
 
-`read_http_settings` is exercised against a local WebSocket server that answers the way HA
-2026.12's `http/config` handler does, so the framing and the parse meet a real socket. The
-check's `read` is its seam, so nothing here patches the module.
+`read_http_settings` and `read_open_repairs` are exercised against a local WebSocket server that
+answers the way HA 2026.12's `http/config` and `repairs/list_issues` handlers do, so the framing
+and the parse meet a real socket. Each check's `read` is its seam, so nothing here patches the
+module.
 """
 
 from dataclasses import replace
@@ -68,7 +69,7 @@ def _read_client_frame(conn: socket.socket) -> dict:
     return json.loads(bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
 
 
-def _serve_once(listener: socket.socket, stable: dict, received: list) -> None:
+def _serve_once(listener: socket.socket, result: dict, received: list) -> None:
     conn, _ = listener.accept()
     with conn:
         request = b""
@@ -79,12 +80,7 @@ def _serve_once(listener: socket.socket, stable: dict, received: list) -> None:
         received.append(_read_client_frame(conn))
         conn.sendall(_server_frame({"type": "auth_ok"}))
         received.append(_read_client_frame(conn))
-        reply = {
-            "id": 1,
-            "type": "result",
-            "success": True,
-            "result": {"stable": stable, "pending": None},
-        }
+        reply = {"id": 1, "type": "result", "success": True, "result": result}
         conn.sendall(_server_frame(reply))
 
 
@@ -97,7 +93,8 @@ def test_read_http_settings_speaks_websocket_the_way_ha_answers():
     received: list = []
     with socket.create_server(("127.0.0.1", 0)) as listener:
         port = listener.getsockname()[1]
-        server = threading.Thread(target=_serve_once, args=(listener, stable, received))
+        result = {"stable": stable, "pending": None}
+        server = threading.Thread(target=_serve_once, args=(listener, result, received))
         server.start()
         live = ha_http.read_http_settings("http://127.0.0.1:%d" % port, "tok")
         server.join(timeout=5)
@@ -133,3 +130,55 @@ def test_the_rendered_expected_list_is_the_pod_cidr_plus_cloudflare_ips(cfg):
     assert POD in cfg.HA_TRUSTED_PROXIES_EXPECTED
     assert cfg.CLOUDFLARE_IPS_EXPECTED < cfg.HA_TRUSTED_PROXIES_EXPECTED
     assert cfg.HA_TRUSTED_PROXIES_EXPECTED - cfg.CLOUDFLARE_IPS_EXPECTED == {POD}
+
+
+def _notice(
+    domain: str, issue_id: str, *, ignored: bool = False, concerns: str | None = None
+) -> dict:
+    return {
+        "domain": domain,
+        "issue_domain": concerns,
+        "issue_id": issue_id,
+        "ignored": ignored,
+    }
+
+
+def _repairs_over_a_socket(cfg, result: dict) -> tuple[ha_http.CheckResult, list]:
+    received: list = []
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        url = "http://127.0.0.1:%d" % listener.getsockname()[1]
+        server = threading.Thread(target=_serve_once, args=(listener, result, received))
+        server.start()
+        verdict = ha_http.ha_repairs(replace(cfg, HA_URL=url, HA_TOKEN="tok"))
+        server.join(timeout=5)
+    return verdict, received
+
+
+def test_an_open_repairs_notice_turns_the_row_red_and_is_named(cfg):
+    notices = [
+        _notice("homeassistant", "deprecated_yaml", concerns="hue"),
+        _notice("zha", "old_radio"),
+    ]
+    verdict, received = _repairs_over_a_socket(cfg, {"issues": notices})
+    assert received[1] == {"id": 1, "type": "repairs/list_issues"}
+    assert not verdict.ok
+    assert verdict.details == ("hue: deprecated_yaml", "zha: old_radio")
+    assert "hue: deprecated_yaml, zha: old_radio" in verdict.msg
+
+
+def test_an_ignored_repairs_notice_leaves_the_row_up(cfg):
+    notices = [_notice("zha", "old_radio", ignored=True)]
+    verdict, _ = _repairs_over_a_socket(cfg, {"issues": notices})
+    assert verdict.ok, verdict.msg
+
+
+@pytest.mark.parametrize(
+    "result",
+    [{}, {"issues": None}, {"issues": [{"domain": "zha", "issue_id": "old_radio"}]}],
+    ids=["no_list", "null_list", "notice_without_ignored"],
+)
+def test_a_repairs_answer_of_another_shape_is_down_not_empty(cfg, result: dict):
+    verdict, _ = _repairs_over_a_socket(cfg, result)
+    assert not verdict.ok
+    assert "unverified" in verdict.msg
+    assert verdict.details == ()

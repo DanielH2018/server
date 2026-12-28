@@ -218,6 +218,9 @@ def render_report(record: dict, updated: str) -> str:
         if isinstance(item, dict)
     )
     monitor = episode.get("monitor", record["episode_id"])
+    cost = record.get("cost_usd")
+    if isinstance(cost, (int, float)):
+        cost = f"{cost:.2f}"
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -241,7 +244,7 @@ table{{border-collapse:collapse;width:100%}} th,td{{border:1px solid var(--s1);p
 <body data-updated="{_e(updated)}"><main>
 <h1>Triage: {_e(monitor)}</h1>
 <p><span class="chip {_e(record["state"])}">{_e(record["state"])}</span>
- confidence {_e(found.get("confidence", "n/a"))} · ${_e(record.get("cost_usd"))} · {_e(record.get("duration_s"))} s</p>
+ confidence {_e(found.get("confidence", "n/a"))} · ${_e(cost)} · {_e(record.get("duration_s"))} s</p>
 {f"<h2>Why it stopped</h2><pre>{_e(record['error'])}</pre>" if record.get("error") else ""}
 <h2>Summary</h2><p>{_e(found.get("summary", "The session returned no diagnosis."))}</p>
 <h2>Root cause</h2><p>{_e(found.get("root_cause", ""))}</p>

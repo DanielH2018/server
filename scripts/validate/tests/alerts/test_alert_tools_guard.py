@@ -172,6 +172,17 @@ def _tool_dir(repo: Path, project: str) -> Path:
     return repo / ".git" / "alert-tools" / f"{project}-{VERSIONS[project][0]}"
 
 
+def test_the_cache_key_names_each_cached_tools_pin_and_fetches_nothing(checkout):
+    result = _run(checkout, "--cache-key")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == (
+        f"prometheus-{VERSIONS['prometheus'][0]}-alertmanager-{VERSIONS['alertmanager'][0]}"
+        f"-pint-{PINT_VERSION}-loki-{LOKI_VERSION}"
+    )
+    assert _fetches(checkout) == []
+
+
 def test_a_tarball_the_sums_file_does_not_list_is_refused(checkout):
     sums = checkout.parent / "releases" / "prometheus" / "sha256sums.txt"
     sums.write_text(sums.read_text().replace("prometheus-", "other-"))

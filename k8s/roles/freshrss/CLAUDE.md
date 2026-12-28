@@ -49,11 +49,8 @@ FreshRSS with a small nginx feed-cache Deployment beside it
   A feed on another private address needs a rule in that policy as well as its entry in
   the internal host allowlist. The policy does not select the feed cache.
 - The nginx feed cache (`files/nginx-feed-cache.conf`) proxies a **fixed set of upstreams**, one
-  `location` each. It is not a general outbound-feed proxy, so adding a feed means editing the
-  nginx conf.
-  - `/restofworld/` rewrites the unescaped `&dpr=` and `&crop=` in Rest of World's media URLs
-    to `&amp;`. Without it FreshRSS rejects the feed as invalid XML. The rewrite stops working
-    if the publisher changes those query parameters.
+  `location` each. It caches no response. It is not a general outbound-feed proxy, so adding a
+  feed means editing the nginx conf.
   - `/webhook/<id>` forwards a GET to n8n for the IDs in the SOPS key `n8n_feed_paths`, joined
     with `|`, and answers 404 for any other path
     (`k8s/roles/freshrss/tests/test_n8n_feeds.py::test_only_the_listed_webhooks_are_forwarded`).
