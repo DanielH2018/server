@@ -56,7 +56,7 @@ def read_route(ctx: Context) -> Manifest:
     # arrives as its node's cni0 gateway when Traefik's pod is on that node, and as its
     # flannel.1 address when it is on the other, so both lists are needed. The prefix still
     # admits push and delete, because PathPrefix cannot exclude.
-    # DECIDED 2026-08-24: was PathPrefix(`/`) with extra_client_cidrs=['10.42.0.0/16'],
+    # DECIDED 2026-08-24: was PathPrefix(`/`) with the pod range 10.42.0.0/16 admitted,
     # which gave every pod the whole API of a Loki with no login. A NetworkPolicy cannot contain
     # it, because a request through this route carries Traefik's identity, not the sender's.
     return edge.monitoring_route(
@@ -207,13 +207,13 @@ def alloy(ctx: Context) -> list[Manifest]:
             "periodSeconds": 30,
             "failureThreshold": 10,
         },
-        # Root, written out in full: syslog and auth.log are 640 and syslog-owned, so root
-        # with ALL dropped needs DAC_READ_SEARCH to read them.
+        # Root with no capability, so it reads by ownership: its own files as their owner, and
+        # syslog and auth.log, 640 syslog:adm, through the pod's adm group.
         "securityContext": {
             "runAsUser": 0,
             "allowPrivilegeEscalation": False,
             "readOnlyRootFilesystem": True,
-            "capabilities": {"drop": ["ALL"], "add": ["DAC_READ_SEARCH"]},
+            "capabilities": {"drop": ["ALL"]},
         },
         "volumeMounts": [
             {"name": "alloy-config", "mountPath": "/etc/alloy"},
@@ -277,6 +277,8 @@ def alloy(ctx: Context) -> list[Manifest]:
                         **workload.pod_shell(
                             "homelab-best-effort", service_account="alloy"
                         ),
+                        # adm, gid 4 on the hosts.
+                        "securityContext": {"supplementalGroups": [4]},
                         "containers": [container],
                         "volumes": [
                             {

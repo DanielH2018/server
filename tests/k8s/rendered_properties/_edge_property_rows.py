@@ -171,7 +171,6 @@ def _host_ip(host: str) -> str:
 # IngressRoute to the host its ClientIP match admits.
 _ADMITTED_HOST = {
     "loki-homelab-push-monitoring": "daniel-pi0",
-    "loki-homelab-monitoring": "daniel-server",
 }
 
 
@@ -492,7 +491,7 @@ EDGE_PROPERTIES = (
     Property(
         name="hostvars-addresses-are-the-hosts-own",
         reason=(
-            "loki-homelab's two route grants and each host-backed EndpointSlice "
+            "loki-homelab's push-route grant and each host-backed EndpointSlice "
             "(scripts/renderer/builders/edge.py:host_service) take a host's address from "
             "server_ip through hostvars. A hostvars without the host's entry renders `None` "
             "with every validator green, so the row compares each with the host's own literal."

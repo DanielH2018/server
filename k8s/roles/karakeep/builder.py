@@ -36,7 +36,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             edge.monitoring_route(
                 ctx,
                 "/api/v1/users/me/stats",
-                extra_client_cidrs=[ctx["k3s_pod_cidr"]],
+                client_cidrs=[ctx["k3s_pod_cidr"]],
             ),
         ],
         "middleware.yaml": [csp_middleware(ctx)],

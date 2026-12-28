@@ -16,7 +16,7 @@ from renderer.builders import edge
 
 def manifests(ctx):
     return {
-        "ingressroute.yaml": [edge.monitoring_route(ctx, "/api/")],
+        "ingressroute.yaml": [edge.monitoring_route(ctx, "/api/", ["10.42.0.0/16"])],
         "service.yaml": [edge.default_service(ctx)],
     }
 """

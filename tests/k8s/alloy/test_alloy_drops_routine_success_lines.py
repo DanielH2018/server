@@ -1,4 +1,4 @@
-"""The rendered Alloy drops of the Flux controllers' and the CrowdSec LAPI's routine info lines.
+"""The rendered Alloy drops of routine lines: Flux, the CrowdSec LAPI and Traefik's access log.
 
 A drop fails silently in both directions, so each case is a real line shape that must drop or
 must ship. Addresses and names in the lines are documentation values.
@@ -10,6 +10,7 @@ from _alloy_pods_pipeline import dropped_by
 
 _FLUX = ("manager", "flux-system")
 _CROWDSEC = ("crowdsec", "homelab")
+_ACCESS_LOG = ("access-log-rotate", "homelab")
 
 _KUSTOMIZATION = (
     '"controller":"kustomization","controllerGroup":"kustomize.toolkit.fluxcd.io",'
@@ -57,7 +58,15 @@ def _waf_skip(level: str = "info") -> str:
     )
 
 
+def _access(method: str, path: str) -> str:
+    return (
+        '{"ClientHost":"203.0.113.7","DownstreamStatus":200,"Duration":4100000,'
+        f'"RequestHost":"auth.example.com","RequestMethod":"{method}","RequestPath":"{path}"}}'
+    )
+
+
 DROPPED = {
+    "access-log-fast-200": (_ACCESS_LOG, _access("GET", "/api/state")),
     "flux-reconciliation-finished": (
         _FLUX,
         _flux("Reconciliation finished in 168.879179ms, next run in 10m0s"),
@@ -104,6 +113,14 @@ DROPPED = {
 }
 
 SHIPPED = {
+    "access-log-password-accepted": (
+        _ACCESS_LOG,
+        _access("POST", "/api/firstfactor"),
+    ),
+    "access-log-code-accepted": (
+        _ACCESS_LOG,
+        _access("POST", "/api/secondfactor/totp"),
+    ),
     "flux-apply-that-created-an-object": (
         _FLUX,
         _apply(
