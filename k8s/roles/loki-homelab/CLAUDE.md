@@ -75,8 +75,8 @@ Each `stage.replace` stage redacts credentials on the way in and substitutes the
 capture group only, so the rest of the record survives. The credential patterns it covers are
 in `k8s/roles/loki-homelab/docs/loki-homelab-pipelines.md`, with the tests that run them.
 Each stage is prospective: a record shipped before it still carries
-the value for the 744h retention window, and `kubectl logs` still shows it, because Alloy
-reads the pod's log file and never rewrites it.
+the value for the 744h retention window. `kubectl logs` shows what the container printed, because
+Alloy reads the pod's log file and never rewrites it.
 
 ## The host stage only extracts the `program` label and adds no stage, so the line stays untouched
 

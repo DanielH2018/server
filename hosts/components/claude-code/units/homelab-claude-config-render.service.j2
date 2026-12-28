@@ -48,8 +48,10 @@ ExecStartPre=+/bin/sh -c 'umask 022 && exec /usr/bin/env UV_PYTHON_DOWNLOADS=aut
 ExecStart=/usr/bin/env UV_CACHE_DIR=/run/homelab-claude-config-render/uv-cache \
   /usr/lib/homelab/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} \
   /usr/lib/homelab/claude-config-render/claude_config_render.py render
-# `+` publishes as root outside the sandbox; reads the stage without following a link.
-ExecStartPost=+/usr/bin/env UV_CACHE_DIR=/var/cache/homelab-claude-config-publish \
+# `+` publishes as root outside the sandbox; reads the stage without following a link. It takes
+# root's own HOME, and neither Python nor uv reads a per-user file.
+ExecStartPost=+/usr/bin/env HOME=/root PYTHONNOUSERSITE=1 UV_NO_CONFIG=1 \
+  UV_CACHE_DIR=/var/cache/homelab-claude-config-publish \
   /usr/lib/homelab/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} \
   /usr/lib/homelab/claude-config-render/claude_config_render.py publish
 {% from 'templates/timer-textfile.j2' import timer_textfile with context %}

@@ -38,10 +38,10 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   downloads land under `/data/torrents/lidarr`, so an import is a hardlink.
 - **`/config/MediaCover` is a `media-data` subPath, so the album art is never backed up**
   (`k8s/roles/lidarr/defaults/main.yml:lidarr_k8s_mediacover_dir`). The
-  covers held 694 MB, the largest item in the B2 weekly bucket. The `relocate-mediacover` init
-  container (`scripts/renderer/builders/workload.py:relocate_dir_init`) moves any copy still on the config claim on
-  the next start. A restore therefore brings back no covers, and Lidarr downloads them again
-  on its next artist refresh.
+  covers held 694 MB, the largest item in the B2 weekly bucket. daniel-box's
+  package creates the folder (`hosts/daniel-box/tmpfiles.d/homelab-media-volume.conf.j2`), because
+  the kubelet would make a missing one as root. A restore brings back no covers, and Lidarr
+  downloads them again on its next artist refresh.
 - **B2 stores Lidarr's own weekly zip, not `lidarr-config`.** Lidarr's daily Housekeeping
   ends with a `VACUUM` of `lidarr.db`, which wrote about 400 MB to the claim each day, so
   every weekly backup re-uploaded the whole database. The operator ruled on 2026-12-06 to take

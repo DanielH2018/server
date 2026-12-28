@@ -68,7 +68,8 @@ def deployment(
             not match. None leaves the key config.xml holds.
         mediacover_dest: The directory under the media claim's root that holds
             `/config/MediaCover`, so re-fetchable covers stay out of the config claim's
-            backups. An init container moves an existing copy there.
+            backups. daniel-box's package creates it, because the kubelet would make a missing
+            one as root.
         backups_claim: The claim mounted at `/config/Backups`, so the app's own backup zip
             is backed up while the config claim need not be.
     """
@@ -102,7 +103,6 @@ def deployment(
         {"name": f"{app}-tmp", "emptyDir": {}},
         exportarr_volume(ctx),
     ]
-    init: Manifest = {}
     if mediacover_dest is not None:
         mounts.append(
             {
@@ -111,17 +111,6 @@ def deployment(
                 "subPath": mediacover_dest,
             }
         )
-        init["initContainers"] = [
-            workload.relocate_dir_init(
-                ctx,
-                "relocate-mediacover",
-                workload.built_image(ctx, app),
-                f"{app}-config",
-                "/config/MediaCover",
-                "media",
-                mediacover_dest,
-            )
-        ]
     if backups_claim is not None:
         mounts.append({"name": f"{app}-backups", "mountPath": "/config/Backups"})
         volumes.append(
@@ -194,7 +183,6 @@ def deployment(
                     # No fsGroup: the image chowns /config itself, and an fsGroup would make
                     # the kubelet chown the whole media volume on every mount.
                     **workload.pod_shell("homelab-standard"),
-                    **init,
                     "containers": [
                         container,
                         exportarr(ctx, app, additional_metrics),

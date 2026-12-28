@@ -29,6 +29,8 @@ from _routers import PUBLIC_ROUTERS, Ref, Router, rendered, rendered_routers
 REQUIRED_LIMITERS = frozenset(
     {
         "traefik/rate-limit",
+        "traefik/rate-limit-login",
+        "traefik/rate-limit-login-proxied",
         "traefik/rate-limit-proxied",
         "traefik/rate-limit-public-livesync",
         "traefik/rate-limit-public-livesync-proxied",
@@ -102,6 +104,14 @@ def test_every_rendered_router_pairs_its_host_with_the_matching_limiter():
     ]
     assert not problems, "\n".join(problems)
     assert PUBLIC_ROUTERS <= {r.name for r in found if r.public_hosts}
+
+
+@pytest.mark.parametrize("role", ["authelia", "jellyfin"])
+def test_a_public_login_page_counts_an_ipv6_network_as_one_client(role: str):
+    [router] = [r for r in rendered_routers() if r.role == role and r.public_hosts]
+    [limiter] = [ref for ref in router.middlewares if ref[1].startswith("rate-limit")]
+    strategy = rendered("Middleware")[limiter]["spec"]["rateLimit"]["sourceCriterion"]
+    assert strategy["ipStrategy"] == {"depth": 1, "ipv6Subnet": 56}
 
 
 @pytest.mark.parametrize(

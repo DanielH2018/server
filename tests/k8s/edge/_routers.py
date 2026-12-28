@@ -38,6 +38,7 @@ class Router:
     role: str = ""
     namespace: str = ""
     entry_points: tuple[str, ...] = ()
+    services: tuple[str, ...] = ()
 
     @property
     def local_hosts(self) -> set[str]:
@@ -82,6 +83,7 @@ def _file_routers(role: str, doc: dict, rendered: set[Ref]) -> Iterator[Router]:
                 role=role,
                 namespace="file",
                 entry_points=tuple(spec.get("entryPoints") or []),
+                services=(spec["service"],) if "service" in spec else (),
             )
 
 
@@ -114,6 +116,7 @@ def routers(docs: Iterable[tuple[str, str, dict]]) -> Iterator[Router]:
                 role=role,
                 namespace=namespace,
                 entry_points=tuple(spec.get("entryPoints") or []),
+                services=tuple(s["name"] for s in route.get("services") or []),
             )
 
 

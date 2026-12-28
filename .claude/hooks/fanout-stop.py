@@ -119,9 +119,8 @@ def batch_log_path(root: Path) -> Path:
     return Path(base) / f"{root.parent.parent.parent.name}-{root.name}"
 
 
-def batch_log_dir(root: Path) -> Path:
-    """`batch_log_path`, once it is absent or ours; copies `detach.batch_log_dir`."""
-    path = batch_log_path(root)
+def _owned_or_absent(path: Path) -> Path:
+    """Copies `detach._owned_or_absent`."""
     try:
         found = path.lstat()
     except FileNotFoundError:
@@ -134,6 +133,13 @@ def batch_log_dir(root: Path) -> Path:
             "owner), so its landing logs are not read"
         )
     return path
+
+
+def batch_log_dir(root: Path) -> Path:
+    """`batch_log_path`, once it and its parent are absent or ours; copies `detach.batch_log_dir`."""
+    path = batch_log_path(root)
+    _owned_or_absent(path.parent)
+    return _owned_or_absent(path)
 
 
 def fanout_root(cwd: str) -> Path | None:
