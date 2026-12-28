@@ -66,7 +66,7 @@ entryPoints:
         - "127.0.0.1/32"
     http:
       # Deletes a request header whose name has a character other than a letter, a digit or a
-      # dash, so a backend cannot read `Remote_User` as `Remote-User`.
+      # dash.
       aliasHeadersStrategy: delete
       middlewares:
         # rate-limit stays per-router so a service can opt into a higher ceiling.
