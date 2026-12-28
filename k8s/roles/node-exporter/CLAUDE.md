@@ -43,11 +43,9 @@ Prometheus `node_exporter` as a DaemonSet
   it only proves the listener is up before the Kustomization's `wait` calls the DaemonSet ready.
   The `no-http-probe-on-a-metrics-route` row of
   `tests/k8s/rendered_properties/test_rendered_properties.py` refuses an `httpGet` there.
-- **The `drm` collector is on for the GPU readings.** `--collector.drm` is off by default and
+- **The `drm` collector is on for daniel-box's GPU.** `--collector.drm` is off by default and
   reads amdgpu cards alone, so it reports `node_drm_*` on daniel-box and nothing for
-  daniel-server's Intel card. The GPU row of the Hardware thermal board and the
-  `gpu_busy_pct` rollup (`k8s/roles/airflow/files/dags/homelab_warehouse/prom_series.py`)
-  read it. The GPU clock comes from the `hwmon` collector.
+  daniel-server's Intel card. The GPU clock is in the `hwmon` collector's series.
   `k8s/roles/node-exporter/tests/test_drm_collector.py` holds the flag.
 
 ## The textfile collector directory
