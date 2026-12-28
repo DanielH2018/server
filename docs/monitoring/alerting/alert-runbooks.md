@@ -468,6 +468,9 @@ did with its `PidFile` group.
 Down means `upsmon.conf` is unreadable or has no `MONITOR` line, `nut-monitor` is not active, or
 `upsc` cannot reach upsd. Until it is fixed, the host would not power off on FSD.
 
+upsd runs on daniel-server, so daniel-box failing this check is expected while daniel-server is
+down. daniel-box has no power-cut shutdown until daniel-server returns.
+
 - Run `systemctl is-active nut-monitor` and `upsc <endpoint> ups.status` on the host.
 - The `ups-secondary-health` syslog tag holds the run's message.
 
@@ -1080,8 +1083,9 @@ control plane stops.
 ### `K8sNodeNotReady`
 
 Kubernetes has not read daniel-server as Ready for 2 minutes. The node is off, hung or cut off
-from daniel-box. Every service on it stops. The Node column of the
-[services page](../../reference/services.md) says which are pinned there and which can move.
+from daniel-box. Services pinned to it stay down. Other apps without saved data move by
+themselves in about 6 minutes, and those with saved data wait for a hand step. The Node column of
+the [services page](../../reference/services.md) says which are pinned there and which can move.
 
 - Check daniel-server's power and console first.
 - On daniel-box, `kubectl describe node daniel-server` gives the time and reason of the last
