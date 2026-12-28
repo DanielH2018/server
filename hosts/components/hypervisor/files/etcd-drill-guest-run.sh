@@ -11,8 +11,9 @@
 #     A server-less host fails at `open .../server/token`, and this guest — token staged, no
 #     server — fails at the connection.
 #   - `--etcd-s3` handed to `k3s server --cluster-reset` downloads the snapshot into
-#     <data-dir>/server/db/snapshots and joins that absolute path onto the same directory a
-#     second time (the drill script's header item 4).
+#     <data-dir>/server/db/snapshots, and k3s v1.36 joined that absolute path onto the same
+#     directory a second time (the drill script's header item 4). No drill has run that mode on a
+#     later k3s.
 # So the guest lists the bucket with a SigV4 ListObjectsV2, downloads the newest offbox-*
 # object with a SigV4 GET, and hands the file to the drill's `--local-snapshot`, which is the
 # script's documented way around the second point. The credentials, bucket and folder are

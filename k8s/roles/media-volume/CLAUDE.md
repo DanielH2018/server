@@ -25,8 +25,8 @@ No route — infra role, no Deployment of its own.
   (`/srv/media`, 400Gi advisory only — no quota behind it), deliberately not a dynamic
   `local-path` PVC — see `defaults/main.yml` for the three reasons (naming, reclaim policy,
   `WaitForFirstConsumer` chicken-and-egg).
-- **The host directories belong to daniel-box's package.** `/srv/media` and its `media/` and
-  `torrents/` subdirectories are `tmpfiles.d` lines in
+- **The host directories belong to daniel-box's package.** `/srv/media` and its `media/`,
+  `torrents/` and `artwork/` subdirectories are `tmpfiles.d` lines in
   `hosts/daniel-box/tmpfiles.d/homelab-media-volume.conf.j2`, created at boot and by
   `bootstrap-host.sh`. The PV and the package both read `estate/vars.yml:media_volume_host_path`.
 - **Nothing backs the library up.** No task seeds it either.

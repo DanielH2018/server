@@ -23,6 +23,11 @@ redact:
   Subsonic `u`, `t`, `s` and `p` under `/rest/` only, because `p=` is pagination elsewhere. The
   parameter name stays, so a count by name still works.
 
+The `access-log-rotate` sidecar replaces the webhook id and `access_token` before it prints a line
+(`k8s/roles/traefik/templates/config/access-log-rotate.j2`), and these stages cover the other
+names. `tests/k8s/alloy/test_alloy_redacts_access_log_query_credentials.py` fails when the sidecar
+and the stages replace those two values differently.
+
 `tests/k8s/alloy/_alloy_pods_pipeline.py` runs the rendered stages over a line, scoped as Alloy
 scopes them, and the `test_alloy_redacts_*` files under `tests/k8s/` check both what is redacted and
 what survives. `scripts/diagnostics/probe_lib/core.py:redact_log_secrets` carries the same patterns
@@ -57,6 +62,14 @@ changed an object, its dispatched failure events and CrowdSec's non-2xx API call
 `tests/k8s/alloy/test_alloy_drops_routine_success_lines.py` holds each shape both ways, through
 `dropped_by` in `tests/k8s/alloy/_alloy_pods_pipeline.py`. blackbox-exporter, exportarr and karakeep
 run at warn in their own config instead.
+
+## Routine reads of zot
+
+zot writes one info `HTTP API` line for each request, and kubelet probes and image pulls make most of
+them GETs. The `zot_routine_read` drop takes the info lines of a GET or HEAD that zot answered 2xx.
+The tagger's PUT and DELETE lines, a refused or missing read, the garbage-collection lines, warnings
+and errors still ship, so a removal is still checked in Loki. `kubectl logs` holds every line until
+the kubelet rotates it. The same test holds each shape.
 
 ## Host lines and the `program` label
 
@@ -106,3 +119,5 @@ guardrail watches that `claude-guardrail-audit` loads, under the keys `claude-gu
 systemd-service records and their SYSCALL lines that carry no key. One event spans several lines that
 share `msg=audit(<time>:<serial>)`, so find the key on the SYSCALL line, then read the PATH line with
 the same serial. `tests/k8s/alloy/test_alloy_ships_audit_log.py` runs the drops over real line shapes.
+daniel-pi0's forwarder pushes its ssh sign-ins to the same job and no other audit record
+(`hosts/components/pi-log-forwarder/homelab-log-forwarder.conf.j2`).

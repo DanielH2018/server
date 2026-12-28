@@ -32,6 +32,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 def options_configmap(ctx: Context) -> Manifest:
     """slskd's YAML options. The retention keys have no environment variable."""
     kept = ctx["slskd_k8s_transfer_retention_minutes"]
+    aged = ctx["slskd_k8s_download_retention_minutes"]
     outcomes = "".join(
         f"      {outcome}: {kept}\n"
         for outcome in ("succeeded", "errored", "cancelled")
@@ -41,7 +42,8 @@ def options_configmap(ctx: Context) -> Manifest:
         f"  search: {ctx['slskd_k8s_search_retention_minutes']}\n"
         "  transfers:\n"
         "    upload:\n" + outcomes + "    download:\n" + outcomes + "  files:\n"
-        f"    complete: {ctx['slskd_k8s_download_retention_minutes']}\n"
+        f"    complete: {aged}\n"
+        f"    incomplete: {aged}\n"
     )
     return {
         "apiVersion": "v1",
@@ -69,7 +71,11 @@ def deployment(ctx: Context) -> Manifest:
     uid = ctx["slskd_k8s_uid"]
     downloads = ctx["slskd_k8s_downloads_dir"]
     incomplete = ctx["slskd_k8s_incomplete_dir"]
-    torrents = {"name": "media", "mountPath": "/data/torrents", "subPath": "torrents"}
+    transfers = {
+        "name": "media",
+        "mountPath": downloads,
+        "subPath": ctx["slskd_k8s_downloads_subpath"],
+    }
     tz = {"name": "TZ", "value": ctx["tz"]}
     soularr_resources = workload.container_resources(
         cpu_limit=ctx["slskd_k8s_soularr_cpu_limit"],
@@ -91,15 +97,23 @@ def deployment(ctx: Context) -> Manifest:
         mem_request=ctx["slskd_k8s_wg_mem_request"],
     )
     dirs = {
-        # slskd refuses to start until both directories exist, and it never creates them.
+        # slskd refuses to start until both directories exist, and it never creates them. Root,
+        # because a claim made anew belongs to root and slskd's uid could not write /app.
         "name": "slskd-dirs",
         "image": ctx["slskd_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
-        "command": ["mkdir", "-p", downloads, incomplete],
-        "securityContext": workload.hardened_security_context(
-            non_root=True, run_as_user=uid, run_as_group=uid
-        ),
-        "volumeMounts": [torrents],
+        "command": [
+            "sh",
+            "-c",
+            f"mkdir -p {incomplete} && chown {uid}:{uid} /app {incomplete}",
+        ],
+        "securityContext": {
+            "runAsUser": 0,
+            "allowPrivilegeEscalation": False,
+            "readOnlyRootFilesystem": True,
+            "capabilities": {"drop": ["ALL"], "add": ["CHOWN", "DAC_OVERRIDE"]},
+        },
+        "volumeMounts": [{"name": "slskd-config", "mountPath": "/app"}, transfers],
         "resources": soularr_resources,
     }
     slskd = {
@@ -132,8 +146,7 @@ def deployment(ctx: Context) -> Manifest:
             # DOTNET_BUNDLE_EXTRACT_BASE_DIR, which the image sets to /.net on the root.
             {"name": "slskd-bundle", "mountPath": "/.net"},
             {"name": "slskd-tmp", "mountPath": "/tmp"},
-            # torrents/ only, as qbittorrent mounts it: slskd needs no access to the library.
-            torrents,
+            transfers,
         ],
         "readinessProbe": {
             "tcpSocket": {"port": port},
@@ -186,7 +199,7 @@ def deployment(ctx: Context) -> Manifest:
                 "readOnly": True,
             },
             # Renames finished download folders before Lidarr imports them.
-            torrents,
+            transfers,
         ],
         "resources": soularr_resources,
     }
@@ -222,8 +235,7 @@ def deployment(ctx: Context) -> Manifest:
                                 "claimName": ctx["slskd_k8s_media_claim"]
                             },
                         },
-                        wireguard.mullvad_volume("slskd"),
-                        wireguard.netns_reset_volume("slskd"),
+                        *wireguard.sidecar_volumes("slskd"),
                         {
                             "name": "slskd-options",
                             "configMap": {"name": "slskd-options"},

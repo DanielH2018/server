@@ -33,6 +33,20 @@ def _slskd_env_pod(**env: str) -> dict:
     return {"spec": {"template": {"spec": {"containers": [container]}}}}
 
 
+def _wg_easy_env(role: str, tpl: str, doc: dict):
+    if doc.get("kind") == "Deployment" and doc["metadata"]["name"] == "wg-easy":
+        env = pod_spec(doc)["containers"][0]["env"]
+        yield "wg-easy", {e["name"]: e.get("value") for e in env}
+
+
+def _version_check_offence(role: str, env: dict) -> str | None:
+    if env.get("DISABLE_VERSION_CHECK") == "true":
+        return None
+    return (
+        "DISABLE_VERSION_CHECK is not 'true', so the admin UI asks GitHub for a release"
+    )
+
+
 def _alloy_config(role: str, tpl: str, doc: dict):
     if role == "loki-homelab" and doc.get("kind") == "ConfigMap":
         data = doc.get("data", {})
@@ -258,7 +272,31 @@ def _log_target_offence(role: str, env: dict) -> str | None:
     return None if target == "stdout" else f"LOG_TARGETS is {target!r}, not stdout"
 
 
+def _longhorn_usage_setting(role: str, tpl: str, doc: dict):
+    name = "allow-collecting-longhorn-usage-metrics"
+    if doc.get("kind") == "Setting" and doc["metadata"]["name"] == name:
+        yield name, doc
+
+
+def _usage_metrics_offence(role: str, setting: dict) -> str | None:
+    value = setting.get("value")
+    return None if value == "false" else f"value is {value!r}, not 'false'"
+
+
 CONFIG_PROPERTIES = (
+    Property(
+        name="longhorn-sends-no-usage-statistics",
+        reason=(
+            "Upstream's default adds usage statistics to the version check. Longhorn reads "
+            "'true' or 'false', and the Setting keeps its last value if the render drops it."
+        ),
+        select=_longhorn_usage_setting,
+        offence=_usage_metrics_offence,
+        red=("longhorn", {"value": "False"}),
+        green=("longhorn", {"value": "false"}),
+        more_red=(("longhorn", {"value": "true"}),),
+        must_find=frozenset({"allow-collecting-longhorn-usage-metrics"}),
+    ),
     Property(
         name="homepage-logs-to-stdout-alone",
         reason=(
@@ -389,6 +427,18 @@ CONFIG_PROPERTIES = (
             ("pihole", {"my_settings.conf": "server:\n    infra-host-ttl: 60\n"}),
         ),
         must_find=frozenset({"pihole-dns-config"}),
+    ),
+    Property(
+        name="wg-easy-admin-ui-asks-github-for-no-release",
+        reason=(
+            "wg-easy caches a failed release lookup for an hour, and its admin UI can stay on "
+            "the loading screen while GitHub is unreachable. Renovate tracks the image."
+        ),
+        select=_wg_easy_env,
+        offence=_version_check_offence,
+        red=("wg-easy", {}),
+        green=("wg-easy", {"DISABLE_VERSION_CHECK": "true"}),
+        must_find=frozenset({"wg-easy"}),
     ),
     Property(
         name="slskd-joins-the-distributed-network-only-while-it-shares",

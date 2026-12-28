@@ -267,8 +267,8 @@ groups:
             homelab_check_deadline_seconds it declares, so its producer stopped writing. Read
             /var/lib/node-exporter-textfile/{{ $labels.check }}.prom on the host, then the
             journal of the cron or timer that writes it.
-      # Shadow: a paging collector alert would page twice, since a malformed claude_cgroup.prom or
-      # disk-health.prom already pages.
+      # It pages although a malformed claude_cgroup.prom or disk-health.prom has its own alert,
+      # because a rejected file can hide the failing check that another alert reads.
       # One rule per host so `service` stays a literal.
       - alert: TextfileCollectorError
         hosts: all
@@ -277,7 +277,6 @@ groups:
         labels:
           severity: warning
           service: ${host}
-          shadow: "true"
         annotations:
           summary: >-
             ${host}: node_exporter cannot read a textfile, candidates: {{ $files := query `count by

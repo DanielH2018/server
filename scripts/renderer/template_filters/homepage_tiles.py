@@ -7,9 +7,10 @@ CIDRs. Before #3691 the edge was written twice: the widget URL in homepage's
 lists equal.
 
 One key now carries both halves. `homepage_widget: true` on an entry means "homepage dials my
-ClusterIP". `netpol_callers` adds `homepage` to the callers every fence renderer reads, and
-`homepage_widget_url` is the only way a tile builds that ClusterIP URL. It refuses an entry
-without the key, so a widget URL and its edge cannot disagree.
+ClusterIP". `netpol_callers` adds `homepage` to the callers every fence renderer reads,
+homepage's own outbound policy lists the entry, and `homepage_widget_url` is the only way a tile
+builds that ClusterIP URL. It refuses an entry without the key, so a widget URL and its edge
+cannot disagree.
 
 `homepage_href` builds a tile's link from the entry's `hostname`, so a renamed route moves the
 tile with it.
@@ -38,7 +39,7 @@ def netpol_callers(entry: Mapping[str, Any]) -> list[str]:
 
     That is the entry's `netpol_from`, plus `homepage` when the entry sets `homepage_widget`.
     Every template that renders an entry's fence reads this, never `netpol_from` alone, so a
-    widget's edge reaches the role-owned fences (sonarr, radarr, qbittorrent) too.
+    widget's edge reaches a role-owned fence too.
     """
     callers = list(entry.get("netpol_from") or [])
     if entry.get("homepage_widget") and HOMEPAGE_APP not in callers:

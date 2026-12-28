@@ -10,9 +10,21 @@ import pytest
 from _k8s_render import host_context, rendered_docs
 
 DNS = ("kube-system", "kube-dns", 53)
+# The control-plane node's own address, on the API server's port.
+API_SERVER = ("node", "control-plane", 6443)
 
 # app -> the pods it dials, each as (namespace, app, pod port). None is the app's own namespace.
 INTERNET = {
+    "flaresolverr": set(),
+    "freshrss": {(None, "freshrss-feed-cache", 80), (None, "karakeep", 3000)},
+    "headlamp": {API_SERVER},
+    "homepage": {
+        API_SERVER,
+        (None, "ical-proxy", 5000),
+        (None, "karma", 8080),
+        (None, "traefik", 8443),
+        ("observability", "prometheus", 9090),
+    },
     "jellyfin": set(),
     "karakeep": {
         (None, "karakeep-chrome", 9222),
@@ -20,8 +32,27 @@ INTERNET = {
     },
     "karakeep-chrome": set(),
     "littlelink": set(),
+    "maintainerr": {
+        (None, "jellyfin", 8096),
+        (None, "radarr", 7878),
+        (None, "sonarr", 8989),
+    },
     "n8n-runners": {(None, "n8n", 5679)},
     "navidrome": set(),
+    "prowlarr": {
+        (None, "flaresolverr", 8191),
+        (None, "lidarr", 8686),
+        (None, "radarr", 7878),
+        (None, "sonarr", 8989),
+    },
+    "qui": {
+        (None, "prowlarr", 9696),
+        (None, "qbittorrent", 8080),
+        (None, "radarr", 7878),
+        (None, "sonarr", 8989),
+        (None, "traefik", 8443),
+    },
+    "tft-assistant": set(),
 }
 NO_INTERNET = {
     "artifacts": set(),
@@ -33,6 +64,7 @@ NO_INTERNET = {
     },
     "livesync": set(),
     "texbrain": set(),
+    "vault-mcp": {(None, "livesync", 5984), (None, "traefik", 8443)},
 }
 LIMITED = INTERNET | NO_INTERNET
 
@@ -59,7 +91,7 @@ def _admits(rules, address):
     ip = ipaddress.ip_address(address)
     return any(
         ip in ipaddress.ip_network(b["cidr"])
-        and not any(ip in ipaddress.ip_network(e) for e in b["except"])
+        and not any(ip in ipaddress.ip_network(e) for e in b.get("except", []))
         for b in _blocks(rules)
     )
 
@@ -82,8 +114,11 @@ def test_an_app_without_the_internet_has_no_address_rule(policies, app):
 @pytest.mark.parametrize(("app", "dials"), LIMITED.items())
 def test_the_named_pods_are_dns_and_the_apps_it_dials(policies, app, dials):
     named = set()
+    api_server = {"cidr": f"{host_context()['k8s_node_client_ip']}/32"}
     for rule in policies[app]:
         for peer in rule["to"]:
+            if peer.get("ipBlock") == api_server:
+                named |= {(*API_SERVER[:2], port["port"]) for port in rule["ports"]}
             if "ipBlock" in peer:
                 continue
             # A peer with no podSelector would admit a whole namespace.

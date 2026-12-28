@@ -463,7 +463,6 @@ groups:
     labels:
       severity: warning
       service: daniel-box
-      shadow: 'true'
     annotations:
       summary: >-
         daniel-box: node_exporter cannot read a textfile, candidates: {{ $files := query `count by (file)
@@ -482,7 +481,6 @@ groups:
     labels:
       severity: warning
       service: daniel-pi0
-      shadow: 'true'
     annotations:
       summary: >-
         daniel-pi0: node_exporter cannot read a textfile, candidates: {{ $files := query `count by (file)
@@ -501,7 +499,6 @@ groups:
     labels:
       severity: warning
       service: daniel-pi5
-      shadow: 'true'
     annotations:
       summary: >-
         daniel-pi5: node_exporter cannot read a textfile, candidates: {{ $files := query `count by (file)
@@ -520,7 +517,6 @@ groups:
     labels:
       severity: warning
       service: daniel-server
-      shadow: 'true'
     annotations:
       summary: >-
         daniel-server: node_exporter cannot read a textfile, candidates: {{ $files := query `count by

@@ -16,8 +16,8 @@
 # MAC, or a pool that ends below it). With DHCP off, nothing renews a lease, and an address
 # the gateway thinks is free can be handed to another device.
 #
-# Lexically before 99-homelab-dns.yaml and after the installer's 00-/50- files, so these keys
-# override the installer's `dhcp4: true` and the DNS file's overrides still merge on top.
+# Lexically after the installer's 00-/50- files, so these keys override the installer's
+# `dhcp4: true`.
 network:
   version: 2
   # Loop over at most one link, so the empty default renders no links rather than a bare `:`.

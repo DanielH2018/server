@@ -28,6 +28,8 @@ schema_config:
         period: 24h
 limits_config:
   retention_period: {{ observability_loki_retention }}
+  # The delete API answers 403. The compactor still applies the retention period.
+  deletion_mode: disabled
   # Default 256KB cap silently drops larger lines; Claude Code logs whole prompts as single
   # lines.
   max_line_size: 2MB

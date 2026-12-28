@@ -23,6 +23,9 @@ See repo-root `CLAUDE.md` for shared conventions.
   (`k8s/roles/tft-assistant/builder.py:secret`). The web container runs the image's
   `serve` command: the built page, and an API over the notes a reader writes on it. It
   mounts the data volume read-only and writes the kept volume only.
+- **The pod reaches the internet and DNS, and no private address**, through the
+  `tft-assistant-egress` policy
+  (`tests/k8s/edge/test_app_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
 - **The data volume is not backed up, on purpose.** Its storage class is
   `k8s/roles/tft-assistant/defaults/main.yml:tft_assistant_k8s_storage_class`. Every byte
   comes back from Riot's API, Community Dragon and Data Dragon. After a lost volume the pod crawls again,
@@ -106,8 +109,9 @@ keep a later edit from widening it.
   `na1`, `euw1` and `kr` platform hosts, `raw.communitydragon.org`, and
   `ddragon.leagueoflegends.com` for a set Community Dragon does not describe. It stays under the
   key's rate limit of 100 requests per two minutes per routing host. It also
-  reads one page of `tftacademy.com`, the comp tier list, at most once in six hours, for the
-  augments and the advice of each comp's guide. It reads the list of game updates on
+  reads `tftacademy.com`, each page at most once in six hours: the comp tier list, for the
+  augments and the advice of each comp's guide, and the tables page with the pages its index
+  lists for the game and the traits, for the Tables tab. Set 19 makes that eight pages. It reads the list of game updates on
   `teamfighttactics.leagueoflegends.com` at most once in six hours, for the patches after the
   set's first. A failed read keeps the last copy.
 - **Reads.** One Secret key, `RIOT_API_KEY`.

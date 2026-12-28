@@ -10,6 +10,7 @@ from renderer.builders.payload import (
     role_scripts,
 )
 from renderer.builders.role import Context, Manifest
+from renderer.template_filters.scrape_jobs import entry_port
 
 APP_WWW = "freshrss-app-www"
 RUN = "freshrss-run"
@@ -28,6 +29,17 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "ingressroute.yaml": [
             *edge.default_ingressroutes(ctx),
             edge.monitoring_route(ctx, "/api/greader.php", [ctx["k3s_pod_cidr"]]),
+        ],
+        "networkpolicy.yaml": [
+            edge.egress(
+                ctx,
+                "freshrss",
+                [
+                    edge.app_rule("freshrss-feed-cache", 80),
+                    # The Karakeep button posts from FreshRSS's PHP.
+                    edge.app_rule("karakeep", entry_port(ctx["services"], "karakeep")),
+                ],
+            )
         ],
         "secret-n8n-feeds.yaml": [n8n_feeds_secret(ctx)],
         "service.yaml": [edge.default_service(ctx), feed_cache_service(ctx)],

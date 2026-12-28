@@ -478,6 +478,8 @@ def main(now: float | None = None) -> int:
     # Check 13's map from a PVC name, which the drill's stamps use, to its volume. It is empty when
     # the backup list was not read, and the check then reports the days as unknown.
     volume_by_pvc: dict[str, str] = {}
+    # Check 6's map from a backup RecurringJob to its volumes, empty on the same terms.
+    volumes_by_job: dict[str, list[str]] = {}
     for selector, max_age_s, tier, job, run_hhmm, dow in (
         tiers if backup_list is not None else []
     ):
@@ -498,6 +500,7 @@ def main(now: float | None = None) -> int:
         if rows_raw is None:
             continue
         rows = _parse_volume_rows(rows_raw)
+        volumes_by_job[job] = [vol for vol, *_ in rows]
         volume_by_pvc |= {claim.rpartition("/")[2]: vol for vol, _, claim, _, _ in rows}
         if job.startswith(backups.WEEKLY_SHARD_PREFIX):
             for vol, _created, claim, target, _tier_since in rows:
@@ -542,7 +545,11 @@ def main(now: float | None = None) -> int:
     job_items = _fetch_jobs_json(problems)
     if job_items is not None:
         failed_jobs_problem = logic.check_failed_jobs(
-            job_items, error_cutoff_s, ERROR_MAX_AGE_HOURS
+            job_items,
+            backup_items or [],
+            volumes_by_job,
+            error_cutoff_s,
+            ERROR_MAX_AGE_HOURS,
         )
         if failed_jobs_problem:
             problems.append(failed_jobs_problem)

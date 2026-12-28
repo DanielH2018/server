@@ -21,8 +21,9 @@ and a plain summary, or one no test renders, as its source.
 
 ### `AlertmanagerNotificationsFailing`
 
-Alertmanager failed at least one send through one integration (Discord or email) in the last
-30 minutes, for any reason but `rateLimited`.
+Alertmanager failed at least one send through one integration (Discord, email or the
+Healthchecks.io `webhook` ping) in the last 30 minutes, for any reason but `rateLimited`. A
+`webhook` send with reason `other` is not counted, because Healthchecks.io alerts on silence.
 
 - Read `alertmanager_notifications_failed_total` by `reason` in Prometheus.
 - Read the `alertmanager` pod's log in the `observability` namespace for the send error.
@@ -39,6 +40,15 @@ the resends are failing too.
 - Look in Karma for an alert group that changes on every evaluation and so sends on every
   `group_interval`.
 
+### `LongMuteLineRefused`
+
+The bridge posts one line to Discord when a mute has been active for 23 of the last 24 hours. It
+posts to the webhook itself, because a mute can cover any alert. This fires when Discord refuses
+that line.
+
+- Open Karma and read the mute: who made it, what it matches and when it ends.
+- Read the reason in the bridge's DOWN line. `DiscordWebhookDown` covers a dead webhook.
+
 ### `WarningUnresolved`
 
 A warning has fired for 48 hours, so it pages as a critical. The `escalated_from` label names
@@ -49,6 +59,28 @@ the warning and `escalated_service` its service.
 - A warning that holds by design takes the rule label `escalate: "false"`, which stops the
   escalation. Its rule then repeats daily instead of every 6 hours.
 - To silence one escalation, match `escalated_from` in the silence.
+
+These warnings from the log store have a `WarningUnresolved` rule of their own, in
+`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`: `LokiSecurityLogSilent`,
+`TftAssistantCrawlFailing`, `KarakeepTaggingFailing`, `CrowdsecRefreshFailing`,
+`ConfigarrSyncLoggedError` and `CloudflareDdnsUpdateFailing`. Each description says what to do.
+
+- The rule checks the warning's condition now and 12h, 24h, 36h and 48h ago. Where the
+  warning reads a day or more of logs, it checks now, 24h ago and 48h ago.
+- It resolves when the warning does. While it fires, Alertmanager holds the warning.
+- To silence it, match `alertname="WarningUnresolved"` and `escalated_from`.
+
+### `AutheliaRepeatedWrongCodes`
+
+Authelia refused three or more second-factor attempts in an hour: a wrong one-time code or a
+security key that did not verify. The second step comes after the password, so treat an attempt
+that was not yours as a known password.
+
+- Change your Authelia password. The portal offers no reset: follow *Authelia user passwords* in
+  `docs/deploy/secret-rotation.md`.
+- Read the lines in the log store: `{container="authelia"} |= "Unsuccessful"`. Each names the
+  user and the client address.
+- The alert clears an hour after the last refused attempt.
 
 ### `LokiRulerNotificationsFailing`
 
@@ -202,11 +234,11 @@ Pi times out by itself.
 
 ### `IngressProbeFailedCritical`
 
-The `blackbox_exporter` probe of a home-critical ingress route has failed for 2 minutes.
+The `blackbox_exporter` probe of a home-critical ingress route has failed for 2 minutes. A page
+behind SSO, such as Zigbee2MQTT's, takes the warning `IngressProbeFailed` instead, because its
+probe stops at Authelia.
 
 - Read `probe_http_status_code` for the instance, then the workload's log.
-- A probe behind SSO expects Authelia's 302 and never reaches the backend. A failure there is
-  in Traefik or Authelia, not the workload, so read their logs first.
 
 ### `ExtraProbeFailedCritical`
 
@@ -396,6 +428,11 @@ caught up.
   Code version before*.
 - A timer you masked to stay on an old version shows as `CheckNotReporting`.
 
+#### `worktree-sweep`
+
+- A failed run names the removal, the stale checkout or the missing pruner in
+  `journalctl -u homelab-worktree-sweep`.
+
 #### `claude-worktree-sweep`
 
 - A failed run names the removal, the stale checkout or the missing pruner in
@@ -560,9 +597,9 @@ alert fires once per failed unit. For an Ubuntu timer job, or a unit that carrie
 
 ### `TextfileCollectorError`
 
-A shadow warning. node_exporter's textfile collector on the host has failed for 10 minutes, so
-a file in `/var/lib/node-exporter-textfile` is malformed or unreadable, and every series in it
-is gone.
+node_exporter's textfile collector on the host has failed for 10 minutes, so a file in
+`/var/lib/node-exporter-textfile` is malformed or unreadable, and series are gone. An alert that
+reads one of them stays quiet until the file is repaired.
 
 - The summary lists the files seen in the last 7 days and missing now. A rejected file drops
   out of `node_textfile_mtime_seconds`, but so does a file a retired check stopped writing.
@@ -946,6 +983,50 @@ by name. A k3s upgrade that adds another object of its own raises this alert onc
   identity a request borrowed.
 - Flux puts back an object it owns at its next reconcile. Delete one it does not own by hand.
 
+### `KubernetesCredentialTaken`
+
+An account outside the rule's list read a Secret, or an account other than a node or the controller
+manager made a ServiceAccount token or approved a certificate. The usual cause is a hand-run
+`kubectl get secret` with the admin kubeconfig.
+
+- Read `{job="k8s-audit"} |~ "\"resource\":\"(secrets|serviceaccounts|certificatesigningrequests)\""`
+  in `loki-homelab`. `user.username` names who asked, and `objectRef` names what.
+- An app that a change lets read Secrets belongs in the rule's list. `test_security_log_rules.py`
+  fails until a role's reader is there. A chart that k3s installs runs under a `helm-…` account of
+  its own and raises this alert once.
+- For a read that nobody can explain, rotate that Secret's value and the account's token.
+
+### `HostLoginWithUnknownKey`
+
+sshd accepted a login whose key is not in the rule's list, or one without a key. The usual cause is
+a new device.
+
+- Read `{job="authlog"} |= "Accepted "` in `loki-homelab` for the user, the address and the
+  fingerprint.
+- To add a device, put its fingerprint in the rule before its first login. `ssh-keygen -lf <file>`
+  prints it. Keep the device's name out of the repository.
+- For a login that nobody can explain, remove the key's line from that user's `authorized_keys`,
+  then read what the session did.
+
+### `HostAccessRulesChanged`
+
+A program other than `dpkg` wrote a sudoers file or an sshd configuration file, or changed its owner
+or mode. The usual cause is an edit by hand.
+
+- Read `{job="audit"} |~ "key=\"(actions|sshd)\""` in `loki-homelab`. `exe` names the program,
+  and `AUID` names the user who logged in.
+- The rule does not count the account files, which `usermod` writes in ordinary use. The weekly AIDE
+  run judges those.
+
+### `NotesAccessAnswered`
+
+Someone answered Authelia's consent page. Only the notes connector's sign-in shows it, so an app has
+just asked for the vault. A refusal counts too.
+
+- Expect it when you connect or reconnect the notes connector.
+- When nobody did, change your password, then rotate `authelia_oidc_hmac_secret`, which ends every
+  token Authelia has issued.
+
 ### `KubeletCSIMountReadOnly`
 
 A CSI mount went read-only after an iSCSI stall, behind a Longhorn volume that still reads
@@ -1203,6 +1284,17 @@ no `homelab_check_success`.
 
 - Read the `autofix-bridge` pod's log in the `homelab` namespace. A pod restart clears a hung
   loop. `docs/monitoring/alerting/autofix-bridge-actuators.md` describes the planes it runs.
+
+### `K8sJobCreationRateHigh`
+
+The apiserver has accepted more than 100 new Jobs an hour for 2 hours. The normal peak is 31 an
+hour. A controller that recreates its Job in a loop does this, and each Job can read as
+completed, so no Job alert fires. The loop costs CPU and disk writes and grows etcd.
+
+- Run `kubectl get jobs -A --sort-by=.metadata.creationTimestamp` and find the name that keeps
+  coming back.
+- Read `kubectl get events -A --sort-by=.lastTimestamp`, then the log of the controller that
+  owns the Job.
 
 ### `K8sPodUnschedulable`
 

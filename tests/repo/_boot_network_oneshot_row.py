@@ -130,7 +130,7 @@ BOOT_NETWORK_ONESHOTS_RETRY = Census(
         _unit("WantedBy=multi-user.target\n"),
         # A boot oneshot that never orders on the network is not a member.
         Subject(
-            "hosts/components/loki-route-witness/units/homelab-loki-route-witness-boot.service"
+            "hosts/components/secret-rotation/units/homelab-secret-rotation-audit-boot.service"
         ),
     ),
     min_matches=2,

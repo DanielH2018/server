@@ -293,7 +293,7 @@ class AddTimeToRead:
             logger.debug("Connected to Karakeep API")
         except Exception as e:
             logger.error(f"Failed to connect to Karakeep API: {e}")
-            return
+            sys.exit(1)
 
         # Create smart lists if requested
         if create_lists:
@@ -327,7 +327,7 @@ class AddTimeToRead:
                     logger.debug(f"Total bookmarks to fetch: {n}")
                 except Exception as e:
                     logger.error(f"Failed to get bookmark count: {e}")
-                    return
+                    sys.exit(1)
 
                 logger.debug("Fetching all bookmarks with content...")
                 pbar = tqdm(
@@ -361,7 +361,7 @@ class AddTimeToRead:
                 except Exception as e:
                     pbar.close()
                     logger.error(f"Error fetching bookmarks: {e}")
-                    return
+                    sys.exit(1)
 
             # Save bookmarks to cache file
             logger.debug(
@@ -402,7 +402,7 @@ class AddTimeToRead:
 
             except Exception as e:
                 logger.error(f"Error searching for untagged bookmarks: {e}")
-                return
+                sys.exit(1)
 
         logger.debug(f"Total bookmarks fetched: {len(bookmarks)}")
 
