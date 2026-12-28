@@ -130,7 +130,7 @@ def deployment(ctx: Context) -> Manifest:
         "kind": "Deployment",
         "metadata": {"name": "jellyfin", "namespace": ctx["k8s_namespace"]},
         "spec": {
-            # The config PVC is RWO on single-replica Longhorn: a rolling update deadlocks
+            # The config PVC is RWO: a rolling update deadlocks
             # on a volume the old pod has not released.
             **workload.spec_shell("Recreate"),
             "replicas": 1,

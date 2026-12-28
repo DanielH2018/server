@@ -330,7 +330,7 @@ one service join.
 
 `files/rules/hosts.yaml` holds the host rules, one copy per host. Its disk, memory,
 temperature and UPS rules cover the two cluster nodes, and its Pi pressure rules cover the Pi's
-load, memory and disk. `HostClockUnsynchronised` pages a host whose kernel reports its clock as
+memory and disk. `HostClockUnsynchronised` pages a host whose kernel reports its clock as
 not synchronized for 15 minutes. The generator renders each host its own copy, as for
 `host-checks`.
 

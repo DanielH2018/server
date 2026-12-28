@@ -92,7 +92,7 @@ also recreate the redis pod and read the portal's restart count.
 
 ### The one-time code arrives by email, and the startup check is off on purpose
 
-Authelia sends identity-verification codes, such as for a password reset, to the operator's inbox
+Authelia sends identity-verification codes, such as for registering a second factor, to the operator's inbox
 through Gmail. It signs in with `smtp_notify_app_password`, which Alertmanager and monitor-bridge
 also use. A code expires after about 5 minutes. If it goes stale, resend it in the browser.
 

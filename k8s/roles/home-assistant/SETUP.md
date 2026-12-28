@@ -45,7 +45,7 @@ Nothing applies it by hand.
 
 ## 3. One-time setup (recreating from scratch)
 
-These are **not** captured by `deploy.yml` — they're device/app/UI state:
+These are **not** in git — they're device/app/UI state:
 
 1. **Marketplace integrations** — install **Adaptive Lighting** and **DREO** via Marketplace *before* deploying
    (a full HA restart loads them; the deploy does that). `configuration.yaml` declares the

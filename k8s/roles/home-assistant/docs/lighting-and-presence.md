@@ -63,9 +63,9 @@ and the bedtime/wake routines that drive them.
   engages `bedroom_fan_manual` and ignores the night/sleep caps — you are in control until a B4
   tap or the morning reset clears the override. That includes a bump of the dial in bed at night.
   `fan_nudge_level` clamp math is a tested macro.
-- **Stale override restore on deploy.** The LSIO HA's unclean shutdown restores a STALE
-  `input_boolean` snapshot on restart, so this stuck state recurs: every deploy can resurrect an
-  overnight override until the 09:00/alarm morning reset clears it.
+- **Stale override restore after an unclean shutdown.** HA then restores a STALE
+  `input_boolean` snapshot, so a node power-off can resurrect an overnight override until the
+  09:00/alarm morning reset clears it.
 - The dial emits `dial_rotate_<dir>_<slow|fast|step>` (caught by the substring match) alongside
   `brightness_step_*`, and each button emits `button_N_press` and `button_N_hold` before its
   `_release`. No branch handles those, and `bedroom_tap_dial_control`'s condition drops them before

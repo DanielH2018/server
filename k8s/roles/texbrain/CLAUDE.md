@@ -23,7 +23,7 @@ the File System Access API. See repo-root `CLAUDE.md` for shared conventions.
 an image workflow under `.github/`. It touches nothing under `src/`, so `git merge upstream/main`
 stays conflict-free.
 
-Upstream publishes no container image, no tags and no releases while committing daily.
+Upstream publishes no container image, no tags and no releases.
 Pinning it directly would mean a bare commit SHA that Renovate cannot offer an update for —
 the failure `renovate.json` already records for the shellcheck-py pin. The fork's CI pushes
 `:latest` on every merge to `main`, so the `:latest@sha256` pin here gets ordinary digest-bump

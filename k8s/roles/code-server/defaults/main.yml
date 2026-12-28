@@ -9,7 +9,7 @@ k8s_autodeploy_reason: "in-cluster-built registry image with no upstream version
 # code-server applies.
 k8s_autodeploy_snapshot_pvcs: [code-server-config, code-server-workspace]
 
-# 6.2 G — mostly extensions and npm/pip caches; the workspace itself is ~2 M.
+# Mostly extensions and npm/pip caches; the workspace itself is ~2 M.
 code_server_k8s_claim: code-server-config
 # storageClassName is immutable on a bound claim, so the volume stays `longhorn` and
 # `no_backup_claims` holds it out of backups.

@@ -20,10 +20,9 @@ Accepted on 2026-12-22.
 
 - **The host was called `daniel-pi` until 2026-12-27.** This page's address keeps the old name, so
   that links to it still work.
-- **All the repo's steps are done.** Two parts are the operator's, by hand. The package cannot
-  uninstall the engine, because the updater installs with `--no-remove`, so the operator purges
-  Docker from the Pi. Flux never prunes a claim, so the operator also deletes `pi-peer-backup-data`
-  and its backups, which hold the old copies of the keys.
+- **All the steps are done, the operator's two hand steps included.** Docker is purged from the
+  Pi. The `pi-peer-backup-data` claim and its backups, which held the old copies of the keys, are
+  deleted.
 
 ## Context
 
