@@ -264,7 +264,7 @@ def _own_host_policy_offence(role: str, doc: dict) -> str | None:
         return None
     policy = spec["headers"]["customResponseHeaders"].get("Content-Security-Policy", "")
     directives = {p.split()[0]: p.split()[1:] for p in policy.split(";") if p.split()}
-    missing = {"default-src", "form-action"} - directives.keys()
+    missing = {"default-src", "base-uri", "form-action"} - directives.keys()
     if missing:
         return f"the policy sets no {', '.join(sorted(missing))}"
     others = sorted({s for v in directives.values() for s in v} - _OWN_PAGE_SOURCES)
@@ -303,17 +303,24 @@ EDGE_PROPERTIES = (
         red=("artifacts", _route("rate-limit", "authelia")),
         green=("artifacts", _route("rate-limit", "authelia", "csp-artifacts")),
         more_red=(
-            ("artifacts", _csp("default-src 'self'")),
-            ("artifacts", _csp("form-action 'self'")),
+            ("artifacts", _csp("base-uri 'self'; form-action 'self'")),
+            ("artifacts", _csp("default-src 'self'; form-action 'self'")),
+            ("artifacts", _csp("default-src 'self'; base-uri 'self'")),
             (
                 "artifacts",
-                _csp("default-src 'self'; img-src https:; form-action 'self'"),
+                _csp(
+                    "default-src 'self'; img-src https:; base-uri 'self'; "
+                    "form-action 'self'"
+                ),
             ),
         ),
         more_green=(
             (
                 "artifacts",
-                _csp("default-src 'self' data:; object-src 'none'; form-action 'self'"),
+                _csp(
+                    "default-src 'self' data:; object-src 'none'; base-uri 'self'; "
+                    "form-action 'self'"
+                ),
             ),
         ),
         must_find=frozenset({"artifacts", "artifacts-public", "csp-artifacts"}),
@@ -411,7 +418,7 @@ EDGE_PROPERTIES = (
                 },
             ),
         ),
-        # 107 traefik.io objects render: 80 IngressRoutes, 22 Middlewares, 5 TLSOptions.
+        # 104 traefik.io objects render: 78 IngressRoutes, 22 Middlewares, 4 TLSOptions.
         min_matches=95,
         must_find=_TRAEFIK_MUST_FIND,
     ),

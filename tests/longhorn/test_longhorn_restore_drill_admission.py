@@ -103,10 +103,12 @@ def _evaluate(
 
 
 def _pod_forms(pod: dict) -> list[dict]:
-    """The pod as the drill sends it, and as the API server's defaulting passes it on."""
+    """The pod as the drill sends it, and as the API server's admission passes it on."""
     defaulted = copy.deepcopy(pod)
     defaulted["spec"]["serviceAccountName"] = "default"
     defaulted["spec"]["securityContext"] = {}
+    # LimitRange admission annotates a pod whose containers set no resources.
+    defaulted["metadata"]["annotations"] = {"kubernetes.io/limit-ranger": "set"}
     return [pod, defaulted]
 
 
@@ -276,7 +278,7 @@ REFUSED = [
         [
             (
                 ("spec", "containers", 1, "securityContext"),
-                {"capabilities": {"add": ["SYS_MODULE"]}},
+                {"capabilities": {"add": ["SYS_ADMIN"]}},
             )
         ],
         "adds no Linux capability",
