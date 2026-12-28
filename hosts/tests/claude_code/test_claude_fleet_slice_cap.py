@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """The Claude fleet's memory bound must be ONE number on ONE cgroup, not two that look like one.
 
-claude-rc.service and user-<uid>.slice must not both render `claude_code_rc_memory_high`.
-Sharing a variable is not sharing a cap — they are cgroup siblings under different parents
-(system.slice and user.slice), so neither sees the other's usage and the fleet's real
-throttle point is the SUM: 16G of anon plus 4G of swap on a 28 GiB box that also runs k3s
-and Longhorn.
+The RC unit and user-<uid>.slice must not be bounded only by their own caps. Sharing a
+variable is not sharing a cap: two cgroups under different parents do not see each other's
+usage, so the fleet's real throttle point would be the SUM of their caps, on a box that also
+runs k3s and Longhorn.
 
 Both planes nest under one parent slice that carries the single derived bound
 (`templates/fleet-slice-caps.conf.j2` on user.slice, plus `Slice=` on the RC unit), leaving

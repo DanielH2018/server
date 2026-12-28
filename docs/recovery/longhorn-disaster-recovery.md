@@ -150,8 +150,9 @@ the per-volume map and each exclusion's rationale:
 - **The media library has no backup.** `media-data` is not a Longhorn volume, so the tier
   table above does not list it. The `media-volume` role declares it as a local
   PersistentVolume at `/srv/media` on daniel-box's root disk, and no job copies that directory
-  off the host. Losing the disk loses the library. The *arr apps fetch films, shows and full
-  albums again, but not the single songs picked by hand.
+  off the host. Losing the disk loses the library, and nothing fetches it again by itself:
+  [After the restore, by hand](#after-the-restore-by-hand) has the steps. Single songs picked
+  by hand do not come back.
 - Restores are **crash-consistent** block snapshots: SQLite DBs recover as-of-last-
   checkpoint via their own journal.
 
@@ -242,12 +243,17 @@ the per-volume map and each exclusion's rationale:
    Plan on four days or more:
 
    1. Restore every R2 volume first. R2 has no download cap.
+   1. Create their PVs and claims, and read both classes back (below). Then start the core apps
+      by step 8 of
+      [Bootstrapping Flux on a rebuilt cluster](../deploy/flux-deploy-plane.md#bootstrapping-flux-on-a-rebuilt-cluster).
+      Passwords, DNS, sign-in and Home Assistant then work while the B2 restores run.
    1. Over the first B2 day or two, restore the small volumes: every weekly volume except the three
        below.
    1. Then restore `navidrome-data`, `karakeep-data` and `jellyfin-config`, one a day. Each of the
        last two needs most of a day's cap.
-   1. Once a restored volume is attached to its running app, set its replica count to 2 in the
-       Longhorn UI (*Update Replicas Count*). Longhorn copies the second replica over the LAN.
+
+   **Create each volume's PV and claim right after its restore.** `longhorn-reconcile` sorts a
+   volume by its claim. A volume that has none at 03:30 UTC is backed up with the daily group.
 
    Nobody has run a full restore, so the total is an estimate from the stored block sizes.
 
@@ -316,12 +322,55 @@ the per-volume map and each exclusion's rationale:
 
    Use **Create PV/PVC** only for a volume whose objects the snapshot lacks. No drill has run
    this etcd-first order; the steps above are inferred from what the snapshot holds.
-5. **Apply the root**: return to step 9 of [Bootstrapping Flux on a rebuilt cluster](../deploy/flux-deploy-plane.md#bootstrapping-flux-on-a-rebuilt-cluster). The root
+5. **Apply the root**: first copy the vault folder on each Obsidian device, because the root
+   starts LiveSync. Then return to step 9 of [Bootstrapping Flux on a rebuilt cluster](../deploy/flux-deploy-plane.md#bootstrapping-flux-on-a-rebuilt-cluster). The root
    applies every Kustomization at `prod`. Workloads bind the existing PVCs; no-backup volumes
-   provision empty and rebuild per the list above.
+   provision empty and rebuild per the list above. Once a restored B2 volume is attached to its
+   running app, set its replica count to 2 in the Longhorn UI (*Update Replicas Count*).
+   Longhorn copies the second replica over the LAN.
 6. **Verify**: `uv run python scripts/diagnostics/probe.py targets` and `health <svc>` for the
    restored tier; `probe.py ha verify-automations` for HA; `probe.py monitors` stops listing
-   firing alerts as services come up.
+   firing alerts as services come up. Then work through *After the restore, by hand*.
+
+## After the restore, by hand
+
+Every step is **operator-only**. Nobody has run this list.
+
+1. **Access you had removed.** An older copy also restores devices, sessions and passwords
+   removed since. Repeat those removals, the main VPN first
+   ([A Lost Phone or Computer](lost-device.md)).
+1. **Films and shows**, when `/srv/media` was lost. Sonarr imports new episodes by itself, and
+   after the first one it stops monitoring the episodes it finds gone. So start as soon as the
+   `configarr-verify` Kustomization reads Ready, and finish before 04:30 local, when Configarr
+   writes the setting back.
+    1. In Sonarr, open Settings, Media Management, and turn off `Unmonitor Deleted Episodes`.
+    1. On daniel-box, as `ubuntu`, run `mkdir /srv/media/media/tv/restore`. Sonarr does not
+       scan an empty library.
+    1. In Sonarr, open Series and choose *Update All*. When it finishes, open Wanted, Missing
+       and choose *Search All*. Then turn the setting on again.
+    1. In Radarr, search for each missing film you want.
+    1. The `jellyfin-verify` Job fails until one `.mkv` is under `/srv/media/media/tv`, and
+       Flux [does not re-run a failed verify
+       Job](drills/volume-snapshot-drills.md#a-verify-job-that-failed-for-an-environmental-reason).
+       Once one episode has imported, remove the empty `tv/restore` folder. Find the Job with
+       `kubectl -n homelab get jobs | grep jellyfin-verify` and delete it with
+       `sudo k3s kubectl -n homelab delete job <job>`. Once every status reads `success`, clear
+       the hold.
+1. **Logins.** Add the ones you wrote down before Vaultwarden started
+   ([the step](break-glass.md#scenario-the-password-vault-is-unreachable)).
+1. **Music.** Lidarr starts empty, because `lidarr-config` has no backup. Load the newest zip in the
+   restored `lidarr-backups` (`k8s/roles/lidarr/CLAUDE.md`, *B2 stores Lidarr's own weekly
+   zip*). Do it within about 20 days: Lidarr deletes a zip 28 days after the zip's own date.
+1. **Bookmark search** finds nothing until a reindex (`k8s/roles/karakeep/CLAUDE.md`,
+   *Meilisearch recovers by a reindex that only the operator can start*).
+1. **n8n workflows.** The first start exports the restored database over the restored
+   `n8n-export` files. If you edited a workflow after the `n8n-data` backup you restored, take
+   it from the last `n8n-export` backup dated before the loss
+   ([Recovering one file](#recovering-one-file)), and import it in n8n.
+1. **Notes.** Open each Obsidian device once, let it sync, and compare a recent note with your
+   copy. PouchDB's code suggests that a device sends its newer notes again, which is inferred and
+   not drilled. If one is missing, run *Rebuild everything* from the freshest device, which
+   can drop notes that only another device has.
 
 ## Does daniel-server hold a usable copy?
 
@@ -465,6 +514,9 @@ must not touch the claim while it is swapped, and two of its rules decide the or
 - **The `longhorn` StorageClass has `reclaimPolicy: Delete`.** Deleting the claim deletes its
   PV and the Longhorn volume with it. Step 4 sets the damaged PV to `Retain` first, so the old
   data survives until you choose to delete it.
+
+For `vaultwarden-data`, first save the newer logins your devices hold, by break-glass's
+[the password vault is unreachable](break-glass.md#scenario-the-password-vault-is-unreachable).
 
 The steps, all operator-only:
 
