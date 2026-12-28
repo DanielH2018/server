@@ -106,6 +106,13 @@ The role's builder passes the file through `flux_components`
   `scripts/deploy_tools/chained_timeout.py:CONCURRENT` sizes `verify`'s queueing term from
   the width alone. Its `--requeue-dependency` equals
   `scripts/deploy_tools/chained_timeout.py:REQUEUE_DEPENDENCY_S`, so move the two together;
+- drops from each ClusterRoleBinding the accounts of controllers this cluster does not run, and
+  notification-controller, whose Role in `flux-system` is
+  `k8s/roles/flux/builder.py:notification_rbac`
+  (`tests/k8s/workloads/test_flux_role.py::test_the_notification_controller_holds_rights_in_its_own_namespace_alone`).
+  An Alert, a Provider or a Receiver therefore goes in `flux-system`. A missing right shows as missing
+  `flux/*` statuses, which holds every landing, so CI's `sops-manifest-type-proof` job applies the
+  rendered install to a kind cluster and waits for an event;
 - mounts a memory-backed emptyDir at a controller's `TUF_ROOT`, which upstream sets to
   `/tmp/.sigstore` on source-controller. Sigstore's TUF cache lives there. On the disk-backed
   `tmp` emptyDir, a file truncated by an unclean reboot survived the container's restart, and
