@@ -112,8 +112,10 @@ runs it from a CronJob of the same name in `longhorn-system`.
 
 The sweep is a daily host timer, `homelab-b2-retention`, so its evidence is the journal.
 
-- The check reports `down` on a `FAILED` line from `b2-retention` anywhere in
-  `hosts/components/k3s-host-checks/defaults/main.yml:k3s_longhorn_cron_evidence_window_hours`.
+- The check reports `down` on a `FAILED` line from `b2-retention` in
+  `hosts/components/k3s-host-checks/defaults/main.yml:k3s_longhorn_cron_evidence_window_hours`,
+  until a later sweep extends every object. Each sweep covers all of them, so a retry that
+  succeeds ends the fault. A declined run extends nothing and ends nothing.
 - It also reports `down` when the window holds no summary line, which every completed run ends
   with. That covers a removed timer and a run that died part-way.
 - It stays quiet in three cases: a window shorter than the 24h timer period, a host without a repo
