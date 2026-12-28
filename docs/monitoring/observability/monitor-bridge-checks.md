@@ -122,6 +122,10 @@ internals page lists which checks each gate suppresses.
     the month. It guards against a runaway client while the fix is still a config edit.
   - **Also down** past `R2_UPLOADS_MAX` (25) incomplete multipart uploads, which bill as storage and
     do not show in an object listing. A bucket lifecycle rule, set by hand, is the real fix.
+  - **An answer with no storage number is not an empty bucket.** No row, a null or a 0 keeps the
+    last number read, and the note says so. The row goes **down** after
+    `R2_STORAGE_UNREAD_MAX_S` (6 hours) without one. After a restart there is no last number, so
+    the note reads `storage not read yet` and the same limit applies.
   - `verdicts/storage.py` maps each `actionType` to a class. An unknown one counts as Class A, the
     stricter arm, and the message names it.
   - A success is cached for `R2_PROBE_INTERVAL_S` (1800 s). A failure is not, because these calls are
@@ -161,7 +165,8 @@ internals page lists which checks each gate suppresses.
   `monitor_bridge_healthchecks_expected`.
   [Healthchecks.io Missed-Run Alerts](../alerting/healthchecks-io-deadman.md) has the table and the
   fix. A console check nobody documented is named and does not page (the `DECIDED:` in
-  `healthchecks_verdict`). Behind `wan_reachable`. An empty key or list disables it.
+  `healthchecks_verdict`). A paused documented check is down. One never pinged is named in the
+  note and stays up. Behind `wan_reachable`. An empty key or list disables it.
 - **`dotfiles_mac_test`** watches for dotfiles changes that landed without their Mac test. GitHub
   sometimes has no Mac runner, and that repo's `mac-retry.yml` runs the test on main afterwards.
   - **Down** when the test failed on main, or the oldest landing without one is older than

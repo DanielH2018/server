@@ -1,9 +1,9 @@
 """Cloudflare R2 checks for monitor-bridge: free-tier headroom, and the etcd snapshot lock.
 
 Reads config as `cfg.X` and queries R2 through the `src` argument (`bridge.sources.Sources`),
-which a test replaces with a fake. Its caches are `src.state.r2_probe` and
-`src.state.r2_lock_probe` (`bridge.streaks.State`). Rule and enforcement: bridge/config.py's
-header.
+which a test replaces with a fake. Its caches are `src.state.r2_probe`, `src.state.r2_storage`
+and `src.state.r2_lock_probe` (`bridge.streaks.State`). Rule and enforcement:
+bridge/config.py's header.
 """
 
 import json
@@ -67,7 +67,7 @@ def _count(value: JsonValue) -> float:
 class R2Usage(NamedTuple):
     """The R2 bucket's usage this month, as `r2_query_usage` reads it."""
 
-    storage_bytes: float
+    storage_bytes: float | None
     uploads: float
     class_a: float
     class_b: float
@@ -126,15 +126,16 @@ def r2_query_usage(cfg: Config, src: Sources, now: float) -> R2Usage:
         )
     account = accounts[0]
     storage_rows = as_object_list(account.get("storage") or [], "Cloudflare storage")
-    if storage_rows:
-        peak = as_object(storage_rows[0].get("max") or {}, "Cloudflare storage max")
-        storage_bytes = _count(peak.get("payloadSize")) + _count(
-            peak.get("metadataSize")
-        )
-        uploads = _count(peak.get("uploadCount"))
-    else:
-        # An empty bucket genuinely reports no storage rows; that is 0 bytes, not a fault.
-        storage_bytes = uploads = 0
+    peak = (
+        as_object(storage_rows[0].get("max") or {}, "Cloudflare storage max")
+        if storage_rows
+        else {}
+    )
+    payload = _count(peak.get("payloadSize"))
+    # No row, a null and a 0 are all "no reading", not an empty bucket: Cloudflare answers
+    # this way for a bucket that holds objects.
+    storage_bytes = payload + _count(peak.get("metadataSize")) if payload else None
+    uploads = _count(peak.get("uploadCount"))
     class_a, class_b, unknown = r2_classify_operations(
         as_object_list(account.get("operations") or [], "Cloudflare operations")
     )
@@ -145,6 +146,10 @@ def check_r2_usage(
     cfg: Config, src: Sources, now: float | None = None
 ) -> tuple[bool, str]:
     """Throttled R2 free-tier headroom check. (ok, msg).
+
+    An answer with no storage number keeps the last one read (`bridge.streaks.State.r2_storage`)
+    and stays up, until R2_STORAGE_UNREAD_MAX_S has passed without one. After a restart there is
+    no last number, so the note says storage is not read yet and the same limit applies.
 
     SUCCESSES are cached for R2_PROBE_INTERVAL_S — month-to-date aggregates do not move on a 300s
     cycle, and Cloudflare's GraphQL API is rate-limited per account. A FAILURE is not cached: these
@@ -164,18 +169,31 @@ def check_r2_usage(
             src.state.r2_probe["msg"],
             (now - src.state.r2_probe["ts"]) / 60,
         )
-    storage_bytes, uploads, class_a, class_b, unknown = r2_query_usage(cfg, src, now)
+    usage = r2_query_usage(cfg, src, now)
+    held = src.state.r2_storage
+    uploads = usage.uploads
+    unread_s = None
+    if usage.storage_bytes is None:
+        if held.unread_since is None:
+            held.unread_since = now
+        unread_s = now - held.unread_since
+        uploads = uploads or held.uploads
+    else:
+        held.storage_bytes, held.uploads = usage.storage_bytes, uploads
+        held.unread_since = None
     result = r2_usage_verdict(
-        storage_bytes,
+        held.storage_bytes,
         uploads,
-        class_a,
-        class_b,
-        unknown,
+        usage.class_a,
+        usage.class_b,
+        usage.unknown_actions,
         cfg.R2_STORAGE_MAX_GB,
         cfg.R2_CLASS_A_MAX,
         cfg.R2_CLASS_B_MAX,
         cfg.R2_UPLOADS_MAX,
         cfg.R2_USAGE_MAX_PCT,
+        unread_s,
+        cfg.R2_STORAGE_UNREAD_MAX_S,
     )
     src.state.r2_probe["ts"] = now
     src.state.r2_probe["ok"], src.state.r2_probe["msg"] = result
