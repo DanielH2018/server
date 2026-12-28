@@ -43,6 +43,7 @@ class IoConfig:
     R2_USAGE_MAX_PCT: float
     R2_UPLOADS_MAX: float
     R2_PROBE_INTERVAL_S: float
+    R2_STORAGE_UNREAD_MAX_S: float
     B2_LOCK_PROBE_INTERVAL_S: float
     R2_S3_KEY_ID: str = field(repr=False)
     R2_S3_SECRET_KEY: str = field(repr=False)
@@ -178,6 +179,7 @@ def io_config(
         # The action class lists are not env vars; they live in verdicts/storage.py beside
         # r2_classify_operations.
         R2_PROBE_INTERVAL_S=_num("R2_PROBE_INTERVAL_S", "1800"),
+        R2_STORAGE_UNREAD_MAX_S=_num("R2_STORAGE_UNREAD_MAX_S"),
         # A lock setting changes only by hand, and each read costs two Class C calls.
         B2_LOCK_PROBE_INTERVAL_S=_num("B2_LOCK_PROBE_INTERVAL_S"),
         R2_S3_KEY_ID=_env_file("R2_S3_KEY_ID"),

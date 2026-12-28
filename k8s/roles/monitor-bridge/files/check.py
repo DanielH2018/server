@@ -196,7 +196,8 @@ def run_once(
                 details = result.details
             if name in GATE_SKIP and not ok:
                 down_gates.add(name)
-            if log_all or not ok or "streak" in msg or name in LOGGED_WHEN_UP:
+            noted = "streak" in msg or "never pinged" in msg
+            if log_all or not ok or noted or name in LOGGED_WHEN_UP:
                 bridge.common.log("OK  " if ok else "DOWN", name, "-", msg)
         if export is not None:
             export.record(name, exported, time.time(), details)

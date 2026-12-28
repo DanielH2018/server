@@ -10,5 +10,5 @@ GITHUB_REPO={{ builder_github_repo }}
 # (reason="ci").
 CI_CONTEXTS={{ ci_required_contexts | join(',') }}
 CI_ANCESTOR_WALK_MAX={{ ci_ancestor_walk_max }}
-# Loopback first, then the pinned ClusterIP; the rollout gate asks the first that answers.
+# The pinned ClusterIP. The rollout gate asks each address in turn until one answers.
 PROMETHEUS_URLS={{ builder_prom_urls | join(' ') }}

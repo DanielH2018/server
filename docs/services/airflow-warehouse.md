@@ -38,7 +38,10 @@ Healthchecks.io when a DAG did not pass yesterday.
 - **`ha_daily_rollup`** loads `ha.sensor_daily`, one row per day and declared sensor in
   `k8s/roles/airflow/files/dags/homelab_warehouse/ha_rollup.py:SENSORS`. Home Assistant writes a
   state when it changes, so the mean is weighted by how long each value held, and time spent
-  `unavailable` or `unknown` counts as a gap. The DAG's `catchup` reaches back six days, so a DAG
+  `unavailable` or `unknown` counts as a gap. Home Assistant records nothing while it is off, so a
+  stretch over
+  `k8s/roles/airflow/files/dags/homelab_warehouse/ha_rollup.py:MAX_SILENCE_S` in which no sensor
+  changed is a gap for every sensor. The DAG's `catchup` reaches back six days, so a DAG
   outage longer than that loses days for good. A sensor out for more than four hours fails the day,
   with one exception: when every sensor that shares an `offline_detector` is out, the whole device
   is offline and Home Assistant alerts on it, so `check` logs the outage and passes.
@@ -105,7 +108,7 @@ Healthchecks.io when a DAG did not pass yesterday.
 - **`nfl_player_week`, `nfl_pbp`, `sports_dbt` and `nfl_win_probability` work in the sports-db store,
   not the warehouse.** The first two write NFL stats from nflverse into sports-db's `sports`
   database, and replace a whole season per load rather than a day. `sports_dbt` builds the NFL dbt
-  marts after both have loaded. `nfl_win_probability` refits the pre-game win-probability model
+  marts after `nfl_pbp` loads. `nfl_win_probability` refits the pre-game win-probability model
   after `nfl_pbp` loads and replaces `nfl_model.predictions` whole. Each `check` records its pass in
   this warehouse's `meta.check_log`, so `warehouse_freshness` watches them too.
   [Sports analytics](sports-analytics.md) says what each DAG loads.

@@ -766,9 +766,9 @@ tests:
   # the collector.
   - interval: 1m
     input_series:
-      - series: 'kube_node_status_allocatable{job="kube-state-metrics", instance="kube-state-metrics:8080", node="daniel-server", resource="cpu", unit="core"}'
+      - series: 'kube_node_status_allocatable{job="kube-state-metrics", instance="kube-state-metrics:8080", node="daniel-box", resource="cpu", unit="core"}'
         values: '8x20'
-      - series: 'kube_node_status_allocatable{job="kube-state-metrics", instance="kube-state-metrics:8080", node="daniel-server", resource="devic_es_dri", unit="integer"}'
+      - series: 'kube_node_status_allocatable{job="kube-state-metrics", instance="kube-state-metrics:8080", node="daniel-box", resource="devic_es_dri", unit="integer"}'
         values: '0x9 1x10'
     alert_rule_test:
       - alertname: K8sExtendedResourceMissing
@@ -876,7 +876,7 @@ tests:
         series: 'kube_daemonset_status_number_unavailable{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="node-exporter"}'
         values: '0x10'
       - &allocatable
-        series: 'kube_node_status_allocatable{job="kube-state-metrics", instance="kube-state-metrics:8080", node="daniel-server", resource="devic_es_dri", unit="integer"}'
+        series: 'kube_node_status_allocatable{job="kube-state-metrics", instance="kube-state-metrics:8080", node="daniel-box", resource="devic_es_dri", unit="integer"}'
         values: '1x10'
       - &spec
         series: 'kube_deployment_spec_replicas{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="valheim"}'

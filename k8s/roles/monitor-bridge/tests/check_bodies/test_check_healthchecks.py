@@ -172,3 +172,23 @@ def test_a_malformed_expected_list_is_a_config_problem():
     cfg = load_config(bridge_env(HEALTHCHECKS_EXPECTED='[{"slug": "x"}]'))
     assert cfg.HEALTHCHECKS_EXPECTED == ()
     assert any("HEALTHCHECKS_EXPECTED is malformed" in p for p in cfg.CONFIG_PROBLEMS)
+
+
+def test_a_paused_check_is_flagged():
+    result = CheckResult.of(
+        hc.healthchecks_verdict(
+            _with("daniel-box-disk-health", status="paused"), list(EXPECTED)
+        )
+    )
+    ok, msg = result
+    assert not ok
+    assert result.details == ("daniel-box-disk-health",)
+    assert "daniel-box-disk-health: paused" in msg
+
+
+def test_a_never_pinged_check_is_named_but_clean():
+    ok, msg = hc.healthchecks_verdict(
+        _with("etcd-snapshot-offbox", status="new"), list(EXPECTED)
+    )
+    assert ok
+    assert "never pinged: etcd-snapshot-offbox" in msg

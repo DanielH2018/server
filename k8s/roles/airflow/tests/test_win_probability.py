@@ -72,6 +72,35 @@ def test_a_season_is_predicted_from_the_seasons_before_it_once_enough_are_loaded
     assert upcoming[0].home_win_probability > 0.5
 
 
+@pytest.mark.parametrize("side, home_wp", [("home", 0.75), ("away", 0.25)])
+def test_nflverses_probability_turns_by_the_side_with_the_ball_not_by_team_code(
+    side, home_wp
+):
+    # The schedule file says SD where the play file says LAC.
+    row = {
+        "game_id": "2010_02_JAX_SD",
+        "season": 2010,
+        "week": 2,
+        "game_type": "REG",
+        "gameday": None,
+        "home_team": "SD",
+        "away_team": "JAX",
+        "spread_line": 7.0,
+        "home_rest": 7,
+        "away_rest": 7,
+        "home_score": 38,
+        "away_score": 13,
+        "first_posteam": "LAC" if side == "home" else "JAX",
+        "first_posteam_type": side,
+        "first_wp": 0.75,
+        "first_vegas_wp": 0.75,
+    }
+
+    game = wp.Game.from_row(row)
+
+    assert (game.nflverse_home_wp, game.nflverse_home_vegas_wp) == (home_wp, home_wp)
+
+
 def stored(season, n, probability, home_won):
     return {
         "game_id": f"{season}_{n}",
