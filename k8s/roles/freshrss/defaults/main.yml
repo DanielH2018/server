@@ -49,7 +49,7 @@ freshrss_k8s_app_config:
     default_user: ubuntu
     extensions_enabled: []
   user:
-    ttl_default: 3600
+    ttl_default: 2700
     archiving.keep_period: P1M
     archiving.keep_max: 100
     archiving.keep_min: 50
