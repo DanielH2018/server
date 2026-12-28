@@ -19,7 +19,8 @@ render reads only that SHA. A run that finds no tag yet records nothing and repo
 Usage: claude_dotfiles_mirror.py CONFIG
 Exit 0 = the verdict was written, up or down; 1 = it could not be.
 Each run logs one `status=<up|down>` line under the
-claude-dotfiles-mirror tag and writes claude-dotfiles-mirror.prom to TEXTFILE_DIR.
+claude-dotfiles-mirror tag and writes claude-dotfiles-mirror.prom to TEXTFILE_DIR. That file
+also dates the recorded tag's signature, whatever the verdict.
 """
 
 import json
@@ -34,6 +35,7 @@ from host_lib import recheck_if_down, write_check_textfile, write_textfile
 
 CHECK = "claude-dotfiles-mirror"
 GIT_TIMEOUT_S = 300
+SIGNED_AT = "homelab_claude_dotfiles_tag_signed_timestamp_seconds"
 
 
 def git(state: Path, signers: str, *args: str) -> subprocess.CompletedProcess[str]:
@@ -125,6 +127,28 @@ def run(config: dict, state: Path) -> tuple[bool, str]:
     return True, f"verified tag {tag} at {commit[:12]}"
 
 
+def signed_at_lines(config: dict, state: Path) -> tuple[str, ...]:
+    """The textfile lines that date the recorded tag's signature; () when none can be read.
+
+    `ClaudeDotfilesTagOld` reads the tag's age from them, apart from the run's up or down.
+    """
+    try:
+        tag = json.loads((state / "verified.json").read_text())["tag"]
+        stamp = git(
+            state, config["allowed_signers"], "-C", str(state / "mirror.git"),
+            "for-each-ref", "--format=%(creatordate:unix)", f"refs/tags/{tag}",
+        ).stdout.strip()  # fmt: skip
+    except OSError, ValueError, KeyError, subprocess.SubprocessError:
+        return ()
+    if not stamp:
+        return ()
+    return (
+        f"# HELP {SIGNED_AT} When the verified dotfiles tag was signed.",
+        f"# TYPE {SIGNED_AT} gauge",
+        f"{SIGNED_AT} {stamp}",
+    )
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2 or argv[1] in ("-h", "--help"):
         print(__doc__)
@@ -147,6 +171,7 @@ def main(argv: list[str]) -> int:
         success=ok,
         deadline_s=config["deadline_s"],
         started=started,
+        detail=signed_at_lines(config, Path(config["state_dir"])),
     )
     # A DOWN is the verdict, not this unit's failure: a failed unit also pages
     # SystemdUnitsFailed. A verdict that cannot be written raises.

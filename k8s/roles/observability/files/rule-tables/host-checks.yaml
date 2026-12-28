@@ -95,6 +95,22 @@ groups:
             {{ $labels.check }} on ${host} wrote verdict 0, so the day's rollup row is missing.
             As the user after the `@`, run `journalctl --user -u otel-savings-rollup.service`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#otelsavingsrollupfailed
+      # The dotfiles mirror dates the recorded tag whatever its verdict, so an old tag warns apart
+      # from CheckFailed, which means a refused tag or a failed fetch.
+      - alert: ClaudeDotfilesTagOld
+        hosts: [daniel-box]
+        expr: >-
+          time() - homelab_claude_dotfiles_tag_signed_timestamp_seconds{origin="${host}"}
+          > 30 * 86400
+        labels:
+          severity: warning
+          service: ${host}
+        annotations:
+          summary: '${host}: the signed dotfiles tag is over 30 days old.'
+          description: >-
+            The alert triage and Renovate sessions take their deny rules and auto mode settings
+            from the newest dotfiles tag the operator signed. Sign a new tag.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilestagold
       # LonghornBackupHealthFailed fires once per problem class: the producer writes one
       # homelab_check_detail series per class, so a second problem while the check is red opens
       # a second alert. The second arm pages a red verdict that named no class, such as a reader
