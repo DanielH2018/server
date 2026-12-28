@@ -98,7 +98,7 @@ def _admits(match: str, address: str) -> bool:
 
 
 def _node_lan_addresses() -> list[str]:
-    """A pod's packet to a house address leaves its node with the node's LAN address."""
+    """The k3s nodes' own addresses on the house network, which no caller of these doors uses."""
     return [
         host_vars(node)["server_ip"]
         for node in ("daniel-box", "daniel-server", "daniel-pi5")
