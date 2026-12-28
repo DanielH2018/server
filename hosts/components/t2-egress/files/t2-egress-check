@@ -6,14 +6,14 @@
 #
 # Each T2 session unit runs it as root through `ExecStartPre=+` with its own session uid. It exits
 # 0 when `table inet t2_egress` holds both of that uid's fence rules, `t2-fence <uid> tcp` and
-# `t2-fence <uid> other`, and 1 otherwise, so the session never starts unfenced (I4). nft is
-# named by path: the unit's PATH holds a directory the controller writes.
+# `t2-fence <uid> other`, and 1 otherwise, so the session never starts unfenced (I4). Each tool
+# is named by path, so the unit's PATH chooses none of them.
 set -eu
 nft=/usr/sbin/nft
 
 case "${1:-}" in
   -h | --help)
-    sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+    /usr/bin/sed -n '2,10p' "$0" | /usr/bin/sed 's/^# \{0,1\}//'
     exit 0
     ;;
   '' | *[!0-9]*)
@@ -28,7 +28,7 @@ if ! rules=$("$nft" list chain inet t2_egress output 2>/dev/null); then
   exit 1
 fi
 for kind in tcp other; do
-  if ! printf '%s\n' "$rules" | grep -qF "comment \"t2-fence $uid $kind\""; then
+  if ! printf '%s\n' "$rules" | /usr/bin/grep -qF "comment \"t2-fence $uid $kind\""; then
     echo "t2-egress-check: no t2-fence $uid $kind rule in table inet t2_egress; refusing the session" >&2
     exit 1
   fi
