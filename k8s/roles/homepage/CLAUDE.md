@@ -71,11 +71,17 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
   `tests/k8s/rbac/test_k8s_manifests_rbac.py::test_homepage_cluster_identity_stays_read_only`
   holds the grant to reads.
 - **A widget dialling a ClusterIP needs `homepage_widget: true` on the target's entry**, which
-  adds homepage to the target's fence and builds the URL
+  adds homepage to the target's fence, adds the target to homepage's outbound policy, and builds
+  the URL
   (`scripts/renderer/template_filters/homepage_tiles.py`). ENFORCED by
   `tests/services/homepage/test_homepage_tiles_filter.py`. Headlamp's and Pi-hole's
   widgets are the exceptions: they read Prometheus, whose fence names homepage itself
   (`k8s/roles/netpol-baseline/builder.py:prometheus_callers`).
+- **The pod reaches the widget apps, Prometheus, every `.local.` route, the Kubernetes API, DNS
+  and the internet, and no other private address**, through the `homepage-egress` policy
+  (`tests/k8s/edge/test_app_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).
+  A widget that reads another namespace by Service name needs a rule in
+  `k8s/roles/homepage/builder.py:outbound`.
 - **A `layout:` key in `settings.yaml.j2` matches a group in `services.yaml.j2` by NAME.** An
   unmatched one is silently dead, so edit both files together.
 - **`fields:` takes upstream's block names, and drops an unknown name silently.**
