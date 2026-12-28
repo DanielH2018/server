@@ -63,6 +63,14 @@ changed an object, its dispatched failure events and CrowdSec's non-2xx API call
 `dropped_by` in `tests/k8s/alloy/_alloy_pods_pipeline.py`. blackbox-exporter, exportarr and karakeep
 run at warn in their own config instead.
 
+## Routine reads of zot
+
+zot writes one info `HTTP API` line for each request, and kubelet probes and image pulls make most of
+them GETs. The `zot_routine_read` drop takes the info lines of a GET or HEAD that zot answered 2xx.
+The tagger's PUT and DELETE lines, a refused or missing read, the garbage-collection lines, warnings
+and errors still ship, so a removal is still checked in Loki. `kubectl logs` holds every line until
+the kubelet rotates it. The same test holds each shape.
+
 ## Host lines and the `program` label
 
 The `loki.process "host"` stage extracts the rsyslog tag from syslog and `auth.log` lines. These rules

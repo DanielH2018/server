@@ -233,7 +233,7 @@ IMAGE_PROPERTIES = (
             {
                 "qbittorrent:wireguard",
                 "peanut:peanut",
-                "cloudflare-ddns-direct:cloudflare-ddns",
+                "cloudflare-ddns:cloudflare-ddns",
             }
         ),
     ),

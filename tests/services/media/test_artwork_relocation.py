@@ -1,104 +1,73 @@
 """Re-fetchable artwork lives on media-data, which nothing backs up, not on a config claim.
 
 Lidarr's album covers and Jellyfin's cast photos are re-downloaded from their providers. On a
-Longhorn config claim they cost B2 storage in every retained weekly backup, so an init
-container moves them once and the app mounts the new home over the old path. Each role takes
-it from `scripts/renderer/builders/workload.py:relocate_dir_init`.
-"""
+Longhorn config claim they cost B2 storage in every retained weekly backup, so each app mounts a
+`media-data` folder over the path it writes them to.
 
-from pathlib import Path
-from typing import NamedTuple
+Run: uv run pytest tests/services/media/test_artwork_relocation.py
+"""
 
 import pytest
 
-from _k8s_render import render_role_template
-from lib import yaml_fast
-from lib.json_types import as_object
-from lib.proc_testing import run
+from _k8s_render import pod_spec, rendered_role_docs
 
 
-class Relocation(NamedTuple):
-    role: str
-    container: str
-    init: str
-    path: str
-    manifest: str
-
-
-RELOCATIONS = (
-    Relocation(
-        "lidarr",
-        "lidarr",
-        "relocate-mediacover",
-        "/config/MediaCover",
-        "deployment.yaml",
-    ),
-    Relocation(
-        "jellyfin",
-        "jellyfin",
-        "relocate-people",
-        "/config/data/metadata/People",
-        "deployment.yaml",
-    ),
-)
-
-
-def _pod(case: Relocation) -> dict:
-    docs: list[dict] = [
-        as_object(d, f"{case.role} {case.manifest}")
-        for d in yaml_fast.safe_load_all(render_role_template(case.role, case.manifest))
-        if d
+def _pod(role: str) -> dict:
+    [deployment] = [
+        doc
+        for _role, _tpl, doc in rendered_role_docs(role)
+        if doc["kind"] == "Deployment"
     ]
-    [deployment] = [d for d in docs if d.get("kind") == "Deployment"]
-    return deployment["spec"]["template"]["spec"]
+    return pod_spec(deployment)
 
 
-def _init(case: Relocation) -> dict:
-    [init] = [c for c in _pod(case)["initContainers"] if c["name"] == case.init]
-    return init
+def _media_mounts(container: dict) -> list[dict]:
+    return [m for m in container.get("volumeMounts", []) if m["name"] == "media"]
 
 
-def _run(script: str) -> None:
-    run(["sh", "-ceu", script], check=True)
-
-
-@pytest.mark.parametrize("case", RELOCATIONS, ids=lambda c: c.role)
-def test_the_app_mounts_the_moved_directory_over_its_old_path(case: Relocation):
-    pod = _pod(case)
-    [app] = [c for c in pod["containers"] if c["name"] == case.container]
-    [mount] = [m for m in app["volumeMounts"] if m["mountPath"] == case.path]
-    assert mount["name"] == "media"
+@pytest.mark.parametrize(
+    ("role", "path"),
+    [("lidarr", "/config/MediaCover"), ("jellyfin", "/config/data/metadata/People")],
+)
+def test_the_app_writes_its_artwork_to_the_media_volume(role: str, path: str):
+    pod = _pod(role)
+    [app] = [c for c in pod["containers"] if c["name"] == role]
+    [mount] = [m for m in _media_mounts(app) if m["mountPath"] == path]
+    assert mount["subPath"].startswith("artwork/")
     assert not mount.get("readOnly"), "the app writes new artwork here"
-    script = _init(case)["command"][-1]
-    assert f'src="{case.path}"' in script
-    assert f'dest="/media-root/{mount["subPath"]}"' in script
-    claims = {
-        v["name"]: v["persistentVolumeClaim"]["claimName"]
-        for v in pod["volumes"]
-        if "persistentVolumeClaim" in v
+    [media] = [v for v in pod["volumes"] if v["name"] == "media"]
+    assert media["persistentVolumeClaim"]["claimName"] == "media-data"
+
+
+def _wider_init_mounts(pod: dict, app: str) -> list[str]:
+    """The init containers that mount the media volume in a way the app's container does not."""
+    [container] = [c for c in pod["containers"] if c["name"] == app]
+    allowed = [
+        (m.get("subPath"), m.get("readOnly", False)) for m in _media_mounts(container)
+    ]
+    return [
+        init["name"]
+        for init in pod.get("initContainers", [])
+        for m in _media_mounts(init)
+        if (m.get("subPath"), m.get("readOnly", False)) not in allowed
+    ]
+
+
+def test_no_jellyfin_init_container_mounts_more_media_than_jellyfin():
+    pod = _pod("jellyfin")
+    assert pod["initContainers"]
+    assert _wider_init_mounts(pod, "jellyfin") == []
+
+
+def test_an_init_container_with_the_whole_media_volume_is_reported():
+    media = {"name": "media", "mountPath": "/data"}
+    pod = {
+        "initContainers": [
+            {"name": "narrow", "volumeMounts": [{**media, "subPath": "artwork"}]},
+            {"name": "whole", "volumeMounts": [media]},
+        ],
+        "containers": [
+            {"name": "app", "volumeMounts": [{**media, "subPath": "artwork"}]}
+        ],
     }
-    assert claims["media"] == "media-data"
-
-
-def test_the_first_start_moves_the_files_and_a_restart_keeps_them(tmp_path: Path):
-    case = RELOCATIONS[0]
-    src = tmp_path / "config" / "MediaCover"
-    (src / "Albums").mkdir(parents=True)
-    (src / "Albums" / "cover.jpg").write_bytes(b"jpeg")
-    media_root = tmp_path / "media"
-    media_root.mkdir()
-    script = (
-        _init(case)["command"][-1]
-        .replace(case.path, str(src))
-        .replace("/media-root/", f"{media_root}/")
-    )
-
-    _run(script)
-    moved = media_root / "artwork" / "lidarr-mediacover" / "Albums" / "cover.jpg"
-    assert moved.read_bytes() == b"jpeg"
-    assert not src.exists()
-
-    # On a restart the runtime has left an empty mountpoint where the directory was.
-    src.mkdir()
-    _run(script)
-    assert moved.read_bytes() == b"jpeg"
+    assert _wider_init_mounts(pod, "app") == ["whole"]

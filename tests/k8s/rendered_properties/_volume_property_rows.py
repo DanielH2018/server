@@ -105,11 +105,11 @@ def _library_write_offence(role: str, doc: dict) -> str | None:
             if (
                 mount["name"] == "media"
                 and not mount.get("readOnly")
-                and mount.get("subPath") != "torrents"
+                and mount.get("subPath") != "torrents/slskd"
             ):
                 return (
                     f"{container['name']} can write {mount.get('subPath', 'all')!r} of the "
-                    "media volume, not `torrents` alone"
+                    "media volume, not `torrents/slskd` alone"
                 )
     return None
 
@@ -119,6 +119,48 @@ def _slskd_pod(**media_mount: str | bool) -> dict:
     mount = {"name": "media", "mountPath": "/data", **media_mount}
     container = {"name": "slskd", "volumeMounts": [mount]}
     return {"spec": {"template": {"spec": {"containers": [container]}}}}
+
+
+def _tunnelled_pods(role: str, tpl: str, doc: dict):
+    if doc.get("kind") == "Deployment" and any(
+        c["name"] == "wireguard" for c in pod_spec(doc).get("initContainers", [])
+    ):
+        yield doc["metadata"]["name"], doc
+
+
+def _shared_with_sidecar_offence(role: str, doc: dict) -> str | None:
+    spec = pod_spec(doc)
+    containers = [*spec["initContainers"], *spec["containers"]]
+    [sidecar] = [c for c in containers if c["name"] == "wireguard"]
+    mounted = {m["name"] for m in sidecar["volumeMounts"]}
+    for container in containers:
+        for mount in container.get("volumeMounts", []):
+            if (
+                container is not sidecar
+                and mount["name"] in mounted
+                and not mount.get("readOnly")
+            ):
+                return f"{container['name']} can write {mount['name']}, which wireguard mounts"
+    return None
+
+
+def _tunnelled_pod(app_volume: str, **mount: str) -> dict:
+    """A pod whose sidecar mounts the volume `state` and whose app writes `app_volume`."""
+    return {
+        "metadata": {"name": "slskd"},
+        "spec": {
+            "template": {
+                "spec": {
+                    "initContainers": [
+                        {"name": "wireguard", "volumeMounts": [{"name": "state"}]}
+                    ],
+                    "containers": [
+                        {"name": "app", "volumeMounts": [{"name": app_volume, **mount}]}
+                    ],
+                }
+            }
+        },
+    }
 
 
 VOLUME_PROPERTIES = (
@@ -173,18 +215,35 @@ VOLUME_PROPERTIES = (
         must_find=PIHOLE_INSTANCES,
     ),
     Property(
-        name="slskd-writes-only-torrents-on-the-media-volume",
+        name="slskd-writes-only-its-own-folder-on-the-media-volume",
         reason=(
             "slskd and Soularr handle files from strangers on the Soulseek network. They need "
-            "`torrents/` of the shared `media-data` volume, where downloads land, and Lidarr "
-            "does the import. A mount without that subPath lets either one change or delete "
-            "the library, which nothing backs up."
+            "`torrents/slskd` of the shared `media-data` volume, where their downloads land, and "
+            "Lidarr does the import. A wider mount lets either one change qBittorrent's downloads, "
+            "or the library, which nothing backs up."
         ),
         select=_slskd_deployment,
         offence=_library_write_offence,
         red=("slskd", _slskd_pod()),
-        green=("slskd", _slskd_pod(subPath="torrents")),
-        more_red=(("slskd", _slskd_pod(subPath="media/music")),),
+        green=("slskd", _slskd_pod(subPath="torrents/slskd")),
+        more_red=(
+            ("slskd", _slskd_pod(subPath="torrents")),
+            ("slskd", _slskd_pod(subPath="media/music")),
+        ),
         must_find=frozenset({"slskd"}),
+    ),
+    Property(
+        name="the-tunnel-sidecar-shares-no-writable-volume",
+        reason=(
+            "The WireGuard sidecar is root with NET_ADMIN and holds the Mullvad key, and it reads "
+            "its configuration and its mod from its volumes at every start. The app beside it "
+            "serves strangers, so no other container of the pod may write a volume it mounts."
+        ),
+        select=_tunnelled_pods,
+        offence=_shared_with_sidecar_offence,
+        red=("slskd", _tunnelled_pod("state")),
+        green=("slskd", _tunnelled_pod("app")),
+        more_red=(("slskd", _tunnelled_pod("state", subPath="app")),),
+        must_find=frozenset({"qbittorrent", "slskd"}),
     ),
 )

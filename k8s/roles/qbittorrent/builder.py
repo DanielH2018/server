@@ -198,8 +198,7 @@ def deployment(ctx: Context) -> Manifest:
                                 "claimName": ctx["qbittorrent_k8s_media_claim"]
                             },
                         },
-                        wireguard.mullvad_volume("qbittorrent"),
-                        wireguard.netns_reset_volume("qbittorrent"),
+                        *wireguard.sidecar_volumes("qbittorrent"),
                         # Memory because s6 expects a tmpfs at /run; it counts against the
                         # memory limit. kubelet makes it root-owned, which keeps the LSIO init
                         # out of its non-root mode.
@@ -279,9 +278,9 @@ def verify_job(ctx: Context) -> list[Manifest]:
 
     The caller census: the pod dials qbittorrent's WebUI port through the role-owned fence,
     and `qbittorrent_k8s_verify_egress_url` outside the cluster, which no egress policy
-    here fences. It also mounts `qbittorrent-config` read-only at the sidecar's `modcache`
-    subPath. The claim is a Longhorn ReadWriteOnce volume, which pods on one node share, so
-    the pod requires qbittorrent's node.
+    here fences. It also mounts the sidecar's `qbittorrent-modcache` read-only. The claim is a
+    Longhorn ReadWriteOnce volume, which pods on one node share, so the pod requires
+    qbittorrent's node.
     """
     return script_job(
         ctx,
@@ -291,7 +290,7 @@ def verify_job(ctx: Context) -> list[Manifest]:
         head={"backoffLimit": 0, "activeDeadlineSeconds": 300},
         app="qbittorrent-reach-probe",
         scheduling={
-            # The ReadWriteOnce config claim attaches to one node, so the Job runs where
+            # The ReadWriteOnce cache claim attaches to one node, so the Job runs where
             # qbittorrent runs.
             "affinity": {
                 "podAffinity": {
@@ -314,20 +313,12 @@ def verify_job(ctx: Context) -> list[Manifest]:
             {"name": "MODCACHE_DIR", "value": "/modcache"},
             {"name": "QBITTORRENT_ROLL_DIGEST8", "value": roll_digest8(ctx)},
         ],
-        # The wireguard sidecar's own mount of its mod cache: the same claim and subPath.
-        mounts=[
-            {
-                "name": "config",
-                "mountPath": "/modcache",
-                "subPath": "modcache",
-                "readOnly": True,
-            }
-        ],
+        mounts=[{"name": "modcache", "mountPath": "/modcache", "readOnly": True}],
         volumes=[
             {
-                "name": "config",
+                "name": "modcache",
                 "persistentVolumeClaim": {
-                    "claimName": ctx["qbittorrent_k8s_claim"],
+                    "claimName": "qbittorrent-modcache",
                     "readOnly": True,
                 },
             }
