@@ -72,8 +72,11 @@ checks the data is real, and tears everything down.
   Each pod must be named
   `restore-drill-*` and run as the default ServiceAccount with no token mounted. It may mount
   only emptyDir volumes and `restore-drill-*` claims, read no Secret into its environment, run
-  no privileged container, and share no host namespace. The probe pod sets
-  `automountServiceAccountToken: false` for that reason. The policy's match condition names the
+  no privileged container, and share no host namespace. It may add no Linux capability and set no
+  `Unconfined` seccomp or AppArmor profile. Its one label is `run`, which `kubectl run` sets, so
+  it matches no app's selector. The probe pod sets
+  `automountServiceAccountToken: false`, so admission injects no token volume and the volumes can
+  be an allowlist. The policy's match condition names the
   drill's ServiceAccount alone, so it never refuses Flux. A refused create fails the run with
   kubectl's message in the `FAIL:` line. ENFORCED:
   `tests/k8s/rbac/test_rbac_against_script_drill.py::test_the_admission_policy_matches_every_pv_and_pod_write_the_script_makes`,
