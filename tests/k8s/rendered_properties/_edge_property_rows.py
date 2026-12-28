@@ -290,6 +290,32 @@ def _route(*middlewares: str) -> dict:
     }
 
 
+def _secret_copy_on_disk_offence(role: str, pod: dict) -> str | None:
+    volumes = {v["name"]: v for v in pod.get("volumes") or []}
+    for container in [*(pod.get("initContainers") or []), *pod["containers"]]:
+        mounted = [volumes[m["name"]] for m in container.get("volumeMounts") or []]
+        if not any("secret" in v for v in mounted):
+            continue
+        for v in mounted:
+            if "emptyDir" in v and v["emptyDir"].get("medium") != "Memory":
+                return (
+                    f"{container['name']} can copy a Secret into {v['name']}, on disk"
+                )
+    return None
+
+
+def _seeding_pod(empty_dir: dict) -> dict:
+    mounts = [{"name": "secret"}, {"name": "live"}]
+    return {
+        "initContainers": [{"name": "seed", "volumeMounts": mounts}],
+        "containers": [],
+        "volumes": [
+            {"name": "secret", "secret": {"secretName": "x"}},
+            {"name": "live", "emptyDir": empty_dir},
+        ],
+    }
+
+
 EDGE_PROPERTIES = (
     Property(
         name="artifacts-pages-load-and-send-on-their-own-host",
@@ -487,6 +513,19 @@ EDGE_PROPERTIES = (
         offence=_requires_the_pi5_offence,
         red=("homepage", {"nodeSelector": {"kubernetes.io/hostname": "daniel-pi5"}}),
         green=("homepage", {"tolerations": [{"key": "homelab/host"}]}),
+        must_find=frozenset({"homepage"}),
+    ),
+    Property(
+        name="no-secret-copied-to-the-pi5-disk",
+        reason=(
+            "daniel-pi5 boots from an SD card. A Secret mount is memory, and a copy of it in "
+            "a plain emptyDir is a file on that card, so a pod that can run there copies into "
+            "a `medium: Memory` volume."
+        ),
+        select=_pods_admitted_to_the_pi5,
+        offence=_secret_copy_on_disk_offence,
+        red=("homepage", _seeding_pod({})),
+        green=("homepage", _seeding_pod({"medium": "Memory", "sizeLimit": "64Mi"})),
         must_find=frozenset({"homepage"}),
     ),
     Property(
