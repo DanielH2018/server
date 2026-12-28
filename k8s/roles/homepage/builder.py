@@ -1,4 +1,4 @@
-"""homepage's manifests: its config Secret, its icons, its RBAC, its Deployment and its routes."""
+"""homepage's manifests: its config Secret, icons, RBAC, Deployment, outbound policy and routes."""
 
 from renderer.builders import edge, workload
 from renderer.builders.payload import opaque_secret, payload, role_file_base64
@@ -39,9 +39,28 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         # /api/hash carries each pod's start time, and the page reloads whenever it changes,
         # so a browser that alternates between the two pods reloads over and over.
         "ingressroute.yaml": edge.default_ingressroutes(ctx, sticky=True),
+        "networkpolicy.yaml": [outbound(ctx)],
         "rbac.yaml": rbac(ctx),
         "service.yaml": [edge.default_service(ctx)],
     }
+
+
+def outbound(ctx: Context) -> Manifest:
+    """Every address a widget reads. The weather and one calendar come from the internet."""
+    return edge.egress(
+        ctx,
+        "homepage",
+        [
+            *(
+                edge.app_rule(entry["name"], entry["port"])
+                for entry in ctx["services"]
+                if entry.get("homepage_widget")
+            ),
+            edge.app_rule("prometheus", 9090, ctx["k8s_observability_namespace"]),
+            edge.lan_route_rule(),
+            edge.api_server_rule(ctx),
+        ],
+    )
 
 
 def config_secret(ctx: Context) -> Manifest:
