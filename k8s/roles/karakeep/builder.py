@@ -438,15 +438,19 @@ def time_tagger_deployment(ctx: Context) -> Manifest:
     # takes effect after kubelet syncs, with no rollout.
     # The script writes no log file, so the command has no rotated-log prune.
     run = (
+        # `fatal:` is a pattern the WorkloadLogErrors alert counts. At one run per 120s a
+        # dead key passes its hourly threshold, and a short karakeep outage does not.
         "while true; do "
-        "python /script/karakeep-time-tagger.py --cache_file /tmp/bookmarks.temp "
-        "--reset_all=True && touch /tmp/healthy; sleep 900; done"
+        "if python /script/karakeep-time-tagger.py --cache_file /tmp/bookmarks.temp "
+        "--reset_all=True; then touch /tmp/healthy; sleep 3600; "
+        "else echo 'fatal: reading-time run failed, retrying in 2 minutes' >&2; "
+        "touch /tmp/healthy; sleep 120; fi; done"
     )
-    # /tmp/healthy is touched only after a successful run. The loop sleeps 900s, so <2100
-    # allows one missed cycle.
+    # /tmp/healthy is touched after every attempt, failed or not, so only a hung run restarts
+    # the container. The longest sleep is 3600s, so <4500 leaves a run 900s.
     healthy = (
         "import os,sys,time; "
-        "sys.exit(0 if time.time()-os.stat('/tmp/healthy').st_mtime<2100 else 1)"
+        "sys.exit(0 if time.time()-os.stat('/tmp/healthy').st_mtime<4500 else 1)"
     )
     container = {
         "name": "time-tagger",
@@ -497,8 +501,8 @@ def time_tagger_deployment(ctx: Context) -> Manifest:
             {"name": "time-tagger-tmp", "emptyDir": {}},
             {"name": "time-tagger-work", "emptyDir": {}},
         ],
-        # A start gate: a tagger that starts before karakeep restart-loops, because its
-        # liveness needs a successful run.
+        # A start gate: a run that starts before karakeep answers fails and logs a `fatal:`
+        # line.
         init=_wait_container(
             ctx,
             "wait-for-karakeep",
