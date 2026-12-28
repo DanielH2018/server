@@ -1,8 +1,7 @@
 # Rename daniel-pi to daniel-pi0
 
-**Status: the operator confirmed it on 2026-12-27 and asked for it to start that day. Slices 1
-to 4 are done, so the host is `daniel-pi0`. The operator asked for
-slice 5 the same day, so it does not wait for the restart on 2027-01-03.**
+**Status: done. The operator confirmed it on 2026-12-27, and all five slices followed from that day,
+without waiting for the restart on 2027-01-03. The host is `daniel-pi0`.**
 
 ## Recommendation
 
@@ -229,8 +228,9 @@ leaves a name alone once a person has changed it. The Pi is in that state: cloud
 
 ### Slice 5: remove the old name
 
-Status: active, one pull request in each repository, by Claude. The Airflow row lands by itself,
-after the nightly run for 2026-12-27, because that day has readings under both names.
+Status: done, in [#13741](https://github.com/DanielH2018/server/pull/13741) and [dotfiles #1725](https://github.com/DanielH2018/dotfiles/pull/1725).
+The Airflow row landed by itself, after the nightly run for 2026-12-27, because that day has
+readings under both names.
 
 - Drop `daniel-pi` from ssh, Pi-hole and the dotfiles. The `/etc/hosts` line is rewritten in place,
   so nobody edits it by hand.
