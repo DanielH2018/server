@@ -163,6 +163,23 @@ def test_a_uid_the_map_does_not_root_is_refused_is_flagged(tmp_path):
         assert _caller_reads(tmp_path / "a", text)[0][0] == 0, roots
 
 
+def test_only_a_root_that_resolves_to_itself_is_scanned_is_flagged(tmp_path):
+    root = tmp_path / "clone" / "worktrees"
+    (root / "a").mkdir(parents=True)
+    (tmp_path / "linked-root").symlink_to(root)
+    (tmp_path / "linked-parent").symlink_to(tmp_path / "clone")
+    proc = tmp_path / "proc"
+    _entry(proc, 7, cwd=root / "a", environ=b"")
+
+    scanned = answer(os.getuid(), _mapped(tmp_path, {ME: str(root)}), proc)
+
+    assert scanned == f"ok\n7\tcwd\t{root / 'a'}\nend\n"
+    for linked in (tmp_path / "linked-root", tmp_path / "linked-parent" / "worktrees"):
+        text = answer(os.getuid(), _mapped(tmp_path, {ME: str(linked)}), proc)
+        assert text.startswith("refused\t") and text.count("\n") == 1, linked
+        assert _caller_reads(linked / "a", text)[0][0] == 0, linked
+
+
 def test_the_helper_and_the_caller_read_one_root_map_is_clean():
     assert worktree_holders.ROOTS == Path(WORKTREE_HOLDER_ROOTS)
 

@@ -231,7 +231,7 @@ def _identity_args(ctx: Context) -> list[str]:
     # per request, which serves both hostnames.
     if ctx["headlamp_k8s_oidc_callback_url"]:
         args.append(f"-oidc-callback-url={ctx['headlamp_k8s_oidc_callback_url']}")
-    return [*args, "-oidc-use-pkce"]
+    return [*args, "-oidc-use-pkce", "-oidc-auto-login"]
 
 
 def deployment(ctx: Context) -> Manifest:

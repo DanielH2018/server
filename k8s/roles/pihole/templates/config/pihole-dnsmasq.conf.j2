@@ -1,7 +1,6 @@
 {# Rendered into k8s/roles/pihole's ConfigMap on daniel-box, its only consumer. #}
-{# The wildcard answers the cluster ingress VIP on every Pi-hole. There is no
-   default(server_ip) fallback on purpose: it would make the answer depend on which host
-   rendered the file. #}
+{# The wildcard answers the cluster ingress VIP for every `.local.` name on every Pi-hole, so
+   no route needs a line of its own. #}
 {# DECIDED (2026-08-24): a matching PUBLIC wildcard `*.local.<domain>` -> this same VIP is
    authoritative on Cloudflare, and it STAYS. It is not managed by this repo — cloudflare-ddns
    handles only the apex, valheim and wireguard — so it reads as a stray record leaking the
@@ -25,7 +24,7 @@
    The exposure is reconnaissance only: 10.0.0.240 is unroutable from the internet, so the
    record discloses an RFC1918 address and the existence of the naming scheme, nothing more.
    ACME is unaffected either way — issuance uses the DNS-01 TXT challenge, not this A record. #}
-address=/local.{{ domain }}/{{ pihole_wildcard_ip | default(k3s_metallb_ingress_vip) }}
+address=/local.{{ domain }}/{{ k3s_metallb_ingress_vip }}
 {# DECIDED: `local=` here, not `address=/local.<domain>/::`. Both keep an
    AAAA for a `.local.` name from being forwarded upstream, which is the property that
    matters — since dnsmasq 2.86 an `address=` carrying only an IPv4 sends every OTHER record
@@ -36,12 +35,6 @@ address=/local.{{ domain }}/{{ pihole_wildcard_ip | default(k3s_metallb_ingress_
    `local=` answers it NODATA instead, the shape dnsmasq's own manual prescribes:
    "--address=/example.com/1.2.3.4 --local=/example.com/" restores the pre-2.86 NoData. #}
 local=/local.{{ domain }}/
-
-# `extra_hostnames` covers an entry fronting several routed workloads; otherwise a second name falls
-# through to the local.<domain> wildcard and the Docker Traefik answers 404.
-{% for name in services | lan_hostnames %}
-address=/{{ name }}.local.{{ domain }}/{{ k3s_metallb_ingress_vip }}
-{% endfor %}
 
 # Private `.lan` TLD, not a <domain> subdomain: HSTS with stsIncludeSubdomains force-upgrades
 # *.<domain> to HTTPS and breaks the Pi's plain-HTTP services.

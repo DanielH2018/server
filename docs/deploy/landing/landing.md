@@ -21,14 +21,18 @@ sit in that directory's `<checkout>-fanout-<batch>` subdirectory (`detach.batch_
 `place clean` does not remove. `<checkout>` is the repo checkout's directory name, because batch
 ids collide across repos. The launch creates the directory with mode 0700, and renames an
 earlier batch's directory of the same name to `<dir>.<UTC stamp>` rather than deleting it.
-`detach.batch_log_dir` refuses a directory that is a symlink, not a directory, or owned by
-another user.
+`detach.default_log_dir` and `detach.batch_log_dir` refuse a directory that is a symlink, not a
+directory, or owned by another user, and `land.sh --detach` then lands nothing. The second checks
+the per-user directory above the batch's as well. A directory that `--log-dir` or
+`$CLAUDE_JOB_DIR` names is not checked.
 
-- **The bound.** No repo code prunes the logs. The distro's `q /tmp 1777 root root 10d` rule in
-  `/usr/lib/tmpfiles.d/tmp.conf` removes a file 10 days after its newest access, change or
-  modification, and `systemd-tmpfiles-clean.timer` applies it once a day. Each boot empties
-  `/tmp` on both Claude hosts, so the weekly reboot leaves a log about 7 days at most. A
-  `status` read refreshes the access time, so a batch that is still being read keeps its log.
+- **The bound.** `hosts/components/claude-code/tmpfiles.d/homelab-claude-tmp-age.conf.j2` creates
+  `/tmp/homelab-landings-<user>` at boot for the operator and the agent, with mode 0700 and a 10
+  day age. That is the age of the distro's `q /tmp` rule. The age removes a file 10 days after its
+  newest access, change or modification, and `systemd-tmpfiles-clean.timer` applies it once a
+  day. Each boot empties `/tmp` on both Claude hosts, so the weekly reboot leaves a log about 7
+  days at most. A `status` read refreshes the access time, so a batch that is still being read
+  keeps its log.
 - **Why a week is enough.** `status`, `resume` and the stop hook read a batch's log within the
   batch's own life. The queue-wait measure (`probe.py queue-wait`) reads the Landings ledger
   in Loki, not these logs, so the logs are a cross-check on the `merged after` line.
@@ -38,8 +42,7 @@ another user.
   included. It is a test seam. `hosts/components/deploy-ui/files/deploy_ui.py` ignores it and
   reads `/tmp/homelab-landings-<user>`.
 
-`scripts/deploy_tools/tests/land_merge/test_land_detach.py` runs the age rule over a planted
-batch directory.
+`hosts/tests/claude_code/test_claude_tmp_age.py` holds the two lines on each host.
 
 **`cc-wait` waits at most 570s, which fits a foreground Bash call.** It then exits 75 with the
 command that resumes the wait. Re-run that command, never `land.sh`: a live landing of the PR

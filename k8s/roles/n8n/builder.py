@@ -53,8 +53,8 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "cronjob-export.yaml": [export_cronjob(ctx)],
         "deployment-runners.yaml": [runners_deployment(ctx)],
         "networkpolicy-runners.yaml": [
-            edge.internet_only_egress(
-                ctx, "n8n-runners", {"n8n": ctx["n8n_k8s_broker_port"]}
+            edge.egress(
+                ctx, "n8n-runners", [edge.app_rule("n8n", ctx["n8n_k8s_broker_port"])]
             )
         ],
         "deployment.yaml": [deployment(ctx)],

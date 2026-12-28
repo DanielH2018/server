@@ -1,4 +1,4 @@
-"""bento-pdf's manifests: its Deployment, and the Service and routes of its entry."""
+"""bento-pdf's manifests: its Deployment, its outbound policy, and the Service and routes of its entry."""
 
 from renderer.builders import edge, workload
 from renderer.builders.role import Context, Manifest
@@ -8,6 +8,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
+        "networkpolicy.yaml": [edge.egress(ctx, "bento-pdf", internet=False)],
         "service.yaml": [edge.default_service(ctx)],
     }
 

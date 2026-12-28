@@ -885,7 +885,8 @@ Ns, Ns of it waiting for the landing turn` line stays readable on the batch's ho
 clean. A fan-out landing's `--log-dir` in the brief, in `review_land.land` and in the
 `apply_prompt` that resumes the implementer is that directory, and `status`, `resume`, `notify`
 and the `fanout-stop` hook read it. Each refuses a directory that is a symlink, not a
-directory, or owned by another user (`detach.batch_log_dir`).
+directory, or owned by another user, and checks the per-user directory above it the same way
+(`detach.batch_log_dir`).
 
 - **Retention.** The logs stay until the next reboot or 10 days, whichever comes first.
   `docs/deploy/landing/landing.md` has the rule, the reason a week is enough, the size and the
