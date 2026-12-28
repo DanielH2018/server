@@ -190,17 +190,8 @@ def test_a_credential_request_the_rule_leaves_out(line):
     assert not _counted("KubernetesCredentialTaken", line)
 
 
-# Flux's shipped roles let every controller read Secrets. These read none, so a read by one pages.
-FLUX_ACCOUNTS_THAT_READ_NONE = {
-    f"system:serviceaccount:flux-system:{name}"
-    for name in (
-        "helm-controller",
-        "image-automation-controller",
-        "image-reflector-controller",
-        "source-controller",
-        "source-watcher",
-    )
-}
+# source-controller may read Secrets, for a private source, and reads none, so a read by it pages.
+FLUX_ACCOUNTS_THAT_READ_NONE = {"system:serviceaccount:flux-system:source-controller"}
 
 
 def _secret_readers() -> set[str]:
