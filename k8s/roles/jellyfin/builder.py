@@ -20,7 +20,9 @@ CAP_SA = "jellyfin-snapshot-cap"
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "deployment.yaml": [deployment(ctx)],
-        "ingressroute.yaml": edge.default_ingressroutes(ctx),
+        "ingressroute.yaml": edge.default_ingressroutes(
+            ctx, rate_limit="rate-limit-login"
+        ),
         "networkpolicy.yaml": [edge.egress(ctx, "jellyfin")],
         "service-lan.yaml": [lan_service(ctx)],
         "service.yaml": [edge.default_service(ctx)],
