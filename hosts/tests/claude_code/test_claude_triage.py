@@ -190,6 +190,12 @@ def test_the_unit_runs_as_the_agent_with_its_own_credential_and_a_clean_stop() -
     assert start.endswith("/opt/claude-triage/claude_triage_poll.py")
 
 
+def test_the_session_writes_its_instructions_log_outside_the_clone() -> None:
+    """The hook's default log is in the read-only clone, and a failed append drops the notes."""
+    session = render_component_text("claude-code", SESSION_UNIT)
+    assert "\nEnvironment=CLAUDE_INSTRUCTIONS_LOG=/tmp/instructions.log\n" in session
+
+
 def rule_patterns(rendered: str) -> list[re.Pattern]:
     found = re.findall(r"!/(\^[^/]+\$)/\.test\(unit\)", rendered)
     assert len(found) == 2, "the rule no longer tests both unit shapes"

@@ -834,6 +834,27 @@ fills every missed day that Loki still holds, so the alert needs no hand repair 
 - To clear the alert before the next night's run, fix the cause, then run
   `systemctl --user start otel-savings-rollup.service` as that user.
 
+### `ClaudeDotfilesTagOld`
+
+The newest dotfiles tag the operator signed is over 30 days old. The alert triage and Renovate
+sessions take their deny rules and auto mode settings from that tag, so later changes to them have
+not reached those sessions. It stays a warning and never pages as a critical.
+
+Only the operator signs. A new tag carries every settings change since the last one, removed deny
+rules included, so read `git diff <last tag> origin/main -- home/.chezmoitemplates` first. On
+daniel-box, take the next free number after the listed tags:
+
+```bash
+cd ~/.local/share/chezmoi
+git fetch origin --tags
+git tag -l 't2-*'
+git tag -s -m "T2 config" t2-<n> origin/main
+git push origin t2-<n>
+```
+
+The mirror runs every 15 minutes. `journalctl -t claude-dotfiles-mirror -n 1` then reads
+`verified tag t2-<n>`, and the alert clears.
+
 ### `ClaudeTriagePollNotReporting`
 
 No `claude-triage-poll` verdict newer than 660 seconds reached Prometheus for 7 minutes, so the

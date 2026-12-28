@@ -206,8 +206,9 @@ jobs:
       # the hooks rather than inside them. It is the hook's own entry, so CI and a developer's
       # worktree provision through one path and both write the stamp the guard reads.
       #
-      # Each GitHub release download in this file sits behind an actions/cache keyed on its pin,
-      # so it runs once per version bump and a release outage fails only the bump's run.
+      # Each GitHub release download in this file sits behind an actions/cache keyed on its pin.
+      # A run reads its own ref's entries and master's, so a release outage fails a PR only until a
+      # master run has saved the pin's entry. A push of an already tested tree skips the job.
       # The cache holds the download, never the installed binary, and each run checks its digest
       # where it has one. A pinned binary with a sha256 comes through .github/actions/pinned-tool.
       # tests/repo/ci_workflows/test_release_fetches_use_pinned_tool.py holds a download in a step.
@@ -241,7 +242,15 @@ jobs:
       # collector stay out of the entry because they are large unpacked. The children are
       # listed, because a `!` pattern filters only paths the globs above it expand, never a
       # directory's contents.
-      # These five steps run only in the leg that runs `validate-alert-rules`, which reads them.
+      # These six steps run only in the leg that runs `validate-alert-rules`, which reads them.
+      - name: Read the pins of the cached alert tools
+        id: tool-pins
+        if: matrix.hooks == 'validate-alert-rules'
+        run: |
+          set -euo pipefail
+          key="$(scripts/validate/alert_tools.sh --cache-key)"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
       - name: Cache promtool, amtool, pint and lokitool
         if: matrix.hooks == 'validate-alert-rules'
         uses: actions/cache@v6.1.0
@@ -250,7 +259,7 @@ jobs:
             .git/alert-tools/*
             !.git/alert-tools/alloy-*
             !.git/alert-tools/otelcol-contrib-*
-          key: alert-tools-${{ runner.os }}-${{ hashFiles('scripts/validate/alert_tools.sh', 'k8s/roles/observability/defaults/main.yml', 'k8s/vars.yml') }}
+          key: alert-tools-${{ runner.os }}-${{ steps.tool-pins.outputs.key }}
 
       - name: Provision promtool, amtool, pint and lokitool
         if: matrix.hooks == 'validate-alert-rules'

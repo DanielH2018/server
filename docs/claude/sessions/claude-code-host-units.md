@@ -324,6 +324,12 @@ it off on daniel-server.
 - **Evidence:** a `status=` line under `journalctl -t claude-dotfiles-mirror`, and
   `claude-dotfiles-mirror.prom`, which `CheckFailed` and
   `CheckNotReporting` read.
+- **Tag age:** each run also writes the recorded tag's signing time to that file, whatever its
+  verdict
+  (`hosts/components/claude-code/tests/test_claude_dotfiles_mirror.py::test_the_textfile_dates_the_recorded_tags_signature`).
+  `ClaudeDotfilesTagOld` warns once it is over 30 days old. Sign a tag when a change to a deny rule
+  or an auto mode setting must reach T2, and at least monthly. The
+  [runbook](../../monitoring/alerting/alert-runbooks.md#claudedotfilestagold) has the commands.
 - **Next-run review:** after a refused tag, read the journal's `status=` line for the reason
   before pushing another tag. A tag the operator did not sign is a finding to report, never a
   signer to add.
