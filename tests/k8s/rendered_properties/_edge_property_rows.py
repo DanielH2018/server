@@ -246,7 +246,78 @@ def _requires_the_pi5_offence(role: str, pod: dict) -> str | None:
     return "requires daniel-pi5, so its rollout stays unfinished while the Pi is off"
 
 
+# Sources that load or send nothing on another host.
+_OWN_PAGE_SOURCES = frozenset({"'self'", "'none'", "'unsafe-inline'", "data:", "blob:"})
+
+
+def _artifacts_edge(role: str, tpl: str, doc: dict):
+    if role == "artifacts" and doc.get("kind") in ("IngressRoute", "Middleware"):
+        yield doc["metadata"]["name"], doc
+
+
+def _own_host_policy_offence(role: str, doc: dict) -> str | None:
+    spec = doc["spec"]
+    if doc["kind"] == "IngressRoute":
+        for route in spec["routes"]:
+            if {"name": "csp-artifacts"} not in route.get("middlewares", []):
+                return f"the route {route['match']} does not carry csp-artifacts"
+        return None
+    policy = spec["headers"]["customResponseHeaders"].get("Content-Security-Policy", "")
+    directives = {p.split()[0]: p.split()[1:] for p in policy.split(";") if p.split()}
+    missing = {"default-src", "form-action"} - directives.keys()
+    if missing:
+        return f"the policy sets no {', '.join(sorted(missing))}"
+    others = sorted({s for v in directives.values() for s in v} - _OWN_PAGE_SOURCES)
+    return f"the policy admits {', '.join(others)}" if others else None
+
+
+def _csp(policy: str) -> dict:
+    return {
+        "kind": "Middleware",
+        "spec": {
+            "headers": {
+                "customResponseHeaders": {"Content-Security-Policy": policy},
+            }
+        },
+    }
+
+
+def _route(*middlewares: str) -> dict:
+    names = [{"name": m} for m in middlewares]
+    return {
+        "kind": "IngressRoute",
+        "spec": {"routes": [{"match": "Host(`x`)", "middlewares": names}]},
+    }
+
+
 EDGE_PROPERTIES = (
+    Property(
+        name="artifacts-pages-load-and-send-on-their-own-host",
+        reason=(
+            "The reports the artifacts host serves are self-contained, so both of its "
+            "routes send a Content-Security-Policy that keeps each page's requests, forms "
+            "and loads on that host."
+        ),
+        select=_artifacts_edge,
+        offence=_own_host_policy_offence,
+        red=("artifacts", _route("rate-limit", "authelia")),
+        green=("artifacts", _route("rate-limit", "authelia", "csp-artifacts")),
+        more_red=(
+            ("artifacts", _csp("default-src 'self'")),
+            ("artifacts", _csp("form-action 'self'")),
+            (
+                "artifacts",
+                _csp("default-src 'self'; img-src https:; form-action 'self'"),
+            ),
+        ),
+        more_green=(
+            (
+                "artifacts",
+                _csp("default-src 'self' data:; object-src 'none'; form-action 'self'"),
+            ),
+        ),
+        must_find=frozenset({"artifacts", "artifacts-public", "csp-artifacts"}),
+    ),
     Property(
         name="traefik-crds-carry-no-inline-credential",
         reason=(

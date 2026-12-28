@@ -1,10 +1,10 @@
 """The drill's admission policy admits every object the drill writes and refuses each other shape.
 
 The objects are the ones a passing run of the rendered script hands to `kubectl`: the Volume,
-PV and claim from its `apply`, and the probe pod from the `--overrides` of its `run`. Each one
-is evaluated against every validation, for every operation the policy matches on its resource,
-by the CEL evaluator in `tests/_admission_cel.py`. A refused case changes one field of a real
-object and expects exactly one validation to refuse it.
+PV and claim from its `apply`, and the probe pod from the `--overrides` of its `run` with the
+`run` label `kubectl run` adds. Each one is evaluated against every validation, for every
+operation the policy matches on its resource, by the CEL evaluator in `tests/_admission_cel.py`.
+A refused case changes one field of a real object and expects exactly one validation to refuse it.
 
 Run: uv run pytest tests/longhorn/test_longhorn_restore_drill_admission.py
 """
@@ -68,7 +68,8 @@ def drill_objects(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict]:
     name = re.search(r" run (\S+) ", call)
     assert name, call
     overrides = json.loads(call.split("--overrides=", 1)[1])
-    pod = {"kind": "Pod", "metadata": {"name": name.group(1)}, **overrides}
+    metadata = {"name": name.group(1), "labels": {"run": name.group(1)}}
+    pod = {"kind": "Pod", "metadata": metadata, **overrides}
     by_kind = {**applied, "Pod": pod}
     return {resource: by_kind[kind] for resource, (_, kind) in RESOURCES.items()}
 
@@ -102,9 +103,10 @@ def _evaluate(
 
 
 def _pod_forms(pod: dict) -> list[dict]:
-    """The pod as the drill sends it, and as the ServiceAccount admission plugin passes it on."""
+    """The pod as the drill sends it, and as the API server's defaulting passes it on."""
     defaulted = copy.deepcopy(pod)
     defaulted["spec"]["serviceAccountName"] = "default"
+    defaulted["spec"]["securityContext"] = {}
     return [pod, defaulted]
 
 
@@ -144,6 +146,8 @@ NO_BACKUP_LABEL = longhorn_backup_name("label_prefix") + longhorn_backup_name(
     "no_backup_group"
 )
 PRIVILEGED = {"securityContext": {"privileged": True}}
+UNCONFINED = {"type": "Unconfined"}
+APPARMOR_ANNOTATION = "container.apparmor.security.beta.kubernetes.io/postgres"
 
 # (id, resource, operation, edits as (path, value), a fragment of the one refusing message).
 # A path step is a key or a list index; REMOVE deletes the key.
@@ -264,6 +268,70 @@ REFUSED = [
             )
         ],
         "no privileged container",
+    ),
+    (
+        "pod-added-capability",
+        "pods",
+        "CREATE",
+        [
+            (
+                ("spec", "containers", 1, "securityContext"),
+                {"capabilities": {"add": ["SYS_MODULE"]}},
+            )
+        ],
+        "adds no Linux capability",
+    ),
+    (
+        "pod-label",
+        "pods",
+        "CREATE",
+        [(("metadata", "labels", "app"), "some-app")],
+        "no label but run",
+    ),
+    (
+        "pod-seccomp",
+        "pods",
+        "CREATE",
+        [(("spec", "securityContext"), {"seccompProfile": UNCONFINED})],
+        "no Unconfined seccomp or AppArmor",
+    ),
+    (
+        "pod-container-seccomp",
+        "pods",
+        "CREATE",
+        [
+            (
+                ("spec", "containers", 0, "securityContext"),
+                {"seccompProfile": UNCONFINED},
+            )
+        ],
+        "no Unconfined seccomp or AppArmor",
+    ),
+    (
+        "pod-apparmor",
+        "pods",
+        "CREATE",
+        [(("spec", "securityContext"), {"appArmorProfile": UNCONFINED})],
+        "no Unconfined seccomp or AppArmor",
+    ),
+    (
+        "pod-container-apparmor",
+        "pods",
+        "CREATE",
+        [
+            (
+                ("spec", "containers", 1, "securityContext"),
+                {"appArmorProfile": UNCONFINED},
+            )
+        ],
+        "no Unconfined seccomp or AppArmor",
+    ),
+    (
+        "pod-apparmor-annotation",
+        "pods",
+        "CREATE",
+        [(("metadata", "annotations"), {APPARMOR_ANNOTATION: "unconfined"})],
+        "no Unconfined seccomp or AppArmor",
     ),
     (
         "pod-host-network",

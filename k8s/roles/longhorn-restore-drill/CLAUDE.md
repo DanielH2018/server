@@ -52,6 +52,10 @@ down.
 - **A new write in the script needs a matching clause in
   `k8s/roles/longhorn-restore-drill/builder.py:admission_policy`**
   (`tests/longhorn/test_longhorn_restore_drill_admission.py::test_every_write_the_drill_makes_is_admitted`).
+- **The probe pod carries the `run` label alone, adds no capability and sets no `Unconfined`
+  seccomp or AppArmor profile.** The policy refuses any other shape, so give the probe a label
+  or a profile and the policy in the same change
+  (`tests/longhorn/test_longhorn_restore_drill_admission.py::test_a_write_outside_the_drills_shape_is_refused_by_its_one_rule`).
 - **Keep the CEL to `has`, `all`, `in`, `startsWith`, `==`, list `+` and the ternary**, which
   cel-rust and cel-go evaluate alike. `scripts/validate/validate_lib/policy_cel_types.py`
   type-checks each `object` comparison against the PV, PVC and pod schemas, in the commit hook
