@@ -406,7 +406,7 @@ it runs as `claude`. Both print
 ```bash
 setpriv --no-new-privs /opt/google/chrome/chrome --headless --disable-gpu \
   --user-data-dir=/tmp/chrome-check-ubuntu --dump-dom 'data:text/html,<p>sandbox-ok</p>'; echo "exit $?"
-sudo runuser -u claude -- env HOME=/var/lib/claude setpriv --no-new-privs \
+sudo runuser -u claude -- env HOME=/var/lib/claude TMPDIR=/tmp setpriv --no-new-privs \
   /opt/google/chrome/chrome --headless --disable-gpu \
   --user-data-dir=/tmp/chrome-check-claude --dump-dom 'data:text/html,<p>sandbox-ok</p>'; echo "exit $?"
 ```
