@@ -68,6 +68,15 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
 - **flaresolverr admits ingress from prowlarr alone**
   (`k8s/roles/prowlarr/builder.py:flaresolverr_fence`). A pod that must reach prowlarr but not
   flaresolverr, such as `prowlarr-verify`, never joins the fence's allow list.
+- **Prowlarr reaches Sonarr, Radarr, Lidarr, flaresolverr, DNS and the internet, and no other
+  private address**, through the `prowlarr-egress` policy
+  (`tests/k8s/edge/test_app_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).
+  An application, download client or notification on another private address needs a rule in
+  `k8s/roles/prowlarr/builder.py:manifests`. A `.local.` name fails, because Traefik is not on
+  the list.
+- **flaresolverr reaches the internet and DNS, and no private address**, through the
+  `flaresolverr-egress` policy
+  (`tests/k8s/edge/test_app_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
 - **A 429 from `prowlarr:9696/<id>/api` is Prowlarr's own failure backoff, not the site's.**
   Read Prowlarr's log for the failure that started it, such as a `Cloudflare protection
   detected` line. An indexer reaches FlareSolverr only when it carries that proxy's tag, which
