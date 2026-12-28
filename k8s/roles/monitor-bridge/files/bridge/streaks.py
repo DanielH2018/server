@@ -150,6 +150,8 @@ class State:
       domain_registration_probe: The RDAP registration-expiry cache
         (`checks.domain_registration`).
       uptime_robot_probe: The Uptime Robot console cache (`checks.uptime_robot`).
+      long_mute_posted: Whether the line about the present mute has gone out
+        (`checks.notify.check_long_mute`). A restart during a mute posts it a second time.
       etags: `Sources.get_json_cached`'s last `(ETag, body)` per URL.
     """
 
@@ -177,6 +179,7 @@ class State:
     domain_registration_probe: RegistrationCache = field(
         default_factory=lambda: {"ts": None, "ok": False, "expiry": None}
     )
+    long_mute_posted: bool = False
     etags: dict[str, tuple[str, JsonValue]] = field(default_factory=dict)
 
 

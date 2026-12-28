@@ -68,6 +68,7 @@ CONFIRMED: dict[str, str] = {
     "LogShipperDroppingEntries": "Counts more than 3000 entries, and the shipper retries each batch.",
     "LokiDiscardingEntries": "Counts more than 3000 entries.",
     "LokiRulerNotificationsFailing": "Counts two failed sends.",
+    "LongMuteLineRefused": "The bridge posts again every 5 minutes, inside the 15-minute wait.",
     "LonghornBackupHealthFailed": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
     "LonghornRestoreTestFailed": "The drill retries a failed volume, and the check reads twice on its host.",
     "OtelSavingsRollupFailed": "The user unit runs a second time before `unit-verdict` (dotfiles) writes a failure.",
