@@ -1,4 +1,4 @@
-"""artifacts' manifests: the known-services file, the Deployment, its outbound policy, and its entry's Service, routes and Middleware."""
+"""artifacts' manifests: the known-services file, the Deployment, its outbound policy, and its entry's Service and routes."""
 
 import json
 
@@ -18,28 +18,9 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "configmap.yaml": [configmap(ctx)],
         "deployment.yaml": [deployment(ctx)],
-        "ingressroute.yaml": edge.default_ingressroutes(
-            ctx, extra_middlewares=["csp-artifacts"]
-        ),
-        "middleware.yaml": [csp_middleware(ctx)],
+        "ingressroute.yaml": edge.default_ingressroutes(ctx),
         "networkpolicy.yaml": [edge.egress(ctx, "artifacts", internet=False)],
         "service.yaml": [edge.default_service(ctx)],
-    }
-
-
-def csp_middleware(ctx: Context) -> Manifest:
-    return {
-        "apiVersion": "traefik.io/v1alpha1",
-        "kind": "Middleware",
-        # Per-role because Traefik's allowCrossNamespace is off.
-        "metadata": {"name": "csp-artifacts", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            "headers": {
-                "customResponseHeaders": {
-                    "Content-Security-Policy": CONTENT_SECURITY_POLICY
-                }
-            }
-        },
     }
 
 
@@ -75,13 +56,15 @@ def deployment(ctx: Context) -> Manifest:
     node = ctx["artifacts_k8s_node"]
     # Each tree the index lists as a host, by volume name: its host path and its name under
     # /srv/artifacts. An empty agent or triage directory drops its tree.
-    trees = [(f"artifacts-{node}", ctx["artifacts_host_dir"], node)]
-    if ctx["artifacts_agent_dir"]:
-        trees.append(("artifacts-agent", ctx["artifacts_agent_dir"], f"{node}-claude"))
-    if ctx["artifacts_triage_dir"]:
-        trees.append(
-            ("artifacts-triage", ctx["artifacts_triage_dir"], f"{node}-claude-triage")
+    agent_trees = [
+        (volume, path, f"{node}-{label}")
+        for volume, path, label in (
+            ("artifacts-agent", ctx["artifacts_agent_dir"], "claude"),
+            ("artifacts-triage", ctx["artifacts_triage_dir"], "claude-triage"),
         )
+        if path
+    ]
+    trees = [(f"artifacts-{node}", ctx["artifacts_host_dir"], node), *agent_trees]
     trees += [
         (
             f"artifacts-{peer['name']}",
@@ -111,6 +94,15 @@ def deployment(ctx: Context) -> Manifest:
             {
                 "name": "ARTIFACTS_ALLOWED_ORIGINS",
                 "value": ",".join(ctx["artifacts_allowed_origins"]),
+            },
+            {
+                "name": "ARTIFACTS_CONTENT_POLICY",
+                "value": CONTENT_SECURITY_POLICY,
+            },
+            # The operator did not write these pages, so each opens in an origin of its own.
+            {
+                "name": "ARTIFACTS_SANDBOXED_HOSTS",
+                "value": ",".join(host for _, _, host in agent_trees),
             },
             {"name": "ARTIFACTS_SERVICES_FILE", "value": "/config/known_services.json"},
             {
