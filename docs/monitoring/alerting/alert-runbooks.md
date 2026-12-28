@@ -1025,8 +1025,9 @@ A claim is over 85% full. A claim cannot borrow space.
   deleted and the count does not bound the store. Find it with `kubectl get kustomizations -A`
   and resume or repair it.
 - If the sweep runs, lower `zot_k8s_keep_versions` in `k8s/roles/zot/defaults/main.yml`, then let
-  `promote` apply it. zot fills the claim with old image versions, and its hourly garbage
-  collection removes the ones past the count. The images the cluster runs do not count.
+  `promote` apply it. zot fills the claim with old image versions, and its garbage
+  collection, which runs every `zot_k8s_gc_interval` (12h), removes the ones past the count. The
+  images the cluster runs do not count.
 - For any other claim, expand the volume in its role's PVC template, then let `promote` apply it.
 
 ### `PVCInodesFull`
