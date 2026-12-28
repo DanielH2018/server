@@ -1146,7 +1146,8 @@ OTEL stream is gone." The CLI and the SDK report as `claude-code` and the deskto
 `claude-code-desktop`, so that pattern matches both. A query whose `service_name` value starts
 with `claude-code` routes to observability's Loki on its own, with a stderr line saying so. `--loki observability` asks that
 store for any query, and an explicit `--loki homelab` with that selector is refused rather than
-answered empty. `otelq logs` only ever asks the observability store.
+answered empty. `otelq logs` only ever asks the observability store. None of these reach that store as
+the `claude` user (`hosts/components/host-pod-egress`).
 
 ## Why it works this way
 

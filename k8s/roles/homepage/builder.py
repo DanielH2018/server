@@ -181,8 +181,8 @@ def deployment(ctx: Context) -> Manifest:
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
         # Read-only root. docker-entrypoint.sh chowns the /app/config emptyDir to PUID/PGID
-        # and su-execs to them. The app writes its config skeleton and logs/homepage.log
-        # there, and nothing else but /tmp.
+        # and su-execs to them. The app writes its config skeleton there, and nothing else
+        # but /tmp.
         "securityContext": workload.hardened_security_context(
             add=["CHOWN", "SETUID", "SETGID"]
         ),
@@ -191,6 +191,9 @@ def deployment(ctx: Context) -> Manifest:
             # Homepage rejects any Host header not listed: the public host and the .local
             # host over WireGuard. The list holds each twice.
             {"name": "HOMEPAGE_ALLOWED_HOSTS", "value": f"{hosts},{hosts}"},
+            # No logs/homepage.log: /app/config is memory, and the file logger's rotations
+            # would fill it.
+            {"name": "LOG_TARGETS", "value": "stdout"},
         ],
         "volumeMounts": [
             {"name": "homepage-config-live", "mountPath": "/app/config"},
@@ -247,7 +250,11 @@ def deployment(ctx: Context) -> Manifest:
                             "name": "homepage-config",
                             "secret": {"secretName": "homepage-config"},
                         },
-                        {"name": "homepage-config-live", "emptyDir": {}},
+                        # Memory, so the seeded config stays off the node's disk.
+                        {
+                            "name": "homepage-config-live",
+                            "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
+                        },
                         {"name": "homepage-tmp", "emptyDir": {}},
                         {
                             "name": "homepage-icons",

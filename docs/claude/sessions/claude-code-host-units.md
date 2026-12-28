@@ -106,7 +106,9 @@ updates it.
   `CLAUDE_CODE_TMPDIR` in the dotfiles repo's `settings.base.json` names that directory, and
   `hosts/components/claude-code/tmpfiles.d/homelab-claude-tmp-age.conf.j2` creates it with mode
   0700. That file ages the contents of a scratchpad at three days. It ages pytest trees and tool
-  directories under `/tmp` at one day, against Ubuntu's 10 days for the rest of `/tmp`.
+  directories under `/tmp` at one day, against Ubuntu's 10 days for the rest of `/tmp`. It also
+  creates each session user's `/tmp/homelab-landings-<user>` with mode 0700 and a 10 day age
+  (`docs/deploy/landing/landing.md`).
   `systemd-tmpfiles-clean.timer` runs the cleanup daily.
   ENFORCED: `hosts/tests/claude_code/test_claude_tmp_age.py`.
 - ENFORCED: `hosts/lib/tests/host_baselines/test_claude_code_component.py`,
@@ -259,6 +261,13 @@ after each audit run.
   authorization, and any long credential-shaped value
   (`hosts/components/claude-code/files/claude_guardrail_ack.py:mask_line`,
   `hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_hand_edit_to_a_hook_is_posted_with_its_secret_masked`).
+  The run follows no link from the first directory on a path that a non-root user owns or can
+  write, such as a home. A link there is posted as a change that names its target, and the kept
+  copies of the files below it stay
+  (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_link_is_posted_as_a_change_and_never_followed`).
+  A `.config/claude/settings.work.json` that is present in the agent's home is never explained,
+  because the dotfiles do not ship it, so no render is asked about it
+  (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_present_settings_overlay_is_posted_and_an_absent_one_is_not`).
 - **Mode:** `claude_code_guardrail_ack_enabled`. False drops the timer, its units and the
   config from the next package version, and keeps the state under
   `/var/lib/homelab-claude-guardrail-ack`.

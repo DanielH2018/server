@@ -34,6 +34,8 @@ GENERIC_NAMES = (
     "access_token",
     "token",
     "code",
+    "jwt",
+    "authSig",
 )
 
 

@@ -15,7 +15,6 @@ _CONTEXT = {
     "domain": "example.com",
     "k8s_namespace": "homelab",
     "k8s_public_route": True,
-    "k8s_bridge_client_ip": "10.0.0.161",
     "k8s_tls_cert_resolver": "cloudflare",
     "container_item": {"name": "freshrss", "hostname": "freshrss", "port": 8080},
 }
@@ -27,7 +26,7 @@ _CONTEXT = {
         lambda: edge.ingressroutes(
             _CONTEXT, "freshrss", "freshrss", 8080, "homelab", public=True
         ),
-        lambda: [edge.monitoring_route(_CONTEXT, "/api")],
+        lambda: [edge.monitoring_route(_CONTEXT, "/api", ["10.42.0.0/16"])],
     ],
     ids=["ingressroutes", "monitoring_route"],
 )

@@ -68,7 +68,7 @@ reachout_verdict() {
 }
 
 # Duration is CHECK_DURATION_S when set, else $SECONDS (run time since the sourcing script began).
-# Writes via mktemp then one mv; chmod 0644 because the collector reads as uid 65534.
+# Writes via mktemp then one mv; chmod 0644 because the collector reads as an unprivileged uid.
 # A writer that cannot create a file in the directory, such as the agent user, rewrites in place
 # a `$check.prom` it can write, which its host package pre-creates for it.
 write_check_textfile() {

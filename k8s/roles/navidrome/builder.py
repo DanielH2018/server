@@ -14,7 +14,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     """
     files = {
         "deployment.yaml": [deployment(ctx)],
-        "networkpolicy.yaml": [edge.internet_only_egress(ctx, "navidrome")],
+        "networkpolicy.yaml": [edge.egress(ctx, "navidrome")],
         "service.yaml": [edge.default_service(ctx)],
     }
     if int(ctx["navidrome_k8s_replicas"]) > 0:

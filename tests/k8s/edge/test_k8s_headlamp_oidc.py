@@ -29,6 +29,7 @@ OIDC_ARG_NAMES = frozenset(
         "-oidc-idp-issuer-url",
         "-oidc-scopes",
         "-oidc-use-pkce",
+        "-oidc-auto-login",
     }
 )
 

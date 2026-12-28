@@ -10,6 +10,7 @@ from _k8s_render import rendered_docs
 from _property_table import Property
 from lib import yaml_fast
 from lib.json_types import as_object
+from renderer.renderer_lib.digest_job import NOBODY
 from _workload_property_rows import (
     MIN_POD_TEMPLATES,
     POD_TEMPLATES_MUST_FIND,
@@ -199,7 +200,89 @@ def _with_capabilities(*add: str) -> dict:
     return {"securityContext": {"capabilities": {"add": list(add), "drop": ["ALL"]}}}
 
 
+def _sees_host_processes(pod: dict) -> bool:
+    return bool(pod.get("hostPID")) or any(
+        volume["hostPath"]["path"].rstrip("/") in ("", "/proc")
+        for volume in pod.get("volumes") or []
+        if "hostPath" in volume
+    )
+
+
+def _host_view_pods(role: str, tpl: str, doc: dict):
+    for name, pod in pod_specs(role, tpl, doc):
+        if _sees_host_processes(pod):
+            yield name, {"workload": f"{role}/{name}", "pod": pod}
+
+
+def _container_uids(pod: dict) -> list[int | None]:
+    """Each container's uid: its `runAsUser`, else the pod's, else its PUID, else None."""
+    pod_uid = (pod.get("securityContext") or {}).get("runAsUser")
+    uids = []
+    for key in ("initContainers", "containers"):
+        for container in pod.get(key) or []:
+            uid = (container.get("securityContext") or {}).get("runAsUser", pod_uid)
+            if uid is None:
+                env = container.get("env") or []
+                puid = [e["value"] for e in env if e["name"] == "PUID"]
+                uid = int(puid[0]) if puid else None
+            uids.append(uid)
+    return uids
+
+
+@cache
+def _rendered_uids() -> tuple[tuple[str, int], ...]:
+    return tuple(
+        (f"{role}/{name}", uid)
+        for role, tpl, doc in rendered_docs()
+        for name, pod in pod_specs(role, tpl, doc)
+        for uid in _container_uids(pod)
+        if uid is not None
+    )
+
+
+def _shared_uid_offence(role: str, subject: dict) -> str | None:
+    uids = _container_uids(subject["pod"])
+    if None in uids:
+        return "a container states no runAsUser, so its uid is the image's"
+    # The digest Jobs' default, which no rendered manifest carries.
+    taken = {NOBODY["runAsUser"]} | {
+        uid for other, uid in _rendered_uids() if other != subject["workload"]
+    }
+    if shared := sorted(taken.intersection(uids)):
+        return (
+            f"runs as uid {shared}, which another workload runs as too. Give it a uid "
+            "and gid of its own"
+        )
+    return None
+
+
+def _host_view_subject(*uids: int | None) -> dict:
+    contexts = ({} if uid is None else {"runAsUser": uid} for uid in uids)
+    return {
+        "workload": "node-exporter/DaemonSet/node-exporter",
+        "pod": {"hostPID": True, **_containers(*contexts)},
+    }
+
+
 SECURITY_PROPERTIES = (
+    Property(
+        name="host-view-pods-run-as-their-own-uid",
+        reason=(
+            "A pod with `hostPID`, or a hostPath of `/proc` or `/`, has a view of the host's "
+            "processes. It runs under a uid no other rendered workload uses, and not the "
+            "digest Jobs' default. A uid an image declares for itself does not render, so "
+            "the row cannot compare it."
+        ),
+        select=_host_view_pods,
+        offence=_shared_uid_offence,
+        red=("node-exporter", _host_view_subject(NOBODY["runAsUser"])),
+        more_red=(
+            ("node-exporter", _host_view_subject(1000)),
+            ("node-exporter", _host_view_subject(19100, None)),
+        ),
+        green=("node-exporter", _host_view_subject(19100, 19100)),
+        must_find=frozenset({"DaemonSet/node-exporter"}),
+    ),
     Property(
         name="root-can-signal-the-user-it-drops-to",
         reason=(

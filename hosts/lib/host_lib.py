@@ -170,7 +170,7 @@ def write_textfile(
 
     The temp file is `mkstemp`'s, in the same directory, named `.<basename>.<random>`, so it
     never ends in `.prom` and the node-exporter textfile collector skips a half-written file.
-    `mkstemp` creates 0600 and the collector reads as uid 65534, hence the explicit `mode`.
+    `mkstemp` creates 0600 and the collector reads as an unprivileged uid, hence the explicit `mode`.
     A failed write removes the temp file and re-raises.
     """
     directory, name = os.path.split(path)
