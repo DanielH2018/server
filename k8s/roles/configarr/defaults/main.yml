@@ -4,8 +4,8 @@
 configarr_k8s_image: ghcr.io/raydak-labs/configarr:1.44.3@sha256:81d7604f0114a662ab9a5184b76812d22ce421c537abb47b3966f9c2a0f0b96f
 
 # Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-k8s_autodeploy: true
-k8s_autodeploy_reason: "CronJob gated on every revision by a gate Job in configarr-verify, which proves the new image RUNS and fails the revision on a sync that exits non-zero; the gate Job has no ownerReference, so concurrencyPolicy Forbid cannot keep a scheduled run off it, but the reconciler is convergent, so running the same sync twice is harmless"
+k8s_autodeploy: false
+k8s_autodeploy_reason: "a person merges each release, in the weekly image group; the rollout needs no hand step, because it is a CronJob gated on every revision by a gate Job in configarr-verify, which proves the new image RUNS and fails the revision on a sync that exits non-zero; the gate Job has no ownerReference, so concurrencyPolicy Forbid cannot keep a scheduled run off it, but the reconciler is convergent, so running the same sync twice is harmless"
 
 # The gate Job Flux runs in `configarr-verify`, which the renderer copies from the CronJob's
 # jobTemplate (scripts/renderer/renderer_lib/cronjob_gate.py). It performs the reconcile, so it

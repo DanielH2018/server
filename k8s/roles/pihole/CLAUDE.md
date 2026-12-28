@@ -26,9 +26,8 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
 
 ## Notable
 
-- **Blocklist state is declared, not volume-seeded.** `pihole_k8s_adlists` and
-  `pihole_k8s_regex_deny` are the declaration, and `k8s/roles/pihole/builder.py:verify` reconciles
-  them into each FTL. `pihole-FTL.db` moves on every DNS query, so a seeded copy could never
+- **Blocklist state is declared, not volume-seeded.** `pihole_k8s_adlists` is the
+  declaration, and `k8s/roles/pihole/builder.py:verify` reconciles it into each FTL. `pihole-FTL.db` moves on every DNS query, so a seeded copy could never
   pass a quiescent-state verification.
 - **The two Deployments render in separate Kustomizations on purpose.** Instance 1 is
   `deployment.yaml` in `pihole`, and instance 2 is `deployment-2.yaml` in `pihole-deferred`,
@@ -83,8 +82,7 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   `files/pihole_gravity.py` against each FTL's v6 REST API, through the `pihole` and
   `pihole-2-web` Services, with the password from `pihole-env`. So it needs no `pods/exec` and
   no Role. It adds what is absent, sets `enabled` where it differs, reads the result back, and
-  rebuilds gravity on both instances only after a change. FTL validates a regex before storing
-  it, so an invalid pattern in `pihole_k8s_regex_deny` fails the Job rather than sitting unused.
+  rebuilds gravity on both instances only after a change.
   `k8s/roles/netpol-baseline/builder.py:pihole` admits its label, `app: pihole-gravity`, on
   port 80.
 - **The one-at-a-time roll is Kustomization order.** Instance 1 renders in
@@ -148,4 +146,4 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
 
 ## Editing
 
-Adlists/regex: `k8s/roles/pihole/defaults/main.yml`.
+Adlists: `k8s/roles/pihole/defaults/main.yml`.
