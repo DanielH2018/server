@@ -67,21 +67,13 @@ def object_problems(rules: dict[str, dict]) -> list[str]:
     for alert in ("AutofixBridgeDown", "AutofixBridgeStale"):
         need(alert, ['job="autofix-bridge"'])
 
-    # cloudflare-ddns: both Deployments, by the names the builder renders.
-    deployments = sorted(
+    # cloudflare-ddns: the Deployment, by the name the builder renders.
+    [updater] = [
         d["metadata"]["name"]
-        for template in ("deployment-direct.yaml", "deployment-proxied.yaml")
-        for d in rendered("cloudflare-ddns", template)
+        for d in rendered("cloudflare-ddns", "deployment.yaml")
         if d["kind"] == "Deployment"
-    )
-    need("CloudflareDdnsUnavailable", [f'deployment="{name}"' for name in deployments])
-    if not re.search(
-        r'deployment=~"cloudflare-ddns-\(direct\|proxied\)"',
-        expr(rules, "CloudflareDdnsUnavailable"),
-    ):
-        problems.append(
-            "CloudflareDdnsUnavailable: the regex arm names neither Deployment"
-        )
+    ]
+    need("CloudflareDdnsUnavailable", [f'deployment="{updater}"'])
 
     # n8n-export: the CronJob and its age limit.
     [export] = [
@@ -153,8 +145,7 @@ def test_the_rules_name_what_the_roles_and_the_script_render():
 
 LOKI_RULES = K8S_ROLES / "loki-homelab" / "files" / "rules" / "homelab-logs.yaml"
 DDNS_LOG_RULES = {
-    "CloudflareDdnsDirectUpdateSilent": "cloudflare-ddns-direct",
-    "CloudflareDdnsProxiedUpdateSilent": "cloudflare-ddns-proxied",
+    "CloudflareDdnsUpdateSilent": "cloudflare-ddns",
 }
 
 
@@ -184,8 +175,7 @@ def log_rule_problems(rules: dict[str, dict], deployments: set[str]) -> list[str
 def test_the_cloudflare_ddns_log_rules_page_and_name_a_rendered_deployment():
     deployments = {
         d["metadata"]["name"]
-        for template in ("deployment-direct.yaml", "deployment-proxied.yaml")
-        for d in rendered("cloudflare-ddns", template)
+        for d in rendered("cloudflare-ddns", "deployment.yaml")
         if d["kind"] == "Deployment"
     }
     assert deployments == set(DDNS_LOG_RULES.values())
@@ -215,7 +205,7 @@ DDNS_OK_LINES = (
 )
 
 
-def test_the_cloudflare_ddns_failure_rule_matches_favonia_failures_on_both_pods():
+def test_the_cloudflare_ddns_failure_rule_matches_favonia_failures_on_the_updater_pod():
     # fact: k8s/roles/cloudflare-ddns/CLAUDE.md#Notable
     doc: dict = as_object(yaml_fast.safe_load(LOKI_RULES.read_text()), "rules")
     [group] = doc["groups"]
@@ -247,8 +237,8 @@ def test_the_cloudflare_ddns_failure_rule_matches_favonia_failures_on_both_pods(
         ('namespace="longhorn-system"', 'namespace="homelab"', "LonghornSeedFailed"),
         ("for: 3h", "for: 5m", "LonghornSeedFailed"),
         (
-            'deployment="cloudflare-ddns-proxied"',
-            'deployment="cloudflare-ddns-proxy"',
+            'deployment="cloudflare-ddns"',
+            'deployment="cloudflare-dns"',
             "CloudflareDdnsUnavailable",
         ),
     ],
