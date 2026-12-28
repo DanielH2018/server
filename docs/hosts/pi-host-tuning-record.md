@@ -327,7 +327,9 @@ verdict. `CheckFailed` or the check's own alert reports a `down`, and
 ### Log shipping
 
 `homelab-log-forwarder.service`, a second `rsyslogd`, tails `/var/log/pi-health/*.log` and pushes it
-to `loki-homelab`. It ships nothing else. Loki holds `health.log`, so a `down` that has cleared stays
+to `loki-homelab`. Of `/var/log/audit/audit.log` it pushes each ssh sign-in and nothing else. To read
+them, query `{job="audit", machine="daniel-pi0"}`: each line has the account and the address, and no
+key fingerprint. Loki holds `health.log`, so a `down` that has cleared stays
 visible: query `{job="syslog"} |= "status=down"`. `LokiPiLogsSilent` fires when no line arrives in
 3 hours.
 
