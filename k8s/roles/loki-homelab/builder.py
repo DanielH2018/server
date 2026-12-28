@@ -56,7 +56,7 @@ def read_route(ctx: Context) -> Manifest:
     # arrives as its node's cni0 gateway when Traefik's pod is on that node, and as its
     # flannel.1 address when it is on the other, so both lists are needed. The prefix still
     # admits push and delete, because PathPrefix cannot exclude.
-    # DECIDED 2026-08-24: was PathPrefix(`/`) with extra_client_cidrs=['10.42.0.0/16'],
+    # DECIDED 2026-08-24: was PathPrefix(`/`) with the pod range 10.42.0.0/16 admitted,
     # which gave every pod the whole API of a Loki with no login. A NetworkPolicy cannot contain
     # it, because a request through this route carries Traefik's identity, not the sender's.
     return edge.monitoring_route(
