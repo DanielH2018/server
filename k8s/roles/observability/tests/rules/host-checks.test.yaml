@@ -1867,6 +1867,7 @@ tests:
               origin: daniel-box
               severity: warning
               service: daniel-box
+              escalate: "false"
             exp_annotations:
               summary: 'daniel-box: the signed dotfiles tag is over 30 days old.'
               description: >-

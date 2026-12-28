@@ -120,6 +120,7 @@ groups:
     labels:
       severity: warning
       service: daniel-box
+      escalate: 'false'
     annotations:
       summary: 'daniel-box: the signed dotfiles tag is over 30 days old.'
       description: >-

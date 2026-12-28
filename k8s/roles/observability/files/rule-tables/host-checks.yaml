@@ -96,7 +96,8 @@ groups:
             As the user after the `@`, run `journalctl --user -u otel-savings-rollup.service`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#otelsavingsrollupfailed
       # The dotfiles mirror dates the recorded tag whatever its verdict, so an old tag warns apart
-      # from CheckFailed, which means a refused tag or a failed fetch.
+      # from CheckFailed, which means a refused tag or a failed fetch. It stays a warning however
+      # long it fires, because signing is the operator's to schedule.
       - alert: ClaudeDotfilesTagOld
         hosts: [daniel-box]
         expr: >-
@@ -105,6 +106,7 @@ groups:
         labels:
           severity: warning
           service: ${host}
+          escalate: "false"
         annotations:
           summary: '${host}: the signed dotfiles tag is over 30 days old.'
           description: >-

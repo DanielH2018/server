@@ -801,7 +801,7 @@ fills every missed day that Loki still holds, so the alert needs no hand repair 
 
 The newest dotfiles tag the operator signed is over 30 days old. The alert triage and Renovate
 sessions take their deny rules and auto mode settings from that tag, so later changes to them have
-not reached those sessions.
+not reached those sessions. It stays a warning and never pages as a critical.
 
 Only the operator signs. A new tag carries every settings change since the last one, removed deny
 rules included, so read `git diff <last tag> origin/main -- home/.chezmoitemplates` first. On

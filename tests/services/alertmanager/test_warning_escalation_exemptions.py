@@ -38,6 +38,7 @@ HOLDS_BY_DESIGN = {
     "RkhunterScanFailed",
     "ClaudeTriageNotDiagnosing",
     "RenovateAgentLandsNothing",
+    "ClaudeDotfilesTagOld",
 }
 SELECTOR = re.compile(r"ALERTS\{([^}]*)\}")
 
