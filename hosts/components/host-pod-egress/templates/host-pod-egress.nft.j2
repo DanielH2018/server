@@ -1,0 +1,33 @@
+#!/usr/sbin/nft -f
+# Shipped by the host package's host-pod-egress component. It touches only
+# `table inet host_pod_egress`, so loading it changes no ufw, kube-proxy, flannel or portmap rule.
+# In an emergency, `sudo nft delete table inet host_pod_egress` removes it at once.
+#
+# nft applies the file as one transaction and every statement is idempotent, so a reload keeps
+# what the set recorded. `add set` refuses a set whose type changed, so a change to the set's key
+# must `delete set` it first.
+#
+# Both rules match the packet's owning user. A packet with no owning socket matches neither.
+#
+# The first rule records each new connection a user other than uid 0 opens to a pod or Service
+# address, by the address the program asked for (`ct original`): the output hook at filter
+# priority runs after kube-proxy's DNAT.
+#
+# The second refuses the agent user the session telemetry store, which it does not read: Loki on
+# {{ host_pod_egress_loki_port }} and Tempo's query port {{ host_pod_egress_tempo_port }}. It matches after DNAT, so one rule covers every
+# address of a store. loki-homelab's pod listens on the same Loki port, and the agent user reads
+# that store through Traefik.
+{% if host_pod_egress_enabled %}
+
+add table inet host_pod_egress
+add chain inet host_pod_egress output { type filter hook output priority filter; policy accept; }
+flush chain inet host_pod_egress output
+add set inet host_pod_egress seen { type uid . ipv4_addr . inet_proto . inet_service; flags dynamic, timeout; timeout 30d; size 16384; }
+add rule inet host_pod_egress output meta skuid != 0 ct state new meta l4proto { tcp, udp } ct original ip daddr { {{ k3s_pod_cidr }}, {{ k3s_service_cidr }} } update @seen { meta skuid . ct original ip daddr . meta l4proto . ct original proto-dst } counter comment "host-pod-egress record"
+add rule inet host_pod_egress output meta skuid "{{ host_pod_egress_agent_user }}" ct state new ip daddr {{ k3s_pod_cidr }} tcp dport { {{ host_pod_egress_loki_port }}, {{ host_pod_egress_tempo_port }} } counter reject with tcp reset comment "host-pod-egress refuse"
+{% else %}
+# The `add` makes the `delete` succeed whether or not the table exists.
+
+add table inet host_pod_egress
+delete table inet host_pod_egress
+{% endif %}

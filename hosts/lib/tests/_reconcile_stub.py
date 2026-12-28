@@ -155,6 +155,11 @@ def systemctl(state: dict, args: list[str]) -> int:
         if known["load"] != "loaded":
             print(f"Unit {unit} is {known['load']}.", file=sys.stderr)
             return 1
+        service = units.get(f"{unit.removesuffix('.socket')}.service", {})
+        if unit.endswith(".socket") and service.get("active") == "active":
+            known["active"] = "inactive"
+            print(f"{unit}: service already active, refusing.", file=sys.stderr)
+            return 1
         if known.get("limit"):
             print(f"{unit}: start request repeated too quickly", file=sys.stderr)
             return 1

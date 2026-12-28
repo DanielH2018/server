@@ -21,7 +21,7 @@
   and `CheckNotReporting` read. The Renovate check logs `check=<name> status=<up|down>` for
   renovate-running and renovate-lookups, each with its own .prom. A read of GitHub that fails writes
   neither, and four hours without one pages.
-- **Next-run review:** a ruleset or interaction-limit `down` that survives one rerun means the setting moved. Read the status line
+- **Next-run review:** a ruleset-drift or interaction-limit `down` that survives one rerun means the setting moved. Read the status line
   before you change defaults/main.yml: the declaration is reconciled only when the change on
   GitHub was deliberate.
 

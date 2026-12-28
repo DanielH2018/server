@@ -14,12 +14,18 @@
 # `tmp????????` is the name Python's tempfile gives a directory. systemd-tmpfiles-clean.timer runs
 # the cleanup daily, so an entry stays for up to a day past its age.
 #
+# `/tmp/homelab-landings-<user>` holds the logs of that user's detached landings. Its `d` line makes
+# it at boot, private to its user. A path with a line of its own is left out of /tmp's cleanup, so
+# the line carries that rule's 10d age.
+#
 # DECIDED: reads count for a scratchpad under /tmp. Only a session started without
 # CLAUDE_CODE_TMPDIR has one, and a long session there still reads files it wrote days ago.
 #Type Path Mode User Group Age
 d /var/tmp/claude-scratch-{{ claude_code_login_uid }} 0700 {{ sys_user }} {{ sys_user }} 30d
+d /tmp/homelab-landings-{{ sys_user }} 0700 {{ sys_user }} {{ sys_user }} 10d
 {% if claude_code_agent_user_enabled %}
 d /var/tmp/claude-scratch-{{ claude_code_agent_user_uid }} 0700 {{ claude_code_agent_user }} {{ claude_code_agent_user }} 30d
+d /tmp/homelab-landings-{{ claude_code_agent_user }} 0700 {{ claude_code_agent_user }} {{ claude_code_agent_user }} 10d
 {% endif %}
 e /var/tmp/claude-scratch-*/claude-*/*/*/scratchpad - - - bcmBM:3d
 e /tmp/user/*/claude-*/*/*/scratchpad - - - 1d

@@ -1,4 +1,4 @@
-"""docs' manifests: the nginx config, the Deployment, and its entry's Service and routes."""
+"""docs' manifests: the nginx config, the Deployment, its outbound policy, and its entry's Service and routes."""
 
 from renderer.builders import edge, workload
 from renderer.builders.payload import payload
@@ -15,6 +15,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "configmap.yaml": [configmap(ctx)],
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
+        "networkpolicy.yaml": [edge.egress(ctx, "docs", internet=False)],
         "service.yaml": [edge.default_service(ctx)],
     }
 

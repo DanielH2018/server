@@ -55,6 +55,11 @@ See repo-root `CLAUDE.md` for shared conventions.
     ruler stamps a relative `/explore` link and serves no Prometheus API there. Rewriting that
     link to an empty `uri` skips the lookup but draws an empty graph, which reads as "never
     fired".
+- **Karma reaches Alertmanager, Prometheus and DNS, and no other address**, through the
+  `karma-egress` policy
+  (`tests/k8s/edge/test_app_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).
+  A second Alertmanager, or a `history.rewrite` target elsewhere, needs a rule in
+  `k8s/roles/karma/builder.py:outbound`.
 - **Homepage's Karma tile reads `/alerts.json` in-cluster** with the default filters copied
   into each request. The `homepage_widget: true` key on the karma entry admits homepage
   through Karma's fence. Karma proxies silence writes, so that fence also gives homepage a

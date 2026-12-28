@@ -33,6 +33,20 @@ def _slskd_env_pod(**env: str) -> dict:
     return {"spec": {"template": {"spec": {"containers": [container]}}}}
 
 
+def _wg_easy_env(role: str, tpl: str, doc: dict):
+    if doc.get("kind") == "Deployment" and doc["metadata"]["name"] == "wg-easy":
+        env = pod_spec(doc)["containers"][0]["env"]
+        yield "wg-easy", {e["name"]: e.get("value") for e in env}
+
+
+def _version_check_offence(role: str, env: dict) -> str | None:
+    if env.get("DISABLE_VERSION_CHECK") == "true":
+        return None
+    return (
+        "DISABLE_VERSION_CHECK is not 'true', so the admin UI asks GitHub for a release"
+    )
+
+
 def _alloy_config(role: str, tpl: str, doc: dict):
     if role == "loki-homelab" and doc.get("kind") == "ConfigMap":
         data = doc.get("data", {})
@@ -247,7 +261,31 @@ def _dag_processor_offence(role: str, env: dict) -> str | None:
     return f"{', '.join(short)} is under 600s or unset" if short else None
 
 
+def _homepage_env(role: str, tpl: str, doc: dict):
+    if role == "homepage" and doc.get("kind") == "Deployment":
+        (container,) = pod_spec(doc)["containers"]
+        yield "homepage", {e["name"]: e.get("value") for e in container["env"]}
+
+
+def _log_target_offence(role: str, env: dict) -> str | None:
+    target = env.get("LOG_TARGETS")
+    return None if target == "stdout" else f"LOG_TARGETS is {target!r}, not stdout"
+
+
 CONFIG_PROPERTIES = (
+    Property(
+        name="homepage-logs-to-stdout-alone",
+        reason=(
+            "Homepage's /app/config is a 64Mi memory volume. By default the app also writes "
+            "logs/homepage.log there, 10 MiB a file and up to 5 files."
+        ),
+        select=_homepage_env,
+        offence=_log_target_offence,
+        red=("homepage", {}),
+        green=("homepage", {"LOG_TARGETS": "stdout"}),
+        more_red=(("homepage", {"LOG_TARGETS": "both"}),),
+        must_find=frozenset({"homepage"}),
+    ),
     Property(
         name="alloy-emits-the-loki-labels-consumers-select-on",
         reason=(
@@ -365,6 +403,18 @@ CONFIG_PROPERTIES = (
             ("pihole", {"my_settings.conf": "server:\n    infra-host-ttl: 60\n"}),
         ),
         must_find=frozenset({"pihole-dns-config"}),
+    ),
+    Property(
+        name="wg-easy-admin-ui-asks-github-for-no-release",
+        reason=(
+            "wg-easy caches a failed release lookup for an hour, and its admin UI can stay on "
+            "the loading screen while GitHub is unreachable. Renovate tracks the image."
+        ),
+        select=_wg_easy_env,
+        offence=_version_check_offence,
+        red=("wg-easy", {}),
+        green=("wg-easy", {"DISABLE_VERSION_CHECK": "true"}),
+        must_find=frozenset({"wg-easy"}),
     ),
     Property(
         name="slskd-joins-the-distributed-network-only-while-it-shares",

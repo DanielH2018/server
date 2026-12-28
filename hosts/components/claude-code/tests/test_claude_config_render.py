@@ -261,3 +261,10 @@ def test_the_unit_installs_the_interpreter_it_runs_as_root_before_the_sandboxed_
 def test_a_unit_that_runs_a_pin_it_never_installs_is_flagged():
     stripped = re.sub(r"^ExecStartPre=.*\n", "", _unit(), flags=re.M)
     assert _uninstalled_pins(stripped) == {shared_vars()["host_python_version"]}
+
+
+def test_the_publish_step_reads_no_file_from_the_render_users_home():
+    """Root runs it, and the unit's HOME belongs to the render user."""
+    (publish,) = re.findall(r"^ExecStartPost=\+.* publish$", _unit(), re.M)
+    env = publish.split("/usr/lib/homelab/bin/uv")[0].split()
+    assert {"HOME=/root", "PYTHONNOUSERSITE=1", "UV_NO_CONFIG=1"} <= set(env)

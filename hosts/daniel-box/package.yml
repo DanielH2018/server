@@ -88,6 +88,8 @@ components:
   - secret-rotation
   - loki-route-witness
   - apt-github-cli
+  # Google Chrome's apt source, for the browser Claude sessions drive.
+  - apt-google-chrome
   - failure-alert
   - builder
   # Fast-forwards the primary checkout.
@@ -99,6 +101,8 @@ components:
   - wifi-standby
   # Keeps the pod and Service ranges off the physical links, on every k3s node.
   - k3s-overlay-guard
+  # Records host connections to pod and Service addresses (hosts/components/host-pod-egress).
+  - host-pod-egress
   - k3s-apparmor
   - apparmor-who
   - k3s-host-dns
