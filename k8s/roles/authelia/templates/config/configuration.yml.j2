@@ -29,9 +29,6 @@ webauthn:
     user_verification: 'preferred'
 # An rp id must be a registrable suffix of the origin: a credential from auth.local.{{ domain }}
 # is not usable at auth.{{ domain }}, and vice versa.
-identity_validation:
-  reset_password:
-    jwt_secret: {{ authelia_jwt }}
 authentication_backend:
   # The users file renders from SOPS on every deploy, so a reset would not outlive the next one.
   password_reset:

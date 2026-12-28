@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/secrets.py
-generated_at: 2026-12-28 13:13 UTC
-generated_sha: d147b00a2
+generated_at: 2026-12-28 15:13 UTC
+generated_sha: 4a355a9ef
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: d147b00a2
 
 # Secrets
 
-124 secret(s) in the rotation registry (`secrets/secret_rotation.yml`).
+123 secret(s) in the rotation registry (`secrets/secret_rotation.yml`).
 
 !!! note "Names and dates only"
     This page is generated from the plaintext rotation registry. No secret VALUE is read here, and the generator never opens the encrypted store or invokes the decryption tool — a test enforces that.
@@ -41,7 +41,6 @@ needs a human to mint the new value in the app, then `secret.py set` it.
 | `authelia_agent_password` | 2026-10-09 | 2027-09-30 | 276 |
 | `authelia_claude_password` | 2026-09-06 | 2027-08-20 | 235 |
 | `authelia_claude_totp_secret` | 2026-09-06 | 2027-08-29 | 244 |
-| `authelia_jwt` | 2026-08-30 | 2027-08-03 | 218 |
 | `authelia_oidc_hmac_secret` | 2026-06-11 | 2027-06-07 | 161 |
 | `authelia_oidc_rsa_key_content` | 2026-06-11 | 2027-05-26 | 149 |
 | `authelia_password` | 2026-08-30 | 2027-08-12 | 227 |
