@@ -20,7 +20,7 @@ _NAME_RE = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
 def k8s_name_valid(name: str) -> bool:
     """RFC-1123-ish guard for pod/namespace names used in API paths.
 
-    Same job as safe_reads.container_ref_valid: a name is interpolated into a URL
+    Same job as safe_reads.entity_id_valid: a name is interpolated into a URL
     path, so anything that could add path segments or query strings is rejected.
     """
     return bool(name) and bool(_NAME_RE.match(name))

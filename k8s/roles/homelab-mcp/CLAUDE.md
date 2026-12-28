@@ -1,6 +1,6 @@
 # homelab-mcp — the read-only MCP server backing Claude's cluster tools
 
-Serves the 20 `@mcp.tool()` functions in `files/app.py`, all read-only.
+Serves the 16 `@mcp.tool()` functions in `files/app.py`, all read-only.
 `k8s/roles/homelab-mcp/docs/homelab-mcp-deploy-path.md`, *The tool groups*, names them. See repo-root
 `CLAUDE.md` for shared conventions.
 

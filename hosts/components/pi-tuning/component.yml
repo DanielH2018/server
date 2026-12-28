@@ -33,6 +33,8 @@
 #   Ubuntu's archive. dpkg configures log2ram before this package's postinst starts reconcile, so
 #   the four lines below edit the conffile log2ram already installed. log2ram mounts at the next
 #   boot.
+# - No dotfiles. The Pi keeps the ones it holds; a rebuilt Pi gets Ubuntu's own ~/.bashrc and
+#   no ~/.gitconfig.
 # - The debloat purge (Open vSwitch, snapd, fwupd, appstream) and rsyslog's and wpa_supplicant's
 #   mask are one-time state. They persist on the live Pi, and step 4 of hosts/bootstrap-host.sh
 #   carries them for a rebuild. Step 4 also removes rsyslog's text logs, and step 7 removes the
@@ -55,9 +57,6 @@ enable:
   homelab-log2ram-hold.timer: timers.target
   homelab-kernel-upgrade.timer: timers.target
 files:
-  # The SOPS export. The Pi's other dotfiles stay as it holds them; a rebuilt Pi gets Ubuntu's
-  # own ~/.bashrc and no ~/.gitconfig.
-  - {src: templates/homelab-profile.sh, dst: /etc/profile.d/homelab.sh}
   # The script sits at /usr/lib/homelab/log2ram because the log2ram package owns /usr/bin/log2ram,
   # and dpkg refuses a package that ships an owned path. An upgrade of log2ram does not touch this
   # copy, so a new upstream version needs a new vendored file and a re-diff. The copy writes every

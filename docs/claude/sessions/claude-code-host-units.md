@@ -287,7 +287,9 @@ after each audit run.
 
 ## Autonomous-role contract (`claude-dotfiles-mirror`, the verified dotfiles tag for T2)
 
-`homelab-claude-dotfiles-mirror.timer`, the root half of the T2 config source, runs `hosts/components/claude-code/files/claude_dotfiles_mirror.py` as root on both hosts.
+`homelab-claude-dotfiles-mirror.timer`, the root half of the T2 config source, runs `hosts/components/claude-code/files/claude_dotfiles_mirror.py` as root on daniel-box.
+Only daniel-box runs the config render that reads the record, so `hosts/daniel-server/vars.yml` turns
+it off on daniel-server.
 
 - **Scope:** a bare mirror of the dotfiles repo under `/var/lib/homelab-claude-dotfiles-mirror`,
   which only root writes. Each run fetches, takes the newest tag, and records its name and

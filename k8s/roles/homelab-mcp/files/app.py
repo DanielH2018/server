@@ -3,9 +3,9 @@
 Streamable-HTTP MCP server. Every tool is a read; there is no code path that
 starts/stops/execs a container, writes a file, or reads a secret. The Traefik
 router already gates requests on a bearer token, but we re-check it here too so
-a peer on the shared docker network can't reach the tools by skipping Traefik.
+a peer that reaches the pod without going through Traefik can't call the tools.
 
-The decisions that matter (container-field whitelist, file jail, token check)
+The decisions that matter (file jail, log redaction, token check)
 live in safe_reads.py and are unit-tested offline; this file is the wiring.
 
 Usage:
@@ -21,8 +21,8 @@ Environment:
     PORT                TCP port to listen on (default 8000)
     MCP_PUBLIC_HOST     external hostname Traefik forwards, allowlisted for the MCP transport
     HOMELAB_HA_TOKEN    Home Assistant token for the HA tools
-    HA_URL, PROMETHEUS_URL, LOKI_URL, CLAUDE_LOKI_URL, KUBE_API_URL,
-    DOCKER_PROXY_URL    base URLs of the services the read tools query
+    HA_URL, PROMETHEUS_URL, LOKI_URL, CLAUDE_LOKI_URL, KUBE_API_URL
+                        base URLs of the services the read tools query
     HOMELAB_FILE_ROOT   directory the file-read tool is jailed to (default /srv/homelab-src)
     CERT_EXPIRY_DOMAINS, CERT_EXPIRY_PORTS   zone suffixes and ports the cert_expiry tool may dial
 """
@@ -72,9 +72,6 @@ CLAUDE_LOKI = os.environ.get("CLAUDE_LOKI_URL", "")
 # In-cluster API access with the pod's own read-only ServiceAccount (rbac.yaml).
 KUBE_API = os.environ.get("KUBE_API_URL", "https://kubernetes.default.svc")
 _SA_DIR = Path("/var/run/secrets/kubernetes.io/serviceaccount")
-# Empty: the cluster is deliberately barred from the Docker socket, so the container tools
-# are dark. Set the URL to re-light them on a host that can reach a docker-proxy.
-DOCKER_PROXY = os.environ.get("DOCKER_PROXY_URL", "")
 HA = os.environ.get("HA_URL", "http://home-assistant:8123")
 FILE_ROOT = Path(os.environ.get("HOMELAB_FILE_ROOT", "/srv/homelab-src"))
 FILE_MAX_BYTES = 256 * 1024
@@ -103,19 +100,6 @@ def _get_json(
     r = _client.get(url, params=params, headers=headers)
     r.raise_for_status()
     return r.json()
-
-
-def _get_json_list(
-    url: str, params: dict | None = None, headers: dict | None = None
-) -> list[dict]:
-    """The same read for an endpoint that answers a JSON array rather than an object."""
-    r = _client.get(url, params=params, headers=headers)
-    r.raise_for_status()
-    return r.json()
-
-
-def _docker_base() -> str:
-    return safe_reads.docker_base_or_raise(DOCKER_PROXY)
 
 
 _kube_client: httpx.Client | None = None
@@ -191,10 +175,7 @@ def scrape_targets() -> list[dict]:
 
 @mcp.tool()
 def list_pods(namespace: str = "") -> list[dict]:
-    """All cluster pods (or one namespace): phase, ready, restarts, node.
-
-    The cluster-API successor to list_containers (the Docker plane is retiring).
-    """
+    """All cluster pods (or one namespace): phase, ready, restarts, node."""
     if namespace:
         if not k8s_reads.k8s_name_valid(namespace):
             raise ToolRefused("invalid namespace")
@@ -221,7 +202,7 @@ def list_nodes() -> list[dict]:
 
 @mcp.tool()
 def pod_logs(name: str, namespace: str = "homelab", tail: int = 100) -> str:
-    """Last `tail` lines of a pod's logs (bounded; cluster-API successor to container_logs)."""
+    """Last `tail` lines of a pod's logs (bounded)."""
     if not k8s_reads.k8s_name_valid(name):
         raise ToolRefused("invalid pod name")
     if not k8s_reads.k8s_name_valid(namespace):
@@ -232,68 +213,6 @@ def pod_logs(name: str, namespace: str = "homelab", tail: int = 100) -> str:
             params={"tailLines": str(tail), "limitBytes": str(256 * 1024)},
         ).text
     )
-
-
-@mcp.tool()
-def list_containers() -> list[dict]:
-    """All containers with state/status/image (no secrets)."""
-    items = _get_json_list(f"{_docker_base()}/containers/json", {"all": "1"})
-    return safe_reads.summarize_container_list(items)
-
-
-@mcp.tool()
-def container_status(name: str) -> dict:
-    """Status/health/uptime for one container (no Env, no secrets)."""
-    if not safe_reads.container_ref_valid(name):
-        raise ToolRefused("invalid container name")
-    return safe_reads.strip_container_fields(
-        _get_json(f"{_docker_base()}/containers/{name}/json")
-    )
-
-
-@mcp.tool()
-def service_health(name: str) -> dict:
-    """Whether a container is running and, if it has a healthcheck, healthy."""
-    if not safe_reads.container_ref_valid(name):
-        raise ToolRefused("invalid container name")
-    data = safe_reads.strip_container_fields(
-        _get_json(f"{_docker_base()}/containers/{name}/json")
-    )
-    return {
-        "name": data["name"],
-        "running": data["running"],
-        "health": data["health"],
-        "status": data["status"],
-    }
-
-
-def _demux_docker_logs(raw: bytes) -> str:
-    """Docker's log stream frames each chunk with an 8-byte header when the container has no TTY.
-
-    Strip the headers; fall back to raw decode if the stream isn't framed (TTY containers).
-    """
-    out, i = [], 0
-    while i + 8 <= len(raw):
-        size = int.from_bytes(raw[i + 4 : i + 8], "big")
-        i += 8
-        out.append(raw[i : i + size])
-        i += size
-    if not out:
-        return raw.decode("utf-8", "replace")
-    return b"".join(out).decode("utf-8", "replace")
-
-
-@mcp.tool()
-def container_logs(name: str, tail: int = 100) -> str:
-    """Last `tail` lines of a container's logs (bounded)."""
-    if not safe_reads.container_ref_valid(name):
-        raise ToolRefused("invalid container name")
-    r = _client.get(
-        f"{_docker_base()}/containers/{name}/logs",
-        params={"stdout": "1", "stderr": "1", "tail": str(tail)},
-    )
-    r.raise_for_status()
-    return safe_reads.redact_log_secrets(_demux_docker_logs(r.content))
 
 
 @mcp.tool()
