@@ -760,11 +760,12 @@ Steps:
       the entry still exists**. If the disk survived, never delete the entry;
     - after the join, it checks the node's `podCIDR` and Longhorn's own status for the disk.
 
-   Once daniel-server is back, Longhorn rebuilds its replicas from daniel-box. Resume any tag
-   you suspended, by *Before you clear `DEPLOY_HOLD` or resume a suspended tag* below.
+    Once daniel-server is back, Longhorn rebuilds its replicas from daniel-box. Resume any tag
+    you suspended, by *Before you clear `DEPLOY_HOLD` or resume a suspended tag* below.
+
 6. Once daniel-server is Ready, move the rescheduled pods back. They stay on daniel-box until
-   something restarts them, and daniel-box runs short of memory meanwhile. The steps are in
-   [the `K8sNodesUnbalanced` runbook](../monitoring/alerting/alert-runbooks.md#k8snodesunbalanced).
+    something restarts them, and daniel-box runs short of memory meanwhile. The steps are in
+    [the `K8sNodesUnbalanced` runbook](../monitoring/alerting/alert-runbooks.md#k8snodesunbalanced).
 
 ### Scenario: daniel-pi0 must be rebuilt from a blank SD card
 

@@ -192,145 +192,155 @@ the per-volume map and each exclusion's rationale:
       --for=jsonpath='{.status.available}'=true --timeout=600s
     ```
 
-   **The poll interval is `0`** — polling is
-   OFF (`k3s_longhorn_backupstore_poll_interval` is 0, because even a 1h interval exhausted
-   B2's Class-B cap), so the sync does not happen on its
-   own: force it in the Longhorn UI with Backup → Sync.
+    **The poll interval is `0`** — polling is
+    OFF (`k3s_longhorn_backupstore_poll_interval` is 0, because even a 1h interval exhausted
+    B2's Class-B cap), so the sync does not happen on its
+    own: force it in the Longhorn UI with Backup → Sync.
 
-   Mind the B2 transaction caps: a full-restore day is exactly when the cap can bite
-   again, and the storm ratchet is documented in
-   [`b2-transaction-cap-monitoring-gaps.md`](../archive/b2-transaction-cap-monitoring-gaps.md).
+    Mind the B2 transaction caps: a full-restore day is exactly when the cap can bite
+    again, and the storm ratchet is documented in
+    [`b2-transaction-cap-monitoring-gaps.md`](../archive/b2-transaction-cap-monitoring-gaps.md).
 
-   **A cap denial does NOT surface as a 403 here.** B2 has a daily cap on download bandwidth and one
-   on Class B transactions, and either one refuses every read. The denied metadata read arrives as
-   `cannot find backupstore/volumes/…/volume.cfg in backupstore` — which reads exactly like the backup is
-   missing, that is, like data loss, at the worst possible moment. That is what the first
-   drill hit (below). If you see it, check the caps in the B2 console **before**
-   concluding anything about the backup: stop, blank the target (a
-   `k3s_longhorn_backup_armed: false` PR, or the BackupTarget break-glass in
-   `docs/recovery/break-glass.md` when the PR cannot reach the cluster), and resume after the 00:00 UTC
-   reset.
+    **A cap denial does NOT surface as a 403 here.** B2 has a daily cap on download bandwidth and one
+    on Class B transactions, and either one refuses every read. The denied metadata read arrives as
+    `cannot find backupstore/volumes/…/volume.cfg in backupstore` — which reads exactly like the backup is
+    missing, that is, like data loss, at the worst possible moment. That is what the first
+    drill hit (below). If you see it, check the caps in the B2 console **before**
+    concluding anything about the backup: stop, blank the target (a
+    `k3s_longhorn_backup_armed: false` PR, or the BackupTarget break-glass in
+    `docs/recovery/break-glass.md` when the PR cannot reach the cluster), and resume after the 00:00 UTC
+    reset.
+
 4. **Restore volumes BEFORE the root exists** — the root Kustomization would provision fresh
-   empty PVCs under the same names. Before the first restore, run the gates: both targets
-   armed and available, a `BackupVolume` on each (the sync happened), and no backed-up PVC
-   name already bound to an empty volume. They run as one script, in order, and the exit code
-   names the first gate that refused (the shape `docs/recovery/upgrades/k3s-upgrade.md` set):
+    empty PVCs under the same names. Before the first restore, run the gates: both targets
+    armed and available, a `BackupVolume` on each (the sync happened), and no backed-up PVC
+    name already bound to an empty volume. They run as one script, in order, and the exit code
+    names the first gate that refused (the shape `docs/recovery/upgrades/k3s-upgrade.md` set):
 
-   ```bash
-   sudo .venv/bin/python -B scripts/deploy_tools/runbook_gates.py longhorn-dr
-   ```
+    ```bash
+    sudo .venv/bin/python -B scripts/deploy_tools/runbook_gates.py longhorn-dr
+    ```
 
-   Exit 0 means all three passed; exit 1–3 is the gate that failed, and the script prints
-   what it found. Exit 3 on a cluster that already carries the volumes is the right answer:
-   this runbook is for a cluster that has lost them. The B2 cap is not something the script
-   can see — a cap denial reads as step 3's `volume.cfg` message, and the gates stop on the
-   sync rather than on the cap.
+    Exit 0 means all three passed; exit 1–3 is the gate that failed, and the script prints
+    what it found. Exit 3 on a cluster that already carries the volumes is the right answer:
+    this runbook is for a cluster that has lost them. The B2 cap is not something the script
+    can see — a cap denial reads as step 3's `volume.cfg` message, and the gates stop on the
+    sync rather than on the cap.
 
-   Restore from the target that holds each volume (the
-   tier table above); in the Longhorn UI the backups are listed per target, so the R2
-   volumes do not appear under `default`. A volume that moved from B2 to R2 can leave an
-   empty BackupVolume of the same name on `default`, as `vaultwarden-data` did. An empty
-   BackupVolume there is not data loss: restore that volume from `r2`. In the UI (or per-backup `Volume` CRs with
-   `spec.fromBackup`): restore each backed-up volume under its original PV name, then use
-   Longhorn's **Create PV/PVC** with the original namespace/PVC names
-   (`homelab/<pvc-name>` — the names in `longhorn-backup-tiering.md`'s table).
+    Restore from the target that holds each volume (the
+    tier table above); in the Longhorn UI the backups are listed per target, so the R2
+    volumes do not appear under `default`. A volume that moved from B2 to R2 can leave an
+    empty BackupVolume of the same name on `default`, as `vaultwarden-data` did. An empty
+    BackupVolume there is not data loss: restore that volume from `r2`. In the UI (or per-backup `Volume` CRs with
+    `spec.fromBackup`): restore each backed-up volume under its original PV name, then use
+    Longhorn's **Create PV/PVC** with the original namespace/PVC names
+    (`homelab/<pvc-name>` — the names in `longhorn-backup-tiering.md`'s table).
 
-   **Restore each B2 volume with one replica, in the order below.** B2's daily download cap bounds
-   this step, and the account cannot raise it. Longhorn downloads the backup once for each replica
-   (`RestoreBackup` in longhorn-engine's `pkg/sync/backup.go`), so the default of two replicas
-   spends the cap twice. One replica of every B2 volume downloads about 4 to 5 GB. On 2026-12-26 a
-   day that downloaded 1.31 GB passed, and on 2026-12-27 a day that downloaded 1.78 GB met the cap.
-   Plan on four days or more:
+    **Restore each B2 volume with one replica, in the order below.** B2's daily download cap bounds
+    this step, and the account cannot raise it. Longhorn downloads the backup once for each replica
+    (`RestoreBackup` in longhorn-engine's `pkg/sync/backup.go`), so the default of two replicas
+    spends the cap twice. One replica of every B2 volume downloads about 4 to 5 GB. On 2026-12-26 a
+    day that downloaded 1.31 GB passed, and on 2026-12-27 a day that downloaded 1.78 GB met the cap.
+    Plan on four days or more:
 
-   1. Restore every R2 volume first. R2 has no download cap.
-   1. Create their PVs and claims, and read both classes back (below). Then start the core apps
-      by step 8 of
-      [Bootstrapping Flux on a rebuilt cluster](../deploy/flux-deploy-plane.md#bootstrapping-flux-on-a-rebuilt-cluster).
-      Passwords, DNS, sign-in and Home Assistant then work while the B2 restores run.
-   1. Over the first B2 day or two, restore the small volumes: every weekly volume except the three
-       below.
-   1. Then restore `navidrome-data`, `karakeep-data` and `jellyfin-config`, one a day. Each of the
-       last two needs most of a day's cap.
+    1. Restore every R2 volume first. R2 has no download cap.
+    1. Create their PVs and claims, and read both classes back (below). Then start the core apps
+       by step 8 of
+       [Bootstrapping Flux on a rebuilt cluster](../deploy/flux-deploy-plane.md#bootstrapping-flux-on-a-rebuilt-cluster).
+       Passwords, DNS, sign-in and Home Assistant then work while the B2 restores run.
+    1. Over the first B2 day or two, restore the small volumes: every weekly volume except the three
+        below.
+    1. Then restore `navidrome-data`, `karakeep-data` and `jellyfin-config`, one a day. Each of the
+        last two needs most of a day's cap.
 
-   **Create each volume's PV and claim right after its restore.** `longhorn-reconcile` sorts a
-   volume by its claim. A volume that has none at 03:30 UTC is backed up with the daily group.
+    **Create each volume's PV and claim right after its restore.** `longhorn-reconcile` sorts a
+    volume by its claim. A volume that has none at 03:30 UTC is backed up with the daily group.
 
-   Nobody has run a full restore, so the total is an estimate from the stored block sizes.
+    Nobody has run a full restore, so the total is an estimate from the stored block sizes.
 
-   **Type `longhorn` into the StorageClassName field of the dialog.** Every claim on a backup
-   tier renders `longhorn`, and
-   `tests/longhorn/test_every_longhorn_pvc_has_a_tier.py::test_every_backed_up_claim_is_on_longhorn_or_mid_cutover`
-   fails a render that breaks this. The one exception is a claim whose role was suspended
-   mid-cutover. For that claim, use the `storage_class` of its `k8s_claims` entry in the
-   role's `defaults/main.yml`. Longhorn fills a blank field with the class the backup
-   recorded from its source claim. When it cannot find that record, it falls back to its
-   `default-longhorn-static-storage-class` Setting, which is `longhorn-static`. A claim's
-   class is immutable, so a claim created as `longhorn-static` makes Flux's apply of the
-   rendered claim fail at step 5, and its Kustomization stays unready. Longhorn copies the
-   PV's class onto the claim, so the one field sets both.
+    **Type `longhorn` into the StorageClassName field of the dialog.** Every claim on a backup
+    tier renders `longhorn`, and
+    `tests/longhorn/test_every_longhorn_pvc_has_a_tier.py::test_every_backed_up_claim_is_on_longhorn_or_mid_cutover`
+    fails a render that breaks this. The one exception is a claim whose role was suspended
+    mid-cutover. For that claim, use the `storage_class` of its `k8s_claims` entry in the
+    role's `defaults/main.yml`. Longhorn fills a blank field with the class the backup
+    recorded from its source claim. When it cannot find that record, it falls back to its
+    `default-longhorn-static-storage-class` Setting, which is `longhorn-static`. A claim's
+    class is immutable, so a claim created as `longhorn-static` makes Flux's apply of the
+    rendered claim fail at step 5, and its Kustomization stays unready. Longhorn copies the
+    PV's class onto the claim, so the one field sets both.
 
-   Before step 5, read back both classes for each restored claim:
+    Before step 5, read back both classes for each restored claim:
 
-   ```bash
-   sudo k3s kubectl -n homelab get pvc <pvc-name> \
-     -o jsonpath='{.spec.storageClassName} {.spec.volumeName}{"\n"}'
-   sudo k3s kubectl get pv <pv-name> \
-     -o jsonpath='{.spec.storageClassName} {.spec.persistentVolumeReclaimPolicy}{"\n"}'
-   ```
+    ```bash
+    sudo k3s kubectl -n homelab get pvc <pvc-name> \
+      -o jsonpath='{.spec.storageClassName} {.spec.volumeName}{"\n"}'
+    sudo k3s kubectl get pv <pv-name> \
+      -o jsonpath='{.spec.storageClassName} {.spec.persistentVolumeReclaimPolicy}{"\n"}'
+    ```
 
-   Both classes must be the claim's rendered class. If either reads `longhorn-static`,
-   replace the pair before you apply the root:
+    Both classes must be the claim's rendered class. If either reads `longhorn-static`,
+    replace the pair before you apply the root:
 
-   1. Confirm the PV's reclaim policy reads `Retain`. Longhorn's Create PV writes `Retain`,
-       but a PV with `Delete` takes the restored volume with it when its claim goes. If it
-       reads `Delete`, patch it first:
+    1. Confirm the PV's reclaim policy reads `Retain`. Longhorn's Create PV writes `Retain`,
+        but a PV with `Delete` takes the restored volume with it when its claim goes. If it
+        reads `Delete`, patch it first:
 
-       ```bash
-       sudo k3s kubectl patch pv <pv-name> -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
-       ```
+        ```bash
+        sudo k3s kubectl patch pv <pv-name> -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+        ```
 
-   1. Delete the claim, then the PV. The restored Longhorn volume stays, detached:
+    1. Delete the claim, then the PV. The restored Longhorn volume stays, detached:
 
-       ```bash
-       sudo k3s kubectl -n homelab delete pvc <pvc-name>
-       sudo k3s kubectl delete pv <pv-name>
-       ```
+        ```bash
+        sudo k3s kubectl -n homelab delete pvc <pvc-name>
+        sudo k3s kubectl delete pv <pv-name>
+        ```
 
-   1. Run **Create PV/PVC** on the volume again, and this time type the class into the
-       StorageClassName field. A blank field gives `longhorn-static` a second time.
-   1. Read both classes back again.
+    1. Run **Create PV/PVC** on the volume again, and this time type the class into the
+        StorageClassName field. A blank field gives `longhorn-static` a second time.
+    1. Read both classes back again.
 
-   A restore by `Volume` CR can skip the dialog entirely: create the PV and the claim from
-   the manifests in *Replacing a claim's data* below, with the rendered class in both.
+    A restore by `Volume` CR can skip the dialog entirely: create the PV and the claim from
+    the manifests in *Replacing a claim's data* below, with the rendered class in both.
 
-   If you restored etcd first (`k3s-etcd-restore.md`, for lost cluster objects), the snapshot
-   already carries the PV and PVC objects with their volume bindings. It also carries
-   Longhorn's own CRs, and that changes what two gates read:
+    If you restored etcd first (`k3s-etcd-restore.md`, for lost cluster objects), the snapshot
+    already carries the PV and PVC objects with their volume bindings. It also carries
+    Longhorn's own CRs, and that changes three things:
 
-   - **Gate 3 refuses on every original volume.** Each PVC comes back bound to its original
-     Longhorn `Volume` CR, which has no `fromBackup`. The script reports such a volume as
-     `bound to its original volume`, not as `provisioned empty`. A volume that is `healthy` or
-     `degraded` kept a replica and needs no restore. **A `faulted` one has not necessarily lost
-     its data.** While daniel-server is off or has not rejoined, every volume whose surviving
-     copy is there reads `faulted`. Delete a faulted volume only when daniel-server is up and
-     holds no usable copy of it, by *Does daniel-server hold a usable copy?* below. Then
-     delete it in the Longhorn UI, and restore the backup under the same name so the snapshot's
-     PV binds to it.
-   - **Gate 2 can pass without a sync.** The snapshot's `BackupVolume` CRs satisfy it, and
-     they list the backups that existed when the snapshot was taken. Force Backup → Sync
-     anyway, so a backup pruned since then is not offered for a restore.
+    - **Gate 3 refuses on every original volume.** Each PVC comes back bound to its original
+      Longhorn `Volume` CR, which has no `fromBackup`. The script reports such a volume as
+      `bound to its original volume`, not as `provisioned empty`. A volume that is `healthy` or
+      `degraded` kept a replica and needs no restore. **A `faulted` one has not necessarily lost
+      its data.** While daniel-server is off or has not rejoined, every volume whose surviving
+      copy is there reads `faulted`. Delete a faulted volume only when daniel-server is up and
+      holds no usable copy of it, by *Does daniel-server hold a usable copy?* below. Then
+      delete it in the Longhorn UI, and restore the backup under the same name so the snapshot's
+      PV binds to it.
+    - **Gate 2 can pass without a sync.** The snapshot's `BackupVolume` CRs satisfy it, and
+      they list the backups that existed when the snapshot was taken. Force Backup → Sync
+      anyway, so a backup pruned since then is not offered for a restore.
 
-   Use **Create PV/PVC** only for a volume whose objects the snapshot lacks. No drill has run
-   this etcd-first order; the steps above are inferred from what the snapshot holds.
+    - **Longhorn refuses the new disks.** The snapshot also records each host's old disk ID, so a
+      replaced disk takes no replica and no restore can start. After you delete the faulted
+      volumes, and before the first restore, give each host its new disk by step 6 of
+      [daniel-box is dead, daniel-server survives](break-glass.md#scenario-daniel-box-is-dead-daniel-server-survives).
+      For daniel-server, put its name in place of `daniel-box`, and only when its disk was
+      replaced too: a disk that survived holds the only copies.
+
+    Use **Create PV/PVC** only for a volume whose objects the snapshot lacks. No drill has run
+    this etcd-first order; the steps above are inferred from what the snapshot holds.
+
 5. **Apply the root**: first copy the vault folder on each Obsidian device, because the root
-   starts LiveSync. Then return to step 9 of [Bootstrapping Flux on a rebuilt cluster](../deploy/flux-deploy-plane.md#bootstrapping-flux-on-a-rebuilt-cluster). The root
-   applies every Kustomization at `prod`. Workloads bind the existing PVCs; no-backup volumes
-   provision empty and rebuild per the list above. Once a restored B2 volume is attached to its
-   running app, set its replica count to 2 in the Longhorn UI (*Update Replicas Count*).
-   Longhorn copies the second replica over the LAN.
+    starts LiveSync. Then return to step 9 of [Bootstrapping Flux on a rebuilt cluster](../deploy/flux-deploy-plane.md#bootstrapping-flux-on-a-rebuilt-cluster). The root
+    applies every Kustomization at `prod`. Workloads bind the existing PVCs; no-backup volumes
+    provision empty and rebuild per the list above. Once a restored B2 volume is attached to its
+    running app, set its replica count to 2 in the Longhorn UI (*Update Replicas Count*).
+    Longhorn copies the second replica over the LAN.
+
 6. **Verify**: `uv run python scripts/diagnostics/probe.py targets` and `health <svc>` for the
-   restored tier; `probe.py ha verify-automations` for HA; `probe.py monitors` stops listing
-   firing alerts as services come up. Then work through *After the restore, by hand*.
+    restored tier; `probe.py ha verify-automations` for HA; `probe.py monitors` stops listing
+    firing alerts as services come up. Then work through *After the restore, by hand*.
 
 ## After the restore, by hand
 

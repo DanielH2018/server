@@ -70,9 +70,9 @@ Serves the 16 `@mcp.tool()` functions in `files/app.py`, all read-only.
 
 - **Pinned to `k8s_primary_node` (daniel-box), not preferred.** `read_file` and `list_files`
   serve the node's checkout of `k8s/`, `estate/` and `tests/` through read-only hostPath
-  mounts under `/srv/homelab-src` (`homelab_mcp_source_dirs`). Only daniel-box's package ships
-  `checkout-sync`, so only its checkout stays at origin/master. A cordoned or down daniel-box
-  leaves the pod Pending rather than serving a stale tree
+  mounts under `/srv/homelab-src` (`homelab_mcp_source_dirs`). daniel-box's
+  `checkout-sync` keeps that checkout at the newest green master commit. A cordoned or down
+  daniel-box leaves the pod Pending
   (`tests/services/apps/test_homelab_mcp_source_mounts.py`).
 
 ## A token rotation crosses two Kustomizations, and bearer calls fail until both apply
