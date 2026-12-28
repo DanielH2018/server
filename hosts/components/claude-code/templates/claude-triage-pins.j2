@@ -1,4 +1,4 @@
-{#- Triage's caps, users and paths: every triage template imports these as `pins`. A template's own
+{#- Triage's caps, users and paths: a triage template imports these as `pins`. A template's own
 assignment outranks every inventory value, so an agent PR that edits only host_vars cannot raise a
 run's budget, turns or wall clock, run the unit as another user, or arm the poller. The host
 package renderer puts the inventory above a component's defaults, so a component default would pin
@@ -41,7 +41,7 @@ session's numeric uid, which hosts/daniel-box/package.yml declares. -#}
    SystemdUnitsFailed routes to `none`: a failed claude-triage@ or session unit raises it, so a
    route would let one run open the next, and homelab-alert@ already pages the failed unit.
    DECIDED: the daniel-pi0 keys route to `none`. They fall together whenever the Pi runs out of
-   memory, and neither the session nor the restart broker reaches the Pi.
+   memory, and the session does not reach the Pi.
 
    ClaudeTriageNotDiagnosing routes to `none`, because triage cannot diagnose its own failure.
    CheckFailed and CheckNotReporting route to `none`: a key holds no check, so one route would
@@ -62,15 +62,3 @@ session's numeric uid, which hosts/daniel-box/package.yml declares. -#}
   "ScrapeTargetFlapping:daniel-pi0": "none",
   "HostCheckOverdue:daniel-pi0": "none",
 } -%}
-{#- Keyed by unit instance; `service` is the deploy tag its alerts carry, which the poller routes
-   nowhere.
-   One restart per workload per cooldown, and no more than the cap per UTC day across all workloads. -#}
-{%- set restart_allowlist = {
-  "docs": {"namespace": "homelab", "deployment": "docs", "service": "docs"},
-} -%}
-{%- set restart_workload_cooldown_s = 86400 -%}
-{%- set restart_daily_cap = 3 -%}
-{#- A triage run waits for the broker inside its own wall clock, so claude-triage@'s timeout adds
-   this. -#}
-{%- set restart_timeout_s = 900 -%}
-{%- set restart_state_dir = "/var/lib/claude-restart" -%}

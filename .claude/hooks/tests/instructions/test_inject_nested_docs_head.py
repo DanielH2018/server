@@ -125,7 +125,7 @@ def test_the_claude_code_head_gives_every_autonomous_role_contract_a_rule_line()
         text = fh.read()
     headings = re.findall(r"^## Autonomous-role contract \((.*)$", text, re.MULTILINE)
     units = [unit for heading in headings for unit in re.findall(r"`([^`]+)`", heading)]
-    assert "claude-triage@" in units and len(units) >= 14
+    assert "claude-triage@" in units and len(units) >= 13
     block = _mod.render(
         base._REPO,
         CLAUDE_CODE_DOC,

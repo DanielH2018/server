@@ -6,8 +6,8 @@ compares the status with `is ConditionStatus.TRUE`.
 
 The module imports the stdlib alone and no first-party module, because it ships beside the scripts
 that read it: the soak Job carries it next to `flux_soak.py`, the host packages install it under
-a `lib/` beside `k3s_gates.py`, the backup-health reader and the restart broker, and configarr's
-health CronJob mounts it.
+a `lib/` beside `k3s_gates.py` and the backup-health reader, and configarr's health CronJob
+mounts it.
 
 Typical usage example:
 

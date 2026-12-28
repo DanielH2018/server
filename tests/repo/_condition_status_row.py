@@ -50,7 +50,6 @@ CONDITION_STATUS_IS_PARSED = Census(
     min_matches=50,
     must_find=frozenset(
         {
-            "hosts/components/claude-code/files/claude_restart.py",
             "hosts/components/hypervisor/files/suc_rehearsal.py",
             "hosts/lib/homelab-k3s-restart",
             "hosts/lib/k3s_gates.py",
