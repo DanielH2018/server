@@ -54,7 +54,7 @@ Its two images are built from `k8s/roles/n8n/templates/Dockerfile.j2`,
 - **A Code node reaches the internet and the broker, and nothing on the LAN or in the cluster.**
   The `n8n-runners-egress` policy sets that. An HTTP Request node runs in the `n8n` pod, which
   has no outbound limit, so a workflow that calls a LAN service uses one.
-  `tests/k8s/edge/test_internet_only_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`
+  `tests/k8s/edge/test_app_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`
   holds the ranges.
 - **Config in:** `defaults/main.yml` — images, sizing, claims and the automerge stance. The
   `containers_list` entry in `k8s/services.yml` selects the role, and

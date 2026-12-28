@@ -1,4 +1,4 @@
-"""texbrain's manifests: its Deployment, and the Service and routes of its entry."""
+"""texbrain's manifests: its Deployment, its outbound policy, and the Service and routes of its entry."""
 
 from renderer.builders import edge, workload
 from renderer.builders.role import Context, Manifest
@@ -10,6 +10,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "ingressroute.yaml": edge.default_ingressroutes(
             ctx, rate_limit="rate-limit-tft-assistant"
         ),
+        "networkpolicy.yaml": [edge.egress(ctx, "texbrain", internet=False)],
         "service.yaml": [edge.default_service(ctx)],
     }
 
