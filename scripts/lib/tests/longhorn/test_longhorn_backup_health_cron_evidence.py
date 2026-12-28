@@ -157,13 +157,20 @@ _SUMMARY = (
 )
 
 
-def test_cron_evidence_is_flagged_on_a_refusal_anywhere_in_the_window():
-    """The window can hold a clean re-run after the refused one, so FAILED is not the newest line."""
+def test_cron_evidence_is_clean_once_a_retry_extended_every_object():
     lines = [f"{_SUMMARY}; FAILED 1: a/pvc-a/x.blk", _SUMMARY]
+    assert logic.check_cron_evidence("b2-retention", lines, 26) == []
+
+
+def test_cron_evidence_is_flagged_when_only_a_declined_run_follows_the_refusal():
+    """A declined run extends nothing, so the refused object can still lapse."""
+    lines = [
+        f"{_SUMMARY}; FAILED 1: a/pvc-a/x.blk",
+        "b2-retention: declined: Object Lock is off",
+    ]
     problems = logic.check_cron_evidence("b2-retention", lines, 26)
-    assert len(problems) == 1
-    assert problems[0][0] == 4
-    assert "FAILED" in problems[0][1]
+    assert [rank for rank, _ in problems] == [4]
+    assert "FAILED 1: a/pvc-a/x.blk" in problems[0][1]
 
 
 def test_cron_evidence_reports_a_journal_read_that_failed():
