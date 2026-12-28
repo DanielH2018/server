@@ -83,6 +83,18 @@ def test_every_dashboard_parsed_check_is_logged_when_up(cfg, capsys, name, needl
     assert f"OK   {name} - {msg}" in out
 
 
+def test_an_up_note_naming_a_never_pinged_check_is_logged(cfg, capsys):
+    """The log line is the only place a clean row's note can be read."""
+    entry = next(e for e in registry.build_checks() if e.name == "healthchecks_drift")
+    msg = "Healthchecks.io console matches the doc (1 checks) (never pinged: a-slug)"
+    out = _quiet_cycle(
+        cfg,
+        [replace(entry, fn=lambda _cfg, _src: (True, msg), gate=None)],
+        capsys,
+    )
+    assert f"OK   healthchecks_drift - {msg}" in out
+
+
 # The registry: gate rows first, each row carrying its gate
 
 

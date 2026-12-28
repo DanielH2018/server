@@ -231,8 +231,9 @@ message names the slug and field. To fix it, correct the console, or resume the 
 read is cached for a day, and a red one is read again every five minutes, so the alert clears one
 cycle after the fix.
 
-A check that has never been pinged reads `new`. The message names it and the check stays up, because
-the API gives no creation date that would say whether its first ping is overdue.
+A check that has never been pinged reads `new`. The check stays up, because the API gives no
+creation date that would say whether its first ping is overdue. monitor-bridge's log names it:
+`kubectl -n homelab logs deploy/monitor-bridge | grep 'never pinged'`.
 
 That expectation list is a literal in monitor-bridge's defaults.
 `tests/services/monitor_bridge/test_monitor_bridge_healthchecks_expected.py` holds it to the cron
