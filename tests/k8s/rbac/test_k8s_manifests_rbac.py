@@ -60,6 +60,31 @@ def test_readonly_role_stays_read_only():
     assert _grant_violations(_readonly_rules()) == []
 
 
+def _wildcard_groups(docs: list[dict]) -> set[str]:
+    """The API groups a set of ClusterRoles reads every resource of."""
+    return {
+        group
+        for doc in docs
+        if doc["kind"] == "ClusterRole"
+        for rule in doc["rules"]
+        if rule["resources"] == ["*"]
+        for group in rule["apiGroups"]
+    }
+
+
+def test_headlamp_and_the_shell_identity_read_the_clusters_crd_groups():
+    shell = _wildcard_groups(_readonly_rbac_docs())
+    dashboard = _wildcard_groups(_headlamp_rbac_docs())
+    assert {"helm.cattle.io", "upgrade.cattle.io"} <= shell
+    assert shell <= dashboard
+
+
+def test_headlamp_is_allowed_the_two_lists_its_workloads_page_asks_for():
+    """The page hides "not found" for these two kinds and shows a notice for "forbidden"."""
+    dashboard = _wildcard_groups(_headlamp_rbac_docs())
+    assert {"jobset.x-k8s.io", "leaderworkerset.x-k8s.io"} <= dashboard
+
+
 def test_the_read_only_check_rejects_a_widened_role():
     """The guard above only means something if it fails on a role that oversteps.
 

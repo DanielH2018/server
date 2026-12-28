@@ -45,7 +45,8 @@ Secret holds.
   fails until it is there. `docs/claude/sessions/claude-agent-user.md`, *A pre-merge dry run*,
   has the operator's setup.
 - **`k3s_readonly_crd_api_groups` lives in this role's defaults.** It keeps its `k3s_` name
-  because the key's readers are in this role alone. `headlamp_k8s_crd_api_groups` mirrors it.
+  because the key's readers are in this role alone. `headlamp_k8s_crd_api_groups` holds every
+  group in it, and more that only the dashboard asks for.
 - **The `cluster-base-skip-probe` ConfigMap is inert on purpose** (`builder.py:skip_probe`). It proves that
   `kustomize.toolkit.fluxcd.io/reconcile=disabled` makes kustomize-controller skip an object,
   which the break-glass procedures of `docs/recovery/break-glass.md` rely on. The operator annotates it

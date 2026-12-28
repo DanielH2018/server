@@ -22,7 +22,9 @@ See repo-root `CLAUDE.md`.
 - **A CRD group missing from `headlamp_k8s_crd_api_groups` degrades silently.** The UI loads and
   that resource list is just empty. `cluster_rbac` grants the built-in `view`
   ClusterRole plus the list (`traefik.io`, `metallb.io`, `longhorn.io`, `helm.cattle.io`,
-  `k3s.cattle.io`). Flux's six groups stay off the list, because the vendored
+  `k3s.cattle.io`, `upgrade.cattle.io`, `jobset.x-k8s.io`, `leaderworkerset.x-k8s.io`). The
+  cluster has no CRD for the last two: the Workloads page asks for both, and it hides "not
+  found" but not "forbidden". Flux's six groups stay off the list, because the vendored
   `flux-view-flux-system` aggregates them into `view`
   (`tests/k8s/rbac/test_aggregated_clusterroles.py` pins them).
 - **The observability-namespace Prometheus proxy grant is deferred**: `builder.py:deferred`

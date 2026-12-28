@@ -4,11 +4,13 @@
 
 # A CRD group left off this list makes `kubectl get` on it fall back to sudo; `view` covers only
 # Flux's six.
-# headlamp_k8s_crd_api_groups mirrors this list.
+# headlamp_k8s_crd_api_groups holds every group here, and more that only the dashboard asks for.
 k3s_readonly_crd_api_groups:
   - traefik.io
   - metallb.io
   - longhorn.io
+  # k3s's HelmChart and HelmChartConfig objects.
+  - helm.cattle.io
   # Read by runbook_gates.py etcd-restore gate 3 (ETCDSnapshotFile). Granted `*` per group, so Addon
   # too;
   # both are safe to read and hold no keys.
