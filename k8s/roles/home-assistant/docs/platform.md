@@ -62,9 +62,9 @@ automations do.
   is NOT redacted. To look for such a record, run `probe.py loki-query` with
   `{job="k8s", container="home-assistant"} |= "_handle_signal_show_view"`.
 - **`configuration.yaml` ships verbatim** from `files/configuration.yaml` — the ConfigMap
-  (`k8s/roles/home-assistant/`) carries it with `lookup('file')`, and an init container
-  installs it into `/config` at pod start. The manifests task rollout-restarts HA when the rendered config changes,
-  so an edit takes effect on the next deploy. **Note:** HA may rewrite parts of its
+  (`k8s/roles/home-assistant/builder.py:configmaps`) carries it, and an init container
+  installs it into `/config` at pod start. A changed ConfigMap moves the pod's restart
+  annotation, so an edit takes effect on the next deploy. **Note:** HA may rewrite parts of its
   own config via the UI, but this file is the source of truth and is
   overwritten on deploy — keep UI-managed config (integrations, etc.) in the areas HA
   stores separately (`.storage/`, the recorder DB…), which are NOT templated.
@@ -135,22 +135,12 @@ from `GET /api/config/config_entries/entry` on 2026-12-09. No credential is reco
   recorder DB, `.storage/`, secrets, automations, and the templated `configuration.yaml`.
   That Longhorn backup is the only one: HA's own automatic backup stays off, by the
   operator's ruling of 2026-12-09.
-- **Each deploy kills the old pod, and HA can come back with old states.** The start log then has
-  "could not validate that the sqlite3 database was shutdown cleanly". SQLite recovers the recorder
-  from its WAL. The helpers do not recover: HA saves them every 15 minutes, so sleep mode or a fan
-  speed set by hand can return up to 15 minutes old.
-  - **Measured.** All 7 starts in the day before 2026-12-23 logged that line. HA ran on for the
-    whole 30-second grace after the stop request, and one old pod still ran automations 14 seconds
-    after it. Under Docker on 2026-06-18, a timed `docker stop` ended in a kill (exit 137) at both a
-    30-second and a 90-second grace. So a longer `terminationGracePeriodSeconds` only slows every
-    rollout.
-  - **Inferred.** s6 runs as root and HA runs as `puid`, and without the `KILL` capability root
-    cannot signal another user's process. The container dropped `KILL` in every measurement above,
-    the Docker one included. Nobody has seen the refusal in this container. Pi-hole had
-    the same fault, and its log showed `Operation not permitted`.
-  - **Not yet known.** `builder.py:deployment` adds `KILL` (operator, 2026-12-23), and the second
-    restart after that deploy decides it. The first restart still stops a pod that has no `KILL`. If
-    the second start logs the line again, reopen #13209 with the log lines.
+- **A deploy stops HA cleanly, and a node power-off may not.** The container holds the `KILL`
+  capability (`k8s/roles/home-assistant/builder.py:deployment`), so s6, which runs as root, can
+  signal HA, which runs as `puid`. After an unclean stop the start log has "could not validate
+  that the sqlite3 database was shutdown cleanly". SQLite recovers the recorder from its WAL. The
+  helpers do not recover: HA saves them every 15 minutes, so sleep mode or a fan speed set by
+  hand can return up to 15 minutes old.
 - **Pod networking, not host** (was bridge networking under Docker — same consequence). Cloud/
   API-based integrations work fine. **Local device discovery** (mDNS/SSDP, Bluetooth, Zigbee/Z-Wave
   USB dongles) generally needs host networking and/or device passthrough — which is incompatible

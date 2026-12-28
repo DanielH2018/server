@@ -18,8 +18,8 @@ conventions.
 
 - **Every http module sends `Accept: */*`.** Authelia answers an SSO-gated name with 302 only to a
   request whose Accept header admits it, and with 401 to one that carries none. blackbox sends
-  no Accept unless the module sets one. Without the header, `http_sso_302` reads all 23 SSO
-  targets as down while they serve. The same holds for the `http_401` and
+  no Accept unless the module sets one. Without the header, `http_sso_302` reads every SSO
+  target as down while it serves. The same holds for the `http_401` and
   keyword modules. ENFORCED:
   the `blackbox-exporter-http-modules-send-accept-any` row of
   `tests/repo/_config_file_rows.py:CONFIG_FILE_ROWS`.

@@ -45,9 +45,9 @@ The `node-exporter-textfile` hostPath, `/var/lib/node-exporter-textfile` on each
 mounted at `/textfile` and read by `--collector.textfile.directory`. A host producer drops a
 `*.prom` file there, and Prometheus scrapes it with no change to this role.
 
-- **Four producers.** One is a host timer writing into the hostPath, and the other three are
-  sidecars of this DaemonSet, each writing into its own directory.
-- **The host producer: `claude_cgroup.prom`.** The `claude-code` host component installs
+- **Two kinds of producer.** A host job writes into the hostPath, and a sidecar of this DaemonSet
+  writes into its own directory.
+- **One host producer: `claude_cgroup.prom`.** The `claude-code` host component installs
   `hosts/components/claude-code/files/claude-cgroup-metrics.sh` and
   `homelab-claude-cgroup-metrics.timer`, which runs it as root every 30s on both nodes:
   daniel-box's and daniel-server's host packages both list the component. The script writes a `mktemp` file in the same directory,

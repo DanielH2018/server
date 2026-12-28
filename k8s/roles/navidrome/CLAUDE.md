@@ -80,7 +80,7 @@ to its web UI and to Subsonic clients.
   earns the route, so the render refuses a parked role whose builder does not also list it in
   `OMITTED_DEFAULTS`
   (`tests/services/media/test_navidrome_parked_route.py::test_a_parked_navidrome_that_still_earns_its_route_is_refused`).
-- **`Recreate` strategy**, not rolling: the data PVC is RWO on a single Longhorn replica, and
+- **`Recreate` strategy**, not rolling: the data PVC is RWO, and
   SQLite wants one writer. A change that rolls it takes the service down briefly.
 
 ## Parking it again

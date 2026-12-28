@@ -48,8 +48,8 @@ shared conventions, and `docs/services/sports-analytics.md`, *Notebooks*, for ho
 ## The image shares the sports DAGs' Python stack
 
 - **`k8s/roles/jupyterlab/templates/Dockerfile.j2` includes `k8s/templates/Dockerfile-sports-python.j2`**,
-  which airflow's `sports` image includes too, so a notebook imports the polars and nflreadpy
-  versions a DAG does.
+  which airflow's `sports` image includes too, so both images hold the same polars and nflreadpy
+  versions.
   A role's image reads only the templates of its own role and `k8s/templates/`, and a role's
   defaults see only the images the role builds, so the role builds its own image rather than
   running airflow's.

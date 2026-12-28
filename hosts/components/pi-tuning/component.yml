@@ -82,7 +82,7 @@ files:
   - {src: templates/homelab-log2ram.logrotate, dst: /etc/logrotate.d/homelab-log2ram}
   - {src: templates/needrestart-homelab.conf, dst: /etc/needrestart/conf.d/50-homelab.conf}
   - {src: templates/apt-archives.conf, dst: /etc/apt/apt.conf.d/60homelab-pi-archives}
-  # Kernel packages install on Sunday, never in the daily unattended upgrade. The drop-in sorts
+  # Kernel packages install on Sunday, never in the weekly unattended upgrade. The drop-in sorts
   # after the shared 52unattended-upgrades-local, whose kernel-removal setting it overrides.
   - {src: templates/apt-kernel-window.conf, dst: /etc/apt/apt.conf.d/53homelab-pi-kernel-window}
   # DECIDED: daniel-pi0's unattended upgrade runs with MinimalSteps off (operator, 2026-12-17).

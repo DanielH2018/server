@@ -49,9 +49,8 @@ into `media/music`.
   localhost with a placeholder key, which slskd's passthrough scheme accepts. Turning auth on
   breaks Soularr until it gets a real key. Homepage shows no slskd tile, so the entry carries
   no `homepage_widget`, and traefik is the pod's only caller.
-- **Why Soularr and not Tubifarry.** Tubifarry 2.3.1 builds against Lidarr 3.2, which is
-  nightly-only, and Lidarr cannot return from nightly to stable without a database restore
-  without a database restore. Revisit once a stable Lidarr 3.2 ships.
+- **Soularr, not Tubifarry**, by the operator's ruling of 2026-12-25. Tubifarry is a plugin that
+  installs inside Lidarr from its System, Plugins page, and nobody has tested it on this Lidarr.
 - **slskd deletes a finished search after a day**
   (`k8s/roles/slskd/defaults/main.yml:slskd_k8s_search_retention_minutes`). slskd keeps
   searches forever by default, and each one stores every file every peer returned, so Soularr's

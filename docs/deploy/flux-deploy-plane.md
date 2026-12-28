@@ -2260,16 +2260,22 @@ reach the cluster whole, in the Secret `flux-github-status`. The flux role's
 
 ## Flux controller memory, measured
 
-Each controller requests 64Mi and is limited to 1Gi. `kustomize-controller` runs above its
-request under load, and the node has room.
+Each controller is limited to 1Gi. Its request, in
+`k8s/roles/flux/defaults/main.yml:flux_controller_resources`, covers its peak working set:
+
+| Controller | Request | 7-day peak working set on 2026-12-28 |
+|---|---|---|
+| `kustomize-controller` | 288Mi | 254.8Mi |
+| `source-controller` | 160Mi | 131.9Mi |
+| `notification-controller` | 128Mi | 110.9Mi |
+
+The earlier readings of `kustomize-controller`:
 
 | State of `kustomize-controller` | Working set | Measured |
 |---|---|---|
 | Idle floor, a root that applied nothing | 18Mi | 2026-10-13 |
 | Following `prod` with an empty root | 63Mi, peak 70.1Mi | 2026-10-13 |
 | Full load, about 115 Kustomizations from cold | peak 166 MiB, steady 145 to 155 MiB | 2026-10-23 |
-
-On 2026-10-13, source-controller peaked at 29.8Mi and notification-controller at 27.8Mi.
 
 ## The first verify drill
 

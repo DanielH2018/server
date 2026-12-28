@@ -160,7 +160,7 @@ def deployment(ctx: Context) -> Manifest:
         "kind": "Deployment",
         "metadata": {"name": "mosquitto", "namespace": ctx["k8s_namespace"]},
         "spec": {
-            # ReadWriteOnce PVC on single-replica Longhorn: a rolling update would deadlock
+            # ReadWriteOnce PVC: a rolling update would deadlock
             # on the volume.
             **workload.spec_shell("Recreate"),
             "replicas": 1,

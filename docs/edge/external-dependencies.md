@@ -21,8 +21,8 @@ reservation.
   nothing over that tunnel.
 - **51822/udp to daniel-pi0.** The Pi's own WireGuard (`hosts/components/pi-wireguard/`) listens
   there, as the backup way in when the cluster's endpoint is down. Without the forward, a cluster
-  outage leaves no remote way in. The operator confirmed this forward on 2026-12-16; no test from
-  outside the LAN backs it.
+  outage leaves no remote way in. The operator confirmed this forward on 2026-12-16, and has
+  connected a phone through this VPN from outside the LAN.
 - **2456-2457/udp to daniel-box.** Valheim's game and Steam query ports. The forward targets the
   node's own address and not a MetalLB VIP, because the router can forward only to a device it
   knows from DHCP or ARP (`k8s/roles/valheim/CLAUDE.md`). Without it nobody outside the LAN can

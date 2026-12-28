@@ -1,5 +1,5 @@
 # Shipped by the pi-tuning component. Installs the Pi's kernel upgrades, which the apt drop-in
-# 53homelab-pi-kernel-window keeps out of the daily unattended upgrade. linux-raspi depends on
+# 53homelab-pi-kernel-window keeps out of the weekly unattended upgrade. linux-raspi depends on
 # linux-image-raspi and linux-headers-raspi, so one name moves the whole kernel.
 # homelab-kernel-upgrade.timer starts it on Sunday; it has no [Install] section.
 #

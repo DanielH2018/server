@@ -129,7 +129,7 @@ def server(ctx: Context) -> Manifest:
             # overrides this, so check new peer configs.
             {"name": "DISABLE_IPV6", "value": "true"},
         ],
-        # NET_RAW is carried over from v14 and is a candidate to drop once v15 is proven.
+        # NET_RAW because wg-quick's iptables-legacy calls open a raw socket.
         # No SYS_MODULE: the wireguard module loads on the host, and /lib/modules is
         # read-only.
         "securityContext": workload.hardened_security_context(
@@ -172,7 +172,7 @@ def deployment(ctx: Context) -> Manifest:
         "kind": "Deployment",
         "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
         "spec": {
-            # ReadWriteOnce PVC on single-replica Longhorn: a rolling update would deadlock
+            # ReadWriteOnce PVC: a rolling update would deadlock
             # on the volume.
             **workload.spec_shell("Recreate"),
             "replicas": 1,

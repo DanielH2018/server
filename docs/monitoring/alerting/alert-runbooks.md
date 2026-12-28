@@ -645,7 +645,8 @@ fallback never engages.
   has. If it reads `on` after a boot, the `Link File:` line of `networkctl status <link>` names the file that was applied.
 - `journalctl -t wired-gateway` shows each failed run's ping output and the gateway's
   neighbour entry. `INCOMPLETE` means ARP got no answer over the link.
-- If both nodes fire at once, the gateway itself is down, not either node's link.
+- If both nodes fire at once, the fault is on the wired path they share, not on one node's link.
+  The router can still be up and answer over WiFi.
 - The verdict reaches Prometheus only while Prometheus can scrape the node. If the outage cuts
   the scrape path, the node's `up` reads 0 instead, and `ScrapeTargetDown` pages after its own
   10 minutes. Alertmanager runs on daniel-box, so a page about daniel-box's own gateway arrives

@@ -104,7 +104,7 @@ def deployment(ctx: Context) -> Manifest:
         "kind": "Deployment",
         "metadata": {"name": "livesync", "namespace": ctx["k8s_namespace"]},
         "spec": {
-            # A ReadWriteOnce claim with one replica: a rolling update would deadlock on
+            # A ReadWriteOnce claim: a rolling update would deadlock on
             # the volume.
             **workload.spec_shell("Recreate"),
             "replicas": 1,
