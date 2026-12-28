@@ -19,9 +19,20 @@ files:
   - {src: units/homelab-mkv-attachment-repair.timer.j2, dst: /usr/lib/systemd/system/homelab-mkv-attachment-repair.timer}
   - {src: units/homelab-mkv-attachment-repair-health.service.j2, dst: /usr/lib/systemd/system/homelab-mkv-attachment-repair-health.service}
   - {src: units/homelab-mkv-attachment-repair-health.timer.j2, dst: /usr/lib/systemd/system/homelab-mkv-attachment-repair-health.timer}
+# Both timers are paused: Jellyfin's ffmpeg is expected to accept the names the repair rewrites, and
+# one playback of an unrepaired file decides whether the component goes. With the links off the
+# check below is not listed, so nothing alerts. To arm the timers again, drop both `when:`, the
+# `one_failure_pages:` lines and the `legacy:` entry.
 enable:
-  homelab-mkv-attachment-repair.timer: timers.target
-  homelab-mkv-attachment-repair-health.timer: timers.target
+  homelab-mkv-attachment-repair.timer: {target: timers.target, when: "false"}
+  homelab-mkv-attachment-repair-health.timer: {target: timers.target, when: "false"}
+# The last verdict. HostCheckOverdue fires on it once its deadline passes.
+legacy:
+  - {path: /var/lib/node-exporter-textfile/mkv-attachment-repair.prom}
+# No timer starts either service while paused, so only a hand run does.
+one_failure_pages:
+  homelab-mkv-attachment-repair.service: Only a hand run starts it, and its operator reads the failure.
+  homelab-mkv-attachment-repair-health.service: Only a hand run starts it, and its operator reads the failure.
 checks:
   mkv-attachment-repair:
     timer: homelab-mkv-attachment-repair-health.timer
