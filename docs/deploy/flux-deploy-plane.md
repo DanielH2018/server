@@ -382,7 +382,9 @@ Flux by hand* says, with its resume beside it.
 The signature drill uses a lever. `flux_verify_drill: true` renders an `OCIRepository`
 `verify-drill`, which follows the unsigned tag that a `verify_drill` dispatch of `promote`
 pushes, and must read Ready=False with a verification error. Setting the lever back to `false`
-drops the object from the render, and `flux-deferred`'s prune deletes it.
+drops the object from the render, and `flux-deferred`'s prune deletes it. `flux-deferred`
+renders `wait: true`, so the check after a Flux upgrade applies the object by hand instead:
+*After each Flux upgrade, run the signature drill* under *Upgrading Flux*.
 
 ## Recovering Flux by hand
 
