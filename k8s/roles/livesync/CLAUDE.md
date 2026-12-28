@@ -37,8 +37,9 @@ Self-hosted LiveSync plugin. See repo-root `CLAUDE.md`.
   before it uploaded anything. LiveSync's end-to-end encryption
   leaves only ciphertext in CouchDB, so the B2 copy leaks nothing. The decrypted mirror on
   the `vault-mcp` claims stays unbacked. The DENIED stance above is about reverting the volume
-  under live clients. A restore from B2 runs only once every device has lost its copy, so no
-  client holds a newer revision to replay, and it desynchronises nothing.
+  under live clients. A restore from B2 after a total loss can run while devices hold newer
+  notes: `docs/recovery/longhorn-disaster-recovery.md`, *After the restore, by hand*, has the
+  steps.
 - **The claim's StorageClass is immutable once bound.** The claim moved from `longhorn-nobackup`
   to `longhorn` by the operator runbook *Moving `livesync-data` onto the weekly tier* in
   `docs/adr/background/longhorn-backup-tiering.md`, which suspends Flux on the role while the

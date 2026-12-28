@@ -74,14 +74,10 @@ The two artifacts that close it differ in timing. The slice drop-in applies live
 already-running session on `daemon-reload`, while the `environment.d` file only takes effect at the
 *next* login.
 
-## Sharing a variable is not sharing a cap
-
-Rendering one memory value at two render sites reads as one bound and is two.
-`homelab-claude-rc.service` and `user-<uid>.slice` are cgroup siblings under *different* parents
-(`system.slice` and `user.slice`), so neither sees the other's usage and the fleet's real throttle
-point is the sum. Per-plane swap caps add the same way, so a per-plane 2G is a 4G fleet ceiling.
-
 ## Why the fleet bound lives on `user.slice`
+
+A cap on each of two sibling cgroups under different parents bounds only their sum, so the unit
+sits in `user.slice` and one cap covers both.
 
 **`user-<uid>.slice` cannot be reparented, and that is what picked the shape.** A slice's parent is
 its *name*: systemd.slice(5) says "The name of the slice encodes the location in the tree," and for
@@ -358,10 +354,8 @@ has moved the processes:
 ```bash
 systemctl show -p Slice -p MemoryHigh -p MemoryMax -p MemorySwapMax -p OOMPolicy homelab-claude-rc.service user.slice user-1000.slice
 cat /sys/fs/cgroup/user.slice/memory.high /sys/fs/cgroup/user.slice/memory.swap.max
-ls -d /sys/fs/cgroup/user.slice/claude-rc.service
+ls -d /sys/fs/cgroup/user.slice/homelab-claude-rc.service
 ```
-
-The packaged unit is `homelab-claude-rc.service`, so read the last command with that name.
 
 ## The webhook stays out of the unit body
 
