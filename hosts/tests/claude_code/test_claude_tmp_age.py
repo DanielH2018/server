@@ -1,4 +1,4 @@
-"""Claude scratch lives in a private directory on disk, and scratch files age out on both hosts.
+"""Claude scratch and landing logs sit in private directories, and their files age out.
 
 Run: uv run pytest hosts/tests/claude_code/test_claude_tmp_age.py
 """
@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from lib.proc_testing import run
 
+from deploy_tools.land_lib import detach
 from renderer.renderer_lib import host as host_mode
 
 CONF = "/usr/lib/tmpfiles.d/homelab-claude-tmp-age.conf"
@@ -68,10 +69,27 @@ def plant(root: Path) -> list[Path]:
 
 @pytest.mark.parametrize("host", HOSTS)
 def test_each_session_user_has_a_private_scratch_directory_on_disk(host):
-    made = {tuple(line[1:5]) for line in packaged_lines(host) if line[0] == "d"}
+    made = {
+        tuple(line[1:5])
+        for line in packaged_lines(host)
+        if line[0] == "d" and line[1].startswith("/var/tmp/")
+    }
     assert made == {
         ("/var/tmp/claude-scratch-1000", "0700", "ubuntu", "ubuntu"),
         ("/var/tmp/claude-scratch-900", "0700", "claude", "claude"),
+    }
+
+
+@pytest.mark.parametrize("host", HOSTS)
+def test_each_session_user_has_a_private_landing_log_folder_aged_as_tmp(host):
+    made = {
+        tuple(line[1:6])
+        for line in packaged_lines(host)
+        if line[0] == "d" and line[1].startswith("/tmp/")
+    }
+    assert made == {
+        (f"{detach.FALLBACK_LOG_DIR}-{user}", "0700", user, user, "10d")
+        for user in ("ubuntu", "claude")
     }
 
 

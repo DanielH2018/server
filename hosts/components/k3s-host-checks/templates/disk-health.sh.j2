@@ -90,7 +90,7 @@ write_textfile() {
       echo "homelab_disk_root_used_ratio{check=\"disk-health\"} $(awk -v p="$USED_PCT" 'BEGIN { printf "%.2f", p / 100 }')"
     fi
   } > "$TMP" || return 1
-  # 0644: mktemp creates 0600, and the collector reads as uid 65534.
+  # 0644: mktemp creates 0600, and the collector reads as an unprivileged uid.
   chmod 0644 "$TMP" && mv "$TMP" "$TEXTFILE_DIR/disk-health.prom"
 }
 write_textfile || echo "textfile write to ${TEXTFILE_DIR} failed (status=${STATUS})" >&2

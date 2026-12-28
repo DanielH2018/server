@@ -15,7 +15,8 @@ and the root this reports under is that uid's user's entry in /etc/worktree-hold
 templates/worktree-holders.json.j2 renders that map from `worktree_holders_agents_by_host`: the
 operator's checkout, and each present agent user's own clone. So a `claude` removal
 in /var/lib/claude/server sees an `ubuntu` process there. A uid with no entry is
-refused. The caller sends nothing; it cannot point the scan at another path.
+refused. The caller sends nothing. The scan runs on the path the map declares: a root that
+resolves to another path, through a link at any point in it, is refused.
 
 The answer is a header line, one line per holder, and a terminator:
 
@@ -83,10 +84,10 @@ def _inside(held: str, root: Path) -> bool:
 def scan(root: Path, proc: Path = Path("/proc")) -> list[tuple[int, str, str]]:
     """(pid, kind, value) for every process whose cwd or `CLAUDE_PROJECT_DIR` is under `root`.
 
-    A process that exits mid-scan raises ENOENT or ESRCH and is skipped. Any other read
-    error is reported as `unreadable`, so the caller fails closed.
+    `root` is a path that resolves to itself, which `answer` checks. A process that exits
+    mid-scan raises ENOENT or ESRCH and is skipped. Any other read error is reported as
+    `unreadable`, so the caller fails closed.
     """
-    root = root.resolve()
     found = []
     for entry in proc.iterdir():
         if not entry.name.isdigit():
@@ -142,6 +143,12 @@ def render(found: list[tuple[int, str, str]]) -> str:
     return "".join(f"{pid}\t{kind}\t{escape(value)}\n" for pid, kind, value in found)
 
 
+def refusal(reason: str) -> str:
+    """The one-line answer that refuses a caller, with `reason` also in the journal."""
+    print(f"worktree-holders: refused: {reason}", file=sys.stderr)
+    return f"{REFUSED}\t{escape(reason)}\n"
+
+
 def answer(uid: int, roots: Path = ROOTS, proc: Path = Path("/proc")) -> str:
     """The whole answer for a caller running as `uid`: framed holders, or one refusal line."""
     try:
@@ -150,9 +157,11 @@ def answer(uid: int, roots: Path = ROOTS, proc: Path = Path("/proc")) -> str:
         user = ""
     root = root_for(user, roots) if user else None
     if root is None:
-        reason = f"{roots} maps no worktree root for uid {uid}"
-        print(f"worktree-holders: refused: {reason}", file=sys.stderr)
-        return f"{REFUSED}\t{escape(reason)}\n"
+        return refusal(f"{roots} maps no worktree root for uid {uid}")
+    if root.resolve() != root:
+        return refusal(
+            f"{root}, the worktree root for uid {uid}, is not a resolved path"
+        )
     return f"{OK}\n{render(scan(root, proc))}{END}\n"
 
 

@@ -72,7 +72,12 @@ enable:
 # A legacy rule sharing a declared spec is adopted: relabelled in place, never deleted.
 ufw:
   rules:
-    - {id: node-exporter, spec: "allow from {{ lan_subnet }} to any port 9100 proto tcp"}
+    # The node exporter's two callers: Prometheus, which arrives as daniel-box (its WiFi address
+    # while its cable is out), and the etcd restore drill's fence check, which arrives as
+    # daniel-server. A Pi that refused the drill would read there as a fence that holds.
+    - {id: node-exporter, spec: "allow from {{ hosts['daniel-box'].server_ip }} to any port 9100 proto tcp"}
+    - {id: node-exporter-wifi, spec: "allow from {{ hosts['daniel-box'].k3s_node_wifi_standby_address }} to any port 9100 proto tcp", when: "hosts['daniel-box'].k3s_node_wifi_standby_address | default('') | length > 0"}
+    - {id: node-exporter-drill, spec: "allow from {{ hosts['daniel-server'].server_ip }} to any port 9100 proto tcp"}
   legacy:
     - {spec: "allow from {{ lan_subnet }} to any port 9100 proto tcp", comment: "optimize_pi: node_exporter", replaced_by: node-exporter}
     - {spec: "allow 51820/udp", comment: "", replaced_by: ssh-limit}

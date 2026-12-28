@@ -1,4 +1,4 @@
-"""artifacts' manifests: the known-services file, the Deployment, and its entry's Service and routes."""
+"""artifacts' manifests: the known-services file, the Deployment, its outbound policy, and its entry's Service, routes and Middleware."""
 
 import json
 
@@ -6,13 +6,40 @@ from renderer.builders import edge, workload
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.entry_fields import entry_names
 
+# Every page takes its scripts, styles and images from this host or from inside itself, and
+# sends its requests and forms here. The server's own pages and the reports need inline code.
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self' 'unsafe-inline' data: blob:; object-src 'none'; "
+    "base-uri 'self'; form-action 'self'"
+)
+
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "configmap.yaml": [configmap(ctx)],
         "deployment.yaml": [deployment(ctx)],
-        "ingressroute.yaml": edge.default_ingressroutes(ctx),
+        "ingressroute.yaml": edge.default_ingressroutes(
+            ctx, extra_middlewares=["csp-artifacts"]
+        ),
+        "middleware.yaml": [csp_middleware(ctx)],
+        "networkpolicy.yaml": [edge.egress(ctx, "artifacts", internet=False)],
         "service.yaml": [edge.default_service(ctx)],
+    }
+
+
+def csp_middleware(ctx: Context) -> Manifest:
+    return {
+        "apiVersion": "traefik.io/v1alpha1",
+        "kind": "Middleware",
+        # Per-role because Traefik's allowCrossNamespace is off.
+        "metadata": {"name": "csp-artifacts", "namespace": ctx["k8s_namespace"]},
+        "spec": {
+            "headers": {
+                "customResponseHeaders": {
+                    "Content-Security-Policy": CONTENT_SECURITY_POLICY
+                }
+            }
+        },
     }
 
 

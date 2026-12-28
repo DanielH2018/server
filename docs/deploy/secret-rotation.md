@@ -193,7 +193,9 @@ recovery key. `docs/recovery/break-glass.md` lists the key in its recovery kit.
   provider issued it **and** nothing accepts it from the internet without Authelia. When either
   half is in doubt, leave it on `assisted`. The operator chose this on 2026-12-23. Its cost is
   that a value which leaks unnoticed stays valid for longer. The Wi-Fi password is here too: it is
-  not app-issued, but it works only within radio range.
+  not app-issued, but it works only within radio range. `mullvad_account` is the other exception.
+  Mullvad issued it and accepts it from the internet, but an account number has no routine
+  rotation: Mullvad changes one only on request, so a yearly reminder would have no step to run.
 - `external` — provider-managed (Cloudflare, Discord, Mullvad, SMTP, LLM). Mint in the
   provider console.
 - `external-90d` — provider-managed like `external`, minted with a 90-day expiry, such as
@@ -228,6 +230,16 @@ General shape: regenerate the credential **in the app**, then take the steps of 
 the cluster reads*, above. The landing restarts every consumer in the tree, a host's included.
 Examples:
 - `*_api_key` (sonarr/radarr/jellyfin/prowlarr): Settings → General → regenerate API key.
+- `calendar_1` and `calendar_2`, the Google Calendar feeds: in Google Calendar, open the
+  calendar's settings, then *Integrate calendar*, and reset the `Secret address in iCal format`.
+  Store the new address as *Rotating a value the cluster reads* shows. The old address stops
+  working at the reset, so the feed cannot load until the change lands. The landing restarts
+  ical-proxy.
+- `mullvad_account`: if the number leaks, ask Mullvad support to change it. The value is all
+  digits, so it has a Secret of its own, `qbittorrent-mullvad-account`, which
+  `k8s/roles/qbittorrent/builder.py:pod_secret` writes. Store the new number with `secret.py set`
+  and land it. qbittorrent and slskd both restart, and each sends its device key under the new
+  number (*The download pods' Mullvad keys*, below).
 - **Other apps store copies in their own settings.** No deploy reaches those copies, except
   Prowlarr's application keys. `consumers.OUTSIDE_THE_TREE` lists the keys of the other copies,
   so a landing that rotates one ends `needs-manual-apply`. Each entry below says what to do.
@@ -492,15 +504,11 @@ shows:
     - A host reads some of them too: `secret_rotation.py consumers <name>` names it. *Rotating a value the cluster
       reads*, above, has the step for a host, and the host installs the new value when its
       package's next version lands.
-- `mullvad_account`: Mullvad account panel. The value is all digits, so it has a Secret of its
-  own, `qbittorrent-mullvad-account`, which `k8s/roles/qbittorrent/builder.py:pod_secret`
-  writes. A rotation changes
-  that one small Secret, which Flux applies once the change lands. Store it with `secret.py
-  set`.
 - `karakeep_anthropic_api_key`: Claude Console → API keys. **Scope the key to one workspace.**
   An organization-scoped key needs an `anthropic-workspace-id` header on every request, and
   Karakeep has no setting that sends one.
-- `wireguard_peer_*`: Mullvad account panel / regenerate the WG key.
+- `wireguard_interface_private_key` and `slskd_wireguard_private_key`: the download pods'
+  Mullvad device keys. Follow *The download pods' Mullvad keys*, below.
 - `homelab_builder_github_token`: GitHub → Settings → Developer settings → Fine-grained
   tokens, owner DanielH2018, *Public repositories (read-only)*, no permissions. The
   host-package builder reads CI check runs with it, because its system user has no gh login
@@ -514,6 +522,44 @@ shows:
   and master's CI runs with it. It holds no write scope, so a leaked copy can neither clear a
   hold nor move a tag. *Rotating a value the cluster reads*, above, has the steps that carry a
   new token to monitor-bridge.
+
+### The download pods' Mullvad keys
+
+qbittorrent uses `wireguard_interface_private_key`, and slskd uses
+`slskd_wireguard_private_key`. Each key is one device on the Mullvad account.
+
+At each start, the pod's VPN sidecar sends Mullvad the account number and the public half of the
+stored key. Mullvad adds a key it does not know as a new device when the account has a free
+device slot, so you create no device by hand. When no slot is free, Mullvad refuses the key. The
+tunnel then stays down, the app does not start, and the sidecar tries again about every 5
+minutes.
+
+Rotate one pod at a time. Every step is **operator-only**. The commands below are qbittorrent's;
+for slskd, use `deploy/slskd` and `slskd_wireguard_private_key`.
+
+1. Note the public key the pod uses, so that you can tell its old device apart:
+
+   ```bash
+   sudo k3s kubectl -n homelab exec deploy/qbittorrent -c wireguard -- wg show wg0 public-key
+   ```
+
+2. On Mullvad's account page, free a device slot: remove a device that nothing uses.
+3. Make the new key and store it in one command, so that the key never shows:
+
+   ```bash
+   ssh daniel-pi0 wg genkey | uv run python scripts/secrets_mgmt/secret.py set wireguard_interface_private_key
+   ```
+
+4. Commit, sync and land it, as *Rotating a value the cluster reads* describes. The pod restarts,
+   and Mullvad adds the new key.
+5. When the pod is Ready, run the command of step 1 again and check that it prints another key.
+   Then remove the old device on the account page. Do not remove it earlier: a pod that restarts
+   on the old key adds the device again. The device name that is new on the account page belongs
+   to this pod, so note it for the next rotation.
+
+If every device is in use, remove the pod's own device at step 2. Its tunnel stays down until the
+new key lands. A restart of the old pod in between takes the slot back. If the new pod does not
+become Ready, remove that device again, and the sidecar registers the new key on its next try.
 
 ## `pinned` — DANGER, never `secret.py set` blindly
 
@@ -602,8 +648,70 @@ instance of this discipline, and the history entry shows the retirement variant:
 - **`pi_wireguard_private_key` and `pi_wireguard_peers`** — the server key and the device list
   of daniel-pi0's backup VPN (`hosts/components/pi-wireguard/`). They hold no data, but every
   device's config names the server's public key and its own `PresharedKey`. A new server key
-  cuts every device off until each one has a new config. Rotate only from the LAN, with every
-  device at hand.
+  cuts every device off until you set it up again (*The home VPN's server keys*, below).
 
 After any rotation, run `audit` to confirm the secret's window resets (green), and watch
 `CheckFailed`, which reads the daily audit's verdict.
+
+## The home VPN's server keys
+
+The two VPNs each have a server key. Every device's config names the server's public key, so
+**after a server key changes, you must set up every device of that VPN again.** Work on the home
+LAN with every device at hand, and change one VPN at a time, so that the other one stays as a
+way in from outside. Every step is **operator-only**.
+
+### wg-easy
+
+wg-easy keeps its server key in its own database, `/etc/wireguard/wg-easy.db` on the
+`wg-easy-config` claim. SOPS does not hold it, and neither the admin page nor `cli` changes it.
+wg-easy makes a key pair when it starts on an empty database. An empty database also has no
+devices, admin account or settings. These steps have not been run here.
+
+1. In the Admin Panel, note the settings, such as the host, port, DNS and allowed IPs. Note each
+   client's name.
+2. Move the database aside and restart wg-easy. The restart drops every device on this VPN.
+
+   ```bash
+   sudo k3s kubectl -n homelab exec deploy/wg-easy -c wg-easy -- mv /etc/wireguard/wg-easy.db /etc/wireguard/wg-easy.db.old
+   sudo k3s kubectl -n homelab rollout restart deploy/wg-easy --field-manager=homelab-operator
+   ```
+
+3. Open `wg-easy.local.<domain>` at once and finish the setup wizard. Until you do, the first
+   person to open the page sets the admin password.
+4. In the Admin Panel, enter the settings from step 1.
+5. Set up every device again as a new client:
+   [a computer](../edge/wireguard-private-homelab-access.md#a1-get-a-client-config-you-in-a-browser)
+   or [a phone](../edge/wireguard-private-homelab-access.md#part-b-mobile-one-vpn-at-a-time).
+6. When every device connects from outside, delete the old database, which holds the old keys:
+   `sudo k3s kubectl -n homelab exec deploy/wg-easy -c wg-easy -- rm /etc/wireguard/wg-easy.db.old`.
+
+To go back before step 6, move `wg-easy.db.old` over `wg-easy.db` with the first command of step
+2, its two paths swapped, then run the second command again.
+
+### daniel-pi0's backup VPN
+
+The server key is the secret `pi_wireguard_private_key`. The device list,
+`pi_wireguard_peers`, holds each device's public key and `PresharedKey`, which stay valid.
+
+1. Make the new key and store it:
+
+   ```bash
+   ssh daniel-pi0 wg genkey | uv run python scripts/secrets_mgmt/secret.py set pi_wireguard_private_key
+   ```
+
+2. Commit, sync and land it, as *Rotating a value the cluster reads* describes. The Pi restarts
+   its VPN when it installs the key, and from then no device connects.
+3. Set up every device again. In the device's WireGuard app, replace the server's public key with
+   the one this prints. The device's own key and address stay.
+
+   ```bash
+   ssh daniel-pi0 'sudo wg show wg0 public-key'
+   ```
+
+4. [Prove the path from outside the LAN](../edge/wireguard-private-homelab-access.md#prove-the-path-from-outside-the-lan).
+
+To give a device a whole new config instead,
+[add it](../edge/wireguard-private-homelab-access.md#add-a-device) under a new name after step 2
+has installed, then [remove](../edge/wireguard-private-homelab-access.md#remove-a-device) the old
+name. Land each change before you run the next command, because each command starts from the list
+the Pi has installed.
