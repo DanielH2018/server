@@ -229,13 +229,14 @@ TIMER_TEXTFILES = {
 }
 
 
-# Retired whatever the toggles say, because the job that wrote each one is deleted.
+# Retired whatever the toggles say, because the job that wrote each one is deleted or paused.
 ALWAYS_RETIRED = {
     f"{TEXTFILES}/gitops_tick.prom",
     f"{TEXTFILES}/setup-drift-check.prom",
     f"{TEXTFILES}/registry-gc.prom",
     f"{TEXTFILES}/claude-weekly-summary.prom",
     f"{TEXTFILES}/renovate-notify.prom",
+    f"{TEXTFILES}/mkv-attachment-repair.prom",
 }
 
 
