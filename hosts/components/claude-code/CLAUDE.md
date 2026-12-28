@@ -232,7 +232,7 @@ does, the reasons and the tests that hold it. Read a unit's section there before
   It follows no link that a non-root user could have put on the way to a path or under it: the link
   posts as a change
   (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_link_is_posted_as_a_change_and_never_followed`).
-  A `.config/claude/settings.work.json` that is present in the agent's home always posts, because
+  Each change to a present `.config/claude/settings.work.json` in the agent's home posts, because
   the dotfiles do not ship it
   (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_present_settings_overlay_is_posted_and_an_absent_one_is_not`).
 - **Mode:** `claude_code_guardrail_ack_enabled`. False keeps the state directory.
