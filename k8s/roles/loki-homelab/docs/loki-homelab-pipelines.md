@@ -106,3 +106,5 @@ guardrail watches that `claude-guardrail-audit` loads, under the keys `claude-gu
 systemd-service records and their SYSCALL lines that carry no key. One event spans several lines that
 share `msg=audit(<time>:<serial>)`, so find the key on the SYSCALL line, then read the PATH line with
 the same serial. `tests/k8s/alloy/test_alloy_ships_audit_log.py` runs the drops over real line shapes.
+daniel-pi0's forwarder pushes its ssh sign-ins to the same job and no other audit record
+(`hosts/components/pi-log-forwarder/homelab-log-forwarder.conf.j2`).
