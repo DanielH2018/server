@@ -8,7 +8,7 @@ alerts, which inhibits mute which alerts, and how a host check reports.
 ## Alertmanager and kube-state-metrics wiring
 
 kube-state-metrics collects CronJobs for their two run clocks, which the `pods` rule group reads
-beside the autofix-bridge exporter and the cloudflare-ddns Deployments' availability. The
+beside the autofix-bridge exporter and the cloudflare-ddns Deployment's availability. The
 Prometheus job drops every other CronJob family. The `pod-producers` group judges
 configarr's sync Jobs from `kube_job_status_*`, selecting them by name, because
 kube-state-metrics exports no Job labels.
@@ -337,7 +337,7 @@ one service join.
 - `files/rules/pod-producers.yaml` holds the pod-producer rules.
 - `files/rules/extra-probes.yaml` holds the rules for the hand-written probes. Its per-target
   alerts take `service` from the `blackbox-extra` scrape job, so their rule labels carry none.
-- `files/rules/pods.yaml` holds the rules for autofix-bridge, the two cloudflare-ddns
+- `files/rules/pods.yaml` holds the rules for autofix-bridge, the cloudflare-ddns
   Deployments, and the n8n-export, karakeep-archive-pruner and longhorn-seed CronJobs.
 
 ## hosts.yaml

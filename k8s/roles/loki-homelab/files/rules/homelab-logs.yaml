@@ -231,37 +231,24 @@ groups:
       # A failed cycle logs none of the three success lines, so 15m (three cycles) without one is a
       # dead updater. CloudflareDdnsUpdateFailing covers a failure on one name of several.
       # The `pod` regex is the Deployment name plus ReplicaSet and pod suffixes. Edits restart Loki.
-      - alert: CloudflareDdnsDirectUpdateSilent
-        expr: absent_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-direct-.*"} |~ `are already up to date|Updated an outdated|Added a new` [15m])
+      - alert: CloudflareDdnsUpdateSilent
+        expr: absent_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-.*"} |~ `are already up to date|Updated an outdated|Added a new` [15m])
         labels:
           severity: warning
           service: cloudflare-ddns
         annotations:
           summary: >-
-            cloudflare-ddns: cloudflare-ddns-direct has logged no successful update in 15 minutes.
+            cloudflare-ddns: the updater has logged no successful update in 15 minutes.
           description: >-
-            The cloudflare-ddns-direct pod logged neither "already up to date" nor a record
-            change for 15 minutes, so neither the unproxied valheim record nor the wireguard
-            record is being kept current. Read the cloudflare-ddns-direct pod's log in the
-            homelab namespace.
-      - alert: CloudflareDdnsProxiedUpdateSilent
-        expr: absent_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-proxied-.*"} |~ `are already up to date|Updated an outdated|Added a new` [15m])
-        labels:
-          severity: warning
-          service: cloudflare-ddns
-        annotations:
-          summary: >-
-            cloudflare-ddns: cloudflare-ddns-proxied has logged no successful update in 15 minutes.
-          description: >-
-            The cloudflare-ddns-proxied pod logged neither "already up to date" nor a record
-            change for 15 minutes, so the proxied apex record is not being kept current. Read the
-            cloudflare-ddns-proxied pod's log in the homelab namespace.
-      # One updater keeps several names, and one name's success line keeps the silent rules
+            The cloudflare-ddns pod logged neither "already up to date" nor a record change for
+            15 minutes, so the apex, valheim and wireguard records are not being kept current.
+            Read the cloudflare-ddns pod's log in the homelab namespace.
+      # One updater keeps several names, and one name's success line keeps the silent rule
       # quiet while another name fails. favonia 1.18.0 logs exactly one of these lines per
-      # failed name per cycle, so `> 1` over 15m (three cycles) is two failed cycles.
+      # failed name per cycle, so `> 1` over 15m is two failed lines.
       - alert: CloudflareDdnsUpdateFailing
         expr: >-
-          sum by (pod) (count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-(direct|proxied)-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m])) > 1
+          sum by (pod) (count_over_time({job="k8s", container="cloudflare-ddns", pod=~"cloudflare-ddns-.*"} |~ `Could not confirm update of A records for|Failed to retrieve A records for|Failed to find the zone for` [15m])) > 1
         labels:
           severity: warning
           service: cloudflare-ddns

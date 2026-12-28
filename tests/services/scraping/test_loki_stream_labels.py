@@ -216,8 +216,7 @@ def test_the_consumer_census_finds_its_named_members():
         "homelab-logs.yaml HostLogErrors",
         "homelab-logs.yaml HostOutOfMemoryKill",
         "homelab-logs.yaml HostFilesystemRemountedReadOnly",
-        "homelab-logs.yaml CloudflareDdnsDirectUpdateSilent",
-        "homelab-logs.yaml CloudflareDdnsProxiedUpdateSilent",
+        "homelab-logs.yaml CloudflareDdnsUpdateSilent",
         "homelab-logs.yaml TftAssistantCrawlFailing",
     ):
         assert name in consumers, f"{name} is no longer found, so it is unchecked"
@@ -374,8 +373,7 @@ def test_a_loki_rule_on_an_unknown_machine_is_flagged():
 
 # A value with no entry fails, so a new rule adds its mapping.
 _RULE_CONTAINERS = {
-    # The rules tell the two cloudflare-ddns Deployments apart by `pod`.
-    "cloudflare-ddns": ("cloudflare-ddns", "deployment-direct.yaml"),
+    "cloudflare-ddns": ("cloudflare-ddns", "deployment.yaml"),
     "home-assistant": ("home-assistant", "deployment.yaml"),
     "soularr": ("slskd", "deployment.yaml"),
     "configarr": ("configarr", "cronjob.yaml"),
@@ -441,9 +439,9 @@ def test_a_loki_rule_on_an_undeclared_container_is_flagged():
     assert _undeclared_containers({"r": expr}) == {
         "r": ["uptime-kuma2: no template is mapped"]
     }
-    mapping = {"uptime-kuma2": ("cloudflare-ddns", "deployment-direct.yaml")}
+    mapping = {"uptime-kuma2": ("cloudflare-ddns", "deployment.yaml")}
     assert _undeclared_containers({"r": expr}, mapping) == {
-        "r": ["uptime-kuma2: cloudflare-ddns/deployment-direct.yaml declares none"]
+        "r": ["uptime-kuma2: cloudflare-ddns/deployment.yaml declares none"]
     }
 
 
@@ -454,21 +452,15 @@ _SILENCE_RULES = {
     "homelab-logs.yaml LokiSecurityLogSilent": {"k8s_audit", "host_authlog"},
     "homelab-logs.yaml LokiPodLogsSilent": {"cluster_pods"},
     "homelab-logs.yaml LokiPiLogsSilent": {"pi_health"},
-    # One per cloudflare-ddns Deployment, each on the cluster pod stream.
-    "homelab-logs.yaml CloudflareDdnsDirectUpdateSilent": {"cluster_pods"},
-    "homelab-logs.yaml CloudflareDdnsProxiedUpdateSilent": {"cluster_pods"},
+    "homelab-logs.yaml CloudflareDdnsUpdateSilent": {"cluster_pods"},
 }
 
 # The `cluster_pods` stub is an authelia stream with no `pod`, so these rules would read as missing
 # their stream.
 _SILENCE_STREAM_EXTRA = {
-    "homelab-logs.yaml CloudflareDdnsDirectUpdateSilent": {
+    "homelab-logs.yaml CloudflareDdnsUpdateSilent": {
         "container": "cloudflare-ddns",
-        "pod": "cloudflare-ddns-direct-5c9d7b6f4-x7k2q",
-    },
-    "homelab-logs.yaml CloudflareDdnsProxiedUpdateSilent": {
-        "container": "cloudflare-ddns",
-        "pod": "cloudflare-ddns-proxied-6d8c5f7b9-m4n8p",
+        "pod": "cloudflare-ddns-5c9d7b6f4-x7k2q",
     },
 }
 
