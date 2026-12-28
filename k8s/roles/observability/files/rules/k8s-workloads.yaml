@@ -212,12 +212,12 @@ groups:
           severity: warning
         annotations:
           summary: >-
-            {{ $labels.namespace }}/{{ $labels.pod }}: container {{ $labels.container }} is crash
-            looping.
+            {{ $labels.namespace }}/{{ $labels.pod }}: container {{ $labels.container }} restarted
+            repeatedly.
           description: >-
-            {{ $labels.container }} restarted more than 3 times in the last hour, at least once in
-            the last 30 minutes. Readiness can pass between restarts, so the replica alerts may
-            stay quiet.
+            {{ $labels.container }} restarted 3 or more times in the last hour, at least once in the
+            last 30 minutes. Readiness can pass between restarts, so the replica alerts may stay
+            quiet.
       # Without the 5m hold, a DaemonSet rollout would page.
       - alert: K8sDaemonSetUnavailable
         expr: |
@@ -394,9 +394,10 @@ groups:
         annotations:
           summary: 'daniel-server: the node is down or cut off from the cluster.'
           description: >-
-            Kubernetes has not read daniel-server as Ready for 2 minutes. Every service on it stops:
-            https://docs.daniel-hunter.com/reference/services/ lists them in its Node column. Check
-            the host's power and console first.
+            Kubernetes has not read daniel-server as Ready for 2 minutes. Services pinned to it stay
+            down. Other apps without saved data move by themselves in about 6 minutes. Apps with
+            saved data wait for the hand step on the break-glass page. Check the host's power and
+            console first.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k8snodenotready
       # Every node that K8sNodeNotReady cannot report, bar daniel-box, which runs Prometheus. It
       # reads the listed series, so it is silent for a node that has not joined, and for one the
