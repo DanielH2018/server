@@ -89,14 +89,19 @@ def test_a_route_ruled_lan_only_renders_no_public_host_with_public_routes_on(nam
     assert not public, f"{name} answers {public} on the public domain"
 
 
-def test_every_route_names_a_rendered_tls_option_and_none_is_called_default():
+def test_only_a_route_with_a_host_names_a_tls_option_and_none_is_called_default():
     """Traefik registers a TLSOption named `default` as its global default, so a route that names
     it, like one that names an absent option, builds no router."""
     options = rendered("TLSOption")
     assert "default" not in {name for _ns, name in options}
     routes = [r for r in rendered_routers() if "https" in r.entry_points]
-    assert {"traefik-edge-selfcheck", "grafana"} <= {r.name for r in routes}
-    assert not {r.name for r in routes if r.tls_option not in options}
+    hosted = [r for r in routes if r.local_hosts or r.public_hosts]
+    assert "grafana" in {r.name for r in hosted}
+    assert not {r.name for r in hosted if r.tls_option not in options}
+    # Under `core.strictTLSOptions` Traefik disables a router with no Host that names an option.
+    hostless = [r for r in routes if r not in hosted]
+    assert "traefik-edge-selfcheck" in {r.name for r in hostless}
+    assert not {r.name for r in hostless if r.tls_option}
 
 
 def _api_routes(found: Iterable[Router]) -> list[str]:

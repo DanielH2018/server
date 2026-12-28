@@ -5,6 +5,12 @@
 ping:
   entryPoint: ping
 
+core:
+  # Traefik disables each router of a host whose routers name different TLS options, and each
+  # router with no Host that names one.
+  # ENFORCED by tests/k8s/edge/test_public_routes_require_cloudflare_origin_pull.py.
+  strictTLSOptions: true
+
 entryPoints:
   http:
     address: ":{{ traefik_k8s_http_port }}"
@@ -59,6 +65,9 @@ entryPoints:
 {% endfor %}
         - "127.0.0.1/32"
     http:
+      # Deletes a request header whose name has a character other than a letter, a digit or a
+      # dash, so a backend cannot read `Remote_User` as `Remote-User`.
+      aliasHeadersStrategy: delete
       middlewares:
         # rate-limit stays per-router so a service can opt into a higher ceiling.
 {% if traefik_k8s_manage_crowdsec %}

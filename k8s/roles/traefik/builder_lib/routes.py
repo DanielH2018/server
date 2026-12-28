@@ -41,6 +41,10 @@ def edge_selfcheck_route(ctx: Context) -> Manifest:
         # kind + absent port are both load-bearing.
         "services": [{"name": "ping@internal", "kind": "TraefikService"}],
     }
+    tls = edge.route_tls(ctx, "modern")
+    # No TLS options: under `core.strictTLSOptions` Traefik disables a router that names one and
+    # has no Host, and this router cannot have a Host.
+    del tls["options"]
     return {
         "apiVersion": "traefik.io/v1alpha1",
         "kind": "IngressRoute",
@@ -54,9 +58,8 @@ def edge_selfcheck_route(ctx: Context) -> Manifest:
             # Not boilerplate. An IngressRoute on the https entrypoint with no tls block becomes
             # a NON-TLS router and is never a candidate for an HTTPS request — it does not lose
             # a priority contest, it is not in the running at all. ENFORCED by
-            # tests/k8s/edge/test_k8s_manifests_routes.py. Do not shorten to the file
-            # provider's `tls: {}`; that shorthand is not IngressRoute syntax.
-            "tls": edge.route_tls(ctx, "modern"),
+            # tests/k8s/edge/test_k8s_manifests_routes.py.
+            "tls": tls,
         },
     }
 

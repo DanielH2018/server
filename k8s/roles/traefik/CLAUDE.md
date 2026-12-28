@@ -47,7 +47,8 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   Traefik's own backed by `ping@internal`, so the failure that kills every app route kills it
   too. Three constraints hold it together — the entrypoint, the path and matching on a path
   rather than a Host — and `tests/services/traefik/test_traefik_edge_selfcheck.py` ENFORCES
-  all three.
+  all three. The route also names no TLS options (`core.strictTLSOptions` disables a router
+  with no Host that names one), which `tests/k8s/edge/test_k8s_manifests_routes.py` holds.
 - **A rejected bouncer key is refused before the roll by `traefik-precheck`**
   (switched on through `traefik_k8s_bouncer_key_precheck`). The startupProbe also
   catches a key the LAPI rejects, through AppSec's 401, but only on the new pod, and the roll
@@ -99,8 +100,8 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   `scripts/renderer/builders/edge.py:ingressroutes` writes public and `.local.` hosts as two
   objects and only the public one names the option.
   `tests/k8s/edge/test_public_routes_require_cloudflare_origin_pull.py` holds two traps:
-  every router on one public host names the SAME option, and the option resolves in the
-  ROUTE's namespace.
+  every router on one host names the SAME option in the same namespace, or Traefik disables
+  them all, and the option resolves in the ROUTE's namespace.
 - **SNICheck pins the TLS-options name per CONNECTION, so a 421 outlives the misconfiguration
   that caused it.** **The only recovery is to make the client redial**, which
   is why a restart fixes it and a config change does not. It wedged the Pi's Alloy and the

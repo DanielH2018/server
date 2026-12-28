@@ -33,8 +33,8 @@ same CrowdSec step as every service, so a fault that breaks every service breaks
 - The route matches on a path and not on a host name. The probe sends no host name in its TLS
   handshake, and Traefik answers 421 when the two disagree.
 
-Traefik logs `No domain found in rule PathPrefix(...)` for this route at each start. That line is
-expected.
+The route also names no TLS options, because Traefik disables a route that names one and has no
+host name. `tests/k8s/edge/test_k8s_manifests_routes.py` checks that.
 
 ## When Traefik stops
 
@@ -121,8 +121,8 @@ name asks for no certificate, because a LAN or WireGuard client has none.
 
 `tests/k8s/edge/test_public_routes_require_cloudflare_origin_pull.py` guards two mistakes:
 
-- Every router on one public host must name the same option. If they differ, Traefik falls back to
-  the default options, which ask for no certificate.
+- Every router on one host must name the same option, in the same namespace. If they differ,
+  `core.strictTLSOptions` makes Traefik disable them all, and the host stops answering.
 - Traefik looks up the option and its Secret in the route's own namespace, so `observability` holds
   its own copies for `grafana`.
 
