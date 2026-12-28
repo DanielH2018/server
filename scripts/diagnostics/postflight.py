@@ -239,11 +239,10 @@ def check_arr_key(app: str) -> tuple[str, str]:
     return FAIL, f"HTTP {status} — {app}_api_key doesn't match the app's own key"
 
 
-# Five consumers each hold their own token; one bad token silently disables just that consumer.
+# Four consumers each hold their own token; one bad token silently disables just that consumer.
 
 HA_TOKENS = [
     "monitor_bridge_ha_token",
-    "homepage_ha_token",
     "prometheus_ha_token",
     "claude_ha_token",
     "airflow_ha_token",

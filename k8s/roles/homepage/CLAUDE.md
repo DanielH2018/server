@@ -73,9 +73,9 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
 - **A widget dialling a ClusterIP needs `homepage_widget: true` on the target's entry**, which
   adds homepage to the target's fence and builds the URL
   (`scripts/renderer/template_filters/homepage_tiles.py`). ENFORCED by
-  `tests/services/homepage/test_homepage_tiles_filter.py`. The Headlamp, Pi-hole, qBittorrent,
-  Lidarr, Radarr and Sonarr widgets are the exceptions: they read Prometheus, whose fence names
-  homepage itself
+  `tests/services/homepage/test_homepage_tiles_filter.py`. The Headlamp, Pi-hole, Home
+  Assistant, qBittorrent, Lidarr, Radarr and Sonarr widgets are the exceptions: they read
+  Prometheus, whose fence names homepage itself
   (`k8s/roles/netpol-baseline/builder.py:prometheus_callers`).
 - **A widget reads Prometheus when an exporter has its numbers.** Homepage then holds no login
   for that service. A secret a config file names goes in `CONFIG_SECRETS` in

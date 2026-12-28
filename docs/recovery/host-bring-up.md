@@ -167,8 +167,8 @@ reports SKIP. Run it once Flux has applied the host's workloads, and again after
    start. Either paste the SOPS value into each app's Settings → General, or stop the
    container and write it into `config.xml`'s `<ApiKey>`. Skip this and every consumer 401s
    against a service that reports healthy.
-2. **Home Assistant onboarding**, then mint five long-lived tokens (Profile → Security).
-    - Under your own profile: `monitor_bridge_ha_token`, `homepage_ha_token` and `claude_ha_token`.
+2. **Home Assistant onboarding**, then mint four long-lived tokens (Profile → Security).
+    - Under your own profile: `monitor_bridge_ha_token` and `claude_ha_token`.
       The first must belong to an administrator.
     - Under a user named `readers`: `prometheus_ha_token` and `airflow_ha_token`. Add the user under
       Settings → People → Users with **Administrator** off and **Can only log in from the local
