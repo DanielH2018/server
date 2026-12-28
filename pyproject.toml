@@ -436,6 +436,9 @@ ignore_names = [
   "FALSE", "CREATING", "ATTACHING", "DETACHING", "DELETING",
   # `session.kind` values that a unit or a settings overlay writes as text.
   "REMOTE_CONTROL", "TRIAGE",
+  # What Airflow reads from the role's plugin: the class it discovers, and the link's method.
+  "LokiLogLinkPlugin", "get_link",
+  "global_operator_extra_links",
   # Class attributes a stdlib base class or jinja2.Environment reads.
   "server_version", "protocol_version", "daemon_threads", "keep_trailing_newline",
   # The `sys` flag the interpreter reads before it writes a .pyc.
@@ -633,6 +636,12 @@ extraPaths = [
   "scripts/validate/tests/host_cases",
   "hosts/components/deploy-ui/tests",
 ]
+
+# The image puts the DAG folder on PYTHONPATH, so a plugin imports `homelab_warehouse` from it.
+[[tool.pyright.executionEnvironments]]
+root = "k8s/roles/airflow/files/plugins"
+extraPaths = ["k8s/roles/airflow/files/dags", "k8s/roles/airflow/tests/stubs"]
+reportMissingModuleSource = "none"
 
 # Airflow and the kubernetes client exist only in the role's image, so the DAGs resolve them
 # through the source-less stubs in k8s/roles/airflow/tests/stubs. `load() >> check()` is how a DAG

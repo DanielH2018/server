@@ -184,10 +184,8 @@ observability_dashboard_folders:
   Sports:
     - nfl-season.json
 
-# The uid MUST equal the `loki-homelab` datasource uid in templates/config/grafana-datasources.yaml.j2; a wrong one
-# silently shows no deploy markers (test_deploy_annotations.py holds them in lockstep). No Grafana
+# The deploy markers read the datasource `k8s_loki_homelab_uid` (k8s/vars.yml) names. No Grafana
 # API call, so no standing write credential.
-observability_loki_homelab_uid: bf4q19tuivta8e
 # `|= "event=deploy"` before `| logfmt`: the line filter is far cheaper than parsing every syslog
 # line.
 observability_deploy_annotation_expr: '{job="syslog"} |= "event=deploy" | logfmt'

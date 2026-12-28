@@ -21,6 +21,7 @@ from _helpers import load_defaults, K8S_ROLES
 from _k8s_render import rendered_texts
 from renderer.template_filters.grafana_dashboards import grafana_deploy_annotated
 from lib import yaml_fast
+from lib.estate import shared_vars
 from lib.json_types import as_object
 
 ROLE = K8S_ROLES / "observability"
@@ -102,7 +103,7 @@ def test_each_folder_renders_one_configmap_holding_its_annotated_boards(rendered
         for board in boards:
             expected = grafana_deploy_annotated(
                 (DASHBOARDS_DIR / folder / board).read_text(),
-                defaults["observability_loki_homelab_uid"],
+                shared_vars()["k8s_loki_homelab_uid"],
                 defaults["observability_deploy_annotation_expr"],
                 defaults["observability_flux_deploy_annotation_expr"],
             )

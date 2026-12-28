@@ -68,6 +68,12 @@ def _secret_env(name: str, key: str | None = None) -> Manifest:
     return {"name": name, "valueFrom": {"secretKeyRef": ref}}
 
 
+def _grafana_url(ctx: Context) -> str:
+    """Grafana's root URL: the LAN name, which its login redirects to."""
+    grafana = next(e for e in ctx["services"] if e["name"] == "observability")
+    return f"https://{grafana['hostname']}.local.{ctx['domain']}"
+
+
 def _env(ctx: Context, platform: bool) -> list[Manifest]:
     """The env every Airflow container shares, then the credentials of its kind.
 
@@ -102,6 +108,9 @@ def _env(ctx: Context, platform: bool) -> list[Manifest]:
             "AIRFLOW__KUBERNETES_EXECUTOR__DELETE_WORKER_PODS_ON_FAILURE": "True",
             # A DAG's `executor_config` reads it to run a task on the sports image.
             "SPORTS_IMAGE": workload.built_image(ctx, "sports"),
+            # The task page's log link reads both (`files/plugins/loki_log_link.py`).
+            "GRAFANA_URL": _grafana_url(ctx),
+            "GRAFANA_LOKI_UID": ctx["k8s_loki_homelab_uid"],
         }
     )
     if platform:
