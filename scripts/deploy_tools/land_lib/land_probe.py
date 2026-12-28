@@ -109,14 +109,18 @@ def find_log(pr: str, log: str, log_dir: str) -> Path:
     """The log of the landing the arguments name.
 
     Raises:
-      NoLanding: `--log` names a missing file, or `--log-dir` holds no log for `pr`.
+      NoLanding: `--log` names a missing file, `--log-dir` holds no log for `pr`, or the
+        default directory is not this user's (`detach.default_log_dir`).
     """
     if log:
         path = Path(log)
         if not path.exists():
             raise NoLanding(f"{path} does not exist")
         return path
-    base = Path(log_dir) if log_dir else detach.default_log_dir()
+    try:
+        base = Path(log_dir) if log_dir else detach.default_log_dir()
+    except detach.UntrustedLogDir as refused:
+        raise NoLanding(str(refused)) from refused
     logs = sorted(base.glob(f"land{pr}-*.log"))
     if not logs:
         raise NoLanding(f"no land{pr}-*.log in {base}")
