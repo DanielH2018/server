@@ -36,9 +36,6 @@ one compact view of host totals beside per-container usage.
   namespace belongs to the pod sandbox.
 - The host panels read node_exporter (`job=~"$server"`), because cAdvisor's `id="/"` network series
   counts a packet several times.
-- **A k3s upgrade doubles a container gauge for about five minutes**, because the scrape copies every
-  node label and the upgrade changes one. A container gauge takes `max by (namespace, pod,
-  container)`, and a container count counts distinct containers.
 
 ## Eight ways a panel shows a number that is not true
 

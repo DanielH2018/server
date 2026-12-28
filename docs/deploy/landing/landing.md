@@ -1250,8 +1250,9 @@ and the line names each input it saw. It ends `settled` when nothing failed. It 
 
 The gate stays a separate step after `promote.py land-wait`, because it reads things the
 soak never reads. Its probe half requires a fresh `probe_success` of 1 for each ingress route,
-and the soak sees only a home-critical route's probe, once `IngressProbeFailedCritical` fires.
-A warning-tier route's `IngressProbeFailed` is a warning, which the soak ignores. The gate also
+and the soak sees only the probe of a home-critical route with no SSO in front, once
+`IngressProbeFailedCritical` fires. A warning-tier route's `IngressProbeFailed` is a warning,
+which the soak ignores. The gate also
 reads a CronJob's last run. The soak reads pod restarts, and critical or `verify="true"` alerts,
 in the services R changed (`scripts/renderer/job_files/flux_soak.py:gated_alerts`).
 

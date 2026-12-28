@@ -187,7 +187,7 @@ scrape_configs:
         labels:
           service: {{ tile.entry }}
           module: {{ 'http_sso_302' if tile.behind_sso else 'http_2xx' }}
-          page_tier: {{ 'critical' if services | in_service_tier(tile.entry, 'home-critical') else 'warning' }}
+          page_tier: {{ 'critical' if not tile.behind_sso and services | in_service_tier(tile.entry, 'home-critical') else 'warning' }}
 {% endfor %}
     # The standard blackbox multi-target rewrite: the target becomes the probe's `target`
     # parameter and the series' `instance`, the `module` label becomes the `module`
@@ -441,9 +441,6 @@ scrape_configs:
     bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
     kubernetes_sd_configs:
       - role: node
-    relabel_configs:
-      - action: labelmap
-        regex: __meta_kubernetes_node_label_(.+)
     # NAMED EXPLICITLY, never a glob: container_memory_failcnt is a different family check.py
     # reads, and `container_memory_fail.*` would swallow it.
     metric_relabel_configs:
@@ -473,8 +470,9 @@ scrape_configs:
     kubernetes_sd_configs:
       - role: node
     relabel_configs:
+      # The one node label the drop rule below reads.
       - action: labelmap
-        regex: __meta_kubernetes_node_label_(.+)
+        regex: __meta_kubernetes_node_label_(node_role_kubernetes_io_control_plane)
 {{ control_plane_bucket_drop() }}
       # The `apiserver_` and `etcd_` families stay with the kubernetes-apiserver job, and every
       # other family stays here. The agent node carries no control-plane label and keeps its own
@@ -498,9 +496,6 @@ scrape_configs:
     bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
     kubernetes_sd_configs:
       - role: node
-    relabel_configs:
-      - action: labelmap
-        regex: __meta_kubernetes_node_label_(.+)
   # API server /metrics is a non-resource URL: `nodes/metrics` does not cover it; the
   # ClusterRole below needs a `nonResourceURLs` rule, else this scrape 403s while every other
   # job stays green.
