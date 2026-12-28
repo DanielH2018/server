@@ -98,14 +98,14 @@ def deployment(ctx: Context) -> Manifest:
     )
     dirs = {
         # slskd refuses to start until both directories exist, and it never creates them. Root,
-        # because a rebuilt host gives slskd a config claim and a downloads folder that root owns.
+        # because a claim made anew belongs to root and slskd's uid could not write /app.
         "name": "slskd-dirs",
         "image": ctx["slskd_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": [
             "sh",
             "-c",
-            f"mkdir -p {incomplete} && chown {uid}:{uid} /app {downloads} {incomplete}",
+            f"mkdir -p {incomplete} && chown {uid}:{uid} /app {incomplete}",
         ],
         "securityContext": {
             "runAsUser": 0,
