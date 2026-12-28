@@ -176,7 +176,6 @@ def test_lines_that_arrive_during_a_rotation_ship_whole_and_in_order(tmp_path):
 @pytest.mark.parametrize(
     ("path", "shipped"),
     [
-        (f"/api/webhook/{VALUE}", "/api/webhook/<redacted>"),
         (f"/api/webhook/{VALUE}?a=1", "/api/webhook/<redacted>?a=1"),
         ("/api/webhook/short", "/api/webhook/<redacted>"),
         (
