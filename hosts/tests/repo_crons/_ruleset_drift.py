@@ -10,6 +10,7 @@ and timestamps, so a case edits a real shape rather than a hand-built one.
 import json
 import os
 import re
+import shlex
 import subprocess
 
 from _shell_render import render_shell_script
@@ -109,6 +110,7 @@ def ruleset_body(
 
 
 REPO = "DanielH2018/server"
+DOTFILES = "DanielH2018/dotfiles"
 # `repos/{owner}/{repo}` as it answers a token, trimmed to the one field the script reads.
 PUBLIC_REPO = json.dumps({"full_name": REPO, "visibility": "public"})
 BRANCH_RULESET_ID = 17358590
@@ -156,10 +158,47 @@ def fence_ruleset(**overrides):
     return body
 
 
-DOTFILES = "DanielH2018/dotfiles"
 PUBLIC_DOTFILES = json.dumps({"full_name": DOTFILES, "visibility": "public"})
 FORK_APPROVAL = "all_external_contributors"
 FORK_APPROVAL_BODY = json.dumps({"approval_policy": FORK_APPROVAL})
+
+
+def _logins(**roles):
+    return [{"login": login, "role_name": role} for login, role in roles.items()]
+
+
+# The six settings reads of each repo, keyed by the path under `repos/{owner}/{repo}/`.
+SETTINGS = {
+    REPO: {
+        "collaborators": _logins(DanielH2018="admin", claudemachineacct1="write"),
+        "keys": [],
+        "hooks": [],
+        "actions/permissions": {
+            "enabled": True,
+            "allowed_actions": "selected",
+            "sha_pinning_required": True,
+        },
+        "actions/permissions/workflow": {"default_workflow_permissions": "read"},
+        "actions/secrets": {
+            "total_count": 2,
+            "secrets": [{"name": "PROMOTE_TOKEN"}, {"name": "DEPLOY_DISCORD_WEBHOOK"}],
+        },
+    },
+    DOTFILES: {
+        "collaborators": _logins(
+            DanielH2018="admin", hunterna2="write", claudemachineacct1="write"
+        ),
+        "keys": [],
+        "hooks": [],
+        "actions/permissions": {
+            "enabled": True,
+            "allowed_actions": "all",
+            "sha_pinning_required": False,
+        },
+        "actions/permissions/workflow": {"default_workflow_permissions": "read"},
+        "actions/secrets": {"total_count": 0, "secrets": []},
+    },
+}
 
 
 # A bypass actor is `<actor_type>:<actor_id>:<bypass_mode>`, as the role defaults name it.
@@ -219,6 +258,7 @@ def run(
     dotfiles_body=PUBLIC_DOTFILES,
     fork_approval_body=FORK_APPROVAL_BODY,
     fork_approval_rc=0,
+    setting_bodies=None,
 ):
     """Render the script, stub curl + the check lib, run it. Returns (exit_code, status, message).
 
@@ -230,7 +270,7 @@ def run(
     dotfiles repo's. `fork_approval_body` answers the read of the fork approval policy, and
     `fork_approval_rc` is that one read's exit code.
     `restriction_bodies` maps an update restriction's id to the body that replaces its clean
-    one. Each defaults to a clean body, so a case reads the verdict of the arm it is about.
+    one, and `setting_bodies` does the same for a `(repo, path)` in `SETTINGS`. Each defaults to a clean body, so a case reads the verdict of the arm it is about.
     Every value the template reads comes from the inventory and
     the role's own defaults, which the shared accessor resolves.
     """
@@ -243,6 +283,12 @@ def run(
         for ruleset_id in RESTRICTIONS
     }
     restrictions.update(restriction_bodies or {})
+    settings = {
+        (repo, path): json.dumps(answer)
+        for repo, answers in SETTINGS.items()
+        for path, answer in answers.items()
+    }
+    settings.update(setting_bodies or {})
     body = render_shell_script(*TEMPLATE)
 
     assert CHECK_LIB in body, "the script no longer sources homelab-check-lib.sh"
@@ -279,6 +325,10 @@ def run(
             + "".join(
                 f"  */rulesets/{ruleset_id}) printf '%s' {json.dumps(restriction)} ;;\n"
                 for ruleset_id, restriction in restrictions.items()
+            )
+            + "".join(
+                f"  */repos/{repo}/{path}) printf '%s' {shlex.quote(answer)} ;;\n"
+                for (repo, path), answer in settings.items()
             )
             + f"  */repos/{REPO}) printf '%s' {json.dumps(repo_body)} ;;\n"
             f"  */repos/{DOTFILES}) printf '%s' {json.dumps(dotfiles_body)} ;;\n"
