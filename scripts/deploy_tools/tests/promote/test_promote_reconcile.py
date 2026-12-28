@@ -28,6 +28,8 @@ from test_promote_settle import (
 )
 from test_promote_settle import jobs as jobs
 
+from deploy_tools import forge
+
 COMMIT = "c" * 40
 DIGEST = "sha256:" + "1" * 64
 LATER = "sha256:" + "f" * 64
@@ -88,11 +90,21 @@ def _run(tmp_path, script: str, **env: str):
     ]
 
 
-def _statuses(*entries: tuple[str, str]) -> str:
-    """A statuses list, newest first, of `(state, description)` verdicts among flux's own."""
+def _statuses(
+    *entries: tuple[str, str], login: str = forge.STATUS_AUTHORS[CONTEXT]
+) -> str:
+    """A statuses list, newest first, of `(state, description)` verdicts among flux's own.
+
+    `login` posted the verdicts.
+    """
     body = [{"context": "flux/homelab", "state": "success", "description": "applied"}]
     body += [
-        {"context": CONTEXT, "state": state, "description": description}
+        {
+            "context": CONTEXT,
+            "state": state,
+            "description": description,
+            "creator": {"login": login},
+        }
         for state, description in entries
     ]
     return json.dumps(body)
@@ -145,6 +157,7 @@ def test_a_good_status_for_prods_digest_moves_last_good_is_clean(tmp_path, jobs)
         _statuses(
             ("failure", f"failed {DIGEST} reset"), ("success", f"good {DIGEST} reset")
         ),
+        _statuses(("success", f"good {DIGEST} reset"), login="someone-else"),
     ],
     ids=[
         "failed",
@@ -153,6 +166,7 @@ def test_a_good_status_for_prods_digest_moves_last_good_is_clean(tmp_path, jobs)
         "another-digest",
         "another-digests-form",
         "newest-is-failure",
+        "another-login",
     ],
 )
 def test_anything_but_a_good_status_for_prods_digest_writes_the_hold_is_flagged(
