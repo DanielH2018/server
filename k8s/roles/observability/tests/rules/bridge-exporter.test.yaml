@@ -88,11 +88,11 @@ tests:
               service: r2
               requires: wan
             exp_annotations:
-              summary: 'r2: usage is past 80% of the free tier on at least one arm.'
+              summary: 'r2: usage is over the free-tier limit or cannot be read.'
               description: >-
-                Month-to-date R2 storage, Class A operations, Class B operations or incomplete
-                multipart uploads passed 80% of the free tier. Cloudflare offers no cap on R2, so
-                this is the only boundary.
+                R2 storage or operations passed 80% of the free tier, incomplete uploads passed
+                their limit, or Cloudflare gave no number. R2 has no cap. The log says which:
+                `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN r2_usage '`.
               runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
       - eval_time: 10m
         alertname: R2EtcdLockNotHolding
@@ -141,7 +141,7 @@ tests:
               service: healthchecks
               requires: wan
             exp_annotations:
-              summary: 'healthchecks: a dead-man check differs from the documented schedule.'
+              summary: 'healthchecks: a dead-man check is paused or off the documented schedule.'
               description: >-
                 The monitor-bridge log names each differing or missing slug. Fix the
                 console, or change the runbook's slug table and
@@ -897,11 +897,11 @@ tests:
               service: r2
               requires: wan
             exp_annotations:
-              summary: 'r2: usage is past 80% of the free tier on Class B.'
+              summary: 'r2: the free-tier check failed on Class B.'
               description: >-
-                Month-to-date R2 storage, Class A operations, Class B operations or incomplete
-                multipart uploads passed 80% of the free tier. Cloudflare offers no cap on R2, so
-                this is the only boundary.
+                R2 storage or operations passed 80% of the free tier, incomplete uploads passed
+                their limit, or Cloudflare gave no number. R2 has no cap. The log says which:
+                `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN r2_usage '`.
               runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
       - eval_time: 10m
         alertname: N8nWorkflowsFailing

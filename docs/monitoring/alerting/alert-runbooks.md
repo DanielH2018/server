@@ -772,12 +772,17 @@ The retention sweep failed, so the files it prunes stay on disk until a run succ
 
 ### `OtelSweepWatchFailed`
 
-The telemetry sweep exited non-zero on daniel-box. Exit 1 means a machine stopped
-exporting Claude telemetry.
+The daily telemetry check exited non-zero on daniel-box. Exit 1 means it has a finding, listed
+under `FINDINGS:` in the journal. Any other exit means the run itself failed.
 
-- Run `journalctl --user -u otel-sweep-watch.service` as the user in the `check` label
-  for the machine it names.
-- The `otel-review` skill checks that machine's export pipeline.
+- Run `journalctl --user -u otel-sweep-watch.service` as the user in the `check` label. Each
+  finding names its cause.
+- A session `exporting nowhere`: that machine is silent. The `otel-review` skill checks its export
+  pipeline.
+- A count of Claude errors, such as `OAuth refresh token is no longer valid`: telemetry works.
+  Fix the error, which for an expired login means signing in again as the user whose sessions
+  report it.
+- `unreachable` for a host or for Loki: restore the connection, then read the next run.
 
 ### `OtelSavingsRollupFailed`
 

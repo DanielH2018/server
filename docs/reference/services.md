@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/service_catalog.py
-generated_at: 2026-12-26 23:28 UTC
-generated_sha: b8aa4d86c
+generated_at: 2026-12-28 02:15 UTC
+generated_sha: 9d74e39ee
 ---
 
 ??? note "Generated page: how to change it"
@@ -30,7 +30,7 @@ generated_sha: b8aa4d86c
 | crowdsec | pinned daniel-box | no route (infra role) | none (no route) | no backup (listed in k3s_longhorn_nobackup_volumes) |
 | deploy-ui | no pods in its render | <span class="fqdn" data-host="deploy">deploy.&lt;domain&gt;</span> · <span class="fqdn" data-host="deploy.local">deploy.local.&lt;domain&gt;</span> | Authelia two_factor | no PVC (stateless) |
 | docs | pinned daniel-box | <span class="fqdn" data-host="docs">docs.&lt;domain&gt;</span> · <span class="fqdn" data-host="docs.local">docs.local.&lt;domain&gt;</span> | Authelia one_factor | no PVC (stateless) |
-| dri-device-plugin | every node | no route (infra role) | none (no route) | no PVC (stateless) |
+| dri-device-plugin | pinned daniel-box | no route (infra role) | none (no route) | no PVC (stateless) |
 | failed-pod-reaper | free | no route (infra role) | none (no route) | no PVC (stateless) |
 | flux | free | no route (infra role) | none (no route) | no PVC (stateless) |
 | freshrss | prefers daniel-server | <span class="fqdn" data-host="freshrss">freshrss.&lt;domain&gt;</span> · <span class="fqdn" data-host="freshrss.local">freshrss.local.&lt;domain&gt;</span> | Authelia one_factor | weekly -> B2 (default target) |
@@ -43,7 +43,7 @@ generated_sha: b8aa4d86c
 | ical-proxy | prefers daniel-server | no route (infra role) | none (no route) | no PVC (stateless) |
 | jellyfin | pinned daniel-box | <span class="fqdn" data-host="jellyfin">jellyfin.&lt;domain&gt;</span> · <span class="fqdn" data-host="jellyfin.local">jellyfin.local.&lt;domain&gt;</span> | none (public/no-auth) | weekly -> B2 (default target); not Longhorn (media-local) |
 | jupyterlab | prefers daniel-server | <span class="fqdn" data-host="jupyter.local">jupyter.local.&lt;domain&gt;</span> (LAN only) | Authelia two_factor | weekly -> B2 (default target) |
-| karakeep | free: karakeep-archive-pruner; prefers daniel-server: karakeep-chrome, karakeep-meilisearch, karakeep-time-tagger, karakeep | <span class="fqdn" data-host="karakeep">karakeep.&lt;domain&gt;</span> · <span class="fqdn" data-host="karakeep.local">karakeep.local.&lt;domain&gt;</span> | Authelia one_factor, not on public /api/v1/, /api/trpc/, /api/assets, /api/health | no backup (StorageClass longhorn-nobackup); weekly -> B2 (default target) |
+| karakeep | free: karakeep-archive-pruner; prefers daniel-server: karakeep-chrome, karakeep-meilisearch, karakeep-time-tagger, karakeep | <span class="fqdn" data-host="karakeep">karakeep.&lt;domain&gt;</span> · <span class="fqdn" data-host="karakeep.local">karakeep.local.&lt;domain&gt;</span> | Authelia one_factor, not on public /api/trpc/, /api/assets, /api/health | no backup (StorageClass longhorn-nobackup); weekly -> B2 (default target) |
 | karma | free | <span class="fqdn" data-host="karma">karma.&lt;domain&gt;</span> · <span class="fqdn" data-host="karma.local">karma.local.&lt;domain&gt;</span> | Authelia two_factor | no PVC (stateless) |
 | lidarr | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="lidarr">lidarr.&lt;domain&gt;</span> · <span class="fqdn" data-host="lidarr.local">lidarr.local.&lt;domain&gt;</span> | Authelia one_factor | no backup (listed in k3s_longhorn_nobackup_volumes); not Longhorn (media-local); weekly -> B2 (default target) |
 | littlelink | prefers daniel-server | <span class="fqdn" data-host="www">www.&lt;domain&gt;</span> · <span class="fqdn" data-host="www.local">www.local.&lt;domain&gt;</span> | none (public/no-auth) | no PVC (stateless) |
