@@ -114,9 +114,13 @@ ROUTED = [
     (
         "homelab-logs.yaml",
         [
+            "HostAccessRulesChanged/{{ $labels.machine }}",
             "HostFilesystemRemountedReadOnly/longhorn",
+            "HostLoginWithUnknownKey/{{ $labels.machine }}",
+            "KubernetesCredentialTaken/k3s",
             "KubernetesPodSessionOpened/k3s",
             "KubernetesRbacChangedOutsideFlux/k3s",
+            "NotesAccessAnswered/vault-mcp",
         ],
     ),
     (

@@ -450,7 +450,11 @@ def test_a_loki_rule_on_an_undeclared_container_is_flagged():
 # and never fire.
 _SILENCE_RULES = {
     "homelab-logs.yaml LokiHostLogsSilent": {"host_syslog", "host_authlog"},
-    "homelab-logs.yaml LokiSecurityLogSilent": {"k8s_audit", "host_authlog"},
+    "homelab-logs.yaml LokiSecurityLogSilent": {
+        "k8s_audit",
+        "host_authlog",
+        "host_audit",
+    },
     "homelab-logs.yaml LokiPodLogsSilent": {"cluster_pods"},
     "homelab-logs.yaml LokiPiLogsSilent": {"pi_health"},
     # One per cloudflare-ddns Deployment, each on the cluster pod stream.
@@ -554,7 +558,7 @@ def test_the_security_log_rule_judges_each_log_alone():
     for selector in _stream_selectors(expr):
         jobs = {
             role
-            for role in ("k8s_audit", "host_authlog", "host_syslog")
+            for role in ("k8s_audit", "host_authlog", "host_audit", "host_syslog")
             for host in _cluster_hosts()
             if _selector_matches(selector, {**OWNER[role], "machine": host})
         }
