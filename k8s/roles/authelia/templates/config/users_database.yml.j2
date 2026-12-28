@@ -35,4 +35,11 @@ users:
 {% else %}
     groups: []
 {% endif %}
+  # Deleting this block and redeploying revokes the identity.
+  {{ authelia_k8s_claude_unix_user }}:
+    disabled: false
+    displayname: "{{ authelia_k8s_claude_unix_user }}"
+    password: '{{ authelia_claude_unix_password_argon2 }}'
+    email: "{{ authelia_k8s_claude_unix_user }}@{{ domain }}"
+    groups: []
 {% endif %}

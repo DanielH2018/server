@@ -370,7 +370,10 @@ that the flux role's builder writes (`k8s/roles/flux/builder.py:sync`), after `f
   Kustomization that applies the root.
 - **The Provider `github-status` and the Alert `commit-status`** post a commit status with the
   context `flux/<kustomization>` on the commit the artifact carries. A Ready reconcile posts
-  `success`, and an error event posts `failure`.
+  `success`, and an error event posts `failure`. `promote` reads each commit status only from
+  the login `scripts/deploy_tools/forge.py:STATUS_AUTHORS` names for it. To rename the GitHub
+  App that posts these, change its login there in the same PR, because a status from any other
+  login reads as absent and `verify` waits for it.
 
 A renderer test pins the two `OCIRepository` objects' URL, `ref` and `verify` block to these values
 (`scripts/renderer/tests/manifests/test_renderer_bootstrap_documents.py`), so a change to them fails CI
