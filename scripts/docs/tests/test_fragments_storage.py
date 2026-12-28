@@ -5,8 +5,8 @@ from docs.fragments_lib import fragments_storage as s
 
 def test_the_real_tree_keeps_its_known_opt_ins():
     found = s.snapshot_optin()
-    assert {"home-assistant", "code-server", "karakeep"} <= set(found)
-    assert found["code-server"] == ["code-server-config", "code-server-workspace"]
+    assert {"home-assistant", "tft-assistant", "karakeep"} <= set(found)
+    assert found["tft-assistant"] == ["tft-assistant-data", "tft-assistant-keep"]
 
 
 def test_the_volume_table_maps_each_tier_and_names_the_weekday():

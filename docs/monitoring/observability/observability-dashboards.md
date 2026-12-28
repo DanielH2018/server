@@ -170,6 +170,10 @@ logs in as `Viewer`, behind a green pod and a passing `-m ui` suite. To check a 
 `observability` and `authelia` roles (`require_pkce`, the `groups` scope and that `claims_policy`),
 and `tests/services/dashboards/test_grafana_authelia_oidc.py` holds them together.
 
+**Grafana's sign-in has an authorization policy of its own**, `grafana` in
+`k8s/roles/authelia/templates/config/configuration.yml.j2`. It refuses `claude-unix`, as the route
+does, and asks everyone else for what the route asks.
+
 **The client secret is one credential in two SOPS keys**, `grafana_oidc_client_secret` and
 `grafana_oidc_client_secret_hash`, so rotate them together.
 

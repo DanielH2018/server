@@ -105,6 +105,8 @@ _TRAEFIK_MUST_FIND = frozenset(
         "Middleware/traefik/crowdsec",
         "Middleware/traefik/default-headers",
         "Middleware/traefik/rate-limit",
+        "Middleware/traefik/rate-limit-login",
+        "Middleware/traefik/rate-limit-login-proxied",
         "Middleware/traefik/rate-limit-proxied",
         "Middleware/traefik/rate-limit-public-livesync",
         "Middleware/traefik/rate-limit-public-livesync-proxied",

@@ -153,8 +153,10 @@ sonarr:
         upgrade:
           allowed: true
           until_quality: Bluray-1080p Remux
-          # k8s/roles/configarr/docs/configarr-anime-profile.md has why the cutoff score is 400.
-          until_score: 400
+          # DECIDED: 300 keeps the first copy from an English-sub group, though a later release
+          # of the same quality can score higher.
+          # k8s/roles/configarr/docs/configarr-anime-profile.md has the rest.
+          until_score: 300
         qualities:
           - name: Bluray-2160p Remux
             enabled: false

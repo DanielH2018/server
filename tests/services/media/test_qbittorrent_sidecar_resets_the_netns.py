@@ -9,23 +9,38 @@ stub `iptables-restore` and `ip`: it gates before it tears down, and it fails cl
 """
 
 import os
+from ipaddress import IPv4Network, collapse_addresses
 from pathlib import Path
+
+import pytest
 
 from _helpers import K8S_ROLES
 from _k8s_render import rendered_role_docs
 from lib.proc_testing import fake_bin, run
+from lib.render_context import render_context
 
 SCRIPT = K8S_ROLES / "qbittorrent/files/netns-reset.sh"
 
 
-def _sidecar():
-    for _role, _tpl, doc in rendered_role_docs("qbittorrent"):
+def _sidecar(role="qbittorrent"):
+    for _role, _tpl, doc in rendered_role_docs(role):
         if doc["kind"] == "Deployment":
             spec = doc["spec"]["template"]["spec"]
             return spec, next(
                 c for c in spec["initContainers"] if c["name"] == "wireguard"
             )
-    raise AssertionError("qbittorrent Deployment did not render")
+    raise AssertionError(f"{role} Deployment did not render")
+
+
+@pytest.mark.parametrize("role", ["qbittorrent", "slskd"])
+def test_only_the_cluster_range_stays_off_the_tunnel(role):
+    """One range, so the kubelet, Traefik and the in-cluster callers keep their return path."""
+    cluster = render_context(K8S_ROLES / role)
+    cidrs = [IPv4Network(str(cluster[k])) for k in ("k3s_pod_cidr", "k3s_service_cidr")]
+    _spec, wg = _sidecar(role)
+    env = {e["name"]: e.get("value") for e in wg["env"]}
+    kept = [IPv4Network(n) for n in env["LAN_NETWORKS"].split(",")]
+    assert kept == list(collapse_addresses(cidrs))
 
 
 def test_the_sidecar_runs_the_reset_before_init_and_keeps_init_as_pid_1():

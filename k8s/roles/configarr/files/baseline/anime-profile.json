@@ -317,7 +317,7 @@
     }
   ],
   "minFormatScore": 0,
-  "cutoffFormatScore": 400,
+  "cutoffFormatScore": 300,
   "minUpgradeFormatScore": 1,
   "formatItems": [
     {
