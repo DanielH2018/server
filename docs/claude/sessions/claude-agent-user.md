@@ -637,8 +637,8 @@ fix and landing phase is not built. The operator's rules for the whole design ar
   or identity is on that floor, so the agent cannot raise its own budget unattended.
 - **The report** is an HTML page in the triage controller's report tree, served under
   `/a/daniel-box-claude-triage/`. A JSON record in `/var/lib/claude-triage-ctl/state/runs/` sits
-  beside it, and a Discord page links the report. It is not a GitHub issue, because the repo is public. The page
-  prunes after 30 days, and the record stays.
+  beside it, and a Discord page links the report. It is not a GitHub issue, because the repo is public. Nothing
+  prunes the page or the record.
 - **The budget** is 6 runs a day, $3 to diagnose and $25 to fix. One run goes at a time, and a
   storm of monitors going down together gets one run.
 

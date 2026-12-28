@@ -160,9 +160,9 @@ Consequences worth knowing before debugging a missing artifact:
   verdict means an old peer artifact really is the newest one the peer has. The script's `DECIDED:`
   comment carries the reasoning.
 
-## Pruning deletes an artifact after 30 days; a generated script must be `chmod +x` or it ages out
+## Pruning deletes an artifact after 90 days; a generated script must be `chmod +x` or it ages out
 
-Artifacts age out after 30 days without an update, so a doc that keeps being refreshed as work
+Artifacts age out after 90 days without an update, so a doc that keeps being refreshed as work
 lands stays put and an abandoned one clears itself. **Executable files are never pruned** — a
 generated script is a tool, not a report. If a session writes one here it must be `chmod +x` or
 it ages out with the docs.
