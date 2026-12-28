@@ -1,9 +1,9 @@
 """The WireGuard sidecar that tunnels a pod's egress through Mullvad.
 
-qbittorrent and slskd run it. Each pod also carries two things this module cannot own: a
-`netns-reset` volume holding qbittorrent's `files/netns-reset.sh`, and the
+qbittorrent and slskd run it. Each pod also carries `sidecar_volumes`, and the
 `net.ipv4.conf.all.src_valid_mark` sysctl, which wg-quick aborts on when it must write it
-and `/proc/sys` is read-only. The pod-level `securityContext` belongs to the caller.
+and `/proc/sys` is read-only. The pod-level `securityContext` belongs to the caller, and so does
+the claim `<app>-modcache`, a `k8s_claims` entry of its role.
 
 The gate in `netns-reset.sh` fences one uid, the pod's `puid`. A container that runs as
 another uid is not held off eth0 while the tunnel is down.
@@ -35,8 +35,7 @@ def sidecar(
 
     Args:
         ctx: The role's render context.
-        app: Names the pod's volumes the sidecar mounts: `<app>-config`, the config claim,
-            and `<app>-mullvad`, the projected key and account Secrets.
+        app: Names the pod's volumes the sidecar mounts (`sidecar_volumes`).
         mod: The Mullvad docker mod.
         secret_mount: Where the `<app>-mullvad` volume mounts. The mod reads `key` and
             `account` there.
@@ -87,10 +86,10 @@ def sidecar(
             *([{"name": "MULLVAD_DNS", "value": dns}] if dns else []),
         ],
         "volumeMounts": [
-            {"name": f"{app}-config", "mountPath": "/config"},
+            {"name": f"{app}-wireguard", "mountPath": "/config"},
             # The mod cache, so a later start survives an lscr.io outage by applying the
-            # cached copy. A subPath, not its own claim: a few MB, rebuilt by any start.
-            {"name": f"{app}-config", "mountPath": "/modcache", "subPath": "modcache"},
+            # cached copy.
+            {"name": f"{app}-modcache", "mountPath": "/modcache"},
             {"name": f"{app}-mullvad", "mountPath": secret_mount, "readOnly": True},
             {"name": "netns-reset", "mountPath": "/opt/netns-reset", "readOnly": True},
         ],
@@ -144,30 +143,37 @@ def netns_reset_configmap(ctx: Context, app: str, script: str) -> Manifest:
     }
 
 
-def netns_reset_volume(app: str) -> Manifest:
-    """The pod volume `netns-reset`, which mounts `<app>-netns-reset` executable."""
-    return {
-        "name": "netns-reset",
-        "configMap": {"name": f"{app}-netns-reset", "defaultMode": 0o555},
-    }
+def sidecar_volumes(app: str) -> list[Manifest]:
+    """The pod volumes `sidecar` mounts, none of which another container may write.
 
-
-def mullvad_volume(app: str) -> Manifest:
-    """The pod volume `<app>-mullvad`: the device key `<app>-mullvad` and the account.
+    `<app>-wireguard` holds what the image writes to `/config`, which each start rebuilds, and the
+    resolv.conf `netns-reset.sh` saves, which must outlive a container and not a pod.
+    `<app>-mullvad` projects the device key `<app>-mullvad` and the account.
 
     DECIDED: both pods read qbittorrent's account Secret, not a copy, because both devices sit
     on the one Mullvad account.
     """
-    return {
-        "name": f"{app}-mullvad",
-        "projected": {
-            "defaultMode": 0o400,
-            "sources": [
-                {"secret": {"name": f"{app}-mullvad"}},
-                {"secret": {"name": "qbittorrent-mullvad-account"}},
-            ],
+    return [
+        {"name": f"{app}-wireguard", "emptyDir": {"sizeLimit": "64Mi"}},
+        {
+            "name": f"{app}-modcache",
+            "persistentVolumeClaim": {"claimName": f"{app}-modcache"},
         },
-    }
+        {
+            "name": f"{app}-mullvad",
+            "projected": {
+                "defaultMode": 0o400,
+                "sources": [
+                    {"secret": {"name": f"{app}-mullvad"}},
+                    {"secret": {"name": "qbittorrent-mullvad-account"}},
+                ],
+            },
+        },
+        {
+            "name": "netns-reset",
+            "configMap": {"name": f"{app}-netns-reset", "defaultMode": 0o555},
+        },
+    ]
 
 
 def src_valid_mark() -> Manifest:

@@ -14,8 +14,9 @@ The invariant is per HOST, not per object:
 - a router matching a public Host names `cloudflare-origin-pull`, and a router matching a
   `.local.` Host names something else — Traefik's SNI check answers 421 when Host and SNI map
   to different options, so a `.local.` router on the origin-pull option would demand the
-  certificate of every LAN client. Two routers on one host with different options make Traefik
-  fall back to the default options, which require no certificate;
+  certificate of every LAN client. Traefik disables each router of a host whose routers name
+  different options (`core.strictTLSOptions`), so a name in two namespaces counts as two
+  options;
 - the option a router names is rendered as a TLSOption in the router's own namespace, with the
   CA Secret it reads in that same namespace (`allowCrossNamespace` is off);
 - the origin-pull option is `modern` plus clientAuth, so the public name keeps the protocol
@@ -24,8 +25,12 @@ The invariant is per HOST, not per object:
 Run: uv run pytest tests/k8s/edge/test_public_routes_require_cloudflare_origin_pull.py
 """
 
+from collections.abc import Iterable
+
 import pytest
 from _routers import PUBLIC_ROUTERS, Ref, Router, rendered, rendered_routers
+
+from _k8s_render import traefik_static_config
 
 ORIGIN_PULL = "cloudflare-origin-pull"
 CA_SECRET = "cloudflare-origin-pull-ca"
@@ -58,6 +63,29 @@ def _option_problem(router: Router, options: set[Ref]) -> str | None:
     if local and name == ORIGIN_PULL:
         return f"{match!r} is a .local. host but names {ORIGIN_PULL}, so LAN clients would need a certificate"
     return None
+
+
+def _split_hosts(routers: Iterable[Router]) -> dict[str, set[Ref | None]]:
+    """Each host whose https routers name more than one TLS option, with those options."""
+    options: dict[str, set[Ref | None]] = {}
+    for router in routers:
+        if "https" in router.entry_points:
+            for host in router.local_hosts | router.public_hosts:
+                options.setdefault(host, set()).add(router.tls_option)
+    return {host: found for host, found in options.items() if len(found) > 1}
+
+
+def test_traefik_disables_conflicting_tls_options_and_no_rendered_host_has_them():
+    assert traefik_static_config()["core"]["strictTLSOptions"] is True
+    assert not _split_hosts(rendered_routers())
+
+
+def test_one_option_name_from_two_namespaces_is_flagged():
+    routers = [
+        Router("a", _LOCAL, tls_option=(ns, "modern"), entry_points=("https",))
+        for ns in ("homelab", "observability")
+    ]
+    assert _split_hosts(routers)
 
 
 def test_every_rendered_router_pairs_its_host_with_the_matching_tls_option():

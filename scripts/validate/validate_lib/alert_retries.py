@@ -44,6 +44,7 @@ CONFIRMED: dict[str, str] = {
     "AlertmanagerNotificationsFailing": "Alertmanager retries a send itself and counts a failure when it gives up.",
     "ArrAutoBlockFailing": "The autofix cycle runs again every 5 minutes, inside the 15-minute wait.",
     "ArrQueueNeedsReview": "The bridge reads again every 5 minutes, inside the 15-minute wait.",
+    "AutheliaRepeatedWrongCodes": "Counts three refused codes.",
     "CAdvisorCoverageShortfall": "`for: 10m`; the ranges are of the counters it censuses.",
     "CheckFailed": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
     "CheckNotReporting": "A check's deadline is longer than three of its runs.",

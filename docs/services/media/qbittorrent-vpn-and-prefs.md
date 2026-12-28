@@ -39,8 +39,8 @@ iptables -Z OUTPUT; s6-setuidgid abc curl …; iptables -L OUTPUT -v -n
 
 ## The mod cache
 
-The sidecar downloads the Mullvad mod at every start. It keeps a copy under `/modcache`, a
-`subPath` of the config claim, so a registry outage does not stop the tunnel. LinuxServer's
+The sidecar downloads the Mullvad mod at every start. It keeps a copy under `/modcache`, the
+claim `<app>-modcache`, so a registry outage does not stop the tunnel. LinuxServer's
 `docker-mods.v3` behaves like this:
 
 - When the registry lookup fails, it sets `MOD_OFFLINE="true"` itself. No env var is needed.
@@ -78,8 +78,8 @@ Its exit codes are fixed: `EXIT_OK` (0), `EXIT_UNREACHABLE` (1), `EXIT_BAD_ARGS`
 `EXIT_DRIFT` (3, `--dry-run` only).
 
 - **No login is retried**, because `web_ui_max_auth_fail_count` is 5.
-- **The Jobs have no SOPS key of their own.** They reuse `qbittorrent_username` and
-  `qbittorrent_password`, which `homepage`'s widget also renders. Both reach the pods as one
+- **The Jobs log in with `qbittorrent_username` and `qbittorrent_password`.** No other
+  workload renders the two. Both reach the pods as one
   value, `QBT_CREDENTIALS`, from the `qbittorrent-webui-login` Secret. A key whose whole value is
   one secret would be a standalone Flux placeholder, which Flux types by its text
   (`docs/deploy/homelab-render.md`, *The standalone-value guard*).

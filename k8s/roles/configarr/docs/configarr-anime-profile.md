@@ -1,8 +1,9 @@
 # Configarr Anime Profile
 
 Configarr writes Sonarr's `Anime` quality profile. It scores releases with custom formats (CFs):
-the operator's own hand-made ones, plus five local ones listed below. Sonarr keeps upgrading an
-episode until its score reaches 400. The profile takes TRaSH's `anime` size preset.
+the operator's own hand-made ones, plus five local ones listed below. Sonarr stops upgrading an
+episode within one quality once its score reaches 300. A higher quality, up to the
+`Bluray-1080p Remux` cutoff, still replaces it. The profile takes TRaSH's `anime` size preset.
 `k8s/roles/configarr/CLAUDE.md` holds the rules for editing the role.
 
 ## The five local custom formats
@@ -15,15 +16,17 @@ episode until its score reaches 400. The profile takes TRaSH's `anime` size pres
 | `Anime English-Sub Groups` | `^(SubsPlease\|Erai-raws\|ASW\|EMBER\|ToonsHub)$` | **+300** | prefer releases that ship English soft subtitles |
 | `Anime Multi-Sub / Dual-Audio (title)` | release title `Multi-Sub`/`Dual-Audio` | **+100** | milder English-sub preference by title tag |
 
-## Why `cutoffFormatScore` is 400
+## Why `cutoffFormatScore` is 300
 
 Configarr sets it as the Anime entry's `upgrade.until_score` in
 `k8s/roles/configarr/templates/config/config.yml.j2`.
 
-A release from an unlisted group gets no English-sub bonus, so it scores in the low hundreds.
-Sonarr keeps upgrading it until it finds a listed release. **Only the +300
-`Anime English-Sub Groups` format is certain to clear 400.** A release that matches only the +100
-title format scores about 105 and stays upgrade-eligible for good.
+**The +300 `Anime English-Sub Groups` format reaches 300 by itself**, so Sonarr keeps the first
+copy from one of those groups. It does not fetch a second one that scores higher. A release that
+matches only the +100 title format scores about 105 and stays upgrade-eligible.
+
+`Bluray-1080p` shares a quality group with the 1080p web qualities. A later `Bluray-1080p`
+release therefore does not replace a web copy that scores 300 or more.
 
 ## The hand-made formats
 

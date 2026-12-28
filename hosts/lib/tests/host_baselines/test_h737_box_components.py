@@ -30,8 +30,6 @@ def package() -> host_mode.Package:
 @pytest.mark.parametrize(
     "timer",
     [
-        "homelab-mkv-attachment-repair",
-        "homelab-mkv-attachment-repair-health",
         "homelab-github-ruleset-drift",
         "homelab-github-interaction-limit",
         "homelab-renovate-dashboard",
@@ -40,6 +38,19 @@ def package() -> host_mode.Package:
 def test_each_timer_ships_and_is_enabled(package, timer):
     assert f"{UNITS}/{timer}.timer" in package.files
     assert f"{timer}.timer" in package.enable_links()
+
+
+def test_the_paused_mkv_repair_arms_no_timer_and_clears_its_verdict(package):
+    for timer in (
+        "homelab-mkv-attachment-repair",
+        "homelab-mkv-attachment-repair-health",
+    ):
+        assert f"{UNITS}/{timer}.timer" in package.files
+        assert f"{timer}.timer" not in package.enable_links()
+    assert "mkv-attachment-repair" not in package.checks
+    assert {
+        "path": "/var/lib/node-exporter-textfile/mkv-attachment-repair.prom"
+    } in package.legacy
 
 
 def test_the_mkv_repair_reads_the_config_path_the_package_installs():
