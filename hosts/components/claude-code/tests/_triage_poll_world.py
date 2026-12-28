@@ -13,14 +13,13 @@ def write_config(
     tmp_path: Path,
     mode: str = "armed",
     routes: str = '{"Memory": "triage"}',
-    extra: str = "RESTART_SERVICES=[]\n",
 ) -> str:
     (tmp_path / "state" / "inbox").mkdir(parents=True)
     path = tmp_path / "poll.cfg"
     path.write_text(
         f"STATE_DIR={tmp_path / 'state'}\nPOLL_MODE={mode}\n"
         "PROM_URLS=http://loopback http://cluster-ip\nPOLL_STREAK=1\n"
-        f"POLL_ROUTES={routes}\n{extra}"
+        f"POLL_ROUTES={routes}\n"
     )
     return str(path)
 

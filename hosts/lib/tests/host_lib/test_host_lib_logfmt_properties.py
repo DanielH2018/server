@@ -25,4 +25,4 @@ _FIELDS = st.dictionaries(_KEYS, _VALUES, max_size=6)
 def test_parse_logfmt_reads_back_every_field_logfmt_wrote(fields):
     line = host_lib.logfmt(fields)
     assert host_lib.parse_logfmt(line) == fields
-    assert host_lib.parse_logfmt(f"RESTART-RESULT: {line}") == fields
+    assert host_lib.parse_logfmt(f"LAND-RESULT: {line}") == fields

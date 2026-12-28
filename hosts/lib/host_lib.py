@@ -112,7 +112,7 @@ def logfmt(fields: Mapping[str, object]) -> str:
 def parse_logfmt(line: str) -> dict[str, str]:
     """The `key=value` pairs of a line `logfmt` wrote, quoted values unescaped.
 
-    Text that is not a pair, such as a `RESTART-RESULT:` prefix, is skipped.
+    Text that is not a pair, such as a `LAND-RESULT:` prefix, is skipped.
     """
     return {
         key: re.sub(r"\\(.)", r"\1", value[1:-1]) if value.startswith('"') else value

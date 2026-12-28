@@ -285,11 +285,6 @@ claude_code_triage_poll_streak: 2
 # More keys than this falling in one poll make one storm episode instead of one per key.
 claude_code_triage_poll_storm_size: 3
 
-# Restarts one allowlisted Deployment as root; true only in hosts/daniel-box/vars.yml (k3s admin
-# kubeconfig).
-# False removes the unit, script and config, and keeps /var/lib/claude-restart.
-claude_code_restart_enabled: false
-
 # Runs `fanout.py land-server` on daniel-box, which lands nothing; false stops the timer, and with
 # it the waiting gauge, the worktree sweep and the coordinator check.
 claude_code_fanout_server_lander_enabled: false

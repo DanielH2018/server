@@ -33,7 +33,7 @@ CONFIG = "claude-triage-config.env.j2"
 
 
 def runner_constants() -> dict:
-    """EPISODE_ID's pattern, STATES and the two wait margins, read from the runner's source.
+    """EPISODE_ID's pattern, STATES and the wait margin, read from the runner's source.
 
     Read rather than imported: a role's `files/` is on no test's path but its own `tests/`.
     """
@@ -41,7 +41,7 @@ def runner_constants() -> dict:
     for node in ast.parse(RUNNER.read_text()).body:
         if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
             name = node.targets[0].id
-            if name in ("STATES", "SESSION_WAIT_MARGIN_S", "RESTART_WAIT_MARGIN_S"):
+            if name in ("STATES", "SESSION_WAIT_MARGIN_S"):
                 found[name] = ast.literal_eval(node.value)
             elif name == "EPISODE_ID" and isinstance(node.value, ast.Call):
                 found[name] = ast.literal_eval(node.value.args[0])
@@ -49,7 +49,6 @@ def runner_constants() -> dict:
         "STATES",
         "EPISODE_ID",
         "SESSION_WAIT_MARGIN_S",
-        "RESTART_WAIT_MARGIN_S",
     }, "the runner moved its constants"
     return found
 
@@ -70,7 +69,7 @@ def pins() -> SimpleNamespace:
 
 
 # An alert triage raises itself, one a route would open for every host check, and the Pi's, which
-# neither the session nor the restart broker reaches.
+# the session does not reach.
 NEVER_DIAGNOSED = (
     "SystemdUnitsFailed",
     "ClaudeTriageNotDiagnosing",
@@ -145,21 +144,11 @@ def test_the_config_carries_the_pins() -> None:
     assert config["STATE_DIR"] == pinned.state_dir
 
 
-def test_the_run_outlasts_the_session_and_the_restart_it_waits_for() -> None:
+def test_the_run_outlasts_the_session_it_waits_for() -> None:
     # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
-    config = config_env({"claude_code_restart_enabled": True})
-    broker = json.loads(
-        render_component_text("claude-code", "claude-restart-config.json.j2")
-    )
-    broker_unit = render_component_text("claude-code", "claude-restart@.service.j2")
     session = render_component_text("claude-code", SESSION_UNIT)
-    assert json.loads(config["RESTART_NAMES"]) == sorted(broker["allowlist"])
-    assert config["RESTART_VERDICT"] == f"{broker['state_dir']}/verdict"
-    assert directive(broker_unit, "TimeoutStartSec") == [config["RESTART_TIMEOUT_S"]]
-    margins = runner_constants()
     waits = int(directive(session, "TimeoutStartSec")[0])
-    waits += margins["SESSION_WAIT_MARGIN_S"]
-    waits += int(config["RESTART_TIMEOUT_S"]) + margins["RESTART_WAIT_MARGIN_S"]
+    waits += runner_constants()["SESSION_WAIT_MARGIN_S"]
     assert int(directive(unit(), "TimeoutStartSec")[0]) > waits
 
 

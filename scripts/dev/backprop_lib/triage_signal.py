@@ -3,8 +3,8 @@
 The poller on daniel-box counts each fall of an alert that `poll_routes` has no key for in
 `homelab_triage_unrouted_falls_total{alertname, service}`, and node_exporter publishes it. This
 reads the counter over the window from Prometheus as a range query, so it needs no access to the
-poller's state directory and still counts once the poller is armed. A fall routed to `none`, or
-held back because its service is on the restart allowlist, is a decision and is never counted.
+poller's state directory and still counts once the poller is armed. A fall routed to `none` is a
+decision and is never counted.
 
 Each fall is stamped with the step its counter rose in, so a fix closed mid-window is judged only
 on the falls after it. The first sample of a series in the window is its baseline, so a series

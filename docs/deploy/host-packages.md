@@ -428,8 +428,7 @@ installs nothing.
   nor the poll starts the updater then. A hold file whose content is not exactly the updater's own
   two lines also stays until `--clear-hold`.
 
-The updater reads no other stop. `DEPLOY_HOLD` holds `promote` and never held a host package, and
-the restart broker reads `/etc/claude-restart/hold` itself.
+The updater reads no other stop. `DEPLOY_HOLD` holds `promote` and never held a host package.
 `scripts/validate/validate_lib/hold_case.py` runs the whole path against real apt and systemd.
 
 ## The timers the Pi package ships

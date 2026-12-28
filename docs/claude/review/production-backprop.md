@@ -107,8 +107,8 @@ re-grab loop the operator ruled to wait out, or indexers that offer torrents wit
 `backprop.py triage` reads `homelab_triage_unrouted_falls_total` over 7 days from Prometheus
 as a range query, per `alertname` and `service`. The triage poller on daniel-box counts a fall
 there when `poll_routes` has no key for the alert, in every poll mode, and node_exporter
-publishes the file through `publish-textfile`. A fall routed to `none`, or held back because
-its service is on the restart allowlist, is a decision and is not counted. An alert with 3
+publishes the file through `publish-textfile`. A fall routed to `none` is a decision and is
+not counted. An alert with 3
 or more counted falls (`scripts/dev/backprop_lib/triage_signal.py:FALL_BUDGET`) is a gap,
 cited at `poll_routes` in `hosts/components/claude-code/templates/claude-triage-pins.j2`.
 `scripts/dev/backprop_lib/triage_signal.py:fall_times` stamps each fall at the step its

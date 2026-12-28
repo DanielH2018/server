@@ -476,22 +476,6 @@ To move forward again, take back steps 4 to 6, then on daniel-box first run
 - **Scope:** one episode per run. The session diagnoses: Edit, Write, a landing and a push
   are denied (`hosts/components/claude-code/files/claude_triage_session.py:DENIED_TOOLS`,
   `hosts/components/claude-code/tests/test_claude_triage_session.py::test_the_session_is_diagnose_only_and_capped`).
-  Its one action is a request: the result's optional `restart` field names an allowlist key.
-  The runner, as the controller, starts `homelab-claude-restart@<name>.service` for it, waits
-  for the broker, and writes the broker's verdict line into the record and the report
-  (`hosts/components/claude-code/files/claude_triage_run.py:request_restart`,
-  `hosts/components/claude-code/tests/test_claude_triage_run.py::test_a_diagnosis_naming_a_listed_workload_starts_the_broker_and_records_its_verdict`).
-  A name off the allowlist starts nothing
-  (`hosts/components/claude-code/tests/test_claude_triage_run.py::test_a_name_off_the_allowlist_starts_nothing_and_is_escaped_in_the_report`),
-  and neither does a request from a diagnosis of low confidence
-  (`hosts/components/claude-code/tests/test_claude_triage_run.py::test_a_low_confidence_diagnosis_cannot_ask_for_a_restart`).
-  The broker replaces its verdict file on every start, so the runner reads the file only when
-  its inode or mtime changed during the request
-  (`hosts/components/claude-code/tests/test_claude_triage_run.py::test_a_verdict_an_earlier_request_left_is_not_read_as_this_ones`).
-  The broker's wait runs inside the run's wall clock, which adds the broker's pinned timeout
-  (`hosts/tests/claude_code/test_claude_triage.py::test_the_run_outlasts_the_session_and_the_restart_it_waits_for`).
-  A run that asked for a restart keeps its state, so the page's closed list of states is
-  unchanged; the broker posts each restart to Discord itself.
 - **Identity:** the controller, `claude-triage-ctl`, runs the poller and the runner and alone may
   start the units (`hosts/tests/claude_code/test_claude_triage.py::test_the_unit_runs_as_the_agent_with_its_own_credential_and_a_clean_stop`).
   The session user, `claude-triage`, holds no GitHub token and no start right,
@@ -523,8 +507,7 @@ To move forward again, take back steps 4 to 6, then on daniel-box first run
   run `sudo systemctl stop homelab-claude-triage-poll.timer` (**operator-only**).
 - **Authoritative sources:** the poller reads Prometheus's firing `ALERTS` and its
   `process_start_time_seconds`, never Alertmanager. The runner reads the episode file the
-  poller queued and the broker's verdict file, and treats the session's result as untrusted
-  data.
+  poller queued, and treats the session's result as untrusted data.
 - **Abort valves:** `$3`, 60 turns and a 30-minute wall clock per run, and six runs a UTC day,
   all pinned in `hosts/components/claude-code/templates/claude-triage-pins.j2`, plus a lock that holds runs to one at a time. The runner
   enforces the daily cap, because polkit lets the controller start a run without the poller
@@ -569,74 +552,6 @@ To move forward again, take back steps 4 to 6, then on daniel-box first run
   `ClaudeTriageNotDiagnosing` reads it, because a run that finds nothing still exits 0.
 - **Next-run review:** before widening the scope or a cap, read the last week's records for
   what the runs diagnosed and what they cost.
-
-## Autonomous-role contract (`homelab-claude-restart@`, a restart of one allowlisted Deployment)
-
-`homelab-claude-restart@<name>.service` runs
-`hosts/components/claude-code/files/claude_restart.py` as root on daniel-box.
-`docs/claude/sessions/claude-agent-user.md`, *The restart allowlist*, has the design and the operator's rulings.
-
-- **Scope:** one `kubectl rollout restart` of the Deployment the allowlist entry `<name>`
-  names, under the field manager `claude-restart`, which Flux's takeover leaves alone. The
-  namespace and the Deployment come from the entry, never from the instance
-  (`hosts/components/claude-code/tests/test_claude_restart.py::test_a_listed_workload_is_restarted_by_the_entrys_names_and_reported`).
-  The allowlist is `restart_allowlist` in
-  `hosts/components/claude-code/templates/claude-triage-pins.j2`, and it lists `docs`. A name
-  off it is refused
-  (`hosts/components/claude-code/tests/test_claude_restart.py::test_an_empty_allowlist_refuses_every_name_and_posts_nothing`).
-  Each entry is a one-replica rolling Deployment that a failed restart leaves serving, alone
-  in its role and outside the alert plane
-  (`hosts/tests/claude_code/test_claude_restart_allowlist.py::test_every_listed_workload_is_clean`,
-  `hosts/tests/claude_code/test_claude_restart_allowlist.py::test_a_deployment_a_restart_could_take_down_is_flagged`).
-  The poller routes every fall of a listed service nowhere, and every fall labelled
-  `unmapped` while a service is listed, so a restart opens no triage episode
-  (`hosts/components/claude-code/tests/test_claude_triage_poll_restartable.py::test_a_fall_of_a_restartable_service_opens_nothing_whatever_the_table_says`).
-  A poll that cannot read the listed services fails and pages rather than route them
-  (`hosts/components/claude-code/tests/test_claude_triage_poll_restartable.py::test_a_poll_that_cannot_read_the_restartable_services_fails`),
-  and a `poll_routes` key that names a listed service fails
-  `hosts/tests/claude_code/test_claude_restart_allowlist.py::test_a_route_naming_a_listed_service_is_flagged`.
-- **Identity:** root, because only root reads the k3s admin kubeconfig. Besides root, only
-  the triage controller, `claude-triage-ctl`, may start the unit, and it may only start it:
-  `hosts/components/claude-code/templates/50-claude-restart.rules.j2` admits no other user and
-  no other verb, by the operator's ruling
-  (`hosts/tests/claude_code/test_claude_restart_broker.py::test_only_the_triage_controller_may_start_the_broker_and_only_start_it`).
-  Neither `claude` nor the triage session user can: a triage run asks through its result, and
-  the runner starts the unit. The rule admits an instance only in the
-  script's name shape
-  (`hosts/tests/claude_code/test_claude_restart_broker.py::test_the_rule_admits_only_the_broker_in_the_scripts_name_shape`).
-  The unit passes the script its instance and nothing else
-  (`hosts/tests/claude_code/test_claude_restart_broker.py::test_the_unit_passes_only_its_instance_to_the_root_script`).
-- **Mode:** `hosts/components/claude-code/defaults/main.yml:claude_code_restart_enabled`, true
-  only in `hosts/daniel-box/vars.yml`. False drops the unit, the script and the config from the next
-  package version, and keeps `/var/lib/claude-restart`. It also empties the restart names
-  the triage config and prompt carry, so no run asks for a restart. To stop the broker without a landing,
-  run `sudo touch /etc/claude-restart/hold` (**operator-only**); removing the file releases it
-  (`hosts/components/claude-code/tests/test_claude_restart.py::test_the_hold_file_refuses_a_listed_workload`).
-- **Authoritative sources:** the pinned allowlist for the names, the live Deployment and its
-  Flux Kustomization through the k3s admin kubeconfig, and `/var/lib/claude-restart/log.jsonl`
-  for the cooldown and the daily cap. The hold file, and the clock against the weekly reboot's
-  mute window, can refuse a restart too.
-- **Abort valves:** one restart per workload per 24 hours
-  (`hosts/components/claude-code/tests/test_claude_restart.py::test_a_second_restart_of_one_workload_waits_out_its_cooldown`)
-  and three per UTC day
-  (`hosts/components/claude-code/tests/test_claude_restart.py::test_the_daily_cap_counts_every_workloads_restarts`),
-  both pins that no inventory value moves
-  (`hosts/tests/claude_code/test_claude_restart_broker.py::test_an_inventory_value_cannot_list_a_workload_or_raise_a_cap`).
-  The script refuses while the weekly reboot's mute is open, because a failed restart would
-  page nobody
-  (`hosts/components/claude-code/tests/test_claude_restart.py::test_the_weekly_reboot_mute_refuses_because_a_failure_would_page_nobody`),
-  and while the Deployment is mid-rollout or its Flux Kustomization is not Ready
-  (`hosts/components/claude-code/tests/test_claude_restart.py::test_a_deployment_mid_rollout_or_mid_apply_is_refused_as_busy`).
-  A `flock` holds restarts to one at a time.
-- **Evidence:** every run ends in one `RESTART-RESULT:` line, under `journalctl -t
-  claude-restart` and in `/var/lib/claude-restart/verdict`. Each restart, done or failed, is a
-  line in `/var/lib/claude-restart/log.jsonl` and one Discord post. A failed restart exits 1
-  and pages through `homelab-alert@`. A restart whose Deployment kept its generation reads as
-  failed, because kubectl prints success for an identity that cannot write
-  (`hosts/components/claude-code/tests/test_claude_restart.py::test_a_restart_that_changed_no_generation_fails_and_still_counts`).
-  A refusal exits 0 and posts nothing.
-- **Next-run review:** before listing another workload, read `log.jsonl` for what the restarts
-  of `docs` did.
 
 ## Autonomous-role contract (`claude-clone-sync`, `claude-dotfiles-sync`)
 
