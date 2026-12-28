@@ -126,11 +126,6 @@ VALUES = rows(
                 metrics_port("nut-exporter"),
             ),
             (
-                _role("gpu-exporter", "CLAUDE.md"),
-                r"`homelab_gpu_\*` on `:(\d+)`",
-                service_port("gpu-exporter"),
-            ),
-            (
                 _role("media-volume", "CLAUDE.md"),
                 r"the volume (\w+) media-stack roles mount",
                 dependents("media-volume"),
