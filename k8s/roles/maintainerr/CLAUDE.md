@@ -32,6 +32,12 @@ repo-root `CLAUDE.md` for shared conventions.
   Authelia's forward-auth, which answers 302. Sonarr's and Radarr's NetworkPolicies admit `app: maintainerr` through `netpol_from` on their entries in
   `k8s/services.yml`. Jellyfin's `:8096` admits every source
   (`k8s/roles/netpol-baseline/builder.py:jellyfin`).
+- **The pod reaches Jellyfin, Sonarr, Radarr, DNS and the internet, and no other private
+  address**, through the `maintainerr-egress` policy
+  (`tests/k8s/edge/test_app_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).
+  A connection to another app, such as a request manager, needs that app in
+  `k8s/roles/maintainerr/builder.py:CONNECTED_APPS`. A connection through a `.local.` name
+  fails, because Traefik is not on the list.
 - **Deletion off is runtime state, not repo config.** A collection's action lives in the
   database, so no template can hold it off. Bring the role up in this order:
   1. Create each rule's collection with the action *Do nothing* (`DO_NOTHING`).
