@@ -5,16 +5,13 @@ CI's `host_packages` job runs the check itself against the installed unit.
 Run: uv run pytest scripts/validate/tests/host_cases/test_log_forwarder_check.py
 """
 
-import json
-
 import pytest
 
 from validate.validate_lib import log_forwarder_check as check
 
 CONFIG, SHADOW = check.OFF_LIMITS
 HELD = {check.LOG: True, check.AUDIT_LOG: True, CONFIG: False, SHADOW: False}
-SIGN_IN = json.dumps(check.SIGN_IN)
-PUSHED = check.LINE + SIGN_IN
+PUSHED = check.LINE + check.SIGN_IN
 
 
 def test_a_confined_forwarder_that_pushed_its_line_is_clean():
@@ -24,7 +21,7 @@ def test_a_confined_forwarder_that_pushed_its_line_is_clean():
 @pytest.mark.parametrize(
     ("pushed", "label", "opened", "problem"),
     [
-        (SIGN_IN, check.PROFILE, HELD, f"pushed no line of {check.LOG}"),
+        (check.SIGN_IN, check.PROFILE, HELD, f"pushed no line of {check.LOG}"),
         (check.LINE, check.PROFILE, HELD, f"pushed no line of {check.AUDIT_LOG}"),
         (PUSHED, "unconfined\n", HELD, "runs as 'unconfined'"),
         (PUSHED, check.PROFILE, HELD | {check.LOG: False}, "refuses"),

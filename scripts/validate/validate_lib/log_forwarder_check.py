@@ -8,7 +8,6 @@ server under the push URL's name that stands in for Loki.
 """
 
 import base64
-import json
 import shlex
 import sys
 import time
@@ -26,8 +25,9 @@ LOG = f"{LOG_DIR}/sandbox-probe.log"
 # A file beside the log, and one elsewhere on the host, that the unit has no use for.
 OFF_LIMITS = (f"{LOG_DIR}/sandbox-probe.status", "/etc/shadow")
 AUDIT_LOG = "/var/log/audit/audit.log"
+# Neither holds a slash or a quote, which rsyslog escapes in the body it pushes.
 LINE = "a line under the sandbox"
-SIGN_IN = 'exe="/usr/lib/openssh/sshd-session" hostname=sandbox-probe'
+SIGN_IN = "hostname=signed-in"
 PUSHED = "/run/loki-stub.pushed"
 STUB = f"""import http.server, ssl
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -47,9 +47,7 @@ server.serve_forever()
 def unpushed(pushed: str) -> list[str]:
     """The logs whose line is in none of the bodies the stand-in Loki took."""
     return [
-        log
-        for log, line in ((LOG, LINE), (AUDIT_LOG, SIGN_IN))
-        if json.dumps(line)[1:-1] not in pushed
+        log for log, line in ((LOG, LINE), (AUDIT_LOG, SIGN_IN)) if line not in pushed
     ]
 
 
@@ -110,7 +108,10 @@ def expect_forwarder_ships(c: Container) -> None:
     _start_loki(c)
     now = datetime.now(UTC)
     entry = f"{now:%Y-%m-%dT%H:%M:%SZ} probe: {LINE}\n"
-    sign_in = f"type=USER_START msg=audit({now.timestamp():.3f}:1): {SIGN_IN}\n"
+    sign_in = (
+        f"type=USER_START msg=audit({now.timestamp():.3f}:1): "
+        f'exe="/usr/lib/openssh/sshd-session" {SIGN_IN}\n'
+    )
     c.ok(
         f"install -d {LOG_DIR} && {_write(LOG, entry)} && chmod 0644 {LOG}"
         f" && install -d -g adm -m 0750 {dirname(AUDIT_LOG)}"
