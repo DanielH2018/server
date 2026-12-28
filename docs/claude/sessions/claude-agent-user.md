@@ -999,6 +999,7 @@ operator can log in as `claude`, so only the operator can run the checks that st
 | ssh as `ubuntu` to the peers | That shell has sudo | The operator. The agent reaches daniel-server as its own `claude` agent user, for fan-out only ([The fan-out agent on daniel-server](#the-fan-out-agent-on-daniel-server)). The Pi has no agent login, because its `ubuntu` login has sudo. |
 | The `adm` group's logs | The agent belongs to `systemd-journal` only, not `adm` | The journal through `systemd-journal`, and the verdict files from the lander for landing |
 | Edits to `.github/workflows/` | The token has no `workflow` scope | The operator, or Renovate's own app |
+| Reading the session telemetry store: `otelq logs`, `probe.py claude-spend` and `probe.py loki-query --loki observability` | The agent user reads the homelab log store, not the session telemetry store (`hosts/components/host-pod-egress`) | The operator. `probe.py loki-query` and `probe.py metric` work for the agent. |
 
 ## The decision: a visible trail, not a merge gate
 

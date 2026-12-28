@@ -21,7 +21,7 @@ list in `k8s/roles/littlelink/builder.py:page_env`: the name, bio, avatar and bu
   and readinessProbe-backed.
 - **The pod reaches the internet and DNS, and no private address**, through the
   `littlelink-egress` policy
-  (`tests/k8s/edge/test_internet_only_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
+  (`tests/k8s/edge/test_app_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
 
 ## Editing
 

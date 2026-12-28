@@ -289,6 +289,30 @@ def _route(*middlewares: str) -> dict:
     }
 
 
+def _disk_backed_seed_offence(role: str, pod: dict) -> str | None:
+    volumes = {v["name"]: v for v in pod.get("volumes") or []}
+    for container in [*(pod.get("initContainers") or []), *pod["containers"]]:
+        mounted = [volumes[m["name"]] for m in container.get("volumeMounts") or []]
+        if not any("secret" in v for v in mounted):
+            continue
+        for v in mounted:
+            if "emptyDir" in v and v["emptyDir"].get("medium") != "Memory":
+                return f"{container['name']} writes {v['name']}, which is not memory"
+    return None
+
+
+def _seeding_pod(empty_dir: dict) -> dict:
+    mounts = [{"name": "secret"}, {"name": "live"}]
+    return {
+        "initContainers": [{"name": "seed", "volumeMounts": mounts}],
+        "containers": [],
+        "volumes": [
+            {"name": "secret", "secret": {"secretName": "x"}},
+            {"name": "live", "emptyDir": empty_dir},
+        ],
+    }
+
+
 EDGE_PROPERTIES = (
     Property(
         name="artifacts-pages-load-and-send-on-their-own-host",
@@ -486,6 +510,18 @@ EDGE_PROPERTIES = (
         offence=_requires_the_pi5_offence,
         red=("homepage", {"nodeSelector": {"kubernetes.io/hostname": "daniel-pi5"}}),
         green=("homepage", {"tolerations": [{"key": "homelab/host"}]}),
+        must_find=frozenset({"homepage"}),
+    ),
+    Property(
+        name="pi5-secret-seed-volumes-are-memory",
+        reason=(
+            "A Secret mount is memory. On daniel-pi5, whose disk is an SD card, a container "
+            "that mounts one writes only `medium: Memory` emptyDirs."
+        ),
+        select=_pods_admitted_to_the_pi5,
+        offence=_disk_backed_seed_offence,
+        red=("homepage", _seeding_pod({})),
+        green=("homepage", _seeding_pod({"medium": "Memory", "sizeLimit": "64Mi"})),
         must_find=frozenset({"homepage"}),
     ),
     Property(
