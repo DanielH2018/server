@@ -157,9 +157,11 @@ The stamp proves *unchanged since stamped*. It does not prove the off-box copy i
 still in the password manager, or still correct — a green arm is not a reason to skip re-copying.
 
 - **Restoring onto daniel-box with its disk intact**: nothing changes, everything is already there.
-- **Restoring onto a rebuilt or replacement host**: supply the token. `--cluster-reset` reads it
-  from `<data-dir>/server/token` and checks for that FILE — `--token-file` does not satisfy it
-  (measured twice, 2026-08-22; see `scripts/backup/etcd_restore_drill.sh`).
+- **Restoring onto a rebuilt or replacement host**: supply the token in `K3S_TOKEN`, as
+  *Restoring* below does. The file at `<data-dir>/server/token` is not enough. Without
+  `K3S_TOKEN`, `--cluster-reset` only checks that the file exists, then mints a random token and
+  writes it over the file. `--token-file` does not satisfy the check either (measured twice,
+  2026-08-22; see `scripts/backup/etcd_restore_drill.sh`).
 
 This is the trade the encryption buys: the daily snapshot in R2 no longer carries every homelab
 credential in plaintext, and in exchange the token becomes a second thing that has to survive
@@ -351,12 +353,24 @@ restore on a weekday between 11:32 and 11:40 (host time) without masking first.
 sudo systemctl mask --now homelab-k3s-restart.timer homelab-updater.timer
 ```
 
+**On a rebuilt host, put the saved token in place next**, if it is not there yet:
+
+```bash
+sudo install -D -m 0600 <token copy> /var/lib/rancher/k3s/server/token
+```
+
+The restore commands read the file into `K3S_TOKEN`, so the value never appears on a command line
+or in shell history. A restore that fails can leave a token that k3s made up in that file. Before
+a retry on a rebuilt host, run that `install` command again, and run the `K3S_TOKEN` lines again.
+
 Then stop k3s and restore:
 
 ```bash
 sudo systemctl stop k3s
 sudo -i
 set -a; . /etc/rancher/k3s/etcd-s3.env; set +a
+K3S_TOKEN="$(cat /var/lib/rancher/k3s/server/token)"
+export K3S_TOKEN
 
 k3s server \
   --cluster-reset \
@@ -382,6 +396,8 @@ then doubled, and the bare name with the link satisfies both reads. This is the 
 
 ```bash
 sudo -i
+K3S_TOKEN="$(cat /var/lib/rancher/k3s/server/token)"
+export K3S_TOKEN
 cd /var/lib/rancher/k3s/server
 ln db/snapshots/<local-snapshot-name> <local-snapshot-name>
 k3s server \
