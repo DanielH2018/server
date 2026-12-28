@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-28 13:13 UTC
-generated_sha: d147b00a2
+generated_at: 2026-12-28 14:48 UTC
+generated_sha: 4f36493fb
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: d147b00a2
 
 # Decision Notes in the Code
 
-727 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+726 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 !!! warning "Possible duplicates"
     Two markers below have a near-identical first sentence once case and whitespace are normalised — usually the same trade-off decided twice, or a marker copied and never specialised. Worth a look, not a verdict.
@@ -405,14 +405,13 @@ generated_sha: d147b00a2
 | a dead LAPI turns into a blanket 403 after an hour, so the pages used for the repair stay up. The default 0 closes at one missed poll, which every roll causes, and -1 never closes. | `k8s/roles/traefik/builder_lib/middlewares.py` | 2026-12-27 |
 | no usage-metrics ticker. Nothing here reads the bouncer's usage metrics, and 0 is the value that starts no ticker. | `k8s/roles/traefik/builder_lib/middlewares.py` | 2026-12-12 |
 | (2026-08-24) split upstream's single ClusterRole into a cluster-scoped role holding only what is genuinely cluster-scoped, plus one namespaced Role per watched namespace, because a cluster-wide `secrets` grant lets this internet-facing pod read every Secret. | `k8s/roles/traefik/builder_lib/rbac.py` | 2026-12-12 |
-| LAN-only. The retired Docker router also matched the public host; this one does not, because the dashboard lists every router and middleware on this edge. | `k8s/roles/traefik/builder_lib/routes.py` | 2026-12-25 |
-| /api is deliberately NOT routed, and the dashboard SPA is knowingly non-functional as a result, because `/api/http/routers` prints the livesync and homelab-mcp tokens that the file-provider rules hold. | `k8s/roles/traefik/builder_lib/routes.py` | 2026-12-12 |
 | these are one-way for a cluster that has already deployed with them on. traefik's tag prunes, so dropping a name from the file lists makes Flux delete the live object at the next promotion. | `k8s/roles/traefik/defaults/main.yml` | 2026-11-12 |
 | role-local, and paired with authelia_k8s_manage_crowdsec rather than shared, because Traefik enforces bans, where Authelia only produces the failed-login lines the scenarios read. | `k8s/roles/traefik/defaults/main.yml` | 2026-12-25 |
 | the Job and its fence peer land in separate revisions, the peer first. In one revision the fence refuses the Job, the failed Job holds `traefik`, and netpol-baseline, which applies after `traefik`, never applies the peer. | `k8s/roles/traefik/defaults/main.yml` | 2026-12-25 |
 | a flag, not generated staging tokens, because the routers name backends a staging cluster does not run. | `k8s/roles/traefik/defaults/main.yml` | 2026-12-25 |
 | the request is `HEAD /v1/decisions` with `X-Api-Key`, never a GET. | `k8s/roles/traefik/files/traefik_bouncer_key_precheck.py` | 2026-12-25 |
 | CouchDB's admin page is LAN-only by operator ruling 2026-12-24. | `k8s/roles/traefik/templates/config/livesync-gate.yml.j2` | 2026-12-24 |
+| /api is deliberately NOT routed, and with no `api:` block Traefik serves none: `/api/http/routers` prints the livesync and homelab-mcp tokens of the file-provider rules. | `k8s/roles/traefik/templates/config/traefik.yml.j2` | 2026-12-28 |
 | Cloudflare only, and not `lan_subnet` ({{ lan_subnet }}). The LAN /24 holds no proxy for Traefik, and trusting it or the pod CIDR would let any device or pod there forge XFF. List a future LAN proxy by its single address. | `k8s/roles/traefik/templates/config/traefik.yml.j2` | 2026-12-12 |
 | keep it, and expect one or two error lines per container start, saying that the crowdsec middleware does not exist. The internal and file providers publish before the kubernetesCRD watch delivers it, and http 404s for that second. | `k8s/roles/traefik/templates/config/traefik.yml.j2` | 2026-12-25 |
 | keep a router whose Service has no ready endpoints. Without its router a host maps to no TLS options, and SNICheck then answers 421 for the life of a connection opened in that window. The cost is a 503 instead of a 404 while a backend is down or scaled to 0. | `k8s/roles/traefik/templates/config/traefik.yml.j2` | 2026-12-25 |

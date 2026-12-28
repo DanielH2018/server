@@ -88,6 +88,8 @@ components:
   - secret-rotation
   - loki-route-witness
   - apt-github-cli
+  # Google Chrome's apt source, for the browser Claude sessions drive.
+  - apt-google-chrome
   - failure-alert
   - builder
   # Fast-forwards the primary checkout.

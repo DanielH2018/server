@@ -185,7 +185,8 @@ carries the CoreDNS port in the same PR as the `k3s_version` move:
    `gh api -H 'Accept: application/vnd.github.raw' 'repos/k3s-io/k3s/contents/manifests/coredns.yaml?ref=<tag>'`.
 2. Port each change into `k8s/roles/coredns/`. The image goes into `coredns_image`
    as `repo:tag@sha256:<digest>`, and the `Corefile` into
-   `templates/config/coredns-corefile.j2`. Everything else goes into the
+   `templates/config/coredns-corefile.j2`, without k3s's two
+   `import /etc/coredns/custom/` lines. Everything else goes into the
    Deployment, Service and RBAC templates, with each `%{...}%` placeholder written as the value
    k3s substitutes on this cluster.
    Renovate does not touch this pin, so move its digest by hand. A pin whose tag moved and whose
