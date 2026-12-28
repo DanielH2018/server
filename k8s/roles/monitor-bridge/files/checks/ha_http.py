@@ -213,7 +213,7 @@ def exchange(conn: Messages, token: str, command: str) -> JsonObject:
 
 
 def read_result(url: str, token: str, command: str) -> JsonObject:
-    """One admin command's result, read over `ws://` from HA's in-cluster URL."""
+    """One command's result, read over `ws://` from HA's in-cluster URL."""
     parts = urlsplit(url)
     host = parts.hostname or ""
     port = parts.port or 8123

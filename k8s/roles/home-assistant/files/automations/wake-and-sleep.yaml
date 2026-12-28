@@ -52,8 +52,8 @@
         keep_fan: >-
           {{ trigger.id == 'fallback'
              and states('input_datetime.bedroom_last_wake')[:10] == now().strftime('%Y-%m-%d') }}
-    # Daily hygiene (BOTH triggers): clear every overnight override (3 booleans + AL sleep) via the
-    # shared script so sleep state / manual-off can't persist into the day.
+    # Daily hygiene (BOTH triggers): clear the overnight overrides (the booleans, less a kept fan one,
+    # and AL sleep) via the shared script so sleep state / manual-off can't persist into the day.
     - service: script.bedroom_clear_overrides
       data:
         keep_fan: "{{ keep_fan }}"
