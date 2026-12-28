@@ -243,3 +243,22 @@ def test_a_post_cut_at_discords_limit_still_names_every_file(tmp_path, tree, cap
         name = hook.replace(str(home), "/home/ubuntu/.claude")
         assert f"`{name}` added" in cut
         assert f"unexplained: `{hook}` added" in logged
+
+
+@pytest.mark.parametrize("linked", ["hooks", "hooks/guard.sh"])
+def test_a_link_is_posted_as_a_change_and_never_followed(tmp_path, tree, linked):
+    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-guardrail-ack`, the post for each unexplained guardrail change)
+    home, _, config = tree
+    _run(tmp_path, config)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "guard.sh").write_text("content behind the link\n")
+    at = home / linked
+    at.rename(tmp_path / "aside")
+    at.symlink_to(elsewhere if at.name == "hooks" else elsewhere / "guard.sh")
+    ok, line, [post] = _run(tmp_path, config)
+    assert ok and "1 changed, 0 explained, 1 posted" in line
+    assert f"`{at}` " in post and "(a symlink, which is not followed)" in post
+    assert "content behind the link" not in post
+    assert " removed" not in post
+    assert _run(tmp_path, config)[2] == []

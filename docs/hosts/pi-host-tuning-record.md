@@ -346,8 +346,11 @@ loses at most the last minute and the forwarder's 15 s batch.
 
 ## Host metrics
 
-`node_exporter.service` runs as the `node_exporter` user on the Pi's LAN address, port 9100, and `ufw`
-admits the LAN. `homelab-tools` ships the binary. One
+`node_exporter.service` runs as the `node_exporter` user on the Pi's LAN address, port 9100. `ufw`
+admits daniel-box, with its WiFi standby address while one is set, and daniel-server
+(`hosts/lib/tests/host_baselines/test_pi_firewall_and_maintenance.py::test_the_node_exporter_port_admits_only_its_two_callers`).
+Prometheus scrapes from daniel-box. The etcd restore drill on daniel-server dials the port to prove
+that its test VM cannot. `homelab-tools` ships the binary. One
 Renovate group moves its version and the cluster DaemonSet's together.
 
 - The `netclass` collector is on, so a link flap on the USB Ethernet adapter shows as

@@ -12,11 +12,15 @@ heartbeat that reports it. `homelab-daniel-box` ships both.
 - **Mode (explicit + reversible):** the timer's enable link arms it. `--dry-run` reports the
   renames and changes nothing. Dropping the component from `hosts/daniel-box/package.yml` stops
   the timer on the install that drops it.
-- **Authoritative sources:** the host's `ffprobe` on the file itself, under
-  `media_volume_host_path`. A rename counts only when a second `ffprobe` reads the new name back.
-- **Abort valves:** each `ffprobe` or `mkvpropedit` call has a time limit
+- **Authoritative sources:** the host's `mkvmerge -J` on the file itself, under
+  `media_volume_host_path`. A rename counts only when a second `mkvmerge -J` reads the new name
+  back. `mkvmerge` reads the container's structure and starts no video decoder, so keep
+  `ffprobe` out of this job. Image attachments are left as they are.
+- **Abort valves:** each `mkvmerge` or `mkvpropedit` call has a time limit
   (`hosts/components/mkv-attachment-repair/files/mkv_attachment_repair.py:TOOL_TIMEOUT_S`), and a
-  file that fails is reported and skipped. A sweep that finds no mkv file at all is a failure,
+  file that fails is reported and skipped. A file that `mkvmerge` does not recognize as a
+  container counts as failed
+  (`hosts/components/mkv-attachment-repair/tests/test_mkv_attachment_repair.py::test_a_file_mkvmerge_does_not_recognize_fails_and_the_sweep_goes_on`). A sweep that finds no mkv file at all is a failure,
   because an unmounted media root otherwise reads as a clean library
   (`hosts/components/mkv-attachment-repair/files/mkv_attachment_logic.py:verdict`).
 - **Required evidence:** the `mkv-attachment-repair` journal tag names each repaired file, and the

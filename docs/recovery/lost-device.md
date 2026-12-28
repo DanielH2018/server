@@ -70,10 +70,45 @@ A computer can hold more than sign-ins. Check these too.
 
 ## Check that it worked
 
-- On daniel-box, `sudo journalctl -u ssh -g Accepted -n 20` shows no sign-in you do not recognise.
+- On daniel-box, daniel-server and daniel-pi5, you recognise every line this prints. It counts the
+  sign-ins in the current and rotated logs by account, address and key:
+
+    ```bash
+    sudo zgrep -ah 'Accepted ' /var/log/auth.log* | grep -Eo 'Accepted [a-z/-]+ for .*' | sed 's/ port [0-9]*//' | sort | uniq -c
+    ```
+
+    The hosts sign in to each other, so expect their addresses with large counts. To see when a
+    line's sign-ins happened, run `sudo zgrep -ah '<address>' /var/log/auth.log*`. `journalctl`
+    does not show them: sshd logs a sign-in at `info`, and the journal keeps `notice` and above.
+- daniel-pi0 keeps no `auth.log`. Its audit log names the account and address of each session for
+  about three days, so run this one the same day:
+
+    ```bash
+    sudo ausearch -i -m USER_START | grep -o 'acct=[^ ]* exe=[^ ]*sshd[^ ]* hostname=[^ ]* addr=[^ ]*' | sort | uniq -c
+    ```
+
 - `wg-easy.local.<domain>` shows no client for the lost device.
 - Opening any homelab page on your other devices asks for a sign-in.
 - The web vault's Settings → Security → Devices lists only devices you hold.
+
+## If a check shows something you do not recognise
+
+For a sign-in you do not recognise, or a Claude session you did not start, treat daniel-box as
+read. A session there can copy this repo's decryption key, the GitHub sign-in and the machine key
+to the other hosts, and the steps above do not take a copy back. From a device you trust:
+
+1. **Rotate the secrets themselves.** This is the step that counts, because a copy of the repo
+   from before a key change still opens with the old key.
+1. **Change the keys every file is encrypted to**, as
+   [that procedure](../deploy/secret-rotation.md#changing-the-keys-every-file-is-encrypted-to)
+   describes. It restarts about 60 services, so land it alone. Read *A suspected compromise needs
+   more than this procedure* under
+   [Rotating the cluster key](../deploy/secret-rotation.md#rotating-the-cluster-key) too.
+1. **Replace both machine keys**, as the machine keys entry under
+   [`assisted` secrets](../deploy/secret-rotation.md#assisted-app-issued-regenerate-in-the-app-then-update-sops)
+   describes. Delete any line you do not recognise from `~/.ssh/authorized_keys` on each host.
+1. **Sign GitHub out on the servers.** In GitHub's account settings, revoke the access and the
+   keys that daniel-box and daniel-server use, then sign in again on each.
 
 After any restore from an older copy, repeat these removals. An older copy also restores
 devices, sessions and passwords removed since. Start with the main VPN.

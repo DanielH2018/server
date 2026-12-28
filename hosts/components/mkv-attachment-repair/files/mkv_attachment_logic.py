@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pure logic for the mkv attachment-name repair — no ffprobe, no mkvpropedit, no filesystem.
+"""Pure logic for the mkv attachment-name repair — no mkvmerge, no mkvpropedit, no filesystem.
 
 jellyfin-ffmpeg 7.1 hardened attachment dumping with a `safe_filename()` check that accepts only
 [A-Za-z0-9_.-] (fftools/ffmpeg_demux.c). A font attachment named `Nexa Bold.otf` fails it, and
