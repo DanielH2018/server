@@ -72,15 +72,12 @@ configarr_k8s_anime_formats:
   - {id: "2_2_20", score: 200, pattern: '(\[meta\]|-meta\b|BlueLobster)'}
   - {id: "2_2_21", score: 200, pattern: '(\[Mysteria\]|-Mysteria\b|Asenshi)'}
   - {id: "2_2_22", score: 150, pattern: '(\bGJM\b|kBaraka)'}
-  - {id: "2_2_23", score: 100, pattern: '\b(?:(Blu-?Ray|BDMux|BD(?!$))|(B[DR]Rip))(?:\b|$|[ .])/ix'}
   - {id: "2_2_24", score: 100, pattern: '(\bCH\b|\bFFF\b|Licca|Soldado|SNSbu)'}
   - {id: "2_2_25", score: 100, pattern: '(Coalgirls|BlurayDesuYo|DameDesuYo|\bPAS\b)'}
   - {id: "2_2_26", score: 50, pattern: '(\[Orphan\]|-Orphan\b|\[Yabai\]|-Yabai\b|\bNii-sama\b)'}
   - {id: "2_2_27", score: 50, pattern: '(\[Doki\]|-Doki\b|\[Chihiro\]|-Chihiro\b|Final8)'}
   - {id: "2_2_28", score: 50, pattern: '(\[tenshi\]|-tenshi\b|SHiN-gx)'}
   - {id: "2_2_29", score: 25, pattern: '(AkihitoSubs|\bASW\b|Commie)'}
-  - {id: "2_2_30", score: 15, pattern: '\b(WEB[-_. ]?DL|WebHD|[. ]WEB[. ](?:[xh]26[45]|DDP?5[. ]1)|[. ](?-i:WEB)$|\d+0p(?:WEB-DLMux|\b\s\/\sWEB\s\/\s\b))/ix'}
-  - {id: "2_2_31", score: 10, pattern: '(Web-?Rip|WEBMux)/ix'}
   - {id: "2_2_32", score: 5, pattern: '\b(?:(1080p|1920x1080|1440p|FHD|1080i|4kto1080p))\b'}
   - {id: "2_2_33", score: 3, pattern: '\d(v4)\b'}
   - {id: "2_2_34", score: 2, pattern: '\d(v3)\b'}
@@ -99,3 +96,5 @@ configarr_k8s_anime_formats:
   - {id: "2_2_47", score: -15000, pattern: '(A-Destiny|TOPKEK|\bUwU\b|DARKFLiX)'}
   - {id: "2_2_48", score: -15000, pattern: '(\[Maximus\]|-Maximus\b|\[224\]|-224\b)'}
   - {id: "2_2_49", score: -15000, pattern: '(\[Davinci\]|-Davinci\b)'}
+  # An unfinished pack, "[12 of 13]", which Sonarr reads as episode 13 and grabs before it airs.
+  - {id: "2_2_50", score: -10000, pattern: '\[\d{1,3} of \d{1,3}\]'}

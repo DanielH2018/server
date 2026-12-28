@@ -97,6 +97,8 @@ components:
   - host-tuning
   - k3s-server
   - wifi-standby
+  # Keeps the pod and Service ranges off the physical links, on every k3s node.
+  - k3s-overlay-guard
   - k3s-apparmor
   - apparmor-who
   - k3s-host-dns

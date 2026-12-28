@@ -285,9 +285,10 @@
     - variables:
         held: "{{ state_attr('sensor.bedroom_held_alerts', 'held') }}"
         body: "{% from 'notify.jinja' import held_digest %}{{ held_digest(held) }}"
-    # No continue_on_error: a failed push aborts before the `flushed` event, so the alerts stay held
-    # for the next arrival.
-    # ha_runtime_error_alert does not exclude this logger, so the failure raises its own alert.
+    # No continue_on_error: a renamed notify service aborts before the `flushed` event, so the alerts
+    # stay held. ha_runtime_error_alert does not exclude this logger, so that raises its own alert.
+    # A push that fails on the way to the phone only logs a line, and the event still fires. The
+    # notes bedroom_notify left under HA's bell are the copy that remains.
     - service: notify.mobile_app_pixel_9_pro
       data:
         title: "🏠 While you were out ({{ held | count }})"

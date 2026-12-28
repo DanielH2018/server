@@ -20,8 +20,9 @@ does not run `bin/land`, which rebases: that would push to Renovate's branch as 
 a head nobody checked, and run the PR's own git hooks. It does hold `bin/land`'s lock, because a
 merge would break another session's landing halfway.
 
-Landing is not deploying. After the merge this runs `bin/land-sync`, which moves the primary
-checkout's `main`, and stops. The change reaches a machine at that machine's next `chezmoi apply`.
+After the merge this runs `bin/land-sync`, which moves the primary
+checkout's `main`, and stops. The operator's account gets the change at its next `chezmoi apply`,
+and the `claude` user on both servers within 15 minutes, from `claude-dotfiles-sync`.
 
 Usage: land_dotfiles_pr.py <pr-number>
 

@@ -1,0 +1,16 @@
+#!/usr/sbin/nft -f
+# Shipped by the host package's k3s-overlay-guard component, which k3s-overlay-guard loads.
+#
+# The hook runs before conntrack and kube-proxy's DNAT, so a packet for a MetalLB address or a
+# hostPort still carries that address here and passes. Traffic between the nodes' pods is VXLAN
+# between node addresses on the wire, and its inner packet enters on flannel.1.
+#
+# It touches only its own table, so loading it changes no ufw, kube-proxy, flannel or portmap rule.
+add table ip k3s_overlay_guard
+{% if k3s_overlay_guard_enabled %}
+add chain ip k3s_overlay_guard prerouting { type filter hook prerouting priority raw; policy accept; }
+flush chain ip k3s_overlay_guard prerouting
+add rule ip k3s_overlay_guard prerouting iifname { {{ [k3s_node_static_link, k3s_node_wifi_link] | select | map('tojson') | join(', ') }} } ip daddr { {{ k3s_pod_cidr }}, {{ k3s_service_cidr }} } counter drop
+{% else %}
+delete table ip k3s_overlay_guard
+{% endif %}

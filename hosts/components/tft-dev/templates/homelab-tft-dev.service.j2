@@ -12,6 +12,9 @@ User={{ sys_user }}
 WorkingDirectory={{ tft_dev_checkout }}
 Environment=PATH=/home/{{ sys_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=KUBECONFIG=/home/{{ sys_user }}/.kube/config
+# A daemon holds a lock on its uv cache, which would stop the weekly prune of the user's own.
+CacheDirectory=tft-dev
+Environment=UV_CACHE_DIR=/var/cache/tft-dev/uv
 # The host resolves no cluster name, so the read-only kubectl looks up the Service's address.
 # A lookup inside the --source argument would lose its exit status, and Restart= needs it.
 ExecStart=/bin/sh -c 'ip=$$(kubectl -n {{ k8s_namespace }} get service tft-assistant -o jsonpath={.spec.clusterIP}) && exec /usr/bin/uv run tft dev --host {{ server_ip }} --port {{ tft_dev_port }} --source "http://$$ip:8080"'

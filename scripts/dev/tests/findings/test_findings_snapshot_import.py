@@ -7,7 +7,7 @@ Another repo's batch runs this repo's tools from `.fanout/server`, which holds o
 import os
 import shutil
 import sys
-import sysconfig
+from pathlib import Path
 
 import pytest
 from dev.fanout_lib.launch import SNAPSHOT_PATHS
@@ -38,7 +38,9 @@ def test_a_tool_runs_from_a_snapshot_only_tree(argv, printed, tmp_path):
     root = _snapshot_only_tree(tmp_path)
     assert not (root / "k8s").exists()
     # `-S` skips the editable install's `.pth`, which would import `dev` from this checkout.
-    path = os.pathsep.join([str(root / "scripts"), sysconfig.get_path("purelib")])
+    # The nightly sweep's `uv run --with` spreads the packages over several site-packages.
+    packages = [p for p in sys.path if Path(p).name == "site-packages"]
+    path = os.pathsep.join([str(root / "scripts"), *packages])
     env = {**os.environ, "PYTHONPATH": path}
     python = [sys.executable, "-S"]
 

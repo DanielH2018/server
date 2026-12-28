@@ -1,0 +1,18 @@
+# Shipped by the host package's k3s-overlay-guard component, enabled at boot.
+[Unit]
+Description=Keep the pod and Service ranges off the physical links (table ip k3s_overlay_guard)
+
+[Service]
+Type=oneshot
+X-HomelabRerun=yes
+RemainAfterExit=yes
+# This host's journald stores notice and above.
+SyslogLevel=notice
+SyslogIdentifier=k3s-overlay-guard
+StateDirectory=homelab-k3s-overlay-guard
+# Checked before it is applied, so a ruleset nft rejects changes nothing.
+ExecStartPre=/usr/sbin/nft -c -f /usr/lib/homelab/k3s-overlay-guard.nft
+ExecStart=/usr/lib/homelab/k3s-overlay-guard /usr/lib/homelab/k3s-overlay-guard.nft
+
+[Install]
+WantedBy=multi-user.target

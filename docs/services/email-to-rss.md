@@ -71,7 +71,7 @@ Cloudflare DNS for `daniel-hunter.com` needs:
 
 - MX  @  mx1.forwardemail.net  (priority 10)  — email reception via ForwardEmail
 - MX  @  mx2.forwardemail.net  (priority 10)
-- TXT @  v=spf1 include:spf.forwardemail.net -all
+- TXT @  v=spf1 -all  — the domain sends no mail
 - TXT @  `forward-email=https://email-rss.daniel-hunter.com/api/inbound`  — webhook to Worker
 
 ### `DOMAIN` and the Worker hostname differ

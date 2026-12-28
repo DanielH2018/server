@@ -631,11 +631,6 @@
       "score": 150
     },
     {
-      "format": 27,
-      "name": "Anime Profile 2_2_23",
-      "score": 100
-    },
-    {
       "format": 28,
       "name": "Anime Profile 2_2_24",
       "score": 100
@@ -669,16 +664,6 @@
       "format": 7,
       "name": "Anime Profile 2_2_3",
       "score": 4000
-    },
-    {
-      "format": 34,
-      "name": "Anime Profile 2_2_30",
-      "score": 15
-    },
-    {
-      "format": 35,
-      "name": "Anime Profile 2_2_31",
-      "score": 10
     },
     {
       "format": 36,
@@ -779,6 +764,11 @@
       "format": 9,
       "name": "Anime Profile 2_2_5",
       "score": 3750
+    },
+    {
+      "format": 97,
+      "name": "Anime Profile 2_2_50",
+      "score": -10000
     },
     {
       "format": 10,

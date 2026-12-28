@@ -124,6 +124,18 @@ def grafana(ctx: Context) -> list[Manifest]:
             cpu_limit="500m", mem_limit="512Mi", cpu_request="50m", mem_request="128Mi"
         ),
     }
+    # A plugin copy on the volume loads in place of the copy inside the image, whichever is
+    # newer, so turning the installer off is not enough: a copy left there would stay in use
+    # through every later image bump.
+    clear_plugins = {
+        "name": "clear-plugins",
+        **image,
+        "command": ["rm", "-rf", f"{data['mountPath']}/plugins"],
+        "volumeMounts": [data],
+        "resources": workload.container_resources(
+            cpu_limit="500m", mem_limit="64Mi", cpu_request="10m", mem_request="16Mi"
+        ),
+    }
     container = {
         "name": "grafana",
         **image,
@@ -164,6 +176,10 @@ def grafana(ctx: Context) -> list[Manifest]:
             # is its way in and the break-glass path.
             env("GF_ANALYTICS_REPORTING_ENABLED", "false"),
             env("GF_ANALYTICS_CHECK_FOR_UPDATES", "false"),
+            # DECIDED: Grafana runs only the plugins its image carries (operator,
+            # 2026-12-27), so a plugin changes only with a reviewed image bump. The
+            # Drilldown, Advisor and Assistant pages are not in the image and are gone.
+            env("GF_PLUGINS_PREINSTALL_DISABLED", "true"),
         ],
         "ports": [{"name": "http", "containerPort": 3000}],
         "volumeMounts": [
@@ -209,7 +225,7 @@ def grafana(ctx: Context) -> list[Manifest]:
         # observability-prepull Job (`flux_prepull_workloads`) has a node to pull onto. A
         # preference, so Grafana still schedules with daniel-box cordoned, at a cold pull.
         **workload.node_affinity_preference(ctx["k8s_primary_node"]),
-        "initContainers": [reset],
+        "initContainers": [clear_plugins, reset],
         "containers": [container],
         "volumes": [
             # Projected, not mounted whole: a whole mount puts datasources.yaml where

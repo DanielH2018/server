@@ -101,6 +101,20 @@ bedroom_notify:
         # Fails open: an unknown or unavailable tracker reads as home, so the alert pushes.
         away: "{{ states('person.daniel') not in ['home', 'unknown', 'unavailable'] }}"
         route: "{% from 'notify.jinja' import notify_route %}{{ notify_route(away, alert_class | default(''), pierce | default(false), recovery | default(false)) }}"
+    # Every alert leaves a note under HA's bell, keyed by its tag, because a push that fails only
+    # logs a line. BEFORE the pushes: a renamed notify service raises ServiceNotFound and aborts the
+    # script. A same-tag recovery dismisses the note.
+    - if: "{{ recovery | default(false) }}"
+      then:
+        - service: persistent_notification.dismiss
+          data:
+            notification_id: "{{ tag }}"
+      else:
+        - service: persistent_notification.create
+          data:
+            notification_id: "{{ tag }}"
+            title: "{{ title }}"
+            message: "{{ message }}"
     # Away-hold: alerts that can wait are parked by tag and delivered as one digest on arrival.
     - if: "{{ route == 'cancel' }}"
       then:
@@ -108,10 +122,6 @@ bedroom_notify:
           event_data:
             action: cancel
             tag: "{{ tag }}"
-        # The alert may have fired at home and left the bare-tag note the fallback below creates.
-        - service: persistent_notification.dismiss
-          data:
-            notification_id: "{{ tag }}"
         - stop: "recovered while away; the held alert is cancelled"
     - if: "{{ route == 'hold' }}"
       then:
@@ -129,22 +139,6 @@ bedroom_notify:
         - if: "{{ wait.completed }}"
           then:
             - stop: "held while away"
-    # Elevated tiers also land as a persistent notification, BEFORE the pushes: a renamed notify
-    # service raises ServiceNotFound and aborts the script. notification_id = tag; a same-tag
-    # recovery dismisses it.
-    - choose:
-        - conditions: "{{ recovery | default(false) }}"
-          sequence:
-            - service: persistent_notification.dismiss
-              data:
-                notification_id: "{{ tag }}"
-        - conditions: "{{ (pierce | default(false)) or (watch | default(false)) or away }}"
-          sequence:
-            - service: persistent_notification.create
-              data:
-                notification_id: "{{ tag }}"
-                title: "{{ title }}"
-                message: "{{ message }}"
     - service: notify.mobile_app_pixel_9_pro
       continue_on_error: true
       data:
