@@ -9,6 +9,7 @@ reports as SKIP. Nothing else notices: these routes have no other caller.
 Run: uv run pytest tests/k8s/edge/test_host_read_doors.py
 """
 
+import ipaddress
 import re
 from typing import NamedTuple
 
@@ -18,6 +19,7 @@ import pytest
 from diagnostics import postflight
 from _k8s_render import rendered_role_docs
 from _manifest_guards import ALL_VARS_VALUES
+from lib.estate import host_vars
 from renderer.builders import edge
 
 
@@ -87,14 +89,45 @@ def test_the_alertmanager_door_is_get_only_and_admits_the_lan():
     assert match.count("PathPrefix(") == 2, match
 
 
-def test_dropping_the_bridge_grant_with_no_replacement_cidr_is_flagged():
+def _admits(match: str, address: str) -> bool:
+    cidrs = re.findall(r"ClientIP\(`([^`]+)`\)", match)
+    assert cidrs, match
+    return any(
+        ipaddress.ip_address(address) in ipaddress.ip_network(cidr) for cidr in cidrs
+    )
+
+
+def _node_lan_addresses() -> list[str]:
+    """The k3s nodes' own addresses on the house network, which no caller of these doors uses."""
+    return [
+        host_vars(node)["server_ip"]
+        for node in ("daniel-box", "daniel-server", "daniel-pi5")
+    ]
+
+
+# The Alertmanager door is left out: it admits the LAN on purpose.
+@pytest.mark.parametrize("door", DOORS[1:], ids=lambda door: door.route)
+def test_the_door_refuses_every_node_lan_address(door: Door):
+    match = _match(door)
+    gateway = ALL_VARS_VALUES["k3s_cni0_gateways"][0].split("/")[0]
+    assert _admits(match, gateway), match
+    assert not [a for a in _node_lan_addresses() if _admits(match, a)], match
+
+
+def test_the_push_door_admits_the_pi_and_no_pod_or_node():
+    match = _match(Door("loki-homelab", "loki-homelab-push-monitoring", (), ""))
+    assert _admits(match, host_vars("daniel-pi0")["server_ip"]), match
+    pod = str(ipaddress.ip_network(ALL_VARS_VALUES["k3s_pod_cidr"])[300])
+    assert not [a for a in (pod, *_node_lan_addresses()) if _admits(match, a)], match
+
+
+def test_a_route_with_no_client_cidr_is_flagged():
     """The match would render `&& ()`, which Traefik rejects."""
     context = {
         "domain": "example.com",
         "k8s_namespace": "homelab",
-        "k8s_bridge_client_ip": "10.0.0.161",
         "k8s_tls_cert_resolver": "",
         "container_item": {"name": "freshrss", "hostname": "freshrss", "port": 8080},
     }
     with pytest.raises(ValueError, match="at least one client CIDR"):
-        edge.monitoring_route(context, "/api", include_bridge_ip=False)
+        edge.monitoring_route(context, "/api", [])

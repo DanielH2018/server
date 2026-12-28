@@ -27,9 +27,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": [
             *edge.default_ingressroutes(ctx),
-            edge.monitoring_route(
-                ctx, "/api/greader.php", extra_client_cidrs=[ctx["k3s_pod_cidr"]]
-            ),
+            edge.monitoring_route(ctx, "/api/greader.php", [ctx["k3s_pod_cidr"]]),
         ],
         "secret-n8n-feeds.yaml": [n8n_feeds_secret(ctx)],
         "service.yaml": [edge.default_service(ctx), feed_cache_service(ctx)],
