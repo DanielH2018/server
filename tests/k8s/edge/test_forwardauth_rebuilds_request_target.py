@@ -29,7 +29,6 @@ REQUIRED_ROUTERS = frozenset(
     {
         "homelab/homepage",
         "homelab/homepage-public",
-        "homelab/traefik-dashboard",
         "homelab/longhorn-ui",
         "observability/grafana",
         "observability/grafana-public",

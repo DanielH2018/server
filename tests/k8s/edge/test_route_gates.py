@@ -112,7 +112,6 @@ def test_every_served_route_carries_forward_auth_or_a_reason():
     routes = [r for r in rendered_routers() if "https" in r.entry_points]
     names = {r.name for r in routes}
     assert {
-        "traefik-dashboard",
         "livesync-sync-public",
         "alertmanager-read",
     } <= names

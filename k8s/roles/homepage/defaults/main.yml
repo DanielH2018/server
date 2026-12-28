@@ -7,8 +7,8 @@ homepage_k8s_image: ghcr.io/gethomepage/homepage:v2.11.0@sha256:4a82cc6e2cd63d70
 # Stateless: RollingUpdate Deployment, no PVC — unlike freshrss/speedtest/zigbee2mqtt it declares
 # no claim, since all its state (services/widgets/bookmarks/CSS) is rendered templates,
 # not runtime data. readinessProbe present, image digest-pinned.
-k8s_autodeploy: true
-k8s_autodeploy_reason: "stateless RollingUpdate Deployment, no PVC (config is rendered templates, not runtime state), readinessProbe, digest-pinned image"
+k8s_autodeploy: false
+k8s_autodeploy_reason: "a person merges each release, in the weekly image group; the workload itself is a stateless RollingUpdate Deployment with a readinessProbe, so the rollout needs no hand step"
 
 homepage_k8s_cpu_limit: "1000m"
 # The request is the 7-day p95 working set (226Mi) rounded up, and the limit puts it at 59%.

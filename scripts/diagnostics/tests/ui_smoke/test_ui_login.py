@@ -363,11 +363,11 @@ def test_the_login_file_is_read_and_sops_is_not_asked(tmp_path):
     creds = ui_login.agent_credentials(
         _login_file(
             tmp_path,
-            {"username": "claude-agent", "password": "pw-1", "domain": "lan.example"},
+            {"username": "claude-unix", "password": "pw-1", "domain": "lan.example"},
         )
     )
     assert creds is not None
-    assert ui_login.one_factor_login(creds, sops) == ("claude-agent", "pw-1")
+    assert ui_login.one_factor_login(creds, sops) == ("claude-unix", "pw-1")
     assert creds["domain"] == "lan.example"
     assert sops.asked == []
 
@@ -380,8 +380,59 @@ def test_an_account_without_a_login_file_logs_in_as_the_agent_from_sops(tmp_path
     assert sops.asked == ["authelia_agent_password"]
 
 
+def test_a_saved_session_must_hold_the_login_files_account(tmp_path):
+    """`--check` refuses a jar of another account, so the wrapper mints a new one."""
+    path = _login_file(
+        tmp_path,
+        {"username": "claude-unix", "password": "pw-1", "domain": "lan.example"},
+    )
+    user = ui_login.tier_user(False, path)
+    assert ui_login.classify_state(_state(1, user=user), user)[0] is True
+    assert (
+        ui_login.classify_state(_state(1, user=ui_login.AGENT_USER), user)[0] is False
+    )
+    absent = str(tmp_path / "absent.json")
+    assert ui_login.tier_user(False, absent) == ui_login.AGENT_USER
+
+
+def test_a_refused_password_is_posted_again_only_after_the_hold(tmp_path):
+    """Authelia bans an address that several sessions share after three refusals."""
+    refusal = "HTTP/2 401\r\n"
+    session = f"HTTP/2 200\r\nset-cookie: {ui_login.COOKIE_NAME}=abc\r\n"
+    posts = []
+
+    def login(answer, now):
+        def post(_host, path, _body):
+            posts.append(path)
+            return answer
+
+        return ui_login.first_factor(
+            "auth.example",
+            "claude-unix",
+            "pw-1",
+            True,
+            str(tmp_path),
+            post=post,
+            clock=lambda: now,
+        )
+
+    with pytest.raises(SystemExit, match="issued no session cookie"):
+        login(refusal, 1000)
+    with pytest.raises(SystemExit, match="none was tried"):
+        login(session, 1000 + ui_login.REFUSED_HOLD - 1)
+    assert len(posts) == 1
+    assert login(session, 1000 + ui_login.REFUSED_HOLD) == "abc"
+
+
+def test_the_hold_outlasts_the_window_authelia_counts_refusals_in():
+    config = K8S_ROLES / "authelia" / "templates" / "config" / "configuration.yml.j2"
+    window = re.search(r"^  find_time: (\d+)$", config.read_text(), re.M)
+    assert window, "regulation.find_time not found, or no longer in seconds"
+    assert ui_login.REFUSED_HOLD > int(window.group(1))
+
+
 def test_a_login_file_missing_a_key_is_refused_not_papered_over_with_sops(tmp_path):
     """Falling back to SOPS would turn a bad render into a decrypt error the agent cannot fix."""
-    path = _login_file(tmp_path, {"username": "claude-agent", "domain": "lan.example"})
+    path = _login_file(tmp_path, {"username": "claude-unix", "domain": "lan.example"})
     with pytest.raises(SystemExit, match="password"):
         ui_login.agent_credentials(path)

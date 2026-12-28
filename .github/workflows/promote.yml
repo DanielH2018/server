@@ -1356,10 +1356,11 @@ jobs:
           }
 
           require_prod
-          # The statuses list newest first, so the first match is the newest.
+          # The statuses list newest first, so the first match is the newest. The login is
+          # `STATUS_AUTHORS`'s in scripts/deploy_tools/forge.py.
           verdict="$(GH_TOKEN="$GITHUB_TOKEN" retry gh api --paginate \
             "repos/$GITHUB_REPOSITORY/commits/$COMMIT/statuses?per_page=100" \
-            --jq '.[] | select(.context == "homelab/promote-verdict") | "\(.state) \(.description)"')" \
+            --jq '.[] | select(.context == "homelab/promote-verdict" and .creator.login == "github-actions[bot]") | "\(.state) \(.description)"')" \
             || { echo "::error::the statuses on $COMMIT could not be read, so this job writes nothing"; exit 1; }
           verdict="${verdict%%$'\n'*}"
           read -r state word digest form _ <<< "$verdict"

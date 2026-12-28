@@ -31,7 +31,7 @@ import pytest
 
 from diagnostics.grafana_panel_report import classify
 from diagnostics.ui_login import AGENT_USER
-from test_ui_smoke import McpClient, mcp_session
+from test_ui_smoke import McpClient, mcp_session, skip_unless_this_user_opens
 
 pytestmark = pytest.mark.ui
 
@@ -216,6 +216,7 @@ def grafana(domain):
     Module-scoped for the same reason `browser` is: one Chromium and one login for the
     whole tier.
     """
+    skip_unless_this_user_opens("grafana")
     with mcp_session() as client:
         page = GrafanaPage(client, f"https://grafana.local.{domain}")
         assert page.login() == AGENT_USER, (

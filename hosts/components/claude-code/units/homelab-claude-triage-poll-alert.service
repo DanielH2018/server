@@ -25,7 +25,7 @@ ExecStart=/usr/bin/curl -fsS -m 10 --retry 5 --retry-delay 10 --retry-all-errors
   --variable 'failed_at@%t/homelab-claude-triage-poll-alert/failed-at' \
   --variable 'host=%H' \
   --variable 'webhook@%d/discord_webhook' \
-  --expand-data '{"content":"homelab-claude-triage-poll failed on {{host:json}}: no monitor that goes down starts triage until it is fixed. `journalctl -u homelab-claude-triage-poll` has the error, and /var/lib/claude/triage/poll-state.json holds its state. Further failures in the next hour are not paged. Failed at {{failed_at:trim:json}}."}' \
+  --expand-data '{"content":"homelab-claude-triage-poll failed on {{host:json}}: no monitor that goes down starts triage until it is fixed. `journalctl -u homelab-claude-triage-poll` has the error, and /var/lib/claude-triage-ctl/state/poll-state.json holds its state. Further failures in the next hour are not paged. Failed at {{failed_at:trim:json}}."}' \
   --expand-url '{{webhook:trim}}'
 SyslogLevel=notice
 ExecStartPost=/bin/echo homelab-claude-triage-poll failure alert delivered
