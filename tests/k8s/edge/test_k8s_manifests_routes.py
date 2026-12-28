@@ -174,8 +174,13 @@ def _rule_matches(rule: str, request: dict) -> bool:
     return eval(expression.strip())
 
 
+def _host_in(subnet_var: str) -> str:
+    """One address of the range the shared var `subnet_var` names."""
+    return str(ipaddress.ip_network(ALL_VARS_VALUES[subnet_var])[20])
+
+
 def _longhorn_router(
-    path: str, *, method="GET", client="10.42.2.12", origin: str | None = None
+    path: str, *, method="GET", client: str | None = None, origin: str | None = None
 ) -> str | None:
     """The IngressRoute that serves a request on longhorn's LAN name, or None for a 404."""
     host = f"longhorn.local.{ALL_VARS_VALUES['domain']}"
@@ -183,7 +188,7 @@ def _longhorn_router(
         "host": host,
         "path": path,
         "method": method,
-        "client": client,
+        "client": client or _host_in("k3s_pod_cidr"),
         "origin": origin,
     }
     matching = [
@@ -215,12 +220,13 @@ def test_a_pod_reads_the_longhorn_node_list_with_no_sign_in_and_nothing_else():
     assert _longhorn_router("/v1/volumes") == "longhorn-ui"
     assert _longhorn_router("/v1/nodes/daniel-box") == "longhorn-ui"
     assert _longhorn_router("/v1/nodes", method="DELETE") == "longhorn-ui"
-    assert _longhorn_router("/v1/nodes", client="10.0.0.20") == "longhorn-ui"
+    lan = _host_in("lan_subnet")
+    assert _longhorn_router("/v1/nodes", client=lan) == "longhorn-ui"
 
 
 def test_the_longhorn_page_route_matches_its_own_origin_or_none():
     own = f"https://longhorn.local.{ALL_VARS_VALUES['domain']}"
-    browser = {"client": "10.0.0.20"}
+    browser = {"client": _host_in("lan_subnet")}
     socket = "/v1/ws/1s/volumes"
     assert _longhorn_router("/", **browser) == "longhorn-ui"
     assert _longhorn_router(socket, origin=own, **browser) == "longhorn-ui"
