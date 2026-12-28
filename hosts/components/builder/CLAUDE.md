@@ -67,8 +67,8 @@ that pin.
 **A broken builder package.** The builder builds `homelab-daniel-box`, which carries the builder.
 When a new version fails to build, the builder publishes nothing, the host keeps the installed
 version, and the failure pages once. When a new version builds and installs but breaks the builder,
-nothing new publishes either. The way out is `docs/recovery/break-glass.md` item 9's by-hand build, or
-`apt-get install homelab-daniel-box=<previous>`.
+nothing new publishes either. The way out is `docs/recovery/break-glass.md` item 9: put daniel-box
+back on the previous version with `homelab-updater.timer` masked, or build one package by hand.
 
 The component reads two values other roles own. `ci_required_contexts` and `ci_ancestor_walk_max`
 come from `estate/vars.yml`. The Prometheus ClusterIP in `builder_prom_urls`
@@ -171,7 +171,9 @@ SHA equals or descends from the gate's commit with reconcile at 1. Any other ans
 unreadable file or an unreachable Prometheus leaves the gate open. An answer that is not an
 instant vector, such as `"data": null`, also leaves it open:
 `hosts/lib/builder_rollout_gate.py:parse_vector` raises a `PromAnswerError` that the builder
-logs with the address. When Prometheus answers and
+logs with the address. The builder also logs a `release` file that exists and that it cannot
+read. The `z` line in the component's tmpfiles.d file sets an existing one to 0644 before every
+run. When Prometheus answers and
 the gate stays open, the builder logs the SHA and the `reconcile_ok` the canary reports beside
 the gate's commit. After the gate closes, a run
 that finds no green commit above the last built one rebuilds the deferred packages at the last
