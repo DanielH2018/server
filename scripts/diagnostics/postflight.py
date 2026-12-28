@@ -239,35 +239,10 @@ def check_arr_key(app: str) -> tuple[str, str]:
     return FAIL, f"HTTP {status} — {app}_api_key doesn't match the app's own key"
 
 
-def check_jellyfin_key() -> tuple[str, str]:
-    """§9.3 — verify the SOPS-held ``jellyfin_api_key`` authenticates against Jellyfin."""
-    key, err = secret("jellyfin_api_key")
-    if not key:
-        return FAIL, err
-    # Jellyfin 12 disables the legacy X-Emby-Token header; this form works on 10.11 too.
-    status, body = get_via_service(
-        "jellyfin",
-        "/System/Info",
-        8096,
-        f'header = "Authorization: MediaBrowser Token=\\"{key}\\""\n',
-    )
-    if status == 200:
-        return OK, "jellyfin_api_key authenticates"
-    if status == 0:
-        return _unreachable("jellyfin", body or "curl failed")
-    if 300 <= status < 400:
-        return _forward_auth_intercepted("jellyfin", status)
-    return (
-        FAIL,
-        f"HTTP {status} — mint the key in Jellyfin and `secret.py set jellyfin_api_key`",
-    )
-
-
-# Five consumers each hold their own token; one bad token silently disables just that consumer.
+# Four consumers each hold their own token; one bad token silently disables just that consumer.
 
 HA_TOKENS = [
     "monitor_bridge_ha_token",
-    "homepage_ha_token",
     "prometheus_ha_token",
     "claude_ha_token",
     "airflow_ha_token",
@@ -343,7 +318,6 @@ CHECKS = [
         ("9.3", f"{app} API key", (lambda a: lambda: check_arr_key(a))(app))
         for app in ("sonarr", "radarr", "prowlarr")
     ],
-    ("9.3", "jellyfin API key", check_jellyfin_key),
     *[("9.4", name, (lambda n: lambda: check_ha_token(n))(name)) for name in HA_TOKENS],
     ("9.5", "Authelia", check_authelia),
 ]

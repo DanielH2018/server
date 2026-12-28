@@ -36,9 +36,6 @@ one compact view of host totals beside per-container usage.
   namespace belongs to the pod sandbox.
 - The host panels read node_exporter (`job=~"$server"`), because cAdvisor's `id="/"` network series
   counts a packet several times.
-- **A k3s upgrade doubles a container gauge for about five minutes**, because the scrape copies every
-  node label and the upgrade changes one. A container gauge takes `max by (namespace, pod,
-  container)`, and a container count counts distinct containers.
 
 ## Eight ways a panel shows a number that is not true
 
@@ -169,6 +166,10 @@ logs in as `Viewer`, behind a green pod and a passing `-m ui` suite. To check a 
 `/api/user/orgs`. Do not drop the claims policy. Three settings are written in both the
 `observability` and `authelia` roles (`require_pkce`, the `groups` scope and that `claims_policy`),
 and `tests/services/dashboards/test_grafana_authelia_oidc.py` holds them together.
+
+**Grafana's sign-in has an authorization policy of its own**, `grafana` in
+`k8s/roles/authelia/templates/config/configuration.yml.j2`. It refuses `claude-unix`, as the route
+does, and asks everyone else for what the route asks.
 
 **The client secret is one credential in two SOPS keys**, `grafana_oidc_client_secret` and
 `grafana_oidc_client_secret_hash`, so rotate them together.

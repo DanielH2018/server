@@ -3,6 +3,8 @@
 # the modes it came with from daniel-server, and a `-` leaves an existing directory's mode alone.
 # media/music is navidrome's subPath; without it kubelet creates the directory owned by root.
 # media/tv and media/movies are Sonarr's and Radarr's root folders, which neither app creates.
+# artwork/ holds Jellyfin's and Lidarr's subPaths, and torrents/slskd is slskd's, for the same
+# reason as media/music.
 #Type Path Mode User Group Age
 d {{ media_volume_host_path }} - {{ puid }} {{ pgid }} -
 d {{ media_volume_host_path }}/media - {{ puid }} {{ pgid }} -
@@ -10,3 +12,7 @@ d {{ media_volume_host_path }}/media/music - {{ puid }} {{ pgid }} -
 d {{ media_volume_host_path }}/media/tv - {{ puid }} {{ pgid }} -
 d {{ media_volume_host_path }}/media/movies - {{ puid }} {{ pgid }} -
 d {{ media_volume_host_path }}/torrents - {{ puid }} {{ pgid }} -
+d {{ media_volume_host_path }}/torrents/slskd - {{ puid }} {{ pgid }} -
+d {{ media_volume_host_path }}/artwork - {{ puid }} {{ pgid }} -
+d {{ media_volume_host_path }}/artwork/jellyfin-people - {{ puid }} {{ pgid }} -
+d {{ media_volume_host_path }}/artwork/lidarr-mediacover - {{ puid }} {{ pgid }} -

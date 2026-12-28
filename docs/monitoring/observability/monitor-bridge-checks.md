@@ -241,6 +241,11 @@ internals page lists which checks each gate suppresses.
     disables that part.
   - **Limit:** it does not prove that a route sends to the webhook.
     `tests/services/alertmanager/test_alertmanager_routing.py` checks the routing tree.
+- **`long_mute`** posts one line to the Alertmanager webhook when a mute has been active for 23 of
+  the last 24 hours. It posts the line itself, because a mute can cover any alert.
+  - The line goes out once for each mute. A bridge restart during a mute sends it again.
+  - **Down** when Discord refuses the line. The next cycle posts it again.
+  - **Measured 2026-12-28:** over the 25.7 days that Prometheus held, it would have posted twice.
 
 ## Where other checks went
 

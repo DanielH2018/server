@@ -22,8 +22,9 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route â€
   `tests/deploy/test_k8s_toposort.py::test_documented_pairwise_ordering_survives_an_adversarial_list`.
 - **LAN address:** a MetalLB LoadBalancer Service pinned to `mqtt_k8s_vip`. Its client is
   `scripts/z2m/set_device_option.sh`, the `z2m-device-setting` skill's publisher, which reads
-  the address from `k8s/vars.yml` and runs on daniel-box or daniel-server; the NetworkPolicy
-  admits it through the cni0 gateways. observability's
+  the address from `k8s/vars.yml` and runs on daniel-box alone. The NetworkPolicy admits the
+  cni0 gateway addresses and three pod labels, so it refuses the script on daniel-server and any
+  device on the LAN. observability's
   `MosquittoLanAddressNotPinned` rule watches the address from kube-state-metrics, at
   `warning` with `verify="true"`, so the soak checks it on every revision. MetalLB ignores an
   annotation key it does not recognise, so a wrong prefix leaves the Service on an
@@ -48,8 +49,8 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route â€
   drops its traffic while every pod stays Ready
   (`k8s/roles/mosquitto/tests/test_mosquitto_acl.py::test_the_shared_login_keeps_every_topic_and_the_broker_reads_the_acl`).
   The claude-code host component renders the agent's password into
-  `/etc/homelab/mqtt-agent.json` on daniel-box and daniel-server, so a Claude session runs the
-  script without decrypting a secret's file.
+  `/etc/homelab/mqtt-agent.json` on daniel-box and daniel-server, so a Claude session on
+  daniel-box runs the script without decrypting a secret's file.
 - **Why `Recreate` + its own PVC matters for the denylist:** a bad image swap can migrate
   broker state before the gate observes a fault.
 

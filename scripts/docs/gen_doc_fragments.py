@@ -64,7 +64,6 @@ from pathlib import Path as _Path
 from dev.k8s_autodeploy_counts import autodeploy_stances
 from docs.fragment_readers import (
     container_udp_port,
-    hosts_listing_component,
     module_constant,
 )
 from docs.fragment_renderers import (
@@ -112,7 +111,6 @@ DEFAULT_OUT_DIR = "docs/assets/generated/fragments"
 SECRET_ROTATION = REPO / "scripts/secrets_mgmt/secret_rotation.py"
 SECRET_REGISTRY = REPO / "secrets/secret_rotation.yml"
 OBSERVABILITY_ROLE = K8S_ROLES / "observability"
-WORKTREE_SWEEP = REPO / "hosts" / "components" / "worktree-sweep"
 TRAEFIK_ROLE = K8S_ROLES / "traefik"
 WAREHOUSE_FRESHNESS = K8S_ROLES / "airflow/files/dags/homelab_warehouse/freshness.py"
 K3S_SERVER_COMPONENT = REPO / "hosts" / "components" / "k3s-server" / "component.yml"
@@ -177,10 +175,8 @@ def deadman_inputs(estate: Estate | None = None) -> DeadmanInputs:
         k3s_checks=load_spec(K3S_HOST_CHECKS / "component.yml", ComponentFile)[
             "checks"
         ],
-        worktree_sweep=estate.role_vars(WORKTREE_SWEEP),
         hosts={host: estate.vars(host) for host in estate.hosts()},
         observability=estate.role_vars(OBSERVABILITY_ROLE),
-        sweep_hosts=hosts_listing_component("worktree-sweep"),
         warehouse_freshness=warehouse_freshness_schedule(),
     )
 
@@ -203,16 +199,11 @@ def _deadman() -> tuple[str, list[str]]:
     return render_deadman_cadences(deadman_inputs()), [
         "hosts/components/k3s-host-checks/component.yml",
         "k8s/roles/observability/defaults/main.yml",
-        "hosts/components/worktree-sweep/defaults/main.yml",
         "k8s/roles/airflow/files/dags/homelab_warehouse/freshness.py",
         "estate/vars.yml",
         "k8s/vars.yml",
         "hosts/vars.yml",
         *(f"hosts/{h}/vars.yml" for h in host_names()),
-        *(
-            f"hosts/{h}/package.yml"
-            for h in sorted(hosts_listing_component("worktree-sweep"))
-        ),
     ]
 
 

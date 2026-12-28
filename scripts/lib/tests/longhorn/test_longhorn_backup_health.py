@@ -105,6 +105,34 @@ def test_errored_backups_self_clears_once_the_object_ages_out():
     )
 
 
+def _completed(at, vol="pvc-1"):
+    return {
+        "status": {"state": "Completed", "volumeName": vol, "snapshotCreatedAt": at}
+    }
+
+
+def test_errored_backups_is_clean_once_a_newer_backup_of_the_volume_completed():
+    items = [
+        _backup("Error", "2027-01-15T06:00:00Z"),
+        _completed("2027-01-15T07:00:00Z"),
+    ]
+    assert logic.check_errored_backups(items, NOW - 24 * HOUR, 24) is None
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        pytest.param(_completed("2027-01-15T05:00:00Z"), id="an-older-backup"),
+        pytest.param(
+            _completed("2027-01-15T07:00:00Z", vol="pvc-2"), id="another-volume"
+        ),
+    ],
+)
+def test_errored_backups_is_flagged_without_a_newer_backup_of_the_volume(other):
+    items = [_backup("Error", "2027-01-15T06:00:00Z"), other]
+    assert logic.check_errored_backups(items, NOW - 24 * HOUR, 24) is not None
+
+
 # Check 4: per-tier coverage
 
 
@@ -265,18 +293,72 @@ def _job(name, failed_at=None, failed="True"):
     ],
 )
 def test_failed_jobs_is_clean_when_nothing_failed_lately(job):
-    assert logic.check_failed_jobs([job], NOW - 24 * HOUR, 24) is None
+    assert logic.check_failed_jobs([job], [], {}, NOW - 24 * HOUR, 24) is None
 
 
 def test_failed_jobs_is_flagged_within_the_window():
     problem = logic.check_failed_jobs(
         [_job("daily-backup-29775090", failed_at="2027-01-15T07:00:00Z")],
+        [],
+        {},
         NOW - 24 * HOUR,
         24,
     )
     assert problem == (
         2,
         "backup job(s) that failed in the last 24h: daily-backup-29775090",
+    )
+
+
+def _failed_backup_job(recurring_job):
+    job = _job(f"{recurring_job}-1", failed_at="2027-01-15T06:00:00Z")
+    job["metadata"]["labels"] = {"recurring-job.longhorn.io": recurring_job}
+    return job
+
+
+def test_failed_jobs_is_clean_once_every_volume_of_the_job_has_a_newer_backup():
+    backups_after = [
+        _completed("2027-01-15T07:00:00Z"),
+        _completed("2027-01-15T07:00:00Z", vol="pvc-2"),
+    ]
+    assert (
+        logic.check_failed_jobs(
+            [_failed_backup_job("daily-backup")],
+            backups_after,
+            {"daily-backup": ["pvc-1", "pvc-2"]},
+            NOW - 24 * HOUR,
+            24,
+        )
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    ("recurring_job", "volumes_by_job"),
+    [
+        pytest.param(
+            "daily-backup",
+            {"daily-backup": ["pvc-1", "pvc-2"]},
+            id="one-volume-has-only-an-older-backup",
+        ),
+        pytest.param("daily-backup", {"daily-backup": []}, id="a-job-with-no-volume"),
+        pytest.param("trim", {"daily-backup": ["pvc-1"]}, id="a-job-with-no-mapping"),
+    ],
+)
+def test_failed_jobs_is_flagged_without_a_newer_backup(recurring_job, volumes_by_job):
+    backup_items = [
+        _completed("2027-01-15T07:00:00Z"),
+        _completed("2027-01-15T05:00:00Z", vol="pvc-2"),
+    ]
+    assert (
+        logic.check_failed_jobs(
+            [_failed_backup_job(recurring_job)],
+            backup_items,
+            volumes_by_job,
+            NOW - 24 * HOUR,
+            24,
+        )
+        is not None
     )
 
 

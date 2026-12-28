@@ -11,6 +11,7 @@ Run: uv run pytest hosts/lib/tests/host_baselines/test_pi_firewall_and_maintenan
 """
 
 import datetime as dt
+import json
 import os
 import re
 from pathlib import Path
@@ -52,6 +53,22 @@ def test_the_rkhunter_scan_downloads_no_data_files(package):
     assert "ExecStart=/usr/lib/homelab/rkhunter-check\n" in unit
     assert "--update" not in unit
     assert "WEB_CMD" not in _text(package, "/etc/rkhunter.conf.local")
+
+
+def test_the_node_exporter_port_admits_only_its_two_callers(package, context):
+    # fact: docs/hosts/pi-host-tuning-record.md#Host metrics
+    hosts = context["hosts"]
+    manifest = json.loads(_text(package, "/usr/lib/homelab/manifest.json"))
+    specs = {r["spec"] for r in manifest["ufw"]["rules"] if "port 9100 " in r["spec"]}
+
+    assert specs == {
+        f"allow from {address} to any port 9100 proto tcp"
+        for address in (
+            hosts["daniel-box"]["server_ip"],
+            hosts["daniel-box"]["k3s_node_wifi_standby_address"],
+            hosts["daniel-server"]["server_ip"],
+        )
+    }
 
 
 def slot_of(package: host_mode.Package, timer: str) -> dt.datetime:
@@ -147,19 +164,20 @@ def test_the_weekly_reboot_refuses_while_reconcile_validation_failed(package, tm
     assert calls == []
 
 
-def test_reconcile_adopts_the_pis_ansible_era_rules_and_deletes_only_the_stale_allow(
+def test_reconcile_adopts_the_pis_ansible_era_rules_and_deletes_the_stale_allows(
     package, tmp_path, context
 ):
     node = seeded_pi(package, tmp_path)
     lan = context["lan_subnet"]
-    metrics = f"allow from {lan} to any port {{}} proto tcp"
+    hosts = context["hosts"]
+    metrics = "allow from {} to any port 9100 proto tcp"
     # The Pi's rules as the Ansible tasks wrote them, plus the WireGuard allow added by hand.
     node.state["ufw"] = {
         "active": True,
         "rules": [
             [LAN.format(lan=lan), ""],
             ["limit 22/tcp", ""],
-            [metrics.format(9100), "optimize_pi: node_exporter"],
+            [metrics.format(lan), "optimize_pi: node_exporter"],
             ["allow 51820/udp", ""],
             ["allow 51822/udp", ""],
         ],
@@ -172,8 +190,16 @@ def test_reconcile_adopts_the_pis_ansible_era_rules_and_deletes_only_the_stale_a
     assert [tuple(r) for r in node.state["ufw"]["rules"]] == [
         (LAN.format(lan=lan), "homelab:keep:lan-ssh"),
         ("limit 22/tcp", "homelab:keep:ssh-limit"),
-        (metrics.format(9100), "homelab:node-exporter"),
         ("allow 51822/udp", "homelab:wireguard"),
+        (metrics.format(hosts["daniel-box"]["server_ip"]), "homelab:node-exporter"),
+        (
+            metrics.format(hosts["daniel-box"]["k3s_node_wifi_standby_address"]),
+            "homelab:node-exporter-wifi",
+        ),
+        (
+            metrics.format(hosts["daniel-server"]["server_ip"]),
+            "homelab:node-exporter-drill",
+        ),
     ]
     assert not [c for c in node.calls("ufw") if c["argv"][1:2] == ["--force"]]
     # A job's service is neither enabled nor active, so installing it never runs it: the reboot

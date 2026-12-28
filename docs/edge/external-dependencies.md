@@ -49,10 +49,10 @@ domain and every record in it. Its login and 2FA recovery codes are in break-gla
 
 The zone holds these records and settings:
 
-- **The proxied apex record.** `cloudflare-ddns-proxied` keeps it on the home WAN address
+- **The proxied apex record.** `cloudflare-ddns` keeps it on the home WAN address
   (`k8s/roles/cloudflare-ddns/builder.py:manifests`).
 - **The DNS-only `valheim.<domain>` and `wireguard.<domain>` A records.**
-  `cloudflare-ddns-direct` keeps both on the home WAN address, and creates either one that is
+  `cloudflare-ddns` keeps both on the home WAN address, and creates either one that is
   missing. Both are DNS-only because Cloudflare's proxy carries no UDP. Every client config of
   both VPN servers names `wireguard.<domain>` as the endpoint. Cloudflare refuses an A
   record beside a CNAME of the same name, so a hand-made CNAME at either name stops its

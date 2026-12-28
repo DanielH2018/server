@@ -4,7 +4,6 @@
 | Role | Claims snapshotted before an apply |
 |---|---|
 | `airflow` | `airflow-postgres-data-19` |
-| `code-server` | `code-server-config`, `code-server-workspace` |
 | `freshrss` | `freshrss-config` |
 | `home-assistant` | `home-assistant-config` |
 | `jellyfin` | `jellyfin-config` |
@@ -12,6 +11,7 @@
 | `lidarr` | `lidarr-config` |
 | `livesync` | `livesync-data` |
 | `maintainerr` | `maintainerr-data` |
+| `n8n` | `n8n-data` |
 | `navidrome` | `navidrome-data` |
 | `prowlarr` | `prowlarr-config` |
 | `qbittorrent` | `qbittorrent-config` |

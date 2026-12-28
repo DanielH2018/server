@@ -12,7 +12,7 @@ from validate.render_lib import setup_plane as v
 # shrinking the set.
 MUST_FIND = frozenset(
     {
-        "hosts/components/k3s-host-dns/templates/netplan-dns.yaml.j2",
+        "hosts/components/k3s-server/templates/netplan-static-address.yaml.j2",
         "hosts/components/k3s-host-dns/templates/host-corefile.j2",
         "hosts/components/claude-code/templates/claude-triage-config.env.j2",
         "hosts/components/claude-code/templates/claude-clone-sync.service.j2",

@@ -405,11 +405,7 @@ def test_a_batch_log_dir_that_is_absent_or_ours_is_returned(monkeypatch, tmp_pat
     assert detach.batch_log_dir(worktree) == detach.batch_log_path(worktree)
 
 
-@pytest.mark.parametrize("kind", ["symlink", "file", "foreign-owner"])
-def test_a_batch_log_dir_that_is_not_ours_is_refused(kind, monkeypatch, tmp_path):
-    monkeypatch.setenv(detach.LOG_ROOT_ENV, str(tmp_path))
-    worktree = tmp_path / "server" / ".claude" / "worktrees" / "fanout-1"
-    path = detach.batch_log_path(worktree)
+def _not_ours(kind, path, monkeypatch, tmp_path):
     if kind == "symlink":
         (tmp_path / "planted").mkdir()
         path.symlink_to(tmp_path / "planted")
@@ -418,8 +414,46 @@ def test_a_batch_log_dir_that_is_not_ours_is_refused(kind, monkeypatch, tmp_path
     else:
         path.mkdir()
         monkeypatch.setattr(os, "geteuid", lambda: os.stat(path).st_uid + 1)
+
+
+@pytest.mark.parametrize("kind", ["symlink", "file", "foreign-owner"])
+def test_a_batch_log_dir_that_is_not_ours_is_refused(kind, monkeypatch, tmp_path):
+    monkeypatch.setenv(detach.LOG_ROOT_ENV, str(tmp_path))
+    worktree = tmp_path / "server" / ".claude" / "worktrees" / "fanout-1"
+    _not_ours(kind, detach.batch_log_path(worktree), monkeypatch, tmp_path)
     with pytest.raises(detach.UntrustedLogDir, match="not a directory this user owns"):
         detach.batch_log_dir(worktree)
+
+
+@pytest.mark.parametrize("kind", ["symlink", "file", "foreign-owner"])
+def test_a_per_user_log_dir_that_is_not_ours_is_refused(kind, monkeypatch, tmp_path):
+    root = tmp_path / "landings"
+    monkeypatch.setenv(detach.LOG_ROOT_ENV, str(root))
+    monkeypatch.delenv(detach.LOG_DIR_ENV, raising=False)
+    _not_ours(kind, root, monkeypatch, tmp_path)
+    worktree = tmp_path / "server" / ".claude" / "worktrees" / "fanout-1"
+    for use in (
+        lambda: detach.log_path("7"),
+        lambda: land_probe.find_log("7", "", ""),
+        lambda: detach.batch_log_dir(worktree),
+    ):
+        with pytest.raises(
+            (detach.UntrustedLogDir, land_probe.NoLanding),
+            match="landings is not a directory this user owns",
+        ):
+            use()
+
+
+def test_an_absent_per_user_log_dir_is_made_and_a_named_one_is_not_checked(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setenv(detach.LOG_ROOT_ENV, str(tmp_path / "landings"))
+    monkeypatch.delenv(detach.LOG_DIR_ENV, raising=False)
+    assert detach.log_path("7").parent == tmp_path / "landings"
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    monkeypatch.setattr(os, "geteuid", lambda: os.stat(shared).st_uid + 1)
+    assert detach.log_path("7", log_dir=shared).parent == shared
 
 
 @pytest.mark.parametrize(

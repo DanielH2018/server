@@ -205,6 +205,32 @@ tests:
                 line: `kubectl -n homelab logs
                 deploy/monitor-bridge | grep 'DOWN domain_registration '`.
 
+  # Discord refuses the long-mute line for one cycle, and takes it on the next.
+  - interval: 1m
+    input_series:
+      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="long_mute"}
+        values: "0x5 1x5"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LongMuteLineRefused
+        exp_alerts:
+          - exp_labels:
+              job: monitor-bridge
+              instance: monitor-bridge.homelab.svc:9181
+              check: long_mute
+              severity: warning
+              service: alertmanager
+            exp_annotations:
+              summary: 'alertmanager: a mute has lasted a day, and Discord refused the line about it.'
+              description: >-
+                An alert has been muted for a day, and the bridge could not post its line about it.
+                Open Karma to see the mute. Its DOWN line: `kubectl -n homelab logs
+                deploy/monitor-bridge | grep 'DOWN long_mute '`.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longmutelinerefused
+      - eval_time: 9m
+        alertname: LongMuteLineRefused
+        exp_alerts: []
+
   # One down cycle, as after a host restart: the gauges read 0 until the next cycle, 8 minutes
   # later, and nothing pages.
   - interval: 1m

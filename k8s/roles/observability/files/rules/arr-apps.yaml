@@ -37,16 +37,13 @@ groups:
             That hourly job replaces a stale key. Fix Settings, Apps by hand only if the log names
             another fault.
 
-      # An app posts its health to nobody, so an error that lasts pages here. The arm for
-      # NotificationStatusCheck also takes a warning, which is one Connect row failing beside a
-      # working one. One rule per app: the exportarr job discovers its targets, so it cannot hand
-      # the alert a `service`. `max by (source)` drops `instance` and `message`. The hour rides out
-      # a restarting download client or indexer proxy.
+      # An app posts its health to nobody, so an error that lasts pages here. One rule per app:
+      # the exportarr job discovers its targets, so it cannot hand the alert a `service`.
+      # `max by (source)` drops `instance` and `message`. The hour rides out a restarting download
+      # client or indexer proxy.
       - alert: ArrHealthFailing
         expr: >-
           max by (source) (sonarr_system_health_issues{job="exportarr", type="error"}) > 0
-          or
-          max by (source) (sonarr_system_health_issues{job="exportarr", source="NotificationStatusCheck"}) > 0
         for: 1h
         labels:
           severity: warning
@@ -57,13 +54,11 @@ groups:
             }}{{ (index . 0).Labels.message }}{{ end }}.
           description: >-
             The app's own {{ $labels.source }} has failed for an hour, and the app's System, Status
-            page has the detail. A failing notification is a row in Settings, Connect.
+            page has the detail.
 
       - alert: ArrHealthFailing
         expr: >-
           max by (source) (radarr_system_health_issues{job="exportarr", type="error"}) > 0
-          or
-          max by (source) (radarr_system_health_issues{job="exportarr", source="NotificationStatusCheck"}) > 0
         for: 1h
         labels:
           severity: warning
@@ -74,13 +69,11 @@ groups:
             }}{{ (index . 0).Labels.message }}{{ end }}.
           description: >-
             The app's own {{ $labels.source }} has failed for an hour, and the app's System, Status
-            page has the detail. A failing notification is a row in Settings, Connect.
+            page has the detail.
 
       - alert: ArrHealthFailing
         expr: >-
           max by (source) (lidarr_system_health_issues{job="exportarr", type="error"}) > 0
-          or
-          max by (source) (lidarr_system_health_issues{job="exportarr", source="NotificationStatusCheck"}) > 0
         for: 1h
         labels:
           severity: warning
@@ -91,14 +84,12 @@ groups:
             }}{{ (index . 0).Labels.message }}{{ end }}.
           description: >-
             The app's own {{ $labels.source }} has failed for an hour, and the app's System, Status
-            page has the detail. A failing notification is a row in Settings, Connect.
+            page has the detail.
 
       # ProwlarrAppSyncFailing owns the application check, so this rule leaves it out.
       - alert: ArrHealthFailing
         expr: >-
           max by (source) (prowlarr_system_health_issues{job="exportarr", type="error", source!="ApplicationLongTermStatusCheck"}) > 0
-          or
-          max by (source) (prowlarr_system_health_issues{job="exportarr", source="NotificationStatusCheck"}) > 0
         for: 1h
         labels:
           severity: warning
@@ -109,4 +100,4 @@ groups:
             }}{{ (index . 0).Labels.message }}{{ end }}.
           description: >-
             The app's own {{ $labels.source }} has failed for an hour, and the app's System, Status
-            page has the detail. A failing notification is a row in Settings, Connect.
+            page has the detail.
