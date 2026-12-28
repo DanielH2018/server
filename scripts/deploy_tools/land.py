@@ -365,7 +365,11 @@ def _detached(
 
     The landing inherits `lock`, the PR lock this process took, and holds it to its end.
     """
-    log = detach.log_path(opts.pr, Path(opts.log_dir) if opts.log_dir else None)
+    try:
+        log = detach.log_path(opts.pr, Path(opts.log_dir) if opts.log_dir else None)
+    except detach.UntrustedLogDir as refused:
+        print(f"land: {refused}; nothing was landed", file=sys.stderr)
+        return 1
     scope = f"land{opts.pr}"
     if not lock:
         pid = tools.fork(log, landing, scope)

@@ -106,8 +106,9 @@ keep a later edit from widening it.
   `na1`, `euw1` and `kr` platform hosts, `raw.communitydragon.org`, and
   `ddragon.leagueoflegends.com` for a set Community Dragon does not describe. It stays under the
   key's rate limit of 100 requests per two minutes per routing host. It also
-  reads one page of `tftacademy.com`, the comp tier list, at most once in six hours, for the
-  augments and the advice of each comp's guide. It reads the list of game updates on
+  reads `tftacademy.com`, each page at most once in six hours: the comp tier list, for the
+  augments and the advice of each comp's guide, and the tables page with the pages its index
+  lists for the game and the traits, for the Tables tab. Set 19 makes that eight pages. It reads the list of game updates on
   `teamfighttactics.leagueoflegends.com` at most once in six hours, for the patches after the
   set's first. A failed read keeps the last copy.
 - **Reads.** One Secret key, `RIOT_API_KEY`.

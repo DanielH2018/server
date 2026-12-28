@@ -1775,12 +1775,12 @@ tests:
         exp_alerts:
           - exp_labels: {check: github-ruleset-drift, instance: daniel-box, job: node, origin: daniel-box, severity: warning, service: github}
             exp_annotations:
-              summary: 'github: the live rulesets no longer match the values the repo declares.'
+              summary: 'github: a setting differs from its declared value, or could not be read.'
               description: >-
                 github-ruleset-drift.sh on daniel-box ended with status=down: the repo is not
-                public, a ruleset differs from the github-checks defaults, or GitHub could not
-                be read. The `github-ruleset-drift` syslog tag names the ruleset and the
-                property. Revert an accidental change, otherwise update the defaults.
+                public, a ruleset or repository setting differs from the github-checks defaults,
+                or GitHub was unreadable. The `github-ruleset-drift` syslog tag names which.
+                Revert an accidental change, otherwise update the defaults.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#githubrulesetdrift
   - interval: 1m
     input_series:

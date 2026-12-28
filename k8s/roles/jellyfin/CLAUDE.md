@@ -74,7 +74,8 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
   (`k8s/roles/jellyfin/files/jellyfin_snapshot_cap.py:volume_name`) and patches only a differing
   cap, so a re-run writes nothing
   (`k8s/roles/jellyfin/tests/test_jellyfin_snapshot_cap.py::test_a_second_run_changes_nothing`).
-  Its Role grants `get` and `patch` on every Longhorn volume, the stated trade.
+  Its Role grants `get` and `patch` on every Longhorn volume, the stated trade, and
+  `k8s/roles/longhorn-reconcile/builder.py:admission_policy` keeps the patch off a volume's owners.
 - **Longhorn picks the number, not you.** It accepts `"0"` or a value no smaller than
   `Volume.Spec.Size` × 2, so the var stays derived: a hardcoded one goes illegal once the PVC
   passes half of it, and the webhook then refuses the patch on every deploy
@@ -133,10 +134,10 @@ The `jellyfin-snapshot-cap` Job patches `spec.snapshotMaxSize` on the volume bac
   `/config/data/plugins` to uid 911, which locks out the installers on the next start.
 - **The pod reaches the internet and DNS, and no private address**, through the `jellyfin-egress`
   policy
-  (`tests/k8s/edge/test_internet_only_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
+  (`tests/k8s/edge/test_app_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
   Metadata, artwork, the plugin downloads and Ani-Sync are all on the internet. A Live TV tuner or
   a plugin that dials a LAN address therefore fails until the policy admits it
-  (`scripts/renderer/builders/edge.py:internet_only_egress`).
+  (`scripts/renderer/builders/edge.py:egress`).
 - SSDP/DLNA discovery is deliberately unsupported: MetalLB's L2 mode does not carry multicast,
   so this pod stays off `hostNetwork`.
 - **`k8s/roles/jellyfin/builder.py:verify` writes jellyfin's two Jobs**, which the renderer emits into

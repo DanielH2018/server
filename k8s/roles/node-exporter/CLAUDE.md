@@ -18,6 +18,11 @@ Prometheus `node_exporter` as a DaemonSet
   (interfaces, `/proc`) rather than a pod netns; the standard node-exporter posture.
 - **Mounts:** `/proc`, `/sys`, `/` (as `/rootfs`), all **read-only** `hostPath` — no write
   access despite `hostNetwork`/`hostPID`.
+- **Its own uid and gid.** All its containers run under the uid and gid that
+  `k8s/roles/node-exporter/builder.py:UID` sets, which no other workload uses, because the pod
+  has a view of the host's processes. The `host-view-pods-run-as-their-own-uid` row of
+  `tests/k8s/rendered_properties/test_rendered_properties.py` holds every rendered pod with
+  `hostPID`, or a hostPath of `/proc` or `/`, to a uid of its own.
 - **Its rollout.** The Kustomization's `wait` reads the
   DaemonSet ready only when every scheduled pod is ready, so a node that goes NotReady
   mid-apply fails the wait. `k8s_autodeploy` gates no apply: Flux applies every merged change.
@@ -38,6 +43,10 @@ Prometheus `node_exporter` as a DaemonSet
   it only proves the listener is up before the Kustomization's `wait` calls the DaemonSet ready.
   The `no-http-probe-on-a-metrics-route` row of
   `tests/k8s/rendered_properties/test_rendered_properties.py` refuses an `httpGet` there.
+- **The `drm` collector is on for daniel-box's GPU.** `--collector.drm` is off by default and
+  reads amdgpu cards alone, so it reports `node_drm_*` on daniel-box and nothing for
+  daniel-server's Intel card. The GPU clock is in the `hwmon` collector's series.
+  `k8s/roles/node-exporter/tests/test_drm_collector.py` holds the flag.
 
 ## The textfile collector directory
 

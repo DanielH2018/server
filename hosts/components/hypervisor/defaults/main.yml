@@ -1,9 +1,4 @@
 ---
-# libvirt for the daemon socket, kvm for /dev/kvm; both are needed.
-hypervisor_user_groups:
-  - libvirt
-  - kvm
-
 # ENFORCED by tests/staging/test_staging_network.py, which re-checks the overlap.
 # DECIDED: 192.168.140.0/24, chosen against a census of what daniel-server actually routes
 # rather than by picking an unused-looking number. It sits outside 10/8, so a future k3s range

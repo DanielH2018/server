@@ -238,7 +238,7 @@ the catalogue of what each DAG loads.
   after the new value deploys. Nothing else changes the stored hash.
 
 - **`airflow_ha_token` is a Home Assistant long-lived access token.** To rotate it, the
-  operator makes a new one in HA's UI under their profile's Security tab, takes the steps of
+  operator makes a new one in HA's UI as the user `readers`, under Profile → Security, takes the steps of
   `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, and deletes the old
   token in HA once the new one deploys.
 

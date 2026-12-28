@@ -9,6 +9,10 @@ ISCSI = "node-exporter-iscsi-textfile"
 GHCR = "node-exporter-ghcr-mirror-textfile"
 DOCKERHUB = "node-exporter-dockerhub-mirror-textfile"
 
+# The uid and gid of all four containers. The pod has a view of the host's processes, so no
+# other workload runs under this id.
+UID = 19100
+
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {"daemonset.yaml": [daemonset(ctx)]}
@@ -78,6 +82,7 @@ def exporter(ctx: Context) -> Manifest:
             "--path.procfs=/host/proc",
             "--path.rootfs=/rootfs",
             "--path.sysfs=/host/sys",
+            "--collector.drm",
             # Exclusion stops at var/lib/kubelet/pods: Longhorn's CSI mounts under plugins/
             # stay scraped so node_filesystem_readonly reports a journal-abort remount.
             "--collector.filesystem.mount-points-exclude="
@@ -89,7 +94,6 @@ def exporter(ctx: Context) -> Manifest:
             "--collector.textfile.directory=/dockerhub-mirror-textfile",
         ],
         "ports": [{"containerPort": 9100}],
-        # The pinned uid guards an image bump.
         "securityContext": _security_context(),
         # An exec, not an HTTP probe on /metrics: the kubelet closes early and node_exporter
         # logs a `connection reset` line per family. It renders metrics on purpose, because
@@ -147,7 +151,9 @@ def exporter(ctx: Context) -> Manifest:
 
 
 def _security_context() -> Manifest:
-    return workload.hardened_security_context(non_root=True, run_as_user=65534)
+    return workload.hardened_security_context(
+        non_root=True, run_as_user=UID, run_as_group=UID
+    )
 
 
 def _sidecar(ctx: Context, name: str, script: str) -> Manifest:

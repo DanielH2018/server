@@ -282,10 +282,10 @@ in it.
 
 --8<-- "assets/generated/fragments/snapshot-optin.md"
 
-The opt-in set follows the auto-deploy promotion criteria, not a data-migration survey. The
-roles with the `Recreate` + rendered-RWO-claim shape that did not opt in carry the same
-migration risk. Widening was deferred until the create path had run live, and it has since; see
-*What is unverified* above.
+An auto-deployable role with the `Recreate` and rendered-RWO-claim shape has to opt in. Any
+other role opts in or stays out by its own choice: `n8n` opts in because its update migrates a
+database one way, and `code-server` stays out. The other roles of that shape which did not opt in
+carry the migration risk.
 
 ### The revert needs the newest two, and the third is from before the app's last update
 

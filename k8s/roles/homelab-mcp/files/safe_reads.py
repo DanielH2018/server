@@ -148,7 +148,7 @@ _SECRET_NAME_PARTS = (
 )
 
 # Matched whole, not as substrings, so `sortKey=date` still prints.
-_SECRET_NAMES = frozenset({"key", "rsskey", "pass", "torrentpass", "code"})
+_SECRET_NAMES = frozenset({"key", "rsskey", "pass", "torrentpass", "code", "jwt"})
 
 # A URL query parameter inside any text, the JSON-escaped `\u0026` included.
 _QUERY_PARAM_RE = re.compile(r"([?&;]|u0026)([^=&#?;\s\"'\\]+)=([^&#;?\s\"'\\]*)")
