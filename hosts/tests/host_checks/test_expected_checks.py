@@ -54,7 +54,7 @@ LISTED = {
     "checkout-sync": Listed(NODES, 7200),
     "claude-clone-sync": Listed(NODES, 2100),
     "claude-config-render": Listed(BOX, 2700),
-    "claude-dotfiles-mirror": Listed(NODES, 2100),
+    "claude-dotfiles-mirror": Listed(BOX, 2100),
     "claude-dotfiles-sync": Listed(NODES, 2100),
     "claude-fanout-server-lander": Listed(BOX, 3300),
     "claude-guardrail-ack": Listed(NODES, 900),

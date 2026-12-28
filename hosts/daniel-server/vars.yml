@@ -19,6 +19,8 @@ has_igpu: true
 has_fwupd: false
 
 claude_code_rc_enabled: false
+# Only daniel-box runs unattended sessions, so nothing here reads the verified dotfiles record.
+claude_code_dotfiles_mirror_enabled: false
 claude_agent_ssh_login_enabled: true
 # Two hours after daniel-box's run, and only when that run was good, so a release that does not
 # start stops at one host.

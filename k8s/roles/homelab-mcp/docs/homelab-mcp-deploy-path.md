@@ -6,14 +6,13 @@ repo. It runs as one stateless pod, and Flux applies it after `promote` builds i
 
 ## The tool groups
 
-The server has 20 `@mcp.tool()` functions in `files/app.py`, all read-only:
+The server has 16 `@mcp.tool()` functions in `files/app.py`, all read-only:
 
 - **Cluster API**, through the role's narrow RBAC identity
   (`k8s/roles/homelab-mcp/builder.py:rbac`): `list_pods`, `workload_status`, `list_nodes`,
   `pod_logs`.
-- **Observability:** `query_metric`, `query_logs`, `scrape_targets`, `service_health`,
-  `host_overview`, `top_containers`, `disk_health`, `cert_expiry`.
-- **Containers:** `list_containers`, `container_status`, `container_logs`.
+- **Observability:** `query_metric`, `query_logs`, `scrape_targets`, `host_overview`,
+  `top_containers`, `disk_health`, `cert_expiry`.
 - **Home Assistant:** `ha_state`.
 - **Claude Code telemetry:** `claude_code_usage`, `claude_code_events`.
 - **Repository source:** `read_file`, `list_files`, over the node's checkout.

@@ -125,7 +125,8 @@ class CheckoutSync:
         )
         if proc.returncode != 0:
             raise RuntimeError(f"git {' '.join(args)}: {proc.stderr.strip()}")
-        return proc.stdout.strip()
+        # A porcelain status line can start with a space, which is part of its two-column code.
+        return proc.stdout.rstrip()
 
     def main(self) -> int:
         self.started = self.now()
