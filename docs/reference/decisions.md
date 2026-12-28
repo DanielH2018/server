@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-28 13:13 UTC
-generated_sha: d147b00a2
+generated_at: 2026-12-28 15:23 UTC
+generated_sha: 9c34cc3ce
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: d147b00a2
 
 # Decision Notes in the Code
 
-727 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+726 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 !!! warning "Possible duplicates"
     Two markers below have a near-identical first sentence once case and whitespace are normalised — usually the same trade-off decided twice, or a marker copied and never specialised. Worth a look, not a verdict.
@@ -530,7 +530,6 @@ generated_sha: d147b00a2
 | no swap for k3s.service on daniel-box (operator, 2026-12-03). With the fleet's swap share full, k3s is the only anon the kernel can page out, and a paged-out k3s loses its leader leases. k3s-agent does not ship this drop-in. | `hosts/components/k3s-server/defaults/main.yml` | 2026-12-03 |
 | 90 seconds in total, because the UPS chain cannot give more: an FSD raised by `battery.runtime.low` leaves about two minutes of battery. A group's seconds are its ceiling, because kubelet moves on once the group's pods have stopped. | `hosts/components/k3s-server/defaults/main.yml` | 2026-12-25 |
 | every reader's Secret watch logs both ResponseStarted and ResponseComplete, with no | `hosts/components/k3s-server/templates/audit-policy.yaml.j2` | 2026-11-19 |
-| renaming the attachment is safe, because an ASS subtitle script references a font by its | `hosts/components/mkv-attachment-repair/files/mkv_attachment_repair.py` | 2026-12-25 |
 | a UPS last seen in ALARM or OFF is not presumed dead when upsd goes away. upsmon's defaults presume it at once, with no DEADTIME, so a restart of the nut pod while the UPS flags a worn battery would power off both nodes with mains on. A host that is still running proves the outlets are not off. A UPS last seen on battery still powers the host off within about 20 s. upsmon has no setting for the same rule on CAL and BYPASS, which the pod's driver never reports for this UPS. Evidence in k8s/roles/nut/CLAUDE.md, *When upsd goes away*. | `hosts/components/nut-secondary/templates/host-upsmon.conf.j2` | 2026-12-24 |
 | FINALDELAY stays 5 on every host, and is deliberately NOT parameterised to stagger the two poweroffs. The tempting design is to let daniel-box shut down before daniel-server, whose pod hosts upsd, so it cannot be stranded when upsd disappears. It is unnecessary: a secondary needs upsd only to OBSERVE FSD, not to complete SHUTDOWNCMD, and both hosts observe it within one POLLFREQALERT (5 s) of the pod's `upsmon -c fsd` — long before daniel-server's poweroff reaches containerd. Staggering would also rest on FINALDELAY applying in secondary mode, which upsmon.conf(5) documents for primary mode only. Full reasoning in k8s/roles/nut/CLAUDE.md. | `hosts/components/nut-secondary/templates/host-upsmon.conf.j2` | 2026-08-28 |
 | log2ram stays held, and lifts only for a planned upgrade that ends in a reboot. The package's prerm unmounts /var/log and its postinst waits for a reboot, so an unplanned upgrade leaves every log write on the SD card until the weekly reboot. | `hosts/components/pi-tuning/component.yml` | 2026-11-22 |

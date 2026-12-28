@@ -53,8 +53,6 @@ MUST_INCLUDE = frozenset(
         "scripts/dev/fanout_lib/review_unit.py",
         "scripts/deploy_tools/land_lib/land_probe.py",
         "hosts/components/deploy-ui/files/deploy_ui.py",
-        "hosts/components/mkv-attachment-repair/files/mkv_attachment_repair.py",
-        "hosts/components/mkv-attachment-repair/files/state_push.py",
     }
 )
 

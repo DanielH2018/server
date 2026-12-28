@@ -210,8 +210,7 @@ def test_no_installed_script_runs_by_its_shebang():
     # Non-vacuous: a k8s role's script and a component's unit must be in the list this scans.
     assert K8S_ROLES / "node-exporter/files/iscsi-sessions.sh" in scanned
     assert (
-        role_installs.COMPONENTS
-        / "mkv-attachment-repair/units/homelab-mkv-attachment-repair.service.j2"
+        role_installs.COMPONENTS / "builder/units/homelab-builder.service.j2"
     ) in scanned
     offenders = [
         f"{path.relative_to(_REPO)}: {live}"

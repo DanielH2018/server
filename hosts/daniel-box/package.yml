@@ -107,7 +107,6 @@ components:
   - sops
   - renovate-agent
   - t2-egress
-  - mkv-attachment-repair
   - github-checks
   - deploy-ui
   # The TFT dev page behind tft-dev.local (hosts/components/tft-dev): three ufw allows, no credential.

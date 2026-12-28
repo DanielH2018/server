@@ -1,9 +1,0 @@
-# Shipped by the mkv-attachment-repair component with its enable link.
-[Unit]
-Description=Run the mkv attachment repair heartbeat on its minute schedule
-
-[Timer]
-OnCalendar={{ checks["mkv-attachment-repair"].on_calendar }}
-
-[Install]
-WantedBy=timers.target
