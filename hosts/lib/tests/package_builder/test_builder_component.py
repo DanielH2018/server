@@ -275,6 +275,12 @@ def test_the_tmpfiles_file_gives_the_directories_the_roles_modes(package):
     assert rows["/var/lib/homelab-builder"][0] == "0711"
 
 
+def test_the_tmpfiles_file_keeps_the_release_file_readable_by_the_builder(package):
+    conf = text(package, "/usr/lib/tmpfiles.d/homelab-builder.conf")
+    rows = [line.split()[:5] for line in conf.splitlines() if line.startswith("z ")]
+    assert rows == [["z", "/etc/homelab-builder/release", "0644", "root", "root"]]
+
+
 def test_the_repository_listens_on_the_hosts_address(package):
     exec_start = directives(text(package, REPO_UNIT))["ExecStart"][0]
     assert re.search(r"--bind \d+\.\d+\.\d+\.\d+ 8791 ", exec_start)
