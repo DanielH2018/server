@@ -1,6 +1,6 @@
-"""cloudflare-ddns's manifests: one updater for the proxied apex, one for the direct records.
+"""cloudflare-ddns's manifests: one updater for the proxied apex and the DNS-only records.
 
-`render_secrets` writes the `cloudflare-ddns` Secret both read.
+`render_secrets` writes the `cloudflare-ddns` Secret it reads.
 """
 
 from renderer.builders import workload
@@ -8,27 +8,12 @@ from renderer.builders.role import Context, Manifest
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
+    return {"deployment.yaml": [deployment(ctx)]}
+
+
+def deployment(ctx: Context) -> Manifest:
+    """The updater Deployment, which keeps the A records of the apex and two names current."""
     domain = ctx["domain"]
-    return {
-        # minecraft is archived and its record stays out: an A record for a nonexistent
-        # server exposes the raw home IP. Cloudflare's proxy carries no UDP, so the game
-        # and WireGuard endpoints are DNS-only.
-        "deployment-direct.yaml": [
-            deployment(
-                ctx,
-                "cloudflare-ddns-direct",
-                f"valheim.{domain},wireguard.{domain}",
-                proxied=False,
-            )
-        ],
-        "deployment-proxied.yaml": [
-            deployment(ctx, "cloudflare-ddns-proxied", domain, proxied=True)
-        ],
-    }
-
-
-def deployment(ctx: Context, name: str, domains: str, *, proxied: bool) -> Manifest:
-    """The updater Deployment `name`, which keeps the A records of `domains` current."""
     container = {
         "name": "cloudflare-ddns",
         "image": ctx["cloudflare_ddns_k8s_image"],
@@ -43,8 +28,14 @@ def deployment(ctx: Context, name: str, domains: str, *, proxied: bool) -> Manif
                 "name": "CLOUDFLARE_API_TOKEN_FILE",
                 "value": "/etc/ddns-secrets/cf_dns_token",
             },
-            {"name": "DOMAINS", "value": domains},
-            {"name": "PROXIED", "value": "true" if proxied else "false"},
+            # minecraft is archived and its record stays out: an A record for a nonexistent
+            # server exposes the raw home IP.
+            {
+                "name": "DOMAINS",
+                "value": f"{domain},valheim.{domain},wireguard.{domain}",
+            },
+            # Cloudflare's proxy carries no UDP, so the game and WireGuard names are DNS-only.
+            {"name": "PROXIED", "value": f"is({domain})"},
             {"name": "IP6_PROVIDER", "value": "none"},
         ],
         "volumeMounts": [
@@ -66,13 +57,15 @@ def deployment(ctx: Context, name: str, domains: str, *, proxied: bool) -> Manif
     return {
         "apiVersion": "apps/v1",
         "kind": "Deployment",
-        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
+        "metadata": {"name": "cloudflare-ddns", "namespace": ctx["k8s_namespace"]},
         "spec": {
             **workload.spec_shell("RollingUpdate"),
             "replicas": 1,
-            "selector": {"matchLabels": {"app": name}},
+            "selector": {"matchLabels": {"app": "cloudflare-ddns"}},
             "template": {
-                "metadata": {"labels": {"app": name, "netpol-baseline": "enforced"}},
+                "metadata": {
+                    "labels": {"app": "cloudflare-ddns", "netpol-baseline": "enforced"}
+                },
                 "spec": {
                     **workload.pod_shell("homelab-best-effort"),
                     **workload.node_affinity_preference("daniel-server"),

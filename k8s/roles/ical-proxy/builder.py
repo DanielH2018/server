@@ -3,6 +3,12 @@
 from renderer.builders import edge, workload
 from renderer.builders.role import Context, Manifest
 
+# Google's US holidays calendar. The address is public, so it is no secret.
+HOLIDAYS_ICS_URL = (
+    "https://calendar.google.com/calendar/ical/"
+    "en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics"
+)
+
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
@@ -24,6 +30,7 @@ def deployment(ctx: Context) -> Manifest:
         "env": [
             {"name": "TZ", "value": ctx["tz"]},
             {"name": "REFRESH_INTERVAL", "value": "900"},
+            {"name": "HOLIDAYS_ICS_URL", "value": HOLIDAYS_ICS_URL},
             {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
             {"name": "PYTHONUNBUFFERED", "value": "1"},
         ],

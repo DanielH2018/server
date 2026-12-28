@@ -176,7 +176,7 @@ def test_every_ping_retries_a_connection_that_never_opened() -> None:
         for path in _ping_files()
         if re.search(r"^\s*(?!#).*\bcurl ", _read_raw(path), re.M)
     }
-    assert {"homelab-reboot.j2", "worktree-sweep.sh.j2"} | PING_SENDERS <= set(retried)
+    assert {"homelab-reboot.j2"} | PING_SENDERS <= set(retried)
     assert [name for name, every in retried.items() if not every] == []
 
 

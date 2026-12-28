@@ -80,6 +80,28 @@ github_update_restriction_rulesets:
 # Runner pods take any run's job, so every outside author's PR must wait for approval.
 github_fork_approval_policy: all_external_contributors
 
+# The repository settings the drift check compares, one entry per repo whose rulesets it reads.
+# Names and counts only, because this repo is public. `collaborators` entries are
+# `<role_name>=<count>`, never a login. A collaborator, deploy key, webhook or Actions secret added
+# on GitHub is added here too.
+github_repo_settings:
+  - repo: DanielH2018/server
+    collaborators: [admin=1, write=1]
+    deploy_key_titles: []
+    webhooks: 0
+    allowed_actions: selected
+    sha_pinning_required: true
+    default_workflow_permissions: read
+    actions_secrets: [DEPLOY_DISCORD_WEBHOOK, PROMOTE_TOKEN]
+  - repo: DanielH2018/dotfiles
+    collaborators: [admin=1, write=2]
+    deploy_key_titles: []
+    webhooks: 0
+    allowed_actions: all
+    sha_pinning_required: false
+    default_workflow_permissions: read
+    actions_secrets: []
+
 # GitHub lets the limit lapse after six months; the daily cron re-applies it, so edit it here, not
 # in the UI.
 github_interaction_limit_repos:

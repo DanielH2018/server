@@ -1,4 +1,4 @@
-"""The checkout-timer components of `secret-rotation` and `loki-route-witness`, and their paths."""
+"""The checkout-timer component `secret-rotation`, and its paths."""
 
 from pathlib import Path
 

@@ -10,6 +10,7 @@ from renderer.builders.payload import (
     role_scripts,
 )
 from renderer.builders.role import Context, Manifest
+from renderer.template_filters.scrape_jobs import entry_port
 
 APP_WWW = "freshrss-app-www"
 RUN = "freshrss-run"
@@ -27,9 +28,18 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": [
             *edge.default_ingressroutes(ctx),
-            edge.monitoring_route(
-                ctx, "/api/greader.php", extra_client_cidrs=[ctx["k3s_pod_cidr"]]
-            ),
+            edge.monitoring_route(ctx, "/api/greader.php", [ctx["k3s_pod_cidr"]]),
+        ],
+        "networkpolicy.yaml": [
+            edge.egress(
+                ctx,
+                "freshrss",
+                [
+                    edge.app_rule("freshrss-feed-cache", 80),
+                    # The Karakeep button posts from FreshRSS's PHP.
+                    edge.app_rule("karakeep", entry_port(ctx["services"], "karakeep")),
+                ],
+            )
         ],
         "secret-n8n-feeds.yaml": [n8n_feeds_secret(ctx)],
         "service.yaml": [edge.default_service(ctx), feed_cache_service(ctx)],
@@ -91,7 +101,7 @@ def feed_cache_deployment(ctx: Context) -> Manifest:
         "image": ctx["freshrss_k8s_cache_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": 80}],
-        # Read-only rootfs: nginx writes only its pidfile, and the cache is its own volume.
+        # Read-only rootfs: nginx writes only its pidfile and temp files, each to a volume.
         # NET_BIND_SERVICE is for :80, and SETUID, SETGID and CHOWN are for the workers.
         "securityContext": workload.hardened_security_context(
             add=["CHOWN", "SETUID", "SETGID", "NET_BIND_SERVICE"]
@@ -153,9 +163,8 @@ def feed_cache_deployment(ctx: Context) -> Manifest:
                             "configMap": {"name": "freshrss-feed-cache"},
                         },
                         {"name": N8N_FEEDS, "secret": {"secretName": N8N_FEEDS}},
-                        # An emptyDir and not a claim, on purpose: this is an HTTP cache in
-                        # front of one upstream. It refills itself, and a claim would spend
-                        # Longhorn capacity on bytes that regenerate.
+                        # nginx keeps client_temp and proxy_temp here, and does not start
+                        # without a writable directory for them.
                         {"name": "feed-cache-nginx-cache", "emptyDir": {}},
                         {"name": "feed-cache-nginx-run", "emptyDir": {}},
                         {"name": "feed-cache-nginx-tmp", "emptyDir": {}},

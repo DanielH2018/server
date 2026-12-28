@@ -42,7 +42,8 @@ The role renders four Kustomizations:
   `karakeep-prepull` pulls it before `karakeep` applies.
 
 `files/karakeep-time-tagger.py` is a fork of upstream's script, not a fetch at render time, because
-CI renders every template on a machine that has never deployed. It carries its own logging and lists
+CI renders every template on a machine that has never deployed. It carries its own logging, exits
+non-zero when a fetch fails, and lists
 `0-5m` in `TIME_TAGS`, a slot its estimate returns that upstream's list leaves out. `defaults/main.yml`
 names the upstream commit it forked from. **Edit the script and its sha256 together:** the
 `karakeep-time-tagger-script-matches-its-pinned-sha256` row of `tests/repo/_config_rows.py` holds it.
@@ -58,7 +59,7 @@ the REST API, so `/api/v1/` stays behind Authelia.
 - `/api/version` stays behind Authelia, so the app's settings page cannot show the server version.
 - `/api/auth/*` (next-auth's password login) stays behind Authelia on both names. A bypass of all of
   `/api/` would put the app password alone in front of it on the internet.
-- The `.local` monitoring route, limited by ClientIP to monitor-bridge and the pod CIDR, bypasses
+- The `.local` monitoring route, limited by ClientIP to the pod CIDR, bypasses
   only `/api/v1/users/me/stats`, the one path homepage's widget reads.
 
 In this list "Authelia" covers the UI. The bypass paths are what a client without a browser can

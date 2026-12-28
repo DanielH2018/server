@@ -41,9 +41,11 @@ _RANGE = re.compile(r"\[(\w+)(?::\w*)?\]")
 
 CONFIRMED: dict[str, str] = {
     "AideCheckFailed": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
-    "AlertmanagerNotificationsFailing": "Alertmanager retries a send itself and counts a failure when it gives up.",
+    "AlertmanagerNotificationsFailing": "Alertmanager retries a send itself and counts a failure when it gives up. "
+    "A lost Healthchecks.io ping is left out.",
     "ArrAutoBlockFailing": "The autofix cycle runs again every 5 minutes, inside the 15-minute wait.",
     "ArrQueueNeedsReview": "The bridge reads again every 5 minutes, inside the 15-minute wait.",
+    "AutheliaRepeatedWrongCodes": "Counts three refused codes.",
     "CAdvisorCoverageShortfall": "`for: 10m`; the ranges are of the counters it censuses.",
     "CheckFailed": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
     "CheckNotReporting": "A check's deadline is longer than three of its runs.",
@@ -66,6 +68,7 @@ CONFIRMED: dict[str, str] = {
     "LogShipperDroppingEntries": "Counts more than 3000 entries, and the shipper retries each batch.",
     "LokiDiscardingEntries": "Counts more than 3000 entries.",
     "LokiRulerNotificationsFailing": "Counts two failed sends.",
+    "LongMuteLineRefused": "The bridge posts again every 5 minutes, inside the 15-minute wait.",
     "LonghornBackupHealthFailed": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
     "LonghornRestoreTestFailed": "The drill retries a failed volume, and the check reads twice on its host.",
     "OtelSavingsRollupFailed": "The user unit runs a second time before `unit-verdict` (dotfiles) writes a failure.",
@@ -89,15 +92,19 @@ SINGLE_READING: dict[str, str] = {
     "ClaudeTranscriptScanFailed": "A found credential has to be rotated whatever a second scan says.",
     "ContainerOOMKilled": "The kernel killed a process.",
     "DomainRegistrationExpiring": "A date from the registry's record. A failed lookup exports none.",
+    "HostAccessRulesChanged": "One change of the sudo or ssh rules is the event.",
     "HostFilesystemRemountedReadOnly": "The kernel gave up on a disk, and writes to it are lost until someone acts.",
+    "HostLoginWithUnknownKey": "One login is the event.",
     "HostOutOfMemoryKill": "The kernel killed a process.",
     "HostReconcileFailed": "A failed reconcile holds the host's updates until something clears it.",
     "K3sConfigRestartFailed": "A second restart attempt could take the control plane down again.",
+    "KubernetesCredentialTaken": "One read of a Secret, or one token, is the event.",
     "KubernetesPodSessionOpened": "One session opened in a pod is the event.",
     "KubernetesRbacChangedOutsideFlux": "One change of permissions is the event.",
     "LonghornReplicasDisagree": "One corrupt replica can spread to the good one.",
     "LonghornVolumeDetachedWhileUnmounting": "One detach can have lost an app's last writes.",
     "MaintainerrErrorsFound": "Maintainerr logged an error, and its next run can be hours away.",
+    "NotesAccessAnswered": "One answer on the consent page is the event.",
     "PiUndervoltage": "The firmware latched a real voltage drop that one scrape alone may catch.",
 }
 

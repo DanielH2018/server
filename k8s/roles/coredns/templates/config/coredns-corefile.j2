@@ -8,10 +8,10 @@
 # blocking. The list below replaces both halves of that — Pi-hole first for every query, and no
 # dependence on which node CoreDNS is scheduled to.
 #
-# Everything above the forward is k3s's bundled Corefile, reproduced verbatim. Keep it that
-# way: `NodeHosts` is written into this ConfigMap by k3s's own node controller, which keeps
-# running after the addon is skipped, and the two `import` lines are the documented
-# customization seam.
+# Everything above the forward is k3s's bundled Corefile without its two `import` lines. Their
+# `coredns-custom` ConfigMap does not exist, and CoreDNS logs a warning for each empty import;
+# add local settings to this file. Keep the `hosts` block: k3s's node controller writes
+# `NodeHosts` into this ConfigMap.
 .:53 {
     errors
     health
@@ -30,7 +30,6 @@
     loop
     reload
     loadbalance
-    import /etc/coredns/custom/*.override
     # The Pi-hole entry is the Service's CLUSTER IP, not the LAN VIP: externalTrafficPolicy: Local
     # blackholes VIP traffic.
     forward . {{ coredns_upstreams | join(' ') }} {
@@ -41,4 +40,3 @@
       failover SERVFAIL REFUSED
     }
 }
-import /etc/coredns/custom/*.server

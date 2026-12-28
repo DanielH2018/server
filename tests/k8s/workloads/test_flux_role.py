@@ -177,6 +177,38 @@ def test_all_namespace_peers_is_flagged_on_the_unfiltered_install():
     ]
 
 
+def cluster_wide_accounts(docs: list[dict]) -> dict[str, set[str]]:
+    """Each ClusterRoleBinding's name mapped to the accounts it names."""
+    return {
+        doc["metadata"]["name"]: {s["name"] for s in doc["subjects"]}
+        for doc in docs
+        if doc["kind"] == "ClusterRoleBinding"
+    }
+
+
+def test_the_notification_controller_holds_rights_in_its_own_namespace_alone():
+    # fact: k8s/roles/flux/CLAUDE.md#How the render meets the fleet guards
+    docs = _flux_docs()
+    assert cluster_wide_accounts(docs) == {
+        "cluster-reconciler-flux-system": {"kustomize-controller"},
+        "crd-controller-flux-system": {"kustomize-controller", "source-controller"},
+    }
+    [binding] = [d for d in docs if d["kind"] == "RoleBinding"]
+    assert [(s["namespace"], s["name"]) for s in binding["subjects"]] == [
+        ("flux-system", "notification-controller")
+    ]
+    args = _pod(docs, "notification-controller")["containers"][0]["args"]
+    assert "--watch-all-namespaces=false" in args
+
+
+def test_upstreams_install_binds_the_notification_controller_cluster_wide():
+    docs = as_object_list(
+        list(yaml_fast.safe_load_all(VENDORED.read_text())), "vendored install"
+    )
+    bound = cluster_wide_accounts(docs)["crd-controller-flux-system"]
+    assert "notification-controller" in bound
+
+
 _DEPLOYMENT = """
 apiVersion: apps/v1
 kind: Deployment

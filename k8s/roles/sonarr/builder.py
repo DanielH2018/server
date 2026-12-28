@@ -24,14 +24,12 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
         "ingressroute-monitoring.yaml": [monitoring_route(ctx)],
         # The fence lists sonarr's direct pod-to-ClusterIP callers, from `netpol_from` on its
-        # `k8s/services.yml` entry. Three of them are easy to drop by mistake:
+        # `k8s/services.yml` entry. Two of them are easy to drop by mistake:
         # - traefik looks redundant beside the baseline. It keeps this policy's caller set
         #   whole for a pod that lacks the baseline label, or if the baseline's traefik rule
         #   is ever port-scoped.
         # - prowlarr is the reverse direction: its Application Sync POSTs indexer definitions
         #   into sonarr. Fenced out, sonarr keeps stale indexers and nothing alerts.
-        # - homepage's widget reads /api/v3/queue over the ClusterIP, because the public
-        #   route is Authelia-gated. `homepage_widget: true` on the entry adds it.
         "networkpolicy.yaml": [
             edge.networkpolicy(ctx, entry["name"], entry["port"], netpol_callers(entry))
         ],
@@ -74,13 +72,11 @@ def deployment(ctx: Context) -> Manifest:
 
 
 def monitoring_route(ctx: Context) -> Manifest:
-    # Host traffic arrives as a cni0 or flannel.1 address, depending on traefik's node. The
-    # bridge's own LAN address never reaches this route.
+    # Host traffic arrives as a cni0 or flannel.1 address, depending on traefik's node.
     return edge.monitoring_route(
         ctx,
         "/api/v3/queue",
         [*ctx["k3s_cni0_gateways"], *ctx["k3s_flannel_node_ips"]],
-        include_bridge_ip=False,
     )
 
 

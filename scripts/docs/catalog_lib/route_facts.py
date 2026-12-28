@@ -31,8 +31,7 @@ from typing import Any, NamedTuple
 from lib.k8s_roles import resolved_manifest_files
 from lib.repo_paths import has_builder
 
-# A rendered rule that is a Host and nothing else, which is what serves a page at `/`.
-_BARE_HOST_RE = re.compile(r"Host\(`([^`]+)`\)")
+_HOST_RE = re.compile(r"Host\(`([^`]+)`\)")
 _SERVICE_URL_RE = re.compile(r"https?://([^./:]+)")
 
 LAN = "lan"
@@ -146,12 +145,26 @@ def _built_pages(role_dir: Path) -> tuple[_Page, ...]:
     from renderer.renderer_lib.documents import parse_documents
 
     return tuple(
-        _Page(host.group(1), tuple(m["name"] for m in route.get("middlewares", [])))
+        _Page(host, tuple(m["name"] for m in route.get("middlewares", [])))
         for obj, doc in parse_documents(built_manifest_texts(role_dir))
         if obj.kind == "IngressRoute"
         for route in doc["spec"]["routes"]
-        if (host := _BARE_HOST_RE.fullmatch(route["match"]))
+        if (host := _page_host(route["match"]))
     )
+
+
+def _page_host(match: str) -> str | None:
+    """The host a rule serves a page at `/` on, or None.
+
+    That is a rule that is a Host and nothing else, or a Host and the same-origin clause,
+    which a browser's page load passes.
+    """
+    from renderer.builders.edge import same_origin_clause
+
+    host = _HOST_RE.match(match)
+    if host and match[host.end() :] in ("", f" && {same_origin_clause(host[1])}"):
+        return host[1]
+    return None
 
 
 @functools.cache
@@ -179,7 +192,7 @@ def file_routes(k8s_roles: Path) -> dict[str, tuple[str, ...]]:
                 service = _SERVICE_URL_RE.match(servers[0]["url"])
                 assert service, servers
                 found.setdefault(service[1], []).extend(
-                    _BARE_HOST_RE.findall(router["rule"])
+                    _HOST_RE.findall(router["rule"])
                 )
     return {name: tuple(dict.fromkeys(hosts)) for name, hosts in found.items()}
 

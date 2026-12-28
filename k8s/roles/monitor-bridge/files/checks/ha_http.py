@@ -1,4 +1,8 @@
-"""Home Assistant's live HTTP settings against the trusted proxies it must hold, for monitor-bridge.
+"""Home Assistant's WebSocket API, for monitor-bridge: stored HTTP settings and Repairs notices.
+
+Two rows share one client and HA_TOKEN. `ha_trusted_proxies` reads the live HTTP settings and
+`ha_repairs` reads the Repairs list. They are two rows because only the Repairs rule opts out of
+the 48-hour escalation, and an open notice must not hold the settings row down.
 
 HA keeps its `http:` settings in its own store, not in `configuration.yaml`, so git cannot pin
 them (k8s/roles/home-assistant/docs/platform.md, *HTTP settings live in HA's storage*). The store
@@ -8,13 +12,16 @@ route, so one ban locks out everyone behind that edge. This check reads the stor
 slot over the admin-only `http/config` WebSocket command and alerts on any difference. It never
 writes the store.
 
+`ha_repairs` sends `repairs/list_issues` and is down while a notice that nobody ignored is
+listed, or while the list cannot be read.
+
 `HA_TRUSTED_PROXIES_EXPECTED` renders from the same `cloudflare_ips` list as
 `CLOUDFLARE_IPS_EXPECTED`, so a Cloudflare change that turns `cloudflare_ips_drift` red turns
 this row red too once the list is updated, until the store follows.
 
 The WebSocket client is a minimal copy of `scripts/diagnostics/probe_lib/ha.py`'s, over plain
 `ws://` to the in-cluster Service: this role ships only its own files/ into the pod, stdlib only.
-`read` is the check's seam, so a test hands in a canned store rather than patching this module.
+`read` is each check's seam, so a test hands in a canned answer rather than patching this module.
 """
 
 import base64
@@ -119,7 +126,7 @@ def _ws_frame(payload: str) -> bytes:
 
 
 class NotAdminToken(RuntimeError):
-    """HA refused `http/config` because HA_TOKEN belongs to a user who is not an admin."""
+    """HA refused a command because HA_TOKEN belongs to a user who is not an admin."""
 
 
 class Messages(Protocol):
@@ -182,30 +189,31 @@ class _Conn:
         return msg
 
 
-def exchange_http_config(conn: Messages, token: str) -> JsonObject:
-    """Authenticate on an upgraded connection, send `http/config`, and return its result."""
+def exchange(conn: Messages, token: str, command: str) -> JsonObject:
+    """Authenticate on an upgraded connection, send `command`, and return its result."""
     conn.recv()  # auth_required
     conn.send({"type": "auth", "access_token": token})
     if conn.recv().get("type") != "auth_ok":
         raise RuntimeError("HA rejected the token")
-    conn.send({"id": 1, "type": "http/config"})
+    conn.send({"id": 1, "type": command})
     reply = conn.recv()
     if reply.get("success") is not True:
         error = reply.get("error")
         code = error.get("code") if isinstance(error, dict) else None
         if code == "unauthorized":
             raise NotAdminToken(
-                "http/config needs an admin's token; mint monitor_bridge_ha_token as an admin"
+                "%s needs an admin's token; mint monitor_bridge_ha_token as an admin"
+                % command
             )
-        raise RuntimeError("http/config failed: %s" % code)
+        raise RuntimeError("%s failed: %s" % (command, code))
     result = reply.get("result")
     if not isinstance(result, dict):
-        raise RuntimeError("http/config returned no result object")
+        raise RuntimeError("%s returned no result object" % command)
     return result
 
 
-def read_http_settings(url: str, token: str) -> HttpSettings:
-    """The live store's settings, read over `ws://` from HA's in-cluster URL."""
+def read_result(url: str, token: str, command: str) -> JsonObject:
+    """One command's result, read over `ws://` from HA's in-cluster URL."""
     parts = urlsplit(url)
     host = parts.hostname or ""
     port = parts.port or 8123
@@ -213,10 +221,49 @@ def read_http_settings(url: str, token: str) -> HttpSettings:
         with socket.create_connection((host, port), timeout=HTTP_TIMEOUT) as sock:
             conn = _Conn(sock)
             conn.handshake("%s:%d" % (host, port))
-            result = exchange_http_config(conn, token)
+            return exchange(conn, token, command)
     except (OSError, ValueError) as e:
         raise RuntimeError("HA websocket at %s:%d: %s" % (host, port, e)) from e
-    return parse_http_settings(result)
+
+
+def read_http_settings(url: str, token: str) -> HttpSettings:
+    """The live store's settings."""
+    return parse_http_settings(read_result(url, token, "http/config"))
+
+
+def parse_open_repairs(result: JsonObject) -> list[str]:
+    """`repairs/list_issues`'s result as `<integration>: <issue_id>` per notice nobody ignored.
+
+    HA lists active notices only, and sets `ignored` on one the user ignored or dismissed.
+    `issue_domain` names the integration concerned when another one raised the notice. Raises
+    RuntimeError on a shape HA does not send, so a bad read never reads as no notices.
+    """
+    issues = result.get("issues")
+    if not isinstance(issues, list):
+        raise RuntimeError("repairs/list_issues result has no issues list")
+    names = []
+    for issue in issues:
+        if not isinstance(issue, dict):
+            raise RuntimeError("repairs/list_issues holds a non-object")
+        domain = issue.get("domain")
+        concerns = issue.get("issue_domain")
+        issue_id = issue.get("issue_id")
+        ignored = issue.get("ignored")
+        if not (
+            isinstance(domain, str)
+            and isinstance(issue_id, str)
+            and isinstance(ignored, bool)
+            and (concerns is None or isinstance(concerns, str))
+        ):
+            raise RuntimeError("repairs/list_issues notice has an unexpected shape")
+        if not ignored:
+            names.append("%s: %s" % (concerns or domain, issue_id))
+    return sorted(names)
+
+
+def read_open_repairs(url: str, token: str) -> list[str]:
+    """The notices HA's Repairs page lists and nobody ignored."""
+    return parse_open_repairs(read_result(url, token, "repairs/list_issues"))
 
 
 def ha_trusted_proxies(
@@ -247,3 +294,33 @@ def ha_trusted_proxies(
 
 def check_ha_trusted_proxies(cfg: Config, _src: Sources) -> CheckResult:
     return ha_trusted_proxies(cfg)
+
+
+def ha_repairs(
+    cfg: Config,
+    read: Callable[[str, str], list[str]] = read_open_repairs,
+) -> CheckResult:
+    """The row's verdict. Empty HA_URL or HA_TOKEN disables it (stays up).
+
+    A failed read carries no details, so the rule's summary falls back to its could-not-read text.
+    """
+    if not cfg.HA_URL or not cfg.HA_TOKEN:
+        return CheckResult(True, "HA Repairs check disabled (no URL or token)")
+    try:
+        notices = read(cfg.HA_URL, cfg.HA_TOKEN)
+    except RuntimeError as e:
+        return CheckResult(
+            False, "failed to read HA's Repairs list — unverified: %s" % e
+        )
+    if not notices:
+        return CheckResult(True, "HA lists no open Repairs notice")
+    return CheckResult(
+        False,
+        "open HA Repairs notices — %s — fix or ignore each under Settings, Repairs"
+        % ", ".join(notices),
+        notices,
+    )
+
+
+def check_ha_repairs(cfg: Config, _src: Sources) -> CheckResult:
+    return ha_repairs(cfg)

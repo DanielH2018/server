@@ -37,7 +37,7 @@ ssh connection as the pull, and a failed push counts toward the same failure str
 means nothing was ever starred, and the sync pushes nothing.
 
 A star set while the peer is unreachable reaches it on the next successful run. Until then, the
-peer's `retention-sweep` can delete an artifact that was already more than 30 days old when you
+peer's `retention-sweep` can delete an artifact that was already more than 90 days old when you
 starred it. While the peer is up, the window is at most one sync interval.
 
 ## The loopback server cannot set a star on a k3s node

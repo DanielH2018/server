@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Weekly worktree sweep, git object-store repair, leftover-stash drop and uv cache prune, then
-# a Healthchecks.io ping carrying the sweep's exit code.
+# Weekly worktree sweep, git object-store repair, leftover-stash drop and uv cache prune.
 #
 # Usage: worktree-sweep [-h|--help]
 # Takes no arguments. It sweeps `$HOME/server`, the clone of the user it runs as.
 # homelab-worktree-sweep.timer runs it as sys_user on each host whose package lists the
-# worktree-sweep component, on Sunday at 04:20 UTC. homelab-claude-worktree-sweep.timer, from
+# worktree-sweep component, on Sunday at 08:20 UTC. homelab-claude-worktree-sweep.timer, from
 # the claude-code component, runs it as the agent user in the agent's clone. Running it by hand
 # removes merged worktrees and drops unreachable objects for real.
 #
@@ -45,14 +44,10 @@
 # timeout only in its message, which is what the script matches. Any other failed prune fails
 # the run, unless the pruner already failed it with its own code.
 #
-# THE EXIT CODE REACHES HEALTHCHECKS.IO. The pruner exits 1 when a removal or a
-# branch deletion failed. `$rc` on the ping URL is Healthchecks.io's exit-status
-# endpoint: 0 is a success ping and anything else is a failure, so a sweep that failed
-# twice, a minute apart, pages at once and a sweep that never ran pages on silence. The key arrives
-# as the systemd credential `healthchecks_ping_key`, which the unit imports from /run/credstore.
-# Without a key the script sends no ping. The agent's unit imports no key, so the agent never
-# holds it, and that unit pages through OnFailure= instead. The check is named for the host:
-# `<host>-worktree-sweep`.
+# THE EXIT CODE IS THE VERDICT. The pruner exits 1 when a removal or a branch deletion failed.
+# A non-zero exit runs the script a second time, a minute later, and then fails the unit, which
+# pages through its OnFailure=. The unit writes the check's verdict after a clean run only, so a
+# sweep that never ran pages as a check that stopped reporting.
 set -u
 
 for arg in "$@"; do
@@ -123,9 +118,4 @@ else
   echo "uv cache: ${pruned##*$'\n'}"
 fi
 recheck_if_down "$((rc == 0))"
-key=""
-if [[ -r "${CREDENTIALS_DIRECTORY:-/nonexistent}/healthchecks_ping_key" ]]; then
-  key="$(<"$CREDENTIALS_DIRECTORY/healthchecks_ping_key")"
-fi
-[ -n "$key" ] && curl -fs -m 10 --retry 5 --retry-delay 10 --retry-all-errors "https://hc-ping.com/$key/$(hostname -s)-worktree-sweep/$rc" >/dev/null 2>&1
 exit "$rc"

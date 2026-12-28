@@ -89,9 +89,7 @@ tests:
               summary: 'authelia: the ingress probe is failing.'
               description: >-
                 Read probe_http_status_code for https://auth.local.example.com, then the workload's
-                log. blackbox_exporter's http_2xx probe has failed for 2 minutes. A probe behind SSO
-                expects Authelia's 302 and never reaches the backend, so read Traefik and Authelia
-                first there.
+                log. blackbox_exporter's http_2xx probe has failed for 2 minutes.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#ingressprobefailedcritical
       - eval_time: 6m
         alertname: IngressProbeFailed

@@ -354,7 +354,6 @@ tests:
               origin: daniel-box
               severity: warning
               service: daniel-box
-              shadow: "true"
             exp_annotations:
               summary: 'daniel-box: node_exporter cannot read a textfile, candidates: bad.prom.'
               description: >-
@@ -381,7 +380,6 @@ tests:
               origin: daniel-server
               severity: warning
               service: daniel-server
-              shadow: "true"
             exp_annotations:
               summary: >-
                 daniel-server: node_exporter cannot read a textfile, candidates: none known.
@@ -1001,7 +999,6 @@ tests:
               origin: daniel-pi0
               severity: warning
               service: daniel-pi0
-              shadow: "true"
             exp_annotations:
               summary: 'daniel-pi0: node_exporter cannot read a textfile, candidates: none known.'
               description: >-
@@ -1775,12 +1772,12 @@ tests:
         exp_alerts:
           - exp_labels: {check: github-ruleset-drift, instance: daniel-box, job: node, origin: daniel-box, severity: warning, service: github}
             exp_annotations:
-              summary: 'github: the live rulesets no longer match the values the repo declares.'
+              summary: 'github: a setting differs from its declared value, or could not be read.'
               description: >-
                 github-ruleset-drift.sh on daniel-box ended with status=down: the repo is not
-                public, a ruleset differs from the github-checks defaults, or GitHub could not
-                be read. The `github-ruleset-drift` syslog tag names the ruleset and the
-                property. Revert an accidental change, otherwise update the defaults.
+                public, a ruleset or repository setting differs from the github-checks defaults,
+                or GitHub was unreadable. The `github-ruleset-drift` syslog tag names which.
+                Revert an accidental change, otherwise update the defaults.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#githubrulesetdrift
   - interval: 1m
     input_series:
@@ -1843,3 +1840,34 @@ tests:
                 when the Dependency Dashboard has a layout it cannot read. Read
                 `journalctl -u homelab-renovate-dashboard` on daniel-box for the dependency's name.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#renovatelookupsfailing
+  # The dotfiles tag's age. promtool's time() starts at 0, so a signature 29 or 31 days before it
+  # is a negative timestamp.
+  - interval: 1m
+    input_series:
+      - series: 'homelab_claude_dotfiles_tag_signed_timestamp_seconds{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '-2505600x5'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ClaudeDotfilesTagOld
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'homelab_claude_dotfiles_tag_signed_timestamp_seconds{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '-2678400x5'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ClaudeDotfilesTagOld
+        exp_alerts:
+          - exp_labels:
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              severity: warning
+              service: daniel-box
+              escalate: "false"
+            exp_annotations:
+              summary: 'daniel-box: the signed dotfiles tag is over 30 days old.'
+              description: >-
+                The alert triage and Renovate sessions take their deny rules and auto mode
+                settings from the newest dotfiles tag the operator signed. Sign a new tag.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#claudedotfilestagold

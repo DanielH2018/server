@@ -90,3 +90,23 @@ def test_a_signed_descendant_tag_moves_the_record_forward(world):
     _tag(origin, "t2-2", allowed)
     assert mirror.run(config, state) == (True, f"verified tag t2-2 at {newer[:12]}")
     assert _record(state)["commit"] == newer
+
+
+def test_the_textfile_dates_the_recorded_tags_signature(world, tmp_path, monkeypatch):
+    origin, allowed, _, config, state = world
+    _commit(origin, "one")
+    _tag(origin, "t2-1", allowed)
+    config |= {"state_dir": str(state), "deadline_s": 60}
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps(config))
+    monkeypatch.setenv("TEXTFILE_DIR", str(tmp_path))
+
+    assert mirror.main(["claude_dotfiles_mirror.py", str(config_path)]) == 0
+
+    signed = git_out(
+        origin, "for-each-ref", "--format=%(creatordate:unix)", "refs/tags/t2-1"
+    )
+    written = (tmp_path / "claude-dotfiles-mirror.prom").read_text()
+    assert (
+        f"\nhomelab_claude_dotfiles_tag_signed_timestamp_seconds {signed}\n" in written
+    )

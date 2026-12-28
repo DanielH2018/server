@@ -232,6 +232,9 @@ does, the reasons and the tests that hold it. Read a unit's section there before
   It follows no link that a non-root user could have put on the way to a path or under it: the link
   posts as a change
   (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_link_is_posted_as_a_change_and_never_followed`).
+  Each change to a present `.config/claude/settings.work.json` in the agent's home posts, because
+  the dotfiles do not ship it
+  (`hosts/components/claude-code/tests/test_claude_guardrail_ack.py::test_a_present_settings_overlay_is_posted_and_an_absent_one_is_not`).
 - **Mode:** `claude_code_guardrail_ack_enabled`. False keeps the state directory.
 - **Authoritative sources:** the md5sums inside the published `.deb` and chezmoi's render of the
   dotfiles repo's `origin/main`. Never reconcile's `applied.json`: it records a hand-installed version
@@ -253,7 +256,8 @@ does, the reasons and the tests that hold it. Read a unit's section there before
 - **Authoritative sources:** the fetched tags, `git verify-tag` and the last `verified.json`.
 - **Abort valves:** a refused tag leaves the last record in place
   (`hosts/components/claude-code/tests/test_claude_dotfiles_mirror.py::test_a_newer_tag_on_an_older_commit_is_refused_and_the_last_is_kept`).
-- **Evidence:** `journalctl -t claude-dotfiles-mirror` and `claude-dotfiles-mirror.prom`.
+- **Evidence:** `journalctl -t claude-dotfiles-mirror` and `claude-dotfiles-mirror.prom`, which
+  also dates the recorded tag's signature for `ClaudeDotfilesTagOld`.
 - **Next-run review:** report a tag the operator did not sign. Never add its signer.
 
 ## Autonomous-role contract (`claude-config-render`, T2's Claude Code config from the verified tag)

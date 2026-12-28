@@ -531,7 +531,7 @@ reconciled Flux, and each step links the page that holds its procedure. Every st
 1. Run the post-deploy setup in
    [§9 of the bring-up runbook](host-bring-up.md#9-post-deploy-setup-that-no-package-or-render-can-do).
    It needs a running cluster with its workloads applied, so it comes after the Flux step.
-   `postflight.py` checks the alert plane, the Sonarr, Radarr, Prowlarr and Jellyfin API keys,
+   `postflight.py` checks the alert plane, the Sonarr, Radarr and Prowlarr API keys,
    Home Assistant's tokens and Authelia, and names each one still pending. It does not look for
    other apps that started empty.
    [After the restore, by hand](longhorn-disaster-recovery.md#after-the-restore-by-hand) lists

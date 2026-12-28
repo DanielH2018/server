@@ -124,7 +124,8 @@ def test_clearing_the_night_pauses_adaptive_lighting_before_its_sleep_switch(lit
         {"entity_id": AL, "manual_control": True},
     )
     switch_off = ("switch.turn_off", {"entity_id": SLEEP_SWITCH})
-    assert home.calls[1:] == ([pause, switch_off] if lit else [switch_off])
+    calls = [call for call in home.calls if not call[0].startswith("input_boolean.")]
+    assert calls == ([pause, switch_off] if lit else [switch_off])
 
 
 NOON = datetime(2026, 12, 21, 12, tzinfo=timezone.utc)

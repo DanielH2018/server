@@ -25,9 +25,12 @@ setup on the devices you still have.
       with the terminal it prints.
 1. **Sign every browser out of the homelab.** One that ticked *Remember me* stays signed in for a
    month, and code-server opens a terminal in the browser. To sign them all out, give
-   `authelia_secret` a new value as
+   `authelia_secret` and `authelia_oidc_hmac_secret` new values in one PR, as
    [Rotating a value the cluster reads](../deploy/secret-rotation.md#rotating-a-value-the-cluster-reads)
-   describes. If the password was saved on the device, change it too:
+   describes. The first ends every browser session. The second ends claude.ai's access to the
+   notes vault, so sign the vault connector in again afterwards. Tokens already issued last up to
+   1 hour for the vault and 18 hours for Headlamp.
+   If the password was saved on the device, change it too:
    [Authelia user passwords](../deploy/secret-rotation.md#authelia-user-passwords-mint-the-digest-then-store-both).
    If the device made your sign-in codes or held a passkey, remove that second factor in the
    portal's security settings and enrol another device.
@@ -46,6 +49,7 @@ setup on the devices you still have.
 1. **Email, GitHub and Cloudflare.** Sign the device out on each account's security page. Whoever
    holds the email account can reset most of the others. On GitHub, also delete the device's SSH
    key and any token it held.
+1. Sign the device out of every account that stores any part of the recovery kit.
 1. **Notes sync.** The Obsidian plugin keeps its password on the device. Rotate
    `livesync_db_password` and `livesync_sync_token`, then enter both on every device you still
    have. The notes already on the lost device stay there until it is erased.

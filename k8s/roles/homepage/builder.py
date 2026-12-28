@@ -1,4 +1,4 @@
-"""homepage's manifests: its config Secret, its icons, its RBAC, its Deployment and its routes."""
+"""homepage's manifests: its config Secret, icons, RBAC, Deployment, outbound policy and routes."""
 
 from renderer.builders import edge, workload
 from renderer.builders.payload import opaque_secret, payload, role_file_base64
@@ -39,9 +39,28 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         # /api/hash carries each pod's start time, and the page reloads whenever it changes,
         # so a browser that alternates between the two pods reloads over and over.
         "ingressroute.yaml": edge.default_ingressroutes(ctx, sticky=True),
+        "networkpolicy.yaml": [outbound(ctx)],
         "rbac.yaml": rbac(ctx),
         "service.yaml": [edge.default_service(ctx)],
     }
+
+
+def outbound(ctx: Context) -> Manifest:
+    """Every address a widget reads. The weather and one calendar come from the internet."""
+    return edge.egress(
+        ctx,
+        "homepage",
+        [
+            *(
+                edge.app_rule(entry["name"], entry["port"])
+                for entry in ctx["services"]
+                if entry.get("homepage_widget")
+            ),
+            edge.app_rule("prometheus", 9090, ctx["k8s_observability_namespace"]),
+            edge.lan_route_rule(),
+            edge.api_server_rule(ctx),
+        ],
+    )
 
 
 def config_secret(ctx: Context) -> Manifest:
@@ -181,8 +200,8 @@ def deployment(ctx: Context) -> Manifest:
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
         # Read-only root. docker-entrypoint.sh chowns the /app/config emptyDir to PUID/PGID
-        # and su-execs to them. The app writes its config skeleton and logs/homepage.log
-        # there, and nothing else but /tmp.
+        # and su-execs to them. The app writes its config skeleton there, and nothing else
+        # but /tmp.
         "securityContext": workload.hardened_security_context(
             add=["CHOWN", "SETUID", "SETGID"]
         ),
@@ -191,6 +210,9 @@ def deployment(ctx: Context) -> Manifest:
             # Homepage rejects any Host header not listed: the public host and the .local
             # host over WireGuard. The list holds each twice.
             {"name": "HOMEPAGE_ALLOWED_HOSTS", "value": f"{hosts},{hosts}"},
+            # No logs/homepage.log: /app/config is memory, and the file logger's rotations
+            # would fill it.
+            {"name": "LOG_TARGETS", "value": "stdout"},
         ],
         "volumeMounts": [
             {"name": "homepage-config-live", "mountPath": "/app/config"},
@@ -247,7 +269,11 @@ def deployment(ctx: Context) -> Manifest:
                             "name": "homepage-config",
                             "secret": {"secretName": "homepage-config"},
                         },
-                        {"name": "homepage-config-live", "emptyDir": {}},
+                        # Memory, so the seeded config stays off the node's disk.
+                        {
+                            "name": "homepage-config-live",
+                            "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
+                        },
                         {"name": "homepage-tmp", "emptyDir": {}},
                         {
                             "name": "homepage-icons",
