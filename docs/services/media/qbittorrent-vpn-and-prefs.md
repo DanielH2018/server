@@ -39,8 +39,8 @@ iptables -Z OUTPUT; s6-setuidgid abc curl …; iptables -L OUTPUT -v -n
 
 ## The mod cache
 
-The sidecar downloads the Mullvad mod at every start. It keeps a copy under `/modcache`, a
-`subPath` of the config claim, so a registry outage does not stop the tunnel. LinuxServer's
+The sidecar downloads the Mullvad mod at every start. It keeps a copy under `/modcache`, the
+claim `<app>-modcache`, so a registry outage does not stop the tunnel. LinuxServer's
 `docker-mods.v3` behaves like this:
 
 - When the registry lookup fails, it sets `MOD_OFFLINE="true"` itself. No env var is needed.

@@ -71,7 +71,11 @@ def deployment(ctx: Context) -> Manifest:
     uid = ctx["slskd_k8s_uid"]
     downloads = ctx["slskd_k8s_downloads_dir"]
     incomplete = ctx["slskd_k8s_incomplete_dir"]
-    torrents = {"name": "media", "mountPath": "/data/torrents", "subPath": "torrents"}
+    transfers = {
+        "name": "media",
+        "mountPath": downloads,
+        "subPath": ctx["slskd_k8s_downloads_subpath"],
+    }
     tz = {"name": "TZ", "value": ctx["tz"]}
     soularr_resources = workload.container_resources(
         cpu_limit=ctx["slskd_k8s_soularr_cpu_limit"],
@@ -93,15 +97,23 @@ def deployment(ctx: Context) -> Manifest:
         mem_request=ctx["slskd_k8s_wg_mem_request"],
     )
     dirs = {
-        # slskd refuses to start until both directories exist, and it never creates them.
+        # slskd refuses to start until both directories exist, and it never creates them. Root,
+        # because a rebuilt host gives slskd a config claim and a downloads folder that root owns.
         "name": "slskd-dirs",
         "image": ctx["slskd_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
-        "command": ["mkdir", "-p", downloads, incomplete],
-        "securityContext": workload.hardened_security_context(
-            non_root=True, run_as_user=uid, run_as_group=uid
-        ),
-        "volumeMounts": [torrents],
+        "command": [
+            "sh",
+            "-c",
+            f"mkdir -p {incomplete} && chown {uid}:{uid} /app {downloads} {incomplete}",
+        ],
+        "securityContext": {
+            "runAsUser": 0,
+            "allowPrivilegeEscalation": False,
+            "readOnlyRootFilesystem": True,
+            "capabilities": {"drop": ["ALL"], "add": ["CHOWN", "DAC_OVERRIDE"]},
+        },
+        "volumeMounts": [{"name": "slskd-config", "mountPath": "/app"}, transfers],
         "resources": soularr_resources,
     }
     slskd = {
@@ -134,8 +146,7 @@ def deployment(ctx: Context) -> Manifest:
             # DOTNET_BUNDLE_EXTRACT_BASE_DIR, which the image sets to /.net on the root.
             {"name": "slskd-bundle", "mountPath": "/.net"},
             {"name": "slskd-tmp", "mountPath": "/tmp"},
-            # torrents/ only, as qbittorrent mounts it: slskd needs no access to the library.
-            torrents,
+            transfers,
         ],
         "readinessProbe": {
             "tcpSocket": {"port": port},
@@ -188,7 +199,7 @@ def deployment(ctx: Context) -> Manifest:
                 "readOnly": True,
             },
             # Renames finished download folders before Lidarr imports them.
-            torrents,
+            transfers,
         ],
         "resources": soularr_resources,
     }
@@ -224,8 +235,7 @@ def deployment(ctx: Context) -> Manifest:
                                 "claimName": ctx["slskd_k8s_media_claim"]
                             },
                         },
-                        wireguard.mullvad_volume("slskd"),
-                        wireguard.netns_reset_volume("slskd"),
+                        *wireguard.sidecar_volumes("slskd"),
                         {
                             "name": "slskd-options",
                             "configMap": {"name": "slskd-options"},
