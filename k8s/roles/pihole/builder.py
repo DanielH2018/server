@@ -53,17 +53,8 @@ def deferred(ctx: Context) -> dict[str, list[Manifest]]:
 
 
 def configmap(ctx: Context) -> Manifest:
-    """The dnsmasq and unbound config, and the root hints and anchor unbound-seed copies.
-
-    The LAN wildcard answers the cluster ingress VIP, because k8s services route natively.
-    The shared dnsmasq template defaults its wildcard to the rendering host's `server_ip`,
-    which would be daniel-box here.
-    """
-    config = {
-        **ctx,
-        "pihole_wildcard_ip": ctx["k3s_metallb_ingress_vip"],
-        "pihole_unbound_port": ctx["pihole_k8s_unbound_port"],
-    }
+    """The dnsmasq and unbound config, and the root hints and anchor unbound-seed copies."""
+    config = {**ctx, "pihole_unbound_port": ctx["pihole_k8s_unbound_port"]}
     return {
         "apiVersion": "v1",
         "kind": "ConfigMap",
@@ -192,8 +183,9 @@ def pihole(ctx: Context) -> Manifest:
         # read.
         "envFrom": [{"secretRef": {"name": "pihole-env"}}],
         # Root by image design: start.sh sets file caps (SETFCAP) and chowns /etc/pihole
-        # before dropping. No NET_RAW: that was for DHCP raw sockets and this pod is
-        # DNS-only. KILL lets start.sh signal FTL, which runs as pihole: without it the pod runs
+        # before dropping. No NET_RAW or NET_ADMIN: those are for DHCP and this pod is
+        # DNS-only. No NET_BIND_SERVICE or SYS_NICE: FTL runs as pihole with no capability
+        # (no_new_privs), so either would reach only the root helpers. KILL lets start.sh signal FTL, which runs as pihole: without it the pod runs
         # out its whole grace and FTL is killed with its query database open.
         "securityContext": workload.hardened_security_context(
             writable_root=(
@@ -204,12 +196,9 @@ def pihole(ctx: Context) -> Manifest:
                 "CHOWN",
                 "DAC_OVERRIDE",
                 "KILL",
-                "NET_ADMIN",
-                "NET_BIND_SERVICE",
                 "SETFCAP",
                 "SETUID",
                 "SETGID",
-                "SYS_NICE",
             ],
         ),
         "volumeMounts": [
