@@ -974,6 +974,50 @@ by name. A k3s upgrade that adds another object of its own raises this alert onc
   identity a request borrowed.
 - Flux puts back an object it owns at its next reconcile. Delete one it does not own by hand.
 
+### `KubernetesCredentialTaken`
+
+An account outside the rule's list read a Secret, or an account other than a node or the controller
+manager made a ServiceAccount token or approved a certificate. The usual cause is a hand-run
+`kubectl get secret` with the admin kubeconfig.
+
+- Read `{job="k8s-audit"} |~ "\"resource\":\"(secrets|serviceaccounts|certificatesigningrequests)\""`
+  in `loki-homelab`. `user.username` names who asked, and `objectRef` names what.
+- An app that a change lets read Secrets belongs in the rule's list. `test_security_log_rules.py`
+  fails until a role's reader is there. A chart that k3s installs runs under a `helm-…` account of
+  its own and raises this alert once.
+- For a read that nobody can explain, rotate that Secret's value and the account's token.
+
+### `HostLoginWithUnknownKey`
+
+sshd accepted a login whose key is not in the rule's list, or one without a key. The usual cause is
+a new device.
+
+- Read `{job="authlog"} |= "Accepted "` in `loki-homelab` for the user, the address and the
+  fingerprint.
+- To add a device, put its fingerprint in the rule before its first login. `ssh-keygen -lf <file>`
+  prints it. Keep the device's name out of the repository.
+- For a login that nobody can explain, remove the key's line from that user's `authorized_keys`,
+  then read what the session did.
+
+### `HostAccessRulesChanged`
+
+A program other than `dpkg` wrote a sudoers file or an sshd configuration file, or changed its owner
+or mode. The usual cause is an edit by hand.
+
+- Read `{job="audit"} |~ "key=\"(actions|sshd)\""` in `loki-homelab`. `exe` names the program,
+  and `AUID` names the user who logged in.
+- The rule does not count the account files, which `usermod` writes in ordinary use. The weekly AIDE
+  run judges those.
+
+### `NotesAccessAnswered`
+
+Someone answered Authelia's consent page. Only the notes connector's sign-in shows it, so an app has
+just asked for the vault. A refusal counts too.
+
+- Expect it when you connect or reconnect the notes connector.
+- When nobody did, change your password, then rotate `authelia_oidc_hmac_secret`, which ends every
+  token Authelia has issued.
+
 ### `KubeletCSIMountReadOnly`
 
 A CSI mount went read-only after an iSCSI stall, behind a Longhorn volume that still reads
