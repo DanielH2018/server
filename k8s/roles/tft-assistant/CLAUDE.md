@@ -64,7 +64,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   holds the reason: Traefik skips a pod that is not serving, and kube-proxy does not.
   `tests/k8s/edge/test_unready_services_route_through_the_cluster_ip.py::test_every_route_to_an_unready_publishing_service_uses_its_cluster_ip`
   holds the pair, the Service's field and the route's.
-- **The route carries its own rate limit, `rate-limit-tft-assistant`.** A browser fetches each
+- **The route carries the larger rate limit, `rate-limit-tft-assistant`.** A browser fetches each
   icon once, as it comes near the view, and keeps it for a year. A first visit asks for about 110
   icons, and a quick pass through every tab for about 340 of Set 19's 580. The edge's default
   burst of 150 answered part of that with 429. An icon is named by its content, so a release

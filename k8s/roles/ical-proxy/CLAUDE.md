@@ -47,6 +47,9 @@ calendars, one feed each, for the Homepage calendar widget. See repo-root `CLAUD
   (`REFRESH_INTERVAL` in `k8s/roles/ical-proxy/builder.py:deployment`, read by
   `k8s/roles/ical-proxy/files/ical_proxy.py:refresh_loop`). Not exposed publicly — Homepage
   consumes it over the private network (`k8s/roles/ical-proxy/builder.py:manifests`).
+- **A feed that has never loaded is retried between refreshes**, about a minute after the
+  first pass and then with doubling waits, so a failed fetch at start does not leave that
+  calendar empty until the next refresh (`k8s/roles/ical-proxy/files/ical_proxy.py:refresh_loop`).
 - **A failed refresh keeps the last good copy, so `/calendar<n>.ics` answers 200 however
   stale it is.** `/health` answers 503, naming each stale feed, once a configured feed has gone
   `STALE_AFTER_INTERVALS` times `REFRESH_INTERVAL` without a successful refresh

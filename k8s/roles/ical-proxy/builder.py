@@ -25,6 +25,7 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "TZ", "value": ctx["tz"]},
             {"name": "REFRESH_INTERVAL", "value": "900"},
             {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
+            {"name": "PYTHONUNBUFFERED", "value": "1"},
         ],
         "envFrom": [{"secretRef": {"name": "ical-proxy-env"}}],
         # The uid is pinned: `runAsNonRoot` alone makes the kubelet REFUSE an image that
@@ -60,7 +61,6 @@ def deployment(ctx: Context) -> Manifest:
             "selector": {"matchLabels": {"app": "ical-proxy"}},
             "template": {
                 "metadata": {
-                    "annotations": {"homelab/d7-red-proof": "2026-11-02-green"},
                     "labels": {"app": "ical-proxy", "netpol-baseline": "enforced"},
                 },
                 "spec": {
