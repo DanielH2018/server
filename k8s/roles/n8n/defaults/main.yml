@@ -8,7 +8,9 @@
 # CLAUDE.md) — a bad image swap can migrate it before the gate observes a fault. n8n-files
 # (n8n_k8s_files_claim) is a SEPARATE, unseeded claim for the /files mount.
 k8s_autodeploy: false
-k8s_autodeploy_reason: "two reasons: (1) probe-less n8n-runners sub-deployment; (2) migrating state — Recreate + RWO PVC (n8n-data) holding the encryption key + credentials DB. COUPLING NOTE for a future promotion: n8n declares two stateful claims, n8n-data and n8n-files (n8n-export is a nightly copy re-derived from n8n-data) — a revert of one without the other desyncs which workflow-referenced /files paths actually exist against the credentials/workflow state in n8n-data"
+k8s_autodeploy_reason: "two reasons: (1) probe-less n8n-runners sub-deployment; (2) migrating state — Recreate + RWO PVC (n8n-data) holding the encryption key + credentials DB. COUPLING NOTE for a future promotion: n8n-files is deliberately excluded from the snapshot (n8n-export is a nightly copy re-derived from n8n-data), so reverting n8n-data alone can desync which workflow-referenced /files paths exist against the credentials/workflow state in n8n-data"
+# Snapshotted before each revision because an n8n update runs a one-way database migration.
+k8s_autodeploy_snapshot_pvcs: [n8n-data]
 
 n8n_k8s_cpu_limit: "2"
 n8n_k8s_mem_limit: 2048Mi
@@ -47,7 +49,8 @@ n8n_k8s_export_deadline_seconds: 900
 # Two schedule periods, so the newest finished Job stays readable.
 n8n_k8s_export_job_ttl_seconds: 172800
 
-# The claims the renderer emits for this role, which the n8n Kustomization applies.
+# The claims the renderer emits for this role. The n8n Kustomization applies them after the
+# n8n-snapshot Job.
 k8s_claims:
   - name: "{{ n8n_k8s_claim }}"
     storage_class: "{{ n8n_k8s_storage_class }}"
