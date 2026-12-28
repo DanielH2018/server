@@ -89,7 +89,7 @@ def feed_cache_deployment(ctx: Context) -> Manifest:
         "image": ctx["freshrss_k8s_cache_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": 80}],
-        # Read-only rootfs: nginx writes only its pidfile, and the cache is its own volume.
+        # Read-only rootfs: nginx writes only its pidfile and temp files, each to a volume.
         # NET_BIND_SERVICE is for :80, and SETUID, SETGID and CHOWN are for the workers.
         "securityContext": workload.hardened_security_context(
             add=["CHOWN", "SETUID", "SETGID", "NET_BIND_SERVICE"]
@@ -151,9 +151,8 @@ def feed_cache_deployment(ctx: Context) -> Manifest:
                             "configMap": {"name": "freshrss-feed-cache"},
                         },
                         {"name": N8N_FEEDS, "secret": {"secretName": N8N_FEEDS}},
-                        # An emptyDir and not a claim, on purpose: this is an HTTP cache in
-                        # front of one upstream. It refills itself, and a claim would spend
-                        # Longhorn capacity on bytes that regenerate.
+                        # nginx keeps client_temp and proxy_temp here, and does not start
+                        # without a writable directory for them.
                         {"name": "feed-cache-nginx-cache", "emptyDir": {}},
                         {"name": "feed-cache-nginx-run", "emptyDir": {}},
                         {"name": "feed-cache-nginx-tmp", "emptyDir": {}},
