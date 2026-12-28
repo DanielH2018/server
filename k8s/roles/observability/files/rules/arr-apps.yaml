@@ -34,7 +34,7 @@ groups:
           description: >-
             Prowlarr has failed to push its indexers to an app for 6 hours, or exportarr serves no
             Prowlarr health. For a failed push, read the last prowlarr-app-keys run's log first.
-            That hourly job writes stale keys back. Fix Settings, Apps by hand only if the log names
+            That hourly job replaces a stale key. Fix Settings, Apps by hand only if the log names
             another fault.
 
       # An app posts its health to nobody, so an error that lasts pages here. The arm for

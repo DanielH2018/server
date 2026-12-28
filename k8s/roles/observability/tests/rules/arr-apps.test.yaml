@@ -35,7 +35,7 @@ tests:
               description: >-
                 Prowlarr has failed to push its indexers to an app for 6 hours, or exportarr serves
                 no Prowlarr health. For a failed push, read the last prowlarr-app-keys run's log
-                first. That hourly job writes stale keys back. Fix Settings, Apps by hand only if
+                first. That hourly job replaces a stale key. Fix Settings, Apps by hand only if
                 the log names another fault.
 
   # A healthy Prowlarr: the issues it carries are not application failures.
@@ -90,7 +90,7 @@ tests:
               description: >-
                 Prowlarr has failed to push its indexers to an app for 6 hours, or exportarr serves
                 no Prowlarr health. For a failed push, read the last prowlarr-app-keys run's log
-                first. That hourly job writes stale keys back. Fix Settings, Apps by hand only if
+                first. That hourly job replaces a stale key. Fix Settings, Apps by hand only if
                 the log names another fault.
       - eval_time: 70m
         alertname: ProwlarrAppSyncFailing
@@ -104,7 +104,7 @@ tests:
               description: >-
                 Prowlarr has failed to push its indexers to an app for 6 hours, or exportarr serves
                 no Prowlarr health. For a failed push, read the last prowlarr-app-keys run's log
-                first. That hourly job writes stale keys back. Fix Settings, Apps by hand only if
+                first. That hourly job replaces a stale key. Fix Settings, Apps by hand only if
                 the log names another fault.
 
   # Every app failing: Prowlarr's message carries no list, so the summary names every app.
@@ -127,7 +127,7 @@ tests:
               description: >-
                 Prowlarr has failed to push its indexers to an app for 6 hours, or exportarr serves
                 no Prowlarr health. For a failed push, read the last prowlarr-app-keys run's log
-                first. That hourly job writes stale keys back. Fix Settings, Apps by hand only if
+                first. That hourly job replaces a stale key. Fix Settings, Apps by hand only if
                 the log names another fault.
 
   # A scrape that succeeds and serves no health family: the check cannot be read.
@@ -150,7 +150,7 @@ tests:
               description: >-
                 Prowlarr has failed to push its indexers to an app for 6 hours, or exportarr serves
                 no Prowlarr health. For a failed push, read the last prowlarr-app-keys run's log
-                first. That hourly job writes stale keys back. Fix Settings, Apps by hand only if
+                first. That hourly job replaces a stale key. Fix Settings, Apps by hand only if
                 the log names another fault.
 
   # A failed scrape stays quiet here: ScrapeTargetDown pages it once.
