@@ -309,6 +309,7 @@ def ingressroutes(
     public_middlewares: Sequence[str] = (),
     pre_auth_middlewares: Sequence[str] = (),
     sticky: bool = False,
+    same_origin_only: bool = False,
 ) -> list[Manifest]:
     """The host routes to the Service `name`: the `.local.` route, then the public one.
 
@@ -338,6 +339,8 @@ def ingressroutes(
             Authelia's forward-auth would refuse.
         sticky: Set a cookie that keeps each browser on the pod that first answered it,
             until that pod stops serving. It has no effect with `native_lb`.
+        same_origin_only: Match a request only when it has no `Origin` header or its route's
+            own origin, WebSocket upgrades included.
     """
     domain = ctx["domain"]
     cookie = {"secure": True, "httpOnly": True, "sameSite": "lax"}
@@ -375,7 +378,7 @@ def ingressroutes(
                 "routes": [
                     {
                         "kind": "Rule",
-                        "match": f"Host(`{host}`)",
+                        **_host_match(host, same_origin_only),
                         "middlewares": [
                             {"name": limiter},
                             *middlewares,
@@ -389,6 +392,23 @@ def ingressroutes(
         }
         for host, limiter, suffix, tls_option, host_only in routes
     ]
+
+
+def same_origin_clause(host: str) -> str:
+    """The rule that matches a request with no `Origin` header, or with `host`'s own."""
+    return f"(!HeaderRegexp(`Origin`, `.*`) || Header(`Origin`, `https://{host}`))"
+
+
+def _host_match(host: str, same_origin_only: bool) -> Manifest:
+    """A host route's `match`, with the `priority` that keeps its rank.
+
+    Traefik ranks a route with no priority by the length of its rule, so the origin clause
+    would put the host route above a path route of the same host at priority 100.
+    """
+    rule = f"Host(`{host}`)"
+    if not same_origin_only:
+        return {"match": rule}
+    return {"match": f"{rule} && {same_origin_clause(host)}", "priority": len(rule)}
 
 
 def monitoring_route(
