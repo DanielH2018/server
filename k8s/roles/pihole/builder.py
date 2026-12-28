@@ -381,10 +381,7 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     port = ctx["container_item"]["port"]
     docs = ctx["manifests_documents"]
     script = "pihole_gravity.py"
-    declared = {
-        "adlists": ctx["pihole_k8s_adlists"],
-        "regex_deny": ctx["pihole_k8s_regex_deny"],
-    }
+    declared = {"adlists": ctx["pihole_k8s_adlists"]}
     configmap = script_configmap(
         namespace,
         "pihole-gravity",
