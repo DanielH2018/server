@@ -33,6 +33,7 @@ ESCALATION = "WarningUnresolved"
 HOLDS_BY_DESIGN = {
     "DeployHoldActive",
     "FluxSuspended",
+    "HomeAssistantRepairsOpen",
     "PrometheusLookbackShort",
     "AideCheckFailed",
     "RkhunterScanFailed",

@@ -446,3 +446,22 @@ groups:
             them to the values in k8s/roles/home-assistant/docs/platform.md on HA's Network page.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN
             ha_trusted_proxies '`.
+      # A notice stays until somebody fixes or ignores it, so it repeats daily and never escalates.
+      - alert: HomeAssistantRepairsOpen
+        expr: homelab_check_success{job="monitor-bridge", check="ha_repairs"} == 0
+        for: 10m
+        labels:
+          severity: warning
+          service: home-assistant
+          escalate: "false"
+        annotations:
+          summary: >-
+            home-assistant: {{ with query
+            "homelab_check_detail{job='monitor-bridge',check='ha_repairs'}" }}open Repairs notices:
+            {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }}, {{ end
+            }}{{ $s.Labels.detail }}{{ end }}.{{ else }}the Repairs list could not be read.{{ end }}
+          description: >-
+            Fix or ignore each notice in Home Assistant under Settings, Repairs. An ignored notice
+            clears this alert.
+            Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN
+            ha_repairs '`.
