@@ -190,9 +190,10 @@ def operator_groups(files: Files) -> set[str]:
 def test_no_package_joins_the_operator_to_a_host_management_group(packages):
     socket = packages["daniel-box"]["/usr/lib/systemd/system/worktree-holders.socket"]
     assert b"usermod -aG worktree-holders ubuntu" in socket[0]
-    assert {host: operator_groups(files) for host, files in packages.items()} == {
-        host: set() for host in HOSTS
-    }
+    every = {**packages, "daniel-pi5": host_mode.render_host("daniel-pi5").files}
+    assert {
+        host: groups for host in every if (groups := operator_groups(every[host]))
+    } == {}
 
 
 @pytest.mark.parametrize(

@@ -15,8 +15,8 @@ local stamp.
   base image, the guest's pinned host key, the seed ISO that embeds its private half, and the
   stamp and log directories. Its failure fails the run, and the rule on the drill's textfile
   pages when the next verdict is overdue.
-- **The drill runs as root, and a person runs `virsh` here with `sudo`.** No package adds the
-  operator to a virtualisation group
+- **The drill runs as root, and a person runs `virsh` here with `sudo`.** No homelab package adds
+  the operator to a virtualisation group
   (`hosts/lib/tests/package_builder/test_host_package_tmpfiles_users.py::test_no_package_joins_the_operator_to_a_host_management_group`).
 - **libvirt's `default` network stays off:** a third firewall-state writer beside flannel and
   kube-router otherwise. Reconcile removes its autostart link, and `etcd-drill-prepare`
