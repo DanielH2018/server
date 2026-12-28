@@ -511,8 +511,10 @@ To move forward again, take back steps 4 to 6, then on daniel-box first run
 - **Abort valves:** `$3`, 60 turns and a 30-minute wall clock per run, and six runs a UTC day,
   all pinned in `hosts/components/claude-code/templates/claude-triage-pins.j2`, plus a lock that holds runs to one at a time. The runner
   enforces the daily cap, because polkit lets the controller start a run without the poller
-  (`hosts/components/claude-code/tests/test_claude_triage_run.py::test_the_daily_cap_stops_a_run_before_any_session_starts`). The
-  poller opens an episode only on a fall that holds for two polls
+  (`hosts/components/claude-code/tests/test_claude_triage_run.py::test_the_daily_cap_stops_a_run_before_any_session_starts`).
+  The run's wall clock outlasts the session's, so the runner records a session that timed out
+  (`hosts/tests/claude_code/test_claude_triage.py::test_the_run_outlasts_the_session_it_waits_for`).
+  The poller opens an episode only on a fall that holds for two polls
   (`hosts/components/claude-code/tests/test_claude_triage_poll.py::test_a_fall_opens_one_episode_once_it_has_held_for_the_streak`)
   and that the pinned route table (`poll_routes`) names. It logs an unrouted fall as skipped
   (`hosts/components/claude-code/tests/test_claude_triage_poll.py::test_an_unrouted_fall_is_skipped_once_and_never_makes_a_storm`),

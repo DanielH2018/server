@@ -172,6 +172,20 @@ def test_a_run_with_no_diagnosis_still_leaves_a_record_a_report_and_a_page(
     assert pages == [("drill", "inconclusive")]
 
 
+def test_a_diagnosed_run_carries_the_diagnosis_into_its_record_report_and_page(
+    tmp_path,
+) -> None:
+    found = {"root_cause": "the pod ran out of memory", "confidence": "high"}
+    body = json.dumps({"subtype": "success", "structured_output": found})
+
+    record, report, pages = _drill(tmp_path, body)
+
+    assert record["state"] == "diagnosed"
+    assert record["diagnosis"] == found
+    assert "the pod ran out of memory" in report
+    assert pages == [("drill", "diagnosed")]
+
+
 def test_a_failed_session_says_why_in_the_record_and_the_report(tmp_path) -> None:
     body = json.dumps(
         {
