@@ -499,11 +499,11 @@ def verify_job(ctx: Context) -> list[Manifest]:
     The caller census (`docs/deploy/flux-deploy-plane.md`, *The Job census*, Fences). The pod is
     `app: n8n-verify` in `k8s_namespace`, and it dials four ports and execs into nothing:
       - traefik:80, the control. netpol-baseline's `builder.py:traefik` admits its
-        pod port 8000 with no `from:`, so any pod reaches it, and no peer is added;
+        pod port 8000 from `k3s_pod_cidr`, one of `netpol_baseline_traefik_sources`, so
+        this pod reaches it and no peer is added;
       - traefik:443, because :80 answers with a redirect to `https://traefik/` and urllib
-        follows it. The same policy admits pod port 8443 from `k3s_pod_cidr`, one of
-        `netpol_baseline_traefik_https_sources`. If that admission went, the redirect's
-        connect would be refused and the control would fail, so the Job fails closed;
+        follows it. The same rule admits pod port 8443. If the pod range left that list,
+        the control's connect would be refused, so the Job fails closed;
       - n8n:<web port> and n8n:<broker port>. `n8n-broker` must REFUSE this pod on both, so
         no peer is added there either: admitting `n8n-verify` would open the hole the Job
         proves closed. k8s/roles/n8n/tests/test_n8n_verify.py fails if either port admits
