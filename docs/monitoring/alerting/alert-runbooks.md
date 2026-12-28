@@ -582,9 +582,9 @@ alert fires once per failed unit. For an Ubuntu timer job, or a unit that carrie
 
 ### `TextfileCollectorError`
 
-A shadow warning. node_exporter's textfile collector on the host has failed for 10 minutes, so
-a file in `/var/lib/node-exporter-textfile` is malformed or unreadable, and every series in it
-is gone.
+node_exporter's textfile collector on the host has failed for 10 minutes, so a file in
+`/var/lib/node-exporter-textfile` is malformed or unreadable, and series are gone. An alert that
+reads one of them stays quiet until the file is repaired.
 
 - The summary lists the files seen in the last 7 days and missing now. A rejected file drops
   out of `node_textfile_mtime_seconds`, but so does a file a retired check stopped writing.
