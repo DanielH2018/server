@@ -258,7 +258,31 @@ def _log_target_offence(role: str, env: dict) -> str | None:
     return None if target == "stdout" else f"LOG_TARGETS is {target!r}, not stdout"
 
 
+def _longhorn_usage_setting(role: str, tpl: str, doc: dict):
+    name = "allow-collecting-longhorn-usage-metrics"
+    if doc.get("kind") == "Setting" and doc["metadata"]["name"] == name:
+        yield name, doc
+
+
+def _usage_metrics_offence(role: str, setting: dict) -> str | None:
+    value = setting.get("value")
+    return None if value == "false" else f"value is {value!r}, not 'false'"
+
+
 CONFIG_PROPERTIES = (
+    Property(
+        name="longhorn-sends-no-usage-statistics",
+        reason=(
+            "Upstream's default adds usage statistics to the version check. Longhorn reads "
+            "'true' or 'false', and the Setting keeps its last value if the render drops it."
+        ),
+        select=_longhorn_usage_setting,
+        offence=_usage_metrics_offence,
+        red=("longhorn", {"value": "False"}),
+        green=("longhorn", {"value": "false"}),
+        more_red=(("longhorn", {"value": "true"}),),
+        must_find=frozenset({"allow-collecting-longhorn-usage-metrics"}),
+    ),
     Property(
         name="homepage-logs-to-stdout-alone",
         reason=(

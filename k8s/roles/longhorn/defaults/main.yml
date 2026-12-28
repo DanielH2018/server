@@ -64,6 +64,17 @@ k3s_longhorn_share_manager_pre_pull_resources:
 # DaemonSet, and a CronJob patch or a mutating webhook would be a second writer beside
 # longhorn-manager. The pods only sleep, and the DaemonSet recreates an evicted one.
 
+# Whether longhorn-manager adds usage statistics to its version check at metrics.longhorn.io. The
+# check itself still sends the Longhorn and Kubernetes versions. Quoted, because Longhorn reads
+# "true" or "false" and a bare YAML false renders "False". To turn it on, set "true": under
+# prune: false a removed Setting keeps its last value.
+k3s_longhorn_usage_metrics: "false"
+
+# Pods in each of the four csi-* sidecar Deployments, instead of upstream's three. A second pod
+# covers the failure of one; the anti-affinity is only preferred, so both can share a node.
+# The driver deployer reads it from the patch, and a test holds the patch equal to this key.
+k3s_longhorn_csi_sidecar_replicas: 2
+
 # Two replicas, one per node: more than nodes would leave every volume degraded.
 # Reaches volumes through the Setting only because the replaced StorageClass omits numberOfReplicas.
 k3s_longhorn_replica_count: 2
