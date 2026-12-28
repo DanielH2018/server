@@ -84,7 +84,10 @@ def lan_service(ctx: Context) -> Manifest:
             # Preserves the real client address in broker logs.
             "externalTrafficPolicy": "Local",
             "selector": {"app": "mosquitto"},
-            "ports": [port],
+            "allocateLoadBalancerNodePorts": False,
+            # Flux owns the allocated value here, so dropping `nodePort` releases it. Dropping an
+            # unowned one leaves it in place.
+            "ports": [{**port, "nodePort": 30790}],
         },
     }
 

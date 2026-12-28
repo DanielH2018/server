@@ -80,7 +80,8 @@ has its own test under `scripts/diagnostics/tests/`.
 - **`vip-placement`** reads the Services, EndpointSlices, L2Advertisements and Nodes, and exits
   1 naming any `externalTrafficPolicy: Local` MetalLB VIP with no Ready endpoint on the node
   that announces it (`probe_lib/vip_placement.py`). Host probes stay green through that
-  blackout, which is why it exists. A read that came back empty exits 75.
+  blackout, which is why it exists. It also exits 1 naming any of those Services that holds a
+  node port, which the render cannot show. A read that came back empty exits 75.
 - **`readonly-rbac`** asks live RBAC whether the SA plain `kubectl` runs as still refuses
   `get`/`list` on Secrets and `create`/`delete` on pods, and exits 1 naming any verb it gained
   (`probe_lib/readonly_rbac.py`). A refused control verb exits 75, because then the denials
