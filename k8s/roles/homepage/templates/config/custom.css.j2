@@ -40,6 +40,10 @@
  * quicklaunch, which searches descriptions (`searchDescriptions: true` in settings.yaml.j2), so
  * the links stay keyboard-reachable by name and by domain while showing neither.
  *
+ * THE NAME IS CLIPPED TO ONE PIXEL, NOT `display: none`. A screen reader skips a
+ * `display: none` element, and the name anchor then has no accessible name. The icon anchor's
+ * own label is the icon's file name, which Homepage sets and no config key overrides.
+ *
  * THE NAME ANCHOR IS STRETCHED OVER THE TILE, NOT HIDDEN — it is what makes the whole tile
  * clickable. `display: none` on it (how this shipped first) leaves only the 48x32 icon anchor
  * as a hit target inside a 165px tile, so most of the tile looks like a button and does
@@ -58,7 +62,13 @@
 }
 
 #my-calendar ~ li.service .service-name {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 #my-calendar ~ li.service .service-title {
@@ -527,6 +537,39 @@ ul.services-list:has(> #my-calendar) {
 
   #my-calendar ~ li.service > div.service-card {
     min-height: 3rem;
+  }
+
+  /* A phone has no hover, so each link tile shows its name under the icon. The name anchor
+   * still covers the card, and the icon leaves the bottom line free for the text. */
+  #my-calendar ~ li.service .service-title {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  #my-calendar ~ li.service .service-icon {
+    height: 2rem;
+    margin-bottom: 1rem;
+  }
+
+  #my-calendar ~ li.service .service-title > a:has(> .service-name) {
+    align-items: flex-end;
+  }
+
+  #my-calendar ~ li.service .service-name {
+    position: static;
+    width: 100%;
+    height: auto;
+    clip-path: none;
+    text-overflow: ellipsis;
+    padding: 0 0.125rem 0.25rem;
+    text-align: center;
+    font-size: 0.55rem;
+    line-height: 0.875rem;
+    letter-spacing: -0.03em;
+  }
+
+  #my-calendar ~ li.service .service-description {
+    display: none;
   }
 
   #footer {

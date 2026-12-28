@@ -86,7 +86,8 @@ The Calendar group is five columns wide. Its fifteen link tiles fill three rows,
 1. n8n, code-server, Deploy, Artifacts, Docs.
 
 Each name and description is hidden in CSS and stays in `services.yaml.j2`, because Homepage's
-`quicklaunch` search reads both. Deploy, Artifacts and Docs carry an `id:` that starts with
+`quicklaunch` search reads both. The name is clipped to one pixel, so a screen reader still reads
+it, and under 768px it shows below the icon. Deploy, Artifacts and Docs carry an `id:` that starts with
 `calendar-tool-`, and each icon's colour matches its UI's favicon.
 
 ### Below 1024px the layout has its own rules
@@ -181,13 +182,12 @@ whose count changes moves between these by itself.
 
 Some tiles take their blocks from somewhere other than `fields:`:
 
-- **Home Assistant** has no `fields:`. Its `custom:` entries are the blocks, so prune by deleting
-  entries.
+- **Home Assistant** and **Pi-hole** are `prometheusmetric` widgets with one query per block, so
+  prune by deleting a `metrics:` entry.
 - **Headlamp**'s blocks come from `mappings:`, paired by position with the PromQL operands in
   `defaults/main.yml`. Edit both files together.
 - **Karma** has two `customapi` widgets under `widgets:`, one per severity, because a widget makes
   one request.
-- **Pi-hole** is a `prometheusmetric` widget with one query per block.
 
 The Karakeep widget has no count of unarchived bookmarks. It offers `bookmarks` and `archived`, and
 no widget type here can subtract.
@@ -207,12 +207,16 @@ no widget type here can subtract.
 - **Pi-hole sums both Pi-holes.** Each counts only the lookups it answered, so each query sums
   `pihole-exporter`'s series over both. The counts cover Pi-hole's own 24-hour window. The tile is
   blank while Prometheus is down.
+- **The Home Assistant tile reads Prometheus, not Home Assistant.** Prometheus scrapes both
+  bedroom sensors, so the tile holds no Home Assistant token. The tile is blank while Prometheus
+  is down.
 - **The Longhorn widget reads through the Longhorn UI's LAN name.** It GETs
   `https://longhorn.local.<domain>/v1/nodes`, and
   `k8s/roles/longhorn-ui/builder.py:nodes_read_route` admits that one method and path from a pod
   with no sign-in. The UI's nginx proxies it to the manager. Any other path on that name asks for a
   sign-in, so an upstream widget that reads a second path renders an error.
-- **The calendar's events come from the internal `ical-proxy`.**
+- **The calendar's events come from the internal `ical-proxy`**, all four feeds. It serves its
+  last good copy when a fetch from upstream fails.
 - **Status dots are off.** `docker.yaml.j2` renders empty and `services.yaml.j2` has no matching
   `server:` or `container:` keys, so tiles render without a dot.
 
