@@ -83,15 +83,12 @@ def test_a_url_carrying_an_api_key_is_flagged():
 
 CONFIG_SECRETS = frozenset(
     {
-        "calendar_3",
         "freshrss_password",
         "freshrss_username",
-        "homepage_ha_token",
         "karakeep_homepage_api_key",
         "peanut_password",
         "peanut_username",
         "speedtest_api_token",
-        "weather_api_key",
     }
 )
 
@@ -110,5 +107,5 @@ def test_the_config_files_name_only_the_listed_secrets():
 
 
 def test_an_unlisted_secret_is_flagged():
-    text = f"key: {sentinel('sonarr_api_key')}\nkey: {sentinel('weather_api_key')}"
+    text = f"key: {sentinel('sonarr_api_key')}\nkey: {sentinel('speedtest_api_token')}"
     assert secrets_named(text) - CONFIG_SECRETS == {"sonarr_api_key"}
