@@ -191,7 +191,12 @@ def lan_service(ctx: Context) -> Manifest:
             # node advertising this VIP.
             "externalTrafficPolicy": "Local",
             "selector": {"app": "jellyfin"},
-            "ports": [{"name": "http", "port": port, "targetPort": port}],
+            "allocateLoadBalancerNodePorts": False,
+            # Flux owns the allocated value here, so dropping `nodePort` releases it. Dropping an
+            # unowned one leaves it in place.
+            "ports": [
+                {"name": "http", "port": port, "targetPort": port, "nodePort": 32251}
+            ],
         },
     }
 

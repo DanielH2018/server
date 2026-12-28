@@ -34,9 +34,12 @@ rules work.
 |---|---|---|
 | A pod, to a ClusterIP on either node | The pod's own address | `podSelector` |
 | A pod, to a LoadBalancer VIP | The pod's own address | `podSelector` |
+| A pod, to another node's own address, outside any Service | The sending node's LAN address | `ipBlock` |
 | A host process, to a pod on the same node | That node's `cni0` | `ipBlock` |
 | A host process, to a pod on the other node | The sending node's `flannel.1` | `ipBlock` |
 
+- **A pod's traffic to an address outside the pod and Service networks is masqueraded.** The
+  receiver reads the address of the pod's node, never the pod's own.
 - **The baseline admits only `cni0` in `homelab`.** A host caller on the other node is refused.
   Admit the sending node's `flannel.1` in the callee's own policy, as nut's and zot's policies do.
 - **Mosquitto admits both kinds of source.** zigbee2mqtt dials the MetalLB VIP and is admitted by
