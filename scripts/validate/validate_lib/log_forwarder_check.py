@@ -1,16 +1,19 @@
 """The by-hand case's check that the Pi's log forwarder ships a log under its real sandbox.
 
 homelab-log-forwarder.service runs as a dynamic user with no capability and its own AppArmor
-profile. If a log is not world-readable, or the profile lacks a rule, the unit stays active and
+profile. If its user may not read a log, or the profile lacks a rule, the unit stays active and
 ships nothing. The unit tests run rsyslogd without the sandbox, so this check runs the installed
-unit: a host log, and an HTTPS server under the push URL's name that stands in for Loki.
+unit: a host log, a sign-in in auditd's log with the owner and mode auditd gives it, and an HTTPS
+server under the push URL's name that stands in for Loki.
 """
 
 import base64
+import json
 import shlex
 import sys
 import time
 from datetime import UTC, datetime
+from os.path import dirname
 from urllib.parse import urlsplit
 
 from validate.validate_lib.host_container import Container, expect
@@ -22,7 +25,9 @@ LOG_DIR = "/var/log/pi-health"
 LOG = f"{LOG_DIR}/sandbox-probe.log"
 # A file beside the log, and one elsewhere on the host, that the unit has no use for.
 OFF_LIMITS = (f"{LOG_DIR}/sandbox-probe.status", "/etc/shadow")
+AUDIT_LOG = "/var/log/audit/audit.log"
 LINE = "a line under the sandbox"
+SIGN_IN = 'exe="/usr/lib/openssh/sshd-session" hostname=sandbox-probe'
 PUSHED = "/run/loki-stub.pushed"
 STUB = f"""import http.server, ssl
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -48,12 +53,12 @@ def problems(pushed: str, label: str, opened: dict[str, bool]) -> list[str]:
         opened: Whether a root process under the profile could open each path.
     """
     found = []
-    if LINE not in pushed:
-        found.append(f"{UNIT} pushed no line of {LOG}")
+    for log, line in ((LOG, LINE), (AUDIT_LOG, SIGN_IN)):
+        if json.dumps(line)[1:-1] not in pushed:
+            found.append(f"{UNIT} pushed no line of {log}")
     if not label.startswith(PROFILE):
         found.append(f"{UNIT} runs as {label.strip()!r}, not under {PROFILE}")
-    if not opened[LOG]:
-        found.append(f"{PROFILE} refuses {LOG}")
+    found += [f"{PROFILE} refuses {log}" for log in (LOG, AUDIT_LOG) if not opened[log]]
     found += [f"{PROFILE} admits {path}" for path in OFF_LIMITS if opened[path]]
     return found
 
@@ -90,25 +95,35 @@ def _confined(c: Container, command: str) -> bool:
 
 
 def expect_forwarder_ships(c: Container) -> None:
-    """The installed forwarder pushes a host log's line, and its profile holds.
+    """The installed forwarder pushes a line of each log it ships, and its profile holds.
 
     Raises:
         CaseFailed: No line arrived within 60 seconds, or the profile admits or refuses the
             wrong file.
     """
     _start_loki(c)
-    entry = f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ} probe: {LINE}\n"
+    now = datetime.now(UTC)
+    entry = f"{now:%Y-%m-%dT%H:%M:%SZ} probe: {LINE}\n"
+    sign_in = f"type=USER_START msg=audit({now.timestamp():.3f}:1): {SIGN_IN}\n"
     c.ok(
         f"install -d {LOG_DIR} && {_write(LOG, entry)} && chmod 0644 {LOG}"
+        f" && install -d -g adm -m 0750 {dirname(AUDIT_LOG)}"
+        f" && {_write('/run/sign-in', sign_in)} && cat /run/sign-in >> {AUDIT_LOG}"
+        f" && chown root:adm {AUDIT_LOG} && chmod 0640 {AUDIT_LOG}"
         f" && echo ok > {OFF_LIMITS[0]} && systemctl restart {UNIT}"
     )
     deadline = time.monotonic() + 60
-    while LINE not in (pushed := c.read(PUSHED)) and time.monotonic() < deadline:
+    while (
+        not (LINE in (pushed := c.read(PUSHED)) and "sandbox-probe" in pushed)
+        and time.monotonic() < deadline
+    ):
         time.sleep(1)
     label = c.sh(
         f"cat /proc/$(systemctl show -P MainPID {UNIT})/attr/apparmor/current"
     ).stdout
-    opened = {path: _confined(c, f": < {path}") for path in (LOG, *OFF_LIMITS)}
+    opened = {
+        path: _confined(c, f": < {path}") for path in (LOG, AUDIT_LOG, *OFF_LIMITS)
+    }
     found = problems(pushed, label, opened)
     # The helper runs these two only when Loki refuses a push.
     _confined(c, "sleep 0 && logger -p daemon.warning -t confined probe")
