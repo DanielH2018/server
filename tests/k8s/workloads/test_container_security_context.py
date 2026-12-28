@@ -169,6 +169,7 @@ _HOST_OR_NETWORK_ROOT = {
 # Deliberately root, declared as such, to fix up ownership before the workload starts.
 _ROOT_BY_DESIGN = {
     ("code-server", "seed-workspace-claim"),
+    ("slskd", "slskd-dirs"),
     ("wg-easy", "config-chown"),
     # The server itself runs as uid 0, so root here is the owner writing its own files.
     ("valheim", "mods"),

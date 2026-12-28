@@ -11,8 +11,8 @@ test in this repo covers.
 
 ## Hand-recovery after a partial revert
 
-A multi-claim revert is not atomic: `code-server` (`code-server-config`,
-`code-server-workspace`) holds two claims, each claim reverts
+A multi-claim revert is not atomic: `tft-assistant` (`tft-assistant-data`,
+`tft-assistant-keep`) holds two claims, each claim reverts
 separately, and a failure on the second stops the script with the first already reverted. The script
 stops with the workload at zero replicas and possibly one volume still attached in maintenance
 mode. The error line starts with the claim it stopped on, and each claim that finished has a
@@ -129,10 +129,8 @@ still an extrapolation.
 
 Worst case per claim is `3 x volume_revert_state_timeout + 3 x volume_revert_api_timeout`, because
 the role makes three state waits and three API calls. At the original 180/60 that was **720s per
-claim, 1440s for a two-claim service** — and `code-server` holds two claims and declares
-`k8s_autodeploy_snapshot_pvcs`, so this is not hypothetical. It is `k8s_autodeploy: false`, which
-does not exempt it: its defaults declare those PVCs regardless of that flag, precisely because the
-snapshot and revert protect a MANUAL deploy too, and a manual deploy is the only kind it gets.
+claim, 1440s for a two-claim service** — and `tft-assistant` holds two claims and declares
+`k8s_autodeploy_snapshot_pvcs`, so this is not hypothetical.
 
 The manifests-level rehearsal in the 2026-08-21 drill is the number this sizing uses,
 because a rollback redeploy paid the snapshot wait AND the full revert cycle, not the revert
@@ -145,7 +143,7 @@ each keeps:
 - `volume_revert_api_timeout: 60 -> 30` — roughly 70x the worst observed call. These three calls
   update CRs and return; they do not wait for the state change.
 
-That puts one claim's worst case at 360s and `code-server`'s at 720s. The **realistic**
+That puts one claim's worst case at 360s and a two-claim role's at 720s. The **realistic**
 case is much smaller: the drill's own two-claim-shaped numbers (one claim's 47s or so
 manifests-level cycle) put a real two-claim revert closer to **150s**, not 720s — the 720s figure
 is a ceiling sized for a stalled Longhorn API, not the expected run.

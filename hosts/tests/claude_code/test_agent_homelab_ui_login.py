@@ -28,6 +28,6 @@ def test_the_login_file_is_the_agents_alone_and_never_persisted() -> None:
         "ubuntu",
         "0600",
     )
-    assert output["keys"] == ["authelia_agent_password"]
+    assert output["keys"] == ["authelia_claude_unix_password"]
     assert output["persist"] is False and output["link"] is False
     assert output["format"] == "json", "a quote in the password would break the file"

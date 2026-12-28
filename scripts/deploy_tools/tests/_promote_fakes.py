@@ -70,6 +70,15 @@ def tarball(files: dict[str, bytes]) -> bytes:
     return buffer.getvalue()
 
 
+def _poster(context: str) -> str:
+    """The login that posts `context` on the real forge."""
+    if context.startswith("flux/"):
+        return "danielh2018-flux-status[bot]"
+    if context == "homelab/upgrade-gates":
+        return "DanielH2018"
+    return "github-actions[bot]"
+
+
 def green(name: str = CONTEXT) -> list[dict]:
     return [{"name": name, "status": "completed", "conclusion": "success"}]
 
@@ -104,6 +113,7 @@ class FakeTransport:
         blobs: each layer's bytes by its digest.
         statuses: each commit's newest status per context, as `{context: state}`.
         status_times: the `updated_at` every status on a commit carries; none when absent.
+        status_authors: the login that posted a context; `_poster`'s when absent.
         pulls: the PRs the commit-to-pulls lookup returns for each commit; none when absent.
         runs: the runs the Actions API lists for `promote.yml`, filtered on each one's
             `status` (`in_progress` when absent) as the `status=` query asks.
@@ -123,6 +133,7 @@ class FakeTransport:
     blobs: dict[str, bytes] = field(default_factory=dict)
     statuses: dict[str, dict[str, str]] = field(default_factory=dict)
     status_times: dict[str, str] = field(default_factory=dict)
+    status_authors: dict[str, str] = field(default_factory=dict)
     pulls: dict[str, list[dict]] = field(default_factory=dict)
     runs: list[dict] = field(default_factory=list)
     jobs: dict[int, list[dict]] = field(default_factory=dict)
@@ -146,7 +157,7 @@ class FakeTransport:
         ):
             body = json.dumps(self.pulls.get(match.group(1), [])).encode()
             return forge.Response(200, body=body)
-        match = re.fullmatch(r"/repos/[^/]+/[^/]+/commits/(\w+)/status", parts.path)
+        match = re.fullmatch(r"/repos/[^/]+/[^/]+/commits/(\w+)/statuses", parts.path)
         if (
             parts.netloc == "api.github.com"
             and match
@@ -156,11 +167,15 @@ class FakeTransport:
             stamp = {}
             if match.group(1) in self.status_times:
                 stamp = {"updated_at": self.status_times[match.group(1)]}
-            body = {
-                "statuses": [
-                    {"context": c, "state": s, **stamp} for c, s in found.items()
-                ]
-            }
+            body = [
+                {
+                    "context": c,
+                    "state": s,
+                    "creator": {"login": self.status_authors.get(c, _poster(c))},
+                    **stamp,
+                }
+                for c, s in found.items()
+            ]
             return forge.Response(200, body=json.dumps(body).encode())
         if parts.path.endswith("/actions/workflows/promote.yml/runs") and (
             parts.path not in self.api_forced

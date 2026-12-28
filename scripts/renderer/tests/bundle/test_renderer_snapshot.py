@@ -2,8 +2,7 @@
 
 The fixture renders speedtest, a real role that declares one snapshot claim, through the real
 CLI, with a fixture ordering that gives it one upstream outside the render, so the cases
-hold whatever edges the live inventory gives it. code-server is the
-first live tag that renders `<tag>-snapshot`, since D5.16. ADR-0020 records the snapshot Job.
+hold whatever edges the live inventory gives it. ADR-0020 records the snapshot Job.
 
 Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_snapshot.py
 """
@@ -228,3 +227,10 @@ def test_airflows_snapshot_records_the_image_that_migrates_its_database(tmp_path
     env = _env(_job(_render(tmp_path, "airflow", []), "airflow"))
     [claim] = json.loads(env["SNAPSHOT_CLAIMS"])
     assert claim["image"].startswith("apache/airflow:")
+
+
+def test_n8ns_database_claim_is_snapshotted_before_it_applies(tmp_path):
+    env = _env(_job(_render(tmp_path, "n8n", []), "n8n"))
+    [claim] = json.loads(env["SNAPSHOT_CLAIMS"])
+    assert claim["name"] == "n8n-data"
+    assert claim["image"].startswith("n8nio/n8n:")

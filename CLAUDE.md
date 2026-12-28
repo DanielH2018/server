@@ -39,7 +39,7 @@ A task a skill covers routes through the skill listing; this table holds the res
 | Answering "what runs here / where / behind what" | `docs/reference/`. A page with a `generated_from:` banner is generated: change its generator (`scripts/docs/build_docs.py` lists them). |
 | Choosing where a new Python module or test goes | `.claude/rules/python-layout.md`, `.claude/rules/test-layout.md` |
 | Chasing a reliability / monitoring "gap" | The role's `CLAUDE.md` and `k8s/roles/monitor-bridge/files/registry.py` **first** — most gaps are handled. |
-| Checking that a UI renders, not just that its pod is Ready | The `homelab-ui` MCP server. Grafana is the exception: `uv run pytest -m ui -k grafana`. |
+| Checking that a UI renders, not just that its pod is Ready | The `homelab-ui` MCP server. Grafana is the exception: `uv run pytest -m ui -k grafana`, which skips for the UNIX user `claude`. |
 | A config edit won't restart the pod | `scripts/renderer/renderer_lib/restart.py` stamps the restart annotation; content that reaches the cluster another way needs a `checksum/<thing>` annotation on the pod template, as `k8s/roles/observability/builder_lib/common.py:_checksum` writes. |
 | Adding / changing a cron that changes state | That role's `CLAUDE.md` *Autonomous-role contract*; a host component's timer owes one too. |
 | Starting Claude Code sessions from a phone | `hosts/components/claude-code/CLAUDE.md` |

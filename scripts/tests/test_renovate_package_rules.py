@@ -49,8 +49,9 @@ QBITTORRENT = k8s_base_image(
 NO_TIMESTAMP_DIGESTS = [
     k8s_image("favonia/cloudflare-ddns", "cloudflare-ddns", tag="."),
 ]
+CONFIGARR = k8s_image("ghcr.io/raydak-labs/configarr", "configarr")
 NO_TIMESTAMP_VERSIONS = [
-    k8s_image("ghcr.io/raydak-labs/configarr", "configarr"),
+    CONFIGARR,
     k8s_image("gcr.io/go-containerregistry/crane", "flux"),
 ]
 JELLYFIN = k8s_image("lscr.io/linuxserver/jellyfin", "jellyfin")
@@ -59,9 +60,9 @@ LSIO_VERSION_PINS = [
     k8s_image("lscr.io/linuxserver/freshrss", "freshrss"),
     k8s_image("lscr.io/linuxserver/speedtest-tracker", "speedtest"),
 ]
+HOMEPAGE = k8s_image("ghcr.io/gethomepage/homepage", "homepage", tag=".")
 # Version pins no row reaches; a version tag holds a dot and a channel tag like `latest` does not.
 VERSION_PINS = [
-    k8s_image("ghcr.io/gethomepage/homepage", "homepage", tag="."),
     k8s_image("brandawg93/peanut", "peanut", tag="."),
     k8s_image("ghcr.io/alam00000/bentopdf-simple", "bento-pdf", tag="."),
 ]
@@ -172,7 +173,8 @@ IMAGE_ROWS = [
         for d, rule in SPLIT_LSIO_RULES.items()
     ),
     *(
-        Row(f"jellyfin-{u}-automerge", JELLYFIN, u, "automerge", False)
+        Row(f"{d.name}-{u}-automerge", d, u, "automerge", False)
+        for d in (JELLYFIN, HOMEPAGE, CONFIGARR)
         for u in ("major", "minor", "patch", "digest", "pinDigest")
     ),
     Row("postgres-major-enabled", POSTGRES, "major", "enabled", False),
