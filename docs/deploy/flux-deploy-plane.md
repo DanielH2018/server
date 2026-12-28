@@ -91,11 +91,12 @@ true. A rule about suspension therefore matches `suspended="true"`.
 
 ### The reconcile rate
 
-**Every Kustomization reconciles once per promotion, not once per 10-minute interval.** They
+**Each promotion and each expired 10-minute interval starts a reconcile.** The Kustomizations
 all follow the one `OCIRepository` `homelab`. Each `promote` run pushes
 `sha-<commit>` with the revision `master@sha1:<commit>`, so the digest changes even when the
 bundle does not. When `prod` moves, the Kustomize controller reconciles every Kustomization, and
 the reconcile restarts its 10-minute interval. The interval fires only when no promotion
+lands within 10 minutes of the last one. This is accepted as a cost of the one-artifact
 design. Flux reconciles every Kustomization whose source revision changes, and it has no
 setting that skips a Kustomization whose path is unchanged. Scoping the reconciles would need
 one source per tag. `verify` does not need the extra reconciles, because it expects statuses
@@ -123,7 +124,7 @@ uv run python scripts/diagnostics/probe.py metric \
 `scripts/deploy_tools/tests/promote/test_chained_timeout.py` fails when it differs from the flag
 the role renders.
 
-The rate follows the merge rate on master, so it has no fixed value. To read it, use
+The interval sets the floor of the rate, and each merge to master adds to it. To read it, use
 `gotk_reconcile_duration_seconds_count` from the `flux` scrape job. The audit log does not carry
 it, because the audit policy drops the Kustomize controller's status patches. Loki does not carry
 it either: the Alloy pods pipeline drops both log lines at info
@@ -634,7 +635,8 @@ step 1, or run them from another logged-in machine.
 
 5. From `cluster/flux-deferred/`, apply the `OCIRepository` `homelab` and nothing else. **The
    root Kustomization is withheld until step 9.** While it does not exist, nothing applies a
-   stateful tag, so no PVC is provisioned under a backed-up name.
+   stateful tag on its own, so no PVC is provisioned under a backed-up name. Step 8 applies a
+   few tags by hand, once their claims exist.
 
     ```bash
     uv run python -c 'import sys, yaml; [d] = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d and d["kind"] == sys.argv[2] and d["metadata"]["name"] == "homelab"]; print(yaml.safe_dump(d))' <out>/cluster/flux-deferred/sync.yaml OCIRepository > <out>/ocirepository.yaml
@@ -655,6 +657,11 @@ step 1, or run them from another logged-in machine.
     sudo k3s kubectl -n flux-system wait kustomization/<tag> --for=condition=Ready --timeout=600s
     ```
 
+    Apply `flux/longhorn-reconcile.yaml` the same way. It is an extra tag, not a plumbing
+    tag. Its hourly job gives each restored volume the backup group and target that its claim
+    calls for. Without it, a restored weekly volume stays in the daily group and is backed up
+    every night.
+
     Wait until each reads `Ready`. Then join the agent by
     [Rebuilding daniel-server](host-packages.md#rebuilding-daniel-server), and run the storage smoke
     test on daniel-box. Both need Longhorn:
@@ -673,14 +680,38 @@ step 1, or run them from another logged-in machine.
     sudo .venv/bin/python -B scripts/deploy_tools/runbook_gates.py longhorn-dr
     ```
 
+    **Start the core apps once every R2 volume has its claim**, before the B2 restores, which
+    take days. Each backed-up claim of these apps is on R2. This starts Vaultwarden, so first
+    do the airplane-mode step in break-glass's
+    [the password vault is unreachable](../recovery/break-glass.md#scenario-the-password-vault-is-unreachable).
+    Then apply their Kustomizations:
+
+    ```bash
+    uv run python -c 'import sys, yaml; print(yaml.safe_dump_all(d for f in sys.argv[1:] for d in yaml.safe_load_all(open(f)) if d and not d["metadata"]["name"].endswith("-verify")))' <out>/flux/{traefik-crds,crowdsec,traefik,authelia,pihole,vaultwarden,mosquitto,zigbee2mqtt,home-assistant}.yaml > <out>/core-apps.yaml
+    sudo k3s kubectl apply --server-side --field-manager=kustomize-controller -f <out>/core-apps.yaml
+    sudo k3s kubectl wait --for=condition=Ready -f <out>/core-apps.yaml --timeout=900s
+    ```
+
+    The command leaves out each `-verify` Kustomization, because its Job can fail before the
+    rest of the cluster is up and Flux never re-runs a failed one. These apps run without the
+    baseline network policies until the root applies them. Nobody has run this early start.
+
 9. Apply the root Kustomization `homelab` from `cluster/flux-deferred/`. It applies every
    Kustomization at `prod` and adopts the ones step 6 applied, and the stateful tags bind the
    restored claims.
+
+    **Before the apply**, copy the vault folder on each Obsidian device, because the root starts
+    LiveSync.
 
     ```bash
     uv run python -c 'import sys, yaml; [d] = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d and d["kind"] == sys.argv[2] and d["metadata"]["name"] == "homelab"]; print(yaml.safe_dump(d))' <out>/cluster/flux-deferred/sync.yaml Kustomization > <out>/root.yaml
     sudo k3s kubectl apply --server-side --field-manager=kustomize-controller -f <out>/root.yaml
     ```
+
+    Then work through
+    [After the restore, by hand](../recovery/longhorn-disaster-recovery.md#after-the-restore-by-hand),
+    and give each restored B2 volume its second replica, as step 5 of that document says. When
+    `/srv/media` was lost, `jellyfin-verify` fails until the list's media step is done.
 
     Once every status on `prod`'s commit reads `success`, clear the hold, whether step 1 left
     it, step 2 set the DR value or step 2 kept a failure hold:
@@ -692,7 +723,7 @@ step 1, or run them from another logged-in machine.
     If a status fails, the hold stays, and the operator picks a branch by the revert
     runbook's *Choosing the branch* in `docs/recovery/drills/volume-snapshot-drills.md`.
 
-Every hand apply in steps 3, 5, 6 and 9 is
+Every hand apply in steps 3, 5, 6, 8 and 9 is
 `sudo k3s kubectl apply --server-side --field-manager=kustomize-controller` on the rendered
 file. That is the root's own field manager, so the root and the `flux` tag adopt each object
 without a conflict.

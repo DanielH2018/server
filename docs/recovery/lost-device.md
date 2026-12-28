@@ -75,5 +75,8 @@ A computer can hold more than sign-ins. Check these too.
 - Opening any homelab page on your other devices asks for a sign-in.
 - The web vault's Settings → Security → Devices lists only devices you hold.
 
+After any restore from an older copy, repeat these removals. An older copy also restores
+devices, sessions and passwords removed since. Start with the main VPN.
+
 To set up the replacement, start with
 [the laptop scenario in Break glass](break-glass.md#scenario-the-laptopmachine-holding-your-working-access-is-dead-the-lab-hosts-are-fine).

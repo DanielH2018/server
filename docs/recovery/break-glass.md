@@ -536,9 +536,13 @@ reconciled Flux, and each step links the page that holds its procedure. Every st
 1. Run the post-deploy setup in
    [§9 of the bring-up runbook](host-bring-up.md#9-post-deploy-setup-that-no-package-or-render-can-do).
    It needs a running cluster with its workloads applied, so it comes after the Flux step.
-   `postflight.py` names each item still pending. A volume restored from Longhorn brings back
-   its app's own keys and tokens, so it reports pending only the apps that started empty.
-1. Point the router's WireGuard forward at the new daniel-box (item 6). Then refresh the
+   `postflight.py` checks the alert plane, the Sonarr, Radarr, Prowlarr and Jellyfin API keys,
+   Home Assistant's tokens and Authelia, and names each one still pending. It does not look for
+   other apps that started empty.
+   [After the restore, by hand](longhorn-disaster-recovery.md#after-the-restore-by-hand) lists
+   those and the other hand steps.
+1. Repeat any VPN removals made since the restored backup, then point the router's WireGuard
+   forward at the new daniel-box (item 6). Then refresh the
    kit (item 8) and run `recovery_kit.py record`, because the rebuilt hosts hold new keys.
 
 ### Scenario: daniel-box is dead, daniel-server survives
@@ -720,11 +724,30 @@ Steps:
 2. Stop nothing first. daniel-box takes the pods that fit, and the rest wait by priority
    class. If daniel-box runs short of memory, or a pod waits, follow *one node is down and the
    survivor runs short of memory* below.
-3. Force-delete each stuck pod that you still need, using the k3s admin kubeconfig, because plain
-   `kubectl` is read-only: `sudo k3s kubectl -n <ns> delete pod <pod> --force --grace-period=0`.
-   The replacement can then report a Multi-Attach error for up to about 6 minutes, until
-   Kubernetes force-detaches the volume from the dead node. That wait is expected. Longhorn
-   then attaches the volume on daniel-box from its local replica.
+3. List the stuck pods that hold a volume claim:
+
+    ```bash
+    kubectl get pods -A --field-selector spec.nodeName=daniel-server -o json \
+      | jq -r '.items[] | select(.status.phase != "Succeeded" and .spec.nodeSelector."kubernetes.io/hostname" != "daniel-server" and any(.spec.volumes[]?; .persistentVolumeClaim)) | "\(.metadata.namespace) \(.metadata.name)"'
+    ```
+
+    Free those you need, in this order: Vaultwarden, LiveSync, both Loki instances (`loki-homelab` and
+    `loki`), Karakeep and its Meilisearch, freshrss, Prowlarr, n8n, `airflow-postgres`, then the
+    rest. Airflow, Karakeep, n8n and freshrss can look half up: their helpers move, and the pod
+    that holds the data does not. `tft-assistant` and `nut` are pinned to daniel-server, so
+    freeing them brings nothing back.
+
+    Force-delete each one with the k3s admin kubeconfig, because plain `kubectl` is read-only:
+    `sudo k3s kubectl -n <ns> delete pod <pod> --force --grace-period=0`. The replacement's events
+    can then say `Waiting for detach`. Expect under a minute, going by the test reported with
+    Longhorn's fix. It can still take about 6 minutes, until Kubernetes force-detaches the volume.
+    Longhorn then attaches the volume on daniel-box from its local replica.
+
+    `LonghornVolumeDetachedWhileUnmounting` can then fire. That is expected here: Longhorn
+    removed the dead node's attachment after your force-delete, and step 1 confirmed that the
+    node is off. Still check each app's data, because writes in flight when the node died can
+    be lost.
+
 4. Verify with `probe.py targets` and `probe.py health <svc>` for each service you brought back.
 5. To replace a daniel-server that cannot come back, follow
    [Rebuilding a cluster node](../deploy/host-packages.md#rebuilding-a-cluster-node) in
@@ -1321,6 +1344,16 @@ cluster. Every step is **operator-only**.
    password. Import into an empty vault, because an import does not remove duplicates. The export
    holds no attachments.
 
+**Before a restored server answers**, save what only your devices hold. A device can hold
+logins newer than the backup, which the daily job takes at 03:30 UTC. By the Bitwarden client
+source, its next sync replaces its copy with the server's, and those logins are gone. Nobody has
+tested this here.
+
+1. Put one unlocked device in airplane mode.
+1. Write down each login created or changed since the backup you restore. Keep the device
+   offline until you have.
+1. After the restore, add those logins by hand.
+
 Once the cluster is back, restore `vaultwarden-data` by
 [the Longhorn restore runbook](longhorn-disaster-recovery.md). An entry created or changed in a
 temporary server during the outage is not in that restore, so copy it into the restored vault
@@ -1555,6 +1588,7 @@ what each source records — not what "should" have happened.
 |---|---|---|
 | k3s etcd restore (full, onto a replacement host) | **Partly, and ongoing.** The `--list-only` leg runs weekly by cron and has been verified since 2026-08-22. The full restore first passed 2026-09-11 — `offbox-daniel-box-1789094702.zip` restored in a throwaway guest on daniel-server and served 8 namespaces, 72 Deployments, 45 PVCs, 48 CRDs and 51 Secrets — and runs monthly since. A second guest joins the restored server as a k3s agent in the same monthly drill. Still not drilled: the restore onto a REPLACEMENT HOST, daniel-server rejoining under its own name, and the Longhorn reattach. | `docs/recovery/k3s-etcd-restore.md`, *The full drill runs monthly in a throwaway guest* |
 | A dead daniel-box recovered from daniel-server's copies (*daniel-box is dead, daniel-server survives*) | **No.** The snapshot restore into a guest is the row above. Not drilled: daniel-server rejoining under its own name, Longhorn finding the replicas on its disk, and the salvage of a volume whose other replica is gone. | [#12780](https://github.com/DanielH2018/server/issues/12780), closed as not planned on 2026-12-22 |
+| Freeing a dead daniel-server's stuck pods by force-delete (*daniel-server is dead, daniel-box survives*) | **No record that the hand step was used here.** | no doc claims otherwise |
 | Longhorn volume restore | **Yes, and ongoing.** First attempt 2026-08-15 failed on a B2 cap (not the data); retry 2026-08-16 passed (`traefik-acme`, ~21s, verified real data). Scheduled daily since 2026-08-19, rotating over the full backup set since 2026-08-20, two volumes a day since 2026-12-26. Every volume on a backup tier on 2026-12-27 had passed within the 30 days before it. No drill starts an app on restored data. | `docs/recovery/longhorn-disaster-recovery.md`: "Assurance gap (known, narrowing)" |
 | Restoring one claim, or one file, on a healthy cluster (*Restoring one claim on a healthy cluster*) | **Partly.** The restore of one backup into a throwaway volume is the daily drill's, so the row above covers it. Not drilled: the Flux suspend, the swap of a live app's claim onto the restored volume, the resume, and the copy of a file back into a live claim. | `docs/recovery/longhorn-disaster-recovery.md`, *Restoring one claim on a healthy cluster* |
 | SOPS decrypt with the recovery age key alone (no host key) | **Yes, once.** Passed 2026-11-20 on daniel-server, which held no key for the file. The operator cloned the repo from GitHub, and the decrypt failed with no key loaded. With the recovery key in the shell's environment and no other key present, `sops` decrypted `longhorn_b2_endpoint`. A first attempt loaded the cluster key by mistake and failed, which is why item 1 says how to tell the two apart. Not drilled: the same decrypt from item 8's bundle instead of GitHub. | [#8522](https://github.com/DanielH2018/server/issues/8522); the steps are *Annual drill* below |
