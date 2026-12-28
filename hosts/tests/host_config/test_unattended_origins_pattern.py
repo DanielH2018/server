@@ -82,6 +82,15 @@ REGULAR_UPDATES = {
     "codename": "noble",
 }
 
+CHROME = {
+    "origin": "Google LLC",
+    "label": "Google",
+    "archive": "stable",
+    "component": "main",
+    "site": "dl.google.com",
+    "codename": "stable",
+}
+
 
 def matches(pattern: str, release: dict[str, str]) -> bool:
     """Whether unattended-upgrade's match_whitelist_string accepts `release` for `pattern`."""
@@ -106,6 +115,12 @@ def shipped_patterns(host: str) -> list[str]:
 @pytest.mark.parametrize("host", HOSTS)
 def test_each_host_ships_the_regular_updates_pocket(host: str):
     assert any(matches(p, REGULAR_UPDATES) for p in shipped_patterns(host))
+
+
+def test_the_host_that_ships_chromes_source_upgrades_it_and_not_another_suite():
+    shipped = shipped_patterns("daniel-box")
+    assert any(matches(p, CHROME) for p in shipped)
+    assert not any(matches(p, {**CHROME, "codename": "beta"}) for p in shipped)
 
 
 # The updater alone moves homelab-*.

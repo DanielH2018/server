@@ -1,9 +1,8 @@
 """Each host package ships the apt sources its host uses, and only those (H7.24a).
 
-ADR-0029 records the decision. The `apt-github-cli` component replaces the checksum task of
-`github_cli`, so these tests hold what that task held:
-the key bytes, and that each source's `Signed-By` names a key the host installs readable by
-apt's unprivileged `_apt` user. They also hold that a host does not ship a source it never uses,
+ADR-0029 records the decision. These tests hold each source component's key bytes, and that
+each source's `Signed-By` names a key the host installs readable by apt's unprivileged `_apt`
+user. They also hold that a host does not ship a source it never uses,
 because every shipped source is one more index its updater must fetch.
 """
 
@@ -13,9 +12,11 @@ import re
 from renderer.renderer_lib import host as host_mode
 
 SOURCE_DIR = "/etc/apt/sources.list.d/"
-# The bytes each key had when its role pinned it.
+GITHUB_KEYRING = "/etc/apt/keyrings/githubcli-archive-keyring.gpg"
+# The bytes each key had when its component pinned it.
 KEY_SHA256 = {
-    "/etc/apt/keyrings/githubcli-archive-keyring.gpg": "6084d5d7bd8e288441e0e94fc6275570895da18e6751f70f057485dc2d1a811b",
+    GITHUB_KEYRING: "6084d5d7bd8e288441e0e94fc6275570895da18e6751f70f057485dc2d1a811b",
+    "/etc/apt/keyrings/homelab-google-chrome.gpg": "0631021cd0efb5ebe428b09b003e4dc45f9c8cd1c47befd5196906768eff96e0",
 }
 HOSTS = ("daniel-box", "daniel-pi0", "daniel-pi5", "daniel-server")
 
@@ -56,7 +57,7 @@ def test_each_real_host_ships_exactly_the_sources_it_uses_with_their_pinned_keys
     assert {host: shipped(f) for host, f in files.items()} == {
         "daniel-pi0": set(),
         "daniel-pi5": set(),
-        "daniel-box": {"github-cli"},
+        "daniel-box": {"github-cli", "homelab-google-chrome"},
         "daniel-server": {"github-cli"},
     }
     for host, host_files in files.items():
@@ -65,9 +66,17 @@ def test_each_real_host_ships_exactly_the_sources_it_uses_with_their_pinned_keys
     assert set(KEY_SHA256) <= {path for f in files.values() for path in f}
 
 
+def test_chromes_own_scripts_find_their_source_turned_off_and_ours_under_another_name():
+    """Chrome's postinst adds its source unless this file is empty, and rewrites that name."""
+    files = host_mode.render_host("daniel-box").files
+    assert files["/etc/default/google-chrome"][0] == b""
+    assert "google-chrome" not in shipped(files)
+    assert "/usr/share/keyrings/google-chrome.gpg" not in files
+
+
 def test_a_flipped_key_byte_an_unreadable_key_and_an_unshipped_key_are_all_flagged():
     files = dict(host_mode.render_host("daniel-box").files)
-    [keyring] = KEY_SHA256
+    keyring = GITHUB_KEYRING
     key = bytearray(files[keyring][0])
     key[100] ^= 1
     assert key_problems({**files, keyring: (bytes(key), 0o644)}) == [

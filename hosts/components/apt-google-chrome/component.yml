@@ -1,0 +1,23 @@
+# Google Chrome's apt source and key, for the headless browser Claude sessions drive on daniel-box
+# (docs/claude/claude-tooling.md, *Google Chrome on daniel-box*).
+#
+# The package does not Depend on google-chrome-stable: Ubuntu's archive has no such package, and
+# this source reaches the host with the package itself, so apt could not resolve it. The operator
+# installs Chrome once, and unattended-upgrades updates it from then on, through the `Google LLC`
+# entry of `unattended_upgrades_origins_patterns` in hosts/vars.yml.
+#
+# Chrome's own postinst and daily cron job write google-chrome.sources and
+# /usr/share/keyrings/google-chrome.gpg, so this source and key have other names. The empty
+# /etc/default/google-chrome is Google's documented way to turn that source off.
+#
+# Google signs the repository with a subkey of EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796 and adds a
+# subkey about once a year. The newest one in the keyring is
+# B8DBE9CCAF2116F84A084BD61D09C015006FEAB8. Once Google signs with a later one, `apt-get update`
+# warns and Chrome stops updating until a PR ships the output of
+# `curl -fsS https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor`.
+#
+# scripts/renderer/tests/host/test_apt_source_components.py holds the keyring's sha256.
+files:
+  - {src: homelab-google-chrome.sources, dst: /etc/apt/sources.list.d/homelab-google-chrome.sources}
+  - {src: google-chrome-keyring.gpg, dst: /etc/apt/keyrings/homelab-google-chrome.gpg}
+  - {src: google-chrome.default, dst: /etc/default/google-chrome}

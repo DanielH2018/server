@@ -128,10 +128,10 @@ RUN set -eu; \
         'Signed-By: /srv/repo/homelab-test-keyring.gpg' \
         > /etc/apt/sources.list.d/homelab.sources
 
-# Both sources are diverted like homelab.sources so no case reaches the upstream hosts;
+# Each source is diverted like homelab.sources so no case reaches the upstream hosts;
 # repos_case.py removes the diversions.
 RUN set -eu; \
-    for source in docker github-cli; do \
+    for source in docker github-cli homelab-google-chrome; do \
         dpkg-divert --local --no-rename \
             --divert "/var/lib/homelab-test/$source.sources.shipped" \
             --add "/etc/apt/sources.list.d/$source.sources"; \
