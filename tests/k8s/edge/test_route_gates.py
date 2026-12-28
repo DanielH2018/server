@@ -55,10 +55,6 @@ UNGATED_ROUTES = {
         "probe.py's GET-only read of /api/v2/alerts and /api/v2/silences, confined to the LAN "
         "and the node addresses; test_host_read_doors.py guards its shape."
     ),
-    "vaultwarden-probe": (
-        "The blackbox probe pod's door to exactly Path(`/`), the static web-vault page, on "
-        "the .local. host; the account API stays behind the role's source allowlist."
-    ),
     "livesync-sync-public": (
         "LiveSync clients send X-Sync-Token, which the rule matches, and cannot pass 2FA; "
         "CouchDB's require_valid_user is the second layer."

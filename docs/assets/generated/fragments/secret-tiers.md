@@ -3,9 +3,9 @@
 |---|---|---|
 | `assisted` | 365 d | 44 |
 | `internal` | — | 42 |
-| `external` | 365 d | 11 |
+| `external` | 365 d | 10 |
 | `external-90d` | 90 d | 1 |
 | `pinned` | 730 d | 5 |
-| `ignore` | — | 23 |
+| `ignore` | — | 22 |
 
-126 secrets are registered.
+124 secrets are registered.

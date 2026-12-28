@@ -262,7 +262,6 @@ FAST_LANE = [
     k8s_image("pihole/pihole", "pihole"),
     k8s_image("traefik", "traefik"),
     TRAEFIK_CRDS,
-    k8s_image("vaultwarden/server", "vaultwarden"),
 ]
 GRAFANA = k8s_image("grafana/grafana", "observability")
 FAST_LANE_ROWS = [

@@ -230,7 +230,7 @@ the per-volume map and each exclusion's rationale:
     Restore from the target that holds each volume (the
     tier table above); in the Longhorn UI the backups are listed per target, so the R2
     volumes do not appear under `default`. A volume that moved from B2 to R2 can leave an
-    empty BackupVolume of the same name on `default`, as `vaultwarden-data` did. An empty
+    empty BackupVolume of the same name on `default`. An empty
     BackupVolume there is not data loss: restore that volume from `r2`. In the UI (or per-backup `Volume` CRs with
     `spec.fromBackup`): restore each backed-up volume under its original PV name, then use
     Longhorn's **Create PV/PVC** with the original namespace/PVC names
@@ -247,7 +247,7 @@ the per-volume map and each exclusion's rationale:
     1. Create their PVs and claims, and read both classes back (below). Then start the core apps
        by step 8 of
        [Bootstrapping Flux on a rebuilt cluster](../deploy/flux-deploy-plane.md#bootstrapping-flux-on-a-rebuilt-cluster).
-       Passwords, DNS, sign-in and Home Assistant then work while the B2 restores run.
+       DNS, sign-in and Home Assistant then work while the B2 restores run.
     1. Over the first B2 day or two, restore the small volumes: every weekly volume except the three
         below.
     1. Then restore `navidrome-data`, `karakeep-data` and `jellyfin-config`, one a day. Each of the
@@ -366,8 +366,6 @@ Every step is **operator-only**. Nobody has run this list.
        `kubectl -n homelab get jobs | grep jellyfin-verify` and delete it with
        `sudo k3s kubectl -n homelab delete job <job>`. Once every status reads `success`, clear
        the hold.
-1. **Logins.** Add the ones you wrote down before Vaultwarden started
-   ([the step](break-glass.md#scenario-the-password-vault-is-unreachable)).
 1. **Music.** Lidarr starts empty, because `lidarr-config` has no backup. Load the newest zip in the
    restored `lidarr-backups` (`k8s/roles/lidarr/CLAUDE.md`, *B2 stores Lidarr's own weekly
    zip*). Do it within about 20 days: Lidarr deletes a zip 28 days after the zip's own date.
@@ -524,9 +522,6 @@ must not touch the claim while it is swapped, and two of its rules decide the or
 - **The `longhorn` StorageClass has `reclaimPolicy: Delete`.** Deleting the claim deletes its
   PV and the Longhorn volume with it. Step 4 sets the damaged PV to `Retain` first, so the old
   data survives until you choose to delete it.
-
-For `vaultwarden-data`, first save the newer logins your devices hold, by break-glass's
-[the password vault is unreachable](break-glass.md#scenario-the-password-vault-is-unreachable).
 
 The steps, all operator-only:
 

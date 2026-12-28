@@ -107,8 +107,6 @@ token. Break-glass kit item 5 carries the same list.
 - **Mullvad:** the VPN account the download clients route through (`mullvad_account` in SOPS,
   `k8s/roles/qbittorrent/`, `k8s/roles/slskd/`).
 - **ForwardEmail:** mail reception for email-to-RSS (`docs/services/email-to-rss.md`).
-- **Bitwarden's push relay:** Vaultwarden sends mobile push notifications through it with the
-  installation ID and key from bitwarden.com/host (`k8s/roles/vaultwarden/builder.py`).
 - **Anthropic:** the API account behind `karakeep_anthropic_api_key`, which Karakeep's AI tagger
   uses (`k8s/roles/karakeep/`).
 - **Riot:** the developer account behind `riot_api_key` (`k8s/roles/tft-assistant/`).

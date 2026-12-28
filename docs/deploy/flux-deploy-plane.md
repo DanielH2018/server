@@ -681,13 +681,10 @@ step 1, or run them from another logged-in machine.
     ```
 
     **Start the core apps once every R2 volume has its claim**, before the B2 restores, which
-    take days. Each backed-up claim of these apps is on R2. This starts Vaultwarden, so first
-    do the airplane-mode step in break-glass's
-    [the password vault is unreachable](../recovery/break-glass.md#scenario-the-password-vault-is-unreachable).
-    Then apply their Kustomizations:
+    take days. Each backed-up claim of these apps is on R2. Apply their Kustomizations:
 
     ```bash
-    uv run python -c 'import sys, yaml; print(yaml.safe_dump_all(d for f in sys.argv[1:] for d in yaml.safe_load_all(open(f)) if d and not d["metadata"]["name"].endswith("-verify")))' <out>/flux/{traefik-crds,crowdsec,traefik,authelia,pihole,vaultwarden,mosquitto,zigbee2mqtt,home-assistant}.yaml > <out>/core-apps.yaml
+    uv run python -c 'import sys, yaml; print(yaml.safe_dump_all(d for f in sys.argv[1:] for d in yaml.safe_load_all(open(f)) if d and not d["metadata"]["name"].endswith("-verify")))' <out>/flux/{traefik-crds,crowdsec,traefik,authelia,pihole,mosquitto,zigbee2mqtt,home-assistant}.yaml > <out>/core-apps.yaml
     sudo k3s kubectl apply --server-side --field-manager=kustomize-controller -f <out>/core-apps.yaml
     sudo k3s kubectl wait --for=condition=Ready -f <out>/core-apps.yaml --timeout=900s
     ```
