@@ -1,7 +1,7 @@
-"""slskd deletes finished searches after the role's retention setting.
+"""slskd deletes finished searches and old download files on the role's retention settings.
 
-The key has no environment variable, so the role ships it in the `slskd-options` ConfigMap
-and points `SLSKD_CONFIG` at the mounted file.
+No retention key has an environment variable, so the role ships them in the `slskd-options`
+ConfigMap and points `SLSKD_CONFIG` at the mounted file.
 """
 
 from _k8s_render import render_role_template
@@ -16,6 +16,15 @@ def _render(template: str) -> dict:
         if d
     ]
     return doc
+
+
+def test_slskd_deletes_unfinished_downloads_on_the_finished_ones_clock():
+    configmap = _render("configmap-options.yaml")
+    options: dict = as_object(
+        yaml_fast.safe_load(configmap["data"]["slskd.yml"]), "slskd.yml"
+    )
+    files = options["retention"]["files"]
+    assert files["incomplete"] == files["complete"]
 
 
 def test_slskd_reads_the_search_retention_from_the_mounted_options_file():

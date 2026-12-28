@@ -11,7 +11,11 @@ import json
 import os
 import stat
 
-from deploy_tools.land_lib.detach import batch_log_dir, fresh_batch_log_dir_command
+from deploy_tools.land_lib.detach import (
+    LOG_ROOT_ENV,
+    batch_log_dir,
+    fresh_batch_log_dir_command,
+)
 from dev.fanout_lib.brief import LANDS
 from dev.fanout_lib.launch import create_worktree_command, worktree_path
 from dev.fanout_lib.manifest import Batch
@@ -91,6 +95,17 @@ def test_a_launch_moves_an_earlier_batchs_logs_aside_and_starts_an_empty_private
     assert "merged after 41s" in (moved / LOG).read_text()
     assert list(logs.iterdir()) == []
     assert stat.S_IMODE(os.lstat(logs).st_mode) == 0o700
+
+
+def test_a_launch_refuses_a_per_user_log_directory_that_is_a_symlink(
+    tmp_path, monkeypatch
+):
+    (tmp_path / "planted").mkdir()
+    (tmp_path / "landings").symlink_to(tmp_path / "planted")
+    monkeypatch.setenv(LOG_ROOT_ENV, str(tmp_path / "landings"))
+    done = run(["bash", "-c", fresh_batch_log_dir_command(worktree_path("b"))])
+    assert done.returncode != 0
+    assert list((tmp_path / "planted").iterdir()) == []
 
 
 def test_the_launch_makes_the_log_directory_before_it_creates_the_worktree():

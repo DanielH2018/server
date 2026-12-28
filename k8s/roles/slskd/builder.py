@@ -32,6 +32,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 def options_configmap(ctx: Context) -> Manifest:
     """slskd's YAML options. The retention keys have no environment variable."""
     kept = ctx["slskd_k8s_transfer_retention_minutes"]
+    aged = ctx["slskd_k8s_download_retention_minutes"]
     outcomes = "".join(
         f"      {outcome}: {kept}\n"
         for outcome in ("succeeded", "errored", "cancelled")
@@ -41,7 +42,8 @@ def options_configmap(ctx: Context) -> Manifest:
         f"  search: {ctx['slskd_k8s_search_retention_minutes']}\n"
         "  transfers:\n"
         "    upload:\n" + outcomes + "    download:\n" + outcomes + "  files:\n"
-        f"    complete: {ctx['slskd_k8s_download_retention_minutes']}\n"
+        f"    complete: {aged}\n"
+        f"    incomplete: {aged}\n"
     )
     return {
         "apiVersion": "v1",

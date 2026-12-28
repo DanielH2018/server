@@ -21,8 +21,10 @@ sit in that directory's `<checkout>-fanout-<batch>` subdirectory (`detach.batch_
 `place clean` does not remove. `<checkout>` is the repo checkout's directory name, because batch
 ids collide across repos. The launch creates the directory with mode 0700, and renames an
 earlier batch's directory of the same name to `<dir>.<UTC stamp>` rather than deleting it.
-`detach.batch_log_dir` refuses a directory that is a symlink, not a directory, or owned by
-another user.
+`detach.default_log_dir` and `detach.batch_log_dir` refuse a directory that is a symlink, not a
+directory, or owned by another user, and `land.sh --detach` then lands nothing. The second checks
+the per-user directory above the batch's as well. A directory that `--log-dir` or
+`$CLAUDE_JOB_DIR` names is not checked.
 
 - **The bound.** `hosts/components/claude-code/tmpfiles.d/homelab-claude-tmp-age.conf.j2` creates
   `/tmp/homelab-landings-<user>` at boot for the operator and the agent, with mode 0700 and a 10
