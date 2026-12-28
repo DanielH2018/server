@@ -9,6 +9,26 @@ NAME = "longhorn-restore-drill"
 RBAC = "rbac.authorization.k8s.io"
 
 
+def _confined(at: str) -> str:
+    """CEL that holds when the securityContext at `at` sets no `Unconfined` profile."""
+    profiles = " && ".join(
+        f"(!has({at}.{profile}) || !({at}.{profile}.type == 'Unconfined'))"
+        for profile in ("seccompProfile", "appArmorProfile")
+    )
+    return f"(!has({at}) || ({profiles}))"
+
+
+# The annotation is the older spelling of a container's appArmorProfile.
+_NO_UNCONFINED_PROFILE = (
+    "!variables.isPodCreate || (\n"
+    f"  {_confined('object.spec.securityContext')}\n"
+    f"  && variables.podContainers.all(c, {_confined('c.securityContext')})\n"
+    "  && (!has(object.metadata.annotations) || object.metadata.annotations.all(k,\n"
+    "    !k.startsWith('container.apparmor.security.beta.kubernetes.io/')\n"
+    "    || !(object.metadata.annotations[k] == 'unconfined'))))"
+)
+
+
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "admission-policy.yaml": admission_policy(ctx),
@@ -186,6 +206,9 @@ def admission_policy(ctx: Context) -> list[Manifest]:
       because a Longhorn `vol://` or `snap://` source clones a live volume.
     - The probe pod sets `automountServiceAccountToken: false`, so admission injects no
       token volume and the pod's volumes can be an allowlist.
+    - A pod carries no label but `run`, the one `kubectl run` sets, so it matches no app's
+      selector. It adds no capability and sets no `Unconfined` seccomp or AppArmor profile,
+      at pod level, at container level or in the AppArmor annotation.
     """
     account = f"system:serviceaccount:{ctx['k8s_namespace']}:{NAME}"
     group = longhorn_backup_name("no_backup_group")
@@ -287,6 +310,24 @@ def admission_policy(ctx: Context) -> list[Manifest]:
                     "!has(c.securityContext) || !has(c.securityContext.privileged) || "
                     "!c.securityContext.privileged)",
                     "message": "a restore drill pod runs no privileged container",
+                },
+                {
+                    "expression": "!variables.isPodCreate || variables.podContainers.all(c,\n"
+                    "  !has(c.securityContext)\n"
+                    "  || !has(c.securityContext.capabilities)\n"
+                    "  || !has(c.securityContext.capabilities.add)\n"
+                    "  || c.securityContext.capabilities.add == [])",
+                    "message": "a restore drill pod adds no Linux capability",
+                },
+                {
+                    "expression": "!variables.isPodCreate || !has(object.metadata.labels) || "
+                    "object.metadata.labels.all(k, k == 'run')",
+                    "message": "a restore drill pod carries no label but run",
+                },
+                {
+                    "expression": _NO_UNCONFINED_PROFILE,
+                    "message": "a restore drill pod sets no Unconfined seccomp or AppArmor "
+                    "profile",
                 },
                 {
                     "expression": "!variables.isPodCreate || "

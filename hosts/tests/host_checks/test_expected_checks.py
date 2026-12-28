@@ -74,6 +74,7 @@ LISTED = {
     "firmware-update": Listed(BOX, 612000),
     "github-interaction-limit": Listed(BOX, 90000, own_rule="GitHubInteractionLimitNotArmed"),
     "github-ruleset-drift": Listed(BOX, 90000, own_rule="GitHubRulesetDrift"),
+    "host-pod-egress": Listed(NODES, 7200),
     "kubelet-shutdown-lock": Listed(NODES + PI5, 900, own_rule="KubeletShutdownLockMissing"),
     "longhorn-backup-health": Listed(BOX, 1500, "critical", own_rule="LonghornBackupHealthFailed"),
     "mkv-attachment-repair": Listed(BOX, 1500),

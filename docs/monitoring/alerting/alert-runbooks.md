@@ -941,11 +941,14 @@ opens none, so the usual cause is a hand-run `kubectl exec`.
 
 ### `KubernetesRbacChangedOutsideFlux`
 
-A user other than Flux or k3s wrote a Role, a ClusterRole or a binding. The usual cause is an
-operator's `kubectl delete` of an object Flux does not prune.
+A Role, a ClusterRole or a binding was written by something other than Flux, the API server or
+k3s's start-up apply. The usual cause is an operator's `kubectl delete` of an object Flux does not
+prune. k3s writes three objects of its cloud controller at start, and the rule leaves out those three
+by name. A k3s upgrade that adds another object of its own raises this alert once.
 
-- Read `{job="k8s-audit"} |= "\"apiGroup\":\"rbac.authorization.k8s.io\"" != "kustomize-controller"`
-  in `loki-homelab` for the user, the verb and the object.
+- Read `{job="k8s-audit"} |= "\"apiGroup\":\"rbac.authorization.k8s.io\"" != "\"user\":{\"username\":\"system:serviceaccount:flux-system:kustomize-controller\""`
+  in `loki-homelab` for the user, the verb and the object. An `impersonatedUser` field names the
+  identity a request borrowed.
 - Flux puts back an object it owns at its next reconcile. Delete one it does not own by hand.
 
 ### `KubeletCSIMountReadOnly`
@@ -1030,8 +1033,9 @@ A claim is over 85% full. A claim cannot borrow space.
   deleted and the count does not bound the store. Find it with `kubectl get kustomizations -A`
   and resume or repair it.
 - If the sweep runs, lower `zot_k8s_keep_versions` in `k8s/roles/zot/defaults/main.yml`, then let
-  `promote` apply it. zot fills the claim with old image versions, and its hourly garbage
-  collection removes the ones past the count. The images the cluster runs do not count.
+  `promote` apply it. zot fills the claim with old image versions, and its garbage
+  collection, which runs every `zot_k8s_gc_interval` (12h), removes the ones past the count. The
+  images the cluster runs do not count.
 - For any other claim, expand the volume in its role's PVC template, then let `promote` apply it.
 
 ### `PVCInodesFull`
@@ -1325,17 +1329,22 @@ whose image is not on its node cannot start.
 
 ### `GitHubRulesetDrift`
 
-The `github-ruleset-drift` check found a live GitHub ruleset that differs from the values
-`hosts/components/github-checks/defaults/main.yml` declares.
+The `github-ruleset-drift` check found a live GitHub ruleset or repository setting that differs
+from the values `hosts/components/github-checks/defaults/main.yml` declares, or could not read one.
 
 - The check compares each ruleset's required status contexts, bypass actors, Renovate
   exclusion and agent-branch fence.
+- It compares the fork approval policy, and each repo's collaborators per role, deploy key
+  titles, webhook count, allowed Actions, SHA pinning, default workflow token permission and
+  Actions secret names.
+- A collaborator difference names only a role and a count, so read the repo's collaborator list on
+  GitHub to see who changed.
 - The check also fails when the repo is not public, because the rulesets then do not enforce
   the merge gate.
 - `github-ruleset-drift.sh` also ends `status=down` when it cannot read GitHub. A failed read
-  leaves the rulesets unchanged, so re-run the check before editing anything.
-- The `github-ruleset-drift` syslog tag on daniel-box names the ruleset id and the property
-  that differs.
+  says nothing about the settings, so re-run the check before editing anything.
+- The `github-ruleset-drift` syslog tag on daniel-box names the ruleset id or the repo, and what
+  differs. The check stops at the first difference, so re-run it after a fix.
 - Revert an accidental change in GitHub. For a deliberate one, update
   `hosts/components/github-checks/defaults/main.yml` to match.
 

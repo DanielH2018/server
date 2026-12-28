@@ -76,11 +76,12 @@ into `media/music`.
   operator accepted that on 2026-12-23, when the sidecar that fetched single tracks was
   removed.
 - **slskd deletes its own old downloads.** Every 30 minutes, and at start-up, it deletes each file
-  under `torrents/slskd` last written more than
-  `k8s/roles/slskd/defaults/main.yml:slskd_k8s_download_retention_minutes` ago. The age is the
-  file's modification time, so a move into `failed_imports` does not restart it. An imported
-  track is a second hardlink under `media/music`, outside that directory, and stays. slskd leaves
-  the emptied folders behind. It logs each clean-up at Debug, so the pod's log shows none.
+  under `torrents/slskd`, and each unfinished one under `torrents/slskd-incomplete`, last written
+  more than `k8s/roles/slskd/defaults/main.yml:slskd_k8s_download_retention_minutes` ago. The age
+  is the file's modification time, so a move into `failed_imports` does not restart it. An
+  imported track is a second hardlink under `media/music`, outside both directories, and stays.
+  slskd leaves the emptied folders behind. It logs each clean-up at Debug, so the pod's log shows
+  none.
 - **slskd drops a finished transfer's record after
   `k8s/roles/slskd/defaults/main.yml:slskd_k8s_transfer_retention_minutes`.** Soularr does not
   clear them, so this setting alone bounds the transfer history on `slskd-config`.

@@ -353,7 +353,7 @@ SECRET_NAME_PARTS = (
 
 # Matched whole, not as substrings, so `sortKey=date` still prints; `code` is an OAuth authorization
 # code.
-_SECRET_NAMES = frozenset({"key", "rsskey", "pass", "torrentpass", "code"})
+_SECRET_NAMES = frozenset({"key", "rsskey", "pass", "torrentpass", "code", "jwt"})
 
 # Subsonic names redact under `/rest/` only: a bare `p=` is pagination on other paths.
 SUBSONIC_REST_PARAMS = ("u", "t", "s", "p")

@@ -26,6 +26,7 @@ from _comment_provenance_rows import (
 from _etcd_snapshot_flags_row import ETCD_SNAPSHOT_LONG_FLAGS
 from _runbook_exec_arguments_row import RUNBOOK_EXEC_ARGUMENTS_ARE_LITERAL
 from _runbook_k3s_sudo_row import RUNBOOK_K3S_COMMANDS_CARRY_SUDO
+from _sshd_signin_journal_row import DOCS_SEARCH_AUTH_LOG_FOR_SIGN_INS
 from _group_vars_host_reader_row import HOST_KEYS_IN_GROUP_VARS_HAVE_A_READER
 from _instruction_ticket_row import INSTRUCTIONS_CITE_NO_PROVENANCE_TICKET
 from _kuma_push_row import NOTHING_SHIPPED_PUSHES_TO_UPTIME_KUMA
@@ -327,6 +328,7 @@ ROWS += (
     BYTE_RATE_PANELS_CARRY_A_BYTE_RATE_UNIT,
     CLAUDE_READERS_MATCH_THE_DESKTOP_APP,
     THE_PI_IS_NAMED_DANIEL_PI0,
+    DOCS_SEARCH_AUTH_LOG_FOR_SIGN_INS,
 )
 
 _IDS = [row.name for row in ROWS]

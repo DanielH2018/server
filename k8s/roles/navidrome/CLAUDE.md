@@ -64,10 +64,10 @@ to its web UI and to Subsonic clients.
   Traefik and Prometheus are its only callers, and the baseline admits both.
 - **The pod reaches the internet and DNS, and no private address**, through the
   `navidrome-egress` policy
-  (`tests/k8s/edge/test_internet_only_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
+  (`tests/k8s/edge/test_app_egress.py::test_a_public_address_is_admitted_and_a_private_one_is_not`).
   Everything it dials is on the internet: ListenBrainz, Deezer and the login page's background
-  images. A plugin or setting that dials a private address needs an entry in the policy's
-  `to_apps` (`scripts/renderer/builders/edge.py:internet_only_egress`).
+  images. A plugin or setting that dials a private address needs a rule in the policy
+  (`scripts/renderer/builders/edge.py:egress`).
 - **`/metrics` is on, with no password.** `ND_PROMETHEUS_ENABLED` serves it on the UI port,
   and the `navidrome` scrape job reads it. The route keeps `/metrics` behind
   Authelia, because only `/rest/` bypasses it.
