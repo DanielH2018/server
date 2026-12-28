@@ -573,7 +573,7 @@ has its own account, with its own password and its own access list:
 
 ## The agent's own browser
 
-The operator's Node, `playwright-mcp` and Chromium sit under
+The operator's Node and `playwright-mcp` sit under
 `/home/ubuntu`, which `claude` cannot read, and the operator's homelab-ui registration is
 user-scope in their own `~/.claude.json`. `claude_code_agent_homelab_ui_enabled` (true in
 daniel-box's host_vars) gives the agent its own copies, through
@@ -582,9 +582,8 @@ runs as `claude`:
 
 - It installs a pinned Node tarball under `~/.local/share/node`, `@playwright/mcp` at the
   operator's release, and the Chromium that release's playwright pins. The pins are in
-  `hosts/components/claude-code/component.yml`'s `defaults:`. `ui_mcp.sh` runs the same
-  `playwright-mcp install-browser chromium` at each launch, for the operator too; this run
-  keeps the agent's download off the MCP startup.
+  `hosts/components/claude-code/component.yml`'s `defaults:`. Nothing starts that Chromium:
+  `ui_mcp.sh` runs the host's Google Chrome for either user.
 - It registers `homelab-ui` at user scope in the agent's `~/.claude.json`. The entry
   launches `~/server/scripts/diagnostics/ui_mcp.sh` with `NODE_BIN` set to the agent's Node.
   The registration is not in the repo's `.mcp.json`: a project-scope server waits for an
