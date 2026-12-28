@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/service_catalog.py
-generated_at: 2026-12-28 02:15 UTC
-generated_sha: 9d74e39ee
+generated_at: 2026-12-28 13:13 UTC
+generated_sha: d147b00a2
 ---
 
 ??? note "Generated page: how to change it"
@@ -87,7 +87,7 @@ generated_sha: 9d74e39ee
 | traefik-crds | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) |
 | valheim | pinned daniel-box | no route (infra role) | none (no route) | weekly -> B2 (default target); no backup (StorageClass longhorn-nobackup) |
 | vault-mcp | free | no browser page (public) | none (public/no-auth) | no backup (StorageClass longhorn-nobackup) |
-| vaultwarden | free | <span class="fqdn" data-host="vaultwarden.local">vaultwarden.local.&lt;domain&gt;</span> (LAN only) | none (public/no-auth) | daily -> R2 |
+| vaultwarden | no pods in its render | no route (infra role) | none (no route) | daily -> R2 |
 | wg-easy | pinned daniel-box | <span class="fqdn" data-host="wg-easy.local">wg-easy.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | weekly -> B2 (default target) |
 | zigbee2mqtt | pinned daniel-box | <span class="fqdn" data-host="zigbee2mqtt.local">zigbee2mqtt.local.&lt;domain&gt;</span> (LAN only) | Authelia one_factor | daily -> R2 |
 | zot | pinned daniel-box: zot; free: zot-tagger | no route (infra role) | none (no route) | no backup (StorageClass longhorn-nobackup) |

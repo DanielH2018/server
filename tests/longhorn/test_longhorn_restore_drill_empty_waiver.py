@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from _helpers import K8S_ROLES, load_yaml
+from _helpers import load_yaml
 from _restore_drill import DRILL_DEFAULTS, harness
 from lib.json_types import as_object
 
@@ -80,15 +80,3 @@ def test_an_undeclared_volume_that_restores_empty_fails_and_stamps_nothing(
     assert "authelia-config" in proc.stderr and message in proc.stderr, proc.stderr
     assert "last-success" not in run.cm
     assert "success.authelia-config" not in run.cm
-
-
-def test_vaultwarden_is_waived_only_while_it_has_no_replicas() -> None:
-    """A vault small enough to stay under the ceiling would pass an empty restore unnoticed."""
-    defaults: dict = as_object(load_yaml(DRILL_DEFAULTS), "defaults/main.yml")
-    declared = defaults["k3s_longhorn_restore_drill_empty_ok_pvcs"]
-    vaultwarden: dict = as_object(
-        load_yaml(K8S_ROLES / "vaultwarden" / "defaults" / "main.yml"),
-        "vaultwarden defaults/main.yml",
-    )
-    replicas = vaultwarden["vaultwarden_k8s_replicas"]
-    assert replicas == 0 or "vaultwarden-data" not in declared

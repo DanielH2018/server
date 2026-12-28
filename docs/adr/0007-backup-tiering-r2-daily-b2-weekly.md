@@ -40,7 +40,6 @@ a lockout. The tier holds:
 
 - the TLS material, the SSO store and the two home-automation stores;
 - the Airflow warehouse, because a week-old restore loses history its sources no longer hold;
-- the password vault, `vaultwarden-data`, because nothing re-derives a credential edited that week;
 - n8n's workflow export, `n8n-export`.
 
 **Weekly, to B2.** Every other backed-up volume has a shard, a weekday from 0 (Sunday) to 6, so no
@@ -94,7 +93,7 @@ the caps before you treat a backup as missing.
 
 ## What changed since
 
-Each addition to the daily tier, and one return to the weekly tier:
+Each change to the daily tier, and one return to the weekly tier:
 
 - 2026-11-20: the Airflow warehouse volume joined R2. Scrutiny keeps daily SMART readings for about six
   days and Home Assistant's recorder keeps seven, so no backfill can re-derive a lost week.
@@ -110,6 +109,8 @@ Each addition to the daily tier, and one return to the weekly tier:
 - 2026-12-24: the operator put `jellyfin-config` back on a weekly B2 shard, Monday, after it had been
   off backup to save B2 storage. B2 held 4.80 GB of its 10 GB. A library rescan rebuilds the library
   but not the users, watch history or plugin settings. The media library has no backup.
+- 2026-12-28: Vaultwarden was removed. Its volume, `vaultwarden-data`, keeps its place on R2 until the
+  operator rules on the stored data.
 
 ## Governs
 

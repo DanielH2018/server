@@ -328,8 +328,7 @@ refuses a YAML template under a role's `templates/` outside `templates/config/`.
   host routes to a Service the entry does not name, in a namespace the caller gives, as the
   `observability` builder does for Grafana.
   `scripts/renderer/builders/edge.py:route_tls` writes the `tls` block of a route that a
-  builder writes whole, as the `vaultwarden` builder does for its probe route and the
-  `observability` builder for its two LAN doors.
+  builder writes whole, as the `observability` builder does for its two LAN doors.
   `scripts/renderer/builders/route_copies.py:route_copies` writes the copies of the
   Middleware and TLSOption objects that a namespace with its own routes needs, because
   Traefik resolves each in the route's own namespace, and
