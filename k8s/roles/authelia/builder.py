@@ -39,7 +39,9 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "config-secret.yaml": [config_secret(ctx)],
         "deployment.yaml": [deployment(ctx)],
         "forwardauth-middleware.yaml": forwardauth_middlewares(ctx),
-        "ingressroute.yaml": edge.default_ingressroutes(ctx),
+        "ingressroute.yaml": edge.default_ingressroutes(
+            ctx, rate_limit="rate-limit-login"
+        ),
         "service.yaml": [edge.default_service(ctx)],
     }
     if ansible_bool(ctx["authelia_k8s_redis_sessions"]):

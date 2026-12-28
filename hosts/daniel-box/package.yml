@@ -87,6 +87,8 @@ components:
   - worktree-sweep
   - secret-rotation
   - apt-github-cli
+  # Google Chrome's apt source, for the browser Claude sessions drive.
+  - apt-google-chrome
   - failure-alert
   - builder
   # Fast-forwards the primary checkout.
@@ -155,7 +157,7 @@ outputs:
     owner: claude
     group: ubuntu
     mode: "0600"
-    keys: [authelia_agent_password]
+    keys: [authelia_claude_unix_password]
     persist: false
     link: false
     format: json

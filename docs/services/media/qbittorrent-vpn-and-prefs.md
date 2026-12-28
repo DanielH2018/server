@@ -78,8 +78,8 @@ Its exit codes are fixed: `EXIT_OK` (0), `EXIT_UNREACHABLE` (1), `EXIT_BAD_ARGS`
 `EXIT_DRIFT` (3, `--dry-run` only).
 
 - **No login is retried**, because `web_ui_max_auth_fail_count` is 5.
-- **The Jobs have no SOPS key of their own.** They reuse `qbittorrent_username` and
-  `qbittorrent_password`, which `homepage`'s widget also renders. Both reach the pods as one
+- **The Jobs log in with `qbittorrent_username` and `qbittorrent_password`.** No other
+  workload renders the two. Both reach the pods as one
   value, `QBT_CREDENTIALS`, from the `qbittorrent-webui-login` Secret. A key whose whole value is
   one secret would be a standalone Flux placeholder, which Flux types by its text
   (`docs/deploy/homelab-render.md`, *The standalone-value guard*).
