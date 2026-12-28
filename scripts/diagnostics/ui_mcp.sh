@@ -17,9 +17,10 @@
 #      neither of the above can be written into ~/.claude.json. The config is generated at
 #      launch into a 0600 file instead.
 #
-# The wrapper also installs the Chromium revision the launched playwright-mcp pins, through that
-# same playwright-mcp, on every launch. A launch that finds it downloads nothing, and a failed
-# install stops the launch before the server starts.
+# The browser is Google Chrome from apt, with its sandbox on. Ubuntu grants the sandbox to
+# /opt/google/chrome/chrome alone, so the Chromium that playwright downloads could only run without
+# one. A host without Chrome gets no server: docs/claude/claude-tooling.md, *Google Chrome on
+# daniel-box*, has the install.
 #
 # Node comes from fnm's `default` alias rather than $PATH: a Claude session inherits an
 # ephemeral /run/user/1000/fnm_multishells/<pid>_<ts> path that dies with the shell that
@@ -33,6 +34,7 @@ if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
 fi
 
 NODE_BIN="${NODE_BIN:-$HOME/.local/share/fnm/aliases/default/bin}"
+CHROME="${CHROME:-/opt/google/chrome/chrome}"
 REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}/claude-ui-mcp"
 CONFIG_PATH="$RUNTIME_DIR/playwright-mcp.json"
@@ -48,8 +50,10 @@ fi
 
 export PATH="$NODE_BIN:$PATH"
 
-# stdout is the MCP stream, so the installer's progress goes to stderr.
-playwright-mcp install-browser chromium >&2
+if [[ ! -x "$CHROME" ]]; then
+  echo "no Google Chrome at $CHROME: sudo apt-get install --no-install-recommends google-chrome-stable" >&2
+  exit 1
+fi
 
 if ! uv --directory "$REPO_ROOT" run python scripts/diagnostics/ui_login.py --check "${TIER_ARGS[@]}" >/dev/null 2>&1; then
   # Only on a failed check: Authelia accepts a TOTP code once, so a mint on every launch would
@@ -80,9 +84,10 @@ cat >"$CONFIG_PATH" <<EOF
     "isolated": true,
     "launchOptions": {
       "headless": true,
+      "executablePath": "$CHROME",
+      "chromiumSandbox": true,
       "args": [
         "--host-resolver-rules=MAP *.local.$DOMAIN $VIP",
-        "--no-sandbox",
         "--disable-http2"
       ]
     },

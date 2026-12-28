@@ -342,7 +342,7 @@ Reads live Home Assistant state, authed with the SOPS `claude_ha_token`. `ha aut
 
 ## `homelab-ui` MCP server
 
-A headless Chromium Claude drives against the LAN routes, so it can *see* a service's UI
+A headless Google Chrome Claude drives against the LAN routes, so it can *see* a service's UI
 (navigate, click, type, accessibility snapshot, screenshot) rather than infer it from a status
 code. `probe.py health` cannot cover this: readiness flips a Deployment to Available while the
 UI behind it is broken. The server is registered at user scope, so it is per-operator config
@@ -353,7 +353,7 @@ rather than a repo file. `scripts/diagnostics/ui_mcp.sh` launches it.
 The wrapper supplies all three.
 
 - **DNS.** This host's resolver bypasses the LAN DNS, so `.local.<domain>` does not resolve to
-  the cluster edge from a shell. The wrapper passes Chromium `--host-resolver-rules` pinned to
+  the cluster edge from a shell. The wrapper passes Chrome `--host-resolver-rules` pinned to
   the MetalLB ingress VIP — the browser equivalent of the `curl --resolve` pin
   `lib/observability.py`'s `k8s_endpoint` documents.
 - **Auth.** Every `*.local.<domain>` route is Authelia `one_factor`, so the context loads a
@@ -370,17 +370,15 @@ The wrapper supplies all three.
 The agent user `claude` has no age key, so it takes the login from
 `~/.config/homelab-ui/credentials.json`, which the host's package renders. `ui_login.py` reads
 that file when it exists and SOPS otherwise. `docs/claude/sessions/claude-agent-user.md`,
-*The homelab-ui login*, has the account's reach. The agent's own Node, `playwright-mcp`, Chromium and user-scope `homelab-ui`
+*The homelab-ui login*, has the account's reach. The agent's own Node, `playwright-mcp` and user-scope `homelab-ui`
 registration come from `homelab-claude-agent-browser.service` in the `claude-code` host
 component (`hosts/components/claude-code/`), behind `claude_code_agent_homelab_ui_enabled`. That registration passes `NODE_BIN`, because the
 wrapper's default is a Node path in the operator's home.
 
-`ui_mcp.sh` runs `playwright-mcp install-browser chromium` before it starts the server, for
-either user. The install uses the playwright-mcp the wrapper is about to launch, so the
-Chromium revision always matches it, and a playwright-mcp update needs no hand install. A launch
-that finds the browser downloads nothing. The first launch after an update downloads about
-150 MB inside Claude Code's MCP startup timeout; if the client gives up, the next launch
-finishes the download. A failed install stops the launch.
+`ui_mcp.sh` starts `/opt/google/chrome/chrome` with its sandbox on, for either user. Without
+Chrome it prints the install command and starts no server (*Google Chrome on daniel-box*, below).
+`unattended-upgrades` updates Chrome apart from playwright-mcp. If a Chrome update breaks the
+browser tools, update playwright-mcp.
 
 `ui_login.py --verify <svc>` proves the cookie reaches the backend without involving the browser,
 and it reads a portal 302 as a failure rather than as a reachable service.
